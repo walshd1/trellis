@@ -413,15 +413,12 @@
   /* Archived project → Trash (History → Completed projects). */
   ACT["hist-ptrash"] = (el, e, c) => { if (e) e.stopPropagation(); w13b().then(W => W.delProject(c.id)); };
   /* Estimates off: the estimate token stays in the title (Mindwtr). */
-  if (typeof parseQuick === "function") {
-    const pq0 = parseQuick;
-    parseQuick = function (text) { // eslint-disable-line no-global-assign
-      if (S.settings.estimates !== false) return pq0.apply(this, arguments);
-      const keep = []; const masked = String(text).replace(/(^|\s)(\/(?:estimate|duration):\S+|~\d[\d.]*\s?(?:m|min|h|hr)?\b)(?=\s|$)/gi, (m, sp, tok) => { keep.push(tok); return `${sp}zqmgest${keep.length - 1}zq`; });
-      const p = pq0.call(this, masked); const un = s => typeof s === "string" ? s.replace(/zqmgest(\d+)zq/g, (m, i) => keep[+i]) : s;
-      p.title = un(p.title); if (p.notes) p.notes = un(p.notes); return p;
-    };
-  }
+  QA_LAYERS.push((text, inner) => { // the innermost quick-add layer
+    if (S.settings.estimates !== false) return inner(text);
+    const keep = []; const masked = String(text).replace(/(^|\s)(\/(?:estimate|duration):\S+|~\d[\d.]*\s?(?:m|min|h|hr)?\b)(?=\s|$)/gi, (m, sp, tok) => { keep.push(tok); return `${sp}zqmgest${keep.length - 1}zq`; });
+    const p = inner(masked); const un = s => typeof s === "string" ? s.replace(/zqmgest(\d+)zq/g, (m, i) => keep[+i]) : s;
+    p.title = un(p.title); if (p.notes) p.notes = un(p.notes); return p;
+  });
   /* Palettes (Mindwtr themes beyond System / Light / Dark), per device. */
   const PALETTES = [["", "Default"], ["eink", "E-Ink"], ["nord", "Nord"], ["dracula", "Dracula"], ["gruvbox", "Gruvbox"], ["sepia", "Sepia"], ["oled", "OLED black"]];
   function applyPalette(v = lpGet("palette", "")) { const r = document.documentElement; if (v) r.dataset.palette = v; else delete r.dataset.palette; }

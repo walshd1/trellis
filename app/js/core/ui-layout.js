@@ -54,7 +54,9 @@ function capturePreview() {
   if (lines.length > 1) { pv.innerHTML = `<span class="chip">${esc(L("capture.many", { count: lines.length }))}</span>`; dst.textContent = L("capture.goesTo", { where: L("nav.inbox") }); return; }
   const p = parseQuick(v); pv.innerHTML = previewChips(p); dst.textContent = L("capture.goesTo", { where: captureDest(p) });
 }
+/** Hooks "capture:open" (first thing) / "capture:opened" (once the sheet is drawn and filled): app/CONTRACT.md section 5. */
 function openCapture(text = "") {
+  Hooks.emit("capture:open", text);
   let w = $("#capSheet");
   if (!w) { w = document.createElement("div"); w.id = "capSheet"; w.className = "cap-wrap"; w.hidden = true; document.body.appendChild(w); w.addEventListener("click", e => { if (e.target === w) closeCapture(); }); }
   const mode = S.settings.quickAddMode || "mindwtr";
@@ -67,6 +69,7 @@ function openCapture(text = "") {
   </form>`;
   w.hidden = false; document.body.classList.add("cap-open"); setNavOpen(false);
   const ta = $("#capText"); ta.value = text; capturePreview(); setTimeout(() => ta.focus(), 20);
+  Hooks.emit("capture:opened", text);
 }
 function closeCapture() { const w = $("#capSheet"); if (!w || w.hidden) return false; w.hidden = true; w.innerHTML = ""; document.body.classList.remove("cap-open"); const b = $("#tabbar .tab-cap"); if (b && isPhone()) b.focus(); return true; }
 /** opts.keep: stay open for the next capture (Mindwtr Shift+Enter); opts.open: open the new task in the editor (Ctrl/Cmd+Enter). */

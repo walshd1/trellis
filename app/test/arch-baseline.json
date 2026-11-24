@@ -1,11 +1,11 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 97,
+    "overrides": 86,
     "wrapGlobal": 22,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1593,
+    "typeofGuards": 1580,
     "windowAssign": 168
   },
   "files": {
@@ -19,7 +19,7 @@
       "overrides": 1
     },
     "views/view-options.js": {
-      "overrides": 2
+      "overrides": 1
     },
     "tasks/todoist-ticktick-extras.js": {
       "overrides": 3
@@ -38,9 +38,6 @@
     },
     "calendar/subscriptions.js": {
       "overrides": 1
-    },
-    "tasks/quick-add-tokens.js": {
-      "overrides": 3
     },
     "projects/workspaces.js": {
       "overrides": 3
@@ -79,9 +76,6 @@
       "wrapGlobal": 1
     },
     "tasks/quick-add.js": {
-      "overrides": 3
-    },
-    "tasks/quick-add-bar.js": {
       "overrides": 1
     },
     "projects/single-action-lists.js": {
@@ -102,9 +96,6 @@
     "tasks/attachments-large.js": {
       "overrides": 2
     },
-    "ai/ai-writer.js": {
-      "overrides": 1
-    },
     "core/render-fixes.js": {
       "overrides": 1
     },
@@ -112,9 +103,6 @@
       "overrides": 1
     },
     "integrations/plugin-objects.js": {
-      "overrides": 1
-    },
-    "tasks/default-times.js": {
       "overrides": 1
     },
     "calendar/subscription-visibility.js": {
@@ -125,9 +113,6 @@
     },
     "tasks/tracking-presence-sooner.js": {
       "overrides": 2
-    },
-    "i18n/leftovers.js": {
-      "overrides": 1
     },
     "settings/date-display.js": {
       "overrides": 1
@@ -154,9 +139,6 @@
       "overrides": 1
     },
     "integrations/tracker-sources.js": {
-      "overrides": 1
-    },
-    "notes/search.js": {
       "overrides": 1
     },
     "core/render-perf.js": {

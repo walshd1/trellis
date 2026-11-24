@@ -152,7 +152,15 @@ document.addEventListener("submit", e => {
   if (f.id === "qaForm") { submitQuickAdd(); return; }
   const name = f.dataset.form; if (name && ACT["form:" + name]) ACT["form:" + name](f, e);
 });
+/* Hooks "quickadd:submit" (false: not added) / "quickadd:submitted" (ids made); qaSubmitting > 0 while the text is added
+   (app/CONTRACT.md section 5). */
+let qaSubmitting = 0;
 function submitQuickAdd() {
+  const before = new Set(Object.keys(S.tasks));
+  if (Hooks.ask("quickadd:submit")) { qaSubmitting++; try { qaSubmitNow(); } finally { qaSubmitting--; } }
+  Hooks.emit("quickadd:submitted", Object.keys(S.tasks).filter(id => !before.has(id)));
+}
+function qaSubmitNow() {
   const inp = $("#qa"); if (!inp || !inp.value.trim()) return;
   const m = routeMeta(S.route); const defaults = m && m.defaults ? Object.assign({}, m.defaults) : { status: "inbox" };
   quickAdd(inp.value, defaults); inp.value = ""; inp.style.height = ""; $("#qaPreview").innerHTML = "";

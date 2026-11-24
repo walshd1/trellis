@@ -634,13 +634,10 @@ COMPLETE_HOOKS.push((t, next) => {
   }
   spStop({ silent: true });
 });
-fieldsFromParsed = (function (orig) {
-  return function (p, defaults) {
-    const f = orig(p, defaults);
-    if (p && p.timeSpentToday) { f.tsd = { [spDay()]: p.timeSpentToday * 60 }; f.timeSpent = p.timeSpentToday; }
-    return f;
-  };
-})(fieldsFromParsed);
+Pipes.add("quickadd:fields", (f, p) => { // quick add "1h/2h" (Super Productivity): time spent today
+  if (p && p.timeSpentToday) { f.tsd = { [spDay()]: p.timeSpentToday * 60 }; f.timeSpent = p.timeSpentToday; }
+  return f;
+});
 function spSweep() {
   const T = today();
   all().forEach(t => {

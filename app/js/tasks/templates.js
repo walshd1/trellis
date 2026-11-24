@@ -207,10 +207,7 @@ if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
       : `<p class="muted">${esc(kind === "project" ? TL("noneProject", "No project templates yet. Use Save as template in a project's menu.") : TL("noneAny", "No templates yet. Open a task and choose Save as template."))}</p>`}<div class="row-btns"><button type="button" class="btn" data-act="nav" data-route="templates">${esc(TL("manage", "Manage templates"))}</button><button type="button" class="btn" data-act="close-modal">${esc(L("common.cancel"))}</button></div>`);
   }
   ACT["tpl-pick"] = el => { const kind = el && el.dataset ? el.dataset.v || "" : ""; if (typeof closeCapture === "function") closeCapture(); pickerModal(kind); };
-  if (typeof openCapture === "function") {
-    const orig = openCapture;
-    openCapture = function () { const r = orig.apply(this, arguments); const top = $("#capSheet .cap-dest"); if (top && !$("#capSheet .tpl-capbtn")) top.insertAdjacentHTML("beforebegin", `<div class="tpl-capbtn"><button type="button" class="btn sm" data-act="tpl-pick">${ic("copy")}${esc(TL("from", "From template…"))}</button></div>`); return r; };
-  }
+  Hooks.on("capture:opened", () => { const top = $("#capSheet .cap-dest"); if (top && !$("#capSheet .tpl-capbtn")) top.insertAdjacentHTML("beforebegin", `<div class="tpl-capbtn"><button type="button" class="btn sm" data-act="tpl-pick">${ic("copy")}${esc(TL("from", "From template…"))}</button></div>`); });
   const npOrig = ACT["new-project"];
   if (npOrig) ACT["new-project"] = function (el) { const r = npOrig.apply(this, arguments); const h = $("#modalWrap .pj-modal h2"); if (h && !$("#modalWrap .tpl-npbtn")) h.insertAdjacentHTML("afterend", `<div class="tpl-npbtn"><button type="button" class="btn sm" data-act="tpl-pick" data-v="project">${ic("copy")}${esc(TL("from", "From template…"))}</button></div>`); return r; };
 

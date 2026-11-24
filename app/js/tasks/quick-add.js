@@ -12,29 +12,22 @@
      ====================================================================== */
   const inboxSecs = () => (S.settings.inboxSections || []).filter(s => s && !s.archived);
   const INBOX_RE = /(^|\s)#inbox(?=\s|$)/i;
-  if (typeof parseQuick === "function") {
-    const pq0 = parseQuick;
-    parseQuick = function (text) { // eslint-disable-line no-global-assign
-      const s = String(text == null ? "" : text);
-      if (mode() !== "todoist" || !INBOX_RE.test(s) || activeProjects().some(p => norm(p.name) === "inbox")) return pq0.apply(this, arguments);
-      let rest = s.replace(INBOX_RE, " "); let sec = null;
-      for (const x of inboxSecs().slice().sort((a, b) => (b.name || "").length - (a.name || "").length)) {
-        const re = new RegExp("(^|\\s)/" + escRe(x.name) + "(?=\\s|$)", "i"); if (re.test(rest)) { rest = rest.replace(re, " "); sec = x; break; }
-      }
-      const p = pq0.call(this, rest.replace(/\s+/g, " ").trim());
-      delete p.newProjectName; p.projectId = null; p.sectionId = sec ? sec.id : null; p.status = "inbox";
-      p.chips = (p.chips || []).filter(c => c.kind !== "project").concat([{ kind: "project", label: sec ? IT("inboxSec", "Inbox / {name}", { name: sec.name }) : IT("inbox", "Inbox") }]);
-      return p;
-    };
-  }
-  if (typeof fieldsFromParsed === "function") {
-    const ff0 = fieldsFromParsed;
-    fieldsFromParsed = function (p, defaults) { // eslint-disable-line no-global-assign
-      const f = ff0.apply(this, arguments);
-      if (mode() === "todoist" && /^\*\s+\S/.test(f.title || "")) { f.title = f.title.replace(/^\*\s+/, ""); f.uncompletable = true; }
-      return f;
-    };
-  }
+  QA_LAYERS.push((text, inner) => { // the outermost quick-add layer
+    const s = String(text == null ? "" : text);
+    if (mode() !== "todoist" || !INBOX_RE.test(s) || activeProjects().some(p => norm(p.name) === "inbox")) return inner(text);
+    let rest = s.replace(INBOX_RE, " "); let sec = null;
+    for (const x of inboxSecs().slice().sort((a, b) => (b.name || "").length - (a.name || "").length)) {
+      const re = new RegExp("(^|\\s)/" + escRe(x.name) + "(?=\\s|$)", "i"); if (re.test(rest)) { rest = rest.replace(re, " "); sec = x; break; }
+    }
+    const p = inner(rest.replace(/\s+/g, " ").trim());
+    delete p.newProjectName; p.projectId = null; p.sectionId = sec ? sec.id : null; p.status = "inbox";
+    p.chips = (p.chips || []).filter(c => c.kind !== "project").concat([{ kind: "project", label: sec ? IT("inboxSec", "Inbox / {name}", { name: sec.name }) : IT("inbox", "Inbox") }]);
+    return p;
+  });
+  Pipes.add("quickadd:fields", f => {
+    if (mode() === "todoist" && /^\*\s+\S/.test(f.title || "")) { f.title = f.title.replace(/^\*\s+/, ""); f.uncompletable = true; }
+    return f;
+  });
   if (typeof completeTask === "function") {
     const ct0 = completeTask;
     completeTask = function (id) { // eslint-disable-line no-global-assign

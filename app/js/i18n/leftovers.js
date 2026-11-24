@@ -60,14 +60,7 @@ const W9A = (() => {
     for (const [kind, re, key, fb] of CHIP_PREFIX) if (ch.kind === kind) { const m = re.exec(l); if (m) return IT(key, fb, { when: m[1] }); }
     return l;
   }
-  if (typeof previewChips === "function" && !previewChips._w9a) {
-    const pc0 = previewChips;
-    previewChips = function (p) { // eslint-disable-line no-global-assign
-      if (!p || !p.chips) return pc0.apply(this, arguments);
-      return pc0.call(this, Object.assign({}, p, { chips: p.chips.map(ch => Object.assign({}, ch, { label: chipLabel(ch) })) }));
-    };
-    previewChips._w9a = true;
-  }
+  Pipes.add("quickadd:chips", p => (!p || !p.chips ? p : Object.assign({}, p, { chips: p.chips.map(ch => Object.assign({}, ch, { label: chipLabel(ch) })) })));
   /** Settings → Quick add example line with a localised title and project name (the tokens stay as typed). */
   const qaExample = s => String(s || "").replace(/Launch/, () => IT("qaExProject", "Launch").replace(/\s+/g, "_")).replace(/^Call Ana/, () => IT("qaExTitle", "Call Ana"));
 

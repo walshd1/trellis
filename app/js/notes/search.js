@@ -60,7 +60,7 @@ const W11S = (() => {
 
   /* ---------- tasks: keep the task filter dialects, delegate task-only terms ---------- */
   const isDoneT = t => t.status === "done" || t.status === "archived";
-  const origCSQ = typeof compileSearchQuery === "function" ? compileSearchQuery : null;
+  const origCSQ = typeof searchQueryCore === "function" ? searchQueryCore : null; // the task filter dialects (js/tasks/cross-tool-extras.js)
   const leafCache = new Map();
   function leafTest(raw) {
     if (leafCache.has(raw)) return leafCache.get(raw);
@@ -88,13 +88,13 @@ const W11S = (() => {
   }
   W.plan = plan;
   if (origCSQ) {
-    compileSearchQuery = function (q) { // eslint-disable-line no-global-assign
-      let P; try { P = plan(q); } catch (e) { return origCSQ.apply(this, arguments); }
-      if (P.tasks === "orig") return origCSQ.call(this, P.rest);
+    SEARCH_DIALECTS.push((q, core) => { // the first dialect: the query language claims every query it can plan
+      let P; try { P = plan(q); } catch (e) { return null; }
+      if (P.tasks === "orig") return core(P.rest);
       if (P.tasks === "none") return { dialect: "w11s", errors: [], test: () => false };
       const c = P.restC; const wantsDone = /\b(done|archived)\b/i.test(P.rest);
       return { dialect: "w11s", errors: c.errors.map(errText), test: t => !!t && !t.deletedAt && (wantsDone || !isDoneT(t)) && c.test(taskDoc(t)) };
-    };
+    });
     W.compileSearchQuery = compileSearchQuery;
   }
   const taskHits = q => { try { const f = compileSearchQuery(q); return (typeof all === "function" ? all() : Object.values(S.tasks).filter(t => !t.deletedAt)).filter(t => { try { return f.test(t); } catch (e) { return false; } }); } catch (e) { return []; } };

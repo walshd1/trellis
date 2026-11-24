@@ -642,15 +642,11 @@ const AFA = (() => {
   });
   document.addEventListener("input", e => { if (e.target && e.target.id === "afaTx" && S.openId) TX()[S.openId] = e.target.value; });
   document.addEventListener("toggle", e => { const d = e.target; if (d && d.dataset && d.dataset.afaMeet) (S.ui.afaTxOpen = S.ui.afaTxOpen || {})[d.dataset.afaMeet] = d.open; }, true);
-  if (typeof pxDictAppend === "function") {
-    const pa0 = pxDictAppend;
-    pxDictAppend = function (text) { // eslint-disable-line no-global-assign
-      if (typeof DICT === "undefined" || DICT.target !== "afa") return pa0.apply(this, arguments);
-      const id = S.openId; if (!id || !text) return;
-      const cur = TX()[id] || ""; TX()[id] = cur ? cur + (/\s$/.test(cur) ? "" : " ") + text.replace(/^\s+/, "") : text.replace(/^\s+/, "");
-      const ta = $1("#afaTx"); if (ta) ta.value = TX()[id];
-    };
-  }
+  DICTATION_TARGETS.push({ target: "afa", append(text) {
+    const id = S.openId; if (!id || !text) return;
+    const cur = TX()[id] || ""; TX()[id] = cur ? cur + (/\s$/.test(cur) ? "" : " ") + text.replace(/^\s+/, "") : text.replace(/^\s+/, "");
+    const ta = $1("#afaTx"); if (ta) ta.value = TX()[id];
+  } });
   ACT["afa-dict"] = () => {
     const d = dict(); if (!d) return; const ns = d.ns;
     if (d.state !== "idle" && d.target === "afa") { Promise.resolve(ns.stop()).catch(() => {}); return; }

@@ -388,12 +388,19 @@ function qaOpts() {
   return { mode: S.settings.quickAddMode || "mindwtr", now: wallNow(), lang: typeof I18n !== "undefined" ? I18n.lang : "en", projects: activeProjects().map(p => ({ id: p.id, name: p.name, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: visibleAreas().map(a => ({ id: a.id, name: a.name })),
     people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: S.settings.weekStart || 1 } };
 }
-function parseQuick(text) {
+/* QA_LAYERS: fns(text, inner) → parsed, first pushed innermost; parseQuickBelow(fn, text): the layers pushed before fn
+   (app/CONTRACT.md section 5). */
+const QA_LAYERS = [];
+function qaLayer(n, text) { return n > 0 ? QA_LAYERS[n - 1](text, s => qaLayer(n - 1, s)) : qaParse(text); }
+function parseQuick(text) { return qaLayer(QA_LAYERS.length, text); }
+const parseQuickBelow = (fn, text) => qaLayer(Math.max(0, QA_LAYERS.indexOf(fn)), text);
+function qaParse(text) {
   const p = typeof QuickAdd !== "undefined" ? QuickAdd.parse(text, qaOpts()) : { title: text, contexts: [], tags: [], reminders: [], links: [], chips: [], warnings: [] };
   if (S.settings.estimates === false) { delete p.estimate; p.chips = (p.chips || []).filter(c => c.kind !== "estimate"); } // Time estimates feature off (Mindwtr)
   return p;
 }
 function previewChips(p) {
+  p = Pipes.run("quickadd:chips", p); // js/i18n/leftovers.js: chip labels in the UI language
   return (p.chips || []).map(ch => `<span class="chip">${esc(ch.label)}</span>`).join("") + (p.warnings || []).map(w => `<span class="chip warnchip">${esc(w)}</span>`).join("");
 }
 /** Turn a parse result into task fields merged over view defaults. */
@@ -409,7 +416,7 @@ function fieldsFromParsed(p, defaults = {}) {
   if (p.reminders && p.reminders.length) f.reminders = p.reminders.map(r => Object.assign({ id: newId() }, r));
   if (p.myDay) f.myDay = today();
   if (f.recurrence && !f.recurrence.ends) f.recurrence.ends = { type: "never" };
-  return f;
+  return Pipes.run("quickadd:fields", f, p, defaults); // time spent today, Todoist "* " titles, default times
 }
 function quickAdd(text, defaults = {}, opts = {}) {
   if (!text.trim()) return null;

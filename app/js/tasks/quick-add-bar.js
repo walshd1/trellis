@@ -72,14 +72,7 @@
     });
     S.ui.w5uQa = {}; qaInject();
   }
-  if (typeof submitQuickAdd === "function") {
-    const sq0 = submitQuickAdd;
-    submitQuickAdd = function () { // eslint-disable-line no-global-assign
-      const before = new Set(Object.keys(S.tasks)); const r = sq0.apply(this, arguments);
-      const made = Object.keys(S.tasks).filter(id => !before.has(id)); if (made.length) applyQaExtras(made);
-      return r;
-    };
-  }
+  Hooks.on("quickadd:submitted", made => { if (made.length) applyQaExtras(made); });
 
   addStyle(`
   .w5u-qab{display:inline-flex;gap:0;align-items:center;flex:0 0 auto}

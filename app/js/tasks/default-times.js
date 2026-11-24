@@ -30,15 +30,11 @@
   }
   W.withDefaults = withDefaults;
   Pipes.add("task:patch", (patch, t, opts) => (patch && typeof patch === "object" && !(opts && opts.by && opts.by !== "you") ? withDefaults(patch, t) : patch));
-  if (typeof fieldsFromParsed === "function") {
-    const ff0 = fieldsFromParsed;
-    fieldsFromParsed = function (p) { // eslint-disable-line no-global-assign
-      const f = ff0.apply(this, arguments);
-      if (!p) return f;
-      const typed = {}; ["start", "planned"].forEach(k => { if (typeof p[k] === "string" && DATE_RE.test(p[k]) && f[k] === p[k]) typed[k] = p[k]; });
-      return Object.assign(f, withDefaults(typed, null));
-    };
-  }
+  Pipes.add("quickadd:fields", (f, p) => {
+    if (!p) return f;
+    const typed = {}; ["start", "planned"].forEach(k => { if (typeof p[k] === "string" && DATE_RE.test(p[k]) && f[k] === p[k]) typed[k] = p[k]; });
+    return Object.assign(f, withDefaults(typed, null));
+  });
   const timeIn = (k, label) => `<label class="lbl">${esc(label)}<input class="ctl" type="time" value="${esc(S.settings[k] || "")}" data-act-change="w9d-time" data-k="${k}" style="max-width:160px"></label>`;
   sec("w9d-times", () => IT("timesTitle", "Default times"), () => `<p class="muted w9d-small">${esc(IT("timesSub", "A date you set without a time gets this time: in the task details, date pickers, quick dates and quick add. Leave a field empty to keep those dates date-only."))}</p>
     <div class="fl-grid">${timeIn("defaultDueTime", IT("timeDue", "Due"))}${timeIn("defaultStartTime", IT("timeStart", "Start / defer"))}${timeIn("defaultPlannedTime", IT("timePlanned", "Planned"))}</div>`, "general");

@@ -34,7 +34,9 @@
   const TOKEN_KINDS = [["tag", "Tag syntax"], ["context", "Context syntax"], ["project", "Project and section syntax"], ["date", "Date syntax (dates, times, start, planned)"], ["deadline", "Deadline syntax"], ["priority", "Priority syntax"], ["estimate", "Time estimate syntax"], ["repeat", "Repeat syntax"], ["reminder", "Reminder syntax"], ["person", "Person syntax"], ["area", "Area syntax"], ["status", "Status and list syntax"], ["energy", "Energy syntax"]];
   const offKinds = () => { const q = S.settings.qaTokens || {}; return new Set(Object.keys(q).filter(k => q[k] === false)); };
   const PUA = 0xF300;
-  let parse0 = typeof parseQuick === "function" ? parseQuick : null;
+  // parse0: the parser below this file's QA_LAYERS layer (also for the highlight overlay and parseFull)
+  const tokenLayer = text => parseFull(text).p;
+  const parse0 = text => parseQuickBelow(tokenLayer, text);
   function maskedParse(text, ranges) {
     if (!ranges.length) return parse0(text);
     const rs = ranges.slice().sort((a, b) => a[0] - b[0]).filter((r, i, arr) => i === 0 || r[0] >= arr[i - 1][1]);
@@ -98,15 +100,13 @@
     }
     return { p, lits, auto, ranges };
   }
-  if (parse0) {
-    parseQuick = function (text) { return parseFull(text).p; }; // eslint-disable-line no-global-assign
-  }
+  QA_LAYERS.push(tokenLayer); // switched-off kinds and kept-literal ranges stay text in the title
   W.parseFull = parseFull; W.tokenGroups = tokenGroups;
   function renderHL(el) {
     if (!el || !el.isConnected) return;
     const form = el.parentElement; if (!form) return;
     let ov = form.querySelector(":scope > .ux-hl");
-    const v = el.value; const on = S.settings.qaHighlight !== false && !!parse0;
+    const v = el.value; const on = S.settings.qaHighlight !== false;
     if (!on || !v.trim() || v.trim().split(/\r?\n/).filter(x => x.trim()).length > 1) { if (ov) ov.innerHTML = ""; return; }
     if (!ov) { ov = document.createElement("div"); ov.className = "ux-hl"; ov.setAttribute("aria-hidden", "true"); form.insertBefore(ov, el); form.classList.add("ux-hl-host"); el.classList.add("ux-hl-ta"); }
     let r; try { r = parseFull(v); } catch (e) { return; }
@@ -145,8 +145,8 @@
   });
   // A submitted (or re-opened) composer starts over: values cleared in code send no input event.
   const resetLit = id => { LIT.delete(id); const el = document.getElementById(id); if (el) requestAnimationFrame(() => renderHL(el)); };
-  if (typeof submitQuickAdd === "function") { const sq0 = submitQuickAdd; submitQuickAdd = function () { const r = sq0.apply(this, arguments); const q = $1("#qa"); if (q && !q.value) resetLit("qa"); return r; }; } // eslint-disable-line no-global-assign
-  if (typeof openCapture === "function") { const oc0 = openCapture; openCapture = function () { LIT.delete("capText"); return oc0.apply(this, arguments); }; } // eslint-disable-line no-global-assign
+  Hooks.on("quickadd:submitted", () => { const q = $1("#qa"); if (q && !q.value) resetLit("qa"); });
+  Hooks.on("capture:open", () => { LIT.delete("capText"); });
   document.addEventListener("keydown", e => { const el = e.target; if (el && QA_IDS.includes(el.id) && e.key === "Enter") setTimeout(() => { if (!el.value) resetLit(el.id); }, 0); }, true);
   W.toggleLiteral = (id, s, e) => { const el = document.getElementById(id); if (!el) return; const r = litRec(el); trackEdit(el); const i = r.lits.findIndex(l => l.s === s && l.e === e); if (i >= 0) r.lits.splice(i, 1); else r.lits.push({ s, e, text: el.value.slice(s, e) }); renderHL(el); refreshPreview(el); };
   const QA_EX = { tag: { mindwtr: "#tag", trellis: "+tag", todoist: "@label", vikunja: "*label", ticktick: "#tag", superprod: "#tag" }, context: { mindwtr: "@context", trellis: "@context", todoist: "", vikunja: "", ticktick: "", superprod: "" }, project: { mindwtr: "+Project", trellis: "#Project", todoist: "#Project", vikunja: "+Project", ticktick: "~List", superprod: "+Project" }, priority: { mindwtr: "/priority:high", trellis: "p1", todoist: "p1", vikunja: "!3", ticktick: "!high", superprod: "!" }, estimate: { mindwtr: "/estimate:30m", trellis: "~30m", todoist: "for 30 min", vikunja: "", ticktick: "", superprod: "30m" }, deadline: { mindwtr: "{fri}", trellis: "{fri}", todoist: "{fri}", vikunja: "{fri}", ticktick: "{fri}", superprod: "!fri" } };

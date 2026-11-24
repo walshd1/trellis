@@ -749,7 +749,7 @@
   "js/tasks/quick-add-tokens.js": {
    "area": "tasks",
    "to": "js/tasks/quick-add-tokens.js",
-   "note": "From js/ui-extra.js (step 3), at its slot in section order. Wraps parseQuick, submitQuickAdd and openCapture."
+   "note": "From js/ui-extra.js (step 3), at its slot in section order. Its quick-add parser is a QA_LAYERS layer, its kept-literal ranges reset in Hooks \"quickadd:submitted\" / \"capture:open\" listeners (step 5)."
   },
   "js/settings/key-rebinding.js": {
    "area": "settings",
@@ -994,7 +994,7 @@
   "js/notes/search.js": {
    "area": "notes",
    "to": "js/notes/search.js",
-   "note": "From js/wave11-search.js (step 3), at its slot in section order. Creates W11S (null without the app). Patches compileSearchQuery and renderSide, adds the saved-search ROUTES / BODY entries."
+   "note": "From js/wave11-search.js (step 3), at its slot in section order. Creates W11S (null without the app). Routes task queries through its SEARCH_DIALECTS entry and decorates the sidebar through SIDE_AFTER (step 5), adds the saved-search ROUTES / BODY entries."
   },
   "js/notes/citations.js": {
    "area": "notes",
@@ -1392,7 +1392,7 @@
   "js/i18n/leftovers.js": {
    "area": "i18n",
    "to": "js/i18n/leftovers.js",
-   "note": "From js/wave9-ai.js (step 3), at its slot in section order. Creates W9A (the merged test hook; {} in Node) and patches previewChips. Also the AI provider settings rules (w9a-model, w9a-extra, w9a-trlang)."
+   "note": "From js/wave9-ai.js (step 3), at its slot in section order. Creates W9A (the merged test hook; {} in Node) and relabels preview chips through Pipes \"quickadd:chips\" (step 5). Also the AI provider settings rules (w9a-model, w9a-extra, w9a-trlang)."
   },
   "js/ai/copilot.js": {
    "area": "ai",
@@ -1417,7 +1417,7 @@
   "js/tasks/default-times.js": {
    "area": "tasks",
    "to": "js/tasks/default-times.js",
-   "note": "From js/wave9-data.js (step 3), at its slot in section order. Stays at wave9-data.js's slot (the plan's tasks/dates.js loads at #47): updateTask / fieldsFromParsed wrapper order."
+   "note": "From js/wave9-data.js (step 3), at its slot in section order. Stays at wave9-data.js's slot (the plan's tasks/dates.js loads at #47): the order of its Pipes \"task:patch\" / \"quickadd:fields\" stages."
   },
   "js/calendar/subscription-visibility.js": {
    "area": "calendar",

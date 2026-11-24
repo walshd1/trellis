@@ -44,9 +44,13 @@ function pxDictLive() {
   const el = document.createElement("div"); el.className = "dict-live"; el.setAttribute("aria-live", "polite"); el.textContent = DICT.partial;
   anchor.insertAdjacentElement("afterend", el);
 }
+/* DICTATION_TARGETS: {target, append(text)} for DICT.target, before the built-in ones (app/CONTRACT.md section 5). */
+const DICTATION_TARGETS = [];
 function pxDictAppend(text) {
   if (!text) return;
-  if (DICT.target === "qa") {
+  const own = DICTATION_TARGETS.find(x => x.target === DICT.target);
+  if (own) own.append(text);
+  else if (DICT.target === "qa") {
     const inp = $("#qa"); if (!inp) return;
     inp.value = inp.value ? inp.value + text : text.replace(/^\s+/, "");
     inp.dispatchEvent(new Event("input", { bubbles: true }));

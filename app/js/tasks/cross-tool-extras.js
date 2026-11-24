@@ -293,7 +293,13 @@ afterAllScripts(() => { if (typeof go === "function" && !go.benchWrapped) { go =
 /* ======================================================================
    7. Search box: Vikunja scoped prefixes; hover preview
    ====================================================================== */
+/* SEARCH_DIALECTS: fns(q, core) → compiled | null; the first non-null result wins, else core(q) (app/CONTRACT.md section 5). */
+const SEARCH_DIALECTS = [];
 function compileSearchQuery(q) {
+  for (const f of SEARCH_DIALECTS) { const c = f(q, searchQueryCore); if (c != null) return c; }
+  return searchQueryCore(q);
+}
+function searchQueryCore(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId }; });
   const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
   if (typeof Filter === "undefined" || !Filter.search) return compileFilter(q);

@@ -211,20 +211,17 @@
   }, true);
   document.addEventListener("input", e => { if (e.target && e.target.id === "qa" && QX().search) { QX().sel = 0; const r = $1("#spvQaRes"); if (r) r.innerHTML = qaSearchHTML(); } if (e.target && e.target.id === "spvQaNote") QX().noteText = e.target.value; });
   // The add bar: search mode adds an existing task; otherwise the picked fields, note, position and default estimate apply.
-  if (typeof submitQuickAdd === "function") {
-    const origSubmit = submitQuickAdd;
-    submitQuickAdd = function () {
-      const x = QX();
-      if (x.search) { const c = qaCandidates()[x.sel || 0]; if (c) addExisting(c.id); return; }
-      S._spvFromBar = true;
-      try { return origSubmit.apply(this, arguments); } finally { S._spvFromBar = false; }
-    };
-  }
+  // (search mode vetoes the add, also when adding the existing task fails; the picked fields apply while qaSubmitting > 0)
+  Hooks.on("quickadd:submit", () => {
+    const x = QX(); if (!x.search) return;
+    try { const c = qaCandidates()[x.sel || 0]; if (c) addExisting(c.id); } catch (e) { console.error(e); }
+    return false;
+  });
   const defEst = sub => { const v = +(sub ? S.settings.spvEstSub : S.settings.spvEstTask) || 0; return v > 0 ? v : 0; };
   if (typeof quickAdd === "function") {
     const origQA = quickAdd;
     quickAdd = function (text, defaults = {}, opts = {}) {
-      const bar = S._spvFromBar; const x = QX();
+      const bar = qaSubmitting > 0; const x = QX();
       const d = bar ? Object.assign({}, defaults, x.fields) : defaults;
       if (bar && x.fields.tags) d.tags = [...new Set([...(defaults.tags || []), ...x.fields.tags])];
       const before = new Set(Object.keys(S.tasks));
