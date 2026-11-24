@@ -513,6 +513,16 @@ Counts are occurrences of the 111 moved paths at 608d027.
 
 ## 3. Step 3: split the grab-bags into named feature files
 
+**Status: done.** All 36 grab-bags are split, one commit each, in the batches of 3.2; no round-named grab-bag is left at
+the `app/js` root, and the areas file's `split` table is empty. Each split was checked with `scripts/codemap.js
+--fingerprint` / `--fingerprint-diff` (0 per-category order differences) and the start-up weight stayed at or under the
+6,121,414 bytes it had before the last batch. Where a section's planned target loads at another slot, the section kept
+its own file at its grab-bag's slot instead (the areas file's notes say which, and why), so several targets of
+appendix B are now two files (for example `js/sync/live-push.js` and `js/sync/live-upload.js`, `js/calendar/holidays.js`
+and `js/calendar/holiday-repeats.js`). Old globals stay as merged objects (`W5B`, `W5BUI`, `OrgX`, `W11P`, `W13CM`, …);
+the new names of section 4 were added only where a split file already had its own namespace. The round history is in
+[archive/ROUNDS.md](archive/ROUNDS.md). The text below is the plan as written.
+
 36 grab-bags hold 373 sections. Their targets are 136 new feature files plus additions to existing ones. The
 per-section assignment is `scripts/codemap-areas.json` `split`. For each section, [CODEMAP.md, Grab-bag split
 map](CODEMAP.md#grab-bag-split-map) lists the line range, what it defines (globals, ACT handlers, registry entries),
@@ -626,6 +636,9 @@ Group the splits into batches of about 5 files. Each batch keeps all suites gree
   - wave13-cal-more is loaded by `W13C.load`. It becomes four lazy modules: `tasks/link-titles-fetch.js`,
     `io/outlook-tasks.js`, `sync/dropbox-files.js` and `ai/stt-offline.js`. W13C stays as the loader, and
     `W13C.call(name)` looks the module up in a table. Each module keeps `module.exports` for its Node tests.
+    (Done: `js/tasks/link-titles.js` holds W13C; its `MODS` table maps each module's path to a pattern of the W13CM
+    names it adds, `call` / `later` / `ACT.w13c` load the module that has the name, `load()` with no name loads all
+    four, and each module merges into `window.W13CM`.)
   - Do not put lazy sections into a start-up file, or start-up sections into a lazy one. `scripts/codemap.js` flags
     both.
 - **Start-up weight.** 136 new files would add one `<script>` tag and one preload link each (about 120 bytes), plus a
