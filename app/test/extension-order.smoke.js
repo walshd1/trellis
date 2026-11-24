@@ -9,7 +9,9 @@
      XO-05 notifications and the break alert: plain-text titles (Pipes "notify:text"), the ${duration} message
            (Pipes "break:msg"), the break sound and the completion chime pitch (SOUNDS)
      XO-06 command palette (PALETTE_PROVIDERS): entries in order (static, settings search, plug-in commands, saved searches)
-     XO-07 keyboard help (HELP_SECTIONS): the added sections in order, standard and Emacs presets */
+     XO-07 keyboard help (HELP_SECTIONS): the added sections in order, standard and Emacs presets
+     XO-08 the first Ctrl+K after Taskwarrior user shortcuts loaded opens (the settings index is built once, not re-entered
+           through its own palette provider) and lists settings hits */
 "use strict";
 const { chromium } = require("playwright");
 const path = require("path");
@@ -126,6 +128,14 @@ const sideSig = p => p.ev(() => {
     same(await sig(), ["H2.","DIV.w7u-tourbtn","DIV.help-grid#18+w6u","DIV.w6u-help","DIV.w6u-help","DIV.w6u-help","H3.help-h","DIV.help-grid#23","H3.help-h.ux-khelp","DIV.help-grid.ux-khelp#1","DIV.row-btns"], "Emacs preset help sheet");
   });
 
+  await T("XO-08", async (p, ok) => {
+    await p.ev(() => { S.settings.userShortcuts = { slots: [{ n: 1, target: "cmd:Undo history" }, { n: 2, target: "cmd:Quick tour" }], scripts: [] }; saveSettings(); });
+    await p.ev(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/taskwarrior/shortcuts.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); }));
+    const run = p.ev(() => { openPalette(); const q = document.getElementById("pl-pal-q"); q.value = "theme"; q.dispatchEvent(new Event("input", { bubbles: true })); return [...document.querySelectorAll("#pl-pal-list .pl-pal-item")].map(x => x.textContent); });
+    const items = await Promise.race([run, new Promise(r => setTimeout(() => r(null), 20000))]);
+    ok(items !== null, "the palette opens (no endless index rebuild)");
+    ok(items.some(t => /Setting/.test(t) && /Theme/i.test(t)), "settings hits are listed: " + items.slice(0, 3).join(" / "));
+  });
   await browser.close();
   if (fails.length) { console.log(`\nextension-order smoke: ${fails.length} failed\n  ` + fails.join("\n  ")); process.exit(1); }
   console.log(`extension-order smoke: ${n} checks passed`);

@@ -23,11 +23,13 @@
     return s.replace(/\s+/g, " ").trim().replace(/[:：]$/, "");
   }
   const CAND = "h3, label, .fl-field, .btn";
-  let IDX = null, IDXKey = "";
+  let IDX = null, IDXKey = "", building = false;
   function buildIndex(force) {
+    if (building) return IDX || []; // re-entry: a section rendered for the index reads the palette, which reads this index
     const key = lang() + "|" + (typeof SETTINGS_SECTIONS !== "undefined" ? SETTINGS_SECTIONS.length : 0);
     if (IDX && !force && key === IDXKey) return IDX;
     const fn = BODY.settings; if (typeof fn !== "function") return (IDX = []);
+    building = true;
     const out = []; const seen = new Set(); const box = document.createElement("div");
     const r0 = S.route, q0 = S.search; let cats = [];
     // a section may ask for a refresh while it renders: nothing on screen changes while the index is built
@@ -52,7 +54,7 @@
         });
       }
     } catch (e) { console.error(e); }
-    finally { S.route = r0; S.search = q0; window.refreshSettings = rs0; try { if (rb0) renderBody = rb0; } catch (e) {} } // eslint-disable-line no-global-assign
+    finally { building = false; S.route = r0; S.search = q0; window.refreshSettings = rs0; try { if (rb0) renderBody = rb0; } catch (e) {} } // eslint-disable-line no-global-assign
     IDX = out; IDXKey = key; return out;
   }
   function searchSettings(q, limit) {
