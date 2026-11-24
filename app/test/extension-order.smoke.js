@@ -88,7 +88,18 @@
      XO-49b guards that throw (workspace isolation, save-safety's check) leave the call, nothing applied
      XO-49 the sandbox: the storage backend swapped, syncNow refused (live push sees the refusal), recoverySnapshot refused
            globally but taken by the file's own actions, checkReminders skipped when called by name but not by the
-           start-up timer in js/core/main.js (digests still fire there) */
+           start-up timer in js/core/main.js (digests still fire there)
+   Batch 7 (recorded on integ-v74 before converting):
+     XO-50 render passes (js/core/render-perf.js): the pass and its memos around every hook of render, renderBody,
+           renderSide and renderDrawer; counts and all() memoised within a pass and dropped by every task writer (also
+           inside a pass and a workspace scope); nested passes; return values; throwing writers and renders
+     XO-51 windowed lists: light rows past the budget, rowHTML outside a body, the open row kept full, withoutRender
+           (no guard asked), kbMove onto a light row, the sidebar, hydrateAll
+     XO-52 notes Markdown through the final passes (sanitiser, then client hardening) for hostile HTML and Markdown,
+           byte for byte, with the fallback renderer; throwing passes fail closed, nested renders, no TrellisSafe
+     XO-53 the same with marked + DOMPurify (served from app/vendor when it is there)
+     XO-54 redaction: toasts (before every "toast:show" listener), the debug log by name and window.dlog, a throwing
+           message, console errors; the file's own entries and js/views/view-options.js's copy stay unredacted */
 "use strict";
 const { chromium } = require("playwright");
 const path = require("path");
@@ -1172,6 +1183,144 @@ const sideSig = p => p.ev(() => {
       out.push("toasts shown " + shown);
       return out;
     }), ["xt applied false","apply, isolation throws => threw boom ; before 0","toast, save check throws => threw tx boom ; before 0","toasts shown 0"]);
+  });
+
+  /* Batch 7: render passes and memos (js/core/render-perf.js), the sanitiser's final passes, redaction */
+  const XO_HOSTILE = [
+    "<script>alert(1)</script>after", "<img src=x onerror=alert(1)>", "<a href=\"javascript:alert(1)\">j</a>", "<a href=\" JaVa&#x09;ScRiPt:alert(1)\">k</a>",
+    "<a href=\"data:text/html,<script>alert(1)</script>\">d</a>", "<iframe src=\"https://evil.test/\"></iframe>", "<iframe srcdoc=\"<script>alert(1)</script>\"></iframe>",
+    "<svg onload=alert(1)><circle r=2></circle></svg>", "<math><mi xlink:href=\"javascript:alert(1)\">x</mi></math>", "<style>body{display:none}</style>s",
+    "<div style=\"position:fixed;top:0;left:0;width:100%;background:url(https://t.test/b)\">o</div>", "<object data=\"data:text/html,x\"></object><embed src=\"javascript:1\">",
+    "<base href=\"https://evil.test/\"><meta http-equiv=\"refresh\" content=\"0;url=https://evil.test\"><link rel=\"import\" href=\"https://evil.test\">",
+    "<form action=\"javascript:1\"><input formaction=\"javascript:2\" type=\"submit\"><input type=\"checkbox\" checked></form>",
+    "<video poster=\"javascript:1\" src=\"https://t.test/v.mp4\" autoplay></video><audio src=\"https://t.test/a.mp3\" autoplay></audio>",
+    "<img src=\"https://t.test/p.png\" srcset=\"https://t.test/a.png 1x\"><a href=\"data:image/png;base64,AAAA\">pic</a>",
+    "<details open ontoggle=alert(1)><summary>s</summary>x</details><input type=\"image\" src=\"https://t.test/i.png\">",
+    "<p id=\"toasts\" class=\"toast afe-c-red\">id</p><a href=\"https://ok.test/\" target=\"_blank\">ok</a><a href=\"/rel\">rel</a><a href=\"mailto:a@b.test\">m</a>",
+    "<div data-act=\"nav\" data-route=\"settings\">click</div><button onclick=\"alert(1)\" data-act=\"x\">b</button>",
+    "<!-- c --><noscript><img src=x onerror=1></noscript><picture><source srcset=\"https://t.test/s.png\"><img src=\"https://t.test/y.png\"></picture>",
+    "<a ping=\"https://t.test/p\" href=\"https://t.test/y\">ping</a><x-foo onclick=\"1\">xf</x-foo><template><img src=x onerror=1></template>",
+    "<a href=\"vbscript:msgbox(1)\">v</a><a href=\"attachment:att1\">att</a><a href=\"blob:https://x.test/1\">b</a><img src=\"data:image/svg+xml;base64,PHN2Zz4=\">",
+  ];
+  const XO_MD = ["[x](javascript:alert(1)) and [y](https://ok.test)", "[[task:NOPE|gone]] **b** <b onclick=1>raw</b>", "```\n<script>alert(1)</script>\n```", "- [ ] <img src=x onerror=1> task", "> <a href=\"javascript:1\">q</a>"];
+  // raw HTML straight into the final passes: an outermost MD_LAYERS layer that skips the core renderer for "RAW:" sources
+  const xoRawLayer = p => p.ev(() => { MD_LAYERS.push((src, inner) => (typeof src === "string" && src.startsWith("RAW:") ? src.slice(4) : inner(src))); });
+  const xoMdAll = p => p.ev(([H, M]) => { const r = s => { try { return notesMarkdownHTML(s); } catch (e) { return "threw " + e.message; } }; return [mdLibs() ? "libs" : "fallback"].concat(H.map(h => r("RAW:" + h)), H.map(h => r(h)), M.map(r)); }, [XO_HOSTILE, XO_MD]);
+  const xoMdThrows = p => p.ev(() => {
+    const out = []; const TS = window.TrellisSafe; const r = s => { try { return "ok " + notesMarkdownHTML(s); } catch (e) { return "threw " + e.message; } };
+    const c0 = TS.cleanStyles; TS.cleanStyles = () => { throw new Error("styles"); }; out.push("cleanStyles throws => " + r("RAW:<p style=\"color:red\">x</p>")); TS.cleanStyles = c0;
+    const u0 = TS.url; TS.url = () => { throw new Error("url"); }; out.push("url throws => " + r("RAW:<a href=\"https://x.test\">x</a>")); out.push("url throws, no link => " + r("RAW:<p>plain</p>")); TS.url = u0;
+    const off = Pipes.add("md:html", () => { throw new Error("md:html"); }); out.push("md:html stage throws => " + r("plain *text*")); off();
+    MD_LAYERS.push(() => { throw new Error("layer"); }); out.push("a layer throws => " + r("x")); MD_LAYERS.pop();
+    MD_LAYERS.push((src, inner) => (src === "NEST" ? "<div class=\"nest\">" + notesMarkdownHTML("RAW:<img src=x onerror=1><a href=\"javascript:1\">n</a>") + "</div><script>1</script>" : inner(src))); out.push("nested => " + r("NEST")); MD_LAYERS.pop();
+    const t0 = window.TrellisSafe; window.TrellisSafe = undefined; out.push("no TrellisSafe => " + r("RAW:<p style=\"color:red\">s</p><video src=\"https://t.test/v\"></video><picture></picture>")); window.TrellisSafe = t0;
+    window.TrellisSpaces = { holdImages: () => true }; out.push("space holds images => " + r("RAW:<img src=\"https://t.test/i.png\" alt=\"A\"><img src=\"http://localhost:1/i.png\">"));
+    window.TrellisSpaces = { holdImages: () => { throw new Error("hold"); } }; out.push("holdImages throws => " + r("RAW:<img src=\"https://t.test/i.png\">")); delete window.TrellisSpaces;
+    out.push("non-string => " + r(42) + " | " + r(null) + " | " + r({ toString: () => "obj" }));
+    return out;
+  });
+
+  await T("XO-50", async (p, ok, same) => {
+    await PAUSE(p);
+    same(await p.ev(() => {
+      const out = []; const log = [];
+      const st = () => ALL_MEMO.on + "/" + W11P.pass + (ALL_MEMO.list ? "+" : "-");
+      ["render:guard", "render:before", "render:after", "render:end", "body:guard", "task:save", "task:saved", "task:beforeTrash", "snapshot:apply", "snapshot:applied"].forEach(k => { Hooks.on(k, () => { log.push(k + "<" + st()); }, -1e6); Hooks.on(k, () => { log.push(k + ">" + st()); }, 1e6); });
+      SIDE_AFTER.push(() => log.push("side " + st())); AFTER.push(() => log.push("after " + st())); DRAWER_AFTER.push(() => log.push("drawer " + st()));
+      const step = (label, fn) => { log.length = 0; let r; try { r = fn(); } catch (e) { r = "threw " + (e && e.constructor.name); } out.push(label + " => " + (r && typeof r === "object" ? "obj" : String(r)) + " ; " + log.join(",") + " ; now " + st()); };
+      const t = createTask({ title: "Pass task", status: "inbox" }); go("inbox");
+      step("render", () => render());
+      step("renderBody", () => renderBody());
+      step("renderSide", () => renderSide());
+      openDrawer(t.id); step("renderDrawer", () => renderDrawer()); closeDrawer();
+      step("withoutRender body", () => withoutRender(() => renderBody()));
+      // counts are memoised within a pass: a change made without a writer is not seen until a writer drops the memo
+      step("counts in a pass", () => { let r = ""; const off = Hooks.on("render:before", () => { const a = counts().inbox; S.tasks[t.id].status = "next"; const b = counts().inbox; const l1 = all().length; saveTask(S.tasks[t.id]); const c = counts().inbox; S.tasks[t.id].status = "inbox"; const d = counts().inbox; trashTask(t.id); const e = counts().inbox; restoreTask(t.id); r = [a, b, c, d, e, l1].join("/") + " " + st(); }); render(); off(); return r; });
+      step("counts outside", () => { const a = counts().inbox; S.tasks[t.id].status = "next"; const b = counts().inbox; S.tasks[t.id].status = "inbox"; return a + "/" + b; });
+      step("all() in a pass", () => { let r = ""; const off = Hooks.on("render:before", () => { const a = all(); const b = all(); createTask({ title: "Mid pass", status: "inbox" }); const c = all(); r = (a !== b) + " " + (a.length === b.length) + " " + (c.length - a.length) + " " + st(); }); render(); off(); return r; });
+      step("nested pass", () => { let r = ""; const off = Hooks.on("render:before", () => { off(); renderBody(); r = "inner " + st(); }); render(); return r; });
+      step("writer inside a scope", () => inAllWorkspaces(() => { saveTask(S.tasks[t.id]); return "scope " + st(); }));
+      step("wsAllScope value", () => wsAllScope(() => 42));
+      step("inAllWorkspaces throws", () => inAllWorkspaces(() => { throw new RangeError("x"); }));
+      step("saveTask throws in a pass", () => { let r = ""; const off = Hooks.on("render:before", () => { all(); try { saveTask(null); } catch (e) { r = "caught " + st(); } }); render(); off(); return r; });
+      step("render throws", () => { const s0 = S.settings; S.settings = null; try { return render(); } finally { S.settings = s0; } });
+      step("persistTask", () => persistTask(S.tasks[t.id]));
+      step("saveTaskSoon", () => saveTaskSoon(S.tasks[t.id]));
+      step("createTask", () => createTask({ title: "Made", status: "next" }).title);
+      step("trashTask", () => trashTask(t.id));
+      step("restoreTask", () => restoreTask(t.id));
+      step("purgeTask", () => { const x = createTask({ title: "Gone", status: "next" }); log.length = 0; return purgeTask(x.id); });
+      step("migrateIfNeeded", () => migrateIfNeeded());
+      step("applySnapshot", () => { const s = buildSnapshot(); return Object.keys(applySnapshot(s) || {}).join(","); });
+      return out;
+    }), ["render => undefined ; render:guard<1/1-,render:guard>1/1-,render:before<1/1-,render:before>1/1-,side 2/2+,body:guard<2/2+,body:guard>2/2+,after 2/2+,render:after<1/1+,render:after>1/1+,render:end<1/1+,render:end>1/1+ ; now 0/0-","renderBody => undefined ; body:guard<1/1-,body:guard>1/1-,after 1/1+ ; now 0/0-","renderSide => undefined ; side 1/1+ ; now 0/0-","renderDrawer => undefined ; drawer 1/1+ ; now 0/0-","withoutRender body => undefined ;  ; now 0/0-","counts in a pass => 1/1/0/0/0/1 1/1- ; render:guard<1/1-,render:guard>1/1-,render:before<1/1-,task:save<1/1-,task:save>1/1-,task:saved<1/1-,task:saved>1/1-,task:beforeTrash<1/1-,task:beforeTrash>1/1-,task:save<1/1-,task:save>1/1-,task:saved<1/1-,task:saved>1/1-,task:save<1/1-,task:save>1/1-,task:saved<1/1-,task:saved>1/1-,render:before>1/1-,side 2/2+,body:guard<2/2+,body:guard>2/2+,after 2/2+,render:after<1/1+,render:after>1/1+,render:end<1/1+,render:end>1/1+ ; now 0/0-","counts outside => 1/0 ;  ; now 0/0-","all() in a pass => true true 1 1/1+ ; render:guard<1/1-,render:guard>1/1-,render:before<1/1-,task:save<1/1-,task:save>1/1-,task:saved<1/1-,task:saved>1/1-,render:before>1/1+,side 2/2+,body:guard<2/2+,body:guard>2/2+,after 2/2+,render:after<1/1+,render:after>1/1+,render:end<1/1+,render:end>1/1+ ; now 0/0-","nested pass => inner 1/1+ ; render:guard<1/1-,render:guard>1/1-,render:before<1/1-,body:guard<2/2-,body:guard>2/2-,after 2/2+,render:before>1/1+,side 2/2+,body:guard<2/2+,body:guard>2/2+,after 2/2+,render:after<1/1+,render:after>1/1+,render:end<1/1+,render:end>1/1+ ; now 0/0-","writer inside a scope => scope 0/0- ; task:save<0/0-,task:save>0/0-,task:saved<0/0-,task:saved>0/0- ; now 0/0-","wsAllScope value => 42 ;  ; now 0/0-","inAllWorkspaces throws => threw RangeError ;  ; now 0/0-","saveTask throws in a pass => caught 1/1- ; render:guard<1/1-,render:guard>1/1-,render:before<1/1-,task:save<1/1-,task:save>1/1-,render:before>1/1-,side 2/2+,body:guard<2/2+,body:guard>2/2+,after 2/2+,render:after<1/1+,render:after>1/1+,render:end<1/1+,render:end>1/1+ ; now 0/0-","render throws => threw TypeError ; render:guard<1/1-,render:guard>1/1-,render:before<1/1-,render:before>1/1- ; now 0/0-","persistTask => undefined ;  ; now 0/0-","saveTaskSoon => undefined ;  ; now 0/0-","createTask => Made ; task:save<0/0-,task:save>0/0-,task:saved<0/0-,task:saved>0/0- ; now 0/0-","trashTask => undefined ; task:beforeTrash<0/0-,task:beforeTrash>0/0-,task:save<0/0-,task:save>0/0-,task:saved<0/0-,task:saved>0/0- ; now 0/0-","restoreTask => undefined ; task:save<0/0-,task:save>0/0-,task:saved<0/0-,task:saved>0/0- ; now 0/0-","purgeTask => undefined ;  ; now 0/0-","migrateIfNeeded => undefined ;  ; now 0/0-","applySnapshot => putTasks,delTasks,putProjects,delProjects,putPages,delPages,settings ; snapshot:apply<0/0-,snapshot:apply>0/0-,snapshot:applied<0/0-,snapshot:applied>0/0- ; now 0/0-"], "passes, memos, writers, return values and throws");
+  });
+
+  await T("XO-51", async (p, ok, same) => {
+    await PAUSE(p); await norm(p);
+    same(await p.ev(() => {
+      const out = [];
+      for (let i = 0; i < 300; i++) createTask({ title: "Row " + String(i).padStart(3, "0"), status: "next" });
+      lpSet("sort:next", "title"); go("next"); render();
+      const sig = () => { const ph = document.querySelectorAll("#viewBody .w11p-ph"); const full = document.querySelectorAll("#viewBody .row:not(.w11p-ph)"); return "light " + ph.length + " full " + full.length + " stats " + JSON.stringify(W11P.stats); };
+      out.push("windowed: " + sig());
+      const t250 = all().find(t => t.title === "Row 250");
+      out.push("rowHTML outside a body: " + /w11p-ph/.test(rowHTML(t250)) + " " + typeof rowHTML(t250, { depth: 2 }));
+      S.openId = t250.id; renderBody(); out.push("open row kept full: " + !!document.querySelector(`#viewBody .row[data-id="${t250.id}"]:not(.w11p-ph)`) + " " + sig()); S.openId = null;
+      let guards = 0; const off = Hooks.on("body:guard", () => { guards++; }); withoutRender(() => renderBody()); out.push("withoutRender: guards " + guards); renderBody(); out.push("plain: guards " + guards); off();
+      renderBody();
+      S.kb = 149; const r = kbMove(1); const kb = document.querySelector("#viewBody .row.kb"); out.push("kbMove => " + String(r) + " ; kb row light " + kb.classList.contains("w11p-ph") + " title " + (kb.querySelector(".row-title") || {}).textContent + " " + sig());
+      S.kb = 200; kbMove(1); const kb2 = document.querySelector("#viewBody .row.kb"); out.push("kbMove far => kb row light " + kb2.classList.contains("w11p-ph") + " title " + (kb2.querySelector(".row-title") || {}).textContent);
+      renderSide(); out.push("side: light " + document.querySelectorAll("#side .w11p-ph").length);
+      out.push("hydrateAll " + W11P.hydrateAll() + " " + sig());
+      return out;
+    }), ["windowed: light 150 full 150 stats {\"passes\":0,\"light\":300,\"hydrated\":0}","rowHTML outside a body: false string","open row kept full: true light 149 full 151 stats {\"passes\":0,\"light\":449,\"hydrated\":0}","withoutRender: guards 0","plain: guards 1","kbMove => undefined ; kb row light false title Row 150 light 149 full 151 stats {\"passes\":0,\"light\":749,\"hydrated\":1}","kbMove far => kb row light false title Row 201","side: light 0","hydrateAll 148 light 0 full 300 stats {\"passes\":0,\"light\":749,\"hydrated\":150}"], "windowed list, kbMove, sidebar");
+  });
+
+  await T("XO-52", async (p, ok, same) => {
+    await norm(p); await xoRawLayer(p); await p.wait();
+    same(await xoMdAll(p), ["fallback","after","<img src=\"x\" referrerpolicy=\"no-referrer\" loading=\"lazy\">","<a>j</a>","<a>k</a>","<a>d</a>","","","<svg><circle r=\"2\"></circle></svg>","<math><mi>x</mi></math>","s","<div style=\"top:0;left:0;width:100%\">o</div>","","","<form><input type=\"submit\"><input type=\"checkbox\" checked=\"\"></form>","<video src=\"https://t.test/v.mp4\" preload=\"none\" controls=\"\"></video><audio src=\"https://t.test/a.mp3\" preload=\"none\" controls=\"\"></audio>","<img src=\"https://t.test/p.png\" referrerpolicy=\"no-referrer\" loading=\"lazy\"><a href=\"#\" data-act=\"att-open\" data-src=\"data:image/png;base64,AAAA\">pic</a>","<details open=\"\"><summary>s</summary>x</details>","<p id=\"toasts\" class=\"toast afe-c-red\">id</p><a href=\"https://ok.test/\" target=\"_blank\" rel=\"noopener noreferrer\">ok</a><a>rel</a><a href=\"mailto:a@b.test\" rel=\"noopener noreferrer\">m</a>","<div data-act=\"nav\" data-route=\"settings\">click</div><button data-act=\"x\">b</button>","<!-- c --><picture><img src=\"https://t.test/y.png\" referrerpolicy=\"no-referrer\" loading=\"lazy\"></picture>","<a href=\"https://t.test/y\" rel=\"noopener noreferrer\">ping</a><x-foo>xf</x-foo><template><img src=\"x\" onerror=\"1\"></template>","<a>v</a><a href=\"attachment:att1\" rel=\"noopener noreferrer\">att</a><a href=\"blob:https://x.test/1\" rel=\"noopener noreferrer\">b</a><img referrerpolicy=\"no-referrer\" loading=\"lazy\">","<p>&lt;script&gt;alert(1)&lt;/script&gt;after</p>","<p>&lt;img src=x onerror=alert(1)&gt;</p>","<p>&lt;a href=\"javascript:alert(1)\"&gt;j&lt;/a&gt;</p>","<p>&lt;a href=\" JaVa&amp;#x09;ScRiPt:alert(1)\"&gt;k&lt;/a&gt;</p>","<p>&lt;a href=\"data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;\"&gt;d&lt;/a&gt;</p>","<p>&lt;iframe src=\"https://evil.test/\"&gt;&lt;/iframe&gt;</p>","<p>&lt;iframe srcdoc=\"&lt;script&gt;alert(1)&lt;/script&gt;\"&gt;&lt;/iframe&gt;</p>","<p>&lt;svg onload=alert(1)&gt;&lt;circle r=2&gt;&lt;/circle&gt;&lt;/svg&gt;</p>","<p>&lt;math&gt;&lt;mi xlink:href=\"javascript:alert(1)\"&gt;x&lt;/mi&gt;&lt;/math&gt;</p>","<p>&lt;style&gt;body{display:none}&lt;/style&gt;s</p>","<p>&lt;div style=\"position:fixed;top:0;left:0;width:100%;background:url(<a href=\"https://t.test/b\" target=\"_blank\" rel=\"noopener noreferrer\">https://t.test/b</a>)\"&gt;o&lt;/div&gt;</p>","<p>&lt;object data=\"data:text/html,x\"&gt;&lt;/object&gt;&lt;embed src=\"javascript:1\"&gt;</p>","<p>&lt;base href=\"https://evil.test/\"&gt;&lt;meta http-equiv=\"refresh\" content=\"0;url=https://evil.test\"&gt;&lt;link rel=\"import\" href=\"https://evil.test\"&gt;</p>","<p>&lt;form action=\"javascript:1\"&gt;&lt;input formaction=\"javascript:2\" type=\"submit\"&gt;&lt;input type=\"checkbox\" checked&gt;&lt;/form&gt;</p>","<p>&lt;video poster=\"javascript:1\" src=\"https://t.test/v.mp4\" autoplay&gt;&lt;/video&gt;&lt;audio src=\"https://t.test/a.mp3\" autoplay&gt;&lt;/audio&gt;</p>","<p>&lt;img src=\"https://t.test/p.png\" srcset=\"https://t.test/a.png 1x\"&gt;&lt;a href=\"data:image/png;base64,AAAA\"&gt;pic&lt;/a&gt;</p>","<details class=\"afe-toggle\" open=\"\"><summary><span class=\"afe-sum\">s</span></summary><div class=\"afe-tg-body\"></div></details>","<p>&lt;p id=\"toasts\" class=\"toast afe-c-red\"&gt;id&lt;/p&gt;&lt;a href=\"https://ok.test/\" target=\"_blank\"&gt;ok&lt;/a&gt;&lt;a href=\"/rel\"&gt;rel&lt;/a&gt;&lt;a href=\"mailto:a@b.test\"&gt;m&lt;/a&gt;</p>","<p>&lt;div data-act=\"nav\" data-route=\"settings\"&gt;click&lt;/div&gt;&lt;button onclick=\"alert(1)\" data-act=\"x\"&gt;b&lt;/button&gt;</p>","<p>&lt;!-- c --&gt;&lt;noscript&gt;&lt;img src=x onerror=1&gt;&lt;/noscript&gt;&lt;picture&gt;&lt;source srcset=\"https://t.test/s.png\"&gt;&lt;img src=\"https://t.test/y.png\"&gt;&lt;/picture&gt;</p>","<p>&lt;a ping=\"https://t.test/p\" href=\"https://t.test/y\"&gt;ping&lt;/a&gt;&lt;x-foo onclick=\"1\"&gt;xf&lt;/x-foo&gt;&lt;template&gt;&lt;img src=x onerror=1&gt;&lt;/template&gt;</p>","<p>&lt;a href=\"vbscript:msgbox(1)\"&gt;v&lt;/a&gt;&lt;a href=\"attachment:att1\"&gt;att&lt;/a&gt;&lt;a href=\"blob:https://x.test/1\"&gt;b&lt;/a&gt;&lt;img src=\"data:image/svg+xml;base64,PHN2Zz4=\"&gt;</p>","<p>x) and <a href=\"https://ok.test\" target=\"_blank\" rel=\"noopener noreferrer\">y</a></p>","<p><span class=\"md-link gone\" title=\"This task no longer exists\">gone</span> <strong>b</strong> &lt;b onclick=1&gt;raw&lt;/b&gt;</p>","<div class=\"afe-code\" data-lang=\"\"><div class=\"afe-code-bar\"><span class=\"afe-code-l\">Plain text</span><button type=\"button\" class=\"afe-code-copy\">Copy</button></div><pre spellcheck=\"false\"><code>&lt;script&gt;alert(1)&lt;/script&gt;</code></pre></div>","<ul><li class=\"ux-task\"><input type=\"checkbox\" disabled=\"\" aria-readonly=\"true\">&lt;img src=x onerror=1&gt; task</li></ul>","<blockquote><p>&lt;a href=\"javascript:1\"&gt;q&lt;/a&gt;</p></blockquote>"], "hostile HTML and Markdown, fallback renderer");
+    same(await xoMdThrows(p), ["cleanStyles throws => threw styles","url throws => threw url","url throws, no link => ok <p>plain</p>","md:html stage throws => ok <p>plain <em>text</em></p>","a layer throws => threw layer","nested => ok <div class=\"nest\"><img src=\"x\" referrerpolicy=\"no-referrer\" loading=\"lazy\"><a>n</a></div>","no TrellisSafe => ok <p>s</p>","space holds images => ok <img src=\"https://t.test/i.png\" alt=\"A\" referrerpolicy=\"no-referrer\" loading=\"lazy\"><img src=\"http://localhost:1/i.png\" referrerpolicy=\"no-referrer\" loading=\"lazy\">","holdImages throws => ok <img src=\"https://t.test/i.png\" referrerpolicy=\"no-referrer\" loading=\"lazy\">","non-string => ok <p>42</p> | ok  | ok <p>obj</p>"], "throwing and nested final passes");
+  });
+
+  await T("XO-53", async (p, ok, same) => {
+    if (!require("fs").existsSync(VENDOR("marked.min.js"))) { console.log("  skip - XO-53: no app/vendor"); return; }
+    await norm(p); await xoRawLayer(p); await p.wait();
+    same(await xoMdAll(p), ["libs","after","<img src=\"x\" referrerpolicy=\"no-referrer\" loading=\"lazy\">","<a>j</a>","<a>k</a>","<a>d</a>","","","<svg><circle r=\"2\"></circle></svg>","<math><mi>x</mi></math>","s","<div style=\"top:0;left:0;width:100%\">o</div>","","","<form><input type=\"submit\"><input type=\"checkbox\" checked=\"\"></form>","<video src=\"https://t.test/v.mp4\" preload=\"none\" controls=\"\"></video><audio src=\"https://t.test/a.mp3\" preload=\"none\" controls=\"\"></audio>","<img src=\"https://t.test/p.png\" referrerpolicy=\"no-referrer\" loading=\"lazy\"><a href=\"#\" data-act=\"att-open\" data-src=\"data:image/png;base64,AAAA\">pic</a>","<details open=\"\"><summary>s</summary>x</details>","<p id=\"toasts\" class=\"toast afe-c-red\">id</p><a href=\"https://ok.test/\" target=\"_blank\" rel=\"noopener noreferrer\">ok</a><a>rel</a><a href=\"mailto:a@b.test\" rel=\"noopener noreferrer\">m</a>","<div data-act=\"nav\" data-route=\"settings\">click</div><button data-act=\"x\">b</button>","<!-- c --><picture><img src=\"https://t.test/y.png\" referrerpolicy=\"no-referrer\" loading=\"lazy\"></picture>","<a href=\"https://t.test/y\" rel=\"noopener noreferrer\">ping</a><x-foo>xf</x-foo><template><img src=\"x\" onerror=\"1\"></template>","<a>v</a><a href=\"attachment:att1\" rel=\"noopener noreferrer\">att</a><a href=\"blob:https://x.test/1\" rel=\"noopener noreferrer\">b</a><img referrerpolicy=\"no-referrer\" loading=\"lazy\">","after","<img src=\"x\" referrerpolicy=\"no-referrer\" loading=\"lazy\">","<p><a>j</a></p>\n","<p><a>k</a></p>\n","<p><a>d</a></p>\n","","","<p></p>\n","<p></p>\n","s","<div>o</div>","<p></p>\n","","<form><input type=\"submit\" disabled=\"\" aria-readonly=\"true\"><input type=\"checkbox\" checked=\"\" disabled=\"\" aria-readonly=\"true\"></form>","<p><video src=\"https://t.test/v.mp4\" preload=\"none\" controls=\"\"></video><audio src=\"https://t.test/a.mp3\" preload=\"none\" controls=\"\"></audio></p>\n","<p><img src=\"https://t.test/p.png\" referrerpolicy=\"no-referrer\" loading=\"lazy\"><a>pic</a></p>\n","<details class=\"afe-toggle\" open=\"\"><summary><span class=\"afe-sum\">s</span></summary><div class=\"afe-tg-body\"></div></details>","<p class=\"afe-c-red\" id=\"user-content-toasts\">id</p><a href=\"https://ok.test/\" target=\"_blank\" rel=\"noopener noreferrer\">ok</a><a target=\"_blank\" rel=\"noopener noreferrer\">rel</a><a href=\"mailto:a@b.test\" target=\"_blank\" rel=\"noopener noreferrer\">m</a>","<div>click</div><button>b</button>","<img src=\"x\" referrerpolicy=\"no-referrer\" loading=\"lazy\"><source><img src=\"https://t.test/y.png\" referrerpolicy=\"no-referrer\" loading=\"lazy\">","<p><a href=\"https://t.test/y\" target=\"_blank\" rel=\"noopener noreferrer\">ping</a>xf<template><img src=\"x\"></template></p>\n","<p><a>v</a><a>att</a><a>b</a><img referrerpolicy=\"no-referrer\" loading=\"lazy\"></p>\n","<p><a>x</a> and <a href=\"https://ok.test\" target=\"_blank\" rel=\"noopener noreferrer\">y</a></p>\n","<p><span class=\"md-link gone\" title=\"This task no longer exists\">gone</span> <strong>b</strong> <b>raw</b></p>\n","<pre><code>&lt;script&gt;alert(1)&lt;/script&gt;\n</code></pre>\n","<ul>\n<li><input disabled=\"\" type=\"checkbox\" aria-readonly=\"true\"> <img src=\"x\" referrerpolicy=\"no-referrer\" loading=\"lazy\"> task</li>\n</ul>\n","<blockquote>\n<p><a>q</a></p>\n</blockquote>\n"], "hostile HTML and Markdown, marked + DOMPurify");
+    same(await xoMdThrows(p), ["cleanStyles throws => threw styles","url throws => threw url","url throws, no link => ok <p>plain</p>","md:html stage throws => ok <p>plain <em>text</em></p>\n","a layer throws => threw layer","nested => ok <div class=\"nest\"><img src=\"x\" referrerpolicy=\"no-referrer\" loading=\"lazy\"><a>n</a></div>","no TrellisSafe => ok <p>s</p>","space holds images => ok <img src=\"https://t.test/i.png\" alt=\"A\" referrerpolicy=\"no-referrer\" loading=\"lazy\"><img src=\"http://localhost:1/i.png\" referrerpolicy=\"no-referrer\" loading=\"lazy\">","holdImages throws => ok <img src=\"https://t.test/i.png\" referrerpolicy=\"no-referrer\" loading=\"lazy\">","non-string => ok <p>42</p>\n | ok  | ok <p>obj</p>\n"], "throwing and nested final passes");
+  }, { libs: true });
+
+  await T("XO-54", async (p, ok, same) => {
+    await PAUSE(p);
+    const out = await p.ev(() => {
+      const o = []; const SEC = "hunter2-SECRET-xyz-998877";
+      W11X.addSecret(SEC); lpSet("debugLog", true);
+      const log = []; Hooks.on("toast:show", c => { log.push("first " + c.msg); }, -1e6); Hooks.on("toast:show", c => { log.push("last " + c.msg); }, 1e6);
+      const shown = () => { const r = [...document.querySelectorAll("#toasts .toast")].map(x => x.textContent).join("|"); document.getElementById("toasts").innerHTML = ""; return r; };
+      const step = (label, fn) => { log.length = 0; let r; try { r = fn(); } catch (e) { r = "threw " + e.message; } o.push(label + " => " + String(r) + " ; " + log.join(",") + " ; shown " + shown()); };
+      step("toast secret", () => toast("pw " + SEC + " here", null, false, "extra"));
+      step("toast token", () => toast("Authorization: Bearer abcdefghijklmnop1234 and sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUV"));
+      step("toast number", () => toast(42));
+      step("toast object", () => toast({ toString: () => "obj " + SEC }));
+      step("toast undo", () => toast(SEC, () => {}));
+      const dl = () => { const a = JSON.parse(localStorage.getItem("trellis-debug-log-v1") || "[]"); localStorage.removeItem("trellis-debug-log-v1"); return a.map(e => e.level + ":" + e.msg).join(" | "); };
+      dl();
+      o.push("window.dlog => " + String(window.dlog("info", "key " + SEC)) + " ; " + dl());
+      o.push("dlog name => " + String(dlog("warn", null)) + " " + String(dlog("x", 123)) + " " + String(dlog("y")) + " ; " + dl());
+      let th; try { window.dlog("info", { toString() { throw new Error("boom"); } }); th = "no"; } catch (e) { th = "threw " + e.message; } o.push("dlog throwing msg => " + th + " ; " + dl());
+      console.error("upstream " + SEC); o.push("console.error => " + dl());
+      ACT["dlog-toggle"]({ checked: true }); o.push("own toggle => " + dl());
+      // js/views/view-options.js keeps the debug log function it found at load, before redaction: its entries are not redacted
+      W11X.addSecret("Pomodoro session started");
+      S.settings.rowPlay = "pomodoro"; POMO.kind = "pomodoro"; const t = createTask({ title: "Focus me", status: "next" }); dl();
+      try { ACT["sp-play"]({ closest: () => true }, null, { id: t.id, task: t }); } catch (e) { o.push("sp-play threw " + e.message); }
+      o.push("view-options dlog => " + dl() + " ; global " + (window.dlog("info", "Pomodoro session started again"), dl()));
+      return o;
+    });
+    // the file's own listeners call its local function: not redacted
+    out.push(await p.ev(() => { localStorage.removeItem("trellis-debug-log-v1"); window.dispatchEvent(new ErrorEvent("error", { message: "boom hunter2-SECRET-xyz-998877" })); const a = JSON.parse(localStorage.getItem("trellis-debug-log-v1") || "[]"); return "error event => " + a.map(e => e.level + ":" + e.msg).join(" | "); }));
+    out.push(await p.ev(() => "flags " + !!window.toast._w11x + " " + typeof window.dlog));
+    same(out, ["toast secret => undefined ; first pw [redacted] here,last pw [redacted] here ; shown pw [redacted] here","toast token => undefined ; first Authorization: Bearer [redacted] and [redacted],last Authorization: Bearer [redacted] and [redacted] ; shown Authorization: Bearer [redacted] and [redacted]","toast number => undefined ; first 42,last 42 ; shown 42","toast object => undefined ; first obj hunter2-SECRET-xyz-998877,last obj hunter2-SECRET-xyz-998877 ; shown obj hunter2-SECRET-xyz-998877","toast undo => undefined ; first [redacted],last [redacted] ; shown [redacted]Undo","window.dlog => undefined ; info:key [redacted]","dlog name => undefined undefined undefined ; warn: | x:123 | y:","dlog throwing msg => threw boom ; ","console.error => error:upstream [redacted]","own toggle => info:Debug log turned on","view-options dlog => info:Pomodoro session started from a task row ; global info:[redacted] again","error event => error:boom hunter2-SECRET-xyz-998877","flags true function"], "toasts, debug log and console redaction");
   });
 
   await browser.close();
