@@ -689,6 +689,8 @@
   /* ======================================================================
      7f. Duplicate project with its sub-projects; Trash notice in the details panel
      ====================================================================== */
+  let dupQuiet = 0;
+  Hooks.on("toast:show", () => (dupQuiet > 0 ? false : undefined), -1e9);
   if (typeof duplicateProject === "function") {
     const origDup = duplicateProject;
     const dupTree = (pid, parentId, keepName) => {
@@ -702,9 +704,9 @@
       const src = S.projects[pid]; if (!src) return;
       const kids = Object.values(S.projects).filter(c => c.parentId === pid && !c.deletedAt);
       if (!kids.length) return origDup.apply(this, arguments);
-      const ot = toast; let np = null;
-      toast = () => {};
-      try { np = dupTree(pid); } finally { toast = ot; }
+      let np = null;
+      dupQuiet++; // the copies' own toasts stay quiet (a "toast:show" veto ahead of every other listener)
+      try { np = dupTree(pid); } finally { dupQuiet--; }
       if (np) { const n = np._kids; delete np._kids; saveProject(np); toast(T("dupDone", { name: np.name, count: n })); }
       return np;
     };

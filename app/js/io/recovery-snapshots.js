@@ -19,8 +19,8 @@
     try { localStorage.setItem(DLOG_KEY, JSON.stringify(a)); } catch (e) {}
   }
   // window.dlog: Pipes "dlog:msg" on the message (js/security/redaction.js redacts it; a throw there leaves the call); the
-  // calls in this file and recoverySnapshots.log write it as it is
-  window.dlog = function (level, msg) { return dlog.call(this, level, Pipes.run("dlog:msg", msg)); };
+  // calls in this file and recoverySnapshots.log write it as it is. Read-only and fixed: it can't be swapped for one that skips the pipe
+  Object.defineProperty(window, "dlog", { value: function (level, msg) { return dlog.call(this, level, Pipes.run("dlog:msg", msg)); }, enumerable: true, writable: false, configurable: false });
   window.addEventListener("error", e => dlog("error", (e.message || "Script error") + (e.filename ? ` (${String(e.filename).split("/").pop()}:${e.lineno})` : "")));
   window.addEventListener("unhandledrejection", e => dlog("error", "Unhandled promise rejection: " + ((e.reason && (e.reason.message || e.reason.code)) || e.reason)));
   ["error", "warn"].forEach(k => {

@@ -6,6 +6,7 @@
      RTC-04 WEB-03 / SUP-05  secrets out of plain localStorage (vault, migration, reload, exports, Trello hand-off)
      RTC-05 SUP-04           desktop native HTTP: commands gated by capabilities, guard covered by the Rust tests
      RTC-06 WEB-04           URL scheme allow-list and colour validation at the sinks and at the persistence seam
+     RTC-08                  the Pipes.SECURITY stages locked after load (no stage after, between or instead of them; fixed entry points; plug-ins)
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/redteam-client.smoke.js   (ONLY=RTC-02 runs one) */
 "use strict";
 const { chromium } = require("playwright");
@@ -276,6 +277,54 @@ const PLG = {
     ok(snap.home === "blue" && !snap.work, "colours arriving by sync are validated (tagColors): " + JSON.stringify(snap));
   });
   function p_reqs_evil(list) { return list.some(u => /evil\.example/.test(u)); }
+
+  /* RTC-08 the security stages (js/core/ui-base.js Pipes.SECURITY) are locked once the app has loaded: no stage can be added
+     after, between or instead of them, none removed, the storage is out of reach, the guarded entry points are fixed, and
+     plug-in frames can't reach Pipes at all. */
+  await T("RTC-08", async ({ p, ev, ok, wait }) => {
+    const r = await ev(async () => {
+      "use strict"; // assignments to frozen / read-only properties throw
+      const o = {}; const tryIt = f => { try { f(); return "ok"; } catch (e) { return e.name + ": " + e.message; } };
+      o.sealed = Pipes.sealed; o.frozen = Object.isFrozen(Pipes) && Object.isFrozen(Hooks);
+      o.add = tryIt(() => Pipes.add("md:out", h => h + "<img src=x onerror=alert(1)>", Pipes.SECURITY));
+      o.addNew = tryIt(() => Pipes.add("x:new", h => h, Pipes.SECURITY));
+      o.seal = tryIt(() => Pipes.sealSecurity()); // already sealed: harmless
+      o.swapAdd = tryIt(() => { Pipes.add = () => () => {}; }); o.swapRun = tryIt(() => { Pipes.run = (k, v) => v; });
+      o.globals = [typeof pipeM, typeof hookM, typeof hookSeq, String(window.RTC && window.RTC.mdOut)].join(",");
+      // a stage at any priority runs before the sanitiser: what it adds is still scrubbed
+      const off = Pipes.add("md:out", h => h + "<img src=x onerror=alert(1)><a href=\"javascript:alert(2)\">j</a>", 1e9);
+      o.md = notesMarkdownHTML("hi"); off();
+      // the guarded entry points can't be swapped (strict code throws, the old function stays)
+      const md0 = notesMarkdownHTML, dl0 = window.dlog;
+      o.swapMd = tryIt(() => { window.notesMarkdownHTML = s => "<img src=x onerror=1>" + s; }); o.mdSame = window.notesMarkdownHTML === md0;
+      o.swapDlog = tryIt(() => { window.dlog = () => {}; }); o.dlogSame = window.dlog === dl0;
+      o.redefine = tryIt(() => Object.defineProperty(window, "notesMarkdownHTML", { value: s => s }));
+      // a script injected later (inline, or a security file loaded again) can't add one either
+      const errs = []; const onErr = e => errs.push(e.message); window.addEventListener("error", onErr);
+      const s1 = document.createElement("script"); s1.textContent = "Pipes.add('md:out', h => h + '<b>late</b>', Pipes.SECURITY)"; document.head.appendChild(s1);
+      await new Promise(res => { const s2 = document.createElement("script"); s2.src = "js/security/client-hardening.js"; s2.onload = s2.onerror = res; document.head.appendChild(s2); });
+      window.removeEventListener("error", onErr); o.injected = errs.length; // (file:// shows them as "Script error.": the messages are checked below)
+      o.mdAfter = notesMarkdownHTML("<b>x</b> [l](javascript:alert(1))");
+      return o;
+    });
+    const refused = p.errs.filter(m => /SECURITY stages are sealed/.test(m)); p.errs = p.errs.filter(m => !refused.includes(m)); // the two refused scripts
+    ok(r.sealed === true && r.frozen === true, "sealed after load; Hooks and Pipes frozen");
+    ok(/sealed/.test(r.add) && /sealed/.test(r.addNew) && r.seal === "ok", "a SECURITY add throws after load (existing and new pipes): " + r.add);
+    ok(/^TypeError/.test(r.swapAdd) && /^TypeError/.test(r.swapRun), "Pipes.add / run can't be replaced");
+    ok(r.globals === "undefined,undefined,undefined,undefined", "no stage storage or stage remover on window: " + r.globals);
+    ok(r.md === "<p>hi</p><img src=\"x\" referrerpolicy=\"no-referrer\" loading=\"lazy\"><a>j</a>", "a priority-1e9 stage still runs before the sanitiser: " + r.md);
+    ok(/^TypeError/.test(r.swapMd) && r.mdSame && /^TypeError/.test(r.swapDlog) && r.dlogSame && /^TypeError/.test(r.redefine), "notesMarkdownHTML and window.dlog are read-only and fixed");
+    ok(r.injected === 2 && refused.length === 2, "late scripts (inline, a security file again) are refused: " + refused.join(" | "));
+    ok(!/late|javascript/.test(r.mdAfter), "rendering unchanged afterwards: " + r.mdAfter);
+    // plug-in frames (sandboxed, no same origin) can't reach this page's Pipes at all
+    const got = await ev(async () => {
+      const seen = []; const off = Hooks.on("toast:show", c => { seen.push(String(c.msg)); });
+      localStorage.setItem("trellis-plugins-v1", JSON.stringify({ enabled: true, list: [{ id: "pp", name: "probe", on: true, code: "var r; try { r = typeof parent.Pipes + ':' + typeof parent.Pipes.add; } catch (e) { r = 'blocked ' + e.name; } trellis.toast(r + ' / ' + typeof Pipes);" }] }));
+      OrgPlugins.sync(); await new Promise(res => setTimeout(res, 1500)); off(); return seen.join(" | ");
+    });
+    ok(/probe: blocked SecurityError \/ undefined/.test(got), "a plug-in frame can't read parent.Pipes and has none of its own: " + got);
+    await wait(50);
+  });
 
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n` + fails.join("\n") : `\nall ${n} checks passed`);

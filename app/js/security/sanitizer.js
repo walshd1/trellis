@@ -160,6 +160,8 @@ const Sanitizer = (function () {
 
 
   scrubNotes(); // after section 2 (scrubHTML uses its selector)
+  // notesMarkdownHTML can't be swapped for a renderer that skips Pipes "md:out" (the global becomes read-only and fixed)
+  if (window.notesMarkdownHTML) Object.defineProperty(window, "notesMarkdownHTML", { writable: false, configurable: false });
   // start the safety net last: it uses the redaction state defined above
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   return { html: sanitizeHTML, scrubHTML, scrub, safeLink, safeImg, dangerousUrl, stats };

@@ -25,13 +25,36 @@ const PALETTE_PROVIDERS = [];
 Object.defineProperty(globalThis, "PAL_EXTRA", { configurable: true, get: () => Object.freeze(regOrdered(PALETTE_PROVIDERS).flatMap(f => { try { return f() || []; } catch (e) { console.error(e); return []; } })) });
 /* Ordered registries, Hooks and Pipes: app/CONTRACT.md section 5. */
 const regOrdered = a => a.map((x, i) => [x, i]).sort((p, q) => ((p[0] && p[0].order) || 0) - ((q[0] && q[0].order) || 0) || p[1] - q[1]).map(p => p[0]);
-let hookSeq = 0;
-const hookM = {}, pipeM = {};
-const hookAdd = (m, k, fn, pr) => { const o = { fn, pr, n: ++hookSeq }; m[k] = (m[k] || []).concat(o).sort((a, b) => a.pr - b.pr || a.n - b.n); return () => { m[k] = m[k].filter(x => x !== o); }; };
-const hookRun = (k, p, ask) => { for (const o of hookM[k] || []) { let r; try { r = o.fn(p); } catch (x) { console.error(x); } if (ask && r === false) return false; } return true; };
-const Hooks = { on: (k, fn, pr) => hookAdd(hookM, k, fn, +pr || 0), emit: (k, p) => { hookRun(k, p, false); }, ask: (k, p) => hookRun(k, p, true) };
-const Pipes = { SECURITY: 1000, add: (k, fn, pr) => hookAdd(pipeM, k, fn, 1000 === pr ? 1000 : Math.min(+pr || 0, 999)),
-  run: (k, v, ...c) => { for (const o of pipeM[k] || []) { try { v = o.fn(v, ...c); } catch (x) { if (o.pr === 1000) throw x; console.error(x); } } return v; } };
+/* Listeners and stages live in a closure (a Map by name), ordered by priority, then registration; Hooks and Pipes are frozen. */
+const hookAdd = (m, k, fn, pr, n) => { const o = Object.freeze({ fn, pr, n }); m.set(k, (m.get(k) || []).concat(o).sort((a, b) => a.pr - b.pr || a.n - b.n)); return () => { const l = m.get(k); if (l) m.set(k, l.filter(x => x !== o)); }; };
+const Hooks = (() => {
+  const hookM = new Map(); let seq = 0;
+  const run = (k, p, ask) => { for (const o of hookM.get(k) || []) { let r; try { r = o.fn(p); } catch (x) { console.error(x); } if (ask && r === false) return false; } return true; };
+  return Object.freeze({ on: (k, fn, pr) => hookAdd(hookM, k, fn, +pr || 0, ++seq), emit: (k, p) => { run(k, p, false); }, ask: (k, p) => run(k, p, true) });
+})();
+/* Pipes.SECURITY stages come only from js/security/redaction.js, sanitizer.js and client-hardening.js while they load (the
+   running script, read through the DOM getters as they were when this file loaded), can't be removed, and are sealed once
+   client-hardening.js has loaded (its Pipes.sealSecurity()) or at DOMContentLoaded: a later SECURITY add throws, and every
+   other stage is capped at 999, so nothing runs between or after them. */
+const Pipes = (() => {
+  const SECURITY = 1000, SEC_FILE = /\/js\/security\/(?:redaction|sanitizer|client-hardening)\.js(?:[?#]|$)/;
+  const G = globalThis, gd = (C, k) => (C && C.prototype && Object.getOwnPropertyDescriptor(C.prototype, k)) || null;
+  const curD = gd(G.Document, "currentScript"), srcD = gd(G.HTMLScriptElement, "src"), doc = G.document || null;
+  // no DOM (unit tests): any caller; else the running <script src> must be one of the security files
+  const fromSecurity = () => { if (!doc) return true; const s = curD && srcD ? curD.get.call(doc) : null; return !!s && SEC_FILE.test(String(srcD.get.call(s))); };
+  const pipeM = new Map(); let seq = 0, sealed = false;
+  if (doc && doc.addEventListener) doc.addEventListener("DOMContentLoaded", () => { sealed = true; }, { once: true });
+  return Object.freeze({ SECURITY,
+    add: (k, fn, pr) => { // → off(); a SECURITY stage → undefined (never removed)
+      if (pr !== SECURITY) return hookAdd(pipeM, k, fn, Math.min(+pr || 0, 999), ++seq);
+      if (sealed) throw new Error("Pipes: SECURITY stages are sealed");
+      if (!fromSecurity()) throw new Error("Pipes: SECURITY stages come from js/security/ files only");
+      hookAdd(pipeM, k, fn, SECURITY, ++seq);
+    },
+    run: (k, v, ...c) => { for (const o of pipeM.get(k) || []) { try { v = o.fn(v, ...c); } catch (x) { if (o.pr === SECURITY) throw x; console.error(x); } } return v; },
+    sealSecurity: () => { if (sealed) return; if (!fromSecurity()) throw new Error("Pipes: only a js/security/ file seals"); sealed = true; },
+    get sealed() { return sealed; } });
+})();
 /* Loaded on first use: js/projects/project-tools.js (W13B: projects, areas, review, bulk estimates), js/review/contexts-step.js and
    js/sync/move-guard.js (W13E); w13h / w13eh(fn, …) = its HTML, or "" while it loads; w13e(fn, …) → Promise */
 let W13B = null, W13E = null; const lzP = {};

@@ -25,28 +25,27 @@
   };
 
   /* ---------- 2. note images without a referrer ---------- */
-  // a Pipes "md:out" SECURITY stage (js/tasks/markdown-notes.js), after js/security/sanitizer.js's scrub (it loads earlier): a throw leaves the call
-  if (!RTC.mdOut) {
-    RTC.mdOut = Pipes.add("md:out", html => {
-      if (typeof html !== "string" || !/<(img|a)\b/i.test(html) || typeof document === "undefined") return html;
-      const tpl = document.createElement("template"); tpl.innerHTML = html;
-      // shared spaces (js/spaces/spaces.js): in a space workspace a member's remote image waits for a click (no zero-click beacon)
-      const hold = typeof TrellisSpaces === "object" && TrellisSpaces.holdImages();
-      tpl.content.querySelectorAll("img").forEach(i => {
-        const src = i.getAttribute("src") || "";
-        if (hold && /^https?:/i.test(src) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(src)) {
-          const b = document.createElement("button"); b.type = "button"; b.className = "btn sm rtc-img-ph"; b.dataset.act = "rtc-img-load"; b.dataset.src = src; b.title = src.slice(0, 300);
-          if (i.getAttribute("alt")) b.dataset.alt = i.getAttribute("alt").slice(0, 200);
-          let host = "?"; try { host = new URL(src).host; } catch (e) { /* ? */ }
-          b.textContent = LX("rtc.imgHeld", "Image from {host} (not loaded). Load it", { host });
-          i.replaceWith(b); return;
-        }
-        i.setAttribute("referrerpolicy", "no-referrer"); if (!i.getAttribute("loading")) i.setAttribute("loading", "lazy"); i.removeAttribute("srcset");
-      });
-      tpl.content.querySelectorAll("a[href]").forEach(a => { if (a.dataset.act) return; const h = a.getAttribute("href"); if (/^data:(image|audio|video|application\/pdf)/i.test(h)) { a.dataset.act = "att-open"; a.dataset.src = h; a.setAttribute("href", "#"); return; } if (!TS.url(h) && !/^(attachment:|blob:)/i.test(h)) { a.removeAttribute("href"); return; } a.rel = "noopener noreferrer"; }); // N8: data: opens as a blob: copy (js/tasks/drawer.js attOpen)
-      return tpl.innerHTML;
-    }, Pipes.SECURITY);
-  }
+  // a Pipes "md:out" SECURITY stage (js/tasks/markdown-notes.js), after js/security/sanitizer.js's scrub (it loads earlier): a throw
+  // leaves the call; it can't be removed, and the SECURITY stages are sealed at the end of this file
+  Pipes.add("md:out", html => {
+    if (typeof html !== "string" || !/<(img|a)\b/i.test(html) || typeof document === "undefined") return html;
+    const tpl = document.createElement("template"); tpl.innerHTML = html;
+    // shared spaces (js/spaces/spaces.js): in a space workspace a member's remote image waits for a click (no zero-click beacon)
+    const hold = typeof TrellisSpaces === "object" && TrellisSpaces.holdImages();
+    tpl.content.querySelectorAll("img").forEach(i => {
+      const src = i.getAttribute("src") || "";
+      if (hold && /^https?:/i.test(src) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(src)) {
+        const b = document.createElement("button"); b.type = "button"; b.className = "btn sm rtc-img-ph"; b.dataset.act = "rtc-img-load"; b.dataset.src = src; b.title = src.slice(0, 300);
+        if (i.getAttribute("alt")) b.dataset.alt = i.getAttribute("alt").slice(0, 200);
+        let host = "?"; try { host = new URL(src).host; } catch (e) { /* ? */ }
+        b.textContent = LX("rtc.imgHeld", "Image from {host} (not loaded). Load it", { host });
+        i.replaceWith(b); return;
+      }
+      i.setAttribute("referrerpolicy", "no-referrer"); if (!i.getAttribute("loading")) i.setAttribute("loading", "lazy"); i.removeAttribute("srcset");
+    });
+    tpl.content.querySelectorAll("a[href]").forEach(a => { if (a.dataset.act) return; const h = a.getAttribute("href"); if (/^data:(image|audio|video|application\/pdf)/i.test(h)) { a.dataset.act = "att-open"; a.dataset.src = h; a.setAttribute("href", "#"); return; } if (!TS.url(h) && !/^(attachment:|blob:)/i.test(h)) { a.removeAttribute("href"); return; } a.rel = "noopener noreferrer"; }); // N8: data: opens as a blob: copy (js/tasks/drawer.js attOpen)
+    return tpl.innerHTML;
+  }, Pipes.SECURITY);
 
   /* ---------- 3. clean records at the persistence seam ---------- */
   // a js/core/store.js interceptor: every put (saves, persist*, sync, restore) is cleaned before it is placed and stored; it
@@ -70,3 +69,5 @@
     (document.head || document.documentElement).appendChild(st);
   } catch (e) { /* no DOM */ }
 })();
+// the last security file: no SECURITY stage can be added from here on (ui-base.js Pipes; also sealed at DOMContentLoaded)
+Pipes.sealSecurity();

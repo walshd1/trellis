@@ -7,11 +7,12 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const src = fs.readFileSync(path.join(__dirname, "..", "js", "core", "ui-base.js"), "utf8");
-const a = src.indexOf("const regOrdered"), b = src.indexOf("\n", src.indexOf("  run: (k, v,")) + 1;
+const a = src.indexOf("const regOrdered"), b = src.indexOf("\n})();\n", src.indexOf("const Pipes = ")) + 6;
 assert.ok(a > 0 && b > a, "ui-base.js holds regOrdered, Hooks and Pipes");
+const PART = src.slice(a, b);
 const logged = [];
-const ctx = vm.createContext({ console: { error: e => logged.push(String(e && e.message || e)) } });
-vm.runInContext(src.slice(a, b) + "\nthis.out = { regOrdered, Hooks, Pipes };", ctx);
+const load = (extra = {}) => { const c = vm.createContext(Object.assign({ console: { error: e => logged.push(String(e && e.message || e)) } }, extra)); vm.runInContext(PART + "\nthis.out = { regOrdered, Hooks, Pipes };", c); return c; };
+const ctx = load();
 const { regOrdered, Hooks, Pipes } = ctx.out;
 
 let n = 0;
@@ -88,6 +89,46 @@ ok("HP-07 regOrdered: by order (default 0), then push order; the list itself is 
   const out = regOrdered(list).map(x => (x == null ? null : typeof x === "function" ? x() : x.id));
   assert.deepStrictEqual(out, ["c", "a", "d", null, "f", "b", "e"]);
   assert.strictEqual(list[1](), "b", "input untouched");
+});
+
+ok("HP-08 SECURITY stages can't be removed, nothing lands after them, and after the seal none can be added", () => {
+  const { Pipes: P, Hooks: H } = load().out;
+  assert.strictEqual(P.add("s", v => v + "!", P.SECURITY), undefined, "no remover for a SECURITY stage");
+  [1000.5, "1000", 1e9, Infinity, Number.MAX_VALUE].forEach(pr => P.add("s", v => v + "<" + pr + ">", pr)); // all capped at 999
+  assert.strictEqual(P.run("s", "x"), "x<1000.5><1000><1000000000><Infinity><1.7976931348623157e+308>!");
+  assert.strictEqual(P.sealed, false); P.sealSecurity(); assert.strictEqual(P.sealed, true); P.sealSecurity(); // twice is harmless
+  assert.throws(() => P.add("s", v => v + "?", P.SECURITY), /sealed/);
+  assert.throws(() => P.add("other", v => v, P.SECURITY), /sealed/);
+  assert.strictEqual(P.run("s", "x"), "x<1000.5><1000><1000000000><Infinity><1.7976931348623157e+308>!", "the stages as they were");
+  // the objects are frozen and the stage storage is not reachable
+  assert.ok(Object.isFrozen(P) && Object.isFrozen(H));
+  assert.throws(() => { "use strict"; P.add = () => {}; }, TypeError); assert.throws(() => { "use strict"; P.run = () => {}; }, TypeError);
+  assert.throws(() => { "use strict"; P.SECURITY = 5; }, TypeError); assert.throws(() => { "use strict"; H.emit = () => {}; }, TypeError);
+  const c = load(); assert.strictEqual(vm.runInContext("typeof pipeM + typeof hookM + typeof hookSeq", c), "undefinedundefinedundefined", "no global stage map");
+});
+
+ok("HP-09 in a page: SECURITY stages only from the js/security/ files while they load; the seal (from there or at DOMContentLoaded) ends it", () => {
+  let cur = null; const listeners = {};
+  class Document { get currentScript() { return cur; } addEventListener(k, fn) { listeners[k] = fn; } }
+  class HTMLScriptElement { constructor(src) { this._s = src; } get src() { return this._s; } }
+  const document = new Document();
+  const c = load({ Document, HTMLScriptElement, document });
+  const { Pipes: P } = c.out; const at = s => { cur = s == null ? null : new HTMLScriptElement("file:///app/" + s); };
+  at(null); assert.throws(() => P.add("m", v => v, P.SECURITY), /js\/security/, "outside a script (a timer, the console)");
+  at("js/notes/pages.js"); assert.throws(() => P.add("m", v => v, P.SECURITY), /js\/security/, "from another app file");
+  at("js/security/sanitizer.js.evil.js"); assert.throws(() => P.add("m", v => v, P.SECURITY), /js\/security/, "a look-alike name");
+  assert.strictEqual(typeof P.add("m", v => v + "b", 999), "function", "other stages: anyone");
+  at("js/security/sanitizer.js"); P.add("m", v => v + "S", P.SECURITY);
+  at("js/security/redaction.js?v=2"); P.add("m", v => v + "R", P.SECURITY);
+  // a page script can't fake the running script once ui-base.js has loaded
+  Object.defineProperty(Document.prototype, "currentScript", { get: () => new HTMLScriptElement("file:///app/js/security/client-hardening.js"), configurable: true });
+  at("js/notes/pages.js"); assert.throws(() => P.add("m", v => v, P.SECURITY), /js\/security/, "a redefined currentScript getter is not used");
+  assert.throws(() => P.sealSecurity(), /seals/, "only a security file seals (an early seal would keep the sanitiser out)");
+  at("js/security/client-hardening.js"); P.add("m", v => v + "H", P.SECURITY); P.sealSecurity();
+  assert.throws(() => P.add("m", v => v, P.SECURITY), /sealed/, "sealed, even from a security file");
+  assert.strictEqual(P.run("m", "x"), "xbSRH");
+  const d = load({ Document, HTMLScriptElement, document }).out.Pipes; // a fresh page: DOMContentLoaded seals too
+  listeners.DOMContentLoaded(); at("js/security/sanitizer.js"); assert.throws(() => d.add("m", v => v, d.SECURITY), /sealed/);
 });
 
 console.log(`hooks-pipes.test.js: ${n} checks passed`);
