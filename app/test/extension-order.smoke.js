@@ -56,7 +56,22 @@
      XO-35 Google events normalised (Pipes "gcal:raw"); events copied to tasks (Hooks "event:toTask", the Make task button)
      XO-36 calendar items in each task's time zone (Pipes "cal:items"); lunar labels (Pipes "lunar:label")
      XO-37 reminder times (Pipes "reminders:claim" / "reminders:times"): date-only, task zones, off, sandbox, an
-           isolated workspace; checkReminders firing */
+           isolated workspace; checkReminders firing
+   Batch 5 (recorded on integ-v72 before converting):
+     XO-38 time tracking from other files (Hooks "tracking:start" / "tracking:after"): presence taken over, live push,
+           a stop request from another device, tracking off, a deleted task, a focus session; toggles inside
+           js/tasks/time-tracking.js stay plain (they never went through the window functions)
+     XO-39 Pomodoro finish (Hooks "pomo:finish" / "pomo:finished"): auto break off, auto work, overtime, flowtime,
+           countdown, the Done button, focus records
+     XO-40 attachment sources (ATTACHMENT_STORES): inline, linked, asset store, large local, Dropbox and sync-server files,
+           with and without the server; new files: small, large, mixed, project, over the cap, uploadFiles with and
+           without the asset store (renders, toasts, uploads in order; promises)
+     XO-41 completeTask (Hooks "task:beforeComplete", "task:complete" / "task:completed"): uncompletable tasks, in-place
+           repeats, subtasks first through the chain below it, Jira write-back, a copy whose successor exists (and its
+           undo), nested and re-entrant completions, auto-completed parents and projects, return values, throwing guards
+     XO-42 completeProject repeats (Hooks "project:complete" / "project:completed"), reopenTask write-back
+           ("task:reopened"), trashTask confirm on delete keys ("task:beforeTrash")
+     XO-43 drops on sidebar lists (DROP_TARGETS), next-action prompt skips (NEXT_ACTION_SKIP), URL actions (URL_ACTIONS) */
 "use strict";
 const { chromium } = require("playwright");
 const path = require("path");
@@ -705,6 +720,230 @@ const sideSig = p => p.ev(() => {
       const fk = Object.values(allWorkspacesData().tasks).filter(t => t.firedKeys && Object.keys(t.firedKeys).length).map(t => t.title + ":" + Object.keys(t.firedKeys).sort().join(",")).sort();
       S.alerts = []; checkReminders(); return [a, fk, S.alerts.filter(x => x.type === "task").length];
     }), [["Date only start NY|2026-11-17T08:30|Starts today","Fire NY|2026-11-17T09:30|Starts now","Fire abs|2026-11-17T09:30|Reminder","Fire date only|2026-11-17T08:30|Due today","Nagging|2026-11-17T11:00|Still due"],["Date only start NY:start-day@2026-11-17T08:30","Fire NY:start@2026-11-17T09:30","Fire abs:f1@2026-11-17T09:00,f2@2026-11-17T09:30","Fire date only:due-day@2026-11-17T08:30","Nagging:due@2026-11-17T08:00,nag@2026-11-17T11:00"],0], "checkReminders");
+  });
+
+
+  /* Batch 5 (recorded on integ-v72 before converting) */
+  const spyToasts = p => p.ev(() => { window.__xt = []; const t0 = window.toast; window.toast = function (m) { window.__xt.push(String(m)); return t0.apply(this, arguments); }; });
+  const PAUSE = p => p.clock.pauseAt(new Date("2026-11-17T10:05:00"));
+
+  await T("XO-38", async (p, ok, same) => {
+    await p.clock.pauseAt(new Date("2026-11-17T10:01:00")); await spyToasts(p); // not near the 5-minute blob check, which drops the server cache
+    await p.ev(() => {
+      window.__xp = []; window.__pc = 0;
+      const pc0 = W7D.presenceCheck; W7D.presenceCheck = function () { window.__pc++; return pc0.apply(this, arguments); };
+      W6D.syncServer = async () => ({ base: "https://srv.test", token: "t" }); W10D._h.srvReset(); W10D.push.state = "live";
+      const f0 = window.fetch; window.fetch = function (u, o) { if (/\/v1\/presence$/.test(String(u))) { const b = JSON.parse(o.body); window.__xp.push((b.on ? "on:" : "off:") + ((S.tasks[b.taskId] || {}).title || "")); return Promise.resolve(new Response("{}", { status: 200 })); } return f0.apply(this, arguments); };
+      const mk = title => createTask({ title, status: "next" });
+      window.__x = { a: mk("Alpha"), b: mk("Beta"), c: mk("Gone") }; trashTask(__x.c.id, { silent: true });
+    });
+    const sig = () => p.ev(() => {
+      const tr = S.settings.tracking; const P = S.settings.trackPresence || {}; const me = W7D._h.deviceId();
+      return [tr ? S.tasks[tr.taskId].title : "-", "pc" + __pc, __xp.splice(0).join(","), __xt.splice(0).join(" | "), ["a", "b"].map(k => Math.round(spTotalSec(S.tasks[__x[k].id]))).join("/"),
+        Object.keys(P).map(k => k.startsWith("stop:") ? "stop" : k === me ? "me:" + (P[k].on ? (S.tasks[P[k].taskId] || {}).title : "off") : k + ":" + (P[k].on ? "on" : "off")).sort().join(","), "focus" + W5D.focusStarts + (POMO.running ? ":" + POMO.mode : "")].join(" ; ");
+    });
+    const out = [];
+    const step = async (k, f) => { await p.ev(f); await p.clock.runFor(100); out.push(k + " => " + await sig()); };
+    await step("start", () => spStart(__x.a.id));
+    await step("start same", () => spStart(__x.a.id));
+    await step("switch, taken over", () => { S.settings.trackPresence = Object.assign({}, S.settings.trackPresence, { "dev-phone": { device: "Phone", taskId: __x.b.id, title: "Beta", since: Date.now() - 600000, on: true, updatedAt: 1 } }); spStart(__x.b.id); });
+    await step("stop", () => { S.settings.trackPresence = Object.assign({}, S.settings.trackPresence, { "dev-phone": { device: "Phone", on: false, updatedAt: 2 } }); spStop(); });
+    await step("stop idle", () => spStop());
+    await step("tracking off", () => { S.settings.timeTracking = false; spStart(__x.a.id); spToggle(__x.b.id); });
+    await step("stop request", () => { delete S.settings.timeTracking; S.settings.trackPresence = Object.assign({}, S.settings.trackPresence, { ["stop:" + W7D._h.deviceId()]: { at: Date.now() + 1000, by: "Tablet", updatedAt: 3 } }); spStart(__x.a.id); });
+    await step("deleted task", () => { const P = Object.assign({}, S.settings.trackPresence); delete P["stop:" + W7D._h.deviceId()]; S.settings.trackPresence = P; spStart(__x.c.id); });
+    await step("focus session", () => { S.settings.trackFocus = true; POMO.kind = "pomodoro"; POMO.running = false; spStart(__x.a.id); });
+    await step("toggle", () => { S.settings.trackFocus = false; POMO.running = false; POMO.mode = "work"; spToggle(__x.a.id); spToggle(__x.b.id); });
+    await step("toggle off", () => spToggle(__x.b.id));
+    same(out, ["start => Alpha ; pc1 ; on:Alpha ; Tracking time on “Alpha” ; 0/0 ; me:Alpha ; focus0","start same => Alpha ; pc1 ;  ;  ; 0/0 ; me:Alpha ; focus0","switch, taken over => Beta ; pc2 ; on:Beta ; Tracking time on “Beta” ; 0/600 ; dev-phone:on,me:Beta ; focus0","stop => - ; pc3 ; off: ; Stopped. 10m on “Beta” today. ; 0/600 ; dev-phone:off,me:off ; focus0","stop idle => - ; pc3 ;  ;  ; 0/600 ; dev-phone:off,me:off ; focus0","tracking off => - ; pc3 ;  ; Time tracking is off. Turn it on in Settings → Time tracking. | Time tracking is off. Turn it on in Settings → Time tracking. ; 0/600 ; dev-phone:off,me:off ; focus0","stop request => - ; pc5 ; off: ; Tracking time on “Alpha” | Tracking was stopped from Tablet. ; 0/600 ; dev-phone:off,me:off,stop ; focus0","deleted task => - ; pc5 ;  ;  ; 0/600 ; dev-phone:off,me:off ; focus0","focus session => Alpha ; pc6 ; on:Alpha ; Tracking time on “Alpha” | Focus session started ; 0/600 ; dev-phone:off,me:Alpha ; focus1:work","toggle => Beta ; pc6 ;  ; Stopped. 0m on “Alpha” today. | Tracking time on “Beta” ; 0/600 ; dev-phone:off,me:Beta ; focus1","toggle off => - ; pc6 ;  ; Stopped. 10m on “Beta” today. ; 0/600 ; dev-phone:off,me:off ; focus1"], "tracking start / stop: presence, live push, focus sessions, tracking off");
+  });
+
+  await T("XO-39", async (p, ok, same) => {
+    await PAUSE(p); await spyToasts(p);
+    await p.ev(() => { window.__x = createTask({ title: "Focus me", status: "next" }); go("focus"); render(); });
+    const sig = () => p.ev(() => {
+      const m = (S.settings.metrics || {})[typeof spDay === "function" ? spDay() : today()] || {};
+      return [POMO.kind, POMO.mode, POMO.running ? "run" : "stop", POMO.over ? "over" : "-", "c" + (POMO.cycle || 0), (m.focusSessions || []).map(f => f.mode + ":" + f.minutes).join(","),
+        S.settings.tracking ? "tr:" + S.tasks[S.settings.tracking.taskId].title : "-", Math.round(spTotalSec(S.tasks[__x.id]) / 60) + "min", __xt.splice(0).join(" | "), document.getElementById("pomoTime") ? "shown" : "-"].join(" ; ");
+    });
+    const out = [];
+    const run = async (k, f, ms) => { await p.ev(f); if (ms) await p.clock.runFor(ms); out.push(k + " => " + await sig()); };
+    await run("no auto break", () => { S.settings.pomo = { autoBreak: false, work: 1, brk: 1 }; pomoStartFor(__x.id, "pomodoro"); render(); }, 62000);
+    await run("skip break", () => pomoFinish(true), 1000);
+    await run("skip work", () => { S.settings.pomo = { work: 2, brk: 1 }; pomoRun("work"); }, 60000);
+    await run("skipped", () => pomoFinish(true), 1000);
+    await run("auto work", () => { S.settings.pomo = { autoWork: true, work: 1, brk: 1 }; pomoFinish(false); }, 1000);
+    await run("overtime", () => { S.settings.pomo = { overtime: true, work: 1, brk: 1 }; }, 62000);
+    await run("overtime done", () => pomoFinish(false), 1000);
+    await run("overtime skip", () => { pomoRun("work"); }, 125000);
+    await run("overtime skipped", () => pomoFinish(true), 1000);
+    await run("flowtime", () => { S.settings.pomo = { work: 1, brk: 1 }; S.settings.flowtime = { breakEnabled: true }; pomoStartFor(__x.id, "flowtime"); }, 10 * 60000);
+    await run("flowtime done", () => pomoFinish(false), 1000);
+    await run("break over", () => pomoFinish(false), 1000);
+    await run("countdown", () => { S.settings.countdownLast = 1; pomoStartFor(__x.id, "countdown"); }, 62000);
+    await run("done button", () => { pomoStartFor(__x.id, "pomodoro"); ACT["pomo-done"](); }, 1000);
+    same(out, ["no auto break => pomodoro ; brk ; stop ; - ; c1 ; pomodoro:1 ; - ; 1min ; Session done. Take a 1 minute break. ; -","skip break => pomodoro ; work ; stop ; - ; c1 ; pomodoro:1 ; - ; 1min ;  ; -","skip work => pomodoro ; work ; run ; - ; c1 ; pomodoro:1 ; tr:Focus me ; 2min ;  ; shown","skipped => pomodoro ; brk ; run ; - ; c2 ; pomodoro:1 ; - ; 2min ;  ; shown","auto work => pomodoro ; work ; run ; - ; c2 ; pomodoro:1 ; tr:Focus me ; 2min ; Break's over. Ready when you are. | Next focus session started. ; shown","overtime => pomodoro ; work ; run ; over ; c2 ; pomodoro:1 ; tr:Focus me ; 3min ; Session time is up. Keep going, or start your break. ; shown","overtime done => pomodoro ; brk ; run ; - ; c3 ; pomodoro:1,pomodoro:1 ; - ; 3min ; Session done. Take a 1 minute break. ; shown","overtime skip => pomodoro ; work ; run ; over ; c3 ; pomodoro:1,pomodoro:1 ; tr:Focus me ; 5min ; Session time is up. Keep going, or start your break. ; shown","overtime skipped => pomodoro ; long ; run ; - ; c4 ; pomodoro:1,pomodoro:1,pomodoro:2 ; - ; 5min ;  ; shown","flowtime => flowtime ; work ; run ; - ; c0 ; pomodoro:1,pomodoro:1,pomodoro:2 ; tr:Focus me ; 15min ;  ; shown","flowtime done => flowtime ; brk ; run ; - ; c0 ; pomodoro:1,pomodoro:1,pomodoro:2,flowtime:10 ; - ; 15min ; You focused for 10 min. Take a 2 minute break. ; shown","break over => flowtime ; work ; stop ; - ; c0 ; pomodoro:1,pomodoro:1,pomodoro:2,flowtime:10 ; - ; 15min ; Break's over. Ready when you are. ; -","countdown => countdown ; work ; stop ; - ; c0 ; pomodoro:1,pomodoro:1,pomodoro:2,flowtime:10,countdown:1 ; tr:Focus me ; 16min ; Countdown finished. ; -","done button => pomodoro ; brk ; run ; - ; c1 ; pomodoro:1,pomodoro:1,pomodoro:2,flowtime:10,countdown:1 ; - ; 16min ; Completed “Focus me” ; shown"], "pomodoro finish: auto break off, auto work, overtime, flowtime, countdown, focus records");
+  });
+
+  await T("XO-40", async (p, ok, same) => {
+    await spyToasts(p);
+    same(await p.ev(async () => {
+      const me = W7D._h.deviceId(); const files = W7D.files; const log = [];
+      const f0 = window.fetch; window.fetch = function (u, o) { const s = String(u); if (/srv\.test/.test(s)) { const m = (o && o.method) || "GET"; log.push("fetch:" + m + " " + s.replace("https://srv.test", "").replace(/[0-9a-f]{64}/, "<sha>")); return Promise.resolve(new Response("", { status: m === "PUT" ? 200 : 404 })); } return f0.apply(this, arguments); };
+      const r0 = window.renderDrawer; window.renderDrawer = function () { log.push("render"); return r0.apply(this, arguments); };
+      const t0 = window.toast; window.toast = function (m) { log.push("toast:" + m); return t0.apply(this, arguments); };
+      const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
+      files.urls.set("big-here", "blob:here"); files.urls.set("blob-here", "blob:fromserver");
+      const A = o => Object.assign({ name: "big.bin", size: 6e6, type: "application/octet-stream" }, o);
+      const cases = [["inline", { id: "i1", data: "data:text/plain,hi" }], ["link", { id: "u1", url: "https://e.x/a.png" }], ["blob link", { id: "u2", url: "blob:zz" }], ["asset store", { id: "s1" }],
+        ["large here", A({ id: "big-here", local: "idb", device: me })], ["large loading", A({ id: "big-l", local: "idb", device: me })], ["large away", A({ id: "big-a", local: "idb", device: "dev-x", deviceName: "Laptop" })],
+        ["large away unnamed", A({ id: "big-u", local: "idb", device: "dev-x" })], ["dropbox", A({ id: "dbx1", local: "idb", device: "dev-x", dbx: 1, blob: "abc" })], ["server here", A({ id: "blob-here", local: "idb", device: "dev-x", blob: "abc" })],
+        ["server away", A({ id: "blob-a", local: "idb", device: "dev-x", blob: "abc" })], ["server mine", A({ id: "blob-m", local: "idb", device: me, blob: "abc" })]];
+      const short = s => typeof s === "string" && s.startsWith("data:text/plain;charset") ? "msg:" + decodeURIComponent(s.split(",")[1]) : s;
+      const out = cases.map(([k, a]) => "src " + k + " => " + short(attSrc(a)));
+      W6D.syncServer = async () => ({ base: "https://srv.test", token: "t" }); W10D._h.srvReset(); await W10D._h.server();
+      out.push(...cases.map(([k, a]) => "src+server " + k + " => " + short(attSrc(a))));
+      await tick(30); out.push("download: " + JSON.stringify(W10D.blob.err) + " " + log.splice(0).join(","));
+      // where new files go
+      const t = createTask({ title: "Files", status: "next" }); const pj = createProject({ name: "Docs" }); S.openId = t.id; renderDrawer(); log.length = 0;
+      const F = (n, size, type = "text/plain") => new File([new Uint8Array(size)], n, { type });
+      const atts = o => ((S.tasks[o.id] || S.projects[o.id]).attachments || []).map(a => a.name + ":" + (a.data ? "inline" : "") + (a.local || "") + (a.device === me ? "@me" : "") + (a.blob ? "+blob" : "")).join(",");
+      const go = async (k, f) => { log.length = 0; __xt.length = 0; const r = f(); const isP = r instanceof Promise; const v = await r; await tick(120); out.push(k + " => " + (isP ? "promise:" : "value:") + v + " ; " + log.join(",") + " ; " + atts(t) + " | " + atts(pj)); };
+      await go("small", () => localAttach(t, [F("a.txt", 10)]));
+      await go("big", () => localAttach(t, [F("b.bin", 6 * 1024 * 1024, "application/octet-stream")]));
+      await go("mixed", () => localAttach(t, [F("c.bin", 6 * 1024 * 1024, "application/octet-stream"), F("d.txt", 5)]));
+      await go("project", () => localAttach(pj, [F("e.txt", 7), F("f.bin", 6 * 1024 * 1024)], "project"));
+      await go("none", () => localAttach(t, []));
+      await go("over cap", () => { TrellisStorage.meta.set("w7dAttCap", 5); return localAttach(t, [F("g.bin", 6 * 1024 * 1024)]); });
+      await go("upload, no asset store", () => uploadFiles(t, [F("h.txt", 3)]));
+      CAP.assets = { upload: async (file, o) => ({ id: "as-" + file.name, sizeBytes: file.size, contentType: (o && o.type) || file.type }), delete: async () => {} };
+      await go("upload, asset store", () => uploadFiles(t, [F("i.csv", 4, "")]));
+      await go("local, asset store", () => localAttach(t, [F("j.txt", 2)]));
+      delete CAP.assets;
+      W6D.syncServer = async () => null; W10D._h.srvReset(); await W10D._h.server();
+      await go("big, no server", () => localAttach(t, [F("k.bin", 5 * 1024 * 1024 + 1)]));
+      return out;
+    }), ["src inline => data:text/plain,hi","src link => https://e.x/a.png","src blob link => blob:zz","src asset store => /_blob/s1","src large here => blob:here","src large loading => msg:big.bin is still loading from this device's storage. Try again in a moment.","src large away => msg:big.bin is stored on Laptop only (over 5 MB, files that size don't sync). Open it on that device.","src large away unnamed => msg:big.bin is stored on another device only (over 5 MB, files that size don't sync). Open it on that device.","src dropbox => msg:big.bin is in Dropbox; it downloads here when this device syncs with Dropbox.","src server here => blob:fromserver","src server away => msg:big.bin is stored on another device only (over 5 MB, files that size don't sync). Open it on that device.","src server mine => msg:big.bin is still loading from this device's storage. Try again in a moment.","src+server inline => data:text/plain,hi","src+server link => https://e.x/a.png","src+server blob link => blob:zz","src+server asset store => /_blob/s1","src+server large here => blob:here","src+server large loading => msg:big.bin is still loading from this device's storage. Try again in a moment.","src+server large away => msg:big.bin is stored on Laptop only (over 5 MB, files that size don't sync). Open it on that device.","src+server large away unnamed => msg:big.bin is stored on another device only (over 5 MB, files that size don't sync). Open it on that device.","src+server dropbox => msg:big.bin is in Dropbox; it downloads here when this device syncs with Dropbox.","src+server server here => blob:fromserver","src+server server away => msg:big.bin is downloading from your sync server. Try again in a moment.","src+server server mine => msg:big.bin is still loading from this device's storage. Try again in a moment.","download: {\"blob-a\":\"The sync server doesn't have big.bin (yet).\"} fetch:GET /v1/attachments/blobs/abc","small => promise:undefined ; render,render ; a.txt:inline | ","big => promise:undefined ; toast:b.bin (6.0 MB) is kept on this device only: files over 5 MB don't sync.,render,fetch:PUT /v1/attachments/blobs/<sha>,render ; a.txt:inline,b.bin:idb@me+blob | ","mixed => promise:undefined ; render,toast:c.bin (6.0 MB) is kept on this device only: files over 5 MB don't sync.,render,fetch:PUT /v1/attachments/blobs/<sha>,render ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob | ","project => promise:undefined ; toast:f.bin (6.0 MB) is kept on this device only: files over 5 MB don't sync.,fetch:PUT /v1/attachments/blobs/<sha>,render ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob | e.txt:inline,f.bin:idb@me+blob","none => promise:undefined ;  ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob | e.txt:inline,f.bin:idb@me+blob","over cap => promise:undefined ; toast:g.bin is 6.0 MB: over this device's limit of 5 MB for large files. Raise it in Settings → Data → Large attachments, or attach a link instead.,render ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob | e.txt:inline,f.bin:idb@me+blob","upload, no asset store => promise:undefined ; render,render ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob,h.txt:inline | e.txt:inline,f.bin:idb@me+blob","upload, asset store => promise:undefined ; render ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob,h.txt:inline,i.csv: | e.txt:inline,f.bin:idb@me+blob","local, asset store => promise:undefined ; render,render ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob,h.txt:inline,i.csv:,j.txt:inline | e.txt:inline,f.bin:idb@me+blob","big, no server => promise:undefined ; toast:k.bin is 5.0 MB: over this device's limit of 5 MB for large files. Raise it in Settings → Data → Large attachments, or attach a link instead.,render ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob,h.txt:inline,i.csv:,j.txt:inline | e.txt:inline,f.bin:idb@me+blob"], "attachment src for inline, linked, large, Dropbox and server files; where new files go");
+  });
+
+  await T("XO-41", async (p, ok, same) => {
+    await PAUSE(p); await spyToasts(p);
+    await p.ev(() => {
+      window.__cl = []; COMPLETE_HOOKS.push((t, nxt) => __cl.push("done:" + t.title + (nxt ? ">" + nxt.title + "@" + (nxt.due || "") : "") + (S.olBulk ? "[bulk]" : "")));
+      window.__mk = (title, o) => createTask(Object.assign({ title, status: "next" }, o));
+      window.__st = t => { const x = S.tasks[t.id]; return x ? x.status + (x.due ? "@" + x.due : "") + (x.recurrence ? "+rec" : "") : "gone"; };
+      window.__out = [];
+      window.__run = (k, f) => { __cl.length = 0; __xt.length = 0; let r, err = ""; try { r = f(); } catch (e) { err = " ; throw"; } __out.push(k + " => " + (r === undefined ? "undef" : r && r.id ? "task:" + r.title + (r === S.tasks[r.id] ? "" : "(copy)") : String(r)) + " ; " + __cl.join(",") + " ; " + __xt.join(" | ") + err); return r; };
+      window.__REC = (o = {}) => Object.assign({ freq: "day", interval: 1, strategy: "strict", ends: { type: "never" }, occurrence: 1 }, o);
+    });
+    const flush = async () => { await p.clock.runFor(500); await p.ev(() => { closeModal(); const j = [...document.querySelectorAll("#toasts .toast")].map(x => x.textContent).filter(x => /Jira/.test(x)); if (j.length) __out.push("  jira toasts: " + j.join(" | ")); document.getElementById("toasts").innerHTML = ""; }); };
+    await p.ev(() => {
+      const D = today(); const a = __mk("Plain");
+      __run("plain", () => completeTask(a.id)); __run("again", () => completeTask(a.id)); __run("missing", () => completeTask("nope"));
+      const u = __mk("Header", { uncompletable: true }); __run("uncompletable", () => completeTask(u.id)); __out.push("  " + __st(u));
+      __run("uncompletable via updateTask", () => updateTask(u.id, { status: "done" })); __out.push("  " + __st(u));
+      const ip = __mk("In place", { due: D, recurrence: __REC({ mode: "inPlace" }) }); __run("in place", () => completeTask(ip.id)); __out.push("  " + __st(ip));
+      const ipu = __mk("In place header", { due: D, uncompletable: true, recurrence: __REC({ mode: "inPlace" }) }); __run("in place uncompletable", () => completeTask(ipu.id)); __out.push("  " + __st(ipu));
+      const ipp = __mk("In place paused", { due: D, recurrence: __REC({ mode: "inPlace", paused: true }) }); __run("in place paused", () => completeTask(ipp.id)); __out.push("  " + __st(ipp));
+      const cp = __mk("Copy", { due: D, recurrence: __REC() }); const r = __run("copy", () => completeTask(cp.id, { completedAt: new Date(Date.now() - 3600e3) })); __out.push("  " + __st(cp) + " completedAt " + (new Date(S.tasks[cp.id].completedAt).getTime() === Date.now() - 3600e3));
+      // a recurring copy whose successor exists
+      const kp = __mk("Keep copies", { due: D, recurrence: __REC() }); const succ = __mk("Successor", { due: addDays(D, 1) }); kp.repeatedTo = succ.id; saveTask(kp);
+      const n0 = Object.keys(S.tasks).length; __run("successor exists", () => completeTask(kp.id)); __out.push("  " + __st(kp) + " new tasks " + (Object.keys(S.tasks).length - n0));
+      S.lastUndo(); __out.push("  undo: " + __st(kp));
+    });
+    await flush();
+    await p.ev(() => {
+      // subtasks first (setting on): the subtasks go through the chain below it
+      S.settings.completeSubtasks = true; const D = today();
+      const par = __mk("Parent"); const k1 = __mk("Kid header", { uncompletable: true }); const k2 = __mk("Kid in place", { due: D, recurrence: __REC({ mode: "inPlace" }) }); const k3 = __mk("Kid done"); const k4 = __mk("Kid ref", { status: "reference" });
+      [k1, k2, k3, k4].forEach(k => relateTasks(par.id, k.id, "subtask")); completeTask(k3.id); const g = __mk("Grandkid"); relateTasks(k2.id, g.id, "subtask");
+      __run("subtasks first", () => completeTask(par.id)); __out.push("  " + [par, k1, k2, k3, k4, g].map(__st).join(", ") + " bulk " + S.olBulk);
+      const up = __mk("Header parent", { uncompletable: true }); const uk = __mk("Header kid"); relateTasks(up.id, uk.id, "subtask");
+      __run("uncompletable parent", () => completeTask(up.id)); __out.push("  " + [up, uk].map(__st).join(", "));
+      const ipar = __mk("In place parent", { due: D, recurrence: __REC({ mode: "inPlace" }) }); const ik = __mk("In place kid"); relateTasks(ipar.id, ik.id, "subtask");
+      __run("in place parent", () => completeTask(ipar.id)); __out.push("  " + [ipar, ik].map(__st).join(", "));
+      // re-entrant: a completion hook completes another task through the whole chain
+      const other = __mk("Other header", { uncompletable: true }); const other2 = __mk("Other plain"); const trig = __mk("Trigger");
+      COMPLETE_HOOKS.push(t => { if (t.title === "Trigger") { __cl.push("nested:" + completeTask(other.id) + "/" + (completeTask(other2.id) || {}).title); } });
+      __run("re-entrant", () => completeTask(trig.id)); __out.push("  " + [trig, other, other2].map(__st).join(", "));
+      S.settings.completeSubtasks = false;
+    });
+    await flush();
+    await p.ev(() => {
+      // Jira write-back offer, and a parent / project completed by the last child
+      S.settings.jira = { cloudId: "c1", siteUrl: "https://x.atlassian.net" };
+      const j = __mk("Jira task", { ext: { system: "jira", key: "PRJ-1", statusCategory: "new" } }); __run("jira", () => completeTask(j.id));
+      const jd = __mk("Jira done", { ext: { system: "jira", key: "PRJ-2", statusCategory: "done" } }); __run("jira closed", () => completeTask(jd.id));
+      S.settings.autoCompleteParent = true; const pa = __mk("Auto parent"); const c1 = __mk("Child one"); const c2 = __mk("Child two"); relateTasks(pa.id, c1.id, "subtask"); relateTasks(pa.id, c2.id, "subtask");
+      __run("child one", () => completeTask(c1.id)); __run("child two", () => completeTask(c2.id)); window.__pa = pa;
+      const pj = createProject({ name: "Auto project", autoComplete: true }); const p1 = __mk("Last action", { projectId: pj.id }); window.__pj = pj;
+      __run("last action", () => completeTask(p1.id)); __out.push("  project " + S.projects[pj.id].status);
+    });
+    await flush();
+    await p.ev(() => {
+      __out.push("  later: " + __st(__pa) + " " + __cl.join(","));
+      S.settings.autoCompleteParent = false;
+      // a throwing guard still stops the completion
+      const t0 = window.toast; window.toast = function (m) { if (/can't be completed|Moved to/.test(String(m))) throw new Error("toast failed"); return t0.apply(this, arguments); };
+      const u = __mk("Header 2", { uncompletable: true }); try { completeTask(u.id); } catch (e) { /* the old chain threw */ } __out.push("throwing veto: " + __st(u));
+      const ip = __mk("In place 2", { due: today(), recurrence: __REC({ mode: "inPlace" }) }); try { completeTask(ip.id); } catch (e) { /* the old chain threw */ } __out.push("throwing in place: " + __st(ip));
+      window.toast = t0;
+    });
+    await flush();
+    same(await p.ev(() => __out), ["plain => task:Plain ; done:Plain ; Completed “Plain”","again => undef ;  ; ","missing => undef ;  ; ","uncompletable => undef ;  ; “Header” can't be completed. Turn that off in its details.","  next","uncompletable via updateTask => undef ;  ; “Header” can't be completed. Turn that off in its details.","  next","in place => task:In place ;  ; Done. Moved to Tomorrow.","  next@2026-11-18+rec","in place uncompletable => task:In place header ;  ; Done. Moved to Tomorrow.","  next@2026-11-18+rec","in place paused => task:In place paused ; done:In place paused ; Completed. The repeat is paused, so no next occurrence was added.","  done@2026-11-17+rec","copy => task:Copy ; done:Copy>Copy@2026-11-18 ; Done. Next one is due tomorrow.","  done@2026-11-17+rec completedAt true","successor exists => task:Keep copies ; done:Keep copies ; Completed “Keep copies”","  done@2026-11-17+rec new tasks 0","  undo: done@2026-11-17","subtasks first => task:Parent ; done:Grandkid[bulk],done:Kid in place[bulk],done:Kid header[bulk],done:Parent ; Completed “Grandkid” | Completed “Kid in place” | Completed “Kid header” | Completed “Parent”","  done, done, next@2026-11-18+rec, done, reference, done bulk undefined","uncompletable parent => undef ;  ; “Header parent” can't be completed. Turn that off in its details.","  next, next","in place parent => task:In place parent ;  ; Done. Moved to Tomorrow.","  next@2026-11-18+rec, next","re-entrant => task:Trigger ; done:Trigger,done:Other plain,nested:undefined/Other plain ; Completed “Trigger” | “Other header” can't be completed. Turn that off in its details. | Completed “Other plain”","  done, next, done","jira => task:Jira task ; done:Jira task ; Completed “Jira task”","jira closed => task:Jira done ; done:Jira done ; Completed “Jira done”","child one => task:Child one ; done:Child one ; Completed “Child one”","child two => task:Child two ; done:Child two ; Completed “Child two”","last action => task:Last action ; done:Last action ; Completed “Last action” | Completed project “Auto project”","  project archived","  jira toasts: PRJ-1 is still open in Jira.Also close in Jira","  later: done done:Last action,done:Auto parent","throwing veto: next","throwing in place: next@2026-11-18+rec"], "completeTask: vetoes, in-place repeats, subtasks first, Jira, successor copies, nested completions, return values");
+  });
+
+  await T("XO-42", async (p, ok, same) => {
+    await PAUSE(p); await spyToasts(p);
+    same(await p.ev(() => {
+      const out = []; const D = today();
+      const sig = () => Object.values(S.projects).filter(x => !x.deletedAt).map(x => x.name + ":" + (x.status || "active") + (x.start ? "@" + x.start : "") + "[" + projectTasks(x.id).map(t => t.title + "=" + t.status).join(",") + "]").join(" ") + " ; " + __xt.splice(0).join(" | ");
+      const rp = createProject({ name: "Weekly", start: D, recurrence: { freq: "week", interval: 1, strategy: "strict" } }); createTask({ title: "Plan", status: "next", projectId: rp.id }); createTask({ title: "Dropped", status: "next", projectId: rp.id, cancelled: true });
+      out.push("repeat => " + String(completeProject(rp.id)) + " ; " + sig());
+      const np = createProject({ name: "Once" }); createTask({ title: "Ship", status: "next", projectId: np.id });
+      out.push("once => " + String(completeProject(np.id)) + " ; " + sig());
+      out.push("missing => " + String(completeProject("nope")) + " ; " + sig());
+      const pp = createProject({ name: "Paused", recurrence: { freq: "week", interval: 1, paused: true } });
+      out.push("paused => " + String(completeProject(pp.id)) + " ; " + sig());
+      // reopen: the Obsidian write-back
+      const ob = createTask({ title: "Vault task", status: "next", ext: { system: "obsidian", id: "n.md#3" } }); completeTask(ob.id); W5BUI.lastWb = null;
+      out.push("reopen obsidian => " + String(reopenTask(ob.id)) + " ; " + S.tasks[ob.id].status + " wb " + (W5BUI.lastWb instanceof Promise));
+      const pl = createTask({ title: "Plain reopen", status: "next" }); completeTask(pl.id); W5BUI.lastWb = null;
+      out.push("reopen plain => " + String(reopenTask(pl.id)) + " ; " + S.tasks[pl.id].status + " wb " + (W5BUI.lastWb instanceof Promise) + " ; " + reopenTask("nope"));
+      // trash with "Confirm before deleting": a delete key asks twice; clicks and confirmed calls go through
+      __xt.length = 0; S.settings.confirmDelete = true;
+      const tr = (k, id, opts) => { let r; const h = () => { try { r = trashTask(id, opts); } catch (e) { r = "threw"; } }; if (k) { document.addEventListener("keydown", h, { once: true }); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete" })); } else h(); return String(r) + ":" + (S.tasks[id].deletedAt ? "trashed" : "kept"); };
+      const x1 = createTask({ title: "Key delete", status: "next" }); const x2 = createTask({ title: "Click delete", status: "next" }); const x3 = createTask({ title: "Confirmed", status: "next" }); const x4 = createTask({ title: "Other key", status: "next" });
+      out.push("trash => " + [tr(1, x1.id), tr(1, x4.id), tr(1, x1.id), tr(1, x1.id), tr(0, x2.id), tr(1, x3.id, { confirmed: true }), tr(1, x4.id)].join(",") + " ; " + __xt.splice(0).join(" | "));
+      S.settings.confirmDelete = false; const x5 = createTask({ title: "Off", status: "next" }); out.push("trash off => " + tr(1, x5.id) + " ; " + __xt.splice(0).join(" | "));
+      S.settings.confirmDelete = true; const x6 = createTask({ title: "Silent", status: "next" }); out.push("trash silent => " + tr(1, x6.id, { silent: true }) + " ; " + __xt.splice(0).join(" | "));
+      const t0 = window.toast; window.toast = function (m) { if (/Press the key again/.test(String(m))) throw new Error("toast failed"); return t0.apply(this, arguments); };
+      const x7 = createTask({ title: "Throwing", status: "next" }); let thr = ""; try { tr(1, x7.id); } catch (e) { thr = "threw"; } window.toast = t0; out.push("trash throwing toast => " + (S.tasks[x7.id].deletedAt ? "trashed" : "kept"));
+      return out;
+    }), ["repeat => undefined ; Weekly:archived@2026-11-17[Plan=done,Dropped=done] Weekly:active@2026-11-24[Plan=next] ; Completed project “Weekly” | Duplicated as “Weekly (Copy)” | Weekly repeats. The next one is ready for Nov 24.","once => undefined ; Weekly:archived@2026-11-17[Plan=done,Dropped=done] Weekly:active@2026-11-24[Plan=next] Once:archived[Ship=done] ; Completed project “Once”","missing => undefined ; Weekly:archived@2026-11-17[Plan=done,Dropped=done] Weekly:active@2026-11-24[Plan=next] Once:archived[Ship=done] ; ","paused => undefined ; Weekly:archived@2026-11-17[Plan=done,Dropped=done] Weekly:active@2026-11-24[Plan=next] Once:archived[Ship=done] Paused:archived[] ; Completed project “Paused”","reopen obsidian => undefined ; next wb true","reopen plain => undefined ; next wb false ; undefined","trash => undefined:kept,undefined:kept,undefined:kept,undefined:trashed,undefined:trashed,undefined:trashed,undefined:kept ; Press the key again to move “Key delete” to Trash | Press the key again to move “Other key” to Trash | Press the key again to move “Key delete” to Trash | Moved to Trash | Moved to Trash | Moved to Trash | Press the key again to move “Other key” to Trash","trash off => undefined:trashed ; Moved to Trash","trash silent => undefined:kept ; Press the key again to move “Silent” to Trash","trash throwing toast => kept"], "completeProject repeats, reopenTask write-back, trashTask confirm");
+  });
+
+  await T("XO-43", async (p, ok, same) => {
+    await PAUSE(p); await spyToasts(p);
+    same(await p.ev(() => {
+      const out = []; const D = today();
+      const mk = (title, o) => createTask(Object.assign({ title, status: "next" }, o));
+      const sig = ts => ts.map(t => { const x = S.tasks[t.id]; return x.title + ":" + x.status + (x.myDay ? "/md" : "") + (x.starred ? "/*" : "") + (x.planned ? "/p" + x.planned : ""); }).join(",");
+      const drop = (route, ts) => { __xt.length = 0; const r = dropOnStatus(ts.map(t => S.tasks[t.id]), route); const m = document.querySelector("#modalWrap form"); const res = route + " => " + r + " ; " + sig(ts) + " ; " + __xt.join(" | ") + (m ? " ; modal " + m.dataset.form : "") + " ; " + S.route; closeModal(); return res; };
+      const a = mk("A", { status: "inbox" }); const b = mk("B"); const c = mk("C", { status: "someday" });
+      ["next", "next", "waiting", "history", "inbox", "myday", "myday", "important", "today", "tomorrow", "upcoming", "calendar", "nowhere", "trash"].forEach(r => out.push(drop(r, [a, b, c])));
+      go("inbox"); S.ui.calHand = null;
+      // next-action prompt skips
+      const nap = pj => { closeModal(); W6D.skippedPrompt = 0; nextActionPrompt(pj, null); const m = document.querySelector("#modalWrap form"); const r = (m ? m.dataset.do : "none") + " skipped " + W6D.skippedPrompt; closeModal(); return r; };
+      const p1 = createProject({ name: "Normal" }); const p2 = createProject({ name: "Loose", singleActions: true }); const p3 = createProject({ name: "Fed", integration: "x" }); const p4 = createProject({ name: "Both", singleActions: true, integration: "x" });
+      out.push("prompt => " + [p1, p2, p3, p4, null].map(nap).join(" | "));
+      // URL actions
+      const u = (a, prm) => { __xt.length = 0; const n0 = Object.keys(S.tasks).length; const r = trellisUrlAction(a, prm); return a + " => " + r + " +" + (Object.keys(S.tasks).length - n0) + " ; " + __xt.join(" | "); };
+      out.push(u("paste", { content: "- Buy milk\n- Call Ann @phone", target: "Errands" }), u("paste", { content: "  " }), u("paste"), u("add", { title: "x" }), u("add", { title: "Thing", when: "today" }), u("show", { id: "today" }), u("nope", {}));
+      out.push("paste project: " + Object.values(S.projects).filter(x => x.name === "Errands").map(x => projectTasks(x.id).map(t => t.title + ":" + t.status).join(",")).join(""));
+      const io = window.IOXUI.applyPlan; window.IOXUI.applyPlan = () => { throw new Error("bad plan"); }; out.push(u("paste", { content: "- Y" })); window.IOXUI.applyPlan = io;
+      return out;
+    }), ["next => true ; A:next,B:next,C:next ; Moved 2 to Next action ; inbox","next => false ; A:next,B:next,C:next ;  ; inbox","waiting => true ; A:waiting,B:waiting,C:waiting ; Moved 3 to Waiting for ; inbox","history => true ; A:done,B:done,C:done ; Completed “A” | Completed “B” | Completed “C” | Moved 3 to Done ; inbox","inbox => true ; A:inbox,B:inbox,C:inbox ; Moved 3 to Inbox ; inbox","myday => true ; A:inbox/md,B:inbox/md,C:inbox/md ; Added 3 to My Day ; inbox","myday => false ; A:inbox/md,B:inbox/md,C:inbox/md ;  ; inbox","important => true ; A:inbox/md/*,B:inbox/md/*,C:inbox/md/* ; Marked 3 as important ; inbox","today => true ; A:next/md/*/p2026-11-17,B:next/md/*/p2026-11-17,C:next/md/*/p2026-11-17 ; Planned 3 tasks for today ; inbox","tomorrow => true ; A:next/md/*/p2026-11-18,B:next/md/*/p2026-11-18,C:next/md/*/p2026-11-18 ; Planned 3 tasks for tomorrow ; inbox","upcoming => true ; A:next/md/*/p2026-11-18,B:next/md/*/p2026-11-18,C:next/md/*/p2026-11-18 ;  ; modal fx-up-pick ; inbox","calendar => true ; A:next/md/*/p2026-11-18,B:next/md/*/p2026-11-18,C:next/md/*/p2026-11-18 ;  ; calendar-day-2026-11-17","nowhere => false ; A:next/md/*/p2026-11-18,B:next/md/*/p2026-11-18,C:next/md/*/p2026-11-18 ;  ; calendar-day-2026-11-17","trash => false ; A:next/md/*/p2026-11-18,B:next/md/*/p2026-11-18,C:next/md/*/p2026-11-18 ;  ; calendar-day-2026-11-17","prompt => nap-add skipped 0 | none skipped 0 | none skipped 1 | none skipped 1 | none skipped 0","paste => true +2 ; Pasted 2 tasks from TaskPaper","paste => true +0 ; The paste link has no TaskPaper text.","paste => true +0 ; The paste link has no TaskPaper text.","add => false +0 ; ","add => true +1 ; Added “Thing”","show => true +0 ; ","nope => false +0 ; ","paste project: Buy milk:next,Call Ann:next","paste => true +0 ; bad plan"], "drops on sidebar lists, next-action prompt skips, URL actions");
   });
 
   await browser.close();

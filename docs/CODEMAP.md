@@ -535,7 +535,7 @@ Trellis × Super Productivity
 
 - 1115 lines, start-up #35
 - Defines (main: `SP`): `spWorkDay`, `spMetrics`, `spAddSec`, `spSubtractRecent`, `spStart`, `spStop`, `spToggle`, `spBoot`, `spTick`, `spTickNow`, `spActivity`, `spIdleHTML`, `spOpenIdle`, `spCountdownCheck`, `spAlertCards`, `spTitle`, `spLive`, `spDurHTML`, `spDurDialog`, `spStripHTML`, `spSweep`, `spDoneOn`, `spTable`, `spWeekDays`, `spWeekPlanHTML`, `spExportData`, `spExportOpts`, `spExportOutput`, `spExportHTML`, `spCounterVal`, `spCounterTick`, `spSpark`, `spCounterForm`, `spHabitGoalText`, `spHabitInfoHTML`, `spHabitReminders`, `spApplyPanel`, `spBoardForm`, `spReadBoardForm`, `spSettingsHTML`, `SP`, `SP_DEF`, `spc`, `spWH`, `spFocusing`, `spDay`, `spTsd`, `spOwnSec`, `spSubIds`, `spParentId`, `spTotalSec`, `spDaySec`, `H`, `SPX`, `spMoveT`, `spPrevModalClose`, `spDropAlert`, `spAddToDay`, `spIsFriday`, `spHM`, `spCounters`, `spCounterSave`, `spC`, `spScheduledOn`, `spBoards`, `spBoardTasks`, `spPanelIds`, `spGet`, `SP_SET_DEF`, `spVal`, `spSw`, `spNum`, `spTime`, `d`, `CLK`, `onModalClose`
-- Tests: ui-sp.smoke.js, ui-sp.test.js, wave9-data.smoke.js
+- Tests: extension-order.smoke.js, ui-sp.smoke.js, ui-sp.test.js, wave9-data.smoke.js
 
 <a id="f-js-tasks-markdown-notes-js"></a>
 ### js/tasks/markdown-notes.js
@@ -806,7 +806,7 @@ Time tracking switch and focus sessions with tracking (W5D
 
 - 46 lines, start-up #121; From js/wave5-data.js (step 3), at its slot in section order. Creates window.W5D (the merged test hook). Stays at wave5-data.js's slot (tasks/tracking-extras.js loads at #75): its SETTINGS_SECTIONS entry keeps its order.
 - Defines (main: `W5D`): `W5D`, `spStartGuard`, `spStarted`
-- Tests: globals.smoke.js*, integrations-extra.smoke.js*, ui-flows.smoke.js*, wave5-data.smoke.js, wave6-data.smoke.js*
+- Tests: extension-order.smoke.js*, globals.smoke.js*, integrations-extra.smoke.js*, ui-flows.smoke.js*, wave5-data.smoke.js, wave6-data.smoke.js*
 
 <a id="f-js-tasks-email-reminders-js"></a>
 ### js/tasks/email-reminders.js
@@ -992,7 +992,7 @@ Date-only reminders at a chosen time (W10D
 
 - 68 lines, start-up #195; From js/wave10-data.js (step 3), at its slot in section order. Creates window.W10D (the merged test hook; js/sync/live-push.js, its main part, loads two files later). Stays at wave10-data.js's slot (the plan's tasks/reminder-extras.js loads at #66): its Pipes "reminders:times" stage (after js/tasks/time-zones.js's, step 5) and Settings order.
 - Defines (main: `W10D`): `W10D`
-- Tests: globals.smoke.js*, perf-w11p.smoke.js*, redteam-crypto2.smoke.js*, wave10-data.smoke.js, wave10-data.test.js*, wave11-sec.smoke.js*, wave12-core.smoke.js*
+- Tests: extension-order.smoke.js*, globals.smoke.js*, perf-w11p.smoke.js*, redteam-crypto2.smoke.js*, wave10-data.smoke.js, wave10-data.test.js*, wave11-sec.smoke.js*, wave12-core.smoke.js*
 
 <a id="f-js-tasks-attachments-server-js"></a>
 ### js/tasks/attachments-server.js
@@ -1608,7 +1608,7 @@ No "What's the next action?" prompt for projects an integration keeps in step (W
 - 32 lines, start-up #138; From js/wave6-data.js (step 3), at its slot in section order. Creates window.W6D (the merged test hook) and wraps nextActionPrompt.
 - Defines (main: `W6D`): `W6D`
 - Patches: `nextActionPrompt` L29 (guard)
-- Tests: globals.smoke.js*, office-export.smoke.js*, wave5-big.smoke.js*, wave6-data.smoke.js
+- Tests: extension-order.smoke.js*, globals.smoke.js*, office-export.smoke.js*, wave5-big.smoke.js*, wave6-data.smoke.js
 
 <a id="f-js-review-contexts-step-js"></a>
 ### js/review/contexts-step.js
@@ -2480,7 +2480,7 @@ Settings → Data → More importers
 
 - 642 lines, start-up #68; From js/io-extra.js (step 3), at its slot in section order. Creates window.IOXUI (the merged test hook; helpers shared as IOXUI._h). Its io-import Settings section comes first, as before; the io-export and io-backup sections follow in the next two files.
 - Defines (main: `IOXUI`): `IOXUI`
-- Tests: globals.smoke.js*, io-extra.smoke.js, io-extra.test.js, r11.smoke.js, r12.smoke.js, r2-bugs.smoke.js*, taskwarrior-big.smoke.js*, w13-cal.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, workspaces-scope.smoke.js*
+- Tests: extension-order.smoke.js*, globals.smoke.js*, io-extra.smoke.js, io-extra.test.js, r11.smoke.js, r12.smoke.js, r2-bugs.smoke.js*, taskwarrior-big.smoke.js*, w13-cal.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, workspaces-scope.smoke.js*
 
 <a id="f-js-io-export-formats-js"></a>
 ### js/io/export-formats.js
