@@ -1,10 +1,13 @@
 /* Trellis task detail drawer */
 "use strict";
 const WD_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-function openDrawer(id) { S.openId = id; $("#drawer").hidden = false; $("#scrim").hidden = false; S.ui.drawerMenu = false; S.ui.relQuery = ""; renderDrawer(); scheduleRender(); }
+/* renderDrawer's extension points (app/CONTRACT.md section 5): DRAWER_BEFORE fns(task) run last-pushed first, before the
+   drawer is drawn; DRAWER_AFTER fns(task, drawerEl) run in push order once it is drawn (or closed: no task). */
+const DRAWER_BEFORE = [], DRAWER_AFTER = [];
+function openDrawer(id) { Hooks.emit("drawer:open", id); S.openId = id; $("#drawer").hidden = false; $("#scrim").hidden = false; S.ui.drawerMenu = false; S.ui.relQuery = ""; renderDrawer(); scheduleRender(); }
 /** Open for editing (Shift+Enter, Vim e, Emacs Ctrl+E): notes as an editor whatever "Notes open in" says, caret in the title. */
 function openTaskEdit(id) { const nm = S.ui.notesMode || (S.ui.notesMode = {}); if (nm[id] !== "rich") nm[id] = "edit"; openDrawer(id); setTimeout(() => { const x = $("#d-title"); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 0); }
-function closeDrawer() { const t = S.tasks[S.openId]; if (t && debTimers[t.id]) saveTask(t); S.openId = null; $("#drawer").hidden = true; $("#scrim").hidden = true; scheduleRender(); }
+function closeDrawer() { Hooks.emit("drawer:close", S.openId); const t = S.tasks[S.openId]; if (t && debTimers[t.id]) saveTask(t); S.openId = null; $("#drawer").hidden = true; $("#scrim").hidden = true; scheduleRender(); Hooks.emit("drawer:closed"); }
 /* Links: "Title | address" and [Title](address) keep that title; a bare web address is its own label and, with the page-title
    lookup on (js/io/outlook-tasks.js; per device, off = no request), takes the page's title while the label still reads the address. */
 function linkAdd(t, val) {
@@ -104,8 +107,9 @@ function notesPreview(t) {
   return `<div class="hstack" style="margin-top:6px">${links.map(m => { const kind = m[1].toLowerCase(); const o = kind === "task" ? S.tasks[m[2]] : S.projects[m[2]]; const gone = !o || o.deletedAt; return `<button class="chip btnchip" ${gone ? "disabled" : kind === "task" ? `data-act="open" data-id="${m[2]}"` : `data-act="nav" data-route="project-${m[2]}"`} style="${gone ? "text-decoration:line-through" : ""}">${ic(kind === "task" ? "link" : "folder")}${esc(m[3] || (o && (o.title || o.name)) || "Missing")}</button>`; }).join("")}</div>`;
 }
 function renderDrawer() {
+  for (let i = DRAWER_BEFORE.length - 1; i >= 0; i--) { try { DRAWER_BEFORE[i](S.tasks[S.openId]); } catch (e) { console.error(e); } }
   const t = S.tasks[S.openId]; const dr = $("#drawer");
-  if (!t) { closeDrawer(); return; }
+  if (!t) { closeDrawer(); DRAWER_AFTER.forEach(f => { try { f(t, dr); } catch (e) { console.error(e); } }); return; }
   const T = today(); const p = S.projects[t.projectId]; const st = S.settings;
   const ro = p && p.status === "archived" && !p.cancelled && !p.completedAt && p.archivedAt ? true : false;
   const projOpts = activeProjects().concat(p && !activeProjects().includes(p) ? [p] : []).sort((a, b) => a.name.localeCompare(b.name)).map(x => `<option value="${x.id}" ${x.id === t.projectId ? "selected" : ""}>${esc(x.name)}</option>`).join("");
@@ -194,6 +198,7 @@ function renderDrawer() {
     </div>
     <div class="d-foot"><span>${esc(I7("drCreatedOn", "Created {date}", { date: calLong(ymd(new Date(t.createdAt)), {}) }))}${t.completedAt ? ` · <button class="d-done-at" data-act="d-done-edit" title="${esc(DT("drawer.editCompleted"))}">${esc(DT("drawer.doneAt", 0, { when: new Date(t.completedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) }))}</button>` : ""}${t.pushCount ? ` · ${esc(I7("drPostponed", "postponed {n}×", { n: t.pushCount }))}` : ""}</span>${t.deletedAt ? `<button class="btn sm" data-act="d-restore">${ic("review")}${esc(I7s("Restore"))}</button>` : `<button class="btn sm danger" data-act="d-trash">${ic("trash")}${esc(I7s("Delete"))}</button>`}</div>`;
   autosize($("#d-title"));
+  DRAWER_AFTER.forEach(f => { try { f(t, dr); } catch (e) { console.error(e); } });
 }
 function autosize(el) { if (!el) return; el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
 const dr = () => $("#drawer");

@@ -28,7 +28,7 @@ const APP = path.join(ROOT, "app");
 const OUT = path.join(ROOT, "docs", "CODEMAP.md");
 const AREAS = path.join(__dirname, "codemap-areas.json");
 const ID = "[A-Za-z_$][\\w$]*";
-const REGISTRIES = ["ROUTES", "AFTER", "NAV_EXTRA", "DRAWER_SECTIONS", "ROW_META", "SETTINGS_SECTIONS", "COMPLETE_HOOKS", "SWEEP_HOOKS", "UNDO_WRAP", "BULK_EXTRA", "PAL_EXTRA", "SIDE_AFTER", "ALERT_AFTER", "HELP_SECTIONS", "PALETTE_PROVIDERS"];
+const REGISTRIES = ["ROUTES", "AFTER", "NAV_EXTRA", "DRAWER_SECTIONS", "ROW_META", "SETTINGS_SECTIONS", "COMPLETE_HOOKS", "SWEEP_HOOKS", "UNDO_WRAP", "BULK_EXTRA", "PAL_EXTRA", "SIDE_AFTER", "ALERT_AFTER", "HELP_SECTIONS", "PALETTE_PROVIDERS", "DRAWER_BEFORE", "DRAWER_AFTER"];
 const posix = p => p.split(path.sep).join("/");
 const lineAt = (s, i) => s.slice(0, i).split("\n").length;
 

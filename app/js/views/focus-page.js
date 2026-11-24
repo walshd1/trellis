@@ -45,10 +45,7 @@
   // Time tracking switch: when off, row/drawer play buttons go away and tracking can't start.
   const trackingOn = () => S.settings.timeTracking !== false;
   AFTER.push(() => { if (!trackingOn()) $all('#viewBody [data-act="sp-play"]').forEach(b => b.remove()); });
-  if (typeof renderDrawer === "function") {
-    const oRD = renderDrawer;
-    renderDrawer = function () { const r = oRD.apply(this, arguments); try { W._h.drawerExtras(); } catch (e) { console.error(e); } return r; };
-  }
+  DRAWER_AFTER.push(() => W._h.drawerExtras());
   if (typeof spStart === "function") { const oSt = spStart; spStart = function () { if (!trackingOn()) { toast(VT("trackingOff", "Time tracking is off. Turn it on in Settings → Time tracking.")); return; } return oSt.apply(this, arguments); }; }
   const domina = () => Object.assign({ on: false, every: 5, text: "Your current task is: ${title}" }, S.settings.dominaMode || {});
   let dominaLast = 0;

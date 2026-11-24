@@ -117,14 +117,11 @@
   const EL_DEF = { mode: "panel", notes: "preview", hidden: {}, order: ["scheduling", "organization", "details"], fields: [] };
   const EL = () => Object.assign({}, EL_DEF, S.settings.editorLayout || {});
   const notesMode = id => { const nm = S.ui.notesMode || (S.ui.notesMode = {}); return nm[id]; };
-  if (typeof openDrawer === "function") {
-    const od0 = openDrawer;
-    openDrawer = function (id) { // eslint-disable-line no-global-assign
-      const nm = S.ui.notesMode || (S.ui.notesMode = {}); const pref = EL().notes;
-      if (id && nm[id] === undefined && (pref === "edit" || pref === "rich")) nm[id] = pref;
-      return od0.apply(this, arguments);
-    };
-  }
+  // before opening; outermost-first like the wrappers these replaced: checklist.js 10, workspaces.js 20, this 30
+  Hooks.on("drawer:open", id => {
+    const nm = S.ui.notesMode || (S.ui.notesMode = {}); const pref = EL().notes;
+    if (id && nm[id] === undefined && (pref === "edit" || pref === "rich")) nm[id] = pref;
+  }, 30);
   const RT_BTNS = [["bold", "B", "Bold"], ["italic", "I", "Italic"], ["strike", "S", "Strikethrough"], ["h1", "H1", "Heading"], ["h2", "H2", "Subheading"], ["ul", "•", "Bulleted list"], ["ol", "1.", "Numbered list"], ["task", "☐", "Checklist"], ["quote", "❝", "Quote"], ["code", "</>", "Code"], ["link", "🔗", "Link"], ["table", "▦", "Table (inside a table: add a row)"], ["image", "🖼", "Image from attachments"]];
   function decorateNotes() {
     const dr = $1("#drawer"); const t = S.tasks[S.openId]; if (!dr || !t) return;

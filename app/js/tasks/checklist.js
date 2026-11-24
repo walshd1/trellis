@@ -51,11 +51,15 @@
       if (del) del.insertAdjacentHTML("beforebegin", b); else el.insertAdjacentHTML("beforeend", b);
     });
   }
-  wrapGlobal("renderDrawer", orig => function () {
-    const ae = document.activeElement; const inMenu = !!(ae && ae.closest && ae.closest("#drawer .w7u-stepmenu")); const idx = inMenu ? $all("#drawer .w7u-stepmenu .w7u-smi:not([disabled])").indexOf(ae) : -1; const sid = menuSid;
-    const r = orig.apply(this, arguments);
-    try { decorateStepMenus(); if (sid && !$1("#drawer .w7u-stepmenu")) { const b = $1(`#drawer .w7u-stepmore[data-v="${CSS.escape(sid)}"]`); if (b) openStepMenu(b, { idx, focus: inMenu }); else menuSid = null; } } catch (e) { console.error(e); }
-    return r;
+  // The open item menu survives a re-render: noted before the drawer is drawn (a stack, for a render inside a render), reopened after.
+  const menuKeep = [];
+  DRAWER_BEFORE.push(() => {
+    const ae = document.activeElement; const inMenu = !!(ae && ae.closest && ae.closest("#drawer .w7u-stepmenu")); const idx = inMenu ? $all("#drawer .w7u-stepmenu .w7u-smi:not([disabled])").indexOf(ae) : -1;
+    menuKeep.push({ inMenu, idx, sid: menuSid });
+  });
+  DRAWER_AFTER.push(() => {
+    const { inMenu, idx, sid } = menuKeep.pop() || {};
+    decorateStepMenus(); if (sid && !$1("#drawer .w7u-stepmenu")) { const b = $1(`#drawer .w7u-stepmore[data-v="${CSS.escape(sid)}"]`); if (b) openStepMenu(b, { idx, focus: inMenu }); else menuSid = null; }
   });
   // Keys (window capture: before the one-step Alt+↑/↓ move in js/tasks/checklist-drag.js)
   window.addEventListener("keydown", e => {
@@ -113,10 +117,6 @@
     if (!gone.length) return; gone.forEach(id => ns.delete(id)); updateTask(t.id, { steps: t.steps.filter(s => !gone.includes(s.id)) });
   }
   W.dropNewEmptySteps = dropNewEmptySteps;
-  if (typeof closeDrawer === "function" && !closeDrawer.w9u) {
-    closeDrawer = (orig => { const f = function () { try { dropNewEmptySteps(); } catch (e) { console.error(e); } return orig.apply(this, arguments); }; f.w9u = true; return f; })(closeDrawer); // eslint-disable-line no-global-assign
-  }
-  if (typeof openDrawer === "function" && !openDrawer.w9u) { // switching to another task counts as leaving it
-    openDrawer = (orig => { const f = function (id) { try { if (S.openId && id !== S.openId) dropNewEmptySteps(); } catch (e) { console.error(e); } return orig.apply(this, arguments); }; f.w9u = true; return f; })(openDrawer); // eslint-disable-line no-global-assign
-  }
+  Hooks.on("drawer:close", () => dropNewEmptySteps());
+  Hooks.on("drawer:open", id => { if (S.openId && id !== S.openId) dropNewEmptySteps(); }, 10); // switching to another task counts as leaving it; first (js/projects/workspaces.js 20)
 })();

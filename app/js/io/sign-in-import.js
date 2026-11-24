@@ -76,7 +76,7 @@
   /* The w5b files' shared render hook: last at their slot, as before. */
   const tick = () => { try { wsWatch(); } catch (e) { console.error(e); } try { plgWatch(); bgAdopt(); } catch (e) {} if (W.sandbox) banner(); fixTitle(); };
   wrapGlobal("render", orig => function () { const r = orig.apply(this, arguments); tick(); return r; });
-  wrapGlobal("renderDrawer", orig => function () { const r = orig.apply(this, arguments); try { decorateComments(); if (ui().imgPick) renderPicker(); } catch (e) { console.error(e); } return r; });
+  DRAWER_AFTER.push(() => { decorateComments(); if (ui().imgPick) renderPicker(); });
   if (S.ready) tick();
 
   addStyle(`

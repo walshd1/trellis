@@ -8,15 +8,10 @@ const FixesUI = {};
   /* ======================================================================
      1. Drawer Project picker → New project…
      ====================================================================== */
-  if (typeof renderDrawer === "function") {
-    const rd0 = renderDrawer;
-    renderDrawer = function () { // eslint-disable-line no-global-assign
-      const r = rd0.apply(this, arguments);
-      const sel = $1("#drawer #d-proj");
-      if (sel && !sel.querySelector('option[value="__fxnew"]')) sel.insertAdjacentHTML("beforeend", `<option value="__fxnew">${esc(FX("newProjectOpt", "New project…"))}</option>`);
-      return r;
-    };
-  }
+  DRAWER_AFTER.push(() => {
+    const sel = $1("#drawer #d-proj");
+    if (sel && !sel.querySelector('option[value="__fxnew"]')) sel.insertAdjacentHTML("beforeend", `<option value="__fxnew">${esc(FX("newProjectOpt", "New project…"))}</option>`);
+  });
   document.addEventListener("change", e => {
     const sel = e.target; if (!sel || sel.id !== "d-proj" || sel.value !== "__fxnew") return;
     e.stopImmediatePropagation(); e.stopPropagation();

@@ -434,10 +434,7 @@ const AFA = (() => {
     const wrap = h.querySelector(".hstack") || h;
     wrap.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm afa-btn" data-act="afa-open" title="${esc(IT("aiTip"))}" aria-label="${esc(IT("aiBtn"))}">${ic("spark")}<span>${esc(IT("aiShort"))}</span></button>`);
   }
-  if (typeof renderDrawer === "function") {
-    const rd0 = renderDrawer;
-    renderDrawer = function () { const r = rd0.apply(this, arguments); try { decorateDrawer(); } catch (e) { console.error(e); } return r; }; // eslint-disable-line no-global-assign
-  }
+  DRAWER_AFTER.push(() => decorateDrawer());
   /* Ctrl/Cmd+J in the notes; "/ai " at the start of a line opens Ask AI. */
   const inPage = el => !!(el && el.closest && el.closest("#viewBody .afp-body"));
   const inNotes = el => inPage(el) || !!(el && el.closest && el.closest("#drawer") && (el.id === "d-notes" || el.closest("#ux-rich,.afe-root,[data-afe],[contenteditable=true]")));

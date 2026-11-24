@@ -25,7 +25,7 @@
       el.insertAdjacentHTML("afterbegin", `<button type="button" class="w6u-grip grip icon-btn sm" data-act="w6u-step-move" data-v="${esc(inp.dataset.sid)}" aria-label="${esc(IT("stepGrip", "Move step (drag, or use the arrow keys)"))}" title="${esc(IT("stepGripT", "Drag to reorder"))}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/></svg></button>`);
     });
   }
-  wrapGlobal("renderDrawer", orig => function () { const r = orig.apply(this, arguments); try { decorateSteps(); applyStepFocus(); } catch (e) { console.error(e); } return r; });
+  DRAWER_AFTER.push(() => { decorateSteps(); applyStepFocus(); });
   ACT["w6u-step-move"] = () => {}; // the grip itself: drag or arrow keys
   const stepIdx = sid => { const t = S.tasks[S.openId]; return t ? (t.steps || []).findIndex(s => s.id === sid) : -1; };
   // Keep focus on the moved step across drawer re-renders (the move itself re-renders, and so may the next scheduled render).

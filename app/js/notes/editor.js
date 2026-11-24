@@ -2041,15 +2041,11 @@
     registerLive: h => { if (h && (h.change instanceof Function || h.keep instanceof Function) && !LIVE_HOOKS.includes(h)) LIVE_HOOKS.push(h); },
     liveApplied: st => { if (!st || !st.ed) return; st.last = snapshot(st); change(st); }
   };
-  if (typeof renderDrawer === "function") {
-    const rd0 = renderDrawer;
-    renderDrawer = function () { // eslint-disable-line no-global-assign
-      if (pendingBlock && S.openId && (pendingBlock.task === S.openId || (!pendingBlock.task && S.tasks[S.openId] && new RegExp("\\^" + pendingBlock.bid + "\\b").test(S.tasks[S.openId].notes || "")))) { pendingBlock.task = S.openId; (S.ui.notesMode = S.ui.notesMode || {})[S.openId] = "rich"; }
-      const r = rd0.apply(this, arguments);
-      try { attachDrawer(); } catch (e) { console.error(e); }
-      return r;
-    };
-  }
+  // before js/tasks/checklist.js's DRAWER_BEFORE entry (pushed later, run first: this wrapper was the outer one)
+  DRAWER_BEFORE.push(() => {
+    if (pendingBlock && S.openId && (pendingBlock.task === S.openId || (!pendingBlock.task && S.tasks[S.openId] && new RegExp("\\^" + pendingBlock.bid + "\\b").test(S.tasks[S.openId].notes || "")))) { pendingBlock.task = S.openId; (S.ui.notesMode = S.ui.notesMode || {})[S.openId] = "rich"; }
+  });
+  DRAWER_AFTER.push(() => attachDrawer());
   /* Preview: Trellis extensions render in the Markdown preview too; the offline fallback (CDN blocked) uses the full parser. */
   if (typeof notesMarkdownHTML === "function") { const o = notesMarkdownHTML; notesMarkdownHTML = previewWrap(o); } // eslint-disable-line no-global-assign
   if (typeof mdFallback === "function") mdFallback = fallbackRender; // eslint-disable-line no-global-assign

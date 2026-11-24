@@ -75,14 +75,9 @@
   };
   window.fdRecorder = { start: startRec, stop: stopRec, state: () => (REC.rec ? REC.rec.state : "idle"), supported: recSupported };
   const recBtnHTML = v => `<button type="button" class="${v === "capture" ? "icon-btn" : "btn sm"} fd-rec" data-act="fd-record" data-v="${v}" aria-pressed="false" title="${esc(v === "capture" ? FD("recCapture", "Record a voice note") : FD("recStart", "Record audio"))}" aria-label="${esc(v === "capture" ? FD("recCapture", "Record a voice note") : FD("recStart", "Record audio"))}">${micIcon()}${v === "capture" ? "" : `<span class="fd-rec-l">${esc(FD("recStart", "Record audio"))}</span>`}</button>`;
-  if (typeof renderDrawer === "function") {
-    const origDrawer = renderDrawer;
-    renderDrawer = function () { // eslint-disable-line no-global-assign
-      const r = origDrawer.apply(this, arguments);
-      try { const l = $1("#d-file-l"); const lab = l && l.closest("label"); if (lab && !lab.parentNode.querySelector(".fd-rec") && recSupported()) { lab.insertAdjacentHTML("afterend", recBtnHTML("task")); recButtons(); } } catch (e) {}
-      return r;
-    };
-  }
+  DRAWER_AFTER.push(() => {
+    try { const l = $1("#d-file-l"); const lab = l && l.closest("label"); if (lab && !lab.parentNode.querySelector(".fd-rec") && recSupported()) { lab.insertAdjacentHTML("afterend", recBtnHTML("task")); recButtons(); } } catch (e) {}
+  });
   AFTER.push(() => {
     const f = $1("#qaForm"); if (!f || f.querySelector(".fd-rec") || !recSupported() || !canAttach()) return;
     const help = f.querySelector('[data-act="qa-help"]'); const tmp = document.createElement("div"); tmp.innerHTML = recBtnHTML("capture");

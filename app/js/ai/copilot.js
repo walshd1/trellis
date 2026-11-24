@@ -46,10 +46,7 @@ Tags: ${tags.join(", ") || "none"}`;
     if (!box) { box = document.createElement("div"); box.id = "w9aCop"; box.className = "w9a-cop"; box.setAttribute("aria-live", "polite"); anchor.insertAdjacentElement("afterend", box); }
     box.innerHTML = copHTML(t);
   }
-  if (typeof renderDrawer === "function") {
-    const rd0 = renderDrawer;
-    renderDrawer = function () { const r = rd0.apply(this, arguments); try { if (COP.id && COP.id !== S.openId) { COP.id = null; COP.sugg = null; COP.seq++; } copPaint(); } catch (e) { console.error(e); } return r; }; // eslint-disable-line no-global-assign
-  }
+  DRAWER_AFTER.push(() => { if (COP.id && COP.id !== S.openId) { COP.id = null; COP.sugg = null; COP.seq++; } copPaint(); });
   document.addEventListener("input", e => {
     if (!e.target || e.target.id !== "d-title" || !copOn()) return;
     const id = S.openId; clearTimeout(COP.timer);

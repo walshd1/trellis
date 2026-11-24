@@ -11,7 +11,18 @@
      XO-06 command palette (PALETTE_PROVIDERS): entries in order (static, settings search, plug-in commands, saved searches)
      XO-07 keyboard help (HELP_SECTIONS): the added sections in order, standard and Emacs presets
      XO-08 the first Ctrl+K after Taskwarrior user shortcuts loaded opens (the settings index is built once, not re-entered
-           through its own palette provider) and lists settings hits */
+           through its own palette provider) and lists settings hits
+   Batch 2 (recorded on integ-v69 before converting):
+     XO-09 task drawer (DRAWER_BEFORE / DRAWER_AFTER): every DOM change the drawer render makes, in order, for a full task
+           (project, checklist, notes, comments, attachment, AI copilot), the rich editor, the Things look in row mode
+     XO-10 drawer render with no task (closes it; the after-render decorations still run) and the checklist item menu kept
+           open with its focus across a re-render (the checklist's before / after pair)
+     XO-11 a pending editor block (?afeblock=...#task-...) opens the task's notes in the rich editor at that block
+     XO-12 opening and closing (Hooks "drawer:open" / "drawer:close" / "drawer:closed"): notes mode preference, workspace
+           switch, the empty Alt+Enter checklist item dropped, the in-row gap removed
+     XO-13 header cache (invalidateHeader): Reverse order and Mark all as read redraw the header
+     XO-14 Settings search builds its index off-screen (withoutRender): the view on screen is not redrawn, the route is kept
+     XO-15 language change: the next render switches language, redraws the header and translates the shell */
 "use strict";
 const { chromium } = require("playwright");
 const path = require("path");
@@ -136,6 +147,109 @@ const sideSig = p => p.ev(() => {
     ok(items !== null, "the palette opens (no endless index rebuild)");
     ok(items.some(t => /Setting/.test(t) && /Theme/i.test(t)), "settings hits are listed: " + items.slice(0, 3).join(" / "));
   });
+
+  /* ---------- batch 2: task drawer, header cache, off-screen Settings, language ---------- */
+  // Every DOM change under #drawer (and the drawer's own class and place) during the code, in order: the base render shows
+  // as one "+…" record on #drawer, then each decoration as it runs.
+  const drawerSeq = (p, code) => p.ev(code => {
+    const lab = n => n.nodeType === 1 ? (n.tagName.toLowerCase() + (n.id ? "#" + n.id : "") + (typeof n.className === "string" && n.className.trim() ? "." + n.className.trim().split(/\s+/).join(".") : "") + (n.tagName === "OPTION" ? "=" + n.value : "")) : n.nodeType === 3 ? "#text" : "?";
+    const dr = document.getElementById("drawer");
+    const mo = new MutationObserver(() => {}); mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden", "data-w5b", "data-w6u-sid", "data-vx-done", "data-afe"], attributeOldValue: true });
+    (0, eval)(code);
+    const recs = mo.takeRecords(); mo.disconnect();
+    return recs.filter(r => r.target === dr || dr.contains(r.target) || [...r.addedNodes, ...r.removedNodes].some(n => n === dr || (n.classList && n.classList.contains("ux-inrow-gap")))).map(r => r.type === "attributes" ? "@" + lab(r.target) + " " + r.attributeName + ":" + (r.oldValue || "") + ">" + (r.target.getAttribute(r.attributeName) || "")
+      : lab(r.target) + (r.addedNodes.length ? " +" + [...r.addedNodes].filter(n => n.nodeType === 1).slice(0, 3).map(lab).join(",") + (r.addedNodes.length > 3 ? "…" : "") : "") + (r.removedNodes.length ? " -" + [...r.removedNodes].filter(n => n.nodeType === 1).slice(0, 3).map(lab).join(",") + "(" + r.removedNodes.length + ")" : ""));
+  }, code);
+  const seedTask = p => p.ev(() => {
+    const pj = createProject({ name: "Garden" });
+    const t = createTask({ title: "Weed **beds**", status: "next", projectId: pj.id, notes: "Some *notes* here\n\n- a\n- b ^blk123",
+      steps: [{ id: "s1", text: "One", done: false }, { id: "s2", text: "Two", done: true }], comments: [{ id: "c1", text: "Hello @bob", at: Date.parse("2026-11-16T09:00:00"), author: "me" }],
+      attachments: [{ id: "a1", name: "plan.pdf", type: "application/pdf", size: 1200, url: "https://x.test/plan.pdf" }], uncompletable: true });
+    S.settings.aiSuggest = true; CAP.sample = { json: async () => ({}), text: async () => "" }; saveSettings();
+    window.__t = t.id; return t.id;
+  });
+
+  await T("XO-09", async (p, ok, same) => {
+    await seedTask(p);
+    same(await drawerSeq(p, "openDrawer(window.__t)"), ["@aside#drawer.drawer hidden:>","aside#drawer.drawer +div.d-top,div.d-body,div.d-foot…","div.hstack +button.btn.sm.fd-rec","span.fd-rec-l + -(1)","select#d-proj.ctl +option=__fxnew","@div.file data-vx-done:>1","div.files +div.vx-prev","span.seg.sm +button.ux-rich-btn","div.dsecs -section.dsec(1)","div.dsecs +section.dsec","div.dsecs -section.dsec(1)","div.dsecs +section.dsec","div.dsecs -section.dsec.open(1)","div.dsecs +section.dsec.open","@aside#drawer.drawer class:drawer>drawer","@div.cmt data-w5b:>1","span.cmt-body +p -p(1)","div.cmt +div.w5b-reacts","@div.cmt data-w5b:>1","div.stack +div.w5b-cmt-tools","select.ctl.sm +option=lunarM","div.d-title +span.w5u-nocheck -button.check.p4(1)","div.hstack.pn-when-btns +input.ctl.sm.w5u-when-nl","@div.step data-w6u-sid:>s1","div.step +button.w6u-grip.grip.icon-btn.sm","@div.step.done data-w6u-sid:>s2","div.step.done +button.w6u-grip.grip.icon-btn.sm","div.step +button.icon-btn.sm.w7u-stepmore","div.step.done +button.icon-btn.sm.w7u-stepmore","span.hstack +button.btn.sm.afa-btn","div.d-body +div#w9aCop.w9a-cop","div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go"], "full task: open");
+    await p.wait();
+    same(await drawerSeq(p, "renderDrawer()"), ["aside#drawer.drawer +div.d-top,div.d-body,div.d-foot… -div.d-top,div.d-body,div.d-foot(5)","div.hstack +button.btn.sm.fd-rec","span.fd-rec-l + -(1)","select#d-proj.ctl +option=__fxnew","@div.file data-vx-done:>1","div.files +div.vx-prev","span.seg.sm +button.ux-rich-btn","div.dsecs -section.dsec(1)","div.dsecs +section.dsec","div.dsecs -section.dsec(1)","div.dsecs +section.dsec","div.dsecs -section.dsec.open(1)","div.dsecs +section.dsec.open","@aside#drawer.drawer class:drawer>drawer","@div.cmt data-w5b:>1","span.cmt-body +p -p(1)","div.cmt +div.w5b-reacts","@div.cmt data-w5b:>1","div.stack +div.w5b-cmt-tools","select.ctl.sm +option=lunarM","div.d-title +span.w5u-nocheck -button.check.p4(1)","div.hstack.pn-when-btns +input.ctl.sm.w5u-when-nl","@div.step data-w6u-sid:>s1","div.step +button.w6u-grip.grip.icon-btn.sm","@div.step.done data-w6u-sid:>s2","div.step.done +button.w6u-grip.grip.icon-btn.sm","div.step +button.icon-btn.sm.w7u-stepmore","div.step.done +button.icon-btn.sm.w7u-stepmore","span.hstack +button.btn.sm.afa-btn","div.d-body +div#w9aCop.w9a-cop","div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go"], "full task: re-render");
+    await p.ev(() => { closeDrawer(); (S.ui.notesMode = S.ui.notesMode || {})[window.__t] = "rich"; }); await p.wait();
+    same(await drawerSeq(p, "openDrawer(window.__t)"), ["@aside#drawer.drawer hidden:>","aside#drawer.drawer +div.d-top,div.d-body,div.d-foot… -div.d-top,div.d-body,div.d-foot(5)","div.hstack +button.btn.sm.fd-rec","span.fd-rec-l + -(1)","select#d-proj.ctl +option=__fxnew","@div.file data-vx-done:>1","div.files +div.vx-prev","span.seg.sm +button.ux-rich-btn.on","@button class:>","@button class:on>","div +div.ux-rt.afe-wrap -div#d-notes-preview.md-notes(1)","div.dsecs -section.dsec(1)","div.dsecs +section.dsec","div.dsecs -section.dsec(1)","div.dsecs +section.dsec","div.dsecs -section.dsec.open(1)","div.dsecs +section.dsec.open","@aside#drawer.drawer class:drawer>drawer","@div.cmt data-w5b:>1","span.cmt-body +p -p(1)","div.cmt +div.w5b-reacts","@div.cmt data-w5b:>1","div.stack +div.w5b-cmt-tools","select.ctl.sm +option=lunarM","div.d-title +span.w5u-nocheck -button.check.p4(1)","div.hstack.pn-when-btns +input.ctl.sm.w5u-when-nl","@div.step data-w6u-sid:>s1","div.step +button.w6u-grip.grip.icon-btn.sm","@div.step.done data-w6u-sid:>s2","div.step.done +button.w6u-grip.grip.icon-btn.sm","div.step +button.icon-btn.sm.w7u-stepmore","div.step.done +button.icon-btn.sm.w7u-stepmore","div#ux-rich.ux-rich.md-notes.afe-ed +p,ul -p,ul(2)","div.ux-rt-bar +button.ux-rt-b.afe-rtb,button.ux-rt-b.afe-rtb,button.ux-rt-b.afe-rtb…","@div#ux-rich.ux-rich.md-notes.afe-ed data-afe:>1","@div#ux-rich.ux-rich.md-notes.afe-ed class:ux-rich md-notes>ux-rich md-notes afe-ed","@div.ux-rt.afe-wrap class:ux-rt>ux-rt afe-wrap","div.ux-rt.afe-wrap +div.afe-count.afe-ui.muted","div.afe-count.afe-ui.muted +","span.hstack +button.btn.sm.afa-btn","div.d-body +div#w9aCop.w9a-cop","div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go"], "rich editor: open");
+    await p.ev(() => { closeDrawer(); delete S.ui.notesMode[window.__t]; S.settings.lookFeel = "things"; S.settings.editorLayout = { mode: "inrow" }; saveSettings(); go("next"); render(); }); await p.wait();
+    same(await drawerSeq(p, "openDrawer(window.__t)"), ["@aside#drawer.drawer.w12u-compact.ux-inrow hidden:>","aside#drawer.drawer.w12u-compact.ux-inrow +div.d-top,div.d-body,div.d-foot… -div.d-top,div.d-body,div.d-foot(5)","div.hstack +button.btn.sm.fd-rec","span.fd-rec-l + -(1)","select#d-proj.ctl +option=__fxnew","@div.file data-vx-done:>1","div.files +div.vx-prev","span.seg.sm +button.ux-rich-btn","div.dsecs -section.dsec(1)","div.dsecs +section.dsec","div.dsecs -section.dsec(1)","div.dsecs +section.dsec","div.dsecs -section.dsec.open(1)","div.dsecs +section.dsec.open","@aside#drawer.drawer.w12u-compact.ux-inrow class:drawer>drawer w12u-compact ux-inrow","div.d-body -div.d-title(1)","aside#drawer.drawer.w12u-compact.ux-inrow +div.w12u-card","body.lf-things.lf-on -aside#drawer.drawer.w12u-compact.ux-inrow(1)","div#scroll.scroll +aside#drawer.drawer.w12u-compact.ux-inrow","@aside#drawer.drawer.w12u-compact.ux-inrow class:drawer w12u-compact>drawer w12u-compact ux-inrow","@aside#drawer.drawer.w12u-compact.ux-inrow class:drawer w12u-compact ux-inrow>drawer w12u-compact ux-inrow","div.list +div.ux-inrow-gap","@div.cmt data-w5b:>1","span.cmt-body +p -p(1)","div.cmt +div.w5b-reacts","@div.cmt data-w5b:>1","div.stack +div.w5b-cmt-tools","select.ctl.sm +option=lunarM","div.d-title +span.w5u-nocheck -button.check.p4(1)","div.hstack.pn-when-btns +input.ctl.sm.w5u-when-nl","@div.step data-w6u-sid:>s1","div.step +button.w6u-grip.grip.icon-btn.sm","@div.step.done data-w6u-sid:>s2","div.step.done +button.w6u-grip.grip.icon-btn.sm","div.step +button.icon-btn.sm.w7u-stepmore","div.step.done +button.icon-btn.sm.w7u-stepmore","span.hstack +button.btn.sm.afa-btn","div.w12u-card +div#w9aCop.w9a-cop","div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go"], "Things look, in-row editor: open");
+  });
+
+  await T("XO-10", async (p, ok, same) => {
+    await seedTask(p);
+    await p.ev(() => openDrawer(window.__t)); await p.wait();
+    same(await drawerSeq(p, "S.openId = 'gone'; renderDrawer()"), ["@aside#drawer.drawer hidden:>","@aside#drawer.drawer class:drawer>drawer","@aside#drawer.drawer class:drawer>drawer","div.d-body -div#w9aCop.w9a-cop(1)"], "no task: the drawer closes, after-render decorations still run");
+    same(await p.ev(() => [S.openId, document.getElementById("drawer").hidden, !!document.getElementById("w9aCop")]), [null,true,false], "closed state");
+    await p.ev(() => openDrawer(window.__t)); await p.wait();
+    await p.ev(() => { const b = document.querySelector('#drawer .w7u-stepmore[data-v="s2"]'); ACT["w7u-step-menu"](b, null); const it = document.querySelectorAll("#drawer .w7u-stepmenu .w7u-smi:not([disabled])"); it[1].focus(); });
+    same(await drawerSeq(p, "renderDrawer()"), ["aside#drawer.drawer +div.d-top,div.d-body,div.d-foot… -div.d-top,div.d-body,div.d-foot(5)","div.hstack +button.btn.sm.fd-rec","span.fd-rec-l + -(1)","select#d-proj.ctl +option=__fxnew","@div.file data-vx-done:>1","div.files +div.vx-prev","span.seg.sm +button.ux-rich-btn","div.dsecs -section.dsec(1)","div.dsecs +section.dsec","div.dsecs -section.dsec(1)","div.dsecs +section.dsec","div.dsecs -section.dsec.open(1)","div.dsecs +section.dsec.open","@aside#drawer.drawer class:drawer>drawer","@div.cmt data-w5b:>1","span.cmt-body +p -p(1)","div.cmt +div.w5b-reacts","@div.cmt data-w5b:>1","div.stack +div.w5b-cmt-tools","select.ctl.sm +option=lunarM","div.d-title +span.w5u-nocheck -button.check.p4(1)","div.hstack.pn-when-btns +input.ctl.sm.w5u-when-nl","@div.step data-w6u-sid:>s1","div.step +button.w6u-grip.grip.icon-btn.sm","@div.step.done data-w6u-sid:>s2","div.step.done +button.w6u-grip.grip.icon-btn.sm","div.step +button.icon-btn.sm.w7u-stepmore","div.step.done +button.icon-btn.sm.w7u-stepmore","div.step.done +div.w7u-stepmenu","span.hstack +button.btn.sm.afa-btn","div.d-body +div#w9aCop.w9a-cop","div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go"], "step menu: re-render");
+    same(await p.ev(() => { const ae = document.activeElement; const m = document.querySelector("#drawer .w7u-stepmenu"); return [m && m.dataset.sid, ae && ae.dataset.v, !!ae && ae.closest(".w7u-stepmenu") === m]; }), ["s2","below",true], "step menu reopened with the focus on the same item");
+  });
+
+  await T("XO-11", async (p, ok, same) => {
+    const id = await seedTask(p); await p.wait(600);
+    await p.goto(APP + "?afeblock=blk123#task-" + id); await ready(p); await p.wait(400);
+    same(await p.ev(id => [S.openId === id, (S.ui.notesMode || {})[id] || null, !!document.querySelector("#drawer #ux-rich[data-afe]"), !!document.querySelector('#drawer [data-bid="blk123"]'), location.search], id), [true,"rich",true,true,""], "the block's task opens in the rich editor");
+  });
+
+  await T("XO-12", async (p, ok, same) => {
+    const ids = await p.ev(() => {
+      const a = createTask({ title: "Here", status: "next", notes: "x" }); const w = OrgWs.add("Work"); const b = createTask({ title: "There", status: "next", notes: "y" }); b.workspaceId = w.id; saveTask(b);
+      S.settings.editorLayout = { mode: "inrow", notes: "edit" }; saveSettings(); go("next"); render();
+      return [a.id, b.id, w.id];
+    });
+    await p.wait();
+    const state = code => p.ev(code => {
+      const out = []; const ws0 = OrgWs.active(); const op = S.openId;
+      const off = Store.on("change", cs => { (cs.ops || []).forEach(o => out.push(o.coll + ":" + (o.rec && (o.rec.title || o.rec.id === "settings" && "settings") || o.kind) + (OrgWs.active() === ws0 ? "" : "@ws1") + (S.openId === op ? "" : "@moved") + (document.getElementById("drawer").hidden ? "@hidden" : ""))); }); const t0 = op && S.tasks[op];
+      (0, eval)(code); try { if (typeof off === "function") off(); } catch (e) { /* */ }
+      return { changes: out.filter((x, i, a) => x !== a[i - 1]), ws: OrgWs.active() === ws0 ? "same" : "switched", openChanged: S.openId !== op, mode: (S.ui.notesMode || {})[S.openId] || null,
+        prevSteps: t0 ? (S.tasks[t0.id].steps || []).map(s => s.text || "-") : null, gap: document.querySelectorAll(".ux-inrow-gap").length, cls: document.getElementById("drawer").className };
+    }, code);
+    await p.ev(id => { openDrawer(id); }, ids[0]); await p.wait();
+    await p.ev(() => { const t = S.tasks[S.openId]; t.steps = [{ id: "k1", text: "Keep", done: false }]; saveTask(t); renderDrawer(); W7U.stepAction("k1", "below"); });
+    same(await state("openDrawer(" + JSON.stringify(ids[1]) + ")"), {"changes":["tasks:Here"],"ws":"switched","openChanged":true,"mode":"edit","prevSteps":["Keep"],"gap":1,"cls":"drawer ux-inrow"}, "open a task of another workspace with an empty new item");
+    await p.wait();
+    await p.ev(() => { const t = S.tasks[S.openId]; t.steps = [{ id: "k2", text: "Keep", done: false }]; saveTask(t); renderDrawer(); W7U.stepAction("k2", "below"); });
+    same(await state("closeDrawer()"), {"changes":["tasks:There"],"ws":"same","openChanged":true,"mode":null,"prevSteps":["Keep"],"gap":0,"cls":"drawer ux-inrow"}, "close with an empty new item");
+  });
+
+  await T("XO-13", async (p, ok, same) => {
+    await p.ev(() => { createTask({ title: "B", status: "next" }); createTask({ title: "A", status: "next" }); lpSet("sort:next", "title"); go("next"); render(); });
+    await p.wait();
+    same(await p.ev(() => {
+      const rev = document.querySelector("#viewHead .tt-rev"); if (!rev) return "no reverse button";
+      document.getElementById("viewHead").insertAdjacentHTML("beforeend", '<i id="xo12m"></i>'); ACT["tt-rev"](rev, null, { v: rev.dataset.v }); return "toggled";
+    }), "toggled", "Reverse order button");
+    await p.wait();
+    same(await p.ev(() => [!document.getElementById("xo12m"), (document.querySelector("#viewHead .tt-rev") || {}).className || ""]), [true,"btn sm tt-rev on"], "header redrawn after Reverse order");
+    same(await p.ev(() => { go("inbox"); render(); document.getElementById("viewHead").insertAdjacentHTML("beforeend", '<i id="xo12m"></i>'); ACT["w9a-men-all"](); return !document.getElementById("xo12m"); }), true, "Mark all as read redraws the header");
+  });
+
+  await T("XO-14", async (p, ok, same) => {
+    same(await p.ev(() => {
+      let calls = 0;
+      SETTINGS_SECTIONS.push({ id: "xo13", title: () => "XO thirteen", html: () => { calls++; renderBody(); if (typeof refreshSettings === "function") refreshSettings(); return `<section data-sec="xo13"><h3>XO thirteen</h3><label>Zebra knob</label></section>`; } });
+      go("inbox"); render(); document.getElementById("viewBody").insertAdjacentHTML("afterbegin", '<i id="xo13m"></i>');
+      // the render-pass wrappers around renderBody (js/core/render-perf.js re-observes light rows after each body render) stay idle too
+      let passes = 0; const qsa = document.querySelectorAll; document.querySelectorAll = function (q) { if (q === "#viewBody .w11p-ph, #side .w11p-ph") passes++; return qsa.apply(this, arguments); };
+      const r0 = S.route; let idx; try { idx = W10U.buildIndex(true); } finally { document.querySelectorAll = qsa; }
+      return [calls > 0, !!document.getElementById("xo13m"), S.route === r0, idx.some(e => e.text === "Zebra knob"), typeof renderBody, typeof refreshSettings, passes];
+    }), [true,true,true,true,"function","function",0], "index built off-screen; the view on screen untouched");
+    same(await p.ev(() => { renderBody(); return !document.getElementById("xo13m"); }), true, "renderBody works again afterwards");
+  });
+
+  await T("XO-15", async (p, ok, same) => {
+    await p.ev(() => { go("inbox"); render(); S.settings.language = "de"; render(); });
+    await p.waitForFunction(() => I18n.lang === "de" && /Eingang/.test(document.getElementById("viewHead").textContent), null, { timeout: 15000 }).catch(() => {});
+    same(await p.ev(() => [I18n.lang, document.documentElement.lang, document.getElementById("viewHead").textContent.replace(/\s+/g, " ").trim().slice(0, 40), (document.querySelector("#search") || {}).placeholder || "", document.querySelector('#side .nav[data-route="inbox"]').textContent.trim()]), ["de","de","EingangErfasse hier alles und kläre es d","Suchen oder filtern  ( / )","Eingang"], "German after the next render");
+  });
+
   await browser.close();
   if (fails.length) { console.log(`\nextension-order smoke: ${fails.length} failed\n  ` + fails.join("\n  ")); process.exit(1); }
   console.log(`extension-order smoke: ${n} checks passed`);

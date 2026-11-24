@@ -314,7 +314,7 @@
   "js/projects/project-pickers.js": {
    "area": "projects",
    "to": "js/projects/project-pickers.js",
-   "note": "From js/fixes-ui.js (step 3), at its slot. Defines FixesUI (the merged test hook; each fixes-ui.js file adds its members). Wraps renderDrawer at fixes-ui.js's place."
+   "note": "From js/fixes-ui.js (step 3), at its slot. Defines FixesUI (the merged test hook; each fixes-ui.js file adds its members). Its DRAWER_AFTER entry sits at fixes-ui.js's place."
   },
   "js/tasks/drag-to-lists.js": {
    "area": "tasks",
@@ -739,12 +739,12 @@
   "js/tasks/rich-text-editor.js": {
    "area": "tasks",
    "to": "js/tasks/rich-text-editor.js",
-   "note": "From js/ui-extra.js (step 3), at its slot in section order. Stays at ui-extra.js's slot under its own name (the plan's tasks/rich-notes.js is wave5-big.js's, which loads later): its openDrawer wrap keeps its order. js/notes/editor.js takes over its #ux-rich editor."
+   "note": "From js/ui-extra.js (step 3), at its slot in section order. Stays at ui-extra.js's slot under its own name (the plan's tasks/rich-notes.js is wave5-big.js's, which loads later): its Hooks \"drawer:open\" listener (prio 30) keeps its order. js/notes/editor.js takes over its #ux-rich editor."
   },
   "js/tasks/editor-layout.js": {
    "area": "tasks",
    "to": "js/tasks/editor-layout.js",
-   "note": "From js/ui-extra.js (step 3), at its slot in section order. Wraps closeDrawer and renderDrawer; its SETTINGS_SECTIONS entry keeps its order."
+   "note": "From js/ui-extra.js (step 3), at its slot in section order. Its DRAWER_AFTER entry (which runs UX.drawerHooks) and Hooks \"drawer:closed\" listener replace its renderDrawer / closeDrawer wraps; its SETTINGS_SECTIONS entry keeps its order."
   },
   "js/tasks/quick-add-tokens.js": {
    "area": "tasks",
@@ -829,7 +829,7 @@
   "js/views/focus-page.js": {
    "area": "views",
    "to": "js/views/focus-page.js",
-   "note": "From js/views-extra.js (step 3), at its slot in section order. Its renderDrawer wrap calls VX._h.drawerExtras (js/tasks/row-order.js, loaded after it) at render time."
+   "note": "From js/views-extra.js (step 3), at its slot in section order. Its DRAWER_AFTER entry calls VX._h.drawerExtras (js/tasks/row-order.js, loaded after it) at render time."
   },
   "js/projects/project-views.js": {
    "area": "projects",
@@ -839,7 +839,7 @@
   "js/tasks/row-order.js": {
    "area": "tasks",
    "to": "js/tasks/row-order.js",
-   "note": "From js/views-extra.js (step 3), at its slot in section order. Sections 9 to 11, in section order: section 10 is the plan's views/boards.js part; section 11 (18 lines, the plan's tasks/attachments.js part, which loads earlier, at fixes-data.js's slot) is merged here for the start-up weight. Its drawerExtras is called from js/views/focus-page.js's renderDrawer wrap through VX._h."
+   "note": "From js/views-extra.js (step 3), at its slot in section order. Sections 9 to 11, in section order: section 10 is the plan's views/boards.js part; section 11 (18 lines, the plan's tasks/attachments.js part, which loads earlier, at fixes-data.js's slot) is merged here for the start-up weight. Its drawerExtras is called from js/views/focus-page.js's DRAWER_AFTER entry through VX._h."
   },
   "js/views/filter-builder.js": {
    "area": "views",
@@ -1153,7 +1153,7 @@
   "js/io/sign-in-import.js": {
    "area": "io",
    "to": "js/io/sign-in-import.js",
-   "note": "From js/wave5-big.js (step 3), at its slot in section order. Ends with the w5b files' shared render / renderDrawer hook (workspace watch, plug-in watch, background photos, sandbox banner, title, comments, image picker), last at the slot as before: S.ready can already be true while scripts load, so its first tick still runs after every w5b file. app/test/redteam-client.smoke.js RTC-04b reads this file's Trello hand-off."
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. Ends with the w5b files' shared render hook and DRAWER_AFTER entry (workspace watch, plug-in watch, background photos, sandbox banner, title, comments, image picker), last at the slot as before: S.ready can already be true while scripts load, so its first tick still runs after every w5b file. app/test/redteam-client.smoke.js RTC-04b reads this file's Trello hand-off."
   },
   "js/tasks/tracking-switch.js": {
    "area": "tasks",
@@ -1218,7 +1218,7 @@
   "js/tasks/habits-and-focus.js": {
    "area": "tasks",
    "to": "js/tasks/habits-and-focus.js",
-   "note": "From js/wave5-ui.js (step 3). Its renderDrawer wrapper also removes the check box of uncompletable tasks and calls W5U.whenInject (js/tasks/things-extras.js)."
+   "note": "From js/wave5-ui.js (step 3). Its DRAWER_AFTER entry also removes the check box of uncompletable tasks and calls W5U.whenInject (js/tasks/things-extras.js)."
   },
   "js/tasks/things-extras.js": {
    "area": "tasks",
@@ -1263,7 +1263,7 @@
   "js/tasks/checklist-drag.js": {
    "area": "tasks",
    "to": "js/tasks/checklist-drag.js",
-   "note": "From js/wave6-ui.js (step 3). Creates window.W6U (the merged test hook) and the #w6uLive region. Stays at wave6-ui.js's slot (the plan's tasks/checklist.js loads at #60): its renderDrawer wrapper stays before wave7's."
+   "note": "From js/wave6-ui.js (step 3). Creates window.W6U (the merged test hook) and the #w6uLive region. Stays at wave6-ui.js's slot (the plan's tasks/checklist.js loads at #60): its DRAWER_AFTER entry stays before wave7's."
   },
   "js/projects/picker-groups.js": {
    "area": "projects",
@@ -1397,7 +1397,7 @@
   "js/ai/copilot.js": {
    "area": "ai",
    "to": "js/ai/copilot.js",
-   "note": "From js/wave9-ai.js (step 3), at its slot in section order. Wraps renderDrawer at wave9-ai.js's place in the wrapper chain."
+   "note": "From js/wave9-ai.js (step 3), at its slot in section order. Its DRAWER_AFTER entry sits at wave9-ai.js's place."
   },
   "js/ai/ramble.js": {
    "area": "ai",
@@ -1517,7 +1517,7 @@
   "js/tasks/checklist.js": {
    "area": "tasks",
    "to": "js/tasks/checklist.js",
-   "note": "From js/wave9-ui.js (step 3). The Alt+Enter cleanup, moved from #67 to wave7-ui.js's slot (#60): it wraps closeDrawer / openDrawer, which nothing between #60 and #67 wraps, and reads W7U.newSteps only when called. It creates window.W9U, the merged test hook (read from #72 on). wave6-ui.js's and wave7-ui.js's checklist sections join it before this part. wave7-ui.js's checklist section comes first (step 3); it also creates the #w7uLive region the file's say() writes to (wave7-ui.js did at its end)."
+   "note": "From js/wave9-ui.js (step 3). The Alt+Enter cleanup, moved from #67 to wave7-ui.js's slot (#60): its Hooks \"drawer:close\" / \"drawer:open\" listeners (open: prio 10, first) replace its closeDrawer / openDrawer wraps, and reads W7U.newSteps only when called. It creates window.W9U, the merged test hook (read from #72 on). wave6-ui.js's and wave7-ui.js's checklist sections join it before this part. wave7-ui.js's checklist section comes first (step 3); it also creates the #w7uLive region the file's say() writes to (wave7-ui.js did at its end)."
   },
   "js/settings/quick-tour.js": {
    "area": "settings",

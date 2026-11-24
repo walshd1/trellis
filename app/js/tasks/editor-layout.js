@@ -134,21 +134,14 @@
     });
     notesTrack.el = ta;
   });
-  if (typeof closeDrawer === "function") {
-    const cd0 = closeDrawer;
-    closeDrawer = function () { const r = cd0.apply(this, arguments); $all(".ux-inrow-gap").forEach(g => g.remove()); const dr = $1("#drawer"); if (dr) dr.classList.remove("ux-inrow-float"); return r; }; // eslint-disable-line no-global-assign
-  }
-  if (typeof renderDrawer === "function") {
-    const rd0 = renderDrawer;
-    renderDrawer = function () { // eslint-disable-line no-global-assign
-      const r = rd0.apply(this, arguments);
-      try { decorateNotes(); } catch (e) { console.error(e); }
-      try { decorateLayout(); } catch (e) { console.error(e); }
-      W.drawerHooks.forEach(f => { try { f(); } catch (e) { console.error(e); } }); // wave 12: after-render hooks for the editor (js/integrations/issue-providers.js)
-      try { placeEditor(); } catch (e) { console.error(e); }
-      return r;
-    };
-  }
+  Hooks.on("drawer:closed", () => { $all(".ux-inrow-gap").forEach(g => g.remove()); const dr = $1("#drawer"); if (dr) dr.classList.remove("ux-inrow-float"); });
+  // UX.drawerHooks (js/settings/list-themes.js) run here, at this entry's place in DRAWER_AFTER: after the layout, before the placement
+  DRAWER_AFTER.push(() => {
+    try { decorateNotes(); } catch (e) { console.error(e); }
+    try { decorateLayout(); } catch (e) { console.error(e); }
+    W.drawerHooks.forEach(f => { try { f(); } catch (e) { console.error(e); } }); // wave 12: after-render hooks for the editor (js/settings/look-presets.js)
+    try { placeEditor(); } catch (e) { console.error(e); }
+  });
   const setEL = patch => { S.settings.editorLayout = Object.assign({}, EL(), patch); saveSettings(); placeEditor(); if (S.openId && typeof renderDrawer === "function" && !$1("#drawer").hidden) renderDrawer(); refresh(); };
   ACT["ux-el-mode"] = (el, e, c) => setEL({ mode: c.v });
   ACT["ux-el-notes"] = (el, e, c) => setEL({ notes: c.v });

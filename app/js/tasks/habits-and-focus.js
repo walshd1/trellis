@@ -84,19 +84,12 @@
     return lastShort;
   }
   W.lunarMonthNext = lunarMonthNext;
-  if (typeof renderDrawer === "function") {
-    const rd0 = renderDrawer;
-    renderDrawer = function () { // eslint-disable-line no-global-assign
-      const r = rd0.apply(this, arguments);
-      try {
-        const t = S.tasks[S.openId]; const sel = $1('#drawer select[data-act-change="tt-srep"]');
-        if (t && sel && !sel.querySelector('option[value="lunarM"]')) { const o = document.createElement("option"); o.value = "lunarM"; o.textContent = IT("lunarM", "Every month on this lunar day"); if ((t.ttRepeat || {}).kind === "lunarM") o.selected = true; sel.appendChild(o); }
-        if (t && t.uncompletable) { const c = $1('#drawer .d-title .check[data-act="toggle"]'); if (c) c.outerHTML = `<span class="w5u-nocheck" aria-hidden="true"></span>`; }
-        W.whenInject(t); // js/tasks/things-extras.js
-      } catch (e) { console.error(e); }
-      return r;
-    };
-  }
+  DRAWER_AFTER.push(() => {
+    const t = S.tasks[S.openId]; const sel = $1('#drawer select[data-act-change="tt-srep"]');
+    if (t && sel && !sel.querySelector('option[value="lunarM"]')) { const o = document.createElement("option"); o.value = "lunarM"; o.textContent = IT("lunarM", "Every month on this lunar day"); if ((t.ttRepeat || {}).kind === "lunarM") o.selected = true; sel.appendChild(o); }
+    if (t && t.uncompletable) { const c = $1('#drawer .d-title .check[data-act="toggle"]'); if (c) c.outerHTML = `<span class="w5u-nocheck" aria-hidden="true"></span>`; }
+    W.whenInject(t); // js/tasks/things-extras.js
+  });
   if (ACT["tt-srep"]) { const sr0 = ACT["tt-srep"]; ACT["tt-srep"] = function (el, e, c) { const r = sr0.apply(this, arguments); const t = S.tasks[c.id]; if (el.value === "lunarM" && t && !t.due) updateTask(t.id, { due: today() }); return r; }; }
   COMPLETE_HOOKS.push((t, next) => {
     const r = t && t.ttRepeat; if (!r || r.kind !== "lunarM" || next || t.recurrence) return;

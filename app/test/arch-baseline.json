@@ -1,11 +1,11 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 149,
-    "wrapGlobal": 29,
+    "overrides": 134,
+    "wrapGlobal": 26,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1632,
+    "typeofGuards": 1619,
     "windowAssign": 172
   },
   "files": {
@@ -24,9 +24,6 @@
     "tasks/todoist-ticktick-extras.js": {
       "overrides": 7
     },
-    "tasks/attachments.js": {
-      "overrides": 1
-    },
     "tasks/delete-confirm-setting.js": {
       "overrides": 1
     },
@@ -35,9 +32,6 @@
     },
     "projects/project-completion.js": {
       "overrides": 2
-    },
-    "projects/project-pickers.js": {
-      "overrides": 1
     },
     "tasks/drag-to-lists.js": {
       "overrides": 1
@@ -54,17 +48,11 @@
     "calendar/subscriptions.js": {
       "overrides": 1
     },
-    "tasks/rich-text-editor.js": {
-      "overrides": 1
-    },
-    "tasks/editor-layout.js": {
-      "overrides": 2
-    },
     "tasks/quick-add-tokens.js": {
       "overrides": 3
     },
     "projects/workspaces.js": {
-      "overrides": 4
+      "overrides": 3
     },
     "projects/tags.js": {
       "overrides": 2
@@ -100,8 +88,8 @@
       "wrapGlobal": 1
     },
     "io/sign-in-import.js": {
-      "overrides": 2,
-      "wrapGlobal": 2
+      "overrides": 1,
+      "wrapGlobal": 1
     },
     "tasks/quick-add.js": {
       "overrides": 3
@@ -109,18 +97,11 @@
     "tasks/quick-add-bar.js": {
       "overrides": 1
     },
-    "tasks/habits-and-focus.js": {
-      "overrides": 1
-    },
     "calendar/bookmark-hash.js": {
       "overrides": 1
     },
     "projects/single-action-lists.js": {
       "overrides": 3
-    },
-    "tasks/checklist-drag.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
     },
     "tasks/task-names.js": {
       "overrides": 1,
@@ -136,10 +117,6 @@
     "integrations/plugin-api-folders.js": {
       "overrides": 1
     },
-    "tasks/checklist.js": {
-      "overrides": 3,
-      "wrapGlobal": 1
-    },
     "tasks/starred-top.js": {
       "overrides": 1,
       "wrapGlobal": 1
@@ -154,7 +131,7 @@
       "overrides": 2
     },
     "notes/editor.js": {
-      "overrides": 3
+      "overrides": 2
     },
     "notes/pages.js": {
       "overrides": 2
@@ -163,7 +140,7 @@
       "overrides": 1
     },
     "ai/ai-writer.js": {
-      "overrides": 4
+      "overrides": 3
     },
     "core/render-fixes.js": {
       "overrides": 1
@@ -193,9 +170,6 @@
       "overrides": 2
     },
     "i18n/leftovers.js": {
-      "overrides": 1
-    },
-    "ai/copilot.js": {
       "overrides": 1
     },
     "notes/mentions.js": {

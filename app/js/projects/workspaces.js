@@ -211,7 +211,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     switchWs(ws); return true;
   }
   // Opening a task of another workspace (a reminder, a notification, a deep link, an "all workspaces" search hit) switches to it.
-  if (typeof openDrawer === "function") openDrawer = (orig => function (id) { try { if (!scopeDepth) revealTask(id); } catch (e) {} return orig.apply(this, arguments); })(openDrawer); // eslint-disable-line no-global-assign
+  Hooks.on("drawer:open", id => { try { if (!scopeDepth) revealTask(id); } catch (e) {} }, 20); // before js/tasks/rich-text-editor.js's (30)
   window.OrgWs = { switchTo: switchWs, add: addWs, list: wsList, active: activeWs, move: moveToWs, counts: wsCounts, multi, reveal: revealTask, name: wsName, of: wsOf, hold, held: () => !!heldMsg() };
   ACT["ox-ws-switch"] = el => switchWs(el.value);
   ACT["form:ox-ws-add"] = f => { const w = addWs(f.name.value); if (!w) return; f.name.value = ""; toast(IT("wsAdded", "Added the workspace {name}. Switch to it from the top of the sidebar.", { name: w.name })); blurBody(); };
