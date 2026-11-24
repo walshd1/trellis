@@ -830,12 +830,12 @@ function syncLiveState() { return Store.snapshot({ sync: true }); }
 /* Hooks.ask("snapshot:apply", c = {snapshot, base, after, ok, result}) (false: return c.result, or throw c.error; a listener may replace c.snapshot / c.base),
    the apply (its writes are "remote", js/core/store.js), "snapshot:applied" (skipped on a throw), then c.after fns, last pushed
    first, in a finally (c.ok: the apply went through). CONTRACT.md section 5. */
-function applySnapshot(snapshot, base) {
+function applySnapshot(snapshot, base) { return RenderPass.write(() => { // outermost: the render-pass memos dropped (js/core/core.js)
   const c = { snapshot, base, after: [], ok: false };
   if (!Hooks.ask("snapshot:apply", c)) { if (c.error) throw c.error; return c.result; } // c.error: a guard that failed (thrown, as before)
   try { c.result = Store.withOrigin("remote", () => applySnapshotNow(c.snapshot, c.base)); Hooks.emit("snapshot:applied", c); c.ok = true; return c.result; }
   finally { for (let i = c.after.length - 1; i >= 0; i--) c.after[i](c); }
-}
+}); }
 function applySnapshotNow(snapshot, base) {
   const TS0 = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   const plan = TrellisSync.planApply(syncLiveState(), snapshot, { skip: TrellisSync.skippedKeys(TS0 ? TS0.meta.get("syncGroups", null) : null), base: base || null });

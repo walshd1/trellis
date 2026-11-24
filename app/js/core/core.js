@@ -167,6 +167,19 @@ const all = () => {
   if (ALL_MEMO.on) { ALL_MEMO.list = l; ALL_MEMO.tasks = S.tasks; return l.slice(); }
   return l;
 };
+/* Render passes (CONTRACT.md section 5), the outermost part of each function that uses them, around every hook in it:
+   RenderPass.pass(fn) runs fn as one render pass (render, renderBody, renderSide, renderDrawer: enter(), then leave() in a
+   finally); RenderPass.write(fn) runs a task writer or a workspace scope between two drop() calls (the second in a finally:
+   saveTask, saveTaskSoon, persistTask, createTask, trashTask, restoreTask, purgeTask, applySnapshot, migrateIfNeeded,
+   inAllWorkspaces, wsAllScope), so a write drops the pass memos even inside a pass; RenderPass.outer(name, inner, a, b) runs
+   the layer RenderPass[name] (body, side, row, counts, kb: outside renderBody's / renderSide's pass, around rowHTML, counts,
+   kbMove) as layer(inner, a, b), or inner() while it is null. js/core/render-perf.js sets enter / leave / drop and the layers. */
+const RenderPass = {
+  enter() {}, leave() {}, drop() {}, body: null, side: null, row: null, counts: null, kb: null,
+  pass(fn) { RenderPass.enter(); try { return fn(); } finally { RenderPass.leave(); } },
+  write(fn) { RenderPass.drop(); try { return fn(); } finally { RenderPass.drop(); } },
+  outer(name, inner, a, b) { const l = RenderPass[name]; return l ? l(inner, a, b) : inner(); },
+};
 const isOpen = Engine.isOpen;
 const activeProjects = () => Object.values(S.projects).filter(p => !p.deletedAt && p.status !== "archived");
 const areaById = id => visibleAreas().find(a => a.id === id);
@@ -211,7 +224,7 @@ function persistOp(op) {
 Store.on("change", cs => cs.ops.forEach(persistOp), Store.PRIO.PERSIST);
 Store.on("change", cs => { if (cs.ops.some(op => op.touch) && typeof scheduleRender === "function") scheduleRender(); }, Store.PRIO.RENDER);
 const storePut = (coll, rec, del) => (del ? Store.delete(coll, rec) : Store.put(coll, rec, { touch: false }));
-function persistTask(t, del) { storePut("tasks", t, del); }
+function persistTask(t, del) { return RenderPass.write(() => { storePut("tasks", t, del); }); }
 function persistProject(p, del) { storePut("projects", p, del); }
 function persistSettings() { Store.put("settings", S.settings, { touch: false }); }
 /** Document pages are a record collection (S.pages, js/notes/pages-store.js): put / delete one page in the storage backend. */
@@ -219,7 +232,7 @@ function persistPage(g, del) { storePut("pages", g, del); }
 /** Place a record in S and write it as it is (no updatedAt): sync apply, migration. */
 function placeRecord(coll, rec) { Store.put(coll, rec, { touch: false, place: true }); }
 
-function migrateIfNeeded() {
+function migrateIfNeeded() { return RenderPass.write(() => {
   const needs = Store.records("tasks").some(t => t.v !== 2) || Store.records("projects").some(p => p.v !== 2) || S.settings.schema !== 2; // every workspace
   if (!needs) return;
   Store.withOrigin("migrate", () => {
@@ -229,7 +242,7 @@ function migrateIfNeeded() {
     Object.values(m.tasks).forEach(t => placeRecord("tasks", t));
     persistSettings();
   });
-}
+}); }
 /** One-off default changes for existing users (rev 1: Trash keeps items 90 days like Mindwtr, unless the user chose a value). */
 function migrateDefaults(raw) {
   if (raw && (raw.defaultsRev || 0) >= 1) { if (migrateQuickAddMode(raw)) persistSettings(); return; }
@@ -298,11 +311,11 @@ async function initBackend() {
 /* -- mutations -- */
 /* Saves (store.js Store.put with touch): stamp updatedAt, place the record in S, store it, redraw. */
 /* Hooks "task:save" {t} before the write, "task:saved" after it (skipped on a throw); saveTaskBase is the write alone (CONTRACT.md section 5) */
-function saveTask(t) { const c = { t }; Hooks.emit("task:save", c); saveTaskBase(t); Hooks.emit("task:saved", c); }
+function saveTask(t) { return RenderPass.write(() => { const c = { t }; Hooks.emit("task:save", c); saveTaskBase(t); Hooks.emit("task:saved", c); }); }
 function saveTaskBase(t) { clearTimeout(debTimers[t.id]); delete debTimers[t.id]; Store.put("tasks", t); }
 /* (a sync that replaced the record in the meantime wins: the stale copy is not written over it, round-3 audit fix; an open
    notes editor saves its own unsaved text again through js/sync/edit-merge.js) */
-function saveTaskSoon(t) { clearTimeout(debTimers[t.id]); Store.place("tasks", t); debTimers[t.id] = setTimeout(() => { delete debTimers[t.id]; if (Store.get("tasks", t.id) !== t) return; saveTask(t); }, 450); }
+function saveTaskSoon(t) { return RenderPass.write(() => { clearTimeout(debTimers[t.id]); Store.place("tasks", t); debTimers[t.id] = setTimeout(() => { delete debTimers[t.id]; if (Store.get("tasks", t.id) !== t) return; saveTask(t); }, 450); }); }
 function saveProject(p) { Store.put("projects", p); }
 function saveSettings() { Store.put("settings", S.settings); Hooks.emit("settings:saved"); }
 
@@ -330,7 +343,7 @@ function placeInBuckets(t, mode) { // mode: "new" | "done" | "reopen"
   });
 }
 const isDoneStatus = t => t.status === "done" || t.status === "archived";
-function createTask(fields, opts = {}) {
+function createTask(fields, opts = {}) { return RenderPass.write(() => {
   const t = Object.assign(blankTask(), fields);
   t.activity = [{ at: Date.now(), field: "created", from: null, to: null, by: opts.by || "you" }];
   Engine.applyEditRules(null, t, !!fields.status && !opts.implicitStatus);
@@ -343,7 +356,7 @@ function createTask(fields, opts = {}) {
   saveTask(t);
   if (t.reminders.length) remindersChanged(t);
   return t;
-}
+}); }
 /* -- activity history (Plane-style field log) -- */
 const TRACKED = ["title", "status", "priority", "due", "planned", "start", "end", "reviewAt", "projectId", "sectionId", "assignee", "tags", "contexts", "estimate", "points", "cycleId", "modules", "recurrence", "percent"];
 function logActivity(t, field, from, to, by = "you") {
@@ -424,20 +437,20 @@ function afterProjectStepDone(t) {
 }
 function cancelTask(id) { const t = S.tasks[id]; if (!t) return; const prev = clone(t); Object.assign(t, { prevStatus: t.status, status: "archived", cancelled: true, archivedAt: Date.now(), focused: false }); saveTask(t); remindersChanged(t); toast(tx("toast.cancelled"), () => { Object.assign(t, prev); saveTask(t); remindersChanged(t); }); }
 function archiveTask(id) { const t = S.tasks[id]; if (!t) return; Object.assign(t, { status: "archived", archivedAt: Date.now(), focused: false }); saveTask(t); remindersChanged(t); }
-function trashTask(id, opts = {}) {
+function trashTask(id, opts = {}) { return RenderPass.write(() => {
   if (!Hooks.ask("task:beforeTrash", { id, opts })) return;
   const t = S.tasks[id]; if (!t) return;
   t.deletedAt = Date.now(); t.focused = false; logActivity(t, "deleted", null, true); saveTask(t); remindersChanged(t);
   if (S.openId === id) closeDrawer();
   if (!opts.silent && typeof trashSubtasksPrompt === "function" && trashSubtasksPrompt(t)) return; // js/tasks/outline.js: inline "also trash subtasks?" toast
   if (!opts.silent) toast(tx("toast.trashed"), () => restoreTask(id));
-}
-function restoreTask(id) {
+}); }
+function restoreTask(id) { return RenderPass.write(() => {
   const t = S.tasks[id]; if (!t) return;
   const p = S.projects[t.projectId];
   if (p && p.deletedAt) { toast(tx("toast.restoreProjectFirst")); return; }
   t.deletedAt = null; placeInBuckets(t, isDoneStatus(t) ? "done" : "reopen"); saveTask(t); remindersChanged(t);
-}
+}); }
 /* A permanent delete of a record that never went to the Trash must still reach other devices (wave 11, FULL-APPFLOWY
    observation 1). The merge keeps a live copy edited within 30 s of a delete (js/sync/sync.js liveSurvives), so the tombstone of
    such a purge is stamped just past that window after this device's newest operation on the record: every copy this device
@@ -446,14 +459,14 @@ function purgeStamp(r) {
   const n = v => (typeof v === "number" ? v : Date.parse(v) || 0);
   return Math.max(Date.now(), Math.max(n(r && r.updatedAt), n(r && r.createdAt)) + 31000);
 }
-function purgeTask(id) {
+function purgeTask(id) { return RenderPass.write(() => {
   const t = S.tasks[id]; if (!t) return;
   if (!t.deletedAt) t.deletedAt = purgeStamp(t); // never trashed: the tombstone (persistTask(t, true)) must win over live copies
   calDeleteAll(t);
   (t.attachments || []).forEach(a => { if (CAP.assets) Promise.resolve(CAP.assets.delete(a.id)).catch(() => {}); });
   (t.relations || []).forEach(r => { const o = S.tasks[r.taskId]; if (o) { o.relations = (o.relations || []).filter(x => x.taskId !== id); saveTask(o); } });
   delete S.tasks[id]; persistTask(t, true); scheduleRender();
-}
+}); }
 function duplicateTaskAction(id) {
   const t = S.tasks[id]; if (!t) return;
   if (typeof duplicateWithSubtasks === "function" && (Engine.childrenOf(t, S.tasks).length || Engine.parentOf(t, S.tasks))) return duplicateWithSubtasks(id); // js/tasks/outline.js
@@ -603,7 +616,7 @@ function allWorkspacesData() {
   return d;
 }
 /** Run fn synchronously with every workspace visible to Object.values(S.tasks), all() and S.settings.areas. */
-function inAllWorkspaces(fn) { return typeof wsAllScope === "function" ? wsAllScope(fn) : fn(); }
+function inAllWorkspaces(fn) { return RenderPass.write(() => (typeof wsAllScope === "function" ? wsAllScope(fn) : fn())); }
 /** Every record of a collection, every workspace: S.tasks / S.projects / S.pages (or a name) → the Store's canonical map. */
 const ownRecords = coll => { const name = typeof coll === "string" ? coll : Store.collOf(coll); return Object.values(name ? Store.all(name) : coll || {}).filter(x => x && typeof x === "object"); };
 /** Before a restore replaces S[name] with `incoming`: keeps other workspaces' records when the backup only has the open one. */

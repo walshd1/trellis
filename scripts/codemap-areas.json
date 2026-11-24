@@ -974,7 +974,7 @@
   "js/core/render-perf.js": {
    "area": "core",
    "to": "js/core/render-perf.js",
-   "note": "From js/wave11-perf.js (step 3), at its slot in section order. Creates W11P (database.js, project-pages.js, pages.js and zettel.js call W11P.win / layoutAsync, typeof-guarded). Its wrapGlobal list (render, renderBody, renderSide, renderDrawer, the 12 task writers, counts, rowHTML, renderBody, renderSide, kbMove) keeps its exact order: the largest override block (step 5, last batch). Its style rules move up before the upload part's Store.on / SYNC_HOOKS registrations (different registries)."
+   "note": "From js/wave11-perf.js (step 3), at its slot in section order. Creates W11P (database.js, project-pages.js, pages.js and zettel.js call W11P.win / layoutAsync, typeof-guarded). It fills js/core/core.js's RenderPass (step 5, batch 7: enter / leave / drop and the body, side, row, counts and kb layers, which replaced its wrapGlobal list in the same nesting order). Its style rules move up before the upload part's Store.on / SYNC_HOOKS registrations (different registries)."
   },
   "js/sync/live-upload.js": {
    "area": "sync",

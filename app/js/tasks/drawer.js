@@ -107,7 +107,7 @@ function notesPreview(t) {
   if (!links.length) return "";
   return `<div class="hstack" style="margin-top:6px">${links.map(m => { const kind = m[1].toLowerCase(); const o = kind === "task" ? S.tasks[m[2]] : S.projects[m[2]]; const gone = !o || o.deletedAt; return `<button class="chip btnchip" ${gone ? "disabled" : kind === "task" ? `data-act="open" data-id="${m[2]}"` : `data-act="nav" data-route="project-${m[2]}"`} style="${gone ? "text-decoration:line-through" : ""}">${ic(kind === "task" ? "link" : "folder")}${esc(m[3] || (o && (o.title || o.name)) || "Missing")}</button>`; }).join("")}</div>`;
 }
-function renderDrawer() { drawerDepth++; try { return drawRender(); } finally { drawerDepth--; } }
+function renderDrawer() { return RenderPass.pass(() => { drawerDepth++; try { return drawRender(); } finally { drawerDepth--; } }); } // the render pass outermost (js/core/core.js RenderPass)
 function drawRender() {
   for (let i = DRAWER_BEFORE.length - 1; i >= 0; i--) { try { DRAWER_BEFORE[i](S.tasks[S.openId]); } catch (e) { console.error(e); } }
   const t = S.tasks[S.openId]; const dr = $("#drawer");

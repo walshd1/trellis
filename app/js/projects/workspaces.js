@@ -109,14 +109,14 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   /** Run fn (synchronously) with every workspace visible: Object.values(S.tasks), all(), S.settings.areas and the views'
    *  helpers then see every record (the lifecycle sweep, SWEEP_HOOKS, "all workspaces" search; js/core/store.js withView(null)).
    *  Renders asked for meanwhile are deferred until the scope ends. Nested calls share one scope. */
-  window.wsAllScope = function (fn) {
+  window.wsAllScope = function (fn) { return RenderPass.write(() => { // outermost: the render-pass memos dropped (js/core/core.js)
     if (!multi() && !viewKey) return fn();
     if (scopeDepth === 0) normalizeAll(true);
     scopeDepth++;
     try { return Store.withView(null, fn); } finally {
       if (--scopeDepth === 0) { normalizeAll(true); if (scopeRender) { scopeRender = false; if (typeof scheduleRender === "function") scheduleRender(); } }
     }
-  };
+  }); };
   /** Records carried over by a restore: when the incoming collection holds only the open workspace (an older or
    *  single-workspace backup), the other workspaces' records are kept; a full backup replaces everything. */
   let carried = false;

@@ -111,11 +111,11 @@ document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.sh
 /* Hooks.ask("render:guard") (false: skip the render), then "render:before" / "render:after" first and last in the render, locked
    or not (js/i18n/languages.js: the language follows the settings, then the shell is translated), then "render:end", also
    after a skipped render (CONTRACT.md section 5). */
-function render() {
+function render() { return RenderPass.pass(() => { // the render pass (js/core/core.js RenderPass) around every hook
   const g = {}; // g.error: a guard that failed, thrown before "render:end" as before
   if (Hooks.ask("render:guard", g)) renderNow(); else if (g.error) throw g.error;
   Hooks.emit("render:end");
-}
+}); }
 function renderNow() {
   Hooks.emit("render:before");
   if (!isLocked()) {
@@ -149,7 +149,7 @@ function areaFiltered(list) {
 }
 
 /* ---------- sidebar ---------- */
-function counts() {
+function counts() { return RenderPass.outer("counts", () => { // js/core/render-perf.js memoises it within a pass
   const c = Engine.ctxOf(wallNow(), S.settings); const ts = areaFiltered(all()); const later = Engine.laterMap(S.projects, all());
   const r = { inbox: all().filter(t => t.status === "inbox").length, myday: 0, today: 0, important: 0, next: 0, waiting: 0, someday: 0, reference: 0, focus: 0, proj: {} };
   ts.forEach(t => {
@@ -166,7 +166,7 @@ function counts() {
     if (t.projectId) r.proj[t.projectId] = (r.proj[t.projectId] || 0) + 1;
   });
   return r;
-}
+}); }
 function navBtn(route, label, icon, n, hot, on) {
   const active = on !== undefined ? on : S.route === route || (route === "calendar" && /^calendar-/.test(S.route || ""));
   return `<button class="nav ${active ? "on" : ""}" data-act="nav" data-route="${esc(route)}" ${active ? 'aria-current="page"' : ""}>${ic(icon)}<span class="t">${esc(label)}</span>${n ? `<span class="n ${hot ? "hot" : ""}">${esc(n)}</span>` : ""}</button>`;
@@ -232,7 +232,7 @@ function navGroupHTML(id, label, inner, tools) {
   const folded = navFolded(id);
   return `<div class="nav-group" data-nav-group="${id}"><div class="nav-label"><button class="nav-fold" data-act="nav-fold" data-v="${id}" aria-expanded="${!folded}"><svg class="i mini fold ${folded ? "" : "open"}" viewBox="0 0 24 24" aria-hidden="true">${ICONS.arrowr}</svg><span>${esc(label)}</span></button>${tools ? `<span>${tools}</span>` : ""}</div><div class="nav-items" ${folded ? "hidden" : ""}>${inner}</div></div>`;
 }
-function renderSide() {
+function renderSide() { return RenderPass.outer("side", () => RenderPass.pass(() => { // render-perf's sidebar layer, then the pass
   const c = counts(); const st = S.settings; const cat = navCatalog();
   let h = `<div class="brand"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M4 22 22 4M4 13l9 9M13 4l9 9M4 4l18 18M13 22 22 13M4 13 13 4"/><rect x="2.5" y="2.5" width="21" height="21" rx="4"/></svg><b>Trellis</b><button class="icon-btn side-close" data-act="menu" aria-label="${esc(L("nav.close"))}">${ic("x")}</button></div>`;
   h += `<button class="btn side-add" data-act="capture">${ic("plus")}${esc(L("nav.addTask"))}</button>`;
@@ -262,7 +262,7 @@ function renderSide() {
   h += `<div class="side-foot">${navBtn("settings", L("nav.settings"), "gear", "", false, /^settings/.test(S.route))}</div>`;
   const side = $("#side"); side.innerHTML = h;
   SIDE_AFTER.forEach(f => { try { f(side); } catch (e) { console.error(e); } });
-}
+})); }
 function safeCount(q) { try { return all().filter(compileFilter(q).test).length; } catch (e) { return ""; } }
 function compileFilter(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId }; });
@@ -310,7 +310,7 @@ function rowMeta(t, o = {}) {
 /** List "Details" toggle (per view, per device): off → title plus the due date and project only. */
 const curView = () => S.search ? "search" : String(S.route || "");
 const detailsOn = (view = curView()) => lpGet("details:" + view, true) !== false;
-function rowHTML(t, o = {}) {
+function rowHTML(t, o = {}) { const o0 = arguments[1]; return RenderPass.outer("row", () => { // render-perf's windowing layer (o0: the opts as passed)
   const full = o.details !== undefined ? o.details : detailsOn();
   const meta = full ? rowMeta(t, o) : compactMeta(t, o); const done = isDoneStatus(t);
   return Pipes.run("row:html", `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${t.id}"${o.depth ? ` data-depth="${o.depth}"` : ""} ${t.color || o.depth ? `style="${t.color ? `--tc:${esc(t.color)};` : ""}${o.depth ? `--depth:${o.depth}` : ""}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${t.id}"` : finePointer() ? `draggable="true" data-task-drag="${t.id}"` : ""}>
@@ -320,7 +320,7 @@ function rowHTML(t, o = {}) {
     ${o.actions || ""}<button type="button" class="row-acts" data-act="row-menu" data-id="${t.id}" aria-label="${esc(L("row.actions", { title: t.title || "" }))}">${esc(L("row.actionsShort"))}</button>
     ${t.status !== "reference" && !done ? `<button class="tog focus ${t.focused ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>` : ""}
     <button class="tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important" title="Important">${ic("star")}</button></div>`, t, o);
-}
+}, t, o0); }
 /** Mindwtr Details toggle: the first non-empty description line, rendered as inline Markdown (links shown as text). */
 function notesLineHTML(notes) {
   const line = String(notes).split(/\r?\n/).map(x => x.trim()).find(Boolean); if (!line) return "";
@@ -460,9 +460,9 @@ function batchAdd(text, defaults, opts = {}) {
 function whereLabel(t) { return t.status === "inbox" ? "Inbox" : t.projectId && S.projects[t.projectId] ? S.projects[t.projectId].name : STATUS[t.status]; }
 
 /* ---------- body ---------- */
-function renderBody() {
+function renderBody() { return RenderPass.outer("body", () => RenderPass.pass(() => { // render-perf's windowing layer, then the pass
   const g = {}; if (!Hooks.ask("body:guard", g)) { if (g.error) throw g.error; return; } // g.error: a guard that failed; before withoutRender's check, as js/projects/workspaces.js's guard was
-  if (renderOff || isLocked()) return; // withoutRender (js/core/render-perf.js's outer wrapper checks it too)
+  if (renderOff || isLocked()) return; // withoutRender (js/core/render-perf.js's body layer checks it first, before the pass)
   bodyDeferred = false;
   const vb = $("#viewBody");
   const m = routeMeta(S.search ? "search" : S.route);
@@ -478,7 +478,7 @@ function renderBody() {
   h += fn ? fn(m) : `<p class="muted">This view is loading.</p>`;
   vb.innerHTML = h;
   AFTER.forEach(f => { try { f(m); } catch (e) { console.error(e); } });
-}
+})); }
 function onboarding() {
   if (Object.keys(S.tasks).length || Object.keys(S.projects).length) return "";
   return `<div class="callout" style="margin-top:18px"><p><b>${esc(I7("emptyLists", "Your lists are empty."))}</b> ${esc(I7("emptyListsSub", "Type in the box above to capture your first task, or load a few example tasks to see how everything fits together."))}</p><p class="muted">${esc(I7("qaTokens", "Quick add understands tokens, for example"))} <code>Call Sam @phone #errands +Groceries /due:friday</code>: <code>@</code> ${esc(I7("qaTokCtx", "context,"))} <code>#</code> ${esc(I7("qaTokTag", "tag,"))} <code>+</code> ${esc(I7("qaTokProj", "project,"))} <code>!</code> ${esc(I7("qaTokArea", "area,"))} <code>%</code> ${esc(I7("qaTokPerson", "person. Change the style in Settings → Quick add."))}</p><div class="row-btns" style="justify-content:flex-start"><button class="btn primary" data-act="examples">${esc(I7("loadExamples", "Load example tasks"))}</button>${ACT["getting-started"] ? `<button class="btn" data-act="getting-started">${esc(I7("gettingStarted", "Start with a Getting Started project"))}</button>` : ""}</div></div>`;

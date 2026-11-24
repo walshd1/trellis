@@ -1,10 +1,10 @@
 /* Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a
- * worker (W11P; no strings of its own). Its wraps run in list order; js/sync/live-upload.js adds W11P.upload. */
+ * worker (W11P; no strings of its own). It fills js/core/core.js's RenderPass (the pass, the memo drop and the outermost layers
+ * of renderBody, renderSide, rowHTML, counts and kbMove); js/sync/live-upload.js adds W11P.upload. */
 "use strict";
 const W11P = (() => {
   // no strings of its own: light rows reuse an existing translation ("sub.untitled")
   const IT = (k, fb, v) => (typeof LX === "function" ? LX(k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
-  const wrapGlobal = (name, make) => { if (typeof window[name] !== "function") return false; const o = window[name]; try { window[name] = make(o); } catch (e) { return false; } return true; };
   const W = { stats: { passes: 0, light: 0, hydrated: 0 }, pass: 0 };
   const memo = typeof ALL_MEMO !== "undefined" ? ALL_MEMO : null;
   const drop = () => { if (memo) memo.list = null; countsMemo = null; };
@@ -13,25 +13,19 @@ const W11P = (() => {
   /* ======================================================================
      1. RENDER PASSES: one scan of S.tasks per pass (core.js all()), sidebar counts once per pass
      ====================================================================== */
-  function inPass(fn, self, args) {
-    if (memo) { if (!memo.on) memo.list = null; memo.on++; }
-    W.pass++;
-    try { return fn.apply(self, args); }
-    finally { W.pass--; if (memo) { memo.on--; if (!memo.on) memo.list = null; } if (!W.pass) countsMemo = null; }
-  }
-  ["render", "renderBody", "renderSide", "renderDrawer"].forEach(n => wrapGlobal(n, orig => function () { return inPass(orig, this, arguments); }));
-  // anything that changes tasks drops the scan, even inside a pass
-  ["saveTask", "saveTaskSoon", "persistTask", "createTask", "deleteTask", "trashTask", "purgeTask", "restoreTask", "applySnapshot", "migrateIfNeeded", "inAllWorkspaces", "wsAllScope"].forEach(n => wrapGlobal(n, orig => function () {
-    drop(); try { return orig.apply(this, arguments); } finally { drop(); }
-  }));
-  wrapGlobal("counts", orig => function () {
-    if (!W.pass) return orig.apply(this, arguments);
-    let key = ""; try { key = S.route + "|" + JSON.stringify(S.ui.areaFilter || {}) + "|" + (typeof today === "function" ? today() : ""); } catch (e) { return orig.apply(this, arguments); }
+  // RenderPass.pass (render, renderBody, renderSide, renderDrawer): enter, the function, then leave in a finally
+  RenderPass.enter = () => { if (memo) { if (!memo.on) memo.list = null; memo.on++; } W.pass++; };
+  RenderPass.leave = () => { W.pass--; if (memo) { memo.on--; if (!memo.on) memo.list = null; } if (!W.pass) countsMemo = null; };
+  // RenderPass.write: anything that changes tasks drops the scan, even inside a pass (before and after, in a finally)
+  RenderPass.drop = drop;
+  RenderPass.counts = inner => {
+    if (!W.pass) return inner();
+    let key = ""; try { key = S.route + "|" + JSON.stringify(S.ui.areaFilter || {}) + "|" + (typeof today === "function" ? today() : ""); } catch (e) { return inner(); }
     if (countsMemo && countsMemo.key === key) return JSON.parse(countsMemo.json);
-    const r = orig.apply(this, arguments);
+    const r = inner();
     try { countsMemo = { key, json: JSON.stringify(r) }; } catch (e) { countsMemo = null; }
     return r;
-  });
+  };
 
   // Engine.laterMap(S.projects, all()) runs several times per pass (counts, held-out filters, Anytime…): once per pass is enough
   if (typeof Engine !== "undefined" && typeof Engine.laterMap === "function" && !Object.isFrozen(Engine)) {
@@ -73,12 +67,12 @@ const W11P = (() => {
     return h;
   }
   W.win = win;
-  wrapGlobal("rowHTML", orig => function (t, o) {
-    if (rowBudget === Infinity || !t || !t.id) return orig.apply(this, arguments);
-    if (rowBudget > 0 || S.openId === t.id) { rowBudget--; return orig.apply(this, arguments); }
-    const self = this, args = arguments;
-    return light("row", t, () => orig.apply(self, args), o && o.depth);
-  });
+  // rowHTML's outermost layer (o: the opts as the caller passed them); a light row renders the full one when it is hydrated
+  RenderPass.row = (inner, t, o) => {
+    if (rowBudget === Infinity || !t || !t.id) return inner();
+    if (rowBudget > 0 || S.openId === t.id) { rowBudget--; return inner(); }
+    return light("row", t, inner, o && o.depth);
+  };
   const fragFor = (kind, html) => {
     const tpl = document.createElement("template");
     tpl.innerHTML = kind === "tr" ? `<table><tbody>${html}</tbody></table>` : html;
@@ -113,12 +107,13 @@ const W11P = (() => {
   W.observe = observe;
   const dropReg = side => { reg.forEach((v, k) => { if ((v.kind === "nav") === side) reg.delete(k); }); };
   let lastRoute = null;
-  wrapGlobal("renderBody", orig => function () {
+  // renderBody's outermost layer, outside its pass
+  RenderPass.body = inner => {
     if (renderOff) return; // withoutRender (js/core/ui-base.js): the outermost renderBody layer drops the call, as the swapped-in no-op did
     if (io) io.disconnect();
     dropReg(false); rowBudget = LIMIT.row;
     const sameRoute = lastRoute === S.route + "|" + S.search; lastRoute = S.route + "|" + S.search;
-    try { return orig.apply(this, arguments); }
+    try { return inner(); }
     finally {
       rowBudget = Infinity;
       try {
@@ -135,17 +130,18 @@ const W11P = (() => {
         observe();
       } catch (e) { console.error(e); }
     }
-  });
-  wrapGlobal("renderSide", orig => function () {
+  };
+  // renderSide's outermost layer, outside its pass
+  RenderPass.side = inner => {
     dropReg(true);
-    try { return orig.apply(this, arguments); } finally { try { if (io) io.disconnect(); observe(); } catch (e) { /* */ } }
-  });
-  // keyboard moves and opening: a light row the keyboard lands on becomes full first
-  ["kbMove"].forEach(n => wrapGlobal(n, orig => function () {
-    const r = orig.apply(this, arguments);
+    try { return inner(); } finally { try { if (io) io.disconnect(); observe(); } catch (e) { /* */ } }
+  };
+  // keyboard moves and opening: a light row the keyboard lands on becomes full first (kbMove's outermost layer)
+  RenderPass.kb = inner => {
+    const r = inner();
     try { const el = document.querySelector("#viewBody .w11p-ph.kb"); if (el) { const nu = hydrate(el); if (nu && nu.scrollIntoView) nu.scrollIntoView({ block: "nearest" }); } } catch (e) { /* */ }
     return r;
-  }));
+  };
   addEventListener("focusin", e => { const el = e.target && e.target.closest && e.target.closest(".w11p-ph"); if (el) hydrate(el); }, true);
 
   /* Slip-box index (js/notes/zettel.js): ZK.index() checks freshness by scanning every note; callers that ask once per document

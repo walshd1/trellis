@@ -187,7 +187,7 @@ document.addEventListener("keydown", e => {
 /* ---------- keyboard shortcuts (Mindwtr standard + vim presets) ---------- */
 let seq = "", seqTimer = null;
 const visibleRows = () => $$("#viewBody .row[data-id]");
-function kbMove(d) { const rows = visibleRows(); if (!rows.length) return; S.kb = Math.max(0, Math.min(rows.length - 1, (S.kb ?? -1) + d)); rows.forEach((r, i) => r.classList.toggle("kb", i === S.kb)); rows[S.kb].scrollIntoView({ block: "nearest" }); }
+function kbMove(d) { return RenderPass.outer("kb", () => { const rows = visibleRows(); if (!rows.length) return; S.kb = Math.max(0, Math.min(rows.length - 1, (S.kb ?? -1) + d)); rows.forEach((r, i) => r.classList.toggle("kb", i === S.kb)); rows[S.kb].scrollIntoView({ block: "nearest" }); }); } // js/core/render-perf.js: a light row landed on becomes full
 const kbTask = () => { const r = visibleRows()[S.kb]; return r ? S.tasks[r.dataset.id] : (S.openId ? S.tasks[S.openId] : null); };
 document.addEventListener("keydown", e => {
   const tag = e.target.tagName || "";
