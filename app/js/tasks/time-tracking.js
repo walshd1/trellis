@@ -496,20 +496,16 @@ function spAlertCards() {
   SPX.countdowns.forEach(c => { const t = S.tasks[c.id]; if (!t) return; h += `<div class="alert sp-cd" role="alert"><div class="a-k">${ic("clock")}Starts in <span data-sp-cd="${c.at}">${mmss((c.at - Date.now()) / 1000)}</span></div><div class="a-t">${esc(t.title)}</div><div class="a-btns"><button class="btn sm primary" data-act="sp-cd-start" data-id="${t.id}">${ic("play")}${esc(I7s("Start now"))}</button><button class="btn sm" data-act="al-open" data-id="${t.id}">Open</button><span style="flex:1"></span><button class="icon-btn" data-act="sp-cd-x" data-v="${esc(c.key)}" aria-label="Dismiss">${ic("x")}</button></div></div>`; });
   return h;
 }
-renderAlerts = (function (orig) {
-  return function () {
-    orig();
-    const el = $("#alerts"); if (!el) return;
-    $$(".alert", el).forEach(card => {
-      const done = card.querySelector('[data-act="al-done"]'); if (!done || card.querySelector('[data-act="sp-al-start"]')) return;
-      const id = done.dataset.id; const sp = card.querySelector(".a-btns > span");
-      const add = `<button class="btn sm" data-act="sp-al-start" data-id="${id}">${ic("play")}Start</button><button class="btn sm" data-act="sp-al-myday" data-id="${id}">${ic("sun")}My Day</button><button class="btn sm" data-act="sp-al-tomorrow" data-id="${id}">${esc(I7s("Move to tomorrow"))}</button>`;
-      if (sp) sp.insertAdjacentHTML("beforebegin", add); else card.querySelector(".a-btns").insertAdjacentHTML("beforeend", add);
-    });
-    const extra = spAlertCards(); if (extra) el.insertAdjacentHTML("beforeend", extra);
-    spTitle();
-  };
-})(renderAlerts);
+ALERT_AFTER.push(el => {
+  $$(".alert", el).forEach(card => {
+    const done = card.querySelector('[data-act="al-done"]'); if (!done || card.querySelector('[data-act="sp-al-start"]')) return;
+    const id = done.dataset.id; const sp = card.querySelector(".a-btns > span");
+    const add = `<button class="btn sm" data-act="sp-al-start" data-id="${id}">${ic("play")}Start</button><button class="btn sm" data-act="sp-al-myday" data-id="${id}">${ic("sun")}My Day</button><button class="btn sm" data-act="sp-al-tomorrow" data-id="${id}">${esc(I7s("Move to tomorrow"))}</button>`;
+    if (sp) sp.insertAdjacentHTML("beforebegin", add); else card.querySelector(".a-btns").insertAdjacentHTML("beforeend", add);
+  });
+  const extra = spAlertCards(); if (extra) el.insertAdjacentHTML("beforeend", extra);
+  spTitle();
+});
 const spDropAlert = id => { S.alerts = S.alerts.filter(a => a.id !== id); renderAlerts(); };
 ACT["sp-al-start"] = (el, e, c) => { spDropAlert(c.id); spStart(c.id); };
 ACT["sp-al-myday"] = (el, e, c) => { spDropAlert(c.id); if (c.task) { updateTask(c.id, Object.assign({ myDay: today() }, c.task.status === "inbox" ? { status: "next" } : {})); toast("Added to My Day"); } };
@@ -1029,14 +1025,14 @@ const spVal = k => { const v = spGet(k); return v === undefined ? SP_SET_DEF[k] 
 const spSw = (k, l, sub) => `<label class="switch"><input type="checkbox" data-act-change="sp-set" data-k="${k}" data-type="bool" ${spVal(k) ? "checked" : ""}><span>${l}${sub ? `<div class="sub muted" style="font-size:12px">${sub}</div>` : ""}</span></label>`;
 const spNum = (k, l, min, max) => `<label class="lbl sp-fl">${l}<input type="number" class="ctl sm" min="${min}" max="${max}" value="${esc(spVal(k))}" data-act-change="sp-set" data-k="${k}" data-type="num" data-min="${min}" data-max="${max}" style="width:90px"></label>`;
 const spTime = (k, l) => `<label class="lbl sp-fl">${l}<input type="time" class="ctl sm" value="${esc(spVal(k))}" data-act-change="sp-set" data-k="${k}" data-type="str" style="width:120px"></label>`;
-function spSettingsHTML() {
-  return `<div class="sp-set stack">
+function spSettingsHTML() { // Pipes "sp:settings": js/tasks/super-productivity-extras.js, tracking-extras.js and break-message.js add rows
+  return Pipes.run("sp:settings", `<div class="sp-set stack">
     <section><h3>Time tracking</h3>${spSw("sp.autoMyDay", "Add a task to My Day when you start tracking it")}${spSw("autoStartNext", "When the tracked task is done, start the next open My Day task")}${spSw("sp.notifyEstimate", "Tell me when a task goes over its estimate")}${spTime("startOfNextDay", "A new day starts at")}</section>
     <section><h3>Idle time</h3>${spSw("sp.idleOn", "Ask what to do with time away from the page", "Shown after no mouse or keyboard activity, or the page being hidden, while tracking.")}${spNum("sp.idleMin", "Minutes before you count as idle", 1, 120)}</section>
     <section><h3>Break reminder</h3>${spSw("sp.breakOn", "Remind me to take a break")}${spNum("sp.breakMin", "After working for (minutes)", 10, 480)}${spNum("sp.breakSnooze", "Snooze for (minutes)", 1, 120)}</section>
     <section><h3>Focus timer</h3>${spNum("pomo.work", "Pomodoro minutes", 1, 180)}${spNum("pomo.brk", "Short break minutes", 1, 60)}${spNum("pomo.long", "Long break minutes", 1, 120)}${spNum("pomo.cycles", "Sessions before a long break", 1, 12)}${spSw("pomo.overtime", "Allow overtime when a session ends")}${spSw("flowtime.breakEnabled", "Suggest a break after Flowtime sessions")}${spNum("flowtime.pct", "Flowtime break (% of time worked)", 5, 100)}${spSw("sp.pauseOnBreak", "Pause time tracking during breaks")}</section>
     <section><h3>Upcoming task countdown</h3>${spSw("sp.countdownOn", "Show a countdown before a timed task starts")}${spNum("sp.countdownMin", "Minutes before the start", 1, 120)}</section>
-    <section><h3>Work hours</h3>${spSw("workHours.enabled", "Use work hours for capacity planning")}${spTime("workHours.start", "Work starts")}${spTime("workHours.end", "Work ends")}${spSw("workHours.lunch", "Block a lunch break")}${spTime("workHours.lunchStart", "Lunch starts")}${spTime("workHours.lunchEnd", "Lunch ends")}</section></div>`;
+    <section><h3>Work hours</h3>${spSw("workHours.enabled", "Use work hours for capacity planning")}${spTime("workHours.start", "Work starts")}${spTime("workHours.end", "Work ends")}${spSw("workHours.lunch", "Block a lunch break")}${spTime("workHours.lunchStart", "Lunch starts")}${spTime("workHours.lunchEnd", "Lunch ends")}</section></div>`);
 }
 BODY["sp-settings"] = () => spSettingsHTML();
 ACT["sp-set"] = el => {

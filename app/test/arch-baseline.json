@@ -1,12 +1,12 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 169,
-    "wrapGlobal": 36,
+    "overrides": 160,
+    "wrapGlobal": 31,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1642,
-    "windowAssign": 180
+    "typeofGuards": 1637,
+    "windowAssign": 179
   },
   "files": {
     "integrations/connectors.js": {
@@ -112,9 +112,6 @@
     "tasks/quick-add-bar.js": {
       "overrides": 1
     },
-    "tasks/super-productivity-extras.js": {
-      "overrides": 3
-    },
     "tasks/habits-and-focus.js": {
       "overrides": 1
     },
@@ -136,10 +133,6 @@
       "overrides": 1,
       "wrapGlobal": 1
     },
-    "tasks/tracking-extras.js": {
-      "overrides": 2,
-      "wrapGlobal": 2
-    },
     "tasks/notes-preview.js": {
       "overrides": 1,
       "wrapGlobal": 1
@@ -149,14 +142,6 @@
     },
     "integrations/plugin-api-folders.js": {
       "overrides": 1
-    },
-    "tasks/task-names-in-views.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
-    },
-    "tasks/break-message.js": {
-      "overrides": 3,
-      "wrapGlobal": 2
     },
     "tasks/checklist.js": {
       "overrides": 3,

@@ -51,27 +51,20 @@
   }
   window.spBreakAlertFx = hm => {
     const st = spS(); breakSound(st.breakSound || "chime");
-    const msg = (st.breakMsg || "").trim();
+    const msg = Pipes.run("break:msg", st.breakMsg || "", hm).trim();
     if (typeof sysNotify === "function") sysNotify(IT("breakTitle", "Time for a break"), msg || IT("breakBody", "You've been working for {time} without a break.", { time: hm }));
   };
-  if (typeof renderAlerts === "function") { // the break card (js/tasks/time-tracking.js) gets the custom message
-    const ra0 = renderAlerts;
-    renderAlerts = function () { // eslint-disable-line no-global-assign
-      const r = ra0.apply(this, arguments); const msg = (spS().breakMsg || "").trim();
-      $all(".alert.sp-break").forEach(c => { if (!msg || c.querySelector(".w5u-brkmsg")) return; const k = c.querySelector(".a-k"); if (k) k.insertAdjacentHTML("afterend", `<div class="w5u-brkmsg">${esc(msg)}</div>`); });
-      return r;
-    };
-  }
-  if (typeof spSettingsHTML === "function") {
-    const ss0 = spSettingsHTML;
-    spSettingsHTML = function () { // eslint-disable-line no-global-assign
-      const h = ss0.apply(this, arguments); const i = h.indexOf("<h3>Break reminder</h3>"); if (i < 0) return h; const j = h.indexOf("</section>", i); if (j < 0) return h;
-      const st = spS();
-      const extra = `<label class="lbl sp-fl w5u-brk">${esc(IT("breakMsgL", "Break message"))}<input class="ctl sm" maxlength="200" data-act-change="sp-set" data-k="sp.breakMsg" data-type="str" value="${esc(st.breakMsg || "")}" placeholder="${esc(IT("breakMsgPh", "Stand up, stretch, drink some water"))}"></label>
+  ALERT_AFTER.push(() => { // the break card (js/tasks/time-tracking.js) gets the custom message
+    const msg = (spS().breakMsg || "").trim();
+    $all(".alert.sp-break").forEach(c => { if (!msg || c.querySelector(".w5u-brkmsg")) return; const k = c.querySelector(".a-k"); if (k) k.insertAdjacentHTML("afterend", `<div class="w5u-brkmsg">${esc(msg)}</div>`); });
+  });
+  Pipes.add("sp:settings", h => {
+    const i = h.indexOf("<h3>Break reminder</h3>"); if (i < 0) return h; const j = h.indexOf("</section>", i); if (j < 0) return h;
+    const st = spS();
+    const extra = `<label class="lbl sp-fl w5u-brk">${esc(IT("breakMsgL", "Break message"))}<input class="ctl sm" maxlength="200" data-act-change="sp-set" data-k="sp.breakMsg" data-type="str" value="${esc(st.breakMsg || "")}" placeholder="${esc(IT("breakMsgPh", "Stand up, stretch, drink some water"))}"></label>
         <label class="lbl sp-fl w5u-brk">${esc(IT("breakSoundL", "Break sound"))}<select class="ctl sm" data-act-change="w5u-brk-sound">${BREAK_SOUNDS().map(([v, l]) => `<option value="${v}" ${(st.breakSound || "chime") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
-      return h.slice(0, j) + extra + h.slice(j);
-    };
-  }
+    return h.slice(0, j) + extra + h.slice(j);
+  });
   ACT["w5u-brk-sound"] = el => { S.settings.sp = Object.assign({}, S.settings.sp || {}, { breakSound: el.value }); saveSettings(); breakSound(el.value); };
 
   /* 6c. Rising pitch for completions in a row (SP-D13): each completion within two minutes of the last goes up a semitone. */
@@ -80,13 +73,11 @@
     const now = Date.now(); STREAK.n = now - STREAK.at <= 120000 ? Math.min(12, STREAK.n + 1) : 0; STREAK.at = now;
     const p = S.settings.doneSoundRise === false ? 1 : Math.pow(2, STREAK.n / 12); W.pitches.push(p); return p;
   };
-  if (typeof chime === "function") {
-    /* chime(opts): opts.pitch raises every note (consecutive completions); unchanged when called without options. */
-    chime = function (o) { // eslint-disable-line no-global-assign
-      o = o || {}; if (!S.settings.sound) return; const pitch = o.pitch || 1;
-      tone([[784 * pitch, 0], [1175 * pitch, 0.16], [1568 * pitch, 0.32]], "sine", 0.22);
-    };
-  }
+  /* chime(opts): opts.pitch raises every note (consecutive completions); unchanged when called without options. */
+  SOUNDS.chime = function (o) {
+    o = o || {}; if (!S.settings.sound) return; const pitch = o.pitch || 1;
+    tone([[784 * pitch, 0], [1175 * pitch, 0.16], [1568 * pitch, 0.32]], "sine", 0.22);
+  };
 
   /* 6d. Complete project: choose what happens to the open tasks, then a summary (SP-A16). */
   const projOf = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m && S.projects[m[1]]; };

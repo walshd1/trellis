@@ -111,9 +111,7 @@ function closeSheets() {
 }
 
 /* ---------- reminder alerts: a docked, collapsible stack with a count (never covers content on phones) ---------- */
-if (typeof renderAlerts === "function") {
-  renderAlerts = (function (orig) { return function () { orig.apply(this, arguments); dockAlerts(); }; })(renderAlerts);
-}
+ALERT_AFTER.push(() => dockAlerts());
 function dockAlerts() {
   const el = $("#alerts"); if (!el) return;
   const old = el.querySelector(".al-head"); if (old) old.remove();

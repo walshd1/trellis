@@ -51,7 +51,7 @@
   const mdObs = new MutationObserver(() => { if (mdQueued) return; mdQueued = true; Promise.resolve().then(() => { mdQueued = false; try { decorateMd($1("#viewBody")); } catch (e) {} }); });
   (() => { const vb = $1("#viewBody"); if (vb) mdObs.observe(vb, { childList: true, subtree: true }); })();
   // Notifications: plain text (no ** or link syntax) in the title and body.
-  wrapGlobal("sysNotify", orig => function (title, body, id) { try { if (mdOn()) { title = mdPlain(title); body = mdPlain(body); } } catch (e) {} return orig.call(this, title, body, id); });
+  Pipes.add("notify:text", n => { try { if (mdOn()) return { title: mdPlain(n.title), body: mdPlain(n.body) }; } catch (e) {} return n; });
   // Window title while tracking ("▶ 0:12 Pay **rent**" → "▶ 0:12 Pay rent"); js/tasks/time-tracking.js sets it every tick.
   function plainTitle() {
     try {

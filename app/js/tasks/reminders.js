@@ -82,6 +82,7 @@ function renderAlerts() {
       <div class="a-btns"><button class="btn sm primary" data-act="al-done" data-id="${t.id}">${ic("check")}Done</button><button class="btn sm" data-act="al-snooze" data-id="${t.id}" data-v="10">10 min</button><button class="btn sm" data-act="al-snooze" data-id="${t.id}" data-v="60">1 hour</button><button class="btn sm" data-act="al-snooze" data-id="${t.id}" data-v="tomorrow">Tomorrow</button><button class="btn sm" data-act="al-open" data-id="${t.id}">Open</button><span style="flex:1"></span><button class="icon-btn" data-act="al-dismiss" data-i="${i}" aria-label="Dismiss reminder">${ic("x")}</button></div></div>`;
   }).join("");
   const n = S.alerts.length; const want = n ? `(${n}) Trellis Tasks` : "Trellis Tasks"; if (document.title !== want) document.title = want;
+  ALERT_AFTER.forEach(f => { try { f(el); } catch (e) { console.error(e); } });
 }
 ACT["al-done"] = (el, e, c) => { S.alerts = S.alerts.filter(a => a.id !== c.id); completeTask(c.id); renderAlerts(); };
 ACT["al-snooze"] = (el, e, c) => c.task && snooze(c.task, c.v);
@@ -91,12 +92,17 @@ ACT["al-go"] = el => { S.alerts.splice(+el.dataset.i, 1); renderAlerts(); go(el.
 
 let AC = null;
 document.addEventListener("pointerdown", () => { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); else if (AC.state === "suspended") AC.resume(); } catch (e) {} }, { capture: true });
-function chime() {
-  if (!S.settings.sound || !AC) return;
-  try { const t0 = AC.currentTime; [[784, 0], [1175, 0.16], [1568, 0.32]].forEach(([f, dt]) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.22, t0 + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.7); o.connect(g); g.connect(AC.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.75); }); } catch (e) {}
-}
+/* Sounds by kind: Sound.play(kind, opts); js/tasks/super-productivity-extras.js sets SOUNDS.chime (a rising pitch). */
+const SOUNDS = {
+  chime() {
+    if (!S.settings.sound || !AC) return;
+    try { const t0 = AC.currentTime; [[784, 0], [1175, 0.16], [1568, 0.32]].forEach(([f, dt]) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.22, t0 + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.7); o.connect(g); g.connect(AC.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.75); }); } catch (e) {}
+  },
+};
+const Sound = { play: (kind, o) => (SOUNDS[kind] ? SOUNDS[kind](o) : undefined) };
+function chime(o) { return Sound.play("chime", o); /* o.pitch raises every note (SOUNDS.chime of js/tasks/super-productivity-extras.js) */ }
 /** taskId: clicking the notification opens the task (switching workspace if needed, js/integrations/plugins.js wraps openDrawer). */
-function sysNotify(title, body, taskId) { if (isLocked()) { title = "Trellis"; body = L("lock.notif"); taskId = null; } try { if (window.Notification && Notification.permission === "granted") { const n = new Notification(title, { body }); if (taskId) n.onclick = () => { try { window.focus(); } catch (e) {} if (S.tasks[taskId]) openDrawer(taskId); }; } } catch (e) {} }
+function sysNotify(title, body, taskId) { ({ title, body } = Pipes.run("notify:text", { title, body }, taskId)); if (isLocked()) { title = "Trellis"; body = L("lock.notif"); taskId = null; } try { if (window.Notification && Notification.permission === "granted") { const n = new Notification(title, { body }); if (taskId) n.onclick = () => { try { window.focus(); } catch (e) {} if (S.tasks[taskId]) openDrawer(taskId); }; } } catch (e) {} }
 
 /* ---------- Google Calendar mirroring ---------- */
 const GCAL = "Google Calendar"; let MCP; const calBusy = {}, calAgain = {};

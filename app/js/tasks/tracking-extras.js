@@ -26,16 +26,12 @@
     if (brkPick === null || brkPick >= pool.length) brkPick = Math.floor(Math.random() * pool.length);
     const x = pool[brkPick]; return `<div class="w6u-brkimg" aria-hidden="true">${x.svg || `<img src="${esc(x.img.data)}" alt="">`}</div>`;
   }
-  wrapGlobal("renderAlerts", orig => function () {
-    const r = orig.apply(this, arguments);
-    try {
-      const cards = $all(".alert.sp-break"); if (!cards.length) brkPick = null;
-      if (brkImgOn()) cards.forEach(c => { if (c.querySelector(".w6u-brkimg")) return; const k = c.querySelector(".a-k"); if (k) k.insertAdjacentHTML("beforebegin", breakPicHTML()); });
-    } catch (e) { console.error(e); }
-    return r;
+  ALERT_AFTER.push(() => {
+    const cards = $all(".alert.sp-break"); if (!cards.length) brkPick = null;
+    if (brkImgOn()) cards.forEach(c => { if (c.querySelector(".w6u-brkimg")) return; const k = c.querySelector(".a-k"); if (k) k.insertAdjacentHTML("beforebegin", breakPicHTML()); });
   });
-  wrapGlobal("spSettingsHTML", orig => function () {
-    const h = orig.apply(this, arguments); const i = h.indexOf("<h3>Break reminder</h3>"); if (i < 0) return h; const j = h.indexOf("</section>", i); if (j < 0) return h;
+  Pipes.add("sp:settings", h => {
+    const i = h.indexOf("<h3>Break reminder</h3>"); if (i < 0) return h; const j = h.indexOf("</section>", i); if (j < 0) return h;
     const pics = myPics();
     const extra = `<div class="w6u-brkset"><label class="switch"><input type="checkbox" data-act-change="w6u-brk-img" ${brkImgOn() ? "checked" : ""}><span>${esc(IT("brkImgs", "Show a picture with the break reminder"))}</span></label>
       <p class="muted w6u-small">${esc(pics.length ? IT("brkMine", "One of your pictures is shown at random.") : IT("brkBuiltin", "A built-in illustration is shown at random. Add your own pictures to use them instead."))}</p>
