@@ -4,6 +4,7 @@ const WD_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /* renderDrawer's extension points (app/CONTRACT.md section 5): DRAWER_BEFORE fns(task) run last-pushed first, before the
    drawer is drawn; DRAWER_AFTER fns(task, drawerEl) run in push order once it is drawn (or closed: no task). */
 const DRAWER_BEFORE = [], DRAWER_AFTER = [];
+let drawerDepth = 0; // renderDrawer calls in progress (1 = the outer one): an entry keeps state per level
 function openDrawer(id) { Hooks.emit("drawer:open", id); S.openId = id; $("#drawer").hidden = false; $("#scrim").hidden = false; S.ui.drawerMenu = false; S.ui.relQuery = ""; renderDrawer(); scheduleRender(); }
 /** Open for editing (Shift+Enter, Vim e, Emacs Ctrl+E): notes as an editor whatever "Notes open in" says, caret in the title. */
 function openTaskEdit(id) { const nm = S.ui.notesMode || (S.ui.notesMode = {}); if (nm[id] !== "rich") nm[id] = "edit"; openDrawer(id); setTimeout(() => { const x = $("#d-title"); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 0); }
@@ -106,7 +107,8 @@ function notesPreview(t) {
   if (!links.length) return "";
   return `<div class="hstack" style="margin-top:6px">${links.map(m => { const kind = m[1].toLowerCase(); const o = kind === "task" ? S.tasks[m[2]] : S.projects[m[2]]; const gone = !o || o.deletedAt; return `<button class="chip btnchip" ${gone ? "disabled" : kind === "task" ? `data-act="open" data-id="${m[2]}"` : `data-act="nav" data-route="project-${m[2]}"`} style="${gone ? "text-decoration:line-through" : ""}">${ic(kind === "task" ? "link" : "folder")}${esc(m[3] || (o && (o.title || o.name)) || "Missing")}</button>`; }).join("")}</div>`;
 }
-function renderDrawer() {
+function renderDrawer() { drawerDepth++; try { return drawRender(); } finally { drawerDepth--; } }
+function drawRender() {
   for (let i = DRAWER_BEFORE.length - 1; i >= 0; i--) { try { DRAWER_BEFORE[i](S.tasks[S.openId]); } catch (e) { console.error(e); } }
   const t = S.tasks[S.openId]; const dr = $("#drawer");
   if (!t) { closeDrawer(); DRAWER_AFTER.forEach(f => { try { f(t, dr); } catch (e) { console.error(e); } }); return; }

@@ -51,14 +51,15 @@
       if (del) del.insertAdjacentHTML("beforebegin", b); else el.insertAdjacentHTML("beforeend", b);
     });
   }
-  // The open item menu survives a re-render: noted before the drawer is drawn (a stack, for a render inside a render), reopened after.
+  // The open item menu survives a re-render: noted before the drawer is drawn (one slot per renderDrawer level, so a render
+  // inside a render, even one that throws, keeps the outer level's state), reopened after.
   const menuKeep = [];
   DRAWER_BEFORE.push(() => {
     const ae = document.activeElement; const inMenu = !!(ae && ae.closest && ae.closest("#drawer .w7u-stepmenu")); const idx = inMenu ? $all("#drawer .w7u-stepmenu .w7u-smi:not([disabled])").indexOf(ae) : -1;
-    menuKeep.push({ inMenu, idx, sid: menuSid });
+    menuKeep.length = drawerDepth; menuKeep[drawerDepth - 1] = { inMenu, idx, sid: menuSid };
   });
   DRAWER_AFTER.push(() => {
-    const { inMenu, idx, sid } = menuKeep.pop() || {};
+    const { inMenu, idx, sid } = menuKeep[drawerDepth - 1] || {}; menuKeep.length = Math.max(0, drawerDepth - 1);
     decorateStepMenus(); if (sid && !$1("#drawer .w7u-stepmenu")) { const b = $1(`#drawer .w7u-stepmore[data-v="${CSS.escape(sid)}"]`); if (b) openStepMenu(b, { idx, focus: inMenu }); else menuSid = null; }
   });
   // Keys (window capture: before the one-step Alt+↑/↓ move in js/tasks/checklist-drag.js)
