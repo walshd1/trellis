@@ -1,4 +1,4 @@
-/* Large attachments kept in this device's file store (window.attSrc / localAttach; W7D.files; prefix w7d). */
+/* Large attachments kept in this device's file store (an ATTACHMENT_STORES entry; W7D.files; prefix w7d). */
 "use strict";
 (() => {
   if (!window.W7D) return;
@@ -41,16 +41,11 @@
   }
   W.loadUrls = loadUrls;
   const awayNote = a => a.dbx ? LX("w13c.dbxAway", "{name} is in Dropbox; it downloads here when this device syncs with Dropbox.", { name: a.name }) : IT("attAway", "{name} is stored on {device} only (over 5 MB, files that size don't sync). Open it on that device.", { name: a.name, device: a.deviceName || IT("otherDevice", "another device") });
-  if (typeof window.attSrc === "function") {
-    const s0 = window.attSrc;
-    window.attSrc = a => { if (!isBig(a)) return s0(a); const u = a.device === deviceId() && urls.get(a.id); if (u) return u; return "data:text/plain;charset=utf-8," + encodeURIComponent(a.device === deviceId() ? IT("attLoading", "{name} is still loading from this device's storage. Try again in a moment.", { name: a.name }) : awayNote(a)); };
-  }
-  if (typeof window.localAttach === "function") {
-    const la0 = window.localAttach;
-    window.localAttach = async function (owner, files, kind = "task") {
+  ATTACHMENT_STORES.push({ id: "device", src: a => { if (!isBig(a)) return; const u = a.device === deviceId() && urls.get(a.id); if (u) return u; return "data:text/plain;charset=utf-8," + encodeURIComponent(a.device === deviceId() ? IT("attLoading", "{name} is still loading from this device's storage. Try again in a moment.", { name: a.name }) : awayNote(a)); },
+    attach: async (owner, files, kind = "task", inner) => {
       if (!owner || !files || !files.length) return;
       const list = [...files]; const small = list.filter(f => f.size <= SMALL); const big = list.filter(f => f.size > SMALL);
-      if (small.length) await la0.call(this, owner, small, kind);
+      if (small.length) await inner(owner, small, kind);
       const cap = capMB() * 1024 * 1024;
       for (const file of big) {
         if (file.size > cap) { toast(IT("attCap", "{name} is {size}: over this device's limit of {cap} for large files. Raise it in Settings → Data → Large attachments, or attach a link instead.", { name: file.name, size: fmtSize(file.size), cap: capMB() + " MB" })); W.lastAttMsg = "cap"; continue; }
@@ -64,8 +59,7 @@
         toast(IT("attLocal", "{name} ({size}) is kept on this device only: files over 5 MB don't sync.", { name: file.name, size: fmtSize(file.size) })); W.lastAttMsg = "local";
       }
       if (kind === "task" && S.openId === owner.id && typeof renderDrawer === "function") renderDrawer();
-    };
-  }
+    } });
   DRAWER_SECTIONS.push(t => {
     const big = ((t && t.attachments) || []).filter(a => isBig(a) && !a.dbx && !(window.W10D && W10D.blobHandles && W10D.blobHandles(a))); // Dropbox: js/sync/dropbox-files.js dbxDrawer if (!big.length) return ""; // files on the sync server: js/tasks/attachments-server.js §2
     const me = deviceId();

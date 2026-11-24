@@ -360,7 +360,10 @@ ACT["del-file"] = (el, e, c) => {
   if (CAP.assets) Promise.resolve(CAP.assets.delete(c.v)).catch(() => {});
 };
 const EXT_TYPES = { csv: "text/csv", md: "text/markdown", json: "application/json", txt: "text/plain", pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", mp3: "audio/mpeg" };
-async function uploadFiles(t, files) {
+// {id, src?(a), attach?(owner, files, kind, inner)}, last pushed first: read by window.attSrc / localAttach (CONTRACT.md section 5)
+const ATTACHMENT_STORES = [];
+function uploadFiles(t, files) { return CAP.assets ? uploadAssets(t, files) : localAttach(t, files); }
+async function uploadAssets(t, files) {
   if (!CAP.assets || !t || !files || !files.length) return;
   const lbl = $("#d-file-l"); if (lbl) lbl.textContent = "Uploading…";
   for (const file of files) {

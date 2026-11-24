@@ -4,7 +4,7 @@
   if (!window.W10D) return;
   const W = W10D;
   const IT = LXP("w10d.");
-  const { META, deviceId, wrapGlobal } = W._h;
+  const { META, deviceId } = W._h;
 
   /* ======================================================================
      2. LARGE ATTACHMENTS THROUGH THE SYNC SERVER (TickTick 37, OmniFocus 36). Files over 5 MB live in IndexedDB on the
@@ -141,15 +141,13 @@
     if (srvCache || srvKick || typeof hasServerCfg !== "function" || !hasServerCfg()) return;
     srvKick = server().then(s => { if (s && S.openId && typeof renderDrawer === "function") renderDrawer(); }).catch(() => {}).finally(() => { srvKick = null; });
   }
-  wrapGlobal("attSrc", s0 => a => {
-    if (!isBig(a) || !a.blob) return s0(a);
+  ATTACHMENT_STORES.push({ id: "server", src: a => {
+    if (!isBig(a) || !a.blob) return;
     if (!srvCache) kickServer();
     const files = F(); const u = files && files.urls.get(a.id); if (u) return u;
     if (a.device !== deviceId() && srvCache && !a.dbx) { download(a); return "data:text/plain;charset=utf-8," + encodeURIComponent(IT("blobLoading", "{name} is downloading from your sync server. Try again in a moment.", { name: a.name })); }
-    return s0(a);
-  });
-  /* new large files upload right away */
-  wrapGlobal("localAttach", la0 => async function () { const r = await la0.apply(this, arguments); setTimeout(() => { uploadPending().catch(() => {}); }, 50); return r; });
+  },
+  attach: async (owner, files, kind, inner) => { const r = await inner(owner, files, kind); setTimeout(() => { uploadPending().catch(() => {}); }, 50); return r; } }); // new large files upload right away
   DRAWER_SECTIONS.push(t => {
     if (!srvCache && ((t && t.attachments) || []).some(a => isBig(a) && a.blob)) kickServer();
     const list = ((t && t.attachments) || []).filter(blobHandles); if (!list.length) return "";

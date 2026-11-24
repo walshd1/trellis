@@ -894,7 +894,7 @@
   "js/tasks/attachments-server.js": {
    "area": "tasks",
    "to": "js/tasks/attachments-server.js",
-   "note": "From js/wave10-data.js (step 3), at its slot in section order. Wraps attSrc / localAttach after js/tasks/attachments-large.js (wave7-data.js's slot)."
+   "note": "From js/wave10-data.js (step 3), at its slot in section order. Its ATTACHMENT_STORES entry (sync-server files) is pushed after js/tasks/attachments-large.js's (wave7-data.js's slot), so it is tried first and runs around it (step 5)."
   },
   "js/sync/live-push.js": {
    "area": "sync",
@@ -1338,7 +1338,7 @@
   "js/tasks/attachments-large.js": {
    "area": "tasks",
    "to": "js/tasks/attachments-large.js",
-   "note": "From js/wave7-data.js (step 3), at its slot in section order. Stays at wave7-data.js's slot (the plan's tasks/attachments.js loads at #47): its DRAWER_SECTIONS, SETTINGS_SECTIONS and SWEEP_HOOKS entries and the attSrc / localAttach wrappers keep their order."
+   "note": "From js/wave7-data.js (step 3), at its slot in section order. Stays at wave7-data.js's slot (the plan's tasks/attachments.js loads at #47): its DRAWER_SECTIONS, SETTINGS_SECTIONS and SWEEP_HOOKS entries and its ATTACHMENT_STORES entry keep their order."
   },
   "js/tasks/duplicate-done.js": {
    "area": "tasks",

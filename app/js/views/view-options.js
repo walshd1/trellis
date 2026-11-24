@@ -307,8 +307,11 @@
   }, true);
   /* Local file attachments (no asset store: files are kept inside the task, up to 5 MB each). */
   const LOCAL_MAX = 5 * 1024 * 1024;
-  window.attSrc = a => a.data || (/^(https?:|blob:|data:)/.test(a.url || "") ? a.url : "/_blob/" + a.id);
-  window.localAttach = async (owner, files, kind = "task") => {
+  // ATTACHMENT_STORES (js/tasks/drawer.js) first; each attach wraps the stores pushed before it, this inline one innermost
+  window.attSrc = a => { for (let i = ATTACHMENT_STORES.length - 1; i >= 0; i--) { const s = ATTACHMENT_STORES[i].src; const u = s && s(a); if (u !== undefined) return u; } return a.data || (/^(https?:|blob:|data:)/.test(a.url || "") ? a.url : "/_blob/" + a.id); };
+  const attachIn = (i, owner, files, kind) => { const st = ATTACHMENT_STORES[i]; return i < 0 ? attachInline(owner, files, kind) : st.attach ? st.attach(owner, files, kind, (o, f, k) => attachIn(i - 1, o, f, k)) : attachIn(i - 1, owner, files, kind); };
+  window.localAttach = (owner, files, kind) => attachIn(ATTACHMENT_STORES.length - 1, owner, files, kind);
+  const attachInline = async (owner, files, kind = "task") => {
     if (!owner || !files || !files.length) return;
     for (const file of [...files]) {
       if (file.size > LOCAL_MAX) { toast(MGX("attBig", "{name} is over 5 MB. Larger files need the claude.ai asset store or a sync server.", { name: file.name })); continue; }
@@ -320,7 +323,6 @@
     }
     if (kind === "task" && S.openId === owner.id && typeof renderDrawer === "function") renderDrawer();
   };
-  if (typeof uploadFiles === "function") { const up0 = uploadFiles; uploadFiles = function (t, files) { return CAP.assets ? up0(t, files) : localAttach(t, files); }; } // eslint-disable-line no-global-assign
   /* Project links and files (edit-project dialog). */
   function projAttHTML(p) {
     return `<div class="mg-patt"><div class="lbl">${esc(MGX("pAtt", "Links and attachments"))}</div>${(p.links || []).map((l, i) => `<div class="link-row">${ic("link")}<a ${safeUrl(l.url) ? `href="${esc(safeUrl(l.url))}"` : ""} target="_blank" rel="noopener noreferrer">${esc(l.title || l.url)}</a><button type="button" class="icon-btn sm" data-act="mg-plink-del" data-id="${esc(p.id)}" data-v="${i}" aria-label="${esc(MGX("rmLink", "Remove link"))}">${ic("x")}</button></div>`).join("")}${(p.attachments || []).map(a => `<div class="file">${ic("clip")}${attA(a, attSrc(a))}${esc(a.name)}</a><button type="button" class="icon-btn sm" data-act="mg-patt-del" data-id="${esc(p.id)}" data-v="${esc(a.id)}" aria-label="${esc(MGX("rmFile", "Remove file"))}">${ic("x")}</button></div>`).join("")}
