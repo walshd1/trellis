@@ -96,11 +96,8 @@ const Sanitizer = (function () {
     return tpl.innerHTML;
   }
   W.scrubHTML = scrubHTML;
-  const wrapNotes = () => { if (typeof window.notesMarkdownHTML === "function" && !window.notesMarkdownHTML._w11x) {
-    const n0 = window.notesMarkdownHTML;
-    const n1 = function (src) { return scrubHTML(n0.apply(this, arguments)); };
-    n1._w11x = true; window.notesMarkdownHTML = n1;
-  } };
+  // the first Pipes "md:out" stage (js/tasks/markdown-notes.js), after every MD_LAYERS layer; SECURITY: a throw leaves the call
+  const scrubNotes = () => Pipes.add("md:out", html => scrubHTML(html), Pipes.SECURITY);
 
   /* ======================================================================
      2. DOM SAFETY NET
@@ -162,7 +159,7 @@ const Sanitizer = (function () {
   const start = () => { try { scrub(document.body); mo.observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { /* no DOM */ } };
 
 
-  wrapNotes(); // after section 2 (scrubHTML uses its selector)
+  scrubNotes(); // after section 2 (scrubHTML uses its selector)
   // start the safety net last: it uses the redaction state defined above
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   return { html: sanitizeHTML, scrubHTML, scrub, safeLink, safeImg, dangerousUrl, stats };

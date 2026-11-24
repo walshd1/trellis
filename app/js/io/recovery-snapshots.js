@@ -18,7 +18,9 @@
     while (a.length > DLOG_MAX) a.shift();
     try { localStorage.setItem(DLOG_KEY, JSON.stringify(a)); } catch (e) {}
   }
-  window.dlog = dlog;
+  // window.dlog: Pipes "dlog:msg" on the message (js/security/redaction.js redacts it; a throw there leaves the call); the
+  // calls in this file and recoverySnapshots.log write it as it is
+  window.dlog = function (level, msg) { return dlog.call(this, level, Pipes.run("dlog:msg", msg)); };
   window.addEventListener("error", e => dlog("error", (e.message || "Script error") + (e.filename ? ` (${String(e.filename).split("/").pop()}:${e.lineno})` : "")));
   window.addEventListener("unhandledrejection", e => dlog("error", "Unhandled promise rejection: " + ((e.reason && (e.reason.message || e.reason.code)) || e.reason)));
   ["error", "warn"].forEach(k => {
@@ -76,6 +78,7 @@
   window.recoverySnapshots.ready = recReady; // (tests: the IndexedDB copy has been read)
   window.recoverySnapshots.saved = () => recIdbChain; // (tests: the IndexedDB copy has been written)
   window.recoverySnapshots.take = recoverySnapshot; // without the sandbox check: js/views/view-options.js's copy (it never saw that check)
+  window.recoverySnapshots.log = dlog; // without "dlog:msg" (no redaction): js/views/view-options.js's copy (it took window.dlog before js/security/redaction.js wrapped it)
   function replaceAll(d) { return Store.withOrigin("restore", () => replaceAllNow(d)); } // js/core/store.js origin
   function replaceAllNow(d) {
     const tasks = keepOtherWorkspaces("tasks", d.tasks || {}), projects = keepOtherWorkspaces("projects", d.projects || {});

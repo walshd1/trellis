@@ -1009,7 +1009,7 @@
   "js/security/sanitizer.js": {
    "area": "security",
    "to": "js/security/sanitizer.js",
-   "note": "From js/wave11-sec.js (step 3). Sanitizer; TrellisSanitize stays. Wraps notesMarkdownHTML and starts the DOM safety net at its end, as wave11-sec.js did at its end."
+   "note": "From js/wave11-sec.js (step 3). Sanitizer; TrellisSanitize stays. Adds the first Pipes \"md:out\" stage (SECURITY, before js/security/client-hardening.js's, by load order; step 5, batch 7) and starts the DOM safety net at its end, as wave11-sec.js did at its end."
   },
   "js/sync/sync-safety.js": {
    "area": "sync",

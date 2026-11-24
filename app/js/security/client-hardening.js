@@ -25,10 +25,9 @@
   };
 
   /* ---------- 2. note images without a referrer ---------- */
-  if (typeof W.notesMarkdownHTML === "function" && !W.notesMarkdownHTML._rtc) {
-    const n0 = W.notesMarkdownHTML;
-    const n1 = function () {
-      const html = n0.apply(this, arguments);
+  // a Pipes "md:out" SECURITY stage (js/tasks/markdown-notes.js), after js/security/sanitizer.js's scrub (it loads earlier): a throw leaves the call
+  if (!RTC.mdOut) {
+    RTC.mdOut = Pipes.add("md:out", html => {
       if (typeof html !== "string" || !/<(img|a)\b/i.test(html) || typeof document === "undefined") return html;
       const tpl = document.createElement("template"); tpl.innerHTML = html;
       // shared spaces (js/spaces/spaces.js): in a space workspace a member's remote image waits for a click (no zero-click beacon)
@@ -46,8 +45,7 @@
       });
       tpl.content.querySelectorAll("a[href]").forEach(a => { if (a.dataset.act) return; const h = a.getAttribute("href"); if (/^data:(image|audio|video|application\/pdf)/i.test(h)) { a.dataset.act = "att-open"; a.dataset.src = h; a.setAttribute("href", "#"); return; } if (!TS.url(h) && !/^(attachment:|blob:)/i.test(h)) { a.removeAttribute("href"); return; } a.rel = "noopener noreferrer"; }); // N8: data: opens as a blob: copy (js/tasks/drawer.js attOpen)
       return tpl.innerHTML;
-    };
-    n1._rtc = true; n1._w11x = n0._w11x; W.notesMarkdownHTML = n1;
+    }, Pipes.SECURITY);
   }
 
   /* ---------- 3. clean records at the persistence seam ---------- */

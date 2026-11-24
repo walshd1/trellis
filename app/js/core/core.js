@@ -624,7 +624,10 @@ function keepOtherWorkspaces(name, incoming) { return typeof wsCarryOver === "fu
 
 /* -- toasts -- */
 const UNDO_WRAP = []; // fns(undo) → undo: wrap a toast's Undo action (js/taskwarrior/undo.js ties it to its journal entry)
-function toast(msg, undo, keep) { // Hooks.ask("toast:show", {msg, undo, keep}): false shows nothing
+/* Pipes "toast:msg" first (js/security/redaction.js's SECURITY stage: secrets redacted before any "toast:show" listener sees
+   the text), then Hooks.ask("toast:show", {msg, undo, keep}): false shows nothing */
+function toast(msg, undo, keep) {
+  msg = Pipes.run("toast:msg", msg);
   const c = { msg, undo, keep }; if (!Hooks.ask("toast:show", c)) { if (c.error) throw c.error; return; } // c.error: a guard that failed
   if (undo) undo = UNDO_WRAP.reduce((u, w) => w(u), undo);
   if (undo && window.lpGet && lpGet("undoToasts") === false) { S.lastUndo = undo; if (!keep) return; undo = null; } // Undo notices off: Ctrl+Z / z still undo; keep: a notice to show anyway, without the button

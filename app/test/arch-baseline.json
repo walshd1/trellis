@@ -1,19 +1,12 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 3,
+    "overrides": 0,
     "wrapGlobal": 0,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1541,
-    "windowAssign": 149
+    "typeofGuards": 1536,
+    "windowAssign": 146
   },
-  "files": {
-    "security/redaction.js": {
-      "overrides": 2
-    },
-    "security/sanitizer.js": {
-      "overrides": 1
-    }
-  }
+  "files": {}
 }

@@ -54,17 +54,18 @@ const Redaction = (function () {
     wrapAct("pf-secret", el => el && el.value); // js/platform/platform.js secrets (tokens, passwords, AI key in the apps)
     wrapAct("w5d-srv", el => el && el.dataset && el.dataset.k === "token" && el.value);
   }
-  if (typeof window.toast === "function" && !window.toast._w11x) {
-    const t0 = window.toast;
-    const t1 = function (msg) { const a = [...arguments]; if (typeof a[0] === "string") a[0] = redact(a[0]); return t0.apply(this, a); };
-    t1._w11x = true; window.toast = t1;
-  }
+  /* toasts: the first thing toast() does (js/core/core.js Pipes "toast:msg"), before every "toast:show" listener; a throw leaves
+     toast (SECURITY), so nothing unredacted is shown */
+  Pipes.add("toast:msg", m => (typeof m === "string" ? redact(m) : m), Pipes.SECURITY);
+  if (window.toast) window.toast._w11x = true; // (tests: toasts go through the redaction)
   ["log", "info", "warn", "error", "debug"].forEach(k => {
     const c0 = console[k]; if (typeof c0 !== "function" || c0._w11x) return;
     const c1 = function () { const a = [...arguments].map(x => (typeof x === "string" ? redact(x) : x instanceof Error && redact(String(x.message)) !== String(x.message) ? redact(String(x.stack || x.message)) : x)); return c0.apply(console, a); };
     c1._w11x = true; console[k] = c1;
   });
-  if (typeof window.dlog === "function" && !window.dlog._w11x) { const d0 = window.dlog; const d1 = function (lvl, msg) { return d0.call(this, lvl, redact(String(msg == null ? "" : msg))); }; d1._w11x = true; window.dlog = d1; }
+  /* the debug log through window.dlog / dlog (js/io/recovery-snapshots.js Pipes "dlog:msg"); that file's own entries and
+     js/views/view-options.js's (recoverySnapshots.log) are written as they are, as before */
+  Pipes.add("dlog:msg", m => redact(String(m == null ? "" : m)), Pipes.SECURITY);
   /* status messages, alerts and toasts on screen */
   const MSG_SEL = '[role="status"],[role="alert"],.toast,#toast,.px-msg,.fl-err,.afa-msg,.err';
   function redactIn(root) {

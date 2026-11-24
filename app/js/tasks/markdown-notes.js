@@ -56,8 +56,10 @@ function mdAuthorClean(html) {
   if (window.TrellisSafe && TrellisSafe.quietMedia) TrellisSafe.quietMedia(tpl.content);
   return tpl.innerHTML;
 }
-/** Notes → safe HTML. [[task:id|label]] / [[project:id|label]] become in-app links (struck through when missing). Checkboxes are display-only. */
-function notesMarkdownHTML(src) { return MD_LAYERS.reduce((inner, f) => s => f(s, inner), mdCore)(src); }
+/** Notes → safe HTML. [[task:id|label]] / [[project:id|label]] become in-app links (struck through when missing). Checkboxes are display-only.
+ *  Pipes "md:out" runs last, on what the layers made: js/security/sanitizer.js's scrub, then js/security/client-hardening.js
+ *  (both Pipes.SECURITY stages, in load order; a throw leaves the call). */
+function notesMarkdownHTML(src) { return Pipes.run("md:out", MD_LAYERS.reduce((inner, f) => s => f(s, inner), mdCore)(src)); }
 function mdCore(src) {
   src = Pipes.run("md:src", src);
   const links = [];

@@ -283,12 +283,12 @@ if (typeof quickAdd === "function") quickAdd = (orig => function (text, defaults
   if (p && !p.deletedAt && p.status !== "archived" && !defaults.projectId) defaults = Object.assign({}, defaults, { projectId: pid });
   return orig.call(this, text, defaults, opts);
 })(quickAdd);
-// main.js (which defines go) loads after this file: wrap it once every script has run.
-afterAllScripts(() => { if (typeof go === "function" && !go.benchWrapped) { go = (orig => { const w = function (route) {
+// The default project view, first thing go() does (Hooks "route:change" at -1000, before every other listener, as the outermost
+// go wrapper it replaced), from the moment every script has run (as that wrapper was added then).
+afterAllScripts(() => { Hooks.on("route:change", ({ to }) => {
   const kind = S.settings.defaultView;
-  if (kind && typeof route === "string" && route.startsWith("project-") && route !== S.route) { const p = S.projects[route.slice(8)]; const v = p && (p.views || []).find(x => x.kind === kind); if (v) p.viewId = v.id; }
-  return orig.apply(this, arguments);
-}; w.benchWrapped = true; return w; })(go); } }, 0);
+  if (kind && typeof to === "string" && to.startsWith("project-") && to !== S.route) { const p = S.projects[to.slice(8)]; const v = p && (p.views || []).find(x => x.kind === kind); if (v) p.viewId = v.id; }
+}, -1000); }, 0);
 // A filter saved from search keeps "include tasks without a value" off (it used to start on for the Vikunja dialect), like a new saved filter.
 
 /* ======================================================================
