@@ -1,20 +1,5 @@
-/* Trellis wave 11: performance at scale (prefix w11p). Benchmark: test/perf-app.js (`npm run perf`, scripts/perf.js) with the
- * dataset of test/perf-data.js (10,000 tasks, 5,000 slip-box notes with ~15,000 links, 500 pages, a year of tracked time);
- * budgets in test/perf-budget.json. Behaviour tests: test/perf-w11p.smoke.js (W11P-xx).
- *
- *  1. Render passes. render() / renderBody() / renderSide() run as one "pass": all() (core.js ALL_MEMO) scans S.tasks once
- *     per pass instead of dozens of times, and the sidebar counts are computed once per pass.
- *  2. Long lists, boards and tables render in windows. A view shows its first rows in full and the rest as light rows
- *     (title, same data-id / data-act, so selection, Select all, keyboard moves, opening and screen readers still see every
- *     task); a light row becomes the full row when it comes near the screen (IntersectionObserver) or the keyboard moves to it.
- *     Rows, cards and list items also get CSS content-visibility so the browser skips layout of rows off screen.
- *  3. The interface language loads on demand (js/i18n/languages.js, scripts/i18n-embed.js): the plain page no longer loads the
- *     7 MB js/i18n/languages.js catalogue block at start; core.js waits for the saved language's catalogue before the first view.
- *  4. Upload at once while live: with the live channel to a Trellis Sync server connected (js/wave10-data.js), a local edit
- *     is uploaded about 1.5 s after the last change (instead of on "Sync now" or 30 s later with auto-sync). Changes that
- *     arrive from the server never trigger an upload, uploads of one device are at least 1.5 s apart, and a device answering
- *     a nudge does not upload again unless something changed locally (no sync storms between devices).
- * API window.W11P: {win, hydrate, hydrateAll, stats, pass, upload: {state, edits, runs, pending}, setLiveUpload(on)}. */
+/* Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a
+ * worker (W11P; no strings of its own). Its wraps run in list order; js/sync/live-upload.js adds W11P.upload. */
 "use strict";
 const W11P = (() => {
   // no strings of its own: light rows reuse an existing translation ("sub.untitled")
@@ -192,45 +177,6 @@ const W11P = (() => {
     const id = ++layoutSeq; layoutWait.set(id, r => (r ? res(r) : main()));
     try { w.postMessage({ id, n, edges, o: Object.assign({}, o) }); } catch (e) { layoutWait.delete(id); main(); }
   });
-
-  /* ======================================================================
-     4. UPLOAD AT ONCE WHILE THE LIVE CHANNEL IS CONNECTED (TickTick #123)
-     ====================================================================== */
-  const U = W.upload = { state: "idle", edits: 0, runs: 0, skipped: 0, pending: false, delay: 1500, minGap: 1500, last: 0, lastWhy: "" };
-  const meta = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : null);
-  const provider = () => { try { return ((meta() && meta().get("sync", {})) || {}).provider || ""; } catch (e) { return ""; } };
-  const liveOn = () => { try { const m = meta(); const v = m && m.get("w11pLiveUpload", null); return v !== false; } catch (e) { return true; } };
-  W.setLiveUpload = on => { const m = meta(); if (m) m.set("w11pLiveUpload", on ? null : false); };
-  const live = () => !!(window.W10D && W10D.push && W10D.push.state === "live");
-  let timer = null;
-  /* Every write reaches js/core/store.js (core.js's base persist*), tagged with its origin. Records written by a sync
-     (applySnapshot: "remote"; the synchronous start of syncNow: "sync") are not local edits. The timer's own saves
-     (spTick: "timer", tracked time every 10 s) wait up to a minute; starting / stopping it is an ordinary edit. */
-  const WHY = { tasks: "persistTask", projects: "persistProject", pages: "persistPage", settings: "persistSettings" };
-  Store.on("change", cs => { cs.ops.forEach(op => { if (op.kind === "replace") return; try { edited(WHY[op.coll] || op.coll, cs); } catch (e) { /* */ } }); });
-  function edited(why, cs) {
-    if (Store.from(cs, "remote", "sync") || !S.ready || window.W5B_SANDBOX) return;
-    if (!liveOn() || !provider() || !live()) return;
-    if (Store.from(cs, "timer")) { if (!U.pending) { U.pending = true; U.lastWhy = "tracking"; if (!timer) timer = setTimeout(flushUpload, 60000); } return; }
-    U.edits++; U.pending = true; U.lastWhy = why;
-    clearTimeout(timer); timer = setTimeout(flushUpload, U.delay);
-  }
-  function flushUpload() {
-    timer = null; if (!U.pending) return;
-    if (!live() || !provider() || typeof syncNow !== "function") { U.pending = false; return; }
-    // uploads at least 1.5 s apart, and further apart when a sync takes long (a large library): never back to back
-    const minGap = Math.max(U.minGap, 2 * (U.lastMs || 0)); const gap = Date.now() - U.last; if (gap < minGap) { timer = setTimeout(flushUpload, minGap - gap); return; }
-    if (typeof SyncEnc !== "undefined" && SyncEnc.state().on && !SyncEnc.state().unlocked) { U.skipped++; return; } // paused until the passphrase is entered
-    U.pending = false; U.last = Date.now(); U.runs++; U.state = "uploading";
-    const t0 = Date.now();
-    Promise.resolve().then(() => syncNow(provider())).then(() => { U.state = "idle"; U.lastMs = Date.now() - t0; if (typeof scheduleRender === "function") scheduleRender(); }, e => { U.state = "error"; U.lastMs = Date.now() - t0; U.lastError = String((e && (e.message || e.code)) || e); })
-      .then(() => { if (U.pending && !timer) timer = setTimeout(flushUpload, U.delay); }); // edits made during the upload: one more
-  }
-  W.flushUpload = flushUpload;
-  // any sync that starts now (Sync now, a push nudge, auto-sync) carries the edits made so far: no separate upload for them
-  // (js/sync/sync.js SYNC_HOOKS.start; the sync run's own writes are origin "sync", set by syncNow)
-  if (typeof SYNC_HOOKS === "object") SYNC_HOOKS.start.push(() => { if (U.pending) { U.pending = false; clearTimeout(timer); timer = null; U.carried = (U.carried || 0) + 1; } });
-
   /* ---------- styles ---------- */
   const st = document.createElement("style");
   st.textContent = `

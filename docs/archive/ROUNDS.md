@@ -679,3 +679,25 @@ scripts/codemap-areas.json notes the source of each new file.
  * Connector calls happen only from a viewer's click (plus optional auto-sync after a manual sync in this page load).
  */
 ```
+
+## `app/js/wave11-perf.js`
+
+```text
+/* Trellis wave 11: performance at scale (prefix w11p). Benchmark: test/perf-app.js (`npm run perf`, scripts/perf.js) with the
+ * dataset of test/perf-data.js (10,000 tasks, 5,000 slip-box notes with ~15,000 links, 500 pages, a year of tracked time);
+ * budgets in test/perf-budget.json. Behaviour tests: test/perf-w11p.smoke.js (W11P-xx).
+ *
+ *  1. Render passes. render() / renderBody() / renderSide() run as one "pass": all() (core.js ALL_MEMO) scans S.tasks once
+ *     per pass instead of dozens of times, and the sidebar counts are computed once per pass.
+ *  2. Long lists, boards and tables render in windows. A view shows its first rows in full and the rest as light rows
+ *     (title, same data-id / data-act, so selection, Select all, keyboard moves, opening and screen readers still see every
+ *     task); a light row becomes the full row when it comes near the screen (IntersectionObserver) or the keyboard moves to it.
+ *     Rows, cards and list items also get CSS content-visibility so the browser skips layout of rows off screen.
+ *  3. The interface language loads on demand (js/i18n/languages.js, scripts/i18n-embed.js): the plain page no longer loads the
+ *     7 MB js/i18n/languages.js catalogue block at start; core.js waits for the saved language's catalogue before the first view.
+ *  4. Upload at once while live: with the live channel to a Trellis Sync server connected (js/wave10-data.js), a local edit
+ *     is uploaded about 1.5 s after the last change (instead of on "Sync now" or 30 s later with auto-sync). Changes that
+ *     arrive from the server never trigger an upload, uploads of one device are at least 1.5 s apart, and a device answering
+ *     a nudge does not upload again unless something changed locally (no sync storms between devices).
+ * API window.W11P: {win, hydrate, hydrateAll, stats, pass, upload: {state, edits, runs, pending}, setLiveUpload(on)}. */
+```

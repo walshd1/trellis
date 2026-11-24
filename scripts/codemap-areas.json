@@ -930,9 +930,15 @@
    "to": "js/notes/templates-and-daily-ui.js",
    "note": "From js/wave11-notes.js (step 3), at its slot in section order. The rest of sections 5 and 6: the afp-page BODY wrapper, the AFTER entry, the slash command, palette, keys, sidebar button and the w11n Settings section. Do not add later sections here (renderSide / SETTINGS order)."
   },
-  "js/wave11-perf.js": {
+  "js/core/render-perf.js": {
+   "area": "core",
+   "to": "js/core/render-perf.js",
+   "note": "From js/wave11-perf.js (step 3), at its slot in section order. Creates W11P (database.js, project-pages.js, pages.js and zettel.js call W11P.win / layoutAsync, typeof-guarded). Its wrapGlobal list (render, renderBody, renderSide, renderDrawer, the 12 task writers, counts, rowHTML, renderBody, renderSide, kbMove) keeps its exact order: the largest override block (step 5, last batch). Its style rules move up before the upload part's Store.on / SYNC_HOOKS registrations (different registries)."
+  },
+  "js/sync/live-upload.js": {
    "area": "sync",
-   "split": true
+   "to": "js/sync/live-upload.js",
+   "note": "From js/wave11-perf.js (step 3), at its slot in section order. Section 4 (upload at once while live), the plan's sync/live-push.js part: that file loads earlier at wave10-data.js's slot, so this stays here under its own name. Adds W11P.upload / setLiveUpload / flushUpload, read by js/sync/live-upload-switch.js (loads after it)."
   },
   "js/notes/search-query.js": {
    "area": "notes",
@@ -1583,29 +1589,6 @@
     }
    ],
    "note": "W5B (pure helpers; Node: test/wave5-big.test.js) and W5BUI (browser hooks, 24 test uses). The Gitea / Redmine normalizers are vendored to the server (vendor/wave5-big.js, required by server/src/integrations.js): js/integrations/issue-sources.js stays Node-requireable and server/scripts/vendor.js names it."
-  },
-  "js/wave11-perf.js": {
-   "default": "js/core/render-perf.js",
-   "blocks": [
-    {
-     "match": "^1\\. RENDER PASSES",
-     "to": "js/core/render-perf.js"
-    },
-    {
-     "match": "^2\\. WINDOWED",
-     "to": "js/core/render-perf.js"
-    },
-    {
-     "match": "^4\\. UPLOAD AT ONCE",
-     "to": "js/sync/live-push.js"
-    },
-    {
-     "match": "^styles",
-     "to": "js/core/render-perf.js",
-     "note": "rules go to the feature files above, rule by rule"
-    }
-   ],
-   "note": "W11P (tests and wave12-core.js use W11P.upload / setLiveUpload). Its wrapGlobal list of 20 functions is the largest override block (step 5, last batch)."
   },
   "js/wave13-cal.js": {
    "default": "js/tasks/link-titles.js",

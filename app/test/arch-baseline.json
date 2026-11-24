@@ -246,7 +246,7 @@
     "notes/search.js": {
       "overrides": 2
     },
-    "wave11-perf.js": {
+    "core/render-perf.js": {
       "overrides": 20,
       "wrapGlobal": 7
     },
