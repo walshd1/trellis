@@ -29,13 +29,12 @@
     document.body.classList.toggle("w9u-selmode", selOn());
     if (selOn() && !S.sel.size) rows.forEach(r => { if (r.querySelector(".pick")) return; const cb = document.createElement("input"); cb.type = "checkbox"; cb.className = "pick"; cb.dataset.act = "pick"; cb.dataset.id = r.dataset.id; cb.setAttribute("aria-label", IT("selTask", "Select task")); r.insertBefore(cb, r.firstChild); });
   });
-  if (typeof renderBulkBar === "function") renderBulkBar = (orig => function () { // eslint-disable-line no-global-assign
-    const r = orig.apply(this, arguments); const el = document.getElementById("bulkbar"); if (!el || !selOn()) return r;
+  BULK_AFTER.push(el => {
+    if (!selOn()) return;
     const extra = `<button type="button" class="btn sm" data-act="w9u-sel-all">${esc(IT("selAll", "Select all"))}</button><button type="button" class="btn sm primary" data-act="w9u-select">${esc(IT("selDone", "Done"))}</button>`;
     if (!S.sel.size) el.innerHTML = `<div class="bulkbar w9u-selbar"><b>${esc(IT("selHint", "Click tasks to select them"))}</b>${extra}</div>`;
     else { const bar = el.querySelector(".bulkbar"); if (bar && !bar.querySelector('[data-act="w9u-sel-all"]')) bar.insertAdjacentHTML("beforeend", extra); }
-    return r;
-  })(renderBulkBar);
+  });
 
   addStyle(`
   /* 10. Select mode */

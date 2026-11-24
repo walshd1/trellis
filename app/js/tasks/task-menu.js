@@ -9,21 +9,10 @@
   /* ======================================================================
      7. Task menu: Add task above / below (Todoist)
      ====================================================================== */
-  if (typeof taskMenuExtrasHTML === "function") {
-    const tm0 = taskMenuExtrasHTML;
-    taskMenuExtrasHTML = function (one, mb) { // eslint-disable-line no-global-assign
-      let h = tm0.apply(this, arguments) || "";
-      if (one && !one.deletedAt && $1(`#viewBody .row[data-id="${CSS.escape(one.id)}"]`)) h += mb("fx-add-above", esc(FX("addAbove", "Add task above")), "plus") + mb("fx-add-below", esc(FX("addBelow", "Add task below")), "plus");
-      return h;
-    };
-  }
-  if (typeof runTaskMenuExtra === "function") {
-    const rm0 = runTaskMenuExtra;
-    runTaskMenuExtra = function (cm, v, ids) { // eslint-disable-line no-global-assign
-      if (cm === "fx-add-above" || cm === "fx-add-below") { setTimeout(() => inlineAdd(ids[0], cm === "fx-add-above" ? "above" : "below"), 0); return true; }
-      return rm0.apply(this, arguments);
-    };
-  }
+  TASK_MENU.push({
+    html: (one, mb) => (one && !one.deletedAt && $1(`#viewBody .row[data-id="${CSS.escape(one.id)}"]`) ? mb("fx-add-above", esc(FX("addAbove", "Add task above")), "plus") + mb("fx-add-below", esc(FX("addBelow", "Add task below")), "plus") : ""),
+    run: (cm, v, ids) => { if (cm === "fx-add-above" || cm === "fx-add-below") { setTimeout(() => inlineAdd(ids[0], cm === "fx-add-above" ? "above" : "below"), 0); return true; } return false; },
+  });
   function inlineAdd(refId, where) {
     const ref = S.tasks[refId]; const row = ref && $1(`#viewBody .row[data-id="${CSS.escape(refId)}"]`); if (!row) return;
     $all("#viewBody .fx-ins").forEach(x => x.remove());

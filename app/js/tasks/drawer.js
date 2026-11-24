@@ -284,6 +284,7 @@ function linkTaskPicker(textarea) {
   const draw = () => { const v = $("#lp-q").value.toLowerCase(); const ts = all().filter(x => x.id !== S.openId && x.title.toLowerCase().includes(v)).slice(0, 8); const ps = Object.values(S.projects).filter(p => !p.deletedAt && p.name.toLowerCase().includes(v)).slice(0, 4);
     $("#lp-res").innerHTML = ts.map(x => `<button class="choice" data-act="lp-pick" data-k="task" data-v="${x.id}"><b>${esc(x.title)}</b><span>Task</span></button>`).join("") + ps.map(p => `<button class="choice" data-act="lp-pick" data-k="project" data-v="${p.id}"><b>${esc(p.name)}</b><span>Project</span></button>`).join(""); };
   $("#lp-q").addEventListener("input", draw); draw();
+  Hooks.emit("linkpicker:open", textarea); // js/notes/pages.js: pages too
 }
 ACT["lp-pick"] = el => {
   const t = cur(); if (!t) return closeModal(); const kind = el.dataset.k; const o = kind === "task" ? S.tasks[el.dataset.v] : S.projects[el.dataset.v];

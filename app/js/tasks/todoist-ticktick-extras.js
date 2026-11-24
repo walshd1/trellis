@@ -129,8 +129,7 @@
     }
     return h + `</div>`;
   }
-  const origCalTitle = typeof calTitle === "function" ? calTitle : null;
-  if (origCalTitle) calTitle = function () { return calMode() === "year" ? String(parseYmd(calDay()).getFullYear()) : origCalTitle.apply(this, arguments); }; // eslint-disable-line no-global-assign
+  Pipes.add("cal:title", v => (calMode() === "year" ? String(parseYmd(calDay()).getFullYear()) : v));
   const origCal = BODY.calendar;
   if (origCal) BODY.calendar = m => {
     if (typeof calMode !== "function" || calMode() !== "year") return origCal(m);
@@ -495,22 +494,13 @@
   /* Reverse sort order (Microsoft To Do): a toggle in the list toolbar when a sort is chosen. */
   const revMap = () => lpGet("sortRev", {});
   const revOn = v => !!revMap()[v];
-  if (typeof sortTasks === "function") {
-    const origSort = sortTasks;
-    sortTasks = function (list, how) { // eslint-disable-line no-global-assign
-      const r = origSort.apply(this, arguments);
-      return how && how !== "default" && revOn(typeof curView === "function" ? curView() : S.route) ? r.slice().reverse() : r;
-    };
-  }
-  if (typeof listToolbarHTML === "function") {
-    const origLtb = listToolbarHTML;
-    listToolbarHTML = function (view) { // eslint-disable-line no-global-assign
-      const h = origLtb.apply(this, arguments); if (typeof viewSort !== "function" || viewSort(view) === "default") return h;
-      const on = revOn(view);
-      const btn = `<button type="button" class="btn sm tt-rev ${on ? "on" : ""}" data-act="tt-rev" data-v="${esc(view)}" aria-pressed="${on}">${ic("sort")}${esc(TT("reverse", "Reverse order"))}</button>`;
-      const i = h.lastIndexOf("</span></span>"); return i < 0 ? h : h.slice(0, i) + btn + h.slice(i);
-    };
-  }
+  Pipes.add("tasks:sort", (r, list, how) => (how && how !== "default" && revOn(typeof curView === "function" ? curView() : S.route) ? r.slice().reverse() : r));
+  Pipes.add("toolbar:html", (h, view) => {
+    if (typeof viewSort !== "function" || viewSort(view) === "default") return h;
+    const on = revOn(view);
+    const btn = `<button type="button" class="btn sm tt-rev ${on ? "on" : ""}" data-act="tt-rev" data-v="${esc(view)}" aria-pressed="${on}">${ic("sort")}${esc(TT("reverse", "Reverse order"))}</button>`;
+    const i = h.lastIndexOf("</span></span>"); return i < 0 ? h : h.slice(0, i) + btn + h.slice(i);
+  });
   ACT["tt-rev"] = (el, e, c) => { const m = Object.assign({}, revMap()); if (m[c.v]) delete m[c.v]; else m[c.v] = true; lpSet("sortRev", m); invalidateHeader(); scheduleRender(); };
 
   /* Print or email the list on screen (Microsoft To Do, Todoist). */

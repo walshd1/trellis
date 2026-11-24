@@ -84,8 +84,13 @@ ACT["ltb-density"] = el => { S.settings.density = el.value; saveSettings(); rend
 function togglePick(id) { if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); render(); }
 /** Extra bulk controls: fn() → HTML (js/plane/views.js: state, priority, assignees, cycle, module, estimate, archive). */
 const BULK_EXTRA = [() => w13h("estBulkHTML")]; // time estimate (js/projects/project-tools.js)
+/** fns(el) run in push order once renderBulkBar has filled #bulkbar, whatever it drew (bar, Trash bar, empty): add options and buttons. */
+const BULK_AFTER = [];
 function renderBulkBar() {
   const el = $("#bulkbar"); if (!el) return;
+  bulkBarFill(el); BULK_AFTER.forEach(f => { try { f(el); } catch (e) { console.error(e); } });
+}
+function bulkBarFill(el) {
   if (!S.sel.size) { el.innerHTML = ""; return; }
   if (S.route === "trash" && typeof trashBulk === "function") {
     el.innerHTML = `<div class="bulkbar"><b>${esc(L("bulk.selected", { count: S.sel.size }))}</b><button class="btn sm" data-act="trash-bulk-restore">${ic("review")}${esc(L("trash.restoreSel"))}</button><button class="btn sm danger" data-act="trash-bulk-purge">${ic("trash")}${esc(L("trash.deleteSel"))}</button><button class="icon-btn" data-act="bulk-clear" aria-label="${esc(L("bulk.clear"))}">${ic("x")}</button></div>`;

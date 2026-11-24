@@ -368,17 +368,12 @@
     };
   }
   /* Bulk bar: Done ↔ Archived moves (keep the completion time) and inline New project / New area destinations. */
-  if (typeof renderBulkBar === "function") {
-    const rb0 = renderBulkBar;
-    renderBulkBar = function () { // eslint-disable-line no-global-assign
-      const r = rb0.apply(this, arguments);
-      const st = $1('#bulkbar [data-act-change="bulk-status"]');
-      if (st && S.route === "history" && !st.querySelector('option[value="done"]')) st.insertAdjacentHTML("beforeend", `<option value="done">${esc(MGX("bulkDone", "Done (keep completion time)"))}</option>`);
-      const pj = $1('#bulkbar [data-act-change="bulk-project"]');
-      if (pj && !pj.querySelector('option[value="__newproj"]')) pj.insertAdjacentHTML("beforeend", `<option value="__newproj">${esc(MGX("bulkNewProj", "New project…"))}</option><option value="__newarea">${esc(MGX("bulkNewArea", "New area…"))}</option>`);
-      return r;
-    };
-  }
+  BULK_AFTER.push(() => {
+    const st = $1('#bulkbar [data-act-change="bulk-status"]');
+    if (st && S.route === "history" && !st.querySelector('option[value="done"]')) st.insertAdjacentHTML("beforeend", `<option value="done">${esc(MGX("bulkDone", "Done (keep completion time)"))}</option>`);
+    const pj = $1('#bulkbar [data-act-change="bulk-project"]');
+    if (pj && !pj.querySelector('option[value="__newproj"]')) pj.insertAdjacentHTML("beforeend", `<option value="__newproj">${esc(MGX("bulkNewProj", "New project…"))}</option><option value="__newarea">${esc(MGX("bulkNewArea", "New area…"))}</option>`);
+  });
   if (ACT["bulk-status"]) {
     const bs0 = ACT["bulk-status"];
     ACT["bulk-status"] = function (el) {

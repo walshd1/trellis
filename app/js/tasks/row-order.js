@@ -55,22 +55,14 @@
   function togglePin(id) { const t = S.tasks[id]; if (!t) return; updateTask(id, { pinned: !t.pinned }); toast(t.pinned ? VT("pinnedT", "Pinned to the top of its list") : VT("unpinnedT", "Unpinned")); }
   ACT["pin-task"] = (el, e, c) => { if (e && e.stopPropagation) e.stopPropagation(); togglePin(c.id || S.openId); if (S.openId && typeof renderDrawer === "function") renderDrawer(); };
   W.togglePin = togglePin;
-  if (typeof taskMenuExtrasHTML === "function") {
-    const oX = taskMenuExtrasHTML;
-    taskMenuExtrasHTML = function (t, mb) {
-      let h = oX.apply(this, arguments);
-      if (!t.deletedAt) h += mb("vx-pin", esc(t.pinned ? VT("unpin", "Unpin") : VT("pin", "Pin to top")), ICONS.pin ? "pin" : "star") + mb("vx-note", esc(t.note ? VT("toTask", "Convert to task") : VT("toNote", "Convert to note")), "note");
-      return h;
-    };
-  }
-  if (typeof runTaskMenuExtra === "function") {
-    const oR = runTaskMenuExtra;
-    runTaskMenuExtra = function (cm, v, ids) {
+  TASK_MENU.push({
+    html: (t, mb) => (t.deletedAt ? "" : mb("vx-pin", esc(t.pinned ? VT("unpin", "Unpin") : VT("pin", "Pin to top")), ICONS.pin ? "pin" : "star") + mb("vx-note", esc(t.note ? VT("toTask", "Convert to task") : VT("toNote", "Convert to note")), "note")),
+    run: (cm, v, ids) => {
       if (cm === "vx-pin") { ids.forEach(togglePin); return true; }
       if (cm === "vx-note") { ids.forEach(id => (S.tasks[id] && S.tasks[id].note ? toTask(id) : toNote(id))); return true; }
-      return oR.apply(this, arguments);
-    };
-  }
+      return false;
+    },
+  });
   DRAWER_SECTIONS.push(t => t && !t.deletedAt ? `<div class="tpl-drawer vx-drawer"><button type="button" class="btn sm ${t.pinned ? "on" : ""}" data-act="pin-task" data-id="${esc(t.id)}" aria-pressed="${!!t.pinned}">${icn("pin", "star")}${esc(t.pinned ? VT("unpin", "Unpin") : VT("pin", "Pin to top"))}</button><button type="button" class="btn sm" data-act="${t.note ? "note-to-task" : "task-to-note"}" data-id="${esc(t.id)}">${ic("note")}${esc(t.note ? VT("toTask", "Convert to task") : VT("toNote", "Convert to note"))}</button></div>` : "");
 
   /* ======================================================================

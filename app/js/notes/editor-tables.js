@@ -10,13 +10,10 @@
   // Clicking a non-text control inside the block editor (the callout icon, a table grip, a pop-up button) moves focus off the
   // contenteditable, so a save landing right after the last keystroke re-rendered the drawer / page and closed the pop-up.
   // Focus anywhere inside an editable editor (or one of its open pop-ups) now counts as typing.
-  if (typeof typingIn === "function" && !typingIn.w9u) {
-    typingIn = (orig => { const f = function (el) { // eslint-disable-line no-global-assign
-      if (orig.apply(this, arguments)) return true;
-      try { const ae = document.activeElement; if (!ae || !el || !el.contains(ae) || ae === el) return false; const w = ae.closest(".afe-wrap, .ux-rt-wrap"); if (w && !w.classList.contains("afe-ro") && w.querySelector('[contenteditable="true"]')) return true; if (ae.closest(".afe-pop")) return true; } catch (e) {}
-      return false;
-    }; f.w9u = true; return f; })(typingIn);
-  }
+  TYPING_TARGETS.push(el => {
+    try { const ae = document.activeElement; if (!ae || !el || !el.contains(ae) || ae === el) return false; const w = ae.closest(".afe-wrap, .ux-rt-wrap"); if (w && !w.classList.contains("afe-ro") && w.querySelector('[contenteditable="true"]')) return true; if (ae.closest(".afe-pop")) return true; } catch (e) {}
+    return false;
+  });
 
   /* ======================================================================
      6. BLOCK-EDITOR TABLES: COLUMN WIDTHS, DRAG ROWS / COLUMNS, SIMPLE BLOCKS IN CELLS (AppFlowy row 16)

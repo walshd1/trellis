@@ -822,8 +822,7 @@ const PROP_TYPES = {};
     });
   });
   /* bucket columns can carry a colour (AppFlowy board column colours) */
-  const oBME = window.kbBucketMenuExtra;
-  window.kbBucketMenuExtra = (R, v, b) => (typeof oBME === "function" ? oBME(R, v, b) : "") + (R.ro ? "" : `<div class="afd-bcolors" role="group" aria-label="${esc(IT("colColor", "Column colour"))}"><span class="lbl">${esc(IT("colColor", "Column colour"))}</span>${["", ...OPT_COLORS.slice(1)].map(c => `<button class="afd-bsw ${(b.color || "") === c ? "on" : ""}" data-act="afd-bcolor" data-v="${esc(b.id)}" data-c="${esc(c)}" style="background:${c || "var(--surface-2)"}" aria-label="${esc(c ? IT("colorN", "Colour {c}", { c }) : IT("colorNone", "No colour"))}"></button>`).join("")}</div>`);
+  BUCKET_MENU.push((R, v, b) => (R.ro ? "" : `<div class="afd-bcolors" role="group" aria-label="${esc(IT("colColor", "Column colour"))}"><span class="lbl">${esc(IT("colColor", "Column colour"))}</span>${["", ...OPT_COLORS.slice(1)].map(c => `<button class="afd-bsw ${(b.color || "") === c ? "on" : ""}" data-act="afd-bcolor" data-v="${esc(b.id)}" data-c="${esc(c)}" style="background:${c || "var(--surface-2)"}" aria-label="${esc(c ? IT("colorN", "Colour {c}", { c }) : IT("colorNone", "No colour"))}"></button>`).join("")}</div>`));
   ACT["afd-bcolor"] = el => vset(el, v => { const b = (v.buckets || []).find(x => x.id === el.dataset.v); if (b) { if (el.dataset.c) b.color = el.dataset.c; else delete b.color; } ui0().pop = null; });
   AFTER.push(() => document.querySelectorAll("#viewBody .pv-kanban[data-pv] .kb-col[data-bucket]").forEach(col => { const c = PU().ctxOf(col); const b = c && c.view && (c.view.buckets || []).find(x => x.id === col.dataset.bucket); if (b && b.color) { col.style.setProperty("--gc", b.color); col.classList.add("afd-colored"); } }));
 

@@ -1492,7 +1492,7 @@
   "js/notes/editor-tables.js": {
    "area": "notes",
    "to": "js/notes/editor-tables.js",
-   "note": "From js/wave9-ui.js (step 3). Loads at the tables section's place, after palette-pages.js and database-calendar.js (the pop-up fix, a typingIn wrapper, moves past them; its table listeners keep their order)."
+   "note": "From js/wave9-ui.js (step 3). Loads at the tables section's place, after palette-pages.js and database-calendar.js (the pop-up fix, a TYPING_TARGETS entry since step 5, moves past them; its table listeners keep their order)."
   },
   "js/projects/project-cover.js": {
    "area": "projects",
@@ -1502,7 +1502,7 @@
   "js/tasks/select-mode.js": {
    "area": "tasks",
    "to": "js/tasks/select-mode.js",
-   "note": "From js/wave9-ui.js (step 3). Stays at wave9-ui.js's slot (the plan's tasks/multi-select.js loads at #72): it wraps go, renderBulkBar, ACT.open and ACT['bulk-clear'] and pushes AFTER and a window keydown listener, whose order would change."
+   "note": "From js/wave9-ui.js (step 3). Stays at wave9-ui.js's slot (the plan's tasks/multi-select.js loads at #72): it wraps go, ACT.open and ACT['bulk-clear'] and pushes AFTER, BULK_AFTER (step 5; it wrapped renderBulkBar) and a window keydown listener, whose order would change."
   },
   "js/tasks/quick-add-paste.js": {
    "area": "tasks",

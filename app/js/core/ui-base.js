@@ -11,6 +11,7 @@ const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
 const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by js/review/flows.js)
 const SIDE_AFTER = []; // fns(side) run in push order after renderSide fills #side (regroup / decorate its entries)
 const ALERT_AFTER = []; // fns(alertsEl) run in push order after renderAlerts (js/tasks/reminders.js) fills #alerts
+const BUCKET_MENU = []; // fns(R, view, bucket) → html added to a kanban column's menu (js/projects/project-pages.js), in push order
 const HELP_SECTIONS = []; // fns() run in push order once helpModal (js/core/main.js) has opened the keyboard sheet: add sections to it
 /* Command palette entries: fns() → [{group, label (string | () => string; a throw hides the entry), hint?, run}], called
    every time the palette reads them, by {order} then push order. PAL_EXTRA is their read-only concatenation. */
@@ -90,7 +91,9 @@ function scheduleRender() { if (renderHolds) { renderHeldWant = true; return; } 
 /* Bulk writers (js/io/import-ui.js applyPlanAsync, Taskwarrior round-2 bug 11): hold the redraws their writes ask for while
    they work slice by slice; the returned release() draws once if one was asked for meanwhile. */
 function holdRender() { renderHolds++; let on = true; return () => { if (!on) return; on = false; if (--renderHolds === 0 && renderHeldWant) { renderHeldWant = false; scheduleRender(); } }; }
-function typingIn(el) { const ae = document.activeElement; return ae && el.contains(ae) && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !["checkbox", "radio", "file", "button"].includes(ae.type)); } // contenteditable: rich notes editor (js/tasks/rich-text-editor.js)
+/** Focus inside el counts as typing: a text field or contenteditable, else any of TYPING_TARGETS (fns(el, activeElement) → true; push order). */
+const TYPING_TARGETS = [];
+function typingIn(el) { const ae = document.activeElement; if (ae && el.contains(ae) && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !["checkbox", "radio", "file", "button"].includes(ae.type))) return true; return TYPING_TARGETS.some(f => { try { return !!f(el, ae); } catch (e) { console.error(e); return false; } }); } // contenteditable: rich notes editor (js/tasks/rich-text-editor.js)
 /* App lock: js/security/applock.js, on first use or at start when index.html found a lock. Nothing is drawn while <html data-lk>. */
 const isLocked = () => document.documentElement.hasAttribute("data-lk");
 let lkP = null;
@@ -298,13 +301,13 @@ const detailsOn = (view = curView()) => lpGet("details:" + view, true) !== false
 function rowHTML(t, o = {}) {
   const full = o.details !== undefined ? o.details : detailsOn();
   const meta = full ? rowMeta(t, o) : compactMeta(t, o); const done = isDoneStatus(t);
-  return `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${t.id}"${o.depth ? ` data-depth="${o.depth}"` : ""} ${t.color || o.depth ? `style="${t.color ? `--tc:${esc(t.color)};` : ""}${o.depth ? `--depth:${o.depth}` : ""}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${t.id}"` : finePointer() ? `draggable="true" data-task-drag="${t.id}"` : ""}>
+  return Pipes.run("row:html", `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${t.id}"${o.depth ? ` data-depth="${o.depth}"` : ""} ${t.color || o.depth ? `style="${t.color ? `--tc:${esc(t.color)};` : ""}${o.depth ? `--depth:${o.depth}` : ""}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${t.id}"` : finePointer() ? `draggable="true" data-task-drag="${t.id}"` : ""}>
     ${S.sel.size ? `<input type="checkbox" class="pick" data-act="pick" data-id="${t.id}" ${S.sel.has(t.id) ? "checked" : ""} aria-label="${esc(I7("selectTask", "Select task"))}">` : ""}${o.twisty || ""}
     <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="${done ? "Mark not done" : "Complete"}">${ic("check")}</button>
     <div class="row-main ${full ? "" : "compact"}"><div class="row-title">${o.crumb || ""}${t.color ? `<span class="tdot"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}${o.later ? ` <span class="later-tag">Later in sequence</span>` : ""}</div>${full && t.notes ? notesLineHTML(t.notes) : ""}${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>
     ${o.actions || ""}<button type="button" class="row-acts" data-act="row-menu" data-id="${t.id}" aria-label="${esc(L("row.actions", { title: t.title || "" }))}">${esc(L("row.actionsShort"))}</button>
     ${t.status !== "reference" && !done ? `<button class="tog focus ${t.focused ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>` : ""}
-    <button class="tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important" title="Important">${ic("star")}</button></div>`;
+    <button class="tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important" title="Important">${ic("star")}</button></div>`, t, o);
 }
 /** Mindwtr Details toggle: the first non-empty description line, rendered as inline Markdown (links shown as text). */
 function notesLineHTML(notes) {
@@ -610,7 +613,7 @@ function sortTasks(list, how) {
     priority: (a, b) => (b.priority || 0) - (a.priority || 0), estimate: (a, b) => (a.estimate || 1e9) - (b.estimate || 1e9),
     title: (a, b) => String(a.title || "").localeCompare(String(b.title || "")), created: (a, b) => (b.createdAt || 0) - (a.createdAt || 0), completed: (a, b) => (b.completedAt || 0) - (a.completedAt || 0),
   }[how] || (SORT_EXTRA[how] && SORT_EXTRA[how].cmp);
-  return cmp ? list.slice().sort((a, b) => cmp(a, b) || byDefault(a, b)) : list;
+  return Pipes.run("tasks:sort", cmp ? list.slice().sort((a, b) => cmp(a, b) || byDefault(a, b)) : list, list, how);
 }
 /** Sort a view's list by its toolbar choice (or `native` order for "default"). */
 const sortedFor = (view, list, native) => { const s = viewSort(view); return s === "default" ? (native ? list.slice().sort(native) : list) : sortTasks(list, s); };
@@ -628,13 +631,13 @@ function listToolbarHTML(view) {
   const dens = typeof DENSITIES !== "undefined" ? DENSITIES : ["comfortable", "compact", "condensed", "spacious"];
   const open = S.ui.ltbOpen === view;
   const changed = (s !== "default") + (g !== "default") + !d;
-  return `<span class="pop-wrap ltb ${open ? "open" : ""}" data-ltb="${esc(view)}"><button type="button" class="btn sm ltb-more ${changed ? "on" : ""}" data-act="ltb-more" data-v="${esc(view)}" aria-expanded="${open}" aria-label="${esc(L("ltb.view"))}">${ic("sliders")}${esc(L("ltb.view"))}${changed ? `<span class="badge">${changed}</span>` : ""}</button>
+  return Pipes.run("toolbar:html", `<span class="pop-wrap ltb ${open ? "open" : ""}" data-ltb="${esc(view)}"><button type="button" class="btn sm ltb-more ${changed ? "on" : ""}" data-act="ltb-more" data-v="${esc(view)}" aria-expanded="${open}" aria-label="${esc(L("ltb.view"))}">${ic("sliders")}${esc(L("ltb.view"))}${changed ? `<span class="badge">${changed}</span>` : ""}</button>
     <span class="ltb-body" role="group" aria-label="${esc(L("ltb.view"))}">
       <label class="ltb-ctl">${ic("sort")}<span class="ltb-l">${esc(L("ltb.sort"))}</span><select class="ctl sm" data-act-change="ltb-sort" data-v="${esc(view)}" aria-label="${esc(L("ltb.sort"))}">${SORTS.map(([v, k]) => `<option value="${v}" ${s === v ? "selected" : ""}>${esc(L(k))}</option>`).join("")}${Object.keys(SORT_EXTRA).map(v => `<option value="${esc(v)}" ${s === v ? "selected" : ""}>${esc(SORT_EXTRA[v].label())}</option>`).join("")}</select></label>
       <label class="ltb-ctl">${ic("list")}<span class="ltb-l">${esc(L("ltb.group"))}</span><select class="ctl sm" data-act-change="ltb-group" data-v="${esc(view)}" aria-label="${esc(L("ltb.group"))}">${GROUPS.map(([v, k]) => `<option value="${v}" ${g === v ? "selected" : ""}>${esc(L(k))}</option>`).join("")}</select></label>
       <button type="button" class="btn sm ${d ? "on" : ""}" data-act="ltb-details" data-v="${esc(view)}" aria-pressed="${d}">${ic("rows")}${esc(L("ltb.details"))}</button>${typeof subToolbarHTML === "function" ? subToolbarHTML(view) : ""}
       <label class="ltb-ctl"><span class="ltb-l">${esc(L("ltb.density"))}</span><select class="ctl sm" data-act-change="ltb-density" aria-label="${esc(L("ltb.density"))}">${dens.map(x => `<option value="${x}" ${dn === x ? "selected" : ""}>${esc(L("density." + x))}</option>`).join("")}</select></label>
-    </span></span>`;
+    </span></span>`, view);
 }
 BODY.next = () => {
   const c = ctx(); const later = Engine.laterMap(S.projects, all());

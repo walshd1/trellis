@@ -139,6 +139,7 @@ ROUTES.push(route => route === "calendar" ? {
 
 /* -- toolbar -- */
 function calTitle() {
+  const own = Pipes.run("cal:title", null); if (own != null) return own; // a mode with its own title (js/tasks/todoist-ticktick-extras.js: year)
   const m = calMode(), d = calDay();
   if (m === "month") { const a = d.slice(0, 8) + "01", b = addDays(addMonths(a, 1), -1), l = { month: "long" }; return fmtDateCal(a) && calLong(a, l) !== calLong(b, l) ? calLong(a, l) + " – " + calLong(b, { month: "long", year: "numeric" }) : calLong(a, { month: "long", year: "numeric" }); } // another calendar: its months this month spans
   if (m === "day") return calLong(d, { weekday: "long", month: "long", day: "numeric", year: "numeric" });

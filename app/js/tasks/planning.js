@@ -338,7 +338,7 @@ function forecastData() {
     events: typeof calEventsOn === "function" ? calEventsOn(d, evs) : [],
   });
   const past = ts.filter(t => t.due && dateOf(t.due) < T);
-  return { T, end, day, past };
+  return Pipes.run("forecast", { T, end, day, past }); // js/projects/tags.js: the forecast tag
 }
 ACT["fc-day"] = (el, e, c) => { S.ui.fcDay = c.v; headKey = null; renderBody(); };
 BODY.forecast = () => {

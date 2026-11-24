@@ -753,11 +753,11 @@ const AppflowyPages = (() => {
     return h;
   })(notesMarkdownHTML);
   // "Link a task" in the task drawer also lists pages.
-  if (typeof linkTaskPicker === "function") linkTaskPicker = (orig => function () { // eslint-disable-line no-global-assign
-    const r = orig.apply(this, arguments); const q = document.getElementById("lp-q"), res = document.getElementById("lp-res"); if (!q || !res) return r;
+  Hooks.on("linkpicker:open", () => {
+    const q = document.getElementById("lp-q"), res = document.getElementById("lp-res"); if (!q || !res) return;
     const add = () => { $qa(".afp-lp", res).forEach(x => x.remove()); const v = q.value.toLowerCase(); res.insertAdjacentHTML("beforeend", pages().filter(p => titleOf(p).toLowerCase().includes(v)).slice(0, 5).map(p => `<button class="choice afp-lp" data-act="lp-pick" data-k="page" data-v="${esc(p.id)}"><b>${esc(titleOf(p))}</b><span>${esc(IT("page", "Page"))}</span></button>`).join("")); };
-    q.addEventListener("input", () => setTimeout(add, 0)); add(); return r;
-  })(linkTaskPicker);
+    q.addEventListener("input", () => setTimeout(add, 0)); add();
+  });
   if (ACT["lp-pick"]) { const o = ACT["lp-pick"]; ACT["lp-pick"] = function (el) { if (!el || el.dataset.k !== "page") return o.apply(this, arguments); const t = S.tasks[S.openId]; const p = get(el.dataset.v); if (!t || !p) { closeModal(); return; } const n = t.notes || ""; t.notes = n.replace(/\[\[$/, "") + (n.endsWith("[[") || !n ? "" : " ") + pageToken(p); saveTask(t); closeModal(); if (typeof renderDrawer === "function") renderDrawer(); }; }
 
   /* ======================================================================

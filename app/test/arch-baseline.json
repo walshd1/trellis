@@ -1,12 +1,12 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 123,
-    "wrapGlobal": 26,
+    "overrides": 108,
+    "wrapGlobal": 24,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1618,
-    "windowAssign": 170
+    "typeofGuards": 1602,
+    "windowAssign": 168
   },
   "files": {
     "integrations/connectors.js": {
@@ -19,10 +19,10 @@
       "overrides": 1
     },
     "views/view-options.js": {
-      "overrides": 4
+      "overrides": 3
     },
     "tasks/todoist-ticktick-extras.js": {
-      "overrides": 6
+      "overrides": 3
     },
     "tasks/delete-confirm-setting.js": {
       "overrides": 1
@@ -39,9 +39,6 @@
     "review/reflection-card.js": {
       "overrides": 1
     },
-    "tasks/task-menu.js": {
-      "overrides": 2
-    },
     "calendar/subscriptions.js": {
       "overrides": 1
     },
@@ -52,7 +49,7 @@
       "overrides": 3
     },
     "projects/tags.js": {
-      "overrides": 2
+      "overrides": 1
     },
     "calendar/two-way-sync.js": {
       "overrides": 2
@@ -97,10 +94,6 @@
     "projects/single-action-lists.js": {
       "overrides": 3
     },
-    "tasks/task-names.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
-    },
     "tasks/notes-preview.js": {
       "overrides": 1,
       "wrapGlobal": 1
@@ -111,15 +104,11 @@
     "integrations/plugin-api-folders.js": {
       "overrides": 1
     },
-    "tasks/starred-top.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
-    },
     "tasks/tracking-presence.js": {
       "overrides": 1
     },
     "integrations/plugin-commands.js": {
-      "overrides": 3
+      "overrides": 1
     },
     "tasks/attachments-large.js": {
       "overrides": 2
@@ -128,9 +117,6 @@
       "overrides": 2
     },
     "notes/pages.js": {
-      "overrides": 2
-    },
-    "projects/database.js": {
       "overrides": 1
     },
     "ai/ai-writer.js": {
@@ -139,11 +125,8 @@
     "core/render-fixes.js": {
       "overrides": 1
     },
-    "notes/editor-tables.js": {
-      "overrides": 1
-    },
     "tasks/select-mode.js": {
-      "overrides": 2
+      "overrides": 1
     },
     "integrations/plugin-objects.js": {
       "overrides": 1

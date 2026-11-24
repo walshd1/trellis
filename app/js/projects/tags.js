@@ -177,11 +177,11 @@
     const deferred = t => !!t.start && (t.start.length > 10 ? t.start > now : t.start > T);
     return heldOut(areaFiltered(all()).filter(t => isOpen(t) && t.status !== "reference" && t.status !== "someday" && tagHas(t, g) && !deferred(t) && !later.has(t.id) && !(later.deferred && later.deferred.has(t.id))));
   };
-  if (typeof forecastData === "function") forecastData = (orig => function () { // eslint-disable-line no-global-assign
-    const F = orig.apply(this, arguments); const day = F.day;
+  Pipes.add("forecast", F => {
+    const day = F.day;
     F.day = d => { const x = day(d); if (d === F.T && S.settings.forecastTag) { const have = new Set([...x.due, ...x.planned, ...x.defer].map(t => t.id)); x.planned = x.planned.concat(forecastTagged(F.T).filter(t => !have.has(t.id))); } return x; };
     return F;
-  })(forecastData);
+  });
   ACT["ox-forecast-tag"] = el => { S.settings.forecastTag = el.value || ""; saveSettings(); };
   SETTINGS_SECTIONS.push({ id: "ox-forecast", title: () => IT("forecastTag", "Forecast tag"), html: () => {
     const ft = S.settings.forecastTag || "";

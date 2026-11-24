@@ -587,17 +587,17 @@
   window.spvFilterSuggest = acSuggest;
 
   /* ======================================================================
-     7c. Filter-based Kanban buckets (call sites in js/projects/project-pages.js: kbFilterGroups, kbBucketMenuExtra, kanbanMove)
+     7c. Filter-based Kanban buckets (call sites in js/projects/project-pages.js: kbFilterGroups, BUCKET_MENU, kanbanMove)
      ====================================================================== */
   window.kbFilterGroups = (R, v, tasks, compile) => {
     const g = {};
     v.buckets.forEach(b => { g[b.id] = b.filter ? tasks.filter(compile(b.filter, R.o.includeNulls).test).sort(byDefault) : []; });
     return g;
   };
-  window.kbBucketMenuExtra = (R, v, b) => {
+  BUCKET_MENU.push((R, v, b) => {
     const fm = v.bucketMode === "filter";
     return `<div class="pj-sep"></div><button type="button" class="pj-mi" data-act="spv-kb-mode" data-v="${esc(b.id)}">${ic("filter")}${esc(fm ? T("kbManual") : T("kbFilter"))}</button>${fm ? `<form data-form="spv-kb-filter" data-v="${esc(b.id)}" class="pj-limit spv-kbf"><label class="lbl">${esc(T("kbFilterQ"))}<input class="ctl sm mono" name="q" data-spv-fq value="${esc(b.filter || "")}" placeholder="${esc(T("kbFilterPh"))}" aria-label="${esc(T("kbFilterQ"))}" autocomplete="off"></label><button class="btn sm">${esc(T("set"))}</button><span class="pj-err spv-small"></span></form>` : ""}`;
-  };
+  });
   window.kbNoDragNote = () => toast(T("kbNoDrag"));
   function kbOwner(el) {
     const pv = el.closest("[data-pv]"); if (!pv) return null;

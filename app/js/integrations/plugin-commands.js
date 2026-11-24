@@ -61,23 +61,11 @@ t.tasks.completed=function(q){return c("tasks.completed",[q||{}])};t.tasks.archi
   window.OXPLG_BOOT = String(window.OXPLG_BOOT || "") + "\n" + BOOT7;
   // command palette: the running plug-ins' commands, read each time the palette lists its entries (after settings search)
   PALETTE_PROVIDERS.push(Object.assign(() => cmdList().map(c => ({ w7d: true, group: "Commands", label: c.label, hint: IT("palHint", "Plug-in {name}", { name: c.name }), run: () => runCommand(c.pid, c.id, c.context === "task" ? curTaskData() : null) })), { order: 2 }));
-  // task context menu (js/tasks/interact.js → taskMenuExtrasHTML / runTaskMenuExtra, defined in js/tasks/outline.js)
-  if (typeof taskMenuExtrasHTML === "function") {
-    const h0 = taskMenuExtrasHTML;
-    taskMenuExtrasHTML = function (t, mb) { // eslint-disable-line no-global-assign
-      let h = h0.apply(this, arguments) || "";
-      const cs = cmdList().filter(c => c.context === "task");
-      if (cs.length && typeof mb === "function") h += "<hr>" + cs.map(c => mb("w7d-plg", esc(c.label), "bolt", `data-v="${esc(c.pid + "|" + c.id)}" title="${esc(IT("palHint", "Plug-in {name}", { name: c.name }))}"`)).join("");
-      return h;
-    };
-  }
-  if (typeof runTaskMenuExtra === "function") {
-    const r0 = runTaskMenuExtra;
-    runTaskMenuExtra = function (cm, v, ids) { // eslint-disable-line no-global-assign
-      if (cm === "w7d-plg") { const [pid, cid] = String(v || "").split("|"); const t = S.tasks[ids && ids[0]]; runCommand(pid, cid, t ? OrgX.pluginTask(t, S.projects) : null); return true; }
-      return r0.apply(this, arguments);
-    };
-  }
+  // task context menu (TASK_MENU, js/tasks/outline.js; shown by js/tasks/interact.js)
+  TASK_MENU.push({
+    html: (t, mb) => { const cs = cmdList().filter(c => c.context === "task"); return cs.length && typeof mb === "function" ? "<hr>" + cs.map(c => mb("w7d-plg", esc(c.label), "bolt", `data-v="${esc(c.pid + "|" + c.id)}" title="${esc(IT("palHint", "Plug-in {name}", { name: c.name }))}"`)).join("") : ""; },
+    run: (cm, v, ids) => { if (cm === "w7d-plg") { const [pid, cid] = String(v || "").split("|"); const t = S.tasks[ids && ids[0]]; runCommand(pid, cid, t ? OrgX.pluginTask(t, S.projects) : null); return true; } return false; },
+  });
   SETTINGS_SECTIONS.push({ id: "w7d-plgcmd", title: () => IT("cmdTitle", "Plug-in commands"), html: () => {
     const list = cmdList(); const eff = id => (window.UX && UX.effKey ? UX.effKey(id) : "");
     if (!list.length) return `<p class="muted w7d-small">${esc(IT("cmdNone", "No plug-in commands yet. Commands of running plug-ins (your own and shared ones you allowed) appear here, in the command palette (Ctrl+K) and, when a plug-in asks for it, in the task menu."))}</p>`;

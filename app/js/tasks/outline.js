@@ -36,6 +36,7 @@ function subCountHTML(t) {
 }
 /** Render rows for `ts` with subtasks nested under their parents (Engine.nestTasks). `o` = row options or fn(task). */
 function nestedRowsHTML(ts, o) {
+  ts = Pipes.run("rows:nested", ts, o); // reorder before nesting (js/tasks/starred-top.js)
   const rows = Engine.nestTasks(ts, S.tasks, { collapsed: subCollapsed(), hideDone: hideDoneSub() });
   const anyKids = rows.some(r => r.kids);
   return rows.map(r => {
@@ -306,7 +307,15 @@ ACT["ol-detach"] = (el, e) => { e.stopPropagation(); detachOccurrenceAction(S.op
 ROW_META.push(t => (t.recurrence && t.recurrence.paused && isOpen(t) ? `<span title="${esc(OL("repeat.pausedHint", "Repeat paused"))}">${ic("pause")}${esc(OL("repeat.pausedChip", "Paused"))}</span>` : ""));
 
 /* ---------- row context menu extras (js/tasks/interact.js hook) ---------- */
-function taskMenuExtrasHTML(t, mb) {
+/* TASK_MENU: {html(task, mb) → html, run(cm, v, ids) → true when it handled cm}. The items follow the subtask / repeat
+   ones in push order; an action is offered to the entries last pushed first, then to the subtask / repeat actions. */
+const TASK_MENU = [];
+function taskMenuExtrasHTML(t, mb) { return TASK_MENU.reduce((h, e) => { try { return h + (e.html(t, mb) || ""); } catch (x) { console.error(x); return h; } }, olMenuHTML(t, mb)); }
+function runTaskMenuExtra(cm, v, ids) {
+  for (let i = TASK_MENU.length - 1; i >= 0; i--) { let r; try { r = TASK_MENU[i].run(cm, v, ids); } catch (x) { console.error(x); return true; } if (r) return true; }
+  return olMenuRun(cm, v, ids);
+}
+function olMenuHTML(t, mb) {
   if (t.deletedAt) return "";
   let h = "<hr>" + mb("ol-indent", esc(OL("sub.indent", "Make subtask of previous")), "arrowr");
   if (Engine.parentOf(t, S.tasks)) h += mb("ol-outdent", esc(OL("sub.outdent", "Outdent")), "back");
@@ -318,7 +327,7 @@ function taskMenuExtrasHTML(t, mb) {
   } else if (r && r.paused && !liveSuccessor(t)) h += mb("ol-pause", esc(OL("repeat.resume", "Resume repeat")), "play", `data-v="0"`);
   return h;
 }
-function runTaskMenuExtra(cm, v, ids) {
+function olMenuRun(cm, v, ids) {
   const id = ids[0];
   if (cm === "ol-indent") { indentTask(id); return true; }
   if (cm === "ol-outdent") { outdentTask(id); return true; }

@@ -19,8 +19,7 @@
   }
   W.titleHTML = titleHTML;
   const mdTitlesOn = () => S.settings.mdTitles !== false;
-  wrapGlobal("rowHTML", orig => function (t, o) {
-    const h = orig.apply(this, arguments);
+  Pipes.add("row:html", (h, t) => {
     try {
       if (!t || !t.title || !mdTitlesOn()) return h; const md = titleHTML(t.title); if (!md) return h;
       const at = h.indexOf('class="row-title">'); if (at < 0) return h; const raw = esc(t.title); const i = h.indexOf(raw, at); if (i < 0) return h;
