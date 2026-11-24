@@ -336,6 +336,30 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
     ok(r.k && r.route === "page-" + r.k, "slash menu → Sub-page creates a linked sub-page and opens it: " + JSON.stringify(r));
   });
 
+  /* AFP-16: [[page:…]] links inside nested blocks (callout, toggle, columns, a callout inside columns) survive the nested
+     notesMarkdownHTML calls those blocks make, alongside a top-level link in the same note; in the drawer preview too. */
+  await T("AFP-16", async ({ p, ev, ok }) => {
+    const ids = await ev(() => ["Top", "Callout", "Toggle", "Column", "Nested"].map(t => AFP.create({ title: t + " target", body: "x" }).id));
+    const [top, co, tg, col, nest] = ids;
+    const md = `Top link [[page:${top}|a]] here\n\n> [!note] 💡 Heads up\n> see [[page:${co}|b]]\n\n<details><summary>More</summary>\n\nHidden [[page:${tg}|c]]\n\n</details>\n\n:::columns\n:::column\nLeft [[page:${col}|d]]\n:::column\n> [!tip] Inner\n> deep [[page:${nest}|e]]\n:::\n:::\n\nAfter`;
+    const at = (sel, id) => `${sel} a.afp-mention[data-route="page-${id}"]`;
+    const qs = [at(":scope > p", top), at(".afe-callout .afe-co-body", co), at(".afe-toggle .afe-tg-body", tg), at(".afe-cols .afe-col", col), at(".afe-cols .afe-col .afe-callout .afe-co-body", nest)];
+    const check = async (label, mode) => {
+      const r = await ev(([md, qs, mode]) => {
+        const html = mode === "fn" ? notesMarkdownHTML(md) : (document.getElementById("d-notes-preview") || {}).innerHTML || "";
+        const d = document.createElement("div"); d.innerHTML = html;
+        return { qs: qs.map(q => !!d.querySelector(q)), n: d.querySelectorAll("a.afp-mention").length, html };
+      }, [md, qs, mode]);
+      ["top-level", "callout", "toggle", "columns", "callout inside columns"].forEach((w, i) => ok(r.qs[i], `${label}: the ${w} page link renders` + (r.qs[i] ? "" : " in " + r.html)));
+      ok(r.n === 5 && !/AFPLINK/.test(r.html), `${label}: five links and no leftover placeholders (${r.n})`);
+    };
+    await check("notesMarkdownHTML", "fn");
+    const t = await ev(md => createTask({ title: "Nested links", status: "next", notes: md }).id, md);
+    await ev(t => { openDrawer(t); (S.ui.notesMode = S.ui.notesMode || {})[t] = "preview"; renderDrawer(); }, t);
+    await p.waitForSelector("#d-notes-preview a.afp-mention", { timeout: 5000 });
+    await check("drawer preview", "drawer");
+  });
+
   /* AFP-14: layout at 400 px in light and dark: no horizontal page scroll on a page with a cover, an outline and a linked view. */
   for (const scheme of ["light", "dark"]) {
     await T("AFP-14-" + scheme, async ({ p, ev, ok, wait, go }) => {

@@ -746,10 +746,16 @@ const AppflowyPages = (() => {
   ACT["afp-task-page"] = (el, e, c) => { if (typeof closeDrawer === "function") closeDrawer(); go2("taskpage-" + c.id); };
   ACT["afp-tfav"] = (el, e, c) => { const t = S.tasks[c.id]; if (!t) return; t.pageFav = !t.pageFav; if (!t.pageFav) delete t.pageFav; saveTask(t); };
   // Notes previews: [[page:id|Title]] becomes an in-app link (struck through when the page is gone).
+  // Each call's placeholders carry that call's own number: a callout, toggle or column body is rendered by a nested
+  // notesMarkdownHTML call (js/notes/editor.js previewWrap), which runs this layer again on text still holding the outer
+  // call's placeholders; it must leave those alone, not swap them for its own (empty) token list.
+  let mdCall = 0;
   MD_LAYERS.push((src, inner) => {
-    const toks = []; const s = String(src || "").replace(MENTION_RE, (m, id, l) => { toks.push({ id, l }); return `AFPLINK${toks.length - 1}X`; });
+    const c = mdCall = (mdCall + 1) % 1e9;
+    const toks = []; const s = String(src || "").replace(MENTION_RE, (m, id, l) => { toks.push({ id, l }); return `AFPLINK${c}N${toks.length - 1}X`; });
+    if (!toks.length) return inner(s);
     let h = inner(s);
-    h = h.replace(/AFPLINK(\d+)X/g, (m, i) => { const t = toks[+i]; if (!t) return ""; const p = get(t.id); const label = esc(p ? titleOf(p) : t.l || IT("missing", "Missing page")); return p && !p.deletedAt ? `<a href="#" class="md-link afp-mention" data-act="nav" data-route="page-${esc(t.id)}">${label}</a>` : `<span class="md-link gone afp-mention gone">${label}</span>`; });
+    h = h.replace(new RegExp(`AFPLINK${c}N(\\d+)X`, "g"), (m, i) => { const t = toks[+i]; if (!t) return ""; const p = get(t.id); const label = esc(p ? titleOf(p) : t.l || IT("missing", "Missing page")); return p && !p.deletedAt ? `<a href="#" class="md-link afp-mention" data-act="nav" data-route="page-${esc(t.id)}">${label}</a>` : `<span class="md-link gone afp-mention gone">${label}</span>`; });
     return h;
   });
   // "Link a task" in the task drawer also lists pages.
