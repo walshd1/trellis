@@ -62,10 +62,10 @@ const TWH = (() => {
   const plgHooks = new Map(); // plug-in id → Set of events
   const waiting = new Map(); // request id → {id, ev, plugin, at, timer}
   let seqN = 0;
-  globalThis.OXPLG_BOOT = String(globalThis.OXPLG_BOOT || "") + "\n" + `(function(){var T=window.trellis;if(!T)return;var H={};function reg(ev,f){(H[ev]=H[ev]||[]).push(f);parent.postMessage({oxCall:"hooks.register",id:0,args:[ev]},"*");}
+  PLUGIN_BOOT.push(`(function(){var T=window.trellis;if(!T)return;var H={};function reg(ev,f){(H[ev]=H[ev]||[]).push(f);parent.postMessage({oxCall:"hooks.register",id:0,args:[ev]},"*");}
 T.on("hook:call",function(d){var out=null;(H[d.ev]||[]).forEach(function(f){if(out&&(out===false||out.reject))return;try{var r=d.ev==="beforeAdd"?f(out&&typeof out==="object"?out:d.task):f(d.old,out&&typeof out==="object"?out:d.task);if(r===false||(r&&typeof r==="object"))out=r;}catch(e){}});parent.postMessage({oxCall:"hooks.answer",id:0,args:[d.req,out]},"*");});
 T.on("hook:event",function(d){(H[d.ev]||[]).forEach(function(f){try{f()}catch(e){}});});
-T.hooks={beforeAdd:function(f){reg("beforeAdd",f)},beforeModify:function(f){reg("beforeModify",f)},onLaunch:function(f){reg("launch",f)},onExit:function(f){reg("exit",f)}};})();`;
+T.hooks={beforeAdd:function(f){reg("beforeAdd",f)},beforeModify:function(f){reg("beforeModify",f)},onLaunch:function(f){reg("launch",f)},onExit:function(f){reg("exit",f)}};})();`);
   if (PLG && PLG.API) {
     const pluginOf = r => Object.keys(PLG.running).find(k => PLG.running[k] === r);
     Object.assign(PLG.API, {

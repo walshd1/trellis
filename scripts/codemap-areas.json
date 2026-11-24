@@ -834,7 +834,7 @@
   "js/projects/project-views.js": {
    "area": "projects",
    "to": "js/projects/project-views.js",
-   "note": "From js/views-extra.js (step 3), at its slot in section order. Its openModal wrap calls VX._h.mountBuilder (js/views/filter-builder.js, loaded after it) when the dialog opens."
+   "note": "From js/views-extra.js (step 3), at its slot in section order. Its MODAL_AFTER entry (step 5; it wrapped openModal) calls VX._h.mountBuilder (js/views/filter-builder.js, loaded after it) when the filter dialog opens; its Pipes \"modal:html\" stage adds Calendar to the views list."
   },
   "js/tasks/row-order.js": {
    "area": "tasks",
@@ -1128,7 +1128,7 @@
   "js/integrations/plugins-api.js": {
    "area": "integrations",
    "to": "js/integrations/plugins-api.js",
-   "note": "From js/wave5-big.js (step 3), at its slot in section order. Stays at wave5-big.js's slot (the plan's move to wave7-data.js's slot needed checks on OXPLG_BOOT and the SETTINGS_SECTIONS order; js/integrations/plugin-api-folders.js and plugin-commands.js, which build on it, load later)."
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. Stays at wave5-big.js's slot (the plan's move to wave7-data.js's slot needed checks on the plug-in boot code (PLUGIN_BOOT since step 5) and the SETTINGS_SECTIONS order; js/integrations/plugin-api-folders.js and plugin-commands.js, which build on it, load later)."
   },
   "js/integrations/obsidian-vault.js": {
    "area": "integrations",
@@ -1178,7 +1178,7 @@
   "js/projects/single-action-lists.js": {
    "area": "projects",
    "to": "js/projects/single-action-lists.js",
-   "note": "From js/wave5-data.js (step 3), at its slot in section order. Wraps openModal; adds a NEXT_ACTION_SKIP predicate and the paste URL_ACTIONS entry (step 5); ACT form:pj-project."
+   "note": "From js/wave5-data.js (step 3), at its slot in section order. Adds a MODAL_AFTER entry (after js/projects/project-completion.js's, whose box it goes before), a NEXT_ACTION_SKIP predicate and the paste URL_ACTIONS entry (step 5); ACT form:pj-project."
   },
   "js/views/karma-and-filter-colors.js": {
    "area": "views",
@@ -1253,7 +1253,7 @@
   "js/integrations/plugin-api-folders.js": {
    "area": "integrations",
    "to": "js/integrations/plugin-api-folders.js",
-   "note": "From js/wave6-data.js (step 3), at its slot in section order. Stays at wave6-data.js's slot (the plan's integrations/plugins-api.js loads at #89): it appends to OXPLG_BOOT in order."
+   "note": "From js/wave6-data.js (step 3), at its slot in section order. Stays at wave6-data.js's slot (the plan's integrations/plugins-api.js loads at #89): its PLUGIN_BOOT part (step 5; it appended to OXPLG_BOOT) comes after plugins-api.js's, in load order."
   },
   "js/sync/http-banner.js": {
    "area": "sync",
@@ -1502,7 +1502,7 @@
   "js/tasks/select-mode.js": {
    "area": "tasks",
    "to": "js/tasks/select-mode.js",
-   "note": "From js/wave9-ui.js (step 3). Stays at wave9-ui.js's slot (the plan's tasks/multi-select.js loads at #72): it wraps go, ACT.open and ACT['bulk-clear'] and pushes AFTER, BULK_AFTER (step 5; it wrapped renderBulkBar) and a window keydown listener, whose order would change."
+   "note": "From js/wave9-ui.js (step 3). Stays at wave9-ui.js's slot (the plan's tasks/multi-select.js loads at #72): it listens to Hooks \"route:change\" (step 5; it wrapped go), wraps ACT.open and ACT['bulk-clear'] and pushes AFTER, BULK_AFTER (step 5; it wrapped renderBulkBar) and a window keydown listener, whose order would change."
   },
   "js/tasks/quick-add-paste.js": {
    "area": "tasks",

@@ -15,6 +15,9 @@ const BUCKET_MENU = []; // fns(R, view, bucket) → html added to a kanban colum
 const DROP_TARGETS = []; // {routes, drop(ts, route)}: sidebar drops (CONTRACT.md section 5)
 const NEXT_ACTION_SKIP = []; // fns(project) → true: no next-action prompt
 const URL_ACTIONS = []; // {action, run(params)}: trellis:// actions
+const MODAL_AFTER = []; // fns(html) after openModal shows a dialog (Pipes "modal:html" first)
+const PLUGIN_BOOT = []; // code run in every plug-in frame before its own, joined by \n (js/integrations/plugins.js)
+const SOURCE_LABELS = []; // fns() → {type: label}: issue sources in Add source (js/integrations/task-sources.js)
 const HELP_SECTIONS = []; // fns() run in push order once helpModal (js/core/main.js) has opened the keyboard sheet: add sections to it
 /* Command palette entries: fns() → [{group, label (string | () => string; a throw hides the entry), hint?, run}], called
    every time the palette reads them, by {order} then push order. PAL_EXTRA is their read-only concatenation. */

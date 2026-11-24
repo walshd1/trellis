@@ -58,7 +58,7 @@
 var t=window.trellis;var oc=t.command;t.command=function(id,label,fn,o){var r=oc(id,label,fn);if(o&&typeof o==="object")c("command.options",[String(id),{context:String(o.context||"")}]);return r;};
 t.view={sort:function(k){return c("view.sort",[String(k)])}};t.app={today:function(){return c("app.today",[])}};
 t.tasks.completed=function(q){return c("tasks.completed",[q||{}])};t.tasks.archive=function(ids){return c("tasks.archive",[ids])};})();`;
-  window.OXPLG_BOOT = String(window.OXPLG_BOOT || "") + "\n" + BOOT7;
+  PLUGIN_BOOT.push(BOOT7);
   // command palette: the running plug-ins' commands, read each time the palette lists its entries (after settings search)
   PALETTE_PROVIDERS.push(Object.assign(() => cmdList().map(c => ({ w7d: true, group: "Commands", label: c.label, hint: IT("palHint", "Plug-in {name}", { name: c.name }), run: () => runCommand(c.pid, c.id, c.context === "task" ? curTaskData() : null) })), { order: 2 }));
   // task context menu (TASK_MENU, js/tasks/outline.js; shown by js/tasks/interact.js)

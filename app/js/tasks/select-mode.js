@@ -19,7 +19,7 @@
   ACT["w9u-sel-all"] = () => { $all("#viewBody .row[data-id]").forEach(r => S.sel.add(r.dataset.id)); render(); };
   const oOpen = ACT.open; ACT.open = function (el, e, c) { if (selOn() && c && c.task) { togglePick(c.id); return; } return oOpen.apply(this, arguments); };
   const oClear = ACT["bulk-clear"]; if (oClear) ACT["bulk-clear"] = function () { S.ui.w9uSel = false; return oClear.apply(this, arguments); };
-  if (typeof go === "function") go = (orig => { const f = function (route) { if (route !== S.route) S.ui.w9uSel = false; return orig.apply(this, arguments); }; f.w9u = true; return f; })(go); // eslint-disable-line no-global-assign
+  Hooks.on("route:change", ({ to }) => { if (to !== S.route) S.ui.w9uSel = false; }, -10);
   window.addEventListener("keydown", e => { if (e.key === "Escape" && selOn() && !(S.sel && S.sel.size) && $1("#modalWrap") && $1("#modalWrap").hidden && !S.openId) { e.preventDefault(); setSel(false); } });
   if (typeof AFTER !== "undefined") AFTER.push(() => {
     const acts = $1("#viewHead .vh-actions"); const rows = $all("#viewBody .row[data-id]");

@@ -486,7 +486,6 @@
     g.font = "500 28px system-ui, sans-serif"; g.fillStyle = v("--muted", "#5B6860"); g.fillText("Trellis", 80, 1030);
     return new Promise(res => c.toBlob(b => res(b), "image/png"));
   }
-  window.reflectionCard = reflectionCard;
   ACT["rv-share-card"] = async () => {
     const blob = await reflectionCard(); if (!blob) { toast(MGX("cardFail", "Couldn't draw the card in this browser.")); return; }
     const file = new File([blob], `reflection-${today()}.png`, { type: "image/png" });

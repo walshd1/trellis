@@ -1,4 +1,4 @@
-/* OmniFocus plug-in API: folders, tag hierarchy, perspective rules (OXPLG_BOOT; prefix w6d). */
+/* OmniFocus plug-in API: folders, tag hierarchy, perspective rules (PLUGIN_BOOT; prefix w6d). */
 "use strict";
 (() => {
   if (!window.W6D) return;
@@ -80,5 +80,5 @@
 var t=window.trellis;t.folders={list:function(){return c("folders.list",[])},add:function(f){return c("folders.add",[f])},update:function(id,f){return c("folders.update",[id,f])},move:function(pid,fid){return c("folders.move",[pid,fid==null?null:fid])}};
 t.tags=t.tags||{};t.tags.tree=function(){return c("tags.tree",[])};t.tags.setParent=function(a,b){return c("tags.setParent",[a,b==null?null:b])};
 t.perspectives=t.perspectives||{};t.perspectives.rules=function(id){return c("perspectives.rules",[id])};t.perspectives.update=function(id,f){return c("perspectives.update",[id,f])};t.perspectives.remove=function(id){return c("perspectives.remove",[id])};})();`;
-  window.OXPLG_BOOT = String(window.OXPLG_BOOT || "") + "\n" + BOOT6;
+  PLUGIN_BOOT.push(BOOT6);
 })();

@@ -65,7 +65,7 @@
     } catch (e) { /* tried again on the next settings change or start */ }
   }
   W.pushPrefs = pushPrefs; W.pushPrefsSync = pushPrefsSync;
-  if (typeof window.saveSettings === "function") { const prevSave = window.saveSettings; window.saveSettings = function () { const r = prevSave.apply(this, arguments); clearTimeout(W.prefsTimer); W.prefsTimer = setTimeout(pushPrefsSync, 1500); return r; }; }
+  Hooks.on("settings:saved", () => { clearTimeout(W.prefsTimer); W.prefsTimer = setTimeout(pushPrefsSync, 1500); });
   setTimeout(pushPrefsSync, 5000);
   async function pushLoad() { try { const v = await api("GET", "/v1/push"); W.push.subs = v.subscriptions || []; W.push.key = v.publicKey; } catch (e) { W.push.subs = null; W.push.err = errMsg(e); } refresh(); }
   async function pushSubscribe() {

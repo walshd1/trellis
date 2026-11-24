@@ -330,7 +330,7 @@ const openGap = async (p, ev, id) => {
 
   /* W12U-11 (SP-D07): ClickUp, Trello and Nextcloud Deck in Settings → Integrations; a web page runs them on the sync server. */
   await T("W12U-11", async ({ p, ev, ok, wait, go }) => {
-    const r = await ev(() => ({ have: W12U.providers.slice(), labels: Object.keys(window.GX_SRC_LABELS()), server: W12U.SERVER_ONLY }));
+    const r = await ev(() => ({ have: W12U.providers.slice(), labels: Object.keys(Object.assign({}, ...SOURCE_LABELS.map(f => f()))), server: W12U.SERVER_ONLY }));
     ok(["clickup", "trello", "deck"].every(k => r.have.includes(k) && r.labels.includes(k)), "the three providers are registered and listed: " + r.have.join());
     await go("settings/integrations"); await wait(400);
     const opts = await ev(() => [...document.querySelectorAll('form[data-form="gx-src-add"] select[name=type] option')].map(o => o.value + ":" + o.textContent));

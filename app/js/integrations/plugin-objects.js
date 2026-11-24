@@ -1,4 +1,4 @@
-/* Plug-in object model and limits (OXPLG_BOOT additions; W9D: merged test hook; prefix w9d). */
+/* Plug-in object model and limits (PLUGIN_BOOT additions; W9D: merged test hook; prefix w9d). */
 "use strict";
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
@@ -250,7 +250,7 @@
   }
   const BOOT9 = `(function(){var n=0,p={};addEventListener("message",function(e){if(e.source!==parent)return;var d=e.data||{};if(d.oxReply&&p[d.oxReply]){var q=p[d.oxReply];delete p[d.oxReply];d.error?q.j(new Error(d.error)):q.r(d.result);}});function c(m,a){return new Promise(function(r,j){var id="w9"+(++n);p[id]={r:r,j:j};parent.postMessage({oxCall:m,id:id,args:a},"*");});}
 var t=window.trellis;t.tasks.addMany=function(l){return c("tasks.addMany",[l])};t.tasks.updateMany=function(l){return c("tasks.updateMany",[l])};t.tasks.page=function(q,o){return c("tasks.page",[q||"",o||{}])};t.limits=function(){return c("limits",[])};})();`;
-  window.OXPLG_BOOT = String(window.OXPLG_BOOT || "") + "\n" + BOOT9;
+  PLUGIN_BOOT.push(BOOT9);
   W._h = { META, refresh, say, msgHTML, $q, DATE_RE, TIME_RE, deviceId, deviceName, live, sec, swHTML }; // shared with the other w9d files
 
   addStyle(`.w9d-small{font-size:12px}.w9d-msg{margin-top:6px}`);

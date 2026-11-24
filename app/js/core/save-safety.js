@@ -29,12 +29,9 @@
     SV.failing = true; showBanner();
   }
   W.saveState = SV;
-  if (typeof toast === "function" && !toast.w10u) {
-    toast = (orig => { const f = function (msg) { // eslint-disable-line no-global-assign
-      if (typeof msg === "string" && (msg === txk("toast.saveFailed") || msg === txk("toast.saveQuota"))) { saveFailed(msg === txk("toast.saveQuota")); return; }
-      return orig.apply(this, arguments);
-    }; f.w10u = true; return f; })(toast);
-  }
+  Hooks.on("toast:show", ({ msg }) => { // a throw is logged and still shows no toast
+    if (typeof msg === "string" && (msg === txk("toast.saveFailed") || msg === txk("toast.saveQuota"))) { try { saveFailed(msg === txk("toast.saveQuota")); } catch (e) { console.error(e); } return false; }
+  });
   const curStore = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.current) || null;
   function retrySave(silent) {
     if (SV.busy) return Promise.resolve(false);

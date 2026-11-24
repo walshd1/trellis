@@ -7,7 +7,7 @@
   /* ---------------- Task sources: GitHub / GitLab / Microsoft 365 (SP-D07, MS To Do 47 / 12 / 48) ---------------- */
   const srcList = () => META().get("gxSources", []) || [];
   const srcSave = l => META().set("gxSources", l);
-  const SRC_LABEL = () => Object.assign({ github: IT("srcGithub", "GitHub issues assigned to me"), gitlab: IT("srcGitlab", "GitLab issues assigned to me"), mstodo: IT("srcTodo", "Microsoft To Do"), outlookMail: IT("srcMail", "Flagged email (Outlook)"), planner: IT("srcPlanner", "Microsoft Planner") }, typeof window.GX_SRC_LABELS === "function" ? window.GX_SRC_LABELS() : {}); // + Gitea / Redmine (js/integrations/issue-sources.js)
+  const SRC_LABEL = () => Object.assign({ github: IT("srcGithub", "GitHub issues assigned to me"), gitlab: IT("srcGitlab", "GitLab issues assigned to me"), mstodo: IT("srcTodo", "Microsoft To Do"), outlookMail: IT("srcMail", "Flagged email (Outlook)"), planner: IT("srcPlanner", "Microsoft Planner") }, ...SOURCE_LABELS.map(f => f())); // + SOURCE_LABELS in push order: Gitea / Redmine (js/integrations/issue-sources.js), trackers
   function srcProject(src, def) {
     const name = src.projectName || def.label;
     const ex = liveProjects().find(p => String(p.name).toLowerCase() === name.toLowerCase());

@@ -2,7 +2,7 @@
 "use strict";
 /* ---------- modal ---------- */
 const mw = $("#modalWrap");
-function openModal(html) { mw.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`; mw.hidden = false; const f = mw.querySelector("input:not([type=hidden]),textarea,select,button.choice"); if (f) f.focus(); }
+function openModal(html) { html = Pipes.run("modal:html", html); mw.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`; mw.hidden = false; const f = mw.querySelector("input:not([type=hidden]),textarea,select,button.choice"); if (f) f.focus(); MODAL_AFTER.forEach(fn => { try { fn(html); } catch (e) { console.error(e); } }); }
 function closeModal() { mw.hidden = true; mw.innerHTML = ""; if (typeof onModalClose === "function") onModalClose(); }
 /* a dialog marked data-modal-lock (an import applying: red team R12-01) is not dismissed by Escape, Ctrl+G or a click
    outside it; its own buttons close it */
@@ -10,11 +10,14 @@ const modalLocked = () => !mw.hidden && !!mw.querySelector("[data-modal-lock]");
 mw.addEventListener("click", e => { if (e.target === mw && !modalLocked()) closeModal(); });
 
 /* ---------- routing ---------- */
+/* Hooks "route:change" / "route:changed" {from, to}: first / last thing (CONTRACT.md section 5) */
 function go(route) {
+  const c = { from: S.route, to: route }; Hooks.emit("route:change", c);
   if ((S.route === "trash") !== (route === "trash")) S.sel.clear(); // Trash selections never leak into live lists (and back)
   S.route = route; S.search = ""; $("#search").value = ""; S.kb = -1; S.ui.fpop = null; S.ui.ltbOpen = null;
   if (location.hash.slice(1) !== route) location.hash = route;
   setNavOpen(false); headKey = null; render(); $("#scroll").scrollTop = 0;
+  Hooks.emit("route:changed", c);
 }
 /** Sidebar as a slide-in drawer (tablet) or bottom sheet (phone, opened from the tab bar's More). */
 function setNavOpen(on) {

@@ -79,15 +79,8 @@
   });
   ROW_META.push(t => (t.note ? `<span class="vx-notechip">${ic("note")}${esc(VT("note", "Note"))}</span>` : "") + (t.pinned && isOpen(t) ? `<span class="vx-pinchip" title="${esc(VT("pinned", "Pinned"))}">${icn("pin")}</span>` : ""));
   // Views manager: offer Calendar as a view type
-  if (typeof openModal === "function") {
-    const oOM = openModal;
-    openModal = function (html) {
-      if (typeof html === "string" && /pj-addview/.test(html) && !/value="calendar"/.test(html)) html = html.replace(/(<select class="ctl" name="kind"[^>]*>[\s\S]*?)(<\/select>)/, `$1<option value="calendar">${esc(VT("calendar", "Calendar"))}</option>$2`);
-      const r = oOM.call(this, html);
-      if (typeof html === "string" && /data-form="pj-filter"/.test(html)) { try { W._h.mountBuilder(); } catch (e) { console.error(e); } }
-      return r;
-    };
-  }
+  Pipes.add("modal:html", html => (typeof html === "string" && /pj-addview/.test(html) && !/value="calendar"/.test(html) ? html.replace(/(<select class="ctl" name="kind"[^>]*>[\s\S]*?)(<\/select>)/, `$1<option value="calendar">${esc(VT("calendar", "Calendar"))}</option>$2`) : html));
+  MODAL_AFTER.push(html => { if (typeof html === "string" && /data-form="pj-filter"/.test(html)) { try { W._h.mountBuilder(); } catch (e) { console.error(e); } } });
   Object.assign(W._h, { toNote, toTask });
 
   addStyle(`

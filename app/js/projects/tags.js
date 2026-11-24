@@ -143,8 +143,7 @@
     $$("#viewBody .row.tb-hide[data-id]").forEach(r => { const t = S.tasks[r.dataset.id]; if (t && effectiveTags(t).has(sel)) { r.classList.remove("tb-hide"); const g = r.closest(".group"); if (g) g.classList.remove("tb-hide"); } });
   });
   // Areas: Tags field in the area dialog (Things)
-  if (typeof openModal === "function") openModal = (orig => function (html) { // eslint-disable-line no-global-assign
-    const r = orig.apply(this, arguments);
+  MODAL_AFTER.push(() => {
     try {
       const f = document.querySelector('#modalWrap form[data-form="pj-area"]');
       if (f && !f.querySelector('[name="oxtags"]')) {
@@ -155,8 +154,7 @@
         if (a && multi()) f.querySelector(".row-btns").insertAdjacentHTML("beforebegin", moveSelHTML("area", a.id, wsOf(a)));
       }
     } catch (e) { console.error(e); }
-    return r;
-  })(openModal);
+  });
   const parseTagList = s => [...new Set(String(s || "").split(/[\s,]+/).map(x => x.trim().replace(/^[#+]/, "").toLowerCase()).filter(Boolean))].slice(0, 30);
   if (ACT["form:pj-area"]) ACT["form:pj-area"] = (orig => function (form) {
     const tags = form.oxtags ? parseTagList(form.oxtags.value) : null; const id = form.dataset.id; const before = new Set((S.settings.areas || []).map(a => a.id));

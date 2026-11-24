@@ -43,10 +43,7 @@
     setTimeout(check, 0); requestAnimationFrame(() => setTimeout(check, 0));
   });
   // Navigating in code while the caret is in a page editor (AppFlowy bug 8): blur first, so the body is not held back as "typing".
-  if (typeof go === "function" && !go.w9u) {
-    go = (orig => { const f = function (route) { // eslint-disable-line no-global-assign
-      try { const ae = document.activeElement; const vb = document.getElementById("viewBody"); if (route !== S.route && ae && ae !== document.body && vb && vb.contains(ae) && ae.blur) ae.blur(); } catch (e) {}
-      return orig.apply(this, arguments);
-    }; f.w9u = true; return f; })(go);
-  }
+  Hooks.on("route:change", ({ to }) => {
+    try { const ae = document.activeElement; const vb = document.getElementById("viewBody"); if (to !== S.route && ae && ae !== document.body && vb && vb.contains(ae) && ae.blur) ae.blur(); } catch (e) {}
+  }); // last of the route:change listeners (js/tasks/select-mode.js -10, js/tasks/multi-select.js -20 run first)
 })();

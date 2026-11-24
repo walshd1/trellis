@@ -1,28 +1,19 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 49,
+    "overrides": 36,
     "wrapGlobal": 14,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1557,
-    "windowAssign": 157
+    "typeofGuards": 1546,
+    "windowAssign": 149
   },
   "files": {
     "plane/plane.js": {
       "overrides": 1
     },
-    "projects/project-completion.js": {
-      "overrides": 1
-    },
-    "review/reflection-card.js": {
-      "overrides": 1
-    },
     "projects/workspaces.js": {
       "overrides": 3
-    },
-    "projects/tags.js": {
-      "overrides": 1
     },
     "calendar/two-way-sync.js": {
       "overrides": 1
@@ -43,39 +34,9 @@
       "overrides": 1,
       "wrapGlobal": 1
     },
-    "projects/single-action-lists.js": {
-      "overrides": 1
-    },
-    "integrations/plugin-api-folders.js": {
-      "overrides": 1
-    },
-    "integrations/plugin-commands.js": {
-      "overrides": 1
-    },
-    "core/render-fixes.js": {
-      "overrides": 1
-    },
-    "tasks/select-mode.js": {
-      "overrides": 1
-    },
-    "integrations/plugin-objects.js": {
-      "overrides": 1
-    },
-    "core/save-safety.js": {
-      "overrides": 1
-    },
-    "tasks/multi-select.js": {
-      "overrides": 1
-    },
     "sync/live-push.js": {
       "overrides": 1,
       "wrapGlobal": 1
-    },
-    "platform/web-push-settings.js": {
-      "overrides": 1
-    },
-    "integrations/tracker-sources.js": {
-      "overrides": 1
     },
     "core/render-perf.js": {
       "overrides": 20,

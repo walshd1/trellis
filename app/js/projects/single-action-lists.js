@@ -14,21 +14,16 @@
     Engine.projectHasNextAction = function (p, tasks) { return !!(p && p.singleActions) || o.apply(this, arguments); }; // never stalled
   }
   NEXT_ACTION_SKIP.push(p => !!(p && p.singleActions));
-  if (typeof openModal === "function") {
-    const o = openModal;
-    openModal = function () { // eslint-disable-line no-global-assign
-      const r = o.apply(this, arguments);
-      try {
-        const f = $1('#modalWrap form[data-form="pj-project"]');
-        if (f && !f.querySelector('[name="w5dSingle"]')) {
-          const p = S.projects[f.dataset.id];
-          const html = `<label class="pj-check w5d-single"><input type="checkbox" name="w5dSingle" ${p && p.singleActions ? "checked" : ""}> ${esc(W5("single", "Single-action list (loose tasks: never stalled, no next-action prompt)"))}</label>`;
-          const at = f.querySelector(".fd-auto") || f.querySelector(".pj-check") || f.querySelector(".row-btns"); if (at) at.insertAdjacentHTML("beforebegin", html);
-        }
-      } catch (e) { /* not the project editor */ }
-      return r;
-    };
-  }
+  MODAL_AFTER.push(() => { // after js/projects/project-completion.js's box (pushed earlier): this one goes before it
+    try {
+      const f = $1('#modalWrap form[data-form="pj-project"]');
+      if (f && !f.querySelector('[name="w5dSingle"]')) {
+        const p = S.projects[f.dataset.id];
+        const html = `<label class="pj-check w5d-single"><input type="checkbox" name="w5dSingle" ${p && p.singleActions ? "checked" : ""}> ${esc(W5("single", "Single-action list (loose tasks: never stalled, no next-action prompt)"))}</label>`;
+        const at = f.querySelector(".fd-auto") || f.querySelector(".pj-check") || f.querySelector(".row-btns"); if (at) at.insertAdjacentHTML("beforebegin", html);
+      }
+    } catch (e) { /* not the project editor */ }
+  });
   if (ACT["form:pj-project"]) {
     const o = ACT["form:pj-project"];
     ACT["form:pj-project"] = function (form) {

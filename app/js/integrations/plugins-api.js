@@ -52,7 +52,7 @@ var t=window.trellis;t.projects.add=function(f){return c("projects.add",[f])};t.
 t.tags={list:function(){return c("tags.list",[])},rename:function(a,b){return c("tags.rename",[a,b])}};
 t.perspectives={list:function(){return c("perspectives.list",[])},add:function(f){return c("perspectives.add",[f])},open:function(id){return c("perspectives.open",[id])},tasks:function(id){return c("perspectives.tasks",[id])}};
 t.ui={alert:function(a,b){return c("ui.alert",[a,b])},confirm:function(a,b){return c("ui.confirm",[a,b])},prompt:function(a,b,d){return c("ui.prompt",[a,b,d])},form:function(s){return c("ui.form",[s])}};})();`;
-  window.OXPLG_BOOT = BOOTX;
+  PLUGIN_BOOT.push(BOOTX);
   const ui = () => (S.ui.w5b = S.ui.w5b || {});
   const PSTAT = ["active", "waiting", "someday", "archived"];
   const colorOk = c => typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c);

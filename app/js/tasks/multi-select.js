@@ -8,9 +8,8 @@
      ====================================================================== */
   let lastRoute = S.route;
   const dropSel = () => { if (S.sel && S.sel.size) { S.sel.clear(); if (typeof renderBulkBar === "function") try { renderBulkBar(); } catch (e) {} } };
-  if (typeof go === "function" && !go.w10u) {
-    go = (orig => { const f = function (route) { if (route !== S.route) { dropSel(); S.ui.w9uSel = false; } const r = orig.apply(this, arguments); lastRoute = S.route; return r; }; f.w10u = true; return f; })(go); // eslint-disable-line no-global-assign
-  }
+  Hooks.on("route:change", ({ to }) => { if (to !== S.route) { dropSel(); S.ui.w9uSel = false; } }, -20);
+  Hooks.on("route:changed", () => { lastRoute = S.route; });
   if (typeof AFTER !== "undefined") AFTER.push(() => { if (S.route !== lastRoute) { lastRoute = S.route; dropSel(); } }); // hash changes, back button
 
   /* ======================================================================
