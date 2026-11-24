@@ -41,7 +41,7 @@
     if (!(t.gxCal || GX.cal.eligible(t, c, S.projects))) return;
     clearTimeout(calTimer); calTimer = setTimeout(() => calSyncNow(false), W.calDebounceMs || 20000);
   }
-  if (typeof saveTask === "function") saveTask = (orig => function (t) { const r = orig.apply(this, arguments); try { calEdited(t); } catch (e) {} return r; })(saveTask); // eslint-disable-line no-global-assign
+  Hooks.on("task:saved", ({ t }) => { try { calEdited(t); } catch (e) {} });
   setInterval(() => { const c = calCfg(); if (c.on && c.auto && c.consent && !document.hidden && Date.now() - (c.lastRun || 0) >= 15 * 60000) calSyncNow(false); }, 60000);
   function calHTML() {
     const c = calCfg(); const r = c.lastResult;

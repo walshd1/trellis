@@ -162,7 +162,7 @@ const pxAutoOk = () => { const cfg = pxSyncCfg(); return cfg.auto && cfg.provide
 document.addEventListener("visibilitychange", () => { if (!document.hidden && pxAutoOk() && Date.now() - (pxSyncCfg().lastSyncAt || 0) >= 30000) pxRunSync(false); });
 let pxEditTimer = null;
 function pxEdited() { if (!pxAutoOk() || (typeof window !== "undefined" && window.TRELLIS_PLATFORM)) return; clearTimeout(pxEditTimer); pxEditTimer = setTimeout(() => { if (pxAutoOk() && !document.hidden) pxRunSync(false); }, 30000); }
-if (typeof saveTask === "function") saveTask = (orig => function () { const r = orig.apply(this, arguments); try { pxEdited(); } catch (e) {} return r; })(saveTask);
+Hooks.on("task:saved", () => { try { pxEdited(); } catch (e) {} });
 /* Diagnostics (Mindwtr Settings → About → logs): a plain-text summary to paste into a bug report. No task content. */
 function pxDiagnostics() {
   const b = window.TRELLIS_BUILD || {}; const cfg = pxSyncCfg(); const enc = typeof SyncEnc !== "undefined" ? SyncEnc.state() : {};

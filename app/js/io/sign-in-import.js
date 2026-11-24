@@ -13,7 +13,7 @@
 
 (function () {
   const W = globalThis.W5BUI; if (!W) return; // Node
-  const { $1, IT, META, apps, banner, bgAdopt, decorateComments, directNet, fixTitle, msgHTML, net, plgWatch, renderPicker, say, ui, wrapGlobal, wsWatch } = W._h;
+  const { $1, IT, META, apps, banner, bgAdopt, decorateComments, directNet, fixTitle, msgHTML, net, plgWatch, renderPicker, say, ui, wsWatch } = W._h;
   /* 9. Trello and Microsoft To Do import by signing in (VK-S05). Apps and the installed web app reach the services
      directly; the claude.ai page can't (it keeps the export-file importers). */
   const TR_KEY = "w5bTrello";
@@ -75,7 +75,7 @@
 
   /* The w5b files' shared render hook: last at their slot, as before. */
   const tick = () => { try { wsWatch(); } catch (e) { console.error(e); } try { plgWatch(); bgAdopt(); } catch (e) {} if (W.sandbox) banner(); fixTitle(); };
-  wrapGlobal("render", orig => function () { const r = orig.apply(this, arguments); tick(); return r; });
+  Hooks.on("render:end", tick);
   DRAWER_AFTER.push(() => { decorateComments(); if (ui().imgPick) renderPicker(); });
   if (S.ready) tick();
 

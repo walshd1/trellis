@@ -108,9 +108,14 @@ if (isLocked()) appLock();
 SETTINGS_SECTIONS.push({ id: "lock", title: () => L("lock.title"), html: () => { let h = ""; try { h = AppLock.html(); } catch (e) { appLock().then(A => A.fill()); } return `<div id="lkSet">${h}</div>`; } });
 PALETTE_PROVIDERS.push(() => [{ group: "Commands", label: () => L("lock.now"), hint: "Ctrl+Shift+L", run: () => setTimeout(() => appLock().then(A => A.lockNow()), 0) }]);
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === "KeyL" && !e.defaultPrevented) { e.preventDefault(); appLock().then(A => A.lockNow()); } });
-/* Hooks "render:before" / "render:after" run first and last in every render, locked or not, inside every render wrapper
-   (js/i18n/languages.js: the language follows the settings, then the shell is translated). */
+/* Hooks.ask("render:guard") (false: skip the render), then "render:before" / "render:after" first and last in the render, locked
+   or not (js/i18n/languages.js: the language follows the settings, then the shell is translated), then "render:end", also
+   after a skipped render (CONTRACT.md section 5). */
 function render() {
+  if (Hooks.ask("render:guard")) renderNow();
+  Hooks.emit("render:end");
+}
+function renderNow() {
   Hooks.emit("render:before");
   if (!isLocked()) {
     if (document.body) {
@@ -455,6 +460,7 @@ function whereLabel(t) { return t.status === "inbox" ? "Inbox" : t.projectId && 
 
 /* ---------- body ---------- */
 function renderBody() {
+  if (!Hooks.ask("body:guard")) return; // before withoutRender's check, as js/projects/workspaces.js's guard was
   if (renderOff || isLocked()) return; // withoutRender (js/core/render-perf.js's outer wrapper checks it too)
   bodyDeferred = false;
   const vb = $("#viewBody");

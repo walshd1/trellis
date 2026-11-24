@@ -4,7 +4,7 @@
   if (!window.W10D) return;
   const W = W10D;
   const IT = LXP("w10d.");
-  const { META, deviceName, e2eOn, wireDevice, cat, refresh, wrapGlobal } = W._h;
+  const { META, deviceName, e2eOn, wireDevice, cat, refresh } = W._h;
 
   const { server, hasServerCfg, srvReset } = W._h; // from js/tasks/attachments-server.js
 
@@ -36,11 +36,7 @@
   }
   /* own syncs: when they end and whether they brought anything */
   let lastOwnEnd = 0, pushSyncQuiet = false, pushTimer = null, pushPending = false, lastPushSync = 0;
-  wrapGlobal("syncNow", s0 => function () {
-    const r = s0.apply(this, arguments);
-    Promise.resolve(r).then(res => { lastOwnEnd = Date.now(); P.lastStats = res && res.stats ? res.stats : null; }, () => { lastOwnEnd = Date.now(); });
-    return r;
-  });
+  Hooks.on("sync:after", c => { Promise.resolve(c.result).then(res => { lastOwnEnd = Date.now(); P.lastStats = res && res.stats ? res.stats : null; }, () => { lastOwnEnd = Date.now(); }); });
   function runPushSync(why) {
     const prov = syncProvider(); if (!prov || window.W5B_SANDBOX || typeof syncNow !== "function") return false;
     clearTimeout(pushTimer); pushTimer = null;

@@ -285,8 +285,8 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   if (typeof ACT_LABEL !== "undefined") Object.assign(ACT_LABEL, { state: "State", snoozedUntil: "Snooze" }); // capitalised: the i7.s.State / i7.s.Snooze catalogue keys translate them (wave 9)
   /* Reverse sync: every save brings t.state in line with the GTD status, whoever changed it. */
   function reconcileTask(t) { const st = projectStates(t.projectId); if (!st || t.deletedAt) return; const id = P.reconcileState(st, t); if (id !== t.state) t.state = id; }
-  const baseSaveTask = saveTask;
-  saveTask = function (t) { try { reconcileTask(t); } catch (e) { console.error(e); } return baseSaveTask(t); }; // eslint-disable-line no-global-assign
+  const baseSaveTask = saveTaskBase; // the write without the save hooks (completion and enableStates below), as before
+  Hooks.on("task:save", ({ t }) => { try { reconcileTask(t); } catch (e) { console.error(e); } }); // after js/tasks/comments.js's (-10)
   COMPLETE_HOOKS.push(t => { const st = projectStates(t.projectId); if (st) { const s = planeStateOf(t); if (!s || s.group !== "completed") { t.state = P.reconcileState(st, Object.assign({}, t, { state: null })); baseSaveTask(t); } } });
   /** A Cancelled state closes the item without archiving it (Plane keeps cancelled items in their group): status done with
    * the cancelled flag (state group "cancelled", plane.js compatibleGroups), no completion logged; Archive is separate. */

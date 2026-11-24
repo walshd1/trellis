@@ -16,7 +16,7 @@
 
 (function () {
   const W = globalThis.W5BUI; if (!W) return; // Node
-  const { $1, $all, IT, everyTask, wrapGlobal } = W._h;
+  const { $1, $all, IT, everyTask } = W._h;
   /* 4. Comments: reactions, @mentions, voice notes (Todoist 85)
      comment.reactions {emoji: ["you"]}, comment.mentions [names], comment.voice = attachment id (audio) */
   const EMOJI = ["👍", "❤️", "🎉", "😄", "👀", "✅"];
@@ -28,7 +28,7 @@
     names.slice().sort((a, b) => b.length - a.length).forEach(n => { const re = new RegExp("(^|[^\\w@&])@(" + esc(n).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")(?![\\w])", "gi"); h = h.replace(re, (m, a, b) => `${a}<span class="w5b-mention">@${b}</span>`); });
     return h;
   }
-  wrapGlobal("saveTask", orig => function (t) {
+  Hooks.on("task:save", ({ t }) => { // before js/plane/plane.js's (0)
     try {
       if (t && pend.mention && (t.comments || []).length) { const c = t.comments[t.comments.length - 1]; if (c && c.text === pend.mention.text && !c.mentions) { c.mentions = pend.mention.names; pend.mention = null; } }
       if (t && pend.voice && t.id === pend.voice.taskId) {
@@ -36,8 +36,7 @@
         if (a) { a.commentVoice = true; t.comments = (t.comments || []).concat([{ id: newId(), text: "", at: Date.now(), voice: a.id }]); pend.voice = null; }
       }
     } catch (e) {}
-    return orig.apply(this, arguments);
-  });
+  }, -10);
   document.addEventListener("keydown", e => {
     if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || !e.target || e.target.id !== "d-cmt") return;
     const text = e.target.value.trim(); if (!text) return;

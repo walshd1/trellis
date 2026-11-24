@@ -1,42 +1,17 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 36,
-    "wrapGlobal": 14,
+    "overrides": 27,
+    "wrapGlobal": 10,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1546,
+    "typeofGuards": 1541,
     "windowAssign": 149
   },
   "files": {
-    "plane/plane.js": {
-      "overrides": 1
-    },
-    "projects/workspaces.js": {
-      "overrides": 3
-    },
-    "calendar/two-way-sync.js": {
-      "overrides": 1
-    },
-    "projects/workspace-isolation.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
-    },
     "core/sandbox.js": {
       "overrides": 4,
       "wrapGlobal": 3
-    },
-    "tasks/comments.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
-    },
-    "io/sign-in-import.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
-    },
-    "sync/live-push.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
     },
     "core/render-perf.js": {
       "overrides": 20,

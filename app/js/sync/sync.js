@@ -827,7 +827,15 @@ function defaultDeviceName() {
 /* The sync snapshot (js/core/store.js Store.snapshot({sync: true})): js/notes/pages-store.js writes pages edited in place first,
    js/projects/workspaces.js normalises and copies the settings, js/projects/workspace-isolation.js keeps an isolated workspace apart (snapshot hooks). */
 function syncLiveState() { return Store.snapshot({ sync: true }); }
-function applySnapshot(snapshot, base) { return Store.withOrigin("remote", () => applySnapshotNow(snapshot, base)); } // writes are "remote" (js/core/store.js)
+/* Hooks.ask("snapshot:apply", c = {snapshot, base, after, ok, result}) (false: return c.result; a listener may replace c.snapshot / c.base),
+   the apply (its writes are "remote", js/core/store.js), "snapshot:applied" (skipped on a throw), then c.after fns, last pushed
+   first, in a finally (c.ok: the apply went through). CONTRACT.md section 5. */
+function applySnapshot(snapshot, base) {
+  const c = { snapshot, base, after: [], ok: false };
+  if (!Hooks.ask("snapshot:apply", c)) return c.result;
+  try { c.result = Store.withOrigin("remote", () => applySnapshotNow(c.snapshot, c.base)); Hooks.emit("snapshot:applied", c); c.ok = true; return c.result; }
+  finally { for (let i = c.after.length - 1; i >= 0; i--) c.after[i](c); }
+}
 function applySnapshotNow(snapshot, base) {
   const TS0 = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   const plan = TrellisSync.planApply(syncLiveState(), snapshot, { skip: TrellisSync.skippedKeys(TS0 ? TS0.meta.get("syncGroups", null) : null), base: base || null });
@@ -977,9 +985,16 @@ function _syncStart(providerId) {
    edits waiting for a live upload). The synchronous part of a sync run is origin "sync" (js/core/store.js): what it writes
    (debounced saves, pages flushed into the snapshot, settings bookkeeping) is not a local edit. */
 const SYNC_HOOKS = { start: [] };
+/* Hooks.ask("sync:before", c = {providerId, result}) (false: return c.result), then the sync; Hooks "sync:after" with c.result,
+   also after a refusal (not when the sync threw). CONTRACT.md section 5. */
 function syncNow(providerId) {
-  SYNC_HOOKS.start.forEach(fn => { try { fn(providerId); } catch (e) { console.error(e); } });
-  return Store.withOrigin("sync", () => syncNowRun(providerId));
+  const c = { providerId };
+  if (Hooks.ask("sync:before", c)) {
+    SYNC_HOOKS.start.forEach(fn => { try { fn(providerId); } catch (e) { console.error(e); } });
+    c.result = Store.withOrigin("sync", () => syncNowRun(providerId));
+  }
+  Hooks.emit("sync:after", c);
+  return c.result;
 }
 function syncNowRun(providerId) {
   if (!_syncInFlight) return _syncStart(providerId);

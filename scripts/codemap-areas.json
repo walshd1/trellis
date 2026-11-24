@@ -379,7 +379,7 @@
   "js/calendar/two-way-sync.js": {
    "area": "calendar",
    "to": "js/calendar/two-way-sync.js",
-   "note": "From js/integrations-extra.js (step 3), at its slot in section order. Wraps saveTask at integrations-extra.js's slot; its Google Calendar filter is a Pipes \"gcal:raw\" stage (step 5)."
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. Its Hooks \"task:saved\" listener (step 5; it wrapped saveTask) runs after js/sync/sync-settings.js's; its Google Calendar filter is a Pipes \"gcal:raw\" stage (step 5)."
   },
   "js/integrations/task-sources.js": {
    "area": "integrations",
@@ -486,7 +486,7 @@
   "js/projects/workspaces.js": {
    "area": "projects",
    "to": "js/projects/workspaces.js",
-   "note": "From js/org-extra.js (step 3), at its slot in section order. Creates OrgX (pure: DEFAULT_WS, wsOf; each ox file after it adds its helpers; Node: app/test/org-extra.test.js merges them) and window.OrgWs (helpers shared with the ox files as OrgWs._h). The workspace view filter (Store.setView), its Store interceptors and snapshot hooks and its render / renderBody / applySnapshot / openDrawer wraps keep their order (REFACTOR-PLAN 1.5)."
+   "note": "From js/org-extra.js (step 3), at its slot in section order. Creates OrgX (pure: DEFAULT_WS, wsOf; each ox file after it adds its helpers; Node: app/test/org-extra.test.js merges them) and window.OrgWs (helpers shared with the ox files as OrgWs._h). The workspace view filter (Store.setView), its Store interceptors and snapshot hooks and its Hooks \"render:guard\" / \"body:guard\" / \"snapshot:applied\" / \"drawer:open\" listeners (step 5; render / renderBody / applySnapshot were wraps) keep their order (REFACTOR-PLAN 1.5)."
   },
   "js/sync/settings-sync-groups.js": {
    "area": "sync",
@@ -899,7 +899,7 @@
   "js/sync/live-push.js": {
    "area": "sync",
    "to": "js/sync/live-push.js",
-   "note": "From js/wave10-data.js (step 3), at its slot in section order. W10D.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Wraps syncNow; its Hooks \"tracking:after\" listener (publish presence) runs after js/tasks/tracking-presence-sooner.js's (step 5); its Settings section keeps its order."
+   "note": "From js/wave10-data.js (step 3), at its slot in section order. W10D.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Notes its own syncs' end on Hooks \"sync:after\" (step 5; it wrapped syncNow); its Hooks \"tracking:after\" listener (publish presence) runs after js/tasks/tracking-presence-sooner.js's (step 5); its Settings section keeps its order."
   },
   "js/platform/web-push.js": {
    "area": "platform",
@@ -1108,7 +1108,7 @@
   "js/projects/workspace-isolation.js": {
    "area": "projects",
    "to": "js/projects/workspace-isolation.js",
-   "note": "From js/wave5-big.js (step 3), at its slot in section order. Creates W5B (pure helpers; this file has fnv, each w5b file after it adds its own; Node: app/test/wave5-big.test.js merges them) and window.W5BUI (the merged test hook; helpers shared as W5BUI._h). Its Store interceptors, snapshot hook and applySnapshot wrap keep their order; its reminder guard is a Pipes \"reminders:claim\" stage (step 5)."
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. Creates W5B (pure helpers; this file has fnv, each w5b file after it adds its own; Node: app/test/wave5-big.test.js merges them) and window.W5BUI (the merged test hook; helpers shared as W5BUI._h). Its Store interceptors, snapshot hook and Hooks \"snapshot:apply\" listener (step 5; it wrapped applySnapshot) keep their order; W5BUI.sandbox reads and sets js/core/core.js's Sandbox.active (step 5); its reminder guard is a Pipes \"reminders:claim\" stage (step 5)."
   },
   "js/core/sandbox.js": {
    "area": "core",
@@ -1153,7 +1153,7 @@
   "js/io/sign-in-import.js": {
    "area": "io",
    "to": "js/io/sign-in-import.js",
-   "note": "From js/wave5-big.js (step 3), at its slot in section order. Ends with the w5b files' shared render hook and DRAWER_AFTER entry (workspace watch, plug-in watch, background photos, sandbox banner, title, comments, image picker), last at the slot as before: S.ready can already be true while scripts load, so its first tick still runs after every w5b file. app/test/redteam-client.smoke.js RTC-04b reads this file's Trello hand-off."
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. Ends with the w5b files' shared render hook (Hooks \"render:end\" since step 5) and DRAWER_AFTER entry (workspace watch, plug-in watch, background photos, sandbox banner, title, comments, image picker), last at the slot as before: S.ready can already be true while scripts load, so its first tick still runs after every w5b file. app/test/redteam-client.smoke.js RTC-04b reads this file's Trello hand-off."
   },
   "js/tasks/tracking-switch.js": {
    "area": "tasks",

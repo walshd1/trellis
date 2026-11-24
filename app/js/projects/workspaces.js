@@ -134,8 +134,8 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     return incoming;
   };
   // Hooks: render (every redraw: areas and the view filter), saves (stamp new records)
-  if (typeof render === "function") render = (orig => function () { if (scopeDepth) { scopeRender = true; return; } normalizeAll(); return orig.apply(this, arguments); })(render); // eslint-disable-line no-global-assign
-  if (typeof renderBody === "function") renderBody = (orig => function () { if (scopeDepth) { scopeRender = true; return; } normalizeAll(); return orig.apply(this, arguments); })(renderBody); // eslint-disable-line no-global-assign
+  const renderGuard = () => { if (scopeDepth) { scopeRender = true; return false; } normalizeAll(); }; // inside a scope: draw once it ends
+  Hooks.on("render:guard", renderGuard); Hooks.on("body:guard", renderGuard);
   const stampNew = (name, r, isTask) => {
     if (!r || !r.id || Store.has(name, r.id) || r.workspaceId !== undefined || !multi()) return;
     // a repeat's next copy (or a duplicate) stays with its original, wherever it was made (sweep, reminder, other workspace)
@@ -150,7 +150,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   // replaced settings object may change the workspace list, so the view filter follows it (listener)
   Store.intercept(op => { if (op.coll === "settings" && op.kind !== "replace") normalizeAll(); }, Store.PRIO.INTERCEPT);
   Store.on("change", cs => { if (cs.ops.some(op => op.coll === "settings") && !scopeDepth) { try { syncView(); } catch (e) { console.error(e); } } }, Store.PRIO.OBSERVE);
-  if (typeof applySnapshot === "function") applySnapshot = (orig => function () { const r = orig.apply(this, arguments); normalizeAll(true); return r; })(applySnapshot); // eslint-disable-line no-global-assign
+  Hooks.on("snapshot:applied", () => normalizeAll(true));
   normalizeAll();
 
   /* Holds (red team R12-01): while an import applies, the open workspace must not change (its records would be filed

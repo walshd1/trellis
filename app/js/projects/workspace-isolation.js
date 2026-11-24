@@ -119,34 +119,40 @@ if (typeof module !== "undefined") module.exports = W5B;
   let isoApplying = null;
   // records written while an isolated workspace's snapshot is applied belong to it (js/core/store.js interceptor, every put)
   Store.intercept(op => { const r = op.rec; if (isoApplying && r && op.kind === "put" && op.coll !== "settings" && r.workspaceId !== isoApplying) r.workspaceId = isoApplying; }, Store.PRIO.INTERCEPT);
-  wrapGlobal("applySnapshot", orig => function (snap) {
+  // applySnapshot (js/sync/sync.js): the sandbox applies nothing; an isolated workspace takes only its own part, written into it
+  // (the merge base is dropped, as before); the shared workspaces leave the isolated ones' records alone. The part after the
+  // apply runs in c.after, once js/projects/workspaces.js's normalisation ("snapshot:applied") is done, and only if it went through.
+  Hooks.on("snapshot:apply", c => {
+    const snap = c.snapshot;
     const iso = isIso(activeWs()) ? activeWs() : null; const own = isoIds(); const sp = sharedPrefsNow();
-    if (W.sandbox) return { putTasks: [], delTasks: [], putProjects: [], delProjects: [], putPages: [], delPages: [], settings: {} };
-    if ((!iso && !own.size && !sp) || !snap) return orig.apply(this, arguments);
+    if (W.sandbox) { c.result = { putTasks: [], delTasks: [], putProjects: [], delProjects: [], putPages: [], delPages: [], settings: {} }; return false; }
+    if ((!iso && !own.size && !sp) || !snap) return;
     const allAreas = () => (typeof allWorkspacesData === "function" ? allWorkspacesData().areas : S.settings.areas || []);
     if (iso) {
       const allowed = ["areas"].concat(confOf(iso).settings === "own" ? PREF_KEYS : []);
       const st = {}; Object.keys(snap.settings || {}).forEach(k => { if (allowed.includes(k)) st[k] = snap.settings[k]; });
       const areas = st.areas; delete st.areas;
-      const s2 = Object.assign({}, snap, { tasks: snap.tasks || {}, projects: snap.projects || {}, pages: snap.pages || {}, settings: st });
-      let r; isoApplying = iso; try { r = orig.call(this, s2); } finally { isoApplying = null; }
-      if (Array.isArray(areas)) {
-        const mine = areas.map(a => Object.assign(clone(a), { workspaceId: iso }));
-        const run = () => { const others = Array.from(S.settings.areas || []).filter(a => wsOf(a) !== iso); S.settings.areas = others.concat(mine); };
-        if (typeof inAllWorkspaces === "function") inAllWorkspaces(run); else run();
-        persistSettings(); scheduleRender();
-      }
-      if (OWN.id === iso) captureOwn();
-      return r;
+      c.snapshot = Object.assign({}, snap, { tasks: snap.tasks || {}, projects: snap.projects || {}, pages: snap.pages || {}, settings: st }); c.base = undefined;
+      isoApplying = iso;
+      c.after.push(x => {
+        isoApplying = null; if (!x.ok) return;
+        if (Array.isArray(areas)) {
+          const mine = areas.map(a => Object.assign(clone(a), { workspaceId: iso }));
+          const run = () => { const others = Array.from(S.settings.areas || []).filter(a => wsOf(a) !== iso); S.settings.areas = others.concat(mine); };
+          if (typeof inAllWorkspaces === "function") inAllWorkspaces(run); else run();
+          persistSettings(); scheduleRender();
+        }
+        if (OWN.id === iso) captureOwn();
+      });
+      return;
     }
     const keep = r => !own.has(wsOf(r));
     const filt = coll => { const o = {}; Object.keys(coll || {}).forEach(k => { if (keep(coll[k])) o[k] = coll[k]; }); return o; };
     const st = Object.assign({}, snap.settings || {});
     if (own.size && Array.isArray(st.areas)) st.areas = st.areas.filter(keep).concat(allAreas().filter(a => !keep(a)));
     const before = sp ? pickPrefs(S.settings) : null;
-    const r = orig.call(this, Object.assign({}, snap, { tasks: filt(snap.tasks), projects: filt(snap.projects), pages: filt(snap.pages), settings: st }));
-    if (sp && OWN.shared) { const vals = confOf(OWN.id).values || {}; PREF_KEYS.forEach(k => { if (J(S.settings[k]) !== J(before[k])) { OWN.shared[k] = clone(S.settings[k]); if (k in vals) S.settings[k] = clone(vals[k]); } }); }
-    return r;
+    c.snapshot = Object.assign({}, snap, { tasks: filt(snap.tasks), projects: filt(snap.projects), pages: filt(snap.pages), settings: st }); c.base = undefined;
+    c.after.push(x => { if (x.ok && sp && OWN.shared) { const vals = confOf(OWN.id).values || {}; PREF_KEYS.forEach(k => { if (J(S.settings[k]) !== J(before[k])) { OWN.shared[k] = clone(S.settings[k]); if (k in vals) S.settings[k] = clone(vals[k]); } }); } });
   });
   // settings writes (js/core/store.js): re-enter the workspace's own settings when S.settings was replaced (interceptor, before
   // js/projects/workspaces.js normalises), and keep its own values after storage (listener, before js/notes/pages-store.js's migration)
