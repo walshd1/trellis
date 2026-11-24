@@ -223,6 +223,7 @@ function analyse() {
     const s = srcs.get(f);
     const own = sites.filter(x => x.file === f);
     const globals = globalsOf(masked.get(f)).filter(g => !own.some(x => x.fn === g.name && x.line === g.line)); // window.x = … over an existing global is a patch
+    for (const m of s.matchAll(new RegExp(`^Object\\.defineProperty\\(\\s*(?:window|globalThis)\\s*,\\s*["'](${ID})["']`, "gm"))) if (!globals.some(g => g.name === m[1])) globals.push({ name: m[1], line: lineAt(s, m.index), how: "window" }); // a top-level accessor global (PAL_EXTRA)
     const main = mainGlobalOf(s, globals);
     const base = path.basename(f, ".js");
     const startup = order.indexOf(f);

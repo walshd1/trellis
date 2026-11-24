@@ -26,12 +26,10 @@
     if (insertHeading() !== false) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   // Keyboard help (every preset): the two wave-6 keys and the sidebar drag rule.
-  wrapGlobal("helpModal", orig => function () {
-    const r = orig.apply(this, arguments);
+  HELP_SECTIONS.push(() => {
     try {
       const g = $1("#modalWrap .help-grid"); if (g && !g.querySelector(".w6u-help")) g.insertAdjacentHTML("beforeend", [["Ctrl/Cmd+O", IT("helpQo", "Quick Open: jump to a project, tag or perspective")], ["Alt+Shift+N", IT("helpHd", "New heading in a project")], [IT("helpDragK", "Drag a project"), IT("helpDrag", "In the sidebar: drop on a project's top or bottom edge to reorder, on its middle (or hold Alt) to make it a sub-project")]].map(([k, d]) => `<div class="w6u-help"><span class="kbd">${esc(k)}</span> ${esc(d)}</div>`).join(""));
     } catch (e) {}
-    return r;
   });
   if (typeof KP !== "undefined" && KP.P && KP.P.things) KP.P.things.help.push(["Alt+Shift+N", IT("thHeading", "New heading in a project (Cmd+Shift+N in Things; browsers keep Ctrl+Shift+N)")]);
 })();

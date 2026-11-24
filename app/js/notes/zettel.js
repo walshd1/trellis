@@ -1043,7 +1043,7 @@ const Zettel = (() => {
   const RUN = { zkNew: () => ACT["zk-new"](), zkRandom: () => ACT["zk-random"](), zkGraph: () => { gui().center = null; go("zk-graph"); }, zkInbox: () => go("zk-inbox") };
   const LBL = { zkNew: () => IT("kNew", "Slip box: New note"), zkRandom: () => IT("kRandom", "Slip box: Random note"), zkGraph: () => IT("kGraph", "Slip box: Graph"), zkInbox: () => IT("kInbox", "Slip box: Process inbox") };
   const KEYS = { zkNew: "Alt+Shift+z", zkRandom: "Alt+Shift+r", zkGraph: "Alt+Shift+g", zkInbox: "Alt+Shift+i" };
-  window.PAL_EXTRA = (window.PAL_EXTRA || []).concat(Object.keys(RUN).map(k => ({ zk: true, group: "Commands", label: () => { if (!on()) throw new Error("off"); return LBL[k](); }, hint: () => (window.UX && UX.effKey ? UX.effKey(k) : KEYS[k]), run: () => setTimeout(RUN[k], 0) })));
+  PALETTE_PROVIDERS.push(() => Object.keys(RUN).map(k => ({ zk: true, group: "Commands", label: () => { if (!on()) throw new Error("off"); return LBL[k](); }, hint: () => (window.UX && UX.effKey ? UX.effKey(k) : KEYS[k]), run: () => setTimeout(RUN[k], 0) })));
   if (window.UX && typeof UX.addKeyActions === "function") UX.addKeyActions(Object.keys(RUN).map(k => [k, LBL[k](), () => (on() ? RUN[k]() : false), LBL[k]]), { standard: Object.assign({}, KEYS) });
   window.addEventListener("keydown", e => {
     if (!on() || !e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.isComposing) return; if ($q("#modalWrap") && !$q("#modalWrap").hidden) return;

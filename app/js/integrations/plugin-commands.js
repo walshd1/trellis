@@ -59,13 +59,8 @@ var t=window.trellis;var oc=t.command;t.command=function(id,label,fn,o){var r=oc
 t.view={sort:function(k){return c("view.sort",[String(k)])}};t.app={today:function(){return c("app.today",[])}};
 t.tasks.completed=function(q){return c("tasks.completed",[q||{}])};t.tasks.archive=function(ids){return c("tasks.archive",[ids])};})();`;
   window.OXPLG_BOOT = String(window.OXPLG_BOOT || "") + "\n" + BOOT7;
-  // command palette: refresh our entries in window.PAL_EXTRA every time the palette opens
-  const palEntries = () => cmdList().map(c => ({ w7d: true, group: "Commands", label: c.label, hint: IT("palHint", "Plug-in {name}", { name: c.name }), run: () => runCommand(c.pid, c.id, c.context === "task" ? curTaskData() : null) }));
-  function palSync() { const cur = (window.PAL_EXTRA || []).filter(x => !x.w7d); window.PAL_EXTRA = cur.concat(palEntries()); }
-  W.palSync = palSync;
-  const wrapPalette = () => { if (typeof window.openPalette !== "function" || window.openPalette.w7d) return; const o = window.openPalette; const f = function () { palSync(); return o.apply(this, arguments); }; f.w7d = true; window.openPalette = f; try { if (typeof openPalette !== "undefined") openPalette = f; } catch (e) {} }; // eslint-disable-line no-global-assign
-  wrapPalette();
-  if (ACT["palette"]) { const o = ACT["palette"]; ACT["palette"] = function () { palSync(); return o.apply(this, arguments); }; }
+  // command palette: the running plug-ins' commands, read each time the palette lists its entries (after settings search)
+  PALETTE_PROVIDERS.push(Object.assign(() => cmdList().map(c => ({ w7d: true, group: "Commands", label: c.label, hint: IT("palHint", "Plug-in {name}", { name: c.name }), run: () => runCommand(c.pid, c.id, c.context === "task" ? curTaskData() : null) })), { order: 2 }));
   // task context menu (js/tasks/interact.js → taskMenuExtrasHTML / runTaskMenuExtra, defined in js/tasks/outline.js)
   if (typeof taskMenuExtrasHTML === "function") {
     const h0 = taskMenuExtrasHTML;
@@ -91,7 +86,7 @@ t.tasks.completed=function(q){return c("tasks.completed",[q||{}])};t.tasks.archi
   cat("w7d-plgcmd", "integrations");
   // org-extra's ox-plg-run only finds the device's own plug-ins' frames through running[], which also holds shared ones
   ACT["ox-plg-run"] = el => { runCommand(el.dataset.id, el.dataset.v, null); };
-  whenReady(() => { registerBoundKeys(); registerKeys(); wrapPalette(); });
+  whenReady(() => { registerBoundKeys(); registerKeys(); });
 
   /* ======================================================================
      4. PLUG-IN CATALOGUE (SP-D15): example plug-ins shipped with Trellis and reviewed in this repository. Installing one

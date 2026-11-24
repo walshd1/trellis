@@ -134,17 +134,8 @@
   let palMemo = { q: null, ids: null };
   const palQ = () => { const el = document.getElementById("pl-pal-q"); return el ? el.value : ""; };
   const palHits = () => { const q = palQ(); if (palMemo.q !== q) palMemo = { q, ids: new Set(searchSettings(q, 6)) }; return palMemo.ids; };
-  function palSync() {
-    const keep = (window.PAL_EXTRA || []).filter(x => !x.w10u);
-    const items = buildIndex().map(e => ({ w10u: true, group: "Navigate", label: () => { if (!palQ().trim() || !palHits().has(e)) throw new Error("hidden"); return e.text; }, hint: () => IT("palHint", "Setting · {where}", { where: crumb(e) }), run: () => setTimeout(() => jumpTo(e), 0) }));
-    window.PAL_EXTRA = keep.concat(items);
-  }
-  const wrapPalette = () => {
-    if (typeof window.openPalette !== "function" || window.openPalette.w10u) return;
-    const o = window.openPalette; const f = function () { try { palSync(); } catch (e) { console.error(e); } return o.apply(this, arguments); }; f.w10u = true; window.openPalette = f;
-    try { if (typeof openPalette !== "undefined") openPalette = f; } catch (e) {} // eslint-disable-line no-global-assign
-  };
-  wrapPalette(); document.addEventListener("DOMContentLoaded", wrapPalette, { once: true }); setTimeout(wrapPalette, 0);
+  // (only while the palette is open: an entry shows only for the palette's query, and building the index renders Settings)
+  PALETTE_PROVIDERS.push(Object.assign(() => (document.getElementById("pl-pal-q") ? buildIndex().map(e => ({ w10u: true, group: "Navigate", label: () => { if (!palQ().trim() || !palHits().has(e)) throw new Error("hidden"); return e.text; }, hint: () => IT("palHint", "Setting · {where}", { where: crumb(e) }), run: () => setTimeout(() => jumpTo(e), 0) })) : []), { order: 1 }));
 
   if (typeof addStyle === "function") addStyle(`
   /* 1. Settings search */

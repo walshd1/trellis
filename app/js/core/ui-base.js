@@ -11,6 +11,11 @@ const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
 const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by js/review/flows.js)
 const SIDE_AFTER = []; // fns(side) run in push order after renderSide fills #side (regroup / decorate its entries)
 const ALERT_AFTER = []; // fns(alertsEl) run in push order after renderAlerts (js/tasks/reminders.js) fills #alerts
+const HELP_SECTIONS = []; // fns() run in push order once helpModal (js/core/main.js) has opened the keyboard sheet: add sections to it
+/* Command palette entries: fns() → [{group, label (string | () => string; a throw hides the entry), hint?, run}], called
+   every time the palette reads them, by {order} then push order. PAL_EXTRA is their read-only concatenation. */
+const PALETTE_PROVIDERS = [];
+Object.defineProperty(globalThis, "PAL_EXTRA", { configurable: true, get: () => Object.freeze(regOrdered(PALETTE_PROVIDERS).flatMap(f => { try { return f() || []; } catch (e) { console.error(e); return []; } })) });
 /* Ordered registries, Hooks and Pipes: app/CONTRACT.md section 5. */
 const regOrdered = a => a.map((x, i) => [x, i]).sort((p, q) => ((p[0] && p[0].order) || 0) - ((q[0] && q[0].order) || 0) || p[1] - q[1]).map(p => p[0]);
 let hookSeq = 0;
@@ -88,7 +93,7 @@ let lkP = null;
 const appLock = () => lkP || (lkP = ["lib/applock.js", "js/security/applock.js"].reduce((p, src) => p.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { lkP = null; rej(new Error(src)); }; document.head.appendChild(s); })), Promise.resolve()).then(() => AppLock));
 if (isLocked()) appLock();
 SETTINGS_SECTIONS.push({ id: "lock", title: () => L("lock.title"), html: () => { let h = ""; try { h = AppLock.html(); } catch (e) { appLock().then(A => A.fill()); } return `<div id="lkSet">${h}</div>`; } });
-globalThis.PAL_EXTRA = (globalThis.PAL_EXTRA || []).concat([{ group: "Commands", label: () => L("lock.now"), hint: "Ctrl+Shift+L", run: () => setTimeout(() => appLock().then(A => A.lockNow()), 0) }]);
+PALETTE_PROVIDERS.push(() => [{ group: "Commands", label: () => L("lock.now"), hint: "Ctrl+Shift+L", run: () => setTimeout(() => appLock().then(A => A.lockNow()), 0) }]);
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === "KeyL" && !e.defaultPrevented) { e.preventDefault(); appLock().then(A => A.lockNow()); } });
 function render() {
   if (isLocked()) return;

@@ -241,7 +241,8 @@ function emacsKey(e, tag) {
   if (ctrl && (code === "Slash" || e.key === "_")) return stop(() => { if (S.lastUndo) { S.lastUndo(); S.lastUndo = null; } });
   return false;
 }
-function helpModal() {
+function helpModal() { helpSheet(); HELP_SECTIONS.forEach(f => { try { f(); } catch (e) { console.error(e); } }); }
+function helpSheet() {
   const preset = S.settings.keyPreset || "standard";
   if (typeof presetHelp === "function" && presetHelp(preset)) return; // Todoist / Things / Super Productivity / Vikunja (js/settings/key-presets.js)
   if (preset === "emacs") {

@@ -91,8 +91,8 @@ const TWC = (() => {
     "twc-edit": el => update(el.dataset.v, { filter: el.value.trim() }),
     "form:twc-new": f => { const name = f.name.value.trim(), filter = f.filter.value.trim(); if (!name || !filter) return; define(name, filter); renderBody(); },
   });
-  globalThis.PAL_EXTRA = (globalThis.PAL_EXTRA || []).concat(Array.from({ length: 12 }, (x, i) => ({ group: "Commands", label: () => { const c = list()[i]; if (!c) throw new Error("no context"); return T("switchTo", "Switch context: {name}", { name: c.name }); }, run: () => { const c = list()[i]; if (c) activate(c.id); } })),
-    [{ group: "Commands", label: () => { if (!active()) throw new Error("no context"); return T("clear", "Use no context"); }, run: () => activate(null) }, { group: "Navigate", label: () => T("title", "Filter contexts"), run: () => go("twcontexts") }]);
+  PALETTE_PROVIDERS.push(() => Array.from({ length: 12 }, (x, i) => ({ group: "Commands", label: () => { const c = list()[i]; if (!c) throw new Error("no context"); return T("switchTo", "Switch context: {name}", { name: c.name }); }, run: () => { const c = list()[i]; if (c) activate(c.id); } })).concat(
+    [{ group: "Commands", label: () => { if (!active()) throw new Error("no context"); return T("clear", "Use no context"); }, run: () => activate(null) }, { group: "Navigate", label: () => T("title", "Filter contexts"), run: () => go("twcontexts") }]));
   addStyle(`.twc-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;margin:0 0 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2,var(--surface));font-size:13px}
   .twc-bar .mono{font-size:12px}.twc-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}.twc-row.on b{color:var(--accent,#2a78d6)}
   .twc-main{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0}.twc-new{flex-wrap:wrap;gap:6px;margin-top:10px}`);

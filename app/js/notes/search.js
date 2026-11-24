@@ -215,13 +215,9 @@ const W11S = (() => {
     const anchor = side.querySelector('[data-nav-group="filters"]') || side.querySelector('[data-nav-group="projects"]');
     if (anchor) anchor.insertAdjacentHTML("afterend", h); else side.insertAdjacentHTML("beforeend", h);
   });
-  // Palette: every saved search is a Navigate entry (window.PAL_EXTRA is read each time the palette opens).
-  (() => {
-    let base = Array.isArray(window.PAL_EXTRA) ? window.PAL_EXTRA.filter(x => !x.w11s) : [];
-    const mine = () => saved().map(x => ({ w11s: true, group: "Navigate", label: x.name, hint: IT("savedOne", "Saved search"), run: () => ACT["w11s-run"](null, null, { v: x.id }) }))
-      .concat([{ w11s: true, group: "Navigate", label: () => IT("bibTitle", "Bibliography"), hint: IT("setTitle", "Citations"), run: () => go("w11s-bib") }]);
-    try { Object.defineProperty(window, "PAL_EXTRA", { configurable: true, get: () => base.concat(mine()), set: v => { base = (Array.isArray(v) ? v : []).filter(x => !x.w11s); } }); } catch (e) { /* keep the plain array */ }
-  })();
+  // Palette: every saved search is a Navigate entry, and the bibliography; after every other entry.
+  PALETTE_PROVIDERS.push(Object.assign(() => saved().map(x => ({ w11s: true, group: "Navigate", label: x.name, hint: IT("savedOne", "Saved search"), run: () => ACT["w11s-run"](null, null, { v: x.id }) }))
+    .concat([{ w11s: true, group: "Navigate", label: () => IT("bibTitle", "Bibliography"), hint: IT("setTitle", "Citations"), run: () => go("w11s-bib") }]), { order: 3 }));
   // The slip box: Save search, syntax help and saved-search chips in the search bar.
   if (BODY.zk) BODY.zk = (orig => function (m) {
     const h = orig.apply(this, arguments);

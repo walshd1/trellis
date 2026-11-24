@@ -222,7 +222,7 @@ const TWJ = (() => {
   Object.assign(ACT, { "twj-open": () => open(), "twj-undo": () => undo(), "twj-redo": () => redo(), "twj-to": el => undoTo(el.dataset.v) });
   SETTINGS_SECTIONS.push({ id: "twj-undo", title: () => T("title", "Undo history"), html: () => `<p class="muted">${esc(T("setSub", "Ctrl+Z steps back through your last 100 changes on this device; Shift+Ctrl+Z redoes."))}</p><button type="button" class="btn sm" data-act="twj-open">${esc(T("show", "Show undo history"))}</button>` });
   SETTINGS_CATEGORY_OF["twj-undo"] = "data";
-  globalThis.PAL_EXTRA = (globalThis.PAL_EXTRA || []).concat([{ group: "Commands", label: () => T("title", "Undo history"), run: () => setTimeout(open, 0) }]);
+  PALETTE_PROVIDERS.push(() => [{ group: "Commands", label: () => T("title", "Undo history"), run: () => setTimeout(open, 0) }]);
   window.addEventListener("pagehide", () => { flush(); clearTimeout(saveT); writeOut(); });
   addStyle(`.twj-list{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}
   .twj-e{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}.twj-e details{flex:1;min-width:0}

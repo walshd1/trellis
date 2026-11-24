@@ -107,16 +107,11 @@
   }
   SETTINGS_SECTIONS.push({ id: "ux-keys", title: () => UT("keysTitle", "Customise shortcuts"), html: keysSettingsHTML });
   /* Help sheet: list the custom keys too. */
-  if (typeof helpModal === "function") {
-    const hm0 = helpModal;
-    helpModal = function () { // eslint-disable-line no-global-assign
-      const r = hm0.apply(this, arguments);
-      const km = keyMap(); const ids = Object.keys(km).filter(id => ACT_BY[id]);
-      const box = $1("#modalWrap .modal") || $1("#modalWrap"); const btns = box && box.querySelector(".row-btns");
-      if (ids.length && btns && !box.querySelector(".ux-khelp")) btns.insertAdjacentHTML("beforebegin", `<h3 class="help-h ux-khelp">${esc(UT("yourKeys", "Your keys"))}</h3><div class="help-grid ux-khelp">${ids.map(id => `<div><span class="kbd">${esc(keyLabel(km[id]))}</span> ${esc(actLabel(id))}</div>`).join("")}</div>`);
-      return r;
-    };
-  }
+  HELP_SECTIONS.push(() => {
+    const km = keyMap(); const ids = Object.keys(km).filter(id => ACT_BY[id]);
+    const box = $1("#modalWrap .modal") || $1("#modalWrap"); const btns = box && box.querySelector(".row-btns");
+    if (ids.length && btns && !box.querySelector(".ux-khelp")) btns.insertAdjacentHTML("beforebegin", `<h3 class="help-h ux-khelp">${esc(UT("yourKeys", "Your keys"))}</h3><div class="help-grid ux-khelp">${ids.map(id => `<div><span class="kbd">${esc(keyLabel(km[id]))}</span> ${esc(actLabel(id))}</div>`).join("")}</div>`);
+  });
   /* Microsoft To Do preset (Windows shortcuts). Browsers keep Ctrl+N, Ctrl+T and Ctrl+1…9 for themselves, so Alt
      versions are added; the Ctrl keys work in the desktop app. */
   if (typeof KP !== "undefined" && KP.P && !KP.P.mstodo) {

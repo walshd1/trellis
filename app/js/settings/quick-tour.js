@@ -92,17 +92,15 @@
   window.addEventListener("resize", () => { if (TS.on) tourPlace(); });
   document.addEventListener("scroll", () => { if (TS.on) tourPlace(); }, true);
   // Help (?) gets a "Quick tour" button; the command palette a "Quick tour" command.
-  wrapGlobal("helpModal", orig => function () {
-    const r = orig.apply(this, arguments);
+  HELP_SECTIONS.push(() => {
     try {
       const m = $1("#modalWrap .modal") || $1("#modalWrap"); if (m && !m.querySelector(".w7u-tourbtn")) {
         const h2 = m.querySelector("h2"); const html = `<div class="w7u-tourbtn"><button type="button" class="btn sm" data-act="w7u-tour" data-v="start">${esc(IT("tOpen", "Quick tour"))}</button><span class="muted w7u-small">${esc(IT("tOpenSub", "A short walk through capture, lists, the sidebar, details, search and settings."))}</span></div>`;
         if (h2) h2.insertAdjacentHTML("afterend", html); else m.insertAdjacentHTML("afterbegin", html);
       }
     } catch (e) { console.error(e); }
-    return r;
   });
-  window.PAL_EXTRA = (window.PAL_EXTRA || []).concat([{ group: "Help", label: () => IT("tOpen", "Quick tour"), hint: () => IT("tPalHint", "Getting started"), run: () => setTimeout(() => startTour("palette"), 0) }]);
+  PALETTE_PROVIDERS.push(() => [{ group: "Help", label: () => IT("tOpen", "Quick tour"), hint: () => IT("tPalHint", "Getting started"), run: () => setTimeout(() => startTour("palette"), 0) }]);
   // First run: an empty library on a device that has not seen the tour (not under automation unless asked).
   function maybeAutoTour() {
     try {

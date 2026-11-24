@@ -1,12 +1,12 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 160,
-    "wrapGlobal": 31,
+    "overrides": 149,
+    "wrapGlobal": 29,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1637,
-    "windowAssign": 179
+    "typeofGuards": 1632,
+    "windowAssign": 172
   },
   "files": {
     "integrations/connectors.js": {
@@ -62,9 +62,6 @@
     },
     "tasks/quick-add-tokens.js": {
       "overrides": 3
-    },
-    "settings/key-rebinding.js": {
-      "overrides": 1
     },
     "projects/workspaces.js": {
       "overrides": 4
@@ -129,10 +126,6 @@
       "overrides": 1,
       "wrapGlobal": 1
     },
-    "projects/sections.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
-    },
     "tasks/notes-preview.js": {
       "overrides": 1,
       "wrapGlobal": 1
@@ -147,10 +140,6 @@
       "overrides": 3,
       "wrapGlobal": 1
     },
-    "settings/quick-tour.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
-    },
     "tasks/starred-top.js": {
       "overrides": 1,
       "wrapGlobal": 1
@@ -159,7 +148,7 @@
       "overrides": 1
     },
     "integrations/plugin-commands.js": {
-      "overrides": 6
+      "overrides": 3
     },
     "tasks/attachments-large.js": {
       "overrides": 2
@@ -212,11 +201,8 @@
     "notes/mentions.js": {
       "overrides": 1
     },
-    "notes/zettel.js": {
-      "overrides": 1
-    },
     "settings/settings-search.js": {
-      "overrides": 7
+      "overrides": 4
     },
     "settings/date-display.js": {
       "overrides": 1
@@ -243,9 +229,6 @@
       "overrides": 1
     },
     "integrations/tracker-sources.js": {
-      "overrides": 1
-    },
-    "notes/templates-and-daily-ui.js": {
       "overrides": 1
     },
     "notes/search.js": {

@@ -90,7 +90,7 @@
   const RUN = { w11nToday: () => openToday(), w11nCal: () => openCal(todayYmd().slice(0, 7)), w11nTplPage: () => tplModal({ kind: "page" }), w11nTplNote: () => tplModal({ kind: "note" }) };
   const LBL = { w11nToday: () => IT("today", "Today's note"), w11nCal: () => IT("kCal", "Daily notes: pick a day"), w11nTplPage: () => IT("newPageTpl", "New page from a template"), w11nTplNote: () => IT("kTplNote", "Slip box: New note from template") };
   const KEYS = { w11nToday: "Alt+Shift+j" };
-  window.PAL_EXTRA = (window.PAL_EXTRA || []).concat(Object.keys(RUN).map(k => ({ group: "Commands", label: () => { if (k === "w11nTplNote" && !zkOn()) throw new Error("off"); return LBL[k](); }, hint: () => (window.UX && UX.effKey ? UX.effKey(k) : KEYS[k] || ""), run: () => setTimeout(RUN[k], 0) })));
+  PALETTE_PROVIDERS.push(() => Object.keys(RUN).map(k => ({ group: "Commands", label: () => { if (k === "w11nTplNote" && !zkOn()) throw new Error("off"); return LBL[k](); }, hint: () => (window.UX && UX.effKey ? UX.effKey(k) : KEYS[k] || ""), run: () => setTimeout(RUN[k], 0) })));
   if (window.UX && typeof UX.addKeyActions === "function") UX.addKeyActions(Object.keys(RUN).map(k => [k, LBL[k](), () => RUN[k](), LBL[k]]), { standard: Object.assign({}, KEYS) });
   window.addEventListener("keydown", e => {
     if (!e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return; if ($q("#modalWrap") && !$q("#modalWrap").hidden) return;

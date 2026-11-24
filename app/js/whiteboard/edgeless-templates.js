@@ -65,5 +65,5 @@
     return `<div class="afp-index">${ps.map(p => `<div class="afp-ix"><button type="button" class="afp-kid" data-act="nav" data-route="page-${esc(p.id)}">${ic("edgBoard")}<span>${esc(AFP.titleOf(p))}</span></button><span class="muted afp-small">${esc(IT("nEls", "{n, plural, one {# element} other {# elements}}", { n: Array.isArray(p.edgeless) ? p.edgeless.length : 0 }))} · ${esc(fmtAgo(p.updatedAt || p.createdAt))}</span></div>`).join("")}</div>`;
   };
   NAV_EXTRA.push({ group: "more", route: "edgeless", get label() { return IT("boards", "Whiteboards"); }, icon: "edgBoard" });
-  if (Array.isArray(window.PAL_EXTRA)) PAL_EXTRA = PAL_EXTRA.concat([{ group: "Create", label: () => IT("newBoard", "New whiteboard"), run: () => setTimeout(newBoard, 0) }, { group: "Navigate", label: () => IT("boards", "Whiteboards"), run: () => setTimeout(() => go("edgeless"), 0) }]);
+  PALETTE_PROVIDERS.push(() => [{ group: "Create", label: () => IT("newBoard", "New whiteboard"), run: () => setTimeout(newBoard, 0) }, { group: "Navigate", label: () => IT("boards", "Whiteboards"), run: () => setTimeout(() => go("edgeless"), 0) }]);
 })();
