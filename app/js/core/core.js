@@ -543,7 +543,8 @@ function archiveProject(pid, on) {
   [pid, ...(on ? projectDescendants(pid) : [])].forEach(id => { const x = S.projects[id]; Object.assign(x, on ? { status: "archived", archivedAt: Date.now() } : { status: "active", archivedAt: null }); saveProject(x); });
 }
 /** Duplicate project: Mindwtr resets tasks (next, dates cleared, checklists unchecked) and keeps sections; Vikunja copies views. */
-function duplicateProject(pid) {
+function duplicateProject(pid) { return Layers.run("duplicateProject", duplicateProjectBase, arguments, this); } // js/tasks/sp-vikunja-extras.js: sub-projects too
+function duplicateProjectBase(pid) {
   const src = S.projects[pid]; if (!src) return;
   const vmap = {}, bmap = {}, smap = {};
   const views = (src.views || []).map(v => { const nv = clone(v); nv.id = newId(); vmap[v.id] = nv.id; if (nv.buckets) nv.buckets = nv.buckets.map(b => { const nb = Object.assign({}, b, { id: newId() }); bmap[b.id] = nb.id; return nb; }); if (nv.doneBucket) nv.doneBucket = bmap[nv.doneBucket]; if (nv.defaultBucket) nv.defaultBucket = bmap[nv.defaultBucket]; return nv; });

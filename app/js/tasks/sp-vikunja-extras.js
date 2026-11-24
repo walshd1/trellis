@@ -218,14 +218,14 @@
     return false;
   });
   const defEst = sub => { const v = +(sub ? S.settings.spvEstSub : S.settings.spvEstTask) || 0; return v > 0 ? v : 0; };
-  if (typeof quickAdd === "function") {
-    const origQA = quickAdd;
-    quickAdd = function (text, defaults = {}, opts = {}) {
+  { // Layers "quickAdd" (ui-base.js), outside js/tasks/cross-tool-extras.js's
+    Layers.add("quickAdd", (args, inner) => {
+      const [text, defaults = {}, opts = {}] = args;
       const bar = qaSubmitting > 0; const x = QX();
       const d = bar ? Object.assign({}, defaults, x.fields) : defaults;
       if (bar && x.fields.tags) d.tags = [...new Set([...(defaults.tags || []), ...x.fields.tags])];
       const before = new Set(Object.keys(S.tasks));
-      const t = origQA.call(this, text, d, opts);
+      const t = inner([text, d, opts]);
       const made = Object.values(S.tasks).filter(z => !before.has(z.id));
       const tplNotes = String(S.settings.spvNotesTpl || "");
       made.forEach(z => {
@@ -242,7 +242,7 @@
         setTimeout(renderQaBar, 0);
       }
       return t;
-    };
+    });
   }
   /** Put a new task at the top of the current list (project list order, Focus order or the list's own order). */
   function placeTop(t) {
@@ -290,11 +290,8 @@
      4. Repeats: missed copies, skip / separate a coming date, template, inherit subtasks, overview
      ====================================================================== */
   const skipDates = t => (t && t.recurrence && t.recurrence.skipDates) || [];
-  if (typeof Recur !== "undefined" && !Recur._spvWrapped) {
-    const occ = Recur.occurrences;
-    Recur.occurrences = function (task, a, b, max) { const r = occ.call(this, task, a, b, max); const sk = skipDates(task); return sk.length ? r.filter(d => !sk.includes(String(d).slice(0, 10))) : r; };
-    Recur._spvWrapped = true;
-  }
+  // Layers "recur:occurrences" (js/core/recur.js): skipped dates are left out
+  Layers.add("recur:occurrences", (args, inner) => { const [task, a, b, max] = args; const r = inner([task, a, b, max]); const sk = skipDates(task); return sk.length ? r.filter(d => !sk.includes(String(d).slice(0, 10))) : r; });
   const anchorDay = t => { const a = t.due || t.start || t.reviewAt; return a ? String(a).slice(0, 10) : null; };
   /** Advance a new copy past skipped dates (in place). Returns false when the series ended. */
   function passSkipped(nx) {
@@ -691,25 +688,24 @@
      ====================================================================== */
   let dupQuiet = 0;
   Hooks.on("toast:show", () => (dupQuiet > 0 ? false : undefined), -1e9);
-  if (typeof duplicateProject === "function") {
-    const origDup = duplicateProject;
-    const dupTree = (pid, parentId, keepName) => {
-      const np = origDup(pid); if (!np) return null;
+  { // Layers "duplicateProject" (js/core/core.js): a project with sub-projects is copied with them
+    const dupTree = (dup, pid, parentId, keepName) => {
+      const np = dup(pid); if (!np) return null;
       if (parentId !== undefined || keepName) { if (parentId !== undefined) np.parentId = parentId; if (keepName) np.name = S.projects[pid].name; saveProject(np); }
       let n = 0;
-      Object.values(S.projects).filter(c => c.parentId === pid && !c.deletedAt && c.id !== np.id && !c.dupOf).forEach(c => { const x = dupTree(c.id, np.id, true); if (x) n += 1 + x._kids; });
+      Object.values(S.projects).filter(c => c.parentId === pid && !c.deletedAt && c.id !== np.id && !c.dupOf).forEach(c => { const x = dupTree(dup, c.id, np.id, true); if (x) n += 1 + x._kids; });
       np._kids = n; return np;
     };
-    duplicateProject = function (pid) {
-      const src = S.projects[pid]; if (!src) return;
+    Layers.add("duplicateProject", (args, inner) => {
+      const pid = args[0]; const src = S.projects[pid]; if (!src) return;
       const kids = Object.values(S.projects).filter(c => c.parentId === pid && !c.deletedAt);
-      if (!kids.length) return origDup.apply(this, arguments);
+      if (!kids.length) return inner(args);
       let np = null;
       dupQuiet++; // the copies' own toasts stay quiet (a "toast:show" veto ahead of every other listener)
-      try { np = dupTree(pid); } finally { dupQuiet--; }
+      try { np = dupTree(id => inner([id]), pid); } finally { dupQuiet--; }
       if (np) { const n = np._kids; delete np._kids; saveProject(np); toast(T("dupDone", { name: np.name, count: n })); }
       return np;
-    };
+    });
   }
   DRAWER_SECTIONS.push(t => {
     if (!t || !t.deletedAt) return "";
@@ -734,17 +730,16 @@
   ACT["spv-recent-tog"] = () => { lpSet("spvRecentHidden", lpGet("spvRecentHidden", false) ? null : true); renderBody(); };
   const NOTE_KEY = "spvNotes";
   const notes = () => { const n = lpGet(NOTE_KEY, []); return Array.isArray(n) ? n : []; };
-  if (typeof renderAlerts === "function") {
-    const origAlerts = renderAlerts;
-    renderAlerts = function () {
+  { // Layers "renderAlerts" (js/tasks/reminders.js): each new alert is noted before the alerts render
+    Layers.add("renderAlerts", (args, inner) => {
       try {
         const seen = new Set(notes().map(x => x.k)); const add = [];
         (S.alerts || []).forEach(a => { const k = (a.type || "task") + ":" + (a.id || a.kind || a.title) + ":" + (a.at || ""); if (seen.has(k)) return; seen.add(k); const t = a.type === "task" ? S.tasks[a.id] : null; add.push({ k, id: t ? t.id : null, title: t ? t.title : a.title || "", label: a.label || a.body || "", at: Date.now() }); });
         if (add.length) lpSet(NOTE_KEY, add.reverse().concat(notes()).slice(0, 50));
         const b = $1("#spvBell"); if (b) b.classList.toggle("on", notes().some(x => !x.read));
       } catch (e) { console.error(e); }
-      return origAlerts.apply(this, arguments);
-    };
+      return inner(args);
+    });
   }
   function bell() {
     if ($1("#spvBell")) return; const help = $1('.top [data-act="help"]'); if (!help) return;

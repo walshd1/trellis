@@ -25,15 +25,15 @@
       }
     } catch (e) {}
   });
-  if (ACT["form:pj-project"]) {
-    const o = ACT["form:pj-project"];
-    ACT["form:pj-project"] = function (form) {
+  { // Layers "form:pj-project" (js/projects/project-pages.js), outside js/tasks/planning.js's
+    Layers.add("form:pj-project", (args, inner) => {
+      const form = args[0];
       const id = form.dataset.id; const box = form.querySelector('[name="fdAuto"]'); const val = box ? box.checked : undefined; const before = new Set(Object.keys(S.projects));
-      const r = o.apply(this, arguments);
+      const r = inner(args);
       const p = id ? S.projects[id] : Object.values(S.projects).find(x => !before.has(x.id));
       if (p && val !== undefined && !!p.autoComplete !== val) { p.autoComplete = val; saveProject(p); }
       return r;
-    };
+    });
   }
 
   addStyle(`

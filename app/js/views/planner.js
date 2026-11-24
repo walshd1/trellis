@@ -113,15 +113,13 @@
      ====================================================================== */
   const isVx = s => /^vx-/.test(String(s || ""));
   const vxScope = (route = curRoute()) => route === "today" ? "vx-today" : route === "upcoming" ? "vx-upcoming" : route.startsWith("project-") ? "vx-project" : null;
-  if (typeof filterState === "function") {
-    const oFS = filterState;
-    filterState = function (scope) {
-      if (!isVx(scope)) return oFS.apply(this, arguments);
-      S.ui.vxF = S.ui.vxF || {};
-      return (S.ui.vxF[scope] = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], energy: null, time: null, project: "", area: "", due: "", prio: [], assignee: "", q: "" }, S.ui.vxF[scope] || {}));
-    };
-  }
-  if (typeof activeFilterCount === "function") { const oAC = activeFilterCount; activeFilterCount = function (scope) { const n = oAC.apply(this, arguments); return isVx(scope) ? n + (filterState(scope).assignee ? 1 : 0) : n; }; }
+  // Layers "filterState" / "activeFilterCount" (js/core/ui-base.js): the vx- scopes keep their own filters, with an assignee
+  Layers.add("filterState", (args, inner) => {
+    const scope = args[0]; if (!isVx(scope)) return inner(args);
+    S.ui.vxF = S.ui.vxF || {};
+    return (S.ui.vxF[scope] = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], energy: null, time: null, project: "", area: "", due: "", prio: [], assignee: "", q: "" }, S.ui.vxF[scope] || {}));
+  });
+  Layers.add("activeFilterCount", (args, inner) => { const scope = args[0]; const n = inner(args); return isVx(scope) ? n + (filterState(scope).assignee ? 1 : 0) : n; });
   function applyVx(list, scope) {
     if (!scope || !activeFilterCount(scope)) return list;
     const f = filterState(scope); let out = applyNextFilters(list, f);
@@ -130,10 +128,10 @@
   }
   W.applyVx = applyVx;
   /** Run fn with areaFiltered narrowed by the view's filters (so every group and count of the original view honours them). */
-  function withFilter(scope, fn) {
+  function withFilter(scope, fn) { // an outermost Layers "areaFiltered" (js/core/ui-base.js) for the length of fn
     if (!scope || !activeFilterCount(scope)) return fn();
-    const o = areaFiltered; areaFiltered = function (list) { return applyVx(o.apply(this, arguments), scope); };
-    try { return fn(); } finally { areaFiltered = o; }
+    const off = Layers.add("areaFiltered", (args, inner) => applyVx(inner(args), scope));
+    try { return fn(); } finally { off(); }
   }
   const people = () => [...new Set((S.settings.people || []).map(p => p.name).concat(all().map(t => t.assignee).filter(Boolean)))].sort();
   function filterPopHTML(scope) {

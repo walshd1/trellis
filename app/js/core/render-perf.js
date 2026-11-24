@@ -28,17 +28,17 @@ const W11P = (() => {
   };
 
   // Engine.laterMap(S.projects, all()) runs several times per pass (counts, held-out filters, Anytime…): once per pass is enough
-  if (typeof Engine !== "undefined" && typeof Engine.laterMap === "function" && !Object.isFrozen(Engine)) {
-    const lm0 = Engine.laterMap; let lmMemo = null;
-    try {
-      Engine.laterMap = function (projects, tasks) {
-        if (!W.pass || !memo || !memo.list || projects !== S.projects || !Array.isArray(tasks) || arguments.length > 2) return lm0.apply(this, arguments);
-        const L = memo.list; const n = L.length;
-        if (tasks.length !== n || (n && (tasks[0] !== L[0] || tasks[n - 1] !== L[n - 1]))) return lm0.apply(this, arguments);
-        if (lmMemo && lmMemo.list === L) return lmMemo.r;
-        const r = lm0.apply(this, arguments); lmMemo = { list: L, r }; return r;
-      };
-    } catch (e) { /* read-only */ }
+  // (Layers "engine:laterMap", js/core/engine.js)
+  {
+    let lmMemo = null;
+    Layers.add("engine:laterMap", (args, inner) => {
+      const [projects, tasks] = args;
+      if (!W.pass || !memo || !memo.list || projects !== S.projects || !Array.isArray(tasks) || args.length > 2) return inner(args);
+      const L = memo.list; const n = L.length;
+      if (tasks.length !== n || (n && (tasks[0] !== L[0] || tasks[n - 1] !== L[n - 1]))) return inner(args);
+      if (lmMemo && lmMemo.list === L) return lmMemo.r;
+      const r = inner(args); lmMemo = { list: L, r }; return r;
+    });
   }
 
   /* ======================================================================
@@ -146,12 +146,15 @@ const W11P = (() => {
 
   /* Slip-box index (js/notes/zettel.js): ZK.index() checks freshness by scanning every note; callers that ask once per document
      (search over 5,000 notes) made that O(n²). Within one task the index is reused; page writes drop it. */
-  if (window.ZK && typeof ZK.index === "function") {
-    const i0 = ZK.index; let hot = null;
+  // (Layers "zk:index" around ZK.index; "afp:write" around AFP.create / update / trash / restore / purge / move / duplicate
+  // (js/notes/pages.js); "zk:write" around ZK.createNote / setZk / setType / linkMention / addToBox / newRelated)
+  if (window.ZK) {
+    let hot = null;
     const cool = () => { hot = null; if (typeof ZK.ixCool === "function") ZK.ixCool(); };
-    ZK.index = function () { if (hot) return hot; const ix = i0.apply(this, arguments); hot = ix; Promise.resolve().then(cool); return ix; };
-    if (window.AFP) ["create", "update", "trash", "restore", "purge", "move", "duplicate"].forEach(n => { const f = AFP[n]; if (typeof f === "function") AFP[n] = function () { cool(); try { return f.apply(this, arguments); } finally { cool(); } }; });
-    ["createNote", "setZk", "setType", "linkMention", "addToBox", "newRelated"].forEach(n => { const f = ZK[n]; if (typeof f === "function") ZK[n] = function () { cool(); try { return f.apply(this, arguments); } finally { cool(); } }; });
+    Layers.add("zk:index", (args, inner) => { if (hot) return hot; const ix = inner(args); hot = ix; Promise.resolve().then(cool); return ix; });
+    const write = (args, inner) => { cool(); try { return inner(args); } finally { cool(); } };
+    if (window.AFP) Layers.add("afp:write", write);
+    Layers.add("zk:write", write);
   }
 
   /* Graph layout off the main thread (js/notes/zettel.js computeGraph for graphs over 600 notes): the pure layout function runs in a

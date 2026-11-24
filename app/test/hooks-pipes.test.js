@@ -1,5 +1,5 @@
 /* Unit test for the extension-point primitives of js/core/ui-base.js (restructure step 5, batch 0): Hooks, Pipes and the
- * ordered-registry convention (regOrdered). Ids HP-xx. Run: node app/test/hooks-pipes.test.js */
+ * ordered-registry convention (regOrdered), Layers. Ids HP-xx. Run: node app/test/hooks-pipes.test.js */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -7,13 +7,13 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const src = fs.readFileSync(path.join(__dirname, "..", "js", "core", "ui-base.js"), "utf8");
-const a = src.indexOf("const regOrdered"), b = src.indexOf("\n})();\n", src.indexOf("const Pipes = ")) + 6;
+const a = src.indexOf("const regOrdered"), b = src.indexOf("\n})();\n", src.indexOf("const Layers = ")) + 6;
 assert.ok(a > 0 && b > a, "ui-base.js holds regOrdered, Hooks and Pipes");
 const PART = src.slice(a, b);
 const logged = [];
-const load = (extra = {}) => { const c = vm.createContext(Object.assign({ console: { error: e => logged.push(String(e && e.message || e)) } }, extra)); vm.runInContext(PART + "\nthis.out = { regOrdered, Hooks, Pipes };", c); return c; };
+const load = (extra = {}) => { const c = vm.createContext(Object.assign({ console: { error: e => logged.push(String(e && e.message || e)) } }, extra)); vm.runInContext(PART + "\nthis.out = { regOrdered, Hooks, Pipes, Layers };", c); return c; };
 const ctx = load();
-const { regOrdered, Hooks, Pipes } = ctx.out;
+const { regOrdered, Hooks, Pipes, Layers } = ctx.out;
 
 let n = 0;
 const ok = (name, fn) => { logged.length = 0; fn(); n++; console.log("  ok - " + name); };
@@ -129,6 +129,23 @@ ok("HP-09 in a page: SECURITY stages only from the js/security/ files while they
   assert.strictEqual(P.run("m", "x"), "xbSRH");
   const d = load({ Document, HTMLScriptElement, document }).out.Pipes; // a fresh page: DOMContentLoaded seals too
   listeners.DOMContentLoaded(); at("js/security/sanitizer.js"); assert.throws(() => d.add("m", v => v, d.SECURITY), /sealed/);
+});
+
+ok("HP-10 Layers: first added innermost, inner may run any number of times, per call; throws pass through; off() removes", () => {
+  const base = function (x, y) { return [this && this.tag, x, y].join("/"); };
+  assert.strictEqual(Layers.run("l1", base, [1, 2], { tag: "s" }), "s/1/2", "no layers: the base with its this");
+  const seen = [];
+  Layers.add("l1", (args, inner) => { seen.push("a<"); const r = inner([args[0] + 10, args[1]]); seen.push("a>"); return "A(" + r + ")"; });
+  const offB = Layers.add("l1", (args, inner, self) => { seen.push("b<" + self.tag); const r = inner(args) + "|" + inner([0, 0]); seen.push("b>"); return "B(" + r + ")"; });
+  assert.strictEqual(Layers.run("l1", base, [1, 2], { tag: "s" }), "B(A(s/11/2)|A(s/10/0))");
+  assert.deepStrictEqual(seen, ["b<s", "a<", "a>", "a<", "a>", "b>"], "the later layer is the outer one");
+  // re-entrant: a nested call inside a layer runs every layer again with its own state
+  const depth = []; Layers.add("l2", (args, inner) => { depth.push(args[0]); return args[0] > 0 ? inner(args) + Layers.run("l2", n => "x" + n, [args[0] - 1]) : inner(args); });
+  assert.strictEqual(Layers.run("l2", n => "x" + n, [2]), "x2x1x0"); assert.deepStrictEqual(depth, [2, 1, 0]);
+  Layers.add("l3", () => { throw new Error("layer"); }); assert.throws(() => Layers.run("l3", () => 1, []), /layer/, "no try");
+  assert.throws(() => Layers.run("l4", () => { throw new Error("base"); }, []), /base/);
+  offB(); seen.length = 0; assert.strictEqual(Layers.run("l1", base, [1, 2], {}), "A(/11/2)"); offB();
+  assert.ok(Object.isFrozen(Layers));
 });
 
 console.log(`hooks-pipes.test.js: ${n} checks passed`);

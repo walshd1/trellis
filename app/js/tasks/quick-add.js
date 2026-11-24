@@ -42,17 +42,17 @@
   DRAWER_SECTIONS.push(t => (t && !t.deletedAt && (t.uncompletable || mode() === "todoist")) ? `<label class="switch w5u-unc-sw"><input type="checkbox" data-act-change="w5u-unc" data-id="${esc(t.id)}" ${t.uncompletable ? "checked" : ""}><span>${esc(IT("uncLabel", "Can't be completed"))}<div class="sub">${esc(IT("uncSub", "No checkbox: use it as a header or a note in the list. In Todoist style, start a title with “* ” to do this."))}</div></span></label>` : "");
   ACT["w5u-unc"] = (el, e, c) => { const t = S.tasks[el.dataset.id]; if (!t) return; updateTask(t.id, { uncompletable: !!el.checked }); if (typeof renderDrawer === "function") renderDrawer(); };
   // Add task above / below: lists without a project order (Inbox, Next, Today …) keep the new task next to the reference.
-  if (ACT["form:fx-ins"]) {
-    const ins0 = ACT["form:fx-ins"];
-    ACT["form:fx-ins"] = function (f, e) {
+  { // Layers "form:fx-ins" (js/tasks/task-menu.js)
+    Layers.add("form:fx-ins", (args, inner) => {
+      const f = args[0];
       const ref = S.tasks[f.dataset.ref]; const where = f.dataset.where; const before = new Set(Object.keys(S.tasks));
-      const r = ins0.apply(this, arguments);
+      const r = inner(args);
       const nt = Object.values(S.tasks).find(x => !before.has(x.id));
       if (ref && nt && !String(S.route || "").startsWith("project-") && window.VX && typeof VX.reorderTo === "function") {
         try { renderBody(); VX.reorderTo(nt.id, ref.id, where !== "above"); } catch (x) { console.error(x); }
       }
       return r;
-    };
+    });
   }
 
   addStyle(`

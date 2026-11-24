@@ -5,8 +5,193 @@
     "wrapGlobal": 0,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1535,
-    "windowAssign": 145
+    "typeofGuards": 1518,
+    "windowAssign": 145,
+    "patches": 141
   },
-  "files": {}
+  "files": {
+    "security/secrets-and-allowlists.js": {
+      "patches": 2
+    },
+    "plane/plane.js": {
+      "patches": 1
+    },
+    "tasks/templates.js": {
+      "patches": 1
+    },
+    "tasks/cross-tool-extras.js": {
+      "patches": 3
+    },
+    "tasks/planning.js": {
+      "patches": 2
+    },
+    "io/recovery-snapshots.js": {
+      "patches": 5
+    },
+    "views/view-options.js": {
+      "patches": 13
+    },
+    "tasks/sp-vikunja-extras.js": {
+      "patches": 1
+    },
+    "tasks/todoist-ticktick-extras.js": {
+      "patches": 10
+    },
+    "tasks/planned-overdue.js": {
+      "patches": 2
+    },
+    "tasks/due-soon.js": {
+      "patches": 1
+    },
+    "views/planner.js": {
+      "patches": 2
+    },
+    "views/boards.js": {
+      "patches": 3
+    },
+    "views/reports.js": {
+      "patches": 3
+    },
+    "projects/project-views.js": {
+      "patches": 1
+    },
+    "projects/workspaces.js": {
+      "patches": 1
+    },
+    "projects/tags.js": {
+      "patches": 2
+    },
+    "projects/perspectives.js": {
+      "patches": 1
+    },
+    "calendar/external-calendars.js": {
+      "patches": 1
+    },
+    "projects/workspace-isolation.js": {
+      "patches": 1
+    },
+    "tasks/comments.js": {
+      "patches": 1
+    },
+    "tasks/rich-notes.js": {
+      "patches": 4
+    },
+    "tasks/super-productivity-extras.js": {
+      "patches": 1
+    },
+    "tasks/habits-and-focus.js": {
+      "patches": 4
+    },
+    "tasks/things-extras.js": {
+      "patches": 1
+    },
+    "calendar/bookmark-hash.js": {
+      "patches": 6
+    },
+    "tasks/badge-due-soon.js": {
+      "patches": 1
+    },
+    "tasks/template-gallery.js": {
+      "patches": 3
+    },
+    "projects/sidebar-nest-hover.js": {
+      "patches": 1
+    },
+    "integrations/plugin-commands.js": {
+      "patches": 2
+    },
+    "settings/list-backgrounds.js": {
+      "patches": 3
+    },
+    "notes/pages.js": {
+      "patches": 5
+    },
+    "projects/database.js": {
+      "patches": 1
+    },
+    "ai/ai-writer.js": {
+      "patches": 1
+    },
+    "projects/project-cover.js": {
+      "patches": 1
+    },
+    "tasks/select-mode.js": {
+      "patches": 2
+    },
+    "notes/pages-store.js": {
+      "patches": 1
+    },
+    "io/pdf-export.js": {
+      "patches": 1
+    },
+    "integrations/plugin-objects.js": {
+      "patches": 2
+    },
+    "calendar/subscription-visibility.js": {
+      "patches": 1
+    },
+    "projects/nested-areas.js": {
+      "patches": 5
+    },
+    "integrations/microsoft-planner.js": {
+      "patches": 1
+    },
+    "notes/zettel.js": {
+      "patches": 1
+    },
+    "tasks/multi-select.js": {
+      "patches": 1
+    },
+    "ai/chat.js": {
+      "patches": 1
+    },
+    "ai/voice-capture.js": {
+      "patches": 3
+    },
+    "tasks/template-gallery-categories.js": {
+      "patches": 1
+    },
+    "integrations/tracker-sources.js": {
+      "patches": 4
+    },
+    "notes/templates-and-daily-ui.js": {
+      "patches": 1
+    },
+    "notes/search.js": {
+      "patches": 3
+    },
+    "notes/citations.js": {
+      "patches": 4
+    },
+    "security/redaction.js": {
+      "patches": 4
+    },
+    "integrations/issue-providers.js": {
+      "patches": 4
+    },
+    "plane/cycle-module-pages.js": {
+      "patches": 1
+    },
+    "plane/home-analytics.js": {
+      "patches": 1
+    },
+    "whiteboard/edgeless-elements.js": {
+      "patches": 3
+    },
+    "whiteboard/edgeless-mindmap.js": {
+      "patches": 1
+    },
+    "whiteboard/edgeless-embeds.js": {
+      "patches": 1
+    },
+    "taskwarrior/properties.js": {
+      "patches": 1
+    },
+    "platform/platform.js": {
+      "patches": 1
+    },
+    "sync/dropbox-files.js": {
+      "patches": 1
+    }
+  }
 }

@@ -610,12 +610,16 @@ const Engine = (() => {
     return { tasks, projects, settings: s };
   }
 
+  /* Layers "engine:laterMap" (js/core/render-perf.js: once per render pass) and "engine:projectHasNextAction"
+     (js/projects/single-action-lists.js: never stalled) around the exported functions (ui-base.js Layers, when it is there:
+     not in Node); calls inside this file use the plain ones. */
+  const viaLayers = (n, f) => function () { const L = globalThis.Layers; return L ? L.run(n, f, arguments, this) : f.apply(this, arguments); };
   return {
     ymd, stamp, addDays, dateOf, hasTime, toDate, shiftStr, minutesBetween,
     isOpen, isLive, isDone, ctxOf, startPassed, startDayArrived,
-    orderedSteps, laterInSequence, laterMap, isAvailable, surfaceDate, laterInGroup, projectDeferredUntil, deferredByProject,
+    orderedSteps, laterInSequence, laterMap: viaLayers("engine:laterMap", laterMap), isAvailable, surfaceDate, laterInGroup, projectDeferredUntil, deferredByProject,
     eveningOn, isAnytime, availabilityFilter, projectNextDates, sortNext, sortToday, focusSections, focusLimit,
-    followUpDue, notDueYet, clarifyQueue, staleItems, projectHasNextAction,
+    followUpDue, notDueYet, clarifyQueue, staleItems, projectHasNextAction: viaLayers("engine:projectHasNextAction", projectHasNextAction),
     HELD_PROJECT, projectHeld, heldByProject, tagHeld, tagDropped, isHeld, plannedDay, plannedBy,
     reviewInterval, addInterval, nextReviewDate, reviewDueDate, projectsDueForReview,
     applyEditRules, computeRelStart, complete, buildNext, advanceInPlace, resumeNext, detachOccurrence, reopen, lifecycle, trashDaysLeft,

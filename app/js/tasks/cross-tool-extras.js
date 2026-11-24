@@ -278,11 +278,12 @@ function defaultsHTML() {
 }
 ACT["def-set"] = el => { S.settings[el.dataset.k] = el.value || null; saveSettings(); };
 SETTINGS_SECTIONS.push({ id: "defaults", title: () => BX("defTitle", "Defaults"), html: defaultsHTML });
-if (typeof quickAdd === "function") quickAdd = (orig => function (text, defaults = {}, opts = {}) {
+Layers.add("quickAdd", (args, inner) => { // quick add files a task without a project in the default project (inner to sp-vikunja-extras.js's layer)
+  let [text, defaults = {}, opts = {}] = args;
   const pid = S.settings.defaultProjectId; const p = pid && S.projects[pid];
   if (p && !p.deletedAt && p.status !== "archived" && !defaults.projectId) defaults = Object.assign({}, defaults, { projectId: pid });
-  return orig.call(this, text, defaults, opts);
-})(quickAdd);
+  return inner([text, defaults, opts]);
+});
 // The default project view, first thing go() does (Hooks "route:change" at -1000, before every other listener, as the outermost
 // go wrapper it replaced), from the moment every script has run (as that wrapper was added then).
 afterAllScripts(() => { Hooks.on("route:change", ({ to }) => {

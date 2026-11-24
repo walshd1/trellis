@@ -9,10 +9,7 @@
   /* ======================================================================
      5. OMNIFOCUS: SINGLE-ACTION LISTS AND THE `paste` URL COMMAND
      ====================================================================== */
-  if (typeof Engine !== "undefined" && typeof Engine.projectHasNextAction === "function") {
-    const o = Engine.projectHasNextAction;
-    Engine.projectHasNextAction = function (p, tasks) { return !!(p && p.singleActions) || o.apply(this, arguments); }; // never stalled
-  }
+  Layers.add("engine:projectHasNextAction", (args, inner) => !!(args[0] && args[0].singleActions) || inner(args)); // never stalled (js/core/engine.js)
   NEXT_ACTION_SKIP.push(p => !!(p && p.singleActions));
   MODAL_AFTER.push(() => { // after js/projects/project-completion.js's box (pushed earlier): this one goes before it
     try {
@@ -24,15 +21,15 @@
       }
     } catch (e) { /* not the project editor */ }
   });
-  if (ACT["form:pj-project"]) {
-    const o = ACT["form:pj-project"];
-    ACT["form:pj-project"] = function (form) {
+  { // Layers "form:pj-project" (js/projects/project-pages.js), outermost
+    Layers.add("form:pj-project", (args, inner) => {
+      const form = args[0];
       const id = form.dataset.id; const box = form.querySelector('[name="w5dSingle"]'); const val = box ? box.checked : undefined; const before = new Set(Object.keys(S.projects));
-      const r = o.apply(this, arguments);
+      const r = inner(args);
       const p = id ? S.projects[id] : Object.values(S.projects).find(x => !before.has(x.id));
       if (p && val !== undefined && !!p.singleActions !== val) { if (val) p.singleActions = true; else delete p.singleActions; saveProject(p); }
       return r;
-    };
+    });
   }
   /** trellis://paste?content=<TaskPaper>&target=<inbox|project name> (OmniFocus omnifocus:///paste). */
   function urlPaste(a) {

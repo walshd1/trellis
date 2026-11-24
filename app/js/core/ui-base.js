@@ -55,6 +55,18 @@ const Pipes = (() => {
     sealSecurity: () => { if (sealed) return; if (!fromSecurity()) throw new Error("Pipes: only a js/security/ file seals"); sealed = true; },
     get sealed() { return sealed; } });
 })();
+/* Layers: points where a function's owner lets other files wrap it (CONTRACT.md section 5; the names are listed there). The
+   owner runs Layers.run(name, base, args, self): base inside every layer added to the name. Layers.add(name, fn(args, inner,
+   self) → value) → off(): first added innermost, so a file that loads later is the outer one (as the wrappers they replaced);
+   inner(args) runs the layers below and base, once, several times or not at all; per call, so re-entrant. No try: a throw
+   leaves the call. Also on globalThis (read-only), for js/core/engine.js, recur.js and SP, which load in Node too. */
+const Layers = (() => {
+  const M = new Map();
+  const run = (k, base, args, self) => { const l = M.get(k); if (!l) return base.apply(self, args); const step = (i, a) => (i < 0 ? base.apply(self, a) : l[i](a, b => step(i - 1, b), self)); return step(l.length - 1, args); };
+  const add = (k, fn) => { M.set(k, (M.get(k) || []).concat(fn)); return () => { const l = (M.get(k) || []).filter(f => f !== fn); if (l.length) M.set(k, l); else M.delete(k); }; };
+  return Object.freeze({ run, add });
+})();
+Object.defineProperty(globalThis, "Layers", { value: Layers, enumerable: true });
 /* Loaded on first use: js/projects/project-tools.js (W13B: projects, areas, review, bulk estimates), js/review/contexts-step.js and
    js/sync/move-guard.js (W13E); w13h / w13eh(fn, …) = its HTML, or "" while it loads; w13e(fn, …) → Promise */
 let W13B = null, W13E = null; const lzP = {};
@@ -163,7 +175,8 @@ function renderSync() {
 
 /* ---------- area filter (Mindwtr: Selected → Excluded → Off; not applied to Inbox) ---------- */
 function taskAreaId(t) { const p = S.projects[t.projectId]; return (p && p.areaId) || t.areaId || null; }
-function areaFiltered(list) {
+function areaFiltered(list) { return Layers.run("areaFiltered", areaFilteredBase, arguments, this); } // js/views/planner.js: a view's filters, for its render
+function areaFilteredBase(list) {
   if (typeof focusScoped === "function" && S.route !== "inbox") list = focusScoped(list); // OmniFocus "Focus" on projects/areas (js/tasks/planning.js)
   const f = Pipes.run("areas:filter", S.ui.areaFilter || {}); const sel = Object.keys(f).filter(k => f[k] === "in"), exc = Object.keys(f).filter(k => f[k] === "out");
   if (!sel.length && !exc.length || S.route === "inbox") return list;
@@ -373,7 +386,8 @@ function doneToggle(key, done, o) {
 function emptyHTML(icon, title, text) { return `<div class="empty">${ic(icon, "art i")}<h3>${I7h(title)}</h3><p>${I7h(text)}</p></div>`; }
 
 /* ---------- route meta ---------- */
-function routeMeta(route) {
+function routeMeta(route) { return Layers.run("routeMeta", routeMetaBase, arguments, this); } // js/projects/project-views.js: note lists
+function routeMetaBase(route) {
   for (const fn of ROUTES) { const m = fn(route); if (m) return m; }
   const T = today();
   const M = {
@@ -452,7 +466,10 @@ function fieldsFromParsed(p, defaults = {}) {
   if (f.recurrence && !f.recurrence.ends) f.recurrence.ends = { type: "never" };
   return Pipes.run("quickadd:fields", f, p, defaults); // time spent today, Todoist "* " titles, default times
 }
-function quickAdd(text, defaults = {}, opts = {}) {
+/* Layers "quickAdd", inner to outer: js/tasks/cross-tool-extras.js (the default project), js/tasks/sp-vikunja-extras.js (the add
+   bar's fields, note and position; default estimates and notes template) */
+function quickAdd(text, defaults = {}, opts = {}) { return Layers.run("quickAdd", quickAddBase, arguments, this); }
+function quickAddBase(text, defaults = {}, opts = {}) {
   if (!text.trim()) return null;
   const lines = text.split(/\r?\n/).filter(l => l.trim());
   if (lines.length > 1 && typeof QuickAdd !== "undefined") return batchAdd(text, defaults, opts);
@@ -564,7 +581,8 @@ BODY.important = () => { const ts = areaFiltered(all()).filter(t => t.starred); 
 /* ---------- shared task filters (Focus, Next and Board): contexts and tags include/exclude, energy, time, project, area ----------
    Mindwtr: filter selections are shared across the task lists (Focus + Next share S.ui.nextFilter); Board keeps its own. */
 function contextMatch(t, sel) { return (t.contexts || []).some(c => c === sel || c.startsWith(sel + "/")); }
-function filterState(scope) {
+function filterState(scope) { return Layers.run("filterState", filterStateBase, arguments, this); } // js/views/planner.js: vx- scopes
+function filterStateBase(scope) {
   if (scope === "search") { S.ui.searchFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", due: "", q: "", status: [], scope: "all", loc: "", incDone: false, incArch: false }, S.ui.searchFilter || {}); return S.ui.searchFilter; } // Mindwtr search Filters panel (js/views/view-options.js)
   if (scope === "board") { S.ui.boardFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", due: "", q: "" }, S.ui.boardFilter || {}); return S.ui.boardFilter; }
   const f = S.ui.nextFilter; if (!f.tags) f.tags = []; if (!f.ctx) f.ctx = []; return f;
@@ -586,7 +604,8 @@ function applyNextFilters(list, f = filterState("next")) {
   if (f.q) { const w = f.q.toLowerCase().split(/\s+/).filter(Boolean); list = list.filter(t => { const s = (t.title + " " + (t.notes || "") + " " + (t.assignee || "")).toLowerCase(); return w.every(x => s.includes(x)); }); }
   return list;
 }
-function activeFilterCount(scope) {
+function activeFilterCount(scope) { return Layers.run("activeFilterCount", activeFilterCountBase, arguments, this); } // js/views/planner.js
+function activeFilterCountBase(scope) {
   const f = filterState(scope);
   return f.ctx.length + (f.noContext ? 1 : 0) + (f.tags || []).length + (f.energy ? 1 : 0) + (f.time ? 1 : 0) + (f.project ? 1 : 0) + (f.area ? 1 : 0) + ((f.prio || []).length ? 1 : 0) + (f.due ? 1 : 0) + (scope === "focus" && (S.ui.focusRange || "any") !== "any" ? 1 : 0) + (scope === "search" && typeof searchExtraCount === "function" ? searchExtraCount(f) : 0);
 }

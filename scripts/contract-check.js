@@ -116,7 +116,7 @@ function factsOf(file, src, masked, enKeys, syncKeys) {
   for (const h of ["on", "intercept", "snapshotHook", "addViewFilter"]) { const n = (masked.match(new RegExp(`\\bStore\\.${h}\\(`, "g")) || []).length; if (n) regs.push("Store." + h + (n > 1 ? " ×" + n : "")); }
   for (const h of ["registerBlock", "registerPreview", "registerKey", "registerBlockLink", "registerBlockMenu", "registerLive"]) { const n = (masked.match(new RegExp(`\\bAFE\\.${h}\\(`, "g")) || []).length; if (n) regs.push("AFE." + h + (n > 1 ? " ×" + n : "")); }
   const srcs = uniq([...masked.matchAll(/\bSOURCES\.(\w+)\s*=(?!=)/g)].map(m => m[1])); if (srcs.length) regs.push("GX.SOURCES: " + srcs.join(", "));
-  for (const h of ["Hooks", "Pipes"]) { const ns = uniq([...src.matchAll(new RegExp(`\\b${h}\\.(?:on|add)\\(\\s*["'\`]([^"'\`]+)["'\`]`, "g"))].map(m => m[1])); if (ns.length) regs.push(h + ": " + ns.join(", ")); }
+  for (const h of ["Hooks", "Pipes", "Layers"]) { const ns = uniq([...src.matchAll(new RegExp(`\\b${h}\\.(?:on|add)\\(\\s*["'\`]([^"'\`]+)["'\`]`, "g"))].map(m => m[1])); if (ns.length) regs.push(h + ": " + ns.join(", ")); }
   const snd = uniq([...masked.matchAll(/\bSOUNDS\.(\w+)\s*=(?!=)/g)].map(m => m[1])); if (snd.length) regs.push("SOUNDS: " + snd.join(", "));
   const cats = uniq([...src.matchAll(/SETTINGS_CATEGORY_OF\s*(?:\.(\w[\w-]*)|\[\s*["']([^"']+)["']\s*\])\s*=/g)].map(m => m[1] || m[2])); if (cats.length) regs.push("SETTINGS_CATEGORY_OF: " + cats.join(", "));
   const setW = uniq([...masked.matchAll(/\bS\.settings\.(\w+)\s*(?:(?:\.\w+|\[[^\]\n]*\])\s*)*(?:=(?!=)|\.push\(|\.splice\()/g)].map(m => m[1]));

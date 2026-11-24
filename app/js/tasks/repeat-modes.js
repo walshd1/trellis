@@ -48,7 +48,7 @@
   W.spawnByDate = spawnByDate;
   // js/tasks/time-tracking.js "If you fall behind → only keep the latest" rolls an overdue repeat forward; a by-date or in-place
   // series keeps its instances where they are.
-  if (typeof SP !== "undefined" && SP && typeof SP.behindRoll === "function") { const br0 = SP.behindRoll; SP.behindRoll = function (t) { return t && t.recurrence && t.recurrence.mode && t.recurrence.mode !== "copy" ? null : br0.apply(this, arguments); }; }
+  Layers.add("sp:behindRoll", (args, inner) => { const t = args[0]; return t && t.recurrence && t.recurrence.mode && t.recurrence.mode !== "copy" ? null : inner(args); }); // js/tasks/time-tracking.js SP
   if (typeof SWEEP_HOOKS !== "undefined") SWEEP_HOOKS.push(spawnByDate);
   COMPLETE_HOOKS.push(t => { if (t && t.recurrence && t.recurrence.mode === "byDate") setTimeout(() => { try { if (spawnByDate()) scheduleRender(); } catch (e) { console.error(e); } }, 0); });
   Hooks.on("task:beforeComplete", c => { try { return completeInPlace(c); } catch (e) { console.error(e); return false; } }, -30);

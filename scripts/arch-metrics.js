@@ -12,8 +12,13 @@
  *   collReplace   whole-collection S.tasks|projects|pages|settings = …
  *   typeofGuards  typeof X === "function" / "undefined" (soft load-order dependencies)
  *   windowAssign  window.X = …
+ *   patches       other wrappers: an object method, a registry entry or an unmarked global replaced by a function that
+ *                 calls the value it replaced (`const o = X.y; X.y = function () { … o.apply(this, arguments) … }`,
+ *                 `ACT["x"] = …`, `x = (o => function …)(x)`, one per name of a ["a", "b"].forEach(n => { const f = X[n];
+ *                 X[n] = function … }) list), where overrides does not count it. Owner-declared Layers / Hooks / Pipes
+ *                 replace them (CONTRACT.md section 5); the ones left are listed by --patches
  *
- * Usage: node scripts/arch-metrics.js [--json] [--by-fn] [--write-baseline]
+ * Usage: node scripts/arch-metrics.js [--json] [--by-fn] [--patches] [--write-baseline]
  * app/test/arch.test.js fails when a count rises above app/test/arch-baseline.json (totals of every metric, and per file
  * for overrides and wrapGlobal). When a count falls, lower the baseline with --write-baseline. */
 "use strict";
@@ -24,8 +29,8 @@ const ROOT = path.join(__dirname, "..");
 const APP = path.join(ROOT, "app");
 const JS = path.join(APP, "js");
 const BASELINE = path.join(APP, "test", "arch-baseline.json");
-const METRICS = ["overrides", "wrapGlobal", "recordWrites", "collReplace", "typeofGuards", "windowAssign"];
-const PER_FILE = ["overrides", "wrapGlobal"]; // ratcheted per file as well as in total
+const METRICS = ["overrides", "wrapGlobal", "recordWrites", "collReplace", "typeofGuards", "windowAssign", "patches"];
+const PER_FILE = ["overrides", "wrapGlobal", "patches"]; // ratcheted per file as well as in total
 
 /** Every .js file under app/js (recursively, for the later feature folders), in index.html load order, then the rest. */
 function listFiles() {
@@ -57,7 +62,7 @@ function analyse() {
   for (const s of srcs.values()) for (const m of s.matchAll(new RegExp(`\\bwindow\\.(${ID})\\s*=(?!=)`, "g"))) globals.add(m[1]);
   const defined = new Set(); // names defined by files earlier in load order
   // sites: every override site, {file, line, fn (null when the patched name is not a known global), style} (scripts/codemap.js)
-  const result = { files: {}, totals: Object.fromEntries(METRICS.map(k => [k, 0])), byFn: {}, sites: [] };
+  const result = { files: {}, totals: Object.fromEntries(METRICS.map(k => [k, 0])), byFn: {}, sites: [], patchSites: [] };
   let src = "";
   const hit = (fn, file, at, style) => {
     result.sites.push({ file, line: src.slice(0, at).split("\n").length, fn: fn || null, style });
@@ -101,6 +106,27 @@ function analyse() {
       if (defined.has(n) || (ownFns.has(n) && ownFns.get(n) < x.index) || seenHere.has(n)) { m.overrides++; hit(n, f, x.index, "window"); }
       seenHere.set(n, x.index);
     }
+    // (e) other wrappers (patches) that (a)–(d) did not count, one per wrapped name
+    const counted = new Set(result.sites.filter(x => x.file === f).map(x => x.line)), patched = new Set();
+    const patch = (target, at) => { const line = s.slice(0, at).split("\n").length, k = line + ":" + target; if (counted.has(line) || patched.has(k)) return; patched.add(k); m.patches++; result.patchSites.push({ file: f, line, target }); };
+    const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
+    const LHS = `${ID}(?:\\s*(?:\\.${ID}|\\[\\s*["'][^"'\\n]+["']\\s*\\]))*`, FN = `(?:async\\s+)?(?:function\\b|\\(?[\\w$,\\s.={}\\[\\]]*\\)?\\s*=>)`;
+    //   const o = X.y; … X.y = function / arrow whose body calls o (X.y: a property, a registry entry or a global)
+    for (const x of s.matchAll(new RegExp(`(?:const|let|var)\\s+(${ID})\\s*=\\s*(${LHS})\\s*[;,]`, "g"))) {
+      const [, v, target] = x; if (!/[.[]/.test(target) && !globals.has(target)) continue;
+      const from = x.index + x[0].length, a = new RegExp(`(?:^|[^\\w$.])${esc(target)}\\s*=(?!=)\\s*${FN}`).exec(s.slice(from, from + 600)); if (!a) continue;
+      const at = from + a.index + a[0].length;
+      if (new RegExp(`\\b${v.replace(/\$/g, "\\$")}\\s*(?:\\(|\\.apply\\b|\\.call\\b)`).test(s.slice(at, at + 2000))) patch(target.replace(/\s+/g, ""), from + a.index + 1);
+    }
+    //   x = (o => function …)(x)
+    for (const x of s.matchAll(new RegExp(`(${LHS})\\s*=\\s*\\(\\s*\\(?\\s*${ID}\\s*\\)?\\s*=>`, "g"))) {
+      if (new RegExp(`\\}\\s*\\)\\s*\\(\\s*${esc(x[1])}\\s*\\)`).test(s.slice(x.index, x.index + 4000))) patch(x[1].replace(/\s+/g, ""), x.index);
+    }
+    //   ["a", "b"].forEach(n => { const f = X[n]; … X[n] = function … })
+    for (const x of s.matchAll(new RegExp(`\\[\\s*((?:["'][\\w$:-]+["']\\s*,\\s*)*["'][\\w$:-]+["'])\\s*\\]\\.forEach\\(\\s*\\(?\\s*(${ID})\\s*\\)?\\s*=>`, "g"))) {
+      const n = x[2], g = new RegExp(`(?:const|let|var)\\s+${ID}\\s*=\\s*(${LHS})\\[\\s*${n}\\s*\\][\\s\\S]*?\\1\\[\\s*${n}\\s*\\]\\s*=\\s*${FN}`).exec(s.slice(x.index, x.index + x[0].length + 400));
+      if (g) [...x[1].matchAll(/["']([\w$:-]+)["']/g)].forEach(k => patch(g[1] + "." + k[1], x.index));
+    }
     for (const x of s.matchAll(/\bwrapGlobal\s*\(/g)) { const before = s.slice(Math.max(0, x.index - 12), x.index); if (!/function\s+$/.test(before)) m.wrapGlobal++; }
     m.recordWrites = (s.match(/\bS\.(?:tasks|projects|pages)\[[^\]\n]+\]\s*=(?!=)/g) || []).length;
     m.collReplace = (s.match(/\bS\.(?:tasks|projects|pages|settings)\s*=(?!=)/g) || []).length;
@@ -135,12 +161,13 @@ if (require.main === module) {
   const r = analyse(); const argv = process.argv.slice(2);
   if (argv.includes("--write-baseline")) { fs.writeFileSync(BASELINE, JSON.stringify(baselineOf(r), null, 2) + "\n"); console.log(`wrote ${path.relative(ROOT, BASELINE)}`); }
   if (argv.includes("--json")) console.log(JSON.stringify(r, null, 2));
-  else if (!argv.includes("--write-baseline") || argv.includes("--by-fn")) {
+  else if (!argv.includes("--write-baseline") || argv.includes("--by-fn") || argv.includes("--patches")) {
     const rows = Object.entries(r.files).filter(([, m]) => METRICS.some(k => m[k]));
     const w = Math.max(...rows.map(([f]) => f.length), 5);
     console.log(["file".padEnd(w), ...METRICS.map(k => k.padStart(13))].join(" "));
     rows.forEach(([f, m]) => console.log([f.padEnd(w), ...METRICS.map(k => String(m[k]).padStart(13))].join(" ")));
     console.log(["TOTAL".padEnd(w), ...METRICS.map(k => String(r.totals[k]).padStart(13))].join(" "));
+    if (argv.includes("--patches")) { console.log("\nOther wrappers (patches):"); r.patchSites.forEach(x => console.log(`  js/${x.file}:${x.line}  ${x.target}`)); }
     if (argv.includes("--by-fn")) {
       console.log("\nOverridden globals (sites, files):");
       Object.entries(r.byFn).sort((a, b) => b[1].files.length - a[1].files.length || b[1].sites - a[1].sites).forEach(([n, o]) => console.log(`  ${n.padEnd(28)} ${String(o.sites).padStart(3)} ${String(o.files.length).padStart(3)}  ${o.files.join(", ")}`));

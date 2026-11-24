@@ -54,17 +54,16 @@
     $all("#viewBody .row[data-id], #viewBody .kb-card[data-id], #viewBody tr[data-id], #viewBody [data-gantt-id]").forEach(el => { const id = el.dataset.id || el.dataset.ganttId; if (id && S.tasks[id] && !keep.has(id)) el.hidden = true; });
   });
   // Note lists: a project whose tasks are notes; quick add makes notes there.
-  if (typeof routeMeta === "function") {
-    const oRM = routeMeta;
-    routeMeta = function (route) {
-      const m = oRM.apply(this, arguments);
+  { // Layers "routeMeta" (js/core/ui-base.js)
+    Layers.add("routeMeta", (args, inner) => {
+      const m = inner(args);
       if (!m || m.kind !== "project") return m;
       const p = S.projects[m.pid]; if (!p || !p.noteList) return m;
       const m2 = Object.create(m);
       Object.defineProperty(m2, "defaults", { get() { return { projectId: p.id, status: "reference", note: true }; } });
       Object.defineProperty(m2, "placeholder", { value: VT("notePh", "Add a note to {name}", { name: p.name }) });
       return m2;
-    };
+    });
   }
   ACT["new-note-list"] = () => { const p = createProject({ name: VT("newNoteList", "Notes") }); p.noteList = true; saveProject(p); go("project-" + p.id); toast(VT("noteListMade", "Note list created. Rename it from the project menu.")); };
   ACT["note-list-toggle"] = () => { const p = S.projects[curRoute().slice(8)]; if (!p) return; p.noteList = !p.noteList; saveProject(p); headKey = null; render(); };

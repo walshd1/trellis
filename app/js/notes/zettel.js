@@ -238,7 +238,7 @@ const Zettel = (() => {
     IX = { ns, byZk, byPid, byTitle, byAlias, out, inn, tags, resolve }; IXK = key; W.indexBuilds = (W.indexBuilds || 0) + 1;
     return IX;
   }
-  W.index = index; W.ixCool = () => { IXhot = false; }; // page writes end the reuse (js/core/render-perf.js wraps AFP writes)
+  W.index = function () { return Layers.run("zk:index", index, arguments, this); }; W.ixCool = () => { IXhot = false; }; // page writes end the reuse (js/core/render-perf.js wraps AFP writes)
   const byZkId = id => index().byZk.get(String(id)) || null;
   const nextTopLuhmann = taken => { let max = 0; taken.forEach(id => { if (/^\d+$/.test(id) && id.length < 7) max = Math.max(max, +id); }); return String(max + 1); };
   function newId(o = {}) {
@@ -292,7 +292,9 @@ const Zettel = (() => {
     const n = createNote({ type: typeOf(p) === "structure" ? "permanent" : typeOf(p), up: p.zk.id, rel, parentId: p.parentId || null });
     return n;
   }
-  W.createNote = createNote; W.setZk = setZk; W.setType = setType; W.newRelated = newRelated; W.tree = tree; W.addToBox = addToBox; W.boxPage = boxPage;
+  // Layers "zk:write" (js/core/render-perf.js drops the index reuse around them); calls inside this file use the plain functions
+  const zkWrite = f => function () { return Layers.run("zk:write", f, arguments, this); };
+  W.createNote = zkWrite(createNote); W.setZk = zkWrite(setZk); W.setType = zkWrite(setType); W.newRelated = zkWrite(newRelated); W.tree = tree; W.addToBox = zkWrite(addToBox); W.boxPage = boxPage;
 
   /* ---------- links: backlinks with context, unlinked mentions, orphans ---------- */
   const reEsc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -325,7 +327,7 @@ const Zettel = (() => {
   const orphans = () => { const ix = index(); return ix.ns.filter(p => !ix.out.get(p.id).size && !ix.inn.get(p.id).size); };
   const noOutgoing = () => { const ix = index(); return ix.ns.filter(p => !ix.out.get(p.id).size); };
   const unrevisited = () => index().ns.slice().sort((a, b) => (a.zk.seen || a.createdAt || 0) - (b.zk.seen || b.createdAt || 0));
-  W.backlinks = backlinks; W.unlinked = unlinked; W.linkMention = linkMention; W.orphans = orphans; W.noOutgoing = noOutgoing; W.unrevisited = unrevisited; W.contextOf = contextOf;
+  W.backlinks = backlinks; W.unlinked = unlinked; W.linkMention = zkWrite(linkMention); W.orphans = orphans; W.noOutgoing = noOutgoing; W.unrevisited = unrevisited; W.contextOf = contextOf;
 
   /* ---------- discovery ---------- */
   function search(q, o = {}) {

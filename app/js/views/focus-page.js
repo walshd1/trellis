@@ -41,7 +41,7 @@
     const notes = t ? `<label class="lbl vx-fn-l">${esc(VT("focusNotes", "Notes for “{title}”", { title: t.title.slice(0, 60) }))}<textarea class="notes vx-fnotes" id="vxFocusNotes" data-id="${esc(t.id)}" data-act-change="vx-fnotes" placeholder="${esc(VT("focusNotesPh", "Jot down notes while you work. They save to the task."))}">${esc(t.notes || "")}</textarea></label>` : "";
     return `<div class="card vx-focus">${notes}${snd}</div>`;
   }
-  if (BODY.focus) { const oF = BODY.focus; BODY.focus = function () { const h = oF.apply(this, arguments); const show = S.tasks[S.ui.focusTask] || (typeof timerShown === "function" && timerShown()) || SND.kind; return show ? focusCompanionHTML() + h : h; }; }
+  Layers.add("body:focus", (args, inner) => { const h = inner(args); const show = S.tasks[S.ui.focusTask] || (typeof timerShown === "function" && timerShown()) || SND.kind; return show ? focusCompanionHTML() + h : h; }); // js/views/views.js
   // Time tracking switch: when off, row/drawer play buttons go away and tracking can't start.
   const trackingOn = () => S.settings.timeTracking !== false;
   AFTER.push(() => { if (!trackingOn()) $all('#viewBody [data-act="sp-play"]').forEach(b => b.remove()); });

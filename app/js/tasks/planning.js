@@ -255,19 +255,19 @@ function injectProjectRepeat() {
   (at.closest("label") && at.tagName !== "DIV" ? at.closest("label") : at).after(div.firstElementChild);
 }
 ["new-project", "edit-project"].forEach(name => { const o = ACT[name]; if (o) ACT[name] = function () { const r = o.apply(this, arguments); injectProjectRepeat(); return r; }; });
-(() => {
-  const o = ACT["form:pj-project"]; if (!o) return;
-  ACT["form:pj-project"] = function (form) {
+(() => { // Layers "form:pj-project" (js/projects/project-pages.js), innermost
+  Layers.add("form:pj-project", (args, inner) => {
+    const form = args[0];
     const fr = form.pnRepFreq ? form.pnRepFreq.value : undefined;
     const rule = fr ? { freq: fr, interval: Math.max(1, parseInt(form.pnRepN.value, 10) || 1), strategy: form.pnRepMode.value === "fluid" ? "fluid" : "strict", ends: { type: "never" } } : null;
     const before = new Set(Object.keys(S.projects));
-    const r = o.apply(this, arguments);
+    const r = inner(args);
     if (fr === undefined) return r;
     const id = form.dataset.id || Object.keys(S.projects).find(k => !before.has(k));
     const p = id && S.projects[id];
     if (p && JSON.stringify(p.recurrence || null) !== JSON.stringify(rule)) { p.recurrence = rule ? Object.assign({}, rule, p.recurrence && rule.freq === p.recurrence.freq ? { occurrence: p.recurrence.occurrence } : {}) : null; saveProject(p); }
     return r;
-  };
+  });
 })();
 
 /* ======================================================================
