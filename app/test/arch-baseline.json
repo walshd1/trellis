@@ -1,12 +1,12 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 134,
+    "overrides": 123,
     "wrapGlobal": 26,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1619,
-    "windowAssign": 172
+    "typeofGuards": 1618,
+    "windowAssign": 170
   },
   "files": {
     "integrations/connectors.js": {
@@ -22,7 +22,7 @@
       "overrides": 4
     },
     "tasks/todoist-ticktick-extras.js": {
-      "overrides": 7
+      "overrides": 6
     },
     "tasks/delete-confirm-setting.js": {
       "overrides": 1
@@ -41,9 +41,6 @@
     },
     "tasks/task-menu.js": {
       "overrides": 2
-    },
-    "i18n/languages.js": {
-      "overrides": 1
     },
     "calendar/subscriptions.js": {
       "overrides": 1
@@ -97,9 +94,6 @@
     "tasks/quick-add-bar.js": {
       "overrides": 1
     },
-    "calendar/bookmark-hash.js": {
-      "overrides": 1
-    },
     "projects/single-action-lists.js": {
       "overrides": 3
     },
@@ -140,7 +134,7 @@
       "overrides": 1
     },
     "ai/ai-writer.js": {
-      "overrides": 3
+      "overrides": 1
     },
     "core/render-fixes.js": {
       "overrides": 1
@@ -171,12 +165,6 @@
     },
     "i18n/leftovers.js": {
       "overrides": 1
-    },
-    "notes/mentions.js": {
-      "overrides": 1
-    },
-    "settings/settings-search.js": {
-      "overrides": 4
     },
     "settings/date-display.js": {
       "overrides": 1
@@ -216,9 +204,6 @@
       "overrides": 2
     },
     "security/sanitizer.js": {
-      "overrides": 1
-    },
-    "platform/platform.js": {
       "overrides": 1
     }
   }

@@ -1035,7 +1035,7 @@ ${text.slice(0, 6000)}`;
   const refreshPage = () => { if (isSettingsRoute()) renderBody(); };
   ACT.settings = () => { U().confirm = null; go("settings"); };
   /** Re-render Settings in place — for SETTINGS_SECTIONS after async work. */
-  window.refreshSettings = () => refreshPage();
+  window.refreshSettings = () => { if (!renderOff) refreshPage(); }; // nothing while withoutRender (js/core/ui-base.js)
   window.openSettingsAt = id => { U().confirm = null; go("settings/" + catOf(id)); setTimeout(() => { const el = $(`#viewBody [data-sec="${id}"]`); if (el) el.scrollIntoView({ block: "start" }); }, 30); };
   DO["set"] = (el) => {
     const k = el.dataset.k, ty = el.dataset.type; let v;

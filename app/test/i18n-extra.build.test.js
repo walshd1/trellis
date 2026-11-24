@@ -3,6 +3,8 @@
    it loads the generated locales/<code>.js). The builds fetch only and ship the JSON files.
    Run: node test/i18n-extra.build.test.js */
 "use strict";
+// js/core/ui-base.js's render(): Hooks "render:before" / "render:after" around the body (js/i18n/languages.js listens)
+const UI_BASE = "var H = {}; var Hooks = { on: (k, f) => { (H[k] = H[k] || []).push(f); }, emit: k => (H[k] || []).forEach(f => { try { f(); } catch (e) { console.error(e); } }) }; function invalidateHeader() {} ";
 const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -52,7 +54,7 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
       ctx.fetch = async url => { fetched.push(url); const f = path.join(dir, url); if (!fs.existsSync(f)) return { ok: false, status: 404 }; const txt = fs.readFileSync(f, "utf8"); return { ok: true, status: 200, json: async () => JSON.parse(txt) }; };
       ctx.__render = () => { renders++; };
       vm.runInContext(fs.readFileSync(path.join(dir, "js/i18n/i18n.js"), "utf8"), ctx, { filename: "i18n.js" });
-      vm.runInContext("var S = { settings: { language: 'auto' }, route: 'inbox' }; function render() { __render(); }", ctx);
+      vm.runInContext(UI_BASE + "var S = { settings: { language: 'auto' }, route: 'inbox' }; function render() { Hooks.emit('render:before'); __render(); Hooks.emit('render:after'); }", ctx);
       vm.runInContext(fs.readFileSync(path.join(dir, "js/i18n/languages.js"), "utf8"), ctx, { filename: "i18n-extra.js" });
       const run = code => vm.runInContext(code, ctx);
       assert.strictEqual(run("I18n.t('nav.inbox')"), "Inbox");
@@ -85,7 +87,7 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
         ctx.document = { querySelectorAll: () => [], head: { appendChild: el => { scripts.push(el.src); setTimeout(() => { try { vm.runInContext(fs.readFileSync(path.join(ROOT, el.src), "utf8"), ctx); el.onload(); } catch (e) { el.onerror(e); } }, 0); } }, createElement: () => ({}) };
         if (fetchImpl) ctx.fetch = async url => { fetched.push(url); return fetchImpl(url); };
         vm.runInContext(fs.readFileSync(path.join(ROOT, "js/i18n/i18n.js"), "utf8"), ctx);
-        vm.runInContext("var S = { settings: { language: 'auto' } }; function render() {}", ctx);
+        vm.runInContext(UI_BASE + "var S = { settings: { language: 'auto' } }; function render() { Hooks.emit('render:before'); Hooks.emit('render:after'); }", ctx);
         vm.runInContext(fs.readFileSync(path.join(ROOT, "js/i18n/languages.js"), "utf8"), ctx);
         return { run: c => vm.runInContext(c, ctx), fetched, scripts };
       };

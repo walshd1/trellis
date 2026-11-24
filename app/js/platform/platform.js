@@ -822,7 +822,7 @@ const TrellisPlatform = (() => {
     const on = cfg.ai.enabled && env().app;
     if (on) { W.TRELLIS_AI = aiAdapter; if (!CAP.sample) CAP.sample = aiAdapter; }
     else { if (W.TRELLIS_AI === aiAdapter) delete W.TRELLIS_AI; if (CAP.sample === aiAdapter) CAP.sample = null; }
-    if (typeof headKey !== "undefined") { try { headKey = null; } catch (e) {} } // eslint-disable-line no-global-assign
+    if (typeof invalidateHeader === "function") invalidateHeader();
     if (has("scheduleRender") && hasS() && S.ready) scheduleRender();
   }
 

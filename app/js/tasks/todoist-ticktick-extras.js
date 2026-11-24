@@ -511,7 +511,7 @@
       const i = h.lastIndexOf("</span></span>"); return i < 0 ? h : h.slice(0, i) + btn + h.slice(i);
     };
   }
-  ACT["tt-rev"] = (el, e, c) => { const m = Object.assign({}, revMap()); if (m[c.v]) delete m[c.v]; else m[c.v] = true; lpSet("sortRev", m); headKey = null; scheduleRender(); }; // eslint-disable-line no-global-assign
+  ACT["tt-rev"] = (el, e, c) => { const m = Object.assign({}, revMap()); if (m[c.v]) delete m[c.v]; else m[c.v] = true; lpSet("sortRev", m); invalidateHeader(); scheduleRender(); };
 
   /* Print or email the list on screen (Microsoft To Do, Todoist). */
   const PRINTABLE = ["project", "savedfilter", "myday", "today", "important", "tt-planned", "tt-all", "tt-tomorrow", "next", "waiting", "someday", "inbox", "upcoming", "reference"];

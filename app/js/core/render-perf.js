@@ -114,6 +114,7 @@ const W11P = (() => {
   const dropReg = side => { reg.forEach((v, k) => { if ((v.kind === "nav") === side) reg.delete(k); }); };
   let lastRoute = null;
   wrapGlobal("renderBody", orig => function () {
+    if (renderOff) return; // withoutRender (js/core/ui-base.js): the outermost renderBody layer drops the call, as the swapped-in no-op did
     if (io) io.disconnect();
     dropReg(false); rowBudget = LIMIT.row;
     const sameRoute = lastRoute === S.route + "|" + S.search; lastRoute = S.route + "|" + S.search;

@@ -23,7 +23,7 @@
       if (S.ui.calMode !== bootCal[1] || S.ui.calDay !== bootCal[2] || (r && r !== BOOT_HASH)) {
         S.ui.calMode = bootCal[1]; S.ui.calDay = bootCal[2]; S.route = BOOT_HASH;
         try { if (location.hash.slice(1) !== BOOT_HASH) history.replaceState(null, "", "#" + BOOT_HASH); } catch (e) {}
-        if (typeof headKey !== "undefined") { try { headKey = null; } catch (e) {} } // eslint-disable-line no-global-assign
+        if (typeof invalidateHeader === "function") invalidateHeader();
         if (typeof render === "function" && S.ready) render();
       }
     };

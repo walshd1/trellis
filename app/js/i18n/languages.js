@@ -203,20 +203,15 @@ const I18nX = (() => {
   }
   /** Re-render everything in the current language (live switch, no reload). */
   function rerender() {
-    try { headKey = null; } catch (e) { /* ui-base not loaded */ }
+    try { invalidateHeader(); } catch (e) { /* ui-base not loaded */ }
     if (typeof render === "function") render();
     if (typeof window !== "undefined" && typeof window.refreshSettings === "function" && /^settings/.test((typeof S !== "undefined" && S.route) || "")) window.refreshSettings();
   }
-  // Every render first makes sure the language, locale, direction and week start match the settings.
-  if (typeof render === "function") {
-    const origRender = render;
-    // eslint-disable-next-line no-global-assign
-    render = function () {
-      try { if (sync()) { try { headKey = null; } catch (e) { /* */ } } } catch (e) { console.error(e); }
-      const r = origRender.apply(this, arguments);
-      if (pendingFull) { pendingFull = false; try { shell(); translateLiterals(); } catch (e) { console.error(e); } }
-      return r;
-    };
+  // Every render first makes sure the language, locale, direction and week start match the settings (Hooks "render:before",
+  // first thing in js/core/ui-base.js render(), where this file's render wrapper ran: it was the innermost), then translates the shell.
+  if (typeof Hooks !== "undefined") {
+    Hooks.on("render:before", () => { if (sync()) { try { invalidateHeader(); } catch (e) { /* */ } } });
+    Hooks.on("render:after", () => { if (pendingFull) { pendingFull = false; try { shell(); translateLiterals(); } catch (e) { console.error(e); } } });
   }
 
   /* ---------- quick add: pass the UI language to the parser ---------- */

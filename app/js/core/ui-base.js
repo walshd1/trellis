@@ -70,7 +70,11 @@ const finePointer = () => typeof matchMedia === "function" && matchMedia("(point
 const isPhone = () => typeof matchMedia === "function" && matchMedia("(max-width: 700px)").matches;
 
 /* ---------- render loop ---------- */
-let rq = false, bodyDeferred = false, headKey = null;
+let rq = false, bodyDeferred = false, headKey = null, renderOff = 0;
+/** The next renderBody redraws the header (its cache key no longer matches). */
+const invalidateHeader = () => { headKey = null; };
+/** Runs fn() with renderBody and refreshSettings doing nothing (calls dropped, not deferred; render itself still runs). */
+const withoutRender = fn => { renderOff++; try { return fn(); } finally { renderOff--; } };
 /* Sidebar after the view (wave 12 item 6): with a large library the sidebar (counts over every task) costs as much
    as the list itself, so once a sidebar render took more than SIDE_SLOW_MS the view is drawn first and the sidebar right after
    that frame. Small libraries keep the synchronous sidebar. */
@@ -95,19 +99,24 @@ if (isLocked()) appLock();
 SETTINGS_SECTIONS.push({ id: "lock", title: () => L("lock.title"), html: () => { let h = ""; try { h = AppLock.html(); } catch (e) { appLock().then(A => A.fill()); } return `<div id="lkSet">${h}</div>`; } });
 PALETTE_PROVIDERS.push(() => [{ group: "Commands", label: () => L("lock.now"), hint: "Ctrl+Shift+L", run: () => setTimeout(() => appLock().then(A => A.lockNow()), 0) }]);
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === "KeyL" && !e.defaultPrevented) { e.preventDefault(); appLock().then(A => A.lockNow()); } });
+/* Hooks "render:before" / "render:after" run first and last in every render, locked or not, inside every render wrapper
+   (js/i18n/languages.js: the language follows the settings, then the shell is translated). */
 function render() {
-  if (isLocked()) return;
-  if (document.body) {
-    const dn = S.settings.density; const b = document.body.classList;
-    b.toggle("dens-compact", dn === "compact"); b.toggle("dens-spacious", dn === "spacious"); b.toggle("dens-condensed", dn === "condensed");
-    document.body.dataset.route = (S.search ? "search" : String(S.route || "").split(/[-/]/)[0]);
+  Hooks.emit("render:before");
+  if (!isLocked()) {
+    if (document.body) {
+      const dn = S.settings.density; const b = document.body.classList;
+      b.toggle("dens-compact", dn === "compact"); b.toggle("dens-spacious", dn === "spacious"); b.toggle("dens-condensed", dn === "condensed");
+      document.body.dataset.route = (S.search ? "search" : String(S.route || "").split(/[-/]/)[0]);
+    }
+    renderSideSoon(); renderSync();
+    if (typeof renderTabbar === "function") renderTabbar();
+    if (S.dragging || typingIn($("#viewBody"))) bodyDeferred = true; else renderBody();
+    const dr = $("#drawer"); if (S.openId && !dr.hidden && !typingIn(dr) && typeof renderDrawer === "function") renderDrawer();
+    if (typeof renderAlerts === "function") renderAlerts();
+    if (typeof renderBulkBar === "function") renderBulkBar();
   }
-  renderSideSoon(); renderSync();
-  if (typeof renderTabbar === "function") renderTabbar();
-  if (S.dragging || typingIn($("#viewBody"))) bodyDeferred = true; else renderBody();
-  const dr = $("#drawer"); if (S.openId && !dr.hidden && !typingIn(dr) && typeof renderDrawer === "function") renderDrawer();
-  if (typeof renderAlerts === "function") renderAlerts();
-  if (typeof renderBulkBar === "function") renderBulkBar();
+  Hooks.emit("render:after");
 }
 function renderSync() {
   const el = $("#sync"); if (!el) return;
@@ -430,7 +439,7 @@ function whereLabel(t) { return t.status === "inbox" ? "Inbox" : t.projectId && 
 
 /* ---------- body ---------- */
 function renderBody() {
-  if (isLocked()) return;
+  if (renderOff || isLocked()) return; // withoutRender (js/core/render-perf.js's outer wrapper checks it too)
   bodyDeferred = false;
   const vb = $("#viewBody");
   const m = routeMeta(S.search ? "search" : S.route);

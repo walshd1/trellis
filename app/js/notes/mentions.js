@@ -66,7 +66,7 @@
   ACT["w12u-men-unarch"] = (el, e) => { if (e) e.stopPropagation(); setArch([el.dataset.k], false); renderBody(); };
   ACT["w12u-men-archall"] = () => { const ar = archKeys(); const sel = S.ui.afaMen || ""; const un = unreadKeys(); setArch(mentionsNow().filter(m => !ar.has(mKey(m)) && (sel === "__unread" ? un.has(mKey(m)) : !sel || m.person === sel)).map(mKey), true); renderBody(); };
   ACT["w9a-men-open"] = (el) => { markRead([el.dataset.k]); openDrawer(el.dataset.id); if (typeof scheduleRender === "function") scheduleRender(); };
-  ACT["w9a-men-all"] = () => { markRead([...unreadKeys()]); if (typeof headKey !== "undefined") try { headKey = null; } catch (e) {} renderBody(); if (typeof scheduleRender === "function") scheduleRender(); }; // eslint-disable-line no-global-assign
+  ACT["w9a-men-all"] = () => { markRead([...unreadKeys()]); if (typeof invalidateHeader === "function") invalidateHeader(); renderBody(); if (typeof scheduleRender === "function") scheduleRender(); };
   Object.assign(W9A, { menCheck, unreadKeys, markRead, archKeys, setArch });
 
   addStyle(`

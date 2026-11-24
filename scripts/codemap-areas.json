@@ -1163,7 +1163,7 @@
   "js/calendar/bookmark-hash.js": {
    "area": "calendar",
    "to": "js/calendar/bookmark-hash.js",
-   "note": "From js/wave5-data.js (step 3), at its slot in section order. Stays at wave5-data.js's slot (the plan's calendar/calendar-url.js loads at #44): AFTER and headKey wrapper order."
+   "note": "From js/wave5-data.js (step 3), at its slot in section order. Stays at wave5-data.js's slot (the plan's calendar/calendar-url.js loads at #44): AFTER order (its header reset is invalidateHeader() now)."
   },
   "js/sync/server-on-web.js": {
    "area": "sync",

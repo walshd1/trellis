@@ -32,29 +32,30 @@
     building = true;
     const out = []; const seen = new Set(); const box = document.createElement("div");
     const r0 = S.route, q0 = S.search; let cats = [];
-    // a section may ask for a refresh while it renders: nothing on screen changes while the index is built
-    const rs0 = window.refreshSettings, rb0 = typeof renderBody === "function" ? renderBody : null; const noop = () => {};
-    window.refreshSettings = noop; try { if (rb0) renderBody = noop; } catch (e) {} // eslint-disable-line no-global-assign
-    try {
-      S.search = ""; S.route = "settings/general"; box.innerHTML = fn({ kind: "settings" });
-      cats = $all(".st-cats [data-route]", box).map(b => ({ id: String(b.dataset.route).split("/")[1], label: b.textContent.replace(/\s+/g, " ").trim() })).filter(c => c.id);
-      for (const c of cats) {
-        S.route = "settings/" + c.id; box.innerHTML = fn({ kind: "settings" });
-        $all(".st-pane [data-sec]", box).forEach(sec => {
-          const sid = sec.dataset.sec; const h3 = sec.querySelector("h3, summary"); const stitle = h3 ? h3.textContent.replace(/\s+/g, " ").trim() : "";
-          $all(CAND, sec).forEach((el, i) => {
-            if (el.closest(".seg") || el.matches(".st-back")) return;
-            const kind = el.matches("h3") ? "section" : el.matches(".btn") ? "action" : "setting";
-            const text = kind === "section" ? stitle : kind === "action" ? el.textContent.replace(/\s+/g, " ").trim() : ownText(el);
-            if (!text || text.length > 90 || text.length < 2) return;
-            const k = c.id + "|" + sid + "|" + norm(text); if (seen.has(k)) return; seen.add(k);
-            const sub = $all(".sub", el).map(x => x.textContent).join(" ").replace(/\s+/g, " ").trim().slice(0, 200);
-            out.push({ cat: c.id, catLabel: c.label, sec: sid, secTitle: stitle, text, sub, kind, i });
+    // a section may ask for a refresh while it renders: nothing on screen changes while the index is built (renderBody and
+    // refreshSettings do nothing meanwhile: js/core/ui-base.js withoutRender)
+    withoutRender(() => {
+      try {
+        S.search = ""; S.route = "settings/general"; box.innerHTML = fn({ kind: "settings" });
+        cats = $all(".st-cats [data-route]", box).map(b => ({ id: String(b.dataset.route).split("/")[1], label: b.textContent.replace(/\s+/g, " ").trim() })).filter(c => c.id);
+        for (const c of cats) {
+          S.route = "settings/" + c.id; box.innerHTML = fn({ kind: "settings" });
+          $all(".st-pane [data-sec]", box).forEach(sec => {
+            const sid = sec.dataset.sec; const h3 = sec.querySelector("h3, summary"); const stitle = h3 ? h3.textContent.replace(/\s+/g, " ").trim() : "";
+            $all(CAND, sec).forEach((el, i) => {
+              if (el.closest(".seg") || el.matches(".st-back")) return;
+              const kind = el.matches("h3") ? "section" : el.matches(".btn") ? "action" : "setting";
+              const text = kind === "section" ? stitle : kind === "action" ? el.textContent.replace(/\s+/g, " ").trim() : ownText(el);
+              if (!text || text.length > 90 || text.length < 2) return;
+              const k = c.id + "|" + sid + "|" + norm(text); if (seen.has(k)) return; seen.add(k);
+              const sub = $all(".sub", el).map(x => x.textContent).join(" ").replace(/\s+/g, " ").trim().slice(0, 200);
+              out.push({ cat: c.id, catLabel: c.label, sec: sid, secTitle: stitle, text, sub, kind, i });
+            });
           });
-        });
-      }
-    } catch (e) { console.error(e); }
-    finally { building = false; S.route = r0; S.search = q0; window.refreshSettings = rs0; try { if (rb0) renderBody = rb0; } catch (e) {} } // eslint-disable-line no-global-assign
+        }
+      } catch (e) { console.error(e); }
+      finally { building = false; S.route = r0; S.search = q0; }
+    });
     IDX = out; IDXKey = key; return out;
   }
   function searchSettings(q, limit) {

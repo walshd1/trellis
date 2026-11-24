@@ -132,7 +132,7 @@ const AFA = (() => {
     if (typeof CAP === "undefined") return;
     if (webOn()) { if (!CAP.sample) CAP.sample = webAdapter; }
     else if (CAP.sample === webAdapter) CAP.sample = null;
-    try { headKey = null; } catch (e) {} // eslint-disable-line no-global-assign
+    try { invalidateHeader(); } catch (e) {}
     if (typeof scheduleRender === "function" && typeof S !== "undefined" && S.ready) scheduleRender();
   }
 
@@ -891,7 +891,7 @@ const AFA = (() => {
 
   /* -- boot -- */
   applyWeb();
-  if (isHost()) Promise.resolve(W.claude.use("sample")).then(() => { try { headKey = null; } catch (e) {} if (S.openId && typeof renderDrawer === "function") renderDrawer(); }, () => {}); // eslint-disable-line no-global-assign
+  if (isHost()) Promise.resolve(W.claude.use("sample")).then(() => { try { invalidateHeader(); } catch (e) {} if (S.openId && typeof renderDrawer === "function") renderDrawer(); }, () => {});
   const late = () => { registerProps(); registerSlash(); applyWeb(); };
   late(); setTimeout(late, 0); W.addEventListener("load", late);
 
