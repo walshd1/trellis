@@ -12,6 +12,9 @@ const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} �
 const SIDE_AFTER = []; // fns(side) run in push order after renderSide fills #side (regroup / decorate its entries)
 const ALERT_AFTER = []; // fns(alertsEl) run in push order after renderAlerts (js/tasks/reminders.js) fills #alerts
 const BUCKET_MENU = []; // fns(R, view, bucket) → html added to a kanban column's menu (js/projects/project-pages.js), in push order
+const DROP_TARGETS = []; // {routes, drop(ts, route)}: sidebar drops (CONTRACT.md section 5)
+const NEXT_ACTION_SKIP = []; // fns(project) → true: no next-action prompt
+const URL_ACTIONS = []; // {action, run(params)}: trellis:// actions
 const HELP_SECTIONS = []; // fns() run in push order once helpModal (js/core/main.js) has opened the keyboard sheet: add sections to it
 /* Command palette entries: fns() → [{group, label (string | () => string; a throw hides the entry), hint?, run}], called
    every time the palette reads them, by {order} then push order. PAL_EXTRA is their read-only concatenation. */

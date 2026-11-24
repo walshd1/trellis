@@ -330,17 +330,10 @@
     dressCopy(t, nx);
   });
   // A copy whose successor already exists (made by "Keep every copy") completes without adding another.
-  if (typeof completeTask === "function") {
-    const origComplete = completeTask;
-    completeTask = function (id, opts) {
-      const t = S.tasks[id];
-      if (t && t.recurrence && t.repeatedTo && live(S.tasks[t.repeatedTo])) {
-        const rec = t.recurrence; t.recurrence = null;
-        try { return origComplete.call(this, id, opts); } finally { const x = S.tasks[id]; if (x) { x.recurrence = rec; saveTask(x); } }
-      }
-      return origComplete.call(this, id, opts);
-    };
-  }
+  Hooks.on("task:complete", c => {
+    const t = S.tasks[c.id];
+    if (t && t.recurrence && t.repeatedTo && live(S.tasks[t.repeatedTo])) { const rec = t.recurrence; t.recurrence = null; c.after.push(() => { const x = S.tasks[c.id]; if (x) { x.recurrence = rec; saveTask(x); } }); }
+  }, -10);
   /** "Keep every copy": a strict repeat whose dates passed gets one open copy per missed date (at most 31 per sweep). */
   function spawnMissed() {
     if (typeof Recur === "undefined") return 0;

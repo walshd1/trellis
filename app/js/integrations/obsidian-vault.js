@@ -29,7 +29,7 @@
 
 (function () {
   const W = globalThis.W5BUI; if (!W) return; // Node
-  const { IT, everyTask, refresh, route, wrapGlobal } = W._h;
+  const { IT, everyTask, refresh, route } = W._h;
   /* 6. Obsidian vault: watch and write completions back (Mindwtr 247). Chromium / installed app: File System Access API.
      Settings in localStorage w5b-obs-v1 {group, requiredTag, writeBack, vault}; the folder handle in IndexedDB. */
   const OBS_KEY = "w5b-obs-v1";
@@ -111,7 +111,7 @@
   }
   W.writeBack = writeBack;
   COMPLETE_HOOKS.push(t => { if (t && t.ext && t.ext.system === "obsidian") W.lastWb = writeBack(t, true); });
-  wrapGlobal("reopenTask", orig => function (id) { const r = orig.apply(this, arguments); const t = S.tasks[id]; if (t && t.ext && t.ext.system === "obsidian") W.lastWb = writeBack(t, false); return r; });
+  Hooks.on("task:reopened", ({ id }) => { const t = S.tasks[id]; if (t && t.ext && t.ext.system === "obsidian") W.lastWb = writeBack(t, false); });
   SETTINGS_SECTIONS.push({ id: "w5b-obs", title: () => IT("obsTitle", "Obsidian vault (watch and write back)"), html: () => {
     const c = obsCfg();
     if (!fsOK()) return `<p class="muted w5b-small">${esc(IT("obsNoFs", "Watching a vault needs a browser that can open folders (Chrome or Edge, or the installed Trellis app built on them). Here, use Settings → Data → Import → Obsidian to import the vault again when it changes."))}</p><button type="button" class="btn" disabled>${esc(IT("obsPick", "Choose vault folder…"))}</button>`;

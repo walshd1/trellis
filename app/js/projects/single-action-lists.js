@@ -1,4 +1,4 @@
-/* Single-action lists and the paste URL command (window.trellisUrlAction; prefix w5d). */
+/* Single-action lists and the paste URL command (URL_ACTIONS; prefix w5d). */
 "use strict";
 (() => {
   if (!window.W5D) return;
@@ -13,10 +13,7 @@
     const o = Engine.projectHasNextAction;
     Engine.projectHasNextAction = function (p, tasks) { return !!(p && p.singleActions) || o.apply(this, arguments); }; // never stalled
   }
-  if (typeof window.nextActionPrompt === "function") {
-    const o = window.nextActionPrompt;
-    window.nextActionPrompt = function (p) { if (p && p.singleActions) return; return o.apply(this, arguments); };
-  }
+  NEXT_ACTION_SKIP.push(p => !!(p && p.singleActions));
   if (typeof openModal === "function") {
     const o = openModal;
     openModal = function () { // eslint-disable-line no-global-assign
@@ -61,8 +58,5 @@
     return true;
   }
   W.urlPaste = urlPaste;
-  if (typeof window.trellisUrlAction === "function") {
-    const o = window.trellisUrlAction;
-    window.trellisUrlAction = function (action, params) { if (action === "paste") { try { return urlPaste(params || {}); } catch (e) { toast(String(e.message || e)); return true; } } return o.apply(this, arguments); };
-  }
+  URL_ACTIONS.push({ action: "paste", run: params => { try { return urlPaste(params || {}); } catch (e) { toast(String(e.message || e)); return true; } } });
 })();

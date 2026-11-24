@@ -106,7 +106,7 @@ function check() {
 
 /* ---------- "At a glance" facts for one feature area, from the sources ---------- */
 const ID = "[A-Za-z_$][\\w$]*";
-const REGISTRIES = ["ROUTES", "AFTER", "NAV_EXTRA", "DRAWER_SECTIONS", "ROW_META", "SETTINGS_SECTIONS", "COMPLETE_HOOKS", "SWEEP_HOOKS", "UNDO_WRAP", "BULK_EXTRA", "PAL_EXTRA", "VIEW_FILTERS", "HEAD_EXTRAS", "UX.drawerHooks", "AFP.moreItems", "AFP.pageExtras", "AFDB.pmExtras", "SYNC_HOOKS.start", "SIDE_AFTER", "ALERT_AFTER", "HELP_SECTIONS", "PALETTE_PROVIDERS", "DRAWER_BEFORE", "DRAWER_AFTER", "BULK_AFTER", "TASK_MENU", "BUCKET_MENU", "TYPING_TARGETS", "MD_LAYERS", "QA_LAYERS", "SEARCH_DIALECTS", "DICTATION_TARGETS", "ATTACHMENT_STORES"];
+const REGISTRIES = ["ROUTES", "AFTER", "NAV_EXTRA", "DRAWER_SECTIONS", "ROW_META", "SETTINGS_SECTIONS", "COMPLETE_HOOKS", "SWEEP_HOOKS", "UNDO_WRAP", "BULK_EXTRA", "PAL_EXTRA", "VIEW_FILTERS", "HEAD_EXTRAS", "UX.drawerHooks", "AFP.moreItems", "AFP.pageExtras", "AFDB.pmExtras", "SYNC_HOOKS.start", "SIDE_AFTER", "ALERT_AFTER", "HELP_SECTIONS", "PALETTE_PROVIDERS", "DRAWER_BEFORE", "DRAWER_AFTER", "BULK_AFTER", "TASK_MENU", "BUCKET_MENU", "TYPING_TARGETS", "MD_LAYERS", "QA_LAYERS", "SEARCH_DIALECTS", "DICTATION_TARGETS", "ATTACHMENT_STORES", "DROP_TARGETS", "NEXT_ACTION_SKIP", "URL_ACTIONS"];
 const uniq = a => [...new Set(a)];
 function factsOf(file, src, masked, enKeys, syncKeys) {
   const acts = uniq([...src.matchAll(/\bACT\[\s*["'`]([^"'`$]+)["'`]\s*\]\s*=(?!=)/g)].map(m => m[1]).concat([...masked.matchAll(new RegExp(`\\bACT\\.(${ID})\\s*=(?!=)`, "g"))].map(m => m[1])));

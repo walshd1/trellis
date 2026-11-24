@@ -452,6 +452,7 @@
 
   /* ---------- 2. NEXT ACTION PROMPT (after a project's / section's last next action) ---------- */
   function nextActionPrompt(project, sectionId) {
+    for (let i = NEXT_ACTION_SKIP.length - 1; i >= 0; i--) if (NEXT_ACTION_SKIP[i](project)) return;
     const p = project && (S.projects[project.id] || project); if (!p) return;
     const sec = sectionId && (p.sections || []).find(s => s.id === sectionId);
     mShow("nap", `<h2>What's the next action for ${esc(p.name)}?</h2>

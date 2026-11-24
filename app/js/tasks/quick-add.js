@@ -28,14 +28,11 @@
     if (mode() === "todoist" && /^\*\s+\S/.test(f.title || "")) { f.title = f.title.replace(/^\*\s+/, ""); f.uncompletable = true; }
     return f;
   });
-  if (typeof completeTask === "function") {
-    const ct0 = completeTask;
-    completeTask = function (id) { // eslint-disable-line no-global-assign
-      const t = S.tasks[id];
-      if (t && t.uncompletable && !isDoneStatus(t)) { toast(IT("noComplete", "“{title}” can't be completed. Turn that off in its details.", { title: (t.title || "").slice(0, 40) })); return; }
-      return ct0.apply(this, arguments);
-    };
-  }
+  Hooks.on("task:beforeComplete", c => {
+    const t = S.tasks[c.id]; if (!(t && t.uncompletable && !isDoneStatus(t))) return;
+    try { toast(IT("noComplete", "“{title}” can't be completed. Turn that off in its details.", { title: (t.title || "").slice(0, 40) })); } catch (e) { console.error(e); }
+    return false;
+  }, -20);
   AFTER.push(() => {
     $all("#viewBody .row[data-id]").forEach(r => {
       const t = S.tasks[r.dataset.id]; if (!t || !t.uncompletable) return; r.classList.add("w5u-unc");

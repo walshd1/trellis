@@ -138,6 +138,7 @@
   const THINGS_ADD = ["when", "deadline", "tags", "checklist-items", "list", "list-id", "heading", "completed", "canceled", "titles", "reveal", "area", "area-id"];
   /** Called by js/platform/platform.js handleDeepLink (and ?link= on the web). Returns true when it handled the action. */
   window.trellisUrlAction = (action, params) => {
+    for (let i = URL_ACTIONS.length - 1; i >= 0; i--) if (URL_ACTIONS[i].action === action) return URL_ACTIONS[i].run(params);
     const a = params || {};
     try {
       if (action === "add") { if (!THINGS_ADD.some(k => a[k] != null)) return false; urlAdd(a, a.reveal); return true; }

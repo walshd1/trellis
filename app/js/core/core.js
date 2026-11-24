@@ -374,7 +374,14 @@ function moveSubtasksWith(t) {
   toast(tx("toast.subtasksMoved", { count: kids.length }), () => before.forEach(b => { const k = S.tasks[b.id]; if (!k) return; Object.assign(k, { projectId: b.projectId, sectionId: b.sectionId, areaId: b.areaId, buckets: b.buckets }); saveTask(k); }));
 }
 function logCompletion(delta) { const k = today(); S.settings.log = S.settings.log || {}; S.settings.log[k] = Math.max(0, (S.settings.log[k] || 0) + delta); saveSettings(); }
-function completeTask(id, opts = {}) {
+/* Hooks "task:beforeComplete" (false: return c.result), then completeTaskNow (below the guards): "task:complete", the completion,
+   "task:completed", c.after (CONTRACT.md section 5). */
+function completeTask(id, opts = {}) { const c = { id, opts }; return Hooks.ask("task:beforeComplete", c) ? completeTaskNow(id, opts) : c.result; }
+function completeTaskNow(id, opts) {
+  const c = { id, opts, after: [] }; Hooks.emit("task:complete", c);
+  try { const r = c.result = completeTaskCore(id, opts); Hooks.emit("task:completed", c); return r; } finally { for (let i = c.after.length - 1; i >= 0; i--) c.after[i](); }
+}
+function completeTaskCore(id, opts = {}) {
   const t = S.tasks[id]; if (!t || isDoneStatus(t)) return;
   const before = clone(t);
   const r = Engine.complete(t, { now: new Date(), newId, completedAt: opts.completedAt });
@@ -396,6 +403,7 @@ function reopenTask(id) {
   const wasToday = t.completedAt && ymd(new Date(t.completedAt)) === today();
   const was = t.status; Object.assign(t, Engine.reopen(t, new Date())); placeInBuckets(t, "reopen"); logActivity(t, "status", was, t.status); saveTask(t); remindersChanged(t);
   if (wasToday) logCompletion(-1);
+  Hooks.emit("task:reopened", { id });
 }
 function toggleDone(id) { const t = S.tasks[id]; if (!t) return; if (isDoneStatus(t)) reopenTask(id); else completeTask(id); }
 /** Mindwtr: when the last next action of a project (or section, in section scope) is completed, ask for the next action. */
@@ -411,6 +419,7 @@ function afterProjectStepDone(t) {
 function cancelTask(id) { const t = S.tasks[id]; if (!t) return; const prev = clone(t); Object.assign(t, { prevStatus: t.status, status: "archived", cancelled: true, archivedAt: Date.now(), focused: false }); saveTask(t); remindersChanged(t); toast(tx("toast.cancelled"), () => { Object.assign(t, prev); saveTask(t); remindersChanged(t); }); }
 function archiveTask(id) { const t = S.tasks[id]; if (!t) return; Object.assign(t, { status: "archived", archivedAt: Date.now(), focused: false }); saveTask(t); remindersChanged(t); }
 function trashTask(id, opts = {}) {
+  if (!Hooks.ask("task:beforeTrash", { id, opts })) return;
   const t = S.tasks[id]; if (!t) return;
   t.deletedAt = Date.now(); t.focused = false; logActivity(t, "deleted", null, true); saveTask(t); remindersChanged(t);
   if (S.openId === id) closeDrawer();
@@ -488,10 +497,14 @@ function createProject(fields) {
 function projectTasks(pid, includeDone = true) { return all().filter(t => t.projectId === pid && (includeDone || !isDoneStatus(t))); }
 function projectDescendants(pid) { const out = []; const walk = id => Object.values(S.projects).forEach(p => { if (p.parentId === id && !out.includes(p.id)) { out.push(p.id); walk(p.id); } }); walk(pid); return out; }
 function completeProject(pid) {
-  const p = S.projects[pid]; if (!p) return;
-  projectTasks(pid, false).filter(t => t.status !== "reference").forEach(t => { const r = Engine.complete(t, { now: new Date(), newId }); Object.assign(t, r.task, { completedBy: pid }); placeInBuckets(t, "done"); saveTask(t); remindersChanged(t); });
-  Object.assign(p, { status: "archived", completedAt: Date.now(), cancelled: false }); saveProject(p);
-  toast(tx("toast.projectCompleted", { name: p.name }), () => reactivateProject(pid));
+  const c = { pid }; Hooks.emit("project:complete", c);
+  const p = S.projects[pid];
+  if (p) {
+    projectTasks(pid, false).filter(t => t.status !== "reference").forEach(t => { const r = Engine.complete(t, { now: new Date(), newId }); Object.assign(t, r.task, { completedBy: pid }); placeInBuckets(t, "done"); saveTask(t); remindersChanged(t); });
+    Object.assign(p, { status: "archived", completedAt: Date.now(), cancelled: false }); saveProject(p);
+    toast(tx("toast.projectCompleted", { name: p.name }), () => reactivateProject(pid));
+  }
+  Hooks.emit("project:completed", c);
 }
 function cancelProject(pid) {
   const p = S.projects[pid]; if (!p) return;

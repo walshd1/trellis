@@ -37,14 +37,12 @@
     go(`calendar-${m}-${T0()}`);
     return true;
   }
-  const dropPrev = window.dropOnStatus;
-  window.dropOnStatus = (ts, route) => {
+  DROP_TARGETS.push({ routes: ["today", "tomorrow", "upcoming", "calendar"], drop: (ts, route) => {
     if (route === "today") return planOn(ts, T0(), FX("today", "today"));
     if (route === "tomorrow") return planOn(ts, addDays(T0(), 1), FX("tomorrowLc", "tomorrow"));
     if (route === "upcoming") { const ids = openTasks(ts).map(t => t.id); if (!ids.length) return false; upcomingPicker(ids); return true; }
-    if (route === "calendar") return calendarHand(ts);
-    return dropPrev ? dropPrev(ts, route) : false;
-  };
+    return calendarHand(ts);
+  } });
   AFTER.push(m => {
     if (!m || m.kind !== "calendar" || !S.ui.calHand) return;
     const h = S.ui.calHand; const t = S.tasks[h.id];

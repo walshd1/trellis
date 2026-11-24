@@ -51,26 +51,25 @@
   if (typeof SP !== "undefined" && SP && typeof SP.behindRoll === "function") { const br0 = SP.behindRoll; SP.behindRoll = function (t) { return t && t.recurrence && t.recurrence.mode && t.recurrence.mode !== "copy" ? null : br0.apply(this, arguments); }; }
   if (typeof SWEEP_HOOKS !== "undefined") SWEEP_HOOKS.push(spawnByDate);
   COMPLETE_HOOKS.push(t => { if (t && t.recurrence && t.recurrence.mode === "byDate") setTimeout(() => { try { if (spawnByDate()) scheduleRender(); } catch (e) { console.error(e); } }, 0); });
-  if (typeof completeTask === "function") {
-    const c0 = completeTask;
-    completeTask = function (id, opts = {}) { // eslint-disable-line no-global-assign
-      const t = S.tasks[id];
-      if (!t || isDoneStatus(t) || !t.recurrence || t.recurrence.mode !== "inPlace" || t.recurrence.paused || typeof Recur === "undefined") return c0.apply(this, arguments);
-      const before = clone(t);
-      const r = Engine.complete(t, { now: new Date(), newId, completedAt: opts.completedAt });
-      if (!r.inPlace) return c0.apply(this, arguments); // series ended: a normal last completion
-      Object.keys(r.task).forEach(k => { if (r.task[k] === undefined) delete t[k]; });
-      Object.assign(t, JSON.parse(JSON.stringify(r.task)));
-      logActivity(t, "repeat", anchorOf(before), anchorOf(t), "you");
-      saveTask(t); remindersChanged(t); logCompletion(1);
-      S.alerts = (S.alerts || []).filter(x => x !== id);
-      const tr = S.settings.tracking; if (tr && tr.taskId === id && !S.settings.keepTrackingOnDone && typeof spStop === "function") spStop({ silent: true });
-      const when = t.due || t.start; W.lastInPlace = id;
-      toast(when ? IT("inPlaceDone", "Done. Moved to {when}.", { when: typeof fmtWhen === "function" ? fmtWhen(when) : when }) : IT("inPlaceDone2", "Done. Its next occurrence is set."), () => {
-        Object.keys(t).forEach(k => { if (!(k in before)) delete t[k]; }); Object.assign(t, before); saveTask(t); remindersChanged(t); logCompletion(-1);
-      });
-      return t;
-    };
+  Hooks.on("task:beforeComplete", c => { try { return completeInPlace(c); } catch (e) { console.error(e); return false; } }, -30);
+  function completeInPlace(c) {
+    const id = c.id, opts = c.opts;
+    const t = S.tasks[id];
+    if (!t || isDoneStatus(t) || !t.recurrence || t.recurrence.mode !== "inPlace" || t.recurrence.paused || typeof Recur === "undefined") return;
+    const before = clone(t);
+    const r = Engine.complete(t, { now: new Date(), newId, completedAt: opts.completedAt });
+    if (!r.inPlace) return; // series ended: a normal last completion
+    Object.keys(r.task).forEach(k => { if (r.task[k] === undefined) delete t[k]; });
+    Object.assign(t, JSON.parse(JSON.stringify(r.task)));
+    logActivity(t, "repeat", anchorOf(before), anchorOf(t), "you");
+    saveTask(t); remindersChanged(t); logCompletion(1);
+    S.alerts = (S.alerts || []).filter(x => x !== id);
+    const tr = S.settings.tracking; if (tr && tr.taskId === id && !S.settings.keepTrackingOnDone && typeof spStop === "function") spStop({ silent: true });
+    const when = t.due || t.start; W.lastInPlace = id;
+    toast(when ? IT("inPlaceDone", "Done. Moved to {when}.", { when: typeof fmtWhen === "function" ? fmtWhen(when) : when }) : IT("inPlaceDone2", "Done. Its next occurrence is set."), () => {
+      Object.keys(t).forEach(k => { if (!(k in before)) delete t[k]; }); Object.assign(t, before); saveTask(t); remindersChanged(t); logCompletion(-1);
+    });
+    c.result = t; return false;
   }
   const MODE_L = () => [["copy", IT("modeCopy", "Keep a done copy, then add the next one")], ["inPlace", IT("modeInPlace", "Move this task's dates forward (Vikunja)")], ["byDate", IT("modeByDate", "Add each repeat on its date, done or not (Super Productivity)")]];
   DRAWER_SECTIONS.push(t => {

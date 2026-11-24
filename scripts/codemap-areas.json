@@ -1178,7 +1178,7 @@
   "js/projects/single-action-lists.js": {
    "area": "projects",
    "to": "js/projects/single-action-lists.js",
-   "note": "From js/wave5-data.js (step 3), at its slot in section order. Wraps openModal, nextActionPrompt and trellisUrlAction; ACT form:pj-project."
+   "note": "From js/wave5-data.js (step 3), at its slot in section order. Wraps openModal; adds a NEXT_ACTION_SKIP predicate and the paste URL_ACTIONS entry (step 5); ACT form:pj-project."
   },
   "js/views/karma-and-filter-colors.js": {
    "area": "views",
@@ -1238,7 +1238,7 @@
   "js/review/next-action-fed.js": {
    "area": "review",
    "to": "js/review/next-action-fed.js",
-   "note": "From js/wave6-data.js (step 3), at its slot in section order. Creates window.W6D (the merged test hook) and wraps nextActionPrompt."
+   "note": "From js/wave6-data.js (step 3), at its slot in section order. Creates window.W6D (the merged test hook); its NEXT_ACTION_SKIP predicate (fed by an integration) is asked before js/projects/single-action-lists.js's (step 5)."
   },
   "js/calendar/ics-fetch.js": {
    "area": "calendar",
@@ -1432,7 +1432,7 @@
   "js/tasks/repeat-modes.js": {
    "area": "tasks",
    "to": "js/tasks/repeat-modes.js",
-   "note": "From js/wave9-data.js (step 3), at its slot in section order. Wraps completeTask; its DRAWER_SECTIONS, COMPLETE_HOOKS and SWEEP_HOOKS entries keep their order."
+   "note": "From js/wave9-data.js (step 3), at its slot in section order. Its in-place repeats are the first Hooks \"task:beforeComplete\" listener (prio -30, step 5); its DRAWER_SECTIONS, COMPLETE_HOOKS and SWEEP_HOOKS entries keep their order."
   },
   "js/projects/nested-areas.js": {
    "area": "projects",

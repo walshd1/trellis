@@ -1,4 +1,4 @@
-/* Confirm before deleting, a Microsoft To Do switch (trashTask wrapper; prefix fd). */
+/* Confirm before deleting, a Microsoft To Do switch (Hooks "task:beforeTrash"; prefix fd). */
 "use strict";
 (() => {
   const W = FDX;
@@ -25,17 +25,13 @@
     e.preventDefault(); e.stopImmediatePropagation(); arm(el);
   }, true);
   let keyArm = null;
-  if (typeof trashTask === "function") {
-    const origTrash = trashTask;
-    trashTask = function (id, opts) { // eslint-disable-line no-global-assign
-      const ev = typeof window !== "undefined" ? window.event : null; const t = S.tasks[id];
-      if (confirmOn() && ev && ev.type === "keydown" && !(opts && opts.confirmed) && t && !t.deletedAt) {
-        if (!(keyArm && keyArm.id === id && Date.now() - keyArm.at < ARM_MS)) { keyArm = { id, at: Date.now() }; toast(FD("keyConfirm", "Press the key again to move “{title}” to Trash", { title: (t.title || "").slice(0, 40) })); return; }
-        keyArm = null;
-      }
-      return origTrash.apply(this, arguments);
-    };
-  }
+  Hooks.on("task:beforeTrash", ({ id, opts }) => {
+    const ev = typeof window !== "undefined" ? window.event : null; const t = S.tasks[id];
+    if (confirmOn() && ev && ev.type === "keydown" && !(opts && opts.confirmed) && t && !t.deletedAt) {
+      if (!(keyArm && keyArm.id === id && Date.now() - keyArm.at < ARM_MS)) { keyArm = { id, at: Date.now() }; try { toast(FD("keyConfirm", "Press the key again to move “{title}” to Trash", { title: (t.title || "").slice(0, 40) })); } catch (e) { console.error(e); } return false; }
+      keyArm = null;
+    }
+  });
 
   addStyle(`
   .fd-armed{font-weight:600}

@@ -240,17 +240,8 @@ function repeatProject(pid, src) {
   });
   return np;
 }
-(() => {
-  const orig = completeProject;
-  // eslint-disable-next-line no-global-assign
-  completeProject = function (pid) {
-    const p = S.projects[pid]; const rep = !!(p && p.recurrence && !p.recurrence.paused);
-    const src = rep ? projectTasks(pid).filter(t => !t.cancelled).map(t => clone(t)) : null;
-    const r = orig.apply(this, arguments);
-    if (rep) repeatProject(pid, src);
-    return r;
-  };
-})();
+Hooks.on("project:complete", c => { const p = S.projects[c.pid]; c.rep = !!(p && p.recurrence && !p.recurrence.paused); c.repSrc = c.rep ? projectTasks(c.pid).filter(t => !t.cancelled).map(t => clone(t)) : null; });
+Hooks.on("project:completed", c => { if (c.rep) repeatProject(c.pid, c.repSrc); });
 /* Repeat field in the project editor (js/projects/project-pages.js modal): injected after the modal opens, read back on save. */
 function projectRepeatFieldHTML(p) {
   const r = (p && p.recurrence) || null;

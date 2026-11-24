@@ -147,16 +147,14 @@
      4. Sidebar drops on My Day / Important; promote a step to a task
      ====================================================================== */
   if (typeof STATUS_DROP !== "undefined") { STATUS_DROP.myday = "myday"; STATUS_DROP.important = "important"; }
-  const origDrop = window.dropOnStatus;
-  window.dropOnStatus = (ts, route) => {
-    if (route !== "myday" && route !== "important") return origDrop ? origDrop(ts, route) : false;
+  DROP_TARGETS.push({ routes: ["myday", "important"], drop: (ts, route) => {
     const T = today(); const key = route === "myday" ? "myDay" : "starred", val = route === "myday" ? T : true;
     const moving = ts.filter(t => !isDoneStatus(t) && t[key] !== val); if (!moving.length) return false;
     const before = moving.map(t => [t.id, t[key] === undefined ? null : t[key]]);
     moving.forEach(t => updateTask(t.id, { [key]: val }));
     toast(route === "myday" ? TT("droppedMyDay", "Added {count} to My Day", { count: moving.length }) : TT("droppedImportant", "Marked {count} as important", { count: moving.length }), () => before.forEach(([id, v]) => updateTask(id, { [key]: v })));
     scheduleRender(); return true;
-  };
+  } });
   ACT["step-promote"] = (el, e, c) => {
     const t = S.openId && S.tasks[S.openId]; if (!t) return; const s = (t.steps || []).find(x => x.id === c.v); if (!s) return;
     const prev = clone(t.steps);
@@ -430,16 +428,16 @@
   SWEEP_HOOKS.push(autoMyDay);
 
   /* Completing a task completes its open sub-tasks (Todoist; opt-in setting). */
-  if (typeof completeTask === "function") {
-    const origComplete = completeTask; let inBulk = false;
-    completeTask = function (id) { // eslint-disable-line no-global-assign
-      if (S.settings.completeSubtasks && !inBulk && S.tasks[id] && typeof Engine.subtreeIds === "function") {
+  let inBulk = false;
+  Hooks.on("task:beforeComplete", c => {
+    const id = c.id;
+    if (S.settings.completeSubtasks && !inBulk && S.tasks[id] && typeof Engine.subtreeIds === "function") {
+      try {
         const open = Engine.subtreeIds(id, S.tasks).slice(1).filter(k => S.tasks[k] && isOpen(S.tasks[k]) && S.tasks[k].status !== "reference");
-        if (open.length) { inBulk = true; const bulk = S.olBulk; S.olBulk = true; try { open.reverse().forEach(k => { if (S.tasks[k] && isOpen(S.tasks[k])) origComplete(k); }); } finally { S.olBulk = bulk; inBulk = false; } }
-      }
-      return origComplete.apply(this, arguments);
-    };
-  }
+        if (open.length) { inBulk = true; const bulk = S.olBulk; S.olBulk = true; try { open.reverse().forEach(k => { if (S.tasks[k] && isOpen(S.tasks[k])) completeTaskNow(k); }); } finally { S.olBulk = bulk; inBulk = false; } }
+      } catch (e) { console.error(e); return false; }
+    }
+  }, -10);
 
   /* Type a date in words in the task details (Todoist: natural language in the date field). */
   DRAWER_SECTIONS.push(t => {

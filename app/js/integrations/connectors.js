@@ -877,17 +877,12 @@ const Integrations = (() => {
   }
 
   /* completing a linked task offers (never forces) closing it in Jira */
-  if (typeof completeTask === "function") {
-    const origComplete = completeTask;
-    completeTask = function (id) { // eslint-disable-line no-global-assign
-      const before = S.tasks[id]; const wasOpen = before && !isDoneStatus(before);
-      const r = origComplete.apply(this, arguments);
-      const t = S.tasks[id];
-      if (!quiet && wasOpen && t && isDoneStatus(t) && t.ext && t.ext.system === "jira" && t.ext.statusCategory !== "done" && connected())
-        setTimeout(() => actionToast(`${t.ext.key} is still open in Jira.`, I7s("Also close in Jira"), () => closeInJira(id)), 80);
-      return r;
-    };
-  }
+  Hooks.on("task:complete", c => { const before = S.tasks[c.id]; c.jiraWasOpen = before && !isDoneStatus(before); });
+  Hooks.on("task:completed", c => {
+    const id = c.id; const t = S.tasks[id];
+    if (!quiet && c.jiraWasOpen && t && isDoneStatus(t) && t.ext && t.ext.system === "jira" && t.ext.statusCategory !== "done" && connected())
+      setTimeout(() => actionToast(`${t.ext.key} is still open in Jira.`, I7s("Also close in Jira"), () => closeInJira(id)), 80);
+  });
 
   /* ---------------- drawer */
   function drawerSection(t) {

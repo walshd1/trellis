@@ -8,6 +8,7 @@
   /* ---------- 4. Drag tasks onto sidebar status lists (js/tasks/interact.js sideTarget calls dropOnStatus) ---------- */
   window.STATUS_DROP = { inbox: "inbox", next: "next", waiting: "waiting", someday: "someday", reference: "reference", history: "done" };
   window.dropOnStatus = (ts, route) => {
+    for (let i = DROP_TARGETS.length - 1; i >= 0; i--) if (DROP_TARGETS[i].routes.includes(route)) return DROP_TARGETS[i].drop(ts, route);
     const st = STATUS_DROP[route]; if (!st) return false;
     const moving = ts.filter(t => st === "done" ? !isDoneStatus(t) : t.status !== st || isDoneStatus(t)); if (!moving.length) return false;
     const before = moving.map(t => clone(t)); const ids0 = new Set(Object.keys(S.tasks));

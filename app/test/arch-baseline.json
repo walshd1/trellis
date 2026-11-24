@@ -1,33 +1,18 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 61,
-    "wrapGlobal": 15,
+    "overrides": 49,
+    "wrapGlobal": 14,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1566,
-    "windowAssign": 162
+    "typeofGuards": 1557,
+    "windowAssign": 157
   },
   "files": {
-    "integrations/connectors.js": {
-      "overrides": 1
-    },
     "plane/plane.js": {
       "overrides": 1
     },
-    "tasks/planning.js": {
-      "overrides": 1
-    },
-    "tasks/todoist-ticktick-extras.js": {
-      "overrides": 2
-    },
-    "tasks/delete-confirm-setting.js": {
-      "overrides": 1
-    },
     "projects/project-completion.js": {
-      "overrides": 1
-    },
-    "tasks/drag-to-lists.js": {
       "overrides": 1
     },
     "review/reflection-card.js": {
@@ -54,21 +39,11 @@
       "overrides": 1,
       "wrapGlobal": 1
     },
-    "integrations/obsidian-vault.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
-    },
     "io/sign-in-import.js": {
       "overrides": 1,
       "wrapGlobal": 1
     },
-    "tasks/quick-add.js": {
-      "overrides": 1
-    },
     "projects/single-action-lists.js": {
-      "overrides": 3
-    },
-    "review/next-action-fed.js": {
       "overrides": 1
     },
     "integrations/plugin-api-folders.js": {
@@ -84,9 +59,6 @@
       "overrides": 1
     },
     "integrations/plugin-objects.js": {
-      "overrides": 1
-    },
-    "tasks/repeat-modes.js": {
       "overrides": 1
     },
     "core/save-safety.js": {

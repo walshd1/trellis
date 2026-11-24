@@ -24,9 +24,6 @@
     return Object.values(S.tasks).some(t => t && !t.deletedAt && t.projectId === p.id && liveLinked(t));
   }
   W.fedByIntegration = fedByIntegration;
-  if (typeof window.nextActionPrompt === "function") {
-    const o = window.nextActionPrompt;
-    window.nextActionPrompt = function (p) { if (fedByIntegration(p)) { W.skippedPrompt = (W.skippedPrompt || 0) + 1; return; } return o.apply(this, arguments); };
-  }
+  NEXT_ACTION_SKIP.push(p => { if (!fedByIntegration(p)) return false; W.skippedPrompt = (W.skippedPrompt || 0) + 1; return true; });
   W._h = { META, refresh, say, msgHTML, cat, sources }; // shared with the other w6d files
 })();
