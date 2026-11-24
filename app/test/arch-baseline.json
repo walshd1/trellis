@@ -18,7 +18,7 @@
     "tasks/planning.js": {
       "overrides": 1
     },
-    "mindwtr-gaps.js": {
+    "views/view-options.js": {
       "overrides": 4
     },
     "tasks/todoist-ticktick-extras.js": {

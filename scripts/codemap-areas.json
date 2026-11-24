@@ -444,9 +444,20 @@
    "area": "core",
    "to": "js/core/main.js"
   },
-  "js/mindwtr-gaps.js": {
+  "js/io/recovery-snapshots.js": {
+   "area": "io",
+   "to": "js/io/recovery-snapshots.js",
+   "note": "From js/mindwtr-gaps.js (step 3), at its slot in section order. Sections 1 to 3 (the plan's core/debug-log.js and tasks/trash-and-archive.js parts are kept here for the start-up weight). Its SETTINGS_SECTIONS entries keep their order."
+  },
+  "js/projects/project-menu.js": {
    "area": "projects",
-   "split": true
+   "to": "js/projects/project-menu.js",
+   "note": "From js/mindwtr-gaps.js (step 3), at its slot in section order. Section 4 (window.dropOnStatus, the plan's tasks/drag-to-lists.js part: that file loads at #56) stays at this slot with section 5."
+  },
+  "js/views/view-options.js": {
+   "area": "views",
+   "to": "js/views/view-options.js",
+   "note": "From js/mindwtr-gaps.js (step 3), at its slot in section order. Sections 6 to 10 in order, then the closing re-render (the plan's calendar/calendar-url.js, views/timeline.js, tasks/tracking-extras.js, views/search-filters.js, views/contexts-browser.js and settings/display-options.js parts, kept as one file at mindwtr-gaps.js's slot for the start-up weight: these sections have no shared hook object, so each new file copies the helpers it uses). ROUTES, AFTER, SETTINGS_SECTIONS and wrapper order unchanged."
   },
   "js/objects/objects-dates.js": {
    "area": "objects",
@@ -1659,62 +1670,6 @@
     }
    ],
    "note": "A top-level script (no IIFE): its top-level names (notesMarkdownHTML, the encryption helpers, …) are globals other files call. The new files stay top-level scripts so every name stays global."
-  },
-  "js/mindwtr-gaps.js": {
-   "default": "js/projects/project-menu.js",
-   "blocks": [
-    {
-     "match": "^1\\. Debug log",
-     "to": "js/core/debug-log.js"
-    },
-    {
-     "match": "^2\\. Recovery snapshots",
-     "to": "js/io/recovery-snapshots.js"
-    },
-    {
-     "match": "^3\\. Archive retention",
-     "to": "js/tasks/trash-and-archive.js"
-    },
-    {
-     "match": "^4\\. Drag tasks onto sidebar",
-     "to": "js/tasks/drag-to-lists.js"
-    },
-    {
-     "match": "^5\\. Project right-click",
-     "to": "js/projects/project-menu.js"
-    },
-    {
-     "match": "^6\\. Calendar",
-     "to": "js/calendar/calendar-url.js"
-    },
-    {
-     "match": "^7\\. Timeline",
-     "to": "js/views/timeline.js"
-    },
-    {
-     "match": "^8\\. Row play button",
-     "to": "js/tasks/tracking-extras.js"
-    },
-    {
-     "match": "^9a\\. Search Filters",
-     "to": "js/views/search-filters.js"
-    },
-    {
-     "match": "^9b\\. Contexts browser",
-     "to": "js/views/contexts-browser.js"
-    },
-    {
-     "match": "^10\\. Smaller rows",
-     "to": "js/settings/display-options.js",
-     "note": "section 10's banner is followed by unrelated helpers up to the styles: split them by what they touch"
-    },
-    {
-     "match": "^styles",
-     "to": "js/projects/project-menu.js",
-     "note": "rules go to the feature files above, rule by rule"
-    }
-   ],
-   "note": "Window-assigned API (32 window.X =): recoverySnapshot, dlog, dropOnStatus, … are globals other files call."
   },
   "js/org-extra.js": {
    "default": "js/projects/workspaces.js",

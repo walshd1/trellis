@@ -656,3 +656,16 @@ scripts/codemap-areas.json notes the source of each new file.
  *   checkManifest(m, files) / unzipPlugin(bytes, Zip) / parseIndex(json) / sha256Hex(bytes)   plug-in install
  */
 ```
+
+## `app/js/mindwtr-gaps.js`
+
+```text
+/* Trellis ↔ Mindwtr gap closers (clean-room, from Mindwtr's user docs only; docs/benchmarks/FULL-MINDWTR.md):
+ *  1 debug log (opt-in, per device)  2 recovery snapshots before imports, restores and bulk deletes  3 archive retention
+ *  asks first; attachment orphan cleanup  4 drag tasks onto sidebar lists to change status  5 sidebar project menu,
+ *  project → section, section notes  6 calendar view/date in the URL, task from an external event  7 timeline drag /
+ *  resize, status filter, Alt+Up/Down  8 row play → Pomodoro (settings.rowPlay)  9 search Filters extras, Contexts browser
+ *  10 smaller rows (complete-as-of, checklist paste, inline project create, bulk moves, folds, local files, palettes …).
+ * Plugs in through ACT / AFTER / BODY wrappers, SETTINGS_SECTIONS and `typeof x === "function"` call sites, so other
+ * modules work without this file. */
+```

@@ -1,283 +1,15 @@
-/* Trellis ↔ Mindwtr gap closers (clean-room, from Mindwtr's user docs only; docs/benchmarks/FULL-MINDWTR.md):
- *  1 debug log (opt-in, per device)  2 recovery snapshots before imports, restores and bulk deletes  3 archive retention
- *  asks first; attachment orphan cleanup  4 drag tasks onto sidebar lists to change status  5 sidebar project menu,
- *  project → section, section notes  6 calendar view/date in the URL, task from an external event  7 timeline drag /
- *  resize, status filter, Alt+Up/Down  8 row play → Pomodoro (settings.rowPlay)  9 search Filters extras, Contexts browser
- *  10 smaller rows (complete-as-of, checklist paste, inline project create, bulk moves, folds, local files, palettes …).
- * Plugs in through ACT / AFTER / BODY wrappers, SETTINGS_SECTIONS and `typeof x === "function"` call sites, so other
- * modules work without this file. */
+/* Calendar URL, timeline, row play → Pomodoro, search filters, contexts browser, smaller rows (prefix mg). */
 "use strict";
 (function () {
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
   const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : (many || one + "s")}`);
-  const MGX = (k, fb, v) => (typeof LX === "function" ? LX("mg." + k, fb, v) : fb);
+  const MGX = LXP("mg.");
   const refreshSettingsPage = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
   const curProject = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m ? S.projects[m[1]] : null; };
-  if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { recovery: "data", debuglog: "about", datefmt: "general", schedtime: "calendar" });
-
-  /* ---------- 1. Debug log ---------- */
-  const DLOG_KEY = "trellis-debug-log-v1", DLOG_MAX = 300;
-  const dlogOn = () => !!lpGet("debugLog", false);
-  function dlogRead() { try { return JSON.parse(localStorage.getItem(DLOG_KEY) || "[]") || []; } catch (e) { return []; } }
-  function dlog(level, msg) {
-    if (!dlogOn()) return;
-    const a = dlogRead(); a.push({ at: Date.now(), level, msg: String(msg == null ? "" : msg).slice(0, 500) });
-    while (a.length > DLOG_MAX) a.shift();
-    try { localStorage.setItem(DLOG_KEY, JSON.stringify(a)); } catch (e) {}
-  }
-  window.dlog = dlog;
-  window.addEventListener("error", e => dlog("error", (e.message || "Script error") + (e.filename ? ` (${String(e.filename).split("/").pop()}:${e.lineno})` : "")));
-  window.addEventListener("unhandledrejection", e => dlog("error", "Unhandled promise rejection: " + ((e.reason && (e.reason.message || e.reason.code)) || e.reason)));
-  ["error", "warn"].forEach(k => {
-    const orig = console[k];
-    console[k] = function (...a) { try { dlog(k, a.map(x => x && x.message ? x.message : typeof x === "string" ? x : (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })()).join(" ")); } catch (e) {} return orig.apply(console, a); };
-  });
-  window.addEventListener("hashchange", () => dlog("info", "Opened view " + String(location.hash.slice(1)).replace(/^task-.*/, "task")));
-  const fmtStamp = ms => new Date(ms).toISOString().replace("T", " ").slice(0, 19);
-  const dlogText = () => ["Trellis debug log", "Exported " + new Date().toISOString(), `Build: ${(window.TRELLIS_BUILD && window.TRELLIS_BUILD.version) || (typeof TRELLIS_VERSION !== "undefined" ? TRELLIS_VERSION : "page")} · ${window.TRELLIS_PLATFORM || "web page"}`, ""].concat(dlogRead().map(e => `${fmtStamp(e.at)} [${e.level}] ${e.msg}`)).join("\n");
-  SETTINGS_SECTIONS.push({ id: "debuglog", title: () => MGX("debugTitle", "Debug log"), html: () => {
-    const n = dlogRead().length;
-    return `<label class="switch"><input type="checkbox" data-act-change="dlog-toggle" ${dlogOn() ? "checked" : ""}><span>${esc(MGX("debugSwitch", "Record a debug log on this device"))}<div class="sub">${esc(MGX("debugSub", "Keeps the last 300 errors, warnings and sync or import events so you can attach them to a bug report. Task titles and notes are not recorded."))}</div></span></label>
-      <div class="fl-inline"><button type="button" class="btn" data-act="dlog-view">${ic("list")}${esc(MGX("debugView", "View debug log"))} (${n})</button><button type="button" class="btn" data-act="dlog-copy" ${n ? "" : "disabled"}>${ic("copy")}${esc(MGX("debugCopy", "Copy log"))}</button><button type="button" class="btn" data-act="dlog-clear" ${n ? "" : "disabled"}>${ic("trash")}${esc(MGX("debugClear", "Clear log"))}</button></div>`;
-  } });
-  ACT["dlog-toggle"] = el => { lpSet("debugLog", el.checked ? true : null); if (el.checked) dlog("info", "Debug log turned on"); refreshSettingsPage(); };
-  ACT["dlog-view"] = () => openModal(`<h2>${esc(MGX("debugTitle", "Debug log"))}</h2><p class="sub">${esc(dlogOn() ? MGX("debugOnNow", "Recording on this device.") : MGX("debugOffNow", "Recording is off. Turn it on in Settings → About to collect entries."))}</p><pre class="mg-log" tabindex="0">${esc(dlogText())}</pre><div class="row-btns"><button class="btn" data-act="dlog-copy">${ic("copy")}${esc(MGX("debugCopy", "Copy log"))}</button><button class="btn" data-act="dlog-clear">${ic("trash")}${esc(MGX("debugClear", "Clear log"))}</button><button class="btn primary" data-act="close-modal">${esc(MGX("close", "Close"))}</button></div>`);
-  ACT["dlog-copy"] = () => { const t = dlogText(); if (typeof copyText === "function") copyText(t, MGX("debugCopied", "Debug log copied")); else Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(t)).then(() => toast(MGX("debugCopied", "Debug log copied"))); };
-  ACT["dlog-clear"] = () => { try { localStorage.removeItem(DLOG_KEY); } catch (e) {} toast(MGX("debugCleared", "Debug log cleared")); if (!$1("#modalWrap").hidden && $1("#modalWrap .mg-log")) ACT["dlog-view"](); refreshSettingsPage(); };
-
-  /* ---------- 2. Recovery snapshots (Mindwtr: roll back an import or restore later) ---------- */
-  const REC_KEY = "trellis-recovery-v1", REC_MAX = 5;
-  let recMem = null;
-  function recList() { if (recMem) return recMem.slice(); try { return JSON.parse(localStorage.getItem(REC_KEY) || "[]") || []; } catch (e) { return []; } }
-  /* newest: the JSON length of the snapshot just taken. A library over REC_LS_MAX characters can't fit in localStorage
-     (its quota is about 5 M characters for everything): it is kept for this session without trying, which on a
-     5,000-task library spent ~300 ms writing the list again and again (Taskwarrior round-2 bug 11). */
-  const REC_LS_MAX = 5e6;
-  /* Red team R12-04: snapshots too big for localStorage go to IndexedDB (database "trellis-recovery"), so a large
-     library's "Before import" snapshot survives the tab closing mid-import; read back into memory at start-up. */
-  const REC_IDB = "trellis-recovery", REC_OS = "snaps";
-  const recIdb = () => new Promise((res, rej) => { if (!window.indexedDB) return rej(new Error("no IndexedDB")); const r = indexedDB.open(REC_IDB, 1); r.onupgradeneeded = () => { r.result.createObjectStore(REC_OS); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-  const recIdbDo = (mode, fn) => recIdb().then(db => new Promise((res, rej) => { const tx = db.transaction(REC_OS, mode); const q = fn(tx.objectStore(REC_OS)); tx.oncomplete = () => { db.close(); res(q && q.result); }; tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); }; }));
-  let recIdbChain = Promise.resolve();
-  const REC_FLAG = "trellis-recovery-idb"; // set while IndexedDB holds the list: only then is it opened at start-up
-  const recFlag = on => { try { if (on) localStorage.setItem(REC_FLAG, "1"); else localStorage.removeItem(REC_FLAG); } catch (e) { /* */ } };
-  const recIdbPut = list => (recIdbChain = recIdbChain.then(() => { recFlag(!!(list && list.length)); return recIdbDo("readwrite", os => (list && list.length ? os.put(list, "list") : os.delete("list"))); }).catch(e => { dlog("warn", "Recovery snapshots not saved to IndexedDB: " + ((e && e.message) || e)); }));
-  const recLsMax = () => (window.recoverySnapshots && window.recoverySnapshots.lsMax) || REC_LS_MAX; // (tests: a small library stands in for a large one)
-  function recSave(list, newest) {
-    list = list.slice(-REC_MAX);
-    if (newest > recLsMax()) { recMem = list; try { localStorage.removeItem(REC_KEY); } catch (e) { /* */ } recIdbPut(list); return false; }
-    while (list.length) { try { localStorage.setItem(REC_KEY, JSON.stringify(list)); if (recMem) recIdbPut(null); recMem = null; return true; } catch (e) { if (list.length <= 1) break; list.shift(); } }
-    recMem = list; try { localStorage.removeItem(REC_KEY); } catch (e) { /* */ } recIdbPut(list); return false; // too big for local storage: IndexedDB
-  }
-  const recReady = (() => { try { return localStorage.getItem(REC_FLAG) === "1"; } catch (e) { return false; } })() ? recIdbDo("readonly", os => os.get("list")).then(v => { if (Array.isArray(v) && v.length && !recMem) { let ls = []; try { ls = JSON.parse(localStorage.getItem(REC_KEY) || "[]") || []; } catch (e) { ls = []; } const ids = new Set(v.map(x => x.id)); recMem = v.concat(ls.filter(x => !ids.has(x.id))).sort((a, b) => a.at - b.at).slice(-REC_MAX); } }).catch(() => {}) : Promise.resolve();
-  function recoverySnapshot(label) {
-    if (!S.ready) return null;
-    const list = recList(); const last = list[list.length - 1];
-    if (last && last.label === label && Date.now() - last.at < 3000) return last; // one snapshot per action
-    const snap = { id: newId(), at: Date.now(), label: String(label || "Snapshot"), counts: (d => ({ tasks: d.tasks.filter(t => !t.deletedAt).length, projects: d.projects.filter(p => !p.deletedAt).length }))(allWorkspacesData()), data: null }; const json = JSON.stringify(Store.snapshot()); snap.data = JSON.parse(json); // every workspace (js/core/store.js canonical maps) and document pages (wave 9)
-    list.push(snap); recSave(list, json.length); dlog("info", "Recovery snapshot: " + snap.label);
-    return snap;
-  }
-  window.recoverySnapshot = recoverySnapshot;
-  window.recoverySnapshots = () => recList().map(s => ({ id: s.id, at: s.at, label: s.label, counts: s.counts }));
-  window.recoverySnapshots.ready = recReady; // (tests: the IndexedDB copy has been read)
-  window.recoverySnapshots.saved = () => recIdbChain; // (tests: the IndexedDB copy has been written)
-  function replaceAll(d) { return Store.withOrigin("restore", () => replaceAllNow(d)); } // js/core/store.js origin
-  function replaceAllNow(d) {
-    const tasks = keepOtherWorkspaces("tasks", d.tasks || {}), projects = keepOtherWorkspaces("projects", d.projects || {});
-    ownRecords(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace
-    ownRecords(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });
-    Store.replaceAll({ tasks, projects, settings: keepOtherWorkspaces("settings", Object.assign(defaultSettings(), d.settings || {})) });
-    if (d.pages && typeof d.pages === "object") { if (window.W9P && W9P.replacePages) W9P.replacePages(d.pages); else S.settings.pages = Object.assign({}, S.settings.pages || {}, d.pages); } // document pages (js/wave9-pages.js)
-    Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
-    persistSettings(); headKey = null; S.sel.clear(); scheduleRender();
-  }
-  function recRestore(id) {
-    const s = recList().find(x => x.id === id); if (!s) return false;
-    recoverySnapshot("Before rolling back to “" + s.label + "”");
-    replaceAll(clone(s.data)); dlog("info", "Restored recovery snapshot: " + s.label);
-    toast(MGX("recRestored", "Restored the snapshot from {when}", { when: new Date(s.at).toLocaleString() }));
-    return true;
-  }
-  window.recRestore = recRestore;
-  SETTINGS_SECTIONS.push({ id: "recovery", title: () => MGX("recTitle", "Recovery snapshots"), html: () => {
-    const list = recList().slice().reverse();
-    const rows = list.map(s => `<div class="mg-rec"><div class="mg-rec-t"><b>${esc(s.label)}</b><span class="muted">${esc(new Date(s.at).toLocaleString())} · ${esc(plural(s.counts.tasks, "task"))}, ${esc(plural(s.counts.projects, "project"))}</span></div><span class="hstack"><button type="button" class="btn sm" data-act="rec-restore" data-v="${esc(s.id)}">${ic("history")}${esc(MGX("recRestore", "Restore"))}</button><button type="button" class="icon-btn sm" data-act="rec-del" data-v="${esc(s.id)}" aria-label="${esc(MGX("recDelete", "Delete snapshot"))}" title="${esc(MGX("recDelete", "Delete snapshot"))}">${ic("x")}</button></span></div>`).join("");
-    return `<p class="muted" style="margin:0;font-size:12px">${esc(MGX("recSub", "Trellis saves a snapshot of your lists on this device before every import, restore, bulk delete and archive cleanup, and keeps the last 5. Restoring one first saves the current state, so you can go back again."))}</p>
-      <div class="mg-recs">${rows || `<p class="muted" style="margin:0">${esc(MGX("recNone", "No snapshots yet."))}</p>`}</div>
-      <div class="fl-inline"><button type="button" class="btn" data-act="rec-take">${ic("archive")}${esc(MGX("recTake", "Take a snapshot now"))}</button><button type="button" class="btn" data-act="att-orphans">${ic("clip")}${esc(MGX("orphTitle", "Clean up attachments"))}</button></div>
-      ${MG.orphMsg ? `<p class="px-msg" role="status">${esc(MG.orphMsg)}</p>` : ""}`;
-  } });
-  const MG = { orphMsg: "", evs: [] };
-  ACT["rec-take"] = () => { recoverySnapshot("Manual snapshot"); toast(MGX("recSaved", "Snapshot saved")); refreshSettingsPage(); };
-  ACT["rec-del"] = el => { recSave(recList().filter(s => s.id !== el.dataset.v)); refreshSettingsPage(); };
-  ACT["rec-restore"] = el => twoClick(el, MGX("recConfirm", "Confirm: replace current data"), () => { recRestore(el.dataset.v); refreshSettingsPage(); });
-  /* Attachment orphan cleanup: files on the self-hosted server or in the claude.ai asset store that no task references. */
-  ACT["att-orphans"] = async () => {
-    MG.orphMsg = MGX("orphBusy", "Looking for unused attachments…"); refreshSettingsPage();
-    const refs = new Set(); Object.values(S.tasks).concat(Object.values(S.projects)).forEach(o => (o.attachments || []).forEach(a => { refs.add(a.id); if (a.url) refs.add(a.url); }));
-    try {
-      const srv = typeof emailInServer === "function" ? emailInServer() : null;
-      if (srv) {
-        const token = srv.P.secrets && srv.P.secrets.get ? await srv.P.secrets.get("selfhosted-token") : null;
-        const f = srv.P.nativeFetch || fetch; const h = { Authorization: "Bearer " + token };
-        const dry = await (await f(srv.url + "/v1/attachments/orphans", { method: "POST", headers: h })).json();
-        const n = (dry.orphans || []).length;
-        if (n) await f(srv.url + "/v1/attachments/orphans", { method: "DELETE", headers: h });
-        MG.orphMsg = n ? MGX("orphDone", "Removed {count} unused attachment files from your server.", { count: n }) : MGX("orphNone", "No unused attachments found.");
-      } else if (CAP.assets && typeof CAP.assets.list === "function") {
-        const list = await CAP.assets.list(); const items = Array.isArray(list) ? list : (list && (list.assets || list.items)) || [];
-        const orphans = items.filter(a => a && a.id && !refs.has(a.id));
-        for (const a of orphans) await CAP.assets.delete(a.id);
-        MG.orphMsg = orphans.length ? MGX("orphDone2", "Removed {count} unused attachments.", { count: orphans.length }) : MGX("orphNone", "No unused attachments found.");
-      } else MG.orphMsg = MGX("orphLocal", "Attachments on this device are stored inside their tasks, so nothing is left behind when a task is deleted.");
-    } catch (e) { MG.orphMsg = MGX("orphFail", "Couldn't check attachments: {msg}", { msg: (e && e.message) || String(e) }); }
-    dlog("info", "Attachment cleanup: " + MG.orphMsg); refreshSettingsPage();
-  };
-  // Snapshots before bulk deletes.
-  ["bulk-trash", "trash-bulk-purge", "trash-empty"].forEach(name => { const o = ACT[name]; if (!o) return; ACT[name] = function (el) { if (name === "bulk-trash" ? S.sel.size > 1 : (el && el.dataset && el.dataset.confirm)) recoverySnapshot(name === "bulk-trash" ? "Before deleting " + S.sel.size + " tasks" : "Before permanent delete"); return o.apply(this, arguments); }; });
-
-  /* ---------- 3. Archive retention confirmation ---------- */
-  function retentionEligible(days) {
-    const s = Object.assign({}, S.settings, { archiveRetentionDays: days, trashDays: 1e9, autoArchiveDays: null });
-    return Engine.lifecycle(allWorkspacesData().tasks, {}, new Date(), s).purge.map(id => S.tasks[id]).filter(Boolean); // every workspace, like the sweep
-  }
-  window.confirmRetention = v => {
-    v = v == null || v === "" ? null : Number(v); const cur = S.settings.archiveRetentionDays || null;
-    if (!v || (cur && v >= cur)) return false;
-    const el = retentionEligible(v);
-    openModal(`<h2>${esc(MGX("retTitle", "Delete archived tasks after {days} days?", { days: v }))}</h2>
-      <p class="sub">${esc(MGX("retSub", "Archived tasks older than {days} days will be deleted permanently, now and from then on. They don't go to Trash. Backups and recovery snapshots you already have are kept.", { days: v }))}</p>
-      <p><b>${esc(el.length ? MGX("retEligible", "{count} eligible now:", { count: plural(el.length, "archived task") }) : MGX("retNoneNow", "No archived tasks are old enough yet; future ones will be deleted when they reach {days} days.", { days: v }))}</b></p>
-      ${el.length ? `<ul class="mg-ret">${el.slice(0, 20).map(t => `<li>${esc(t.title || "Untitled")} <span class="muted">· ${esc(MGX("retArchived", "archived {when}", { when: fmtAgo(t.archivedAt) }))}</span></li>`).join("")}${el.length > 20 ? `<li class="muted">${esc(MGX("retMore", "and {count} more", { count: el.length - 20 }))}</li>` : ""}</ul>` : ""}
-      <div class="row-btns"><button class="btn" data-act="close-modal">${esc(MGX("cancel", "Cancel"))}</button><button class="btn danger" data-act="ret-confirm" data-v="${v}">${esc(el.length ? MGX("retGo", "Turn on and delete {count} permanently", { count: el.length }) : MGX("retGo0", "Turn on"))}</button></div>`);
-    return true;
-  };
-  ACT["ret-confirm"] = el => {
-    const v = Number(el.dataset.v); if (retentionEligible(v).length) recoverySnapshot("Before archive cleanup");
-    S.settings.archiveRetentionDays = v; saveSettings(); closeModal(); sweep(); dlog("info", "Archive retention set to " + v + " days");
-    toast(MGX("retOn", "Archived tasks are deleted after {days} days", { days: v })); refreshSettingsPage();
-  };
-
-  /* ---------- 4. Drag tasks onto sidebar status lists (ui-interact.js sideTarget calls dropOnStatus) ---------- */
-  window.STATUS_DROP = { inbox: "inbox", next: "next", waiting: "waiting", someday: "someday", reference: "reference", history: "done" };
-  window.dropOnStatus = (ts, route) => {
-    const st = STATUS_DROP[route]; if (!st) return false;
-    const moving = ts.filter(t => st === "done" ? !isDoneStatus(t) : t.status !== st || isDoneStatus(t)); if (!moving.length) return false;
-    const before = moving.map(t => clone(t)); const ids0 = new Set(Object.keys(S.tasks));
-    moving.forEach(t => { if (st === "done") completeTask(t.id); else if (isDoneStatus(t)) { reopenTask(t.id); updateTask(t.id, { status: st }); } else updateTask(t.id, { status: st }); });
-    const made = Object.keys(S.tasks).filter(id => !ids0.has(id)); // recurring successors
-    toast(MGX("droppedStatus", "Moved {count} to {where}", { count: moving.length, where: st === "done" ? "Done" : STATUS[st] }), () => { made.forEach(id => purgeTask(id)); before.forEach(b => { Store.place("tasks", b); saveTask(b); }); });
-    if (S.openId && typeof renderDrawer === "function") renderDrawer();
-    scheduleRender(); return true;
-  };
-
-  /* ---------- 5. Project right-click menu (sidebar), Convert to section, section notes ---------- */
-  function closeProjMenu() { const m = $1("#pjMenu"); if (m) m.remove(); }
-  function openProjMenu(pid, x, y) {
-    const p = S.projects[pid]; if (!p) return; closeProjMenu();
-    if (typeof Interact !== "undefined" && Interact.closeMenu) Interact.closeMenu();
-    const it = (v, label, icon, cls = "") => `<button type="button" role="menuitem" class="pm-i ${cls}" data-pm="${v}">${ic(icon)}<span>${esc(label)}</span></button>`;
-    const st = p.status || "active";
-    let h = `<div class="cm-h">${esc(p.name)}</div>` + it("open", MGX("pmOpen", "Open"), "folder") + it("edit", MGX("pmEdit", "Edit project…"), "edit") + it("add", MGX("pmAdd", "Add a task"), "plus");
-    h += "<hr>" + it("focus", p.focused ? MGX("pmUnstar", "Unstar priority project") : MGX("pmStar", "Star as priority project"), "focus") + it("fav", p.favorite ? MGX("pmUnfav", "Remove from favourites") : MGX("pmFav", "Add to favourites"), "star");
-    h += "<hr>" + [["active", "Active"], ["waiting", "On hold"], ["someday", "Someday"]].map(([v, l]) => it("st-" + v, MGX("pmSt." + v, l), st === v ? "check" : "next")).join("");
-    h += "<hr>" + it("complete", MGX("pmComplete", "Complete project"), "done") + it("archive", MGX("pmArchive", "Archive"), "archive") + it("dup", MGX("pmDup", "Duplicate"), "copy") + it("tosec", MGX("pmToSec", "Convert to section…"), "list");
-    h += "<hr>" + it("trash", MGX("pmTrash", "Move to Trash"), "trash", "danger");
-    const m = document.createElement("div"); m.id = "pjMenu"; m.className = "ctx-menu pj-menu"; m.setAttribute("role", "menu"); m.dataset.id = pid; m.innerHTML = h;
-    document.body.appendChild(m);
-    m.style.left = Math.max(8, Math.min(x, window.innerWidth - m.offsetWidth - 8)) + "px";
-    m.style.top = Math.max(8, Math.min(y, window.innerHeight - m.offsetHeight - 8)) + "px";
-    const first = m.querySelector("[data-pm]"); if (first) first.focus();
-  }
-  window.openProjMenu = openProjMenu;
-  function runProjMenu(pid, v, btn) {
-    const p = S.projects[pid]; if (!p) return closeProjMenu();
-    closeProjMenu();
-    if (v === "open") go("project-" + pid);
-    else if (v === "edit") ACT["edit-project"]({ dataset: { id: pid } }, {}, {});
-    else if (v === "add") { go("project-" + pid); setTimeout(() => { const q = $1("#qa"); if (q) q.focus(); }, 30); }
-    else if (v === "focus") { p.focused = !p.focused; saveProject(p); }
-    else if (v === "fav") { p.favorite = !p.favorite; saveProject(p); }
-    else if (v.startsWith("st-")) { const prev = p.status; p.status = v.slice(3); saveProject(p); toast(MGX("pmStatus", "{name} is now {status}", { name: p.name, status: { active: "active", waiting: "on hold", someday: "someday" }[p.status] }), () => { const q = S.projects[pid]; if (q) { q.status = prev; saveProject(q); } }); }
-    else if (v === "complete") { completeProject(pid); toast(MGX("pmCompleted", "Completed {name}", { name: p.name }), () => reactivateProject(pid)); }
-    else if (v === "archive") { archiveProject(pid, true); toast(MGX("pmArchived", "Archived {name}", { name: p.name }), () => archiveProject(pid, false)); }
-    else if (v === "dup") { const np = duplicateProject(pid); if (np) go("project-" + np.id); }
-    else if (v === "tosec") convertToSectionAsk(pid);
-    else if (v === "trash") w13b().then(W => W.delProject(pid)); // js/projects/project-tools.js: keep or trash its tasks
-    scheduleRender();
-  }
-  document.addEventListener("contextmenu", e => {
-    const el = e.target.closest && e.target.closest("#side [data-proj-drag], .pjl-row[data-pjl]"); if (!el) return;
-    e.preventDefault(); e.stopPropagation(); openProjMenu(el.dataset.projDrag || el.dataset.pjl, e.clientX, e.clientY);
-  }, true);
-  document.addEventListener("click", e => {
-    const m = $1("#pjMenu"); if (!m) return;
-    const b = e.target.closest("#pjMenu [data-pm]");
-    if (b) { e.stopPropagation(); e.preventDefault(); runProjMenu(m.dataset.id, b.dataset.pm, b); return; }
-    if (!e.target.closest("#pjMenu")) closeProjMenu();
-  }, true);
-  document.addEventListener("keydown", e => {
-    const m = $1("#pjMenu"); if (!m) return;
-    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); const id = m.dataset.id; closeProjMenu(); const t = $1(`#side [data-proj-drag="${id}"] .nav, #side [data-proj-drag="${id}"]`); if (t && t.focus) t.focus(); return; }
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); const items = $all("[data-pm]", m); const i = items.indexOf(document.activeElement); const n = items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]; if (n) n.focus(); }
-  }, true);
-  // Keyboard on a focused sidebar project: Shift+F10 / context-menu key (menu), Delete
-  document.addEventListener("keydown", e => {
-    const del = e.key === "Delete" && !e.ctrlKey && !e.metaKey && !e.altKey;
-    if (!(del || (e.shiftKey && e.key === "F10") || e.key === "ContextMenu")) return;
-    const el = document.activeElement && document.activeElement.closest && document.activeElement.closest("#side [data-proj-drag]"); if (!el) return;
-    e.preventDefault(); e.stopImmediatePropagation(); const r = el.getBoundingClientRect(), id = el.dataset.projDrag;
-    if (del) w13b().then(W => W.delProject(id)); else openProjMenu(id, r.left + 20, r.bottom);
-  }, true);
-  /* A project restored from Trash takes back the tasks its deletion left without a project (prevProjectId), if they still have none. */
-  Store.on("change", cs => { if (!Store.from(cs, "remote", "sync", "load")) cs.ops.forEach(o => { const p = o.coll === "projects" && o.kind === "put" && o.rec; if (p && !p.deletedAt && (o.fields || []).includes("deletedAt")) setTimeout(() => Store.batch(() => all().filter(t => t.prevProjectId === p.id && !t.projectId).forEach(t => { t.projectId = p.id; delete t.prevProjectId; saveTask(t); }))); }); });
-
-  /* Convert a simple project into a section of another project (Mindwtr): its tasks move there, the project goes to Trash. */
-  function convertToSectionAsk(pid) {
-    const p = S.projects[pid]; if (!p) return;
-    const kids = typeof projectDescendants === "function" ? projectDescendants(pid) : [];
-    const simple = !kids.length && !(p.sections || []).length;
-    const dests = activeProjects().filter(x => x.id !== pid && !kids.includes(x.id)).sort((a, b) => a.name.localeCompare(b.name));
-    openModal(`<h2>${esc(MGX("tsTitle", "Convert “{name}” to a section", { name: p.name }))}</h2>
-      ${simple ? `<p class="sub">${esc(MGX("tsSub", "Its tasks move into a new section named “{name}” in the project you choose, and this project moves to Trash. You can undo right after.", { name: p.name }))}</p>
-      <form data-form="mg-tosec" data-v="${esc(pid)}" class="stack"><label class="lbl">${esc(MGX("tsDest", "Destination project"))}<select class="ctl" name="dest" required data-act-change="mg-tosec-review">${dests.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("")}</select></label>
-      <label class="lbl">${esc(MGX("tsName", "Section name"))}<input class="ctl" name="section" required maxlength="200" value="${esc(p.name)}" data-act-change="mg-tosec-review"></label>
-      <p class="callout mg-tosec-review" aria-live="polite">${esc(convertReviewText(pid, dests[0] && dests[0].id, p.name))}</p>
-      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(MGX("cancel", "Cancel"))}</button><button class="btn primary" ${dests.length ? "" : "disabled"}>${esc(MGX("tsGo", "Convert to section"))}</button></div></form>`
-      : `<p class="sub">${esc(MGX("tsNotSimple", "Only a simple project can become a section: move its sub-projects and sections out first."))}</p><div class="row-btns"><button class="btn primary" data-act="close-modal">${esc(MGX("close", "Close"))}</button></div>`}`);
-  }
-  window.convertToSectionAsk = convertToSectionAsk;
-  /** Review line shown before confirming: how many tasks move, into which section of which project. */
-  function convertReviewText(pid, destId, name) {
-    const ts = Object.values(S.tasks).filter(t => t.projectId === pid && !t.deletedAt); const done = ts.filter(isDoneStatus).length; const d = S.projects[destId];
-    return MGX("tsReview", "{count} tasks ({done} completed) will move into the section “{section}” of {dest}.", { count: ts.length, done, section: String(name || "").trim() || "…", dest: d ? d.name : "…" });
-  }
-  ACT["mg-tosec-review"] = el => { const f = el.form; const r = f && f.querySelector(".mg-tosec-review"); if (r) r.textContent = convertReviewText(f.dataset.v, f.dest.value, f.section.value); };
-  document.addEventListener("input", e => { if (e.target && e.target.name === "section" && e.target.closest('[data-form="mg-tosec"]')) ACT["mg-tosec-review"](e.target); });
-  ACT["form:mg-tosec"] = f => {
-    const pid = f.dataset.v, dest = S.projects[f.dest.value], p = S.projects[pid]; if (!p || !dest) return;
-    const beforeDest = clone(dest), beforeP = clone(p); const moved = Object.values(S.tasks).filter(t => t.projectId === pid && !t.deletedAt);
-    const beforeTasks = moved.map(t => clone(t));
-    const secName = (f.section && f.section.value.trim()) || p.name;
-    const sec = { id: newId(), title: secName }; if (p.notes) sec.notes = p.notes;
-    dest.sections = (dest.sections || []).concat([sec]); saveProject(dest);
-    moved.forEach(t => { const x = S.tasks[t.id]; x.projectId = dest.id; x.sectionId = sec.id; x.buckets = {}; if (typeof placeInBuckets === "function") placeInBuckets(x, "new"); saveTask(x); });
-    p.deletedAt = Date.now(); p.trashedWith = pid; saveProject(p);
-    closeModal(); go("project-" + dest.id);
-    toast(MGX("tsDone", "“{name}” is now a section of {dest}", { name: secName, dest: dest.name }), () => { Store.place("projects", beforeDest); saveProject(beforeDest); Store.place("projects", beforeP); saveProject(beforeP); beforeTasks.forEach(b => { Store.place("tasks", b); saveTask(b); }); go("project-" + pid); });
-  };
-  ACT["pj-to-section"] = () => { const p = curProject(); if (p) convertToSectionAsk(p.id); };
-  /* Section notes (Mindwtr: section headers carry notes). */
-  window.secNoteBtnHTML = (p, sec) => `<button class="icon-btn sm pj-secnote" data-act="sec-note" data-p="${esc(p.id)}" data-v="${esc(sec.id)}" aria-label="${esc(MGX("secNotes", "Section notes"))}" title="${esc(MGX("secNotes", "Section notes"))}">${ic("note")}</button>`;
-  window.secNotesHTML = sec => `<div class="pj-secnotes">${esc(sec.notes).replace(/\r?\n/g, "<br>")}</div>`;
-  ACT["sec-note"] = el => {
-    const p = S.projects[el.dataset.p]; const sec = p && (p.sections || []).find(s => s.id === el.dataset.v); if (!sec) return;
-    openModal(`<form data-form="mg-secnote" data-p="${esc(p.id)}" data-v="${esc(sec.id)}" class="stack"><h2>${esc(MGX("secNotesFor", "Notes for {name}", { name: sec.title || sec.name || "section" }))}</h2><textarea class="ctl" name="notes" rows="6" aria-label="${esc(MGX("secNotes", "Section notes"))}">${esc(sec.notes || "")}</textarea><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(MGX("cancel", "Cancel"))}</button><button class="btn primary">${esc(MGX("save", "Save"))}</button></div></form>`);
-  };
-  ACT["form:mg-secnote"] = f => { const p = S.projects[f.dataset.p]; const sec = p && (p.sections || []).find(s => s.id === f.dataset.v); if (!sec) return; sec.notes = f.notes.value.trim(); if (!sec.notes) delete sec.notes; saveProject(p); closeModal(); };
-
+  const MG = { evs: [] };
+  const dlog = window.dlog;
+  const recoverySnapshot = window.recoverySnapshot;
   /* ---------- 6. Calendar: #calendar-<mode>-<YYYY-MM-DD> in the URL; external event → task ---------- */
   const CALH = { applied: null };
   ROUTES.push(route => {
@@ -846,19 +578,10 @@
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") SETTINGS_CATEGORY_OF.tasknotes = "data";
   SETTINGS_SECTIONS.push({ id: "tasknotes", title: () => MGX("tnTitle", "Export as TaskNotes"), html: () => `<p class="muted" style="margin:0;font-size:12px">${esc(MGX("tnSub", "A ZIP with one Markdown file per task (YAML frontmatter: status, priority, dates, contexts, tags, project), ready for the Obsidian TaskNotes plugin."))}</p><div><button type="button" class="btn" data-act="export-tasknotes">${ic("archive")}${esc(MGX("tnBtn", "Export as TaskNotes (ZIP)"))}</button></div>` });
 
-  /* ---------- styles ---------- */
+  // This file loads after main.js, whose first render may already have run: render again with the hooks above in place.
+  headKey = null; if (typeof scheduleRender === "function") scheduleRender();
+
   addStyle(`
-  .mg-log{max-height:50vh;overflow:auto;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px;font-family:var(--f-mono);font-size:12px;white-space:pre-wrap;word-break:break-word}
-  .mg-recs{display:flex;flex-direction:column;gap:6px}
-  .mg-rec{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);flex-wrap:wrap}
-  .mg-rec-t{display:flex;flex-direction:column;min-width:0} .mg-rec-t .muted{font-size:12px}
-  .mg-ret{max-height:240px;overflow:auto;margin:0 0 6px;padding-left:20px}
-  .pj-menu{position:fixed;z-index:90;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:4px;min-width:220px;max-width:min(320px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow-y:auto;display:flex;flex-direction:column}
-  .pj-menu .cm-h{font-size:12px;color:var(--muted);padding:6px 8px 4px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .pj-menu hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
-  .pm-i{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:6px;text-align:left;color:var(--fg)} .pm-i:hover,.pm-i:focus-visible{background:var(--accent-soft)} .pm-i.danger{color:var(--p1)}
-  .pm-i .i{width:16px;height:16px;color:var(--muted)}
-  .pj-secnotes{font-size:13px;color:var(--muted);padding:2px 10px 8px 36px;white-space:normal}
   .mg-evs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0;font-size:13px}
   .mg-evs .lbl{display:inline-flex;align-items:center;gap:4px}
   .mg-ev{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;background:var(--surface);max-width:100%}
@@ -887,6 +610,4 @@
   :root[data-palette="eink"]{--bg:#FFFFFF;--surface:#FFFFFF;--surface-2:#F2F2F2;--line:#000000;--fg:#000000;--muted:#333333;--accent:#000000;--accent-ink:#FFFFFF;--accent-soft:#E6E6E6;--p1:#000000;--p2:#222222;--p3:#444444;--p4:#666666;--warn:#000000;--ok:#000000;--shadow:none;color-scheme:light}
   :root[data-palette="eink"] *{transition:none!important;animation:none!important}
   `);
-  // This file loads after main.js, whose first render may already have run: render again with the hooks above in place.
-  headKey = null; if (typeof scheduleRender === "function") scheduleRender();
 })();
