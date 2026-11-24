@@ -52,7 +52,6 @@ const L = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // shell i
 /** L() with an English fallback for keys not yet in the catalogue. */
 const LX = (k, fb, v) => { const r = L(k, v); return r && r !== k ? r : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
 const LXP = p => (k, fb, v) => LX(p + k, fb, v); // LX for one strings prefix: const IT = LXP("w5u.")
-const wrapGlobal = (name, mk) => { if (typeof window[name] !== "function") return false; const o = window[name]; const f = mk(o); try { window[name] = f; } catch (e) { return false; } return true; }; // window[name] = mk(original), if it is a function
 function addStyle(css) { const s = document.createElement("style"); s.textContent = css; document.head.appendChild(s); }
 /* Shell icons (own drawings, 24px grid, stroke-only like the rest of ICONS). */
 Object.assign(ICONS, {

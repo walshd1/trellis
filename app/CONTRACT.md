@@ -30,8 +30,8 @@ Contents: [1. Overview](#1-overview) · [2. Code layout and load order](#2-code-
 Trellis is a single-page task, notes and whiteboard app. `app/index.html` is the page; it loads classic scripts that
 share globals, in a fixed order (section 2). Data lives in records (tasks, projects, pages) and one settings object,
 written through the Store (section 4) and synced between devices and servers (feature [sync](#feature-sync)).
-Features extend the shell through registries and Store hooks (section 5); until restructure step 5 some still wrap
-global functions, and each feature's "At a glance" list names the functions it patches.
+Features extend the shell through registries, Hooks / Pipes and Store hooks (section 5); since restructure step 5 none
+wraps a global function (each feature's "At a glance" list names what it registers).
 
 Rules for every change (docs/RESTRUCTURE-PLAN.md section 0): persisted names never change (localStorage, IndexedDB and
 meta keys, settings keys, sync and record fields, plug-in API names), nor do the names tests, locales or user content
@@ -527,8 +527,8 @@ Test hook: window.TSTORE.
 
 How a feature plugs into the shell without editing it. UI-CONTRACT.md "How to plug in" and "Extension hooks" give
 the call shapes. Each feature's "At a glance" list names the registries it adds to ("Registers") and the global
-functions it still wraps ("Patches"); CODEMAP.md "Patched functions" lists every override site in load order, the
-inventory restructure step 5 turns into named extension points.
+functions it wraps ("Patches", none since restructure step 5); CODEMAP.md "Patched functions" lists every override site in
+load order (empty since batch 7: every wrapper became a named extension point).
 
 | Registry | Defined in | Entry | What it extends |
 |---|---|---|---|
@@ -660,9 +660,8 @@ original (or guarded it) ran earlier the later its file loaded: those take desce
 
 Store hooks (section 4): `Store.intercept(fn, prio)` (change a record before it is placed), `Store.on("change", fn,
 prio)` (react to a change set, by `Store.PRIO`), `Store.snapshotHook("before" | "shape", fn, prio)` (the snapshot a
-sync uploads), `Store.setView` / `Store.withView` (what `S.tasks` & co. show). `wrapGlobal(name, make)` (js/core/ui-base.js)
-is the guarded way the remaining overrides wrap a global; `scripts/arch-metrics.js` counts them and app/test/arch.test.js
-keeps the count from rising.
+sync uploads), `Store.setView` / `Store.withView` (what `S.tasks` & co. show). No global function is wrapped any more (restructure step 5 ended with 0 override sites and
+`wrapGlobal` deleted); `scripts/arch-metrics.js` counts any new one and app/test/arch.test.js keeps the count at 0.
 
 ## 6. Features
 

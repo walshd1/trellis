@@ -40,7 +40,7 @@
 
 (function () {
   const W = globalThis.W5BUI; if (!W) return; // Node
-  const { $1, IT, J, everyTask, refresh, ui, wrapGlobal } = W._h;
+  const { $1, IT, J, everyTask, refresh, ui } = W._h;
   /* 7. Rich editor: tables and images (hooks used by js/tasks/rich-text-editor.js), and list background photos that sync */
   const attOf = id => { const t = S.tasks[S.openId]; let a = t && (t.attachments || []).find(x => x.id === id); if (!a) { for (const x of everyTask()) { a = (x.attachments || []).find(y => y.id === id); if (a) break; } } if (!a && window.AFP && AFP.pages) { for (const p of AFP.pages({ all: true })) { a = (p.attachments || []).find(y => y.id === id); if (a) break; } } return a || null; }; // pages too: large files of an imported vault (w12n)
   const attData = id => { const a = attOf(id); return a ? (typeof attSrc === "function" ? attSrc(a) : a.data || "") : ""; };

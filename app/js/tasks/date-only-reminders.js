@@ -17,7 +17,6 @@
   const cat = (id, c) => { if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF[id] = c; };
   const refresh = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); };
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, TIME_RE = /^\d{2}:\d{2}$/;
-  const wrapGlobal = (name, make) => { if (typeof window[name] !== "function") return false; window[name] = make(window[name]); return true; };
 
   /* ======================================================================
      1. DATE-ONLY REMINDERS AT A CHOSEN TIME (Mindwtr A28). settings.w10dDateRem = {time: "HH:MM" | null, start, due}
@@ -62,7 +61,7 @@
     try { if (typeof TrellisPlatform !== "undefined" && TrellisPlatform.reschedule) TrellisPlatform.reschedule(); } catch (e) { /* not in the apps */ }
     refresh();
   };
-  W._h = { META, deviceId, deviceName, e2eOn, wireDevice, cat, refresh, wrapGlobal }; // shared with the other w10d files
+  W._h = { META, deviceId, deviceName, e2eOn, wireDevice, cat, refresh }; // shared with the other w10d files
 
   addStyle(`.w10d-small{font-size:12px}.w10d-rem-f{margin-top:8px}`);
 })();

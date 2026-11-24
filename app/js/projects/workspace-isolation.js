@@ -28,7 +28,6 @@ if (typeof module !== "undefined") module.exports = W5B;
   const W = window.W5BUI = { get sandbox() { return Sandbox.active; }, set sandbox(v) { Sandbox.active = v; }, obs: {}, tz: {}, msg: {}, imports: {}, test: {} }; // sandbox: js/core/core.js Sandbox.active
   const say = (k, msg, kind = "") => { W.msg[k] = { msg, kind }; refresh(); };
   const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} w5b-msg" role="status" data-w5b-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };
-  const wrapGlobal = (name, make) => { try { const o = window[name]; if (typeof o === "function") window[name] = make(o); } catch (e) {} };
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "w5b-ws": "data", "w5b-sandbox": "data", "w5b-wssync": "sync", "w5b-plg": "integrations", "w5b-obs": "integrations", "w5b-wl": "integrations", "w5b-imp": "data", "w5b-bg": "appearance" });
   /* 1. Workspace isolation (Mindwtr 241)
      Device meta wsConf {[workspaceId]: {sync: "shared"|"own", settings: "shared"|"own", values: {key: value}}}.
@@ -216,7 +215,7 @@ if (typeof module !== "undefined") module.exports = W5B;
     return isIso(a) ? `<p class="callout w5b-iso">${esc(IT("wsSyncIso", "{name} has its own sync target: the choices above apply to it only, and only its tasks sync while it is open.", { name: OrgWs.name(a) }))}</p>`
       : `<p class="muted w5b-small">${esc(IT("wsSyncShared2", "The open workspace ({name}) syncs with the shared target above, together with every workspace that is not isolated.", { name: OrgWs.name(a) }))}${isoIds().size ? " " + esc(IT("wsSyncSkip", "Isolated workspaces ({names}) are left out.", { names: [...isoIds()].map(id => OrgWs.name(id)).join(", ") })) : ""}</p>`;
   } });
-  W._h = { $1, IT, TS, clone, fixTitle, leaveOwn, pickPrefs, wrapGlobal, $all, everyTask, J, META, refresh, route, tauri, directNet, msgHTML, net, say, apps, wsWatch };
+  W._h = { $1, IT, TS, clone, fixTitle, leaveOwn, pickPrefs, $all, everyTask, J, META, refresh, route, tauri, directNet, msgHTML, net, say, apps, wsWatch };
 
   addStyle(`
     .w5b-small{font-size:12px}
