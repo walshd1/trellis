@@ -1113,7 +1113,7 @@
   "js/core/sandbox.js": {
    "area": "core",
    "to": "js/core/sandbox.js",
-   "note": "From js/wave5-big.js (step 3), at its slot in section order. Its recoverySnapshot wrap patches js/views/view-options.js's original (mindwtr-gaps' recovery snapshots), which loads earlier; its syncNow / checkReminders wraps and the sandbox guard on the GX sources keep their order (the Gitea / Redmine sources in js/integrations/issue-sources.js, after it, guard themselves with W5BUI._h.sbGuard)."
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. Sets js/core/core.js's Sandbox.active (W5BUI.sandbox) and swaps the storage backend with Sandbox.useStore; window.recoverySnapshot and checkReminders check the flag themselves and syncNow asks its Hooks \"sync:before\" listener (step 5: they were wraps); the sandbox guard on the GX sources keeps its order (the Gitea / Redmine sources in js/integrations/issue-sources.js, after it, guard themselves with W5BUI._h.sbGuard)."
   },
   "js/tasks/time-zones.js": {
    "area": "tasks",

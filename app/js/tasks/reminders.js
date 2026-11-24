@@ -41,7 +41,10 @@ const remTasks = () => (typeof allWorkspacesData === "function" ? allWorkspacesD
 function remindersChanged(t) { if (S.settings.gcal) calSync(t); scheduleRender(); }
 
 /* ---------- alert engine ---------- */
-function checkReminders() {
+/** Fires due reminders and digests; nothing in the sandbox. js/core/main.js's timers call checkRemindersNow: they held the function
+ *  from before the sandbox's check, so in the sandbox they still fire digests (reminder times are claimed empty there). */
+function checkReminders() { if (!Sandbox.active) checkRemindersNow(); }
+function checkRemindersNow() {
   if (!S.ready) return;
   const now = nowStr(); const weekAgo = toLocal(new Date(wallNow().getTime() - 7 * 864e5));
   remTasks().forEach(t => {

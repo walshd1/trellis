@@ -71,10 +71,11 @@
     list.push(snap); recSave(list, json.length); dlog("info", "Recovery snapshot: " + snap.label);
     return snap;
   }
-  window.recoverySnapshot = recoverySnapshot;
+  window.recoverySnapshot = label => (Sandbox.active ? null : recoverySnapshot(label)); // none in the sandbox; this file's own calls skip the check, as before
   window.recoverySnapshots = () => recList().map(s => ({ id: s.id, at: s.at, label: s.label, counts: s.counts }));
   window.recoverySnapshots.ready = recReady; // (tests: the IndexedDB copy has been read)
   window.recoverySnapshots.saved = () => recIdbChain; // (tests: the IndexedDB copy has been written)
+  window.recoverySnapshots.take = recoverySnapshot; // without the sandbox check: js/views/view-options.js's copy (it never saw that check)
   function replaceAll(d) { return Store.withOrigin("restore", () => replaceAllNow(d)); } // js/core/store.js origin
   function replaceAllNow(d) {
     const tasks = keepOtherWorkspaces("tasks", d.tasks || {}), projects = keepOtherWorkspaces("projects", d.projects || {});

@@ -2,7 +2,7 @@
 "use strict";
 (function () {
   const W = globalThis.W5BUI; if (!W) return; // Node
-  const { $1, IT, TS, clone, fixTitle, leaveOwn, pickPrefs, wrapGlobal } = W._h;
+  const { $1, IT, TS, clone, fixTitle, leaveOwn, pickPrefs } = W._h;
   /* 2. Sandbox (Mindwtr A18): sample data in memory; nothing is saved or synced; Reset and Exit (Exit reloads). */
   const NOOP_STORE = { kind: "sandbox", putTask() {}, deleteTask() {}, putProject() {}, deleteProject() {}, putSettings() {}, flush() {} };
   function sandboxSettings() {
@@ -25,7 +25,7 @@
     try { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { if (S.tasks[id]) saveTask(S.tasks[id]); }); } catch (e) {}
     try { const c = TS() && TS().current; if (c && c.flush) c.flush(); } catch (e) {}
     W.sandbox = true; window.W5B_SANDBOX = true;
-    W.realStore = store; store = NOOP_STORE; // eslint-disable-line no-global-assign
+    W.realStore = Sandbox.useStore(NOOP_STORE);
     try { if (W.realStore && W.realStore.subscribe) W.realStore.subscribe(() => {}); } catch (e) {}
     if (typeof closeDrawer === "function" && S.openId) closeDrawer();
     S.sel.clear(); S.ui.areaFilter = {};
@@ -45,9 +45,12 @@
   ACT["w5b-sb-reset"] = () => { if (!W.sandbox) return; if (S.openId && typeof closeDrawer === "function") closeDrawer(); fillSandbox(); scheduleRender(); toast(IT("sbResetDone", "Sample data reset")); };
   ACT["w5b-sb-exit"] = () => { if (!W.sandbox) return; W.sandboxExit = true; if (W.test.noReload) return; location.reload(); };
   W.enterSandbox = enterSandbox;
-  wrapGlobal("syncNow", orig => function () { if (W.sandbox) return Promise.reject({ code: "sandbox", message: IT("sbNoSync", "Sync is off in the sandbox.") }); return orig.apply(this, arguments); });
-  wrapGlobal("recoverySnapshot", orig => function () { if (W.sandbox) return null; return orig.apply(this, arguments); });
-  wrapGlobal("checkReminders", orig => function () { if (W.sandbox) return; return orig.apply(this, arguments); });
+  // no sync in the sandbox (Sandbox.active also stops window.recoverySnapshot and checkReminders: js/io/recovery-snapshots.js, js/tasks/reminders.js)
+  Hooks.on("sync:before", c => {
+    if (!Sandbox.active) return;
+    try { c.result = Promise.reject({ code: "sandbox", message: IT("sbNoSync", "Sync is off in the sandbox.") }); } catch (e) { console.error(e); c.result = Promise.reject(e); }
+    return false;
+  });
   SETTINGS_SECTIONS.push({ id: "w5b-sandbox", title: () => IT("sbSection", "Sandbox (sample data)"), html: () => `<p class="muted w5b-small">${esc(IT("sbHelp", "Try Trellis, record a video or take screenshots with fictional sample data. Your library stays separate: nothing you do in the sandbox is saved or synced."))}</p>
     <div class="fl-inline">${W.sandbox ? `<button type="button" class="btn" data-act="w5b-sb-reset">${esc(IT("sbReset", "Reset"))}</button><button type="button" class="btn primary" data-act="w5b-sb-exit">${esc(IT("sbExit", "Exit"))}</button>` : `<button type="button" class="btn" data-act="w5b-sb-open">${esc(IT("sbOpen", "Open sandbox…"))}</button>`}</div>` });
   // Integrations that would reach outside stay off in the sandbox.

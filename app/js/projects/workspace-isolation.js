@@ -25,7 +25,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   const net = () => { const G = window.GXUI; if (G && G.fetch) return G.fetch; const P = PF(); if (P && P.env && P.env().app && P.nativeFetch) return P.nativeFetch; return typeof fetch === "function" ? fetch.bind(window) : null; };
   const directNet = () => apps() || !(window.claude && window.claude.use);
   const everyTask = () => (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks));
-  const W = window.W5BUI = { sandbox: false, obs: {}, tz: {}, msg: {}, imports: {}, test: {} };
+  const W = window.W5BUI = { get sandbox() { return Sandbox.active; }, set sandbox(v) { Sandbox.active = v; }, obs: {}, tz: {}, msg: {}, imports: {}, test: {} }; // sandbox: js/core/core.js Sandbox.active
   const say = (k, msg, kind = "") => { W.msg[k] = { msg, kind }; refresh(); };
   const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} w5b-msg" role="status" data-w5b-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };
   const wrapGlobal = (name, make) => { try { const o = window[name]; if (typeof o === "function") window[name] = make(o); } catch (e) {} };

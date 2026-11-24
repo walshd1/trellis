@@ -180,6 +180,10 @@ const tx = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // i18n l
 const LS_KEY = "trellis-tasks-v1";
 const debTimers = {};
 let store = null; // active TrellisStorage backend
+/* The sample-data sandbox (js/core/sandbox.js): active while it is open (W5BUI.sandbox reads and sets it); then syncNow is refused
+   (its "sync:before" listener), window.recoverySnapshot and checkReminders do nothing. useStore(s) swaps the storage backend
+   for s and returns the one it replaced. */
+const Sandbox = { active: false, useStore(s) { const was = store; store = s; return was; } };
 /** Browsers report a full store as code 22 / QuotaExceededError (Chromium, Safari) or 1014 / NS_ERROR_DOM_QUOTA_REACHED (Firefox). */
 const isQuotaErr = e => !!e && (e.code === "quota_exceeded" || e.code === 22 || e.code === 1014 || e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
 const saveErr = e => toast(isQuotaErr(e) ? tx("toast.saveQuota") : tx("toast.saveFailed"));
