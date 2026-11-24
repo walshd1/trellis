@@ -1,0 +1,40 @@
+/* Web Push, service-worker side: pushed reminders with Complete / Snooze (W10I.swInstall). DOM-free: sw.js loads it by importScripts. */
+"use strict";
+const W10I = (() => {
+  /* ---------------- service worker: pushed reminders ---------------- */
+  /**
+   * Install push + notificationclick handlers on a service worker global. Payload (JSON, from the sync server):
+   * {title, body, tag, taskId, at, actionUrl, openUrl, labels: {complete, snooze}, snoozeMin}.
+   * Complete / Snooze POST to actionUrl (a per-reminder secret URL on the sync server, no other credentials) with
+   * mode "no-cors", so it works from any origin; a plain click focuses or opens Trellis on the task.
+   */
+  function swInstall(sw) {
+    if (!sw || typeof sw.addEventListener !== "function") return false;
+    sw.addEventListener("push", e => {
+      let d = {};
+      try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data && e.data.text ? e.data.text() : "" }; }
+      const L = d.labels || {};
+      const actions = d.actionUrl ? [{ action: "complete", title: L.complete || "Complete" }, { action: "snooze", title: L.snooze || "Snooze 10 min" }] : [];
+      const opts = { body: String(d.body || ""), tag: String(d.tag || d.taskId || "trellis"), renotify: true, data: d, actions, timestamp: d.at ? Date.parse(d.at) || Date.now() : Date.now(), icon: d.icon || "assets/icons/icon-192.png", badge: d.badge || undefined };
+      e.waitUntil(sw.registration.showNotification(String(d.title || "Trellis"), opts));
+    });
+    sw.addEventListener("notificationclick", e => {
+      const n = e.notification; const d = (n && n.data) || {};
+      if (n && n.close) n.close();
+      if ((e.action === "complete" || e.action === "snooze") && d.actionUrl) {
+        const u = `${d.actionUrl}${d.actionUrl.includes("?") ? "&" : "?"}a=${e.action}${e.action === "snooze" ? "&m=" + (d.snoozeMin || 10) : ""}`;
+        e.waitUntil(sw.fetch(u, { method: "POST", mode: "no-cors", credentials: "omit", keepalive: true }).catch(() => null));
+        return;
+      }
+      const target = d.openUrl || (d.taskId ? `./#task/${encodeURIComponent(d.taskId)}` : "./");
+      e.waitUntil(sw.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+        const c = list && list[0];
+        if (c) { try { c.postMessage({ type: "trellis-open-task", id: d.taskId || null }); } catch (err) { /* */ } return c.focus ? c.focus() : c; }
+        return sw.clients.openWindow ? sw.clients.openWindow(target) : null;
+      }));
+    });
+    return true;
+  }
+  return { swInstall }; // js/integrations/tracker-sources.js and plugin-packages.js add theirs
+})();
+if (typeof module !== "undefined") module.exports = W10I;

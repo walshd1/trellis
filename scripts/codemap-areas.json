@@ -833,9 +833,30 @@
    "to": "js/sync/live-push.js",
    "note": "From js/wave10-data.js (step 3), at its slot in section order. W10D.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Wraps spStart / spStop / syncNow; its Settings section keeps its order."
   },
-  "js/wave10-int.js": {
+  "js/platform/web-push.js": {
+   "area": "platform",
+   "to": "js/platform/web-push.js",
+   "note": "From js/wave10-int.js (step 3), at its slot in section order. Creates W10I (the merged object: tracker-sources.js and plugin-packages.js add their members). DOM-free: scripts/build-web.js serviceWorker() loads it with importScripts and calls W10I.swInstall(self) inside a try (SW_IMPORTS; app/test/wave10-int.test.js checks the path and loads it without a DOM)."
+  },
+  "js/platform/web-push-settings.js": {
+   "area": "platform",
+   "to": "js/platform/web-push-settings.js",
+   "note": "From js/wave10-int.js (step 3), at its slot in section order. Creates window.W10IUI (the merged test hook; helpers shared as W10IUI._h). The sync server REST helper (the plan's sync/server-api.js part: that file loads at #132) stays at this slot. app/test/sw-cache.smoke.js rewrites its push gating (const apps) for the pre-fix build."
+  },
+  "js/integrations/tracker-sources.js": {
    "area": "integrations",
-   "split": true
+   "to": "js/integrations/tracker-sources.js",
+   "note": "From js/wave10-int.js (step 3), at its slot in section order. Stays at wave10-int.js's slot under its own name (js/integrations/issue-providers.js is wave12-ui's, which builds on these sources). The pure part adds its members to W10I and is module.exports in Node: server/scripts/vendor.js vendors it as vendor/tracker-sources.js for server/src/integrations.js. W10I.installSources now runs after the push settings file, which does not use it."
+  },
+  "js/integrations/automation.js": {
+   "area": "integrations",
+   "to": "js/integrations/automation.js",
+   "note": "From js/wave10-int.js (step 3), at its slot in section order. Its SETTINGS_SECTIONS entry keeps its order."
+  },
+  "js/integrations/plugin-packages.js": {
+   "area": "integrations",
+   "to": "js/integrations/plugin-packages.js",
+   "note": "From js/wave10-int.js (step 3), at its slot in section order. The pure plug-in package part moves down to its install UI (both W10I members and module.exports in Node); nothing in the w10i files before it reads those members at load time. The w10i style block stays last, as before."
   },
   "js/settings/settings-search.js": {
    "area": "settings",
@@ -1535,65 +1556,6 @@
     }
    ],
    "note": "W5B (pure helpers; Node: test/wave5-big.test.js) and W5BUI (browser hooks, 24 test uses). The Gitea / Redmine normalizers are vendored to the server (vendor/wave5-big.js, required by server/src/integrations.js): js/integrations/issue-sources.js stays Node-requireable and server/scripts/vendor.js names it."
-  },
-  "js/wave10-int.js": {
-   "default": "js/integrations/issue-providers.js",
-   "blocks": [
-    {
-     "match": "^Jira Cloud",
-     "to": "js/integrations/issue-providers.js"
-    },
-    {
-     "match": "^OpenProject",
-     "to": "js/integrations/issue-providers.js"
-    },
-    {
-     "match": "^Azure DevOps",
-     "to": "js/integrations/issue-providers.js"
-    },
-    {
-     "match": "^Linear",
-     "to": "js/integrations/issue-providers.js"
-    },
-    {
-     "match": "^service worker",
-     "to": "js/platform/web-push.js"
-    },
-    {
-     "match": "^plug-in packages",
-     "to": "js/integrations/plugin-packages.js"
-    },
-    {
-     "match": "^Browser part",
-     "to": "js/integrations/issue-providers.js",
-     "note": "shared browser helpers: copy the ones each file uses"
-    },
-    {
-     "match": "^sync server REST",
-     "to": "js/sync/server-api.js"
-    },
-    {
-     "match": "^1\\. Notifications",
-     "to": "js/platform/web-push.js"
-    },
-    {
-     "match": "^2\\. Issue providers",
-     "to": "js/integrations/issue-providers.js"
-    },
-    {
-     "match": "^2b\\. Jira",
-     "to": "js/integrations/issue-providers.js"
-    },
-    {
-     "match": "^3\\. Automation",
-     "to": "js/integrations/automation.js"
-    },
-    {
-     "match": "^4\\. Plug-in install",
-     "to": "js/integrations/plugin-packages.js"
-    }
-   ],
-   "note": "W10I. Special: the generated PWA service worker runs importScripts(\"./js/wave10-int.js\") then W10I.swInstall(self) (scripts/build-web.js serviceWorker()); test/sw-cache.smoke.js reads this file; server/scripts/vendor.js vendors it (server/src/integrations.js runs the provider runners). js/platform/web-push.js must stay a DOM-free classic script defining W10I.swInstall, and the importScripts path, the vendor entry and the test move with it."
   },
   "js/wave11-perf.js": {
    "default": "js/core/render-perf.js",

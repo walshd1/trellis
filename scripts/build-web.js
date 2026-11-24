@@ -29,7 +29,7 @@ const VERSION_FILE = path.join(APP, "js", "core", "version.js");
  * inject a tag; a missing languages file would skip the strip step). scripts/codemap.js --check checks the list too. */
 const APP_FILES = { storage: "js/core/storage.js", sync: "js/sync/sync.js", syncHttp: "js/sync/trellis-sync-http.js", platform: "js/platform/platform.js", languages: "js/i18n/languages.js" };
 /* Scripts the generated service worker loads with importScripts (relative to the build root). */
-const SW_IMPORTS = ["js/wave10-int.js"];
+const SW_IMPORTS = ["js/platform/web-push.js"];
 /** The absolute path of an app file this script names (under app/, or under a build's output folder); throws when missing. */
 function appFile(rel, base = APP) {
   const f = path.join(base, ...rel.split("/"));
@@ -413,7 +413,7 @@ self.addEventListener("activate", e => {
   })());
 });
 self.addEventListener("message", e => { if (e.data === "skip-waiting") self.skipWaiting(); });
-// Web Push reminders with Trellis closed (js/wave10-int.js: Complete / Snooze actions call back to the sync server).
+// Web Push reminders with Trellis closed (js/platform/web-push.js: Complete / Snooze actions call back to the sync server).
 try { importScripts(${SW_IMPORTS.map(f => JSON.stringify("./" + f)).join(", ")}); if (typeof W10I !== "undefined") W10I.swInstall(self); } catch (e) { /* push reminders unavailable */ }
 async function fromCache(key) {
   return (await (await caches.open(CACHE)).match(key)) || (await (await caches.open(RUNTIME)).match(key)) || null;

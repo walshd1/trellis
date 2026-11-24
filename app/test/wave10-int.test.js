@@ -1,9 +1,14 @@
-/* Wave 10 integrations, pure part (js/wave10-int.js): service-worker push handlers, plug-in packages, catalogue index,
-   provider normalizers. Test ids W10I-Uxx. Run: node test/wave10-int.test.js */
+/* Wave 10 integrations, pure parts (js/platform/web-push.js, js/integrations/tracker-sources.js and
+   js/integrations/plugin-packages.js; once js/wave10-int.js): service-worker push handlers, plug-in packages, catalogue
+   index, provider normalizers, and the service worker's importScripts path. Test ids W10I-Uxx. Run: node test/wave10-int.test.js */
 "use strict";
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const W10I = require(path.join(__dirname, "..", "js", "wave10-int.js"));
+const fs = require("node:fs");
+const vm = require("node:vm");
+const JS = (...p) => path.join(__dirname, "..", "js", ...p);
+// W10I in the page is one object that each pure file adds its members to; in Node each file is its own module
+const W10I = Object.assign({}, require(JS("platform", "web-push.js")), require(JS("integrations", "tracker-sources.js")), require(JS("integrations", "plugin-packages.js")));
 const Zip = require(path.join(__dirname, "..", "js", "io", "zip.js"));
 let n = 0; const fails = [];
 const T = async (id, name, fn) => { try { await fn(); n++; console.log(`  ok - ${id} ${name}`); } catch (e) { fails.push(`${id}: ${e.message}`); console.log(`FAIL ${id} ${name}: ${e.stack}`); } };
@@ -22,6 +27,21 @@ function fakeSW() {
 }
 
 (async () => {
+  await T("W10I-U00", "the service worker's importScripts files exist and define W10I.swInstall without a DOM", async () => {
+    const { SW_IMPORTS, serviceWorker } = require(path.join(__dirname, "..", "..", "scripts", "build-web.js"));
+    assert.ok(SW_IMPORTS.length >= 1);
+    const sw = String(serviceWorker("trellis-test", []));
+    for (const rel of SW_IMPORTS) {
+      assert.ok(fs.existsSync(path.join(__dirname, "..", ...rel.split("/"))), `app/${rel} is missing (scripts/build-web.js SW_IMPORTS)`);
+      assert.ok(sw.includes(JSON.stringify("./" + rel)), `the generated sw.js imports ./${rel}`);
+    }
+    // a bare worker-like global: no window, no document, no module
+    const L = {}; const self = { addEventListener: (t, fn) => { L[t] = fn; } };
+    const ctx = vm.createContext({ self, console });
+    for (const rel of SW_IMPORTS) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", ...rel.split("/")), "utf8"), ctx, { filename: rel });
+    assert.equal(vm.runInContext("typeof W10I !== 'undefined' && W10I.swInstall(self)", ctx), true);
+    assert.equal(typeof L.push, "function"); assert.equal(typeof L.notificationclick, "function");
+  });
   await T("W10I-U01", "service worker shows a pushed reminder with Complete / Snooze actions in the user's words", async () => {
     const f = fakeSW(); assert.equal(W10I.swInstall(f.sw), true);
     const payload = { title: "Call the dentist", body: "Fällig 08:20", tag: "trellis-t1", taskId: "t1", at: "2026-11-17T08:20", actionUrl: "https://sync.example/push/action/abc.def", labels: { complete: "Erledigt", snooze: "Später" }, snoozeMin: 10 };

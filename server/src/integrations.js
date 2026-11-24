@@ -17,10 +17,10 @@ const T = require("./trellis");
 const { HttpError } = T;
 let GX = null;
 try { GX = require("../vendor/integrations-extra.js"); } catch { GX = null; }
-// wave 10 (SP-D07): Jira Cloud, OpenProject, Azure DevOps, Linear, Gitea and Redmine runners (vendor/wave10-int.js; Gitea /
+// wave 10 (SP-D07): Jira Cloud, OpenProject, Azure DevOps, Linear, Gitea and Redmine runners (vendor/tracker-sources.js; Gitea /
 // Redmine normalizers from vendor/wave5-big.js)
 let W10I_SOURCES = [];
-try { if (GX) { const W5B = (() => { try { return require("../vendor/wave5-big.js"); } catch { return null; } })(); W10I_SOURCES = require("../vendor/wave10-int.js").installSources(GX, W5B); } } catch { W10I_SOURCES = []; }
+try { if (GX) { const W5B = (() => { try { return require("../vendor/wave5-big.js"); } catch { return null; } })(); W10I_SOURCES = require("../vendor/tracker-sources.js").installSources(GX, W5B); } } catch { W10I_SOURCES = []; }
 // wave 12: ClickUp, Trello, Nextcloud Deck (vendor/wave12-sources.js)
 try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/wave12-sources.js").installSources(GX)); } catch { /* not vendored */ }
 // Bugwarrior's documented trackers: YouTrack, Bugzilla, Pagure, Taiga, Phabricator, Todoist, Kanboard, Shortcut, Trac (vendor/bw-sources.js)

@@ -191,7 +191,7 @@ describe("W10I-S issue providers on the sync server", () => {
   });
 
   test("W10I-S04 Jira worklog upload (tracked time per day → POST /issue/{key}/worklog, ADF comment)", async () => {
-    const GX = require("../vendor/integrations-extra.js"); require("../vendor/wave10-int.js").installSources(GX, require("../vendor/wave5-big.js"));
+    const GX = require("../vendor/integrations-extra.js"); require("../vendor/tracker-sources.js").installSources(GX, require("../vendor/wave5-big.js"));
     await GX.SOURCES.jira.timeEntry({ baseUrl: `${api.base}/jira`, user: "me@acme.test", token: "jira-tok" }, { key: "OPS-1" }, "2026-11-16", 5400, "Logged from Trellis", { fetch });
     const w = api.jira.worklogs[0];
     assert.deepEqual([w.issue, w.timeSpentSeconds, w.started], ["OPS-1", 5400, "2026-11-16T12:00:00.000+0000"]);

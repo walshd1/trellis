@@ -631,3 +631,28 @@ scripts/codemap-areas.json notes the source of each new file.
  * plugs in through SETTINGS_SECTIONS / ACT / AFTER / SWEEP_HOOKS / registerSyncProvider and a few wrapped globals
  * (listCalEvents, pxAllEvents, pxNormEvents, calCapHTML, eventToTask). */
 ```
+
+## `app/js/wave10-int.js`
+
+```text
+/* Trellis wave 10 — integrations (builder D, prefix w10i).
+ *   1. Web Push reminders with Trellis closed (Todoist #35, Mindwtr 170): the service-worker side (W10I.swInstall), and
+ *      Settings → Reminders → Notifications with Trellis closed (subscribe / unsubscribe this device on the sync server).
+ *   2. Issue providers on the GX.SOURCES contract (Super Productivity SP-D07): Jira Cloud (REST v3), OpenProject (API v3),
+ *      Azure DevOps (WIQL + work items), Linear (GraphQL); plus Gitea / Redmine for the sync server's own runner.
+ *   3. Automation hooks (Todoist #101): Settings → Integrations → Automation (outgoing signed webhooks, incoming
+ *      webhook URLs, Slack daily digest) on the user's Trellis Sync server.
+ *   4. Plug-in install (SP-D15): from a ZIP file, from a URL (through the sync server or a native build) and from a
+ *      curated catalogue (a JSON index file the user can point at a URL); manifest checked, SHA-256 shown before install.
+ * Clean-room: written from the services' public API documentation (Atlassian Jira Cloud REST v3, OpenProject API v3,
+ * Azure DevOps REST 7.1, Linear GraphQL, Gitea API v1, Redmine REST) and the W3C Push API / Notifications API. No code
+ * copied from Super Productivity, Mindwtr, Vikunja or any other app.
+ *
+ * Pure part (global W10I, also module.exports; the sync server vendors this file):
+ *   installSources(GX, W5B)                  adds jira, openproject, azdo, linear (and gitea, redmine when missing)
+ *   normalizeJira/normalizeOpenProject/normalizeAzdo/normalizeLinear(list, …) → source items
+ *   adfText(doc)                              Atlassian Document Format → plain text
+ *   swInstall(self)                           service worker: show pushed reminders with Complete / Snooze actions
+ *   checkManifest(m, files) / unzipPlugin(bytes, Zip) / parseIndex(json) / sha256Hex(bytes)   plug-in install
+ */
+```

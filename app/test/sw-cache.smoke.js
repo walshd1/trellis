@@ -39,7 +39,7 @@ self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c =>
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== FONT_CACHE && k.startsWith("trellis-")).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-try { importScripts("./js/wave10-int.js"); if (typeof W10I !== "undefined") W10I.swInstall(self); } catch (e) { }
+try { importScripts("./js/platform/web-push.js"); if (typeof W10I !== "undefined") W10I.swInstall(self); } catch (e) { }
 self.addEventListener("fetch", e => {
   const req = e.request; if (req.method !== "GET") return;
   const url = new URL(req.url);
@@ -59,7 +59,7 @@ function oldify(dir, cacheName) {
   const shell = ["./", ...listFiles(dir).filter(f => f !== "sw.js" && f !== ".nojekyll").map(f => "./" + f)];
   fs.writeFileSync(path.join(dir, "sw.js"), OLD_SW(cacheName, shell));
   // the pre-fix push gating: any TRELLIS_PLATFORM counted as "the Trellis apps"
-  const f = path.join(dir, "js", "wave10-int.js"); const src = fs.readFileSync(f, "utf8");
+  const f = path.join(dir, "js", "platform", "web-push-settings.js"); const src = fs.readFileSync(f, "utf8");
   fs.writeFileSync(f, src.replace(/const apps = \(\) => \{[\s\S]*?\n  \};/, "const apps = () => !!window.TRELLIS_PLATFORM;"));
 }
 
