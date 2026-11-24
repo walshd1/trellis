@@ -9,6 +9,15 @@ const NAV_EXTRA = []; // sidebar items: {group, route, label, icon, count?: () =
 const DRAWER_SECTIONS = []; // fns(task) → html inserted in the task drawer (after Relations)
 const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
 const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by js/review/flows.js)
+/* Ordered registries, Hooks and Pipes: app/CONTRACT.md section 5. */
+const regOrdered = a => a.map((x, i) => [x, i]).sort((p, q) => ((p[0] && p[0].order) || 0) - ((q[0] && q[0].order) || 0) || p[1] - q[1]).map(p => p[0]);
+let hookSeq = 0;
+const hookM = {}, pipeM = {};
+const hookAdd = (m, k, fn, pr) => { const o = { fn, pr, n: ++hookSeq }; m[k] = (m[k] || []).concat(o).sort((a, b) => a.pr - b.pr || a.n - b.n); return () => { m[k] = m[k].filter(x => x !== o); }; };
+const hookRun = (k, p, ask) => { for (const o of hookM[k] || []) { let r; try { r = o.fn(p); } catch (x) { console.error(x); } if (ask && r === false) return false; } return true; };
+const Hooks = { on: (k, fn, pr) => hookAdd(hookM, k, fn, +pr || 0), emit: (k, p) => { hookRun(k, p, false); }, ask: (k, p) => hookRun(k, p, true) };
+const Pipes = { SECURITY: 1000, add: (k, fn, pr) => hookAdd(pipeM, k, fn, 1000 === pr ? 1000 : Math.min(+pr || 0, 999)),
+  run: (k, v, ...c) => { for (const o of pipeM[k] || []) { try { v = o.fn(v, ...c); } catch (x) { if (o.pr === 1000) throw x; console.error(x); } } return v; } };
 /* Loaded on first use: js/projects/project-tools.js (W13B: projects, areas, review, bulk estimates), js/review/contexts-step.js and
    js/sync/move-guard.js (W13E); w13h / w13eh(fn, …) = its HTML, or "" while it loads; w13e(fn, …) → Promise */
 let W13B = null, W13E = null; const lzP = {};

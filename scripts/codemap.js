@@ -28,7 +28,7 @@ const APP = path.join(ROOT, "app");
 const OUT = path.join(ROOT, "docs", "CODEMAP.md");
 const AREAS = path.join(__dirname, "codemap-areas.json");
 const ID = "[A-Za-z_$][\\w$]*";
-const REGISTRIES = ["ROUTES", "AFTER", "NAV_EXTRA", "DRAWER_SECTIONS", "ROW_META", "SETTINGS_SECTIONS", "COMPLETE_HOOKS", "SWEEP_HOOKS", "UNDO_WRAP", "BULK_EXTRA", "PAL_EXTRA"];
+const REGISTRIES = ["ROUTES", "AFTER", "NAV_EXTRA", "DRAWER_SECTIONS", "ROW_META", "SETTINGS_SECTIONS", "COMPLETE_HOOKS", "SWEEP_HOOKS", "UNDO_WRAP", "BULK_EXTRA", "PAL_EXTRA", "SIDE_AFTER", "ALERT_AFTER", "HELP_SECTIONS", "PALETTE_PROVIDERS"];
 const posix = p => p.split(path.sep).join("/");
 const lineAt = (s, i) => s.slice(0, i).split("\n").length;
 
@@ -145,6 +145,7 @@ function contentsOf(text) {
   for (const r of REGISTRIES) { const n = (text.match(new RegExp(`\\b${r}\\.(?:push|unshift)\\(`, "g")) || []).length; if (n) regs[r] = n; }
   const body = (text.match(/\bBODY\[[^\]]+\]\s*=(?!=)/g) || []).length; if (body) regs.BODY = body;
   const store = (text.match(/\bStore\.(?:on|intercept|snapshotHook|addViewFilter)\(/g) || []).length; if (store) regs.Store = store;
+  for (const m of text.matchAll(/\b(Hooks\.on|Pipes\.add)\(\s*["'`]([^"'`]+)["'`]/g)) { const k = m[1].split(".")[0] + " " + m[2]; regs[k] = (regs[k] || 0) + 1; }
   return { acts: [...acts], regs };
 }
 
@@ -451,6 +452,10 @@ function fingerprint(r) {
       const sq = x => x.replace(/\s+/g, " ");
       const t = m[1] ? `reg ${m[1]} ${sq(m[3]).slice(0, 40)}` : m[4] ? `reg BODY ${m[4]}` : m[5] ? `store ${m[5]} ${sq(m[6]).slice(0, 25)}` : `act ${m[7] || m[8]}`;
       ev.push({ pos: line * 1e6 + col, t });
+    }
+    for (const m of s.matchAll(/\b(Hooks\.on|Pipes\.add)\(\s*["'`]([^"'`]+)["'`]/g)) { // Hooks / Pipes listeners: one category per event or pipe name
+      const line = lineAt(s, m.index); if (/^\s*(\/\/|\*|\/\*)/.test(lines[line - 1])) continue;
+      ev.push({ pos: line * 1e6 + m.index - s.lastIndexOf("\n", m.index - 1), t: `reg ${m[1].split(".")[0]}:${m[2]}` });
     }
     lines.forEach((l, i) => {
       if (!/^ {0,2}\S/.test(l) || /^\s*(\/\/|\*|\/\*)/.test(l)) return;

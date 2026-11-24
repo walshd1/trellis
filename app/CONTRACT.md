@@ -555,6 +555,32 @@ inventory restructure step 5 turns into named extension points.
 | `AFP.moreItems`, `AFP.pageExtras`, `AFP.headExtras`, `AFP.importers` | js/notes/pages.js | see [notes](#feature-notes) | Document pages |
 | `UX.drawerHooks` | js/settings/list-themes.js | `fn()` | After every task-editor render |
 | `Engine.RELATIONS` | js/core/engine.js | `{inverse, label}` | Task relation kinds |
+| `Hooks` | js/core/ui-base.js | `Hooks.on(name, fn(payload) → false?, prio)` | Lifecycle events; `Hooks.ask` lets a listener veto (below) |
+| `Pipes` | js/core/ui-base.js | `Pipes.add(name, fn(value, ...ctx) → value, prio)` | Value transforms; `Pipes.SECURITY` stages run last (below) |
+
+Registries are plain arrays. An entry may carry `{order}` (a number, default 0); a reader that honours it walks
+`regOrdered(list)` (js/core/ui-base.js): by `order`, then push order, so a file that loads late can still place its entry
+earlier. Readers run every entry in its own `try` and log a throw (`console.error`), as `AFTER` does, unless the table says
+otherwise.
+
+Two primitives (js/core/ui-base.js, restructure step 5) carry what a registry cannot:
+
+- `Hooks.on(name, fn, prio = 0)` → `off()`; `Hooks.emit(name, payload)` runs the listeners; `Hooks.ask(name, payload)` runs
+  them until one returns `false` (a veto: `ask` returns `false`, later listeners do not run), else returns `true`. For
+  lifecycle events ("drawer:open", "task:beforeComplete", …).
+- `Pipes.add(name, fn, prio = 0)` → `off()`; `Pipes.run(name, value, ...ctx)` passes `value` through every stage
+  (`fn(value, ...ctx)` returns the new value). For value transforms (text, HTML, lists). `Pipes.SECURITY` (1000) stages
+  always run last: any other priority is capped at 999.
+
+Both order their listeners like `Store.on`: by priority (lowest first), then registration order (= load order). A
+listener or stage that throws is logged and the others still run (a throwing `Hooks.ask` listener is not a veto; a
+throwing stage leaves the value unchanged), except a `Pipes.SECURITY` stage, whose throw leaves `run()` (a failed
+sanitiser never lets the raw value through). app/test/hooks-pipes.test.js pins this.
+
+Converting an override site (step 5, docs/RESTRUCTURE-PLAN.md section 6): the base function gains one line at its
+extension point and each wrapper becomes a registration in the same file at the same load position. A wrapper that ran
+after the original ran later the later its file loaded, so push order keeps the old order. A wrapper that ran before the
+original (or guarded it) ran earlier the later its file loaded: those take descending priorities or a reversed reader.
 
 Store hooks (section 4): `Store.intercept(fn, prio)` (change a record before it is placed), `Store.on("change", fn,
 prio)` (react to a change set, by `Store.PRIO`), `Store.snapshotHook("before" | "shape", fn, prio)` (the snapshot a

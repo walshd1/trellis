@@ -106,7 +106,7 @@ function check() {
 
 /* ---------- "At a glance" facts for one feature area, from the sources ---------- */
 const ID = "[A-Za-z_$][\\w$]*";
-const REGISTRIES = ["ROUTES", "AFTER", "NAV_EXTRA", "DRAWER_SECTIONS", "ROW_META", "SETTINGS_SECTIONS", "COMPLETE_HOOKS", "SWEEP_HOOKS", "UNDO_WRAP", "BULK_EXTRA", "PAL_EXTRA", "VIEW_FILTERS", "HEAD_EXTRAS", "UX.drawerHooks", "AFP.moreItems", "AFP.pageExtras", "AFDB.pmExtras", "SYNC_HOOKS.start"];
+const REGISTRIES = ["ROUTES", "AFTER", "NAV_EXTRA", "DRAWER_SECTIONS", "ROW_META", "SETTINGS_SECTIONS", "COMPLETE_HOOKS", "SWEEP_HOOKS", "UNDO_WRAP", "BULK_EXTRA", "PAL_EXTRA", "VIEW_FILTERS", "HEAD_EXTRAS", "UX.drawerHooks", "AFP.moreItems", "AFP.pageExtras", "AFDB.pmExtras", "SYNC_HOOKS.start", "SIDE_AFTER", "ALERT_AFTER", "HELP_SECTIONS", "PALETTE_PROVIDERS"];
 const uniq = a => [...new Set(a)];
 function factsOf(file, src, masked, enKeys, syncKeys) {
   const acts = uniq([...src.matchAll(/\bACT\[\s*["'`]([^"'`$]+)["'`]\s*\]\s*=(?!=)/g)].map(m => m[1]).concat([...masked.matchAll(new RegExp(`\\bACT\\.(${ID})\\s*=(?!=)`, "g"))].map(m => m[1])));
@@ -116,6 +116,8 @@ function factsOf(file, src, masked, enKeys, syncKeys) {
   for (const h of ["on", "intercept", "snapshotHook", "addViewFilter"]) { const n = (masked.match(new RegExp(`\\bStore\\.${h}\\(`, "g")) || []).length; if (n) regs.push("Store." + h + (n > 1 ? " ×" + n : "")); }
   for (const h of ["registerBlock", "registerPreview", "registerKey", "registerBlockLink", "registerBlockMenu", "registerLive"]) { const n = (masked.match(new RegExp(`\\bAFE\\.${h}\\(`, "g")) || []).length; if (n) regs.push("AFE." + h + (n > 1 ? " ×" + n : "")); }
   const srcs = uniq([...masked.matchAll(/\bSOURCES\.(\w+)\s*=(?!=)/g)].map(m => m[1])); if (srcs.length) regs.push("GX.SOURCES: " + srcs.join(", "));
+  for (const h of ["Hooks", "Pipes"]) { const ns = uniq([...src.matchAll(new RegExp(`\\b${h}\\.(?:on|add)\\(\\s*["'\`]([^"'\`]+)["'\`]`, "g"))].map(m => m[1])); if (ns.length) regs.push(h + ": " + ns.join(", ")); }
+  const snd = uniq([...masked.matchAll(/\bSOUNDS\.(\w+)\s*=(?!=)/g)].map(m => m[1])); if (snd.length) regs.push("SOUNDS: " + snd.join(", "));
   const cats = uniq([...src.matchAll(/SETTINGS_CATEGORY_OF\s*(?:\.(\w[\w-]*)|\[\s*["']([^"']+)["']\s*\])\s*=/g)].map(m => m[1] || m[2])); if (cats.length) regs.push("SETTINGS_CATEGORY_OF: " + cats.join(", "));
   const setW = uniq([...masked.matchAll(/\bS\.settings\.(\w+)\s*(?:(?:\.\w+|\[[^\]\n]*\])\s*)*(?:=(?!=)|\.push\(|\.splice\()/g)].map(m => m[1]));
   const settings = setW.sort().map(k => syncKeys.has(k) ? k : k + " (not in SYNC_KEYS)");
