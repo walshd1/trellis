@@ -12,17 +12,20 @@
   const DLOG_KEY = "trellis-debug-log-v1", DLOG_MAX = 300;
   const dlogOn = () => !!lpGet("debugLog", false);
   function dlogRead() { try { return JSON.parse(localStorage.getItem(DLOG_KEY) || "[]") || []; } catch (e) { return []; } }
-  function dlog(level, msg) {
+  function dlogWrite(level, msg) {
     if (!dlogOn()) return;
     const a = dlogRead(); a.push({ at: Date.now(), level, msg: String(msg == null ? "" : msg).slice(0, 500) });
     while (a.length > DLOG_MAX) a.shift();
     try { localStorage.setItem(DLOG_KEY, JSON.stringify(a)); } catch (e) {}
   }
-  // window.dlog: Pipes "dlog:msg" on the message (js/security/redaction.js redacts it; a throw there leaves the call); the
-  // calls in this file and recoverySnapshots.log write it as it is. Read-only and fixed: it can't be swapped for one that skips the pipe
-  Object.defineProperty(window, "dlog", { value: function (level, msg) { return dlog.call(this, level, Pipes.run("dlog:msg", msg)); }, enumerable: true, writable: false, configurable: false });
-  window.addEventListener("error", e => dlog("error", (e.message || "Script error") + (e.filename ? ` (${String(e.filename).split("/").pop()}:${e.lineno})` : "")));
-  window.addEventListener("unhandledrejection", e => dlog("error", "Unhandled promise rejection: " + ((e.reason && (e.reason.message || e.reason.code)) || e.reason)));
+  // Every entry goes through Pipes "dlog:msg" (js/security/redaction.js redacts it; a throw there leaves the call and writes
+  // nothing): window.dlog, this file's own entries (window errors, unhandled rejections, console errors and warnings, views
+  // opened, snapshots) and recoverySnapshots.log (js/views/view-options.js). This file's calls skip the pipe while the log is off.
+  function dlog(level, msg) { if (dlogOn()) dlogWrite(level, Pipes.run("dlog:msg", msg)); }
+  // window.dlog runs the pipe even while the log is off (as before). Read-only and fixed: it can't be swapped for one that skips the pipe
+  Object.defineProperty(window, "dlog", { value: function (level, msg) { return dlogWrite.call(this, level, Pipes.run("dlog:msg", msg)); }, enumerable: true, writable: false, configurable: false });
+  window.addEventListener("error", e => { try { dlog("error", (e.message || "Script error") + (e.filename ? ` (${String(e.filename).split("/").pop()}:${e.lineno})` : "")); } catch (x) { /* not recorded */ } });
+  window.addEventListener("unhandledrejection", e => { try { dlog("error", "Unhandled promise rejection: " + ((e.reason && (e.reason.message || e.reason.code)) || e.reason)); } catch (x) { /* not recorded */ } });
   ["error", "warn"].forEach(k => {
     const orig = console[k];
     console[k] = function (...a) { try { dlog(k, a.map(x => x && x.message ? x.message : typeof x === "string" ? x : (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })()).join(" ")); } catch (e) {} return orig.apply(console, a); };
@@ -78,7 +81,7 @@
   window.recoverySnapshots.ready = recReady; // (tests: the IndexedDB copy has been read)
   window.recoverySnapshots.saved = () => recIdbChain; // (tests: the IndexedDB copy has been written)
   window.recoverySnapshots.take = recoverySnapshot; // without the sandbox check: js/views/view-options.js's copy (it never saw that check)
-  window.recoverySnapshots.log = dlog; // without "dlog:msg" (no redaction): js/views/view-options.js's copy (it took window.dlog before js/security/redaction.js wrapped it)
+  window.recoverySnapshots.log = dlog; // js/views/view-options.js's debug log (through "dlog:msg", redacted, like every entry)
   function replaceAll(d) { return Store.withOrigin("restore", () => replaceAllNow(d)); } // js/core/store.js origin
   function replaceAllNow(d) {
     const tasks = keepOtherWorkspaces("tasks", d.tasks || {}), projects = keepOtherWorkspaces("projects", d.projects || {});

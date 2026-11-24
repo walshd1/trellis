@@ -99,7 +99,8 @@
            byte for byte, with the fallback renderer; throwing passes fail closed, nested renders, no TrellisSafe
      XO-53 the same with marked + DOMPurify (served from app/vendor when it is there)
      XO-54 redaction: toasts (before every "toast:show" listener), the debug log by name and window.dlog, a throwing
-           message, console errors; the file's own entries and js/views/view-options.js's copy stay unredacted */
+           message, console errors; since the redaction was widened, also the file's own entries (window errors and
+           unhandled rejections) and js/views/view-options.js's copy */
 "use strict";
 const { chromium } = require("playwright");
 const path = require("path");
@@ -1310,17 +1311,22 @@ const sideSig = p => p.ev(() => {
       let th; try { window.dlog("info", { toString() { throw new Error("boom"); } }); th = "no"; } catch (e) { th = "threw " + e.message; } o.push("dlog throwing msg => " + th + " ; " + dl());
       console.error("upstream " + SEC); o.push("console.error => " + dl());
       ACT["dlog-toggle"]({ checked: true }); o.push("own toggle => " + dl());
-      // js/views/view-options.js keeps the debug log function it found at load, before redaction: its entries are not redacted
+      // js/views/view-options.js's debug log (recoverySnapshots.log) is redacted too
       W11X.addSecret("Pomodoro session started");
       S.settings.rowPlay = "pomodoro"; POMO.kind = "pomodoro"; const t = createTask({ title: "Focus me", status: "next" }); dl();
       try { ACT["sp-play"]({ closest: () => true }, null, { id: t.id, task: t }); } catch (e) { o.push("sp-play threw " + e.message); }
       o.push("view-options dlog => " + dl() + " ; global " + (window.dlog("info", "Pomodoro session started again"), dl()));
       return o;
     });
-    // the file's own listeners call its local function: not redacted
+    // the file's own listeners (window errors, unhandled rejections) are redacted before they are stored
     out.push(await p.ev(() => { localStorage.removeItem("trellis-debug-log-v1"); window.dispatchEvent(new ErrorEvent("error", { message: "boom hunter2-SECRET-xyz-998877" })); const a = JSON.parse(localStorage.getItem("trellis-debug-log-v1") || "[]"); return "error event => " + a.map(e => e.level + ":" + e.msg).join(" | "); }));
+    out.push(await p.ev(async () => { localStorage.removeItem("trellis-debug-log-v1"); const ev = new Event("unhandledrejection"); ev.reason = new Error("lost Bearer abcdefghijklmnop1234 hunter2-SECRET-xyz-998877"); window.dispatchEvent(ev); const a = JSON.parse(localStorage.getItem("trellis-debug-log-v1") || "[]"); return "rejection event => " + a.map(e => e.level + ":" + e.msg).join(" | "); }));
+    // a real uncaught error whose message holds a secret: the stored debug log has it redacted
+    await p.ev(() => { localStorage.removeItem("trellis-debug-log-v1"); queueMicrotask(() => { throw new Error("uncaught hunter2-SECRET-xyz-998877 sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUV"); }); });
+    await p.wait(100); p.errs = p.errs.filter(m => !/^uncaught /.test(m));
+    out.push(await p.ev(() => { const raw = localStorage.getItem("trellis-debug-log-v1") || "[]"; const a = JSON.parse(raw); return "uncaught error => " + a.map(e => e.level + ":" + e.msg.replace(/ \(.*\)$/, "")).join(" | ") + (/hunter2|sk-ant/.test(raw) ? " LEAKED" : ""); }));
     out.push(await p.ev(() => "flags " + !!window.toast._w11x + " " + typeof window.dlog));
-    same(out, ["toast secret => undefined ; first pw [redacted] here,last pw [redacted] here ; shown pw [redacted] here","toast token => undefined ; first Authorization: Bearer [redacted] and [redacted],last Authorization: Bearer [redacted] and [redacted] ; shown Authorization: Bearer [redacted] and [redacted]","toast number => undefined ; first 42,last 42 ; shown 42","toast object => undefined ; first obj hunter2-SECRET-xyz-998877,last obj hunter2-SECRET-xyz-998877 ; shown obj hunter2-SECRET-xyz-998877","toast undo => undefined ; first [redacted],last [redacted] ; shown [redacted]Undo","window.dlog => undefined ; info:key [redacted]","dlog name => undefined undefined undefined ; warn: | x:123 | y:","dlog throwing msg => threw boom ; ","console.error => error:upstream [redacted]","own toggle => info:Debug log turned on","view-options dlog => info:Pomodoro session started from a task row ; global info:[redacted] again","error event => error:boom hunter2-SECRET-xyz-998877","flags true function"], "toasts, debug log and console redaction");
+    same(out, ["toast secret => undefined ; first pw [redacted] here,last pw [redacted] here ; shown pw [redacted] here","toast token => undefined ; first Authorization: Bearer [redacted] and [redacted],last Authorization: Bearer [redacted] and [redacted] ; shown Authorization: Bearer [redacted] and [redacted]","toast number => undefined ; first 42,last 42 ; shown 42","toast object => undefined ; first obj hunter2-SECRET-xyz-998877,last obj hunter2-SECRET-xyz-998877 ; shown obj hunter2-SECRET-xyz-998877","toast undo => undefined ; first [redacted],last [redacted] ; shown [redacted]Undo","window.dlog => undefined ; info:key [redacted]","dlog name => undefined undefined undefined ; warn: | x:123 | y:","dlog throwing msg => threw boom ; ","console.error => error:upstream [redacted]","own toggle => info:Debug log turned on","view-options dlog => info:[redacted] from a task row ; global info:[redacted] again","error event => error:boom [redacted]","rejection event => error:Unhandled promise rejection: lost Bearer [redacted] [redacted]","uncaught error => error:Uncaught Error: uncaught [redacted] [redacted]","flags true function"], "toasts, debug log and console redaction");
   });
 
   await browser.close();

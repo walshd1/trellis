@@ -63,8 +63,8 @@ const Redaction = (function () {
     const c1 = function () { const a = [...arguments].map(x => (typeof x === "string" ? redact(x) : x instanceof Error && redact(String(x.message)) !== String(x.message) ? redact(String(x.stack || x.message)) : x)); return c0.apply(console, a); };
     c1._w11x = true; console[k] = c1;
   });
-  /* the debug log through window.dlog / dlog (js/io/recovery-snapshots.js Pipes "dlog:msg"); that file's own entries and
-     js/views/view-options.js's (recoverySnapshots.log) are written as they are, as before */
+  /* every debug-log entry (js/io/recovery-snapshots.js Pipes "dlog:msg"): window.dlog / dlog, that file's own entries (window
+     errors, unhandled rejections, console output) and js/views/view-options.js's (recoverySnapshots.log) */
   Pipes.add("dlog:msg", m => redact(String(m == null ? "" : m)), Pipes.SECURITY);
   /* status messages, alerts and toasts on screen */
   const MSG_SEL = '[role="status"],[role="alert"],.toast,#toast,.px-msg,.fl-err,.afa-msg,.err';
