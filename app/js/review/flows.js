@@ -1036,12 +1036,19 @@ ${text.slice(0, 6000)}`;
   const refreshPage = () => { if (isSettingsRoute()) renderBody(); };
   ACT.settings = () => { U().confirm = null; go("settings"); };
   /** Re-render Settings in place — for SETTINGS_SECTIONS after async work. Nothing while withoutRender (js/core/ui-base.js).
-   *  Called from async work (no event being handled) while the user types in a Settings field, the page waits like any
-   *  render does (renderNow: bodyDeferred): an unrelated load finishing (backups list, user shortcuts) used to redraw the
-   *  page under a half-filled form and drop what was typed. Calls from an event handler (submit, click, Enter) draw now. */
+   *  Called from async work (no event being handled) while the user is still typing into a Settings field (input since that
+   *  field's last change / submit, and the caret still there or in its form), the page waits like any render does
+   *  (renderNow: bodyDeferred): an unrelated load finishing (backups list, user shortcuts) used to redraw the page under a
+   *  half-filled form and drop what was typed. Once the field is committed (Enter, Tab, leaving it), an async answer to it
+   *  (a fetch's error hint) draws at once again, as do calls from an event handler. */
+  let typedIn = null; // the Settings field typed into since its last change / submit
+  document.addEventListener("input", e => { const t = e.target; typedIn = t && t.closest && t.closest("#viewBody") ? t : null; }, true);
+  document.addEventListener("change", () => { typedIn = null; }, true);
+  document.addEventListener("submit", () => { typedIn = null; }, true);
+  const midEdit = () => { const ae = document.activeElement; return !!(typedIn && ae && typedIn.isConnected && (ae === typedIn || (ae.form && ae.form === typedIn.form)) && typingIn($("#viewBody"))); };
   window.refreshSettings = () => {
     if (renderOff) return;
-    if (window.event == null && isSettingsRoute() && typingIn($("#viewBody"))) { bodyDeferred = true; return; }
+    if (window.event == null && isSettingsRoute() && midEdit()) { bodyDeferred = true; return; }
     refreshPage();
   };
   window.openSettingsAt = id => { U().confirm = null; go("settings/" + catOf(id)); setTimeout(() => { const el = $(`#viewBody [data-sec="${id}"]`); if (el) el.scrollIntoView({ block: "start" }); }, 30); };
