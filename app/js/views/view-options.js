@@ -36,7 +36,8 @@
     toast(MGX("evMade", "Created a task from “{title}”", { title: f.title.slice(0, 40) }), () => purgeTask(t.id));
     return t;
   }
-  window.eventToTask = eventToTask;
+  // Hooks "event:toTask" (not for the Make task button below)
+  window.eventToTask = e => { const t = eventToTask(e); Hooks.emit("event:toTask", { event: e, task: t }); return t; };
   ACT["ev-task"] = (el, e) => { if (e) e.stopPropagation(); const ev = MG.evs[+el.dataset.v]; if (!ev) return; const t = eventToTask(ev); if (t && typeof openDrawer === "function") openDrawer(t.id); };
   AFTER.push(m => {
     if (!m || m.kind !== "calendar") return;

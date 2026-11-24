@@ -74,7 +74,7 @@ function calItems(lo, hi) {
       const d = calDoneDay(t); if (inR(d)) out.push({ t, id: t.id, kind: "done", ghost: false, day: d, min: null, dur: 0 });
     }
   });
-  return out;
+  return Pipes.run("cal:items", out, lo, hi);
 }
 function calByDay(items) { const m = {}; items.forEach(i => { (m[i.day] = m[i.day] || []).push(i); }); return m; }
 const calSort = (a, b) => (a.min == null ? -1 : a.min) - (b.min == null ? -1 : b.min) || (b.t.priority || 0) - (a.t.priority || 0) || a.t.title.localeCompare(b.t.title);
@@ -248,7 +248,13 @@ function calFlowBlockHTML(x) {
   const lbl = `${calTime(x.start)} – ${calTime(x.end % 1440)}`;
   return `<div class="tc-block ghost tc-flowb ${calPrio(t)} ${height < 30 ? "short" : ""}" style="top:${top}px;height:${height}px;left:2px;width:calc(100% - 4px)" data-act="open" data-id="${t.id}" role="button" tabindex="0" aria-label="${esc(`${t.title || "Untitled"}, planned ${lbl}. Open, or pin it to this time.`)}"><span class="tc-bt">${esc(t.title) || "Untitled"}</span><span class="tc-bm">${esc(lbl)}</span><button type="button" class="tc-pin" data-act="tc-pin" data-id="${t.id}" data-v="${x.day}|${x.start}" aria-label="Pin ${esc(t.title)} at ${esc(calTime(x.start))}">Pin</button></div>`;
 }
+/* Pipes "cal:cap" claims the chip first; calCapDepth > 0 meanwhile (app/CONTRACT.md section 5). */
+let calCapDepth = 0;
 function calCapHTML(d, by, flow) {
+  calCapDepth++;
+  try { const own = Pipes.run("cal:cap", null, d, by, flow); return own != null ? own : calCapBase(d, by, flow); } finally { calCapDepth--; }
+}
+function calCapBase(d, by, flow) {
   const avail = calAvailMin(); if (!avail) return "";
   const planned = calUniq((by[d] || []).filter(i => i.kind === "block" && !i.ghost)).reduce((a, i) => a + i.dur, 0) + (flow[d] || []).reduce((a, x) => a + x.end - x.start, 0);
   const pct = Math.round(planned / avail * 100); const h = m => (Math.round(m / 6) / 10) + "h";

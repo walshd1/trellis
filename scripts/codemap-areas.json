@@ -379,7 +379,7 @@
   "js/calendar/two-way-sync.js": {
    "area": "calendar",
    "to": "js/calendar/two-way-sync.js",
-   "note": "From js/integrations-extra.js (step 3), at its slot in section order. Wraps saveTask and pxNormEvents at integrations-extra.js's slot."
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. Wraps saveTask at integrations-extra.js's slot; its Google Calendar filter is a Pipes \"gcal:raw\" stage (step 5)."
   },
   "js/integrations/task-sources.js": {
    "area": "integrations",
@@ -389,7 +389,7 @@
   "js/calendar/external-calendars.js": {
    "area": "calendar",
    "to": "js/calendar/external-calendars.js",
-   "note": "From js/integrations-extra.js (step 3), at its slot in section order. Wraps listCalEvents, pxAllEvents, calCapHTML and eventToTask; AFTER entries keep their order."
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. Its event filter is a Pipes \"cal:events\" / \"px:events\" stage, the calendar name on event copies a Hooks \"event:toTask\" listener, and it reads calCapDepth (step 5); AFTER entries keep their order."
   },
   "js/sync/auto-sync.js": {
    "area": "sync",
@@ -889,7 +889,7 @@
   "js/tasks/date-only-reminders.js": {
    "area": "tasks",
    "to": "js/tasks/date-only-reminders.js",
-   "note": "From js/wave10-data.js (step 3), at its slot in section order. Creates window.W10D (the merged test hook; js/sync/live-push.js, its main part, loads two files later). Stays at wave10-data.js's slot (the plan's tasks/reminder-extras.js loads at #66): activeReminderTimes wrapper and Settings order."
+   "note": "From js/wave10-data.js (step 3), at its slot in section order. Creates window.W10D (the merged test hook; js/sync/live-push.js, its main part, loads two files later). Stays at wave10-data.js's slot (the plan's tasks/reminder-extras.js loads at #66): its Pipes \"reminders:times\" stage (after js/tasks/time-zones.js's, step 5) and Settings order."
   },
   "js/tasks/attachments-server.js": {
    "area": "tasks",
@@ -934,7 +934,7 @@
   "js/settings/date-display.js": {
    "area": "settings",
    "to": "js/settings/date-display.js",
-   "note": "From js/wave10-ui.js (step 3). Stays at wave10-ui.js's slot: the time format wraps Date#toLocale*String over js/i18n/languages.js's wrapper (#50, the plan's display-options.js is #44), the task-age chip keeps its ROW_META / SETTINGS_SECTIONS place (the plan's tasks/dates.js is #47), and the lunar wrapper needs w7dLunarOf from wave7-data.js (#62, the plan's calendar/lunar.js is #61)."
+   "note": "From js/wave10-ui.js (step 3). Stays at wave10-ui.js's slot: the time format wraps Date#toLocale*String over js/i18n/languages.js's wrapper (#50, the plan's display-options.js is #44), the task-age chip keeps its ROW_META / SETTINGS_SECTIONS place (the plan's tasks/dates.js is #47), and its Pipes \"lunar:label\" stage (step 5) runs on w7dLunarOf from wave7-data.js (#62, the plan's calendar/lunar.js is #61)."
   },
   "js/core/save-safety.js": {
    "area": "core",
@@ -1108,7 +1108,7 @@
   "js/projects/workspace-isolation.js": {
    "area": "projects",
    "to": "js/projects/workspace-isolation.js",
-   "note": "From js/wave5-big.js (step 3), at its slot in section order. Creates W5B (pure helpers; this file has fnv, each w5b file after it adds its own; Node: app/test/wave5-big.test.js merges them) and window.W5BUI (the merged test hook; helpers shared as W5BUI._h). Its Store interceptors, snapshot hook and applySnapshot / activeReminderTimes wraps keep their order."
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. Creates W5B (pure helpers; this file has fnv, each w5b file after it adds its own; Node: app/test/wave5-big.test.js merges them) and window.W5BUI (the merged test hook; helpers shared as W5BUI._h). Its Store interceptors, snapshot hook and applySnapshot wrap keep their order; its reminder guard is a Pipes \"reminders:claim\" stage (step 5)."
   },
   "js/core/sandbox.js": {
    "area": "core",
@@ -1422,7 +1422,7 @@
   "js/calendar/subscription-visibility.js": {
    "area": "calendar",
    "to": "js/calendar/subscription-visibility.js",
-   "note": "From js/wave9-data.js (step 3), at its slot in section order. Stays at wave9-data.js's slot (the plan's calendar/subscriptions.js loads at #51): listCalEvents / calEvents*HTML wrapper order."
+   "note": "From js/wave9-data.js (step 3), at its slot in section order. Stays at wave9-data.js's slot (the plan's calendar/subscriptions.js loads at #51): its Pipes \"cal:events\" stage runs after js/calendar/external-calendars.js's (step 5)."
   },
   "js/io/export-zip.js": {
    "area": "io",

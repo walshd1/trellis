@@ -4,8 +4,12 @@
 "use strict";
 const remDate = s => Engine.toDate(s);
 const toLocal = d => stamp(d);
-/** All reminder moments for a task: [{key (stable per reminder), at, label}] */
+/** All reminder moments for a task: [{key (stable per reminder), at, label}]; Pipes "reminders:claim" / "reminders:times". */
 function activeReminderTimes(t) {
+  const own = Pipes.run("reminders:claim", null, t);
+  return Pipes.run("reminders:times", own != null ? own : remTimes(t), t);
+}
+function remTimes(t) {
   if (!t || t.deletedAt || !isOpen(t)) return [];
   const mode = t.remindMode || "default"; const st = S.settings; const out = [];
   if (mode === "skip") return out;

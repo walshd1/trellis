@@ -41,8 +41,8 @@
     return out;
   }
   W.dateOnlyTimes = dateOnlyTimes;
-  wrapGlobal("activeReminderTimes", orig => function (t) {
-    const out = orig.apply(this, arguments); const add = dateOnlyTimes(t);
+  Pipes.add("reminders:times", (out, t) => {
+    const add = dateOnlyTimes(t);
     if (!add.length) return out;
     return (Array.isArray(out) ? out : []).concat(add).sort((a, b) => String(a.at).localeCompare(String(b.at)));
   });

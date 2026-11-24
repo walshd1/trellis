@@ -77,17 +77,19 @@ function pxEvTime(t) {
   return s.slice(0, 16);
 }
 function pxNormEvents(list) {
+  list = Pipes.run("gcal:raw", list);
   const own = new Set(); Object.values(S.tasks).forEach(t => Object.values(t.calEvents || {}).forEach(v => { const id = typeof v === "string" ? v : v && v.id; if (id) own.add(id); }));
   return list.filter(e => e && e.status !== "cancelled" && !own.has(e.id) && !/^(Reminder|Due now|Starts now):/i.test(String(e.summary || "")))
     .map(e => { const start = pxEvTime(e.start), end = pxEvTime(e.end); return start ? { id: e.id, title: String(e.summary || "(no title)"), start, end, allDay: start.length === 10, url: e.htmlLink || "" } : null; }).filter(Boolean);
 }
 /** Overlay sources registered by native builds (ICS feeds etc.): fns(rangeStart, rangeEnd) → [{id,title,start,end,allDay,url,source}] */
-function registerCalendarOverlay(fn) { (window.TRELLIS_CALENDAR_OVERLAYS = window.TRELLIS_CALENDAR_OVERLAYS || []).includes(fn) || window.TRELLIS_CALENDAR_OVERLAYS.push(fn); scheduleRender(); }
+window.TRELLIS_CALENDAR_OVERLAYS = window.TRELLIS_CALENDAR_OVERLAYS || []; // the one array: change it in place
+function registerCalendarOverlay(fn) { const l = window.TRELLIS_CALENDAR_OVERLAYS; l.includes(fn) || l.push(fn); scheduleRender(); }
 function pxAllEvents() {
   const out = S.settings.gcalOverlay ? PX.gcal.events.slice() : [];
   const { lo, hi } = pxCalRange();
   (window.TRELLIS_CALENDAR_OVERLAYS || []).forEach(fn => { try { const r = fn(lo, hi); if (Array.isArray(r)) out.push(...r.filter(e => e && e.start)); } catch (e) { console.error(e); } });
-  return out;
+  return Pipes.run("px:events", out);
 }
 function pxEventsOn(d) {
   return pxAllEvents().filter(e => {

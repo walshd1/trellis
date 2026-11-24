@@ -15,13 +15,14 @@ if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY
 /* ======================================================================
    1. Calendar events inside Today and Upcoming (Things, OmniFocus Forecast, TickTick, Todoist)
    ====================================================================== */
-/** Read-only events between lo and hi (inclusive days): Google Calendar overlay (js/integrations/google-connectors.js) + native ICS overlays. */
-function listCalEvents(lo, hi) {
+/** Read-only events between lo and hi (inclusive days): Google Calendar overlay (js/integrations/google-connectors.js) + native ICS overlays.
+ *  opts.lists: the Today / Upcoming lists. */
+function listCalEvents(lo, hi, opts) {
   const out = [];
   if (S.settings.gcalOverlay && typeof PX !== "undefined" && PX.gcal) out.push(...PX.gcal.events.map(e => Object.assign({ source: "Google Calendar" }, e)));
   (window.TRELLIS_CALENDAR_OVERLAYS || []).forEach(fn => { try { const r = fn(lo, hi); if (Array.isArray(r)) out.push(...r.filter(e => e && e.start)); } catch (e) { console.error(e); } });
   const seen = new Set();
-  return out.filter(e => { const k = (e.source || "") + "|" + (e.id || e.title + e.start); if (seen.has(k)) return false; seen.add(k); return true; });
+  return Pipes.run("cal:events", out.filter(e => { const k = (e.source || "") + "|" + (e.id || e.title + e.start); if (seen.has(k)) return false; seen.add(k); return true; }), lo, hi, opts);
 }
 function calEventsOn(d, list) {
   return (list || listCalEvents(d, d)).filter(e => {
@@ -44,7 +45,7 @@ const calToggleBtn = n => `<button type="button" class="chip btnchip ev-toggle $
 /** Today: events at the top, timed ones in time order. */
 function calEventsTodayHTML() {
   if (!calEventsHaveSource()) return "";
-  const T = today(); const evs = calEventsOn(T, listCalEvents(T, T));
+  const T = today(); const evs = calEventsOn(T, listCalEvents(T, T, { lists: true }));
   if (!calEventsOnInLists()) return `<div class="filters ev-bar">${calToggleBtn(evs.length)}</div>`;
   return `<div class="group ev-group" data-ev-day="${T}"><div class="group-h">${ic("cal")}${esc(BX("calendar", "Calendar"))}<span class="n">${evs.length}</span><span style="flex:1"></span>${calToggleBtn()}</div><div class="list ev-list" role="list">${evs.length ? evs.map(e => calEventRow(e, T)).join("") : `<p class="muted pad">${esc(BX("noEvents", "No events today."))}</p>`}</div></div>`;
 }
@@ -52,7 +53,7 @@ function calEventsTodayHTML() {
 function calEventsDayHTML(d) {
   if (!calEventsHaveSource() || !calEventsOnInLists()) return "";
   const lo = S.ui.upcoming && S.ui.upcoming.from || today();
-  if (!calEventsDayHTML.cache || calEventsDayHTML.cache.key !== lo + S.ui.upcomingRev) calEventsDayHTML.cache = { key: lo + S.ui.upcomingRev, list: listCalEvents(lo, addDays(lo, 62)) };
+  if (!calEventsDayHTML.cache || calEventsDayHTML.cache.key !== lo + S.ui.upcomingRev) calEventsDayHTML.cache = { key: lo + S.ui.upcomingRev, list: listCalEvents(lo, addDays(lo, 62), { lists: true }) };
   const evs = calEventsOn(d, calEventsDayHTML.cache.list);
   return evs.length ? `<div class="list ev-list" role="list" data-ev-day="${d}">${evs.map(e => calEventRow(e, d)).join("")}</div>` : "";
 }

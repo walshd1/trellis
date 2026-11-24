@@ -454,10 +454,7 @@
     const sum = ids.map(id => S.tasks[id]).filter(k => k && !k.deletedAt && isOpen(k)).reduce((a, k) => a + (k.estimate || 0), 0);
     return sum ? `<span class="spv-est" title="${esc(T("estSum", { est: fmtEst(sum) }))}">Σ ${esc(fmtEst(sum))}</span>` : "";
   });
-  if (typeof activeReminderTimes === "function") {
-    const origRem = activeReminderTimes;
-    activeReminderTimes = function (t) { return S.settings.spvRemOff ? [] : origRem.apply(this, arguments); };
-  }
+  Pipes.add("reminders:claim", own => own || (S.settings.spvRemOff ? [] : null), -10);
   AFTER.push(m => {
     if (!m || m.kind !== "worklog" || typeof SP === "undefined" || !SP.sumTsd) return;
     const tt = {}; Object.values(S.tasks).filter(t => !t.deletedAt).forEach(t => { const s = SP.sumTsd(SP.tsdOf(t)); if (!s) return; const tags = (t.tags || []).length ? t.tags : [null]; tags.forEach(g => { const k = g ? "#" + g : T("wlNoTag"); tt[k] = (tt[k] || 0) + s; }); });

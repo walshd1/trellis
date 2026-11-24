@@ -66,20 +66,15 @@
   // it out with the Chinese date in brackets. Festival and solar-term names were already translated (js/calendar/lunar-festivals.js).
   const zhUI = () => /^zh/.test(lang());
   const num = n => { try { return Number(n).toLocaleString(); } catch (e) { return String(n); } };
-  function wrapLunar() {
-    const o = window.w7dLunarOf; if (typeof o !== "function" || o.w10u) return false;
-    const f = function (d) {
-      const r = o.apply(this, arguments); if (!r || zhUI() || typeof W7Lunar === "undefined") return r;
-      const c = W7Lunar.calendarInfo(d); if (!c) return r;
-      const l = c.lunar; const m = num(l.month), dd = num(l.day);
-      const base = l.day === 1 ? (l.leap ? IT("lunarLeapMonth", "Leap month {month}", { month: m }) : IT("lunarMonth", "Month {month}", { month: m })) : dd;
-      const special = r.festival || r.term ? r.text : "";
-      const parts = String(r.label || "").split(" · "); parts[0] = (l.leap ? IT("lunarLabelLeap", "Lunar date: day {day} of leap month {month}", { day: dd, month: m }) : IT("lunarLabelNum", "Lunar date: day {day} of month {month}", { day: dd, month: m })) + " (" + c.monthText + " " + c.dayText + ")";
-      return Object.assign({}, r, { text: special || base, label: parts.join(" · ") });
-    };
-    f.w10u = true; window.w7dLunarOf = f; return true;
-  }
-  if (!wrapLunar()) document.addEventListener("DOMContentLoaded", wrapLunar, { once: true });
+  Pipes.add("lunar:label", (r, d) => {
+    if (!r || zhUI() || typeof W7Lunar === "undefined") return r;
+    const c = W7Lunar.calendarInfo(d); if (!c) return r;
+    const l = c.lunar; const m = num(l.month), dd = num(l.day);
+    const base = l.day === 1 ? (l.leap ? IT("lunarLeapMonth", "Leap month {month}", { month: m }) : IT("lunarMonth", "Month {month}", { month: m })) : dd;
+    const special = r.festival || r.term ? r.text : "";
+    const parts = String(r.label || "").split(" · "); parts[0] = (l.leap ? IT("lunarLabelLeap", "Lunar date: day {day} of leap month {month}", { day: dd, month: m }) : IT("lunarLabelNum", "Lunar date: day {day} of month {month}", { day: dd, month: m })) + " (" + c.monthText + " " + c.dayText + ")";
+    return Object.assign({}, r, { text: special || base, label: parts.join(" · ") });
+  });
 
   addStyle(`
   .chip.w10u-age{color:var(--muted)}

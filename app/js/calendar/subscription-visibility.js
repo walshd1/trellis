@@ -10,21 +10,10 @@
         the Planner and free-time counts; only the Today and Upcoming lists leave its events out.
      ====================================================================== */
   const calHide = () => S.settings.w9dCalHide || {};
-  let inLists = 0;
-  if (typeof listCalEvents === "function") {
-    const lc0 = listCalEvents;
-    listCalEvents = function () { // eslint-disable-line no-global-assign
-      const r = lc0.apply(this, arguments);
-      if (!inLists || !Array.isArray(r)) return r;
-      const h = calHide(); return Object.keys(h).length ? r.filter(e => !(e && e.feedId && h[e.feedId])) : r;
-    };
-  }
-  ["calEventsTodayHTML", "calEventsDayHTML"].forEach(name => {
-    if (typeof window[name] !== "function") return;
-    const f0 = window[name];
-    const f = function () { inLists++; try { return f0.apply(this, arguments); } finally { inLists--; } };
-    Object.defineProperty(f, "cache", { get: () => f0.cache, set: v => { f0.cache = v; }, configurable: true });
-    window[name] = f;
+  // opts.lists: the Today / Upcoming lists
+  Pipes.add("cal:events", (r, lo, hi, opts) => {
+    if (!(opts && opts.lists) || !Array.isArray(r)) return r;
+    const h = calHide(); return Object.keys(h).length ? r.filter(e => !(e && e.feedId && h[e.feedId])) : r;
   });
   const vxSec = SETTINGS_SECTIONS.find(x => x && x.id === "vx-ics");
   if (vxSec) {

@@ -1,12 +1,12 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 86,
-    "wrapGlobal": 22,
+    "overrides": 72,
+    "wrapGlobal": 18,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1580,
-    "windowAssign": 168
+    "typeofGuards": 1572,
+    "windowAssign": 165
   },
   "files": {
     "integrations/connectors.js": {
@@ -36,9 +36,6 @@
     "review/reflection-card.js": {
       "overrides": 1
     },
-    "calendar/subscriptions.js": {
-      "overrides": 1
-    },
     "projects/workspaces.js": {
       "overrides": 3
     },
@@ -46,22 +43,15 @@
       "overrides": 1
     },
     "calendar/two-way-sync.js": {
-      "overrides": 2
-    },
-    "calendar/external-calendars.js": {
-      "overrides": 4
+      "overrides": 1
     },
     "projects/workspace-isolation.js": {
-      "overrides": 2,
-      "wrapGlobal": 2
+      "overrides": 1,
+      "wrapGlobal": 1
     },
     "core/sandbox.js": {
       "overrides": 4,
       "wrapGlobal": 3
-    },
-    "tasks/time-zones.js": {
-      "overrides": 2,
-      "wrapGlobal": 2
     },
     "tasks/comments.js": {
       "overrides": 1,
@@ -105,27 +95,17 @@
     "integrations/plugin-objects.js": {
       "overrides": 1
     },
-    "calendar/subscription-visibility.js": {
-      "overrides": 3
-    },
     "tasks/repeat-modes.js": {
       "overrides": 1
     },
     "tasks/tracking-presence-sooner.js": {
       "overrides": 2
     },
-    "settings/date-display.js": {
-      "overrides": 1
-    },
     "core/save-safety.js": {
       "overrides": 1
     },
     "tasks/multi-select.js": {
       "overrides": 1
-    },
-    "tasks/date-only-reminders.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
     },
     "tasks/attachments-server.js": {
       "overrides": 2,

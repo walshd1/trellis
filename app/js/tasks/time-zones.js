@@ -27,7 +27,7 @@
 
 (function () {
   const W = globalThis.W5BUI; if (!W) return; // Node
-  const { IT, wrapGlobal } = W._h;
+  const { IT } = W._h;
   /* 3. Per-task time zone (Todoist 20)
      task.tz: IANA zone or absent. Absent = floating: times follow the time zone this device uses (Settings → Time zone).
      With tz, the task's stored times are wall-clock times in that zone; reminders, the calendar and the row chip show
@@ -37,13 +37,12 @@
   const taskTz = t => (t && t.tz && W5B.validTz(t.tz) ? t.tz : null);
   const toHere = (t, s) => { const z = taskTz(t); return z && s && s.length > 10 ? W5B.convertWall(s, z, appZone()) : s; };
   W.tz = { toHere, appZone };
-  wrapGlobal("activeReminderTimes", orig => function (t) {
-    const out = orig.apply(this, arguments); const z = taskTz(t);
+  Pipes.add("reminders:times", (out, t) => {
+    const z = taskTz(t);
     if (!z || !Array.isArray(out) || z === appZone()) return out;
     return out.map(x => Object.assign({}, x, { at: W5B.convertWall(x.at, z, appZone()) })).sort((a, b) => a.at.localeCompare(b.at));
   });
-  wrapGlobal("calItems", orig => function () {
-    const items = orig.apply(this, arguments);
+  Pipes.add("cal:items", items => {
     return (items || []).filter(i => !(i.cont && taskTz(i.t))).map(i => {
       const z = taskTz(i.t); if (!z || i.min == null || z === appZone()) return i;
       const hh = String(Math.floor(i.min / 60)).padStart(2, "0"), mm = String(i.min % 60).padStart(2, "0");

@@ -153,11 +153,12 @@ if (typeof module !== "undefined") module.exports = W5B;
   Store.intercept(op => { if (op.coll === "settings" && op.kind !== "replace") ensureOwnObj(); }, Store.PRIO.INTERCEPT - 1);
   Store.on("change", cs => { if (cs.ops.some(op => op.coll === "settings" && !op.stored) && OWN.id && OWN.on) captureOwn(); }, Store.PRIO.OBSERVE);
   // Only the open workspace reminds when isolation is in use (Mindwtr: only the open workspace syncs and sends reminders).
-  wrapGlobal("activeReminderTimes", orig => function (t) {
+  Pipes.add("reminders:claim", (claimed, t) => {
+    if (claimed) return claimed;
     if (W.sandbox) return [];
     if (t && hasWs()) { const own = isoIds(); if (own.size) { const a = activeWs(); const w = wsOf(t); if (isIso(a) ? w !== a : own.has(w)) return []; } }
-    return orig.apply(this, arguments);
-  });
+    return null;
+  }, -20); // the first claim (the outermost guard)
   // The desktop sync folder is one per device: an isolated workspace uses WebDAV, a server, Dropbox or OneDrive instead.
   const guardFolder = () => { (typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : []).forEach(p => { if (p.id === "folder" && !p.w5b) { const a = p.available; p.available = () => !isIso(activeWs()) && (a ? a() : true); p.w5b = true; } }); };
   guardFolder(); setTimeout(guardFolder, 0);

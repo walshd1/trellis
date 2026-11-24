@@ -42,7 +42,21 @@
      XO-27 tag and context lists with dropped items (Pipes "tags:all" / "contexts:all"), nested-area filtering
            (Pipes "areas:filter") with the view filters on top
      XO-28 default fields: new projects that complete with their last action (Pipes "project:new"), default times on task
-           patches (Pipes "task:patch") */
+           patches (Pipes "task:patch")
+   Batch 4 (recorded on integ-v71 before converting):
+     XO-29 parsed quick-add texts (QA_LAYERS, Pipes "quickadd:chips"): Todoist #Inbox / sections, estimates off, token
+           switches, kept-literal ranges, new projects, spent time
+     XO-30 fields from a parse (Pipes "quickadd:fields"); the highlight overlay and parseFull below the outer layers
+     XO-31 submitting the quick-add box (Hooks "quickadd:submit" / "quickadd:submitted"): bar extras, literal reset, two
+           lines, the add bar's fields, search mode, an empty box
+     XO-32 the capture sheet (Hooks "capture:open" / "capture:opened") and dictation targets (DICTATION_TARGETS)
+     XO-33 search queries (SEARCH_DIALECTS): the query language, the Vikunja / Trellis / Mindwtr dialects, errors
+     XO-34 calendar events (Pipes "cal:events" / "px:events", "cal:cap"): hidden calendars, feed colours and areas, feeds
+           hidden from Today and Upcoming, capacity chips
+     XO-35 Google events normalised (Pipes "gcal:raw"); events copied to tasks (Hooks "event:toTask", the Make task button)
+     XO-36 calendar items in each task's time zone (Pipes "cal:items"); lunar labels (Pipes "lunar:label")
+     XO-37 reminder times (Pipes "reminders:claim" / "reminders:times"): date-only, task zones, off, sandbox, an
+           isolated workspace; checkReminders firing */
 "use strict";
 const { chromium } = require("playwright");
 const path = require("path");

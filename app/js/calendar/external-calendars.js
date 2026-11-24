@@ -34,16 +34,15 @@
       const fid = feedIdOf(e); if (!fid) { out.push(e); continue; }
       const split = splitOf(fid, list); const key = GX.feeds.keyOf(fid, e, split);
       if (hid[fid] || hid[key]) continue;
-      if (!W.hiddenAreaCap && (sel.length || exc.length) && !GX.feeds.inAreas((cfg[fid] || {}).areas, live, sel, exc)) continue;
+      if (!W.hiddenAreaCap && !calCapDepth && (sel.length || exc.length) && !GX.feeds.inAreas((cfg[fid] || {}).areas, live, sel, exc)) continue;
       out.push(Object.assign({}, e, { calKey: key, color: GX.feeds.colorOf(cfg, fid, e, split), calName: split && e.categories && e.categories[0] ? e.categories[0] : e.source }));
     }
     return out;
   }
   W.filterEvents = filterEvents;
-  if (typeof listCalEvents === "function") { const o = listCalEvents; listCalEvents = function () { return filterEvents(o.apply(this, arguments)); }; } // eslint-disable-line no-global-assign
-  if (typeof pxAllEvents === "function") { const o = pxAllEvents; pxAllEvents = function () { return filterEvents(o.apply(this, arguments)); }; } // eslint-disable-line no-global-assign
-  // Area choices never change free-time / capacity: events hidden by the Area filter still block time.
-  if (typeof calCapHTML === "function") { const o = calCapHTML; calCapHTML = function () { W.hiddenAreaCap++; try { return o.apply(this, arguments); } finally { W.hiddenAreaCap--; } }; } // eslint-disable-line no-global-assign
+  Pipes.add("cal:events", list => filterEvents(list));
+  Pipes.add("px:events", list => filterEvents(list));
+  // Area choices never change free-time / capacity (calCapDepth > 0): events hidden by the Area filter still block time.
   // Paint rendered event chips with their calendar colour (matched on title + calendar name in their label).
   AFTER.push(() => {
     const root = document.getElementById("viewBody"); if (!root) return;
@@ -134,14 +133,10 @@
 
   /* ---------------- Event → task copies the calendar's name (Mindwtr 198) ---------------- */
   if (typeof window.eventToTask === "function") {
-    const oE = window.eventToTask;
-    const wrapped = function (e) {
-      const t = oE.apply(this, arguments);
+    Hooks.on("event:toTask", ({ event: e, task: t }) => {
       const cal = e && (e.calName || e.source);
       if (t && cal && S.tasks[t.id] && !String(S.tasks[t.id].notes || "").includes(cal)) updateTask(t.id, { notes: [IT("fromCal", "Calendar: {name}", { name: cal }), S.tasks[t.id].notes || ""].filter(Boolean).join("\n\n") });
-      return t;
-    };
-    window.eventToTask = wrapped;
+    });
     const oAct = ACT["ev-task"];
     if (oAct) ACT["ev-task"] = (el, e, c) => {
       const before = new Set(Object.keys(S.tasks)); oAct(el, e, c);

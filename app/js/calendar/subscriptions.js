@@ -21,7 +21,7 @@
   function vxOverlay(lo, hi) { const out = []; feeds().forEach(f => { const c = icsCache[f.id]; if (c && c.events) out.push(...expandICS(c.events, lo, hi, f.name || VT("calendar", "Calendar"), f.id, c.overrides)); }); return out; }
   Object.assign(vxOverlay, { id: "vx-ics", label: "Calendar subscriptions" });
   function syncOverlay() {
-    const list = window.TRELLIS_CALENDAR_OVERLAYS = window.TRELLIS_CALENDAR_OVERLAYS || [];
+    const list = window.TRELLIS_CALENDAR_OVERLAYS;
     const i = list.indexOf(vxOverlay); const want = feeds().some(f => icsCache[f.id] && (icsCache[f.id].events || []).length);
     if (want && i < 0) list.push(vxOverlay); else if (!want && i >= 0) list.splice(i, 1);
     if (want && !IX) ixLoad().catch(() => {});
@@ -72,15 +72,13 @@
     Promise.all([file.text(), ixLoad().catch(() => null)]).then(([text]) => { const f = { id: newId(), name: file.name.replace(/\.ics$/i, ""), url: "" }; try { feeds().push(f); addFeedText(f, text); saveSettings(); toast(VT("imported", "Imported {count, plural, one {# event} other {# events}}", { count: icsCache[f.id].events.length })); } catch (e) { delete icsCache[f.id]; S.settings.vxIcs = feeds().filter(x => x.id !== f.id); toast(e.message); } if (typeof window.refreshSettings === "function") window.refreshSettings(); });
   };
   // Calendar capacity chips: events take time away from the day.
-  if (typeof calCapHTML === "function") {
-    const oCap = calCapHTML;
-    calCapHTML = function (d, by, flow) {
-      const ev = dayCapacityEventsOnly(d); if (!ev || typeof calAvailMin !== "function") return oCap.apply(this, arguments);
-      const avail = Math.max(0, calAvailMin() - ev); const planned = calUniq((by[d] || []).filter(i => i.kind === "block" && !i.ghost)).reduce((a, i) => a + i.dur, 0) + ((flow || {})[d] || []).reduce((a, x) => a + x.end - x.start, 0);
-      const h = m => (Math.round(m / 6) / 10) + "h";
-      return `<span class="tc-cap ${planned > avail ? "over" : ""}" title="${esc(VT("capCal", "Planned {planned} of {avail} available ({events} in calendar events)", { planned: h(planned), avail: h(avail), events: h(ev) }))}">${h(planned)} / ${h(avail)} (${avail ? Math.round(planned / avail * 100) : 100}%)</span>`;
-    };
-  }
+  Pipes.add("cal:cap", (own, d, by, flow) => {
+    if (own != null) return own;
+    const ev = dayCapacityEventsOnly(d); if (!ev || typeof calAvailMin !== "function") return null;
+    const avail = Math.max(0, calAvailMin() - ev); const planned = calUniq((by[d] || []).filter(i => i.kind === "block" && !i.ghost)).reduce((a, i) => a + i.dur, 0) + ((flow || {})[d] || []).reduce((a, x) => a + x.end - x.start, 0);
+    const h = m => (Math.round(m / 6) / 10) + "h";
+    return `<span class="tc-cap ${planned > avail ? "over" : ""}" title="${esc(VT("capCal", "Planned {planned} of {avail} available ({events} in calendar events)", { planned: h(planned), avail: h(avail), events: h(ev) }))}">${h(planned)} / ${h(avail)} (${avail ? Math.round(planned / avail * 100) : 100}%)</span>`;
+  });
   function dayCapacityEventsOnly(d) { const w = workHours(); const a = hm(w.start), b = hm(w.end); if (a == null || b == null || b <= a) return 0; return overlap(eventIntervals(d), a, b); }
   whenReady(() => { syncOverlay(); refreshAll(false); }); // after settings load (start-up may wait for the language file)
   setInterval(() => refreshAll(false), 10 * 60000);

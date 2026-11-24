@@ -68,9 +68,6 @@
   ACT["gx-cal-proj"] = el => { const p = S.projects[el.dataset.v]; if (!p) return; p.gxCalSync = !!el.checked; saveProject(p); };
   ACT["gx-cal-sync"] = () => calSyncNow(true);
   // Trellis's own synced events stay out of the read-only Google Calendar overlay.
-  if (typeof pxNormEvents === "function") {
-    const oNorm = pxNormEvents;
-    pxNormEvents = function (list) { const mine = new Set((typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)).map(t => t.gxCal && t.gxCal.id).filter(Boolean)); return oNorm.call(this, (list || []).filter(e => e && !mine.has(e.id) && !GX.cal.MARKER.test(String(e.description || "")))); }; // eslint-disable-line no-global-assign
-  }
+  Pipes.add("gcal:raw", list => { const mine = new Set((typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)).map(t => t.gxCal && t.gxCal.id).filter(Boolean)); return (list || []).filter(e => e && !mine.has(e.id) && !GX.cal.MARKER.test(String(e.description || ""))); });
   Object.assign(W._h, { calHTML });
 })();
