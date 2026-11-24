@@ -294,7 +294,7 @@
   "js/tasks/delete-confirm-setting.js": {
    "area": "tasks",
    "to": "js/tasks/delete-confirm-setting.js",
-   "note": "From js/fixes-data.js (step 3), at its slot in section order. Stays at fixes-data.js's slot (the plan's tasks/task-menu.js loads at #48)."
+   "note": "From js/fixes-data.js (step 3), at its slot in section order. Stays at fixes-data.js's slot (the plan's tasks/task-menu.js loads earlier, at fixes-ui.js's slot)."
   },
   "js/projects/dropped-tags.js": {
    "area": "projects",
@@ -452,7 +452,7 @@
   "js/projects/project-menu.js": {
    "area": "projects",
    "to": "js/projects/project-menu.js",
-   "note": "From js/mindwtr-gaps.js (step 3), at its slot in section order. Section 4 (window.dropOnStatus, the plan's tasks/drag-to-lists.js part: that file loads at #56) stays at this slot with section 5."
+   "note": "From js/mindwtr-gaps.js (step 3), at its slot in section order. Section 4 (window.dropOnStatus, the plan's tasks/drag-to-lists.js part: that file loads later, at fixes-ui.js's slot) stays at this slot with section 5."
   },
   "js/views/view-options.js": {
    "area": "views",
@@ -516,7 +516,7 @@
   "js/ai/speech-and-suggestions.js": {
    "area": "ai",
    "to": "js/ai/speech-and-suggestions.js",
-   "note": "From js/parity.js (step 3), at its slot in section order: a top-level script, so every name stays global. Sections 4 and 5: they stay at parity.js's slot under their own name (the plan's ai/dictation.js and ai/copilot.js load at #77 and #144)."
+   "note": "From js/parity.js (step 3), at its slot in section order: a top-level script, so every name stays global. Sections 4 and 5: they stay at parity.js's slot under their own name (the plan's ai/dictation.js and ai/copilot.js load later, at wave5-ui.js's and wave9-ai.js's slots)."
   },
   "js/integrations/google-connectors.js": {
    "area": "integrations",
@@ -698,7 +698,7 @@
   "js/tasks/rich-text-editor.js": {
    "area": "tasks",
    "to": "js/tasks/rich-text-editor.js",
-   "note": "From js/ui-extra.js (step 3), at its slot in section order. Stays at ui-extra.js's slot under its own name (the plan's tasks/rich-notes.js is wave5-big's, at #68): its openDrawer wrap keeps its order. js/notes/editor.js takes over its #ux-rich editor."
+   "note": "From js/ui-extra.js (step 3), at its slot in section order. Stays at ui-extra.js's slot under its own name (the plan's tasks/rich-notes.js is wave5-big.js's, which loads later): its openDrawer wrap keeps its order. js/notes/editor.js takes over its #ux-rich editor."
   },
   "js/tasks/editor-layout.js": {
    "area": "tasks",
@@ -798,7 +798,7 @@
   "js/tasks/row-order.js": {
    "area": "tasks",
    "to": "js/tasks/row-order.js",
-   "note": "From js/views-extra.js (step 3), at its slot in section order. Sections 9 to 11, in section order: section 10 is the plan's views/boards.js part; section 11 (18 lines, the plan's tasks/attachments.js part, which loads at #50) is merged here for the start-up weight. Its drawerExtras is called from js/views/focus-page.js's renderDrawer wrap through VX._h."
+   "note": "From js/views-extra.js (step 3), at its slot in section order. Sections 9 to 11, in section order: section 10 is the plan's views/boards.js part; section 11 (18 lines, the plan's tasks/attachments.js part, which loads earlier, at fixes-data.js's slot) is merged here for the start-up weight. Its drawerExtras is called from js/views/focus-page.js's renderDrawer wrap through VX._h."
   },
   "js/views/filter-builder.js": {
    "area": "views",
@@ -868,7 +868,7 @@
   "js/platform/web-push-settings.js": {
    "area": "platform",
    "to": "js/platform/web-push-settings.js",
-   "note": "From js/wave10-int.js (step 3), at its slot in section order. Creates window.W10IUI (the merged test hook; helpers shared as W10IUI._h). The sync server REST helper (the plan's sync/server-api.js part: that file loads at #132) stays at this slot. app/test/sw-cache.smoke.js rewrites its push gating (const apps) for the pre-fix build."
+   "note": "From js/wave10-int.js (step 3), at its slot in section order. Creates window.W10IUI (the merged test hook; helpers shared as W10IUI._h). The sync server REST helper (the plan's sync/server-api.js part: that file loads earlier, at wave9-pages.js's slot) stays at this slot. app/test/sw-cache.smoke.js rewrites its push gating (const apps) for the pre-fix build."
   },
   "js/integrations/tracker-sources.js": {
    "area": "integrations",
@@ -1098,7 +1098,7 @@
   "js/tasks/confirm-delete.js": {
    "area": "tasks",
    "to": "js/tasks/confirm-delete.js",
-   "note": "From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/task-menu.js loads at #48): it writes W5U at load."
+   "note": "From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/task-menu.js loads earlier, at fixes-ui.js's slot): it writes W5U at load."
   },
   "js/tasks/super-productivity-extras.js": {
    "area": "tasks",
@@ -1158,7 +1158,7 @@
   "js/projects/picker-groups.js": {
    "area": "projects",
    "to": "js/projects/picker-groups.js",
-   "note": "From js/wave6-ui.js (step 3). Stays at wave6-ui.js's slot (the plan's projects/project-pickers.js loads at #48): it writes W6U at load."
+   "note": "From js/wave6-ui.js (step 3). Stays at wave6-ui.js's slot (the plan's projects/project-pickers.js loads earlier, at fixes-ui.js's slot): it writes W6U at load."
   },
   "js/core/sandbox-samples.js": {
    "area": "core",
@@ -1183,7 +1183,7 @@
   "js/tasks/badge-due-soon.js": {
    "area": "tasks",
    "to": "js/tasks/badge-due-soon.js",
-   "note": "From js/wave6-ui.js (step 3). Stays at wave6-ui.js's slot (the plan's tasks/dates.js loads at #47): views-extra.js (#51) reads it."
+   "note": "From js/wave6-ui.js (step 3). Stays at wave6-ui.js's slot (the plan's tasks/dates.js loads earlier): views/planner.js (from views-extra.js) reads it."
   },
   "js/views/quick-open.js": {
    "area": "views",
@@ -1233,7 +1233,7 @@
   "js/tasks/duplicate-done.js": {
    "area": "tasks",
    "to": "js/tasks/duplicate-done.js",
-   "note": "From js/wave7-data.js (step 3), at its slot in section order. Stays at wave7-data.js's slot (the plan's tasks/task-menu.js loads at #48): AFTER order."
+   "note": "From js/wave7-data.js (step 3), at its slot in section order. Stays at wave7-data.js's slot (the plan's tasks/task-menu.js loads earlier, at fixes-ui.js's slot): AFTER order."
   },
   "js/calendar/lunar-festivals.js": {
    "area": "calendar",

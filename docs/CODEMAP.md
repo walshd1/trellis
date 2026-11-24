@@ -601,7 +601,7 @@ Audio recordings and dropped files as task attachments (window.fdRecorder
 
 Confirm before deleting, a Microsoft To Do switch (trashTask wrapper
 
-- 43 lines, start-up #56; From js/fixes-data.js (step 3), at its slot in section order. Stays at fixes-data.js's slot (the plan's tasks/task-menu.js loads at #48).
+- 43 lines, start-up #56; From js/fixes-data.js (step 3), at its slot in section order. Stays at fixes-data.js's slot (the plan's tasks/task-menu.js loads earlier, at fixes-ui.js's slot).
 - Patches: `trashTask` L30 (guard)
 - Tests: none found
 
@@ -638,7 +638,7 @@ Task menu: Add task above / below, and the Quick Move picker (prefix fx).
 
 Drag to reorder rows and Kanban buckets, pin to top, attachment previews
 
-- 124 lines, start-up #78; From js/views-extra.js (step 3), at its slot in section order. Sections 9 to 11, in section order: section 10 is the plan's views/boards.js part; section 11 (18 lines, the plan's tasks/attachments.js part, which loads at #50) is merged here for the start-up weight. Its drawerExtras is called from js/views/focus-page.js's renderDrawer wrap through VX._h.
+- 124 lines, start-up #78; From js/views-extra.js (step 3), at its slot in section order. Sections 9 to 11, in section order: section 10 is the plan's views/boards.js part; section 11 (18 lines, the plan's tasks/attachments.js part, which loads earlier, at fixes-data.js's slot) is merged here for the start-up weight. Its drawerExtras is called from js/views/focus-page.js's renderDrawer wrap through VX._h.
 - Tests: none found
 
 <a id="f-js-tasks-rich-text-editor-js"></a>
@@ -646,7 +646,7 @@ Drag to reorder rows and Kanban buckets, pin to top, attachment previews
 
 Rich-text task notes that round-trip to Markdown
 
-- 254 lines, start-up #82; From js/ui-extra.js (step 3), at its slot in section order. Stays at ui-extra.js's slot under its own name (the plan's tasks/rich-notes.js is wave5-big's, at #68): its openDrawer wrap keeps its order. js/notes/editor.js takes over its #ux-rich editor.
+- 254 lines, start-up #82; From js/ui-extra.js (step 3), at its slot in section order. Stays at ui-extra.js's slot under its own name (the plan's tasks/rich-notes.js is wave5-big.js's, which loads later): its openDrawer wrap keeps its order. js/notes/editor.js takes over its #ux-rich editor.
 - Patches: `openDrawer` L122 (pass)
 - Tests: none found
 
@@ -708,7 +708,7 @@ Add-task bar: due date, reminder, repeat for the next task (w5u).
 
 To Do key preset turns on Confirm before deleting once (w5u)
 
-- 21 lines, start-up #98; From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/task-menu.js loads at #48): it writes W5U at load.
+- 21 lines, start-up #98; From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/task-menu.js loads earlier, at fixes-ui.js's slot): it writes W5U at load.
 - Tests: none found
 
 <a id="f-js-tasks-super-productivity-extras-js"></a>
@@ -780,7 +780,7 @@ Markdown in task names, with its Settings section (w6u)
 
 Due-soon window for the app badge (badgeIsDueSoon
 
-- 20 lines, start-up #116; From js/wave6-ui.js (step 3). Stays at wave6-ui.js's slot (the plan's tasks/dates.js loads at #47): views-extra.js (#51) reads it.
+- 20 lines, start-up #116; From js/wave6-ui.js (step 3). Stays at wave6-ui.js's slot (the plan's tasks/dates.js loads earlier): views/planner.js (from views-extra.js) reads it.
 - Defines: `badgeIsDueSoon`
 - Tests: wave6-ui.smoke.js
 
@@ -870,7 +870,7 @@ Large attachments kept in this device's file store (window.attSrc / localAttach
 
 A Duplicate button on completed rows (W7D
 
-- 24 lines, start-up #141; From js/wave7-data.js (step 3), at its slot in section order. Stays at wave7-data.js's slot (the plan's tasks/task-menu.js loads at #48): AFTER order.
+- 24 lines, start-up #141; From js/wave7-data.js (step 3), at its slot in section order. Stays at wave7-data.js's slot (the plan's tasks/task-menu.js loads earlier, at fixes-ui.js's slot): AFTER order.
 - Tests: none found
 
 <a id="f-js-tasks-select-mode-js"></a>
@@ -1038,7 +1038,7 @@ Trellis project & saved-filter pages
 
 Drops on sidebar status lists
 
-- 134 lines, start-up #48; From js/mindwtr-gaps.js (step 3), at its slot in section order. Section 4 (window.dropOnStatus, the plan's tasks/drag-to-lists.js part: that file loads at #56) stays at this slot with section 5.
+- 134 lines, start-up #48; From js/mindwtr-gaps.js (step 3), at its slot in section order. Section 4 (window.dropOnStatus, the plan's tasks/drag-to-lists.js part: that file loads later, at fixes-ui.js's slot) stays at this slot with section 5.
 - Defines (main: `STATUS_DROP`): `STATUS_DROP`, `dropOnStatus`, `openProjMenu`, `convertToSectionAsk`, `secNoteBtnHTML`, `secNotesHTML`
 - Tests: none found
 
@@ -1121,7 +1121,7 @@ Single-action lists and the paste URL command (window.trellisUrlAction
 
 Project pickers: active first, Someday / Waiting grouped (w6u).
 
-- 36 lines, start-up #111; From js/wave6-ui.js (step 3). Stays at wave6-ui.js's slot (the plan's projects/project-pickers.js loads at #48): it writes W6U at load.
+- 36 lines, start-up #111; From js/wave6-ui.js (step 3). Stays at wave6-ui.js's slot (the plan's projects/project-pickers.js loads earlier, at fixes-ui.js's slot): it writes W6U at load.
 - Tests: wave6-ui.smoke.js
 
 <a id="f-js-projects-sections-js"></a>
@@ -2420,7 +2420,7 @@ Folder: `app/js/ai`.
 
 Dictation and AI suggestions in quick add (DICT)
 
-- 151 lines, start-up #38; From js/parity.js (step 3), at its slot in section order: a top-level script, so every name stays global. Sections 4 and 5: they stay at parity.js's slot under their own name (the plan's ai/dictation.js and ai/copilot.js load at #77 and #144).
+- 151 lines, start-up #38; From js/parity.js (step 3), at its slot in section order: a top-level script, so every name stays global. Sections 4 and 5: they stay at parity.js's slot under their own name (the plan's ai/dictation.js and ai/copilot.js load later, at wave5-ui.js's and wave9-ai.js's slots).
 - Defines: `dictationBtnHTML`, `pxDictButtons`, `pxDictInject`, `pxDictLive`, `pxDictAppend`, `pxTokenFor`, `pxSuggestRender`, `pxSuggestBox`, `pxCopilotInput`, `DICT`
 - Tests: none found
 
@@ -2581,7 +2581,7 @@ Web Push, service-worker side (W10I.swInstall)
 
 Web Push settings (notifications with Trellis closed)
 
-- 122 lines, start-up #187; From js/wave10-int.js (step 3), at its slot in section order. Creates window.W10IUI (the merged test hook; helpers shared as W10IUI._h). The sync server REST helper (the plan's sync/server-api.js part: that file loads at #132) stays at this slot. app/test/sw-cache.smoke.js rewrites its push gating (const apps) for the pre-fix build.
+- 122 lines, start-up #187; From js/wave10-int.js (step 3), at its slot in section order. Creates window.W10IUI (the merged test hook; helpers shared as W10IUI._h). The sync server REST helper (the plan's sync/server-api.js part: that file loads earlier, at wave9-pages.js's slot) stays at this slot. app/test/sw-cache.smoke.js rewrites its push gating (const apps) for the pre-fix build.
 - Defines (main: `W10IUI`): `W10IUI`
 - Patches: `saveSettings` L68 (after)
 - Tests: audit8-app.smoke.js*, globals.smoke.js*, redteam-client2.smoke.js*, sw-cache.smoke.js, wave10-int.smoke.js*, wave12-ui.smoke.js*
