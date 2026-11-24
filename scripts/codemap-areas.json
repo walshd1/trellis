@@ -1437,7 +1437,7 @@
   "js/projects/nested-areas.js": {
    "area": "projects",
    "to": "js/projects/nested-areas.js",
-   "note": "From js/wave9-data.js (step 3), at its slot in section order. Wraps renderSide / areaFiltered and ACT pj-area-del / form:pj-area."
+   "note": "From js/wave9-data.js (step 3), at its slot in section order. Wraps ACT pj-area-del / form:pj-area; its sidebar part is a SIDE_AFTER entry and its area filter a Pipes \"areas:filter\" stage (step 5)."
   },
   "js/integrations/microsoft-planner.js": {
    "area": "integrations",

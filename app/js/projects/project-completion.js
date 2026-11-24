@@ -13,12 +13,7 @@
     const open = all().filter(x => x.projectId === p.id && isOpen(x) && x.status !== "reference");
     if (!open.length) completeProject(p.id);
   });
-  if (typeof createProject === "function") {
-    const o = createProject;
-    createProject = function (fields) { // eslint-disable-line no-global-assign
-      const f = fields || {}; return o.call(this, S.settings.projectAutoComplete && f.autoComplete === undefined ? Object.assign({}, f, { autoComplete: true }) : f);
-    };
-  }
+  Pipes.add("project:new", fields => { const f = fields || {}; return S.settings.projectAutoComplete && f.autoComplete === undefined ? Object.assign({}, f, { autoComplete: true }) : f; });
   SETTINGS_SECTIONS.push({ id: "fd-proj", title: () => FD("projTitle", "Completing projects"), html: () => sw("projectAutoComplete", !!S.settings.projectAutoComplete, FD("projSet", "New projects complete when their last action is done"), FD("projSetSub", "Each project can change this in Edit project. When it is off, Trellis asks for the next action instead.")) });
   if (typeof openModal === "function") {
     const o = openModal;

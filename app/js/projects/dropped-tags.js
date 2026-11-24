@@ -12,8 +12,8 @@
   /** key: a tag name or "@context"; a dropped context also drops its sub-contexts. */
   const isDroppedKey = key => { const d = droppedMap(); if (key[0] !== "@") return !!d[key]; const parts = key.slice(1).split("/"); for (let i = 1; i <= parts.length; i++) if (d["@" + parts.slice(0, i).join("/")]) return true; return false; };
   window.tagIsDropped = isDroppedKey;
-  if (typeof allTags === "function") { const o = allTags; allTags = function (opts) { const r = o.apply(this, arguments); return opts && opts.withDropped ? r : r.filter(x => !isDroppedKey(x)); }; } // eslint-disable-line no-global-assign
-  if (typeof allContexts === "function") { const o = allContexts; allContexts = function (opts) { const r = o.apply(this, arguments); return opts && opts.withDropped ? r : r.filter(x => !isDroppedKey("@" + x)); }; } // eslint-disable-line no-global-assign
+  Pipes.add("tags:all", (r, opts) => (opts && opts.withDropped ? r : r.filter(x => !isDroppedKey(x))));
+  Pipes.add("contexts:all", (r, opts) => (opts && opts.withDropped ? r : r.filter(x => !isDroppedKey("@" + x))));
   function toggleTagDrop(key) {
     const d = Object.assign({}, droppedMap()); const was = !!d[key];
     if (was) delete d[key]; else d[key] = true;

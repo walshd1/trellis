@@ -1,11 +1,11 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 102,
+    "overrides": 97,
     "wrapGlobal": 22,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1598,
+    "typeofGuards": 1593,
     "windowAssign": 168
   },
   "files": {
@@ -27,11 +27,8 @@
     "tasks/delete-confirm-setting.js": {
       "overrides": 1
     },
-    "projects/dropped-tags.js": {
-      "overrides": 2
-    },
     "projects/project-completion.js": {
-      "overrides": 2
+      "overrides": 1
     },
     "tasks/drag-to-lists.js": {
       "overrides": 1
@@ -118,15 +115,12 @@
       "overrides": 1
     },
     "tasks/default-times.js": {
-      "overrides": 2
+      "overrides": 1
     },
     "calendar/subscription-visibility.js": {
       "overrides": 3
     },
     "tasks/repeat-modes.js": {
-      "overrides": 1
-    },
-    "projects/nested-areas.js": {
       "overrides": 1
     },
     "tasks/tracking-presence-sooner.js": {

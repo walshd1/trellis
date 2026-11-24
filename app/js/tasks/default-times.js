@@ -29,14 +29,7 @@
     return out;
   }
   W.withDefaults = withDefaults;
-  if (typeof updateTask === "function") {
-    const u0 = updateTask;
-    updateTask = function (id, patch, opts) { // eslint-disable-line no-global-assign
-      const t = S.tasks[id];
-      if (t && patch && typeof patch === "object" && !(opts && opts.by && opts.by !== "you")) patch = withDefaults(patch, t);
-      return u0.call(this, id, patch, opts);
-    };
-  }
+  Pipes.add("task:patch", (patch, t, opts) => (patch && typeof patch === "object" && !(opts && opts.by && opts.by !== "you") ? withDefaults(patch, t) : patch));
   if (typeof fieldsFromParsed === "function") {
     const ff0 = fieldsFromParsed;
     fieldsFromParsed = function (p) { // eslint-disable-line no-global-assign

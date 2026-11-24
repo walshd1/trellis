@@ -350,6 +350,7 @@ function diffActivity(prev, t, by) {
 function clearBoardPos(t) { if (t.pos && t.pos.board != null) { t.pos = Object.assign({}, t.pos); delete t.pos.board; } }
 function updateTask(id, patch, opts = {}) {
   const t = S.tasks[id]; if (!t) return null;
+  patch = Pipes.run("task:patch", patch, t, opts); // js/tasks/default-times.js: default times
   const prev = clone(t);
   if (patch.status === "done" && !isDoneStatus(t)) { Object.assign(t, Object.assign({}, patch, { status: t.status })); return completeTask(id); }
   Object.assign(t, patch);
@@ -476,6 +477,7 @@ function defaultViews() {
   ];
 }
 function createProject(fields) {
+  fields = Pipes.run("project:new", fields); // js/projects/project-completion.js: autoComplete
   const used = Object.values(S.projects).map(p => p.color);
   const color = PALETTE.find(c => !used.includes(c)) || PALETTE[Object.keys(S.projects).length % PALETTE.length];
   const views = defaultViews();
@@ -550,8 +552,9 @@ function purgeProject(pid) {
 function ensureContext(c) { c = c.toLowerCase().replace(/^@/, ""); if (!S.settings.contexts.includes(c)) { S.settings.contexts.push(c); saveSettings(); } return c; }
 function ensureTag(l) { l = l.toLowerCase().replace(/^[#+*]/, ""); S.settings.tagColors = S.settings.tagColors || {}; if (!S.settings.tagColors[l]) { S.settings.tagColors[l] = PALETTE[Object.keys(S.settings.tagColors).length % PALETTE.length]; saveSettings(); } return l; }
 function ensurePerson(name) { name = (name || "").trim(); if (!name) return ""; S.settings.people = S.settings.people || []; if (!S.settings.people.some(p => p.name.toLowerCase() === name.toLowerCase())) { S.settings.people.push({ id: newId(), name, note: "", link: "" }); saveSettings(); } return name; }
-function allTags() { const set = new Set(Object.keys(S.settings.tagColors || {})); all().forEach(t => (t.tags || []).forEach(x => set.add(x))); return [...set].sort(); }
-function allContexts() { const set = new Set(S.settings.contexts || []); all().forEach(t => (t.contexts || []).forEach(x => { set.add(x); const parts = x.split("/"); for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join("/")); })); return [...set].sort(); }
+/** opts → Pipes "tags:all" / "contexts:all" (js/projects/dropped-tags.js leaves dropped ones out unless opts.withDropped). */
+function allTags(opts) { const set = new Set(Object.keys(S.settings.tagColors || {})); all().forEach(t => (t.tags || []).forEach(x => set.add(x))); return Pipes.run("tags:all", [...set].sort(), opts); }
+function allContexts(opts) { const set = new Set(S.settings.contexts || []); all().forEach(t => (t.contexts || []).forEach(x => { set.add(x); const parts = x.split("/"); for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join("/")); })); return Pipes.run("contexts:all", [...set].sort(), opts); }
 
 /* -- lifecycle sweep (auto-archive, trash purge) -- */
 const SWEEP_HOOKS = []; // fns() run on each sweep (hourly + on load)

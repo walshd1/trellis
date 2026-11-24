@@ -131,7 +131,7 @@ function renderSync() {
 function taskAreaId(t) { const p = S.projects[t.projectId]; return (p && p.areaId) || t.areaId || null; }
 function areaFiltered(list) {
   if (typeof focusScoped === "function" && S.route !== "inbox") list = focusScoped(list); // OmniFocus "Focus" on projects/areas (js/tasks/planning.js)
-  const f = S.ui.areaFilter || {}; const sel = Object.keys(f).filter(k => f[k] === "in"), exc = Object.keys(f).filter(k => f[k] === "out");
+  const f = Pipes.run("areas:filter", S.ui.areaFilter || {}); const sel = Object.keys(f).filter(k => f[k] === "in"), exc = Object.keys(f).filter(k => f[k] === "out");
   if (!sel.length && !exc.length || S.route === "inbox") return list;
   return list.filter(t => { const a = taskAreaId(t) || "__none"; if (exc.includes(a)) return false; return !sel.length || sel.includes(a); });
 }

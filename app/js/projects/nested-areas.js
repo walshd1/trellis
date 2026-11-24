@@ -57,14 +57,12 @@
     const groups = [...root.querySelectorAll(":scope > .pjl-group")]; const by = {}; groups.forEach(g => { by[g.dataset.pjlGroup] = g; });
     const none = by[""]; areaOrder().forEach(id => { const g = by[id]; if (!g) return; const d = depthOf(areasAll().find(x => x.id === id)); g.style.marginInlineStart = d ? d * 16 + "px" : ""; root.insertBefore(g, none || null); });
   });
-  if (typeof areaFiltered === "function") {
-    const af0 = areaFiltered;
-    areaFiltered = function () { // eslint-disable-line no-global-assign
-      const f = S.ui.areaFilter; if (!f || !nested() || !Object.keys(f).length) return af0.apply(this, arguments);
-      const x = Object.assign({}, f); Object.keys(f).forEach(id => { if (f[id]) descendants(id).forEach(k => { if (!f[k]) x[k] = f[id]; }); });
-      S.ui.areaFilter = x; try { return af0.apply(this, arguments); } finally { S.ui.areaFilter = f; }
-    };
-  }
+  // a folder in the area filter also selects (or excludes) the folders inside it, unless they have their own setting
+  Pipes.add("areas:filter", f => {
+    if (!nested() || !Object.keys(f).length) return f;
+    const x = Object.assign({}, f); Object.keys(f).forEach(id => { if (f[id]) descendants(id).forEach(k => { if (!f[k]) x[k] = f[id]; }); });
+    return x;
+  });
   function parentSelect(a) {
     const bad = a ? descendants(a.id) : new Set(); if (a) bad.add(a.id);
     const opts = areaOrder().map(id => areasAll().find(x => x.id === id)).filter(x => x && !bad.has(x.id));
