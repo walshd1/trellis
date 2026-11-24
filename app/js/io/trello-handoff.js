@@ -17,7 +17,7 @@
   const syncKick = (() => { let tm = null; return () => { clearTimeout(tm); tm = setTimeout(() => { try { const p = (META().get("sync", {}) || {}).provider; if (p && typeof syncNow === "function") syncNow(p).then(() => { if (typeof render === "function") render(); }, () => {}); } catch (e) {} }, 800); }; })();
 
   /* ======================================================================
-     1. TRELLO SIGN-IN HAND-OFF (VK-S05). js/wave5-big.js accepts the #token= fragment when the pending marker is in
+     1. TRELLO SIGN-IN HAND-OFF (VK-S05). js/io/sign-in-import.js accepts the #token= fragment when the pending marker is in
         sessionStorage (same tab) or localStorage (a new tab opened by the installed web app), stores it, and announces
         it on BroadcastChannel("trellis-trello") and in localStorage "w5bTrelloHandoff". The original tab adopts it here;
         the new tab says where to continue.

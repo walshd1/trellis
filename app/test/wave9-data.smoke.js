@@ -1,4 +1,4 @@
-/* Wave-9 data / sync / integration gaps (js/wave9-data.js and targeted fixes in js/core/engine.js, js/integrations-extra.js,
+/* Wave-9 data / sync / integration gaps (wave9-data.js (now js/calendar/subscription-visibility.js, js/integrations/microsoft-planner.js, js/integrations/plugin-objects.js, js/io/export-zip.js, js/projects/nested-areas.js, js/tasks/default-times.js, js/tasks/repeat-modes.js, js/tasks/tracking-presence-sooner.js) and targeted fixes in js/core/engine.js, integrations-extra.js (now js/calendar/external-calendars.js, js/calendar/two-way-sync.js, js/integrations/accounts.js, js/integrations/task-sources.js, js/sync/auto-sync.js, js/integrations/sources.js),
    js/tasks/time-tracking.js). Test ids W9D-xx are cited in docs/benchmarks/FULL-*.md.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave9-data.smoke.js */
 "use strict";

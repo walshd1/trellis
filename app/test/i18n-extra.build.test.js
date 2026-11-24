@@ -22,7 +22,7 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
   try {
     for (const t of ["web", "pwa"]) outs[t] = await B.build(t, { out: path.join(tmp, t), quiet: true });
 
-    /* IX-B1: the builds ship a small i18n-extra.js (fetch only) plus one JSON file per language; the plain page's copy is
+    /* IX-B1: the builds ship a small js/i18n/languages.js (fetch only) plus one JSON file per language; the plain page's copy is
        small too and adds the locales/<code>.js fallback. (Updated in wave 11: the plain page used to keep the embedded copy.) */
     await T("IX-B1 builds load locales/*.json on demand; the page embeds no catalogue", () => {
       const art = path.join(ROOT, "js/i18n/languages.js");

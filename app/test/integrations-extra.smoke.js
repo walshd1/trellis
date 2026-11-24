@@ -1,4 +1,4 @@
-/* Integrations and sync extras in the real page (js/integrations-extra.js). Test ids GX-Sxx.
+/* Integrations and sync extras in the real page (integrations-extra.js (now js/calendar/external-calendars.js, js/calendar/two-way-sync.js, js/integrations/accounts.js, js/integrations/task-sources.js, js/sync/auto-sync.js, js/integrations/sources.js)). Test ids GX-Sxx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/integrations-extra.smoke.js
    Network is blocked; connectors are fakes injected as window.claude ("Google Calendar" from test/fixtures/gcal-harness.js, which
    follows the connector's published tool schemas; "Trellis Sync" mimics the sync server's MCP tools). The clock is pinned. */

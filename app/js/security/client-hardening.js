@@ -6,7 +6,7 @@
  *  2. Ordinary notes keep their images, loaded with referrerpolicy="no-referrer" (notesMarkdownHTML final pass).
  *  3. Records saved, imported or arriving by sync go through TrellisSafe.cleanData (invalid colour values and script URLs
  *     dropped) at the persistence seam (a js/core/store.js interceptor: every Store.put, i.e. saves and persist*).
- *  4. Styles for the notices (shared plug-in "code changed" diff in js/wave5-big.js, held-back AI images).
+ *  4. Styles for the notices (shared plug-in "code changed" diff in js/integrations/plugins-api.js, held-back AI images).
  */
 "use strict";
 (function () {

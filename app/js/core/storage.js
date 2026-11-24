@@ -4,7 +4,7 @@
  * A storage backend implements:
  *   { kind, init() → Promise<{tasks, projects, pages, settings}>, putTask(t), deleteTask(id, ts?), putProject(p), deleteProject(id, ts?),
  *     putPage(p), deletePage(id, ts?), putSettings(s), subscribe?(onChange({tasks?, projects?, pages?, settings?})), flush?() }
- * Pages (document pages, js/notes/pages.js + js/wave9-pages.js) are a record collection like tasks and projects:
+ * Pages (document pages, js/notes/pages.js + js/notes/pages-store.js) are a record collection like tasks and projects:
  * localStorage blob key "pages", IndexedDB object store "pages" (schema version 2), claude.ai db collection ws/pages.
  * Op log (CRDT step 1, js/sync/crdt.js TrellisCrdt.oplog; CONTRACT.md "Op log"): every backend also has
  *   putOps(entries), delOps(ids), readOps() → Promise<entry[]>
@@ -47,7 +47,7 @@ const TrellisStorage = (() => {
     if (hasLS()) { try { localStorage.setItem(META_KEY, JSON.stringify(metaObj)); } catch (e) {} }
     if (metaMirror) { try { metaMirror(clone(metaObj)); } catch (e) {} }
   }
-  /* Workspace isolation (js/wave5-big.js, CONTRACT.md "Workspace isolation"): while a workspace with its own sync target
+  /* Workspace isolation (js/projects/workspace-isolation.js, CONTRACT.md "Workspace isolation"): while a workspace with its own sync target
      is open on this device (meta.workspace + meta.wsConf[id].sync === "own"), these sync keys read and write "ws:<id>:<key>",
      so its sync target, credentials, encryption and sync bookkeeping are its own. Other keys are shared. */
   const WS_KEYS = ["sync", "webdav", "syncEnc", "syncEncKeys", "settingsTrack", "settingsTombstones", "tombstones", "settingsEdits", "syncGroups", "syncHistory", "gxDropbox", "gxMs", "gxAutoSync", "w5dServer", "gxSources", "gxSourcesAuto", "gxPkce"];
@@ -373,7 +373,7 @@ const TrellisStorage = (() => {
           if (done && off && off.call) { try { off(); } catch (e) { /* closed */ } }
         });
       },
-      flush: jSave, // synchronous: called on pagehide (js/fixes-data.js)
+      flush: jSave, // synchronous: called on pagehide (js/core/flush-pending-writes.js)
     });
   }
 

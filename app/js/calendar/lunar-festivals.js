@@ -5,7 +5,7 @@
   const IT = LXP("w7d.");
 
   /* ======================================================================
-     8. LUNAR CALENDAR (TickTick 116 / 57): js/wave6-ui.js asks w7dLunarOf(d) for the calendar's lunar line. The
+     8. LUNAR CALENDAR (TickTick 116 / 57): js/calendar/holidays.js asks w7dLunarOf(d) for the calendar's lunar line. The
         date comes from the embedded 1900–2100 table (js/calendar/lunar.js); a lunar festival or solar term replaces
         the day number, as in TickTick.
      ====================================================================== */

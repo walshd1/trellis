@@ -1,4 +1,4 @@
-/* Wave 11 notes (js/wave11-notes.js + surgical edits in js/notes/zettel.js, js/notes/pages.js, js/notes/editor.js), ids W11N-xx,
+/* Wave 11 notes (wave11-notes.js (now js/notes/note-text.js, js/notes/templates-and-daily-ui.js, js/notes/templates-and-daily.js, js/notes/wikilinks.js) + surgical edits in js/notes/zettel.js, js/notes/pages.js, js/notes/editor.js), ids W11N-xx,
    cited in docs/benchmarks/FULL-ZETTELKASTEN.md and FULL-APPFLOWY.md (row 170).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave11-notes.smoke.js   (ONLY=W11N-03 runs one) */
 "use strict";

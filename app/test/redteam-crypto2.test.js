@@ -14,7 +14,7 @@
      RC2-U07..U10       future-timestamp clamp in the client merge (E2E / file sync, where no server clamps): future
                         tombstone heals and the record can be re-created; future updatedAt doesn't pin; future savedAt file
                         doesn't win; settingsMeta / settings tombstones / page block stamps don't pin
-   The browser side (SyncEnc, js/wave10-data.js blob upload / download) is covered by test/redteam-crypto2.smoke.js. */
+   The browser side (SyncEnc, js/tasks/attachments-server.js blob upload / download) is covered by test/redteam-crypto2.smoke.js. */
 const assert = require("node:assert");
 const crypto = require("node:crypto");
 const S = require("../js/sync/sync.js");

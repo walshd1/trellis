@@ -3,7 +3,7 @@
 You are an independent auditor. Existing reports in /home/user/trellis/docs/ (PARITY-REPORT.md, PARITY-REAUDIT.md, BENCH-*.md) are UNVERIFIED claims written partly by the people who built the code. Use them only as a starting checklist. Do not trust their statuses. Do NOT modify app code; write only your report, scripts and results.
 
 ## App under test
-- Trellis repo: /home/user/trellis (branch feat/sync-and-native, latest commit). App: app/index.html + app/js/*.js (read app/CONTRACT.md and app/UI-CONTRACT.md first). Server: server/. Native: desktop/, mobile/, app/js/platform.js (native-only rows are scored "Native — not testable here" unless testable via the PWA build: `node scripts/build-web.js pwa` → dist/web-pwa).
+- Trellis repo: /home/user/trellis (branch feat/sync-and-native, latest commit). App: app/index.html + app/js/**/*.js (read app/CONTRACT.md and app/UI-CONTRACT.md first). Server: server/. Native: desktop/, mobile/, app/js/platform/platform.js (native-only rows are scored "Native — not testable here" unless testable via the PWA build: `node scripts/build-web.js pwa` → dist/web-pwa).
 - Browser: Playwright (`require('playwright')`, run with NODE_PATH=/opt/node22/lib/node_modules). Open file:///home/user/trellis/app/index.html in local mode. Load example data with `await page.evaluate(() => ACT.examples())` or create the data each test needs. Pin time with `page.clock.install({ time: new Date('2026-11-16T10:00:00') })` before navigation when dates matter. Test desktop at 1280×860; layout/mobile rows also at 400×860 (and dark mode via `colorScheme: 'dark'` where relevant).
 - Fail any check that throws a page error.
 

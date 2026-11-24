@@ -22,7 +22,7 @@
     (typeof allTags === "function" ? allTags() : []).forEach(tg => out.push({ kind: "tag", label: "#" + tg, route: "tag-" + encodeURIComponent(tg), hint: IT("qoTag", "Tag") }));
     (S.settings.filters || []).forEach(f => out.push({ kind: "perspective", label: f.name, route: "filter-" + f.id, hint: IT("qoPersp", "Perspective") }));
     PERSPECTIVES().forEach(([r, k, fb]) => { if (typeof routeMeta === "function" && !routeMeta(r)) return; out.push({ kind: "perspective", label: label(k, fb), route: r, hint: IT("qoBuiltin", "Built-in perspective") }); });
-    if (typeof window.qoExtraItems === "function") try { out.push(...window.qoExtraItems()); } catch (e) {} // pages and more (js/wave9-ui.js)
+    if (typeof window.qoExtraItems === "function") try { out.push(...window.qoExtraItems()); } catch (e) {} // pages and more (js/views/palette-pages.js)
     return out;
   }
   function qoScore(q, s) {

@@ -11,8 +11,8 @@ Read `CONTRACT.md` first (data model, Rule, Reminder, AGPL clean-room rule). The
 - `openDrawer(taskId)` / `closeDrawer()` / `renderDrawer()` — task detail panel.
 - `go(route)` — navigate (sets `S.route`, hash, re-renders).
 - `remindersChanged(task)`, `activeReminderTimes(task)` → `[{key, at}]`, `renderAlerts()`, `renderBulkBar()`, `chime()`, `sysNotify(title, body)`.
-- `nextActionPrompt(project, sectionId)` — defined in ui-flows.js (Mindwtr prompt after the last next action completes).
-- `projectViewHTML(owner, view, tasks)` — defined in ui-project.js; renders one view (list/kanban/table/gantt) for a project OR a saved filter (`owner.kind` = "project" | "filter").
+- `nextActionPrompt(project, sectionId)` — defined in js/review/flows.js (Mindwtr prompt after the last next action completes).
+- `projectViewHTML(owner, view, tasks)` — defined in js/projects/project-pages.js; renders one view (list/kanban/table/gantt) for a project OR a saved filter (`owner.kind` = "project" | "filter").
 
 ## How to plug in
 - Routes: `ROUTES.push(route => route === "calendar" ? {kind: "calendar", title: "Calendar", wide: true, defaults: {...}, placeholder: "..."} : null)`. Meta fields: `kind`, `title`, `sub`, `actions` (HTML for header buttons; may be a getter), `defaults` (fields for quick add; may be a getter), `placeholder`, `wide`, `noQuickAdd`, `noHead`, `customHead`, `headKey` (change it to force the header to re-render).
@@ -26,7 +26,7 @@ Read `CONTRACT.md` first (data model, Rule, Reminder, AGPL clean-room rule). The
 - Test: write `test/<yourfile>.smoke.js` using Playwright (`require('playwright')`, `chromium.launch()`), loading `file://.../trellis/index.html` (exists once the shell is assembled; if it doesn't exist yet, build a throwaway harness html in `test/` that loads `js/core/engine.js, js/core/recur.js, js/core/parse.js, js/io/importers.js, js/core/core.js, js/core/ui-base.js, js/<yours>.js` and minimal stubs for the functions listed under "Provided by other UI files"). Fail on page errors. Do not install Playwright.
 
 ## Extension hooks (added later)
-- `DRAWER_SECTIONS.push(t => html)` — extra sections in the task drawer (after Relations). Use data-act buttons + ACT handlers; drawer inputs with `data-f` are handled by ui-detail.js, so use your own attribute names (e.g. data-x) and bind via ACT / data-act-change.
+- `DRAWER_SECTIONS.push(t => html)` — extra sections in the task drawer (after Relations). Use data-act buttons + ACT handlers; drawer inputs with `data-f` are handled by js/tasks/drawer.js, so use your own attribute names (e.g. data-x) and bind via ACT / data-act-change.
 - `ROW_META.push(t => html|"")` — extra chips in task rows' meta line.
 - `SWEEP_HOOKS.push(() => {})` — runs hourly and after load (automations).
 - `COMPLETE_HOOKS.push((task, next) => {})` — after completeTask.
@@ -35,6 +35,6 @@ Read `CONTRACT.md` first (data model, Rule, Reminder, AGPL clean-room rule). The
 - Engine.RELATIONS is a plain object: you may add kinds `{inverse, label}` at load.
 - Nested subtasks (js/tasks/outline.js): `listHTML` renders through `nestedRowsHTML(tasks, opts)` (Engine.nestTasks), so every list nests children under parents. `rowHTML` options `depth`, `twisty`, `crumb` are set by it. Render your own rows with `nestedRowsHTML` to get nesting.
 - `heldOut(list)` (ui-base.js) drops tasks paused by an on-hold/someday project or an on-hold tag; use it in any "what can I do now" list.
-- Row context menu extras: ui-interact.js calls `taskMenuExtrasHTML(task, mb)` and `runTaskMenuExtra(cm, v, ids)` (ui-outline.js).
+- Row context menu extras: js/tasks/interact.js calls `taskMenuExtrasHTML(task, mb)` and `runTaskMenuExtra(cm, v, ids)` (js/tasks/outline.js).
 - `trashTask` calls `trashSubtasksPrompt(t)`, `duplicateTaskAction` calls `duplicateWithSubtasks(id)` when present.
-- `UX.drawerHooks.push(fn)` (js/ui-extra.js, wave 12) — runs after every task-editor render (after the layout decoration, before the in-row placement); js/wave12-ui.js uses it for the Things-look compact card.
+- `UX.drawerHooks.push(fn)` (js/settings/list-themes.js, wave 12) — runs after every task-editor render (after the layout decoration, before the in-row placement); js/settings/look-presets.js uses it for the Things-look compact card.

@@ -7,7 +7,7 @@
  *   recurRule(s) → Recurrence Rule | null: daily, weekdays, weekly, biweekly, fortnight, monthly, quarterly, semiannual,
  *     annual / yearly, biannual / biyearly (every two years, as Taskwarrior documents it), hourly, and Nd / Nwks / Nmo /
  *     Nqtrs / Nyrs / Nh forms.
- *   toPlan(text | records, opts) → an import plan in the js/io-extra.js shape (preview → apply → undo) or {error}:
+ *   toPlan(text | records, opts) → an import plan in the js/io/import-ui.js shape (preview → apply → undo) or {error}:
  *     uuid → ext {system: "taskwarrior", id} (re-import updates by uuid) · description → title · project a.b.c → nested
  *     projects · tags → tags · priority H/M/L → 3/2/1 · due → due · scheduled → planned · wait → start (wait in 9999 →
  *     Someday) · until → expires · entry / modified / end → createdAt / updatedAt / completedAt · status pending → next,
@@ -478,9 +478,9 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
   document.addEventListener("input", e => { if (e.target && e.target.id === "w6u-qo-q") qoShortIds(); });
   document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target && e.target.id === "w6u-qo-q" && document.querySelector("#w6u-qo-list .twa-qo:not([disabled])")) { e.preventDefault(); e.stopImmediatePropagation(); qoPick(e.target.value.trim()); } }, true);
 
-  /* ---------- import plan extras: dependencies and properties after the tasks exist (js/io-extra.js applyPlan) ---------- */
+  /* ---------- import plan extras: dependencies and properties after the tasks exist (js/io/import-ui.js applyPlan) ---------- */
   function afterApply(plan) {
-    // keys: a slice of plan.twMeta's keys (js/io-extra.js applies them slice by slice, fn.keys() lists them); the index of
+    // keys: a slice of plan.twMeta's keys (js/io/import-ui.js applies them slice by slice, fn.keys() lists them); the index of
     // existing Taskwarrior tasks is built once, on the first slice (every task of the import exists by then)
     let extIdx = null;
     const fn = (rec, keyToId, keys) => {

@@ -5,7 +5,7 @@
    OmniFocus — project defer dates (Engine.laterMap .deferred), "defer another" repeats (Recur strategy "defer"), sequential
               action groups (task.sequential), Forecast day strip, Focus on projects/areas, availability switch
               (available / remaining / first available), and a Projects outline (projects → action groups → actions).
-   Loaded after bench.js and before main.js. */
+   Loaded after js/tasks/cross-tool-extras.js and before main.js. */
 "use strict";
 const PN = (k, fb, v) => (typeof LX === "function" ? LX(k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
 Object.assign(ICONS, {
@@ -251,7 +251,7 @@ function repeatProject(pid, src) {
     return r;
   };
 })();
-/* Repeat field in the project editor (ui-project.js modal): injected after the modal opens, read back on save. */
+/* Repeat field in the project editor (js/projects/project-pages.js modal): injected after the modal opens, read back on save. */
 function projectRepeatFieldHTML(p) {
   const r = (p && p.recurrence) || null;
   return `<div class="lbl pn-prep"><span>${esc(PN("plan.projRepeat", "Repeat"))}</span><span class="hstack"><select class="ctl" name="pnRepFreq" aria-label="${esc(PN("plan.projRepeatFreq", "Repeat"))}"><option value="">${esc(PN("plan.noRepeat", "Doesn't repeat"))}</option>${["day", "week", "month", "year"].map(f => `<option value="${f}" ${r && r.freq === f ? "selected" : ""}>${esc({ day: "Daily", week: "Weekly", month: "Monthly", year: "Yearly" }[f])}</option>`).join("")}</select><span>${esc(PN("plan.every", "every"))}</span><input class="ctl" type="number" min="1" max="99" name="pnRepN" value="${r ? r.interval || 1 : 1}" style="flex:0 0 64px;min-width:0" aria-label="${esc(PN("plan.interval", "Interval"))}"><select class="ctl" name="pnRepMode" aria-label="${esc(PN("plan.repeatMode", "Schedule"))}"><option value="strict" ${!r || r.strategy !== "fluid" ? "selected" : ""}>${esc(PN("plan.fixed", "On a fixed schedule"))}</option><option value="fluid" ${r && r.strategy === "fluid" ? "selected" : ""}>${esc(PN("plan.afterDone", "After completion"))}</option></select></span><span class="muted pn-hint">${esc(PN("plan.projRepeatHint", "When you complete the project, a fresh copy with the same tasks comes back on the next date."))}</span></div>`;

@@ -1,5 +1,5 @@
 "use strict";
-// App workspaces (js/org-extra.js) and the settings added with them: the server merges snapshots whose records carry
+// App workspaces (js/projects/workspaces.js) and the settings added with them: the server merges snapshots whose records carry
 // `workspaceId` and whose settings hold workspaces / tag details / Inbox sections / plain values, and REST lists filter by
 // workspace. Uses the vendored app sync layer (npm run vendor).
 const { test, describe, before, after } = require("node:test");

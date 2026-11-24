@@ -287,7 +287,7 @@ const TrellisPlatform = (() => {
   };
 
   /* ---------- per-device config (never synced) ---------- */
-  /* Workspace isolation (js/core/storage.js wsPrefix, js/wave5-big.js): a workspace with its own sync target keeps its own copy of
+  /* Workspace isolation (js/core/storage.js wsPrefix, js/projects/workspace-isolation.js): a workspace with its own sync target keeps its own copy of
      this config and its own secrets; it starts from the shared config with sync turned off. Switching to or from it reloads. */
   const WS_NS = (() => { try { const t = W.TrellisStorage || (typeof TrellisStorage !== "undefined" ? TrellisStorage : null); return t && t.meta && t.meta.wsPrefix ? t.meta.wsPrefix() : ""; } catch (e) { return ""; } })(); // eslint-disable-line no-undef
   const CFG_KEY = "trellis-platform-v1" + (WS_NS ? ":" + WS_NS : "");
@@ -396,7 +396,7 @@ const TrellisPlatform = (() => {
   }
   function upcoming() {
     if (!hasS() || !S.ready || !has("activeReminderTimes")) return [];
-    const tasks = has("allWorkspacesData") ? W.allWorkspacesData().tasks : Object.values(S.tasks || {}); // every workspace (js/org-extra.js)
+    const tasks = has("allWorkspacesData") ? W.allWorkspacesData().tasks : Object.values(S.tasks || {}); // every workspace (js/projects/workspaces.js)
     const list = computeSchedule(tasks, new Date(), W.activeReminderTimes, { format: has("fmtWhen") ? W.fmtWhen : undefined });
     return lockOn() ? list.map(x => Object.assign({}, x, { title: "Trellis", body: lockText() })) : list; // the OS shows them while the app may be locked (js/security/applock.js)
   }
@@ -738,7 +738,7 @@ const TrellisPlatform = (() => {
     if (G.pending && (s.startsWith(G.pending.redirect) || /^http:\/\/127\.0\.0\.1:\d+\/oauth2redirect/.test(s))) { const p = G.pending; G.pending = null; p.resolve(s); return; }
     const d = parseDeepLink(s); if (!d) return;
     if (!ready()) { DL.queue.push(s); return; }
-    // Things-style commands (update / show / json, and add with when/list/tags…) live in js/fixes-ui.js.
+    // Things-style commands (update / show / json, and add with when/list/tags…) live in js/core/url-scheme.js.
     if (typeof W.trellisUrlAction === "function" && W.trellisUrlAction(d.action, d.params, s)) return;
     if (d.action === "add") addToInbox(d.text, d.notes);
     else if (d.action === "open" && d.params.id && has("openDrawer")) openDrawer(d.params.id);
@@ -843,7 +843,7 @@ const TrellisPlatform = (() => {
     h += sw("notify.enabled", "Show reminders as system notifications", e.app ? "Reminders for the next 14 days are handed to your system, so they appear even when Trellis is closed." : "Notifications appear while Trellis is open.");
     if (e.tauri) h += `<label class="switch"><input type="checkbox" ${UI.autostart ? "checked" : ""} data-act-change="pf-autostart"><span>Launch at login<div class="sub">Trellis starts in the tray so reminders fire after a restart. Closing the window keeps it running; use Quit in the tray menu to exit.</div></span></label>`;
     if (e.app) h += `<div class="pf-inline"><button type="button" class="btn sm" data-act="pf" data-do="test-notify">Send a test notification</button><span class="muted pf-note">${N.lastPushed.length} upcoming reminder${N.lastPushed.length === 1 ? "" : "s"} scheduled</span></div>`;
-    // Sync (Settings → Sync from parity.js owns the picker when it's loaded)
+    // Sync (Settings → Sync from js/sync/sync-settings.js owns the picker when it's loaded)
     h += `<h4 class="pf-h">Sync</h4>`;
     if (has("pxSyncHTML")) h += `<p class="muted pf-note">Choose a sync option under Settings → Sync. In the apps Trellis then syncs when it opens, when you come back to it, every 5 minutes and 30 seconds after you make changes.${SY.status ? ` <span id="pfSyncStatus">${esc2(SY.status)}</span>` : ""}</p>`;
     else {

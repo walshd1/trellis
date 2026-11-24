@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Interface-language catalogues for the page (wave 11, js/wave11-perf.js). The page carries only English (js/i18n/i18n.js);
+/* Interface-language catalogues for the page (wave 11, js/i18n/languages.js). The page carries only English (js/i18n/i18n.js);
  * js/i18n/languages.js loads every other language on first use: it fetches app/locales/<code>.json, and where the page cannot
  * fetch its own files (a file:// page, fetch refused) it loads app/locales/<code>.js, which this script generates from the
  * JSON. It also keeps the "ix-catalogues" block of js/i18n/languages.js current (no catalogues embedded there any more: the 7 MB

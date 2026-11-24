@@ -313,7 +313,7 @@
       h += "<hr>" + sub("status", IT("interact.setStatus"), "next") + sub("project", IT("interact.moveProject"), "folder") + sub("dates", IT("interact.dates"), "cal");
       if (S.settings.priorities !== false) h += sub("prio", IT("interact.setPriority"), "bolt");
       h += sub("labels", IT("interact.labels"), "tag");
-      if (one && typeof taskMenuExtrasHTML === "function") h += taskMenuExtrasHTML(one, mb); // ui-outline.js: subtasks + repeat controls
+      if (one && typeof taskMenuExtrasHTML === "function") h += taskMenuExtrasHTML(one, mb); // js/tasks/outline.js: subtasks + repeat controls
       if (one && one.status === "inbox" && !one.deletedAt && !(one.notes || "").trim() && !(one.steps || []).length && !(one.links || []).length && !(one.attachments || []).length) h += mb("to-checklist", esc(IT("interact.toChecklist")), "steps");
       h += "<hr>" + (one ? mb("dup", esc(IT("interact.duplicate")), "copy") : "") + mb("copy-title", esc(one ? IT("interact.copyTitle") : IT("interact.copyTitles")), "copy") + (one ? ((one.notes || "").trim() ? mb("copy-desc", esc(L("w13a.copyNotes")), "") : "") + mb("copy-details", esc(L("drawer.copyDetails")), "") + mb("copy-link", esc(IT("interact.copyLink")), "link") : "");
       h += "<hr>" + mb("archive", esc(IT("interact.archive")), "archive") + mb("cancel", esc(IT("interact.cancel")), "x") + mb("trash", esc(IT("interact.trash")), "trash", `class="danger"`);
@@ -370,7 +370,7 @@
       case "copy-title": copy(ts.map(t => t.title).join("\n"), ts.length > 1 ? IT("interact.copiedTitles", 0, { count: ts.length }) : IT("drawer.copiedTitle")); break;
       case "copy-link": copy(linkFor(ids[0]), IT("drawer.copiedLink")); break;
       case "copy-desc": copy(ts[0].notes, L("w13a.notesCopied")); break; // as stored
-      case "copy-details": copy(taskDetailsText(ts[0]), L("drawer.copiedDetails")); break; // the drawer's text (ui-detail.js)
+      case "copy-details": copy(taskDetailsText(ts[0]), L("drawer.copiedDetails")); break; // the drawer's text (js/tasks/drawer.js)
       case "rename": closeMenu(); W13A.rename(ids[0]); return;
       case "archive": { const prev = ts.map(t => clone(t)); ts.forEach(t => archiveTask(t.id)); toast(IT("interact.archived", 0, { count: ts.length }), () => prev.forEach(p => { Object.assign(S.tasks[p.id], p); saveTask(S.tasks[p.id]); remindersChanged(S.tasks[p.id]); })); break; }
       case "cancel": ts.forEach(t => { if (!t.cancelled) cancelTask(t.id); }); break;
@@ -580,7 +580,7 @@
   const tdClear = () => $$("#side .td-over").forEach(x => x.classList.remove("td-over"));
   function dropTasks(ids, kind, v) {
     const ts = ids.map(id => S.tasks[id]).filter(Boolean); if (!ts.length) return false;
-    if (kind === "status") return typeof dropOnStatus === "function" && dropOnStatus(ts, v); // js/mindwtr-gaps.js
+    if (kind === "status") return typeof dropOnStatus === "function" && dropOnStatus(ts, v); // js/projects/project-menu.js
     if (kind === "project") {
       const p = S.projects[v]; if (!p || p.status === "archived") return false;
       const prev = ts.map(t => [t.id, t.projectId || null, t.sectionId || null, t.status]);

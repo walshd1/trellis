@@ -1,9 +1,9 @@
 /* AppFlowy parity, package B (prefix afp): document pages and the page tree. Tests: test/appflowy-pages.smoke.js (AFP-xx ids
  * cited in docs/benchmarks/FULL-APPFLOWY.md). AppFlowy is AGPL-3.0: behaviour only, nothing copied.
  *
- * Data (wave 9, js/wave9-pages.js): `S.pages` = {[id]: Page}, a record collection like tasks and projects: its own storage
+ * Data (wave 9, js/notes/pages-store.js): `S.pages` = {[id]: Page}, a record collection like tasks and projects: its own storage
  * (localStorage blob / IndexedDB store / claude.ai db collection), sync snapshots (`snapshot.pages`, merged block by block,
- * purged pages travel as record tombstones), the sync server, and workspace hiding (org-extra.js). The wave-8 settings map
+ * purged pages travel as record tombstones), the sync server, and workspace hiding (js/projects/workspaces.js). The wave-8 settings map
  * `settings.pages` is migrated into it once (W9P.migrate) and stays an empty legacy sync key. Page:
  *   {id, title, body (Markdown + Trellis tokens), parentId|null, order, icon ("" | emoji | "img:<data URL>"),
  *    cover: null | {kind: "color"|"gradient"|"img"|"url", v, y (0..100 vertical position), credit?},
@@ -16,7 +16,7 @@
  *   [[toc]]                             an outline (table of contents) of the page's headings
  * Task fields: `pageFav: true` = the task is a favourite full page (sidebar). Routes: page-<id>, taskpage-<taskId>.
  * Per device (localStorage): "afp-recent-v1" (Recent section).
- * The body editor is builder A's AFE.mount (editor.js) when present, else a small rich editor on js/ui-extra.js's
+ * The body editor is builder A's AFE.mount (editor.js) when present, else a small rich editor on js/tasks/rich-text-editor.js's
  * Markdown converters (UX.mdToHtml / UX.htmlToMd), else a Markdown textarea. */
 "use strict";
 const AppflowyPages = (() => {
@@ -64,7 +64,7 @@ const AppflowyPages = (() => {
   const persistSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 400); };
   const touch = p => { p.updatedAt = Math.max(Date.now(), (p.updatedAt || 0) + 1); };
   /** Copy-on-write so the settings map always holds fresh objects (sync hashes compare JSON, so in place would also work). */
-  /** Write a page now through the Store (js/wave9-pages.js W9P.save: block stamps, Store.put), or place it and write it
+  /** Write a page now through the Store (js/notes/pages-store.js W9P.save: block stamps, Store.put), or place it and write it
    *  400 ms later (soon: typing); without W9P (test harnesses) the page is placed and the settings are saved. */
   function put(p, soon) { ensureMap(); touch(p); Store.place("pages", p); if (soon) { persistSoon(); if (typeof renderSide === "function") sideSoon(); } else { if (w9p()) W9P.save(p); persistNow(); } return p; }
   /** A page changed together with another one (a trashed child, a re-ordered sibling): written now through the Store. */
@@ -134,7 +134,7 @@ const AppflowyPages = (() => {
     vals().forEach(p => { if (p && p.deletedAt && !p.trashedWith && now - p.deletedAt > days * 864e5) n += purge(p.id); });
     return n;
   });
-  // Unsaved page edits are written when the page is hidden or closed (js/fixes-data.js then flushes the storage backend).
+  // Unsaved page edits are written when the page is hidden or closed (js/core/flush-pending-writes.js then flushes the storage backend).
   const flushPending = () => { if (saveTimer) { persistNow(); try { const st = typeof TrellisStorage !== "undefined" && TrellisStorage.current; if (st && st.flush) st.flush(); } catch (e) {} } };
   window.addEventListener("pagehide", flushPending, true);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushPending(); }, true);
@@ -195,8 +195,8 @@ const AppflowyPages = (() => {
   /* ---------- the editor ---------- */
   const hasAFE = () => typeof AFE === "object" && AFE && typeof AFE.mount === "function";
   const UXc = () => (window.UX && typeof UX.mdToHtml === "function" && typeof UX.htmlToMd === "function" ? UX : null);
-  const purifyHTML = h => (window.DOMPurify && DOMPurify.sanitize ? DOMPurify.sanitize(h, { ALLOWED_TAGS: ["p", "br", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "s", "del", "code", "pre", "a", "ul", "ol", "li", "blockquote", "hr", "input", "span", "table", "thead", "tbody", "tr", "th", "td", "img"], ALLOWED_ATTR: ["href", "type", "checked", "class", "src", "alt", "data-att", "data-act", "data-route", "data-afp-tok", "contenteditable"] }) : window.TrellisSanitize ? TrellisSanitize.html(h, { data: { "data-att": /^[\w-]{1,80}$/, "data-act": /^[\w-]{1,60}$/, "data-route": /^[\w-]{1,120}$/, "data-afp-tok": /^[\w:-]{1,120}$/ } }) : h); // no DOMPurify: the allow-list sanitiser (js/wave11-sec.js, wave 11)
-  /** Markdown → fallback editor HTML: js/ui-extra.js's escape-based renderer; page mentions become non-editable links. */
+  const purifyHTML = h => (window.DOMPurify && DOMPurify.sanitize ? DOMPurify.sanitize(h, { ALLOWED_TAGS: ["p", "br", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "s", "del", "code", "pre", "a", "ul", "ol", "li", "blockquote", "hr", "input", "span", "table", "thead", "tbody", "tr", "th", "td", "img"], ALLOWED_ATTR: ["href", "type", "checked", "class", "src", "alt", "data-att", "data-act", "data-route", "data-afp-tok", "contenteditable"] }) : window.TrellisSanitize ? TrellisSanitize.html(h, { data: { "data-att": /^[\w-]{1,80}$/, "data-act": /^[\w-]{1,60}$/, "data-route": /^[\w-]{1,120}$/, "data-afp-tok": /^[\w:-]{1,120}$/ } }) : h); // no DOMPurify: the allow-list sanitiser (js/security/sanitizer.js, wave 11)
+  /** Markdown → fallback editor HTML: js/tasks/rich-text-editor.js's escape-based renderer; page mentions become non-editable links. */
   /** A page mention inside an editor: a non-editable chip that keeps its token (data-md for builder A's editor, data-afp-tok for the fallback). */
   function atomHTML(tok, id, l) { const p = get(id); return `<span class="afe-atom afp-mention${p && !p.deletedAt ? "" : " gone"}" contenteditable="false" data-md="${esc(tok)}" data-afp-tok="${esc(tok)}" data-act="nav" data-route="page-${esc(id)}">${esc(p ? titleOf(p) : l || IT("missing", "Missing page"))}</span>`; }
   /** Turn [[page:…]] text inside an editor into mention chips (skips code and existing chips). */
@@ -545,7 +545,7 @@ const AppflowyPages = (() => {
   let mentionRange = null;
   document.addEventListener("input", e => {
     const host = e.target && e.target.closest && e.target.closest(".afp-body .afp-seg"); if (!host || e.data !== "[") return;
-    if (window.W11N && typeof W11N.onBracket === "function" && W11N.onBracket(e)) return; // wave 11: inline [[ autocomplete (js/wave11-notes.js)
+    if (window.W11N && typeof W11N.onBracket === "function" && W11N.onBracket(e)) return; // wave 11: inline [[ autocomplete (js/notes/wikilinks.js)
     const ta = e.target.tagName === "TEXTAREA" ? e.target : null;
     if (ta) { if (ta.value.slice(0, ta.selectionStart).endsWith("[[")) openMention({ ta }); return; }
     const sel = getSelection(); if (!sel || !sel.rangeCount || !sel.isCollapsed) return; const n = sel.anchorNode;
@@ -635,7 +635,7 @@ const AppflowyPages = (() => {
   /* ---------- covers ---------- */
   ACT["afp-cover"] = (el, e, c) => {
     const p = get(c.v); if (!p || p.locked) return;
-    S.ui.uxThemeRoute = "afpcover-" + p.id; // js/wave7-data.js renders its Unsplash search into .ux-theme-modal for this "route"
+    S.ui.uxThemeRoute = "afpcover-" + p.id; // js/settings/list-backgrounds.js renders its Unsplash search into .ux-theme-modal for this "route"
     openModal(`<div class="ux-theme-modal afp-cover-modal"><h2>${esc(IT("cover", "Cover"))}</h2><div class="lbl">${esc(IT("colors", "Colours"))}</div><div class="afp-sw">${COLORS.map(x => `<button type="button" class="afp-swb" style="background:${x}" data-act="afp-cover-set" data-v="${esc(p.id)}" data-k="color" data-c="${esc(x)}" aria-label="${esc(x)}"></button>`).join("")}</div>
       <div class="lbl">${esc(IT("gradients", "Gradients"))}</div><div class="afp-sw">${GRADS.map((x, i) => `<button type="button" class="afp-swb" style="background:${x}" data-act="afp-cover-set" data-v="${esc(p.id)}" data-k="gradient" data-c="${i}" aria-label="${esc(IT("gradientN", "Gradient {n}", { n: i + 1 }))}"></button>`).join("")}</div>
       <div class="lbl">${esc(IT("image", "Image"))}</div><label class="btn sm">${esc(IT("upload", "Upload an image"))}<input type="file" accept="image/*" hidden data-act-change="afp-cover-file" data-v="${esc(p.id)}"></label>
@@ -671,7 +671,7 @@ const AppflowyPages = (() => {
      6. SIDEBAR: Pages tree (drag to nest / reorder), favourites, Recent
      ====================================================================== */
   function treeHTML(id, depth, ix) {
-    if (!ix) { // wave 11 (js/wave11-perf.js): one pass over the pages, not children() / descendants() per node (O(n²): 25 s with 5,000 notes)
+    if (!ix) { // wave 11: one pass over the pages, not children() / descendants() per node (O(n²): 25 s with 5,000 notes)
       const by = new Map(); pages().forEach(p => { const k = parentOk(p) ? p.parentId : null; if (!by.has(k)) by.set(k, []); by.get(k).push(p); });
       by.forEach(l => l.sort(byOrder));
       const up = new Set(); const m = /^page-(.+)$/.exec(String(S.route || "")); const cur = m ? get(m[1]) : null; if (cur) ancestors(cur).forEach(a => up.add(a.id));
@@ -682,7 +682,7 @@ const AppflowyPages = (() => {
       return `<div class="afp-pnav" style="--depth:${depth}" draggable="true" data-afp-drag="${esc(p.id)}">${kids.length ? `<button class="twisty ${open ? "open" : ""}" data-act="twist" data-v="pg-${esc(p.id)}" data-default="closed" aria-expanded="${open}" aria-label="${esc(IT("showSub", "Show sub-pages"))}">${ic("arrowr")}</button>` : `<span class="twisty"></span>`}<button class="nav ${S.route === "page-" + p.id ? "on" : ""}" data-act="nav" data-route="page-${esc(p.id)}" ${S.route === "page-" + p.id ? 'aria-current="page"' : ""}><span class="afp-nic">${navIcon(p)}</span><span class="t">${esc(titleOf(p))}</span></button><button type="button" class="afp-nadd" data-act="afp-new" data-v="${esc(p.id)}" aria-label="${esc(IT("addSubOf", "Add a sub-page to {title}", { title: titleOf(p) }))}" title="${esc(IT("addSub", "Add a sub-page"))}">${ic("plus")}</button></div>`
         + (open ? treeHTML(p.id, depth + 1, ix) : "");
     };
-    const list = ix.kids(id); // thousands of slip-box notes under one page: the rest come in as they scroll near (js/wave11-perf.js)
+    const list = ix.kids(id); // thousands of slip-box notes under one page: the rest come in as they scroll near (js/core/render-perf.js)
     return typeof W11P !== "undefined" && W11P.win ? W11P.win(list, item, { kind: "nav", depth, keep: p => ix.up.has(p.id) || S.route === "page-" + p.id }) : list.map(item).join("");
   }
   const RKEY = "afp-recent-v1";

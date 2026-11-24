@@ -26,7 +26,7 @@ function fmtDate(s) {
   const d = parseYmd(s);
   if (n > 1 && n < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
   const c = fmtDateCal(s); if (c) return c;
-  if (typeof fmtDateCustom === "function" && S.settings.dateFormat) return fmtDateCustom(s); // Settings → Date format (js/mindwtr-gaps.js)
+  if (typeof fmtDateCustom === "function" && S.settings.dateFormat) return fmtDateCustom(s); // Settings → Date format (js/views/view-options.js)
   const o = { month: "short", day: "numeric" }; if (d.getFullYear() !== wallNow().getFullYear()) o.year = "numeric";
   return d.toLocaleDateString(undefined, o);
 }
@@ -142,9 +142,9 @@ const defaultSettings = () => ({
   pomo: { enabled: true, work: 25, brk: 5, custom: { work: 45, brk: 10 } },
   showFutureRecurrence: true, alwaysShowBucketCount: false, homeRoute: "focus", keyPreset: "standard", estimateStyle: "presets",
   timeline: false, wipWarn: true,
-  autoCompleteParent: false, reviewEvery: { n: 1, unit: "week" }, // ui-outline.js (tagHold: {tag|"@context": true} is created on first use)
+  autoCompleteParent: false, reviewEvery: { n: 1, unit: "week" }, // js/tasks/outline.js (tagHold: {tag|"@context": true} is created on first use)
   timeZone: "", // js/i18n/languages.js: "" = this device's zone (see CONTRACT.md "Time zone"); language: "auto" when unset
-  confirmDelete: false, rowPlay: "track", dueSoonDays: 2, tagDropped: {}, // js/fixes-data.js (plannedOverdue: unset = on in the Todoist quick-add style)
+  confirmDelete: false, rowPlay: "track", dueSoonDays: 2, tagDropped: {}, // js/tasks/delete-confirm-setting.js, play-button.js, due-soon.js; js/projects/dropped-tags.js (plannedOverdue: unset = on in the Todoist quick-add style)
 });
 const S = {
   settings: defaultSettings(), mode: "loading", ready: false, openId: null, route: "focus", search: "",
@@ -158,7 +158,7 @@ Store.bind(() => S); Store.expose(S);
    which fields it changed (op.prev / op.fields), so js/sync/crdt.js stamps only those. */
 Store.commitAtLoad("tasks"); Store.commitAtLoad("projects");
 const CAP = { sample: null, assets: null, downloads: null };
-/* all(): the live tasks. During a render pass js/wave11-perf.js sets ALL_MEMO.on, and repeated calls reuse one scan of
+/* all(): the live tasks. During a render pass js/core/render-perf.js sets ALL_MEMO.on, and repeated calls reuse one scan of
    S.tasks (a fresh copy each time, so callers may sort it); saves, deletes and workspace scope changes drop the scan. */
 const ALL_MEMO = { on: 0, list: null, tasks: null };
 const all = () => {
@@ -210,7 +210,7 @@ const storePut = (coll, rec, del) => (del ? Store.delete(coll, rec) : Store.put(
 function persistTask(t, del) { storePut("tasks", t, del); }
 function persistProject(p, del) { storePut("projects", p, del); }
 function persistSettings() { Store.put("settings", S.settings, { touch: false }); }
-/** Document pages are a record collection (S.pages, js/wave9-pages.js): put / delete one page in the storage backend. */
+/** Document pages are a record collection (S.pages, js/notes/pages-store.js): put / delete one page in the storage backend. */
 function persistPage(g, del) { storePut("pages", g, del); }
 /** Place a record in S and write it as it is (no updatedAt): sync apply, migration. */
 function placeRecord(coll, rec) { Store.put(coll, rec, { touch: false, place: true }); }
@@ -413,7 +413,7 @@ function trashTask(id, opts = {}) {
   const t = S.tasks[id]; if (!t) return;
   t.deletedAt = Date.now(); t.focused = false; logActivity(t, "deleted", null, true); saveTask(t); remindersChanged(t);
   if (S.openId === id) closeDrawer();
-  if (!opts.silent && typeof trashSubtasksPrompt === "function" && trashSubtasksPrompt(t)) return; // ui-outline.js: inline "also trash subtasks?" toast
+  if (!opts.silent && typeof trashSubtasksPrompt === "function" && trashSubtasksPrompt(t)) return; // js/tasks/outline.js: inline "also trash subtasks?" toast
   if (!opts.silent) toast(tx("toast.trashed"), () => restoreTask(id));
 }
 function restoreTask(id) {
@@ -440,7 +440,7 @@ function purgeTask(id) {
 }
 function duplicateTaskAction(id) {
   const t = S.tasks[id]; if (!t) return;
-  if (typeof duplicateWithSubtasks === "function" && (Engine.childrenOf(t, S.tasks).length || Engine.parentOf(t, S.tasks))) return duplicateWithSubtasks(id); // ui-outline.js
+  if (typeof duplicateWithSubtasks === "function" && (Engine.childrenOf(t, S.tasks).length || Engine.parentOf(t, S.tasks))) return duplicateWithSubtasks(id); // js/tasks/outline.js
   const { copy, source } = Engine.duplicateTask(t, new Date(), newId);
   const p = S.projects[copy.projectId]; if (p) { copy.num = p.nextNum || 1; p.nextNum = copy.num + 1; saveProject(p); }
   copy.title = t.title; copy.activity = [{ at: Date.now(), field: "created", from: null, to: "duplicate of " + t.title, by: "you" }]; saveTask(copy); Object.assign(t, source); saveTask(t); remindersChanged(copy);
@@ -562,7 +562,7 @@ const sweepRunning = () => sweepDepth > 0;
 function sweep() {
   if (!S.ready) return;
   sweepDepth++;
-  try { inAllWorkspaces(() => { // js/org-extra.js: the sweep and its hooks see every workspace, not only the open one
+  try { inAllWorkspaces(() => { // js/projects/workspaces.js: the sweep and its hooks see every workspace, not only the open one
     SWEEP_HOOKS.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
     const l = Engine.lifecycle(Object.values(S.tasks), S.projects, new Date(), S.settings);
     l.archive.forEach(id => { const t = S.tasks[id]; t.status = "archived"; t.archivedAt = Date.now(); saveTask(t); });
@@ -571,11 +571,11 @@ function sweep() {
   }); } finally { sweepDepth--; }
 }
 
-/* -- every workspace (S.tasks & co. list the open workspace: store.js views, js/org-extra.js filter) -- */
+/* -- every workspace (S.tasks & co. list the open workspace: store.js views, js/projects/workspaces.js filter) -- */
 /** {tasks, projects, areas, settings} of every workspace: backups, full exports, reminders, import dedupe. */
 function allWorkspacesData() {
   const d = typeof wsAllData === "function" ? wsAllData() : { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings };
-  // Document pages (S.pages) of every workspace; backups carry them as settings.pages, which a restore migrates back (js/wave9-pages.js)
+  // Document pages (S.pages) of every workspace; backups carry them as settings.pages, which a restore migrates back (js/notes/pages-store.js)
   const pages = ownRecords(S.pages); d.pages = pages;
   if (pages.length) { const map = {}; pages.forEach(g => { map[g.id] = g; }); d.settings = Object.assign({}, d.settings, { pages: map }); }
   return d;

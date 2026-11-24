@@ -42,7 +42,7 @@
     if (typeof sysNotify === "function" && document.hidden) try { sysNotify(IT("menTitle", "Mentions"), msg, m.task.id); } catch (e) {}
   }
   const unreadKeys = () => { const st = menState(); if (!st) return new Set(); const ar = st.arch || {}; return new Set(mentionsNow().map(mKey).filter(k => st.seen[k] && !st.read[k] && !ar[k])); };
-  /* Archive (AppFlowy notificationHub.archive*, wave 12 js/wave12-ui.js): archived mentions leave the inbox for the Archived tab
+  /* Archive (AppFlowy notificationHub.archive*, wave 12): archived mentions leave the inbox for the Archived tab
      (and count as read); unarchive brings one back. Per device, like read state; entries go when the mention goes. */
   const archKeys = () => { const st = menState(); return new Set(Object.keys((st && st.arch) || {})); };
   const setArch = (keys, on) => { const st = menState() || { v: 1, seen: {}, read: {} }; st.arch = Object.assign({}, st.arch || {}); keys.forEach(k => { if (on) { st.arch[k] = 1; st.read[k] = 1; st.seen[k] = 1; } else delete st.arch[k]; }); menSave(st); sideRefresh(); };

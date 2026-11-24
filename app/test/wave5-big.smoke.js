@@ -1,4 +1,4 @@
-/* Wave 5 larger gap closers in the real page (js/wave5-big.js). Test ids W5B-Sxx.
+/* Wave 5 larger gap closers in the real page (wave5-big.js (now js/core/sandbox.js, js/integrations/issue-sources.js, js/integrations/obsidian-vault.js, js/integrations/plugins-api.js, js/io/sign-in-import.js, js/projects/bookmarks.js, js/projects/workspace-isolation.js, js/tasks/comments.js, js/tasks/rich-notes.js, js/tasks/time-zones.js)). Test ids W5B-Sxx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave5-big.smoke.js   (ONLY=W5B-S01,W5B-S03 runs a subset)
    Network is blocked except the fake services each test routes; the clock is pinned to 2026-11-16 10:00; locale en-US. */
 "use strict";

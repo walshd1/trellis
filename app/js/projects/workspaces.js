@@ -145,7 +145,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   };
   // a new task or project saved here gets its workspace (js/core/store.js interceptor on saves, before the record is placed in S)
   Store.intercept(op => { if (op.touch && (op.coll === "tasks" || op.coll === "projects")) { try { stampNew(op.coll, op.rec, op.coll === "tasks"); } catch (e) { /* */ } } }, Store.PRIO.INTERCEPT);
-  // js/core/store.js: a settings write normalises first (interceptor; after js/wave5-big.js's own-settings check, as when these
+  // js/core/store.js: a settings write normalises first (interceptor; after js/projects/workspace-isolation.js's own-settings check, as when these
   // were persist* wrappers); written records show or hide themselves in the views (js/core/store.js); a settings write or a
   // replaced settings object may change the workspace list, so the view filter follows it (listener)
   Store.intercept(op => { if (op.coll === "settings" && op.kind !== "replace") normalizeAll(); }, Store.PRIO.INTERCEPT);

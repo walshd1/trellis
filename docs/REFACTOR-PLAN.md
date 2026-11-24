@@ -3,7 +3,7 @@
 ## 1. How the code is built today, with numbers
 
 **Size and layout**
-- `app/js/` has 73 classic scripts, about 52k lines (`i18n.js` alone is 6k). `app/index.html` loads 74 `<script>` tags in a fixed order (3 CDN libraries with SRI, then `js/*.js`).
+- `app/js/` has 73 classic scripts, about 52k lines (`i18n.js` alone is 6k). `app/index.html` loads 74 `<script>` tags in a fixed order (3 CDN libraries with SRI, then the `js/` scripts).
 - 67 of the files are one IIFE each, exposing one global. The exceptions are `core.js` (114 top-level declarations), `ui-base.js` (86), `ui-sp.js` (72), `parity.js` (60), `ui-calendar.js` (59), `main.js`, `reminders.js`, `ui-detail.js`, `ui-views.js` and `ui-outline.js`. Together these put 405 top-level `function`s and about 298 top-level `const`/`let` into the shared global scope.
 - The "wave" files are grab-bags. Each header lists 3 to 10 numbered, unrelated features. For example, `wave5-big.js` holds workspace isolation, the sandbox, Gitea/Redmine normalizers and more. So moving to "feature folders" means **splitting** files, not renaming them.
 - `app/CONTRACT.md` is stale. Its "Code layout" section still points at a scratchpad path as the app root and says "no external libraries".
@@ -63,7 +63,7 @@
 - **About 188 hard-coded `js/<file>.js` paths in tests:**
   - About 45 `require()` calls of pure modules (`sync`, `recur`, `parse`, `engine`, `zip`, `importers`, `storage`, `wave5-big`, `wave10-int`, `wave11-notes`, …).
   - `ui-calendar.smoke.js:20` and `ui-flows.smoke.js:9` build their own harness from a list of module names (with `existsSync` filtering).
-  - `redteam-client.smoke.js:234` reads `js/wave5-big.js`; `sw-cache.smoke.js:58` reads `js/wave10-int.js`; `platform.smoke.js:146` checks `js/storage.js`.
+  - `redteam-client.smoke.js:234` reads `js/integrations/plugins-api.js`; `sw-cache.smoke.js:58` reads `js/platform/web-push.js`; `platform.smoke.js:146` checks `js/core/storage.js`.
 - 7 test files seed data through the `trellis-tasks-v1` localStorage key, and 24 use `addInitScript`.
 
 **Server vendoring**
@@ -74,7 +74,7 @@
 **Build and the "no build step" constraint: confirmed as real**
 - The README says "plain JavaScript, no build step". `build-web.js` says "no bundler", and the version.js comment says "the artifact has no build step".
 - The claude.ai artifact and file:// both run `app/index.html` directly.
-- `build-web.js` copies `app/` recursively, takes the script list from `index.html` (and the service-worker precache from that list), and anchors injections on the regexes `js/core.js`, `js/storage.js`, `js/sync.js`, `js/trellis-sync-http.js`, `js/sync-selfhosted.js` and `js/platform.js` (lines 212-226). `build-web.test.js` asserts those positions.
+- `build-web.js` copies `app/` recursively, takes the script list from `index.html` (and the service-worker precache from that list), and anchors injections on the regexes `js/core/core.js`, `js/core/storage.js`, `js/sync/sync.js`, `js/sync/trellis-sync-http.js`, `js/sync/sync-selfhosted.js` and `js/platform/platform.js` (lines 212-226). `build-web.test.js` asserts those positions.
 - The service worker does `importScripts("./js/wave10-int.js")`, so that file must stay classic.
 - The CSP is `script-src 'self' 'unsafe-inline' + CDNs`.
 - There is no ESLint or TypeScript config, and no `typescript` in `node_modules`. The root `devDependencies` are playwright and the 3 vendored libraries. The server must stay dependency-free; the root may add dev dependencies.
@@ -182,7 +182,7 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
       from events must cope with nested change sets and with `Store.batch` placing records before it stores them.
     - (Folded in the prerequisites' step 6, below.) The sync snapshot (`syncLiveState` → `wsFullState`) is still wrapped by wave9-pages (flush pages first) and
       wave5-big (isolated workspaces); `Store.snapshot({allWorkspaces})` has to keep both behaviours.
-  - **Done (after 1.7).** js/store.js holds the canonical maps of every workspace's tasks, projects and pages;
+  - **Done (after 1.7).** js/core/store.js holds the canonical maps of every workspace's tasks, projects and pages;
     `S.tasks` / `S.projects` / `S.pages` are accessors (`Store.expose(S)`) for `Store.view(coll)`. Without a filter the
     view *is* the canonical map (one workspace: no copy, no cost). With `Store.setView(filter)` (org-extra: the open
     workspace, set again on a switch and after any settings write or replaced settings object) the view is an object
@@ -203,7 +203,7 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
       claude.ai db's `keepLocal` / echo checks see every workspace without `toJSON`. Recovery snapshots, the import undo
       snapshot and platform.js's fallback snapshot copy `Store.snapshot()` / `Store.all()`.
     - Patterns that relied on hidden records being *own* properties were moved to the canonical map: core.js
-      `ownRecords` (any view → `Store.collOf` → canonical), `migrateIfNeeded`, js/appflowy-pages.js and js/wave9-pages.js
+      `ownRecords` (any view → `Store.collOf` → canonical), `migrateIfNeeded`, js/notes/pages.js and js/notes/pages-store.js
       (pages are edited in `Store.all("pages")` and flushed; `put` places through `Store.place`), org-extra `wsCounts` /
       `moveToWs` / workspace delete / `wsCarryOver`. `propertyIsEnumerable(S.projects, id)` (appflowy-pages) keeps its
       meaning (visible). Tests that read every workspace through `JSON.stringify(S.tasks)` now use `Store.snapshot()` /
@@ -232,7 +232,7 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
     per-key JSON the Store keeps; the settings object's own `toJSON` applies; a replace is a new baseline). No consumer in
     this commit. Cost: one `JSON.stringify` per top-level key per settings write (storage serialises the whole object on
     every write already).
-  - **(c) done: settingsMeta stamps edit times (a deliberate sync-format change).** js/sync.js `recordSettingsEdits`
+  - **(c) done: settingsMeta stamps edit times (a deliberate sync-format change).** js/sync/sync.js `recordSettingsEdits`
     (a Store listener, OBSERVE) writes the time of each settings op that changed a synced key (`op.keys`; not `remote`
     or `load` writes) to device meta `settingsEdits` (per isolated workspace like `settingsTrack`). `buildSnapshotFrom`
     (lib/sync-merge.js) stamps a key whose hash changed with that edit time when it is known, newer than the key's
@@ -246,7 +246,7 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
     format) and settings-meta.smoke.js. `settingsTrack` hashes stay as the change detector: feeding them from events too
     would need every direct `S.settings.k = v` write to save first.
   - **Settings views done.** `settings.areas` holds every workspace's areas as a plain array (no managed array, `toJSON`
-    or `hiddenAreas`); `visibleAreas()` (js/core.js, `Store.visible("areas", a)`, the records' view filter) is the open
+    or `hiddenAreas`); `visibleAreas()` (js/core/core.js, `Store.visible("areas", a)`, the records' view filter) is the open
     workspace's view and replaced the reads in 16 files (lists, pickers, `areaById`, import name reuse); org-extra keeps
     stamping new areas with the open workspace and carries other workspaces' areas into a restored one-workspace list
     (a settings replace interceptor). wave5-big's own settings no longer compare settings objects: a settings replace op
@@ -284,7 +284,7 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
 **Phase 3: physical reorganisation (behaviour-neutral moves)**
 - **3.1 Pure libraries to `app/js/lib/` (M).**
   - Move `engine`, `recur`, `parse`, `importers`, `zip`, `wave7-lunar`, `sync`'s pure part split into `lib/sync-merge.js` (with `sync.js` keeping its runtime), and the pure parts of `wave11-search`, `wave9-pages` (PDF), `org-extra` (OrgX), `integrations-extra` (GX), `wave10-int` and `wave5-big` (W5B).
-  - Update `index.html`, about 45 test `require` paths, and `server/scripts/vendor.js`, which gains a `{from:"lib/engine.js", to:"engine.js"}` map so **the vendor output names and the server's requires do not change**. Re-vendor in the same PR.
+  - Update `index.html`, about 45 test `require` paths, and `server/scripts/vendor.js`, which gains a `{from:"lib/<module>.js", to:"<module>.js"}` map so **the vendor output names and the server's requires do not change**. Re-vendor in the same PR.
   - Keep the service worker's `importScripts` target as a classic file and update its template string in `build-web.js`.
 - **3.2 Split wave files into feature files, one wave per PR (M each, about 20 PRs).**
   - Each numbered section moves to `features/<feature>/<name>.js`, loaded **in the same slot** in `index.html` as the original wave file, so order semantics are unchanged.
@@ -292,7 +292,7 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
   - Hook objects are preserved by `const W = (window.W5U ||= {})` in each new file, so tests calling `W5U.x` are untouched.
   - Order: `wave5-ui`, `wave6-ui`, `wave7-ui`, `wave9-ui`, `wave10-ui` (UI fixes, least coupled), then the data waves, then `fixes-*`, `*-extra`, `mindwtr-gaps`, `parity`, `bench`.
   - Update the source-reading tests in the same PR (`redteam-client.smoke` reads `wave5-big`; `sw-cache.smoke` reads `wave10-int`).
-- **3.3 Core and UI files into `core/`, `ui/`, `sync/` (M).** Last, because `build-web.js`'s anchors (`js/core.js`, `js/storage.js`, `js/sync.js`, `js/trellis-sync-http.js`, `js/sync-selfhosted.js`, `js/platform.js`), `build-web.test.js` and `platform.smoke.js` hard-code them. Change the anchors to read from a `scripts/module-paths.json`.
+- **3.3 Core and UI files into `core/`, `ui/`, `sync/` (M).** Last, because `build-web.js`'s anchors (`js/core/core.js`, `js/core/storage.js`, `js/sync/sync.js`, `js/sync/trellis-sync-http.js`, `js/sync/sync-selfhosted.js`, `js/platform/platform.js`), `build-web.test.js` and `platform.smoke.js` hard-code them. Change the anchors to read from a `scripts/module-paths.json`.
 - **3.4 Path rewrite in docs and comments (S).** About 146 doc references and about 398 in-code comment references, done by a script with an old→new map. Also add a load-order test, `app/test/load-order.test.js`: it parses `index.html` and checks that every `@requires` is provided earlier.
 
 **Phase 4: typing (ongoing, S per file).** `@ts-check` on `core/store.js`, `core/hooks.js`, `lib/*` and `lib/sync-merge.js` first, then the core domain functions. Use JSDoc types from `globals.d.ts`. CI requires the checked set to stay clean.
@@ -330,17 +330,17 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
 ```
 
 - **Diffing despite in-place mutation.** Callers mutate `t` and then call `saveTask(t)`, so the store keeps the last committed JSON string per record (set lazily on first commit or at load). It computes `fields` only when a listener asks: CRDT and debugging need it; persistence and render do not. This generalises `W9P.flush`'s JSON diff for pages. Watch memory and time against `test/perf-budget.json` (10k tasks): string snapshots are cheap compared with the existing per-save JSON in `LocalStorageStorage`.
-  **Done.** js/store.js keeps one JSON string per record as last committed (put, delete, `Store.note`): set on a record's
+  **Done.** js/core/store.js keeps one JSON string per record as last committed (put, delete, `Store.note`): set on a record's
   first commit in the session, or at load for collections that ask (`Store.commitAtLoad`; pages, whose flush needs it —
   the same strings W9P's own cache held before, so memory is unchanged; tasks and projects stay lazy). A replace keeps
   the entries of records that stayed the same object. Record ops carry `prev` (the JSON before the commit, absent on a
   first commit) and a lazy, non-enumerable `fields` getter (keys whose JSON differs; every key without `prev`; `null`
   for a delete). `Store.committed(coll, id)`, `Store.committedIds(coll)`, `Store.dirty(coll, rec)`. W9P's `last` /
   `lastBody` cache, its page-memory listener and `syncCache` are gone: `W9P.save(page)` (block stamps against the
-  committed body, then `Store.put`) and `W9P.remove(id)` (`Store.delete`) are the page writes; js/appflowy-pages.js
+  committed body, then `Store.put`) and `W9P.remove(id)` (`Store.delete`) are the page writes; js/notes/pages.js
   writes each page it changes (the page, trashed / restored children, re-ordered siblings, moved descendants) through
   them and purges with `W9P.remove` instead of deleting from `Store.all("pages")`; `W9P.flush()` remains as the safety
-  net for pages other modules edit in place (Store.dirty). js/redteam-client.js's re-baseline wrapper on
+  net for pages other modules edit in place (Store.dirty). js/security/client-hardening.js's re-baseline wrapper on
   `migrateIfNeeded` went with `syncCache`. Cost: one `JSON.stringify` per committed record (storage backends already
   serialise each write).
 - **Listener priorities, fixed:**
@@ -368,7 +368,7 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   - Canonical all-workspace state, with no non-enumerable or `toJSON` tricks.
   - Settings key-level events.
   - Collision-safe ids: `core/ids.js` with 16 random characters and the old format still accepted.
-    **Done** as `js/ids.js` (`TrellisIds`, loaded before store.js): `newId()` = 16 characters from
+    **Done** as `js/core/ids.js` (`TrellisIds`, loaded before store.js): `newId()` = 16 characters from
     `crypto.getRandomValues` (a letter, then `[0-9a-z]`); nothing parses ids, so every older format stays valid
     (app/test/ids.test.js).
   - The pure merge kept in `lib/`.
@@ -381,9 +381,9 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
     listener: the carry happens when a sync is *asked for* (also when it joins a sync in flight), which no Store event
     marks. wave10-data's and wave5-big's own `syncNow` wrappers (sync statistics, sandbox refusal) are not snapshot
     concerns and stay for phase 2.6. Ratchet: overrides 182 → 179, wrapGlobal 39 → 37.
-    **Done** as `app/lib/sync-merge.js` (`TrellisSyncMerge`, a classic script loaded right before js/sync.js and a
+    **Done** as `app/lib/sync-merge.js` (`TrellisSyncMerge`, a classic script loaded right before js/sync/sync.js and a
     CommonJS module): `buildSnapshotFrom`, `trackAfterApply`, `mergeSnapshots`, `planApply`, `diffStats`, the record and
-    page block merge and the clamps moved verbatim; js/sync.js re-exports them (the `TrellisSync` API is unchanged) and
+    page block merge and the clamps moved verbatim; js/sync/sync.js re-exports them (the `TrellisSync` API is unchanged) and
     keeps parsing, encryption, transports, providers and the runtime. The server vendors it as `vendor/sync-merge.js`
     (`server/scripts/vendor.js` takes `{from, to}` entries) instead of the whole `sync.js`; `server/src/merge.js` keeps its
     server-only wrapper (stats shape, clamp counting, `upToDate`) and the independent fallback merge, which its tests
@@ -413,13 +413,13 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   (`TrellisHLC`, pure, classic script + CommonJS, `@ts-check`): 9 base-36 characters of milliseconds + 4 of counter +
   1-16 of node id, so string order is time order; `deviceNode(meta)` keeps the node id in device meta `hlcNode`;
   `recv()` never adopts a time more than `MAX_SKEW` (= `SKEW_MS`, the clampFuture limit) ahead; app/test/hlc.test.js.
-  **Per-field clocks done (CRDT step 1, item 3):** js/crdt.js (`TrellisCrdt`, loaded after js/sync.js and lib/hlc.js)
+  **Per-field clocks done (CRDT step 1, item 3):** js/sync/crdt.js (`TrellisCrdt`, loaded after js/sync/sync.js and lib/hlc.js)
   stamps `rec._clk = {field: hlc, "@": updatedAt}` at `Store.PRIO.CRDT` for local record puts (never `remote` / `load` /
   `migrate` / `restore`), then `Store.recommit`; `TrellisSyncMerge.pickRecord` merges two live copies with current clocks
   per field and falls back to `pick` / `pickPage` exactly otherwise (a copy whose `"@"` ≠ `updatedAt` is stale: an older
   client edited it); deletes and tombstones keep their rules (`deletedAt` is whole-record); `cleanClk` in `clampFuture`
   drops malformed / oversized `_clk` and clamps future HLCs, the server's `validateSnapshot` refuses malformed `_clk`;
-  js/rtc-safe.js `cleanData` skips `_clk`. Default on (device meta `crdt.clocks: false` turns stamping off). Rules and
+  js/security/secrets-and-allowlists.js `cleanData` skips `_clk`. Default on (device meta `crdt.clocks: false` turns stamping off). Rules and
   compatibility: CONTRACT.md "Per-field clocks". **Tests done (item 5):** app/test/crdt-converge.test.js (seeded
   property test: 3 devices + the server merge, old-format devices on the frozen pre-CRDT merge, server / client-side /
   file sync, in-flight edits, clock skew: identical state everywhere, no lost edit on records only clocked devices wrote;
@@ -431,7 +431,7 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   `relations` are single registers, and `notes` / page bodies keep the block-id merge as their interim text merge.
   (4) Direct `S.settings.k = v` writes without a save still exist (step 1.7 note), so settings stamping keeps the hash
   fallback, and settings stay one object whose list keys merge per item. (5) The op log needs its IndexedDB store
-  (schema v3) and claude.ai db collection; storage.js is unchanged. **Done (CRDT step 1, item 4):** js/crdt.js appends
+  (schema v3) and claude.ai db collection; storage.js is unchanged. **Done (CRDT step 1, item 4):** js/sync/crdt.js appends
   every stamped change set (and local purges) as `{id: hlc, at, node, ops}`; `TrellisCrdt.oplog` = `read()`, `mark()`,
   `compact(mark)`, `stats()`; `syncNow` compacts up to the mark it took after building its snapshot once the sync
   succeeded; bounded at 1,000 entries / 500,000 characters (`oplogTrunc` names the newest dropped HLC). Storage:

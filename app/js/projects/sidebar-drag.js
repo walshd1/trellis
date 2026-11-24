@@ -35,7 +35,7 @@
   document.addEventListener("dragover", e => {
     if (!sdrag) return; const el = e.target.closest && e.target.closest("#side [data-proj-drag]"); clearSide();
     if (!el || el.dataset.projDrag === sdrag) return;
-    const z = sideZone(el, e); if (z === "in") { el.classList.add("w6u-sd-in"); return; } // ui-project.js shows its outline and nests on drop
+    const z = sideZone(el, e); if (z === "in") { el.classList.add("w6u-sd-in"); return; } // js/projects/project-pages.js shows its outline and nests on drop
     e.preventDefault(); e.stopImmediatePropagation(); el.classList.add(z === "before" ? "w6u-sd-before" : "w6u-sd-after");
     try { e.dataTransfer.dropEffect = "move"; } catch (err) {}
   }, true);
@@ -53,7 +53,7 @@
     const q = $1("#qa"); if (!q) return;
     const full = q.dataset.w6uPh && (q.placeholder === q.dataset.w6uShort) ? q.dataset.w6uPh : q.placeholder; if (!full) return;
     // wide windows keep the full text: decide before reading layout (clientWidth / getComputedStyle force a layout of the whole page)
-    if (window.innerWidth > 600) { if (q.placeholder !== full) q.placeholder = full; return; } // wave 11 (js/wave11-perf.js)
+    if (window.innerWidth > 600) { if (q.placeholder !== full) q.placeholder = full; return; } // wave 11 (js/core/render-perf.js)
     if (!q.clientWidth) return;
     const cs = getComputedStyle(q); phCanvas = phCanvas || document.createElement("canvas"); const c = phCanvas.getContext("2d"); c.font = cs.fontSize + " " + cs.fontFamily;
     const room = q.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - 4;

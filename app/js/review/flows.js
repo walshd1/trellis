@@ -918,7 +918,7 @@ ${text.slice(0, 6000)}`;
   window.SETTINGS_CATEGORY_OF = SEC_CAT;
   const catOf = id => SETTINGS_CATS.some(c => c[0] === SEC_CAT[id]) ? SEC_CAT[id] : "general";
   const isSettingsRoute = () => /^settings(\/|$)/.test(S.route || "") && !S.search;
-  const CAT_ALIAS = { import: "data", export: "data", backup: "data" }; // #settings/import etc. (js/io-extra.js) open Data
+  const CAT_ALIAS = { import: "data", export: "data", backup: "data" }; // #settings/import etc. (js/io/import-ui.js) open Data
   const routeCat = () => { const c0 = String(S.route || "").split("/")[1]; const c = CAT_ALIAS[c0] || c0; return SETTINGS_CATS.some(x => x[0] === c) ? c : null; };
   ROUTES.push(route => /^settings(\/|$)/.test(route) ? { kind: "settings", title: L("settings.title"), sub: L("settings.sub"), noQuickAdd: true, headKey: route } : null);
   const QA_EX = {
@@ -928,7 +928,7 @@ ${text.slice(0, 6000)}`;
     todoist: "Call Ana friday 3pm @work #Launch p2",
     ticktick: "Call Ana friday 3pm-4pm #work ~Launch !high", // js/tasks/todoist-ticktick-extras.js
   };
-  const qaEx = m => (typeof W9A !== "undefined" && W9A.qaExample ? W9A.qaExample(QA_EX[m]) : QA_EX[m]); // localised example title (js/wave9-ai.js)
+  const qaEx = m => (typeof W9A !== "undefined" && W9A.qaExample ? W9A.qaExample(QA_EX[m]) : QA_EX[m]); // localised example title (js/i18n/leftovers.js)
   const fileBtn = (doName, label, accept, multi) => `<label class="btn" style="cursor:pointer">${ic("note")}${label}<input type="file" hidden accept="${accept}" ${multi ? "multiple" : ""} data-act-change="fl-change" data-do="${doName}"></label>`;
   /** HTML of the settings sections in one category (all categories when `only` is empty), in display order. */
   function settingsSections(only) {
@@ -1044,7 +1044,7 @@ ${text.slice(0, 6000)}`;
     else if (ty === "numnull") v = el.value === "" ? null : Number(el.value);
     else if (ty === "strnull") v = el.value || null;
     else v = el.value;
-    // Mindwtr: turning on (or shortening) archive retention asks first, listing what would be deleted (js/mindwtr-gaps.js).
+    // Mindwtr: turning on (or shortening) archive retention asks first, listing what would be deleted (js/io/recovery-snapshots.js).
     if (k === "archiveRetentionDays" && typeof confirmRetention === "function" && confirmRetention(v)) { refreshPage(); return; }
     setK(k, v);
     if (k === "quickAddMode") S.settings.quickAddModeChosen = true; // an explicit choice is never migrated (core.js migrateQuickAddMode)
@@ -1066,13 +1066,13 @@ ${text.slice(0, 6000)}`;
 
   /* ---------- data: export / restore ---------- */
   const spx = d => (typeof TrellisSpaces === "object" ? TrellisSpaces.forExport(d) : d); // shared spaces only when chosen (js/spaces/spaces.js)
-  const exportObj = () => { const d = spx(allWorkspacesData()); return { version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }; }; // every workspace (js/org-extra.js)
+  const exportObj = () => { const d = spx(allWorkspacesData()); return { version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }; }; // every workspace (js/projects/workspaces.js)
   function deliver(filename, data, type) {
     if (CAP.downloads && CAP.downloads.save) {
       Promise.resolve(CAP.downloads.save({ filename, data, mimeType: type })).then(() => toast(I7("t.Saved", "Saved {filename}", { filename: filename })), () => toast("The file wasn't saved."));
       return;
     }
-    if (!(window.claude && window.claude.use)) { // plain browser, PWA, apps, file://: download like the other exports (js/io-extra.js)
+    if (!(window.claude && window.claude.use)) { // plain browser, PWA, apps, file://: download like the other exports (js/io/import-ui.js)
       try {
         const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = filename; document.body.appendChild(a); a.click();
         setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
@@ -1139,7 +1139,7 @@ ${text.slice(0, 6000)}`;
     FL.snapshot = clone(Store.snapshot()); // every workspace (js/core/store.js)
     const settings = Object.assign(defaultSettings(), d.settings || clone(S.settings));
     if (Array.isArray(d.areas)) settings.areas = d.areas.filter(a => !a.deletedAt);
-    // Document pages (js/wave9-pages.js) live in S.pages; backups carry them as settings.pages. Replace must put the
+    // Document pages (js/notes/pages-store.js) live in S.pages; backups carry them as settings.pages. Replace must put the
     // backup's pages back exactly — the one-time migration would keep newer local copies and skip purged pages.
     const bPages = settings.pages && typeof settings.pages === "object" && window.W9P && W9P.replacePages ? clone(settings.pages) : null;
     if (bPages) settings.pages = {};

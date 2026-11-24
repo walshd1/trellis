@@ -3,7 +3,7 @@
  * The whole board, the selected frame or the selection as PNG (the standalone SVG drawn on a canvas at 2×), SVG (R.toSvg:
  * colours resolved; R.svgSafe: no scripts, no foreignObject, no event attributes, no href except data: pictures) or PDF
  * (TrellisEdgeless.pdf: one page per frame, or one page for the board / selection, each a JPEG with its title as text;
- * js/wave9-pages.js's PDF writer only sets text, so frames are rasterised). */
+ * js/io/pdf-writer.js's PDF writer only sets text, so frames are rasterised). */
 "use strict";
 (() => {
   const R = Edgeless._, M = R.M, IT = R.IT;

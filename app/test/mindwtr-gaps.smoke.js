@@ -1,4 +1,4 @@
-/* Mindwtr gap closers (js/mindwtr-gaps.js, js/io/zip.js and related call sites). Test ids MG-xx are cited in
+/* Mindwtr gap closers (mindwtr-gaps.js (now js/io/recovery-snapshots.js, js/projects/project-menu.js, js/views/view-options.js), js/io/zip.js and related call sites). Test ids MG-xx are cited in
    docs/benchmarks/FULL-MINDWTR.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/mindwtr-gaps.smoke.js */
 "use strict";
 const { chromium } = require("playwright");

@@ -4,7 +4,7 @@
    Modes and defaults follow Super Productivity's focus mode (MIT, © Johannes Millan; behaviour only):
    Pomodoro 25/5 with a 15 min long break every 4 sessions (optional overtime), Flowtime (open-ended
    stopwatch, optional break of 20% of the worked time or rule ranges), Countdown (custom minutes,
-   remembered). A work phase starts time tracking on the linked task (ui-sp.js); breaks pause it when
+   remembered). A work phase starts time tracking on the linked task (js/tasks/time-tracking.js); breaks pause it when
    "Pause tracking during breaks" is on. Completed sessions go to S.settings.metrics[day].focusSessions. */
 const POMO = { kind: "pomodoro", mode: "work", running: false, endsAt: 0, remaining: null, startedAt: 0, cycle: 0, over: false, workedMin: 0, brkLen: null };
 let wakeLock = null;

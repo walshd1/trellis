@@ -25,7 +25,7 @@
     } catch (e) { toast(IT("notSaved", "The file wasn't saved.")); }
   }
   W.deliver = deliver; // other parts save files the same way (e.g. js/objects/objects-ui.js: an uploaded file of a Files property)
-  // Exports cover every workspace (js/org-extra.js) unless "Only the open workspace" is ticked (per device).
+  // Exports cover every workspace (js/projects/workspaces.js) unless "Only the open workspace" is ticked (per device).
   const wsOnly = () => typeof lpGet === "function" && lpGet("ioExpWsOnly", false) === true && typeof OrgWs !== "undefined" && OrgWs.multi();
   const everyWs = () => (typeof allWorkspacesData === "function" ? allWorkspacesData() : { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings });
   const spx = d => (typeof TrellisSpaces === "object" ? TrellisSpaces.forExport(d) : d); // shared spaces only when chosen (js/spaces/spaces.js)
@@ -63,7 +63,7 @@
     const now = new Date(); const o = Object.assign({ now }, opts || {});
     if (!files.length) return { error: IT("noFiles", "No readable files were found.") };
     if (kind === "obsidian") { const v = vaultOf(files); return IOX.obsidian(v.files, Object.assign({ vault: v.vault }, o)); }
-    if (kind === "outlook") return IOX.outlookTasksCSV(files[0].text, Object.assign({ fileName: files[0].name, legacy: files[0].legacy }, o)); // js/wave13-cal-more.js
+    if (kind === "outlook") return IOX.outlookTasksCSV(files[0].text, Object.assign({ fileName: files[0].name, legacy: files[0].legacy }, o)); // js/io/outlook-tasks.js
     if (kind === "taskpaper") return IOX.taskpaper(files.map(f => f.text).join("\n"), o);
     if (kind === "reminders") {
       const icsF = files.filter(f => /\.ics$/i.test(f.name) || /BEGIN:VCALENDAR/.test(f.text.slice(0, 200)));
@@ -134,11 +134,11 @@
      yielding to the page in between, with progress and cancel (a cancelled import is undone: nothing half-applied stays).
      Every write still goes through Store.put, so the interceptors (roleGuard in a space, before-hooks) see each record. */
   /* Red team R12-01: the workspace an import goes to is the one open when it starts (rec.ws). Every record it creates is
-     filed there (the interceptor below, between js/org-extra.js's stamp and js/spaces/spaces.js's roleGuard, so a space's role
+     filed there (the interceptor below, between js/projects/workspaces.js's stamp and js/spaces/spaces.js's roleGuard, so a space's role
      still decides), the open workspace can't change while it applies (OrgWs.hold), and its journal action lives in that
      workspace's journal. R12-02: rec.wrote keeps each record as the import last wrote it (the slices' change sets), so an
      undo puts back only what is still as the import left it. */
-  const DEFWS = () => "default"; // OrgX.DEFAULT_WS (js/org-extra.js)
+  const DEFWS = () => "default"; // OrgX.DEFAULT_WS (js/projects/workspaces.js)
   const openWs = () => { try { return String((window.OrgWs && OrgWs.active && OrgWs.active()) || DEFWS()); } catch (e) { return DEFWS(); } };
   const wsOfRec = r => { try { return String(window.OrgWs && OrgWs.of ? OrgWs.of(r) : (r && r.workspaceId) || DEFWS()); } catch (e) { return DEFWS(); } };
   let homing = null, slicing = null; // homing: the running import's workspace; slicing: the record of the slice being applied
@@ -438,7 +438,7 @@
   }
   W.undoneMsg = undoneMsg;
   W.applyPlan = applyPlan; W.applyPlanAsync = applyPlanAsync; W.undoImport = undoImport; W.undoImportAsync = undoImportAsync; W.parseKind = parseKind;
-  W.preview = () => preview(); // js/wave5-big.js: sign-in importers (Trello, Microsoft To Do) reuse the preview
+  W.preview = () => preview(); // js/io/sign-in-import.js: sign-in importers (Trello, Microsoft To Do) reuse the preview
 
   /* ---------- importers: preview modal ---------- */
   function preview() {

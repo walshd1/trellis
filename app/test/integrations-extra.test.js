@@ -1,5 +1,5 @@
 "use strict";
-/* node test/integrations-extra.test.js — pure part of js/integrations-extra.js (GX). Test ids GX-Uxx.
+/* node test/integrations-extra.test.js — pure part of js/integrations/sources.js (GX). Test ids GX-Uxx.
    Two-way calendar sync runs against a fake Google Calendar connector built from the connector's tool schemas
    (test/fixtures/gcal-harness.js) and against a local fake Microsoft Graph; Dropbox / OneDrive file sync, OAuth PKCE,
    GitHub / GitLab issues and Microsoft To Do run against local fake HTTP servers. No real network. */

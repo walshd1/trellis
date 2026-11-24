@@ -118,7 +118,7 @@
   });
 
   /* ---------- 8. Row play button → Pomodoro focus session (Mindwtr) when the timer is in Pomodoro mode ---------- */
-  // Only when Settings → Time tracking → "Row play button starts" is "Pomodoro focus session" (S.settings.rowPlay, js/fixes-data.js);
+  // Only when Settings → Time tracking → "Row play button starts" is "Pomodoro focus session" (S.settings.rowPlay, js/tasks/play-button.js);
   // the default is plain time tracking (Super Productivity), which keeps idle detection working.
   const rowPlayPomodoro = () => S.settings.rowPlay === "pomodoro" && typeof POMO !== "undefined" && typeof pomoStartFor === "function" && pomoCfg().enabled !== false && POMO.kind === "pomodoro";
   window.rowPlayPomodoro = rowPlayPomodoro;
@@ -292,7 +292,7 @@
     const el = e.target; if (!el || !el.id) return;
     if (el.id === "d-newstep") {
       const txt = e.clipboardData && e.clipboardData.getData("text/plain"); if (!txt || !/\n/.test(txt.trim())) return;
-      const t = S.tasks[S.openId]; if (!t) return; e.preventDefault(); e.stopImmediatePropagation(); // replaces ui-plan.js's paste handler and keeps [x] as checked
+      const t = S.tasks[S.openId]; if (!t) return; e.preventDefault(); e.stopImmediatePropagation(); // replaces js/tasks/planning.js's paste handler and keeps [x] as checked
       const before = clone(t.steps || []);
       const items = checklistLines(txt); t.steps = before.concat(items.map(x => ({ id: newId(), text: x.text, done: x.done }))); saveTask(t); renderDrawer();
       const n = $1("#d-newstep"); if (n) n.focus();

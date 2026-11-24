@@ -93,9 +93,9 @@
   }
   Object.assign(W, { flush, save, remove, migrate, migrateIfNeeded, replacePages, mergePages });
   // hooks: settings writes (a sync or restore may bring settings.pages back), sync snapshots (stamp pending edits first), the sweep
-  // settings writes (js/core/store.js listener; registered after js/wave5-big.js's own-settings capture, so it runs after it)
+  // settings writes (js/core/store.js listener; registered after js/projects/workspace-isolation.js's own-settings capture, so it runs after it)
   Store.on("change", cs => { if (migrating || !cs.ops.some(op => op.coll === "settings" && !op.stored)) return; try { migrateIfNeeded(); } catch (e) { console.error(e); } }, Store.PRIO.OBSERVE);
-  Store.snapshotHook("before", () => { flush(); }, -10); // the sync snapshot writes pending page edits first (before js/org-extra.js normalises)
+  Store.snapshotHook("before", () => { flush(); }, -10); // the sync snapshot writes pending page edits first (before js/projects/workspaces.js normalises)
   if (typeof SWEEP_HOOKS !== "undefined") SWEEP_HOOKS.push(() => { migrateIfNeeded(); });
   // a deleted workspace's pages move to the default workspace (like its tasks)
   const wsFix = () => {

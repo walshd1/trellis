@@ -16,7 +16,7 @@
     try { if (typeof ACT.examples === "function") ACT.examples(); } catch (e) { console.error(e); }
     const extra = [["Sketch the garden plan", "next", ["home"]], ["Reply to the venue about dates", "waiting", []], ["Renew the passport", "next", ["errands"]]];
     extra.forEach(([title, status, contexts]) => createTask({ title, status, contexts, tags: ["example"], assignee: status === "waiting" ? "Priya" : "" }));
-    try { if (typeof window.W6U_SB_FILL === "function") window.W6U_SB_FILL(); } catch (e) { console.error(e); } // wave 6: localised samples with checklists (js/wave6-ui.js)
+    try { if (typeof window.W6U_SB_FILL === "function") window.W6U_SB_FILL(); } catch (e) { console.error(e); } // wave 6: localised samples with checklists (js/core/sandbox-samples.js)
   }
   function enterSandbox() {
     if (W.sandbox) return;

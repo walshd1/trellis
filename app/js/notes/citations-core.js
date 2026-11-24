@@ -137,7 +137,7 @@ const W11Bib = (() => {
     if (m) return m[2].replace(/-/g, "–"); return loc.replace(/^(\d+)-(\d+)$/, "$1–$2");
   }
   /** Citation cluster → "(Ahrens 2017, 12; Luhmann 1981)" (Chicago) / "(Ahrens, 2017, p. 12; Luhmann, 1981)" (APA). Narrative: "Ahrens (2017)". */
-  /* More styles (wave 12, js/wave12-notes.js): EXT[id] = {label, numeric, cluster(items, lib, narrative, ctx), entry(it, ctx), bibliography(keys, lib)}
+  /* More styles (wave 12, js/notes/citation-styles.js): EXT[id] = {label, numeric, cluster(items, lib, narrative, ctx), entry(it, ctx), bibliography(keys, lib)}
      — CSL styles (built-in IEEE / Harvard, or loaded .csl files). ctx.order: the document's cited keys in order (numeric styles). */
   const EXT = {};
   function cluster(items, lib, style, narrative, ctx) {

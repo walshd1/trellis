@@ -39,7 +39,7 @@ const W13C = (() => {
   SETTINGS_CATEGORY_OF["w13c-look"] = "quickadd";
   /* 225: Dropbox files of other devices download the first time their task is opened */
   DRAWER_SECTIONS.push(t => ((t && t.attachments) || []).some(a => a && a.dbx) ? later("dbxDrawer", t) : "");
-  /* 29: offline Ramble without an AI provider (with one, js/wave9-ai.js adds its own button) */
+  /* 29: offline Ramble without an AI provider (with one, js/ai/ramble.js adds its own button) */
   AFTER.push(() => {
     const f = document.getElementById("qaForm"); const b = document.getElementById("w13cMic");
     const want = f && localStt() && lpGet("sttLocalReady", "") && !document.getElementById("w9aRambleBtn");

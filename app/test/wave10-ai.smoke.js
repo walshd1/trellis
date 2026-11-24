@@ -1,4 +1,4 @@
-/* Wave 10 builder C (js/wave10-ai.js plus one-line hooks in appflowy-ai.js and appflowy-editor.js).
+/* Wave 10 builder C (wave10-ai.js (now js/ai/chat.js, js/ai/voice-capture.js, js/io/pdf-unicode.js, js/notes/app-link-previews.js, js/tasks/template-gallery-categories.js) plus one-line hooks in js/ai/ai-writer.js and js/notes/editor.js).
    Test ids W10A-xx are cited in docs/benchmarks/FULL-*.md. Every model call is mocked (host `sample` capability or a routed
    fake endpoint). The PDF font is served from the system's DejaVu Sans when present (CDN requests are otherwise blocked).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave10-ai.smoke.js [id-regex] */

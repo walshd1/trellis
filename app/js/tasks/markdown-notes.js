@@ -38,7 +38,7 @@ const mdLibs = () => typeof window !== "undefined" && window.marked && typeof wi
 /* Raw HTML written into a note (or arriving by sync, import or an AI answer) gets no CSS and no zero-click remote loads
    besides images (WEB-R2-01 / SUP-R2-02): no <style>, no style / srcset / background / ping attributes, no popovers, and
    class names only from the editor's own vocabulary (text / highlight colours, task items, code languages), so the app's
-   own position:fixed classes can't be borrowed for an overlay. Media get preload="none" in the final pass (js/wave11-sec.js).
+   own position:fixed classes can't be borrowed for an overlay. Media get preload="none" in the final pass (js/security/sanitizer.js).
    id / name values get a "user-content-" prefix (WEB-R3-03), so a note can't take the id of one of the app's own elements. */
 const MD_PURIFY = { USE_PROFILES: { html: true }, ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true, FORBID_TAGS: ["style", "link", "meta", "base", "picture", "track"], FORBID_ATTR: ["style", "srcset", "background", "ping", "lowsrc", "dynsrc", "poster", "autoplay", "popover", "popovertarget", "popovertargetaction"] };
 const MD_CLASS = /^(afe-c-[a-z]+|afe-bg-[a-z]+|ux-task|task-list-item(-checkbox)?|contains-task-list|language-[\w+#.-]{1,40})$/;

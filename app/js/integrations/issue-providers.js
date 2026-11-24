@@ -25,7 +25,7 @@
     if (!r.ok) throw { status: r.status, message: r.status === 404 && !(j && j.error) ? IT("srvOld", "Your Trellis Sync server can't upload worklogs yet; update it.") : (j && j.error) || "HTTP " + r.status };
     return j;
   }
-  /** The source on the server (sent once with its token, like js/wave10-int.js serverRunner), then the worklog through it. */
+  /** The source on the server (sent once with its token, like js/integrations/tracker-sources.js serverRunner), then the worklog through it. */
   async function worklogViaServer(src, ref, day, seconds, comment) {
     const s = await syncServer();
     if (!s) throw { code: "needs_server", message: IT("wlNeedsServer", "{name} doesn't accept requests from a web page. Connect a Trellis Sync server (Settings → Sync) to upload worklogs through it, or use the Trellis desktop app.", { name: SERVER_ONLY[src.type] || src.type }) };
@@ -60,7 +60,7 @@
      5b. ISSUE PROVIDERS: CLICKUP, TRELLO, NEXTCLOUD DECK (js/integrations/issue-sources-more.js)
      ====================================================================== */
   /* These providers and Bugwarrior's trackers (lib/bw-sources.js, Taskwarrior row 203) load on first use: until then each
-     type is a stand-in in GX.SOURCES (GX: js/integrations-extra.js, a top-level const) with its label and fields, whose
+     type is a stand-in in GX.SOURCES (GX: js/integrations/sources.js, a top-level const) with its label and fields, whose
      fetch / close / reopen load both modules and hand over. "label|t(oken) b(ase) u(ser)|name for messages" */
   const LAZY = { clickup: "ClickUp tasks|t|ClickUp", trello: "Trello cards|t|Trello", deck: "Nextcloud Deck cards|tbu|Nextcloud Deck", youtrack: "YouTrack issues|tb|YouTrack", bugzilla: "Bugzilla bugs|tb|Bugzilla", pagure: "Pagure issues|t|Pagure", taiga: "Taiga items|t|Taiga", phabricator: "Phabricator tasks|tb|Phabricator", todoist: "Todoist tasks|t|Todoist", kanboard: "Kanboard tasks|tbu|Kanboard", shortcut: "Shortcut stories|t|Shortcut", trac: "Trac tickets|tbu|Trac" };
   const providers = GX.SOURCES ? Object.keys(LAZY).filter(k => !GX.SOURCES[k]) : [];
@@ -68,7 +68,7 @@
   const loadSources = () => srcP || (srcP = ["js/integrations/issue-sources-more.js", "lib/bw-sources.js"].reduce((pr, src) => pr.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { srcP = null; rej({ code: "no_network", message: src }); }; document.head.appendChild(s); })), Promise.resolve()).then(() => {
     providers.forEach(k => { if (GX.SOURCES[k] && GX.SOURCES[k].stub) delete GX.SOURCES[k]; });
     W12S.installSources(GX).concat(TrellisBwSources.installSources(GX)).forEach(k => { const d = GX.SOURCES[k]; d.bw = true; d.webName = LAZY[k].split("|")[2];
-      // like js/wave5-big.js / js/wave10-int.js: integrations that reach outside stay off in the sample-data sandbox
+      // like js/core/sandbox.js / js/integrations/tracker-sources.js: integrations that reach outside stay off in the sample-data sandbox
       ["fetch", "close", "reopen"].forEach(m => { const fn = d[m]; d[m] = function () { if (window.W5BUI && W5BUI.sandbox) return Promise.reject({ code: "sandbox", message: IT("sandbox", "Sync is off in the sandbox.") }); return fn.apply(this, arguments); }; }); });
     return GX.SOURCES;
   }));

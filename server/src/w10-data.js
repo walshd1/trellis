@@ -1,6 +1,6 @@
 "use strict";
 /**
- * Wave 10 data features of the sync server (prefix w10d; app side: app/js/wave10-data.js). Node built-ins only.
+ * Wave 10 data features of the sync server (prefix w10d; app side: app/js/sync/live-push.js, app/js/tasks/attachments-server.js). Node built-ins only.
  *
  *  1. Push channel (FULL-SUPERPROD SP-X05): GET /v1/events is a Server-Sent Events stream per namespace.
  *       event: hello     {device, presence:[…]}                    once, on connect

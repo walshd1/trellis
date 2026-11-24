@@ -48,7 +48,7 @@
     try { return await busy; } finally { busy = null; }
   }
   async function checkDue() {
-    if (typeof S === "undefined" || !S.ready || window.W5B_SANDBOX) return null; const c = bkCfg(); if (!c.on) return null; // no backups of the sandbox (js/wave5-big.js)
+    if (typeof S === "undefined" || !S.ready || window.W5B_SANDBOX) return null; const c = bkCfg(); if (!c.on) return null; // no backups of the sandbox (js/core/sandbox.js)
     const last = (lpOk && lpGet("ioBackupAt", 0)) || 0;
     if (!IOX.backupDue(last, c.every, Date.now())) return null;
     return runBackup("auto");

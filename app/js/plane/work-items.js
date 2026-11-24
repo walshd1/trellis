@@ -4,7 +4,7 @@
  *      stays the first name, so older clients still read and write one person; an edit an older client made to assignee is
  *      folded back in (assigneesOf). A task without the set gets it on its next local save (migration, Store interceptor).
  *   2. Reactions on the item itself (task.reactions {emoji: ["you"]}); comments are edited in place and rendered as Markdown
- *      (js/tasks/drawer.js, js/wave5-big.js).
+ *      (js/tasks/drawer.js, js/tasks/comments.js).
  *   3. Subscribe (task.subscribed; set when you create an item or are assigned to it) and a notifications inbox (route
  *      "inbox-notifications"): every change to a subscribed item, from this device or arriving by sync, with unread,
  *      snooze and archive. The inbox is kept per device (localStorage), since each device sees the changes arrive.

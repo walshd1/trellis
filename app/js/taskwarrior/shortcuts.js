@@ -2,12 +2,12 @@
  * use by js/taskwarrior/virtual-tags-and-timers.js (a bound key, the settings section); prefix tw4u, strings tw4.u.*.
  * Clean-room from taskwarrior-tui's documented behaviour (keys 1–9 run a user script on the selected task); no code read.
  *   - S.settings.userShortcuts = {slots: [{n, name, target}], scripts: [{id, name, modify, run}]} (synced, like keyMap).
- *   - A slot n (1–9) is the key action "usc.<n>" of the keyboard system (js/ui-extra.js UX.addKeyActions): its key is in
+ *   - A slot n (1–9) is the key action "usc.<n>" of the keyboard system (js/settings/key-rebinding.js UX.addKeyActions): its key is in
  *     settings.keyMap, Alt+<n> when that key is free (UX.conflicts), else none until the user records one; Settings →
  *     Keyboard → Customise shortcuts lists it with the usual conflict warnings, and recording a key there or here is the
  *     same thing.
  *   - target: "key:<action id>" (any rebindable key action: complete, star, My Day …), "plg:<plug-in>|<command>" (a plug-in
- *     command, js/wave7-data.js; it gets the selected task when it asked for the task menu), "cmd:<label>" (a command
+ *     command, js/integrations/plugin-commands.js; it gets the selected task when it asked for the task menu), "cmd:<label>" (a command
  *     palette entry by its label; for the entries that need an open task the selected task is opened first) or
  *     "script:<id>".
  *   - A script is built from what Trellis already has: `modify` is quick-add text (the user's quick-add syntax: tags,
@@ -23,7 +23,7 @@ globalThis.TW4U = (() => {
   const keyId = n => "usc." + n;
   const U = () => globalThis.UX || null;
   const W7 = () => globalThis.W7D || null;
-  const P = () => Plane; // ui-plane.js (a top-level const)
+  const P = () => Plane; // js/plane/plane.js (a top-level const)
   const refresh = () => { if (globalThis.refreshSettings) globalThis.refreshSettings(); };
   const slotName = s => s.name || labelOf(s.target) || T("unset", "Not set");
 
@@ -104,7 +104,7 @@ globalThis.TW4U = (() => {
   }
   function runSlot(n) { const s = cfg().slots.find(x => +x.n === +n); if (!s) return false; return run(s.target); }
 
-  /* ---------- keys: one key action per slot (js/ui-extra.js) ---------- */
+  /* ---------- keys: one key action per slot (js/settings/key-rebinding.js) ---------- */
   function register() {
     const u = U(); if (!u || !u.addKeyActions) return;
     u.addKeyActions(cfg().slots.map(s => [keyId(s.n), "User shortcut " + s.n, () => { runSlot(s.n); }, () => T("keyLabel", "User shortcut {n}: {name}", { n: s.n, name: slotName(cfg().slots.find(x => +x.n === +s.n) || s) })]), {});

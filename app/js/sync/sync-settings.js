@@ -7,7 +7,7 @@ const PX_MIC = '<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/>
 const pxIc = (svg, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>`;
 const pxRefresh = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
 
-/* ---------- connector helper (same error-code UX as integrations.js) ---------- */
+/* ---------- connector helper (same error-code UX as js/integrations/connectors.js) ---------- */
 async function pxCall(server, tool, args) {
   const m = typeof syncGetMcp === "function" ? await syncGetMcp() : null;
   if (!m) throw { code: "no_mcp" };

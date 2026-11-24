@@ -115,7 +115,7 @@ if (typeof module !== "undefined") module.exports = W5B;
     const settings = Object.assign({}, full.settings, { areas: (full.settings.areas || []).filter(keep) });
     if (sp) PREF_KEYS.forEach(k => { if (k in sp) settings[k] = sp[k]; else delete settings[k]; });
     return { tasks: pick(full.tasks, keep), projects: pick(full.projects, keep), pages: pick(full.pages, keep), settings };
-  }, 10); // after js/org-extra.js's settings copy
+  }, 10); // after js/projects/workspaces.js's settings copy
   let isoApplying = null;
   // records written while an isolated workspace's snapshot is applied belong to it (js/core/store.js interceptor, every put)
   Store.intercept(op => { const r = op.rec; if (isoApplying && r && op.kind === "put" && op.coll !== "settings" && r.workspaceId !== isoApplying) r.workspaceId = isoApplying; }, Store.PRIO.INTERCEPT);
@@ -149,7 +149,7 @@ if (typeof module !== "undefined") module.exports = W5B;
     return r;
   });
   // settings writes (js/core/store.js): re-enter the workspace's own settings when S.settings was replaced (interceptor, before
-  // js/org-extra.js normalises), and keep its own values after storage (listener, before js/wave9-pages.js's migration)
+  // js/projects/workspaces.js normalises), and keep its own values after storage (listener, before js/notes/pages-store.js's migration)
   Store.intercept(op => { if (op.coll === "settings" && op.kind !== "replace") ensureOwnObj(); }, Store.PRIO.INTERCEPT - 1);
   Store.on("change", cs => { if (cs.ops.some(op => op.coll === "settings" && !op.stored) && OWN.id && OWN.on) captureOwn(); }, Store.PRIO.OBSERVE);
   // Only the open workspace reminds when isolation is in use (Mindwtr: only the open workspace syncs and sends reminders).

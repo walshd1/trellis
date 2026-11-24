@@ -69,7 +69,7 @@ None: Things has no new row claim; the shared wave-11 live-upload fix (TickTick 
 
 - Round-8 security bug "webhook / Slack / Web Push targets not DNS-checked" — **fixed, confirmed**: with intranet.example.com resolving to 127.0.0.1 the webhook PATCH, Slack URL and push endpoint are refused (400), no request reaches the private listener (G8-ssrf-hooks now passes); literal private forms ([::ffff:127.0.0.1], 2130706433, 0x7f.0.0.1, 169.254.169.254, [::1], 10.x) are refused too (G9-ssrf-literals). server/src/w10-int.js now uses the resolve-and-pin fetcher on save and on every delivery.
 - Round-8 finding "a web device uploads its edits only on Sync now / after 30 s" — **fixed, confirmed** with the Trellis Sync server (G9-live-upload, G9-live-reopen; G8-live-upload now 1.6 s instead of 30 s).
-- Round-8 note "plain app loads js/i18n-extra.js (7 MB) on every start" — **fixed**: languages load on demand (i18n-extra.js is 31 KB; English only in the page). Side effect: this delay caused the calendar-subscription regression below.
+- Round-8 note "plain app loads js/i18n/languages.js (7 MB) on every start" — **fixed**: languages load on demand (i18n-extra.js is 31 KB; English only in the page). Side effect: this delay caused the calendar-subscription regression below.
 - Wave-11 security hardening checked against these tools' rows: Markdown notes, attachments (incl. 6 MB blob sync), plug-ins (OmniFocus), push reminders and import/export rows all still pass; no row lost core value, so none is marked Different by design.
 
 ## Prioritised remaining gaps

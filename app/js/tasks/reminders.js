@@ -32,7 +32,7 @@ function relLabel(r) {
   const m = Math.abs(r.offsetMin || 0); const unit = m % 1440 === 0 && m ? `${m / 1440} day${m === 1440 ? "" : "s"}` : m % 60 === 0 && m ? `${m / 60} hour${m === 60 ? "" : "s"}` : `${m} min`;
   return r.offsetMin === 0 ? `At ${r.anchor} time` : `${unit} ${r.offsetMin < 0 ? "before" : "after"} ${r.anchor === "due" ? "due" : r.anchor}`;
 }
-/** Live tasks of every workspace (js/org-extra.js): reminders and digests fire whichever workspace is open. */
+/** Live tasks of every workspace (js/projects/workspaces.js): reminders and digests fire whichever workspace is open. */
 const remTasks = () => (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)).filter(t => !t.deletedAt);
 function remindersChanged(t) { if (S.settings.gcal) calSync(t); scheduleRender(); }
 
@@ -95,7 +95,7 @@ function chime() {
   if (!S.settings.sound || !AC) return;
   try { const t0 = AC.currentTime; [[784, 0], [1175, 0.16], [1568, 0.32]].forEach(([f, dt]) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.22, t0 + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.7); o.connect(g); g.connect(AC.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.75); }); } catch (e) {}
 }
-/** taskId: clicking the notification opens the task (switching workspace if needed, js/org-extra.js wraps openDrawer). */
+/** taskId: clicking the notification opens the task (switching workspace if needed, js/integrations/plugins.js wraps openDrawer). */
 function sysNotify(title, body, taskId) { if (isLocked()) { title = "Trellis"; body = L("lock.notif"); taskId = null; } try { if (window.Notification && Notification.permission === "granted") { const n = new Notification(title, { body }); if (taskId) n.onclick = () => { try { window.focus(); } catch (e) {} if (S.tasks[taskId]) openDrawer(taskId); }; } } catch (e) {} }
 
 /* ---------- Google Calendar mirroring ---------- */

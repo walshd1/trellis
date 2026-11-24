@@ -1,5 +1,5 @@
 /* Wave 9 builder B unit tests (W9P-Uxx): page merge units and block-level merge (js/sync/sync.js), the pages collection in the
-   storage backends (js/core/storage.js) and the built-in PDF writer (js/wave9-pages.js). Run: node test/wave9-pages.test.js */
+   storage backends (js/core/storage.js) and the built-in PDF writer (js/io/pdf-writer.js). Run: node test/wave9-pages.test.js */
 "use strict";
 const assert = require("node:assert");
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); console.log("  ok - " + m); };

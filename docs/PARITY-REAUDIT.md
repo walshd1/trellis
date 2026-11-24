@@ -50,7 +50,7 @@ Smaller notes that don't change a status: on 277, Esc leaves focus on <body>. On
 
 ## Sync encryption, end to end (row 231)
 
-Scripts: `k-sync.js` (Node, the real `app/js/sync.js` and `trellis-sync-http.js`) and `k2-browser.js` (two browser contexts running the real app UI).
+Scripts: `k-sync.js` (Node, the real `app/js/sync/sync.js` and `trellis-sync-http.js`) and `k2-browser.js` (two browser contexts running the real app UI).
 
 **MemoryTransport, two devices (Node):**
 - **mem-ciphertext** — PASS — file keys=format,v,kdf,salt,iv,data kdf={"name":"PBKDF2","hash":"SHA-256","iterations":310000} contains plaintext=false

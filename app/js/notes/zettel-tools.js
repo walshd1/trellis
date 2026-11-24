@@ -245,7 +245,7 @@ const W12N = (() => {
   }
   W.footnotes = footnotes;
   ACT["w12n-fn"] = (el, e) => { if (e) { e.preventDefault(); e.stopPropagation(); } const doc = el.closest(".afp-doc"); const d = doc && $q(`p[data-fn-def="${CSS.escape(el.dataset.fn)}"]`, doc); if (d) { d.scrollIntoView({ block: "center" }); d.classList.remove("w12n-flash"); void d.offsetWidth; d.classList.add("w12n-flash"); } };
-  /** Results of a ```query block: notes matching the slip-box search language (js/wave11-search.js), else titles / text. */
+  /** Results of a ```query block: notes matching the slip-box search language (js/notes/search.js), else titles / text. */
   function queryHits(q) {
     q = String(q || "").trim(); if (!q) return [];
     if (zkOn()) { try { return ZK.search(q).slice(0, 50); } catch (e) { return []; } }

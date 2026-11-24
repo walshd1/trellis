@@ -55,7 +55,7 @@ const TASK_FIELDS = {
   percent: v => typeof v === "number" && v >= 0 && v <= 100,
   pushCount: v => Number.isInteger(v) && v >= 0, timeSpent: v => typeof v === "number" && v >= 0,
   order: v => typeof v === "number", focusOrder: v => typeof v === "number",
-  workspaceId: v => v === null || (typeof v === "string" && v.length <= 80), // app workspaces (js/org-extra.js); absent = default
+  workspaceId: v => v === null || (typeof v === "string" && v.length <= 80), // app workspaces (js/projects/workspaces.js); absent = default
 };
 /** Workspace filter (?workspace=): "default" (or "") matches records without workspaceId. */
 const inWorkspace = (r, ws) => ws === undefined || ((r.workspaceId || "default") === (ws || "default"));

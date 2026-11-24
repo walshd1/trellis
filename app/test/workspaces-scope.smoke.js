@@ -1,4 +1,4 @@
-/* Whole-dataset operations across workspaces (js/org-extra.js scope helpers; CONTRACT.md "Workspaces"). Test ids WS-Sxx.
+/* Whole-dataset operations across workspaces (js/projects/workspaces.js scope helpers; CONTRACT.md "Workspaces"). Test ids WS-Sxx.
    Backups, recovery snapshots and full exports hold every workspace and restore every workspace; reminders and
    notifications fire for every workspace and opening one switches; the lifecycle sweep and its hooks see every
    workspace; search / Ctrl+K are scoped with an "all workspaces" toggle; import dedupe looks at every workspace.
@@ -58,7 +58,7 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
     const csv = await ev(() => window.__saved[window.__saved.length - 1].data);
     ok(/Home chore/.test(csv) && /Write brief/.test(csv), "Mindwtr CSV export holds both workspaces");
     ok(await ev(() => taskNotesFiles().map(f => f.name).sort().join()) === "TaskNotes/Home chore.md,TaskNotes/Inbox at work.md,TaskNotes/Write brief.md", "TaskNotes export holds both workspaces");
-    // TaskPaper / HTML / Todoist ZIP (js/io-extra.js), and the per-workspace option
+    // TaskPaper / HTML / Todoist ZIP (js/io/export-formats.js), and the per-workspace option
     await ev(() => ACT["io-export-taskpaper"]()); let tp = await ev(() => IOXUI.saved[IOXUI.saved.length - 1].text);
     ok(/Home chore/.test(tp) && /Write brief/.test(tp) && /Garden:/.test(tp) && /Launch:/.test(tp), "TaskPaper export holds both workspaces");
     await ev(() => ACT["io-export-html"]()); const html = await ev(() => IOXUI.saved[IOXUI.saved.length - 1].text);

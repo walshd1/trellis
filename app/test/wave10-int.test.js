@@ -1,5 +1,5 @@
 /* Wave 10 integrations, pure parts (js/platform/web-push.js, js/integrations/tracker-sources.js and
-   js/integrations/plugin-packages.js; once js/wave10-int.js): service-worker push handlers, plug-in packages, catalogue
+   js/integrations/plugin-packages.js; once wave10-int.js): service-worker push handlers, plug-in packages, catalogue
    index, provider normalizers, and the service worker's importScripts path. Test ids W10I-Uxx. Run: node test/wave10-int.test.js */
 "use strict";
 const assert = require("node:assert/strict");

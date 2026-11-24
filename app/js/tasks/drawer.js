@@ -6,7 +6,7 @@ function openDrawer(id) { S.openId = id; $("#drawer").hidden = false; $("#scrim"
 function openTaskEdit(id) { const nm = S.ui.notesMode || (S.ui.notesMode = {}); if (nm[id] !== "rich") nm[id] = "edit"; openDrawer(id); setTimeout(() => { const x = $("#d-title"); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 0); }
 function closeDrawer() { const t = S.tasks[S.openId]; if (t && debTimers[t.id]) saveTask(t); S.openId = null; $("#drawer").hidden = true; $("#scrim").hidden = true; scheduleRender(); }
 /* Links: "Title | address" and [Title](address) keep that title; a bare web address is its own label and, with the page-title
-   lookup on (js/wave13-cal.js; per device, off = no request), takes the page's title while the label still reads the address. */
+   lookup on (js/io/outlook-tasks.js; per device, off = no request), takes the page's title while the label still reads the address. */
 function linkAdd(t, val) {
   const m = /^\[([^\]]+)\]\((\S+)\)$/.exec(val) || /^(.+?)\s*\|\s*(\S+)$/.exec(val), url = m ? m[2] : val, bare = !m && /^https?:\/\/\S+$/i.test(val), id = newId();
   t.links = (t.links || []).concat([{ id, title: m ? m[1].trim() : bare ? url : url.replace(/^https?:\/\//, "").slice(0, 80), url }]); saveTask(t); renderDrawer();
@@ -421,7 +421,7 @@ function copyText(text, msg) {
   try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(() => done(true), () => done(fallback())); return; } } catch (e) {}
   done(fallback());
 }
-/** In-app link that opens this task (see ui-interact.js for the #task-<id> route). */
+/** In-app link that opens this task (see js/tasks/interact.js for the #task-<id> route). */
 function taskLink(id) { let base = ""; try { base = String(location.href).split("#")[0]; } catch (e) {} return `${base}#task-${id}`; }
 /** Title, project, dates, notes and checklist as Markdown; empty parts are left out. */
 function taskDetailsText(t) {

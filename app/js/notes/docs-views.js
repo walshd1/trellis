@@ -66,7 +66,7 @@ const DocsViews = (() => {
       if (j >= 0 && !/^\s*(#{1,6}\s|```|>|\||!?\[\[(page|view):)/.test(lines[j])) { lines[j] = lines[j].replace(/\s*$/, "") + " " + tok; lines.splice(j + 1, li - j); return lines.join("\n"); }
       lines[li] = tok + " "; return lines.join("\n"); // nothing to join: a line of its own that reads as a mention
     }
-    // an embed is the live transclusion ![[Title]] (js/wave11-notes.js); a card is the mention alone on its line
+    // an embed is the live transclusion ![[Title]] (js/notes/wikilinks.js); a card is the mention alone on its line
     const lab = (/\|([^\]]*)\]\]$/.exec(tok) || [])[1]; const pm = /^\[\[page:([A-Za-z0-9_-]+)/.exec(tok); const title = lab || (pm && DX.page(pm[1]) ? DX.titleOf(DX.page(pm[1])) : "");
     const block = kind === "embed" && title ? "![[" + title.replace(/[\]|#^]/g, " ").trim() + "]]" : tok;
     if (alone) { lines[li] = block; return lines.join("\n"); }

@@ -66,7 +66,7 @@ t.tasks.completed=function(q){return c("tasks.completed",[q||{}])};t.tasks.archi
   const wrapPalette = () => { if (typeof window.openPalette !== "function" || window.openPalette.w7d) return; const o = window.openPalette; const f = function () { palSync(); return o.apply(this, arguments); }; f.w7d = true; window.openPalette = f; try { if (typeof openPalette !== "undefined") openPalette = f; } catch (e) {} }; // eslint-disable-line no-global-assign
   wrapPalette();
   if (ACT["palette"]) { const o = ACT["palette"]; ACT["palette"] = function () { palSync(); return o.apply(this, arguments); }; }
-  // task context menu (ui-interact.js → taskMenuExtrasHTML / runTaskMenuExtra, defined in ui-outline.js)
+  // task context menu (js/tasks/interact.js → taskMenuExtrasHTML / runTaskMenuExtra, defined in js/tasks/outline.js)
   if (typeof taskMenuExtrasHTML === "function") {
     const h0 = taskMenuExtrasHTML;
     taskMenuExtrasHTML = function (t, mb) { // eslint-disable-line no-global-assign

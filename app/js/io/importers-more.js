@@ -714,6 +714,6 @@ ul{list-style:none;padding-left:20px;margin:4px 0}ul.tasks{padding-left:0}li{mar
   /** Keep the newest `keep` items (by .at); returns {keep: [...newest first], drop: [...]}. */
   function rotate(list, keep) { const s = (list || []).slice().sort((a, b) => b.at - a.at); const k = Math.max(1, keep | 0 || 7); return { keep: s.slice(0, k), drop: s.slice(k) }; }
 
-  return { vikunja, trello, wekan, planka, msTodo, ics, remindersCSV, taskpaper, obsidian, detectJSON, toTaskPaper, toHTML, toTodoistCSV, ruleText, backupDue, rotate, EVERY_MS, htmlText, frontmatter, fnv, kit: { IMP, newPlan, projectNamed, task, finish, dateOf, fnv } }; // kit: js/wave13-cal-more.js (Outlook Tasks CSV)
+  return { vikunja, trello, wekan, planka, msTodo, ics, remindersCSV, taskpaper, obsidian, detectJSON, toTaskPaper, toHTML, toTodoistCSV, ruleText, backupDue, rotate, EVERY_MS, htmlText, frontmatter, fnv, kit: { IMP, newPlan, projectNamed, task, finish, dateOf, fnv } }; // kit: js/io/outlook-tasks.js (Outlook Tasks CSV)
 })();
 if (typeof module !== "undefined") module.exports = IOX;

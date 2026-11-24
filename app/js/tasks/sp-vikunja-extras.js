@@ -587,7 +587,7 @@
   window.spvFilterSuggest = acSuggest;
 
   /* ======================================================================
-     7c. Filter-based Kanban buckets (call sites in ui-project.js: kbFilterGroups, kbBucketMenuExtra, kanbanMove)
+     7c. Filter-based Kanban buckets (call sites in js/projects/project-pages.js: kbFilterGroups, kbBucketMenuExtra, kanbanMove)
      ====================================================================== */
   window.kbFilterGroups = (R, v, tasks, compile) => {
     const g = {};
@@ -660,7 +660,7 @@
   }, true);
 
   /* ======================================================================
-     7d. Scoped search in the Ctrl+K palette (call site in ui-plane.js palFilter)
+     7d. Scoped search in the Ctrl+K palette (call site in js/plane/plane.js palFilter)
      ====================================================================== */
   const SCOPES = {
     vikunja: { "+": "project", "*": "label", "@": "person", "!": "prio" },

@@ -17,7 +17,7 @@
         sync, and the server sends nothing when an upload changed no data. Encrypted data can't be compared on the
         server: those nudges are skipped right after this device's own sync and at most every 30 s after a nudge brought
         nothing new. If the stream can't be opened (older server, no server, the claude.ai artifact, offline) the polling
-        of js/wave9-data.js §10 carries on; the stream retries with back-off and when the page becomes visible.
+        of js/tasks/tracking-presence-sooner.js §10 carries on; the stream retries with back-off and when the page becomes visible.
      ====================================================================== */
   const P = W.push;
   const syncProvider = () => { try { return (META().get("sync", {}) || {}).provider || ""; } catch (e) { return ""; } };

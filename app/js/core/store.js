@@ -333,7 +333,7 @@ const Store = (() => {
   }
   /* Settings ops carry `keys` the same way (refactor step 1.6): the top-level keys whose JSON differs from the settings as
      last committed (written, or loaded / replaced). The Store keeps one JSON string per top-level key, taken from what is
-     stored (a settings object's own toJSON applies: js/wave5-big.js writes the shared values); `keys` is a lazy getter
+     stored (a settings object's own toJSON applies: js/projects/workspace-isolation.js writes the shared values); `keys` is a lazy getter
      (every key on the first write when nothing was loaded). A replace op has no keys: it starts a new baseline. */
   /** @type {Map<string, string> | null} */
   let settingsCommitted = null;
@@ -407,8 +407,8 @@ const Store = (() => {
   /**
    * The records and the settings as plain objects (shallow copies of the maps). allWorkspaces (default true): every
    * workspace's records (the canonical maps), else the current views. sync: the snapshot a sync uploads
-   * (js/sync/sync.js syncLiveState): the "before" hooks run first (js/wave9-pages.js writes pages edited in place, js/org-extra.js
-   * normalises), then each "shape" hook may return a replacement (js/org-extra.js copies the settings, js/wave5-big.js keeps
+   * (js/sync/sync.js syncLiveState): the "before" hooks run first (js/notes/pages-store.js writes pages edited in place, js/projects/workspaces.js
+   * normalises), then each "shape" hook may return a replacement (js/projects/workspaces.js copies the settings, js/projects/workspace-isolation.js keeps
    * an isolated workspace apart), lowest priority first, then registration order.
    * @param {{allWorkspaces?: boolean, sync?: boolean}} [opts]
    */

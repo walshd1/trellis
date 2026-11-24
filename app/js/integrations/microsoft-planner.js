@@ -8,7 +8,7 @@
 
   /* ======================================================================
      9. MICROSOFT PLANNER (MS To Do 48 / 11)
-        Imported Planner tasks show "plan · bucket" (ext.ref.plan / ext.ref.bucket, js/integrations-extra.js).
+        Imported Planner tasks show "plan · bucket" (ext.ref.plan / ext.ref.bucket, js/integrations/sources.js).
         "Assigned to me" (route assigned): open Planner tasks assigned to the signed-in user, plus tasks whose person is
         your own name (settings.myName). With a default plan, unassigned plan tasks import only when the source opts in.
      ====================================================================== */

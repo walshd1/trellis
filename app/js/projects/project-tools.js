@@ -3,7 +3,7 @@
  *   129 Deleting a project: one chooser behind every delete entry (project menu, Projects list ⋯ / right-click, sidebar menu
  *       and Delete key, History) — keep its tasks without a project, or move them to Trash too. Setting
  *       S.settings.projectDeleteTasks "ask" | "keep" | "trash" (synced, gtd group; unset = ask). A project without live
- *       tasks never asks. Restoring the project takes its detached tasks back (js/mindwtr-gaps.js, prevProjectId).
+ *       tasks never asks. Restoring the project takes its detached tasks back (js/projects/project-menu.js, prevProjectId).
  *   119 Columns layout of a project's List view (per device: lpGet("pjColumns")[pid]). Cards move between columns through
  *       the list view's own drag and drop (js/projects/project-pages.js .pj-list / .pj-sec-list / data-drag-task → listReorder);
  *       headers reorder sections (sectionsReorder); Alt+←/→ moves a focused card; Shift+wheel or the middle button pans.

@@ -131,7 +131,7 @@
     const p = S.projects[m.pid]; if (!p) return "";
     const v = activeView(p);
     let h = p.status === "archived" ? `<div class="banner pj-banner">${ic("archive")}<span>${p.completedAt ? "This project is completed" : p.cancelled ? "This project is cancelled" : "This project is archived"} and read-only.</span>${p.completedAt || p.cancelled ? `<button class="btn sm" data-act="pj-reactivate">Reactivate</button>` : `<button class="btn sm" data-act="pj-unarchive">Unarchive</button>`}</div>` : "";
-    HEAD_EXTRAS.forEach(f => { try { h += f(p) || ""; } catch (e) { console.error(e); } }); // e.g. js/plane-r2.js: the project's latest status update
+    HEAD_EXTRAS.forEach(f => { try { h += f(p) || ""; } catch (e) { console.error(e); } }); // e.g. js/plane/required-and-updates.js: the project's latest status update
     return h + projectViewHTML(Object.assign({ kind: "project" }, p), v, ownerTasks("project", p));
   };
   const HEAD_EXTRAS = [];
@@ -247,7 +247,7 @@
     chips.push(`<span class="chip">${esc(I7("openPct", "{open} open · {pct}% done", { open, pct }))}</span>`);
     projTags(p).forEach(l => chips.push(`<button class="chip btnchip pj-tagchip" data-act="pj-tag-filter" data-v="${esc(l)}" style="color:${esc(tagColor(l))}" title="${esc(PT("projects.showTagged", "Show projects tagged #{tag}", { tag: l }))}">#${esc(l)}</button>`));
     if (p.status === "active" && !Engine.projectHasNextAction(p, all())) chips.push(`<span class="chip warnchip" title="Add a next action so this project keeps moving">${ic("next")}No next action</span>`);
-    if (typeof projectReviewChipHTML === "function") chips.push(projectReviewChipHTML(p, ro)); // ui-outline.js: review interval + Mark reviewed
+    if (typeof projectReviewChipHTML === "function") chips.push(projectReviewChipHTML(p, ro)); // js/tasks/outline.js: review interval + Mark reviewed
     else if (p.reviewAt) chips.push(`<span class="chip ${dateOf(p.reviewAt) <= T ? "warnchip" : ""}">${ic("review")}Review ${esc(fmtDate(p.reviewAt))}</span>`);
     if (p.due) chips.push(`<span class="chip ${dateOf(p.due) < T && !ro ? "warnchip" : ""}">${ic("today")}Due ${esc(fmtDate(p.due))}</span>`);
     if (p.focused) chips.push(`<span class="chip on">${ic("focus")}Priority</span>`);
@@ -489,7 +489,7 @@
     const picker = popHTML("cols", `<div class="pj-colpick">${Object.keys(TCOLS).map(k => `<label><input type="checkbox" data-act-change="pj-tcol" data-v="${k}" ${cols.includes(k) ? "checked" : ""}> ${esc(TCOLS[k].label)}</label>`).join("")}</div>`);
     const th = cols.map(c => { const i = sort.findIndex(s => s[0] === c); const s = sort[i]; return `<th class="${s ? "sorted" : ""} tc-${c}" data-act="pj-tsort" data-v="${c}" title="Click to sort; Ctrl/Cmd or Shift-click to add a secondary sort" aria-sort="${s ? (s[1] === "asc" ? "ascending" : "descending") : "none"}">${esc(TCOLS[c].label)}${s ? `<span class="tb-arrow">${s[1] === "asc" ? "▲" : "▼"}${sort.length > 1 ? `<sub>${i + 1}</sub>` : ""}</span>` : ""}</th>`; }).join("");
     const trOf = t => `<tr data-act="open" data-id="${t.id}" class="${isDoneStatus(t) ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""}">${cols.map(c => `<td class="tc-${c}">${TCOLS[c].html(t)}</td>`).join("")}</tr>`;
-    const body = typeof W11P !== "undefined" ? W11P.win(rows, trOf, { kind: "tr", cols: cols.length }) : rows.map(trOf).join(""); // wave 11: long tables in windows (js/wave11-perf.js)
+    const body = typeof W11P !== "undefined" ? W11P.win(rows, trOf, { kind: "tr", cols: cols.length }) : rows.map(trOf).join(""); // wave 11: long tables in windows (js/core/render-perf.js)
     return `<div class="filters pj-toolbar"><span class="pj-popwrap"><button class="btn sm" data-act="pj-pop" data-v="cols" aria-expanded="${u.pop === "cols"}">${ic("table")}Columns</button>${picker}</span>${sort.length ? `<button class="btn sm" data-act="pj-tsort-clear">Clear sort</button><span class="muted">${sort.map(([c, d]) => `${esc(TCOLS[c].label)} ${d === "asc" ? "↑" : "↓"}`).join(", then ")}</span>` : ""}</div>
       <div class="tb-wrap"><table class="tb"><thead><tr>${th}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="muted">No tasks to show.</td></tr>`}</tbody></table></div>
       ${R.kind === "project" && !R.ro ? `<form class="inline-add" data-form="pj-add-row"><input class="ctl" name="t" placeholder="+ Add a task" aria-label="Add a task"></form>` : ""}`;
@@ -626,7 +626,7 @@
     const from = addDays(T, -z.back), n = z.back + z.ahead + 1, W = n * DWZ;
     const pos = (s, e) => { const a = diffDays(from, s), b = diffDays(from, e); return { a, b, left: a * DWZ, width: Math.max(DWZ, (b - a + 1) * DWZ), visible: b >= 0 && a <= n - 1 }; };
     const open = t => !t.deletedAt && !t.cancelled && !isDoneStatus(t) && t.status !== "reference";
-    const live = areaFiltered(all()).filter(open).filter(t => typeof tlStatusOk !== "function" || tlStatusOk(t)); // Timeline status filter (js/mindwtr-gaps.js)
+    const live = areaFiltered(all()).filter(open).filter(t => typeof tlStatusOk !== "function" || tlStatusOk(t)); // Timeline status filter (js/views/view-options.js)
     const projs = activeProjects().filter(p => p.status === "active" || p.status === "waiting" || p.status === "someday");
     let scale = "", m0 = null;
     for (let i = 0; i < n; i++) {
@@ -1000,7 +1000,7 @@
   ACT["pj-v-filter"] = el => { const r = viewById(el.dataset.v); if (!r || !r.v) return; const errs = fValidate(el.value); const out = el.parentNode.querySelector(".pj-err"); if (out) out.textContent = errs[0] || ""; if (errs.length) return; r.v.filter = el.value.trim(); r.c.save(); };
   ACT["pj-v-move"] = el => { const r = viewById(el.dataset.v); if (!r || !r.v) return; const a = r.c.o.views, i = a.indexOf(r.v), j = i + (+el.dataset.d); if (j < 0 || j >= a.length) return; a.splice(i, 1); a.splice(j, 0, r.v); r.c.save(); reViews(); };
   ACT["pj-v-del"] = el => { const r = viewById(el.dataset.v); if (!r || !r.v) return; const o = r.c.o; if (o.views.length <= 1) { toast("Keep at least one view."); return; } o.views = o.views.filter(x => x !== r.v); if (o.viewId === r.v.id) o.viewId = o.views[0].id; r.c.save(); reViews(); };
-  /* Duplicate a view (AppFlowy grid.settings.duplicateView; wave 12, js/wave12-ui.js): a copy of its layout, filter, sorts,
+  /* Duplicate a view (AppFlowy grid.settings.duplicateView; wave 12): a copy of its layout, filter, sorts,
      columns and settings right after it; kanban cards keep their columns in the copy. */
   ACT["pj-v-dup"] = el => {
     const r = viewById(el.dataset.v); if (!r || !r.v) return;

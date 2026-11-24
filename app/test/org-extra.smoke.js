@@ -1,4 +1,4 @@
-/* Organisation & data-model extras in the real page (js/org-extra.js). Test ids OX-Sxx.
+/* Organisation & data-model extras in the real page (org-extra.js (now js/calendar/holiday-repeats.js, js/integrations/plugins.js, js/projects/activity-log.js, js/projects/inbox-sections.js, js/projects/perspectives.js, js/projects/project-comments.js, js/projects/tags.js, js/projects/workspaces.js, js/sync/settings-sync-groups.js)). Test ids OX-Sxx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/org-extra.smoke.js   (ONLY=OX-S01,OX-S04 runs a subset)
    Network is blocked; the clock is pinned to 2026-11-16 10:00; the browser locale is en-US. */
 "use strict";
@@ -199,7 +199,7 @@ const titles = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).m
     ok(await ev(() => S.settings.filters.find(f => f.id === "f-b").availability) === "available", "saved with the perspective");
   });
 
-  /* OX-S08 Sections: archiving (Todoist 61; js/fixes-ui.js Archive heading) lists the section under "Archived sections", from
+  /* OX-S08 Sections: archiving (Todoist 61; js/projects/heading-actions.js Archive heading) lists the section under "Archived sections", from
      where it can be restored with its completed tasks */
   await T("OX-S08", async ({ p, ev, ok, go, wait }) => {
     const pid = await ev(() => { const pr = createProject({ name: "Renovate", sections: [{ id: "s1", title: "Paint" }, { id: "s2", title: "Floors" }] }); createTask({ title: "Buy paint", status: "next", projectId: pr.id, sectionId: "s1" }); createTask({ title: "Sand", status: "next", projectId: pr.id, sectionId: "s2" }); return pr.id; });

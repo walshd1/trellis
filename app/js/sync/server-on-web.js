@@ -10,7 +10,7 @@
      3. TRELLIS SYNC SERVER ON THE PLAIN WEB PAGE + "ALLOW INSECURE CONNECTIONS (HTTP)" (Mindwtr A19)
      ====================================================================== */
   // The native Trellis apps only: desktop (Tauri) and mobile (Capacitor). The installed web app (TRELLIS_PLATFORM "pwa") is a
-  // browser page, so it is not one of them (same fix as js/wave10-int.js after audit round 8; wave 11).
+  // browser page, so it is not one of them (same fix as js/platform/web-push-settings.js after audit round 8; wave 11).
   const apps = () => {
     const w = window;
     if ((w.__TAURI__ && w.__TAURI__.core) || (w.Capacitor && typeof w.Capacitor.isNativePlatform === "function" && w.Capacitor.isNativePlatform())) return true;
@@ -68,7 +68,7 @@
           if (typeof TrellisSync !== "undefined" && TrellisSync.getCodec && TrellisSync.getCodec().on) return await TrellisSync.runServerSync({ client: c, local, since: ctx.since, now: ctx.now });
           const res = await c.push(local, ctx.deltaQuery ? { query: ctx.deltaQuery } : {}); // ?delta=<node>:<seq>: the snapshot exchange of a delta device
           const delta = res && res.delta ? res.delta : undefined;
-          // the server says its merged copy is exactly what we sent: nothing to download (wave 11, js/wave11-perf.js)
+          // the server says its merged copy is exactly what we sent: nothing to download (wave 11, js/core/render-perf.js)
           if (res && res.upToDate === true) return { merged: local, stats: res.stats ? res.stats : undefined, delta };
           const { snapshot } = await c.pull();
           return { merged: snapshot, stats: res && res.stats ? res.stats : undefined, delta };

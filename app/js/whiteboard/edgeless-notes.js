@@ -115,7 +115,7 @@
       while ((m = TOK_RE.exec(v))) { const p = AFP.get(m[1]); h += E(v.slice(last, m.index)) + `<span class="afe-atom afp-mention edg-chip${p && !p.deletedAt ? "" : " gone"}" contenteditable="false" data-md="${E(m[0])}" data-act="nav" data-route="page-${E(m[1])}~${E(m[2])}">${E(m[3] || IT("boardLink", "Whiteboard"))}</span>`; last = m.index + m[0].length; }
       h += E(v.slice(last)); tpl.innerHTML = h; t.replaceWith(tpl.content);
     });
-    // js/wave11-notes.js reads any [[…]] as a wiki link first: take its chip over
+    // js/notes/wikilinks.js reads any [[…]] as a wiki link first: take its chip over
     let n = nodes.length;
     root.querySelectorAll(".afe-atom[data-md^='[[edgeless:']:not(.edg-chip)").forEach(a => {
       TOK_RE.lastIndex = 0; const m = TOK_RE.exec(a.getAttribute("data-md") || ""); if (!m) return; const p = AFP.get(m[1]);

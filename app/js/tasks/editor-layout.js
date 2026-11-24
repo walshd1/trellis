@@ -144,7 +144,7 @@
       const r = rd0.apply(this, arguments);
       try { decorateNotes(); } catch (e) { console.error(e); }
       try { decorateLayout(); } catch (e) { console.error(e); }
-      W.drawerHooks.forEach(f => { try { f(); } catch (e) { console.error(e); } }); // wave 12: after-render hooks for the editor (js/wave12-ui.js)
+      W.drawerHooks.forEach(f => { try { f(); } catch (e) { console.error(e); } }); // wave 12: after-render hooks for the editor (js/integrations/issue-providers.js)
       try { placeEditor(); } catch (e) { console.error(e); }
       return r;
     };

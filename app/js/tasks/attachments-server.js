@@ -8,7 +8,7 @@
 
   /* ======================================================================
      2. LARGE ATTACHMENTS THROUGH THE SYNC SERVER (TickTick 37, OmniFocus 36). Files over 5 MB live in IndexedDB on the
-        device that added them (js/wave7-data.js §6). With a Trellis Sync server set up, that device also uploads them to
+        device that added them (js/tasks/attachments-large.js §6). With a Trellis Sync server set up, that device also uploads them to
         the server's blob store (PUT /v1/attachments/blobs/<sha256>: the server checks the hash, stores each content once
         and enforces its size limits) and records the hash on the attachment (a.blob), which syncs with the task. Other
         devices download the file the first time it is opened or shown (up to their own large-file limit) and keep it in
@@ -33,7 +33,7 @@
   }
   W.server = server;
   const hasServerCfg = () => { try { const c = META().get("w5dServer", {}) || {}; if (c.url && c.token) return true; const p = (META().get("sync", {}) || {}).provider || ""; return /selfhosted/.test(p); } catch (e) { return false; } };
-  const blobHandles = a => isBig(a) && !!a.blob && !a.dbx && !!srvCache; // dbx: in Dropbox (js/wave13-cal-more.js)
+  const blobHandles = a => isBig(a) && !!a.blob && !a.dbx && !!srvCache; // dbx: in Dropbox (js/sync/dropbox-files.js)
   W.blobHandles = blobHandles;
   const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
   async function sha256(blob) { const c = window.crypto && crypto.subtle; if (!c) throw new Error("no WebCrypto"); return hex(await c.digest("SHA-256", await blob.arrayBuffer())); }

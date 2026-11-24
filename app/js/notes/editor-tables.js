@@ -37,7 +37,7 @@
     cellHTML(c, mode, inl) {
       const lines = String(c || "").split(/<br\s*\/?>/i); const kindOf = ln => { for (const [k, re] of CL_RE) { const m = re.exec(ln); if (m) return [k, m]; } return null; };
       if (lines.length === 1 && !kindOf(lines[0])) return inl(c, mode);
-      // wave 12 (js/wave12-ui.js, AppFlowy row 16): a code block inside a cell — cell lines from "```lang" to "```"
+      // wave 12 (AppFlowy row 16): a code block inside a cell — cell lines from "```lang" to "```"
       const out = [];
       for (let i = 0; i < lines.length; i++) {
         const f = /^```([\w+#.-]{0,30})\s*$/.exec(lines[i]);

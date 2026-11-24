@@ -15,7 +15,7 @@ if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY
 /* ======================================================================
    1. Calendar events inside Today and Upcoming (Things, OmniFocus Forecast, TickTick, Todoist)
    ====================================================================== */
-/** Read-only events between lo and hi (inclusive days): Google Calendar overlay (parity.js) + native ICS overlays. */
+/** Read-only events between lo and hi (inclusive days): Google Calendar overlay (js/integrations/google-connectors.js) + native ICS overlays. */
 function listCalEvents(lo, hi) {
   const out = [];
   if (S.settings.gcalOverlay && typeof PX !== "undefined" && PX.gcal) out.push(...PX.gcal.events.map(e => Object.assign({ source: "Google Calendar" }, e)));

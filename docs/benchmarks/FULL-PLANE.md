@@ -281,7 +281,7 @@ The table above lists each changed row with its reason. In summary:
 
 1. **Non-admins can publish a shared space's content (permission bypass). Severity: high.**
    - The server refuses publishing with a member token below admin (403 for Bob's editor token: R3-CO-01).
-   - But the app's publish dialog (`js/docs-publish.js` `call()`) always uses the device's *personal* sync server and token (`DX.server()`). It never uses the space's member token or namespace.
+   - But the app's publish dialog (`js/notes/docs-publish.js` `call()`) always uses the device's *personal* sync server and token (`DX.server()`). It never uses the space's member token or namespace.
    - Editor Bob, with his own personal token configured, published the space project's view from the app. The public URL served the space's items ("Login screen").
    - The owner's publications also land in her personal namespace, not the space's. CONTRACT.md "Publishing (S4)" says published items live in the space's namespace.
    - Evidence: R3-CO-01, note "editor Bob publishing the space view …: {url: true, hasSpaceItems: true}".
@@ -294,10 +294,10 @@ The table above lists each changed row with its reason. In summary:
 3. **Published views never update by themselves. Severity: medium.**
    - The Share dialog for a view says "Changes you make here are published automatically".
    - Renaming an item, or narrowing the view's filter, left the public page unchanged after several seconds, even with the auto-update delay set to 50 ms.
-   - Cause: the auto-update hook in `js/docs-publish.js` reacts only to `pages` puts, so views and forms never re-publish.
+   - Cause: the auto-update hook in `js/notes/docs-publish.js` reacts only to `pages` puts, so views and forms never re-publish.
    - Evidence: R3-FV-03 note.
 4. **A commenter cannot click into a work item's comment box. Severity: medium.**
-   - In commenter mode, the CSS rule in `js/spaces.js` sets `pointer-events: none` on drawer inputs that are not inside a `[class*=comment]` or `dxc-` element.
+   - In commenter mode, the CSS rule in `js/spaces/spaces.js` sets `pointer-events: none` on drawer inputs that are not inside a `[class*=comment]` or `dxc-` element.
    - The work-item comment box `#d-cmt` sits in a plain `div.stack`, so mouse clicks are swallowed. Only keyboard focus reaches it.
    - Commenting is the one thing this role is for.
    - Evidence: R3-CO-01 note (pointer-events none, ancestors `stack / dsec-b / dsec open`).
@@ -374,8 +374,8 @@ regression test that failed before the fix. Rows are not re-scored here: the nex
 
 | Bug | Fix | Tests |
 |---|---|---|
-| 1 Non-admins can publish a space's content (high) | Space records (pages, project views, intake forms) are published, updated, listed and unpublished on the space's server with the space's member token, into the space's namespace; below admin there is no Share / Publish control and the publish call is refused on the device (`js/docs-publish.js`). The server refuses a server-token publish whose copy names a space workspace or whose ref names a record a space on this server holds that the caller's library does not (`403 space_content`). | SE-14 (`server/test/spaces-enforce.test.js`), R3S-01 (`app/test/spaces-r3.smoke.js`: editor Bob tries to publish the space's project view) |
-| 2 An open page editor overwrites merged edits (high, data loss) | Open editors register with `js/edit-merge.js`: a synced change is taken in block by block while the editor stays open (the caret stays), and a save is rebased on the stored text with `lib/crdt-fields.js` `rebaseText`, so only the blocks the user changed are written. Covers the page editor, peek and embed editors, edgeless notes, the drawer's rich notes and notes textarea, the project dialog's notes; personal multi-device sync and spaces alike. Concurrent edits of the same paragraph keep the per-block last-writer rule (character-level merge is plan step S7). | R3S-02 (two browsers in a space, the auditor's sequence), R3S-03 (personal sync, two devices), EM-01…03 (`app/test/edit-merge.test.js`) |
+| 1 Non-admins can publish a space's content (high) | Space records (pages, project views, intake forms) are published, updated, listed and unpublished on the space's server with the space's member token, into the space's namespace; below admin there is no Share / Publish control and the publish call is refused on the device (`js/notes/docs-publish.js`). The server refuses a server-token publish whose copy names a space workspace or whose ref names a record a space on this server holds that the caller's library does not (`403 space_content`). | SE-14 (`server/test/spaces-enforce.test.js`), R3S-01 (`app/test/spaces-r3.smoke.js`: editor Bob tries to publish the space's project view) |
+| 2 An open page editor overwrites merged edits (high, data loss) | Open editors register with `js/sync/edit-merge.js`: a synced change is taken in block by block while the editor stays open (the caret stays), and a save is rebased on the stored text with `lib/crdt-fields.js` `rebaseText`, so only the blocks the user changed are written. Covers the page editor, peek and embed editors, edgeless notes, the drawer's rich notes and notes textarea, the project dialog's notes; personal multi-device sync and spaces alike. Concurrent edits of the same paragraph keep the per-block last-writer rule (character-level merge is plan step S7). | R3S-02 (two browsers in a space, the auditor's sequence), R3S-03 (personal sync, two devices), EM-01…03 (`app/test/edit-merge.test.js`) |
 | 3 Published views never update by themselves (medium) | Published views, forms and whiteboards re-publish about 8 s after a change that alters their copy (items, the view's filter, columns, the form's fields), debounced, only when the copy changed. | DXP-06 (`app/test/docs-publish.smoke.js`) |
 | 4 A commenter cannot click into the comment box (medium) | The comment composers (`#d-cmt`, `#d-cmt-edit`, page and project comment panels) are never made inert; editors keep pointer events (selection works) while key presses and input events that would edit are stopped. | R3S-04 |
 | 5 Contradictory toast on a refused move into a space (low) | The move is refused before anything changes: one notice, no "Moved" toast, the task keeps its project. | R3S-05 |

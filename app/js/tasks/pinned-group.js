@@ -14,7 +14,7 @@
   function pinnedGroup() {
     if (S.search || NO_PIN.test(String(S.route || ""))) return;
     const groups = $all("#viewBody .group").filter(g => !g.classList.contains("w5u-pinned") && !g.closest(".w5u-pinned") && g.querySelector(":scope > .list > .row[data-id]"));
-    if (groups.length < 2) return; // a single list or group: js/views-extra.js already puts pinned rows first
+    if (groups.length < 2) return; // a single list or group: js/tasks/row-order.js already puts pinned rows first
     const picked = []; const seen = new Set();
     groups.forEach(g => {
       const rows = [...g.querySelector(":scope > .list").children].filter(isRow); if (!rows.length) return;

@@ -9,11 +9,11 @@
  *   SoundCloud, Miro). Anything else stays a link card.
  *   Privacy and safety: nothing loads until a click ("Load …"); the frame is sandboxed with allow-scripts allow-popups
  *   allow-presentation (never allow-same-origin), referrerpolicy no-referrer, credentialless; the app's DOM safety net
- *   (js/wave11-sec.js) removes every iframe except those frameOk() vouches for (an allow-listed player address, that sandbox).
+ *   (js/security/sanitizer.js) removes every iframe except those frameOk() vouches for (an allow-listed player address, that sandbox).
  *   The page's CSP frame-src lists exactly these hosts (app/index.html, server/src/security.js; docs/SECURITY-MODEL.md).
  *   Pasting a provider address alone on an empty line makes it an embed.
  * Link cards (the editor's "Link preview" block): with a Trellis Sync server the card shows the page's title, description and
- *   image (GET /v1/link-preview, js/wave9-pages.js); without one it is a plain link card. GitHub links get a GitHub card.
+ *   image (GET /v1/link-preview, js/notes/link-previews.js); without one it is a plain link card. GitHub links get a GitHub card.
  * Diagrams beyond Mermaid:
  *   ```dot / ```graphviz — a built-in Graphviz DOT subset (digraph / graph, node and edge statements, label, shape box /
  *   ellipse / circle / diamond, rankdir=LR) laid out in layers and drawn as SVG. Kroki: off by default; Settings → Diagrams
@@ -52,7 +52,7 @@ const DocsEmbeds = (() => {
     try { const u = new URL(url); if (GENERIC.includes(u.hostname)) return { name: u.hostname.replace(/^www\./, ""), src: u.href, ratio: 62, generic: true }; } catch (e) { /* not a URL */ }
     return null;
   }
-  /** The scrubber's check (js/wave11-sec.js W11X.frameOk): an iframe this module made after a click. */
+  /** The scrubber's check (js/security/sanitizer.js W11X.frameOk): an iframe this module made after a click. */
   function frameOk(el) {
     if (!el || el.tagName !== "IFRAME" || !el.classList.contains("dxe-frame") || el.hasAttribute("srcdoc")) return false;
     const sb = String(el.getAttribute("sandbox") || ""); if (!el.hasAttribute("sandbox") || /allow-same-origin|allow-top-navigation(?!-by-user)/.test(sb)) return false;

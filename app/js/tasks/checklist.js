@@ -10,7 +10,7 @@
      4. CHECKLIST ITEMS: MOVE TO TOP / BOTTOM, ADD ITEM BELOW (Mindwtr A23)
      ====================================================================== */
   const stepsOf = () => { const t = S.tasks[S.openId]; return t ? t.steps || [] : []; };
-  const newStepIds = new Set(); W.newSteps = newStepIds; // js/wave9-ui.js drops an empty one when the drawer closes (Esc)
+  const newStepIds = new Set(); W.newSteps = newStepIds; // js/tasks/checklist.js drops an empty one when the drawer closes (Esc)
   function focusStep(sid, grip) {
     const f = () => { const el = $1(grip ? `#drawer .w6u-grip[data-v="${CSS.escape(sid)}"]` : `#drawer input[data-f="stepText"][data-sid="${CSS.escape(sid)}"]`); if (el && document.activeElement !== el) el.focus(); };
     f(); setTimeout(f, 0); setTimeout(f, 60);

@@ -27,7 +27,7 @@ const AppLock = (() => {
   const read = () => { try { return C.norm(JSON.parse(localStorage.getItem(C.KEY) || "null")); } catch (e) { return null; } };
   const write = r => { try { if (r) localStorage.setItem(C.KEY, JSON.stringify(r)); else localStorage.removeItem(C.KEY); } catch (e) { /* storage blocked */ } };
   const CONTAINERS = ["#side", "#viewHead", "#viewBody", "#drawer", "#modalWrap", "#toasts", "#alerts", "#bulkbar", "#tabbar", "#topTitle"];
-  /* "Trellis", or "Trellis — <workspace>" (js/wave5-big.js fixTitle adds the workspace from its own title observer): accepting
+  /* "Trellis", or "Trellis — <workspace>" (js/projects/workspace-isolation.js fixTitle adds the workspace from its own title observer): accepting
      it keeps the two observers from undoing each other forever. */
   const neutral = () => { if (!/^Trellis( —|$)/.test(D.title)) D.title = "Trellis"; };
   const scrub = () => { parked.forEach(([, ph]) => { if (ph.firstChild) ph.textContent = ""; }); neutral(); };

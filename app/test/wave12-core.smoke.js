@@ -1,4 +1,4 @@
-/* Wave 12 builder A smoke tests (js/sync/live-upload-switch.js, js/core/storage.js overflow, js/wave9-pages.js token banner, preloads,
+/* Wave 12 builder A smoke tests (js/sync/live-upload-switch.js, js/core/storage.js overflow, js/sync/server-api.js token banner, preloads,
    DOMPurify upgrade), ids W12C-xx cited in docs/benchmarks/FULL-*.md.
    Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/wave12-core.smoke.js   (ONLY=W12C-01,W12C-03 for a subset) */
 "use strict";

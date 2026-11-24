@@ -29,12 +29,12 @@ const OfficeExport = (() => {
   /* ---------------- records → models ---------------- */
   const md1 = s => String(s == null ? "" : s).replace(/\r\n?/g, "\n");
   /** A page's Markdown with mentions, page cards and linked views resolved (pages.js), citations rendered in the
-      chosen style with a reference list when the page cites anything (js/wave12-notes.js). */
+      chosen style with a reference list when the page cites anything (js/notes/citation-styles.js). */
   function pageDoc(id) {
     const A = window.AFP; const p = A && A.get ? A.get(id) : null; if (!p) return null;
     const title = A.titleOf ? A.titleOf(p) : String(p.title || "");
     let body = "", refs = [], heading = "";
-    const cited = /\[@[^\]\s]/.test(p.body || "") ? W12N.citedDoc(id) : null; // js/wave12-notes.js loads first (index.html)
+    const cited = /\[@[^\]\s]/.test(p.body || "") ? W12N.citedDoc(id) : null; // js/notes/citation-styles.js loads first (index.html)
     if (cited) { body = cited.body; refs = cited.refs.map(r => r.md); heading = cited.heading; }
     else { const md = A.pageMd ? A.pageMd(p) : "# " + title + "\n\n" + (p.body || ""); body = md.replace(/^# [^\n]*\n\n?/, ""); }
     return { title, kind: "page", record: p, model: D.fromMarkdown(body, { title, created: p.createdAt, modified: p.updatedAt || p.createdAt, language: lang(), refs, refsHeading: heading }) };
@@ -108,7 +108,7 @@ const OfficeExport = (() => {
   }
   /** Every task as a spreadsheet: a sheet per project (its first view's columns, every task of it), then tasks without one.
       Follows Settings → Data → Export formats: open tasks unless "Include completed tasks" is ticked, every workspace unless
-      "Only the open workspace" is (IOXUI.dataNow, js/io-extra.js). */
+      "Only the open workspace" is (IOXUI.dataNow, js/io/import-ui.js). */
   function allTasksSpec() {
     if (!window.AFDB || !AFDB.sheetSpec) return null;
     const d = window.IOXUI && IOXUI.dataNow ? IOXUI.dataNow() : { tasks: Object.values(S.tasks).filter(t => !t.deletedAt), projects: Object.values(S.projects).filter(p => !p.deletedAt) };

@@ -67,7 +67,7 @@
     };
   }
   DRAWER_SECTIONS.push(t => {
-    const big = ((t && t.attachments) || []).filter(a => isBig(a) && !a.dbx && !(window.W10D && W10D.blobHandles && W10D.blobHandles(a))); // Dropbox: js/wave13-cal-more.js dbxDrawer if (!big.length) return ""; // files on the sync server: js/wave10-data.js §2
+    const big = ((t && t.attachments) || []).filter(a => isBig(a) && !a.dbx && !(window.W10D && W10D.blobHandles && W10D.blobHandles(a))); // Dropbox: js/sync/dropbox-files.js dbxDrawer if (!big.length) return ""; // files on the sync server: js/tasks/attachments-server.js §2
     const me = deviceId();
     return `<div class="w7d-bigatt"><div class="section-t">${esc(IT("attSection", "Large files"))}</div>${big.map(a => `<p class="muted w7d-small" data-w7d-att="${esc(a.id)}">${esc(a.device === me ? IT("attHere", "{name} ({size}) is on this device only; it doesn't sync.", { name: a.name, size: fmtSize(a.size) }) : awayNote(a))}</p>`).join("")}</div>`;
   });

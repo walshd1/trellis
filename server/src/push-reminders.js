@@ -1,7 +1,7 @@
 "use strict";
 /**
  * The reminder moments the sync server pushes to one device, the same set the app itself alerts on
- * (app/js/tasks/reminders.js activeReminderTimes + app/js/wave10-data.js dateOnlyTimes):
+ * (app/js/tasks/reminders.js activeReminderTimes + app/js/tasks/date-only-reminders.js dateOnlyTimes):
  *   - the task's own reminders (absolute and relative) and a timed planned date (integrations.reminderTimes);
  *   - "Starts now" / "Due now" at a timed start / due date, per the task's reminder mode and the device's
  *     "Remind at a timed start / due date" switches (settings.remindAtStart / remindAtDue, on unless false);

@@ -1,7 +1,7 @@
 /* Trellis — AppFlowy-style block editor for notes (wave 8, package A).
    Behaviour modelled on AppFlowy's public documentation and release notes only (AppFlowy is AGPL-3.0: no code copied).
 
-   One editor engine serves the task drawer's "Rich text" notes (#ux-rich, built by js/ui-extra.js) and any other host
+   One editor engine serves the task drawer's "Rich text" notes (#ux-rich, built by js/tasks/rich-text-editor.js) and any other host
    through AFE.mount(el, {value, onChange, readOnly}) → {getValue, setValue, focus, destroy} (document pages, pages.js).
 
    STORAGE FORMAT — notes stay plain Markdown (that is what syncs). Trellis extensions, all readable as Markdown/HTML:
@@ -26,7 +26,7 @@
      text <!-- align:center -->           paragraph / heading alignment (left|center|right; before any ^id), HTML comment
                                           so other Markdown tools hide it (wave 11, FULL-APPFLOWY 170; default: start)
      <!-- trellis:table widths=160,0,90 -->            line right before a pipe table: column widths in px, 0 = automatic
-                                          (wave 9, js/wave9-ui.js; other Markdown tools hide the comment)
+                                          (wave 9, js/notes/editor-tables.js; other Markdown tools hide the comment)
      | - [ ] a<br>- [x] b | - c<br>1. d | cell lines split by <br>: "- " bullet, "- [ ] "/"- [x] " to-do, "1. " numbered
 
    REGISTRIES for other modules (docs wave, js/docs-*.js):
@@ -345,7 +345,7 @@
      ====================================================================== */
   const LIST_RE = /^(\s*)([-*+]|\d{1,9}[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/;
   const SEP_RE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
-  const TMETA_RE = /^\s*<!--\s*trellis:table\b([^>]*?)-->\s*$/; // table extras line before a pipe table (column widths; js/wave9-ui.js)
+  const TMETA_RE = /^\s*<!--\s*trellis:table\b([^>]*?)-->\s*$/; // table extras line before a pipe table (column widths; js/notes/editor-tables.js)
   const TBL = () => window.W9UTable || null;
   const EMBED_RE = /^\s*\[([^\]\n]*)\]\((\S+)\s+"(file|video|audio|pdf|card)"\)\s*$/;
   const IMGLINE_RE = /^\s*!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)\s*$/;
@@ -794,7 +794,7 @@
     if (!opts.readOnly) normalize(st);
     st.last = { html: ed.innerHTML, sel: null };
     STATES.set(ed, st);
-    // events of an editor nested inside this one (a synced embed edited in place, js/docs-r2.js) are that editor's: the outer
+    // events of an editor nested inside this one (a synced embed edited in place, js/notes/docs-views.js) are that editor's: the outer
     // editor's handlers leave them alone, so Ctrl+End, Enter or a paste there never move the caret into, or write, the host
     // page (round-3 audit fix, FULL-AFFINE B4)
     const mine = e => !e.target || edOf(e.target.nodeType === 1 ? e.target : e.target.parentNode) === ed;
@@ -898,7 +898,7 @@
     if (mod(e) && e.altKey) { /* fallthrough */ }
     if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && /^[0-9]$/.test(e.key)) { stop(); const k = DIGIT_TURN[+e.key]; if (k === "callout") { const b = curBlock(st); if (b && b.classList && b.classList.contains("afe-callout")) return; turnInto(st, "callout"); } else turnInto(st, k); return; }
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (e.defaultPrevented) { e.stopPropagation(); return; } // table cells: js/wave5-big.js moves between cells
+      if (e.defaultPrevented) { e.stopPropagation(); return; } // table cells: js/tasks/rich-notes.js moves between cells
       stop(); tab(st, e.shiftKey); return;
     }
     if (e.key === "Enter" && !e.isComposing) { if (enter(st, e)) stop(); return; }
@@ -1760,7 +1760,7 @@
       else { const tb = table.tBodies[0]; const fr = tb && tb.rows[0]; if (!fr) return; const th = document.createElement("thead"); const nr = document.createElement("tr"); [...fr.children].forEach(c => { const h = document.createElement("th"); h.innerHTML = c.innerHTML; h.style.textAlign = c.style.textAlign; h.style.width = c.style.width; h.style.minWidth = c.style.minWidth; nr.appendChild(h); }); th.appendChild(nr); table.insertBefore(th, tb); fr.remove(); table.classList.remove("afe-nohead"); }
     }
     else if (v === "alignL" || v === "alignC" || v === "alignR") setAl(ci, { alignL: "left", alignC: "center", alignR: "right" }[v]);
-    else if (v === "cellCode") { // wave 12 (js/wave12-ui.js, AppFlowy row 16): a code block inside the cell
+    else if (v === "cellCode") { // wave 12 (AppFlowy row 16): a code block inside the cell
       if (cell.innerHTML === "<br>") cell.innerHTML = "";
       const pre = document.createElement("pre"); pre.className = "afe-cl-code"; pre.dataset.k = "code"; pre.spellcheck = false; pre.innerHTML = "<code><br></code>"; cell.appendChild(pre); placeCaret(pre.firstChild);
     }
@@ -1863,7 +1863,7 @@
     if (e.key === "Escape" && (st.panel || st.menu)) { e.preventDefault(); e.stopPropagation(); closePanel(st); closeMenu(st); st.ed.focus(); }
     if (/^(INPUT|TEXTAREA)$/.test(t.tagName)) e.stopPropagation();
   }
-  /* extra buttons added to the drawer's fixed toolbar (js/ui-extra.js .ux-rt-bar) */
+  /* extra buttons added to the drawer's fixed toolbar (js/tasks/rich-text-editor.js .ux-rt-bar) */
   const RT_EXTRA = [["underline", "U", "Underline (Ctrl+U)"], ["color", "A", "Text and background colour"], ["divider", "—", "Divider", "slash.divider"], ["codeblock", "{ }", "Code block", "slash.code"], ["callout", "💡", "Callout", "slash.callout"], ["toggle", "▸", "Toggle list", "slash.toggle"], ["math", "∑", "Math equation", "slash.math"], ["insert", "+", "Insert a block (or type /)"], ["find", "🔍", "Find and replace (Ctrl+F)"]];
   function toolbarCmd(st, v, btn) {
     st.ed.focus(); if (!selRange(st.ed)) placeCaret(st.ed, true);
@@ -1975,7 +1975,7 @@
     };
     return api;
   }
-  /** Take over the drawer's rich editor (#ux-rich, js/ui-extra.js): AFE renders and saves the notes; the fixed toolbar stays. */
+  /** Take over the drawer's rich editor (#ux-rich, js/tasks/rich-text-editor.js): AFE renders and saves the notes; the fixed toolbar stays. */
   function attachDrawer() {
     const ed = $1("#drawer #ux-rich"); const t = S.tasks[S.openId]; if (!ed || !t || ed.hasAttribute("data-afe")) return;
     ed.innerHTML = mdToHtml(t.notes || "");
@@ -2021,7 +2021,7 @@
     /** Other modules may add slash-menu items: {id, label (string|fn), keywords, icon, run(st)} — e.g. "Sub-page" from pages.js. */
     registerSlash: item => { if (item && item.id && typeof item.run === "function" && !EXTRA_SLASH.some(x => x.id === item.id)) EXTRA_SLASH.push(item); },
     insertHTML: (st, html) => insertBlock(st, html), state: el => STATES.get(el), CDN, noCdn: false, COLORS,
-    /** Record an outside DOM change (undo step + save), e.g. table column resize / row drag in js/wave9-ui.js. */
+    /** Record an outside DOM change (undo step + save), e.g. table column resize / row drag in js/notes/editor-tables.js. */
     commit: st => { if (st && st.ed) { normalize(st); commit(st, true); } },
     /* registries (header "REGISTRIES"); a registered fence or line block re-renders editors mounted after it */
     registerBlock: x => { if (x && x.id && x.render instanceof Function && (x.line || x.fence) && !EXT_BLOCKS.some(y => y.id === x.id)) EXT_BLOCKS.push(x); },

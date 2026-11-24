@@ -597,7 +597,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     const tags = {}; ts.forEach(t => (t.tags || []).forEach(g => { const e = tags[g] = tags[g] || { n: 0, d: 0 }; e.n++; if (planeGroupOf(t) === "completed") e.d++; }));
     const tk = Object.keys(tags).sort((a, b2) => tags[b2].n - tags[a].n);
     if (tk.length) h += `<div class="card pl-sec"><div class="section-t">By tag</div>${tk.map(g => `<div class="pl-tagrow"><span class="m-label" style="color:${esc(tagColor(g))}">#${esc(g)}</span><div class="pl-bar"><i style="width:${(tags[g].d / tags[g].n * 100).toFixed(1)}%;background:var(--ok)"></i></div><span class="mono pl-small">${tags[g].d}/${tags[g].n}</span></div>`).join("")}</div>`;
-    h += (P.updatesHTML || (() => ""))("cycle", c); // js/plane-r2.js: status updates (on track, at risk, off track) with a feed
+    h += (P.updatesHTML || (() => ""))("cycle", c); // js/plane/required-and-updates.js: status updates (on track, at risk, off track) with a feed
     if (P.pageViews) return h + P.pageViews("cycle", c, ts); // views.js: every layout and filter, analytics by assignee, label and state
     h += groupHTML("Tasks", open, { always: true, emptyText: "No open tasks in this cycle. Add one above, or pick this cycle in a task's details." }) + doneToggle("pl-cycle-" + c.id, done);
     const hi = open.filter(t => (t.priority || 0) >= 3);
@@ -865,20 +865,20 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     add("Create", I7s("New module"), () => moduleModal(null), "n m");
     add("Create", "New filter", () => callAct("new-filter"));
     add("Create", I7s("New sticky"), () => { go("stickies"); ACT["pl-st-add"](); });
-    (window.PAL_EXTRA || []).forEach(x => { try { add(x.group || "Help", typeof x.label === "function" ? x.label() : x.label, x.run, typeof x.hint === "function" ? x.hint() : x.hint); if (x.w10u) items[items.length - 1].setting = true; } catch (e) {} }); // extra commands (e.g. Quick tour, js/wave7-ui.js)
+    (window.PAL_EXTRA || []).forEach(x => { try { add(x.group || "Help", typeof x.label === "function" ? x.label() : x.label, x.run, typeof x.hint === "function" ? x.hint() : x.hint); if (x.w10u) items[items.length - 1].setting = true; } catch (e) {} }); // extra commands (e.g. Quick tour, js/settings/quick-tour.js)
     return items;
   }
   P.palAll = palAll; // js/taskwarrior/shortcuts.js
   function palFilter(q) {
     if (typeof palScopedItems === "function") { const sc = palScopedItems(q); if (sc) return sc; } // scoped search (+project *label …), js/tasks/sp-vikunja-extras.js
-    const groups = ["Contextual", "Commands", "Navigate", "Create", "Help", "Tasks"]; /* "Commands": plug-in commands (js/wave7-data.js) */ const lim = q.trim() ? 8 : 6;
+    const groups = ["Contextual", "Commands", "Navigate", "Create", "Help", "Tasks"]; /* "Commands": plug-in commands (js/integrations/plugin-commands.js) */ const lim = q.trim() ? 8 : 6;
     let scored = palAll().map(it => Object.assign(it, { score: P.fuzzyScore(q, it.label + " " + it.hint) })).filter(it => it.score > 0);
-    const wsHint = t => { const n = typeof wsTaskHint === "function" ? wsTaskHint(t) : ""; return n ? " · " + n : ""; }; // js/org-extra.js: "Search all workspaces"
+    const wsHint = t => { const n = typeof wsTaskHint === "function" ? wsTaskHint(t) : ""; return n ? " · " + n : ""; }; // js/projects/workspaces.js: "Search all workspaces"
     if (q.trim()) (typeof wsSearchTasks === "function" ? wsSearchTasks() : all()).filter(t => !isDoneStatus(t) || q.length > 2).forEach(t => { const s = P.fuzzyScore(q, t.title); if (s >= 300) scored.push({ group: "Tasks", label: t.title, hint: STATUS[t.status] + wsHint(t), score: s, run: () => openDrawer(t.id) }); });
     // Exact and prefix label matches rank first (audit round 8: "new project" + Enter ran a settings-search hit from the
     // Navigate group instead of the "New project" command). Their group moves to the top; inside a group they lead.
     const qn = q.trim().toLowerCase().replace(/\s+/g, " ");
-    const tier = it => { if (!qn || it.group === "Tasks" || it.setting) return 0; /* settings-search hits (js/wave10-ui.js) never jump ahead */ const l = String(it.label || "").trim().toLowerCase().replace(/\s+/g, " "); return l === qn ? 2 : l.startsWith(qn) ? 1 : 0; };
+    const tier = it => { if (!qn || it.group === "Tasks" || it.setting) return 0; /* settings-search hits (js/settings/settings-search.js) never jump ahead */ const l = String(it.label || "").trim().toLowerCase().replace(/\s+/g, " "); return l === qn ? 2 : l.startsWith(qn) ? 1 : 0; };
     scored.forEach(it => { it.tier = tier(it); });
     const best = g => Math.max(0, ...scored.filter(x => x.group === g).map(x => x.tier));
     const order = groups.map((g, i) => ({ g, i, t: best(g) })).sort((a, b) => b.t - a.t || a.i - b.i).map(x => x.g);

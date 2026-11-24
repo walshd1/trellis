@@ -1,4 +1,4 @@
-/* Wave 11 notes, pure part (js/wave11-notes.js W11NCore): date formats, template variables, fuzzy matching, link targets,
+/* Wave 11 notes, pure part (js/notes/note-text.js W11NCore): date formats, template variables, fuzzy matching, link targets,
    headings / sections / blocks. Test ids W11N-Uxx. Run: node test/wave11-notes.test.js */
 "use strict";
 const assert = require("node:assert");

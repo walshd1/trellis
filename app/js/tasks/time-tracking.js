@@ -378,7 +378,7 @@ function spSubtractRecent(t, sec) { if (!t) return; if (!t.tsd) t.tsd = Object.a
 /* ---------- tracking ---------- */
 function spStart(id, opts = {}) {
   let t = S.tasks[id]; if (!t || t.deletedAt) return;
-  if (typeof window.spStartGuard === "function" && window.spStartGuard(id, opts) === false) return; // js/wave5-data.js: Time tracking off blocks every start path (SP-TT14)
+  if (typeof window.spStartGuard === "function" && window.spStartGuard(id, opts) === false) return; // js/tasks/tracking-switch.js: Time tracking off blocks every start path (SP-TT14)
   const subs = spSubIds(t).map(x => S.tasks[x]).filter(x => !isDoneStatus(x));
   if (subs.length) t = subs[0];
   if (isDoneStatus(t)) reopenTask(t.id);
@@ -394,7 +394,7 @@ function spStart(id, opts = {}) {
   saveSettings();
   if (!opts.silent) toast(I7("t.Trackingtimeon", "Tracking time on “{title}”", { title: t.title.slice(0, 40) }));
   spLive();
-  if (typeof window.spStarted === "function") window.spStarted(t.id, opts); // js/wave5-data.js: optional focus session (SP-F06)
+  if (typeof window.spStarted === "function") window.spStarted(t.id, opts); // js/tasks/tracking-switch.js: optional focus session (SP-F06)
 }
 function spStop(opts = {}) {
   const tr = S.settings.tracking; if (!tr) return;
@@ -631,7 +631,7 @@ AFTER.push(m => {
 COMPLETE_HOOKS.push((t, next) => {
   if (next) { next.tsd = {}; next.timeSpent = 0; next.estWarned = false; saveTask(next); }
   const tr = S.settings.tracking; if (!tr || tr.taskId !== t.id) return;
-  if (S.settings.keepTrackingOnDone) return; // Super Productivity option (js/wave9-data.js, SP-TT05): the timer keeps running
+  if (S.settings.keepTrackingOnDone) return; // Super Productivity option (js/tasks/repeat-modes.js, SP-TT05): the timer keeps running
   if (S.settings.autoStartNext) {
     const nxt = all().filter(x => isOpen(x) && x.myDay === today() && x.id !== t.id && x.status !== "reference").sort(byDefault)[0];
     if (nxt) { spStart(nxt.id, { silent: true }); toast(I7("t.Nowtracking", "Now tracking “{title}”", { title: nxt.title.slice(0, 40) })); return; }

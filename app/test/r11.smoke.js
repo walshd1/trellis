@@ -1,4 +1,4 @@
-/* Red-team round-11 fixes in the browser (js/taskwarrior/hooks.js, js/org-extra.js, js/taskwarrior/taskwarrior.js, js/spaces/spaces.js, js/io-extra.js,
+/* Red-team round-11 fixes in the browser (js/taskwarrior/hooks.js, js/integrations/plugins.js, js/taskwarrior/taskwarrior.js, js/spaces/spaces.js, js/io/import-ui.js,
    js/taskwarrior/undo.js; the real Trellis Sync server as a child process with TRELLIS_SYNC_SPACES=1 serving the app). Every test
    failed before its fix.
    R11F-01 (R11-01) a package plug-in needs tasks.read to register a hook (and tasks.write for before* hooks); a write-only

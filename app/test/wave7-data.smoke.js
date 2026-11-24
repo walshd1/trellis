@@ -1,4 +1,4 @@
-/* Wave-7 data / sync / integration fixes (js/wave7-data.js, js/calendar/lunar.js and targeted fixes in earlier modules).
+/* Wave-7 data / sync / integration fixes (wave7-data.js (now js/calendar/lunar-festivals.js, js/integrations/plugin-commands.js, js/io/trello-handoff.js, js/settings/list-backgrounds.js, js/tasks/attachments-large.js, js/tasks/duplicate-done.js, js/tasks/tracking-presence.js), js/calendar/lunar.js and targeted fixes in earlier modules).
    Test ids W7D-xx are cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave7-data.smoke.js */
 "use strict";
 const { chromium } = require("playwright");

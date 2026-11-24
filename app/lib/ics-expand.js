@@ -1,10 +1,10 @@
 /* Trellis calendar feeds: iCalendar parsing and recurrence expansion (wave 13 C, FULL-MINDWTR N2).
- * Pure (no DOM). Loaded on first use by js/views-extra.js (calendar subscriptions), requireable from Node
+ * Pure (no DOM). Loaded on first use by js/calendar/subscriptions.js (calendar subscriptions), requireable from Node
  * (test/w13-ics.test.js) and vendorable by the sync server. Written from RFC 5545: 3.3.10 RECUR, 3.8.4.4 RECURRENCE-ID,
  * 3.8.5.1 EXDATE, 3.8.5.2 RDATE. Global TrellisIcsExpand / module.exports:
  *   parse(text) → the master events (array) with .overrides {uid: [override event]} and .warnings ["rrule", …]
  *   expand(events, lo, hi, source, feedId, overrides?) → instances overlapping lo…hi (day strings, inclusive), in the
- *     shape js/views-extra.js has always returned ({id, title, start, end, allDay, source, feedId, categories, …})
+ *     shape js/calendar/subscriptions.js has always returned ({id, title, start, end, allDay, source, feedId, categories, …})
  *   parseTime(value, params) → "YYYY-MM-DD" | "YYYY-MM-DDTHH:MM". UTC values move to this device's clock; TZID and
  *     floating values keep their wall-clock reading (a VTIMEZONE-aware conversion is a later item).
  *   parseRule(text) → rule object or null (unreadable / unsupported)
@@ -88,7 +88,7 @@
         else if (cur) depth = Math.max(0, depth + (begin ? 1 : -1)); // VALARM and other parts inside an event
         continue;
       }
-      if (!cur) { const cm = /^(?:X-APPLE-CALENDAR-COLOR|COLOR)(?:;[^:]*)?:\s*(#[0-9a-f]{6})/i.exec(ln); if (cm) calColor = cm[1]; continue; } // feed colour (js/integrations-extra.js)
+      if (!cur) { const cm = /^(?:X-APPLE-CALENDAR-COLOR|COLOR)(?:;[^:]*)?:\s*(#[0-9a-f]{6})/i.exec(ln); if (cm) calColor = cm[1]; continue; } // feed colour (js/integrations/sources.js)
       if (depth) continue;
       const i = ln.indexOf(":"); if (i < 0) continue;
       const [name, ...ps] = ln.slice(0, i).split(";"); const val = ln.slice(i + 1); const params = {};

@@ -8,11 +8,11 @@
      2. RICH-TEXT NOTES EDITOR (round-trips to Markdown)
      ====================================================================== */
   const inl1 = s => (typeof mdInline === "function" ? mdInline(s) : esc(s));
-  /* Images (js/wave5-big.js): ![alt](attachment:<id>) shows the task's attached image; ![alt](https://…) a web image. */
+  /* Images (js/tasks/rich-notes.js): ![alt](attachment:<id>) shows the task's attached image; ![alt](https://…) a web image. */
   const IMG_RE = /!\[([^\]\n]*)\]\((attachment:[A-Za-z0-9_-]+|https:\/\/[^\s)]+)\)/g;
   const imgHTML = (alt, src) => { if (src.startsWith("attachment:")) { const id = src.slice(11); const d = window.W5BRich ? W5BRich.attData(id) : ""; return `<img src="${esc(d)}" alt="${esc(alt)}" data-att="${esc(id)}">`; } return `<img src="${esc(src)}" alt="${esc(alt)}">`; };
   const inl = s => { s = String(s); if (!s.includes("![")) return inl1(s); let out = "", last = 0; s.replace(IMG_RE, (m, alt, src, i) => { out += inl1(s.slice(last, i)) + imgHTML(alt, src); last = i + m.length; return m; }); return out + inl1(s.slice(last)); };
-  /* Tables (js/wave5-big.js W5B.splitTables): pipe tables become <table>; the rest goes through the block renderer. */
+  /* Tables (js/tasks/rich-notes.js W5B.splitTables): pipe tables become <table>; the rest goes through the block renderer. */
   const tableHTML = tb => `<table class="ux-table"><thead><tr>${tb.head.map(c => `<th>${inl(c)}</th>`).join("")}</tr></thead><tbody>${tb.rows.map(r => `<tr>${tb.head.map((_, i) => `<td>${inl(r[i] || "") || "<br>"}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   function mdToHtml(src) { const segs = typeof W5B !== "undefined" && W5B.splitTables ? W5B.splitTables(src) : [{ text: String(src || "") }]; return segs.map(g => (g.table ? tableHTML(g.table) : mdBlocksHtml(g.text))).join(""); }
   /** Markdown → editor HTML. Every piece of text goes through esc()/mdInline, so the output is safe by construction. */
@@ -177,7 +177,7 @@
     else if (v === "quote") block("blockquote");
     else if (v === "task") makeTask(ed);
     else if (v === "code") { const txt = String(getSelection()); document.execCommand("insertHTML", false, `<code>${esc(txt || "code")}</code>&#8203;`); }
-    else if ((v === "table" || v === "image") && window.W5BRich) { W5BRich.cmd(v, ed); return; } // js/wave5-big.js
+    else if ((v === "table" || v === "image") && window.W5BRich) { W5BRich.cmd(v, ed); return; } // js/tasks/rich-notes.js
     else if (v === "link") { const s = getSelection(); W.range = s.rangeCount ? s.getRangeAt(0).cloneRange() : null; S.ui.uxLink = true; const f = $1("#drawer .ux-rt-link"); if (f) { f.hidden = false; f.url.focus(); } return; }
     saveRich(ed);
   }
@@ -226,7 +226,7 @@
   document.addEventListener("click", e => { const cb = e.target; if (cb && cb.tagName === "INPUT" && cb.type === "checkbox" && cb.closest("#ux-rich:not([data-afe])")) { const ed = cb.closest("#ux-rich"); ed.focus({ preventScroll: true }); setTimeout(() => saveRich(ed), 0); } });
   document.addEventListener("paste", e => {
     const ed = e.target && e.target.closest && e.target.closest("#ux-rich:not([data-afe])"); if (!ed || !e.clipboardData) return;
-    if ([...(e.clipboardData.files || [])].length) return; // images: the attachment paste handler (js/mindwtr-gaps.js)
+    if ([...(e.clipboardData.files || [])].length) return; // images: the attachment paste handler (js/views/view-options.js)
     const html = e.clipboardData.getData("text/html"), text = e.clipboardData.getData("text/plain");
     e.preventDefault();
     const clean = html ? purify(html) : null; // pasted HTML only with DOMPurify; otherwise its plain text

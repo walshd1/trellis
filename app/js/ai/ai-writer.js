@@ -898,7 +898,7 @@ const AFA = (() => {
   const late = () => { registerProps(); registerSlash(); applyWeb(); };
   late(); setTimeout(late, 0); W.addEventListener("load", late);
 
-  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, importTheme, themeJSON, applyLook, registerProps, mentionsIn, allMentions, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, listModels, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/wave10-ai.js) */ };
+  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, importTheme, themeJSON, applyLook, registerProps, mentionsIn, allMentions, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, listModels, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
   W.AFA = api;
   return api;
 })();

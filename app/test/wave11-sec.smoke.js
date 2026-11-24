@@ -1,5 +1,5 @@
 /* Wave 11 security pass, app side (js/security/sanitizer.js, js/security/redaction.js, js/sync/sync-safety.js + small edits): XSS payloads through every rendering path, plug-in
-   sandbox reach, secrets kept out of logs / toasts / backups / exports, the PWA misdetection in js/wave5-data.js, permanent
+   sandbox reach, secrets kept out of logs / toasts / backups / exports, the PWA misdetection in js/sync/server-on-web.js, permanent
    deletes that never went to the Trash, the restore summary, and live presence under E2E encryption. Test ids W11X-Sxx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave11-sec.smoke.js */
 "use strict";
@@ -108,7 +108,7 @@ const T = async (id, fn, o = {}) => {
   });
 
   await T("W11X-S04", async ({ ev, wait, ok }) => {
-    // transclusion (js/wave11-notes.js ![[Note]]), when that module is present
+    // transclusion (js/notes/wikilinks.js ![[Note]]), when that module is present
     const has = await ev(() => !!window.W11N);
     if (!has) { ok(true, "transclusion module not loaded: skipped"); return; }
     const id = await ev(P => { AFP.create({ title: "Evil source", body: P }); return AFP.create({ title: "Host", body: "Before\n\n![[Evil source]]\n\nAfter" }).id; }, PAYLOADS);
@@ -199,7 +199,7 @@ const T = async (id, fn, o = {}) => {
   });
 
   await T("W11X-S09", async ({ ev, ok }) => {
-    // js/wave5-data.js: the installed web app (TRELLIS_PLATFORM "pwa") is a browser page, not a native app
+    // js/sync/server-on-web.js: the installed web app (TRELLIS_PLATFORM "pwa") is a browser page, not a native app
     const r = await ev(() => { const p = SYNC_PROVIDERS.find(x => x.id === "selfhosted-web"); return { avail: p ? !!p.available() : null }; });
     ok(r.avail !== false, "in a page the direct server provider is offered: " + JSON.stringify(r));
   }, { init: () => { window.TRELLIS_PLATFORM = "pwa"; } });

@@ -23,7 +23,7 @@
     { id: "search", title: IT("tSearchT", "Search"), text: IT("tSearch", "Search titles and notes, or type a filter such as due:today. Press / to jump here."), target: () => firstVisible(["#search", ".search-btn"]) },
     { id: "settings", title: IT("tSetT", "Settings"), text: IT("tSet", "Language, theme, keyboard shortcuts, sync and backups."), target: () => firstVisible([".top-settings", '#side [data-route="settings"]', '#tabbar [data-act="menu"]']), more: true },
     { id: "help", title: IT("tHelpT", "Help"), text: IT("tHelp", "Keyboard shortcuts and this tour are under Help (?). Open it any time to see the tour again."), target: () => firstVisible(['.top [data-act="help"]', '[data-act="help"]', '#tabbar [data-act="menu"]']), more: true },
-  ].reduce((out, st, i, all) => { out.push(st); (typeof window.tourExtraSteps === "function" ? window.tourExtraSteps(firstVisible, narrow) : []).filter(x => x.after === st.id).forEach(x => out.push(x)); return out; }, []); // wave 9 adds time tracking and Planner after "details" (js/wave9-ui.js)
+  ].reduce((out, st, i, all) => { out.push(st); (typeof window.tourExtraSteps === "function" ? window.tourExtraSteps(firstVisible, narrow) : []).filter(x => x.after === st.id).forEach(x => out.push(x)); return out; }, []); // wave 9 adds time tracking and Planner after "details" (js/settings/quick-tour.js)
   W.TOUR = TOUR;
   const TS = { on: false, i: 0, back: null };
   function tourPlace() {

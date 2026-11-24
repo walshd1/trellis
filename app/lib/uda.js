@@ -1,6 +1,6 @@
 // @ts-check
 /* Plug-in attributes (Taskwarrior audit row 19: "arbitrary unknown attributes kept", orphan UDAs). Pure UMD module: loaded
- * on first use by js/wave9-data.js (a plug-in call that sends `uda`), required by app/test/uda.test.js.
+ * on first use by js/integrations/plugin-objects.js (a plug-in call that sends `uda`), required by app/test/uda.test.js.
  * Clean-room from Taskwarrior's documented behaviour (taskrc(5) "uda.<name>.*": attributes a tool adds to a task are kept
  * on every later modify, export and import, even when nothing defines them).
  *

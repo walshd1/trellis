@@ -1,5 +1,5 @@
-/* Round-2 audit fixes: data safety, capture/parsing, time tracking, tasks (js/fixes-data.js and the small edits it relies
-   on in parse.js, engine.js, storage.js, ui-sp-vik.js, mindwtr-gaps.js, ui-base.js, ui-todo-tt.js). Test ids FD-xx.
+/* Round-2 audit fixes: data safety, capture/parsing, time tracking, tasks (fixes-data.js (now js/core/flush-pending-writes.js, js/projects/dropped-tags.js, js/projects/project-completion.js, js/tasks/attachments.js, js/tasks/delete-confirm-setting.js, js/tasks/due-soon.js, js/tasks/planned-overdue.js, js/tasks/play-button.js) and the small edits it relies
+   on in parse.js, engine.js, storage.js, js/tasks/sp-vikunja-extras.js, mindwtr-gaps.js, ui-base.js, js/tasks/todoist-ticktick-extras.js). Test ids FD-xx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/fixes-data.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -168,7 +168,7 @@ const T = async (id, fn, o = {}) => {
     ok(await ev(i => !!S.tasks[i].deletedAt, id3), "with the toggle off one click deletes");
     await ev(() => { S.settings.confirmDelete = true; saveSettings(); });
     const id4 = await ev(() => createTask({ title: "Key delete", status: "next" }).id);
-    // a delete shortcut calls trashTask from a keydown handler (keys.js / main.js); simulate exactly that
+    // a delete shortcut calls trashTask from a keydown handler (js/settings/key-presets.js / main.js); simulate exactly that
     const keyDel = () => ev(i => { document.addEventListener("keydown", () => trashTask(i), { once: true }); document.dispatchEvent(new KeyboardEvent("keydown", { key: "F13" })); }, id4);
     await keyDel(); ok(await ev(i => !S.tasks[i].deletedAt, id4), "delete key: first press asks");
     await keyDel(); ok(await ev(i => !!S.tasks[i].deletedAt, id4), "delete key: second press deletes");

@@ -1,9 +1,9 @@
 /* Trellis shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md Feature 2, steps S3 and S4; CONTRACT.md "Shared
- * spaces"; the server: server/src/spaces.js). Prefix sp. Loaded after js/wave5-big.js; the members screens load on demand
+ * spaces"; the server: server/src/spaces.js). Prefix sp. Loaded after js/projects/workspace-isolation.js; the members screens load on demand
  * (spaces-ui.js). Off until a space is joined or created: with none, every hook below returns at once and nothing else
  * changes (the personal delta sync, snapshots, exports and the op log behave exactly as before).
  *
- * A space is a workspace (js/org-extra.js) whose id is "sp" + spaceId, the same on every member's device, so records keep
+ * A space is a workspace (js/projects/workspaces.js) whose id is "sp" + spaceId, the same on every member's device, so records keep
  * their workspaceId on the space's server and in every member's copy (op-log patches and hashes stay valid everywhere). The
  * workspace entry (settings.workspaces, synced among this person's own devices) carries {space: {host, spaceId}}; what makes
  * it usable on this device is device-local: device meta "spaces" {on, list: {wsId: {host, spaceId, name, memberId, role,
@@ -27,7 +27,7 @@
  *   - exports and backups leave space records out unless "Include shared spaces in exports" is on (device meta
  *     spaces.exportSpaces); synced plug-ins and every other setting from a space are never applied (a space engine syncs
  *     no settings).
- * Rendering: member content goes through the same sanitisers as every note (js/parity.js, js/wave11-sec.js, js/security/secrets-and-allowlists.js
+ * Rendering: member content goes through the same sanitisers as every note (js/integrations/google-connectors.js, js/security/sanitizer.js, js/security/secrets-and-allowlists.js
  * cleanData at the Store seam); remote images in notes of a space workspace are held as "load image" buttons
  * (js/security/client-hardening.js asks holdImages()); member-controlled ids in this module's markup are escaped and CSS.escape'd.
  *
@@ -389,7 +389,7 @@ const TrellisSpaces = (() => {
       ["tasks", "projects", "pages"].forEach(c => { const src = f[c] || {}; const o = {}; let cut = false; Object.keys(src).forEach(k => { if (isSpaceRec(src[k])) cut = true; else o[k] = src[k]; }); out[c] = cut ? o : src; });
       if (f.settings && Array.isArray(f.settings.areas) && f.settings.areas.some(a => a && isSpaceWs(a.workspaceId))) out.settings = Object.assign({}, f.settings, { areas: f.settings.areas.filter(a => !a || !isSpaceWs(a.workspaceId)) });
       return out;
-    }, 20); // after js/wave5-big.js (10)
+    }, 20); // after js/projects/bookmarks.js (10)
     if (typeof AFTER === "object" && AFTER) AFTER.push(() => { if (any() || W.document.body.classList.contains("sp-ro") || W.document.body.classList.contains("sp-co")) applyMode(); });
     try {
       const st = W.document.createElement("style"); st.id = "sp-style";

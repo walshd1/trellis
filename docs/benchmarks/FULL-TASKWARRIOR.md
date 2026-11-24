@@ -77,8 +77,8 @@ Evidence: a test id from run.js (✓ passed, ✗ failed) or a file:line in the f
 | 16 | Attributes | UUID per task, stable across replicas | T1 | **Present** | ids.js (16-char random ids, never rewritten) | Not RFC-4122 UUIDs, but stable unique ids everywhere (API, sync, filter id:). |
 | 17 | Attributes | short working-set ids (1, 2, 3) used in commands; renumbered by gc | T1 | **Partial** | core.js:425 copy.num / p.nextNum; plane identifiers (KIT-12) | Sequence numbers exist only for tasks in a project (identifier per project); never renumbered, no ids for loose tasks. |
 | 18 | Attributes | status values pending / completed / deleted / waiting / recurring | T1 | **Present** | CONTRACT status + deletedAt | GTD statuses are richer; deleted = Trash. |
-| 19 | Attributes | Arbitrary unknown attributes kept on import/modify (orphan UDAs) | T5 | **Missing** | redteam-client.js cleanData; W9D.modelFields (plug-in API rejects unknown fields) | Unknown fields are not kept (see import rows). **Round 4: Present** — plug-ins keep their own attributes in `task.uda` (lib/uda.js; js/wave9-data.js (plug-in `uda`); lib/crdt-fields.js FIELDS.tasks.uda; UDA-01…03, TW4S-01). |
-| 20 | UDAs | Define a UDA of type string | T5 | **Present** | appflowy-db.js PROP_TYPES text | Per-project properties (and a property library: js/objects.js). |
+| 19 | Attributes | Arbitrary unknown attributes kept on import/modify (orphan UDAs) | T5 | **Missing** | redteam-client.js cleanData; W9D.modelFields (plug-in API rejects unknown fields) | Unknown fields are not kept (see import rows). **Round 4: Present** — plug-ins keep their own attributes in `task.uda` (lib/uda.js; js/integrations/plugin-objects.js (plug-in `uda`); lib/crdt-fields.js FIELDS.tasks.uda; UDA-01…03, TW4S-01). |
+| 20 | UDAs | Define a UDA of type string | T5 | **Present** | appflowy-db.js PROP_TYPES text | Per-project properties (and a property library: js/objects/objects.js). |
 | 21 | UDAs | UDA of type numeric | T5 | **Present** | appflowy-db.js number (formats) |  |
 | 22 | UDAs | UDA of type date | T5 | **Present** | appflowy-db.js date / daterange |  |
 | 23 | UDAs | UDA of type duration | T5 | **Partial** | appflowy-db.js number format.time | Number shown as time; no ISO-8601 duration input (P1W, 3d). |
@@ -252,7 +252,7 @@ Evidence: a test id from run.js (✓ passed, ✗ failed) or a file:line in the f
 | 191 | taskwarrior-tui | Calendar view | TUI | **Present** | ui-calendar.js:352 |  |
 | 192 | taskwarrior-tui | Task details pane beside the list | TUI | **Present** | drawer |  |
 | 193 | taskwarrior-tui | Help overlay (?) | TUI | **Present** | main.js:193 helpModal |  |
-| 194 | taskwarrior-tui | User shortcuts that run custom scripts (1–9) | TUI | **Partial** | plug-in trellis.command adds buttons; wave5-ui.js:245 command list | Plug-in commands appear in the palette; no key binding to an external script. **Round 4: Present** — user shortcuts 1–9 (js/tw-shortcuts.js; js/tw-r2.js (key actions usc.1–9); TW4S-02). |
+| 194 | taskwarrior-tui | User shortcuts that run custom scripts (1–9) | TUI | **Partial** | plug-in trellis.command adds buttons; wave5-ui.js:245 command list | Plug-in commands appear in the palette; no key binding to an external script. **Round 4: Present** — user shortcuts 1–9 (js/taskwarrior/shortcuts.js; js/taskwarrior/virtual-tags-and-timers.js (key actions usc.1–9); TW4S-02). |
 | 195 | taskwarrior-tui | Vim-style bindings | TUI | **Present** | keys.js keyPreset vim / emacs |  |
 | 196 | Timewarrior | start/stop on a task opens/closes a time interval (on-modify hook) | TW | **Present** | TT-start-stop ✓ | Built in, no hook needed. |
 | 197 | Timewarrior | Task tags / project carried into the time record | TW | **Present** | worklog grouped by project (ui-sp.js:799) |  |
@@ -261,7 +261,7 @@ Evidence: a test id from run.js (✓ passed, ✗ failed) or a file:line in the f
 | 200 | Timewarrior | Intervals with exact start and end times | TW | **Partial** | CONTRACT task.tsd (seconds per day) |  |
 | 201 | Timewarrior | Tracking without a task | TW | **Missing** | spStart needs a task id |  |
 | 202 | Bugwarrior | Pull issues assigned to me from trackers into tasks | BW | **Present** | server/README.md:552 task sources; wave10-int.js:15 | GitHub, GitLab, Jira, OpenProject, Azure DevOps, Linear, Gitea, Redmine, MS 365/Planner, Trello. |
-| 203 | Bugwarrior | Breadth of services (~25: Bugzilla, YouTrack, Phabricator, Pagure, Taiga, Trac, Todoist, ClickUp…) | BW | **Partial** | same | About ten services. **Round 4: Present** — 23 services (lib/bw-sources.js; js/wave12-ui.js (load on first use); server BWS-01…02, TW4S-03…04). |
+| 203 | Bugwarrior | Breadth of services (~25: Bugzilla, YouTrack, Phabricator, Pagure, Taiga, Trac, Todoist, ClickUp…) | BW | **Partial** | same | About ten services. **Round 4: Present** — 23 services (lib/bw-sources.js; js/integrations/issue-providers.js (load on first use); server BWS-01…02, TW4S-03…04). |
 | 204 | Bugwarrior | Closed upstream → completed locally; extra fields stored (URL, number) | BW | **Present** | sources sync counts completed/reopened (server/README.md) | Write-back optional. |
 | 205 | Bugwarrior | Scheduled pulls (cron) | BW | **Present** | sourcesAuto minutes (server integrations) |  |
 
@@ -302,7 +302,7 @@ So the import is not lossy, it is impossible. What a lossless importer has to ma
 ## Bugs found
 
 1. **`NOT x` in the search box finds no tasks. Severity: medium.**
-   - The wave-11 query language advertises `NOT x` (wave11-search.js header, CONTRACT "Query language"), and notes honour it. For tasks, `plan()` does not treat `NOT` as needing the advanced compiler, so the query goes to js/parse.js, where the Mindwtr dialect reads `NOT` as a word that must appear in the task.
+   - The wave-11 query language advertises `NOT x` (wave11-search.js header, CONTRACT "Query language"), and notes honour it. For tasks, `plan()` does not treat `NOT` as needing the advanced compiler, so the query goes to js/core/parse.js, where the Mindwtr dialect reads `NOT` as a word that must appear in the task.
    - Repro: load the examples, type `NOT #weekend` in the search box → 0 task rows; `-#weekend` → 29. `NOT project:TWHome` also returns nothing, with no error shown.
    - Evidence: BUG-NOT-search, F-not-word (run.js). Fix: treat a bare `NOT` token like `-` in `plan()` (or in `mwSplit`).
 2. **Quick add `/done` makes a completed task without a completion time. Severity: low.**
@@ -510,8 +510,8 @@ Evidence: a test id from run2.js / run2-extra.js / server-probe.js (✓ passed, 
 | 16 | Attributes | UUID per task, stable across replicas | T1 | Present | **Present** | ids.js (16-char random ids, never rewritten) | Not RFC-4122 UUIDs, but stable unique ids everywhere (API, sync, filter id:). |
 | 17 | Attributes | short working-set ids (1, 2, 3) used in commands; renumbered by gc | T1 | Partial | **Present** ↑ | S2-shown ✓, S2-after-sort ✓ (numbers stay with their tasks after a re-sort, as Taskwarrior ids do), S2-renumber ✓ | Opt-in (Settings → Data → Taskwarrior). Numbers are per list and session. |
 | 18 | Attributes | status values pending / completed / deleted / waiting / recurring | T1 | Present | **Present** | CONTRACT status + deletedAt | GTD statuses are richer; deleted = Trash. |
-| 19 | Attributes | Arbitrary unknown attributes kept on import/modify (orphan UDAs) | T5 | Missing | **Present** ↑ (round 4) | I2-roundtrip ✓ (ext.raw keeps every key; export writes them back); lib/uda.js; js/wave9-data.js (plug-in `uda`); lib/crdt-fields.js FIELDS.tasks.uda; UDA-01…03, TW4S-01 | Taskwarrior import/export keep unknown keys in ext.raw; plug-ins store their own attributes in `task.uda` (own namespace, JSON only, size and key limits, no prototype keys), kept by sync (merged per attribute), backups and the server. Bug 6 (UDA named constructor / toString) was fixed in round 2 (R11U-01, I2-proto-keys ✓). |
-| 20 | UDAs | Define a UDA of type string | T5 | Present | **Present** | appflowy-db.js PROP_TYPES text | Per-project properties (and a property library: js/objects.js). |
+| 19 | Attributes | Arbitrary unknown attributes kept on import/modify (orphan UDAs) | T5 | Missing | **Present** ↑ (round 4) | I2-roundtrip ✓ (ext.raw keeps every key; export writes them back); lib/uda.js; js/integrations/plugin-objects.js (plug-in `uda`); lib/crdt-fields.js FIELDS.tasks.uda; UDA-01…03, TW4S-01 | Taskwarrior import/export keep unknown keys in ext.raw; plug-ins store their own attributes in `task.uda` (own namespace, JSON only, size and key limits, no prototype keys), kept by sync (merged per attribute), backups and the server. Bug 6 (UDA named constructor / toString) was fixed in round 2 (R11U-01, I2-proto-keys ✓). |
+| 20 | UDAs | Define a UDA of type string | T5 | Present | **Present** | appflowy-db.js PROP_TYPES text | Per-project properties (and a property library: js/objects/objects.js). |
 | 21 | UDAs | UDA of type numeric | T5 | Present | **Present** | appflowy-db.js number (formats) |  |
 | 22 | UDAs | UDA of type date | T5 | Present | **Present** | appflowy-db.js date / daterange |  |
 | 23 | UDAs | UDA of type duration | T5 | Partial | **Present** ↑ | P2-duration-input ✓ (1h30m and PT1H30M = 90 min, P1W) | Duration property type. |
@@ -685,7 +685,7 @@ Evidence: a test id from run2.js / run2-extra.js / server-probe.js (✓ passed, 
 | 191 | taskwarrior-tui | Calendar view | TUI | Present | **Present** | ui-calendar.js:352 |  |
 | 192 | taskwarrior-tui | Task details pane beside the list | TUI | Present | **Present** | drawer |  |
 | 193 | taskwarrior-tui | Help overlay (?) | TUI | Present | **Present** | main.js:193 helpModal |  |
-| 194 | taskwarrior-tui | User shortcuts that run custom scripts (1–9) | TUI | Partial | **Present** ↑ (round 4) | js/tw-shortcuts.js; js/tw-r2.js (key actions usc.1–9); TW4S-02 | Settings → Keyboard → User shortcuts: Alt+1…9 (or any recorded key, with the keyboard system's conflict check) run a key action, a plug-in command, a palette command or a script (quick-add changes on the selected tasks, then a command) on the selected task. |
+| 194 | taskwarrior-tui | User shortcuts that run custom scripts (1–9) | TUI | Partial | **Present** ↑ (round 4) | js/taskwarrior/shortcuts.js; js/taskwarrior/virtual-tags-and-timers.js (key actions usc.1–9); TW4S-02 | Settings → Keyboard → User shortcuts: Alt+1…9 (or any recorded key, with the keyboard system's conflict check) run a key action, a plug-in command, a palette command or a script (quick-add changes on the selected tasks, then a command) on the selected task. |
 | 195 | taskwarrior-tui | Vim-style bindings | TUI | Present | **Present** | keys.js keyPreset vim / emacs |  |
 | 196 | Timewarrior | start/stop on a task opens/closes a time interval (on-modify hook) | TW | Present | **Present** | TT-start-stop ✓ | Built in, no hook needed. |
 | 197 | Timewarrior | Task tags / project carried into the time record | TW | Present | **Present** | worklog grouped by project (ui-sp.js:799) |  |
@@ -694,7 +694,7 @@ Evidence: a test id from run2.js / run2-extra.js / server-probe.js (✓ passed, 
 | 200 | Timewarrior | Intervals with exact start and end times | TW | Partial | **Partial** | CONTRACT task.tsd (seconds per day) |  |
 | 201 | Timewarrior | Tracking without a task | TW | Missing | **Missing** | spStart needs a task id |  |
 | 202 | Bugwarrior | Pull issues assigned to me from trackers into tasks | BW | Present | **Present** | server/README.md:552 task sources; wave10-int.js:15 | GitHub, GitLab, Jira, OpenProject, Azure DevOps, Linear, Gitea, Redmine, MS 365/Planner, Trello. |
-| 203 | Bugwarrior | Breadth of services (~25: Bugzilla, YouTrack, Phabricator, Pagure, Taiga, Trac, Todoist, ClickUp…) | BW | Partial | **Present** ↑ (round 4) | lib/bw-sources.js; js/wave12-ui.js (load on first use); server BWS-01…02, TW4S-03…04 | 23 services: the 14 before plus YouTrack, Bugzilla, Pagure, Taiga, Phabricator, Todoist, Kanboard, Shortcut and Trac (Bugwarrior documents ~25). |
+| 203 | Bugwarrior | Breadth of services (~25: Bugzilla, YouTrack, Phabricator, Pagure, Taiga, Trac, Todoist, ClickUp…) | BW | Partial | **Present** ↑ (round 4) | lib/bw-sources.js; js/integrations/issue-providers.js (load on first use); server BWS-01…02, TW4S-03…04 | 23 services: the 14 before plus YouTrack, Bugzilla, Pagure, Taiga, Phabricator, Todoist, Kanboard, Shortcut and Trac (Bugwarrior documents ~25). |
 | 204 | Bugwarrior | Closed upstream → completed locally; extra fields stored (URL, number) | BW | Present | **Present** | sources sync counts completed/reopened (server/README.md) | Write-back optional. |
 | 205 | Bugwarrior | Scheduled pulls (cron) | BW | Present | **Present** | sourcesAuto minutes (server integrations) |  |
 
@@ -850,7 +850,7 @@ browser). Contract: app/CONTRACT.md "Taskwarrior round-2 follow-up", which also 
 | 5. Modifiers on properties match nothing | `name.mod:value` on global and project properties with the built-in meaning (is, not, before / under / below, after / over / above, by, any, none, has, hasnt, startswith, endswith, word, noword; select values in option order, durations and numbers compared as such; `name.is:` = none, `name.not:` = any). An unknown modifier, or a modifier on an unknown attribute, is an error instead of a text search. | TW2-08, TW2S-03 |
 | 7. Colour tints stale after a theme switch | A MutationObserver on html[data-theme] and a prefers-color-scheme listener re-run `TWK.apply()` at once; contrast stays ≥ 4.5:1 right after the switch, in app and system mode. | TW2S-04 |
 | 10. Virtual-tag names become tags | Quick add leaves `+OVERDUE` (any upper-case virtual-tag name) out and shows "+OVERDUE is a virtual tag; it is computed, not set."; the drawer, Tags page and task-panel tag editors refuse it with that message. Lower-case words stay ordinary tags, as Taskwarrior's tags are case-sensitive. | TW2-13, TW2S-05 |
-| 11. Large imports block the page | Not done: chunking the apply step means changing the import apply / matching code in js/io-extra.js, which another builder owns in this wave. | — |
+| 11. Large imports block the page | Not done: chunking the apply step means changing the import apply / matching code in js/io/import-ui.js, which another builder owns in this wave. | — |
 
 Bugs 1, 6, 8 and 9 (server hook cap, prototype keys, re-import of deleted tasks, impossible dates) belong to the parallel red-team wave.
 
@@ -904,24 +904,24 @@ Where the time went, from a CPU profile of the old apply: every write ran the wh
 was written about six times (created, its project's task counter, both sides of each dependency, its UDA project, the
 import stamp). Parsing (`TWA.toPlan`) took 40–80 ms and matching (`extIndex` / `matchFor`) was already indexed.
 What changed:
-- `Store.batch(fn, {coalesce: true})` (js/store.js, ST-23): the puts of one record inside the batch are delivered as one
+- `Store.batch(fn, {coalesce: true})` (js/core/store.js, ST-23): the puts of one record inside the batch are delivered as one
   op (the record at the end, the first put's `prev`, every changed field), and a purge drops the record's queued put.
   Interceptors still see every put, so roleGuard, before-hooks and the colour / URL sanitiser are unchanged.
-- js/io-extra.js: the apply is a generator (an error in it rolls back what was applied). `applyPlan` runs it in one coalescing batch; the dialog runs
+- js/io/import-ui.js: the apply is a generator (an error in it rolls back what was applied). `applyPlan` runs it in one coalescing batch; the dialog runs
   `applyPlanAsync`, which sizes each slice to about 40 ms (listeners included), yields between slices, shows a progress
   bar and has a Cancel button. Cancel undoes what was applied, slice by slice, and says "Import cancelled".
 - The undo journal is quiet during the apply (`TWJ.quiet`), and the import is recorded as one action (`TWJ.action`)
   whose undo in this session is `undoImport`; after a reload its compact steps trash the added tasks. Undoing a large
   import (Ctrl+Z, the toast or the dialog button) runs in slices and leaves nothing to redo.
-- js/taskwarrior-a.js: a task's dependencies and UDA values are linked in the same slice as the task when the tasks
+- js/taskwarrior/taskwarrior.js: a task's dependencies and UDA values are linked in the same slice as the task when the tasks
   it depends on exist (the rest at the end), so it is written once; the project is saved only when it gains a property
   or an option.
-- Redraws are held while the slices run (`holdRender`, js/ui-base.js) and the page draws once at the end.
+- Redraws are held while the slices run (`holdRender`, js/core/ui-base.js) and the page draws once at the end.
 - A large import (2,000 tasks or more) into a library still kept as one localStorage blob moves it to IndexedDB first,
   while it is small; before, outgrowing the blob copied the whole library in one 0.5 s task.
-- js/storage.js: a queued IndexedDB write copies its record when it is queued (not all at once after a transaction),
+- js/core/storage.js: a queued IndexedDB write copies its record when it is queued (not all at once after a transaction),
   and the tombstones of one task's purges are written to the device meta once (8 s for 5,000 before).
-- js/mindwtr-gaps.js: the "Before import" recovery snapshot of a library too big for localStorage stays in memory
+- js/io/recovery-snapshots.js: the "Before import" recovery snapshot of a library too big for localStorage stays in memory
   without retrying the write (250–410 ms → 140–170 ms on 5,000 tasks).
 Unchanged by design: matching is limited to the open workspace, a space record goes through roleGuard, a task trashed in
 Trellis stays trashed, lookups are prototype-safe and impossible dates are refused (r11.smoke 39/39, TWBIG-03).
@@ -1047,7 +1047,7 @@ Generated by gen3.py. Rows that are Different by design or N/A are not in the Pr
 | R11-04: API-token PUT /v1/data, delta pushes and MCP put_data run the hook | **Not independently probed.** I only probed the service.mutate path. The builders' redteam-r11 tests pass. | — |
 | R11-07: iterative urgency inheritance; history 400-period cap | **Not probed.** The builders' tests pass. | — |
 ### Round-2 additions: claims that held only in part
-- **"Space-separated Taskwarrior terms (`+work priority:H`) are AND."** This holds only inside contexts, because `js/tw-context.js:25` rewrites `+tag` to `#tag` first. In the search box and in saved filters, `+work` means the project "work" (Mindwtr search syntax). So `+work priority:H`, `+work project:Job` and even `+work` alone silently return nothing there (S-+work… ✗). `#work priority:H` works.
+- **"Space-separated Taskwarrior terms (`+work priority:H`) are AND."** This holds only inside contexts, because `tw-context.js:25` rewrites `+tag` to `#tag` first. In the search box and in saved filters, `+work` means the project "work" (Mindwtr search syntax). So `+work priority:H`, `+work project:Job` and even `+work` alone silently return nothing there (S-+work… ✗). `#work priority:H` works.
 - **Row 47, `=` approximate vs `==` exact.** `==` and `!==` are exact and work. `=` is not the approximate match task(1) documents (N1-eq-approx-prefix ✗, N1-eq-date-same-day ✗).
 - **Row 106, "every bulk change asks first."** The bulk-bar selects and Done ask. The right-click menu and the Archive button do not (new bug 2).
 - **Row 68.** See bug 10 above and new bug 8.
@@ -1060,9 +1060,9 @@ Generated by gen3.py. Rows that are Different by design or N/A are not in the Pr
      4. Result: 6 tasks are selected and **6 are completed**.
    - j / k also walks the keyboard cursor onto the hidden rows (N2-limit-jk-into-hidden ✗).
    - Code:
-     - `app/js/tw-r2.js:116-127` (limitRows) applies `display:none` after rendering.
-     - `app/js/ui-interact.js:439` (visibleIds) reads every row in the DOM.
-     - `app/js/ui-interact.js:468` is the Ctrl+A handler that uses it.
+     - `tw-r2.js:116-127` (limitRows) applies `display:none` after rendering.
+     - `ui-interact.js:439` (visibleIds) reads every row in the DOM.
+     - `ui-interact.js:468` is the Ctrl+A handler that uses it.
    - Fix: apply the limit to the list before rendering. Failing that, make visibleIds, j/k and Ctrl+A skip hidden rows.
 2. **Bulk confirmation is bypassed by the right-click menu and the Archive button. Severity: medium-low.**
    - Repro (N6-context-menu-bypasses, N6-archive-button-bypasses):
@@ -1070,18 +1070,18 @@ Generated by gen3.py. Rows that are Different by design or N/A are not in the Pr
      2. Select 5 tasks.
      3. Right-click one → Priority → High: all 5 change, with no prompt.
      4. Or press the bulk-bar Archive button: all 5 are archived, with no prompt.
-     - `app/js/tw-r2.js:157-171` only intercepts `change` events in #bulkbar and the `bulk-done` click.
-     - `app/js/ui-interact.js:268` (`CM.ids` = the selection) and `app/js/plane-views.js:375/392` (`plv-b-archive`) run outside it.
+     - `tw-r2.js:157-171` only intercepts `change` events in #bulkbar and the `bulk-done` click.
+     - `ui-interact.js:268` (`CM.ids` = the selection) and `plane-views.js:375/392` (`plv-b-archive`) run outside it.
    - Fix: call `TW2.confirmBulk` from `runMenu` when `CM.ids.length > 1`, and from every bulk action, instead of filtering DOM events.
 3. **Two property terms joined by a space match nothing, silently. Severity: low-medium.**
    - These all return 0 tasks with no error: `size.is:large points.over:5`, `size:large points > 5`, `size.is:large +work` (R1-prop-terms-space-and ✗).
    - The same terms joined with `&`, `&&`, `OR` or `||` work.
-   - Code: `app/js/tw-urgency.js:79`. With nothing else left in the query, the placeholders become `labels in twbq0z labels in twbq1z`, a single malformed condition.
+   - Code: `tw-urgency.js:79`. With nothing else left in the query, the placeholders become `labels in twbq0z labels in twbq1z`, a single malformed condition.
    - Related, and pre-existing: lowercase `or` / `and` are not operators (`size.is:large or size.is:medium` → 0), although lowercase `xor` is.
    - Fix: join the placeholders with `&&` when they are separated only by spaces, and report leftovers as an error.
 4. **A plain search containing the word "xor" is silently inverted. Severity: low.**
    - Repro (N1-xor-plain-words ✗): search `cipher xor` → every task **except** "XOR cipher notes". Search `xor cipher` → every task.
-   - Code: `app/js/parse.js:2195` turns any bare `xor` into an operator, and an empty operand counts as "true".
+   - Code: `parse.js:2195` turns any bare `xor` into an operator, and an empty operand counts as "true".
    - Fix: an operator with an empty side should be an error, as "OR needs a condition on both sides" already is in the word dialect.
 5. **With a before-write hook set, any server write with more than 500 changes is refused (413). That includes task-source pulls. Severity: low-medium.**
    - Repro (SRV3-over-500-refused): one service.mutate creating 501 tasks → 413, nothing stored, and the hook is never called.
@@ -1099,14 +1099,14 @@ Generated by gen3.py. Rows that are Different by design or N/A are not in the Pr
      1. Track a task alongside, then trash it.
      2. Stop the timer after 20 minutes. The 20 minutes go to an anonymous time-log entry (note "", no task id).
      3. Restore the task. It has 0 intervals and 0 tracked seconds.
-   - Code: `app/js/tw-r2.js:64-70` (stopTimer). It writes to `twTimeLog` without a task reference when `t.deletedAt`.
+   - Code: `tw-r2.js:64-70` (stopTimer). It writes to `twTimeLog` without a task reference when `t.deletedAt`.
    - Fix: write to the trashed record anyway, or keep the taskId in the log entry.
 8. **Virtual-tag names: `#OVERDUE` is dropped without a message, and the default quick-add mode makes a project from `+OVERDUE`. Severity: low.**
    - Repro (R3-vt-hash-warns ✗, run3-recheck3.log, run3-recheck4.log):
      - In every mode, `Paint #OVERDUE` gives no tag and no warning chip.
      - In the default Mindwtr mode, `Paint fence +OVERDUE` shows the chip "OVERDUE (new project)" and creates the project.
    - The refusal and its message only exist for `+NAME` in trellis mode and in the tag editors.
-   - Code: `app/js/parse.js:964` (addTag). The `#` path in the dialect parsers drops the warning.
+   - Code: `parse.js:964` (addTag). The `#` path in the dialect parsers drops the warning.
    - Fix: run the virtual-tag check (and its warning) for `#NAME` in every mode, and for `+NAME` when the mode reads `+` as a project.
 9. **+ORPHAN and the Properties report disagree for a deleted global property. Severity: low.**
    - Repro (N3-orphan-after-global-deleted ✗):
@@ -1114,7 +1114,7 @@ Generated by gen3.py. Rows that are Different by design or N/A are not in the Pr
      2. Give it a value on a loose task B and on task A in project Shop.
      3. Delete the property record.
      4. `+ORPHAN` matches B but not A, and the report lists no orphans.
-   - Cause: `TWP.ensure` (`app/js/tw-props.js:48`) copied the field into every project, and nothing removes the copy. `isOrphan` (`app/js/tw-r2.js:100`) and the report's fieldsAll then treat it as a project property.
+   - Cause: `TWP.ensure` (`tw-props.js:48`) copied the field into every project, and nothing removes the copy. `isOrphan` (`tw-r2.js:100`) and the report's fieldsAll then treat it as a project property.
    - Fix: remove the project copies when a global property is deleted, or keep them deliberately and show them in the report as "former global".
 10. **`priority:H` excludes Urgent (4) and Do now (5), while export and urgency count them as H. Severity: low (design inconsistency).**
     - Repro (N10-ctx-H-hides-urgent ✗): a context `priority:H` shows "High thing" and hides "Urgent thing".
@@ -1126,11 +1126,11 @@ Generated by gen3.py. Rows that are Different by design or N/A are not in the Pr
     - Moving the carrier back (R4, run3-recheck.log):
       1. Move the carrier from the 19th back to the 18th.
       2. Complete the 16th.
-      3. Only 3 tasks stay open (17, 18, 18 with the rule) instead of 4. The next id (`…o20261119`) is the carrier's own id, so `app/js/taskwarrior-a.js:385` stops at it.
+      3. Only 3 tasks stay open (17, 18, 18 with the rule) instead of 4. The next id (`…o20261119`) is the carrier's own id, so `taskwarrior-a.js:385` stops at it.
     - Fix: when the carrier is trashed, hand the rule to the latest open occurrence or ask the user. Skip ids that exist instead of stopping at them.
 12. **`limit:0` shows an empty list with no message and no "Show more". Severity: low.**
     - Repro (N2-limit-zero, R2-limit-zero): `#lim limit:0` → 0 rows visible and no button.
-    - Code: `app/js/tw-r2.js:127` calls `rows[shown - 1].after(...)` with `shown = 0`, which is `rows[-1]`. The exception is swallowed by the render hook.
+    - Code: `tw-r2.js:127` calls `rows[shown - 1].after(...)` with `shown = 0`, which is `rows[-1]`. The exception is swallowed by the render hook.
     - Also, `limit:abc` and `limit:-1` silently become a text search that returns 0 rows (N1-limit-parse ✓; N1-limit-bad-is-error ✗).
     - Fix: treat 0 as "no limit" or show an error, and report a bad limit value.
 13. **Bug 11 from round 2 (large imports block the page) is still open:** 15.7 s to apply 5,000 records and 8.6 s to re-import them, on the main thread. It is being fixed separately.
@@ -1227,11 +1227,11 @@ Tests: `app/test/uda.test.js` (UDA-01…03, Node), `app/test/taskwarrior-r4.smok
 | # | Feature | Round 3 | Now | How | Tests |
 |---|---|---|---|---|---|
 | 19 | Unknown attributes kept (orphan UDAs) | Partial | Present | Taskwarrior import / export already kept unknown keys (`ext.raw`). Plug-ins now keep their own attributes: `tasks.add` / `update` / `addMany` / `updateMany` take `uda: {name: value \| null}` and store it as `task.uda["<plug-in>.<name>"]` (the plug-in's namespace; another plug-in's attributes can't be written). Names: a letter then letters, digits, `_`, `-` (≤ 40), never `__proto__` / `constructor` / `prototype`, which are refused anywhere inside a value too; values JSON only (no Date, Map, NaN …), ≤ 6 deep, ≤ 200 keys or items per level, ≤ 4 KB each, ≤ 50 attributes and 16 KB per plug-in, ≤ 64 KB per task. Reads return `uda: {plug-in: {name: value}}` (objects without a prototype). Sync merges the field per attribute (`lib/crdt-fields.js` map kind), so two plug-ins or two devices writing different attributes both keep them; old clients carry it as one value. Backups, the sync server and the red-team record cleaning (`TrellisSafe.cleanData` at the Store seam) keep working on it. lib/uda.js loads on the first call that sends `uda`. Bug 6 (a UDA named `constructor` / `toString` crashing the importer) was fixed in round 2 and still holds (R11U-01). | UDA-01…03, TW4S-01, R11U-01 |
-| 194 | User shortcuts that run custom scripts (1–9) | Partial | Present | Settings → Keyboard → User shortcuts (`js/tw-shortcuts.js`, loaded on first use). Nine slots; slot n is the key action `usc.<n>` of the existing keyboard system, so its key lives in `settings.keyMap`, shows in Customise shortcuts with the usual "Same key as …" warning, and is recorded the same way. A new slot takes Alt+n when no other action uses it (the keyboard system's conflict check), else it gets no key and says so. A slot runs a key action (complete, star, My Day, delete …), a plug-in command (`trellis.command`; it gets the selected task when it asked for the task menu), a command-palette entry (entries for the open task, like "Set status: …", open the selected task first) or a script. A script is quick-add text applied to the selected tasks (the user's quick-add syntax: tags, contexts, project, priority, dates, status words; `-#tag` / `-@context` remove one; several tasks go through the bulk gate) and then an optional command or another script (≤ 5 deep). Nothing runs outside the plug-in sandbox. `settings.userShortcuts` syncs. | TW4S-02 |
-| 203 | Breadth of services | Partial | Present | 23 services (Bugwarrior documents ~25): GitHub, GitLab, Microsoft To Do, Outlook flagged mail, Planner, Gitea, Redmine, Jira, OpenProject, Azure DevOps, Linear, ClickUp, Trello, Nextcloud Deck, and now YouTrack, Bugzilla, Pagure, Taiga, Phabricator (Conduit), Todoist, Kanboard (JSON-RPC), Shortcut and Trac (JSON-RPC). Same contract as the others (`lib/bw-sources.js` on GX.SOURCES): assigned items become tasks with a link back, priority, labels and due date; closed upstream completes the task; with "Completing the task closes it there" each closes / reopens the item with the service's own call. Requests go through GX.http and the caller's fetch: the apps' fetch path, or on a web page the sync server's SSRF-safe runner (private addresses only with `TRELLIS_SYNC_SOURCE_ALLOW_HOSTS`). The safe fetcher now also strips `X-BUGZILLA-API-KEY` and `Shortcut-Token` on a redirect to another host and refuses to carry a request body there (Conduit's token is a form field). Tokens are stored like the other sources (this device, sent to the user's sync server once, never returned). The provider modules load on first use: `js/wave12-sources.js` (ClickUp, Trello, Deck) left the start-up scripts too. | BWS-01…02, TW4S-03…04, W12U-11 (updated) |
+| 194 | User shortcuts that run custom scripts (1–9) | Partial | Present | Settings → Keyboard → User shortcuts (`js/taskwarrior/shortcuts.js`, loaded on first use). Nine slots; slot n is the key action `usc.<n>` of the existing keyboard system, so its key lives in `settings.keyMap`, shows in Customise shortcuts with the usual "Same key as …" warning, and is recorded the same way. A new slot takes Alt+n when no other action uses it (the keyboard system's conflict check), else it gets no key and says so. A slot runs a key action (complete, star, My Day, delete …), a plug-in command (`trellis.command`; it gets the selected task when it asked for the task menu), a command-palette entry (entries for the open task, like "Set status: …", open the selected task first) or a script. A script is quick-add text applied to the selected tasks (the user's quick-add syntax: tags, contexts, project, priority, dates, status words; `-#tag` / `-@context` remove one; several tasks go through the bulk gate) and then an optional command or another script (≤ 5 deep). Nothing runs outside the plug-in sandbox. `settings.userShortcuts` syncs. | TW4S-02 |
+| 203 | Breadth of services | Partial | Present | 23 services (Bugwarrior documents ~25): GitHub, GitLab, Microsoft To Do, Outlook flagged mail, Planner, Gitea, Redmine, Jira, OpenProject, Azure DevOps, Linear, ClickUp, Trello, Nextcloud Deck, and now YouTrack, Bugzilla, Pagure, Taiga, Phabricator (Conduit), Todoist, Kanboard (JSON-RPC), Shortcut and Trac (JSON-RPC). Same contract as the others (`lib/bw-sources.js` on GX.SOURCES): assigned items become tasks with a link back, priority, labels and due date; closed upstream completes the task; with "Completing the task closes it there" each closes / reopens the item with the service's own call. Requests go through GX.http and the caller's fetch: the apps' fetch path, or on a web page the sync server's SSRF-safe runner (private addresses only with `TRELLIS_SYNC_SOURCE_ALLOW_HOSTS`). The safe fetcher now also strips `X-BUGZILLA-API-KEY` and `Shortcut-Token` on a redirect to another host and refuses to carry a request body there (Conduit's token is a form field). Tokens are stored like the other sources (this device, sent to the user's sync server once, never returned). The provider modules load on first use: `js/integrations/issue-sources-more.js` (ClickUp, Trello, Deck) left the start-up scripts too. | BWS-01…02, TW4S-03…04, W12U-11 (updated) |
 
 Start-up weight (index.html + the scripts it loads, `app/test/perf-app.js` startupWeight): 5,999.74 KB before, 5,997.27 KB
-after (the new strings and the small loaders are paid back by moving `js/wave12-sources.js`, 10.6 KB, out of the start-up
+after (the new strings and the small loaders are paid back by moving `js/integrations/issue-sources-more.js`, 10.6 KB, out of the start-up
 scripts).
 
 If the next audit confirms these three rows and rows 47 and 106: Present 201, Partial 0 → 201 ÷ 203 = 99.0% (99.0%

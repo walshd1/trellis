@@ -149,7 +149,7 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
     const [a, b] = await ev(() => [AFP.create({ title: "Supplier contacts", body: "Call Mia" }).id, AFP.create({ title: "Renovation" }).id]);
     await go("page-" + b);
     await typeBody(p, "See [[");
-    // wave 11 (FULL-ZETTELKASTEN row 23): [[ opens an inline list at the caret (js/wave11-notes.js) instead of the modal picker
+    // wave 11 (FULL-ZETTELKASTEN row 23): [[ opens an inline list at the caret (js/notes/wikilinks.js) instead of the modal picker
     ok(await ev(() => !!document.getElementById("w11n-lp") && !document.getElementById("afp-pq")), "typing [[ opens the inline page picker");
     await p.keyboard.type("Supplier"); await wait(250); await p.keyboard.press("Enter"); await wait(500);
     await blur(p); await wait(300);
@@ -227,7 +227,7 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
     ok(await ev(id => AFP.get(id).cover.kind === "img" && /^data:image\/jpeg/.test(AFP.get(id).cover.v), id), "uploaded image cover (kept small as JPEG)");
     await p.click('.afp-cover [data-act="afp-cover-pos"]'); await wait(200); await p.fill("#afp-cy", "20"); await p.click('[data-act="afp-cover-pos-ok"]'); await wait(300);
     ok(await ev(id => AFP.get(id).cover.y === 20 && /center 20%/.test(document.querySelector(".afp-cover").getAttribute("style")), id), "reposition the cover");
-    // Unsplash through js/wave7-data.js: the photo the helper found is used as the cover, with credit
+    // Unsplash through js/settings/list-backgrounds.js: the photo the helper found is used as the cover, with credit
     await p.click('.afp-cover [data-act="afp-cover"]'); await wait(200);
     const hasUns = await ev(() => !!document.querySelector(".afp-cover-modal .w7d-uns"));
     ok(hasUns, "the cover dialog includes the wave-7 Unsplash section");

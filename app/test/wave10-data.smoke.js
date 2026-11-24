@@ -1,4 +1,4 @@
-/* Wave-10 data / sync gaps (js/wave10-data.js and targeted fixes in js/sync/sync.js, js/wave9-ai.js, server/src/w10-data.js).
+/* Wave-10 data / sync gaps (wave10-data.js (now js/sync/live-push.js, js/tasks/attachments-server.js, js/tasks/date-only-reminders.js) and targeted fixes in js/sync/sync.js, wave9-ai.js (now js/ai/copilot.js, js/ai/ramble.js, js/i18n/leftovers.js, js/notes/mentions.js), server/src/w10-data.js).
    Test ids W10D-xx are cited in docs/benchmarks/FULL-*.md. Tests that need the real Trellis Sync server start it as a child
    process (node server/src/server.js) and serve the app from it; every sync is a real HTTP round trip.
    W10D-01 date-only start / due reminders at a chosen time (Mindwtr A28)

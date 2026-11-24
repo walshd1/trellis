@@ -10,7 +10,7 @@
  *      Pomodoro long break / interval / auto-start, ambient noise during focus, estimated pomodoros per task.
  *   6. Smaller rows: Reschedule all overdue (Today), drag between days in Upcoming, completion sound, auto-add tasks
  *      due today to My Day, hide empty smart lists, reverse sort, print and email a list, ticktick quick-add hints.
- * Loaded after js/mindwtr-gaps.js; plugs in through ROUTES / BODY / ACT / AFTER / NAV_EXTRA / SETTINGS_SECTIONS /
+ * Loaded after js/views/view-options.js; plugs in through ROUTES / BODY / ACT / AFTER / NAV_EXTRA / SETTINGS_SECTIONS /
  * COMPLETE_HOOKS / SWEEP_HOOKS and a few wrappers, so other modules keep working when this file is absent. */
 "use strict";
 (function () {
@@ -228,7 +228,7 @@
     HSECS.forEach(([k, label]) => { const sub = cs.filter(c => (c.section || "") === k); if (!sub.length) return; S.settings.counters = sub; try { h += `<h3 class="tt-hsec">${esc(label())}<span class="muted"> ${sub.length}</span></h3>` + addCal(origHabits(m)); } finally { S.settings.counters = cs; } });
     return h;
   };
-  // The counter form lives inside ui-sp.js's block scope: add the Section field to the open dialog instead.
+  // The counter form lives inside js/tasks/time-tracking.js's block scope: add the Section field to the open dialog instead.
   function addSectionField(c) {
     const f = $1('#modalWrap [data-form="sp-c-save"]'); if (!f || f.ttSection) return;
     const cur = (c && c.section) || "";
@@ -374,7 +374,7 @@
     const gh = $1("#viewBody .group-h.overdue"); if (!gh || gh.querySelector('[data-act="tt-resched"]')) return;
     gh.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm tt-resched" data-act="tt-resched">${ic("cal")}${esc(TT("resched", "Reschedule"))}</button>`);
   });
-  // Past-deadline tasks, plus tasks whose planned date passed when that counts as overdue (Todoist date; js/fixes-data.js).
+  // Past-deadline tasks, plus tasks whose planned date passed when that counts as overdue (Todoist date; js/tasks/planned-overdue.js).
   const overdueTasks = () => { const T = today(); return heldOut(areaFiltered(all()).filter(t => isOpen(t) && ((t.due && dateOf(t.due) < T) || (typeof isPlannedOverdue === "function" && isPlannedOverdue(t))) && !["someday", "reference"].includes(t.status))); };
   const reschedField = t => (t.due && dateOf(t.due) < today()) || !t.planned ? "due" : "planned";
   ACT["tt-resched"] = () => {

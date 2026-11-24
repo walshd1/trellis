@@ -40,7 +40,7 @@
     const url = String(f.url).trim().replace(/^webcal:\/\//i, "https://");
     try {
       await ixLoad();
-      // window.icsFetchText (js/wave6-data.js) falls back to the desktop shell / the user's sync server when CORS blocks it.
+      // window.icsFetchText (js/calendar/ics-fetch.js) falls back to the desktop shell / the user's sync server when CORS blocks it.
       if (typeof window.icsFetchText === "function") { addFeedText(f, await window.icsFetchText(url, f)); }
       else {
         const r = await fetch(url, { headers: { Accept: "text/calendar, text/plain, */*" } });

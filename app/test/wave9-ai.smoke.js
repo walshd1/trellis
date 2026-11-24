@@ -1,4 +1,4 @@
-/* Wave 9 builder D (js/wave9-ai.js plus small edits in appflowy-ai.js, appflowy-db.js, ui-detail.js, ui-flows.js, ui-plane.js).
+/* Wave 9 builder D (wave9-ai.js (now js/ai/copilot.js, js/ai/ramble.js, js/i18n/leftovers.js, js/notes/mentions.js) plus small edits in js/ai/ai-writer.js, js/projects/database.js, js/tasks/drawer.js, js/review/flows.js, js/plane/plane.js).
    Test ids W9A-xx are cited in docs/benchmarks/FULL-*.md. Every model call is mocked (host `sample` capability or a routed fake endpoint).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave9-ai.smoke.js [id-regex] */
 "use strict";

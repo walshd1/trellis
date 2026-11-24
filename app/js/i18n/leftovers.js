@@ -46,9 +46,9 @@ const W9A = (() => {
     const d1 = function (rule) { if (isEn()) return d0.apply(this, arguments); try { return describeL(rule); } catch (e) { return d0.apply(this, arguments); } };
     d1._w9a = true; d1.english = d0; Recur.describe = d1;
   }
-  /** The repeat-unit option label (ui-detail.js recurEditor): "week" / "weeks" in the UI language. */
+  /** The repeat-unit option label (js/tasks/drawer.js recurEditor): "week" / "weeks" in the UI language. */
   const unitLabel = (u, n) => IT("u." + u, { hour: "{count, plural, one {hour} other {hours}}", day: "{count, plural, one {day} other {days}}", week: "{count, plural, one {week} other {weeks}}", month: "{count, plural, one {month} other {months}}", year: "{count, plural, one {year} other {years}}" }[u] || u, { count: Math.max(1, +n || 1) });
-  /** " · occurrence 3 · then Nov 20, Nov 27" after the repeat summary (ui-detail.js). */
+  /** " · occurrence 3 · then Nov 20, Nov 27" after the repeat summary (js/tasks/drawer.js). */
   const recurTail = (occN, dates) => (occN ? " · " + IT("r.occurrence", "occurrence {n}", { n: occN }) : "") + (dates && dates.length ? " · " + IT("r.then", "then {dates}", { dates: dates.join(", ") }) : "");
 
   /* Quick-add preview chips: labels built in parse.js (vendored, English) get the UI language here. */

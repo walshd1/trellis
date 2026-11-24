@@ -1,5 +1,5 @@
 /* Round 10 clean-room wave E (W13E: js/review/contexts-step.js, js/sync/move-guard.js;js/calendar/calendar.js, js/review/flows.js, js/sync/dropbox-files.js, js/objects/files.js,
-   js/plane/plane.js, js/parity.js, js/wave5-data.js; prefix w13e). Ids W13E-xx.
+   js/plane/plane.js, js/sync/sync-settings.js, js/sync/server-on-web.js; prefix w13e). Ids W13E-xx.
    Run: NODE_PATH=<repo>/node_modules node app/test/w13-wave-e.smoke.js   (ONLY=W13E-03 runs one)
    Dropbox is a local fake on 127.0.0.1 (API and content hosts, like W13C-06…08); every other http(s) request is aborted.
      W13E-00 js/review/contexts-step.js and js/sync/move-guard.js are not loaded at start
@@ -274,7 +274,7 @@ const dbxAcct = (extra = {}) => Object.assign({ clientId: "appkey", accessToken:
   /* W13E-06 E5 */
   await T("W13E-06", async ({ ok, open }) => {
     const p = await open();
-    // in memory only: a stored script link is already dropped on save (rtc-safe.js); this checks the rendering itself (a record from an old backup or a peer)
+    // in memory only: a stored script link is already dropped on save (js/security/secrets-and-allowlists.js); this checks the rendering itself (a record from an old backup or a peer)
     await p.go("people"); await p.wait(200);
     await p.ev(() => { S.settings.people = (S.settings.people || []).concat([{ id: "pe1", name: "Eve", note: "", link: "javascript:alert(1)" }, { id: "pe2", name: "Sam", note: "", link: "sam.example/me" }, { id: "pe3", name: "Vic", note: "", link: "VBScript:x" }]); renderBody(); }); await p.wait(200);
     const pl = () => p.ev(() => [...document.querySelectorAll("#viewBody .fl-note a")].map(a => a.textContent + "=" + (a.getAttribute("href") || "")));

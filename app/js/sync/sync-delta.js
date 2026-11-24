@@ -1,48 +1,6 @@
 /* Trellis delta sync, the device side (CONTRACT.md "Delta sync"; the server: server/src/delta.js, POST /v1/delta). Loaded
- * after crdt.js; a classic script and a CommonJS module (app/test/sync-delta-client.test.js drives it against the server).
- *
- * One run (TrellisDeltaSync.create(env).sync()):
- *   1. Checks that a delta exchange can describe what changed here: clocks on (crdt.js), no device meta "deltaSnap" (a
- *      write the op log could not describe), every op-log entry the server has not acknowledged still in the log (its
- *      sequence numbers follow on from the acknowledged one; device meta "oplogTrunc" names dropped entries), every entry in
- *      the delta format, a log epoch from the server. Otherwise: the snapshot exchange (env.snapshot(seq)), whose answer
- *      names the epoch and vector to continue from.
- *   2. Pushes the unacknowledged entries (at most CHUNK per request), the records whose chain of patches is broken here or
- *      that the server asked for (need) whole, and the settings keys changed since they were acknowledged, with this
- *      device's vector; applies what comes back in log order through Store.applyRemote (origin "remote": nothing is logged
- *      or uploaded again): lib/sync-delta.js incoming() per op (planApply's rule), the records the server merged otherwise
- *      (merged), settings keys (planApply's rule: a key changed here since is left for the next push), the records asked for
- *      (want: a patch for a version this device does not hold). A merge result the server does not have yet, or a record an
- *      interceptor changed on apply, is pushed whole in the next round.
- *   3. Acknowledges: the server's vector is kept, the op log is compacted up to the acknowledged sequence number.
- *   4. When nothing is left to push or fetch, compares a digest of every record with the server's (lib/sync-delta.js
- *      digest): a mismatch means divergence, and the snapshot exchange follows.
- * Fallbacks to the snapshot exchange: the server's answer {fallback: "epoch" | "truncated" | "gap" | "stale"}, a digest
- * mismatch, an older server without the endpoint (404: remembered for an hour), a request the server refuses as malformed or
- * too large (400 / 413), an encrypted sync space (409: the snapshot path asks for the passphrase), the checks of step 1.
- * After a snapshot exchange the vector is the one its answer names (PUT /v1/data?delta=<node>:<seq>), the op log is
- * acknowledged up to seq, and the settings keys it carried are acknowledged.
- *
- * Encrypted (env.codec on, CONTRACT.md "Encrypted relay"): sealed batches (envelope v3) through the server's relay instead:
- * whole records, checked per node for replay, gaps, tampering, forks and withheld batches; a new sealed snapshot is read
- * once; compaction and fallbacks run the encrypted snapshot exchange (env.encSnapshot: sync.js runEncSnapshot).
- *
- * State: device meta "deltaSync" {[key]: {epoch, vector, set: {key: signature}, full: ["coll/id"], unsupported?: ms}} per
- * server (key = provider and address); device meta "deltaNodeKey" {node, key}: this device's node key (red team R6-01), a
- * random secret sent with every delta request (`key`) and snapshot exchange (`?dk=`: TrellisDeltaSync.nodeKey), which the
- * server binds to the node id on first use, so no one else can push or acknowledge as this device.
- *
- * Per workspace (shared spaces, CONTRACT.md "Shared spaces"; js/spaces/spaces.js): create({ws: <space workspace id>, …}) runs one
- * engine for that space only. Its op-log entries are those carrying `ws` (crdt.js), its records those whose workspaceId
- * is ws (or env.keep), and its device meta (deltaSync, deltaNodeKey, deltaSnap, oplogSeq, oplogTrunc and the settings
- * bookkeeping) lives under "ws:<id>:<key>", so a space's vector, node key, sequence and acknowledgements never mix with the
- * personal library's or another space's. Without ws the engine is the personal one: it sees only entries without `ws` and
- * compacts only those, and env.keep(coll, id) (sync.js: not a space record) narrows the records it digests and pushes.
- *
- *   TrellisDeltaSync.create({store, oplog, meta, node, key, request(body) → {json, bytes}, snapshot(seq) → {delta} | null,
- *     settings() → the synced settings, skip() → [keys not synced here], enabled() → bool, now?, ws?, keep?, holdAck?() → bool})
- *     → {sync() → Promise<result>, localDigest(), state()}
- *   result: {mode: "delta" | "snapshot", fallback?, rounds, pushed, applied, sent, received, digest?} */
+ * after crdt.js; a classic script and a CommonJS module. The run, its fallbacks, state and API: CONTRACT.md "Delta sync"
+ * (module notes). */
 "use strict";
 const TrellisDeltaSync = (() => {
   const D = (typeof TrellisSyncDelta === "object" && TrellisSyncDelta) || require("../../lib/sync-delta.js");

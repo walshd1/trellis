@@ -1,4 +1,4 @@
-/* Performance benchmark at scale (js/wave11-perf.js, prefix w11p). Not part of the default suite (scripts/run-tests.js only runs
+/* Performance benchmark at scale (js/core/render-perf.js, prefix w11p). Not part of the default suite (scripts/run-tests.js only runs
  * *.test.js and *.smoke.js): run it with `npm run perf` (scripts/perf.js) or `node test/perf-app.js [--json out.json]`.
  *
  * Measures in Chromium (Playwright), with the real Trellis Sync server (server/src/server.js) serving app/ over HTTP:

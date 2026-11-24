@@ -8,7 +8,7 @@ const AFTER = [];    // fns(meta) run after body render (bind non-delegated widg
 const NAV_EXTRA = []; // sidebar items: {group, route, label, icon, count?: () => n}
 const DRAWER_SECTIONS = []; // fns(task) → html inserted in the task drawer (after Relations)
 const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
-const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by ui-flows.js)
+const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by js/review/flows.js)
 /* Loaded on first use: js/projects/project-tools.js (W13B: projects, areas, review, bulk estimates), js/review/contexts-step.js and
    js/sync/move-guard.js (W13E); w13h / w13eh(fn, …) = its HTML, or "" while it loads; w13e(fn, …) → Promise */
 let W13B = null, W13E = null; const lzP = {};
@@ -55,7 +55,7 @@ const isPhone = () => typeof matchMedia === "function" && matchMedia("(max-width
 
 /* ---------- render loop ---------- */
 let rq = false, bodyDeferred = false, headKey = null;
-/* Sidebar after the view (wave 12, js/wave12-ui.js item 6): with a large library the sidebar (counts over every task) costs as much
+/* Sidebar after the view (wave 12 item 6): with a large library the sidebar (counts over every task) costs as much
    as the list itself, so once a sidebar render took more than SIDE_SLOW_MS the view is drawn first and the sidebar right after
    that frame. Small libraries keep the synchronous sidebar. */
 const SIDE_SLOW_MS = 40; let sideMs = 0, sideLater = false;
@@ -67,10 +67,10 @@ function renderSideSoon() {
 }
 let renderHolds = 0, renderHeldWant = false;
 function scheduleRender() { if (renderHolds) { renderHeldWant = true; return; } if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; render(); }); }
-/* Bulk writers (js/io-extra.js applyPlanAsync, Taskwarrior round-2 bug 11): hold the redraws their writes ask for while
+/* Bulk writers (js/io/import-ui.js applyPlanAsync, Taskwarrior round-2 bug 11): hold the redraws their writes ask for while
    they work slice by slice; the returned release() draws once if one was asked for meanwhile. */
 function holdRender() { renderHolds++; let on = true; return () => { if (!on) return; on = false; if (--renderHolds === 0 && renderHeldWant) { renderHeldWant = false; scheduleRender(); } }; }
-function typingIn(el) { const ae = document.activeElement; return ae && el.contains(ae) && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !["checkbox", "radio", "file", "button"].includes(ae.type)); } // contenteditable: rich notes editor (js/ui-extra.js)
+function typingIn(el) { const ae = document.activeElement; return ae && el.contains(ae) && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !["checkbox", "radio", "file", "button"].includes(ae.type)); } // contenteditable: rich notes editor (js/tasks/rich-text-editor.js)
 /* App lock: js/security/applock.js, on first use or at start when index.html found a lock. Nothing is drawn while <html data-lk>. */
 const isLocked = () => document.documentElement.hasAttribute("data-lk");
 let lkP = null;
@@ -116,7 +116,7 @@ function counts() {
     if (t.status === "reference") r.reference++;
     if (!isOpen(t)) return;
     if (t.myDay === c.today) r.myday++;
-    const held = Engine.isHeld(t, c, later); // ui-outline.js: paused project / on-hold tag
+    const held = Engine.isHeld(t, c, later); // js/tasks/outline.js: paused project / on-hold tag
     if (((t.due && dateOf(t.due) <= c.today) || Engine.plannedBy(t, c.today)) && t.status !== "someday" && t.status !== "reference" && !held) r.today++;
     if (t.starred) r.important++;
     if (Engine.isAvailable(t, c, later)) r.next++;
@@ -249,7 +249,7 @@ function rowMeta(t, o = {}) {
   if (t.myDay === T && S.route !== "myday") meta.push(`<span>${ic("sun")}My Day</span>`);
   if (t.assignee && !o.noPerson) meta.push(`<span>${ic("person")}${esc(t.assignee)}</span>`);
   (t.contexts || []).forEach(c => meta.push(`<span>@${esc(c)}</span>`));
-  (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagColor(l))};--tc:${esc(tagColor(l))}">#${esc(l)}</span>`)); // --tc: label pills (Vikunja look, js/wave12-ui.js)
+  (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagColor(l))};--tc:${esc(tagColor(l))}">#${esc(l)}</span>`)); // --tc: label pills (Vikunja look, js/settings/look-presets.js)
   if (t.priority && S.settings.priorities && t.priority >= (S.settings.minPriorityBadge || 1)) meta.push(`<span class="prio ${prioClass(t.priority)}">${esc(prioLabel(t.priority))}</span>`);
   if (t.estimate && S.settings.estimates !== false) meta.push(`<span>${ic("clock")}${fmtEst(t.estimate)}</span>`);
   if (t.energy) meta.push(`<span>${ic("bolt")}${esc(t.energy)}</span>`);
@@ -296,7 +296,7 @@ function compactMeta(t, o = {}) {
   if (o.extra) meta.push(o.extra);
   return meta;
 }
-const listHTML = (ts, o) => `<div class="list">${typeof nestedRowsHTML === "function" ? nestedRowsHTML(ts, o) : ts.map(t => rowHTML(t, typeof o === "function" ? o(t) : o)).join("")}</div>`; // nestedRowsHTML: subtasks under parents (ui-outline.js)
+const listHTML = (ts, o) => `<div class="list">${typeof nestedRowsHTML === "function" ? nestedRowsHTML(ts, o) : ts.map(t => rowHTML(t, typeof o === "function" ? o(t) : o)).join("")}</div>`; // nestedRowsHTML: subtasks under parents (js/tasks/outline.js)
 function groupHTML(title, ts, o = {}) {
   if (!ts.length && !o.always) return "";
   const key = o.key; const collapsed = key && S.ui.expanded[key] === false || (key && o.collapsed && S.ui.expanded[key] !== true);
@@ -464,7 +464,7 @@ BODY.today = () => {
   const T = today(); const blk = Engine.laterMap(S.projects, all()).blocked; // a task with an open "Blocked by" task waits in Blocked (js/taskwarrior/taskwarrior.js)
   const ts = heldOut(areaFiltered(all()).filter(t => t.due && dateOf(t.due) <= T && !["someday", "reference"].includes(t.status) && !blk.has(t.id)));
   const eve = typeof eveningList === "function" ? eveningList() : []; const notEve = t => !eve.includes(t); // Things "This Evening" (js/tasks/planning.js)
-  const pod = (typeof plannedOverdueTasks === "function" ? plannedOverdueTasks() : []).filter(notEve); // past planned dates as overdue (js/fixes-data.js)
+  const pod = (typeof plannedOverdueTasks === "function" ? plannedOverdueTasks() : []).filter(notEve); // past planned dates as overdue (js/tasks/planned-overdue.js)
   const plan = (typeof plannedTodayList === "function" ? plannedTodayList() : []).filter(t => notEve(t) && !pod.includes(t));
   const over = ts.filter(t => isOpen(t) && dateOf(t.due) < T && notEve(t)).concat(pod).sort(byDefault), tod = ts.filter(t => isOpen(t) && dateOf(t.due) === T && notEve(t)).sort((a, b) => (a.due || "").localeCompare(b.due || "") || byDefault(a, b));
   const done = all().filter(t => t.status === "done" && t.completedAt && ymd(new Date(t.completedAt)) === T && t.due && dateOf(t.due) <= T);
@@ -478,7 +478,7 @@ BODY.today = () => {
 BODY.upcoming = () => {
   const u = S.ui.upcoming; const T = today(); const rs = (typeof upRange === "function" && upRange()) || { from: T, to: addDays(T, u.days) }; const end = rs.to; // custom range: js/tasks/cross-tool-extras.js
   const ts = heldOut(areaFiltered(all()).filter(isOpen).filter(t => t.status !== "reference"));
-  const upDay = t => typeof upcomingDay === "function" ? upcomingDay(t, T) : (t.due ? dateOf(t.due) : null); // planned day or due day (ui-outline.js)
+  const upDay = t => typeof upcomingDay === "function" ? upcomingDay(t, T) : (t.due ? dateOf(t.due) : null); // planned day or due day (js/tasks/outline.js)
   const inRange = ts.filter(t => { const k = upDay(t); return k && k >= rs.from && k <= end; });
   let h = `<div class="filters"><span class="lbl">${esc(LX("ix.show", "Show"))}</span>${[7, 14, 30].map(d => `<button class="chip btnchip ${u.days === d ? "on" : ""}" data-act="up-days" data-v="${d}">${esc(LX("ix.nextDays", "Next {count} days", { count: d }))}</button>`).join("")}<label class="chip btnchip ${u.overdue ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="overdue" ${u.overdue ? "checked" : ""} hidden>${esc(LX("ix.overdue", "Overdue"))}</label><label class="chip btnchip ${u.undated ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="undated" ${u.undated ? "checked" : ""} hidden>${esc(LX("ix.withoutDates", "Without dates"))}</label>${typeof upRangeHTML === "function" ? upRangeHTML() : ""}</div>`;
   if (u.overdue) h += groupHTML(esc(LX("ix.overdue", "Overdue")), ts.filter(t => (t.due && dateOf(t.due) < T) || (typeof isPlannedOverdue === "function" && isPlannedOverdue(t))).sort(byDefault), { cls: "overdue" });
@@ -494,7 +494,7 @@ BODY.important = () => { const ts = areaFiltered(all()).filter(t => t.starred); 
    Mindwtr: filter selections are shared across the task lists (Focus + Next share S.ui.nextFilter); Board keeps its own. */
 function contextMatch(t, sel) { return (t.contexts || []).some(c => c === sel || c.startsWith(sel + "/")); }
 function filterState(scope) {
-  if (scope === "search") { S.ui.searchFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", due: "", q: "", status: [], scope: "all", loc: "", incDone: false, incArch: false }, S.ui.searchFilter || {}); return S.ui.searchFilter; } // Mindwtr search Filters panel (js/mindwtr-gaps.js)
+  if (scope === "search") { S.ui.searchFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", due: "", q: "", status: [], scope: "all", loc: "", incDone: false, incArch: false }, S.ui.searchFilter || {}); return S.ui.searchFilter; } // Mindwtr search Filters panel (js/views/view-options.js)
   if (scope === "board") { S.ui.boardFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", due: "", q: "" }, S.ui.boardFilter || {}); return S.ui.boardFilter; }
   const f = S.ui.nextFilter; if (!f.tags) f.tags = []; if (!f.ctx) f.ctx = []; return f;
 }
@@ -670,7 +670,7 @@ BODY.search = () => {
   let errs = [];
   try { const f = typeof compileSearchQuery === "function" ? compileSearchQuery(q) : compileFilter(q); errs = f.errors || []; list = Object.values(S.tasks).filter(t => !t.deletedAt).filter(f.test); } catch (e) { errs = [String(e.message || e)]; }
   if (!list.length && !errs.length) { const w = q.toLowerCase(); list = all().filter(t => (t.title + " " + (t.notes || "") + " " + (t.assignee || "")).toLowerCase().includes(w)); }
-  if (typeof searchFilterList === "function") list = searchFilterList(list, q); // Filters panel (js/mindwtr-gaps.js)
+  if (typeof searchFilterList === "function") list = searchFilterList(list, q); // Filters panel (js/views/view-options.js)
   list = sortedFor("search", list, byDefault);
   if (typeof searchHeadActions === "function") return `<div class="filters search-sub"><span class="sub muted">${list.length} result${list.length === 1 ? "" : "s"} for <span class="mono">${esc(q)}</span>${errs.length ? ` · ${esc(errs[0])}` : ""}</span><button class="btn sm" data-act="save-search">${ic("filter")}Save as filter</button></div>
     <p class="muted" style="font-size:12px">Search operators: <span class="code">status:next</span> <span class="code">@phone</span> <span class="code">#tag</span> <span class="code">project:Home</span> <span class="code">due:&lt;=7d</span> <span class="code">-status:done</span> <span class="code">OR</span>, or Vikunja filters like <span class="code">priority &gt;= 3 &amp;&amp; dueDate &lt; now+7d</span>.</p>` + (toolbarList("search", list, { native: byDefault, rowOpts: { showStatus: true }, empty: emptyHTML("filter", "No results", "Try a different word or operator, or change the filters.") }) ?? (list.length ? listHTML(list, { showStatus: true }) : emptyHTML("filter", "No results", "Try a different word or operator, or change the filters.")));

@@ -63,7 +63,7 @@
      7. LUNAR DATES IN THE UI LANGUAGE (TickTick #116, gap 9)
      ====================================================================== */
   // Outside a Chinese UI the calendar shows the lunar day as a number ("25"; the 1st as "Month 12"), and the tooltip spells
-  // it out with the Chinese date in brackets. Festival and solar-term names were already translated (js/wave7-data.js).
+  // it out with the Chinese date in brackets. Festival and solar-term names were already translated (js/calendar/lunar-festivals.js).
   const zhUI = () => /^zh/.test(lang());
   const num = n => { try { return Number(n).toLocaleString(); } catch (e) { return String(n); } };
   function wrapLunar() {

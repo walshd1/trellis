@@ -1,5 +1,5 @@
 /* Trellis wave 12: more issue providers on the GX.SOURCES contract (Super Productivity SP-D07: ClickUp, Trello as an issue
- * provider, Nextcloud Deck). Pure module (no DOM): the app installs it in the browser (js/wave12-ui.js) and the sync server
+ * provider, Nextcloud Deck). Pure module (no DOM): the app installs it in the browser (js/integrations/issue-providers.js) and the sync server
  * vendors it (server/scripts/vendor.js) for its source runner (server/src/integrations.js, SSRF-safe fetch).
  * Clean-room, from the services' public API documentation:
  *   ClickUp API v2 (personal token in the Authorization header): GET /user, GET /team, GET /team/{id}/task?assignees[]=me,

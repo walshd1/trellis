@@ -3,7 +3,7 @@
 (function () {
   const W = globalThis.W5BUI; if (!W) return; // Node
   const { IT, J, META, refresh } = W._h;
-  /* 5. Plug-ins (OmniFocus 60): wider API and shared plug-ins (js/org-extra.js runs and checks them)
+  /* 5. Plug-ins (OmniFocus 60): wider API and shared plug-ins (js/integrations/plugins.js runs and checks them)
      Shared plug-ins live in settings.syncedPlugins [{id, name, code, hash, by, updatedAt}]; a device runs one only after
      someone allows it there; changed code needs a new approval.
      Red-team fix (WEB-01 / SUP-01, js/security/secrets-and-allowlists.js, test/redteam-client.smoke.js RTC-01): the approval is the SHA-256 of

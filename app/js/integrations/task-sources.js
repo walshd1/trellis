@@ -7,7 +7,7 @@
   /* ---------------- Task sources: GitHub / GitLab / Microsoft 365 (SP-D07, MS To Do 47 / 12 / 48) ---------------- */
   const srcList = () => META().get("gxSources", []) || [];
   const srcSave = l => META().set("gxSources", l);
-  const SRC_LABEL = () => Object.assign({ github: IT("srcGithub", "GitHub issues assigned to me"), gitlab: IT("srcGitlab", "GitLab issues assigned to me"), mstodo: IT("srcTodo", "Microsoft To Do"), outlookMail: IT("srcMail", "Flagged email (Outlook)"), planner: IT("srcPlanner", "Microsoft Planner") }, typeof window.GX_SRC_LABELS === "function" ? window.GX_SRC_LABELS() : {}); // + Gitea / Redmine (js/wave5-big.js)
+  const SRC_LABEL = () => Object.assign({ github: IT("srcGithub", "GitHub issues assigned to me"), gitlab: IT("srcGitlab", "GitLab issues assigned to me"), mstodo: IT("srcTodo", "Microsoft To Do"), outlookMail: IT("srcMail", "Flagged email (Outlook)"), planner: IT("srcPlanner", "Microsoft Planner") }, typeof window.GX_SRC_LABELS === "function" ? window.GX_SRC_LABELS() : {}); // + Gitea / Redmine (js/integrations/issue-sources.js)
   function srcProject(src, def) {
     const name = src.projectName || def.label;
     const ex = liveProjects().find(p => String(p.name).toLowerCase() === name.toLowerCase());
@@ -15,7 +15,7 @@
   }
   async function syncSource(src) {
     const def = GX.SOURCES[src.type]; if (!def) return null;
-    if (typeof W.serverRunner === "function") { const viaServer = await W.serverRunner(src); if (viaServer) return viaServer; } // Jira / OpenProject on a web page: the sync server runs them (js/wave10-int.js)
+    if (typeof W.serverRunner === "function") { const viaServer = await W.serverRunner(src); if (viaServer) return viaServer; } // Jira / OpenProject on a web page: the sync server runs them (js/integrations/tracker-sources.js)
     const o = { fetch: net() };
     if (def.graph) o.auth = authFor("gxMs", "microsoft");
     const p = Object.assign({}, src, def.graph && acct("gxMs").graphBase ? { graphBase: acct("gxMs").graphBase } : {});
@@ -52,7 +52,7 @@
     } finally { W.busy.src = false; refresh(); scheduleRender(); }
   }
   W.syncSources = syncSources;
-  W.srcList = srcList; W.srcSave = srcSave; W.authFor = authFor; W.net = net; W.acct = acct; // used by js/wave6-data.js (Planner plan/bucket)
+  W.srcList = srcList; W.srcSave = srcSave; W.authFor = authFor; W.net = net; W.acct = acct; // used by js/integrations/planner-plan-bucket.js (Planner plan/bucket)
   /** claude.ai page: the self-hosted Trellis Sync server fetches the sources (MCP tool), then a normal sync brings the tasks here. */
   async function syncSourcesOnServer() {
     if (W.busy.src) return; W.busy.src = true; say("src", IT("syncingServer", "Asking your Trellis Sync server…"));

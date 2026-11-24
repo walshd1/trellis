@@ -451,7 +451,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 300 | Global quick-add shortcut setting | Change or disable | `use/desktop.md` | **In progress (native)** | platform.js pf-shortcut |  |
 | 301 | Launch at startup, tray, close behaviour, window decorations | Desktop window options | `use/desktop.md` | **In progress (native)** | platform.js pf-autostart |  |
 | 302 | App lock (biometrics) | Lock on open/background | `use/desktop.md` | **Not applicable to a web page** | — |  |
-| 303 | About: version, check for updates, send feedback | About page | `use/desktop.md` | **Present (fixed, re-verified)** | ui-flows.js aboutHTML: version (TRELLIS_BUILD.version, else app/js/version.js kept in sync with package.json by scripts/build-web.js), Report a problem (GitHub issues), Check for updates in native builds (platform.js checkForUpdates → latest GitHub release via native HTTP), Releases link on the page; parity3.smoke |  |
+| 303 | About: version, check for updates, send feedback | About page | `use/desktop.md` | **Present (fixed, re-verified)** | ui-flows.js aboutHTML: version (TRELLIS_BUILD.version, else app/js/core/version.js kept in sync with package.json by scripts/build-web.js), Report a problem (GitHub issues), Check for updates in native builds (platform.js checkForUpdates → latest GitHub release via native HTTP), Releases link on the page; parity3.smoke |  |
 | 304 | Settings layout as categorised page | General, Notifications, GTD, Data & Sync, Advanced, About | `use/desktop.md` | **Present (fixed)** | ui-flows.js routed Settings page (#settings/<category>) with 13 categories |  |
 
 ### Accessibility & i18n

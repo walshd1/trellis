@@ -1,4 +1,4 @@
-/* Wave 11 performance work, behaviour checks (js/wave11-perf.js, js/i18n/languages.js on-demand languages, sync upToDate).
+/* Wave 11 performance work, behaviour checks (wave11-perf.js (now js/sync/live-upload.js, js/core/render-perf.js), js/i18n/languages.js on-demand languages, sync upToDate).
    The timing benchmark is test/perf-app.js (`npm run perf`); this file checks that the faster paths still behave.
    W11P-01 a long list renders in windows: every task is a row (light rows past the first 150), rows near the screen and
            the keyboard's row become full, Select all picks every task, a light row opens its task, a re-render keeps going

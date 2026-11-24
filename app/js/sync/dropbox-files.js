@@ -63,7 +63,7 @@
     o.attachments = (o.attachments || []).map(x => { if (x.id !== attId) return x; const y = Object.assign({}, x, { blob: up.hash, dbx: 1 }); if (up.enc) y.blobEnc = up.enc; else delete y.blobEnc; return y; });
     if (kind === "project") saveProject(o); else saveTask(o);
   }
-  /** This device's large files (IndexedDB, js/wave7-data.js) that Dropbox doesn't hold yet go up, sealed when sync encryption
+  /** This device's large files (IndexedDB, js/tasks/attachments-large.js) that Dropbox doesn't hold yet go up, sealed when sync encryption
       is on (W10D.blobBody: the TRB1 format of the server's blob store). A failure is reported per file, never thrown. */
   async function uploadPending(c) {
     const fs = files(); if (!fs || !W.W10D) return 0; const me = deviceId(); let n = 0;

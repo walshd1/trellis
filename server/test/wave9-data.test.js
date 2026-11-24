@@ -1,5 +1,5 @@
 "use strict";
-// Wave 9 (app js/wave9-data.js): repeat modes reach the server through the vendored engine (W9S-01) and a Planner
+// Wave 9 (app js/tasks/repeat-modes.js, js/integrations/microsoft-planner.js): repeat modes reach the server through the vendored engine (W9S-01) and a Planner
 // source keeps its "include unassigned tasks" choice (W9S-02).
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");

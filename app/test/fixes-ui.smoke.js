@@ -1,4 +1,4 @@
-/* Round-2 audit UI fixes (js/fixes-ui.js plus small edits in ui-base, ui-interact, mindwtr-gaps, platform).
+/* Round-2 audit UI fixes (fixes-ui.js (now js/core/url-scheme.js, js/projects/heading-actions.js, js/projects/project-pickers.js, js/review/reflection-card.js, js/settings/smart-nav-setting.js, js/tasks/drag-to-lists.js, js/tasks/task-menu.js) plus small edits in ui-base, ui-interact, mindwtr-gaps, platform).
    Test ids FX-xx are cited in the final report. Run: NODE_PATH=/opt/node22/lib/node_modules node test/fixes-ui.smoke.js */
 "use strict";
 const { chromium } = require("playwright");

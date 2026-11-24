@@ -5,7 +5,7 @@
    - planned date helpers for Today/Upcoming
    - per-project review intervals (project.reviewEvery, "Mark reviewed", review-projects route)
    - repeat controls: pause/resume a series, detach one occurrence, skip from the context menu
-   Clean-room from product behaviour (Todoist, TickTick, Things, OmniFocus, Super Productivity). Loaded after ui-interact.js. */
+   Clean-room from product behaviour (Todoist, TickTick, Things, OmniFocus, Super Productivity). Loaded after js/tasks/interact.js. */
 "use strict";
 const OL = (k, fb, v) => (typeof LX === "function" ? LX(k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
 
@@ -305,7 +305,7 @@ ACT["ol-pause"] = (el, e, c) => { e.stopPropagation(); pauseSeries(S.openId, c.v
 ACT["ol-detach"] = (el, e) => { e.stopPropagation(); detachOccurrenceAction(S.openId); if (typeof renderDrawer === "function" && S.openId) renderDrawer(); };
 ROW_META.push(t => (t.recurrence && t.recurrence.paused && isOpen(t) ? `<span title="${esc(OL("repeat.pausedHint", "Repeat paused"))}">${ic("pause")}${esc(OL("repeat.pausedChip", "Paused"))}</span>` : ""));
 
-/* ---------- row context menu extras (ui-interact.js hook) ---------- */
+/* ---------- row context menu extras (js/tasks/interact.js hook) ---------- */
 function taskMenuExtrasHTML(t, mb) {
   if (t.deletedAt) return "";
   let h = "<hr>" + mb("ol-indent", esc(OL("sub.indent", "Make subtask of previous")), "arrowr");

@@ -4,7 +4,7 @@
  *
  * DocsCore (global, also `DX`): IT(key, fallback, vars) (strings "dx.<key>", locales/*.json), esc, $1 / $all, page(id) /
  * pageNow() (the page open in the main view), device() → {id, name}, server() → {base, token} | null (the user's Trellis
- * Sync server, js/wave10-data.js), deliver(filename, data, type) (download; tests read DX.saved and set DX.test.noDownload),
+ * Sync server, js/sync/live-push.js), deliver(filename, data, type) (download; tests read DX.saved and set DX.test.noDownload),
  * copy(text, message), dl(key) / sl(key, value) (per-device localStorage JSON), events: emit(name, detail) dispatches a
  * DOM CustomEvent "trellis:<name>" on document (see CONTRACT.md "Docs and sharing wave"). */
 "use strict";

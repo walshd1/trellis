@@ -176,8 +176,8 @@ globalThis.TW2 = (() => {
   /* Round 3 (bug 2): one gate for every change to several tasks at once. confirmBulk(n, run) is the only place that asks;
      every multi-task entry point calls it: the whole bulk bar (one capture listener: every action in #bulkbar except the
      ones that change nothing), the right-click / row menu (js/tasks/interact.js runMenu and its New project form, and the
-     Mindwtr New project form, js/mindwtr-gaps.js), dragging several selected rows (js/tasks/interact.js drop) and Quick Move
-     on a selection (js/fixes-ui.js). While a confirmed change runs, nested calls do not ask again. */
+     Mindwtr New project form, js/views/view-options.js), dragging several selected rows (js/tasks/interact.js drop) and Quick Move
+     on a selection (js/tasks/task-menu.js). While a confirmed change runs, nested calls do not ask again. */
   const bulkMax = () => { const n = +S.settings.twBulkConfirm; return n > 0 ? Math.floor(n) : 0; };
   let gateOpen = false;
   const needsConfirm = n => { const max = bulkMax(); return !!max && n > max && !gateOpen; };

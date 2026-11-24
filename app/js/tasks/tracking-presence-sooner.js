@@ -6,7 +6,7 @@
   const { META, deviceId } = W._h;
 
   /* ======================================================================
-     10. TRACKING PRESENCE SOONER (SP-X05). js/wave7-data.js publishes settings.trackPresence and kicks a sync when
+     10. TRACKING PRESENCE SOONER (SP-X05). js/tasks/tracking-presence.js publishes settings.trackPresence and kicks a sync when
          tracking starts or stops. Here: starting / stopping publishes at once (not on the next 3-second check), and
          while another device is tracking (or this one is, so a "stop" from elsewhere arrives) a light sync runs every
          20 s (60 s when only this device tracks) while the page is visible, and when it becomes visible again.

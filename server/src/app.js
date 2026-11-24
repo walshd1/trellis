@@ -571,7 +571,7 @@ function createApp(config, opts = {}) {
     if (seg[0] === "integrations" && seg[1] === "imap") return imap.route(req, res, { seg, M, ns, readJson, send }); // round 10 (244): src/imap-watch.js
     if (seg[0] === "integrations") return integrations.route(req, res, { seg, M, ns, readJson, send });
     if (seg[0] === "push" || seg[0] === "hooks" || (seg[0] === "plugins" && seg[1] === "fetch")) return w10i.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); // wave 10 (src/w10-int.js)
-    // Calendar feeds whose hosts block browser CORS (app js/wave6-data.js): SSRF-safe fetch, src/fetch-ics.js.
+    // Calendar feeds whose hosts block browser CORS (app js/calendar/ics-fetch.js): SSRF-safe fetch, src/fetch-ics.js.
     if (seg[0] === "fetch-ics" && seg.length === 1) {
       if (M !== "GET") throw new HttpError(405, "method not allowed");
       try { return send(res, 200, await icsFetcher.fetchIcs(q.url), { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-store" }); }

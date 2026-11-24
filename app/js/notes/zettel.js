@@ -2,7 +2,7 @@
  * The established slip-box method (Luhmann; Ahrens, "How to Take Smart Notes"), with Obsidian, Zettlr and The Archive as
  * reference behaviour from their public documentation only. Nothing is copied from any of them.
  *
- * Data: slip-box notes are ordinary document pages (S.pages, pages.js + js/wave9-pages.js) carrying a `zk`
+ * Data: slip-box notes are ordinary document pages (S.pages, pages.js + js/notes/pages-store.js) carrying a `zk`
  * sub-object, so storage, sync (block-level merge), trash, backups and workspaces work exactly as for pages:
  *   page.zk = {id: "202611171000" | "1a2" (unique note ID), type: "fleeting"|"literature"|"permanent"|"structure",
  *              src?: {author, title, year, url, page} (literature notes), up?: note ID it continues or branches from,
@@ -14,7 +14,7 @@
  *   task.zkNote = page id                a task made from a line of a note (its notes link back with [[page:<id>|Title]])
  *   settings.zk = {on: bool, ws: {[workspaceId]: bool}, idStyle: "time"|"luhmann", wordLimit: number}   (synced, SYNC_KEYS)
  * Links in a note body: [[ID]], [[ID Title]] (resolved by ID, so they survive renames), [[Title]] (Obsidian style, by title)
- * and the pages' own [[page:<id>|Title]] tokens; [[…#Heading]], [[…#^block]] and ![[…]] embeds are rendered by js/wave11-notes.js. Renaming a note in its title field rewrites [[Old title]] links in every page
+ * and the pages' own [[page:<id>|Title]] tokens; [[…#Heading]], [[…#^block]] and ![[…]] embeds are rendered by js/notes/wikilinks.js. Renaming a note in its title field rewrites [[Old title]] links in every page
  * (renameLinks, with an Undo toast). */
 "use strict";
 const ZettelCore = (() => {
@@ -63,7 +63,7 @@ const ZettelCore = (() => {
         const inner = m[1].trim(); const pm = /^page:([A-Za-z0-9_-]+)/.exec(inner);
         if (pm) { out.push({ kind: "page", ref: pm[1] }); continue; }
         if (SKIP.test(inner)) continue;
-        const bar = inner.indexOf("|"); const tgt = (bar < 0 ? inner : inner.slice(0, bar)).trim(); const hash = tgt.indexOf("#"); // [[Note#Heading]] / [[Note#^block]] (js/wave11-notes.js)
+        const bar = inner.indexOf("|"); const tgt = (bar < 0 ? inner : inner.slice(0, bar)).trim(); const hash = tgt.indexOf("#"); // [[Note#Heading]] / [[Note#^block]] (js/notes/note-text.js)
         const base = (hash < 0 ? tgt : tgt.slice(0, hash)).trim(); if (!base) continue; const sp = base.indexOf(" ");
         out.push({ kind: "wiki", inner: base, first: sp < 0 ? base : base.slice(0, sp), rest: sp < 0 ? "" : base.slice(sp + 1).trim(), alias: bar < 0 ? "" : inner.slice(bar + 1).trim(), frag: hash < 0 ? "" : tgt.slice(hash + 1).trim() });
       }
@@ -220,7 +220,7 @@ const Zettel = (() => {
   let IX = null, IXK = "", IXhot = false;
   /** Index of the open workspace's notes: by note ID / page id / title, links out and in, tags. Rebuilt when a note changes. */
   function index() {
-    // wave 11 (js/wave11-perf.js): within one task the index is reused; checking freshness scans every note, and a list of
+    // wave 11: within one task the index is reused; checking freshness scans every note, and a list of
     // 200 rows asked once per row (0.5 s with 5,000 notes). Note writes here clear IXK, which ends the reuse at once.
     if (IX && IXK && IXhot) return IX;
     IXhot = true; Promise.resolve().then(() => { IXhot = false; });
@@ -238,7 +238,7 @@ const Zettel = (() => {
     IX = { ns, byZk, byPid, byTitle, byAlias, out, inn, tags, resolve }; IXK = key; W.indexBuilds = (W.indexBuilds || 0) + 1;
     return IX;
   }
-  W.index = index; W.ixCool = () => { IXhot = false; }; // page writes end the reuse (js/wave11-perf.js wraps AFP writes)
+  W.index = index; W.ixCool = () => { IXhot = false; }; // page writes end the reuse (js/core/render-perf.js wraps AFP writes)
   const byZkId = id => index().byZk.get(String(id)) || null;
   const nextTopLuhmann = taken => { let max = 0; taken.forEach(id => { if (/^\d+$/.test(id) && id.length < 7) max = Math.max(max, +id); }); return String(max + 1); };
   function newId(o = {}) {
@@ -257,7 +257,7 @@ const Zettel = (() => {
   function createNote(f = {}) {
     const box = f.parentId ? null : boxPage();
     const zk = { id: f.id || newId({ from: f.up, rel: f.rel }), type: TYPES.includes(f.type) ? f.type : "fleeting" };
-    // a new empty note starts from its type's default template (js/wave11-notes.js); f.body === "" asks for no template
+    // a new empty note starts from its type's default template (js/notes/templates-and-daily.js); f.body === "" asks for no template
     const tb = f.body == null && window.W11N && typeof W11N.typeBody === "function" ? W11N.typeBody(zk.type, { title: f.title || "", id: zk.id }) : "";
     const p = AFP.create({ title: f.title || "", body: f.body || tb || "", parentId: f.parentId || box.id, soon: true });
     if (f.up) { zk.up = String(f.up); zk.rel = f.rel === "branch" ? "branch" : "seq"; }
@@ -480,7 +480,7 @@ const Zettel = (() => {
       const dir = String(notePath).split("/").slice(0, -1).join("/"); const lr = normPath(r).toLowerCase();
       return atts.find(a => a.path.toLowerCase() === normPath(dir + "/" + r).toLowerCase()) || atts.find(a => a.path.toLowerCase() === lr || a.path.toLowerCase().endsWith("/" + lr)) || attByName.get(r.split("/").pop().toLowerCase()) || null;
     };
-    // Files over 2 MB (wave 12, w12n): kept as separate files in the device's large-file store (js/wave7-data.js, IndexedDB,
+    // Files over 2 MB (wave 12, w12n): kept as separate files in the device's large-file store (js/tasks/attachments-large.js, IndexedDB,
     // up to its per-device cap) and linked as attachment:<id>; the note records them in page.attachments. Without that store,
     // or past the cap, they stay as text as before.
     const store = window.W7D && W7D.files && W7D.files.putFile ? W7D.files : null; const cap = store ? store.capMB() * 1024 * 1024 : 0;
@@ -522,7 +522,7 @@ const Zettel = (() => {
     stats.stored = toStore.length ? storeLarge(toStore) : Promise.resolve(0);
     return pages;
   }
-  /** Put imported files into the large-file store (IndexedDB, js/wave7-data.js) and make blob: URLs for this session. */
+  /** Put imported files into the large-file store (IndexedDB, js/tasks/attachments-large.js) and make blob: URLs for this session. */
   async function storeLarge(list) {
     const F = window.W7D && W7D.files; if (!F) return 0; let n = 0;
     for (const a of list) { try { const blob = new Blob([a.data], { type: a.type }); await F.putFile(a.att, blob); if (F.urls && !F.urls.has(a.att)) F.urls.set(a.att, URL.createObjectURL(blob)); n++; } catch (e) { console.error(e); } }
@@ -540,7 +540,7 @@ const Zettel = (() => {
     fm += `created: ${new Date(p.createdAt || Date.now()).toISOString()}\n---\n\n`;
     const body = String(p.body || "").replace(/\[\[page:([A-Za-z0-9_-]+)(?:\|([^\]\n]*))?\]\]/g, (m, id, l) => { const q = ix.byPid.get(id); if (q) return `[[${q.zk.id} ${l || titleOf(q)}]]`; const g = AFP.get(id); return g ? (l || titleOf(g)) : l || ""; }).replace(/\[\[(view:[^\]]+|toc)\]\]\n?/g, "");
     const md = `${fm}# ${titleOf(p)}\n\n${body.trim()}\n`;
-    return typeof W.noteMdExt === "function" ? W.noteMdExt(p, md) : md; // js/wave11-search.js: References section
+    return typeof W.noteMdExt === "function" ? W.noteMdExt(p, md) : md; // js/notes/citations.js: References section
   }
   function exportZip() {
     const files = index().ns.map(p => ({ name: safeName(`${p.zk.id} ${titleOf(p)}`) + ".md", data: noteMd(p) }));
@@ -597,7 +597,7 @@ const Zettel = (() => {
     const relayout = G.cache && G.lo && (G.lo.rep !== lo.rep || G.lo.dist !== lo.dist); G.lo = lo; if (relayout) G.pins = new Map();
     const init = prev && !relayout ? d.nodes.map(n => (G.pins && G.pins.get(n.p.id)) || prev.get(n.p.id)) : null;
     const pin = L => { if (G.pins && G.pins.size) d.nodes.forEach((n, i) => { const q = G.pins.get(n.p.id); if (q) { L.x[i] = q[0]; L.y[i] = q[1]; } }); return L; }; // dragged notes stay where they were put
-    // wave 11 (js/wave11-perf.js): a large graph is laid out in a worker (1.6 s for 5,000 notes would freeze the page); a quick
+    // wave 11: a large graph is laid out in a worker (1.6 s for 5,000 notes would freeze the page); a quick
     // provisional layout shows at once and the canvas redraws when the worker answers
     if (d.nodes.length > 600 && typeof W11P !== "undefined" && typeof W11P.layoutAsync === "function") {
       const t0 = performance.now(); const L0 = pin(C.layout(d.nodes.length, d.edges, Object.assign({ init, iterations: 8 }, lo))); W.perf.layout = performance.now() - t0;
@@ -741,7 +741,7 @@ const Zettel = (() => {
     const p = createNote({ title: t }); S.ui.zkQ = ""; S.ui.zkLim = 0; openNote(p.id); toast(IW("omniMade", "Created “{title}”.", { title: t.slice(0, 60) }));
     setTimeout(() => { const ed = $q(`.afp-doc[data-afp-page="${CSS.escape(p.id)}"] .afp-seg [contenteditable="true"]`); if (ed) ed.focus(); }, 120); return p;
   }
-  W.omni = omni; W.pageLim = pageLim; // advanced search + snippets: js/wave11-search.js
+  W.omni = omni; W.pageLim = pageLim; // advanced search + snippets: js/notes/search.js
   function inboxBody() {
     const ix = index(); const fl = ix.ns.filter(p => typeOf(p) === "fleeting").sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     const counts = `<div class="zk-counts">${TYPES.map(t => `<div class="zk-count card"><b>${ix.ns.filter(p => typeOf(p) === t).length}</b><span>${dot(t)}${esc(typeLabel(t))}</span></div>`).join("")}</div>`;
@@ -804,7 +804,7 @@ const Zettel = (() => {
     h += `<div class="zk-tools" role="toolbar" aria-label="${esc(IT("noteTools", "Note tools"))}">${b("zk-after", "plus", IT("after", "New note after this"))}${b("zk-branch", "zktree", IT("branch", "New branch from this"))}${b("zk-link-note", "link", IT("linkNote", "Link a note"), true)}${b("zk-split", "copy", IT("split", "Split selection into new note"), true)}${b("zk-merge", "zkbox", IT("merge", "Merge notes"))}${b("zk-task", "done", IT("makeTask", "Make a task from a line"))}${b("zk-local", "zkgraph", IT("local", "Local graph"))}</div>`;
     return h;
   }
-  /** Plug-in points for the note page (wave 12, js/wave12-notes.js): W.headExtra / W.panelTop / W.panelEnd are lists of p => html. */
+  /** Plug-in points for the note page (wave 12, js/notes/zettel-tools.js): W.headExtra / W.panelTop / W.panelEnd are lists of p => html. */
   W.headExtra = []; W.panelTop = []; W.panelEnd = [];
   const extra = (list, p) => list.map(f => { try { return f(p) || ""; } catch (e) { console.error(e); return ""; } }).join("");
   /** Outgoing links of a note: resolved targets (in order, once each) and names that match no note yet (row 31). */
@@ -823,7 +823,7 @@ const Zettel = (() => {
     if (par || prev || next || kids.length) h += `<div class="zk-sub"><h3>${esc(IT("sequence", "Sequence"))}</h3><div class="zk-nbs">${nb(par, IT("up", "Up"))}${nb(prev, IT("prev", "Previous"))}${nb(next, IT("next", "Next"))}</div>${kids.length ? `<div class="zk-small muted">${esc(IT("branches", "Branches"))}</div><div class="zk-nbs">${kids.map(k => nb(k, "↳")).join("")}</div>` : ""}</div>`;
     const bl = backlinks(p.id);
     h += `<div class="zk-sub"><h3>${esc(IT("backlinks", "Backlinks"))} <span class="muted">${bl.length}</span></h3>${bl.length ? bl.map(b => `<button type="button" class="zk-bl" data-act="zk-open" data-v="${esc(b.p.id)}"${prevAttr(b.p, b.ctx)}><b><span class="zk-id mono">${esc(b.p.zk.id)}</span> ${esc(titleOf(b.p))}</b>${b.ctx ? `<span class="zk-ctx">${esc(b.ctx)}</span>` : ""}</button>`).join("") : `<p class="muted zk-small">${esc(IT("noBacklinks", "No other note links here yet."))}</p>`}</div>`;
-    const og = outgoing(p.id); // outgoing links, unresolved ones dashed (click: create the note; js/wave11-notes.js w11n-create)
+    const og = outgoing(p.id); // outgoing links, unresolved ones dashed (click: create the note; js/notes/wikilinks.js w11n-create)
     h += `<div class="zk-sub zk-out"><h3>${esc(IW("outgoing", "Outgoing links"))} <span class="muted">${og.to.length + og.missing.length}</span></h3>${og.to.length || og.missing.length ? og.to.map(q => `<button type="button" class="zk-bl zk-ol" data-act="zk-open" data-v="${esc(q.id)}"${prevAttr(q)}><b><span class="zk-id mono">${esc(q.zk.id)}</span> ${esc(titleOf(q))}</b></button>`).join("") + og.missing.map(n => `<button type="button" class="zk-bl zk-ol zk-unres" data-act="w11n-create" data-t="${esc(n)}" title="${esc(IW("unresTip", "No note has this name yet. Click to create it."))}"><b>${esc(n)}</b><span class="zk-ctx">${esc(IW("unres", "Not created yet"))}</span></button>`).join("") : `<p class="muted zk-small">${esc(IW("noOutgoing", "This note links to no other note yet."))}</p>`}</div>`;
     const um = unlinked(p.id);
     if (um.length) h += `<div class="zk-sub"><h3>${esc(IT("unlinked", "Unlinked mentions"))} <span class="muted">${um.length}</span></h3>${um.map(u => `<div class="zk-um"><button type="button" class="zk-bl" data-act="zk-open" data-v="${esc(u.p.id)}"${prevAttr(u.p, u.ctx)}><b>${esc(titleOf(u.p))}</b><span class="zk-ctx">${esc(u.ctx)}</span></button><button type="button" class="btn sm" data-act="zk-link-mention" data-v="${esc(u.p.id)}" data-to="${esc(p.id)}">${esc(IT("link", "Link"))}</button></div>`).join("")}</div>`;
@@ -853,7 +853,7 @@ const Zettel = (() => {
     let n = 0;
     nodes.forEach(t => {
       const v = t.nodeValue; let h = "", last = 0, hit = false; const re = /\[\[([^\]\n]+)\]\]/g; let m;
-      while ((m = re.exec(v))) { if (v[m.index - 1] === "!" || /#/.test(m[1].split("|")[0])) continue; /* embeds and heading / block links: js/wave11-notes.js */ const l = C.parseLinks(m[0])[0]; const q = l && l.kind === "wiki" ? ix.resolve(l) : null; if (!q) continue; hit = true; n++; h += esc(v.slice(last, m.index)) + `<span class="afe-atom zk-atom" contenteditable="false" data-md="${esc(m[0])}" data-act="nav" data-route="page-${esc(q.id)}" data-zk-prev="${esc(q.id)}" title="${esc(q.zk.id + (l.alias ? " " + titleOf(q) : ""))}">${esc(l.alias || titleOf(q))}</span>`; last = m.index + m[0].length; }
+      while ((m = re.exec(v))) { if (v[m.index - 1] === "!" || /#/.test(m[1].split("|")[0])) continue; /* embeds and heading / block links: js/notes/wikilinks.js */ const l = C.parseLinks(m[0])[0]; const q = l && l.kind === "wiki" ? ix.resolve(l) : null; if (!q) continue; hit = true; n++; h += esc(v.slice(last, m.index)) + `<span class="afe-atom zk-atom" contenteditable="false" data-md="${esc(m[0])}" data-act="nav" data-route="page-${esc(q.id)}" data-zk-prev="${esc(q.id)}" title="${esc(q.zk.id + (l.alias ? " " + titleOf(q) : ""))}">${esc(l.alias || titleOf(q))}</span>`; last = m.index + m[0].length; }
       if (!hit) return; h += esc(v.slice(last)); const tpl = document.createElement("template"); tpl.innerHTML = h; t.replaceWith(tpl.content);
     });
     return n;

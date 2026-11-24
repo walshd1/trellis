@@ -49,7 +49,7 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   // A srcdoc frame inherits the page's CSP: when the sync server serves the app with a script nonce (server/src/webapp.js),
   // the plug-in's scripts carry the same nonce, or the browser would block them (wave 11, docs/SECURITY-MODEL.md).
   const cspNonce = () => { try { const el = document.querySelector("script[nonce]"); const n = el && (el.nonce || el.getAttribute("nonce")); return n && /^[A-Za-z0-9+/=]+$/.test(n) ? ` nonce="${n}"` : ""; } catch (e) { return ""; } };
-  // Package plug-ins (installed from a manifest, js/wave10-int.js) get only what their manifest asks for (wave 11): without
+  // Package plug-ins (installed from a manifest, js/integrations/plugin-packages.js) get only what their manifest asks for (wave 11): without
   // the "network" permission their frame carries a CSP that blocks every request (fetch, images, sockets), and API calls
   // outside their permissions are refused (PLG_PERM below). Pasted plug-ins keep the full API, as their warning says.
   const NO_NET_CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">`;
@@ -68,7 +68,7 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   }
   function stopPlugin(id) { const r = running[id]; if (r) { r.frame.remove(); delete running[id]; } }
   function syncPlugins() {
-    const s = pstate(); const list = s.list.concat(typeof window.OXPLG_EXTRA === "function" ? window.OXPLG_EXTRA() : []); // + plug-ins shared through sync that this device allowed (js/wave5-big.js)
+    const s = pstate(); const list = s.list.concat(typeof window.OXPLG_EXTRA === "function" ? window.OXPLG_EXTRA() : []); // + plug-ins shared through sync that this device allowed (js/integrations/plugins-api.js)
     const want = new Set(s.enabled ? list.filter(p => p.on).map(p => p.id) : []);
     Object.keys(running).forEach(id => { if (!want.has(id)) stopPlugin(id); });
     list.forEach(p => { if (want.has(p.id) && !running[p.id]) startPlugin(p); });
@@ -134,7 +134,7 @@ trellis.projects.list() · trellis.toast(text)
 trellis.command(id, label, fn) adds a button here · trellis.on("taskCompleted", fn)</pre></details>`;
   } });
   syncPlugins();
-  window.OrgPlugins = { running, sync: syncPlugins, API, PLG_PERM }; // API: js/wave5-big.js adds projects, tags, perspectives and dialogs
+  window.OrgPlugins = { running, sync: syncPlugins, API, PLG_PERM }; // API: js/integrations/plugins-api.js adds projects, tags, perspectives and dialogs
 
   scheduleRender();
 

@@ -1,4 +1,4 @@
-/* Template gallery data of js/wave10-ai.js §3 (FULL-TODOIST 147): 40 templates in 11 categories. Loaded on first use
+/* Template gallery data of js/tasks/template-gallery-categories.js §3 (FULL-TODOIST 147): 40 templates in 11 categories. Loaded on first use
  * (the Templates page or the gallery dialog), not at start-up. Names and descriptions are translated through LX("w10a.g.<id>").
  * [id, category, name, description, sections, tasks: [section, title, due offset in days | null, checklist | null]]
  * A template with due offsets asks for a start day; dates keep their spacing from it. */

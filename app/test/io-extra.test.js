@@ -1,4 +1,4 @@
-/* node test/io-extra.test.js — pure parsers and exporters of js/io-extra.js (IOX). Test ids IO-Uxx.
+/* node test/io-extra.test.js — pure parsers and exporters of io-extra.js (now js/io/backups.js, js/io/export-formats.js, js/io/import-ui.js, js/io/importers-more.js) (IOX). Test ids IO-Uxx.
    Fixtures in test/fixtures/io/ are made-up sample files in each tool's export format (ZIPs written by Python's zipfile,
    an independent writer). Time zone pinned to Europe/London; "now" passed explicitly. */
 "use strict";

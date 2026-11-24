@@ -5,7 +5,7 @@
  *   - Task sources fetched server-side: GitHub / GitLab issues and Microsoft To Do, Outlook flagged mail and Planner
  *     (the claude.ai page can't reach those hosts; the PWA and desktop apps can call them directly).
  * Settings live in DATA_DIR/<ns>/integrations.json (tokens are stored there and never returned by the API).
- * The source logic (fetch, normalise, plan) is the app's own js/integrations-extra.js, vendored as vendor/integrations-extra.js.
+ * The source logic (fetch, normalise, plan) is the app's own js/integrations/sources.js, vendored as vendor/integrations-extra.js.
  */
 const fsp = require("node:fs/promises");
 const path = require("node:path");

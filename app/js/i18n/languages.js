@@ -39,7 +39,7 @@ const I18nX = (() => {
   /* ix-catalogues:end */
   const loaded = {};
   const hasI18n = () => typeof I18n !== "undefined";
-  /** Load and register a catalogue the first time it is needed (wave 11, js/wave11-perf.js): English is built into i18n.js;
+  /** Load and register a catalogue the first time it is needed (wave 11): English is built into i18n.js;
    * every other language loads on demand, so the page no longer parses a 7 MB script at start.
    *  - Node (tests, scripts): read app/locales/<code>.json synchronously.
    *  - A catalogue already on the page (CATS[code] embedded by an older build, or window.TrellisLocales[code] from a
@@ -128,7 +128,7 @@ const I18nX = (() => {
   /* ---------- Intl: default locale for Date/Number toLocale* ---------- */
   let curLoc;
   const noLoc = l => l === undefined || l === null || (Array.isArray(l) && !l.length);
-  /* Wave 11 (js/wave11-perf.js): Date#toLocale*String builds a new Intl.DateTimeFormat on every call (~50 µs), and a list of
+  /* Wave 11: Date#toLocale*String builds a new Intl.DateTimeFormat on every call (~50 µs), and a list of
      thousands of rows formats several dates per row. Formatters are cached per locale + options, with the same defaults the
      built-ins apply (ECMA-402 ToDateTimeOptions); unusual options (dateStyle/timeStyle) and invalid dates take the built-in. */
   const DTF = new Map();
@@ -242,7 +242,7 @@ const I18nX = (() => {
   /* ---------- Settings ---------- */
   const tzList = () => { let l = []; try { l = Intl.supportedValuesOf("timeZone"); } catch (e) { /* older browsers */ } if (!l.length) l = ["UTC", "Europe/London", "Europe/Berlin", "Europe/Madrid", "Europe/Paris", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Sao_Paulo", "Asia/Dubai", "Asia/Riyadh", "Africa/Cairo", "Asia/Kolkata", "Asia/Tokyo", "Australia/Sydney"]; if (!l.includes("UTC")) l = ["UTC"].concat(l); return l; };
   const DAY_NAMES = ws => { const d = new Date(2026, 10, 15 + ws); return d.toLocaleDateString(curLoc, { weekday: "long" }); }; // 2026-11-15 is a Sunday
-  /** Language <select> for Settings → Appearance (used by js/parity.js). */
+  /** Language <select> for Settings → Appearance (used by js/integrations/google-connectors.js). */
   function pickerHTML() {
     const p = pref(); const auto = resolve("auto");
     const opts = [["auto", IX("ix.langAuto", "Automatic ({name})", { name: IX("lang." + auto, nativeName(auto)) })]].concat(CODES.map(c => [c, IX("lang." + c, nativeName(c))]));
@@ -263,7 +263,7 @@ const I18nX = (() => {
     SETTINGS_SECTIONS.push({ id: "ix-region", title: () => IX("ix.regionTitle", "Language and region"), html: () => pickerHTMLForRegion() + regionHTML() });
     try { if (typeof window !== "undefined" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF["ix-region"] = "appearance"; } catch (e) { /* */ }
   }
-  // The language picker sits in Settings → Appearance (js/parity.js calls ixLangPickerHTML); only repeat it here when
+  // The language picker sits in Settings → Appearance (js/integrations/google-connectors.js calls ixLangPickerHTML); only repeat it here when
   // that section is missing.
   const pickerHTMLForRegion = () => (typeof SETTINGS_SECTIONS !== "undefined" && SETTINGS_SECTIONS.some(x => x.id === "appearance") && typeof pxSyncHTML !== "undefined" ? "" : `<div class="fl-grid">${pickerHTML()}</div>`);
 
@@ -385,7 +385,7 @@ const I18nX = (() => {
 })();
 /** Hook read by core.js wallNow(): the current wall-clock time in Settings → Time zone. */
 function tzWallNow() { return I18nX.wallNowTz(); }
-/** Language picker for Settings → Appearance (js/parity.js). */
+/** Language picker for Settings → Appearance (js/integrations/google-connectors.js). */
 function ixLangPickerHTML() { return I18nX.pickerHTML(); }
 if (typeof module !== "undefined") module.exports = I18nX;
 // core.js may be waiting for this script before the first screen (a language other than English; wave 11)

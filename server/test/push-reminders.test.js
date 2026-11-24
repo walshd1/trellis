@@ -1,6 +1,6 @@
 "use strict";
 /* PRM-01..05: the reminder set the sync server pushes to one device (src/push-reminders.js) matches what the app alerts on
-   (app/js/tasks/reminders.js activeReminderTimes + app/js/wave10-data.js dateOnlyTimes), under that device's preferences. */
+   (app/js/tasks/reminders.js activeReminderTimes + app/js/tasks/date-only-reminders.js dateOnlyTimes), under that device's preferences. */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { cleanPrefs, pushReminderTimes } = require("../src/push-reminders");

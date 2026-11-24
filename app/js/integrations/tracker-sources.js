@@ -133,7 +133,7 @@
 
   /**
    * Add the providers to GX.SOURCES. Each: fetch(p, o) → items, close / reopen(p, item, o) (status back-sync). p: the
-   * saved source {baseUrl, token, user}; o: {fetch}. W5B (js/wave5-big.js) gives the Gitea / Redmine normalizers, which the
+   * saved source {baseUrl, token, user}; o: {fetch}. W5B (js/integrations/issue-sources.js) gives the Gitea / Redmine normalizers, which the
    * app's browser part already registers; the sync server gets them from here.
    */
   function installSources(GX, W5B) {
@@ -153,7 +153,7 @@
         }
         return normalizeJira(out, base(p));
       },
-      /** Worklog upload (js/wave5-big.js): tracked time of one day as a Jira worklog on the issue. */
+      /** Worklog upload (js/integrations/issue-sources.js): tracked time of one day as a Jira worklog on the issue. */
       async timeEntry(p, ref, day, seconds, comment, o) {
         await H(o.fetch, `${base(p)}/rest/api/3/issue/${encodeURIComponent(ref.key)}/worklog`, { method: "POST", headers: jsonH(jiraH(p)), body: JSON.stringify({ timeSpentSeconds: Math.max(60, Math.round(seconds / 60) * 60), started: `${day}T12:00:00.000+0000`, comment: { type: "doc", version: 1, content: [{ type: "paragraph", content: [{ type: "text", text: String(comment || "Logged from Trellis").slice(0, 255) }] }] } }) });
       },
@@ -211,7 +211,7 @@
       close(p, item, o) { return linSetState(p, item, o, ["completed"]); },
       reopen(p, item, o) { return linSetState(p, item, o, ["unstarted", "backlog", "started"]); },
     });
-    // Gitea / Redmine for the sync server (the app's own definitions live in js/wave5-big.js and win when present).
+    // Gitea / Redmine for the sync server (the app's own definitions live in js/integrations/issue-sources.js and win when present).
     if (W5B && W5B.normalizeGitea) {
       const gtH = tok => ({ Accept: "application/json", Authorization: "token " + tok });
       def("gitea", {
@@ -246,13 +246,13 @@
   /* ---------------- 2. Issue providers in Settings → Integrations → Issues ---------------- */
   if (typeof GX !== "undefined") {
     const added = W10I.installSources(GX, typeof W5B !== "undefined" ? W5B : null);
-    // like js/wave5-big.js: integrations that reach outside stay off in the sample-data sandbox
+    // like js/core/sandbox.js: integrations that reach outside stay off in the sample-data sandbox
     added.forEach(k => { const d = GX.SOURCES[k]; ["fetch", "close", "reopen"].forEach(m => { const fn = d[m]; if (typeof fn === "function" && !d["w5b" + m]) { d[m] = function () { if (window.W5BUI && W5BUI.sandbox) return Promise.reject({ code: "sandbox", message: IT("sandbox", "Sync is off in the sandbox.") }); return fn.apply(this, arguments); }; d["w5b" + m] = true; } }); });
   }
   {
     const prev = window.GX_SRC_LABELS;
     window.GX_SRC_LABELS = () => Object.assign({}, typeof prev === "function" ? prev() : {}, { jira: IT("srcJira", "Jira issues assigned to me"), openproject: IT("srcOp", "OpenProject work packages assigned to me"), azdo: IT("srcAz", "Azure DevOps work items assigned to me"), linear: IT("srcLin", "Linear issues assigned to me") },
-      Object.fromEntries(Object.entries(GX.SOURCES).filter(e => e[1].bw).map(([k, d]) => [k, LX("w12u.srcBw", "{name}: assigned to me", { name: d.webName })])), // lib/bw-sources.js (js/wave12-ui.js)
+      Object.fromEntries(Object.entries(GX.SOURCES).filter(e => e[1].bw).map(([k, d]) => [k, LX("w12u.srcBw", "{name}: assigned to me", { name: d.webName })])), // lib/bw-sources.js (js/integrations/issue-providers.js)
       (() => { try { return GX.SOURCES.clickup; } catch (e) { return null; } })() ? { clickup: LX("w12u.srcClickup", "ClickUp tasks assigned to me"), trello: LX("w12u.srcTrello", "Trello cards I'm a member of"), deck: LX("w12u.srcDeck", "Nextcloud Deck cards assigned to me") } : {}); // wave 12 (js/integrations/issue-sources-more.js)
   }
   AFTER.push(() => {
@@ -285,7 +285,7 @@
      With a Trellis Sync server connected, the page hands these sources to the server's runner (PATCH /v1/integrations once
      with the token, then POST /v1/integrations/sources/sync) and a normal sync brings the tasks here. Without one it says
      plainly that a sync server or the desktop app is needed. The Trellis apps (native fetch) keep calling them directly. */
-  const SERVER_ONLY = { jira: "Jira", openproject: "OpenProject" }; // + every provider js/wave12-ui.js loads on first use (def.webName: ClickUp, Trello, Deck, Bugwarrior's trackers)
+  const SERVER_ONLY = { jira: "Jira", openproject: "OpenProject" }; // + every provider js/integrations/issue-providers.js loads on first use (def.webName: ClickUp, Trello, Deck, Bugwarrior's trackers)
   const webPage = () => !apps() && !artifact();
   async function serverRunner(src) {
     const name = src && (SERVER_ONLY[src.type] || (GX.SOURCES[src.type] || {}).webName);

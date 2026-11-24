@@ -10,7 +10,7 @@
   /* ======================================================================
      6. SUPER PRODUCTIVITY
      ====================================================================== */
-  /* 6a. SP task keys become rebindable (js/ui-extra.js Customise shortcuts). */
+  /* 6a. SP task keys become rebindable (js/settings/key-rebinding.js Customise shortcuts). */
   const spKey = k => () => { const f = typeof KP !== "undefined" && KP.P && KP.P.superprod && KP.P.superprod.keys[k]; return f ? f() : false; };
   const spTags = () => { const t = curTask(); if (!t) return false; const f = typeof KP !== "undefined" && KP.P && KP.P.vikunja && KP.P.vikunja.keys.l; if (f) f(); else openDrawer(t.id); };
   const spMove = where => () => { const t = curTask(); if (!t || typeof spvMoveTask !== "function") return false; spvMoveTask(t, where); };

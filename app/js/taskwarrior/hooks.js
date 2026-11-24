@@ -6,7 +6,7 @@
  *     synced. A hook returns nothing (no change), a task object (its fields are applied), false or {reject: "why"}.
  *     Each call has a 50 ms budget: a hook that throws or runs longer is skipped (its answer ignored) and logged; three
  *     strikes switch it off for the session. TWH.on("launch" | "exit", fn) run when the app is ready / the page goes away.
- *   - Sandboxed plug-ins (js/org-extra.js, still approved per device by SHA-256, js/wave5-big.js) register the same
+ *   - Sandboxed plug-ins (js/integrations/plugins.js, still approved per device by SHA-256, js/integrations/plugins-api.js) register the same
  *     hooks with trellis.hooks.beforeAdd(fn) / beforeModify(fn) / onLaunch(fn) / onExit(fn). A plug-in frame cannot answer
  *     inside a synchronous write, so its answer is applied right after (within the same 50 ms budget, before the
  *     change syncs): a change becomes a follow-up edit, a rejection undoes the write (a new task goes to the Trash, a
@@ -58,7 +58,7 @@ const TWH = (() => {
   }, Store.PRIO.INTERCEPT + 5);
 
   /* ---------------------------------------------------------------- sandboxed plug-ins: answers applied right after the write */
-  const PLG = window.OrgPlugins; // js/org-extra.js
+  const PLG = window.OrgPlugins; // js/integrations/plugins.js
   const plgHooks = new Map(); // plug-in id → Set of events
   const waiting = new Map(); // request id → {id, ev, plugin, at, timer}
   let seqN = 0;

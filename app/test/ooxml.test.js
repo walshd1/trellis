@@ -1,5 +1,5 @@
 /* node test/ooxml.test.js — lib/ooxml.js: Word (.docx) and Excel (.xlsx) from the shared document model (lib/docmodel.js),
- * and js/wave12-notes.js docxBytes on top of it. IDs OOX-U01…U08. With LibreOffice installed, OOX-U08 opens both formats. */
+ * and js/notes/citation-styles.js docxBytes on top of it. IDs OOX-U01…U08. With LibreOffice installed, OOX-U08 opens both formats. */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");

@@ -1,4 +1,4 @@
-/* Smoke test for js/ui-extra.js: list themes and backgrounds, rich-text notes, task editor layout, quick-add
+/* Smoke test for ui-extra.js (now js/settings/key-rebinding.js, js/settings/list-themes.js, js/tasks/editor-layout.js, js/tasks/quick-add-tokens.js, js/tasks/rich-text-editor.js): list themes and backgrounds, rich-text notes, task editor layout, quick-add
    highlighting and token switches, per-key rebinding and the Microsoft To Do key preset.
    Run: node test/ui-extra.smoke.js [--shots]. Check ids (UX-xx) are cited in docs/benchmarks/FULL-*.md. */
 const { chromium } = require("playwright");

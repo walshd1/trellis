@@ -1,4 +1,4 @@
-/* Wave 12 notes — the pure CSL processor (js/wave12-notes.js W12Csl) and its hook in js/wave11-search.js (W11Bib.ext).
+/* Wave 12 notes — the pure CSL processor (js/notes/csl.js W12Csl) and its hook in js/notes/citations-core.js (W11Bib.ext).
    Ids W12N-Uxx, cited in docs/benchmarks/FULL-ZETTELKASTEN.md row 86. Run: node app/test/wave12-notes.test.js */
 "use strict";
 const assert = require("node:assert");

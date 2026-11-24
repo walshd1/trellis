@@ -7,7 +7,7 @@
  *   TrellisOoxml.MIME {docx, xlsx} / serial(cell) (Excel date serial of a "d" / "dt" cell)
  *   opts: {images: {src: {bytes, type}}, date: Date (ZIP entry time)}
  *
- * js/wave12-notes.js docxBytes(title, md, refs, heading) is TrellisOoxml.docx(TrellisDocModel.fromMarkdown(md, {title, refs,
+ * js/notes/citation-styles.js docxBytes(title, md, refs, heading) is TrellisOoxml.docx(TrellisDocModel.fromMarkdown(md, {title, refs,
  * refsHeading})): its paragraph styles (Title, Heading1-6, ListParagraph, Quote, Code, Bibliography) are kept.
  * Safety: text is escaped (TrellisDocModel.xml / attr); hyperlinks are http(s) / mailto relationships only; spreadsheet text is
  * always an inline string (t="inlineStr"), never a formula (no <f> element is ever written). */

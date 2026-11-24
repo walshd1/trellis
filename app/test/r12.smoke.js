@@ -1,4 +1,4 @@
-/* Red-team round-12 fixes in the browser (js/io-extra.js, js/org-extra.js, js/core/main.js, js/taskwarrior/undo.js, js/mindwtr-gaps.js,
+/* Red-team round-12 fixes in the browser (js/io/import-ui.js, js/projects/workspaces.js, js/core/main.js, js/taskwarrior/undo.js, js/io/recovery-snapshots.js,
    js/taskwarrior/taskwarrior.js, js/taskwarrior/virtual-tags-and-timers.js, js/core/parse.js; the real Trellis Sync server as a child process with TRELLIS_SYNC_SPACES=1
    for the space case). Every test failed before its fix.
    R12F-01  (R12-01) the import progress dialog survives Escape, Ctrl+G and a click outside; switching workspace is refused

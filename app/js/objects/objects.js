@@ -461,7 +461,7 @@ const OM = (() => {
 
   /* ---------- palette, slash menu ---------- */
   const curObj = () => { const r = String(S.route || ""); let m; if ((m = /^page-(.+)$/.exec(r))) return row(m[1]); if ((m = /^taskpage-(.+)$/.exec(r))) return row(m[1]); if ((m = /^(?:set|coll)-(.+)$/.exec(r))) return row(m[1]); return null; };
-  /* Ctrl+K commands: PAL_EXTRA is a registry with a setter (js/wave11-search.js keeps its own items next to what is set) */
+  /* Ctrl+K commands: PAL_EXTRA is a registry with a setter (js/notes/search.js keeps its own items next to what is set) */
   globalThis.PAL_EXTRA = (globalThis.PAL_EXTRA || []).concat([
     { group: "Create", label: () => IT("palNewType", "New object type"), run: () => setTimeout(() => viaUI("newTypeModal"), 0) },
     { group: "Create", label: () => IT("palNewObj", "New object…"), run: () => setTimeout(() => viaUI("newObjectModal", null), 0) },

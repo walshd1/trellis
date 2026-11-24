@@ -11,7 +11,7 @@
  *   - log / metrics merge by date key keeping the larger counts.
  *   - plain-value settings (numbers, strings, booleans) take the side whose settingsMeta is newer; a tie keeps side a.
  *   - settings groups (SYNC_GROUPS, Settings → Sync): a device with a group off leaves its keys out of its snapshot and
- *     ignores them on apply (meta.syncGroups); records may carry workspaceId (js/org-extra.js), which merges like any field.
+ *     ignores them on apply (meta.syncGroups); records may carry workspaceId (js/projects/workspaces.js), which merges like any field.
  * File layout (Drive / WebDAV / folder): folder "Trellis Sync" with one file per device, trellis-sync-<deviceId>.json.
  *   A sync: list → read every device's file (including our own previous one) → merge into local → write our own file.
  * Providers (registerSyncProvider) decide where snapshots live. A "files" provider uses runFileSync with a transport
@@ -637,7 +637,7 @@ const TrellisSync = (() => {
     }
     if (needSalts.length) throw { code: "needs_passphrase", salts: needSalts, message: "The sync files are encrypted. Enter the sync passphrase." }; // write nothing we can't merge
     if (typeof codec.endMigration === "function") codec.endMigration();
-    if (rejected.length && typeof warnHook === "function") { try { warnHook({ kind: "rejected", files: rejected.slice() }); } catch (e) { /* UI only */ } } // visible warning (js/wave11-sec.js)
+    if (rejected.length && typeof warnHook === "function") { try { warnHook({ kind: "rejected", files: rejected.slice() }); } catch (e) { /* UI only */ } } // visible warning (js/sync/sync-safety.js)
     merged = Object.assign({}, merged, { deviceId, deviceName: local.deviceName || "", savedAt: now });
     const fileId = await transport.write(ownName, await codec.encode(JSON.stringify(merged), { deviceId, savedAt: now }), own[0] ? own[0].id : undefined);
     if (typeof codec.committed === "function") codec.committed();
@@ -823,9 +823,9 @@ function defaultDeviceName() {
   return /Android/i.test(ua) ? "Android browser" : /iPhone|iPad/i.test(ua) ? "iOS browser" : /Mac/i.test(ua) ? "Mac browser" : /Windows/i.test(ua) ? "Windows browser" : "Browser";
 }
 /** Write a merged snapshot into the live state and storage without bumping updatedAt. Returns the apply plan. */
-/** Live state for sync: every workspace's records (js/core/store.js Store.snapshot(); js/org-extra.js adds every workspace's areas). */
-/* The sync snapshot (js/core/store.js Store.snapshot({sync: true})): js/wave9-pages.js writes pages edited in place first,
-   js/org-extra.js normalises and copies the settings, js/wave5-big.js keeps an isolated workspace apart (snapshot hooks). */
+/** Live state for sync: every workspace's records (js/core/store.js Store.snapshot(); js/projects/workspaces.js adds every workspace's areas). */
+/* The sync snapshot (js/core/store.js Store.snapshot({sync: true})): js/notes/pages-store.js writes pages edited in place first,
+   js/projects/workspaces.js normalises and copies the settings, js/projects/workspace-isolation.js keeps an isolated workspace apart (snapshot hooks). */
 function syncLiveState() { return Store.snapshot({ sync: true }); }
 function applySnapshot(snapshot, base) { return Store.withOrigin("remote", () => applySnapshotNow(snapshot, base)); } // writes are "remote" (js/core/store.js)
 function applySnapshotNow(snapshot, base) {
@@ -837,7 +837,7 @@ function applySnapshotNow(snapshot, base) {
   const dels = (coll, list) => list.forEach(([id, ts]) => ops.push({ coll, kind: "delete", rec: { id, deletedAt: ts } }));
   puts("tasks", plan.putTasks); dels("tasks", plan.delTasks);
   puts("projects", plan.putProjects); dels("projects", plan.delProjects);
-  puts("pages", plan.putPages); dels("pages", plan.delPages); // document pages (js/wave9-pages.js)
+  puts("pages", plan.putPages); dels("pages", plan.delPages); // document pages (js/notes/pages-store.js)
   if (Object.keys(plan.settings).length) ops.push({ coll: "settings", patch: plan.settings });
   Store.applyRemote(ops);
   const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
@@ -973,7 +973,7 @@ function _syncStart(providerId) {
   const p = _syncNowImpl(providerId).finally(() => { if (_syncInFlight === p) _syncInFlight = null; });
   _syncInFlight = p; return p;
 }
-/* SYNC_HOOKS.start: functions run when syncNow is called, before anything else (js/wave11-perf.js: the sync carries the
+/* SYNC_HOOKS.start: functions run when syncNow is called, before anything else (js/sync/live-upload.js: the sync carries the
    edits waiting for a live upload). The synchronous part of a sync run is origin "sync" (js/core/store.js): what it writes
    (debounced saves, pages flushed into the snapshot, settings bookkeeping) is not a local edit. */
 const SYNC_HOOKS = { start: [] };
@@ -1013,7 +1013,7 @@ async function _syncNowImpl(providerId, viaChannels) {
   }
   SyncEnc.persist();
   // local = what this run uploaded: changes made meanwhile survive (planApply opts.base). The origin covers the wrappers of
-  // applySnapshot too (js/org-extra.js, js/wave5-big.js tidy up after it): none of it is a local edit.
+  // applySnapshot too (js/projects/workspaces.js, js/projects/workspace-isolation.js tidy up after it): none of it is a local edit.
   Store.withOrigin("remote", () => applySnapshot(r.merged, local));
   const seen = Object.assign({}, cfg.devices || {}); r.devices.forEach(d => { seen[d.deviceId] = d; });
   TS.meta.patch("sync", { lastSyncAt: now, lastStats: r.stats, devices: seen, lastError: null, lastProvider: id });
@@ -1023,7 +1023,7 @@ async function _syncNowImpl(providerId, viaChannels) {
 /** One delta sync with provider p (see _syncNowImpl). The snapshot exchange it may fall back to is the provider's own (with
     ?delta=<node>:<seq>), or with encryption on TrellisSync.runEncSnapshot on the same server; both apply through
     applySnapshot. Resolves like a snapshot sync ({merged: null, stats, devices}); stats.delta = {mode, fallback, sent,
-    received, snapshot} (bytes; js/parity.js shows what the delta saved). */
+    received, snapshot} (bytes; js/sync/sync-settings.js shows what the delta saved). */
 async function _deltaSyncRun(p, id, cfg, client) {
   const TS = TrellisStorage; const now = Date.now();
   syncFlushSaves(); // as buildSnapshot
@@ -1031,7 +1031,7 @@ async function _deltaSyncRun(p, id, cfg, client) {
   // as a snapshot of the live state carries it
   const trk = S.settings && S.settings.tracking; const tt = trk && Store.get("tasks", trk.taskId); if (tt && Store.dirty("tasks", tt)) Store.put("tasks", tt, { touch: false });
   _syncMark = _syncLocalMark();
-  // an isolated workspace syncs a shaped snapshot (js/wave5-big.js): the delta exchange describes the whole library, so not then
+  // an isolated workspace syncs a shaped snapshot (js/projects/workspace-isolation.js): the delta exchange describes the whole library, so not then
   const live = syncLiveState();
   // shared spaces (js/spaces/spaces.js) are not part of the personal library: their records are left out of this engine (keep) and
   // of the comparison, so having a space does not turn the personal delta exchange off
@@ -1042,7 +1042,7 @@ async function _deltaSyncRun(p, id, cfg, client) {
   let snap = null;
   const codec = TrellisSync.getCodec();
   const engine = TrellisDeltaSync.create({
-    store: Store, oplog: TrellisCrdt.oplog, meta: TS.meta, node: TrellisCrdt.node, device: typeof W10D === "object" && W10D && W10D.wireDevice ? W10D.wireDevice() : TS.deviceId(), key: id + "|" + (client.base || ""), codec: codec && codec.on ? codec : null, // device: the push channel (js/wave10-data.js) does not nudge the device that wrote
+    store: Store, oplog: TrellisCrdt.oplog, meta: TS.meta, node: TrellisCrdt.node, device: typeof W10D === "object" && W10D && W10D.wireDevice ? W10D.wireDevice() : TS.deviceId(), key: id + "|" + (client.base || ""), codec: codec && codec.on ? codec : null, // device: the push channel (js/sync/live-push.js) does not nudge the device that wrote
     request: body => client.delta(body),
     keep: personal || undefined,
     applyRemote: ops => { Store.withOrigin("remote", () => Store.applyRemote(ops)); try { headKey = null; scheduleRender(); } catch (e) { /* no view (tests) */ } },

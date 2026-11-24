@@ -1,4 +1,4 @@
-/* Wave 11 builder B (js/wave11-search.js, prefix w11s): advanced search, saved searches, citations, audit cosmetics.
+/* Wave 11 builder B (wave11-search.js (now js/notes/citations-core.js, js/notes/citations.js, js/notes/search-query.js, js/notes/search.js), prefix w11s): advanced search, saved searches, citations, audit cosmetics.
    Ids W11S-xx. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave11-search.smoke.js   (ONLY=W11S-03 runs one;
    W11S_SHOTS=<dir> saves screenshots) */
 "use strict";

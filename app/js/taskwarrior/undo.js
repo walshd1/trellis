@@ -228,7 +228,7 @@ const TWJ = (() => {
   .twj-e{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}.twj-e details{flex:1;min-width:0}
   .twj-e summary{cursor:pointer;display:flex;gap:8px;justify-content:space-between}.twj-e.is-undone summary span:first-child{text-decoration:line-through;opacity:.7}
   .twj-at{font-size:12px;white-space:nowrap}.twj-ops{margin:4px 0 0 0;padding-left:16px;font-size:12.5px}.twj-f td{padding:1px 6px 1px 0;vertical-align:top;word-break:break-word}`);
-  /* ---------------------------------------------------------------- bulk writers (imports: js/io-extra.js applyPlan) */
+  /* ---------------------------------------------------------------- bulk writers (imports: js/io/import-ui.js applyPlan) */
   /** Run fn without journalling its writes (the caller records one action for them with action()). */
   function quiet(fn) { applying++; try { return fn(); } finally { applying--; } }
   /** Record one action made of many writes: {label, ops (compact add / mod steps, used after a reload), undo (this session's

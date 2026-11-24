@@ -11,7 +11,7 @@
   const feedCfg = () => S.settings.gxFeeds || {};
   const feedCfgW = (id, patch) => { const all = Object.assign({}, feedCfg()); all[id] = Object.assign({}, all[id] || {}, patch); S.settings.gxFeeds = all; saveSettings(); };
   const feedIdOf = e => e.feedId || (/Google Calendar/.test(e.source || "") || (typeof PX !== "undefined" && PX.gcal && (PX.gcal.events || []).includes(e)) ? "gcal" : null) || (e.source ? "src:" + e.source : null);
-  /** Feeds known to the page: ICS subscriptions (js/views-extra.js) + the Google Calendar overlay. */
+  /** Feeds known to the page: ICS subscriptions (js/calendar/subscriptions.js) + the Google Calendar overlay. */
   function feedsList() {
     const out = (S.settings.vxIcs || []).map(f => ({ id: f.id, name: f.name || IT("calendar", "Calendar") }));
     if (S.settings.gcalOverlay) out.push({ id: "gcal", name: "Google Calendar" });

@@ -8,7 +8,7 @@
     if (on) list.filter(t => t.sectionId === secId && !isDoneStatus(t) && t.status !== "reference").forEach(t => { const r = Engine.complete(t, { now: new Date(), newId }); Object.assign(t, r.task, { completedBySection: secId }); logActivity(t, "status", "next", "done"); placeInBuckets(t, "done"); saveTask(t); remindersChanged(t); });
     else list.filter(t => t.completedBySection === secId).forEach(t => { Object.assign(t, Engine.reopen(t, new Date())); delete t.completedBySection; placeInBuckets(t, "reopen"); saveTask(t); remindersChanged(t); });
   }
-  // Project sections: Archive heading / Convert to project live in js/fixes-ui.js (p.archivedSections); this lists the
+  // Project sections: Archive heading / Convert to project live in js/projects/heading-actions.js (p.archivedSections); this lists the
   // archived sections under the project and restores one (Todoist "unarchive section").
   AFTER.push(m => {
     if (!m || m.kind !== "project") return; const p = S.projects[m.pid]; if (!p) return; const ro = p.status === "archived";

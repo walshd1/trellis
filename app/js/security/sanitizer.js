@@ -78,7 +78,7 @@ const Sanitizer = (function () {
   W.sanitize = sanitizeHTML;
   window.TrellisSanitize = { html: sanitizeHTML, safeLink, safeImg, dangerousUrl };
 
-  /* notesMarkdownHTML (js/parity.js) renders notes, comments, AI answers and chat: a final pass over its output keeps the
+  /* notesMarkdownHTML (js/tasks/markdown-notes.js) renders notes, comments, AI answers and chat: a final pass over its output keeps the
      in-app links it adds itself ([[task:…]] / [[project:…]] / restore buttons) and nothing else that could act. */
   /* Its renderers (marked + DOMPurify, the page editor's preview, the slip-box) build rich markup on purpose (players, MathML,
      cards, mentions, in-app buttons), so this pass removes only what can act on its own: scripts, frames, unsafe objects,

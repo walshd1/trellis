@@ -123,7 +123,7 @@ const W11P = (() => {
       try {
         const sc = document.getElementById("scroll");
         // a re-render while reading further down the same list: fill the rows on screen before this frame paints
-        // (wave 12, js/wave12-ui.js item 6: binary search over the light rows, which sit in document order, and read every box before
+        // (wave 12 item 6: binary search over the light rows, which sit in document order, and read every box before
         // hydrating any, so a tick deep in a 2,000-task list measures ~10 rows once instead of re-laying out the page per row)
         if (sameRoute && sc && sc.scrollTop > 400) {
           const vh = window.innerHeight; const phs = document.querySelectorAll("#viewBody .w11p-ph"); let lo = 0, hi = phs.length;

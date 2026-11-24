@@ -70,7 +70,7 @@
   document.addEventListener("drop", e => {
     const g = e.target.closest && e.target.closest("#viewBody .group[data-tt-day]"); if (!g) return;
     let id = ""; try { id = e.dataTransfer.getData("application/x-trellis-task") || e.dataTransfer.getData("text/plain"); } catch (err) {}
-    const t = S.tasks[id]; if (!t || t.due || t.planned) return; // dated tasks: ui-todo-tt.js moves them (time kept)
+    const t = S.tasks[id]; if (!t || t.due || t.planned) return; // dated tasks: js/tasks/todoist-ticktick-extras.js moves them (time kept)
     e.preventDefault(); e.stopImmediatePropagation(); g.classList.remove("tt-over");
     planOn([t], g.dataset.ttDay);
   }, true);

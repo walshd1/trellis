@@ -8,7 +8,7 @@
  * How it works (additive; rules scoped under body.lf-<mode> or body.lfz-<look>.lfz-scope): body class lf-<mode> +
  * data-lf, the shared CSS tokens for light and dark, scoped overrides on the shared classes (rows stay CSS-driven, also
  * virtualised); renderSide is wrapped to regroup the existing nav buttons into the mode's sections (moved, not re-created);
- * the detail pane uses the editor modes (S.settings.editorLayout.mode: panel / popup / inrow, js/ui-extra.js) and a docked
+ * the detail pane uses the editor modes (S.settings.editorLayout.mode: panel / popup / inrow, js/tasks/editor-layout.js) and a docked
  * side panel; ROW_META adds Vikunja's priority label; picking a mode offers the matching quick-add syntax and key preset.
  *
  * Clean-room: measurements were taken from public documentation, screenshots and (for the open-source tools) by reading

@@ -31,8 +31,8 @@
     const m = badgeMode(); if (m === "off") return 0; const c = typeof counts === "function" ? counts() : { today: 0, inbox: 0 };
     if (m === "inbox") return c.inbox; if (m === "today-inbox") return c.today + c.inbox;
     if (m === "overdue") { const T = today(); return heldOut(all().filter(t => isOpen(t) && t.due && dateOf(t.due) < T && !["someday", "reference"].includes(t.status))).length; }
-    // OmniFocus badge options (wave 5, js/wave5-data.js tests): Due soon = overdue + due inside the due-soon window; Flagged = open flagged.
-    if (m === "duesoon") { const T = today(); return heldOut(all().filter(t => isOpen(t) && !["someday", "reference"].includes(t.status) && t.due && (dateOf(t.due) < T || (typeof window.badgeIsDueSoon === "function" ? window.badgeIsDueSoon(t) : typeof isDueSoon === "function" && isDueSoon(t))))).length; } // badgeIsDueSoon: own window (js/wave6-ui.js)
+    // OmniFocus badge options (wave 5, js/views/karma-and-filter-colors.js tests): Due soon = overdue + due inside the due-soon window; Flagged = open flagged.
+    if (m === "duesoon") { const T = today(); return heldOut(all().filter(t => isOpen(t) && !["someday", "reference"].includes(t.status) && t.due && (dateOf(t.due) < T || (typeof window.badgeIsDueSoon === "function" ? window.badgeIsDueSoon(t) : typeof isDueSoon === "function" && isDueSoon(t))))).length; } // badgeIsDueSoon: own window (js/tasks/badge-due-soon.js)
     if (m === "flagged") return heldOut(all().filter(t => isOpen(t) && t.starred && !["someday", "reference"].includes(t.status))).length;
     return c.today;
   }

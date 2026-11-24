@@ -63,7 +63,7 @@
   let lunarFmt = null;
   /** Chinese lunisolar date (Intl): day 1 shows the month name. → {text, label} | null */
   function lunarOf(d) {
-    if (typeof window.w7dLunarOf === "function") { const r = window.w7dLunarOf(d); if (r) return r; } // w7d: embedded table + festivals and solar terms (js/wave7-data.js)
+    if (typeof window.w7dLunarOf === "function") { const r = window.w7dLunarOf(d); if (r) return r; } // w7d: embedded table + festivals and solar terms (js/calendar/lunar-festivals.js)
     try {
       if (!lunarFmt) lunarFmt = new Intl.DateTimeFormat("zh-u-ca-chinese", { month: "long", day: "numeric" });
       const p = lunarFmt.formatToParts(parseYmd(d)); const day = +((p.find(x => x.type === "day") || {}).value); const mon = (p.find(x => x.type === "month") || {}).value || "";
