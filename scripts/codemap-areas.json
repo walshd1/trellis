@@ -503,9 +503,25 @@
    "area": "spaces",
    "to": "js/spaces/p2p.js"
   },
-  "js/parity.js": {
+  "js/sync/sync-settings.js": {
    "area": "sync",
-   "split": true
+   "to": "js/sync/sync-settings.js",
+   "note": "From js/parity.js (step 3), at its slot in section order: a top-level script, so every name stays global. Defines PX and the connector helper (pxCall / pxErr, used by the Google connectors file). The sync encryption section (the plan's sync/encryption.js) is kept with it for the start-up weight."
+  },
+  "js/tasks/markdown-notes.js": {
+   "area": "tasks",
+   "to": "js/tasks/markdown-notes.js",
+   "note": "From js/parity.js (step 3), at its slot in section order: a top-level script, so every name stays global. Sections 2 and 3: the 14-line list density section (the plan's settings/display-options.js part; that file is mindwtr-gaps' views/view-options.js now, at #44) is merged here for the start-up weight."
+  },
+  "js/ai/speech-and-suggestions.js": {
+   "area": "ai",
+   "to": "js/ai/speech-and-suggestions.js",
+   "note": "From js/parity.js (step 3), at its slot in section order: a top-level script, so every name stays global. Sections 4 and 5: they stay at parity.js's slot under their own name (the plan's ai/dictation.js and ai/copilot.js load at #77 and #144)."
+  },
+  "js/integrations/google-connectors.js": {
+   "area": "integrations",
+   "to": "js/integrations/google-connectors.js",
+   "note": "From js/parity.js (step 3), at its slot in section order: a top-level script, so every name stays global. Sections 6 to 8 (the plan's integrations/email-capture.js and calendar/google-overlay.js). Section 8 (one SETTINGS_SECTIONS push of the sync, appearance, ai, email and gcal entries, ACT px-ai-suggest / px-lang and the AFTER hook that re-applies the language and injects the mic) stays last, as before; step 5's ordered registries can hand each entry to its feature file."
   },
   "js/core/parse.js": {
    "area": "core",
@@ -1622,54 +1638,6 @@
     }
    ],
    "note": "Lazy (W13C.load). Node tests require it for the pure parts (outlookTasksCSV, decodeCsv, splitSpoken, Dropbox helpers): each new file keeps its module.exports. Last batch of step 3."
-  },
-  "js/parity.js": {
-   "default": "js/sync/sync-settings.js",
-   "blocks": [
-    {
-     "match": "^connector helper",
-     "to": "js/integrations/connector-helper.js",
-     "note": "used by sections 5 to 7"
-    },
-    {
-     "match": "^1\\. SYNC",
-     "to": "js/sync/sync-settings.js"
-    },
-    {
-     "match": "^sync encryption",
-     "to": "js/sync/encryption.js"
-    },
-    {
-     "match": "^2\\. MARKDOWN NOTES",
-     "to": "js/tasks/markdown-notes.js"
-    },
-    {
-     "match": "^3\\. LIST DENSITY",
-     "to": "js/settings/display-options.js"
-    },
-    {
-     "match": "^4\\. SPEECH CAPTURE",
-     "to": "js/ai/dictation.js"
-    },
-    {
-     "match": "^5\\. AI COPILOT",
-     "to": "js/ai/copilot.js"
-    },
-    {
-     "match": "^6\\. EMAIL CAPTURE",
-     "to": "js/integrations/email-capture.js"
-    },
-    {
-     "match": "^7\\. GOOGLE CALENDAR",
-     "to": "js/calendar/google-overlay.js"
-    },
-    {
-     "match": "^8\\. SETTINGS SECTIONS",
-     "to": "js/sync/sync-settings.js",
-     "note": "each Settings section goes to its feature file"
-    }
-   ],
-   "note": "A top-level script (no IIFE): its top-level names (notesMarkdownHTML, the encryption helpers, …) are globals other files call. The new files stay top-level scripts so every name stays global."
   },
   "js/org-extra.js": {
    "default": "js/projects/workspaces.js",

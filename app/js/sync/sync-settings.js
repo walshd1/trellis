@@ -1,0 +1,195 @@
+/* Sync settings and runner, sync encryption, connector helper (PX). */
+"use strict";
+const PX = { syncBusy: false, syncMsg: "", syncKind: "", syncConsent: false, emailBusy: false, emailMsg: "", emailKind: "", labels: null, gcal: { events: [], fetchedAt: null, busy: false, msg: "", range: null }, ai: { timer: null, ctl: null, sugg: null, used: {} } };
+const pxT = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k);
+const pxMeta = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : { get: (k, d) => d, set: () => {}, patch: () => {} });
+const PX_MIC = '<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>';
+const pxIc = (svg, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>`;
+const pxRefresh = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
+
+/* ---------- connector helper (same error-code UX as integrations.js) ---------- */
+async function pxCall(server, tool, args) {
+  const m = typeof syncGetMcp === "function" ? await syncGetMcp() : null;
+  if (!m) throw { code: "no_mcp" };
+  const r = await m.callTool(server, tool, args);
+  return r && typeof r === "object" && "payload" in r ? r.payload : r;
+}
+function pxErr(e, server, what) {
+  const c = e && e.code;
+  switch (c) {
+    case "no_mcp": case "not_granted": case "capability_disabled": return `${what} works through your ${server} connector in claude.ai. Open this page in claude.ai to use it.`;
+    case "needs_passphrase": return e.encryptedOff ? pxT("enc.errOff") : pxT("enc.errNeeds");
+    case "bad_passphrase": return pxT("enc.errWrong");
+    case "weak_passphrase": return pxT("enc.short");
+    case "no_crypto": return pxT("enc.errCrypto");
+    case "needs_reauth": return `Reconnect ${server} in claude.ai Settings → Connectors, then try again.`;
+    case "server_not_connected": case "server_not_found": return `Add the ${server} connector in claude.ai Settings → Connectors to use ${what.toLowerCase()} here.`;
+    case "not_in_manifest": case "consent_required": return `This page isn't allowed to use ${server} for you. Allow the connector for this page in claude.ai, then try again.`;
+    case "approval_required": return `This ${server} action needs your approval. claude.ai asks while the page is open there; click the button again to ask once more.`;
+    case "blocked_by_policy": return `Your organization's policy blocks ${server} here.`;
+    case "selection_required": return e.message && !e.server ? String(e.message) : `You have more than one ${server} connector. Choose one when claude.ai asks, then try again.`;
+    case "tool_error": return `${server} reported a problem: ${String((e && e.message) || "no details").slice(0, 200)}`;
+    case "server_unavailable": return `${server} didn't answer in time. Wait a moment and try again.`;
+    case "cancelled": return I7s("The request was cancelled.");
+    default: return `Couldn't reach ${server}${c ? ` (${c})` : ""}. Try again in a moment.`;
+  }
+}
+const pxMsg = (msg, kind) => msg ? `<p class="px-msg ${kind || ""}" role="status">${esc(msg)}</p>` : "";
+const pxWhen = ms => ms ? new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+
+/* ======================================================================
+   1. SYNC (Settings → Sync)
+   ====================================================================== */
+const pxSyncCfg = () => pxMeta().get("sync", {}) || {};
+function pxSyncHTML() {
+  const cfg = pxSyncCfg(); const provs = typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : [];
+  const cur = provs.find(p => p.id === cfg.provider);
+  const opts = [`<option value="">Off</option>`].concat(provs.map(p => { const ok = p.available ? !!p.available() : true; return `<option value="${esc(p.id)}" ${cfg.provider === p.id ? "selected" : ""} ${ok ? "" : "disabled"}>${esc(p.label || p.id)}${ok ? "" : p.appsOnly ? "" : " (not available here)"}</option>`; })).join("");
+  const devName = pxMeta().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : "");
+  const st = cfg.lastStats || null; const devs = Object.values(cfg.devices || {}).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  const dis = PX.syncBusy || !cur || (cur.available && !cur.available()) ? "disabled" : "";
+  let h = `<p class="muted" style="margin:0;font-size:12px">Keep Trellis in step across this page and the Trellis apps. Each device keeps its own file in a “Trellis Sync” folder; the newest change to each task wins and deletions carry over.</p>
+    <div class="fl-grid"><label>Sync with<select class="ctl" data-act-change="px-sync-provider" aria-label="Sync with">${opts}</select></label>
+    <label>This device's name<input class="ctl" data-act-change="px-sync-devname" value="${esc(devName)}" maxlength="40"></label></div>`;
+  if (cur && cur.settingsHTML) { try { h += cur.settingsHTML(); } catch (e) {} }
+  if (cur && cur.id === "gdrive") h += `<p class="muted" style="margin:0;font-size:12px">${esc(I7s("Uses your Google Drive connector in claude.ai. Trellis only reads and writes files named"))} <span class="mono">trellis-sync-…json</span>.</p>`;
+  h += pxEncHTML(cur);
+  h += `<div class="fl-inline"><button type="button" class="btn primary" data-act="px-sync-now" ${dis}>${ic("review")}${PX.syncBusy ? "Syncing…" : "Sync now"}</button>
+    <label class="switch"><input type="checkbox" data-act-change="px-sync-auto" ${cfg.auto ? "checked" : ""}><span>Sync automatically while open<div class="sub">Every 5 minutes while this page is visible, after you've synced once since opening it.</div></span></label></div>`;
+  h += pxMsg(PX.syncMsg, PX.syncKind);
+  h += `<div class="px-kv"><span>Last synced</span><b>${cfg.lastSyncAt ? esc(pxWhen(cfg.lastSyncAt)) : esc(pxT("sync.never"))}</b>`;
+  if (st) h += `<span>${esc(I7s("Last result"))}</span><b>${esc(pxT("sync.result", { added: st.added || 0, updated: st.updated || 0, removed: st.removed || 0 }))} · ${esc(pxT("sync.conflicts", { count: st.conflicts || 0 }))}${pxDeltaHTML(st)}</b>`;
+  h += `</div>`;
+  h += pxSyncHistoryHTML();
+  if (devs.length) h += `<div class="px-devs"><div class="lbl">Other devices (${esc(pxT("sync.devices", { count: devs.length }))})</div>${devs.map(d => `<div class="px-dev">${ic("people", "i mini")}<span>${esc(d.deviceName || d.deviceId)}</span><span class="muted">last seen ${esc(pxWhen(d.savedAt || Date.parse(d.modifiedTime || "")) || "unknown")}</span></div>`).join("")}</div>`;
+  return h;
+}
+/** Delta sync (js/sync/sync-delta.js): what the last sync sent and received, and what a snapshot exchange would have taken. */
+function pxDeltaHTML(st) {
+  const d = st && st.delta; if (!d || d.mode !== "delta" || !d.snapshot) return "";
+  const kb = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+  const moved = (d.sent || 0) + (d.received || 0);
+  return " · " + esc(pxT("sync.delta", { sent: kb(moved), saved: kb(Math.max(0, d.snapshot - moved)) }));
+}
+/* ---------- sync encryption (passphrase → PBKDF2 → AES-256-GCM, see js/sync/sync.js) ---------- */
+function pxEncHTML(cur) {
+  if (typeof SyncEnc === "undefined" || !cur) return "";
+  const st = SyncEnc.state(); const server = cur.kind === "server";
+  let h = `<div class="px-enc" id="pxEnc"><div class="lbl">${ic("lock")}${esc(pxT("enc.title"))} <span class="chip ${st.on ? (st.unlocked ? "on" : "warnchip") : ""}">${esc(pxT(st.on ? (st.unlocked ? "enc.stateOn" : "enc.stateLocked") : "enc.stateOff"))}</span></div>`;
+  const remember = (on) => `<label class="switch"><input type="checkbox" name="remember" ${on ? "checked" : ""}><span>${esc(pxT("enc.remember"))}<div class="sub">${esc(pxT("enc.rememberWarn"))}</div></span></label>`;
+  if (!st.on) {
+    h += `<p class="muted px-note">${esc(pxT("enc.intro"))}${server ? " " + esc(pxT("enc.serverNote")) : ""}</p>
+      <form class="px-enc-form" data-form="px-enc-on" autocomplete="off"><div class="fl-grid"><label>${esc(pxT("enc.passphrase"))}<input class="ctl" type="password" name="pass" minlength="8" autocomplete="new-password" required></label><label>${esc(pxT("enc.confirm"))}<input class="ctl" type="password" name="pass2" minlength="8" autocomplete="new-password" required></label></div>
+      ${remember(false)}<p class="muted px-note">${esc(pxT("enc.lostWarn"))}</p><div class="fl-inline"><button type="submit" class="btn" ${PX.encBusy ? "disabled" : ""}>${ic("lock")}${esc(pxT("enc.turnOn"))}</button></div></form>`;
+  } else if (!st.unlocked) {
+    h += `<p class="muted px-note">${esc(pxT("enc.lockedText"))}</p><form class="px-enc-form" data-form="px-enc-unlock" autocomplete="off"><div class="fl-grid"><label>${esc(pxT("enc.passphrase"))}<input class="ctl" type="password" name="pass" autocomplete="current-password" required></label></div>${remember(st.remember)}<div class="fl-inline"><button type="submit" class="btn primary" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("enc.unlock"))}</button><button type="button" class="btn sm" data-act="px-enc-off">${esc(PX.encOffArm ? pxT("enc.offConfirm") : pxT("enc.turnOff"))}</button></div></form>`;
+  } else {
+    h += `<p class="muted px-note">${esc(pxT("enc.onText"))}${server ? " " + esc(pxT("enc.serverNote")) : ""}</p>
+      <label class="switch"><input type="checkbox" data-act-change="px-enc-remember" ${st.remember ? "checked" : ""}><span>${esc(pxT("enc.remember"))}<div class="sub">${esc(pxT("enc.rememberWarn"))}</div></span></label>
+      <div class="fl-inline"><button type="button" class="btn sm" data-act="px-enc-lock">${esc(pxT("enc.lock"))}</button><button type="button" class="btn sm ${PX.encOffArm ? "danger" : ""}" data-act="px-enc-off" ${PX.encBusy ? "disabled" : ""}>${esc(PX.encOffArm ? pxT("enc.offConfirm") : pxT("enc.turnOff"))}</button></div>`;
+  }
+  return h + pxMsg(PX.encMsg, PX.encKind) + `</div>`;
+}
+async function pxEncRun(pass, prep) {
+  const cfg = pxSyncCfg(); PX.encBusy = true; PX.encMsg = ""; pxRefresh();
+  try {
+    const syncing = !!(cfg.provider && typeof syncNow === "function");
+    await prep(!syncing); // with a provider, keys are derived inside withPassphrase so a wrong passphrase leaves nothing behind
+    if (syncing) {
+      PX.syncBusy = true; pxRefresh();
+      const r = await SyncEnc.withPassphrase(pass, () => syncNow(cfg.provider));
+      PX.syncConsent = true; PX.syncMsg = pxT("sync.result", { added: r.stats.added || 0, updated: r.stats.updated || 0, removed: r.stats.removed || 0 }) + "."; PX.syncKind = "ok";
+    }
+    PX.encMsg = pxT("enc.ready"); PX.encKind = "ok"; toast(PX.encMsg);
+  } catch (e) {
+    PX.encMsg = pxErr(e, "the sync service", "Sync"); PX.encKind = "err";
+  } finally { PX.encBusy = false; PX.syncBusy = false; pxRefresh(); scheduleRender(); }
+}
+ACT["form:px-enc-on"] = f => {
+  const pass = f.pass.value, pass2 = f.pass2.value, rem = f.remember.checked;
+  if (pass.length < 8) { PX.encMsg = pxT("enc.short"); PX.encKind = "err"; pxRefresh(); return; }
+  if (pass !== pass2) { PX.encMsg = pxT("enc.mismatch"); PX.encKind = "err"; pxRefresh(); return; }
+  f.reset(); pxEncRun(pass, derive => SyncEnc.enable(pass, { remember: rem, derive }));
+};
+ACT["form:px-enc-unlock"] = f => { const pass = f.pass.value, rem = f.remember.checked; f.reset(); if (!pass) return; pxEncRun(pass, derive => SyncEnc.unlock(pass, { remember: rem, derive })); };
+ACT["px-enc-remember"] = el => { SyncEnc.setRemember(el.checked); };
+ACT["px-enc-lock"] = () => { SyncEnc.lock(); PX.encMsg = pxT("enc.locked"); PX.encKind = ""; pxRefresh(); };
+ACT["px-enc-off"] = async () => {
+  if (!PX.encOffArm) { PX.encOffArm = true; pxRefresh(); setTimeout(() => { PX.encOffArm = false; pxRefresh(); }, 5000); return; }
+  PX.encOffArm = false; const cfg = pxSyncCfg(); const st = SyncEnc.state();
+  PX.encBusy = true; pxRefresh();
+  try {
+    await SyncEnc.disable(st.unlocked && cfg.provider && typeof syncNow === "function" ? () => syncNow(cfg.provider) : null);
+    PX.encMsg = pxT("enc.off"); PX.encKind = "ok";
+  } catch (e) { PX.encMsg = pxErr(e, "the sync service", "Sync"); PX.encKind = "err"; }
+  finally { PX.encBusy = false; pxRefresh(); }
+};
+ACT["px-sync-provider"] = el => { const v = el.value || null; syncMove({ provider: v }, () => { pxMeta().patch("sync", { provider: v }); PX.syncMsg = ""; pxRefresh(); }, pxRefresh); };
+ACT["px-sync-devname"] = el => { pxMeta().set("deviceName", el.value.trim().slice(0, 40)); };
+ACT["px-sync-auto"] = el => { pxMeta().patch("sync", { auto: !!el.checked }); };
+document.addEventListener("change", e => { const k = e.target && e.target.dataset && e.target.dataset.pxWebdav; if (!k) return; const c = Object.assign({}, pxMeta().get("webdav", {})); c[k] = e.target.value.trim(); pxMeta().set("webdav", c); });
+async function pxRunSync(manual) {
+  if (PX.syncBusy || typeof syncNow !== "function") return;
+  const cfg = pxSyncCfg(); const prov = (typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : []).find(p => p.id === cfg.provider);
+  PX.syncBusy = true; PX.syncMsg = manual ? "Syncing…" : PX.syncMsg; PX.syncKind = ""; pxRefresh();
+  try {
+    const r = await syncNow(cfg.provider);
+    PX.syncConsent = true;
+    PX.syncMsg = pxT("sync.result", { added: r.stats.added || 0, updated: r.stats.updated || 0, removed: r.stats.removed || 0 }) + (r.skipped && r.skipped.length ? `. Skipped ${r.skipped.length} unreadable file${r.skipped.length > 1 ? "s" : ""}.` : ".");
+    PX.syncKind = "ok";
+    pxSyncLog({ ok: true, at: Date.now(), manual: !!manual, added: r.stats.added || 0, updated: r.stats.updated || 0, removed: r.stats.removed || 0, conflicts: r.stats.conflicts || 0 });
+    if (manual) toast(PX.syncMsg);
+  } catch (e) {
+    const server = prov && prov.id === "gdrive" ? "Google Drive" : (prov && prov.label) || "the sync service";
+    PX.syncMsg = pxErr(e, server, "Sync"); PX.syncKind = "err";
+    pxMeta().patch("sync", { lastError: { code: (e && e.code) || "error", at: Date.now() } });
+    if (e && (e.code === "needs_passphrase" || e.code === "bad_passphrase")) { PX.encMsg = PX.syncMsg; PX.encKind = "err"; }
+    pxSyncLog({ ok: false, at: Date.now(), manual: !!manual, code: (e && e.code) || "error" });
+    if (manual) toast(PX.syncMsg);
+  } finally { PX.syncBusy = false; pxRefresh(); scheduleRender(); }
+}
+ACT["px-sync-now"] = () => pxRunSync(true);
+/* Restore a linked task/project straight from the struck-through link (Mindwtr: tombstone-aware links with Restore). */
+ACT["md-restore"] = (el, e, c) => { e.stopPropagation(); const [kind, id] = String(c.v || "").split(":"); if (kind === "task" && S.tasks[id] && S.tasks[id].deletedAt) restoreTask(id); else if (kind === "project" && S.projects[id] && S.projects[id].deletedAt) restoreProject(id); if (S.openId && typeof renderDrawer === "function") renderDrawer(); scheduleRender(); };
+/* Sync history (Mindwtr Settings → Sync): the last 10 runs on this device. */
+function pxSyncLog(entry) { const h = (pxMeta().get("syncHistory", []) || []).slice(-9); h.push(entry); pxMeta().set("syncHistory", h); }
+function pxSyncHistoryHTML() {
+  const h = (pxMeta().get("syncHistory", []) || []).slice().reverse(); if (!h.length) return "";
+  return `<details class="px-hist"><summary>${esc(pxT("sync.history", { count: h.length }))}</summary><ul>${h.map(x => `<li><span class="mono">${esc(pxWhen(x.at))}</span> ${x.ok ? esc(pxT("sync.result", { added: x.added, updated: x.updated, removed: x.removed })) + (x.conflicts ? " · " + esc(pxT("sync.conflicts", { count: x.conflicts })) : "") : `<span class="m-over">${esc(pxT("sync.failed", { code: x.code }))}</span>`}${x.manual ? "" : ` <span class="muted">(${esc(pxT("sync.auto"))})</span>`}</li>`).join("")}</ul></details>`;
+}
+/* Auto-sync triggers (Mindwtr): besides the 5-minute check, sync when the page regains focus (30 s throttle) and 30 s after edits. */
+const pxAutoOk = () => { const cfg = pxSyncCfg(); return cfg.auto && cfg.provider && PX.syncConsent && !PX.syncBusy && S.ready && !(typeof SyncEnc !== "undefined" && SyncEnc.state().on && !SyncEnc.state().unlocked); };
+document.addEventListener("visibilitychange", () => { if (!document.hidden && pxAutoOk() && Date.now() - (pxSyncCfg().lastSyncAt || 0) >= 30000) pxRunSync(false); });
+let pxEditTimer = null;
+function pxEdited() { if (!pxAutoOk() || (typeof window !== "undefined" && window.TRELLIS_PLATFORM)) return; clearTimeout(pxEditTimer); pxEditTimer = setTimeout(() => { if (pxAutoOk() && !document.hidden) pxRunSync(false); }, 30000); }
+if (typeof saveTask === "function") saveTask = (orig => function () { const r = orig.apply(this, arguments); try { pxEdited(); } catch (e) {} return r; })(saveTask);
+/* Diagnostics (Mindwtr Settings → About → logs): a plain-text summary to paste into a bug report. No task content. */
+function pxDiagnostics() {
+  const b = window.TRELLIS_BUILD || {}; const cfg = pxSyncCfg(); const enc = typeof SyncEnc !== "undefined" ? SyncEnc.state() : {};
+  const ts = Object.values(S.tasks);
+  return ["Trellis diagnostics", `When: ${new Date().toISOString()}`, `Build: ${b.version || "page"} ${b.commit || ""}`.trim(), `Platform: ${window.TRELLIS_PLATFORM || "web page"} · ${navigator.userAgent}`,
+    `Storage: ${S.mode}`, `Language: ${typeof I18n !== "undefined" ? I18n.lang : "en"}`, `Tasks: ${ts.filter(t => !t.deletedAt).length} live, ${ts.filter(t => t.deletedAt).length} in Trash · Projects: ${Object.keys(S.projects).length}`,
+    `Quick add: ${S.settings.quickAddMode || "mindwtr"} · Keys: ${S.settings.keyPreset || "standard"} · Density: ${S.settings.density || "comfortable"}`,
+    `Sync: ${cfg.provider || "off"}${cfg.auto ? " (auto)" : ""} · last ${cfg.lastSyncAt ? new Date(cfg.lastSyncAt).toISOString() : "never"}${cfg.lastError ? ` · last error ${cfg.lastError.code}` : ""} · encryption ${enc.on ? (enc.unlocked ? "on" : "locked") : "off"}`,
+    ...(pxMeta().get("syncHistory", []) || []).slice(-5).map(x => `  ${new Date(x.at).toISOString()} ${x.ok ? `ok +${x.added} ~${x.updated} -${x.removed}` : "failed " + x.code}`)].join("\n");
+}
+ACT["px-diag"] = () => { const txt = pxDiagnostics(); if (typeof copyText === "function") copyText(txt, pxT("diag.copied")); else Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(txt)).then(() => toast(pxT("diag.copied")), () => toast(pxT("diag.failed"))); };
+setInterval(() => {
+  const cfg = pxSyncCfg();
+  if (!cfg.auto || !cfg.provider || !PX.syncConsent || PX.syncBusy || document.hidden || !S.ready) return;
+  if (typeof SyncEnc !== "undefined" && SyncEnc.state().on && !SyncEnc.state().unlocked) return; // paused until the passphrase is entered
+  if (Date.now() - (cfg.lastSyncAt || 0) >= 5 * 60000) pxRunSync(false);
+}, 30000);
+
+addStyle(`
+.px-msg{margin:0;font-size:13px;padding:6px 10px;border-radius:8px;background:var(--surface-2);overflow-wrap:anywhere}
+.px-msg.err{color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--surface))}
+.px-msg.ok{color:var(--ok)}
+.px-hist{font-size:12.5px} .px-hist ul{margin:6px 0 0;padding-left:18px} .px-hist li{margin:2px 0}
+.px-enc{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;margin:6px 0}
+.px-enc .lbl{display:flex;align-items:center;gap:6px;font-weight:600} .px-enc .px-note{margin:0;font-size:12px} .px-enc-form{display:flex;flex-direction:column;gap:8px;margin:0}
+.px-kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;font-size:13px}
+.px-kv span{color:var(--muted)} .px-kv b{font-weight:500;overflow-wrap:anywhere}
+.px-devs{display:flex;flex-direction:column;gap:4px}
+.px-dev{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}
+`);
