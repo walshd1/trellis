@@ -98,11 +98,9 @@
     const k = Object.keys(RUN).find(id => (window.UX && UX.effKey ? UX.effKey(id) : KEYS[id]) === nm); if (!k) return;
     e.preventDefault(); e.stopPropagation(); RUN[k]();
   }, true);
-  if (typeof renderSide === "function") renderSide = (orig => function () { // eslint-disable-line no-global-assign
-    const r = orig.apply(this, arguments);
+  SIDE_AFTER.push(() => {
     try { const g = document.querySelector('#side [data-nav-group="afp-pages"]'); const nb = g && g.querySelector('[data-act="afp-new"]'); if (nb && !g.querySelector('[data-act="w11n-today"]')) nb.insertAdjacentHTML("beforebegin", `<button data-act="w11n-today" aria-label="${esc(IT("today", "Today's note"))}" title="${esc(IT("today", "Today's note"))}">${ic("w11nday")}</button>`); } catch (e) { console.error(e); }
-    return r;
-  })(renderSide);
+  });
   if (typeof SETTINGS_SECTIONS !== "undefined") {
     SETTINGS_SECTIONS.push({ id: "w11n", title: () => IT("setTitle", "Templates and daily notes"), html: () => {
       const ts = templates(); const opt = (cur, sel) => `<option value="" ${!sel ? "selected" : ""}>${esc(IT("none", "None"))}</option>` + ts.map(t => `<option value="${esc(t.id)}" ${sel && sel.id === t.id ? "selected" : ""}>${esc(titleOf(t))}</option>`).join("");

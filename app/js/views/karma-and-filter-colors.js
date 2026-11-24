@@ -42,7 +42,7 @@
   const paintFilters = () => {
     $all('#side .nav[data-route^="filter-"]').forEach(b => { const f = filters().find(x => x.id === b.dataset.route.slice(7)); const i = b.querySelector("svg, .ic-glyph, .ic"); if (i) i.style.color = f && f.color ? f.color : ""; });
   };
-  if (typeof renderSide === "function") renderSide = (orig => function () { const r = orig.apply(this, arguments); try { paintFilters(); } catch (e) {} return r; })(renderSide); // eslint-disable-line no-global-assign
+  SIDE_AFTER.push(() => { try { paintFilters(); } catch (e) {} });
   AFTER.push(m => { if (!m || m.kind !== "savedfilter") return; const f = filters().find(x => x.id === m.fid); const i = $1("#viewHead .pj-ficon, #viewBody .pj-ficon"); if (i) i.style.color = f && f.color ? f.color : ""; });
 
   const st = document.createElement("style");

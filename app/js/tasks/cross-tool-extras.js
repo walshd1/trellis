@@ -178,14 +178,10 @@ ACT["icon-open"] = el => iconModal(el.dataset.kind, el.dataset.id);
 ACT["icon-set"] = el => setIcon(el.dataset.kind, el.dataset.id, el.dataset.v);
 ACT["form:icon-set"] = f => setIcon(f.dataset.kind, f.dataset.id, f.icon.value);
 const iconSpan = x => `<span class="ic-emoji" aria-hidden="true">${esc(x)}</span>`;
-if (typeof renderSide === "function") renderSide = (orig => function () {
-  const r = orig.apply(this, arguments);
-  try {
-    $$('#side .nav[data-route^="project-"]').forEach(b => { const p = S.projects[b.dataset.route.slice(8)]; const dot = b.querySelector(".dot"); if (p && p.icon && dot) dot.outerHTML = iconSpan(p.icon); });
-    $$('#side .nav[data-route^="filter-"]').forEach(b => { const f = (S.settings.filters || []).find(x => x.id === b.dataset.route.slice(7)); const svg = b.querySelector("svg"); if (f && f.icon && svg) svg.outerHTML = iconSpan(f.icon); });
-  } catch (e) { console.error(e); }
-  return r;
-})(renderSide);
+SIDE_AFTER.push(() => {
+  $$('#side .nav[data-route^="project-"]').forEach(b => { const p = S.projects[b.dataset.route.slice(8)]; const dot = b.querySelector(".dot"); if (p && p.icon && dot) dot.outerHTML = iconSpan(p.icon); });
+  $$('#side .nav[data-route^="filter-"]').forEach(b => { const f = (S.settings.filters || []).find(x => x.id === b.dataset.route.slice(7)); const svg = b.querySelector("svg"); if (f && f.icon && svg) svg.outerHTML = iconSpan(f.icon); });
+});
 AFTER.push(m => {
   const r = String(S.route || "");
   if (r.startsWith("project-")) {

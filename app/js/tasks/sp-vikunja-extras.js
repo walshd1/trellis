@@ -770,14 +770,7 @@
   ACT["spv-notes-clear"] = () => { lpSet(NOTE_KEY, []); closeModal(); };
 
   // Hide one project from the sidebar without archiving it (SP); it stays on the Projects page and in search.
-  if (typeof renderSide === "function") {
-    const origSide = renderSide;
-    renderSide = function () {
-      const r = origSide.apply(this, arguments);
-      try { Object.values(S.projects).filter(p => p.sideHidden && S.route !== "project-" + p.id).forEach(p => { const el = $1(`#side .pnav[data-proj-drag="${CSS.escape(p.id)}"]`); if (el) el.remove(); }); } catch (e) { console.error(e); }
-      return r;
-    };
-  }
+  SIDE_AFTER.push(() => Object.values(S.projects).filter(p => p.sideHidden && S.route !== "project-" + p.id).forEach(p => { const el = $1(`#side .pnav[data-proj-drag="${CSS.escape(p.id)}"]`); if (el) el.remove(); }));
   AFTER.push(m => {
     if (!m || m.kind !== "project" || !m.pid) return; const p = S.projects[m.pid]; if (!p || $1("#viewBody .spv-sidehide, #viewHead .spv-sidehide")) return;
     const host = $1("#viewBody .pj-actions") || $1("#viewHead .pj-actions"); if (!host) return;

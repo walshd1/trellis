@@ -1016,15 +1016,11 @@ const Zettel = (() => {
     const tools = `<button data-act="zk-random" aria-label="${esc(IT("random", "Random note"))}" title="${esc(IT("random", "Random note"))}">${ic("zkdice")}</button><button data-act="zk-new" aria-label="${esc(IT("newNote", "New note"))}" title="${esc(IT("newNote", "New note"))}">${ic("plus")}</button>`;
     return typeof navGroupHTML === "function" ? navGroupHTML("zk", IT("box", "Slip box"), items, tools) : "";
   }
-  if (typeof renderSide === "function") renderSide = (orig => function () { // eslint-disable-line no-global-assign
-    const r = orig.apply(this, arguments);
-    try {
-      const side = document.getElementById("side"); if (!side) return r; $qa('[data-nav-group="zk"]', side).forEach(x => x.remove()); if (!on()) return r;
-      const anchor = side.querySelector('[data-nav-group="afp-pages"]') || side.querySelector('[data-nav-group="projects"]'); const h = sideHTML();
-      if (anchor) anchor.insertAdjacentHTML("afterend", h); else side.insertAdjacentHTML("beforeend", h);
-    } catch (e) { console.error(e); }
-    return r;
-  })(renderSide);
+  SIDE_AFTER.push(side => {
+    $qa('[data-nav-group="zk"]', side).forEach(x => x.remove()); if (!on()) return;
+    const anchor = side.querySelector('[data-nav-group="afp-pages"]') || side.querySelector('[data-nav-group="projects"]'); const h = sideHTML();
+    if (anchor) anchor.insertAdjacentHTML("afterend", h); else side.insertAdjacentHTML("beforeend", h);
+  });
   if (typeof ROW_META !== "undefined") ROW_META.push(t => { if (!t || !t.zkNote) return ""; const p = AFP.get(t.zkNote); if (!p || p.deletedAt) return ""; return `<button type="button" class="zk-srcchip" data-act="nav" data-route="page-${esc(p.id)}" title="${esc(IT("srcNote", "Source note"))}"${prevAttr(p)}>🗃 ${esc(String(titleOf(p)).slice(0, 40))}</button>`; });
   if (typeof DRAWER_SECTIONS !== "undefined") DRAWER_SECTIONS.push(t => { if (!t || !t.zkNote) return ""; const p = AFP.get(t.zkNote); if (!p) return ""; return `<div class="zk-dsec"><span class="lbl">${esc(IT("srcNote", "Source note"))}</span><button type="button" class="btn sm" data-act="zk-open" data-v="${esc(p.id)}"${prevAttr(p)}>🗃 ${p.zk && p.zk.id ? `<span class="zk-id mono">${esc(p.zk.id)}</span>` : ""} ${esc(titleOf(p))}</button></div>`; });
   if (typeof SETTINGS_SECTIONS !== "undefined") {

@@ -207,18 +207,14 @@ const W11S = (() => {
     openModal(`<div class="w11s-manage"><h2>${esc(IT("savedTitle", "Saved searches"))}</h2>${l.length ? `<div class="stack">${l.map(x => `<div class="w11s-mrow"><button class="btn sm w11s-mrun" data-act="w11s-run" data-v="${esc(x.id)}"><b>${esc(x.name)}</b><span class="muted mono">${esc(x.q)}</span></button><button class="icon-btn sm ${x.pinned ? "on" : ""}" data-act="w11s-pin" data-v="${esc(x.id)}" aria-pressed="${!!x.pinned}" aria-label="${esc(x.pinned ? IT("unpin", "Unpin") : IT("pinA", "Pin"))}" title="${esc(x.pinned ? IT("unpin", "Unpin") : IT("pinA", "Pin"))}">${ic("w11spin")}</button><button class="btn sm" data-act="w11s-del" data-v="${esc(x.id)}"><span>${esc(IT("del", "Delete"))}</span></button></div>`).join("")}</div>` : `<p class="muted">${esc(IT("noSaved", "No saved searches yet. Search, then choose Save search."))}</p>`}<div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div></div>`);
   }
   ACT["w11s-manage"] = () => manageModal();
-  if (typeof renderSide === "function") renderSide = (orig => function () { // eslint-disable-line no-global-assign
-    const r = orig.apply(this, arguments);
-    try {
-      const side = document.getElementById("side"); if (!side) return r; $qa('[data-nav-group="w11s"]', side).forEach(x => x.remove());
-      const pins = saved().filter(x => x.pinned); if (!pins.length) return r;
-      const items = pins.map(x => (x.where === "zk" ? `<button class="nav" data-act="w11s-run" data-v="${esc(x.id)}">${ic("search")}<span class="t">${esc(x.name)}</span></button>` : navBtn("w11s-s-" + x.id, x.name, "search"))).join("");
-      const h = navGroupHTML("w11s", IT("savedTitle", "Saved searches"), items, `<button data-act="w11s-manage" aria-label="${esc(IT("manage", "Manage saved searches"))}" title="${esc(IT("manage", "Manage saved searches"))}">${ic("sliders")}</button>`);
-      const anchor = side.querySelector('[data-nav-group="filters"]') || side.querySelector('[data-nav-group="projects"]');
-      if (anchor) anchor.insertAdjacentHTML("afterend", h); else side.insertAdjacentHTML("beforeend", h);
-    } catch (e) { console.error(e); }
-    return r;
-  })(renderSide);
+  SIDE_AFTER.push(side => {
+    $qa('[data-nav-group="w11s"]', side).forEach(x => x.remove());
+    const pins = saved().filter(x => x.pinned); if (!pins.length) return;
+    const items = pins.map(x => (x.where === "zk" ? `<button class="nav" data-act="w11s-run" data-v="${esc(x.id)}">${ic("search")}<span class="t">${esc(x.name)}</span></button>` : navBtn("w11s-s-" + x.id, x.name, "search"))).join("");
+    const h = navGroupHTML("w11s", IT("savedTitle", "Saved searches"), items, `<button data-act="w11s-manage" aria-label="${esc(IT("manage", "Manage saved searches"))}" title="${esc(IT("manage", "Manage saved searches"))}">${ic("sliders")}</button>`);
+    const anchor = side.querySelector('[data-nav-group="filters"]') || side.querySelector('[data-nav-group="projects"]');
+    if (anchor) anchor.insertAdjacentHTML("afterend", h); else side.insertAdjacentHTML("beforeend", h);
+  });
   // Palette: every saved search is a Navigate entry (window.PAL_EXTRA is read each time the palette opens).
   (() => {
     let base = Array.isArray(window.PAL_EXTRA) ? window.PAL_EXTRA.filter(x => !x.w11s) : [];

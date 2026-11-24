@@ -112,10 +112,8 @@
   });
   // Sidebar: workspace switcher, Tags group (favourites first, nesting, counts), perspective order
   const sideTagsOn = () => lpGet("oxSideTags", true) !== false;
-  if (typeof renderSide === "function") renderSide = (orig => function () { // eslint-disable-line no-global-assign
-    const r = orig.apply(this, arguments);
+  SIDE_AFTER.push(side => {
     try {
-      const side = $("#side"); if (!side) return r;
       const brand = side.querySelector(".brand"); const pick = wsPickerHTML(); if (brand && pick) brand.insertAdjacentHTML("afterend", `<div class="ox-ws-side">${pick}</div>`);
       // perspectives: saved order, draggable
       const fg = side.querySelector('[data-nav-group="filters"] .nav-items');
@@ -138,8 +136,7 @@
         }
       }
     } catch (e) { console.error(e); }
-    return r;
-  })(renderSide);
+  });
   // Things tag bar: rows whose project or area carries the chosen tag also match
   AFTER.push(() => {
     const sel = (S.ui.tagBar || {})[S.search ? "search" : curRoute()]; if (!sel) return;

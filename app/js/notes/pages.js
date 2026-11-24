@@ -715,16 +715,11 @@ const AppflowyPages = (() => {
     const recH = rec.length && typeof navGroupHTML === "function" ? navGroupHTML("afp-recent", IT("recent", "Recent"), rec.map(([r, x]) => navRow(r, x.label, x.icon)).join("")) : "";
     return recH + (typeof navGroupHTML === "function" ? navGroupHTML("afp-pages", IT("nav", "Pages"), inner, tools) : "");
   }
-  if (typeof renderSide === "function") renderSide = (orig => function () { // eslint-disable-line no-global-assign
-    const r = orig.apply(this, arguments);
-    try {
-      const side = document.getElementById("side"); if (!side) return r;
-      $qa('[data-nav-group="afp-pages"], [data-nav-group="afp-recent"]', side).forEach(x => x.remove());
-      const anchor = side.querySelector('[data-nav-group="projects"]') || side.querySelector('[data-nav-group="lists"]');
-      const h = sideHTML(); if (anchor) anchor.insertAdjacentHTML("afterend", h); else side.insertAdjacentHTML("beforeend", h);
-    } catch (e) { console.error(e); }
-    return r;
-  })(renderSide);
+  SIDE_AFTER.push(side => {
+    $qa('[data-nav-group="afp-pages"], [data-nav-group="afp-recent"]', side).forEach(x => x.remove());
+    const anchor = side.querySelector('[data-nav-group="projects"]') || side.querySelector('[data-nav-group="lists"]');
+    const h = sideHTML(); if (anchor) anchor.insertAdjacentHTML("afterend", h); else side.insertAdjacentHTML("beforeend", h);
+  });
   // Drag pages in the sidebar: top / bottom third of a row = before / after it; the middle = inside it.
   let dragId = null;
   document.addEventListener("dragstart", e => { const el = e.target && e.target.closest && e.target.closest("[data-afp-drag]"); if (!el) return; dragId = el.dataset.afpDrag; try { e.dataTransfer.setData("text/plain", "afp:" + dragId); e.dataTransfer.effectAllowed = "move"; } catch (x) {} e.stopPropagation(); }, true);

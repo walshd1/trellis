@@ -9,6 +9,7 @@ const NAV_EXTRA = []; // sidebar items: {group, route, label, icon, count?: () =
 const DRAWER_SECTIONS = []; // fns(task) → html inserted in the task drawer (after Relations)
 const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
 const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by js/review/flows.js)
+const SIDE_AFTER = []; // fns(side) run in push order after renderSide fills #side (regroup / decorate its entries)
 /* Ordered registries, Hooks and Pipes: app/CONTRACT.md section 5. */
 const regOrdered = a => a.map((x, i) => [x, i]).sort((p, q) => ((p[0] && p[0].order) || 0) - ((q[0] && q[0].order) || 0) || p[1] - q[1]).map(p => p[0]);
 let hookSeq = 0;
@@ -229,7 +230,8 @@ function renderSide() {
   h += navGroupHTML("extras", L("nav.extras"), navItemsHTML(cat, cat.groups.extras));
   if (sw) h += `<div class="w13b-asw" data-w13b-asw="side">${w13h("aswHTML")}</div>`; else if ($(".top>.w13b-asw")) $(".top>.w13b-asw").remove();
   h += `<div class="side-foot">${navBtn("settings", L("nav.settings"), "gear", "", false, /^settings/.test(S.route))}</div>`;
-  $("#side").innerHTML = h;
+  const side = $("#side"); side.innerHTML = h;
+  SIDE_AFTER.forEach(f => { try { f(side); } catch (e) { console.error(e); } });
 }
 function safeCount(q) { try { return all().filter(compileFilter(q).test).length; } catch (e) { return ""; } }
 function compileFilter(q) {

@@ -49,7 +49,7 @@
     box.insertBefore(frag, nextEl && nextEl.parentNode === box ? nextEl : null);
   }
   W.nestSide = nestSide;
-  if (typeof renderSide === "function") renderSide = (orig => function () { const r = orig.apply(this, arguments); try { nestSide(); } catch (e) { console.error(e); } return r; })(renderSide); // eslint-disable-line no-global-assign
+  SIDE_AFTER.push(() => nestSide());
   ACT["w9d-fold"] = (el, e) => { if (e) e.stopPropagation(); const f = Object.assign({}, folded()); if (f[el.dataset.v]) delete f[el.dataset.v]; else f[el.dataset.v] = true; lpSet("w9dFold", f); if (typeof renderSide === "function") renderSide(); };
   AFTER.push(meta => {
     if (!meta || meta.kind !== "projects" || !nested()) return;

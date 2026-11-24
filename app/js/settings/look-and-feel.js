@@ -7,7 +7,7 @@
  *
  * How it works (additive; rules scoped under body.lf-<mode> or body.lfz-<look>.lfz-scope): body class lf-<mode> +
  * data-lf, the shared CSS tokens for light and dark, scoped overrides on the shared classes (rows stay CSS-driven, also
- * virtualised); renderSide is wrapped to regroup the existing nav buttons into the mode's sections (moved, not re-created);
+ * virtualised); a SIDE_AFTER entry (js/core/ui-base.js renderSide) regroups the existing nav buttons into the mode's sections (moved, not re-created);
  * the detail pane uses the editor modes (S.settings.editorLayout.mode: panel / popup / inrow, js/tasks/editor-layout.js) and a docked
  * side panel; ROW_META adds Vikunja's priority label; picking a mode offers the matching quick-add syntax and key preset.
  *
@@ -129,7 +129,7 @@ const LF = (() => {
     needFonts();
   }
 
-  /* ---------- sidebar regrouping (wraps renderSide) ---------- */
+  /* ---------- sidebar regrouping (a SIDE_AFTER entry) ---------- */
   /* closest shapes among Trellis's own icons (no proprietary icon sets) */
   const ICON_SWAP = { things: { today: "star", someday: "archive", history: "done" }, mstodo: { important: "star", planned: "cal", all: "list" }, omnifocus: { forecast: "cal", important: "star", contexts: "tag" }, todoist: { filters: "tag" } };
   const folded = () => (typeof lpGet === "function" ? lpGet("lfFolded", {}) : {}) || {};
@@ -157,11 +157,7 @@ const LF = (() => {
     const sw = ICON_SWAP[m]; if (sw && typeof ICONS !== "undefined") Object.keys(sw).forEach(route => { const b = navOf(route); const svg = b && b.querySelector("svg.i"); if (svg && ICONS[sw[route]]) svg.innerHTML = ICONS[sw[route]]; });
     side.querySelectorAll(":scope > .nav-group:not(.lf-group)").forEach(g => { if (!g.querySelector(".nav, .pnav, .area-name, [data-route]")) g.classList.add("lf-empty"); });
   }
-  if (typeof renderSide === "function") renderSide = (orig => function () { // eslint-disable-line no-global-assign
-    const r = orig.apply(this, arguments);
-    try { applyClasses(); regroupSide(); } catch (e) { console.error(e); }
-    return r;
-  })(renderSide);
+  SIDE_AFTER.push(() => { applyClasses(); regroupSide(); });
   if (typeof ACT !== "undefined") ACT["lf-fold"] = (el, e) => { if (e) e.stopPropagation(); const f = Object.assign({}, folded()); const k = el.dataset.v; if (f[k]) delete f[k]; else f[k] = true; lpSet("lfFolded", Object.keys(f).length ? f : null); if (typeof renderSide === "function") renderSide(); };
 
   /* ---------- choosing a mode ---------- */

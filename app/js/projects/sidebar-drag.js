@@ -68,7 +68,7 @@
   window.addEventListener("resize", () => { try { fitPlaceholder(); } catch (e) {} });
   // Hint text for the "nest" drop zone
   AFTER.push(() => { $all("#side [data-proj-drag]:not([data-w6u-hint])").forEach(el => el.setAttribute("data-w6u-hint", IT("sideNest", "Make sub-project"))); });
-  if (typeof renderSide === "function") wrapGlobal("renderSide", orig => function () { const r = orig.apply(this, arguments); try { $all("#side [data-proj-drag]").forEach(el => el.setAttribute("data-w6u-hint", IT("sideNest", "Make sub-project"))); } catch (e) {} return r; });
+  SIDE_AFTER.push(() => { try { $all("#side [data-proj-drag]").forEach(el => el.setAttribute("data-w6u-hint", IT("sideNest", "Make sub-project"))); } catch (e) {} });
 
   addStyle(`
   #side .pnav.w6u-sd-before{box-shadow:inset 0 2px 0 var(--accent)} #side .pnav.w6u-sd-after{box-shadow:inset 0 -2px 0 var(--accent)}

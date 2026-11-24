@@ -1,11 +1,11 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 179,
-    "wrapGlobal": 37,
+    "overrides": 169,
+    "wrapGlobal": 36,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1654,
+    "typeofGuards": 1642,
     "windowAssign": 180
   },
   "files": {
@@ -22,7 +22,7 @@
       "overrides": 4
     },
     "tasks/todoist-ticktick-extras.js": {
-      "overrides": 8
+      "overrides": 7
     },
     "tasks/attachments.js": {
       "overrides": 1
@@ -70,7 +70,7 @@
       "overrides": 4
     },
     "projects/tags.js": {
-      "overrides": 3
+      "overrides": 2
     },
     "calendar/two-way-sync.js": {
       "overrides": 2
@@ -124,9 +124,6 @@
     "projects/single-action-lists.js": {
       "overrides": 3
     },
-    "views/karma-and-filter-colors.js": {
-      "overrides": 1
-    },
     "tasks/checklist-drag.js": {
       "overrides": 1,
       "wrapGlobal": 1
@@ -144,10 +141,6 @@
       "wrapGlobal": 2
     },
     "tasks/notes-preview.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
-    },
-    "projects/sidebar-drag.js": {
       "overrides": 1,
       "wrapGlobal": 1
     },
@@ -190,7 +183,7 @@
       "overrides": 3
     },
     "notes/pages.js": {
-      "overrides": 3
+      "overrides": 2
     },
     "projects/database.js": {
       "overrides": 1
@@ -220,7 +213,7 @@
       "overrides": 1
     },
     "projects/nested-areas.js": {
-      "overrides": 2
+      "overrides": 1
     },
     "tasks/tracking-presence-sooner.js": {
       "overrides": 2
@@ -235,7 +228,7 @@
       "overrides": 1
     },
     "notes/zettel.js": {
-      "overrides": 2
+      "overrides": 1
     },
     "settings/settings-search.js": {
       "overrides": 7
@@ -268,10 +261,10 @@
       "overrides": 1
     },
     "notes/templates-and-daily-ui.js": {
-      "overrides": 2
+      "overrides": 1
     },
     "notes/search.js": {
-      "overrides": 2
+      "overrides": 1
     },
     "core/render-perf.js": {
       "overrides": 20,
@@ -281,9 +274,6 @@
       "overrides": 2
     },
     "security/sanitizer.js": {
-      "overrides": 1
-    },
-    "settings/look-and-feel.js": {
       "overrides": 1
     },
     "platform/platform.js": {
