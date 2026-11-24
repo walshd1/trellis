@@ -1,14 +1,94 @@
-# Trellis v2 — shared module contract
+# Trellis module contract
+
+The shared contract of the app's classic scripts: the data model, the Store, the extension points, and what each
+feature owns: its files, globals, settings and storage keys, strings, routes, ACT names, the extension points it uses
+and the tests that cover it. It is organised by feature, in the folder order of `app/js` (docs/RESTRUCTURE-PLAN.md
+section 1.1). Read [UI-CONTRACT.md](UI-CONTRACT.md) too before writing UI code.
+
+- [docs/CODEMAP.md](../docs/CODEMAP.md) is generated from the sources: every file, its load slot, the globals it
+  defines, the functions it patches and the tests that name it. This file says what those names mean and promise.
+- [docs/archive/CONTRACT-ROUNDS.md](../docs/archive/CONTRACT-ROUNDS.md) is this file as it was before restructure
+  step 4: the same facts, ordered by build round ("Wave 5", "Wave 13 E", …). Each subsection below says which old
+  section its text came from ("From the old contract, …"), so a round name in a commit, a benchmark note or a code
+  comment can be followed here. The archive's table maps every old heading to its new place.
+- `node scripts/contract-check.js` (run by app/test/contract.test.js) checks that every name of the old contract is
+  still here, that every js/ and lib/ path in this file, UI-CONTRACT.md and docs/ exists, and that every script is named
+  in its feature's "At a glance" list.
+
+Contents: [1. Overview](#1-overview) · [2. Code layout and load order](#2-code-layout-and-load-order) ·
+[3. Data model](#3-data-model) · [4. Store contract](#4-store-contract) · [5. Extension points](#5-extension-points) ·
+[6. Features](#6-features) ([core](#feature-core), [sync](#feature-sync), [tasks](#feature-tasks),
+[projects](#feature-projects), [views](#feature-views), [calendar](#feature-calendar), [review](#feature-review),
+[notes](#feature-notes), [whiteboard](#feature-whiteboard), [objects](#feature-objects),
+[integrations](#feature-integrations), [io](#feature-io), [ai](#feature-ai), [security](#feature-security),
+[platform](#feature-platform), [i18n](#feature-i18n), [settings](#feature-settings),
+[taskwarrior](#feature-taskwarrior), [plane](#feature-plane), [spaces](#feature-spaces)) ·
+[7. Security model and test ids](#7-security-model-and-test-ids)
+
+## 1. Overview
+
+Trellis is a single-page task, notes and whiteboard app. `app/index.html` is the page; it loads classic scripts that
+share globals, in a fixed order (section 2). Data lives in records (tasks, projects, pages) and one settings object,
+written through the Store (section 4) and synced between devices and servers (feature [sync](#feature-sync)).
+Features extend the shell through registries and Store hooks (section 5); until restructure step 5 some still wrap
+global functions, and each feature's "At a glance" list names the functions it patches.
+
+Rules for every change (docs/RESTRUCTURE-PLAN.md section 0): persisted names never change (localStorage, IndexedDB and
+meta keys, settings keys, sync and record fields, plug-in API names), nor do the names tests, locales or user content
+reach (i18n keys such as `w13e.*`, `data-act` / ACT names, CSS class prefixes, route names and URL actions). Start-up
+weight (`app/test/perf-app.js` `startupWeight()`) never rises above its budget.
+
+### Clean-room rule
+
+*From the old contract, "":*
 
 Trellis is a single-page task manager published as a claude.ai Artifact. It reimplements, clean-room, the user-facing behaviour of Mindwtr (GTD app) and Vikunja (task manager), plus Microsoft To Do and Todoist features. **Mindwtr and Vikunja are AGPL-3.0: never copy their source code. Work from their documentation only (behaviour), in your own words and code.** Their English docs are cloned read-only at:
 - Mindwtr: `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/ref/src/mindwtr-web/docs/` (skip localized dirs like `zh-Hans/`)
 - Vikunja: `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/ref/src/website/src/content/` (`help/*.mdx`, `docs/integrations/filters.mdx`)
 
-## Code layout
+## 2. Code layout and load order
+
+The 20 feature folders of `app/js` (from `scripts/codemap-areas.json`; section 6 has one chapter each):
+
+| Area | Folder | What lives here |
+|---|---|---|
+| [core](#feature-core) | `js/core` | Domain rules, state, Store, storage seam, render loop and registries, shell and boot |
+| [sync](#feature-sync) | `js/sync` | Sync runtime and providers, delta sync, CRDT clocks, live push and upload, encryption, sync server API |
+| [tasks](#feature-tasks) | `js/tasks` | Task rows, drawer, quick add and capture, subtasks, reminders, dates, attachments, time tracking, templates |
+| [projects](#feature-projects) | `js/projects` | Projects, areas, sections, tags, perspectives, workspaces, project database views |
+| [views](#feature-views) | `js/views` | Lists and boards over many tasks: Focus, Today / Upcoming boards, planner, filters, reports, history, quick open |
+| [calendar](#feature-calendar) | `js/calendar` | Calendar surface, holidays, lunar dates, external calendars, subscriptions, two-way sync |
+| [review](#feature-review) | `js/review` | GTD flows: Clarify, Weekly / Daily Review, Mind Sweep, next-action prompts (and the Settings modal frame in flows.js) |
+| [notes](#feature-notes) | `js/notes` | Block editor, document pages, slip box (Zettelkasten), search, citations, docs features, office export |
+| [whiteboard](#feature-whiteboard) | `js/whiteboard` | Edgeless whiteboards |
+| [objects](#feature-objects) | `js/objects` | Object model: types, properties, objects, files as objects, object views and graph |
+| [integrations](#feature-integrations) | `js/integrations` | Issue sources, connectors, plug-ins, automation, Obsidian vault, Microsoft and Google services |
+| [io](#feature-io) | `js/io` | Import, export, PDF, backups and recovery snapshots |
+| [ai](#feature-ai) | `js/ai` | AI writer, copilot, chat, dictation, voice capture and transcription |
+| [security](#feature-security) | `js/security` | Sanitiser, secret vault and redaction, red-team hardening, app lock |
+| [platform](#feature-platform) | `js/platform` | Native and PWA glue: platform layer, native shells, Web Push service-worker side |
+| [i18n](#feature-i18n) | `js/i18n` | Message catalogue and interface languages |
+| [settings](#feature-settings) | `js/settings` | Settings search, appearance and look-and-feel presets, list themes, density, keyboard presets and rebinding, quick tour |
+| [taskwarrior](#feature-taskwarrior) | `js/taskwarrior` | Taskwarrior parity: urgency, undo journal, properties, contexts, hooks, colours, reports, timers |
+| [plane](#feature-plane) | `js/plane` | Plane parity: workflow states, cycles, modules, work items, types, analytics, Plane importers |
+| [spaces](#feature-spaces) | `js/spaces` | Shared spaces, live channel and co-editing, device identity, direct peer-to-peer sync |
+
+- Classic scripts, no bundler and no modules: each file is an IIFE or plain top-level code, and they share globals. A
+  file may use only what loads before it (or check with `typeof` and wait for the boot).
+- `app/index.html` is the ordered manifest of start-up scripts. Lazy files load through `lzJS(name)` (js/core/ui-base.js)
+  or a per-module loader (`W13B` / `w13b()`, `W13E` / `w13e()`, `W13C.call`, `TrellisSpaces.loadLive()`, …); CODEMAP.md
+  "Lazy loaders" lists each lazy file and what loads it.
+- `app/lib/` is the pure layer: UMD or CommonJS modules with no DOM, requireable from Node, mostly `// @ts-check`;
+  `server/scripts/vendor.js` vendors part of it (and a few js/ pure modules) to the server.
+
+### Code layout
+
+*From the old contract, "Code layout":*
+
 App root: `app/` in the repository (`app/index.html` is the page: the claude.ai artifact and file:// run it as is).
-- `js/*.js` — classic browser scripts (no bundler, no ES modules, no imports; see docs/REFACTOR-PLAN.md section 4 for why).
+- `js/<feature>/*.js` — classic browser scripts (no bundler, no ES modules, no imports; see docs/REFACTOR-PLAN.md section 4 for why).
   `index.html` is the manifest: it loads three CDN libraries (SortableJS, marked, DOMPurify, pinned with SRI) and then
-  every `js/*.js` in a fixed order, and that order is the dependency order. scripts/build-web.js takes the script list
+  every `js/<feature>/*.js` in a fixed order, and that order is the dependency order. scripts/build-web.js takes the script list
   (and the service worker's precache: those scripts, icons, manifest and offline page, within a 7 MB budget; every other
   file of the build is cached on first use) from it and vendors the CDN libraries into `app/vendor/` (gitignored) for the
   PWA, desktop and mobile builds. Each pure module is ONE IIFE exposing ONE global const, and also exports for Node tests:
@@ -22,11 +102,11 @@ App root: `app/` in the repository (`app/index.html` is the page: the claude.ai 
   parameters; never depend on the real clock. `test/*.smoke.js` — Playwright against `file://…/app/index.html` (some
   start the sync server from `server/`). `node scripts/run-tests.js [--unit|--smoke] [--match=<regex>] [--shard=K/N]`.
 - Plain modern JS (ES2022). Runtime libraries: only the three CDN ones above; the server (`server/`) has no
-  dependencies and vendors `engine.js`, `recur.js`, `parse.js`, `sync.js`, `integrations-extra.js`, `wave5-big.js` and
-  `wave10-int.js` and `wave12-sources.js` (ClickUp, Trello, Nextcloud Deck sources), plus `lib/docmodel.js` and `lib/odf.js` (the
-  package sanitiser and ZIP writer behind `POST /v1/convert`), by file name (`server/scripts/vendor.js`; CI fails when `server/vendor/` is stale, so re-run
-  `wave10-int.js` and `wave12-sources.js` (ClickUp, Trello, Nextcloud Deck sources), plus `lib/edgeless-model.js` (whiteboard
-  validation), by file name (`server/scripts/vendor.js`; CI fails when `server/vendor/` is stale, so re-run
+  dependencies and vendors, by file name, `js/core/engine.js`, `js/core/recur.js` and `js/core/parse.js`, the pure merge (`sync.js` before it
+  moved to `lib/sync-merge.js`), `js/integrations/sources.js` (as `integrations-extra.js`: task sources), `js/integrations/issue-sources.js`
+  (as `wave5-big.js`: Gitea / Redmine normalizers), `js/integrations/tracker-sources.js` (the `wave10-int.js` runners) and
+  `js/integrations/issue-sources-more.js` (as `wave12-sources.js`: ClickUp, Trello, Nextcloud Deck sources), plus `lib/docmodel.js` and `lib/odf.js` (the package sanitiser and ZIP writer behind `POST /v1/convert`), `lib/edgeless-model.js` (whiteboard
+  validation) and the other lib/ modules it lists (`server/scripts/vendor.js`; CI fails when `server/vendor/` is stale, so re-run
   `node scripts/vendor.js ../app` in `server/` after changing one of them).
 - Guardrails (refactor step 0): `node scripts/arch-metrics.js` counts global-function overrides, `wrapGlobal` calls,
   direct `S` writes, `typeof` guards and `window.X =`; `test/arch.test.js` fails when a count rises above
@@ -34,7 +114,10 @@ App root: `app/` in the repository (`app/index.html` is the page: the claude.ai 
   test globals. `npm run typecheck` type-checks the files opted in with `// @ts-check` (`tsconfig.check.json`; shared
   types in `types/globals.d.ts`).
 
-## Module map and layering
+### Module map and layering
+
+*From the old contract, "Module map and layering":*
+
 Load order in `index.html`, by layer (a file may use only what loads before it; later files extend earlier ones):
 - **Pure libraries** (Node-requireable): `engine.js` (Engine), `recur.js` (Recur), `parse.js` (QuickAdd, Filter),
   `importers.js`, `zip.js`, `i18n.js` (I18n, English catalogue), `version.js`.
@@ -54,135 +137,33 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
   (TrellisPeerRtc), `lib/qr.js` (TrellisQR), `lib/p2p-rdv.js` (TrellisRdv), `p2p-signal.js` (TrellisP2PSignal), `p2p-app.js`
   (TrellisP2PApp) and `p2p-ui.js` (TrellisP2PUI), see "Peer sync".
 - **UI shell**: `ui-base.js` (registries `ROUTES` `BODY` `ACT` `AFTER` `NAV_EXTRA` `DRAWER_SECTIONS` `ROW_META`
-  `SETTINGS_SECTIONS`, render loop, sidebar, quick add, rows), `keys.js`, `reminders.js`, `ui-detail.js`, `ui-views.js`,
-  `ui-project.js`, `ui-calendar.js`, `ui-flows.js` (settings, import/export), then the later UI files up to `main.js`
+  `SETTINGS_SECTIONS`, render loop, sidebar, quick add, rows), `js/settings/key-presets.js`, `reminders.js`, `js/tasks/drawer.js`, `js/views/views.js`,
+  `js/projects/project-pages.js`, `js/calendar/calendar.js`, `js/review/flows.js` (settings, import/export), then the later UI files up to `main.js`
   (boot).
-- **Feature waves** (after `main.js`): `mindwtr-gaps.js` … `wave11-sec.js`, `wave12-*.js`, `redteam-client.js`, `lookfeel.js`. Each
-  header lists its numbered features; they extend the shell through the registries and, today, by wrapping global
-  functions (being replaced by Store events and hooks, docs/REFACTOR-PLAN.md phases 1-2).
+- **Feature files** (after `main.js`): the later files of every feature folder. Until restructure step 3 they were the round-named grab-bags
+  `mindwtr-gaps.js` … `wave11-sec.js`, `wave12-*.js`, with `redteam-client.js` (now js/security/client-hardening.js) and `lookfeel.js` (now js/settings/look-and-feel.js). Each header says what the file
+  does; they extend the shell through the registries and, today, by wrapping global functions (being replaced by Store events and hooks, docs/REFACTOR-PLAN.md phases 1-2, docs/RESTRUCTURE-PLAN.md step 5).
 - **Builds only**: `platform.js` (desktop / mobile / PWA bridge, injected by scripts/build-web.js).
 
-## Store contract
-`js/core/store.js` is the write funnel and the canonical record state for synced data (refactor steps 1.1-1.7). Every write to a task, project, page or the
-settings goes through `Store.put` / `Store.delete`: the interceptors see the op, a save places the record, then the
-change listeners run by priority, and one of them (core.js, priority PERSIST) writes the storage backend.
-- **Writing.** `Store.put(coll, rec, {touch}?)`, `coll` = `"tasks" | "projects" | "pages" | "settings"` (settings: `rec` is
-  `S.settings`). `touch` (default `true`) is a save: after the interceptors it stamps `updatedAt` (records), places the
-  record in `S[coll]` (`Store.bind(() => S)` in core.js) and asks for a redraw. `touch: false` writes the record as it is
-  (`updatedAt` unchanged: restores, compat callers); `{touch: false, place: true}` also places it (sync apply, migration,
-  platform.js's fallback merge: core.js `placeRecord(coll, rec)`). `Store.delete(coll, rec)` takes the record or an
-  `{id, deletedAt}` stub; it drops the record from the state and the views (callers that still `delete S.tasks[id]` first do no harm), and the backend records a tombstone.
-  `saveTask` / `saveProject` / `saveSettings` call `Store.put(coll, rec)`; `persistTask(t, del?)` / `persistProject` /
-  `persistPage` / `persistSettings()` are compat shims for `Store.put(…, {touch: false})` / `Store.delete`. Do not wrap
-  them: use `Store.intercept` / `Store.on`. `Store.place(coll, rec)` places a record without writing it: `saveTaskSoon`
-  places the task at once and saves it 450 ms later (storage backends skip live snapshots of a task while its timer runs:
-  `keepLocal`), and undo handlers place their saved copy before `saveTask` (so it is not taken for a new record).
-- **Replacing collections.** `Store.replaceAll({tasks?, projects?, pages?, settings?}, {origin}?)` replaces whole
-  collections: the start-up load and storage live snapshots (`load`), the three restores (`restore`), the sandbox
-  (`sandbox`), the settings object a migration builds (`migrate`). Nothing is written (the data is stored already, or
-  the caller writes what it keeps); interceptors and listeners see one `{coll, kind: "replace", rec: <the new object>,
-  stored: true}` op per collection, settings first. Interceptors and listeners that only mean record writes check
-  `op.kind === "put"` / skip `"replace"`. Never assign `S.tasks` / `S.projects` / `S.pages` / `S.settings` or
-  `S.tasks[id]` directly (app/test/arch.test.js counts both).
-- **State and views (step 1.5).** The Store holds the canonical maps of every workspace's records: `Store.get(coll, id)`,
-  `Store.has`, `Store.all(coll)` (the map: read it, never add or delete keys in it; pages are written with `W9P.save` / `W9P.remove`),
-  `Store.records(coll)` (array), `Store.state()` (`{tasks, projects, pages, settings}`, live; the storage backends'
-  `getState` / `current`) and `Store.snapshot()` (plain copies: sync). `S.tasks` / `S.projects` / `S.pages` are accessors
-  (`Store.expose(S)` in core.js) for `Store.view(coll)`: with no filter the view is the canonical map; with
-  `Store.setView((coll, rec) => visible)` (js/org-extra.js: the open workspace) it is an object whose own enumerable
-  properties are exactly the visible records and whose prototype is the canonical map, so a lookup by id finds any record
-  while `Object.keys` / `values` / JSON list the visible ones. No non-enumerable properties, no `toJSON`. Placing,
-  deleting, a put of a record already in the state (its fields may have changed) and `replaceAll` keep the views current;
-  `Store.refreshView()` rebuilds them. Assigning `S.tasks = obj` is `Store.replaceAll({tasks: obj})` (assigning a view
-  back changes nothing). `Store.withView(filter, fn)` runs `fn` with temporary views: `null` = every record of every
-  workspace (the canonical maps; `inAllWorkspaces`), or `{tasks?, projects?, pages?: rec => kept}` = the current view
-  narrowed to a plain object holding only the kept records (js/org-extra.js inbox sections and saved-filter availability,
-  js/plane/plane.js snoozed inbox items); saves inside land in the state and show in every view they pass.
-  `Store.collOf(obj)` names the collection of a canonical map or view (core.js `ownRecords`). A replace op's interceptor
-  may add records to `op.rec` (js/org-extra.js carries other workspaces over).
-- `Store.withOrigin(origin, fn)` runs `fn` with an origin; nested calls stack (the innermost names the change, all are
-  listed). Origins: `local` (default: the user's edits), `remote` (`applySnapshot`), `sync` (the synchronous part of a
-  `syncNow` run), `load` (start-up load and storage subscriptions in `initBackend`), `migrate` (`migrateIfNeeded`),
-  `restore` (backup and recovery-snapshot restores), `import`, `sandbox` (filling the sandbox), `timer` (`spTick`, the
-  time-tracking tick), `system`.
-- `Store.intercept(fn, prio?)` → `off()`: `fn(op, origins)` runs before the record is placed and before any listener,
-  lowest priority first (default `Store.PRIO.INTERCEPT` = 10); it may change `op.rec` in place. A throwing interceptor is
-  logged and the write goes on. Interceptors today: js/security/client-hardening.js cleans every put (`TrellisSafe.cleanData`,
-  priority INTERCEPT − 5, first), js/wave5-big.js re-enters a workspace's own settings before a settings write
-  (INTERCEPT − 1), js/org-extra.js normalises workspaces and areas before a settings write (INTERCEPT), js/org-extra.js
-  gives a new task or project its workspace on a save (`touch`; INTERCEPT, step 1.4) and js/wave5-big.js stamps every
-  record put while an isolated workspace's snapshot is applied with that workspace (INTERCEPT, step 1.4). On a settings replace:
-  js/wave5-big.js marks its own-settings values as no longer applied (INTERCEPT − 1) and js/org-extra.js carries other
-  workspaces' areas into a one-workspace area list (INTERCEPT). `Store.visible(coll, rec)` answers whether a record (or
-  an area: `coll` "areas") shows in the current view.
-- `Store.on("change", fn, prio?)` → `off()`. `fn(changeSet)` runs synchronously after each write (or once at the end of
-  `Store.batch(fn)`), in priority order (`Store.PRIO`: INTERCEPT 10, CRDT 20, PERSIST 30, OBSERVE 40 default, RENDER 50),
-  then registration order (= load order). A listener at PERSIST or lower that throws stops the change set and the error
-  reaches the writer (a failed backend write throws from `saveTask` as before); a later listener that throws is logged
-  and the others still run. `changeSet = {seq, origin, origins, at, ops}`; `op = {coll, id, kind: "put"|"delete", rec, ts,
-  touch, stored}` (`rec` is the live record, the `{id, deletedAt}` stub for deletes, `S.settings` for settings; `stored`:
-  reported with `Store.note`). Use `Store.from(changeSet, ...origins)` to test the origin chain.
-- **Committed JSON and changed fields.** The Store keeps the JSON of each record as last committed (a put, a delete,
-  `Store.note`): recorded on the record's first commit in the session, or at load for a collection registered with
-  `Store.commitAtLoad(coll)` (pages: js/wave9-pages.js; tasks and projects: core.js, CRDT step 1, so the first local
-  edit of a loaded record has a `prev` and `fields` lists only what it changed). A replace keeps the entries of records
-  that are still the same object (and records every record of a collection registered with `commitAtLoad`). Every record
-  op carries `prev` (that JSON before this commit; absent on a first commit) and `fields`, a lazy, non-enumerable
-  getter: the top-level keys whose JSON differs between `prev` and the record as committed (every key when there is no
-  `prev`; `null` for a delete; never `_clk`, the per-field clocks). Nothing is diffed unless a listener reads `fields`.
-  `Store.recommit(coll, rec)` records a committed record as it is now without a write (js/sync/crdt.js, after stamping its
-  clocks). Lookups:
-  `Store.committed(coll, id)` (JSON string or `undefined`), `Store.committedIds(coll)`, `Store.dirty(coll, rec)` (the
-  record differs from its committed JSON; never committed counts as dirty). Pages: `W9P.save(page)` stamps the changed
-  blocks against the committed body and calls `Store.put`; `W9P.remove(id)` is `Store.delete`; `W9P.flush()` writes
-  every dirty page (edits other modules made in place) and deletes committed pages that left the collection.
-- **Settings keys (step 1.6).** A settings op carries `keys`, a lazy, non-enumerable getter: the top-level keys whose
-  JSON differs from the settings as last committed (every key on the first write when nothing was loaded; `[]` when
-  nothing changed). The Store keeps one JSON string per top-level key, taken from what is stored (the settings object's
-  own `toJSON` applies, so js/wave5-big.js's own-settings values are not reported as shared changes); a replaced settings
-  object (load, live snapshot, restore, sandbox) is a new baseline and its replace op has no `keys`.
-  `Store.committedSetting(key)` returns the committed JSON of one key. Writes that set `S.settings.k = v` without a save
-  produce no op: they show up in the next save's `keys`.
-- `Store.note(op)` reports a write that is already stored (`stored: true`; no PERSIST, nothing placed). Nothing in the app
-  calls it any more; it stays for outside code and tests.
-- `Store.batch(fn)`: the writes inside are delivered as **one change set** when the outer batch ends (nested batches join
-  it; also when `fn` throws); records are placed at once, stored at the end. The change set's `origin` is the batch's own
-  (the stack when the outer batch began, else the first op's); `origins` adds every other origin an op inside carried, and
-  each op keeps its own stack in `op.origins`. Callers: `replaceAll`, `applyRemote`.
-- `Store.applyRemote(ops)`: writes from another device. `withOrigin("remote")` (not stacked again inside `applySnapshot`)
-  + one `Store.batch` of `{coll, rec}` → `put(coll, rec, {touch: false, place: true})`, `{coll, kind: "delete", id, ts}` /
-  `{coll, kind: "delete", rec: {id, deletedAt}}` → `Store.delete`, `{coll: "settings", patch}` → keys merged into
-  `S.settings` + `put("settings", …, {touch: false})`. `applySnapshot` (js/sync/sync.js) writes its whole plan through it, and
-  platform.js's fallback merge too: storage writes the records at the end of the batch, and every listener sees one
-  `remote` change set. Upload listeners skip it by origin (W11P: `Store.from(cs, "remote", "sync")`); platform.js's
-  sync-after-edit still also checks its own `SY.applying` flag, which covers writes made in the tick after a sync (see
-  docs/REFACTOR-PLAN.md section 5).
-- Listeners today, in order: CRDT js/sync/crdt.js per-field clock stamper (see "Per-field clocks"); PERSIST core.js storage adapter (`persistOp`); OBSERVE js/org-extra.js view filter (after a
-  settings write or replace: the workspace list may have changed), js/wave5-big.js own-settings capture (settings writes),
-  `W9P` settings.pages migration and page memory (js/wave9-pages.js; the migration runs after the capture), `W10U`
-  save-failure retry (js/wave10-ui.js: task, project and settings writes), `W11P` live upload (js/wave11-perf.js: once the
-  app is ready and outside the sandbox, every origin except `remote` / `sync` counts as an edit; `timer` waits up to 60 s),
-  platform.js (builds: re-schedule notifications / sync after task, project and settings writes); RENDER core.js
-  `scheduleRender()` after saves (`touch`); then the test hook `window.TSTORE` (the last 50 change sets, ids only).
-  `Store.stats` counts puts, notes and writes per origin. Still a wrapper: wave11-perf's render-pass memo drop on
-  `persistTask` / `saveTask`. `syncNow` (js/sync/sync.js) itself runs its synchronous part as origin `sync` and first calls
-  `SYNC_HOOKS.start` (W11P: the sync carries the edits waiting for a live upload).
-- **Sync snapshot.** `Store.snapshot({allWorkspaces = true, sync = false}?)`: plain copies of the canonical maps (or of
-  the views with `allWorkspaces: false`) and the settings. `sync: true` is the snapshot a sync uploads (js/sync/sync.js
-  `syncLiveState()`): `Store.snapshotHook("before", fn, prio?)` hooks run first (js/wave9-pages.js writes pages edited in
-  place, priority −10, so before anything else; js/org-extra.js normalises workspaces and areas), then
-  `Store.snapshotHook("shape", fn(snap) → snap?, prio?)` hooks (js/org-extra.js copies the settings; js/wave5-big.js,
-  priority 10, keeps an isolated workspace apart: its records alone as a plain library, or the shared ones without the
-  isolated workspaces, plus own-settings values). Plain snapshots (recovery, backups, platform fallback) run no hooks.
+### Global modules (owner → file)
 
-- **Ids.** `newId()` (core.js) = `TrellisIds.newId()` (js/core/ids.js): 16 random characters from `crypto.getRandomValues`,
-  a letter then 15 of `[0-9a-z]` (about 82 bits; unbiased), so devices that create records offline do not collide. Every
-  older id stays valid everywhere and is never rewritten: the old `newId` (base-36 time + 5 random characters), the
-  server's (base-36 time + 8 hex), imported ids, `pg…` page ids. Nothing may parse or validate an id's shape;
-  `TrellisIds.isId(id)` only checks that a value is usable (non-empty string, no control characters, ≤ 200 characters)
-  and `TrellisIds.isNew(id)` is informational.
+*From the old contract, "Global modules (owner → file)":*
 
-## Date/time representation (everywhere)
+- `Recur` → `js/core/recur.js`
+- `QuickAdd` and `Filter` → `js/core/parse.js` (two globals in one file is fine here: `const QuickAdd = ...; const Filter = ...; module.exports = {QuickAdd, Filter}`)
+- `Importers` → `js/io/importers.js` (may call `Recur.fromRRule` / `Recur.toRRule`; the Node tests `require("../js/core/recur.js")`)
+
+## 3. Data model
+
+Records and settings that more than one feature reads. Fields a single feature owns are in that feature's chapter;
+the settings keys each file writes are in its "At a glance" entry (keys outside `SYNC_KEYS`, lib/sync-merge.js, are
+marked: they stay on the device). The sync snapshot format is in [sync](#feature-sync) and the Store's "Sync
+snapshot" (section 4).
+
+### Date and time representation
+
+*From the old contract, "Date/time representation (everywhere)":*
+
 - Local wall-clock strings, no timezone: date-only `"YYYY-MM-DD"` or timed `"YYYY-MM-DDTHH:MM"`.
 - A date-only value must stay date-only after any transformation; a timed value stays timed.
 - Functions that need "now" take it as a `Date` argument (local time).
@@ -195,22 +176,11 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   `wallNow()` / `today()` / `nowStr()`, never `new Date()`, for anything compared with stored dates. Epoch timestamps
   (`createdAt`, `completedAt`, comments, sync stamps) stay real UTC instants and are displayed in the device's zone.
   Not synced (per device/account settings).
-- **Language** (`settings.language`: `"auto"`/unset = the browser's language, or
-  `en|es|de|fr|pt-BR|ar|it|nl|pl|ja|zh-CN|ko|ru|tr|fa`). UI strings go through `I18n.t` (catalogues: locales/<code>.json,
-  loaded on first use by js/i18n/languages.js — fetched, or app/locales/<code>.js on file:// pages; wave 11); `toLocale*String()` calls without a locale use the chosen language's locale (Automatic
-  keeps the browser's); `<html lang dir>` follow it (`ar` and `fa` are RTL). Plurals use ICU `{count, plural, …}` with
-  the language's Intl.PluralRules categories (Polish/Russian one/few/many/other, CJK other only).
-  `settings.weekStartAuto: true` derives `weekStart` from the locale (Intl week info); otherwise `weekStart` is explicit.
-  Quick add passes the UI language as `opts.lang`, so js/core/parse.js also reads that language's date words (`LOC_WORDS`;
-  Japanese/Chinese match without spaces).
-- **Adding UI strings — translations are required.** test/i18n-extra.test.js (IX-U1) fails when any shipped locale lacks
-  an EN key. When you add keys to EN (js/i18n/i18n.js + locales/en.json), either add the translation to every
-  `app/locales/<code>.json` (keep `{placeholders}` and plural variables identical) and run `node scripts/i18n-embed.js`,
-  or — if you cannot translate now — list the keys (or `"block.*"`) in `app/locales/pending.json`; pending keys fall back
-  to English and the test passes. Remove pending entries once translated (stale entries fail the test).
-  `node scripts/i18n-embed.js` warns about untranslated keys.
 
-## Task (v2 data model) — fields relevant to modules
+### Task
+
+*From the old contract, "Task (v2 data model) — fields relevant to modules":*
+
 ```
 id, title, notes (markdown), status: "inbox"|"next"|"waiting"|"someday"|"reference"|"done"|"archived",
 cancelled: bool, projectId, sectionId, areaId,
@@ -242,7 +212,10 @@ location, color, percent (0-100), pushCount, timeSpent (minutes)
 createdAt, updatedAt, completedAt, archivedAt, deletedAt  (epoch ms or null)
 ```
 
-## Recurrence Rule
+### Recurrence rule
+
+*From the old contract, "Recurrence Rule":*
+
 ```
 {
   freq: "hour"|"day"|"week"|"month"|"year",
@@ -266,7 +239,19 @@ createdAt, updatedAt, completedAt, archivedAt, deletedAt  (epoch ms or null)
 }
 ```
 
-## Project fields (beyond the basics)
+### Reminder
+
+*From the old contract, "Reminder":*
+
+```
+{ id, type: "abs", at: "YYYY-MM-DDTHH:MM" }
+{ id, type: "rel", anchor: "due"|"start"|"end", offsetMin: number }   // negative = before anchor; inactive if anchor empty or date-only
+```
+
+### Project fields
+
+*From the old contract, "Project fields (beyond the basics)":*
+
 ```
 status: "active"|"waiting"|"someday"|"archived"   // waiting = on hold. someday/waiting/archived (also via an ancestor
                                                    // project) pause the project's tasks: Engine.isHeld → not available in
@@ -284,7 +269,10 @@ recurrence: Rule|null              // repeating project (Things): completeProjec
 repeatedTo / repeatedFrom: id      // links between a completed repeating project and its next copy (stops a second copy).
 ```
 
-## Settings added by the bench-gap work
+### Settings added by the bench-gap work
+
+*From the old contract, "Settings added by the bench-gap work":*
+
 ```
 tagHold: {[tag]: true, ["@" + context]: true}  // on-hold tags/contexts; a held context also holds its sub-contexts. Synced (SYNC_KEYS).
 autoCompleteParent: bool                        // default false: completing the last open subtask completes the parent
@@ -293,7 +281,7 @@ tagKeys: {[tag]: "a".."z"|"0".."9"}             // Things tag shortcuts: ' + key
                                                 // on the highlighted/open task (js/tasks/planning.js)
 upcomingRepeats: bool                           // default true: future repeats of repeating tasks show (read-only) in Upcoming and Forecast
 ```
-Round-2 audit fixes (js/fixes-data.js):
+Round-2 audit fixes (once fixes-data.js; now js/tasks/delete-confirm-setting.js, js/tasks/play-button.js, js/tasks/planned-overdue.js, js/tasks/due-soon.js, js/projects/dropped-tags.js and js/projects/project-completion.js):
 ```
 confirmDelete: bool        // default true (MS To Do): delete buttons need a second click, delete keys a second press
 rowPlay: "track"|"pomodoro" // default "track": the row play button starts plain time tracking (idle detection on);
@@ -307,80 +295,409 @@ projectAutoComplete: bool  // default false: new projects get autoComplete
 ```
 Project `autoComplete: bool` — OmniFocus "Complete when completing last action": completing the project's last open task
 completes the project (COMPLETE_HOOKS); otherwise the Mindwtr next-action prompt runs as before.
-Storage: every backend has `flush()`; js/fixes-data.js calls it (and saves debounced task edits) on pagehide /
+Storage: every backend has `flush()`; js/projects/project-completion.js calls it (and saves debounced task edits) on pagehide /
 visibilitychange(hidden) / beforeunload. The claude.ai db backend journals unacknowledged task/project writes in
 localStorage (`trellis-db-journal-v1:<uid>`) and re-sends them on the next load when the stored copy is older.
 Per-device (localStorage layout prefs, not synced): `subCollapsed` {taskId: true}, `hideDoneSub` bool,
 `pfocus` {projects: id[], areas: id[]} (OmniFocus Focus: every list except Inbox is scoped to these via areaFiltered → focusScoped).
 Session UI state (S.ui): `tagBar` {route: tag} (tag filter bar per list), `avail` {view: "available"|"remaining"|"first"}, `fcDay`.
 
-## Workspaces and organisation extras (js/org-extra.js)
-**Workspaces** (Mindwtr "separate libraries"). A workspace is a separate set of projects, areas and tasks.
+### Other fields
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
+
+**Other fields** (all synced through their record or SYNC_KEYS):
 ```
-task.workspaceId, project.workspaceId, area.workspaceId: string | absent   // absent (or "default") = the default workspace
-settings.workspaces: [{id, name, color, updatedAt}]   // synced (SYNC_KEYS "workspaces"); id "default" = the default
-                                                       // workspace's entry (created with the first extra workspace)
-device meta "workspace" (TrellisStorage.meta): the workspace open on this device (not synced); default "default"
+settings.tagMeta: {[tag]: {desc?, fav?, parent?, updatedAt}}  // label description (Vikunja), favourite (Todoist), nesting (TickTick)
+settings.tagOrder: string[]                                    // manual tag order (OmniFocus); unlisted tags follow A–Z
+settings.forecastTag: string                                   // OmniFocus Forecast tag: its open tasks show in Forecast today
+settings.inboxSections: [{id, name, archived?, updatedAt}]     // Todoist sections in the Inbox; tasks: status inbox, no
+                                                               // projectId, sectionId = the section's id
+settings.holidayCountry: ""|"auto"|"none"|"US"|"GB"|"CA"|"AU"|"DE"|"FR"|"ES"|"NL"   // ""/auto = from the browser locale
+settings.holidayDates: ("YYYY-MM-DD" | "MM-DD")[]              // own days off ("MM-DD" = every year)
+area.tags: string[]                                            // Things: tags on areas; project/area tags count as the
+                                                               // task's tags in tag lists and the tag bar (effectiveTags)
+project.comments: [{id, text, at, by}]                         // Todoist project comments
+project.bookmarks: [{id, title, url}]                          // Super Productivity project bookmarks (http(s)/mailto only)
+section.archived: epoch ms                                     // archived section: hidden; archiving completed its open tasks
+                                                               // (task.completedBySection = section id, reopened on unarchive)
+filter.order: number, filter.availability: ""|"available"|"remaining"|"first"   // perspective order and availability
+recurrence.skipHolidays: bool                                  // workday repeat: the next occurrence moves past holidays;
+                                                               // default on for "every weekday" (weekly Mon–Fri) rules
 ```
-- One workspace (the default, and every existing library): no record carries `workspaceId` and nothing changes.
-- All workspaces stay in one dataset, so storage backends, sync snapshots, the merge and the server are unchanged (records just
-  carry one more field; the server's REST lists take `?workspace=`). There is no migration: absent = default.
-- In memory every workspace's records live in js/core/store.js's canonical maps (`Store.all(coll)`, `Store.get(coll, id)`);
-  `S.tasks` / `S.projects` / `S.pages` are the Store's **views** of the open workspace (step 1.5; "Store contract"):
-  `Object.values/keys`, `JSON.stringify`, `all()` and every view, count and filter see only the open workspace, while a
-  lookup by id (`S.tasks[id]`, `id in S.tasks`) still finds a record of any workspace (the view's prototype is the
-  canonical map). Storage backends read `Store.state()` and sync reads `Store.snapshot({sync: true})` (js/sync/sync.js
-  `syncLiveState`; the same as `wsFullState()` plus the snapshot hooks, "Store contract"). org-extra sets the view filter (`Store.setView`) to the open workspace
-  while there is more than one, again on a switch and after any settings write or replaced settings object (the workspace
-  list may have changed); the Store keeps the views current on every write (a save, a put of a record whose workspace
-  changed, a delete, a replaced collection). A Store interceptor gives a new task or project saved here the open
-  workspace (or its project's, or its original's for repeats and duplicates), another carries other workspaces' records
-  over when a replaced collection holds only the open workspace's, and one normalises areas before every settings write.
-  `settings.areas` holds **every** workspace's areas (a plain array, no `toJSON`: storage, sync and backups serialise it
-  as it is); `visibleAreas()` (js/core/core.js) is its view, the open workspace's areas (`Store.visible("areas", a)`, the same
-  view filter as records; inside `inAllWorkspaces` every area). Lists, pickers, lookups (`areaById`) and name reuse in
-  imports use `visibleAreas()`; writes assign or push to `S.settings.areas`. A new area without `workspaceId` gets the
-  open workspace before the settings are written; a restored area list holding only the open workspace's areas keeps
-  the other workspaces' areas (a settings replace interceptor).
-- Code that copies a collection with `Object.assign({}, S.tasks)` / spread / `Object.values` / JSON gets the open
-  workspace only; use `Store.records(coll)` / `Store.snapshot()` or `wsFullState()` when every workspace is needed.
-  Helpers (js/core/core.js, falling back to plain `S` without org-extra): `allWorkspacesData()` → `{tasks[], projects[],
-  areas[], settings}` of every workspace; `inAllWorkspaces(fn)` runs `fn` synchronously with every record listed
-  (`Store.withView(null, fn)`, so `all()`, `Object.values` and `visibleAreas()` see everything; renders asked for
-  meanwhile are deferred); `ownRecords(coll)` lists every record of a collection (`S.tasks` & co. map to the canonical
-  map); `keepOtherWorkspaces(name, incoming)` before a restore replaces `S.tasks` / `S.projects` / `S.settings` (call
-  "settings" last).
-- **Whole-dataset operations** (regression tests: test/workspaces-scope.smoke.js WS-S01…S04):
-  - Backups and exports cover **every workspace**: JSON backup, automatic/manual backups (IndexedDB + folder), recovery
-    snapshots, Mindwtr CSV, TaskNotes ZIP, TaskPaper, HTML, Todoist CSV ZIP. Settings → Data → Export formats has a per-device
-    option "Only the open workspace" (localStorage layout key `ioExpWsOnly`) for TaskPaper/HTML/Todoist. Project templates are
-    one project (open workspace). Restoring a full backup (Replace, automatic backup, recovery snapshot) replaces every
-    workspace, deleting records the backup lacks; a backup holding only the open workspace's records (older, or made
-    before workspaces) replaces the open workspace and keeps the others and their workspace entries. Merge uses the full
-    dataset as its base.
-  - Reminders (`checkReminders`, digests, Google Calendar "sync all") and the native schedule handed to Tauri/Capacitor
-    (js/platform/platform.js `upcoming`) cover every workspace. An alert or system notification for another workspace names it;
-    `openDrawer(id)` is wrapped so opening a task of another workspace (alert Open, notification click/"open" action, deep
-    link, search hit) switches to that workspace first (`OrgWs.reveal(id)`). The server ICS feed is unchanged (every workspace).
-  - The lifecycle sweep (auto-archive, trash/retention purge, purged projects) and every `SWEEP_HOOKS` entry (snoozes,
-    cycles, stale automations, missed repeat copies, My Day auto-add, SP roll-over, backup schedule) run inside
-    `inAllWorkspaces`. The archive-retention preview counts every workspace too.
-  - New records: a task with `copiedFrom` (a repeat's next copy, a duplicate) takes its original's workspace, else its
-    project's, else the open one — so completing a repeat from a reminder while another workspace is open keeps the copy
-    where it belongs.
-  - Search page and Ctrl+K palette search the **open workspace** by default; a per-device toggle "Search all workspaces"
-    (layout key `oxSearchAllWs`, on the search page and in the palette footer) widens them; hits from another workspace show
-    its name (row chip / palette hint) and opening one switches.
-  - Import dedupe (io-extra ext ids, Mindwtr CSV import ids, DGT ids, Jira issue links) checks every workspace; imported
-    items, projects and areas land in the open workspace (project/area name reuse stays within the open workspace).
-    Known gap: js/integrations-extra.js source sync (`GX.planSource`) still matches against the open workspace only.
-  - Sync: snapshots, merge, conflicts and apply work on `wsFullState()` (every workspace); the platform fallback snapshot
-    copies `Store.all("tasks")` / `Store.all("projects")`. Unchanged.
-  - Scoped on purpose (the open workspace): every view and count, stats/Progress/analytics built from tasks, the app badge
-    and title counts, the sidebar. Completion counters in `settings.log` are shared settings, so they count every workspace.
-- Shared by all workspaces: contexts, tags (and their details), saved filters, Inbox sections and every setting.
-- `OrgWs.move(kind, id, workspace)` moves a task (with subtasks), a project (with sub-projects and tasks) or an area (with
-  its projects); deleting a workspace moves its records to the default one.
+
+## 4. Store contract
+
+`js/core/store.js` (`Store`), with record ids from `js/core/ids.js` (`TrellisIds`). The Store's hooks are the
+preferred extension point for anything that reacts to writes (section 5).
+
+### Writes, origins, hooks and views
+
+*From the old contract, "Store contract":*
+
+`js/core/store.js` is the write funnel and the canonical record state for synced data (refactor steps 1.1-1.7). Every write to a task, project, page or the
+settings goes through `Store.put` / `Store.delete`: the interceptors see the op, a save places the record, then the
+change listeners run by priority, and one of them (core.js, priority PERSIST) writes the storage backend.
+- **Writing.** `Store.put(coll, rec, {touch}?)`, `coll` = `"tasks" | "projects" | "pages" | "settings"` (settings: `rec` is
+  `S.settings`). `touch` (default `true`) is a save: after the interceptors it stamps `updatedAt` (records), places the
+  record in `S[coll]` (`Store.bind(() => S)` in core.js) and asks for a redraw. `touch: false` writes the record as it is
+  (`updatedAt` unchanged: restores, compat callers); `{touch: false, place: true}` also places it (sync apply, migration,
+  platform.js's fallback merge: core.js `placeRecord(coll, rec)`). `Store.delete(coll, rec)` takes the record or an
+  `{id, deletedAt}` stub; it drops the record from the state and the views (callers that still `delete S.tasks[id]` first do no harm), and the backend records a tombstone.
+  `saveTask` / `saveProject` / `saveSettings` call `Store.put(coll, rec)`; `persistTask(t, del?)` / `persistProject` /
+  `persistPage` / `persistSettings()` are compat shims for `Store.put(…, {touch: false})` / `Store.delete`. Do not wrap
+  them: use `Store.intercept` / `Store.on`. `Store.place(coll, rec)` places a record without writing it: `saveTaskSoon`
+  places the task at once and saves it 450 ms later (storage backends skip live snapshots of a task while its timer runs:
+  `keepLocal`), and undo handlers place their saved copy before `saveTask` (so it is not taken for a new record).
+- **Replacing collections.** `Store.replaceAll({tasks?, projects?, pages?, settings?}, {origin}?)` replaces whole
+  collections: the start-up load and storage live snapshots (`load`), the three restores (`restore`), the sandbox
+  (`sandbox`), the settings object a migration builds (`migrate`). Nothing is written (the data is stored already, or
+  the caller writes what it keeps); interceptors and listeners see one `{coll, kind: "replace", rec: <the new object>,
+  stored: true}` op per collection, settings first. Interceptors and listeners that only mean record writes check
+  `op.kind === "put"` / skip `"replace"`. Never assign `S.tasks` / `S.projects` / `S.pages` / `S.settings` or
+  `S.tasks[id]` directly (app/test/arch.test.js counts both).
+- **State and views (step 1.5).** The Store holds the canonical maps of every workspace's records: `Store.get(coll, id)`,
+  `Store.has`, `Store.all(coll)` (the map: read it, never add or delete keys in it; pages are written with `W9P.save` / `W9P.remove`),
+  `Store.records(coll)` (array), `Store.state()` (`{tasks, projects, pages, settings}`, live; the storage backends'
+  `getState` / `current`) and `Store.snapshot()` (plain copies: sync). `S.tasks` / `S.projects` / `S.pages` are accessors
+  (`Store.expose(S)` in core.js) for `Store.view(coll)`: with no filter the view is the canonical map; with
+  `Store.setView((coll, rec) => visible)` (js/projects/workspaces.js: the open workspace) it is an object whose own enumerable
+  properties are exactly the visible records and whose prototype is the canonical map, so a lookup by id finds any record
+  while `Object.keys` / `values` / JSON list the visible ones. No non-enumerable properties, no `toJSON`. Placing,
+  deleting, a put of a record already in the state (its fields may have changed) and `replaceAll` keep the views current;
+  `Store.refreshView()` rebuilds them. Assigning `S.tasks = obj` is `Store.replaceAll({tasks: obj})` (assigning a view
+  back changes nothing). `Store.withView(filter, fn)` runs `fn` with temporary views: `null` = every record of every
+  workspace (the canonical maps; `inAllWorkspaces`), or `{tasks?, projects?, pages?: rec => kept}` = the current view
+  narrowed to a plain object holding only the kept records (js/projects/workspaces.js inbox sections and saved-filter availability,
+  js/plane/plane.js snoozed inbox items); saves inside land in the state and show in every view they pass.
+  `Store.collOf(obj)` names the collection of a canonical map or view (core.js `ownRecords`). A replace op's interceptor
+  may add records to `op.rec` (js/projects/workspaces.js carries other workspaces over).
+- `Store.withOrigin(origin, fn)` runs `fn` with an origin; nested calls stack (the innermost names the change, all are
+  listed). Origins: `local` (default: the user's edits), `remote` (`applySnapshot`), `sync` (the synchronous part of a
+  `syncNow` run), `load` (start-up load and storage subscriptions in `initBackend`), `migrate` (`migrateIfNeeded`),
+  `restore` (backup and recovery-snapshot restores), `import`, `sandbox` (filling the sandbox), `timer` (`spTick`, the
+  time-tracking tick), `system`.
+- `Store.intercept(fn, prio?)` → `off()`: `fn(op, origins)` runs before the record is placed and before any listener,
+  lowest priority first (default `Store.PRIO.INTERCEPT` = 10); it may change `op.rec` in place. A throwing interceptor is
+  logged and the write goes on. Interceptors today: js/security/client-hardening.js cleans every put (`TrellisSafe.cleanData`,
+  priority INTERCEPT − 5, first), js/projects/workspace-isolation.js re-enters a workspace's own settings before a settings write
+  (INTERCEPT − 1), js/projects/workspaces.js normalises workspaces and areas before a settings write (INTERCEPT), js/projects/workspaces.js
+  gives a new task or project its workspace on a save (`touch`; INTERCEPT, step 1.4) and js/projects/workspace-isolation.js stamps every
+  record put while an isolated workspace's snapshot is applied with that workspace (INTERCEPT, step 1.4). On a settings replace:
+  js/projects/workspace-isolation.js marks its own-settings values as no longer applied (INTERCEPT − 1) and js/projects/workspaces.js carries other
+  workspaces' areas into a one-workspace area list (INTERCEPT). `Store.visible(coll, rec)` answers whether a record (or
+  an area: `coll` "areas") shows in the current view.
+- `Store.on("change", fn, prio?)` → `off()`. `fn(changeSet)` runs synchronously after each write (or once at the end of
+  `Store.batch(fn)`), in priority order (`Store.PRIO`: INTERCEPT 10, CRDT 20, PERSIST 30, OBSERVE 40 default, RENDER 50),
+  then registration order (= load order). A listener at PERSIST or lower that throws stops the change set and the error
+  reaches the writer (a failed backend write throws from `saveTask` as before); a later listener that throws is logged
+  and the others still run. `changeSet = {seq, origin, origins, at, ops}`; `op = {coll, id, kind: "put"|"delete", rec, ts,
+  touch, stored}` (`rec` is the live record, the `{id, deletedAt}` stub for deletes, `S.settings` for settings; `stored`:
+  reported with `Store.note`). Use `Store.from(changeSet, ...origins)` to test the origin chain.
+- **Committed JSON and changed fields.** The Store keeps the JSON of each record as last committed (a put, a delete,
+  `Store.note`): recorded on the record's first commit in the session, or at load for a collection registered with
+  `Store.commitAtLoad(coll)` (pages: js/notes/pages-store.js; tasks and projects: core.js, CRDT step 1, so the first local
+  edit of a loaded record has a `prev` and `fields` lists only what it changed). A replace keeps the entries of records
+  that are still the same object (and records every record of a collection registered with `commitAtLoad`). Every record
+  op carries `prev` (that JSON before this commit; absent on a first commit) and `fields`, a lazy, non-enumerable
+  getter: the top-level keys whose JSON differs between `prev` and the record as committed (every key when there is no
+  `prev`; `null` for a delete; never `_clk`, the per-field clocks). Nothing is diffed unless a listener reads `fields`.
+  `Store.recommit(coll, rec)` records a committed record as it is now without a write (js/sync/crdt.js, after stamping its
+  clocks). Lookups:
+  `Store.committed(coll, id)` (JSON string or `undefined`), `Store.committedIds(coll)`, `Store.dirty(coll, rec)` (the
+  record differs from its committed JSON; never committed counts as dirty). Pages: `W9P.save(page)` stamps the changed
+  blocks against the committed body and calls `Store.put`; `W9P.remove(id)` is `Store.delete`; `W9P.flush()` writes
+  every dirty page (edits other modules made in place) and deletes committed pages that left the collection.
+- **Settings keys (step 1.6).** A settings op carries `keys`, a lazy, non-enumerable getter: the top-level keys whose
+  JSON differs from the settings as last committed (every key on the first write when nothing was loaded; `[]` when
+  nothing changed). The Store keeps one JSON string per top-level key, taken from what is stored (the settings object's
+  own `toJSON` applies, so js/projects/workspace-isolation.js's own-settings values are not reported as shared changes); a replaced settings
+  object (load, live snapshot, restore, sandbox) is a new baseline and its replace op has no `keys`.
+  `Store.committedSetting(key)` returns the committed JSON of one key. Writes that set `S.settings.k = v` without a save
+  produce no op: they show up in the next save's `keys`.
+- `Store.note(op)` reports a write that is already stored (`stored: true`; no PERSIST, nothing placed). Nothing in the app
+  calls it any more; it stays for outside code and tests.
+- `Store.batch(fn)`: the writes inside are delivered as **one change set** when the outer batch ends (nested batches join
+  it; also when `fn` throws); records are placed at once, stored at the end. The change set's `origin` is the batch's own
+  (the stack when the outer batch began, else the first op's); `origins` adds every other origin an op inside carried, and
+  each op keeps its own stack in `op.origins`. Callers: `replaceAll`, `applyRemote`.
+- `Store.applyRemote(ops)`: writes from another device. `withOrigin("remote")` (not stacked again inside `applySnapshot`)
+  + one `Store.batch` of `{coll, rec}` → `put(coll, rec, {touch: false, place: true})`, `{coll, kind: "delete", id, ts}` /
+  `{coll, kind: "delete", rec: {id, deletedAt}}` → `Store.delete`, `{coll: "settings", patch}` → keys merged into
+  `S.settings` + `put("settings", …, {touch: false})`. `applySnapshot` (js/sync/sync.js) writes its whole plan through it, and
+  platform.js's fallback merge too: storage writes the records at the end of the batch, and every listener sees one
+  `remote` change set. Upload listeners skip it by origin (W11P: `Store.from(cs, "remote", "sync")`); platform.js's
+  sync-after-edit still also checks its own `SY.applying` flag, which covers writes made in the tick after a sync (see
+  docs/REFACTOR-PLAN.md section 5).
+- Listeners today, in order: CRDT js/sync/crdt.js per-field clock stamper (see "Per-field clocks"); PERSIST core.js storage adapter (`persistOp`); OBSERVE js/projects/workspaces.js view filter (after a
+  settings write or replace: the workspace list may have changed), js/projects/workspace-isolation.js own-settings capture (settings writes),
+  `W9P` settings.pages migration and page memory (js/notes/pages-store.js; the migration runs after the capture), `W10U`
+  save-failure retry (js/core/save-safety.js: task, project and settings writes), `W11P` live upload (js/sync/live-upload.js: once the
+  app is ready and outside the sandbox, every origin except `remote` / `sync` counts as an edit; `timer` waits up to 60 s),
+  platform.js (builds: re-schedule notifications / sync after task, project and settings writes); RENDER core.js
+  `scheduleRender()` after saves (`touch`); then the test hook `window.TSTORE` (the last 50 change sets, ids only).
+  `Store.stats` counts puts, notes and writes per origin. Still a wrapper: wave11-perf's render-pass memo drop on
+  `persistTask` / `saveTask`. `syncNow` (js/sync/sync.js) itself runs its synchronous part as origin `sync` and first calls
+  `SYNC_HOOKS.start` (W11P: the sync carries the edits waiting for a live upload).
+- **Sync snapshot.** `Store.snapshot({allWorkspaces = true, sync = false}?)`: plain copies of the canonical maps (or of
+  the views with `allWorkspaces: false`) and the settings. `sync: true` is the snapshot a sync uploads (js/sync/sync.js
+  `syncLiveState()`): `Store.snapshotHook("before", fn, prio?)` hooks run first (js/notes/pages-store.js writes pages edited in
+  place, priority −10, so before anything else; js/projects/workspaces.js normalises workspaces and areas), then
+  `Store.snapshotHook("shape", fn(snap) → snap?, prio?)` hooks (js/projects/workspaces.js copies the settings; js/projects/workspace-isolation.js,
+  priority 10, keeps an isolated workspace apart: its records alone as a plain library, or the shared ones without the
+  isolated workspaces, plus own-settings values). Plain snapshots (recovery, backups, platform fallback) run no hooks.
+
+- **Ids.** `newId()` (core.js) = `TrellisIds.newId()` (js/core/ids.js): 16 random characters from `crypto.getRandomValues`,
+  a letter then 15 of `[0-9a-z]` (about 82 bits; unbiased), so devices that create records offline do not collide. Every
+  older id stays valid everywhere and is never rewritten: the old `newId` (base-36 time + 5 random characters), the
+  server's (base-36 time + 8 hex), imported ids, `pg…` page ids. Nothing may parse or validate an id's shape;
+  `TrellisIds.isId(id)` only checks that a value is usable (non-empty string, no control characters, ≤ 200 characters)
+  and `TrellisIds.isNew(id)` is informational.
+
+### Store module notes
+
+*From the old contract, "Module notes kept out of start-up files":*
+
+Round 10 (clean-room build, wave D) moved these header comments here unchanged, to keep the page's start-up weight within its
+budget (the scripts are loaded at start; this file is not).
+
+##### `app/js/core/store.js`
+
+Moved here by Round 10 wave E (same reason).
+
+```
+Trellis store: the write funnel for synced data and the canonical record state (docs/REFACTOR-PLAN.md steps 1.1-1.7;
+CONTRACT.md "Store contract"). Loaded after storage.js and before core.js.
+
+The Store holds the canonical maps of every workspace's tasks, projects and pages. S.tasks / S.projects / S.pages
+(Store.expose(S) in core.js) are views of them: with no view filter a view is the canonical map itself; with one
+(js/projects/workspaces.js: the open workspace) it is an object whose own, enumerable properties are exactly the visible records
+and whose prototype is the canonical map, so Object.values / keys / JSON see the open workspace while a lookup by id
+(S.tasks[id], id in S.tasks) still finds a record of any workspace. Views follow every write: placing a record,
+deleting it, a put of a record whose workspace changed, a replaced collection, a new filter.
+
+Every write to a task, project, page or the settings goes through Store.put / Store.delete: interceptors see the op
+first (they may change the record in place), then the record is placed (saves), then the change listeners run by
+priority: PERSIST (core.js writes the storage backend), OBSERVE (live upload, save retry, page memory …) and RENDER
+(core.js schedules a redraw after a save). Code that writes on behalf of something other than the user says so with
+Store.withOrigin(origin, fn), so listeners can tell a local edit from a sync, a restore or the timer.
+
+  Store.put(coll, rec, {touch, place}?)  write a record (settings: rec = S.settings). touch (default true) = a save:
+                                  stamps updatedAt, places rec and asks for a render; touch false = written as it is
+                                  (place: true also places it: sync apply, migration)
+  Store.delete(coll, rec)         delete ({id, deletedAt} stub or the record): drops it from the state and the views
+  Store.place(coll, rec)          place a record without writing it (saveTaskSoon before its delayed save)
+  Store.replaceAll(state, {origin}?)  replace whole collections ({tasks?, projects?, pages?, settings?}: load, live
+                                  snapshots, restores, the sandbox); one {kind: "replace", stored: true} op each
+  Store.get(coll, id) / has(coll, id) / all(coll) / records(coll)   canonical lookups (every workspace)
+  Store.view(coll)                the current view (what S[coll] returns)
+  Store.setView(filter|null)      filter(coll, rec) → visible; rebuilds the views. refreshView(): rebuild them
+  Store.addViewFilter(key, fn|null)  an extra named view filter kept together with setView's (js/taskwarrior/contexts.js)
+  Store.visible(coll, rec)        whether rec shows in the current view (also coll "areas": lists kept in the settings)
+  Store.withView(filter, fn)      run fn with temporary views: filter null = every record (the canonical maps), or
+                                  {tasks?, projects?, pages?: rec → kept} narrowing the current view (plain objects)
+  Store.state()                   {tasks, projects, pages, settings}: the live canonical maps (storage backends)
+  Store.snapshot({allWorkspaces, sync}?)  the same as plain copies; sync: the sync snapshot (js/sync/sync.js syncLiveState),
+                                  shaped by Store.snapshotHook("before"|"shape", fn, prio?) hooks
+  Store.collOf(obj)               "tasks" | "projects" | "pages" when obj is a canonical map or a view of it
+  Store.expose(obj)               core.js: obj.tasks / projects / pages become accessors for the views
+  Store.withOrigin(origin, fn)    run fn with an origin (nested calls stack; the innermost names the change set)
+  Store.batch(fn)                 one change set for all writes inside (nested batches join the outer one)
+  Store.batch(fn, {coalesce:true}) the same, and repeated puts of one record inside it are one op (bulk imports)
+  Store.committed(coll, id)       the record's JSON as last committed; dirty(coll, rec): differs from it; committedIds(coll);
+                                  commitAtLoad(coll): record a collection's records at load too (record ops: prev, lazy
+                                  fields); recommit(coll, rec): record it as it is now (js/sync/crdt.js, after stamping clocks);
+                                  settings ops: lazy keys (top-level keys changed since the last commit), committedSetting(k)
+  Store.applyRemote(ops)          sync writes: origin "remote" + one batch of put {touch: false, place: true} / delete /
+                                  settings patch (applySnapshot)
+  Store.on("change", fn, prio?)   fn(changeSet) after each write / batch, by priority then registration → off()
+  Store.intercept(fn, prio?)      fn(op, origins) before the write is placed and the listeners run, lowest prio first;
+                                  setting op.reject refuses the write (put returns false, nothing is placed or stored)
+  Store.note(op)                  report a write that is already stored (no PERSIST): {coll, id, kind, rec}
+  Store.bind(getState)            core.js: where the settings live (getState().settings)
+  Store.origin() / origins()      the current origin / the whole stack (outermost first)
+  Store.from(changeSet, ...o)     true when any of the origins o is on the change set's origin stack
+changeSet = {seq, origin, origins, at, ops: [{coll, id, kind, rec, ts, touch, stored, origins?}]} (kind "replace": rec is
+the new collection object, no id; origins: the op's own stack, on ops delivered by a batch). A listener at priority PERSIST or lower that throws stops the change set and the error
+reaches the writer (a failed save throws as before); later listeners are isolated (logged, the others still run).
+Test hook: window.TSTORE.
+```
+
+## 5. Extension points
+
+How a feature plugs into the shell without editing it. UI-CONTRACT.md "How to plug in" and "Extension hooks" give
+the call shapes. Each feature's "At a glance" list names the registries it adds to ("Registers") and the global
+functions it still wraps ("Patches"); CODEMAP.md "Patched functions" lists every override site in load order, the
+inventory restructure step 5 turns into named extension points.
+
+| Registry | Defined in | Entry | What it extends |
+|---|---|---|---|
+| `ROUTES` | js/core/ui-base.js | `fn(route) → meta \| null` | Routes: a route name to its view meta (`kind`, `title`, `defaults`, …) |
+| `BODY` | js/core/ui-base.js | `BODY[kind] = meta → html` | The body of a view kind, re-rendered on every state change |
+| `ACT` | js/core/ui-base.js | `ACT[name] = (el, event, ctx) → void` | Delegated `data-act`, `data-act-change` and `data-form` (`ACT["form:" + name]`) handlers |
+| `AFTER` | js/core/ui-base.js | `fn(meta)` | Runs after each body render (bind widgets) |
+| `NAV_EXTRA` | js/core/ui-base.js | `{group, route, label, icon, count?}` | Sidebar items |
+| `DRAWER_SECTIONS` | js/core/ui-base.js | `fn(task) → html` | Task drawer sections (after Relations) |
+| `ROW_META` | js/core/ui-base.js | `fn(task) → html \| ""` | Chips in a task row's meta line |
+| `SETTINGS_SECTIONS` | js/core/ui-base.js | `{id, title(), html()}` | Settings sections (rendered by js/review/flows.js) |
+| `SETTINGS_CATEGORY_OF` | js/review/flows.js (`SEC_CAT`) | `SETTINGS_CATEGORY_OF[id] = category` | The Settings category a section shows under |
+| `PAL_EXTRA` | js/core/ui-base.js (and concatenated by many files) | `{group, label(), hint?, run()}` | Command palette entries |
+| `COMPLETE_HOOKS` | js/core/core.js | `fn(task, next)` | After `completeTask` |
+| `SWEEP_HOOKS` | js/core/core.js | `fn()` | The hourly sweep and the one after load (run inside `inAllWorkspaces`) |
+| `UNDO_WRAP` | js/core/core.js | `fn(undo) → undo` | Wraps a toast's Undo action (js/taskwarrior/undo.js ties it to its journal) |
+| `BULK_EXTRA` | js/core/main.js | `fn() → html` | Bulk bar extras |
+| `SYNC_PROVIDERS` | js/sync/sync.js (`TrellisSync.providers`) | provider object | Sync destinations |
+| `SYNC_HOOKS.start` | js/sync/sync.js | `fn()` | First thing `syncNow` does (js/sync/live-upload.js) |
+| `GX.SOURCES` | js/integrations/sources.js | `GX.SOURCES[id] = source` | Issue and task sources (feature [integrations](#feature-integrations)) |
+| `ProjectUI.VIEW_FILTERS`, `ProjectUI.VIEW_KINDS_EXT`, `ProjectUI.HEAD_EXTRAS`, `window.PROJECT_VIEW_EXT` | js/projects/project-pages.js | see [projects](#feature-projects) | Project / saved-filter views: filters, extra layouts, header extras |
+| `PROP_TYPES`, `AFDB.pmExtras` | js/projects/database.js | see [projects](#feature-projects) | Property types, property-manager extras |
+| `AFE.registerBlock` / `registerPreview` / `registerKey` / `registerBlockLink` / `registerBlockMenu` / `registerLive` | js/notes/editor.js | see [notes](#feature-notes) | The block editor |
+| `AFP.moreItems`, `AFP.pageExtras`, `AFP.headExtras`, `AFP.importers` | js/notes/pages.js | see [notes](#feature-notes) | Document pages |
+| `UX.drawerHooks` | js/settings/list-themes.js | `fn()` | After every task-editor render |
+| `Engine.RELATIONS` | js/core/engine.js | `{inverse, label}` | Task relation kinds |
+
+Store hooks (section 4): `Store.intercept(fn, prio)` (change a record before it is placed), `Store.on("change", fn,
+prio)` (react to a change set, by `Store.PRIO`), `Store.snapshotHook("before" | "shape", fn, prio)` (the snapshot a
+sync uploads), `Store.setView` / `Store.withView` (what `S.tasks` & co. show). `wrapGlobal(name, make)` (js/core/ui-base.js)
+is the guarded way the remaining overrides wrap a global; `scripts/arch-metrics.js` counts them and app/test/arch.test.js
+keeps the count from rising.
+
+## 6. Features
+
+One chapter per folder. Each starts with what the feature does and an "At a glance" list, one entry per file in load
+order: how it loads and its main global, its header line, then the ACT handlers it defines, the registries and Store
+hooks it adds to ("Registers"), the global functions it wraps ("Patches"), the settings keys it writes, the storage
+keys it uses ("Stored": localStorage, layout prefs (`lpGet` / `lpSet`), device meta, IndexedDB), its string prefixes,
+the routes it answers and the test files that name it. The subsections after the list are the contract text, moved
+here from the old round sections.
+
+<a id="feature-core"></a>
+
+### 6.1 core: Domain rules, state, Store, storage seam, render loop and registries, shell and boot
+
+Folder `app/js/core` ([code map](../docs/CODEMAP.md#area-core)). Everything else builds on these and they load first. The pure domain modules (engine, recur, parse) stay in js/ rather than lib/, so the start-up weight keeps measuring them.
+
+Everything else builds on these files: the pure GTD engine, recurrence and quick-add / filter parsing, the storage seam, record ids, the Store, state `S` and the mutations (js/core/core.js), the UI shell with its registries and render loop (js/core/ui-base.js), the layout shell and boot (js/core/main.js). Data model and Store: sections 3 and 4.
+
+**At a glance** (`node scripts/contract-check.js --glance core` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/core/engine.js` (start-up; `Engine`): Trellis engine: pure GTD rules (availability, Focus sections, sequential projects, lifecycle, relations, review queues, v1 → v2 migration). Clean-room implementation … Tests: bench-engine.smoke.js*, bench-engine.test.js, bugs.smoke.js*, engine.test.js, fixes-data.test.js, globals.smoke.js*, i18n-extra.smoke.js*, parity2.smoke.js*, plan-engine.test.js, plane-a.smoke.js*, plane-b.smoke.js*, sp-vik.smoke.js*, taskwarrior-b.smoke.js*, taskwarrior.smoke.js*, taskwarrior.test.js, things-of.smoke.js*, ui-calendar.smoke.js, ui-flows.smoke.js, ui-sp.smoke.js*, wave5-data.smoke.js*, wave9-data.smoke.js.
+- `js/core/recur.js` (start-up; `Recur`): Trellis — recurrence engine (pure). Clean-room implementation from public docs. Tests: bench-engine.test.js, globals.smoke.js*, importers.test.js, integrations.test.js, io-extra.test.js, parse.test.js, plan-engine.test.js, recur.test.js, sp-vik.smoke.js*, taskwarrior-r2.test.js, taskwarrior-r3.test.js, taskwarrior.test.js, things-of.smoke.js*, ui-calendar.smoke.js, ui-flows.smoke.js, ui-sp.test.js, w13-dates.test.js, wave9-ai.smoke.js*.
+- `js/core/parse.js` (start-up): Trellis — quick-add parser (QuickAdd) and filter query compiler (Filter). Clean-room implementation written from the public user documentation of Mindwtr and Vikunja … Tests: fixes-data.test.js, i18n-extra.test.js, parse.test.js, r12.smoke.js, taskwarrior-r2.test.js, taskwarrior-r3.test.js, taskwarrior.test.js, todo-tt.smoke.js, ui-calendar.smoke.js, ui-flows.smoke.js, w13-dates.test.js, w13-native.test.js, wave11-search.smoke.js.
+- `js/core/version.js` (start-up): App version for the artifact and the browser build.
+- `js/core/storage.js` (start-up; `TrellisStorage`): Trellis storage seam. Loaded before core.js. A storage backend implements: { kind, init() → Promise<{tasks, projects, pages, settings}>, putTask(t), deleteTask(id, ts?), … Stored: `meta deviceId`, `trellis-backend-v1`, `trellis-db-journal-v1`, `trellis-device-v1`, `trellis-oplog-v1`, `trellis-tasks-v1`. Tests: appflowy-pages.smoke.js*, crdt-converge.test.js, crdt-sync.smoke.js*, delta-sync.smoke.js*, edgeless-live.smoke.js*, edgeless-sync.smoke.js*, fixes-data.test.js, globals.smoke.js*, integrations-extra.smoke.js*, live-edit.smoke.js*, live.smoke.js*, oplog.test.js, org-extra.smoke.js*, p2p-signal.smoke.js*, p2p.smoke.js*, parity.smoke.js*, parity2.smoke.js*, perf-app.js*, perf-w11p.smoke.js*, platform.smoke.js, r10.smoke.js*, r11.smoke.js*, r12.smoke.js*, r13.smoke.js*, r15.smoke.js*, r16.smoke.js*, redteam-client.smoke.js*, redteam-crypto2.smoke.js*, redteam-depth.smoke.js*, settings-meta.smoke.js*, spaces-e2e.smoke.js*, spaces-r3.smoke.js*, spaces.smoke.js*, storage-full.smoke.js, sw-cache.smoke.js*, sync-channels.test.js*, taskwarrior-r4.smoke.js*, track-sync.smoke.js*, w13-cal.smoke.js*, w13-wave-e.smoke.js*, wave10-data.smoke.js*, wave10-ui.smoke.js, wave11-sec.smoke.js*, wave12-core.smoke.js, wave12-notes.smoke.js*, wave12-ui.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js*, wave9-pages.smoke.js*, wave9-pages.test.js, workspaces-scope.smoke.js*.
+- `js/core/ids.js` (start-up; `TrellisIds`): Trellis record ids (docs/REFACTOR-PLAN.md section 5, "collision-safe ids". Tests: crdt-fields.test.js, ids.test.js, ui-calendar.smoke.js, ui-flows.smoke.js.
+- `js/core/store.js` (start-up; `Store`): Trellis store: the write funnel for synced data and the canonical record state. Design notes and the API list: CONTRACT.md "Module notes kept out of start-up files". … Registers: `Store.on`. Tests: arch.test.js*, contract.test.js*, crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, delta-sync.smoke.js*, edgeless-merge.test.js, edit-merge.test.js, files.smoke.js*, globals.smoke.js*, live-edit.smoke.js*, live.smoke.js*, objects.smoke.js*, oplog.test.js, org-extra.smoke.js*, p2p-converge.test.js, p2p-gc.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, plane-a.smoke.js*, plane-b.smoke.js*, r11.smoke.js*, r12.smoke.js*, r13.smoke.js*, r13.test.js*, r14.test.js*, r15.test.js*, r16.test.js*, r17.test.js*, r2-plane.smoke.js*, redteam-depth.smoke.js*, settings-meta.smoke.js*, spaces-e2e.smoke.js*, spaces-e2e.test.js*, spaces-r3.smoke.js*, spaces.smoke.js*, store.test.js, sync-channels.test.js*, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta.test.js, taskwarrior-b.smoke.js*, taskwarrior-big.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r3.smoke.js*, taskwarrior-r4.smoke.js*, uda.test.js, ui-calendar.smoke.js, ui-flows.smoke.js, w13-native.test.js*, wave12-core.smoke.js*, wave9-pages.smoke.js, workspaces-scope.smoke.js*.
+- `js/core/core.js` (start-up): Trellis core: helpers, icons, state, persistence (claude.ai db or browser), mutations. Registers: `Store.on ×2`. Settings written: `contexts`, `defaultsRev (not in SYNC_KEYS)`, `log`, `people`, `quickAddMode`, `quickAddModeMigrated (not in SYNC_KEYS)`, `tagColors`, `trashDays`. Stored: `layout undoToasts`, `trellis-tasks-v1`. Strings: `ix.*`, `toast.*`. Tests: contract.test.js, ids.test.js, sw-cache.smoke.js, ui-calendar.smoke.js, ui-flows.smoke.js, w13-dates.test.js, wave12-core.test.js.
+- `js/core/ui-base.js` (start-up; `LP`): Trellis UI shell: registries, render loop, sidebar, quick add, task rows, core list views. Registers: `DRAWER_SECTIONS`, `SETTINGS_SECTIONS ×2`, `PAL_EXTRA`. Stored: `layout areaSwitcher`, `layout details:`, `layout group:`, `layout hideDoneSub`, `layout navFolded`, `layout navHidden`, `layout smartNav`, `layout sort:`, `trellis-layout-v1`. Strings: `common.*`, `density.*`, `drawer.*`, `filters.*`, `group.*`, `ix.*`, `lists.*`, `lock.*`, `ltb.*`, `nav.*`, `ref.*`, `route.*`, `row.*`, `shell.*`, `sort.*`, `today.*`, `up.*`, `w12u.*`, `w13b.*`, `w13e.*`. Tests: codemap.test.js, ui-calendar.smoke.js, ui-flows.smoke.js.
+- `js/core/ui-layout.js` (start-up): Trellis layout shell: phone tab bar + capture sheet, navigation sheet, theme (System / Light / Dark), docked reminder alerts, popover dismissal, and small Focus-strip … ACT: `set-theme`, `cap-close`, `form:cap`, `search-open`, `al-fold`, `habits-toggle`, `capture`. Registers: `AFTER ×2`. Stored: `layout habits`, `layout tabSlot`, `layout theme`. Strings: `alerts.*`, `capture.*`, `common.*`, `focus.*`, `nav.*`, `tab.*`. Tests: ui-layout.smoke.js.
+- `js/core/main.js` (start-up): Trellis shell: modal, routing, event delegation, keyboard shortcuts, bulk actions, boot. ACT: `f-project`, `f-area`, `f-prio`, `f-due`, `ref-archived`, `ltb-sort`, `ltb-group`, `ltb-density`, `trash-bulk-restore`, `trash-bulk-purge`, `bulk-status`, `bulk-project`, `bulk-dates`, `form:bulk-date`, `bulk-tag`, `bulk-ctx`, `settings`, `examples`. Settings written: `density`, `filters`, `somedaySections`. Stored: `layout details:`, `layout group:`, `layout navFolded`, `layout sort:`. Strings: `bulk.*`, `common.*`, `date.*`, `keys.*`, `trash.*`. Tests: r12.smoke.js.
+- `js/core/flush-pending-writes.js` (start-up; `FDX`): Flush pending writes before the page goes away (window.flushPendingWrites. ACT: `fd-set`, `fd-set-sel`. Tests: fixes-data.smoke.js, globals.smoke.js*.
+- `js/core/url-scheme.js` (start-up): URL scheme: update / show / json, Things parameters on add (window.trellisUrlAction / trellisOpenLink; prefix fx). ACT: `fx-url-new`, `fx-url-off`, `fx-url-copy`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: fx-url`. Settings written: `urlToken (not in SYNC_KEYS)`. Tests: fixes-ui.smoke.js.
+- `js/core/sandbox.js` (start-up): Sandbox: sample data in memory, never saved or synced, with Reset and Exit (W5BUI.enterSandbox; window.W5B_SANDBOX; prefix w5b). ACT: `w5b-sb-open`, `w5b-sb-go`, `w5b-sb-reset`, `w5b-sb-exit`. Registers: `SETTINGS_SECTIONS`. Patches: `syncNow`, `recoverySnapshot`, `checkReminders`, `store*`. Tests: wave5-big.smoke.js.
+- `js/core/sandbox-samples.js` (start-up): Sandbox samples, localised, with checklists (W6U_SB_FILL. Tests: wave6-ui.smoke.js.
+- `js/core/render-fixes.js` (start-up): Render fixes: the body re-renders at once after a Feed post or a view setting change while a field keeps focus; go() blurs a page editor (prefix w9u; W9U is the merged … Patches: `go`. Tests: wave9-ui.smoke.js.
+- `js/core/save-safety.js` (start-up): Save-failure banner with Try again, instead of a passing toast. ACT: `w10u-save-retry`, `w10u-save-hide`. Registers: `Store.on`. Patches: `toast`. Strings: `toast.*`. Tests: wave10-ui.smoke.js.
+- `js/core/render-perf.js` (start-up; `W11P`): Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a worker (W11P. Patches: `render`, `renderBody`, `renderSide`, `renderDrawer`, `saveTask`, `saveTaskSoon`, `persistTask`, `createTask`, `trashTask`, `purgeTask`, `restoreTask`, `applySnapshot`, `migrateIfNeeded`, `inAllWorkspaces`, `wsAllScope`, `kbMove`, `counts`, `rowHTML`. Strings: `sub.*`. Tests: globals.smoke.js*, perf-app.js, perf-w11p.smoke.js, wave12-core.smoke.js*.
+
+**See also:** [Store contract](#4-store-contract) (section 4), [Data model](#3-data-model) (section 3), [Extension points](#5-extension-points) (section 5).
+
+#### Sandbox
+
+*From the old contract, "Wave 5 (wave5-big.js, prefix w5b)":*
+
+**Sandbox** (Mindwtr A18): `W5BUI.enterSandbox()` swaps `store` for a no-op backend, replaces `S.tasks/S.projects/S.settings` with
+sample data (ACT.examples plus a few more; preference keys kept), detaches the live-storage subscription and sets
+`window.W5B_SANDBOX`. Sync (`syncNow`), reminders, recovery snapshots, automatic backups (io-extra checkDue), calendar two-way
+sync and task sources refuse to run. Reset rebuilds the samples; Exit (or any reload) returns to the library, which was never touched.
+
+*From the old contract, "Wave 6 UI (wave6-ui.js, prefix w6u)":*
+
+- Sandbox: js/core/sandbox.js `fillSandbox` calls `window.W6U_SB_FILL()`, which adds checklists and passes sample names through
+  `w6u.sb.*` keys.
+
+#### Render performance
+
+*From the old contract, "Wave 11 performance at scale (wave11-perf.js, prefix w11p)":*
+
+- **Benchmark**: `npm run perf` (scripts/perf.js → app/test/perf-app.js; not in `npm test`), data from app/test/perf-data.js (10,000
+  tasks / 50 projects, one with 2,000 tasks; 5,000 slip-box notes with ~15,000 links; 500 pages; a year of tracked time), stored in
+  IndexedDB (`TRELLIS_PLATFORM = "pwa"` set before load), served by the real sync server. Budgets and the pre-wave baseline:
+  app/test/perf-budget.json; a metric fails above budget + 20 % (`PERF_TOLERANCE`). Behaviour tests: test/perf-w11p.smoke.js (W11P-01…07).
+
+- **Render passes**: `render` / `renderBody` / `renderSide` / `renderDrawer` run as one pass; `all()` (core.js `ALL_MEMO`) scans
+  `S.tasks` once per pass and returns a copy per call; `saveTask`, `createTask`, `trashTask`-style writes, `applySnapshot`,
+  `inAllWorkspaces` drop the scan. `counts()` is computed once per pass. Code that mutates `S.tasks` in place *during* a render and
+  reads `all()` again in the same pass must go through those functions.
+- **Windowed lists**: inside `renderBody`, `rowHTML` returns full rows for the first 150 rows (and the open task) and light rows after
+  that: `<div class="row w11p-ph" data-act="open" data-id>` with the title. Boards (js/projects/project-pages.js cards), tables (js/projects/project-pages.js,
+  js/projects/database.js grids) and the Pages sidebar tree use `W11P.win(items, render, {kind: "card"|"tr"|"nav", keep})` (lists of more
+  than 1.5× the limit only). Light items become full when near the screen (IntersectionObserver, one target in 8), when the keyboard
+  lands on them (`kbMove`) or get focus; `W11P.hydrateAll()` fills every one (tests, printing). Code that walks `.row[data-id]` sees
+  every task; code that needs a row's inner controls on a far row should call `W11P.hydrate(el)` first. Rows and cards use
+  `content-visibility: auto`.
+- **Other fixes**: js/notes/pages.js page tree in one pass (was O(n²): 25 s with 5,000 notes); js/notes/zettel.js `index()` reused within
+  a task (`ZK.ixCool()` ends it; AFP writes call it); slip-box graphs over 600 notes are laid out in a Web Worker
+  (`W11P.layoutAsync`, main-thread fallback), with a provisional 8-iteration layout first; Date#toLocale*String formatters cached
+  (js/i18n/languages.js); js/projects/sidebar-drag.js placeholder fitting no longer forces a layout on wide windows.
+
+#### Script preloads and CSP
+
+*From the old contract, "Wave 12 hardening + platform (js/sync/live-upload-switch.js, prefix w12c)":*
+
+- **Script preloads**: the page's meta Content-Security-Policy turns off Chromium's preload scanner, so `index.html` carries a
+  generated `<link rel="preload" as="script">` block right after the CSP (every local script, and the pinned CDN scripts with
+  their SRI). **After adding, removing or reordering a `<script src>` tag run `node scripts/preload-sync.js`**
+  (test/wave12-core.test.js W12C-N03 fails otherwise). scripts/build-web.js drops the CDN preloads (builds use app/vendor).
+
+#### Storage seam
+
+*From the old contract, "Wave 12 hardening + platform (js/sync/live-upload-switch.js, prefix w12c)":*
+
+- **Plain-page storage overflow** (js/core/storage.js `LocalStorageStorage`, kind still `"local"`): a quota error on the blob moves
+  everything to IndexedDB database `trellis-web` (stores tasks / projects / pages / kv, written completely first), then sets
+  localStorage `trellis-backend-v1 = "idb"` and removes the blob; loads with that marker read IndexedDB and move small data
+  (< 1 M characters of JSON) back to the blob. `where()` → `"localStorage" | "indexeddb"`. "Storage is full" only when
+  IndexedDB fails too. Device meta stays in localStorage. Persist calls and Store events are unchanged.
+
+<a id="feature-sync"></a>
+
+### 6.2 sync: Sync runtime and providers, delta sync, CRDT clocks, live push and upload, encryption, sync server API
+
+Folder `app/js/sync` ([code map](../docs/CODEMAP.md#area-sync)). One place for every path that moves records between devices and servers.
+
+Moves records between this device, other devices and servers: the snapshot merge (lib/sync-merge.js, shared with the server), sync providers and encryption (js/sync/sync.js), per-field clocks and the op log (js/sync/crdt.js), nested-array and text merge (lib/crdt-fields.js), delta sync (lib/sync-delta.js, js/sync/sync-delta.js), live push and live upload, Dropbox files, and the sync server's REST API as the app uses it. Persisted: device meta (sync, tombstones, settingsTrack, settingsEdits, syncGroups, the op log), the snapshot fields `settingsMeta` / `settingsTombstones`, record `_clk`.
+
+**At a glance** (`node scripts/contract-check.js --glance sync` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `lib/crdt-fields.js` (start-up; `TrellisCrdtFields`): Trellis CRDT step 2: nested arrays merged per item and text merged per block (docs/REFACTOR-PLAN.md section 5; CONTRACT.md "Nested arrays and block text"). Pure: no I/O, … Tests: crdt-converge.test.js, crdt-fields.test.js, edgeless-merge.test.js, edit-merge.test.js, globals.smoke.js*, sync-merge.test.js, uda.test.js.
+- `lib/sync-merge.js` (start-up; `TrellisSyncMerge`): Trellis sync merge: the pure snapshot merge shared by the app and the sync server (docs/REFACTOR-PLAN.md section 5, "the pure merge kept in lib/"; CONTRACT.md "Store … Tests: crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, edgeless-merge.test.js, edit-merge.test.js, globals.smoke.js*, hlc.test.js, p2p-converge.test.js, p2p-gc.test.js, r16.test.js, redteam-depth.smoke.js*, settings-meta.smoke.js, settings-meta.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta.test.js, sync-merge.test.js, uda.test.js.
+- `js/sync/sync.js` (start-up; `TrellisSync`): Trellis sync layer — shared by the artifact and the native/PWA builds. Snapshot: {format:"trellis-sync", version:1, deviceId, deviceName, savedAt, tasks:{id:task}, … Registers: `Store.on ×2`. Stored: `meta deltaSync`, `meta p2p`, `meta settingsEdits`, `meta sync`, `meta syncGroups`, `meta webdav`, `trellis-blob-enc-v1`, `trellis-blob-iv-v1`. Tests: appflowy-db.smoke.js*, appflowy-pages.smoke.js*, crdt-converge.test.js, docs-publish.smoke.js*, envelope4.test.js, globals.smoke.js*, integrations-extra.test.js, org-extra.smoke.js*, org-extra.test.js, parity.smoke.js*, parity2.smoke.js*, peer-proto.test.js, redteam-client.smoke.js*, redteam-crypto2.smoke.js*, redteam-crypto2.test.js, redteam-depth.smoke.js*, settings-meta.smoke.js, settings-meta.test.js, spaces-e2e.test.js, sync-channels.test.js, sync-crypto.test.js, sync-delta-enc.test.js, sync-merge.test.js, sync.test.js, taskwarrior-r4.smoke.js*, ui-extra.smoke.js*, w13-org.smoke.js*, w13-tasks.smoke.js*, w13-wave-e.smoke.js*, wave10-data.smoke.js, wave10-data.test.js, wave11-search.smoke.js*, wave11-sec.smoke.js*, wave11-sec.test.js, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave9-pages.smoke.js*, wave9-pages.test.js, zettel.smoke.js*.
+- `lib/sync-delta.js` (start-up; `TrellisSyncDelta`): Trellis delta sync: fine-grained record operations and how they apply (docs/REFACTOR-PLAN.md section 5, "What the delta protocol step still needs"; CONTRACT.md "Delta … Tests: oplog.test.js, p2p-converge.test.js, sync-delta-client.test.js, sync-delta.test.js.
+- `lib/hlc.js` (start-up; `TrellisHLC`): Trellis hybrid logical clock (docs/REFACTOR-PLAN.md section 5, "Where the CRDT step starts". Stored: `meta hlcNode`. Tests: contract.test.js, crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, envelope4.test.js, globals.smoke.js*, hlc.test.js, oplog.test.js, p2p-converge.test.js, p2p-gc.test.js, peer-proto.test.js, r14.test.js, r15.test.js, r16.test.js, roster.test.js, sync-channels.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta.test.js.
+- `js/sync/crdt.js` (start-up; `TrellisCrdt`): Trellis per-field clocks and op log (CRDT step 1) Stored: `meta crdt`, `meta deltaSnapGen`, `meta hlcFloor`, `meta hlcLast`. Tests: crdt-converge.test.js, crdt-fields.test.js, crdt-sync.smoke.js*, crdt.test.js, delta-sync.smoke.js*, edgeless-merge.test.js, edit-merge.test.js, globals.smoke.js*, oplog.test.js, p2p-converge.test.js, p2p-gc.test.js, p2p.smoke.js*, spaces.smoke.js*, sync-channels.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta.test.js, uda.test.js.
+- `js/sync/edit-merge.js` (start-up; `EditMerge`): Open editors and synced changes (round-3 audit fix, docs/benchmarks/FULL-PLANE.md bug 2. Registers: `Store.on`, `Store.intercept`. Strings: `em.*`. Tests: edit-merge.test.js.
+- `js/sync/sync-delta.js` (start-up; `TrellisDeltaSync`): Trellis delta sync, the device side (CONTRACT.md "Delta sync". Stored: `meta deltaNodeKey`, `meta deltaSnap`, `meta deltaSync`, `meta oplogSeq`, `meta oplogTrunc`, `meta settingsTombstones`, `meta settingsTrack`, `meta syncGroups`, `meta tombstones`. Tests: crdt-converge.test.js, delta-sync.smoke.js, perf-app.js, perf-w11p.smoke.js, spaces-e2e.test.js, sw-cache.smoke.js, sync-channels.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, wave10-data.smoke.js.
+- `js/sync/trellis-sync-http.js` (start-up; `TrellisSyncHttp`): Trellis Sync client providers (browser + Node 18+, no dependencies) Tests: wave11-sec.test.js.
+- `js/sync/sync-selfhosted.js` (start-up): Trellis Sync Server provider for the claude.ai page.
+- `js/sync/sync-settings.js` (start-up): Sync settings and runner, sync encryption, connector helper (PX) ACT: `form:px-enc-on`, `form:px-enc-unlock`, `px-enc-remember`, `px-enc-lock`, `px-enc-off`, `px-sync-provider`, `px-sync-devname`, `px-sync-auto`, `px-sync-now`, `md-restore`, `px-diag`. Strings: `diag.*`, `enc.*`, `sync.*`. Tests: w13-wave-e.smoke.js.
+- `js/sync/settings-sync-groups.js` (start-up): Settings → Sync: choose which settings groups this device sends and receives (meta syncGroups; prefix ox). ACT: `ox-sync-group`. Registers: `SETTINGS_SECTIONS`. Stored: `meta syncGroups`. Tests: org-extra.smoke.js.
+- `js/sync/auto-sync.js` (start-up): Auto-sync on the claude.ai page. ACT: `gx-auto-open`. Registers: `SETTINGS_SECTIONS`. Tests: integrations-extra.smoke.js, wave9-data.smoke.js.
+- `js/sync/server-on-web.js` (start-up): The Trellis Sync server on the plain web page, with "Allow insecure connections" (W5D. ACT: `w5d-srv`, `w5d-srv-insecure`. Tests: w13-wave-e.smoke.js, wave11-sec.smoke.js, wave5-data.smoke.js.
+- `js/sync/http-banner.js` (start-up): A banner while syncing over plain HTTP, dismissible per destination (W6D. ACT: `w6d-http-hide`. Registers: `AFTER`. Tests: wave6-data.smoke.js.
+- `js/sync/server-api.js` (start-up): The user's sync server for the app. ACT: `form:w9p-tok-new`, `w9p-tok-del`, `w9p-tok-copy`, `w9p-tok-done`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: w9p-tokens`. Tests: wave12-core.smoke.js, wave9-pages.smoke.js.
+- `js/sync/live-push.js` (start-up): Live push from the sync server. Registers: `SETTINGS_SECTIONS`. Patches: `spStart`, `spStop`, `syncNow`. Tests: wave10-data.smoke.js.
+- `js/sync/live-upload.js` (start-up): Upload at once while the live channel to a Trellis Sync server is connected (W11P.upload / setLiveUpload. Registers: `SYNC_HOOKS.start`, `Store.on`. Tests: perf-w11p.smoke.js.
+- `js/sync/sync-safety.js` (start-up): Sync warnings (files left out. ACT: `form:w11x-rot`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: w11x-rot`. Strings: `w11x.*`. Tests: wave11-sec.smoke.js.
+- `js/sync/live-upload-switch.js` (start-up; `W12C`): Trellis wave 12, builder A. ACT: `w12c-live`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: w12c-live`. Stored: `meta w11pLiveUpload`. Strings: `w12c.*`. Tests: storage-full.smoke.js*, wave12-core.smoke.js, wave12-core.test.js.
+- `js/sync/dropbox-files.js` (lazy, loaded by `js/tasks/link-titles.js`): Dropbox: the provider's sync, large attachments in "Trellis Sync/attachments", Test connection, first run, revoke (lazy: W13C.call; merged into W13CM; Node: the helpers; … Stored: `meta sync`. Strings: `w13c.*`, `w13e.*`. Tests: w13-wave-e.smoke.js.
+- `js/sync/move-guard.js` (lazy, loaded by `js/core/ui-base.js`; `MoveGuard`): Before sync moves to another destination. ACT: `w13e`. Stored: `meta sync`, `meta w5dServer`. Strings: `common.*`, `w13e.*`. Tests: codemap.test.js, w13-wave-e.smoke.js.
+
+**See also:** the Store's "Sync snapshot" and `Store.applyRemote` ([section 4](#4-store-contract)); [Identity, envelope v4 and the signed roster](#identity-envelope-v4-and-the-signed-roster) and [Peer sync](#peer-sync-direct-between-one-users-devices) (spaces); [Workspace isolation](#workspace-isolation) (projects: a workspace with its own sync target); [Large attachments](#large-attachments) (tasks: the blob store).
+
+#### Settings sync groups
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
 
 **Settings sync groups** (js/sync/sync.js `SYNC_GROUPS`, `skippedKeys(groups)`). Device meta `syncGroups: {group: bool}` picks
 which groups this device sends (buildSnapshotFrom) and applies (planApply `{skip}`, trackAfterApply). Groups: tags
@@ -389,6 +706,10 @@ on), gtd (focusLimit, review interval, archiving, clarify steps, start page …;
 date format, density, estimate style; off), calendar (week start, repeats, holidayCountry, holidayDates; off). Keys in no
 group (areas, people, workspaces, inboxSections, boards, …) always sync. Plain-value settings merge by settingsMeta: the
 newer change wins, a tie keeps the local value.
+
+#### settingsMeta format
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
 
 **settingsMeta format (refactor step 1.6).** `snapshot.settingsMeta = {key: ms}` and `settingsTombstones = {key: {itemId:
 ms}}`, unchanged in shape. Since step 1.6 a client stamps a key with the time it was **edited**: js/sync/sync.js records the
@@ -399,6 +720,10 @@ an old client) the stamp is the time of the snapshot build, as before. Removed l
 stamp. Compatibility: the merge is unchanged and both stamps are plain times, so old and new snapshots merge in either
 direction and converge; between new clients the later edit wins a conflict on one key, while an old client's stamp is
 still its sync time. Different keys never conflict. Tests: test/settings-meta.test.js, test/settings-meta.smoke.js.
+
+#### Per-field clocks
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
 
 **Per-field clocks (CRDT step 1).** Concurrent edits to different fields of the same task, project or page merge instead
 of one whole record winning.
@@ -475,6 +800,72 @@ of one whole record winning.
   not strings of ≤ 40 characters (`"@"`: epoch ms; item and block entries: see "Nested arrays and block text"). js/security/secrets-and-allowlists.js `cleanData` leaves `_clk` alone (a `color` entry is a
   clock). Tests: test/hlc.test.js, test/crdt.test.js, test/sync-merge.test.js (SM-05…09), server/test/merge.test.js.
 
+*From the old contract, "Module notes kept out of start-up files":*
+
+##### `app/js/sync/crdt.js`
+
+Moved here by the round 10 follow-up hooks (start-up weight), unchanged.
+
+```
+/* Trellis per-field clocks (CRDT step 1; docs/REFACTOR-PLAN.md section 5; CONTRACT.md "Per-field clocks"). Loaded after
+ * js/sync/sync.js and lib/hlc.js.
+ *
+ * A Store listener at Store.PRIO.CRDT (between the interceptors and storage) stamps each local record write: every top-
+ * level field the write changed (op.fields, js/core/store.js: tasks and projects are recorded at load, so a loaded record's
+ * first edit names only what it changed) gets the change set's HLC (lib/hlc.js) in rec._clk = {field: hlc, "@":
+ * updatedAt}; "@" is set on every stamped write, so a copy whose updatedAt moved on without its clocks is known to be
+ * stale (lib/sync-merge.js clkOf). The stamp is strictly greater than every clock the
+ * record already carries (the clock receives them first), so a later local edit of a field always beats an earlier one,
+ * wherever that came from; likewise a stamped write's updatedAt is moved 1 ms past the record's createdAt and previous "@"
+ * when this device's clock is behind them (crdt-converge CC-10). Then the record is re-committed (Store.recommit), so the clocks are not taken for an edit and
+ * storage (PERSIST, after this listener) writes the record with them.
+ *
+ * Never stamped: writes whose origin stack holds "remote" (sync apply), "load", "migrate" or "restore"; deletes (a purge
+ * is a tombstone); settings (they keep settingsMeta); id, updatedAt, deletedAt, _clk and tracked time (tsd, timeSpent,
+ * tsdAt: they merge on tsdAt) are never stamped fields (TrellisSyncMerge.CLOCK_SKIP).
+ *
+ * Switch: device meta "crdt" {clocks: false} turns stamping off on this device (default on): its edited copies stay
+ * stale and merge by the whole-record rule.
+ *
+ * Op log (CONTRACT.md "Op log"): every local record write (stamped or not: a time-tracking tick changes the record too),
+ * local purge and settings write is also appended to this device's op log, an ordered list of entries keyed by an HLC of
+ * this device, each with this device's node id and its own sequence number (device meta "oplogSeq": 1, 2, 3 …):
+ *   {id: hlc, at: ms, node, seq, ops: [op]}
+ *   op = lib/sync-delta.js opFor: {coll, id, kind: "patch", b, h, p} (the fields, items, blocks and clock entries the write
+ *        changed, from the version b to the version h) | {coll, id, kind: "rec", b, h, rec} (a new record, or a patch that
+ *        would not be smaller) | {coll, id, kind: "purge", at} | {coll, id, kind: "full"} (an entry over MAX_ENTRY_CHARS
+ *        keeps no content: the sender sends the record) | {coll: "settings", kind: "keys", keys} (settings keys written;
+ *        their values and stamps travel with the push, CONTRACT.md "Delta sync")
+ * stored by the storage backend (TrellisStorage putOps / delOps / readOps: IndexedDB store "oplog", localStorage key
+ * "trellis-oplog-v1", claude.ai db collection ws/oplog). The delta sync (js/sync/sync-delta.js) sends the entries the server has
+ * not acknowledged and compacts the log once it has; a snapshot sync compacts it too (mark() after building its snapshot,
+ * compact(mark) once the sync succeeded). Bounded: at most MAX_ENTRIES entries
+ * and MAX_CHARS characters of JSON; past that the oldest entries go and stats().truncatedBefore (device meta "oplogTrunc")
+ * names the newest dropped HLC, so the delta sender knows it must fall back to a snapshot. Record writes the log cannot
+ * describe (a migration's or a restore's, any record write while clocks are off) set device meta "deltaSnap", so the next
+ * delta sync is a snapshot exchange. Best effort: a failed log write never fails a save; no backend (the sandbox's) means
+ * no logging. Entries reach storage in one putOps FLUSH_MS (250 ms) after they were appended (and on pagehide).
+ *
+ * Shared spaces (CONTRACT.md "Shared spaces", js/spaces/spaces.js): a record of a space workspace is stamped and logged with that
+ * space's own HLC node and clock (device meta "ws:<id>:hlcNode", registered with the space at join, so node ids are
+ * unlinkable across spaces and the space server can bind them to the member) and its own sequence (device meta
+ * "ws:<id>:oplogSeq"); its entries carry `ws: <id>` ({id, at, node, seq, ws, ops}). One change set touching several spaces
+ * logs one entry per space. Truncation and deltaSnap are per space too ("ws:<id>:oplogTrunc", "ws:<id>:deltaSnap"), and
+ * mark(ws) / compact(mark, ws) only see entries of that space (no ws: the personal entries, those without `ws`), so a
+ * personal sync never acknowledges (drops) a space's entries or the other way round. spaceOf(coll, rec, prevJSON) → the
+ * space workspace id of a record (prevJSON: a purge's record as it was) or null (set by js/spaces/spaces.js; none: every entry is personal).
+ *
+ *   TrellisCrdt.create({store, meta, now?, merge?, backend?, spaceOf?}) → {listener(cs), install(), enabled(), setEnabled(on),
+ *   node, clock, clockOf(ws), oplog, setSpaceOf(fn), wsNode(ws), forgetWs(ws)}; in the page one is installed: TrellisCrdt.node,
+ *   .enabled(), .setEnabled(on), .clock, .clockOf(ws), .setSpaceOf(fn), .wsNode(ws), .forgetWs(ws), .oplog = {read() →
+ *   Promise<entry[]>, mark(ws?) → hlc | "", compact(mark, ws?) → Promise<number removed>, stats(ws?) → {entries, chars,
+ *   truncatedBefore}}. */
+```
+
+#### Op log
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
+
 **Op log (CRDT step 1; fine-grained since the delta step).** This device's ordered log of local writes: what the delta
 sync sends (see "Delta sync").
 - **Entries** (`js/sync/crdt.js`, appended by the stamper for every change set with a local record write, a local purge or a
@@ -509,8 +900,12 @@ sync sends (see "Delta sync").
   outgrew localStorage. claude.ai db: collection `data/users/<uid>/ws/oplog`, one doc per entry (doc id = HLC), read with
   one snapshot. Tests: test/oplog.test.js, test/crdt-sync.smoke.js (CS-01 upgrade, CS-02 compaction).
 
+#### Open editors
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
+
 **Open editors (js/sync/edit-merge.js `EditMerge`, round-3 audit fix).** An editor that saves a whole text field (page bodies:
-the page editor, the peek and synced-embed editors of js/docs-r2.js, edgeless notes shown from a page; task notes: the
+the page editor, the peek and synced-embed editors of js/notes/docs-views.js, edgeless notes shown from a page; task notes: the
 drawer's rich editor and its plain textarea, a task opened as a page; project notes: the project dialog) registers what it
 shows with `EditMerge.track(coll, id, field, {value, get, set, write, alive})`. Its base is the stored (committed) text its
 content derives from. (1) A committed change of the field that is not the editor's own save (a sync's apply, personal or a
@@ -526,22 +921,10 @@ documented); a block removed on one side and edited on the other stays; a block 
 once. Never is a whole remote edit of another block dropped. Also: `saveTaskSoon` does not write a task object a sync has
 replaced in the meantime, and `syncFlushSaves` clears the timers it flushes (they used to write the stale copy after the
 sync).
-**The same paragraph, live (step S7, js/spaces/live-edit.js `TrellisLiveEdit`, lib/seq-text.js `TrellisSeqText`).** In a shared
-space whose live channel is up, people with the editor role typing in the same paragraph, heading or list item of a page
-body or task notes at the same time all keep their text: the block gets a live session (a sequence CRDT of the block's
-text, keyed by record, field, segment, the block's ordinal `"o<i>"` and the hash of its text before the first edit, so two
-people starting from the same text share one), local typing becomes insert / delete ops over `/v1/live`, remote ops are
-applied to the block's own text nodes with the caret kept, and every member's editor then saves the same converged text
-through the normal path (so the per-block merge above loses nothing; while the session runs, `AFE.patch` keeps the
-block's node in place of an older synced version of it). Joining late or after a missed message: the member asks the
-others for the session's state (`sync`) and takes its own copy in without dropping a character
-(`TrellisSeqText.joinMerge`); two sessions for one block (one member typed from an older copy): the one that sorts second
-gives way the same way. A session ends 6 s after its last op; the block is then just saved, and a stored change held back
-for it is shown (`EditMerge.refresh(coll, id)`). **Offline concurrent edits of one paragraph still resolve last writer
-wins** until the persistent per-block sequence state of plan step S10. Not live: personal workspaces (js/spaces/live-edit.js is
-never loaded), end-to-end encrypted spaces (no ops relayed until S8), viewers and commenters (the server refuses their
-ops; read-only editors follow through the saves), code blocks, tables and embeds; structure edits (splitting or joining
-paragraphs) travel through the saves; undo inside a co-edited block does not take characters back while its session runs.
+
+#### Nested arrays and block text
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
 
 **Nested arrays and block text (CRDT step 2).** Inside a record, concurrent edits of different items of an array (checklist
 steps, reminders, tags …) or different blocks of a text (task / project notes, page bodies) merge instead of one whole
@@ -649,6 +1032,10 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   oracle: an item or block is kept iff no removal saw its newest version, with that version's content),
   test/crdt-sync.smoke.js CS-04 (checklist ticks on two devices) and CS-05 (two paragraphs of one page),
   server/test/merge.test.js.
+
+#### Delta sync
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
 
 **Delta sync.** Devices exchange only what changed since they last synced, not the whole snapshot. Code: `lib/sync-delta.js`
 (`TrellisSyncDelta`, pure, loaded right after js/sync/sync.js, vendored to the server as `vendor/sync-delta.js`).
@@ -768,9 +1155,9 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   (collected, propagated, held back by an older client), DS-20 (a stale node is dropped, collection proceeds, it comes back
   through the snapshot exchange), DS-13 (truncation).
 - **In the app** (js/sync/sync.js `_syncNowImpl` → `_deltaSyncRun`): `syncNow` uses delta sync when the provider names a client
-  with `delta()` (`deltaClient`: the "Trellis Sync Server (direct)" provider of js/wave5-data.js and the apps' self-hosted
+  with `delta()` (`deltaClient`: the "Trellis Sync Server (direct)" provider of js/sync/server-on-web.js and the apps' self-hosted
   provider in js/platform/platform.js; js/sync/trellis-sync-http.js `delta(body)` posts `/v1/delta`), the op log has a backend (not the
-  sandbox), and no isolated workspace shapes the snapshot (js/wave5-big.js: the delta exchange describes the whole library;
+  sandbox), and no isolated workspace shapes the snapshot (js/projects/workspace-isolation.js: the delta exchange describes the whole library;
   with isolation the engine falls back to the provider's snapshot path every time). Incoming entries go through
   `Store.applyRemote` with origin `remote` (nothing is logged or uploaded again; W11P's live upload and platform.js skip it).
   The op log is compacted up to what the server acknowledged. The snapshot exchange it falls back to is the provider's own
@@ -802,6 +1189,2381 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   sender did not write are not part of the same edits: a receiver's own changes to them meet the sender's copy when the
   receiver sends them (crdt-converge CC-12 runs the whole exchange through the server). DL-01: `diff` / `patch` exact on
   random record pairs (key orders included); DL-05: hostile patches and entries refused, no prototype is touched.
+
+##### `app/js/sync/sync-delta.js`
+
+Moved here by restructure step 4 (start-up weight: the room the step's comment fixes in start-up files needed), unchanged.
+
+```
+/* Trellis delta sync, the device side (CONTRACT.md "Delta sync"; the server: server/src/delta.js, POST /v1/delta). Loaded
+ * after crdt.js; a classic script and a CommonJS module (app/test/sync-delta-client.test.js drives it against the server).
+ *
+ * One run (TrellisDeltaSync.create(env).sync()):
+ *   1. Checks that a delta exchange can describe what changed here: clocks on (crdt.js), no device meta "deltaSnap" (a
+ *      write the op log could not describe), every op-log entry the server has not acknowledged still in the log (its
+ *      sequence numbers follow on from the acknowledged one; device meta "oplogTrunc" names dropped entries), every entry in
+ *      the delta format, a log epoch from the server. Otherwise: the snapshot exchange (env.snapshot(seq)), whose answer
+ *      names the epoch and vector to continue from.
+ *   2. Pushes the unacknowledged entries (at most CHUNK per request), the records whose chain of patches is broken here or
+ *      that the server asked for (need) whole, and the settings keys changed since they were acknowledged, with this
+ *      device's vector; applies what comes back in log order through Store.applyRemote (origin "remote": nothing is logged
+ *      or uploaded again): lib/sync-delta.js incoming() per op (planApply's rule), the records the server merged otherwise
+ *      (merged), settings keys (planApply's rule: a key changed here since is left for the next push), the records asked for
+ *      (want: a patch for a version this device does not hold). A merge result the server does not have yet, or a record an
+ *      interceptor changed on apply, is pushed whole in the next round.
+ *   3. Acknowledges: the server's vector is kept, the op log is compacted up to the acknowledged sequence number.
+ *   4. When nothing is left to push or fetch, compares a digest of every record with the server's (lib/sync-delta.js
+ *      digest): a mismatch means divergence, and the snapshot exchange follows.
+ * Fallbacks to the snapshot exchange: the server's answer {fallback: "epoch" | "truncated" | "gap" | "stale"}, a digest
+ * mismatch, an older server without the endpoint (404: remembered for an hour), a request the server refuses as malformed or
+ * too large (400 / 413), an encrypted sync space (409: the snapshot path asks for the passphrase), the checks of step 1.
+ * After a snapshot exchange the vector is the one its answer names (PUT /v1/data?delta=<node>:<seq>), the op log is
+ * acknowledged up to seq, and the settings keys it carried are acknowledged.
+ *
+ * Encrypted (env.codec on, CONTRACT.md "Encrypted relay"): sealed batches (envelope v3) through the server's relay instead:
+ * whole records, checked per node for replay, gaps, tampering, forks and withheld batches; a new sealed snapshot is read
+ * once; compaction and fallbacks run the encrypted snapshot exchange (env.encSnapshot: sync.js runEncSnapshot).
+ *
+ * State: device meta "deltaSync" {[key]: {epoch, vector, set: {key: signature}, full: ["coll/id"], unsupported?: ms}} per
+ * server (key = provider and address); device meta "deltaNodeKey" {node, key}: this device's node key (red team R6-01), a
+ * random secret sent with every delta request (`key`) and snapshot exchange (`?dk=`: TrellisDeltaSync.nodeKey), which the
+ * server binds to the node id on first use, so no one else can push or acknowledge as this device.
+ *
+ * Per workspace (shared spaces, CONTRACT.md "Shared spaces"; js/spaces/spaces.js): create({ws: <space workspace id>, …}) runs one
+ * engine for that space only. Its op-log entries are those carrying `ws` (crdt.js), its records those whose workspaceId
+ * is ws (or env.keep), and its device meta (deltaSync, deltaNodeKey, deltaSnap, oplogSeq, oplogTrunc and the settings
+ * bookkeeping) lives under "ws:<id>:<key>", so a space's vector, node key, sequence and acknowledgements never mix with the
+ * personal library's or another space's. Without ws the engine is the personal one: it sees only entries without `ws` and
+ * compacts only those, and env.keep(coll, id) (sync.js: not a space record) narrows the records it digests and pushes.
+ *
+ *   TrellisDeltaSync.create({store, oplog, meta, node, key, request(body) → {json, bytes}, snapshot(seq) → {delta} | null,
+ *     settings() → the synced settings, skip() → [keys not synced here], enabled() → bool, now?, ws?, keep?, holdAck?() → bool})
+ *     → {sync() → Promise<result>, localDigest(), state()}
+ *   result: {mode: "delta" | "snapshot", fallback?, rounds, pushed, applied, sent, received, digest?} */
+```
+
+#### HTTP sync banner
+
+*From the old contract, "Wave-6 data fixes (wave6-data.js, prefix w6d)":*
+
+- HTTP sync banner on the main views, dismissed per destination origin in device meta `w6dHttpHidden`.
+
+#### Sync server API tokens, previews and blobs
+
+*From the old contract, "Wave 9 pages collection, sync-server tokens / previews / Unsplash, PDF export (wave9-pages.js, prefix w9p)":*
+
+- **API tokens** (Settings → Sync → API tokens): `/v1/api-tokens` on the user's Trellis Sync server (`W6D.syncServer()`), scopes read / write /
+  capture, optional project ids, expiry (7/30/90/365 days or never). Server rules: server/README.md.
+
+#### Live push (server events) and the merge base
+
+*From the old contract, "Wave 10 data (wave10-data.js, prefix w10d; server/src/w10-data.js)":*
+
+- Sync (js/sync/sync.js): `planApply(state, merged, {base})` — `base` = the snapshot the sync uploaded; records created or edited and
+  settings changed while the sync was in flight are kept / merged again instead of deleted or put back (`applySnapshot(merged, base)`).
+  `syncNow()` called during a run whose snapshot misses newer local changes returns one shared follow-up run (`_syncInFlight` covers it).
+- Sync server push: `GET /v1/events` (SSE: `hello`, `changed {by, at, enc}`, `presence`), `POST/GET /v1/presence`. The app's
+  self-hosted client sends `X-Trellis-Device` on every request; an upload that changes no data sends no `changed`.
+- API `window.W10D`: `remCfg`, `dateOnlyTimes(t)`, `server()`, `blobHandles(a)`, `uploadPending()`, `download(a, force)`,
+  `loadDownloaded()`, `push` (state "off" | "connecting" | "live" | "polling", nudges, syncs, presence), `connect`, `disconnect`,
+  `pushTick`, `onEvent`, `parseStream`, `publishPresence`. Tests: test/wave10-data.smoke.js (W10D-01, 04–07), test/wave10-data.test.js,
+  server/test/wave10-data.test.js.
+
+#### Live upload
+
+*From the old contract, "Wave 11 performance at scale (wave11-perf.js, prefix w11p)":*
+
+- **Sync**: server `mergeSnapshots` compares records without building sorted JSON (`sameStable`) and answers `upToDate: true` when its
+  merged copy equals the upload; the clients (js/sync/server-on-web.js, sync-selfhosted.js, platform.js) then skip downloading the snapshot.
+  js/sync/sync.js memoises each record's JSON during one merge.
+- **Upload at once while live** (TickTick #123): with the wave-10 live channel connected (`W10D.push.state === "live"`), local writes
+  (Store change events, not those with origin `remote` (`applySnapshot`) or `sync`) start a sync 1.5 s after the last one; at least
+  1.5 s (or 2× the last sync's duration) between uploads; tracked-time saves from the timer wait up to 60 s; a sync started by anything
+  else carries pending edits. Per device off switch: Settings → Sync → Live upload (js/sync/live-upload-switch.js) or `W11P.setLiveUpload(false)` (device meta `w11pLiveUpload: false`). State:
+  `W11P.upload` {pending, runs, edits, lastMs, lastWhy}.
+
+*From the old contract, "Wave 12 hardening + platform (js/sync/live-upload-switch.js, prefix w12c)":*
+
+- **Live upload switch**: Settings → Sync → "Live upload" (`W12C.liveUpload()`, `W12C.setLiveUpload(on)`).
+
+#### Dropbox
+
+*From the old contract, "Wave 13 C: calendar feeds, page titles, Outlook Tasks CSV, Dropbox, offline speech (prefix w13c)":*
+
+- **Dropbox (225).** Layout: `/<app folder>/Trellis Sync/trellis-sync-<device>.json` (unchanged) and
+  `/<app folder>/Trellis Sync/attachments/<attachment id>` (ids must match `[A-Za-z0-9_-]{1,128}`). The provider's sync is
+  `W13CM.dbxSync` (GX.DropboxTransport through a fetch that waits out 429 Retry-After, at most 60 s, twice; a 409 on a write
+  creates the folder and retries once; a 401 refreshes the token once, then "Dropbox sign-in expired or was revoked;
+  reconnect"). After the device files: this device's large files (`local: "idb"`) without `dbx` are uploaded (sealed `TRB1`
+  with sync encryption on, through `W10D.blobBody`; over 150 MB in an upload session of 8 MB parts) and the record gets
+  `blob: <sha256 of the uploaded body>`, `blobEnc` when sealed, `dbx: 1`; files in attachments/ that no task, project or
+  page names and that are over a day old are deleted. Another device downloads a file the first time its task opens
+  (checked and opened with `W10D.blobFile`, kept in IndexedDB; attSrc then serves it). A missing file is an error on that
+  attachment, never on the sync. Test connection: `POST /2/users/get_current_account` on the API host and a download of
+  `Trellis Sync/.trellis-ping` on the content host (409 not_found = reachable), shown separately. First run: after the PKCE
+  redirect, `syncNow("dropbox")`; on success the sync meta gets `provider: "dropbox", auto: true`; on failure the previous
+  provider stays. Disconnect (Sign out) clears the device's tokens and leaves the Dropbox files. Tokens stay in device meta
+  `gxDropbox`. `GXUI.dbxDeps()` hands the lazy module the fetch / auth / account.
+
+*From the old contract, "Round 10 follow-up hooks (js/tasks/drawer.js linkAdd / attA / attOpen / ACT "att-open"; core.js calLong; server/src/email-in.js)":*
+
+- **Dropbox files of another device (225).** js/tasks/attachments-large.js leaves `dbx` files out of its "Large files" note and its link text
+  says the file is in Dropbox (`w13c.dbxAway`); js/sync/dropbox-files.js dbxDrawer shows that line when the file is neither here nor
+  downloading; js/tasks/attachments-server.js `blobHandles` excludes `dbx` files and never fetches them from the sync server.
+
+*From the old contract, "Wave 13 E: calendar Starts toggle, review contexts, Dropbox revoke, sync-move check, safe links (wave13-e.js W13E; prefix w13e, strings w13e.*)":*
+
+- **Dropbox sign-out revokes (E3, G5).** `ACT["gx-signout"]` (js/integrations/accounts.js) clears the device's tokens first (as
+  before), then for `gxDropbox` calls `W13C.call("dbxRevoke", oldAccount, fetch)` (js/sync/dropbox-files.js): `POST
+  <apiBase>/2/auth/token/revoke` with `Authorization: Bearer <access token>` and no body. An access token that is missing or
+  expires within 60 s, or a 401 answer, is refreshed once with the refresh token (`GX.refreshToken`; the new token is not
+  stored) and the revoke repeated. Any failure (offline, error, refused refresh) shows a notice ("Signed out here. Dropbox could
+  not be reached to revoke access; …"). Files in Dropbox are never touched.
+
+#### Sync move check
+
+*From the old contract, "Wave 13 E: calendar Starts toggle, review contexts, Dropbox revoke, sync-move check, safe links (wave13-e.js W13E; prefix w13e, strings w13e.*)":*
+
+- **Files that can't follow a sync move (E4, G6).** `syncMove(to, go, no)` (js/core/ui-base.js) wraps every destination change:
+  Settings → Sync "Sync with" (`px-sync-provider`, `to = {provider}`), the sync server address (`w5d-srv` url, `to = {server}`,
+  only when an address was set and it changes) and the apps' provider picker and folder picker (js/platform/platform.js `pf-provider`,
+  `folder-pick` with `to = {provider: "folder:<old path>"}`). Without any `local: "idb"` attachment it runs `go()` at once; otherwise
+  `W13E.moveGuard(to)` lists the task / project attachments with `local: "idb"`, not yet `missing`, whose bytes are not in this
+  device's IndexedDB (`W7D.files`) and that the new destination does not hold (Dropbox holds `dbx` files; a server provider holds
+  `blob` files that are not `dbx`; a new server address, a folder, WebDAV, OneDrive and Drive hold none). None → `go()` with no
+  dialog. Else a dialog (task or project name · file name) with Cancel and "Continue without these files": Continue writes
+  `missing: "sync-move", missingAt: <ms>` on those attachment records (kept otherwise as they were) and runs `go()`; Cancel
+  (or Esc / closing the dialog) runs `no()` and leaves the old destination. Nothing is deleted, here or anywhere. The drawer
+  (`DRAWER_SECTIONS`, ui-base.js) shows "<name>: File missing — it was not available when sync moved" for each such record.
+  Older clients keep and sync the two fields and ignore them. Page attachments are not checked.
+
+<a id="feature-tasks"></a>
+
+### 6.3 tasks: Task rows, drawer, quick add and capture, subtasks, reminders, dates, attachments, time tracking, templates
+
+Folder `app/js/tasks` ([code map](../docs/CODEMAP.md#area-tasks)). The task as a unit of work, from capture to completion.
+
+The task as a unit of work: rows and the drawer, quick add and capture, checklists, subtasks, reminders, dates and time zones, attachments, comments, time tracking (Super Productivity parity), templates and the template gallery. The Task record and the Reminder shape are in section 3.
+
+**At a glance** (`node scripts/contract-check.js --glance tasks` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/tasks/reminders.js` (start-up): Trellis reminders: multiple absolute/relative reminders (Vikunja), automatic start/due reminders with per-task mode and repeat-after-due (Mindwtr), digests, in-page … ACT: `al-done`, `al-snooze`, `al-open`, `al-dismiss`, `al-go`. Settings written: `digestFired (not in SYNC_KEYS)`. Strings: `lock.*`.
+- `js/tasks/drawer.js` (start-up): Trellis task detail drawer. ACT: `att-open`, `lp-pick`, `d-link-task`, `d-notes-mode`, `d-clear`, `d-prio`, `d-energy`, `d-ctx`, `d-tag`, `d-color`, `d-cover`, `del-step`, `link-del`, `rec-clear`, `rec-day`, `rem-add`, `rem-custom`, `rem-del`, `rel-add`, `rel-del`, `cmt-del`, `cmt-edit`, `cmt-cancel`, `cmt-save`, `cmt-order`, `d-menu`, `d-dup`, `d-archive`, `d-cancel`, `d-trash`, `d-restore`, `d-skip`, `d-cancel-series`, `d-checklist-reset`, `d-backdate`, `d-backdate-x`, `d-backdate-ok`, `d-to-project`, `copy-ident`, `myday-toggle`, `ai-steps`, `ai-steps-apply`, `del-file`, `act-filter`, `act-all`, `act-open`, `d-sec`, `d-qdate`, `d-copy-title`, `d-copy-details`, `d-copy-link`, `d-done-edit`, `d-done-x`, `d-done-save`. Stored: `layout lookupTitles`. Strings: `drawer.*`, `plx.*`, `w9a.*`. Tests: ui-interact.smoke.js, wave9-ai.smoke.js.
+- `js/tasks/time-tracking.js` (start-up; `SP`): Trellis × Super Productivity. ACT: `sp-idle-choice`, `sp-idle-task`, `sp-idle-ok`, `sp-al-start`, `sp-al-myday`, `sp-al-tomorrow`, `sp-cd-start`, `sp-cd-x`, `sp-brk`, `sp-play`, `sp-dur`, `sp-focus`, `sp-behind`, `sp-dur-save`, `sp-dur-day`, `sp-dur-del`, `sp-dur-add`, `sp-md-addall`, `sp-md-tomorrow`, `sp-fd-tab`, `sp-fd-week`, `sp-fd-time`, `sp-fd-brk`, `sp-fd-met`, `sp-fd-reflect`, `sp-fd-remind`, `form:sp-fd-add`, `sp-fd-move`, `sp-fd-day`, `sp-fd-save`, `sp-wl-tog`, `sp-wl-edit`, `sp-wl-set`, `sp-wl-restore`, `sp-export`, `sp-ex`, `sp-ex-col`, `sp-ex-copy`, `sp-ex-dl`, `sp-c-inc`, `sp-c-dec`, `sp-c-toggle`, `sp-c-del`, `sp-c-note`, `form:sp-c-note`, `sp-c-new`, `sp-c-edit`, `form:sp-c-save`, `sp-b-move`, `sp-b-preset`, `sp-b-new`, `sp-b-edit`, `sp-bp-add`, `sp-bp-del`, `sp-b-save`, `sp-b-del`, `sp-set`. Registers: `ROUTES`, `AFTER ×3`, `NAV_EXTRA ×4`, `DRAWER_SECTIONS`, `ROW_META`, `COMPLETE_HOOKS`, `SWEEP_HOOKS`, `BODY ×3`. Settings written: `boards`, `counters`, `metrics`, `tracking (not in SYNC_KEYS)`, `workDays (not in SYNC_KEYS)`. Strings: `spv.*`. Routes: `finish-day`, `worklog`, `habits`, `boards`, `sp-settings`, `board-<id>`. Tests: ui-sp.smoke.js, ui-sp.test.js, wave9-data.smoke.js.
+- `js/tasks/markdown-notes.js` (start-up): Markdown notes; list density (Ctrl/Cmd+Shift+C). ACT: `px-density`. Settings written: `density`. Strings: `density.*`, `links.*`. Tests: redteam-client2.smoke.js, redteam-client3.smoke.js.
+- `js/tasks/interact.js` (start-up; `W13A`): Trellis interactions: quick-add token suggestions, capture Focus star and destination, task context menu (right-click / long-press), Ctrl/Cmd and Shift multi-select, … ACT: `qa-star`, `qa-dest`, `qa-sec`, `form:cm-newproj`, `cl-pick`, `row-menu`, `w13a.undo`, `w13a.f2`, `w13a.cal`. Registers: `AFTER ×2`, `SETTINGS_SECTIONS`. Settings written: `calendarSystem`. Stored: `layout f2Mode`, `layout undoToasts`. Strings: `common.*`, `drawer.*`, `interact.*`, `qa.*`, `toast.*`, `tpl.*`, `w13a.*`, `w5d.*`. Tests: ui-interact.smoke.js, w13-tasks.smoke.js*.
+- `js/tasks/outline.js` (start-up): Trellis outline & availability extras (cross-tool gaps from docs/BENCH-*.md) ACT: `sub-twist`, `sub-hide-done`, `ol-hold`, `ol-reviewed`, `ol-pause`, `ol-detach`, `ol-set`, `ol-hide-done`, `ol-set-every`. Registers: `ROUTES`, `AFTER ×3`, `NAV_EXTRA`, `ROW_META ×2`, `SETTINGS_SECTIONS`, `COMPLETE_HOOKS`, `BODY`. Settings written: `reviewEvery`, `tagHold`. Stored: `layout hideDoneSub`, `layout subCollapsed`. Strings: `hold.*`, `planned.*`, `repeat.*`, `review.*`, `settings.*`, `sub.*`, `toast.*`. Routes: `review-projects`. Tests: bench-engine.smoke.js.
+- `js/tasks/templates.js` (start-up; `Template`): Trellis templates (Todoist / TickTick / Things / OmniFocus) ACT: `tpl-save-task`, `tpl-save-project`, `form:tpl-save`, `form:tpl-apply`, `tpl-apply`, `tpl-rename`, `form:tpl-rename`, `tpl-del`, `tpl-pick`, `new-project`. Registers: `ROUTES`, `NAV_EXTRA`, `DRAWER_SECTIONS`. Settings written: `templates (not in SYNC_KEYS)`. Strings: `common.*`, `tpl.*`. Routes: `templates`, `project-<id>`. Tests: bench-features.smoke.js, globals.smoke.js*, parse.test.js*, sp-vik.smoke.js*, todo-tt.smoke.js*, wave11-notes.smoke.js*.
+- `js/tasks/cross-tool-extras.js` (start-up): Trellis cross-tool features from the benchmarks (docs/BENCH-CLOSED.md, BENCH-SUPERPROD.md, BENCH-VIKUNJA.md) ACT: `ev-toggle`, `up-range`, `up-range-clear`, `up-days`, `ei-create`, `ei-revoke`, `acc-set`, `acc-tint`, `icon-open`, `icon-set`, `form:icon-set`, `pg-weekly`, `pg-off`, `pg-vacmode`, `pg-vac`, `bl-toggle`, `bl-view`, `def-set`. Registers: `AFTER ×2`, `DRAWER_SECTIONS`, `ROW_META`, `SETTINGS_SECTIONS ×3`. Settings written: `daysOff (not in SYNC_KEYS)`, `listEvents (not in SYNC_KEYS)`, `vacationMode (not in SYNC_KEYS)`, `vacations (not in SYNC_KEYS)`, `weeklyGoal (not in SYNC_KEYS)`. Stored: `layout accent`, `layout listTint`. Strings: `bench.*`, `common.*`. Tests: bench-features.smoke.js.
+- `js/tasks/planning.js` (start-up): Trellis planning extras modelled on Things 3 and OmniFocus 4 (clean-room, from product behaviour. ACT: `pn-when`, `pn-when-date`, `pn-seq`, `up-ghost`, `tb-tag`, `tj-open`, `tj-pick`, `tk-set`, `pn-set`, `form:pj-project`, `pn-avail`, `form:pf-pick`, `pf-open`, `pf-clear`, `pf-project`, `fc-day`. Registers: `ROUTES ×3`, `AFTER ×2`, `NAV_EXTRA ×3`, `DRAWER_SECTIONS`, `ROW_META`, `SETTINGS_SECTIONS`. Patches: `completeProject*`. Settings written: `tagKeys (not in SYNC_KEYS)`. Stored: `layout pfocus`. Strings: `plan.*`. Routes: `anytime`, `inbox`, `forecast`, `outline`. Tests: plan-engine.test.js, things-of.smoke.js.
+- `js/tasks/sp-vikunja-extras.js` (start-up; `spvChecklist`): Trellis ↔ Super Productivity and Vikunja gap closers (docs/benchmarks/FULL-SUPERPROD.md, FULL-VIKUNJA.md) ACT: `spv-pick-cancel`, `spv-qa`, `spv-qa-x`, `form:spv-pk-project`, `form:spv-pk-date`, `form:spv-pk-tags`, `form:spv-pk-est`, `form:spv-pk-rep`, `spv-qa-pick`, `form:kp-subtask`, `spv-rep-skip`, `spv-rep-unskip`, `spv-rep-sep`, `spv-rep-tpl`, `spv-rep-inherit`, `spv-ck`, `spv-ck-all`, `spv-ck-clear`, `form:spv-bm`, `spv-bm-noop`, `spv-kb-mode`, `form:spv-kb-filter`, `spv-skip`, `spv-restore`, `spv-recent-tog`, `spv-notes`, `spv-note-open`, `spv-notes-clear`, `spv-sidehide`, `spv-set`, `spv-set-s`, `spv-set-n`. Registers: `ROUTES`, `AFTER ×7`, `NAV_EXTRA`, `DRAWER_SECTIONS ×3`, `ROW_META ×2`, `SETTINGS_SECTIONS ×3`, `COMPLETE_HOOKS`, `SWEEP_HOOKS`, `BODY`. Settings written: `spvAddTop (not in SYNC_KEYS)`. Stored: `layout spvRecent`, `layout spvRecentHidden`. Strings: `spv.*`. Routes: `recurring`, `project-<id>`. Tests: fixes-data.smoke.js, sp-vik.smoke.js.
+- `js/tasks/todoist-ticktick-extras.js` (start-up; `TTX`): Trellis ↔ Todoist / Microsoft To Do / TickTick gap closers (clean-room. ACT: `tc-nav`, `tt-yday`, `step-promote`, `form:tt-cd-add`, `tt-cd-del`, `form:sp-c-save`, `tt-hcal`, `tt-hmon`, `tt-hday`, `tt-fs-range`, `tt-fnote`, `form:tt-fnote`, `tt-pomo-set`, `tt-pomos`, `tt-resched`, `tt-resched-go`, `form:tt-resched`, `tt-nldate`, `tt-srep`, `tt-set`, `tt-rev`, `tt-print`, `tt-mail`. Registers: `ROUTES ×4`, `AFTER ×3`, `NAV_EXTRA ×5`, `DRAWER_SECTIONS ×3`, `ROW_META`, `SETTINGS_SECTIONS ×2`, `COMPLETE_HOOKS ×2`, `SWEEP_HOOKS`, `BODY ×5`. Patches: `calTitle`, `pomoFinish`, `completeTask`, `renderSide`, `sortTasks`, `listToolbarHTML`, `headKey*`, `dropOnStatus`. Settings written: `autoMyDayLog (not in SYNC_KEYS)`, `countdowns`, `counters`, `metrics`, `pomo (not in SYNC_KEYS)`. Stored: `layout sortRev`. Strings: `tt.*`. Routes: `planned`, `all`, `tomorrow`, `myday`, `countdowns`, `focus-stats`, `focus`. Tests: fixes-data.smoke.js, globals.smoke.js*, todo-tt.smoke.js.
+- `js/tasks/play-button.js` (start-up): Row play button: plain tracking or a Pomodoro focus session (prefix fd). Registers: `SETTINGS_SECTIONS`. Tests: fixes-data.smoke.js.
+- `js/tasks/planned-overdue.js` (start-up): Past planned dates count as overdue (window.isPlannedOverdue. Registers: `ROW_META`. Tests: fixes-data.smoke.js.
+- `js/tasks/attachments.js` (start-up; `fdRecorder`): Audio recordings and dropped files as task attachments (window.fdRecorder. ACT: `fd-record`. Registers: `AFTER`. Patches: `renderDrawer`. Tests: fixes-data.smoke.js, wave5-big.smoke.js*.
+- `js/tasks/delete-confirm-setting.js` (start-up): Confirm before deleting, a Microsoft To Do switch (trashTask wrapper. Registers: `SETTINGS_SECTIONS`. Patches: `trashTask`. Tests: fixes-data.smoke.js.
+- `js/tasks/due-soon.js` (start-up): Due soon threshold: row colour, Forecast, the Due soon view (window.isDueSoon; prefix fd). Registers: `ROUTES`, `AFTER ×2`, `NAV_EXTRA`, `SETTINGS_SECTIONS`, `BODY`. Routes: `duesoon`. Tests: fixes-data.smoke.js.
+- `js/tasks/drag-to-lists.js` (start-up): Drop tasks on Today / Tomorrow / Upcoming / Calendar in the sidebar, or on an Upcoming day. ACT: `fx-up-quick`, `form:fx-up-pick`, `fx-hand-slot`, `fx-hand-drop`. Registers: `AFTER`. Patches: `dropOnStatus`. Tests: fixes-ui.smoke.js.
+- `js/tasks/task-menu.js` (start-up): Task menu: Add task above / below, and the Quick Move picker (prefix fx). ACT: `form:fx-ins`, `fx-qm-pick`. Patches: `taskMenuExtrasHTML`, `runTaskMenuExtra`. Tests: fixes-ui.smoke.js.
+- `js/tasks/row-order.js` (start-up): Drag to reorder rows and Kanban buckets, pin to top, attachment previews. ACT: `pin-task`, `vx-zoom`, `vx-zoom-step`, `vx-pdf`. Registers: `AFTER ×2`, `DRAWER_SECTIONS`. Tests: views-extra.smoke.js.
+- `js/tasks/rich-text-editor.js` (start-up): Rich-text task notes that round-trip to Markdown. ACT: `ux-notes-mode`, `ux-rt`, `form:ux-rt-link`. Patches: `openDrawer`. Tests: ui-extra.smoke.js.
+- `js/tasks/editor-layout.js` (start-up): Task editor layout: side panel, pop-up or in-row; visible fields and order (prefix ux). ACT: `ux-more`, `ux-el-mode`, `ux-el-notes`, `ux-el-show`, `ux-el-move`, `ux-el-reset`. Registers: `SETTINGS_SECTIONS`. Patches: `closeDrawer`, `renderDrawer`. Settings written: `editorLayout`. Tests: ui-extra.smoke.js.
+- `js/tasks/quick-add-tokens.js` (start-up): Quick add: highlighted tokens, click to keep literal, per-token switches (prefix ux). ACT: `ux-qa-hl`, `ux-qa-tok`. Registers: `SETTINGS_SECTIONS`. Patches: `parseQuick`, `submitQuickAdd`, `openCapture`. Settings written: `qaHighlight (not in SYNC_KEYS)`, `qaTokens`. Tests: ui-extra.smoke.js.
+- `js/tasks/time-zones.js` (start-up): Per-task time zone (task.tz) ACT: `w5b-tz`. Registers: `DRAWER_SECTIONS`, `ROW_META`. Patches: `activeReminderTimes`, `calItems`. Strings: `w6d.*`. Tests: wave5-big.smoke.js.
+- `js/tasks/comments.js` (start-up): Task comments: emoji reactions, @mentions of known people, voice notes (W5B.mentionsIn: pure, Node; prefix w5b). ACT: `w5b-react-pick`, `w5b-react`, `w5b-cmt-voice`, `cmt-del`, `w5b-mention`. Patches: `saveTask`. Tests: wave5-big.smoke.js.
+- `js/tasks/rich-notes.js` (start-up; `W5BRich`): Rich notes: Markdown tables and images in the rich editor (window.W5BRich), and list background photos that sync (settings.bgPhotos; pure: W5B, Node; prefix w5b). ACT: `w5b-rt-img`, `w5b-rt-up`, `ux-bg-upload`, `ux-img-del`, `w5b-bg-sync`, `w5b-bg-share`. Registers: `SETTINGS_SECTIONS`. Patches: `notesMarkdownHTML`. Settings written: `bgPhotos`. Stored: `layout w5bBgSync`. Tests: wave12-notes.smoke.js, wave5-big.smoke.js.
+- `js/tasks/pinned-group.js` (start-up; `W5U`): Pinned tasks gather in a Pinned group at the top (w5u. Registers: `AFTER`. Tests: globals.smoke.js*, wave5-ui.smoke.js.
+- `js/tasks/quick-add.js` (start-up): Todoist quick add: #Inbox /Section, "* " uncompletable; Add above / below (w5u). ACT: `w5u-unc`, `form:fx-ins`. Registers: `AFTER`, `DRAWER_SECTIONS`. Patches: `parseQuick`, `fieldsFromParsed`, `completeTask`.
+- `js/tasks/suggested-days.js` (start-up): Suggested days by load in the task details (w5u) ACT: `w5u-sugg`. Registers: `DRAWER_SECTIONS`.
+- `js/tasks/quick-add-bar.js` (start-up): Add-task bar: due date, reminder, repeat for the next task (w5u). ACT: `w5u-qa-pop`, `w5u-qa-set-due`, `w5u-qa-due-in`, `w5u-qa-set-rem`, `w5u-qa-rem-in`, `w5u-qa-set-rep`, `w5u-qa-clear`. Registers: `AFTER`. Patches: `submitQuickAdd`.
+- `js/tasks/confirm-delete.js` (start-up): To Do key preset turns on Confirm before deleting once (w5u) Settings written: `confirmDelete (not in SYNC_KEYS)`, `w5uMsDelOffered (not in SYNC_KEYS)`.
+- `js/tasks/super-productivity-extras.js` (start-up): Rebindable task keys, break message and sound, completion pitch, project completion (w5u) ACT: `w5u-brk-sound`, `w5u-pc-open`, `pj-complete`, `w5u-sum-undo`. Registers: `AFTER`. Patches: `renderAlerts`, `spSettingsHTML`, `chime`. Settings written: `sp (not in SYNC_KEYS)`.
+- `js/tasks/habits-and-focus.js` (start-up): Habit archive, focus records by hand, monthly lunar repeat, ambient sounds (w5u) ACT: `w5u-habit-archive`, `w5u-habit-unarchive`, `w5u-habit-showarch`, `w5u-frec-add`, `w5u-frec-edit`, `w5u-frec-del`, `form:w5u-frec`, `tt-srep`. Registers: `AFTER ×2`, `COMPLETE_HOOKS`, `BODY`. Patches: `renderDrawer`. Settings written: `counters`, `metrics`.
+- `js/tasks/things-extras.js` (start-up): Things: Magic Plus, When typing, keys, Convert to project; wave5 Settings sections (w5u). ACT: `magic-plus`, `form:w5u-hd-ins`, `w5u-when-nl`, `d-to-project`, `w5u-set`, `w5u-set-sel`. Registers: `AFTER`, `SETTINGS_SECTIONS ×2`.
+- `js/tasks/tracking-switch.js` (start-up; `W5D`): Time tracking switch and focus sessions with tracking (W5D. ACT: `w5d-set`. Registers: `SETTINGS_SECTIONS`. Stored: `localStorage w5d-`. Tests: globals.smoke.js*, integrations-extra.smoke.js*, ui-flows.smoke.js*, wave5-data.smoke.js, wave6-data.smoke.js*.
+- `js/tasks/email-reminders.js` (start-up): E-mail reminders and digest through the sync server (W5D. ACT: `w5d-mail-load`, `w5d-mail-test`, `w5d-mail-digest`, `form:w5d-mail`. Registers: `SETTINGS_SECTIONS`. Tests: wave5-data.smoke.js.
+- `js/tasks/checklist-drag.js` (start-up; `W6U`): Checklist steps reorder by drag and keys (w6u. ACT: `w6u-step-move`. Patches: `renderDrawer`. Tests: globals.smoke.js*, wave6-ui.smoke.js.
+- `js/tasks/task-names.js` (start-up): Markdown in task names, with its Settings section (w6u) ACT: `w6u-link`. Registers: `SETTINGS_SECTIONS`. Patches: `rowHTML`. Tests: wave6-ui.smoke.js.
+- `js/tasks/badge-due-soon.js` (start-up): Due-soon window for the app badge (badgeIsDueSoon. ACT: `w6u-bsoon`. Settings written: `badgeSoonDays (not in SYNC_KEYS)`. Tests: wave6-ui.smoke.js.
+- `js/tasks/tracking-extras.js` (start-up): Break reminder pictures (w6u) ACT: `w6u-brk-img`, `w6u-brk-del`, `w6u-brk-add`. Patches: `renderAlerts`, `spSettingsHTML`. Settings written: `sp (not in SYNC_KEYS)`. Tests: wave6-ui.smoke.js.
+- `js/tasks/notes-preview.js` (start-up): Notes preview: pipe tables, attachment images (w6u). Patches: `notesMarkdownHTML`. Tests: wave6-ui.smoke.js.
+- `js/tasks/task-names-in-views.js` (start-up): Markdown task names in calendar, Gantt, Plan. Registers: `AFTER`. Patches: `sysNotify`. Tests: wave7-ui.smoke.js.
+- `js/tasks/break-message.js` (start-up): Break message: ${duration} = time worked since the last break (w7u). Patches: `renderAlerts`, `spSettingsHTML`, `spBreakAlertFx`. Tests: wave7-ui.smoke.js.
+- `js/tasks/checklist.js` (start-up; `W9U`): Checklist item menu and keys. ACT: `w7u-step-menu`, `w7u-step-do`. Patches: `renderDrawer`, `closeDrawer`, `openDrawer`. Tests: globals.smoke.js*, wave7-ui.smoke.js, wave9-ui.smoke.js.
+- `js/tasks/template-gallery.js` (start-up): Template gallery: bundled project templates (W7U.galleryTemplates; w7u). ACT: `w7u-gallery`, `w7u-gal-use`, `form:w7u-gal`, `w7u-gal-copy`, `new-project`, `tpl-pick`. Settings written: `templates (not in SYNC_KEYS)`. Tests: wave7-ui.smoke.js.
+- `js/tasks/starred-top.js` (start-up): Starred tasks to the top of lists, a setting (w7u) ACT: `w7u-set`. Registers: `SETTINGS_SECTIONS`. Patches: `nestedRowsHTML`. Tests: wave7-ui.smoke.js.
+- `js/tasks/tracking-presence.js` (start-up): Time tracking presence across devices. ACT: `w7d-pres-here`, `w7d-pres-stop`. Registers: `AFTER`. Patches: `spStart`. Settings written: `trackPresence`. Tests: wave7-data.smoke.js.
+- `js/tasks/attachments-large.js` (start-up): Large attachments kept in this device's file store (window.attSrc / localAttach. ACT: `w7d-att-cap`. Registers: `DRAWER_SECTIONS`, `SETTINGS_SECTIONS`, `SWEEP_HOOKS`. Patches: `attSrc`, `localAttach`. Strings: `w13c.*`. Tests: wave12-notes.smoke.js, wave7-data.smoke.js.
+- `js/tasks/duplicate-done.js` (start-up): A Duplicate button on completed rows (W7D. ACT: `w7d-dup`. Registers: `AFTER`. Tests: wave7-data.smoke.js.
+- `js/tasks/select-mode.js` (start-up): A visible Select button for multi-select. ACT: `w9u-select`, `w9u-sel-all`, `bulk-clear`, `open`. Registers: `AFTER`. Patches: `go`, `renderBulkBar`. Tests: wave9-ui.smoke.js.
+- `js/tasks/quick-add-paste.js` (start-up): Quick add: pasting several lines offers "Add N tasks", one per line (W9U.pasteLines; prefix w9u). ACT: `w9u-paste`. Tests: wave9-ui.smoke.js.
+- `js/tasks/default-times.js` (start-up): Default times for due, defer and planned dates (W9D. ACT: `w9d-time`. Patches: `updateTask`, `fieldsFromParsed`. Tests: wave9-data.smoke.js.
+- `js/tasks/repeat-modes.js` (start-up): Repeat modes: keep a done copy, add on each date, or after completion (W9D; prefix w9d). ACT: `w9d-rmode`. Registers: `DRAWER_SECTIONS`, `COMPLETE_HOOKS`, `SWEEP_HOOKS`. Patches: `completeTask`. Tests: wave9-data.smoke.js.
+- `js/tasks/tracking-presence-sooner.js` (start-up): Tracking presence published sooner. Patches: `spStart`, `spStop`. Tests: wave9-data.smoke.js.
+- `js/tasks/multi-select.js` (start-up): Multi-select: changing lists clears the selection; Export selected as CSV saves a file (prefix w10u). ACT: `bulk-export`. Registers: `AFTER`. Patches: `go`. Tests: wave10-ui.smoke.js.
+- `js/tasks/inline-paste.js` (start-up): Pasting several lines into an inline new-task field offers "Add N tasks", like the quick-add box. ACT: `w10u-paste`. Tests: wave10-ui.smoke.js.
+- `js/tasks/date-only-reminders.js` (start-up; `W10D`): Date-only reminders at a chosen time (W10D. ACT: `w10d-rem`. Registers: `SETTINGS_SECTIONS`. Patches: `activeReminderTimes`. Settings written: `w10dDateRem (not in SYNC_KEYS)`. Tests: globals.smoke.js*, perf-w11p.smoke.js*, redteam-crypto2.smoke.js*, wave10-data.smoke.js, wave10-data.test.js*, wave11-sec.smoke.js*, wave12-core.smoke.js*.
+- `js/tasks/attachments-server.js` (start-up): Large attachments through the sync server's blob store (W10D.blob*. ACT: `w10d-blob-get`. Registers: `DRAWER_SECTIONS`. Patches: `attSrc`, `localAttach`. Tests: redteam-crypto2.test.js, wave10-data.smoke.js.
+- `js/tasks/template-gallery-categories.js` (start-up): Template gallery: 45 templates in 11 categories with search, filters and a preview (W10A; prefix w10a, w7u). ACT: `w10a-gal-cat`, `w7u-gallery`, `w10a-gal-prev`, `w7u-gal-use`, `form:w7u-gal`, `w7u-gal-copy`. Settings written: `templates (not in SYNC_KEYS)`. Strings: `w7u.*`. Tests: wave10-ai.smoke.js.
+- `js/tasks/link-titles.js` (start-up; `W13C`): A captured web address gets a link and its page's title. ACT: `w13c`. Registers: `AFTER`, `DRAWER_SECTIONS`, `SETTINGS_SECTIONS`, `Store.on`, `SETTINGS_CATEGORY_OF: w13c-look`. Stored: `layout lookupTitles`, `layout sttLocalReady`, `layout sttProvider`, `layout w13cRetry`. Tests: w13-cal.smoke.js, w13-import.test.js*, w13-wave-e.smoke.js*.
+- `js/tasks/inline-rename.js` (lazy, loaded by `js/tasks/interact.js`): Round 10 wave A (prefix w13a, strings w13a.*), loaded on first use by W13A (js/tasks/interact.js): - rename(id): in-place rename of a list row (task menu "Rename", F2 … ACT: `w13a-font-pick`. Registers: `AFTER`. Stored: `layout afaFontName`. Strings: `tpl.*`. Tests: w13-tasks.smoke.js.
+- `js/tasks/link-titles-fetch.js` (lazy, loaded by `js/tasks/link-titles.js`): Page titles for captured web addresses. Stored: `layout lookupTitles`, `layout w13cRetry`.
+- `js/tasks/template-gallery-data.js` (lazy, loaded by `js/tasks/template-gallery-categories.js`): Template gallery data of js/tasks/template-gallery-categories.js §3 (FULL-TODOIST 147)
+
+**See also:** [Task](#task), [Recurrence rule](#recurrence-rule) and [Reminder](#reminder) (section 3); [Appearance, editor layout and keyboard](#appearance-editor-layout-and-keyboard) (settings: editor layout, quick-add tokens); [Safe links](#safe-links) (security: drawer links and attachments).
+
+#### Planning views
+
+*From the old contract, "Planning views (js/tasks/planning.js)":*
+
+Routes `anytime` (Things Anytime: Engine.isAnytime), `forecast` (14-day strip + Past due, counts of due/planned/defer/repeats/events),
+`outline` (areas → projects → sections → action groups → actions, Engine.availabilityFilter). Hooks used by ui-base.js:
+`eveningList()` (Today), `upcomingRepeats(ts, from, to, upDay)` (Upcoming ghost rows, Recur.occurrences), `focusScoped(list)`.
+
+#### Time zones
+
+*From the old contract, "Wave 5 (wave5-big.js, prefix w5b)":*
+
+**Data fields**
+```
+task.tz: IANA zone | absent        // Todoist fixed time zone; absent = floating (times follow settings.timeZone / the device).
+                                   // Stored strings stay wall-clock values in task.tz; activeReminderTimes, calItems and the row chip
+                                   // convert to the app zone (W5B.convertWall). Filters / list grouping still read the stored wall time.
+```
+
+*From the old contract, "Wave-6 data fixes (wave6-data.js, prefix w6d)":*
+
+- `task.tz` also applies to a timed `planned` date (Todoist date): Time zone section, row chip, calendar and reminders.
+
+#### Comments
+
+*From the old contract, "Wave 5 (wave5-big.js, prefix w5b)":*
+
+```
+comment.reactions: {emoji: ["you"]}, comment.mentions: string[] (people / assignee names), comment.voice: attachment id
+attachment.commentVoice: true       // the recording of a comment voice note (removed with the comment)
+```
+
+#### Time tracking
+
+*From the old contract, "Wave 5 (wave5-big.js, prefix w5b)":*
+
+```
+task.wlSent: {"YYYY-MM-DD": seconds}  // worklog already uploaded to the linked issue (from task.tsd)
+task.tsdAt: epoch ms                // the moment up to which task.tsd / timeSpent count time (set on every change of tracked time;
+                                   // tracking does not bump updatedAt). Sync merges tsd + timeSpent + tsdAt from the copy with the
+                                   // newer tsdAt, whichever copy wins the rest of the record (js/sync/sync.js withTime, SP-X06).
+```
+
+*From the old contract, "Wave 6 UI (wave6-ui.js, prefix w6u)":*
+
+New settings (synced with the rest of `S.settings`):
+```
+settings.sp.breakImgs: false        // no picture on the break card (default: a bundled SVG illustration, or one of sp.breakPics)
+settings.sp.breakPics: [{id, name, data}]   // ≤ 4 own break pictures, JPEG data URLs ≤ 480 px
+```
+
+*From the old contract, "Wave 9 data (wave9-data.js, prefix w9d)":*
+
+```
+settings.keepTrackingOnDone: bool  // completing the tracked task keeps the timer running (js/tasks/time-tracking.js)
+```
+
+#### Rich notes and list background photos
+
+*From the old contract, "Wave 5 (wave5-big.js, prefix w5b)":*
+
+```
+settings.bgPhotos: [{id, name, type, size, data (JPEG data URL ≤ 400 KB), addedAt, updatedAt}]  // SYNC_KEYS: ≤ 6 photos, 1.6 MB
+```
+Notes Markdown: pipe tables (`| a | b |` + `| --- | --- |`) and images `![alt](attachment:<attachment id>)` (or `https://`) round-trip
+through the rich editor (js/tasks/rich-text-editor.js mdToHtml / htmlToMd use `W5B.splitTables` / `W5B.tableToMd`); the Markdown preview
+resolves `attachment:` images to the task's file.
+
+*From the old contract, "Wave 6 UI (wave6-ui.js, prefix w6u)":*
+
+- `notesMarkdownHTML` is wrapped (outermost): pipe tables (`W5B.splitTables`) and `![alt](attachment:id | https://…)` images become
+  placeholders before the existing marked/DOMPurify (or fallback) path and are replaced afterwards by HTML built with `esc()` /
+  `mdInline` here; image sources must be `data:image/…;base64`, `blob:` or `https:`, otherwise the alt text shows.
+- Rich editor: pasted Markdown pipe tables convert (js/tasks/rich-text-editor.js paste test); the image picker's upload keeps the cursor as a
+  child-index path (`snapRange` / `restoreRange` in js/tasks/rich-notes.js) across the drawer re-render.
+
+#### Markdown task names
+
+*From the old contract, "Wave 6 UI (wave6-ui.js, prefix w6u)":*
+
+New settings (synced with the rest of `S.settings`):
+```
+settings.mdTitles: false            // task names show raw Markdown in rows (default: rendered — **bold**, *italic*, `code`, ~~strike~~, [link](https://…))
+```
+
+- `rowHTML` is wrapped: the title text is replaced by inline Markdown (`mdInline`, escapes first) only when it contains markup;
+  links carry `data-act="w6u-link"` (open in a new tab, the row doesn't open). Inputs (drawer title) keep the raw text.
+
+#### Due soon
+
+*From the old contract, "Wave 6 UI (wave6-ui.js, prefix w6u)":*
+
+New settings (synced with the rest of `S.settings`):
+```
+settings.badgeSoonDays: 0..14|null  // due-soon window for the "Overdue and due soon" app badge; null = settings.dueSoonDays (window.badgeIsDueSoon)
+```
+
+#### Checklist
+
+*From the old contract, "Wave 6 UI (wave6-ui.js, prefix w6u)":*
+
+- Checklist steps get a `.w6u-grip` (drag; ↑/↓ when focused) and `data-w6u-sid`; any vertical pointer drag from a step onto another
+  reorders (`W6U.moveStep(taskId, stepId, index)`); Alt+↑/↓ in a step's text field also moves it.
+
+#### Quick add
+
+*From the old contract, "Wave 6 UI (wave6-ui.js, prefix w6u)":*
+
+- `SMART_NAV_ALL` / `SMART_NAV_DEFAULT` gain `"summary"`. Below 520 px the quick-add destination picker moves to the second line
+  and a placeholder wider than the input becomes `w6u.qaShort` (full text as the tooltip).
+
+*From the old contract, "Wave-6 data fixes (wave6-data.js, prefix w6d)":*
+
+- Todoist quick-add style: bare mon/wed/sat/sun are dates at the end of the text or before a time; before another word they
+  stay words (js/core/parse.js, `C.after`).
+
+#### Karma
+
+*From the old contract, "Wave-6 data fixes (wave6-data.js, prefix w6d)":*
+
+- Karma penalty (`karmaPenalty`) counts passed `planned` dates (no `due`) when past planned dates count as overdue.
+
+#### Repeat modes
+
+*From the old contract, "Wave 9 data (wave9-data.js, prefix w9d)":*
+
+```
+recurrence.mode: absent | "copy" | "byDate" | "inPlace"   // Engine.complete: byDate → no successor on completion (the sweep adds each
+                                   // instance on its date, done or not; strict only); inPlace → Engine.advanceInPlace: the same task stays
+                                   // open with its dates / reminders / checklist moved to the next occurrence (lastDoneAt, doneCount)
+```
+
+#### Default times
+
+*From the old contract, "Wave 9 data (wave9-data.js, prefix w9d)":*
+
+```
+settings.defaultStartTime / defaultPlannedTime: "HH:MM" | null   // with defaultDueTime: a date-only value set by the user (updateTask
+                                   // without opts.by, typed quick-add start / planned) gets the field's default time
+```
+
+#### Date-only reminders
+
+*From the old contract, "Wave 10 data (wave10-data.js, prefix w10d; server/src/w10-data.js)":*
+
+```
+settings.w10dDateRem: {time: "HH:MM", start: bool, due: bool} | null   // date-only start / due dates remind at `time` on their
+                                   // day (activeReminderTimes keys "start-day" / "due-day"); the dates stay date-only; today and later
+```
+
+#### Large attachments
+
+*From the old contract, "Wave 10 data (wave10-data.js, prefix w10d; server/src/w10-data.js)":*
+
+```
+attachment.blob: sha256 hex        // a large (local:"idb") file is also in the sync server's blob store
+                                   // (PUT/GET /v1/attachments/blobs/<sha256>); other devices download it on demand into IndexedDB
+attachment.blobEnc: {v: 1, salt}   // set when the blob was sealed under sync encryption (red team CRY-R2-04): `blob` is then the
+                                   // SHA-256 of the sealed body (TrellisSync.sealBlob / openBlob, key from the sync key of `salt`)
+```
+
+#### Link titles
+
+*From the old contract, "Wave 13 C: calendar feeds, page titles, Outlook Tasks CSV, Dropbox, offline speech (prefix w13c)":*
+
+- **Page titles (N1).** A task created here (origin local; not imported: no `importBatch` / `importId` / `ext`) whose title is
+  exactly one http(s) address gets `links: [{id, title: url, url}]`; with the per-device switch on (`lpGet("lookupTitles")
+  !== false`, Settings → Quick add → Web addresses) the page title replaces the task title and that link's label, only if
+  both still read the address. Title: `og:title`, then `twitter:title`, then `<title>` (W10A.ogFrom), whitespace collapsed,
+  200 characters. Fetch path: TrellisPlatform.http (apps, W10A.appPreview), else the sync server's
+  `GET /v1/link-preview?url=` (404: previews off, fall back), else a direct `fetch` (credentials omitted, no referrer,
+  5 s, 512 KB, HTML only, the final URL re-checked); none in the claude.ai artifact or the sandbox. `W10A.hostOk` refuses
+  loopback, private, link-local and .local hosts before any request. A failed lookup is retried once at the next start
+  (`lpGet("w13cRetry")`, at most 50 ids). `W13C.lookupLabel(url)` → Promise of the title or null (for the editor's links).
+
+#### Inline rename, Shift+Enter and the task menu (W13A)
+
+*From the old contract, "Round 10 clean-room wave A (core.js fmtDateCal, js/tasks/interact.js W13A, js/tasks/inline-rename.js W13AX; prefix w13a, strings w13a.*)":*
+
+- **Rename in the row**: task menu "Rename" (one task) and, per device `lpGet("f2Mode")` = `"row"` (default in the Mindwtr look) or
+  `"ed"` (default otherwise: the editor's title, as before), the Rename key (F2). `input.w13a-rename` replaces `.row-title`;
+  Enter / blur save the trimmed title through `updateTask` (empty keeps the old one; no quick-add parsing), Esc cancels. Rows
+  without `.row-title` (board cards, table cells) open the editor's title instead.
+- **Shift+Enter** (every preset; Vim `e`, Emacs Ctrl+E): `openTaskEdit(id)` (js/tasks/drawer.js) opens the drawer with the notes as
+  an editor (whatever "Notes open in" says; Rich text stays Rich text) and the caret at the end of the title. The ? sheet lists it.
+- **Task menu** gains Copy notes (only when the notes are not blank; the notes exactly as stored) and Copy details
+  (`taskDetailsText`, the drawer's text).
+API: `W13A = {load(), f2Row(), rename(id), font()}` (startup stub); `W13AX = {rename, font, fill, families()}` (js/tasks/inline-rename.js,
+loaded on first use). Tests: test/w13-tasks.smoke.js (W13A-xx), test/w13-dates.test.js (W13D-xx).
+
+#### Drawer links
+
+*From the old contract, "Round 10 follow-up hooks (js/tasks/drawer.js linkAdd / attA / attOpen / ACT "att-open"; core.js calLong; server/src/email-in.js)":*
+
+- **Editor links (N1).** `#d-linkurl` Enter → `linkAdd(t, text)`: `[Title](url)` and `Title | url` store `{id, title, url}` as typed;
+  a bare http(s) address stores `title: url` and, unless `lpGet("lookupTitles") === false` (then no request and no module load),
+  asks `W13C.lookupLabel(url)`; the answer replaces that link's title only while it still equals the address. Other text keeps the
+  old shape (title = the address without its scheme, 80 characters). New links carry an `id` (lib/crdt-fields.js "id" array).
+
+- Tests: `app/test/w13-hooks.smoke.js` (W13H-01…05), `server/test/w13-mail-charset.test.js` (W13G-00…06). Strings: `w13c.dbxAway`.
+
+<a id="feature-projects"></a>
+
+### 6.4 projects: Projects, areas, sections, tags, perspectives, workspaces, project database views
+
+Folder `app/js/projects` ([code map](../docs/CODEMAP.md#area-projects)). How tasks are organised into containers.
+
+How tasks are organised: projects, areas (nested), sections and headings, tags (meta, order, hold, dropped), saved filters as perspectives, Inbox sections, workspaces and workspace isolation, project views and the AppFlowy-style database views with user-defined properties.
+
+**At a glance** (`node scripts/contract-check.js --glance projects` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/projects/project-pages.js` (start-up; `ProjectUI`): Trellis project & saved-filter pages. ACT: `pjl-status`, `pjl-tag`, `pjl-focus`, `tl-zoom`, `tl-today`, `pj-pop`, `pj-back`, `pj-twist`, `pj-view`, `pj-complete-ask`, `pj-complete`, `pj-cancel`, `pj-reactivate`, `pj-archive`, `pj-unarchive`, `pj-dup`, `pj-focus`, `pj-fav`, `pj-del-ask`, `pj-cols`, `pjl-menu`, `pj-flow`, `pj-sort`, `pj-sec-rename`, `form:pj-sec-name`, `pj-sec-flow`, `pj-sec-move`, `pj-sec-del-ask`, `pj-sec-del`, `pj-sec-add`, `form:pj-sec-add`, `pj-tag-filter`, `form:pj-add-sec`, `pj-b-rename`, `form:pj-b-name`, `form:pj-b-limit`, `pj-b-done`, `pj-b-default`, `pj-b-collapse`, `pj-b-move`, `pj-b-del-ask`, `pj-b-del`, `form:pj-add-card`, `form:pj-add-col`, `pj-tsort`, `pj-tsort-clear`, `pj-tcol`, `form:pj-add-row`, `pj-grange`, `pj-gundated`, `form:pj-add-gantt`, `pj-f-fav`, `pj-f-home`, `pj-f-del`, `pj-views`, `pj-v-title`, `pj-v-filter`, `pj-v-move`, `pj-v-del`, `pj-v-dup`, `form:pj-add-view`, `new-project`, `edit-project`, `pj-area-sel`, `form:pj-project`, `new-area`, `edit-area`, `form:pj-area`, `pj-area-del`, `new-filter`, `edit-filter`, `pj-f-del-m`, `form:pj-filter`. Registers: `ROUTES ×3`, `AFTER ×3`, `NAV_EXTRA`. Settings written: `areas`, `filters`, `homeRoute`. Stored: `layout pjColumns`. Strings: `nav.*`, `plx.*`, `projects.*`, `timeline.*`, `w12u.*`, `w13b.*`, `xo.*`. Routes: `string`, `projects`, `timeline`, `filter-`, `project-<id>`, `filter-<id>`. Tests: appflowy-db.smoke.js*, bugs.smoke.js*, docs-publish.smoke.js*, globals.smoke.js*, office-export.smoke.js*, perf-app.js*, plane-a.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, taskwarrior-b.smoke.js*, ui-interact.smoke.js, ui-project.smoke.js, wave10-ui.smoke.js*, wave12-ui.smoke.js*, wave9-ui.smoke.js*.
+- `js/projects/project-menu.js` (start-up; `STATUS_DROP`): Drops on sidebar status lists. ACT: `mg-tosec-review`, `form:mg-tosec`, `pj-to-section`, `sec-note`, `form:mg-secnote`. Registers: `Store.on`. Tests: mindwtr-gaps.smoke.js.
+- `js/projects/dropped-tags.js` (start-up): OmniFocus dropped tags (window.tagIsDropped / toggleTagDrop. ACT: `tag-drop`. Registers: `AFTER`. Patches: `allTags`, `allContexts`. Settings written: `tagDropped`. Tests: fixes-data.smoke.js.
+- `js/projects/project-completion.js` (start-up): Complete a project when its last action is completed (OmniFocus. ACT: `form:pj-project`. Registers: `SETTINGS_SECTIONS`, `COMPLETE_HOOKS`. Patches: `createProject`, `openModal`. Tests: fixes-data.smoke.js.
+- `js/projects/project-pickers.js` (start-up): The drawer's Project picker offers New project… (FixesUI. Patches: `renderDrawer`. Tests: fixes-ui.smoke.js.
+- `js/projects/heading-actions.js` (start-up): Heading actions: Archive heading, Convert to project (prefix fx). ACT: `pj-sec-archive`, `fx-sec-archive-go`, `pj-sec-to-proj`. Registers: `AFTER`. Tests: fixes-ui.smoke.js, org-extra.smoke.js.
+- `js/projects/project-views.js` (start-up): Project pages: filter bar, calendar layout, note lists (prefix vx). ACT: `vx-pc-nav`, `vx-add-view`, `new-note-list`, `note-list-toggle`, `task-to-note`, `note-to-task`. Registers: `AFTER ×2`, `ROW_META`. Tests: views-extra.smoke.js.
+- `js/projects/workspaces.js` (start-up; `OrgX`): Workspaces: separate projects, areas and tasks; the Store view filter on the open one (window.OrgWs; pure: OrgX; prefix ox). ACT: `ox-ws-switch`, `form:ox-ws-add`, `ox-ws-go`, `ox-ws-rename`, `form:ox-ws-name`, `ox-ws-del`, `ox-move-ws`, `ox-ws-searchall`. Registers: `ROW_META`, `SETTINGS_SECTIONS`, `Store.on`, `Store.intercept ×4`, `Store.snapshotHook ×2`. Patches: `render`, `renderBody`, `applySnapshot`, `openDrawer`. Settings written: `workspaces`. Stored: `layout oxSearchAllWs`, `meta workspace`. Strings: `sp.*`. Tests: globals.smoke.js*, org-extra.smoke.js, org-extra.test.js*, r12.smoke.js, workspaces-scope.smoke.js.
+- `js/projects/tags.js` (start-up): Tags: descriptions, favourites, order, nesting, sidebar, area and inherited tags; the Forecast tag (pure: OrgX; prefix ox). ACT: `ox-tag-fav`, `ox-tag-move`, `ox-tag-details`, `form:ox-tag-details`, `form:pj-area`, `ox-forecast-tag`. Registers: `ROUTES`, `AFTER ×2`, `ROW_META`, `SETTINGS_SECTIONS`, `BODY`. Patches: `renderSide`, `openModal`, `forecastData`. Settings written: `forecastTag`, `tagMeta`, `tagOrder`. Stored: `layout oxSideTags`. Tests: org-extra.smoke.js.
+- `js/projects/perspectives.js` (start-up): Saved perspectives: sidebar order and an availability switch; drag to reorder tags and perspectives (prefix ox). ACT: `ox-persp-move`, `ox-persp-avail`. Registers: `AFTER`. Settings written: `filters`. Tests: org-extra.smoke.js.
+- `js/projects/inbox-sections.js` (start-up): Archived project sections (list and restore) and Inbox sections. ACT: `ox-sec-restore`, `ox-sec-showarch`, `ox-isec-new`, `form:ox-isec-new`, `ox-isec-rename`, `form:ox-isec-name`, `ox-isec-move`, `ox-isec-del`, `ox-isec-archive`, `ox-isec-unarchive`, `ox-isec-add-task`, `form:ox-isec-add-task`, `ox-isec-pick`. Registers: `AFTER`. Settings written: `inboxSections`. Tests: org-extra.smoke.js.
+- `js/projects/project-comments.js` (start-up): Project comments and link bookmarks. ACT: `ox-pcomments`, `form:ox-pcomment`, `ox-pcomment-del`, `ox-bookmarks`, `form:ox-bm-add`, `ox-bm-del`, `ox-bm-move`, `ox-bm-open`. Registers: `AFTER`. Tests: org-extra.smoke.js.
+- `js/projects/activity-log.js` (start-up): Activity log across projects. ACT: `ox-act-kind`, `ox-act-project`, `ox-act-more`. Registers: `ROUTES`, `NAV_EXTRA`, `BODY`. Routes: `activity`. Tests: org-extra.smoke.js.
+- `js/projects/workspace-isolation.js` (start-up; `W5B`): Workspace isolation: a workspace's own sync target, credentials and settings (meta wsConf); window title (W5BUI: merged test hook; W5B: the pure helpers, which each w5b … ACT: `w5b-ws-sync`, `w5b-ws-settings`. Registers: `SETTINGS_SECTIONS ×2`, `Store.on`, `Store.intercept ×3`, `Store.snapshotHook`. Patches: `applySnapshot`, `activeReminderTimes`. Settings written: `areas`. Stored: `meta wsConf`. Tests: globals.smoke.js*, redteam-client.smoke.js*, wave5-big.smoke.js, wave5-big.test.js*, wave6-data.smoke.js*.
+- `js/projects/bookmarks.js` (start-up): Project bookmarks for files and commands, run by the desktop app after a per-device confirmation (W5B.splitCommand. ACT: `w5b-bm-run`, `w5b-bm-confirm`, `form:w5b-bm-add`. Registers: `AFTER`. Tests: wave5-big.smoke.js.
+- `js/projects/single-action-lists.js` (start-up): Single-action lists and the paste URL command (window.trellisUrlAction. ACT: `form:pj-project`. Patches: `openModal`, `nextActionPrompt`, `trellisUrlAction`. Tests: wave5-data.smoke.js.
+- `js/projects/picker-groups.js` (start-up): Project pickers: active first, Someday / Waiting grouped (w6u). Tests: wave6-ui.smoke.js.
+- `js/projects/sections.js` (start-up): Insert a heading from the keyboard (W6U.insertHeading. ACT: `form:w6u-hd`. Patches: `helpModal`. Tests: wave6-ui.smoke.js.
+- `js/projects/sidebar-drag.js` (start-up): Sidebar drag reorders and nests projects. Registers: `AFTER ×2`. Patches: `renderSide`. Tests: wave6-ui.smoke.js.
+- `js/projects/sidebar-nest-hover.js` (start-up): Sidebar nesting needs a short hover (or Alt) ACT: `d-to-project`, `w7u-tp-set`. Registers: `AFTER`. Tests: wave7-ui.smoke.js.
+- `js/projects/database.js` (start-up; `AFDB`): AppFlowy-style database features for projects (package C of docs/benchmarks/FULL-APPFLOWY.md. ACT: `afd-set`, `afd-multi`, `form:afd-addopt`, `afd-range`, `afd-cl-tog`, `afd-cl-del`, `form:afd-cl-add`, `afd-rel-del`, `afd-rel-add`, `afd-file-del`, `form:afd-file-add`, `afd-file-att`, `afd-modal-done`, `afd-pm-open`, `afd-pm-close`, `form:afd-pm-add`, `afd-pm-name`, `afd-pm-icon`, `afd-pm-type`, `afd-pm-more`, `afd-pm-dup`, `afd-pm-del`, `afd-pm-move`, `form:afd-opt-add`, `afd-opt-name`, `afd-opt-color`, `afd-opt-move`, `afd-opt-del`, `afd-fmt`, `afd-rel-target`, `afd-roll`, `afd-pop`, `afd-groupby`, `afd-card-default`, `afd-card-prop`, `afd-card-cover`, `afd-selall`, `afd-noop`, `afd-gtwist`, `afd-calc`, `afd-colmove`, `pj-tcol`, `pj-tsort`, `afd-csv`, `afd-xlsx`, `afd-cell`, `form:afd-kb-add`, `afd-bcolor`, `form:afd-feed-add`, `afd-form-edit`, `afd-form-again`, `afd-form-meta`, `afd-form-field`, `form:afd-form-submit`, `afd-chart`, `afd-chart-sel`, `afd-cal-nav`, `afd-cal-prop`, `afd-cal-weekends`. Registers: `AFTER ×4`, `DRAWER_SECTIONS`. Patches: `kbBucketMenuExtra`. Strings: `afd.*`, `plx.*`, `w12u.*`, `xo.*`. Tests: appflowy-ai.smoke.js*, appflowy-db.smoke.js, globals.smoke.js*, objects.smoke.js*, plane-b.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, taskwarrior-b.smoke.js*, wave9-ai.smoke.js, wave9-ui.smoke.js.
+- `js/projects/database-calendar.js` (start-up): Database calendar view. Registers: `AFTER`. Tests: wave9-ui.smoke.js.
+- `js/projects/project-cover.js` (start-up): Project cover banner (colour, gradient or image, like pages), set from the project's ⋯ menu. ACT: `w9u-cover`, `w9u-cover-set`, `w9u-cover-file`, `w9u-cover-pos`, `w9u-cover-pos-ok`. Registers: `AFTER`. Tests: wave9-ui.smoke.js.
+- `js/projects/nested-areas.js` (start-up): Nested project folders. ACT: `w9d-fold`, `pj-area-del`, `form:pj-area`. Registers: `AFTER`. Patches: `renderSide`, `areaFiltered`. Stored: `layout w9dFold`. Tests: wave9-data.smoke.js.
+- `js/projects/area-page.js` (start-up): Area page ("space": its projects and pages) with Duplicate area, and grid Wrap text per column (prefix w12u). ACT: `w12u-area-page`, `w12u-area-dup`, `w12u-wrap`. Registers: `ROUTES`, `BODY`. Settings written: `areas`. Tests: wave12-ui.smoke.js.
+- `js/projects/project-tools.js` (lazy, loaded by `js/core/ui-base.js`; `W13B`): Wave 13 B (clean-room build from scratchpad SPEC section 2) ACT: `w13b-del`, `w13b-set-del`, `w13b-set-asw`, `w13b-colsel`, `w13b-colmi`, `w13b-asw`, `w13b-asw-cyc`, `w13b-asw-x`, `w13b-est`, `form:w13b-est`, `w13b-rgrp`, `w13b-rview`. Registers: `AFTER`. Settings written: `projectDeleteTasks`. Stored: `layout areaSwitcher`, `layout pjColumns`, `layout rvRecapGroup`. Strings: `bulk.*`, `common.*`, `filters.*`, `ix.*`, `nav.*`, `projects.*`, `w13b.*`. Tests: mindwtr-gaps.smoke.js, ui-project.smoke.js, w13-org.smoke.js.
+
+**See also:** [Project fields](#project-fields) and [Other fields](#other-fields) (section 3); [Project tools (W13B)](#project-tools-w13b) below also holds the weekly review look-back.
+
+#### Workspaces
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
+
+**Workspaces** (Mindwtr "separate libraries"). A workspace is a separate set of projects, areas and tasks.
+```
+task.workspaceId, project.workspaceId, area.workspaceId: string | absent   // absent (or "default") = the default workspace
+settings.workspaces: [{id, name, color, updatedAt}]   // synced (SYNC_KEYS "workspaces"); id "default" = the default
+                                                       // workspace's entry (created with the first extra workspace)
+device meta "workspace" (TrellisStorage.meta): the workspace open on this device (not synced); default "default"
+```
+- One workspace (the default, and every existing library): no record carries `workspaceId` and nothing changes.
+- All workspaces stay in one dataset, so storage backends, sync snapshots, the merge and the server are unchanged (records just
+  carry one more field; the server's REST lists take `?workspace=`). There is no migration: absent = default.
+- In memory every workspace's records live in js/core/store.js's canonical maps (`Store.all(coll)`, `Store.get(coll, id)`);
+  `S.tasks` / `S.projects` / `S.pages` are the Store's **views** of the open workspace (step 1.5; "Store contract"):
+  `Object.values/keys`, `JSON.stringify`, `all()` and every view, count and filter see only the open workspace, while a
+  lookup by id (`S.tasks[id]`, `id in S.tasks`) still finds a record of any workspace (the view's prototype is the
+  canonical map). Storage backends read `Store.state()` and sync reads `Store.snapshot({sync: true})` (js/sync/sync.js
+  `syncLiveState`; the same as `wsFullState()` plus the snapshot hooks, "Store contract"). org-extra sets the view filter (`Store.setView`) to the open workspace
+  while there is more than one, again on a switch and after any settings write or replaced settings object (the workspace
+  list may have changed); the Store keeps the views current on every write (a save, a put of a record whose workspace
+  changed, a delete, a replaced collection). A Store interceptor gives a new task or project saved here the open
+  workspace (or its project's, or its original's for repeats and duplicates), another carries other workspaces' records
+  over when a replaced collection holds only the open workspace's, and one normalises areas before every settings write.
+  `settings.areas` holds **every** workspace's areas (a plain array, no `toJSON`: storage, sync and backups serialise it
+  as it is); `visibleAreas()` (js/core/core.js) is its view, the open workspace's areas (`Store.visible("areas", a)`, the same
+  view filter as records; inside `inAllWorkspaces` every area). Lists, pickers, lookups (`areaById`) and name reuse in
+  imports use `visibleAreas()`; writes assign or push to `S.settings.areas`. A new area without `workspaceId` gets the
+  open workspace before the settings are written; a restored area list holding only the open workspace's areas keeps
+  the other workspaces' areas (a settings replace interceptor).
+- Code that copies a collection with `Object.assign({}, S.tasks)` / spread / `Object.values` / JSON gets the open
+  workspace only; use `Store.records(coll)` / `Store.snapshot()` or `wsFullState()` when every workspace is needed.
+  Helpers (js/core/core.js, falling back to plain `S` without org-extra): `allWorkspacesData()` → `{tasks[], projects[],
+  areas[], settings}` of every workspace; `inAllWorkspaces(fn)` runs `fn` synchronously with every record listed
+  (`Store.withView(null, fn)`, so `all()`, `Object.values` and `visibleAreas()` see everything; renders asked for
+  meanwhile are deferred); `ownRecords(coll)` lists every record of a collection (`S.tasks` & co. map to the canonical
+  map); `keepOtherWorkspaces(name, incoming)` before a restore replaces `S.tasks` / `S.projects` / `S.settings` (call
+  "settings" last).
+- **Whole-dataset operations** (regression tests: test/workspaces-scope.smoke.js WS-S01…S04):
+  - Backups and exports cover **every workspace**: JSON backup, automatic/manual backups (IndexedDB + folder), recovery
+    snapshots, Mindwtr CSV, TaskNotes ZIP, TaskPaper, HTML, Todoist CSV ZIP. Settings → Data → Export formats has a per-device
+    option "Only the open workspace" (localStorage layout key `ioExpWsOnly`) for TaskPaper/HTML/Todoist. Project templates are
+    one project (open workspace). Restoring a full backup (Replace, automatic backup, recovery snapshot) replaces every
+    workspace, deleting records the backup lacks; a backup holding only the open workspace's records (older, or made
+    before workspaces) replaces the open workspace and keeps the others and their workspace entries. Merge uses the full
+    dataset as its base.
+  - Reminders (`checkReminders`, digests, Google Calendar "sync all") and the native schedule handed to Tauri/Capacitor
+    (js/platform/platform.js `upcoming`) cover every workspace. An alert or system notification for another workspace names it;
+    `openDrawer(id)` is wrapped so opening a task of another workspace (alert Open, notification click/"open" action, deep
+    link, search hit) switches to that workspace first (`OrgWs.reveal(id)`). The server ICS feed is unchanged (every workspace).
+  - The lifecycle sweep (auto-archive, trash/retention purge, purged projects) and every `SWEEP_HOOKS` entry (snoozes,
+    cycles, stale automations, missed repeat copies, My Day auto-add, SP roll-over, backup schedule) run inside
+    `inAllWorkspaces`. The archive-retention preview counts every workspace too.
+  - New records: a task with `copiedFrom` (a repeat's next copy, a duplicate) takes its original's workspace, else its
+    project's, else the open one — so completing a repeat from a reminder while another workspace is open keeps the copy
+    where it belongs.
+  - Search page and Ctrl+K palette search the **open workspace** by default; a per-device toggle "Search all workspaces"
+    (layout key `oxSearchAllWs`, on the search page and in the palette footer) widens them; hits from another workspace show
+    its name (row chip / palette hint) and opening one switches.
+  - Import dedupe (io-extra ext ids, Mindwtr CSV import ids, DGT ids, Jira issue links) checks every workspace; imported
+    items, projects and areas land in the open workspace (project/area name reuse stays within the open workspace).
+    Known gap: js/integrations/sources.js source sync (`GX.planSource`) still matches against the open workspace only.
+  - Sync: snapshots, merge, conflicts and apply work on `wsFullState()` (every workspace); the platform fallback snapshot
+    copies `Store.all("tasks")` / `Store.all("projects")`. Unchanged.
+  - Scoped on purpose (the open workspace): every view and count, stats/Progress/analytics built from tasks, the app badge
+    and title counts, the sidebar. Completion counters in `settings.log` are shared settings, so they count every workspace.
+- Shared by all workspaces: contexts, tags (and their details), saved filters, Inbox sections and every setting.
+- `OrgWs.move(kind, id, workspace)` moves a task (with subtasks), a project (with sub-projects and tasks) or an area (with
+  its projects); deleting a workspace moves its records to the default one.
+
+#### Workspace isolation
+
+*From the old contract, "Wave 5 (wave5-big.js, prefix w5b)":*
+
+**Workspace isolation** (Mindwtr 241). Per device, in device meta (never synced):
+```
+meta.wsConf: {[workspaceId]: {sync: "shared"|"own", settings: "shared"|"own", values: {key: value}}}   // absent = shared/shared
+```
+- `sync: "own"` (not offered for the default workspace): js/core/storage.js `meta.get/set/patch/all` redirect the sync keys
+  `TrellisStorage.meta.WS_KEYS` (sync, webdav, syncEnc, syncEncKeys, settingsTrack, settingsTombstones, tombstones, syncGroups,
+  syncHistory, gxDropbox, gxMs, gxAutoSync) to `"ws:<id>:<key>"` while that workspace is open (`meta.wsPrefix()`), so it has its
+  own provider, credentials, encryption, sync history and tombstones. js/platform/platform.js uses `trellis-platform-v1:ws:<id>:` for its
+  config (copied from the shared config with `sync` removed the first time) and prefixes its secrets the same way.
+  Switching to or from an isolated workspace flushes storage and reloads the page (SyncEnc and platform read their config at load).
+- Sync while an isolated workspace is open (`syncLiveState` / `applySnapshot` wrappers): the snapshot holds only that workspace's
+  tasks, projects and areas **without `workspaceId`** (a plain library, so another device can use that target as its main
+  library), plus its preference keys when it has its own settings; incoming records and areas are stamped with the workspace (a js/core/store.js interceptor while the snapshot is applied).
+  Shared settings (contexts, tags, filters, workspaces …) are neither sent nor applied. While a shared workspace is open, the
+  snapshot leaves out every isolated workspace's records and areas, and incoming copies of them are ignored (areas kept).
+  Copies already on the shared target stay there. The desktop sync folder (one per device) is unavailable to isolated workspaces.
+- Reminders: with any isolated workspace, `activeReminderTimes` returns nothing for tasks of isolated workspaces that are not
+  open, and while an isolated workspace is open only its tasks remind (Mindwtr: only the open workspace reminds).
+- `settings: "own"`: the preference keys (`W5BUI.PREF_KEYS`: the gtd / appearance / calendar sync groups plus timeZone,
+  quickAddMode, keyMap, listThemes, editorLayout, qaTokens, weekStartAuto, remindAtStart, remindAtDue) take the workspace's
+  values (`wsConf[id].values`, only keys that differ) while it is open. `S.settings` gets a non-enumerable `toJSON` that
+  restores the shared values, so storage, backups and the shared snapshot keep the shared ones; a shared sync that changes a
+  preference updates the shared value and leaves the workspace's own value on screen.
+- The window title ends with “ — <workspace name>” when there are two or more workspaces (“ — Sandbox” in the sandbox).
+
+#### Project bookmarks
+
+*From the old contract, "Wave 5 (wave5-big.js, prefix w5b)":*
+
+```
+project.bookmarks[]: {id, title, kind: "file"|"command", target}   // besides {id, title, url} links
+```
+
+#### Project pickers and sidebar
+
+*From the old contract, "Wave 6 UI (wave6-ui.js, prefix w6u)":*
+
+- Every `<select>` holding project options (value `id` or `p:id`) is regrouped by a MutationObserver: Someday / Waiting projects go to a
+  trailing `<optgroup class="w6u-parked">`.
+
+- Sidebar project drag: top / bottom 30 % of a project row → reorder among its siblings (`W6U.sideReorder(id, targetId, after)`, takes
+  the target's parent and area); the middle (or Alt held) → js/projects/project-pages.js nests it as before.
+
+#### Headings
+
+*From the old contract, "Wave 6 UI (wave6-ui.js, prefix w6u)":*
+
+- Alt+Shift+N (all presets, not while typing): insert a heading in a project — above the highlighted to-do through Magic Plus's
+  inline form (`W5U.mpInsertAt`), otherwise a dialog adds it at the end. Things' Cmd+Shift+N is browser-reserved.
+
+#### User-defined properties and database views
+
+*From the old contract, "AppFlowy package C: user-defined properties and database views (js/projects/database.js, prefix afd)":*
+
+- `project.fields = [{id, name, type, icon, options:[{id, name, color}], format:{style: plain|thousands|percent|currency, currency, decimals, time},
+  relation:{projectId}, rollup:{rel, target, targetName, fn}}]`; values in `task.cf = {fieldId: value}` (shapes per type in the module header:
+  text/url/person string, number, select option id, multi [option id], date "YYYY-MM-DD[THH:MM]", daterange {start, end}, checkbox true,
+  checklist [{id, text, done}], relation [task id], files [{id, name, url | "att:<attachment id>"}]; created/modified/rollup are computed).
+  Both ride on the project/task records, so they sync, merge (newest record wins), back up and duplicate with them.
+- Global `PROP_TYPES` (typeId → {label, icon, render(task, prop), edit(task, prop, el), parse(str, prop), compare(a, b, prop), text(value, prop),
+  calc: "number"|"check"|"date"|"text", value(task, prop)? (computed), inline? (grid editor kind), group?, options?}); `AFDB.registerType(id, def)`.
+  `AFDB.get/set(task, prop[, value])`, `AFDB.fieldsOf(project)`, `AFDB.openProperties(projectId)`.
+- View settings (project/filter `views[]`): `cols` (built-in keys and `cf:<fieldId>`), `hiddenProps`, `colW {key: px}`, `calcs {key: fn}`, `groupBy`
+  (list, kanban, table), `cardProps`, `cardCover` ("" | "att" | "cf:<id>"), `dateProp`, `hideWeekends` (calendar), `chart {type, by, metric}`,
+  `form {title, desc, fields}`. New view kinds `gallery`, `feed`, `form`, `chart` (pushed into `ProjectUI.KINDS`).
+- js/projects/project-pages.js hooks: `window.PROJECT_VIEW_EXT(R, view, tasks)` → HTML or null (null = built-in renderer), `window.PROJECT_WIDE_KINDS`;
+  `ProjectUI` also exports TCOLS, DEFAULT_COLS, KINDS, cmpBy, manualCmp, popHTML, ctxOf, ownerTasks, realOwner, activeView, cardHTML,
+  kanbanHTML, listViewHTML.
+- Filters: `cf.<Name> <op> <value>` (also `cf."Long name"`), ops = != > >= < <= like, `is [not]`, value `empty`; combine with && / || and other
+  Vikunja-style conditions (`Filter.compile/search/validate` are wrapped; Mindwtr key:value terms can't be mixed in). Plain-word search also matches property text.
+
+#### Nested areas
+
+*From the old contract, "Wave 9 data (wave9-data.js, prefix w9d)":*
+
+```
+area.parentId: area id | absent    // nested project folders (sidebar, Projects page, Area filter includes nested areas)
+```
+
+#### Project tools (W13B)
+
+*From the old contract, "Wave 13 B: projects, areas, review, bulk editing (js/projects/project-tools.js W13B; prefix w13b, strings w13b.*)":*
+
+Clean-room build from the behaviour specs (no Mindwtr code read). js/projects/project-tools.js loads on first use: js/core/ui-base.js keeps
+`W13B` (null until loaded), `w13b()` (load, → Promise<W13B>) and `w13h(fn, …args)` (W13B[fn](…) once loaded, else "" and one
+redraw when it arrives). API: `W13B = {delProject(pid), settingsHTML(), colsHTML(R, view, o), aswHTML(), estBulkHTML(), recapHTML(done)}`.
+- **Deleting a project (row 129).** Every delete entry (project page ⋯, Projects list ⋯ button and right-click, sidebar menu,
+  Delete on a focused sidebar project, History → Completed projects) calls `W13B.delProject(pid)`: a project and sub-projects
+  without live tasks go to Trash at once; otherwise `S.settings.projectDeleteTasks` decides — `"keep"`: `trashProject(pid,
+  false)` (tasks keep their status, `projectId`/`sectionId` cleared, `prevProjectId` = the old project), `"trash"`:
+  `trashProject(pid, true)` (tasks `trashedWith` the project, archived and completed ones too), `"ask"` or unset: a dialog
+  (keep / Trash too / cancel). One change set (one Ctrl+Z step); the notice counts the tasks and has Undo (`restoreProject`).
+  The key is synced (lib/sync-merge.js SYNC_KEYS, optional group `gtd`); old devices ignore it. **Re-attach:** when a project
+  is restored (a local put whose `deletedAt` went from set to empty), js/projects/project-menu.js gives back `projectId` to live tasks
+  with `prevProjectId` = that project and no project now, and drops `prevProjectId` (a later change set).
+- **Columns (row 119).** A project with sections gets a Columns toggle on its List view toolbar; per device:
+  `lpGet("pjColumns")` = `{[projectId]: true}`. Columns = "No section" (shown when it has tasks or while dragging) then the
+  sections in order; cards are the list rows (`.pj-list` / `.pj-sec-list[data-sec]` / `data-drag-task`), so a drop writes
+  `sectionId` and the list's manual order (`order`, `pos[viewId]`) through ui-project's listReorder; header drag and the
+  column ⋯ menu (rename, flow, move left/right, delete) use the section-order storage (`project.sections`). Alt+←/→ moves a
+  focused card; Shift+wheel and the middle button pan; under 600 px one column with a section switcher. No format change.
+- **Area switcher (row 132).** Per device `lpGet("areaSwitcher")` `"buttons"` | `"switcher"`; unset = switcher in the Mindwtr
+  look (`settings.lookFeel === "mindwtr"`), buttons otherwise. The switcher sits at the bottom of the sidebar
+  (`#side > .w13b-asw[data-w13b-asw="side"]`, before `.side-foot`) and in the header under 768 px
+  (`.top > .w13b-asw[data-w13b-asw="top"]`, before `#topTitle`); it reads and writes `S.ui.areaFilter` exactly like the
+  per-area buttons (`"in"` / `"out"`, `"__none"` = No area).
+- **Weekly review look-back (N3).** `W13B.recapHTML(done)` under the counts of the last weekly step (js/review/flows.js rvComplete):
+  the same completed set grouped by project or area (per device `lpGet("rvRecapGroup")` `"project"` | `"area"`), sums of
+  estimates and tracked time, titles open a read-only dialog.
+- **Fill in estimates (N4).** Next / Focus / Board filters (`S.ui.nextFilter.time`, saved Focus filters `filter.time`) take
+  `"none"` = no estimate (besides minutes); the filter language takes `time:none` (also `time=none`). Old devices compare
+  `estimate <= "none"`, which matches nothing: a saved filter with `"none"` shows an empty list there. The bulk bar's Time
+  estimate control (presets 5–240 min, Custom…, Clear) writes `estimate` on every selected task in one change set.
+Tests: test/w13-org.smoke.js (W13B-xx).
+
+<a id="feature-views"></a>
+
+### 6.5 views: Lists and boards over many tasks: Focus, Today / Upcoming boards, planner, filters, reports, history, quick open
+
+Folder `app/js/views` ([code map](../docs/CODEMAP.md#area-views)). Read-mostly surfaces that are not one project.
+
+Read-mostly lists and boards over many tasks: Focus, Today / Upcoming boards, the planner, the filter builder, reports, the logbook and app badge, quick open and the palette's page entries.
+
+**At a glance** (`node scripts/contract-check.js --glance views` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/views/views.js` (start-up): Trellis views: Focus (Mindwtr) + Pomodoro, History, Trash, Progress, Board. ACT: `pomo-toggle`, `pomo-reset`, `pomo-skip`, `pomo-stop`, `pomo-kind`, `pomo-preset`, `pomo-cd-min`, `pomo-link`, `pomo-done`, `pomo-slim`, `pomo-link-sel`, `focus-group`, `focus-range`, `focus-only`, `focus-timer`, `form:ff-save`, `ff-all`, `ff-apply`, `ff-del`, `mark-reviewed`, `review-week`, `hist-tab`, `hist-restore`, `hist-trash`, `proj-reactivate`, `trash-tab`, `trash-selall`, `trash-restore`, `trash-purge`, `trash-prestore`, `trash-ppurge`, `trash-empty`, `board-clear`. Registers: `AFTER ×2`. Settings written: `countdownLast (not in SYNC_KEYS)`, `focusFilters (not in SYNC_KEYS)`, `metrics`, `pomo (not in SYNC_KEYS)`. Stored: `layout focusOnly`, `layout group:focus`, `layout pomoSlim`, `layout sort:focus`, `layout timer`. Strings: `board.*`, `filters.*`, `focus.*`, `pomo.*`, `trash.*`. Tests: ui-sp.smoke.js.
+- `js/views/view-options.js` (start-up): Calendar URL, timeline, row play → Pomodoro, search filters, contexts browser, smaller rows. ACT: `ev-task`, `tl-status`, `sp-play`, `sf-status`, `sf-scope`, `sf-loc`, `sf-inc`, `f-clear`, `cb-pick`, `cb-mode`, `cb-filters`, `cb-clear`, `cb-status`, `cb-proj`, `cb-save`, `form:cb-save`, `cl-add-link`, `edit-project`, `mg-plink-del`, `mg-patt-del`, `mg-patt-add`, `form:mg-newproj`, `bulk-status`, `bulk-project`, `form:mg-bulknew`, `sdsec-proj`, `hist-ptrash`, `set-palette`, `mg-datefmt`, `mg-schedtime`, `getting-started`, `rv-share-card`, `d-to-project`, `form:mg-toproj`, `export-tasknotes`, `twist`. Registers: `ROUTES`, `AFTER ×5`, `SETTINGS_SECTIONS ×3`, `SETTINGS_CATEGORY_OF: tasknotes`. Patches: `uploadFiles`, `notesMarkdownHTML`, `renderBulkBar`, `parseQuick`. Settings written: `areas`, `dateFormat`, `defaultScheduleTime (not in SYNC_KEYS)`, `filters`. Stored: `layout expanded`, `layout palette`. Routes: `history`. Tests: mindwtr-gaps.smoke.js.
+- `js/views/planner.js` (start-up; `VX`): Day-column cards, Filters popover, Today / Upcoming boards, Planner (VX. ACT: `vx-f-assignee`, `vx-save-view`, `vx-layout`, `vx-pl-nav`, `vx-pl-n`. Registers: `ROUTES`, `AFTER ×2`, `NAV_EXTRA ×2`, `BODY`. Settings written: `boards`. Stored: `layout vxLayout:`, `layout vxPlN`. Routes: `today`, `upcoming`, `planner`, `project-<id>`. Tests: views-extra.smoke.js.
+- `js/views/boards.js` (start-up): Boards: more panel rules, list layout, keyboard (prefix vx). ACT: `vx-prule`, `vx-b-layout`. Registers: `BODY`. Tests: views-extra.smoke.js.
+- `js/views/reports.js` (start-up): Metrics charts, Summary report, celebration, worklog export. ACT: `vx-sum`, `vx-sum-copy`, `vx-sum-share`, `vx-sum-dl`, `vx-share-summary`, `vx-wl-export`, `vx-celebrate-set`, `sp-fd-save`. Registers: `ROUTES`, `AFTER ×2`, `BODY`. Settings written: `vxCelebrate (not in SYNC_KEYS)`. Routes: `summary`. Tests: views-extra.smoke.js.
+- `js/views/focus-page.js` (start-up): Focus page notes and sounds, time tracking switch, Domina mode. ACT: `vx-snd`, `vx-snd-play`, `vx-fnotes`, `vx-set`, `vx-domina`. Registers: `AFTER`, `SETTINGS_SECTIONS`. Settings written: `dominaMode (not in SYNC_KEYS)`, `vxSound (not in SYNC_KEYS)`. Tests: views-extra.smoke.js.
+- `js/views/filter-builder.js` (start-up): Point-and-click builder in the saved filter dialog. Tests: views-extra.smoke.js.
+- `js/views/logbook-and-badge.js` (start-up): Logbook timing and the app icon badge. ACT: `vx-logbook-now`, `vx-set-sel`. Registers: `AFTER ×2`, `SETTINGS_SECTIONS ×2`, `COMPLETE_HOOKS`. Stored: `trellis-vx-linger-v1`. Strings: `w5d.*`. Tests: views-extra.smoke.js.
+- `js/views/karma-and-filter-colors.js` (start-up): Karma penalty for overdue tasks, filter colours and favourites. ACT: `w5d-filter-color`, `w5d-filter-fav`. Registers: `ROUTES`, `AFTER`, `NAV_EXTRA`, `BODY`. Patches: `renderSide`. Routes: `filters`. Tests: wave5-data.smoke.js.
+- `js/views/quick-open.js` (start-up): Quick Open: projects, tags, perspectives (openQuickOpen); Summary smart list (w6u). ACT: `w6u-qo-go`, `w6u-qo`. Strings: `nav.*`, `plan.*`, `vx.*`. Tests: wave6-ui.smoke.js.
+- `js/views/quick-open-recent.js` (start-up): Quick Open: recent places first on an empty query (w7u). Registers: `AFTER`. Stored: `trellis-w7u-recent-v1`. Tests: wave7-ui.smoke.js.
+- `js/views/palette-pages.js` (start-up): Command palette: ↑ ↓ / Enter reach the Pages group; Quick Open lists pages (window.qoExtraItems; prefix w9u). Tests: wave9-ui.smoke.js.
+
+#### Quick Open
+
+*From the old contract, "Wave 6 UI (wave6-ui.js, prefix w6u)":*
+
+- Ctrl/Cmd+O: Quick Open (`openQuickOpen()`), projects, tags (`tag-<name>` routes) and perspectives (saved filters, built-in
+  perspective routes) only. Ctrl/Cmd+K stays the command palette.
+
+#### Assigned to me
+
+*From the old contract, "Wave 9 data (wave9-data.js, prefix w9d)":*
+
+```
+settings.myName: string|null       // "Assigned to me" (route assigned) also lists tasks whose assignee is this name
+```
+
+<a id="feature-calendar"></a>
+
+### 6.6 calendar: Calendar surface, holidays, lunar dates, external calendars, subscriptions, two-way sync
+
+Folder `app/js/calendar` ([code map](../docs/CODEMAP.md#area-calendar)). Time-based views and calendar data in and out.
+
+The calendar surface, public holidays and own days off, Chinese lunisolar dates and festivals, week numbers, calendar systems, subscribed calendar feeds (ICS) and their visibility, external calendars and two-way sync.
+
+**At a glance** (`node scripts/contract-check.js --glance calendar` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/calendar/calendar.js` (start-up): Trellis calendar: Month / Week / Day / Schedule planning surface with time blocking, deadline markers, a "Plan next actions" panel and future-recurrence previews. … ACT: `tc-plan-more`, `tc-mode`, `tc-day`, `tc-nav`, `tc-days`, `tc-done`, `tc-starts`, `tc-panel`, `tc-sched`, `tc-flow`, `tc-pin`. Registers: `ROUTES`, `AFTER`. Stored: `layout calStarts`, `localStorage trellis-tc-days`. Strings: `w12u.*`. Routes: `calendar`. Tests: ui-calendar.smoke.js, ui-sp.smoke.js, w13-wave-e.smoke.js.
+- `js/calendar/subscriptions.js` (start-up): Calendar subscriptions by iCal URL or .ics file. ACT: `form:vx-ics-add`, `vx-ics-refresh`, `vx-ics-del`, `vx-ics-file`. Registers: `SETTINGS_SECTIONS`. Patches: `TRELLIS_CALENDAR_OVERLAYS`. Settings written: `vxIcs (not in SYNC_KEYS)`. Stored: `trellis-vx-ics-v1`. Strings: `w13c.*`. Tests: views-extra.smoke.js.
+- `js/calendar/holiday-repeats.js` (start-up): Public holidays, holiday-aware workday repeats. ACT: `ox-hol-country`, `form:ox-hol-add`, `ox-hol-del`, `ox-skip-hol`. Registers: `DRAWER_SECTIONS`, `SETTINGS_SECTIONS`, `COMPLETE_HOOKS`. Settings written: `holidayCountry`, `holidayDates`. Tests: org-extra.smoke.js.
+- `js/calendar/two-way-sync.js` (start-up): Two-way calendar sync with Google or Outlook. ACT: `gx-cal-on`, `gx-cal-provider`, `gx-cal-id`, `gx-cal-inbox`, `gx-cal-import`, `gx-cal-auto`, `gx-cal-proj`, `gx-cal-sync`. Patches: `saveTask`, `pxNormEvents`. Settings written: `gxCal (not in SYNC_KEYS)`. Strings: `w5d.*`. Tests: integrations-extra.smoke.js, wave9-data.smoke.js.
+- `js/calendar/external-calendars.js` (start-up): External calendars: categories, colours, areas, project link, event → task (prefix gx). ACT: `gx-cal-toggle`, `gx-feed-color`, `gx-feed-auto`, `gx-cat-color`, `gx-cat-show`, `gx-feed-area`, `gx-plink-pick`, `gx-plink-set`, `gx-plink-clear`, `ev-task`. Registers: `AFTER ×3`. Patches: `listCalEvents`, `pxAllEvents`, `calCapHTML`, `eventToTask`. Settings written: `gxFeeds (not in SYNC_KEYS)`. Stored: `trellis-gx-hidden-cal-v1`. Tests: integrations-extra.smoke.js, wave9-data.smoke.js.
+- `js/calendar/bookmark-hash.js` (start-up): A freshly opened calendar bookmark keeps its own hash. Registers: `AFTER`. Patches: `headKey*`. Tests: wave5-data.smoke.js.
+- `js/calendar/holidays.js` (start-up): Calendar holidays and lunar dates, with their Settings section (w6u) ACT: `w6u-set`. Registers: `AFTER`, `SETTINGS_SECTIONS`. Tests: wave6-ui.smoke.js.
+- `js/calendar/ics-fetch.js` (start-up): Calendar feeds whose hosts block CORS. Tests: wave6-data.smoke.js.
+- `js/calendar/week-numbers.js` (start-up; `W7U`): Calendar week numbers. ACT: `w7u-wk`. Registers: `AFTER`, `SETTINGS_SECTIONS`. Settings written: `calWeekNumbers (not in SYNC_KEYS)`. Tests: globals.smoke.js*, wave6-ui.smoke.js*, wave7-ui.smoke.js.
+- `js/calendar/lunar.js` (start-up; `W7Lunar`): Chinese lunisolar calendar from an embedded table (TickTick lunar dates. Tests: globals.smoke.js*, todo-tt.smoke.js*, wave7-data.smoke.js, wave7-lunar.test.js.
+- `js/calendar/lunar-festivals.js` (start-up): Lunar festivals and solar terms for the calendar (window.w7dLunarOf. Tests: wave7-data.smoke.js.
+- `js/calendar/subscription-visibility.js` (start-up): Show or hide one subscribed calendar in Today and Upcoming (W9D. ACT: `w9d-cal-show`. Patches: `calEventsTodayHTML`, `calEventsDayHTML`, `listCalEvents`. Settings written: `w9dCalHide (not in SYNC_KEYS)`. Tests: wave9-data.smoke.js.
+- `lib/ics-expand.js` (lazy, loaded by `js/calendar/subscriptions.js`; `TrellisIcsExpand`): Trellis calendar feeds. Tests: w13-cal.smoke.js, w13-ics.test.js.
+
+**See also:** [Date and time representation](#date-and-time-representation) (section 3); [Native shells: server and desktop features (W13D)](#native-shells-server-and-desktop-features-w13d) (platform: the device calendar).
+
+#### Holidays and lunar dates
+
+*From the old contract, "Wave 6 UI (wave6-ui.js, prefix w6u)":*
+
+New settings (synced with the rest of `S.settings`):
+```
+settings.calHolidays: false         // hide public holidays in calendar views (default shown; names from OrgX.COUNTRIES rules + settings.holidayDates)
+settings.calLunar: true             // show Chinese lunisolar dates (Intl "zh-u-ca-chinese") in calendar views (default off)
+```
+
+#### Calendar subscriptions and feeds
+
+*From the old contract, "Wave-6 data fixes (wave6-data.js, prefix w6d)":*
+
+- `window.icsFetchText(url, feed)`: browser fetch → Tauri `fetch_ics` → the user's sync server `GET /v1/fetch-ics`
+  (`W6D.icsVia[feedId]` = "browser" | "desktop" | "server"). js/calendar/subscriptions.js uses it for iCal subscriptions.
+
+*From the old contract, "Wave 9 data (wave9-data.js, prefix w9d)":*
+
+```
+settings.w9dCalHide: {feedId: true}   // subscribed calendars left out of Today / Upcoming (still in Calendar)
+```
+
+*From the old contract, "Wave 13 C: calendar feeds, page titles, Outlook Tasks CSV, Dropbox, offline speech (prefix w13c)":*
+
+Files: js/tasks/link-titles.js (start-up, small: `W13C`; was wave13-cal.js), the lazy modules merged into `W13CM` (was wave13-cal-more.js, loaded on first use: js/tasks/link-titles-fetch.js, js/io/outlook-tasks.js, js/sync/dropbox-files.js, js/ai/stt-offline.js), js/ai/stt-local.js
+(`TrellisSttLocal`, on first use), lib/ics-expand.js (`TrellisIcsExpand`, on first use; also `module.exports`). Strings `w13c.*`.
+Tests: test/w13-ics.test.js (W13I-xx), test/w13-import.test.js (W13M-xx), test/w13-cal.smoke.js (W13C-xx).
+Start-up weight: wave C adds one script line and pays it back by loading the feed expander and the template gallery data
+(js/tasks/template-gallery-data.js, called through `W10A.setGallery`) on first use.
+
+- **Calendar feeds (N2).** `VX.parseICS(text)` → master events (array) with `.overrides` `{uid: [event]}` and `.warnings`
+  (`"rrule"` per unreadable rule); `VX.expandICS(events, lo, hi, source, feedId, overrides?)` → the same instance shape as
+  before. Both come from lib/ics-expand.js once loaded (`VX.icsReady()` loads it; before that they return `[]` and the
+  calendar redraws when it arrives; `VX.addFeedText` keeps the text until then). Rules: DAILY / WEEKLY / MONTHLY / YEARLY,
+  INTERVAL, COUNT (counted from DTSTART, which is always instance 1), UNTIL, BYDAY (ordinals in MONTHLY / YEARLY; within
+  the month when BYMONTH is set), BYMONTHDAY (negative from the end), BYMONTH, BYSETPOS, WKST (default Monday); EXDATE on
+  date and time for timed events; RDATE; RECURRENCE-ID overrides (move, retitle, `STATUS:CANCELLED` removes), wherever the
+  original and the replacement fall relative to the window. Other FREQs and BYHOUR / BYMINUTE / BYSECOND / BYWEEKNO /
+  BYYEARDAY count as unreadable: DTSTART only, and the feed shows "N repeat rules could not be read". TZID values keep their
+  wall-clock time. All-day DTEND is exclusive. Bounds: 5,000 instances per event per call, 20,000 loop steps per event
+  (a rule without COUNT jumps straight to the window). VALARM and other parts inside a VEVENT are skipped.
+  Cache `localStorage["trellis-vx-ics-v1"][feedId] = {v: 2, fetchedAt, events, overrides, warn, error}`; an entry without
+  `v: 2` is fetched again at the next refresh (per device).
+
+*From the old contract, "Wave 13 E: calendar Starts toggle, review contexts, Dropbox revoke, sync-move check, safe links (wave13-e.js W13E; prefix w13e, strings w13e.*)":*
+
+- **Calendar "Starts" (E1, G2).** A chip beside "Completed" (`data-act="tc-starts"`, `aria-pressed`). Per device:
+  `lpGet("calStarts") === false` is off (unset is on; never synced). Off: `calItems` pushes no date-only `start` items (also not
+  for future repeats), so month, week, day, agenda (schedule) and the year view show due dates, planned days, timed blocks (a
+  timed start stays a block) and calendar feeds only; a task whose start and due share a day shows once, for its due.
+
+#### Calendar systems
+
+*From the old contract, "Round 10 clean-room wave A (core.js fmtDateCal, js/tasks/interact.js W13A, js/tasks/inline-rename.js W13AX; prefix w13a, strings w13a.*)":*
+
+- **Calendar system** (Settings → General, beside Date format): `S.settings.calendarSystem`, an Intl calendar id (`persian`,
+  `islamic-umalqura`, `islamic-civil`, `hebrew`, `buddhist`, `japanese`, `indian`, `chinese`; unset or `gregory` = Gregorian).
+  Synced, settings group **appearance** (lib/sync-merge.js SYNC_KEYS / SYNC_GROUPS); older clients ignore it. Only systems the
+  browser's `Intl.DateTimeFormat` accepts are offered. Display only: `fmtDateCal(ymd, intlOptions?)` (core.js) formats the
+  non-relative branch of `fmtDate` / `fmtWhen` and the calendar's headers (`calLong`, month title = the calendar's months the
+  Gregorian month spans); with Date format dmy / mdy / dmon the preset uses that calendar's day, month and year; `iso` stays
+  Gregorian. Today / Tomorrow / weekday names win as before. Stored dates, typed dates, pickers, CSV / JSON / iCalendar /
+  Markdown exports stay ISO Gregorian.
+
+*From the old contract, "Round 10 follow-up hooks (js/tasks/drawer.js linkAdd / attA / attOpen / ACT "att-open"; core.js calLong; server/src/email-in.js)":*
+
+- **Calendar system (A35).** `calLong(ymd, intlOptions)` (core.js; was js/calendar/calendar.js) = `fmtDateCal(ymd, o)` or the Gregorian
+  `toLocaleDateString(undefined, o)`; used by the calendar headers, Today / Upcoming / Forecast subtitles, My Day's subtitle,
+  "Created" in the editor and the weekly review's "Since". `fmtExact` (hover titles) uses `fmtDateCal` (with a Date format: the
+  Gregorian weekday + the preset on that calendar's numbers; ISO stays Gregorian). Group by completion: months of that calendar
+  (key from the month's first day). Gregorian output unchanged.
+
+<a id="feature-review"></a>
+
+### 6.7 review: GTD flows: Clarify, Weekly / Daily Review, Mind Sweep, next-action prompts (and the Settings modal frame in flows.js)
+
+Folder `app/js/review` ([code map](../docs/CODEMAP.md#area-review)). The guided GTD processes.
+
+The guided GTD flows: Clarify, Weekly / Daily Review (with the optional Contexts step), Mind Sweep, the next-action prompt, and the Settings modal frame in js/review/flows.js.
+
+**At a glance** (`node scripts/contract-check.js --glance review` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/review/flows.js` (start-up): Trellis UI flows: Clarify (process inbox), next-action prompt, Weekly / Daily Review, Mind Sweep, Paste list, Settings (incl. backup + importers), People, Contexts & … ACT: `fl-change`, `form:fl`, `tab-slot`, `nav-hide`, `about-update`, `fl`, `process`, `mindsweep`, `braindump`, `settings`, `examples`. Registers: `ROUTES ×3`, `BODY`. Settings written: `areas`, `contexts`, `lastDailyReview (not in SYNC_KEYS)`, `lastReview (not in SYNC_KEYS)`, `people`, `pomo (not in SYNC_KEYS)`, `quickAddModeChosen (not in SYNC_KEYS)`, `reviewNotes (not in SYNC_KEYS)`, `reviewState (not in SYNC_KEYS)`, `tagColors`, `trashDaysSet (not in SYNC_KEYS)`. Stored: `layout navHidden`, `layout tabSlot`, `layout theme`, `meta tombstones`. Strings: `diag.*`, `nav.*`, `plx.*`, `pomo.*`, `review.*`, `settings.*`, `shell.*`, `w11x.*`, `w13e.*`. Routes: `review`, `daily`, `review-home`, `object`, `people`, `contexts`. Tests: appflowy-ai.smoke.js, ui-flows.smoke.js, w13-wave-e.smoke.js, wave9-ai.smoke.js.
+- `js/review/reflection-card.js` (start-up): The weekly review's reflection card. ACT: `fx-card-style`, `rv-share-card`. Registers: `AFTER`. Patches: `reflectionCard`. Stored: `layout cardStyle`. Tests: fixes-ui.smoke.js.
+- `js/review/next-action-context.js` (start-up): "What's the next action?" only in context (napInContext) Tests: wave5-ui.smoke.js.
+- `js/review/next-action-fed.js` (start-up; `W6D`): No "What's the next action?" prompt for projects an integration keeps in step (W6D. Patches: `nextActionPrompt`. Stored: `localStorage w6d-`. Tests: globals.smoke.js*, office-export.smoke.js*, wave5-big.smoke.js*, wave6-data.smoke.js.
+- `js/review/contexts-step.js` (lazy, loaded by `js/core/ui-base.js`; `ContextsStep`): Weekly review: the optional Contexts step (ContextsStep, merged into W13E; strings w13e.*). Lazy: js/core/ui-base.js w13eh("ctxStep"). S.settings.reviewContexts adds … ACT: `w13e`. Strings: `afp.*`, `filters.*`, `ix.*`, `nav.*`, `review.*`, `w13e.*`. Tests: codemap.test.js, w13-wave-e.smoke.js.
+
+**See also:** [Settings added by the bench-gap work](#settings-added-by-the-bench-gap-work) (section 3: review interval, `autoCompleteParent`).
+
+#### Next-action prompt
+
+*From the old contract, "Wave-6 data fixes (wave6-data.js, prefix w6d)":*
+
+- `nextActionPrompt` is skipped for projects fed by a live integration (`W6D.fedByIntegration`: task-source project name,
+  `gxCalSync`, calendar `importProjectId`, or any task with `ext.source` / `ext.syncedAt` / `gxCal` / `obsVault` / Jira).
+
+#### Contexts step and Wave 13 E loader
+
+*From the old contract, "Wave 13 E: calendar Starts toggle, review contexts, Dropbox revoke, sync-move check, safe links (wave13-e.js W13E; prefix w13e, strings w13e.*)":*
+
+Clean-room build from the behaviour spec (no Mindwtr code read). js/review/contexts-step.js and js/sync/move-guard.js (was wave13-e.js; both merge into `W13E`) load on first use: js/core/ui-base.js keeps `W13E`
+(null until loaded), `lzJS(name)` (the loader W13B now shares), `w13e(fn, …)` (→ Promise of `W13E[fn](…)`) and `w13eh(fn, …)`
+(its HTML, or "" and one redraw when it arrives). API: `W13E = {ctxStep(), ctxGroups(), moveGuard(to), missingFor(to), W}`.
+
+- **Contexts step (E2, G3).** `S.settings.reviewContexts` (bool, unset = off), synced: lib/sync-merge.js SYNC_KEYS and the
+  optional **gtd** group (so it travels only between devices with that group on; older clients ignore it). Switch: Settings →
+  Focus (beside "Include the Focus step in Daily Review") and the review overview (`review-home`). On: `STEPS.weekly` (js/review/flows.js)
+  inserts step id `contexts` after `waiting` and before `projects` (texts `i7.rv.weekly.contexts.*`; skipped, like other empty
+  steps, when no open next action has a context). Off: the step list is the old array itself. Body `W13E.ctxStep()`: contexts in
+  the Contexts page order (`allContexts()`), each with its open next actions (`status: "next"`, exact context); a context with
+  none is listed (collapsed, 0) only when it is in `S.settings.contexts` and not one of core.js's six seeded defaults. Rows are
+  `rowHTML` (complete, open, ⋯ menu) plus Move to… (`c:<context>` replaces the task's contexts, `p:<project id>` files it into
+  an active project), Someday and Trash (`ACT.w13e`, `data-op`). "Looks good" collapses a context until the review restarts
+  (memory only, keyed by `reviewState.weekly.started`).
+
+- Start-up weight: the module, the dialog and the step body load on first use; the start-up stubs and 12 strings are paid back
+  by moving js/core/store.js's header comment to "Module notes kept out of start-up files" below.
+Tests: test/w13-wave-e.smoke.js (W13E-00…06; the Dropbox fake answers `/2/auth/token/revoke`, like test/w13-cal.smoke.js now).
+
+<a id="feature-notes"></a>
+
+### 6.8 notes: Block editor, document pages, slip box (Zettelkasten), search, citations, docs features, office export
+
+Folder `app/js/notes` ([code map](../docs/CODEMAP.md#area-notes)). Long-form text: the AppFlowy / AFFiNE / Obsidian-style surfaces.
+
+Long-form text: the block editor (`AFE`), document pages and the page tree (`AFP`, the pages collection `W9P`), the slip box (`ZK`), search and citations, note templates and daily notes, the docs features (history, publishing, comments, embeds, views, collections and folders) and office exports.
+
+**At a glance** (`node scripts/contract-check.js --glance notes` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/notes/editor.js` (start-up; `AFE`): Trellis — AppFlowy-style block editor for notes (wave 8, package A). Behaviour modelled on AppFlowy's public documentation and release notes only (AppFlowy is AGPL-3.0: … Registers: `AFTER`. Patches: `renderDrawer`, `notesMarkdownHTML*`, `mdFallback*`. Strings: `afe.*`, `om.*`, `w12u.*`. Tests: appflowy-editor.smoke.js, appflowy-pages.smoke.js, docs-editor.smoke.js, docs-embeds.smoke.js, globals.smoke.js*, r10.smoke.js*, redteam-client3.smoke.js, ui-extra.smoke.js, wave10-ai.smoke.js, wave10-ui.smoke.js, wave11-notes.smoke.js, wave12-ui.smoke.js*, wave9-ui.smoke.js*.
+- `js/notes/pages.js` (start-up; `AppflowyPages`): AppFlowy parity, package B. ACT: `afp-cal`, `afp-new`, `afp-sub`, `afp-fav`, `afp-full`, `afp-lock`, `afp-toc`, `afp-toc-go`, `afp-block-del`, `afp-embed-view`, `afp-restore`, `afp-purge`, `afp-more`, `afp-trash`, `afp-dup`, `afp-move-ws`, `afp-move`, `afp-move-to`, `afp-turn`, `afp-turn-do`, `afp-pick`, `afp-pick-new`, `afp-link`, `afp-view`, `afp-view-own`, `afp-view-add`, `afp-view-new`, `afp-icon`, `afp-icon-set`, `form:afp-icon-own`, `afp-icon-file`, `afp-cover`, `afp-cover-set`, `afp-cover-file`, `afp-cover-pos`, `afp-cover-pos-ok`, `w7d-uns-use`, `afp-go`, `afp-task-page`, `afp-tfav`, `lp-pick`, `afp-open-hit`, `afp-import`, `afp-import-files`, `afp-exp-md`, `afp-exp-zip`, `afp-print`. Registers: `ROUTES`, `AFTER ×2`, `DRAWER_SECTIONS`, `SETTINGS_SECTIONS`, `SWEEP_HOOKS`, `BODY ×3`, `SETTINGS_CATEGORY_OF: afp-io`. Patches: `renderSide`, `notesMarkdownHTML`, `linkTaskPicker`. Stored: `layout oxSearchAllWs`, `meta tombstones`, `meta w7dUnsplash`. Strings: `afp.*`, `xo.*`. Routes: `pages`, `page-`, `afpcover-<id>`. Tests: appflowy-ai.smoke.js, appflowy-pages.smoke.js, docs-io.smoke.js, globals.smoke.js*, restore-pages.smoke.js*, track-sync.smoke.js*, ui-layout.smoke.js, wave11-notes.smoke.js, wave12-notes.smoke.js.
+- `js/notes/editor-tables.js` (start-up; `W9UTable`): Block editor: pop-ups survive a pending save; tables get column widths, row / column drag and simple blocks in cells (window.W9UTable; prefix w9u). Patches: `typingIn`. Tests: wave9-ui.smoke.js.
+- `js/notes/pages-store.js` (start-up; `W9P`): The pages collection: a write-through cache over the Store, per-block merge stamps, migration of the old pages map (W9P; prefix w9p). ACT: `ox-ws-del`. Registers: `SWEEP_HOOKS`, `Store.on`, `Store.snapshotHook`. Settings written: `pages`. Stored: `meta tombstones`. Tests: crdt.test.js*, docs-ai.smoke.js*, docs-comments.smoke.js*, docs-editor.smoke.js*, docs-history.smoke.js*, docs-io.smoke.js*, docs-org.smoke.js*, docs-publish.smoke.js*, edgeless-sync.smoke.js*, edgeless.smoke.js*, globals.smoke.js*, live-edit.smoke.js*, objects.smoke.js*, office-export.smoke.js*, r10.smoke.js*, r2-affine.smoke.js*, r2-anytype.smoke.js*, r2-bugs.smoke.js*, r3-affine.smoke.js*, restore-pages.smoke.js*, spaces-r3.smoke.js*, w13-cal.smoke.js*, wave10-ai.smoke.js*, wave11-notes.smoke.js*, wave11-sec.smoke.js*, wave12-core.smoke.js*, wave12-notes.smoke.js*, wave9-pages.smoke.js, wave9-pages.test.js*, zettel.smoke.js*.
+- `js/notes/link-previews.js` (start-up): Link preview cards fetched through the sync server (W9P. Tests: wave9-pages.smoke.js.
+- `js/notes/mentions.js` (start-up): Mentions: unread state per device, the sidebar count, archive, and a notice when a mention arrives (W9A; prefix w9a, w12u). ACT: `w12u-men-arch`, `w12u-men-unarch`, `w12u-men-archall`, `w9a-men-open`, `w9a-men-all`. Registers: `BODY`. Patches: `headKey*`. Strings: `afa.*`, `w12u.*`. Tests: wave10-data.smoke.js, wave9-ai.smoke.js.
+- `js/notes/zettel.js` (start-up; `ZettelCore`): Trellis Zettelkasten mode. ACT: `zk-new`, `zk-open`, `zk-random`, `zk-add`, `zk-type`, `zk-after`, `zk-branch`, `zk-local`, `zk-ftype`, `zk-sort`, `zk-sort-rev`, `zk-omni`, `zk-more`, `zk-ftag`, `zk-skip`, `zk-proc`, `zk-proc-lit`, `zk-proc-del`, `zk-link-mention`, `zk-g-type`, `zk-g-tag`, `zk-g-color`, `zk-g-depth`, `zk-g-orphans`, `zk-g-arrows`, `zk-g-set`, `zk-g-reset`, `zk-g-setopen`, `zk-g-global`, `zk-g-zoom`, `zk-g-fit`, `zk-split`, `zk-merge`, `zk-merge-do`, `zk-link-note`, `zk-link-do`, `zk-task`, `zk-task-do`, `zk-import`, `zk-import-files`, `zk-export`, `zk-set-on`, `zk-set-ws`, `zk-set-ids`, `zk-set-words`. Registers: `ROUTES ×2`, `AFTER ×4`, `DRAWER_SECTIONS`, `ROW_META`, `SETTINGS_SECTIONS`, `PAL_EXTRA`, `BODY`, `SETTINGS_CATEGORY_OF: zk`. Patches: `renderSide`, `PAL_EXTRA`. Settings written: `zk`. Stored: `meta deviceName`. Strings: `dx.*`, `om.*`, `w12n.*`, `zk.*`. Routes: `zk-graph`, `graph`. Tests: perf-data.js, wave11-notes.smoke.js, wave12-notes.smoke.js, zettel.smoke.js.
+- `js/notes/app-link-previews.js` (start-up): PDF embeds by web address and link preview cards in the desktop and mobile apps (W10A. Tests: wave10-ai.smoke.js.
+- `js/notes/note-text.js` (start-up; `W11NCore`): Pure note text helpers. Tests: globals.smoke.js*, wave11-notes.smoke.js, wave11-notes.test.js, wave12-notes.smoke.js.
+- `js/notes/templates-and-daily.js` (start-up; `W11N`): Note templates ({{date}} … {{cursor}}, a default per note type) and daily notes with their day view (W11N. ACT: `w11n-day`, `w11n-day-new`, `w11n-today`, `w11n-cal`. Registers: `ROUTES`, `BODY`. Strings: `afp.*`, `zk.*`. Tests: globals.smoke.js*, objects.smoke.js*, r2-affine.smoke.js*, r2-anytype.smoke.js*, r3-affine.smoke.js*, wave11-notes.smoke.js, wave11-notes.test.js*, wave11-sec.smoke.js*, wave12-notes.smoke.js.
+- `js/notes/wikilinks.js` (start-up): Wiki links in pages: [[ picker, link chips, heading / block links, live ![[embeds]], aliases (W11N; prefix w11n). ACT: `w11n-go`, `w11n-create`, `w11n-alias-del`. Strings: `nav.*`. Tests: appflowy-pages.smoke.js, wave11-notes.smoke.js, wave11-sec.smoke.js, wave12-notes.smoke.js.
+- `js/notes/templates-and-daily-ui.js` (start-up): Template and daily-note page chrome, template commands (slash, palette, keys), the Today button and Settings (W11N. ACT: `w11n-tpl-def`, `w11n-starters`, `w11n-tpl-add`, `w11n-tpl-use`, `w11n-tpl-open`, `w11n-tpl-make`, `w11n-starters-m`, `w11n-tpl-ins`, `w11n-set-def`, `w11n-set-fmt`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `PAL_EXTRA`, `BODY`, `SETTINGS_CATEGORY_OF: w11n`. Patches: `renderSide`, `PAL_EXTRA`. Tests: wave11-notes.smoke.js, wave12-notes.smoke.js.
+- `js/notes/search-query.js` (start-up; `W11Query`): Search query language, pure. Tests: globals.smoke.js*, wave11-search.smoke.js, wave11-search.test.js, wave12-notes.smoke.js.
+- `js/notes/citations-core.js` (start-up; `W11Bib`): Citations, pure: BibTeX and CSL JSON import, [@key] clusters, author-date and APA formatting (W11Bib; Node tests). Tests: globals.smoke.js*, wave11-search.smoke.js, wave11-search.test.js, wave12-notes.smoke.js, wave12-notes.test.js.
+- `js/notes/search.js` (start-up; `W11S`): App-wide search: the query language over notes, pages and tasks, snippets, the search page, saved searches, syntax help (W11S; prefix w11s). ACT: `w11s-save`, `form:w11s-save`, `w11s-pin`, `w11s-del`, `w11s-run`, `w11s-manage`, `w11s-syntax`. Registers: `ROUTES`, `BODY`. Patches: `compileSearchQuery`, `renderSide`. Settings written: `w11sSaved`. Stored: `layout oxSearchAllWs`. Routes: `w11s-s-`. Tests: globals.smoke.js*, wave11-search.smoke.js, wave12-notes.smoke.js.
+- `js/notes/citations.js` (start-up): Citations in notes: BibTeX / CSL JSON import, literature notes, [@key] chips and references, @ autocomplete, the bibliography page (W11S; prefix w11s). ACT: `zk-import`, `zk-import-files`, `w11s-refs-insert`, `w11s-refs-copy`, `w11s-refs-export`, `w11s-style`, `w11s-cite-pop`, `w11s-lit`, `w11s-bibfile`, `w11s-bibpaste`, `w11s-bibdel`. Registers: `ROUTES`, `AFTER`, `SETTINGS_SECTIONS`, `BODY ×2`. Settings written: `w11sBib`, `w11sStyle`. Strings: `w12n.*`, `xo.*`. Routes: `w11s-bib`. Tests: wave11-search.smoke.js, wave12-notes.smoke.js.
+- `lib/docmodel.js` (start-up; `TrellisDocModel`): Trellis document model for office exports (CONTRACT.md "Office exports") Tests: globals.smoke.js, odf-sanitiser.test.js, odf.test.js, office-export.smoke.js, ooxml.test.js.
+- `lib/odf.js` (start-up; `TrellisOdf`): Trellis OpenDocument writers (CONTRACT.md "Office exports") Tests: globals.smoke.js, odf-sanitiser.test.js, odf.test.js, office-export.smoke.js, ooxml.test.js.
+- `lib/ooxml.js` (start-up; `TrellisOoxml`): Trellis Office Open XML writers (CONTRACT.md "Office exports") Tests: globals.smoke.js, office-export.smoke.js, ooxml.test.js.
+- `js/notes/csl.js` (start-up; `W12Csl`): A small CSL 1.0 processor, pure. Tests: wave12-notes.smoke.js, wave12-notes.test.js.
+- `js/notes/zettel-tools.js` (start-up; `W12N`): Slip-box tools: copy / change note ID, #tag autocomplete, warm-up, note head (source mode, word goal), outline and local graph, footnotes and ```query blocks (W12N; … ACT: `w12n-copy-id`, `w12n-copy-link`, `w12n-edit-id`, `form:w12n-id`, `w12n-goal`, `form:w12n-goal`, `w12n-src`, `w12n-jump`, `w12n-fn`. Registers: `AFTER`. Tests: office-export.smoke.js*, ooxml.test.js*, wave12-notes.smoke.js, wave12-notes.test.js*, zettel.smoke.js*.
+- `js/notes/citation-styles.js` (start-up): Citation styles (CSL files, IEEE and Harvard built in) and export with citations as PDF / DOCX (W12N. ACT: `w12n-csl-file`, `w12n-csl-del`, `w12n-exp-pdf`, `w12n-exp-docx`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: w12n-csl`. Settings written: `w11sStyle`, `w12nCsl (not in SYNC_KEYS)`. Tests: ooxml.test.js, wave12-notes.smoke.js.
+- `js/notes/office-export.js` (start-up; `OfficeExport`): Trellis office exports, UI (CONTRACT.md "Office exports". ACT: `xo-export`, `xo-open-page`, `xo-open-task`, `xo-open-project`, `xo-open-view`, `xo-open-tasks`, `xo-cited-odt`. Stored: `layout ioExpDone`. Strings: `afd.*`, `xo.*`. Tests: globals.smoke.js, office-export.smoke.js.
+- `lib/doc-render.js` (start-up; `TrellisDocRender`): Trellis strict document renderer (docs and sharing wave. Tests: docs-publish.smoke.js.
+- `js/notes/docs-core.js` (start-up; `DocsCore`): Trellis docs and sharing wave. Stored: `meta deviceName`. Strings: `dx.*`.
+- `js/notes/docs-history.js` (start-up; `DocsHistory`): Version history for document pages. ACT: `dxh-open`, `dxh-pick`, `dxh-mode`, `dxh-restore`. Registers: `AFTER`, `AFP.moreItems`, `Store.on`. Stored: `IndexedDB trellis-dochist`. Tests: docs-history.smoke.js.
+- `js/notes/docs-publish.js` (start-up; `DocsPublish`): Publish to the web and standalone HTML. ACT: `dxp-open`, `dxp-mode`, `dxp-publish`, `dxp-update`, `dxp-rotate`, `dxp-unpublish`, `dxp-copy`, `dxp-html`, `dxp-html-page`, `dxp-share-view`, `dxp-load`, `dxp-un-id`, `dxp-pull`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `SWEEP_HOOKS`, `AFP.moreItems`, `Store.on`, `SETTINGS_CATEGORY_OF: dxp-pubs`. Strings: `afp.*`, `dx.*`, `i7.*`, `plx.*`. Tests: docs-publish.smoke.js, r10.smoke.js, r2-bugs.smoke.js*, spaces-r3.smoke.js.
+- `js/notes/docs-comments.js` (start-up; `DocsComments`): Comments on page text. ACT: `dxc-start`, `dxc-toggle`, `dxc-close`, `dxc-tab`, `dxc-go`, `dxc-resolve`, `dxc-edit`, `dxc-save`, `dxc-cancel`, `dxc-cancel-new`, `dxc-del`, `form:dxc-new`, `form:dxc-reply`. Registers: `AFTER`, `Store.on ×2`. Tests: docs-comments.smoke.js.
+- `js/notes/docs-embeds.js` (start-up; `DocsEmbeds`): Embeds, link cards and diagrams. ACT: `dxe-kroki`, `dxe-tool`, `dxe-col`, `dxe-undo`, `dxe-clear`, `dxe-save`, `form:dxe-embed`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `AFE.registerBlock ×2`, `AFE.registerPreview ×4`, `AFE.registerBlockMenu`, `SETTINGS_CATEGORY_OF: dxe-diagrams`. Tests: docs-embeds.smoke.js.
+- `js/notes/docs-editor.js` (start-up; `DocsEditor`): Editor fixes and gaps. ACT: `dxk-pagelink`, `dxk-prop-ins`. Registers: `AFTER ×2`, `AFP.moreItems`, `AFP.pageExtras`, `Store.on`, `AFE.registerBlock`, `AFE.registerKey`, `AFE.registerBlockLink`. Strings: `afd.*`, `afe.*`, `afp.*`. Tests: docs-editor.smoke.js.
+- `js/notes/docs-ai.js` (start-up; `DocsAI`): AI for document pages. ACT: `dxa-copy`, `dxa-ins`, `dxa-deck`, `dxa-deck-md`, `dxa-slides`, `dxa-slides-board`, `dxa-mind`, `dxa-mind-go`, `dxa-open`, `dxa-close`, `dxa-ctx-del`, `dxa-m-ins`, `dxa-m-copy`, `form:dxa-ask`. Registers: `AFTER`, `AFP.moreItems`, `AFE.registerBlockMenu`. Tests: docs-ai.smoke.js.
+- `js/notes/docs-io.js` (start-up; `DocsIO`): Import and export for pages. ACT: `dxi-copymd`. Registers: `AFP.moreItems`. Tests: docs-io.smoke.js.
+- `js/notes/docs-org.js` (start-up; `DocsOrg`): Organisation of documents. ACT: `dxo-tag-add`, `dxo-tag-del`, `dxo-tag-color`, `form:dxo-tag-ren`, `dxo-addtag`, `dxo-save-view`, `form:dxo-save-view`, `dxo-view-apply`, `dxo-view-del`, `dxo-rule`, `dxo-set`, `dxo-view`, `dxo-objview`, `dxo-pick`, `dxo-all`, `dxo-bulk`, `dxo-bulk-coll`, `dxo-bulk-folder`, `dxo-new`, `dxo-rename`, `form:dxo-rename`, `dxo-del`, `dxo-dropm`, `dxo-addm`, `dxo-addm-do`, `dxo-pg-coll`, `dxo-pg-coll-tg`, `form:dxo-pg-newcoll`, `dxo-pg-folder`, `dxo-pg-folder-do`. Registers: `ROUTES`, `AFTER`, `NAV_EXTRA`, `AFP.moreItems`, `BODY ×3`, `Store.on`. Settings written: `docViews (not in SYNC_KEYS)`, `tagColors`. Strings: `common.*`, `drawer.*`, `dx.*`, `filters.*`, `i7.*`, `ix.*`, `zk.*`. Routes: `docs`, `folder-`, `doctag-`, `coll-`. Tests: docs-org.smoke.js, ui-layout.smoke.js.
+- `js/notes/docs-views.js` (start-up; `DocsViews`): Docs views (DocsViews. ACT: `dxr-peek-open`, `dxr-sync`, `dxr-lv-peek`, `dxr-lv`. Registers: `AFTER`. Strings: `afe.*`, `dx.*`, `edg.*`, `i7.*`, `interact.*`, `om.*`.
+- `js/notes/docs-code-blocks.js` (start-up): Docs code blocks: line-number and wrap toggles, Settings → Editor (prefix dxr). ACT: `dxr-code`, `dxr-set`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: dxr-editor`. Strings: `afe.*`, `afp.*`.
+- `js/notes/docs-png-export.js` (start-up): Docs: More → Export as PNG, the page drawn on a canvas at 2× (prefix dxr). ACT: `dxr-png`. Registers: `AFP.moreItems`.
+
+**See also:** [Object model](#object-model) (objects: pages as objects); [Edgeless whiteboards](#edgeless-whiteboards); [Nested arrays and block text](#nested-arrays-and-block-text) (sync: block merge of page bodies); [The same paragraph, live (co-editing)](#the-same-paragraph-live-co-editing) (spaces).
+
+#### Document pages and the page tree
+
+*From the old contract, "AppFlowy package B: document pages and the page tree (js/notes/pages.js, prefix afp)":*
+
+- Since wave 9 pages are a record collection, `S.pages` = `{[id]: page}` (see "Wave 9 pages collection" below); the wave-8
+  `settings.pages` map is migrated into it and stays an empty legacy sync key. Page: `{id, title, body, parentId|null, order, icon ("" | emoji | "img:<data URL>"), cover: null | {kind: "color"|"gradient"|"img"|"url",
+  v, y (0..100), credit?}, full, locked, favorite, workspaceId? (absent = default), createdAt, updatedAt, deletedAt|null, trashedWith?}`.
+- Body = Markdown + tokens: `[[page:<id>|Title]]` (inline mention; alone on a line = page card), `[[view:project|filter:<id>:<viewId|cal>]]`
+  (linked view), `[[toc]]` (outline). Task notes previews render `[[page:…]]` as links (notesMarkdownHTML wrapper).
+- Routes `page-<id>`, `taskpage-<taskId>` (a task as a full page; `task.pageFav` = sidebar favourite), `pages` (index).
+- API `window.AFP` (= `AppflowyPages`): pages(o), get, create(f), update(id, patch), trash/restore/purge, move(id, parentId, index),
+  moveWs, duplicate, segments/joinSegs, backlinks, importMarkdown(files), importNotion(files), pageMd(page), search(q).
+- Page bodies use builder A's `AFE.mount` (slash items Sub-page, Link to page, Linked view, Outline via `AFE.registerSlash`); without it,
+  a small rich editor on `UX.mdToHtml`/`UX.htmlToMd`. Per device: localStorage `afp-recent-v1` (sidebar Recent).
+- (Wave 9 lifted the wave-8 limits: pages follow wave-5 workspace isolation and merge block by block.)
+
+#### Block editor
+
+*From the old contract, "Block editor for notes (js/notes/editor.js, wave 8 package A)":*
+
+- `AFE.mount(el, {value, onChange(md), readOnly, placeholder, label, task?, attach?(file) → Promise<{src, name}>, onReminder?(at, text),
+  blockLink?(blockId) → url, count?: false})` → `{el, getValue(), setValue(md), setReadOnly(bool), focus(), undo(), redo(), destroy()}`.
+  The task drawer's Rich text notes (`#ux-rich`) use the same engine (`data-afe` marks an AFE editor; js/tasks/rich-text-editor.js leaves those alone and its
+  `htmlToMd` delegates to `AFE.htmlToMd`). `AFE.registerSlash({id, label, keywords, icon, run(state)})` adds slash-menu items.
+  Also `AFE.parse(md)` (block list), `AFE.renderHTML(md)` (read-only HTML), `AFE.mdToHtml`, `AFE.htmlToMd(root)`, `AFE.roundTrip(md)`, `AFE.stats(md)`.
+- Value format: plain Markdown that syncs as-is, with Trellis extensions (full list in the module header): `> [!NOTE] 💡` callouts,
+  `<details>`/`<summary>` toggles (`<summary><h2>` = toggle heading), ```` ```lang ```` code (```` ```mermaid ```` diagrams), `$$…$$` / `$…$` math,
+  `<u>`, `==…==`, `<span class="afe-c-<colour>">`, `<mark class="afe-bg-<colour>">`, `![caption|50%|center](src)` images, `:::gallery`,
+  `:::: columns` / `::: column`, `[name](src "file"|"video"|"audio"|"pdf"|"card")`, `[label](url "mention")`, `@date(YYYY-MM-DD)` /
+  `@remind(YYYY-MM-DD HH:MM)` (also writes an `abs` reminder), trailing ` ^blockid`, leading U+200E/U+200F for paragraph direction.
+- `notesMarkdownHTML` is wrapped so previews render the extensions; `mdFallback` (CDN blocked) is the editor's own block renderer.
+  KaTeX 0.16.9 and Mermaid 10.9.1 load lazily from cdnjs; without them math uses a built-in MathML renderer and diagrams show a note.
+
+#### Pages collection
+
+*From the old contract, "Wave 9 pages collection, sync-server tokens / previews / Unsplash, PDF export (wave9-pages.js, prefix w9p)":*
+
+- **Pages are records** like tasks and projects: `S.pages` = `{[id]: page}`. Storage backends implement `putPage(p)` / `deletePage(id, ts)`
+  (localStorage blob key `pages`, IndexedDB store `pages` in schema version 2, claude.ai db collection `data/users/<uid>/ws/pages`; a db that
+  can't open that collection still loads). core.js `persistPage(p, del)`; deletes leave record tombstones (device meta `tombstones`, a WS_KEYS
+  key, so an isolated workspace keeps its own). Snapshots carry `pages: {id: page}` (`TrellisSync.buildSnapshotFrom`, `planApply` →
+  `putPages` / `delPages`, `applySnapshot`); the sync server stores, validates and merges them (vendored sync.js; `GET /v1/pages`).
+- **Workspaces**: `S.pages` is the open workspace's view like `S.tasks` (js/core/store.js, `wsFullState().pages`, `inAllWorkspaces`);
+  js/notes/pages.js and js/notes/pages-store.js work on every workspace's pages (`Store.all("pages")`, filtering by workspace
+  themselves); js/projects/workspace-isolation.js puts only the open isolated workspace's pages (without `workspaceId`) in its snapshot and leaves
+  isolated workspaces' pages out of the shared one. A deleted workspace's pages move to the default workspace.
+- **Saving**: js/notes/pages.js edits page objects in place and calls `W9P.flush()`, which writes every page whose JSON changed since it
+  was stored (removed keys → deletes) and, when a body changed, updates `page.blk = {unitId: ±ms}` with `TrellisSync.stampPageBlocks`.
+  `syncLiveState` flushes first. Code that changes pages directly should call `W9P.flush()` (or `persistPage`).
+- **Block-level merge** (`TrellisSync.pageUnits` / `mergePageBodies` / `pickPage`): a body splits into units (a block with ` ^id` = that id;
+  other blocks — paragraphs, list items, headings, tables, fences, callouts, toggles, columns — = hash of their Markdown + occurrence).
+  Two live copies merge unit by unit (units one side added are kept unless the other side removed them later; ` ^id` blocks edited on both
+  sides take the newer stamp); when both sides rewrote the same block, or neither copy has `blk`, the newest whole page wins.
+- **Migration** (`W9P.migrate`, also lazily from every AFP read): `settings.pages` entries move into `S.pages` keeping id and `updatedAt`,
+  unless the collection has a copy at least as new or a tombstone is newer; then `settings.pages = {}` (its settings tombstones clear the
+  legacy copies on other devices). Idempotent; two devices migrating at once write identical records. Backups carry pages as
+  `settings.pages` (core.js `allWorkspacesData()` adds them, plus `.pages`), so restoring merges them back (newer copy wins); recovery
+  snapshots replace them (`W9P.replacePages`).
+
+#### Link cards and Unsplash
+
+*From the old contract, "Wave 9 pages collection, sync-server tokens / previews / Unsplash, PDF export (wave9-pages.js, prefix w9p)":*
+
+- **Link cards**: with a sync server, `.afe-e-card` links get title / description / site name / https image from `GET /v1/link-preview`
+  (DOM only, the Markdown is unchanged); device cache localStorage `w9p-lp-v1` (7 days, 150 entries).
+- **Unsplash**: without an own key (`w7dUnsplash`), js/settings/list-backgrounds.js searches through `/v1/unsplash/search` when the server reports
+  `{available: true}` (`W9P.unsplashServer()` / `unsplashReady()` / `unsplashPing(dl)`).
+
+#### Slip box (Zettelkasten)
+
+*From the old contract, "Zettelkasten (js/notes/zettel.js, prefix zk)":*
+
+- **Mode**: `settings.zk = {on: bool, ws: {[workspaceId]: bool}, idStyle: "time"|"luhmann", wordLimit: number (default 500)}`, a synced
+  settings key (SYNC_KEYS "zk"). `Zettel.on()` / `ZK.on()`: the open workspace's entry in `ws` wins over `on`. Off (the default): no
+  sidebar section, the `zk*` routes resolve to nothing, pages render unchanged, no palette entries or shortcuts.
+- **Notes are pages** (no new collection): a slip-box note is a record in `S.pages` with a `zk` sub-object, so storage, sync (block
+  merge; whole-page fields such as `zk` follow the newer copy), trash / restore, backups and workspace hiding apply unchanged.
+  ```
+  page.zk = {id: "202611171000" | "1a2",                 // unique note ID (timestamp YYYYMMDDHHmm, next free minute; or Folgezettel)
+             type: "fleeting"|"literature"|"permanent"|"structure",
+             src?: {author, title, year, url, page},     // literature notes (strings)
+             up?: noteId, rel?: "seq"|"branch",          // "New note after this" / "New branch from this" origin
+             tags?: string[],                            // front-matter tags (lower case, no "#"); #tags / #a/b in the body count too
+             aliases?: string[],                         // front-matter aliases (Obsidian): [[Alias]] resolves after IDs and titles
+             seen?: ms, processed?: ms, mergedInto?: noteId}
+  page.zk = {box: true}        // the open workspace's "Slip box" container page; new notes are filed under it (it stays collapsed)
+  task.zkNote = pageId         // task made from a line of a note; its notes start with [[page:<id>|Title]]
+  ```
+- **Links** in note bodies: `[[ID]]`, `[[ID Title]]` (resolved by ID, so renames don't break them), `[[Title]]` (Obsidian style, by
+  title) and the pages' `[[page:<id>|Title]]`. Code spans / fences are skipped. In the editor they show as `.afe-atom.zk-atom` chips
+  that keep their Markdown in `data-md` (a `[[x|alias]]` chip shows the alias). Renaming a note in its title field rewrites
+  `[[Old]]`, `[[Old|alias]]` and `[[Old#heading]]` links in every page (`ZK.renameLinks`, Undo toast). Folgezettel parent: a Luhmann ID's prefix (1a2 → 1a) when that note exists, else `up`
+  (a branch hangs under it, a sequence note beside it). "After" takes the next ID in the sequence, or a branch when it is taken.
+- Routes `zk` (notes: search, type and tag filters), `zk-inbox` (process fleeting notes, counts per type), `zk-graph` (canvas,
+  own Barnes–Hut force layout; local graph via `S.ui.zkG.center` + depth 1–2), `zk-tree`, `zk-review`, `zk-tags`. Session state:
+  `S.ui.zkQ / zkType / zkTag / zkG / zkSkip / zkLit`. The note page (route `page-<id>`) gets the ID, type picker, word count, source
+  fields, tools and a panel (sequence, backlinks with context, unlinked mentions, orphan notice, open tasks) through a wrapper
+  on `BODY["afp-page"]`.
+- API `window.ZK` (= `Zettel`): `core` (pure `ZettelCore`: tsId, seqId, branchId, lhParent, natCmp, parseLinks, hashtags,
+  frontMatter, parseFileName, tagCounts, layout), `on`, `cfg`, `setCfg`, `createNote(f)`, `setZk`, `setType`, `newRelated(pid, rel)`,
+  `addToBox`, `index()`, `backlinks`, `unlinked`, `linkMention`, `orphans`, `noOutgoing`, `unrevisited`, `search(q, {type, tag})`,
+  `randomNote`, `tagTree`, `splitText`, `merge(targetId, srcId)`, `taskLines`, `lineToTask`, `noteTasks`, `importFiles([{name, text}])`,
+  `exportZip()` ("ID Title.md" files with front matter), `noteMd`. Shortcuts (rebindable): Alt+Shift+Z new note, Alt+Shift+R random,
+  Alt+Shift+G graph, Alt+Shift+I process inbox. Tests: test/zettel.smoke.js (ZK-01…ZK-11).
+
+*From the old contract, "Wave 11 search and citations (wave11-search.js, prefix w11s)":*
+
+- js/notes/zettel.js fixes (audit): backlink / unlinked-mention context drops list, quote and task markers and keeps `#tags` (`ctxText`);
+  `[[Title with spaces]]` previews show the title; graph labels are placed most-important first with overlap culling, "…" truncation,
+  clamped inside the canvas, full title for the hovered node (`ZK.perf.labels`).
+
+*From the old contract, "Wave 12 notes / Zettelkasten (wave12-notes.js, prefix w12n; surgical edits in js/notes/zettel.js)":*
+
+- **Slip-box list** (js/notes/zettel.js): `settings.zk.sort` = "" (modified) | "created" | "id" | "title" | "links", `settings.zk.sortRev`
+  (synced with settings.zk). `ZK.sortNotes(list, by, rev)`, `ZK.sortList(hits, get)` (search hits keep best-match order unless a
+  sort was chosen). The list renders 200 rows at a time (`S.ui.zkLim`, "Show more", auto-load on scroll; `ZK.test.noAutoMore`).
+  `window.zkResultsHTML(q, o, api)` now gets `api.lim`, `api.moreHTML`, `api.sort`. **Omnibar**: Enter in `#zk-q` → `ZK.omni(q)`
+  opens the note whose title equals the query (any case) or creates it (`.zk-omni` row offers it).
+- **Note page hooks**: `ZK.headExtra`, `ZK.panelTop`, `ZK.panelEnd` — arrays of `p => html` added to the note head / panel.
+  `ZK.outgoing(pid)` → `{to: pages, missing: names}` (panel section "Outgoing links").
+- **Graph**: `S.ui.zkG` adds `q` (text filter), `orphans`, `size`, `link`, `arrows`, `rep` / `dist` (layout forces, passed to
+  `ZettelCore.layout(n, edges, {rep, dist})` and the worker), depth 1–5; dragged notes are pinned in `ZK.graph().pins`.
+- **Vault attachments over 2 MB** (`ZK.importFiles`): stored with `W7D.files.putFile` (IndexedDB large-file store, per-device cap),
+  linked as `attachment:<id>`, recorded on the page as `page.attachments = [{id, name, size, type, local: "idb", device, deviceName}]`
+  (resolved by js/tasks/rich-notes.js attOf and loaded by js/tasks/attachments-large.js like task attachments). `ZK.lastImport.stored` is a promise.
+- **Note IDs**: `W12N.changeId(pid, id)` → `{count, changes, undo}` | `{error: "format"|"taken"|"note"}`.
+- **Per-note goal**: `page.zk.goal` (words). **Source mode**: `S.ui.w12nSrc = pid` (session only). Footnotes `[^id]` render as
+  `sup.afe-atom.w12n-fn` (data-md keeps the Markdown); ```query blocks get a `.w12n-qres.afe-ui` box (not saved).
+- **Citations**: `W11Bib.ext[id] = {label, numeric, cluster(items, lib, narrative, ctx), entry(it, ctx), bibliography(keys, lib)}`
+  extends js/notes/citations-core.js; `W11Bib.styleList()`. `W12Csl.compile(xml)` (pure, Node) is a CSL 1.0 subset processor; built-in
+  `ieee`, `harvard`; loaded styles in `settings.w12nCsl = {"csl:<id>": {title, xml, updatedAt}}` (device). `settings.w11sStyle` may
+  hold any registered id. Export with citations: `W12N.exportPdf(pid)` (W9P.PDF), `W12N.exportDocx(pid)` (`W12N.docxBytes(title, md, refs,
+  heading)` = lib/ooxml.js on the shared document model, see "Office exports").
+- **Sidebar**: a page with `zk.box` and more than 150 children is not auto-expanded in the page tree (js/notes/pages.js).
+- Tests: test/wave12-notes.smoke.js (W12N-01…11, W12N-PERF), test/wave12-notes.test.js (W12N-U01…U05).
+
+#### Search and citations
+
+*From the old contract, "Wave 11 search and citations (wave11-search.js, prefix w11s)":*
+
+```
+settings.w11sSaved: [{id, name, q, where: "all"|"zk", pinned: bool, updatedAt}]   // saved searches (SYNC_KEYS, merged per id)
+settings.w11sBib:   {[citekey]: CSL-JSON item + updatedAt}                         // citation library (SYNC_KEYS, merged per key)
+settings.w11sStyle: "chicago" (author-date, default) | "apa"                       // citation style (SYNC_KEYS)
+page.w11sKey: citekey   // a literature *page* made from an entry while Zettelkasten mode is off (notes use page.zk.src.key)
+```
+- **Query language** (pure `W11Query`): words (AND), `"phrase"`, `-x` / `NOT x` / `-( … )`, `a OR b`, `( … )`, `#tag` / `tag:a/b`
+  (nested tags match), `type:` (fleeting | literature | permanent | structure | note | page | task), `title:` (word, "quoted", /re/),
+  `in:notes` (notes + pages) | `in:zk` | `in:pages` | `in:tasks`, `created:` / `modified:` (alias `updated:`) = day | month | year |
+  today | 7d (since that day) | >=X | <X | A..B (open ends), `id:` (prefix), `/regex/flags` (always case-insensitive; nested repeats,
+  overlapping quantified alternations and back-references are refused; a 250 ms budget per search stops it and the results say so).
+  `W11Query.compile(q, {now, ext(raw, doc), budget, clock})` → `{test(doc), hl, errors[{code, v, msg}], scope, needsAdvanced, timedOut}`;
+  `snippet(text, hl)` / `mark(s, hl)` give `<mark class="w11s-hl">` HTML.
+- **Where it applies**: the app-wide search (notes and pages group with snippets replaces js/notes/pages.js's Pages group), the
+  Ctrl+K palette's page hits, the slip-box search (js/notes/zettel.js `resultsHTML` calls `window.zkResultsHTML(q, {type, tag}, {noteRow})`;
+  `ZK.search` is wrapped) and saved searches. **Tasks keep their filter dialects**: js/tasks/cross-tool-extras.js `compileSearchQuery` is wrapped and passes
+  every query to js/core/parse.js unchanged unless it needs something those dialects lack (parentheses, /regex/, `title:`, `type:`, `in:`,
+  `modified:`, a `created:`/`updated:` range with `..`); then task-only terms (status:, @ctx, project:, %person, +x, !n, cf. …) are
+  delegated term by term to js/core/parse.js. Queries with `&&`, `||` or `cf.` search tasks only (Vikunja / properties); `& | !` (trellis
+  operators) go to js/core/parse.js for tasks and to a plain word search for notes. Saved filters (`settings.filters`) keep the task syntax.
+- **Saved searches**: route `w11s-s-<id>` (editable query, notes + tasks results), sidebar group `data-nav-group="w11s"` (pinned ones),
+  palette Navigate entries (`window.PAL_EXTRA` is an accessor that appends them), slip-box chips; `W11S.searches.{list, add, patch, del}`.
+- **Citations** (pure `W11Bib`): `parseBibtex` / `bibToCsl` (BibTeX, biblatex, Better BibTeX), `parseCslJson`, `parseAny`,
+  `findCitations(md, has)` (Pandoc `[@key]`, `[see @a, p. 3; -@b]`, bare `@key` when known; code, `[[links]]`, e-mail, `@date(` skipped),
+  `cluster` (in-text), `entry` / `bibliography` ({md, html, text}), `renderText`. No CSL engine is loaded.
+  UI: route `w11s-bib` (import file / pasted text, filter, literature notes, delete), Settings → Citations, `[@` / `@` autocomplete
+  in AFE editors (`.w11s-ac`, ↑ ↓ Enter/Tab Esc), `.w11s-cite` atoms (keep `data-md`) with hover details, a References section on every
+  page that cites known keys (style switch, Insert into note → a `## References` section, Copy, Export with citations). `ZK.importFiles`
+  and the slip-box import take `.bib` / `.json`; `ZK.noteMd` → `W.noteMdExt` appends References (zip export keeps `[@key]`).
+
+- API `window.W11S`: `Q`, `B`, `plan(q)`, `compileSearchQuery`, `notesGroupHTML`, `searches`, `lib()`, `style()`, `importText`,
+  `addItems`, `litNote(key, open)`, `findLit`, `renderMd`, `refsMd`, `insertRefs(pid)`, `atomize`, `files` (exports), `test`
+  (`noDownload`, `popDelay`, `budget`, `clock`). Tests: test/wave11-search.smoke.js (W11S-01…12), test/wave11-search.test.js.
+
+#### Note templates, daily notes, links and aliases
+
+*From the old contract, "Wave 11 notes: templates, daily notes, [[ picker, heading / block links, embeds, aliases (wave11-notes.js, prefix w11n)":*
+
+- **Templates are pages** (no new collection or settings key, so they sync, back up and follow workspaces like pages): the
+  open workspace's container `page.tplBox = true` ("Templates"); its live children are templates, each with optional
+  `page.tpl = {types: ["fleeting"|"literature"|"permanent"|"structure"], daily: bool}` (one template per type / daily, `W11N.setDefault`).
+  Variables (pure `W11NCore.expand(tpl, {date, title, id, lang})` → `{text, marked, cursor}`): `{{date}}`, `{{time}}`, `{{title}}`,
+  `{{id}}`, `{{date:FORMAT}}`, `{{time:FORMAT}}` (`formatDate`: YYYY YY MMMM MMM MM M DD D dddd ddd HH H hh h mm ss A a ww, `[literal]`),
+  `{{cursor}}` (stored as U+2063 until the page opens; the caret goes there, or after Enter in an empty title). js/notes/zettel.js
+  `createNote` calls `W11N.typeBody(type, {title, id})` when no body is given (`body: ""` = no template). UI: Settings → Templates and
+  daily notes, the template page's own panel, "New page / note from template" (palette, `W11N.tplModal`), slash item "Template".
+- **Daily notes**: pages under `page.dailyBox = {fmt}` ("Daily notes", title format default YYYY-MM-DD) with `page.daily = "YYYY-MM-DD"`.
+  "Today's note" (`W11N.openToday`, palette, Alt+Shift+J = key action `w11nToday`, Pages sidebar button); previous / next day and a
+  calendar picker (`W11N.openCal`); route `w11n-day-<date>` for a day without a note. Daily pages list that day's open tasks planned
+  or due on it and the tasks completed that day (`W11N.dayTasks(date)` → `{planned, done}`).
+- **Links**: `[[Note#Heading]]`, `[[Note#^blockid]]`, `[[#Heading]]` (same page), `[[page:<id>#Heading|Title]]`; `![[Note]]`,
+  `![[Note#Heading]]`, `![[Note#^id]]` embeds. js/notes/zettel.js `parseLinks` drops the `#…` part for resolving (`frag`), its atomize leaves
+  embeds and `#` links to this module, import keeps `#heading`. Resolution (`W11N.resolve(inner, fromPid)`): `page:<id>`, then notes
+  (ID, "ID Title", title, alias) in Zettelkasten mode, then any page's note ID / title / alias. Chips: `.afe-atom.w11n-link`
+  (`data-act="w11n-go"`, `data-h` / `data-b`; also `.zk-atom` for notes in Zettelkasten mode), plain page mentions get
+  js/notes/pages.js's `.afp-mention` markup, unresolved `.afe-atom.w11n-unres` (`data-act="w11n-create"`: slip-box note in
+  Zettelkasten mode, else a sub-page). An embed alone in a top-level paragraph becomes a `div.w11n-embed[contenteditable=false]
+  [data-md]` block (the editor saves its `data-md`), rendered with `AFE.renderHTML` read-only, refreshed when a source's
+  `updatedAt` changes; `data-w11n-chain` keys (`pageId#heading^block`) guard cycles, depth ≤ 4. Attachment targets (`file.png` …) are left alone.
+- **[[ picker**: js/notes/pages.js's `[` input handler asks `W11N.onBracket(e)` first (the modal page picker stays only for the
+  Markdown-textarea fallback). `#w11n-lp` listbox; `W11N.items(q, pid)`; fuzzy `W11NCore.fuzzy`; writes `[[ID Title]]` for notes in
+  Zettelkasten mode, `[[page:<id>|Title]]` otherwise; after `#` headings, after `#^` blocks (a block without an id gets ` ^xxxxxx`).
+- **Aliases**: alias editor `.w11n-alias` in the note panel (`W11N.addAlias` / `delAlias` → `zk.aliases`).
+- **Alignment** (js/notes/editor.js): `data-align` on P / H1–H6, Markdown `text <!-- align:left|center|right --> ^id`; block menu
+  "Align …" and the floating toolbar's align buttons. Tests: test/wave11-notes.smoke.js (W11N-01…10), test/wave11-notes.test.js.
+
+#### Office export
+
+*From the old contract, "Office exports: OpenDocument, Word, Excel and LibreOffice conversion (lib/docmodel.js, lib/odf.js, lib/ooxml.js)":*
+
+Clean-room writers from the public specifications (OASIS OpenDocument 1.3; no LibreOffice code: it is MPL/LGPL). Pure modules
+in `app/lib/` (classic scripts in the page, CommonJS in Node, vendored to the server as `vendor/docmodel.js` / `vendor/odf.js`).
+- **One intermediate representation** (`TrellisDocModel`, lib/docmodel.js; shapes in its header):
+  `fromMarkdown(md, meta)` → DocModel (`{kind: "doc", meta, blocks, notes}`: headings, paragraphs, nested bullet / numbered /
+  to-do lists, quotes, callouts (`> [!NOTE]`), code, LaTeX (`$…$`, `$$…$$`, as text), pipe tables (with
+  `<!-- trellis:table widths=… -->`), rules, images (`![caption|50%|center](src)`), file blocks, toggles, columns, galleries,
+  footnotes `[^id]`, a bibliography from `meta.refs`; runs carry b / i / u / s / code / mark / sup / sub / math / href);
+  `sheetModel({title, sheets: [{name, columns: [{label, type: text|number|bool|date|auto, width}], rows, filter}]})` → typed
+  cells `{t: s|n|b|d|dt|e, v}` (`cell(v, type)`; sheet names cleaned to the ODF / Excel rules, 31 characters, unique);
+  `slideModel({title, slides: [{title, bullets, notes, image}]})` / `slidesFromDoc(doc, {title, titleSlide})` (a slide per
+  top-level heading, else per top-level outline item; 12 bullets a slide, then "(2)"). Helpers: `zip(files)` (stored ZIP,
+  entries in order), `xml` / `attr` (escaping; illegal XML characters dropped), `safeHref` (http(s), mailto, #fragment only),
+  `guardFormula`, `imageInfo(bytes)` (PNG / JPEG / GIF / WebP / BMP sizes), `dataUrl`.
+- **ODF** (`TrellisOdf`, lib/odf.js): `odt(doc, {images})`, `ods(sheet)`, `odp(slides)` → `Uint8Array`. Packages: `mimetype`
+  first, stored, no extra field; `META-INF/manifest.xml` lists every file; content / styles / meta at `office:version="1.3"`.
+  ODT: Title paragraph, `Heading_20_n` outline levels, automatic span styles, links (`Internet_20_link`), one list style per
+  top-level list (a level per nesting depth; to-dos as `text:style-override` with ☐ / ☑), `Quotations`, framed `Callout`
+  paragraphs, `Preformatted_20_Text` (spaces as `text:s`), `Formula` (LaTeX text), tables with header rows and stored column
+  widths, `Horizontal_20_Line`, embedded pictures (`opts.images = {src: {bytes, type}}` or data: URLs; sized from the image
+  header, `%` of the 17 cm text width, captions), `text:note` footnotes, `Bibliography` paragraphs, document metadata. ODS: a
+  table per sheet, bold header row (`ceHead`), column widths, `float` / `date` (with date data styles) / `boolean` / `string`
+  cells, an autofilter range over the shown rows (`table:database-range` with filter buttons). Text is always a string cell and
+  no cell carries `table:formula`, so `=`, `+`, `-`, `@` values stay text. ODP: 16:9, title + outline frames, nested bullets,
+  an image per slide (right of the bullets, or the whole slide), speaker notes. **For the whiteboard's frames**: call
+  `TrellisOdf.odp(TrellisDocModel.slideModel({title, slides: [{title: frame name, bullets, notes, image: {bytes: PNG}}]}))`.
+- **Word and Excel** (`TrellisOoxml`, lib/ooxml.js, ECMA-376) from the same models, so every format agrees: `docx(doc, {images})`
+  (styles Title, Heading1-6, ListParagraph, Quote, Callout, Code, Formula, Caption, TableContents / TableHeading, FootnoteText,
+  Bibliography, Hyperlink, TableGrid; numbering.xml with one definition per top-level list and to-do variants (☐ / ☑), real
+  footnotes, external hyperlink relationships (http(s) / mailto only), inline pictures, a repeating table header row, core
+  properties) and `xlsx(sheet)` (inline strings only, never `<f>`; dates as serials with yyyy-mm-dd / yyyy-mm-dd hh:mm formats,
+  booleans, numbers; bold header row frozen, column widths, autofilter with `_xlnm._FilterDatabase`). `serial(cell)`.
+  `W12N.docxBytes(title, md, refs, heading)` keeps its signature and paragraph styles on top of it.
+- **UI** (js/notes/office-export.js, hook object `OfficeExport`, i18n `xo.*`; loaded after js/integrations/issue-providers.js, the three libraries before
+  js/notes/csl.js). An "Export…" dialog (`OfficeExport.open({kind, id, ok, vid})`) where export already lives: a page's More
+  dialog (`xo-open-page`; so every slip-box note) and a task's full page (`xo-open-task`): ODT, Word, and for pages ODP (a slide
+  per heading or outline item); the grid toolbar next to Export CSV (`xo-open-view`) and the project menu (`xo-open-project`):
+  ODS and Excel with one sheet per view (`AFDB.sheetSpec(kind, owner, {views, tasks})`, js/projects/database.js: the view's columns,
+  filter, sort and stored column widths; numbers, check boxes and dates typed; the current view first), projects also as a
+  document (sections with their tasks as to-dos) and as slides (a slide per section, subtasks nested); Settings → Data →
+  Export formats (`xo-open-tasks`): every task as a spreadsheet, a sheet per project plus "No project", following that
+  section's "Include completed tasks" and workspace switches (`IOXUI.dataNow`); the citations panel: "OpenDocument with
+  citations" (`xo-cited-odt`; pages that cite use `W12N.citedDoc`, so every export carries the rendered citations and the
+  reference list). Images: data: URLs, `attachment:` / `att:` ids (the record's attachments, then the large-file store
+  `W7D.files.getFile`) and blob: URLs are embedded; web images are linked, never fetched. **LibreOffice**: when the desktop
+  app's soffice (`CAP.office.status()` → `{available, formats}`, `CAP.office.convert(bytes, kind, to)`: js/platform/platform.js
+  re-packs the file through `TrellisOdf.clean()` and calls the Tauri commands `office_status` / `office_convert`, raw IPC body,
+  desktop/src-tauri/src/office.rs, which re-checks the package and runs soffice isolated) or
+  the user's Trellis Sync server (`GET /v1/convert` → `{available: true, formats: {odt: [pdf, docx], ods: [pdf, xlsx], odp:
+  [pdf, pptx]}, maxBytes}`, checked once per 10 minutes) answers, the dialog adds "PDF via LibreOffice", "Word via LibreOffice"
+  and "PowerPoint via LibreOffice": the ODF file is written here and converted there (`POST /v1/convert?to=…`). Downloads use
+  `CAP.downloads` where present (claude.ai), else a link. Test hooks: `OfficeExport.files`, `.test.noDownload`, `.build(src,
+  fmt)`, `.converter()`, `.pageDoc(id)`, `.taskDoc(id)`, `.sheetSpec(kind, id, vid)`, `.allTasksSpec()`.
+- `TrellisOdf.clean(entries)` (pure; the server runs it before LibreOffice, the app before the desktop bridge): keeps content /
+  styles / meta and real pictures (drops `settings.xml` and every other part), drops macros, scripts and event listeners,
+  embedded objects, forms, DDE, database fields, linked sections / tables / fonts, `meta:template` / `meta:auto-reload`,
+  `office:binary-data`, formulas (`*:formula`, `*:expression`, conditions other than `value()` / `list-level()` comparisons),
+  `xml:base`, external cell references, and every URI attribute that is not a picture kept in the package: any `*:href`
+  (background, fill, header, bullet and font images included), `text:url`, `*-url` / `-uri` / `-src`, `draw:engine`, and any
+  attribute whose value carries a URL or an office scheme (`file:`, `vnd.sun.star.*`, `macro:`, `private:`, `.uno:` …); links
+  in `text:a` / `draw:a` keep http(s) / mailto / `#`. **Namespace-aware** (red team R7-01): every element and attribute name
+  is resolved to {namespace URI, local name} through the in-scope declarations and the rules apply to the resolved name;
+  binding a known namespace to a non-canonical prefix (`xmlns:xl` = xlink), re-binding a canonical prefix to another URI,
+  a default namespace, a near-miss of a known URI (another version, case, spaces, legacy OpenOffice.org forms), an
+  undeclared prefix or an encoding other than UTF-8 are refused (`odf_unsafe`); namespaces the writers don't use are
+  stripped with their content; processing instructions other than the XML declaration are removed. Also refuses DTDs /
+  entities (`odf_unsafe`) and anything that is not a text / spreadsheet / presentation package or not well-formed
+  (`odf_invalid`); rewrites the manifest. The writers' own files pass through byte for byte (`stripped` 0). The desktop's
+  `office.rs` applies the same namespace rules and refuses (rather than strips) anything `clean()` would change.
+- Tests: test/odf.test.js (ODF-U01…U14; ODF-U14 opens every file in LibreOffice when `soffice` is installed),
+  test/odf-sanitiser.test.js (ODF-S01…S07: aliased and re-bound namespaces, URI attributes, a fuzz of prefix / namespace
+  permutations checked by an independent resolver, the writers' files unchanged, the R7 payloads through the real soffice),
+  test/ooxml.test.js (OOX-U01…U08: OPC structure, styles / numbering / footnotes / relationships, typed cells, escaping, ODT and
+  DOCX paragraphs equal from one model; OOX-U08 opens both in LibreOffice), test/office-export.smoke.js (XO-01…10: every
+  entry point downloads each format and the file passes the ODF / OPC checks; the LibreOffice options with a mocked server,
+  the desktop bridge and, in XO-10, the real sync server with soffice end to end), server/test/convert.test.js (CV-S01…S15),
+  desktop/src-tauri/src/office.rs tests (`cargo test --lib`), test/odf-check.js (strict XML parser and ODF essentials checker, shared with the other office-export tests).
+
+#### Docs features (history, publish, comments, embeds, views, org)
+
+*From the old contract, "Docs and sharing wave (js/notes/docs-*.js, prefixes dx / dxh / dxp / dxc / dxe / dxk / dxa / dxi / dxo; server/src/publish.js)":*
+
+Clean-room from docs/benchmarks/FULL-AFFINE.md, FULL-ANYTYPE.md and the Plane audit; each module's header holds its full spec.
+Scripts load after js/integrations/issue-providers.js: lib/doc-render.js, js/notes/docs-core.js, then history, publish, comments, embeds, editor, ai,
+io, org (all classic scripts, one global each: `DX`/`DocsCore`, `DXH`, `DXP`, `DXC`, `DXE`, `DXK`, `DXA`, `DXI`, `DXO`).
+- **Strings**: `DX.IT(key, fallback, vars)` reads `dx.<key>` (I18n.EN / locales/*.json, ICU plurals). The slash items H4–H6 and
+  the dots divider use `afe.slash.h4|h5|h6|dots`.
+- **Page record fields** (pages collection; merge rules in lib/crdt-fields.js, vendored to server/vendor):
+  - `hist` ("id" array): synced version-history entries `[{id, at, dev, devName, blob, enc?, size}]`, newest 20; the text is a
+    blob in the server's blob store (sealed with the sync key when encryption is on). Local snapshots live in IndexedDB
+    `trellis-dochist` (store `v`), never in the record.
+  - `comments` ("id" array): `[{id, bid, start, end, quote, text, at, by, dev, editedAt?, resolved?, resolvedAt?, parent?,
+    mentions?}]`; root comments carry the anchor (block id + offsets + quote), replies carry `parent`.
+  - `otype: "collection" | "folder"` with `members` ("set" array of object ids: pages, tasks, projects, any later object type)
+    and `parentId` (folders). AFP.pages(), page search, the page tree and the server's page API (server/src/pages.js) leave
+    otype records out; they sync, back up and follow workspaces like pages.
+  - `slides: true` marks a page made by "Slides (AI)" (slides separated by `---`; exported with `DXA.deckHTML(pid)`).
+  - `formSource: {pub, title, ref}` on a task made from a public form answer.
+- **Block editor registries** (js/notes/editor.js `AFE`): `registerBlock({id, line?: RegExp, fence?: lang, render(md, mode,
+  match)})`, `registerPreview(lang, render(el, code, mode))`, `registerKey(fn(st, e) → handled)`, `registerBlockLink(fn(st, bid)
+  → url)`, `registerBlockMenu(fn(st, blockEl) → [{icon, label, run}])`, `runPreviews(root)`, `replaceBlock(st, el, md)` (one
+  undo step), `blockMd(el)`. Headings go to H6; `* * *` is the dots divider (`hr.afe-dots`); Ctrl+Alt+0–9 turn the block into
+  text / H1–H3 / quote / callout / to-do / bullets / numbers / toggle.
+- **Page hooks** (js/notes/pages.js `AFP`): `moreItems` = [(page, button) → html] (page More menu), `pageExtras` = [page →
+  html] (under the page body), `importers` = [{match(file), run(file, parentId)} | {prepZip(entries) → entries}].
+- **DOM safety net** (js/security/sanitizer.js `W11X.frameOk`): checkers `el → true` that vouch for an iframe (DXE: an allow-listed player
+  address with the fixed sandbox); every other iframe is still removed.
+- **Event `trellis:notify`** (CustomEvent on `document`, `DX.emit("notify", …)`): detail `{kind: "comment" | "mention", source:
+  "page-comment", pageId, commentId, threadId, text, people, by, at, local}` for every new comment, local or arriving by sync.
+  A notifications inbox consumes it; nothing else depends on it.
+- **Links**: block / page links are `<app address>?docblock=<blockId>#page-<id>` and `#page-<id>`.
+- **Publish API** (server/src/publish.js; needs the read permission to list, write to change):
+  `GET /v1/publish`, `POST /v1/publish {kind: page|view|form, ref, title, doc, expiresAt?}`, `PUT /v1/publish/<id>`,
+  `DELETE /v1/publish/<id>`, `POST /v1/publish/<id>/rotate`, `GET|DELETE /v1/publish/<id>/submissions` (queued answers of an
+  encrypted library). Public pages at `/p/<slug>` (GET; POST for form answers), rendered by lib/doc-render.js
+  (`TrellisDocRender`, vendored as server/vendor/doc-render.js). Config: `TRELLIS_SYNC_PUBLISH` (on), `_PUBLISH_MAX_BYTES`
+  (6 MB), `_PUBLISH_MIN_FILL_MS` (2500), `_PUBLISH_VIEW_MAX` (300/min/IP), `_FORM_POST_MAX` (5 per 10 min per IP and form),
+  `_FORM_POST_FORM_MAX` (100/hour/form). Security rules: docs/SECURITY-MODEL.md (threat table rows "Public pages", "XSS on public pages", "Form spam", "Publishing from an end-to-end encrypted library").
+- **Device storage**: `dxp-pubs-v1` (this device's published items), `dxc-seen-v1` (mentions already notified), `dxe-kroki-v1`
+  (the user's Kroki address; off when empty), `dxo-docs-v1` (All docs filters and display).
+- **CSP**: frame-src lists exactly the embed player hosts (app/index.html and server/src/security.js `EMBED_FRAMES`).
+- Tests: test/docs-history|docs-publish|docs-comments|docs-embeds|docs-editor|docs-ai|docs-io|docs-org.smoke.js (DXH, DXP, DXC,
+  DXE, DXK, DXA, DXI, DXO), shared harness test/docs-lib.js; server/test/publish.test.js (PUB-S01…S07).
+
+*From the old contract, "Module notes kept out of start-up files":*
+
+##### `app/js/notes/docs-history.js`
+
+```
+Version history for document pages (prefix dxh; FULL-AFFINE 149, FULL-PLANE 78, FULL-ANYTYPE 107). Clean-room from the
+auditors' specs: automatic snapshots of each page while it is edited, a history list with time and device, a block-level
+diff, and restore (which is itself a new version, so nothing is lost).
+
+Snapshots (local, IndexedDB database "trellis-dochist", store "v"; an in-memory map where IndexedDB is unavailable):
+  {id, page, at, dev, devName, title, body, size, closed, label?, remote?}
+  - a local edit of a page's title or body (a Store "change" op on "pages" whose origins hold none of remote / sync / load /
+    restore / sandbox) updates this device's newest open snapshot of the page when it is younger than cfg.coalesceMs
+    (5 minutes), else adds a new one. The first edit of a page with no history also keeps the text before it.
+  - leaving the page (route change), hiding the tab and restoring close the newest snapshot: the next edit starts a new one.
+  - retention per page: at most cfg.maxPerPage (100), none older than cfg.maxAgeDays (90) except the newest cfg.keepMin (5);
+    after 7 days one snapshot per day. All pages together: at most cfg.maxBytes (40 MB) of text, oldest first.
+Synced history (when a Trellis Sync server is set up): a closed snapshot, at most one per cfg.uploadEveryMs (30 minutes)
+  per page, is uploaded to the server's blob store (PUT /v1/attachments/blobs/<sha256>: sealed with the sync key when sync
+  encryption is on, js/tasks/attachments-server.js blobBody) and listed on the page record as `page.hist` = [{id, at, dev, devName, blob,
+  enc?, size}] (newest cfg.syncKeep = 20; an "id" array merged per item, lib/crdt-fields.js). Other devices list those
+  entries and fetch the blob when one is opened. The server's per-namespace blob quota bounds the space.
+Restore: the current text is kept as a closed snapshot, then title and body are written as a new local edit (Store.put stamps
+  it now, so it merges like any edit: the restore wins over older concurrent text, block by block) and recorded as a new
+  snapshot labelled "Restored from …".
+UI: page More menu → "Version history" (modal): versions by time with device, "Changes in this version" or "Compared with
+  the current text" (block diff: added blocks green, removed red), Restore (second click confirms).
+API: DXH = {list(pid), get(vid), close(pid), record(pid), restore(pid, vid), open(pid), diff(oldMd, newMd), blocks(md),
+  upload(pid), cfg, test}. Tests: test/docs-history.smoke.js (DXH-xx).
+```
+
+##### `app/js/notes/docs-org.js`
+
+```
+Organisation of documents (prefix dxo; FULL-AFFINE 89, 91, 98, 109; FULL-ANYTYPE 24). Clean-room from the auditors' specs.
+
+Collections and folders are their own records, kept in the pages collection with an object type, so they sync, merge,
+back up and follow workspaces like pages without a new store (js/notes/pages.js leaves otype records out of every
+page list, search and tree):
+  {id, otype: "collection" | "folder", title, icon, members: [object ids], parentId (folders: the parent folder | null),
+   workspaceId?, createdAt, updatedAt, deletedAt: null}
+`members` is a "set" array merged per item (lib/crdt-fields.js): docs added or removed on two devices at once all count.
+A member is any object id — today pages, tasks and projects — so a later object-model wave can put any object type in a
+collection (DXO.resolve(id) → {kind, rec, route, label}). Removing a member never deletes the object; deleting a
+collection or folder removes only that record (a tombstone), never its members.
+UI:
+ - "All docs" (route docs, in the sidebar's extras list): every page of the workspace with a filter bar (text,
+   created / edited within, favourites, collection, folder), group by (none, parent page, last edited, favourite,
+   collection), sort, list or grid, and checkboxes for bulk actions (favourite, unfavourite, add to a collection, move to a
+   folder, export as a ZIP of Markdown, move to the Trash with a second click). Filters and display are per device.
+ - Collection pages (route coll-<id>) and folder pages (folder-<id>): rename, add docs or tasks by hand (picker), remove,
+   list or grid; folders hold docs, collections and sub-folders.
+ - Sidebar group "Folders and collections": folders as a tree with their collections and docs, then collections; + buttons.
+ - Page More menu: "Add to collection…", "Move to folder…".
+API: DXO = {collections(), folders(), create(otype, title, parentId?), rename(id, title), remove(id), add(id, memberId),
+  drop(id, memberId), members(id) → [{kind, rec, id, route, label}], resolve(id), allDocs(opts) → rows, test}.
+Tests: test/docs-org.smoke.js (DXO-xx).
+```
+
+#### Round-2 additions to docs, objects, whiteboards and Plane
+
+*From the old contract, "Round-2 audit fixes (docs-r2.js DXR, edgeless-r2.js, plane-r2.js PlaneR2; server/src/prsync.js)":*
+
+Fixes and S/M gaps from docs/benchmarks/FULL-AFFINE.md, FULL-PLANE.md and FULL-ANYTYPE.md (round 2). Tests: test/r2-bugs.smoke.js
+(R2B-xx), test/r2-anytype.smoke.js (R2A-xx), test/r2-affine.smoke.js (R2F-xx), test/r2-plane.smoke.js (R2P-xx),
+server/test/prsync.test.js (PRS-xx).
+
+- Data added (all optional, older clients ignore them):
+  - pages: `tags: [names]` (docs-org), `projectId` (project pages), `showDesc` (description under the title), `tplType` templates now carry `cf`, `cover`, `lprops` into new objects;
+  - collections: `rules: {tag, fav, when}`, `excluded: [ids]` (members = rule matches ∪ members − excluded);
+  - type records: `showDesc`; settings: `omDefaultType`, `docViews: [{id, name, u}]`, `codeLang`, `codeLn`, `codeWrap`, `pageFull`, `notifPrefs: {event: {app, mail}}`;
+  - tasks: `cancelledAt` (a Cancelled workflow state keeps status `done` + `cancelled`, not archived), `formSource.email`;
+  - projects / cycles: `updates: [{id, status: on|risk|off, text, at, by, reactions, comments}]`; project.itemTypes[].required = [field ids];
+  - whiteboard elements: `note.po` (page order, 1–9999), `embed.url` (https, the docs embed allow-list) — lib/edgeless-model.js and its vendored copy;
+  - page Markdown: `[[prop:om:<propId>]]` (property block), `[[frame:<pageId>~<frameId>]]` (live frame picture).
+- Public whiteboard (publish, kind page with `doc.board`): an SVG data URL accepted only by lib/doc-render.js `safeSvg` (no script,
+  foreignObject, handler, animate/set/use, style, entities, event attributes, javascript:, external url(); href only to inline
+  raster data: images) and shown only as an `<img>` inside `.board` on the strict-CSP page.
+- Server: `POST /v1/integrations/prs {provider, repo, base?, token, since?}` → `{items, pages, truncated}` through the SSRF-safe fetcher
+  (private hosts only via TRELLIS_SYNC_SOURCE_ALLOW_HOSTS), up to 10 pages of 100; the token is used once and never stored or
+  returned. Integrations e-mail gains `follow`, `followEvents` (state, prop, comment, mention, assign) and `lastFollow`: changes to
+  subscribed tasks (their activity) e-mailed at most every 15 minutes; your own edits (activity `by: "you"`) are left out unless
+  `followMine` is true (round-3 audit fix). Form answers of a `form:<projectId>` publication join that project.
+- Hooks: `ProjectUI.HEAD_EXTRAS` (project page header), `Plane.statusBadge(o)` / `Plane.updatesHTML(kind, o)`, `Plane.cancelKeep(id)`,
+  `AFDB.requiredMissing(task)`, `PLI.viaServer`, `IOXUI.deliver`, `Edgeless._.svgOf(pid, o)`, `ProjectUI.fCompile`.
+
+<a id="feature-whiteboard"></a>
+
+### 6.9 whiteboard: Edgeless whiteboards
+
+Folder `app/js/whiteboard` ([code map](../docs/CODEMAP.md#area-whiteboard)). A self-contained canvas feature.
+
+Edgeless whiteboards: a page in edgeless mode holds elements that sync per element (lib/edgeless-model.js, lib/edgeless-geom.js).
+
+**At a glance** (`node scripts/contract-check.js --glance whiteboard` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `lib/edgeless-model.js` (start-up; `TrellisEdgeless`): Trellis edgeless whiteboards. Strings: `tpl.*`. Tests: edgeless-merge.test.js, edgeless-model.test.js, globals.smoke.js*.
+- `lib/edgeless-geom.js` (start-up; `TrellisEdgelessGeom`): Trellis edgeless whiteboards. Tests: edgeless-geom.test.js, globals.smoke.js*.
+- `js/whiteboard/edgeless.js` (start-up; `Edgeless`): Edgeless whiteboards, canvas core. ACT: `edg-menu`, `edg-tool`, `edg-zoom`, `edg-undo`, `edg-redo`, `edg-mini`, `edg-dup`, `edg-del`, `edg-copy`, `edg-paste`, `edg-pop`, `edg-set`, `edg-setsel`, `edg-mode`, `edg-sub`, `edg-theme`. Registers: `ROUTES`, `AFTER`, `BODY`, `Store.on`. Strings: `edg.*`. Tests: edgeless-live.smoke.js*, edgeless-merge.test.js*, edgeless-model.test.js*, edgeless-sync.smoke.js*, edgeless.smoke.js*, globals.smoke.js*, live.smoke.js*, r2-affine.smoke.js*.
+- `js/whiteboard/edgeless-elements.js` (start-up): Edgeless whiteboards: elements (prefix edg) — edgeless-elements.js. Text, sticky notes, connectors, pen and highlighter strokes, the eraser and images, on the canvas … ACT: `edg-setsel`, `edg-image`, `edg-tool`, `edg-sub`.
+- `js/whiteboard/edgeless-arrange.js` (start-up): Edgeless whiteboards: organising (prefix edg) — edgeless-arrange.js. Frames (named areas that carry what lies in them, presentation order, a navigator panel), groups … ACT: `edg-nav`, `edg-frame-go`, `edg-frame-mv`, `edg-grid`, `edg-align-m`, `edg-layer-m`, `edg-align`, `edg-layer`, `edg-group`, `edg-ungroup`, `edg-lock`, `edg-frame-sel`.
+- `js/whiteboard/edgeless-notes.js` (start-up): Edgeless whiteboards: notes and the doc ↔ edgeless switch (prefix edg) — edgeless-notes.js. CONTRACT.md "Edgeless whiteboards"; tests EDG-3x. Clean-room (AFFiNE … ACT: `edg-link`, `edg-link-add`, `edg-copylink`, `edg-slash-pick`. Registers: `AFTER`.
+- `js/whiteboard/edgeless-mindmap.js` (start-up): Edgeless whiteboards: mind maps (prefix edg) — edgeless-mindmap.js. CONTRACT.md "Edgeless whiteboards"; tests EDG-4x. Clean-room (AFFiNE behaviour only). A mind map is a … ACT: `edg-setsel`, `edg-mm-outline`, `edg-mm-from`, `edg-mm-from-do`.
+- `js/whiteboard/edgeless-present.js` (start-up): Edgeless whiteboards: presentation mode (prefix edg) — edgeless-present.js. CONTRACT.md "Edgeless whiteboards"; test EDG-50. Clean-room (AFFiNE behaviour only). Plays … ACT: `edg-present`, `edg-pres-go`, `edg-pres-exit`. Registers: `PAL_EXTRA`.
+- `js/whiteboard/edgeless-export.js` (start-up): Edgeless whiteboards: export (prefix edg) — edgeless-export.js. CONTRACT.md "Edgeless whiteboards"; test EDG-60. Clean-room (AFFiNE behaviour only). The whole board, the … ACT: `edg-export-m`, `edg-export`.
+- `js/whiteboard/edgeless-templates.js` (start-up): Edgeless whiteboards: templates and the whiteboards list (prefix edg) — edgeless-templates.js. CONTRACT.md "Edgeless whiteboards"; test EDG-70. Clean-room (AFFiNE … ACT: `edg-templates`, `edg-tpl`, `edg-tpl-del`, `edg-tpl-save`, `edg-tpl-save-do`, `edg-new`. Registers: `ROUTES`, `NAV_EXTRA`, `PAL_EXTRA`, `BODY`. Settings written: `edgTemplates (not in SYNC_KEYS)`. Routes: `string`, `edgeless`.
+- `js/whiteboard/edgeless-frame-pictures.js` (start-up): Whiteboard frame pictures in pages, the board's Share button, slides slash item. ACT: `edg-fpic`. Registers: `AFTER`, `Store.on`, `AFE.registerBlock`. Strings: `common.*`, `dx.*`.
+- `js/whiteboard/edgeless-note-order.js` (start-up): Whiteboard notes: Split note, page order (edg). ACT: `edg-split`, `edg-split-at`, `edg-po-up`, `edg-po-down`, `edg-po-tg`, `edg-po-page`. Strings: `common.*`.
+- `js/whiteboard/edgeless-embeds.js` (start-up): Whiteboard web embeds and AI on the canvas (edg) ACT: `edg-web`, `form:edg-web`, `edg-ai-sum`, `edg-ai-expand`, `edg-ai-list`. Strings: `capture.*`, `common.*`, `dx.*`.
+- `js/whiteboard/edgeless-quick-connect.js` (start-up): Whiteboard quick connect.
+
+**See also:** [Round-2 additions to docs, objects, whiteboards and Plane](#round-2-additions-to-docs-objects-whiteboards-and-plane) (notes).
+
+#### Edgeless whiteboards
+
+*From the old contract, "Edgeless whiteboards (js/whiteboard/edgeless*.js, lib/edgeless-model.js, lib/edgeless-geom.js, prefix edg)":*
+
+Clean-room: AFFiNE's edgeless mode was studied for its behaviour only (its UI strings and the auditor's specs in
+docs/benchmarks/FULL-AFFINE.md); none of its code (blocksuite, the editor) is used.
+- **Data model.** A page may be a whiteboard: `page.mode = "doc" | "edgeless"` (absent = doc), `page.edgelessTheme =
+  "auto" | "light" | "dark"` (absent = auto) and `page.edgeless = [element]`. Element (lib/edgeless-model.js, strict: any
+  other key, type or value is invalid): `id` (`[A-Za-z0-9_-]{1,40}`), `type`, `x y w h` (finite, |x|,|y| ≤ 1e7, 0 ≤ w,h ≤ 1e6),
+  `r` (degrees), `z` (fractional order key, base 62, ≤ 64 characters; ties by id; frames draw first), `locked`, `group`
+  (a group element's id), `style {fill, stroke, color (palette names or #rgb / #rrggbb), sw, dash, fs, font, align, op}`,
+  `text` (plain text, ≤ 10,000 characters, no control characters). Per type: `shape {kind: rect | rounded | ellipse |
+  triangle | diamond}`; `connector {from, to: {id, a: "auto" | [fx, fy]} | {x, y}, mode: straight | elbow | curve, sa, ea:
+  none | arrow | triangle | circle | diamond, lp}`; `stroke {tool: pen | highlighter, pts: [x0, y0, …] relative to x / y, ≤
+  2,000 points}`; `text`, `sticky`; `image {att: an id in page.attachments, alt}`; `frame {title, fo: presentation order
+  key}`; `group {title}`; `note {md | doc: pageId}`; `embed {doc}`; `mindmap {layout: right | left | balanced | radial, ms:
+  0–3}` (the root, at x / y) and `mmnode {map, parent, ord, collapsed}` (positions are computed from the tree, not stored).
+- **Sync.** `edgeless` is an id array of lib/crdt-fields.js: every element merges on its own (concurrent edits of
+  different elements both survive; the newer edit of one element wins, as a whole element: two devices changing
+  different keys of the same element at once keep only the newer one's version, since the item has one clock; a delete
+  beats only the version it saw). Checked by app/test/edgeless-merge.test.js EM-01…03 (step S9: random concurrent edits
+  on three devices, through a server and device to device, converge with these outcomes) and crdt-fields CF-14.
+  Delta sync sends changed elements only. Mind-map nodes, groups and frames are separate elements, so adding nodes or
+  moving different elements on two devices merges. The board edits deep copies of the page's valid elements and writes
+  them back in one Store write per gesture (`AFP.update`): untouched elements keep their stored object and place, and
+  invalid / unknown elements are kept as stored (never drawn, never dropped). A remote change of the open board reloads
+  its copies (Store listener) unless a gesture is running.
+- **Caps** (client: `TrellisEdgeless.validateElement / validateBoard / usable`; server: `validateSnapshot` refuses with 400 via
+  vendor/edgeless-model.js). At most `MAX_ELEMENTS` = 2,000 elements per board (raised from the 500 items per field:
+  boards of 1,000+ elements were a requirement; still bounded: `CF.ITEM_CAPS.pages.edgeless` = 2,000, page `_clk` ≤ 4,096
+  entries, the server's merge budget counts board elements), 2,000 points per stroke and 200,000 per board, 10,000
+  characters of text, 50,000 of note Markdown, 200 of titles. R4-01 (depth 64) and R5-02 (merge budget) are unchanged.
+  Rendering takes only `usable()` elements (valid, first of each id, within the caps) and never throws on junk.
+- **Rendering.** SVG (crisp at every zoom, the same markup exports): pan / zoom set one transform; a re-render rebuilds
+  only elements whose markup changed; hit testing runs on the model (lib/edgeless-geom.js), so mouse, pen and touch
+  agree. Notes and linked-doc cards live in an HTML layer with the same transform (the block editor is HTML). Text is
+  escaped SVG `<text>`; images draw only `data:image/(png|jpeg|gif|webp)` attachment data or this device's `blob:` URL
+  (SVG files are refused on insert); note HTML is AFE.renderHTML through DOMPurify. Text under ~5 px is not drawn.
+- **UI.** Route `page-<id>` of an edgeless page (`ROUTES.unshift`, kind `edg-page`), `page-<id>~<elementId>` opens any page's
+  board focused on an element, `edgeless` lists the boards ("New whiteboard"; sidebar More and palette). The page tool row
+  gets a Page / Edgeless switch. Keys while the board has focus (`[data-keys-own]` keeps js/settings/key-presets.js, js/settings/key-rebinding.js and the
+  pane navigation away): V H S C P Shift+P E T N F M, Delete, Enter (edit), Tab (cycle; mind map: child), arrows (nudge;
+  mind map: move), Ctrl+A / C / X / V / D / Z / Shift+Z / Y / G / Shift+G / Shift+L, ] [ Ctrl+] Ctrl+[, Shift+1 / Shift+2,
+  Ctrl+= / - / 0, space-drag, F5 / Alt+P (present). Per device: localStorage `edg-view-v1` (view per page), `edg-grid-v1`,
+  `edg-mini-v1`, `edg-style-v1` (last style per tool). Synced: `settings.edgTemplates = [{id, name, els, updatedAt}]` (≤ 30
+  of ≤ 300 elements; checked with the schema when used).
+- **API.** `Edgeless.mount(pid, focusId)`, `Edgeless.destroy()`, `Edgeless.setMode(pid, "doc" | "edgeless")`,
+  `Edgeless.state` (the open board: `{pid, els, sel, view, …}`), `Edgeless.framesToSlides()` (open board) and
+  `Edgeless.slides(pageId)` → `[{id, title, x, y, w, h, elementIds}]` in frame order (the model for presentation and a
+  future ODP export: each slide is one frame's area). Internal API for the js/whiteboard/edgeless-*.js files: `Edgeless._` (types,
+  tools, hooks; js/whiteboard/edgeless.js header). Pure: `TrellisEdgeless` (schema, `keyBetween` / `spread`, `framesToSlides`,
+  `toOutline` / `fromOutline`, `remap`, `TEMPLATES`, `pdf(pages)`), `TrellisEdgelessGeom` (bbox under rotation, hit tests,
+  anchors and connector routes, snapping, align / distribute, resize, smoothing, mind-map layouts, view maths).
+- **Files.** js/whiteboard/edgeless.js (core: view, selection, undo, clipboard, keys, touch, minimap, shapes, SVG export builder),
+  js/whiteboard/edgeless-elements.js (text, sticky, connector, pen, highlighter, eraser, image), js/whiteboard/edgeless-arrange.js (frames,
+  navigator, groups, align, snap, grid, layers, lock), js/whiteboard/edgeless-notes.js (notes, cards, doc switch, links:
+  `[[edgeless:<page>~<element>|Label]]`), js/whiteboard/edgeless-mindmap.js, js/whiteboard/edgeless-present.js, js/whiteboard/edgeless-export.js (PNG at 2×,
+  sanitised SVG, PDF of JPEG pages with frame titles), js/whiteboard/edgeless-templates.js.
+- Tests: test/edgeless.smoke.js (EDG-01…90, EDG-PERF), test/edgeless-sync.smoke.js (EDG-S1, EDG-S2),
+  test/edgeless-model.test.js (EM-01…08), test/edgeless-geom.test.js (EG-01…08), test/crdt-fields.test.js (CF-14),
+  server/test/merge.test.js ("edgeless whiteboards").
+
+<a id="feature-objects"></a>
+
+### 6.10 objects: Object model: types, properties, objects, files as objects, object views and graph
+
+Folder `app/js/objects` ([code map](../docs/CODEMAP.md#area-objects)). The Anytype-style layer over tasks, projects and pages.
+
+The Anytype-style object layer over the existing records: types, the property library, objects, queries (sets), dates, the graph, widgets and files as objects. No parallel store: everything lives in the pages collection and record fields.
+
+**At a glance** (`node scripts/contract-check.js --glance objects` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `lib/objmodel.js` (start-up; `ObjModel`): Trellis object model, pure part (object-model wave. Tests: objects.smoke.js, objmodel.test.js.
+- `js/objects/objects.js` (start-up; `OM`): Object model: types, the property library, objects, widgets (object-model wave; prefix om, strings om.*; CONTRACT.md "Object model"). Clean-room from the Anytype audit's … ACT: `om-pm-lib`, `om-desc`, `om-desc-tg`, `om-deftype`. Registers: `ROUTES`, `AFTER ×5`, `DRAWER_SECTIONS`, `SETTINGS_SECTIONS`, `PAL_EXTRA`, `AFP.moreItems ×2`, `BODY ×2`, `Store.on ×2`, `Store.intercept`, `SETTINGS_CATEGORY_OF: om-deftype`. Settings written: `homeRoute`, `homeWidgets (not in SYNC_KEYS)`, `omDefaultType (not in SYNC_KEYS)`. Strings: `afd.*`, `afe.*`, `afp.*`, `dx.*`, `nav.*`, `om.*`, `plx.*`, `w7u.*`, `zk.*`. Routes: `library`, `library-types`, `library-props`, `files`, `graph`. Tests: files.smoke.js, objects.smoke.js, ui-layout.smoke.js.
+- `js/objects/files.js` (lazy, loaded by `js/objects/objects.js`; `FilesUI`): Files as objects (prefix fo, strings om.f*; CONTRACT.md "Files as objects"). Clean room from the documented behaviour of Anytype's file objects: every attachment and … Registers: `Store.on`. Stored: `meta deviceName`. Strings: `afd.*`, `afe.*`, `common.*`, `dx.*`, `filters.*`, `i7.*`, `interact.*`, `mg.*`, `om.*`, `tpl.*`, `tt.*`, `vx.*`. Tests: files.smoke.js, w13-native.test.js, w13-wave-e.smoke.js.
+- `js/objects/objects-dates.js` (lazy, loaded by `js/objects/objects.js`): Dates as objects: route date-<YYYY-MM-DD> lists what was created, edited, due or dated, and mentioned that day (object-model wave, item 5; prefix om). Part of the … Strings: `afd.*`, `dx.*`, `w11n.*`.
+- `js/objects/objects-graph.js` (lazy, loaded by `js/objects/objects.js`): The global graph of every object for js/notes/zettel.js mode "all" (route graph) Strings: `afe.*`, `dx.*`, `plx.*`, `zk.*`. Tests: sw-cache.smoke.js.
+- `js/objects/objects-ui.js` (lazy, loaded by `js/objects/objects.js`; `OMUI`): Object model UI (object-model wave. ACT: `om-modal-done`, `om-type-set`, `om-ap-pick`, `form:om-ap-new`, `form:om-nt`, `om-no-type`, `form:om-no`, `om-rel-go`, `form:om-w-add`, `form:om-lp-new`. Strings: `afd.*`, `afe.*`, `afp.*`, `capture.*`, `common.*`, `dx.*`, `gx.*`, `i7.*`, `lf.*`, `om.*`, `plx.*`, `ux.*`, `vx.*`, `w11n.*`, `w5u.*`, `w7u.*`.
+- `js/objects/objects-views.js` (lazy, loaded by `js/objects/objects.js`): Views over any objects (grid with inline editing, list, gallery, kanban, calendar, timeline, graph), queries (set-<id>), the library's objects tab and collection views … ACT: `om-lib-type`. Settings written: `homeRoute`. Strings: `afd.*`, `afp.*`, `dx.*`, `edg.*`, `focus.*`, `ix.*`, `nav.*`, `plx.*`, `vx.*`, `w12u.*`.
+- `lib/fileobj.js` (lazy, loaded by `js/objects/objects.js`; `FileObj`): Trellis files as objects, pure part (CONTRACT.md "Files as objects") Tests: fileobj.test.js, files.smoke.js, w13-native.test.js*.
+- `lib/uda.js` (lazy, loaded by `js/integrations/plugin-objects.js`; `TrellisUda`): Plug-in attributes (Taskwarrior audit row 19. Tests: taskwarrior-r4.smoke.js, uda.test.js.
+
+**See also:** [Round-2 additions to docs, objects, whiteboards and Plane](#round-2-additions-to-docs-objects-whiteboards-and-plane) (notes); [Document pages and the page tree](#document-pages-and-the-page-tree).
+
+#### Object model
+
+*From the old contract, "Object model (lib/objmodel.js ObjModel, js/objects/objects.js OM, js/objects/objects-ui.js, objects-views.js, objects-graph.js and objects-dates.js OMUI; prefix om, strings om.*)":*
+
+Clean-room from the Anytype audit's gap list (docs/benchmarks/FULL-ANYTYPE.md; Anytype is source-available: behaviour only).
+One system on the records Trellis already has; no parallel store.
+- **Objects** are pages (pages collection, `otype` absent), queries and collections (pages with `otype: "set" | "collection"`),
+  tasks and projects. Every object has a type: `page.typeId` / `task.typeId`; absent = the built-in of its kind (Page, Task,
+  Query, Collection; projects are the built-in Project). `OM.typeIdOf(rec, coll)` resolves it (a typeId whose type is gone
+  falls back to the built-in). Plane work-item types (`project.itemTypes`, js/plane/types.js) and `"epic"` are task types of
+  the same system, scoped to their project: `OM.types()` lists them, they have type pages, and their settings stay in
+  `project.itemTypes` (name, icon, `fields` = the type's properties), so Plane features and older clients read them as before.
+- **Type records** (pages collection): `{id, otype: "type", title, plural, icon, layout, props: [propIds] (set), tplId,
+  views (id array), viewId, builtin?: key, workspaceId?}`. Layouts (`ObjModel.LAYOUTS`): basic, profile (round icon, centred
+  title), task (objects are tasks), note (no title), set, collection, bookmark (Source and Description properties).
+  Built-ins (`ObjModel.BUILTIN`: page, note, task, bookmark, human, set, collection, project, file — see "Files as objects") are virtual until changed; the
+  record of a changed built-in has the deterministic id `"ot-<key>"` (+ `"-<workspace>"` outside the default workspace), so two
+  devices changing it at once write one record. Deleting a type is a tombstone; its objects fall back to Page / Task (their
+  typeId is cleared) or go to the Trash (`OM.removeType(id, {trashObjects})`).
+- **Property library**: `{id, otype: "prop", title, ptype, icon, options (id array), format, relation, objTypes: [typeIds],
+  src?: project id}`. `ptype` is a js/projects/database.js `PROP_TYPES` key (one format registry): text, number, date, select,
+  multi, object (links to any objects, `objTypes` limits the types), files, checkbox, url, email (mailto), phone (tel),
+  createdBy / modifiedBy (computed), created / modified, and the project formats (date range, checklist, person, relation,
+  rollup, AI). Built-in library properties `sp-source`, `sp-desc`, `sp-email`, `sp-phone` are virtual until used.
+  `OM.asField(rec)` gives the project-field shape, so every `PROP_TYPES` renderer applies to pages and tasks alike.
+- **Values**: `record.cf = {propId: value}` on tasks and pages (the store task custom fields already used), merged per property
+  (lib/crdt-fields.js kind `"map"`: item entries `"cf.<propId>"` with evidence, tombstones, order clock, digest; a copy without
+  `cf` is an empty map). `record.lprops` = properties added to one object only. `OM.propsOf(rec, coll)` = the type's
+  properties, then lprops, then any other library property the record holds a value for. `OM.setVal(coll, id, propId, v)`
+  (empty clears), `OM.val(row, key)` → `{value, format}` for keys title, type, kind, created, modified, createdBy, modifiedBy,
+  due, done, tags and `"cf:<propId>"`. Store interceptor: local task and page writes stamp `modifiedBy` (and a new page's
+  `createdBy`) = `settings.myName` or `"me"` (tasks already stamped `createdBy`, js/plane/home-analytics.js).
+- **Migration** (`OM.migrate()`, idempotent, after start and after every local project write): each `project.fields` entry gets
+  a library property with the **same id** (`ObjModel.migratePlan`), so every `task.cf[fieldId]` value stays valid and nothing is
+  rewritten; name, icon, type and options are mirrored both ways between the library record and the project fields sharing its
+  id. New records are ordinary local writes (stamped clocks, delta sync), so two devices migrating at once write the same ids
+  and merge per field.
+- **Change type** (`OM.changeType(coll, id, typeId)`): within a kind it sets typeId; between page and task kinds the record moves
+  collection **under the same id** (old one deleted with a tombstone: `W9P.remove` / `purgeTask`), keeping title, text (body ↔
+  notes), icon, cf, lprops, createdAt, createdBy, so links, collections and relations keep working. Queries / collections
+  change only among list types; projects do not change type.
+- **Queries** (`otype: "set"`, route `set-<id>`): `query = {types: [typeIds], conds: [{key, op, v}], any?: bool}` evaluated
+  live by `ObjModel.query` over `OM.objects()` (pages without the Templates / daily / slip-box containers and templates,
+  queries, collections, tasks, projects). Operators per format: `ObjModel.OPS`. Views (`views` on the query, collection or
+  type record; the library's in localStorage `om-lib-v1`, Plane / Project types' in `om-tv-<id>`): `{id, kind: grid | list |
+  gallery | kanban | calendar | timeline | graph, title, cols, cardProps, conds, sorts: [{key, dir}], group, date, start, end,
+  tplId}`. Collections (js/notes/docs-org.js) show their members in the same views (List / Grid / Views switch).
+- **Templates**: template pages (children of the Templates page, js/notes/templates-and-daily.js) carry `tplType` (the type they belong
+  to); a type's `tplId` is its default; a view's `tplId` overrides it for objects made in that view; "Use as template" copies
+  any object (body / notes, icon, cf) into its type's templates. `OM.createObject(typeId, {title, tplId, open})`.
+- **Dates** (route `date-<YYYY-MM-DD>`, js/objects/objects-dates.js): `ObjModel.dayIndex` lists objects created, edited (updatedAt,
+  task activity, page versions), due or dated (task dates, date properties) and mentioned (`@date(…)`, `@remind(…)`,
+  `[[date:…]]`) that day. The date chip editor (js/notes/editor.js) has "Open this date".
+- **Graph**: js/notes/zettel.js mode `"all"` (route `graph`) takes nodes, edges and its settings bar from `ZK.objGraph(u)` /
+  `ZK.objGraphBar(u)` (js/objects/objects-graph.js); `S.ui.omG` = {titles, icons, rels, files, cluster, orphans, kinds, hideTypes, q,
+  center, depth, only (an owner key: a view's rows)}. Relation edges (object / relation properties, task relations,
+  collection membership, task → project) are dashed; cluster by type adds hidden hub nodes.
+- **Widgets** (one system with js/plane/home-analytics.js): object widgets are entries of `settings.homeWidgets` `{id: "ow…", on, ref,
+  style: link | list | compact | tree, side}` (ref: an object id, `"type:<id>"`, `"recent"`, `"favs"`); plane-home resolves
+  them through `PLH.kinds` and keeps their fields when it saves, so they show on Home and in the sidebar group "Objects"
+  (js/objects/objects.js) and reorder in one list. Homepage: `settings.homeRoute` may be any object's route ("Set as homepage").
+- **Page layout fields**: `page.layout` (own layout), `page.width` (480–1600 px), `page.align` (`center` | `right`).
+- **Hooks added**: `AFDB.pmExtras` [project → html] in a project's property manager (js/objects/objects.js: "Add from the library",
+  which adds the library property to the project's fields under its own id); `AFP.headExtras` [(record, coll) → html] under the title of pages and task pages; `AFP.iconHTML`,
+  `AFP.coverCSS`; `PLH.kinds`, `PLH.layout`, `PLH.saveLayout`, `PLH.wdef`; `ZK.objGraph` / `ZK.objGraphBar`; DXO.resolve routes
+  `set-` / `type-` records.
+- **Lazy loading**: js/objects/objects.js (model, routes, panel container, sidebar widgets, PROP_TYPES formats, palette and slash
+  commands) loads at start; `OM.ui()` loads js/objects/objects-ui.js then js/objects/objects-views.js, -dates.js, -graph.js on first use
+  (route bodies show "Loading…" until then). The builds copy every js/ file; the PWA service worker caches these on first
+  use (offline from then on), since it precaches only the preload block (see scripts/build-web.js `precachePlan`).
+- **Compatibility**: snapshot format unchanged. Older clients hide otype records from page lists, tree, search and the server's
+  page API (as for collections), keep `typeId`, `cf`, `lprops` as plain fields, and show project fields as before (the
+  library reuses their ids). An older client's edit makes the copy's clocks stale, so `cf` merges by the whole-record rule there;
+  the next new-client edit describes the map again. A task whose typeId is a library type is untyped for older Plane code.
+- Tests: test/objmodel.test.js (OMU-01…05), test/crdt-fields.test.js OMC-01 (per-property merge, old-format devices), OMC-02
+  (type / property records and type changes across devices), test/objects.smoke.js OBJ-01…10 (OBJ-10: two devices on the sync
+  server).
+
+#### Files as objects
+
+*From the old contract, "Files as objects (lib/fileobj.js FileObj, js/objects/files.js FilesUI; prefix fo, strings om.f*)":*
+
+Clean room from the documented behaviour of Anytype's file objects: no Anytype code read. A file is an object of the built-in
+type **File** (`ObjModel.BUILTIN` key `"file"`, `sys: true`: not offered for new objects or "change type"; `OM.types({sys: true})`
+lists it).
+- **No new store, no copies.** Attachments stay `{id, name, type, size, data | url | local, addedAt}` items in the `attachments`
+  list of a task, project or page. The Files library is `FileObj.index({tasks, projects, pages})`, computed when shown and
+  cached until the next store change: one entry per attachment id of a live record (trashed owners are left out), so every
+  attachment made before this feature is listed without a migration.
+- **File record** (pages collection, made on first need, deterministic id):
+  `{id: "fo-<attachment id>", otype: "file", att: <attachment id>, title, tags?: [string], cf?, lprops?, attachments?, workspaceId?}`.
+  It is made when a file gets tags, a property or a new name (`FilesUI.ensureRec`), with the attachment owner's `workspaceId`;
+  a file added in the library is a record that holds its own attachment (`attachments: [att]`: inline data up to 5 MB, the
+  claude.ai asset store where present, else the device's large-file store). Two devices that tag the same file at once write
+  one record (merged per field like any page; `tags` is a whole-field value). It is an ordinary page record: it syncs, backs up,
+  is sealed in end-to-end spaces and follows space roles; no sync or e2e format changed. `OM.typeIdOf` → `"file"`,
+  `OM.route` → `"file-<attachment id>"`; `AppflowyPages.pages()` leaves it out (it has an `otype`).
+- **Uses (backlinks)**: the records holding the attachment (`how: "attached"`) and every live record whose notes, body, property
+  values or whiteboard elements reference it (`attachment:<id>`, `att:<id>`, `data-att="<id>"`, `{att: <id>}`; `how: "linked"`).
+- **Library** (route `files`, sidebar Objects → Files, palette "Library: files"): name with thumbnail and tags, kind (image, PDF,
+  audio, video, text, other), size, date added, users; search by name, filter by kind and tag, sortable columns (`aria-sort`),
+  Upload. **File page** (route `file-<attachment id>`): preview (image `<img>`; PDF `<object>` on a `blob:` URL; `<audio>` /
+  `<video>` with controls; text: the first 200 KB as plain text; otherwise none), tags, the object model's property panel and
+  "Add property", users, rename (renames the attachment where it is held and the record), download, delete.
+- **Delete** (`FilesUI.askRemove`): when anything uses the file the dialog says how many objects do and names them, and the button
+  reads "Delete anyway"; deleting removes the attachment from every holder (and a task cover pointing at it), trashes the record,
+  and frees the stored bytes where this device holds them (asset store, large-file store). References in text stay as they were.
+- In a space where this member can only view (`TrellisSpaces.readOnly`), the file page has no editing controls.
+API: `FileObj = {PREFIX, recId, kindOf(type, name), index(data), filter(list, {q, kind, tag}), sortBy(list, key, dir)}`;
+`FilesUI = {body(m), after(m), entries(), entry(id), ensureRec(id), setTags(id, tags), rename(id, name), remove(id), askRemove(id),
+add(files)}`. js/objects/files.js and lib/fileobj.js load on first use. Tests: test/fileobj.test.js (FOU-xx), test/files.smoke.js (FO-xx).
+
+*From the old contract, "Round 10 (clean-room build) — wave D: server and native shells (js/platform/native-shell.js W13D; prefix w13d, strings w13d.*)":*
+
+- **Files preview (N8, js/objects/files.js).** `FilesUI.previewKind(entry)` → `image` (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO), `pdf`,
+  `audio`, `video`, `text` (text/plain, Markdown, CSV, TSV, JSON, logs) or `other` (offered as a download). SVG, HTML, XHTML
+  and XML are `other`.
+
+<a id="feature-integrations"></a>
+
+### 6.11 integrations: Issue sources, connectors, plug-ins, automation, Obsidian vault, Microsoft and Google services
+
+Folder `app/js/integrations` ([code map](../docs/CODEMAP.md#area-integrations)). Everything that talks to another product's API or runs user code.
+
+Everything that talks to another product's API or runs user code: issue and task sources (`GX.SOURCES`, shared with the sync server's runner), issue providers, connectors and accounts, Microsoft Planner / OneDrive and Google services, plug-ins (sandboxed iframes) and their API, plug-in packages, automation, the Obsidian vault, and the server's e-mail-in.
+
+**At a glance** (`node scripts/contract-check.js --glance integrations` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/integrations/connectors.js` (start-up; `Integrations`): Trellis integrations: Jira (through the viewer's Atlassian connector), OpenProject CSV, OmniFocus CSV/JSON and OmniPlan CSV. Written from public documentation … Registers: `ROUTES`, `NAV_EXTRA`. Patches: `completeTask`. Settings written: `areas`, `jira (not in SYNC_KEYS)`, `openproject (not in SYNC_KEYS)`. Routes: `jira`. Tests: audit8-app.smoke.js*, bench-features.smoke.js*, globals.smoke.js*, integrations-extra.smoke.js*, integrations.smoke.js*, integrations.test.js, taskwarrior-b.smoke.js*, taskwarrior-r4.smoke.js*, w13-native.smoke.js*, wave10-int.smoke.js*, wave12-ui.smoke.js*.
+- `js/integrations/google-connectors.js` (start-up): Gmail capture, Google Calendar overlay, parity's Settings sections. ACT: `px-email-labels`, `px-email-label`, `px-email-remove`, `px-email-import`, `px-gcal-toggle`, `px-gcal-refresh`, `px-ai-suggest`, `px-lang`. Registers: `AFTER ×2`, `SETTINGS_SECTIONS`. Settings written: `aiSuggest (not in SYNC_KEYS)`, `emailCapture (not in SYNC_KEYS)`, `gcalOverlay (not in SYNC_KEYS)`, `language`. Strings: `density.*`, `email.*`, `gcal.*`, `ix.*`, `settings.*`.
+- `js/integrations/plugins.js` (start-up; `trellis`): Plug-ins: user code in a sandboxed iframe with a narrow task API (window.OrgPlugins; pure: OrgX, Node; prefix ox). ACT: `ox-plg-enable`, `form:ox-plg-add`, `ox-plg-example`, `ox-plg-toggle`, `ox-plg-del`, `ox-plg-run`, `ox-plg-panel`. Registers: `SETTINGS_SECTIONS`, `COMPLETE_HOOKS`. Stored: `trellis-plugins-v1`. Tests: appflowy-ai.smoke.js*, appflowy-db.smoke.js*, applock.smoke.js*, bench-engine.smoke.js*, bench-features.smoke.js*, bugs.smoke.js*, contract.test.js*, crdt-converge.test.js*, crdt-fields.test.js*, docs-comments.smoke.js*, edgeless-merge.test.js*, edgeless-sync.smoke.js*, envelope4.test.js*, files.smoke.js*, final.smoke.js*, fixes-data.test.js*, fixes-ui.smoke.js*, i18n-extra.build.test.js*, i18n-extra.smoke.js*, i18n-extra.test.js*, identity.test.js*, ids.test.js*, integrations-extra.smoke.js*, integrations-extra.test.js*, io-extra.smoke.js*, lookfeel.smoke.js*, mindwtr-gaps.smoke.js*, odf-sanitiser.test.js*, odf.test.js*, office-export.smoke.js*, ooxml.test.js*, oplog.test.js*, org-extra.smoke.js, p2p-rdv.test.js*, parity.smoke.js*, parity2.smoke.js*, parity3.smoke.js*, parse.test.js*, perf-app.js*, perf-w11p.smoke.js*, platform.smoke.js*, r11.smoke.js, r12.smoke.js*, r14.test.js*, r15.smoke.js*, r15.test.js*, r16.test.js*, r17.test.js*, r2-affine.smoke.js*, r2-plane.smoke.js*, redteam-client.smoke.js*, redteam-client2.smoke.js*, redteam-crypto2.smoke.js*, redteam-crypto2.test.js*, shell.smoke.js*, spaces.smoke.js*, sw-cache.smoke.js*, sync-crypto.test.js*, sync-delta.test.js*, sync-merge.test.js*, sync.test.js*, taskwarrior-b.smoke.js*, taskwarrior-big.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r2.test.js*, taskwarrior-r3.smoke.js*, taskwarrior-r3.test.js*, taskwarrior-r4.smoke.js*, taskwarrior.smoke.js*, taskwarrior.test.js*, todo-tt.smoke.js*, uda.test.js*, ui-calendar.smoke.js*, ui-extra.smoke.js*, ui-flows.smoke.js*, ui-interact.smoke.js*, ui-layout.smoke.js*, ui-plane.smoke.js*, views-extra.smoke.js*, w13-cal.smoke.js*, w13-native.smoke.js*, w13-native.test.js*, w13-org.smoke.js*, w13-tasks.smoke.js*, w13-wave-e.smoke.js*, wave10-data.test.js*, wave10-int.smoke.js*, wave10-int.test.js*, wave10-ui.smoke.js*, wave11-search.smoke.js*, wave11-sec.smoke.js*, wave11-sec.test.js*, wave12-core.smoke.js*, wave12-ui.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js*, wave9-pages.smoke.js*, wave9-pages.test.js*, wave9-ui.smoke.js*.
+- `js/integrations/sources.js` (start-up; `GX`): HTTP, OAuth, file transports, task sources, calendar sync (GX. Tests: integrations-extra.smoke.js, integrations-extra.test.js, wave9-data.smoke.js.
+- `js/integrations/accounts.js` (start-up; `GXUI`): Microsoft and Dropbox accounts and sync providers (GXUI. ACT: `gx-signin`, `gx-signout`. Stored: `localStorage gx-meta-`. Tests: audit8-app.smoke.js*, globals.smoke.js*, integrations-extra.smoke.js, taskwarrior-r4.smoke.js*, w13-cal.smoke.js*, wave10-int.smoke.js*, wave12-ui.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js.
+- `js/integrations/task-sources.js` (start-up): Task sources: GitHub, GitLab, Microsoft To Do, Outlook flagged mail, Planner (prefix gx). ACT: `form:gx-src-add`, `gx-src-del`, `gx-src-wb`, `gx-src-sync`, `gx-src-server`, `gx-src-auto`. Tests: integrations-extra.smoke.js, wave9-data.smoke.js.
+- `js/integrations/plugins-api.js` (start-up): Plug-ins: the wider API (projects, tags, perspectives, dialogs) and plug-ins shared through sync, allowed per device by SHA-256 (prefix w5b). ACT: `w5b-plg-dlg`, `form:w5b-plg-form`, `w5b-plg-share`, `w5b-plg-unshare`, `w5b-plg-allow`, `w5b-plg-block`. Registers: `SETTINGS_SECTIONS`. Settings written: `filters`, `syncedPlugins`, `tagColors`. Stored: `localStorage trellis-plugins-v1`, `trellis-plugins-v1`. Tests: wave5-big.smoke.js.
+- `js/integrations/obsidian-vault.js` (start-up): Obsidian vault: watch a vault folder and write completions back (File System Access API; pure: W5B, Node; prefix w5b). ACT: `w5b-obs-pick`, `w5b-obs-again`, `w5b-obs-scan`, `w5b-obs-off`, `w5b-obs-opt`. Registers: `SETTINGS_SECTIONS`, `COMPLETE_HOOKS`. Patches: `reopenTask`. Stored: `IndexedDB w5b-obs`. Tests: wave5-big.smoke.js.
+- `js/integrations/issue-sources.js` (start-up): Gitea and Redmine issue sources. ACT: `w5b-wl-up`, `w5b-wl-task`. Registers: `DRAWER_SECTIONS`, `SETTINGS_SECTIONS`, `GX.SOURCES: gitea, redmine`. Tests: wave5-big.smoke.js.
+- `js/integrations/planner-plan-bucket.js` (start-up): Microsoft Planner: default plan and bucket per source, in Settings → Integrations (W6D; prefix w6d). ACT: `w6d-pl-load`, `w6d-pl-plan`, `w6d-pl-bucket`. Registers: `SETTINGS_SECTIONS`. Tests: wave6-data.smoke.js.
+- `js/integrations/plugin-api-folders.js` (start-up): OmniFocus plug-in API. Patches: `OXPLG_BOOT`. Settings written: `areas`, `filters`, `tagMeta`. Tests: wave6-data.smoke.js.
+- `js/integrations/plugin-commands.js` (start-up): Plug-in commands in the palette and task menu, and the plug-in catalogue in Settings (W7D. ACT: `palette`, `ox-plg-run`, `w7d-cat-install`, `w7d-cat-remove`. Registers: `SETTINGS_SECTIONS ×2`. Patches: `openPalette*`, `taskMenuExtrasHTML`, `runTaskMenuExtra`, `OXPLG_BOOT`, `PAL_EXTRA`, `openPalette`. Stored: `layout sort:`, `trellis-plugins-v1`. Tests: wave7-data.smoke.js.
+- `js/integrations/plugin-objects.js` (start-up; `W9D`): Plug-in object model and limits (OXPLG_BOOT additions. Registers: `SETTINGS_SECTIONS`. Patches: `OXPLG_BOOT`. Stored: `localStorage w9d-`. Tests: globals.smoke.js*, org-extra.smoke.js*, plane-b.smoke.js*, track-sync.smoke.js*, wave10-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js.
+- `js/integrations/microsoft-planner.js` (start-up): Microsoft Planner: tasks assigned to me, their plan on the row (W9D; prefix w9d). ACT: `form:w9d-me`, `w9d-pl-un`. Registers: `ROUTES`, `NAV_EXTRA`, `DRAWER_SECTIONS`, `ROW_META`, `BODY`. Settings written: `myName (not in SYNC_KEYS)`. Routes: `assigned`. Tests: wave9-data.smoke.js.
+- `js/integrations/tracker-sources.js` (start-up): Jira, OpenProject, Azure DevOps, Linear sources (pure. ACT: `form:gx-src-add`. Registers: `AFTER`. Patches: `GX_SRC_LABELS`. Strings: `w12u.*`. Tests: wave10-int.smoke.js, wave10-int.test.js.
+- `js/integrations/automation.js` (start-up): Automation: outgoing webhooks, incoming URLs, Slack digest (prefix w10i). ACT: `w10i-hooks-load`, `form:w10i-hook-add`, `w10i-hook-del`, `w10i-hook-test`, `form:w10i-in-add`, `w10i-in-del`, `form:w10i-slack`, `w10i-slack-now`, `w10i-slack-off`. Registers: `SETTINGS_SECTIONS`. Tests: wave10-int.smoke.js.
+- `js/integrations/plugin-packages.js` (start-up): Plug-in packages (pure. ACT: `w10i-plg-file`, `form:w10i-plg-url`, `w10i-plg-cancel`, `w10i-plg-install`, `form:w10i-idx`, `w10i-idx-load`, `w10i-idx-reset`, `w10i-cat-pick`. Registers: `SETTINGS_SECTIONS`. Stored: `trellis-plugins-v1`. Tests: redteam-client2.smoke.js, wave10-int.smoke.js, wave10-int.test.js.
+- `js/integrations/issue-providers.js` (start-up): Issue providers: Jira / OpenProject worklogs through the sync server, ClickUp / Trello / Deck and Bugwarrior trackers loaded on first use (prefix w12u). Registers: `AFTER`. Tests: wave12-ui.smoke.js.
+- `js/integrations/issue-sources-more.js` (lazy, loaded by `js/integrations/issue-providers.js`; `W12S`): Trellis wave 12: more issue providers on the GX.SOURCES contract (Super Productivity SP-D07: ClickUp, Trello as an issue provider, Nextcloud Deck). Pure module (no DOM): … Tests: wave12-ui.smoke.js.
+- `lib/bw-sources.js` (lazy, loaded by `js/integrations/issue-providers.js`; `TrellisBwSources`): Issue trackers from Bugwarrior's documented service list (Taskwarrior audit row 203), on the GX.SOURCES contract of js/integrations/sources.js. Tests: taskwarrior-r4.smoke.js.
+
+**See also:** [Plug-in attributes (UDA) and user shortcuts](#plug-in-attributes-uda-and-user-shortcuts) (taskwarrior: the UDA field plug-ins and sources fill); [Dropbox](#dropbox) (sync).
+
+#### Plug-ins
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
+
+Routes: `activity` (activity log across projects), `tag-<encoded tag>` (one tag's tasks, nested tags included).
+Plugins (Settings → Integrations): stored per device in localStorage `trellis-plugins-v1`, off by default (since wave 5 a plug-in can be shared on purpose through `settings.syncedPlugins`; each device must allow it, see “Wave 5”);
+each runs in `<iframe sandbox="allow-scripts">` and calls a checked postMessage API (tasks.list/add/update/complete,
+projects.list, toast, command, on("taskCompleted")).
+
+*From the old contract, "Wave 5 (wave5-big.js, prefix w5b)":*
+
+```
+settings.syncedPlugins: [{id, name, code, hash, by, updatedAt}]    // SYNC_KEYS: plug-ins shared on purpose
+```
+
+**Per device (not synced)**: localStorage `w5b-plg-ok-v1` {pluginId: code hash} (shared plug-ins this device allowed),
+`w5b-bm-ok-v1` {bookmarkId: hash of kind + target} (confirmed file / command bookmarks), `w5b-obs-v1` {group, requiredTag,
+writeBack, vault}; IndexedDB `w5b-obs` (the vault folder handle); layout pref `w5bBgSync` (default on); device meta `w5bTrello`
+{key, token}.
+
+**Plug-ins** (js/integrations/plugins.js runs them): `OrgPlugins.API` gained projects.add / update / complete, tags.list / rename,
+perspectives.list / add / open / tasks and ui.alert / confirm / prompt / form (calls may return promises; dialogs name the
+plug-in). `window.OXPLG_BOOT` extends the iframe's `trellis` object; `window.OXPLG_EXTRA()` adds shared plug-ins that this device
+allowed with the current code hash. Still `sandbox="allow-scripts"`, off by default per device.
+
+*From the old contract, "Wave-6 data fixes (wave6-data.js, prefix w6d)":*
+
+- Plug-in API adds `trellis.folders.{list,add,update,move}`, `trellis.tags.{tree,setParent}`,
+  `trellis.perspectives.{rules,update,remove}`; filter objects may carry `rules: {match, rules:[{field, op, value, not}]}`.
+
+*From the old contract, "Wave 9 data (wave9-data.js, prefix w9d)":*
+
+Plug-in API (OrgPlugins.API): task objects also carry flagged / starred, focused, recurrence, repeat, rrule, reminders, reviewAt,
+attachments (metadata), createdAt / updatedAt / completedAt; tasks.add / update validate the full model (W9D.modelFields): unknown
+fields and changed read-only fields are errors and nothing is applied. New calls: tasks.addMany / updateMany (≤ 100 items), tasks.page
+(query, {offset, limit ≤ 500}), limits(); projects.update takes reviewEvery and rejects unknown fields. New tasks: 500 a minute.
+
+#### Obsidian vault
+
+*From the old contract, "Wave 5 (wave5-big.js, prefix w5b)":*
+
+```
+task.obsVault: vault name           // task imported by the Obsidian watcher (deleted notes remove these tasks)
+```
+
+*From the old contract, "Wave-6 data fixes (wave6-data.js, prefix w6d)":*
+
+- Obsidian watch: `IOX.obsidian(files, {keepTags: true})` keeps inline #tags in titles (ids hash the tag-free text).
+
+#### Issue sources
+
+*From the old contract, "Wave 5 (wave5-big.js, prefix w5b)":*
+
+**Issue sources**: `GX.SOURCES.gitea` / `GX.SOURCES.redmine` (needs baseUrl + token) and `comment(p, ref, body, o)` on
+github / gitlab / gitea, `timeEntry(...)` on redmine, used by the worklog upload. Labels come from `window.GX_SRC_LABELS()`.
+The sync server's source runner (vendored integrations-extra.js) does not include Gitea / Redmine.
+
+*From the old contract, "Plug-in attributes, user shortcuts and more issue trackers (lib/uda.js TrellisUda, js/taskwarrior/shortcuts.js TW4U, lib/bw-sources.js TrellisBwSources; prefix tw4)":*
+
+- **Issue trackers (row 203).** `TrellisBwSources.installSources(GX)` adds `youtrack`, `bugzilla`, `pagure`, `taiga`,
+  `phabricator`, `todoist`, `kanboard`, `shortcut`, `trac` to GX.SOURCES (same contract: `fetch(p, o)` → items,
+  `close` / `reopen(p, item, o)`; `p` = the saved source {baseUrl, token, user, …}). Optional per-source settings:
+  YouTrack `query` (default `for: me`), `closeCommand` / `reopenCommand` (default `State Fixed` / `State Open`); Bugzilla
+  `reopenStatus` (default `CONFIRMED`); Phabricator `closeStatus` (default `resolved`). The account field (`user`) is the
+  login for Bugzilla (else `GET /rest/whoami`), Pagure (else `POST /api/0/-/whoami`), Kanboard and Trac.
+  - In the page, js/integrations/issue-providers.js registers a stand-in per type (`{stub: true, bw: true, label, system, webName, needs*}`)
+    whose fetch / close / reopen load js/integrations/issue-sources-more.js and lib/bw-sources.js (`W12U.loadSources()`) and hand over;
+    `js/integrations/issue-sources-more.js` is no longer a start-up script. A web page runs every type with a `webName` on the sync server
+    (js/integrations/tracker-sources.js `serverRunner`). Labels: `w12u.srcBw` "{name}: assigned to me".
+  - Server: vendor/bw-sources.js (server/scripts/vendor.js), types listed in `GET /v1/integrations` `sourceTypes`.
+    src/safe-fetch.js on a redirect to another origin also drops `X-BUGZILLA-API-KEY` and `Shortcut-Token`, and refuses
+    to follow when the request has a body (a 307 / 308 would resend it; Conduit's `api.token` is a form field).
+
+#### Microsoft Planner and OneDrive
+
+*From the old contract, "Wave-6 data fixes (wave6-data.js, prefix w6d)":*
+
+- Planner sources: `src.planId` / `src.bucketId` (Settings → Integrations → "Microsoft Planner: new tasks"); with a plan,
+  `GX.SOURCES.planner.pushFor(src)` is `true` (create / delete in Planner), otherwise `"edit"`.
+- OneDrive reads use `@microsoft.graph.downloadUrl` without the Authorization header (fallback: `/content`).
+
+*From the old contract, "Wave 9 data (wave9-data.js, prefix w9d)":*
+
+```
+gx source.includeUnassigned: bool  // Planner: import the default plan's unassigned tasks (default off); ext.ref carries planId, plan,
+                                   // bucketId, bucket, mine, unassigned
+```
+
+#### E-mail in
+
+*From the old contract, "Round 10 follow-up hooks (js/tasks/drawer.js linkAdd / attA / attOpen / ACT "att-open"; core.js calLong; server/src/email-in.js)":*
+
+- **Mail charsets (G1).** `parseRaw(raw)` takes the message as a Buffer (bytes kept: the IMAP watcher and `message/rfc822`
+  webhook bodies pass it so) or a string (taken as UTF-8 text). `decodeText(bytes, charset)` = TextDecoder(charset); none, US-ASCII
+  or an unknown label → UTF-8 if valid, else windows-1252. `decodeBody(body, transferEncoding, charset)` undoes base64 /
+  quoted-printable first. `decodeWords(header)` decodes RFC 2047 words by charset, joins adjacent words (whitespace between them
+  dropped, also across folds; same-charset words decoded together) and reads the bytes between them like an unknown charset.
+
+<a id="feature-io"></a>
+
+### 6.12 io: Import, export, PDF, backups and recovery snapshots
+
+Folder `app/js/io` ([code map](../docs/CODEMAP.md#area-io)). Files in and out.
+
+Files in and out: importers (Node-testable `Importers`, `IOX` / `IOXUI`), export formats, the backup ZIP, automatic backups and recovery snapshots, PDF export, imports by signing in (Trello, Microsoft To Do), Outlook Tasks CSV.
+
+**At a glance** (`node scripts/contract-check.js --glance io` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/io/importers.js` (start-up; `Importers`): Trellis importers — pure functions: input text (+ context) -> import plan. Written from the public documentation of Mindwtr / Vikunja only (behaviour), no source code … Tests: globals.smoke.js*, importers.test.js, integrations.test.js, io-extra.smoke.js*, io-extra.test.js, plane-import.test.js, taskwarrior-r4.smoke.js*, taskwarrior.test.js, ui-calendar.smoke.js, ui-flows.smoke.js, w13-tasks.smoke.js*, wave11-sec.smoke.js*, wave5-data.smoke.js*.
+- `js/io/zip.js` (start-up; `Zip`): Trellis ZIP reader for imports (Todoist, TickTick, DGT GTD and OmniFocus backups) Tests: appflowy-pages.smoke.js*, docs-io.smoke.js, globals.smoke.js*, io-extra.smoke.js*, io-extra.test.js, mindwtr-gaps.smoke.js, plane-home.test.js, redteam-client3.smoke.js, wave10-int.smoke.js, wave10-int.test.js, wave11-sec.test.js, wave12-notes.smoke.js*, wave5-data.smoke.js*, wave9-data.smoke.js*, workspaces-scope.smoke.js*, zettel.smoke.js*, zip.test.js.
+- `js/io/recovery-snapshots.js` (start-up): Debug log, recovery snapshots, archive retention, attachment cleanup. ACT: `dlog-toggle`, `dlog-view`, `dlog-copy`, `dlog-clear`, `rec-take`, `rec-del`, `rec-restore`, `att-orphans`, `ret-confirm`. Registers: `SETTINGS_SECTIONS ×2`. Settings written: `archiveRetentionDays`, `pages`. Stored: `layout debugLog`, `trellis-debug-log-v1`, `trellis-recovery-v1`. Tests: mindwtr-gaps.smoke.js, r12.smoke.js.
+- `js/io/importers-more.js` (start-up; `IOX`): More importers, export formats, backup schedule (IOX. Tests: globals.smoke.js*, io-extra.smoke.js, io-extra.test.js, taskwarrior.test.js, wave6-data.smoke.js*.
+- `js/io/import-ui.js` (start-up; `IOXUI`): Settings → Data → More importers. ACT: `io-file`, `io-obs-opt`, `io-dupes`, `io-apply`, `io-cancel`, `io-undo`, `io-int-undo`, `io-int-keep`, `form:io-planka`. Registers: `SETTINGS_SECTIONS`, `SYNC_HOOKS.start`, `Store.on ×2`, `Store.intercept`. Settings written: `filters`. Stored: `layout ioExpWsOnly`. Strings: `w13c.*`. Tests: globals.smoke.js*, io-extra.smoke.js, io-extra.test.js, r11.smoke.js, r12.smoke.js, r2-bugs.smoke.js*, taskwarrior-big.smoke.js*, w13-cal.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, workspaces-scope.smoke.js*.
+- `js/io/export-formats.js` (start-up): Settings → Data → Export formats. ACT: `io-export-taskpaper`, `io-export-html`, `io-exp-done`, `io-exp-ws`, `io-export-todoist`, `io-export-template`. Registers: `SETTINGS_SECTIONS`. Stored: `layout ioExpDone`, `layout ioExpWsOnly`. Strings: `xo.*`. Tests: io-extra.smoke.js, io-extra.test.js, workspaces-scope.smoke.js.
+- `js/io/backups.js` (start-up): Automatic backups in IndexedDB or a folder, rotating. ACT: `io-bk-folder`, `io-bk-folder-perm`, `io-bk-folder-off`, `io-bk-set`, `io-bk-now`, `io-bk-dl`, `io-bk-del`, `io-bk-restore`. Registers: `SETTINGS_SECTIONS`, `SWEEP_HOOKS`. Stored: `IndexedDB trellis-autobackup-v1`, `layout ioBackup`, `layout ioBackupAt`, `trellis-autobackup-v1`. Tests: io-extra.smoke.js, io-extra.test.js.
+- `js/io/sign-in-import.js` (start-up): Trello and Microsoft To Do import by signing in (pure. ACT: `form:w5b-tr-key`, `w5b-tr-signin`, `w5b-tr-boards`, `w5b-tr-import`, `w5b-ms-signin`, `w5b-ms-import`. Registers: `SETTINGS_SECTIONS`. Patches: `render`, `renderDrawer`. Stored: `localStorage w5bTrelloHandoff`, `localStorage w5bTrelloPendingAt`. Tests: redteam-client.smoke.js, wave5-big.smoke.js.
+- `js/io/trello-handoff.js` (start-up; `W7D`): Trello sign-in hand-off between tabs (W7D. ACT: `w7d-tr-close`. Stored: `localStorage w5bTrelloHandoff`, `localStorage w5bTrelloPendingAt`, `localStorage w7d-`. Tests: appflowy-pages.smoke.js*, globals.smoke.js*, redteam-client.smoke.js*, redteam-crypto2.smoke.js*, taskwarrior-r4.smoke.js*, track-sync.smoke.js*, w13-cal.smoke.js*, w13-wave-e.smoke.js*, wave10-data.smoke.js*, wave12-core.smoke.js*, wave12-notes.smoke.js*, wave7-data.smoke.js, wave7-lunar.test.js*, wave9-data.smoke.js*, wave9-pages.smoke.js*.
+- `js/io/pdf-writer.js` (start-up; `Wave9Pages`): Built-in PDF writer, pure. Tests: wave9-pages.smoke.js, wave9-pages.test.js.
+- `js/io/pdf-export.js` (start-up): Export a page as PDF with the built-in writer, from the page's More dialog (W9P. ACT: `w9p-pdf`, `afp-more`. Tests: wave9-pages.smoke.js.
+- `js/io/export-zip.js` (start-up): Export everything as one ZIP and restore it. ACT: `w9d-zip`, `w9d-zip-restore`, `w9d-trash`, `w9d-keep`. Settings written: `keepTrackingOnDone (not in SYNC_KEYS)`, `trashDays`, `trashDaysSet (not in SYNC_KEYS)`. Tests: wave9-data.smoke.js.
+- `js/io/pdf-unicode.js` (start-up): PDF export with an embedded Unicode font (subset on the device), images and table grid lines, around the built-in writer (W10A. ACT: `w9p-pdf`. Strings: `w9p.*`. Tests: wave10-ai.smoke.js.
+- `js/io/outlook-tasks.js` (lazy, loaded by `js/tasks/link-titles.js`): Microsoft To Do from a classic Outlook Tasks CSV export (lazy. Strings: `w13c.*`. Tests: w13-import.test.js.
+
+**See also:** [Undo journal and timers (red team round 12)](#undo-journal-and-timers-red-team-round-12) (taskwarrior: the journal an import writes).
+
+#### Imports by signing in
+
+*From the old contract, "Wave 5 (wave5-big.js, prefix w5b)":*
+
+**Imports by signing in**: Trello REST (`/members/me/boards`, `/boards/<id>?lists&cards&checklists…`) and Microsoft Graph To Do
+lists feed IOX.trello / IOX.msTodo and the usual preview (`IOXUI.preview`).
+
+#### Backup ZIP
+
+*From the old contract, "Wave 9 data (wave9-data.js, prefix w9d)":*
+
+Export: `W9D.buildZip()` → {bytes, manifest} (backup.json, manifest.json, attachments/<owner>/<id>-<name>); `W9D.restoreZip(file)`.
+
+#### PDF export
+
+*From the old contract, "Wave 9 pages collection, sync-server tokens / previews / Unsplash, PDF export (wave9-pages.js, prefix w9p)":*
+
+- **PDF**: page More menu → Export as PDF (`ACT["w9p-pdf"]`, `W9P.pagePdf(id)`, pure `Wave9Pages.PDF.build(title, md)` → `{bytes, pages, bad}`):
+  PDF 1.4, A4, Helvetica / Helvetica-Bold / Helvetica-Oblique / Courier with WinAnsi text, headings, lists, to-dos, quotes, code, rules,
+  tables as rows, page numbers; emoji and block ids are left out. Text outside WinAnsi (`bad`) falls back to the print dialog.
+
+#### Import workspace, undo and recovery (red team round 12)
+
+*From the old contract, "Red team round 12 (io-extra.js imports, js/taskwarrior/undo.js TWJ, org-extra.js OrgWs.hold, js/core/main.js, mindwtr-gaps.js)":*
+
+Tests: test/r12.smoke.js (R12F-xx, R12S-01), server/test/redteam-r12.test.js (R12H-xx).
+
+- **An import's workspace** is the one open when it starts (`rec.ws`). While it applies (`IOXUI.applyPlan`,
+  `applyPlanAsync`) an interceptor at `Store.PRIO.INTERCEPT + 0.5` (after org-extra's stamp, before spaces' roleGuard) files
+  every record it creates there, whatever `workspaceId` the plan carried; existing records keep theirs. `OrgWs.hold(msg)` →
+  `release()`: while held, `OrgWs.switchTo` (returns false) and deleting a workspace are refused with the message; the
+  sliced import holds it. A dialog holding an element with `data-modal-lock` is not closed by Escape, Ctrl+G or a click
+  outside (the import progress dialog); if it is closed anyway, `#io-chip` shows the progress with Cancel.
+- **Import undo** (Cancel, Ctrl+Z, the toast, "Undo import"): restores only what is still as the import left it
+  (`rec.wrote`: each record's JSON as the import's slices committed it). Added tasks unchanged since are purged; changed
+  ones go to the Trash. An updated task gets back each field that still holds the import's value; a field changed since is
+  left. Records no longer in `rec.ws` are left. `rec.kept = {changed, fields, elsewhere}` feeds the report. The session's
+  own undo expires at the next sync (`SYNC_HOOKS.start`, or a change set with origin `remote` / `sync`): then `undoAny`
+  uses `TWJ.undoEntry(journalId, ws)`, the checked generic steps.
+
+- **Interrupted import**: before the first slice the journal action (`unfinished: true`, written at once) and the meta key
+  `ioImportRunning` = `{tab, ws, journalId, batch, src, at}` (heartbeat every 2 s) are stored; each slice appends its steps.
+  At start-up a marker left by this tab, or one older than 10 s, opens "An import didn't finish" (`io-int-undo`: generic
+  undo of the action, or trash the batch's tasks when the action is gone; `io-int-keep`: keep and close the action).
+
+- **Recovery snapshots** too large for localStorage (`recoverySnapshots.lsMax`, default 5 M characters) are stored in
+  IndexedDB `trellis-recovery` / `snaps` key `list` (flag `trellis-recovery-idb` in localStorage) and read back at start-up
+  (`recoverySnapshots.ready`).
+
+#### Outlook Tasks CSV
+
+*From the old contract, "Wave 13 C: calendar feeds, page titles, Outlook Tasks CSV, Dropbox, offline speech (prefix w13c)":*
+
+- **Outlook Tasks CSV (N6).** Settings → Data → More importers → "Microsoft To Do (Outlook)": `IOX.outlookTasksCSV(text,
+  {fileName, plan, now, legacy})` (attached by js/io/outlook-tasks.js; it uses `IOX.kit`, and importers.js now exports
+  `detectDateFormat`). One header table `W13CM.OL_COLS` (English and Simplified Chinese names per column; unknown columns
+  ignored; another language → an error listing the expected headers). Bytes are read as UTF-8 (BOM or not) or UTF-16 LE / BE
+  (`W13CM.decodeCsv`); replacement characters add a "save as CSV UTF-8" warning. subject → title (empty: skipped and
+  counted, `plan.counts.skipped`), notes → notes, categories (`;` or `,`) → tags, priority High 3 / Low 1 / Normal 0,
+  start / due → start / due (ISO preferred, else `detectDateFormat` over all three date columns; ambiguous → a warning with
+  the reading), Completed or Complete = true / 100 → done with `completedAt` from Date Completed (local noon; missing →
+  import time and a warning), "Waiting on someone else" → waiting, Deferred → someday, else next. Every task goes into one
+  project named after the file (an active project of that name is reused). Each task has
+  `importId = "outlook-csv:<file name>:<hash of title|start|due|status>"` and `ext = {system: "outlook-csv", id: "<file
+  name>:<hash>"}`, so re-importing the file skips unchanged rows ("already imported") and imports changed rows as new tasks.
+  Caps: 20 MB, 50,000 rows. Preview, Undo import and the journal are io-extra's.
+
+<a id="feature-ai"></a>
+
+### 6.13 ai: AI writer, copilot, chat, dictation, voice capture and transcription
+
+Folder `app/js/ai` ([code map](../docs/CODEMAP.md#area-ai)). Every model call and speech feature.
+
+Every model call and speech feature: the AI writer and provider order (`AFA`), the copilot, AI chat, dictation, voice capture, ramble and offline transcription.
+
+**At a glance** (`node scripts/contract-check.js --glance ai` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/ai/speech-and-suggestions.js` (start-up): Dictation and AI suggestions in quick add (DICT) ACT: `px-dict`, `px-dict-smart`, `px-sugg`. Settings written: `dictSmart (not in SYNC_KEYS)`.
+- `js/ai/dictation.js` (start-up): Voice dictation through the Web Speech API outside claude.ai (w5u) Registers: `AFTER`. Tests: wave5-ui.smoke.js.
+- `js/ai/ai-writer.js` (start-up; `AFA`): AppFlowy parity, package D. ACT: `afa-settings`, `afa-tone`, `afa-lang`, `afa-run`, `form:afa-ask`, `afa-retry`, `afa-discard`, `afa-copy`, `afa-insert`, `afa-replace`, `afa-items-apply`, `afa-img-insert`, `afa-open`, `afa-page-open`, `w9a-tr-lang`, `form:afa-chat`, `afa-chat-clear`, `afa-chat-all`, `afa-chat-src`, `afa-ov`, `afa-ov-x`, `afa-dict`, `afa-stt`, `afa-meet`, `afa-cfg`, `w9a-extra`, `w9a-models`, `afa-key`, `afa-key-clear`, `afa-test`, `afa-cc`, `afa-cc-reset`, `afa-font`, `afa-font-name`, `afa-scale`, `afa-theme-export`, `afa-theme-import`, `afa-theme-clear`, `afa-men`, `afa-mention`. Registers: `ROUTES ×2`, `AFTER`, `NAV_EXTRA ×2`, `DRAWER_SECTIONS`, `SETTINGS_SECTIONS ×3`, `BODY ×2`. Patches: `headKey*`, `renderDrawer`, `pxDictAppend`. Stored: `IndexedDB trellis-afa`, `layout accent`, `layout afaChatSrc`, `layout afaFont`, `layout afaFontName`, `layout afaScale`, `layout afaTheme`, `layout listTint`, `trellis-afa-ai-key-v1`, `trellis-afa-ai-v1`. Strings: `afa.*`, `settings.*`, `w13a.*`, `w9a.*`. Routes: `string`, `ai-chat`, `mentions`. Tests: appflowy-ai.smoke.js, appflowy-db.smoke.js, docs-ai.smoke.js, globals.smoke.js*, redteam-client.smoke.js*, w13-tasks.smoke.js*, wave10-ai.smoke.js, wave11-sec.smoke.js*, wave9-ai.smoke.js.
+- `js/ai/copilot.js` (start-up): Copilot in the task editor. ACT: `w9a-cop-go`, `w9a-cop`. Patches: `renderDrawer`. Tests: wave10-data.smoke.js, wave9-ai.smoke.js.
+- `js/ai/ramble.js` (start-up): Ramble: speak several tasks, transcribed and split by the model, outside claude.ai (W9A; prefix w9a). ACT: `w9a-ramble`, `w9a-rb-start`, `w9a-rb-stop`, `w9a-rb-cancel`, `w9a-rb-reset`, `w9a-rb-extract`, `w9a-rb-add`. Registers: `AFTER`. Tests: wave10-data.smoke.js, wave9-ai.smoke.js.
+- `js/ai/chat.js` (start-up; `W10A`): AI chat: answer actions (add to page, copy, make tasks, regenerate) and saved chats on this device (W10A: merged test hook; prefix w10a). ACT: `form:afa-chat`, `afa-chat-clear`, `w10a-chat-new`, `w10a-chat-open`, `w10a-chat-ren`, `form:w10a-chat-ren`, `w10a-chat-del`, `w10a-ans-copy`, `w10a-ans-regen`, `w10a-ans-tasks`, `w10a-ans-page`, `w10a-pg-pick`, `form:w10a-ans-page`. Registers: `AFTER`, `BODY`. Stored: `layout afaChatSrc`. Tests: globals.smoke.js*, wave10-ai.smoke.js.
+- `js/ai/voice-capture.js` (start-up): Voice capture settings. ACT: `w10a-v`, `w9a-rb-add`. Registers: `SETTINGS_SECTIONS`. Stored: `layout sttLocalReady`. Strings: `afa.*`, `w13c.*`, `w9a.*`. Tests: wave10-ai.smoke.js.
+- `js/ai/stt-local.js` (lazy, loaded by `js/ai/stt-offline.js`): Wave 13 C, FULL-MINDWTR row 29. Stored: `trellis-stt-v1`. Strings: `w13c.*`. Tests: w13-cal.smoke.js.
+- `js/ai/stt-offline.js` (lazy, loaded by `js/tasks/link-titles.js`): Offline transcription for Ramble with js/ai/stt-local.js. Stored: `layout sttLocalModel`, `layout sttLocalReady`, `layout sttModelSource`, `layout sttProvider`. Strings: `common.*`, `vx.*`, `w13c.*`.
+
+#### AI writer, providers and AI properties
+
+*From the old contract, "AppFlowy package D: AI and settings extras (js/ai/ai-writer.js, prefix afa)":*
+
+- Provider order (`AFA.status()` / `AFA.ask(input, {system, tier})` / `AFA.askJSON(prompt)`): the claude.ai host model
+  (`CAP.sample`), then the apps' bring-your-own-key adapter (`window.TRELLIS_AI`, js/platform/platform.js), then the web provider
+  (PWA / browser / self-hosted: Anthropic or OpenAI-compatible endpoint). None → `{ok: false, why}` and an "AI unavailable" state.
+  When the web provider is on and there is no host model it is also `CAP.sample`, so the older AI buttons use it.
+- Per device, never synced: localStorage `trellis-afa-ai-v1` {enabled, provider, baseUrl, model, images, imageModel, sttModel};
+  `trellis-afa-ai-key-v1` {v, iv, data} = the API key AES-GCM-encrypted with a non-extractable key in IndexedDB `trellis-afa`
+  (store `keys`, id `device`); `afa-lang` (last translate language). Layout prefs (lpGet): `afaChatSrc` (chat sources),
+  `afaTheme` {name, colors:{light, dark}} (imported theme colours, token names only, colour values only), `afaFont`, `afaScale`,
+  `afaFontName` (with `afaFont: "custom"`: an installed font's family name, round 10 wave A).
+- AI property types `aiSummary` / `aiTranslate` are registered into `PROP_TYPES` (AFDB.registerType); values are strings in
+  `task.cf[fieldId]`; `prop.options.lang` picks the translation language.
+- Theme file: `{format: "trellis-theme", version: 1, name, mode, palette, accent, listTint, font: {family, scale, name?}, colors: {light, dark}}`.
+  `font.name` only with `family: "custom"`; an import applies it only when that font is installed on the device.
+- `AFA.openWriter({text, sel: {start, end, text} | null, apply(newText), current(), title, taskId?})` opens the AI writer on any text.
+- Routes `ai-chat` (AI chat) and `mentions` (tasks whose notes or comments @mention a known person).
+
+#### Offline transcription
+
+*From the old contract, "Wave 13 C: calendar feeds, page titles, Outlook Tasks CSV, Dropbox, offline speech (prefix w13c)":*
+
+- **Offline transcription (29).** Settings → AI → Voice capture → "Transcribe with: On this device (offline)":
+  `lpSet("sttProvider", "local")`, `lpSet("sttLocalModel", "tiny" | "base")`, `lpSet("sttModelSource", url)` (else the sync
+  server's `/v1/models`), `lpGet("sttLocalReady")` = the downloaded model. Nothing is fetched before Download. Download
+  reads `<source>/manifest.json` = `{runtime: {url, sha256}, files?: [{name, url, sha256}], models: {tiny|base: {url,
+  sha256, bytes?}}}`, checks every file's SHA-256 (a mismatch refuses the download and keeps nothing) and stores them in the
+  Cache API store `trellis-stt-v1`. Engine protocol (the runtime is a Web Worker made from its verified bytes):
+  `{type: "init", model: ArrayBuffer, files: {name: ArrayBuffer}}` → `{type: "ready"}` | `{type: "error", message}`;
+  `{type: "run", id, pcm: Float32Array (16 kHz mono), lang}` → `{type: "text", id, text}` | `{type: "error", id, message}`.
+  A real model: a WebAssembly build of a recogniser (for example whisper.cpp) wrapped in a worker that speaks this protocol,
+  served with its model files and the manifest. Transcribing makes no request. With no AI provider Ramble gets an offline
+  mic button (`#w13cMic`) and "Find tasks" uses the quick-add rules (`W13CM.splitSpoken`), unless the AI provider's base URL
+  is on this computer (localhost / 127.x / [::1]). `AFA.transcribe` / `AFA.status().stt` / `AFA.askJSON` (Ramble's step)
+  follow the setting (js/ai/voice-capture.js). Remove model empties the store.
+
+<a id="feature-security"></a>
+
+### 6.14 security: Sanitiser, secret vault and redaction, red-team hardening, app lock
+
+Folder `app/js/security` ([code map](../docs/CODEMAP.md#area-security)). Code whose job is to make other code safe, reviewed together.
+
+Code whose job is to make other code safe: the sanitiser and DOM safety net, secret vault and redaction, red-team client hardening (`TrellisSafe`), sync safety and the app lock. The threat model is docs/SECURITY-MODEL.md (section 7).
+
+**At a glance** (`node scripts/contract-check.js --glance security` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/security/secrets-and-allowlists.js` (start-up): Trellis red-team client fixes, part 1. Stored: `IndexedDB trellis-vault`, `trellis-device-v1`, `trellis-vault-v1`. Strings: `rtc.*`. Tests: redteam-client.smoke.js, redteam-client2.smoke.js, w13-wave-e.smoke.js.
+- `js/security/redaction.js` (start-up; `Redaction`): Secrets never shown or logged. Patches: `toast`, `dlog`. Tests: wave11-sec.smoke.js.
+- `js/security/sanitizer.js` (start-up; `Sanitizer`): One HTML sanitiser for everything rendered from Markdown or HTML (window.TrellisSanitize, notesMarkdownHTML's final scrub) and the DOM safety net (Sanitizer. Patches: `notesMarkdownHTML`. Tests: redteam-client2.smoke.js, redteam-client3.smoke.js, wave11-sec.smoke.js.
+- `js/security/client-hardening.js` (start-up): Trellis red-team client fixes, part 2. ACT: `rtc-img-load`. Registers: `Store.intercept ×2`. Strings: `rtc.*`. Tests: redteam-client.smoke.js, redteam-depth.smoke.js.
+- `js/security/applock.js` (lazy, loaded by `js/core/ui-base.js`; `AppLock`): App lock (prefix lk, strings lock.*; CONTRACT.md "App lock", docs/SECURITY-MODEL.md "App lock"). Clean room from the documented behaviour of Anytype's PIN lock: an … Stored: `trellis-autobackup-v1`. Strings: `common.*`, `ix.*`, `lock.*`, `p2p.*`. Tests: applock.smoke.js.
+- `lib/applock.js` (lazy, loaded by `js/core/ui-base.js`; `AppLockCore`): Trellis app lock, pure part (CONTRACT.md "App lock". Stored: `trellis-lock-v1`. Tests: applock.smoke.js, applock.test.js.
+
+**See also:** docs/SECURITY-MODEL.md; [Render guards in shared spaces](#shared-spaces-on-the-device) (spaces).
+
+#### One-time secrets
+
+*From the old contract, "Wave 12 hardening + platform (js/sync/live-upload-switch.js, prefix w12c)":*
+
+- **One-time secrets** shown to the user (the new API token) go in a read-only `<input>`, not a text node, so the wave-11
+  redactor (text inside role=status/alert) leaves them; copy falls back to select + `execCommand("copy")`.
+
+#### App lock
+
+*From the old contract, "App lock (lib/applock.js AppLockCore, js/security/applock.js AppLock; prefix lk, strings lock.*)":*
+
+Clean room from the documented behaviour of Anytype's PIN lock (optional; asked on open and after inactivity): no Anytype code read.
+Per device, never synced, never in a backup:
+```
+localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF2", hash: "SHA-256", iter: 600000},
+  salt (16 random bytes, base64), hash (32 bytes, base64), idle: 1 | 5 | 15 | 60 | 0 (minutes; 0 = never), hide: bool,
+  fails (wrong attempts in a row), until (epoch ms before which no attempt is checked)}
+```
+- The PIN (4–12 digits) or passphrase (6–128 characters, NFC) is never stored: only `PBKDF2-SHA256(secret, salt, iter)` through
+  WebCrypto (`AppLockCore.hashSecret`); a record with fewer than 310,000 iterations or another KDF is not a lock (`norm` → null).
+  Verification compares in constant time. The lock is device-local: there is no lock record in synced settings.
+- **Start**: the inline script in index.html (before first paint, with the theme) sets `<html data-lk>` when the record exists;
+  CSS hides every body child but `#appLock`; `render()` and `renderBody()` (js/core/ui-base.js `isLocked()`) return at once. js/core/ui-base.js
+  then loads lib/applock.js + js/security/applock.js, which lock once every page script has run (DOMContentLoaded). Nothing else of the
+  lock is in the startup scripts.
+- **Locked**: each content container (`#side #viewHead #viewBody #drawer #modalWrap #toasts #alerts #bulkbar #tabbar #topTitle`)
+  is replaced by an empty shallow copy (same id, classes) and kept detached, so nothing that was drawn is in the DOM; anything
+  written into a copy while locked is removed (MutationObserver); `document.title` is "Trellis" (or "Trellis — <workspace>",
+  js/projects/workspace-isolation.js `fixTitle`); scheduled redraws are held (`holdRender`); every other body child is `inert`; key events
+  stop at the lock screen. Sync keeps running and writes records; they are drawn on unlock. In-page notifications fired
+  while locked are "Trellis" / `lock.notif` (js/tasks/reminders.js `sysNotify`, js/platform/platform.js `nativeNotify`); reminders the native
+  shells schedule with the OS carry the same generic text while a lock is set (js/platform/platform.js `upcoming`).
+- **Lock screen** `#appLock`: `role="dialog"`, `aria-modal`, `aria-labelledby="lkT"`, a labelled password field (`inputmode=numeric`
+  for a PIN), a polite status line (`#lkSt`) for wrong attempts and waits, Tab / Shift+Tab kept inside, Escape leaves the erase
+  warning; direction and language follow the page (re-labelled when the catalogue arrives).
+- **Wrong attempts**: `fails` and `until` are written with the record on every wrong attempt, so a reload keeps them. Three free
+  attempts, then 15 s, doubling per wrong attempt, at most one hour (`AppLockCore.delayFor`). During the wait nothing is
+  checked (`AppLock.unlock` → `"wait"`). A right secret resets both.
+- **Idle and hidden**: no pointer, key, wheel or touch input for `idle` minutes locks (checked every 5 s); `hide` locks on
+  `visibilitychange` to hidden.
+- **Forgot it?** shows a warning; "Erase and start over" clears localStorage and sessionStorage, deletes every IndexedDB database
+  of the origin (`indexedDB.databases()`, plus the known Trellis names) and the `trellis-rt*` runtime caches, stops the unloading
+  page from writing anything back, and reloads. Copies on a sync server, in a sync folder, on other devices or in the claude.ai
+  host database are not touched.
+- **Settings → General → App lock** (section id `lock`): turn on (PIN or passphrase, entered twice), idle minutes, lock when
+  hidden, Lock now, change (current secret required), remove (current secret required). "Lock now" is also in the Ctrl+K palette
+  and on Ctrl+Shift+L (Cmd+Shift+L); without a lock it points to Settings.
+- **Biometrics**: a "Use biometrics" button appears only when a Capacitor `NativeBiometric` plugin is present
+  (`verifyIdentity`); none ships today and no native code was added.
+- It does not encrypt anything: see docs/SECURITY-MODEL.md "App lock".
+API: `AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), html(), rec(), locked(), wipe()}`;
+`AppLockCore = {KEY, ITER, MIN_ITER, IDLE_CHOICES, check(kind, s), hashSecret(s, salt?, iter?), verify(rec, s), delayFor(n),
+norm(rec), afterFail(rec, now), afterOk(rec), waitLeft(rec, now)}`. Tests: test/applock.test.js (LKU-xx), test/applock.smoke.js (LK-xx).
+
+#### Safe links
+
+*From the old contract, "Round 10 follow-up hooks (js/tasks/drawer.js linkAdd / attA / attOpen / ACT "att-open"; core.js calLong; server/src/email-in.js)":*
+
+- **Safe links (N8).** Drawer links render an `href` only when `W13D.safeHref` accepts it (scheme-less text gets `https://`;
+  `host:port` counts as scheme-less); js/security/secrets-and-allowlists.js `safeUrl` (TrellisSafe.url) also refuses what `W13D.safeHref` refuses, so every
+  `safeUrl` caller follows it. Rendered notes: `data:` image / audio / video / PDF links become `href="#" data-act="att-open"
+  data-src=…`; other refused links lose their `href`. Attachments: `attA(a, src)` = `<a data-act="att-open" data-v=id>` with a
+  real `href` only for a non-`data:` source of a viewable type; `attOpen(src, name, type)` turns a `data:` source into a `blob:`
+  copy (revoked after 60 s), opens viewable types (`ATT_VIEW`: PNG, JPEG, GIF, WebP, AVIF, BMP, PDF, audio, video, text/plain;
+  for `data:` the URL's own type counts) in a new tab without an opener, and downloads everything else under the file's name.
+  Used by the task drawer, the project dialog (js/views/view-options.js) and the PDF fallbacks (js/tasks/row-order.js).
+
+*From the old contract, "Wave 13 E: calendar Starts toggle, review contexts, Dropbox revoke, sync-move check, safe links (wave13-e.js W13E; prefix w13e, strings w13e.*)":*
+
+- **Safe links (E5, N8 follow-up).** `linkHref(u)` (ui-base.js) = scheme-less text gets `https://`, then `W13D.safeHref`; used
+  by the drawer links (js/tasks/drawer.js), people links (js/review/flows.js `p.link`) and Plane module links (js/plane/plane.js): a refused link
+  renders without `href`. The Files page Download (js/objects/files.js) is a button (`fo-dl`): a `data:` source becomes a `blob:` copy
+  (revoked after 60 s) downloaded under the file's name; no `data:` href is put in the page.
+
+<a id="feature-platform"></a>
+
+### 6.15 platform: Native and PWA glue: platform layer, native shells, Web Push service-worker side
+
+Folder `app/js/platform` ([code map](../docs/CODEMAP.md#area-platform)). Only meaningful in the desktop, mobile and PWA builds.
+
+Native and PWA glue: the platform layer the builds inject (js/platform/platform.js), the native shells' features (tray, window options, local API, device calendar, iOS App Group), and Web Push on the service-worker side.
+
+**At a glance** (`node scripts/contract-check.js --glance platform` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/platform/web-push.js` (start-up; `W10I`): Web Push, service-worker side (W10I.swInstall) Tests: globals.smoke.js*, sw-cache.smoke.js, wave10-int.smoke.js, wave10-int.test.js.
+- `js/platform/web-push-settings.js` (start-up; `W10IUI`): Web Push settings (notifications with Trellis closed) ACT: `w10i-push-on`, `w10i-push-off`, `w10i-push-load`, `w10i-push-test`. Registers: `SETTINGS_SECTIONS`. Patches: `saveSettings`. Stored: `localStorage w10i-meta-`. Tests: audit8-app.smoke.js*, globals.smoke.js*, redteam-client2.smoke.js*, sw-cache.smoke.js, wave10-int.smoke.js, wave12-ui.smoke.js*.
+- `js/platform/native-shell.js` (lazy, loaded by `js/platform/platform.js`, `index.html (inline)`; `W13D_NATIVE`): Round 10 clean-room build, wave D (strings w13d.*) ACT: `form:w13d-imap`, `w13d-imap-check`, `w13d-imap-off`, `w13d-win`, `w13d-api`, `w13d-api-regen`, `w13d-api-copy`, `w13d-cal-on`, `w13d-cal-refresh`, `w13d-cal-target`. Stored: `meta calPush`. Strings: `common.*`, `drawer.*`, `dx.*`, `nav.*`, `settings.*`, `vx.*`, `w10a.*`, `w13d.*`, `w5b.*`. Tests: w13-native.smoke.js, w13-native.test.js.
+- `js/platform/platform.js` (native / PWA builds only; `TrellisPlatform`): Trellis platform glue. ACT: `pf-set`, `pf-secret`, `pf-provider`, `pf-webdav`, `pf-autostart`, `pf-shortcut`, `form:pf-ics`, `pf`. Registers: `Store.on`. Patches: `headKey*`. Stored: `localStorage trellis-lock-v1`, `localStorage trellis-platform-v1`, `localStorage trellis-secret:`, `trellis-ics-cache-v1`, `trellis-lock-v1`, `trellis-platform-v1`. Strings: `lock.*`. Tests: bench-features.smoke.js*, parity3.smoke.js*, platform.smoke.js, redteam-client.smoke.js, wave10-ai.smoke.js.
+
+#### Desktop shell commands
+
+*From the old contract, "Wave 5 (wave5-big.js, prefix w5b)":*
+
+**Desktop shell** (desktop/src-tauri/src/lib.rs): `bookmark_open_path(path)` and `bookmark_run(program, args)` show a native
+confirmation every time, then open the path / spawn the program (no shell).
+
+#### Native shells: server and desktop features (W13D)
+
+*From the old contract, "Round 10 (clean-room build) — wave D: server and native shells (js/platform/native-shell.js W13D; prefix w13d, strings w13d.*)":*
+
+Loaded on first use, never at start-up. `index.html` carries a small inline stub that defines `W13D.safeHref(url,
+{preview})` (N8: returns the URL, or `null` for `javascript:`, `vbscript:`, `file:` and `data:` links; raster `data:image`
+only with `preview`) and adds `js/platform/native-shell.js` 3 s after start when the apps' platform layer or a Trellis Sync server
+is present; `js/platform/platform.js` adds it when a native feature needs it. The module extends the same `W13D` object
+(`full: true`) and wires itself through `SETTINGS_SECTIONS` (ids `w13d-imap` → Integrations, `w13d-win` → General,
+`w13d-api` → Integrations, `w13d-cal` → Calendar) and `ACT` (`form:w13d-imap`, `w13d-imap-check`, `w13d-imap-off`,
+`w13d-win`, `w13d-api`, `w13d-api-regen`, `w13d-api-copy`, `w13d-cal-on`, `w13d-cal-target`, `w13d-cal-refresh`).
+Pure parts (tests: `test/w13-native.test.js`, `test/w13-native.smoke.js`): `safeHref`, `version(rec)` (64-bit FNV-1a ETag),
+`traySummary`, `createTray`, `windowPrefsHTML`, `windowPrefsPatch`, `titlebarHTML`, `createApi`, `eventFor`, `createCalPush`,
+`captureFields`, `importQueue`, `snapshotOf`, `writeSnapshot`, `wireAppGroup`.
+
+- **Tray tooltip (26).** `tray_set_summary({text})`: "Trellis · N in Today's Focus" and up to four titles (5 lines, 120
+  characters); debounced 1 s after a Store change and again at local midnight. Linux has no tray tooltips: the tray menu's
+  first, disabled item shows the first line.
+- **Window options (301).** `desktop.json` `window: {close: "tray"|"quit"|"ask", tray: bool, frame: "system"|"builtin"}`
+  (device only, next to `sync_folder`). Commands `window_prefs_get` → `{close, tray, frame, activeFrame}`,
+  `window_prefs_set({close?, tray?, frame?})`, `tray_set_visible({visible})`, `window_control({action: "minimize" |
+  "toggle_maximize" | "close"})`. Tray off: closing quits and launch at login opens the window. "Ask": a native dialog,
+  then "Remember this choice?". `frame` applies at start (frameless window plus the app's `.w13-tb` title bar with a drag
+  region; double-click maximises).
+- **Local API (249).** `desktop.json` `localApi: {enabled, port (47821), token (64 hex), allowChanges, allowArchive,
+  allowDelete, origin}`. Commands `local_api_get`, `local_api_set({patch})`, `local_api_regenerate`, `local_api_ready`,
+  `local_api_reply({id, status, headers, body})`; the shell emits `trellis://api-request` `{id, method, target, headers,
+  body}`. Routes (as server `/v1`, N7, without the prefix): `GET /health`; `GET /tasks` (status, query, all, deleted,
+  projectId, isFocusedToday, limit, offset; `versions`, ETag, 304); `GET/PATCH/DELETE /tasks/:id` (If-Match; DELETE moves to
+  Trash); `POST /tasks` (`{title, props}` or quick-add `{input}`); `POST /tasks/:id/complete|archive|restore|reopen`;
+  `GET/POST /projects`, `GET/PATCH /projects/:id`; `GET/POST /areas` (find-or-create); `GET/POST /sections`,
+  `PATCH /sections/:id` (409 on a name clash); `GET /people`; `GET /search?query=`. Errors `{error, message?}`.
+- **Device calendar (201).** Device meta `calPush: {enabled, targetId, targetName, map: {taskId: eventId}, hashes}` (never
+  synced). `TrellisPlatform.cal`: `requestAccess()`, `targets()` → `[{id, title, account, writable}]`, `find({calendarId,
+  marker})`, `upsert({calendarId, eventId, taskId, title, notes, location, allDay, start, end, marker})` → `{eventId}`,
+  `delete({calendarId, eventId, marker})` → `{deleted}`. Desktop: `cal_supported`, `cal_access`, `cal_targets`, `cal_find`,
+  `cal_upsert({ev})`, `cal_delete` (macOS Calendar, Linux Evolution Data Server; UID `trellis-<id>@trellis.app`). Apps: the
+  `TrellisCalendar` Capacitor plugin (iOS EventKit, Android calendar provider). A timed start → an event lasting the
+  estimate (30 min default); a date-only start or a due date only → all day; done, archived, deleted, reference and undated
+  tasks have their event removed. Marker `trellis:task/<id>` in the URL / custom app URI and at the end of the notes; events
+  without it are never changed. Debounced 10 s after a task change, on start and on resume. Calendar feeds read by the apps
+  skip events carrying the marker (`URL:trellis:task/…`, `X-TRELLIS-TASK`).
+- **iOS App Group (27, 246).** Container `group.app.trellis.tasks`: `queue/<ms>-<id>.json` `{v: 1, id, source, createdAt,
+  title?, text?, url?, note?, tags[], project?, due? (YYYY-MM-DD), confirm, attachments: [{file, type, size, name}]}` and its
+  files `queue/<ms>-<id>-<n>.<ext>` (images and PDF, at most 5, 20 MB each); `snapshot` `{v: 1, savedAt, lists: {inbox,
+  focus, next, waiting, someday: [{id, title, status, due}]}}` (50 per list), excluded from backups; `locked` while App Lock
+  is on (no snapshot then). `TrellisPlatform.appGroup` (plugin `TrellisAppGroup`): `list("queue")`, `read(name)`,
+  `readFile(name)` (base64), `write("snapshot"|"locked", text)`, `remove(name)`, `onChange(fn)`. Items become Inbox tasks
+  (links get the supplied title, so no page-title lookup); `confirm: true` (the Capture intent) opens the capture sheet
+  pre-filled instead.
+- **Strings.** 44 keys `w13d.*` in `locales/en.json`, `js/i18n/i18n.js` and every locale.
+
+<a id="feature-i18n"></a>
+
+### 6.16 i18n: Message catalogue and interface languages
+
+Folder `app/js/i18n` ([code map](../docs/CODEMAP.md#area-i18n)). Referenced by path from scripts/i18n-embed.js and scripts/build-web.js.
+
+The English catalogue (`I18n`, js/i18n/i18n.js), interface languages loaded on demand (`I18nX`, js/i18n/languages.js; app/locales/*.json) and leftover strings. Every user-facing string goes through `I18n.t`; the strings prefixes of each feature are in its "At a glance" list.
+
+**At a glance** (`node scripts/contract-check.js --glance i18n` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/i18n/i18n.js` (start-up; `I18n`): Trellis i18n: tiny message catalogue with {name} interpolation and ICU-style plurals. I18n.t("toast.completed", { title: "Buy milk" }) → "Completed “Buy milk”" … Strings: `afa.*`, `afd.*`, `afe.*`, `afp.*`, `alerts.*`, `bench.*`, `board.*`, `bulk.*`, `capture.*`, `common.*`, `date.*`, `density.*`, `diag.*`, `drawer.*`, `dx.*`, `edg.*`, `em.*`, `email.*`, `enc.*`, `fd.*`, `filters.*`, `focus.*`, `fx.*`, `gcal.*`, `group.*`, `gx.*`, `hold.*`, `i7.*`, `interact.*`, `io.*`, `ix.*`, `keys.*`, `lang.*`, `lf.*`, `links.*`, `lists.*`, `live.*`, `lock.*`, `ltb.*`, `mg.*`, `nav.*`, `om.*`, `ox.*`, `p2p.*`, `plan.*`, `planned.*`, `plx.*`, `pomo.*`, `projects.*`, `qa.*`, `ref.*`, `repeat.*`, `review.*`, `route.*`, `row.*`, `rtc.*`, `settings.*`, `shell.*`, `sort.*`, `sp.*`, `spv.*`, `sub.*`, `sync.*`, `tab.*`, `timeline.*`, `toast.*`, `today.*`, `tpl.*`, `trash.*`, `tt.*`, `tw2.*`, `tw4.*`, `twa.*`, `twb.*`, `up.*`, `ux.*`, `vx.*`, `w10a.*`, `w10d.*`, `w10i.*`, `w10u.*`, `w11n.*`, `w11s.*`, `w11x.*`, `w12c.*`, `w12n.*`, `w12u.*`, `w13a.*`, `w13b.*`, `w13c.*`, `w13d.*`, `w13e.*`, `w5b.*`, `w5d.*`, `w5u.*`, `w6d.*`, `w6u.*`, `w7d.*`, `w7u.*`, `w9a.*`, `w9d.*`, `w9p.*`, `w9u.*`, `xo.*`, `zk.*`. Tests: globals.smoke.js*, i18n-extra.build.test.js, i18n-extra.smoke.js*, i18n-extra.test.js, parity.smoke.js, perf-app.js*, perf-w11p.smoke.js*, r16.smoke.js*, sw-cache.smoke.js*, wave10-ai.smoke.js*, wave10-ui.smoke.js*, wave6-ui.smoke.js*, wave7-ui.smoke.js*.
+- `js/i18n/languages.js` (start-up; `I18nX`): Trellis i18n extras (languages.js) ACT: `px-lang`, `ix-tz`, `ix-ws`, `fl-change`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: ix-region`. Patches: `render*`. Settings written: `language`, `timeZone (not in SYNC_KEYS)`, `weekStart`, `weekStartAuto (not in SYNC_KEYS)`. Stored: `trellis-lang-v1`. Strings: `ix.*`, `lang.*`. Tests: globals.smoke.js*, i18n-extra.build.test.js, i18n-extra.smoke.js, i18n-extra.test.js, perf-w11p.smoke.js, wave10-ai.smoke.js*, wave6-ui.smoke.js*.
+- `js/i18n/leftovers.js` (start-up; `W9A`): Leftover strings in the UI language. Patches: `previewChips`. Tests: globals.smoke.js*, wave10-data.smoke.js, wave12-ui.smoke.js*, wave9-ai.smoke.js.
+
+**See also:** [Date and time representation](#date-and-time-representation) (section 3: the time zone setting).
+
+#### Interface language and translations
+
+*From the old contract, "Date/time representation (everywhere)":*
+
+- **Language** (`settings.language`: `"auto"`/unset = the browser's language, or
+  `en|es|de|fr|pt-BR|ar|it|nl|pl|ja|zh-CN|ko|ru|tr|fa`). UI strings go through `I18n.t` (catalogues: locales/<code>.json,
+  loaded on first use by js/i18n/languages.js — fetched, or app/locales/<code>.js on file:// pages; wave 11); `toLocale*String()` calls without a locale use the chosen language's locale (Automatic
+  keeps the browser's); `<html lang dir>` follow it (`ar` and `fa` are RTL). Plurals use ICU `{count, plural, …}` with
+  the language's Intl.PluralRules categories (Polish/Russian one/few/many/other, CJK other only).
+  `settings.weekStartAuto: true` derives `weekStart` from the locale (Intl week info); otherwise `weekStart` is explicit.
+  Quick add passes the UI language as `opts.lang`, so js/core/parse.js also reads that language's date words (`LOC_WORDS`;
+  Japanese/Chinese match without spaces).
+- **Adding UI strings — translations are required.** test/i18n-extra.test.js (IX-U1) fails when any shipped locale lacks
+  an EN key. When you add keys to EN (js/i18n/i18n.js + locales/en.json), either add the translation to every
+  `app/locales/<code>.json` (keep `{placeholders}` and plural variables identical) and run `node scripts/i18n-embed.js`,
+  or — if you cannot translate now — list the keys (or `"block.*"`) in `app/locales/pending.json`; pending keys fall back
+  to English and the test passes. Remove pending entries once translated (stale entries fail the test).
+  `node scripts/i18n-embed.js` warns about untranslated keys.
+
+*From the old contract, "Wave 11 performance at scale (wave11-perf.js, prefix w11p)":*
+
+- **Languages load on demand.** The page carries English only (js/i18n/i18n.js). js/i18n/languages.js fetches `locales/<code>.json`; where the
+  page cannot fetch its own files (file://, fetch refused) it loads `locales/<code>.js` (generated by `node scripts/i18n-embed.js`, which
+  also keeps the `ix-catalogues` block = `CATS.__fetch/__script` current; `--check` in tests). The builds fetch only and do not ship the
+  .js copies. `I18nX.preload()`: core.js initBackend waits (≤ 4 s) for the saved language before `S.ready`, so the first screen is in
+  that language; localStorage `trellis-lang-v1` (per device, a hint only) starts loading last time's language while the page loads.
+  New UI strings still go into app/locales/*.json; nothing else changes for modules.
+
+<a id="feature-settings"></a>
+
+### 6.17 settings: Settings search, appearance and look-and-feel presets, list themes, density, keyboard presets and rebinding, quick tour
+
+Folder `app/js/settings` ([code map](../docs/CODEMAP.md#area-settings)). How the app looks and is configured, as opposed to what it does.
+
+How the app looks and is configured: Settings search, appearance and look-and-feel presets, list themes and backgrounds, density, date display, keyboard presets and rebinding, the quick tour.
+
+**At a glance** (`node scripts/contract-check.js --glance settings` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/settings/key-presets.js` (start-up; `KP`): Trellis keyboard presets modelled on other apps. ACT: `form:kp-subtask`. Strings: `w13a.*`. Tests: bench-features.smoke.js, fixes-data.smoke.js.
+- `js/settings/smart-nav-setting.js` (start-up): Settings → Appearance. ACT: `fx-smart-nav`. Stored: `layout smartNav`. Tests: fixes-ui.smoke.js.
+- `js/settings/list-themes.js` (start-up; `UX`): List themes and backgrounds per project or list (UX. ACT: `ux-theme`, `ux-bg-set`, `ux-bg-upload`, `ux-img-del`. Registers: `SETTINGS_SECTIONS`. Settings written: `listThemes`. Stored: `trellis-ux-bg-v1`. Tests: ui-extra.smoke.js.
+- `js/settings/key-rebinding.js` (start-up): Per-key rebinding, To Do key preset. ACT: `ux-rebind`, `ux-keymap-clear`, `ux-keymap-reset`, `ux-keymap-reset-all`. Registers: `AFTER`, `SETTINGS_SECTIONS`. Patches: `helpModal`. Settings written: `keyMap`. Tests: ui-extra.smoke.js.
+- `js/settings/quick-tour.js` (start-up): Quick tour, with the time tracking and Planner steps (w7u, w9u) ACT: `w7u-tour`. Registers: `PAL_EXTRA`. Patches: `helpModal`. Stored: `trellis-w7u-tour-v1`. Tests: wave7-ui.smoke.js, wave9-ui.smoke.js.
+- `js/settings/list-backgrounds.js` (start-up): Unsplash list backgrounds with the user's own access key (W7D. ACT: `form:w7d-uns-key`, `w7d-uns-forget`, `form:w7d-uns-q`, `w7d-uns-use`. Registers: `AFTER`. Settings written: `listThemes`. Tests: appflowy-pages.smoke.js, wave7-data.smoke.js.
+- `js/settings/things-keys.js` (start-up): Things keys in a browser. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: w9u-thkeys`. Tests: wave9-ui.smoke.js.
+- `js/settings/settings-search.js` (start-up; `W10U`): Settings search: a search box on the Settings pages, and settings in Ctrl/Cmd+K (prefix w10u; W10U is the merged test hook). ACT: `w10u-ss-go`. Registers: `AFTER`. Patches: `renderBody*`, `openPalette*`, `refreshSettings`, `PAL_EXTRA`, `openPalette`. Tests: globals.smoke.js*, wave10-ui.smoke.js, wave12-core.smoke.js*, wave6-ui.smoke.js*, wave7-data.smoke.js*.
+- `js/settings/date-display.js` (start-up): How dates show: 12 / 24-hour time format, task age in rows (with their Settings section), lunar dates in the UI language (prefix w10u). Registers: `ROW_META`, `SETTINGS_SECTIONS`. Patches: `w7dLunarOf`. Tests: wave10-ui.smoke.js.
+- `js/settings/look-presets.js` (start-up; `LookPresets`): Look presets: the Things look's compact in-place card, the Vikunja look's label pills (LookPresets; prefix w12u). ACT: `w12u-c-notes`, `w12u-c-when`, `w12u-c-due`, `w12u-c-step`, `w12u-c-steptext`, `w12u-c-stepadd`, `w12u-c-tag`, `w12u-c-untag`, `w12u-c-full`. Registers: `UX.drawerHooks`. Tests: wave12-ui.smoke.js.
+- `js/settings/look-and-feel.js` (start-up; `LF`): Trellis look-and-feel modes. ACT: `lf-fold`, `lf-set`, `lf-offer`, `lf-notes`, `lf-serif`. Registers: `AFTER`, `ROW_META ×2`, `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: lf-look`. Patches: `renderSide`. Settings written: `editorLayout`, `keyPreset (not in SYNC_KEYS)`, `lfNotesSerif (not in SYNC_KEYS)`, `notesLook (not in SYNC_KEYS)`, `quickAddMode`, `quickAddModeChosen (not in SYNC_KEYS)`. Stored: `layout lfFolded`. Strings: `lf.*`. Tests: lookfeel.smoke.js.
+
+#### Appearance, editor layout and keyboard
+
+*From the old contract, "Appearance, editor and keyboard (ui-extra.js)":*
+
+```
+project.theme: {bg, dim} | null        // list background (synced with the project). bg: "preset:<id>" | "daily" | "img:<id>" | "none";
+                                       // dim 0..80 = % of --bg laid over the background (default 20)
+settings.listThemes: {[route]: {bg, dim}}   // same for built-in lists / saved filters (synced). My Day defaults to {bg: "daily"}
+settings.editorLayout: {mode: "panel"|"popup"|"inrow", notes: "preview"|"edit"|"rich", hidden: {[field]: true},
+                        order: [section keys], fields: [field keys]}            // Mindwtr task editor layout (synced)
+settings.qaTokens: {[kind]: false}     // switched-off short-syntax kinds stay in the title (synced); settings.qaHighlight false = no inline highlight
+settings.keyMap: {[action]: keyName | ""}   // per-key rebinding over the preset ("" = no key; synced). keyName as KP.keyName
+```
+Photos for `img:` backgrounds live only in this device's IndexedDB (`trellis-ux-bg-v1`). Since wave 5 an uploaded photo is also kept small in synced `settings.bgPhotos` (js/tasks/rich-notes.js), so other devices show it. `parseQuick` is wrapped: literal
+(un-highlighted) ranges of #qa / #capText and switched-off kinds are masked before parsing. js/settings/key-presets.js calls
+`window.uxKeyHook(e)` first for every keydown; `typingIn()` treats contenteditable (the rich notes editor) as typing.
+Key preset `mstodo` (Microsoft To Do) is added to `KP.P` / `KEY_PRESET_IDS`.
+
+#### Undo notices
+
+*From the old contract, "Round 10 clean-room wave A (core.js fmtDateCal, js/tasks/interact.js W13A, js/tasks/inline-rename.js W13AX; prefix w13a, strings w13a.*)":*
+
+- **Undo notices** (Settings → Keyboard → "Offer Undo after each change"): per device, `lpGet("undoToasts") === false` is off
+  (unset is on; never in `S.settings`). Off: `toast(msg, undo)` still runs `UNDO_WRAP` and sets `S.lastUndo`, so Ctrl/Cmd+Z, `z`
+  and the Undo history work as before, but draws nothing; `toast(msg, undo, true)` (keep) draws the text without the button.
+  Toasts without an undo are unchanged.
+
+#### Installed font
+
+*From the old contract, "Round 10 clean-room wave A (core.js fmtDateCal, js/tasks/interact.js W13A, js/tasks/inline-rename.js W13AX; prefix w13a, strings w13a.*)":*
+
+- **Installed font** (Settings → Appearance → Font family → "Installed font…"): per device `afaFont: "custom"` +
+  `afaFontName` (letters, digits, space, `-`, `_`, ≤ 100 characters, quoted in CSS, the theme font behind it). With
+  `window.queryLocalFonts` (or a desktop `TrellisPlatform.fontsList`, when present) the family names are listed after the user
+  picks the choice; otherwise the Font name field alone. The list stays in memory on the page only.
+
+<a id="feature-taskwarrior"></a>
+
+### 6.18 taskwarrior: Taskwarrior parity: urgency, undo journal, properties, contexts, hooks, colours, reports, timers
+
+Folder `app/js/taskwarrior` ([code map](../docs/CODEMAP.md#area-taskwarrior)). One benchmark family with its own prefix and lib/ modules.
+
+Taskwarrior parity: urgency, the undo journal (`TWJ`), user-defined properties, contexts, hooks, colour rules, reports, virtual tags and timers, user shortcuts. Its pure parts are lib/tw-prio.js, lib/tw-r2.js and lib/uda.js.
+
+**At a glance** (`node scripts/contract-check.js --glance taskwarrior` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `lib/tw-prio.js` (start-up; `TwPrio`): One Taskwarrior priority table (round-2 audit bug 2. Tests: taskwarrior-r2.test.js, taskwarrior-r3.test.js, twb.test.js.
+- `js/taskwarrior/taskwarrior.js` (start-up; `TWA`): Taskwarrior gap wave A (docs/benchmarks/FULL-TASKWARRIOR.md, "Round-1 fixes". ACT: `twa-exp`, `twa-ahead`, `twa-qo`, `twa-export`, `twa-set`. Registers: `ROUTES`, `AFTER ×2`, `NAV_EXTRA`, `DRAWER_SECTIONS`, `ROW_META`, `SETTINGS_SECTIONS`, `COMPLETE_HOOKS ×2`, `SWEEP_HOOKS ×2`, `BODY`. Strings: `io.*`, `twa.*`. Routes: `object`, `blocked`. Tests: r11.smoke.js, r11.test.js, r12.smoke.js, taskwarrior-r2.smoke.js*, taskwarrior-r2.test.js, taskwarrior.test.js.
+- `lib/urgency.js` (start-up; `UrgencyLib`): Urgency score (Taskwarrior gap wave B, item 3) Tests: r11.test.js, urgency.test.js.
+- `js/taskwarrior/urgency.js` (start-up; `TWU`): Taskwarrior gap wave B, item 3. Registers: `ROUTES`, `NAV_EXTRA`, `DRAWER_SECTIONS`, `ROW_META`, `SETTINGS_SECTIONS`, `BODY`, `Store.on`, `SETTINGS_CATEGORY_OF: twu-urgency`. Settings written: `urgency (not in SYNC_KEYS)`, `urgencyBadge (not in SYNC_KEYS)`. Strings: `plx.*`, `sort.*`. Routes: `urgent`. Tests: taskwarrior-b.smoke.js*, taskwarrior-r2.smoke.js*, urgency.test.js*.
+- `js/taskwarrior/undo.js` (start-up; `TWJ`): Taskwarrior gap wave B, item 6. Registers: `SETTINGS_SECTIONS`, `UNDO_WRAP`, `PAL_EXTRA`, `Store.on`, `SETTINGS_CATEGORY_OF: twj-undo`. Stored: `trellis-twb-undo-v1`, `trellis-twb-undo-v2`. Strings: `common.*`, `toast.*`. Tests: r11.smoke.js, r12.smoke.js, taskwarrior-b.smoke.js*, taskwarrior-big.smoke.js*.
+- `js/taskwarrior/properties.js` (start-up; `TWP`): Taskwarrior gap wave B, item 5. ACT: `twp-val`. Registers: `DRAWER_SECTIONS`, `ROW_META`, `SETTINGS_SECTIONS`, `Store.on ×2`, `Store.intercept`, `SETTINGS_CATEGORY_OF: twp-global`. Strings: `afd.*`. Tests: objmodel.test.js*, taskwarrior-b.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r3.smoke.js*.
+- `lib/twb.js` (start-up; `TwbLib`): Taskwarrior gap wave B, pure helpers (Node-requireable. Tests: r11.test.js, taskwarrior-r2.smoke.js*, taskwarrior-r2.test.js, taskwarrior-r3.test.js, twb.test.js.
+- `js/taskwarrior/contexts.js` (start-up; `TWC`): Taskwarrior gap wave B, item 9. Registers: `ROUTES`, `AFTER`, `NAV_EXTRA`, `PAL_EXTRA`, `BODY`, `Store.on`, `Store.intercept`, `Store.addViewFilter`. Settings written: `twContexts (not in SYNC_KEYS)`. Stored: `layout twc:active`. Strings: `plx.*`. Routes: `twcontexts`. Tests: taskwarrior-b.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r3.smoke.js*.
+- `js/taskwarrior/hooks.js` (start-up; `TWH`): Taskwarrior gap wave B, item 7. Registers: `SETTINGS_SECTIONS`, `Store.on`, `Store.intercept`, `SETTINGS_CATEGORY_OF: twh-hooks`. Tests: r11.smoke.js, r12.smoke.js, taskwarrior-b.smoke.js*.
+- `js/taskwarrior/colors.js` (start-up; `TWK`): Taskwarrior gap wave B, item 12. Registers: `AFTER`, `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: twk-colors`. Settings written: `colorRules (not in SYNC_KEYS)`. Strings: `afd.*`, `fd.*`, `plx.*`, `twb.*`. Tests: taskwarrior-b.smoke.js*, taskwarrior-r2.smoke.js*.
+- `js/taskwarrior/reports.js` (start-up; `TWR`): Taskwarrior gap wave B, items 10 and 11 (startup part. ACT: `form:twr`, `twr`. Registers: `ROUTES`, `NAV_EXTRA`, `BODY`. Strings: `dx.*`, `om.*`. Routes: `twhistory`.
+- `lib/tw-r2.js` (start-up; `TwR2Lib`): Taskwarrior round-2 follow-up, pure helpers (Node-requireable. Tests: taskwarrior-r2.test.js.
+- `js/taskwarrior/virtual-tags-and-timers.js` (start-up): Taskwarrior round-2 follow-up (docs/benchmarks/FULL-TASKWARRIOR.md "Round-2 fixes". ACT: `tw2-more`, `tw2-ctx`, `form:tw2-bulk`, `tw2-set`, `tw2-along`, `tw2-stop`, `form:tw2-free`, `tw2`, `tw4u`. Registers: `ROUTES`, `AFTER ×3`, `NAV_EXTRA`, `DRAWER_SECTIONS`, `SETTINGS_SECTIONS ×2`, `BODY`, `Store.on ×2`, `Store.intercept`, `SETTINGS_CATEGORY_OF: tw4-usc`. Settings written: `filters`, `twBulkConfirm (not in SYNC_KEYS)`, `twTimeLog (not in SYNC_KEYS)`, `twTimers (not in SYNC_KEYS)`. Strings: `common.*`, `dx.*`, `om.*`, `ox.*`, `tw2.*`, `tw4.*`. Routes: `twactive`. Tests: r12.smoke.js.
+- `js/taskwarrior/reports-ui.js` (lazy, loaded by `js/taskwarrior/reports.js`): Taskwarrior gap wave B, items 10 and 11 (loaded on first use by js/taskwarrior/reports.js. Strings: `afd.*`, `plx.*`, `route.*`, `sort.*`, `twb.*`. Tests: sw-cache.smoke.js.
+- `js/taskwarrior/shortcuts.js` (lazy, loaded by `js/taskwarrior/virtual-tags-and-timers.js`): Taskwarrior audit row 194. Registers: `AFTER`. Settings written: `keyMap`, `userShortcuts`. Strings: `ux.*`, `w7d.*`. Tests: taskwarrior-r4.smoke.js.
+- `js/taskwarrior/timers-and-stats-ui.js` (lazy, loaded by `js/taskwarrior/virtual-tags-and-timers.js`): Taskwarrior round-2 follow-up, pages (loaded on first use by js/taskwarrior/virtual-tags-and-timers.js. ACT: `nav-search`. Strings: `date.*`, `dx.*`, `fd.*`, `filters.*`, `focus.*`, `i7.*`, `ix.*`, `lf.*`, `nav.*`, `ox.*`, `projects.*`, `tt.*`, `tw2.*`, `twb.*`, `vx.*`, `w7d.*`.
+
+**See also:** [Import workspace, undo and recovery (red team round 12)](#import-workspace-undo-and-recovery-red-team-round-12) (io).
+
+#### Round-2 follow-up: priority, virtual tags, timers
+
+*From the old contract, "Taskwarrior round-2 follow-up (lib/tw-prio.js TwPrio, lib/tw-r2.js TwR2Lib, js/taskwarrior/virtual-tags-and-timers.js TW2, js/taskwarrior/timers-and-stats-ui.js TW2UI; prefix tw2)":*
+
+Bugs and gaps from the round-2 Taskwarrior audit (docs/benchmarks/FULL-TASKWARRIOR.md, "Round-2 fixes"). Tests:
+test/taskwarrior-r2.test.js (TW2-xx), test/taskwarrior-r2.smoke.js (TW2S-xx).
+
+- **Taskwarrior priority** (one table, lib/tw-prio.js; the importer and exporter in js/taskwarrior/taskwarrior.js, the filter term
+  `priority:H` in js/core/parse.js, urgency in js/taskwarrior/urgency.js and context write defaults in lib/twb.js all read it):
+
+  | Taskwarrior | Trellis level | import | export | filter `priority:X` | urgency term | context write default |
+  |---|---|---|---|---|---|---|
+  | H | 3 High (4 Urgent and 5 Do now fold into H) | 3 | 3, 4, 5 → H | 3–5, the H band (round 3; `priority:high` is exactly 3, `priority.over:M` takes 3–5) | 3, 4, 5 score H (6.0) | 3 |
+  | M | 2 Medium | 2 | M | 2 | 3.9 | 2 |
+  | L | 1 Low | 1 | L | 1 | 1.8 | 1 |
+  | none | 0 | 0 | no priority | `priority:none` = 0 | 0 | — |
+
+  A context warns (toast) when a new task with its write defaults would not match its own read filter (TWC.selfCheck).
+- Filter language (js/core/parse.js): `NOT +VIRTUAL` = `-VIRTUAL`, `NOT +tag` = `-#tag`; in the field dialect `!` / `NOT` negate the
+  next condition or `( … )`; `xor` in every dialect, at the level of `or` (left to right); `=` approximate (case-insensitive,
+  a project with its sub-projects) vs `==` exact (case-sensitive text and labels, the project alone) and `!==`; space-separated
+  Taskwarrior terms (`attr:v`, `attr.mod:v`, `+VIRTUAL`) are AND (Mindwtr dialect) unless the query uses `& | ! ( )`;
+  `unknown.mod:x` is an error. `name.mod:value` on global and project properties (js/taskwarrior/properties.js term). `limit:N` /
+  `limit:page`: `Filter.limitOf(q)` → `{limit, query}`; compiled filters carry `.limit`; the search list and saved filters
+  show that many rows with Show more. Virtual tags `+TEMPLATE` (holds a repeat rule), `+INSTANCE` (the rule's task or an
+  occurrence ahead, `twaSeries`), `+ORPHAN` (a `cf` value no global or project property owns; the Filter.setTasks provider
+  answers `isOrphan`, and `activeIds` lists tasks with an extra timer for `+ACTIVE`). Quick add refuses upper-case virtual
+  tag names as tags (a warning); the tag editors call `TW2.refuseTag`.
+- Data added (optional): `task.intervals: [{s, e, k?}]` (ms, newest last, at most 100; `k: "alongside"` for an extra
+  timer); `settings.twTimers: [{id, taskId | null, since, note, tags}]` (extra timers; the main one stays
+  `settings.tracking`); `settings.twTimeLog: [{id, s, e, note, tags}]` (timers without a task, at most 300);
+  `settings.twBulkConfirm: N | null`; saved filter `ignoreContext: true`. Timer bookkeeping writes with origin `timer`
+  (not an undo step). Stopping an extra timer adds its seconds to `task.tsd` per logical day (lib/tw-r2.js splitByDay).
+- Colour rules: html[data-theme] and prefers-color-scheme changes re-run `TWK.apply()` at once.
+- Pages: `twactive` (Active timers), `twstats` (Statistics, lib/tw-r2.js stats), `twudas` (Properties report, udaUsage);
+  js/taskwarrior/timers-and-stats-ui.js loads on first use.
+
+#### Round-3 fixes: filters, bulk gate, occurrences ahead
+
+*From the old contract, "Taskwarrior round-3 fixes (js/core/parse.js, js/taskwarrior/virtual-tags-and-timers.js TW2, js/taskwarrior/properties.js, js/taskwarrior/taskwarrior.js fill ahead, server/src/w10-int.js; prefix tw3)":*
+
+Bugs from the round-3 Taskwarrior audit (docs/benchmarks/FULL-TASKWARRIOR.md, "Round-3 fixes"). Tests:
+test/taskwarrior-r3.test.js (TW3-xx), test/taskwarrior-r3.smoke.js (TW3S-xx), server/test/tw-r3.test.js (TW3H-xx).
+
+- **Filter terms and word operators** (js/core/parse.js `isTermWord`, `isFilterQuery`, `opWords`). A *filter term* is a word
+  that can only be a condition: `#tag`, `+tag`, `@context`, `-#tag`, or `attr:value` / `attr.mod:value` for a built-in
+  attribute (TW_ATTR) or a Mindwtr key. A query holding one is a *filter*:
+  - terms joined by spaces mean AND in every dialect (`#a #b`, `size.is:large +work`, `#weekend priority >= 2`,
+    `priority >= 2 dueDate < now`); in the field dialect a multi-word value ends where the next condition starts
+    (a field followed by an operator, a term, `(`, `!`, `not`);
+  - `and` / `or` / `xor` in any case are operators (field, Mindwtr and word dialects);
+  - an operator with nothing on one side is an error ("An operator … needs a condition on both sides", "AND / OR needs a
+    condition on both sides"), never a silent always-true or always-false.
+  A query without a filter term is a *plain word search*: `and` / `or` stay words, and `xor` is an operator only with a
+  word on both sides (`cipher xor notes`); a dangling `xor` is searched as a word (`cipher xor` = both words).
+- **`+name`** (js/core/parse.js `plusTerm`) is the tag `name` in every dialect. In the Mindwtr and Super Productivity quick-add
+  modes, where `+` names a project when you capture, it also matches tasks in a project whose name starts with `name`, so
+  existing `+project` searches keep finding the project while Taskwarrior-style `+tag` queries work. Contexts compile their
+  filter exactly as the search box does (js/taskwarrior/contexts.js no longer rewrites `+name` to `#name`, which in the Trellis and
+  Todoist modes meant a project); the context write default for `+name` stays the tag, which the read filter matches.
+- **`=` vs `==`** (field dialect): `=` / `!=` on title and description: the text starts with the value, any case; on dates:
+  the same day (hour and minutes ignored); `==` / `!==` exact (case-sensitive text, the exact time). Projects keep
+  `=` with sub-projects, `==` the project alone.
+- **Priority H band** (lib/tw-prio.js): `priority:H` = levels 3–5 (High, Urgent, Do now: what export and urgency call H);
+  `M`, `L` and the Trellis names stay exact.
+- **limit:** `Filter.limitOf(q)` → `{limit, query, error?}`: `limit:0` keeps `limit: 0` with an error, `limit:abc` /
+  `limit:-1` an error (no text search); a saved filter with an error shows its banner. The list views take the rows past
+  the limit out of the list (not hidden), so select-all, ranges, j / k, copy and bulk actions see only the shown rows;
+  "Show more" re-renders with more.
+- **One bulk gate**: `TW2.confirmBulk(n, run)` asks when `n > settings.twBulkConfirm`; `TW2.needsConfirm(n)`. Every
+  multi-task entry point calls it: the bulk bar (one capture listener for every action in `#bulkbar` except bulk-clear,
+  bulk-export, trash restore / purge, select-all), the task menu (`runMenu` for every entry that changes tasks, its New
+  project form, js/views/view-options.js New project), dropping several dragged rows, Quick Move. Inside a confirmed run nested
+  calls do not ask again.
+- **Timer on a trashed task**: the time-log entry is `{id, s, e, note: <task title>, tags, taskId}`; restoring the task
+  (any local write that brings it back from the Trash) adds the logged time to `task.tsd` and `task.intervals` and removes
+  the entry.
+- **Global property copies**: project copies carry `twpGlobal: true`. When the global property's record is trashed
+  (`TWP.formerGlobal(id)`), its copies stop counting as project properties at once (+ORPHAN, the Properties report) and
+  `TWP.ensure()` removes them; task values are kept (orphan values) and come back with the property.
+- **Occurrences ahead**: a trashed carrier hands its rule to the latest open occurrence of its series; the fill steps over
+  dates whose occurrence exists and never makes a date up to `recurrence.twaLast` (the furthest date the series made), so a
+  purged occurrence stays gone. Ids stay `<series>o<yyyymmdd[hhmm]>`; one generator per space series; read-only spaces skipped.
+- **Server before-write hook**: one 3 s deadline per write, batches of 50 asked together; a batch without a 2xx answer by
+  the deadline refuses the write (503); a rejection refuses it (409); answers apply only when every batch passed. One client
+  request may change at most 500 tasks while a hook is set (413, with that advice); task-source pulls commit in writes of
+  at most 400 task changes, each checked (server/src/integrations.js SOURCE_CHUNK).
+
+#### Plug-in attributes (UDA) and user shortcuts
+
+*From the old contract, "Plug-in attributes, user shortcuts and more issue trackers (lib/uda.js TrellisUda, js/taskwarrior/shortcuts.js TW4U, lib/bw-sources.js TrellisBwSources; prefix tw4)":*
+
+The last three partial Taskwarrior rows (docs/benchmarks/FULL-TASKWARRIOR.md, "Remaining partial rows"). Tests:
+test/uda.test.js (UDA-xx), test/taskwarrior-r4.smoke.js (TW4S-xx), server/test/bw-sources.test.js (BWS-xx).
+
+- **Plug-in attributes (row 19).** New task field `uda`: a flat map `{"<ns>.<name>": value}`.
+  - *Plug-in API* (js/integrations/plugin-objects.js): `tasks.add`, `tasks.update`, `tasks.addMany`, `tasks.updateMany` accept
+    `uda: {name: value | null}` in the fields. It is written into the calling plug-in's namespace only (`ns` = its running
+    id with every character outside `[A-Za-z0-9_-]` turned into `_`, at most 40; a prototype key gets a `p` prefix); `null`
+    removes the attribute; other namespaces are kept untouched. Every task the API returns carries
+    `uda: {ns: {name: value}} | null` (all namespaces, objects without a prototype); a copy sent back with `uda` null or
+    equal to that view changes nothing (like the read-only fields). Any other unknown field is still an
+    error ("unsupported field"), as before.
+  - *Rules* (lib/uda.js `apply`, all-or-nothing, every problem named): names `^[A-Za-z][A-Za-z0-9_-]{0,39}$` and never
+    `__proto__` / `constructor` / `prototype`; values are JSON (string, finite number, boolean, null, plain arrays without
+    holes and plain objects), no prototype key anywhere inside, ≤ 6 levels, ≤ 200 keys / items per object / array,
+    ≤ 4,096 bytes of JSON each; ≤ 50 attributes and ≤ 16,384 bytes per namespace; ≤ 65,536 bytes for the whole map.
+    `TrellisUda.LIMITS` has these numbers. Stored keys that break the rules (from sync or a backup) are skipped when read.
+  - *Merge*: `lib/crdt-fields.js` FIELDS.tasks.uda = "map" (per attribute, like `cf`): concurrent writes of different
+    attributes both survive; a removal removes the version it saw. A device without the stamper merges the field as one
+    value. The sync server (vendored merge), backups (JSON / ZIP), REST reads and the Store seam's
+    `TrellisSafe.cleanData` (script URLs and bad colours inside values are dropped, as everywhere) keep it.
+  - lib/uda.js is loaded on the first plug-in call that sends `uda`; nothing at start-up.
+- **User shortcuts (row 194).** `S.settings.userShortcuts = {slots: [{n: 1–9, name, target}], scripts: [{id, name,
+  modify, run}]}` (synced: lib/sync-merge.js SYNC_KEYS "userShortcuts").
+  - Slot n is the key action `"usc.<n>"` (`UX.addKeyActions`); its key is `settings.keyMap["usc.<n>"]` (synced). Adding a
+    slot sets Alt+n only when `UX.conflicts()` reports no other action with it; otherwise the slot has no key until one is
+    recorded (`ux-rebind`, the same recorder as Customise shortcuts).
+  - `target`: `"key:<action id>"` (`UX.runAction(id)`), `"plg:<plug-in id>|<command id>"` (`W7D.runCommand`, with the
+    selected task when the command has `context: "task"`), `"cmd:<palette label>"` (`Plane.palAll()`; when no entry has
+    the label and a task is selected but not open, the task is opened first so its "Set status: …" entries exist) or
+    `"script:<id>"`. A missing target toasts "“…” isn't available on this device." and does nothing.
+  - A script applies `modify` (quick-add text through `parseQuick` / `fieldsFromParsed`, tags and contexts added;
+    `-#tag` / `-@context` remove one; status `done` completes) to the selected tasks (`S.sel`, else the keyboard cursor or
+    the open task; more than one goes through `TW2.confirmBulk`), then runs `run` (a target; scripts nest ≤ 5).
+  - New UX helpers (js/settings/key-rebinding.js): `UX.actions(skipRegex?)` → `[[id, label]]`, `UX.runAction(id)` → the action's
+    result, or `null` when there is no such action. `Plane.palAll()` (js/plane/plane.js) lists the palette entries.
+  - js/taskwarrior/shortcuts.js loads on first use (a bound key, or Settings → Keyboard); js/taskwarrior/virtual-tags-and-timers.js registers the bound slots'
+    key actions at start-up.
+
+#### Undo journal and timers (red team round 12)
+
+*From the old contract, "Red team round 12 (io-extra.js imports, js/taskwarrior/undo.js TWJ, org-extra.js OrgWs.hold, js/core/main.js, mindwtr-gaps.js)":*
+
+- **Journal** (js/taskwarrior/undo.js): `TWJ.action({label, ops, undo, ws, unfinished})` records into workspace `ws`'s journal and
+  stamps `entry.ws` (generic undo then skips records outside it); an import's update steps carry `fields: {k: [before,
+  after]}`. `append(id, ops, ws)`, `finish(id, {label}, ws)`, `detach(id)` (drop the session closure), `undoEntry(id, ws)`,
+  `forget(id, ws)`, `find(id, ws)`.
+
+- **Occurrences-ahead hand-over** moves a trashed carrier's rule only to an occurrence in the carrier's workspace, and in a
+  space only to one the same member created (`createdBy`).
+- **Timer log on restore**: the entries a restore claims are removed from `settings.twTimeLog` only once the restore is
+  committed (a change listener); a refused restore keeps them.
+- **Filters**: a run of `not` / `!` folds to one negation or none (no recursion per word); `( … )` nests at most 100 deep
+  ("The filter nests groups more than 100 levels deep.").
+- **Server before-write hook**: tasks a write removes (tombstones in API-token uploads and delta pushes, purges) are
+  `beforeDelete` changes and count toward the bound of 500 per HTTP request (an MCP JSON-RPC batch shares one budget:
+  `service.withHookBudget`); a 2xx answer that is not a JSON object, or a present but falsy `reject`, refuses the write.
+
+<a id="feature-plane"></a>
+
+### 6.19 plane: Plane parity: workflow states, cycles, modules, work items, types, analytics, Plane importers
+
+Folder `app/js/plane` ([code map](../docs/CODEMAP.md#area-plane)). One benchmark family with its own prefix.
+
+Plane parity: workflow states, cycles and modules, work items, item types, home and analytics widgets, required fields and status updates, Plane importers.
+
+**At a glance** (`node scripts/contract-check.js --glance plane` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/plane/plane.js` (start-up; `Plane`): Trellis × Plane-style planning. ACT: `pl-ax`, `pl-pal-run`. Registers: `ROUTES ×5`, `AFTER ×2`, `NAV_EXTRA ×4`, `DRAWER_SECTIONS`, `ROW_META ×4`, `COMPLETE_HOOKS`, `SWEEP_HOOKS ×3`, `BODY ×7`. Patches: `saveTask`. Settings written: `cycleAutoRollover (not in SYNC_KEYS)`, `cycles`, `modules`, `stickies`. Strings: `plx.*`, `toast.*`. Routes: `cycles`, `modules`, `analytics`, `stickies`, `project-settings-<id>`, `project-<id>`, `cycle-<id>`, `module-<id>`. Tests: bench-features.smoke.js*, i18n-extra.dom.smoke.js*, importers.test.js*, objects.smoke.js*, parse.test.js*, perf-app.js*, plane-a.smoke.js*, plane-b.smoke.js*, plane-home.test.js*, plane-import.test.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, spaces-r3.smoke.js*, taskwarrior-r3.smoke.js*, ui-plane.smoke.js, ui-plane.test.js, w13-wave-e.smoke.js, wave9-ai.smoke.js.
+- `js/plane/views.js` (start-up; `PLV`): Plane-style views (docs/benchmarks/FULL-PLANE.md. Registers: `AFTER`, `BULK_EXTRA`, `VIEW_FILTERS`. Settings written: `filters`, `myName (not in SYNC_KEYS)`. Strings: `plx.*`. Tests: perf-app.js, plane-a.smoke.js*, taskwarrior-b.smoke.js*.
+- `js/plane/cycle-module-pages.js` (start-up; `PLP`): Plane-style cycle and module pages (docs/benchmarks/FULL-PLANE.md group 5. Strings: `plx.*`.
+- `js/plane/work-items.js` (start-up; `PLW`): Plane-style work items (docs/benchmarks/FULL-PLANE.md group 6. Registers: `ROUTES ×2`, `AFTER`, `NAV_EXTRA ×2`, `DRAWER_SECTIONS`, `BODY ×2`, `Store.on`, `Store.intercept`. Settings written: `drafts (not in SYNC_KEYS)`. Stored: `trellis-plx-inbox-v1`. Strings: `plx.*`. Routes: `inbox-notifications`, `drafts`. Tests: crdt-fields.test.js, plane-b.smoke.js*, r2-plane.smoke.js*.
+- `js/plane/types.js` (start-up; `PLT`): Plane-style work-item types, epics and initiatives (docs/benchmarks/FULL-PLANE.md group 7. ACT: `plt-type`. Registers: `ROUTES ×2`, `NAV_EXTRA ×2`, `DRAWER_SECTIONS`, `ROW_META`, `BODY ×3`. Settings written: `initiatives (not in SYNC_KEYS)`. Strings: `plx.*`. Routes: `epics`, `initiatives`, `initiative-<id>`.
+- `js/plane/home-analytics.js` (start-up; `PLH`): Plane-style analytics, Home and project features (docs/benchmarks/FULL-PLANE.md group 8. ACT: `plh-feat`. Registers: `ROUTES`, `AFTER`, `NAV_EXTRA`, `BODY`, `Store.intercept`. Settings written: `homeWidgets (not in SYNC_KEYS)`. Strings: `plx.*`. Routes: `home`. Tests: plane-home.test.js.
+- `js/plane/importers.js` (start-up; `PLI`): Plane-style importers and pull-request links (docs/benchmarks/FULL-PLANE.md group 9. Registers: `AFTER`, `DRAWER_SECTIONS`. Strings: `plx.*`. Tests: plane-b.smoke.js*, plane-import.test.js, r2-plane.smoke.js*.
+- `js/plane/required-and-updates.js` (start-up; `PlaneUpdates`): Plane required properties, notification preferences, status updates and project pages (PlaneUpdates. ACT: `plr-np`, `plr-up-open`, `form:plr-up`, `plr-rx`, `form:plr-cm`, `plr-pg-new`, `plr-pg-move`, `plr-pg-move-do`. Registers: `ROUTES`, `DRAWER_SECTIONS`, `SETTINGS_SECTIONS`, `AFP.moreItems`, `BODY`, `SETTINGS_CATEGORY_OF: plr-notif`. Settings written: `notifPrefs (not in SYNC_KEYS)`. Strings: `afa.*`, `afp.*`, `common.*`, `dx.*`.
+- `js/plane/home-widgets.js` (start-up): Plane Home widgets: quick links, dashboards bound to a filter or project, latest status updates (prefix plr, strings plx.*). ACT: `form:plr-l-add`, `plr-l-del`, `plr-l-move`, `plr-l-edit`, `form:plr-l-save`, `plr-d-set`, `plr-w-add`. Registers: `AFTER`. Settings written: `homeWidgets (not in SYNC_KEYS)`. Strings: `afd.*`, `common.*`, `drawer.*`, `dx.*`, `sort.*`, `tt.*`.
+
+**See also:** [Round-2 additions to docs, objects, whiteboards and Plane](#round-2-additions-to-docs-objects-whiteboards-and-plane) (notes); [User-defined properties and database views](#user-defined-properties-and-database-views) (projects).
+
+#### Plane gaps
+
+*From the old contract, "Plane gaps (js/plane/views.js PLV, js/plane/cycle-module-pages.js PLP, js/plane/work-items.js PLW, js/plane/types.js PLT, js/plane/home-analytics.js PLH, js/plane/importers.js PLI; strings plx.*)":*
+
+Clean-room from Plane's documentation (AGPL-3.0, no code read). Loaded after js/integrations/issue-providers.js, in that order. docs/benchmarks/FULL-PLANE.md.
+- **Hooks added to existing files** (registries, no global wrappers): `AFDB.GROUPERS[key] = {label(), avail(R)?, groups(R, tasks), of(t, R),
+  apply(t, from, to, R)}`, `AFDB.BI` / `AFDB.EXTRA_COLS` (grid columns; inline kinds `choice` and `names`), `AFDB.defaultGroup(R, v)`,
+  `defaultProps`, `rowProps`, `groupIcon`, `fieldVisible(t, f)`, `AFDB.gkey(R, v)` (a view's group key: `groupBy` "" = none, unset = the
+  default); `ProjectUI.VIEW_FILTERS` (fn(R, view, tasks) → tasks, before any layout), `ProjectUI.OWNERS[kind] = {get, save, tasks}` (view
+  owners "cycle" / "module"), `ProjectUI.ensureViews`; `BULK_EXTRA` (main.js bulk bar); `Plane.setTaskState / projectStates /
+  enableStates / psRefresh`, `Plane.psSections` (project-settings sections), `Plane.analyticsSections`, `Plane.pageViews(kind, o, tasks)`,
+  `Plane.personChip`, `Plane.featureOn(pid, key)`; `Filter.setContext(fn)` (js/core/parse.js: state / cycle / module / type lookups).
+- **View fields** (project.views[] / filter.views[] / cycle.views[] / module.views[]): `groupBy`, `subGroupBy`, `orderBy {by, dir}`,
+  `showEmpty: false`, `showSub: false`, `displayProps [TCOLS keys]`, `pf` (Plane filters: state [group:name keys], stateGroup, priority,
+  assignees ["p:name" | "me" | ""], mine, tags, cycle [id | "@current" …], module, points, created / updated / start / due {p} | {from, to}).
+- **Filter language** (vendored parse.js): fields `state`, `stateGroup`, `cycle` (name, id, current / upcoming / completed / draft, none),
+  `module`, `estimate` (points; comparisons), `type`, `assignee(s)` (= me → settings.myName); aliases due / start / label / points. A
+  `field op value` on an unknown field is a Vikunja-dialect error ("Unknown field"). New saved filters start with includeNulls off.
+- **Task fields**: `assignees` [names] (CRDT set in lib/crdt-fields.js, vendored; `assignee` = first, folded back from older clients by
+  `PLW.assigneesOf`; migrated on the next local save), `reactions` {emoji: ["you"]}, `subscribed` (true on create), `createdBy`,
+  `typeId` (project type id or "epic"), `prs` [{id, provider, number, title, state, url}], comment `editedAt`.
+- **Project fields**: `itemTypes` [{id, name, icon, fields}], `features` {cycles, modules, intake, pages: false = off}, `prLink`
+  {provider, repo, base, map {open, merged, closed}} (token per device: localStorage `trellis-plx-pr-token:<pid>`). Modules: `lead`,
+  `members`. Settings (synced): `drafts`, `initiatives`, `homeWidgets`. Device: the notifications inbox (localStorage
+  `trellis-plx-inbox-v1`, change entries for subscribed items, origin local / auto / sync).
+- **Routes**: home, inbox-notifications, drafts, epics, initiatives, initiative-<id>. Look-and-feel mode `plane` (js/settings/look-and-feel.js);
+  keyboard preset `plane` (js/settings/key-presets.js); Ctrl/Cmd+/ opens the shortcut list (not in Emacs). Server: the Slack digest lists current cycles
+  and subscribed items updated in the last day (server/src/w10-int.js `slackText(d, s, base, now)`).
+- Tests: test/plane-a.smoke.js (PLA-xx), test/plane-b.smoke.js (PLB-6x…100), test/plane-home.test.js, test/plane-import.test.js, PLB-0x /
+  PLB-3x in parse.test.js and importers.test.js, PLB-60 in crdt-fields.test.js, PLB-95 in server/test/wave10-int.test.js; perf metric
+  `view.planeSheetMs`.
+
+<a id="feature-spaces"></a>
+
+### 6.20 spaces: Shared spaces, live channel and co-editing, device identity, direct peer-to-peer sync
+
+Folder `app/js/spaces` ([code map](../docs/CODEMAP.md#area-spaces)). The multi-user networking layer (docs/P2P-MULTIUSER-PLAN.md).
+
+The multi-user networking layer of docs/P2P-MULTIUSER-PLAN.md: device identity and the signed roster, direct peer-to-peer sync between one user's devices, shared spaces (server and device), their live channel and co-editing, and end-to-end encrypted spaces. Most of it loads on demand.
+
+**At a glance** (`node scripts/contract-check.js --glance spaces` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
+
+- `js/spaces/spaces.js` (start-up; `TrellisSpaces`): Trellis shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md Feature 2, steps S3 and S4. ACT: `sp-on`, `sp-open`, `sp-sync`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `Store.on`, `Store.intercept ×2`, `Store.snapshotHook`, `SETTINGS_CATEGORY_OF: sp-spaces`. Strings: `sp.*`. Tests: crdt-converge.test.js, edgeless-live.smoke.js*, live-edit.smoke.js*, live.smoke.js*, r10.smoke.js, r11.smoke.js, r12.smoke.js*, r13.smoke.js*, r15.test.js, r16.smoke.js*, spaces-e2e.smoke.js, spaces-r3.smoke.js, spaces.smoke.js.
+- `js/spaces/p2p.js` (start-up; `TrellisP2P`): Direct sync between devices, the start-up stub (docs/P2P-MULTIUSER-PLAN.md P4, P6. ACT: `p2p-on`, `p2p-open`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: p2p-direct`. Stored: `meta p2p`. Strings: `p2p.*`. Tests: p2p-signal.smoke.js*, p2p.smoke.js, r15.smoke.js*.
+- `js/spaces/identity.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisIdentity`): Trellis device identity (docs/P2P-MULTIUSER-PLAN.md "F-A". Tests: envelope4.test.js, identity.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, peer-proto.test.js, r14.test.js, r15.smoke.js*, r15.test.js, r16.test.js, roster.test.js, spaces-e2e.smoke.js*, spaces-e2e.test.js.
+- `js/spaces/live-board.js` (lazy, loaded by `js/spaces/live.js`; `TrellisLiveBoard`): Trellis shared spaces, whiteboard presence (docs/P2P-MULTIUSER-PLAN.md step S9. Tests: edgeless-live.smoke.js.
+- `js/spaces/live-edit.js` (lazy, loaded by `js/spaces/live.js`; `TrellisLiveEdit`): Trellis shared spaces, live co-editing of one block (docs/P2P-MULTIUSER-PLAN.md 2.8 option A, step S7. Tests: live-edit.smoke.js.
+- `js/spaces/live.js` (lazy, loaded by `js/spaces/spaces.js`; `TrellisLive`): Trellis shared spaces, the live channel on the device (docs/P2P-MULTIUSER-PLAN.md 2.7, step S6. Registers: `AFTER`, `Store.on`. Strings: `live.*`. Tests: edgeless-live.smoke.js, live-edit.smoke.js*, live.smoke.js, r13.smoke.js*, spaces-e2e.smoke.js*.
+- `js/spaces/p2p-app.js` (lazy, loaded by `js/spaces/p2p.js`; `TrellisP2PApp`): Trellis direct sync between devices, the device side (docs/P2P-MULTIUSER-PLAN.md 1.5 and step P4. Registers: `Store.on`. Strings: `p2p.*`. Tests: p2p-signal.smoke.js*, p2p.smoke.js, r15.smoke.js.
+- `js/spaces/p2p-signal.js` (lazy, loaded by `js/spaces/p2p.js`; `TrellisP2PSignal`): Trellis direct sync: automatic connections between paired devices (docs/P2P-MULTIUSER-PLAN.md 1.2 and step P6; CONTRACT.md "Peer sync", "Signalling"). Loaded on demand … Stored: `meta w5dServer`. Tests: p2p-signal.smoke.js.
+- `js/spaces/p2p-ui.js` (lazy, loaded by `js/spaces/p2p.js`; `TrellisP2PUI`): Trellis direct sync between devices. ACT: `p2p-home`, `p2p-yes`, `p2p-no`, `p2p-pair`, `p2p-sync`, `p2p-copy`, `p2p-scan`, `p2p-revoke`, `p2p-leave`, `form:p2p-create`, `form:p2p-answer`, `form:p2p-accept`, `form:p2p-unlock`, `p2p-auto`, `form:p2p-stun`. Strings: `p2p.*`. Tests: p2p.smoke.js, r15.smoke.js.
+- `js/spaces/peer-rtc.js` (lazy, loaded by `js/spaces/p2p.js`; `TrellisPeerRtc`): Trellis direct sync over WebRTC with manual signalling (docs/P2P-MULTIUSER-PLAN.md 1.2 and step P4. Tests: p2p.smoke.js, peer-rtc.test.js.
+- `js/spaces/peer-sync.js` (lazy, loaded by `js/spaces/p2p.js`; `TrellisPeerSync`): Trellis direct sync between one user's devices (docs/P2P-MULTIUSER-PLAN.md 1.3–1.4, steps P2/P3. Stored: `meta deltaSnapGen`, `meta hlcFloor`, `meta oplogSeq`, `meta p2pSync`, `meta tombstones`. Tests: crdt-converge.test.js, p2p-converge.test.js, p2p-gc.test.js, p2p.smoke.js.
+- `js/spaces/spaces-e2e.js` (lazy, loaded by `js/spaces/spaces.js`; `TrellisSpacesE2E`): Trellis end-to-end encrypted shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md 2.4, step S8. Stored: `trellis-cmt-del-v1`, `trellis-cmt-item-v1`, `trellis-comment-v1`, `trellis-invite-v1`, `trellis-invite-v2`, `trellis-join-v3`, `trellis-live-v1`. Tests: edgeless-live.smoke.js, r14.test.js, r16.smoke.js, spaces-e2e.smoke.js, spaces-e2e.test.js.
+- `js/spaces/spaces-ui.js` (lazy, loaded by `js/spaces/spaces.js`): Trellis shared spaces. ACT: `spu-go`, `spu-home`, `spu-export`, `form:spu-create`, `form:spu-paste`, `form:spu-join`, `form:spu-invite`, `spu-copy`, `spu-letin`, `spu-approve`, `spu-role`, `spu-remove`, `spu-leave`, `form:spu-transfer`, `spu-audit`, `spu-forget`. Stored: `meta w5dServer`. Tests: r16.smoke.js, spaces-e2e.smoke.js, spaces-r3.smoke.js, spaces.smoke.js.
+- `lib/gc-mark.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisGcMark`): Trellis tombstone watermark without a server (docs/P2P-MULTIUSER-PLAN.md 1.6, step P5. Tests: p2p-gc.test.js, r16.test.js.
+- `lib/p2p-rdv.js` (lazy, loaded by `js/spaces/p2p.js`; `TrellisRdv`): Trellis direct sync: rendezvous ids and sealed signalling messages (docs/P2P-MULTIUSER-PLAN.md 1.2 and step P6; CONTRACT.md "Peer sync", "Signalling"). Pure: WebCrypto … Tests: p2p-rdv.test.js, p2p-signal.smoke.js.
+- `lib/peer-proto.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisPeerProto`): Trellis peer session protocol (docs/P2P-MULTIUSER-PLAN.md 1.3. Tests: p2p-converge.test.js, p2p-gc.test.js, p2p.smoke.js, peer-proto.test.js, r13.test.js, r16.test.js, r17.test.js.
+- `lib/qr.js` (lazy, loaded by `js/spaces/p2p.js`; `TrellisQR`): Trellis QR code encoder (docs/P2P-MULTIUSER-PLAN.md 1.2 / 1.5. Tests: qr.test.js.
+- `lib/roster.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisRoster`): Trellis signed roster (docs/P2P-MULTIUSER-PLAN.md "F-C". Tests: envelope4.test.js, identity.test.js, p2p-converge.test.js, p2p-gc.test.js, peer-proto.test.js, r14.test.js, r15.smoke.js*, r15.test.js, r16.test.js, roster.test.js, spaces-e2e.test.js.
+- `lib/seq-text.js` (lazy, loaded by `js/spaces/live.js`; `TrellisSeqText`): Trellis live character merge for one block of text (docs/P2P-MULTIUSER-PLAN.md 2.8 option A, step S7. Tests: live-edit.smoke.js, seq-text.test.js.
+
+**See also:** [Delta sync](#delta-sync) and [Per-field clocks](#per-field-clocks) (sync); docs/P2P-MULTIUSER-PLAN.md; docs/SECURITY-MODEL.md sections 5a–5c.
+
+#### The same paragraph, live (co-editing)
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
+
+**The same paragraph, live (step S7, js/spaces/live-edit.js `TrellisLiveEdit`, lib/seq-text.js `TrellisSeqText`).** In a shared
+space whose live channel is up, people with the editor role typing in the same paragraph, heading or list item of a page
+body or task notes at the same time all keep their text: the block gets a live session (a sequence CRDT of the block's
+text, keyed by record, field, segment, the block's ordinal `"o<i>"` and the hash of its text before the first edit, so two
+people starting from the same text share one), local typing becomes insert / delete ops over `/v1/live`, remote ops are
+applied to the block's own text nodes with the caret kept, and every member's editor then saves the same converged text
+through the normal path (so the per-block merge above loses nothing; while the session runs, `AFE.patch` keeps the
+block's node in place of an older synced version of it). Joining late or after a missed message: the member asks the
+others for the session's state (`sync`) and takes its own copy in without dropping a character
+(`TrellisSeqText.joinMerge`); two sessions for one block (one member typed from an older copy): the one that sorts second
+gives way the same way. A session ends 6 s after its last op; the block is then just saved, and a stored change held back
+for it is shown (`EditMerge.refresh(coll, id)`). **Offline concurrent edits of one paragraph still resolve last writer
+wins** until the persistent per-block sequence state of plan step S10. Not live: personal workspaces (js/spaces/live-edit.js is
+never loaded), end-to-end encrypted spaces (no ops relayed until S8), viewers and commenters (the server refuses their
+ops; read-only editors follow through the saves), code blocks, tables and embeds; structure edits (splitting or joining
+paragraphs) travel through the saves; undo inside a co-edited block does not take characters back while its session runs.
+
+#### Identity, envelope v4 and the signed roster
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
 
 **Identity, envelope v4 and the signed roster** (docs/P2P-MULTIUSER-PLAN.md step P1, the shared foundation of peer-to-peer
 sync and end-to-end shared spaces). Opt-in building blocks: no page loads `js/spaces/identity.js` or `lib/roster.js` at start
@@ -938,6 +3700,10 @@ Keyring state gains `ch` only once a channel is used.
   R14-01…03c, R14-11) (RO-12: a seeded
   property test, random concurrent ops by 2-4 replicas with partial views; every permutation, partition and gossip order of
   the same set gives one digest; `node app/test/roster.test.js <seeds> <steps>` for long runs).
+
+#### Peer sync (direct, between one user's devices)
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
 
 **Peer sync** (docs/P2P-MULTIUSER-PLAN.md Feature 1, steps P2–P6; direct sync between one user's devices). Off by
 default: the page loads only `js/spaces/p2p.js`, which adds Settings → Sync → "Sync directly between devices (Labs)" and its switch
@@ -1158,6 +3924,10 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   request is `{room, blob}` or a read of rooms, a tampered and a replayed blob refused, a removed device cannot rendezvous)
   and P2PS-02 (three browsers, no server: A and C connect through B).
 
+#### Shared spaces: server
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
+
 **Shared spaces** (docs/P2P-MULTIUSER-PLAN.md Feature 2; server part, steps S1 and S2: server/src/spaces.js,
 server/src/space-authz.js, server/README.md "Shared spaces"). Off unless the server runs with `TRELLIS_SYNC_SPACES=1`;
 off, `/v1/spaces` answers `404` and the app hides the feature. The client part (step S3: js/spaces/spaces.js, js/spaces/spaces-ui.js) is
@@ -1314,6 +4084,10 @@ described after the server's.
   S8: every other kind is sealed by the members; `403 live_e2e` for a plain one there). Nothing is written to `DATA_DIR`; one process only (several processes need a shared bus, out of
   scope). Tests: server/test/live.test.js LV-01…08.
 
+#### Shared spaces on the device
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
+
 **Shared spaces on the device** (step S3: js/spaces/spaces.js, loaded with the page; js/spaces/spaces-ui.js, loaded on demand). Off
 until this device joins or creates a space: with none, every hook returns at once and no behaviour changes.
 - **A space is a workspace.** Its id is `"sp" + spaceId` on every member's device, so records keep that `workspaceId` on the
@@ -1349,7 +4123,7 @@ until this device joins or creates a space: with none, every hook returns at onc
   (JSON, CSV, the io-extra formats and automatic backups) leave space records out unless "Include shared spaces in exports
   and backups" is on (`spaces.exportSpaces`); no setting (so no `syncedPlugins`) is taken from a space.
 - **Render guards.** Member content goes through the same sanitisers as any note (marked + DOMPurify `MD_PURIFY`,
-  `mdAuthorClean`, js/wave11-sec.js, `TrellisSafe.cleanData` at the Store seam); in a space workspace, remote images in
+  `mdAuthorClean`, js/security/sanitizer.js, `TrellisSafe.cleanData` at the Store seam); in a space workspace, remote images in
   rendered notes are held as "load image" buttons (`TrellisSpaces.holdImages()`, js/security/client-hardening.js).
 - **Viewer and commenter modes** (S4). A member below editor (viewer, commenter, pending, removed) never writes the space:
   its local writes to the space's records are put back as they were (the screen's copy too) with a toast, a new record made
@@ -1424,6 +4198,10 @@ until this device joins or creates a space: with none, every hook returns at onc
   commenter's comments through the endpoint), server/test/spaces-enforce.test.js SE-01…08 (every write path of a viewer,
   a commenter's title edit, forged clocks, createdBy, the settings allow-list, publishing, encrypted data, concurrent
   comments).
+
+#### End-to-end encrypted spaces
+
+*From the old contract, "Workspaces and organisation extras (org-extra.js)":*
 
 **End-to-end encrypted spaces** (step S8; docs/P2P-MULTIUSER-PLAN.md 2.4; server/src/space-e2e.js, app/js/spaces/spaces-e2e.js
 loaded on demand with lib/roster.js and js/spaces/identity.js; the members screens offer it as "End-to-end encrypted" when a
@@ -1613,1477 +4391,111 @@ live messages. Attribution among editors is advisory (see below).
   server: members converge while the server's files hold only ciphertext; approve with fingerprints; sealed presence;
   removal and rotation).
 
-**Other fields** (all synced through their record or SYNC_KEYS):
-```
-settings.tagMeta: {[tag]: {desc?, fav?, parent?, updatedAt}}  // label description (Vikunja), favourite (Todoist), nesting (TickTick)
-settings.tagOrder: string[]                                    // manual tag order (OmniFocus); unlisted tags follow A–Z
-settings.forecastTag: string                                   // OmniFocus Forecast tag: its open tasks show in Forecast today
-settings.inboxSections: [{id, name, archived?, updatedAt}]     // Todoist sections in the Inbox; tasks: status inbox, no
-                                                               // projectId, sectionId = the section's id
-settings.holidayCountry: ""|"auto"|"none"|"US"|"GB"|"CA"|"AU"|"DE"|"FR"|"ES"|"NL"   // ""/auto = from the browser locale
-settings.holidayDates: ("YYYY-MM-DD" | "MM-DD")[]              // own days off ("MM-DD" = every year)
-area.tags: string[]                                            // Things: tags on areas; project/area tags count as the
-                                                               // task's tags in tag lists and the tag bar (effectiveTags)
-project.comments: [{id, text, at, by}]                         // Todoist project comments
-project.bookmarks: [{id, title, url}]                          // Super Productivity project bookmarks (http(s)/mailto only)
-section.archived: epoch ms                                     // archived section: hidden; archiving completed its open tasks
-                                                               // (task.completedBySection = section id, reopened on unarchive)
-filter.order: number, filter.availability: ""|"available"|"remaining"|"first"   // perspective order and availability
-recurrence.skipHolidays: bool                                  // workday repeat: the next occurrence moves past holidays;
-                                                               // default on for "every weekday" (weekly Mon–Fri) rules
-```
-Routes: `activity` (activity log across projects), `tag-<encoded tag>` (one tag's tasks, nested tags included).
-Plugins (Settings → Integrations): stored per device in localStorage `trellis-plugins-v1`, off by default (since wave 5 a plug-in can be shared on purpose through `settings.syncedPlugins`; each device must allow it, see “Wave 5”);
-each runs in `<iframe sandbox="allow-scripts">` and calls a checked postMessage API (tasks.list/add/update/complete,
-projects.list, toast, command, on("taskCompleted")).
-
-## Planning views (js/tasks/planning.js)
-Routes `anytime` (Things Anytime: Engine.isAnytime), `forecast` (14-day strip + Past due, counts of due/planned/defer/repeats/events),
-`outline` (areas → projects → sections → action groups → actions, Engine.availabilityFilter). Hooks used by ui-base.js:
-`eveningList()` (Today), `upcomingRepeats(ts, from, to, upDay)` (Upcoming ghost rows, Recur.occurrences), `focusScoped(list)`.
-
-## Reminder
-```
-{ id, type: "abs", at: "YYYY-MM-DDTHH:MM" }
-{ id, type: "rel", anchor: "due"|"start"|"end", offsetMin: number }   // negative = before anchor; inactive if anchor empty or date-only
-```
-
-## Global modules (owner → file)
-- `Recur` → `js/core/recur.js`
-- `QuickAdd` and `Filter` → `js/core/parse.js` (two globals in one file is fine here: `const QuickAdd = ...; const Filter = ...; module.exports = {QuickAdd, Filter}`)
-- `Importers` → `js/io/importers.js` (may call `Recur.fromRRule` / `Recur.toRRule`; the Node tests `require("../js/core/recur.js")`)
-
-## Appearance, editor and keyboard (js/ui-extra.js)
-```
-project.theme: {bg, dim} | null        // list background (synced with the project). bg: "preset:<id>" | "daily" | "img:<id>" | "none";
-                                       // dim 0..80 = % of --bg laid over the background (default 20)
-settings.listThemes: {[route]: {bg, dim}}   // same for built-in lists / saved filters (synced). My Day defaults to {bg: "daily"}
-settings.editorLayout: {mode: "panel"|"popup"|"inrow", notes: "preview"|"edit"|"rich", hidden: {[field]: true},
-                        order: [section keys], fields: [field keys]}            // Mindwtr task editor layout (synced)
-settings.qaTokens: {[kind]: false}     // switched-off short-syntax kinds stay in the title (synced); settings.qaHighlight false = no inline highlight
-settings.keyMap: {[action]: keyName | ""}   // per-key rebinding over the preset ("" = no key; synced). keyName as KP.keyName
-```
-Photos for `img:` backgrounds live only in this device's IndexedDB (`trellis-ux-bg-v1`). Since wave 5 an uploaded photo is also kept small in synced `settings.bgPhotos` (js/wave5-big.js), so other devices show it. `parseQuick` is wrapped: literal
-(un-highlighted) ranges of #qa / #capText and switched-off kinds are masked before parsing. js/settings/key-presets.js calls
-`window.uxKeyHook(e)` first for every keydown; `typingIn()` treats contenteditable (the rich notes editor) as typing.
-Key preset `mstodo` (Microsoft To Do) is added to `KP.P` / `KEY_PRESET_IDS`.
-
-## Wave 5 (js/wave5-big.js, prefix w5b)
-**Workspace isolation** (Mindwtr 241). Per device, in device meta (never synced):
-```
-meta.wsConf: {[workspaceId]: {sync: "shared"|"own", settings: "shared"|"own", values: {key: value}}}   // absent = shared/shared
-```
-- `sync: "own"` (not offered for the default workspace): js/core/storage.js `meta.get/set/patch/all` redirect the sync keys
-  `TrellisStorage.meta.WS_KEYS` (sync, webdav, syncEnc, syncEncKeys, settingsTrack, settingsTombstones, tombstones, syncGroups,
-  syncHistory, gxDropbox, gxMs, gxAutoSync) to `"ws:<id>:<key>"` while that workspace is open (`meta.wsPrefix()`), so it has its
-  own provider, credentials, encryption, sync history and tombstones. js/platform/platform.js uses `trellis-platform-v1:ws:<id>:` for its
-  config (copied from the shared config with `sync` removed the first time) and prefixes its secrets the same way.
-  Switching to or from an isolated workspace flushes storage and reloads the page (SyncEnc and platform read their config at load).
-- Sync while an isolated workspace is open (`syncLiveState` / `applySnapshot` wrappers): the snapshot holds only that workspace's
-  tasks, projects and areas **without `workspaceId`** (a plain library, so another device can use that target as its main
-  library), plus its preference keys when it has its own settings; incoming records and areas are stamped with the workspace (a js/core/store.js interceptor while the snapshot is applied).
-  Shared settings (contexts, tags, filters, workspaces …) are neither sent nor applied. While a shared workspace is open, the
-  snapshot leaves out every isolated workspace's records and areas, and incoming copies of them are ignored (areas kept).
-  Copies already on the shared target stay there. The desktop sync folder (one per device) is unavailable to isolated workspaces.
-- Reminders: with any isolated workspace, `activeReminderTimes` returns nothing for tasks of isolated workspaces that are not
-  open, and while an isolated workspace is open only its tasks remind (Mindwtr: only the open workspace reminds).
-- `settings: "own"`: the preference keys (`W5BUI.PREF_KEYS`: the gtd / appearance / calendar sync groups plus timeZone,
-  quickAddMode, keyMap, listThemes, editorLayout, qaTokens, weekStartAuto, remindAtStart, remindAtDue) take the workspace's
-  values (`wsConf[id].values`, only keys that differ) while it is open. `S.settings` gets a non-enumerable `toJSON` that
-  restores the shared values, so storage, backups and the shared snapshot keep the shared ones; a shared sync that changes a
-  preference updates the shared value and leaves the workspace's own value on screen.
-- The window title ends with “ — <workspace name>” when there are two or more workspaces (“ — Sandbox” in the sandbox).
-
-**Sandbox** (Mindwtr A18): `W5BUI.enterSandbox()` swaps `store` for a no-op backend, replaces `S.tasks/S.projects/S.settings` with
-sample data (ACT.examples plus a few more; preference keys kept), detaches the live-storage subscription and sets
-`window.W5B_SANDBOX`. Sync (`syncNow`), reminders, recovery snapshots, automatic backups (io-extra checkDue), calendar two-way
-sync and task sources refuse to run. Reset rebuilds the samples; Exit (or any reload) returns to the library, which was never touched.
-
-**Data fields**
-```
-task.tz: IANA zone | absent        // Todoist fixed time zone; absent = floating (times follow settings.timeZone / the device).
-                                   // Stored strings stay wall-clock values in task.tz; activeReminderTimes, calItems and the row chip
-                                   // convert to the app zone (W5B.convertWall). Filters / list grouping still read the stored wall time.
-comment.reactions: {emoji: ["you"]}, comment.mentions: string[] (people / assignee names), comment.voice: attachment id
-attachment.commentVoice: true       // the recording of a comment voice note (removed with the comment)
-task.obsVault: vault name           // task imported by the Obsidian watcher (deleted notes remove these tasks)
-task.wlSent: {"YYYY-MM-DD": seconds}  // worklog already uploaded to the linked issue (from task.tsd)
-task.tsdAt: epoch ms                // the moment up to which task.tsd / timeSpent count time (set on every change of tracked time;
-                                   // tracking does not bump updatedAt). Sync merges tsd + timeSpent + tsdAt from the copy with the
-                                   // newer tsdAt, whichever copy wins the rest of the record (js/sync/sync.js withTime, SP-X06).
-project.bookmarks[]: {id, title, kind: "file"|"command", target}   // besides {id, title, url} links
-settings.syncedPlugins: [{id, name, code, hash, by, updatedAt}]    // SYNC_KEYS: plug-ins shared on purpose
-settings.bgPhotos: [{id, name, type, size, data (JPEG data URL ≤ 400 KB), addedAt, updatedAt}]  // SYNC_KEYS: ≤ 6 photos, 1.6 MB
-```
-Notes Markdown: pipe tables (`| a | b |` + `| --- | --- |`) and images `![alt](attachment:<attachment id>)` (or `https://`) round-trip
-through the rich editor (js/ui-extra.js mdToHtml / htmlToMd use `W5B.splitTables` / `W5B.tableToMd`); the Markdown preview
-resolves `attachment:` images to the task's file.
-
-**Per device (not synced)**: localStorage `w5b-plg-ok-v1` {pluginId: code hash} (shared plug-ins this device allowed),
-`w5b-bm-ok-v1` {bookmarkId: hash of kind + target} (confirmed file / command bookmarks), `w5b-obs-v1` {group, requiredTag,
-writeBack, vault}; IndexedDB `w5b-obs` (the vault folder handle); layout pref `w5bBgSync` (default on); device meta `w5bTrello`
-{key, token}.
-
-**Plug-ins** (js/org-extra.js runs them): `OrgPlugins.API` gained projects.add / update / complete, tags.list / rename,
-perspectives.list / add / open / tasks and ui.alert / confirm / prompt / form (calls may return promises; dialogs name the
-plug-in). `window.OXPLG_BOOT` extends the iframe's `trellis` object; `window.OXPLG_EXTRA()` adds shared plug-ins that this device
-allowed with the current code hash. Still `sandbox="allow-scripts"`, off by default per device.
-
-**Issue sources**: `GX.SOURCES.gitea` / `GX.SOURCES.redmine` (needs baseUrl + token) and `comment(p, ref, body, o)` on
-github / gitlab / gitea, `timeEntry(...)` on redmine, used by the worklog upload. Labels come from `window.GX_SRC_LABELS()`.
-The sync server's source runner (vendored integrations-extra.js) does not include Gitea / Redmine.
-
-**Desktop shell** (desktop/src-tauri/src/lib.rs): `bookmark_open_path(path)` and `bookmark_run(program, args)` show a native
-confirmation every time, then open the path / spawn the program (no shell).
-
-**Imports by signing in**: Trello REST (`/members/me/boards`, `/boards/<id>?lists&cards&checklists…`) and Microsoft Graph To Do
-lists feed IOX.trello / IOX.msTodo and the usual preview (`IOXUI.preview`).
-
-## Wave 6 UI (js/wave6-ui.js, prefix w6u)
-New settings (synced with the rest of `S.settings`):
-```
-settings.mdTitles: false            // task names show raw Markdown in rows (default: rendered — **bold**, *italic*, `code`, ~~strike~~, [link](https://…))
-settings.calHolidays: false         // hide public holidays in calendar views (default shown; names from OrgX.COUNTRIES rules + settings.holidayDates)
-settings.calLunar: true             // show Chinese lunisolar dates (Intl "zh-u-ca-chinese") in calendar views (default off)
-settings.badgeSoonDays: 0..14|null  // due-soon window for the "Overdue and due soon" app badge; null = settings.dueSoonDays (window.badgeIsDueSoon)
-settings.sp.breakImgs: false        // no picture on the break card (default: a bundled SVG illustration, or one of sp.breakPics)
-settings.sp.breakPics: [{id, name, data}]   // ≤ 4 own break pictures, JPEG data URLs ≤ 480 px
-```
-- `rowHTML` is wrapped: the title text is replaced by inline Markdown (`mdInline`, escapes first) only when it contains markup;
-  links carry `data-act="w6u-link"` (open in a new tab, the row doesn't open). Inputs (drawer title) keep the raw text.
-- Checklist steps get a `.w6u-grip` (drag; ↑/↓ when focused) and `data-w6u-sid`; any vertical pointer drag from a step onto another
-  reorders (`W6U.moveStep(taskId, stepId, index)`); Alt+↑/↓ in a step's text field also moves it.
-- Every `<select>` holding project options (value `id` or `p:id`) is regrouped by a MutationObserver: Someday / Waiting projects go to a
-  trailing `<optgroup class="w6u-parked">`.
-- Sandbox: js/wave5-big.js `fillSandbox` calls `window.W6U_SB_FILL()`, which adds checklists and passes sample names through
-  `w6u.sb.*` keys.
-- Sidebar project drag: top / bottom 30 % of a project row → reorder among its siblings (`W6U.sideReorder(id, targetId, after)`, takes
-  the target's parent and area); the middle (or Alt held) → ui-project.js nests it as before.
-- Alt+Shift+N (all presets, not while typing): insert a heading in a project — above the highlighted to-do through Magic Plus's
-  inline form (`W5U.mpInsertAt`), otherwise a dialog adds it at the end. Things' Cmd+Shift+N is browser-reserved.
-- Ctrl/Cmd+O: Quick Open (`openQuickOpen()`), projects, tags (`tag-<name>` routes) and perspectives (saved filters, built-in
-  perspective routes) only. Ctrl/Cmd+K stays the command palette.
-- `notesMarkdownHTML` is wrapped (outermost): pipe tables (`W5B.splitTables`) and `![alt](attachment:id | https://…)` images become
-  placeholders before the existing marked/DOMPurify (or fallback) path and are replaced afterwards by HTML built with `esc()` /
-  `mdInline` here; image sources must be `data:image/…;base64`, `blob:` or `https:`, otherwise the alt text shows.
-- Rich editor: pasted Markdown pipe tables convert (ui-extra.js paste test); the image picker's upload keeps the cursor as a
-  child-index path (`snapRange` / `restoreRange` in wave5-big.js) across the drawer re-render.
-- `SMART_NAV_ALL` / `SMART_NAV_DEFAULT` gain `"summary"`. Below 520 px the quick-add destination picker moves to the second line
-  and a placeholder wider than the input becomes `w6u.qaShort` (full text as the tooltip).
-
-## Wave-6 data fixes (js/wave6-data.js, prefix w6d)
-- `task.tz` also applies to a timed `planned` date (Todoist date): Time zone section, row chip, calendar and reminders.
-- Karma penalty (`karmaPenalty`) counts passed `planned` dates (no `due`) when past planned dates count as overdue.
-- Todoist quick-add style: bare mon/wed/sat/sun are dates at the end of the text or before a time; before another word they
-  stay words (js/core/parse.js, `C.after`).
-- `nextActionPrompt` is skipped for projects fed by a live integration (`W6D.fedByIntegration`: task-source project name,
-  `gxCalSync`, calendar `importProjectId`, or any task with `ext.source` / `ext.syncedAt` / `gxCal` / `obsVault` / Jira).
-- `window.icsFetchText(url, feed)`: browser fetch → Tauri `fetch_ics` → the user's sync server `GET /v1/fetch-ics`
-  (`W6D.icsVia[feedId]` = "browser" | "desktop" | "server"). js/views-extra.js uses it for iCal subscriptions.
-- Planner sources: `src.planId` / `src.bucketId` (Settings → Integrations → "Microsoft Planner: new tasks"); with a plan,
-  `GX.SOURCES.planner.pushFor(src)` is `true` (create / delete in Planner), otherwise `"edit"`.
-- OneDrive reads use `@microsoft.graph.downloadUrl` without the Authorization header (fallback: `/content`).
-- Plug-in API adds `trellis.folders.{list,add,update,move}`, `trellis.tags.{tree,setParent}`,
-  `trellis.perspectives.{rules,update,remove}`; filter objects may carry `rules: {match, rules:[{field, op, value, not}]}`.
-- HTTP sync banner on the main views, dismissed per destination origin in device meta `w6dHttpHidden`.
-- Obsidian watch: `IOX.obsidian(files, {keepTags: true})` keeps inline #tags in titles (ids hash the tag-free text).
-
-## AppFlowy package D: AI and settings extras (js/ai/ai-writer.js, prefix afa)
-- Provider order (`AFA.status()` / `AFA.ask(input, {system, tier})` / `AFA.askJSON(prompt)`): the claude.ai host model
-  (`CAP.sample`), then the apps' bring-your-own-key adapter (`window.TRELLIS_AI`, js/platform/platform.js), then the web provider
-  (PWA / browser / self-hosted: Anthropic or OpenAI-compatible endpoint). None → `{ok: false, why}` and an "AI unavailable" state.
-  When the web provider is on and there is no host model it is also `CAP.sample`, so the older AI buttons use it.
-- Per device, never synced: localStorage `trellis-afa-ai-v1` {enabled, provider, baseUrl, model, images, imageModel, sttModel};
-  `trellis-afa-ai-key-v1` {v, iv, data} = the API key AES-GCM-encrypted with a non-extractable key in IndexedDB `trellis-afa`
-  (store `keys`, id `device`); `afa-lang` (last translate language). Layout prefs (lpGet): `afaChatSrc` (chat sources),
-  `afaTheme` {name, colors:{light, dark}} (imported theme colours, token names only, colour values only), `afaFont`, `afaScale`,
-  `afaFontName` (with `afaFont: "custom"`: an installed font's family name, round 10 wave A).
-- AI property types `aiSummary` / `aiTranslate` are registered into `PROP_TYPES` (AFDB.registerType); values are strings in
-  `task.cf[fieldId]`; `prop.options.lang` picks the translation language.
-- Theme file: `{format: "trellis-theme", version: 1, name, mode, palette, accent, listTint, font: {family, scale, name?}, colors: {light, dark}}`.
-  `font.name` only with `family: "custom"`; an import applies it only when that font is installed on the device.
-- `AFA.openWriter({text, sel: {start, end, text} | null, apply(newText), current(), title, taskId?})` opens the AI writer on any text.
-- Routes `ai-chat` (AI chat) and `mentions` (tasks whose notes or comments @mention a known person).
-
-## AppFlowy package B: document pages and the page tree (js/notes/pages.js, prefix afp)
-- Since wave 9 pages are a record collection, `S.pages` = `{[id]: page}` (see "Wave 9 pages collection" below); the wave-8
-  `settings.pages` map is migrated into it and stays an empty legacy sync key. Page: `{id, title, body, parentId|null, order, icon ("" | emoji | "img:<data URL>"), cover: null | {kind: "color"|"gradient"|"img"|"url",
-  v, y (0..100), credit?}, full, locked, favorite, workspaceId? (absent = default), createdAt, updatedAt, deletedAt|null, trashedWith?}`.
-- Body = Markdown + tokens: `[[page:<id>|Title]]` (inline mention; alone on a line = page card), `[[view:project|filter:<id>:<viewId|cal>]]`
-  (linked view), `[[toc]]` (outline). Task notes previews render `[[page:…]]` as links (notesMarkdownHTML wrapper).
-- Routes `page-<id>`, `taskpage-<taskId>` (a task as a full page; `task.pageFav` = sidebar favourite), `pages` (index).
-- API `window.AFP` (= `AppflowyPages`): pages(o), get, create(f), update(id, patch), trash/restore/purge, move(id, parentId, index),
-  moveWs, duplicate, segments/joinSegs, backlinks, importMarkdown(files), importNotion(files), pageMd(page), search(q).
-- Page bodies use builder A's `AFE.mount` (slash items Sub-page, Link to page, Linked view, Outline via `AFE.registerSlash`); without it,
-  a small rich editor on `UX.mdToHtml`/`UX.htmlToMd`. Per device: localStorage `afp-recent-v1` (sidebar Recent).
-- (Wave 9 lifted the wave-8 limits: pages follow wave-5 workspace isolation and merge block by block.)
-
-## AppFlowy package C: user-defined properties and database views (js/projects/database.js, prefix afd)
-- `project.fields = [{id, name, type, icon, options:[{id, name, color}], format:{style: plain|thousands|percent|currency, currency, decimals, time},
-  relation:{projectId}, rollup:{rel, target, targetName, fn}}]`; values in `task.cf = {fieldId: value}` (shapes per type in the module header:
-  text/url/person string, number, select option id, multi [option id], date "YYYY-MM-DD[THH:MM]", daterange {start, end}, checkbox true,
-  checklist [{id, text, done}], relation [task id], files [{id, name, url | "att:<attachment id>"}]; created/modified/rollup are computed).
-  Both ride on the project/task records, so they sync, merge (newest record wins), back up and duplicate with them.
-- Global `PROP_TYPES` (typeId → {label, icon, render(task, prop), edit(task, prop, el), parse(str, prop), compare(a, b, prop), text(value, prop),
-  calc: "number"|"check"|"date"|"text", value(task, prop)? (computed), inline? (grid editor kind), group?, options?}); `AFDB.registerType(id, def)`.
-  `AFDB.get/set(task, prop[, value])`, `AFDB.fieldsOf(project)`, `AFDB.openProperties(projectId)`.
-- View settings (project/filter `views[]`): `cols` (built-in keys and `cf:<fieldId>`), `hiddenProps`, `colW {key: px}`, `calcs {key: fn}`, `groupBy`
-  (list, kanban, table), `cardProps`, `cardCover` ("" | "att" | "cf:<id>"), `dateProp`, `hideWeekends` (calendar), `chart {type, by, metric}`,
-  `form {title, desc, fields}`. New view kinds `gallery`, `feed`, `form`, `chart` (pushed into `ProjectUI.KINDS`).
-- js/projects/project-pages.js hooks: `window.PROJECT_VIEW_EXT(R, view, tasks)` → HTML or null (null = built-in renderer), `window.PROJECT_WIDE_KINDS`;
-  `ProjectUI` also exports TCOLS, DEFAULT_COLS, KINDS, cmpBy, manualCmp, popHTML, ctxOf, ownerTasks, realOwner, activeView, cardHTML,
-  kanbanHTML, listViewHTML.
-- Filters: `cf.<Name> <op> <value>` (also `cf."Long name"`), ops = != > >= < <= like, `is [not]`, value `empty`; combine with && / || and other
-  Vikunja-style conditions (`Filter.compile/search/validate` are wrapped; Mindwtr key:value terms can't be mixed in). Plain-word search also matches property text.
-
-## Block editor for notes (js/notes/editor.js, wave 8 package A)
-- `AFE.mount(el, {value, onChange(md), readOnly, placeholder, label, task?, attach?(file) → Promise<{src, name}>, onReminder?(at, text),
-  blockLink?(blockId) → url, count?: false})` → `{el, getValue(), setValue(md), setReadOnly(bool), focus(), undo(), redo(), destroy()}`.
-  The task drawer's Rich text notes (`#ux-rich`) use the same engine (`data-afe` marks an AFE editor; js/ui-extra.js leaves those alone and its
-  `htmlToMd` delegates to `AFE.htmlToMd`). `AFE.registerSlash({id, label, keywords, icon, run(state)})` adds slash-menu items.
-  Also `AFE.parse(md)` (block list), `AFE.renderHTML(md)` (read-only HTML), `AFE.mdToHtml`, `AFE.htmlToMd(root)`, `AFE.roundTrip(md)`, `AFE.stats(md)`.
-- Value format: plain Markdown that syncs as-is, with Trellis extensions (full list in the module header): `> [!NOTE] 💡` callouts,
-  `<details>`/`<summary>` toggles (`<summary><h2>` = toggle heading), ```` ```lang ```` code (```` ```mermaid ```` diagrams), `$$…$$` / `$…$` math,
-  `<u>`, `==…==`, `<span class="afe-c-<colour>">`, `<mark class="afe-bg-<colour>">`, `![caption|50%|center](src)` images, `:::gallery`,
-  `:::: columns` / `::: column`, `[name](src "file"|"video"|"audio"|"pdf"|"card")`, `[label](url "mention")`, `@date(YYYY-MM-DD)` /
-  `@remind(YYYY-MM-DD HH:MM)` (also writes an `abs` reminder), trailing ` ^blockid`, leading U+200E/U+200F for paragraph direction.
-- `notesMarkdownHTML` is wrapped so previews render the extensions; `mdFallback` (CDN blocked) is the editor's own block renderer.
-  KaTeX 0.16.9 and Mermaid 10.9.1 load lazily from cdnjs; without them math uses a built-in MathML renderer and diagrams show a note.
-
-## Wave 9 data (js/wave9-data.js, prefix w9d)
-```
-recurrence.mode: absent | "copy" | "byDate" | "inPlace"   // Engine.complete: byDate → no successor on completion (the sweep adds each
-                                   // instance on its date, done or not; strict only); inPlace → Engine.advanceInPlace: the same task stays
-                                   // open with its dates / reminders / checklist moved to the next occurrence (lastDoneAt, doneCount)
-area.parentId: area id | absent    // nested project folders (sidebar, Projects page, Area filter includes nested areas)
-settings.defaultStartTime / defaultPlannedTime: "HH:MM" | null   // with defaultDueTime: a date-only value set by the user (updateTask
-                                   // without opts.by, typed quick-add start / planned) gets the field's default time
-settings.w9dCalHide: {feedId: true}   // subscribed calendars left out of Today / Upcoming (still in Calendar)
-settings.keepTrackingOnDone: bool  // completing the tracked task keeps the timer running (js/tasks/time-tracking.js)
-settings.myName: string|null       // "Assigned to me" (route assigned) also lists tasks whose assignee is this name
-gx source.includeUnassigned: bool  // Planner: import the default plan's unassigned tasks (default off); ext.ref carries planId, plan,
-                                   // bucketId, bucket, mine, unassigned
-```
-Plug-in API (OrgPlugins.API): task objects also carry flagged / starred, focused, recurrence, repeat, rrule, reminders, reviewAt,
-attachments (metadata), createdAt / updatedAt / completedAt; tasks.add / update validate the full model (W9D.modelFields): unknown
-fields and changed read-only fields are errors and nothing is applied. New calls: tasks.addMany / updateMany (≤ 100 items), tasks.page
-(query, {offset, limit ≤ 500}), limits(); projects.update takes reviewEvery and rejects unknown fields. New tasks: 500 a minute.
-Export: `W9D.buildZip()` → {bytes, manifest} (backup.json, manifest.json, attachments/<owner>/<id>-<name>); `W9D.restoreZip(file)`.
-
-## Wave 9 pages collection, sync-server tokens / previews / Unsplash, PDF export (js/wave9-pages.js, prefix w9p)
-- **Pages are records** like tasks and projects: `S.pages` = `{[id]: page}`. Storage backends implement `putPage(p)` / `deletePage(id, ts)`
-  (localStorage blob key `pages`, IndexedDB store `pages` in schema version 2, claude.ai db collection `data/users/<uid>/ws/pages`; a db that
-  can't open that collection still loads). core.js `persistPage(p, del)`; deletes leave record tombstones (device meta `tombstones`, a WS_KEYS
-  key, so an isolated workspace keeps its own). Snapshots carry `pages: {id: page}` (`TrellisSync.buildSnapshotFrom`, `planApply` →
-  `putPages` / `delPages`, `applySnapshot`); the sync server stores, validates and merges them (vendored sync.js; `GET /v1/pages`).
-- **Workspaces**: `S.pages` is the open workspace's view like `S.tasks` (js/core/store.js, `wsFullState().pages`, `inAllWorkspaces`);
-  js/notes/pages.js and js/wave9-pages.js work on every workspace's pages (`Store.all("pages")`, filtering by workspace
-  themselves); js/wave5-big.js puts only the open isolated workspace's pages (without `workspaceId`) in its snapshot and leaves
-  isolated workspaces' pages out of the shared one. A deleted workspace's pages move to the default workspace.
-- **Saving**: js/notes/pages.js edits page objects in place and calls `W9P.flush()`, which writes every page whose JSON changed since it
-  was stored (removed keys → deletes) and, when a body changed, updates `page.blk = {unitId: ±ms}` with `TrellisSync.stampPageBlocks`.
-  `syncLiveState` flushes first. Code that changes pages directly should call `W9P.flush()` (or `persistPage`).
-- **Block-level merge** (`TrellisSync.pageUnits` / `mergePageBodies` / `pickPage`): a body splits into units (a block with ` ^id` = that id;
-  other blocks — paragraphs, list items, headings, tables, fences, callouts, toggles, columns — = hash of their Markdown + occurrence).
-  Two live copies merge unit by unit (units one side added are kept unless the other side removed them later; ` ^id` blocks edited on both
-  sides take the newer stamp); when both sides rewrote the same block, or neither copy has `blk`, the newest whole page wins.
-- **Migration** (`W9P.migrate`, also lazily from every AFP read): `settings.pages` entries move into `S.pages` keeping id and `updatedAt`,
-  unless the collection has a copy at least as new or a tombstone is newer; then `settings.pages = {}` (its settings tombstones clear the
-  legacy copies on other devices). Idempotent; two devices migrating at once write identical records. Backups carry pages as
-  `settings.pages` (core.js `allWorkspacesData()` adds them, plus `.pages`), so restoring merges them back (newer copy wins); recovery
-  snapshots replace them (`W9P.replacePages`).
-- **API tokens** (Settings → Sync → API tokens): `/v1/api-tokens` on the user's Trellis Sync server (`W6D.syncServer()`), scopes read / write /
-  capture, optional project ids, expiry (7/30/90/365 days or never). Server rules: server/README.md.
-- **Link cards**: with a sync server, `.afe-e-card` links get title / description / site name / https image from `GET /v1/link-preview`
-  (DOM only, the Markdown is unchanged); device cache localStorage `w9p-lp-v1` (7 days, 150 entries).
-- **Unsplash**: without an own key (`w7dUnsplash`), js/wave7-data.js searches through `/v1/unsplash/search` when the server reports
-  `{available: true}` (`W9P.unsplashServer()` / `unsplashReady()` / `unsplashPing(dl)`).
-- **PDF**: page More menu → Export as PDF (`ACT["w9p-pdf"]`, `W9P.pagePdf(id)`, pure `Wave9Pages.PDF.build(title, md)` → `{bytes, pages, bad}`):
-  PDF 1.4, A4, Helvetica / Helvetica-Bold / Helvetica-Oblique / Courier with WinAnsi text, headings, lists, to-dos, quotes, code, rules,
-  tables as rows, page numbers; emoji and block ids are left out. Text outside WinAnsi (`bad`) falls back to the print dialog.
-
-## Zettelkasten (js/notes/zettel.js, prefix zk)
-- **Mode**: `settings.zk = {on: bool, ws: {[workspaceId]: bool}, idStyle: "time"|"luhmann", wordLimit: number (default 500)}`, a synced
-  settings key (SYNC_KEYS "zk"). `Zettel.on()` / `ZK.on()`: the open workspace's entry in `ws` wins over `on`. Off (the default): no
-  sidebar section, the `zk*` routes resolve to nothing, pages render unchanged, no palette entries or shortcuts.
-- **Notes are pages** (no new collection): a slip-box note is a record in `S.pages` with a `zk` sub-object, so storage, sync (block
-  merge; whole-page fields such as `zk` follow the newer copy), trash / restore, backups and workspace hiding apply unchanged.
-  ```
-  page.zk = {id: "202611171000" | "1a2",                 // unique note ID (timestamp YYYYMMDDHHmm, next free minute; or Folgezettel)
-             type: "fleeting"|"literature"|"permanent"|"structure",
-             src?: {author, title, year, url, page},     // literature notes (strings)
-             up?: noteId, rel?: "seq"|"branch",          // "New note after this" / "New branch from this" origin
-             tags?: string[],                            // front-matter tags (lower case, no "#"); #tags / #a/b in the body count too
-             aliases?: string[],                         // front-matter aliases (Obsidian): [[Alias]] resolves after IDs and titles
-             seen?: ms, processed?: ms, mergedInto?: noteId}
-  page.zk = {box: true}        // the open workspace's "Slip box" container page; new notes are filed under it (it stays collapsed)
-  task.zkNote = pageId         // task made from a line of a note; its notes start with [[page:<id>|Title]]
-  ```
-- **Links** in note bodies: `[[ID]]`, `[[ID Title]]` (resolved by ID, so renames don't break them), `[[Title]]` (Obsidian style, by
-  title) and the pages' `[[page:<id>|Title]]`. Code spans / fences are skipped. In the editor they show as `.afe-atom.zk-atom` chips
-  that keep their Markdown in `data-md` (a `[[x|alias]]` chip shows the alias). Renaming a note in its title field rewrites
-  `[[Old]]`, `[[Old|alias]]` and `[[Old#heading]]` links in every page (`ZK.renameLinks`, Undo toast). Folgezettel parent: a Luhmann ID's prefix (1a2 → 1a) when that note exists, else `up`
-  (a branch hangs under it, a sequence note beside it). "After" takes the next ID in the sequence, or a branch when it is taken.
-- Routes `zk` (notes: search, type and tag filters), `zk-inbox` (process fleeting notes, counts per type), `zk-graph` (canvas,
-  own Barnes–Hut force layout; local graph via `S.ui.zkG.center` + depth 1–2), `zk-tree`, `zk-review`, `zk-tags`. Session state:
-  `S.ui.zkQ / zkType / zkTag / zkG / zkSkip / zkLit`. The note page (route `page-<id>`) gets the ID, type picker, word count, source
-  fields, tools and a panel (sequence, backlinks with context, unlinked mentions, orphan notice, open tasks) through a wrapper
-  on `BODY["afp-page"]`.
-- API `window.ZK` (= `Zettel`): `core` (pure `ZettelCore`: tsId, seqId, branchId, lhParent, natCmp, parseLinks, hashtags,
-  frontMatter, parseFileName, tagCounts, layout), `on`, `cfg`, `setCfg`, `createNote(f)`, `setZk`, `setType`, `newRelated(pid, rel)`,
-  `addToBox`, `index()`, `backlinks`, `unlinked`, `linkMention`, `orphans`, `noOutgoing`, `unrevisited`, `search(q, {type, tag})`,
-  `randomNote`, `tagTree`, `splitText`, `merge(targetId, srcId)`, `taskLines`, `lineToTask`, `noteTasks`, `importFiles([{name, text}])`,
-  `exportZip()` ("ID Title.md" files with front matter), `noteMd`. Shortcuts (rebindable): Alt+Shift+Z new note, Alt+Shift+R random,
-  Alt+Shift+G graph, Alt+Shift+I process inbox. Tests: test/zettel.smoke.js (ZK-01…ZK-11).
-
-## Wave 10 data (js/wave10-data.js, prefix w10d; server/src/w10-data.js)
-```
-settings.w10dDateRem: {time: "HH:MM", start: bool, due: bool} | null   // date-only start / due dates remind at `time` on their
-                                   // day (activeReminderTimes keys "start-day" / "due-day"); the dates stay date-only; today and later
-attachment.blob: sha256 hex        // a large (local:"idb") file is also in the sync server's blob store
-                                   // (PUT/GET /v1/attachments/blobs/<sha256>); other devices download it on demand into IndexedDB
-attachment.blobEnc: {v: 1, salt}   // set when the blob was sealed under sync encryption (red team CRY-R2-04): `blob` is then the
-                                   // SHA-256 of the sealed body (TrellisSync.sealBlob / openBlob, key from the sync key of `salt`)
-```
-- Sync (js/sync/sync.js): `planApply(state, merged, {base})` — `base` = the snapshot the sync uploaded; records created or edited and
-  settings changed while the sync was in flight are kept / merged again instead of deleted or put back (`applySnapshot(merged, base)`).
-  `syncNow()` called during a run whose snapshot misses newer local changes returns one shared follow-up run (`_syncInFlight` covers it).
-- Sync server push: `GET /v1/events` (SSE: `hello`, `changed {by, at, enc}`, `presence`), `POST/GET /v1/presence`. The app's
-  self-hosted client sends `X-Trellis-Device` on every request; an upload that changes no data sends no `changed`.
-- API `window.W10D`: `remCfg`, `dateOnlyTimes(t)`, `server()`, `blobHandles(a)`, `uploadPending()`, `download(a, force)`,
-  `loadDownloaded()`, `push` (state "off" | "connecting" | "live" | "polling", nudges, syncs, presence), `connect`, `disconnect`,
-  `pushTick`, `onEvent`, `parseStream`, `publishPresence`. Tests: test/wave10-data.smoke.js (W10D-01, 04–07), test/wave10-data.test.js,
-  server/test/wave10-data.test.js.
-
-## Wave 11 search and citations (js/wave11-search.js, prefix w11s)
-```
-settings.w11sSaved: [{id, name, q, where: "all"|"zk", pinned: bool, updatedAt}]   // saved searches (SYNC_KEYS, merged per id)
-settings.w11sBib:   {[citekey]: CSL-JSON item + updatedAt}                         // citation library (SYNC_KEYS, merged per key)
-settings.w11sStyle: "chicago" (author-date, default) | "apa"                       // citation style (SYNC_KEYS)
-page.w11sKey: citekey   // a literature *page* made from an entry while Zettelkasten mode is off (notes use page.zk.src.key)
-```
-- **Query language** (pure `W11Query`): words (AND), `"phrase"`, `-x` / `NOT x` / `-( … )`, `a OR b`, `( … )`, `#tag` / `tag:a/b`
-  (nested tags match), `type:` (fleeting | literature | permanent | structure | note | page | task), `title:` (word, "quoted", /re/),
-  `in:notes` (notes + pages) | `in:zk` | `in:pages` | `in:tasks`, `created:` / `modified:` (alias `updated:`) = day | month | year |
-  today | 7d (since that day) | >=X | <X | A..B (open ends), `id:` (prefix), `/regex/flags` (always case-insensitive; nested repeats,
-  overlapping quantified alternations and back-references are refused; a 250 ms budget per search stops it and the results say so).
-  `W11Query.compile(q, {now, ext(raw, doc), budget, clock})` → `{test(doc), hl, errors[{code, v, msg}], scope, needsAdvanced, timedOut}`;
-  `snippet(text, hl)` / `mark(s, hl)` give `<mark class="w11s-hl">` HTML.
-- **Where it applies**: the app-wide search (notes and pages group with snippets replaces js/notes/pages.js's Pages group), the
-  Ctrl+K palette's page hits, the slip-box search (js/notes/zettel.js `resultsHTML` calls `window.zkResultsHTML(q, {type, tag}, {noteRow})`;
-  `ZK.search` is wrapped) and saved searches. **Tasks keep their filter dialects**: bench.js `compileSearchQuery` is wrapped and passes
-  every query to js/core/parse.js unchanged unless it needs something those dialects lack (parentheses, /regex/, `title:`, `type:`, `in:`,
-  `modified:`, a `created:`/`updated:` range with `..`); then task-only terms (status:, @ctx, project:, %person, +x, !n, cf. …) are
-  delegated term by term to js/core/parse.js. Queries with `&&`, `||` or `cf.` search tasks only (Vikunja / properties); `& | !` (trellis
-  operators) go to js/core/parse.js for tasks and to a plain word search for notes. Saved filters (`settings.filters`) keep the task syntax.
-- **Saved searches**: route `w11s-s-<id>` (editable query, notes + tasks results), sidebar group `data-nav-group="w11s"` (pinned ones),
-  palette Navigate entries (`window.PAL_EXTRA` is an accessor that appends them), slip-box chips; `W11S.searches.{list, add, patch, del}`.
-- **Citations** (pure `W11Bib`): `parseBibtex` / `bibToCsl` (BibTeX, biblatex, Better BibTeX), `parseCslJson`, `parseAny`,
-  `findCitations(md, has)` (Pandoc `[@key]`, `[see @a, p. 3; -@b]`, bare `@key` when known; code, `[[links]]`, e-mail, `@date(` skipped),
-  `cluster` (in-text), `entry` / `bibliography` ({md, html, text}), `renderText`. No CSL engine is loaded.
-  UI: route `w11s-bib` (import file / pasted text, filter, literature notes, delete), Settings → Citations, `[@` / `@` autocomplete
-  in AFE editors (`.w11s-ac`, ↑ ↓ Enter/Tab Esc), `.w11s-cite` atoms (keep `data-md`) with hover details, a References section on every
-  page that cites known keys (style switch, Insert into note → a `## References` section, Copy, Export with citations). `ZK.importFiles`
-  and the slip-box import take `.bib` / `.json`; `ZK.noteMd` → `W.noteMdExt` appends References (zip export keeps `[@key]`).
-- js/notes/zettel.js fixes (audit): backlink / unlinked-mention context drops list, quote and task markers and keeps `#tags` (`ctxText`);
-  `[[Title with spaces]]` previews show the title; graph labels are placed most-important first with overlap culling, "…" truncation,
-  clamped inside the canvas, full title for the hovered node (`ZK.perf.labels`).
-- API `window.W11S`: `Q`, `B`, `plan(q)`, `compileSearchQuery`, `notesGroupHTML`, `searches`, `lib()`, `style()`, `importText`,
-  `addItems`, `litNote(key, open)`, `findLit`, `renderMd`, `refsMd`, `insertRefs(pid)`, `atomize`, `files` (exports), `test`
-  (`noDownload`, `popDelay`, `budget`, `clock`). Tests: test/wave11-search.smoke.js (W11S-01…12), test/wave11-search.test.js.
-
-## Wave 11 notes: templates, daily notes, [[ picker, heading / block links, embeds, aliases (js/wave11-notes.js, prefix w11n)
-- **Templates are pages** (no new collection or settings key, so they sync, back up and follow workspaces like pages): the
-  open workspace's container `page.tplBox = true` ("Templates"); its live children are templates, each with optional
-  `page.tpl = {types: ["fleeting"|"literature"|"permanent"|"structure"], daily: bool}` (one template per type / daily, `W11N.setDefault`).
-  Variables (pure `W11NCore.expand(tpl, {date, title, id, lang})` → `{text, marked, cursor}`): `{{date}}`, `{{time}}`, `{{title}}`,
-  `{{id}}`, `{{date:FORMAT}}`, `{{time:FORMAT}}` (`formatDate`: YYYY YY MMMM MMM MM M DD D dddd ddd HH H hh h mm ss A a ww, `[literal]`),
-  `{{cursor}}` (stored as U+2063 until the page opens; the caret goes there, or after Enter in an empty title). js/notes/zettel.js
-  `createNote` calls `W11N.typeBody(type, {title, id})` when no body is given (`body: ""` = no template). UI: Settings → Templates and
-  daily notes, the template page's own panel, "New page / note from template" (palette, `W11N.tplModal`), slash item "Template".
-- **Daily notes**: pages under `page.dailyBox = {fmt}` ("Daily notes", title format default YYYY-MM-DD) with `page.daily = "YYYY-MM-DD"`.
-  "Today's note" (`W11N.openToday`, palette, Alt+Shift+J = key action `w11nToday`, Pages sidebar button); previous / next day and a
-  calendar picker (`W11N.openCal`); route `w11n-day-<date>` for a day without a note. Daily pages list that day's open tasks planned
-  or due on it and the tasks completed that day (`W11N.dayTasks(date)` → `{planned, done}`).
-- **Links**: `[[Note#Heading]]`, `[[Note#^blockid]]`, `[[#Heading]]` (same page), `[[page:<id>#Heading|Title]]`; `![[Note]]`,
-  `![[Note#Heading]]`, `![[Note#^id]]` embeds. js/notes/zettel.js `parseLinks` drops the `#…` part for resolving (`frag`), its atomize leaves
-  embeds and `#` links to this module, import keeps `#heading`. Resolution (`W11N.resolve(inner, fromPid)`): `page:<id>`, then notes
-  (ID, "ID Title", title, alias) in Zettelkasten mode, then any page's note ID / title / alias. Chips: `.afe-atom.w11n-link`
-  (`data-act="w11n-go"`, `data-h` / `data-b`; also `.zk-atom` for notes in Zettelkasten mode), plain page mentions get
-  js/notes/pages.js's `.afp-mention` markup, unresolved `.afe-atom.w11n-unres` (`data-act="w11n-create"`: slip-box note in
-  Zettelkasten mode, else a sub-page). An embed alone in a top-level paragraph becomes a `div.w11n-embed[contenteditable=false]
-  [data-md]` block (the editor saves its `data-md`), rendered with `AFE.renderHTML` read-only, refreshed when a source's
-  `updatedAt` changes; `data-w11n-chain` keys (`pageId#heading^block`) guard cycles, depth ≤ 4. Attachment targets (`file.png` …) are left alone.
-- **[[ picker**: js/notes/pages.js's `[` input handler asks `W11N.onBracket(e)` first (the modal page picker stays only for the
-  Markdown-textarea fallback). `#w11n-lp` listbox; `W11N.items(q, pid)`; fuzzy `W11NCore.fuzzy`; writes `[[ID Title]]` for notes in
-  Zettelkasten mode, `[[page:<id>|Title]]` otherwise; after `#` headings, after `#^` blocks (a block without an id gets ` ^xxxxxx`).
-- **Aliases**: alias editor `.w11n-alias` in the note panel (`W11N.addAlias` / `delAlias` → `zk.aliases`).
-- **Alignment** (js/notes/editor.js): `data-align` on P / H1–H6, Markdown `text <!-- align:left|center|right --> ^id`; block menu
-  "Align …" and the floating toolbar's align buttons. Tests: test/wave11-notes.smoke.js (W11N-01…10), test/wave11-notes.test.js.
-
-## Wave 11 performance at scale (js/wave11-perf.js, prefix w11p)
-- **Benchmark**: `npm run perf` (scripts/perf.js → app/test/perf-app.js; not in `npm test`), data from app/test/perf-data.js (10,000
-  tasks / 50 projects, one with 2,000 tasks; 5,000 slip-box notes with ~15,000 links; 500 pages; a year of tracked time), stored in
-  IndexedDB (`TRELLIS_PLATFORM = "pwa"` set before load), served by the real sync server. Budgets and the pre-wave baseline:
-  app/test/perf-budget.json; a metric fails above budget + 20 % (`PERF_TOLERANCE`). Behaviour tests: test/perf-w11p.smoke.js (W11P-01…07).
-- **Languages load on demand.** The page carries English only (js/i18n/i18n.js). js/i18n/languages.js fetches `locales/<code>.json`; where the
-  page cannot fetch its own files (file://, fetch refused) it loads `locales/<code>.js` (generated by `node scripts/i18n-embed.js`, which
-  also keeps the `ix-catalogues` block = `CATS.__fetch/__script` current; `--check` in tests). The builds fetch only and do not ship the
-  .js copies. `I18nX.preload()`: core.js initBackend waits (≤ 4 s) for the saved language before `S.ready`, so the first screen is in
-  that language; localStorage `trellis-lang-v1` (per device, a hint only) starts loading last time's language while the page loads.
-  New UI strings still go into app/locales/*.json; nothing else changes for modules.
-- **Render passes**: `render` / `renderBody` / `renderSide` / `renderDrawer` run as one pass; `all()` (core.js `ALL_MEMO`) scans
-  `S.tasks` once per pass and returns a copy per call; `saveTask`, `createTask`, `trashTask`-style writes, `applySnapshot`,
-  `inAllWorkspaces` drop the scan. `counts()` is computed once per pass. Code that mutates `S.tasks` in place *during* a render and
-  reads `all()` again in the same pass must go through those functions.
-- **Windowed lists**: inside `renderBody`, `rowHTML` returns full rows for the first 150 rows (and the open task) and light rows after
-  that: `<div class="row w11p-ph" data-act="open" data-id>` with the title. Boards (js/projects/project-pages.js cards), tables (ui-project.js,
-  js/projects/database.js grids) and the Pages sidebar tree use `W11P.win(items, render, {kind: "card"|"tr"|"nav", keep})` (lists of more
-  than 1.5× the limit only). Light items become full when near the screen (IntersectionObserver, one target in 8), when the keyboard
-  lands on them (`kbMove`) or get focus; `W11P.hydrateAll()` fills every one (tests, printing). Code that walks `.row[data-id]` sees
-  every task; code that needs a row's inner controls on a far row should call `W11P.hydrate(el)` first. Rows and cards use
-  `content-visibility: auto`.
-- **Other fixes**: js/notes/pages.js page tree in one pass (was O(n²): 25 s with 5,000 notes); js/notes/zettel.js `index()` reused within
-  a task (`ZK.ixCool()` ends it; AFP writes call it); slip-box graphs over 600 notes are laid out in a Web Worker
-  (`W11P.layoutAsync`, main-thread fallback), with a provisional 8-iteration layout first; Date#toLocale*String formatters cached
-  (js/i18n/languages.js); js/wave6-ui.js placeholder fitting no longer forces a layout on wide windows.
-- **Sync**: server `mergeSnapshots` compares records without building sorted JSON (`sameStable`) and answers `upToDate: true` when its
-  merged copy equals the upload; the clients (wave5-data.js, sync-selfhosted.js, platform.js) then skip downloading the snapshot.
-  js/sync/sync.js memoises each record's JSON during one merge.
-- **Upload at once while live** (TickTick #123): with the wave-10 live channel connected (`W10D.push.state === "live"`), local writes
-  (Store change events, not those with origin `remote` (`applySnapshot`) or `sync`) start a sync 1.5 s after the last one; at least
-  1.5 s (or 2× the last sync's duration) between uploads; tracked-time saves from the timer wait up to 60 s; a sync started by anything
-  else carries pending edits. Per device off switch: Settings → Sync → Live upload (js/sync/live-upload-switch.js) or `W11P.setLiveUpload(false)` (device meta `w11pLiveUpload: false`). State:
-  `W11P.upload` {pending, runs, edits, lastMs, lastWhy}.
-
-## Wave 12 hardening + platform (js/sync/live-upload-switch.js, prefix w12c)
-- **Script preloads**: the page's meta Content-Security-Policy turns off Chromium's preload scanner, so `index.html` carries a
-  generated `<link rel="preload" as="script">` block right after the CSP (every local script, and the pinned CDN scripts with
-  their SRI). **After adding, removing or reordering a `<script src>` tag run `node scripts/preload-sync.js`**
-  (test/wave12-core.test.js W12C-N03 fails otherwise). scripts/build-web.js drops the CDN preloads (builds use app/vendor).
-- **Plain-page storage overflow** (js/core/storage.js `LocalStorageStorage`, kind still `"local"`): a quota error on the blob moves
-  everything to IndexedDB database `trellis-web` (stores tasks / projects / pages / kv, written completely first), then sets
-  localStorage `trellis-backend-v1 = "idb"` and removes the blob; loads with that marker read IndexedDB and move small data
-  (< 1 M characters of JSON) back to the blob. `where()` → `"localStorage" | "indexeddb"`. "Storage is full" only when
-  IndexedDB fails too. Device meta stays in localStorage. Persist calls and Store events are unchanged.
-- **One-time secrets** shown to the user (the new API token) go in a read-only `<input>`, not a text node, so the wave-11
-  redactor (text inside role=status/alert) leaves them; copy falls back to select + `execCommand("copy")`.
-- **Live upload switch**: Settings → Sync → "Live upload" (`W12C.liveUpload()`, `W12C.setLiveUpload(on)`).
-
-## Wave 12 notes / Zettelkasten (js/wave12-notes.js, prefix w12n; surgical edits in js/notes/zettel.js)
-- **Slip-box list** (js/notes/zettel.js): `settings.zk.sort` = "" (modified) | "created" | "id" | "title" | "links", `settings.zk.sortRev`
-  (synced with settings.zk). `ZK.sortNotes(list, by, rev)`, `ZK.sortList(hits, get)` (search hits keep best-match order unless a
-  sort was chosen). The list renders 200 rows at a time (`S.ui.zkLim`, "Show more", auto-load on scroll; `ZK.test.noAutoMore`).
-  `window.zkResultsHTML(q, o, api)` now gets `api.lim`, `api.moreHTML`, `api.sort`. **Omnibar**: Enter in `#zk-q` → `ZK.omni(q)`
-  opens the note whose title equals the query (any case) or creates it (`.zk-omni` row offers it).
-- **Note page hooks**: `ZK.headExtra`, `ZK.panelTop`, `ZK.panelEnd` — arrays of `p => html` added to the note head / panel.
-  `ZK.outgoing(pid)` → `{to: pages, missing: names}` (panel section "Outgoing links").
-- **Graph**: `S.ui.zkG` adds `q` (text filter), `orphans`, `size`, `link`, `arrows`, `rep` / `dist` (layout forces, passed to
-  `ZettelCore.layout(n, edges, {rep, dist})` and the worker), depth 1–5; dragged notes are pinned in `ZK.graph().pins`.
-- **Vault attachments over 2 MB** (`ZK.importFiles`): stored with `W7D.files.putFile` (IndexedDB large-file store, per-device cap),
-  linked as `attachment:<id>`, recorded on the page as `page.attachments = [{id, name, size, type, local: "idb", device, deviceName}]`
-  (resolved by js/wave5-big.js attOf and loaded by js/wave7-data.js like task attachments). `ZK.lastImport.stored` is a promise.
-- **Note IDs**: `W12N.changeId(pid, id)` → `{count, changes, undo}` | `{error: "format"|"taken"|"note"}`.
-- **Per-note goal**: `page.zk.goal` (words). **Source mode**: `S.ui.w12nSrc = pid` (session only). Footnotes `[^id]` render as
-  `sup.afe-atom.w12n-fn` (data-md keeps the Markdown); ```query blocks get a `.w12n-qres.afe-ui` box (not saved).
-- **Citations**: `W11Bib.ext[id] = {label, numeric, cluster(items, lib, narrative, ctx), entry(it, ctx), bibliography(keys, lib)}`
-  extends js/wave11-search.js; `W11Bib.styleList()`. `W12Csl.compile(xml)` (pure, Node) is a CSL 1.0 subset processor; built-in
-  `ieee`, `harvard`; loaded styles in `settings.w12nCsl = {"csl:<id>": {title, xml, updatedAt}}` (device). `settings.w11sStyle` may
-  hold any registered id. Export with citations: `W12N.exportPdf(pid)` (W9P.PDF), `W12N.exportDocx(pid)` (`W12N.docxBytes(title, md, refs,
-  heading)` = lib/ooxml.js on the shared document model, see "Office exports").
-- **Sidebar**: a page with `zk.box` and more than 150 children is not auto-expanded in the page tree (js/notes/pages.js).
-- Tests: test/wave12-notes.smoke.js (W12N-01…11, W12N-PERF), test/wave12-notes.test.js (W12N-U01…U05).
-
-## Office exports: OpenDocument, Word, Excel and LibreOffice conversion (lib/docmodel.js, lib/odf.js, lib/ooxml.js)
-Clean-room writers from the public specifications (OASIS OpenDocument 1.3; no LibreOffice code: it is MPL/LGPL). Pure modules
-in `app/lib/` (classic scripts in the page, CommonJS in Node, vendored to the server as `vendor/docmodel.js` / `vendor/odf.js`).
-- **One intermediate representation** (`TrellisDocModel`, lib/docmodel.js; shapes in its header):
-  `fromMarkdown(md, meta)` → DocModel (`{kind: "doc", meta, blocks, notes}`: headings, paragraphs, nested bullet / numbered /
-  to-do lists, quotes, callouts (`> [!NOTE]`), code, LaTeX (`$…$`, `$$…$$`, as text), pipe tables (with
-  `<!-- trellis:table widths=… -->`), rules, images (`![caption|50%|center](src)`), file blocks, toggles, columns, galleries,
-  footnotes `[^id]`, a bibliography from `meta.refs`; runs carry b / i / u / s / code / mark / sup / sub / math / href);
-  `sheetModel({title, sheets: [{name, columns: [{label, type: text|number|bool|date|auto, width}], rows, filter}]})` → typed
-  cells `{t: s|n|b|d|dt|e, v}` (`cell(v, type)`; sheet names cleaned to the ODF / Excel rules, 31 characters, unique);
-  `slideModel({title, slides: [{title, bullets, notes, image}]})` / `slidesFromDoc(doc, {title, titleSlide})` (a slide per
-  top-level heading, else per top-level outline item; 12 bullets a slide, then "(2)"). Helpers: `zip(files)` (stored ZIP,
-  entries in order), `xml` / `attr` (escaping; illegal XML characters dropped), `safeHref` (http(s), mailto, #fragment only),
-  `guardFormula`, `imageInfo(bytes)` (PNG / JPEG / GIF / WebP / BMP sizes), `dataUrl`.
-- **ODF** (`TrellisOdf`, lib/odf.js): `odt(doc, {images})`, `ods(sheet)`, `odp(slides)` → `Uint8Array`. Packages: `mimetype`
-  first, stored, no extra field; `META-INF/manifest.xml` lists every file; content / styles / meta at `office:version="1.3"`.
-  ODT: Title paragraph, `Heading_20_n` outline levels, automatic span styles, links (`Internet_20_link`), one list style per
-  top-level list (a level per nesting depth; to-dos as `text:style-override` with ☐ / ☑), `Quotations`, framed `Callout`
-  paragraphs, `Preformatted_20_Text` (spaces as `text:s`), `Formula` (LaTeX text), tables with header rows and stored column
-  widths, `Horizontal_20_Line`, embedded pictures (`opts.images = {src: {bytes, type}}` or data: URLs; sized from the image
-  header, `%` of the 17 cm text width, captions), `text:note` footnotes, `Bibliography` paragraphs, document metadata. ODS: a
-  table per sheet, bold header row (`ceHead`), column widths, `float` / `date` (with date data styles) / `boolean` / `string`
-  cells, an autofilter range over the shown rows (`table:database-range` with filter buttons). Text is always a string cell and
-  no cell carries `table:formula`, so `=`, `+`, `-`, `@` values stay text. ODP: 16:9, title + outline frames, nested bullets,
-  an image per slide (right of the bullets, or the whole slide), speaker notes. **For the whiteboard's frames**: call
-  `TrellisOdf.odp(TrellisDocModel.slideModel({title, slides: [{title: frame name, bullets, notes, image: {bytes: PNG}}]}))`.
-- **Word and Excel** (`TrellisOoxml`, lib/ooxml.js, ECMA-376) from the same models, so every format agrees: `docx(doc, {images})`
-  (styles Title, Heading1-6, ListParagraph, Quote, Callout, Code, Formula, Caption, TableContents / TableHeading, FootnoteText,
-  Bibliography, Hyperlink, TableGrid; numbering.xml with one definition per top-level list and to-do variants (☐ / ☑), real
-  footnotes, external hyperlink relationships (http(s) / mailto only), inline pictures, a repeating table header row, core
-  properties) and `xlsx(sheet)` (inline strings only, never `<f>`; dates as serials with yyyy-mm-dd / yyyy-mm-dd hh:mm formats,
-  booleans, numbers; bold header row frozen, column widths, autofilter with `_xlnm._FilterDatabase`). `serial(cell)`.
-  `W12N.docxBytes(title, md, refs, heading)` keeps its signature and paragraph styles on top of it.
-- **UI** (js/notes/office-export.js, hook object `OfficeExport`, i18n `xo.*`; loaded after js/wave12-ui.js, the three libraries before
-  js/wave12-notes.js). An "Export…" dialog (`OfficeExport.open({kind, id, ok, vid})`) where export already lives: a page's More
-  dialog (`xo-open-page`; so every slip-box note) and a task's full page (`xo-open-task`): ODT, Word, and for pages ODP (a slide
-  per heading or outline item); the grid toolbar next to Export CSV (`xo-open-view`) and the project menu (`xo-open-project`):
-  ODS and Excel with one sheet per view (`AFDB.sheetSpec(kind, owner, {views, tasks})`, js/projects/database.js: the view's columns,
-  filter, sort and stored column widths; numbers, check boxes and dates typed; the current view first), projects also as a
-  document (sections with their tasks as to-dos) and as slides (a slide per section, subtasks nested); Settings → Data →
-  Export formats (`xo-open-tasks`): every task as a spreadsheet, a sheet per project plus "No project", following that
-  section's "Include completed tasks" and workspace switches (`IOXUI.dataNow`); the citations panel: "OpenDocument with
-  citations" (`xo-cited-odt`; pages that cite use `W12N.citedDoc`, so every export carries the rendered citations and the
-  reference list). Images: data: URLs, `attachment:` / `att:` ids (the record's attachments, then the large-file store
-  `W7D.files.getFile`) and blob: URLs are embedded; web images are linked, never fetched. **LibreOffice**: when the desktop
-  app's soffice (`CAP.office.status()` → `{available, formats}`, `CAP.office.convert(bytes, kind, to)`: js/platform/platform.js
-  re-packs the file through `TrellisOdf.clean()` and calls the Tauri commands `office_status` / `office_convert`, raw IPC body,
-  desktop/src-tauri/src/office.rs, which re-checks the package and runs soffice isolated) or
-  the user's Trellis Sync server (`GET /v1/convert` → `{available: true, formats: {odt: [pdf, docx], ods: [pdf, xlsx], odp:
-  [pdf, pptx]}, maxBytes}`, checked once per 10 minutes) answers, the dialog adds "PDF via LibreOffice", "Word via LibreOffice"
-  and "PowerPoint via LibreOffice": the ODF file is written here and converted there (`POST /v1/convert?to=…`). Downloads use
-  `CAP.downloads` where present (claude.ai), else a link. Test hooks: `OfficeExport.files`, `.test.noDownload`, `.build(src,
-  fmt)`, `.converter()`, `.pageDoc(id)`, `.taskDoc(id)`, `.sheetSpec(kind, id, vid)`, `.allTasksSpec()`.
-- `TrellisOdf.clean(entries)` (pure; the server runs it before LibreOffice, the app before the desktop bridge): keeps content /
-  styles / meta and real pictures (drops `settings.xml` and every other part), drops macros, scripts and event listeners,
-  embedded objects, forms, DDE, database fields, linked sections / tables / fonts, `meta:template` / `meta:auto-reload`,
-  `office:binary-data`, formulas (`*:formula`, `*:expression`, conditions other than `value()` / `list-level()` comparisons),
-  `xml:base`, external cell references, and every URI attribute that is not a picture kept in the package: any `*:href`
-  (background, fill, header, bullet and font images included), `text:url`, `*-url` / `-uri` / `-src`, `draw:engine`, and any
-  attribute whose value carries a URL or an office scheme (`file:`, `vnd.sun.star.*`, `macro:`, `private:`, `.uno:` …); links
-  in `text:a` / `draw:a` keep http(s) / mailto / `#`. **Namespace-aware** (red team R7-01): every element and attribute name
-  is resolved to {namespace URI, local name} through the in-scope declarations and the rules apply to the resolved name;
-  binding a known namespace to a non-canonical prefix (`xmlns:xl` = xlink), re-binding a canonical prefix to another URI,
-  a default namespace, a near-miss of a known URI (another version, case, spaces, legacy OpenOffice.org forms), an
-  undeclared prefix or an encoding other than UTF-8 are refused (`odf_unsafe`); namespaces the writers don't use are
-  stripped with their content; processing instructions other than the XML declaration are removed. Also refuses DTDs /
-  entities (`odf_unsafe`) and anything that is not a text / spreadsheet / presentation package or not well-formed
-  (`odf_invalid`); rewrites the manifest. The writers' own files pass through byte for byte (`stripped` 0). The desktop's
-  `office.rs` applies the same namespace rules and refuses (rather than strips) anything `clean()` would change.
-- Tests: test/odf.test.js (ODF-U01…U14; ODF-U14 opens every file in LibreOffice when `soffice` is installed),
-  test/odf-sanitiser.test.js (ODF-S01…S07: aliased and re-bound namespaces, URI attributes, a fuzz of prefix / namespace
-  permutations checked by an independent resolver, the writers' files unchanged, the R7 payloads through the real soffice),
-  test/ooxml.test.js (OOX-U01…U08: OPC structure, styles / numbering / footnotes / relationships, typed cells, escaping, ODT and
-  DOCX paragraphs equal from one model; OOX-U08 opens both in LibreOffice), test/office-export.smoke.js (XO-01…10: every
-  entry point downloads each format and the file passes the ODF / OPC checks; the LibreOffice options with a mocked server,
-  the desktop bridge and, in XO-10, the real sync server with soffice end to end), server/test/convert.test.js (CV-S01…S15),
-  desktop/src-tauri/src/office.rs tests (`cargo test --lib`), test/odf-check.js (strict XML parser and ODF essentials checker, shared with the other office-export tests).
-## Edgeless whiteboards (js/edgeless*.js, lib/edgeless-model.js, lib/edgeless-geom.js, prefix edg)
-Clean-room: AFFiNE's edgeless mode was studied for its behaviour only (its UI strings and the auditor's specs in
-docs/benchmarks/FULL-AFFINE.md); none of its code (blocksuite, the editor) is used.
-- **Data model.** A page may be a whiteboard: `page.mode = "doc" | "edgeless"` (absent = doc), `page.edgelessTheme =
-  "auto" | "light" | "dark"` (absent = auto) and `page.edgeless = [element]`. Element (lib/edgeless-model.js, strict: any
-  other key, type or value is invalid): `id` (`[A-Za-z0-9_-]{1,40}`), `type`, `x y w h` (finite, |x|,|y| ≤ 1e7, 0 ≤ w,h ≤ 1e6),
-  `r` (degrees), `z` (fractional order key, base 62, ≤ 64 characters; ties by id; frames draw first), `locked`, `group`
-  (a group element's id), `style {fill, stroke, color (palette names or #rgb / #rrggbb), sw, dash, fs, font, align, op}`,
-  `text` (plain text, ≤ 10,000 characters, no control characters). Per type: `shape {kind: rect | rounded | ellipse |
-  triangle | diamond}`; `connector {from, to: {id, a: "auto" | [fx, fy]} | {x, y}, mode: straight | elbow | curve, sa, ea:
-  none | arrow | triangle | circle | diamond, lp}`; `stroke {tool: pen | highlighter, pts: [x0, y0, …] relative to x / y, ≤
-  2,000 points}`; `text`, `sticky`; `image {att: an id in page.attachments, alt}`; `frame {title, fo: presentation order
-  key}`; `group {title}`; `note {md | doc: pageId}`; `embed {doc}`; `mindmap {layout: right | left | balanced | radial, ms:
-  0–3}` (the root, at x / y) and `mmnode {map, parent, ord, collapsed}` (positions are computed from the tree, not stored).
-- **Sync.** `edgeless` is an id array of lib/crdt-fields.js: every element merges on its own (concurrent edits of
-  different elements both survive; the newer edit of one element wins, as a whole element: two devices changing
-  different keys of the same element at once keep only the newer one's version, since the item has one clock; a delete
-  beats only the version it saw). Checked by app/test/edgeless-merge.test.js EM-01…03 (step S9: random concurrent edits
-  on three devices, through a server and device to device, converge with these outcomes) and crdt-fields CF-14.
-  Delta sync sends changed elements only. Mind-map nodes, groups and frames are separate elements, so adding nodes or
-  moving different elements on two devices merges. The board edits deep copies of the page's valid elements and writes
-  them back in one Store write per gesture (`AFP.update`): untouched elements keep their stored object and place, and
-  invalid / unknown elements are kept as stored (never drawn, never dropped). A remote change of the open board reloads
-  its copies (Store listener) unless a gesture is running.
-- **Caps** (client: `TrellisEdgeless.validateElement / validateBoard / usable`; server: `validateSnapshot` refuses with 400 via
-  vendor/edgeless-model.js). At most `MAX_ELEMENTS` = 2,000 elements per board (raised from the 500 items per field:
-  boards of 1,000+ elements were a requirement; still bounded: `CF.ITEM_CAPS.pages.edgeless` = 2,000, page `_clk` ≤ 4,096
-  entries, the server's merge budget counts board elements), 2,000 points per stroke and 200,000 per board, 10,000
-  characters of text, 50,000 of note Markdown, 200 of titles. R4-01 (depth 64) and R5-02 (merge budget) are unchanged.
-  Rendering takes only `usable()` elements (valid, first of each id, within the caps) and never throws on junk.
-- **Rendering.** SVG (crisp at every zoom, the same markup exports): pan / zoom set one transform; a re-render rebuilds
-  only elements whose markup changed; hit testing runs on the model (lib/edgeless-geom.js), so mouse, pen and touch
-  agree. Notes and linked-doc cards live in an HTML layer with the same transform (the block editor is HTML). Text is
-  escaped SVG `<text>`; images draw only `data:image/(png|jpeg|gif|webp)` attachment data or this device's `blob:` URL
-  (SVG files are refused on insert); note HTML is AFE.renderHTML through DOMPurify. Text under ~5 px is not drawn.
-- **UI.** Route `page-<id>` of an edgeless page (`ROUTES.unshift`, kind `edg-page`), `page-<id>~<elementId>` opens any page's
-  board focused on an element, `edgeless` lists the boards ("New whiteboard"; sidebar More and palette). The page tool row
-  gets a Page / Edgeless switch. Keys while the board has focus (`[data-keys-own]` keeps js/settings/key-presets.js, js/ui-extra.js and the
-  pane navigation away): V H S C P Shift+P E T N F M, Delete, Enter (edit), Tab (cycle; mind map: child), arrows (nudge;
-  mind map: move), Ctrl+A / C / X / V / D / Z / Shift+Z / Y / G / Shift+G / Shift+L, ] [ Ctrl+] Ctrl+[, Shift+1 / Shift+2,
-  Ctrl+= / - / 0, space-drag, F5 / Alt+P (present). Per device: localStorage `edg-view-v1` (view per page), `edg-grid-v1`,
-  `edg-mini-v1`, `edg-style-v1` (last style per tool). Synced: `settings.edgTemplates = [{id, name, els, updatedAt}]` (≤ 30
-  of ≤ 300 elements; checked with the schema when used).
-- **API.** `Edgeless.mount(pid, focusId)`, `Edgeless.destroy()`, `Edgeless.setMode(pid, "doc" | "edgeless")`,
-  `Edgeless.state` (the open board: `{pid, els, sel, view, …}`), `Edgeless.framesToSlides()` (open board) and
-  `Edgeless.slides(pageId)` → `[{id, title, x, y, w, h, elementIds}]` in frame order (the model for presentation and a
-  future ODP export: each slide is one frame's area). Internal API for the js/edgeless-*.js files: `Edgeless._` (types,
-  tools, hooks; js/whiteboard/edgeless.js header). Pure: `TrellisEdgeless` (schema, `keyBetween` / `spread`, `framesToSlides`,
-  `toOutline` / `fromOutline`, `remap`, `TEMPLATES`, `pdf(pages)`), `TrellisEdgelessGeom` (bbox under rotation, hit tests,
-  anchors and connector routes, snapping, align / distribute, resize, smoothing, mind-map layouts, view maths).
-- **Files.** js/whiteboard/edgeless.js (core: view, selection, undo, clipboard, keys, touch, minimap, shapes, SVG export builder),
-  js/whiteboard/edgeless-elements.js (text, sticky, connector, pen, highlighter, eraser, image), js/whiteboard/edgeless-arrange.js (frames,
-  navigator, groups, align, snap, grid, layers, lock), js/whiteboard/edgeless-notes.js (notes, cards, doc switch, links:
-  `[[edgeless:<page>~<element>|Label]]`), js/whiteboard/edgeless-mindmap.js, js/whiteboard/edgeless-present.js, js/whiteboard/edgeless-export.js (PNG at 2×,
-  sanitised SVG, PDF of JPEG pages with frame titles), js/whiteboard/edgeless-templates.js.
-- Tests: test/edgeless.smoke.js (EDG-01…90, EDG-PERF), test/edgeless-sync.smoke.js (EDG-S1, EDG-S2),
-  test/edgeless-model.test.js (EM-01…08), test/edgeless-geom.test.js (EG-01…08), test/crdt-fields.test.js (CF-14),
-  server/test/merge.test.js ("edgeless whiteboards").
-## Plane gaps (js/plane/views.js PLV, plane-pages.js PLP, plane-items.js PLW, plane-types.js PLT, plane-home.js PLH, plane-import.js PLI; strings plx.*)
-Clean-room from Plane's documentation (AGPL-3.0, no code read). Loaded after js/wave12-ui.js, in that order. docs/benchmarks/FULL-PLANE.md.
-- **Hooks added to existing files** (registries, no global wrappers): `AFDB.GROUPERS[key] = {label(), avail(R)?, groups(R, tasks), of(t, R),
-  apply(t, from, to, R)}`, `AFDB.BI` / `AFDB.EXTRA_COLS` (grid columns; inline kinds `choice` and `names`), `AFDB.defaultGroup(R, v)`,
-  `defaultProps`, `rowProps`, `groupIcon`, `fieldVisible(t, f)`, `AFDB.gkey(R, v)` (a view's group key: `groupBy` "" = none, unset = the
-  default); `ProjectUI.VIEW_FILTERS` (fn(R, view, tasks) → tasks, before any layout), `ProjectUI.OWNERS[kind] = {get, save, tasks}` (view
-  owners "cycle" / "module"), `ProjectUI.ensureViews`; `BULK_EXTRA` (main.js bulk bar); `Plane.setTaskState / projectStates /
-  enableStates / psRefresh`, `Plane.psSections` (project-settings sections), `Plane.analyticsSections`, `Plane.pageViews(kind, o, tasks)`,
-  `Plane.personChip`, `Plane.featureOn(pid, key)`; `Filter.setContext(fn)` (js/core/parse.js: state / cycle / module / type lookups).
-- **View fields** (project.views[] / filter.views[] / cycle.views[] / module.views[]): `groupBy`, `subGroupBy`, `orderBy {by, dir}`,
-  `showEmpty: false`, `showSub: false`, `displayProps [TCOLS keys]`, `pf` (Plane filters: state [group:name keys], stateGroup, priority,
-  assignees ["p:name" | "me" | ""], mine, tags, cycle [id | "@current" …], module, points, created / updated / start / due {p} | {from, to}).
-- **Filter language** (vendored parse.js): fields `state`, `stateGroup`, `cycle` (name, id, current / upcoming / completed / draft, none),
-  `module`, `estimate` (points; comparisons), `type`, `assignee(s)` (= me → settings.myName); aliases due / start / label / points. A
-  `field op value` on an unknown field is a Vikunja-dialect error ("Unknown field"). New saved filters start with includeNulls off.
-- **Task fields**: `assignees` [names] (CRDT set in lib/crdt-fields.js, vendored; `assignee` = first, folded back from older clients by
-  `PLW.assigneesOf`; migrated on the next local save), `reactions` {emoji: ["you"]}, `subscribed` (true on create), `createdBy`,
-  `typeId` (project type id or "epic"), `prs` [{id, provider, number, title, state, url}], comment `editedAt`.
-- **Project fields**: `itemTypes` [{id, name, icon, fields}], `features` {cycles, modules, intake, pages: false = off}, `prLink`
-  {provider, repo, base, map {open, merged, closed}} (token per device: localStorage `trellis-plx-pr-token:<pid>`). Modules: `lead`,
-  `members`. Settings (synced): `drafts`, `initiatives`, `homeWidgets`. Device: the notifications inbox (localStorage
-  `trellis-plx-inbox-v1`, change entries for subscribed items, origin local / auto / sync).
-- **Routes**: home, inbox-notifications, drafts, epics, initiatives, initiative-<id>. Look-and-feel mode `plane` (js/settings/look-and-feel.js);
-  keyboard preset `plane` (js/settings/key-presets.js); Ctrl/Cmd+/ opens the shortcut list (not in Emacs). Server: the Slack digest lists current cycles
-  and subscribed items updated in the last day (server/src/w10-int.js `slackText(d, s, base, now)`).
-- Tests: test/plane-a.smoke.js (PLA-xx), test/plane-b.smoke.js (PLB-6x…100), test/plane-home.test.js, test/plane-import.test.js, PLB-0x /
-  PLB-3x in parse.test.js and importers.test.js, PLB-60 in crdt-fields.test.js, PLB-95 in server/test/wave10-int.test.js; perf metric
-  `view.planeSheetMs`.
-## Docs and sharing wave (js/docs-*.js, prefixes dx / dxh / dxp / dxc / dxe / dxk / dxa / dxi / dxo; server/src/publish.js)
-Clean-room from docs/benchmarks/FULL-AFFINE.md, FULL-ANYTYPE.md and the Plane audit; each module's header holds its full spec.
-Scripts load after js/wave12-ui.js: lib/doc-render.js, js/notes/docs-core.js, then history, publish, comments, embeds, editor, ai,
-io, org (all classic scripts, one global each: `DX`/`DocsCore`, `DXH`, `DXP`, `DXC`, `DXE`, `DXK`, `DXA`, `DXI`, `DXO`).
-- **Strings**: `DX.IT(key, fallback, vars)` reads `dx.<key>` (I18n.EN / locales/*.json, ICU plurals). The slash items H4–H6 and
-  the dots divider use `afe.slash.h4|h5|h6|dots`.
-- **Page record fields** (pages collection; merge rules in lib/crdt-fields.js, vendored to server/vendor):
-  - `hist` ("id" array): synced version-history entries `[{id, at, dev, devName, blob, enc?, size}]`, newest 20; the text is a
-    blob in the server's blob store (sealed with the sync key when encryption is on). Local snapshots live in IndexedDB
-    `trellis-dochist` (store `v`), never in the record.
-  - `comments` ("id" array): `[{id, bid, start, end, quote, text, at, by, dev, editedAt?, resolved?, resolvedAt?, parent?,
-    mentions?}]`; root comments carry the anchor (block id + offsets + quote), replies carry `parent`.
-  - `otype: "collection" | "folder"` with `members` ("set" array of object ids: pages, tasks, projects, any later object type)
-    and `parentId` (folders). AFP.pages(), page search, the page tree and the server's page API (server/src/pages.js) leave
-    otype records out; they sync, back up and follow workspaces like pages.
-  - `slides: true` marks a page made by "Slides (AI)" (slides separated by `---`; exported with `DXA.deckHTML(pid)`).
-  - `formSource: {pub, title, ref}` on a task made from a public form answer.
-- **Block editor registries** (js/notes/editor.js `AFE`): `registerBlock({id, line?: RegExp, fence?: lang, render(md, mode,
-  match)})`, `registerPreview(lang, render(el, code, mode))`, `registerKey(fn(st, e) → handled)`, `registerBlockLink(fn(st, bid)
-  → url)`, `registerBlockMenu(fn(st, blockEl) → [{icon, label, run}])`, `runPreviews(root)`, `replaceBlock(st, el, md)` (one
-  undo step), `blockMd(el)`. Headings go to H6; `* * *` is the dots divider (`hr.afe-dots`); Ctrl+Alt+0–9 turn the block into
-  text / H1–H3 / quote / callout / to-do / bullets / numbers / toggle.
-- **Page hooks** (js/notes/pages.js `AFP`): `moreItems` = [(page, button) → html] (page More menu), `pageExtras` = [page →
-  html] (under the page body), `importers` = [{match(file), run(file, parentId)} | {prepZip(entries) → entries}].
-- **DOM safety net** (js/wave11-sec.js `W11X.frameOk`): checkers `el → true` that vouch for an iframe (DXE: an allow-listed player
-  address with the fixed sandbox); every other iframe is still removed.
-- **Event `trellis:notify`** (CustomEvent on `document`, `DX.emit("notify", …)`): detail `{kind: "comment" | "mention", source:
-  "page-comment", pageId, commentId, threadId, text, people, by, at, local}` for every new comment, local or arriving by sync.
-  A notifications inbox consumes it; nothing else depends on it.
-- **Links**: block / page links are `<app address>?docblock=<blockId>#page-<id>` and `#page-<id>`.
-- **Publish API** (server/src/publish.js; needs the read permission to list, write to change):
-  `GET /v1/publish`, `POST /v1/publish {kind: page|view|form, ref, title, doc, expiresAt?}`, `PUT /v1/publish/<id>`,
-  `DELETE /v1/publish/<id>`, `POST /v1/publish/<id>/rotate`, `GET|DELETE /v1/publish/<id>/submissions` (queued answers of an
-  encrypted library). Public pages at `/p/<slug>` (GET; POST for form answers), rendered by lib/doc-render.js
-  (`TrellisDocRender`, vendored as server/vendor/doc-render.js). Config: `TRELLIS_SYNC_PUBLISH` (on), `_PUBLISH_MAX_BYTES`
-  (6 MB), `_PUBLISH_MIN_FILL_MS` (2500), `_PUBLISH_VIEW_MAX` (300/min/IP), `_FORM_POST_MAX` (5 per 10 min per IP and form),
-  `_FORM_POST_FORM_MAX` (100/hour/form). Security rules: docs/SECURITY-MODEL.md (threat table rows "Public pages", "XSS on public pages", "Form spam", "Publishing from an end-to-end encrypted library").
-- **Device storage**: `dxp-pubs-v1` (this device's published items), `dxc-seen-v1` (mentions already notified), `dxe-kroki-v1`
-  (the user's Kroki address; off when empty), `dxo-docs-v1` (All docs filters and display).
-- **CSP**: frame-src lists exactly the embed player hosts (app/index.html and server/src/security.js `EMBED_FRAMES`).
-- Tests: test/docs-history|docs-publish|docs-comments|docs-embeds|docs-editor|docs-ai|docs-io|docs-org.smoke.js (DXH, DXP, DXC,
-  DXE, DXK, DXA, DXI, DXO), shared harness test/docs-lib.js; server/test/publish.test.js (PUB-S01…S07).
-## Object model (lib/objmodel.js ObjModel, js/objects/objects.js OM, js/objects-ui|views|graph|dates.js OMUI; prefix om, strings om.*)
-Clean-room from the Anytype audit's gap list (docs/benchmarks/FULL-ANYTYPE.md; Anytype is source-available: behaviour only).
-One system on the records Trellis already has; no parallel store.
-- **Objects** are pages (pages collection, `otype` absent), queries and collections (pages with `otype: "set" | "collection"`),
-  tasks and projects. Every object has a type: `page.typeId` / `task.typeId`; absent = the built-in of its kind (Page, Task,
-  Query, Collection; projects are the built-in Project). `OM.typeIdOf(rec, coll)` resolves it (a typeId whose type is gone
-  falls back to the built-in). Plane work-item types (`project.itemTypes`, js/plane/types.js) and `"epic"` are task types of
-  the same system, scoped to their project: `OM.types()` lists them, they have type pages, and their settings stay in
-  `project.itemTypes` (name, icon, `fields` = the type's properties), so Plane features and older clients read them as before.
-- **Type records** (pages collection): `{id, otype: "type", title, plural, icon, layout, props: [propIds] (set), tplId,
-  views (id array), viewId, builtin?: key, workspaceId?}`. Layouts (`ObjModel.LAYOUTS`): basic, profile (round icon, centred
-  title), task (objects are tasks), note (no title), set, collection, bookmark (Source and Description properties).
-  Built-ins (`ObjModel.BUILTIN`: page, note, task, bookmark, human, set, collection, project, file — see "Files as objects") are virtual until changed; the
-  record of a changed built-in has the deterministic id `"ot-<key>"` (+ `"-<workspace>"` outside the default workspace), so two
-  devices changing it at once write one record. Deleting a type is a tombstone; its objects fall back to Page / Task (their
-  typeId is cleared) or go to the Trash (`OM.removeType(id, {trashObjects})`).
-- **Property library**: `{id, otype: "prop", title, ptype, icon, options (id array), format, relation, objTypes: [typeIds],
-  src?: project id}`. `ptype` is a js/projects/database.js `PROP_TYPES` key (one format registry): text, number, date, select,
-  multi, object (links to any objects, `objTypes` limits the types), files, checkbox, url, email (mailto), phone (tel),
-  createdBy / modifiedBy (computed), created / modified, and the project formats (date range, checklist, person, relation,
-  rollup, AI). Built-in library properties `sp-source`, `sp-desc`, `sp-email`, `sp-phone` are virtual until used.
-  `OM.asField(rec)` gives the project-field shape, so every `PROP_TYPES` renderer applies to pages and tasks alike.
-- **Values**: `record.cf = {propId: value}` on tasks and pages (the store task custom fields already used), merged per property
-  (lib/crdt-fields.js kind `"map"`: item entries `"cf.<propId>"` with evidence, tombstones, order clock, digest; a copy without
-  `cf` is an empty map). `record.lprops` = properties added to one object only. `OM.propsOf(rec, coll)` = the type's
-  properties, then lprops, then any other library property the record holds a value for. `OM.setVal(coll, id, propId, v)`
-  (empty clears), `OM.val(row, key)` → `{value, format}` for keys title, type, kind, created, modified, createdBy, modifiedBy,
-  due, done, tags and `"cf:<propId>"`. Store interceptor: local task and page writes stamp `modifiedBy` (and a new page's
-  `createdBy`) = `settings.myName` or `"me"` (tasks already stamped `createdBy`, js/plane/home-analytics.js).
-- **Migration** (`OM.migrate()`, idempotent, after start and after every local project write): each `project.fields` entry gets
-  a library property with the **same id** (`ObjModel.migratePlan`), so every `task.cf[fieldId]` value stays valid and nothing is
-  rewritten; name, icon, type and options are mirrored both ways between the library record and the project fields sharing its
-  id. New records are ordinary local writes (stamped clocks, delta sync), so two devices migrating at once write the same ids
-  and merge per field.
-- **Change type** (`OM.changeType(coll, id, typeId)`): within a kind it sets typeId; between page and task kinds the record moves
-  collection **under the same id** (old one deleted with a tombstone: `W9P.remove` / `purgeTask`), keeping title, text (body ↔
-  notes), icon, cf, lprops, createdAt, createdBy, so links, collections and relations keep working. Queries / collections
-  change only among list types; projects do not change type.
-- **Queries** (`otype: "set"`, route `set-<id>`): `query = {types: [typeIds], conds: [{key, op, v}], any?: bool}` evaluated
-  live by `ObjModel.query` over `OM.objects()` (pages without the Templates / daily / slip-box containers and templates,
-  queries, collections, tasks, projects). Operators per format: `ObjModel.OPS`. Views (`views` on the query, collection or
-  type record; the library's in localStorage `om-lib-v1`, Plane / Project types' in `om-tv-<id>`): `{id, kind: grid | list |
-  gallery | kanban | calendar | timeline | graph, title, cols, cardProps, conds, sorts: [{key, dir}], group, date, start, end,
-  tplId}`. Collections (js/notes/docs-org.js) show their members in the same views (List / Grid / Views switch).
-- **Templates**: template pages (children of the Templates page, js/wave11-notes.js) carry `tplType` (the type they belong
-  to); a type's `tplId` is its default; a view's `tplId` overrides it for objects made in that view; "Use as template" copies
-  any object (body / notes, icon, cf) into its type's templates. `OM.createObject(typeId, {title, tplId, open})`.
-- **Dates** (route `date-<YYYY-MM-DD>`, js/objects/objects-dates.js): `ObjModel.dayIndex` lists objects created, edited (updatedAt,
-  task activity, page versions), due or dated (task dates, date properties) and mentioned (`@date(…)`, `@remind(…)`,
-  `[[date:…]]`) that day. The date chip editor (js/notes/editor.js) has "Open this date".
-- **Graph**: js/notes/zettel.js mode `"all"` (route `graph`) takes nodes, edges and its settings bar from `ZK.objGraph(u)` /
-  `ZK.objGraphBar(u)` (js/objects/objects-graph.js); `S.ui.omG` = {titles, icons, rels, files, cluster, orphans, kinds, hideTypes, q,
-  center, depth, only (an owner key: a view's rows)}. Relation edges (object / relation properties, task relations,
-  collection membership, task → project) are dashed; cluster by type adds hidden hub nodes.
-- **Widgets** (one system with js/plane/home-analytics.js): object widgets are entries of `settings.homeWidgets` `{id: "ow…", on, ref,
-  style: link | list | compact | tree, side}` (ref: an object id, `"type:<id>"`, `"recent"`, `"favs"`); plane-home resolves
-  them through `PLH.kinds` and keeps their fields when it saves, so they show on Home and in the sidebar group "Objects"
-  (js/objects/objects.js) and reorder in one list. Homepage: `settings.homeRoute` may be any object's route ("Set as homepage").
-- **Page layout fields**: `page.layout` (own layout), `page.width` (480–1600 px), `page.align` (`center` | `right`).
-- **Hooks added**: `AFDB.pmExtras` [project → html] in a project's property manager (js/objects/objects.js: "Add from the library",
-  which adds the library property to the project's fields under its own id); `AFP.headExtras` [(record, coll) → html] under the title of pages and task pages; `AFP.iconHTML`,
-  `AFP.coverCSS`; `PLH.kinds`, `PLH.layout`, `PLH.saveLayout`, `PLH.wdef`; `ZK.objGraph` / `ZK.objGraphBar`; DXO.resolve routes
-  `set-` / `type-` records.
-- **Lazy loading**: js/objects/objects.js (model, routes, panel container, sidebar widgets, PROP_TYPES formats, palette and slash
-  commands) loads at start; `OM.ui()` loads js/objects/objects-ui.js then js/objects/objects-views.js, -dates.js, -graph.js on first use
-  (route bodies show "Loading…" until then). The builds copy every js/ file; the PWA service worker caches these on first
-  use (offline from then on), since it precaches only the preload block (see scripts/build-web.js `precachePlan`).
-- **Compatibility**: snapshot format unchanged. Older clients hide otype records from page lists, tree, search and the server's
-  page API (as for collections), keep `typeId`, `cf`, `lprops` as plain fields, and show project fields as before (the
-  library reuses their ids). An older client's edit makes the copy's clocks stale, so `cf` merges by the whole-record rule there;
-  the next new-client edit describes the map again. A task whose typeId is a library type is untyped for older Plane code.
-- Tests: test/objmodel.test.js (OMU-01…05), test/crdt-fields.test.js OMC-01 (per-property merge, old-format devices), OMC-02
-  (type / property records and type changes across devices), test/objects.smoke.js OBJ-01…10 (OBJ-10: two devices on the sync
-  server).
-
-## Round-2 audit fixes (js/docs-r2.js DXR, js/edgeless-r2.js, js/plane-r2.js PlaneR2; server/src/prsync.js)
-
-Fixes and S/M gaps from docs/benchmarks/FULL-AFFINE.md, FULL-PLANE.md and FULL-ANYTYPE.md (round 2). Tests: test/r2-bugs.smoke.js
-(R2B-xx), test/r2-anytype.smoke.js (R2A-xx), test/r2-affine.smoke.js (R2F-xx), test/r2-plane.smoke.js (R2P-xx),
-server/test/prsync.test.js (PRS-xx).
-
-- Data added (all optional, older clients ignore them):
-  - pages: `tags: [names]` (docs-org), `projectId` (project pages), `showDesc` (description under the title), `tplType` templates now carry `cf`, `cover`, `lprops` into new objects;
-  - collections: `rules: {tag, fav, when}`, `excluded: [ids]` (members = rule matches ∪ members − excluded);
-  - type records: `showDesc`; settings: `omDefaultType`, `docViews: [{id, name, u}]`, `codeLang`, `codeLn`, `codeWrap`, `pageFull`, `notifPrefs: {event: {app, mail}}`;
-  - tasks: `cancelledAt` (a Cancelled workflow state keeps status `done` + `cancelled`, not archived), `formSource.email`;
-  - projects / cycles: `updates: [{id, status: on|risk|off, text, at, by, reactions, comments}]`; project.itemTypes[].required = [field ids];
-  - whiteboard elements: `note.po` (page order, 1–9999), `embed.url` (https, the docs embed allow-list) — lib/edgeless-model.js and its vendored copy;
-  - page Markdown: `[[prop:om:<propId>]]` (property block), `[[frame:<pageId>~<frameId>]]` (live frame picture).
-- Public whiteboard (publish, kind page with `doc.board`): an SVG data URL accepted only by lib/doc-render.js `safeSvg` (no script,
-  foreignObject, handler, animate/set/use, style, entities, event attributes, javascript:, external url(); href only to inline
-  raster data: images) and shown only as an `<img>` inside `.board` on the strict-CSP page.
-- Server: `POST /v1/integrations/prs {provider, repo, base?, token, since?}` → `{items, pages, truncated}` through the SSRF-safe fetcher
-  (private hosts only via TRELLIS_SYNC_SOURCE_ALLOW_HOSTS), up to 10 pages of 100; the token is used once and never stored or
-  returned. Integrations e-mail gains `follow`, `followEvents` (state, prop, comment, mention, assign) and `lastFollow`: changes to
-  subscribed tasks (their activity) e-mailed at most every 15 minutes; your own edits (activity `by: "you"`) are left out unless
-  `followMine` is true (round-3 audit fix). Form answers of a `form:<projectId>` publication join that project.
-- Hooks: `ProjectUI.HEAD_EXTRAS` (project page header), `Plane.statusBadge(o)` / `Plane.updatesHTML(kind, o)`, `Plane.cancelKeep(id)`,
-  `AFDB.requiredMissing(task)`, `PLI.viaServer`, `IOXUI.deliver`, `Edgeless._.svgOf(pid, o)`, `ProjectUI.fCompile`.
-
-## Taskwarrior round-2 follow-up (lib/tw-prio.js TwPrio, lib/tw-r2.js TwR2Lib, js/taskwarrior/virtual-tags-and-timers.js TW2, js/taskwarrior/timers-and-stats-ui.js TW2UI; prefix tw2)
-
-Bugs and gaps from the round-2 Taskwarrior audit (docs/benchmarks/FULL-TASKWARRIOR.md, "Round-2 fixes"). Tests:
-test/taskwarrior-r2.test.js (TW2-xx), test/taskwarrior-r2.smoke.js (TW2S-xx).
-
-- **Taskwarrior priority** (one table, lib/tw-prio.js; the importer and exporter in js/taskwarrior/taskwarrior.js, the filter term
-  `priority:H` in js/core/parse.js, urgency in js/taskwarrior/urgency.js and context write defaults in lib/twb.js all read it):
-
-  | Taskwarrior | Trellis level | import | export | filter `priority:X` | urgency term | context write default |
-  |---|---|---|---|---|---|---|
-  | H | 3 High (4 Urgent and 5 Do now fold into H) | 3 | 3, 4, 5 → H | 3–5, the H band (round 3; `priority:high` is exactly 3, `priority.over:M` takes 3–5) | 3, 4, 5 score H (6.0) | 3 |
-  | M | 2 Medium | 2 | M | 2 | 3.9 | 2 |
-  | L | 1 Low | 1 | L | 1 | 1.8 | 1 |
-  | none | 0 | 0 | no priority | `priority:none` = 0 | 0 | — |
-
-  A context warns (toast) when a new task with its write defaults would not match its own read filter (TWC.selfCheck).
-- Filter language (js/core/parse.js): `NOT +VIRTUAL` = `-VIRTUAL`, `NOT +tag` = `-#tag`; in the field dialect `!` / `NOT` negate the
-  next condition or `( … )`; `xor` in every dialect, at the level of `or` (left to right); `=` approximate (case-insensitive,
-  a project with its sub-projects) vs `==` exact (case-sensitive text and labels, the project alone) and `!==`; space-separated
-  Taskwarrior terms (`attr:v`, `attr.mod:v`, `+VIRTUAL`) are AND (Mindwtr dialect) unless the query uses `& | ! ( )`;
-  `unknown.mod:x` is an error. `name.mod:value` on global and project properties (js/taskwarrior/properties.js term). `limit:N` /
-  `limit:page`: `Filter.limitOf(q)` → `{limit, query}`; compiled filters carry `.limit`; the search list and saved filters
-  show that many rows with Show more. Virtual tags `+TEMPLATE` (holds a repeat rule), `+INSTANCE` (the rule's task or an
-  occurrence ahead, `twaSeries`), `+ORPHAN` (a `cf` value no global or project property owns; the Filter.setTasks provider
-  answers `isOrphan`, and `activeIds` lists tasks with an extra timer for `+ACTIVE`). Quick add refuses upper-case virtual
-  tag names as tags (a warning); the tag editors call `TW2.refuseTag`.
-- Data added (optional): `task.intervals: [{s, e, k?}]` (ms, newest last, at most 100; `k: "alongside"` for an extra
-  timer); `settings.twTimers: [{id, taskId | null, since, note, tags}]` (extra timers; the main one stays
-  `settings.tracking`); `settings.twTimeLog: [{id, s, e, note, tags}]` (timers without a task, at most 300);
-  `settings.twBulkConfirm: N | null`; saved filter `ignoreContext: true`. Timer bookkeeping writes with origin `timer`
-  (not an undo step). Stopping an extra timer adds its seconds to `task.tsd` per logical day (lib/tw-r2.js splitByDay).
-- Colour rules: html[data-theme] and prefers-color-scheme changes re-run `TWK.apply()` at once.
-- Pages: `twactive` (Active timers), `twstats` (Statistics, lib/tw-r2.js stats), `twudas` (Properties report, udaUsage);
-  js/taskwarrior/timers-and-stats-ui.js loads on first use.
-
-## Taskwarrior round-3 fixes (js/core/parse.js, js/taskwarrior/virtual-tags-and-timers.js TW2, js/taskwarrior/properties.js, js/taskwarrior/taskwarrior.js fill ahead, server/src/w10-int.js; prefix tw3)
-
-Bugs from the round-3 Taskwarrior audit (docs/benchmarks/FULL-TASKWARRIOR.md, "Round-3 fixes"). Tests:
-test/taskwarrior-r3.test.js (TW3-xx), test/taskwarrior-r3.smoke.js (TW3S-xx), server/test/tw-r3.test.js (TW3H-xx).
-
-- **Filter terms and word operators** (js/core/parse.js `isTermWord`, `isFilterQuery`, `opWords`). A *filter term* is a word
-  that can only be a condition: `#tag`, `+tag`, `@context`, `-#tag`, or `attr:value` / `attr.mod:value` for a built-in
-  attribute (TW_ATTR) or a Mindwtr key. A query holding one is a *filter*:
-  - terms joined by spaces mean AND in every dialect (`#a #b`, `size.is:large +work`, `#weekend priority >= 2`,
-    `priority >= 2 dueDate < now`); in the field dialect a multi-word value ends where the next condition starts
-    (a field followed by an operator, a term, `(`, `!`, `not`);
-  - `and` / `or` / `xor` in any case are operators (field, Mindwtr and word dialects);
-  - an operator with nothing on one side is an error ("An operator … needs a condition on both sides", "AND / OR needs a
-    condition on both sides"), never a silent always-true or always-false.
-  A query without a filter term is a *plain word search*: `and` / `or` stay words, and `xor` is an operator only with a
-  word on both sides (`cipher xor notes`); a dangling `xor` is searched as a word (`cipher xor` = both words).
-- **`+name`** (js/core/parse.js `plusTerm`) is the tag `name` in every dialect. In the Mindwtr and Super Productivity quick-add
-  modes, where `+` names a project when you capture, it also matches tasks in a project whose name starts with `name`, so
-  existing `+project` searches keep finding the project while Taskwarrior-style `+tag` queries work. Contexts compile their
-  filter exactly as the search box does (js/taskwarrior/contexts.js no longer rewrites `+name` to `#name`, which in the Trellis and
-  Todoist modes meant a project); the context write default for `+name` stays the tag, which the read filter matches.
-- **`=` vs `==`** (field dialect): `=` / `!=` on title and description: the text starts with the value, any case; on dates:
-  the same day (hour and minutes ignored); `==` / `!==` exact (case-sensitive text, the exact time). Projects keep
-  `=` with sub-projects, `==` the project alone.
-- **Priority H band** (lib/tw-prio.js): `priority:H` = levels 3–5 (High, Urgent, Do now: what export and urgency call H);
-  `M`, `L` and the Trellis names stay exact.
-- **limit:** `Filter.limitOf(q)` → `{limit, query, error?}`: `limit:0` keeps `limit: 0` with an error, `limit:abc` /
-  `limit:-1` an error (no text search); a saved filter with an error shows its banner. The list views take the rows past
-  the limit out of the list (not hidden), so select-all, ranges, j / k, copy and bulk actions see only the shown rows;
-  "Show more" re-renders with more.
-- **One bulk gate**: `TW2.confirmBulk(n, run)` asks when `n > settings.twBulkConfirm`; `TW2.needsConfirm(n)`. Every
-  multi-task entry point calls it: the bulk bar (one capture listener for every action in `#bulkbar` except bulk-clear,
-  bulk-export, trash restore / purge, select-all), the task menu (`runMenu` for every entry that changes tasks, its New
-  project form, js/mindwtr-gaps.js New project), dropping several dragged rows, Quick Move. Inside a confirmed run nested
-  calls do not ask again.
-- **Timer on a trashed task**: the time-log entry is `{id, s, e, note: <task title>, tags, taskId}`; restoring the task
-  (any local write that brings it back from the Trash) adds the logged time to `task.tsd` and `task.intervals` and removes
-  the entry.
-- **Global property copies**: project copies carry `twpGlobal: true`. When the global property's record is trashed
-  (`TWP.formerGlobal(id)`), its copies stop counting as project properties at once (+ORPHAN, the Properties report) and
-  `TWP.ensure()` removes them; task values are kept (orphan values) and come back with the property.
-- **Occurrences ahead**: a trashed carrier hands its rule to the latest open occurrence of its series; the fill steps over
-  dates whose occurrence exists and never makes a date up to `recurrence.twaLast` (the furthest date the series made), so a
-  purged occurrence stays gone. Ids stay `<series>o<yyyymmdd[hhmm]>`; one generator per space series; read-only spaces skipped.
-- **Server before-write hook**: one 3 s deadline per write, batches of 50 asked together; a batch without a 2xx answer by
-  the deadline refuses the write (503); a rejection refuses it (409); answers apply only when every batch passed. One client
-  request may change at most 500 tasks while a hook is set (413, with that advice); task-source pulls commit in writes of
-  at most 400 task changes, each checked (server/src/integrations.js SOURCE_CHUNK).
-
-## Plug-in attributes, user shortcuts and more issue trackers (lib/uda.js TrellisUda, js/taskwarrior/shortcuts.js TW4U, lib/bw-sources.js TrellisBwSources; prefix tw4)
-
-The last three partial Taskwarrior rows (docs/benchmarks/FULL-TASKWARRIOR.md, "Remaining partial rows"). Tests:
-test/uda.test.js (UDA-xx), test/taskwarrior-r4.smoke.js (TW4S-xx), server/test/bw-sources.test.js (BWS-xx).
-
-- **Plug-in attributes (row 19).** New task field `uda`: a flat map `{"<ns>.<name>": value}`.
-  - *Plug-in API* (js/wave9-data.js): `tasks.add`, `tasks.update`, `tasks.addMany`, `tasks.updateMany` accept
-    `uda: {name: value | null}` in the fields. It is written into the calling plug-in's namespace only (`ns` = its running
-    id with every character outside `[A-Za-z0-9_-]` turned into `_`, at most 40; a prototype key gets a `p` prefix); `null`
-    removes the attribute; other namespaces are kept untouched. Every task the API returns carries
-    `uda: {ns: {name: value}} | null` (all namespaces, objects without a prototype); a copy sent back with `uda` null or
-    equal to that view changes nothing (like the read-only fields). Any other unknown field is still an
-    error ("unsupported field"), as before.
-  - *Rules* (lib/uda.js `apply`, all-or-nothing, every problem named): names `^[A-Za-z][A-Za-z0-9_-]{0,39}$` and never
-    `__proto__` / `constructor` / `prototype`; values are JSON (string, finite number, boolean, null, plain arrays without
-    holes and plain objects), no prototype key anywhere inside, ≤ 6 levels, ≤ 200 keys / items per object / array,
-    ≤ 4,096 bytes of JSON each; ≤ 50 attributes and ≤ 16,384 bytes per namespace; ≤ 65,536 bytes for the whole map.
-    `TrellisUda.LIMITS` has these numbers. Stored keys that break the rules (from sync or a backup) are skipped when read.
-  - *Merge*: `lib/crdt-fields.js` FIELDS.tasks.uda = "map" (per attribute, like `cf`): concurrent writes of different
-    attributes both survive; a removal removes the version it saw. A device without the stamper merges the field as one
-    value. The sync server (vendored merge), backups (JSON / ZIP), REST reads and the Store seam's
-    `TrellisSafe.cleanData` (script URLs and bad colours inside values are dropped, as everywhere) keep it.
-  - lib/uda.js is loaded on the first plug-in call that sends `uda`; nothing at start-up.
-- **User shortcuts (row 194).** `S.settings.userShortcuts = {slots: [{n: 1–9, name, target}], scripts: [{id, name,
-  modify, run}]}` (synced: lib/sync-merge.js SYNC_KEYS "userShortcuts").
-  - Slot n is the key action `"usc.<n>"` (`UX.addKeyActions`); its key is `settings.keyMap["usc.<n>"]` (synced). Adding a
-    slot sets Alt+n only when `UX.conflicts()` reports no other action with it; otherwise the slot has no key until one is
-    recorded (`ux-rebind`, the same recorder as Customise shortcuts).
-  - `target`: `"key:<action id>"` (`UX.runAction(id)`), `"plg:<plug-in id>|<command id>"` (`W7D.runCommand`, with the
-    selected task when the command has `context: "task"`), `"cmd:<palette label>"` (`Plane.palAll()`; when no entry has
-    the label and a task is selected but not open, the task is opened first so its "Set status: …" entries exist) or
-    `"script:<id>"`. A missing target toasts "“…” isn't available on this device." and does nothing.
-  - A script applies `modify` (quick-add text through `parseQuick` / `fieldsFromParsed`, tags and contexts added;
-    `-#tag` / `-@context` remove one; status `done` completes) to the selected tasks (`S.sel`, else the keyboard cursor or
-    the open task; more than one goes through `TW2.confirmBulk`), then runs `run` (a target; scripts nest ≤ 5).
-  - New UX helpers (js/ui-extra.js): `UX.actions(skipRegex?)` → `[[id, label]]`, `UX.runAction(id)` → the action's
-    result, or `null` when there is no such action. `Plane.palAll()` (js/plane/plane.js) lists the palette entries.
-  - js/taskwarrior/shortcuts.js loads on first use (a bound key, or Settings → Keyboard); js/taskwarrior/virtual-tags-and-timers.js registers the bound slots'
-    key actions at start-up.
-- **Issue trackers (row 203).** `TrellisBwSources.installSources(GX)` adds `youtrack`, `bugzilla`, `pagure`, `taiga`,
-  `phabricator`, `todoist`, `kanboard`, `shortcut`, `trac` to GX.SOURCES (same contract: `fetch(p, o)` → items,
-  `close` / `reopen(p, item, o)`; `p` = the saved source {baseUrl, token, user, …}). Optional per-source settings:
-  YouTrack `query` (default `for: me`), `closeCommand` / `reopenCommand` (default `State Fixed` / `State Open`); Bugzilla
-  `reopenStatus` (default `CONFIRMED`); Phabricator `closeStatus` (default `resolved`). The account field (`user`) is the
-  login for Bugzilla (else `GET /rest/whoami`), Pagure (else `POST /api/0/-/whoami`), Kanboard and Trac.
-  - In the page, js/wave12-ui.js registers a stand-in per type (`{stub: true, bw: true, label, system, webName, needs*}`)
-    whose fetch / close / reopen load js/integrations/issue-sources-more.js and lib/bw-sources.js (`W12U.loadSources()`) and hand over;
-    `js/integrations/issue-sources-more.js` is no longer a start-up script. A web page runs every type with a `webName` on the sync server
-    (js/wave10-int.js `serverRunner`). Labels: `w12u.srcBw` "{name}: assigned to me".
-  - Server: vendor/bw-sources.js (server/scripts/vendor.js), types listed in `GET /v1/integrations` `sourceTypes`.
-    src/safe-fetch.js on a redirect to another origin also drops `X-BUGZILLA-API-KEY` and `Shortcut-Token`, and refuses
-    to follow when the request has a body (a 307 / 308 would resend it; Conduit's `api.token` is a form field).
-
-## Red team round 12 (js/io-extra.js imports, js/taskwarrior/undo.js TWJ, js/org-extra.js OrgWs.hold, js/core/main.js, js/mindwtr-gaps.js)
-
-Tests: test/r12.smoke.js (R12F-xx, R12S-01), server/test/redteam-r12.test.js (R12H-xx).
-
-- **An import's workspace** is the one open when it starts (`rec.ws`). While it applies (`IOXUI.applyPlan`,
-  `applyPlanAsync`) an interceptor at `Store.PRIO.INTERCEPT + 0.5` (after org-extra's stamp, before spaces' roleGuard) files
-  every record it creates there, whatever `workspaceId` the plan carried; existing records keep theirs. `OrgWs.hold(msg)` →
-  `release()`: while held, `OrgWs.switchTo` (returns false) and deleting a workspace are refused with the message; the
-  sliced import holds it. A dialog holding an element with `data-modal-lock` is not closed by Escape, Ctrl+G or a click
-  outside (the import progress dialog); if it is closed anyway, `#io-chip` shows the progress with Cancel.
-- **Import undo** (Cancel, Ctrl+Z, the toast, "Undo import"): restores only what is still as the import left it
-  (`rec.wrote`: each record's JSON as the import's slices committed it). Added tasks unchanged since are purged; changed
-  ones go to the Trash. An updated task gets back each field that still holds the import's value; a field changed since is
-  left. Records no longer in `rec.ws` are left. `rec.kept = {changed, fields, elsewhere}` feeds the report. The session's
-  own undo expires at the next sync (`SYNC_HOOKS.start`, or a change set with origin `remote` / `sync`): then `undoAny`
-  uses `TWJ.undoEntry(journalId, ws)`, the checked generic steps.
-- **Journal** (js/taskwarrior/undo.js): `TWJ.action({label, ops, undo, ws, unfinished})` records into workspace `ws`'s journal and
-  stamps `entry.ws` (generic undo then skips records outside it); an import's update steps carry `fields: {k: [before,
-  after]}`. `append(id, ops, ws)`, `finish(id, {label}, ws)`, `detach(id)` (drop the session closure), `undoEntry(id, ws)`,
-  `forget(id, ws)`, `find(id, ws)`.
-- **Interrupted import**: before the first slice the journal action (`unfinished: true`, written at once) and the meta key
-  `ioImportRunning` = `{tab, ws, journalId, batch, src, at}` (heartbeat every 2 s) are stored; each slice appends its steps.
-  At start-up a marker left by this tab, or one older than 10 s, opens "An import didn't finish" (`io-int-undo`: generic
-  undo of the action, or trash the batch's tasks when the action is gone; `io-int-keep`: keep and close the action).
-- **Recovery snapshots** too large for localStorage (`recoverySnapshots.lsMax`, default 5 M characters) are stored in
-  IndexedDB `trellis-recovery` / `snaps` key `list` (flag `trellis-recovery-idb` in localStorage) and read back at start-up
-  (`recoverySnapshots.ready`).
-- **Occurrences-ahead hand-over** moves a trashed carrier's rule only to an occurrence in the carrier's workspace, and in a
-  space only to one the same member created (`createdBy`).
-- **Timer log on restore**: the entries a restore claims are removed from `settings.twTimeLog` only once the restore is
-  committed (a change listener); a refused restore keeps them.
-- **Filters**: a run of `not` / `!` folds to one negation or none (no recursion per word); `( … )` nests at most 100 deep
-  ("The filter nests groups more than 100 levels deep.").
-- **Server before-write hook**: tasks a write removes (tombstones in API-token uploads and delta pushes, purges) are
-  `beforeDelete` changes and count toward the bound of 500 per HTTP request (an MCP JSON-RPC batch shares one budget:
-  `service.withHookBudget`); a 2xx answer that is not a JSON object, or a present but falsy `reject`, refuses the write.
-
-## App lock (lib/applock.js AppLockCore, js/security/applock.js AppLock; prefix lk, strings lock.*)
-Clean room from the documented behaviour of Anytype's PIN lock (optional; asked on open and after inactivity): no Anytype code read.
-Per device, never synced, never in a backup:
-```
-localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF2", hash: "SHA-256", iter: 600000},
-  salt (16 random bytes, base64), hash (32 bytes, base64), idle: 1 | 5 | 15 | 60 | 0 (minutes; 0 = never), hide: bool,
-  fails (wrong attempts in a row), until (epoch ms before which no attempt is checked)}
-```
-- The PIN (4–12 digits) or passphrase (6–128 characters, NFC) is never stored: only `PBKDF2-SHA256(secret, salt, iter)` through
-  WebCrypto (`AppLockCore.hashSecret`); a record with fewer than 310,000 iterations or another KDF is not a lock (`norm` → null).
-  Verification compares in constant time. The lock is device-local: there is no lock record in synced settings.
-- **Start**: the inline script in index.html (before first paint, with the theme) sets `<html data-lk>` when the record exists;
-  CSS hides every body child but `#appLock`; `render()` and `renderBody()` (js/core/ui-base.js `isLocked()`) return at once. js/core/ui-base.js
-  then loads lib/applock.js + js/security/applock.js, which lock once every page script has run (DOMContentLoaded). Nothing else of the
-  lock is in the startup scripts.
-- **Locked**: each content container (`#side #viewHead #viewBody #drawer #modalWrap #toasts #alerts #bulkbar #tabbar #topTitle`)
-  is replaced by an empty shallow copy (same id, classes) and kept detached, so nothing that was drawn is in the DOM; anything
-  written into a copy while locked is removed (MutationObserver); `document.title` is "Trellis" (or "Trellis — <workspace>",
-  js/wave5-big.js `fixTitle`); scheduled redraws are held (`holdRender`); every other body child is `inert`; key events
-  stop at the lock screen. Sync keeps running and writes records; they are drawn on unlock. In-page notifications fired
-  while locked are "Trellis" / `lock.notif` (js/tasks/reminders.js `sysNotify`, js/platform/platform.js `nativeNotify`); reminders the native
-  shells schedule with the OS carry the same generic text while a lock is set (js/platform/platform.js `upcoming`).
-- **Lock screen** `#appLock`: `role="dialog"`, `aria-modal`, `aria-labelledby="lkT"`, a labelled password field (`inputmode=numeric`
-  for a PIN), a polite status line (`#lkSt`) for wrong attempts and waits, Tab / Shift+Tab kept inside, Escape leaves the erase
-  warning; direction and language follow the page (re-labelled when the catalogue arrives).
-- **Wrong attempts**: `fails` and `until` are written with the record on every wrong attempt, so a reload keeps them. Three free
-  attempts, then 15 s, doubling per wrong attempt, at most one hour (`AppLockCore.delayFor`). During the wait nothing is
-  checked (`AppLock.unlock` → `"wait"`). A right secret resets both.
-- **Idle and hidden**: no pointer, key, wheel or touch input for `idle` minutes locks (checked every 5 s); `hide` locks on
-  `visibilitychange` to hidden.
-- **Forgot it?** shows a warning; "Erase and start over" clears localStorage and sessionStorage, deletes every IndexedDB database
-  of the origin (`indexedDB.databases()`, plus the known Trellis names) and the `trellis-rt*` runtime caches, stops the unloading
-  page from writing anything back, and reloads. Copies on a sync server, in a sync folder, on other devices or in the claude.ai
-  host database are not touched.
-- **Settings → General → App lock** (section id `lock`): turn on (PIN or passphrase, entered twice), idle minutes, lock when
-  hidden, Lock now, change (current secret required), remove (current secret required). "Lock now" is also in the Ctrl+K palette
-  and on Ctrl+Shift+L (Cmd+Shift+L); without a lock it points to Settings.
-- **Biometrics**: a "Use biometrics" button appears only when a Capacitor `NativeBiometric` plugin is present
-  (`verifyIdentity`); none ships today and no native code was added.
-- It does not encrypt anything: see docs/SECURITY-MODEL.md "App lock".
-API: `AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), html(), rec(), locked(), wipe()}`;
-`AppLockCore = {KEY, ITER, MIN_ITER, IDLE_CHOICES, check(kind, s), hashSecret(s, salt?, iter?), verify(rec, s), delayFor(n),
-norm(rec), afterFail(rec, now), afterOk(rec), waitLeft(rec, now)}`. Tests: test/applock.test.js (LKU-xx), test/applock.smoke.js (LK-xx).
-
-## Files as objects (lib/fileobj.js FileObj, js/objects/files.js FilesUI; prefix fo, strings om.f*)
-Clean room from the documented behaviour of Anytype's file objects: no Anytype code read. A file is an object of the built-in
-type **File** (`ObjModel.BUILTIN` key `"file"`, `sys: true`: not offered for new objects or "change type"; `OM.types({sys: true})`
-lists it).
-- **No new store, no copies.** Attachments stay `{id, name, type, size, data | url | local, addedAt}` items in the `attachments`
-  list of a task, project or page. The Files library is `FileObj.index({tasks, projects, pages})`, computed when shown and
-  cached until the next store change: one entry per attachment id of a live record (trashed owners are left out), so every
-  attachment made before this feature is listed without a migration.
-- **File record** (pages collection, made on first need, deterministic id):
-  `{id: "fo-<attachment id>", otype: "file", att: <attachment id>, title, tags?: [string], cf?, lprops?, attachments?, workspaceId?}`.
-  It is made when a file gets tags, a property or a new name (`FilesUI.ensureRec`), with the attachment owner's `workspaceId`;
-  a file added in the library is a record that holds its own attachment (`attachments: [att]`: inline data up to 5 MB, the
-  claude.ai asset store where present, else the device's large-file store). Two devices that tag the same file at once write
-  one record (merged per field like any page; `tags` is a whole-field value). It is an ordinary page record: it syncs, backs up,
-  is sealed in end-to-end spaces and follows space roles; no sync or e2e format changed. `OM.typeIdOf` → `"file"`,
-  `OM.route` → `"file-<attachment id>"`; `AppflowyPages.pages()` leaves it out (it has an `otype`).
-- **Uses (backlinks)**: the records holding the attachment (`how: "attached"`) and every live record whose notes, body, property
-  values or whiteboard elements reference it (`attachment:<id>`, `att:<id>`, `data-att="<id>"`, `{att: <id>}`; `how: "linked"`).
-- **Library** (route `files`, sidebar Objects → Files, palette "Library: files"): name with thumbnail and tags, kind (image, PDF,
-  audio, video, text, other), size, date added, users; search by name, filter by kind and tag, sortable columns (`aria-sort`),
-  Upload. **File page** (route `file-<attachment id>`): preview (image `<img>`; PDF `<object>` on a `blob:` URL; `<audio>` /
-  `<video>` with controls; text: the first 200 KB as plain text; otherwise none), tags, the object model's property panel and
-  "Add property", users, rename (renames the attachment where it is held and the record), download, delete.
-- **Delete** (`FilesUI.askRemove`): when anything uses the file the dialog says how many objects do and names them, and the button
-  reads "Delete anyway"; deleting removes the attachment from every holder (and a task cover pointing at it), trashes the record,
-  and frees the stored bytes where this device holds them (asset store, large-file store). References in text stay as they were.
-- In a space where this member can only view (`TrellisSpaces.readOnly`), the file page has no editing controls.
-API: `FileObj = {PREFIX, recId, kindOf(type, name), index(data), filter(list, {q, kind, tag}), sortBy(list, key, dir)}`;
-`FilesUI = {body(m), after(m), entries(), entry(id), ensureRec(id), setTags(id, tags), rename(id, name), remove(id), askRemove(id),
-add(files)}`. js/objects/files.js and lib/fileobj.js load on first use. Tests: test/fileobj.test.js (FOU-xx), test/files.smoke.js (FO-xx).
-
-## Round 10 (clean-room build) — wave D: server and native shells (js/platform/native-shell.js W13D; prefix w13d, strings w13d.*)
-
-Loaded on first use, never at start-up. `index.html` carries a small inline stub that defines `W13D.safeHref(url,
-{preview})` (N8: returns the URL, or `null` for `javascript:`, `vbscript:`, `file:` and `data:` links; raster `data:image`
-only with `preview`) and adds `js/platform/native-shell.js` 3 s after start when the apps' platform layer or a Trellis Sync server
-is present; `js/platform/platform.js` adds it when a native feature needs it. The module extends the same `W13D` object
-(`full: true`) and wires itself through `SETTINGS_SECTIONS` (ids `w13d-imap` → Integrations, `w13d-win` → General,
-`w13d-api` → Integrations, `w13d-cal` → Calendar) and `ACT` (`form:w13d-imap`, `w13d-imap-check`, `w13d-imap-off`,
-`w13d-win`, `w13d-api`, `w13d-api-regen`, `w13d-api-copy`, `w13d-cal-on`, `w13d-cal-target`, `w13d-cal-refresh`).
-Pure parts (tests: `test/w13-native.test.js`, `test/w13-native.smoke.js`): `safeHref`, `version(rec)` (64-bit FNV-1a ETag),
-`traySummary`, `createTray`, `windowPrefsHTML`, `windowPrefsPatch`, `titlebarHTML`, `createApi`, `eventFor`, `createCalPush`,
-`captureFields`, `importQueue`, `snapshotOf`, `writeSnapshot`, `wireAppGroup`.
-
-- **Files preview (N8, js/objects/files.js).** `FilesUI.previewKind(entry)` → `image` (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO), `pdf`,
-  `audio`, `video`, `text` (text/plain, Markdown, CSV, TSV, JSON, logs) or `other` (offered as a download). SVG, HTML, XHTML
-  and XML are `other`.
-- **Tray tooltip (26).** `tray_set_summary({text})`: "Trellis · N in Today's Focus" and up to four titles (5 lines, 120
-  characters); debounced 1 s after a Store change and again at local midnight. Linux has no tray tooltips: the tray menu's
-  first, disabled item shows the first line.
-- **Window options (301).** `desktop.json` `window: {close: "tray"|"quit"|"ask", tray: bool, frame: "system"|"builtin"}`
-  (device only, next to `sync_folder`). Commands `window_prefs_get` → `{close, tray, frame, activeFrame}`,
-  `window_prefs_set({close?, tray?, frame?})`, `tray_set_visible({visible})`, `window_control({action: "minimize" |
-  "toggle_maximize" | "close"})`. Tray off: closing quits and launch at login opens the window. "Ask": a native dialog,
-  then "Remember this choice?". `frame` applies at start (frameless window plus the app's `.w13-tb` title bar with a drag
-  region; double-click maximises).
-- **Local API (249).** `desktop.json` `localApi: {enabled, port (47821), token (64 hex), allowChanges, allowArchive,
-  allowDelete, origin}`. Commands `local_api_get`, `local_api_set({patch})`, `local_api_regenerate`, `local_api_ready`,
-  `local_api_reply({id, status, headers, body})`; the shell emits `trellis://api-request` `{id, method, target, headers,
-  body}`. Routes (as server `/v1`, N7, without the prefix): `GET /health`; `GET /tasks` (status, query, all, deleted,
-  projectId, isFocusedToday, limit, offset; `versions`, ETag, 304); `GET/PATCH/DELETE /tasks/:id` (If-Match; DELETE moves to
-  Trash); `POST /tasks` (`{title, props}` or quick-add `{input}`); `POST /tasks/:id/complete|archive|restore|reopen`;
-  `GET/POST /projects`, `GET/PATCH /projects/:id`; `GET/POST /areas` (find-or-create); `GET/POST /sections`,
-  `PATCH /sections/:id` (409 on a name clash); `GET /people`; `GET /search?query=`. Errors `{error, message?}`.
-- **Device calendar (201).** Device meta `calPush: {enabled, targetId, targetName, map: {taskId: eventId}, hashes}` (never
-  synced). `TrellisPlatform.cal`: `requestAccess()`, `targets()` → `[{id, title, account, writable}]`, `find({calendarId,
-  marker})`, `upsert({calendarId, eventId, taskId, title, notes, location, allDay, start, end, marker})` → `{eventId}`,
-  `delete({calendarId, eventId, marker})` → `{deleted}`. Desktop: `cal_supported`, `cal_access`, `cal_targets`, `cal_find`,
-  `cal_upsert({ev})`, `cal_delete` (macOS Calendar, Linux Evolution Data Server; UID `trellis-<id>@trellis.app`). Apps: the
-  `TrellisCalendar` Capacitor plugin (iOS EventKit, Android calendar provider). A timed start → an event lasting the
-  estimate (30 min default); a date-only start or a due date only → all day; done, archived, deleted, reference and undated
-  tasks have their event removed. Marker `trellis:task/<id>` in the URL / custom app URI and at the end of the notes; events
-  without it are never changed. Debounced 10 s after a task change, on start and on resume. Calendar feeds read by the apps
-  skip events carrying the marker (`URL:trellis:task/…`, `X-TRELLIS-TASK`).
-- **iOS App Group (27, 246).** Container `group.app.trellis.tasks`: `queue/<ms>-<id>.json` `{v: 1, id, source, createdAt,
-  title?, text?, url?, note?, tags[], project?, due? (YYYY-MM-DD), confirm, attachments: [{file, type, size, name}]}` and its
-  files `queue/<ms>-<id>-<n>.<ext>` (images and PDF, at most 5, 20 MB each); `snapshot` `{v: 1, savedAt, lists: {inbox,
-  focus, next, waiting, someday: [{id, title, status, due}]}}` (50 per list), excluded from backups; `locked` while App Lock
-  is on (no snapshot then). `TrellisPlatform.appGroup` (plugin `TrellisAppGroup`): `list("queue")`, `read(name)`,
-  `readFile(name)` (base64), `write("snapshot"|"locked", text)`, `remove(name)`, `onChange(fn)`. Items become Inbox tasks
-  (links get the supplied title, so no page-title lookup); `confirm: true` (the Capture intent) opens the capture sheet
-  pre-filled instead.
-- **Strings.** 44 keys `w13d.*` in `locales/en.json`, `js/i18n/i18n.js` and every locale.
-
-## Module notes kept out of start-up files
-
-Round 10 (clean-room build, wave D) moved these header comments here unchanged, to keep the page's start-up weight within its
-budget (the scripts are loaded at start; this file is not).
-
-### `app/js/core/store.js`
-
-Moved here by Round 10 wave E (same reason).
-
-```
-Trellis store: the write funnel for synced data and the canonical record state (docs/REFACTOR-PLAN.md steps 1.1-1.7;
-CONTRACT.md "Store contract"). Loaded after storage.js and before core.js.
-
-The Store holds the canonical maps of every workspace's tasks, projects and pages. S.tasks / S.projects / S.pages
-(Store.expose(S) in core.js) are views of them: with no view filter a view is the canonical map itself; with one
-(js/org-extra.js: the open workspace) it is an object whose own, enumerable properties are exactly the visible records
-and whose prototype is the canonical map, so Object.values / keys / JSON see the open workspace while a lookup by id
-(S.tasks[id], id in S.tasks) still finds a record of any workspace. Views follow every write: placing a record,
-deleting it, a put of a record whose workspace changed, a replaced collection, a new filter.
-
-Every write to a task, project, page or the settings goes through Store.put / Store.delete: interceptors see the op
-first (they may change the record in place), then the record is placed (saves), then the change listeners run by
-priority: PERSIST (core.js writes the storage backend), OBSERVE (live upload, save retry, page memory …) and RENDER
-(core.js schedules a redraw after a save). Code that writes on behalf of something other than the user says so with
-Store.withOrigin(origin, fn), so listeners can tell a local edit from a sync, a restore or the timer.
-
-  Store.put(coll, rec, {touch, place}?)  write a record (settings: rec = S.settings). touch (default true) = a save:
-                                  stamps updatedAt, places rec and asks for a render; touch false = written as it is
-                                  (place: true also places it: sync apply, migration)
-  Store.delete(coll, rec)         delete ({id, deletedAt} stub or the record): drops it from the state and the views
-  Store.place(coll, rec)          place a record without writing it (saveTaskSoon before its delayed save)
-  Store.replaceAll(state, {origin}?)  replace whole collections ({tasks?, projects?, pages?, settings?}: load, live
-                                  snapshots, restores, the sandbox); one {kind: "replace", stored: true} op each
-  Store.get(coll, id) / has(coll, id) / all(coll) / records(coll)   canonical lookups (every workspace)
-  Store.view(coll)                the current view (what S[coll] returns)
-  Store.setView(filter|null)      filter(coll, rec) → visible; rebuilds the views. refreshView(): rebuild them
-  Store.addViewFilter(key, fn|null)  an extra named view filter kept together with setView's (js/taskwarrior/contexts.js)
-  Store.visible(coll, rec)        whether rec shows in the current view (also coll "areas": lists kept in the settings)
-  Store.withView(filter, fn)      run fn with temporary views: filter null = every record (the canonical maps), or
-                                  {tasks?, projects?, pages?: rec → kept} narrowing the current view (plain objects)
-  Store.state()                   {tasks, projects, pages, settings}: the live canonical maps (storage backends)
-  Store.snapshot({allWorkspaces, sync}?)  the same as plain copies; sync: the sync snapshot (js/sync/sync.js syncLiveState),
-                                  shaped by Store.snapshotHook("before"|"shape", fn, prio?) hooks
-  Store.collOf(obj)               "tasks" | "projects" | "pages" when obj is a canonical map or a view of it
-  Store.expose(obj)               core.js: obj.tasks / projects / pages become accessors for the views
-  Store.withOrigin(origin, fn)    run fn with an origin (nested calls stack; the innermost names the change set)
-  Store.batch(fn)                 one change set for all writes inside (nested batches join the outer one)
-  Store.batch(fn, {coalesce:true}) the same, and repeated puts of one record inside it are one op (bulk imports)
-  Store.committed(coll, id)       the record's JSON as last committed; dirty(coll, rec): differs from it; committedIds(coll);
-                                  commitAtLoad(coll): record a collection's records at load too (record ops: prev, lazy
-                                  fields); recommit(coll, rec): record it as it is now (js/sync/crdt.js, after stamping clocks);
-                                  settings ops: lazy keys (top-level keys changed since the last commit), committedSetting(k)
-  Store.applyRemote(ops)          sync writes: origin "remote" + one batch of put {touch: false, place: true} / delete /
-                                  settings patch (applySnapshot)
-  Store.on("change", fn, prio?)   fn(changeSet) after each write / batch, by priority then registration → off()
-  Store.intercept(fn, prio?)      fn(op, origins) before the write is placed and the listeners run, lowest prio first;
-                                  setting op.reject refuses the write (put returns false, nothing is placed or stored)
-  Store.note(op)                  report a write that is already stored (no PERSIST): {coll, id, kind, rec}
-  Store.bind(getState)            core.js: where the settings live (getState().settings)
-  Store.origin() / origins()      the current origin / the whole stack (outermost first)
-  Store.from(changeSet, ...o)     true when any of the origins o is on the change set's origin stack
-changeSet = {seq, origin, origins, at, ops: [{coll, id, kind, rec, ts, touch, stored, origins?}]} (kind "replace": rec is
-the new collection object, no id; origins: the op's own stack, on ops delivered by a batch). A listener at priority PERSIST or lower that throws stops the change set and the error
-reaches the writer (a failed save throws as before); later listeners are isolated (logged, the others still run).
-Test hook: window.TSTORE.
-```
-
-### `app/js/notes/docs-history.js`
-
-```
-Version history for document pages (prefix dxh; FULL-AFFINE 149, FULL-PLANE 78, FULL-ANYTYPE 107). Clean-room from the
-auditors' specs: automatic snapshots of each page while it is edited, a history list with time and device, a block-level
-diff, and restore (which is itself a new version, so nothing is lost).
-
-Snapshots (local, IndexedDB database "trellis-dochist", store "v"; an in-memory map where IndexedDB is unavailable):
-  {id, page, at, dev, devName, title, body, size, closed, label?, remote?}
-  - a local edit of a page's title or body (a Store "change" op on "pages" whose origins hold none of remote / sync / load /
-    restore / sandbox) updates this device's newest open snapshot of the page when it is younger than cfg.coalesceMs
-    (5 minutes), else adds a new one. The first edit of a page with no history also keeps the text before it.
-  - leaving the page (route change), hiding the tab and restoring close the newest snapshot: the next edit starts a new one.
-  - retention per page: at most cfg.maxPerPage (100), none older than cfg.maxAgeDays (90) except the newest cfg.keepMin (5);
-    after 7 days one snapshot per day. All pages together: at most cfg.maxBytes (40 MB) of text, oldest first.
-Synced history (when a Trellis Sync server is set up): a closed snapshot, at most one per cfg.uploadEveryMs (30 minutes)
-  per page, is uploaded to the server's blob store (PUT /v1/attachments/blobs/<sha256>: sealed with the sync key when sync
-  encryption is on, js/wave10-data.js blobBody) and listed on the page record as `page.hist` = [{id, at, dev, devName, blob,
-  enc?, size}] (newest cfg.syncKeep = 20; an "id" array merged per item, lib/crdt-fields.js). Other devices list those
-  entries and fetch the blob when one is opened. The server's per-namespace blob quota bounds the space.
-Restore: the current text is kept as a closed snapshot, then title and body are written as a new local edit (Store.put stamps
-  it now, so it merges like any edit: the restore wins over older concurrent text, block by block) and recorded as a new
-  snapshot labelled "Restored from …".
-UI: page More menu → "Version history" (modal): versions by time with device, "Changes in this version" or "Compared with
-  the current text" (block diff: added blocks green, removed red), Restore (second click confirms).
-API: DXH = {list(pid), get(vid), close(pid), record(pid), restore(pid, vid), open(pid), diff(oldMd, newMd), blocks(md),
-  upload(pid), cfg, test}. Tests: test/docs-history.smoke.js (DXH-xx).
-```
-
-### `app/js/notes/docs-org.js`
-
-```
-Organisation of documents (prefix dxo; FULL-AFFINE 89, 91, 98, 109; FULL-ANYTYPE 24). Clean-room from the auditors' specs.
-
-Collections and folders are their own records, kept in the pages collection with an object type, so they sync, merge,
-back up and follow workspaces like pages without a new store (js/notes/pages.js leaves otype records out of every
-page list, search and tree):
-  {id, otype: "collection" | "folder", title, icon, members: [object ids], parentId (folders: the parent folder | null),
-   workspaceId?, createdAt, updatedAt, deletedAt: null}
-`members` is a "set" array merged per item (lib/crdt-fields.js): docs added or removed on two devices at once all count.
-A member is any object id — today pages, tasks and projects — so a later object-model wave can put any object type in a
-collection (DXO.resolve(id) → {kind, rec, route, label}). Removing a member never deletes the object; deleting a
-collection or folder removes only that record (a tombstone), never its members.
-UI:
- - "All docs" (route docs, in the sidebar's extras list): every page of the workspace with a filter bar (text,
-   created / edited within, favourites, collection, folder), group by (none, parent page, last edited, favourite,
-   collection), sort, list or grid, and checkboxes for bulk actions (favourite, unfavourite, add to a collection, move to a
-   folder, export as a ZIP of Markdown, move to the Trash with a second click). Filters and display are per device.
- - Collection pages (route coll-<id>) and folder pages (folder-<id>): rename, add docs or tasks by hand (picker), remove,
-   list or grid; folders hold docs, collections and sub-folders.
- - Sidebar group "Folders and collections": folders as a tree with their collections and docs, then collections; + buttons.
- - Page More menu: "Add to collection…", "Move to folder…".
-API: DXO = {collections(), folders(), create(otype, title, parentId?), rename(id, title), remove(id), add(id, memberId),
-  drop(id, memberId), members(id) → [{kind, rec, id, route, label}], resolve(id), allDocs(opts) → rows, test}.
-Tests: test/docs-org.smoke.js (DXO-xx).
-```
-
-### `app/js/sync/crdt.js`
-
-Moved here by the round 10 follow-up hooks (start-up weight), unchanged.
-
-```
-/* Trellis per-field clocks (CRDT step 1; docs/REFACTOR-PLAN.md section 5; CONTRACT.md "Per-field clocks"). Loaded after
- * js/sync/sync.js and lib/hlc.js.
- *
- * A Store listener at Store.PRIO.CRDT (between the interceptors and storage) stamps each local record write: every top-
- * level field the write changed (op.fields, js/core/store.js: tasks and projects are recorded at load, so a loaded record's
- * first edit names only what it changed) gets the change set's HLC (lib/hlc.js) in rec._clk = {field: hlc, "@":
- * updatedAt}; "@" is set on every stamped write, so a copy whose updatedAt moved on without its clocks is known to be
- * stale (lib/sync-merge.js clkOf). The stamp is strictly greater than every clock the
- * record already carries (the clock receives them first), so a later local edit of a field always beats an earlier one,
- * wherever that came from; likewise a stamped write's updatedAt is moved 1 ms past the record's createdAt and previous "@"
- * when this device's clock is behind them (crdt-converge CC-10). Then the record is re-committed (Store.recommit), so the clocks are not taken for an edit and
- * storage (PERSIST, after this listener) writes the record with them.
- *
- * Never stamped: writes whose origin stack holds "remote" (sync apply), "load", "migrate" or "restore"; deletes (a purge
- * is a tombstone); settings (they keep settingsMeta); id, updatedAt, deletedAt, _clk and tracked time (tsd, timeSpent,
- * tsdAt: they merge on tsdAt) are never stamped fields (TrellisSyncMerge.CLOCK_SKIP).
- *
- * Switch: device meta "crdt" {clocks: false} turns stamping off on this device (default on): its edited copies stay
- * stale and merge by the whole-record rule.
- *
- * Op log (CONTRACT.md "Op log"): every local record write (stamped or not: a time-tracking tick changes the record too),
- * local purge and settings write is also appended to this device's op log, an ordered list of entries keyed by an HLC of
- * this device, each with this device's node id and its own sequence number (device meta "oplogSeq": 1, 2, 3 …):
- *   {id: hlc, at: ms, node, seq, ops: [op]}
- *   op = lib/sync-delta.js opFor: {coll, id, kind: "patch", b, h, p} (the fields, items, blocks and clock entries the write
- *        changed, from the version b to the version h) | {coll, id, kind: "rec", b, h, rec} (a new record, or a patch that
- *        would not be smaller) | {coll, id, kind: "purge", at} | {coll, id, kind: "full"} (an entry over MAX_ENTRY_CHARS
- *        keeps no content: the sender sends the record) | {coll: "settings", kind: "keys", keys} (settings keys written;
- *        their values and stamps travel with the push, CONTRACT.md "Delta sync")
- * stored by the storage backend (TrellisStorage putOps / delOps / readOps: IndexedDB store "oplog", localStorage key
- * "trellis-oplog-v1", claude.ai db collection ws/oplog). The delta sync (js/sync/sync-delta.js) sends the entries the server has
- * not acknowledged and compacts the log once it has; a snapshot sync compacts it too (mark() after building its snapshot,
- * compact(mark) once the sync succeeded). Bounded: at most MAX_ENTRIES entries
- * and MAX_CHARS characters of JSON; past that the oldest entries go and stats().truncatedBefore (device meta "oplogTrunc")
- * names the newest dropped HLC, so the delta sender knows it must fall back to a snapshot. Record writes the log cannot
- * describe (a migration's or a restore's, any record write while clocks are off) set device meta "deltaSnap", so the next
- * delta sync is a snapshot exchange. Best effort: a failed log write never fails a save; no backend (the sandbox's) means
- * no logging. Entries reach storage in one putOps FLUSH_MS (250 ms) after they were appended (and on pagehide).
- *
- * Shared spaces (CONTRACT.md "Shared spaces", js/spaces/spaces.js): a record of a space workspace is stamped and logged with that
- * space's own HLC node and clock (device meta "ws:<id>:hlcNode", registered with the space at join, so node ids are
- * unlinkable across spaces and the space server can bind them to the member) and its own sequence (device meta
- * "ws:<id>:oplogSeq"); its entries carry `ws: <id>` ({id, at, node, seq, ws, ops}). One change set touching several spaces
- * logs one entry per space. Truncation and deltaSnap are per space too ("ws:<id>:oplogTrunc", "ws:<id>:deltaSnap"), and
- * mark(ws) / compact(mark, ws) only see entries of that space (no ws: the personal entries, those without `ws`), so a
- * personal sync never acknowledges (drops) a space's entries or the other way round. spaceOf(coll, rec, prevJSON) → the
- * space workspace id of a record (prevJSON: a purge's record as it was) or null (set by js/spaces/spaces.js; none: every entry is personal).
- *
- *   TrellisCrdt.create({store, meta, now?, merge?, backend?, spaceOf?}) → {listener(cs), install(), enabled(), setEnabled(on),
- *   node, clock, clockOf(ws), oplog, setSpaceOf(fn), wsNode(ws), forgetWs(ws)}; in the page one is installed: TrellisCrdt.node,
- *   .enabled(), .setEnabled(on), .clock, .clockOf(ws), .setSpaceOf(fn), .wsNode(ws), .forgetWs(ws), .oplog = {read() →
- *   Promise<entry[]>, mark(ws?) → hlc | "", compact(mark, ws?) → Promise<number removed>, stats(ws?) → {entries, chars,
- *   truncatedBefore}}. */
-```
-
-## Wave 13 B: projects, areas, review, bulk editing (js/projects/project-tools.js W13B; prefix w13b, strings w13b.*)
-Clean-room build from the behaviour specs (no Mindwtr code read). js/projects/project-tools.js loads on first use: js/core/ui-base.js keeps
-`W13B` (null until loaded), `w13b()` (load, → Promise<W13B>) and `w13h(fn, …args)` (W13B[fn](…) once loaded, else "" and one
-redraw when it arrives). API: `W13B = {delProject(pid), settingsHTML(), colsHTML(R, view, o), aswHTML(), estBulkHTML(), recapHTML(done)}`.
-- **Deleting a project (row 129).** Every delete entry (project page ⋯, Projects list ⋯ button and right-click, sidebar menu,
-  Delete on a focused sidebar project, History → Completed projects) calls `W13B.delProject(pid)`: a project and sub-projects
-  without live tasks go to Trash at once; otherwise `S.settings.projectDeleteTasks` decides — `"keep"`: `trashProject(pid,
-  false)` (tasks keep their status, `projectId`/`sectionId` cleared, `prevProjectId` = the old project), `"trash"`:
-  `trashProject(pid, true)` (tasks `trashedWith` the project, archived and completed ones too), `"ask"` or unset: a dialog
-  (keep / Trash too / cancel). One change set (one Ctrl+Z step); the notice counts the tasks and has Undo (`restoreProject`).
-  The key is synced (lib/sync-merge.js SYNC_KEYS, optional group `gtd`); old devices ignore it. **Re-attach:** when a project
-  is restored (a local put whose `deletedAt` went from set to empty), js/mindwtr-gaps.js gives back `projectId` to live tasks
-  with `prevProjectId` = that project and no project now, and drops `prevProjectId` (a later change set).
-- **Columns (row 119).** A project with sections gets a Columns toggle on its List view toolbar; per device:
-  `lpGet("pjColumns")` = `{[projectId]: true}`. Columns = "No section" (shown when it has tasks or while dragging) then the
-  sections in order; cards are the list rows (`.pj-list` / `.pj-sec-list[data-sec]` / `data-drag-task`), so a drop writes
-  `sectionId` and the list's manual order (`order`, `pos[viewId]`) through ui-project's listReorder; header drag and the
-  column ⋯ menu (rename, flow, move left/right, delete) use the section-order storage (`project.sections`). Alt+←/→ moves a
-  focused card; Shift+wheel and the middle button pan; under 600 px one column with a section switcher. No format change.
-- **Area switcher (row 132).** Per device `lpGet("areaSwitcher")` `"buttons"` | `"switcher"`; unset = switcher in the Mindwtr
-  look (`settings.lookFeel === "mindwtr"`), buttons otherwise. The switcher sits at the bottom of the sidebar
-  (`#side > .w13b-asw[data-w13b-asw="side"]`, before `.side-foot`) and in the header under 768 px
-  (`.top > .w13b-asw[data-w13b-asw="top"]`, before `#topTitle`); it reads and writes `S.ui.areaFilter` exactly like the
-  per-area buttons (`"in"` / `"out"`, `"__none"` = No area).
-- **Weekly review look-back (N3).** `W13B.recapHTML(done)` under the counts of the last weekly step (ui-flows.js rvComplete):
-  the same completed set grouped by project or area (per device `lpGet("rvRecapGroup")` `"project"` | `"area"`), sums of
-  estimates and tracked time, titles open a read-only dialog.
-- **Fill in estimates (N4).** Next / Focus / Board filters (`S.ui.nextFilter.time`, saved Focus filters `filter.time`) take
-  `"none"` = no estimate (besides minutes); the filter language takes `time:none` (also `time=none`). Old devices compare
-  `estimate <= "none"`, which matches nothing: a saved filter with `"none"` shows an empty list there. The bulk bar's Time
-  estimate control (presets 5–240 min, Custom…, Clear) writes `estimate` on every selected task in one change set.
-Tests: test/w13-org.smoke.js (W13B-xx).
-
-## Wave 13 C: calendar feeds, page titles, Outlook Tasks CSV, Dropbox, offline speech (prefix w13c)
-Files: js/wave13-cal.js (start-up, small: `W13C`), js/wave13-cal-more.js (`W13CM`, loaded on first use), js/ai/stt-local.js
-(`TrellisSttLocal`, on first use), lib/ics-expand.js (`TrellisIcsExpand`, on first use; also `module.exports`). Strings `w13c.*`.
-Tests: test/w13-ics.test.js (W13I-xx), test/w13-import.test.js (W13M-xx), test/w13-cal.smoke.js (W13C-xx).
-Start-up weight: wave C adds one script line and pays it back by loading the feed expander and the template gallery data
-(js/tasks/template-gallery-data.js, called through `W10A.setGallery`) on first use.
-
-- **Calendar feeds (N2).** `VX.parseICS(text)` → master events (array) with `.overrides` `{uid: [event]}` and `.warnings`
-  (`"rrule"` per unreadable rule); `VX.expandICS(events, lo, hi, source, feedId, overrides?)` → the same instance shape as
-  before. Both come from lib/ics-expand.js once loaded (`VX.icsReady()` loads it; before that they return `[]` and the
-  calendar redraws when it arrives; `VX.addFeedText` keeps the text until then). Rules: DAILY / WEEKLY / MONTHLY / YEARLY,
-  INTERVAL, COUNT (counted from DTSTART, which is always instance 1), UNTIL, BYDAY (ordinals in MONTHLY / YEARLY; within
-  the month when BYMONTH is set), BYMONTHDAY (negative from the end), BYMONTH, BYSETPOS, WKST (default Monday); EXDATE on
-  date and time for timed events; RDATE; RECURRENCE-ID overrides (move, retitle, `STATUS:CANCELLED` removes), wherever the
-  original and the replacement fall relative to the window. Other FREQs and BYHOUR / BYMINUTE / BYSECOND / BYWEEKNO /
-  BYYEARDAY count as unreadable: DTSTART only, and the feed shows "N repeat rules could not be read". TZID values keep their
-  wall-clock time. All-day DTEND is exclusive. Bounds: 5,000 instances per event per call, 20,000 loop steps per event
-  (a rule without COUNT jumps straight to the window). VALARM and other parts inside a VEVENT are skipped.
-  Cache `localStorage["trellis-vx-ics-v1"][feedId] = {v: 2, fetchedAt, events, overrides, warn, error}`; an entry without
-  `v: 2` is fetched again at the next refresh (per device).
-- **Page titles (N1).** A task created here (origin local; not imported: no `importBatch` / `importId` / `ext`) whose title is
-  exactly one http(s) address gets `links: [{id, title: url, url}]`; with the per-device switch on (`lpGet("lookupTitles")
-  !== false`, Settings → Quick add → Web addresses) the page title replaces the task title and that link's label, only if
-  both still read the address. Title: `og:title`, then `twitter:title`, then `<title>` (W10A.ogFrom), whitespace collapsed,
-  200 characters. Fetch path: TrellisPlatform.http (apps, W10A.appPreview), else the sync server's
-  `GET /v1/link-preview?url=` (404: previews off, fall back), else a direct `fetch` (credentials omitted, no referrer,
-  5 s, 512 KB, HTML only, the final URL re-checked); none in the claude.ai artifact or the sandbox. `W10A.hostOk` refuses
-  loopback, private, link-local and .local hosts before any request. A failed lookup is retried once at the next start
-  (`lpGet("w13cRetry")`, at most 50 ids). `W13C.lookupLabel(url)` → Promise of the title or null (for the editor's links).
-- **Outlook Tasks CSV (N6).** Settings → Data → More importers → "Microsoft To Do (Outlook)": `IOX.outlookTasksCSV(text,
-  {fileName, plan, now, legacy})` (attached by js/wave13-cal-more.js; it uses `IOX.kit`, and importers.js now exports
-  `detectDateFormat`). One header table `W13CM.OL_COLS` (English and Simplified Chinese names per column; unknown columns
-  ignored; another language → an error listing the expected headers). Bytes are read as UTF-8 (BOM or not) or UTF-16 LE / BE
-  (`W13CM.decodeCsv`); replacement characters add a "save as CSV UTF-8" warning. subject → title (empty: skipped and
-  counted, `plan.counts.skipped`), notes → notes, categories (`;` or `,`) → tags, priority High 3 / Low 1 / Normal 0,
-  start / due → start / due (ISO preferred, else `detectDateFormat` over all three date columns; ambiguous → a warning with
-  the reading), Completed or Complete = true / 100 → done with `completedAt` from Date Completed (local noon; missing →
-  import time and a warning), "Waiting on someone else" → waiting, Deferred → someday, else next. Every task goes into one
-  project named after the file (an active project of that name is reused). Each task has
-  `importId = "outlook-csv:<file name>:<hash of title|start|due|status>"` and `ext = {system: "outlook-csv", id: "<file
-  name>:<hash>"}`, so re-importing the file skips unchanged rows ("already imported") and imports changed rows as new tasks.
-  Caps: 20 MB, 50,000 rows. Preview, Undo import and the journal are io-extra's.
-- **Dropbox (225).** Layout: `/<app folder>/Trellis Sync/trellis-sync-<device>.json` (unchanged) and
-  `/<app folder>/Trellis Sync/attachments/<attachment id>` (ids must match `[A-Za-z0-9_-]{1,128}`). The provider's sync is
-  `W13CM.dbxSync` (GX.DropboxTransport through a fetch that waits out 429 Retry-After, at most 60 s, twice; a 409 on a write
-  creates the folder and retries once; a 401 refreshes the token once, then "Dropbox sign-in expired or was revoked;
-  reconnect"). After the device files: this device's large files (`local: "idb"`) without `dbx` are uploaded (sealed `TRB1`
-  with sync encryption on, through `W10D.blobBody`; over 150 MB in an upload session of 8 MB parts) and the record gets
-  `blob: <sha256 of the uploaded body>`, `blobEnc` when sealed, `dbx: 1`; files in attachments/ that no task, project or
-  page names and that are over a day old are deleted. Another device downloads a file the first time its task opens
-  (checked and opened with `W10D.blobFile`, kept in IndexedDB; attSrc then serves it). A missing file is an error on that
-  attachment, never on the sync. Test connection: `POST /2/users/get_current_account` on the API host and a download of
-  `Trellis Sync/.trellis-ping` on the content host (409 not_found = reachable), shown separately. First run: after the PKCE
-  redirect, `syncNow("dropbox")`; on success the sync meta gets `provider: "dropbox", auto: true`; on failure the previous
-  provider stays. Disconnect (Sign out) clears the device's tokens and leaves the Dropbox files. Tokens stay in device meta
-  `gxDropbox`. `GXUI.dbxDeps()` hands the lazy module the fetch / auth / account.
-- **Offline transcription (29).** Settings → AI → Voice capture → "Transcribe with: On this device (offline)":
-  `lpSet("sttProvider", "local")`, `lpSet("sttLocalModel", "tiny" | "base")`, `lpSet("sttModelSource", url)` (else the sync
-  server's `/v1/models`), `lpGet("sttLocalReady")` = the downloaded model. Nothing is fetched before Download. Download
-  reads `<source>/manifest.json` = `{runtime: {url, sha256}, files?: [{name, url, sha256}], models: {tiny|base: {url,
-  sha256, bytes?}}}`, checks every file's SHA-256 (a mismatch refuses the download and keeps nothing) and stores them in the
-  Cache API store `trellis-stt-v1`. Engine protocol (the runtime is a Web Worker made from its verified bytes):
-  `{type: "init", model: ArrayBuffer, files: {name: ArrayBuffer}}` → `{type: "ready"}` | `{type: "error", message}`;
-  `{type: "run", id, pcm: Float32Array (16 kHz mono), lang}` → `{type: "text", id, text}` | `{type: "error", id, message}`.
-  A real model: a WebAssembly build of a recogniser (for example whisper.cpp) wrapped in a worker that speaks this protocol,
-  served with its model files and the manifest. Transcribing makes no request. With no AI provider Ramble gets an offline
-  mic button (`#w13cMic`) and "Find tasks" uses the quick-add rules (`W13CM.splitSpoken`), unless the AI provider's base URL
-  is on this computer (localhost / 127.x / [::1]). `AFA.transcribe` / `AFA.status().stt` / `AFA.askJSON` (Ramble's step)
-  follow the setting (js/wave10-ai.js). Remove model empties the store.
-
-## Round 10 clean-room wave A (core.js fmtDateCal, js/tasks/interact.js W13A, js/tasks/inline-rename.js W13AX; prefix w13a, strings w13a.*)
-- **Undo notices** (Settings → Keyboard → "Offer Undo after each change"): per device, `lpGet("undoToasts") === false` is off
-  (unset is on; never in `S.settings`). Off: `toast(msg, undo)` still runs `UNDO_WRAP` and sets `S.lastUndo`, so Ctrl/Cmd+Z, `z`
-  and the Undo history work as before, but draws nothing; `toast(msg, undo, true)` (keep) draws the text without the button.
-  Toasts without an undo are unchanged.
-- **Calendar system** (Settings → General, beside Date format): `S.settings.calendarSystem`, an Intl calendar id (`persian`,
-  `islamic-umalqura`, `islamic-civil`, `hebrew`, `buddhist`, `japanese`, `indian`, `chinese`; unset or `gregory` = Gregorian).
-  Synced, settings group **appearance** (lib/sync-merge.js SYNC_KEYS / SYNC_GROUPS); older clients ignore it. Only systems the
-  browser's `Intl.DateTimeFormat` accepts are offered. Display only: `fmtDateCal(ymd, intlOptions?)` (core.js) formats the
-  non-relative branch of `fmtDate` / `fmtWhen` and the calendar's headers (`calLong`, month title = the calendar's months the
-  Gregorian month spans); with Date format dmy / mdy / dmon the preset uses that calendar's day, month and year; `iso` stays
-  Gregorian. Today / Tomorrow / weekday names win as before. Stored dates, typed dates, pickers, CSV / JSON / iCalendar /
-  Markdown exports stay ISO Gregorian.
-- **Installed font** (Settings → Appearance → Font family → "Installed font…"): per device `afaFont: "custom"` +
-  `afaFontName` (letters, digits, space, `-`, `_`, ≤ 100 characters, quoted in CSS, the theme font behind it). With
-  `window.queryLocalFonts` (or a desktop `TrellisPlatform.fontsList`, when present) the family names are listed after the user
-  picks the choice; otherwise the Font name field alone. The list stays in memory on the page only.
-- **Rename in the row**: task menu "Rename" (one task) and, per device `lpGet("f2Mode")` = `"row"` (default in the Mindwtr look) or
-  `"ed"` (default otherwise: the editor's title, as before), the Rename key (F2). `input.w13a-rename` replaces `.row-title`;
-  Enter / blur save the trimmed title through `updateTask` (empty keeps the old one; no quick-add parsing), Esc cancels. Rows
-  without `.row-title` (board cards, table cells) open the editor's title instead.
-- **Shift+Enter** (every preset; Vim `e`, Emacs Ctrl+E): `openTaskEdit(id)` (ui-detail.js) opens the drawer with the notes as
-  an editor (whatever "Notes open in" says; Rich text stays Rich text) and the caret at the end of the title. The ? sheet lists it.
-- **Task menu** gains Copy notes (only when the notes are not blank; the notes exactly as stored) and Copy details
-  (`taskDetailsText`, the drawer's text).
-API: `W13A = {load(), f2Row(), rename(id), font()}` (startup stub); `W13AX = {rename, font, fill, families()}` (js/tasks/inline-rename.js,
-loaded on first use). Tests: test/w13-tasks.smoke.js (W13A-xx), test/w13-dates.test.js (W13D-xx).
-
-## Round 10 follow-up hooks (js/tasks/drawer.js linkAdd / attA / attOpen / ACT "att-open"; core.js calLong; server/src/email-in.js)
-- **Editor links (N1).** `#d-linkurl` Enter → `linkAdd(t, text)`: `[Title](url)` and `Title | url` store `{id, title, url}` as typed;
-  a bare http(s) address stores `title: url` and, unless `lpGet("lookupTitles") === false` (then no request and no module load),
-  asks `W13C.lookupLabel(url)`; the answer replaces that link's title only while it still equals the address. Other text keeps the
-  old shape (title = the address without its scheme, 80 characters). New links carry an `id` (lib/crdt-fields.js "id" array).
-- **Safe links (N8).** Drawer links render an `href` only when `W13D.safeHref` accepts it (scheme-less text gets `https://`;
-  `host:port` counts as scheme-less); rtc-safe.js `safeUrl` (TrellisSafe.url) also refuses what `W13D.safeHref` refuses, so every
-  `safeUrl` caller follows it. Rendered notes: `data:` image / audio / video / PDF links become `href="#" data-act="att-open"
-  data-src=…`; other refused links lose their `href`. Attachments: `attA(a, src)` = `<a data-act="att-open" data-v=id>` with a
-  real `href` only for a non-`data:` source of a viewable type; `attOpen(src, name, type)` turns a `data:` source into a `blob:`
-  copy (revoked after 60 s), opens viewable types (`ATT_VIEW`: PNG, JPEG, GIF, WebP, AVIF, BMP, PDF, audio, video, text/plain;
-  for `data:` the URL's own type counts) in a new tab without an opener, and downloads everything else under the file's name.
-  Used by the task drawer, the project dialog (js/mindwtr-gaps.js) and the PDF fallbacks (js/views-extra.js).
-- **Calendar system (A35).** `calLong(ymd, intlOptions)` (core.js; was ui-calendar.js) = `fmtDateCal(ymd, o)` or the Gregorian
-  `toLocaleDateString(undefined, o)`; used by the calendar headers, Today / Upcoming / Forecast subtitles, My Day's subtitle,
-  "Created" in the editor and the weekly review's "Since". `fmtExact` (hover titles) uses `fmtDateCal` (with a Date format: the
-  Gregorian weekday + the preset on that calendar's numbers; ISO stays Gregorian). Group by completion: months of that calendar
-  (key from the month's first day). Gregorian output unchanged.
-- **Dropbox files of another device (225).** js/wave7-data.js leaves `dbx` files out of its "Large files" note and its link text
-  says the file is in Dropbox (`w13c.dbxAway`); js/wave13-cal-more.js dbxDrawer shows that line when the file is neither here nor
-  downloading; js/wave10-data.js `blobHandles` excludes `dbx` files and never fetches them from the sync server.
-- **Mail charsets (G1).** `parseRaw(raw)` takes the message as a Buffer (bytes kept: the IMAP watcher and `message/rfc822`
-  webhook bodies pass it so) or a string (taken as UTF-8 text). `decodeText(bytes, charset)` = TextDecoder(charset); none, US-ASCII
-  or an unknown label → UTF-8 if valid, else windows-1252. `decodeBody(body, transferEncoding, charset)` undoes base64 /
-  quoted-printable first. `decodeWords(header)` decodes RFC 2047 words by charset, joins adjacent words (whitespace between them
-  dropped, also across folds; same-charset words decoded together) and reads the bytes between them like an unknown charset.
-- Tests: `app/test/w13-hooks.smoke.js` (W13H-01…05), `server/test/w13-mail-charset.test.js` (W13G-00…06). Strings: `w13c.dbxAway`.
-
-## Wave 13 E: calendar Starts toggle, review contexts, Dropbox revoke, sync-move check, safe links (js/wave13-e.js W13E; prefix w13e, strings w13e.*)
-Clean-room build from the behaviour spec (no Mindwtr code read). js/wave13-e.js loads on first use: js/core/ui-base.js keeps `W13E`
-(null until loaded), `lzJS(name)` (the loader W13B now shares), `w13e(fn, …)` (→ Promise of `W13E[fn](…)`) and `w13eh(fn, …)`
-(its HTML, or "" and one redraw when it arrives). API: `W13E = {ctxStep(), ctxGroups(), moveGuard(to), missingFor(to), W}`.
-- **Calendar "Starts" (E1, G2).** A chip beside "Completed" (`data-act="tc-starts"`, `aria-pressed`). Per device:
-  `lpGet("calStarts") === false` is off (unset is on; never synced). Off: `calItems` pushes no date-only `start` items (also not
-  for future repeats), so month, week, day, agenda (schedule) and the year view show due dates, planned days, timed blocks (a
-  timed start stays a block) and calendar feeds only; a task whose start and due share a day shows once, for its due.
-- **Contexts step (E2, G3).** `S.settings.reviewContexts` (bool, unset = off), synced: lib/sync-merge.js SYNC_KEYS and the
-  optional **gtd** group (so it travels only between devices with that group on; older clients ignore it). Switch: Settings →
-  Focus (beside "Include the Focus step in Daily Review") and the review overview (`review-home`). On: `STEPS.weekly` (ui-flows.js)
-  inserts step id `contexts` after `waiting` and before `projects` (texts `i7.rv.weekly.contexts.*`; skipped, like other empty
-  steps, when no open next action has a context). Off: the step list is the old array itself. Body `W13E.ctxStep()`: contexts in
-  the Contexts page order (`allContexts()`), each with its open next actions (`status: "next"`, exact context); a context with
-  none is listed (collapsed, 0) only when it is in `S.settings.contexts` and not one of core.js's six seeded defaults. Rows are
-  `rowHTML` (complete, open, ⋯ menu) plus Move to… (`c:<context>` replaces the task's contexts, `p:<project id>` files it into
-  an active project), Someday and Trash (`ACT.w13e`, `data-op`). "Looks good" collapses a context until the review restarts
-  (memory only, keyed by `reviewState.weekly.started`).
-- **Dropbox sign-out revokes (E3, G5).** `ACT["gx-signout"]` (js/integrations-extra.js) clears the device's tokens first (as
-  before), then for `gxDropbox` calls `W13C.call("dbxRevoke", oldAccount, fetch)` (js/wave13-cal-more.js): `POST
-  <apiBase>/2/auth/token/revoke` with `Authorization: Bearer <access token>` and no body. An access token that is missing or
-  expires within 60 s, or a 401 answer, is refreshed once with the refresh token (`GX.refreshToken`; the new token is not
-  stored) and the revoke repeated. Any failure (offline, error, refused refresh) shows a notice ("Signed out here. Dropbox could
-  not be reached to revoke access; …"). Files in Dropbox are never touched.
-- **Files that can't follow a sync move (E4, G6).** `syncMove(to, go, no)` (js/core/ui-base.js) wraps every destination change:
-  Settings → Sync "Sync with" (`px-sync-provider`, `to = {provider}`), the sync server address (`w5d-srv` url, `to = {server}`,
-  only when an address was set and it changes) and the apps' provider picker and folder picker (js/platform/platform.js `pf-provider`,
-  `folder-pick` with `to = {provider: "folder:<old path>"}`). Without any `local: "idb"` attachment it runs `go()` at once; otherwise
-  `W13E.moveGuard(to)` lists the task / project attachments with `local: "idb"`, not yet `missing`, whose bytes are not in this
-  device's IndexedDB (`W7D.files`) and that the new destination does not hold (Dropbox holds `dbx` files; a server provider holds
-  `blob` files that are not `dbx`; a new server address, a folder, WebDAV, OneDrive and Drive hold none). None → `go()` with no
-  dialog. Else a dialog (task or project name · file name) with Cancel and "Continue without these files": Continue writes
-  `missing: "sync-move", missingAt: <ms>` on those attachment records (kept otherwise as they were) and runs `go()`; Cancel
-  (or Esc / closing the dialog) runs `no()` and leaves the old destination. Nothing is deleted, here or anywhere. The drawer
-  (`DRAWER_SECTIONS`, ui-base.js) shows "<name>: File missing — it was not available when sync moved" for each such record.
-  Older clients keep and sync the two fields and ignore them. Page attachments are not checked.
-- **Safe links (E5, N8 follow-up).** `linkHref(u)` (ui-base.js) = scheme-less text gets `https://`, then `W13D.safeHref`; used
-  by the drawer links (ui-detail.js), people links (ui-flows.js `p.link`) and Plane module links (ui-plane.js): a refused link
-  renders without `href`. The Files page Download (js/objects/files.js) is a button (`fo-dl`): a `data:` source becomes a `blob:` copy
-  (revoked after 60 s) downloaded under the file's name; no `data:` href is put in the page.
-- Start-up weight: the module, the dialog and the step body load on first use; the start-up stubs and 12 strings are paid back
-  by moving js/core/store.js's header comment to "Module notes kept out of start-up files" below.
-Tests: test/w13-wave-e.smoke.js (W13E-00…06; the Dropbox fake answers `/2/auth/token/revoke`, like test/w13-cal.smoke.js now).
+## 7. Security model and test ids
+
+The threat model, assets, trust boundaries and residual risks are in [docs/SECURITY-MODEL.md](../docs/SECURITY-MODEL.md):
+section 4 (mitigations in the server, the app, data safety and the app lock: feature [security](#feature-security)),
+section 5 (end-to-end sync encryption: [sync](#feature-sync); 5a device identity and the signed roster, 5b end-to-end
+encrypted spaces, 5c direct sync between devices: [spaces](#feature-spaces)), section 6 (the plug-in sandbox:
+[integrations](#feature-integrations)) and section 7 (known residual risks, by red-team round and build wave).
+
+### Test-id index
+
+Id prefixes the chapters above name, with their suite and the chapter that names them (generated once from this file; `node scripts/run-tests.js --match=<suite>` runs one suite).
+
+| Prefix | Suite | Chapter |
+|---|---|---|
+| BWS | `server/test/bw-sources.test.js` | [taskwarrior](#feature-taskwarrior) |
+| CC | `test/crdt-converge.test.js` | [spaces](#feature-spaces) |
+| CF | `test/crdt-fields.test.js` | [sync](#feature-sync), [whiteboard](#feature-whiteboard) |
+| CS | `test/crdt-sync.smoke.js` | [sync](#feature-sync) |
+| CV | `server/test/convert.test.js` | [notes](#feature-notes) |
+| DC | `test/sync-delta-client.test.js` | [sync](#feature-sync) |
+| DE | `test/sync-delta-enc.test.js` | [sync](#feature-sync) |
+| DH | `server/test/delta-haves.test.js` | [spaces](#feature-spaces) |
+| DL | `test/sync-delta.test.js` | [sync](#feature-sync) |
+| DS | `server/test/delta.test.js` | [sync](#feature-sync) |
+| DXH | `test/docs-history.smoke.js` | [notes](#feature-notes) |
+| DXO | `test/docs-org.smoke.js` | [notes](#feature-notes) |
+| E2E | `test/spaces-e2e.test.js` | [spaces](#feature-spaces) |
+| E4 | `test/envelope4.test.js` | [spaces](#feature-spaces) |
+| EDG | `test/edgeless-sync.smoke.js` | [whiteboard](#feature-whiteboard) |
+| EDG | `test/edgeless.smoke.js` | [whiteboard](#feature-whiteboard) |
+| EG | `test/edgeless-geom.test.js` | [whiteboard](#feature-whiteboard) |
+| ELV | `test/edgeless-live.smoke.js` | [spaces](#feature-spaces) |
+| EM | `test/edgeless-merge.test.js` | [whiteboard](#feature-whiteboard) |
+| EM | `test/edgeless-model.test.js` | [whiteboard](#feature-whiteboard) |
+| FO | `test/files.smoke.js` | [objects](#feature-objects) |
+| FOU | `test/fileobj.test.js` | [objects](#feature-objects) |
+| GC | `test/p2p-gc.test.js` | [spaces](#feature-spaces) |
+| ID | `test/identity.test.js` | [spaces](#feature-spaces) |
+| IX | `test/i18n-extra.test.js` | [i18n](#feature-i18n) |
+| LE | `test/live-edit.smoke.js` | [spaces](#feature-spaces) |
+| LIVE | `test/live.smoke.js` | [spaces](#feature-spaces) |
+| LK | `test/applock.smoke.js` | [security](#feature-security) |
+| LKU | `test/applock.test.js` | [security](#feature-security) |
+| LV | `server/test/live.test.js` | [spaces](#feature-spaces) |
+| OBJ | `test/objects.smoke.js` | [objects](#feature-objects) |
+| ODF | `test/odf-sanitiser.test.js` | [notes](#feature-notes) |
+| ODF | `test/odf.test.js` | [notes](#feature-notes) |
+| OMC | `test/crdt-fields.test.js` | [objects](#feature-objects) |
+| OMU | `test/objmodel.test.js` | [objects](#feature-objects) |
+| OOX | `test/ooxml.test.js` | [notes](#feature-notes) |
+| P2C | `test/p2p-converge.test.js` | [spaces](#feature-spaces) |
+| P2P | `test/p2p.smoke.js` | [spaces](#feature-spaces) |
+| P2PS | `test/p2p-signal.smoke.js` | [spaces](#feature-spaces) |
+| PLA | `test/plane-a.smoke.js` | [plane](#feature-plane) |
+| PLB | `test/plane-b.smoke.js` | [plane](#feature-plane) |
+| PP | `test/peer-proto.test.js` | [spaces](#feature-spaces) |
+| PR | `test/peer-rtc.test.js` | [spaces](#feature-spaces) |
+| PRS | `server/test/prsync.test.js` | [notes](#feature-notes) |
+| PUB | `server/test/publish.test.js` | [notes](#feature-notes) |
+| R12F | `test/r12.smoke.js` | [io](#feature-io) |
+| R12H | `server/test/redteam-r12.test.js` | [io](#feature-io) |
+| R14 | `test/r14.test.js` | [spaces](#feature-spaces) |
+| R14S | `server/test/redteam-r14.test.js` | [spaces](#feature-spaces) |
+| R15 | `test/r15.smoke.js` | [spaces](#feature-spaces) |
+| R15 | `test/r15.test.js` | [spaces](#feature-spaces) |
+| R15S | `test/r15.smoke.js` | [spaces](#feature-spaces) |
+| R16 | `test/r16.test.js` | [spaces](#feature-spaces) |
+| R16S | `server/test/redteam-r16.test.js` | [spaces](#feature-spaces) |
+| R16S | `test/r16.smoke.js` | [spaces](#feature-spaces) |
+| R2A | `test/r2-anytype.smoke.js` | [notes](#feature-notes) |
+| R2F | `test/r2-affine.smoke.js` | [notes](#feature-notes) |
+| R2P | `test/r2-plane.smoke.js` | [notes](#feature-notes) |
+| RDV | `test/p2p-rdv.test.js` | [spaces](#feature-spaces) |
+| RO | `test/roster.test.js` | [spaces](#feature-spaces) |
+| SA | `server/test/space-authz.test.js` | [spaces](#feature-spaces) |
+| SC | `test/sync-channels.test.js` | [spaces](#feature-spaces) |
+| SE | `server/test/spaces-enforce.test.js` | [spaces](#feature-spaces) |
+| SE2 | `server/test/spaces-e2e.test.js` | [spaces](#feature-spaces) |
+| SG | `server/test/signal.test.js` | [spaces](#feature-spaces) |
+| SM | `server/test/spaces-members.test.js` | [spaces](#feature-spaces) |
+| SM | `test/sync-merge.test.js` | [sync](#feature-sync) |
+| SP | `server/test/spaces.test.js` | [spaces](#feature-spaces) |
+| SPE | `test/spaces-e2e.smoke.js` | [spaces](#feature-spaces) |
+| SPS | `test/spaces.smoke.js` | [spaces](#feature-spaces) |
+| ST | `test/seq-text.test.js` | [spaces](#feature-spaces) |
+| TW2 | `test/taskwarrior-r2.test.js` | [taskwarrior](#feature-taskwarrior) |
+| TW2S | `test/taskwarrior-r2.smoke.js` | [taskwarrior](#feature-taskwarrior) |
+| TW3 | `test/taskwarrior-r3.test.js` | [taskwarrior](#feature-taskwarrior) |
+| TW3H | `server/test/tw-r3.test.js` | [taskwarrior](#feature-taskwarrior) |
+| TW3S | `test/taskwarrior-r3.smoke.js` | [taskwarrior](#feature-taskwarrior) |
+| TW4S | `test/taskwarrior-r4.smoke.js` | [taskwarrior](#feature-taskwarrior) |
+| UDA | `test/uda.test.js` | [taskwarrior](#feature-taskwarrior) |
+| W10D | `test/wave10-data.smoke.js` | [sync](#feature-sync) |
+| W11N | `test/wave11-notes.smoke.js` | [notes](#feature-notes) |
+| W11P | `test/perf-w11p.smoke.js` | [core](#feature-core) |
+| W11S | `test/wave11-search.smoke.js` | [notes](#feature-notes) |
+| W12N | `test/wave12-notes.smoke.js` | [notes](#feature-notes) |
+| W12N | `test/wave12-notes.test.js` | [notes](#feature-notes) |
+| W13A | `test/w13-tasks.smoke.js` | [tasks](#feature-tasks) |
+| W13B | `test/w13-org.smoke.js` | [projects](#feature-projects) |
+| W13C | `test/w13-cal.smoke.js` | [calendar](#feature-calendar) |
+| W13D | `test/w13-dates.test.js` | [tasks](#feature-tasks) |
+| W13E | `test/w13-wave-e.smoke.js` | [review](#feature-review) |
+| W13I | `test/w13-ics.test.js` | [calendar](#feature-calendar) |
+| W13M | `test/w13-import.test.js` | [calendar](#feature-calendar) |
+| WS | `test/workspaces-scope.smoke.js` | [projects](#feature-projects) |
+| XO | `test/office-export.smoke.js` | [notes](#feature-notes) |
+| ZK | `test/zettel.smoke.js` | [notes](#feature-notes) |

@@ -700,6 +700,19 @@ Names that already say what they are stay: `UX`, `OrgX`, `RTC`, `TWA` / `TWU` / 
 
 ## 5. Step 4: CONTRACT.md by feature
 
+**Status: done.** `app/CONTRACT.md` now follows the outline below: overview, code layout, data model, Store contract,
+extension points, one chapter per folder (each with an "At a glance" list, one entry per file, printed by
+`node scripts/contract-check.js --glance <area>`, then the old contract text moved to the feature that owns it, each run
+marked with the old section it came from), and the security pointers with a test-id index. The old file is
+`docs/archive/CONTRACT-ROUNDS.md`, verbatim below a table that maps each old heading to its new place.
+`scripts/contract-check.js` (app/test/contract.test.js) checks that every backticked name, data-block field, storage key,
+ACT name and server route of the old file is still in the contract (3,071 of 3,071; 16 pre-restructure script names are
+counted apart), that every js/ and lib/ path in the contracts and docs/ exists, and that every script is named in its
+chapter. CODEMAP.md links each area to its chapter. Stale pre-move paths were fixed in the docs and in code comments; the
+start-up weight went down (sync-delta.js's 4.5 KB header moved to the contract, like the earlier module notes). Round
+names in code comments ("CONTRACT.md \"Wave 13 E\"") still resolve: each moved run names its old section. The text below
+is the plan as written.
+
 `app/CONTRACT.md` (3,089 lines) is ordered by build round ("Wave 5 (js/wave5-big.js)" … "Wave 13 E"). Step 4
 rewrites it in the folder order. It is documentation only: no code changes.
 

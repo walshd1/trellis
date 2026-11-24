@@ -376,7 +376,7 @@ function render(r) {
   for (const a of areasCfg.areas.concat(un.length ? [{ id: "unassigned", folder: "", title: "Not yet in scripts/codemap-areas.json" }] : [])) {
     const fs_ = all.filter(i => (i.area || "unassigned") === a.id).sort((x, y) => r.rank(x.file) - r.rank(y.file));
     o.push(`<a id="area-${a.id}"></a>`, `## ${a.id}: ${a.title}`, "");
-    if (a.folder) o.push(`Folder: \`app/${a.folder}\`.`, "");
+    if (a.folder) o.push(`Folder: \`app/${a.folder}\`. Contract: [CONTRACT.md, ${a.id}](../app/CONTRACT.md#feature-${a.id}).`, "");
     o.push("| File | Lines | Loads | Planned | Purpose |", "|---|---:|---|---|---|");
     for (const i of fs_) o.push(`| [\`${i.file}\`](#${anchor(i.file)}) | ${i.lines} | ${loadText(i.load)} | ${i.split ? "split (step 3)" : i.to && i.to !== i.file ? code(i.to) : "stays"} | ${i.purpose} |`);
     o.push("");

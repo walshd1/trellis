@@ -34,7 +34,7 @@ The layout plan these areas come from: [RESTRUCTURE-PLAN.md](RESTRUCTURE-PLAN.md
 <a id="area-core"></a>
 ## core: Domain rules, state, Store, storage seam, render loop and registries, shell and boot
 
-Folder: `app/js/core`.
+Folder: `app/js/core`. Contract: [CONTRACT.md, core](../app/CONTRACT.md#feature-core).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -223,7 +223,7 @@ Render passes (one scan of S.tasks per pass), windowed long lists, boards and ta
 <a id="area-sync"></a>
 ## sync: Sync runtime and providers, delta sync, CRDT clocks, live push and upload, encryption, sync server API
 
-Folder: `app/js/sync`.
+Folder: `app/js/sync`. Contract: [CONTRACT.md, sync](../app/CONTRACT.md#feature-sync).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -443,7 +443,7 @@ Before sync moves to another destination
 <a id="area-tasks"></a>
 ## tasks: Task rows, drawer, quick add and capture, subtasks, reminders, dates, attachments, time tracking, templates
 
-Folder: `app/js/tasks`.
+Folder: `app/js/tasks`. Contract: [CONTRACT.md, tasks](../app/CONTRACT.md#feature-tasks).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -1069,7 +1069,7 @@ Template gallery data of js/tasks/template-gallery-categories.js §3 (FULL-TODOI
 <a id="area-projects"></a>
 ## projects: Projects, areas, sections, tags, perspectives, workspaces, project database views
 
-Folder: `app/js/projects`.
+Folder: `app/js/projects`. Contract: [CONTRACT.md, projects](../app/CONTRACT.md#feature-projects).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -1332,7 +1332,7 @@ Wave 13 B (clean-room build from scratchpad SPEC section 2)
 <a id="area-views"></a>
 ## views: Lists and boards over many tasks: Focus, Today / Upcoming boards, planner, filters, reports, history, quick open
 
-Folder: `app/js/views`.
+Folder: `app/js/views`. Contract: [CONTRACT.md, views](../app/CONTRACT.md#feature-views).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -1457,7 +1457,7 @@ Command palette: ↑ ↓ / Enter reach the Pages group; Quick Open lists pages (
 <a id="area-calendar"></a>
 ## calendar: Calendar surface, holidays, lunar dates, external calendars, subscriptions, two-way sync
 
-Folder: `app/js/calendar`.
+Folder: `app/js/calendar`. Contract: [CONTRACT.md, calendar](../app/CONTRACT.md#feature-calendar).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -1594,7 +1594,7 @@ Trellis calendar feeds
 <a id="area-review"></a>
 ## review: GTD flows: Clarify, Weekly / Daily Review, Mind Sweep, next-action prompts (and the Settings modal frame in flows.js)
 
-Folder: `app/js/review`.
+Folder: `app/js/review`. Contract: [CONTRACT.md, review](../app/CONTRACT.md#feature-review).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -1653,7 +1653,7 @@ Weekly review: the optional Contexts step (ContextsStep, merged into W13E; strin
 <a id="area-notes"></a>
 ## notes: Block editor, document pages, slip box (Zettelkasten), search, citations, docs features, office export
 
-Folder: `app/js/notes`.
+Folder: `app/js/notes`. Contract: [CONTRACT.md, notes](../app/CONTRACT.md#feature-notes).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -2020,7 +2020,7 @@ Docs: More → Export as PNG, the page drawn on a canvas at 2× (prefix dxr).
 <a id="area-whiteboard"></a>
 ## whiteboard: Edgeless whiteboards
 
-Folder: `app/js/whiteboard`.
+Folder: `app/js/whiteboard`. Contract: [CONTRACT.md, whiteboard](../app/CONTRACT.md#feature-whiteboard).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -2157,7 +2157,7 @@ Whiteboard quick connect
 <a id="area-objects"></a>
 ## objects: Object model: types, properties, objects, files as objects, object views and graph
 
-Folder: `app/js/objects`.
+Folder: `app/js/objects`. Contract: [CONTRACT.md, objects](../app/CONTRACT.md#feature-objects).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -2252,7 +2252,7 @@ Plug-in attributes (Taskwarrior audit row 19
 <a id="area-integrations"></a>
 ## integrations: Issue sources, connectors, plug-ins, automation, Obsidian vault, Microsoft and Google services
 
-Folder: `app/js/integrations`.
+Folder: `app/js/integrations`. Contract: [CONTRACT.md, integrations](../app/CONTRACT.md#feature-integrations).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -2456,7 +2456,7 @@ Issue trackers from Bugwarrior's documented service list (Taskwarrior audit row 
 <a id="area-io"></a>
 ## io: Import, export, PDF, backups and recovery snapshots
 
-Folder: `app/js/io`.
+Folder: `app/js/io`. Contract: [CONTRACT.md, io](../app/CONTRACT.md#feature-io).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -2600,7 +2600,7 @@ Microsoft To Do from a classic Outlook Tasks CSV export (lazy
 <a id="area-ai"></a>
 ## ai: AI writer, copilot, chat, dictation, voice capture and transcription
 
-Folder: `app/js/ai`.
+Folder: `app/js/ai`. Contract: [CONTRACT.md, ai](../app/CONTRACT.md#feature-ai).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -2696,7 +2696,7 @@ Offline transcription for Ramble with js/ai/stt-local.js
 <a id="area-security"></a>
 ## security: Sanitiser, secret vault and redaction, red-team hardening, app lock
 
-Folder: `app/js/security`.
+Folder: `app/js/security`. Contract: [CONTRACT.md, security](../app/CONTRACT.md#feature-security).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -2766,7 +2766,7 @@ Trellis app lock, pure part (CONTRACT.md "App lock"
 <a id="area-platform"></a>
 ## platform: Native and PWA glue: platform layer, native shells, Web Push service-worker side
 
-Folder: `app/js/platform`.
+Folder: `app/js/platform`. Contract: [CONTRACT.md, platform](../app/CONTRACT.md#feature-platform).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -2816,7 +2816,7 @@ Trellis platform glue
 <a id="area-i18n"></a>
 ## i18n: Message catalogue and interface languages
 
-Folder: `app/js/i18n`.
+Folder: `app/js/i18n`. Contract: [CONTRACT.md, i18n](../app/CONTRACT.md#feature-i18n).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -2856,7 +2856,7 @@ Leftover strings in the UI language
 <a id="area-settings"></a>
 ## settings: Settings search, appearance and look-and-feel presets, list themes, density, keyboard presets and rebinding, quick tour
 
-Folder: `app/js/settings`.
+Folder: `app/js/settings`. Contract: [CONTRACT.md, settings](../app/CONTRACT.md#feature-settings).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -2976,7 +2976,7 @@ Trellis look-and-feel modes
 <a id="area-taskwarrior"></a>
 ## taskwarrior: Taskwarrior parity: urgency, undo journal, properties, contexts, hooks, colours, reports, timers
 
-Folder: `app/js/taskwarrior`.
+Folder: `app/js/taskwarrior`. Contract: [CONTRACT.md, taskwarrior](../app/CONTRACT.md#feature-taskwarrior).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -3144,7 +3144,7 @@ Taskwarrior round-2 follow-up, pages (loaded on first use by js/taskwarrior/virt
 <a id="area-plane"></a>
 ## plane: Plane parity: workflow states, cycles, modules, work items, types, analytics, Plane importers
 
-Folder: `app/js/plane`.
+Folder: `app/js/plane`. Contract: [CONTRACT.md, plane](../app/CONTRACT.md#feature-plane).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
@@ -3242,7 +3242,7 @@ Plane Home widgets: quick links, dashboards bound to a filter or project, latest
 <a id="area-spaces"></a>
 ## spaces: Shared spaces, live channel and co-editing, device identity, direct peer-to-peer sync
 
-Folder: `app/js/spaces`.
+Folder: `app/js/spaces`. Contract: [CONTRACT.md, spaces](../app/CONTRACT.md#feature-spaces).
 
 | File | Lines | Loads | Planned | Purpose |
 |---|---:|---|---|---|
