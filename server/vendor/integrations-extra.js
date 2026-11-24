@@ -227,7 +227,7 @@ const GX = (() => {
     return id;
   }
   /** names: {plans: {id: title}, buckets: {id: name}}; me: the signed-in user's id (ref.mine: assigned to me). The plan and
-   *  bucket ids and names ride on ref, so imported tasks can show them (js/wave9-data.js, MS To Do 48). */
+   *  bucket ids and names ride on ref, so imported tasks can show them (js/integrations/microsoft-planner.js, MS To Do 48). */
   function normalizePlanner(list, names = {}, me = "") {
     const pl = names.plans || {}, bk = names.buckets || {};
     return (Array.isArray(list) ? list : []).filter(t => t && t.id).map(t => {
@@ -352,7 +352,7 @@ const GX = (() => {
       async close(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json", "If-Match": item.ref.etag || "*" }, bearer(tok)), body: JSON.stringify({ percentComplete: 100 }) })); },
       async reopen(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json", "If-Match": item.ref.etag || "*" }, bearer(tok)), body: JSON.stringify({ percentComplete: 0 }) })); },
       // Planner (MS To Do 48): title, due-date and priority edits are written back (If-Match ETag). With a default plan
-      // (and bucket) picked for the source (src.planId / src.bucketId, Settings → Integrations, js/wave6-data.js) the sync
+      // (and bucket) picked for the source (src.planId / src.bucketId, Settings → Integrations, js/integrations/planner-plan-bucket.js) the sync
       // is fully two-way: tasks created in the source's project are created in Planner, deleted ones are deleted there.
       push: "edit",
       pushFor: p => (p && p.planId ? true : "edit"),

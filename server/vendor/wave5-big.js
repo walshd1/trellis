@@ -37,7 +37,7 @@
 (function () {
   const W = globalThis.W5BUI; if (!W) return; // Node
   const { IT, META, directNet, everyTask, msgHTML, net, say, sbGuard } = W._h;
-  /* Gitea and Redmine issue sources: same contract as GitHub / GitLab in js/integrations-extra.js (GX.SOURCES). */
+  /* Gitea and Redmine issue sources: same contract as GitHub / GitLab in js/integrations/sources.js (GX.SOURCES). */
   if (typeof GX !== "undefined" && GX.SOURCES && GX.http) {
     const base = p => String(p.baseUrl || "").replace(/\/+$/, "");
     const gtH = tok => ({ Accept: "application/json", Authorization: "token " + tok });
@@ -69,7 +69,7 @@
   /* Worklog upload: tracked time per day (task.tsd, js/tasks/time-tracking.js) on tasks linked to an issue goes up once:
      GitHub / GitLab / Gitea as a comment, Redmine as a time entry. Sent amounts live on the task (task.wlSent {day: seconds}). */
   const srcList = () => META().get("gxSources", []) || [];
-  const WL_SYS = ["github", "gitlab", "gitea", "redmine", "jira"]; // w10i: Jira worklogs (GX.SOURCES.jira.timeEntry, js/wave10-int.js)
+  const WL_SYS = ["github", "gitlab", "gitea", "redmine", "jira"]; // w10i: Jira worklogs (GX.SOURCES.jira.timeEntry, js/integrations/tracker-sources.js)
   const srcFor = t => { const l = srcList(); return l.find(s => s.id === (t.ext && t.ext.source)) || l.find(s => GX.SOURCES[s.type] && GX.SOURCES[s.type].system === (t.ext && t.ext.system)); };
   const wlTasks = () => everyTask().filter(t => !t.deletedAt && t.ext && WL_SYS.includes(t.ext.system) && t.ext.ref && t.tsd && W5B.worklogDelta(t.tsd, t.wlSent).length);
   async function uploadWorklog(ids) {

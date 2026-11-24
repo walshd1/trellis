@@ -160,7 +160,7 @@ const { QuickAdd, Filter } = (() => {
     const m = /^(\d+)\s*([a-z]+)$/i.exec(s); if (!m) return null;
     const k = twUnit(m[2]); return k ? [[+m[1], k]] : null;
   };
-  const easterOf = y => { // anonymous Gregorian algorithm (a public calendar rule; js/org-extra.js uses the same one for holidays)
+  const easterOf = y => { // anonymous Gregorian algorithm (a public calendar rule; js/calendar/holiday-repeats.js uses the same one for holidays)
     const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
     const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
     return new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);

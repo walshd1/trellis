@@ -1,8 +1,8 @@
 /* Vendored from the Trellis app (lib/bw-sources.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
 // @ts-check
 /* Issue trackers from Bugwarrior's documented service list (Taskwarrior audit row 203), on the GX.SOURCES contract of
- * js/integrations-extra.js: fetch(p, o) → items, close / reopen(p, item, o) (status write-back when the source has
- * "Completing the task closes it there" on). Pure UMD module, no DOM: the app loads it on first use (js/wave12-ui.js),
+ * js/integrations/sources.js: fetch(p, o) → items, close / reopen(p, item, o) (status write-back when the source has
+ * "Completing the task closes it there" on). Pure UMD module, no DOM: the app loads it on first use (js/integrations/issue-providers.js),
  * the sync server vendors it (server/scripts/vendor.js → vendor/bw-sources.js) for its SSRF-safe runner
  * (server/src/integrations.js). Every request goes through GX.http with the fetch the caller passes in o.fetch (the app's
  * GXUI fetch, the server's safe fetch): nothing here opens a connection of its own.

@@ -330,7 +330,7 @@ const Engine = (() => {
     const done = Object.assign({}, t, { prevStatus: t.status, status: "done", completedAt: at.getTime(), focused: false, percent: 100, updatedAt: now.getTime() });
     if (t.recurrence && t.recurrence.paused) return { task: done, next: null, ended: false, paused: true }; // paused series: no successor
     if (!t.recurrence || typeof Recur === "undefined") return { task: done, next: null, ended: false };
-    // Repeat modes (js/wave9-data.js): "byDate" (Super Productivity) adds each instance on its date whether or not the
+    // Repeat modes (js/tasks/repeat-modes.js): "byDate" (Super Productivity) adds each instance on its date whether or not the
     // previous one is done, so completing adds nothing; "inPlace" (Vikunja) moves this same task's dates forward.
     if (t.recurrence.mode === "byDate") return { task: done, next: null, ended: false, byDate: true };
     const r = Recur.next(t, { now, completedAt: at });
