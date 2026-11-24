@@ -122,7 +122,9 @@ if (typeof module !== "undefined") module.exports = W5B;
   // applySnapshot (js/sync/sync.js): the sandbox applies nothing; an isolated workspace takes only its own part, written into it
   // (the merge base is dropped, as before); the shared workspaces leave the isolated ones' records alone. The part after the
   // apply runs in c.after, once js/projects/workspaces.js's normalisation ("snapshot:applied") is done, and only if it went through.
-  Hooks.on("snapshot:apply", c => {
+  // a throw here leaves applySnapshot with nothing applied (c.error), as when this was the outermost wrapper
+  Hooks.on("snapshot:apply", c => { try { return isoSnapshot(c); } catch (e) { c.error = e; return false; } });
+  function isoSnapshot(c) {
     const snap = c.snapshot;
     const iso = isIso(activeWs()) ? activeWs() : null; const own = isoIds(); const sp = sharedPrefsNow();
     if (W.sandbox) { c.result = { putTasks: [], delTasks: [], putProjects: [], delProjects: [], putPages: [], delPages: [], settings: {} }; return false; }
@@ -153,7 +155,8 @@ if (typeof module !== "undefined") module.exports = W5B;
     const before = sp ? pickPrefs(S.settings) : null;
     c.snapshot = Object.assign({}, snap, { tasks: filt(snap.tasks), projects: filt(snap.projects), pages: filt(snap.pages), settings: st }); c.base = undefined;
     c.after.push(x => { if (x.ok && sp && OWN.shared) { const vals = confOf(OWN.id).values || {}; PREF_KEYS.forEach(k => { if (J(S.settings[k]) !== J(before[k])) { OWN.shared[k] = clone(S.settings[k]); if (k in vals) S.settings[k] = clone(vals[k]); } }); } });
-  });
+
+  }
   // settings writes (js/core/store.js): re-enter the workspace's own settings when S.settings was replaced (interceptor, before
   // js/projects/workspaces.js normalises), and keep its own values after storage (listener, before js/notes/pages-store.js's migration)
   Store.intercept(op => { if (op.coll === "settings" && op.kind !== "replace") ensureOwnObj(); }, Store.PRIO.INTERCEPT - 1);

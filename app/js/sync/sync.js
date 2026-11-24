@@ -827,12 +827,12 @@ function defaultDeviceName() {
 /* The sync snapshot (js/core/store.js Store.snapshot({sync: true})): js/notes/pages-store.js writes pages edited in place first,
    js/projects/workspaces.js normalises and copies the settings, js/projects/workspace-isolation.js keeps an isolated workspace apart (snapshot hooks). */
 function syncLiveState() { return Store.snapshot({ sync: true }); }
-/* Hooks.ask("snapshot:apply", c = {snapshot, base, after, ok, result}) (false: return c.result; a listener may replace c.snapshot / c.base),
+/* Hooks.ask("snapshot:apply", c = {snapshot, base, after, ok, result}) (false: return c.result, or throw c.error; a listener may replace c.snapshot / c.base),
    the apply (its writes are "remote", js/core/store.js), "snapshot:applied" (skipped on a throw), then c.after fns, last pushed
    first, in a finally (c.ok: the apply went through). CONTRACT.md section 5. */
 function applySnapshot(snapshot, base) {
   const c = { snapshot, base, after: [], ok: false };
-  if (!Hooks.ask("snapshot:apply", c)) return c.result;
+  if (!Hooks.ask("snapshot:apply", c)) { if (c.error) throw c.error; return c.result; } // c.error: a guard that failed (thrown, as before)
   try { c.result = Store.withOrigin("remote", () => applySnapshotNow(c.snapshot, c.base)); Hooks.emit("snapshot:applied", c); c.ok = true; return c.result; }
   finally { for (let i = c.after.length - 1; i >= 0; i--) c.after[i](c); }
 }

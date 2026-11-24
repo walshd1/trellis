@@ -112,7 +112,8 @@ document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.sh
    or not (js/i18n/languages.js: the language follows the settings, then the shell is translated), then "render:end", also
    after a skipped render (CONTRACT.md section 5). */
 function render() {
-  if (Hooks.ask("render:guard")) renderNow();
+  const g = {}; // g.error: a guard that failed, thrown before "render:end" as before
+  if (Hooks.ask("render:guard", g)) renderNow(); else if (g.error) throw g.error;
   Hooks.emit("render:end");
 }
 function renderNow() {
@@ -460,7 +461,7 @@ function whereLabel(t) { return t.status === "inbox" ? "Inbox" : t.projectId && 
 
 /* ---------- body ---------- */
 function renderBody() {
-  if (!Hooks.ask("body:guard")) return; // before withoutRender's check, as js/projects/workspaces.js's guard was
+  const g = {}; if (!Hooks.ask("body:guard", g)) { if (g.error) throw g.error; return; } // g.error: a guard that failed; before withoutRender's check, as js/projects/workspaces.js's guard was
   if (renderOff || isLocked()) return; // withoutRender (js/core/render-perf.js's outer wrapper checks it too)
   bodyDeferred = false;
   const vb = $("#viewBody");

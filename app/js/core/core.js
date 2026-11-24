@@ -612,7 +612,7 @@ function keepOtherWorkspaces(name, incoming) { return typeof wsCarryOver === "fu
 /* -- toasts -- */
 const UNDO_WRAP = []; // fns(undo) → undo: wrap a toast's Undo action (js/taskwarrior/undo.js ties it to its journal entry)
 function toast(msg, undo, keep) { // Hooks.ask("toast:show", {msg, undo, keep}): false shows nothing
-  if (!Hooks.ask("toast:show", { msg, undo, keep })) return;
+  const c = { msg, undo, keep }; if (!Hooks.ask("toast:show", c)) { if (c.error) throw c.error; return; } // c.error: a guard that failed
   if (undo) undo = UNDO_WRAP.reduce((u, w) => w(u), undo);
   if (undo && window.lpGet && lpGet("undoToasts") === false) { S.lastUndo = undo; if (!keep) return; undo = null; } // Undo notices off: Ctrl+Z / z still undo; keep: a notice to show anyway, without the button
   const el = document.createElement("div"); el.className = "toast"; el.innerHTML = `<span>${esc(typeof msg === "string" && typeof I7s === "function" ? I7s(msg) : msg)}</span>${undo ? `<button>${esc(tx("toast.undo"))}</button>` : ""}`;

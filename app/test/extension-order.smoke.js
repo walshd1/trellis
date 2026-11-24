@@ -85,6 +85,7 @@
      XO-48 render / renderBody deferred inside wsAllScope (the w5b render hook still runs), withoutRender, the sandbox
            banner; applySnapshot: plain, sandbox (nothing applied), null, shared with an isolated workspace, inside the
            isolated workspace (its records, areas and own settings), and a write after it
+     XO-49b guards that throw (workspace isolation, save-safety's check) leave the call, nothing applied
      XO-49 the sandbox: the storage backend swapped, syncNow refused (live push sees the refusal), recoverySnapshot refused
            globally but taken by the file's own actions, checkReminders skipped when called by name but not by the
            start-up timer in js/core/main.js (digests still fire there) */
@@ -1153,6 +1154,24 @@ const sideSig = p => p.ev(() => {
     await p.clock.runFor(15100);
     out.push(await p.ev(() => "sandbox after the timer => alerts " + S.alerts.map(a => a.type).join(",")));
     same(out, ["syncNow => ok merged,stats,devices,skipped,delta ; lastStats object","checkReminders => undefined ; alerts digest","recoverySnapshot => XO real +1","sandbox store sandbox real true true flag true true","sandbox syncNow => rejected sandbox Sync is off in the sandbox. ; lastStats x","sandbox recoverySnapshot => null +0","sandbox rec-take => +1 Manual snapshot","sandbox checkReminders => undefined ; alerts ","sandbox visible => alerts ","sandbox after the timer => alerts digest"]);
+  });
+
+  await T("XO-49b", async (p, ok, same) => {
+    await PAUSE(p);
+    same(await p.ev(() => {
+      const out = []; let before = 0; Hooks.on("render:before", () => before++);
+      W5BUI.test.noReload = true; OrgWs.add("Work");
+      const step = (label, fn) => { let r; before = 0; try { r = fn(); } catch (e) { r = "threw " + e.message; } out.push(label + " => " + String(r) + " ; before " + before); };
+      const rec = (id, title) => ({ v: 2, id, title, status: "next", contexts: [], tags: [], createdAt: Date.now(), updatedAt: Date.now() + 9e5 });
+      const act = OrgWs.active; OrgWs.active = () => { throw new Error("boom"); };
+      step("apply, isolation throws", () => { const s = buildSnapshot(); s.tasks.xt = rec("xt", "Remote T"); try { return String(applySnapshot(s)); } finally { out.push("xt applied " + !!S.tasks.xt); } });
+      OrgWs.active = act;
+      const t0 = I18n.t; let shown = 0; const n0 = document.querySelectorAll(".toast").length;
+      I18n.t = () => { throw new Error("tx boom"); };
+      step("toast, save check throws", () => { try { return String(toast("XO hello")); } finally { I18n.t = t0; shown = document.querySelectorAll(".toast").length - n0; } });
+      out.push("toasts shown " + shown);
+      return out;
+    }), ["xt applied false","apply, isolation throws => threw boom ; before 0","toast, save check throws => threw tx boom ; before 0","toasts shown 0"]);
   });
 
   await browser.close();

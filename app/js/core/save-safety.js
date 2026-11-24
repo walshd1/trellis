@@ -29,8 +29,10 @@
     SV.failing = true; showBanner();
   }
   W.saveState = SV;
-  Hooks.on("toast:show", ({ msg }) => { // a throw is logged and still shows no toast
-    if (typeof msg === "string" && (msg === txk("toast.saveFailed") || msg === txk("toast.saveQuota"))) { try { saveFailed(msg === txk("toast.saveQuota")); } catch (e) { console.error(e); } return false; }
+  Hooks.on("toast:show", c => { // a throw in saveFailed is logged and still shows no toast; one in txk leaves toast (c.error), as before
+    const msg = c.msg; let hit;
+    try { hit = typeof msg === "string" && (msg === txk("toast.saveFailed") || msg === txk("toast.saveQuota")); } catch (e) { c.error = e; return false; }
+    if (hit) { try { saveFailed(msg === txk("toast.saveQuota")); } catch (e) { console.error(e); } return false; }
   });
   const curStore = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.current) || null;
   function retrySave(silent) {

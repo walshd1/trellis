@@ -134,7 +134,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     return incoming;
   };
   // Hooks: render (every redraw: areas and the view filter), saves (stamp new records)
-  const renderGuard = () => { if (scopeDepth) { scopeRender = true; return false; } normalizeAll(); }; // inside a scope: draw once it ends
+  const renderGuard = g => { if (scopeDepth) { scopeRender = true; return false; } try { normalizeAll(); } catch (e) { g.error = e; return false; } }; // inside a scope: draw once it ends
   Hooks.on("render:guard", renderGuard); Hooks.on("body:guard", renderGuard);
   const stampNew = (name, r, isTask) => {
     if (!r || !r.id || Store.has(name, r.id) || r.workspaceId !== undefined || !multi()) return;
