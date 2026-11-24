@@ -179,8 +179,12 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     await go("settings/integrations");
     await p.locator('form[data-form="gx-src-add"] select[name="type"]').selectOption("github");
     await p.locator('form[data-form="gx-src-add"] input[name="token"]').fill("ghp_test");
-    await p.locator('form[data-form="gx-src-add"] button[type="submit"]').click(); await wait(200);
-    ok(await ev(() => TrellisStorage.meta.get("gxSources").length === 1), "source saved on this device (token not in synced settings)");
+    // Settings sections that finish loading later (backups list, user shortcuts) call refreshSettings: while a field has
+    // focus that waits instead of redrawing the form under the user (it used to drop the token now and then here)
+    ok(await ev(() => new Promise(res => setTimeout(() => { refreshSettings(); const f = document.querySelector('form[data-form="gx-src-add"]'); res(!!f && f.token.value === "ghp_test" && f.type.value === "github"); }, 0))), "a late refreshSettings keeps the half-filled form");
+    await p.locator('form[data-form="gx-src-add"] button[type="submit"]').click();
+    await p.waitForFunction(() => (TrellisStorage.meta.get("gxSources") || []).length > 0, null, { timeout: 5000 }).catch(() => {});
+    ok(await ev(() => (TrellisStorage.meta.get("gxSources") || []).length === 1), "source saved on this device (token not in synced settings)");
     ok(await ev(() => !JSON.stringify(S.settings).includes("ghp_test")), "token not in synced settings");
     await p.locator('button[data-act="gx-src-server"]').click();
     await p.waitForFunction(() => __ts.calls.some(c => c.tool === "trellis_sync_sources"), null, { timeout: 8000 }); await wait(800);

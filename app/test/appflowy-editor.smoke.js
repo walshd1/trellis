@@ -416,7 +416,10 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
 
   /* AFE-19 AFE.mount API for document pages (package B): value, onChange, readOnly, getValue, destroy */
   await T("AFE-19", async ({ p, ok, ev, wait, type }) => {
-    await ev(() => { const host = document.createElement("div"); host.id = "host"; document.querySelector("#viewBody").prepend(host); window.__changes = []; window.__ed = AFE.mount(host, { value: "# Page\n\n- [ ] item", onChange: md => window.__changes.push(md) }); });
+    // #host lives inside #viewBody, which the app redraws: a render still queued from start-up (calendar overlay, AI
+    // writer "load") used to wipe it before the first click. Wait for the page to settle, then hold redraws meanwhile.
+    await p.waitForFunction(() => document.readyState === "complete" && !rq);
+    await ev(() => { window.__relRender = holdRender(); const host = document.createElement("div"); host.id = "host"; document.querySelector("#viewBody").prepend(host); window.__changes = []; window.__ed = AFE.mount(host, { value: "# Page\n\n- [ ] item", onChange: md => window.__changes.push(md) }); });
     ok(await ev(() => !!document.querySelector("#host .afe-ed[contenteditable=true] h1") && typeof __ed.getValue === "function" && typeof __ed.destroy === "function"), "mount renders an editable editor and returns {getValue, destroy}");
     await p.click("#host li.ux-task"); await p.keyboard.press("End"); await type(["Enter", "second"]);
     ok(await ev(() => __ed.getValue() === "# Page\n\n- [ ] item\n- [ ] second" && __changes[__changes.length - 1] === __ed.getValue()), "typing calls onChange with Markdown");
@@ -430,6 +433,7 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
     await ev(() => __ro.setReadOnly(false)); ok(await ev(() => document.querySelector("#host .afe-ed").isContentEditable), "setReadOnly(false) switches to editing");
     ok(await ev(() => { AFE.registerSlash({ id: "afetest", label: "Test item", keywords: "zzqq", icon: "📄", run: () => { window.__sub = 1; } }); return true; }), "other modules can add slash items");
     await p.click("#host .afe-ed p:last-child"); await type(["Enter", "/test item", "Enter"]); ok(await ev(() => window.__sub === 1), "a registered slash item runs");
+    await ev(() => window.__relRender());
   });
 
   /* AFE-20 round trip of every extension and the preview of extensions with marked unavailable */

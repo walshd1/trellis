@@ -283,10 +283,14 @@ const openGap = async (p, ev, id) => {
   /* W12U-09 (Super Productivity, calendar week): the planning panel lists its first 50 actions with "Show more". */
   await T("W12U-09", async ({ p, ev, ok, wait, go }) => {
     await ev(() => { for (let i = 0; i < 180; i++) createTask({ title: "Plan item " + i, status: "next" }); S.ui.calMode = "week"; S.ui.calDay = "2026-11-17"; });
-    await go("calendar"); await wait(300);
+    await go("calendar");
+    // the panel and its button drawn, and no redraw still queued (a fixed wait was too short under load)
+    await p.waitForFunction(() => !!document.querySelector('#calPlan [data-act="tc-plan-more"]') && !rq, null, { timeout: 15000 });
     const n1 = await ev(() => document.querySelectorAll("#calPlan .tc-pi").length);
     ok(n1 === 50 && /Show 180 more actions|Show 130 more actions|Show \d+ more actions/.test(await ev(() => document.querySelector("#calPlan").innerText)), "the panel shows 50 actions and a Show more button (" + n1 + ")");
-    await p.click('#calPlan [data-act="tc-plan-more"]'); await wait(300);
+    // Show more raises the cap and asks for a redraw (scheduleRender: the next frame): wait for the list to grow
+    await p.click('#calPlan [data-act="tc-plan-more"]');
+    await p.waitForFunction(() => document.querySelectorAll("#calPlan .tc-pi").length > 50 && !rq, null, { timeout: 15000 }).catch(() => {});
     const n2 = await ev(() => document.querySelectorAll("#calPlan .tc-pi").length);
     ok(n2 > 150, "Show more adds the next ones (" + n2 + ")");
   });

@@ -1035,8 +1035,15 @@ ${text.slice(0, 6000)}`;
   function openSettings() { if (isSettingsRoute()) renderBody(); else go("settings"); }
   const refreshPage = () => { if (isSettingsRoute()) renderBody(); };
   ACT.settings = () => { U().confirm = null; go("settings"); };
-  /** Re-render Settings in place — for SETTINGS_SECTIONS after async work. */
-  window.refreshSettings = () => { if (!renderOff) refreshPage(); }; // nothing while withoutRender (js/core/ui-base.js)
+  /** Re-render Settings in place — for SETTINGS_SECTIONS after async work. Nothing while withoutRender (js/core/ui-base.js).
+   *  Called from async work (no event being handled) while the user types in a Settings field, the page waits like any
+   *  render does (renderNow: bodyDeferred): an unrelated load finishing (backups list, user shortcuts) used to redraw the
+   *  page under a half-filled form and drop what was typed. Calls from an event handler (submit, click, Enter) draw now. */
+  window.refreshSettings = () => {
+    if (renderOff) return;
+    if (window.event == null && isSettingsRoute() && typingIn($("#viewBody"))) { bodyDeferred = true; return; }
+    refreshPage();
+  };
   window.openSettingsAt = id => { U().confirm = null; go("settings/" + catOf(id)); setTimeout(() => { const el = $(`#viewBody [data-sec="${id}"]`); if (el) el.scrollIntoView({ block: "start" }); }, 30); };
   DO["set"] = (el) => {
     const k = el.dataset.k, ty = el.dataset.type; let v;
