@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Algunos archivos no pueden trasladarse con la sincronización",
   "w13e.mvSub": "Estos archivos no están en este dispositivo ni en el nuevo destino de sincronización. Si continúas, sus tareas conservan las entradas de archivo, marcadas como faltantes. No se elimina nada.",
   "w13e.mvGo": "Continuar sin estos archivos",
-  "w13e.missing": "Falta el archivo — no estaba disponible cuando se trasladó la sincronización"
+  "w13e.missing": "Falta el archivo — no estaba disponible cuando se trasladó la sincronización",
+  "sec.brokenNotes": "No se cargó un archivo de seguridad, así que las notas se muestran como texto sin formato.",
+  "sec.brokenMsgs": "No se cargó un archivo de seguridad, así que los mensajes y el registro de depuración solo tienen una ocultación básica.",
+  "sec.brokenFix": "Vuelve a cargar la app; si sigue ocurriendo, reinstálala."
 }

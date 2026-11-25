@@ -47,7 +47,8 @@ const Pipes = (() => {
   const text = h => { h = String(h == null ? "" : h); if (doc) { const t = doc.createElement("template"); t.innerHTML = h; h = t.content.textContent; } else h = h.replace(/<[^>]*>/g, ""); return h ? "<p>" + h.replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";") + "</p>" : ""; };
   const fallback = (k, v) => (k === "md:out" ? text(v) : k === "dlog:msg" ? lite(String(v == null ? "" : v)) : typeof v === "string" ? lite(v) : v);
   const banner = () => { if (!doc || !doc.body || doc.getElementById("sec-broken")) return; const b = doc.createElement("div"); b.id = "sec-broken"; b.className = "banner"; b.setAttribute("role", "alert");
-    b.textContent = "A security file did not load (" + broken.join(", ") + "): notes show as plain text and messages get built-in redaction. Reload the app; if it persists, reinstall it."; doc.body.prepend(b); };
+    // in the page's language (core.js tx); which pipes fell back decides what is said
+    b.textContent = [broken.includes("md:out") && tx("sec.brokenNotes"), broken.some(k => k !== "md:out") && tx("sec.brokenMsgs"), tx("sec.brokenFix")].filter(Boolean).join(" "); b.dataset.missing = broken.join(","); doc.body.prepend(b); };
   const seal = () => { if (sealed) return; sealed = true; const bad = Object.keys(EXPECT).filter(k => !ok(k)); if (!bad.length) return; broken = bad; if (doc && doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", banner, { once: true }); else banner(); };
   if (doc && doc.addEventListener) doc.addEventListener("DOMContentLoaded", seal, { once: true });
   const P = Object.freeze({ SECURITY,

@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Beberapa file tidak dapat ikut pindah bersama sinkronisasi",
   "w13e.mvSub": "File ini tidak ada di perangkat ini maupun di tujuan sinkronisasi baru. Jika Anda lanjutkan, tugasnya tetap menyimpan entri file yang ditandai hilang. Tidak ada yang dihapus.",
   "w13e.mvGo": "Lanjutkan tanpa file ini",
-  "w13e.missing": "File hilang — tidak tersedia saat sinkronisasi dipindahkan"
+  "w13e.missing": "File hilang — tidak tersedia saat sinkronisasi dipindahkan",
+  "sec.brokenNotes": "Sebuah file keamanan tidak dimuat, jadi catatan ditampilkan sebagai teks biasa.",
+  "sec.brokenMsgs": "Sebuah file keamanan tidak dimuat, jadi pesan dan log debug hanya mendapat penyamaran dasar.",
+  "sec.brokenFix": "Muat ulang aplikasi; jika terus terjadi, instal ulang."
 }

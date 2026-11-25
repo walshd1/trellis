@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Alguns arquivos não podem ir junto com a sincronização",
   "w13e.mvSub": "Estes arquivos não estão neste dispositivo nem no novo destino de sincronização. Se você continuar, as tarefas mantêm as entradas dos arquivos, marcadas como ausentes. Nada é excluído.",
   "w13e.mvGo": "Continuar sem estes arquivos",
-  "w13e.missing": "Arquivo ausente — não estava disponível quando a sincronização mudou"
+  "w13e.missing": "Arquivo ausente — não estava disponível quando a sincronização mudou",
+  "sec.brokenNotes": "Um arquivo de segurança não carregou, então as notas aparecem como texto simples.",
+  "sec.brokenMsgs": "Um arquivo de segurança não carregou, então as mensagens e o log de depuração têm apenas ocultação básica.",
+  "sec.brokenFix": "Recarregue o app; se continuar acontecendo, reinstale-o."
 }

@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Nogle filer kan ikke flytte med synkroniseringen",
   "w13e.mvSub": "Disse filer findes hverken på denne enhed eller på den nye synkroniseringsdestination. Hvis du fortsætter, beholder opgaverne filposterne, markeret som manglende. Intet slettes.",
   "w13e.mvGo": "Fortsæt uden disse filer",
-  "w13e.missing": "Filen mangler — den var ikke tilgængelig, da synkroniseringen flyttede"
+  "w13e.missing": "Filen mangler — den var ikke tilgængelig, da synkroniseringen flyttede",
+  "sec.brokenNotes": "En sikkerhedsfil blev ikke indlæst, så noter vises som almindelig tekst.",
+  "sec.brokenMsgs": "En sikkerhedsfil blev ikke indlæst, så beskeder og fejlfindingsloggen får kun grundlæggende maskering.",
+  "sec.brokenFix": "Genindlæs appen; hvis det bliver ved, så geninstaller den."
 }

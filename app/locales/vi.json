@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Một số tệp không thể chuyển theo đồng bộ",
   "w13e.mvSub": "Các tệp này không có trên thiết bị này cũng như ở nơi đồng bộ mới. Nếu tiếp tục, công việc vẫn giữ mục tệp, được đánh dấu là bị thiếu. Không có gì bị xóa.",
   "w13e.mvGo": "Tiếp tục mà không có các tệp này",
-  "w13e.missing": "Thiếu tệp — tệp không có sẵn khi chuyển đồng bộ"
+  "w13e.missing": "Thiếu tệp — tệp không có sẵn khi chuyển đồng bộ",
+  "sec.brokenNotes": "Một tệp bảo mật không tải được, nên ghi chú hiển thị dưới dạng văn bản thuần.",
+  "sec.brokenMsgs": "Một tệp bảo mật không tải được, nên tin nhắn và nhật ký gỡ lỗi chỉ được che thông tin ở mức cơ bản.",
+  "sec.brokenFix": "Hãy tải lại ứng dụng; nếu vẫn xảy ra, hãy cài đặt lại."
 }

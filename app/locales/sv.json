@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Vissa filer kan inte följa med synkroniseringen",
   "w13e.mvSub": "De här filerna finns varken på den här enheten eller på det nya synkmålet. Om du fortsätter behåller uppgifterna filposterna, markerade som saknade. Inget raderas.",
   "w13e.mvGo": "Fortsätt utan de här filerna",
-  "w13e.missing": "Filen saknas — den var inte tillgänglig när synkroniseringen flyttades"
+  "w13e.missing": "Filen saknas — den var inte tillgänglig när synkroniseringen flyttades",
+  "sec.brokenNotes": "En säkerhetsfil laddades inte, så anteckningar visas som oformaterad text.",
+  "sec.brokenMsgs": "En säkerhetsfil laddades inte, så meddelanden och felsökningsloggen får bara grundläggande maskering.",
+  "sec.brokenFix": "Ladda om appen; om det fortsätter, installera om den."
 }

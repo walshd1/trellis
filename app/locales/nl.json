@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Sommige bestanden kunnen niet mee verhuizen",
   "w13e.mvSub": "Deze bestanden staan niet op dit apparaat en niet op de nieuwe synchronisatiebestemming. Als je doorgaat, houden de taken de bestandsvermeldingen, gemarkeerd als ontbrekend. Er wordt niets verwijderd.",
   "w13e.mvGo": "Doorgaan zonder deze bestanden",
-  "w13e.missing": "Bestand ontbreekt — het was niet beschikbaar toen de synchronisatie verhuisde"
+  "w13e.missing": "Bestand ontbreekt — het was niet beschikbaar toen de synchronisatie verhuisde",
+  "sec.brokenNotes": "Een beveiligingsbestand is niet geladen, dus notities worden als platte tekst getoond.",
+  "sec.brokenMsgs": "Een beveiligingsbestand is niet geladen, dus berichten en het foutopsporingslogboek worden alleen basaal afgeschermd.",
+  "sec.brokenFix": "Laad de app opnieuw; blijft dit gebeuren, installeer hem dan opnieuw."
 }

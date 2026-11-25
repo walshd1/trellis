@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Einige Dateien können nicht mit umziehen",
   "w13e.mvSub": "Diese Dateien sind weder auf diesem Gerät noch am neuen Sync-Ziel. Wenn du fortfährst, behalten ihre Aufgaben die Dateieinträge, als fehlend markiert. Nichts wird gelöscht.",
   "w13e.mvGo": "Ohne diese Dateien fortfahren",
-  "w13e.missing": "Datei fehlt — sie war beim Umzug der Synchronisierung nicht verfügbar"
+  "w13e.missing": "Datei fehlt — sie war beim Umzug der Synchronisierung nicht verfügbar",
+  "sec.brokenNotes": "Eine Sicherheitsdatei wurde nicht geladen, daher werden Notizen als reiner Text angezeigt.",
+  "sec.brokenMsgs": "Eine Sicherheitsdatei wurde nicht geladen, daher werden Meldungen und das Debug-Protokoll nur einfach geschwärzt.",
+  "sec.brokenFix": "Lade die App neu; wenn es wieder passiert, installiere sie neu."
 }

@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Certains fichiers ne peuvent pas suivre la synchronisation",
   "w13e.mvSub": "Ces fichiers ne sont ni sur cet appareil ni à la nouvelle destination de synchronisation. Si vous continuez, leurs tâches gardent les entrées de fichier, marquées comme manquantes. Rien n'est supprimé.",
   "w13e.mvGo": "Continuer sans ces fichiers",
-  "w13e.missing": "Fichier manquant — il n'était pas disponible lors du déplacement de la synchronisation"
+  "w13e.missing": "Fichier manquant — il n'était pas disponible lors du déplacement de la synchronisation",
+  "sec.brokenNotes": "Un fichier de sécurité ne s’est pas chargé : les notes s’affichent donc en texte brut.",
+  "sec.brokenMsgs": "Un fichier de sécurité ne s’est pas chargé : les messages et le journal de débogage ne sont donc masqués que de façon basique.",
+  "sec.brokenFix": "Rechargez l’app ; si cela se reproduit, réinstallez-la."
 }

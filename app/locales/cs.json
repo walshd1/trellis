@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Některé soubory se se synchronizací přesunout nedají",
   "w13e.mvSub": "Tyto soubory nejsou na tomto zařízení ani v novém cíli synchronizace. Pokud budete pokračovat, úkoly si ponechají záznamy souborů označené jako chybějící. Nic se nesmaže.",
   "w13e.mvGo": "Pokračovat bez těchto souborů",
-  "w13e.missing": "Soubor chybí — nebyl k dispozici při přesunu synchronizace"
+  "w13e.missing": "Soubor chybí — nebyl k dispozici při přesunu synchronizace",
+  "sec.brokenNotes": "Nenačetl se bezpečnostní soubor, proto se poznámky zobrazují jako prostý text.",
+  "sec.brokenMsgs": "Nenačetl se bezpečnostní soubor, proto zprávy a ladicí protokol mají jen základní skrytí údajů.",
+  "sec.brokenFix": "Načtěte aplikaci znovu; pokud se to opakuje, přeinstalujte ji."
 }

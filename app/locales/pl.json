@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Niektórych plików nie da się przenieść z synchronizacją",
   "w13e.mvSub": "Tych plików nie ma ani na tym urządzeniu, ani w nowym miejscu synchronizacji. Jeśli kontynuujesz, zadania zachowają wpisy plików oznaczone jako brakujące. Nic nie zostanie usunięte.",
   "w13e.mvGo": "Kontynuuj bez tych plików",
-  "w13e.missing": "Brak pliku — nie był dostępny podczas przenoszenia synchronizacji"
+  "w13e.missing": "Brak pliku — nie był dostępny podczas przenoszenia synchronizacji",
+  "sec.brokenNotes": "Nie wczytano pliku zabezpieczeń, więc notatki są wyświetlane jako zwykły tekst.",
+  "sec.brokenMsgs": "Nie wczytano pliku zabezpieczeń, więc wiadomości i dziennik debugowania mają tylko podstawowe maskowanie.",
+  "sec.brokenFix": "Wczytaj aplikację ponownie; jeśli to się powtarza, zainstaluj ją ponownie."
 }

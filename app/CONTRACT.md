@@ -664,7 +664,10 @@ Two primitives (js/core/ui-base.js, restructure step 5) carry what a registry ca
   (`Pipes.securityOk`). Until then, and for good if one is missing at the seal, the guarded pipes fail closed:
   `"md:out"` returns the HTML's text, escaped, in a `<p>`; `"toast:msg"` (strings) and `"dlog:msg"` get a built-in
   redaction of key-shaped tokens; the other stages of that pipe do not run. A missing stage also shows a banner
-  (`#sec-broken`, role alert). The sanitiser's DOM safety net starts without js/security/redaction.js too. The stages
+  (`#sec-broken`, role alert, in the page's language: `sec.brokenNotes` when `"md:out"` fell back, `sec.brokenMsgs` when
+  `"toast:msg"` / `"dlog:msg"` did, then `sec.brokenFix`; `data-missing` lists the pipes). Limit: a script that runs
+  before ui-base.js can replace the DOM getters it captures and so claim a file's stages; code loaded that early already
+  controls the page, so this is out of scope. The sanitiser's DOM safety net starts without js/security/redaction.js too. The stages
   and listeners live in a closure (no global map), and `Hooks` / `Pipes` are frozen. Plug-ins run in
   `sandbox="allow-scripts"` frames without same origin (js/integrations/plugins.js) and can't reach `Pipes` at all;
   their `trellis.toast` goes through `toast` (redacted). `window.toast` stays writable (tests spy on it; the on-screen

@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Néhány fájl nem költözhet a szinkronizálással",
   "w13e.mvSub": "Ezek a fájlok sem ezen az eszközön, sem az új szinkronizálási helyen nincsenek meg. Ha folytatod, a feladatok megtartják a fájlbejegyzéseket hiányzóként jelölve. Semmi sem törlődik.",
   "w13e.mvGo": "Folytatás ezek nélkül a fájlok nélkül",
-  "w13e.missing": "A fájl hiányzik — nem volt elérhető a szinkronizálás áthelyezésekor"
+  "w13e.missing": "A fájl hiányzik — nem volt elérhető a szinkronizálás áthelyezésekor",
+  "sec.brokenNotes": "Egy biztonsági fájl nem töltődött be, ezért a jegyzetek egyszerű szövegként jelennek meg.",
+  "sec.brokenMsgs": "Egy biztonsági fájl nem töltődött be, ezért az üzenetek és a hibakeresési napló csak alapszintű kitakarást kapnak.",
+  "sec.brokenFix": "Töltsd újra az alkalmazást; ha ismét előfordul, telepítsd újra."
 }

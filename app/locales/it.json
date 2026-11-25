@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Alcuni file non possono seguire la sincronizzazione",
   "w13e.mvSub": "Questi file non sono né su questo dispositivo né nella nuova destinazione di sincronizzazione. Se continui, le attività mantengono le voci dei file, segnate come mancanti. Non viene eliminato nulla.",
   "w13e.mvGo": "Continua senza questi file",
-  "w13e.missing": "File mancante — non era disponibile quando la sincronizzazione è stata spostata"
+  "w13e.missing": "File mancante — non era disponibile quando la sincronizzazione è stata spostata",
+  "sec.brokenNotes": "Un file di sicurezza non è stato caricato, quindi le note appaiono come testo semplice.",
+  "sec.brokenMsgs": "Un file di sicurezza non è stato caricato, quindi i messaggi e il registro di debug hanno solo un oscuramento di base.",
+  "sec.brokenFix": "Ricarica l’app; se succede ancora, reinstallala."
 }

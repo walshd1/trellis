@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Bazı dosyalar eşitlemeyle birlikte taşınamıyor",
   "w13e.mvSub": "Bu dosyalar ne bu cihazda ne de yeni eşitleme hedefinde. Devam edersen görevleri dosya kayıtlarını eksik olarak işaretlenmiş şekilde korur. Hiçbir şey silinmez.",
   "w13e.mvGo": "Bu dosyalar olmadan devam et",
-  "w13e.missing": "Dosya eksik — eşitleme taşınırken kullanılamıyordu"
+  "w13e.missing": "Dosya eksik — eşitleme taşınırken kullanılamıyordu",
+  "sec.brokenNotes": "Bir güvenlik dosyası yüklenmedi, bu yüzden notlar düz metin olarak gösteriliyor.",
+  "sec.brokenMsgs": "Bir güvenlik dosyası yüklenmedi, bu yüzden iletiler ve hata ayıklama günlüğü yalnızca temel gizlemeden geçiyor.",
+  "sec.brokenFix": "Uygulamayı yeniden yükleyin; tekrarlarsa yeniden kurun."
 }

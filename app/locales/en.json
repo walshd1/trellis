@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Some files can't move with sync",
   "w13e.mvSub": "These files are neither on this device nor at the new sync destination. If you continue, their tasks keep the file entries, marked as missing. Nothing is deleted.",
   "w13e.mvGo": "Continue without these files",
-  "w13e.missing": "File missing — it was not available when sync moved"
+  "w13e.missing": "File missing — it was not available when sync moved",
+  "sec.brokenNotes": "A security file did not load, so notes show as plain text.",
+  "sec.brokenMsgs": "A security file did not load, so messages and the debug log get basic redaction only.",
+  "sec.brokenFix": "Reload the app; if this keeps happening, reinstall it."
 }

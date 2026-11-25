@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Unele fișiere nu se pot muta odată cu sincronizarea",
   "w13e.mvSub": "Aceste fișiere nu sunt nici pe acest dispozitiv, nici la noua destinație de sincronizare. Dacă continui, sarcinile păstrează intrările fișierelor, marcate ca lipsă. Nu se șterge nimic.",
   "w13e.mvGo": "Continuă fără aceste fișiere",
-  "w13e.missing": "Fișier lipsă — nu era disponibil când s-a mutat sincronizarea"
+  "w13e.missing": "Fișier lipsă — nu era disponibil când s-a mutat sincronizarea",
+  "sec.brokenNotes": "Un fișier de securitate nu s-a încărcat, așa că notițele apar ca text simplu.",
+  "sec.brokenMsgs": "Un fișier de securitate nu s-a încărcat, așa că mesajele și jurnalul de depanare au doar o mascare de bază.",
+  "sec.brokenFix": "Reîncarcă aplicația; dacă se repetă, reinstaleaz-o."
 }

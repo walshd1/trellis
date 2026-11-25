@@ -8041,5 +8041,8 @@
   "w13e.mvTitle": "Joitakin tiedostoja ei voi siirtää synkronoinnin mukana",
   "w13e.mvSub": "Nämä tiedostot eivät ole tällä laitteella eivätkä uudessa synkronointikohteessa. Jos jatkat, tehtävät säilyttävät tiedostomerkinnät puuttuviksi merkittyinä. Mitään ei poisteta.",
   "w13e.mvGo": "Jatka ilman näitä tiedostoja",
-  "w13e.missing": "Tiedosto puuttuu — se ei ollut saatavilla, kun synkronointi siirrettiin"
+  "w13e.missing": "Tiedosto puuttuu — se ei ollut saatavilla, kun synkronointi siirrettiin",
+  "sec.brokenNotes": "Tietoturvatiedosto ei latautunut, joten muistiinpanot näytetään pelkkänä tekstinä.",
+  "sec.brokenMsgs": "Tietoturvatiedosto ei latautunut, joten viestit ja virheenkorjausloki saavat vain perustason peittämisen.",
+  "sec.brokenFix": "Lataa sovellus uudelleen; jos tämä toistuu, asenna se uudelleen."
 }
