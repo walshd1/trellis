@@ -146,8 +146,7 @@ const W11P = (() => {
 
   /* Slip-box index (js/notes/zettel.js): ZK.index() checks freshness by scanning every note; callers that ask once per document
      (search over 5,000 notes) made that O(n²). Within one task the index is reused; page writes drop it. */
-  // (Layers "zk:index" around ZK.index; "afp:write" around AFP.create / update / trash / restore / purge / move / duplicate
-  // (js/notes/pages.js); "zk:write" around ZK.createNote / setZk / setType / linkMention / addToBox / newRelated)
+  // (Layers "zk:index", "afp:write", "zk:write")
   if (window.ZK) {
     let hot = null;
     const cool = () => { hot = null; if (typeof ZK.ixCool === "function") ZK.ixCool(); };

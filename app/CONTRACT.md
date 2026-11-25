@@ -648,16 +648,27 @@ Two primitives (js/core/ui-base.js, restructure step 5) carry what a registry ca
 - `Pipes.add(name, fn, prio = 0)` → `off()`; `Pipes.run(name, value, ...ctx)` passes `value` through every stage
   (`fn(value, ...ctx)` returns the new value). For value transforms (text, HTML, lists). `Pipes.SECURITY` (1000) stages
   always run last: any other priority is capped at 999.
-- `Pipes.SECURITY` stages are locked. Only js/security/redaction.js, sanitizer.js and client-hardening.js add them, while
-  they load (the running `<script src>`, read through the `Document.prototype.currentScript` and
-  `HTMLScriptElement.prototype.src` getters as they were when ui-base.js loaded); a SECURITY `add` returns no `off()`
-  (they can't be removed). `Pipes.sealSecurity()` (called by client-hardening.js at its end, the last security file;
-  from any other script it throws, so an early seal can't keep the sanitiser out) and DOMContentLoaded seal them: from
-  then on a SECURITY `add` throws (`Pipes.sealed` is true). The stages and listeners live in a closure (no global map),
-  and `Hooks` / `Pipes` are frozen. Plug-ins run in `sandbox="allow-scripts"` frames without same origin
-  (js/integrations/plugins.js) and can't reach `Pipes` at all; their `trellis.toast` goes through `toast` (redacted).
-  `window.toast` stays writable (tests spy on it; the on-screen text is redacted again by js/security/redaction.js's
-  observer). app/test/hooks-pipes.test.js HP-08 / HP-09 and redteam-client.smoke.js RTC-08 pin this.
+- `Pipes.SECURITY` stages are locked. `Pipes.add` never adds one (with `Pipes.SECURITY` it throws). Each of
+  js/security/redaction.js, sanitizer.js and client-hardening.js calls `Pipes.claimSecurity()` as the first statement of
+  its function, before it reads any other global, and keeps the capability `{add(key, fn), seal()}` in a local. A claim
+  succeeds once per file, only while that file is the running `<script src>` (read through the
+  `Document.prototype.currentScript` and `HTMLScriptElement.prototype.src` getters as they were when ui-base.js loaded)
+  and only from ui-base.js's own origin and folder (its src minus `js/core/ui-base.js`, so file://, tauri://, https and
+  sub-folder hosting work; another origin or folder, or a renamed file, gets no claim). Code a security file calls while
+  it runs (a getter, an ACT entry) or a microtask right after it can't claim again, since the file already did. `Pipes` is
+  a fixed data property of `globalThis` (not writable, not configurable), so that first lookup can't hit a getter.
+  Stages can't be removed. client-hardening.js seals at its end (`seal()`, in a `finally`), DOMContentLoaded otherwise:
+  after that no claim or add works (`Pipes.sealed`). The seal checks that every expected stage came in, in order:
+  `"toast:msg"` and `"dlog:msg"` from redaction.js, `"md:out"` from sanitizer.js then client-hardening.js
+  (`Pipes.securityOk`). Until then, and for good if one is missing at the seal, the guarded pipes fail closed:
+  `"md:out"` returns the HTML's text, escaped, in a `<p>`; `"toast:msg"` (strings) and `"dlog:msg"` get a built-in
+  redaction of key-shaped tokens; the other stages of that pipe do not run. A missing stage also shows a banner
+  (`#sec-broken`, role alert). The sanitiser's DOM safety net starts without js/security/redaction.js too. The stages
+  and listeners live in a closure (no global map), and `Hooks` / `Pipes` are frozen. Plug-ins run in
+  `sandbox="allow-scripts"` frames without same origin (js/integrations/plugins.js) and can't reach `Pipes` at all;
+  their `trellis.toast` goes through `toast` (redacted). `window.toast` stays writable (tests spy on it; the on-screen
+  text is redacted again by js/security/redaction.js's observer). app/test/hooks-pipes.test.js HP-08 / HP-09 and
+  redteam-client.smoke.js RTC-08 / RTC-09 pin this.
 
 Both order their listeners like `Store.on`: by priority (lowest first), then registration order (= load order). A
 listener or stage that throws is logged and the others still run (a throwing `Hooks.ask` listener is not a veto; a

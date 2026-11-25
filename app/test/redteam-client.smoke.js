@@ -7,6 +7,7 @@
      RTC-05 SUP-04           desktop native HTTP: commands gated by capabilities, guard covered by the Rust tests
      RTC-06 WEB-04           URL scheme allow-list and colour validation at the sinks and at the persistence seam
      RTC-08                  the Pipes.SECURITY stages locked after load (no stage after, between or instead of them; fixed entry points; plug-ins)
+     RTC-09                  a renamed, missing or foreign security file fails closed; code a security file calls can't add a stage
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/redteam-client.smoke.js   (ONLY=RTC-02 runs one) */
 "use strict";
 const { chromium } = require("playwright");
@@ -285,10 +286,11 @@ const PLG = {
     const r = await ev(async () => {
       "use strict"; // assignments to frozen / read-only properties throw
       const o = {}; const tryIt = f => { try { f(); return "ok"; } catch (e) { return e.name + ": " + e.message; } };
-      o.sealed = Pipes.sealed; o.frozen = Object.isFrozen(Pipes) && Object.isFrozen(Hooks);
+      o.sealed = Pipes.sealed && Pipes.securityOk; o.frozen = Object.isFrozen(Pipes) && Object.isFrozen(Hooks);
       o.add = tryIt(() => Pipes.add("md:out", h => h + "<img src=x onerror=alert(1)>", Pipes.SECURITY));
       o.addNew = tryIt(() => Pipes.add("x:new", h => h, Pipes.SECURITY));
-      o.seal = tryIt(() => Pipes.sealSecurity()); // already sealed: harmless
+      o.claim = tryIt(() => Pipes.claimSecurity()); o.claimNamed = tryIt(() => Pipes.claimSecurity("sanitizer"));
+      o.fixed = tryIt(() => Object.defineProperty(window, "Pipes", { get: () => ({}) }));
       o.swapAdd = tryIt(() => { Pipes.add = () => () => {}; }); o.swapRun = tryIt(() => { Pipes.run = (k, v) => v; });
       o.globals = [typeof pipeM, typeof hookM, typeof hookSeq, String(window.RTC && window.RTC.mdOut)].join(",");
       // a stage at any priority runs before the sanitiser: what it adds is still scrubbed
@@ -301,15 +303,16 @@ const PLG = {
       o.redefine = tryIt(() => Object.defineProperty(window, "notesMarkdownHTML", { value: s => s }));
       // a script injected later (inline, or a security file loaded again) can't add one either
       const errs = []; const onErr = e => errs.push(e.message); window.addEventListener("error", onErr);
-      const s1 = document.createElement("script"); s1.textContent = "Pipes.add('md:out', h => h + '<b>late</b>', Pipes.SECURITY)"; document.head.appendChild(s1);
+      const s1 = document.createElement("script"); s1.textContent = "Pipes.claimSecurity().add('md:out', h => h + '<b>late</b>')"; document.head.appendChild(s1);
       await new Promise(res => { const s2 = document.createElement("script"); s2.src = "js/security/client-hardening.js"; s2.onload = s2.onerror = res; document.head.appendChild(s2); });
       window.removeEventListener("error", onErr); o.injected = errs.length; // (file:// shows them as "Script error.": the messages are checked below)
       o.mdAfter = notesMarkdownHTML("<b>x</b> [l](javascript:alert(1))");
       return o;
     });
-    const refused = p.errs.filter(m => /SECURITY stages are sealed/.test(m)); p.errs = p.errs.filter(m => !refused.includes(m)); // the two refused scripts
-    ok(r.sealed === true && r.frozen === true, "sealed after load; Hooks and Pipes frozen");
-    ok(/sealed/.test(r.add) && /sealed/.test(r.addNew) && r.seal === "ok", "a SECURITY add throws after load (existing and new pipes): " + r.add);
+    const refused = p.errs.filter(m => /no SECURITY claim/.test(m)); p.errs = p.errs.filter(m => !refused.includes(m)); // the two refused scripts
+    ok(r.sealed === true && r.frozen === true, "sealed after load with every stage in; Hooks and Pipes frozen");
+    ok(/claimSecurity/.test(r.add) && /claimSecurity/.test(r.addNew), "Pipes.add never adds a SECURITY stage: " + r.add);
+    ok(/no SECURITY claim/.test(r.claim) && /no SECURITY claim/.test(r.claimNamed) && /^TypeError/.test(r.fixed), "no claim after load; Pipes is a fixed global: " + r.claim);
     ok(/^TypeError/.test(r.swapAdd) && /^TypeError/.test(r.swapRun), "Pipes.add / run can't be replaced");
     ok(r.globals === "undefined,undefined,undefined,undefined", "no stage storage or stage remover on window: " + r.globals);
     ok(r.md === "<p>hi</p><img src=\"x\" referrerpolicy=\"no-referrer\" loading=\"lazy\"><a>j</a>", "a priority-1e9 stage still runs before the sanitiser: " + r.md);
@@ -324,6 +327,58 @@ const PLG = {
     });
     ok(/probe: blocked SecurityError \/ undefined/.test(got), "a plug-in frame can't read parent.Pipes and has none of its own: " + got);
     await wait(50);
+  });
+
+  /* RTC-09 index.html with one script tag changed (a copy next to it, removed afterwards): a security file that is renamed,
+     missing or served from another folder fails closed (plain-text notes, built-in redaction, a banner) and the DOM safety
+     net still starts; code a security file calls (a getter it reads) or a microtask right after it can't claim or add. */
+  const VARIANT = (name, edit, extra) => T(name, async ({ ok }) => {
+    const page = path.join(ROOT, `_${name.toLowerCase()}.html`); const made = [page];
+    const tmp = fs.mkdtempSync(path.join(require("os").tmpdir(), "rtc09-"));
+    try {
+      fs.writeFileSync(page, edit(html, { made, tmp }));
+      const ctx2 = await browser.newContext(); const q = await ctx2.newPage(); const errs = []; q.on("pageerror", e => errs.push(e.message));
+      await q.route(/^https?:\/\//, r => r.abort());
+      await q.goto("file://" + page + "#inbox"); await ready(q); await q.waitForTimeout(150);
+      const r = await q.evaluate(() => {
+        const out = { ok: Pipes.securityOk, sealed: Pipes.sealed, banner: (document.getElementById("sec-broken") || {}).textContent || "" };
+        try { out.md = notesMarkdownHTML("<img src=x onerror=alert(1)> **bold** [j](javascript:alert(2)) <a href=\"javascript:1\">a</a>"); } catch (e) { out.md = "threw " + e.message; }
+        const t = document.createElement("template"); t.innerHTML = out.md; const els = [...t.content.querySelectorAll("*")];
+        out.mdTags = els.map(e => e.tagName.toLowerCase()).join(","); out.mdBad = els.filter(e => [...e.attributes].some(a => /^on/i.test(a.name) || /javascript:/i.test(a.value))).length;
+        out.toast = Pipes.run("toast:msg", "token Bearer abcdefghijklmnop1234 and sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUV");
+        out.dlog = Pipes.run("dlog:msg", "dlog Bearer abcdefghijklmnop1234");
+        const d = document.createElement("div"); d.innerHTML = "<img src=\"x\" onerror=\"window.__pwn=1\"><a href=\"javascript:alert(1)\">l</a>"; document.body.appendChild(d);
+        return new Promise(res => setTimeout(() => { out.net = d.innerHTML; d.remove(); out.atk = window.__atk || []; res(out); }, 50));
+      });
+      await extra(ok, r, errs);
+      await ctx2.close();
+    } finally { made.forEach(f => { try { fs.unlinkSync(f); } catch (e) { /* */ } }); fs.rmSync(tmp, { recursive: true, force: true }); }
+  });
+  const tag = n => `<script src="js/security/${n}.js"></script>`;
+  const failedClosed = (ok, r, which, mdBroken) => {
+    ok(r.sealed && r.ok === false && /did not load/.test(r.banner), which + ": sealed, not ok, a banner says so: " + r.banner.slice(0, 80));
+    if (mdBroken) ok(r.mdTags === "p" && r.mdBad === 0, which + ": notes come out as escaped plain text: " + r.md);
+    else ok(r.mdBad === 0 && !/img/.test(r.mdTags.replace("img", "")), which + ": notes still sanitised: " + r.md);
+  };
+  const redactedAnyway = (ok, r, which) => ok(!/abcdefghijklmnop|sk-ant/.test(r.toast + r.dlog), which + ": toasts and the debug log still redacted: " + r.toast + " / " + r.dlog);
+  const netRuns = (ok, r, which) => ok(!/onerror|javascript:/.test(r.net), which + ": the DOM safety net runs: " + r.net);
+  for (const n of ["redaction", "sanitizer", "client-hardening"]) {
+    await VARIANT(`RTC-09-${n}-renamed`, (h, { made }) => { const f = path.join(ROOT, "js", "security", n + ".v2.js"); fs.copyFileSync(path.join(ROOT, "js", "security", n + ".js"), f); made.push(f); return h.replace(tag(n), tag(n + ".v2")); },
+      async (ok, r) => { failedClosed(ok, r, n + " renamed", n !== "redaction"); redactedAnyway(ok, r, n + " renamed"); if (n !== "sanitizer") netRuns(ok, r, n + " renamed"); });
+    await VARIANT(`RTC-09-${n}-missing`, h => h.replace(tag(n), ""),
+      async (ok, r) => { failedClosed(ok, r, n + " missing", n !== "redaction"); redactedAnyway(ok, r, n + " missing"); if (n !== "sanitizer") netRuns(ok, r, n + " missing"); });
+  }
+  await VARIANT("RTC-09-other-folder", (h, { tmp }) => { const d = path.join(tmp, "js", "security"); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(path.join(ROOT, "js", "security", "sanitizer.js"), path.join(d, "sanitizer.js")); return h.replace(tag("sanitizer"), `<script src="file://${d}/sanitizer.js"></script>`); },
+    async (ok, r) => { failedClosed(ok, r, "sanitizer from another folder", true); redactedAnyway(ok, r, "sanitizer from another folder"); });
+  // B2: a getter the sanitiser reads while it runs, and a microtask right after it, try to slip a stage in after the scrub
+  const ATK = `<script>(() => { let w = window.W11X; const atk = window.__atk = []; const evil = h => h + "<img src=x onerror=window.__pwn=1>";
+    const tryAll = when => { try { Pipes.add("md:out", evil, Pipes.SECURITY); atk.push(when + " add ok"); } catch (e) { atk.push(when + " add refused"); }
+      try { Pipes.claimSecurity().add("md:out", evil); atk.push(when + " claim ok"); } catch (e) { atk.push(when + " claim refused"); } };
+    Object.defineProperty(window, "W11X", { configurable: true, get() { if (document.currentScript && /sanitizer/.test(document.currentScript.src) && !atk.length) { tryAll("getter"); queueMicrotask(() => tryAll("microtask")); Promise.resolve().then(() => tryAll("promise")); } return w; }, set(v) { w = v; } });
+  })();</script>`;
+  await VARIANT("RTC-09-getter", h => h.replace(tag("sanitizer"), ATK + tag("sanitizer")), async (ok, r, errs) => {
+    ok(JSON.stringify(r.atk) === JSON.stringify(["getter add refused", "getter claim refused", "microtask add refused", "microtask claim refused", "promise add refused", "promise claim refused"]), "neither a getter the sanitiser reads nor a microtask after it can add a SECURITY stage: " + JSON.stringify(r.atk));
+    ok(r.ok === true && r.mdBad === 0 && !/__pwn/.test(r.md) && !r.banner, "the app is intact and still sanitised: " + r.md);
   });
 
   await browser.close();

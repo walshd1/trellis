@@ -1063,8 +1063,7 @@
     const clash = Object.values(S.projects).find(x => x.id !== selfId && (x.identifier || "").toUpperCase() === ident);
     return clash ? `“${clash.name}”${clash.deletedAt ? " (in Trash)" : ""} already uses ${ident}.` : "";
   }
-  /* Layers "form:pj-project", inner to outer: js/tasks/planning.js (repeat), js/projects/project-completion.js (complete with the
-     last action), js/projects/single-action-lists.js (single-action list) */
+  // Layers "form:pj-project" (CONTRACT.md section 5)
   ACT["form:pj-project"] = function () { return Layers.run("form:pj-project", pjFormSave, arguments, this); };
   const pjFormSave = form => {
     const id = form.dataset.id, p = id ? S.projects[id] : null;

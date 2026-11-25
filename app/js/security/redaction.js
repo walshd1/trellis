@@ -2,6 +2,7 @@
  * messages, console output and the debug log (Redaction; W11X is the merged test hook). Before js/security/sanitizer.js. */
 "use strict";
 const Redaction = (function () {
+  const SEC = Pipes.claimSecurity("redaction"); // first: before any other global is read (js/core/ui-base.js Pipes)
   const W = window.W11X = window.W11X || {};
 
   /* ======================================================================
@@ -56,7 +57,7 @@ const Redaction = (function () {
   }
   /* toasts: the first thing toast() does (js/core/core.js Pipes "toast:msg"), before every "toast:show" listener; a throw leaves
      toast (SECURITY), so nothing unredacted is shown */
-  Pipes.add("toast:msg", m => (typeof m === "string" ? redact(m) : m), Pipes.SECURITY);
+  SEC.add("toast:msg", m => (typeof m === "string" ? redact(m) : m));
   if (window.toast) window.toast._w11x = true; // (tests: toasts go through the redaction)
   ["log", "info", "warn", "error", "debug"].forEach(k => {
     const c0 = console[k]; if (typeof c0 !== "function" || c0._w11x) return;
@@ -65,7 +66,7 @@ const Redaction = (function () {
   });
   /* every debug-log entry (js/io/recovery-snapshots.js Pipes "dlog:msg"): window.dlog / dlog, that file's own entries (window
      errors, unhandled rejections, console output) and js/views/view-options.js's (recoverySnapshots.log) */
-  Pipes.add("dlog:msg", m => redact(String(m == null ? "" : m)), Pipes.SECURITY);
+  SEC.add("dlog:msg", m => redact(String(m == null ? "" : m)));
   /* status messages, alerts and toasts on screen */
   const MSG_SEL = '[role="status"],[role="alert"],.toast,#toast,.px-msg,.fl-err,.afa-msg,.err';
   function redactIn(root) {

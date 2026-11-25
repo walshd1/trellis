@@ -10,6 +10,10 @@
  */
 "use strict";
 (function () {
+  const SEC = Pipes.claimSecurity("client-hardening"); // first: before any other global is read (js/core/ui-base.js Pipes)
+  // the last security file: no SECURITY stage can be added after it (also sealed at DOMContentLoaded)
+  try { harden(); } finally { SEC.seal(); }
+  function harden() {
   if (typeof window === "undefined" || !window.TrellisSafe) return;
   const W = window, TS = W.TrellisSafe;
   const RTC = W.RTC = W.RTC || { stats: { cleaned: 0, imgLoads: 0 } };
@@ -26,8 +30,8 @@
 
   /* ---------- 2. note images without a referrer ---------- */
   // a Pipes "md:out" SECURITY stage (js/tasks/markdown-notes.js), after js/security/sanitizer.js's scrub (it loads earlier): a throw
-  // leaves the call; it can't be removed, and the SECURITY stages are sealed at the end of this file
-  Pipes.add("md:out", html => {
+  // leaves the call; it can't be removed
+  SEC.add("md:out", html => {
     if (typeof html !== "string" || !/<(img|a)\b/i.test(html) || typeof document === "undefined") return html;
     const tpl = document.createElement("template"); tpl.innerHTML = html;
     // shared spaces (js/spaces/spaces.js): in a space workspace a member's remote image waits for a click (no zero-click beacon)
@@ -45,7 +49,7 @@
     });
     tpl.content.querySelectorAll("a[href]").forEach(a => { if (a.dataset.act) return; const h = a.getAttribute("href"); if (/^data:(image|audio|video|application\/pdf)/i.test(h)) { a.dataset.act = "att-open"; a.dataset.src = h; a.setAttribute("href", "#"); return; } if (!TS.url(h) && !/^(attachment:|blob:)/i.test(h)) { a.removeAttribute("href"); return; } a.rel = "noopener noreferrer"; }); // N8: data: opens as a blob: copy (js/tasks/drawer.js attOpen)
     return tpl.innerHTML;
-  }, Pipes.SECURITY);
+  });
 
   /* ---------- 3. clean records at the persistence seam ---------- */
   // a js/core/store.js interceptor: every put (saves, persist*, sync, restore) is cleaned before it is placed and stored; it
@@ -68,6 +72,5 @@
 .rtc-dc{opacity:.7}.rtc-plg-why{margin:6px 0}.rtc-sha code{word-break:break-all}.rtc-warn{margin:6px 0}`;
     (document.head || document.documentElement).appendChild(st);
   } catch (e) { /* no DOM */ }
+  }
 })();
-// the last security file: no SECURITY stage can be added from here on (ui-base.js Pipes; also sealed at DOMContentLoaded)
-Pipes.sealSecurity();

@@ -79,7 +79,7 @@ function snooze(t, v) {
   t.reminders = t.reminders.filter(r => !(r.snooze && r.at < nowStr()));
   saveTask(t); remindersChanged(t); S.alerts = S.alerts.filter(a => a.id !== t.id); renderAlerts(); toast(I7("t.Snoozeduntil", "Snoozed until {v}", { v: fmtWhen(at) }));
 }
-function renderAlerts() { return Layers.run("renderAlerts", renderAlertsBase, arguments, this); } // js/tasks/sp-vikunja-extras.js notes each alert first
+function renderAlerts() { return Layers.run("renderAlerts", renderAlertsBase, arguments, this); }
 function renderAlertsBase() {
   const el = $("#alerts"); if (!el) return;
   S.alerts = S.alerts.filter(a => a.type !== "task" || (S.tasks[a.id] && isOpen(S.tasks[a.id])));

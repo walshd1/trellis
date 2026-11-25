@@ -159,7 +159,7 @@ function focusActions() {
     + filtersPopHTML("focus", { top: savedHTML, bottom: dates })
     + (pomoCfg().enabled !== false ? `<button type="button" class="btn sm ${timerShown() ? "on" : ""}" data-act="focus-timer" aria-pressed="${timerShown()}">${ic("timer")}${esc(L("focus.timer"))}</button>` : "");
 }
-BODY.focus = function () { return Layers.run("body:focus", focusBody, arguments, this); }; // js/views/focus-page.js: the companion card
+BODY.focus = function () { return Layers.run("body:focus", focusBody, arguments, this); };
 const focusBody = () => {
   const c = ctx(); const st = S.settings;
   const sec = Engine.focusSections(applyNextFilters(areaFiltered(all())), S.projects, c);

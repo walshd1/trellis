@@ -1049,8 +1049,7 @@ const AppflowyPages = (() => {
   `);
 
   const api = { pages, get, create, update, trash, restore, purge, move, moveWs, duplicate, segments, joinSegs, headingsOf, backlinks, turnIntoSubpage, importMarkdown, importNotion, pageMd, search: pageHits, titleOf, children, iconHTML, coverCSS };
-  // Layers "afp:write" around the page writes on window.AFP (js/core/render-perf.js drops the slip-box index reuse); the
-  // returned api (AppflowyPages) and calls inside this file use the plain functions
+  // Layers "afp:write" on window.AFP's writes (js/core/render-perf.js); AppflowyPages and this file use the plain functions
   const afpWrite = f => function () { return Layers.run("afp:write", f, arguments, this); };
   Object.assign(W, api, { create: afpWrite(create), update: afpWrite(update), trash: afpWrite(trash), restore: afpWrite(restore), purge: afpWrite(purge), move: afpWrite(move), duplicate: afpWrite(duplicate) });
   return api;

@@ -63,13 +63,16 @@ ok("HP-04 Pipes: stages transform the value in priority, then registration order
   assert.strictEqual(Pipes.run("p1", "x", 7), "xba7c");
 });
 
-ok("HP-05 Pipes.SECURITY runs last whatever the other priorities", () => {
+ok("HP-05 Pipes.SECURITY stages run last whatever the other priorities; Pipes.add never adds one", () => {
   assert.strictEqual(Pipes.SECURITY, 1000);
-  Pipes.add("p2", v => v.replace(/<[^>]*>/g, ""), Pipes.SECURITY); // registered first
+  assert.throws(() => Pipes.add("p2", v => v, Pipes.SECURITY), /claimSecurity/);
+  const SEC = Pipes.claimSecurity("sanitizer");
+  SEC.add("p2", v => v.replace(/<[^>]*>/g, "")); // registered first
   Pipes.add("p2", v => v + "<b>late</b>", 5000); // capped below SECURITY (to 999: before the next one, registered later)
   Pipes.add("p2", v => v + "<i>mid</i>", 999);
   Pipes.add("p2", v => "<p>" + v);
   assert.strictEqual(Pipes.run("p2", "x"), "xlatemid");
+  ctx.SEC = SEC;
 });
 
 ok("HP-06 Pipes: a throwing stage is logged and leaves the value; a throwing SECURITY stage throws", () => {
@@ -77,7 +80,7 @@ ok("HP-06 Pipes: a throwing stage is logged and leaves the value; a throwing SEC
   Pipes.add("p3", () => { throw new Error("stage"); });
   const offS = Pipes.add("p3", v => v * 10);
   assert.strictEqual(Pipes.run("p3", 1), 20); assert.deepStrictEqual(logged, ["stage"]);
-  Pipes.add("p3", () => { throw new Error("sanitiser"); }, Pipes.SECURITY);
+  ctx.SEC.add("p3", () => { throw new Error("sanitiser"); });
   assert.throws(() => Pipes.run("p3", 1), /sanitiser/);
   offS(); // off() works for stages too (the SECURITY stage still throws)
   assert.throws(() => Pipes.run("p3", 1), /sanitiser/);
@@ -91,44 +94,64 @@ ok("HP-07 regOrdered: by order (default 0), then push order; the list itself is 
   assert.strictEqual(list[1](), "b", "input untouched");
 });
 
-ok("HP-08 SECURITY stages can't be removed, nothing lands after them, and after the seal none can be added", () => {
-  const { Pipes: P, Hooks: H } = load().out;
-  assert.strictEqual(P.add("s", v => v + "!", P.SECURITY), undefined, "no remover for a SECURITY stage");
-  [1000.5, "1000", 1e9, Infinity, Number.MAX_VALUE].forEach(pr => P.add("s", v => v + "<" + pr + ">", pr)); // all capped at 999
-  assert.strictEqual(P.run("s", "x"), "x<1000.5><1000><1000000000><Infinity><1.7976931348623157e+308>!");
-  assert.strictEqual(P.sealed, false); P.sealSecurity(); assert.strictEqual(P.sealed, true); P.sealSecurity(); // twice is harmless
-  assert.throws(() => P.add("s", v => v + "?", P.SECURITY), /sealed/);
-  assert.throws(() => P.add("other", v => v, P.SECURITY), /sealed/);
-  assert.strictEqual(P.run("s", "x"), "x<1000.5><1000><1000000000><Infinity><1.7976931348623157e+308>!", "the stages as they were");
-  // the objects are frozen and the stage storage is not reachable
-  assert.ok(Object.isFrozen(P) && Object.isFrozen(H));
+ok("HP-08 one claim per security file; no remover; nothing after them; the seal; fail closed while a stage is missing", () => {
+  const c = load(); const { Pipes: P, Hooks: H } = c.out;
+  assert.throws(() => P.claimSecurity("other"), /no SECURITY claim/, "only the three files");
+  const R = P.claimSecurity("redaction"); assert.throws(() => P.claimSecurity("redaction"), /no SECURITY claim/, "once per file");
+  // until every expected stage is in, the guarded pipes fail closed
+  assert.strictEqual(P.run("toast:msg", "pw Bearer abcdefghijklmnop1234 sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUV"), "pw Bearer [redacted] [redacted]");
+  assert.strictEqual(P.run("md:out", "<img src=x onerror=1><b>bold</b> & <i>x</i>"), "<p>bold &#38; x</p>", "plain text, escaped");
+  assert.strictEqual(P.run("dlog:msg", 42), "42");
+  assert.strictEqual(R.add("toast:msg", m => m + "!"), undefined, "no remover"); R.add("dlog:msg", m => "d:" + m);
+  [1000, 1000.5, "1000", 1e9, Infinity].forEach(pr => P.add("toast:msg", v => v + "<" + pr + ">", pr === 1000 ? 999 : pr));
+  assert.strictEqual(P.run("toast:msg", "x"), "x<1000><1000.5><1000><1000000000><Infinity>!", "every other stage before it");
+  const S1 = P.claimSecurity("sanitizer"); S1.add("md:out", h => h.replace(/<img[^>]*>/g, ""));
+  assert.strictEqual(P.run("md:out", "<img src=x><b>b</b>"), "<p>b</p>", "md:out still plain text: client-hardening's stage is missing");
+  const S2 = P.claimSecurity("client-hardening"); S2.add("md:out", h => h + "#");
+  assert.strictEqual(P.run("md:out", "<img src=x><b>b</b>"), "<b>b</b>#");
+  assert.strictEqual(P.sealed, false); S2.seal(); S2.seal(); assert.strictEqual(P.sealed, true); assert.strictEqual(P.securityOk, true);
+  assert.throws(() => R.add("toast:msg", v => v), /sealed/, "a claimed capability can't add after the seal");
+  assert.throws(() => P.claimSecurity("redaction"), /no SECURITY claim/);
+  assert.ok(Object.isFrozen(P) && Object.isFrozen(H) && Object.isFrozen(R));
   assert.throws(() => { "use strict"; P.add = () => {}; }, TypeError); assert.throws(() => { "use strict"; P.run = () => {}; }, TypeError);
-  assert.throws(() => { "use strict"; P.SECURITY = 5; }, TypeError); assert.throws(() => { "use strict"; H.emit = () => {}; }, TypeError);
-  const c = load(); assert.strictEqual(vm.runInContext("typeof pipeM + typeof hookM + typeof hookSeq", c), "undefinedundefinedundefined", "no global stage map");
+  assert.throws(() => { "use strict"; H.emit = () => {}; }, TypeError);
+  assert.strictEqual(vm.runInContext("typeof pipeM + typeof hookM + typeof hookSeq", c), "undefinedundefinedundefined", "no global stage map");
+  const d = Object.getOwnPropertyDescriptor(vm.runInContext("globalThis", c), "Pipes"); assert.ok(d && d.value === P && !d.writable && !d.configurable && !d.get, "Pipes is a fixed data property");
+  // sealed with a stage missing: broken for good, with the fallbacks
+  const { Pipes: Q } = load().out; const Q1 = Q.claimSecurity("redaction"); Q1.add("toast:msg", m => m); Q1.add("dlog:msg", m => m); Q1.seal();
+  assert.strictEqual(Q.securityOk, false); assert.strictEqual(Q.run("md:out", "<b>x</b>"), "<p>x</p>"); assert.strictEqual(Q.run("toast:msg", "Token abcdefghijklmnop"), "Token abcdefghijklmnop", "redaction's own stage kept");
 });
 
-ok("HP-09 in a page: SECURITY stages only from the js/security/ files while they load; the seal (from there or at DOMContentLoaded) ends it", () => {
+ok("HP-09 in a page: a claim only from the security files in ui-base.js's folder, as their running script, once; never from code they call or a later microtask", () => {
   let cur = null; const listeners = {};
-  class Document { get currentScript() { return cur; } addEventListener(k, fn) { listeners[k] = fn; } }
+  class Document { get currentScript() { return cur; } addEventListener(k, fn) { listeners[k] = fn; } get readyState() { return "loading"; } createElement() { return { set innerHTML(h) { this.content = { textContent: h.replace(/<[^>]*>/g, "") }; } }; } }
   class HTMLScriptElement { constructor(src) { this._s = src; } get src() { return this._s; } }
-  const document = new Document();
-  const c = load({ Document, HTMLScriptElement, document });
-  const { Pipes: P } = c.out; const at = s => { cur = s == null ? null : new HTMLScriptElement("file:///app/" + s); };
-  at(null); assert.throws(() => P.add("m", v => v, P.SECURITY), /js\/security/, "outside a script (a timer, the console)");
-  at("js/notes/pages.js"); assert.throws(() => P.add("m", v => v, P.SECURITY), /js\/security/, "from another app file");
-  at("js/security/sanitizer.js.evil.js"); assert.throws(() => P.add("m", v => v, P.SECURITY), /js\/security/, "a look-alike name");
-  assert.strictEqual(typeof P.add("m", v => v + "b", 999), "function", "other stages: anyone");
-  at("js/security/sanitizer.js"); P.add("m", v => v + "S", P.SECURITY);
-  at("js/security/redaction.js?v=2"); P.add("m", v => v + "R", P.SECURITY);
+  const document = new Document(); const at = s => { cur = s == null ? null : new HTMLScriptElement(s); };
+  at("file:///app/js/core/ui-base.js?v=3"); const { Pipes: P } = load({ Document, HTMLScriptElement, document }).out; at(null);
+  const B = "file:///app/";
+  const no = (src, why) => { at(src); assert.throws(() => P.claimSecurity("sanitizer"), /no SECURITY claim/, why); };
+  no(null, "outside a script (a timer, the console)");
+  no(B + "js/notes/pages.js", "another app file, even naming a security file");
+  no(B + "js/security/sanitizer.js.evil.js", "a look-alike name");
+  no(B + "js/security/redaction.v2.js", "a renamed file");
+  no("https://cdn.jsdelivr.net/npm/x/js/security/sanitizer.js", "another origin");
+  no("file:///other/js/security/sanitizer.js", "another folder");
+  no(B + "sub/js/security/sanitizer.js", "a subfolder");
+  at(B + "js/security/redaction.js?v=3"); const R = P.claimSecurity();
+  // code the file calls (a getter, an ACT entry) runs while it is currentScript: it can't claim again, nor add through Pipes.add
+  assert.throws(() => P.claimSecurity(), /no SECURITY claim/, "a getter running inside the file");
+  assert.throws(() => P.add("toast:msg", v => v, P.SECURITY), /claimSecurity/);
+  R.add("toast:msg", v => v); R.add("dlog:msg", v => v);
   // a page script can't fake the running script once ui-base.js has loaded
-  Object.defineProperty(Document.prototype, "currentScript", { get: () => new HTMLScriptElement("file:///app/js/security/client-hardening.js"), configurable: true });
-  at("js/notes/pages.js"); assert.throws(() => P.add("m", v => v, P.SECURITY), /js\/security/, "a redefined currentScript getter is not used");
-  assert.throws(() => P.sealSecurity(), /seals/, "only a security file seals (an early seal would keep the sanitiser out)");
-  at("js/security/client-hardening.js"); P.add("m", v => v + "H", P.SECURITY); P.sealSecurity();
-  assert.throws(() => P.add("m", v => v, P.SECURITY), /sealed/, "sealed, even from a security file");
-  assert.strictEqual(P.run("m", "x"), "xbSRH");
-  const d = load({ Document, HTMLScriptElement, document }).out.Pipes; // a fresh page: DOMContentLoaded seals too
-  listeners.DOMContentLoaded(); at("js/security/sanitizer.js"); assert.throws(() => d.add("m", v => v, d.SECURITY), /sealed/);
+  Object.defineProperty(Document.prototype, "currentScript", { get: () => new HTMLScriptElement(B + "js/security/client-hardening.js"), configurable: true });
+  at(B + "js/notes/pages.js"); assert.throws(() => P.claimSecurity(), /no SECURITY claim/, "a redefined currentScript getter is not used");
+  at(B + "js/security/sanitizer.js"); const S1 = P.claimSecurity(); S1.add("md:out", h => h + "S");
+  at(B + "js/security/client-hardening.js"); const S2 = P.claimSecurity(); S2.add("md:out", h => h + "H");
+  assert.throws(() => P.claimSecurity(), /no SECURITY claim/, "a microtask right after the file, still as its currentScript");
+  S2.seal(); assert.strictEqual(P.securityOk, true); assert.strictEqual(P.run("md:out", "x"), "xSH");
+  // a page whose ui-base.js src can't be read: no claim at all (fail closed)
+  at(null); const { Pipes: Z } = load({ Document, HTMLScriptElement, document }).out; at(B + "js/security/sanitizer.js"); assert.throws(() => Z.claimSecurity(), /no SECURITY claim/);
+  listeners.DOMContentLoaded(); assert.strictEqual(Z.sealed, true); assert.strictEqual(Z.securityOk, false, "DOMContentLoaded seals and finds the stages missing");
 });
 
 ok("HP-10 Layers: first added innermost, inner may run any number of times, per call; throws pass through; off() removes", () => {

@@ -610,9 +610,7 @@ const Engine = (() => {
     return { tasks, projects, settings: s };
   }
 
-  /* Layers "engine:laterMap" (js/core/render-perf.js: once per render pass) and "engine:projectHasNextAction"
-     (js/projects/single-action-lists.js: never stalled) around the exported functions (ui-base.js Layers, when it is there:
-     not in Node); calls inside this file use the plain ones. */
+  // Layers around two exports (CONTRACT.md section 5; none in Node); calls in this file use the plain functions
   const viaLayers = (n, f) => function () { const L = globalThis.Layers; return L ? L.run(n, f, arguments, this) : f.apply(this, arguments); };
   return {
     ymd, stamp, addDays, dateOf, hasTime, toDate, shiftStr, minutesBetween,

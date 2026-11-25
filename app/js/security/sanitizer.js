@@ -2,7 +2,8 @@
  * and the DOM safety net (Sanitizer; W11X is the merged test hook; strings w11x.*). Threat model: docs/SECURITY-MODEL.md. */
 "use strict";
 const Sanitizer = (function () {
-  const W = W11X;
+  const SEC = Pipes.claimSecurity("sanitizer"); // first: before any other global is read (js/core/ui-base.js Pipes)
+  const W = window.W11X || (globalThis.W11X = {}); // (js/security/redaction.js made it, unless it failed)
 
   /* ======================================================================
      1. SANITISER
@@ -97,7 +98,7 @@ const Sanitizer = (function () {
   }
   W.scrubHTML = scrubHTML;
   // the first Pipes "md:out" stage (js/tasks/markdown-notes.js), after every MD_LAYERS layer; SECURITY: a throw leaves the call
-  const scrubNotes = () => Pipes.add("md:out", html => scrubHTML(html), Pipes.SECURITY);
+  const scrubNotes = () => SEC.add("md:out", html => scrubHTML(html));
 
   /* ======================================================================
      2. DOM SAFETY NET
@@ -151,7 +152,7 @@ const Sanitizer = (function () {
     const before = stats.scrubbed + stats.removed;
     try { if (root.matches(SEL)) fix(root); root.querySelectorAll(SEL).forEach(fix); } catch (e) { /* detached */ }
     try { cssNet(root); } catch (e) { /* detached */ }
-    Redaction.redactIn(root);
+    try { Redaction.redactIn(root); } catch (e) { /* js/security/redaction.js missing: the net still runs */ }
     return stats.scrubbed + stats.removed - before;
   }
   W.scrub = scrub;

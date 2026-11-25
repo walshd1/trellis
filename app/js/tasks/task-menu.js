@@ -20,7 +20,7 @@
     const inp = $1("#viewBody .fx-ins input"); if (inp) inp.focus();
   }
   document.addEventListener("keydown", e => { if (e.key === "Escape" && e.target && e.target.closest && e.target.closest(".fx-ins")) { e.preventDefault(); e.stopImmediatePropagation(); e.target.closest(".fx-ins").remove(); scheduleRender(); } }, true);
-  ACT["form:fx-ins"] = function () { return Layers.run("form:fx-ins", fxInsert, arguments, this); }; // js/tasks/quick-add.js: lists without a project order
+  ACT["form:fx-ins"] = function () { return Layers.run("form:fx-ins", fxInsert, arguments, this); };
   const fxInsert = f => {
     const ref = S.tasks[f.dataset.ref]; const text = f.title.value.trim(); const where = f.dataset.where; if (!ref || !text) return;
     const defaults = { status: ref.status === "done" || ref.status === "archived" ? "next" : ref.status, projectId: ref.projectId || null, sectionId: ref.sectionId || null, areaId: ref.areaId || null };

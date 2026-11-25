@@ -32,34 +32,39 @@ const Hooks = (() => {
   const run = (k, p, ask) => { for (const o of hookM.get(k) || []) { let r; try { r = o.fn(p); } catch (x) { console.error(x); } if (ask && r === false) return false; } return true; };
   return Object.freeze({ on: (k, fn, pr) => hookAdd(hookM, k, fn, +pr || 0, ++seq), emit: (k, p) => { run(k, p, false); }, ask: (k, p) => run(k, p, true) });
 })();
-/* Pipes.SECURITY stages come only from js/security/redaction.js, sanitizer.js and client-hardening.js while they load (the
-   running script, read through the DOM getters as they were when this file loaded), can't be removed, and are sealed once
-   client-hardening.js has loaded (its Pipes.sealSecurity()) or at DOMContentLoaded: a later SECURITY add throws, and every
-   other stage is capped at 999, so nothing runs between or after them. */
+/* Pipes.SECURITY stages (CONTRACT.md section 5): only through Pipes.claimSecurity(), once per security file, as its running
+   script in this file's folder; sealed after load; fail closed while an expected stage is missing. */
 const Pipes = (() => {
-  const SECURITY = 1000, SEC_FILE = /\/js\/security\/(?:redaction|sanitizer|client-hardening)\.js(?:[?#]|$)/;
-  const G = globalThis, gd = (C, k) => (C && C.prototype && Object.getOwnPropertyDescriptor(C.prototype, k)) || null;
+  const SECURITY = 1000, G = globalThis, gd = (C, k) => (C && C.prototype && Object.getOwnPropertyDescriptor(C.prototype, k)) || null;
   const curD = gd(G.Document, "currentScript"), srcD = gd(G.HTMLScriptElement, "src"), doc = G.document || null;
-  // no DOM (unit tests): any caller; else the running <script src> must be one of the security files
-  const fromSecurity = () => { if (!doc) return true; const s = curD && srcD ? curD.get.call(doc) : null; return !!s && SEC_FILE.test(String(srcD.get.call(s))); };
-  const pipeM = new Map(); let seq = 0, sealed = false;
-  if (doc && doc.addEventListener) doc.addEventListener("DOMContentLoaded", () => { sealed = true; }, { once: true });
-  return Object.freeze({ SECURITY,
-    add: (k, fn, pr) => { // → off(); a SECURITY stage → undefined (never removed)
-      if (pr !== SECURITY) return hookAdd(pipeM, k, fn, Math.min(+pr || 0, 999), ++seq);
-      if (sealed) throw new Error("Pipes: SECURITY stages are sealed");
-      if (!fromSecurity()) throw new Error("Pipes: SECURITY stages come from js/security/ files only");
-      hookAdd(pipeM, k, fn, SECURITY, ++seq);
+  const srcOf = () => { const s = curD && srcD ? curD.get.call(doc) : null; return s ? String(srcD.get.call(s)) : ""; };
+  const BASE = doc ? srcOf().replace(/js\/core\/ui-base\.js(?:[?#].*)?$/, "") : "";
+  const FILES = ["redaction", "sanitizer", "client-hardening"], EXPECT = { "toast:msg": "redaction", "dlog:msg": "redaction", "md:out": "sanitizer,client-hardening" };
+  const pipeM = new Map(), claimed = new Set(), got = {}; let seq = 0, sealed = false, broken = null;
+  const ok = k => !EXPECT[k] || (got[k] || []).join() === EXPECT[k];
+  const RX = [/\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}/g, /\bAIza[0-9A-Za-z_-]{30,}/g, /\b(?:tapi|tcap|tcal|tmcp|tbrk|tmail|thin|whsec|ghp|gho|ghu|github_pat|glpat|xox[abprs])_[A-Za-z0-9_-]{12,}/g, /\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{12,}/gi];
+  const lite = s => RX.reduce((o, re) => o.replace(re, (m, w) => (typeof w === "string" ? w + " " : "") + "[redacted]"), s);
+  const text = h => { h = String(h == null ? "" : h); if (doc) { const t = doc.createElement("template"); t.innerHTML = h; h = t.content.textContent; } else h = h.replace(/<[^>]*>/g, ""); return h ? "<p>" + h.replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";") + "</p>" : ""; };
+  const fallback = (k, v) => (k === "md:out" ? text(v) : k === "dlog:msg" ? lite(String(v == null ? "" : v)) : typeof v === "string" ? lite(v) : v);
+  const banner = () => { if (!doc || !doc.body || doc.getElementById("sec-broken")) return; const b = doc.createElement("div"); b.id = "sec-broken"; b.className = "banner"; b.setAttribute("role", "alert");
+    b.textContent = "A security file did not load (" + broken.join(", ") + "): notes show as plain text and messages get built-in redaction. Reload the app; if it persists, reinstall it."; doc.body.prepend(b); };
+  const seal = () => { if (sealed) return; sealed = true; const bad = Object.keys(EXPECT).filter(k => !ok(k)); if (!bad.length) return; broken = bad; if (doc && doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", banner, { once: true }); else banner(); };
+  if (doc && doc.addEventListener) doc.addEventListener("DOMContentLoaded", seal, { once: true });
+  const P = Object.freeze({ SECURITY,
+    add: (k, fn, pr) => { if (pr === SECURITY) throw new Error("Pipes: SECURITY stages come through Pipes.claimSecurity()"); return hookAdd(pipeM, k, fn, Math.min(+pr || 0, 999), ++seq); },
+    claimSecurity: name => {
+      if (doc) { const src = srcOf(), m = BASE && src.startsWith(BASE) && /^js\/security\/([a-z-]+)\.js(?:[?#].*)?$/.exec(src.slice(BASE.length)); name = m && m[1]; }
+      if (sealed || !FILES.includes(name) || claimed.has(name)) throw new Error("Pipes: no SECURITY claim here");
+      claimed.add(name);
+      return Object.freeze({ add: (k, fn) => { if (sealed) throw new Error("Pipes: SECURITY stages are sealed"); (got[k] = got[k] || []).push(name); hookAdd(pipeM, k, fn, SECURITY, ++seq); }, seal });
     },
-    run: (k, v, ...c) => { for (const o of pipeM.get(k) || []) { try { v = o.fn(v, ...c); } catch (x) { if (o.pr === SECURITY) throw x; console.error(x); } } return v; },
-    sealSecurity: () => { if (sealed) return; if (!fromSecurity()) throw new Error("Pipes: only a js/security/ file seals"); sealed = true; },
-    get sealed() { return sealed; } });
+    run: (k, v, ...c) => { if (broken ? broken.includes(k) : !ok(k)) return fallback(k, v); for (const o of pipeM.get(k) || []) { try { v = o.fn(v, ...c); } catch (x) { if (o.pr === SECURITY) throw x; console.error(x); } } return v; },
+    get sealed() { return sealed; }, get securityOk() { return sealed && !broken; } });
+  Object.defineProperty(G, "Pipes", { value: P, enumerable: true }); // fixed: a security file's first lookup can't hit a getter
+  return P;
 })();
-/* Layers: points where a function's owner lets other files wrap it (CONTRACT.md section 5; the names are listed there). The
-   owner runs Layers.run(name, base, args, self): base inside every layer added to the name. Layers.add(name, fn(args, inner,
-   self) → value) → off(): first added innermost, so a file that loads later is the outer one (as the wrappers they replaced);
-   inner(args) runs the layers below and base, once, several times or not at all; per call, so re-entrant. No try: a throw
-   leaves the call. Also on globalThis (read-only), for js/core/engine.js, recur.js and SP, which load in Node too. */
+/* Layers (CONTRACT.md section 5): the owner runs Layers.run(name, base, args, self); Layers.add(name, fn(args, inner, self))
+   → off(), first added innermost; no try. Also a read-only globalThis.Layers for engine.js, recur.js and SP (Node: none). */
 const Layers = (() => {
   const M = new Map();
   const run = (k, base, args, self) => { const l = M.get(k); if (!l) return base.apply(self, args); const step = (i, a) => (i < 0 ? base.apply(self, a) : l[i](a, b => step(i - 1, b), self)); return step(l.length - 1, args); };
@@ -175,7 +180,7 @@ function renderSync() {
 
 /* ---------- area filter (Mindwtr: Selected → Excluded → Off; not applied to Inbox) ---------- */
 function taskAreaId(t) { const p = S.projects[t.projectId]; return (p && p.areaId) || t.areaId || null; }
-function areaFiltered(list) { return Layers.run("areaFiltered", areaFilteredBase, arguments, this); } // js/views/planner.js: a view's filters, for its render
+function areaFiltered(list) { return Layers.run("areaFiltered", areaFilteredBase, arguments, this); }
 function areaFilteredBase(list) {
   if (typeof focusScoped === "function" && S.route !== "inbox") list = focusScoped(list); // OmniFocus "Focus" on projects/areas (js/tasks/planning.js)
   const f = Pipes.run("areas:filter", S.ui.areaFilter || {}); const sel = Object.keys(f).filter(k => f[k] === "in"), exc = Object.keys(f).filter(k => f[k] === "out");
@@ -386,7 +391,7 @@ function doneToggle(key, done, o) {
 function emptyHTML(icon, title, text) { return `<div class="empty">${ic(icon, "art i")}<h3>${I7h(title)}</h3><p>${I7h(text)}</p></div>`; }
 
 /* ---------- route meta ---------- */
-function routeMeta(route) { return Layers.run("routeMeta", routeMetaBase, arguments, this); } // js/projects/project-views.js: note lists
+function routeMeta(route) { return Layers.run("routeMeta", routeMetaBase, arguments, this); }
 function routeMetaBase(route) {
   for (const fn of ROUTES) { const m = fn(route); if (m) return m; }
   const T = today();
@@ -466,8 +471,6 @@ function fieldsFromParsed(p, defaults = {}) {
   if (f.recurrence && !f.recurrence.ends) f.recurrence.ends = { type: "never" };
   return Pipes.run("quickadd:fields", f, p, defaults); // time spent today, Todoist "* " titles, default times
 }
-/* Layers "quickAdd", inner to outer: js/tasks/cross-tool-extras.js (the default project), js/tasks/sp-vikunja-extras.js (the add
-   bar's fields, note and position; default estimates and notes template) */
 function quickAdd(text, defaults = {}, opts = {}) { return Layers.run("quickAdd", quickAddBase, arguments, this); }
 function quickAddBase(text, defaults = {}, opts = {}) {
   if (!text.trim()) return null;
@@ -581,7 +584,7 @@ BODY.important = () => { const ts = areaFiltered(all()).filter(t => t.starred); 
 /* ---------- shared task filters (Focus, Next and Board): contexts and tags include/exclude, energy, time, project, area ----------
    Mindwtr: filter selections are shared across the task lists (Focus + Next share S.ui.nextFilter); Board keeps its own. */
 function contextMatch(t, sel) { return (t.contexts || []).some(c => c === sel || c.startsWith(sel + "/")); }
-function filterState(scope) { return Layers.run("filterState", filterStateBase, arguments, this); } // js/views/planner.js: vx- scopes
+function filterState(scope) { return Layers.run("filterState", filterStateBase, arguments, this); }
 function filterStateBase(scope) {
   if (scope === "search") { S.ui.searchFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", due: "", q: "", status: [], scope: "all", loc: "", incDone: false, incArch: false }, S.ui.searchFilter || {}); return S.ui.searchFilter; } // Mindwtr search Filters panel (js/views/view-options.js)
   if (scope === "board") { S.ui.boardFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", due: "", q: "" }, S.ui.boardFilter || {}); return S.ui.boardFilter; }
@@ -604,7 +607,7 @@ function applyNextFilters(list, f = filterState("next")) {
   if (f.q) { const w = f.q.toLowerCase().split(/\s+/).filter(Boolean); list = list.filter(t => { const s = (t.title + " " + (t.notes || "") + " " + (t.assignee || "")).toLowerCase(); return w.every(x => s.includes(x)); }); }
   return list;
 }
-function activeFilterCount(scope) { return Layers.run("activeFilterCount", activeFilterCountBase, arguments, this); } // js/views/planner.js
+function activeFilterCount(scope) { return Layers.run("activeFilterCount", activeFilterCountBase, arguments, this); }
 function activeFilterCountBase(scope) {
   const f = filterState(scope);
   return f.ctx.length + (f.noContext ? 1 : 0) + (f.tags || []).length + (f.energy ? 1 : 0) + (f.time ? 1 : 0) + (f.project ? 1 : 0) + (f.area ? 1 : 0) + ((f.prio || []).length ? 1 : 0) + (f.due ? 1 : 0) + (scope === "focus" && (S.ui.focusRange || "any") !== "any" ? 1 : 0) + (scope === "search" && typeof searchExtraCount === "function" ? searchExtraCount(f) : 0);

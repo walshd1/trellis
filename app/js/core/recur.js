@@ -456,8 +456,7 @@ const Recur = (() => {
     return null;
   }
 
-  // Layers "recur:occurrences" (js/tasks/sp-vikunja-extras.js: skipped dates left out) around the exported function (ui-base.js
-  // Layers, when it is there: not in Node); calls inside this file use the plain one
+  // Layers "recur:occurrences" (CONTRACT.md section 5; none in Node)
   /** @type {typeof occurrences} */
   const occurrencesL = function () { const L = /** @type {any} */ (globalThis).Layers; return L ? L.run("recur:occurrences", occurrences, arguments, this) : occurrences.apply(this, arguments); };
   return { next, skip, occurrences: occurrencesL, describe, fromRRule, toRRule, fromSimple };

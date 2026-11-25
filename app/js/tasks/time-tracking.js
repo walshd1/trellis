@@ -336,8 +336,7 @@ const SP = (() => {
     return patch;
   }
 
-  // Layers "sp:behindRoll" (js/tasks/repeat-modes.js: by-date and in-place series stay put) around the exported function
-  // (ui-base.js Layers, when it is there: not in Node)
+  // Layers "sp:behindRoll" (CONTRACT.md section 5; none in Node)
   const behindRollL = function () { const L = globalThis.Layers; return L ? L.run("sp:behindRoll", behindRoll, arguments, this) : behindRoll.apply(this, arguments); };
   return { strToMs, parseDuration, fmtHM, fmtClock, msToString, msToClock, logicalDay, tsdOf, sumTsd, estimateRemaining, idleSplit, streak,
     availableMinutes, freeIntervals, flowLayout, isoWeek, worklogTree, COLS, COL_HEAD, DEFAULT_EXPORT, roundDur, roundTime, exportRows, formatRows, toCSV, toText,
