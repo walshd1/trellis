@@ -8,7 +8,7 @@
           each open editor takes in the other's paragraph without being rebuilt (the caret stays in its paragraph), then
           each types again: all four edits survive on both devices and on the server.
    R3S-03 (Plane bug 2, personal sync) the same with one person's two devices on the personal sync server.
-   R3S-04 (Plane bug 4, AFFiNE B3) a commenter clicks into the work item's comment box with the mouse and posts a comment
+   R3S-04 (Plane bug 4, AFFiNE B3; the owner's items made while a space sync runs still reach the server) a commenter clicks into the work item's comment box with the mouse and posts a comment
           that reaches the owner; in a page, a mouse double-click selects a word (read-only blocks edits, not selection) and
           typing changes nothing.
    R3S-05 (Plane bugs 5, 6; Anytype B8, B10; AFFiNE B7) a refused move into a space shows only the refusal, and the task
@@ -192,8 +192,12 @@ async function twoEditors({ ok, A, B, pg, sync }) {
   await T("R3S-04", async ({ h, ok, dev }) => {
     const A = await dev("Alice", TOKEN_A), D = await dev("Dana", TOKEN_B);
     const ws = await ownerWithSpace(A, "Review team");
-    const ids = await A.ev(() => { const t = createTask({ title: "Check the copy", status: "next" }); saveTask(t); const p = AFP.create({ title: "Draft", body: "The quick brown fox" }); W9P.flush(); return { t: t.id, p: p.id }; });
+    // a sync is still running when the items are made (as after create, under load): the sync asked for next must
+    // send them anyway, not hand back the run that began before they existed
+    const ids = await A.ev(ws => { TrellisSpaces.sync(ws).catch(() => {}); const t = createTask({ title: "Check the copy", status: "next" }); saveTask(t); const p = AFP.create({ title: "Draft", body: "The quick brown fox" }); W9P.flush(); return { t: t.id, p: p.id, busy: !!TrellisSpaces.T.busy.get(ws) }; }, ws);
     await spSync(A, ws);
+    const onServer = await A.ev(async ([ws, id, pid]) => { const s = TrellisSpaces.get(ws); const j = await fetch(s.host + "/v1/data", { headers: { Authorization: "Bearer " + TrellisVault.peek("space:" + ws) }, cache: "no-store" }).then(r => r.json()); return !!(j.tasks && j.tasks[id]) && !!(j.pages && j.pages[pid]); }, [ws, ids.t, ids.p]);
+    ok(ids.busy && onServer, "a sync asked for while one is running still sends the new items: " + JSON.stringify({ busy: ids.busy, onServer }));
     await joinWith(D, await inviteLink(A, ws, "commenter", "link"), ws);
     await spSync(D, ws); await D.ev(ws => OrgWs.switchTo(ws), ws);
     await D.ev(id => { go("next"); openDrawer(id); }, ids.t);

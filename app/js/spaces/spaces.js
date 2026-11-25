@@ -52,7 +52,7 @@ const TrellisSpaces = (() => {
   const RANK = { pending: 0, viewer: 1, commenter: 2, editor: 3, admin: 4, owner: 5 };
   /** The comment composers a commenter types in (task drawer, page comments, project comments): never made inert. */
   const COMPOSER = '#d-cmt, #d-cmt-edit, [class*="dxc-"], [class*="dxc-"] *, [class*="comment"], [class*="comment"] *';
-  const T = { test: { noTimers: false }, engines: new Map(), timers: new Map(), busy: new Map(), lastResult: new Map(), applying: null, toastAt: 0 };
+  const T = { test: { noTimers: false }, engines: new Map(), timers: new Map(), busy: new Map(), again: new Map(), lastResult: new Map(), applying: null, toastAt: 0 };
 
   /* ---------- registry (device meta "spaces") ---------- */
   const conf = () => { const m = meta(); const c = m ? m.get("spaces", null) : null; return plain(c) ? c : { on: false, list: {} }; };
@@ -298,7 +298,8 @@ const TrellisSpaces = (() => {
   async function sync(wsId) {
     const s = get(wsId); if (!s) return { state: "unknown" };
     if (s.status !== "active") return { state: s.status || "removed" };
-    if (T.busy.get(wsId)) return T.busy.get(wsId);
+    // asked for during a run: one more run after it (shared by every such call), so changes made since it began are sent
+    if (T.busy.get(wsId)) { let q = T.again.get(wsId); if (!q) T.again.set(wsId, (q = T.busy.get(wsId).catch(() => {}).then(() => { T.again.delete(wsId); return sync(wsId); }))); return q; }
     const run = (async () => {
       try { if (syncFlushSaves) syncFlushSaves(); } catch (e) { /* no pending saves */ }
       let pull = rank(roleOf(wsId)) < RANK.editor; // viewers and commenters only read (S4)
