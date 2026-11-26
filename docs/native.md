@@ -159,6 +159,25 @@ connector, so you can move between them.
 Passwords, tokens and refresh tokens are stored in the system keychain on desktop (Keychain, Credential
 Manager, Secret Service) and in the Keychain / Android Keystore on mobile — never in the synced data.
 
+### Direct sync on the local network (desktop, off by default)
+
+Settings → Sync → *Sync directly between devices (Labs)* → *On this network*: devices of your direct-sync group on the same
+network find each other and sync with no server and no code to copy (both need the switch on and the app open). *Pair a new
+device on this network* shows a short code; paste or scan it on the new device and it finds this one by itself. Other
+devices on the network see only that a Trellis app is listening, under a random name that changes every time; they cannot
+connect without being paired. The first time, macOS or Windows may ask whether Trellis may accept incoming connections.
+The phone apps do not have it yet (step P7b needs a native plugin).
+
+Manual check (two desktops on one Wi-Fi or wired network, both built from this tree):
+1. On A: create a group, turn on *On this network*, press *Pair a new device on this network*; on B: paste the code under
+   *Join a group*. Both screens show both fingerprints; confirm on both. B appears under *Devices* on A and *connected*.
+2. Edit a task on A; it appears on B within a few seconds, and back. Quit B and start it again: it reconnects by itself.
+3. Turn the switch off on A: B shows A as gone, and `ss -ltn` (Linux) / `lsof -iTCP -sTCP:LISTEN` (macOS) no longer lists
+   A's port. Turn it on again: a new port.
+4. Remove B on A (*Remove*, needs the admin key): B's session closes and it cannot reconnect over the network.
+5. From a third machine that is not paired, `avahi-browse -r _trellis-p2p._tcp` (or `dns-sd -B _trellis-p2p._tcp`) shows
+   only `trellis-<random>` names and an opaque `t=`; `nc <address> <port>` and typing text gets the connection closed.
+
 ### Calendar feeds (ICS overlay)
 
 Desktop and mobile apps can show events from other calendars beside your tasks: Settings → *Calendar

@@ -164,19 +164,31 @@ const TrellisPeerProto = (() => {
     if (L !== f.length - 4) throw err("bad_frame", "A peer frame's length is wrong.");
     return { kind: f[4], body: f.subarray(5) };
   }
-  /** For byte-stream transports: push(chunk) → complete frames (each still with its prefix, for session.receive). */
+  /** For byte-stream transports: push(chunk) → complete frames (each still with its prefix, for session.receive).
+      Red team P2P-01: the bytes wait as a list of pieces and are joined once per frame, so a peer that trickles a frame
+      in tiny pieces costs linear work (joining the buffer at every piece was quadratic: ~0.3 s per 64 KB frame in
+      4-byte pieces, on the page's thread, from anyone who could open a local-network connection). */
   function deframer() {
-    let buf = new Uint8Array(0);
+    /** @type {Uint8Array[]} */ let parts = []; let head = 0, len = 0, need = 0;
+    /** The next n bytes, removed. @param {number} n */
+    const take = n => {
+      const out = new Uint8Array(n); let o = 0;
+      while (o < n) { const p = parts[head]; const k = Math.min(p.length, n - o); out.set(p.subarray(0, k), o); o += k; if (k === p.length) head++; else parts[head] = p.subarray(k); }
+      len -= n; if (head > 64 && head * 2 > parts.length) { parts = parts.slice(head); head = 0; }
+      return out;
+    };
+    const peekLen = () => { const h = new Uint8Array(4); let o = 0; for (let i = head; o < 4; i++) { const k = Math.min(parts[i].length, 4 - o); h.set(parts[i].subarray(0, k), o); o += k; } return new DataView(h.buffer).getUint32(0); };
     return {
       /** @param {Uint8Array} chunk */
       push(chunk) {
-        buf = cat(buf, chunk); const out = [];
-        while (buf.length >= 4) {
-          const L = new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(0);
-          if (L < 1 || L > LIMITS.MAX_FRAME) throw err("bad_frame", "A peer frame's length is out of range.");
-          if (buf.length < 4 + L) break;
-          out.push(buf.slice(0, 4 + L)); buf = buf.slice(4 + L);
+        if (chunk.length) { parts.push(chunk.slice()); len += chunk.length; }
+        const out = [];
+        while (len >= 4) {
+          if (!need) { const L = peekLen(); if (L < 1 || L > LIMITS.MAX_FRAME) throw err("bad_frame", "A peer frame's length is out of range."); need = 4 + L; }
+          if (len < need) break;
+          out.push(take(need)); need = 0;
         }
+        if (!len) { parts = []; head = 0; }
         return out;
       },
     };

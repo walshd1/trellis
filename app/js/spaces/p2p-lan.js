@@ -146,7 +146,9 @@ const TrellisP2PLan = (() => {
       get on() { return on; }, get inst() { return inst; }, links,
       /** Listen and advertise; tagFor(inst) → the tag to advertise for this start's instance name. */
       async start(tagFor) {
-        if (!on) inst = randInst();
+        // red team P2P-06: a page that starts afresh (a reload) first drops what an earlier page left in the native side
+        // (connections nobody reads any more would hold their slots for good)
+        if (!on) { inst = randInst(); await Promise.resolve(nat.call("p2p_lan_stop")).catch(() => {}); }
         await nat.call("p2p_lan_start", { inst, tag: await tagFor(inst) });
         if (!on) { on = true; try { unlisten = nat.listen ? nat.listen(() => t.tick()) : null; } catch (e) { unlisten = null; } schedule(); }
       },

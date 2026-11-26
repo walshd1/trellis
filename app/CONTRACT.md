@@ -134,7 +134,7 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
   roster, vendored to the server), see "Identity, envelope v4 and the signed roster"; `lib/peer-proto.js`
   (TrellisPeerProto: the peer session protocol) and `peer-sync.js` (TrellisPeerSync: direct sync between devices), see
   "Peer sync"; `p2p.js` (TrellisP2P, loaded with the page: only the Labs switch) loads on demand `peer-rtc.js`
-  (TrellisPeerRtc), `lib/qr.js` (TrellisQR), `lib/p2p-rdv.js` (TrellisRdv), `p2p-signal.js` (TrellisP2PSignal), `p2p-app.js`
+  (TrellisPeerRtc), `lib/qr.js` (TrellisQR), `lib/p2p-rdv.js` (TrellisRdv), `p2p-signal.js` (TrellisP2PSignal), `p2p-lan.js` (TrellisP2PLan), `p2p-app.js`
   (TrellisP2PApp) and `p2p-ui.js` (TrellisP2PUI), see "Peer sync".
 - **UI shell**: `ui-base.js` (registries `ROUTES` `BODY` `ACT` `AFTER` `NAV_EXTRA` `DRAWER_SECTIONS` `ROW_META`
   `SETTINGS_SECTIONS`, render loop, sidebar, quick add, rows), `js/settings/key-presets.js`, `reminders.js`, `js/tasks/drawer.js`, `js/views/views.js`,
@@ -4197,7 +4197,7 @@ Keyring state gains `ch` only once a channel is used.
 
 *From the old contract, "Workspaces and organisation extras (org-extra.js)":*
 
-**Peer sync** (docs/P2P-MULTIUSER-PLAN.md Feature 1, steps P2–P6; direct sync between one user's devices). Off by
+**Peer sync** (docs/P2P-MULTIUSER-PLAN.md Feature 1, steps P2–P7a; direct sync between one user's devices). Off by
 default: the page loads only `js/spaces/p2p.js`, which adds Settings → Sync → "Sync directly between devices (Labs)" and its switch
 (device meta `p2p.on`); everything else loads on demand once the switch is on, and the sync channels below only run when
 `p2p.on` is `true` and a channel is registered (step P4 registers `"p2p"` once this device is in a group). With the switch
@@ -4211,7 +4211,8 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   does not decrypt (`decrypt`), a handshake frame after the handshake (`plaintext_rejected`) or a sealed frame before it
   (`bad_frame`) closes the session; `receive()` only ever throws `{code, message}`. Handshake (SIGMA-I style, ephemeral
   ECDH P-256, keys = HKDF-SHA256(ECDH ‖ psk?, salt = SHA-256(transcript))): `known` and `psk`: HS1 `{v, mode, e, n}` → HS2
-  `{e, n, box_k1(ident)}` → HS3 `{box_k2(ident)}`; `sas`: HS1 carries only `commit = SHA-256(e ‖ n)`, HS2 `{e, n}`, HS3
+  `{e, n, box_k1(ident)}` → HS3 `{box_k2(ident)}` (step P7a: an optional `bind` secret, ≥ 16 bytes, is appended to the key
+  material in any mode; both ends must pass the same one); `sas`: HS1 carries only `commit = SHA-256(e ‖ n)`, HS2 `{e, n}`, HS3
   reveals `{e, n, box}` (checked against the commitment: `bad_commit`), HS4 `{box}`. `ident = {signPub, dhPub, devId, sig}`
   with `devId` = the identity fingerprint (checked) and `sig` over `"trellis-p2p-hs-v1\n" + role + "\n" + hex(th) + "\n" +
   gid`. `known`: the peer must pass `trust(peer)` (active in the roster with the same keys) else `unknown_peer`; `psk`: a
@@ -4226,8 +4227,9 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   `cnt`, `legacyAt` ms, `ch` the channel of a statement relayed for an e2e space). Also `verify4(env, ch, roster)` (envelope v4's keyless checks, same order and codes as
   Keyring `open`), `sealSnap` / `openSnap` (`{format: "trellis-sync-snap", v: 4, ch, epoch, iv, data, node, kid, sig, at}`,
   plaintext `"TRELLIS-SNAP4\n" + {vector, ivs, low, at} + "\n" + snapshot`, signed by its producer; the vector comes back
-  trimmed to roster nodes), `budget()` (50 MB, 2,000 batches, 5 failures per session), `deframer()` and `loopback()` (an
-  in-memory link pair). Test: app/test/peer-proto.test.js PP-01…12.
+  trimmed to roster nodes), `budget()` (50 MB, 2,000 batches, 5 failures per session), `deframer()` (byte streams: pieces
+  kept in a list and joined once per frame, red team P2P-01) and `loopback()` (an in-memory link pair). Test:
+  app/test/peer-proto.test.js PP-01…13.
 - **Direct sync** (`js/spaces/peer-sync.js`, `TrellisPeerSync.create(env)`; a classic script and a CommonJS module). Each device is
   its own relay: `produce()` seals the records its op-log entries past the channel cursor wrote (whole, from
   `Store.committed`; purges as `{rec: null, tomb}`; changed settings keys; ≤ 500 records, the rest next time) into one v4
@@ -4415,10 +4417,39 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   browsers reconnect through the server relay after a restart with no code exchange, an edit travels both ways, every
   request is `{room, blob}` or a read of rooms, a tampered and a replayed blob refused, a removed device cannot rendezvous)
   and P2PS-02 (three browsers, no server: A and C connect through B).
+- **Local network** (step P7a; docs/P2P-MULTIUSER-PLAN.md "P7a status"; `js/spaces/p2p-lan.js` `TrellisP2PLan`, loaded on
+  demand with the other direct-sync files; desktop/src-tauri/src/p2p_lan.rs). Off by default: the direct-sync screen's "On this
+  network" switch (device meta `p2p.lan`) or "Pair a new device on this network"; shown only where the native commands exist
+  (the desktop app; a mobile app once step P7b's Capacitor plugin `TrellisP2P` exists, same shapes, method names without
+  the `p2p_` / `p2p_lan_` prefix). Native commands: `p2p_lan_start {inst, tag}` → `{port}` (listener on a random port, mDNS
+  service `_trellis-p2p._tcp`, instance and host `trellis-<inst>`, TXT `v=1`, `t=<tag>`; a second call re-announces),
+  `p2p_lan_stop`, `p2p_discover` → `{peers: [{handle, inst, tag}]}`, `p2p_connect {handle}` → `{conn}` (handles from
+  discovery only), `p2p_accept` → `{conns}`, `p2p_send {conn, data: base64}` → `{queued}` (error `busy` past 1 MB queued),
+  `p2p_recv {conn}` → `{data: base64, closed}`, `p2p_close {conn}`; event `p2p-lan`. `inst` = 6 characters `[a-z2-7]`,
+  `tag` = 8–64 lowercase hex, handles and connection ids 16 lowercase hex. Keys: HKDF-SHA256(ikm = gid's 16 bytes, salt =
+  `"trellis lan keys v1"`, info `"bind"` / `"tag"`, 32 bytes each). The tag = hex of the first 10 bytes of HMAC-SHA256(tag
+  key, `"trellis-lan-tag-v1
+" + day + "
+" + inst + "
+" + kid`), day = floor(ms / 86,400,000), recomputed at each new day;
+  a discovered service is the active roster device whose tag for today or yesterday matches, else unknown. Every LAN
+  session passes `bind` (lib/peer-proto.js: mixed into the handshake keys after the psk). Inbound: the first frame must be a
+  handshake `HS1`; mode `known` → a sync session (responder), `psk` → the pairing this device is showing (at most one, 10
+  minutes), anything else closes the connection; 10 s for any handshake. Outbound: the device whose kid sorts first dials a
+  found device that is not connected (each at most every 15 s, a round every 4 s), and "Connect" dials at once; the dialler
+  is the initiator. Pairing on the network: code kind 5 of `js/spaces/peer-rtc.js` (`[1][5] gid psk genesis kid`, nothing
+  after; `answer()` returns `null` for it and the new device searches for 30 s for the service whose tag names the code's
+  kid), then `pairOn` / `joinOn` of js/spaces/p2p-app.js (the WebRTC pairing exchange, unchanged) and a sync session on a
+  new connection. A fresh page stops the native side before it starts (red team P2P-06). Tests: app/test/p2p-lan.test.js
+  LAN-01…09, `cargo test --lib p2p_lan`.
 
 #### Shared spaces: server
 
 *From the old contract, "Workspaces and organisation extras (org-extra.js)":*
+
+Review status (step S11 with P8; docs/P2P-MULTIUSER-PLAN.md "P8 / S11 status"): nothing in this chapter changed with step P7a;
+the `bind` option and the deframer change of lib/peer-proto.js touch no space path (spaces use its signed HAVEs and sealed
+snapshots only). A full red-team round of the space server, live channel and e2e paths is still open.
 
 **Shared spaces** (docs/P2P-MULTIUSER-PLAN.md Feature 2; server part, steps S1 and S2: server/src/spaces.js,
 server/src/space-authz.js, server/README.md "Shared spaces"). Off unless the server runs with `TRELLIS_SYNC_SPACES=1`;

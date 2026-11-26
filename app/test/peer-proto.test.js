@@ -15,7 +15,8 @@
    PP-09 signed HAVE: verifies; a changed vector or another key does not
    PP-10 verify4: origin-signed batches only (stranger, node not owned, forged, removed past cutoff, other channel)
    PP-11 sealed snapshots: round trip with the sealed vector (trimmed to roster nodes), tamper, wrong key
-   PP-12 budgets, the loopback link, the deframer's caps */
+   PP-12 budgets, the loopback link, the deframer's caps
+   PP-13 red team P2P-01: the deframer's work is linear in the bytes, whatever the pieces */
 const assert = require("node:assert");
 const wc = require("node:crypto").webcrypto;
 const P = require("../lib/peer-proto.js");
@@ -255,6 +256,23 @@ test("PP-12 budgets, the loopback link, deframer caps", async () => {
   const big = new Uint8Array(8); new DataView(big.buffer).setUint32(0, P.LIMITS.MAX_FRAME + 1);
   assert.throws(() => P.deframer().push(big), codeIs("bad_frame"));
   assert.throws(() => P.frame(2, new Uint8Array(P.LIMITS.MAX_FRAME)), codeIs("too_large"));
+});
+
+test("PP-13 red team P2P-01: the deframer joins pieces once per frame (a trickled 64 KB frame costs linear work); any split gives the same frames", async () => {
+  const R0 = rng(13); const frames = [];
+  for (let i = 0; i < 40; i++) { const n = i === 7 ? P.LIMITS.MAX_FRAME - 1 : 1 + Math.floor(R0() * 3000); const b = new Uint8Array(n); for (let j = 0; j < n; j++) b[j] = (i * 31 + j) & 255; frames.push(P.frame(2, b)); }
+  const all = Buffer.concat(frames.map(f => Buffer.from(f)));
+  for (let round = 0; round < 6; round++) {
+    const d = P.deframer(); const out = [];
+    for (let i = 0; i < all.length;) { const k = round === 0 ? 1 : 1 + Math.floor(R0() * (round * 9000)); out.push(...d.push(new Uint8Array(all.subarray(i, i + k)))); i += k; }
+    assert.strictEqual(out.length, frames.length, "every frame, whatever the split");
+    out.forEach((f, i) => assert.ok(Buffer.from(f).equals(Buffer.from(frames[i])), "frame " + i));
+  }
+  const big = P.frame(2, new Uint8Array(P.LIMITS.MAX_FRAME - 1)); const d = P.deframer(); const t0 = Date.now(); let got = 0;
+  for (let i = 0; i < big.length; i++) got += d.push(big.subarray(i, i + 1)).length;
+  const ms = Date.now() - t0;
+  assert.strictEqual(got, 1); assert.ok(ms < 200, "a 64 KB frame in 1-byte pieces took " + ms + " ms (joining the buffer at every piece took about 400)");
+  assert.throws(() => d.push(Uint8Array.from([0, 0, 0, 0])), codeIs("bad_frame"), "a zero length after a good frame");
 });
 
 (async () => {

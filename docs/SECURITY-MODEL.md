@@ -42,6 +42,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | **Malicious imported file** (backup JSON, Notion / Obsidian / ZIP export, ICS, plug-in ZIP) | Becoming data | Run script, pollute prototypes, exhaust memory (ZIP bombs) |
 | **Malicious web page** | Nothing | Read API answers cross-origin, frame the app, run script through rendered content |
 | **Hostile network** | Nothing | Read or change sync traffic (TLS; E2E encryption on top) |
+| **Device on the same local network** (step P7a, only while "On this network" is on in the desktop app) | Seeing that a Trellis app listens (address, port, a random name) | Connect or sync without being paired, learn device ids or keys, recognise the group's devices (unless it was removed from the group: see 5c), use the native bridge to reach other hosts |
 | **Malicious sync server or files provider** (red team CRY) | Storing the user's (encrypted) data | With E2E on: read it, inject or delete records, roll it back, learn which task is tracked, crash the client |
 
 ## 3. Trust boundaries
@@ -216,6 +217,9 @@ transport wired to them; without such a space they add no attack surface.
 
 ### 5b. End-to-end encrypted shared spaces (step S8)
 
+(Step S11 with P8: the code spaces share with direct sync was reviewed with step P7a's changes; nothing here changed, and a
+full red-team round of the space paths is still open: docs/P2P-MULTIUSER-PLAN.md "P8 / S11 status".)
+
 Code: `server/src/space-e2e.js`, `app/js/spaces/spaces-e2e.js` (loaded on demand with `lib/roster.js` and `js/spaces/identity.js` once a
 device holds or creates such a space), formats in app/CONTRACT.md "End-to-end encrypted spaces"; fixes Anytype audit item B9.
 Plain spaces and personal libraries are unchanged, and nothing of it loads without an e2e space.
@@ -279,14 +283,16 @@ are ordered by their signers' HLC, which a signer chooses (since R14 this decide
 wires a transport decides where they are kept); a removed key keeps whatever it already read; per-field attribution among
 writers of one channel is not verifiable (batches carry whole records).
 
-### 5c. Direct sync between devices (steps P4–P6)
+### 5c. Direct sync between devices (steps P4–P7a)
 
 Code: `app/js/spaces/p2p.js` (the Labs switch only), `app/js/spaces/p2p-app.js`, `app/js/spaces/p2p-ui.js`, `app/js/spaces/peer-rtc.js`, `app/lib/qr.js`
 (all loaded on demand, only with the switch on), over `app/js/spaces/peer-sync.js` and `app/lib/peer-proto.js`; formats in
 app/CONTRACT.md "Peer sync". Off by default: with the switch off nothing of it loads, and plain sync, single-user use and
 e2e spaces are unchanged. Step P6 (automatic connections, "Connect automatically", off by default inside the Labs screen):
 `app/js/spaces/p2p-signal.js` and `app/lib/p2p-rdv.js` (on demand), `server/src/signal.js` (off unless `TRELLIS_SYNC_SIGNAL=1`);
-formats in app/CONTRACT.md "Signalling".
+formats in app/CONTRACT.md "Signalling". Step P7a (the local network, desktop app; "On this network", off by default):
+`app/js/spaces/p2p-lan.js` (on demand) and `desktop/src-tauri/src/p2p_lan.rs`; formats in app/CONTRACT.md "Peer sync" ("Local
+network"); review findings P2P-01…07 in docs/P2P-MULTIUSER-PLAN.md "P8 / S11 status".
 
 | Threat | Control |
 | --- | --- |
@@ -301,6 +307,11 @@ formats in app/CONTRACT.md "Signalling".
 | Tombstone collection (step P5) | A removal's tombstone goes only below the group watermark: the minimum, per node, of the signed lows of the counted devices (active roster members with a node, not stale), each as stated when its own seq was at most what every counted device applied of it, so every counted device applied the removal and every batch that could carry a version it killed (lib/gc-mark.js, docs/P2P-MULTIUSER-PLAN.md 1.6). Signed lows are taken as a minimum: a forged statement fails its signature (verified with the named device's roster key, forwarded or not), a lowered, replayed (older counter) or missing one only holds collection back, a statement relayed for an e2e space (`ch`) is not a direct-sync statement, removed devices count for nothing and their nodes get no watermark, and a removed device's batches applied by some and not others stop collection. A file provider (legacy participants) freezes it; a device that bridges a provider keeps its tombstones. A device left out of a peer's watermark takes a snapshot first and keeps its own copy only of the records it changed since; a collecting device never merges a snapshot copy whose every clock it already applied |
 | Hostile signalling relay (step P6: the sync server's `/v1/signal`, or a device forwarding `SIG`) | The relay sees a rendezvous id, a blob's size and its time, nothing else: the room is HKDF of the group key per epoch and day (unlinkable to the group id, changing daily and with every rotation); each blob is AES-256-GCM under a key derived from the group key (associated data: the room), padded to 512-byte steps (hellos, offers and answers have one size), and inside it the sender's kid, the addressee, a nonce, the time and the minimised SDP, signed by the sender's device key. A device opens only blobs of its own current rooms, from an active roster device whose signature verifies, within 2 minutes, with a nonce it has not seen, addressed to it (or to all for a hello): a tampered, moved, re-targeted, replayed or forged blob is refused (`bad_seal`, `bad_sig`, `stranger`, `stale`, `replay`), and an answer counts only for the offer this device made to that device (`unasked`). The relay can drop or delay messages (no connection, or a late one) but cannot read the connection details or pair in anyone: a session that starts still runs the `known`-mode handshake against the roster. The server takes blobs from server tokens only, in memory for 2 minutes, `{room, blob}` of the sealed shape and size only, refuses a repeated blob, and caps posts (30 a minute per token), reads, waiting reads and rooms (100 per token) |
 | Removed device and signalling (step P6) | It has no key for the epoch its removal rotated to, so it cannot compute the new room or seal for it; its blobs for the old room do not open under the new key (and the others no longer read that room), and a blob it signs fails the roster check (`stranger`) |
+| Device on the same local network (step P7a, "On this network", desktop app) | Being found is not authentication: every LAN session runs the same handshake and roster checks as WebRTC, plus a binding secret from the group id mixed into its keys, so a device without the group id completes no handshake and learns no device id or key from either side (red team P2P-02: SIGMA-I alone would hand the responder's identity to whoever connects). What it can see: that a Trellis app listens at an address and port, a random instance name (new at every start) and a tag that changes with every start and every day |
+| Native bridge as an SSRF or port-scan primitive (step P7a) | `p2p_connect` takes only a handle discovery returned (no host or port parameter), the handle's addresses must be private or link-local LAN addresses and its port ≥ 1024; the bridge carries opaque bytes, never HTTP; the commands are declared in build.rs and granted to the main window only (the capture window cannot call them) |
+| Exposure of the listener (step P7a) | Bound only while the switch is on, on a random port; connections from addresses that are not private or link-local are closed at once (P2P-03); at most 8 inbound at once, 2 per address, 30 a minute; one that sends nothing for 10 s, or whose handshake has not finished after 10 s, is closed; a page reload stops what the previous page left (P2P-06) |
+| Spoofed or flooded discovery (step P7a) | A copied tag served from another address leads to a handshake that cannot finish (binding secret, pinned keys); discovered services are checked (name `trellis-<6 base32>`, tag hex, LAN address, port) and capped at 64, the one heard from longest ago making room (P2P-05); mDNS runs on IPv4 interfaces only (P2P-04) |
+| Resource exhaustion from a LAN peer (step P7a) | 256 KB a send, 1 MB queued each way with the reader paused while full (TCP slows the peer), a peer that reads nothing for 20 s dropped, 16 connections; the byte-stream deframer is linear in its input (P2P-01); before the handshake a frame must be a handshake message ≤ 8 KB |
 | Data at rest | IndexedDB `trellis-peer` holds roster ops and sealed v4 batches (ciphertext under the group key); the group key is never stored (memory, re-derived from the roster's wraps to this device's non-extractable ECDH key at each start); a remembered admin key is a non-extractable CryptoKey in IndexedDB, never in localStorage, meta or backups |
 
 Residual (P4): every sync needs a fresh code pair and both devices at hand unless "Connect automatically" (P6) is on; the
@@ -309,6 +320,13 @@ confirmation on both screens is the check); a device that "remembers admin" (a c
 code is shown once and cannot be shown again (a new one needs a new group); the camera scan needs the browser's
 BarcodeDetector (pasting works everywhere); old-epoch batches of non-revoked devices are accepted without the plan's 7-day
 limit; a removed device's batches before its cutoff that a peer had not received are kept unapplied (R13 residual).
+
+Residual (P7a): a device removed from the group still knows the group id, so on the same network it can tell which of the
+group's devices are present and complete the binding layer (the roster then refuses it: no data, no session); anyone on
+the network can deny service (flood mDNS, answer for an instance name with its own address, hold the inbound slots from many
+addresses for 10 s at a time) but can neither read nor forge; the address and port of a listening Trellis app are visible
+to the network while the switch is on; networks that use public or only global IPv6 addresses are refused; only the device
+whose kid sorts first dials automatically. These are the open decisions of docs/P2P-MULTIUSER-PLAN.md "P8 / S11 status".
 
 Residual (P6): the relay learns when the devices of one rendezvous room are online and how often they connect (sizes and
 timing), and which client IP addresses post to and read one room (an operator can tell that the same people's devices

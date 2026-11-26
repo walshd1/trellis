@@ -11,14 +11,18 @@
 //!   only TXT entries are `v=1` and `t=<tag>`, an opaque value the web app derives from the group secret, the day, the
 //!   instance and its device id, so only devices of the same group can tell who is who.
 //! * Listener: TCP on a random port, bound only between `p2p_lan_start` and `p2p_lan_stop` (the accept thread drops
-//!   the socket when stopped). At most 8 inbound connections at once, 2 per remote address, 30 accepted a minute; an
-//!   inbound connection that sends nothing within 10 s is closed.
+//!   the socket when stopped). Only connections from private or link-local addresses are taken (red team P2P-03: a
+//!   computer with a public address would otherwise be reachable from the internet). At most 8 inbound connections at
+//!   once, 2 per remote address, 30 accepted a minute; an inbound connection that sends nothing within 10 s is closed.
+//!   mDNS runs on IPv4 interfaces only (P2P-04: IPv6 announcements could carry addresses derived from the hardware
+//!   address, and no IPv6 link-local address can be dialled here anyway).
 //! * Connecting: `p2p_connect(handle)` takes only a handle that discovery returned; there is no host or port parameter
 //!   (red team SUP-04 / NAT-01: the bridge is no SSRF primitive). A resolved address must be a private or link-local
 //!   LAN address (IPv4 10/8, 172.16/12, 192.168/16, 169.254/16; IPv6 fc00::/7) and the port at least 1024.
 //! * Caps and backpressure: 256 KB per send, 1 MB queued to send per connection (`busy` past it: the caller retries),
 //!   1 MB received but not yet read per connection (the reader stops reading, so TCP slows the peer down), 256 KB per
-//!   read, 16 connections, 64 discovered services. A peer that does not read what is sent for 20 s is disconnected.
+//!   read, 16 connections, 64 discovered services (when full, the one heard from longest ago makes room: P2P-05, so a
+//!   burst of fake announcements cannot freeze discovery for good). A peer that does not read for 20 s is disconnected.
 //!
 //! Commands (the Capacitor plugin `TrellisP2P` of step P7b must answer the same shapes, see the plan's "P7b status"):
 //!   p2p_lan_start {inst, tag} → {port}      p2p_lan_stop → null          p2p_discover → {peers: [{handle, inst, tag}]}
@@ -218,6 +222,7 @@ struct Peer {
     tag: String,
     addrs: Vec<IpAddr>,
     port: u16,
+    seen: Instant,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -340,6 +345,10 @@ impl Lan {
     /// An inbound connection, unless a cap says no (then it is closed at once).
     fn admit(&self, stream: TcpStream, addr: SocketAddr) {
         let ip = addr.ip();
+        if !lan_addr_ok(&ip, self.allow_loopback) {
+            let _ = stream.shutdown(Shutdown::Both); // P2P-03: not from the local network
+            return;
+        }
         let id = {
             let mut s = self.st.lock().unwrap();
             let now = Instant::now();
@@ -483,12 +492,16 @@ impl Lan {
             Some(h) => h,
             None => {
                 if s.peers.len() >= self.limits.max_discovered {
-                    return None;
+                    // P2P-05: the service heard from longest ago makes room
+                    let oldest = s.peers.iter().min_by_key(|(_, p)| p.seen).map(|(h, _)| h.clone());
+                    if let Some(h) = oldest {
+                        s.peers.remove(&h);
+                    }
                 }
                 new_id()
             }
         };
-        s.peers.insert(handle.clone(), Peer { fullname: fullname.into(), inst, tag: tag.into(), addrs: list, port });
+        s.peers.insert(handle.clone(), Peer { fullname: fullname.into(), inst, tag: tag.into(), addrs: list, port, seen: Instant::now() });
         drop(s);
         self.kick();
         Some(handle)
@@ -537,6 +550,10 @@ impl Lan {
                     if !s.on {
                         c.close();
                         return Err("local network sync is off".into());
+                    }
+                    if s.conns.len() >= self.limits.max_conns {
+                        c.close(); // (another connect finished first)
+                        return Err("too many connections".into());
                     }
                     s.conns.insert(id.clone(), c);
                     return Ok(id);
@@ -626,6 +643,7 @@ impl Mdns {
     fn start(lan: &Lan) -> Result<Mdns, String> {
         let (inst, tag, port) = lan.announce().ok_or("off")?;
         let daemon = mdns_sd::ServiceDaemon::new().map_err(|e| e.to_string())?;
+        let _ = daemon.disable_interface(mdns_sd::IfKind::IPv6); // P2P-04
         let fullname = Self::register(&daemon, &inst, &tag, port)?;
         let rx = daemon.browse(SERVICE).map_err(|e| e.to_string())?;
         let lan2 = lan.clone();
@@ -958,6 +976,37 @@ mod tests {
         assert!(wait(|| got.iter().all(|id| b.recv(id).map(|(_, c)| c).unwrap_or(true)), 3000), "silent inbound connections close");
         drop((s1, s2));
         b.stop();
+    }
+
+    #[test]
+    fn only_lan_sources_are_taken() {
+        // P2P-03: with loopback not counted as the local network, a connection from 127.0.0.1 is refused at once
+        let b = Lan::new(Limits::default(), false);
+        let pb = b.start("bbbbbb", "44556677ccdd").unwrap();
+        let mut s = TcpStream::connect(("127.0.0.1", pb)).unwrap();
+        s.set_read_timeout(Some(Duration::from_millis(1500))).unwrap();
+        let mut x = [0u8; 1];
+        assert!(matches!(s.read(&mut x), Ok(0) | Err(_)), "closed without being admitted");
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(b.accept().is_empty());
+        b.stop();
+    }
+
+    #[test]
+    fn a_full_discovery_table_makes_room() {
+        // P2P-05: 64 fake services cannot keep a later one out for good
+        let a = Lan::new(Limits { max_discovered: 4, ..Limits::default() }, true);
+        a.start("aaaaaa", "00112233aabb").unwrap();
+        let names = ["bbbbbb", "cccccc", "dddddd", "eeeeee"];
+        for n in names {
+            assert!(a.add_discovered(&full(n), "44556677ccdd", &LO, 4000).is_some());
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let h = a.add_discovered(&full("ffffff"), "44556677ccdd", &LO, 4000).expect("room was made");
+        let list = a.discover();
+        assert_eq!(list.len(), 4);
+        assert!(list.iter().any(|p| p.handle == h) && !list.iter().any(|p| p.inst == "bbbbbb"), "the oldest went");
+        a.stop();
     }
 
     #[test]

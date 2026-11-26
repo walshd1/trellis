@@ -372,6 +372,141 @@ rows; server/README.md "Signalling relay for direct sync" the operator's view.
   residual). One server process only. Signalling helps only where WebRTC can connect (the same network, or across NATs with
   a STUN server the user typed); no TURN is bundled.
 
+### P7a status: built
+
+Direct sync between paired devices on the same local network, in the desktop app, with no server. Off by default: the
+Labs screen's "On this network" switch (device meta `p2p.lan`) or "Pair a new device on this network" turns it on; the
+code loads with the rest of the direct-sync files (js/spaces/p2p.js lists one more file: start-up weight +975 bytes with
+the 11 English strings). CONTRACT.md "Peer sync" ("Local network") is the reference; docs/SECURITY-MODEL.md 5c the threat
+rows; docs/native.md the manual checklist.
+- **Native side** (`desktop/src-tauri/src/p2p_lan.rs`). mDNS with the `mdns-sd` crate (0.13, MIT OR Apache-2.0, pure Rust;
+  its new dependencies flume, if-addrs, socket2 and spin are MIT / Apache-2.0 / BSD-3-Clause), IPv4 interfaces only; service
+  `_trellis-p2p._tcp`, instance and host name `trellis-<6 random base32>` chosen by the web app at each start, TXT `v=1`
+  and `t=<tag>` only. A TCP listener on a random port, bound only while on, taking connections from private and
+  link-local addresses only. Commands `p2p_lan_start {inst, tag}`, `p2p_lan_stop`, `p2p_discover`, `p2p_connect {handle}`,
+  `p2p_accept`, `p2p_send {conn, data}`, `p2p_recv {conn}`, `p2p_close {conn}` (declared in build.rs, granted to the main
+  window only), event `p2p-lan`. Connect takes only a handle discovery returned; a handle maps to at most 4 resolved LAN
+  addresses (IPv4 private / link-local, IPv6 fc00::/7) and a port ≥ 1024. Opaque bytes only, base64 over the bridge: 256 KB a
+  send, 1 MB queued to send (`busy` past it), 1 MB unread (the reader stops: TCP slows the peer), 16 connections, 8 inbound
+  (2 per address, 30 a minute), silent inbound connections closed after 10 s, a peer that reads nothing for 20 s dropped,
+  64 discovered services (the one heard from longest ago makes room).
+- **Web side** (`app/js/spaces/p2p-lan.js`). The transport next to WebRTC: `link()` turns a native connection into the same
+  link end peer-sync and the pairing exchange use (lib/peer-proto.js `deframer()` for the byte stream); `transport()`
+  (listen, discover, dial, accept, poll / event); `attach()` the controller the direct-sync app uses. Keys from the group id
+  (HKDF): a binding secret every LAN session mixes into its handshake (new `bind` option of lib/peer-proto.js, any mode) and a
+  tag key; the advertised tag is HMAC(tag key, day, instance, kid), so devices of the group tell who is who (today's or
+  yesterday's tag of an active roster kid) and nobody else can. Inbound: the first frame's handshake mode routes it ("known"
+  → a sync session; "psk" → the pairing this device is showing, at most one, 10 minutes; anything else closed), 10 s for the
+  handshake. The device whose kid sorts first dials (every 4 s while one is found and not connected, each at most every
+  15 s); "Connect" on the list dials at once. Pairing on the network: a kind-5 code (js/spaces/peer-rtc.js; gid, pairing
+  secret, genesis, kid; no network details), the new device finds the advertisement whose tag names the admin's kid and runs
+  the existing psk pairing exchange (js/spaces/p2p-app.js `pairOn` / `joinOn`, now shared with WebRTC; both screens confirm the
+  fingerprints), then dials again for sync. Revocation, roster checks and everything after the handshake are unchanged.
+  Feature detection: the desktop commands (Tauri `invoke`) or a Capacitor plugin `TrellisP2P` (step P7b); a browser has
+  neither and does not show the section.
+- **Tests.** `cargo test --lib p2p_lan` (11): handle-only connect (made-up handles, `host:port` strings, a removed service,
+  off), listener closes when off, only LAN sources taken, caps and backpressure (`busy`), inbound caps and silent
+  connections, malformed base64 / names / tags / ports / addresses, a full discovery table, stop forgets everything.
+  `app/test/p2p-lan.test.js` LAN-01…09 over a stub of the native commands (byte streams cut at random places): two devices
+  converge over the transport and an open session carries later edits; a stranger completes no handshake and learns no
+  device id, a device with the group id but no roster entry gets `unknown_peer`; HTTP, oversized or zero length prefixes,
+  sealed frames before a handshake, deep nesting, an unsolicited psk handshake and a silent connection are closed; tags;
+  the controller (switch, recognition, the lower kid dials, convergence, off ends the sessions on both sides); a removed
+  device refused; the kind-5 code; feature detection; a fresh page drops what an earlier page left (P2P-06).
+  `app/test/peer-proto.test.js` PP-13 (the deframer, P2P-01). The two-browser smoke P2P-01/02 still passes (pairing moved
+  into `pairOn` / `joinOn`).
+- **Deviations.** No mDNS on IPv6 and no IPv6 link-local dialling (a scope id would be needed); the listener binds IPv4 only.
+  The tag rotates daily, not per session. Who dials is decided by kid order, not by both sides with de-duplication.
+  Pairing on the network is code-based (paste or scan); no SAS mode, as with WebRTC.
+- **Limits.** Both devices need the switch on and the app open (no background service). Networks whose devices use public
+  or only global IPv6 addresses are refused (see the decision in "P8 / S11 status"). A device behind a firewall that drops
+  inbound connections is reached only if it dials (it must be the lower kid, or press Connect). The first listen may make
+  the operating system ask whether Trellis may accept connections (macOS, Windows).
+
+### P7b status: not built — needs devices
+
+There are no Android or iOS SDKs, emulators or devices in this environment, so no native code was written (nothing that
+cannot be compiled and tested). The web side is ready: `app/js/spaces/p2p-lan.js` `native()` already detects a Capacitor
+plugin and drives it unchanged. What the plugin must provide:
+- **Name and detection.** A Capacitor plugin registered as `TrellisP2P` (`Capacitor.Plugins.TrellisP2P`,
+  `Capacitor.isPluginAvailable("TrellisP2P")` true on the device), with the methods below; any missing method makes that
+  command fail with `no_command`.
+- **Same shapes as the desktop commands** (each takes one object and resolves with one object; errors reject with a
+  message): `start({inst, tag}) → {port}` (≡ `p2p_lan_start`; `inst` = 6 characters `[a-z2-7]`, `tag` = 8–64 hex characters,
+  both checked; a second call while running keeps the listener and re-announces under the new names), `stop() → {}`,
+  `discover() → {peers: [{handle, inst, tag}]}` (`handle` = 16 lowercase hex characters minted by the plugin; `inst` taken
+  from the instance name `trellis-<inst>`), `connect({handle}) → {conn}` (16 hex), `accept() → {conns: [id]}`,
+  `send({conn, data}) → {queued}` (`data` base64, ≤ 256 KB decoded; reject with a message containing `busy` when more than
+  1 MB is queued), `recv({conn}) → {data, closed}` (base64 of what arrived, ≤ 256 KB; `closed` once the connection ended and
+  nothing is left to read; the id is then forgotten), `close({conn}) → {}`; event `lan` (no payload, via
+  `addListener("lan", fn)`) when something changed. Discovery, connect and the caps must follow desktop/src-tauri/src/p2p_lan.rs
+  exactly: no host or port parameter anywhere, handles only from discovery, LAN source and target addresses only (IPv4
+  private / link-local, IPv6 fc00::/7), ports ≥ 1024, 8 inbound (2 per address, 30 a minute), first byte within 10 s, 16
+  connections, 64 discovered services (oldest makes room), 1 MB buffers each way with the reader paused while full, a peer
+  that reads nothing for 20 s dropped, listener bound only between start and stop. No framing or protocol in the plugin.
+- **Android.** `NsdManager` (`registerService` with `NsdServiceInfo` service type `_trellis-p2p._tcp`, service name
+  `trellis-<inst>`, attributes `v`, `t`; `discoverServices` + `resolveService`, or `registerServiceInfoCallback` on API 34+), a
+  `ServerSocket` on port 0 and `Socket`s on a background executor; permissions `INTERNET`, `ACCESS_NETWORK_STATE`,
+  `CHANGE_WIFI_MULTICAST_STATE` (and a `WifiManager.MulticastLock` while discovering); API 33+ `NEARBY_WIFI_DEVICES` is not
+  needed for NSD. Stop everything in `handleOnPause` unless a foreground service is added (out of scope).
+- **iOS.** Network.framework: `NWListener` with `NWListener.Service(name: "trellis-<inst>", type: "_trellis-p2p._tcp",
+  txtRecord: v, t)` on port `.any`, `NWBrowser` for `.bonjourWithTXTRecord(type:domain:)`, `NWConnection` to the browse
+  result's endpoint (the handle maps to the endpoint, so iOS does the resolving). Info.plist: `NSLocalNetworkUsageDescription`
+  (a sentence saying Trellis finds the user's own devices on this network to sync directly) and `NSBonjourServices` =
+  [`_trellis-p2p._tcp`]. The local-network permission prompt appears at the first start; a refusal surfaces as a start error.
+  Foreground only (iOS suspends sockets in the background).
+- **Tests to write with devices.** Instrumented tests mirroring the Rust ones (handle-only connect, listener closed after
+  stop, caps, busy, silent inbound closed), then app/test/p2p-lan.test.js's LAN-01 against two emulators, and the manual
+  checklist of docs/native.md on a phone and a desktop.
+- **Where it plugs in.** A file pair in `mobile/native/` (as the calendar and App Group plugins) copied by
+  `mobile/scripts/setup-native.js`, listed in app/test/native-sources.test.js; nothing in the web app changes.
+
+### P8 / S11 status: docs and a security review (findings P2P-NN)
+
+CONTRACT.md "Peer sync" (local network, the `bind` option, the deframer) and "Shared spaces" (a pointer to this review),
+docs/SECURITY-MODEL.md 5c (local-network rows and residuals; 5b's spaces rows were reviewed and are unchanged) and this
+plan. The review covered what P7a adds and a fresh look at lib/peer-proto.js / js/spaces/peer-sync.js session handling:
+the handshake, replay counters, frame and decoder robustness, resource exhaustion from a local-network peer, discovery
+spoofing, and what an unpaired device on the network learns.
+
+| Id | Severity | Cause | Status | Test |
+| --- | --- | --- | --- | --- |
+| P2P-01 | Low | lib/peer-proto.js `deframer()` joined its whole buffer at every piece: a 64 KB frame trickled in 1-byte pieces cost ~0.4 s of the page's thread per frame, from anyone who can open a local-network connection (before any handshake) | Fixed: pieces kept in a list, joined once per frame (linear) | peer-proto PP-13 (fails before: 564 ms) |
+| P2P-02 | Medium (found while building P7a) | SIGMA-I hides only the initiator's identity from an active attacker: the responder's identity box (its device id and keys) goes out in HS2 before it knows who connected. Over WebRTC both sides had exchanged codes first; on a LAN anyone can connect, and anyone who copies an advertisement can be dialled | Fixed in P7a: every LAN session mixes a binding secret derived from the group id into its keys (`bind`); without it no box opens on either side | p2p-lan LAN-02 |
+| P2P-03 | Medium | The listener bound all IPv4 interfaces and took any source: a computer with a public address (no NAT) would have been reachable from the internet while the switch is on | Fixed: inbound connections from addresses that are not private or link-local are closed at once | cargo `only_lan_sources_are_taken` (fails before) |
+| P2P-04 | Low | mDNS announced on IPv6 interfaces too, where SLAAC addresses can carry the hardware address, though no IPv6 link-local address can be dialled here | Fixed: IPv4 interfaces only | (configuration; checked by `cargo check`, no unit test without a network) |
+| P2P-05 | Low | A full discovery table (64) refused every new service: a burst of fake announcements froze discovery until the switch was turned off | Fixed: the service heard from longest ago makes room | cargo `a_full_discovery_table_makes_room` (fails before) |
+| P2P-06 | Low | A page reload left the previous page's native connections open: nobody read them, their buffers filled, the reader stopped and they kept their slots for good (16 reloads and the LAN transport stopped working until restart) | Fixed: a page that starts the transport afresh stops the native side first | p2p-lan LAN-09 (fails before) |
+| P2P-07 | Info | Concurrent `p2p_connect` calls could pass the 16-connection cap (checked before connecting only) | Fixed: checked again when the connection is added | (covered by the cap code path; no race test) |
+
+No finding in the fresh look at the session itself: counters are strict per direction and checked before decryption,
+plaintext after the handshake and sealed frames before it end the session, every error is a `{code}`, the depth is checked
+before parsing, message, session and handshake sizes are capped (8 MB, 50 MB, 8 KB), the transcript binds the group id and
+both roles, and keys are per session. Shared spaces (S11): this round covered only what spaces share with direct sync
+(lib/peer-proto.js signed HAVEs and sealed snapshots, the roster's use in sessions); the server routes, the live channel
+and the e2e space paths were last red-teamed in R13–R17 and are unchanged here, so 5b is unchanged and a full spaces round
+stays open.
+
+**Decisions needed.**
+1. *A removed device on the same network can still tell which of the group's devices are present* (it knows the group id,
+   so it computes the tags and completes the binding layer; the roster then refuses it, so it learns nothing else and
+   cannot sync). Options: (a) accept (the same network shows device addresses anyway); (b) derive the tag key from the
+   current epoch's group key instead, so a removal (which rotates) hides presence too, at the cost of devices that missed a
+   rotation not recognising newer ones until they hear of it elsewhere (the newer one then has to dial whatever its kid
+   order says); (c) both: advertise under the newest epoch and try every epoch held.
+2. *Networks with public or global-only addresses* (some campus or ISP-bridged networks, IPv6-only LANs) are refused in
+   both directions. Options: (a) keep LAN-only addresses (safest, today); (b) also accept addresses on the same subnet as one
+   of this computer's interfaces, whatever their range (needs interface enumeration in Rust; still not internet-wide);
+   (c) a per-device "allow this network" setting.
+3. *Who dials.* Only the lower kid dials automatically; if its connections are blocked (a firewall on the other side's
+   inbound port) nothing connects until someone presses Connect. Options: (a) keep; (b) the higher kid also dials after,
+   say, 20 s without a session, with the existing duplicate-session tolerance; (c) both dial and the lower kid's session wins.
+4. *A local attacker can deny service* (flood mDNS, answer for an instance name with its own address, hold the 8 inbound
+   slots from many addresses for 10 s each). It can neither read, forge nor learn device ids. Options: accept as residual
+   (today), or add per-source pacing in Rust (handshake slots per address over time) if it is seen in practice.
+5. *Firewall prompts.* macOS and Windows may ask whether Trellis may accept incoming connections when the switch is first
+   turned on. Options: explain it next to the switch (one more string) or leave it to the operating system's dialog.
+
 ---
 
 # Feature 2: optional multi-user shared spaces
@@ -553,6 +688,8 @@ The block editor (`js/notes/editor.js`) needs hooks: `onBlockInput(blockId, befo
 | **S9** | Edgeless presence (canvas cursor and selection) plus per-element merge check | smoke | ~350 LOC, 3 d | **whiteboard builder** (`js/whiteboard/edgeless.js` element model: elements must be an id-array field or records so `CF` per-item merge applies) |
 | **S10** (optional) | Persistent `_seq` (option B), server vendoring, GC squash | property and convergence tests with old-format devices; perf budget for a 500-block page | ~1,400 LOC, 10–12 d | S7 |
 | **S11** | Docs (CONTRACT "Shared spaces", SECURITY-MODEL actors and sections), red-team round | — | 3 d | — |
+
+**S11 status: partly done** (with P8; see "P8 / S11 status" under Feature 1): the docs are current and the code spaces share with direct sync was reviewed; a full red-team round of the spaces server, live channel and e2e paths remains.
 
 Total for Feature 2 without S10: about 8,000 LOC, 55–65 engineer-days. S1–S6 give working plain shared spaces with live presence.
 

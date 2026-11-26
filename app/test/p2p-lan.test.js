@@ -15,7 +15,8 @@
      LAN-05 the controller (attach): the switch, recognition, the lower kid dials, convergence, off closes everything
      LAN-06 a removed device can no longer start a session over the network
      LAN-07 the pairing code for the local network (kind 5) round-trips and carries no network details
-     LAN-08 feature detection: desktop (Tauri invoke) and mobile (Capacitor plugin TrellisP2P) give the same command names */
+     LAN-08 feature detection: desktop (Tauri invoke) and mobile (Capacitor plugin TrellisP2P) give the same command names
+     LAN-09 red team P2P-06: a fresh page first drops what an earlier page left in the native side */
 const assert = require("node:assert");
 const wc = require("node:crypto").webcrypto;
 if (!globalThis.crypto) globalThis.crypto = wc;
@@ -296,6 +297,21 @@ const edit = (W, D) => { W.edit(D); Date.now = () => W.T; };
     for (const cmd of Object.keys(L.MOBILE)) assert.deepStrictEqual(await m.call(cmd, { conn: "x" }), { m: L.MOBILE[cmd] });
     assert.deepStrictEqual(Object.keys(L.MOBILE).sort(), ["p2p_accept", "p2p_close", "p2p_connect", "p2p_discover", "p2p_lan_start", "p2p_lan_stop", "p2p_recv", "p2p_send"]);
     assert.strictEqual(L.native({ Capacitor: { isPluginAvailable: () => false, Plugins: { TrellisP2P: pl } } }), null, "a plugin that is not available");
+  });
+
+  await okA("LAN-09 red team P2P-06: a page that starts afresh first drops the connections an earlier page left in the native side", async () => {
+    const net = stubNet(); const na = net.node("A"), nb = net.node("B");
+    // the earlier page: listening, one connection taken and one waiting, then the page went away without stopping
+    await na.nat.call("p2p_lan_start", { inst: "aaaaaa", tag: "00112233445566778899" });
+    await nb.nat.call("p2p_lan_start", { inst: "bbbbbb", tag: "99887766554433221100" });
+    const [p] = nb.raw.discover(); const c1 = nb.raw.connect(p.handle), c2 = nb.raw.connect(p.handle);
+    assert.strictEqual(na.incoming.length, 2);
+    na.calls.length = 0;
+    const t = L.transport(na.nat, { manual: true }); await t.start(async () => "aabbccddeeff00112233");
+    assert.deepStrictEqual(na.calls.slice(0, 2), ["p2p_lan_stop", "p2p_lan_start"], "stop first, then start");
+    assert.ok(nb.raw.read(c1).closed && nb.raw.read(c2).closed, "the orphaned connections were closed");
+    assert.deepStrictEqual((await na.nat.call("p2p_accept")).conns, [], "nothing left waiting");
+    await t.stop();
   });
 
   console.log(`p2p-lan.test.js: ${n} checks passed`);
