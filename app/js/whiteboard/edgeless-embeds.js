@@ -8,14 +8,14 @@
 
   /* ---------- web embeds on the canvas ---------- */
   const prov = u => { try { return DocsEmbeds.providerOf(u); } catch (e) { return null; } }; // the docs wave's allow-list
-  const embType = R.types.embed; const baseHtml = embType.html, baseRender = embType.render;
-  embType.html = function (e, g) {
-    if (!e.url) return baseHtml.apply(this, arguments);
+  const embType = R.types.embed;
+  Layers.add("edg:embed.html", (args, inner) => {
+    const e = args[0]; if (!e.url) return inner(args);
     const pv = prov(e.url);
     if (!pv || !pv.src) return `<div class="edg-card"><div class="edg-card-h"><b>${E(e.url)}</b></div><a class="btn sm edg-card-o" href="${E(e.url)}" target="_blank" rel="noopener noreferrer">${E(IT("open", "Open"))}</a></div>`;
     return `<div class="edg-card edg-web"><div class="edg-card-h">${ic("link", "i mini")}<b>${E(pv.name)}</b></div><div class="dxe-embed edg-webbox" data-dxe-src="${E(pv.src)}" data-dxe-name="${E(pv.name)}" data-dxe-url="${E(e.url)}"><div class="dxe-box" style="height:100%"><div class="dxe-ph"><button type="button" class="btn sm primary dxe-load">${E(LX("dx.em.load", "Load {name}", { name: pv.name }))}</button><span class="muted dxe-why">${E(LX("dx.em.why", "Nothing loads from {name} until you click.", { name: pv.name }))}</span></div></div></div></div>`;
-  };
-  embType.render = function (e, g, c) { if (!e.url) return baseRender.apply(this, arguments); if (!c.resolved) return ""; return `<rect x="${R.f2(g.x)}" y="${R.f2(g.y)}" width="${R.f2(g.w)}" height="${R.f2(g.h)}" rx="10" fill="${R.colour("white", "fill", true)}" stroke="${R.colour("grey", "stroke", true)}" stroke-opacity=".5"/>` + R.textSvg(e.url, g, { fs: 14, align: "left" }, {}); };
+  });
+  Layers.add("edg:embed.render", (args, inner) => { const [e, g, c] = args; if (!e.url) return inner(args); if (!c.resolved) return ""; return `<rect x="${R.f2(g.x)}" y="${R.f2(g.y)}" width="${R.f2(g.w)}" height="${R.f2(g.h)}" rx="10" fill="${R.colour("white", "fill", true)}" stroke="${R.colour("grey", "stroke", true)}" stroke-opacity=".5"/>` + R.textSvg(e.url, g, { fs: 14, align: "left" }, {}); });
   embType.label = e => (e && e.url ? IT("t.web", "Web embed") : IT("t.embed", "Linked page"));
   ACT["edg-web"] = () => { if (R.ro()) return; openModal(`<form class="stack" data-form="edg-web"><h2>${E(IT("webEmbed", "Embed a web page"))}</h2><p class="sub">${E(IT("webSub", "YouTube, Vimeo, Loom, Figma, Spotify, CodePen, maps and the other providers pages can embed. Nothing loads until you click it."))}</p><input class="ctl" name="u" id="edg-web-u" required placeholder="https://" aria-label="${E(IT("webUrl", "Web address"))}"><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${E(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${E(LX("capture.add", "Add"))}</button></div></form>`); setTimeout(() => { const i = document.getElementById("edg-web-u"); if (i) i.focus(); }, 30); };
   ACT["form:edg-web"] = f => {

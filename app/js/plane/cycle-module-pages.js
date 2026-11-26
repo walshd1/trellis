@@ -22,8 +22,7 @@ const PLP = (() => {
   PU.OWNERS.cycle = OWN("cycle"); PU.OWNERS.module = OWN("module");
   P.personChip = n => `<span class="plv-person">${V.avatar(n)}<span>${esc(n)}</span></span>`;
   /* Boards on these pages group by state (the scope project's states) or else by state group. */
-  const baseDefault = AFDB.defaultGroup;
-  AFDB.defaultGroup = (R, v) => (R.kind === "cycle" || R.kind === "module" ? ((v.kind === "kanban" || v.kind === "list") ? (R.o.projectId && V.states(R.o.projectId) ? "pl:state" : "pl:stateGroup") : "") : baseDefault(R, v));
+  Layers.add("afdb:defaultGroup", (args, inner) => { const [R, v] = args; return R.kind === "cycle" || R.kind === "module" ? ((v.kind === "kanban" || v.kind === "list") ? (R.o.projectId && V.states(R.o.projectId) ? "pl:state" : "pl:stateGroup") : "") : inner([R, v]); });
 
   /* ---------------------------------------------------------------- analytics panel */
   const pts = t => P.pointsOf(t);

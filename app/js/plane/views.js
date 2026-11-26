@@ -130,6 +130,7 @@ const PLV = (() => {
     of: t => { const ms = (t.modules || []).filter(id => moduleById(id)); return ms.length ? ms : [""]; },
     apply: (t, from, to) => { let ms = (t.modules || []).filter(x => x !== from); if (!to) ms = []; else if (!ms.includes(to)) ms.push(to); updateTask(t.id, { modules: ms }); return true; },
   };
+  entryLayers(G["pl:cycle"], "afdb:pl:cycle.")("avail"); entryLayers(G["pl:module"], "afdb:pl:module.")("avail");
   G["pl:points"] = {
     label: () => T("estimate", "Estimate"), avail: R => R.kind !== "project" || !!R.o.estimate,
     groups: (R, tasks) => {
@@ -146,6 +147,7 @@ const PLV = (() => {
   };
   /** Board and list default to State when the project uses workflow states (Plane). */
   AF.defaultGroup = (R, v) => ((v.kind === "kanban" || v.kind === "list") && R.kind === "project" && states(R.o.id) ? "pl:state" : "");
+  entryLayers(AF, "afdb:")("defaultGroup");
   const PLANE_PROPS = ["num", "pl:state", "priority", "pl:assignees", "tags", "due", "pl:points"];
   AF.defaultProps = R => (R.kind === "project" && states(R.o.id) ? PLANE_PROPS : null);
   AF.groupIcon = g => (g.group ? stateIcon(g.group, g.color) : g.person ? avatar(g.person) : g.color ? `<span class="afd-gdot" style="background:${esc(safeColor(g.color))}"></span>` : "");

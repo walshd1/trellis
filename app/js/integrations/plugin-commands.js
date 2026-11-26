@@ -37,8 +37,7 @@
   }
   if (OP() && OP().API) {
     const API = OP().API;
-    const cmd0 = API.command;
-    API.command = function (args, r) { const res = cmd0.apply(this, arguments); setTimeout(registerKeys, 0); return res; };
+    Layers.add("plugin:command", (args, inner) => { const res = inner(args); setTimeout(registerKeys, 0); return res; });
     API["command.options"] = ([id, o], r) => { id = String(id).slice(0, 40); const c = (r.commands || []).find(x => x.id === id); if (!c) throw new Error("unknown command " + id); c.context = o && o.context === "task" ? "task" : ""; if (/^settings/.test(String(S.route || ""))) refresh(); return true; };
     API["view.sort"] = ([k]) => { const ok = typeof SORTS !== "undefined" ? SORTS.map(x => x[0]) : ["default", "due", "priority", "title"]; if (!ok.includes(k)) throw new Error("sort must be one of " + ok.join(", ")); const v = typeof curView === "function" ? curView() : String(S.route || ""); if (typeof lpSet === "function") lpSet("sort:" + v, k === "default" ? null : k); if (typeof renderBody === "function") renderBody(); return { view: v, sort: k }; };
     API["app.today"] = () => today();

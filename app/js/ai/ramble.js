@@ -90,6 +90,7 @@
   ACT["w9a-rb-reset"] = () => { RB.state = "idle"; RB.items = null; RB.transcript = ""; RB.error = ""; rbRender(); };
   ACT["w9a-rb-extract"] = () => rbExtract();
   ACT["w9a-rb-add"] = () => rbAdd();
+  actLayers("w9a-rb-add");
   /* the quick-add bar gets a Ramble button when it can work */
   function rambleInject() {
     const f = $1("#qaForm"); if (!f) return; const b = $1("#w9aRambleBtn", f); const ok = rambleOK();

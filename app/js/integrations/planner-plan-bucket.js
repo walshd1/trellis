@@ -42,6 +42,7 @@
   }
   cat("w6d-planner", "integrations");
   SETTINGS_SECTIONS.push({ id: "w6d-planner", title: () => IT("plTitle", "Microsoft Planner: new tasks"), html: plannerHTML });
+  entryLayers(SETTINGS_SECTIONS.find(x => x.id === "w6d-planner"), "settings:w6d-planner.")("html");
   ACT["w6d-pl-load"] = el => loadPlans(el.dataset.v);
   ACT["w6d-pl-plan"] = el => {
     const id = el.dataset.v; const st = W.planner[id] || {}; const p = (st.plans || []).find(x => x.id === el.value);

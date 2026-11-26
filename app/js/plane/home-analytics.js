@@ -144,7 +144,7 @@ const PLH = (() => {
   P.psSections.unshift(p => `<section class="plh-feat"><h3>${esc(T("features", "Features"))}</h3><p class="muted pl-small">${esc(T("featuresSub", "Turn off what this project doesn't use; its menus and fields disappear for this project only."))}</p>${FEATURES().map(([k, l]) => `<label class="switch"><input type="checkbox" data-act-change="plh-feat" data-pid="${esc(p.id)}" data-k="${k}" ${P.featureOn(p.id, k) ? "checked" : ""}><span>${esc(l)}</span></label>`).join("")}</section>`);
   ACT["plh-feat"] = el => { const p = S.projects[el.dataset.pid]; if (!p) return; const f = Object.assign({}, p.features); if (el.checked) delete f[el.dataset.k]; else f[el.dataset.k] = false; p.features = Object.keys(f).length ? f : null; saveProject(p); if (document.querySelector("#modalWrap .pl-ps-modal")) P.psRefresh(); renderBody(); };
   // grouping and filter choices
-  ["pl:cycle", "pl:module"].forEach(k => { const g = AFDB.GROUPERS[k]; const base = g.avail; g.avail = R => (R.kind !== "project" || P.featureOn(R.o.id, k === "pl:cycle" ? "cycles" : "modules")) && (!base || base(R)); });
+  ["pl:cycle", "pl:module"].forEach(k => Layers.add("afdb:" + k + ".avail", (args, inner) => { const R = args[0]; return (R.kind !== "project" || P.featureOn(R.o.id, k === "pl:cycle" ? "cycles" : "modules")) && inner([R]); }));
   V.featureOn = P.featureOn;
   /** The project's pages: pages that embed or mention one of its views (hidden when Pages is off). */
   AFTER.push(m => {

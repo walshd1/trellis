@@ -78,6 +78,7 @@
     },
     render(e, g, c) { if (!c.resolved) return ""; const p = AFP.get(e.doc); return `<rect x="${R.f2(g.x)}" y="${R.f2(g.y)}" width="${R.f2(g.w)}" height="${R.f2(g.h)}" rx="10" fill="${R.colour("white", "fill", true)}" stroke="${R.colour("grey", "stroke", true)}" stroke-opacity=".5"/>` + R.textSvg((p ? AFP.titleOf(p) : "") + "\n" + plain(p && p.body).slice(0, 160), g, { fs: 14, align: "left" }, { valign: "top", pad: 14, resolved: true }); },
   };
+  entryLayers(R.types.embed, "edg:embed.")("html", "render");
   R.hooks.dblclick.push(id => { const e = st().els.get(id); if (e && e.type === "embed" && AFP.get(e.doc)) { go("page-" + e.doc); return true; } return false; });
   /** Pick a page (a small searchable list) and put it on the board as a card or as a note. */
   function linkPage() {

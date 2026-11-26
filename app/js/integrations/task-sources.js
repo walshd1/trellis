@@ -103,6 +103,7 @@
     const l = srcList(); l.push({ id: newId(), type, token: f.token.value.trim(), baseUrl: base, projectName: f.projectName.value.trim(), writeBack: false });
     srcSave(l); f.reset(); say("src", IT("srcAdded", "Source added. Press Sync now to import."), "ok");
   };
+  actLayers("form:gx-src-add");
   ACT["gx-src-del"] = el => { srcSave(srcList().filter(s => s.id !== el.dataset.v)); refresh(); };
   ACT["gx-src-wb"] = el => { srcSave(srcList().map(s => (s.id === el.dataset.v ? Object.assign(s, { writeBack: !!el.checked, sentToServer: false }) : s))); };
   ACT["gx-src-sync"] = () => syncSources(null, true);

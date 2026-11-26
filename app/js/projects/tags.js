@@ -177,8 +177,7 @@
   };
   Pipes.add("forecast", F => {
     const day = F.day;
-    F.day = d => { const x = day(d); if (d === F.T && S.settings.forecastTag) { const have = new Set([...x.due, ...x.planned, ...x.defer].map(t => t.id)); x.planned = x.planned.concat(forecastTagged(F.T).filter(t => !have.has(t.id))); } return x; };
-    return F;
+    return Object.assign({}, F, { day: d => { const x = day(d); if (d === F.T && S.settings.forecastTag) { const have = new Set([...x.due, ...x.planned, ...x.defer].map(t => t.id)); x.planned = x.planned.concat(forecastTagged(F.T).filter(t => !have.has(t.id))); } return x; } });
   });
   ACT["ox-forecast-tag"] = el => { S.settings.forecastTag = el.value || ""; saveSettings(); };
   SETTINGS_SECTIONS.push({ id: "ox-forecast", title: () => IT("forecastTag", "Forecast tag"), html: () => {

@@ -155,6 +155,7 @@
     if (!el.dataset.confirm) { el.dataset.confirm = "1"; el.textContent = UT("confirmDel", "Confirm delete"); setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.textContent = UT("delete", "Delete"); } }, 3000); return; }
     delPhoto(el.dataset.v).then(refresh);
   };
+  actLayers("ux-theme", "ux-bg-set", "ux-bg-upload", "ux-img-del");
   let dimT = 0;
   document.addEventListener("input", e => {
     if (!e.target || e.target.id !== "uxDim") return;

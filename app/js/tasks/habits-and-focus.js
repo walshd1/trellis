@@ -109,14 +109,11 @@
   };
   W.noiseKinds = () => MORE_NOISE().map(x => x[0]);
   const ttp = typeof SETTINGS_SECTIONS !== "undefined" && SETTINGS_SECTIONS.find(x => x.id === "tt-pomo");
-  if (ttp) {
-    const h0 = ttp.html;
-    ttp.html = function () {
-      const h = h0.apply(this, arguments); const i = h.indexOf('data-k="noise"'); if (i < 0) return h; const j = h.indexOf("</select>", i); if (j < 0) return h;
+  if (ttp) Layers.add("settings:tt-pomo.html", (args, inner) => {
+      const h = inner(args); const i = h.indexOf('data-k="noise"'); if (i < 0) return h; const j = h.indexOf("</select>", i); if (j < 0) return h;
       const cur = (S.settings.pomo || {}).noise || "";
       return h.slice(0, j) + MORE_NOISE().map(([v, l]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${esc(l)}</option>`).join("") + h.slice(j);
-    };
-  }
+  });
 
   addStyle(`
   .w5u-harch{margin-top:14px}.w5u-harch-list{margin-top:8px}.w5u-harch-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px}

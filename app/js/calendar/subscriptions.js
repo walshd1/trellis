@@ -61,6 +61,7 @@
       <form class="hstack vx-feed-add" data-form="vx-ics-add"><input class="ctl" name="name" placeholder="${esc(VT("feedName", "Name"))}" aria-label="${esc(VT("feedName", "Name"))}" style="max-width:140px"><input class="ctl" name="url" placeholder="https://… or webcal://… (.ics URL)" aria-label="${esc(VT("feedUrl", "iCal URL"))}" style="flex:1;min-width:180px"><button class="btn sm" type="submit">${esc(VT("subscribe", "Subscribe"))}</button></form>
       <div><label class="btn sm" style="cursor:pointer">${ic("cal")}${esc(VT("importIcs", "Import .ics file"))}<input type="file" hidden accept=".ics,text/calendar" data-act-change="vx-ics-file"></label></div>`;
   } });
+  entryLayers(SETTINGS_SECTIONS.find(x => x.id === "vx-ics"), "settings:vx-ics.")("html");
   ACT["form:vx-ics-add"] = f => {
     const url = f.url.value.trim(); if (!/^(https?|webcal):\/\//i.test(url)) { toast(VT("badUrl", "Paste an address that starts with https:// or webcal://")); return; }
     const feed = { id: newId(), name: f.name.value.trim() || url.replace(/^\w+:\/\/([^/]+).*/, "$1"), url }; feeds().push(feed); saveSettings(); f.reset(); refreshFeed(feed); toast(VT("subscribed", "Subscribed. Loading its events…"));

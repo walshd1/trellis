@@ -77,8 +77,7 @@ const TWP = (() => {
   }, Store.PRIO.INTERCEPT + 1);
 
   /* urgency per property reads global values on any task */
-  const projProps = TWU.propsOf;
-  TWU.propsOf = t => { const o = projProps(t); globals().forEach(f => { const v = textOf(t, f); if (v) o[f.name] = f.type === "multi" ? v.split(/\s*,\s*/) : v; }); return o; };
+  Layers.add("twu:propsOf", (args, inner) => { const t = args[0]; const o = inner([t]); globals().forEach(f => { const v = textOf(t, f); if (v) o[f.name] = f.type === "multi" ? v.split(/\s*,\s*/) : v; }); return o; });
 
   /* ---------------------------------------------------------------- filters: name:value, name: and comparisons */
   const nameRe = () => { const ns = globals().map(f => f.name).filter(n => /^[\p{L}\p{N}_-]+$/u.test(n)).sort((a, b) => b.length - a.length); return ns.length ? new RegExp(`(?<![\\w.#@+-])(${ns.map(n => n.replace(/[-]/g, "\\-")).join("|")})\\s*(:|!=|>=|<=|=|>|<)\\s*("[^"]*"|[^\\s&|)]*)`, "giu") : /(?!)/g; };

@@ -722,7 +722,7 @@ const Edgeless = (() => {
     if (!R.tools[name]) return; if (ro() && !R.tools[name].readOnly) return;
     endEdit(true); st.tool = name; renderChrome(); hover({ target: st.svg, clientX: -1, clientY: -1 }); announce(R.tools[name].label());
   }
-  R.setTool = setTool;
+  R.setTool = setTool; entryLayers(R, "edg:")("setTool"); // Layers "edg:setTool"; this file calls the plain function
   function nudge(dx, dy) { const ids = moveSet(); if (!ids.size) return; ids.forEach(id => moveEl(st.els.get(id), dx, dy)); commit("nudge"); }
   function cycle(dir) {
     const list = M.sortByZ([...st.els.values()]).filter(e => st.geo.has(e.id) && !(R.types[e.type] && R.types[e.type].selectable && !R.types[e.type].selectable(e)));
@@ -811,6 +811,7 @@ const Edgeless = (() => {
   }
   ACT["edg-menu"] = el => { const r = el.getBoundingClientRect(); openMenu(r.left, r.bottom + 4); };
   ACT["edg-tool"] = (el, e, c) => { setTool(c.v); st.host.focus({ preventScroll: true }); };
+  actLayers("edg-tool");
   ACT["edg-zoom"] = (el, e, c) => { if (c.v === "in") zoomBy(1.25); else if (c.v === "out") zoomBy(0.8); else if (c.v === "fit") fitAll(); else if (c.v === "sel") fitSel(); else zoomBy(1 / st.view.s); };
   ACT["edg-undo"] = () => undoRedo(false);
   ACT["edg-redo"] = () => undoRedo(true);
@@ -826,6 +827,7 @@ const Edgeless = (() => {
   ACT["edg-pop"] = el => { const k = el.dataset.v; const pop = st.host.querySelector(`.edg-popv[data-pop="${CSS.escape(k)}"]`); const open = pop && pop.hidden; closeMenus(); if (pop && open) { pop.hidden = false; const b = pop.querySelector("button"); if (b) b.focus(); } };
   ACT["edg-set"] = el => { closeMenus(); setStyle(el.dataset.k, el.dataset.v); };
   ACT["edg-setsel"] = el => setStyle(el.dataset.k, el.value);
+  actLayers("edg-setsel");
   ACT["edg-mode"] = (el, e, c) => setMode(el.dataset.pid || (st && st.pid) || c.id, c.v);
   /** Switch a page between Page (doc) and Edgeless mode. The first switch to edgeless puts the page's text on the canvas as
    * a note (edgeless-notes.js R.onFirstEdgeless). */
@@ -905,6 +907,7 @@ const Edgeless = (() => {
   });
   R.toolbar.push("shape");
   ACT["edg-sub"] = (el, e, c) => { const [tool, v] = String(c.v).split(":"); st.sub[tool] = v; renderChrome(); st.host.focus({ preventScroll: true }); };
+  actLayers("edg-sub");
 
   /* ======================================================================
      15. STYLES (shared tokens only; light / dark; 400 px)

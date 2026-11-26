@@ -153,10 +153,10 @@
     const c = cs[0]; const arrows = M.ARROWS.map(a => [a, IT("arrow." + a, a)]);
     return R.selectBox("mode", c.mode || "elbow", M.MODES.map(m => [m, IT("mode." + m, m)]), IT("connMode", "Line shape")) + R.selectBox("sa", c.sa || "none", arrows, IT("startArrow", "Start arrowhead")) + R.selectBox("ea", c.ea || "arrow", arrows, IT("endArrow", "End arrowhead"));
   });
-  ACT["edg-setsel"] = (prev => (el, e, c) => {
-    const k = el.dataset.k; if (!["mode", "sa", "ea"].includes(k)) return prev(el, e, c);
+  Layers.add("act:edg-setsel", (args, inner) => {
+    const [el, e, c] = args; const k = el.dataset.k; if (!["mode", "sa", "ea"].includes(k)) return inner([el, e, c]);
     st().sel.forEach(id => { const x = st().els.get(id); if (x && x.type === "connector" && !x.locked) x[k] = el.value; }); R.commit("connector style");
-  })(ACT["edg-setsel"]);
+  });
 
   /* ---------- pen and highlighter ---------- */
   R.types.stroke = {
@@ -267,9 +267,9 @@
 
   R.toolbar.push("connector", "pen", "highlighter", "eraser", "text", "sticky", "image");
   // the image tool is an action (a file picker), not a mode
-  const setTool0 = R.setTool; R.setTool = name => (name === "image" ? ACT["edg-image"]() : setTool0(name));
-  ACT["edg-tool"] = (prev => (el, e, c) => (c.v === "image" ? ACT["edg-image"]() : prev(el, e, c)))(ACT["edg-tool"]);
-  ACT["edg-sub"] = (prev => (el, e, c) => { const [k, v] = String(c.v).split(":"); if (["penw", "hlw"].includes(k)) { st().sub[k] = v; R.renderChrome(); return; } prev(el, e, c); })(ACT["edg-sub"]);
+  Layers.add("edg:setTool", (args, inner) => (args[0] === "image" ? ACT["edg-image"]() : inner([args[0]])));
+  Layers.add("act:edg-tool", (args, inner) => { const [el, e, c] = args; return c.v === "image" ? ACT["edg-image"]() : inner([el, e, c]); });
+  Layers.add("act:edg-sub", (args, inner) => { const [el, e, c] = args; const [k, v] = String(c.v).split(":"); if (["penw", "hlw"].includes(k)) { st().sub[k] = v; R.renderChrome(); return; } inner([el, e, c]); });
 
   addStyle(`.edg-anchor{fill:var(--surface);stroke:var(--edg-ui);stroke-width:2}.edg-trail{fill:none;stroke:color-mix(in srgb,var(--fg) 35%,transparent);stroke-width:8;stroke-linecap:round;stroke-linejoin:round}`);
 })();

@@ -46,6 +46,7 @@
   let badgeT = null; AFTER.push(() => { clearTimeout(badgeT); badgeT = setTimeout(() => updateBadge(false), 400); });
   setInterval(() => updateBadge(true), 60000);
   SETTINGS_SECTIONS.push({ id: "vx-badge", title: () => VT("badgeTitle", "App icon badge"), html: () => `<label class="lbl">${esc(VT("badgeShow", "Badge count on the app icon"))}<select class="ctl" data-act-change="vx-set-sel" data-k="badgeCount" style="max-width:280px">${[["today", VT("bToday", "Today")], ["today-inbox", VT("bTodayInbox", "Today and Inbox")], ["inbox", VT("bInbox", "Inbox")], ["overdue", VT("bOverdue", "Overdue")], ["duesoon", typeof LX === "function" ? LX("w5d.badgeSoon", "Overdue and due soon") : "Overdue and due soon"], ["flagged", typeof LX === "function" ? LX("w5d.badgeFlagged", "Flagged") : "Flagged"], ["off", VT("bOff", "Off")]].map(([v, l]) => `<option value="${v}" ${badgeMode() === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><p class="muted vx-note">${esc(VT("badgeSub", "Shows on the installed app (desktop or home-screen web app) where the system supports badges."))}</p>` });
+  entryLayers(SETTINGS_SECTIONS.find(x => x.id === "vx-badge"), "settings:vx-badge.")("html");
 
   addStyle(`
   .vx-linger .row{opacity:.8}

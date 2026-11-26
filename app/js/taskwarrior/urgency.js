@@ -30,6 +30,7 @@ const TWU = (() => {
     A.fieldsOf(S.projects[t.projectId]).forEach(f => { const v = A.textOf(t, f); if (v !== "" && v != null) o[f.name] = f.type === "multi" ? String(v).split(/\s*,\s*/) : v; });
     return o;
   };
+  entryLayers(H, "twu:")("propsOf");
   function facts(t, c) {
     c = c || ctx(); const tr = S.settings.tracking;
     return { id: t.id, due: toMs(t.due), tags: t.tags || [], next: !!t.focused, annotations: (t.comments || []).length, project: projPath(t), active: !!(tr && tr.taskId === t.id) || (globalThis.TW2 && TW2.isActive ? TW2.isActive(t.id) : false),

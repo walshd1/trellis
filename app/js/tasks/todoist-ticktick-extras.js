@@ -340,6 +340,7 @@
     return `<div class="fl-grid">${num("long", TT("pomoLong", "Long break minutes"), 1, 120)}${num("cycles", TT("pomoCycles", "Focus sessions before a long break"), 1, 12)}</div>${sw("autoBreak", TT("pomoAutoBreak", "Start breaks automatically"), true)}${sw("autoWork", TT("pomoAutoWork", "Start the next focus session automatically after a break"), false)}
       <label class="lbl">${esc(TT("pomoNoise", "Ambient sound during focus"))}<select class="ctl sm" data-act-change="tt-pomo-set" data-k="noise" data-type="str">${[["", TT("noiseOff", "Off")], ["white", TT("noiseWhite", "White noise")], ["rain", TT("noiseRain", "Rain")], ["brown", TT("noiseBrown", "Brown noise")]].map(([v, l]) => `<option value="${v}" ${(p.noise || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   } });
+  entryLayers(SETTINGS_SECTIONS.find(x => x.id === "tt-pomo"), "settings:tt-pomo.")("html");
   ACT["tt-pomo-set"] = el => {
     const k = el.dataset.k, t = el.dataset.type; const v = t === "bool" ? el.checked : t === "num" ? Math.max(+el.dataset.min, Math.min(+el.dataset.max, Math.round(+el.value || +el.dataset.min))) : el.value;
     S.settings.pomo = Object.assign({}, S.settings.pomo || {}, { [k]: v }); saveSettings();

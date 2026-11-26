@@ -16,5 +16,5 @@
     const cur = badgeSoon(); return `<label class="lbl w6u-bsoon">${esc(IT("bsLabel", "Due soon for the badge means due within"))}<select class="ctl" data-act-change="w6u-bsoon" style="max-width:280px">${BADGE_OPTS().map(([v, l]) => `<option value="${v}" ${String(cur === null ? "" : cur) === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   }
   ACT["w6u-bsoon"] = el => { S.settings.badgeSoonDays = el.value === "" ? null : +el.value; saveSettings(); if (window.VX && VX.updateBadge) VX.updateBadge(true); scheduleRender(); };
-  (() => { const s = (typeof SETTINGS_SECTIONS !== "undefined" ? SETTINGS_SECTIONS : []).find(x => x.id === "vx-badge"); if (!s) return; const h0 = s.html; s.html = function () { return h0.apply(this, arguments) + badgeSoonHTML(); }; })();
+  (() => { const s = (typeof SETTINGS_SECTIONS !== "undefined" ? SETTINGS_SECTIONS : []).find(x => x.id === "vx-badge"); if (!s) return; Layers.add("settings:vx-badge.html", (args, inner) => inner(args) + badgeSoonHTML()); })();
 })();

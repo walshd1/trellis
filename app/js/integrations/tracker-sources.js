@@ -262,19 +262,18 @@
   });
   const sayGX = m => { if (window.GXUI && GXUI.msg) GXUI.msg.src = { msg: m, kind: "err" }; refresh(); };
   {
-    const orig = ACT["form:gx-src-add"];
-    if (typeof orig === "function") ACT["form:gx-src-add"] = function (f) {
-      const type = f.type && f.type.value; const def = typeof GX !== "undefined" && GX.SOURCES[type];
+    if (typeof ACT["form:gx-src-add"] === "function") Layers.add("act:form:gx-src-add", (args, inner) => {
+      const f = args[0]; const type = f.type && f.type.value; const def = typeof GX !== "undefined" && GX.SOURCES[type];
       const user = f.w10iUser ? f.w10iUser.value.trim() : "";
       if (def && W10I.NEW_TYPES.includes(type)) {
         if (def.needsBase && !f.baseUrl.value.trim()) { sayGX(IT("srcNeedBase", "Enter the server address for this source.")); return; }
         if (def.needsUser && !user) { sayGX(IT("srcNeedUser", "Enter the e-mail address of your Jira account.")); return; }
       }
       const G = window.GXUI; const before = G && G.srcList ? G.srcList().length : 0;
-      const r = orig.apply(this, arguments);
+      const r = inner(args);
       if (user && G && G.srcList && G.srcList().length > before) { const l = G.srcList(); l[l.length - 1].user = user; G.srcSave(l); }
       return r;
-    };
+    });
   }
 
   /* ---------------- 2b. Jira / OpenProject in the installed web app (audit round 8) ----------------

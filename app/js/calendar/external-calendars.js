@@ -137,16 +137,15 @@
       const cal = e && (e.calName || e.source);
       if (t && cal && S.tasks[t.id] && !String(S.tasks[t.id].notes || "").includes(cal)) updateTask(t.id, { notes: [IT("fromCal", "Calendar: {name}", { name: cal }), S.tasks[t.id].notes || ""].filter(Boolean).join("\n\n") });
     });
-    const oAct = ACT["ev-task"];
-    if (oAct) ACT["ev-task"] = (el, e, c) => {
-      const before = new Set(Object.keys(S.tasks)); oAct(el, e, c);
+    if (ACT["ev-task"]) Layers.add("act:ev-task", (args, inner) => {
+      const [el, e, c] = args; const before = new Set(Object.keys(S.tasks)); inner([el, e, c]);
       const ev = (typeof MG !== "undefined" && MG.evs) ? MG.evs[+el.dataset.v] : null;
       const evs = ev ? [ev] : []; try { if (!ev && typeof calDay === "function" && typeof listCalEvents === "function") evs.push(...calEventsOn(calDay(), listCalEvents(calDay(), calDay()))); } catch (x) {}
       const id = Object.keys(S.tasks).find(k => !before.has(k)); const t = id && S.tasks[id];
       const src = evs.find(x => x && t && String(x.title || "").slice(0, 300) === t.title);
       const cal = src && (src.calName || src.source);
       if (t && cal && !String(t.notes || "").includes(cal)) { updateTask(t.id, { notes: [IT("fromCal", "Calendar: {name}", { name: cal }), t.notes || ""].filter(Boolean).join("\n\n"), location: t.location || src.location || "" }); if (S.openId === t.id && typeof renderDrawer === "function") renderDrawer(); }
-    };
+    });
   }
   Object.assign(W._h, { feedsHTML });
 

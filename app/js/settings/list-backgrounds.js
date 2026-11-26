@@ -48,7 +48,7 @@
   }
   function reUns() { const box = $q("#modalWrap .ux-theme-modal"); if (!box) return; const old = box.querySelector(".w7d-uns"); const route = S.ui.uxThemeRoute; if (!route) return; const h = unsHTML(route); if (old) old.outerHTML = h; else { const anchor = box.querySelector(".ux-dimrow"); if (anchor) anchor.insertAdjacentHTML("beforebegin", h); else box.insertAdjacentHTML("beforeend", h); } }
   W.reUns = reUns;
-  ["ux-theme", "ux-bg-set", "ux-bg-upload"].forEach(k => { if (ACT[k]) { const o = ACT[k]; ACT[k] = function () { const r = o.apply(this, arguments); Promise.resolve(r).then(() => reUns()); reUns(); return r; }; } });
+  ["ux-theme", "ux-bg-set", "ux-bg-upload"].forEach(k => { if (ACT[k]) Layers.add("act:" + k, (args, inner) => { const r = inner(args); Promise.resolve(r).then(() => reUns()); reUns(); return r; }); });
   ACT["form:w7d-uns-key"] = f => { const k = f.key.value.trim(); if (!/^[A-Za-z0-9_-]{10,128}$/.test(k)) { say("uns", IT("unsKeyBad", "That doesn't look like an Unsplash access key."), "err"); reUns(); return; } META().set("w7dUnsplash", { key: k }); W.msg.uns = null; reUns(); setTimeout(() => { const i = $q('#modalWrap form[data-form="w7d-uns-q"] input'); if (i) i.focus(); }, 0); };
   ACT["w7d-uns-forget"] = () => { META().set("w7dUnsplash", {}); W.uns.results = []; reUns(); };
   ACT["form:w7d-uns-q"] = f => { const q = f.q.value.trim(); if (q) unsSearch(q); };

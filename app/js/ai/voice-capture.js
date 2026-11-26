@@ -71,11 +71,10 @@
     return String(j.text || "");
   }
   if (W.AFA && W.AFA.status) {
-    const st0 = W.AFA.status;
-    W.AFA.status = function () { const s = st0.apply(this, arguments); if (s && ((s.ok && s.kind === "web" && W.AFA.cfg().provider === "gemini") || (W13C.localStt() && lpGet("sttLocalReady", "")))) s.stt = true; return s; };
+    Layers.add("afa:status", (args, inner) => { const s = inner(args); if (s && ((s.ok && s.kind === "web" && W.AFA.cfg().provider === "gemini") || (W13C.localStt() && lpGet("sttLocalReady", "")))) s.stt = true; return s; });
     W.AFA.transcribe = transcribe;
-    const aj0 = W.AFA.askJSON; const rb = () => (W.W9A && W9A.test && W9A.test.RB) || {};
-    W.AFA.askJSON = function () { return W13C.localStt() && rb().state === "extracting" ? W13C.call("rambleSplit", rb().transcript).then(r => r || aj0.apply(this, arguments)) : aj0.apply(this, arguments); }; // offline Ramble: quick-add rules
+    const rb = () => (W.W9A && W9A.test && W9A.test.RB) || {};
+    Layers.add("afa:askJSON", (args, inner) => (W13C.localStt() && rb().state === "extracting" ? W13C.call("rambleSplit", rb().transcript).then(r => r || inner(args)) : inner(args))); // offline Ramble: quick-add rules
   }
   function voiceHTML() {
     const A = W.AFA; if (!A || !A.cfg) return "";
@@ -113,10 +112,7 @@
     for (const t of made) { const cur = S.tasks[t.id]; if (!cur) continue; await uploadFiles(cur, [new File([rec.blob], name, { type: rec.type.split(";")[0] || "audio/webm" })]); n++; }
     T.attached = n; return n;
   }
-  if (ACT["w9a-rb-add"]) {
-    const rb0 = ACT["w9a-rb-add"];
-    ACT["w9a-rb-add"] = function () { const k = $1("#w10aKeep"); const keep = !!(k && k.checked); const rec = T.lastRec; const made = rb0.apply(this, arguments); if (keep && rec && Array.isArray(made) && made.length) T.attaching = attachRec(made, rec); return made; };
-  }
+  if (ACT["w9a-rb-add"]) Layers.add("act:w9a-rb-add", (args, inner) => { const k = $1("#w10aKeep"); const keep = !!(k && k.checked); const rec = T.lastRec; const made = inner(args); if (keep && rec && Array.isArray(made) && made.length) T.attaching = attachRec(made, rec); return made; });
   Object.assign(W10A, { transcribe, toWav });
 
   addStyle(`

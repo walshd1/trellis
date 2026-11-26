@@ -16,16 +16,13 @@
     const h = calHide(); return Object.keys(h).length ? r.filter(e => !(e && e.feedId && h[e.feedId])) : r;
   });
   const vxSec = SETTINGS_SECTIONS.find(x => x && x.id === "vx-ics");
-  if (vxSec) {
-    const h0 = vxSec.html;
-    vxSec.html = function () {
-      const html = h0.apply(this, arguments); const fs = S.settings.vxIcs || []; let i = 0; const h = calHide();
+  if (vxSec) Layers.add("settings:vx-ics.html", (args, inner) => {
+      const html = inner(args); const fs = S.settings.vxIcs || []; let i = 0; const h = calHide();
       return html.replace(/<div class="vx-feed"><b>([\s\S]*?)<\/b>/g, (m, name) => {
         const f = fs[i++]; if (!f) return m;
         return `<div class="vx-feed" data-w9d-feed="${esc(f.id)}"><b>${name}</b><label class="switch w9d-calshow"><input type="checkbox" data-act-change="w9d-cal-show" data-v="${esc(f.id)}" ${h[f.id] ? "" : "checked"}><span>${esc(IT("calShow", "Show in Today and Upcoming"))}</span></label>`;
       });
-    };
-  }
+  });
   ACT["w9d-cal-show"] = el => {
     const h = Object.assign({}, calHide()); if (el.checked) delete h[el.dataset.v]; else h[el.dataset.v] = true;
     S.settings.w9dCalHide = h; if (typeof calEventsDayHTML === "function") calEventsDayHTML.cache = null; saveSettings();

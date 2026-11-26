@@ -5,9 +5,9 @@
     "wrapGlobal": 0,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1514,
+    "typeofGuards": 1513,
     "windowAssign": 145,
-    "patches": 41
+    "patches": 12
   },
   "files": {
     "security/secrets-and-allowlists.js": {
@@ -16,70 +16,16 @@
     "io/recovery-snapshots.js": {
       "patches": 2
     },
-    "projects/tags.js": {
-      "patches": 1
-    },
-    "calendar/external-calendars.js": {
-      "patches": 1
-    },
     "projects/workspace-isolation.js": {
       "patches": 1
     },
-    "tasks/rich-notes.js": {
-      "patches": 4
-    },
-    "tasks/habits-and-focus.js": {
-      "patches": 1
-    },
-    "tasks/badge-due-soon.js": {
-      "patches": 1
-    },
     "integrations/plugin-commands.js": {
-      "patches": 2
-    },
-    "settings/list-backgrounds.js": {
-      "patches": 3
-    },
-    "integrations/plugin-objects.js": {
-      "patches": 2
-    },
-    "calendar/subscription-visibility.js": {
-      "patches": 1
-    },
-    "integrations/microsoft-planner.js": {
-      "patches": 1
-    },
-    "ai/chat.js": {
-      "patches": 1
-    },
-    "ai/voice-capture.js": {
-      "patches": 3
-    },
-    "integrations/tracker-sources.js": {
       "patches": 1
     },
     "security/redaction.js": {
       "patches": 4
     },
     "integrations/issue-providers.js": {
-      "patches": 1
-    },
-    "plane/cycle-module-pages.js": {
-      "patches": 1
-    },
-    "plane/home-analytics.js": {
-      "patches": 1
-    },
-    "whiteboard/edgeless-elements.js": {
-      "patches": 3
-    },
-    "whiteboard/edgeless-mindmap.js": {
-      "patches": 1
-    },
-    "whiteboard/edgeless-embeds.js": {
-      "patches": 1
-    },
-    "taskwarrior/properties.js": {
       "patches": 1
     },
     "platform/platform.js": {

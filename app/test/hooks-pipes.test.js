@@ -171,4 +171,16 @@ ok("HP-10 Layers: first added innermost, inner may run any number of times, per 
   assert.ok(Object.isFrozen(Layers));
 });
 
+ok("HP-11 entryLayers / actLayers: an owner-declared entry runs its layers with the call's this and arguments, any time they are added", () => {
+  const line = src.split("\n").find(l => l.startsWith("const entryLayers = ")); assert.ok(line, "ui-base.js defines entryLayers");
+  const c = vm.createContext({ Layers }); vm.runInContext(line + "\nthis.entryLayers = entryLayers;", c);
+  const reg = { a(x) { return "a" + x + (this && this.tag || ""); }, n: 5 };
+  c.entryLayers(reg, "t:")("a", "n", "missing");
+  assert.strictEqual(reg.n, 5, "a non-function entry stays as it is"); assert.ok(!("missing" in reg), "an entry never set is not made");
+  assert.strictEqual(reg.a(1), "a1", "no layers yet: the owner's function");
+  Layers.add("t:a", (args, inner, self) => "<" + inner([args[0] + 1]) + (self === reg ? "!" : "") + ">");
+  assert.strictEqual(reg.a(1), "<a2!>", "a layer added after the declaration still runs, with this");
+  assert.strictEqual(reg.a.call({ tag: "T" }, 1), "<a2T>", "the base gets the call's this");
+});
+
 console.log(`hooks-pipes.test.js: ${n} checks passed`);

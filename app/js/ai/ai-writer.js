@@ -586,6 +586,7 @@ const AFA = (() => {
       <div class="afa-chat-log" aria-live="polite">${CH.msgs.length ? CH.msgs.map(m => `<div class="afa-msg ${m.role}">${m.role === "user" ? esc(m.content) : citeHTML(m.content)}</div>`).join("") : `<p class="muted">${esc(IT("chatEmpty"))}</p>`}${CH.busy ? `<div class="afa-msg assistant muted">${esc(IT("thinking"))}</div>` : ""}${CH.error ? `<p class="afa-err" role="alert">${esc(CH.error)}</p>` : ""}</div>
       <form class="afa-chat-form" data-form="afa-chat"><textarea class="ctl" name="q" id="afaChatQ" rows="2" placeholder="${esc(IT("chatPh"))}" aria-label="${esc(IT("chatPh"))}" ${st.ok ? "" : "disabled"}></textarea><div class="hstack"><button class="btn primary" ${st.ok && !CH.busy ? "" : "disabled"}>${ic("spark")}${esc(IT("send"))}</button>${CH.msgs.length ? `<button type="button" class="btn" data-act="afa-chat-clear">${esc(IT("newChat"))}</button>` : ""}</div></form></div>`;
   };
+  bodyLayers("afa-chat");
   ACT["form:afa-chat"] = f => { const q = f.q.value; f.q.value = ""; chatSend(q); };
   ACT["afa-chat-clear"] = () => { CH.msgs = []; CH.error = ""; renderChat(); };
   ACT["afa-chat-all"] = () => { lpSet("afaChatSrc", null); renderChat(); };
@@ -891,7 +892,7 @@ const AFA = (() => {
   late(); setTimeout(late, 0); W.addEventListener("load", late);
 
   const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, importTheme, themeJSON, applyLook, registerProps, mentionsIn, allMentions, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, listModels, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
-  W.AFA = api;
+  W.AFA = api; entryLayers(api, "afa:")("status", "askJSON"); // Layers "afa:status" / "afa:askJSON"; this file calls the plain functions
   return api;
 })();
 if (typeof module !== "undefined") module.exports = AFA;

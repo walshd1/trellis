@@ -110,7 +110,7 @@ t.ui={alert:function(a,b){return c("ui.alert",[a,b])},confirm:function(a,b){retu
     "ui.prompt": ([title, label, def], r) => showDialog(r, "prompt", { title: txt(title, 120), label: txt(label, 200), value: txt(def, 2000) }),
     "ui.form": ([spec], r) => showDialog(r, "form", formSpec(spec)),
   };
-  if (window.OrgPlugins && window.OrgPlugins.API) Object.assign(window.OrgPlugins.API, API_X);
+  if (window.OrgPlugins && window.OrgPlugins.API) { Object.assign(window.OrgPlugins.API, API_X); entryLayers(window.OrgPlugins.API, "plugin:")("projects.update"); }
   W.API_X = API_X;
   let plgSig = null;
   const plgWatch = () => { const sig = J(shared().map(p => [p.id, p.code])); /* rtc: the code itself, not the synced hash */ if (sig !== plgSig) { plgSig = sig; if (window.OrgPlugins && window.OrgPlugins.sync) try { window.OrgPlugins.sync(); } catch (e) {} } };

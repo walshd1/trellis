@@ -174,11 +174,11 @@
     return R.selectBox("mm-layout", root.layout || "right", LAYOUTS(), IT("layoutL", "Mind map layout")) + R.selectBox("mm-style", root.ms || 0, STYLES(), IT("styleL", "Mind map style"))
       + R.btn("edg-mm-outline", null, IT("toOutline", "Copy as outline"), { text: IT("outline", "Outline") });
   });
-  ACT["edg-setsel"] = (prev => (el, e, c) => {
-    const k = el.dataset.k; if (k !== "mm-layout" && k !== "mm-style") return prev(el, e, c);
+  Layers.add("act:edg-setsel", (args, inner) => {
+    const [el, e, c] = args; const k = el.dataset.k; if (k !== "mm-layout" && k !== "mm-style") return inner([el, e, c]);
     const s = st(); const x = s.els.get([...s.sel][0]); const root = x && (x.type === "mindmap" ? x : s.els.get(x.map)); if (!root) return;
     if (k === "mm-layout") root.layout = el.value; else root.ms = +el.value; R.commit("mind map " + k);
-  })(ACT["edg-setsel"]);
+  });
   ACT["edg-mm-outline"] = () => {
     const s = st(); const x = s.els.get([...s.sel][0]); const root = x && (x.type === "mindmap" ? x : s.els.get(x.map)); if (!root) return;
     const md = M.toOutline([...s.els.values()], root.id); s.lastOutline = md;

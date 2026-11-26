@@ -62,14 +62,11 @@ const W10A = (() => {
     const b = (act, icon, label) => `<button type="button" class="btn sm" data-act="${act}" data-v="${i}">${ic(icon)}${esc(label)}</button>`;
     return `<div class="w10a-acts" role="group" aria-label="${esc(IT("ansActs", "Answer actions"))}">${W.AFP && W.AFP.create ? b("w10a-ans-page", "note", IT("toPage", "Add to page")) : ""}${b("w10a-ans-copy", "copy", IT("copy", "Copy"))}${b("w10a-ans-tasks", "done", IT("makeTasks", "Make tasks"))}${last ? b("w10a-ans-regen", "repeat", IT("regen", "Regenerate")) : ""}</div>`;
   }
-  if (typeof BODY !== "undefined" && BODY["afa-chat"]) {
-    const b0 = BODY["afa-chat"];
-    BODY["afa-chat"] = function () {
+  if (typeof BODY !== "undefined" && BODY["afa-chat"]) Layers.add("body:afa-chat", (args, inner) => {
       const A = chA();
       if (A && !CS.booted) { CS.booted = true; if (!A.st.msgs.length && !CS.cur) { const last = chatsLoad()[0]; if (last) { A.st.msgs = (last.msgs || []).map(m => ({ role: m.role, content: m.content })); CS.cur = last.id; } } }
-      return `<div class="w10a-chatwrap"><div class="w10a-chatmain">${b0.apply(this, arguments)}</div>${chatListHTML()}</div>`;
-    };
-  }
+      return `<div class="w10a-chatwrap"><div class="w10a-chatmain">${inner(args)}</div>${chatListHTML()}</div>`;
+  });
   AFTER.push(m => {
     if (!m || m.kind !== "afa-chat") return; const A = chA(); if (!A) return;
     const idx = A.st.msgs.map((x, i) => (x.role === "assistant" ? i : -1)).filter(i => i >= 0);

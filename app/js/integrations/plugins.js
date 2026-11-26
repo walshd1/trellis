@@ -25,6 +25,7 @@
   }
   const api = { pluginTask, pluginFields };
   Object.assign(this.document ? OrgX : this, api); // this: window, or exports in Node
+  if (this.document) entryLayers(OrgX, "orgx:")("pluginTask"); // Layers "orgx:pluginTask"
 })();
 
 (() => {
@@ -101,6 +102,7 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     toast: ([m], r) => { toast(IT("plgToast", "{name}: {msg}", { name: r.name, msg: String(m).slice(0, 200) })); return true; },
     command: ([id, label], r) => { id = String(id).slice(0, 40); r.commands = r.commands.filter(c => c.id !== id).concat([{ id, label: String(label).slice(0, 60) }]).slice(0, 10); if (/^settings/.test(curRoute())) renderBody(); return true; },
   };
+  entryLayers(API, "plugin:")("command");
   window.addEventListener("message", e => {
     const d = e.data; if (!d || typeof d !== "object" || !d.oxCall) return;
     const id = Object.keys(running).find(k => running[k].frame.contentWindow === e.source); if (!id) return;

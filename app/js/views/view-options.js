@@ -39,6 +39,7 @@
   // Hooks "event:toTask" (not for the Make task button below)
   window.eventToTask = e => { const t = eventToTask(e); Hooks.emit("event:toTask", { event: e, task: t }); return t; };
   ACT["ev-task"] = (el, e) => { if (e) e.stopPropagation(); const ev = MG.evs[+el.dataset.v]; if (!ev) return; const t = eventToTask(ev); if (t && typeof openDrawer === "function") openDrawer(t.id); };
+  actLayers("ev-task");
   AFTER.push(m => {
     if (!m || m.kind !== "calendar") return;
     const root = $1("#viewBody .tcal"), bar = root && root.querySelector(".tc-bar"); if (!bar) return;

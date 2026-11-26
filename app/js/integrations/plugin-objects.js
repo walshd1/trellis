@@ -52,10 +52,8 @@
   const udaOut = m => { if (!m || typeof m !== "object") return null; const o = Object.create(null); let n = 0; Object.keys(m).forEach(k => { const i = k.indexOf("."), ns = k.slice(0, i), nm = k.slice(i + 1); if (i > 0 && !BAD.test(ns) && !BAD.test(nm)) { (o[ns] = o[ns] || Object.create(null))[nm] = clone(m[k]); n++; } }); return n ? o : null; };
   let UP = null;
   const udaLib = () => UP || (UP = new Promise((res, rej) => { if (window.TrellisUda) return res(window.TrellisUda); const s = document.createElement("script"); s.src = "lib/uda.js"; s.onload = () => res(window.TrellisUda); s.onerror = () => { UP = null; rej(new Error("lib/uda.js didn't load")); }; document.head.appendChild(s); }));
-  if (typeof OrgX !== "undefined" && OrgX.pluginTask) {
-    const pt0 = OrgX.pluginTask;
-    OrgX.pluginTask = function (t) {
-      const o = pt0.apply(this, arguments); if (!t) return o;
+  if (typeof OrgX !== "undefined" && OrgX.pluginTask) Layers.add("orgx:pluginTask", (args, inner) => {
+      const t = args[0]; const o = inner(args); if (!t) return o;
       let repeat = null, rrule = null;
       if (t.recurrence && typeof Recur !== "undefined") { try { repeat = Recur.describe(t.recurrence); } catch (e) { repeat = null; } try { rrule = Recur.toRRule(t.recurrence); } catch (e) { rrule = null; } }
       return Object.assign(o, {
@@ -67,8 +65,7 @@
         createdAt: t.createdAt || null, updatedAt: t.updatedAt || null, completedAt: t.completedAt || null,
         uda: udaOut(t.uda),
       });
-    };
-  }
+  });
   /** Clean recurrence rule from a plug-in (object or RRULE text). Throws a readable message. */
   function ruleIn(v, cur) {
     if (v === null) return null;
@@ -225,9 +222,9 @@
     };
     API["limits"] = () => Object.assign({}, LIMITS);
     // projects: review dates and review interval; unknown fields are errors
-    const pu0 = API["projects.update"];
     const PKEYS = ["name", "notes", "status", "color", "reviewAt", "reviewEvery", "id"];
-    API["projects.update"] = ([id, f], r) => {
+    Layers.add("plugin:projects.update", (args, inner) => {
+      let [id, f] = args[0]; const r = args[1];
       const p = S.projects[id]; if (!p || p.deletedAt) throw new Error("project not found");
       f = f && typeof f === "object" ? f : {};
       const bad = Object.keys(f).filter(k => !PKEYS.includes(k)); if (bad.length) throw new Error("unsupported field: " + bad.join(", "));
@@ -241,11 +238,11 @@
         else throw new Error("reviewEvery must be days, {n, unit: day | week | month} or null");
       }
       const rest = Object.assign({}, f); delete rest.reviewEvery; delete rest.id;
-      const out = pu0 ? pu0([id, rest], r) : { id };
+      const out = inner([[id, rest], r]);
       if (every !== undefined) { const q = S.projects[id]; q.reviewEvery = every; saveProject(q); }
       const q = S.projects[id];
       return Object.assign({}, out, { reviewAt: q.reviewAt || null, reviewEvery: q.reviewEvery || null });
-    };
+    });
     API["projects.list"] = () => activeProjects().map(p => ({ id: p.id, name: p.name, status: p.status, areaId: p.areaId || null, reviewAt: p.reviewAt || null, reviewEvery: p.reviewEvery || null, lastReviewedAt: p.lastReviewedAt || null, due: p.due || null, start: p.start || null }));
   }
   const BOOT9 = `(function(){var n=0,p={};addEventListener("message",function(e){if(e.source!==parent)return;var d=e.data||{};if(d.oxReply&&p[d.oxReply]){var q=p[d.oxReply];delete p[d.oxReply];d.error?q.j(new Error(d.error)):q.r(d.result);}});function c(m,a){return new Promise(function(r,j){var id="w9"+(++n);p[id]={r:r,j:j};parent.postMessage({oxCall:m,id:id,args:a},"*");});}

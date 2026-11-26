@@ -34,10 +34,8 @@
   };
   ACT["form:w9d-me"] = form => { S.settings.myName = form.me.value.trim().slice(0, 80) || null; saveSettings(); renderBody(); };
   const plSec = SETTINGS_SECTIONS.find(x => x && x.id === "w6d-planner");
-  if (plSec) {
-    const h0 = plSec.html;
-    plSec.html = function () {
-      let html = h0.apply(this, arguments);
+  if (plSec) Layers.add("settings:w6d-planner.html", (args, inner) => {
+      let html = inner(args);
       const srcs = (() => { try { return (window.GXUI && GXUI.srcList ? GXUI.srcList() : META().get("gxSources", [])) || []; } catch (e) { return []; } })();
       srcs.filter(s => s.type === "planner").forEach(s => {
         const box = `<div class="w9d-pl-un">${`<label class="switch"><input type="checkbox" data-act-change="w9d-pl-un" data-v="${esc(s.id)}" ${s.includeUnassigned ? "checked" : ""} ${s.planId ? "" : "disabled"}><span>${esc(IT("plUnassigned", "Also import the plan's unassigned tasks"))}<div class="sub">${esc(IT("plUnassignedSub", "Off: only tasks assigned to you come in, like To Do's Assigned to me."))}</div></span></label>`}</div>`;
@@ -46,8 +44,7 @@
         html = end > 0 ? html.slice(0, end + 6) + box + html.slice(end + 6) : html;
       });
       return html;
-    };
-  }
+  });
   ACT["w9d-pl-un"] = el => {
     if (!(window.GXUI && GXUI.srcList && GXUI.srcSave)) return;
     GXUI.srcSave(GXUI.srcList().map(s => (s.id === el.dataset.v ? Object.assign({}, s, { includeUnassigned: !!el.checked, sentToServer: false }) : s)));
