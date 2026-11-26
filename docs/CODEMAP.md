@@ -1129,7 +1129,7 @@ Workspaces: separate projects, areas and tasks; the Store view filter on the ope
 
 - 294 lines, start-up #86; From js/org-extra.js (step 3), at its slot in section order. Creates OrgX (pure: DEFAULT_WS, wsOf; each ox file after it adds its helpers; Node: app/test/org-extra.test.js merges them) and window.OrgWs (helpers shared with the ox files as OrgWs._h). The workspace view filter (Store.setView), its Store interceptors and snapshot hooks and its Hooks "render:guard" / "body:guard" / "snapshot:applied" / "drawer:open" listeners (step 5; render / renderBody / applySnapshot were wraps) keep their order (REFACTOR-PLAN 1.5).
 - Defines (main: `OrgX`): `OrgX`, `wsFullState`, `wsActive`, `wsAllData`, `wsAllScope`, `wsCarryOver`, `OrgWs`, `wsSearchAll`, `wsSearchTasks`, `wsTaskHint`, `wsPalToggleHTML`
-- Tests: globals.smoke.js*, org-extra.smoke.js, org-extra.test.js*, r12.smoke.js, workspaces-scope.smoke.js
+- Tests: extension-order.smoke.js*, globals.smoke.js*, org-extra.smoke.js, org-extra.test.js*, r12.smoke.js, workspaces-scope.smoke.js
 
 <a id="f-js-projects-tags-js"></a>
 ### js/projects/tags.js
@@ -1237,7 +1237,7 @@ AppFlowy-style database features for projects (package C of docs/benchmarks/FULL
 
 - 1198 lines, start-up #162
 - Defines (main: `AFDB`): `PROP_TYPES`, `AFDB`, `PROJECT_WIDE_KINDS`, `PROJECT_VIEW_EXT`
-- Tests: appflowy-ai.smoke.js*, appflowy-db.smoke.js, globals.smoke.js*, objects.smoke.js*, plane-b.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, taskwarrior-b.smoke.js*, wave9-ai.smoke.js, wave9-ui.smoke.js
+- Tests: appflowy-ai.smoke.js*, appflowy-db.smoke.js, extension-order.smoke.js*, globals.smoke.js*, objects.smoke.js*, plane-b.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, taskwarrior-b.smoke.js*, wave9-ai.smoke.js, wave9-ui.smoke.js
 
 <a id="f-js-projects-database-calendar-js"></a>
 ### js/projects/database-calendar.js
@@ -2018,7 +2018,7 @@ Edgeless whiteboards, canvas core
 
 - 1025 lines, start-up #259
 - Defines (main: `Edgeless`): `Edgeless`
-- Tests: edgeless-live.smoke.js*, edgeless-merge.test.js*, edgeless-model.test.js*, edgeless-sync.smoke.js*, edgeless.smoke.js*, globals.smoke.js*, live.smoke.js*, r2-affine.smoke.js*
+- Tests: edgeless-live.smoke.js*, edgeless-merge.test.js*, edgeless-model.test.js*, edgeless-sync.smoke.js*, edgeless.smoke.js*, extension-order.smoke.js*, globals.smoke.js*, live.smoke.js*, r2-affine.smoke.js*
 
 <a id="f-js-whiteboard-edgeless-elements-js"></a>
 ### js/whiteboard/edgeless-elements.js
@@ -2602,7 +2602,7 @@ AppFlowy parity, package D
 
 - 897 lines, start-up #163
 - Defines (main: `AFA`): `AFA`
-- Tests: appflowy-ai.smoke.js, appflowy-db.smoke.js, docs-ai.smoke.js, globals.smoke.js*, redteam-client.smoke.js*, w13-tasks.smoke.js*, wave10-ai.smoke.js, wave11-sec.smoke.js*, wave9-ai.smoke.js
+- Tests: appflowy-ai.smoke.js, appflowy-db.smoke.js, docs-ai.smoke.js, extension-order.smoke.js*, globals.smoke.js*, redteam-client.smoke.js*, w13-tasks.smoke.js*, wave10-ai.smoke.js, wave11-sec.smoke.js*, wave9-ai.smoke.js
 
 <a id="f-js-ai-copilot-js"></a>
 ### js/ai/copilot.js
@@ -2807,7 +2807,7 @@ Leftover strings in the UI language
 
 - 78 lines, start-up #185; From js/wave9-ai.js (step 3), at its slot in section order. Creates W9A (the merged test hook; {} in Node) and relabels preview chips through Pipes "quickadd:chips" (step 5). Also the AI provider settings rules (w9a-model, w9a-extra, w9a-trlang).
 - Defines (main: `W9A`): `W9A`
-- Tests: globals.smoke.js*, wave10-data.smoke.js, wave12-ui.smoke.js*, wave9-ai.smoke.js
+- Tests: extension-order.smoke.js*, globals.smoke.js*, wave10-data.smoke.js, wave12-ui.smoke.js*, wave9-ai.smoke.js
 
 <a id="area-settings"></a>
 ## settings: Settings search, appearance and look-and-feel presets, list themes, density, keyboard presets and rebinding, quick tour
@@ -2982,7 +2982,7 @@ Taskwarrior gap wave B, item 3
 
 - 153 lines, start-up #275
 - Defines (main: `TWU`): `TWU`
-- Tests: taskwarrior-b.smoke.js*, taskwarrior-r2.smoke.js*, urgency.test.js*
+- Tests: extension-order.smoke.js*, taskwarrior-b.smoke.js*, taskwarrior-r2.smoke.js*, urgency.test.js*
 
 <a id="f-js-taskwarrior-undo-js"></a>
 ### js/taskwarrior/undo.js
