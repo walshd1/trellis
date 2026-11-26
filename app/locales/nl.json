@@ -1071,6 +1071,7 @@
   "mg.recTake": "Nu een momentopname maken",
   "mg.orphTitle": "Bijlagen opruimen",
   "mg.recSaved": "Momentopname opgeslagen",
+  "mg.recSandbox": "Momentopnamen staan uit in de sandbox.",
   "mg.recConfirm": "Bevestigen: huidige gegevens vervangen",
   "mg.orphBusy": "Zoeken naar ongebruikte bijlagen…",
   "mg.orphDone": "{count} ongebruikte bijlagebestanden van je server verwijderd.",

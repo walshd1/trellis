@@ -1071,6 +1071,7 @@
   "mg.recTake": "Fă un instantaneu acum",
   "mg.orphTitle": "Curăță atașamentele",
   "mg.recSaved": "Instantaneu salvat",
+  "mg.recSandbox": "Instantaneele sunt dezactivate în sandbox.",
   "mg.recConfirm": "Confirmă: înlocuiește datele curente",
   "mg.orphBusy": "Se caută atașamente nefolosite…",
   "mg.orphDone": "S-au eliminat {count} fișiere atașate nefolosite de pe serverul tău.",

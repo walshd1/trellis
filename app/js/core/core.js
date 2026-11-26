@@ -194,7 +194,8 @@ const LS_KEY = "trellis-tasks-v1";
 const debTimers = {};
 let store = null; // active TrellisStorage backend
 /* The sample-data sandbox (js/core/sandbox.js): active while it is open (W5BUI.sandbox reads and sets it); then syncNow is refused
-   (its "sync:before" listener), window.recoverySnapshot and checkReminders do nothing. useStore(s) swaps the storage backend
+   (its "sync:before" listener), no recovery snapshot is taken and no reminder or digest fires (js/io/recovery-snapshots.js,
+   js/tasks/reminders.js check it where the snapshot is taken and the reminders checked). useStore(s) swaps the storage backend
    for s and returns the one it replaced. */
 const Sandbox = { active: false, useStore(s) { const was = store; store = s; return was; } };
 /** Browsers report a full store as code 22 / QuotaExceededError (Chromium, Safari) or 1014 / NS_ERROR_DOM_QUOTA_REACHED (Firefox). */

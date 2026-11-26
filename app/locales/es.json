@@ -1071,6 +1071,7 @@
   "mg.recTake": "Tomar una instantánea ahora",
   "mg.orphTitle": "Limpiar adjuntos",
   "mg.recSaved": "Instantánea guardada",
+  "mg.recSandbox": "Las instantáneas están desactivadas en la zona de pruebas.",
   "mg.recConfirm": "Confirmar: reemplazar los datos actuales",
   "mg.orphBusy": "Buscando adjuntos sin usar…",
   "mg.orphDone": "Se eliminaron {count} archivos adjuntos sin usar de tu servidor.",

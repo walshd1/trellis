@@ -68,19 +68,21 @@
     recMem = list; try { localStorage.removeItem(REC_KEY); } catch (e) { /* */ } recIdbPut(list); return false; // too big for local storage: IndexedDB
   }
   const recReady = (() => { try { return localStorage.getItem(REC_FLAG) === "1"; } catch (e) { return false; } })() ? recIdbDo("readonly", os => os.get("list")).then(v => { if (Array.isArray(v) && v.length && !recMem) { let ls = []; try { ls = JSON.parse(localStorage.getItem(REC_KEY) || "[]") || []; } catch (e) { ls = []; } const ids = new Set(v.map(x => x.id)); recMem = v.concat(ls.filter(x => !ids.has(x.id))).sort((a, b) => a.at - b.at).slice(-REC_MAX); } }).catch(() => {}) : Promise.resolve();
+  // None in the sandbox (sample data, Sandbox.active): checked here, so every path stops (window.recoverySnapshot, this file's
+  // own actions, js/views/view-options.js's copy through recoverySnapshots.take).
   function recoverySnapshot(label) {
-    if (!S.ready) return null;
+    if (!S.ready || Sandbox.active) return null;
     const list = recList(); const last = list[list.length - 1];
     if (last && last.label === label && Date.now() - last.at < 3000) return last; // one snapshot per action
     const snap = { id: newId(), at: Date.now(), label: String(label || "Snapshot"), counts: (d => ({ tasks: d.tasks.filter(t => !t.deletedAt).length, projects: d.projects.filter(p => !p.deletedAt).length }))(allWorkspacesData()), data: null }; const json = JSON.stringify(Store.snapshot()); snap.data = JSON.parse(json); // every workspace (js/core/store.js canonical maps) and document pages (wave 9)
     list.push(snap); recSave(list, json.length); dlog("info", "Recovery snapshot: " + snap.label);
     return snap;
   }
-  window.recoverySnapshot = label => (Sandbox.active ? null : recoverySnapshot(label)); // none in the sandbox; this file's own calls skip the check, as before
+  window.recoverySnapshot = label => recoverySnapshot(label);
   window.recoverySnapshots = () => recList().map(s => ({ id: s.id, at: s.at, label: s.label, counts: s.counts }));
   window.recoverySnapshots.ready = recReady; // (tests: the IndexedDB copy has been read)
   window.recoverySnapshots.saved = () => recIdbChain; // (tests: the IndexedDB copy has been written)
-  window.recoverySnapshots.take = recoverySnapshot; // without the sandbox check: js/views/view-options.js's copy (it never saw that check)
+  window.recoverySnapshots.take = recoverySnapshot; // js/views/view-options.js's copy
   window.recoverySnapshots.log = dlog; // js/views/view-options.js's debug log (through "dlog:msg", redacted, like every entry)
   function replaceAll(d) { return Store.withOrigin("restore", () => replaceAllNow(d)); } // js/core/store.js origin
   function replaceAllNow(d) {
@@ -109,7 +111,7 @@
       ${MG.orphMsg ? `<p class="px-msg" role="status">${esc(MG.orphMsg)}</p>` : ""}`;
   } });
   const MG = { orphMsg: "", evs: [] };
-  ACT["rec-take"] = () => { recoverySnapshot("Manual snapshot"); toast(MGX("recSaved", "Snapshot saved")); refreshSettingsPage(); };
+  ACT["rec-take"] = () => { if (Sandbox.active) { toast(MGX("recSandbox", "Snapshots are off in the sandbox.")); return; } recoverySnapshot("Manual snapshot"); toast(MGX("recSaved", "Snapshot saved")); refreshSettingsPage(); };
   ACT["rec-del"] = el => { recSave(recList().filter(s => s.id !== el.dataset.v)); refreshSettingsPage(); };
   ACT["rec-restore"] = el => twoClick(el, MGX("recConfirm", "Confirm: replace current data"), () => { recRestore(el.dataset.v); refreshSettingsPage(); });
   /* Attachment orphan cleanup: files on the self-hosted server or in the claude.ai asset store that no task references. */

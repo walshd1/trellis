@@ -1071,6 +1071,7 @@
   "mg.recTake": "Crea un’istantanea ora",
   "mg.orphTitle": "Pulisci gli allegati",
   "mg.recSaved": "Istantanea salvata",
+  "mg.recSandbox": "Le istantanee sono disattivate nella sandbox.",
   "mg.recConfirm": "Conferma: sostituisci i dati attuali",
   "mg.orphBusy": "Ricerca di allegati inutilizzati…",
   "mg.orphDone": "Rimossi {count} file allegati inutilizzati dal tuo server.",

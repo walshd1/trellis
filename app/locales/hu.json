@@ -1071,6 +1071,7 @@
   "mg.recTake": "Pillanatkép készítése most",
   "mg.orphTitle": "Mellékletek rendbetétele",
   "mg.recSaved": "Pillanatkép mentve",
+  "mg.recSandbox": "A homokozóban a pillanatképek ki vannak kapcsolva.",
   "mg.recConfirm": "Megerősítés: a jelenlegi adatok cseréje",
   "mg.orphBusy": "Nem használt mellékletek keresése…",
   "mg.orphDone": "{count} nem használt mellékletfájl eltávolítva a szerverről.",

@@ -1071,6 +1071,7 @@
   "mg.recTake": "立即建立快照",
   "mg.orphTitle": "清理附件",
   "mg.recSaved": "快照已儲存",
+  "mg.recSandbox": "沙盒中快照已關閉。",
   "mg.recConfirm": "確認：取代目前資料",
   "mg.orphBusy": "正在尋找未使用的附件…",
   "mg.orphDone": "已從伺服器刪除 {count} 個未使用的附件檔案。",

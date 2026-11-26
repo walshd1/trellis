@@ -292,7 +292,7 @@ S.route = location.hash.slice(1) || S.settings.homeRoute || "focus";
 S._homePending = location.hash.slice(1) ? null : S.route;
 render();
 initBackend();
-setInterval(checkRemindersNow, 15000); setTimeout(checkRemindersNow, 2500); // checkReminders without the sandbox check (js/tasks/reminders.js)
+setInterval(checkRemindersNow, 15000); setTimeout(checkRemindersNow, 2500); // nothing in the sandbox (js/tasks/reminders.js)
 setInterval(pomoTick, 1000);
 setInterval(sweep, 3600e3);
 setInterval(() => { const d = today(); if (d !== S._day) { S._day = d; scheduleRender(); } }, 60000); S._day = today();

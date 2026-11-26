@@ -1071,6 +1071,7 @@
   "mg.recTake": "Şimdi anlık görüntü al",
   "mg.orphTitle": "Ekleri temizle",
   "mg.recSaved": "Anlık görüntü kaydedildi",
+  "mg.recSandbox": "Deneme alanında anlık görüntüler kapalı.",
   "mg.recConfirm": "Onayla: mevcut verileri değiştir",
   "mg.orphBusy": "Kullanılmayan ekler aranıyor…",
   "mg.orphDone": "Sunucunuzdan kullanılmayan {count} ek dosyası kaldırıldı.",

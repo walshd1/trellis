@@ -1071,6 +1071,7 @@
   "mg.recTake": "Pořídit snímek teď",
   "mg.orphTitle": "Vyčistit přílohy",
   "mg.recSaved": "Snímek uložen",
+  "mg.recSandbox": "V pískovišti jsou snímky vypnuté.",
   "mg.recConfirm": "Potvrdit: nahradit aktuální data",
   "mg.orphBusy": "Hledání nepoužívaných příloh…",
   "mg.orphDone": "Ze serveru odstraněno nepoužívaných souborů příloh: {count}.",

@@ -1071,6 +1071,7 @@
   "mg.recTake": "Zrób migawkę teraz",
   "mg.orphTitle": "Wyczyść załączniki",
   "mg.recSaved": "Zapisano migawkę",
+  "mg.recSandbox": "Migawki są wyłączone w piaskownicy.",
   "mg.recConfirm": "Potwierdź: zastąp bieżące dane",
   "mg.orphBusy": "Szukanie nieużywanych załączników…",
   "mg.orphDone": "Usunięto z serwera nieużywane pliki załączników: {count}.",

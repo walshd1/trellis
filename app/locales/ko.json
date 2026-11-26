@@ -1071,6 +1071,7 @@
   "mg.recTake": "지금 스냅숏 만들기",
   "mg.orphTitle": "첨부 파일 정리",
   "mg.recSaved": "스냅숏을 저장했습니다",
+  "mg.recSandbox": "샌드박스에서는 스냅숏이 꺼져 있습니다.",
   "mg.recConfirm": "확인: 현재 데이터 바꾸기",
   "mg.orphBusy": "사용하지 않는 첨부 파일을 찾는 중…",
   "mg.orphDone": "서버에서 사용하지 않는 첨부 파일 {count}개를 삭제했습니다.",

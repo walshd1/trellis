@@ -1071,6 +1071,7 @@
   "mg.recTake": "Ambil snapshot sekarang",
   "mg.orphTitle": "Bersihkan lampiran",
   "mg.recSaved": "Snapshot disimpan",
+  "mg.recSandbox": "Snapshot nonaktif di sandbox.",
   "mg.recConfirm": "Konfirmasi: ganti data saat ini",
   "mg.orphBusy": "Mencari lampiran yang tidak dipakai…",
   "mg.orphDone": "{count} berkas lampiran yang tidak dipakai dihapus dari server Anda.",

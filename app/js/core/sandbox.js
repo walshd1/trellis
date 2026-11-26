@@ -45,7 +45,7 @@
   ACT["w5b-sb-reset"] = () => { if (!W.sandbox) return; if (S.openId && typeof closeDrawer === "function") closeDrawer(); fillSandbox(); scheduleRender(); toast(IT("sbResetDone", "Sample data reset")); };
   ACT["w5b-sb-exit"] = () => { if (!W.sandbox) return; W.sandboxExit = true; if (W.test.noReload) return; location.reload(); };
   W.enterSandbox = enterSandbox;
-  // no sync in the sandbox (Sandbox.active also stops window.recoverySnapshot and checkReminders: js/io/recovery-snapshots.js, js/tasks/reminders.js)
+  // no sync in the sandbox (Sandbox.active also stops recovery snapshots and reminders: js/io/recovery-snapshots.js, js/tasks/reminders.js)
   Hooks.on("sync:before", c => {
     if (!Sandbox.active) return;
     try { c.result = Promise.reject({ code: "sandbox", message: IT("sbNoSync", "Sync is off in the sandbox.") }); } catch (e) { console.error(e); c.result = Promise.reject(e); }

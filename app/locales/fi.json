@@ -1071,6 +1071,7 @@
   "mg.recTake": "Ota tilannevedos nyt",
   "mg.orphTitle": "Siivoa liitteet",
   "mg.recSaved": "Tilannevedos tallennettu",
+  "mg.recSandbox": "Tilannevedokset ovat pois päältä hiekkalaatikossa.",
   "mg.recConfirm": "Vahvista: korvaa nykyiset tiedot",
   "mg.orphBusy": "Etsitään käyttämättömiä liitteitä…",
   "mg.orphDone": "Palvelimeltasi poistettiin {count} käyttämätöntä liitetiedostoa.",

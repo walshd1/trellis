@@ -1071,6 +1071,7 @@
   "mg.recTake": "Tirar um snapshot agora",
   "mg.orphTitle": "Limpar anexos",
   "mg.recSaved": "Snapshot salvo",
+  "mg.recSandbox": "Os snapshots ficam desativados no sandbox.",
   "mg.recConfirm": "Confirmar: substituir os dados atuais",
   "mg.orphBusy": "Procurando anexos não usados…",
   "mg.orphDone": "{count} arquivos anexos não usados removidos do seu servidor.",

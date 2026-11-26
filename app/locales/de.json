@@ -1071,6 +1071,7 @@
   "mg.recTake": "Jetzt einen Snapshot erstellen",
   "mg.orphTitle": "Anhänge aufräumen",
   "mg.recSaved": "Snapshot gespeichert",
+  "mg.recSandbox": "In der Sandbox sind Snapshots aus.",
   "mg.recConfirm": "Bestätigen: aktuelle Daten ersetzen",
   "mg.orphBusy": "Suche nach ungenutzten Anhängen …",
   "mg.orphDone": "{count} ungenutzte Anhangsdateien von deinem Server entfernt.",

@@ -1071,6 +1071,7 @@
   "mg.recTake": "Chụp ngay",
   "mg.orphTitle": "Dọn tệp đính kèm",
   "mg.recSaved": "Đã lưu bản chụp",
+  "mg.recSandbox": "Bản chụp bị tắt trong hộp cát.",
   "mg.recConfirm": "Xác nhận: thay thế dữ liệu hiện tại",
   "mg.orphBusy": "Đang tìm tệp đính kèm không dùng…",
   "mg.orphDone": "Đã xóa {count} tệp đính kèm không dùng khỏi máy chủ của bạn.",

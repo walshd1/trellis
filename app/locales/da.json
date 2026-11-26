@@ -1071,6 +1071,7 @@
   "mg.recTake": "Tag et øjebliksbillede nu",
   "mg.orphTitle": "Ryd op i vedhæftede filer",
   "mg.recSaved": "Øjebliksbillede gemt",
+  "mg.recSandbox": "Øjebliksbilleder er slået fra i sandkassen.",
   "mg.recConfirm": "Bekræft: erstat nuværende data",
   "mg.orphBusy": "Leder efter ubrugte vedhæftede filer…",
   "mg.orphDone": "Fjernede {count} ubrugte vedhæftede filer fra din server.",

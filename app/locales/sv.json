@@ -1071,6 +1071,7 @@
   "mg.recTake": "Ta en ögonblicksbild nu",
   "mg.orphTitle": "Rensa bilagor",
   "mg.recSaved": "Ögonblicksbild sparad",
+  "mg.recSandbox": "Ögonblicksbilder är av i sandlådan.",
   "mg.recConfirm": "Bekräfta: ersätt nuvarande data",
   "mg.orphBusy": "Letar efter oanvända bilagor…",
   "mg.orphDone": "Tog bort {count} oanvända bilagefiler från din server.",

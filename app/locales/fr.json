@@ -1071,6 +1071,7 @@
   "mg.recTake": "Prendre un instantané maintenant",
   "mg.orphTitle": "Nettoyer les pièces jointes",
   "mg.recSaved": "Instantané enregistré",
+  "mg.recSandbox": "Les instantanés sont désactivés dans le bac à sable.",
   "mg.recConfirm": "Confirmer : remplacer les données actuelles",
   "mg.orphBusy": "Recherche de pièces jointes inutilisées…",
   "mg.orphDone": "{count} fichiers joints inutilisés retirés de votre serveur.",

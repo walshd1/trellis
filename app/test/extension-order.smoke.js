@@ -86,9 +86,9 @@
            banner; applySnapshot: plain, sandbox (nothing applied), null, shared with an isolated workspace, inside the
            isolated workspace (its records, areas and own settings), and a write after it
      XO-49b guards that throw (workspace isolation, save-safety's check) leave the call, nothing applied
-     XO-49 the sandbox: the storage backend swapped, syncNow refused (live push sees the refusal), recoverySnapshot refused
-           globally but taken by the file's own actions, checkReminders skipped when called by name but not by the
-           start-up timer in js/core/main.js (digests still fire there)
+     XO-49 the sandbox: the storage backend swapped, syncNow refused (live push sees the refusal), no recovery snapshot by any
+           path (recoverySnapshot, recoverySnapshots.take, the TaskNotes export, Take a snapshot now: a toast instead),
+           no reminder or digest by any path (checkReminders, visibilitychange, the start-up timer in js/core/main.js)
    Batch 7 (recorded on integ-v74 before converting):
      XO-50 render passes (js/core/render-perf.js): the pass and its memos around every hook of render, renderBody,
            renderSide and renderDrawer; counts and all() memoised within a pass and dropped by every task writer (also
@@ -1166,7 +1166,11 @@ const sideSig = p => p.ev(() => {
       o.push("sandbox syncNow => " + res + " ; lastStats " + P.lastStats);
       const n1 = recoverySnapshots().length;
       o.push("sandbox recoverySnapshot => " + recoverySnapshot("XO sandbox") + " +" + (recoverySnapshots().length - n1));
-      ACT["rec-take"](); o.push("sandbox rec-take => +" + (recoverySnapshots().length - n1) + " " + recoverySnapshots().slice(-1)[0].label);
+      o.push("sandbox take => " + recoverySnapshots.take("XO take") + " +" + (recoverySnapshots().length - n1));
+      const t0 = document.querySelectorAll(".toast").length; ACT["rec-take"]();
+      o.push("sandbox rec-take => +" + (recoverySnapshots().length - n1) + " toast " + [...document.querySelectorAll(".toast")].slice(t0).map(x => x.textContent.trim()).join("|"));
+      const dl = CAP.downloads; CAP.downloads = { save: async () => {} }; try { await ACT["export-tasknotes"](); } finally { CAP.downloads = dl; }
+      o.push("sandbox TaskNotes export => +" + (recoverySnapshots().length - n1));
       S.settings.digests = { morning: "06:00" }; S.settings.digestFired = {}; S.alerts = [];
       o.push("sandbox checkReminders => " + checkReminders() + " ; alerts " + S.alerts.map(a => a.type).join(","));
       document.dispatchEvent(new Event("visibilitychange")); o.push("sandbox visible => alerts " + S.alerts.map(a => a.type).join(","));
@@ -1174,7 +1178,7 @@ const sideSig = p => p.ev(() => {
     }));
     await p.clock.runFor(15100);
     out.push(await p.ev(() => "sandbox after the timer => alerts " + S.alerts.map(a => a.type).join(",")));
-    same(out, ["syncNow => ok merged,stats,devices,skipped,delta ; lastStats object","checkReminders => undefined ; alerts digest","recoverySnapshot => XO real +1","sandbox store sandbox real true true flag true true","sandbox syncNow => rejected sandbox Sync is off in the sandbox. ; lastStats x","sandbox recoverySnapshot => null +0","sandbox rec-take => +1 Manual snapshot","sandbox checkReminders => undefined ; alerts ","sandbox visible => alerts ","sandbox after the timer => alerts digest"]);
+    same(out, ["syncNow => ok merged,stats,devices,skipped,delta ; lastStats object","checkReminders => undefined ; alerts digest","recoverySnapshot => XO real +1","sandbox store sandbox real true true flag true true","sandbox syncNow => rejected sandbox Sync is off in the sandbox. ; lastStats x","sandbox recoverySnapshot => null +0","sandbox take => null +0","sandbox rec-take => +0 toast Snapshots are off in the sandbox.","sandbox TaskNotes export => +0","sandbox checkReminders => undefined ; alerts ","sandbox visible => alerts ","sandbox after the timer => alerts "]);
   });
 
   await T("XO-49b", async (p, ok, same) => {

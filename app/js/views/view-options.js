@@ -9,7 +9,7 @@
   const curProject = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m ? S.projects[m[1]] : null; };
   const MG = { evs: [] };
   const dlog = window.recoverySnapshots.log; // js/io/recovery-snapshots.js (redacted, as every debug-log entry)
-  const recoverySnapshot = window.recoverySnapshots.take; // js/io/recovery-snapshots.js, without the sandbox check, as before
+  const recoverySnapshot = window.recoverySnapshots.take; // js/io/recovery-snapshots.js (none in the sandbox)
   /* ---------- 6. Calendar: #calendar-<mode>-<YYYY-MM-DD> in the URL; external event → task ---------- */
   const CALH = { applied: null };
   ROUTES.push(route => {

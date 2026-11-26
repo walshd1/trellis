@@ -1093,6 +1093,7 @@ const I18n = (() => {
     "mg.recTake": "Take a snapshot now",
     "mg.orphTitle": "Clean up attachments",
     "mg.recSaved": "Snapshot saved",
+    "mg.recSandbox": "Snapshots are off in the sandbox.",
     "mg.recConfirm": "Confirm: replace current data",
     "mg.orphBusy": "Looking for unused attachments…",
     "mg.orphDone": "Removed {count} unused attachment files from your server.",

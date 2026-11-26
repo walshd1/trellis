@@ -41,11 +41,11 @@ const remTasks = () => (typeof allWorkspacesData === "function" ? allWorkspacesD
 function remindersChanged(t) { if (S.settings.gcal) calSync(t); scheduleRender(); }
 
 /* ---------- alert engine ---------- */
-/** Fires due reminders and digests; nothing in the sandbox. js/core/main.js's timers call checkRemindersNow: they held the function
- *  from before the sandbox's check, so in the sandbox they still fire digests (reminder times are claimed empty there). */
-function checkReminders() { if (!Sandbox.active) checkRemindersNow(); }
+/** Fires due reminders and digests. Nothing in the sandbox: the check is in checkRemindersNow itself, so every caller (js/core/main.js's
+ *  timers hold checkRemindersNow, visibilitychange and js/tasks/date-only-reminders.js call checkReminders) stops there. */
+function checkReminders() { checkRemindersNow(); }
 function checkRemindersNow() {
-  if (!S.ready) return;
+  if (!S.ready || Sandbox.active) return;
   const now = nowStr(); const weekAgo = toLocal(new Date(wallNow().getTime() - 7 * 864e5));
   remTasks().forEach(t => {
     const due = activeReminderTimes(t).filter(x => !x.nag && x.at <= now && x.at >= weekAgo && !(t.firedKeys || {})[`${x.key}@${x.at}`]);
