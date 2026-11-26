@@ -106,10 +106,7 @@
   /* 8d. Convert to project: checklist items become to-dos by default with the Things keys (Settings can make it always on
      or always off; Mindwtr's default keeps it opt-in, unchecked each time). */
   const expandDefault = () => { const v = S.settings.toProjExpand; return v === "on" ? true : v === "off" ? false : S.settings.keyPreset === "things"; };
-  if (ACT["d-to-project"]) {
-    const tp0 = ACT["d-to-project"];
-    ACT["d-to-project"] = function () { const r = tp0.apply(this, arguments); const x = $1('#modalWrap input[name="expand"]'); if (x && !x.disabled && expandDefault()) x.checked = true; return r; };
-  }
+  if (ACT["d-to-project"]) Layers.add("act:d-to-project", (a, inner) => { const r = inner(a); const x = $1('#modalWrap input[name="expand"]'); if (x && !x.disabled && expandDefault()) x.checked = true; return r; });
   W.whenInject = whenInject; // the drawer wrapper in js/tasks/habits-and-focus.js calls it
 
   const sw = (k, on, label, sub) => `<label class="switch"><input type="checkbox" data-act-change="w5u-set" data-k="${k}" ${on ? "checked" : ""}><span>${esc(label)}${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span></label>`;

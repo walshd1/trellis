@@ -234,6 +234,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     saveSettings(); normalizeAll(true); rerender();
     toast(IT("wsDeleted", "Deleted the workspace. Its items moved to {name}.", { name: wsName(DEF) }));
   };
+  actLayers("ox-ws-del");
   ACT["ox-move-ws"] = el => {
     const n = moveToWs(el.dataset.kind, el.dataset.id, el.value); if (!n) return;
     if (el.dataset.kind === "project" && curRoute() === "project-" + el.dataset.id && el.value !== activeWs()) go(S.settings.homeRoute || "focus");

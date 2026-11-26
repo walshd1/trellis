@@ -254,7 +254,7 @@ function injectProjectRepeat() {
   const div = document.createElement("div"); div.innerHTML = projectRepeatFieldHTML(p);
   (at.closest("label") && at.tagName !== "DIV" ? at.closest("label") : at).after(div.firstElementChild);
 }
-["new-project", "edit-project"].forEach(name => { const o = ACT[name]; if (o) ACT[name] = function () { const r = o.apply(this, arguments); injectProjectRepeat(); return r; }; });
+["new-project", "edit-project"].forEach(name => Layers.add("act:" + name, (a, inner) => { const r = inner(a); injectProjectRepeat(); return r; }));
 (() => { // Layers "act:form:pj-project" (js/projects/project-pages.js), innermost
   Layers.add("act:form:pj-project", (args, inner) => {
     const form = args[0];

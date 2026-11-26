@@ -297,6 +297,7 @@ ACT["lp-pick"] = el => {
   const token = `[[${kind}:${el.dataset.v}|${(o.title || o.name).replace(/[\]|]/g, "")}]]`;
   t.notes = (t.notes || "").replace(/\[\[$/, "") + ((t.notes || "").endsWith("[[") ? "" : (t.notes ? " " : "")) + token; saveTask(t); closeModal(); renderDrawer();
 };
+actLayers("lp-pick");
 ACT["d-link-task"] = () => { (S.ui.notesMode = S.ui.notesMode || {})[S.openId] = "edit"; if (!$("#d-notes")) renderDrawer(); linkTaskPicker($("#d-notes")); };
 ACT["d-notes-mode"] = (el, e, c) => { (S.ui.notesMode = S.ui.notesMode || {})[S.openId] = c.v; renderDrawer(); if (c.v === "edit") { const n = $("#d-notes"); if (n) n.focus(); } };
 ACT["d-clear"] = (el, e, c) => { updateTask(S.openId, { [c.v]: null, ...(c.v === "due" ? { relStart: null } : {}) }); renderDrawer(); };

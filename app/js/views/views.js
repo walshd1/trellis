@@ -287,6 +287,7 @@ BODY.trash = () => {
   else h += tProj.length ? `<div class="list">${tProj.map(p => `<div class="row is-done ${S.sel.has(p.id) ? "picked" : ""}">${pick(p.id, p.name)}<span class="dot" style="background:${esc(safeColor(p.color, "var(--muted)"))};margin-top:5px"></span><div class="row-main"><div class="row-title" style="text-decoration:none">${esc(p.name)}</div><div class="row-meta"><span>Deleted ${fmtAgo(p.deletedAt)}</span><span>${Object.values(S.tasks).filter(t => t.trashedWith === p.id).length} ${esc(I7("tasksInside", "tasks inside"))}</span><span class="days-left">${left(p.deletedAt)}</span></div></div><button class="btn sm" data-act="trash-prestore" data-id="${p.id}">${esc(I7s("Restore"))}</button><button class="btn sm danger" data-act="trash-ppurge" data-id="${p.id}">${esc(I7s("Delete forever"))}</button></div>`).join("")}</div>` : emptyHTML("trash", "No deleted projects", "Deleted projects and everything in them wait here.");
   return h;
 };
+bodyLayers("trash");
 const twoClick = (el, label, fn) => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = typeof I7s === "function" ? I7s(label) : label; setTimeout(() => { if (el.isConnected) delete el.dataset.confirm; }, 3500); return; } fn(); };
 ACT["trash-tab"] = (el, e, c) => { S.ui.trashTab = c.v; S.sel.clear(); render(); };
 const trashItems = () => (S.ui.trashTab || "tasks") === "tasks" ? Object.values(S.tasks).filter(t => t.deletedAt && !t.trashedWith) : Object.values(S.projects).filter(p => p.deletedAt && (!p.trashedWith || p.trashedWith === p.id));

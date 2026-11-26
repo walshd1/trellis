@@ -218,15 +218,15 @@ const W11S = (() => {
   PALETTE_PROVIDERS.push(Object.assign(() => saved().map(x => ({ w11s: true, group: "Navigate", label: x.name, hint: IT("savedOne", "Saved search"), run: () => ACT["w11s-run"](null, null, { v: x.id }) }))
     .concat([{ w11s: true, group: "Navigate", label: () => IT("bibTitle", "Bibliography"), hint: IT("setTitle", "Citations"), run: () => go("w11s-bib") }]), { order: 3 }));
   // The slip box: Save search, syntax help and saved-search chips in the search bar.
-  if (BODY.zk) BODY.zk = (orig => function (m) {
-    const h = orig.apply(this, arguments);
+  if (BODY.zk) Layers.add("body:zk", (args, inner) => {
+    const m = args[0]; const h = inner(args);
     try {
       if (!m || m.zk !== "zk") return h;
       const chips = saved().filter(x => x.where === "zk").map(x => `<button type="button" class="chip btnchip w11s-zchip" data-act="w11s-run" data-v="${esc(x.id)}" title="${esc(x.q)}">${ic("search")}${esc(x.name)}</button>`).join("");
       const tools = `<button type="button" class="btn sm" data-act="w11s-save" data-v="zk">${ic("w11spin")}<span>${esc(IT("save", "Save search"))}</span></button><button type="button" class="icon-btn sm" data-act="w11s-syntax" aria-label="${esc(IT("syntax", "Search syntax"))}" title="${esc(IT("syntax", "Search syntax"))}">?</button><button type="button" class="btn sm" data-act="nav" data-route="w11s-bib">${ic("w11sbook")}<span>${esc(IT("bibTitle", "Bibliography"))}</span></button>`;
       return h.replace(/(<div class="zk-bar">[\s\S]*?)(<\/div><div class="seg zk-seg")/, (m0, a, b) => a + tools + b.replace("</div>", "</div>" + (chips ? `<div class="w11s-zchips">${chips}</div>` : "")));
     } catch (e) { console.error(e); return h; }
-  })(BODY.zk);
+  });
 
   /* ---------- syntax help ---------- */
   ACT["w11s-syntax"] = () => {

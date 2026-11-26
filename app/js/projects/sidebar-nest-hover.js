@@ -40,9 +40,8 @@
   AFTER.push(() => { $all("#side [data-proj-drag]").forEach(el => { const h = IT("sideHold", "Hold to make a sub-project"); if (el.getAttribute("data-w7u-hold") !== h) el.setAttribute("data-w7u-hold", h); }); });
   // Convert to project: say where the default comes from.
   if (ACT["d-to-project"]) {
-    const c0 = ACT["d-to-project"];
-    ACT["d-to-project"] = function () {
-      const r = c0.apply(this, arguments);
+    Layers.add("act:d-to-project", (a, inner) => {
+      const r = inner(a);
       try {
         const x = $1('#modalWrap input[name="expand"]'); const lab = x && x.closest("label");
         if (lab && !$1("#modalWrap .w7u-tpdef")) {
@@ -52,7 +51,7 @@
         }
       } catch (e) {}
       return r;
-    };
+    });
   }
   ACT["w7u-tp-set"] = () => { if (typeof closeModal === "function") closeModal(); go("settings/general"); setTimeout(() => { const s = $1('#viewBody select[data-k="toProjExpand"]'); if (s) { try { s.scrollIntoView({ block: "center" }); } catch (e) {} s.focus(); } }, 120); };
 

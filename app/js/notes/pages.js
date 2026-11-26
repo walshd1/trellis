@@ -399,7 +399,7 @@ const AppflowyPages = (() => {
     if (route === "pages") return { kind: "afp-index", title: IT("nav", "Pages"), noQuickAdd: true, get actions() { return `<button type="button" class="btn sm" data-act="afp-import">${ic("copy")}${esc(IT("import", "Import"))}</button><button type="button" class="btn sm primary" data-act="afp-new">${ic("plus")}${esc(IT("newPage", "New page"))}</button>`; } };
     return null;
   });
-  BODY["afp-page"] = m => { const p = get(m.pageId); return p ? pageHTML(p) : ""; };
+  BODY["afp-page"] = m => { const p = get(m.pageId); return p ? pageHTML(p) : ""; }; bodyLayers("afp-page");
   BODY["afp-task"] = m => { const t = S.tasks[m.taskId]; return t ? taskPageHTML(t) : ""; };
   BODY["afp-index"] = () => {
     const rows = (id, depth) => children(id).map(p => `<div class="afp-ix" style="--depth:${depth}"><button type="button" class="afp-kid" data-act="nav" data-route="page-${esc(p.id)}">${navIcon(p)}<span>${esc(titleOf(p))}</span></button><span class="muted afp-small">${esc(typeof fmtAgo === "function" ? fmtAgo(p.updatedAt || p.createdAt) : "")}</span></div>` + rows(p.id, depth + 1)).join("");
@@ -483,6 +483,7 @@ const AppflowyPages = (() => {
       + (p.deletedAt ? "" : b("afp-trash", "trash", IT("toTrash", "Move to Trash"), "danger"))
       + `${wsSel}</div><p class="muted afp-small">${esc(IT("edited", "Edited {ago}", { ago: typeof fmtAgo === "function" ? fmtAgo(p.updatedAt || p.createdAt) : "" }))} · ${esc(IT("words", "{count, plural, one {# word} other {# words}}", { count: (plain(p.body).match(/\S+/g) || []).length }))}</p><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
   };
+  actLayers("afp-more");
   ACT["afp-trash"] = (el, e, c) => { closeModal(); trashPage(c.v); };
   ACT["afp-dup"] = (el, e, c) => { closeModal(); const d = duplicate(c.v); if (d) go2("page-" + d.id); };
   ACT["afp-move-ws"] = el => { moveWs(el.dataset.v, el.value); closeModal(); toast(IT("movedWs", "Moved the page to {name}.", { name: OrgWs.name(el.value) })); if (el.value !== activeWs()) go2("pages"); };
@@ -635,18 +636,17 @@ const AppflowyPages = (() => {
   };
   ACT["afp-cover-pos-ok"] = (el, e, c) => { const p = get(c.v); const r = $q("#afp-cy"); if (p && p.cover && r) update(p.id, { cover: Object.assign({}, p.cover, { y: +r.value }) }); closeModal(); };
   // Unsplash (wave-7 helper): its "use" button carries our pseudo route; we keep the photo URL + credit on the page.
+  let unsOn = false; // Layers "act:w7d-uns-use" (js/settings/list-backgrounds.js), added once the entry exists
   const wrapUns = () => {
-    if (!ACT["w7d-uns-use"] || ACT["w7d-uns-use"].afp) return;
-    const o = ACT["w7d-uns-use"];
-    ACT["w7d-uns-use"] = function (el) {
-      const route = el && el.dataset && el.dataset.route || "";
-      if (!route.startsWith("afpcover-")) return o.apply(this, arguments);
+    if (!ACT["w7d-uns-use"] || unsOn) return; unsOn = true;
+    Layers.add("act:w7d-uns-use", (args, inner) => {
+      const el = args[0]; const route = el && el.dataset && el.dataset.route || "";
+      if (!route.startsWith("afpcover-")) return inner(args);
       const id = route.slice(9); const ph = ((window.W7D && W7D.uns && W7D.uns.results) || []).find(x => x.id === el.dataset.v); if (!ph || !IMG_SAFE(ph.url)) return;
       update(id, { cover: { kind: "url", v: ph.url, y: 50, credit: { author: ph.author, authorUrl: /^https:\/\/unsplash\.com\//.test(ph.authorUrl || "") ? ph.authorUrl : "https://unsplash.com", id: ph.id } } });
       try { const key = ((TrellisStorage.meta.get("w7dUnsplash", {}) || {}).key); if (ph.dl && key && /^https:\/\/api\.unsplash\.com\//.test(ph.dl)) Promise.resolve(((window.W7D && W7D.test && W7D.test.fetch) || fetch)(ph.dl, { headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } })).catch(() => {}); else if (ph.dl && !key && window.W9P && W9P.unsplashPing) W9P.unsplashPing(ph.dl); } catch (x) {} // wave 9: through the sync server's Unsplash proxy
       closeModal();
-    };
-    ACT["w7d-uns-use"].afp = true;
+    });
   };
   wrapUns(); document.addEventListener("DOMContentLoaded", wrapUns);
 
@@ -747,7 +747,7 @@ const AppflowyPages = (() => {
     const add = () => { $qa(".afp-lp", res).forEach(x => x.remove()); const v = q.value.toLowerCase(); res.insertAdjacentHTML("beforeend", pages().filter(p => titleOf(p).toLowerCase().includes(v)).slice(0, 5).map(p => `<button class="choice afp-lp" data-act="lp-pick" data-k="page" data-v="${esc(p.id)}"><b>${esc(titleOf(p))}</b><span>${esc(IT("page", "Page"))}</span></button>`).join("")); };
     q.addEventListener("input", () => setTimeout(add, 0)); add();
   });
-  if (ACT["lp-pick"]) { const o = ACT["lp-pick"]; ACT["lp-pick"] = function (el) { if (!el || el.dataset.k !== "page") return o.apply(this, arguments); const t = S.tasks[S.openId]; const p = get(el.dataset.v); if (!t || !p) { closeModal(); return; } const n = t.notes || ""; t.notes = n.replace(/\[\[$/, "") + (n.endsWith("[[") || !n ? "" : " ") + pageToken(p); saveTask(t); closeModal(); if (typeof renderDrawer === "function") renderDrawer(); }; }
+  if (ACT["lp-pick"]) Layers.add("act:lp-pick", (args, inner) => { const el = args[0]; if (!el || el.dataset.k !== "page") return inner(args); const t = S.tasks[S.openId]; const p = get(el.dataset.v); if (!t || !p) { closeModal(); return; } const n = t.notes || ""; t.notes = n.replace(/\[\[$/, "") + (n.endsWith("[[") || !n ? "" : " ") + pageToken(p); saveTask(t); closeModal(); if (typeof renderDrawer === "function") renderDrawer(); });
 
   /* ======================================================================
      8. SEARCH, COMMAND PALETTE, TRASH
@@ -776,13 +776,13 @@ const AppflowyPages = (() => {
       box.insertAdjacentHTML("beforeend", `<div class="pl-pal-g afp-pal">${esc(IT("nav", "Pages"))}</div>` + hits.map(p => `<button class="pl-pal-item afp-pal" role="option" data-act="afp-open-hit" data-v="${esc(p.id)}"><span>${esc(titleOf(p))}</span><span class="muted">${esc(IT("page", "Page"))}</span></button>`).join(""));
     }, 0);
   });
-  if (BODY.trash) BODY.trash = (orig => function () {
+  if (BODY.trash) Layers.add("body:trash", (args, inner) => {
     const tab = S.ui.trashTab || "tasks"; const tp = vals().filter(p => p && p.deletedAt && !p.trashedWith && visible(p)).sort((a, b) => b.deletedAt - a.deletedAt);
     if (tab !== "pages") {
-      const html = orig.apply(this, arguments);
+      const html = inner(args);
       return html.replace(/(<div class="tabbar trash-bar">(?:<button[^>]*>[^<]*<\/button>)+)/, `$1<button class="" data-act="trash-tab" data-v="pages">${esc(IT("trashPages", "Pages ({n})", { n: tp.length }))}</button>`);
     }
-    S.ui.trashTab = "tasks"; let html; try { html = orig.apply(this, arguments); } finally { S.ui.trashTab = "pages"; }
+    S.ui.trashTab = "tasks"; let html; try { html = inner(args); } finally { S.ui.trashTab = "pages"; }
     const tpl = document.createElement("template"); tpl.innerHTML = html; const bar = tpl.content.querySelector(".trash-bar"); if (!bar) return html;
     $qa("button", bar).forEach(b => { if (b.dataset.act === "trash-tab") b.className = ""; else if (b.dataset.act === "trash-selall") b.remove(); });
     const sp = bar.querySelector("span"); const btn = `<button class="on" data-act="trash-tab" data-v="pages">${esc(IT("trashPages", "Pages ({n})", { n: tp.length }))}</button>`; if (sp) sp.insertAdjacentHTML("beforebegin", btn); else bar.insertAdjacentHTML("beforeend", btn);
@@ -791,7 +791,7 @@ const AppflowyPages = (() => {
     const list = tp.length ? `<div class="list afp-trash">${tp.map(p => `<div class="row is-done"><span class="afp-nic">${navIcon(p)}</span><div class="row-main"><div class="row-title" style="text-decoration:none">${esc(titleOf(p))}</div><div class="row-meta"><span>${esc(typeof fmtAgo === "function" ? fmtAgo(p.deletedAt) : "")}</span><span class="days-left">${esc(left(p.deletedAt))}</span>${descendants(p.id).filter(d => d.trashedWith === p.id).length ? `<span>${esc(IT("subN", "{count, plural, one {# sub-page} other {# sub-pages}}", { count: descendants(p.id).filter(d => d.trashedWith === p.id).length }))}</span>` : ""}</div></div><button class="btn sm" data-act="afp-restore" data-v="${esc(p.id)}">${esc(IT("restore", "Restore"))}</button><button class="btn sm danger" data-act="afp-purge" data-v="${esc(p.id)}">${esc(IT("deleteNow", "Delete"))}</button></div>`).join("")}</div>`
       : (typeof emptyHTML === "function" ? emptyHTML("trash", IT("trashNone", "No pages in the Trash"), "") : "");
     const d = document.createElement("div"); d.appendChild(tpl.content.cloneNode(true)); return d.innerHTML + list;
-  })(BODY.trash);
+  });
 
   /* ======================================================================
      9. IMPORT (Markdown files, Notion export ZIP) AND EXPORT (Markdown, ZIP, print / PDF)

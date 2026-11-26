@@ -1010,17 +1010,16 @@ const PROP_TYPES = {};
     return null;
   };
   // js/projects/project-views.js draws project calendar views itself (before js/projects/project-pages.js); keep its bar and use the calendar above
-  if (BODY.project) {
-    const oPj = BODY.project;
-    BODY.project = function (m) {
-      const html = oPj.apply(this, arguments); const p = S.projects[m.pid]; if (!p || typeof html !== "string") return html;
+  {
+    Layers.add("body:project", (a, inner) => {
+      const m = a[0]; const html = inner(a); const p = S.projects[m.pid]; if (!p || typeof html !== "string") return html;
       const v = (p.views || []).find(x => x.id === p.viewId) || (p.views || [])[0];
       if (!v || v.kind !== "calendar" || p.noteList) return html;
       const i = html.indexOf('<div class="vx-pcal">'); if (i < 0) return html;
       // default settings: keep js/projects/project-views.js's calendar and add the settings above it; otherwise draw the calendar here
       if (!v.dateProp && !v.hideWeekends && !(W.viewFiltered && W.viewFiltered(v))) return html.slice(0, i) + `<div class="filters afd-bar afd-calset" data-pv data-ok="project" data-oid="${esc(p.id)}" data-vid="${esc(v.id)}">${calSettingsHTML({ kind: "project", o: p }, v)}</div>` + html.slice(i);
       return html.slice(0, i) + window.projectViewHTML(Object.assign({ kind: "project" }, p), v, PU().ownerTasks("project", p));
-    };
+    });
   }
 
   /* ================================================================ filters and search see properties */

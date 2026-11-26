@@ -73,29 +73,27 @@
     const name = form.querySelector('label.lbl'); if (name) name.insertAdjacentHTML("afterend", parentSelect(a));
   }
   ["new-area", "edit-area", "pj-area-del"].forEach(k => {
-    const f0 = ACT[k]; if (!f0) return;
-    ACT[k] = function (el) { const r = f0.apply(this, arguments); try { const id = el && el.dataset && el.dataset.id; const a = id ? areasAll().find(x => x.id === id) : null; if (k !== "pj-area-del" || a) injectParent(k === "new-area" ? null : a); } catch (e) { console.error(e); } return r; };
+    if (!ACT[k]) return;
+    Layers.add("act:" + k, (args, inner) => { const el = args[0]; const r = inner(args); try { const id = el && el.dataset && el.dataset.id; const a = id ? areasAll().find(x => x.id === id) : null; if (k !== "pj-area-del" || a) injectParent(k === "new-area" ? null : a); } catch (e) { console.error(e); } return r; });
   });
   if (ACT["pj-area-del"]) {
-    const d0 = ACT["pj-area-del"];
-    ACT["pj-area-del"] = function (el) {
-      const id = el && el.dataset.id; const a = areasAll().find(x => x.id === id); const up = a ? a.parentId || null : null;
-      const r = d0.apply(this, arguments);
+    Layers.add("act:pj-area-del", (args, inner) => {
+      const el = args[0]; const id = el && el.dataset.id; const a = areasAll().find(x => x.id === id); const up = a ? a.parentId || null : null;
+      const r = inner(args);
       if (a && !areasAll().some(x => x.id === id)) { let ch = false; areasAll().forEach(x => { if (x.parentId === id) { if (up) x.parentId = up; else delete x.parentId; x.updatedAt = Date.now(); ch = true; } }); if (ch) saveSettings(); }
       return r;
-    };
+    });
   }
   if (ACT["form:pj-area"]) {
-    const s0 = ACT["form:pj-area"];
-    ACT["form:pj-area"] = function (form) {
-      const sel = form.querySelector('[name="w9dParent"]'); const want = sel ? sel.value || null : undefined; const id = form.dataset.id; const before = new Set(areasAll().map(a => a.id));
-      const r = s0.apply(this, arguments);
+    Layers.add("act:form:pj-area", (args, inner) => {
+      const form = args[0]; const sel = form.querySelector('[name="w9dParent"]'); const want = sel ? sel.value || null : undefined; const id = form.dataset.id; const before = new Set(areasAll().map(a => a.id));
+      const r = inner(args);
       if (want !== undefined) {
         const a = id ? areasAll().find(x => x.id === id) : areasAll().find(x => !before.has(x.id));
         if (a && (a.parentId || null) !== want && (!want || (want !== a.id && !descendants(a.id).has(want)))) { if (want) a.parentId = want; else delete a.parentId; a.updatedAt = Date.now(); saveSettings(); }
       }
       return r;
-    };
+    });
   }
 
   addStyle(`.w9d-fold{background:none;border:0;color:var(--muted);padding:0 2px;margin-inline-start:auto;cursor:pointer;display:inline-flex}`);

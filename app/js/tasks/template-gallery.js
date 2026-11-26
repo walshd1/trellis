@@ -79,10 +79,8 @@
     toast(IT("galCopied", "Saved “{name}” to your templates", { name: t.name }));
   };
   // "Template gallery" next to "From template…" in the New project dialog and in the project template picker.
-  const np0 = ACT["new-project"];
-  if (np0) ACT["new-project"] = function () { const r = np0.apply(this, arguments); try { const b = $1("#modalWrap .tpl-npbtn"); if (b && !b.querySelector(".w7u-galbtn")) b.insertAdjacentHTML("beforeend", ` <button type="button" class="btn sm w7u-galbtn" data-act="w7u-gallery">${ic("copy")}${esc(IT("galTitle", "Template gallery"))}</button>`); } catch (e) {} return r; };
-  const tp0 = ACT["tpl-pick"];
-  if (tp0) ACT["tpl-pick"] = function (el) { const r = tp0.apply(this, arguments); try { const kind = el && el.dataset ? el.dataset.v || "" : ""; const rb = $1("#modalWrap .row-btns"); if (kind !== "task" && rb && !$1("#modalWrap .w7u-galbtn")) rb.insertAdjacentHTML("afterbegin", `<button type="button" class="btn w7u-galbtn" data-act="w7u-gallery">${esc(IT("galTitle", "Template gallery"))}</button>`); } catch (e) {} return r; };
+  if (ACT["new-project"]) Layers.add("act:new-project", (a, inner) => { const r = inner(a); try { const b = $1("#modalWrap .tpl-npbtn"); if (b && !b.querySelector(".w7u-galbtn")) b.insertAdjacentHTML("beforeend", ` <button type="button" class="btn sm w7u-galbtn" data-act="w7u-gallery">${ic("copy")}${esc(IT("galTitle", "Template gallery"))}</button>`); } catch (e) {} return r; });
+  if (ACT["tpl-pick"]) Layers.add("act:tpl-pick", (a, inner) => { const el = a[0]; const r = inner(a); try { const kind = el && el.dataset ? el.dataset.v || "" : ""; const rb = $1("#modalWrap .row-btns"); if (kind !== "task" && rb && !$1("#modalWrap .w7u-galbtn")) rb.insertAdjacentHTML("afterbegin", `<button type="button" class="btn w7u-galbtn" data-act="w7u-gallery">${esc(IT("galTitle", "Template gallery"))}</button>`); } catch (e) {} return r; });
 
   addStyle(`
   .w7u-gal{margin-top:18px} .w7u-gal-h{font-size:16px;margin:0 0 2px;font-family:var(--f-display)}

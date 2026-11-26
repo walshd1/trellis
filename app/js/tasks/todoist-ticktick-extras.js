@@ -38,14 +38,13 @@
     if (viewFilter) { try { const vf = compileFilter(viewFilter); if (!(vf.errors || []).length) pool = pool.filter(vf.test); } catch (e) {} }
     return parts.map((p, i) => groupHTML(`<span class="mono">${esc(p.query)}</span>`, pool.filter(p.test).sort(byDefault), { key: `${key}-${i}`, always: true, emptyText: esc(TT("partEmpty", "Nothing matches this part.")), rowOpts: { showStatus: true } })).join("");
   }
-  const origSaved = BODY.savedfilter;
-  if (origSaved) BODY.savedfilter = m => {
-    const f = (S.settings.filters || []).find(x => x.id === m.fid);
+  Layers.add("body:savedfilter", (a, inner) => {
+    const m = a[0]; const f = (S.settings.filters || []).find(x => x.id === m.fid);
     const v = f && (f.views || []).find(x => x.id === f.viewId);
     const parts = f && (!v || v.kind === "list") && viewSort("filter-" + f.id) === "default" && viewGroup("filter-" + f.id) === "default" ? partsOf(f.query) : null;
-    if (!parts) return origSaved(m);
+    if (!parts) return inner([m]);
     return `<div class="pv pv-list tt-parts">${partsHTML(parts, "ttp-" + f.id, v && v.filter)}</div>`;
-  };
+  });
   Layers.add("body:search", (a, inner) => {
     const q = S.search; const parts = q ? partsOf(q) : null;
     if (!parts) return inner(a);

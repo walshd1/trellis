@@ -34,18 +34,17 @@
     const plain = s => String(s || "").replace(/[#*_>`[\]()-]/g, " ").replace(/\s+/g, " ").trim();
     return `<div class="vx-notes">${ns.map(t => `<article class="vx-note card ${t.note ? "" : "is-task"}" data-act="open" data-id="${t.id}" tabindex="0"><h3>${t.pinned ? icn("pin") : ""}${esc(t.title) || "<em>Untitled</em>"}</h3><p>${esc(plain(t.notes).slice(0, 220)) || `<span class="muted">${esc(VT("emptyNote", "Empty note"))}</span>`}</p><div class="hstack">${t.note ? `<button class="btn sm" data-act="note-to-task" data-id="${t.id}">${esc(VT("toTask", "Convert to task"))}</button>` : `<button class="btn sm" data-act="task-to-note" data-id="${t.id}">${esc(VT("toNote", "Convert to note"))}</button>`}</div></article>`).join("")}</div>`;
   }
-  if (BODY.project) {
-    const oPj = BODY.project;
-    BODY.project = function (m) {
-      const p = S.projects[m.pid]; if (!p) return oPj.call(this, m);
+  {
+    Layers.add("body:project", (a, inner) => {
+      const m = a[0]; const p = S.projects[m.pid]; if (!p) return inner([m]);
       const v = projView(p) || {};
       const hasCal = (p.views || []).some(x => x.kind === "calendar");
       const extra = (hasCal ? "" : `<button type="button" class="btn sm" data-act="vx-add-view" data-v="calendar">${ic("cal")}${esc(VT("calLayout", "Calendar"))}</button>`) + (p.noteList ? `<span class="chip">${ic("note")}${esc(VT("noteList", "Note list"))}</span>` : "");
       const bar = barHTML("project-" + p.id, extra);
       if (p.noteList && v.kind !== "calendar") return bar + noteCardsHTML(p);
       if (v.kind === "calendar") return bar + projectCalHTML(p);
-      return bar + oPj.call(this, m);
-    };
+      return bar + inner([m]);
+    });
   }
   // project filter (all layouts): hide rows / cards that don't match
   AFTER.push(m => {

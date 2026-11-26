@@ -156,12 +156,12 @@
     } catch (e) { console.error(e); }
   });
   const parseTagList = s => [...new Set(String(s || "").split(/[\s,]+/).map(x => x.trim().replace(/^[#+]/, "").toLowerCase()).filter(Boolean))].slice(0, 30);
-  if (ACT["form:pj-area"]) ACT["form:pj-area"] = (orig => function (form) {
-    const tags = form.oxtags ? parseTagList(form.oxtags.value) : null; const id = form.dataset.id; const before = new Set((S.settings.areas || []).map(a => a.id));
-    const r = orig.apply(this, arguments);
+  if (ACT["form:pj-area"]) Layers.add("act:form:pj-area", (args, inner) => {
+    const form = args[0]; const tags = form.oxtags ? parseTagList(form.oxtags.value) : null; const id = form.dataset.id; const before = new Set((S.settings.areas || []).map(a => a.id));
+    const r = inner(args);
     if (tags) { const a = id ? areaById(id) : (S.settings.areas || []).find(x => !before.has(x.id)); if (a) { a.tags = tags; a.updatedAt = Date.now(); tags.forEach(ensureTag); saveSettings(); } }
     return r;
-  })(ACT["form:pj-area"]);
+  });
   ROW_META.push(t => { // inherited tags show as faint chips
     const own0 = new Set(t.tags || []); const inh = [...effectiveTags(t)].filter(x => !own0.has(x)); if (!inh.length) return "";
     return inh.map(x => `<span class="m-label ox-inh" title="${esc(IT("tagInherited", "From the project or area"))}" style="color:${esc(tagColor(x))}">#${esc(x)}</span>`).join("");

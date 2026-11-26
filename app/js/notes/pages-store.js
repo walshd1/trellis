@@ -104,7 +104,7 @@
     recs().forEach(g => { if (g.workspaceId && g.workspaceId !== "default" && !ids.has(g.workspaceId)) { delete g.workspaceId; g.updatedAt = Date.now(); save(g); n++; } });
     return n;
   };
-  if (ACT["ox-ws-del"]) { const o = ACT["ox-ws-del"]; ACT["ox-ws-del"] = function () { const r = o.apply(this, arguments); try { wsFix(); } catch (e) {} return r; }; }
+  if (ACT["ox-ws-del"]) Layers.add("act:ox-ws-del", (args, inner) => { const r = inner(args); try { wsFix(); } catch (e) {} return r; });
   W.wsFix = wsFix;
   try { if (S.ready) migrateIfNeeded(); } catch (e) { console.error(e); }
   W._h = { $1, $all, lsGet, lsSet, refreshSet }; // shared with the other w9p files

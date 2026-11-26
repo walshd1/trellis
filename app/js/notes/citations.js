@@ -24,18 +24,14 @@
   function importToast(r) { toast(r.found ? IT("imported", "{count, plural, one {Imported # reference} other {Imported # references}}.", { count: r.found }) : IT("importNone", "No references found in that file.")); }
   // ZK.importFiles([{name, text}]) and the slip-box import modal take .bib / CSL JSON files too.
   if (window.ZK && typeof ZK.importFiles === "function") {
-    const zi = ZK.importFiles;
-    ZK.importFiles = function (files) { const bibs = (files || []).filter(f => f && f.name && f.text != null && isBibFile(f.name)); let r = null; if (bibs.length) { r = { found: 0, added: 0, updated: 0 }; bibs.forEach(f => { const x = importText(f.text); r.found += x.found; r.added += x.added; r.updated += x.updated; }); } W.lastBibImport = r; const rest = (files || []).filter(f => !bibs.includes(f)); return rest.length ? zi.call(this, rest) : []; };
+    Layers.add("zk:importFiles", (args, inner) => { const files = args[0]; const bibs = (files || []).filter(f => f && f.name && f.text != null && isBibFile(f.name)); let r = null; if (bibs.length) { r = { found: 0, added: 0, updated: 0 }; bibs.forEach(f => { const x = importText(f.text); r.found += x.found; r.added += x.added; r.updated += x.updated; }); } W.lastBibImport = r; const rest = (files || []).filter(f => !bibs.includes(f)); return rest.length ? inner([rest]) : []; });
   }
-  if (ACT["zk-import"]) { const o = ACT["zk-import"]; ACT["zk-import"] = function () { const r = o.apply(this, arguments); $qa('#modalWrap input[type=file][data-act-change="zk-import-files"]:not([webkitdirectory])').forEach(i => { i.accept = (i.accept ? i.accept + "," : "") + ".bib,.json"; }); return r; }; }
-  if (ACT["zk-import-files"]) {
-    const o = ACT["zk-import-files"];
-    ACT["zk-import-files"] = async function (el) {
-      const fs = [...((el && el.files) || [])]; const bibs = fs.filter(f => isBibFile(f.name)); if (!bibs.length) return o.apply(this, arguments);
+  if (ACT["zk-import"]) Layers.add("act:zk-import", (args, inner) => { const r = inner(args); $qa('#modalWrap input[type=file][data-act-change="zk-import-files"]:not([webkitdirectory])').forEach(i => { i.accept = (i.accept ? i.accept + "," : "") + ".bib,.json"; }); return r; });
+  if (ACT["zk-import-files"]) Layers.add("act:zk-import-files", async (args, inner) => {
+      const el = args[0]; const fs = [...((el && el.files) || [])]; const bibs = fs.filter(f => isBibFile(f.name)); if (!bibs.length) return inner(args);
       const r = { found: 0, added: 0, updated: 0 }; for (const f of bibs) { const x = importText(await f.text()); r.found += x.found; } importToast(r);
-      const rest = fs.filter(f => !bibs.includes(f)); if (rest.length) return o.call(this, { files: rest, value: "" }); if (el) el.value = ""; if (typeof closeModal === "function") closeModal();
-    };
-  }
+      const rest = fs.filter(f => !bibs.includes(f)); if (rest.length) return inner([{ files: rest, value: "" }]); if (el) el.value = ""; if (typeof closeModal === "function") closeModal();
+  });
 
   /* ---------- literature notes ---------- */
   function findLit(key) { const A = AF(); if (!A) return null; return A.pages().find(p => p && !p.deletedAt && ((p.zk && p.zk.src && p.zk.src.key === key) || (p.w11sKey === key))) || null; }
@@ -101,11 +97,11 @@
   }
   ACT["w11s-refs-export"] = (el, e, c) => { const p = AF() && AFP.get(c.v); if (!p) return; const name = String(AFP.titleOf(p) || "note").replace(/[\\/:*?"<>|#^[\]]+/g, " ").trim().slice(0, 100) + ".md"; deliver(name, `# ${AFP.titleOf(p)}\n\n` + renderMd(p.body)); };
   ACT["w11s-style"] = el => { S.settings.w11sStyle = el.value === "apa" || W11Bib.ext[el.value] ? el.value : "chicago"; saveSettings(); if (typeof renderBody === "function") renderBody(); };
-  if (BODY["afp-page"]) BODY["afp-page"] = (orig => function (m) {
-    let h = orig.apply(this, arguments);
+  if (BODY["afp-page"]) Layers.add("body:afp-page", (args, inner) => {
+    const m = args[0]; let h = inner(args);
     try { const p = AF() && AFP.get(m.pageId); if (!p || p.deletedAt || !Object.keys(lib()).length) return h; const r = refsHTML(p); if (!r) return h; const k = h.lastIndexOf("</article>"); h = k >= 0 ? h.slice(0, k) + r + h.slice(k) : h + r; } catch (e) { console.error(e); }
     return h;
-  })(BODY["afp-page"]);
+  });
   /** Re-render existing chips (style or library changed while the editor stayed mounted). */
   function refreshChips(root) { $qa(".w11s-cite", root).forEach(el => { const c = W11Bib.findCitations(el.dataset.md || "", () => true)[0]; if (!c) return; const t = document.createElement("template"); t.innerHTML = chipHTML(c, docCtx(el)); const nw = t.content.firstChild; if (nw.textContent !== el.textContent || nw.className !== el.className || nw.title !== el.title) { el.textContent = nw.textContent; el.className = nw.className; el.title = nw.title; } }); }
   AFTER.push(m => { if (!m || m.kind !== "afp-page" || !Object.keys(lib()).length) return; const vb = $q("#viewBody"); refreshChips(vb); $qa("#viewBody .afp-seg").forEach(citeAtomize); });

@@ -7,7 +7,7 @@
     "collReplace": 0,
     "typeofGuards": 1514,
     "windowAssign": 145,
-    "patches": 106
+    "patches": 75
   },
   "files": {
     "security/secrets-and-allowlists.js": {
@@ -16,23 +16,17 @@
     "plane/plane.js": {
       "patches": 1
     },
-    "tasks/templates.js": {
-      "patches": 1
-    },
-    "tasks/planning.js": {
-      "patches": 2
-    },
     "io/recovery-snapshots.js": {
       "patches": 5
     },
     "views/view-options.js": {
-      "patches": 9
+      "patches": 8
     },
     "tasks/sp-vikunja-extras.js": {
       "patches": 1
     },
     "tasks/todoist-ticktick-extras.js": {
-      "patches": 5
+      "patches": 4
     },
     "tasks/due-soon.js": {
       "patches": 1
@@ -43,13 +37,7 @@
     "views/reports.js": {
       "patches": 3
     },
-    "projects/project-views.js": {
-      "patches": 1
-    },
     "projects/tags.js": {
-      "patches": 2
-    },
-    "projects/perspectives.js": {
       "patches": 1
     },
     "calendar/external-calendars.js": {
@@ -70,16 +58,10 @@
     "tasks/habits-and-focus.js": {
       "patches": 4
     },
-    "tasks/things-extras.js": {
-      "patches": 1
-    },
     "tasks/badge-due-soon.js": {
       "patches": 1
     },
     "tasks/template-gallery.js": {
-      "patches": 3
-    },
-    "projects/sidebar-nest-hover.js": {
       "patches": 1
     },
     "integrations/plugin-commands.js": {
@@ -88,23 +70,8 @@
     "settings/list-backgrounds.js": {
       "patches": 3
     },
-    "notes/pages.js": {
-      "patches": 3
-    },
-    "projects/database.js": {
-      "patches": 1
-    },
-    "projects/project-cover.js": {
-      "patches": 1
-    },
     "tasks/select-mode.js": {
       "patches": 2
-    },
-    "notes/pages-store.js": {
-      "patches": 1
-    },
-    "io/pdf-export.js": {
-      "patches": 1
     },
     "integrations/plugin-objects.js": {
       "patches": 2
@@ -112,13 +79,7 @@
     "calendar/subscription-visibility.js": {
       "patches": 1
     },
-    "projects/nested-areas.js": {
-      "patches": 5
-    },
     "integrations/microsoft-planner.js": {
-      "patches": 1
-    },
-    "notes/zettel.js": {
       "patches": 1
     },
     "tasks/multi-select.js": {
@@ -135,15 +96,6 @@
     },
     "integrations/tracker-sources.js": {
       "patches": 1
-    },
-    "notes/templates-and-daily-ui.js": {
-      "patches": 1
-    },
-    "notes/search.js": {
-      "patches": 1
-    },
-    "notes/citations.js": {
-      "patches": 4
     },
     "security/redaction.js": {
       "patches": 4

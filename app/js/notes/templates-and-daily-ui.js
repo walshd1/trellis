@@ -28,8 +28,8 @@
   ACT["w11n-tpl-use"] = (el, e, c) => tplModal({ kind: el.dataset.kind === "note" ? "note" : "page", tid: c.v });
   ACT["w11n-tpl-open"] = () => { go("page-" + tplBox().id); };
 
-  if (BODY["afp-page"]) BODY["afp-page"] = (orig => function (m) {
-    let h = orig.apply(this, arguments);
+  if (BODY["afp-page"]) Layers.add("body:afp-page", (args, inner) => {
+    const m = args[0]; let h = inner(args);
     try {
       const p = AFP.get(m.pageId); if (!p || p.deletedAt) return h;
       let top = "", bottom = "";
@@ -40,7 +40,7 @@
       if (bottom) { const k = h.lastIndexOf("</article>"); if (k >= 0) h = h.slice(0, k) + bottom + h.slice(k); }
     } catch (e) { console.error(e); }
     return h;
-  })(BODY["afp-page"]);
+  });
   AFTER.push(m => {
     if (!m || m.kind !== "afp-page") return; const doc = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(m.pageId)}"]`); if (!doc) return;
     try { linkifyDoc(doc); } catch (e) { console.error(e); }

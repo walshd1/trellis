@@ -134,6 +134,7 @@
     HEAD_EXTRAS.forEach(f => { try { h += f(p) || ""; } catch (e) { console.error(e); } }); // e.g. js/plane/required-and-updates.js: the project's latest status update
     return h + projectViewHTML(Object.assign({ kind: "project" }, p), v, ownerTasks("project", p));
   };
+  bodyLayers("project");
   const HEAD_EXTRAS = [];
   BODY.savedfilter = m => {
     const f = filterById(m.fid); if (!f) return "";
@@ -148,6 +149,7 @@
     }
     return banner + projectViewHTML(Object.assign({ kind: "filter" }, f), view, tasks);
   };
+  bodyLayers("savedfilter");
 
   /* ---------- projects index (Mindwtr projects list: areas → projects, progress, next action, tag filter) ---------- */
   const PJL_STATUSES = [["active", "projects.st.active", "Active"], ["waiting", "projects.st.waiting", "Waiting"], ["someday", "projects.st.someday", "Someday"], ["archived", "projects.st.archived", "Archived"]];
@@ -1123,6 +1125,7 @@
     if (S.ui.areaFilter) delete S.ui.areaFilter[id];
     saveSettings(); closeModal(); toast(I7("t.DeletedareaItsprojectsarekeptunderNoarea", "Deleted area “{name}”. Its projects are kept under No area.", { name: a.name }));
   };
+  actLayers("new-project", "edit-project", "new-area", "edit-area", "form:pj-area", "pj-area-del");
 
   /* ---------- saved filter modal ---------- */
   function filterModalHTML(f) {

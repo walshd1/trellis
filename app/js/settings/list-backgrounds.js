@@ -63,6 +63,7 @@
     else if (p.dl && !key && window.W9P && W9P.unsplashPing) W9P.unsplashPing(p.dl); // wave 9: through the sync server
     reUns(); drawCredit();
   };
+  actLayers("w7d-uns-use");
   function drawCredit() {
     const sc = $q("#scroll"); if (!sc) return; let el = $q("#w7dCredit");
     const th = window.UX && UX.themeOf ? UX.themeOf(String(S.route || "")) : null; const cr = th && th.credit && String(th.bg || "") === "url:" + th.credit.url ? th.credit : null;

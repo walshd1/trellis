@@ -16,14 +16,13 @@
   ACT["ox-persp-move"] = (el, e, c) => moveFilter(c.v, null, +el.dataset.d);
   const AV = [["", () => IT("avAll", "Everything matching")], ["available", () => IT("avAvail", "Available")], ["remaining", () => IT("avRemaining", "Remaining")], ["first", () => IT("avFirst", "First available")]];
   ACT["ox-persp-avail"] = (el, e, c) => { const f = (S.settings.filters || []).find(x => x.id === el.dataset.id); if (!f) return; if (c.v) f.availability = c.v; else delete f.availability; saveSettings(); rerender(); };
-  if (BODY.savedfilter) BODY.savedfilter = (orig => function (m) {
-    const f = (S.settings.filters || []).find(x => x.id === m.fid); const mode = f && f.availability;
-    if (!mode) return orig.apply(this, arguments);
+  Layers.add("body:savedfilter", (a, inner) => {
+    const m = a[0]; const f = (S.settings.filters || []).find(x => x.id === m.fid); const mode = f && f.availability;
+    if (!mode) return inner(a);
     const c = ctx(); const live = all(); const later = Engine.laterMap(S.projects, live, c);
     const keep = new Set(Engine.availabilityFilter(live, mode, c, later, S.projects).map(t => t.id));
-    const args = arguments;
-    return Store.withView({ tasks: t => keep.has(t.id) }, () => orig.apply(this, args)); // js/core/store.js: S.tasks lists only these
-  })(BODY.savedfilter);
+    return Store.withView({ tasks: t => keep.has(t.id) }, () => inner(a)); // js/core/store.js: S.tasks lists only these
+  });
   AFTER.push(m => {
     if (!m || m.kind !== "savedfilter") return; const f = (S.settings.filters || []).find(x => x.id === m.fid); if (!f) return;
     const host = $("#viewBody .pj-actions") || $("#viewHead .pj-actions"); if (!host || host.querySelector(".ox-avail")) return;

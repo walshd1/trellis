@@ -542,7 +542,7 @@ const Zettel = (() => {
     if (typeof CAP !== "undefined" && CAP.downloads && CAP.downloads.save) { Promise.resolve(CAP.downloads.save(new File([blob], filename, { type }))).then(() => toast(IT("saved", "Saved {name}", { name: filename })), () => toast(IT("notSaved", "The file wasn't saved."))); return; }
     try { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast(IT("saved", "Saved {name}", { name: filename })); } catch (e) { toast(IT("notSaved", "The file wasn't saved.")); }
   }
-  W.importFiles = importFiles; W.exportZip = exportZip; W.noteMd = noteMd;
+  W.importFiles = function () { return Layers.run("zk:importFiles", importFiles, arguments, this); }; W.exportZip = exportZip; W.noteMd = noteMd;
 
   /* ======================================================================
      3. GRAPH (canvas, own force-directed layout)
@@ -704,6 +704,7 @@ const Zettel = (() => {
   });
   ROUTES.push(route => (route === "graph" ? { kind: "zk", zk: "graph", title: LX("dx.em.graph", "Graph"), noQuickAdd: true, wide: true } : null));
   BODY.zk = m => { G.mode = m.zk === "graph" ? "all" : "notes"; if (G.mode === "all") { try { return graphBody(); } catch (e) { console.error(e); return ""; } } try { return tabsHTML(m.zk) + ({ zk: listBody, "zk-inbox": inboxBody, "zk-graph": graphBody, "zk-tree": treeBody, "zk-review": reviewBody, "zk-tags": tagsBody }[m.zk] || listBody)(); } catch (e) { console.error(e); return ""; } };
+  bodyLayers("zk");
 
   function listBody() {
     const u = S.ui; const type = u.zkType || ""; const tag = u.zkTag || ""; const ix = index();
@@ -821,8 +822,8 @@ const Zettel = (() => {
     h += `<div class="zk-sub"><h3>${esc(IT("openTasks", "Open tasks"))} <span class="muted">${ts.length}</span></h3>${ts.length ? `<div class="list">${ts.map(x => (typeof rowHTML === "function" ? rowHTML(x) : `<div class="row" data-act="open" data-id="${esc(x.id)}">${esc(x.title)}</div>`)).join("")}</div>` : `<p class="muted zk-small">${esc(IT("noTasks", "No open tasks from this note."))}</p>`}</div>`;
     return h + extra(W.panelEnd, p) + `</section>`;
   }
-  if (BODY["afp-page"]) BODY["afp-page"] = (orig => function (m) {
-    let h = orig.apply(this, arguments);
+  if (BODY["afp-page"]) Layers.add("body:afp-page", (args, inner) => {
+    const m = args[0]; let h = inner(args);
     try {
       if (!on()) return h; const p = AFP.get(m.pageId); if (!p) return h;
       if (p.zk && p.zk.box) { const x = `<div class="zk-boxlink"><button type="button" class="btn sm primary" data-act="nav" data-route="zk">${ic("zkbox")}${esc(IT("openBox", "Open the slip box"))}</button></div>`; return h.replace(/<div class="afp-tools"/, m0 => x + m0); }
@@ -832,7 +833,7 @@ const Zettel = (() => {
       const k = h.lastIndexOf("</article>"); if (k >= 0) h = h.slice(0, k) + panelHTML(p) + h.slice(k);
     } catch (e) { console.error(e); }
     return h;
-  })(BODY["afp-page"]);
+  });
 
   /* Links inside the editor: [[ID]] / [[ID Title]] / [[Title]] text becomes a non-editable link chip that keeps its Markdown. */
   function atomize(root) {
@@ -993,6 +994,7 @@ const Zettel = (() => {
       if (li.stored) await li.stored;
     } catch (x) { console.error(x); toast(x && x.code === "zip_limit" && x.message ? x.message : IT("importErr", "Those files couldn't be imported.")); }
   };
+  actLayers("zk-import", "zk-import-files");
   ACT["zk-export"] = () => { const f = exportZip(); void f; };
 
   /* ======================================================================

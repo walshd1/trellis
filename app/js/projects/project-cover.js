@@ -27,7 +27,7 @@
     const img = p.cover.kind === "img";
     return `<div class="w9u-pcover" style="${css}" role="img" aria-label="${esc(IT("pCoverAria", "Cover of {name}", { name: p.name }))}"><span class="w9u-pcover-acts"><button type="button" class="btn sm" data-act="w9u-cover" data-v="${esc(p.id)}">${esc(IT("changeCover", "Change cover"))}</button>${img ? `<button type="button" class="btn sm" data-act="w9u-cover-pos" data-v="${esc(p.id)}">${esc(IT("reposition", "Reposition"))}</button>` : ""}</span></div>`;
   };
-  if (BODY.project) BODY.project = (o => function (m) { const h = o.apply(this, arguments); const p = m && S.projects[m.pid || routePid()]; return typeof h === "string" && p ? projCoverHTML(p) + h : h; })(BODY.project);
+  Layers.add("body:project", (a, inner) => { const m = a[0]; const h = inner(a); const p = m && S.projects[m.pid || routePid()]; return typeof h === "string" && p ? projCoverHTML(p) + h : h; });
   const injectCoverItem = () => {
     if (!routePid()) return; const menu = $1('#viewHead .pj-actions .pj-pop[role="menu"]'); if (!menu || menu.querySelector('[data-act="w9u-cover"]')) return;
     const p = S.projects[routePid()]; const html = `<button type="button" class="pj-mi" role="menuitem" data-act="w9u-cover" data-v="${esc(p.id)}">${typeof ic === "function" ? ic("afpcover") || ic("palette") : ""}${esc(p.cover ? IT("changeCover", "Change cover") : IT("addCover", "Add cover…"))}</button>`;

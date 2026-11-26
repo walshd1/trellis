@@ -329,7 +329,7 @@
   }
   function injectProjAtt() { const p = curEditProject(); const box = $1("#modalWrap .modal"); if (!p || !box || box.querySelector(".mg-patt")) return; const anchor = box.querySelector(".row-btns"); (anchor || box.lastElementChild).insertAdjacentHTML("beforebegin", projAttHTML(p)); }
   let editPid = null; const curEditProject = () => S.projects[editPid];
-  if (ACT["edit-project"]) { const o = ACT["edit-project"]; ACT["edit-project"] = function (el) { const r = o.apply(this, arguments); editPid = (el && el.dataset && el.dataset.id) || ((curProject() || {}).id); injectProjAtt(); return r; }; }
+  Layers.add("act:edit-project", (a, inner) => { const el = a[0]; const r = inner(a); editPid = (el && el.dataset && el.dataset.id) || ((curProject() || {}).id); injectProjAtt(); return r; });
   const reAtt = () => { const b = $1("#modalWrap .mg-patt"); const p = curEditProject(); if (b && p) b.outerHTML = projAttHTML(p); };
   ACT["mg-plink-del"] = el => { const p = S.projects[el.dataset.id]; if (!p) return; p.links = (p.links || []).filter((x, i) => i !== +el.dataset.v); saveProject(p); reAtt(); };
   ACT["mg-patt-del"] = el => { const p = S.projects[el.dataset.id]; if (!p) return; p.attachments = (p.attachments || []).filter(a => a.id !== el.dataset.v); saveProject(p); reAtt(); };
@@ -524,6 +524,7 @@
         ${steps ? `<label class="switch"><input type="checkbox" name="expand" ${blocked ? "disabled" : ""}><span>${esc(MGX("tpExpand", "Turn checklist items into project tasks"))}<div class="sub">${esc(blocked || MGX("tpExpandSub", "Each of the {count} checklist items becomes a task (checked ones stay done) and the original task moves to Trash. Leave it off to keep the task and its checklist inside the project.", { count: steps }))}</div></span></label>` : `<p class="sub">${esc(MGX("tpSimple", "The task moves into the new project; its notes, dates and tags are copied to the project."))}</p>`}
         <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(MGX("cancel", "Cancel"))}</button><button class="btn primary">${esc(MGX("tpGo", "Create project"))}</button></div></form>`);
     };
+    actLayers("d-to-project");
   }
   ACT["form:mg-toproj"] = f => {
     const t = S.tasks[f.dataset.id]; if (!t) return closeModal(); const name = f.name.value.trim() || t.title;
