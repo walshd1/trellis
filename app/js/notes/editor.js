@@ -484,7 +484,7 @@
       const link = `<a class="afe-file-a" href="${E(real || "#")}" target="_blank" rel="noopener noreferrer" download="${E(name)}">${icon} ${E(name)}</a>`;
       if (b.kind === "video" && ok) inner = `<video controls preload="${/^https?:/i.test(real) ? "none" : "metadata"}" src="${E(real)}"></video>${link}`;
       else if (b.kind === "audio" && ok) inner = `<audio controls preload="${/^https?:/i.test(real) ? "none" : "metadata"}" src="${E(real)}"></audio>${link}`;
-      else if (b.kind === "pdf" && ok && !/^https?:/i.test(real)) inner = `<object type="application/pdf" data="${E(real)}" aria-label="${E(name)}"></object>${link}`;
+      else if (b.kind === "pdf" && ok && !/^https?:/i.test(real)) { inner = `<object type="application/pdf" data-pdf="${E(real)}" aria-label="${E(name)}"></object>${link}`; setTimeout(pdfObjs, 0); } // R19-09
       else if (b.kind === "pdf" && ok && window.W10A && W10A.pdfUrlOk && W10A.pdfUrlOk(real)) inner = `<object class="w10a-pdf" type="application/pdf" data="${E(real)}" aria-label="${E(name)}"></object>${link}`; // w10a: PDF by web address where the CSP allows
       else inner = link + (ok ? "" : ` <span class="muted afe-small">${E(IT("fileMissing", "File not available on this device"))}</span>`);
     }

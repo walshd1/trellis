@@ -143,12 +143,11 @@ function typingIn(el) { const ae = document.activeElement; if (ae && el.contains
 /* App lock: js/security/applock.js, on first use or at start when index.html found a lock. Nothing is drawn while <html data-lk>. */
 const isLocked = () => document.documentElement.hasAttribute("data-lk");
 let lkP = null;
-/* Locked: no app listener sees keys, the clipboard or drops. Window capture, registered before js/settings/key-presets.js's, and live
-   before js/security/applock.js has loaded; the lock screen's own keys go to AppLock.key. */
+/* locked: keys, clipboard and drops reach no app listener; runs before key-presets.js (R19-01) */
 ["keydown", "keyup", "keypress", "copy", "cut", "paste", "dragover", "drop"].forEach(n => window.addEventListener(n, e => { if (!isLocked()) return; e.stopImmediatePropagation(); if (n[0] === "d") e.preventDefault(); else if (n === "keydown") try { AppLock.key(e); } catch (x) { /* not loaded yet */ } }, true));
 const appLock = () => lkP || (lkP = ["lib/applock.js", "js/security/applock.js"].reduce((p, src) => p.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { lkP = null; rej(new Error(src)); }; document.head.appendChild(s); })), Promise.resolve()).then(() => AppLock));
 if (isLocked()) appLock();
-window.addEventListener("storage", e => { if (e.key === "trellis-lock-v1" && e.newValue && !lkP) appLock(); }); // a lock set in another tab: this one's idle and hidden locks, Lock now
+window.addEventListener("storage", e => { if (e.key === "trellis-lock-v1" && e.newValue && !lkP) appLock(); }); // a lock set in another tab
 SETTINGS_SECTIONS.push({ id: "lock", title: () => L("lock.title"), html: () => { let h = ""; try { h = AppLock.html(); } catch (e) { appLock().then(A => A.fill()); } return `<div id="lkSet">${h}</div>`; } });
 PALETTE_PROVIDERS.push(() => [{ group: "Commands", label: () => L("lock.now"), hint: "Ctrl+Shift+L", run: () => setTimeout(() => appLock().then(A => A.lockNow()), 0) }]);
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === "KeyL" && !e.defaultPrevented) { e.preventDefault(); appLock().then(A => A.lockNow()); } });

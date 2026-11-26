@@ -223,6 +223,29 @@ H.run(async () => {
     await p.clock.fastForward(16000); await wait(300);
     ok(await ev(() => AppLock.unlock("6060")) === "ok" && await ev(() => JSON.parse(localStorage.getItem("trellis-lock-v1")).fails) === 0 && !(await leak(ev)).lockScreen, "after the wait the right PIN unlocks and the count is reset");
   });
+  /* LK-12 (R19-11): "Forgot it? → Erase" in one tab while another tab is unlocked (its owner unlocked it earlier). That tab
+     kept the library in memory and wrote it back into the erased storage. Every tab, locked or not, now stops writing and
+     reloads on an erase. */
+  await T("LK-12", async ({ p, ev, ok, wait }) => {
+    await seed(ev); await setPin(ev, "7171"); await wait(300);
+    const b = await p.context().newPage(); b.errs = []; b.on("pageerror", e => b.errs.push(e.message));
+    await b.route(/^https?:\/\//, r => r.abort()); await b.goto(p.url()); await ready(b); await b.waitForTimeout(800);
+    await b.fill("#lkIn", "7171"); await b.keyboard.press("Enter"); await b.waitForTimeout(1500);
+    ok(await b.evaluate(t => !document.getElementById("appLock") && document.body.innerHTML.includes(t), SECRET), "tab B is unlocked and shows the library");
+    await ev(() => AppLock.lockNow()); await wait(300);
+    await b.evaluate(() => AppLock.unlock("7171")); await b.waitForTimeout(1200); // Lock now locked B too: its owner unlocks it again
+    ok(await b.evaluate(() => !AppLock.locked()), "tab B unlocked again");
+    await p.click("#lkForgot"); await wait(200);
+    await Promise.all([p.waitForNavigation({ timeout: 15000 }), b.waitForNavigation({ timeout: 15000 }), p.click("#lkWipe")]);
+    await ready(p); await ready(b); await b.waitForTimeout(800);
+    // tab B may try to save what it held (an edit, a sync): nothing of it may come back
+    await b.evaluate(() => { try { saveSettings(); } catch (e) { /* */ } }); await b.waitForTimeout(500);
+    const s = await b.evaluate(t => ({ mem: Object.values(S.tasks).some(x => x.title === t), lock: localStorage.getItem("trellis-lock-v1") }), SECRET);
+    ok(!s.mem && !s.lock, "the unlocked tab reloaded empty: " + JSON.stringify(s));
+    await b.close();
+    await p.reload(); await ready(p); await wait(500);
+    ok(await ev(t => !Object.values(S.tasks).some(x => x.title === t), SECRET), "and storage stays erased after both tabs");
+  });
   /* LK-10 (R19-04): a "Turn on" form still on screen after a lock was set elsewhere (another tab) must not replace that lock
      without its secret. */
   await T("LK-10", async ({ p, ev, ok, wait, go }) => {

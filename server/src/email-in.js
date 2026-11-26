@@ -118,7 +118,10 @@ function readInbound(contentType, buf) {
 /** NET-02: mail text → notes text whose images stay text. The app renders notes as Markdown with HTML, and loads note images
  * as soon as a task is opened, so a sender's ![…](https://…) or <img src=…> would be a read receipt (tracking pixel) with the
  * reader's IP address. "![" becomes "!\[" and "<img" / "<image" become "&lt;img": rendered, they read as written. */
-const inertImages = s => String(s || "").replace(/!\[/g, "!\\[").replace(/<(?=\/?(?:img|image)\b)/gi, "&lt;");
+const inertImages = s => String(s || "").replace(/!\[/g, "!\\[").replace(/<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)/gi, "&lt;")
+  // block-editor embeds: [name](url "pdf" | "card" | "video" | "audio" | "file") draw an <object>, a player or fetch a link preview
+  // when the task is opened; a link title is dropped so each stays a plain link (any title: kinds added later are covered too)
+  .replace(/(\]\(\S+?)\s+"[^"\n]*"\)/g, "$1)");
 
 /** Task fields for an inbound email. */
 function emailToTask(mail) {

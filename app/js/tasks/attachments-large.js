@@ -27,7 +27,7 @@
     if (!meta) return null;
     const parts = await fdo(["chunks"], "readonly", (tx, out) => { const st = tx.objectStore("chunks"); const arr = new Array(meta.n); let left = meta.n; for (let i = 0; i < meta.n; i++) { const rq = st.get(id + ":" + i); rq.onsuccess = () => { arr[i] = rq.result; if (--left === 0) out(arr); }; } });
     if (!parts || parts.some(p => !p)) return null;
-    return new Blob(parts, { type: attMime(meta.type) }); // R19-05: never a stored list such as "image/png,text/html"
+    return new Blob(parts, { type: attMime(meta.type) }); // R19-05
   }
   async function delFile(id) { const meta = await fdo(["files"], "readonly", (tx, out) => { const rq = tx.objectStore("files").get(id); rq.onsuccess = () => out(rq.result); }).catch(() => null); await fdo(["chunks", "files"], "readwrite", tx => { for (let i = 0; i < ((meta && meta.n) || 0); i++) tx.objectStore("chunks").delete(id + ":" + i); tx.objectStore("files").delete(id); }).catch(() => {}); const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id); } }
   W.files = { putFile, getFile, delFile, urls, capMB };

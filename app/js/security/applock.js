@@ -161,12 +161,12 @@ const AppLock = (() => {
     const no = () => { throw new Error("wiped"); };
     try { Storage.prototype.setItem = function () {}; IDBObjectStore.prototype.put = no; IDBObjectStore.prototype.add = no; IDBFactory.prototype.open = no; } catch (e) { /* */ }
   }
-  /* Another tab erased this device (localStorage.clear()) or removed the lock while this one is locked: this tab writes nothing
-     back from memory and reloads (R19-03). */
+  /* Another tab erased this device (localStorage.clear()): every tab, locked or not, writes nothing back from memory and reloads
+     (R19-03, R19-11). The lock removed in another tab while this one is locked: this one reloads. */
   W.addEventListener("storage", e => {
-    if (!locked || (e.key !== null && e.key !== C.KEY) || (e.key === C.KEY && e.newValue)) return;
+    if (e.key === null) { test.remote = (test.remote || 0) + 1; neuter(); gone(); return; }
+    if (!locked || e.key !== C.KEY || e.newValue) return;
     test.remote = (test.remote || 0) + 1;
-    if (e.key === null) neuter();
     gone();
   });
 

@@ -3017,6 +3017,9 @@ gx source.includeUnassigned: bool  // Planner: import the default plan's unassig
 - **Mail images stay text (NET-02).** Notes made from mail (`emailToTask`, the IMAP watcher's `mailToTask` / `headerOnlyTask`)
   pass through `inertImages(text)`: `![` → `!\[` and `<img` / `<image` → `&lt;img`, so the app's Markdown renderer shows the
   sender's image syntax as text and opening the task loads nothing from the sender's server (no read-receipt pixel).
+  `<video` `<audio` `<source` `<picture` `<object` `<embed` `<iframe` `<link` are escaped the same way, and a Markdown link's title
+  is dropped (`[x](url "pdf")` → `[x](url)`), so the block editor's embed lines (`"pdf"` object, `"card"` link-preview fetch,
+  `"video"` / `"audio"` players, `"file"`) stay plain links (R19 follow-up; server/test/net-sec.test.js NSS-02b).
 
 <a id="feature-io"></a>
 
@@ -3056,7 +3059,7 @@ lists feed IOX.trello / IOX.msTodo and the usual preview (`IOXUI.preview`).
 
 *From the old contract, "Wave 9 data (wave9-data.js, prefix w9d)":*
 
-Export: `W9D.buildZip()` → {bytes, manifest} (backup.json, manifest.json, attachments/<owner>/<id>-<name>; owner and attachment ids reduced to `[A-Za-z0-9_-]` and the name to one segment, so no entry has a `..` or `/` from synced data: R19-06, test R19F-02); `W9D.restoreZip(file)`.
+Export: `W9D.buildZip()` → {bytes, manifest} (backup.json, manifest.json, attachments/<owner>/<id>-<name>; owner and attachment ids reduced to `[A-Za-z0-9_-]` and the name to one segment, so no entry has a `..` or `/` from synced data: R19-06, test R19F-02). `Zip.write` itself never writes a `.` or `..` segment (each becomes `_`) or a leading `/`, whoever builds the names, and the page tree export (js/notes/pages.js `afp-exp-zip`) turns a title made only of dots into `_` so its relative links match (R19-10, test R19F-06); `W9D.restoreZip(file)`.
 
 #### PDF export
 
@@ -3241,7 +3244,8 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
 - **Several tabs** (R19-03): "Lock now" locks every open tab (BroadcastChannel `trellis-lock`; idle and hidden locks stay per tab);
   a tab started before a lock was set loads the lock when another tab sets one (`storage` event). When the record goes away
   while a tab is locked (erased in another tab, or removed there), that tab reloads instead of opening (after an erase it writes
-  nothing back first); `AppLock.unlock` without a record on a locked page reloads too. "Turn on" never replaces an existing
+  nothing back first); `AppLock.unlock` without a record on a locked page reloads too. An erase (`localStorage.clear()` seen as a
+  `storage` event with no key) stops writes and reloads every other tab, unlocked ones included (R19-11, LK-12). "Turn on" never replaces an existing
   record (R19-04).
 - **Settings → General → App lock** (section id `lock`): turn on (PIN or passphrase, entered twice), idle minutes, lock when
   hidden, Lock now, change (current secret required), remove (current secret required). "Lock now" is also in the Ctrl+K palette
@@ -3264,13 +3268,19 @@ norm(rec), afterFail(rec, now), afterOk(rec), waitLeft(rec, now)}`. Tests: test/
   data-src=…`; other refused links lose their `href`. Attachments: `attA(a, src)` = `<a data-act="att-open" data-v=id>` with a
   real `href` only for a non-`data:` source of a viewable type; `attOpen(src, name, type)` turns a `data:` source into a `blob:`
   copy (revoked after 60 s), opens viewable types (`ATT_VIEW`: PNG, JPEG, GIF, WebP, AVIF, BMP, PDF, audio, video, text/plain;
-  for `data:` the URL's own type counts) in a new tab without an opener, and downloads everything else under the file's name.
+  for `data:` the URL's own type counts) in a new tab without an opener, and downloads everything else under the file's name
+  (an `<a download>` with `target="_blank"` `rel="noopener"`: another site's address ignores download, R19-07).
   Used by the task drawer, the project dialog (js/views/view-options.js) and the PDF fallbacks (js/tasks/row-order.js).
-  A stored (synced) type is not trusted (R19-05): `attMime(t)` = one bare `type/subtype` in lower case (parameters dropped), and
-  `application/octet-stream` for anything else, a comma list included (a `blob:` URL typed "image/png,text/html" opens as
+  A stored (synced) type is not trusted (R19-05): `attMime(t)` = the part before the first `;`, which must be one bare
+  `type/subtype` (lower-cased; parameters dropped, a comma inside them is fine), else `application/octet-stream` (a comma list
+  in the type part included (a `blob:` URL typed "image/png,text/html" opens as
   HTML in the app's origin); `attView(t)` = `ATT_VIEW` (anchored) on `attMime(t)`. Every Blob made from a stored type takes
   `attMime`: the large-file store (`W7D.files.putFile` / `getFile`), the sync server's and Dropbox's downloads (`W10D.blobFile`)
-  and the slip-box import (js/notes/zettel.js). Tests: test/r19-files.smoke.js (R19F-xx).
+  and the slip-box import (js/notes/zettel.js). PDF `<object>`s built from attachment data (js/tasks/row-order.js preview and
+  View larger, js/notes/editor.js PDF blocks) take `pdfData(src)`: another site's `https:` address as `data`, any other source
+  as `data-pdf`, which `pdfObjs()` replaces with a PDF-typed `blob:` copy, so a local file whose own type is HTML or SVG is never
+  embedded under only `type="application/pdf"` (WebKit and Firefox may follow the content's type; R19-09). js/objects/files.js
+  already re-wraps. Tests: test/r19-files.smoke.js (R19F-xx).
 
 *From the old contract, "Wave 13 E: calendar Starts toggle, review contexts, Dropbox revoke, sync-move check, safe links (wave13-e.js W13E; prefix w13e, strings w13e.*)":*
 

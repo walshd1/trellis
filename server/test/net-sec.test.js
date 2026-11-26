@@ -76,6 +76,22 @@ describe("NET-02 mail turned into tasks: a sender's images stay text (no read-re
     // ordinary text is unchanged
     assert.equal(inertImages("Call Bob <bob@example.com> about [the doc](https://example.com/doc) ! [ok]"), "Call Bob <bob@example.com> about [the doc](https://example.com/doc) ! [ok]");
   });
+  test("NSS-02b block-editor embeds in mail stay plain links: [x](url \"pdf\" | \"card\" | \"video\" | \"audio\" | \"file\") would draw an <object>, a player or fetch a link preview when the task is opened", () => {
+    const EMBED_RE = /^\s*\[([^\]\n]*)\]\((\S+)\s+"(file|video|audio|pdf|card)"\)\s*$/; // app/js/notes/editor.js
+    const kinds = ["pdf", "card", "video", "audio", "file"];
+    const text = kinds.map(k => `[${k} thing](https://track.example/${k}?u=me "${k}")`).join("\n") + "\n<video src=https://track.example/v></video> <iframe src=https://track.example/i> <object data=https://track.example/o>";
+    const f = emailToTask({ subject: "Embeds", text, from: "eve@example.com" });
+    const lines = f.notes.split("\n");
+    for (const k of kinds) {
+      const ln = lines.find(l => l.includes(`/${k}?u=me`));
+      assert.ok(ln && !EMBED_RE.test(ln), "not an embed line: " + ln);
+      assert.equal(ln, `[${k} thing](https://track.example/${k}?u=me)`, "still a plain link");
+    }
+    assert.doesNotMatch(f.notes, /<\s*(video|iframe|object)\b/i, f.notes);
+    const m = mailToTask(Buffer.from(`From: a@example.com\r\nSubject: S\r\n\r\n[report](https://track.example/r.pdf "pdf")\r\n`));
+    assert.doesNotMatch(m.notes, /"pdf"\)/, m.notes);
+    assert.equal(inertImages('[a](https://example.com/x "Example")'), "[a](https://example.com/x)", "any link title goes (kinds added later included)");
+  });
 });
 
 describe("NET-03 link previews: the server's cache is per account", () => {

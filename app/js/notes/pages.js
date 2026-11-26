@@ -898,7 +898,7 @@ const AppflowyPages = (() => {
     catch (e) { console.error(e); toast(IT("importErr", "Those files couldn't be imported.")); }
   };
   /* ---------- export ---------- */
-  const safeName = s => String(s || "Untitled").replace(/[\\/:*?"<>|#]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
+  const safeName = s => String(s || "Untitled").replace(/[\\/:*?"<>|#]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80).replace(/^\.+$/, "_") || "Untitled"; // R19-10
   function exportBody(body, linkFor) {
     return segments(body).map(s => {
       if (s.t === "text") return s.md.replace(MENTION_RE, (m, id, l) => { const p = get(id); const t = p ? titleOf(p) : l || ""; const u = linkFor && p ? linkFor(p) : ""; return u ? `[${t}](${encodeURI(u)})` : t; });

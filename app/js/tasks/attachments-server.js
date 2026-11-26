@@ -68,7 +68,7 @@
       return new Blob([await TrellisSync.openBlob(bytes, key)], { type: attMime(a.type) });
     }
     if ((await sha256(raw)) !== a.blob) throw new Error(IT("blobBad", "{name} arrived damaged; try again.", { name: a.name }));
-    return new Blob([raw], { type: attMime(a.type) }); // the synced type, reduced to one bare type (R19-05)
+    return new Blob([raw], { type: attMime(a.type) }); // R19-05
   }
   W.blobFile = blobFile;
   /** Upload this device's large files that the server doesn't hold yet. Resolves the number uploaded. */

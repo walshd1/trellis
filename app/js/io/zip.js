@@ -157,7 +157,7 @@ const Zip = (() => {
     const parts = [], central = []; let off = 0;
     const u16b = v => [v & 255, (v >> 8) & 255], u32b = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
     for (const f of files) {
-      const name = enc(f.name), data = typeof f.data === "string" ? enc(f.data) : f.data, crc = crc32(data);
+      const name = enc(String(f.name).replace(/\\/g, "/").split("/").map(x => (/^\.+$/.test(x) ? "_" : x)).join("/").replace(/^\/+/, "")), /* R19-10 */ data = typeof f.data === "string" ? enc(f.data) : f.data, crc = crc32(data);
       const head = [...u16b(20), ...u16b(0x800), ...u16b(0), ...u16b(0), ...u16b(0x21), ...u32b(crc), ...u32b(data.length), ...u32b(data.length), ...u16b(name.length), ...u16b(0)];
       parts.push(new Uint8Array([0x50, 0x4b, 3, 4, ...head]), name, data);
       central.push(new Uint8Array([0x50, 0x4b, 1, 2, ...u16b(20), ...head, ...u16b(0), ...u16b(0), ...u16b(0), ...u32b(0), ...u32b(off)]), name);
