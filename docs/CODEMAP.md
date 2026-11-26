@@ -1472,7 +1472,7 @@ External calendars: categories, colours, areas, project link, event → task (pr
 A freshly opened calendar bookmark keeps its own hash
 
 - 33 lines, start-up #122; From js/wave5-data.js (step 3), at its slot in section order. Stays at wave5-data.js's slot (the plan's calendar/calendar-url.js loads at #44): AFTER order (its header reset is invalidateHeader() now).
-- Tests: wave5-data.smoke.js
+- Tests: extension-order.smoke.js, wave5-data.smoke.js
 
 <a id="f-js-calendar-holidays-js"></a>
 ### js/calendar/holidays.js
@@ -1724,7 +1724,7 @@ Note templates ({{date}} … {{cursor}}, a default per note type) and daily note
 
 - 205 lines, start-up #209; From js/wave11-notes.js (step 3), at its slot in section order. Creates W11N (the merged test hook; {core} when it stops early). W11N._h holds the IIFE helpers the next two files use.
 - Defines (main: `W11N`): `W11N`
-- Tests: globals.smoke.js*, objects.smoke.js*, r2-affine.smoke.js*, r2-anytype.smoke.js*, r3-affine.smoke.js*, wave11-notes.smoke.js, wave11-notes.test.js*, wave11-sec.smoke.js*, wave12-notes.smoke.js
+- Tests: extension-order.smoke.js*, globals.smoke.js*, objects.smoke.js*, r2-affine.smoke.js*, r2-anytype.smoke.js*, r3-affine.smoke.js*, wave11-notes.smoke.js, wave11-notes.test.js*, wave11-sec.smoke.js*, wave12-notes.smoke.js
 
 <a id="f-js-notes-wikilinks-js"></a>
 ### js/notes/wikilinks.js
@@ -1767,7 +1767,7 @@ App-wide search: the query language over notes, pages and tasks, snippets, the s
 
 - 261 lines, start-up #214; From js/wave11-search.js (step 3), at its slot in section order. Creates W11S (null without the app). Routes task queries through its SEARCH_DIALECTS entry and decorates the sidebar through SIDE_AFTER (step 5), adds the saved-search ROUTES / BODY entries.
 - Defines (main: `W11S`): `W11S`, `zkResultsHTML`
-- Tests: globals.smoke.js*, wave11-search.smoke.js, wave12-notes.smoke.js
+- Tests: extension-order.smoke.js*, globals.smoke.js*, wave11-search.smoke.js, wave12-notes.smoke.js
 
 <a id="f-js-notes-citations-js"></a>
 ### js/notes/citations.js

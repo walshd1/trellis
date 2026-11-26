@@ -1518,6 +1518,349 @@ const sideSig = p => p.ev(() => {
     }, xoOps.toString()), ["with sub-projects => Top (Copy) ; toasts Duplicated “Top (Copy)” with 2 sub-projects ; ops projects:Top (Copy),projects:Mid (Copy),tasks:Work,projects:Mid,projects:Leaf (Copy),projects:Leaf,projects:Top (Copy) ; Leaf<Mid,Leaf<Mid,Lone,Mid<Top,Mid<Top (Copy),Top,Top (Copy)","alone => Lone (Copy) ; toasts Duplicated as “Lone (Copy)” ; ops projects:Lone (Copy) ; Leaf<Mid,Leaf<Mid,Lone,Lone (Copy),Mid<Top,Mid<Top (Copy),Top,Top (Copy)","missing => undefined ; toasts  ; ops  ; Leaf<Mid,Leaf<Mid,Lone,Lone (Copy),Mid<Top,Mid<Top (Copy),Top,Top (Copy)","toast after After","notes [\"task:<id1>:2026-11-17T09:00:Ring two:Due\",\"task:<id2>:2026-11-17T10:00:Ring:Reminder\"] ; alerts 2","routeMeta project|{\"projectId\":\"<id3>\",\"status\":\"reference\",\"note\":true}|Add a note to Notes|derived // project|{\"projectId\":\"<id4>\",\"status\":\"next\"}|Add a task to Plainp|own // inbox|{\"status\":\"inbox\"}|Capture a thought, task or idea…|own // null","filterState {\"ctx\":[],\"ctxMode\":\"any\",\"noContext\":false,\"tags\":[],\"energy\":null,\"time\":null,\"project\":\"\",\"area\":\"\",\"due\":\"\",\"prio\":[],\"assignee\":\"\",\"q\":\"\"} ; plain {\"ctx\":[],\"ctxMode\":\"any\",\"energy\":null,\"time\":null,\"tags\":[]}","count 1/0 ; outside Bob's,Ann's","today rows Bob's ; after 2","areaFiltered is a function"], "duplicate with sub-projects, alert notes, note-list route meta, planner view filters");
   });
 
+  /* ACT / BODY entries and object methods wrapped by later files (recorded on the unconverted tree, before they became
+     Layers "act:…" / "body:…" and owner-declared layers). xoK.tr(label, fn) runs fn and reports its return value (or
+     throw), the Store ops and toasts in order, the hash and the open modal (a hash of its HTML and its controls); xoK.sig
+     gives an HTML string's top-level elements and a hash of it, so a part added in another place or order changes it. */
+  const xoKit = p => p.ev(() => {
+    const ops = [], toasts = [];
+    Store.on("change", cs => (cs.ops || []).forEach(o => ops.push(o.coll + ":" + ((o.rec && (o.rec.title || o.rec.name)) || o.kind))));
+    Hooks.on("toast:show", c => { toasts.push(String(c.msg)); }, 1e6);
+    const H = s => { s = xoN(String(s)); let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16); };
+    const sig = html => { const d = document.createElement("div"); d.innerHTML = String(html); return [...d.children].map(e => e.tagName.toLowerCase() + (typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\s+/).join(".") : "")).join(" ") + " #" + H(html); };
+    const modal = () => { const w = document.getElementById("modalWrap"); if (!w || w.hidden || !w.innerHTML.trim()) return "-"; return H(w.innerHTML) + " " + [...w.querySelectorAll("[data-act],[data-form]")].map(e => e.dataset.act || e.dataset.form).join(",") + " /" + w.querySelectorAll("[name]").length; };
+    const val = r => (r === undefined ? "undef" : r && typeof r.then === "function" ? "promise" : typeof r === "string" ? (r.length > 60 ? sig(r) : r) : JSON.stringify(r));
+    const line = (label, r) => xoN(label + " => " + r + " ; ops " + ops.filter((x, i, a) => x !== a[i - 1]).join(",") + " ; toasts " + toasts.join("/") + " ; hash " + location.hash + " ; modal " + modal());
+    const reset = () => { ops.length = 0; toasts.length = 0; };
+    window.xoK = { H, sig, modal, val,
+      tr: (label, fn) => { reset(); let r; try { r = val(fn()); } catch (e) { r = "threw " + e.message; } return line(label, r); },
+      atr: async (label, fn) => { reset(); let r; try { const x = fn(); r = val(x); if (x && typeof x.then === "function") r += " " + val(await x); } catch (e) { r = "threw " + (e && e.message); } return line(label, r); },
+      el: (data, o) => Object.assign({ dataset: Object.assign({}, data), closest: () => null, value: "", checked: false }, o || {}) };
+  });
+
+  // XO-62 calendar actions: the hash follows (view-options), the year mode (todoist-ticktick-extras), the body
+  await T("XO-62", async (p, ok, same) => {
+    await PAUSE(p); await norm(p); await xoKit(p);
+    same(await p.ev(() => {
+      const out = []; const st = () => " | " + S.route + " " + S.ui.calMode + " " + S.ui.calDay + " " + (S.ui.calAnchor || "");
+      const b = v => xoK.el({ v });
+      go("calendar"); render();
+      for (const mode of ["month", "week", "day", "schedule", "year"]) {
+        out.push(xoK.tr(mode + " mode", () => ACT["tc-mode"](b(mode))) + st());
+        out.push(xoK.tr(mode + " next", () => ACT["tc-nav"](b("1"))) + st());
+        out.push(xoK.tr(mode + " prev", () => ACT["tc-nav"](b("-2"))) + st());
+        out.push("body " + xoK.sig(BODY.calendar(routeMeta("calendar"))));
+        out.push(xoK.tr(mode + " today", () => ACT["tc-nav"](b("0"))) + st());
+      }
+      out.push(xoK.tr("day pick", () => ACT["tc-day"](b("2026-12-03"), { target: document.body })) + st());
+      out.push(xoK.tr("chip click", () => ACT["tc-day"](b("2026-12-09"), { target: { closest: () => ({}) } })) + st());
+      out.push(xoK.tr("year day", () => ACT["tt-yday"](b("2026-10-05"), null, { v: "2026-10-05" })) + st());
+      go("inbox"); out.push(xoK.tr("outside the calendar", () => ACT["tc-nav"](b("1"))) + st());
+      out.push(xoK.tr("tc-mode outside", () => ACT["tc-mode"](b("week"))) + st());
+      return out.map(xoN);
+    }), ["month mode => undef ; ops  ; toasts  ; hash #calendar-month-2026-11-17 ; modal - | calendar-month-2026-11-17 month 2026-11-17 ","month next => undef ; ops  ; toasts  ; hash #calendar-month-2026-12-17 ; modal - | calendar-month-2026-12-17 month 2026-12-17 ","month prev => undef ; ops  ; toasts  ; hash #calendar-month-2026-10-17 ; modal - | calendar-month-2026-10-17 month 2026-10-17 ","body div.tcal div.callout #5675f529","month today => undef ; ops  ; toasts  ; hash #calendar-month-2026-11-17 ; modal - | calendar-month-2026-11-17 month 2026-11-17 ","week mode => undef ; ops  ; toasts  ; hash #calendar-week-2026-11-17 ; modal - | calendar-week-2026-11-17 week 2026-11-17 ","week next => undef ; ops  ; toasts  ; hash #calendar-week-2026-11-24 ; modal - | calendar-week-2026-11-24 week 2026-11-24 ","week prev => undef ; ops  ; toasts  ; hash #calendar-week-2026-11-10 ; modal - | calendar-week-2026-11-10 week 2026-11-10 ","body div.tcal div.callout #dfe3321","week today => undef ; ops  ; toasts  ; hash #calendar-week-2026-11-17 ; modal - | calendar-week-2026-11-17 week 2026-11-17 ","day mode => undef ; ops  ; toasts  ; hash #calendar-day-2026-11-17 ; modal - | calendar-day-2026-11-17 day 2026-11-17 ","day next => undef ; ops  ; toasts  ; hash #calendar-day-2026-11-18 ; modal - | calendar-day-2026-11-18 day 2026-11-18 ","day prev => undef ; ops  ; toasts  ; hash #calendar-day-2026-11-16 ; modal - | calendar-day-2026-11-16 day 2026-11-16 ","body div.tcal div.callout #4ef0aab1","day today => undef ; ops  ; toasts  ; hash #calendar-day-2026-11-17 ; modal - | calendar-day-2026-11-17 day 2026-11-17 ","schedule mode => undef ; ops  ; toasts  ; hash #calendar-schedule-2026-11-17 ; modal - | calendar-schedule-2026-11-17 schedule 2026-11-17 ","schedule next => undef ; ops  ; toasts  ; hash #calendar-schedule-2026-11-24 ; modal - | calendar-schedule-2026-11-24 schedule 2026-11-24 ","schedule prev => undef ; ops  ; toasts  ; hash #calendar-schedule-2026-11-10 ; modal - | calendar-schedule-2026-11-10 schedule 2026-11-10 ","body div.tcal div.callout #174230d3","schedule today => undef ; ops  ; toasts  ; hash #calendar-schedule-2026-11-17 ; modal - | calendar-schedule-2026-11-17 schedule 2026-11-17 ","year mode => undef ; ops  ; toasts  ; hash #calendar-year-2026-11-17 ; modal - | calendar-year-2026-11-17 year 2026-11-17 ","year next => undef ; ops  ; toasts  ; hash #calendar-year-2027-11-17 ; modal - | calendar-year-2027-11-17 year 2027-11-17 ","year prev => undef ; ops  ; toasts  ; hash #calendar-year-2025-11-17 ; modal - | calendar-year-2025-11-17 year 2025-11-17 ","body div.tcal #62e3204f","year today => undef ; ops  ; toasts  ; hash #calendar-year-2026-11-17 ; modal - | calendar-year-2026-11-17 year 2026-11-17 ","day pick => undef ; ops  ; toasts  ; hash #calendar-year-2026-12-03 ; modal - | calendar-year-2026-12-03 year 2026-12-03 ","chip click => undef ; ops  ; toasts  ; hash #calendar-year-2026-12-03 ; modal - | calendar-year-2026-12-03 year 2026-12-03 ","year day => undef ; ops  ; toasts  ; hash #calendar-day-2026-10-05 ; modal - | calendar-day-2026-10-05 day 2026-10-05 ","outside the calendar => undef ; ops  ; toasts  ; hash #inbox ; modal - | inbox day 2026-10-06 ","tc-mode outside => undef ; ops  ; toasts  ; hash #inbox ; modal - | inbox week 2026-10-06 "], "calendar: hash, year mode, bodies");
+    // a freshly opened calendar bookmark keeps its hash until the person acts (js/calendar/bookmark-hash.js)
+    const r = [];
+    for (const [label, code] of [["untouched", ""], ["tc-mode", 'ACT["tc-mode"](xoK.el({ v: "month" }))'], ["tc-day", 'ACT["tc-day"](xoK.el({ v: "2026-11-03" }), { target: document.body })'],
+      ["tc-nav", 'ACT["tc-nav"](xoK.el({ v: "1" }))'], ["tt-yday", 'ACT["tt-yday"](xoK.el({ v: "2026-11-03" }), null, { v: "2026-11-03" })'], ["nav", 'ACT.nav(xoK.el({ route: "calendar-month-2026-11-03" }))']]) {
+      await p.goto(APP + "?xo=" + r.length + "#calendar-month-2026-11-03"); await ready(p); await norm(p); await xoKit(p);
+      r.push(await p.ev(([label, code]) => {
+        const a = xoK.tr(label, () => (code ? (0, eval)(code) : undefined)); const r0 = S.route + " " + S.ui.calMode + " " + S.ui.calDay;
+        S.ui.calDay = "2026-11-20"; S.ui.calMode = "week"; render();
+        return a + " | " + r0 + " | then " + S.route + " " + S.ui.calMode + " " + S.ui.calDay + " " + location.hash;
+      }, [label, code]));
+    }
+    same(r, ["untouched => undef ; ops  ; toasts  ; hash #calendar-month-2026-11-03 ; modal - | calendar-month-2026-11-03 month 2026-11-03 | then calendar-month-2026-11-03 month 2026-11-03 #calendar-month-2026-11-03","tc-mode => undef ; ops  ; toasts  ; hash #calendar-month-2026-11-03 ; modal - | calendar-month-2026-11-03 month 2026-11-03 | then calendar-month-2026-11-03 week 2026-11-20 #calendar-month-2026-11-03","tc-day => undef ; ops  ; toasts  ; hash #calendar-month-2026-11-03 ; modal - | calendar-month-2026-11-03 month 2026-11-03 | then calendar-month-2026-11-03 week 2026-11-20 #calendar-month-2026-11-03","tc-nav => undef ; ops  ; toasts  ; hash #calendar-month-2026-12-03 ; modal - | calendar-month-2026-12-03 month 2026-12-03 | then calendar-month-2026-12-03 week 2026-11-20 #calendar-month-2026-12-03","tt-yday => undef ; ops  ; toasts  ; hash #calendar-day-2026-11-03 ; modal - | calendar-day-2026-11-03 day 2026-11-03 | then calendar-day-2026-11-03 week 2026-11-20 #calendar-day-2026-11-03","nav => undef ; ops  ; toasts  ; hash #calendar-month-2026-11-03 ; modal - | calendar-month-2026-11-03 month 2026-11-03 | then calendar-month-2026-11-03 week 2026-11-20 #calendar-month-2026-11-03"], "a fresh calendar bookmark: kept until an action touches it");
+  });
+
+  // XO-63 Today and Upcoming: events and the events toggle (cross-tool-extras), the planner's bar, filters and boards
+  await T("XO-63", async (p, ok, same) => {
+    await PAUSE(p); await norm(p); await xoKit(p);
+    const run = () => p.ev(() => {
+      const out = []; const T0 = today();
+      const rev = () => S.ui.upcomingRev || 0;
+      for (const lay of ["list", "board"]) {
+        lpSet("vxLayout:today", lay); lpSet("vxLayout:upcoming", lay);
+        go("today"); out.push(lay + " today " + xoK.sig(BODY.today(routeMeta("today"))));
+        const r0 = rev(); out.push(lay + " upcoming " + xoK.sig(BODY.upcoming(routeMeta("upcoming"))) + " rev+" + (rev() - r0));
+        S.ui.vxF = S.ui.vxF || {}; filterState("vx-today").assignee = "bob"; out.push(lay + " today, Bob's " + xoK.sig(BODY.today(routeMeta("today")))); filterState("vx-today").assignee = "";
+        go("today"); render(); out.push(lay + " rendered " + xoK.H(document.getElementById("viewBody").innerHTML));
+      }
+      lpSet("vxLayout:today", "list"); lpSet("vxLayout:upcoming", "list");
+      S.ui.upcoming.from = addDays(T0, 2); S.ui.upcoming.to = addDays(T0, 4);
+      out.push(xoK.tr("up-days 14", () => ACT["up-days"](xoK.el({ v: "14" }), null, { v: "14" })) + " | " + JSON.stringify(S.ui.upcoming));
+      out.push(xoK.tr("up-days 30 via click", () => { const b = document.createElement("button"); b.dataset.act = "up-days"; b.dataset.v = "30"; document.getElementById("viewBody").appendChild(b); b.click(); }) + " | " + JSON.stringify(S.ui.upcoming));
+      return out;
+    });
+    await p.ev(() => { const T0 = today(); createTask({ title: "Late", status: "next", due: addDays(T0, -2) }); createTask({ title: "Now", status: "next", due: T0, assignee: "Bob" }); createTask({ title: "Plan", status: "next", planned: T0 });
+      createTask({ title: "Soon", status: "next", due: addDays(T0, 3) }); createTask({ title: "Ann's", status: "next", due: T0, assignee: "Ann" }); });
+    const a = await run();
+    await calSeed(p);
+    const b = await run();
+    await p.ev(() => { S.settings.listEvents = false; saveSettings(); });
+    const c = await run();
+    same([a, b, c], [["list today div.filters.listbar.vx-bar div.group div.group div.group #a2bd35fb","list upcoming div.filters.listbar.vx-bar div.filters div.group div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day #b414e3e8 rev+1","list today, Bob's div.filters.listbar.vx-bar div.group #9b3f41","list rendered 7d2af057","board today div.filters.listbar.vx-bar div.vx-cols-wrap #c12b2aa","board upcoming div.filters.listbar.vx-bar div.vx-cols-wrap #2cbb88d5 rev+0","board today, Bob's div.filters.listbar.vx-bar div.vx-cols-wrap #21d5bf3d","board rendered 5d0f271c","up-days 14 => undef ; ops  ; toasts  ; hash #today ; modal - | {\"days\":14,\"overdue\":true,\"undated\":false,\"from\":null,\"to\":null}","up-days 30 via click => undef ; ops  ; toasts  ; hash #today ; modal - | {\"days\":30,\"overdue\":true,\"undated\":false,\"from\":null,\"to\":null}"],["list today div.filters.listbar.vx-bar div.group.ev-group div.group div.group div.group #6000aea9","list upcoming div.filters.listbar.vx-bar div.filters.ev-bar div.filters div.group div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day #15cb3be1 rev+1","list today, Bob's div.filters.listbar.vx-bar div.group.ev-group div.group #8cb8cf55","list rendered 2fdeaa34","board today div.filters.listbar.vx-bar div.vx-cols-wrap #ba9a2de2","board upcoming div.filters.listbar.vx-bar div.vx-cols-wrap #7e02f8eb rev+0","board today, Bob's div.filters.listbar.vx-bar div.vx-cols-wrap #aab54178","board rendered 1bd4d120","up-days 14 => undef ; ops  ; toasts  ; hash #today ; modal - | {\"days\":14,\"overdue\":true,\"undated\":false,\"from\":null,\"to\":null}","up-days 30 via click => undef ; ops  ; toasts  ; hash #today ; modal - | {\"days\":30,\"overdue\":true,\"undated\":false,\"from\":null,\"to\":null}"],["list today div.filters.listbar.vx-bar div.filters.ev-bar div.group div.group div.group #74547ddb","list upcoming div.filters.listbar.vx-bar div.filters.ev-bar div.filters div.group div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day #8ffccd7d rev+1","list today, Bob's div.filters.listbar.vx-bar div.filters.ev-bar div.group #8628cf03","list rendered 68dd082","board today div.filters.listbar.vx-bar div.vx-cols-wrap #ba9a2de2","board upcoming div.filters.listbar.vx-bar div.vx-cols-wrap #7e02f8eb rev+0","board today, Bob's div.filters.listbar.vx-bar div.vx-cols-wrap #aab54178","board rendered 1bd4d120","up-days 14 => undef ; ops  ; toasts  ; hash #today ; modal - | {\"days\":14,\"overdue\":true,\"undated\":false,\"from\":null,\"to\":null}","up-days 30 via click => undef ; ops  ; toasts  ; hash #today ; modal - | {\"days\":30,\"overdue\":true,\"undated\":false,\"from\":null,\"to\":null}"]], "Today and Upcoming without events, with events, events hidden");
+  });
+
+  // XO-64 search: the results page (projects, Todoist parts, workspaces, pages, AI overview, the query language plan),
+  // the filter context (sections, planned overdue), the slip-box search and its bar
+  await T("XO-64", async (p, ok, same) => {
+    await PAUSE(p); await norm(p); await xoKit(p);
+    same(await p.ev(() => {
+      const out = []; const T0 = today();
+      const pj = createProject({ name: "Garden beds", notes: "soil" }); pj.sections = [{ id: "sA", title: "Alpha" }, { id: "sB", title: "Beta" }]; saveProject(pj);
+      createProject({ name: "House garden" });
+      createTask({ title: "Weed the garden", status: "next", projectId: pj.id, sectionId: "sA", tags: ["green"] });
+      createTask({ title: "Buy garden hose", status: "next", contexts: ["@shop"], planned: addDays(T0, -1) });
+      createTask({ title: "Paint fence", status: "next", projectId: pj.id, sectionId: "sB", due: addDays(T0, -1) });
+      createTask({ title: "Read garden book", status: "someday" });
+      try { AFP.create({ title: "Garden diary", body: "garden notes and beds" }); } catch (e) { out.push("no pages " + e.message); }
+      const body = () => xoK.sig(BODY.search(routeMeta("search")));
+      const qs = ["", "garden", "garden hose", "garden, fence", "#green | @shop", "title:garden", "/Alpha", "overdue", "garden AND NOT hose"];
+      for (const q of qs) { S.search = q; out.push("search " + JSON.stringify(q) + " " + body()); }
+      S.search = "garden"; filterState("search").scope = "tasks"; out.push("tasks scope " + body()); filterState("search").scope = "all";
+      S.settings.workspaces = [{ id: "w2", name: "Work" }]; saveSettings(); const wt = createTask({ title: "Garden at work", status: "next" }); wt.workspaceId = "w2"; saveTask(wt);
+      out.push("two workspaces " + body()); lpSet("oxSearchAllWs", true); out.push("all workspaces " + body()); lpSet("oxSearchAllWs", false);
+      S.settings.workspaces = []; saveSettings();
+      go("search"); render(); out.push("rendered " + xoK.H(document.getElementById("viewBody").innerHTML));
+      // the filter context
+      const names = (r) => r.errors && r.errors.length ? "err " + r.errors.join("/") : Object.values(S.tasks).filter(t => !t.deletedAt && r.test(t)).map(t => t.title).sort().join(",");
+      for (const po of [undefined, true, false]) {
+        S.settings.plannedOverdue = po; saveSettings();
+        for (const q of ["/Alpha", "/*", "overdue", "/Beta & overdue", "/Al*"]) out.push("filter " + po + " " + q + " compile " + names(Filter.compile(q)) + " ; search " + names(Filter.search(q)) + " ; own ctx " + names(Filter.compile(q, { sections: { sA: "Beta" }, plannedOverdue: false })));
+      }
+      return out.map(xoN);
+    }), ["search \"\" div.filters.search-sub p.muted div.list #9f06d959","search \"garden\" div.afa-ov.card div.filters.search-sub div.group.mg-sproj p.muted div.group.afp-search.w11s-group div.list #b4170610","search \"garden hose\" div.afa-ov.card div.filters.search-sub p.muted div.list #dfcfc090","search \"garden, fence\" div.afa-ov.card div.filters.search-sub div.group div.group #669944ac","search \"#green | @shop\" div.afa-ov.card div.filters.search-sub p.muted div.list #9ce45462","search \"title:garden\" div.afa-ov.card div.filters.search-sub p.muted div.group.afp-search.w11s-group div.list #8bfa09e5","search \"/Alpha\" div.afa-ov.card div.filters.search-sub p.muted div.list #84244513","search \"overdue\" div.afa-ov.card div.filters.search-sub p.muted div.list #94262a01","search \"garden AND NOT hose\" div.afa-ov.card div.filters.search-sub p.muted div.group.afp-search.w11s-group div.list #bc02572d","tasks scope div.afa-ov.card div.filters.search-sub p.muted div.group.afp-search.w11s-group div.list #469567e1","two workspaces div.afa-ov.card div.ox-ws-search div.filters.search-sub div.group.mg-sproj p.muted div.group.afp-search.w11s-group div.list #76c7e19e","all workspaces div.afa-ov.card div.ox-ws-search div.filters.search-sub div.group.mg-sproj p.muted div.group.afp-search.w11s-group div.list #f38d84e2","rendered 18262fc1","filter undefined /Alpha compile Weed the garden ; search Weed the garden ; own ctx ","filter undefined /* compile Paint fence,Weed the garden ; search Paint fence,Weed the garden ; own ctx Weed the garden","filter undefined overdue compile Paint fence ; search Paint fence ; own ctx Paint fence","filter undefined /Beta & overdue compile Paint fence ; search Paint fence ; own ctx ","filter undefined /Al* compile Weed the garden ; search Weed the garden ; own ctx ","filter true /Alpha compile Weed the garden ; search Weed the garden ; own ctx ","filter true /* compile Paint fence,Weed the garden ; search Paint fence,Weed the garden ; own ctx Weed the garden","filter true overdue compile Buy garden hose,Paint fence ; search Buy garden hose,Paint fence ; own ctx Paint fence","filter true /Beta & overdue compile Paint fence ; search Paint fence ; own ctx ","filter true /Al* compile Weed the garden ; search Weed the garden ; own ctx ","filter false /Alpha compile Weed the garden ; search Weed the garden ; own ctx ","filter false /* compile Paint fence,Weed the garden ; search Paint fence,Weed the garden ; own ctx Weed the garden","filter false overdue compile Paint fence ; search Paint fence ; own ctx Paint fence","filter false /Beta & overdue compile Paint fence ; search Paint fence ; own ctx ","filter false /Al* compile Weed the garden ; search Weed the garden ; own ctx "], "search results page and filter context");
+    same(await p.ev(() => {
+      const out = []; S.settings.zk = { on: true }; saveSettings();
+      try {
+        const a = ZK.createNote({ title: "Rose care", body: "roses need sun #plants", type: "permanent" }); ZK.createNote({ title: "Fleeting rose", body: "rose idea", type: "fleeting" });
+        ZK.createNote({ title: "Soil", body: "loam #plants/soil", type: "literature" });
+        const show = h => (Array.isArray(h) ? h.map(x => (x && (x.p || x.page || x).id && AFP.titleOf(x.p || x.page || x)) || typeof x).join(",") : xoK.sig(typeof h === "string" ? h : JSON.stringify(h)));
+        for (const [q, o] of [["", {}], ["rose", {}], ["rose", { type: "fleeting" }], ["plants", { tag: "plants" }], ["title:soil", {}], ["rose OR soil", { type: "permanent" }]]) out.push("zk " + JSON.stringify(q) + JSON.stringify(o) + " " + show(ZK.search(q, o)));
+        go("zk"); const m = routeMeta("zk"); out.push("zk body " + xoK.sig(BODY.zk(m))); out.push("zk body other " + xoK.sig(BODY.zk(Object.assign({}, m, { zk: "graph" }))));
+        S.settings.w11sSaved = [{ id: "s1", name: "Roses", q: "rose", where: "zk" }]; saveSettings(); out.push("zk body chips " + xoK.sig(BODY.zk(m)));
+        out.push("a " + !!a);
+      } catch (e) { out.push("threw " + e.message); }
+      return out.map(xoN);
+    }), ["zk \"\"{} Rose care,Fleeting rose,Soil","zk \"rose\"{} Rose care,Fleeting rose","zk \"rose\"{\"type\":\"fleeting\"} Fleeting rose","zk \"plants\"{\"tag\":\"plants\"} Rose care,Soil","zk \"title:soil\"{} Soil","zk \"rose OR soil\"{\"type\":\"permanent\"} Rose care","zk body nav.zk-tabs div.zk-bar div.seg.zk-seg div #eaea44bc","zk body other p.muted #14bb5d64","zk body chips nav.zk-tabs div.zk-bar div.w11s-zchips div.seg.zk-seg div #d0bb6de5","a true"], "slip-box search and bar");
+  });
+
+  // XO-65 projects and areas: the project dialog's additions (templates, repeat, attachments, gallery), the area dialog
+  // (tags, parent folder, delete), task → project, the project page (views bar, calendar settings, cover), saved filters
+  await T("XO-65", async (p, ok, same) => {
+    await PAUSE(p); await norm(p); await xoKit(p);
+    same(await p.ev(() => {
+      const out = []; const E = xoK.el;
+      const pj = createProject({ name: "Alpha" }); const tk = createTask({ title: "Step task", status: "next", projectId: pj.id, steps: [{ id: "s1", text: "one" }, { id: "s2", text: "two" }] });
+      S.settings.toProjExpand = "on"; saveSettings();
+      out.push(xoK.tr("new project", () => ACT["new-project"](E({}))));
+      out.push(xoK.tr("new project (parent)", () => ACT["new-project"](E({ parent: pj.id }))));
+      out.push(xoK.tr("edit project", () => ACT["edit-project"](E({ id: pj.id }))));
+      go("project-" + pj.id); out.push(xoK.tr("edit project from its page", () => ACT["edit-project"](E({}))));
+      out.push(xoK.tr("template pick", () => ACT["tpl-pick"](E({ v: "project" }))));
+      out.push(xoK.tr("template pick, task", () => ACT["tpl-pick"](E({ v: "task" }))));
+      closeModal();
+      S.settings.areas = [{ id: "A1", name: "Home", tags: ["h"] }, { id: "A2", name: "Kids", parentId: "A1" }, { id: "A3", name: "Work" }]; saveSettings();
+      out.push(xoK.tr("new area", () => ACT["new-area"](E({}))));
+      out.push(xoK.tr("edit area", () => ACT["edit-area"](E({ id: "A1" }))));
+      const form = () => document.querySelector('#modalWrap form[data-form="pj-area"]');
+      const fill = (n, v) => { const e = form().querySelector(`[name="${n}"]`); if (e) e.value = v; return !!e; };
+      out.push("fields " + [fill("name", "Home 2"), fill("oxtags", "a, #b"), fill("w9dParent", "A3")].join(","));
+      out.push(xoK.tr("save area", () => ACT["form:pj-area"](form())) + " | " + JSON.stringify(S.settings.areas.map(a => [a.name, a.parentId || "", (a.tags || []).join("+")])));
+      ACT["new-area"](E({})); fill("name", "Fresh"); fill("oxtags", "x"); fill("w9dParent", "A1");
+      out.push(xoK.tr("save new area", () => ACT["form:pj-area"](form())) + " | " + JSON.stringify(S.settings.areas.map(a => [a.name, a.parentId || "", (a.tags || []).join("+")])));
+      out.push(xoK.tr("delete area, first click", () => ACT["pj-area-del"](E({ id: "A1" }))) + " | " + S.settings.areas.length);
+      out.push(xoK.tr("delete area, confirm", () => ACT["pj-area-del"](E({ id: "A1" }))) + " | " + JSON.stringify(S.settings.areas.map(a => [a.name, a.parentId || ""])));
+      out.push(xoK.tr("delete a missing area", () => ACT["pj-area-del"](E({ id: "nope" }))));
+      closeModal(); openDrawer(tk.id);
+      out.push(xoK.tr("task to project", () => ACT["d-to-project"]()) + " | expand " + (document.querySelector('#modalWrap input[name="expand"]') || {}).checked);
+      S.settings.toProjExpand = "off"; saveSettings(); out.push(xoK.tr("task to project, off", () => ACT["d-to-project"]()) + " | expand " + (document.querySelector('#modalWrap input[name="expand"]') || {}).checked);
+      closeModal(); closeDrawer();
+      // the project page
+      const pb = () => xoK.sig(BODY.project(routeMeta("project-" + pj.id)));
+      go("project-" + pj.id); out.push("project " + pb());
+      pj.cover = { kind: "color", v: "#336699" }; saveProject(pj); out.push("cover " + pb());
+      pj.noteList = true; saveProject(pj); out.push("note list " + pb()); pj.noteList = false; saveProject(pj);
+      pj.views = [{ id: "v1", kind: "calendar", name: "Cal" }]; pj.viewId = "v1"; saveProject(pj); out.push("calendar view " + pb());
+      pj.views[0].hideWeekends = true; saveProject(pj); out.push("calendar view, settings " + pb());
+      out.push("missing " + xoK.sig(BODY.project({ kind: "project", pid: "nope" })));
+      // saved filters
+      S.settings.filters = [{ id: "f1", name: "Two", query: "#a, #b" }, { id: "f2", name: "Avail", query: "#a", availability: "available" }, { id: "f3", name: "One", query: "#b" }]; saveSettings();
+      createTask({ title: "Tag a", status: "next", tags: ["a"] }); createTask({ title: "Tag b", status: "next", tags: ["b"] }); createTask({ title: "Later a", status: "next", tags: ["a"], defer: addDays(today(), 3) });
+      for (const f of ["f1", "f2", "f3"]) { go("filter-" + f); out.push("filter " + f + " " + xoK.sig(BODY.savedfilter(routeMeta("filter-" + f)))); }
+      return out.map(xoN);
+    }), ["new project => undef ; ops  ; toasts  ; hash #inbox ; modal 1eb0f3cb tpl-pick,w7u-gallery,pj-project,close-modal /30","new project (parent) => undef ; ops  ; toasts  ; hash #inbox ; modal a3c7159f tpl-pick,w7u-gallery,pj-project,close-modal /30","edit project => undef ; ops  ; toasts  ; hash #inbox ; modal 5392bc73 pj-project,close-modal /30","edit project from its page => undef ; ops  ; toasts  ; hash #project-<id1> ; modal 5392bc73 pj-project,close-modal /30","template pick => undef ; ops  ; toasts  ; hash #project-<id1> ; modal b93d1e52 w7u-gallery,nav,close-modal /0","template pick, task => undef ; ops  ; toasts  ; hash #project-<id1> ; modal dc5b5963 nav,close-modal /0","new area => undef ; ops  ; toasts  ; hash #project-<id1> ; modal b5e53ab1 pj-area,close-modal,edit-area,edit-area,edit-area /12","edit area => undef ; ops  ; toasts  ; hash #project-<id1> ; modal d74b6226 pj-area,pj-area-del,close-modal,edit-area,edit-area,edit-area /12","fields true,true,true","save area => undef ; ops settings:put ; toasts  ; hash #project-<id1> ; modal - | [[\"Home 2\",\"A3\",\"a+b\"],[\"Kids\",\"A1\",\"\"],[\"Work\",\"\",\"\"]]","save new area => undef ; ops settings:put ; toasts  ; hash #project-<id1> ; modal - | [[\"Home 2\",\"A3\",\"a+b\"],[\"Kids\",\"A1\",\"\"],[\"Work\",\"\",\"\"],[\"Fresh\",\"A1\",\"x\"]]","delete area, first click => undef ; ops  ; toasts  ; hash #project-<id1> ; modal 609e5431 pj-area,pj-area-del,close-modal,edit-area,edit-area,edit-area,edit-area /12 | 4","delete area, confirm => undef ; ops settings:put ; toasts Deleted area “Home 2”. Its projects are kept under No area. ; hash #project-<id1> ; modal - | [[\"Kids\",\"A3\"],[\"Work\",\"\"],[\"Fresh\",\"A3\"]]","delete a missing area => undef ; ops  ; toasts  ; hash #project-<id1> ; modal -","task to project => undef ; ops  ; toasts  ; hash #project-<id1> ; modal fa057ebe mg-toproj,w7u-tp-set,close-modal /2 | expand true","task to project, off => undef ; ops  ; toasts  ; hash #project-<id1> ; modal ccb0c610 mg-toproj,w7u-tp-set,close-modal /2 | expand false","project div.filters.listbar.vx-bar div.pv.pv-list #487ebead","cover div.w9u-pcover div.filters.listbar.vx-bar div.pv.pv-list #536db73a","note list div.w9u-pcover div.filters.listbar.vx-bar div.vx-notes #cc01e20e","calendar view div.w9u-pcover div.filters.listbar.vx-bar div.filters.afd-bar.afd-calset div.vx-pcal #b8896ede","calendar view, settings div.w9u-pcover div.filters.listbar.vx-bar div.pv.pv-calendar #633c11ba","missing  #811c9dc5","filter f1 div.pv.pv-list.tt-parts #16264e64","filter f2 div.pv.pv-list #232787c2","filter f3 div.pv.pv-list #bc06aa1e"], "project and area dialogs, task to project, project page, saved filters");
+  });
+
+  // XO-66 pages and the slip box: the page body (slip box, daily and template panels, references), More (PDF), the
+  // Trash's Pages tab, page links in task notes, Unsplash covers, the slip-box import (BibTeX), deleting a workspace
+  await T("XO-66", async (p, ok, same) => {
+    await PAUSE(p); await norm(p); await xoKit(p);
+    same(await p.ev(async () => {
+      const out = []; const E = xoK.el;
+      S.settings.zk = { on: true }; saveSettings();
+      out.push("bib import " + JSON.stringify(ZK.importFiles([{ name: "refs.bib", text: "@book{knuth84, title={Literate Programming}, author={Knuth, Donald}, year={1984}}" }, { name: "Note one.md", text: "# Note one\nbody [@knuth84]" }]).map(x => typeof x === "object" ? Object.keys(x).length : x)) + " " + JSON.stringify(window.W11S && W11S.lastBibImport || null));
+      const pg = AFP.create({ title: "Plain page", body: "Cites [@knuth84] here" });
+      const note = ZK.createNote({ title: "A note", body: "note body [@knuth84]", type: "permanent" });
+      const box = ZK.boxPage ? ZK.boxPage() : null;
+      const pages = [["plain", pg], ["note", note], ["box", box]].concat(AFP.list ? [] : []);
+      for (const [label, x] of pages) if (x) { go("page-" + x.id); out.push("page " + label + " " + xoK.sig(BODY["afp-page"]({ kind: "afp-page", pageId: x.id }))); }
+      if (window.W11N && W11N.openDaily) { try { W11N.openDaily(today()); const d = Object.values(S.pages || {}).find(x => x.daily); if (d) out.push("daily " + xoK.sig(BODY["afp-page"]({ kind: "afp-page", pageId: d.id }))); } catch (e) { out.push("daily threw " + e.message); } }
+      out.push(xoK.tr("more", () => ACT["afp-more"](E({ v: pg.id }), null, { v: pg.id })));
+      out.push(xoK.tr("more, missing", () => ACT["afp-more"](E({ v: "nope" }), null, { v: "nope" })));
+      closeModal();
+      // page links in task notes
+      const t = createTask({ title: "Linker", status: "next", notes: "see [[" }); openDrawer(t.id);
+      out.push(xoK.tr("link a page", () => ACT["lp-pick"](E({ k: "page", v: pg.id }))) + " | " + xoN(S.tasks[t.id].notes));
+      const t2 = createTask({ title: "Target task", status: "next" }); S.tasks[t.id].notes = "x [["; saveTask(S.tasks[t.id]);
+      out.push(xoK.tr("link a task", () => ACT["lp-pick"](E({ k: "task", v: t2.id }))) + " | " + xoN(S.tasks[t.id].notes));
+      closeDrawer();
+      // Unsplash: a page cover, else a list background
+      W7D.uns.results = [{ id: "ph1", url: "https://images.unsplash.com/photo-1", thumb: "https://images.unsplash.com/photo-1t", author: "Ann", authorUrl: "https://unsplash.com/@ann" }];
+      out.push(xoK.tr("cover from Unsplash", () => ACT["w7d-uns-use"](E({ v: "ph1", route: "afpcover-" + pg.id }))) + " | " + JSON.stringify(AFP.get(pg.id).cover));
+      out.push(xoK.tr("list background from Unsplash", () => ACT["w7d-uns-use"](E({ v: "ph1", route: "inbox" }))) + " | " + JSON.stringify((lpGet("uxThemes", null) || S.settings.uxThemes || {}).inbox || null));
+      out.push(xoK.tr("Unsplash, unknown photo", () => ACT["w7d-uns-use"](E({ v: "zz", route: "afpcover-" + pg.id }))));
+      // the Trash
+      const gone = AFP.create({ title: "Old page" }); AFP.trash(gone.id); trashTask(createTask({ title: "Old task", status: "next" }).id);
+      for (const tab of ["tasks", "pages"]) { S.ui.trashTab = tab; out.push("trash " + tab + " " + xoK.sig(BODY.trash(routeMeta("trash"))) + " tab after " + S.ui.trashTab); }
+      S.ui.trashTab = "tasks";
+      // the slip-box import
+      out.push(xoK.tr("import dialog", () => ACT["zk-import"]()) + " | " + [...document.querySelectorAll("#modalWrap input[type=file]")].map(i => i.accept).join(" / "));
+      const file = (n, t) => new File([t], n, { type: "text/plain" });
+      out.push(await xoK.atr("import a .bib", () => ACT["zk-import-files"]({ files: [file("more.bib", "@article{doe20, title={On Things}, author={Doe, J}, year={2020}}")], value: "x" })) + " | " + Object.keys(S.settings.w11sBib || {}).sort().join(","));
+      out.push(await xoK.atr("import .bib and .md", () => ACT["zk-import-files"]({ files: [file("b.bib", "@misc{x1, title={X}}"), file("Mixed.md", "# Mixed\ntext")], value: "x" })) + " | " + Object.keys(S.settings.w11sBib || {}).sort().join(",") + " | " + Object.values(S.pages || {}).filter(x => /Mixed/.test(AFP.titleOf(x))).length);
+      out.push(await xoK.atr("import .md only", () => ACT["zk-import-files"]({ files: [file("Solo.md", "# Solo\ntext")], value: "x" })) + " | " + Object.values(S.pages || {}).filter(x => /Solo/.test(AFP.titleOf(x))).length);
+      // deleting a workspace
+      S.settings.workspaces = [{ id: "w2", name: "Work" }]; saveSettings(); go("settings");
+      out.push(xoK.tr("delete workspace, first", () => ACT["ox-ws-del"](E({}), null, { v: "w2" })) + " | " + JSON.stringify(S.settings.workspaces.map(w => w.id)));
+      out.push(xoK.tr("delete workspace, confirm", () => ACT["ox-ws-del"](E({}), null, { v: "w2" })) + " | " + JSON.stringify(S.settings.workspaces.map(w => w.id)));
+      return out.map(xoN);
+    }), ["bib import [18] {\"found\":1,\"added\":1,\"updated\":0}","page plain article.afp-doc.afp-afe-doc #1070473a","page note article.afp-doc.afp-afe-doc #ee8d040c","page box article.afp-doc.afp-afe-doc #9049fe52","more => undef ; ops  ; toasts  ; hash #page-<id3> ; modal 2494af75 afp-turn,afp-move,afp-icon,afp-cover,afp-exp-md,w9p-pdf,afp-print,xo-open-page,afp-dup,afp-import,plr-pg-move,dxh-open,dxp-open,dxp-html-page,dxk-pagelink,dxa-mind,dxa-slides,dxa-slides-board,dxi-copymd,dxo-pg-coll,dxo-pg-folder,dxr-png,om-desc-tg,om-type-pick,om-tpl-use,om-home,om-widget-add,om-layout,om-related,afp-trash,close-modal /0","more, missing => undef ; ops  ; toasts  ; hash #page-<id3> ; modal 2494af75 afp-turn,afp-move,afp-icon,afp-cover,afp-exp-md,w9p-pdf,afp-print,xo-open-page,afp-dup,afp-import,plr-pg-move,dxh-open,dxp-open,dxp-html-page,dxk-pagelink,dxa-mind,dxa-slides,dxa-slides-board,dxi-copymd,dxo-pg-coll,dxo-pg-folder,dxr-png,om-desc-tg,om-type-pick,om-tpl-use,om-home,om-widget-add,om-layout,om-related,afp-trash,close-modal /0","link a page => undef ; ops tasks:Linker ; toasts  ; hash #page-<id3> ; modal - | see [[page:<id1>|Plain page]]","link a task => undef ; ops tasks:Linker ; toasts  ; hash #page-<id3> ; modal - | x [[task:<id5>|Target task]]","cover from Unsplash => undef ; ops pages:Plain page ; toasts  ; hash #page-<id3> ; modal - | {\"kind\":\"url\",\"v\":\"https://images.unsplash.com/photo-1\",\"y\":50,\"credit\":{\"author\":\"Ann\",\"authorUrl\":\"https://unsplash.com/@ann\",\"id\":\"ph1\"}}","list background from Unsplash => undef ; ops settings:put ; toasts  ; hash #page-<id3> ; modal - | null","Unsplash, unknown photo => undef ; ops  ; toasts  ; hash #page-<id3> ; modal -","trash tasks div.tabbar.trash-bar p.muted div.list #b53b150c tab after tasks","trash pages div.tabbar.trash-bar p.muted div.list.afp-trash #c23b7398 tab after pages","import dialog => undef ; ops  ; toasts  ; hash #page-<id3> ; modal 24ff8fc5 close-modal /0 | .md,.markdown,.txt,.zip,image/*,.pdf,.bib,.json / ","import a .bib => promise undef ; ops settings:put ; toasts Imported 1 reference. ; hash #page-<id3> ; modal - | doe20,knuth84","import .bib and .md => promise undef ; ops settings:put,pages:Mixed ; toasts Imported 1 reference./Imported 1 note. ; hash #zk ; modal - | doe20,knuth84,x1 | 1","import .md only => promise undef ; ops pages:Solo ; toasts Imported 1 note. ; hash #zk ; modal - | 1","delete workspace, first => undef ; ops  ; toasts  ; hash #settings ; modal - | [\"w2\"]","delete workspace, confirm => undef ; ops settings:put ; toasts Deleted the workspace. Its items moved to Personal. ; hash #settings ; modal - | [\"default\"]"], "pages, slip box, Trash, links, covers, import, workspaces");
+  });
+
+  // XO-67 habits, focus and time: habit sections and archived habits, the counter form, focus records, repeats by lunar
+  // month, the end-of-day save, reports and the work log, the forecast's due-soon group, row play, subtask estimates,
+  // completing a project with open tasks, boards and panel rules
+  await T("XO-67", async (p, ok, same) => {
+    await PAUSE(p); await norm(p); await xoKit(p);
+    same(await p.ev(() => {
+      const out = []; const E = xoK.el; const T0 = today();
+      S.settings.counters = [{ id: "c1", title: "Water", type: "click", section: "morning" }, { id: "c2", title: "Read", type: "click" }, { id: "c3", title: "Old", type: "click", archived: true }]; saveSettings();
+      go("habits"); out.push("habits " + xoK.sig(BODY.habits(routeMeta("habits"))) + " | " + S.settings.counters.map(c => c.id).join(","));
+      S.settings.counters.forEach(c => delete c.section); out.push("habits, no sections " + xoK.sig(BODY.habits(routeMeta("habits"))) + " | " + S.settings.counters.map(c => c.id).join(","));
+      S.settings.counters = S.settings.counters.filter(c => !c.archived); out.push("habits, none archived " + xoK.sig(BODY.habits(routeMeta("habits"))));
+      out.push(xoK.tr("new counter", () => ACT["sp-c-new"](E({}), null, {})));
+      const sec = document.querySelector('#modalWrap [name="ttSection"]'); if (sec) sec.value = sec.options[1] ? sec.options[1].value : "";
+      const fm = document.querySelector("#modalWrap form"); if (fm && fm.title) fm.title.value = "Stretch";
+      out.push(xoK.tr("save counter", () => ACT["form:sp-c-save"](fm)) + " | " + JSON.stringify(S.settings.counters.map(c => [c.title, c.section || ""])));
+      out.push(xoK.tr("edit counter", () => ACT["sp-c-edit"](E({ v: "c1" }), null, { v: "c1" })));
+      const fm2 = document.querySelector("#modalWrap form"); out.push(xoK.tr("save edit", () => ACT["form:sp-c-save"](fm2)) + " | " + JSON.stringify(S.settings.counters.map(c => [c.title, c.section || ""])));
+      go("tt-focus"); out.push("focus " + xoK.sig(BODY["tt-focus"](routeMeta("tt-focus"))));
+      const lt = createTask({ title: "Lunar", status: "next" });
+      out.push(xoK.tr("lunar repeat", () => ACT["tt-srep"](E({}, { value: "lunarM" }), null, { id: lt.id })) + " | " + (S.tasks[lt.id].due || "-") + " " + JSON.stringify(S.tasks[lt.id].ttRepeat || null));
+      out.push(xoK.tr("weekly repeat", () => ACT["tt-srep"](E({}, { value: "" }), null, { id: lt.id })) + " | " + (S.tasks[lt.id].due || "-"));
+      closeModal();
+      // reports
+      const dn = createTask({ title: "Done one", status: "next", timeSpent: { [T0]: 1800000 } }); completeTask(dn.id);
+      go("progress"); out.push("progress " + xoK.sig(BODY.progress(routeMeta("progress"))));
+      go("worklog"); out.push("worklog " + xoK.sig(BODY.worklog(routeMeta("worklog"))));
+      out.push(xoK.tr("end of day save", () => ACT["sp-fd-save"]()) + " | confetti " + document.querySelectorAll(".vx-confetti, [class*=confetti]").length);
+      S.settings.vxCelebrate = false; out.push(xoK.tr("end of day save, quiet", () => ACT["sp-fd-save"]()));
+      createTask({ title: "Due in two", status: "next", due: addDays(T0, 2) }); S.settings.badgeSoonDays = 3; saveSettings();
+      go("forecast"); out.push("forecast " + xoK.sig(BODY.forecast(routeMeta("forecast")))); S.ui.fcDay = addDays(T0, 1); out.push("forecast tomorrow " + xoK.sig(BODY.forecast(routeMeta("forecast")))); S.ui.fcDay = null;
+      // row play
+      const pt = createTask({ title: "Play me", status: "next" }); go("next"); render();
+      const row = () => document.querySelector(`#viewBody .row[data-id="${pt.id}"] [data-act="sp-play"]`) || E({});
+      const ev = { stopPropagation() {} };
+      out.push(xoK.tr("play, tracking", () => ACT["sp-play"](row(), ev, { id: pt.id, task: S.tasks[pt.id] })) + " | " + JSON.stringify(typeof SP !== "undefined" && SP.cur ? SP.cur() : null) + " " + S.ui.focusTask);
+      S.settings.rowPlay = "pomodoro"; saveSettings();
+      out.push(xoK.tr("play, pomodoro", () => ACT["sp-play"](row(), ev, { id: pt.id, task: S.tasks[pt.id] })) + " | " + S.ui.focusTask + " " + POMO.mode + " " + POMO.running);
+      out.push(xoK.tr("play, pomodoro again", () => ACT["sp-play"](row(), ev, { id: pt.id, task: S.tasks[pt.id] })) + " | " + POMO.running);
+      out.push(xoK.tr("play outside a row", () => ACT["sp-play"](E({}), ev, { id: pt.id, task: S.tasks[pt.id] })) + " | " + POMO.running);
+      S.settings.rowPlay = ""; saveSettings();
+      // subtask estimates
+      S.settings.spvEstSub = 15; S.settings.spvEstTask = 30; saveSettings();
+      const par = createTask({ title: "Parent", status: "next" }); const kf = document.createElement("form"); kf.dataset.id = par.id; kf.innerHTML = '<input name="title" value="Child ~5m">';
+      out.push(xoK.tr("subtask", () => ACT["form:kp-subtask"](kf)) + " | " + Object.values(S.tasks).filter(t => /Child/.test(t.title)).map(t => t.title + ":" + (t.estimate || 0)).join(","));
+      kf.innerHTML = '<input name="title" value="Child two">'; out.push(xoK.tr("subtask, no estimate", () => ACT["form:kp-subtask"](kf)) + " | " + Object.values(S.tasks).filter(t => /Child/.test(t.title)).map(t => t.title + ":" + (t.estimate || 0)).join(","));
+      // completing a project with open tasks
+      const cp = createProject({ name: "Wrap up" }); const keep = createProject({ name: "Keep" }); createTask({ title: "Open A", status: "next", projectId: cp.id }); createTask({ title: "Open B", status: "next", projectId: cp.id });
+      go("project-" + cp.id); S.ui.w5uPcOpen = "p:" + keep.id;
+      out.push(xoK.tr("complete project, move open tasks", () => ACT["pj-complete"](E({ id: cp.id }), null, { id: cp.id })) + " | " + Object.values(S.tasks).filter(t => /^Open/.test(t.title)).map(t => t.title + ">" + ((S.projects[t.projectId] || {}).name || t.status)).join(","));
+      closeModal(); go("inbox"); out.push(xoK.tr("complete project, off its page", () => ACT["pj-complete"](E({ id: keep.id }), null, { id: keep.id })));
+      closeModal();
+      // boards and panel rules
+      S.settings.boards = [{ id: "b1", title: "Board", panels: [{ id: "p1", title: "Short", estMax: 30 }, { id: "p2", title: "Overdue", dueRange: "overdue" }, { id: "p3", title: "All" }] }, { id: "b2", title: "Listy", layout: "list", panels: [{ id: "q1", title: "Backlog", backlog: "only" }] }]; saveSettings();
+      createTask({ title: "Quick", status: "next", estimate: 10 }); createTask({ title: "Late", status: "next", due: addDays(T0, -1), estimate: 60 }); const bl = createTask({ title: "Someday-ish", status: "next" }); bl.backlog = true; saveTask(bl);
+      go("boards"); out.push("boards " + xoK.sig(BODY.boards(routeMeta("boards"))));
+      for (const b of S.settings.boards) { go("board-" + b.id); const m = routeMeta("board-" + b.id) || { kind: "sp-board", board: b }; out.push("board " + b.id + " " + xoK.sig(BODY["sp-board"](m))); }
+      out.push("match " + Object.values(S.tasks).filter(t => !t.deletedAt).map(t => t.title + ":" + S.settings.boards[0].panels.map(pp => SP.matchPanel(t, pp) ? 1 : 0).join("")).join(","));
+      return out.map(xoN);
+    }), ["habits h3.tt-hsec div.sp-cards h3.tt-hsec div.sp-cards div.w5u-harch #aa05a961 | c1,c2,c3","habits, no sections div.sp-cards div.w5u-harch #c14557bb | c1,c2,c3","habits, none archived div.sp-cards #eca73e5f","new counter => undef ; ops  ; toasts  ; hash #habits ; modal 7cea60bf sp-c-save,close-modal /19","save counter => undef ; ops settings:put ; toasts  ; hash #habits ; modal - | [[\"Water\",\"\"],[\"Read\",\"\"],[\"Stretch\",\"afternoon\"]]","edit counter => undef ; ops  ; toasts  ; hash #habits ; modal f27656e2 sp-c-save,close-modal /19","save edit => undef ; ops settings:put ; toasts  ; hash #habits ; modal - | [[\"Water\",\"\"],[\"Read\",\"\"],[\"Stretch\",\"afternoon\"]]","focus div.filters.w5u-frec-bar div.filters div.tt-tiles div.empty #885deee","lunar repeat => undef ; ops tasks:Lunar ; toasts  ; hash #focus ; modal - | 2026-11-17 {\"kind\":\"lunarM\",\"stage\":0}","weekly repeat => undef ; ops tasks:Lunar ; toasts  ; hash #focus ; modal - | 2026-11-17","progress div.stats div.card div.card.pg-week div.card.vx-metrics #2fc80775","worklog div.empty #9a6b681a","end of day save => undef ; ops tasks:Done one,settings:put ; toasts  ; hash #focus ; modal - | confetti 1","end of day save, quiet => undef ; ops settings:put ; toasts  ; hash #focus ; modal -","forecast div.fc-strip-wrap h2.fc-h div.group div.group #3c2b63d6","forecast tomorrow div.fc-strip-wrap h2.fc-h div.empty #d1376387","play, tracking => undef ; ops tasks:Play me,settings:put ; toasts Tracking time on “Play me” ; hash #next ; modal - | null null","play, pomodoro => undef ; ops  ; toasts Focus session started: Play me ; hash #next ; modal - | <id8> work true","play, pomodoro again => undef ; ops tasks:Play me,settings:put,tasks:Play me,settings:put ; toasts  ; hash #next ; modal - | false","play outside a row => undef ; ops settings:put ; toasts Tracking time on “Play me” ; hash #next ; modal - | false","subtask => undef ; ops tasks:Child ~5m,tasks:Parent,tasks:Child ~5m ; toasts Subtask added ; hash #next ; modal - | Child ~5m:15","subtask, no estimate => undef ; ops tasks:Child two,tasks:Parent,tasks:Child two ; toasts Subtask added ; hash #next ; modal - | Child ~5m:15,Child two:15","complete project, move open tasks => undef ; ops tasks:Open A,tasks:Open B,projects:Wrap up ; toasts Completed project “Wrap up” ; hash #project-<id3> ; modal a87bd90f w5u-sum-undo,nav,close-modal /0 | Open A>Keep,Open B>Keep","complete project, off its page => undef ; ops  ; toasts  ; hash #inbox ; modal -","boards div.sp-cards div.hstack p.muted.vx-note #b43e9ef8","board b1 div.filters.vx-bar div.sp-board div.vx-rules-row #e475335c","board b2 div.filters.vx-bar div.vx-lrow div.vx-rules-row #f68bc93c","match Lunar:001,Done one:001,Due in two:001,Play me:001,Parent:001,Child ~5m:101,Child two:101,Open A:001,Open B:001,Quick:101,Late:011,Someday-ish:001"], "habits, focus, reports, forecast, row play, subtasks, project completion, boards");
+  });
+
+  // XO-68 lists and bulk actions: search filters cleared, Done ↔ Archived and new destinations, snapshots before bulk
+  // deletes, the CSV export, select mode, folds remembered, the contexts browser, Someday projects, Inbox snoozes and
+  // sections, the templates page, the task menu's target, voice comments
+  await T("XO-68", async (p, ok, same) => {
+    await PAUSE(p); await norm(p); await xoKit(p);
+    same(await p.ev(() => {
+      const out = []; const E = xoK.el; const T0 = today();
+      const snaps = () => (window.recoverySnapshots() || []).map(s => s.label).join("/");
+      const a = createTask({ title: "Alpha", status: "next", contexts: ["@home"] }), b = createTask({ title: "Beta", status: "done" }), c = createTask({ title: "Gamma", status: "next", contexts: ["@work"] });
+      completeTask(b.id); updateTask(b.id, { status: "archived" });
+      // search filters
+      Object.assign(filterState("search"), { status: ["next"], scope: "tasks", loc: "x", incDone: true, incArch: true });
+      const sc = document.createElement("div"); sc.dataset.fscope = "search"; const btn = document.createElement("button"); sc.appendChild(btn); document.body.appendChild(sc);
+      out.push(xoK.tr("clear search filters", () => ACT["f-clear"](btn)) + " | " + JSON.stringify(filterState("search")));
+      const nx = document.createElement("div"); nx.dataset.fscope = "next"; const b2 = document.createElement("button"); nx.appendChild(b2); document.body.appendChild(nx); filterState("next").tags = ["x"];
+      out.push(xoK.tr("clear next filters", () => ACT["f-clear"](b2)) + " | " + JSON.stringify(filterState("next").tags));
+      // bulk status / project
+      S.sel = new Set([b.id]); out.push(xoK.tr("archived back to done", () => ACT["bulk-status"](E({}, { value: "done" }))) + " | " + S.tasks[b.id].status + " " + S.sel.size);
+      S.sel = new Set([b.id]); out.push(xoK.tr("done to archived", () => ACT["bulk-status"](E({}, { value: "archived" }))) + " | " + S.tasks[b.id].status + " " + S.sel.size);
+      S.sel = new Set([a.id]); out.push(xoK.tr("plain status", () => ACT["bulk-status"](E({}, { value: "waiting" }))) + " | " + S.tasks[a.id].status);
+      const pj = createProject({ name: "Dest" }); S.sel = new Set([a.id, c.id]);
+      out.push(xoK.tr("bulk to project", () => ACT["bulk-project"](E({}, { value: pj.id }))) + " | " + [a, c].map(t => (S.projects[S.tasks[t.id].projectId] || {}).name).join(","));
+      S.sel = new Set([a.id]); const np = E({}, { value: "__newproj" }); out.push(xoK.tr("bulk to a new project", () => ACT["bulk-project"](np)) + " | " + np.value); closeModal();
+      // snapshots before bulk deletes
+      S.sel = new Set([a.id, c.id]); out.push(xoK.tr("bulk trash", () => ACT["bulk-trash"](E({}))) + " | " + snaps());
+      S.sel = new Set([createTask({ title: "Solo", status: "next" }).id]); out.push(xoK.tr("bulk trash one", () => ACT["bulk-trash"](E({}))) + " | " + snaps());
+      go("trash"); S.sel = new Set([a.id]); const pu = document.createElement("button");
+      out.push(xoK.tr("purge, first click", () => ACT["trash-bulk-purge"](pu)) + " | " + snaps());
+      out.push(xoK.tr("purge, confirm", () => ACT["trash-bulk-purge"](pu)) + " | " + snaps() + " | " + !!S.tasks[a.id]);
+      const em = document.createElement("button"); out.push(xoK.tr("empty, first", () => ACT["trash-empty"](em)) + " | " + snaps()); out.push(xoK.tr("empty, confirm", () => ACT["trash-empty"](em)) + " | " + snaps());
+      // export, select mode, open
+      go("next"); const d = createTask({ title: "Delta", status: "next" }), e2 = createTask({ title: "Eps", status: "next" }); render();
+      S.sel = new Set([d.id]); out.push(xoK.tr("export csv", () => ACT["bulk-export"]()));
+      S.ui.w9uSel = true; out.push(xoK.tr("clear selection", () => ACT["bulk-clear"]()) + " | " + S.ui.w9uSel + " " + S.sel.size);
+      out.push(xoK.tr("open", () => ACT.open(E({}), null, { id: d.id, task: S.tasks[d.id] })) + " | open " + S.openId + " sel " + S.sel.size); closeDrawer();
+      S.ui.w9uSel = true; out.push(xoK.tr("open in select mode", () => ACT.open(E({}), null, { id: e2.id, task: S.tasks[e2.id] })) + " | open " + S.openId + " sel " + [...S.sel].length); S.ui.w9uSel = false; S.sel.clear();
+      S.sel = new Set([d.id]); out.push(xoK.tr("open with a selection", () => ACT.open(E({}), null, { id: e2.id, task: S.tasks[e2.id] })) + " | open " + S.openId + " sel " + [...S.sel].length); S.sel.clear();
+      // folds
+      S.ui.expanded = { "p-x": false }; out.push(xoK.tr("fold", () => ACT.twist(E({ default: "open" }), { stopPropagation() {} }, { v: "grp-a" })) + " | " + JSON.stringify(S.ui.expanded) + " " + JSON.stringify(lpGet("expanded", null)));
+      // contexts, someday, inbox, templates
+      go("contexts"); out.push("contexts " + xoK.sig(BODY.contexts(routeMeta("contexts"))));
+      S.settings.somedaySections = [{ id: "sd1", title: "Ideas" }]; createProject({ name: "Dreams", status: "someday" }); saveSettings();
+      go("someday"); out.push("someday " + xoK.sig(BODY.someday(routeMeta("someday"))));
+      const i1 = createTask({ title: "Inbox one", status: "inbox" }); const i2 = createTask({ title: "Snoozed", status: "inbox" }); i2.snoozedUntil = addDays(T0, 3); saveTask(i2);
+      go("inbox"); out.push("inbox " + xoK.sig(BODY.inbox(routeMeta("inbox"))));
+      S.settings.inboxSections = [{ id: "is1", title: "Calls" }]; saveSettings(); const i3 = createTask({ title: "Call Bob", status: "inbox" }); i3.sectionId = "is1"; saveTask(i3);
+      out.push("inbox sections " + xoK.sig(BODY.inbox(routeMeta("inbox"))));
+      go("templates"); out.push("templates " + xoK.sig(BODY.templates(routeMeta("templates"))));
+      // the task menu's target
+      go("next"); render();
+      out.push(xoK.tr("menu", () => Interact.openMenu(d.id, 40, 40)) + " | " + S.ui.cmTarget + " " + (document.querySelector("#ctxMenu") ? xoK.H(document.querySelector("#ctxMenu").innerHTML) : "-"));
+      Interact.closeMenu();
+      // voice comments
+      const vt = createTask({ title: "Voice", status: "next", comments: [{ id: "cm1", text: "hi", voice: "att1" }, { id: "cm2", text: "plain" }], attachments: [{ id: "att1", name: "v.webm" }, { id: "att2", name: "x" }] }); openDrawer(vt.id);
+      out.push(xoK.tr("delete voice comment", () => ACT["cmt-del"](E({}), null, { v: "cm1" })) + " | " + JSON.stringify([(S.tasks[vt.id].comments || []).map(x => x.id), (S.tasks[vt.id].attachments || []).map(x => x.id)]));
+      out.push(xoK.tr("delete plain comment", () => ACT["cmt-del"](E({}), null, { v: "cm2" })) + " | " + JSON.stringify([(S.tasks[vt.id].comments || []).map(x => x.id), (S.tasks[vt.id].attachments || []).map(x => x.id)]));
+      closeDrawer(); sc.remove(); nx.remove();
+      return out.map(xoN);
+    }), ["clear search filters => undef ; ops  ; toasts  ; hash #inbox ; modal - | {\"ctx\":[],\"ctxMode\":\"any\",\"noContext\":false,\"tags\":[],\"project\":\"\",\"area\":\"\",\"due\":\"\",\"q\":\"\",\"status\":[],\"scope\":\"all\",\"loc\":\"\",\"incDone\":false,\"incArch\":false,\"energy\":null,\"time\":null,\"prio\":[]}","clear next filters => undef ; ops  ; toasts  ; hash #inbox ; modal - | []","archived back to done => undef ; ops tasks:Beta ; toasts Moved 1 back to Done ; hash #inbox ; modal - | done 0","done to archived => undef ; ops tasks:Beta ; toasts Moved 1 to Archived ; hash #inbox ; modal - | archived 0","plain status => undef ; ops tasks:Alpha ; toasts Moved 1 to Waiting for ; hash #inbox ; modal - | waiting","bulk to project => undef ; ops tasks:Alpha,tasks:Gamma ; toasts Moved ; hash #inbox ; modal - | Dest,Dest","bulk to a new project => undef ; ops  ; toasts  ; hash #inbox ; modal 9fe9a52e mg-bulknew,close-modal /1 | ","bulk trash => undef ; ops tasks:Alpha,tasks:Gamma ; toasts Moved 2 to Trash ; hash #inbox ; modal - | Before deleting 2 tasks","bulk trash one => undef ; ops tasks:Solo ; toasts Moved 1 to Trash ; hash #inbox ; modal - | Before deleting 2 tasks","purge, first click => undef ; ops  ; toasts  ; hash #trash ; modal - | Before deleting 2 tasks","purge, confirm => undef ; ops tasks:Alpha ; toasts Deleted 1 item for good ; hash #trash ; modal - | Before deleting 2 tasks/Before permanent delete | false","empty, first => undef ; ops  ; toasts  ; hash #trash ; modal - | Before deleting 2 tasks/Before permanent delete","empty, confirm => undef ; ops tasks:Gamma,tasks:Solo ; toasts Trash emptied ; hash #trash ; modal - | Before deleting 2 tasks/Before permanent delete","export csv => undef ; ops  ; toasts Saved 1 task to trellis-2026-11-17.csv ; hash #next ; modal -","clear selection => undef ; ops  ; toasts  ; hash #next ; modal - | false 0","open => undef ; ops  ; toasts  ; hash #next ; modal - | open <id4> sel 0","open in select mode => undef ; ops  ; toasts  ; hash #next ; modal - | open null sel 1","open with a selection => undef ; ops  ; toasts  ; hash #next ; modal - | open null sel 2","fold => undef ; ops  ; toasts  ; hash #next ; modal - | {\"p-x\":false,\"grp-a\":false} {\"grp-a\":false}","contexts div.card.mg-cb h3.fl-h form.fl-inline div.fl-tree h3.fl-h form.fl-inline div.fl-tree #c6b1dc72","someday div.group div.group div.group.mg-sdproj form.inline-add #3ab41103","inbox div.list div.group div.ox-isec-bar #75bc5189","inbox sections div.list div.group div.group.ox-isec div.ox-isec-bar #b19b1ce3","templates div.empty section.w7u-gal.w10a-gal #aa38b247","menu => undef ; ops  ; toasts  ; hash #next ; modal - | <id4> 12bcaf0e","delete voice comment => undef ; ops tasks:Voice ; toasts  ; hash #next ; modal - | [[\"cm2\"],[\"att2\"]]","delete plain comment => undef ; ops tasks:Voice ; toasts  ; hash #next ; modal - | [[],[\"att2\"]]"], "search filters, bulk actions, snapshots, export, select mode, folds, list pages, task menu, comments");
+  });
+
   await browser.close();
   if (fails.length) { console.log(`\nextension-order smoke: ${fails.length} failed\n  ` + fails.join("\n  ")); process.exit(1); }
   console.log(`extension-order smoke: ${n} checks passed`);
