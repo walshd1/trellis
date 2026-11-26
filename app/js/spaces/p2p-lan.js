@@ -303,7 +303,8 @@ const TrellisP2PLan = (() => {
           x.save({ lan: true }); K = null; await tp.retag(await tagFor(tp.inst));
           await sleep(200); await dialKid(hit.handle, d.kid);
           schedule();
-        } finally { st.joining = false; x.emit(); }
+        } catch (e) { if (!x.group()) await stop(); throw e; } // (not paired: nothing keeps listening)
+        finally { st.joining = false; x.emit(); }
       },
       tick, stop, start,
       test: { st, transport: () => tp, LIM },

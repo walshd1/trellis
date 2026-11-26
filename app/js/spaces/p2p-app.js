@@ -180,6 +180,7 @@ const TrellisP2PApp = (() => {
         onRoster: async added => { for (const rid of added) { const op = roster.ops().find(o => o.id === rid); if (op) await db.put("roster", rid, op); } await pruneRoster(); await takeKeys(); setTimeout(afterRoster, 0); },
       });
       syncRegisterChannel("p2p", { cursor: () => G.ps.cursor(), markFull: keys => G.ps.markFull(keys), enabled: () => !!G, run: async () => { await G.ps.produce(); nudgeAll(); return status(); } });
+      if (app.lan) app.lan.resume(); // step P7a: the local network, when its switch is on (a group created or joined now, or at start)
       return G;
     }
     /** After a roster change: sessions with keys that are no longer active close; the others carry the change on. */
@@ -449,7 +450,7 @@ const TrellisP2PApp = (() => {
     // step P7a (js/spaces/p2p-lan.js): the local network, in the desktop app (device meta p2p.lan)
     app.lan = typeof TrellisP2PLan === "object" ? TrellisP2PLan.attach(app, { group: () => G, identity, conf, save: saveConf, emit, startOn, pairOn, joinOn, requireAdmin,
       peers: () => new Set([...conns.values()].map(peerOf).filter(Boolean)) }) : null;
-    app.ready = openGroup().then(() => { if (app.lan) app.lan.resume(); return app; }, e => { lastErr = (e && e.code) || "error"; return app; });
+    app.ready = openGroup().then(() => app, e => { lastErr = (e && e.code) || "error"; return app; });
     api.current = app;
     return app;
   }
