@@ -1,21 +1,7 @@
 /* Trellis Zettelkasten mode (prefix zk). Tests: test/zettel.smoke.js (ZK-xx).
  * The established slip-box method (Luhmann; Ahrens, "How to Take Smart Notes"), with Obsidian, Zettlr and The Archive as
  * reference behaviour from their public documentation only. Nothing is copied from any of them.
- *
- * Data: slip-box notes are ordinary document pages (S.pages, pages.js + js/notes/pages-store.js) carrying a `zk`
- * sub-object, so storage, sync (block-level merge), trash, backups and workspaces work exactly as for pages:
- *   page.zk = {id: "202611171000" | "1a2" (unique note ID), type: "fleeting"|"literature"|"permanent"|"structure",
- *              src?: {author, title, year, url, page} (literature notes), up?: note ID it continues or branches from,
- *              rel?: "seq"|"branch", tags?: string[] (front-matter tags; #tags in the body count too),
- *              aliases?: string[] (front-matter aliases; [[Alias]] resolves after IDs and titles),
- *              seen?: epoch ms (last opened, for "Oldest unrevisited"), processed?: epoch ms (left the inbox),
- *              mergedInto?: note ID (a note merged into another and moved to the Trash)}
- *   page.zk = {box: true}                the per-workspace "Slip box" container page new notes are filed under
- *   task.zkNote = page id                a task made from a line of a note (its notes link back with [[page:<id>|Title]])
- *   settings.zk = {on: bool, ws: {[workspaceId]: bool}, idStyle: "time"|"luhmann", wordLimit: number}   (synced, SYNC_KEYS)
- * Links in a note body: [[ID]], [[ID Title]] (resolved by ID, so they survive renames), [[Title]] (Obsidian style, by title)
- * and the pages' own [[page:<id>|Title]] tokens; [[…#Heading]], [[…#^block]] and ![[…]] embeds are rendered by js/notes/wikilinks.js. Renaming a note in its title field rewrites [[Old title]] links in every page
- * (renameLinks, with an Undo toast). */
+ * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, notes chapter, "Module notes kept out of start-up files". */
 "use strict";
 const ZettelCore = (() => {
   const pad = n => String(n).padStart(2, "0");

@@ -1,44 +1,6 @@
 /* Trellis — AppFlowy-style block editor for notes (wave 8, package A).
    Behaviour modelled on AppFlowy's public documentation and release notes only (AppFlowy is AGPL-3.0: no code copied).
-
-   One editor engine serves the task drawer's "Rich text" notes (#ux-rich, built by js/tasks/rich-text-editor.js) and any other host
-   through AFE.mount(el, {value, onChange, readOnly}) → {getValue, setValue, focus, destroy} (document pages, pages.js).
-
-   STORAGE FORMAT — notes stay plain Markdown (that is what syncs). Trellis extensions, all readable as Markdown/HTML:
-     # / ## / ### … ######                headings H1–H6        ---  (* * * = dots)      divider
-     - item / 1. item / - [ ] / - [x]     lists, nested by 2–3 spaces of indent (Tab / Shift+Tab)
-     > text                               quote
-     > [!NOTE] 💡  (TIP, IMPORTANT, WARNING, CAUTION)   callout: GitHub alert syntax; optional emoji after the marker
-     <details open>\n<summary>Title</summary>\n\nbody\n\n</details>        toggle list (body is Markdown)
-     <summary><h2>Title</h2></summary>    toggle heading (h1–h3)
-     ```lang … ```                        code block with language; ```mermaid renders a diagram
-     $$ … $$  (own lines) / $x^2$ inline  math (KaTeX from cdnjs; built-in MathML fallback)
-     **b** *i* ~~s~~ `code` <u>u</u> ==highlight==   inline marks
-     <span class="afe-c-red">…</span> / <mark class="afe-bg-blue">…</mark>     text / background colour (names in COLORS)
-     ![caption|50%|center](src)           image block: caption, width (px or %), align (left|center|right) — Obsidian-style alt
-     ::: gallery … :::                    photo gallery (one image per line)
-     :::: columns / ::: column … ::: / :::: columns block (2–4 columns; remark-directive style fences)
-     [name](src "file"|"video"|"audio"|"pdf"|"card")   file / media / PDF block and link preview card (own line)
-     [label](url "mention")               link shown as a mention chip
-     @date(2026-11-18) / @remind(2026-11-18 09:00)      inline date chip; @remind also wrote a real Trellis reminder
-     text ^ab12cd                         block id (for "Copy link to block"), Obsidian-style
-     U+200F / U+200E at the start of a paragraph        right-to-left / left-to-right paragraph (default: automatic)
-     text <!-- align:center -->           paragraph / heading alignment (left|center|right; before any ^id), HTML comment
-                                          so other Markdown tools hide it (wave 11, FULL-APPFLOWY 170; default: start)
-     <!-- trellis:table widths=160,0,90 -->            line right before a pipe table: column widths in px, 0 = automatic
-                                          (wave 9, js/notes/editor-tables.js; other Markdown tools hide the comment)
-     | - [ ] a<br>- [x] b | - c<br>1. d | cell lines split by <br>: "- " bullet, "- [ ] "/"- [x] " to-do, "1. " numbered
-
-   REGISTRIES for other modules (docs wave, js/docs-*.js):
-     AFE.registerBlock({id, line?: RegExp, fence?: "lang", render(md, mode, match) → inner HTML})   a whole-line or whole-fence
-                                          block shown as a non-editable box (the editor keeps its Markdown in data-md)
-     AFE.registerPreview(lang, render(el, code, mode))   a rendered preview under a ```lang code block (like Mermaid)
-     AFE.registerKey(fn(st, e) → true when handled)      editor key handling before the built-in shortcuts
-     AFE.registerBlockLink(fn(st, blockId) → url | "")   the address "Copy link to block" copies
-     AFE.registerBlockMenu(fn(st, blockEl) → [{icon, label, run(st, blockEl)}])   extra block-menu items
-     AFE.registerLive({change(st), keep(node)}) / AFE.liveApplied(st)   live co-editing (step S7, js/spaces/live-edit.js): told of
-                                          every content change; a top-level block it keeps is left in place by AFE.patch
-*/
+   Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, notes chapter, "Module notes kept out of start-up files". */
 (function () {
   "use strict";
   if (typeof window === "undefined" || typeof document === "undefined") return;

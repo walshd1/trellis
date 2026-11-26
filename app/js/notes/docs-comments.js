@@ -1,22 +1,6 @@
 /* Comments on page text (prefix dxc; FULL-AFFINE 150, 151). Clean-room from the auditor's spec: select text → Comment; threads
  * with replies, edit, delete, resolve / reopen; a comment panel; commented text highlighted; anchors that survive edits.
- *
- * Data: `page.comments` = [{id, bid, start, end, quote, text, at, by, dev, editedAt?, resolved?, resolvedAt?, parent?, mentions?}]
- *   (root comments carry the anchor; replies carry `parent`). An "id" array merged per item (lib/crdt-fields.js), so comments
- *   added, edited or resolved on two devices at once all survive.
- * Anchor: the block's id (`bid`: the editor's ` ^id` block id, added to the paragraph / heading / list item when it has none)
- *   plus the character offsets of the selection in that block's text and the quoted text. Resolution: the occurrence of the
- *   quote in that block nearest the stored offset; else the first occurrence anywhere on the page; else the thread is shown as
- *   "detached" (its text was changed or removed). Highlights use the CSS Custom Highlight API (no change to the text or DOM).
- * Mentions: "@Name" of a person in Settings → People (or settings.myName). Every new comment, local or arriving by sync,
- *   dispatches document event "trellis:notify" with detail {kind: "comment"|"mention", source: "page-comment", pageId,
- *   commentId, threadId, text, people, by, at, local} — the hook a notifications inbox consumes (CONTRACT.md "Docs and sharing
- *   wave"). A mention of settings.myName that arrives from another device also raises a system notification once (seen ids in
- *   localStorage "dxc-seen-v1").
- * UI: a floating "Comment" button under a text selection in a page (also Ctrl+Alt+M), a "Comments" button in the page tools,
- *   the panel (right side; bottom sheet on phones) with Open / Resolved, reply, edit, delete (second click), resolve / reopen.
- * API: DXC = {list(pid), add(pid, anchor, text), reply(pid, parent, text), edit(pid, id, text), remove(pid, id),
- *   resolve(pid, id, on), resolveAnchor(pid, c), openPanel(pid, id?), refresh(), test}. Tests: test/docs-comments.smoke.js. */
+ * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, notes chapter, "Module notes kept out of start-up files". */
 "use strict";
 const DocsComments = (() => {
   if (!globalThis.document) return {};

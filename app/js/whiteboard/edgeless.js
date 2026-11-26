@@ -2,28 +2,7 @@
  * test/edgeless.smoke.js (EDG-xx), test/edgeless-model.test.js, test/edgeless-geom.test.js.
  * Clean-room: AFFiNE's edgeless mode was studied for its behaviour only (public docs, UI strings, the auditor's specs in
  * docs/benchmarks/FULL-AFFINE.md); none of its code (blocksuite, the editor) is used.
- *
- * Data: page.mode = "edgeless" and page.edgeless = [element] (lib/edgeless-model.js; an id array of lib/crdt-fields.js, so
- * every element syncs and merges on its own). The board edits deep copies of the page's valid elements (st.els) and writes
- * them back in one Store write per gesture (commit): elements it did not change keep their stored object and position in
- * the array, invalid or unknown ones are kept untouched (never drawn, never dropped), and every commit is one undo step
- * (the diff against the last committed copies).
- *
- * Rendering: SVG. A board is mostly vector shapes and text that must stay crisp at every zoom and export losslessly, and
- * SVG gives both (export = the same markup with colours resolved). Pan and zoom change one transform on the world group
- * (no re-render); a re-render rebuilds only elements whose markup changed (string compare per element), so a
- * 1,000-element board pans at the compositor's speed (perf: EDG-PERF in test/edgeless.smoke.js). Hit testing runs in
- * JavaScript on the model (lib/edgeless-geom.js), not on SVG nodes, so mouse, pen and touch behave the same.
- * Notes and linked-doc cards live in an HTML layer above the SVG with the same transform (the block editor is HTML).
- *
- * Extension (the later js/edgeless-*.js files): Edgeless._ = R, the internal API —
- *   R.types[type] = {label, render(el, g, ctx) → SVG markup, html?(el, g) → HTML layer markup, hit?(el, g, x, y, tol),
- *     edit?: {field, multi}, move?(el, dx, dy), scale?(el, box, old), selectable?(el)}
- *   R.tools[name] = {key, icon, label, cursor, down(p, ev), move(p, ev), up(p, ev), sub?() → HTML}
- *   R.hooks: resolve(geo), normalize(), drawUI() → markup, inspector(sel) → HTML, topbar() → HTML, keys(ev, k) → bool,
- *     menu(sel) → [[label, act]], select(), afterDraw(), mounted(), dblclick(id, p) → bool, paste(data) → bool
- *   R.draw(), R.drawSoon(), R.commit(label), R.sel(), R.select(ids), R.add(els), R.remove(ids), R.newId(), R.topZ(),
- *   R.geo(id), R.box(id), R.toWorld(ev), R.colour(v, role), R.textSvg(…), R.startEdit(id), R.page(), R.ro() */
+ * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, whiteboard chapter, "Module notes kept out of start-up files". */
 "use strict";
 const Edgeless = (() => {
   const M = TrellisEdgeless, G = TrellisEdgelessGeom;

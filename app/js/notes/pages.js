@@ -1,23 +1,6 @@
 /* AppFlowy parity, package B (prefix afp): document pages and the page tree. Tests: test/appflowy-pages.smoke.js (AFP-xx ids
  * cited in docs/benchmarks/FULL-APPFLOWY.md). AppFlowy is AGPL-3.0: behaviour only, nothing copied.
- *
- * Data (wave 9, js/notes/pages-store.js): `S.pages` = {[id]: Page}, a record collection like tasks and projects: its own storage
- * (localStorage blob / IndexedDB store / claude.ai db collection), sync snapshots (`snapshot.pages`, merged block by block,
- * purged pages travel as record tombstones), the sync server, and workspace hiding (js/projects/workspaces.js). The wave-8 settings map
- * `settings.pages` is migrated into it once (W9P.migrate) and stays an empty legacy sync key. Page:
- *   {id, title, body (Markdown + Trellis tokens), parentId|null, order, icon ("" | emoji | "img:<data URL>"),
- *    cover: null | {kind: "color"|"gradient"|"img"|"url", v, y (0..100 vertical position), credit?},
- *    full: bool (full width), locked: bool (read-only), favorite: bool, workspaceId? (absent = default workspace),
- *    createdAt, updatedAt, deletedAt|null, trashedWith? (id of the page whose deletion took this one along)}
- * Body tokens (each keeps the body readable as plain Markdown):
- *   [[page:<id>|Title]]                 inline: a page mention; alone on a line: a "link to page" card
- *   [[view:project:<id>:<viewId>]]      a linked view of a project (any of its views, or "cal" = month calendar)
- *   [[view:filter:<id>:<viewId>]]       a linked view of a saved filter
- *   [[toc]]                             an outline (table of contents) of the page's headings
- * Task fields: `pageFav: true` = the task is a favourite full page (sidebar). Routes: page-<id>, taskpage-<taskId>.
- * Per device (localStorage): "afp-recent-v1" (Recent section).
- * The body editor is builder A's AFE.mount (editor.js) when present, else a small rich editor on js/tasks/rich-text-editor.js's
- * Markdown converters (UX.mdToHtml / UX.htmlToMd), else a Markdown textarea. */
+ * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, notes chapter, "Module notes kept out of start-up files". */
 "use strict";
 const AppflowyPages = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return {};

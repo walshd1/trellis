@@ -1,25 +1,6 @@
 /* Trellis i18n extras (languages.js): interface languages, right-to-left layout, locale-aware dates and numbers,
  * first day of the week from the language, and a time-zone setting.
- *
- *  - Languages: English (built into i18n.js) plus Spanish, German, French, Portuguese (Brazil), Arabic (RTL), Italian,
- *    Dutch, Polish, Japanese, Simplified Chinese, Korean, Russian, Turkish, Persian (RTL), Traditional Chinese (zh-Hant;
- *    zh-TW/zh-HK/zh-MO browsers pick it), Hindi, Vietnamese, Ukrainian, Czech, Swedish, Danish, Hungarian, Indonesian,
- *    Thai, Greek, Romanian, Hebrew (RTL; iw browsers pick it), Bulgarian and Finnish (30 in all). Native names
- *    live in LANGS. The catalogues live in app/locales/<code>.json and load on first use (see ensure()): fetched by the
- *    builds and the artifact, or read from the generated app/locales/<code>.js (`node scripts/i18n-embed.js`) where the page
- *    cannot fetch its own files (file://). Only English is part of the page (i18n.js). test/i18n-extra.test.js checks the
- *    .js copies match and that every locale has every EN key with the same {placeholders}. Missing keys fall back to English.
- *  - Settings → Appearance: Language (Automatic = the browser's language) switches live, without a reload; <html lang dir>
- *    follow it. Settings → Appearance → Language and region: Time zone (default = this device) and First day of the week
- *    (Automatic = from the language, or Monday/Sunday/Saturday).
- *  - Dates and numbers: toLocaleDateString/TimeString/String calls that do not name a locale use the chosen language's
- *    locale (with Automatic they keep the browser's).
- *  - Quick add: QuickAdd.parse / parseBatch / parseDate get the UI language (opts.lang), so js/core/parse.js also reads that
- *    language's date words (morgen, mañana, demain, amanhã, غدا, weekday names, "in 3 days"…). English always works.
- *  - Time zone: tzWallNow() gives the wall-clock time in the chosen zone; core.js wallNow() (today(), nowStr(), ctx())
- *    and reminders.js use it, so Today, overdue, quick-add dates and reminders follow that zone. See CONTRACT.md.
- * Strings: IX("ix.*") keys in the ix block of i18n.js and locales/en.json.
- */
+ * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, i18n chapter, "Module notes kept out of start-up files". */
 "use strict";
 const I18nX = (() => {
   const IX = (k, fb, v) => { let r = null; try { if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) { /* missing catalogue */ } return r && r !== k ? r : String(fb == null ? k : fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };

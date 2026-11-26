@@ -1,31 +1,6 @@
 /* Taskwarrior gap wave A (docs/benchmarks/FULL-TASKWARRIOR.md, "Round-1 fixes"; prefix twa).
  * Taskwarrior is MIT-licensed; this is written from its documented behaviour (task(1), taskrc(5)), no code copied.
- *
- * Pure part (global TWA, also module.exports for Node tests):
- *   readExport(text) → [record] | {error}: a `task export` JSON array, a single object, or one JSON object per line.
- *   parseDate(s) → ms | null: compact 20261118T170000Z (UTC) and ISO-8601 with Z / an offset.
- *   recurRule(s) → Recurrence Rule | null: daily, weekdays, weekly, biweekly, fortnight, monthly, quarterly, semiannual,
- *     annual / yearly, biannual / biyearly (every two years, as Taskwarrior documents it), hourly, and Nd / Nwks / Nmo /
- *     Nqtrs / Nyrs / Nh forms.
- *   toPlan(text | records, opts) → an import plan in the js/io/import-ui.js shape (preview → apply → undo) or {error}:
- *     uuid → ext {system: "taskwarrior", id} (re-import updates by uuid) · description → title · project a.b.c → nested
- *     projects · tags → tags · priority H/M/L → 3/2/1 · due → due · scheduled → planned · wait → start (wait in 9999 →
- *     Someday) · until → expires · entry / modified / end → createdAt / updatedAt / completedAt · status pending → next,
- *     completed → done, deleted → Trash, waiting → next with its start date, recurring → one repeating task ·
- *     depends → "Blocked by" relations (after every task exists) · annotations → comments with their times ·
- *     recur / until / mask / imask / parent → ONE task per series: the pending child with the lowest imask carries the
- *     template's rule (until ends the series); the template and the other children are not imported as tasks ·
- *     UDAs (any other key) → properties of the task's project, type inferred (number, date, select of the values seen,
- *     text); loose tasks keep them only in ext.raw · every original record is kept in ext.raw ({task, template, history};
- *     capped at 32 KB of JSON per task, past which only the standard fields, or the uuid alone, are kept: truncated: true),
- *     so nothing below the cap is lost and an export writes the unknown keys back. urgency and id are computed and dropped.
- *   toExport(tasks, projects) → [record]: Taskwarrior 3 JSON (round trip of an imported file keeps uuids, raw keys, the
- *     template and generated children; native tasks get stable uuids derived from their ids).
- *   parseIds(spec) → [n] | null: short working-set numbers "#12", "12-15", "12,14" (at most 500).
- * Browser part: Filter.setTasks (blocked / active / short-id lookups for filters), the Blocked view and "Now available"
- * toast, Settings → Data → Taskwarrior (import, export, options), comment lines under titles, the expiry date (drawer field,
- * hourly sweep to Trash or Archive with Undo, row chip), N occurrences ahead for repeating tasks, short working-set ids
- * (numbered per view, renumbered when the view opens; Quick Open "#12" opens, "12-15" selects). */
+ * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, taskwarrior chapter, "Module notes kept out of start-up files". */
 "use strict";
 const TWA = (() => {
   const pad = (n, w = 2) => String(n).padStart(w, "0");

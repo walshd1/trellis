@@ -1,28 +1,6 @@
 /* Taskwarrior round-2 follow-up (docs/benchmarks/FULL-TASKWARRIOR.md "Round-2 fixes"; prefix tw2, strings tw2.*).
  * Clean-room from task(1), taskrc(5) and Timewarrior's documented behaviour; no Taskwarrior code was read or copied.
- *   - Virtual-tag names are not tags (row 68, bug 10): quick add warns and leaves +OVERDUE out (js/core/parse.js); the tag
- *     editors call TW2.refuseTag, which says why.
- *   - Colour rules follow the theme (bug 7): the row tints are recomputed (TWK.apply) as soon as the app theme
- *     (html[data-theme]) or the system colour scheme changes, without waiting for a render.
- *   - Several timers (rows 9, 134, 200, 201): next to the main timer (S.settings.tracking, js/tasks/time-tracking.js) any number of
- *     extra timers run in S.settings.twTimers = [{id, taskId | null, since, note, tags}]: "Track alongside" on a task, or
- *     a timer without a task. Stopping one adds its time to the task's days (task.tsd, as the main timer does) and an
- *     interval {s, e} to task.intervals (newest last, at most 100); a timer without a task goes to S.settings.twTimeLog
- *     (at most 300). Every start / stop of the main timer also leaves an interval on its task. +ACTIVE, the urgency term
- *     and the "being timed" colour rule count every running timer. The Active timers page lists them, with today's
- *     intervals; the task drawer lists the task's intervals.
- *   - limit:N / limit:page (row 53): the search list and saved filters show the first N rows (after sorting) with
- *     "Show more" (js/core/parse.js Filter.limitOf takes the term out of the filter).
- *   - +TEMPLATE / +INSTANCE / +ORPHAN (rows 65, 67): js/core/parse.js; ORPHAN asks TW2.filterCtx().isOrphan here.
- *   - Statistics and Properties report pages (rows 144, 145): timers-and-stats-ui.js, loaded on first use.
- *   - Per-report context opt-out (row 151): a saved filter with ignoreContext shows every task while a filter context
- *     (contexts.js) is active; the toggle sits in the saved filter's header.
- *   - Bulk confirmation (row 106): Settings → Taskwarrior → "Ask before changing more than N tasks at once"
- *     (S.settings.twBulkConfirm = N, off by default; Taskwarrior's rc.bulk is 3). Bulk status, project, tag, context,
- *     date, priority and other bulk-bar changes and Done ask first; Undo stays.
- * API: TW2 = {refuseTag(name), timers(), startTimer(taskId | null, o), stopTimer(id), isActive(taskId), filterCtx(),
- *   isOrphan(task), intervalsOf(task), confirmBulk(n, run) (round 3: the one bulk gate), needsConfirm(n), limitRows(), load()}. Tests: test/taskwarrior-r2.smoke.js
- *   TW2S-xx, test/taskwarrior-r2.test.js TW2-xx. */
+ * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, taskwarrior chapter, "Module notes kept out of start-up files". */
 "use strict";
 globalThis.TW2 = (() => {
   if (!globalThis.document) return {};

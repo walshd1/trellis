@@ -2008,6 +2008,34 @@ redraw when it arrives). API: `W13B = {delProject(pid), settingsHTML(), colsHTML
   estimate control (presets 5–240 min, Custom…, Clear) writes `estimate` on every selected task in one change set.
 Tests: test/w13-org.smoke.js (W13B-xx).
 
+*Module notes kept out of start-up files (the start-up trim):*
+
+##### `app/js/projects/database.js`
+
+Moved here by the start-up trim (start-up weight), unchanged.
+
+```
+/* AppFlowy-style database features for projects (package C of docs/benchmarks/FULL-APPFLOWY.md; prefix afd).
+ * AppFlowy is AGPL-3.0: behaviour from its public documentation and product knowledge only, no code copied.
+ *
+ * Data model (synced and merged like any other record field: whole-record newest-wins, see js/sync/sync.js):
+ *   project.fields = [{id, name, type, icon, options:[{id, name, color}], format:{style, currency, decimals, time},
+ *                      relation:{projectId}, rollup:{rel, target, targetName, fn}}]
+ *   task.cf = {fieldId: value}            value shapes per type are documented on each PROP_TYPES entry below.
+ *   view (project.views[] / filter.views[]): cols[] (built-in keys and "cf:<fieldId>"), colW{key: px}, calcs{key: fn},
+ *     groupBy (column key), cardProps[], cardCover ("" | "att" | "cf:<id>"), dateProp, hideWeekends, chart{type, by, metric},
+ *     form{title, desc, fields[]}.
+ * Saved filters show tasks from many projects: a property column there matches each task's own property by id, then by name.
+ *
+ * Global registry PROP_TYPES: typeId -> {label, icon, render(task, prop), edit(task, prop, el), parse(str, prop), compare(a, b),
+ *   text(value, prop), calc ("number" | "check" | "date" | "text"), value(task, prop) for computed types, inline (cell editor kind)}.
+ *   js/ai/ai-writer.js registers AI field types into it (AFDB.registerType or a plain assignment).
+ * Filters: a property condition is written cf.<Name> <op> <value> (or cf."Long name"), e.g. cf.Budget > 100 && done = false;
+ *   values: numbers, dates (2026-11-20, now+7d), option names, true/false, empty. Plain-word search also finds property text.
+ * Plugs in through window.PROJECT_VIEW_EXT (project-pages.js), BODY.project (calendar), ACT, AFTER, DRAWER_SECTIONS,
+ *   a wrapped Filter.compile / Filter.search / Filter.validate, and ProjectUI.KINDS (Gallery, Feed, Form, Chart views). */
+```
+
 <a id="feature-views"></a>
 
 ### 6.5 views: Lists and boards over many tasks: Focus, Today / Upcoming boards, planner, filters, reports, history, quick open
@@ -2663,6 +2691,134 @@ server/test/prsync.test.js (PRS-xx).
 - Hooks: `ProjectUI.HEAD_EXTRAS` (project page header), `Plane.statusBadge(o)` / `Plane.updatesHTML(kind, o)`, `Plane.cancelKeep(id)`,
   `AFDB.requiredMissing(task)`, `PLI.viaServer`, `IOXUI.deliver`, `Edgeless._.svgOf(pid, o)`, `ProjectUI.fCompile`.
 
+*Module notes kept out of start-up files (the start-up trim):*
+
+##### `app/js/notes/editor.js`
+
+Moved here by the start-up trim (start-up weight), unchanged but for the docs files' current path.
+
+```
+/* Trellis — AppFlowy-style block editor for notes (wave 8, package A).
+   Behaviour modelled on AppFlowy's public documentation and release notes only (AppFlowy is AGPL-3.0: no code copied).
+
+   One editor engine serves the task drawer's "Rich text" notes (#ux-rich, built by js/tasks/rich-text-editor.js) and any other host
+   through AFE.mount(el, {value, onChange, readOnly}) → {getValue, setValue, focus, destroy} (document pages, pages.js).
+
+   STORAGE FORMAT — notes stay plain Markdown (that is what syncs). Trellis extensions, all readable as Markdown/HTML:
+     # / ## / ### … ######                headings H1–H6        ---  (* * * = dots)      divider
+     - item / 1. item / - [ ] / - [x]     lists, nested by 2–3 spaces of indent (Tab / Shift+Tab)
+     > text                               quote
+     > [!NOTE] 💡  (TIP, IMPORTANT, WARNING, CAUTION)   callout: GitHub alert syntax; optional emoji after the marker
+     <details open>\n<summary>Title</summary>\n\nbody\n\n</details>        toggle list (body is Markdown)
+     <summary><h2>Title</h2></summary>    toggle heading (h1–h3)
+     ```lang … ```                        code block with language; ```mermaid renders a diagram
+     $$ … $$  (own lines) / $x^2$ inline  math (KaTeX from cdnjs; built-in MathML fallback)
+     **b** *i* ~~s~~ `code` <u>u</u> ==highlight==   inline marks
+     <span class="afe-c-red">…</span> / <mark class="afe-bg-blue">…</mark>     text / background colour (names in COLORS)
+     ![caption|50%|center](src)           image block: caption, width (px or %), align (left|center|right) — Obsidian-style alt
+     ::: gallery … :::                    photo gallery (one image per line)
+     :::: columns / ::: column … ::: / :::: columns block (2–4 columns; remark-directive style fences)
+     [name](src "file"|"video"|"audio"|"pdf"|"card")   file / media / PDF block and link preview card (own line)
+     [label](url "mention")               link shown as a mention chip
+     @date(2026-11-18) / @remind(2026-11-18 09:00)      inline date chip; @remind also wrote a real Trellis reminder
+     text ^ab12cd                         block id (for "Copy link to block"), Obsidian-style
+     U+200F / U+200E at the start of a paragraph        right-to-left / left-to-right paragraph (default: automatic)
+     text <!-- align:center -->           paragraph / heading alignment (left|center|right; before any ^id), HTML comment
+                                          so other Markdown tools hide it (wave 11, FULL-APPFLOWY 170; default: start)
+     <!-- trellis:table widths=160,0,90 -->            line right before a pipe table: column widths in px, 0 = automatic
+                                          (wave 9, js/notes/editor-tables.js; other Markdown tools hide the comment)
+     | - [ ] a<br>- [x] b | - c<br>1. d | cell lines split by <br>: "- " bullet, "- [ ] "/"- [x] " to-do, "1. " numbered
+
+   REGISTRIES for other modules (docs wave, js/notes/docs-*.js):
+     AFE.registerBlock({id, line?: RegExp, fence?: "lang", render(md, mode, match) → inner HTML})   a whole-line or whole-fence
+                                          block shown as a non-editable box (the editor keeps its Markdown in data-md)
+     AFE.registerPreview(lang, render(el, code, mode))   a rendered preview under a ```lang code block (like Mermaid)
+     AFE.registerKey(fn(st, e) → true when handled)      editor key handling before the built-in shortcuts
+     AFE.registerBlockLink(fn(st, blockId) → url | "")   the address "Copy link to block" copies
+     AFE.registerBlockMenu(fn(st, blockEl) → [{icon, label, run(st, blockEl)}])   extra block-menu items
+     AFE.registerLive({change(st), keep(node)}) / AFE.liveApplied(st)   live co-editing (step S7, js/spaces/live-edit.js): told of
+                                          every content change; a top-level block it keeps is left in place by AFE.patch
+*/
+```
+
+##### `app/js/notes/docs-comments.js`
+
+Moved here by the start-up trim (start-up weight), unchanged.
+
+```
+/* Comments on page text (prefix dxc; FULL-AFFINE 150, 151). Clean-room from the auditor's spec: select text → Comment; threads
+ * with replies, edit, delete, resolve / reopen; a comment panel; commented text highlighted; anchors that survive edits.
+ *
+ * Data: `page.comments` = [{id, bid, start, end, quote, text, at, by, dev, editedAt?, resolved?, resolvedAt?, parent?, mentions?}]
+ *   (root comments carry the anchor; replies carry `parent`). An "id" array merged per item (lib/crdt-fields.js), so comments
+ *   added, edited or resolved on two devices at once all survive.
+ * Anchor: the block's id (`bid`: the editor's ` ^id` block id, added to the paragraph / heading / list item when it has none)
+ *   plus the character offsets of the selection in that block's text and the quoted text. Resolution: the occurrence of the
+ *   quote in that block nearest the stored offset; else the first occurrence anywhere on the page; else the thread is shown as
+ *   "detached" (its text was changed or removed). Highlights use the CSS Custom Highlight API (no change to the text or DOM).
+ * Mentions: "@Name" of a person in Settings → People (or settings.myName). Every new comment, local or arriving by sync,
+ *   dispatches document event "trellis:notify" with detail {kind: "comment"|"mention", source: "page-comment", pageId,
+ *   commentId, threadId, text, people, by, at, local} — the hook a notifications inbox consumes (CONTRACT.md "Docs and sharing
+ *   wave"). A mention of settings.myName that arrives from another device also raises a system notification once (seen ids in
+ *   localStorage "dxc-seen-v1").
+ * UI: a floating "Comment" button under a text selection in a page (also Ctrl+Alt+M), a "Comments" button in the page tools,
+ *   the panel (right side; bottom sheet on phones) with Open / Resolved, reply, edit, delete (second click), resolve / reopen.
+ * API: DXC = {list(pid), add(pid, anchor, text), reply(pid, parent, text), edit(pid, id, text), remove(pid, id),
+ *   resolve(pid, id, on), resolveAnchor(pid, c), openPanel(pid, id?), refresh(), test}. Tests: test/docs-comments.smoke.js. */
+```
+
+##### `app/js/notes/pages.js`
+
+Moved here by the start-up trim (start-up weight), unchanged.
+
+```
+/* AppFlowy parity, package B (prefix afp): document pages and the page tree. Tests: test/appflowy-pages.smoke.js (AFP-xx ids
+ * cited in docs/benchmarks/FULL-APPFLOWY.md). AppFlowy is AGPL-3.0: behaviour only, nothing copied.
+ *
+ * Data (wave 9, js/notes/pages-store.js): `S.pages` = {[id]: Page}, a record collection like tasks and projects: its own storage
+ * (localStorage blob / IndexedDB store / claude.ai db collection), sync snapshots (`snapshot.pages`, merged block by block,
+ * purged pages travel as record tombstones), the sync server, and workspace hiding (js/projects/workspaces.js). The wave-8 settings map
+ * `settings.pages` is migrated into it once (W9P.migrate) and stays an empty legacy sync key. Page:
+ *   {id, title, body (Markdown + Trellis tokens), parentId|null, order, icon ("" | emoji | "img:<data URL>"),
+ *    cover: null | {kind: "color"|"gradient"|"img"|"url", v, y (0..100 vertical position), credit?},
+ *    full: bool (full width), locked: bool (read-only), favorite: bool, workspaceId? (absent = default workspace),
+ *    createdAt, updatedAt, deletedAt|null, trashedWith? (id of the page whose deletion took this one along)}
+ * Body tokens (each keeps the body readable as plain Markdown):
+ *   [[page:<id>|Title]]                 inline: a page mention; alone on a line: a "link to page" card
+ *   [[view:project:<id>:<viewId>]]      a linked view of a project (any of its views, or "cal" = month calendar)
+ *   [[view:filter:<id>:<viewId>]]       a linked view of a saved filter
+ *   [[toc]]                             an outline (table of contents) of the page's headings
+ * Task fields: `pageFav: true` = the task is a favourite full page (sidebar). Routes: page-<id>, taskpage-<taskId>.
+ * Per device (localStorage): "afp-recent-v1" (Recent section).
+ * The body editor is builder A's AFE.mount (editor.js) when present, else a small rich editor on js/tasks/rich-text-editor.js's
+ * Markdown converters (UX.mdToHtml / UX.htmlToMd), else a Markdown textarea. */
+```
+
+##### `app/js/notes/zettel.js`
+
+Moved here by the start-up trim (start-up weight), unchanged.
+
+```
+/* Trellis Zettelkasten mode (prefix zk). Tests: test/zettel.smoke.js (ZK-xx).
+ * The established slip-box method (Luhmann; Ahrens, "How to Take Smart Notes"), with Obsidian, Zettlr and The Archive as
+ * reference behaviour from their public documentation only. Nothing is copied from any of them.
+ *
+ * Data: slip-box notes are ordinary document pages (S.pages, pages.js + js/notes/pages-store.js) carrying a `zk`
+ * sub-object, so storage, sync (block-level merge), trash, backups and workspaces work exactly as for pages:
+ *   page.zk = {id: "202611171000" | "1a2" (unique note ID), type: "fleeting"|"literature"|"permanent"|"structure",
+ *              src?: {author, title, year, url, page} (literature notes), up?: note ID it continues or branches from,
+ *              rel?: "seq"|"branch", tags?: string[] (front-matter tags; #tags in the body count too),
+ *              aliases?: string[] (front-matter aliases; [[Alias]] resolves after IDs and titles),
+ *              seen?: epoch ms (last opened, for "Oldest unrevisited"), processed?: epoch ms (left the inbox),
+ *              mergedInto?: note ID (a note merged into another and moved to the Trash)}
+ *   page.zk = {box: true}                the per-workspace "Slip box" container page new notes are filed under
+ *   task.zkNote = page id                a task made from a line of a note (its notes link back with [[page:<id>|Title]])
+ *   settings.zk = {on: bool, ws: {[workspaceId]: bool}, idStyle: "time"|"luhmann", wordLimit: number}   (synced, SYNC_KEYS)
+ * Links in a note body: [[ID]], [[ID Title]] (resolved by ID, so they survive renames), [[Title]] (Obsidian style, by title)
+ * and the pages' own [[page:<id>|Title]] tokens; [[…#Heading]], [[…#^block]] and ![[…]] embeds are rendered by js/notes/wikilinks.js. Renaming a note in its title field rewrites [[Old title]] links in every page
+ * (renameLinks, with an Undo toast). */
+```
+
 <a id="feature-whiteboard"></a>
 
 ### 6.9 whiteboard: Edgeless whiteboards
@@ -2751,6 +2907,41 @@ docs/benchmarks/FULL-AFFINE.md); none of its code (blocksuite, the editor) is us
 - Tests: test/edgeless.smoke.js (EDG-01…90, EDG-PERF), test/edgeless-sync.smoke.js (EDG-S1, EDG-S2),
   test/edgeless-model.test.js (EM-01…08), test/edgeless-geom.test.js (EG-01…08), test/crdt-fields.test.js (CF-14),
   server/test/merge.test.js ("edgeless whiteboards").
+
+*Module notes kept out of start-up files (the start-up trim):*
+
+##### `app/js/whiteboard/edgeless.js`
+
+Moved here by the start-up trim (start-up weight), unchanged but for the edgeless files' current path.
+
+```
+/* Edgeless whiteboards, canvas core (prefix edg) — edgeless.js. CONTRACT.md "Edgeless whiteboards"; tests:
+ * test/edgeless.smoke.js (EDG-xx), test/edgeless-model.test.js, test/edgeless-geom.test.js.
+ * Clean-room: AFFiNE's edgeless mode was studied for its behaviour only (public docs, UI strings, the auditor's specs in
+ * docs/benchmarks/FULL-AFFINE.md); none of its code (blocksuite, the editor) is used.
+ *
+ * Data: page.mode = "edgeless" and page.edgeless = [element] (lib/edgeless-model.js; an id array of lib/crdt-fields.js, so
+ * every element syncs and merges on its own). The board edits deep copies of the page's valid elements (st.els) and writes
+ * them back in one Store write per gesture (commit): elements it did not change keep their stored object and position in
+ * the array, invalid or unknown ones are kept untouched (never drawn, never dropped), and every commit is one undo step
+ * (the diff against the last committed copies).
+ *
+ * Rendering: SVG. A board is mostly vector shapes and text that must stay crisp at every zoom and export losslessly, and
+ * SVG gives both (export = the same markup with colours resolved). Pan and zoom change one transform on the world group
+ * (no re-render); a re-render rebuilds only elements whose markup changed (string compare per element), so a
+ * 1,000-element board pans at the compositor's speed (perf: EDG-PERF in test/edgeless.smoke.js). Hit testing runs in
+ * JavaScript on the model (lib/edgeless-geom.js), not on SVG nodes, so mouse, pen and touch behave the same.
+ * Notes and linked-doc cards live in an HTML layer above the SVG with the same transform (the block editor is HTML).
+ *
+ * Extension (the later js/whiteboard/edgeless-*.js files): Edgeless._ = R, the internal API —
+ *   R.types[type] = {label, render(el, g, ctx) → SVG markup, html?(el, g) → HTML layer markup, hit?(el, g, x, y, tol),
+ *     edit?: {field, multi}, move?(el, dx, dy), scale?(el, box, old), selectable?(el)}
+ *   R.tools[name] = {key, icon, label, cursor, down(p, ev), move(p, ev), up(p, ev), sub?() → HTML}
+ *   R.hooks: resolve(geo), normalize(), drawUI() → markup, inspector(sel) → HTML, topbar() → HTML, keys(ev, k) → bool,
+ *     menu(sel) → [[label, act]], select(), afterDraw(), mounted(), dblclick(id, p) → bool, paste(data) → bool
+ *   R.draw(), R.drawSoon(), R.commit(label), R.sel(), R.select(ids), R.add(els), R.remove(ids), R.newId(), R.topZ(),
+ *   R.geo(id), R.box(id), R.toWorld(ev), R.colour(v, role), R.textSvg(…), R.startEdit(id), R.page(), R.ro() */
+```
 
 <a id="feature-objects"></a>
 
@@ -3417,6 +3608,37 @@ The English catalogue (`I18n`, js/i18n/i18n.js), interface languages loaded on d
   that language; localStorage `trellis-lang-v1` (per device, a hint only) starts loading last time's language while the page loads.
   New UI strings still go into app/locales/*.json; nothing else changes for modules.
 
+*Module notes kept out of start-up files (the start-up trim):*
+
+##### `app/js/i18n/languages.js`
+
+Moved here by the start-up trim (start-up weight), unchanged.
+
+```
+/* Trellis i18n extras (languages.js): interface languages, right-to-left layout, locale-aware dates and numbers,
+ * first day of the week from the language, and a time-zone setting.
+ *
+ *  - Languages: English (built into i18n.js) plus Spanish, German, French, Portuguese (Brazil), Arabic (RTL), Italian,
+ *    Dutch, Polish, Japanese, Simplified Chinese, Korean, Russian, Turkish, Persian (RTL), Traditional Chinese (zh-Hant;
+ *    zh-TW/zh-HK/zh-MO browsers pick it), Hindi, Vietnamese, Ukrainian, Czech, Swedish, Danish, Hungarian, Indonesian,
+ *    Thai, Greek, Romanian, Hebrew (RTL; iw browsers pick it), Bulgarian and Finnish (30 in all). Native names
+ *    live in LANGS. The catalogues live in app/locales/<code>.json and load on first use (see ensure()): fetched by the
+ *    builds and the artifact, or read from the generated app/locales/<code>.js (`node scripts/i18n-embed.js`) where the page
+ *    cannot fetch its own files (file://). Only English is part of the page (i18n.js). test/i18n-extra.test.js checks the
+ *    .js copies match and that every locale has every EN key with the same {placeholders}. Missing keys fall back to English.
+ *  - Settings → Appearance: Language (Automatic = the browser's language) switches live, without a reload; <html lang dir>
+ *    follow it. Settings → Appearance → Language and region: Time zone (default = this device) and First day of the week
+ *    (Automatic = from the language, or Monday/Sunday/Saturday).
+ *  - Dates and numbers: toLocaleDateString/TimeString/String calls that do not name a locale use the chosen language's
+ *    locale (with Automatic they keep the browser's).
+ *  - Quick add: QuickAdd.parse / parseBatch / parseDate get the UI language (opts.lang), so js/core/parse.js also reads that
+ *    language's date words (morgen, mañana, demain, amanhã, غدا, weekday names, "in 3 days"…). English always works.
+ *  - Time zone: tzWallNow() gives the wall-clock time in the chosen zone; core.js wallNow() (today(), nowStr(), ctx())
+ *    and reminders.js use it, so Today, overdue, quick-add dates and reminders follow that zone. See CONTRACT.md.
+ * Strings: IX("ix.*") keys in the ix block of i18n.js and locales/en.json.
+ */
+```
+
 <a id="feature-settings"></a>
 
 ### 6.17 settings: Settings search, appearance and look-and-feel presets, list themes, density, keyboard presets and rebinding, quick tour
@@ -3653,6 +3875,75 @@ test/uda.test.js (UDA-xx), test/taskwarrior-r4.smoke.js (TW4S-xx), server/test/b
 - **Server before-write hook**: tasks a write removes (tombstones in API-token uploads and delta pushes, purges) are
   `beforeDelete` changes and count toward the bound of 500 per HTTP request (an MCP JSON-RPC batch shares one budget:
   `service.withHookBudget`); a 2xx answer that is not a JSON object, or a present but falsy `reject`, refuses the write.
+
+*Module notes kept out of start-up files (the start-up trim):*
+
+##### `app/js/taskwarrior/taskwarrior.js`
+
+Moved here by the start-up trim (start-up weight), unchanged.
+
+```
+/* Taskwarrior gap wave A (docs/benchmarks/FULL-TASKWARRIOR.md, "Round-1 fixes"; prefix twa).
+ * Taskwarrior is MIT-licensed; this is written from its documented behaviour (task(1), taskrc(5)), no code copied.
+ *
+ * Pure part (global TWA, also module.exports for Node tests):
+ *   readExport(text) → [record] | {error}: a `task export` JSON array, a single object, or one JSON object per line.
+ *   parseDate(s) → ms | null: compact 20261118T170000Z (UTC) and ISO-8601 with Z / an offset.
+ *   recurRule(s) → Recurrence Rule | null: daily, weekdays, weekly, biweekly, fortnight, monthly, quarterly, semiannual,
+ *     annual / yearly, biannual / biyearly (every two years, as Taskwarrior documents it), hourly, and Nd / Nwks / Nmo /
+ *     Nqtrs / Nyrs / Nh forms.
+ *   toPlan(text | records, opts) → an import plan in the js/io/import-ui.js shape (preview → apply → undo) or {error}:
+ *     uuid → ext {system: "taskwarrior", id} (re-import updates by uuid) · description → title · project a.b.c → nested
+ *     projects · tags → tags · priority H/M/L → 3/2/1 · due → due · scheduled → planned · wait → start (wait in 9999 →
+ *     Someday) · until → expires · entry / modified / end → createdAt / updatedAt / completedAt · status pending → next,
+ *     completed → done, deleted → Trash, waiting → next with its start date, recurring → one repeating task ·
+ *     depends → "Blocked by" relations (after every task exists) · annotations → comments with their times ·
+ *     recur / until / mask / imask / parent → ONE task per series: the pending child with the lowest imask carries the
+ *     template's rule (until ends the series); the template and the other children are not imported as tasks ·
+ *     UDAs (any other key) → properties of the task's project, type inferred (number, date, select of the values seen,
+ *     text); loose tasks keep them only in ext.raw · every original record is kept in ext.raw ({task, template, history};
+ *     capped at 32 KB of JSON per task, past which only the standard fields, or the uuid alone, are kept: truncated: true),
+ *     so nothing below the cap is lost and an export writes the unknown keys back. urgency and id are computed and dropped.
+ *   toExport(tasks, projects) → [record]: Taskwarrior 3 JSON (round trip of an imported file keeps uuids, raw keys, the
+ *     template and generated children; native tasks get stable uuids derived from their ids).
+ *   parseIds(spec) → [n] | null: short working-set numbers "#12", "12-15", "12,14" (at most 500).
+ * Browser part: Filter.setTasks (blocked / active / short-id lookups for filters), the Blocked view and "Now available"
+ * toast, Settings → Data → Taskwarrior (import, export, options), comment lines under titles, the expiry date (drawer field,
+ * hourly sweep to Trash or Archive with Undo, row chip), N occurrences ahead for repeating tasks, short working-set ids
+ * (numbered per view, renumbered when the view opens; Quick Open "#12" opens, "12-15" selects). */
+```
+
+##### `app/js/taskwarrior/virtual-tags-and-timers.js`
+
+Moved here by the start-up trim (start-up weight), unchanged.
+
+```
+/* Taskwarrior round-2 follow-up (docs/benchmarks/FULL-TASKWARRIOR.md "Round-2 fixes"; prefix tw2, strings tw2.*).
+ * Clean-room from task(1), taskrc(5) and Timewarrior's documented behaviour; no Taskwarrior code was read or copied.
+ *   - Virtual-tag names are not tags (row 68, bug 10): quick add warns and leaves +OVERDUE out (js/core/parse.js); the tag
+ *     editors call TW2.refuseTag, which says why.
+ *   - Colour rules follow the theme (bug 7): the row tints are recomputed (TWK.apply) as soon as the app theme
+ *     (html[data-theme]) or the system colour scheme changes, without waiting for a render.
+ *   - Several timers (rows 9, 134, 200, 201): next to the main timer (S.settings.tracking, js/tasks/time-tracking.js) any number of
+ *     extra timers run in S.settings.twTimers = [{id, taskId | null, since, note, tags}]: "Track alongside" on a task, or
+ *     a timer without a task. Stopping one adds its time to the task's days (task.tsd, as the main timer does) and an
+ *     interval {s, e} to task.intervals (newest last, at most 100); a timer without a task goes to S.settings.twTimeLog
+ *     (at most 300). Every start / stop of the main timer also leaves an interval on its task. +ACTIVE, the urgency term
+ *     and the "being timed" colour rule count every running timer. The Active timers page lists them, with today's
+ *     intervals; the task drawer lists the task's intervals.
+ *   - limit:N / limit:page (row 53): the search list and saved filters show the first N rows (after sorting) with
+ *     "Show more" (js/core/parse.js Filter.limitOf takes the term out of the filter).
+ *   - +TEMPLATE / +INSTANCE / +ORPHAN (rows 65, 67): js/core/parse.js; ORPHAN asks TW2.filterCtx().isOrphan here.
+ *   - Statistics and Properties report pages (rows 144, 145): timers-and-stats-ui.js, loaded on first use.
+ *   - Per-report context opt-out (row 151): a saved filter with ignoreContext shows every task while a filter context
+ *     (contexts.js) is active; the toggle sits in the saved filter's header.
+ *   - Bulk confirmation (row 106): Settings → Taskwarrior → "Ask before changing more than N tasks at once"
+ *     (S.settings.twBulkConfirm = N, off by default; Taskwarrior's rc.bulk is 3). Bulk status, project, tag, context,
+ *     date, priority and other bulk-bar changes and Done ask first; Undo stays.
+ * API: TW2 = {refuseTag(name), timers(), startTimer(taskId | null, o), stopTimer(id), isActive(taskId), filterCtx(),
+ *   isOrphan(task), intervalsOf(task), confirmBulk(n, run) (round 3: the one bulk gate), needsConfirm(n), limitRows(), load()}. Tests: test/taskwarrior-r2.smoke.js
+ *   TW2S-xx, test/taskwarrior-r2.test.js TW2-xx. */
+```
 
 <a id="feature-plane"></a>
 

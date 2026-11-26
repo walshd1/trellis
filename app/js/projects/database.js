@@ -1,22 +1,6 @@
 /* AppFlowy-style database features for projects (package C of docs/benchmarks/FULL-APPFLOWY.md; prefix afd).
  * AppFlowy is AGPL-3.0: behaviour from its public documentation and product knowledge only, no code copied.
- *
- * Data model (synced and merged like any other record field: whole-record newest-wins, see js/sync/sync.js):
- *   project.fields = [{id, name, type, icon, options:[{id, name, color}], format:{style, currency, decimals, time},
- *                      relation:{projectId}, rollup:{rel, target, targetName, fn}}]
- *   task.cf = {fieldId: value}            value shapes per type are documented on each PROP_TYPES entry below.
- *   view (project.views[] / filter.views[]): cols[] (built-in keys and "cf:<fieldId>"), colW{key: px}, calcs{key: fn},
- *     groupBy (column key), cardProps[], cardCover ("" | "att" | "cf:<id>"), dateProp, hideWeekends, chart{type, by, metric},
- *     form{title, desc, fields[]}.
- * Saved filters show tasks from many projects: a property column there matches each task's own property by id, then by name.
- *
- * Global registry PROP_TYPES: typeId -> {label, icon, render(task, prop), edit(task, prop, el), parse(str, prop), compare(a, b),
- *   text(value, prop), calc ("number" | "check" | "date" | "text"), value(task, prop) for computed types, inline (cell editor kind)}.
- *   js/ai/ai-writer.js registers AI field types into it (AFDB.registerType or a plain assignment).
- * Filters: a property condition is written cf.<Name> <op> <value> (or cf."Long name"), e.g. cf.Budget > 100 && done = false;
- *   values: numbers, dates (2026-11-20, now+7d), option names, true/false, empty. Plain-word search also finds property text.
- * Plugs in through window.PROJECT_VIEW_EXT (project-pages.js), BODY.project (calendar), ACT, AFTER, DRAWER_SECTIONS,
- *   a wrapped Filter.compile / Filter.search / Filter.validate, and ProjectUI.KINDS (Gallery, Feed, Form, Chart views). */
+ * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, projects chapter, "Module notes kept out of start-up files". */
 "use strict";
 const PROP_TYPES = {};
 (() => {
