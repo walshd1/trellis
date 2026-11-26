@@ -26,7 +26,8 @@
  *                 I→R HS3 {t, e_I, n_I, box: AEAD_k2(ident_I)}             (R checks the commitment)
  *                 R→I HS4 {t, box: AEAD_k1(ident_R)}
  *   transcript T = canon(HS1) + "\n" + canon({e_R, n_R}) [+ "\n" + canon({e_I, n_I}) in sas mode]; th = SHA-256(T)
- *   k1 | k2 | k_IR | k_RI = HKDF-SHA256(ikm = ECDH(e_I, e_R) || (psk mode: psk), salt = th, info = "trellis-p2p-v1 keys")
+ *   k1 | k2 | k_IR | k_RI = HKDF-SHA256(ikm = ECDH(e_I, e_R) || (psk mode: psk) || (bind?), salt = th, info = "trellis-p2p-v1 keys")
+ *   (bind: step P7a's optional binding secret, >= 16 bytes, any mode; both ends must pass the same or the boxes don't open)
  *   ident = {signPub, dhPub, devId, sig}: the static device keys (js/spaces/identity.js), devId = their fingerprint (checked), sig =
  *     ECDSA P-256 over "trellis-p2p-hs-v1\n" + role + "\n" + hex(th) + "\n" + gid. The boxes are AES-GCM under one-time keys
  *     (zero IV, associated data "HS2" / "HS3" / "HS4"), so opening one confirms the key; a wrong PSK or a swapped ephemeral
@@ -54,7 +55,7 @@
  * snapshot sealed under the group key with its sealed coverage vector, signed by its producer), budget() (per-session caps),
  * sasLimiter(), deframer() for byte streams, and loopback(): an in-memory link pair for tests.
  *
- * API: TrellisPeerProto.session({role: "I" | "R", mode, me: {kid, signPub, dhPub, sign(bytes)}, gid?, psk?, trust?(peer),
+ * API: TrellisPeerProto.session({role: "I" | "R", mode, me: {kid, signPub, dhPub, sign(bytes)}, gid?, psk?, bind?, trust?(peer),
  *        sasLimiter?, crypto?}) → {start() → frames, receive(frame) → {send: frames, msgs}, send(msg) → frames,
  *        confirmSas(ok), close(), state, peer, sas, closedBy}
  *      frame(kind, body), deframer(), validate(msg), canon(x), depthOk(text, max), parseJson(bytes, max), signHave, verifyHave,
@@ -164,19 +165,31 @@ const TrellisPeerProto = (() => {
     if (L !== f.length - 4) throw err("bad_frame", "A peer frame's length is wrong.");
     return { kind: f[4], body: f.subarray(5) };
   }
-  /** For byte-stream transports: push(chunk) → complete frames (each still with its prefix, for session.receive). */
+  /** For byte-stream transports: push(chunk) → complete frames (each still with its prefix, for session.receive).
+      Red team P2P-01: the bytes wait as a list of pieces and are joined once per frame, so a peer that trickles a frame
+      in tiny pieces costs linear work (joining the buffer at every piece was quadratic: ~0.3 s per 64 KB frame in
+      4-byte pieces, on the page's thread, from anyone who could open a local-network connection). */
   function deframer() {
-    let buf = new Uint8Array(0);
+    /** @type {Uint8Array[]} */ let parts = []; let head = 0, len = 0, need = 0;
+    /** The next n bytes, removed. @param {number} n */
+    const take = n => {
+      const out = new Uint8Array(n); let o = 0;
+      while (o < n) { const p = parts[head]; const k = Math.min(p.length, n - o); out.set(p.subarray(0, k), o); o += k; if (k === p.length) head++; else parts[head] = p.subarray(k); }
+      len -= n; if (head > 64 && head * 2 > parts.length) { parts = parts.slice(head); head = 0; }
+      return out;
+    };
+    const peekLen = () => { const h = new Uint8Array(4); let o = 0; for (let i = head; o < 4; i++) { const k = Math.min(parts[i].length, 4 - o); h.set(parts[i].subarray(0, k), o); o += k; } return new DataView(h.buffer).getUint32(0); };
     return {
       /** @param {Uint8Array} chunk */
       push(chunk) {
-        buf = cat(buf, chunk); const out = [];
-        while (buf.length >= 4) {
-          const L = new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(0);
-          if (L < 1 || L > LIMITS.MAX_FRAME) throw err("bad_frame", "A peer frame's length is out of range.");
-          if (buf.length < 4 + L) break;
-          out.push(buf.slice(0, 4 + L)); buf = buf.slice(4 + L);
+        if (chunk.length) { parts.push(chunk.slice()); len += chunk.length; }
+        const out = [];
+        while (len >= 4) {
+          if (!need) { const L = peekLen(); if (L < 1 || L > LIMITS.MAX_FRAME) throw err("bad_frame", "A peer frame's length is out of range."); need = 4 + L; }
+          if (len < need) break;
+          out.push(take(need)); need = 0;
         }
+        if (!len) { parts = []; head = 0; }
         return out;
       },
     };
@@ -311,6 +324,10 @@ const TrellisPeerProto = (() => {
     const role = o.role === "R" ? "R" : "I", mode = o.mode;
     if (!MODES.includes(mode)) throw err("bad_mode", "Unknown handshake mode.");
     if (mode === "psk" && !(o.psk instanceof Uint8Array && o.psk.length >= 16)) throw err("bad_psk", "A pairing secret of at least 128 bits is needed.");
+    // step P7a: an optional binding secret (>= 16 bytes) both ends mix into the key derivation in any mode; the local-network
+    // transport passes one derived from the group id, so a stranger on the network can't open the identity boxes (HS2
+    // carries the responder's identity before it knows who connected) and learns no device id (js/spaces/p2p-lan.js)
+    if (o.bind !== undefined && !(o.bind instanceof Uint8Array && o.bind.length >= 16)) throw err("bad_bind", "A binding secret of at least 128 bits is needed.");
     const me = o.me; const gid = String(o.gid || "");
     let state = "hs", step = 0, closedBy = null, sas = null, sasOk = mode !== "sas";
     /** @type {any} */ let peer = null;
@@ -333,7 +350,7 @@ const TrellisPeerProto = (() => {
     /** @param {string} T */
     async function keys(T, /** @type {Uint8Array} */ shared) {
       const th = await sha256(c, te.encode(T));
-      const ikm = mode === "psk" ? cat(shared, o.psk) : shared;
+      const ikm = cat(shared, mode === "psk" ? o.psk : new Uint8Array(0), o.bind || new Uint8Array(0));
       const b = await hkdf(c, ikm, th, "trellis-p2p-v1 keys", 128);
       k1 = await aesKey(c, b.slice(0, 32), ["encrypt", "decrypt"]); k2 = await aesKey(c, b.slice(32, 64), ["encrypt", "decrypt"]);
       const kIR = await aesKey(c, b.slice(64, 96), ["encrypt", "decrypt"]), kRI = await aesKey(c, b.slice(96, 128), ["encrypt", "decrypt"]);
