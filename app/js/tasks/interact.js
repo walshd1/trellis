@@ -613,7 +613,7 @@
   document.addEventListener("dragend", () => { if (TD.ids || TD.mine || document.body.classList.contains("task-dragging")) tdEnd(); });
 
   /* -- exports for tests and other modules -- */
-  window.Interact = { longPress, openMenu, closeMenu, openTray, closeTray, swipeAct, tokenAt: (el, m) => tokenAt(el, m || mode()), candidates: (sig, m) => { const sp = SPEC[m || mode()].find(x => x.sig === sig); return sp ? candidates(sp, m || mode()) : []; }, captureSubmit, visibleIds, dropTasks, SPEC, SUGGEST_SEL };
+  window.Interact = { longPress, openMenu: function () { return Layers.run("interact:openMenu", openMenu, arguments, this); }, closeMenu, openTray, closeTray, swipeAct, tokenAt: (el, m) => tokenAt(el, m || mode()), candidates: (sig, m) => { const sp = SPEC[m || mode()].find(x => x.sig === sig); return sp ? candidates(sp, m || mode()) : []; }, captureSubmit, visibleIds, dropTasks, SPEC, SUGGEST_SEL };
 
   addStyle(`
   .qa-suggest{position:fixed;z-index:80;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:4px;display:flex;flex-direction:column;max-height:280px;overflow-y:auto}

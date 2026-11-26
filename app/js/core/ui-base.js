@@ -548,6 +548,7 @@ BODY.inbox = m => {
   if (session.length) h += groupHTML("Completed in this session", session, { key: "inbox-session", collapsed: true });
   return h + onboarding();
 };
+bodyLayers("inbox");
 const inboxActions = () => `<button class="btn sm" data-act="mindsweep">${ic("sweep")}Mind sweep</button><button class="btn sm" data-act="braindump">${ic(CAP.sample ? "spark" : "list")}Paste list</button><button class="btn sm primary" data-act="process">${ic("arrowr")}Process inbox</button>`;
 BODY.myday = () => {
   const T = today(); const ts = areaFiltered(all()).filter(t => t.myDay === T);
@@ -757,6 +758,7 @@ BODY.someday = () => {
   h += `<form class="inline-add" data-form="sdsec"><input class="ctl" name="name" placeholder="${esc(I7("newSomedaySec", "+ New someday section"))}" aria-label="${esc(I7("newSomedaySecA", "New someday section"))}"></form>`;
   return h;
 };
+bodyLayers("someday");
 BODY.reference = () => {
   const q = (S.ui.refSearch || "").toLowerCase().split(/\s+/).filter(Boolean);
   const alpha = (a, b) => a.title.localeCompare(b.title);

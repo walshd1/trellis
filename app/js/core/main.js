@@ -111,7 +111,7 @@ ACT["trash-bulk-restore"] = () => trashBulk("restore");
 ACT["trash-bulk-purge"] = el => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = L("trash.deleteSelConfirm", { count: S.sel.size }); setTimeout(() => { if (el.isConnected) delete el.dataset.confirm; }, 3500); return; } trashBulk("purge"); };
 ACT["bulk-status"] = el => { if (!el.value) return; [...S.sel].forEach(id => updateTask(id, { status: el.value })); toast(I7("t.MovedNto", "Moved {n} to {v}", { n: S.sel.size, v: STATUS[el.value] })); };
 ACT["bulk-project"] = el => { const v = el.value; if (!v) return; [...S.sel].forEach(id => updateTask(id, v === "__none" ? { projectId: null, areaId: null } : v.startsWith("area:") ? { projectId: null, areaId: v.slice(5) } : v.startsWith("sd:") ? { status: "someday", somedaySection: v.slice(3) } : { projectId: v })); toast("Moved"); };
-actLayers("nav", "up-days");
+actLayers("nav", "up-days", "f-clear", "open", "twist", "bulk-clear", "bulk-trash", "bulk-export", "trash-bulk-purge", "bulk-status", "bulk-project");
 /* Bulk organize dates (Mindwtr mobile bulk sheet): set or clear Start, Due or Review on every selected task. */
 const BULK_DATE_FIELDS = [["due", "bulk.due"], ["start", "bulk.start"], ["reviewAt", "bulk.review"]];
 function bulkSetDate(field, value) {

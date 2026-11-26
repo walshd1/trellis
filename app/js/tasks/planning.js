@@ -354,6 +354,7 @@ BODY.forecast = () => {
   if (!x.due.length && !x.planned.length && !x.defer.length && !x.events.length && !x.repeats.length) h += emptyHTML("forecast", PN("plan.nothingDay", "Nothing on this day"), PN("plan.nothingDayText", "Pick another day in the strip, or add a task due on this day above."));
   return h + onboarding();
 };
+bodyLayers("forecast");
 
 /* ---------- Projects outline (OmniFocus Projects perspective): areas → projects → sections → action groups → actions ---------- */
 ROUTES.push(route => route === "outline" ? { kind: "outline", title: PN("plan.outlineTitle", "Projects outline"), sub: PN("plan.outlineSub", "Every project with its action groups and actions."), noQuickAdd: true, wide: false,

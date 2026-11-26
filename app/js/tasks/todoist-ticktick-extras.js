@@ -213,15 +213,15 @@
     return { month, met, sched, rate: sched ? Math.round(met / sched * 100) : 0, current: cur, best, total: keys.filter(k => hMet(c, k)).length };
   }
   W.habitStats = habitStats;
-  const origHabits = BODY.habits;
-  if (origHabits) BODY.habits = m => {
+  Layers.add("body:habits", (args, inner) => {
+    const m = args[0];
     const cs = S.settings.counters || [];
     const addCal = h => h.replace(/<button class="btn sm" data-act="sp-c-note" data-v="([^"]+)">/g, (x, id) => `<button class="btn sm" data-act="tt-hcal" data-v="${id}">${ic("cal")}${esc(TT("hCalBtn", "Calendar"))}</button>` + x);
-    if (!cs.some(c => c.section)) return addCal(origHabits(m));
+    if (!cs.some(c => c.section)) return addCal(inner([m]));
     let h = "";
-    HSECS.forEach(([k, label]) => { const sub = cs.filter(c => (c.section || "") === k); if (!sub.length) return; S.settings.counters = sub; try { h += `<h3 class="tt-hsec">${esc(label())}<span class="muted"> ${sub.length}</span></h3>` + addCal(origHabits(m)); } finally { S.settings.counters = cs; } });
+    HSECS.forEach(([k, label]) => { const sub = cs.filter(c => (c.section || "") === k); if (!sub.length) return; S.settings.counters = sub; try { h += `<h3 class="tt-hsec">${esc(label())}<span class="muted"> ${sub.length}</span></h3>` + addCal(inner([m])); } finally { S.settings.counters = cs; } });
     return h;
-  };
+  });
   // The counter form lives inside js/tasks/time-tracking.js's block scope: add the Section field to the open dialog instead.
   function addSectionField(c) {
     const f = $1('#modalWrap [data-form="sp-c-save"]'); if (!f || f.ttSection) return;
@@ -230,14 +230,13 @@
     const html = `<label class="lbl">${esc(TT("hSection", "Section"))}<select class="ctl" name="ttSection">${HSECS.map(([k, l]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${esc(l())}</option>`).join("")}</select></label>`;
     if (btns) btns.insertAdjacentHTML("beforebegin", html); else f.insertAdjacentHTML("beforeend", html);
   }
-  ["sp-c-new", "sp-c-edit"].forEach(k => { const o = ACT[k]; if (o) ACT[k] = function (el, e, c) { const r = o.apply(this, arguments); addSectionField(k === "sp-c-edit" && c ? hById(c.v) : null); return r; }; });
-  const origSave = ACT["form:sp-c-save"];
-  if (origSave) ACT["form:sp-c-save"] = function (f) {
-    const sec = f.ttSection ? f.ttSection.value : null; const id = f.dataset.v; const n0 = (S.settings.counters || []).length;
-    const r = origSave.apply(this, arguments);
+  ["sp-c-new", "sp-c-edit"].forEach(k => { if (ACT[k]) Layers.add("act:" + k, (args, inner) => { const c = args[2]; const r = inner(args); addSectionField(k === "sp-c-edit" && c ? hById(c.v) : null); return r; }); });
+  if (ACT["form:sp-c-save"]) Layers.add("act:form:sp-c-save", (args, inner) => {
+    const f = args[0]; const sec = f.ttSection ? f.ttSection.value : null; const id = f.dataset.v; const n0 = (S.settings.counters || []).length;
+    const r = inner(args);
     if (sec !== null) { const cs = S.settings.counters || []; const c = id ? cs.find(x => x.id === id) : cs.length > n0 ? cs[cs.length - 1] : null; if (c) { if (sec) c.section = sec; else delete c.section; saveSettings(); } }
     return r;
-  };
+  });
   function habitCalHTML(c) {
     const T = hToday(); const month = S.ui.ttHMonth && S.ui.ttHMonth.id === c.id ? S.ui.ttHMonth.m : T.slice(0, 7);
     const st = habitStats(c, month, T); const y = +month.slice(0, 4), mo = +month.slice(5, 7) - 1; const ws = weekStart();
@@ -300,6 +299,7 @@
     h += `<div class="card"><div class="section-t">${esc(TT("fsRecords", "Focus records"))}</div><div class="tt-recs">${recs.slice(0, 30).map(r => `<div class="tt-rec"><span class="mono">${esc(shortDate(r.day))} ${r.start ? esc(fmtTime(new Date(r.start).toTimeString().slice(0, 5))) : ""}</span><span>${esc(fmtMin(r.minutes || 0))} · ${esc(r.taskId && S.tasks[r.taskId] ? S.tasks[r.taskId].title : TT("fsNoTask", "No task"))}${r.note ? `<span class="tt-rec-note">${esc(r.note)}</span>` : ""}</span><button type="button" class="btn sm" data-act="tt-fnote" data-v="${esc(r.day)}|${r.idx}">${ic("note")}${esc(r.note ? TT("fsEditNote", "Edit note") : TT("fsNote", "Note"))}</button></div>`).join("")}</div></div>`;
     return h;
   };
+  bodyLayers("tt-focus");
   ACT["tt-fs-range"] = (el, e, c) => { S.ui.ttFsRange = c.v; scheduleRender(); };
   const recAt = v => { const [d, i] = v.split("|"); const m = (S.settings.metrics || {})[d]; return m && (m.focusSessions || [])[+i] ? { d, i: +i, r: m.focusSessions[+i] } : null; };
   ACT["tt-fnote"] = (el, e, c) => { const x = recAt(c.v); if (!x) return; openModal(`<h2>${esc(TT("fsNoteTitle", "Note on this focus session"))}</h2><p class="sub">${esc(shortDate(x.d))} · ${esc(fmtMin(x.r.minutes || 0))}</p><form class="stack" data-form="tt-fnote" data-v="${esc(c.v)}"><textarea class="ctl" name="note" rows="3" maxlength="1000" placeholder="${esc(TT("fsNotePh", "What did you get done?"))}">${esc(x.r.note || "")}</textarea><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(TT("cancel", "Cancel"))}</button><button class="btn primary">${esc(TT("fsSaveNote", "Save note"))}</button></div></form>`); };
@@ -461,6 +461,7 @@
     return `<div class="tt-srep"><label class="lbl">${esc(TT("srLabel", "Special repeat"))}<select class="ctl sm" data-act-change="tt-srep" data-id="${esc(t.id)}">${[["", TT("srNone", "None")], ["ebb", TT("srEbb", "Forgetting curve (1, 2, 4, 7, 15, 30 days)")], ["lunar", TT("srLunar", "Every year on this lunar date")]].map(([v, l]) => `<option value="${v}" ${k === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>${k === "ebb" ? `<span class="muted">${esc(t.ttRepeat.stage ? TT("srStage", "Review {n} of {total}", { n: t.ttRepeat.stage, total: EBB.length }) : TT("srFirst", "First time; 6 reviews follow"))}</span>` : ""}</div>`;
   });
   ACT["tt-srep"] = (el, e, c) => { const t = S.tasks[c.id]; if (!t) return; const v = el.value; const patch = { ttRepeat: v ? { kind: v, stage: 0 } : null }; if (v && t.recurrence) patch.recurrence = null; if (v === "lunar" && !t.due) patch.due = today(); updateTask(t.id, patch); if (typeof renderDrawer === "function") renderDrawer(); };
+  actLayers("tt-srep");
   COMPLETE_HOOKS.push((t, next) => {
     const r = t && t.ttRepeat; if (!r || next || t.recurrence) return;
     const T = today(); let due = null, nr = null;

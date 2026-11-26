@@ -813,14 +813,13 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   AFTER.push(m => { if (!m || m.kind !== "pl-stickies" || !ui().focusSticky) return; const el = document.querySelector(`[data-sticky="${ui().focusSticky}"] .pl-st-title`); ui().focusSticky = null; if (el) el.focus(); });
 
   /* ---------- 11. intake: hide snoozed items from the Inbox ---------- */
-  const baseInbox = BODY.inbox;
-  BODY.inbox = m => {
-    const T = today(); const hidden = all().filter(t => t.status === "inbox" && P.snoozed(t, T));
-    if (!hidden.length) return baseInbox(m);
-    const h = Store.withView({ tasks: t => !(t.status === "inbox" && P.snoozed(t, T)) }, () => baseInbox(m)); // js/core/store.js: S.tasks without the snoozed
+  Layers.add("body:inbox", (args, inner) => {
+    const m = args[0]; const T = today(); const hidden = all().filter(t => t.status === "inbox" && P.snoozed(t, T));
+    if (!hidden.length) return inner([m]);
+    const h = Store.withView({ tasks: t => !(t.status === "inbox" && P.snoozed(t, T)) }, () => inner([m])); // js/core/store.js: S.tasks without the snoozed
     hidden.sort((a, b) => a.snoozedUntil.localeCompare(b.snoozedUntil));
     return h + groupHTML("Snoozed", hidden, { key: "pl-snoozed", collapsed: true, rowOpts: t => ({ extra: `${plural(P.daysToGo(t.snoozedUntil, T), "day")} to go` }) });
-  };
+  });
 
   /* ---------- sweep: snoozes, cycles, stale automations ---------- */
   SWEEP_HOOKS.push(() => {

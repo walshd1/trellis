@@ -321,6 +321,7 @@ ACT["rem-del"] = (el, e, c) => { const t = cur(); updateTask(t.id, { reminders: 
 ACT["rel-add"] = (el, e, c) => { relateTasks(S.openId, c.v, ($("#d-relkind") || {}).value || "related"); S.ui.relQuery = ""; renderDrawer(); };
 ACT["rel-del"] = el => { unrelateTasks(S.openId, el.dataset.v, el.dataset.k); renderDrawer(); };
 ACT["cmt-del"] = (el, e, c) => { const t = cur(); t.comments = t.comments.filter(x => x.id !== c.v); saveTask(t); renderDrawer(); };
+actLayers("cmt-del");
 /* Edit a comment in place (Plane): Markdown text, an "edited" marker; Ctrl/Cmd+Enter saves, Escape cancels. */
 ACT["cmt-edit"] = (el, e, c) => { S.ui.cmtEdit = c.v; renderDrawer(); setTimeout(() => { const ta = document.getElementById("d-cmt-edit"); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }, 0); };
 ACT["cmt-cancel"] = () => { S.ui.cmtEdit = null; renderDrawer(); };

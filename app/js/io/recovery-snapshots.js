@@ -137,7 +137,7 @@
     dlog("info", "Attachment cleanup: " + MG.orphMsg); refreshSettingsPage();
   };
   // Snapshots before bulk deletes.
-  ["bulk-trash", "trash-bulk-purge", "trash-empty"].forEach(name => { const o = ACT[name]; if (!o) return; ACT[name] = function (el) { if (name === "bulk-trash" ? S.sel.size > 1 : (el && el.dataset && el.dataset.confirm)) recoverySnapshot(name === "bulk-trash" ? "Before deleting " + S.sel.size + " tasks" : "Before permanent delete"); return o.apply(this, arguments); }; });
+  ["bulk-trash", "trash-bulk-purge", "trash-empty"].forEach(name => { if (ACT[name]) Layers.add("act:" + name, (args, inner) => { const el = args[0]; if (name === "bulk-trash" ? S.sel.size > 1 : (el && el.dataset && el.dataset.confirm)) recoverySnapshot(name === "bulk-trash" ? "Before deleting " + S.sel.size + " tasks" : "Before permanent delete"); return inner(args); }); });
 
   /* ---------- 3. Archive retention confirmation ---------- */
   function retentionEligible(days) {

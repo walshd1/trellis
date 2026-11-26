@@ -336,11 +336,12 @@ const SP = (() => {
     return patch;
   }
 
-  // Layers "sp:behindRoll" (CONTRACT.md section 5; none in Node)
-  const behindRollL = function () { const L = globalThis.Layers; return L ? L.run("sp:behindRoll", behindRoll, arguments, this) : behindRoll.apply(this, arguments); };
+  // Layers "sp:behindRoll" / "sp:matchPanel" (CONTRACT.md section 5; none in Node); calls in this module use the plain functions
+  const viaLayers = (n, f) => function () { const L = globalThis.Layers; return L ? L.run(n, f, arguments, this) : f.apply(this, arguments); };
+  const behindRollL = viaLayers("sp:behindRoll", behindRoll);
   return { strToMs, parseDuration, fmtHM, fmtClock, msToString, msToClock, logicalDay, tsdOf, sumTsd, estimateRemaining, idleSplit, streak,
     availableMinutes, freeIntervals, flowLayout, isoWeek, worklogTree, COLS, COL_HEAD, DEFAULT_EXPORT, roundDur, roundTime, exportRows, formatRows, toCSV, toText,
-    PRESETS, matchPanel, panelPatch, mydaySections, behindMode, behindRoll: behindRollL, WH_DEF, hmToMin, addDays, ymd };
+    PRESETS, matchPanel: viaLayers("sp:matchPanel", matchPanel), panelPatch, mydaySections, behindMode, behindRoll: behindRollL, WH_DEF, hmToMin, addDays, ymd };
 })();
 if (typeof module !== "undefined") module.exports = SP;
 
@@ -562,6 +563,7 @@ ROW_META.push(t => {
   return btn;
 });
 ACT["sp-play"] = (el, e, c) => { e.stopPropagation(); if (c.task) spToggle(c.id); scheduleRender(); };
+actLayers("sp-play");
 DRAWER_SECTIONS.push(t => {
   const tr = S.settings.tracking; const on = tr && (tr.taskId === t.id || spSubIds(t).includes(tr.taskId));
   const subs = spSubIds(t);
@@ -794,6 +796,7 @@ ACT["sp-fd-save"] = () => {
   $("#toasts").appendChild(el); setTimeout(() => el.remove(), 7000);
   S.ui.fdTab = "review"; go("focus");
 };
+actLayers("sp-fd-save");
 
 /* ---------- Worklog ---------- */
 BODY.worklog = () => {
@@ -817,6 +820,7 @@ BODY.worklog = () => {
   if (Object.keys(pt).length > 1) h += `<div class="section-t">${esc(I7s("Time per project"))}</div>` + spTable(Object.entries(pt).sort((a, b) => b[1] - a[1]).map(([k, s]) => `<tr><td>${esc(k)}</td><td class="mono">${H(s)}</td></tr>`), ["Project", "Time"]);
   return h;
 };
+bodyLayers("worklog");
 ACT["sp-wl-tog"] = (el, e, c) => { e.preventDefault(); S.ui.wlOpen[c.v] = !S.ui.wlOpen[c.v]; renderBody(); };
 ACT["sp-wl-edit"] = (el, e, c) => { S.ui.wlEdit = c.v; renderBody(); const i = $("#viewBody .sp-wl-e input"); if (i) i.focus(); };
 ACT["sp-wl-set"] = (el, e, c) => { const m = SP.parseDuration(el.value); if (m == null) { toast("Couldn't read that duration."); return; } spAddSec(c.task, c.v, m * 60 - (spTsd(c.task)[c.v] || 0)); S.ui.wlEdit = null; saveTask(c.task); };
@@ -891,6 +895,7 @@ BODY.habits = () => {
       ${st != null ? `<div class="sp-streak">${ic("bolt")}${st} ${c.streakMode === "weekly" ? "day" + (st === 1 ? "" : "s") + " in weekly streak" : I7s("day streak")}</div>` : ""}</div>`;
   }).join("")}</div>`;
 };
+bodyLayers("habits");
 const spC = id => spCounters().find(c => c.id === id);
 ACT["sp-c-inc"] = (el, e, c) => { const x = spC(c.v); if (!x) return; const d = spDay(); x.countOnDay = Object.assign({}, x.countOnDay, { [d]: ((x.countOnDay || {})[d] || 0) + 1 }); saveSettings(); };
 ACT["sp-c-dec"] = (el, e, c) => { const x = spC(c.v); if (!x) return; const d = spDay(); x.countOnDay = Object.assign({}, x.countOnDay, { [d]: Math.max(0, ((x.countOnDay || {})[d] || 0) - 1) }); saveSettings(); };
@@ -947,6 +952,7 @@ ACT["form:sp-c-save"] = f => {
   if (id) Object.assign(spC(id), data); else spCounters().push(Object.assign({ id: newId(), countOnDay: {}, isOn: false }, data));
   saveSettings(); closeModal();
 };
+actLayers("sp-c-new", "sp-c-edit", "form:sp-c-save");
 
 /* ---------- Rule-based boards ---------- */
 const spBoards = () => (S.settings.boards = S.settings.boards || []);
@@ -957,6 +963,7 @@ BODY.boards = () => {
   h += `<div class="hstack" style="margin-top:12px"><button class="btn" data-act="sp-b-preset" data-v="eisenhower">${ic("plus")}${esc(I7s("Eisenhower matrix"))}</button><button class="btn" data-act="sp-b-preset" data-v="kanban">${ic("plus")}Kanban</button></div>`;
   return h;
 };
+bodyLayers("boards");
 BODY["sp-board"] = m => {
   const b = m.board; const ts = spBoardTasks();
   return `<div class="sp-board" style="--n:${b.panels.length}">${b.panels.map(p => {
@@ -965,6 +972,7 @@ BODY["sp-board"] = m => {
       <select class="ctl sm sp-move" data-act-change="sp-b-move" data-id="${t.id}" aria-label="${esc(I7s("Move to panel"))}"><option value="">${esc(I7s("Move…"))}</option>${b.panels.filter(x => x.id !== p.id).map(x => `<option value="${x.id}">${esc(x.title)}</option>`).join("")}</select></div>`).join("") || `<p class="muted pad" style="font-size:12px">No matching tasks</p>`}</div></div>`;
   }).join("")}</div>`;
 };
+bodyLayers("sp-board");
 function spApplyPanel(taskId, boardId, panelId) {
   const b = spBoards().find(x => x.id === boardId); const p = b && b.panels.find(x => x.id === panelId); const t = S.tasks[taskId];
   if (!p || !t) return false;

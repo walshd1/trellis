@@ -307,6 +307,7 @@ ACT["trash-purge"] = (el, e, c) => { e.stopPropagation(); twoClick(el, "Confirm"
 ACT["trash-prestore"] = (el, e, c) => restoreProject(c.id);
 ACT["trash-ppurge"] = (el, e, c) => twoClick(el, "Confirm", () => purgeProject(c.id));
 ACT["trash-empty"] = el => twoClick(el, "Confirm: delete all for good", () => { if ((S.ui.trashTab || "tasks") === "tasks") Object.values(S.tasks).filter(t => t.deletedAt && !t.trashedWith).forEach(t => purgeTask(t.id)); else Object.values(S.projects).filter(p => p.deletedAt && (!p.trashedWith || p.trashedWith === p.id)).forEach(p => purgeProject(p.id)); toast("Trash emptied"); });
+actLayers("trash-empty");
 
 /* ---------- Progress ---------- */
 BODY.progress = () => {
@@ -325,6 +326,7 @@ BODY.progress = () => {
   <div class="card" style="margin-top:12px"><div class="section-t">${esc(I7s("Last 7 days"))}</div><div class="week">${days.map(d => { const v = log[d] || 0; return `<div class="b"><em>${v}</em><i class="${v < goal ? "under" : ""}" style="height:${Math.round(v / max * 100)}%"></i><span>${parseYmd(d).toLocaleDateString(undefined, { weekday: "short" })}</span></div>`; }).join("")}</div>
   <p style="font-size:12px;color:var(--muted);margin:8px 0 0">${esc(I7("progressNote", "Solid bars met your daily goal of {goal}. Points: 5 per completed task, plus 10 per streak day", { goal }))}${typeof karmaPenaltyNote === "function" ? karmaPenaltyNote() : "."}</p></div>${typeof progressExtrasHTML === "function" ? progressExtrasHTML() : ""}`;
 };
+bodyLayers("progress");
 
 /* ---------- Board (Mindwtr: Inbox, Next, Waiting, Someday, Done; manual order per column) ---------- */
 const BOARD_COLS = ["inbox", "next", "waiting", "someday", "done"];

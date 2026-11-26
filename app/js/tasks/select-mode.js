@@ -17,8 +17,8 @@
   W.setSelectMode = setSel;
   ACT["w9u-select"] = () => setSel(!selOn());
   ACT["w9u-sel-all"] = () => { $all("#viewBody .row[data-id]").forEach(r => S.sel.add(r.dataset.id)); render(); };
-  const oOpen = ACT.open; ACT.open = function (el, e, c) { if (selOn() && c && c.task) { togglePick(c.id); return; } return oOpen.apply(this, arguments); };
-  const oClear = ACT["bulk-clear"]; if (oClear) ACT["bulk-clear"] = function () { S.ui.w9uSel = false; return oClear.apply(this, arguments); };
+  Layers.add("act:open", (args, inner) => { const c = args[2]; if (selOn() && c && c.task) { togglePick(c.id); return; } return inner(args); });
+  if (ACT["bulk-clear"]) Layers.add("act:bulk-clear", (args, inner) => { S.ui.w9uSel = false; return inner(args); });
   Hooks.on("route:change", ({ to }) => { if (to !== S.route) S.ui.w9uSel = false; }, -10);
   window.addEventListener("keydown", e => { if (e.key === "Escape" && selOn() && !(S.sel && S.sel.size) && $1("#modalWrap") && $1("#modalWrap").hidden && !S.openId) { e.preventDefault(); setSel(false); } });
   if (typeof AFTER !== "undefined") AFTER.push(() => {

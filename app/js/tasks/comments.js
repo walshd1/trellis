@@ -73,7 +73,7 @@
     pend.voice = { taskId: t.id, before: new Set((t.attachments || []).map(a => a.id)) };
     Promise.resolve(rec.start({ kind: "task", id: t.id })).then(() => renderDrawer());
   };
-  if (ACT["cmt-del"]) { const o = ACT["cmt-del"]; ACT["cmt-del"] = function (el, e, c) { const t = S.tasks[S.openId]; const cm = t && (t.comments || []).find(x => x.id === c.v); const r = o.apply(this, arguments); if (cm && cm.voice && S.tasks[t.id]) { const tt = S.tasks[t.id]; tt.attachments = (tt.attachments || []).filter(a => a.id !== cm.voice); saveTask(tt); renderDrawer(); } return r; }; }
+  if (ACT["cmt-del"]) Layers.add("act:cmt-del", (args, inner) => { const el = args[0], e = args[1], c = args[2]; const t = S.tasks[S.openId]; const cm = t && (t.comments || []).find(x => x.id === c.v); const r = inner(args); if (cm && cm.voice && S.tasks[t.id]) { const tt = S.tasks[t.id]; tt.attachments = (tt.attachments || []).filter(a => a.id !== cm.voice); saveTask(tt); renderDrawer(); } return r; });
   // @mention suggestions while typing in the comment box.
   document.addEventListener("input", e => {
     const ta = e.target; if (!ta || ta.id !== "d-cmt") return; const box = $1("#w5bMsug"); if (!box) return;

@@ -191,6 +191,7 @@ if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
     };
     return `<div class="tpl-list">${list.map(row).join("")}</div>`;
   };
+  bodyLayers("templates");
   ACT["tpl-rename"] = (el, e, c) => { S.ui.tplRename = c.v || null; renderBody(); if (c.v) setTimeout(() => { const i = $(`[data-form="tpl-rename"] input`); if (i) { i.focus(); i.select(); } }, 20); };
   ACT["form:tpl-rename"] = f => { const t = tplById(f.dataset.id); const v = f.name.value.trim(); if (t && v) { t.name = v; t.updatedAt = Date.now(); saveSettings(); } S.ui.tplRename = null; renderBody(); };
   ACT["tpl-del"] = (el, e, c) => {

@@ -25,16 +25,13 @@
     return groupHTML(esc(FD("overdueH", "Overdue")), over, { cls: "overdue", key: "fd-over" }) + groupHTML(esc(FD("soonH", "Due soon")), soon, { key: "fd-soon" }) + onboarding();
   };
   NAV_EXTRA.push({ group: "extras", route: "duesoon", label: FD("soonNav", "Due soon"), icon: "clock", count: () => soonTasks().length || "" });
-  if (BODY.forecast) {
-    const origFc = BODY.forecast;
-    BODY.forecast = m => {
-      let h = origFc(m); const T = today(); const sel = S.ui.fcDay || T;
+  if (BODY.forecast) Layers.add("body:forecast", (args, inner) => {
+      const m = args[0]; let h = inner([m]); const T = today(); const sel = S.ui.fcDay || T;
       if (sel !== T) return h;
       const later = soonTasks().filter(t => dateOf(t.due) > T); if (!later.length) return h;
       const g = groupHTML(esc(FD("soonGroup", "Due soon (next {n} days)", { n: soonDays() })), later, { key: "fc-soon", cls: "fd-soon-g" });
       const i = h.indexOf("</h2>"); return i < 0 ? h + g : h.slice(0, i + 5) + g + h.slice(i + 5);
-    };
-  }
+  });
   AFTER.push(meta => {
     if (!meta || meta.kind !== "forecast") return;
     const T = today(), end = soonEnd();

@@ -1398,6 +1398,7 @@ ${text.slice(0, 6000)}`;
     }).join("") : `<p class="muted">No tags yet.</p>`;
     return h + `</div>`;
   };
+  bodyLayers("contexts");
   const cleanName = (s, sym) => String(s || "").trim().toLowerCase().replace(sym, "").replace(/\s+/g, "-").replace(/\/+/g, "/").replace(/^\/|\/$/g, "");
   function blurRender() { const ae = document.activeElement; if (ae && ae.blur) ae.blur(); renderBody(); }
   DO["ctx-add"] = (form) => { const n = cleanName(fv(form, "name").value, /^@/); if (!n) return; ensureContext(n); fv(form, "name").value = ""; blurRender(); };

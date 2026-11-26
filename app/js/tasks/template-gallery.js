@@ -54,7 +54,7 @@
         <div class="w7u-gal-acts"><button type="button" class="btn sm primary" data-act="w7u-gal-use" data-v="${esc(t.id)}">${ic("plus")}${esc(IT("galUse", "Use template"))}</button><button type="button" class="btn sm" data-act="w7u-gal-copy" data-v="${esc(t.id)}">${ic("copy")}${esc(IT("galCopy", "Save a copy"))}</button></div></div>`).join("")}</div></section>`;
   }
   W.galleryHTML = galleryHTML;
-  if (BODY.templates) { const b0 = BODY.templates; BODY.templates = function () { return b0.apply(this, arguments) + galleryHTML(); }; }
+  if (BODY.templates) Layers.add("body:templates", (args, inner) => { return inner(args) + galleryHTML(); });
   function galleryModal() {
     openModal(`<h2>${esc(IT("galTitle", "Template gallery"))}</h2><p class="sub">${esc(IT("galPick", "Pick a ready-made project."))}</p><div class="stack w7u-gal-pick">${galleryTemplates().map(t => `<button type="button" class="choice" data-act="w7u-gal-use" data-v="${esc(t.id)}"><b>${esc(t.name)}</b><span class="muted">${esc(gSum(t))}</span></button>`).join("")}</div><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
   }

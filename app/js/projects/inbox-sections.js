@@ -30,12 +30,12 @@
   const liveInboxSecs = () => inboxSecs().filter(s => !s.archived);
   const inSec = (t, s) => t.status === "inbox" && !t.projectId && t.sectionId === s.id;
   const saveSecs = list => { S.settings.inboxSections = list; saveSettings(); };
-  if (BODY.inbox) BODY.inbox = (orig => function (m) {
-    const secs = liveInboxSecs(); const u = ui();
+  if (BODY.inbox) Layers.add("body:inbox", (args, inner) => {
+    const m = args[0]; const secs = liveInboxSecs(); const u = ui();
     const sectioned = all().filter(t => secs.some(s => inSec(t, s)));
     let h;
-    if (sectioned.length) { const ids = new Set(sectioned.map(t => t.id)); const args = arguments; h = Store.withView({ tasks: t => !ids.has(t.id) }, () => orig.apply(this, args)); } // js/core/store.js: the sections list their own tasks
-    else h = orig.apply(this, arguments);
+    if (sectioned.length) { const ids = new Set(sectioned.map(t => t.id)); h = Store.withView({ tasks: t => !ids.has(t.id) }, () => inner(args)); } // js/core/store.js: the sections list their own tasks
+    else h = inner(args);
     secs.forEach((s, i) => {
       const ts = all().filter(t => inSec(t, s)).sort(byDefault); const key = "ox-isec-" + s.id; const collapsed = S.ui.expanded[key] === false;
       const name = u.isecEdit === s.id ? `<form class="pj-inline" data-form="ox-isec-name" data-v="${esc(s.id)}"><input class="ctl sm" name="name" value="${esc(s.name)}" aria-label="${esc(IT("isecName", "Section name"))}"></form>` : `<span>${esc(s.name)}</span>`;
@@ -54,7 +54,7 @@
     h += u.isecNew ? `<form class="inline-add ox-isec-new" data-form="ox-isec-new"><input class="ctl" name="name" placeholder="${esc(IT("isecNewPh", "Section name, then press Enter"))}" aria-label="${esc(IT("isecNew", "Add section"))}" autocomplete="off"></form>`
       : `<div class="ox-isec-bar"><button type="button" class="btn sm" data-act="ox-isec-new">${ic("plus")}${esc(IT("isecNew", "Add section"))}</button></div>`;
     return h;
-  })(BODY.inbox);
+  });
   const focusSoon = sel => setTimeout(() => { const i = $(sel); if (i) i.focus(); }, 30);
   ACT["ox-isec-new"] = () => { ui().isecNew = true; renderBody(); focusSoon('form[data-form="ox-isec-new"] input'); };
   ACT["form:ox-isec-new"] = f => { const n = f.name.value.trim().slice(0, 120); ui().isecNew = false; if (n) saveSecs(inboxSecs().concat([{ id: newId(), name: n, updatedAt: Date.now() }])); blurBody(); };

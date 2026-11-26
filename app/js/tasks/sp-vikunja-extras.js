@@ -256,7 +256,7 @@
     saveTask(t);
   }
   // Default estimate for subtasks added with the SP "A" key dialog.
-  if (ACT["form:kp-subtask"]) { const o = ACT["form:kp-subtask"]; ACT["form:kp-subtask"] = function (f) { const before = new Set(Object.keys(S.tasks)); o.apply(this, arguments); const est = defEst(true); if (est && S.settings.estimates !== false) Object.values(S.tasks).filter(z => !before.has(z.id) && !z.estimate).forEach(z => { z.estimate = est; saveTask(z); }); }; }
+  if (ACT["form:kp-subtask"]) Layers.add("act:form:kp-subtask", (args, inner) => { const f = args[0]; const before = new Set(Object.keys(S.tasks)); inner(args); const est = defEst(true); if (est && S.settings.estimates !== false) Object.values(S.tasks).filter(z => !before.has(z.id) && !z.estimate).forEach(z => { z.estimate = est; saveTask(z); }); });
 
   /* ======================================================================
      3. Re-read quick-add tokens when a title is edited (SP short syntax on edit)

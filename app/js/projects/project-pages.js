@@ -847,6 +847,7 @@
   ACT["pj-view"] = el => { const r = routeOwner(); if (!r) return; r.o.viewId = el.dataset.v; closePop(); saveOwner(r.kind, r.o); };
   ACT["pj-complete-ask"] = () => { ui().confirm = "pcomplete"; scheduleRender(); };
   ACT["pj-complete"] = withP(p => { closePop(); completeProject(p.id); });
+  actLayers("pj-complete");
   ACT["pj-cancel"] = withP(p => { closePop(); cancelProject(p.id); });
   ACT["pj-reactivate"] = withP(p => { closePop(); reactivateProject(p.id); });
   ACT["pj-archive"] = withP(p => { closePop(); archiveProject(p.id, true); toast(I7("t.ArchivedItsreadonlyuntilyouunarchiveit", "Archived “{name}”. It's read-only until you unarchive it.", { name: p.name }), () => archiveProject(p.id, false)); });

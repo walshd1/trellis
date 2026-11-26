@@ -23,7 +23,7 @@
     }
     return true;
   }
-  if (typeof SP !== "undefined" && SP.matchPanel) { const oM = SP.matchPanel; SP.matchPanel = (t, p) => oM(t, p) && extraMatch(t, p); }
+  if (typeof SP !== "undefined" && SP.matchPanel) Layers.add("sp:matchPanel", (args, inner) => inner([args[0], args[1]]) && extraMatch(args[0], args[1]));
   W.extraMatch = extraMatch;
   const RULE_LABELS = () => [["estMin", VT("estAbove", "Estimate above (min)"), "num"], ["estMax", VT("estBelow", "Estimate below (min)"), "num"], ["spentMin", VT("spentAbove", "Time spent above (min)"), "num"], ["spentMax", VT("spentBelow", "Time spent below (min)"), "num"],
     ["dueRange", VT("dueRange", "Due date"), [["", VT("any", "Any")], ["overdue", VT("fOverdue", "Overdue")], ["today", VT("dueToday", "Today or earlier")], ["tomorrow", VT("tomorrow", "Tomorrow")], ["week", VT("next7", "Next 7 days")], ["none", VT("fNoDate", "No due date")]]],
@@ -41,25 +41,19 @@
     saveSettings(); renderBody();
   };
   ACT["vx-b-layout"] = (el, e, c) => { const m = routeMeta(S.route); if (!m || !m.board) return; m.board.layout = c.v === "list" ? "list" : "board"; saveSettings(); renderBody(); };
-  if (BODY["sp-board"]) {
-    const oB = BODY["sp-board"];
-    BODY["sp-board"] = function (m) {
-      const b = m.board; const lay = b.layout === "list" ? "list" : "board";
+  if (BODY["sp-board"]) Layers.add("body:sp-board", (args, inner) => {
+      const m = args[0]; const b = m.board; const lay = b.layout === "list" ? "list" : "board";
       const bar = `<div class="filters vx-bar"><span class="seg sm" role="group" aria-label="${esc(VT("layout", "Layout"))}">${[["board", VT("boardLayout", "Board layout")], ["list", VT("listLayout", "List layout")]].map(([v, l]) => `<button type="button" class="${lay === v ? "on" : ""}" data-act="vx-b-layout" data-v="${v}" aria-pressed="${lay === v}">${esc(l)}</button>`).join("")}</span><span class="muted vx-hint">${esc(VT("boardKeys", "Arrow keys or J/K move between cards and panels; Enter opens a card."))}</span></div>`;
       const rules = `<div class="vx-rules-row">${b.panels.map(p => `<div class="vx-rules-p"><b>${esc(p.title)}</b>${rulesHTML(b, p)}</div>`).join("")}</div>`;
-      if (lay === "board") return bar + oB.call(this, m) + rules;
+      if (lay === "board") return bar + inner([m]) + rules;
       const ts = typeof spBoardTasks === "function" ? spBoardTasks() : all().filter(t => !t.cancelled && t.status !== "archived");
       return bar + b.panels.map(p => { const items = ts.filter(t => SP.matchPanel(t, p)).sort(byDefault).slice(0, 200); return `<div class="vx-lrow" data-vx-lpanel="${esc(p.id)}">${groupHTML(esc(p.title), items, { key: "vxb-" + p.id, always: true, emptyText: VT("noMatch", "No matching tasks") })}</div>`; }).join("") + rules;
-    };
-  }
-  if (BODY.boards) {
-    const oBs = BODY.boards;
-    BODY.boards = function () {
-      const h = oBs.apply(this, arguments);
+  });
+  if (BODY.boards) Layers.add("body:boards", (args, inner) => {
+      const h = inner(args);
       const lay = (S.settings.boards || []).filter(b => b.layout === "list").map(b => b.title);
       return h + `<p class="muted vx-note">${esc(VT("boardsHint", "Each board can show its panels in board layout or list layout (sections). To make a view from a list, open Today, Upcoming or a project, set its Filters, then choose Save as view."))}${lay.length ? " " + esc(VT("listLayoutOn", "List layout: {names}.", { names: lay.join(", ") })) : ""}</p>`;
-    };
-  }
+  });
 
   addStyle(`
   .vx-rules-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.vx-rules-p{flex:1 1 220px;min-width:0;font-size:13px}

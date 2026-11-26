@@ -7,35 +7,14 @@
     "collReplace": 0,
     "typeofGuards": 1514,
     "windowAssign": 145,
-    "patches": 75
+    "patches": 41
   },
   "files": {
     "security/secrets-and-allowlists.js": {
       "patches": 2
     },
-    "plane/plane.js": {
-      "patches": 1
-    },
     "io/recovery-snapshots.js": {
-      "patches": 5
-    },
-    "views/view-options.js": {
-      "patches": 8
-    },
-    "tasks/sp-vikunja-extras.js": {
-      "patches": 1
-    },
-    "tasks/todoist-ticktick-extras.js": {
-      "patches": 4
-    },
-    "tasks/due-soon.js": {
-      "patches": 1
-    },
-    "views/boards.js": {
-      "patches": 3
-    },
-    "views/reports.js": {
-      "patches": 3
+      "patches": 2
     },
     "projects/tags.js": {
       "patches": 1
@@ -46,22 +25,13 @@
     "projects/workspace-isolation.js": {
       "patches": 1
     },
-    "tasks/comments.js": {
-      "patches": 1
-    },
     "tasks/rich-notes.js": {
       "patches": 4
     },
-    "tasks/super-productivity-extras.js": {
-      "patches": 1
-    },
     "tasks/habits-and-focus.js": {
-      "patches": 4
+      "patches": 1
     },
     "tasks/badge-due-soon.js": {
-      "patches": 1
-    },
-    "tasks/template-gallery.js": {
       "patches": 1
     },
     "integrations/plugin-commands.js": {
@@ -69,9 +39,6 @@
     },
     "settings/list-backgrounds.js": {
       "patches": 3
-    },
-    "tasks/select-mode.js": {
-      "patches": 2
     },
     "integrations/plugin-objects.js": {
       "patches": 2
@@ -82,17 +49,11 @@
     "integrations/microsoft-planner.js": {
       "patches": 1
     },
-    "tasks/multi-select.js": {
-      "patches": 1
-    },
     "ai/chat.js": {
       "patches": 1
     },
     "ai/voice-capture.js": {
       "patches": 3
-    },
-    "tasks/template-gallery-categories.js": {
-      "patches": 1
     },
     "integrations/tracker-sources.js": {
       "patches": 1

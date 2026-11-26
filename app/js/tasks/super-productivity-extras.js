@@ -106,21 +106,18 @@
       ${moved ? `<p>${esc(dest === "inbox" ? IT("sumMovedInbox", "{count} open tasks moved to the Inbox.", { count: moved }) : IT("sumMovedProj", "{count} open tasks moved to {name}.", { count: moved, name: dest }))}</p>` : ""}
       <div class="row-btns"><button type="button" class="btn" data-act="w5u-sum-undo" data-id="${esc(p.id)}">${esc(IT("sumReopen", "Reactivate project"))}</button><button type="button" class="btn" data-act="nav" data-route="projects">${esc(IT("sumProjects", "Go to Projects"))}</button><button type="button" class="btn primary" data-act="close-modal">${esc(IT("sumClose", "Done"))}</button></div>`;
   }
-  if (ACT["pj-complete"]) {
-    const pc0 = ACT["pj-complete"];
-    ACT["pj-complete"] = function (el, e, c) {
-      const p = projOf(); if (!p) return pc0.apply(this, arguments);
+  if (ACT["pj-complete"]) Layers.add("act:pj-complete", (args, inner) => {
+      const el = args[0], e = args[1], c = args[2]; const p = projOf(); if (!p) return inner(args);
       const v = S.ui.w5uPcOpen || "done"; S.ui.w5uPcOpen = null; const open = openOf(p); let moved = 0, dest = null;
       if (v !== "done" && open.length) {
         const tgt = /^p:/.test(v) ? S.projects[v.slice(2)] : null;
         open.forEach(t => updateTask(t.id, tgt ? { projectId: tgt.id, sectionId: null } : { projectId: null, sectionId: null, status: "inbox" }));
         moved = open.length; dest = tgt ? tgt.name : "inbox";
       }
-      const r = pc0.apply(this, arguments);
+      const r = inner(args);
       if (S.projects[p.id] && S.projects[p.id].status === "archived") openModal(summaryHTML(p, projStats(p), moved, dest));
       return r;
-    };
-  }
+  });
   ACT["w5u-sum-undo"] = (el, e, c) => { closeModal(); if (typeof reactivateProject === "function") reactivateProject(c.id); };
 
   addStyle(`

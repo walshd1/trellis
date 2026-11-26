@@ -35,7 +35,7 @@
       ${lineChart({ id: "vxEn", title: VT("energyTrend", "Energy trend"), values: en, labels: short, full, min: 1, max: 3, tick: v => EN[v - 1] })}${table}</div>`;
   }
   W.metricsHTML = metricsHTML;
-  if (BODY.progress) { const oP = BODY.progress; BODY.progress = function () { return oP.apply(this, arguments) + metricsHTML(30); }; }
+  if (BODY.progress) Layers.add("body:progress", (args, inner) => { return inner(args) + metricsHTML(30); });
 
   /* ---------- Summary report (TickTick Summary; SP share summary) ---------- */
   ROUTES.push(route => route === "summary" ? { kind: "vx-summary", title: VT("summary", "Summary"), sub: VT("summarySub", "A report of what you completed, grouped by list or by date, ready to copy or share."), noQuickAdd: true } : null);
@@ -87,9 +87,7 @@
   ACT["vx-share-summary"] = (el, e, c) => { S.ui.vxSum = Object.assign(sumOpts(), { period: c.v || "week" }); go("summary"); };
   // Worklog: "Share summary" in the header; export buttons on each month and week row.
   let wlRanges = {};
-  if (BODY.worklog) {
-    const oW = BODY.worklog;
-    BODY.worklog = function () {
+  if (BODY.worklog) Layers.add("body:worklog", (args, inner) => {
       wlRanges = {};
       try {
         SP.worklogTree(Object.values(S.tasks).filter(t => !t.deletedAt)).forEach(Y => Y.months.forEach(M => {
@@ -97,9 +95,8 @@
           M.weeks.forEach(Wk => { const ds = Wk.days.map(d => d.key).sort(); if (!ds.length) return; const mon = addDays(ds[0], -((parseYmd(ds[0]).getDay() + 6) % 7)); wlRanges[M.key + "-w" + Wk.key] = [mon, addDays(mon, 6)]; });
         }));
       } catch (e) {}
-      return oW.apply(this, arguments);
-    };
-  }
+      return inner(args);
+  });
   AFTER.push(m => {
     if (!m || m.kind !== "worklog") return;
     const a = $1("#viewHead .vh-actions"); if (a && !a.querySelector('[data-act="vx-share-summary"]')) a.insertAdjacentHTML("afterbegin", `<button class="btn sm" data-act="vx-share-summary" data-v="week">${ic("copy")}${esc(VT("shareSummary", "Share summary"))}</button>`);
@@ -126,7 +123,7 @@
     requestAnimationFrame(step); setTimeout(() => cv.isConnected && cv.remove(), 4000);
   }
   W.confetti = confetti;
-  if (ACT["sp-fd-save"]) { const oS = ACT["sp-fd-save"]; ACT["sp-fd-save"] = function () { const r = oS.apply(this, arguments); if (celebrateOn()) confetti(); return r; }; }
+  if (ACT["sp-fd-save"]) Layers.add("act:sp-fd-save", (args, inner) => { const r = inner(args); if (celebrateOn()) confetti(); return r; });
 
   addStyle(`
   .vx-chart{margin:10px 0 0}.vx-chart figcaption{font-size:13px;margin-bottom:4px}
