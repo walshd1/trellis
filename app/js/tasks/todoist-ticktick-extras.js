@@ -31,7 +31,7 @@
      1. Todoist filters: section names and comma-separated lists
      ====================================================================== */
   const secMap = () => { const m = {}; Object.values(S.projects).forEach(p => (p.sections || []).forEach(x => { if (x && x.id) m[x.id] = x.title || x.name || ""; })); return m; };
-  if (typeof Filter !== "undefined") ["compile", "search"].forEach(k => { const o = Filter[k]; if (typeof o === "function") Filter[k] = (q, c) => o(q, Object.assign({ sections: secMap() }, c || {})); });
+  ["compile", "search"].forEach(k => Layers.add("filter:" + k, (a, inner) => inner([a[0], Object.assign({ sections: secMap() }, a[1] || {})])));
   const partsOf = q => { try { const c = typeof compileSearchQuery === "function" ? compileSearchQuery(q) : compileFilter(q); return c && c.parts && c.parts.length > 1 ? c.parts : null; } catch (e) { return null; } };
   function partsHTML(parts, key, viewFilter) {
     let pool = Object.values(S.tasks).filter(t => !t.deletedAt);
@@ -46,13 +46,12 @@
     if (!parts) return origSaved(m);
     return `<div class="pv pv-list tt-parts">${partsHTML(parts, "ttp-" + f.id, v && v.filter)}</div>`;
   };
-  const origSearch = BODY.search;
-  BODY.search = m => {
+  Layers.add("body:search", (a, inner) => {
     const q = S.search; const parts = q ? partsOf(q) : null;
-    if (!parts) return origSearch(m);
+    if (!parts) return inner(a);
     const n = new Set(); const pool = Object.values(S.tasks).filter(t => !t.deletedAt); parts.forEach(p => pool.filter(p.test).forEach(t => n.add(t.id)));
     return `<div class="filters search-sub"><span class="sub muted">${esc(TT("partsCount", "{count} results in {lists} lists for", { count: n.size, lists: parts.length }))} <span class="mono">${esc(q)}</span></span><button class="btn sm" data-act="save-search">${ic("filter")}${esc(TT("saveFilter", "Save as filter"))}</button></div>` + partsHTML(parts, "ttps");
-  };
+  });
 
   /* ======================================================================
      2. Smart lists: Planned, All, Tomorrow
@@ -130,18 +129,17 @@
     return h + `</div>`;
   }
   Pipes.add("cal:title", v => (calMode() === "year" ? String(parseYmd(calDay()).getFullYear()) : v));
-  const origCal = BODY.calendar;
-  if (origCal) BODY.calendar = m => {
-    if (typeof calMode !== "function" || calMode() !== "year") return origCal(m);
+  Layers.add("body:calendar", (a, inner) => {
+    if (typeof calMode !== "function" || calMode() !== "year") return inner(a);
     const bar = calToolbar().replace(/Previous undefined/g, esc(TT("prevYear", "Previous year"))).replace(/Next undefined/g, esc(TT("nextYear", "Next year")));
     return `<div class="tcal" data-mode="year">${bar}${yearHTML()}</div>`;
-  };
-  const origNav = ACT["tc-nav"];
-  if (origNav) ACT["tc-nav"] = function (el) {
-    if (calMode() !== "year" || !Number(el.dataset.v)) return origNav.apply(this, arguments);
+  });
+  Layers.add("act:tc-nav", (a, inner) => {
+    const el = a[0]; if (calMode() !== "year" || !Number(el.dataset.v)) return inner(a);
     S.ui.calDay = addMonths(calDay(), 12 * Number(el.dataset.v)); scheduleRender(); if (typeof calSyncHash === "function") calSyncHash();
-  };
+  });
   ACT["tt-yday"] = (el, e, c) => { S.ui.calDay = c.v; S.ui.calMode = "day"; scheduleRender(); if (typeof calSyncHash === "function") calSyncHash(); };
+  actLayers("tt-yday");
 
   /* ======================================================================
      4. Sidebar drops on My Day / Important; promote a step to a task

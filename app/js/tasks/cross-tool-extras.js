@@ -57,12 +57,8 @@ function calEventsDayHTML(d) {
   const evs = calEventsOn(d, calEventsDayHTML.cache.list);
   return evs.length ? `<div class="list ev-list" role="list" data-ev-day="${d}">${evs.map(e => calEventRow(e, d)).join("")}</div>` : "";
 }
-(() => {
-  const orig = BODY.today;
-  if (orig) BODY.today = m => calEventsTodayHTML() + orig(m);
-  const up = BODY.upcoming;
-  if (up) BODY.upcoming = m => { S.ui.upcomingRev = (S.ui.upcomingRev || 0) + 1; return (calEventsHaveSource() ? `<div class="filters ev-bar">${calToggleBtn()}</div>` : "") + up(m); };
-})();
+Layers.add("body:today", (a, inner) => calEventsTodayHTML() + inner(a));
+Layers.add("body:upcoming", (a, inner) => { S.ui.upcomingRev = (S.ui.upcomingRev || 0) + 1; return (calEventsHaveSource() ? `<div class="filters ev-bar">${calToggleBtn()}</div>` : "") + inner(a); });
 ACT["ev-toggle"] = () => { S.settings.listEvents = !calEventsOnInLists(); saveSettings(); renderBody(); };
 
 /* ======================================================================
@@ -78,7 +74,7 @@ ACT["up-range-clear"] = () => { S.ui.upcoming.from = S.ui.upcoming.to = null; re
 /* Hooks that need definitions from files loaded after this one run once every script has run (DOMContentLoaded): a bare
    setTimeout(0) can fire between two script loads, e.g. when a CSP makes the browser fetch each script asynchronously. */
 const afterAllScripts = f => (typeof document !== "undefined" && document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", () => setTimeout(f, 0), { once: true }) : setTimeout(f, 0));
-afterAllScripts(() => { const o = ACT["up-days"]; if (o) ACT["up-days"] = (el, e, c) => { S.ui.upcoming.from = S.ui.upcoming.to = null; o(el, e, c); }; }); // main.js defines up-days after this file
+afterAllScripts(() => Layers.add("act:up-days", (a, inner) => { S.ui.upcoming.from = S.ui.upcoming.to = null; inner(a); })); // outermost, as the wrapper it replaced
 
 /* ======================================================================
    2. Email-in capture (Settings → Integrations)

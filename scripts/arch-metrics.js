@@ -16,7 +16,9 @@
  *                 calls the value it replaced (`const o = X.y; X.y = function () { … o.apply(this, arguments) … }`,
  *                 `ACT["x"] = …`, `x = (o => function …)(x)`, one per name of a ["a", "b"].forEach(n => { const f = X[n];
  *                 X[n] = function … }) list), where overrides does not count it. Owner-declared Layers / Hooks / Pipes
- *                 replace them (CONTRACT.md section 5); the ones left are listed by --patches
+ *                 replace them (CONTRACT.md section 5); the ones left are listed by --patches. A method of an object the
+ *                 same function just made (a per-call handle or transport, the entries an installer it calls added) is
+ *                 not counted
  *
  * Usage: node scripts/arch-metrics.js [--json] [--by-fn] [--patches] [--write-baseline]
  * app/test/arch.test.js fails when a count rises above app/test/arch-baseline.json (totals of every metric, and per file
@@ -108,7 +110,18 @@ function analyse() {
     }
     // (e) other wrappers (patches) that (a)–(d) did not count, one per wrapped name
     const counted = new Set(result.sites.filter(x => x.file === f).map(x => x.line)), patched = new Set();
-    const patch = (target, at) => { const line = s.slice(0, at).split("\n").length, k = line + ":" + target; if (counted.has(line) || patched.has(k)) return; patched.add(k); m.patches++; result.patchSites.push({ file: f, line, target }); };
+    const patch = (target, at) => { const line = s.slice(0, at).split("\n").length, k = line + ":" + target; if (counted.has(line) || patched.has(k) || ownObject(target, at)) return; patched.add(k); m.patches++; result.patchSites.push({ file: f, line, target }); };
+    //   not a patch: a method of an object the same function just made (`const h = X.track(…)`, `const tr = f().Transport(…)`),
+    //   or of the entries an installer it calls just added (`X.installSources(GX).forEach(k => { const d = GX.SOURCES[k]; …`)
+    const ownObject = (target, at) => {
+      const root = target.split(/[.[]/)[0], before = s.slice(Math.max(0, at - 1500), at);
+      const d = [...before.matchAll(new RegExp(`(?:const|let|var)\\s+${root.replace(/\$/g, "\\$")}\\s*=\\s*([^;\\n]*)`, "g"))].pop(); if (!d) return false;
+      const call = /^(?:await\s+)?(?:new\s+)?[\w$]+(?:\(\)|\.[\w$]+)*?(?:\.([\w$]+))?\s*\(/.exec(d[1]); // a factory, not a lookup or the original's call
+      if (call && !/^[\w$.()]*\.[\w$]+\s*$/.test(d[1]) && !/^(?:apply|call|bind|find|findLast|get|at|item|pop|shift|querySelector|getElementById)$/.test(call[1] || "")) return true;
+      const e = /^[\w$.]+\[\s*([\w$]+)\s*\]\s*$/.exec(d[1]); if (!e) return false;
+      const head = before.slice(Math.max(0, d.index - 400), d.index);
+      return new RegExp(`\\.install\\w*\\([\\s\\S]*\\.forEach\\(\\s*\\(?\\s*${e[1]}\\b`).test(head);
+    };
     const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
     const LHS = `${ID}(?:\\s*(?:\\.${ID}|\\[\\s*["'][^"'\\n]+["']\\s*\\]))*`, FN = `(?:async\\s+)?(?:function\\b|\\(?[\\w$,\\s.={}\\[\\]]*\\)?\\s*=>)`;
     //   const o = X.y; … X.y = function / arrow whose body calls o (X.y: a property, a registry entry or a global)

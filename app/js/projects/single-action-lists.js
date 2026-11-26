@@ -21,8 +21,8 @@
       }
     } catch (e) { /* not the project editor */ }
   });
-  { // Layers "form:pj-project" (js/projects/project-pages.js), outermost
-    Layers.add("form:pj-project", (args, inner) => {
+  { // Layers "act:form:pj-project" (js/projects/project-pages.js), outermost
+    Layers.add("act:form:pj-project", (args, inner) => {
       const form = args[0];
       const id = form.dataset.id; const box = form.querySelector('[name="w5dSingle"]'); const val = box ? box.checked : undefined; const before = new Set(Object.keys(S.projects));
       const r = inner(args);

@@ -252,11 +252,11 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     const q = document.getElementById("pl-pal-q"); if (q && el.closest(".pl-pal")) { q.dispatchEvent(new Event("input", { bubbles: true })); q.focus(); return; }
     headKey = null; renderBody();
   };
-  if (BODY.search) BODY.search = (orig => function () {
-    if (!multi()) return orig.apply(this, arguments);
-    const args = arguments; const html = searchAllWs() ? window.wsAllScope(() => orig.apply(this, args)) : orig.apply(this, args);
+  Layers.add("body:search", (a, inner) => {
+    if (!multi()) return inner(a);
+    const html = searchAllWs() ? window.wsAllScope(() => inner(a)) : inner(a);
     return `<div class="ox-ws-search">${wsAllToggle()}</div>` + html;
-  })(BODY.search);
+  });
   ROW_META.push(t => { const n = window.wsTaskHint(t); return n ? `<span class="ox-ws-chip" title="${esc(IT("wsSwitch", "Workspace"))}">${ic("folder")}${esc(n)}</span>` : ""; });
 
   function wsSettingsHTML() {

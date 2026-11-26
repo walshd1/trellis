@@ -136,6 +136,21 @@ function sectionsOf(src) {
   return out;
 }
 
+/** Layers a span of source uses (CONTRACT.md section 5), each {name, at, point}: added ones (`Layers.add("x", …)`, and
+ *  `["a", "b"].forEach(n => … Layers.add("act:" + n, …))` as one per listed name) and the points an owner declares
+ *  (`actLayers("a", …)` → "act:a", `bodyLayers("a")` → "body:a", `Layers.run("x", …)`, `viaLayers("x", f)`). */
+function layersOf(text) {
+  const out = [], q = "[\"'`]([^\"'`]+)[\"'`]";
+  for (const m of text.matchAll(new RegExp(`\\bLayers\\.add\\(\\s*${q}(\\s*\\+)?`, "g"))) {
+    if (!m[2]) { out.push({ name: m[1], at: m.index, point: false }); continue; }
+    const list = [...text.slice(Math.max(0, m.index - 300), m.index).matchAll(/\[\s*((?:["'][^"'\n]+["']\s*,\s*)*["'][^"'\n]+["'])\s*\]\.forEach\(/g)].pop();
+    if (list) for (const k of list[1].matchAll(/["']([^"']+)["']/g)) out.push({ name: m[1] + k[1], at: m.index, point: false });
+  }
+  for (const m of text.matchAll(/\b(act|body)Layers\(([^)]*)\)/g)) for (const k of m[2].matchAll(/["']([^"']+)["']/g)) out.push({ name: m[1] + ":" + k[1], at: m.index, point: true });
+  for (const m of text.matchAll(new RegExp(`\\b(?:Layers\\.run|L\\.run|viaLayers)\\(\\s*${q}`, "g"))) out.push({ name: m[1], at: m.index, point: true });
+  return out.sort((a, b) => a.at - b.at);
+}
+
 /** What a span of source defines: ACT handlers, registry entries, Store hooks, IIFE-level names. */
 function contentsOf(text) {
   const acts = new Set();
@@ -145,7 +160,8 @@ function contentsOf(text) {
   for (const r of REGISTRIES) { const n = (text.match(new RegExp(`\\b${r}\\.(?:push|unshift)\\(`, "g")) || []).length; if (n) regs[r] = n; }
   const body = (text.match(/\bBODY\[[^\]]+\]\s*=(?!=)/g) || []).length; if (body) regs.BODY = body;
   const store = (text.match(/\bStore\.(?:on|intercept|snapshotHook|addViewFilter)\(/g) || []).length; if (store) regs.Store = store;
-  for (const m of text.matchAll(/\b(Hooks\.on|Pipes\.add|Layers\.add)\(\s*["'`]([^"'`]+)["'`]/g)) { const k = m[1].split(".")[0] + " " + m[2]; regs[k] = (regs[k] || 0) + 1; }
+  for (const m of text.matchAll(/\b(Hooks\.on|Pipes\.add)\(\s*["'`]([^"'`]+)["'`]/g)) { const k = m[1].split(".")[0] + " " + m[2]; regs[k] = (regs[k] || 0) + 1; }
+  for (const l of layersOf(text)) { const k = (l.point ? "Layer point " : "Layers ") + l.name; regs[k] = (regs[k] || 0) + 1; }
   return { acts: [...acts], regs };
 }
 
@@ -454,9 +470,13 @@ function fingerprint(r) {
       const t = m[1] ? `reg ${m[1]} ${sq(m[3]).slice(0, 40)}` : m[4] ? `reg BODY ${m[4]}` : m[5] ? `store ${m[5]} ${sq(m[6]).slice(0, 25)}` : `act ${m[7] || m[8]}`;
       ev.push({ pos: line * 1e6 + col, t });
     }
-    for (const m of s.matchAll(/\b(Hooks\.on|Pipes\.add|Layers\.add)\(\s*["'`]([^"'`]+)["'`]/g)) { // Hooks / Pipes listeners: one category per event or pipe name
+    for (const m of s.matchAll(/\b(Hooks\.on|Pipes\.add)\(\s*["'`]([^"'`]+)["'`]/g)) { // Hooks / Pipes listeners: one category per event or pipe name
       const line = lineAt(s, m.index); if (/^\s*(\/\/|\*|\/\*)/.test(lines[line - 1])) continue;
       ev.push({ pos: line * 1e6 + m.index - s.lastIndexOf("\n", m.index - 1), t: `reg ${m[1].split(".")[0]}:${m[2]}` });
+    }
+    for (const l of layersOf(s)) { // Layers added (in nesting order: first added innermost) and the points owners declare
+      const line = lineAt(s, l.at); if (/^\s*(\/\/|\*|\/\*)/.test(lines[line - 1])) continue;
+      ev.push({ pos: line * 1e6 + l.at - s.lastIndexOf("\n", l.at - 1), t: `${l.point ? "point" : "reg"} Layers:${l.name}` });
     }
     lines.forEach((l, i) => {
       if (!/^ {0,2}\S/.test(l) || /^\s*(\/\/|\*|\/\*)/.test(l)) return;
@@ -489,7 +509,7 @@ function fingerprintDiff(a, b) {
   let counts = 0;
   for (const [k, n] of ma) if ((mb.get(k) || 0) !== n) { counts++; o.push(`startup event count changed: ${k} ${n} -> ${mb.get(k) || 0}`); }
   for (const [k, n] of mb) if (!ma.has(k)) { counts++; o.push(`startup event new: ${k} ${n}`); }
-  const cat = s => { const p = s.split(" "); return p[0] === "patch" ? "patch " + p[1] : p[0] === "reg" || p[0] === "act" ? p[0] + " " + p[1] : p[0] === "top" ? "top " + p.slice(1, 3).join(" ") : "store"; };
+  const cat = s => { const p = s.split(" "); return p[0] === "patch" ? "patch " + p[1] : p[0] === "reg" || p[0] === "act" || p[0] === "point" ? p[0] + " " + p[1] : p[0] === "top" ? "top " + p.slice(1, 3).join(" ") : "store"; };
   const byCat = (arr, raw) => { const m = new Map(); arr.forEach((x, i) => { const c = cat(x); if (!m.has(c)) m.set(c, []); m.get(c).push(raw[i]); }); return m; };
   const ca = byCat(sa, a.seq), cb = byCat(sb, b.seq);
   let orderDiffs = 0;
@@ -505,7 +525,7 @@ function fingerprintDiff(a, b) {
   return { lines: o, bad: lost.length > 0 || orderDiffs > 0 || counts > 0 || !lazyEq };
 }
 
-module.exports = { fingerprint, fingerprintDiff, analyse, render, namedPaths, missingPaths, sectionsOf, globalsOf, purposeOf, mask, listFiles, OUT, AREAS };
+module.exports = { fingerprint, fingerprintDiff, layersOf, analyse, render, namedPaths, missingPaths, sectionsOf, globalsOf, purposeOf, mask, listFiles, OUT, AREAS };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);

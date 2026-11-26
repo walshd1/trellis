@@ -24,7 +24,7 @@
     try { history.replaceState(null, "", "#" + r); } catch (e) { location.hash = r; }
   }
   window.calSyncHash = calSyncHash;
-  ["tc-nav", "tc-mode", "tc-day"].forEach(n => { const o = ACT[n]; if (o) ACT[n] = function () { const r = o.apply(this, arguments); calSyncHash(); return r; }; });
+  ["tc-nav", "tc-mode", "tc-day"].forEach(n => Layers.add("act:" + n, (a, inner) => { const r = inner(a); calSyncHash(); return r; }));
   window.calDayStart = lo => { const v = S.settings.defaultScheduleTime; if (!/^\d{2}:\d{2}$/.test(v || "")) return lo; const [h, mi] = v.split(":").map(Number); return h * 60 + mi; };
   function eventsFor(d) { return typeof listCalEvents === "function" ? (typeof calEventsOn === "function" ? calEventsOn(d, listCalEvents(d, d)) : listCalEvents(d, d)) : []; }
   function eventToTask(e) {
@@ -188,19 +188,18 @@
   ACT["sf-loc"] = el => { filterState("search").loc = el.value.trim(); sfChanged(); };
   ACT["sf-inc"] = el => { filterState("search")[el.dataset.v] = el.checked; sfChanged(); };
   if (ACT["f-clear"]) { const o = ACT["f-clear"]; ACT["f-clear"] = function (el) { const w = el && el.closest && el.closest("[data-fscope]"); if (w && w.dataset.fscope === "search") Object.assign(filterState("search"), { status: [], scope: "all", loc: "", incDone: false, incArch: false }); return o.apply(this, arguments); }; }
-  if (BODY.search) {
-    const origSearch = BODY.search;
-    BODY.search = m => {
+  {
+    Layers.add("body:search", (a, inner) => {
       const f = filterState("search"); let ph = "";
       if ((f.scope || "all") !== "tasks" && S.search) {
         const w = S.search.toLowerCase().split(/\s+/).filter(x => x && !/[:@#%+!]/.test(x));
         const ps = w.length ? Object.values(S.projects).filter(p => !p.deletedAt && (f.incArch || p.status !== "archived") && w.every(x => (p.name + " " + (p.notes || "")).toLowerCase().includes(x)) && (!f.area || (f.area === "__none" ? !p.areaId : p.areaId === f.area))) : [];
         if (ps.length) ph = `<div class="group mg-sproj"><div class="group-h">${ic("folder")} ${esc(MGX("sfProjects", "Projects"))}<span class="n">${ps.length}</span></div><div class="list">${ps.map(p => `<div class="row" data-act="nav" data-route="project-${esc(p.id)}"><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin-top:5px"></span><div class="row-main"><div class="row-title">${esc(p.name)}</div><div class="row-meta"><span>${esc(p.status === "archived" ? "Archived" : p.status === "waiting" ? "On hold" : p.status === "someday" ? "Someday" : "Active")}</span></div></div></div>`).join("")}</div></div>`;
       }
-      const body = origSearch(m);
+      const body = inner(a);
       if (f.scope === "projects") return body.replace(/(<div class="filters search-sub">[\s\S]*?<\/div>)[\s\S]*$/, "$1") + (ph || emptyHTML("folder", MGX("sfNoProj", "No matching projects"), MGX("sfNoProjT", "Try another word.")));
       return ph ? body.replace(/(<div class="filters search-sub">[\s\S]*?<\/div>)/, "$1" + ph) : body;
-    };
+    });
   }
 
   /* ---------- 9b. Contexts browser: Ctrl/Cmd-click multi-select, Any / All, statuses, projects; saved Context filters ---------- */

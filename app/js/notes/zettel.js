@@ -339,7 +339,7 @@ const Zettel = (() => {
   W.sortNotes = sortNotes; W.sortList = sortList; W.SORTS = SORTS;
   function randomNote(exceptId) { const ns = index().ns.filter(p => p.id !== exceptId); if (!ns.length) return null; const r = W.test.rand ? W.test.rand() : Math.random(); return ns[Math.floor(r * ns.length) % ns.length]; }
   function tagTree() { const ix = index(); return C.tagCounts(ix.ns.map(p => ix.tags.get(p.id) || [])); }
-  W.search = search; W.randomNote = randomNote; W.tagTree = tagTree;
+  W.search = function () { return Layers.run("zk:search", search, arguments, this); }; W.randomNote = randomNote; W.tagTree = tagTree;
 
   /* ---------- atomicity: split, merge ---------- */
   /** Make `md` (part of note pid) a new note and replace it in the body with a link (used when no live selection exists). */

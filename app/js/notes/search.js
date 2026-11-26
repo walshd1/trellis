@@ -110,8 +110,8 @@ const W11S = (() => {
   }
   W.notesGroupHTML = notesGroupHTML;
   const toolBtns = (where) => `<span class="w11s-tools"><button class="btn sm" data-act="w11s-save" data-v="${where}">${ic("w11spin")}${esc(IT("save", "Save search"))}</button><button class="btn sm" data-act="w11s-syntax">${ic("search")}${esc(IT("syntax", "Search syntax"))}</button></span>`;
-  if (BODY.search) BODY.search = (orig => function () {
-    const html = orig.apply(this, arguments);
+  Layers.add("body:search", (a, inner) => {
+    const html = inner(a);
     try {
       const q = S.search; if (!q || !String(q).trim()) return html;
       const P = plan(q); const tpl = document.createElement("template"); tpl.innerHTML = html;
@@ -129,7 +129,7 @@ const W11S = (() => {
       }
       return tpl.innerHTML;
     } catch (e) { console.error(e); return html; }
-  })(BODY.search);
+  });
 
   /* ---------- Ctrl+K palette: page hits use the query language and show a snippet ---------- */
   document.addEventListener("input", e => {
@@ -157,8 +157,7 @@ const W11S = (() => {
     return errHTML(c) + (hits.length ? `<div class="list zk-list">${rows}</div>${api && api.moreHTML ? api.moreHTML(hits.length - lim) : moreHTML(hits.length - lim)}` : `<p class="muted zk-small">${esc(IT("noResults", "No results"))}</p>`);
   };
   if (window.ZK && typeof ZK.search === "function") {
-    const zs = ZK.search;
-    ZK.search = (q, o = {}) => { if (!q || !String(q).trim()) return zs(q, o); const c = compileQ(q, null); const ix = ZK.index(); let ns = ix.ns.slice(); if (o.type) ns = ns.filter(p => (p.zk.type || "permanent") === o.type); if (o.tag) ns = ns.filter(p => (ix.tags.get(p.id) || []).some(t => t === o.tag || t.startsWith(o.tag + "/"))); return searchDocs(c, ns, null).map(h => h.p); };
+    Layers.add("zk:search", (a, inner) => { const q = a[0], o = a[1] === undefined ? {} : a[1]; if (!q || !String(q).trim()) return inner([q, o]); const c = compileQ(q, null); const ix = ZK.index(); let ns = ix.ns.slice(); if (o.type) ns = ns.filter(p => (p.zk.type || "permanent") === o.type); if (o.tag) ns = ns.filter(p => (ix.tags.get(p.id) || []).some(t => t === o.tag || t.startsWith(o.tag + "/"))); return searchDocs(c, ns, null).map(h => h.p); });
   }
 
   /* ---------- saved searches ---------- */

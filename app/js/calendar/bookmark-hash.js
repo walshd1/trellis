@@ -12,7 +12,7 @@
   W.bootCal = bootCal ? BOOT_HASH : null;
   if (bootCal) {
     let touched = false; const t0 = Date.now();
-    ["tc-nav", "tc-mode", "tc-day", "tc-today", "tt-yday", "nav"].forEach(n => { const o = ACT[n]; if (typeof o === "function") ACT[n] = function () { touched = true; return o.apply(this, arguments); }; });
+    ["tc-nav", "tc-mode", "tc-day", "tc-today", "tt-yday", "nav"].forEach(n => { if (typeof ACT[n] === "function") Layers.add("act:" + n, (a, inner) => { touched = true; return inner(a); }); });
     document.addEventListener("keydown", () => { touched = true; }, { capture: true });
     window.addEventListener("hashchange", () => { if (location.hash.slice(1) !== BOOT_HASH) touched = true; }); // a link or a typed address
     const enforce = () => {

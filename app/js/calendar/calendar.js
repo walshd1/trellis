@@ -365,6 +365,7 @@ BODY.calendar = () => {
   else h += `<div class="tc-split ${S.ui.calPanelClosed ? "closed" : ""}"><div class="tc-main">${calWeekHTML()}</div>${calPlanHTML()}</div>`;
   return h + `</div>` + onboarding();
 };
+bodyLayers("calendar");
 
 /* -- actions -- */
 ACT["tc-mode"] = (el) => { S.ui.calMode = el.dataset.v; scheduleRender(); };
@@ -378,6 +379,7 @@ ACT["tc-nav"] = (el) => {
   else { const r = calRange(); if (r.n < 7) S.ui.calAnchor = addDays(r.start, v * r.n); S.ui.calDay = addDays(calDay(), v * r.n); }
   scheduleRender();
 };
+actLayers("tc-mode", "tc-day", "tc-nav"); // Layers "act:tc-…" (CONTRACT.md section 5)
 ACT["tc-days"] = (el) => { const n = Number(el.value); S.ui.calDays = n; try { localStorage.setItem("trellis-tc-days", String(n)); } catch (e) {} scheduleRender(); };
 ACT["tc-done"] = () => { S.ui.calShowDone = !S.ui.calShowDone; scheduleRender(); };
 ACT["tc-starts"] = () => { lpSet("calStarts", lpGet("calStarts") !== false ? false : null); scheduleRender(); };

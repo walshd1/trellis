@@ -612,16 +612,15 @@ const AFA = (() => {
   }
   ACT["afa-ov"] = () => overview();
   ACT["afa-ov-x"] = () => { OV.q = ""; OV.text = ""; OV.error = ""; renderBody(); };
-  if (BODY.search) {
-    const s0 = BODY.search;
-    BODY.search = function (m) {
-      const h = s0.apply(this, arguments); const q = S.search; if (!q || !String(q).trim()) return h;
+  {
+    Layers.add("body:search", (a, inner) => {
+      const h = inner(a); const q = S.search; if (!q || !String(q).trim()) return h;
       const st = status(); const mine = OV.q === q;
       const box = !st.ok ? `<div class="afa-ov card"><span class="afa-ov-h">${ic("spark")}${esc(IT("ovTitle"))}</span><span class="muted">${esc(IT("unavailable"))} · ${esc(st.why)}</span></div>`
         : mine && (OV.text || OV.busy || OV.error) ? `<div class="afa-ov card" aria-live="polite"><div class="afa-ov-h">${ic("spark")}${esc(IT("ovTitle"))}<button type="button" class="icon-btn sm" data-act="afa-ov-x" aria-label="${esc(IT("close"))}">${ic("x")}</button></div>${OV.busy ? `<p class="muted">${esc(IT("thinking"))}</p>` : OV.error ? `<p class="afa-err">${esc(OV.error)}</p>` : `<div class="afa-ov-t">${citeHTML(OV.text)}</div>`}</div>`
           : `<div class="afa-ov card"><button type="button" class="btn sm" data-act="afa-ov">${ic("spark")}${esc(IT("ovAsk"))}</button></div>`;
       return box + h;
-    };
+    });
   }
 
   /* ===

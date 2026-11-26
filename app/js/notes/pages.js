@@ -758,14 +758,14 @@ const AppflowyPages = (() => {
   }
   W.search = pageHits;
   const snippet = (p, q) => { const b = plain(p.body).replace(/\s+/g, " "); const w = String(q || "").toLowerCase().split(/\s+/).find(x => x && b.toLowerCase().includes(x)); if (!w) return b.slice(0, 100); const i = b.toLowerCase().indexOf(w); return (i > 40 ? "…" : "") + b.slice(Math.max(0, i - 40), i + 80); };
-  if (BODY.search) BODY.search = (orig => function () {
-    const html = orig.apply(this, arguments);
+  Layers.add("body:search", (a, inner) => {
+    const html = inner(a);
     try {
       const hits = pageHits(S.search, { all: searchAllWs() }).slice(0, 20); if (!hits.length) return html;
       const g = `<div class="group afp-search"><div class="group-h">${esc(IT("nav", "Pages"))}<span class="n">${hits.length}</span></div><div class="list">${hits.map(p => `<div class="row afp-srow" data-act="afp-open-hit" data-v="${esc(p.id)}" role="button" tabindex="0"><span class="afp-nic">${navIcon(p)}</span><div class="row-main"><div class="row-title">${esc(titleOf(p))}</div><div class="row-meta"><span>${esc(snippet(p, S.search))}</span>${multiWs() && wsOf(p) !== activeWs() ? `<span class="ox-ws-chip">${ic("folder")}${esc(OrgWs.name(wsOf(p)))}</span>` : ""}</div></div></div>`).join("")}</div></div>`;
       return g + html;
     } catch (e) { return html; }
-  })(BODY.search);
+  });
   ACT["afp-open-hit"] = (el, e, c) => { const p = get(c.v); if (!p) return; if (multiWs() && wsOf(p) !== activeWs()) OrgWs.switchTo(wsOf(p)); closeModal(); go2("page-" + p.id); };
   document.addEventListener("input", e => {
     if (!e.target || e.target.id !== "pl-pal-q") return; const q = e.target.value;

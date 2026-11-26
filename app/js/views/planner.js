@@ -174,24 +174,20 @@
     });
   }
   W.todaySets = todaySets;
-  if (BODY.today) {
-    const oT = BODY.today;
-    BODY.today = function (m) {
+  {
+    Layers.add("body:today", (a, inner) => {
       const bar = barHTML("today");
-      if (layoutOf("today") !== "board") return bar + withFilter("vx-today", () => oT.call(this, m));
+      if (layoutOf("today") !== "board") return bar + withFilter("vx-today", () => inner(a));
       const s = todaySets("vx-today"); const T = today();
       let cols = "";
       if (s.over.length) cols += dayColHTML(T, s.over, { title: VT("overdue", "Overdue"), cls: "overdue", noDrop: true, empty: "" });
       cols += dayColHTML(T, s.tod.concat(s.plan), { cap: true, empty: VT("nothingToday", "Nothing for today. Drop a task here.") });
       if (s.eve.length) cols += dayColHTML(T, s.eve, { title: VT("evening", "This Evening"), noDrop: true });
       return bar + `<div class="vx-cols-wrap"><div class="vx-cols" data-vx-cols>${cols}</div></div>`;
-    };
-  }
-  if (BODY.upcoming) {
-    const oU = BODY.upcoming;
-    BODY.upcoming = function (m) {
+    });
+    Layers.add("body:upcoming", (a, inner) => {
       const bar = barHTML("upcoming");
-      if (layoutOf("upcoming") !== "board") return bar + withFilter("vx-upcoming", () => oU.call(this, m));
+      if (layoutOf("upcoming") !== "board") return bar + withFilter("vx-upcoming", () => inner(a));
       return bar + withFilter("vx-upcoming", () => {
         const u = S.ui.upcoming || { days: 7 }; const T = today(); const rs = (typeof upRange === "function" && upRange()) || { from: T, to: addDays(T, u.days || 7) };
         const ts = heldOut(areaFiltered(all()).filter(isOpen).filter(t => t.status !== "reference"));
@@ -202,7 +198,7 @@
         if (u.undated) cols += dayColHTML(null, ts.filter(t => !t.due && !t.planned).sort(byDefault), { title: VT("noDate", "No date"), tray: true });
         return `<div class="vx-cols-wrap"><div class="vx-cols" data-vx-cols>${cols}</div></div>`;
       });
-    };
+    });
   }
 
   /* ======================================================================

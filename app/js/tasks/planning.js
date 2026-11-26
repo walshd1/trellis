@@ -255,8 +255,8 @@ function injectProjectRepeat() {
   (at.closest("label") && at.tagName !== "DIV" ? at.closest("label") : at).after(div.firstElementChild);
 }
 ["new-project", "edit-project"].forEach(name => { const o = ACT[name]; if (o) ACT[name] = function () { const r = o.apply(this, arguments); injectProjectRepeat(); return r; }; });
-(() => { // Layers "form:pj-project" (js/projects/project-pages.js), innermost
-  Layers.add("form:pj-project", (args, inner) => {
+(() => { // Layers "act:form:pj-project" (js/projects/project-pages.js), innermost
+  Layers.add("act:form:pj-project", (args, inner) => {
     const form = args[0];
     const fr = form.pnRepFreq ? form.pnRepFreq.value : undefined;
     const rule = fr ? { freq: fr, interval: Math.max(1, parseInt(form.pnRepN.value, 10) || 1), strategy: form.pnRepMode.value === "fluid" ? "fluid" : "strict", ends: { type: "never" } } : null;

@@ -73,6 +73,9 @@ const Layers = (() => {
   return Object.freeze({ run, add });
 })();
 Object.defineProperty(globalThis, "Layers", { value: Layers, enumerable: true });
+/* actLayers(k, …) / bodyLayers(k, …): called by the file that sets ACT[k] / BODY[k]; the entry then runs Layers "act:k" / "body:k" around it. */
+const entryLayers = (reg, pre) => (...ks) => ks.forEach(k => { const base = reg[k]; if (typeof base === "function") reg[k] = function () { return Layers.run(pre + k, base, arguments, this); }; });
+const actLayers = entryLayers(ACT, "act:"), bodyLayers = entryLayers(BODY, "body:");
 /* Loaded on first use: js/projects/project-tools.js (W13B: projects, areas, review, bulk estimates), js/review/contexts-step.js and
    js/sync/move-guard.js (W13E); w13h / w13eh(fn, …) = its HTML, or "" while it loads; w13e(fn, …) → Promise */
 let W13B = null, W13E = null; const lzP = {};
@@ -583,6 +586,7 @@ BODY.upcoming = () => {
   if (!inRange.length) h += `<p class="muted">${esc(I7("nothingNextDays", "Nothing due in the next {n} days.", { n: u.days }))}</p>`;
   return h + onboarding();
 };
+bodyLayers("today", "upcoming");
 BODY.important = () => { const ts = areaFiltered(all()).filter(t => t.starred); return (ts.filter(isOpen).length ? listHTML(ts.filter(isOpen).sort(byDefault), { showStatus: true }) : emptyHTML("star", I7("noImportant", "No important tasks"), I7("noImportantSub", "Tap the star on any task to see it here."))) + doneToggle("important", ts.filter(t => !isOpen(t))); };
 
 /* ---------- shared task filters (Focus, Next and Board): contexts and tags include/exclude, energy, time, project, area ----------
@@ -774,3 +778,4 @@ BODY.search = () => {
   return `<div class="vh"><div class="vh-t"><h1>Search</h1><div class="sub">${list.length} result${list.length === 1 ? "" : "s"} for <span class="mono">${esc(q)}</span>${errs.length ? ` · ${esc(errs[0])}` : ""}</div></div><div class="vh-actions"><button class="btn sm" data-act="save-search">${ic("filter")}Save as filter</button>${listToolbarHTML("search")}</div></div>
     <p class="muted" style="font-size:12px">Search operators: <span class="code">status:next</span> <span class="code">@phone</span> <span class="code">#tag</span> <span class="code">project:Home</span> <span class="code">due:&lt;=7d</span> <span class="code">-status:done</span> <span class="code">OR</span>, or Vikunja filters like <span class="code">priority &gt;= 3 &amp;&amp; dueDate &lt; now+7d</span>.</p>` + (toolbarList("search", list, { native: byDefault, rowOpts: { showStatus: true }, empty: emptyHTML("filter", "No results", "Try a different word or operator.") }) ?? (list.length ? listHTML(list, { showStatus: true }) : emptyHTML("filter", "No results", "Try a different word or operator.")));
 };
+bodyLayers("search");

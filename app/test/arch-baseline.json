@@ -5,9 +5,9 @@
     "wrapGlobal": 0,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1518,
+    "typeofGuards": 1514,
     "windowAssign": 145,
-    "patches": 141
+    "patches": 106
   },
   "files": {
     "security/secrets-and-allowlists.js": {
@@ -19,9 +19,6 @@
     "tasks/templates.js": {
       "patches": 1
     },
-    "tasks/cross-tool-extras.js": {
-      "patches": 3
-    },
     "tasks/planning.js": {
       "patches": 2
     },
@@ -29,22 +26,16 @@
       "patches": 5
     },
     "views/view-options.js": {
-      "patches": 13
+      "patches": 9
     },
     "tasks/sp-vikunja-extras.js": {
       "patches": 1
     },
     "tasks/todoist-ticktick-extras.js": {
-      "patches": 10
-    },
-    "tasks/planned-overdue.js": {
-      "patches": 2
+      "patches": 5
     },
     "tasks/due-soon.js": {
       "patches": 1
-    },
-    "views/planner.js": {
-      "patches": 2
     },
     "views/boards.js": {
       "patches": 3
@@ -53,9 +44,6 @@
       "patches": 3
     },
     "projects/project-views.js": {
-      "patches": 1
-    },
-    "projects/workspaces.js": {
       "patches": 1
     },
     "projects/tags.js": {
@@ -85,9 +73,6 @@
     "tasks/things-extras.js": {
       "patches": 1
     },
-    "calendar/bookmark-hash.js": {
-      "patches": 6
-    },
     "tasks/badge-due-soon.js": {
       "patches": 1
     },
@@ -104,12 +89,9 @@
       "patches": 3
     },
     "notes/pages.js": {
-      "patches": 5
+      "patches": 3
     },
     "projects/database.js": {
-      "patches": 1
-    },
-    "ai/ai-writer.js": {
       "patches": 1
     },
     "projects/project-cover.js": {
@@ -152,13 +134,13 @@
       "patches": 1
     },
     "integrations/tracker-sources.js": {
-      "patches": 4
+      "patches": 1
     },
     "notes/templates-and-daily-ui.js": {
       "patches": 1
     },
     "notes/search.js": {
-      "patches": 3
+      "patches": 1
     },
     "notes/citations.js": {
       "patches": 4
@@ -167,7 +149,7 @@
       "patches": 4
     },
     "integrations/issue-providers.js": {
-      "patches": 4
+      "patches": 1
     },
     "plane/cycle-module-pages.js": {
       "patches": 1
@@ -188,9 +170,6 @@
       "patches": 1
     },
     "platform/platform.js": {
-      "patches": 1
-    },
-    "sync/dropbox-files.js": {
       "patches": 1
     }
   }
