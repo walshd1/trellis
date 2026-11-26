@@ -182,7 +182,13 @@
   },
   "js/notes/docs-io.js": {
    "area": "notes",
-   "to": "js/notes/docs-io.js"
+   "to": "js/notes/docs-io.js",
+   "note": "Since the start-up trim, the .docx reader and the Obsidian vault import are js/notes/docs-io-readers.js, loaded on first use."
+  },
+  "js/notes/docs-io-readers.js": {
+   "area": "notes",
+   "to": "js/notes/docs-io-readers.js",
+   "note": "Lazy, loaded by js/notes/docs-io.js (DXI.docxToMd / importDocx / obsidian and the page importers that call them)."
   },
   "js/notes/docs-org.js": {
    "area": "notes",
@@ -205,7 +211,12 @@
   "js/notes/docs-png-export.js": {
    "area": "notes",
    "to": "js/notes/docs-png-export.js",
-   "note": "From js/docs-r2.js (step 3). At docs-r2.js's slot, not appended to docs-io.js: its More-menu item (AFP.moreItems) stays after docs-org.js's. Defines DXR (alias of DocsR2)."
+   "note": "From js/docs-r2.js (step 3). At docs-r2.js's slot, not appended to docs-io.js: its More-menu item (AFP.moreItems) stays after docs-org.js's. Defines DXR (alias of DocsR2). Since the start-up trim the drawing is js/notes/docs-png-render.js, loaded on first use."
+  },
+  "js/notes/docs-png-render.js": {
+   "area": "notes",
+   "to": "js/notes/docs-png-render.js",
+   "note": "Lazy, loaded by js/notes/docs-png-export.js on the first PNG export (ACT dxr-png, DXR.exportPng)."
   },
   "js/whiteboard/edgeless-arrange.js": {
    "area": "whiteboard",
@@ -879,7 +890,12 @@
   "js/io/pdf-unicode.js": {
    "area": "io",
    "to": "js/io/pdf-unicode.js",
-   "note": "From js/wave10-ai.js (step 3), at its slot in section order. Stays at wave10-ai.js's slot (the plan's io/pdf-export.js loads with wave9-pages.js, earlier): it replaces ACT w9p-pdf, which that file sets."
+   "note": "From js/wave10-ai.js (step 3), at its slot in section order. Stays at wave10-ai.js's slot (the plan's io/pdf-export.js loads with wave9-pages.js, earlier): it replaces ACT w9p-pdf, which that file sets. Since the start-up trim, a stub: the writer is js/io/pdf-unicode-writer.js, loaded on first use."
+  },
+  "js/io/pdf-unicode-writer.js": {
+   "area": "io",
+   "to": "js/io/pdf-unicode-writer.js",
+   "note": "Lazy, loaded by js/io/pdf-unicode.js on the first PDF export (ACT w9p-pdf, W10A.exportPdf): the Unicode-font PDF writer."
   },
   "js/notes/app-link-previews.js": {
    "area": "notes",
@@ -1427,7 +1443,12 @@
   "js/io/export-zip.js": {
    "area": "io",
    "to": "js/io/export-zip.js",
-   "note": "From js/wave9-data.js (step 3), at its slot in section order. Sections 4 to 6 of wave9-data.js: three Settings sections in their order (the plan's homes for 5 and 6 load earlier)."
+   "note": "From js/wave9-data.js (step 3), at its slot in section order. Sections 4 to 6 of wave9-data.js: three Settings sections in their order (the plan's homes for 5 and 6 load earlier). Since the start-up trim, building and reading the ZIP is js/io/export-zip-core.js, loaded on first use."
+  },
+  "js/io/export-zip-core.js": {
+   "area": "io",
+   "to": "js/io/export-zip-core.js",
+   "note": "Lazy, loaded by js/io/export-zip.js (W9D.buildZip / restoreZip, ACT w9d-zip and w9d-zip-restore)."
   },
   "js/tasks/repeat-modes.js": {
    "area": "tasks",
