@@ -2,7 +2,8 @@
  * by js/spaces/p2p.js with js/spaces/p2p-app.js. One modal: create a group (the recovery code is shown once), join or answer by pasting
  * (or scanning, where the browser has a BarcodeDetector) the code another device shows, pairing and sync offers shown as
  * text and as a QR code (lib/qr.js), the fingerprint confirmations, the device list with Remove, unlocking the admin key
- * with the recovery code, the optional STUN server, "Connect automatically" (step P6), and leaving the group. Names come
+ * with the recovery code, the optional STUN server, "Connect automatically" (step P6), "On this network" (step P7a, in the apps:
+ * the local-network switch, the group's devices found there, pairing a device there), and leaving the group. Names come
  * from other devices: every one goes through esc(). */
 "use strict";
 const TrellisP2PUI = (() => {
@@ -51,6 +52,11 @@ const TrellisP2PUI = (() => {
         ${pasteForm("p2p-accept", T("answerPh", "Paste the answer here"), T("connect", "Connect"))}<button type="button" class="btn sm" data-act="p2p-home">${esc(T("no", "Cancel"))}</button>`;
       return show(h);
     }
+    if (V.view === "lanoffer") { // step P7a: a pairing code for a new device on this network (no answer to paste back)
+      h += `<h3>${esc(T("offerT", "Show this to the other device"))}</h3><p class="muted">${esc(T("lanOfferHelp", "On the new device, open Devices and pairing and paste or scan this code: it finds this device on this network and connects."))}</p>${outBox(V.text)}
+        <button type="button" class="btn sm" data-act="p2p-home">${esc(T("codeDone2", "Done"))}</button>`;
+      return show(h);
+    }
     if (V.view === "answer") {
       h += `<h3>${esc(T("answerT", "Show this answer to the first device"))}</h3><p class="muted">${esc(T("answerHelp", "Paste or scan it on the device that showed the code; the connection starts once it does."))}</p>${outBox(V.text)}
         <button type="button" class="btn sm" data-act="p2p-home">${esc(T("no", "Cancel"))}</button>`;
@@ -80,6 +86,13 @@ const TrellisP2PUI = (() => {
       const line = !sg.on ? "" : sg.state === "listening" ? T("autoListen", "Listening for your devices through your sync server ({host}).", { host: sg.server || "" }) : sg.state === "peers" ? T("autoPeers", "No sync server is set up: devices find each other only through a device both are connected to.")
         : sg.state === "unsupported" ? T("autoNoRelay", "Your sync server does not relay signalling (TRELLIS_SYNC_SIGNAL is off): devices find each other only through a device both are connected to.") : sg.state === "offline" || sg.state === "denied" ? T("autoOffline", "Your sync server can't be reached or refused the request; trying again.") : T("autoWait", "Looking for your devices…");
       h += `<h3>${esc(T("autoT", "Connect automatically"))}</h3><label class="switch"><input type="checkbox" data-act-change="p2p-auto" ${sg.on ? "checked" : ""}><span>${esc(T("auto", "Find my paired devices and reconnect while the app is open"))}</span></label>${line ? `<p class="muted" data-p2p-auto="${esc(sg.state)}">${esc(line)}</p>` : ""}<p class="muted">${esc(T("autoHelp", "Paired devices find each other through your sync server (if it relays signalling) or a device both are connected to: no code to copy. The server passes on only sealed messages it can't read, never your data, device names or network addresses. Removed devices can no longer find the group."))}</p>`;
+    }
+    const ln = a.lan && a.lan.available ? a.lan.status() : null; // step P7a: the local network (js/spaces/p2p-lan.js)
+    if (ln) {
+      h += `<h3>${esc(T("lanT", "On this network"))}</h3><label class="switch"><input type="checkbox" data-act-change="p2p-lan" ${ln.on ? "checked" : ""}><span>${esc(T("lan", "Find my paired devices on this network and sync with them"))}</span></label>`;
+      if (ln.on) h += ln.found.length ? `<ul class="p2p-devs" data-p2p-lan-list>` + ln.found.map(d => `<li data-p2p-lan="${esc(d.kid)}"><b>${esc(d.name || fp(d.kid).slice(0, 11))}</b> <code class="muted">${esc(fp(d.kid))}</code> ${d.connected ? `<span class="muted">${esc(T("connectedOne", "connected"))}</span>` : `<button type="button" class="btn sm" data-act="p2p-lan-go" data-v="${esc(d.handle)}">${esc(T("connect", "Connect"))}</button>`}</li>`).join("") + `</ul>`
+        : `<p class="muted" data-p2p-lan-none>${esc(T("lanNone", "No device of this group found on this network yet."))}</p>`;
+      h += `<div class="hstack"><button type="button" class="btn" data-act="p2p-lanpair">${esc(T("lanPair", "Pair a new device on this network"))}</button></div><p class="muted">${esc(T("lanHelp", "Devices of this group on the same network find each other and sync with no server. Other devices on the network see only that a Trellis app is there, not which one or whose."))}</p>`;
     }
     h += `<p><button type="button" class="btn sm" data-act="p2p-leave">${esc(V.confirm === "leave" ? T("leaveQ", "Click again to leave: this device stops syncing directly; its data stays.") : T("leave", "Leave the group on this device"))}</button></p>`;
     show(h);
@@ -118,7 +131,10 @@ const TrellisP2PUI = (() => {
   ACT["p2p-revoke"] = (el, e, c) => { if (V.confirm !== c.v) { V.confirm = c.v; redraw(); return; } V.confirm = null; busy(() => V.app.revoke(c.v), () => { V.msg = T("revoked", "Removed. The group has a new key."); }); };
   ACT["p2p-leave"] = () => { if (V.confirm !== "leave") { V.confirm = "leave"; redraw(); return; } V.confirm = null; busy(() => V.app.leave()); };
   ACT["form:p2p-create"] = f => busy(() => V.app.create(f.name.value.trim(), { rememberAdmin: !!(f.remember && f.remember.checked) }), r => { V.view = "code"; V.code = r.code; }); // R15-05: off unless ticked
-  ACT["form:p2p-answer"] = f => busy(() => V.app.answer(f.code.value), t => { V.view = "answer"; V.text = t; });
+  ACT["form:p2p-answer"] = f => busy(() => V.app.answer(f.code.value), t => { if (t === null) { V.view = "home"; V.msg = T("lanJoining", "Looking for the other device on this network…"); return; } V.view = "answer"; V.text = t; }); // (null: a local-network pairing code, step P7a)
+  ACT["p2p-lan"] = el => busy(() => V.app.lan.set(!!el.checked));
+  ACT["p2p-lan-go"] = (el, e, c) => busy(() => V.app.lan.connect(c.v), () => { V.msg = T("connecting", "Connecting…"); });
+  ACT["p2p-lanpair"] = () => busy(() => V.app.lan.pairOffer(), t => { V.view = "lanoffer"; V.text = t; });
   ACT["form:p2p-accept"] = f => busy(() => V.app.accept(f.code.value), () => { V.view = "home"; V.text = ""; V.msg = T("connecting", "Connecting…"); });
   ACT["form:p2p-unlock"] = f => busy(() => V.app.unlockAdmin(f.code.value, !!(f.remember && f.remember.checked)), () => { V.msg = T("adminOn", "The admin key is unlocked on this device."); });
   ACT["p2p-auto"] = el => { if (V.app.signal) V.app.signal.set(!!el.checked); };

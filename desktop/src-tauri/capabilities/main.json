@@ -74,6 +74,14 @@
     "allow-cal-targets",
     "allow-cal-find",
     "allow-cal-upsert",
-    "allow-cal-delete"
+    "allow-cal-delete",
+    "allow-p2p-lan-start",
+    "allow-p2p-lan-stop",
+    "allow-p2p-discover",
+    "allow-p2p-connect",
+    "allow-p2p-accept",
+    "allow-p2p-send",
+    "allow-p2p-recv",
+    "allow-p2p-close"
   ]
 }

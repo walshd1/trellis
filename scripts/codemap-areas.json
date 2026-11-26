@@ -543,6 +543,10 @@
    "area": "spaces",
    "to": "js/spaces/p2p-app.js"
   },
+  "js/spaces/p2p-lan.js": {
+   "area": "spaces",
+   "to": "js/spaces/p2p-lan.js"
+  },
   "js/spaces/p2p-signal.js": {
    "area": "spaces",
    "to": "js/spaces/p2p-signal.js"

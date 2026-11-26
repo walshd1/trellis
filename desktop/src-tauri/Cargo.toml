@@ -31,6 +31,8 @@ url = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+# P7a (direct sync on the local network): mDNS service discovery (MIT OR Apache-2.0, pure Rust; no logging, no async runtime)
+mdns-sd = { version = "0.13", default-features = false }
 
 # round 10 (201): Evolution Data Server calendars over the session D-Bus (already in the tree through notify-rust)
 [target.'cfg(target_os = "linux")'.dependencies]

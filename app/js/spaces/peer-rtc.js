@@ -22,6 +22,8 @@
  *     kind 2 pair answer: SDP
  *     kind 3 sync offer:  gid (16) + offering device's kid (17) + SDP
  *     kind 4 sync answer: SDP
+ *     kind 5 pairing on the local network (step P7a, js/spaces/p2p-lan.js): gid (16) + psk (16) + genesis id (32) + the offering
+ *       device's kid (17), nothing after (no network details: the new device finds the offering one by its mDNS tag)
  *   Texts longer than 4,096 characters are refused before decoding.
  *
  * API: TrellisPeerRtc.base45.encode(bytes) / decode(text); minimise(sdp) → bytes; expand(bytes, role) → sdp;
@@ -34,7 +36,7 @@
 const TrellisPeerRtc = (() => {
   const B45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
   const PREFIX = "TRELLIS-P2P:", MAX_TEXT = 4096, V = 1, SDP_V = 1, MAX_CANDS = 8;
-  const KINDS = { pairOffer: 1, pairAnswer: 2, syncOffer: 3, syncAnswer: 4 };
+  const KINDS = { pairOffer: 1, pairAnswer: 2, syncOffer: 3, syncAnswer: 4, lanPair: 5 };
   const B32 = "abcdefghijklmnopqrstuvwxyz234567";
   const err = (/** @type {string} */ code, /** @type {string} */ message) => ({ code, message });
   const bad = () => err("bad_code", "That is not a Trellis pairing code (or it was cut short).");
@@ -168,16 +170,16 @@ const TrellisPeerRtc = (() => {
   }
 
   /* ---------- the pairing text ---------- */
-  /** @param {{kind: number, gid?: string, psk?: Uint8Array, genesis?: string, kid?: string, sdp: Uint8Array}} o */
+  /** @param {{kind: number, gid?: string, psk?: Uint8Array, genesis?: string, kid?: string, sdp?: Uint8Array}} o */
   function encodeText(o) {
     /** @type {Uint8Array[]} */ const parts = [new Uint8Array([V, o.kind])];
     const gid = () => { const g = fromB64u(String(o.gid)); if (g.length !== 16) throw err("bad_group", "Not a group id."); return g; };
-    if (o.kind === KINDS.pairOffer) {
+    if (o.kind === KINDS.pairOffer || o.kind === KINDS.lanPair) {
       if (!(o.psk instanceof Uint8Array) || o.psk.length !== 16 || !/^[0-9a-f]{64}$/.test(String(o.genesis))) throw err("bad_group", "The pairing details are incomplete.");
       parts.push(gid(), o.psk, hexToBytes(String(o.genesis)), kidBytes(String(o.kid)));
     } else if (o.kind === KINDS.syncOffer) parts.push(gid(), kidBytes(String(o.kid)));
     else if (o.kind !== KINDS.pairAnswer && o.kind !== KINDS.syncAnswer) throw err("bad_kind", "Unknown pairing code kind.");
-    parts.push(o.sdp);
+    if (o.kind !== KINDS.lanPair) parts.push(o.sdp instanceof Uint8Array ? o.sdp : new Uint8Array(0));
     return PREFIX + base45.encode(cat(...parts));
   }
   /** @param {string} text */
@@ -189,9 +191,10 @@ const TrellisPeerRtc = (() => {
     const r = reader(u);
     if (r.u8() !== V) throw err("bad_code", "This pairing code is from a newer Trellis.");
     const kind = r.u8(); /** @type {any} */ const out = { kind };
-    if (kind === KINDS.pairOffer) { out.gid = b64u(r.bytes(16)); out.psk = r.bytes(16); out.genesis = bytesToHex(r.bytes(32)); out.kid = kidText(r.bytes(17)); }
+    if (kind === KINDS.pairOffer || kind === KINDS.lanPair) { out.gid = b64u(r.bytes(16)); out.psk = r.bytes(16); out.genesis = bytesToHex(r.bytes(32)); out.kid = kidText(r.bytes(17)); }
     else if (kind === KINDS.syncOffer) { out.gid = b64u(r.bytes(16)); out.kid = kidText(r.bytes(17)); }
     else if (kind !== KINDS.pairAnswer && kind !== KINDS.syncAnswer) throw bad();
+    if (kind === KINDS.lanPair) { if (r.left) throw bad(); out.sdp = null; return out; }
     out.sdp = r.rest(); parseMin(out.sdp); // checked here: a bad code fails before anything is set up
     return out;
   }

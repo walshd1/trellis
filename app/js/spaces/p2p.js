@@ -12,7 +12,7 @@ const TrellisP2P = (() => {
   const LIBS = [["lib/roster.js", () => TrellisRoster], ["js/spaces/identity.js", () => TrellisIdentity], ["lib/peer-proto.js", () => TrellisPeerProto],
     ["lib/gc-mark.js", () => TrellisGcMark],
     ["js/spaces/peer-sync.js", () => TrellisPeerSync], ["js/spaces/peer-rtc.js", () => TrellisPeerRtc], ["lib/qr.js", () => TrellisQR],
-    ["lib/p2p-rdv.js", () => TrellisRdv], ["js/spaces/p2p-signal.js", () => TrellisP2PSignal], ["js/spaces/p2p-app.js", () => TrellisP2PApp], ["js/spaces/p2p-ui.js", () => TrellisP2PUI]];
+    ["lib/p2p-rdv.js", () => TrellisRdv], ["js/spaces/p2p-signal.js", () => TrellisP2PSignal], ["js/spaces/p2p-lan.js", () => TrellisP2PLan], ["js/spaces/p2p-app.js", () => TrellisP2PApp], ["js/spaces/p2p-ui.js", () => TrellisP2PUI]];
   const got = f => { try { return !!f(); } catch (e) { return false; } }; // (an unloaded global throws)
   let loading = null, appP = null;
   const script = src => new Promise((res, rej) => { const el = W.document.createElement("script"); el.src = src; el.async = true; el.onload = res; el.onerror = () => rej(new Error(src)); W.document.head.appendChild(el); });

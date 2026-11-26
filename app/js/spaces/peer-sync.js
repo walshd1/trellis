@@ -39,7 +39,7 @@
  *   TrellisPeerSync.create({ch, gid, store, oplog, meta, node, identity {kid, signPub, dhPub, sign}, ring (Keyring),
  *     key(epoch) → CryptoKey, roster (lib/roster.js instance), buildSnapshot() → snapshot, mergeSnapshot(snap),
  *     applyRemote(ops), settings(), skip(), now?, keep?, onApplied?(keys), onRoster?(addedIds), onSig?(msg, fromKid), batches?, crypto?, staleDays?, clock?})
- *     → {produce(), connect(end, {role, mode, psk?, sasLimiter?, hooks?}) → conn, markFull(keys), cursor(), status(),
+ *     → {produce(), connect(end, {role, mode, psk?, bind? (step P7a), sasLimiter?, hooks?}) → conn, markFull(keys), cursor(), status(),
  *        digest(), compactStore(), rosterState(), batches}
  *   opts.hooks (tests only): order(list) → the batches to send (shuffle, duplicate, forge), withhold(node), noSnap, haves(list) (the HAVEs forwarded),
  *   onFail(error), onSnapAsk(info)
@@ -440,7 +440,7 @@ const TrellisPeerSync = (() => {
       const conn = { items: 0, closed: false, peerHave: null, sent: new Set(), fwd: new Map(), lowHaves: 0, lastVec: "", lastHave: "", helloSent: false, snapAsked: false, snapSent: false, budget: P.budget(),
         result: { ok: false, code: null, peer: null, sent: 0, got: 0, dup: 0, applied: 0, snap: 0, failures: [], withheldAsked: [] } };
       let resolve; conn.done = new Promise(r => { resolve = r; });
-      const s = P.session({ role: o.role, mode: o.mode || "known", me, gid, psk: o.psk, sasLimiter: o.sasLimiter, crypto,
+      const s = P.session({ role: o.role, mode: o.mode || "known", me, gid, psk: o.psk, bind: o.bind, sasLimiter: o.sasLimiter, crypto,
         trust: async p => { const R = await roster(); const m = R.member(p.kid); return !!m && m.status === "active" && m.signPub === p.signPub && m.dhPub === p.dhPub && !((quarantine.get(p.kid) || 0) > now()); } });
       conn.session = s;
       const finish = (code, ok) => { if (conn.closed) return; conn.closed = true; conn.result.ok = !!ok; conn.result.code = code; conn.result.peer = s.peer ? s.peer.kid : null; conn.result.withheld = status().withheld; flushApplied(); try { end.close(); } catch (e) { /* closed */ } resolve(conn.result); };

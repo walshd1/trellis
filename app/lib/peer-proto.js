@@ -25,7 +25,8 @@
  *                 I→R HS3 {t, e_I, n_I, box: AEAD_k2(ident_I)}             (R checks the commitment)
  *                 R→I HS4 {t, box: AEAD_k1(ident_R)}
  *   transcript T = canon(HS1) + "\n" + canon({e_R, n_R}) [+ "\n" + canon({e_I, n_I}) in sas mode]; th = SHA-256(T)
- *   k1 | k2 | k_IR | k_RI = HKDF-SHA256(ikm = ECDH(e_I, e_R) || (psk mode: psk), salt = th, info = "trellis-p2p-v1 keys")
+ *   k1 | k2 | k_IR | k_RI = HKDF-SHA256(ikm = ECDH(e_I, e_R) || (psk mode: psk) || (bind?), salt = th, info = "trellis-p2p-v1 keys")
+ *   (bind: step P7a's optional binding secret, >= 16 bytes, any mode; both ends must pass the same or the boxes don't open)
  *   ident = {signPub, dhPub, devId, sig}: the static device keys (js/spaces/identity.js), devId = their fingerprint (checked), sig =
  *     ECDSA P-256 over "trellis-p2p-hs-v1\n" + role + "\n" + hex(th) + "\n" + gid. The boxes are AES-GCM under one-time keys
  *     (zero IV, associated data "HS2" / "HS3" / "HS4"), so opening one confirms the key; a wrong PSK or a swapped ephemeral
@@ -53,7 +54,7 @@
  * snapshot sealed under the group key with its sealed coverage vector, signed by its producer), budget() (per-session caps),
  * sasLimiter(), deframer() for byte streams, and loopback(): an in-memory link pair for tests.
  *
- * API: TrellisPeerProto.session({role: "I" | "R", mode, me: {kid, signPub, dhPub, sign(bytes)}, gid?, psk?, trust?(peer),
+ * API: TrellisPeerProto.session({role: "I" | "R", mode, me: {kid, signPub, dhPub, sign(bytes)}, gid?, psk?, bind?, trust?(peer),
  *        sasLimiter?, crypto?}) → {start() → frames, receive(frame) → {send: frames, msgs}, send(msg) → frames,
  *        confirmSas(ok), close(), state, peer, sas, closedBy}
  *      frame(kind, body), deframer(), validate(msg), canon(x), depthOk(text, max), parseJson(bytes, max), signHave, verifyHave,
@@ -310,6 +311,10 @@ const TrellisPeerProto = (() => {
     const role = o.role === "R" ? "R" : "I", mode = o.mode;
     if (!MODES.includes(mode)) throw err("bad_mode", "Unknown handshake mode.");
     if (mode === "psk" && !(o.psk instanceof Uint8Array && o.psk.length >= 16)) throw err("bad_psk", "A pairing secret of at least 128 bits is needed.");
+    // step P7a: an optional binding secret (>= 16 bytes) both ends mix into the key derivation in any mode; the local-network
+    // transport passes one derived from the group id, so a stranger on the network can't open the identity boxes (HS2
+    // carries the responder's identity before it knows who connected) and learns no device id (js/spaces/p2p-lan.js)
+    if (o.bind !== undefined && !(o.bind instanceof Uint8Array && o.bind.length >= 16)) throw err("bad_bind", "A binding secret of at least 128 bits is needed.");
     const me = o.me; const gid = String(o.gid || "");
     let state = "hs", step = 0, closedBy = null, sas = null, sasOk = mode !== "sas";
     /** @type {any} */ let peer = null;
@@ -332,7 +337,7 @@ const TrellisPeerProto = (() => {
     /** @param {string} T */
     async function keys(T, /** @type {Uint8Array} */ shared) {
       const th = await sha256(c, te.encode(T));
-      const ikm = mode === "psk" ? cat(shared, o.psk) : shared;
+      const ikm = cat(shared, mode === "psk" ? o.psk : new Uint8Array(0), o.bind || new Uint8Array(0));
       const b = await hkdf(c, ikm, th, "trellis-p2p-v1 keys", 128);
       k1 = await aesKey(c, b.slice(0, 32), ["encrypt", "decrypt"]); k2 = await aesKey(c, b.slice(32, 64), ["encrypt", "decrypt"]);
       const kIR = await aesKey(c, b.slice(64, 96), ["encrypt", "decrypt"]), kRI = await aesKey(c, b.slice(96, 128), ["encrypt", "decrypt"]);

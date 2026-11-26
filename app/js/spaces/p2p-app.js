@@ -37,7 +37,8 @@
  *     cancel(), ask (the pending confirmation {kind, fp, name} or null), reply(ok), revoke(kid), unlockAdmin(code, remember),
  *     (create(name, {rememberAdmin}): the admin key is kept on the device only when asked, R15-05)
  *     hasAdmin(), devices(), sessions(), status(), statusLine(), leave(), on(fn) → off, setStun(url), nudge(), test,
- *     signal (step P6, js/spaces/p2p-signal.js: automatic connections; device meta p2p.auto)} */
+ *     signal (step P6, js/spaces/p2p-signal.js: automatic connections; device meta p2p.auto),
+ *     lan (step P7a, js/spaces/p2p-lan.js: the local network in the apps; device meta p2p.lan)} */
 "use strict";
 const TrellisP2PApp = (() => {
   const PS = TrellisPeerSync, P = TrellisPeerProto, R = TrellisRoster, ID = TrellisIdentity, RTC = TrellisPeerRtc, TS = TrellisSync;
@@ -245,6 +246,12 @@ const TrellisP2PApp = (() => {
       const conn = G.ps.connect(end, { role, mode: "known", hooks: X.test.hooks });
       track(conn, pcx, "sync"); return conn;
     }
+    /** Step P7a: a sync session on a link of another transport (js/spaces/p2p-lan.js: o.bind, the group's binding secret). */
+    function startOn(end, role, o = {}) {
+      if (!G) { end.close(); throw ERR("no_group", T("noGroup", "This device isn't in a direct-sync group yet.")); }
+      const conn = G.ps.connect(end, { role, mode: "known", bind: o.bind, hooks: X.test.hooks });
+      track(conn, { close: () => end.close() }, o.kind || "lan"); return conn;
+    }
     /** Run a raw lib/peer-proto.js session on a link (the pairing exchange): {start(), opened, next(type), send(msg), close()}. */
     function drive(end, sess) {
       const q = [], waiters = []; let failure = null; let chain = Promise.resolve(); let openRes; const opened = new Promise(r => { openRes = r; });
@@ -307,12 +314,25 @@ const TrellisP2PApp = (() => {
         joinAsNew(pcx, d).catch(e => { lastErr = (e && e.code) || "error"; ask = null; try { pcx.close(); } catch (x) { /* closed */ } emit(); });
         return RTC.encodeText({ kind: RTC.KINDS.pairAnswer, sdp: pcx.sdpBytes });
       }
+      if (d.kind === RTC.KINDS.lanPair) { // step P7a: pairing on the local network (no answer to show)
+        if (c.gid) throw ERR("in_group", T("inGroup", "This device is already in a direct-sync group."));
+        if (!app.lan || !app.lan.available) throw ERR("lan_unavailable", T("lanUnavailable", "Sync on the local network needs the Trellis desktop app."));
+        app.lan.join(d).catch(e => { lastErr = (e && e.code) || "error"; ask = null; emit(); });
+        return null;
+      }
       throw ERR("wrong_kind", T("wrongKind", "That code is for another step: check which code the other device shows."));
     }
     async function pairAsAdmin(p) {
-      const id = await identity(); const end = await RTC.opened(p.pcx, 0);
-      const sess = P.session({ role: "R", mode: "psk", me: id, gid: G.gid, psk: p.psk });
+      await pairOn(await RTC.opened(p.pcx, 0), p.psk);
+      return startSync(p.pcx, "R");
+    }
+    /** The admin's side of the pairing exchange on a link (WebRTC channel 0, or a local-network connection: o.hsMs, the
+        time the handshake has before the link closes). Resolves once the new device is in the roster and has it. */
+    async function pairOn(end, psk, o = {}) {
+      const id = await identity();
+      const sess = P.session({ role: "R", mode: "psk", me: id, gid: G.gid, psk });
       const drv = drive(end, sess);
+      if (o.hsMs) setTimeout(() => { if (sess.state !== "open") drv.close(); }, o.hsMs);
       const j = await drv.next("PAIR", ASK_MS);
       if (j.gid !== G.gid || !j.node) { await drv.send({ t: "BYE", code: "wrong_group" }); throw ERR("wrong_group", T("wrongGroup", "That offer is from a device of another group.")); }
       const peer = sess.peer;
@@ -328,12 +348,18 @@ const TrellisP2PApp = (() => {
       await drv.send({ t: "PAIR", gid: G.gid, ok: true, adminWrap: conf().adminWrap || undefined });
       await drv.next("BYE", ASK_MS).catch(e => { if (!(e && /^peer_done$/.test(e.code))) throw e; });
       drv.close(); emit();
-      return startSync(p.pcx, "R");
     }
     async function joinAsNew(pcx, d) {
-      const id = await identity(); const end = await RTC.opened(pcx, 0);
+      await joinOn(await RTC.opened(pcx, 0), d);
+      return startSync(pcx, "I");
+    }
+    /** The new device's side of the pairing exchange on a link (see pairOn). Resolves once the group is kept here. */
+    async function joinOn(end, d, o = {}) {
+      const id = await identity();
       const sess = P.session({ role: "I", mode: "psk", me: id, gid: d.gid, psk: d.psk });
-      const drv = drive(end, sess); await drv.start(); await drv.opened;
+      const drv = drive(end, sess);
+      if (o.hsMs) setTimeout(() => { if (sess.state !== "open") drv.close(); }, o.hsMs);
+      await drv.start(); await drv.opened;
       if (drv.failure) throw drv.failure;
       const peer = sess.peer;
       if (!peer || peer.kid !== d.kid) { drv.close(); throw ERR("wrong_device", T("wrongDevice", "The device that answered is not the one that showed the code.")); }
@@ -352,7 +378,6 @@ const TrellisP2PApp = (() => {
       saveConf({ on: true, gid: d.gid, genesis: d.genesis, name: s.name || "", adminKid: gen ? gen.op.admin : "", adminWrap: typeof ans.adminWrap === "string" ? ans.adminWrap : "" });
       await openGroup();
       await drv.send({ t: "BYE", code: "done" }); drv.close(); emit();
-      return startSync(pcx, "I");
     }
 
     /** Remove a device (needs the admin key): signed remove with chain-point cutoffs, then a rotation to the rest. */
@@ -379,6 +404,7 @@ const TrellisP2PApp = (() => {
     /** Leave the group on this device (its data stays; nothing is sent). */
     async function leave() {
       if (app.signal) app.signal.stop();
+      if (app.lan) await app.lan.stop().catch(() => {});
       conns.forEach(c => c.conn.close("left")); cancel();
       try { syncRegisterChannel("p2p", null); } catch (e) { /* none */ }
       if (admin) { const g = admin.gid; admin = null; try { await ID.idbStore().del("p2p-admin:" + g); } catch (e) { /* none */ } }
@@ -420,7 +446,10 @@ const TrellisP2PApp = (() => {
     app.signal = typeof TrellisP2PSignal === "object" ? TrellisP2PSignal.attach(app, { group: () => G, identity, iceOpts, startSync, conf, save: saveConf, emit,
       peers: () => new Set([...conns.values()].map(peerOf).filter(Boolean)),
       relay: (to, blob, except) => { const list = [...conns.values()].filter(c => c.conn.sig && peerOf(c)); const direct = list.find(c => peerOf(c) === to); (direct ? [direct] : list.filter(c => peerOf(c) !== except)).forEach(c => c.conn.sig(to, blob)); } }) : null;
-    app.ready = openGroup().then(() => app, e => { lastErr = (e && e.code) || "error"; return app; });
+    // step P7a (js/spaces/p2p-lan.js): the local network, in the desktop app (device meta p2p.lan)
+    app.lan = typeof TrellisP2PLan === "object" ? TrellisP2PLan.attach(app, { group: () => G, identity, conf, save: saveConf, emit, startOn, pairOn, joinOn, requireAdmin,
+      peers: () => new Set([...conns.values()].map(peerOf).filter(Boolean)) }) : null;
+    app.ready = openGroup().then(() => { if (app.lan) app.lan.resume(); return app; }, e => { lastErr = (e && e.code) || "error"; return app; });
     api.current = app;
     return app;
   }

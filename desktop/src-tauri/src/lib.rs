@@ -9,6 +9,7 @@
 //! locally installed LibreOffice (src/office.rs).
 //! Round 10 (wave D): window options and the tray tooltip, safe opening of local files, a local REST API answered by the
 //! web app, and pushing tasks to a device calendar (src/native13.rs pure parts, src/devcal.rs calendars).
+//! Step P7a: direct sync between paired devices on the local network (src/p2p_lan.rs; off by default).
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -26,6 +27,7 @@ use tauri_plugin_notification::NotificationExt;
 mod office; // local LibreOffice conversion (office_status, office_convert)
 mod native13; // round 10: window options, tray text, file classification, local API checks, pushed-event text
 mod devcal; // round 10 (201): Evolution Data Server (Linux) / Calendar (macOS)
+mod p2p_lan; // step P7a: direct sync on the local network (mDNS discovery, a TCP listener; opaque bytes only)
 use native13::{LocalApiConfig, OpenKind, WindowPrefs};
 
 const KEYCHAIN_SERVICE: &str = "app.trellis.tasks";
@@ -1653,7 +1655,15 @@ pub fn run() {
             cal_targets,
             cal_find,
             cal_upsert,
-            cal_delete
+            cal_delete,
+            p2p_lan::p2p_lan_start,
+            p2p_lan::p2p_lan_stop,
+            p2p_lan::p2p_discover,
+            p2p_lan::p2p_connect,
+            p2p_lan::p2p_accept,
+            p2p_lan::p2p_send,
+            p2p_lan::p2p_recv,
+            p2p_lan::p2p_close
         ]);
 
     builder

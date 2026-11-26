@@ -51,6 +51,15 @@ const COMMANDS: &[&str] = &[
     "cal_find",
     "cal_upsert",
     "cal_delete",
+    // step P7a: direct sync on the local network (src/p2p_lan.rs)
+    "p2p_lan_start",
+    "p2p_lan_stop",
+    "p2p_discover",
+    "p2p_connect",
+    "p2p_accept",
+    "p2p_send",
+    "p2p_recv",
+    "p2p_close",
 ];
 
 fn main() {

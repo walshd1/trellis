@@ -519,6 +519,54 @@
           "markdownDescription": "Enables the open_url command without any pre-configured scope."
         },
         {
+          "description": "Enables the p2p_accept command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-p2p-accept",
+          "markdownDescription": "Enables the p2p_accept command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the p2p_close command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-p2p-close",
+          "markdownDescription": "Enables the p2p_close command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the p2p_connect command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-p2p-connect",
+          "markdownDescription": "Enables the p2p_connect command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the p2p_discover command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-p2p-discover",
+          "markdownDescription": "Enables the p2p_discover command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the p2p_lan_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-p2p-lan-start",
+          "markdownDescription": "Enables the p2p_lan_start command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the p2p_lan_stop command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-p2p-lan-stop",
+          "markdownDescription": "Enables the p2p_lan_stop command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the p2p_recv command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-p2p-recv",
+          "markdownDescription": "Enables the p2p_recv command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the p2p_send command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-p2p-send",
+          "markdownDescription": "Enables the p2p_send command without any pre-configured scope."
+        },
+        {
           "description": "Enables the path_open_kind command without any pre-configured scope.",
           "type": "string",
           "const": "allow-path-open-kind",
@@ -811,6 +859,54 @@
           "type": "string",
           "const": "deny-open-url",
           "markdownDescription": "Denies the open_url command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the p2p_accept command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-p2p-accept",
+          "markdownDescription": "Denies the p2p_accept command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the p2p_close command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-p2p-close",
+          "markdownDescription": "Denies the p2p_close command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the p2p_connect command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-p2p-connect",
+          "markdownDescription": "Denies the p2p_connect command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the p2p_discover command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-p2p-discover",
+          "markdownDescription": "Denies the p2p_discover command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the p2p_lan_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-p2p-lan-start",
+          "markdownDescription": "Denies the p2p_lan_start command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the p2p_lan_stop command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-p2p-lan-stop",
+          "markdownDescription": "Denies the p2p_lan_stop command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the p2p_recv command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-p2p-recv",
+          "markdownDescription": "Denies the p2p_recv command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the p2p_send command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-p2p-send",
+          "markdownDescription": "Denies the p2p_send command without any pre-configured scope."
         },
         {
           "description": "Denies the path_open_kind command without any pre-configured scope.",
