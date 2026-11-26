@@ -15,6 +15,7 @@
         Replace / Merge restore.
      ====================================================================== */
   const safeName = s => String(s || "file").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "file";
+  const seg = s => String(s).replace(/[^\w-]/g, "_").slice(0, 80); // ids are synced data too: never a "/" or ".." in a path (R19-06)
   const exportObj = () => { const d = typeof allWorkspacesData === "function" ? (typeof TrellisSpaces === "object" ? TrellisSpaces.forExport(allWorkspacesData()) : allWorkspacesData()) : { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings }; return { version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }; };
   function dataUrlBytes(u) {
     const m = /^data:([^;,]*)(;base64)?,([\s\S]*)$/.exec(String(u || "")); if (!m) return null;
@@ -43,7 +44,7 @@
         if (!a || !a.id || a.kind === "link") continue;
         const bytes = await attBytes(a);
         if (!bytes) { manifest.missing.push({ owner: o.id, kind, id: a.id, name: a.name || "", why: a.local === "idb" && a.device !== deviceId() ? "on " + (a.deviceName || "another device") : "unavailable" }); continue; }
-        let path = `attachments/${o.id}/${a.id}-${safeName(a.name)}`; if (used.has(path)) path += "-" + used.size; used.add(path);
+        let path = `attachments/${seg(o.id)}/${seg(a.id)}-${safeName(a.name)}`; if (used.has(path)) path += "-" + used.size; used.add(path);
         files.push({ name: path, data: bytes });
         manifest.files.push({ path, owner: o.id, kind, id: a.id, name: a.name || "", size: bytes.length, type: a.type || "", local: a.local === "idb" });
       }

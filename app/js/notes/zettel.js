@@ -527,7 +527,7 @@ const Zettel = (() => {
   /** Put imported files into the large-file store (IndexedDB, js/tasks/attachments-large.js) and make blob: URLs for this session. */
   async function storeLarge(list) {
     const F = window.W7D && W7D.files; if (!F) return 0; let n = 0;
-    for (const a of list) { try { const blob = new Blob([a.data], { type: a.type }); await F.putFile(a.att, blob); if (F.urls && !F.urls.has(a.att)) F.urls.set(a.att, URL.createObjectURL(blob)); n++; } catch (e) { console.error(e); } }
+    for (const a of list) { try { const blob = new Blob([a.data], { type: attMime(a.type) }); await F.putFile(a.att, blob); if (F.urls && !F.urls.has(a.att)) F.urls.set(a.att, URL.createObjectURL(blob)); n++; } catch (e) { console.error(e); } }
     if (n && /^page-/.test(String(S.route || ""))) scheduleRender();
     return n;
   }

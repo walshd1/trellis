@@ -18,13 +18,18 @@ function linkAdd(t, val) {
 }
 /* Attachments open through att-open: a data: address is never a link (W13D.safeHref) but a blob: copy; types a browser could
    run as a page (HTML, SVG, XML…) are downloaded, never opened. */
-const ATT_VIEW = /^(image\/(png|jpe?g|gif|webp|avif|bmp)|application\/pdf|audio\/|video\/|text\/plain)/i;
-const attA = (a, src) => `<a href="${esc((!/^data:/i.test(src) && ATT_VIEW.test(a.type || "") && W13D.safeHref(src)) || "#")}" data-act="att-open" data-v="${esc(a.id)}" target="_blank" rel="noopener">`;
+const ATT_VIEW = /^(image\/(png|jpe?g|gif|webp|avif|bmp)|application\/pdf|(audio|video)\/[\w.+-]+|text\/plain)$/;
+/* An attachment's stored type as a Blob may carry it: one bare "type/subtype", else octet-stream. A synced type is not trusted:
+   a list such as "image/png,text/html" passed a prefix test and a blob: URL with it opens as its last entry, an HTML page in the
+   app's origin (R19-05). Every Blob made from a stored type goes through this (W7D.files, W10D.blobFile). */
+const attMime = t => { t = String(t || ""); t = t.includes(",") ? "" : t.split(";")[0].trim().toLowerCase(); return /^[a-z0-9][\w.+-]*\/[a-z0-9][\w.+-]*$/.test(t) ? t : "application/octet-stream"; };
+const attView = t => ATT_VIEW.test(attMime(t));
+const attA = (a, src) => `<a href="${esc((!/^data:/i.test(src) && attView(a.type) && W13D.safeHref(src)) || "#")}" data-act="att-open" data-v="${esc(a.id)}" target="_blank" rel="noopener">`;
 function attOpen(src, name, type) {
   const m = /^data:([^;,]*)([^,]*),/i.exec(src = String(src || ""));
-  if (m) { const v = src.slice(m[0].length); type = m[1]; src = URL.createObjectURL(new Blob([/;base64/i.test(m[2]) ? Uint8Array.from(atob(v), c => c.charCodeAt(0)) : decodeURIComponent(v)], { type: !ATT_VIEW.test(type) ? "application/octet-stream" : /^text/i.test(type) ? "text/plain;charset=utf-8" : type })); setTimeout(() => URL.revokeObjectURL(src), 6e4); }
+  if (m) { const v = src.slice(m[0].length); type = m[1]; src = URL.createObjectURL(new Blob([/;base64/i.test(m[2]) ? Uint8Array.from(atob(v), c => c.charCodeAt(0)) : decodeURIComponent(v)], { type: !attView(type) ? "application/octet-stream" : /^text/i.test(type) ? "text/plain;charset=utf-8" : attMime(type) })); setTimeout(() => URL.revokeObjectURL(src), 6e4); }
   if (!W13D.safeHref(src)) return;
-  if (ATT_VIEW.test(type || "")) { const w = window.open(src, "_blank"); if (w) w.opener = null; return; }
+  if (attView(type)) { const w = window.open(src, "_blank"); if (w) w.opener = null; return; }
   const x = document.createElement("a"); x.href = src; x.download = name || "file"; document.body.appendChild(x); x.click(); x.remove();
 }
 ACT["att-open"] = el => { let a = null; Object.values(S.tasks).concat(Object.values(S.projects)).some(o => (a = ((o && o.attachments) || []).find(x => x.id === el.dataset.v))); if (el.dataset.src || a) attOpen(el.dataset.src || attSrc(a), a && a.name, a && a.type); };

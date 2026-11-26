@@ -2876,7 +2876,7 @@ lists it).
 - In a space where this member can only view (`TrellisSpaces.readOnly`), the file page has no editing controls.
 API: `FileObj = {PREFIX, recId, kindOf(type, name), index(data), filter(list, {q, kind, tag}), sortBy(list, key, dir)}`;
 `FilesUI = {body(m), after(m), entries(), entry(id), ensureRec(id), setTags(id, tags), rename(id, name), remove(id), askRemove(id),
-add(files)}`. js/objects/files.js and lib/fileobj.js load on first use. Tests: test/fileobj.test.js (FOU-xx), test/files.smoke.js (FO-xx).
+add(files)}`. js/objects/files.js and lib/fileobj.js load on first use. Tests: test/fileobj.test.js (FOU-xx), test/files.smoke.js (FO-xx), test/r19-files.smoke.js (R19F-03: Download opens an address on another site in a new tab, never in the app's tab).
 
 *From the old contract, "Round 10 (clean-room build) — wave D: server and native shells (js/platform/native-shell.js W13D; prefix w13d, strings w13d.*)":*
 
@@ -3056,7 +3056,7 @@ lists feed IOX.trello / IOX.msTodo and the usual preview (`IOXUI.preview`).
 
 *From the old contract, "Wave 9 data (wave9-data.js, prefix w9d)":*
 
-Export: `W9D.buildZip()` → {bytes, manifest} (backup.json, manifest.json, attachments/<owner>/<id>-<name>); `W9D.restoreZip(file)`.
+Export: `W9D.buildZip()` → {bytes, manifest} (backup.json, manifest.json, attachments/<owner>/<id>-<name>; owner and attachment ids reduced to `[A-Za-z0-9_-]` and the name to one segment, so no entry has a `..` or `/` from synced data: R19-06, test R19F-02); `W9D.restoreZip(file)`.
 
 #### PDF export
 
@@ -3229,7 +3229,9 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
   warning; direction and language follow the page (re-labelled when the catalogue arrives).
 - **Wrong attempts**: `fails` and `until` are written with the record on every wrong attempt, so a reload keeps them. Three free
   attempts, then 15 s, doubling per wrong attempt, at most one hour (`AppLockCore.delayFor`). During the wait nothing is
-  checked (`AppLock.unlock` → `"wait"`). A right secret resets both.
+  checked (`AppLock.unlock` → `"wait"`). A right secret resets both. An attempt is counted (written as wrong) before the slow
+  check and reset when it was right, so attempts made at the same time in other tabs see the wait (R19-08); Settings' "current
+  secret" check does the same.
 - **Idle and hidden**: no pointer, key, wheel or touch input for `idle` minutes locks (checked every 5 s); `hide` locks on
   `visibilitychange` to hidden.
 - **Forgot it?** shows a warning; "Erase and start over" clears localStorage and sessionStorage, deletes every IndexedDB database
@@ -3264,6 +3266,11 @@ norm(rec), afterFail(rec, now), afterOk(rec), waitLeft(rec, now)}`. Tests: test/
   copy (revoked after 60 s), opens viewable types (`ATT_VIEW`: PNG, JPEG, GIF, WebP, AVIF, BMP, PDF, audio, video, text/plain;
   for `data:` the URL's own type counts) in a new tab without an opener, and downloads everything else under the file's name.
   Used by the task drawer, the project dialog (js/views/view-options.js) and the PDF fallbacks (js/tasks/row-order.js).
+  A stored (synced) type is not trusted (R19-05): `attMime(t)` = one bare `type/subtype` in lower case (parameters dropped), and
+  `application/octet-stream` for anything else, a comma list included (a `blob:` URL typed "image/png,text/html" opens as
+  HTML in the app's origin); `attView(t)` = `ATT_VIEW` (anchored) on `attMime(t)`. Every Blob made from a stored type takes
+  `attMime`: the large-file store (`W7D.files.putFile` / `getFile`), the sync server's and Dropbox's downloads (`W10D.blobFile`)
+  and the slip-box import (js/notes/zettel.js). Tests: test/r19-files.smoke.js (R19F-xx).
 
 *From the old contract, "Wave 13 E: calendar Starts toggle, review contexts, Dropbox revoke, sync-move check, safe links (wave13-e.js W13E; prefix w13e, strings w13e.*)":*
 

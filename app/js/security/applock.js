@@ -71,10 +71,11 @@ const AppLock = (() => {
   async function unlock(secret) {
     let r = read(); if (!r) return locked ? gone() : (open(), "ok");
     if (C.waitLeft(r, Date.now()) > 0) return "wait";
+    /* counted as wrong before the slow check, so attempts made meanwhile (other tabs, parallel calls) see the wait (R19-08) */
+    write(C.afterFail(r, Date.now()));
     const good = await C.verify(r, secret).catch(() => false);
-    r = read() || r;
-    if (!good) { write(C.afterFail(r, Date.now())); return "wrong"; }
-    write(C.afterOk(r)); open(); return "ok";
+    if (!good) return "wrong";
+    write(C.afterOk(read() || r)); open(); return "ok";
   }
   /* "Lock now" locks every open tab of the app (idle and hidden locks stay per tab) */
   let bc = null; try { bc = new BroadcastChannel("trellis-lock"); bc.onmessage = m => { if (m.data === "lock") lock(); }; } catch (e) { /* no BroadcastChannel */ }
@@ -199,8 +200,9 @@ const AppLock = (() => {
   async function checkCur(f) {
     const r = read(); if (!r) return null;
     if (C.waitLeft(r, Date.now()) > 0) { say(T("wait", { time: fmtWait(C.waitLeft(r, Date.now())) }), true); return null; }
-    if (!(await C.verify(r, f.c.value))) { write(C.afterFail(r, Date.now())); say(T("errWrong"), true); return null; }
-    return C.afterOk(r);
+    write(C.afterFail(r, Date.now())); // counted first, as on the lock screen (R19-08)
+    if (!(await C.verify(r, f.c.value))) { say(T("errWrong"), true); return null; }
+    return C.afterOk(read() || r);
   }
   Object.assign(ACT, {
     "form:lk-on": async f => {

@@ -20,14 +20,14 @@
   const urls = new Map(); // attachment id → blob: URL
   async function putFile(id, file) {
     const n = Math.max(1, Math.ceil(file.size / CHUNK));
-    await fdo(["chunks", "files"], "readwrite", tx => { const ch = tx.objectStore("chunks"); for (let i = 0; i < n; i++) ch.put(file.slice(i * CHUNK, (i + 1) * CHUNK), id + ":" + i); tx.objectStore("files").put({ id, n, size: file.size, type: file.type || "application/octet-stream", addedAt: Date.now() }); });
+    await fdo(["chunks", "files"], "readwrite", tx => { const ch = tx.objectStore("chunks"); for (let i = 0; i < n; i++) ch.put(file.slice(i * CHUNK, (i + 1) * CHUNK), id + ":" + i); tx.objectStore("files").put({ id, n, size: file.size, type: attMime(file.type), addedAt: Date.now() }); });
   }
   async function getFile(id) {
     const meta = await fdo(["files"], "readonly", (tx, out) => { const rq = tx.objectStore("files").get(id); rq.onsuccess = () => out(rq.result); });
     if (!meta) return null;
     const parts = await fdo(["chunks"], "readonly", (tx, out) => { const st = tx.objectStore("chunks"); const arr = new Array(meta.n); let left = meta.n; for (let i = 0; i < meta.n; i++) { const rq = st.get(id + ":" + i); rq.onsuccess = () => { arr[i] = rq.result; if (--left === 0) out(arr); }; } });
     if (!parts || parts.some(p => !p)) return null;
-    return new Blob(parts, { type: meta.type });
+    return new Blob(parts, { type: attMime(meta.type) }); // R19-05: never a stored list such as "image/png,text/html"
   }
   async function delFile(id) { const meta = await fdo(["files"], "readonly", (tx, out) => { const rq = tx.objectStore("files").get(id); rq.onsuccess = () => out(rq.result); }).catch(() => null); await fdo(["chunks", "files"], "readwrite", tx => { for (let i = 0; i < ((meta && meta.n) || 0); i++) tx.objectStore("chunks").delete(id + ":" + i); tx.objectStore("files").delete(id); }).catch(() => {}); const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id); } }
   W.files = { putFile, getFile, delFile, urls, capMB };

@@ -65,10 +65,10 @@
       if ((await TrellisSync.sha256Hex(bytes)) !== a.blob) throw new Error(IT("blobBad", "{name} arrived damaged; try again.", { name: a.name }));
       const c = codec(); const key = c && typeof c.getKey === "function" ? c.getKey(a.blobEnc.salt) : null;
       if (!key) throw new Error(IT("blobLocked", "{name} is encrypted. Unlock sync encryption on this device to open it.", { name: a.name }));
-      return new Blob([await TrellisSync.openBlob(bytes, key)], { type: a.type || "application/octet-stream" });
+      return new Blob([await TrellisSync.openBlob(bytes, key)], { type: attMime(a.type) });
     }
     if ((await sha256(raw)) !== a.blob) throw new Error(IT("blobBad", "{name} arrived damaged; try again.", { name: a.name }));
-    return new Blob([raw], { type: a.type || "application/octet-stream" });
+    return new Blob([raw], { type: attMime(a.type) }); // the synced type, reduced to one bare type (R19-05)
   }
   W.blobFile = blobFile;
   /** Upload this device's large files that the server doesn't hold yet. Resolves the number uploaded. */

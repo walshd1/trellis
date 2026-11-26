@@ -209,6 +209,20 @@ H.run(async () => {
     await ev(() => { AppLock.test.noReload = true; localStorage.removeItem("trellis-lock-v1"); });
     ok(await ev(() => AppLock.unlock("0000")) === "wait" && (await leak(ev)).lockScreen && !(await leak(ev)).dom, "unlock without a record while locked does not open the page (it reloads)");
   });
+  /* LK-11 (R19-08): the back-off was checked before the slow PBKDF2 check and the wrong attempt written after it, so attempts
+     made in parallel (several tabs, or calls at once) were all checked: N tabs gave N guesses per wait. An attempt is now
+     counted before it is checked; after the free attempts, of five made at once only one is checked. The right PIN still
+     unlocks and resets the count. */
+  await T("LK-11", async ({ p, ev, ok, wait }) => {
+    await seed(ev); await setPin(ev, "6060"); await ev(() => AppLock.lockNow()); await wait(300);
+    const first = await ev(() => Promise.all(["1", "2", "3"].map(x => AppLock.unlock(x))));
+    const burst = await ev(() => Promise.all(["4", "5", "6", "7", "8"].map(x => AppLock.unlock(x))));
+    const rec = await ev(() => JSON.parse(localStorage.getItem("trellis-lock-v1")));
+    ok(first.join() === "wrong,wrong,wrong" && burst.filter(x => x === "wrong").length === 1 && burst.filter(x => x === "wait").length === 4 && rec.fails === 4,
+      "three free attempts, then one of five parallel attempts is checked, four wait: " + JSON.stringify([first, burst, rec.fails]));
+    await p.clock.fastForward(16000); await wait(300);
+    ok(await ev(() => AppLock.unlock("6060")) === "ok" && await ev(() => JSON.parse(localStorage.getItem("trellis-lock-v1")).fails) === 0 && !(await leak(ev)).lockScreen, "after the wait the right PIN unlocks and the count is reset");
+  });
   /* LK-10 (R19-04): a "Turn on" form still on screen after a lock was set elsewhere (another tab) must not replace that lock
      without its secret. */
   await T("LK-10", async ({ p, ev, ok, wait, go }) => {

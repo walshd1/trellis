@@ -133,7 +133,7 @@ const FilesUI = (() => {
     s = String(s || ""); const m = /^data:[^,]*?(;base64)?,/i.exec(s); let u = s;
     if (m) { const v = s.slice(m[0].length); u = URL.createObjectURL(new Blob([m[1] ? Uint8Array.from(atob(v), c => c.charCodeAt(0)) : decodeURIComponent(v)], { type: "application/octet-stream" })); setTimeout(() => URL.revokeObjectURL(u), 6e4); }
     if (!W13D.safeHref(u)) return;
-    const x = document.createElement("a"); x.href = u; x.download = name || "file"; x.rel = "noopener"; document.body.appendChild(x); x.click(); x.remove();
+    const x = document.createElement("a"); x.href = u; x.download = name || "file"; x.rel = "noopener"; x.target = "_blank"; /* a cross-origin address ignores download: never in this tab (R19-07) */ document.body.appendChild(x); x.click(); x.remove();
   }
   let blobUrl = null;
   async function preview(el, e) {
