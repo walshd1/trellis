@@ -3,7 +3,7 @@
  * platform layer is present, and js/platform/platform.js adds it when a native feature needs it.
  *
  *   N8   W13D.safeHref(url, {preview}) → the URL, or null for javascript:, vbscript:, file: and data: (images in previews only).
- *   26   traySummary(focusTasks) and createTray({invoke, focus}): the tray tooltip (tray_set_summary), within 2 s and at midnight.
+ *   26   traySummary(focusTasks) and createTray({invoke, focus, locked}): the tray tooltip (tray_set_summary), within 2 s and at midnight; "Trellis" while locked.
  *   301  windowPrefs: the Desktop window card (close button, tray icon, window frame) over window_prefs_get / window_prefs_set,
  *        and the built-in title bar for a frameless window.
  *   249  createApi({cfg, locked, app}).handle(req): the desktop local API (lib.rs forwards each request; this answers it with
@@ -59,10 +59,11 @@ const W13D_NATIVE = (() => {
     if (list.length > 4) lines[4] = lines[4] + " …";
     return cut(lines.join("\n"), 120);
   }
-  /** Debounced caller: kick() after any change; one call when the text changed; again at local midnight. */
-  function createTray({ invoke, focus, debounceMs = 1000, timers = G }) {
+  /** Debounced caller: kick() after any change; one call when the text changed; again at local midnight. While locked()
+   * (App Lock) the text is "Trellis" only: the tooltip and the tray menu are outside the lock screen. */
+  function createTray({ invoke, focus, locked, debounceMs = 1000, timers = G }) {
     let last = null, timer = null, night = null;
-    const run = () => { timer = null; let text; try { text = traySummary(focus()); } catch (e) { return; } if (text === last) return; last = text; Promise.resolve(invoke("tray_set_summary", { text })).catch(() => {}); };
+    const run = () => { timer = null; let text; try { text = locked && locked() ? "Trellis" : traySummary(focus()); } catch (e) { return; } if (text === last) return; last = text; Promise.resolve(invoke("tray_set_summary", { text })).catch(() => {}); };
     const kick = () => { if (timer) timers.clearTimeout(timer); timer = timers.setTimeout(run, debounceMs); };
     const atMidnight = () => { const n = new Date(); const next = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 5); night = timers.setTimeout(() => { last = null; kick(); atMidnight(); }, next - n); };
     return { kick, run, start() { kick(); atMidnight(); }, stop() { if (timer) timers.clearTimeout(timer); if (night) timers.clearTimeout(night); } };
@@ -479,7 +480,8 @@ const W13D_NATIVE = (() => {
       inv("window_prefs_get").then(v => { UI.win = v; refresh(); }, () => {});
       ACT["w13d-win"] = el => { const patch = windowPrefsPatch(el); if (patch) inv("window_prefs_set", patch).then(v => { UI.win = v; refresh(); }, x => say(String(x))); };
       // Local API (249)
-      const api = createApi({ cfg: () => UI.api, locked: () => { const il = get(() => isLocked); return isFn(il) ? il() : false; }, app: appAdapter() });
+      const lockedNow = () => { const il = get(() => isLocked); return isFn(il) ? il() : false; };
+      const api = createApi({ cfg: () => UI.api, locked: lockedNow, app: appAdapter() });
       const loadApi = () => inv("local_api_get").then(v => { UI.api = v; refresh(); }, () => {});
       loadApi();
       ACT["w13d-api"] = el => { const k = el.dataset.k; const patch = { [k]: k === "port" ? Number(el.value) || null : k === "origin" ? el.value.trim() : el.checked }; inv("local_api_set", { patch }).then(v => { UI.api = v; refresh(); }, x => { say(String(x)); loadApi(); }); };
@@ -492,8 +494,9 @@ const W13D_NATIVE = (() => {
       });
       inv("local_api_ready").catch(() => {});
       // Tray tooltip (26)
-      const tray = createTray({ invoke: inv, focus: liveFocus });
+      const tray = createTray({ invoke: inv, focus: liveFocus, locked: lockedNow });
       const ST = get(() => Store); if (ST) ST.on("change", () => tray.kick());
+      try { new MutationObserver(() => tray.run()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-lk"] }); } catch (x) { /* no DOM */ } // App Lock on / off
       whenReady(() => tray.start());
     }
     // Device calendar (201)

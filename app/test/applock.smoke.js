@@ -161,4 +161,62 @@ H.run(async () => {
     await ev(() => { window.__bio = true; }); await p.click("#lkBio"); await wait(300);
     ok(!(await leak(ev)).lockScreen, "a successful one unlocks");
   });
+  /* LK-08 (R19-01): keyboard presets listen on window in the capture phase, ahead of the lock screen's listener: with the
+     Todoist preset and a task open in the drawer, Delete on the lock screen's button trashed that task while locked. No app
+     listener sees keys, clipboard events or drops while locked; the lock screen's own keys still work. */
+  await T("LK-08", async ({ p, ev, ok, wait }) => {
+    const id = await seed(ev); await setPin(ev, "8080");
+    await ev(id => { S.settings.keyPreset = "todoist"; saveSettings(); openDrawer(id); }, id); await wait(300);
+    await ev(() => { window.__heard = []; ["copy", "paste", "drop", "keyup"].forEach(n => document.addEventListener(n, () => window.__heard.push(n), true)); });
+    await ev(() => AppLock.lockNow()); await wait(300);
+    await p.keyboard.press("Tab"); await wait(100);
+    ok(await ev(() => document.activeElement.id === "lkGo"), "focus on the lock screen's Unlock button (not a text field)");
+    for (const k of ["Delete", "e", "1", "Backspace"]) { await p.keyboard.press(k); await wait(150); }
+    const t = await ev(id => ({ del: !!S.tasks[id].deletedAt, done: !!S.tasks[id].completedAt, prio: S.tasks[id].priority || 0 }), id);
+    ok(!t.del && !t.done && !t.prio, "Delete / e / 1 on the lock screen did not trash, complete or re-prioritise the open task: " + JSON.stringify(t));
+    await ev(() => { const b = document.getElementById("lkGo"); ["copy", "paste", "drop"].forEach(n => b.dispatchEvent(new Event(n, { bubbles: true }))); });
+    ok(await ev(() => window.__heard.length === 0), "clipboard, drop and key-up events reach no app listener while locked: " + await ev(() => JSON.stringify(window.__heard)));
+    await p.keyboard.press("Shift+Tab"); await wait(100);
+    ok(await ev(() => document.activeElement.id === "lkIn"), "Tab / Shift+Tab still move inside the lock screen");
+    await unlockWith(p, "8080");
+    ok(!(await leak(ev)).lockScreen, "the PIN typed on the keyboard still unlocks");
+    await ev(() => document.activeElement && document.activeElement.blur()); await p.keyboard.press("1"); await wait(300);
+    ok(await ev(id => S.tasks[id].priority === 4, id), "after unlocking the preset's keys work again");
+  });
+  /* LK-09 (R19-03): a second tab of the app. Before: "Forgot it? → Erase" in one tab left the other tab locked with the whole
+     library in memory, and any input opened it (no record = no lock). Now that tab reloads (and writes nothing back), so it shows
+     what storage holds: nothing. Also: a tab opened before the lock was set picks the lock up, and Lock now locks every tab. */
+  await T("LK-09", async ({ p, ev, ok, wait }) => {
+    await seed(ev); await wait(300);
+    const b = await p.context().newPage(); b.errs = []; b.on("pageerror", e => b.errs.push(e.message));
+    await b.route(/^https?:\/\//, r => r.abort()); await b.goto(p.url()); await ready(b); await b.waitForTimeout(800);
+    ok(await b.evaluate(t => document.body.innerHTML.includes(t), SECRET) && !(await b.evaluate(() => typeof AppLock !== "undefined")), "tab B is open, without a lock (the lock code is not loaded)");
+    await setPin(ev, "1212"); await wait(1500);
+    ok(await b.evaluate(() => typeof AppLock !== "undefined"), "setting a lock in tab A loads the lock in tab B (its idle and hidden locks now run)");
+    await ev(() => AppLock.lockNow()); await wait(500);
+    ok(await b.evaluate(t => !!document.getElementById("appLock") && !document.body.innerHTML.includes(t), SECRET), "Lock now in tab A locks tab B too");
+    await p.reload(); await ready(p); await wait(800);
+    ok(await ev(() => !!document.getElementById("appLock")), "tab A starts locked");
+    await p.click("#lkForgot"); await wait(200);
+    await Promise.all([p.waitForNavigation({ timeout: 15000 }), b.waitForNavigation({ timeout: 15000 }), p.click("#lkWipe")]);
+    await ready(p); await ready(b); await b.waitForTimeout(800);
+    const s = await b.evaluate(t => ({ lock: !!document.getElementById("appLock"), mem: Object.values(S.tasks).some(x => x.title === t), dom: document.body.innerHTML.includes(t) }), SECRET);
+    ok(!s.mem && !s.dom, "erasing in tab A reloads tab B: the library it held in memory is gone, not shown: " + JSON.stringify(s));
+    ok(await ev(t => !Object.values(S.tasks).some(x => x.title === t) && !localStorage.getItem("trellis-lock-v1"), SECRET), "and tab B wrote nothing back: storage stays erased");
+    await b.close();
+    /* the record removed while locked (no storage event, e.g. cleared by hand): a guess still does not open the page */
+    await seed(ev); await setPin(ev, "3434"); await ev(() => AppLock.lockNow()); await wait(300);
+    await ev(() => { AppLock.test.noReload = true; localStorage.removeItem("trellis-lock-v1"); });
+    ok(await ev(() => AppLock.unlock("0000")) === "wait" && (await leak(ev)).lockScreen && !(await leak(ev)).dom, "unlock without a record while locked does not open the page (it reloads)");
+  });
+  /* LK-10 (R19-04): a "Turn on" form still on screen after a lock was set elsewhere (another tab) must not replace that lock
+     without its secret. */
+  await T("LK-10", async ({ p, ev, ok, wait, go }) => {
+    await go("settings/general"); await wait(600);
+    ok(await ev(() => !!document.querySelector('#lkSet form[data-form="lk-on"]')), "the Turn on form is shown (no lock yet)");
+    await setPin(ev, "4545"); // set in another tab
+    await p.fill('#lkSet input[name="a"]', "9999"); await p.fill('#lkSet input[name="b"]', "9999"); await p.click('#lkSet form[data-form="lk-on"] button[type="submit"]'); await wait(1500);
+    const r = await ev(async () => { const rec = JSON.parse(localStorage.getItem("trellis-lock-v1")); return { old: await AppLockCore.verify(rec, "4545"), neu: await AppLockCore.verify(rec, "9999"), chg: !!document.querySelector('#lkSet form[data-form="lk-chg"]') }; });
+    ok(r.old && !r.neu && r.chg, "the existing lock is kept and the section now shows Change (current secret required): " + JSON.stringify(r));
+  });
 });

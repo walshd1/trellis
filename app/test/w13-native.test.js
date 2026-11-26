@@ -99,6 +99,18 @@ function api(over = {}, locked = () => false, step = 100) {
     tray.stop();
   });
 
+  await ok("W13N-03b 26 tray (R19-02): while App Lock is locked the tooltip is \"Trellis\" only, no task title; unlocking brings the summary back", async () => {
+    const calls = []; let locked = true; const focus = [{ title: "Secret merger with Acme" }];
+    const tray = W.createTray({ invoke: (cmd, a) => { calls.push(a.text); return Promise.resolve(); }, focus: () => focus, locked: () => locked, debounceMs: 10 });
+    tray.run();
+    assert.deepStrictEqual(calls, ["Trellis"], "locked: no count, no title");
+    locked = false; tray.run();
+    assert.ok(calls.length === 2 && calls[1].includes("Secret merger with Acme"), "unlocked: the summary again");
+    locked = true; tray.run();
+    assert.strictEqual(calls[2], "Trellis", "locking again hides it at once");
+    tray.stop();
+  });
+
   await ok("W13N-04 301 window options: Quit sends window_prefs_set({close:\"quit\"}); the card shows the stored values after a reload", async () => {
     const sent = []; const stored = { close: "tray", tray: true, frame: "system" };
     const invoke = (cmd, a) => { sent.push([cmd, a]); if (cmd === "window_prefs_set") Object.assign(stored, a); return Promise.resolve(Object.assign({}, stored)); };

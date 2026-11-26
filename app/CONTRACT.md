@@ -3217,10 +3217,13 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
 - **Locked**: each content container (`#side #viewHead #viewBody #drawer #modalWrap #toasts #alerts #bulkbar #tabbar #topTitle`)
   is replaced by an empty shallow copy (same id, classes) and kept detached, so nothing that was drawn is in the DOM; anything
   written into a copy while locked is removed (MutationObserver); `document.title` is "Trellis" (or "Trellis — <workspace>",
-  js/projects/workspace-isolation.js `fixTitle`); scheduled redraws are held (`holdRender`); every other body child is `inert`; key events
-  stop at the lock screen. Sync keeps running and writes records; they are drawn on unlock. In-page notifications fired
+  js/projects/workspace-isolation.js `fixTitle`); scheduled redraws are held (`holdRender`); every other body child is `inert`; keyboard,
+  clipboard (copy, cut, paste) and drag-and-drop events reach no app listener: a window capture guard in js/core/ui-base.js runs
+  before every other (the keyboard presets' window listener included, and before js/security/applock.js has loaded) and hands
+  keydown to `AppLock.key` (R19-01). Sync keeps running and writes records; they are drawn on unlock. In-page notifications fired
   while locked are "Trellis" / `lock.notif` (js/tasks/reminders.js `sysNotify`, js/platform/platform.js `nativeNotify`); reminders the native
-  shells schedule with the OS carry the same generic text while a lock is set (js/platform/platform.js `upcoming`).
+  shells schedule with the OS carry the same generic text while a lock is set (js/platform/platform.js `upcoming`). The desktop tray tooltip and tray menu line
+  read "Trellis" only while locked (js/platform/native-shell.js `createTray({locked})`, R19-02).
 - **Lock screen** `#appLock`: `role="dialog"`, `aria-modal`, `aria-labelledby="lkT"`, a labelled password field (`inputmode=numeric`
   for a PIN), a polite status line (`#lkSt`) for wrong attempts and waits, Tab / Shift+Tab kept inside, Escape leaves the erase
   warning; direction and language follow the page (re-labelled when the catalogue arrives).
@@ -3233,6 +3236,11 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
   of the origin (`indexedDB.databases()`, plus the known Trellis names) and the `trellis-rt*` runtime caches, stops the unloading
   page from writing anything back, and reloads. Copies on a sync server, in a sync folder, on other devices or in the claude.ai
   host database are not touched.
+- **Several tabs** (R19-03): "Lock now" locks every open tab (BroadcastChannel `trellis-lock`; idle and hidden locks stay per tab);
+  a tab started before a lock was set loads the lock when another tab sets one (`storage` event). When the record goes away
+  while a tab is locked (erased in another tab, or removed there), that tab reloads instead of opening (after an erase it writes
+  nothing back first); `AppLock.unlock` without a record on a locked page reloads too. "Turn on" never replaces an existing
+  record (R19-04).
 - **Settings → General → App lock** (section id `lock`): turn on (PIN or passphrase, entered twice), idle minutes, lock when
   hidden, Lock now, change (current secret required), remove (current secret required). "Lock now" is also in the Ctrl+K palette
   and on Ctrl+Shift+L (Cmd+Shift+L); without a lock it points to Settings.
@@ -3242,6 +3250,7 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
 API: `AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), html(), rec(), locked(), wipe()}`;
 `AppLockCore = {KEY, ITER, MIN_ITER, IDLE_CHOICES, check(kind, s), hashSecret(s, salt?, iter?), verify(rec, s), delayFor(n),
 norm(rec), afterFail(rec, now), afterOk(rec), waitLeft(rec, now)}`. Tests: test/applock.test.js (LKU-xx), test/applock.smoke.js (LK-xx).
+`AppLock.key(e)`: the lock screen's keydown handler, called by js/core/ui-base.js's guard.
 
 #### Safe links
 

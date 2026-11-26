@@ -15,7 +15,7 @@
  *  - Settings section "lock" (set, change, remove, idle minutes, lock when hidden, Lock now);
  *  - biometrics in the native shells only where a plugin is already installed (Capacitor NativeBiometric); none is today.
  * A PIN-only lock in a web page is a privacy screen, not encryption: see docs/SECURITY-MODEL.md.
- * API: AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), rec(), locked(), wipe(), test}
+ * API: AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), rec(), locked(), wipe(), key(e), test}
  * Tests: test/applock.test.js, test/applock.smoke.js (LK-xx). */
 "use strict";
 const AppLock = (() => {
@@ -65,16 +65,21 @@ const AppLock = (() => {
     const r = release; release = null; if (r) r();
     try { render(); } catch (e) { console.error(e); }
   }
+  /* The record went away while this page was locked: erased ("Forgot it?") or removed in another tab. Never open on that: this
+     page still holds the library in memory. Reload instead, which starts from what storage now holds (R19-03). */
+  const gone = () => { if (!test.noReload) location.reload(); return "wait"; };
   async function unlock(secret) {
-    let r = read(); if (!r) { open(); return "ok"; }
+    let r = read(); if (!r) return locked ? gone() : (open(), "ok");
     if (C.waitLeft(r, Date.now()) > 0) return "wait";
     const good = await C.verify(r, secret).catch(() => false);
     r = read() || r;
     if (!good) { write(C.afterFail(r, Date.now())); return "wrong"; }
     write(C.afterOk(r)); open(); return "ok";
   }
+  /* "Lock now" locks every open tab of the app (idle and hidden locks stay per tab) */
+  let bc = null; try { bc = new BroadcastChannel("trellis-lock"); bc.onmessage = m => { if (m.data === "lock") lock(); }; } catch (e) { /* no BroadcastChannel */ }
   function lockNow() {
-    if (lock()) return true;
+    if (lock()) { try { bc.postMessage("lock"); } catch (e) { /* */ } return true; }
     toast(T("noPin")); try { go("settings/general"); } catch (e) { /* */ }
     return false;
   }
@@ -125,8 +130,8 @@ const AppLock = (() => {
       waitStatus(); inp.focus();
     }
   }
-  /* focus stays inside the lock screen */
-  D.addEventListener("keydown", e => {
+  /* focus stays inside the lock screen; called by js/core/ui-base.js's window guard, which stops every app key listener while locked */
+  function key(e) {
     if (!locked) return;
     const el = D.getElementById("appLock"); if (!el) return;
     e.stopImmediatePropagation(); // no shortcut of the app runs while locked
@@ -135,7 +140,7 @@ const AppLock = (() => {
     const f = [...el.querySelectorAll("button:not([disabled]),input")]; if (!f.length) return;
     const i = f.indexOf(D.activeElement); e.preventDefault();
     f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
-  }, true);
+  }
   D.addEventListener("focusin", e => { if (!locked) return; const el = D.getElementById("appLock"); if (el && !el.contains(e.target)) { const i = D.getElementById("lkIn") || el.querySelector("button"); if (i) i.focus(); } }, true);
 
   /* ---------------------------------------------------------------- forgotten PIN: erase this device */
@@ -143,15 +148,26 @@ const AppLock = (() => {
     test.wiped++;
     const names = new Set(["trellis-web", "trellis-vault", "trellis-w7d-files", "trellis-afa", "trellis-dochist", "trellis-autobackup-v1", "w5b-obs"]);
     try { (await indexedDB.databases()).forEach(d => d && d.name && names.add(d.name)); } catch (e) { /* older browsers: the known names */ }
-    // this page must not write anything back while it unloads (pagehide flushes, open IndexedDB connections)
-    const no = () => { throw new Error("wiped"); };
-    try { Storage.prototype.setItem = function () {}; IDBObjectStore.prototype.put = no; IDBObjectStore.prototype.add = no; IDBFactory.prototype.open = no; } catch (e) { /* */ }
+    neuter();
     try { localStorage.clear(); } catch (e) { /* */ }
     try { sessionStorage.clear(); } catch (e) { /* */ }
     await Promise.all([...names].map(n => new Promise(res => { try { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = q.onblocked = () => res(); } catch (e) { res(); } })));
     try { for (const k of await caches.keys()) if (/^trellis-rt/.test(k)) await caches.delete(k); } catch (e) { /* no Cache API */ }
     if (!test.noReload) location.reload();
   }
+  /* this page must not write anything back while it unloads (pagehide flushes, open IndexedDB connections) */
+  function neuter() {
+    const no = () => { throw new Error("wiped"); };
+    try { Storage.prototype.setItem = function () {}; IDBObjectStore.prototype.put = no; IDBObjectStore.prototype.add = no; IDBFactory.prototype.open = no; } catch (e) { /* */ }
+  }
+  /* Another tab erased this device (localStorage.clear()) or removed the lock while this one is locked: this tab writes nothing
+     back from memory and reloads (R19-03). */
+  W.addEventListener("storage", e => {
+    if (!locked || (e.key !== null && e.key !== C.KEY) || (e.key === C.KEY && e.newValue)) return;
+    test.remote = (test.remote || 0) + 1;
+    if (e.key === null) neuter();
+    gone();
+  });
 
   /* ---------------------------------------------------------------- idle and hidden */
   const touch = () => { last = Date.now(); };
@@ -188,8 +204,10 @@ const AppLock = (() => {
   }
   Object.assign(ACT, {
     "form:lk-on": async f => {
+      if (read()) return fill(); // a lock set meanwhile (another tab): replacing it needs the current secret (lk-chg)
       const kind = kindOf(f); const e = errOf(kind, f.a.value, f.b.value); if (e) return say(e, true);
       const h = await C.hashSecret(f.a.value);
+      if (read()) return fill();
       write(Object.assign({ v: 1, kind, idle: 5, hide: true, fails: 0, until: 0 }, h)); last = Date.now(); say(T("changed"));
     },
     "form:lk-chg": async f => {
@@ -208,7 +226,7 @@ const AppLock = (() => {
   #appLock h1{font-size:1.3rem;margin:0}#appLock .lk-ic{font-size:2rem}#appLock .ctl{text-align:center;font-size:1.2rem;letter-spacing:.2em}
   #appLock .lk-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}#appLock .lk-st{min-height:1.4em;margin:0}
   .lk-err{color:var(--p1)}#appLock .lk-forgot{align-self:center}#appLock p{margin:0;text-align:start}`);
-  return { lockNow, lock, unlock, fill, html: setHTML, wipe, rec: read, locked: () => locked, test };
+  return { lockNow, lock, unlock, fill, html: setHTML, wipe, rec: read, locked: () => locked, key, test };
 })();
 /* Locked at start: lock once every page script has run, so modules that keep a container they found at load keep the original. */
 if (document.documentElement.hasAttribute("data-lk")) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => AppLock.lock()); else AppLock.lock(); }

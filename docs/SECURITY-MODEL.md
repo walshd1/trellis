@@ -123,7 +123,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 
 ### App lock (PIN or passphrase)
 
-`app/js/security/applock.js`, `app/lib/applock.js`; formats in app/CONTRACT.md "App lock"; tests LK-01…07, LKU-01…04.
+`app/js/security/applock.js`, `app/lib/applock.js`; formats in app/CONTRACT.md "App lock"; tests LK-01…10, LKU-01…04, W13N-03b.
 
 What it is: a **privacy screen**. While the page is locked nothing of the library is drawn or left in the DOM, the window title is
 neutral, notifications carry no task text, and the app's shortcuts do nothing; it opens locked, locks after the chosen idle time and
@@ -146,6 +146,10 @@ Decisions:
   device and reloads; synced copies elsewhere remain, so setting up sync again brings the data back. Anyone with the device can do
   this, which is accepted: it destroys the local copy, it does not reveal it.
 - Background sync keeps running while locked (records are written, not drawn), so a locked device stays current.
+- Review round 19: no app listener sees keys, clipboard events or drops while locked (a window capture guard that runs before
+  the keyboard presets' own window listener); a locked tab never opens because its lock record vanished (erased or removed in
+  another tab: it reloads, writing nothing back after an erase); Lock now locks every tab; the desktop tray tooltip shows no task
+  titles while locked.
 - A real at-rest encryption of the local library (the PIN or passphrase deriving the key that opens the stores) would change the
   storage format and every backend; it is not part of this feature.
 
