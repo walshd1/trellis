@@ -115,7 +115,7 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_WEB_DIR` | `./web` (Docker), else `../dist/web-pwa` or `../dist/web` | Static Trellis web build served at `/` (API, CalDAV, calendar, MCP and broker routes keep priority). `off` disables it. |
 | `TRELLIS_SYNC_SMTP_HOST` / `_PORT` | none / 587 (465 with `_SECURE`) | SMTP server for e-mail reminders and digests. Without a host, e-mail is off and the e-mail routes answer `501`. |
 | `TRELLIS_SYNC_SMTP_SECURE` | off | Implicit TLS (port 465). |
-| `TRELLIS_SYNC_SMTP_STARTTLS` | `auto` | `auto` upgrades when the server offers STARTTLS, `require` insists, `off` never upgrades. |
+| `TRELLIS_SYNC_SMTP_STARTTLS` | `auto` | `auto` upgrades when the server offers STARTTLS, `require` insists, `off` never upgrades. With a user name set, `auto` and `require` never sign in over an unencrypted connection (a server that doesn't offer STARTTLS is refused); only `off` sends the password without TLS, for a relay on the same machine or a trusted network. |
 | `TRELLIS_SYNC_SMTP_USER` / `TRELLIS_SYNC_SMTP_PASS` | none | AUTH PLAIN or AUTH LOGIN credentials. |
 | `TRELLIS_SYNC_SMTP_FROM` | the user name, else `Trellis <trellis@localhost>` | Sender, e.g. `Trellis <trellis@example.com>`. |
 | `TRELLIS_SYNC_SMTP_TLS_REJECT_UNAUTHORIZED` | on | `0` accepts self-signed SMTP certificates (local relays only). |

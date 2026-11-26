@@ -31,7 +31,7 @@ const dns = require("node:dns");
 const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
-const { parseRaw, decodeWords } = require("./email-in");
+const { parseRaw, decodeWords, inertImages } = require("./email-in");
 const T = require("./trellis");
 const { HttpError } = T;
 
@@ -55,7 +55,7 @@ function mailToTask(raw) {
   const firstLine = (body.split("\n").find(l => l.trim()) || "").trim();
   const title = (subject || firstLine.slice(0, 120) || "(no subject)").slice(0, 500);
   const from = String(m.from || "").replace(/\s+/g, " ").trim().slice(0, 300);
-  let notes = (from ? `From: ${from}\n\n` : "") + body;
+  let notes = inertImages((from ? `From: ${from}\n\n` : "") + body); // NET-02: a sender's images stay text (email-in.js)
   if (notes.length > MAX_NOTES) notes = notes.slice(0, MAX_NOTES) + "…(truncated)";
   return { title, notes, messageId: String(m.messageId || "").trim() };
 }
@@ -64,7 +64,7 @@ function headerOnlyTask(rawHeaders, size) {
   const m = mailToTask(rawHeaders);
   const from = (/^from:/im.test(rawHeaders) ? String(parseRaw(rawHeaders).from || "") : "").replace(/\s+/g, " ").trim().slice(0, 300);
   const note = `This message is ${(size / 1048576).toFixed(1)} MB, more than the ${MAX_MESSAGE / 1048576} MB Trellis imports; open it in your mail app.`;
-  return { title: m.title, notes: (from ? `From: ${from}\n\n` : "") + note, messageId: m.messageId };
+  return { title: m.title, notes: inertImages(from ? `From: ${from}\n\n` : "") + note, messageId: m.messageId };
 }
 const idHash = mid => sha256(String(mid).trim().toLowerCase()).slice(0, 32);
 

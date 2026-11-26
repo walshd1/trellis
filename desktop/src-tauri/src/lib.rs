@@ -922,15 +922,12 @@ struct CaptureInfo {
 
 fn handle_capture(app: &AppHandle, token: &str, mut s: TcpStream) {
     let Some(req) = read_request(&mut s) else { return };
-    let host_ok = req.headers.get("host").map(|h| h.starts_with("127.0.0.1") || h.starts_with("localhost")).unwrap_or(false);
-    if !host_ok || req.headers.contains_key("origin") {
-        respond(&mut s, "403 Forbidden", "application/json", "{\"error\":\"forbidden\"}");
-        return;
-    }
+    // NET-04: exact Host (127.0.0.1:<port> or localhost:<port>), no Origin, constant-time token check (native13::capture_check)
+    let port = s.local_addr().map(|a| a.port()).unwrap_or(0);
     let bearer = req.headers.get("authorization").and_then(|v| v.strip_prefix("Bearer ")).map(str::to_string);
     let supplied = bearer.or_else(|| query_param(&req.target, "token")).unwrap_or_default();
-    if supplied != token {
-        respond(&mut s, "401 Unauthorized", "application/json", "{\"error\":\"bad token\"}");
+    if let Err((status, body)) = native13::capture_check(req.headers.get("host").map(|v| v.as_str()), req.headers.contains_key("origin"), port, &supplied, token) {
+        respond(&mut s, status, "application/json", body);
         return;
     }
     let path = req.target.split('?').next().unwrap_or("");

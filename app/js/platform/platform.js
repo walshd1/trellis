@@ -352,7 +352,7 @@ const TrellisPlatform = (() => {
     const CH = e.cap && capPlugin("CapacitorHttp");
     if (CH) {
       const r = await CH.request({ url, method, headers, data: body == null ? undefined : body, responseType: "text" });
-      return { status: r.status, headers: lowerKeys(r.headers), text: typeof r.data === "string" ? r.data : r.data == null ? "" : JSON.stringify(r.data) };
+      return { status: r.status, headers: lowerKeys(r.headers), text: typeof r.data === "string" ? r.data : r.data == null ? "" : JSON.stringify(r.data), url: r.url || url }; // url: after redirects (NET-05)
     }
     const r = await fetch(url, { method, headers, body: body == null ? undefined : body });
     const hs = {}; r.headers.forEach((v, k) => { hs[k.toLowerCase()] = v; });

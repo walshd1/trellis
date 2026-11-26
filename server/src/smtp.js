@@ -82,6 +82,9 @@ async function sendMail(opts) {
       ehlo = await cmd(`EHLO ${heloName}`, 250);
     }
     if (user) {
+      // NET-01: with "auto", a server (or anyone on the path) that leaves STARTTLS out of its EHLO answer would get the
+      // password in clear text. Only an explicit TRELLIS_SYNC_SMTP_STARTTLS=off (a local relay) signs in without TLS.
+      if (!(sock instanceof tls.TLSSocket) && starttls !== false && starttls !== "off") throw new Error("SMTP server did not offer STARTTLS, so the password would travel unencrypted (set TRELLIS_SYNC_SMTP_STARTTLS=off only for a relay on this machine or a trusted network)");
       const auth = (ehlo.lines.find(l => l.toUpperCase().startsWith("AUTH")) || "").toUpperCase();
       if (auth.includes("PLAIN") || !auth.includes("LOGIN")) await cmd(`AUTH PLAIN ${Buffer.from(`\0${user}\0${pass || ""}`).toString("base64")}`, 235);
       else { await cmd("AUTH LOGIN", 334); await cmd(Buffer.from(user).toString("base64"), 334); await cmd(Buffer.from(pass || "").toString("base64"), 235); }

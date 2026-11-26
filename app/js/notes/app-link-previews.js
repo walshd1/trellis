@@ -31,13 +31,21 @@
 
   const LP_KEY = "w10a-lp-v1", LP_TTL = 7 * 864e5; const lpMem = new Map();
   const appEnv = () => { try { return typeof TrellisPlatform !== "undefined" && TrellisPlatform.env().app; } catch (e) { return false; } };
-  /** Refuse loopback, private, link-local and .local hosts (the request runs on the user's own device and network). */
+  /** Refuse loopback, private, link-local, reserved and .local hosts (the request runs on the user's own device and network).
+   *  NET-05: also a trailing dot ("localhost.") and IPv6 forms that carry an IPv4 address (::a.b.c.d, ::ffff:, NAT64, 6to4). */
+  const v4Bad = (a, b, c) => a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 192 && b === 0 && c === 0) || (a === 198 && (b === 18 || b === 19));
   function hostOk(u) {
-    let h; try { const x = new URL(u); if (!/^https?:$/.test(x.protocol)) return false; h = x.hostname.toLowerCase().replace(/^\[|\]$/g, ""); } catch (e) { return false; }
-    if (!h || h === "localhost" || /\.(localhost|local|internal|lan|home)$/.test(h) || !h.includes(".") && !h.includes(":")) return false;
+    let h; try { const x = new URL(u); if (!/^https?:$/.test(x.protocol)) return false; h = x.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, ""); } catch (e) { return false; }
+    if (!h || h === "localhost" || /\.(localhost|local|internal|lan|home|home\.arpa)$/.test(h) || !h.includes(".") && !h.includes(":")) return false;
     const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
-    if (m) { const [a, b] = [+m[1], +m[2]]; if (a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224) return false; }
-    if (h.includes(":") && (h === "::1" || h === "::" || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || /^::ffff:/.test(h))) return false;
+    if (m) return !v4Bad(+m[1], +m[2], +m[3]);
+    if (h.includes(":")) { // the URL parser gives IPv6 as hex groups ("::7f00:1"): expand to 8 words
+      const [p, q] = h.split("::"), A = p ? p.split(":") : [], B = q ? q.split(":") : [];
+      const w = A.concat(Array(q === undefined ? 0 : Math.max(0, 8 - A.length - B.length)).fill("0"), B).map(x => parseInt(x, 16) || 0);
+      const in4 = (x, y) => v4Bad(x >> 8, x & 255, y >> 8);
+      if (w.slice(0, 6).every(x => !x) || (w.slice(0, 5).every(x => !x) && w[5] === 0xffff) || (w[0] === 0x64 && w[1] === 0xff9b && in4(w[6], w[7])) || (w[0] === 0x2002 && in4(w[1], w[2]))) return false;
+      if ((w[0] & 0xfe00) === 0xfc00 || (w[0] & 0xffc0) === 0xfe80 || (w[0] & 0xffc0) === 0xfec0 || (w[0] & 0xff00) === 0xff00) return false;
+    }
     return true;
   }
   /** Open Graph / Twitter / <title> fields from an HTML document. */
@@ -55,6 +63,7 @@
       try {
         const r = await TrellisPlatform.http(url, { headers: { Accept: "text/html,application/xhtml+xml" } });
         const ct = (r.headers && r.headers["content-type"]) || "";
+        if (r.url && !hostOk(r.url)) return null; // NET-05: redirected into the local network (the mobile app's native HTTP follows redirects)
         if (r.status < 200 || r.status >= 300 || (ct && !/html/i.test(ct))) return null;
         const v = ogFrom(r.text || "", url); if (!v.title && !v.description) return null;
         const cc = lsGet(LP_KEY, {}) || {}; cc[url] = { v, at: Date.now() }; Object.keys(cc).sort((a, b) => cc[b].at - cc[a].at).slice(150).forEach(k => delete cc[k]); lsSet(LP_KEY, cc);

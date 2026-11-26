@@ -270,6 +270,29 @@ pub fn token_ok(authorization: Option<&str>, expected: &str) -> bool {
     diff == 0
 }
 
+/// Constant-time equality of two secrets; an empty expected value never matches.
+pub fn ct_eq(supplied: &str, expected: &str) -> bool {
+    let (a, b) = (supplied.as_bytes(), expected.as_bytes());
+    let mut diff = (a.len() ^ b.len()) as u32;
+    for i in 0..b.len() {
+        diff |= (a.get(i).copied().unwrap_or(0) ^ b[i]) as u32;
+    }
+    diff == 0 && !b.is_empty()
+}
+
+/// The local capture endpoint's checks (NET-04): the Host header names the listener exactly (a prefix such as
+/// "127.0.0.1.attacker.example" was accepted, which DNS rebinding can use), no Origin header (no web page), and the token
+/// compared in constant time. → (status line, JSON error) when refused.
+pub fn capture_check(host: Option<&str>, has_origin: bool, port: u16, supplied: &str, token: &str) -> Result<(), (&'static str, &'static str)> {
+    if !host_ok(host, port) || has_origin {
+        return Err(("403 Forbidden", "{\"error\":\"forbidden\"}"));
+    }
+    if !ct_eq(supplied, token) {
+        return Err(("401 Unauthorized", "{\"error\":\"bad token\"}"));
+    }
+    Ok(())
+}
+
 /// At most `max` requests per second.
 pub struct RateLimiter {
     hits: VecDeque<Instant>,
@@ -592,6 +615,23 @@ mod tests {
         assert!((0..20).all(|_| rl.allow(t0)));
         assert!(!rl.allow(t0), "the 21st request in a second is refused");
         assert!(rl.allow(t0 + Duration::from_millis(1001)));
+    }
+
+    /// NET-04: the capture endpoint (lib.rs handle_capture) checked the Host header by prefix and the token with `!=`.
+    #[test]
+    fn capture_endpoint_checks() {
+        let tok = "0123456789abcdef0123456789abcdef";
+        assert_eq!(capture_check(Some("127.0.0.1:5000"), false, 5000, tok, tok), Ok(()));
+        assert_eq!(capture_check(Some("localhost:5000"), false, 5000, tok, tok), Ok(()));
+        for h in ["127.0.0.1.attacker.example:5000", "localhost.attacker.example:5000", "127.0.0.1:5001", "127.0.0.1"] {
+            assert_eq!(capture_check(Some(h), false, 5000, tok, tok), Err(("403 Forbidden", "{\"error\":\"forbidden\"}")), "{h}");
+        }
+        assert!(capture_check(None, false, 5000, tok, tok).is_err());
+        assert!(capture_check(Some("127.0.0.1:5000"), true, 5000, tok, tok).is_err(), "a web page (Origin) is refused");
+        assert_eq!(capture_check(Some("127.0.0.1:5000"), false, 5000, "nope", tok), Err(("401 Unauthorized", "{\"error\":\"bad token\"}")));
+        assert!(capture_check(Some("127.0.0.1:5000"), false, 5000, &format!("{tok}x"), tok).is_err());
+        assert!(capture_check(Some("127.0.0.1:5000"), false, 5000, "", "").is_err(), "an empty token never matches");
+        assert!(ct_eq(tok, tok) && !ct_eq("", tok) && !ct_eq(&tok[..31], tok));
     }
 
     #[test]

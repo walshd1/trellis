@@ -6,7 +6,7 @@
  * connection, checked redirects, time limit), reads at most the first 512 KB of an HTML document and returns
  * {url, title, description, image, siteName} from Open Graph / Twitter card / <title> / meta description tags.
  * The image is only an absolute http(s) address (the app shows https ones); nothing else of the page is returned.
- * Results are cached in memory for an hour (200 entries). config.linkPreview === false turns the endpoint off.
+ * Results are cached in memory for an hour (200 entries), per account. config.linkPreview === false turns the endpoint off.
  */
 const { HttpError } = require("./http-util");
 
@@ -43,11 +43,13 @@ function parsePreview(html, baseUrl) {
 
 function createLinkPreview(config, fetcher) {
   const cache = new Map(); const TTL = 3600 * 1000;
-  async function preview(raw) {
+  /** scope: the account asking (NET-03: one account's cache never answers another's, so a fast answer can't tell an account
+   *  which addresses someone else on the server previewed). */
+  async function preview(raw, scope = "") {
     if (config.linkPreview === false) throw new HttpError(404, "link previews are turned off on this server");
-    const key = String(raw || "").trim();
+    const url = String(raw || "").trim(); const key = scope + " " + url;
     const hit = cache.get(key); if (hit && Date.now() - hit.at < TTL) return hit.v;
-    const r = await fetcher.fetchText(key, { what: "web page", accept: "text/html, application/xhtml+xml;q=0.9, */*;q=0.1", agent: "TrellisSync-link-preview", maxBytes: 512 * 1024, truncate: true, types: [/text\/html/i, /application\/xhtml\+xml/i], timeoutMs: Math.min(config.icsFetchTimeoutMs || 10000, 8000) });
+    const r = await fetcher.fetchText(url, { what: "web page", accept: "text/html, application/xhtml+xml;q=0.9, */*;q=0.1", agent: "TrellisSync-link-preview", maxBytes: 512 * 1024, truncate: true, types: [/text\/html/i, /application\/xhtml\+xml/i], timeoutMs: Math.min(config.icsFetchTimeoutMs || 10000, 8000) });
     const v = Object.assign({ url: r.url }, parsePreview(r.body, r.url));
     cache.set(key, { v, at: Date.now() });
     if (cache.size > 200) cache.delete(cache.keys().next().value);

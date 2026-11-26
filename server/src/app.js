@@ -487,7 +487,7 @@ function createApp(config, opts = {}) {
     if (seg[0] === "link-preview" && seg.length === 1) {
       if (M !== "GET") throw new HttpError(405, "method not allowed");
       if (previewRate.exceeded(tokenKey(auth))) return send(res, 429, { error: "too many link previews for this token; try again in a minute" }, { "Retry-After": "60" });
-      try { return send(res, 200, await linkPreview.preview(q.url), { "Cache-Control": "private, max-age=3600" }); }
+      try { return send(res, 200, await linkPreview.preview(q.url, "ns:" + ns), { "Cache-Control": "private, max-age=3600" }); }
       catch (e) { if (e instanceof HttpError) return send(res, e.status, { error: e.message }); throw e; }
     }
 

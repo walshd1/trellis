@@ -115,6 +115,11 @@ function readInbound(contentType, buf) {
   };
 }
 
+/** NET-02: mail text → notes text whose images stay text. The app renders notes as Markdown with HTML, and loads note images
+ * as soon as a task is opened, so a sender's ![…](https://…) or <img src=…> would be a read receipt (tracking pixel) with the
+ * reader's IP address. "![" becomes "!\[" and "<img" / "<image" become "&lt;img": rendered, they read as written. */
+const inertImages = s => String(s || "").replace(/!\[/g, "!\\[").replace(/<(?=\/?(?:img|image)\b)/gi, "&lt;");
+
 /** Task fields for an inbound email. */
 function emailToTask(mail) {
   const clean = s => String(s || "").replace(/\r\n?/g, "\n");
@@ -124,9 +129,9 @@ function emailToTask(mail) {
   const title = (subject || body.split("\n").find(l => l.trim()) || "").trim().slice(0, 500);
   if (!title) throw new HttpError(400, "the email has no subject or text");
   const from = clean(mail.from).replace(/\s+/g, " ").trim().slice(0, 300);
-  const notes = [from ? `From: ${from}` : "", body].filter(Boolean).join("\n\n").slice(0, 20000);
+  const notes = inertImages([from ? `From: ${from}` : "", body].filter(Boolean).join("\n\n")).slice(0, 20000);
   const captureId = mail.messageId ? crypto.createHash("sha256").update(String(mail.messageId).trim()).digest("hex").slice(0, 32) : null;
   return { title, notes, captureId };
 }
 
-module.exports = { readInbound, emailToTask, parseRaw, decodeWords, decodeText, decodeBody };
+module.exports = { readInbound, emailToTask, parseRaw, decodeWords, decodeText, decodeBody, inertImages };

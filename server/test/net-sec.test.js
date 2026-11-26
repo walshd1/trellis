@@ -1,0 +1,93 @@
+"use strict";
+/* Network-facing review (findings NET-xx): SMTP sign-in only over TLS, mail images kept inert, link-preview cache per account.
+   Local servers and stubs only. Test ids NSS-xx. */
+const { test, describe } = require("node:test");
+const assert = require("node:assert/strict");
+const net = require("node:net");
+const { sendMail } = require("../src/smtp");
+const { emailToTask, inertImages } = require("../src/email-in");
+const { mailToTask, headerOnlyTask } = require("../src/imap-watch");
+const { createLinkPreview } = require("../src/link-preview");
+
+/** An SMTP server that never offers STARTTLS (as a man in the middle would strip it); records every line it gets. */
+function plainSmtp() {
+  const lines = [];
+  const server = net.createServer(sock => {
+    let buf = "", data = false;
+    sock.write("220 plain.smtp ESMTP\r\n");
+    sock.on("data", d => {
+      buf += d.toString("utf8"); let i;
+      while ((i = buf.indexOf("\r\n")) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 2); lines.push(line);
+        if (data) { if (line === ".") { data = false; sock.write("250 queued\r\n"); } continue; }
+        const up = line.toUpperCase();
+        if (up.startsWith("EHLO")) sock.write("250-plain.smtp\r\n250 AUTH PLAIN LOGIN\r\n");
+        else if (up.startsWith("AUTH PLAIN ")) sock.write("235 ok\r\n");
+        else if (up.startsWith("MAIL FROM") || up.startsWith("RCPT TO")) sock.write("250 ok\r\n");
+        else if (up === "DATA") { data = true; sock.write("354 go\r\n"); }
+        else if (up === "QUIT") { sock.write("221 bye\r\n"); sock.end(); }
+        else sock.write("502 no\r\n");
+      }
+    });
+    sock.on("error", () => {});
+  });
+  return new Promise(r => server.listen(0, "127.0.0.1", () => r({ port: server.address().port, lines, close: () => new Promise(c => server.close(c)) })));
+}
+
+describe("NET-01 SMTP: the password never travels without TLS unless STARTTLS is explicitly off", () => {
+  test("NSS-01 a server without STARTTLS gets no AUTH under auto / require; off still signs in (a local relay)", async () => {
+    const s = await plainSmtp();
+    try {
+      const mail = o => sendMail(Object.assign({ host: "127.0.0.1", port: s.port, user: "bot@example.com", pass: "s3cret-pw", from: "a@example.com", to: "b@example.com", subject: "x", text: "y" }, o));
+      await assert.rejects(mail({}), /did not offer STARTTLS/); // auto is the default
+      assert.ok(!s.lines.some(l => /^AUTH/i.test(l)), "no AUTH line reached the server: " + s.lines.join(" | "));
+      assert.ok(!s.lines.join("\n").includes(Buffer.from("\0bot@example.com\0s3cret-pw").toString("base64")));
+      await assert.rejects(mail({ starttls: "require" }), /STARTTLS/);
+      assert.ok(!s.lines.some(l => /^AUTH/i.test(l)));
+      const r = await mail({ starttls: false });
+      assert.deepEqual(r.accepted, ["b@example.com"]);
+      assert.ok(s.lines.some(l => /^AUTH PLAIN /.test(l)), "explicit off: signs in as before");
+      // no user name: nothing secret to protect, plain delivery as before
+      const n0 = s.lines.length;
+      assert.deepEqual((await mail({ user: "" })).accepted, ["b@example.com"]);
+      assert.ok(!s.lines.slice(n0).some(l => /^AUTH/i.test(l)));
+    } finally { await s.close(); }
+  });
+});
+
+describe("NET-02 mail turned into tasks: a sender's images stay text (no read-receipt pixel when the task is opened)", () => {
+  const beacon = /!\[[^\]]*\]\(|<\s*\/?\s*im(g|age)\b/i;
+  test("NSS-02 e-mail in (webhook) and the IMAP watcher escape Markdown images and <img> / <image>, keeping the words", () => {
+    const text = "Please review ![logo](https://track.example/p.gif?u=me) and <img src=\"https://track.example/q.gif\"> or <IMAGE src=https://track.example/r>.\n\\![x](https://track.example/s)";
+    const f = emailToTask({ subject: "Hello", text, from: "Eve <img src=https://track.example/f.gif> <eve@example.com>" });
+    assert.doesNotMatch(f.notes, beacon, f.notes);
+    assert.match(f.notes, /review !\\\[logo\]\(https:\/\/track\.example\/p\.gif\?u=me\)/);
+    assert.match(f.notes, /&lt;img src="https:\/\/track\.example\/q\.gif">/);
+    assert.match(f.notes, /^From: Eve &lt;img/);
+    assert.equal(f.title, "Hello");
+    const raw = "From: Eve <eve@example.com>\r\nSubject: Report\r\nMessage-ID: <m1@example.com>\r\nContent-Type: text/html\r\n\r\n<p>Hi &lt;img src=https://track.example/h.gif&gt; there</p><img src=\"https://track.example/real.gif\">";
+    const m = mailToTask(Buffer.from(raw));
+    assert.doesNotMatch(m.notes, beacon, m.notes);
+    assert.match(m.notes, /Hi &lt;img src=https:\/\/track\.example\/h\.gif> there/);
+    const plain = mailToTask(Buffer.from("From: a@example.com\r\nSubject: S\r\n\r\nsee ![](https://track.example/x.png)\r\n"));
+    assert.doesNotMatch(plain.notes, beacon, plain.notes);
+    const big = headerOnlyTask("From: <img src=https://track.example/b.gif> <a@example.com>\r\nSubject: Big\r\n", 9e6);
+    assert.doesNotMatch(big.notes, beacon, big.notes);
+    // ordinary text is unchanged
+    assert.equal(inertImages("Call Bob <bob@example.com> about [the doc](https://example.com/doc) ! [ok]"), "Call Bob <bob@example.com> about [the doc](https://example.com/doc) ! [ok]");
+  });
+});
+
+describe("NET-03 link previews: the server's cache is per account", () => {
+  test("NSS-03 another account asking for the same address is fetched afresh (no cross-account cache probe)", async () => {
+    let calls = 0;
+    const fetcher = { fetchText: async url => { calls++; return { url, body: "<title>T</title>", contentType: "text/html" }; } };
+    const lp = createLinkPreview({}, fetcher);
+    const u = "https://example.com/private-plan";
+    assert.equal((await lp.preview(u, "ns:a")).title, "T");
+    await lp.preview(u, "ns:a");
+    assert.equal(calls, 1, "the same account is served from the cache");
+    assert.equal((await lp.preview(u, "ns:b")).title, "T");
+    assert.equal(calls, 2, "another account's request is not answered from account a's cache");
+  });
+});

@@ -1742,7 +1742,9 @@ attachment.blobEnc: {v: 1, salt}   // set when the blob was sealed under sync en
   200 characters. Fetch path: TrellisPlatform.http (apps, W10A.appPreview), else the sync server's
   `GET /v1/link-preview?url=` (404: previews off, fall back), else a direct `fetch` (credentials omitted, no referrer,
   5 s, 512 KB, HTML only, the final URL re-checked); none in the claude.ai artifact or the sandbox. `W10A.hostOk` refuses
-  loopback, private, link-local and .local hosts before any request. A failed lookup is retried once at the next start
+  loopback, private, link-local, reserved and .local hosts before any request (NET-05: also with a trailing dot, and IPv6
+  forms that carry an IPv4 address: `::a.b.c.d`, `::ffff:`, NAT64 `64:ff9b::`, 6to4 `2002:`); in the apps the address after
+  redirects (`TrellisPlatform.http` → `url` on mobile) is checked again and a local one shows nothing. A failed lookup is retried once at the next start
   (`lpGet("w13cRetry")`, at most 50 ids). `W13C.lookupLabel(url)` → Promise of the title or null (for the editor's links).
 
 #### Inline rename, Shift+Enter and the task menu (W13A)
@@ -3012,6 +3014,9 @@ gx source.includeUnassigned: bool  // Planner: import the default plan's unassig
   or an unknown label → UTF-8 if valid, else windows-1252. `decodeBody(body, transferEncoding, charset)` undoes base64 /
   quoted-printable first. `decodeWords(header)` decodes RFC 2047 words by charset, joins adjacent words (whitespace between them
   dropped, also across folds; same-charset words decoded together) and reads the bytes between them like an unknown charset.
+- **Mail images stay text (NET-02).** Notes made from mail (`emailToTask`, the IMAP watcher's `mailToTask` / `headerOnlyTask`)
+  pass through `inertImages(text)`: `![` → `!\[` and `<img` / `<image` → `&lt;img`, so the app's Markdown renderer shows the
+  sender's image syntax as text and opening the task loads nothing from the sender's server (no read-receipt pixel).
 
 <a id="feature-io"></a>
 
