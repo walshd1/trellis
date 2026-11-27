@@ -611,8 +611,7 @@ const Engine = (() => {
     return { tasks, projects, settings: s };
   }
 
-  /* Inbox mode (CONTRACT.md "Inbox mode"): a workspace's Inbox is the status "inbox" unless it has a live, unarchived
-     system project (project.inbox = true, id inboxId(ws), the same on every device); then the Inbox is that project. */
+  // Inbox mode (CONTRACT.md): the live system project of a workspace (project.inbox), else the Inbox is a status
   const wsKey = w => w || "default";
   const inboxId = ws => (wsKey(ws) === "default" ? "inbox" : "inbox-" + ws);
   function inboxProject(projects, ws) {
