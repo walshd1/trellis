@@ -112,6 +112,7 @@ const TrellisCrdt = (() => {
   function create(o) {
     const store = o.store, meta = o.meta; const wall = o.now || (() => Date.now());
     const SKIP = (o.merge || M).CLOCK_SKIP, CF = (o.merge && o.merge.CF) || M.CF;
+    /** @type {Record<string, boolean>} */ const TRASH = {}; ((o.merge || M).TRASH_FIELDS || M.TRASH_FIELDS).forEach((/** @type {string} */ k) => { TRASH[k] = true; });
     const node = H.deviceNode(meta);
     const clock = H.create({ node, now: wall, last: meta.get("hlcLast", ""), floor: meta.get("hlcFloor", "") });
     /** spaceOf(coll, rec, prevJSON) → the space workspace a record belongs to, or null (js/spaces/spaces.js). */
@@ -187,8 +188,13 @@ const TrellisCrdt = (() => {
     function run(ws, todo, dels, keys, cs) {
       if (!todo.length && !dels.length && !keys.length) return [];
       const { node: nd, clock: ck } = clockOf(ws);
+      // a write to a deleted record that changed nothing but the trash's own fields (the trash itself: deletedAt, focused,
+      // activity, trashedWith …) stamps nothing and leaves "@" alone: the deleted copy's clocks, stale now, say which
+      // version it trashed (lib/sync-merge.js trashedFrom), so that very version loses to the delete at the next sync
+      // instead of passing for a concurrent edit (the "resurrect" bug, test/resurrect-sync.smoke.js)
+      todo.forEach(x => { if (x.op.rec.deletedAt && x.fields.every(k => TRASH[k])) x.trash = true; });
       // a new HLC only when a field changed or a record was purged (a time-tracking tick changes neither: "@" only)
-      const ticks = dels.length > 0 || todo.some(x => x.fields.length > 0);
+      const ticks = dels.length > 0 || todo.some(x => !x.trash && x.fields.length > 0);
       const now = wall();
       if (ticks) todo.forEach(({ op }) => { const c = op.rec._clk; if (plain(c)) Object.keys(c).forEach(k => { if (k !== "@") CF.clocksIn(c[k]).forEach(h => ck.recv(h, now)); }); });
       const hlc = ticks ? ck.tick(now) : "";
@@ -197,7 +203,7 @@ const TrellisCrdt = (() => {
         const r = x.op.rec; let at = num(r.updatedAt);
         // nothing to stamp: no field changed and "@" is current, or the record has no clocks at all (it stays without: a
         // clockless copy merges by the whole-record rule, so a save that changed nothing adds no "@"-only map)
-        const stamp = x.fields.length > 0 || (plain(r._clk) && r._clk["@"] !== at);
+        const stamp = !x.trash && (x.fields.length > 0 || (plain(r._clk) && r._clk["@"] !== at));
         if (stamp) {
           // a write is later than the version it changes: when this device's clock is behind the record's createdAt or its
           // last stamped write ("@"), updatedAt moves 1 ms past them. Else the whole-record rule (an older client, a copy

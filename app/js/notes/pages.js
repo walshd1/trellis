@@ -79,9 +79,11 @@ const AppflowyPages = (() => {
   }
   function purge(id) {
     const m = ensureMap(); const p = m[id]; if (!p) return 0; let n = 0;
-    // never trashed (wave 11): stamp its tombstone past the merge's delete window, like core.js purgeTask, so it travels
-    if (!p.deletedAt && typeof purgeStamp === "function") { try { const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null; const tb = TS && TS.meta.get("tombstones", {}); if (TS) TS.meta.set("tombstones", Object.assign({}, tb, { [id]: Math.max((tb && tb[id]) || 0, purgeStamp(p)) })); } catch (e) { /* storage unavailable */ } }
-    const gone = k => { if (w9p()) W9P.remove(k.id, now); else delete m[k.id]; }; const now = Date.now(); // js/core/store.js drops it (+ tombstone)
+    // every purge (wave 11; the "resurrect" bug): the tombstone is stamped past the merge's delete window, like core.js
+    // purgeTask, so it beats every copy this device has seen (a server copy synced less than 30 s before the trash too)
+    const ps = typeof purgeStamp === "function" ? purgeStamp : null;
+    if (!p.deletedAt && ps) { try { const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null; const tb = TS && TS.meta.get("tombstones", {}); if (TS) TS.meta.set("tombstones", Object.assign({}, tb, { [id]: Math.max((tb && tb[id]) || 0, ps(p)) })); } catch (e) { /* storage unavailable */ } }
+    const gone = k => { if (w9p()) W9P.remove(k.id, ps ? ps(k) : now); else delete m[k.id]; }; const now = Date.now(); // js/core/store.js drops it (+ tombstone)
     vals().forEach(k => { if (k && (k.trashedWith === id || (k.parentId === id && k.deletedAt))) { gone(k); n++; } });
     vals().forEach(k => { if (k && k.parentId === id) { k.parentId = null; touch(k); putAlso(k); } });
     gone(p); persistNow(); return n + 1;

@@ -1006,7 +1006,11 @@ of one whole record winning.
   edit was made from (crdt-converge CC-10). Never stamped: `id`, `updatedAt`, `deletedAt`, `_clk`, tracked time (`tsd`,
   `timeSpent`, `tsdAt`; `TrellisSyncMerge.CLOCK_SKIP`), deletes, settings. A write that changes no stamped field (a
   time-tracking tick, a save of an unchanged record) takes no new HLC; it refreshes `"@"` when `updatedAt` moved on a
-  record that has clocks, and leaves a record without clocks without them. Switch: device meta `crdt = {clocks: false}`
+  record that has clocks, and leaves a record without clocks without them. A write to a soft-deleted record that changes
+  nothing but the trash's own fields (`TrellisSyncMerge.TRASH_FIELDS`: `deletedAt`, `updatedAt`, `focused`, `activity`,
+  `trashedWith`, `firedKeys`, `calEvents`, `rev`), the trash itself above all, stamps nothing and leaves `"@"` alone, so the
+  deleted copy's clocks go stale and name the version it trashed, exactly as an older client's trash does (see Deletes).
+  Switch: device meta `crdt = {clocks: false}`
   (`TrellisCrdt.setEnabled(false)`) stops stamping on this device; default on.
 - **Merge** (`TrellisSyncMerge.pickRecord(x, y, coll)`, used by `mergeSnapshots` and `planApply`, so the server merges the
   same way): when both copies are live (no `deletedAt`) and both carry current clocks, each field (except `CLOCK_SKIP`)
@@ -1028,9 +1032,27 @@ of one whole record winning.
   delete-vs-live rule as before, and purged records travel as tombstones that drop any copy whose operation time is not
   newer (the per-field merge's `updatedAt` is at most 1 ms past the newer copy's, so a tombstone compares as before). Concurrent field
   edits only merge between live copies; restoring a trashed record makes it live again (and a later edit merges per field).
-  Inside the 30 s window, a soft-deleted copy an older client trashed from a clocked copy keeps those clocks, stale: their
-  `"@"` is the `updatedAt` of the version it trashed (`trashedFrom`). A live copy not newer than that version loses to
-  the delete; one newer than both it and the delete (a restore) wins; anything else follows the body comparison as before.
+  Inside the 30 s window, a soft-deleted copy trashed from a clocked copy keeps those clocks, stale: their `"@"` is the
+  `updatedAt` of the version it trashed (`trashedFrom`). An older client's trash does this because it writes no clocks; a
+  device with clocks does it on purpose (the trash stamps nothing, see Stamping). A live copy not newer than that version
+  loses to the delete; one newer than both it and the delete (a restore) wins; anything else follows the body comparison
+  as before. So **a delete is never undone by the version it was made from**: before, a device with clocks stamped its
+  own trash (`"@"` moved; `activity`, `focused`, `trashedWith` got clocks), its deleted copy's `_clk` never matched the
+  live copy's, the body comparison took the server's copy of the very version that was trashed for a concurrent edit,
+  and any record edited (or synced in an edit) less than 30 s before it was trashed came back live at the next sync, on
+  the self-hosted server (snapshot and delta), file providers and encrypted sync alike (the "resurrect" bug:
+  app/test/resurrect-sync.smoke.js RES-01…06, crdt-converge RES-C1). A genuine concurrent edit (made on another device
+  after the version the delete trashed, within 30 s of the delete) is newer than that version and differs from it, so it
+  still survives the delete, as the window rule intends. When a delete wins this way against a live copy whose body
+  differs (an older version an older client still holds), the deleted copy comes out with `updatedAt` 1 ms past the
+  window after that copy's operation time, so older clients, which know no `trashedFrom` and would keep that copy as a
+  concurrent edit, pick the delete too and the group settles; a concurrent edit the delete did not see is newer than the
+  trashed version and so stays inside the window of the moved delete.
+  Purges: a tombstone carries no clocks, so every local purge (`purgeTask`, `purgeProject`, `AFP.purge`, the Trash's empty
+  and bulk delete) stamps its tombstone with js/core/core.js `purgeStamp` = the later of now and 31 s past the record's
+  newest operation time (`updatedAt`, `createdAt`, `deletedAt`): every copy this device has seen loses, the live copy a
+  server still holds when a record was trashed and purged within 30 s of its last sync included (RES-05); before, only a
+  purge of a record that was never trashed did.
   Without it the window rule was cyclic among three copies (an edit survives a trash as a concurrent edit, a restore beats
   the edit, the trash beats the unchanged restore) and a mixed group never settled (crdt-converge CC-07, CC-09). Copies
   without clocks keep the rule of before, which older clients also apply. A window decision that goes against time (a
@@ -1079,8 +1101,10 @@ Moved here by the round 10 follow-up hooks (start-up weight), unchanged.
  * storage (PERSIST, after this listener) writes the record with them.
  *
  * Never stamped: writes whose origin stack holds "remote" (sync apply), "load", "migrate" or "restore"; deletes (a purge
- * is a tombstone); settings (they keep settingsMeta); id, updatedAt, deletedAt, _clk and tracked time (tsd, timeSpent,
- * tsdAt: they merge on tsdAt) are never stamped fields (TrellisSyncMerge.CLOCK_SKIP).
+ * is a tombstone); settings (they keep settingsMeta); a write to a soft-deleted record that changes only TRASH_FIELDS (the
+ * trash itself: its clocks stay stale and name the version it trashed, lib/sync-merge.js trashedFrom); id, updatedAt,
+ * deletedAt, _clk and tracked time (tsd, timeSpent, tsdAt: they merge on tsdAt) are never stamped fields
+ * (TrellisSyncMerge.CLOCK_SKIP).
  *
  * Switch: device meta "crdt" {clocks: false} turns stamping off on this device (default on): its edited copies stay
  * stale and merge by the whole-record rule.

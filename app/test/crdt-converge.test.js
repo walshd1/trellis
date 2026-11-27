@@ -350,6 +350,39 @@ ok("CC-11 (CC-05 seed 9432) a delete-window decision against time makes the winn
   const r = settle("pages", [{ lib: OLD, rec: trashed }, { lib: OLD, rec: edited }, { lib: OLD, rec: created }], "server");
   assert.ok(same(r, w), "everyone ends with the edit");
 });
+/* The "resurrect" bug (CONTRACT.md "Per-field clocks", Deletes; test/resurrect-sync.smoke.js in the browser): a device with
+   clocks stamped its own trash ("@" moved; activity / focused / trashedWith got clocks), so its deleted copy never matched
+   the live copy it was made from and the window rule took that copy for a concurrent edit: a record edited less than 30 s
+   before it was trashed came back live at the next sync. Property, over random worlds (2 devices with clocks and an
+   old-format one; server, encrypted-style or file sync; clocks skewed by up to ±10 s): after a random history and
+   everyone synced, a device edits a record (or not), syncs, trashes it 0-29 s later (the trash's own fields too) and
+   everyone syncs until nothing changes: the record is trashed on every device and the server, unless another device edited
+   it after the trashing device's last sync (a genuine concurrent edit inside the window): then it is live everywhere with
+   that edit. */
+ok(`RES-C1 a trash made after a sync is never undone by the next sync; a concurrent edit inside the window still survives it [${SEEDS} seeds × 2]`, () => {
+  for (let s = 0; s < SEEDS; s++) for (const concurrent of [false, true]) {
+    const seed = 12000 + s; const W = World(seed, ["new", "new", "old"]); const [X, Y] = W.devices;
+    W.devices.forEach(D => { D.skew = W.int(-10 * sec, 10 * sec); });
+    const mode = W.pick(["server", "e2e", "file"]); const settleAll = () => { for (let i = 0; i < 4; i++) for (const D of W.devices) { W.T += 1000; W.sync(D, mode, false); } };
+    for (let i = 0; i < 60; i++) { W.T += W.int(1, 4000); const D = W.pick(W.devices); if (W.R() < 0.25) W.sync(D, mode, false); else W.edit(D); }
+    settleAll();
+    const coll = W.pick(COLLS); const ids = Object.keys(X.Store.all(coll)).filter(id => !X.Store.get(coll, id).deletedAt);
+    const id = ids.length ? W.pick(ids) : X.run(() => { const r = { id: coll[0] + "z" + seed, createdAt: X.now(), [FIELDS[coll][0]]: "fresh" }; X.Store.put(coll, r); return r.id; });
+    if (W.R() < 0.6) X.run(() => { const r = X.Store.get(coll, id); r[FIELDS[coll][0]] = "last-" + seed; X.Store.put(coll, r); });
+    W.T += W.int(1, 3000); W.sync(X, mode, false);
+    if (concurrent) { W.T += W.int(500, 4000); Y.run(() => { const r = Y.Store.get(coll, id); r[FIELDS[coll][1]] = "concurrent-" + seed; Y.Store.put(coll, r); }); W.sync(Y, mode, false); }
+    W.T += W.int(0, concurrent ? 4000 : 29000);
+    X.run(() => { const r = X.Store.get(coll, id); r.deletedAt = X.now(); if (coll === "tasks") { r.focused = false; r.activity = (r.activity || []).concat([{ at: X.now(), field: "deleted", to: true }]); } if (coll === "projects") r.trashedWith = id; X.Store.put(coll, r); });
+    settleAll();
+    const where = `seed ${seed} (${mode}, ${coll} ${id}${concurrent ? ", concurrent edit" : ""})`;
+    const copies = W.devices.map(D => D.Store.get(coll, id)).concat(mode === "file" ? [] : [W.srv[coll][id]]);
+    copies.forEach((r, i) => {
+      assert.ok(r, `${where}: copy ${i} exists`);
+      if (concurrent) assert.ok(!r.deletedAt && r[FIELDS[coll][1]] === "concurrent-" + seed, `${where}: copy ${i} live with the concurrent edit`);
+      else assert.ok(r.deletedAt, `${where}: copy ${i} stays trashed`);
+    });
+  }
+});
 /* ---------- delta sync (CONTRACT.md "Delta sync"): the same random worlds through the real server code ----------
    The sync server's service (server/src/service.js: the delta log, POST /v1/delta, the snapshot PUT / GET, the encrypted
    relay) runs in this process on a temporary directory, with the world's clock. Devices sync by delta (js/sync/sync-delta.js:

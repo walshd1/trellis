@@ -394,7 +394,12 @@ const TrellisSyncMerge = (() => {
          trash beats the restore (an unchanged copy);
        - an edit at 1 s on an older client survives a trash at 0 s, a version written at 6 s by a device with a fast clock
          beats that edit (newer), and the trash (made from the 6 s version by a device with a slow clock) beats it.
-     Copies without clocks keep the rule as it was, so older clients, which merge them themselves, agree with it. */
+     Copies without clocks keep the rule as it was, so older clients, which merge them themselves, agree with it.
+     A device with clocks trashes the same way (js/sync/crdt.js: a write to a deleted record that changes nothing but
+     TRASH_FIELDS stamps nothing and leaves "@" alone), so its deleted copy says which version it trashed too. Before, the
+     trash refreshed "@" (and stamped activity / focused / trashedWith), the deleted copy's _clk never equalled the live
+     copy's, the body comparison took the very copy the delete was made from for a concurrent edit, and every delete made
+     within 30 s of the record's last edit was undone by the next sync (test/resurrect-sync.smoke.js, the "resurrect" bug). */
   const DELETE_WINDOW = 30 * 1000;
   const TRASH_FIELDS = ["updatedAt", "deletedAt", "focused", "activity", "trashedWith", "firedKeys", "calEvents", "rev"];
   const bodyOf = r => { const o = Object.assign({}, r); TRASH_FIELDS.forEach(k => { delete o[k]; }); return J(o); };
@@ -438,11 +443,25 @@ const TrellisSyncMerge = (() => {
     o.updatedAt = t; if (c) o._clk = Object.assign({}, c, { "@": t });
     return o;
   }
+  /* A delete that wins by its stale clocks (trashedFrom: the live copy is not newer than the version it trashed) against a
+     live copy whose body differs inside the window: older clients, which know no trashedFrom, keep that live copy (to them
+     an older version is a concurrent edit), and since a device with clocks trashes without stamping (the "resurrect" fix)
+     this is the usual case of an older client that had not yet synced the version the delete was made from. The deleted
+     copy then comes out 1 ms past the window after the live copy's operation time, so older clients pick it too and the
+     group settles (crdt-converge RES-C1). A concurrent edit the delete did not see is newer than the trashed version, so it
+     is still inside the window of the moved delete and still survives it. */
+  /** Whether the pre-clock rule (no trashedFrom) would keep live where del wins. */
+  function overruled(live, del) {
+    if (Math.abs(opTime(live) - opTime(del)) > DELETE_WINDOW) return false;
+    if ((num(del.rev) || num(live.rev)) && num(del.rev) !== num(live.rev)) return false;
+    return bodyOf(del) !== bodyOf(live);
+  }
   function pick(x, y) {
     if (!x) return y; if (!y) return x;
     if (!!x.deletedAt !== !!y.deletedAt) {
       const del = x.deletedAt ? x : y, live = del === x ? y : x;
       const w = liveSurvives(live, opTime(del), del) ? live : del, l = w === live ? del : live;
+      if (w === del && overruled(live, del)) return newest(del, opTime(live) + DELETE_WINDOW + 1);
       return opTime(w) > opTime(l) ? w : newest(w, opTime(l) + 1);
     }
     const ox = opTime(x), oy = opTime(y);
@@ -680,6 +699,6 @@ const TrellisSyncMerge = (() => {
   CF.bind({ pageUnits: (/** @type {any} */ s) => pageUnits(s, true), joinUnits }); // CRDT step 2: text fields merge per block with the same splitter as pages
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, DATE_KEYS, skippedKeys, TTL, SKEW_MS, MAX_DEPTH, pruneDeep, clone, num, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply,
     validSnapshot, UNSAFE_KEY, dropProtoKeys, clampFuture, opTime, liveSurvives, pick, withTime, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
-    pickRecord, clkOf, cleanClk, gcClk, gcRecord, validClock, clampClock, CLOCK_SKIP, MAX_CLK_KEYS, MAX_CLK_KEY_LEN, CF };
+    pickRecord, clkOf, cleanClk, gcClk, gcRecord, validClock, clampClock, CLOCK_SKIP, TRASH_FIELDS, MAX_CLK_KEYS, MAX_CLK_KEY_LEN, CF };
 })();
 if (typeof module === "object" && module) module.exports = TrellisSyncMerge;

@@ -452,17 +452,18 @@ function restoreTask(id) { return RenderPass.write(() => {
   if (p && p.deletedAt) { toast(tx("toast.restoreProjectFirst")); return; }
   t.deletedAt = null; placeInBuckets(t, isDoneStatus(t) ? "done" : "reopen"); saveTask(t); remindersChanged(t);
 }); }
-/* A permanent delete of a record that never went to the Trash must still reach other devices (wave 11, FULL-APPFLOWY
-   observation 1). The merge keeps a live copy edited within 30 s of a delete (js/sync/sync.js liveSurvives), so the tombstone of
-   such a purge is stamped just past that window after this device's newest operation on the record: every copy this device
-   has seen loses; an edit made elsewhere later than that still wins. */
+/* A permanent delete must still reach other devices (wave 11, FULL-APPFLOWY observation 1). The merge keeps a live copy
+   edited within 30 s of a tombstone (lib/sync-merge.js liveSurvives: a tombstone carries no clocks), so every purge's
+   tombstone is stamped just past that window after this device's newest operation on the record: every copy this device
+   has seen loses, the live copy a server holds when the record was trashed and purged soon after a sync too (the
+   "resurrect" bug, test/resurrect-sync.smoke.js RES-05); an edit made elsewhere later than that still wins. */
 function purgeStamp(r) {
   const n = v => (typeof v === "number" ? v : Date.parse(v) || 0);
-  return Math.max(Date.now(), Math.max(n(r && r.updatedAt), n(r && r.createdAt)) + 31000);
+  return Math.max(Date.now(), Math.max(n(r && r.updatedAt), n(r && r.createdAt), n(r && r.deletedAt)) + 31000);
 }
 function purgeTask(id) { return RenderPass.write(() => {
   const t = S.tasks[id]; if (!t) return;
-  if (!t.deletedAt) t.deletedAt = purgeStamp(t); // never trashed: the tombstone (persistTask(t, true)) must win over live copies
+  t.deletedAt = purgeStamp(t); // the tombstone (persistTask(t, true)) must win over every copy this device has seen
   calDeleteAll(t);
   (t.attachments || []).forEach(a => { if (CAP.assets) Promise.resolve(CAP.assets.delete(a.id)).catch(() => {}); });
   (t.relations || []).forEach(r => { const o = S.tasks[r.taskId]; if (o) { o.relations = (o.relations || []).filter(x => x.taskId !== id); saveTask(o); } });
@@ -580,7 +581,7 @@ function restoreProject(pid) {
 }
 function purgeProject(pid) {
   Object.values(S.tasks).filter(t => t.trashedWith === pid || (t.projectId === pid && t.deletedAt)).forEach(t => purgeTask(t.id));
-  Object.values(S.projects).filter(x => x.id === pid || x.trashedWith === pid).forEach(x => { delete S.projects[x.id]; persistProject(x, true); });
+  Object.values(S.projects).filter(x => x.id === pid || x.trashedWith === pid).forEach(x => { delete S.projects[x.id]; x.deletedAt = purgeStamp(x); persistProject(x, true); });
   scheduleRender();
 }
 function ensureContext(c) { c = c.toLowerCase().replace(/^@/, ""); if (!S.settings.contexts.includes(c)) { S.settings.contexts.push(c); saveSettings(); } return c; }
