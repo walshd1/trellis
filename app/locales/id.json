@@ -8128,6 +8128,7 @@
   "iop.csvGo": "Buat {count, plural, other {# objek}}",
   "iop.csvDone": "{count, plural, other {# objek}} dibuat",
   "iop.clipNone": "Hanya judul dan alamat yang tiba.",
+  "iop.clipFrom": "Dikirim oleh halaman di {origin}",
   "aib.off": "Tidak ada panggilan AI di sandbox atau saat aplikasi terkunci.",
   "aib.mode": "Buat perubahan (tinjau dulu)",
   "aib.oNew": "{kind} baru: {name}",

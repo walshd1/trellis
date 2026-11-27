@@ -8128,6 +8128,7 @@
   "iop.csvGo": "创建 {count, plural, other {# 个对象}}",
   "iop.csvDone": "已创建 {count, plural, other {# 个对象}}",
   "iop.clipNone": "只收到了标题和网址。",
+  "iop.clipFrom": "由 {origin} 上的页面发送",
   "aib.off": "沙盒中或应用锁定时不调用 AI。",
   "aib.mode": "进行更改（先审阅）",
   "aib.oNew": "新建{kind}：{name}",

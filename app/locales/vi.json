@@ -8128,6 +8128,7 @@
   "iop.csvGo": "Tạo {count, plural, other {# đối tượng}}",
   "iop.csvDone": "Đã tạo {count, plural, other {# đối tượng}}",
   "iop.clipNone": "Chỉ có tiêu đề và địa chỉ được gửi đến.",
+  "iop.clipFrom": "Được gửi từ trang tại {origin}",
   "aib.off": "Không gọi AI trong hộp cát hoặc khi ứng dụng bị khóa.",
   "aib.mode": "Thực hiện thay đổi (xem lại trước)",
   "aib.oNew": "{kind} mới: {name}",

@@ -8128,6 +8128,7 @@
   "iop.csvGo": "Opret {count, plural, one {# objekt} other {# objekter}}",
   "iop.csvDone": "{count, plural, one {# objekt oprettet} other {# objekter oprettet}}",
   "iop.clipNone": "Kun titlen og adressen kom frem.",
+  "iop.clipFrom": "Sendt af siden på {origin}",
   "aib.off": "Ingen AI-kald i sandkassen eller når appen er låst.",
   "aib.mode": "Foretag ændringer (gennemse først)",
   "aib.oNew": "Ny {kind}: {name}",

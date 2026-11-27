@@ -8128,6 +8128,7 @@
   "iop.csvGo": "{count, plural, one {# Objekt} other {# Objekte}} erstellen",
   "iop.csvDone": "{count, plural, one {# Objekt} other {# Objekte}} erstellt",
   "iop.clipNone": "Nur Titel und Adresse sind angekommen.",
+  "iop.clipFrom": "Gesendet von der Seite unter {origin}",
   "aib.off": "Keine KI-Aufrufe in der Sandbox oder bei gesperrter App.",
   "aib.mode": "Änderungen vornehmen (vorher prüfen)",
   "aib.oNew": "Neu ({kind}): {name}",

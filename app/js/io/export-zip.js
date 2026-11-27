@@ -95,8 +95,9 @@ const IOPS = (() => {
   let q = null; try { q = new URLSearchParams(location.search); } catch (e) { /* none */ }
   if (q && q.get("clip") === "1") {
     W.clip = { title: q.get("ct") || "", url: q.get("cu") || "", html: "", sel: 0 };
-    try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) { /* keep */ }
-    addEventListener("message", e => { const d = e.data && e.data.trellisClip; if (!window.opener || e.source !== window.opener || !d || typeof d !== "object") return; W.clip = { title: String(d.title || "").slice(0, 300), url: String(d.url || "").slice(0, 2000), html: String(d.html || "").slice(0, 3e6), sel: d.sel ? 1 : 0 }; if (W.shown) core().then(m => m.clipDialog()); });
+    const nonce = (/^#clip=([a-z0-9]{16,80})$/.exec(location.hash) || [])[1] || ""; // the bookmarklet's nonce: only its own message counts, once
+    try { history.replaceState(null, "", location.pathname + (nonce ? "" : location.hash)); } catch (e) { /* keep */ }
+    addEventListener("message", e => { const d = e.data && e.data.trellisClip; if (!window.opener || e.source !== window.opener || !d || typeof d !== "object" || !nonce || d.n !== nonce || W.clip.from) return; W.clip = { title: String(d.title || "").slice(0, 300), url: String(d.url || "").slice(0, 2000), html: String(d.html || "").slice(0, 3e6), sel: d.sel ? 1 : 0, from: String(e.origin).slice(0, 200) }; if (W.shown) core().then(m => m.clipDialog()); });
     try { if (window.opener) window.opener.postMessage("trellis-clip-ready", "*"); } catch (e) { /* no opener */ }
     whenReady(() => setTimeout(() => { W.shown = true; core().then(m => m.clipDialog()); }, 600));
   }

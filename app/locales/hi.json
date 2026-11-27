@@ -8128,6 +8128,7 @@
   "iop.csvGo": "{count, plural, one {# ऑब्जेक्ट} other {# ऑब्जेक्ट}} बनाएँ",
   "iop.csvDone": "{count, plural, one {# ऑब्जेक्ट बनाया गया} other {# ऑब्जेक्ट बनाए गए}}",
   "iop.clipNone": "केवल शीर्षक और पता आया।",
+  "iop.clipFrom": "{origin} के पेज से भेजा गया",
   "aib.off": "सैंडबॉक्स में या ऐप लॉक होने पर कोई AI कॉल नहीं।",
   "aib.mode": "बदलाव करें (पहले समीक्षा)",
   "aib.oNew": "नया {kind}: {name}",

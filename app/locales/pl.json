@@ -8128,6 +8128,7 @@
   "iop.csvGo": "Utwórz {count, plural, one {# obiekt} few {# obiekty} many {# obiektów} other {# obiektu}}",
   "iop.csvDone": "Utworzono {count, plural, one {# obiekt} few {# obiekty} many {# obiektów} other {# obiektu}}",
   "iop.clipNone": "Dotarły tylko tytuł i adres.",
+  "iop.clipFrom": "Wysłane przez stronę {origin}",
   "aib.off": "Brak wywołań AI w piaskownicy ani przy zablokowanej aplikacji.",
   "aib.mode": "Wprowadź zmiany (najpierw przejrzyj)",
   "aib.oNew": "Nowy obiekt ({kind}): {name}",

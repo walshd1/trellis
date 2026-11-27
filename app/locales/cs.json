@@ -8128,6 +8128,7 @@
   "iop.csvGo": "Vytvořit {count, plural, one {# objekt} few {# objekty} many {# objektu} other {# objektů}}",
   "iop.csvDone": "Vytvořeno: {count, plural, one {# objekt} few {# objekty} many {# objektu} other {# objektů}}",
   "iop.clipNone": "Dorazil jen název a adresa.",
+  "iop.clipFrom": "Odesláno stránkou na {origin}",
   "aib.off": "Žádná volání AI v pískovišti ani při uzamčené aplikaci.",
   "aib.mode": "Provádět změny (nejdřív kontrola)",
   "aib.oNew": "Nový objekt ({kind}): {name}",

@@ -8128,6 +8128,7 @@
   "iop.csvGo": "{count, plural, one {# nesne} other {# nesne}} oluştur",
   "iop.csvDone": "{count, plural, one {# nesne} other {# nesne}} oluşturuldu",
   "iop.clipNone": "Yalnızca başlık ve adres geldi.",
+  "iop.clipFrom": "{origin} adresindeki sayfa gönderdi",
   "aib.off": "Deneme alanında veya uygulama kilitliyken yapay zekâ çağrısı yapılmaz.",
   "aib.mode": "Değişiklik yap (önce gözden geçir)",
   "aib.oNew": "Yeni {kind}: {name}",

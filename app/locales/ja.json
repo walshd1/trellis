@@ -8128,6 +8128,7 @@
   "iop.csvGo": "{count, plural, other {# 件のオブジェクトを作成}}",
   "iop.csvDone": "{count, plural, other {# 件のオブジェクトを作成しました}}",
   "iop.clipNone": "タイトルとアドレスだけが届きました。",
+  "iop.clipFrom": "{origin} のページから送信",
   "aib.off": "サンドボックス中やアプリのロック中は AI を呼び出しません。",
   "aib.mode": "変更する（先に確認）",
   "aib.oNew": "新しい{kind}: {name}",

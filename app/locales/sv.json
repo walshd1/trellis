@@ -8128,6 +8128,7 @@
   "iop.csvGo": "Skapa {count, plural, one {# objekt} other {# objekt}}",
   "iop.csvDone": "{count, plural, one {# objekt skapat} other {# objekt skapade}}",
   "iop.clipNone": "Bara titeln och adressen kom fram.",
+  "iop.clipFrom": "Skickat av sidan på {origin}",
   "aib.off": "Inga AI-anrop i sandlådan eller när appen är låst.",
   "aib.mode": "Gör ändringar (granska först)",
   "aib.oNew": "Ny {kind}: {name}",

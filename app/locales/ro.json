@@ -8128,6 +8128,7 @@
   "iop.csvGo": "Creează {count, plural, one {# obiect} few {# obiecte} other {# de obiecte}}",
   "iop.csvDone": "{count, plural, one {S-a creat # obiect} few {S-au creat # obiecte} other {S-au creat # de obiecte}}",
   "iop.clipNone": "Au sosit doar titlul și adresa.",
+  "iop.clipFrom": "Trimis de pagina de la {origin}",
   "aib.off": "Niciun apel AI în sandbox sau când aplicația e blocată.",
   "aib.mode": "Fă modificări (verifici întâi)",
   "aib.oNew": "{kind} nou: {name}",

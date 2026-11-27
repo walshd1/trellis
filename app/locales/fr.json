@@ -8128,6 +8128,7 @@
   "iop.csvGo": "Créer {count, plural, one {# objet} other {# objets}}",
   "iop.csvDone": "{count, plural, one {# objet créé} other {# objets créés}}",
   "iop.clipNone": "Seuls le titre et l’adresse sont arrivés.",
+  "iop.clipFrom": "Envoyé par la page {origin}",
   "aib.off": "Aucun appel à l'IA dans le bac à sable ni quand l'app est verrouillée.",
   "aib.mode": "Faire des modifications (à vérifier d'abord)",
   "aib.oNew": "Nouveau {kind} : {name}",

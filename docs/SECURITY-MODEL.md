@@ -708,4 +708,8 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   function name), so `image\-set("https://…" 1x)` and `-webkit-image\-set(` are removed like their plain spelling and an
   attribute-selector exfiltration can't load a remote image (CSP `img-src` allows any https image). `app/js/notes/zettel-more-ui.js`
   `clean`, `app/js/ai/ai-canvas.js` `cssClean`, ZKX-12, AIB-05.
+- **Web clipper opener.** Any site can open `?clip=1`, so the bookmarklet makes a random nonce on the page, passes it in the
+  URL fragment and in its message; the app takes only the first message from its opener carrying that nonce (another site
+  can neither post content nor swap it before Save) and the dialog names the origin that sent it. Nothing is saved without
+  Save, as before. `app/js/io/export-zip.js`, `app/js/io/io-more-core.js`, IOP-07, IOP-07b.
 

@@ -8128,6 +8128,7 @@
   "iop.csvGo": "{count, plural, one {# objektum} other {# objektum}} létrehozása",
   "iop.csvDone": "{count, plural, one {# objektum} other {# objektum}} létrehozva",
   "iop.clipNone": "Csak a cím és a webcím érkezett meg.",
+  "iop.clipFrom": "Küldte: a(z) {origin} oldal",
   "aib.off": "Nincs MI-hívás a homokozóban vagy zárolt alkalmazásnál.",
   "aib.mode": "Változtatások (előbb átnézés)",
   "aib.oNew": "Új {kind}: {name}",

@@ -8128,6 +8128,7 @@
   "iop.csvGo": "建立 {count, plural, other {# 個物件}}",
   "iop.csvDone": "已建立 {count, plural, other {# 個物件}}",
   "iop.clipNone": "只收到了標題和網址。",
+  "iop.clipFrom": "由 {origin} 上的頁面傳送",
   "aib.off": "沙盒中或 App 鎖定時不呼叫 AI。",
   "aib.mode": "進行變更（先檢視）",
   "aib.oNew": "新增{kind}：{name}",

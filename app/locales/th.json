@@ -8128,6 +8128,7 @@
   "iop.csvGo": "สร้าง {count, plural, other {# ออบเจ็กต์}}",
   "iop.csvDone": "สร้าง {count, plural, other {# ออบเจ็กต์}} แล้ว",
   "iop.clipNone": "มาถึงแค่ชื่อเรื่องและที่อยู่",
+  "iop.clipFrom": "ส่งโดยหน้าที่ {origin}",
   "aib.off": "ไม่มีการเรียก AI ในแซนด์บ็อกซ์หรือขณะแอปล็อกอยู่",
   "aib.mode": "ทำการเปลี่ยนแปลง (ตรวจทานก่อน)",
   "aib.oNew": "{kind}ใหม่: {name}",

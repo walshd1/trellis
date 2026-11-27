@@ -8128,6 +8128,7 @@
   "iop.csvGo": "ساختن {count, plural, one {# شیء} other {# شیء}}",
   "iop.csvDone": "{count, plural, one {# شیء} other {# شیء}} ساخته شد",
   "iop.clipNone": "فقط عنوان و نشانی رسید.",
+  "iop.clipFrom": "ارسال‌شده از صفحه‌ای در {origin}",
   "aib.off": "در محیط آزمایشی یا هنگام قفل بودن برنامه هیچ درخواستی به هوش مصنوعی فرستاده نمی‌شود.",
   "aib.mode": "اعمال تغییرات (اول بازبینی)",
   "aib.oNew": "{kind} جدید: {name}",

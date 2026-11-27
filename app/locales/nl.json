@@ -8128,6 +8128,7 @@
   "iop.csvGo": "{count, plural, one {# object} other {# objecten}} maken",
   "iop.csvDone": "{count, plural, one {# object} other {# objecten}} gemaakt",
   "iop.clipNone": "Alleen de titel en het adres kwamen aan.",
+  "iop.clipFrom": "Verstuurd door de pagina op {origin}",
   "aib.off": "Geen AI-aanroepen in de sandbox of als de app vergrendeld is.",
   "aib.mode": "Wijzigingen maken (eerst nakijken)",
   "aib.oNew": "Nieuw ({kind}): {name}",

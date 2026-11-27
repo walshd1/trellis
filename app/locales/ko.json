@@ -8128,6 +8128,7 @@
   "iop.csvGo": "개체 {count, plural, other {#개}} 만들기",
   "iop.csvDone": "개체 {count, plural, other {#개}}를 만들었습니다",
   "iop.clipNone": "제목과 주소만 도착했습니다.",
+  "iop.clipFrom": "{origin}의 페이지에서 보냄",
   "aib.off": "샌드박스에서나 앱이 잠겨 있을 때는 AI를 호출하지 않습니다.",
   "aib.mode": "변경하기(먼저 검토)",
   "aib.oNew": "새 {kind}: {name}",

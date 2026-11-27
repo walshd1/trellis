@@ -3666,9 +3666,11 @@ Tests: test/r12.smoke.js (R12F-xx, R12S-01), server/test/redteam-r12.test.js (R1
   grid view of the title and every new property. At most 5,000 rows.
 - **Web clipper**: the bookmarklet (`IOP.bookmarklet()`, class `spv-bm-link` and the "add to Trellis" prefix, so js/security/sanitizer.js
   keeps its href) takes the selection, else `<article>` / `<main>` / `[role=main]` / the block with the most paragraph text, and opens
-  `index.html?clip=1&ct=<title>&cu=<address>`; that window posts `"trellis-clip-ready"` to its opener, which answers with
-  `{trellisClip: {title, url, html (≤ 3 MB), sel}}` (target origin: the app's). The stub accepts it only from `window.opener` and clears
-  the query. `IOP.clipMd(html, url)`: DOMPurify (else the app's sanitiser), an inert document, links and images made absolute against an
+  `index.html?clip=1&ct=<title>&cu=<address>#clip=<nonce>` (a random nonce made on the page); that window posts
+  `"trellis-clip-ready"` to its opener, which answers with `{trellisClip: {title, url, html (≤ 3 MB), sel, n: <nonce>}}` (target
+  origin: the app's). The stub accepts only the first message from `window.opener` whose `n` equals the fragment's nonce (no nonce:
+  none; security review v80), clears the query and fragment, and the dialog says "Sent by the page at <origin>" (`IOPS.clip.from`,
+  `[data-iop-from]`; IOP-07, IOP-07b). `IOP.clipMd(html, url)`: DOMPurify (else the app's sanitiser), an inert document, links and images made absolute against an
   http(s) page address (others dropped), the editor's converter. The dialog (title, type, collection or a new one, preview held through
   `RTC.hold`) saves an object with "Source: <url>", the Source property (`sp-source`) and `importId`. Nothing is fetched; anyone can open
   `?clip=1`, so nothing is saved without the user's Save. The OS share target and the sync server's capture endpoint are unchanged

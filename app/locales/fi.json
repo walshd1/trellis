@@ -8128,6 +8128,7 @@
   "iop.csvGo": "Luo {count, plural, one {# objekti} other {# objektia}}",
   "iop.csvDone": "{count, plural, one {Luotiin # objekti} other {Luotiin # objektia}}",
   "iop.clipNone": "Vain otsikko ja osoite saapuivat.",
+  "iop.clipFrom": "Lähettäjä: sivu osoitteessa {origin}",
   "aib.off": "Ei tekoälykutsuja hiekkalaatikossa tai kun sovellus on lukittu.",
   "aib.mode": "Tee muutoksia (tarkista ensin)",
   "aib.oNew": "Uusi {kind}: {name}",

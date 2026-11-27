@@ -8216,6 +8216,7 @@ const I18n = (() => {
     "iop.csvGo": "Create {count, plural, one {# object} other {# objects}}",
     "iop.csvDone": "Created {count, plural, one {# object} other {# objects}}",
     "iop.clipNone": "Only the title and address arrived.",
+    "iop.clipFrom": "Sent by the page at {origin}",
     "aib.off": "No AI calls in the sandbox or while locked.",
     "aib.mode": "Make changes (review first)",
     "aib.oNew": "New {kind}: {name}",

@@ -8128,6 +8128,7 @@
   "iop.csvGo": "إنشاء {count, plural, one {كائن واحد} other {# كائنات}}",
   "iop.csvDone": "تم إنشاء {count, plural, one {كائن واحد} other {# كائنات}}",
   "iop.clipNone": "وصل العنوان والرابط فقط.",
+  "iop.clipFrom": "أرسلته الصفحة على {origin}",
   "aib.off": "لا استدعاءات للذكاء الاصطناعي في وضع التجربة أو عند قفل التطبيق.",
   "aib.mode": "إجراء تغييرات (مراجعة أولًا)",
   "aib.oNew": "{kind} جديد: {name}",

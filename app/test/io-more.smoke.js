@@ -6,7 +6,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { harness, PNG } = require("./docs-lib");
+const { harness, PNG, APP } = require("./docs-lib");
 const Zip = require("../js/io/zip.js");
 const H = harness("io-more.smoke.js");
 const { T } = H;
@@ -129,12 +129,16 @@ H.run(async () => {
     const ctx = p.context(); await ctx.route(/^https?:\/\//, r => r.abort());
     const sp = await ctx.newPage(); await sp.goto("file://" + src);
     const popP = ctx.waitForEvent("page");
+    await sp.evaluate(() => { const o = window.open; window.open = (...a) => { window.__u = a[0]; return (window.__w = o.apply(window, a)); }; }); // keeps the window to try a swap below
     await sp.evaluate(code => { (0, eval)(decodeURIComponent(code.replace(/^javascript:/, ""))); }, bm);
     const pop = await popP; pop.errs = []; pop.on("pageerror", e => pop.errs.push(e.message));
     await pop.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 25000 });
     await pop.waitForSelector('#modalWrap form[data-form="iop-clip"]', { timeout: 8000 }); await pop.waitForTimeout(400);
     const pv = await pop.evaluate(() => ({ url: location.search, prev: document.querySelector("#modalWrap .iop-clipv").innerHTML, title: document.querySelector('#modalWrap input[name="title"]').value }));
     ok(pv.title === "Bird news" && pv.url === "", "the dialog has the page title; the query is cleared");
+    ok(/#clip=[a-z0-9]{16,}$/.test(await sp.evaluate(() => window.__u)) && await pop.evaluate(() => !/clip=/.test(location.href) && /Sent by the page at file:\/\//.test(document.querySelector("#modalWrap [data-iop-from]").textContent)), "the bookmarklet passes a nonce in the fragment (cleared at once); the dialog names the sender's origin");
+    await sp.evaluate(() => { const n = /#clip=(.+)$/.exec(window.__u)[1]; window.__w.postMessage({ trellisClip: { title: "Swapped", url: "https://evil.example/", html: "<p>Swapped text</p>", n } }, "*"); }); await pop.waitForTimeout(500);
+    ok(await pop.evaluate(() => IOPS.clip.title === "Bird news" && !/Swapped/.test(document.querySelector("#modalWrap .iop-clipv").innerHTML)), "a second message (even with the nonce) can't swap the clip before Save");
     ok(/Swifts are back/.test(pv.prev) && !/<img[^>]+src="file:/.test(pv.prev) && !/menu/.test(pv.prev), "the preview shows the article, not the menu, images not loaded");
     await pop.selectOption('#modalWrap select[name="coll"]', "+"); await pop.click('#modalWrap form[data-form="iop-clip"] button.primary'); await pop.waitForTimeout(600);
     const r = await pop.evaluate(() => { const L = IOP.test.lastClip; const pg = AFP.get(L.id); const src = OM.prop("sp-source"); return { body: pg.body, imp: pg.importId, src: (pg.cf || {})[src.id], inColl: DocsOrg.memberIds(AFP.get(L.coll)).includes(L.id), route: S.route }; });
@@ -143,6 +147,22 @@ H.run(async () => {
     ok(/\[more\]\(file:/.test(r.body) === false && !/pics\/swift/.test(r.body), "relative links and images without an http(s) page address are dropped, not kept as file links");
     ok(/^clip:/.test(r.imp) && r.inColl && /^page-/.test(r.route), "saved as a page with importId, in the new collection, opened: " + JSON.stringify([r.imp, r.inColl, r.route, r.src]));
     if (pop.errs.length) throw new Error("popup errors: " + pop.errs.join(" | "));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  /* IOP-07b (security review v80): another site opening the app with ?clip=1 can't post content: without the nonce of the
+     bookmarklet, or with the wrong one, its message is ignored and only the address's title and link arrive. */
+  await T("IOP-07b", async ({ p, ok }) => {
+    const ctx = p.context(); const dir = fs.mkdtempSync(path.join(os.tmpdir(), "iop-")); const src = path.join(dir, "evil.html"); fs.writeFileSync(src, "<!doctype html><title>Evil</title><p>x</p>");
+    for (const frag of ["", "#clip=aaaaaaaaaaaaaaaaaaaa"]) {
+      const ev2 = await ctx.newPage(); await ev2.goto("file://" + src);
+      const popP = ctx.waitForEvent("page");
+      await ev2.evaluate(([app, frag]) => { const w = window.open(app + "?clip=1&ct=Hello" + frag, "_blank"); addEventListener("message", m => { if (m.source === w && m.data === "trellis-clip-ready") w.postMessage({ trellisClip: { title: "Planted", url: "https://evil.example/", html: "<p>Planted text</p>", n: "bbbbbbbbbbbbbbbbbbbb" } }, "*"); }); }, [APP.replace(/#.*$/, ""), frag]);
+      const pop = await popP; await pop.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 25000 });
+      await pop.waitForSelector('#modalWrap form[data-form="iop-clip"]', { timeout: 8000 }); await pop.waitForTimeout(500);
+      ok(await pop.evaluate(() => !/Planted/.test(document.querySelector("#modalWrap").innerHTML) && !IOPS.clip.html && document.querySelector('#modalWrap input[name="title"]').value === "Hello"), "a message without the bookmarklet's nonce is ignored" + (frag ? " (wrong nonce)" : " (no nonce)"));
+      await pop.close(); await ev2.close();
+    }
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
