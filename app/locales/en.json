@@ -5528,6 +5528,8 @@
   "w10a.galBack": "Back to the gallery",
   "w10a.pdfNoFont": "The font for some characters on this page ({chars}) couldn't be loaded, so the print dialog opens instead: choose “Save as PDF” there.",
   "w10a.netAsk": "Trellis wants to read the title of a page on {host}. This version of the app can't check whether that name points into your local network. Allow it?",
+  "w10a.netShow": "Show preview",
+  "w10a.netForget": "Forget sites allowed for page titles",
   "w10a.cat.work": "Work",
   "w10a.cat.personal": "Personal",
   "w10a.cat.home": "Home",

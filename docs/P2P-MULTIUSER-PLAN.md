@@ -415,7 +415,7 @@ rows; docs/native.md the manual checklist.
   fingerprints), then dials again for sync. Revocation, roster checks and everything after the handshake are unchanged.
   Feature detection: the desktop commands (Tauri `invoke`) or a Capacitor plugin `TrellisP2P` (step P7b); a browser has
   neither and does not show the section.
-- **Tests.** `cargo test --lib p2p_lan` (19; the review's four added: P2P-08…11; the own-subnet decision's four:
+- **Tests.** `cargo test --lib p2p_lan` (20; the review's four added: P2P-08…11; the own-subnet decision's five (with `vpn_and_virtual_interfaces_open_nothing`):
   `an_address_on_an_own_public_subnet_is_accepted`, `host_routes_point_to_point_links_and_broken_masks_open_nothing`,
   `the_rule_follows_the_interfaces_when_they_change`, `inbound_sources_use_the_same_rule`, over an injected interface list): handle-only connect (made-up handles, `host:port` strings, a removed service,
   off), listener closes when off, only LAN sources taken, caps and backpressure (`busy`), inbound caps and silent
@@ -522,7 +522,9 @@ stays open.
   computer's interfaces, whatever their range; (c) a per-device "allow this network" setting. **Chosen: (b)**, built in
   desktop/src-tauri/src/p2p_lan.rs (`own_subnets`, `on_own_subnet`, `Lan::addr_ok`): IPv4 interface address + netmask,
   network and broadcast addresses, loopback, multicast and 0.0.0.0 excluded, loopback and point-to-point interfaces and
-  masks outside /8…/30 ignored (a /32 or a tunnel opens nothing), re-read at each start and every 30 s; the same rule for
+  masks outside /8…/30 ignored (a /32 or a tunnel opens nothing), re-read at each start and every 30 s; after review,
+  VPN / overlay / virtual adapters (by name: Tailscale, WireGuard, wintun, OpenVPN TAP, ZeroTier, utun, Hyper-V …) and
+  anything in CGNAT 100.64/10 never open through it (test `vpn_and_virtual_interfaces_open_nothing`); the same rule for
   inbound sources, discovered addresses and dialling; port ≥ 1024, handle-only connect, the caps and IPv4-only mDNS
   unchanged. IPv6-only LANs stay refused.
 

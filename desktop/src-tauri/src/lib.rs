@@ -383,7 +383,8 @@ enum Purpose {
     Feed,
 }
 
-/// Addresses never reached, approved or not.
+/// Addresses never reached, approved or not. The special-purpose ranges are kept in step with the app's
+/// `W10A.hostOk` (js/notes/app-link-previews.js) and the sync server's `safe-fetch.js` (IANA special-purpose registries).
 fn ip_never(ip: &IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => {
@@ -394,7 +395,10 @@ fn ip_never(ip: &IpAddr) -> bool {
                 || v.is_broadcast()
                 || o[0] == 0
                 || o[0] >= 240
-                || (o[0] == 192 && o[1] == 0 && o[2] == 0)
+                || (o[0] == 192 && o[1] == 0 && (o[2] == 0 || o[2] == 2)) // IETF protocol assignments, TEST-NET-1
+                || (o[0] == 192 && o[1] == 88 && o[2] == 99) // deprecated 6to4 relay anycast
+                || (o[0] == 198 && o[1] == 51 && o[2] == 100) // TEST-NET-2
+                || (o[0] == 203 && o[1] == 0 && o[2] == 113) // TEST-NET-3
                 || *v == std::net::Ipv4Addr::new(100, 100, 100, 200)
         }
         IpAddr::V6(v) => {
@@ -402,7 +406,18 @@ fn ip_never(ip: &IpAddr) -> bool {
                 return ip_never(&IpAddr::V4(m));
             }
             let s = v.segments();
-            v.is_unspecified() || v.is_multicast() || (s[0] & 0xffc0) == 0xfe80 || (s[0] & 0xffc0) == 0xfec0 || *v == "fd00:ec2::254".parse::<std::net::Ipv6Addr>().unwrap()
+            v.is_unspecified()
+                || v.is_multicast()
+                || (s[0] & 0xffc0) == 0xfe80
+                || (s[0] & 0xffc0) == 0xfec0
+                || (s[..6] == [0; 6] && !v.is_loopback()) // deprecated IPv4-compatible ::a.b.c.d
+                || (s[..4] == [0; 4] && s[4] == 0xffff && s[5] == 0) // IPv4-translated ::ffff:0:a.b.c.d
+                || (s[0] == 0x100 && s[1] == 0 && s[2] == 0 && s[3] < 2) // discard-only 100::/64, dummy 100:0:0:1::/64
+                || (s[0] == 0x2001 && s[1] < 0x200) // IETF protocol assignments 2001::/23 (Teredo 2001::/32, benchmarking, ORCHID)
+                || (s[0] == 0x2001 && s[1] == 0xdb8) // documentation
+                || s[0] == 0x3fff // documentation 3fff::/20
+                || s[0] == 0x5f00 // SRv6 SIDs
+                || *v == "fd00:ec2::254".parse::<std::net::Ipv6Addr>().unwrap()
         }
     }
 }
@@ -433,7 +448,8 @@ fn ip_local(ip: &IpAddr) -> bool {
             if let Some(m) = embedded_v4(v) {
                 return ip_local(&IpAddr::V4(m));
             }
-            v.is_loopback() || (v.segments()[0] & 0xfe00) == 0xfc00
+            let s = v.segments();
+            v.is_loopback() || (s[0] & 0xfe00) == 0xfc00 || (s[0] == 0x64 && s[1] == 0xff9b && s[2] == 1) // ULA, local-use NAT64 64:ff9b:1::/48
         }
     }
 }
@@ -1743,6 +1759,21 @@ mod tests {
         assert!(check_addrs("none.example", &[], true).is_err());
         assert!(ip_local(&"100.64.0.1".parse().unwrap()) && ip_local(&"[fd12::1]".trim_matches(|c| c == '[' || c == ']').parse().unwrap()));
         assert!(ip_never(&"224.0.0.1".parse().unwrap()) && ip_never(&"255.255.255.255".parse().unwrap()) && ip_never(&"[2002:a9fe:a9fe::1]".trim_matches(|c| c == '[' || c == ']').parse().unwrap()));
+    }
+
+    /// The IANA special-purpose ranges, in step with W10A.hostOk (app/test/link-preview-net.test.js LPN-07) and safe-fetch.js.
+    #[test]
+    fn special_purpose_ranges() {
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        for a in ["192.0.2.1", "192.0.0.9", "192.88.99.1", "198.51.100.7", "203.0.113.5", "240.0.0.1", "0.1.2.3", "::7f00:1", "::ffff:0:a00:1", "100::1", "100:0:0:1::1", "2001::1", "2001:0:4136:e378:8000:63bf:3fff:fdd2", "2001:2::1", "2001:10::1", "2001:db8::1", "3fff::1", "5f00::1", "2002:c000:0201::1"] {
+            assert!(ip_never(&ip(a)), "{a}");
+        }
+        for a in ["64:ff9b:1::a00:1", "64:ff9b:1:ffff::1", "100.64.0.1", "198.18.0.1"] {
+            assert!(ip_local(&ip(a)) || ip_never(&ip(a)), "{a} needs approval at least");
+        }
+        for a in ["93.184.216.34", "1.1.1.1", "2606:4700::1111", "2a00:1450::1", "64:ff9b::5db8:d822", "2001:4860::8888", "2620:fe::fe"] {
+            assert!(!ip_never(&ip(a)) && !ip_local(&ip(a)), "{a} is public");
+        }
     }
 
     /// Red-team NAT-01 (nat/poc/guard): no unprompted request to a host the person never approved, in either direction.

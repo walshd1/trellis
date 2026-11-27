@@ -168,7 +168,8 @@ devices on the network see only that a Trellis app is listening, under a random 
 connect without being paired. The first time, macOS or Windows may ask whether Trellis may accept incoming connections.
 Addresses: private (192.168.x.x, 10.x.x.x, 172.16–31.x.x) and link-local addresses work, and so does a public IPv4 address
 on the same network segment as this computer (the subnet of one of its network interfaces, for offices that give machines
-public addresses); anything outside that segment is refused, and IPv6-only networks are not supported.
+public addresses); anything outside that segment is refused, VPN and virtual adapters (Tailscale, WireGuard, OpenVPN,
+ZeroTier, Hyper-V and the like) never count as your segment, and IPv6-only networks are not supported.
 The phone apps do not have it yet (step P7b needs a native plugin).
 
 Manual check (two desktops on one Wi-Fi or wired network, both built from this tree):

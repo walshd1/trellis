@@ -5646,6 +5646,8 @@
   "w10a.galBack": "Wróć do galerii",
   "w10a.pdfNoFont": "Nie udało się wczytać czcionki dla niektórych znaków na tej stronie ({chars}), więc otwiera się okno drukowania: wybierz tam „Zapisz jako PDF”.",
   "w10a.netAsk": "Trellis chce odczytać tytuł strony z {host}. Ta wersja aplikacji nie może sprawdzić, czy ta nazwa nie wskazuje na Twoją sieć lokalną. Zezwolić?",
+  "w10a.netShow": "Pokaż podgląd",
+  "w10a.netForget": "Zapomnij witryny dozwolone dla tytułów stron",
   "w10a.cat.work": "Praca",
   "w10a.cat.personal": "Osobiste",
   "w10a.cat.home": "Dom",

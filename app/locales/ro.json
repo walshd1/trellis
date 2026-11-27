@@ -5646,6 +5646,8 @@
   "w10a.galBack": "Înapoi la galerie",
   "w10a.pdfNoFont": "Fontul pentru unele caractere din această pagină ({chars}) nu s-a putut încărca, așa că se deschide fereastra de imprimare: alege „Salvează ca PDF”.",
   "w10a.netAsk": "Trellis vrea să citească titlul unei pagini de pe {host}. Această versiune a aplicației nu poate verifica dacă numele indică spre rețeaua ta locală. Permiți?",
+  "w10a.netShow": "Afișează previzualizarea",
+  "w10a.netForget": "Uită site-urile permise pentru titlurile paginilor",
   "w10a.cat.work": "Muncă",
   "w10a.cat.personal": "Personal",
   "w10a.cat.home": "Casă",

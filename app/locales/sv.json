@@ -5646,6 +5646,8 @@
   "w10a.galBack": "Tillbaka till galleriet",
   "w10a.pdfNoFont": "Typsnittet för vissa tecken på sidan ({chars}) kunde inte laddas, så utskriftsdialogen öppnas: välj ”Spara som PDF” där.",
   "w10a.netAsk": "Trellis vill läsa titeln på en sida på {host}. Den här versionen av appen kan inte kontrollera om namnet pekar in i ditt lokala nätverk. Tillåta?",
+  "w10a.netShow": "Visa förhandsvisning",
+  "w10a.netForget": "Glöm webbplatser som tillåts för sidtitlar",
   "w10a.cat.work": "Arbete",
   "w10a.cat.personal": "Personligt",
   "w10a.cat.home": "Hem",

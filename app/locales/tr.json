@@ -5646,6 +5646,8 @@
   "w10a.galBack": "Galeriye dön",
   "w10a.pdfNoFont": "Bu sayfadaki bazı karakterlerin ({chars}) yazı tipi yüklenemedi, bu yüzden yazdırma penceresi açılıyor: orada “PDF olarak kaydet”i seç.",
   "w10a.netAsk": "Trellis, {host} üzerindeki bir sayfanın başlığını okumak istiyor. Uygulamanın bu sürümü, bu adın yerel ağınıza yönlendirip yönlendirmediğini denetleyemez. İzin verilsin mi?",
+  "w10a.netShow": "Önizlemeyi göster",
+  "w10a.netForget": "Sayfa başlıkları için izin verilen siteleri unut",
   "w10a.cat.work": "İş",
   "w10a.cat.personal": "Kişisel",
   "w10a.cat.home": "Ev",

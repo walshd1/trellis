@@ -1861,7 +1861,10 @@ attachment.blobEnc: {v: 1, salt}   // set when the blob was sealed under sync en
   `GET /v1/link-preview?url=` (404: previews off, fall back), else a direct `fetch` (credentials omitted, no referrer,
   5 s, 512 KB, HTML only, the final URL re-checked); none in the claude.ai artifact or the sandbox. `W10A.hostOk` refuses
   loopback, private, link-local, reserved and .local hosts before any request (NET-05: also with a trailing dot, and IPv6
-  forms that carry an IPv4 address: `::a.b.c.d`, `::ffff:`, NAT64 `64:ff9b::`, 6to4 `2002:`); in the apps the address after
+  forms that carry an IPv4 address: `::a.b.c.d`, `::ffff:`, NAT64 `64:ff9b::`, 6to4 `2002:`; and the rest of the IANA
+  special-purpose registries: TEST-NET-1/2/3, 192.88.99/24, local-use NAT64 `64:ff9b:1::/48`, `::ffff:0:0:0/96`,
+  `100::/64` and `100:0:0:1::/64`, `2001::/23` (Teredo included), `2001:db8::/32`, `3fff::/20`, `5f00::/16`; the same list
+  as desktop/src-tauri/src/lib.rs `ip_never` / `ip_local` and server/src/safe-fetch.js); in the apps the address after
   redirects (`url` of the result) is checked again and a local one shows nothing. `TrellisPlatform.httpPublic(url, o, ok)`
   → the `http()` result with `url` = the last hop, or `null` when a hop is refused: on the desktop it is `http()` (the shell
   resolves, checks, pins and asks itself); on mobile, before every hop, `ok(url)` (W10A.hostOk), then the host name resolved
@@ -1869,10 +1872,15 @@ attachment.blobEnc: {v: 1, salt}   // set when the blob was sealed under sync en
   `InetAddress.getAllByName`, iOS `getaddrinfo`; literal addresses are not resolved) and every address must pass `ok` too
   (`%scope` dropped; no address or a rejected lookup refuses); redirects are followed in JS (`http(url, {noRedirect: true})`
   → CapacitorHttp `disableRedirects`), at most 5, each hop checked again. An app build without the plugin asks once per host
-  (`w10a.netAsk`, `TrellisPlatform.confirm`); an allowed host is kept in `localStorage["trellis-net-hosts-v1"]` (device only,
-  at most 200), a refused one is not asked again until the app restarts; concurrent requests share one prompt. Residual:
+  (`w10a.netAsk`, `TrellisPlatform.confirm`), and only when the person started the lookup (`o.ask`: `W10A.appPreview(url,
+  {ask: true})` from a captured address or a link added in the drawer (`W13C` lookup, not the start-up retry) or the card's
+  "Show preview" button (`w10a.netShow`)); otherwise the result is `{ask: true}` (not cached), nothing is fetched and a card
+  shows its plain link with that button. An allowed host is kept for 30 days in `localStorage["trellis-net-hosts-v2"]`
+  (`{host: time}`, device only, at most 200; the first version's `trellis-net-hosts-v1` list, kept for ever, is removed at
+  start); `TrellisPlatform.netForget()` (Settings → Quick capture, `w10a.netForget`, shown while any approval is kept)
+  clears them; a refused host is not asked again until the app restarts; concurrent requests share one prompt. Residual:
   resolve-then-fetch (DNS rebinding with a very short lifetime between the check and CapacitorHttp's own lookup; https can't be
-  pinned to an address, docs/SECURITY-MODEL.md "Wave 13 C"). Tests: app/test/link-preview-net.test.js LPN-01…06. A failed lookup is retried once at the next start
+  pinned to an address, docs/SECURITY-MODEL.md "Wave 13 C"). Tests: app/test/link-preview-net.test.js LPN-01…09. A failed lookup is retried once at the next start
   (`lpGet("w13cRetry")`, at most 50 ids). `W13C.lookupLabel(url)` → Promise of the title or null (for the editor's links).
 
 #### Inline rename, Shift+Enter and the task menu (W13A)
@@ -4607,9 +4615,12 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   `[a-z2-7]`, `tag` / `ptag` = 8–64 lowercase hex, handles and connection ids 16 lowercase hex. Address rule (one rule for
   discovered addresses, dialling and inbound sources; p2p_lan.rs `Lan::addr_ok`): IPv4 private (10/8, 172.16/12,
   192.168/16) or link-local (169.254/16), IPv6 fc00::/7, or (owner decision, the plan's "P8 / S11 status" option b) an IPv4
-  host address inside the subnet of one of this computer's own interfaces (interface address + netmask; loopback and
-  point-to-point interfaces and masks outside /8…/30 give none; the network, broadcast, loopback, multicast and 0.0.0.0
-  addresses never pass), read at each start and again when older than 30 s at a check. Keys, per epoch e this device
+  host address inside the subnet of one of this computer's own interfaces (interface address + netmask; loopback,
+  point-to-point and VPN / overlay / virtual interfaces (p2p_lan.rs `is_virtual`: the point-to-point flag, or a name
+  starting with `tailscale`, `wg`, `utun`, `tun`, `tap`, `zt`, `ppp`, `ipsec` … or containing `wireguard`, `wintun`,
+  `openvpn`, `zerotier`, `vpn`, `virtual`, `vethernet` …), interfaces with a CGNAT 100.64/10 address and masks outside
+  /8…/30 give none; the network, broadcast, loopback, multicast, CGNAT and 0.0.0.0 addresses never pass), read at each
+  start and again when older than 30 s at a check. Keys, per epoch e this device
   holds (red team P2P-12: never from the group id, which the codes show): HKDF-SHA256(ikm = the group key K_g of e, salt =
   `"trellis lan keys v1\n" + gid`, info `"bind\n" + e` / `"tag\n" + e`, 32 bytes each). The tag = hex of the first 10 bytes
   of HMAC-SHA256(tag key of the newest epoch held, `"trellis-lan-tag-v1\n" + day + "\n" + inst + "\n" + kid`), day =

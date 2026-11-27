@@ -5525,6 +5525,8 @@
   "w10a.galBack": "Zurück zur Galerie",
   "w10a.pdfNoFont": "Die Schrift für einige Zeichen auf dieser Seite ({chars}) konnte nicht geladen werden, daher öffnet sich der Druckdialog: Wähle dort „Als PDF speichern“.",
   "w10a.netAsk": "Trellis möchte den Titel einer Seite auf {host} lesen. Diese App-Version kann nicht prüfen, ob dieser Name in dein lokales Netzwerk zeigt. Erlauben?",
+  "w10a.netShow": "Vorschau anzeigen",
+  "w10a.netForget": "Für Seitentitel erlaubte Websites vergessen",
   "w10a.cat.work": "Arbeit",
   "w10a.cat.personal": "Privat",
   "w10a.cat.home": "Zuhause",

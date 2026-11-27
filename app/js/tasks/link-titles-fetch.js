@@ -20,13 +20,13 @@
   }
   const pending = new Map();
   /** → {title} | {refused: true} (not asked: off, artifact, refused host) | {fail: true} (no answer, not a web page) */
-  function lookup(url) {
+  function lookup(url, ask = true) { // ask: the person started it (an app without the TrellisNet plugin may ask about the host)
     url = String(url || "").trim();
     if (!lookOn() || artifact() || !/^https?:\/\//i.test(url) || !W10A.hostOk(url)) return Promise.resolve({ refused: true });
     if (pending.has(url)) return pending.get(url);
     const p = (async () => {
       try {
-        if (appEnv()) { const v = await W10A.appPreview(url); return v && v.title ? { title: clean(v.title) } : { fail: true }; }
+        if (appEnv()) { const v = await W10A.appPreview(url, { ask }); return v && v.title ? { title: clean(v.title) } : { fail: true }; }
         const srv = W.W10D && W10D.server ? await W10D.server().catch(() => null) : null;
         if (srv) {
           const r = await tfetch(srv.base + "/v1/link-preview?url=" + encodeURIComponent(url), { headers: { Authorization: "Bearer " + srv.token } });
@@ -46,7 +46,7 @@
   /** The captured task still titled with its address gets the page title (and so does its link, if still the address). */
   async function titleFor(id, retry) {
     const t0 = S.tasks[id]; if (!t0) return null; const url = t0.title;
-    const r = await lookup(url); const t = S.tasks[id];
+    const r = await lookup(url, !retry); const t = S.tasks[id];
     if (!t || t.deletedAt || t.title !== url) return null; // edited meanwhile: leave it
     if (r.title) { updateTask(id, { title: r.title, links: (t.links || []).map(l => (l && l.url === url && l.title === url ? Object.assign({}, l, { title: r.title }) : l)) }); return r.title; }
     if (r.fail && !retry) lpSet("w13cRetry", [...new Set((lpGet("w13cRetry", []) || []).concat(id))].slice(-50)); // once more at the next start

@@ -56,14 +56,16 @@ function v6Blocked(ip) {
   if (w.slice(0, 6).every(n => n === 0)) return true; // ::, ::1 and the deprecated IPv4-compatible ::a.b.c.d (::/96)
   if (w.slice(0, 5).every(n => n === 0) && w[5] === 0xffff) return v4Blocked(v4of(w[6], w[7])); // IPv4-mapped ::ffff:a.b.c.d
   if (w.slice(0, 4).every(n => n === 0) && w[4] === 0xffff && w[5] === 0) return true; // IPv4-translated ::ffff:0:a.b.c.d
-  if (w[0] === 0x64 && w[1] === 0xff9b) return v4Blocked(v4of(w[6], w[7])); // NAT64 64:ff9b::/96 (and the local-use /48)
+  if (w[0] === 0x64 && w[1] === 0xff9b && w[2] === 1) return true; // local-use NAT64 64:ff9b:1::/48 (a translator on this network)
+  if (w[0] === 0x64 && w[1] === 0xff9b) return v4Blocked(v4of(w[6], w[7])); // NAT64 64:ff9b::/96
   if (w[0] === 0x2002) return v4Blocked(v4of(w[1], w[2])); // 6to4
   if ((w[0] & 0xfe00) === 0xfc00) return true; // ULA fc00::/7
   if ((w[0] & 0xffc0) === 0xfe80 || (w[0] & 0xffc0) === 0xfec0) return true; // link-local, site-local
   if ((w[0] & 0xff00) === 0xff00) return true; // multicast
   if (w[0] === 0x2001 && w[1] === 0xdb8) return true; // documentation
-  if (w[0] === 0x2001 && w[1] === 0) return true; // Teredo
-  if (w[0] === 0x100 && w[1] === 0 && w[2] === 0 && w[3] === 0) return true; // discard-only
+  if (w[0] === 0x2001 && w[1] < 0x200) return true; // IETF protocol assignments 2001::/23 (Teredo 2001::/32, benchmarking, ORCHID)
+  if (w[0] === 0x100 && w[1] === 0 && w[2] === 0 && w[3] < 2) return true; // discard-only 100::/64, dummy prefix 100:0:0:1::/64
+  if (w[0] === 0x3fff || w[0] === 0x5f00) return true; // documentation 3fff::/20, SRv6 SIDs 5f00::/16
   return false;
 }
 /** true when an IP address (v4 or v6) must not be contacted; anything that isn't an IP address counts as blocked. */

@@ -401,40 +401,50 @@ const TrellisPlatform = (() => {
      would be fetched. Here, before every hop: the caller's host check (`ok`, W10A.hostOk), then the name resolved by the app's
      TrellisNet plugin (mobile/native: Android InetAddress, iOS getaddrinfo) and every address put through `ok` too; redirects
      are followed here (disableRedirects), at most 5, each hop checked again. An app build without the plugin asks the person
-     once per host (remembered on this device, a refusal for this session), as the desktop shell asks before a new host.
+     once per host, only for a lookup the person started (`o.ask`: a captured address, a pasted link, "Show preview" on a
+     card); otherwise the result is `{ask: true}` and nothing is fetched. A yes is remembered on this device for 30 days
+     (`trellis-net-hosts-v2`, {host: time}; Settings → Quick capture → Forget… clears it), a no for this session.
      Residual: resolve-then-fetch. CapacitorHttp resolves the name again when it connects, so a name with a very short DNS
      lifetime could answer differently the second time (DNS rebinding). The connection can't be pinned to the checked address:
      https needs the name for TLS and SNI, and neither platform's stack lets a Host header steer it. The desktop shell pins. */
-  const NET_KEY = "trellis-net-hosts-v1", netNo = new Set(); let netQ = Promise.resolve();
-  const netList = () => { try { const v = JSON.parse(W.localStorage.getItem(NET_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch (x) { return []; } };
+  const NET_KEY = "trellis-net-hosts-v2", NET_TTL = 30 * 864e5, netNo = new Set(); let netQ = Promise.resolve();
+  try { W.localStorage.removeItem("trellis-net-hosts-v1"); } catch (x) {} // the first version kept approvals for ever
+  const netMap = () => { try { const v = JSON.parse(W.localStorage.getItem(NET_KEY) || "{}"), now = Date.now(), o = {}; for (const k in v) if (now - v[k] < NET_TTL) o[k] = v[k]; return o; } catch (x) { return {}; } };
+  const netOk = host => Object.prototype.hasOwnProperty.call(netMap(), host);
+  const netForget = () => { netNo.clear(); try { W.localStorage.removeItem(NET_KEY); } catch (x) {} };
   const netPlugin = () => { const P = capPlugin("TrellisNet"), C = W.Capacitor; return P && (!C.isPluginAvailable || C.isPluginAvailable("TrellisNet")) ? P : null; }; // (a lookup that fails refuses)
-  /** Every address `host` resolves to passes `ok` (or, without the plugin, the person allows the host). */
-  async function addrsOk(host, ok) {
+  /** Every address `host` resolves to passes `ok` (or, without the plugin, the person allows the host) → true / false /
+   *  "ask" (no plugin, not allowed yet, and the person did not start this lookup). */
+  async function addrsOk(host, ok, asked) {
     if (/^[\d.]+$/.test(host) || host.includes(":")) return true; // a literal address: `ok` has checked it
     const P = netPlugin();
     if (P) {
       let a; try { a = ((await P.resolve({ host })) || {}).addresses; } catch (x) { return false; }
       return Array.isArray(a) && a.length > 0 && a.every(ip => { ip = String(ip).replace(/%.*$/, ""); return ok("https://" + (ip.includes(":") ? "[" + ip + "]" : ip) + "/"); });
     }
-    if (netList().includes(host)) return true;
+    if (netOk(host)) return true;
     if (netNo.has(host)) return false;
+    if (!asked) return "ask";
     const ask = netQ.then(async () => {
-      if (netList().includes(host)) return true; if (netNo.has(host)) return false;
+      if (netOk(host)) return true; if (netNo.has(host)) return false;
       let msg; try { msg = I18n.t("w10a.netAsk", { host }); } catch (x) { msg = ""; } // eslint-disable-line no-undef
       if (!msg || msg === "w10a.netAsk") msg = `Trellis wants to fetch the page title from ${host}. This version of the app can't check whether that name points into your local network. Allow it?`;
       const yes = !!(await pub.confirm(msg));
-      if (yes) { try { W.localStorage.setItem(NET_KEY, JSON.stringify(netList().concat(host).slice(-200))); } catch (x) {} } else netNo.add(host);
+      if (yes) { const m = netMap(); m[host] = Date.now(); const keep = Object.keys(m).sort((a, b) => m[b] - m[a]).slice(0, 200); try { W.localStorage.setItem(NET_KEY, JSON.stringify(Object.fromEntries(keep.map(k => [k, m[k]])))); } catch (x) {} } else netNo.add(host);
       return yes;
     });
     netQ = ask.catch(() => false); return ask.catch(() => false);
   }
-  /** GET a public web page → the http() result (with `url`: the last hop) or null when a hop is refused. Desktop: the shell
-   *  resolves, checks and pins every hop itself (and asks before a new host); a browser has no app HTTP. */
+  /** GET a public web page → the http() result (with `url`: the last hop), null when a hop is refused, or {ask: true} when
+   *  a host needs the person's yes and `o.ask` is not set. Desktop: the shell resolves, checks and pins every hop itself (and
+   *  asks before a new host); a browser has no app HTTP. */
   async function httpPublic(url, o, ok) {
     if (!env().cap) return http(url, o);
     for (let hop = 0; hop <= 5; hop++) {
       let host; try { host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, ""); } catch (x) { return null; }
-      if (!ok(url) || !(await addrsOk(host, ok))) return null;
+      const a = ok(url) && (await addrsOk(host, ok, o && o.ask));
+      if (a === "ask") return { ask: true };
+      if (!a) return null;
       const r = await http(url, Object.assign({}, o, { noRedirect: true }));
       const loc = r.status >= 300 && r.status < 400 && r.headers.location;
       if (!loc) return Object.assign(r, { url });
@@ -939,6 +949,7 @@ const TrellisPlatform = (() => {
     // Capture
     h += `<h4 class="pf-h">Quick capture</h4>`;
     h += `<p class="muted pf-note">Links like <span class="mono">trellis://add?text=Buy%20milk</span> add a task to your Inbox${e.mobile ? ", and you can share text or links to Trellis from other apps" : ""}. See docs/native.md for an Apple Shortcuts recipe.</p>`;
+    if (e.mobile && Object.keys(netMap()).length) { let l; try { l = I18n.t("w10a.netForget"); } catch (x) { l = "Forget sites allowed for page titles"; } h += `<div class="pf-inline"><button type="button" class="btn sm" data-act="pf" data-do="net-forget">${esc2(l)}</button></div>`; } // eslint-disable-line no-undef
     if (e.tauri) {
       h += `<div class="fl-grid pf-grid"><label class="fl-field">Global shortcut<input class="ctl mono" value="${esc2(UI.shortcut)}" placeholder="CommandOrControl+Shift+Space" data-act-change="pf-shortcut"></label></div><div class="pf-inline"><button type="button" class="btn sm" data-act="pf" data-do="open-capture">Open quick capture</button></div>`;
       h += sw("capture.http", "Local capture endpoint for scripts", "Off by default. Listens on 127.0.0.1 only and needs the token below.");
@@ -985,6 +996,7 @@ const TrellisPlatform = (() => {
     "open-capture": () => invoke("open_capture_window"),
     "ics-remove": el => { cfg.ics.feeds = cfg.ics.feeds.filter(f => f.id !== el.dataset.v); delete icsCache[el.dataset.v]; saveIcs(); saveCfg(); refreshSection(); if (has("scheduleRender")) scheduleRender(); },
     "ics-refresh": () => refreshIcs(true).then(refreshSection),
+    "net-forget": () => { netForget(); refreshSection(); },
     "ai-test": async () => { const st = document.getElementById("pfAiStatus"); if (st) st.textContent = "Asking…"; try { const r = await aiAdapter.json('Reply with this JSON exactly: {"ok": true}'); if (st) st.textContent = r && r.ok ? "Working" : "Got a reply, but not the expected JSON."; } catch (e) { if (st) st.textContent = e.message; } },
   };
   async function onSet(el) {
@@ -1127,7 +1139,7 @@ const TrellisPlatform = (() => {
     invoke: (cmd, args) => (env().tauri ? invoke(cmd, args) : Promise.reject(new Error("desktop only"))), listen: tauriListen,
     onResume: fn => { resumeFns.push(fn); }, confirm: async msg => (env().tauri ? !!(await invoke("plugin:dialog|confirm", { message: String(msg), title: "Trellis", kind: "warning" }).catch(() => W.confirm(msg))) : W.confirm(msg)),
     openLocal: path => invoke("attachment_open_path", { path }), loadW13D,
-    env, config: () => cfg, saveConfig: saveCfg, secrets, http, httpPublic, nativeFetch, selfHostedClient, checkForUpdates, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
+    env, config: () => cfg, saveConfig: saveCfg, secrets, http, httpPublic, netForget, nativeFetch, selfHostedClient, checkForUpdates, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
     handleDeepLink, externalCalendarEvents, refreshIcs, ai: aiAdapter, applyAI, buildSnapshot: buildSnap, applySnapshot: applySnap,
   });
   return pub;

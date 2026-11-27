@@ -102,6 +102,13 @@ describe("SSRF-01..09 outgoing requests to user-supplied URLs (real server proce
     for (const ip of ["8.8.8.8", PUBLIC_IP, "2606:4700::1111", "::ffff:8.8.8.8", "2a00:1450:4001::200e"]) assert.equal(ipBlocked(ip), false, ip);
   });
 
+  test("SSRF-01b the rest of the IANA special-purpose registries (in step with the app's W10A.hostOk and the desktop shell)", () => {
+    for (const ip of ["192.0.2.1", "192.0.0.9", "192.88.99.1", "198.51.100.7", "203.0.113.5", "198.18.0.1", "240.0.0.1", "64:ff9b:1::a00:1", "64:ff9b:1::5db8:d822",
+      "100::1", "100:0:0:1::1", "2001::1", "2001:0:4136:e378:8000:63bf:3fff:fdd2", "2001:2::1", "2001:10::1", "2001:20::1", "2001:db8::1", "3fff::1", "5f00::1", "::ffff:0:a00:1"])
+      assert.equal(ipBlocked(ip), true, ip);
+    for (const ip of ["64:ff9b::5db8:d822", "2001:4860:4860::8888", "2620:fe::fe", "1.1.1.1"]) assert.equal(ipBlocked(ip), false, ip);
+  });
+
   test("SSRF-02 outgoing webhooks: a public name with a private A/AAAA record is refused when saved (every range, IPv6, IPv4-mapped)", async () => {
     const c0 = conns;
     for (const name of Object.keys(PRIVATE_NAMES)) {

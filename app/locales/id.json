@@ -5646,6 +5646,8 @@
   "w10a.galBack": "Kembali ke galeri",
   "w10a.pdfNoFont": "Font untuk beberapa karakter di halaman ini ({chars}) tidak bisa dimuat, jadi dialog cetak terbuka: pilih “Simpan sebagai PDF” di sana.",
   "w10a.netAsk": "Trellis ingin membaca judul halaman di {host}. Versi aplikasi ini tidak dapat memeriksa apakah nama itu mengarah ke jaringan lokal Anda. Izinkan?",
+  "w10a.netShow": "Tampilkan pratinjau",
+  "w10a.netForget": "Lupakan situs yang diizinkan untuk judul halaman",
   "w10a.cat.work": "Kerja",
   "w10a.cat.personal": "Pribadi",
   "w10a.cat.home": "Rumah",

@@ -5646,6 +5646,8 @@
   "w10a.galBack": "Zpět do galerie",
   "w10a.pdfNoFont": "Písmo pro některé znaky na této stránce ({chars}) se nepodařilo načíst, proto se otevře dialog tisku: zvolte v něm „Uložit jako PDF“.",
   "w10a.netAsk": "Trellis chce načíst název stránky na {host}. Tato verze aplikace nedokáže ověřit, zda tento název nevede do vaší místní sítě. Povolit?",
+  "w10a.netShow": "Zobrazit náhled",
+  "w10a.netForget": "Zapomenout weby povolené pro názvy stránek",
   "w10a.cat.work": "Práce",
   "w10a.cat.personal": "Osobní",
   "w10a.cat.home": "Domov",

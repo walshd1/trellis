@@ -20,7 +20,9 @@
 //!   public address would otherwise be reachable from the internet): a private or link-local address, or (owner
 //!   decision, plan "P8 / S11 status" option b) a host address inside the IPv4 subnet of one of this computer's own
 //!   interfaces, so offices that give machines public addresses work too. That subnet list (`own_subnets`: no loopback,
-//!   no point-to-point link, masks /8 to /30 only, never the network, broadcast, multicast or 0.0.0.0 address) is read
+//!   no point-to-point link, no VPN / overlay / virtual adapter by name (`is_virtual`: Tailscale, WireGuard, wintun,
+//!   OpenVPN TAP, ZeroTier, utun, Hyper-V …), no interface with a CGNAT 100.64/10 address, masks /8 to /30 only; never
+//!   the network, broadcast, multicast, CGNAT or 0.0.0.0 address) is read
 //!   at each start and again when older than 30 s at a check, so it follows the interfaces. At most 8 live inbound connections
 //!   at once, 2 per remote address, 30 accepted a minute (closed ones free their slot: P2P-10); an inbound connection that
 //!   sends nothing within 10 s is closed. The accept thread blocks; stop wakes it with a loopback connection. Every page
@@ -136,22 +138,48 @@ pub fn lan_addr_ok(ip: &IpAddr, allow_loopback: bool) -> bool {
 }
 
 /// One IPv4 address of this computer's network interfaces, as the operating system reports it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IfaceV4 {
+    /// The interface name (Linux / macOS: `eth0`, `wg0`, `utun3`; Windows: the friendly name, e.g. "Tailscale").
+    pub name: String,
     pub ip: Ipv4Addr,
     pub netmask: Ipv4Addr,
     /// A point-to-point link (VPN tunnel, PPP): its "subnet" is not a shared network segment.
     pub p2p: bool,
 }
 
+/// Name prefixes of VPN, tunnel and overlay interfaces (Linux, macOS, BSD).
+const VIRT_PREFIX: &[&str] = &["tailscale", "wg", "utun", "tun", "tap", "zt", "ppp", "ipsec", "gre", "gif", "stf", "sit", "vti", "ip6tnl", "ipip", "nordlynx", "proton", "mullvad", "veth", "docker", "virbr", "vmnet", "vboxnet", "llw", "awdl", "bridge"];
+/// Words in an interface name (Windows friendly names included) that mark a VPN or virtual adapter.
+const VIRT_WORD: &[&str] = &["tailscale", "wireguard", "wintun", "openvpn", "tap-windows", "tap-win", "zerotier", "vpn", "tunnel", "virtual", "vethernet", "hyper-v", "vmware", "virtualbox", "vbox", "docker", "wsl", "hamachi", "nordlynx", "mullvad", "proton", "warp", "cloudflare", "forticlient", "fortinet", "cisco anyconnect", "globalprotect", "pangp", "juniper", "pulse secure", "npcap", "loopback"];
+
+/// A VPN, tunnel, overlay or virtual adapter: never a shared office segment, so it opens nothing through the own-subnet
+/// rule (review: if-addrs flags point-to-point on Windows only for interface types 23 and 131, so WireGuard / wintun (53)
+/// and OpenVPN TAP (6) looked like Ethernet; a Tailscale address would have let any tailnet peer in). By the
+/// point-to-point flag and by name; the type number itself is not exposed by if-addrs.
+pub fn is_virtual(i: &IfaceV4) -> bool {
+    if i.p2p {
+        return true;
+    }
+    let n = i.name.to_ascii_lowercase();
+    VIRT_PREFIX.iter().any(|p| n.starts_with(p)) || VIRT_WORD.iter().any(|w| n.contains(w))
+}
+
+/// 100.64.0.0/10 (carrier-grade NAT, and the range Tailscale hands out): never opened by the own-subnet rule.
+fn is_cgnat(v: &Ipv4Addr) -> bool {
+    let o = v.octets();
+    o[0] == 100 && (o[1] & 0xc0) == 64
+}
+
 /// The network segments of this computer's interfaces, as (network, mask). Owner decision (plan "P8 / S11 status",
 /// option b): an address on one of them counts as the local network even when it is public. Left out: loopback,
-/// point-to-point links, an unspecified, multicast or broadcast interface address, and masks narrower than /30 (a /31
-/// or /32 has no peers to share it with) or wider than /8 (a broken mask must not open a large part of the internet).
+/// point-to-point links, VPN / virtual adapters (`is_virtual`), interfaces with a CGNAT address (100.64/10), an
+/// unspecified, multicast or broadcast interface address, and masks narrower than /30 (a /31 or /32 has no peers to share
+/// it with) or wider than /8 (a broken mask must not open a large part of the internet).
 pub fn own_subnets(ifaces: &[IfaceV4]) -> Vec<(u32, u32)> {
     let mut v: Vec<(u32, u32)> = ifaces
         .iter()
-        .filter(|i| !i.p2p && !i.ip.is_loopback() && !i.ip.is_unspecified() && !i.ip.is_multicast() && !i.ip.is_broadcast())
+        .filter(|i| !is_virtual(i) && !is_cgnat(&i.ip) && !i.ip.is_loopback() && !i.ip.is_unspecified() && !i.ip.is_multicast() && !i.ip.is_broadcast())
         .filter_map(|i| {
             let mask = u32::from(i.netmask);
             let prefix = mask.leading_ones();
@@ -167,13 +195,13 @@ pub fn own_subnets(ifaces: &[IfaceV4]) -> Vec<(u32, u32)> {
 }
 
 /// Whether `ip` is a host address on one of `subnets` (never the network or broadcast address, loopback, multicast,
-/// 0.0.0.0 or 255.255.255.255; IPv4 only).
+/// CGNAT 100.64/10, 0.0.0.0 or 255.255.255.255; IPv4 only).
 pub fn on_own_subnet(ip: &IpAddr, subnets: &[(u32, u32)]) -> bool {
     let v = match ip {
         IpAddr::V4(v) => *v,
         IpAddr::V6(_) => return false,
     };
-    if v.is_loopback() || v.is_multicast() || v.is_unspecified() || v.is_broadcast() {
+    if v.is_loopback() || v.is_multicast() || v.is_unspecified() || v.is_broadcast() || is_cgnat(&v) {
         return false;
     }
     let a = u32::from(v);
@@ -187,7 +215,7 @@ fn system_ifaces() -> Vec<IfaceV4> {
         .map(|list| {
             list.into_iter()
                 .filter_map(|i| match &i.addr {
-                    if_addrs::IfAddr::V4(a) => Some(IfaceV4 { ip: a.ip, netmask: a.netmask, p2p: i.is_p2p() }),
+                    if_addrs::IfAddr::V4(a) => Some(IfaceV4 { name: i.name.clone(), ip: a.ip, netmask: a.netmask, p2p: i.is_p2p() }),
                     _ => None,
                 })
                 .collect()
@@ -1378,7 +1406,10 @@ mod tests {
     }
 
     fn iface(ip: &str, mask: &str, p2p: bool) -> IfaceV4 {
-        IfaceV4 { ip: ip.parse().unwrap(), netmask: mask.parse().unwrap(), p2p }
+        named("eth0", ip, mask, p2p)
+    }
+    fn named(name: &str, ip: &str, mask: &str, p2p: bool) -> IfaceV4 {
+        IfaceV4 { name: name.into(), ip: ip.parse().unwrap(), netmask: mask.parse().unwrap(), p2p }
     }
     fn ip(s: &str) -> IpAddr {
         s.parse().unwrap()
@@ -1466,5 +1497,45 @@ mod tests {
         std::thread::sleep(Duration::from_millis(100));
         assert!(b.accept().is_empty());
         b.stop();
+    }
+
+    #[test]
+    fn vpn_and_virtual_interfaces_open_nothing() {
+        // review: on Windows WireGuard / wintun (type 53) and OpenVPN TAP (type 6) are not flagged point-to-point
+        let vpns = [
+            named("Tailscale", "100.101.102.103", "255.192.0.0", false), // Windows, CGNAT /10
+            named("tailscale0", "100.101.102.103", "255.255.255.255", false),
+            named("wg0", "198.51.100.2", "255.255.255.0", false),
+            named("office", "203.0.113.2", "255.255.255.0", true), // a WireGuard tunnel the user named, flagged p2p
+            named("WireGuard Tunnel", "198.51.100.2", "255.255.255.0", false),
+            named("OpenVPN TAP-Windows6", "198.51.100.9", "255.255.255.0", false),
+            named("OpenVPN Wintun", "198.51.100.9", "255.255.255.0", false),
+            named("tap0", "198.51.100.9", "255.255.255.0", false),
+            named("tun0", "198.51.100.9", "255.255.255.0", false),
+            named("utun4", "198.51.100.9", "255.255.255.0", false),
+            named("ztabcdef12", "198.51.100.9", "255.255.255.0", false),
+            named("ZeroTier One [8056c2e21c000001]", "198.51.100.9", "255.255.255.0", false),
+            named("ppp0", "198.51.100.9", "255.255.255.0", false),
+            named("ipsec0", "198.51.100.9", "255.255.255.0", false),
+            named("vEthernet (WSL)", "198.51.100.9", "255.255.255.0", false),
+            named("VirtualBox Host-Only Network", "198.51.100.9", "255.255.255.0", false),
+            named("Ethernet 3", "100.64.0.5", "255.255.255.0", false), // any interface with a CGNAT address
+        ];
+        for v in &vpns {
+            assert!(own_subnets(std::slice::from_ref(v)).is_empty(), "{} must open nothing", v.name);
+        }
+        let (l, _) = lan_on(vpns.to_vec(), Duration::from_secs(30));
+        for a in ["100.101.102.104", "100.64.0.6", "198.51.100.3", "198.51.100.10", "203.0.113.3"] {
+            assert!(!l.addr_ok(&ip(a)), "{} must stay refused", a);
+        }
+        // a real segment next to them still works, a CGNAT address never passes through a wide subnet, private stays
+        let (l2, _) = lan_on(vec![named("Ethernet", "203.0.113.10", "255.255.255.0", false), named("en0", "100.1.2.3", "255.0.0.0", false), named("Tailscale", "100.70.0.1", "255.192.0.0", false)], Duration::from_secs(30));
+        assert!(l2.addr_ok(&ip("203.0.113.20")) && l2.addr_ok(&ip("100.1.9.9")));
+        assert!(!l2.addr_ok(&ip("100.70.0.2")) && !l2.addr_ok(&ip("100.127.255.1")), "CGNAT never opens through the subnet rule");
+        assert!(l2.addr_ok(&ip("10.1.2.3")) && l2.addr_ok(&ip("192.168.0.4")), "the private-range rule is unchanged");
+        // names that only look similar are ordinary segments
+        for n in ["eth0", "enp3s0", "en0", "wlan0", "wlp2s0", "Ethernet", "Wi-Fi", "WLAN"] {
+            assert!(!is_virtual(&named(n, "203.0.113.10", "255.255.255.0", false)), "{} is a real segment", n);
+        }
     }
 }

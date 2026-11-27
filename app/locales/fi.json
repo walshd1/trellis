@@ -5525,6 +5525,8 @@
   "w10a.galBack": "Takaisin galleriaan",
   "w10a.pdfNoFont": "Fonttia joillekin tämän sivun merkeille ({chars}) ei voitu ladata, joten tulostusikkuna avautuu: valitse siellä ”Tallenna PDF-tiedostona”.",
   "w10a.netAsk": "Trellis haluaa lukea sivun otsikon osoitteesta {host}. Tämä sovelluksen versio ei voi tarkistaa, osoittaako nimi paikalliseen verkkoosi. Sallitaanko?",
+  "w10a.netShow": "Näytä esikatselu",
+  "w10a.netForget": "Unohda sivujen otsikoille sallitut sivustot",
   "w10a.cat.work": "Työ",
   "w10a.cat.personal": "Henkilökohtainen",
   "w10a.cat.home": "Koti",

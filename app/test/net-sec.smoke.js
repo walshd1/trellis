@@ -3,6 +3,8 @@
                    carry an IPv4 address (js/notes/app-link-previews.js hostOk)
      NS-02 NET-05  a preview whose request was redirected into the local network shows nothing (the mobile app's native HTTP
                    follows redirects; the final address is checked)
+     NS-04         an app build without the TrellisNet plugin: a link card on screen asks nothing and shows "Show preview";
+                   clicking it makes the one lookup that may ask (js/notes/app-link-previews.js fillCard, appPreview {ask})
      NS-03 NET-02  a task made from an e-mail (server/src/email-in.js, imap-watch.js) renders its sender's images as text:
                    opening it loads nothing from the sender's server (the same text unescaped would)
    No network: every http(s) request is aborted, and marked + DOMPurify come from node_modules.
@@ -54,6 +56,25 @@ const lib = (...c) => { for (const x of c) { try { return require.resolve(x); } 
     });
     ok(r.redir === null, "a preview redirected to 192.168.1.1 shows nothing (got " + JSON.stringify(r.redir) + ")");
     ok(r.fine && r.fine.title === "Fine page", "an ordinary page still gets its preview");
+  });
+
+  await T("NS-04", async ({ p, ev, ok }) => {
+    await ev(() => {
+      window.__lp = [];
+      window.TrellisPlatform = { env: () => ({ app: true }), httpPublic: async (url, o) => { window.__lp.push(!!o.ask); return o.ask ? { status: 200, headers: { "content-type": "text/html" }, text: "<title>Clicked page</title>", url } : { ask: true }; } };
+      const box = document.createElement("div"); box.id = "ns04"; box.className = "afe-e-card";
+      box.innerHTML = '<a class="afe-card-a" href="https://cards.example/p"><span class="afe-card-tx"><b>cards.example/p</b><span class="muted">cards.example</span></span></a>';
+      document.body.appendChild(box); W10A.enhanceCards(box);
+    });
+    await p.waitForSelector("#ns04 button[data-w10a-ask]", { timeout: 3000 });
+    const before = await ev(() => ({ asks: window.__lp.slice(), title: document.querySelector("#ns04 b").textContent, label: document.querySelector("#ns04 button[data-w10a-ask]").textContent }));
+    ok(before.asks.length >= 1 && before.asks.every(a => !a), "the card's own lookup never asks (" + before.asks.join(",") + ")");
+    ok(before.title === "cards.example/p" && before.label === "Show preview", "plain link with a Show preview button");
+    await p.click("#ns04 button[data-w10a-ask]");
+    await p.waitForFunction(() => document.querySelector("#ns04 b").textContent === "Clicked page", null, { timeout: 3000 });
+    const after = await ev(() => ({ asks: window.__lp.slice(), btn: !!document.querySelector("#ns04 button[data-w10a-ask]") }));
+    ok(after.asks[after.asks.length - 1] === true && !after.btn, "the click asked, filled the card and removed the button");
+    await ev(() => { delete window.TrellisPlatform; document.getElementById("ns04").remove(); });
   });
 
   await T("NS-03", async ({ p, ev, ok }) => {

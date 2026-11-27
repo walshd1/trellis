@@ -5646,6 +5646,8 @@
   "w10a.galBack": "Terug naar de galerie",
   "w10a.pdfNoFont": "Het lettertype voor sommige tekens op deze pagina ({chars}) kon niet worden geladen, dus het afdrukvenster opent: kies daar ‘Opslaan als PDF’.",
   "w10a.netAsk": "Trellis wil de titel van een pagina op {host} lezen. Deze versie van de app kan niet controleren of die naam naar je lokale netwerk wijst. Toestaan?",
+  "w10a.netShow": "Voorbeeld tonen",
+  "w10a.netForget": "Sites vergeten die zijn toegestaan voor paginatitels",
   "w10a.cat.work": "Werk",
   "w10a.cat.personal": "Persoonlijk",
   "w10a.cat.home": "Thuis",
