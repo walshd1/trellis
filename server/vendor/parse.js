@@ -2466,7 +2466,9 @@ const { QuickAdd, Filter } = (() => {
     return { dialect: "vikunja-search", errors: c.errors, test: task => !!task && !task.deletedAt && !isDone(task) && !!c.fn(task) };
   }
 
-  const FilterApi = { compile: compileQuery, search: compileSearch, isScoped, validate, dialect, normalizeNot, limitOf, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })), setContext: fn => { planeContext = fn || null; }, setTasks: fn => { taskContext = fn || null; }, virtualTags: TW_VT.slice() };
+  // Layers "filter:compile" / "filter:search" (CONTRACT.md section 5; none in Node); calls in this file use the plain functions
+  const viaLayers = (n, f) => function () { const L = globalThis.Layers; return L ? L.run(n, f, arguments, this) : f.apply(this, arguments); };
+  const FilterApi = { compile: viaLayers("filter:compile", compileQuery), search: viaLayers("filter:search", compileSearch), isScoped, validate, dialect, normalizeNot, limitOf, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })), setContext: fn => { planeContext = fn || null; }, setTasks: fn => { taskContext = fn || null; }, virtualTags: TW_VT.slice() };
   return { QuickAdd: QuickAddApi, Filter: FilterApi };
 })();
 if (typeof module !== "undefined") module.exports = { QuickAdd, Filter };
