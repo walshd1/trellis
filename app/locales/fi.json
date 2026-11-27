@@ -8067,5 +8067,17 @@
   "w13e.missing": "Tiedosto puuttuu — se ei ollut saatavilla, kun synkronointi siirrettiin",
   "sec.brokenNotes": "Tietoturvatiedosto ei latautunut, joten muistiinpanot näytetään pelkkänä tekstinä.",
   "sec.brokenMsgs": "Tietoturvatiedosto ei latautunut, joten viestit ja virheenkorjausloki saavat vain perustason peittämisen.",
-  "sec.brokenFix": "Lataa sovellus uudelleen; jos tämä toistuu, asenna se uudelleen."
+  "sec.brokenFix": "Lataa sovellus uudelleen; jos tämä toistuu, asenna se uudelleen.",
+  "ibx.title": "Saapuneet",
+  "ibx.as": "Saapuneet toimii",
+  "ibx.status": "tilana (GTD)",
+  "ibx.project": "projektina",
+  "ibx.sub": "Projektina Saapuneet saa osiot, näkymät, värin ja jakamisen. Uudet tehtävät ilman projektia menevät sinne ja pysyvät käsittelemättöminä, kunnes selkeytät ne.",
+  "ibx.keep": "Saapuneet-projektia ei voi poistaa eikä arkistoida. Tee Saapuneista taas tila kohdassa Asetukset → Yleiset.",
+  "ibx.toProject": "Tehdäänkö Saapuneista projekti?",
+  "ibx.toProjectSub": "Käsittelemättömiä tehtäviä siirtyy Saapuneet-nimiseen projektiin: {n}. Ne pysyvät käsittelemättöminä, joten Käsittele saapuneet, merkki ja katselmointi löytävät ne edelleen. Saapuneiden osioista tulee sen osioita.",
+  "ibx.toStatus": "Tehdäänkö Saapuneista taas tila?",
+  "ibx.toStatusSub": "Saapuneet-projektista lähtee tehtäviä: {n}. Käsittelemättömät ({m}) palaavat Saapuneisiin; käsitellyt ({k}) säilyttävät tilansa ilman projektia. Sen osioista tulee Saapuneiden osioita.",
+  "ibx.go": "Vaihda",
+  "ibx.done": "Saapuneet vaihdettu. Siirrettyjä tehtäviä: {n}."
 }

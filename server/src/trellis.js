@@ -144,6 +144,13 @@ function captureFields(s, line, now) {
   return { fields: f, parsed: r.parsed };
 }
 
+/** Where the workspace's Inbox is a project (app CONTRACT.md "Inbox mode"), an unprocessed task with no project goes into it:
+ *  captures, e-mail in, IMAP, forms, MCP and the REST API land where the app's quick add would put them. */
+function placeInInbox(s, t) {
+  if (t.status !== "inbox" || t.projectId) return;
+  const p = Engine.liveInbox(s.projects, t.workspaceId);
+  if (p) t.projectId = p.id;
+}
 function createTask(s, fields, now, { explicitStatus = !!fields.status, id = null, createdAt = null, by = "api" } = {}) {
   s.tasks = s.tasks || {};
   const t = Object.assign(blankTask(now), fields);
@@ -153,6 +160,7 @@ function createTask(s, fields, now, { explicitStatus = !!fields.status, id = nul
   if (t.projectId && t.workspaceId === undefined && s.projects[t.projectId].workspaceId) t.workspaceId = s.projects[t.projectId].workspaceId; // same workspace as its project
   t.activity = [{ at: now.getTime(), field: "created", from: null, to: null, by }];
   Engine.applyEditRules(null, t, explicitStatus);
+  placeInInbox(s, t);
   assignNumber(s, t, now);
   s.tasks[t.id] = t;
   return t;
@@ -293,12 +301,14 @@ function createProject(s, fields, now) {
 function patchProject(s, id, patch, now) {
   const p = getProject(s, id);
   const clean = cleanProjectFields(patch);
+  if (p.inbox === true && clean.status === "archived") throw new HttpError(409, "the Inbox project can't be archived: switch the Inbox back to a status in the app");
   Object.assign(p, clean, { updatedAt: now.getTime() });
   if (clean.status === "archived" && !p.archivedAt) p.archivedAt = now.getTime();
   return p;
 }
 function deleteProject(s, id, now) {
   const p = getProject(s, id);
+  if (p.inbox === true) throw new HttpError(409, "the Inbox project can't be deleted: switch the Inbox back to a status in the app");
   Object.assign(p, { deletedAt: now.getTime(), updatedAt: now.getTime() });
   return p;
 }

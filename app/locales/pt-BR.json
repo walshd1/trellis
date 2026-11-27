@@ -8067,5 +8067,17 @@
   "w13e.missing": "Arquivo ausente — não estava disponível quando a sincronização mudou",
   "sec.brokenNotes": "Um arquivo de segurança não carregou, então as notas aparecem como texto simples.",
   "sec.brokenMsgs": "Um arquivo de segurança não carregou, então as mensagens e o log de depuração têm apenas ocultação básica.",
-  "sec.brokenFix": "Recarregue o app; se continuar acontecendo, reinstale-o."
+  "sec.brokenFix": "Recarregue o app; se continuar acontecendo, reinstale-o.",
+  "ibx.title": "Caixa de entrada",
+  "ibx.as": "A caixa de entrada funciona como",
+  "ibx.status": "um status (GTD)",
+  "ibx.project": "um projeto",
+  "ibx.sub": "Como projeto, a caixa de entrada ganha seções, visualizações, uma cor e pode ser compartilhada. Tarefas novas sem projeto vão para lá e ficam não processadas até você esclarecê-las.",
+  "ibx.keep": "O projeto Caixa de entrada não pode ser excluído nem arquivado. Volte a caixa de entrada a ser um status em Configurações → Geral.",
+  "ibx.toProject": "Transformar a caixa de entrada em um projeto?",
+  "ibx.toProjectSub": "Tarefas não processadas indo para um projeto chamado Caixa de entrada: {n}. Elas continuam não processadas, então Processar a caixa, o selo e a revisão ainda as encontram. As seções da caixa viram seções dele.",
+  "ibx.toStatus": "Voltar a caixa de entrada a ser um status?",
+  "ibx.toStatusSub": "Tarefas saindo do projeto Caixa de entrada: {n}. As não processadas ({m}) voltam para a caixa; as processadas ({k}) mantêm o status, sem projeto. As seções dele viram seções da caixa.",
+  "ibx.go": "Mudar",
+  "ibx.done": "Caixa de entrada alterada. Tarefas movidas: {n}."
 }

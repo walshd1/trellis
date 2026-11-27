@@ -519,6 +519,16 @@
    "to": "js/projects/inbox-sections.js",
    "note": "From js/org-extra.js (step 3), at its slot in section order. Section 6 of org-extra.js. js/projects/sections.js (the plan's target) loads later, at wave6-ui.js's slot (its AFTER hook order)."
   },
+  "js/projects/inbox-mode.js": {
+   "area": "projects",
+   "to": "js/projects/inbox-mode.js",
+   "note": "start-up stub of Inbox mode: Settings → General \"Inbox works as\"; loads js/projects/inbox-project.js"
+  },
+  "js/projects/inbox-project.js": {
+   "area": "projects",
+   "to": "js/projects/inbox-project.js",
+   "note": "lazy (js/projects/inbox-mode.js lzJS): Inbox as a project, its write rules, convergence and the mode switch"
+  },
   "js/calendar/holiday-repeats.js": {
    "area": "calendar",
    "to": "js/calendar/holiday-repeats.js",

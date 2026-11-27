@@ -8067,5 +8067,17 @@
   "w13e.missing": "Falta el archivo — no estaba disponible cuando se trasladó la sincronización",
   "sec.brokenNotes": "No se cargó un archivo de seguridad, así que las notas se muestran como texto sin formato.",
   "sec.brokenMsgs": "No se cargó un archivo de seguridad, así que los mensajes y el registro de depuración solo tienen una ocultación básica.",
-  "sec.brokenFix": "Vuelve a cargar la app; si sigue ocurriendo, reinstálala."
+  "sec.brokenFix": "Vuelve a cargar la app; si sigue ocurriendo, reinstálala.",
+  "ibx.title": "Bandeja de entrada",
+  "ibx.as": "La bandeja de entrada funciona como",
+  "ibx.status": "un estado (GTD)",
+  "ibx.project": "un proyecto",
+  "ibx.sub": "Como proyecto, la bandeja de entrada tiene secciones, vistas, color y se puede compartir. Las tareas nuevas sin proyecto van allí y quedan sin procesar hasta que las aclares.",
+  "ibx.keep": "El proyecto Bandeja de entrada no se puede eliminar ni archivar. Vuelve a convertir la bandeja en un estado en Ajustes → General.",
+  "ibx.toProject": "¿Convertir la bandeja de entrada en un proyecto?",
+  "ibx.toProjectSub": "Tareas sin procesar que pasan a un proyecto llamado Bandeja de entrada: {n}. Siguen sin procesar, así que Procesar la bandeja, el distintivo y la revisión las siguen encontrando. Las secciones de la bandeja pasan a ser sus secciones.",
+  "ibx.toStatus": "¿Volver a convertir la bandeja de entrada en un estado?",
+  "ibx.toStatusSub": "Tareas que salen del proyecto Bandeja de entrada: {n}. Las no procesadas ({m}) vuelven a la bandeja; las procesadas ({k}) conservan su estado, sin proyecto. Sus secciones pasan a ser secciones de la bandeja.",
+  "ibx.go": "Cambiar",
+  "ibx.done": "Bandeja de entrada cambiada. Tareas movidas: {n}."
 }

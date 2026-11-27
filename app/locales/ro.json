@@ -8067,5 +8067,17 @@
   "w13e.missing": "Fișier lipsă — nu era disponibil când s-a mutat sincronizarea",
   "sec.brokenNotes": "Un fișier de securitate nu s-a încărcat, așa că notițele apar ca text simplu.",
   "sec.brokenMsgs": "Un fișier de securitate nu s-a încărcat, așa că mesajele și jurnalul de depanare au doar o mascare de bază.",
-  "sec.brokenFix": "Reîncarcă aplicația; dacă se repetă, reinstaleaz-o."
+  "sec.brokenFix": "Reîncarcă aplicația; dacă se repetă, reinstaleaz-o.",
+  "ibx.title": "Inbox",
+  "ibx.as": "Inboxul funcționează ca",
+  "ibx.status": "o stare (GTD)",
+  "ibx.project": "un proiect",
+  "ibx.sub": "Ca proiect, Inboxul primește secțiuni, vizualizări, o culoare și poate fi partajat. Sarcinile noi fără proiect ajung acolo și rămân neprocesate până le clarifici.",
+  "ibx.keep": "Proiectul Inbox nu poate fi șters sau arhivat. Fă Inboxul din nou o stare în Setări → General.",
+  "ibx.toProject": "Faci Inboxul un proiect?",
+  "ibx.toProjectSub": "Sarcini neprocesate mutate într-un proiect numit Inbox: {n}. Rămân neprocesate, așa că Procesează inboxul, insigna și revizuirea le găsesc în continuare. Secțiunile Inboxului devin secțiunile lui.",
+  "ibx.toStatus": "Faci Inboxul din nou o stare?",
+  "ibx.toStatusSub": "Sarcini care părăsesc proiectul Inbox: {n}. Cele neprocesate ({m}) se întorc în Inbox; cele procesate ({k}) își păstrează starea, fără proiect. Secțiunile lui devin secțiuni ale Inboxului.",
+  "ibx.go": "Comută",
+  "ibx.done": "Inbox comutat. Sarcini mutate: {n}."
 }

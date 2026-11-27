@@ -8067,5 +8067,17 @@
   "w13e.missing": "Brak pliku — nie był dostępny podczas przenoszenia synchronizacji",
   "sec.brokenNotes": "Nie wczytano pliku zabezpieczeń, więc notatki są wyświetlane jako zwykły tekst.",
   "sec.brokenMsgs": "Nie wczytano pliku zabezpieczeń, więc wiadomości i dziennik debugowania mają tylko podstawowe maskowanie.",
-  "sec.brokenFix": "Wczytaj aplikację ponownie; jeśli to się powtarza, zainstaluj ją ponownie."
+  "sec.brokenFix": "Wczytaj aplikację ponownie; jeśli to się powtarza, zainstaluj ją ponownie.",
+  "ibx.title": "Skrzynka odbiorcza",
+  "ibx.as": "Skrzynka odbiorcza działa jako",
+  "ibx.status": "status (GTD)",
+  "ibx.project": "projekt",
+  "ibx.sub": "Jako projekt skrzynka ma sekcje, widoki, kolor i można ją udostępniać. Nowe zadania bez projektu trafiają tam i pozostają nieprzetworzone, dopóki ich nie doprecyzujesz.",
+  "ibx.keep": "Projektu Skrzynka odbiorcza nie można usunąć ani zarchiwizować. Przywróć skrzynkę jako status w Ustawienia → Ogólne.",
+  "ibx.toProject": "Zmienić skrzynkę odbiorczą w projekt?",
+  "ibx.toProjectSub": "Nieprzetworzone zadania przenoszone do projektu Skrzynka odbiorcza: {n}. Pozostają nieprzetworzone, więc Przetwórz skrzynkę, plakietka i przegląd nadal je znajdują. Sekcje skrzynki stają się jego sekcjami.",
+  "ibx.toStatus": "Przywrócić skrzynkę odbiorczą jako status?",
+  "ibx.toStatusSub": "Zadania opuszczające projekt Skrzynka odbiorcza: {n}. Nieprzetworzone ({m}) wracają do skrzynki; przetworzone ({k}) zachowują status, bez projektu. Jego sekcje stają się sekcjami skrzynki.",
+  "ibx.go": "Przełącz",
+  "ibx.done": "Skrzynka przełączona. Przeniesione zadania: {n}."
 }

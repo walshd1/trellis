@@ -8067,5 +8067,17 @@
   "w13e.missing": "Thiếu tệp — tệp không có sẵn khi chuyển đồng bộ",
   "sec.brokenNotes": "Một tệp bảo mật không tải được, nên ghi chú hiển thị dưới dạng văn bản thuần.",
   "sec.brokenMsgs": "Một tệp bảo mật không tải được, nên tin nhắn và nhật ký gỡ lỗi chỉ được che thông tin ở mức cơ bản.",
-  "sec.brokenFix": "Hãy tải lại ứng dụng; nếu vẫn xảy ra, hãy cài đặt lại."
+  "sec.brokenFix": "Hãy tải lại ứng dụng; nếu vẫn xảy ra, hãy cài đặt lại.",
+  "ibx.title": "Hộp thư đến",
+  "ibx.as": "Hộp thư đến hoạt động như",
+  "ibx.status": "một trạng thái (GTD)",
+  "ibx.project": "một dự án",
+  "ibx.sub": "Khi là dự án, Hộp thư đến có các phần, chế độ xem, màu và có thể chia sẻ. Việc mới không có dự án sẽ vào đó và giữ chưa xử lý cho đến khi bạn làm rõ.",
+  "ibx.keep": "Không thể xóa hay lưu trữ dự án Hộp thư đến. Hãy đổi Hộp thư đến lại thành trạng thái trong Cài đặt → Chung.",
+  "ibx.toProject": "Biến Hộp thư đến thành dự án?",
+  "ibx.toProjectSub": "Việc chưa xử lý chuyển vào dự án tên Hộp thư đến: {n}. Chúng vẫn chưa xử lý, nên Xử lý hộp thư, huy hiệu và phần rà soát vẫn tìm thấy. Các phần của Hộp thư đến trở thành các phần của dự án.",
+  "ibx.toStatus": "Đổi Hộp thư đến lại thành trạng thái?",
+  "ibx.toStatusSub": "Việc rời dự án Hộp thư đến: {n}. Việc chưa xử lý ({m}) quay lại Hộp thư đến; việc đã xử lý ({k}) giữ trạng thái, không có dự án. Các phần của nó trở thành phần của Hộp thư đến.",
+  "ibx.go": "Chuyển",
+  "ibx.done": "Đã chuyển Hộp thư đến. Việc đã di chuyển: {n}."
 }

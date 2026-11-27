@@ -8086,7 +8086,19 @@ const I18n = (() => {
     "w13e.mvTitle": "Some files can't move with sync",
     "w13e.mvSub": "These files are neither on this device nor at the new sync destination. If you continue, their tasks keep the file entries, marked as missing. Nothing is deleted.",
     "w13e.mvGo": "Continue without these files",
-    "w13e.missing": "File missing — it was not available when sync moved"
+    "w13e.missing": "File missing — it was not available when sync moved",
+    "ibx.title": "Inbox",
+    "ibx.as": "Inbox works as",
+    "ibx.status": "a status (GTD)",
+    "ibx.project": "a project",
+    "ibx.sub": "As a project, the Inbox gets sections, views, a colour and sharing.",
+    "ibx.keep": "The Inbox project can't be deleted or archived. Make the Inbox a status again in Settings → General.",
+    "ibx.toProject": "Make the Inbox a project?",
+    "ibx.toProjectSub": "Unprocessed tasks moving into a project called Inbox: {n}. They stay unprocessed; Inbox sections become its sections.",
+    "ibx.toStatus": "Make the Inbox a status again?",
+    "ibx.toStatusSub": "Tasks leaving the Inbox project: {n}. Unprocessed ({m}) go back to the Inbox; processed ({k}) keep their status, without a project.",
+    "ibx.go": "Switch",
+    "ibx.done": "Inbox switched. Tasks moved: {n}."
   };
   const LOCALES = { en: EN };
   let lang = "en";

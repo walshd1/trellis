@@ -8067,5 +8067,17 @@
   "w13e.missing": "Dosya eksik — eşitleme taşınırken kullanılamıyordu",
   "sec.brokenNotes": "Bir güvenlik dosyası yüklenmedi, bu yüzden notlar düz metin olarak gösteriliyor.",
   "sec.brokenMsgs": "Bir güvenlik dosyası yüklenmedi, bu yüzden iletiler ve hata ayıklama günlüğü yalnızca temel gizlemeden geçiyor.",
-  "sec.brokenFix": "Uygulamayı yeniden yükleyin; tekrarlarsa yeniden kurun."
+  "sec.brokenFix": "Uygulamayı yeniden yükleyin; tekrarlarsa yeniden kurun.",
+  "ibx.title": "Gelen Kutusu",
+  "ibx.as": "Gelen kutusu şöyle çalışır:",
+  "ibx.status": "bir durum (GTD)",
+  "ibx.project": "bir proje",
+  "ibx.sub": "Proje olarak gelen kutusu bölümler, görünümler, bir renk ve paylaşım kazanır. Projesiz yeni görevler oraya gider ve siz netleştirene kadar işlenmemiş kalır.",
+  "ibx.keep": "Gelen Kutusu projesi silinemez veya arşivlenemez. Gelen kutusunu Ayarlar → Genel'de yeniden bir durum yapın.",
+  "ibx.toProject": "Gelen kutusu bir proje olsun mu?",
+  "ibx.toProjectSub": "Gelen Kutusu adlı projeye taşınan işlenmemiş görevler: {n}. İşlenmemiş kalırlar; Gelen kutusunu işle, rozet ve gözden geçirme onları bulmaya devam eder. Gelen kutusu bölümleri onun bölümleri olur.",
+  "ibx.toStatus": "Gelen kutusu yeniden bir durum olsun mu?",
+  "ibx.toStatusSub": "Gelen Kutusu projesinden çıkan görevler: {n}. İşlenmemiş olanlar ({m}) gelen kutusuna döner; işlenmiş olanlar ({k}) durumlarını korur, projesiz kalır. Bölümleri gelen kutusu bölümleri olur.",
+  "ibx.go": "Değiştir",
+  "ibx.done": "Gelen kutusu değiştirildi. Taşınan görevler: {n}."
 }

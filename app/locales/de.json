@@ -8067,5 +8067,17 @@
   "w13e.missing": "Datei fehlt — sie war beim Umzug der Synchronisierung nicht verfügbar",
   "sec.brokenNotes": "Eine Sicherheitsdatei wurde nicht geladen, daher werden Notizen als reiner Text angezeigt.",
   "sec.brokenMsgs": "Eine Sicherheitsdatei wurde nicht geladen, daher werden Meldungen und das Debug-Protokoll nur einfach geschwärzt.",
-  "sec.brokenFix": "Lade die App neu; wenn es wieder passiert, installiere sie neu."
+  "sec.brokenFix": "Lade die App neu; wenn es wieder passiert, installiere sie neu.",
+  "ibx.title": "Eingang",
+  "ibx.as": "Der Eingang funktioniert als",
+  "ibx.status": "ein Status (GTD)",
+  "ibx.project": "ein Projekt",
+  "ibx.sub": "Als Projekt bekommt der Eingang Abschnitte, Ansichten, eine Farbe und lässt sich teilen. Neue Aufgaben ohne Projekt landen dort und bleiben unbearbeitet, bis du sie klärst.",
+  "ibx.keep": "Das Eingang-Projekt kann nicht gelöscht oder archiviert werden. Mach den Eingang unter Einstellungen → Allgemein wieder zu einem Status.",
+  "ibx.toProject": "Den Eingang zu einem Projekt machen?",
+  "ibx.toProjectSub": "Unbearbeitete Aufgaben, die in ein Projekt namens Eingang wandern: {n}. Sie bleiben unbearbeitet, also finden Eingang bearbeiten, das Abzeichen und die Durchsicht sie weiterhin. Eingangsabschnitte werden seine Abschnitte.",
+  "ibx.toStatus": "Den Eingang wieder zu einem Status machen?",
+  "ibx.toStatusSub": "Aufgaben, die das Eingang-Projekt verlassen: {n}. Unbearbeitete ({m}) kommen zurück in den Eingang; bearbeitete ({k}) behalten ihren Status, ohne Projekt. Seine Abschnitte werden Eingangsabschnitte.",
+  "ibx.go": "Umstellen",
+  "ibx.done": "Eingang umgestellt. Verschobene Aufgaben: {n}."
 }

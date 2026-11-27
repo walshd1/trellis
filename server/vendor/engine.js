@@ -294,7 +294,7 @@ const Engine = (() => {
   }
   /** Projects due for review (active, on hold or someday; not archived or trashed), earliest first. */
   function projectsDueForReview(projects, c) {
-    return Object.values(projects || {}).filter(p => !p.deletedAt && ["active", "waiting", "someday"].includes(p.status || "active") && reviewDueDate(p, c) <= c.today)
+    return Object.values(projects || {}).filter(p => !p.deletedAt && !p.inbox && ["active", "waiting", "someday"].includes(p.status || "active") && reviewDueDate(p, c) <= c.today)
       .sort((a, b) => cmpStr(reviewDueDate(a, c), reviewDueDate(b, c)) || cmpStr(a.name, b.name));
   }
 
@@ -611,6 +611,17 @@ const Engine = (() => {
     return { tasks, projects, settings: s };
   }
 
+  /* Inbox mode (CONTRACT.md "Inbox mode"): a workspace's Inbox is the status "inbox" unless it has a live, unarchived
+     system project (project.inbox = true, id inboxId(ws), the same on every device); then the Inbox is that project. */
+  const wsKey = w => w || "default";
+  const inboxId = ws => (wsKey(ws) === "default" ? "inbox" : "inbox-" + ws);
+  function inboxProject(projects, ws) {
+    const k = wsKey(ws), own = p => !!p && p.inbox === true && !p.deletedAt && wsKey(p.workspaceId) === k;
+    const p = projects && projects[inboxId(ws)];
+    return own(p) ? p : Object.values(projects || {}).filter(own).sort((a, b) => cmpStr(a.id, b.id))[0] || null;
+  }
+  const liveInbox = (projects, ws) => { const p = inboxProject(projects, ws); return p && p.status !== "archived" ? p : null; };
+
   // Layers around two exports (CONTRACT.md section 5; none in Node); calls in this file use the plain functions
   const viaLayers = (n, f) => function () { const L = globalThis.Layers; return L ? L.run(n, f, arguments, this) : f.apply(this, arguments); };
   return {
@@ -624,7 +635,7 @@ const Engine = (() => {
     applyEditRules, computeRelStart, complete, buildNext, advanceInPlace, resumeNext, detachOccurrence, reopen, lifecycle, trashDaysLeft,
     RELATIONS, relate, unrelate, isBlocked, blockedIds, blockingIds, duplicateTask,
     parentOf, childrenOf, ancestorsOf, subtreeIds, nestTasks, duplicateTree,
-    migrateTask, migrateProject, migrateTaskBuckets, migrateAll,
+    migrateTask, migrateProject, migrateTaskBuckets, migrateAll, inboxId, inboxProject, liveInbox,
   };
 })();
 if (typeof module !== "undefined") module.exports = Engine;

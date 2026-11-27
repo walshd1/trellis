@@ -8067,5 +8067,17 @@
   "w13e.missing": "Bestand ontbreekt — het was niet beschikbaar toen de synchronisatie verhuisde",
   "sec.brokenNotes": "Een beveiligingsbestand is niet geladen, dus notities worden als platte tekst getoond.",
   "sec.brokenMsgs": "Een beveiligingsbestand is niet geladen, dus berichten en het foutopsporingslogboek worden alleen basaal afgeschermd.",
-  "sec.brokenFix": "Laad de app opnieuw; blijft dit gebeuren, installeer hem dan opnieuw."
+  "sec.brokenFix": "Laad de app opnieuw; blijft dit gebeuren, installeer hem dan opnieuw.",
+  "ibx.title": "Inbox",
+  "ibx.as": "De inbox werkt als",
+  "ibx.status": "een status (GTD)",
+  "ibx.project": "een project",
+  "ibx.sub": "Als project krijgt de inbox secties, weergaven, een kleur en kun je hem delen. Nieuwe taken zonder project komen daar terecht en blijven onverwerkt tot je ze verheldert.",
+  "ibx.keep": "Het Inbox-project kan niet worden verwijderd of gearchiveerd. Maak de inbox weer een status in Instellingen → Algemeen.",
+  "ibx.toProject": "De inbox een project maken?",
+  "ibx.toProjectSub": "Onverwerkte taken die naar een project met de naam Inbox gaan: {n}. Ze blijven onverwerkt, dus Inbox verwerken, de badge en de review vinden ze nog. Inbox-secties worden zijn secties.",
+  "ibx.toStatus": "De inbox weer een status maken?",
+  "ibx.toStatusSub": "Taken die het Inbox-project verlaten: {n}. Onverwerkte ({m}) gaan terug naar de inbox; verwerkte ({k}) houden hun status, zonder project. Zijn secties worden inbox-secties.",
+  "ibx.go": "Omzetten",
+  "ibx.done": "Inbox omgezet. Verplaatste taken: {n}."
 }

@@ -8067,5 +8067,17 @@
   "w13e.missing": "Filen mangler — den var ikke tilgængelig, da synkroniseringen flyttede",
   "sec.brokenNotes": "En sikkerhedsfil blev ikke indlæst, så noter vises som almindelig tekst.",
   "sec.brokenMsgs": "En sikkerhedsfil blev ikke indlæst, så beskeder og fejlfindingsloggen får kun grundlæggende maskering.",
-  "sec.brokenFix": "Genindlæs appen; hvis det bliver ved, så geninstaller den."
+  "sec.brokenFix": "Genindlæs appen; hvis det bliver ved, så geninstaller den.",
+  "ibx.title": "Indbakke",
+  "ibx.as": "Indbakken fungerer som",
+  "ibx.status": "en status (GTD)",
+  "ibx.project": "et projekt",
+  "ibx.sub": "Som projekt får indbakken sektioner, visninger, en farve og kan deles. Nye opgaver uden projekt havner der og forbliver ubehandlede, indtil du afklarer dem.",
+  "ibx.keep": "Indbakke-projektet kan ikke slettes eller arkiveres. Gør indbakken til en status igen under Indstillinger → Generelt.",
+  "ibx.toProject": "Gøre indbakken til et projekt?",
+  "ibx.toProjectSub": "Ubehandlede opgaver, der flyttes til et projekt kaldet Indbakke: {n}. De forbliver ubehandlede, så Behandl indbakken, mærket og gennemgangen finder dem stadig. Indbakkens sektioner bliver dets sektioner.",
+  "ibx.toStatus": "Gøre indbakken til en status igen?",
+  "ibx.toStatusSub": "Opgaver, der forlader Indbakke-projektet: {n}. Ubehandlede ({m}) går tilbage til indbakken; behandlede ({k}) beholder deres status, uden projekt. Dets sektioner bliver indbakkesektioner.",
+  "ibx.go": "Skift",
+  "ibx.done": "Indbakken skiftet. Flyttede opgaver: {n}."
 }

@@ -8067,5 +8067,17 @@
   "w13e.missing": "Filen saknas — den var inte tillgänglig när synkroniseringen flyttades",
   "sec.brokenNotes": "En säkerhetsfil laddades inte, så anteckningar visas som oformaterad text.",
   "sec.brokenMsgs": "En säkerhetsfil laddades inte, så meddelanden och felsökningsloggen får bara grundläggande maskering.",
-  "sec.brokenFix": "Ladda om appen; om det fortsätter, installera om den."
+  "sec.brokenFix": "Ladda om appen; om det fortsätter, installera om den.",
+  "ibx.title": "Inkorg",
+  "ibx.as": "Inkorgen fungerar som",
+  "ibx.status": "en status (GTD)",
+  "ibx.project": "ett projekt",
+  "ibx.sub": "Som projekt får inkorgen sektioner, vyer, en färg och kan delas. Nya uppgifter utan projekt hamnar där och förblir obearbetade tills du klargör dem.",
+  "ibx.keep": "Inkorgsprojektet kan inte tas bort eller arkiveras. Gör inkorgen till en status igen under Inställningar → Allmänt.",
+  "ibx.toProject": "Göra inkorgen till ett projekt?",
+  "ibx.toProjectSub": "Obearbetade uppgifter som flyttas till ett projekt som heter Inkorg: {n}. De förblir obearbetade, så Bearbeta inkorgen, märket och genomgången hittar dem fortfarande. Inkorgens sektioner blir dess sektioner.",
+  "ibx.toStatus": "Göra inkorgen till en status igen?",
+  "ibx.toStatusSub": "Uppgifter som lämnar inkorgsprojektet: {n}. Obearbetade ({m}) går tillbaka till inkorgen; bearbetade ({k}) behåller sin status, utan projekt. Dess sektioner blir inkorgssektioner.",
+  "ibx.go": "Byt",
+  "ibx.done": "Inkorgen bytt. Flyttade uppgifter: {n}."
 }

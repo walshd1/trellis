@@ -48,8 +48,8 @@
     const items = a["checklist-items"]; if (items != null) f.steps = steps(items);
     if (a["prepend-checklist-items"] != null) f.steps = steps(a["prepend-checklist-items"]).concat((t && t.steps) || []);
     if (a["append-checklist-items"] != null) f.steps = ((t && t.steps) || []).concat(steps(a["append-checklist-items"]));
-    const p = findProject(a["list-id"], a.list); if (p) { f.projectId = p.id; if (!t || t.status === "inbox") f.status = f.status || "next"; }
-    else if (a.list != null && /^inbox$/i.test(a.list)) { f.projectId = null; f.status = "inbox"; }
+    const p = findProject(a["list-id"], a.list); if (p && !p.inbox) { f.projectId = p.id; if (!t || t.status === "inbox") f.status = f.status || "next"; }
+    else if (p || (a.list != null && /^inbox$/i.test(a.list))) { f.projectId = null; f.status = "inbox"; }
     const area = !p && findArea(a["area-id"] || a["list-id"], a.area || a.list); if (area) f.areaId = area.id;
     const pj = p || (t && S.projects[t.projectId]); if (a.heading != null && pj) f.sectionId = sectionIn(pj, a.heading, false);
     return f;

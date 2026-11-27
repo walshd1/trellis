@@ -267,6 +267,7 @@ recurrence: Rule|null              // repeating project (Things): completeProjec
                                    // tasks (open, checklists reset, dates moved by the same delta, subtask links kept) dated by
                                    // Engine.projectNextDates (Recur.next on the project's start/due). strategy strict|fluid.
 repeatedTo / repeatedFrom: id      // links between a completed repeating project and its next copy (stops a second copy).
+inbox: true                        // the workspace's system Inbox project ("Inbox mode", feature projects); absent elsewhere
 ```
 
 ### Settings added by the bench-gap work
@@ -1924,6 +1925,8 @@ How tasks are organised: projects, areas (nested), sections and headings, tags (
 - `js/projects/tags.js` (start-up): Tags: descriptions, favourites, order, nesting, sidebar, area and inherited tags; the Forecast tag (pure: OrgX; prefix ox). ACT: `ox-tag-fav`, `ox-tag-move`, `ox-tag-details`, `form:ox-tag-details`, `ox-forecast-tag`. Registers: `ROUTES`, `AFTER ×2`, `ROW_META`, `SETTINGS_SECTIONS`, `SIDE_AFTER`, `MODAL_AFTER`, `BODY`, `Pipes: forecast`, `Layers: act:form:pj-area`. Settings written: `forecastTag`, `tagMeta`, `tagOrder`. Stored: `layout oxSideTags`. Tests: org-extra.smoke.js.
 - `js/projects/perspectives.js` (start-up): Saved perspectives: sidebar order and an availability switch; drag to reorder tags and perspectives (prefix ox). ACT: `ox-persp-move`, `ox-persp-avail`. Registers: `AFTER`, `Layers: body:savedfilter`. Settings written: `filters`. Tests: org-extra.smoke.js.
 - `js/projects/inbox-sections.js` (start-up): Archived project sections (list and restore) and Inbox sections. ACT: `ox-sec-restore`, `ox-sec-showarch`, `ox-isec-new`, `form:ox-isec-new`, `ox-isec-rename`, `form:ox-isec-name`, `ox-isec-move`, `ox-isec-del`, `ox-isec-archive`, `ox-isec-unarchive`, `ox-isec-add-task`, `form:ox-isec-add-task`, `ox-isec-pick`. Registers: `AFTER`, `Layers: body:inbox`. Settings written: `inboxSections`. Tests: org-extra.smoke.js.
+- `js/projects/inbox-mode.js` (start-up): Inbox mode, start-up part. ACT: `ibx-mode`. Registers: `SETTINGS_SECTIONS`, `Store.on`. Strings: `ibx.*`. Tests: inbox-mode.smoke.js.
+- `js/projects/inbox-project.js` (lazy, loaded by `js/projects/inbox-mode.js`; `TrellisInbox`): Inbox as a project: TrellisInbox, prefix ibx. The write rules and convergence while a workspace's Inbox is a project, the Inbox route, sidebar entry and header, and the … ACT: `ibx-go`, `ibx-no`. Registers: `HEAD_EXTRAS`, `SIDE_AFTER`, `NEXT_ACTION_SKIP`, `Store.on`, `Store.intercept`, `Hooks: render:before`, `Layers: routeMeta, engine:projectHasNextAction`. Settings written: `inboxSections`. Strings: `common.*`, `ibx.*`, `ix.*`, `nav.*`. Tests: inbox-mode.smoke.js, inbox-sync.smoke.js*.
 - `js/projects/project-comments.js` (start-up): Project comments and link bookmarks. ACT: `ox-pcomments`, `form:ox-pcomment`, `ox-pcomment-del`, `ox-bookmarks`, `form:ox-bm-add`, `ox-bm-del`, `ox-bm-move`, `ox-bm-open`. Registers: `AFTER`. Tests: org-extra.smoke.js.
 - `js/projects/activity-log.js` (start-up): Activity log across projects. ACT: `ox-act-kind`, `ox-act-project`, `ox-act-more`. Registers: `ROUTES`, `NAV_EXTRA`, `BODY`. Routes: `activity`. Tests: org-extra.smoke.js.
 - `js/projects/workspace-isolation.js` (start-up; `W5B`): Workspace isolation: a workspace's own sync target, credentials and settings (meta wsConf); window title (W5BUI: merged test hook; W5B: the pure helpers, which each w5b … ACT: `w5b-ws-sync`, `w5b-ws-settings`. Registers: `SETTINGS_SECTIONS ×2`, `Store.on`, `Store.intercept ×3`, `Store.snapshotHook`, `Hooks: snapshot:apply`, `Pipes: reminders:claim`. Settings written: `areas`. Stored: `meta wsConf`. Tests: extension-order.smoke.js*, globals.smoke.js*, redteam-client.smoke.js*, wave5-big.smoke.js, wave5-big.test.js*, wave6-data.smoke.js*.
@@ -2012,6 +2015,63 @@ device meta "workspace" (TrellisStorage.meta): the workspace open on this device
 - Shared by all workspaces: contexts, tags (and their details), saved filters, Inbox sections and every setting.
 - `OrgWs.move(kind, id, workspace)` moves a task (with subtasks), a project (with sub-projects and tasks) or an area (with
   its projects); deleting a workspace moves its records to the default one.
+
+#### Inbox mode
+
+Settings → General → **Inbox works as: a status (GTD) / a project** (Super Productivity SP-T11, Vikunja VK-P01; Todoist,
+TickTick, To Do, Things and OmniFocus Inbox rows keep passing in both modes). js/projects/inbox-mode.js (start-up: the
+setting) and js/projects/inbox-project.js (lazy, `TrellisInbox`: everything else); pure helpers in js/core/engine.js
+(`Engine.inboxId(ws)`, `Engine.inboxProject(projects, ws)`, `Engine.liveInbox(projects, ws)`), also used by the server.
+
+```
+project.inbox: true      // the system Inbox project of its workspace; id Engine.inboxId(ws): "inbox" (default workspace),
+                         // "inbox-<workspaceId>" otherwise (shared spaces: "inbox-sp<spaceId>"), the same on every device
+mode(ws) = "project"     // when the workspace has such a project, not deleted and not archived; else "status" (the default:
+                         // nothing exists, nothing changes for existing or new users)
+```
+- **Where the mode lives.** The mode is the Inbox project record itself (its existence and `status`), so it syncs like any
+  record (per-field clocks, delta sync, op log, backups) and every device converges on it; there is no separate settings key
+  that could disagree with the data. It is per workspace, and in a shared space it is the space's (the project is a space
+  record), so all members see the same Inbox; changing it needs the editor role there like any other write.
+- **Project mode.** "Unprocessed" stays `status: "inbox"`: new tasks with no project get `projectId` = the Inbox project and
+  keep status inbox, so Process inbox / Clarify (`Engine.clarifyQueue`), the sidebar and tab-bar counts, the app badge, the
+  weekly review's "Inbox zero" step, Mind Sweep and `status:inbox` work unchanged. The Inbox project can also hold processed
+  tasks (a Todoist-style list: next, waiting …); they are no longer counted. Write rules (a Store interceptor on local, import
+  and system writes; not on remote, load, sync, restore, sandbox or migrate): an open task with status inbox and no project
+  goes into the Inbox project; one that is filed in another project (new, or its project changed) becomes `next` (as Clarify
+  and the URL scheme already did); setting status inbox on a task of another project sends it back to the Inbox project.
+  The `#inbox` route opens `#project-<id>` (a `render:before` hook; the sidebar Inbox entry shows the project's name, opens it
+  and is not repeated among the projects), so sections, views, sort, colour, notes, cover, kanban and every other project
+  feature apply; its header adds Mind sweep / Paste list / Process inbox and "Inbox zero" when nothing is unprocessed; quick
+  add there makes unprocessed tasks (`routeMeta` layer: defaults `{projectId, status: "inbox"}`). It can be renamed and
+  recoloured; it can't be deleted or archived (the interceptor restores it with a toast; the server API answers 409). It is
+  never "due for review" or "stuck" (no next-action prompt).
+- **Switching** (`TrellisInbox.ask(to)` → confirmation with counts → `TrellisInbox.run(to)`; one toast with Undo). status →
+  project: the Inbox project is created (or revived, same id), Inbox sections become its sections with the same ids (tasks
+  keep `sectionId`), and every live task of the workspace with status inbox and no project moves in. project → status: every
+  live task in the Inbox project leaves it (unprocessed ones are back in the Inbox status; processed ones keep their status,
+  with no project; tasks the user moved to other projects are untouched), its sections are added to Inbox sections, and the
+  project is archived, kept with its id, sections and views for a later switch, and hidden (Projects page, archived lists;
+  its route opens the Inbox). Undo restores the project's state, the Inbox sections and each moved task that is still where
+  the switch put it.
+- **Convergence** (`TrellisInbox.reconcile`, 0.8 s after a remote, load or restore change set; idempotent, so two devices
+  write the same values): in project mode an open status-inbox task with no project (captured by an older app, a server that
+  predates this, or while the module was not loaded yet) moves into the Inbox project; in status mode a task left in a
+  retired Inbox project (a switch back made on another device while this one captured offline) leaves it. Two devices that
+  switch at the same time create the same record (same id) and move the same tasks: one project, nothing duplicated. An
+  older app sees an ordinary project called Inbox (or, in status mode, an archived one); if it deletes it, the workspace is
+  back in status mode and reconcile moves the open tasks out.
+- **Everywhere else.** Server (server/src/trellis.js `placeInInbox` in `createTask`): captures, e-mail in, IMAP, public forms,
+  MCP, CalDAV and REST creates land in the live Inbox project of the task's workspace. Client captures (quick add, capture
+  sheet, paste list, Mind Sweep, share target, URL scheme, importers, integrations) all go through `createTask` and the
+  interceptor. Filters: `#inbox` matches the Inbox list in both modes (also a renamed Inbox project: the filter's project map
+  carries `inbox`), `status:inbox` the unprocessed tasks, `project:Inbox` the project. URL scheme `list=Inbox` (or the
+  Inbox project's name or id) means the Inbox in both modes. Inbox sections (settings.inboxSections) are the status mode's
+  sections; the project's own sections take over in project mode. Sharing: moving the Inbox project into a shared space
+  makes it that space's Inbox (if it has none) and puts the personal workspace back in status mode; nothing blocks it.
+- The module loads only when an Inbox project exists or Settings → General is shown (so a switch made offline works);
+  start-up carries the setting row and one Store listener. Tests: test/inbox-mode.smoke.js (IBX-01…05), test/inbox-sync.smoke.js
+  (IBXS-01…03, two devices and the server), server/test/inbox-mode.test.js (IBXSV-01…05).
 
 #### Workspace isolation
 

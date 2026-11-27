@@ -312,7 +312,7 @@ function renderSide() { return RenderPass.outer("side", () => RenderPass.pass(()
 })); }
 function safeCount(q) { try { return all().filter(compileFilter(q).test).length; } catch (e) { return ""; } }
 function compileFilter(q) {
-  const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId }; });
+  const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId, inbox: p.inbox }; });
   const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
   if (typeof Filter === "undefined") return { test: () => true, errors: [] };
   return Filter.compile(q, { now: wallNow(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "mindwtr" });

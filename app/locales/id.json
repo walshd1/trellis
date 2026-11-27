@@ -8067,5 +8067,17 @@
   "w13e.missing": "File hilang — tidak tersedia saat sinkronisasi dipindahkan",
   "sec.brokenNotes": "Sebuah file keamanan tidak dimuat, jadi catatan ditampilkan sebagai teks biasa.",
   "sec.brokenMsgs": "Sebuah file keamanan tidak dimuat, jadi pesan dan log debug hanya mendapat penyamaran dasar.",
-  "sec.brokenFix": "Muat ulang aplikasi; jika terus terjadi, instal ulang."
+  "sec.brokenFix": "Muat ulang aplikasi; jika terus terjadi, instal ulang.",
+  "ibx.title": "Kotak Masuk",
+  "ibx.as": "Kotak Masuk berfungsi sebagai",
+  "ibx.status": "status (GTD)",
+  "ibx.project": "proyek",
+  "ibx.sub": "Sebagai proyek, Kotak Masuk punya bagian, tampilan, warna, dan bisa dibagikan. Tugas baru tanpa proyek masuk ke sana dan tetap belum diproses sampai Anda memperjelasnya.",
+  "ibx.keep": "Proyek Kotak Masuk tidak bisa dihapus atau diarsipkan. Jadikan Kotak Masuk status lagi di Pengaturan → Umum.",
+  "ibx.toProject": "Jadikan Kotak Masuk sebuah proyek?",
+  "ibx.toProjectSub": "Tugas belum diproses yang pindah ke proyek bernama Kotak Masuk: {n}. Tugas tetap belum diproses, jadi Proses kotak masuk, lencana, dan tinjauan tetap menemukannya. Bagian Kotak Masuk menjadi bagian proyek itu.",
+  "ibx.toStatus": "Jadikan Kotak Masuk status lagi?",
+  "ibx.toStatusSub": "Tugas yang keluar dari proyek Kotak Masuk: {n}. Yang belum diproses ({m}) kembali ke Kotak Masuk; yang sudah diproses ({k}) mempertahankan statusnya, tanpa proyek. Bagiannya menjadi bagian Kotak Masuk.",
+  "ibx.go": "Ganti",
+  "ibx.done": "Kotak Masuk diganti. Tugas dipindahkan: {n}."
 }

@@ -262,7 +262,7 @@ BODY.history = () => {
     const ts = all().filter(t => t.status === "archived").sort((a, b) => (b.archivedAt || 0) - (a.archivedAt || 0)).slice(0, 300);
     h += ts.length ? listHTML(ts, t => ({ showStatus: false, extra: t.cancelled ? "Cancelled" : t.skipped ? I7s("Skipped") : "", actions: `<button class="btn sm" data-act="hist-restore" data-id="${t.id}">${esc(I7s("Restore to Inbox"))}</button><button class="btn sm" data-act="hist-trash" data-id="${t.id}">${ic("trash")}</button>` })) : emptyHTML("archive", "No archived items", "Done tasks move here automatically after a while, and cancelled tasks go here too.");
   } else {
-    const ps = Object.values(S.projects).filter(p => !p.deletedAt && p.status === "archived");
+    const ps = Object.values(S.projects).filter(p => !p.deletedAt && !p.inbox && p.status === "archived");
     h += ps.length ? `<div class="list">${ps.map(p => `<div class="row" data-act="nav" data-route="project-${p.id}"><span class="dot" style="background:${esc(safeColor(p.color, "var(--muted)"))};margin-top:5px"></span><div class="row-main"><div class="row-title">${esc(p.name)}</div><div class="row-meta"><span>${esc(p.cancelled ? I7s("Cancelled") : p.completedAt ? I7("completedAgo", "Completed {ago}", { ago: fmtAgo(p.completedAt) }) : I7s("Archived"))}</span></div></div><button class="btn sm" data-act="proj-reactivate" data-id="${p.id}">${esc(I7s("Reactivate"))}</button>${typeof ACT["hist-ptrash"] === "function" ? `<button class="btn sm" data-act="hist-ptrash" data-id="${p.id}" aria-label="Move ${esc(p.name)} to Trash" title="Move to Trash">${ic("trash")}</button>` : ""}</div>`).join("")}</div>` : emptyHTML("folder", "No completed projects", "Projects you complete, cancel or archive show here.");
   }
   return h;

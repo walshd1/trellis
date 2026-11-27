@@ -60,7 +60,7 @@
 
   /* ---------- filters ---------- */
   function fOpts(includeNulls) {
-    const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId }; });
+    const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId, inbox: p.inbox }; });
     const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
     return { now: new Date(), projects, areas, includeNulls: !!includeNulls, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "mindwtr" };
   }
@@ -179,7 +179,7 @@
   ROUTES.push(route => route === "projects" ? { kind: "projects", title: PT("projects.title", "Projects"), sub: PT("projects.sub", "Every project by area, with its progress and next action."), noQuickAdd: true,
     get actions() { return `<button class="btn" data-act="new-area">${ic("area")}${esc(PT("projects.newArea", "New area"))}</button><button class="btn primary" data-act="new-project">${ic("plus")}${esc(PT("projects.newProject", "New project"))}</button>`; } } : null);
   BODY.projects = () => {
-    const f = pjl(); const live = Object.values(S.projects).filter(p => !p.deletedAt);
+    const f = pjl(); const live = Object.values(S.projects).filter(p => !p.deletedAt && !(p.inbox && p.status === "archived")); // a status-mode Inbox project stays hidden
     const counts = {}; PJL_STATUSES.forEach(([k]) => { counts[k] = live.filter(p => pjlStatus(p) === k).length; });
     const tags = [...new Set(live.flatMap(projTags))].sort();
     if (f.tag && !tags.includes(f.tag)) f.tag = "";

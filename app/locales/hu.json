@@ -8067,5 +8067,17 @@
   "w13e.missing": "A fájl hiányzik — nem volt elérhető a szinkronizálás áthelyezésekor",
   "sec.brokenNotes": "Egy biztonsági fájl nem töltődött be, ezért a jegyzetek egyszerű szövegként jelennek meg.",
   "sec.brokenMsgs": "Egy biztonsági fájl nem töltődött be, ezért az üzenetek és a hibakeresési napló csak alapszintű kitakarást kapnak.",
-  "sec.brokenFix": "Töltsd újra az alkalmazást; ha ismét előfordul, telepítsd újra."
+  "sec.brokenFix": "Töltsd újra az alkalmazást; ha ismét előfordul, telepítsd újra.",
+  "ibx.title": "Beérkezett",
+  "ibx.as": "A Beérkezett így működik:",
+  "ibx.status": "állapot (GTD)",
+  "ibx.project": "projekt",
+  "ibx.sub": "Projektként a Beérkezett szakaszokat, nézeteket, színt kap és megosztható. A projekt nélküli új feladatok oda kerülnek, és feldolgozatlanok maradnak, amíg nem tisztázod őket.",
+  "ibx.keep": "A Beérkezett projekt nem törölhető és nem archiválható. Állítsd vissza a Beérkezettet állapotra a Beállítások → Általános alatt.",
+  "ibx.toProject": "Projekt legyen a Beérkezett?",
+  "ibx.toProjectSub": "A Beérkezett nevű projektbe kerülő feldolgozatlan feladatok: {n}. Feldolgozatlanok maradnak, így a Beérkezett feldolgozása, a jelvény és az áttekintés továbbra is megtalálja őket. A Beérkezett szakaszai a projekt szakaszai lesznek.",
+  "ibx.toStatus": "Újra állapot legyen a Beérkezett?",
+  "ibx.toStatusSub": "A Beérkezett projektet elhagyó feladatok: {n}. A feldolgozatlanok ({m}) visszakerülnek a Beérkezettbe; a feldolgozottak ({k}) megtartják állapotukat, projekt nélkül. A szakaszai a Beérkezett szakaszai lesznek.",
+  "ibx.go": "Váltás",
+  "ibx.done": "Beérkezett átváltva. Áthelyezett feladatok: {n}."
 }

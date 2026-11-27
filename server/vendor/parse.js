@@ -2185,7 +2185,7 @@ const { QuickAdd, Filter } = (() => {
       Object.keys(F.projects).forEach(id => { if (test(F.projects[id].name)) projectIds(F, id).forEach(x => ids.add(x)); });
       return t => ids.has(t.projectId);
     }
-    if (a === "#inbox" && !Object.keys(F.projects).some(id => norm(F.projects[id].name) === "inbox")) return t => !t.projectId && t.status === "inbox";
+    if (a === "#inbox" && !Object.keys(F.projects).some(id => norm(F.projects[id].name) === "inbox")) return t => (!t.projectId && t.status === "inbox") || !!(F.projects[t.projectId] || {}).inbox; // a renamed Inbox project too
     if (a[0] === "/" && a.length > 1) {
       const v = a.slice(1).trim();
       if (v === "*") return t => !!(t.sectionId && F.sections[t.sectionId] != null);

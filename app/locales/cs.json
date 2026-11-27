@@ -8067,5 +8067,17 @@
   "w13e.missing": "Soubor chybí — nebyl k dispozici při přesunu synchronizace",
   "sec.brokenNotes": "Nenačetl se bezpečnostní soubor, proto se poznámky zobrazují jako prostý text.",
   "sec.brokenMsgs": "Nenačetl se bezpečnostní soubor, proto zprávy a ladicí protokol mají jen základní skrytí údajů.",
-  "sec.brokenFix": "Načtěte aplikaci znovu; pokud se to opakuje, přeinstalujte ji."
+  "sec.brokenFix": "Načtěte aplikaci znovu; pokud se to opakuje, přeinstalujte ji.",
+  "ibx.title": "Doručené",
+  "ibx.as": "Doručené fungují jako",
+  "ibx.status": "stav (GTD)",
+  "ibx.project": "projekt",
+  "ibx.sub": "Jako projekt mají Doručené sekce, zobrazení, barvu a lze je sdílet. Nové úkoly bez projektu jdou tam a zůstávají nezpracované, dokud je nevyjasníte.",
+  "ibx.keep": "Projekt Doručené nelze smazat ani archivovat. Udělejte z Doručených znovu stav v Nastavení → Obecné.",
+  "ibx.toProject": "Udělat z Doručených projekt?",
+  "ibx.toProjectSub": "Nezpracované úkoly přesouvané do projektu Doručené: {n}. Zůstávají nezpracované, takže Zpracovat doručené, odznak a revize je stále najdou. Sekce Doručených se stanou jeho sekcemi.",
+  "ibx.toStatus": "Udělat z Doručených znovu stav?",
+  "ibx.toStatusSub": "Úkoly opouštějící projekt Doručené: {n}. Nezpracované ({m}) se vrátí do Doručených; zpracované ({k}) si ponechají stav, bez projektu. Jeho sekce se stanou sekcemi Doručených.",
+  "ibx.go": "Přepnout",
+  "ibx.done": "Doručené přepnuty. Přesunuté úkoly: {n}."
 }

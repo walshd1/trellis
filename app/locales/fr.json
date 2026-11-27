@@ -8067,5 +8067,17 @@
   "w13e.missing": "Fichier manquant — il n'était pas disponible lors du déplacement de la synchronisation",
   "sec.brokenNotes": "Un fichier de sécurité ne s’est pas chargé : les notes s’affichent donc en texte brut.",
   "sec.brokenMsgs": "Un fichier de sécurité ne s’est pas chargé : les messages et le journal de débogage ne sont donc masqués que de façon basique.",
-  "sec.brokenFix": "Rechargez l’app ; si cela se reproduit, réinstallez-la."
+  "sec.brokenFix": "Rechargez l’app ; si cela se reproduit, réinstallez-la.",
+  "ibx.title": "Boîte de réception",
+  "ibx.as": "La boîte de réception fonctionne comme",
+  "ibx.status": "un statut (GTD)",
+  "ibx.project": "un projet",
+  "ibx.sub": "En tant que projet, la boîte de réception a des sections, des vues, une couleur et peut être partagée. Les nouvelles tâches sans projet y arrivent et restent à traiter jusqu'à ce que vous les clarifiiez.",
+  "ibx.keep": "Le projet Boîte de réception ne peut pas être supprimé ni archivé. Refaites de la boîte de réception un statut dans Réglages → Général.",
+  "ibx.toProject": "Faire de la boîte de réception un projet ?",
+  "ibx.toProjectSub": "Tâches à traiter déplacées dans un projet nommé Boîte de réception : {n}. Elles restent à traiter : Traiter la boîte, le badge et la revue les trouvent toujours. Les sections de la boîte deviennent ses sections.",
+  "ibx.toStatus": "Refaire de la boîte de réception un statut ?",
+  "ibx.toStatusSub": "Tâches qui quittent le projet Boîte de réception : {n}. Celles à traiter ({m}) reviennent dans la boîte ; celles traitées ({k}) gardent leur statut, sans projet. Ses sections deviennent des sections de la boîte.",
+  "ibx.go": "Changer",
+  "ibx.done": "Boîte de réception changée. Tâches déplacées : {n}."
 }

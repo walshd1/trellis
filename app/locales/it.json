@@ -8067,5 +8067,17 @@
   "w13e.missing": "File mancante — non era disponibile quando la sincronizzazione è stata spostata",
   "sec.brokenNotes": "Un file di sicurezza non è stato caricato, quindi le note appaiono come testo semplice.",
   "sec.brokenMsgs": "Un file di sicurezza non è stato caricato, quindi i messaggi e il registro di debug hanno solo un oscuramento di base.",
-  "sec.brokenFix": "Ricarica l’app; se succede ancora, reinstallala."
+  "sec.brokenFix": "Ricarica l’app; se succede ancora, reinstallala.",
+  "ibx.title": "In arrivo",
+  "ibx.as": "La posta in arrivo funziona come",
+  "ibx.status": "uno stato (GTD)",
+  "ibx.project": "un progetto",
+  "ibx.sub": "Come progetto, In arrivo ha sezioni, viste, un colore e si può condividere. Le nuove attività senza progetto finiscono lì e restano da elaborare finché non le chiarisci.",
+  "ibx.keep": "Il progetto In arrivo non può essere eliminato né archiviato. Rendi di nuovo In arrivo uno stato in Impostazioni → Generali.",
+  "ibx.toProject": "Rendere In arrivo un progetto?",
+  "ibx.toProjectSub": "Attività da elaborare che passano in un progetto chiamato In arrivo: {n}. Restano da elaborare, quindi Elabora In arrivo, il badge e la revisione le trovano ancora. Le sezioni di In arrivo diventano le sue sezioni.",
+  "ibx.toStatus": "Rendere di nuovo In arrivo uno stato?",
+  "ibx.toStatusSub": "Attività che lasciano il progetto In arrivo: {n}. Quelle da elaborare ({m}) tornano in In arrivo; quelle elaborate ({k}) mantengono lo stato, senza progetto. Le sue sezioni diventano sezioni di In arrivo.",
+  "ibx.go": "Cambia",
+  "ibx.done": "In arrivo cambiato. Attività spostate: {n}."
 }
