@@ -329,7 +329,7 @@ const W12N = (() => {
 
   return W;
 })();
-/* Slip-box extras, start-up part (prefix zkx): registrations only; the work loads on first use. CONTRACT.md "Slip-box extras". Tests: test/zk-more.smoke.js. */
+/* Slip-box extras (prefix zkx), start-up registrations: CONTRACT.md "Slip-box extras". */
 const ZKX = (() => {
   if (!globalThis.document || !globalThis.ZK || !ZK.tabs) return null;
   const X = { M: null, test: {} };
@@ -343,10 +343,11 @@ const ZKX = (() => {
     if (!css++ && (S.settings.customCss || {}).on !== false && ((S.settings.customCss || {}).items || []).length) load(); // CSS snippets (row 124)
     if (m && (m.kind === "afp-page" || m.kind === "edg-page") && ZK.on()) load().then(M => M.after(m));
   });
-  ZK.setExtra.push(c => (X.M ? X.M.setHTML(c) : (again(), "")));
-  SETTINGS_SECTIONS.push({ id: "zkx-css", title: () => LX("zkx.cssTitle", "CSS snippets"), html: () => (X.M ? X.M.cssHTML() : (again(), "")) });
+  const fill = (id, f) => { load().then(M => { const el = document.getElementById(id); if (el) el.outerHTML = M[f](ZK.cfg()); }, () => {}); return `<div id="${id}"></div>`; }; // no re-render
+  ZK.setExtra.push(c => (X.M ? X.M.setHTML(c) : fill("zkx-setph", "setHTML")));
+  SETTINGS_SECTIONS.push({ id: "zkx-css", title: () => LX("zkx.cssTitle", "CSS snippets"), html: () => (X.M ? X.M.cssHTML() : fill("zkx-cssph", "cssHTML")) });
   SETTINGS_CATEGORY_OF["zkx-css"] = "appearance";
-  document.addEventListener("DOMContentLoaded", () => { const R = Edgeless._; // whiteboard: slip-box notes as cards (row 126); edgeless loads after this file
+  document.addEventListener("DOMContentLoaded", () => { const R = Edgeless._; // whiteboard cards (row 126); edgeless loads later
     R.hooks.topbar.push(() => (ZK.on() && !R.ro() ? R.btn("zkx-board", "zkbox", LX("zkx.board", "Add slip-box notes"), {}) : ""));
     Layers.add("edg:embed.html", (args, inner) => (X.M ? X.M.card(args[0], inner(args)) : inner(args)));
   }, { once: true });
