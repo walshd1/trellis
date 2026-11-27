@@ -72,7 +72,7 @@ const W10A = (() => {
     const idx = A.st.msgs.map((x, i) => (x.role === "assistant" ? i : -1)).filter(i => i >= 0);
     $all(".afa-chat-log .afa-msg.assistant:not(.muted)").forEach((el, k) => { const i = idx[k]; if (i == null || el.querySelector(".w10a-acts")) return; el.insertAdjacentHTML("beforeend", A.st.busy ? "" : actsHTML(i, i === A.st.msgs.length - 1)); });
   });
-  ACT["form:afa-chat"] = f => { const q = f.q.value; f.q.value = ""; send(q); };
+  ACT["form:afa-chat"] = f => { const q = f.q.value; f.q.value = ""; send(q); }; actLayers("form:afa-chat"); // js/ai/ai-hooks.js: "Make changes" mode
   ACT["afa-chat-clear"] = () => newChat();
   ACT["w10a-chat-new"] = () => newChat();
   ACT["w10a-chat-open"] = (el, e, c) => openChat(c.v);

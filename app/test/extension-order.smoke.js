@@ -1922,6 +1922,7 @@ const sideSig = p => p.ev(() => {
       localStorage.setItem("trellis-afa-ai-v1", JSON.stringify({ enabled: true, provider: "openai" })); out.push("status openai " + st());
       localStorage.removeItem("trellis-afa-ai-v1");
       out.push(await xoK.atr("askJSON", () => AFA.askJSON("x")));
+      // the chat page carries the "Make changes" switch (js/ai/ai-hooks.js, AI builder)
       go("ai-chat"); const m = routeMeta("ai-chat"); out.push("chat " + (m && BODY["afa-chat"] ? xoK.sig(BODY["afa-chat"](m)) : "none"));
       // Ramble's add: the picked items become tasks; with Keep the recording they get it attached
       const RB = W9A.test.RB; RB.items = [{ title: "Call mum" }, { title: "Buy bread", due: "2026-11-20" }]; RB.state = "review";
@@ -1929,7 +1930,7 @@ const sideSig = p => p.ev(() => {
       out.push(xoK.tr("ramble add", () => { const r = ACT["w9a-rb-add"](); return Array.isArray(r) ? r.map(t => t.title) : r; }) + " | " + Object.values(S.tasks).filter(t => /Call mum|Buy bread/.test(t.title)).map(t => t.title + ":" + (t.due || "")).join(","));
       document.getElementById("xoRb").remove();
       return out.map(xoN);
-    }), ["status {\"ok\":false,\"kind\":null,\"label\":\"AI unavailable\",\"why\":\"Add an Anthropic or OpenAI-compatible endpoint and your key in Settings → AI.\"}","status gemini {\"ok\":true,\"kind\":\"web\",\"label\":\"Your own AI provider: Gemini · gemini-2.5-flash\",\"images\":false,\"stt\":true}","status openai {\"ok\":true,\"kind\":\"web\",\"label\":\"Your own AI provider: OpenAI-compatible · ?\",\"images\":false,\"stt\":true}","askJSON => threw Add an Anthropic or OpenAI-compatible endpoint and your key in Settings → AI. ; ops  ; toasts  ; hash #inbox ; modal -","chat div.w10a-chatwrap #9aaf2281","ramble add => [\"Call mum\",\"Buy bread\"] ; ops tasks:Call mum,tasks:Buy bread ; toasts Added 2 tasks to the Inbox ; hash #ai-chat ; modal - | Call mum:,Buy bread:2026-11-20"], "AI status, chat page, Ramble");
+    }), ["status {\"ok\":false,\"kind\":null,\"label\":\"AI unavailable\",\"why\":\"Add an Anthropic or OpenAI-compatible endpoint and your key in Settings → AI.\"}","status gemini {\"ok\":true,\"kind\":\"web\",\"label\":\"Your own AI provider: Gemini · gemini-2.5-flash\",\"images\":false,\"stt\":true}","status openai {\"ok\":true,\"kind\":\"web\",\"label\":\"Your own AI provider: OpenAI-compatible · ?\",\"images\":false,\"stt\":true}","askJSON => threw Add an Anthropic or OpenAI-compatible endpoint and your key in Settings → AI. ; ops  ; toasts  ; hash #inbox ; modal -","chat div.w10a-chatwrap #8f6b7b51","ramble add => [\"Call mum\",\"Buy bread\"] ; ops tasks:Call mum,tasks:Buy bread ; toasts Added 2 tasks to the Inbox ; hash #ai-chat ; modal - | Call mum:,Buy bread:2026-11-20"], "AI status, chat page, Ramble");
     // the whiteboard
     const id = await p.ev(() => { const pg = AFP.create({ title: "Board" }); go("page-" + pg.id); return pg.id; }); await p.wait(300);
     await p.click(`#viewBody [data-act="edg-mode"][data-v="edgeless"]`).catch(() => {}); await p.waitForSelector("#viewBody .edg", { timeout: 10000 }).catch(() => {});

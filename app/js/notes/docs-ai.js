@@ -16,7 +16,7 @@
 const DocsAI = (() => {
   if (!globalThis.document) return {};
   const { IT, esc, $1, $all } = DX;
-  const W = { test: {}, prompts: [] };
+  const W = { test: {}, prompts: [], ctxMore: [] }; // ctxMore: [{id, opts(pid, chat) → html, pick(v, add, pid)}] (js/ai/ai-context.js)
   const A = () => window.AFA || null;
   const safe = md => { let h = ""; try { h = notesMarkdownHTML(String(md || "")); } catch (e) { h = esc(md); } try { return TrellisSafe.aiHTML(h); } catch (e) { return h; } };
   const ready = () => { const a = A(); return !!(a && a.status && a.status().ok); };
@@ -154,10 +154,11 @@ const DocsAI = (() => {
   const chatOf = pid => (CH[pid] = CH[pid] || { msgs: [], ctx: [{ kind: "page", id: pid, label: IT("ai.thisPage", "This page") }], busy: false });
   function context(pid) {
     const c = chatOf(pid); let out = [], left = 24000;
-    const add = (h, t) => { const s = `### ${h}\n${t}`.slice(0, Math.min(8000, left)); if (s.length > 20) { out.push(s); left -= s.length; } };
+    const add = (h, t, mx) => { const s = `### ${h}\n${t}`.slice(0, Math.min(mx || 8000, left)); if (s.length > 20) { out.push(s); left -= s.length; } };
     c.ctx.forEach(x => {
       if (x.kind === "page") { const p = DX.page(x.id); if (p) add(IT("ai.ctxPage", "Page: {title}", { title: DX.titleOf(p) }), pageText(p)); }
       else if (x.kind === "tag") { const ts = all().filter(t => (t.tags || []).includes(x.id)).slice(0, 60); add(IT("ai.ctxTag", "Tasks tagged {tag}", { tag: x.id }), ts.map(t => `- ${t.title}${t.notes ? ": " + String(t.notes).slice(0, 200).replace(/\n/g, " ") : ""}`).join("\n")); }
+      else if (x.text != null) add(x.label, x.text, x.max);
       else if (x.kind === "coll") { try { DXO.members(x.id).slice(0, 30).forEach(m => { if (m.kind === "page") add(IT("ai.ctxPage", "Page: {title}", { title: DX.titleOf(m.rec) }), pageText(m.rec)); else if (m.kind === "task") add(IT("ai.ctxTask", "Task: {title}", { title: m.rec.title }), String(m.rec.notes || "")); }); } catch (e) { /* no collections */ } }
     });
     return out.join("\n\n");
@@ -180,7 +181,7 @@ const DocsAI = (() => {
     const tagOpt = allTags().filter(t => !c.ctx.some(x => x.kind === "tag" && x.id === t)).map(t => `<option value="tag:${esc(t)}">#${esc(t)}</option>`).join("");
     let collOpt = ""; try { collOpt = DXO.collections().filter(k => !c.ctx.some(x => x.kind === "coll" && x.id === k.id)).map(k => `<option value="coll:${esc(k.id)}">${esc(k.title || IT("ai.coll", "Collection"))}</option>`).join(""); } catch (e) { collOpt = ""; }
     return `<div class="dxc-top"><b>${esc(IT("ai.chat", "Ask AI about this page"))}</b><button type="button" class="icon-btn" data-act="dxa-close" aria-label="${esc(IT("close", "Close"))}" style="margin-left:auto">${ic("x")}</button></div>`
-      + `<div class="dxa-ctx"><span class="muted afp-small">${esc(IT("ai.context", "Context:"))}</span>${chips}<select class="ctl sm dxa-add" aria-label="${esc(IT("ai.addCtx", "Add context"))}"><option value="">${esc(IT("ai.addCtx", "Add context"))}</option>${pagesOpt ? `<optgroup label="${esc(IT("ai.pages", "Pages"))}">${pagesOpt}</optgroup>` : ""}${tagOpt ? `<optgroup label="${esc(IT("ai.tags", "Tags"))}">${tagOpt}</optgroup>` : ""}${collOpt ? `<optgroup label="${esc(IT("ai.colls", "Collections"))}">${collOpt}</optgroup>` : ""}</select></div>`
+      + `<div class="dxa-ctx"><span class="muted afp-small">${esc(IT("ai.context", "Context:"))}</span>${chips}<select class="ctl sm dxa-add" aria-label="${esc(IT("ai.addCtx", "Add context"))}"><option value="">${esc(IT("ai.addCtx", "Add context"))}</option>${pagesOpt ? `<optgroup label="${esc(IT("ai.pages", "Pages"))}">${pagesOpt}</optgroup>` : ""}${tagOpt ? `<optgroup label="${esc(IT("ai.tags", "Tags"))}">${tagOpt}</optgroup>` : ""}${collOpt ? `<optgroup label="${esc(IT("ai.colls", "Collections"))}">${collOpt}</optgroup>` : ""}${W.ctxMore.map(m => m.opts(pid, c)).join("")}</select></div>`
       + (ready() ? "" : unavailable())
       + `<div class="dxa-msgs">${c.msgs.map((m, i) => `<div class="dxa-m ${m.role}">${m.role === "user" ? esc(m.content) : `<div class="md-notes">${safe(m.content)}</div>${m.err ? "" : `<div class="dxa-acts"><button type="button" class="btn sm" data-act="dxa-m-ins" data-v="${i}">${esc(IT("ai.toPage", "Insert into page"))}</button><button type="button" class="btn sm" data-act="dxa-m-copy" data-v="${i}">${esc(IT("ai.copy", "Copy"))}</button></div>`}`}</div>`).join("")}${c.busy ? `<p class="muted" role="status">${esc(IT("ai.thinking", "Thinking…"))}</p>` : ""}</div>`
       + `<form class="dxa-form" data-form="dxa-ask"><textarea class="ctl" name="q" rows="2" placeholder="${esc(IT("ai.askPh", "Ask about this page… (Ctrl+Enter)"))}" aria-label="${esc(IT("ai.ask", "Question"))}"></textarea><button class="btn sm primary" ${c.busy ? "disabled" : ""}>${esc(IT("ai.send", "Ask"))}</button></form>`;
@@ -207,7 +208,7 @@ const DocsAI = (() => {
   ACT["form:dxa-ask"] = f => { const q = f.q.value; f.q.value = ""; send(DX.pageIdNow(), q); };
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("#dxa-panel [data-act]"); if (!t || !ACT[t.dataset.act]) return; e.preventDefault(); e.stopPropagation(); ACT[t.dataset.act](t, e, { v: t.dataset.v }); }, true);
   document.addEventListener("submit", e => { const f = e.target.closest && e.target.closest("#dxa-panel form[data-form]"); if (!f) return; e.preventDefault(); e.stopPropagation(); ACT["form:" + f.dataset.form](f, e); }, true);
-  document.addEventListener("change", e => { const s = e.target.closest && e.target.closest("#dxa-panel .dxa-add"); if (!s || !s.value) return; const [k, ...rest] = s.value.split(":"); const id = rest.join(":"); const ch = chatOf(DX.pageIdNow()); const label = k === "page" ? DX.titleOf(DX.page(id)) : k === "tag" ? id : (() => { try { return (DXO.collections().find(x => x.id === id) || {}).title || id; } catch (x) { return id; } })(); ch.ctx.push({ kind: k === "coll" ? "coll" : k, id, label }); draw(); }, true);
+  document.addEventListener("change", e => { const s = e.target.closest && e.target.closest("#dxa-panel .dxa-add"); if (!s || !s.value) return; const [k, ...rest] = s.value.split(":"); const id = rest.join(":"); const ch = chatOf(DX.pageIdNow()); if (k === "x") { const pid = DX.pageIdNow(), m = W.ctxMore.find(m => id.startsWith(m.id + ":")); s.value = ""; if (m) m.pick(id.slice(m.id.length + 1), x => { chatOf(pid).ctx.push(x); draw(); }, pid); return; } const label = k === "page" ? DX.titleOf(DX.page(id)) : k === "tag" ? id : (() => { try { return (DXO.collections().find(x => x.id === id) || {}).title || id; } catch (x) { return id; } })(); ch.ctx.push({ kind: k === "coll" ? "coll" : k, id, label }); draw(); }, true);
   document.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.target.closest && e.target.closest("#dxa-panel form")) { e.preventDefault(); e.target.closest("form").requestSubmit(); } }, true);
 
   addStyle(`

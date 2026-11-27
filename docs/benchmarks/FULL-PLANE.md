@@ -342,6 +342,8 @@ Sizes: S ≤ 1 day, M ≤ 1 week, L > 1 week. The specs describe behaviour only,
 | P3 | Required properties on quick add (28) | S | Quick add of a type with required properties opens a small inline prompt for the missing fields (Enter to skip, which keeps the flag). The item panel shows required fields first, with a red marker until they are filled. |
 | P3 | Importer details (114, 115) | S | Linear: import Estimate into the project's point estimates. Jira: import comments (author name and date in the text) and attachment links. |
 
+- **Built since round 3 — row 128 (AI that creates or changes work items):** AI chat → "Make changes (review first)": the model's answer is a list of proposed changes (new tasks, projects and pages; changed tasks, projects and pages; completed tasks), each a checkbox. Nothing is written until Apply; Undo (on the list and in the toast) removes what was created and puts changed fields back. Ids are checked against the open workspace; unknown ones are left out and counted. `js/ai/ai-build.js`; AIB-01, AIB-02, AIB-07 (`app/test/ai-build.smoke.js`).
+
 ## Sources (Source column keys)
 
 | Key | Basis |

@@ -264,6 +264,7 @@ Sizes: S ≤ 1 day, M ≤ 1 week, L > 1 week. Each spec describes the reference 
 - **124 Shortcut mapping import / export:** Settings → Keyboard → "Shortcut map file": export the custom keys and preset as JSON; import
   checks every entry (unknown actions and bad keys listed) and shows clashes and browser-reserved keys before applying. IOP-09.
 - **126 Custom CSS:** not built in this theme: it is the shared "Custom CSS" setting of the Zettelkasten writing-tools work.
+- **Built since round 3 — row 127 (AI builds a starter space):** Library → Types → "Starter space (AI)" (also in Ctrl+K): a short description → a preview of properties, object types (with their properties), sample objects with values, projects with tasks and pages; Create makes the ticked ones in the open workspace under a home page, and Undo removes them all. `js/ai/ai-build.js`; AIB-03.
 
 ## Observations
 

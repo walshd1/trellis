@@ -148,8 +148,10 @@ const AFA = (() => {
   }
   const SYS = "You are the writing assistant inside Trellis, a task manager. Reply with only the requested output in Markdown, with no preamble and no closing remarks.";
   /** Text from the active model. input: a prompt string or [{role, content}] ending on a user turn. */
+  /* no call in the sandbox or while locked; secrets redacted (js/security/redaction.js) */
+  const gate = x => { if (Sandbox.active || isLocked()) throw err("off", LX("aib.off")); const r = W.W11X && W.W11X.redact; return !r ? x : typeof x === "string" ? r(x) : Array.isArray(x) ? x.map(m => (m && typeof m.content === "string" ? Object.assign({}, m, { content: r(m.content) }) : m)) : x; };
   async function ask(input, o = {}) {
-    T.prompts.push(input);
+    input = gate(input); T.prompts.push(input);
     const st = status(); if (!st.ok) throw err("unavailable", st.why);
     const sys = o.system || SYS;
     const flat = () => Array.isArray(input) ? input.map(m => (m.role === "assistant" ? "Assistant: " : "User: ") + m.content).join("\n\n") : String(input);
@@ -165,7 +167,7 @@ const AFA = (() => {
     return webText(input, { system: sys });
   }
   async function askJSON(prompt, o = {}) {
-    T.prompts.push(prompt);
+    prompt = gate(prompt); T.prompts.push(prompt);
     const st = status(); if (!st.ok) throw err("unavailable", st.why);
     if (st.kind === "host") return hostSample().json(prompt, { modelTier: o.tier || "default" });
     if (st.kind === "app") return appAdapter().json(prompt);

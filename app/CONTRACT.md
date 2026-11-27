@@ -739,6 +739,7 @@ sanitiser never lets the raw value through). app/test/hooks-pipes.test.js pins t
   | `ACT["tc-mode"]`, `["tc-day"]` | js/calendar/calendar.js | js/views/view-options.js (the hash follows: `calSyncHash`), js/calendar/bookmark-hash.js (a fresh calendar bookmark stops being restored; only when the page opened on one) |
   | `ACT["tc-nav"]` | js/calendar/calendar.js | js/views/view-options.js, js/tasks/todoist-ticktick-extras.js (year mode moves by a year), js/calendar/bookmark-hash.js |
   | `ACT["tt-yday"]` | js/tasks/todoist-ticktick-extras.js | js/calendar/bookmark-hash.js |
+  | `ACT["form:afa-chat"]` | js/ai/chat.js (replaces js/ai/ai-writer.js's) | js/ai/ai-hooks.js (with "Make changes" on, the question goes to `AIB.send` instead) |
   | `ACT.nav` | js/core/main.js | js/calendar/bookmark-hash.js |
   | `ACT["up-days"]` | js/core/main.js | js/tasks/cross-tool-extras.js (drops the custom range; added after every script, as before) |
   | `BODY.calendar` | js/calendar/calendar.js | js/tasks/todoist-ticktick-extras.js (the year mode) |
@@ -3576,13 +3577,17 @@ Every model call and speech feature: the AI writer and provider order (`AFA`), t
 
 - `js/ai/speech-and-suggestions.js` (start-up): Dictation and AI suggestions in quick add (DICT) ACT: `px-dict`, `px-dict-smart`, `px-sugg`. Settings written: `dictSmart (not in SYNC_KEYS)`.
 - `js/ai/dictation.js` (start-up): Voice dictation through the Web Speech API outside claude.ai (w5u) Registers: `AFTER`. Tests: wave5-ui.smoke.js.
-- `js/ai/ai-writer.js` (start-up; `AFA`): AppFlowy parity, package D. ACT: `afa-settings`, `afa-tone`, `afa-lang`, `afa-run`, `form:afa-ask`, `afa-retry`, `afa-discard`, `afa-copy`, `afa-insert`, `afa-replace`, `afa-items-apply`, `afa-img-insert`, `afa-open`, `afa-page-open`, `w9a-tr-lang`, `form:afa-chat`, `afa-chat-clear`, `afa-chat-all`, `afa-chat-src`, `afa-ov`, `afa-ov-x`, `afa-dict`, `afa-stt`, `afa-meet`, `afa-cfg`, `w9a-extra`, `w9a-models`, `afa-key`, `afa-key-clear`, `afa-test`, `afa-cc`, `afa-cc-reset`, `afa-font`, `afa-font-name`, `afa-scale`, `afa-theme-export`, `afa-theme-import`, `afa-theme-clear`, `afa-men`, `afa-mention`. Registers: `ROUTES ×2`, `AFTER`, `NAV_EXTRA ×2`, `DRAWER_SECTIONS`, `SETTINGS_SECTIONS ×3`, `DRAWER_AFTER`, `DICTATION_TARGETS`, `BODY ×2`, `Layers: body:search`, `Layer points: body:afa-chat, afa:status, afa:askJSON`. Stored: `IndexedDB trellis-afa`, `layout accent`, `layout afaChatSrc`, `layout afaFont`, `layout afaFontName`, `layout afaScale`, `layout afaTheme`, `layout listTint`, `trellis-afa-ai-key-v1`, `trellis-afa-ai-v1`. Strings: `afa.*`, `settings.*`, `w13a.*`, `w9a.*`. Routes: `string`, `ai-chat`, `mentions`. Tests: appflowy-ai.smoke.js, appflowy-db.smoke.js, docs-ai.smoke.js, extension-order.smoke.js*, globals.smoke.js*, redteam-client.smoke.js*, w13-tasks.smoke.js*, wave10-ai.smoke.js, wave11-sec.smoke.js*, wave9-ai.smoke.js.
+- `js/ai/ai-writer.js` (start-up; `AFA`): AppFlowy parity, package D. ACT: `afa-settings`, `afa-tone`, `afa-lang`, `afa-run`, `form:afa-ask`, `afa-retry`, `afa-discard`, `afa-copy`, `afa-insert`, `afa-replace`, `afa-items-apply`, `afa-img-insert`, `afa-open`, `afa-page-open`, `w9a-tr-lang`, `form:afa-chat`, `afa-chat-clear`, `afa-chat-all`, `afa-chat-src`, `afa-ov`, `afa-ov-x`, `afa-dict`, `afa-stt`, `afa-meet`, `afa-cfg`, `w9a-extra`, `w9a-models`, `afa-key`, `afa-key-clear`, `afa-test`, `afa-cc`, `afa-cc-reset`, `afa-font`, `afa-font-name`, `afa-scale`, `afa-theme-export`, `afa-theme-import`, `afa-theme-clear`, `afa-men`, `afa-mention`. Registers: `ROUTES ×2`, `AFTER`, `NAV_EXTRA ×2`, `DRAWER_SECTIONS`, `SETTINGS_SECTIONS ×3`, `DRAWER_AFTER`, `DICTATION_TARGETS`, `BODY ×2`, `Layers: body:search`, `Layer points: body:afa-chat, afa:status, afa:askJSON`. Stored: `IndexedDB trellis-afa`, `layout accent`, `layout afaChatSrc`, `layout afaFont`, `layout afaFontName`, `layout afaScale`, `layout afaTheme`, `layout listTint`, `trellis-afa-ai-key-v1`, `trellis-afa-ai-v1`. Strings: `afa.*`, `aib.*`, `settings.*`, `w13a.*`, `w9a.*`. Routes: `string`, `ai-chat`, `mentions`. Tests: ai-build.smoke.js*, appflowy-ai.smoke.js, appflowy-db.smoke.js, docs-ai.smoke.js, extension-order.smoke.js*, globals.smoke.js*, redteam-client.smoke.js*, w13-tasks.smoke.js*, wave10-ai.smoke.js, wave11-sec.smoke.js*, wave9-ai.smoke.js.
 - `js/ai/copilot.js` (start-up): Copilot in the task editor. ACT: `w9a-cop-go`, `w9a-cop`. Registers: `DRAWER_AFTER`. Tests: wave10-data.smoke.js, wave9-ai.smoke.js.
 - `js/ai/ramble.js` (start-up): Ramble: speak several tasks, transcribed and split by the model, outside claude.ai (W9A; prefix w9a). ACT: `w9a-ramble`, `w9a-rb-start`, `w9a-rb-stop`, `w9a-rb-cancel`, `w9a-rb-reset`, `w9a-rb-extract`, `w9a-rb-add`. Registers: `AFTER`, `Layer points: act:w9a-rb-add`. Tests: wave10-data.smoke.js, wave9-ai.smoke.js.
-- `js/ai/chat.js` (start-up; `W10A`): AI chat: answer actions (add to page, copy, make tasks, regenerate) and saved chats on this device (W10A: merged test hook; prefix w10a). ACT: `form:afa-chat`, `afa-chat-clear`, `w10a-chat-new`, `w10a-chat-open`, `w10a-chat-ren`, `form:w10a-chat-ren`, `w10a-chat-del`, `w10a-ans-copy`, `w10a-ans-regen`, `w10a-ans-tasks`, `w10a-ans-page`, `w10a-pg-pick`, `form:w10a-ans-page`. Registers: `AFTER`, `Layers: body:afa-chat`. Stored: `layout afaChatSrc`. Tests: globals.smoke.js*, net-sec.smoke.js*, wave10-ai.smoke.js.
+- `js/ai/chat.js` (start-up; `W10A`): AI chat: answer actions (add to page, copy, make tasks, regenerate) and saved chats on this device (W10A: merged test hook; prefix w10a). ACT: `form:afa-chat`, `afa-chat-clear`, `w10a-chat-new`, `w10a-chat-open`, `w10a-chat-ren`, `form:w10a-chat-ren`, `w10a-chat-del`, `w10a-ans-copy`, `w10a-ans-regen`, `w10a-ans-tasks`, `w10a-ans-page`, `w10a-pg-pick`, `form:w10a-ans-page`. Registers: `AFTER`, `Layers: body:afa-chat`, `Layer points: act:form:afa-chat`. Stored: `layout afaChatSrc`. Tests: globals.smoke.js*, link-preview-net.test.js*, net-sec.smoke.js*, wave10-ai.smoke.js.
 - `js/ai/voice-capture.js` (start-up): Voice capture settings. ACT: `w10a-v`. Registers: `SETTINGS_SECTIONS`, `Layers: afa:status, afa:askJSON, act:w9a-rb-add`. Stored: `layout sttLocalReady`. Strings: `afa.*`, `w13c.*`, `w9a.*`. Tests: wave10-ai.smoke.js.
 - `js/ai/stt-local.js` (lazy, loaded by `js/ai/stt-offline.js`): Wave 13 C, FULL-MINDWTR row 29. Stored: `trellis-stt-v1`. Strings: `w13c.*`. Tests: w13-cal.smoke.js.
 - `js/ai/stt-offline.js` (lazy, loaded by `js/tasks/link-titles.js`): Offline transcription for Ramble with js/ai/stt-local.js. Stored: `layout sttLocalModel`, `layout sttLocalReady`, `layout sttModelSource`, `layout sttProvider`. Strings: `common.*`, `vx.*`, `w13c.*`.
+- `js/ai/ai-hooks.js` (start-up): AI builder entry points. ACT: `aib-mode`, `aib-start`. Registers: `AFTER`, `PALETTE_PROVIDERS`, `AFE.registerBlockMenu`, `Layers: body:afa-chat, act:form:afa-chat`. Strings: `aib.*`. Tests: ai-build.smoke.js.
+- `js/ai/ai-build.js` (lazy, loaded by `js/ai/ai-hooks.js`; `AIB`): AI builder: chat "Make changes", starter space, the review list and undo; loaded on first use by js/ai/ai-hooks.js (prefix aib; CONTRACT.md "AI builder"; FULL-PLANE 128, … ACT: `aib-pick`, `aib-apply`, `aib-undo`, `aib-drop`, `form:aib-st`. Registers: `AFTER`. Stored: `layout afaChatSrc`. Strings: `afa.*`, `afd.*`, `aib.*`, `bulk.*`, `common.*`, `dx.*`, `edg.*`, `filters.*`, `ix.*`, `mg.*`, `nav.*`, `om.*`, `plx.*`, `projects.*`, `sort.*`, `toast.*`, `vx.*`. Tests: ai-build.smoke.js*.
+- `js/ai/ai-canvas.js` (lazy, loaded by `js/ai/ai-hooks.js`): AI on the whiteboard and on pictures. ACT: `form:aib-wb`, `aib-real-dl`, `aib-real-note`, `aib-tu-ai`, `aib-tu-ok`. Strings: `afa.*`, `aib.*`, `common.*`, `dx.*`, `edg.*`, `ix.*`, `ux.*`, `vx.*`.
+- `js/ai/ai-context.js` (lazy, loaded by `js/ai/ai-hooks.js`): More context for the chat beside a page. ACT: `aib-att`, `aib-ws-ok`. Strings: `aib.*`, `capture.*`, `common.*`, `plx.*`, `ux.*`.
 
 #### AI writer, providers and AI properties
 
@@ -3603,6 +3608,60 @@ Every model call and speech feature: the AI writer and provider order (`AFA`), t
   `font.name` only with `family: "custom"`; an import applies it only when that font is installed on the device.
 - `AFA.openWriter({text, sel: {start, end, text} | null, apply(newText), current(), title, taskId?})` opens the AI writer on any text.
 - Routes `ai-chat` (AI chat) and `mentions` (tasks whose notes or comments @mention a known person).
+
+#### AI builder
+
+*AI parity (prefix aib, strings `aib.*`; js/ai/ai-hooks.js at start-up, js/ai/ai-build.js, ai-canvas.js and ai-context.js on
+first use). Clean room from the audit rows (FULL-PLANE 128, FULL-AFFINE 118, 124, 126, FULL-ANYTYPE 127).*
+
+- **Every call goes through `AFA`** (provider order and consent as above). `AFA.ask` / `AFA.askJSON` now refuse (error code
+  `off`, `aib.off`) while `Sandbox.active` or the app lock is shown (`isLocked()`), and pass string prompts and string message
+  contents through `W11X.redact` (js/security/redaction.js: the app's own secrets and key shapes) before anything is sent or
+  recorded. `AIB.gate()` checks the same plus `AFA.status().ok` before any builder call.
+- **Review list (plan)**: `AIB.plan(ops, skipped)` → `{id, ops, pick: [bool], state: "open" | "applied" | "undone" |
+  "dropped", n, skipped}`, in memory only. Ops (all fields checked, clamped and limited; ids must name live records of the open
+  workspace, else the change is left out and counted in `skipped`): `task.create {f: {title, notes, due, status, tags,
+  priority}, projectId | projectRef, ref}`, `task.update {id, f}`, `task.done {id}` (not for repeating tasks), `project.create
+  {f: {name, notes, due}, ref}`, `project.update {id, f}`, `page.create {f: {title, body}, parentId | parentRef, ref}`,
+  `page.update {id, f: {title}, append}`, `prop.create {ref, f: {name, ptype}}` (text, number, date, checkbox, url, email),
+  `type.create {ref, f: {name, plural, icon, layout: basic | task}, props: [refs]}`, `obj.create {typeRef, parentRef, f: {title,
+  body}, vals: {propRef: value}}` (values through the format's `PROP_TYPES[ptype].parse`). Nothing is written until Apply
+  (`aib-apply`), which writes the ticked ops in dependency order (properties, types, projects, pages, objects, tasks, edits)
+  through the ordinary writers (`createTask`, `updateTask`, `completeTask`, `createProject`, `saveProject`, `AFP.create` /
+  `update`, `OM.createProp` / `createType` / `createObject` / `setVal`), so they sync, export and back up like any record.
+  Undo (`aib-undo`, the toast's Undo, Ctrl+Z through `S.lastUndo`) runs in reverse: created records are purged (`purgeTask`,
+  `purgeProject` only when no task is left in it, `AFP.purge`, `OM.removeType`, `OM.removeProp`), completions reopened, and each
+  edited field put back only while it still holds the value Apply wrote.
+- **AI chat "Make changes"** (`aib-mode`, a per-session switch above the chat box): the question, the chat's sources
+  (`afaChatSrc`), `AFA.contextBlock` (cited `[t:id]` / `[p:id]`) and the project ids (`[pr:id]`) go to `AFA.askJSON`; the answer
+  is `{summary, changes: [{do: create_task | update_task | complete_task | create_project | update_project | create_page |
+  update_page, …}]}`; the summary becomes the assistant message (saved with the chat, js/ai/chat.js) and the plan shows under it.
+- **Starter space** (`aib-start`: Library → Types, Ctrl+K "Starter space (AI)"): a description → `{name, summary, props, types,
+  objects, projects: [{name, notes, tasks}], pages}` → ops (at most 8 properties, 5 types, 20 objects, 4 projects with 8 tasks
+  each, 5 pages); a home page named after the space holds the sample objects and pages. Create (`aib-apply`) / Undo as above.
+- **Page chat context** (js/notes/docs-ai.js `DocsAI.ctxMore` = `[{id, opts(pid, chat) → html, pick(value, add, pid)}]`; a
+  chip `{kind: "ext", id, label, text, max}` is sent as it is, capped at `max`, within the chat's 24,000-character budget):
+  "Attach a file…" (`#aibFile`; text, Markdown, CSV, TSV, JSON, YAML, XML, log, HTML as text; ≤ 2 MB read, first 8,000 characters;
+  PDF and office files refused, the app has no text extraction for them), "An attachment…" (text attachments of the open
+  workspace's tasks, projects and pages; only `data:`, `blob:` or same-origin addresses are read), "Whole workspace…"
+  (`AIB.digest()`: the open workspace only, filtered by `OrgWs.of`; projects with up to 8 open tasks, 30 tasks without a
+  project, 120 page titles with their first 140 characters, tags; ≤ 16,000 characters; a dialog shows its size and a preview
+  first, and an end-to-end encrypted space (`TrellisSpaces.get(ws).e2e`) needs the "Send it anyway" tick).
+- **Whiteboard** (`Edgeless._.hooks.menu`): "Brainstorm onto the board (AI)" (always; a topic plus the selection's text → a
+  Markdown outline → `R.mindCreate` or up to 12 stickies in one `R.add`, one board undo step), "Turn into tasks (AI)" (selection
+  → `create_task` changes → the plan in a dialog), "Make it real (AI)" (the selection's kinds, positions, sizes and text → an
+  HTML document, cleaned by `AIB.cleanHTML`: no script, frame, form, object, link, meta, base, event handler, `srcdoc`,
+  `srcset`, script URL or outside address (only `#…` and raster `data:` images stay; CSS `@import` and outside `url()` removed),
+  plus a meta CSP `default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'`; previewed in
+  `iframe.aib-real sandbox=""` with `srcdoc`, which the DOM safety net lets through only for that exact document (`W11X.frameOk`);
+  Download, or Add as a note with an html code block).
+- **Pictures** (page image block menu "Touch up and filters (AI)"): brightness, contrast (50–150 %), saturation (0–200 %),
+  warmth (±50), sharpen (0–100) and a style (`none | bw | sepia | vintage | pixel | sketch | poster`), computed on this device
+  per pixel (`AIB.filtered(img, o, maxPx)`, no `ctx.filter`); "Suggest (AI)" sends a ≤ 768 px JPEG copy (Claude or Anthropic /
+  OpenAI-compatible endpoints; the apps' adapter and Gemini get `dx.ai.noVision`) and takes `{brightness, contrast, saturation,
+  warmth, sharpen, style, why}`. No picture is generated. Replace swaps the `data:` image in the page body (≤ 1600 px, PNG stays
+  PNG) with an Undo toast; only pictures stored in the page (`data:` / `blob:`) can be edited.
+- Tests: test/ai-build.smoke.js AIB-01…07.
 
 #### Offline transcription
 
