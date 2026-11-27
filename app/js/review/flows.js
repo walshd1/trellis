@@ -1035,17 +1035,20 @@ ${text.slice(0, 6000)}`;
   function openSettings() { if (isSettingsRoute()) renderBody(); else go("settings"); }
   const refreshPage = () => { if (isSettingsRoute()) renderBody(); };
   ACT.settings = () => { U().confirm = null; go("settings"); };
-  /** Re-render Settings in place — for SETTINGS_SECTIONS after async work. Nothing while withoutRender (js/core/ui-base.js).
-   *  Called from async work (no event being handled) while the user is still typing into a Settings field (input since that
-   *  field's last change / submit, and the caret still there or in its form), the page waits like any render does
-   *  (renderNow: bodyDeferred): an unrelated load finishing (backups list, user shortcuts) used to redraw the page under a
-   *  half-filled form and drop what was typed. Once the field is committed (Enter, Tab, leaving it), an async answer to it
-   *  (a fetch's error hint) draws at once again, as do calls from an event handler. */
-  let typedIn = null; // the Settings field typed into since its last change / submit
-  document.addEventListener("input", e => { const t = e.target; typedIn = t && t.closest && t.closest("#viewBody") ? t : null; }, true);
-  document.addEventListener("change", () => { typedIn = null; }, true);
-  document.addEventListener("submit", () => { typedIn = null; }, true);
+  /* Async redraws of Settings wait while a field is being typed into, a choice in a form is not submitted yet, or a file
+     picker is open (CONTRACT.md section 5, window.refreshSettings). */
+  let typedIn = null, picked = null, picking = null, heldOn = "";
+  const pickable = t => t && t.closest && t.closest("#viewBody") && (t.tagName === "SELECT" || /^(checkbox|radio|file)$/.test(t.type));
+  const onCap = (n, f) => document.addEventListener(n, f, true);
+  onCap("input", e => { const t = e.target; typedIn = t && t.closest && t.closest("#viewBody") ? t : null; });
+  onCap("change", e => { const t = e.target; typedIn = null; if (t === picking) picking = null; if (pickable(t) && !t.dataset.actChange && t.closest("form[data-form]")) { picked = t.closest("form"); heldOn = S.route; } });
+  ["submit", "reset"].forEach(n => onCap(n, e => { if (n === "submit") typedIn = null; if (e.target === picked) picked = null; }));
+  onCap("click", e => { const t = e.target; if (pickable(t) && t.type === "file") { picking = t; heldOn = S.route; } });
+  onCap("cancel", e => { if (e.target === picking) picking = null; });
   const midEdit = () => { const ae = document.activeElement; return !!(typedIn && ae && typedIn.isConnected && (ae === typedIn || (ae.form && ae.form === typedIn.form)) && typingIn($("#viewBody"))); };
+  const byUser = () => { const e = window.event; return !!(e && /^(click|dbl|submit|reset|input|change|key|pointer|mouse|touch|drop|paste|cut|hash|pop)/.test(e.type)); }; // not a script's load
+  const held = () => !byUser() && isSettingsRoute() && S.route === heldOn && ((picked && picked.isConnected) || (picking && picking.isConnected));
+  Hooks.on("body:guard", () => { if (!held()) return; bodyDeferred = true; return false; });
   window.refreshSettings = () => {
     if (renderOff) return;
     if (window.event == null && isSettingsRoute() && midEdit()) { bodyDeferred = true; return; }
