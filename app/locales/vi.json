@@ -7818,6 +7818,7 @@
   "p2p.autoOffline": "Không kết nối được máy chủ đồng bộ hoặc yêu cầu bị từ chối; đang thử lại.",
   "p2p.lanT": "Trên mạng này",
   "p2p.lan": "Tìm các thiết bị đã ghép đôi của tôi trên mạng này và đồng bộ với chúng",
+  "p2p.lanFirewall": "Máy tính có thể hỏi có cho phép Trellis nhận kết nối trên mạng này không; hãy cho phép, nếu không các thiết bị khác không kết nối được tới máy này.",
   "p2p.lanHelp": "Các thiết bị của nhóm này trên cùng một mạng tự tìm thấy nhau và đồng bộ mà không cần máy chủ. Các thiết bị khác trên mạng chỉ thấy có một ứng dụng Trellis ở đó, không biết là ứng dụng nào hay của ai.",
   "p2p.lanNone": "Chưa tìm thấy thiết bị nào của nhóm này trên mạng này.",
   "p2p.lanPair": "Ghép đôi thiết bị mới trên mạng này",

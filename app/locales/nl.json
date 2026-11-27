@@ -7818,6 +7818,7 @@
   "p2p.autoOffline": "Je syncserver is niet bereikbaar of heeft het verzoek geweigerd; er wordt opnieuw geprobeerd.",
   "p2p.lanT": "Op dit netwerk",
   "p2p.lan": "Mijn gekoppelde apparaten op dit netwerk vinden en ermee synchroniseren",
+  "p2p.lanFirewall": "Je computer vraagt misschien of Trellis verbindingen op dit netwerk mag accepteren; sta het toe, anders kunnen apparaten dit apparaat niet bereiken.",
   "p2p.lanHelp": "Apparaten van deze groep op hetzelfde netwerk vinden elkaar en synchroniseren zonder server. Andere apparaten op het netwerk zien alleen dat er een Trellis-app is, niet welke of van wie.",
   "p2p.lanNone": "Nog geen apparaat van deze groep gevonden op dit netwerk.",
   "p2p.lanPair": "Een nieuw apparaat op dit netwerk koppelen",

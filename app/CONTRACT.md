@@ -4419,29 +4419,35 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   and P2PS-02 (three browsers, no server: A and C connect through B).
 - **Local network** (step P7a; docs/P2P-MULTIUSER-PLAN.md "P7a status"; `js/spaces/p2p-lan.js` `TrellisP2PLan`, loaded on
   demand with the other direct-sync files; desktop/src-tauri/src/p2p_lan.rs). Off by default: the direct-sync screen's "On this
-  network" switch (device meta `p2p.lan`) or "Pair a new device on this network"; shown only where the native commands exist
-  (the desktop app; a mobile app once step P7b's Capacitor plugin `TrellisP2P` exists, same shapes, method names without
-  the `p2p_` / `p2p_lan_` prefix). Native commands: `p2p_lan_start {inst, tag}` → `{port}` (listener on a random port, mDNS
-  service `_trellis-p2p._tcp`, instance and host `trellis-<inst>`, TXT `v=1`, `t=<tag>`; a second call re-announces),
-  `p2p_lan_stop`, `p2p_discover` → `{peers: [{handle, inst, tag}]}`, `p2p_connect {handle}` → `{conn}` (handles from
-  discovery only), `p2p_accept` → `{conns}`, `p2p_send {conn, data: base64}` → `{queued}` (error `busy` past 1 MB queued),
-  `p2p_recv {conn}` → `{data: base64, closed}`, `p2p_close {conn}`; event `p2p-lan`. `inst` = 6 characters `[a-z2-7]`,
-  `tag` = 8–64 lowercase hex, handles and connection ids 16 lowercase hex. Keys: HKDF-SHA256(ikm = gid's 16 bytes, salt =
-  `"trellis lan keys v1"`, info `"bind"` / `"tag"`, 32 bytes each). The tag = hex of the first 10 bytes of HMAC-SHA256(tag
-  key, `"trellis-lan-tag-v1
-" + day + "
-" + inst + "
-" + kid`), day = floor(ms / 86,400,000), recomputed at each new day;
-  a discovered service is the active roster device whose tag for today or yesterday matches, else unknown. Every LAN
-  session passes `bind` (lib/peer-proto.js: mixed into the handshake keys after the psk). Inbound: the first frame must be a
-  handshake `HS1`; mode `known` → a sync session (responder), `psk` → the pairing this device is showing (at most one, 10
-  minutes), anything else closes the connection; 10 s for any handshake. Outbound: the device whose kid sorts first dials a
-  found device that is not connected (each at most every 15 s, a round every 4 s), and "Connect" dials at once; the dialler
-  is the initiator. Pairing on the network: code kind 5 of `js/spaces/peer-rtc.js` (`[1][5] gid psk genesis kid`, nothing
-  after; `answer()` returns `null` for it and the new device searches for 30 s for the service whose tag names the code's
-  kid), then `pairOn` / `joinOn` of js/spaces/p2p-app.js (the WebRTC pairing exchange, unchanged) and a sync session on a
-  new connection. A fresh page stops the native side before it starts (red team P2P-06). Tests: app/test/p2p-lan.test.js
-  LAN-01…09, `cargo test --lib p2p_lan`.
+  network" switch (device meta `p2p.lan`; it runs only while the Labs switch `p2p.on` is on too) or "Pair a new device on this
+  network"; shown only where the native commands exist (the desktop app; a mobile app once step P7b's Capacitor plugin
+  `TrellisP2P` exists, same shapes, method names without the `p2p_` / `p2p_lan_` prefix). Native commands: `p2p_lan_start
+  {inst, tag, ptag?}` → `{port}` (listener on a random port, mDNS service `_trellis-p2p._tcp`, instance and host
+  `trellis-<inst>`, TXT `v=1`, `t=<tag>` and, when `ptag` is not empty, `p=<ptag>`; a second call re-announces),
+  `p2p_lan_stop`, `p2p_discover` → `{peers: [{handle, inst, tag, ptag}], mdns}` (`mdns` false once the discovery thread
+  ended), `p2p_connect {handle}` → `{conn}` (handles from discovery only; a handle keeps its first-seen address, later
+  announcements of the same name only add candidates tried after it), `p2p_accept` → `{conns}`, `p2p_send {conn, data:
+  base64}` → `{queued}` (error `busy` past 1 MB queued), `p2p_recv {conn}` → `{data: base64, closed}`, `p2p_close {conn}`;
+  event `p2p-lan`; every page load of the main window resets it all (lib.rs `on_page_load`). `inst` = 6 characters
+  `[a-z2-7]`, `tag` / `ptag` = 8–64 lowercase hex, handles and connection ids 16 lowercase hex. Keys, per epoch e this device
+  holds (red team P2P-12: never from the group id, which the codes show): HKDF-SHA256(ikm = the group key K_g of e, salt =
+  `"trellis lan keys v1\n" + gid`, info `"bind\n" + e` / `"tag\n" + e`, 32 bytes each). The tag = hex of the first 10 bytes
+  of HMAC-SHA256(tag key of the newest epoch held, `"trellis-lan-tag-v1\n" + day + "\n" + inst + "\n" + kid`), day =
+  floor(ms / 86,400,000), recomputed at each new day and each rotation; a discovered service is the active roster device
+  whose tag, for today or yesterday under one of the 4 newest epochs held, matches (else unknown). Every LAN sync session
+  passes `bind` (lib/peer-proto.js: mixed into the handshake keys after the psk): the dialler that of the epoch the tag
+  matched, the responder that of its newest epoch. Inbound: the first frame must be a handshake `HS1`; mode `known` → a sync
+  session (responder), `psk` → the pairing this device is showing (at most one, 10 minutes), anything else closes the
+  connection; 10 s for any handshake. Outbound: a found device that is not connected is dialled (each at most every 15 s, a
+  round every 4 s) at once by the device whose kid sorts first, at once by any device when its tag matched under an older
+  epoch than this device's newest, and by the other device once it has stayed unconnected for 20 s; "Connect" dials at
+  once; the dialler is the initiator. Pairing on the network: code kind 5 of `js/spaces/peer-rtc.js` (`[1][5] gid psk genesis
+  kid`, nothing after; `answer()` returns `null` for it); while the code is shown the admin's device advertises `ptag` = hex
+  of the first 10 bytes of HMAC-SHA256(psk, `"trellis-lan-pair-v1\n" + inst`), the new device searches for 30 s for the
+  service with that pairing tag, then `pairOn` / `joinOn` of js/spaces/p2p-app.js (the WebRTC pairing exchange, unchanged)
+  and a sync session on a new connection. A fresh page stops the native side before it starts (red team P2P-06); the Labs
+  switch off stops it at once (P2P-09). The screen notes that the operating system may ask about accepting connections
+  (`p2p.lanFirewall`). Tests: app/test/p2p-lan.test.js LAN-01…13, `cargo test --lib p2p_lan`.
 
 #### Shared spaces: server
 

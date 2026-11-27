@@ -37,7 +37,7 @@ const TrellisP2P = (() => {
     SETTINGS_SECTIONS.push({ id: "p2p-direct", title: () => T("title"), html: () => settingsHTML() });
   }
   if (typeof ACT === "object" && ACT) {
-    ACT["p2p-on"] = el => { TrellisStorage.meta.set("p2p", Object.assign({}, conf(), { on: !!el.checked })); if (el.checked && conf().gid) load().catch(() => {}); try { scheduleRender(); } catch (e) { /* no view */ } };
+    ACT["p2p-on"] = el => { TrellisStorage.meta.set("p2p", Object.assign({}, conf(), { on: !!el.checked })); if (el.checked && conf().gid) load().catch(() => {}); else if (!el.checked && appP) appP.then(a => a.lan && a.lan.stop()).catch(() => {}); /* P2P-09 */ try { scheduleRender(); } catch (e) { /* no view */ } };
     ACT["p2p-open"] = () => { open(); };
   }
   // in a group: register the channel once the app is up

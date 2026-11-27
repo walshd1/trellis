@@ -7840,6 +7840,7 @@ const I18n = (() => {
     "p2p.autoOffline": "Your sync server can't be reached or refused the request; trying again.",
     "p2p.lanT": "On this network",
     "p2p.lan": "Find my paired devices on this network and sync with them",
+    "p2p.lanFirewall": "Your computer may ask whether Trellis may accept connections on this network; allow it, or devices can't reach this one.",
     "p2p.lanHelp": "Devices of this group on the same network find each other and sync with no server. Other devices on the network see only that a Trellis app is there, not which one or whose.",
     "p2p.lanNone": "No device of this group found on this network yet.",
     "p2p.lanPair": "Pair a new device on this network",

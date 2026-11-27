@@ -7818,6 +7818,7 @@
   "p2p.autoOffline": "Il tuo server di sincronizzazione non è raggiungibile o ha rifiutato la richiesta; nuovo tentativo in corso.",
   "p2p.lanT": "Su questa rete",
   "p2p.lan": "Trova i miei dispositivi abbinati su questa rete e sincronizza con loro",
+  "p2p.lanFirewall": "Il computer potrebbe chiedere se Trellis può accettare connessioni su questa rete; consentilo, altrimenti i dispositivi non raggiungeranno questo.",
   "p2p.lanHelp": "I dispositivi di questo gruppo sulla stessa rete si trovano e si sincronizzano senza server. Gli altri dispositivi della rete vedono solo che c'è un'app Trellis, non quale né di chi.",
   "p2p.lanNone": "Nessun dispositivo di questo gruppo trovato ancora su questa rete.",
   "p2p.lanPair": "Abbina un nuovo dispositivo su questa rete",

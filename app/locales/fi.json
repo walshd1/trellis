@@ -7818,6 +7818,7 @@
   "p2p.autoOffline": "Synkronointipalvelimeen ei saada yhteyttä tai se hylkäsi pyynnön; yritetään uudelleen.",
   "p2p.lanT": "Tässä verkossa",
   "p2p.lan": "Etsi pariliitetyt laitteeni tästä verkosta ja synkronoi niiden kanssa",
+  "p2p.lanFirewall": "Tietokone voi kysyä, saako Trellis ottaa vastaan yhteyksiä tässä verkossa; salli se, muuten muut laitteet eivät tavoita tätä.",
   "p2p.lanHelp": "Tämän ryhmän laitteet samassa verkossa löytävät toisensa ja synkronoivat ilman palvelinta. Verkon muut laitteet näkevät vain, että siellä on Trellis-sovellus, eivät sitä, mikä tai kenen.",
   "p2p.lanNone": "Tästä verkosta ei ole vielä löytynyt tämän ryhmän laitetta.",
   "p2p.lanPair": "Pariliitä uusi laite tässä verkossa",

@@ -8,38 +8,49 @@
  * The native side only discovers services (mDNS "_trellis-p2p._tcp") and moves opaque bytes over TCP; everything else is
  * here and in lib/peer-proto.js / js/spaces/peer-sync.js, unchanged from WebRTC: the frames, the handshake, the sealed
  * session, pairing, the roster checks, revocation. Being found on the network is not authentication.
- *   - Keys from the group id (gid: 128 random bits only paired devices hold): HKDF-SHA256(gid, salt "trellis lan keys v1"),
- *     info "bind" → the binding secret every LAN session mixes into its handshake keys (lib/peer-proto.js bind), info "tag"
- *     → the key of the advertised tag. A stranger on the network can complete no handshake (the identity boxes don't open
- *     without the binding secret), so it learns no device id or key from either side.
+ *   - Keys from the current group key (red team P2P-12: not from the group id, which every pairing and sync code shows in
+ *     plain text): per epoch e this device holds, HKDF-SHA256(ikm = K_g of e, salt "trellis lan keys v1\n" + gid, info
+ *     "bind\n" + e) → the binding secret a LAN session mixes into its handshake keys (lib/peer-proto.js bind), info "tag\n" + e
+ *     → the key of the advertised tag. A stranger, or anyone who saw a code, completes no handshake (the identity boxes
+ *     don't open without the binding secret), so it learns no device id or key from either side; a removed device gets no
+ *     key for the epoch its removal rotated to, so it can neither recognise nor reach the devices that moved on.
  *   - Advertisement: instance and host name "trellis-<6 random base32>" (new at every start), TXT t = the first 10 bytes
- *     (hex) of HMAC-SHA256(tag key, "trellis-lan-tag-v1\n" + day + "\n" + instance + "\n" + kid), recomputed each UTC day.
- *     Devices of the group try every active roster kid (today and yesterday) to tell which device a service is; anyone
- *     else sees a random value that changes with every start and every day. A copied tag replayed from another address
- *     gets nowhere: the handshake still needs the binding secret and then the keys pinned in the roster.
- *   - Who dials: the device whose kid sorts first, every 4 s while a device of the group is found and not connected (one
- *     attempt per device each 15 s); "Connect" on the list dials at once. The dialling side runs the session as initiator.
+ *     (hex) of HMAC-SHA256(tag key of the newest epoch held, "trellis-lan-tag-v1\n" + day + "\n" + instance + "\n" + kid),
+ *     recomputed each UTC day and at each rotation. Devices of the group try every active roster kid, today and yesterday,
+ *     under each of the 4 newest epochs they hold, to tell which device a service is and under which epoch; anyone else
+ *     sees a random value that changes with every start, day and rotation.
+ *   - Epochs: a session uses the binding secret of the responder's newest epoch (the dialler takes the epoch from the tag
+ *     it matched; the responder always uses its newest). A device that missed a rotation still advertises the older epoch;
+ *     a device that holds it recognises it and dials it at once, whatever the kid order, and the session brings it the
+ *     rotation (one handshake can't try several secrets, so the epoch choice is the dialler's, from the tag).
+ *   - Who dials: the device whose kid sorts first, at once; the other one too once a found device has stayed unconnected
+ *     for 20 s (a firewall on one side then still lets the other connect); each found device at most every 15 s; "Connect"
+ *     dials at once. The dialling side runs the session as initiator.
  *   - Inbound connections: the first frame must be a handshake HS1. "known" → a sync session (responder, bound); "psk" →
  *     the pairing of the code this device showed (pairOffer, at most one at a time, 10 minutes); anything else is closed.
  *     A session whose handshake has not finished 10 s after the connection is closed (a silent or slow stranger holds no slot).
- *   - Pairing on this network: the admin's device shows a code (lib/peer-rtc.js kind 5: gid, pairing secret, genesis, its
- *     kid; no network details); the new device pastes it, finds the advertisement whose tag matches the admin device's kid,
- *     connects and runs the existing pairing exchange in "psk" mode (js/spaces/p2p-app.js pairOn / joinOn: both screens show
- *     the fingerprints for the person to confirm), then dials again for a sync session.
+ *   - Pairing on this network: the admin's device shows a code (js/spaces/peer-rtc.js kind 5: gid, pairing secret, genesis, its
+ *     kid; no network details) and, while it is shown, advertises TXT p = HMAC(pairing secret, "trellis-lan-pair-v1\n" +
+ *     instance)[0..10]; the new device pastes the code, finds that advertisement, connects and runs the existing pairing
+ *     exchange in "psk" mode (js/spaces/p2p-app.js pairOn / joinOn: both screens show the fingerprints for the person to
+ *     confirm), then dials again for a sync session.
+ *   - Off: the switch (p2p.lan) or the Labs switch (p2p.on) off stops everything, as does every page load of the desktop
+ *     window (the native side resets itself: P2P-09).
  *
  *   TrellisP2PLan.native(globalThis?) → {kind, call(cmd, args), listen(fn)} or null
- *   TrellisP2PLan.keys(gid) → {bind: Uint8Array(32), tag: Uint8Array(32)};  tagOf(tagKey, day, inst, kid) → 20 hex
+ *   TrellisP2PLan.keys(raw, gid, epoch) → {bind: Uint8Array(32), tag: Uint8Array(32)};  tagOf(tagKey, day, inst, kid) → 20 hex;
+ *   pairTag(psk, inst) → 20 hex
  *   TrellisP2PLan.link(nat, conn) → a link end {send(bytes) → bool, close(), onmessage, onclose, closed, whenClosed(fn), hold(frame), pump()}
- *   TrellisP2PLan.transport(nat) → {start(tagFor(inst)), retag(tag), stop(), discover(), dial(handle) → link, tick(), on, inst, links}
+ *   TrellisP2PLan.transport(nat) → {start(tagsFor(inst) → {tag, ptag}), retag({tag, ptag}), stop(), discover(), dial(handle) → link, tick(), on, inst, links}
  *   TrellisP2PLan.firstMode(frame) → "known" | "psk" | "sas" | null
  *   TrellisP2PLan.attach(app, x) → {available, kind, status(), set(on), list(), connect(handle), pairOffer() → text, join(decoded), tick(), stop(), test}
- *   x: {group(), identity(), conf(), save(patch), emit(), peers() → Set of connected kids, startOn(end, role, {bind}) → conn,
+ *   x: {group() → {gid, roster, raws: Map(epoch → K_g bytes)}, identity(), conf(), save(patch), emit(), peers() → Set of connected kids, startOn(end, role, {bind}) → conn,
  *       pairOn(end, psk, {hsMs}) → Promise (admin side), joinOn(end, decoded, {hsMs}) → Promise (new device), requireAdmin()} */
 "use strict";
 const TrellisP2PLan = (() => {
   const P = (typeof TrellisPeerProto === "object" && TrellisPeerProto) || require("../../lib/peer-proto.js");
   const te = new TextEncoder();
-  const LIM = { HS_MS: 10000, QUEUE: 64 * 1048576, SEND_MAX: 196608, INBOX: 64, TICK_MS: 4000, POLL_MS: 500, IDLE_MS: 3000, RETRY_MS: 15000, PAIR_MS: 600000, FIND_MS: 30000, BUSY_MS: 25 };
+  const LIM = { HS_MS: 10000, QUEUE: 64 * 1048576, SEND_MAX: 196608, INBOX: 64, TICK_MS: 4000, OTHER_MS: 20000, POLL_MS: 500, IDLE_MS: 3000, RETRY_MS: 15000, PAIR_MS: 600000, FIND_MS: 30000, BUSY_MS: 25 };
   const B32 = "abcdefghijklmnopqrstuvwxyz234567";
   const DAY = 86400000;
   const MOBILE = { p2p_lan_start: "start", p2p_lan_stop: "stop", p2p_discover: "discover", p2p_connect: "connect", p2p_accept: "accept", p2p_send: "send", p2p_recv: "recv", p2p_close: "close" };
@@ -69,18 +80,23 @@ const TrellisP2PLan = (() => {
   }
 
   /* ---------- keys and tags ---------- */
-  async function keys(gid) {
-    const t = String(gid || "").replace(/-/g, "+").replace(/_/g, "/"); let bin = ""; try { bin = atob(t + "===".slice((t.length + 3) % 4)); } catch (e) { /* below */ }
-    const ikm = Uint8Array.from(bin, c => c.charCodeAt(0)); if (ikm.length !== 16) throw ERR("bad_group", "Not a group id.");
-    const k = await wc().subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
-    const d = async info => new Uint8Array(await wc().subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: te.encode("trellis lan keys v1"), info: te.encode(info) }, k, 256));
-    return { bind: await d("bind"), tag: await d("tag") };
+  /** The local-network keys of one epoch: from that epoch's group key (P2P-12), bound to the group id and the epoch. */
+  async function keys(raw, gid, epoch) {
+    if (!(raw instanceof Uint8Array) || raw.length < 16) throw ERR("bad_group", "No group key.");
+    const k = await wc().subtle.importKey("raw", raw, "HKDF", false, ["deriveBits"]);
+    const d = async info => new Uint8Array(await wc().subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: te.encode("trellis lan keys v1\n" + gid), info: te.encode(info + "\n" + epoch) }, k, 256));
+    return { bind: await d("bind"), tag: await d("tag"), epoch };
   }
   const hmacKeys = new WeakMap();
   async function tagOf(tagKey, day, inst, kid) {
     let k = hmacKeys.get(tagKey); if (!k) { k = await wc().subtle.importKey("raw", tagKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); hmacKeys.set(tagKey, k); }
     const mac = new Uint8Array(await wc().subtle.sign("HMAC", k, te.encode("trellis-lan-tag-v1\n" + day + "\n" + inst + "\n" + kid)));
     return hex(mac.subarray(0, 10));
+  }
+  /** The pairing tag a device showing a local-network pairing code advertises (only the code's holder can compute it). */
+  async function pairTag(psk, inst) {
+    const k = await wc().subtle.importKey("raw", psk, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return hex(new Uint8Array(await wc().subtle.sign("HMAC", k, te.encode("trellis-lan-pair-v1\n" + inst))).subarray(0, 10));
   }
   const dayOf = ms => Math.floor(ms / DAY);
   /** The mode of a connection's first frame (a handshake HS1), or null for anything else. */
@@ -144,15 +160,16 @@ const TrellisP2PLan = (() => {
     const t = {
       onIncoming: null, onChange: null,
       get on() { return on; }, get inst() { return inst; }, links,
-      /** Listen and advertise; tagFor(inst) → the tag to advertise for this start's instance name. */
-      async start(tagFor) {
+      /** Listen and advertise; tagsFor(inst) → {tag, ptag?} to advertise for this start's instance name. */
+      async start(tagsFor) {
         // red team P2P-06: a page that starts afresh (a reload) first drops what an earlier page left in the native side
         // (connections nobody reads any more would hold their slots for good)
         if (!on) { inst = randInst(); await Promise.resolve(nat.call("p2p_lan_stop")).catch(() => {}); }
-        await nat.call("p2p_lan_start", { inst, tag: await tagFor(inst) });
+        const tg = await tagsFor(inst);
+        await nat.call("p2p_lan_start", { inst, tag: tg.tag, ptag: tg.ptag || "" });
         if (!on) { on = true; try { unlisten = nat.listen ? nat.listen(() => t.tick()) : null; } catch (e) { unlisten = null; } schedule(); }
       },
-      retag: tag => (on ? nat.call("p2p_lan_start", { inst, tag }) : Promise.resolve()),
+      retag: tg => (on ? nat.call("p2p_lan_start", { inst, tag: tg.tag, ptag: tg.ptag || "" }) : Promise.resolve()),
       async stop() {
         on = false; if (timer) { clearTimeout(timer); timer = null; }
         try { const u = await unlisten; if (isFn(u)) u(); else if (u && isFn(u.remove)) u.remove(); } catch (e) { /* gone */ } unlisten = null;
@@ -162,7 +179,7 @@ const TrellisP2PLan = (() => {
       async discover() {
         if (!on) return [];
         const r = await nat.call("p2p_discover");
-        return (r && Array.isArray(r.peers) ? r.peers : []).filter(p => p && isStr(p.handle, /^[0-9a-f]{16}$/) && isStr(p.inst, /^[a-z2-7]{6}$/) && isStr(p.tag, /^[0-9a-f]{8,64}$/)).slice(0, 64);
+        return (r && Array.isArray(r.peers) ? r.peers : []).filter(p => p && isStr(p.handle, /^[0-9a-f]{16}$/) && isStr(p.inst, /^[a-z2-7]{6}$/) && isStr(p.tag, /^[0-9a-f]{8,64}$/) && (p.ptag === undefined || p.ptag === "" || isStr(p.ptag, /^[0-9a-f]{8,64}$/))).slice(0, 64);
       },
       async dial(handle) {
         if (!on) throw ERR("lan_off", "Local network sync is off.");
@@ -197,25 +214,38 @@ const TrellisP2PLan = (() => {
   function attach(app, x) {
     const nat = x.nat || native(); // (x.nat: tests, a stub of the native commands)
     const st = { state: "off", found: [], others: 0, error: null, pairing: null, joining: false, refused: {} };
-    const tries = new Map(); const tagCache = new Map();
-    let tp = null, K = null, Kgid = "", day = -1, timer = null, busy = false;
+    const tries = new Map(), firstSeen = new Map(), tagCache = new Map(), keyCache = new Map();
+    let tp = null, day = -1, adEpoch = -1, adPtag = "", timer = null, busy = false;
     const conf = () => x.conf();
-    const on = () => !!nat && conf().lan === true && !!x.group();
+    // P2P-09: both switches must be on (the Labs switch p2p.on, and p2p.lan)
+    const on = () => !!nat && conf().on === true && conf().lan === true && !!x.group();
     const refuse = code => { st.refused[code] = (st.refused[code] || 0) + 1; };
-    async function groupKeys() { const G = x.group(); if (!G) return null; if (!K || Kgid !== G.gid) { K = await keys(G.gid); Kgid = G.gid; tagCache.clear(); } return K; }
-    /** The tag to advertise: from the group's tag key (a device not in a group yet advertises a random one). */
-    async function tagFor(inst) { const k = await groupKeys(); const id = await x.identity(); day = dayOf(Date.now()); return k ? tagOf(k.tag, day, inst, id.kid) : hex(rand(10)); }
-    /** Who a discovered service is: the active roster kid whose tag (today or yesterday) matches, or null. */
+    /** The local-network keys of the epochs this device holds, newest first (at most 4). */
+    async function epochKeys() {
+      const G = x.group(); if (!G || !G.raws || !G.raws.size) return [];
+      const eps = [...G.raws.keys()].sort((a, b) => b - a).slice(0, 4); const out = [];
+      for (const e of eps) { const ck = G.gid + ":" + e; if (!keyCache.has(ck)) keyCache.set(ck, await keys(G.raws.get(e), G.gid, e)); out.push(keyCache.get(ck)); }
+      return out;
+    }
+    const newest = async () => (await epochKeys())[0] || null;
+    /** What to advertise: the tag under the newest epoch held (a device not in a group yet: a random one), and the pairing tag. */
+    async function tagsFor(inst) {
+      const k = await newest(); const id = await x.identity(); day = dayOf(Date.now()); adEpoch = k ? k.epoch : -1;
+      const p = st.pairing && st.pairing.until > Date.now() ? st.pairing : null; adPtag = p ? await pairTag(p.psk, inst) : "";
+      return { tag: k ? await tagOf(k.tag, day, inst, id.kid) : hex(rand(10)), ptag: adPtag };
+    }
+    const retag = async () => { if (tp && tp.on) await tp.retag(await tagsFor(tp.inst)); };
+    /** Who a discovered service is: {kid, epoch} of the active roster kid whose tag (today or yesterday, any held epoch) matches, or null. */
     async function whoIs(p, kids) {
       const key = p.inst + ":" + p.tag; if (tagCache.has(key)) return tagCache.get(key);
-      const k = await groupKeys(); let who = null;
-      if (k) { const d = dayOf(Date.now()); outer: for (const kid of kids) for (const dd of [d, d - 1]) if ((await tagOf(k.tag, dd, p.inst, kid)) === p.tag) { who = kid; break outer; } }
+      let who = null; const d = dayOf(Date.now());
+      outer: for (const k of await epochKeys()) for (const kid of kids) for (const dd of [d, d - 1]) if ((await tagOf(k.tag, dd, p.inst, kid)) === p.tag) { who = { kid, epoch: k.epoch, k }; break outer; }
       if (tagCache.size > 512) tagCache.clear(); tagCache.set(key, who); return who;
     }
     async function ensure() {
       if (!nat) throw ERR("lan_unavailable", T("lanUnavailable", "Sync on the local network needs the Trellis desktop app."));
       if (!tp) { tp = transport(nat, { manual: x.manual }); tp.onIncoming = incoming; }
-      if (!tp.on) await tp.start(tagFor);
+      if (!tp.on) await tp.start(tagsFor);
       return tp;
     }
     /** An inbound connection: its first frame decides who takes it; the handshake has 10 s. */
@@ -225,17 +255,22 @@ const TrellisP2PLan = (() => {
       l.whenClosed(() => clearTimeout(timer0));
       l.onmessage = f => {
         const mode = firstMode(f); l.hold(f);
-        if (mode === "known" && G && K && Kgid === G.gid) { conn = x.startOn(l, "R", { bind: K.bind }); return; }
+        if (mode === "known" && G) {
+          // the responder uses its newest epoch, the one it advertises (the dialler matched that tag)
+          newest().then(k => { if (!k || l.closed) { l.close(); return; } conn = x.startOn(l, "R", { bind: k.bind }); }, () => l.close());
+          return;
+        }
         if (mode === "psk" && st.pairing && st.pairing.until > Date.now() && !st.pairing.busy) {
           const p = st.pairing; p.busy = true; conn = { session: { state: "open" } }; // (the pairing exchange has its own timeouts)
-          x.pairOn(l, p.psk, { hsMs: LIM.HS_MS }).then(() => { if (st.pairing === p) st.pairing = null; x.emit(); }, e => { p.busy = false; st.error = (e && e.code) || "error"; l.close(); x.emit(); });
+          x.pairOn(l, p.psk, { hsMs: LIM.HS_MS }).then(() => { if (st.pairing === p) { st.pairing = null; retag().catch(() => {}); } x.emit(); }, e => { p.busy = false; st.error = (e && e.code) || "error"; l.close(); x.emit(); });
           return;
         }
         refuse(mode ? "mode_" + mode : "not_hs1"); l.close();
       };
     }
-    async function dialKid(handle, kid) {
-      const k = await groupKeys(); if (!k) return null;
+    /** Dial a found device with the binding secret of the epoch its tag was made under (k; default: the newest held). */
+    async function dialKid(handle, kid, k) {
+      k = k || (await newest()); if (!k) return null;
       tries.set(handle, Date.now());
       const l = await tp.dial(handle);
       const conn = x.startOn(l, "I", { bind: k.bind });
@@ -243,40 +278,56 @@ const TrellisP2PLan = (() => {
       l.whenClosed(() => clearTimeout(t0));
       return conn;
     }
-    /** One round: retag at a new day, read connections, list who is on the network, dial whom this device should. */
+    /** One round: off when a switch is off, retag at a new day / epoch / pairing state, read connections, list who is on
+        the network, dial whom this device should. */
     async function tick() {
       if (busy || !tp || !tp.on) return; busy = true;
       try {
-        if (x.group() && dayOf(Date.now()) !== day) await tp.retag(await tagFor(tp.inst));
+        if (conf().on !== true && !st.joining) { busy = false; await stop(); x.emit(); return; } // P2P-09: the Labs switch went off
+        if (st.pairing && st.pairing.until <= Date.now() && !st.pairing.busy) st.pairing = null;
+        const k0 = await newest(); const wantPtag = !!(st.pairing && st.pairing.until > Date.now());
+        if ((x.group() && (dayOf(Date.now()) !== day || (k0 ? k0.epoch : -1) !== adEpoch)) || wantPtag !== !!adPtag) await retag();
         await tp.tick();
         const G = x.group(); const found = []; let others = 0;
         if (G) {
           const s = await G.roster.build(); const id = await x.identity();
           const kids = [...s.members.values()].filter(m => m.role === "device" && m.status === "active" && m.kid !== id.kid).map(m => m.kid);
-          const live = x.peers();
+          const live = x.peers(); const now = Date.now();
           for (const p of await tp.discover()) {
-            const kid = await whoIs(p, kids);
-            if (!kid) { others++; continue; }
-            const m = s.member(kid); found.push({ handle: p.handle, kid, name: (m && m.name) || "", connected: live.has(kid) });
+            const who = await whoIs(p, kids);
+            if (!who) { others++; continue; }
+            const m = s.member(who.kid); found.push({ handle: p.handle, kid: who.kid, name: (m && m.name) || "", connected: live.has(who.kid), epoch: who.epoch, k: who.k });
           }
-          if (on()) for (const f of found) if (!f.connected && id.kid < f.kid && Date.now() - (tries.get(f.handle) || 0) > LIM.RETRY_MS) dialKid(f.handle, f.kid).catch(e => { st.error = (e && e.code) || "lan_failed"; });
+          for (const f of found) { if (f.connected) firstSeen.delete(f.kid); else if (!firstSeen.has(f.kid)) firstSeen.set(f.kid, now); }
+          if (on()) for (const f of found) {
+            if (f.connected || now - (tries.get(f.handle) || 0) <= LIM.RETRY_MS) continue;
+            // the lower kid at once; anyone for a device on an older epoch (it can't recognise us); the other side after 20 s
+            const mine = id.kid < f.kid || (k0 && f.epoch < k0.epoch) || now - (firstSeen.get(f.kid) || now) >= LIM.OTHER_MS;
+            if (mine) dialKid(f.handle, f.kid, f.k).catch(e => { st.error = (e && e.code) || "lan_failed"; });
+          }
         } else others = (await tp.discover()).length;
-        const sig = JSON.stringify([found, others]); const changed = sig !== JSON.stringify([st.found, st.others]);
-        st.found = found; st.others = others; st.state = "on"; if (changed) x.emit();
+        const pub = found.map(f => ({ handle: f.handle, kid: f.kid, name: f.name, connected: f.connected }));
+        const sig = JSON.stringify([pub, others]); const changed = sig !== JSON.stringify([st.found, st.others]);
+        st.found = pub; st.others = others; st.state = "on"; if (changed) x.emit();
       } catch (e) { st.error = (e && e.code) || String((e && e.message) || e).slice(0, 80); }
       finally { busy = false; }
     }
     function schedule() { if (timer || x.manual) return; const run = async () => { timer = null; if (!tp || !tp.on) return; await tick(); timer = setTimeout(run, LIM.TICK_MS); }; timer = setTimeout(run, 50); }
     async function start() { await ensure(); st.state = "on"; schedule(); }
-    async function stop() { if (timer) { clearTimeout(timer); timer = null; } st.pairing = null; st.found = []; st.state = "off"; if (tp) await tp.stop(); }
+    async function stop() { if (timer) { clearTimeout(timer); timer = null; } st.pairing = null; st.found = []; st.state = "off"; firstSeen.clear(); adPtag = ""; if (tp) await tp.stop(); }
     const ctl = {
       available: !!nat, kind: nat ? nat.kind : null,
       status: () => ({ on: on(), state: st.state, found: st.found.slice(), others: st.others, error: st.error, pairing: !!(st.pairing && st.pairing.until > Date.now()), joining: st.joining, refused: Object.assign({}, st.refused) }),
       /** The "Local network" switch (device meta p2p.lan). */
-      async set(v) { x.save({ lan: !!v }); if (v && x.group()) await start(); else await stop(); x.emit(); },
+      async set(v) { x.save({ lan: !!v }); if (v && on()) await start(); else await stop(); x.emit(); },
       list: () => st.found.slice(),
       /** Connect to a device of the group found on the network (either side may; the session decides nothing by who dialled). */
-      async connect(handle) { await ensure(); const f = st.found.find(d => d.handle === handle); if (!f) throw ERR("lan_gone", T("lanGone", "That device is no longer on this network.")); return dialKid(handle, f.kid); },
+      async connect(handle) {
+        await ensure(); const f = st.found.find(d => d.handle === handle); if (!f) throw ERR("lan_gone", T("lanGone", "That device is no longer on this network."));
+        const p = (await tp.discover()).find(d => d.handle === handle); const s = await x.group().roster.build(); const id = await x.identity();
+        const who = p ? await whoIs(p, [...s.members.values()].filter(m => m.status === "active" && m.kid !== id.kid).map(m => m.kid)) : null;
+        return dialKid(handle, f.kid, who && who.k);
+      },
       /** The admin's device: a pairing code for a new device on this network (needs the admin key). */
       async pairOffer() {
         const G = x.group(); if (!G) throw ERR("no_group", "No group.");
@@ -284,24 +335,25 @@ const TrellisP2PLan = (() => {
         if (conf().lan !== true) x.save({ lan: true });
         await start();
         const psk = rand(16); st.pairing = { psk, until: Date.now() + LIM.PAIR_MS, busy: false };
+        await retag(); // advertise the pairing tag while the code is shown
         const RTC = typeof TrellisPeerRtc === "object" ? TrellisPeerRtc : require("./peer-rtc.js");
         return RTC.encodeText({ kind: RTC.KINDS.lanPair, gid: G.gid, psk, genesis: conf().genesis, kid: id.kid });
       },
-      /** The new device: find the device that showed the code (its tag names its kid), pair, then connect for sync. */
+      /** The new device: find the device that showed the code (its pairing tag), pair, then connect for sync. */
       async join(d) {
         if (x.group()) throw ERR("in_group", "This device is already in a group.");
         await ensure(); st.joining = true; x.emit();
         try {
-          const k = await keys(d.gid); const t0 = Date.now(); let hit = null;
+          const t0 = Date.now(); let hit = null;
           while (!hit && Date.now() - t0 < LIM.FIND_MS) {
-            for (const p of await tp.discover()) { const dd = dayOf(Date.now()); if ((await tagOf(k.tag, dd, p.inst, d.kid)) === p.tag || (await tagOf(k.tag, dd - 1, p.inst, d.kid)) === p.tag) { hit = p; break; } }
-            if (!hit) await sleep(500);
+            for (const p of await tp.discover()) if (p.ptag && (await pairTag(d.psk, p.inst)) === p.ptag) { hit = p; break; }
+            if (!hit) { await tp.tick(); await sleep(x.manual ? 5 : 500); }
           }
           if (!hit) throw ERR("lan_not_found", T("lanNotFound", "The device that showed the code was not found on this network."));
           const l = await tp.dial(hit.handle);
           await x.joinOn(l, d, { hsMs: LIM.HS_MS });
-          x.save({ lan: true }); K = null; await tp.retag(await tagFor(tp.inst));
-          await sleep(200); await dialKid(hit.handle, d.kid);
+          x.save({ lan: true }); keyCache.clear(); tagCache.clear(); await retag();
+          await sleep(x.manual ? 5 : 200); await dialKid(hit.handle, d.kid);
           schedule();
         } catch (e) { if (!x.group()) await stop(); throw e; } // (not paired: nothing keeps listening)
         finally { st.joining = false; x.emit(); }
@@ -309,10 +361,10 @@ const TrellisP2PLan = (() => {
       tick, stop, start,
       test: { st, transport: () => tp, LIM },
     };
-    ctl.resume = () => { if (on()) start().catch(e => { st.error = (e && e.code) || "error"; x.emit(); }); };
+    ctl.resume = () => { if (on()) start().catch(e => { st.error = (e && e.code) || "error"; x.emit(); }); else if (tp && tp.on && !st.joining) stop().catch(() => {}); };
     return ctl;
   }
 
-  return { native, keys, tagOf, dayOf, firstMode, link, transport, attach, LIM, MOBILE };
+  return { native, keys, tagOf, pairTag, dayOf, firstMode, link, transport, attach, LIM, MOBILE };
 })();
 if (typeof module === "object" && module) module.exports = TrellisP2PLan;

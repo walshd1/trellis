@@ -7818,6 +7818,7 @@
   "p2p.autoOffline": "Serverul de sincronizare nu poate fi contactat sau a refuzat cererea; se reîncearcă.",
   "p2p.lanT": "În această rețea",
   "p2p.lan": "Găsește dispozitivele mele asociate din această rețea și sincronizează cu ele",
+  "p2p.lanFirewall": "Computerul poate întreba dacă Trellis poate accepta conexiuni în această rețea; permite, altfel dispozitivele nu vor ajunge la acesta.",
   "p2p.lanHelp": "Dispozitivele acestui grup din aceeași rețea se găsesc unul pe altul și se sincronizează fără server. Celelalte dispozitive din rețea văd doar că acolo este o aplicație Trellis, nu care sau a cui.",
   "p2p.lanNone": "Încă nu a fost găsit niciun dispozitiv al acestui grup în această rețea.",
   "p2p.lanPair": "Asociază un dispozitiv nou în această rețea",

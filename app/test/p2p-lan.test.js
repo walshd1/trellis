@@ -16,7 +16,9 @@
      LAN-06 a removed device can no longer start a session over the network
      LAN-07 the pairing code for the local network (kind 5) round-trips and carries no network details
      LAN-08 feature detection: desktop (Tauri invoke) and mobile (Capacitor plugin TrellisP2P) give the same command names
-     LAN-09 red team P2P-06: a fresh page first drops what an earlier page left in the native side */
+     LAN-09 red team P2P-06: a fresh page first drops what an earlier page left in the native side
+     LAN-10 P2P-09 the Labs switch off stops the native side   LAN-11 P2P-12 keys per epoch, a lagging device is reached
+     LAN-12 the other device dials after 20 s   LAN-13 pairing on the network by the pairing tag */
 const assert = require("node:assert");
 const wc = require("node:crypto").webcrypto;
 if (!globalThis.crypto) globalThis.crypto = wc;
@@ -37,6 +39,10 @@ const b64 = u => Buffer.from(u).toString("base64");
 const unb64 = s => new Uint8Array(Buffer.from(s, "base64"));
 const hexId = () => Buffer.from(wc.getRandomValues(new Uint8Array(8))).toString("hex");
 const gidNew = () => RTC.b64u(wc.getRandomValues(new Uint8Array(16)));
+/** A group key per epoch (the LAN keys come from it: P2P-12). */
+const RAW = { 1: wc.getRandomValues(new Uint8Array(32)), 2: wc.getRandomValues(new Uint8Array(32)) };
+const kOf = (gid, e = 1) => L.keys(RAW[e], gid, e);
+const raws = (...eps) => new Map(eps.map(e => [e, RAW[e]]));
 
 /** An in-memory network of nodes answering the native command shapes. */
 function stubNet() {
@@ -52,15 +58,15 @@ function stubNet() {
     me.kick = kick;
     const own = id => { const c = conns.get(id); if (!c || c.node !== me) throw new Error("unknown connection"); return c; };
     const cmds = {
-      p2p_lan_start({ inst, tag }) { if (!/^[a-z2-7]{6}$/.test(inst) || !/^[0-9a-f]{8,64}$/.test(tag)) throw new Error("bad instance or tag"); me.on = true; me.inst = inst; me.tag = tag; nodes.add(me); return { port: 40000 }; },
+      p2p_lan_start({ inst, tag, ptag }) { if (!/^[a-z2-7]{6}$/.test(inst) || !/^[0-9a-f]{8,64}$/.test(tag) || !(ptag === undefined || ptag === "" || /^[0-9a-f]{8,64}$/.test(ptag))) throw new Error("bad instance or tag"); me.on = true; me.inst = inst; me.tag = tag; me.ptag = ptag || ""; nodes.add(me); return { port: 40000 }; },
       p2p_lan_stop() { me.on = false; nodes.delete(me); me.handles.clear(); me.incoming.length = 0; for (const [id, c] of conns) if (c.node === me) { c.closed = true; const p = conns.get(c.peer); if (p) { p.closed = true; p.node.kick(); } conns.delete(id); } return null; },
       p2p_discover() {
         if (!me.on) return { peers: [] };
         const out = [];
-        for (const o of nodes) if (o !== me && o.on) { let h = [...me.handles].find(([, v]) => v === o); h = h ? h[0] : hexId(); me.handles.set(h, o); out.push({ handle: h, inst: o.inst, tag: o.tag }); }
+        for (const o of nodes) if (o !== me && o.on) { let h = [...me.handles].find(([, v]) => v === o); h = h ? h[0] : hexId(); me.handles.set(h, o); out.push({ handle: h, inst: o.inst, tag: o.tag, ptag: o.ptag || "" }); }
         return { peers: out.concat(me.extra || []) };
       },
-      p2p_connect({ handle }) { if (!me.on) throw new Error("local network sync is off"); const o = me.handles.get(handle); if (!o || !o.on) throw new Error("unknown handle"); return { conn: pair(me, o) }; },
+      p2p_connect({ handle }) { if (!me.on) throw new Error("local network sync is off"); if (me.failConnect) throw new Error("connection refused"); const o = me.handles.get(handle); if (!o || !o.on) throw new Error("unknown handle"); return { conn: pair(me, o) }; },
       p2p_accept() { return { conns: me.incoming.splice(0) }; },
       p2p_send({ conn, data }) {
         const c = own(conn); if (c.closed) throw new Error("closed"); const u = unb64(data); if (u.length > 262144) throw new Error("too large");
@@ -92,7 +98,7 @@ async function settle(ts, until, ms = 8000) {
   while (realNow() - t0 < ms) { for (const t of ts) await t.tick(); await new Promise(r => setTimeout(r, 2)); if (until && until()) { if (++quiet > 15) return true; } else quiet = 0; }
   return false;
 }
-const tagFor = (k, kid) => inst => L.tagOf(k.tag, L.dayOf(Date.now()), inst, kid);
+const tagFor = (k, kid) => async inst => ({ tag: await L.tagOf(k.tag, L.dayOf(Date.now()), inst, kid) });
 /** W.edit restores the real Date.now: put the world clock back. */
 const edit = (W, D) => { W.edit(D); Date.now = () => W.T; };
 
@@ -101,7 +107,7 @@ const edit = (W, D) => { W.edit(D); Date.now = () => W.T; };
     const W = World(51000, ["new", "new"]); const [A, B] = await PW.setup(W, W.devices);
     Date.now = () => W.T;
     try {
-      const gid = gidNew(); const k = await L.keys(gid); const net = stubNet(); const na = net.node("A"), nb = net.node("B");
+      const gid = gidNew(); const k = await kOf(gid); const net = stubNet(); const na = net.node("A"), nb = net.node("B");
       const ta = L.transport(na.nat, { manual: true }), tb = L.transport(nb.nat, { manual: true });
       await ta.start(tagFor(k, A.id.kid)); await tb.start(tagFor(k, B.id.kid));
       assert.notStrictEqual(ta.inst, tb.inst); assert.match(ta.inst, /^[a-z2-7]{6}$/);
@@ -129,15 +135,15 @@ const edit = (W, D) => { W.edit(D); Date.now = () => W.T; };
     } finally { Date.now = realNow; }
   });
 
-  await okA("LAN-02 a stranger on the network completes no handshake and learns no device id; a device with the group id but no roster entry is refused", async () => {
+  await okA("LAN-02 a stranger on the network, or anyone who saw a code (the group id), completes no handshake and learns no device id; a holder of the group key with no roster entry is refused", async () => {
     const W = World(52000, ["new", "new"]); const [A] = await PW.setup(W, W.devices);
     Date.now = () => W.T;
     try {
-      const gid = gidNew(); const k = await L.keys(gid); const net = stubNet(); const na = net.node("A"), ns = net.node("stranger");
+      const gid = gidNew(); const k = await kOf(gid); const net = stubNet(); const na = net.node("A"), ns = net.node("stranger");
       const ta = L.transport(na.nat, { manual: true }); await ta.start(tagFor(k, A.id.kid));
       const results = [];
       ta.onIncoming = l => { l.onmessage = f => { l.hold(f); const c = A.ps.connect(l, { role: "R", mode: "known", bind: k.bind, hooks: A.hooks }); results.push(c); }; };
-      const ts = L.transport(ns.nat, { manual: true }); await ts.start(async () => "00112233445566778899");
+      const ts = L.transport(ns.nat, { manual: true }); await ts.start(async () => ({ tag: "00112233445566778899" }));
       const stranger = I.create({ store: I.memoryStore() }); const sp = await stranger.get(); const ss = await stranger.signer();
       const me = { kid: sp.kid, signPub: sp.signPub, dhPub: sp.dhPub, sign: ss.sign };
       async function attempt(bind) {
@@ -155,11 +161,14 @@ const edit = (W, D) => { W.edit(D); Date.now = () => W.T; };
       // a made-up binding secret: the same
       const r2 = await attempt(wc.getRandomValues(new Uint8Array(32)));
       assert.strictEqual(r2.sess.peer, null); assert.strictEqual(r2.err && r2.err.code, "handshake_failed");
-      // with the group id (a removed device still knows it) but no active roster entry: the device refuses it
+      // P2P-12: the group id (in every code) with another key: the same
+      const r2b = await attempt((await L.keys(wc.getRandomValues(new Uint8Array(32)), gid, 1)).bind);
+      assert.strictEqual(r2b.sess.peer, null); assert.strictEqual(r2b.err && r2b.err.code, "handshake_failed");
+      // with the epoch's group key but no active roster entry: the device refuses it
       const r3 = await attempt(k.bind);
       const last = await results[results.length - 1].done;
       assert.strictEqual(last.code, "unknown_peer", "pinned keys are still required: " + last.code);
-      for (const c of results.slice(0, 2)) { assert.strictEqual(c.session.peer, null, "the device took no identity from the strangers"); assert.strictEqual((await c.done).ok, false); }
+      for (const c of results.slice(0, 3)) { assert.strictEqual(c.session.peer, null, "the device took no identity from the strangers"); assert.strictEqual((await c.done).ok, false); }
       assert.strictEqual(Object.keys(W.records(A).tasks).length >= 0, true);
       void r3;
       await ta.stop(); await ts.stop();
@@ -169,15 +178,15 @@ const edit = (W, D) => { W.edit(D); Date.now = () => W.T; };
   await okA("LAN-03 garbage, an HTTP request, oversized length prefixes, a psk handshake with no pairing shown and a silent connection are closed", async () => {
     const W = World(53000, ["new", "new"]); const [A, B] = await PW.setup(W, W.devices);
     const gid = gidNew(); const net = stubNet(); const na = net.node("A"), ns = net.node("stranger");
-    const app = { }; let G = { gid, roster: A.roster };
+    const app = { }; let G = { gid, roster: A.roster, raws: raws(1) };
     const conns = [];
-    const x = { nat: na.nat, manual: true, group: () => G, identity: async () => A.id, conf: () => ({ lan: true, gid }), save: () => {}, emit: () => {}, peers: () => new Set(),
+    const x = { nat: na.nat, manual: true, group: () => G, identity: async () => A.id, conf: () => ({ on: true, lan: true, gid }), save: () => {}, emit: () => {}, peers: () => new Set(),
       startOn: (end, role, o) => { const c = A.ps.connect(end, { role, mode: "known", bind: o.bind, hooks: A.hooks }); conns.push(c); return c; },
       pairOn: () => Promise.reject(new Error("no")), joinOn: () => Promise.reject(new Error("no")), requireAdmin: async () => ({}) };
     const old = L.LIM.HS_MS; L.LIM.HS_MS = 150;
     try {
       const ctl = L.attach(app, x); await ctl.start(); assert.ok(ctl.status().on);
-      const ts = L.transport(ns.nat, { manual: true }); await ts.start(async () => "aa00bb11cc22dd33ee44");
+      const ts = L.transport(ns.nat, { manual: true }); await ts.start(async () => ({ tag: "aa00bb11cc22dd33ee44" }));
       const [p] = ns.raw.discover();
       const probe = async (bytes, label) => {
         const c = ns.raw.connect(p.handle); if (bytes) ns.raw.write(c, bytes);
@@ -202,17 +211,22 @@ const edit = (W, D) => { W.edit(D); Date.now = () => W.T; };
   });
 
   await okA("LAN-04 tags: per day, instance and device; only the group's devices are recognised; a copied tag under another instance is not; malformed discovery entries are dropped", async () => {
-    const k = await L.keys(gidNew()), k2 = await L.keys(gidNew());
+    const g0 = gidNew(); const k = await kOf(g0), k2 = await kOf(gidNew());
     const kid = "abcdefghijklmnopqrstuvwxyz", kid2 = "bbcdefghijklmnopqrstuvwxyz";
     const t = await L.tagOf(k.tag, 20000, "aaaaaa", kid);
     assert.match(t, /^[0-9a-f]{20}$/);
     assert.strictEqual(await L.tagOf(k.tag, 20000, "aaaaaa", kid), t, "deterministic");
     for (const other of [await L.tagOf(k.tag, 20001, "aaaaaa", kid), await L.tagOf(k.tag, 20000, "aaaaab", kid), await L.tagOf(k.tag, 20000, "aaaaaa", kid2), await L.tagOf(k2.tag, 20000, "aaaaaa", kid)]) assert.notStrictEqual(other, t);
     assert.notDeepStrictEqual(Array.from(k.bind), Array.from(k.tag), "separate keys for binding and tags");
-    await assert.rejects(L.keys("short"), e => e.code === "bad_group");
+    await assert.rejects(L.keys(new Uint8Array(3), g0, 1), e => e.code === "bad_group");
+    // P2P-12: the keys come from the epoch's group key: the group id alone (shown in every code) gives neither, and each epoch has its own
+    const kOther = await L.keys(wc.getRandomValues(new Uint8Array(32)), g0, 1), kE2 = await kOf(g0, 2);
+    assert.notDeepStrictEqual(Array.from(kOther.bind), Array.from(k.bind)); assert.notDeepStrictEqual(Array.from(kE2.bind), Array.from(k.bind)); assert.notDeepStrictEqual(Array.from(kE2.tag), Array.from(k.tag));
+    const pt = await L.pairTag(new Uint8Array(16).fill(7), "aaaaaa");
+    assert.match(pt, /^[0-9a-f]{20}$/); assert.notStrictEqual(pt, await L.pairTag(new Uint8Array(16).fill(7), "aaaaab")); assert.notStrictEqual(pt, await L.pairTag(new Uint8Array(16).fill(8), "aaaaaa"));
     const net = stubNet(); const na = net.node("A"), nb = net.node("B");
     const ta = L.transport(na.nat, { manual: true }), tb = L.transport(nb.nat, { manual: true });
-    await ta.start(async () => "0011223344556677889a"); await tb.start(async () => "aabbccddeeff00112233");
+    await ta.start(async () => ({ tag: "0011223344556677889a" })); await tb.start(async () => ({ tag: "aabbccddeeff00112233" }));
     na.extra = [{ handle: "../../etc", inst: "aaaaaa", tag: "00112233" }, { handle: "0123456789abcdef", inst: "AAAAAA", tag: "00112233" }, { handle: "0123456789abcdef", inst: "aaaaaa", tag: "<script>" }, null, "x"];
     const list = await ta.discover();
     assert.strictEqual(list.length, 1, "only the well-formed entry: " + JSON.stringify(list));
@@ -227,8 +241,8 @@ const edit = (W, D) => { W.edit(D); Date.now = () => W.T; };
     try {
       const gid = gidNew(); const net = stubNet();
       const mk = (D, node) => {
-        const cf = { lan: false, gid }; const conns = new Map(); let id = 0;
-        const x = { nat: node.nat, manual: true, group: () => ({ gid, roster: D.roster }), identity: async () => D.id, conf: () => cf, save: p => Object.assign(cf, p), emit: () => {},
+        const cf = { on: true, lan: false, gid }; const conns = new Map(); let id = 0;
+        const x = { nat: node.nat, manual: true, group: () => ({ gid, roster: D.roster, raws: raws(1) }), identity: async () => D.id, conf: () => cf, save: p => Object.assign(cf, p), emit: () => {},
           peers: () => new Set([...conns.values()].map(c => c.session.peer && c.session.peer.kid).filter(Boolean)),
           startOn: (end, role, o) => { const c = D.ps.connect(end, { role, mode: "known", bind: o.bind, hooks: D.hooks }); const i = ++id; conns.set(i, c); c.done.then(() => conns.delete(i)); return c; },
           pairOn: () => Promise.reject(new Error("no")), joinOn: () => Promise.reject(new Error("no")), requireAdmin: async () => ({}) };
@@ -262,7 +276,7 @@ const edit = (W, D) => { W.edit(D); Date.now = () => W.T; };
       const ps = A.roster.heads(undefined, C.id.kid);
       const rm = await R.signOp({ ch: PW.CH, parents: ps, at: A.roster.atFor(ps, H.encode(W.T + 5000, 0, "adm")), op: { type: "remove", kid: C.id.kid, cutoff: {} } }, PW.admin().signer);
       await A.roster.add([rm]); A.ps.rosterChanged();
-      const gid = gidNew(); const k = await L.keys(gid); const net = stubNet(); const na = net.node("A"), nc = net.node("C");
+      const gid = gidNew(); const k = await kOf(gid); const net = stubNet(); const na = net.node("A"), nc = net.node("C");
       const ta = L.transport(na.nat, { manual: true }), tc = L.transport(nc.nat, { manual: true });
       await ta.start(tagFor(k, A.id.kid)); await tc.start(tagFor(k, C.id.kid));
       let ra = null; ta.onIncoming = l => { l.onmessage = f => { l.hold(f); ra = A.ps.connect(l, { role: "R", mode: "known", bind: k.bind, hooks: A.hooks }); }; };
@@ -307,11 +321,90 @@ const edit = (W, D) => { W.edit(D); Date.now = () => W.T; };
     const [p] = nb.raw.discover(); const c1 = nb.raw.connect(p.handle), c2 = nb.raw.connect(p.handle);
     assert.strictEqual(na.incoming.length, 2);
     na.calls.length = 0;
-    const t = L.transport(na.nat, { manual: true }); await t.start(async () => "aabbccddeeff00112233");
+    const t = L.transport(na.nat, { manual: true }); await t.start(async () => ({ tag: "aabbccddeeff00112233" }));
     assert.deepStrictEqual(na.calls.slice(0, 2), ["p2p_lan_stop", "p2p_lan_start"], "stop first, then start");
     assert.ok(nb.raw.read(c1).closed && nb.raw.read(c2).closed, "the orphaned connections were closed");
     assert.deepStrictEqual((await na.nat.call("p2p_accept")).conns, [], "nothing left waiting");
     await t.stop();
+  });
+
+  /** Two controllers on one stub network for World devices; cf: their configs, group raws per device. */
+  function ctlPair(W, devs, net, opts = {}) {
+    const gid = opts.gid || gidNew();
+    return devs.map((D, i) => {
+      const cf = { on: true, lan: false, gid, genesis: "ab".repeat(32) }; const conns = new Map(); let id = 0; const node = net.node("n" + i);
+      const x = { nat: node.nat, manual: true, group: () => (opts.noGroup && opts.noGroup(i) ? null : { gid, roster: D.roster, raws: opts.raws ? opts.raws(i) : raws(1) }), identity: async () => D.id, conf: () => cf, save: p => Object.assign(cf, p), emit: () => {},
+        peers: () => new Set([...conns.values()].map(c => c.session.peer && c.session.peer.kid).filter(Boolean)),
+        startOn: (end, role, o) => { const c = D.ps.connect(end, { role, mode: "known", bind: o.bind, hooks: D.hooks }); const k = ++id; conns.set(k, c); c.done.then(() => conns.delete(k)); return c; },
+        pairOn: opts.pairOn || (() => Promise.reject(new Error("no"))), joinOn: opts.joinOn || (() => Promise.reject(new Error("no"))), requireAdmin: async () => ({}) };
+      return { ctl: L.attach({}, x), cf, conns, node, D };
+    });
+  }
+  const spin = async (cs, until, ms = 8000) => { const t0 = realNow(); let q = 0; while (realNow() - t0 < ms) { for (const c of cs) await c.ctl.tick(); await new Promise(r => setTimeout(r, 2)); if (until()) { if (++q > 15) return true; } else q = 0; } return false; };
+
+  await okA("LAN-10 red team P2P-09: the Labs switch off stops the native side (and a page that loads with it off starts nothing)", async () => {
+    const W = World(60000, ["new", "new"]); const net = stubNet(); await PW.setup(W, W.devices);
+    const [a] = ctlPair(W, W.devices, net);
+    await a.ctl.set(true); assert.ok(a.ctl.test.transport().on);
+    a.cf.on = false; a.node.calls.length = 0; await a.ctl.tick();
+    assert.ok(!a.ctl.test.transport().on && a.node.calls.includes("p2p_lan_stop"), "stopped once p2p.on went off");
+    assert.strictEqual(a.ctl.status().on, false);
+    a.ctl.resume(); await new Promise(r => setTimeout(r, 10));
+    assert.ok(!a.node.calls.includes("p2p_lan_start"), "resume with the Labs switch off starts nothing");
+    a.cf.on = true; a.cf.lan = true; a.ctl.resume(); await new Promise(r => setTimeout(r, 20)); assert.ok(a.ctl.test.transport().on, "both on: it starts");
+    a.cf.lan = false; a.ctl.resume(); await new Promise(r => setTimeout(r, 20)); assert.ok(!a.ctl.test.transport().on, "lan off on resume: it stops");
+  });
+
+  await okA("LAN-11 red team P2P-12: keys per epoch; a device that missed a rotation (or was removed) can't recognise the others; one that holds its epoch dials it at once whatever the kid order, and they converge", async () => {
+    const W = World(61000, ["new", "new"]); const [A, B] = await PW.setup(W, W.devices); const net = stubNet();
+    Date.now = () => W.T;
+    try {
+      // the device with the higher kid is the up-to-date one (holds epochs 1 and 2); the other lags at epoch 1
+      const [hi, lo] = A.id.kid > B.id.kid ? [0, 1] : [1, 0];
+      const cs = ctlPair(W, W.devices, net, { raws: i => (i === hi ? raws(1, 2) : raws(1)) });
+      for (let i = 0; i < 4; i++) { W.T += 1000; edit(W, A); edit(W, B); }
+      await cs[lo].ctl.set(true);
+      await cs[lo].ctl.tick(); await cs[lo].ctl.tick();
+      await cs[hi].ctl.set(true);
+      const same = () => stable(W.records(A)) === stable(W.records(B));
+      await spin([cs[lo], cs[hi]], () => same() && cs[hi].conns.size > 0);
+      assert.ok(cs[hi].node.calls.includes("p2p_connect"), "the up-to-date device dialled although its kid sorts later");
+      assert.strictEqual(cs[lo].ctl.status().found.length, 0, "the lagging device cannot tell the other is there (it advertises under epoch 2)");
+      assert.ok(same(), "converged over the epoch-1 binding");
+    } finally { Date.now = realNow; }
+  });
+
+  await okA("LAN-12 decision (a): when the device that should dial can't, the other one dials after 20 s", async () => {
+    const W = World(62000, ["new", "new"]); const [A, B] = await PW.setup(W, W.devices); const net = stubNet();
+    let T = realNow(); Date.now = () => T;
+    try {
+      const cs = ctlPair(W, W.devices, net); const [lo, hi] = A.id.kid < B.id.kid ? [cs[0], cs[1]] : [cs[1], cs[0]];
+      lo.node.failConnect = true; // its outgoing connections are blocked
+      await lo.ctl.set(true); await hi.ctl.set(true);
+      for (let i = 0; i < 10; i++) { await lo.ctl.tick(); await hi.ctl.tick(); }
+      assert.ok(!hi.node.calls.includes("p2p_connect"), "the higher kid waits first");
+      T += 21000;
+      await spin([lo, hi], () => hi.conns.size > 0 && lo.conns.size > 0, 5000);
+      assert.ok(hi.node.calls.includes("p2p_connect") && hi.conns.size > 0, "then it dials, and the session opens");
+    } finally { Date.now = realNow; }
+  });
+
+  await okA("LAN-13 pairing on the network: the code's holder finds the device by its pairing tag (no group key needed) and the psk exchange runs on the connection", async () => {
+    const W = World(63000, ["new", "new"]); const [A, B] = await PW.setup(W, W.devices); const net = stubNet();
+    let seen = null;
+    const pairOn = async (end, psk) => { const s = P.session({ role: "R", mode: "psk", me: A.id, gid: "g", psk, crypto: wc }); seen = { psk }; end.onmessage = async f => { const r = await s.receive(f); r.send.forEach(x => end.send(x)); if (s.state === "open") seen.open = true; }; await new Promise(r => setTimeout(r, 200)); };
+    const joinOn = async (end, d) => { const s = P.session({ role: "I", mode: "psk", me: B.id, gid: "g", psk: d.psk, crypto: wc }); end.onmessage = async f => { const r = await s.receive(f); r.send.forEach(x => end.send(x)); }; (await s.start()).forEach(x => end.send(x)); for (let i = 0; i < 200 && s.state !== "open"; i++) await new Promise(r => setTimeout(r, 5)); if (s.state !== "open") throw new Error("not open"); seen.joinerSawKid = s.peer.kid; };
+    const cs = ctlPair(W, W.devices, net, { noGroup: i => i === 1, pairOn, joinOn });
+    const text = await cs[0].ctl.pairOffer();
+    const d = RTC.decodeText(text); assert.strictEqual(d.kind, 5);
+    assert.ok(cs[0].node.ptag && /^[0-9a-f]{20}$/.test(cs[0].node.ptag), "the admin advertises a pairing tag while the code is shown");
+    assert.strictEqual(cs[0].node.ptag, await L.pairTag(d.psk, cs[0].node.inst));
+    assert.notStrictEqual(cs[0].node.ptag, await L.pairTag(new Uint8Array(16), cs[0].node.inst), "another secret gives another tag");
+    const pump = setInterval(() => { cs[0].ctl.tick(); }, 3);
+    try { await cs[1].ctl.join(d); } finally { clearInterval(pump); }
+    assert.ok(seen && seen.open && seen.joinerSawKid === A.id.kid, "the psk exchange ran on the connection, with the device that showed the code");
+    assert.deepStrictEqual(Array.from(seen.psk), Array.from(d.psk));
+    await cs[0].ctl.stop(); await cs[1].ctl.stop();
   });
 
   console.log(`p2p-lan.test.js: ${n} checks passed`);

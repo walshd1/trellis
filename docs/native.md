@@ -173,7 +173,8 @@ Manual check (two desktops on one Wi-Fi or wired network, both built from this t
    *Join a group*. Both screens show both fingerprints; confirm on both. B appears under *Devices* on A and *connected*.
 2. Edit a task on A; it appears on B within a few seconds, and back. Quit B and start it again: it reconnects by itself.
 3. Turn the switch off on A: B shows A as gone, and `ss -ltn` (Linux) / `lsof -iTCP -sTCP:LISTEN` (macOS) no longer lists
-   A's port. Turn it on again: a new port.
+   A's port. Turn it on again: a new port. Turning off *Sync directly between devices (Labs)*, or reloading the window
+   (View → Reload, a workspace switch), closes the port as well.
 4. Remove B on A (*Remove*, needs the admin key): B's session closes and it cannot reconnect over the network.
 5. From a third machine that is not paired, `avahi-browse -r _trellis-p2p._tcp` (or `dns-sd -B _trellis-p2p._tcp`) shows
    only `trellis-<random>` names and an opaque `t=`; `nc <address> <port>` and typing text gets the connection closed.

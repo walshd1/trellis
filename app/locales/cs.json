@@ -7818,6 +7818,7 @@
   "p2p.autoOffline": "Synchronizační server není dostupný nebo požadavek odmítl; zkouší se to znovu.",
   "p2p.lanT": "V této síti",
   "p2p.lan": "Najít moje spárovaná zařízení v této síti a synchronizovat se s nimi",
+  "p2p.lanFirewall": "Počítač se může zeptat, zda smí Trellis v této síti přijímat připojení; povolte to, jinak se zařízení k tomuto nepřipojí.",
   "p2p.lanHelp": "Zařízení této skupiny ve stejné síti se navzájem najdou a synchronizují bez serveru. Ostatní zařízení v síti vidí jen to, že tam je aplikace Trellis, ne která ani čí.",
   "p2p.lanNone": "V této síti zatím nebylo nalezeno žádné zařízení této skupiny.",
   "p2p.lanPair": "Spárovat nové zařízení v této síti",

@@ -7818,6 +7818,7 @@
   "p2p.autoOffline": "A szinkronizálási szerver nem érhető el, vagy elutasította a kérést; újrapróbálkozás.",
   "p2p.lanT": "Ezen a hálózaton",
   "p2p.lan": "Párosított eszközeim megkeresése ezen a hálózaton és szinkronizálás velük",
+  "p2p.lanFirewall": "A számítógép megkérdezheti, hogy a Trellis fogadhat-e kapcsolatokat ezen a hálózaton; engedélyezd, különben az eszközök nem érik el ezt.",
   "p2p.lanHelp": "A csoport eszközei ugyanazon a hálózaton megtalálják egymást, és szerver nélkül szinkronizálnak. A hálózat többi eszköze csak azt látja, hogy ott egy Trellis-alkalmazás van, azt nem, hogy melyik vagy kié.",
   "p2p.lanNone": "Ezen a hálózaton még nem található eszköz ebből a csoportból.",
   "p2p.lanPair": "Új eszköz párosítása ezen a hálózaton",

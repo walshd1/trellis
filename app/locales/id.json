@@ -7818,6 +7818,7 @@
   "p2p.autoOffline": "Server sinkronisasi tidak dapat dijangkau atau menolak permintaan; mencoba lagi.",
   "p2p.lanT": "Di jaringan ini",
   "p2p.lan": "Temukan perangkat saya yang sudah dipasangkan di jaringan ini dan sinkronkan dengannya",
+  "p2p.lanFirewall": "Komputer Anda mungkin menanyakan apakah Trellis boleh menerima koneksi di jaringan ini; izinkan, atau perangkat lain tidak dapat menjangkau perangkat ini.",
   "p2p.lanHelp": "Perangkat dalam grup ini di jaringan yang sama saling menemukan dan menyinkronkan tanpa server. Perangkat lain di jaringan hanya melihat ada aplikasi Trellis di sana, bukan yang mana atau milik siapa.",
   "p2p.lanNone": "Belum ada perangkat grup ini yang ditemukan di jaringan ini.",
   "p2p.lanPair": "Pasangkan perangkat baru di jaringan ini",

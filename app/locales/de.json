@@ -7818,6 +7818,7 @@
   "p2p.autoOffline": "Dein Sync-Server ist nicht erreichbar oder hat die Anfrage abgelehnt; neuer Versuch folgt.",
   "p2p.lanT": "In diesem Netzwerk",
   "p2p.lan": "Meine gekoppelten Geräte in diesem Netzwerk finden und mit ihnen synchronisieren",
+  "p2p.lanFirewall": "Dein Computer fragt eventuell, ob Trellis Verbindungen in diesem Netzwerk annehmen darf; erlaube es, sonst erreichen andere Geräte dieses nicht.",
   "p2p.lanHelp": "Geräte dieser Gruppe im selben Netzwerk finden einander und synchronisieren ohne Server. Andere Geräte im Netzwerk sehen nur, dass dort eine Trellis-App ist, nicht welche oder wessen.",
   "p2p.lanNone": "Noch kein Gerät dieser Gruppe in diesem Netzwerk gefunden.",
   "p2p.lanPair": "Ein neues Gerät in diesem Netzwerk koppeln",

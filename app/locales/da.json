@@ -7818,6 +7818,7 @@
   "p2p.autoOffline": "Din synkroniseringsserver kan ikke nås eller afviste anmodningen; prøver igen.",
   "p2p.lanT": "På dette netværk",
   "p2p.lan": "Find mine parrede enheder på dette netværk, og synkroniser med dem",
+  "p2p.lanFirewall": "Computeren spørger måske, om Trellis må modtage forbindelser på dette netværk; tillad det, ellers kan enhederne ikke nå denne.",
   "p2p.lanHelp": "Enheder i denne gruppe på samme netværk finder hinanden og synkroniserer uden server. Andre enheder på netværket ser kun, at der er en Trellis-app, ikke hvilken eller hvis.",
   "p2p.lanNone": "Ingen enhed i denne gruppe er fundet på dette netværk endnu.",
   "p2p.lanPair": "Par en ny enhed på dette netværk",

@@ -7818,6 +7818,7 @@
   "p2p.autoOffline": "Serwer synchronizacji jest nieosiągalny lub odrzucił żądanie; ponawianie próby.",
   "p2p.lanT": "W tej sieci",
   "p2p.lan": "Znajdź moje sparowane urządzenia w tej sieci i synchronizuj się z nimi",
+  "p2p.lanFirewall": "Komputer może zapytać, czy Trellis może przyjmować połączenia w tej sieci; zezwól, inaczej urządzenia nie dotrą do tego.",
   "p2p.lanHelp": "Urządzenia tej grupy w tej samej sieci odnajdują się i synchronizują bez serwera. Inne urządzenia w sieci widzą tylko, że jest tam aplikacja Trellis, a nie która ani czyja.",
   "p2p.lanNone": "Nie znaleziono jeszcze żadnego urządzenia tej grupy w tej sieci.",
   "p2p.lanPair": "Sparuj nowe urządzenie w tej sieci",

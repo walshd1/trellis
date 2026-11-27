@@ -7818,6 +7818,7 @@
   "p2p.autoOffline": "Din synkserver går inte att nå eller avvisade begäran; försöker igen.",
   "p2p.lanT": "I det här nätverket",
   "p2p.lan": "Hitta mina ihopparade enheter i det här nätverket och synka med dem",
+  "p2p.lanFirewall": "Datorn kan fråga om Trellis får ta emot anslutningar i det här nätverket; tillåt det, annars når andra enheter inte den här.",
   "p2p.lanHelp": "Enheter i den här gruppen i samma nätverk hittar varandra och synkar utan server. Andra enheter i nätverket ser bara att en Trellis-app finns där, inte vilken eller vems.",
   "p2p.lanNone": "Ingen enhet i den här gruppen har hittats i det här nätverket än.",
   "p2p.lanPair": "Para ihop en ny enhet i det här nätverket",

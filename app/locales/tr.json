@@ -7818,6 +7818,7 @@
   "p2p.autoOffline": "Eşitleme sunucusuna ulaşılamıyor veya istek reddedildi; yeniden deneniyor.",
   "p2p.lanT": "Bu ağda",
   "p2p.lan": "Bu ağdaki eşleştirilmiş cihazlarımı bul ve onlarla eşitle",
+  "p2p.lanFirewall": "Bilgisayarınız Trellis'in bu ağda bağlantı kabul etmesine izin verilip verilmeyeceğini sorabilir; izin verin, yoksa cihazlar bu cihaza ulaşamaz.",
   "p2p.lanHelp": "Bu gruptaki cihazlar aynı ağda birbirini bulur ve sunucusuz eşitlenir. Ağdaki diğer cihazlar yalnızca orada bir Trellis uygulaması olduğunu görür; hangisi olduğunu ya da kime ait olduğunu göremez.",
   "p2p.lanNone": "Bu ağda henüz bu gruptan bir cihaz bulunamadı.",
   "p2p.lanPair": "Bu ağda yeni bir cihaz eşleştir",
