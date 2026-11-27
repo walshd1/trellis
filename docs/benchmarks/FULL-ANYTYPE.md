@@ -265,6 +265,13 @@ Sizes: S ≤ 1 day, M ≤ 1 week, L > 1 week. Each spec describes the reference 
   checks every entry (unknown actions and bad keys listed) and shows clashes and browser-reserved keys before applying. IOP-09.
 - **126 Custom CSS:** not built in this theme: it is the shared "Custom CSS" setting of the Zettelkasten writing-tools work.
 - **Built since round 3 — row 127 (AI builds a starter space):** Library → Types → "Starter space (AI)" (also in Ctrl+K): a short description → a preview of properties, object types (with their properties), sample objects with values, projects with tasks and pages; Create makes the ticked ones in the open workspace under a home page, and Undo removes them all. `js/ai/ai-build.js`; AIB-03.
+**Built since round 3 — row 126 (gap 17, the custom CSS half):** Settings → Appearance → CSS snippets (`settings.customCss`, this
+device; the one shared "Custom CSS" setting, built with the Zettelkasten row 124). Each snippet applies to the whole app or to notes
+only, is written into one `<style id="zkx-css">` kept after the theme styles, and applies when the app starts; a master switch and a
+per-snippet switch turn it off and keep the text; `?nocss` in the address starts without it. Sanitised: `@import`, every remote
+`url()` / `src()` / `image-set()` (escapes decoded first), `</style>` and unbalanced braces are refused or removed. It only adds
+CSS, so the wallpaper setting (`settings.wallpaper`) keeps working underneath. CONTRACT.md "Slip-box extras"; test ZKX-12
+(app/test/zk-more.smoke.js). Not yet audited; the score above is unchanged.
 
 ## Observations
 

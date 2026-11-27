@@ -261,6 +261,7 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     ok(await ev(() => getComputedStyle(document.body).backgroundColor === "rgb(9, 9, 9)"), "a whole-app snippet styles the app");
     await p.reload(); await ready(p); await p.waitForFunction(() => !!document.getElementById("zkx-css"), null, { timeout: 8000 });
     ok(await ev(() => getComputedStyle(document.body).backgroundColor === "rgb(9, 9, 9)"), "snippets apply again after a reload (kept on this device)");
+    ok(await ev(() => document.head.lastElementChild.id === "zkx-css" && /<\/style|@import/i.test(ZKX.cleanCss("a{}</style><script>x</script>@import 'x';")) === false), "the snippets come after the theme styles; </style> and @import cannot break out");
     await go("settings/appearance");
     await p.fill(".zkx-cssta", "} body { display: none } .a {"); await p.press(".zkx-cssta", "Tab"); await wait(300);
     ok(await ev(() => document.getElementById("zkx-css").textContent === "" && /Unbalanced/.test(document.querySelector(".zkx-snip").innerText)), "unbalanced braces (an escape from the scope) refuse the snippet");

@@ -68,9 +68,11 @@
     let el = document.getElementById("zkx-css"); const c = S.settings.customCss || {};
     const css = c.on === false || /[?&#]nocss\b/.test(location.href) ? "" : (Array.isArray(c.items) ? c.items : []).filter(x => x && x.on !== false).map(x => { const k = clean(x.css); return k == null ? "" : x.scope === "app" ? k : `@scope (.afp-doc, .zk-list, .zk-panel, .zkx-cards) {\n${k}\n}`; }).join("\n");
     if (!css && !el) return "";
-    if (!el) { el = document.createElement("style"); el.id = "zkx-css"; document.head.appendChild(el); }
+    if (!el) { el = document.createElement("style"); el.id = "zkx-css"; }
+    if (el !== document.head.lastElementChild) document.head.appendChild(el); // after the theme and every other style
     el.textContent = css; return css;
   }
+  new MutationObserver(() => { const el = document.getElementById("zkx-css"); if (el && el !== document.head.lastElementChild) document.head.appendChild(el); }).observe(document.head, { childList: true });
   X.cleanCss = clean; X.applyCss = applyCss;
   applyCss();
 
