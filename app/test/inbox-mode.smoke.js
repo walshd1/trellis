@@ -155,6 +155,7 @@ const filterTitles = (ev, q) => ev(q => all().filter(compileFilter(q).test).map(
     ok(await ev(() => { const s = document.querySelector('select[data-act-change="ibx-mode"]'); return !!s && !!s.closest("label") && document.documentElement.scrollWidth <= 400; }), "400 px, dark: the setting is a labelled select and nothing scrolls sideways");
     await toProject(); await go("inbox");
     ok(await ev(() => S.route === "project-inbox" && document.documentElement.scrollWidth <= 400 && getComputedStyle(document.body).backgroundColor !== "rgb(255, 255, 255)"), "400 px, dark: the Inbox project fits");
+    ok(await ev(() => { const b = document.querySelector('#tabbar .tab-b[data-route="inbox"]'); return !!b && b.classList.contains("on") && /1/.test(b.innerText); }), "phone tab bar: the Inbox tab is active on the Inbox project, with its count");
   }, { width: 400, dark: true });
 
   console.log(`\n${n} checks, ${fails.length} failed`);

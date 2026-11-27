@@ -48,6 +48,10 @@ const TrellisInbox = (() => {
     const to = p && r === "inbox" ? "project-" + p.id : q && q.inbox === true && q.status === "archived" ? "inbox" : null;
     if (to) { S.route = to; invalidateHeader(); try { history.replaceState(null, "", "#" + to); } catch (e) { /* file: */ } }
   });
+  Hooks.on("render:after", () => { // the phone tab bar's Inbox tab
+    const p = live(), b = p && document.querySelector('#tabbar .tab-b[data-route="inbox"]'); if (!b) return;
+    const on = S.route === "project-" + p.id && !document.body.classList.contains("nav-open"); b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
   SIDE_AFTER.push(side => {
     const p = live(); if (!p) return; const r = "project-" + p.id;
     side.querySelectorAll(`.pnav [data-route="${r}"]`).forEach(b => b.closest(".pnav").remove());
