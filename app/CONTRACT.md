@@ -1848,16 +1848,10 @@ attachment.blobEnc: {v: 1, salt}   // set when the blob was sealed under sync en
   window; nothing is fetched until it is answered, Yes stores `true` and runs what waited (one per key), No stores `false` and
   drops it. An explicit `false` from before stays (no question); the Settings switch writes `true` / `false`. No prompt in the
   claude.ai artifact or the sandbox (no lookups there). The zero-click preview cards (js/notes/link-previews.js and
-<<<<<<< HEAD
-  js/notes/app-link-previews.js `enhanceCards`) fetch nothing unless `lookupTitles === true` and ask the same question
-  (keys `w9p-cards`, `w10a-cards`) when a card is on screen. Title: `og:title`, then `twitter:title`, then `<title>` (W10A.ogFrom), whitespace collapsed,
-  200 characters. Fetch path: TrellisPlatform.httpPublic (apps, W10A.appPreview), else the sync server's
-=======
   js/notes/app-link-previews.js `enhanceCards`, and js/notes/docs-embeds.js `fillCards` for GitHub and generic embed cards) fetch
   nothing unless `lookupTitles === true` and ask the same question (keys `w9p-cards`, `w10a-cards`, `dxe-cards`) when a card
   is on screen. Title: `og:title`, then `twitter:title`, then `<title>` (W10A.ogFrom), whitespace collapsed,
-  200 characters. Fetch path: TrellisPlatform.http (apps, W10A.appPreview), else the sync server's
->>>>>>> 689972e (Security review fixes: ask-once on docs cards, keychain fallback and retries, erase clears the keychain, private previews to every registered server, fail-closed worker, held images in every editor render and for webhook / capture tasks)
+  200 characters. Fetch path: TrellisPlatform.httpPublic (apps, W10A.appPreview), else the sync server's
   `GET /v1/link-preview?url=` (404: previews off, fall back), else a direct `fetch` (credentials omitted, no referrer,
   5 s, 512 KB, HTML only, the final URL re-checked); none in the claude.ai artifact or the sandbox. `W10A.hostOk` refuses
   loopback, private, link-local, reserved and .local hosts before any request (NET-05: also with a trailing dot, and IPv6
