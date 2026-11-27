@@ -60,6 +60,8 @@ const lib = (...c) => { for (const x of c) { try { return require.resolve(x); } 
 
   await T("NS-04", async ({ p, ev, ok }) => {
     await ev(() => {
+      // page lookups already allowed (the one-time "ask once" question is answered): this check is about the missing plugin
+      lpSet("lookupTitles", true);
       window.__lp = [];
       window.TrellisPlatform = { env: () => ({ app: true }), httpPublic: async (url, o) => { window.__lp.push(!!o.ask); return o.ask ? { status: 200, headers: { "content-type": "text/html" }, text: "<title>Clicked page</title>", url } : { ask: true }; } };
       const box = document.createElement("div"); box.id = "ns04"; box.className = "afe-e-card";
