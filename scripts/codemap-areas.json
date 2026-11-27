@@ -1079,6 +1079,21 @@
    "to": "js/notes/zettel-tools.js",
    "note": "From js/wave12-notes.js (step 3), at its slot in section order. Creates W12N (null without the slip box). Sections 2 to 7: the footnotes / query section stays here (the plan's notes/footnotes-and-queries.js): its AFTER entry also mounts source mode, warms the index and draws the local graph."
   },
+  "js/notes/zettel-more.js": {
+   "area": "notes",
+   "to": "js/notes/zettel-more.js",
+   "note": "Slip-box extras, start-up part (ZKX): registrations only (tabs, ACT stubs, AFTER, settings, whiteboard topbar, palette); loads js/notes/zettel-more-ui.js on first use. Loads after the whiteboard files (it uses Edgeless._)."
+  },
+  "js/notes/zettel-more-ui.js": {
+   "area": "notes",
+   "to": "js/notes/zettel-more-ui.js",
+   "note": "Lazy, loaded by js/notes/zettel-more.js (ZKX.M): note properties, table / card views, register, statistics, note head tools, focus mode, compile, export, extract heading, whiteboard cards, ID-pattern and CSS-snippet settings."
+  },
+  "js/notes/zettel-folder.js": {
+   "area": "notes",
+   "to": "js/notes/zettel-folder.js",
+   "note": "Lazy, loaded by js/notes/zettel-more.js / zettel-more-ui.js (ZKF): the live folder of .md files (File System Access API)."
+  },
   "js/notes/citation-styles.js": {
    "area": "notes",
    "to": "js/notes/citation-styles.js",

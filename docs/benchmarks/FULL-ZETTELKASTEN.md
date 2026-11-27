@@ -278,6 +278,26 @@ Sizes: S ≤ 1 day, M ≤ 1 week, L > 1 week. Row numbers as in the table.
 | P3 | 124, 126 | CSS snippets; Canvas. | L |
 | — | 102 | Live folder of .md files (File System Access API in desktop / PWA builds). | L |
 
+### Built since round 9 (parity round, zk theme; not yet audited — scores above unchanged)
+
+Code: js/notes/zettel-more.js (start-up registrations), js/notes/zettel-more-ui.js and js/notes/zettel-folder.js (loaded on first use), small edits in js/notes/zettel.js; CONTRACT.md "Slip-box extras". Tests: app/test/zk-more.smoke.js.
+
+| Row | What was built | Test |
+|---|---|---|
+| 3 | Settings → Zettelkasten → Note IDs → "Custom pattern": Zettlr tokens %Y %y %M %D %h %m %s %X (default %Y%M%D%h%m%s, to the second; the next free second when taken, else a -2 suffix), live "Next ID" preview, invalid IDs refused; an ID regular expression (first group) finds IDs in imported file names and text (ReDoS-checked). | ZKX-01 |
+| 45 | Slip box → Register tab: every keyword A–Z (nested tags too) with its count, its entry notes (pin up to five with the star, synced; structure notes by default) and the other notes; A–Z jump links and a keyword filter. | ZKX-04 |
+| 81 | One click: a button appears beside the heading under the pointer ("Extract heading into a new note"); also in the note head and the palette (caret in a heading). The section (sub-headings shifted up) becomes a note branching from the original, `[[ID Title]]` stays in its place, Undo. | ZKX-09 |
+| 82 | Slip box → Statistics tab: notes, words, characters, words per note; words and characters per note (sortable); words written today and per day for 30 days (this device), daily goal and streak. | ZKX-05 |
+| 95 | Note head → Focus mode: full screen where allowed, sidebar / toolbars / note panel hidden, typewriter scrolling (the line being written stays mid-screen; can be turned off), Esc leaves. | ZKX-11 |
+| 101 | Note head → Version history: the document-page history (snapshots as you edit, diff against the previous version or now, restore, the replaced text kept) now one click from every note. | ZKX-06 |
+| 102 | Settings → Zettelkasten → Live folder (File System Access API: Chrome / Edge, desktop app): every note kept as "ID Title.md" with front matter; app edits written within a second, the folder checked every 3 s (changed file → note, new file → note, removed file → note to the trash with Undo); reconnects at start; a clear message where the browser has no API. Top level of the folder only. | ZKX-10 |
+| 111 | Note head → Compile (a structure note's links in order, or the note and its links) and Table → select → Compile: reorder / leave out, note titles as headings (their headings shifted), optional IDs, links as text; Markdown, Word (.docx), HTML, or a new manuscript page. | ZKX-07 |
+| 124 | Settings → Appearance → CSS snippets: several snippets, each on/off, for notes only (`@scope`) or the whole app; a master switch and `?nocss`; sanitised (no url() except embedded images, no @import / remote fonts / image-set, escapes decoded first; unbalanced braces refuse the snippet). One shared "Custom CSS" setting (`settings.customCss`) for other features too. | ZKX-12 |
+| 126 | Whiteboard top bar → "Add slip-box notes": search, pick notes (optionally the notes they link to); cards in a grid show the note ID, title and text with a type-coloured edge, follow the note live, open with Open / double-click; an arrow is drawn for each link between notes on the board. | ZKX-13 |
+| 128 | Typed note properties (text, number, date, checkbox, choice, list, web address): unknown front-matter keys import as properties (types inferred), shown and edited under the note head, Add / remove property, written back to front matter on export; property types live in the synced slip-box settings. | ZKX-02 |
+| 129 | Note head → Export: Markdown with front matter, Word (.docx), standalone HTML page, PDF; links shown as text and citations rendered. | ZKX-08 |
+| 133 | Slip box → Table tab: table and card views; columns (ID, title, type, tags, created, updated, words, characters, links, every property) shown / hidden, click a header to sort, filters (contains, is, is not, empty, not empty, more / less than) on any column; property cells edit in place; the view is kept in the synced slip-box settings. | ZKX-03, ZKX-14 |
+
 ## Round-8 bugs: status at b99e899
 
 | # | Round-8 bug | Status | Test |

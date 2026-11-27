@@ -12,6 +12,14 @@ const ZettelCore = (() => {
     while (taken && taken.has(id) && guard++ < 100000) { d.setMinutes(d.getMinutes() + 1); id = stamp(d); }
     return id;
   }
+  /** Custom ID pattern (Zettlr, row 3): %Y %y %M %D %h %m %s %X (Unix s); when taken, the next free second / minute, else "-2". */
+  function patId(pat, now, taken) {
+    const P = String(pat || "%Y%M%D%h%m%s"), d = new Date(now.getTime()); d.setMilliseconds(0); let id, g = 0;
+    const f = x => P.replace(/%([YyMDhmsX])/g, (m, k) => ({ Y: x.getFullYear(), y: pad(x.getFullYear() % 100), M: pad(x.getMonth() + 1), D: pad(x.getDate()), h: pad(x.getHours()), m: pad(x.getMinutes()), s: pad(x.getSeconds()), X: Math.floor(x / 1e3) })[k]);
+    const step = /%[sX]/.test(P) ? 1e3 : /%m/.test(P) ? 6e4 : 0; id = f(d);
+    while (taken && taken.has(id) && g++ < 1e5) { if (step) { d.setTime(d.getTime() + step); id = f(d); } else id = f(d) + "-" + (g + 1); }
+    return id;
+  }
   /* ---------- Luhmann Folgezettel IDs: 1, 1a, 1a1, 1b, 2 ... ---------- */
   const LH_RE = /^\d+(?:[a-z]+\d+)*[a-z]*$/;
   const isLuhmann = id => LH_RE.test(String(id || "")) && String(id).length < 40;
@@ -90,8 +98,6 @@ const ZettelCore = (() => {
     if ((m = /^(\d{1,6}(?:[a-z]+\d*)+|\d{1,6})\s+(.+)$/.exec(n)) && isLuhmann(m[1])) return { id: m[1], title: m[2].trim() };
     return { id: "", title: n };
   }
-  /** Zettlr's default ID (pattern %Y%M%D%h%m%s, found with the regex (\d{14})) written anywhere in the text, e.g. a line
-   * "20231105143012" or "@ID:20231105143012". Links, code and link targets are skipped, as Zettlr does. "" when none. */
   function bodyId(text) {
     const s = String(text || "").replace(/```[\s\S]*?```/g, " ").replace(/`[^`\n]*`|\[\[[^\]\n]*\]\]|\]\([^)\n]*\)/g, " ");
     const m = /(?<![\p{L}\p{N}_])(\d{14})(?!\p{N})/u.exec(s); return m ? m[1] : "";
@@ -157,7 +163,7 @@ const ZettelCore = (() => {
     }
     return { x, y };
   }
-  return { tsId, isLuhmann, lhParent, lhNext, lhBranch, nextLetters, seqId, branchId, natCmp, parseLinks, hashtags, frontMatter, parseFileName, bodyId, mapLinks, tagCounts, layout };
+  return { tsId, patId, isLuhmann, lhParent, lhNext, lhBranch, nextLetters, seqId, branchId, natCmp, parseLinks, hashtags, frontMatter, parseFileName, bodyId, mapLinks, tagCounts, layout };
 })();
 
 const Zettel = (() => {
@@ -227,11 +233,12 @@ const Zettel = (() => {
   W.index = function () { return Layers.run("zk:index", index, arguments, this); }; W.ixCool = () => { IXhot = false; }; // page writes end the reuse
   const byZkId = id => index().byZk.get(String(id)) || null;
   const nextTopLuhmann = taken => { let max = 0; taken.forEach(id => { if (/^\d+$/.test(id) && id.length < 7) max = Math.max(max, +id); }); return String(max + 1); };
-  function newId(o = {}) {
-    const taken = takenIds(); const st = cfg().idStyle;
+  function newId(o = {}, taken = takenIds()) {
+    const st = cfg().idStyle, now = typeof wallNow === "function" ? wallNow() : new Date();
     if (st === "luhmann") { if (o.from && C.isLuhmann(o.from)) return o.rel === "branch" ? C.branchId(o.from, taken) : C.seqId(o.from, taken); return nextTopLuhmann(taken); }
-    return C.tsId(typeof wallNow === "function" ? wallNow() : new Date(), taken);
+    return st === "custom" ? C.patId(cfg().idPattern, now, taken) : C.tsId(now, taken);
   }
+  W.newId = newId;
   /** The open workspace's "Slip box" container page (created on first use; collapsed in the page tree). */
   function boxPage() {
     let b = AFP.pages().find(p => p.zk && p.zk.box);
@@ -325,8 +332,6 @@ const Zettel = (() => {
     return sortList(list.map(p => { const src = p.zk.src ? Object.values(p.zk.src).join(" ") : ""; const t = (p.zk.id + " " + titleOf(p)).toLowerCase(); const hay = t + " " + plainR(p.body).toLowerCase() + " " + (ix.tags.get(p.id) || []).join(" ") + " " + src.toLowerCase(); return { p, ok: ws.every(w => hay.includes(w)), s: ws.filter(w => t.includes(w)).length }; })
       .filter(x => x.ok).sort((a, b) => b.s - a.s || (b.p.updatedAt || 0) - (a.p.updatedAt || 0)).map(x => x.p));
   }
-  /* Note list order (wave 12, w12n; The Archive / Obsidian sort menu): modified (default), created, ID, title, link count.
-     sortRev flips the direction. Search results keep their best-match order unless a sort was chosen (sortList). */
   const SORTS = ["modified", "created", "id", "title", "links"];
   function sortNotes(list, by, rev) {
     const ix = index(); const lc = p => String(titleOf(p)).toLowerCase(); const deg = p => (ix.out.get(p.id) || new Set()).size + (ix.inn.get(p.id) || new Set()).size;
@@ -365,10 +370,6 @@ const Zettel = (() => {
 
   /* ---------- rename: [[Old title]] links follow the note (Obsidian behaviour) ---------- */
   const LSKIP = /^(page:|view:|task:|project:|toc$)/i;
-  /** After note `pid` was renamed from `oldTitle`, rewrite [[Old title]], [[Old title|alias]] and [[Old title#heading]] links in every
-   * page to the new title ([[ID Title]] when the new title has characters a link can't hold); embeds ![[Old title]], ![[Old title#heading]]
-   * and ![[Old title#^block]] follow too (mapLinks passes the "!" through; test W11N-07). Links that resolve by ID, and the old
-   * title while another note still has it, are left alone. Returns {count, changes, undo} or null; o.toast shows an Undo toast. */
   function renameLinks(pid, oldTitle, o = {}) {
     const p = AFP.get(pid); if (!isNote(p)) return null;
     const from = String(oldTitle || "").trim(), raw = String(p.title || "").trim(); if (!from || !raw || from === raw) return null;
@@ -422,9 +423,8 @@ const Zettel = (() => {
   W.taskLines = taskLines; W.lineToTask = lineToTask; W.noteTasks = noteTasks;
 
   /* ---------- import / export ---------- */
+  const FM_KNOWN = "id zettel title tags keywords tag aliases alias type zktype author year url page source branch-of follows created modified updated date".split(" ");
   const TYPE_ALIASES = { fleeting: "fleeting", inbox: "fleeting", literature: "literature", lit: "literature", source: "literature", reference: "literature", permanent: "permanent", main: "permanent", evergreen: "permanent", structure: "structure", index: "structure", hub: "structure", moc: "structure" };
-  /* Attachments (Obsidian ![[image.png]], ![](img.png), [[file.pdf]]): stored in the note's Markdown as data: URLs, the way
-     the page editor stores an uploaded image or file (2 MB each, like the editor; bigger files stay as text). */
   const ATT_MAX = 2 * 1024 * 1024;
   const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", bmp: "image/bmp", avif: "image/avif", ico: "image/x-icon", pdf: "application/pdf", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4", flac: "audio/flac", mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", ogv: "video/ogg" };
   const extOf = n => ((/\.([A-Za-z0-9]{1,8})$/.exec(String(n)) || [])[1] || "").toLowerCase();
@@ -432,10 +432,6 @@ const Zettel = (() => {
   const hiddenPath = n => /(^|\/)(\.|__MACOSX)/.test(n);
   const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
   const normPath = p => { const out = []; String(p).split("/").forEach(x => { if (!x || x === ".") return; if (x === "..") out.pop(); else out.push(x); }); return out.join("/"); };
-  /** files: [{name, text}] (Obsidian vault, Zettlr or The Archive folder) plus attachment files [{name, data: Uint8Array}] → notes.
-   * IDs from front matter, file names or (Zettlr) the body; tags and aliases from front matter and #tags; the Folgezettel origin
-   * from branch-of / follows; [[ID]] / [[ID Title]] / [[Title]] / [[Alias]] / [[file|alias]] / [t](file.md) links rewritten to
-   * [[ID Title]]; attachment embeds become data: URLs. W.lastImport = {notes, attachments, skipped}. */
   function importFiles(files) {
     const taken = takenIds(); const batch = new Set(); const made = []; const byOld = new Map(), byName = new Map(), byTitle = new Map(), byAlias = new Map();
     files = (files || []).filter(f => f && f.name && !hiddenPath(f.name));
@@ -445,8 +441,9 @@ const Zettel = (() => {
       let body = fm.body.replace(/^\n+/, ""); let title = String(meta.title || "").trim();
       const h = /^#\s+(.+)\n?/.exec(body); if (h) { if (!title) title = h[1].trim(); if (h[1].trim() === title) body = body.slice(h[0].length).replace(/^\n+/, ""); }
       if (!title) title = fn.title || base;
-      let old = String(meta.id || meta.zettel || fn.id || C.bodyId(body) || "").trim(); let id = old;
-      if (!id || taken.has(id) || batch.has(id)) { id = cfg().idStyle === "luhmann" ? nextTopLuhmann(new Set([...taken, ...batch])) : C.tsId(typeof wallNow === "function" ? wallNow() : new Date(), new Set([...taken, ...batch])); }
+      const rx = cfg().idRegex ? W11Query.safeRegex(cfg().idRegex).re : null; const rf = t => { const x = rx && rx.exec(t); return x ? x[1] || x[0] : ""; };
+      let old = String(meta.id || meta.zettel || fn.id || rf(base) || rf(body.replace(/```[\s\S]*?```|`[^`\n]*`|\[\[[^\]\n]*\]\]/g, " ")) || C.bodyId(body) || "").trim(); let id = old;
+      if (!id || taken.has(id) || batch.has(id)) id = newId({}, new Set([...taken, ...batch]));
       batch.add(id);
       const tagv = [].concat(meta.tags || [], meta.keywords || [], meta.tag || []).flatMap(t => String(t).split(/[,\s]+/)).map(t => t.replace(/^#/, "").toLowerCase()).filter(Boolean);
       const aliases = [...new Set([].concat(meta.aliases || [], meta.alias || []).map(a => String(a).replace(/[[\]|\n]/g, "").trim().slice(0, 300)).filter(Boolean))];
@@ -454,7 +451,8 @@ const Zettel = (() => {
       const src = {}; ["author", "year", "url", "page"].forEach(k => { if (meta[k] && !Array.isArray(meta[k])) src[k] = String(meta[k]).slice(0, 300); }); if (meta.source && !Array.isArray(meta.source)) src.title = String(meta.source).slice(0, 300);
       if (!type) type = Object.keys(src).length ? "literature" : "permanent";
       const upv = meta["branch-of"] || meta.follows; const up = upv && !Array.isArray(upv) ? String(upv).trim() : "";
-      made.push({ old, id, title, body, tags: [...new Set(tagv)], aliases, type, src: Object.keys(src).length ? src : null, base, path: f.name, up, rel: meta["branch-of"] ? "branch" : "seq" });
+      const props = {}; Object.keys(meta).forEach(k => { if (!FM_KNOWN.includes(k) && Object.keys(props).length < 50) props[k.slice(0, 40)] = Array.isArray(meta[k]) ? meta[k].map(v => String(v).slice(0, 300)) : String(meta[k]).slice(0, 1000); }); // row 128: other keys become note properties
+      made.push({ props, old, id, title, body, tags: [...new Set(tagv)], aliases, type, src: Object.keys(src).length ? src : null, base, path: f.name, up, rel: meta["branch-of"] ? "branch" : "seq" });
     });
     made.forEach(m => { if (m.old) byOld.set(m.old, m); byName.set(m.base.toLowerCase(), m); byTitle.set(m.title.toLowerCase(), m); m.aliases.forEach(a => { if (!byAlias.has(a.toLowerCase())) byAlias.set(a.toLowerCase(), m); }); });
     // attachments: by path and by file name (Obsidian finds ![[name.png]] anywhere in the vault)
@@ -500,7 +498,7 @@ const Zettel = (() => {
     // Folgezettel origin: branch-of / follows name an ID of this batch (possibly renumbered) or a note already in the box
     made.forEach(m => { if (!m.up) return; const q = byOld.get(m.up); m.upId = q ? q.id : taken.has(m.up) ? m.up : ""; if (m.upId === m.id) m.upId = ""; });
     const box = boxPage();
-    const pages = made.map(m => { const p = AFP.create({ title: m.title, body: m.body, parentId: box.id, soon: true }); p.zk = Object.assign({ id: m.id, type: m.type }, m.tags.length ? { tags: m.tags } : {}, m.aliases.length ? { aliases: m.aliases } : {}, m.src ? { src: m.src } : {}, m.upId ? { up: m.upId, rel: m.rel } : {}); return p; });
+    const pages = made.map(m => { const p = AFP.create({ title: m.title, body: m.body, parentId: box.id, soon: true }); p.zk = Object.assign({ id: m.id, type: m.type }, m.tags.length ? { tags: m.tags } : {}, m.aliases.length ? { aliases: m.aliases } : {}, m.src ? { src: m.src } : {}, m.upId ? { up: m.upId, rel: m.rel } : {}, Object.keys(m.props).length ? { props: m.props } : {}); return p; });
     pages.forEach(p => AFP.update(p.id, { zk: p.zk }, true)); if (window.W9P && W9P.flush) W9P.flush(); IXK = "";
     // large attachments: the record on the note (syncs; the file itself stays on this device), then the bytes into the store
     const did = window.TrellisStorage && TrellisStorage.deviceId ? TrellisStorage.deviceId() : "browser"; let dname = ""; try { dname = (TrellisStorage.meta && TrellisStorage.meta.get("deviceName", "")) || ""; } catch (e) { /* none */ }
@@ -525,6 +523,8 @@ const Zettel = (() => {
     if (z.src) ["author", "title", "year", "url", "page"].forEach(k => { if (z.src[k]) fm += `${k === "title" ? "source" : k}: "${String(z.src[k]).replace(/"/g, '\\"')}"\n`; });
     if (Array.isArray(z.aliases) && z.aliases.length) fm += `aliases: [${z.aliases.map(a => `"${String(a).replace(/"/g, '\\"')}"`).join(", ")}]\n`;
     if (z.up) fm += `${z.rel === "branch" ? "branch-of" : "follows"}: "${z.up}"\n`;
+    const qv = v => (typeof v === "string" ? `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, " ")}"` : String(v));
+    Object.entries(z.props || {}).forEach(([k, v]) => { if (/^[A-Za-z_][\w-]*$/.test(k) && !FM_KNOWN.includes(k.toLowerCase()) && v !== "" && v != null) fm += `${k}: ${Array.isArray(v) ? `[${v.map(qv).join(", ")}]` : qv(v)}\n`; });
     fm += `created: ${new Date(p.createdAt || Date.now()).toISOString()}\n---\n\n`;
     const body = String(p.body || "").replace(/\[\[page:([A-Za-z0-9_-]+)(?:\|([^\]\n]*))?\]\]/g, (m, id, l) => { const q = ix.byPid.get(id); if (q) return `[[${q.zk.id} ${l || titleOf(q)}]]`; const g = AFP.get(id); return g ? (l || titleOf(g)) : l || ""; }).replace(/\[\[(view:[^\]]+|toc)\]\]\n?/g, "");
     const md = `${fm}# ${titleOf(p)}\n\n${body.trim()}\n`;
@@ -547,10 +547,6 @@ const Zettel = (() => {
   /* ======================================================================
      3. GRAPH (canvas, own force-directed layout)
      ====================================================================== */
-  /* mode "notes": the slip box; mode "all": the global graph of every object (route graph). Its nodes, edges and settings
-     bar come from W.objGraph(u) / W.objGraphBar(u) (js/objects/objects-ui.js, object-model wave): {nodes: [{p: {id, title}, deg,
-     color, icon?, route?, hub?}], edges, bi, rel?: [edge is a relation-property link], center}; the canvas, layout, zoom,
-     drag and local depth are shared. */
   const G = { cache: null, key: "", view: null, viewKey: "", mode: "notes" };
   // q: text filter, orphans: show notes without links, size / link: node and line scale, arrows, rep / dist: layout forces (w12n)
   const gui = () => { const k = G.mode === "all" ? "omG" : "zkG"; S.ui[k] = Object.assign({ color: "type", types: {}, tag: "", depth: 1, center: null, q: "", orphans: true, size: 1, link: 1, arrows: false, rep: 1, dist: 1, titles: true, icons: false, rels: true, files: false, cluster: false }, S.ui[k] || {}); return S.ui[k]; };
@@ -694,16 +690,18 @@ const Zettel = (() => {
   }
   const listOf = (ps, lim = 200) => (ps.length ? `<div class="list zk-list">${ps.slice(0, lim).map(p => noteRow(p)).join("")}</div>${ps.length > lim ? `<p class="muted zk-small">${esc(IT("moreN", "{count, plural, one {# more note} other {# more notes}}. Search to narrow the list.", { count: ps.length - lim }))}</p>` : ""}` : `<p class="muted zk-small">${esc(IT("none", "No notes here."))}</p>`);
   const ACTIONS_HTML = () => `<button type="button" class="btn sm" data-act="zk-random">${ic("zkdice")}<span>${esc(IT("random", "Random note"))}</span></button><button type="button" class="btn sm primary" data-act="zk-new">${ic("plus")}<span>${esc(IT("newNote", "New note"))}</span></button>`;
-  const TABS = () => [["zk", IT("tabNotes", "Notes")], ["zk-inbox", IT("tabInbox", "Inbox")], ["zk-graph", IT("tabGraph", "Graph")], ["zk-tree", IT("tabTree", "Sequences")], ["zk-review", IT("tabReview", "Review")], ["zk-tags", IT("tabTags", "Tags")]];
+  const TABS = () => [["zk", IT("tabNotes", "Notes")], ["zk-inbox", IT("tabInbox", "Inbox")], ["zk-graph", IT("tabGraph", "Graph")], ["zk-tree", IT("tabTree", "Sequences")], ["zk-review", IT("tabReview", "Review")], ["zk-tags", IT("tabTags", "Tags")]].concat(W.tabs.map(t => [t.r, t.label()]));
+  /** More slip-box tabs (js/notes/zettel-more.js): {r: route, label(), title(), body()}. */
+  W.tabs = [];
   const tabsHTML = r => `<nav class="zk-tabs" aria-label="${esc(IT("box", "Slip box"))}">${TABS().map(([k, l]) => `<button type="button" class="zk-tab ${k === r ? "on" : ""}" data-act="nav" data-route="${k}" ${k === r ? 'aria-current="page"' : ""}>${esc(l)}</button>`).join("")}</nav>`;
 
   ROUTES.push(route => {
-    const r = String(route || ""); if (!/^zk(-inbox|-graph|-tree|-review|-tags)?$/.test(r) || !on()) return null;
-    const titles = { zk: IT("box", "Slip box"), "zk-inbox": IT("inboxTitle", "Process slip-box inbox"), "zk-graph": IT("graphTitle", "Graph"), "zk-tree": IT("treeTitle", "Sequences (Folgezettel)"), "zk-review": IT("reviewTitle", "Review"), "zk-tags": IT("tagsTitle", "Tags") };
+    const r = String(route || ""); const xt = W.tabs.find(t => t.r === r); if ((!/^zk(-inbox|-graph|-tree|-review|-tags)?$/.test(r) && !xt) || !on()) return null;
+    const titles = { zk: IT("box", "Slip box"), "zk-inbox": IT("inboxTitle", "Process slip-box inbox"), "zk-graph": IT("graphTitle", "Graph"), "zk-tree": IT("treeTitle", "Sequences (Folgezettel)"), "zk-review": IT("reviewTitle", "Review"), "zk-tags": IT("tagsTitle", "Tags") }; if (xt) titles[r] = xt.title();
     return { kind: "zk", zk: r, title: titles[r], noQuickAdd: true, wide: r === "zk-graph", get actions() { return ACTIONS_HTML(); } };
   });
   ROUTES.push(route => (route === "graph" ? { kind: "zk", zk: "graph", title: LX("dx.em.graph", "Graph"), noQuickAdd: true, wide: true } : null));
-  BODY.zk = m => { G.mode = m.zk === "graph" ? "all" : "notes"; if (G.mode === "all") { try { return graphBody(); } catch (e) { console.error(e); return ""; } } try { return tabsHTML(m.zk) + ({ zk: listBody, "zk-inbox": inboxBody, "zk-graph": graphBody, "zk-tree": treeBody, "zk-review": reviewBody, "zk-tags": tagsBody }[m.zk] || listBody)(); } catch (e) { console.error(e); return ""; } };
+  BODY.zk = m => { G.mode = m.zk === "graph" ? "all" : "notes"; if (G.mode === "all") { try { return graphBody(); } catch (e) { console.error(e); return ""; } } try { return tabsHTML(m.zk) + ({ zk: listBody, "zk-inbox": inboxBody, "zk-graph": graphBody, "zk-tree": treeBody, "zk-review": reviewBody, "zk-tags": tagsBody }[m.zk] || (W.tabs.find(t => t.r === m.zk) || {}).body || listBody)(); } catch (e) { console.error(e); return ""; } };
   bodyLayers("zk");
 
   function listBody() {
@@ -1018,7 +1016,7 @@ const Zettel = (() => {
       const c = cfg(); const o = OW(); const wsl = o && o.multi() ? [{ id: DEF, name: o.name(DEF) }].concat(o.list().filter(w => w.id !== DEF)) : [];
       return `<label class="switch"><input type="checkbox" data-act-change="zk-set-on" ${c.on ? "checked" : ""}><span>${esc(IT("setOn", "Zettelkasten mode"))}<div class="sub">${esc(IT("setOnSub", "Adds a Slip box with note IDs, note types, backlinks, a graph and an inbox to process. Notes are pages, so they sync like pages."))}</div></span></label>`
         + (wsl.length ? `<div class="lbl">${esc(IT("setWs", "Per workspace"))}</div>${wsl.map(w => { const v = c.ws && typeof c.ws[w.id] === "boolean" ? (c.ws[w.id] ? "on" : "off") : ""; return `<label class="zk-wsrow">${esc(w.name)}<select class="ctl sm" data-act-change="zk-set-ws" data-v="${esc(w.id)}"><option value="" ${!v ? "selected" : ""}>${esc(IT("wsDefault", "Like the switch above"))}</option><option value="on" ${v === "on" ? "selected" : ""}>${esc(IT("wsOn", "On"))}</option><option value="off" ${v === "off" ? "selected" : ""}>${esc(IT("wsOff", "Off"))}</option></select></label>`; }).join("")}` : "")
-        + `<label>${esc(IT("setIds", "Note IDs"))}<select class="ctl" data-act-change="zk-set-ids"><option value="time" ${c.idStyle !== "luhmann" ? "selected" : ""}>${esc(IT("idTime", "Timestamp (YYYYMMDDHHmm)"))}</option><option value="luhmann" ${c.idStyle === "luhmann" ? "selected" : ""}>${esc(IT("idLuhmann", "Folgezettel (1, 1a, 1a1, 1b)"))}</option></select></label>`
+        + `<label>${esc(IT("setIds", "Note IDs"))}<select class="ctl" data-act-change="zk-set-ids"><option value="time" ${c.idStyle !== "luhmann" ? "selected" : ""}>${esc(IT("idTime", "Timestamp (YYYYMMDDHHmm)"))}</option><option value="luhmann" ${c.idStyle === "luhmann" ? "selected" : ""}>${esc(IT("idLuhmann", "Folgezettel (1, 1a, 1a1, 1b)"))}</option><option value="custom" ${c.idStyle === "custom" ? "selected" : ""}>${esc(LX("zkx.idCustom", "Custom pattern"))}</option></select></label>` + extra(W.setExtra, c)
         + `<label>${esc(IT("setWords", "Soft word limit per note"))}<input class="ctl" type="number" min="0" max="10000" step="50" value="${esc(c.wordLimit)}" data-act-change="zk-set-words" style="max-width:140px"></label>`
         + `<div class="hstack zk-wrap"><button type="button" class="btn" data-act="zk-import">${esc(IT("import", "Import Markdown folder"))}</button><button type="button" class="btn" data-act="zk-export">${esc(IT("export", "Export slip box (.zip)"))}</button></div>`;
     } });
@@ -1027,7 +1025,8 @@ const Zettel = (() => {
   const refreshSettings = () => { if (/^settings/.test(String(S.route || ""))) renderBody(); };
   ACT["zk-set-on"] = el => { setCfg({ on: !!el.checked }); refreshSettings(); };
   ACT["zk-set-ws"] = el => { const ws = Object.assign({}, cfg().ws || {}); if (el.value === "on") ws[el.dataset.v] = true; else if (el.value === "off") ws[el.dataset.v] = false; else delete ws[el.dataset.v]; setCfg({ ws }); };
-  ACT["zk-set-ids"] = el => setCfg({ idStyle: el.value === "luhmann" ? "luhmann" : "time" });
+  ACT["zk-set-ids"] = el => { setCfg({ idStyle: ["luhmann", "custom"].includes(el.value) ? el.value : "time" }); refreshSettings(); };
+  W.setExtra = [];
   ACT["zk-set-words"] = el => setCfg({ wordLimit: Math.max(0, Math.min(10000, Math.round(+el.value) || 0)) });
   // command palette (entries hide themselves while the mode is off) and keys
   const RUN = { zkNew: () => ACT["zk-new"](), zkRandom: () => ACT["zk-random"](), zkGraph: () => { gui().center = null; go("zk-graph"); }, zkInbox: () => go("zk-inbox") };

@@ -1644,7 +1644,7 @@ const sideSig = p => p.ev(() => {
         out.push("a " + !!a);
       } catch (e) { out.push("threw " + e.message); }
       return out.map(xoN);
-    }), ["zk \"\"{} Rose care,Fleeting rose,Soil","zk \"rose\"{} Rose care,Fleeting rose","zk \"rose\"{\"type\":\"fleeting\"} Fleeting rose","zk \"plants\"{\"tag\":\"plants\"} Rose care,Soil","zk \"title:soil\"{} Soil","zk \"rose OR soil\"{\"type\":\"permanent\"} Rose care","zk body nav.zk-tabs div.zk-bar div.seg.zk-seg div #eaea44bc","zk body other p.muted #14bb5d64","zk body chips nav.zk-tabs div.zk-bar div.w11s-zchips div.seg.zk-seg div #d0bb6de5","a true"], "slip-box search and bar");
+    }), ["zk \"\"{} Rose care,Fleeting rose,Soil","zk \"rose\"{} Rose care,Fleeting rose","zk \"rose\"{\"type\":\"fleeting\"} Fleeting rose","zk \"plants\"{\"tag\":\"plants\"} Rose care,Soil","zk \"title:soil\"{} Soil","zk \"rose OR soil\"{\"type\":\"permanent\"} Rose care","zk body nav.zk-tabs div.zk-bar div.seg.zk-seg div #7dfc1ba5","zk body other p.muted #14bb5d64","zk body chips nav.zk-tabs div.zk-bar div.w11s-zchips div.seg.zk-seg div #2d0551a6","a true"], "slip-box search and bar");
   });
 
   // XO-65 projects and areas: the project dialog's additions (templates, repeat, attachments, gallery), the area dialog

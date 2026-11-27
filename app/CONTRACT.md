@@ -2463,6 +2463,9 @@ Long-form text: the block editor (`AFE`), document pages and the page tree (`AFP
 - `js/notes/docs-code-blocks.js` (start-up): Docs code blocks: line-number and wrap toggles, Settings → Editor (prefix dxr). ACT: `dxr-code`, `dxr-set`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: dxr-editor`. Strings: `afe.*`, `afp.*`.
 - `js/notes/docs-png-export.js` (start-up): Docs: More → Export as PNG, the page drawn on a canvas at 2× (prefix dxr). ACT: `dxr-png`. Registers: `AFP.moreItems`.
 - `js/notes/docs-png-render.js` (lazy, loaded by `js/notes/docs-png-export.js`): the PNG drawing (`DXR.exportPng`, `DXR.lastPng`, `DXR.lastPngOps`); the start-up file keeps the menu item, ACT `dxr-png` and an `exportPng` stub that loads it.
+- `js/notes/zettel-more.js` (start-up; `ZKX`): Slip-box extras, start-up part. Registers: `AFTER`, `SETTINGS_SECTIONS`, `PALETTE_PROVIDERS`, `Layers: edg:embed.html`, `SETTINGS_CATEGORY_OF: zkx-css`. Stored: `meta zkxFolder`. Strings: `afe.*`, `tw2.*`, `zkx.*`. Tests: zk-more.smoke.js.
+- `js/notes/zettel-folder.js` (lazy, loaded by `js/notes/zettel-more-ui.js`, `js/notes/zettel-more.js`; `ZKF`): Live folder of Markdown files for the slip box (row 102. Registers: `Store.on`. Stored: `IndexedDB trellis-zkfolder`, `meta zkxFolder`. Tests: zk-more.smoke.js.
+- `js/notes/zettel-more-ui.js` (lazy, loaded by `js/notes/zettel-more.js`): Slip-box extras, loaded on first use by js/notes/zettel-more.js (ZKX.M. ACT: `zkx-prop`, `zkx-pdel`, `zkx-padd`, `form:zkx-padd`, `zkx-pdef`, `zkx-base`, `zkx-basec`, `zkx-reg`, `zkx-goal`, `zkx-ssort`, `zkx-hist`, `zkx-xh`, `zkx-focus`, `zkx-tw`, `zkx-exp`, `zkx-compile`, `zkx-cmpo`, `zkx-cmp`, `zkx-board`, `zkx-boardc`, `zkx-idpat`, `zkx-idrx`, `zkx-fold`, `zkx-css`. Registers: `AFTER`, `Store.on`. Settings written: `customCss (not in SYNC_KEYS)`. Stored: `meta zkxFolder`, `meta zkxWords`. Strings: `afd.*`, `afe.*`, `afp.*`, `bulk.*`, `capture.*`, `common.*`, `dx.*`, `edg.*`, `filters.*`, `i7.*`, `io.*`, `mg.*`, `om.*`, `plx.*`, `settings.*`, `sort.*`, `twb.*`, `vx.*`, `w12n.*`, `xo.*`, `zk.*`, `zkx.*`. Tests: zk-more.smoke.js.
 
 **See also:** [Object model](#object-model) (objects: pages as objects); [Edgeless whiteboards](#edgeless-whiteboards); [Nested arrays and block text](#nested-arrays-and-block-text) (sync: block merge of page bodies); [The same paragraph, live (co-editing)](#the-same-paragraph-live-co-editing) (spaces).
 
@@ -2607,6 +2610,57 @@ embeds (`.w11n-embed`); a card or embed is rewritten by `PagesX.switchForm` (the
   heading)` = lib/ooxml.js on the shared document model, see "Office exports").
 - **Sidebar**: a page with `zk.box` and more than 150 children is not auto-expanded in the page tree (js/notes/pages.js).
 - Tests: test/wave12-notes.smoke.js (W12N-01…11, W12N-PERF), test/wave12-notes.test.js (W12N-U01…U05).
+
+#### Slip-box extras
+
+*Parity round (zk theme): FULL-ZETTELKASTEN rows 3, 45, 81, 82, 95, 101, 102, 111, 124, 126, 128, 129, 133. Clean room from the
+documented behaviour of Zettlr, Obsidian and The Archive.* js/notes/zettel-more.js (start-up, `ZKX`) only registers; the work is
+in js/notes/zettel-more-ui.js (`ZKX.M`, loaded on the first note page, slip-box tab, whiteboard or Settings section that needs it)
+and js/notes/zettel-folder.js (`ZKF`, the live folder).
+
+- **Extension points added to js/notes/zettel.js**: `ZK.tabs` (more slip-box tabs: `{r: route, label(), title(), body()}`; routes
+  `zk-table`, `zk-reg`, `zk-stats` resolve only while the mode is on), `ZK.setExtra` (list of `c => html` appended to the
+  Zettelkasten settings section), `ZK.newId(o, taken)`.
+- **Note IDs** (row 3): `settings.zk.idStyle` may be `"custom"`, with `settings.zk.idPattern` (Zettlr tokens `%Y %y %M %D %h %m %s
+  %X`; default `%Y%M%D%h%m%s`) and `settings.zk.idRegex` (first group = the ID; checked with `W11Query.safeRegex`, used by
+  `ZK.importFiles` on file names, then text outside code and links). `ZettelCore.patId(pattern, date, taken)`: the next free second
+  (or minute), else a `-2` suffix. A pattern whose ID fails the note-ID rule is refused in Settings.
+- **Properties** (row 128): `page.zk.props = {key: string | number | boolean | string[]}` (keys `[A-Za-z_][\w-]{0,39}`, ≤ 50,
+  values ≤ 1,000 characters); types in `settings.zk.props = [{k, t: text|number|date|checkbox|select|list|url, o?: choices}]`,
+  else guessed from the values. Front-matter keys the importer doesn't know become properties; `ZK.noteMd` writes them back.
+  Both ride on `page.zk` / `settings.zk`, so they sync, back up and export like the rest of the slip box. The note page shows
+  them under the head (`.zkx-props`). API: `ZKX.setProp(pid, k, v)`, `ZKX.define(k, t, choices)`, `ZKX.typeOfProp(k)`.
+- **Table / card views** (row 133, route `zk-table`): `settings.zk.base = {view: "table"|"cards", cols, sort: {k, d}, f: [{k, op:
+  has|is|not|empty|set|gt|lt, v}]}`; columns ID, title, type, tags, created, updated, words, characters, links and every property;
+  property cells edit in place; selected rows (`S.ui.zkxSel`) compile. `ZKX.rows()`.
+- **Register** (row 45, route `zk-reg`): every tag path A–Z with its count, entry notes (pinned in `settings.zk.reg = {keyword:
+  [noteId]}`, ≤ 5; else the keyword's structure notes) and the other notes; a keyword filter (`S.ui.zkxRq`).
+- **Statistics** (row 82, route `zk-stats`): totals, words / characters per note, words written per day on this device (meta
+  `zkxWords = {"YYYY-MM-DD": n}`, 400 days; counted from local edits of slip-box notes, not imports or sync), daily goal
+  `settings.zk.dailyGoal`, streak. `ZKX.writing()`.
+- **Note head** (`.zkx-tools`): Version history (`DXH.open`, row 101: js/notes/docs-history.js already records slip-box notes),
+  Focus mode (row 95: `html.zkx-focus` hides the app chrome, full screen where allowed, typewriter scrolling keeps the caret at 45 %
+  of #scroll, Esc leaves), Extract heading (row 81: also a button beside the heading under the pointer, and the palette;
+  `ZKX.extract(pid, k)` → `{note, link, undo}`: the section becomes a note branching from this one, `[[ID Title]]` stays),
+  Compile (row 111: the note and its outgoing links, a structure note's links only; `ZKX.compileMd(ids, {title, heads, showIds,
+  links})`; Markdown, Word via `W12N.docxBytes`, HTML via lib/doc-render.js, or a new manuscript page) and Export (row 129:
+  `ZKX.exportNote(pid, "md"|"docx"|"html"|"pdf")`; links as text and citations rendered by `W12N.citedDoc`).
+- **Whiteboard** (row 126): "Add slip-box notes" in the board's top bar puts notes on the board as linked-page cards (`embed
+  {doc}`, js/whiteboard/edgeless-notes.js) in a grid, with a curved arrow (`connector`) for each link between notes on the board;
+  cards of notes show the ID and a type-coloured edge (Layers `edg:embed.html`). `ZKX.toBoard(ids, {links, linked})`.
+- **Live folder** (row 102, `ZKF`): File System Access API; the handle in IndexedDB `trellis-zkfolder`, meta `zkxFolder = {name,
+  at}` (this device). Notes ↔ "ID Title.md" files (top level only): app edits are written after 0.7 s; the folder is read every
+  3 s (changed file → note, new file → `ZK.importFiles`, removed file → note to the trash with Undo); on the first scan the newer
+  side wins. A folder chosen earlier reconnects at start when the permission persists, else Settings offers "Allow access".
+  Settings explains when the browser has no API.
+- **CSS snippets** (row 124): `settings.customCss = {on, items: [{id, name, css, on, scope: "notes"|"app"}]}`, this device only
+  (not in SYNC_KEYS). `ZKX.cleanCss(css)` removes comments, `@import` / `@namespace`, every `url()` / `src()` except data: PNG /
+  JPEG / GIF / WebP, `image-set()`, `image()`, `cross-fade()`, `element()`, `expression()`, `-moz-binding`, `behavior` (escapes
+  that spell letters are decoded first) and refuses unbalanced braces or quotes (`null`); "notes" snippets are wrapped in
+  `@scope (.afp-doc, .zk-list, .zk-panel, .zkx-cards)`; `ZKX.applyCss()` writes `<style id="zkx-css">`; `?nocss` in the address
+  starts without them. This is the one shared "Custom CSS" setting: other features (Anytype custom CSS) add an item to
+  `settings.customCss.items` and call `ZKX.load().then(() => ZKX.applyCss())`. Settings → Appearance → CSS snippets.
+- Strings `zkx.*`. Tests: test/zk-more.smoke.js (ZKX-01…14).
 
 #### Search and citations
 
@@ -3023,6 +3077,40 @@ Moved here by the start-up trim (start-up weight), unchanged.
  * Links in a note body: [[ID]], [[ID Title]] (resolved by ID, so they survive renames), [[Title]] (Obsidian style, by title)
  * and the pages' own [[page:<id>|Title]] tokens; [[…#Heading]], [[…#^block]] and ![[…]] embeds are rendered by js/notes/wikilinks.js. Renaming a note in its title field rewrites [[Old title]] links in every page
  * (renameLinks, with an Undo toast). */
+```
+
+Function notes moved out of the file by the slip-box extras (start-up weight), each followed by the line it describes:
+
+```
+/** Zettlr's default ID (pattern %Y%M%D%h%m%s, found with the regex (\d{14})) written anywhere in the text, e.g. a line
+   * "20231105143012" or "@ID:20231105143012". Links, code and link targets are skipped, as Zettlr does. "" when none. */
+function bodyId(text) {
+
+/* Note list order (wave 12, w12n; The Archive / Obsidian sort menu): modified (default), created, ID, title, link count.
+     sortRev flips the direction. Search results keep their best-match order unless a sort was chosen (sortList). */
+const SORTS = ["modified", "created", "id", "title", "links"];
+
+/** After note `pid` was renamed from `oldTitle`, rewrite [[Old title]], [[Old title|alias]] and [[Old title#heading]] links in every
+   * page to the new title ([[ID Title]] when the new title has characters a link can't hold); embeds ![[Old title]], ![[Old title#heading]]
+   * and ![[Old title#^block]] follow too (mapLinks passes the "!" through; test W11N-07). Links that resolve by ID, and the old
+   * title while another note still has it, are left alone. Returns {count, changes, undo} or null; o.toast shows an Undo toast. */
+function renameLinks(pid, oldTitle, o = {}) {
+
+/* Attachments (Obsidian ![[image.png]], ![](img.png), [[file.pdf]]): stored in the note's Markdown as data: URLs, the way
+     the page editor stores an uploaded image or file (2 MB each, like the editor; bigger files stay as text). */
+const ATT_MAX = 2 * 1024 * 1024;
+
+/** files: [{name, text}] (Obsidian vault, Zettlr or The Archive folder) plus attachment files [{name, data: Uint8Array}] → notes.
+   * IDs from front matter, file names or (Zettlr) the body; tags and aliases from front matter and #tags; the Folgezettel origin
+   * from branch-of / follows; [[ID]] / [[ID Title]] / [[Title]] / [[Alias]] / [[file|alias]] / [t](file.md) links rewritten to
+   * [[ID Title]]; attachment embeds become data: URLs. W.lastImport = {notes, attachments, skipped}. */
+function importFiles(files) {
+
+/* mode "notes": the slip box; mode "all": the global graph of every object (route graph). Its nodes, edges and settings
+     bar come from W.objGraph(u) / W.objGraphBar(u) (js/objects/objects-ui.js, object-model wave): {nodes: [{p: {id, title}, deg,
+     color, icon?, route?, hub?}], edges, bi, rel?: [edge is a relation-property link], center}; the canvas, layout, zoom,
+     drag and local depth are shared. */
+const G = { cache: null, key: "", view: null, viewKey: "", mode: "notes" };
 ```
 
 <a id="feature-whiteboard"></a>
