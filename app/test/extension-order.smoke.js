@@ -216,8 +216,9 @@ const sideSig = p => p.ev(() => {
       openPalette();
     });
     await p.wait(300);
-    same(await p.ev(() => { const q = document.getElementById("pl-pal-q"); q.value = "theme"; return Plane.palAll().filter(x => ["Commands", "Navigate", "Help", "Create"].includes(x.group)).map(x => x.group + ":" + x.label); }).then(l => l.slice(l.indexOf("Commands:Lock now"))), ["Commands:Lock now","Help:Quick tour","Commands:Today's note","Commands:Daily notes: pick a day","Commands:New page from a template","Create:New object type","Create:New object…","Create:New Page","Create:New query (set)","Navigate:Library: all objects","Navigate:Library: types","Navigate:Library: properties","Navigate:Library: files","Navigate:Graph of all objects","Navigate:Today's date page","Create:New whiteboard","Navigate:Whiteboards","Commands:Undo history","Navigate:Filter contexts","Navigate:Theme","Navigate:Colour theme","Navigate:Font and theme file","Navigate:Export theme (JSON)","Navigate:Import theme…","Navigate:Customise theme","Commands:Say hello","Navigate:Weeds","Navigate:Bibliography"], "palette entries from PAL_EXTRA");
-    same(await p.ev(() => PAL_EXTRA.map(x => (x.w7d ? "w7d:" : x.w10u ? "w10u:" : x.w11s ? "w11s:" : x.zk ? "zk:" : "") + x.group).filter((x, i, a) => x !== a[i - 1])), ["Commands","Help","zk:Commands","Commands","Create","Navigate","Contextual","Commands","Create","Navigate","Commands","Navigate","w10u:Navigate","w7d:Commands","w11s:Navigate"], "PAL_EXTRA in order (runs collapsed: how many settings-search entries there are depends on lazily loaded sections)");
+    // "Starter space (AI)": js/ai/chat.js (AI builder), registered at chat.js's slot
+    same(await p.ev(() => { const q = document.getElementById("pl-pal-q"); q.value = "theme"; return Plane.palAll().filter(x => ["Commands", "Navigate", "Help", "Create"].includes(x.group)).map(x => x.group + ":" + x.label); }).then(l => l.slice(l.indexOf("Commands:Lock now"))), ["Commands:Lock now","Help:Quick tour","Create:Starter space (AI)","Commands:Today's note","Commands:Daily notes: pick a day","Commands:New page from a template","Create:New object type","Create:New object…","Create:New Page","Create:New query (set)","Navigate:Library: all objects","Navigate:Library: types","Navigate:Library: properties","Navigate:Library: files","Navigate:Graph of all objects","Navigate:Today's date page","Create:New whiteboard","Navigate:Whiteboards","Commands:Undo history","Navigate:Filter contexts","Navigate:Theme","Navigate:Colour theme","Navigate:Font and theme file","Navigate:Export theme (JSON)","Navigate:Import theme…","Navigate:Customise theme","Commands:Say hello","Navigate:Weeds","Navigate:Bibliography"], "palette entries from PAL_EXTRA");
+    same(await p.ev(() => PAL_EXTRA.map(x => (x.w7d ? "w7d:" : x.w10u ? "w10u:" : x.w11s ? "w11s:" : x.zk ? "zk:" : "") + x.group).filter((x, i, a) => x !== a[i - 1])), ["Commands","Help","zk:Commands","Create","Commands","Create","Navigate","Contextual","Commands","Create","Navigate","Commands","Navigate","w10u:Navigate","w7d:Commands","w11s:Navigate"], "PAL_EXTRA in order (runs collapsed: how many settings-search entries there are depends on lazily loaded sections)");
   });
 
   await T("XO-07", async (p, ok, same) => {
@@ -1922,7 +1923,7 @@ const sideSig = p => p.ev(() => {
       localStorage.setItem("trellis-afa-ai-v1", JSON.stringify({ enabled: true, provider: "openai" })); out.push("status openai " + st());
       localStorage.removeItem("trellis-afa-ai-v1");
       out.push(await xoK.atr("askJSON", () => AFA.askJSON("x")));
-      // the chat page carries the "Make changes" switch (js/ai/ai-hooks.js, AI builder)
+      // the chat page carries the "Make changes" switch (AI builder)
       go("ai-chat"); const m = routeMeta("ai-chat"); out.push("chat " + (m && BODY["afa-chat"] ? xoK.sig(BODY["afa-chat"](m)) : "none"));
       // Ramble's add: the picked items become tasks; with Keep the recording they get it attached
       const RB = W9A.test.RB; RB.items = [{ title: "Call mum" }, { title: "Buy bread", due: "2026-11-20" }]; RB.state = "review";

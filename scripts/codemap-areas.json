@@ -885,25 +885,20 @@
    "to": "js/ai/stt-local.js",
    "note": "lazy (js/ai/stt-offline.js sttLoad)"
   },
-  "js/ai/ai-hooks.js": {
-   "area": "ai",
-   "to": "js/ai/ai-hooks.js",
-   "note": "AI builder entry points at start-up, after the whiteboard files and js/notes/docs-ai.js (it registers into Edgeless._.hooks, AFE.registerBlockMenu and DocsAI.ctxMore)."
-  },
   "js/ai/ai-build.js": {
    "area": "ai",
    "to": "js/ai/ai-build.js",
-   "note": "lazy (js/ai/ai-hooks.js): chat Make changes, starter space, review list and undo"
+   "note": "lazy (js/ai/chat.js): chat Make changes, starter space, review list and undo"
   },
   "js/ai/ai-canvas.js": {
    "area": "ai",
    "to": "js/ai/ai-canvas.js",
-   "note": "lazy (js/ai/ai-hooks.js, after ai-build.js): whiteboard AI and picture touch-up"
+   "note": "lazy (js/ai/chat.js, after ai-build.js): whiteboard AI and picture touch-up"
   },
   "js/ai/ai-context.js": {
    "area": "ai",
    "to": "js/ai/ai-context.js",
-   "note": "lazy (js/ai/ai-hooks.js, after ai-build.js): page chat context from files, attachments and the workspace"
+   "note": "lazy (js/ai/chat.js, after ai-build.js): page chat context from files, attachments and the workspace"
   },
   "js/ai/chat.js": {
    "area": "ai",

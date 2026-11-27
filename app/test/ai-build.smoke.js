@@ -1,4 +1,4 @@
-/* AI builder (js/ai/ai-hooks.js, ai-build.js, ai-canvas.js, ai-context.js), ids AIB-xx, cited in docs/benchmarks/FULL-PLANE.md
+/* AI builder (ai-build.js, ai-canvas.js, ai-context.js), ids AIB-xx, cited in docs/benchmarks/FULL-PLANE.md
    (128), FULL-AFFINE.md (118, 124, 126) and FULL-ANYTYPE.md (127). The host model is stubbed with window.claude.use('sample'):
    every prompt is recorded in window.__P and answers are routed by the prompt text. Real mouse and keyboard where the feature
    has a control. Run: NODE_PATH=/opt/node22/lib/node_modules node test/ai-build.smoke.js */

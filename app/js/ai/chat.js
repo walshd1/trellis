@@ -72,7 +72,7 @@ const W10A = (() => {
     const idx = A.st.msgs.map((x, i) => (x.role === "assistant" ? i : -1)).filter(i => i >= 0);
     $all(".afa-chat-log .afa-msg.assistant:not(.muted)").forEach((el, k) => { const i = idx[k]; if (i == null || el.querySelector(".w10a-acts")) return; el.insertAdjacentHTML("beforeend", A.st.busy ? "" : actsHTML(i, i === A.st.msgs.length - 1)); });
   });
-  ACT["form:afa-chat"] = f => { const q = f.q.value; f.q.value = ""; send(q); }; actLayers("form:afa-chat"); // js/ai/ai-hooks.js: "Make changes" mode
+  ACT["form:afa-chat"] = f => { const q = f.q.value; f.q.value = ""; send(q); }; actLayers("form:afa-chat"); // js/ai/chat.js: "Make changes" mode
   ACT["afa-chat-clear"] = () => newChat();
   ACT["w10a-chat-new"] = () => newChat();
   ACT["w10a-chat-open"] = (el, e, c) => openChat(c.v);
@@ -134,6 +134,24 @@ const W10A = (() => {
 @media (max-width:760px){.w10a-chatwrap{flex-direction:column}.w10a-chats{flex:none;width:100%;max-height:none;order:0}}
 `);
 
+  /* AI builder entry points (prefix aib, CONTRACT.md "AI builder"); the work is in js/ai/ai-build.js, ai-canvas.js and
+     ai-context.js, loaded on first use. The whiteboard, page block menu and page chat parts wait for every script. */
+  const L = k => LX("aib." + k), H = { build: false };
+  const B = () => lzJS("ai/ai-build"), lz = { 0: B, c: () => B().then(() => lzJS("ai/ai-canvas")), x: () => B().then(() => lzJS("ai/ai-context")) };
+  const run = (f, m, ...a) => lz[f]().then(() => window.AIB[m](...a)).catch(e => toast(String((e && e.message) || e)));
+  Layers.add("body:afa-chat", (a, inner) => inner(a).replace('<form class="afa-chat-form"', `<label class="switch aib-mode"><input type="checkbox" data-act-change="aib-mode"${H.build ? " checked" : ""}><span>${esc(L("mode"))}</span></label>$&`));
+  ACT["aib-mode"] = el => { H.build = el.checked; };
+  Layers.add("act:form:afa-chat", (a, inner) => { if (!H.build) return inner(a); const q = a[0].q.value; a[0].q.value = ""; return run(0, "send", q); });
+  ACT["aib-start"] = () => run(0, "starter");
+  PALETTE_PROVIDERS.push(() => [{ group: "Create", label: () => L("st"), run: () => ACT["aib-start"]() }]);
+  AFTER.push(m => { const b = m && m.kind === "om-lib" && document.querySelector("#viewBody .om-bar"); if (b && !b.querySelector(".aib-st")) b.insertAdjacentHTML("beforeend", `<button type="button" class="btn aib-st" data-act="aib-start">${ic("spark")}${esc(L("st"))}</button>`); });
+  document.addEventListener("DOMContentLoaded", () => {
+    const R = Edgeless._;
+    R.hooks.menu.push(s => (R.ro() ? [] : [[L("wbBrain"), "aib-wb"]].concat(s.length ? [[L("wbTasks"), "aib-wb-tasks"], [L("wbReal"), "aib-wb-real"]] : [])));
+    ["", "-tasks", "-real"].forEach(k => { ACT["aib-wb" + k] = () => { R.closeMenus(); run("c", "wb" + k); }; });
+    AFE.registerBlockMenu((st, b) => (b.closest("#viewBody .afp-seg") && (b.tagName === "FIGURE" || b.querySelector(":scope > img")) ? [{ icon: "✦", label: L("img"), run: (s, x) => run("c", "touchUp", s, x) }] : []));
+    DocsAI.ctxMore.push({ id: "aib", opts: () => `<optgroup label="${esc(L("more"))}">${["file", "att", "ws"].map(k => `<option value="x:aib:${k}">${esc(L("c" + k))}</option>`).join("")}</optgroup>`, pick: (v, add, pid) => run("x", "pick", v, add, pid) });
+  }, { once: true });
   const api = { test: T, persist, chats: chatsLoad, openChat, newChat }; // the other w10a files add theirs
   W.W10A = api;
   return api;

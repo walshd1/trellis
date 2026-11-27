@@ -1,4 +1,4 @@
-/* AI builder: chat "Make changes", starter space, the review list and undo; loaded on first use by js/ai/ai-hooks.js (prefix aib; CONTRACT.md "AI builder"; FULL-PLANE 128, FULL-ANYTYPE 127).
+/* AI builder: chat "Make changes", starter space, the review list and undo; loaded on first use by js/ai/chat.js (prefix aib; CONTRACT.md "AI builder"; FULL-PLANE 128, FULL-ANYTYPE 127).
  * Clean room from the audit rows' wording; no code of the benchmarked tools was read.
  *  - AI chat "Make changes" mode: the model proposes changes to tasks, projects and pages as JSON; they show as a review list
  *    under the answer (each one a checkbox). Nothing is written until Apply; Apply writes the picked ones and offers Undo

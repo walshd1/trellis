@@ -1,5 +1,5 @@
 /* More context for the chat beside a page: text files, attachments, the whole workspace; loaded after js/ai/ai-build.js
- * by js/ai/ai-hooks.js (prefix aib; CONTRACT.md "AI builder"; FULL-AFFINE 118). Clean room from the audit row's wording.
+ * by js/ai/chat.js (prefix aib; CONTRACT.md "AI builder"; FULL-AFFINE 118). Clean room from the audit row's wording.
  *  - "Attach a file…": a text file from this device (text, Markdown, CSV, TSV, JSON, YAML, XML, log; HTML as its text), at most
  *    2 MB read, its first 8,000 characters sent. PDF and office files are refused: the app has no text extraction for them.
  *  - "An attachment…": the same for a text attachment of a task, project or page in the open workspace (only files stored in
