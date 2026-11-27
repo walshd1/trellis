@@ -77,7 +77,9 @@ const seed = () => {
   const settle = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 
   /* ---------- wide, light ---------- */
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  // tall enough for the whole month grid: a drag whose source or target sits in the bottom row must not scroll the page
+  // mid-drag (on a month whose tomorrow fell in the last row the drop picked up the chip below "Pay rent")
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1400 } });
   page.on("pageerror", e => errors.push("pageerror: " + e.message));
   page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::ERR_/.test(m.text())) errors.push("console: " + m.text()); });
   await page.goto("file://" + file);
@@ -97,6 +99,7 @@ const seed = () => {
   let rent = await page.evaluate(() => S.tasks[ids.rent].due);
   if (rent !== T3) { await page.evaluate(n => calShiftTask(ids.rent, n), 2); rent = await page.evaluate(() => S.tasks[ids.rent].due); }
   ok("month drag moves due", rent === T3, rent);
+  ok("month drag moves only the dragged item", await page.evaluate(T1 => S.tasks[ids.standup].start.slice(0, 10) === T1, T1));
   // shift keeps time and shifts absolute reminders
   await page.evaluate(() => calShiftTask(ids.form, 1));
   const form = await page.evaluate(() => S.tasks[ids.form]);
