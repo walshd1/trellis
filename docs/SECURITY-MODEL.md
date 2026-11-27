@@ -703,4 +703,9 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 - **Item ids on public views.** A view copy carries row keys only while votes or comments are on (the server drops them
   otherwise and draws no `r-<key>` anchors), and the app's keys are opaque per publication (HMAC-SHA-256 of the task id under a
   random salt remembered with the publication on the publishing device), so a public page never shows internal task ids.
+- **Custom CSS escapes.** The CSS snippet cleaner (and the "Make it real" style cleaner) decodes every escape before it
+  matches, hex escapes and `\x` alike (only escaped quotes, braces, backslashes and line breaks stay, which can't spell a
+  function name), so `image\-set("https://…" 1x)` and `-webkit-image\-set(` are removed like their plain spelling and an
+  attribute-selector exfiltration can't load a remote image (CSP `img-src` allows any https image). `app/js/notes/zettel-more-ui.js`
+  `clean`, `app/js/ai/ai-canvas.js` `cssClean`, ZKX-12, AIB-05.
 

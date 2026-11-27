@@ -2657,8 +2657,9 @@ and js/notes/zettel-folder.js (`ZKF`, the live folder).
   Settings explains when the browser has no API.
 - **CSS snippets** (row 124): `settings.customCss = {on, items: [{id, name, css, on, scope: "notes"|"app"}]}`, this device only
   (not in SYNC_KEYS). `ZKX.cleanCss(css)` removes comments, `@import` / `@namespace`, every `url()` / `src()` except data: PNG /
-  JPEG / GIF / WebP, `image-set()`, `image()`, `cross-fade()`, `element()`, `expression()`, `-moz-binding`, `behavior` (escapes
-  that spell letters are decoded first) and refuses unbalanced braces or quotes (`null`); "notes" snippets are wrapped in
+  JPEG / GIF / WebP, `image-set()`, `image()`, `cross-fade()`, `element()`, `expression()`, `-moz-binding`, `behavior` (every
+  escape, hex or not, is decoded first, so `image\-set(` is caught; escaped quotes, braces, backslashes and line breaks stay;
+  the AI "Make it real" style cleaner does the same) and refuses unbalanced braces or quotes (`null`); "notes" snippets are wrapped in
   `@scope (.afp-doc, .zk-list, .zk-panel, .zkx-cards)`; `ZKX.applyCss()` writes `<style id="zkx-css">`, kept the last child of `<head>` (after the theme styles; a MutationObserver moves it back) and applied on the first render; `?nocss` in the address
   starts without them. This is the one shared "Custom CSS" setting: other features (Anytype custom CSS) add an item to
   `settings.customCss.items` and call `ZKX.load().then(() => ZKX.applyCss())`. Settings → Appearance → CSS snippets.

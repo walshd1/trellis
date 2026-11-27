@@ -164,6 +164,9 @@ H.run(async () => {
     const fr = await ev(() => { const f = document.querySelector("#modalWrap iframe.aib-real"); return f ? { sb: f.getAttribute("sandbox"), doc: f.srcdoc } : null; });
     ok(fr && fr.sb === ""  && /Content-Security-Policy" content="default-src 'none'/.test(fr.doc) && /Mock-up/.test(fr.doc), "Make it real previews the page in a sandboxed frame without scripts, under a strict CSP");
     ok(!/<script|evil\.example|onclick|javascript:|<form|<iframe|@import/i.test(fr.doc), "scripts, handlers, forms, frames and outside addresses are removed");
+    // security review v80: the CSS cleaner decodes escapes first (image\-set(, u\rl()
+    const cc = await ev(() => AIB.cleanHTML(String.raw`<style>a{background:image\-set("https://evil.example/a" 1x)}b{background:-webkit-image\-set("https://evil.example/b" 1x)}c{background:u\rl(https://evil.example/c)}</style><p style="background:image\-set('https://evil.example/d' 1x)">x</p>`));
+    ok(!/image-set\(|url\(https/i.test(cc.replace(/\\/g, "")), "escaped image-set( and url( are removed from styles too: " + cc.slice(0, 200));
     ok(await ev(() => /Get pears by 2 Dec/.test(window.__P[window.__P.length - 1]) && /sticky at \d+,\d+ size 150×120/.test(window.__P[window.__P.length - 1])), "the prompt describes the selected elements and their layout");
     await p.click('#modalWrap [data-act="aib-real-note"]'); await wait(300);
     ok((await els(ev)).some(e => e.type === "note" && /^```html\n<!doctype html>/.test(e.md)), "Add as a note puts the HTML on the board");

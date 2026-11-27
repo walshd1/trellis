@@ -52,11 +52,14 @@
      0b. CSS SNIPPETS (row 124; settings.customCss = {on, items: [{id, name, css, on, scope: "notes" | "app"}]}, this device)
      ====================================================================== */
   /** User CSS without remote loads: comments, @import / @namespace, url() / src() other than data: raster images, image-set(),
-   * image(), cross-fade(), element(), expression(), -moz-binding and behavior go; escapes that spell letters are decoded first
-   * (u\72l( is url(); unbalanced braces or quotes refuse the snippet (it could leave its scope). null = refused. */
+   * image(), cross-fade(), element(), expression(), -moz-binding and behavior go; every escape is decoded first (u\72l( is url(,
+   * image\-set( is image-set(; security review v80), except escaped quotes, braces, backslashes and line breaks, which can't
+   * spell a function name; unbalanced braces or quotes refuse the snippet (it could leave its scope). null = refused. */
+  /** Decode CSS escapes before matching (hex and every other character), keeping the ones that only matter inside strings. */
+  const cssUnesc = s => String(s).replace(/\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?/g, (m, h) => { const c = String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff) || 0xfffd); return /["'\\{}\n\r\f]/.test(c) ? m : c; }).replace(/\\([^0-9a-fA-F\n\r\f"'\\])/g, "$1");
   function clean(src) {
     let s = String(src || "").slice(0, 60000).replace(/\/\*[\s\S]*?(\*\/|$)/g, " ").replace(/<\/?style/gi, "");
-    s = s.replace(/\\([0-9a-fA-F]{1,6})\s?/g, (m, h) => { const c = String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff) || 0xfffd); return /[\w(:@-]/.test(c) ? c : m; }).replace(/\\([g-zG-Z(:@])/g, "$1");
+    s = cssUnesc(s);
     let dep = 0, q = "";
     for (let i = 0; i < s.length; i++) { const c = s[i]; if (q) { if (c === "\\") i++; else if (c === q) q = ""; } else if (c === '"' || c === "'") q = c; else if (c === "{") dep++; else if (c === "}" && --dep < 0) return null; }
     if (dep || q) return null;

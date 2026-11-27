@@ -52,7 +52,8 @@
 
   /* ---------- make it real ---------- */
   const OUT = /^(#|data:image\/(png|jpe?g|gif|webp);)/i;
-  const cssClean = s => String(s || "").replace(/@import[^;]*;?/gi, "").replace(/url\(\s*(['"]?)(?!data:image\/(?:png|jpe?g|gif|webp);)[^)]*\)/gi, "none").replace(/expression\s*\(/gi, "(");
+  // escapes decoded first (u\72l(, image\-set(; security review v80), then image-set() and friends go like in CSS snippets
+  const cssClean = s => String(s || "").replace(/\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?/g, (m, h) => { const c = String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff) || 0xfffd); return /["'\\{}\n\r\f]/.test(c) ? m : c; }).replace(/\\([^0-9a-fA-F\n\r\f"'\\])/g, "$1").replace(/(-webkit-)?image-set\(|\bimage\(|cross-fade\(|element\(|-moz-binding|behavior\s*:/gi, "x-blocked(").replace(/@import[^;]*;?/gi, "").replace(/url\(\s*(['"]?)(?!data:image\/(?:png|jpe?g|gif|webp);)[^)]*\)/gi, "none").replace(/expression\s*\(/gi, "(");
   /** A model's HTML → a document with no script, frame, form, outside address or event handler, and a CSP that blocks every load. */
   function cleanHTML(raw) {
     const d = new DOMParser().parseFromString(String(raw || "").replace(/^\s*```(?:html)?\s*\n?|\n?```\s*$/g, ""), "text/html");
