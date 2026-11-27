@@ -176,6 +176,7 @@ ok("HP-11 entryLayers / actLayers: an owner-declared entry runs its layers with 
   const c = vm.createContext({ Layers }); vm.runInContext(line + "\nthis.entryLayers = entryLayers;", c);
   const reg = { a(x) { return "a" + x + (this && this.tag || ""); }, n: 5 };
   c.entryLayers(reg, "t:")("a", "n", "missing");
+  assert.doesNotThrow(() => c.entryLayers(undefined, "t:")("a"), "a missing object (a lookup that found nothing) is ignored");
   assert.strictEqual(reg.n, 5, "a non-function entry stays as it is"); assert.ok(!("missing" in reg), "an entry never set is not made");
   assert.strictEqual(reg.a(1), "a1", "no layers yet: the owner's function");
   Layers.add("t:a", (args, inner, self) => "<" + inner([args[0] + 1]) + (self === reg ? "!" : "") + ">");

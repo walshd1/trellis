@@ -793,11 +793,13 @@ sanitiser never lets the raw value through). app/test/hooks-pipes.test.js pins t
   Replaced 8 uncounted global wrappers and 23 object-method / registry-entry wrappers (31 `patches`) (XO-55 … XO-61 pin the old
   order), then 129 more: the ACT / BODY entries and object methods above (XO-62 … XO-70 pin the old order).
   `scripts/arch-metrics.js` counts the wrappers left (`patches`; `--patches` lists them) and app/test/arch.test.js keeps
-  the count from rising. The 12 left: js/security/redaction.js's `SyncEnc` interceptors and js/io/recovery-snapshots.js's
+  the count from rising. The 18 left: js/security/redaction.js's `SyncEnc` interceptors and js/io/recovery-snapshots.js's
   console wrappers (meant to stay), js/security/secrets-and-allowlists.js's `TrellisStorage.choose` / `store.init` (it
   loads before js/core/ui-base.js defines `Layers`), js/projects/workspace-isolation.js's folder provider (one per build,
   the native one from js/platform/platform.js), js/integrations/plugin-commands.js's `t.command` (code that runs inside
-  plug-in frames), js/integrations/issue-providers.js's `timeEntry` (on sources installed on first use) and
+  plug-in frames), js/integrations/issue-providers.js's `timeEntry` (on sources installed on first use), the sample-data
+  sandbox guard on the `fetch` / `close` / `reopen` of the `GX.SOURCES` entries that js/integrations/tracker-sources.js
+  and issue-providers.js install (shared registry entries, wrapped right after the install call; 6) and
   js/platform/platform.js's `fireReminder` (native builds only; no web pin can record it).
 
 Converting an override site (step 5, docs/RESTRUCTURE-PLAN.md section 6): the base function gains one line at its

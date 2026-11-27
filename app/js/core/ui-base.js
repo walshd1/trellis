@@ -73,8 +73,8 @@ const Layers = (() => {
   return Object.freeze({ run, add });
 })();
 Object.defineProperty(globalThis, "Layers", { value: Layers, enumerable: true });
-/* actLayers(k, …) / bodyLayers(k, …): called by the file that sets ACT[k] / BODY[k]; the entry then runs Layers "act:k" / "body:k" around it. */
-const entryLayers = (reg, pre) => (...ks) => ks.forEach(k => { const base = reg[k]; if (typeof base === "function") reg[k] = function () { return Layers.run(pre + k, base, arguments, this); }; });
+/* actLayers(k, …) / bodyLayers(k, …): called by the file that sets ACT[k] / BODY[k]; the entry then runs Layers "act:k" / "body:k" around it (a missing object or entry: nothing). */
+const entryLayers = (reg, pre) => (...ks) => ks.forEach(k => { const base = reg && reg[k]; if (typeof base === "function") reg[k] = function () { return Layers.run(pre + k, base, arguments, this); }; });
 const actLayers = entryLayers(ACT, "act:"), bodyLayers = entryLayers(BODY, "body:");
 /* Loaded on first use: js/projects/project-tools.js (W13B: projects, areas, review, bulk estimates), js/review/contexts-step.js and
    js/sync/move-guard.js (W13E); w13h / w13eh(fn, …) = its HTML, or "" while it loads; w13e(fn, …) → Promise */

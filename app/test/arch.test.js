@@ -33,4 +33,17 @@ ok("ARCH-3 no count rose above the baseline", () => {
   assert.deepStrictEqual(rose, [], "architecture counts rose (route new code through registries / Store / hooks instead):\n  " + rose.join("\n  "));
 });
 
+ok("ARCH-4 patches: a method wrapped on a shared object counts; on an object the same function just made it does not", () => {
+  const wrap = (decl, extra = "") => `${extra}(function () {\n  ${decl}\n  const m0 = o.m; o.m = function () { return m0.apply(this, arguments); };\n})();\n`;
+  const count = srcs => AM.analyse({ srcs }).patchSites.map(x => x.file + " " + x.target);
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = getSingleton();"), "b.js": "function getSingleton() { return SINGLETON; }\n" }), ["a.js o.m"], "a singleton getter's object");
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = REG.find(x => x.id === 1);") }), ["a.js o.m"], "a registry lookup");
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = REG.SOURCES[k];") }), ["a.js o.m"], "a registry entry");
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = orig.apply(this, arguments);") }), ["a.js o.m"], "what the wrapped original returned");
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = { m() {} };") }), [], "an object literal");
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = new Thing();") }), [], "new");
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = make(1);", "function make(n) { const h = { n, m() {} }; return h; }\n") }), [], "a factory in the same file returning a fresh object");
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = Lib.track(1);"), "lib.js": "const Lib = { track: (n) => ({ n, m() {} }) };\nfunction track(n) { return { n, m() {} }; }\n" }), [], "a factory in another file returning a fresh object");
+});
+
 console.log(`arch.test.js: ${n} checks passed (overrides ${r.totals.overrides}, wrapGlobal ${r.totals.wrapGlobal}, typeof guards ${r.totals.typeofGuards})`);

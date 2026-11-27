@@ -17,8 +17,8 @@
  *                 `ACT["x"] = …`, `x = (o => function …)(x)`, one per name of a ["a", "b"].forEach(n => { const f = X[n];
  *                 X[n] = function … }) list), where overrides does not count it. Owner-declared Layers / Hooks / Pipes
  *                 replace them (CONTRACT.md section 5); the ones left are listed by --patches. A method of an object the
- *                 same function just made (a per-call handle or transport, the entries an installer it calls added) is
- *                 not counted
+ *                 same function just made (an object literal, `new X()`, or what a factory that returns a fresh object
+ *                 gave it) is not counted; one fetched from elsewhere (a registry entry, a singleton) is
  *
  * Usage: node scripts/arch-metrics.js [--json] [--by-fn] [--patches] [--write-baseline]
  * app/test/arch.test.js fails when a count rises above app/test/arch-baseline.json (totals of every metric, and per file
@@ -55,14 +55,33 @@ function topLevelNames(src) {
   return names;
 }
 
-function analyse() {
-  const files = listFiles();
-  const srcs = new Map(files.map(f => [f, fs.readFileSync(path.join(JS, f), "utf8")]));
+/** opt.srcs: {file: source} to analyse instead of app/js (app/test/arch.test.js). */
+function analyse(opt = {}) {
+  const files = opt.srcs ? Object.keys(opt.srcs) : listFiles();
+  const srcs = new Map(files.map(f => [f, opt.srcs ? opt.srcs[f] : fs.readFileSync(path.join(JS, f), "utf8")]));
   // every global name any file declares (a wrap helper called with one of these names is an override)
   const globals = new Set();
   for (const s of srcs.values()) for (const n of topLevelNames(s).keys()) globals.add(n);
   for (const s of srcs.values()) for (const m of s.matchAll(new RegExp(`\\bwindow\\.(${ID})\\s*=(?!=)`, "g"))) globals.add(m[1]);
   const defined = new Set(); // names defined by files earlier in load order
+  /** Whether a function called `name` (this file first, then any other) builds and returns a fresh object: its body returns an
+   *  object literal, or a local it set to one. A lookup (find, get, a singleton getter) does not. */
+  const factoryMemo = new Map();
+  const freshFactory = (name, file) => {
+    const key = file + ":" + name; if (factoryMemo.has(key)) return factoryMemo.get(key);
+    const n = name.replace(/\$/g, "\\$"), defRe = new RegExp(`(?:\\bfunction\\s+${n}\\s*\\([^)]*\\)\\s*|(?:^|[\\s,{;])${n}\\s*\\([^)]*\\)\\s*|\\b${n}\\s*=\\s*(?:function\\b[^{]*|(?:\\([^)]*\\)|[\\w$]+)\\s*=>\\s*))(\\(?\\{)`, "gm");
+    const bodyAt = (t, k) => { let dep = 0; for (let q = k; q < t.length && q < k + 20000; q++) { const ch = t[q]; if (ch === "{") dep++; else if (ch === "}" && !--dep) return t.slice(k, q + 1); } return ""; };
+    let r = false;
+    for (const t of [srcs.get(file)].concat([...srcs.entries()].filter(e => e[0] !== file).map(e => e[1]))) {
+      for (const m of t.matchAll(defRe)) {
+        if (m[1] === "({") { r = true; break; } // an arrow returning an object literal
+        const b = bodyAt(t, m.index + m[0].length - 1), loc = /(?:const|let|var)\s+([\w$]+)\s*=\s*\{/.exec(b);
+        if (/\breturn\s*\{/.test(b) || (loc && new RegExp(`\\breturn\\s+${loc[1]}\\s*;`).test(b))) { r = true; break; }
+      }
+      if (r) break;
+    }
+    factoryMemo.set(key, r); return r;
+  };
   // sites: every override site, {file, line, fn (null when the patched name is not a known global), style} (scripts/codemap.js)
   const result = { files: {}, totals: Object.fromEntries(METRICS.map(k => [k, 0])), byFn: {}, sites: [], patchSites: [] };
   let src = "";
@@ -111,16 +130,15 @@ function analyse() {
     // (e) other wrappers (patches) that (a)–(d) did not count, one per wrapped name
     const counted = new Set(result.sites.filter(x => x.file === f).map(x => x.line)), patched = new Set();
     const patch = (target, at) => { const line = s.slice(0, at).split("\n").length, k = line + ":" + target; if (counted.has(line) || patched.has(k) || ownObject(target, at)) return; patched.add(k); m.patches++; result.patchSites.push({ file: f, line, target }); };
-    //   not a patch: a method of an object the same function just made (`const h = X.track(…)`, `const tr = f().Transport(…)`),
-    //   or of the entries an installer it calls just added (`X.installSources(GX).forEach(k => { const d = GX.SOURCES[k]; …`)
+    //   not a patch: a method of an object the same function just made — an object literal, `new X(…)`, or the result of a
+    //   call to a factory that builds and returns a fresh object (its definition is looked up by name, this file first)
     const ownObject = (target, at) => {
       const root = target.split(/[.[]/)[0], before = s.slice(Math.max(0, at - 1500), at);
       const d = [...before.matchAll(new RegExp(`(?:const|let|var)\\s+${root.replace(/\$/g, "\\$")}\\s*=\\s*([^;\\n]*)`, "g"))].pop(); if (!d) return false;
-      const call = /^(?:await\s+)?(?:new\s+)?[\w$]+(?:\(\)|\.[\w$]+)*?(?:\.([\w$]+))?\s*\(/.exec(d[1]); // a factory, not a lookup or the original's call
-      if (call && !/^[\w$.()]*\.[\w$]+\s*$/.test(d[1]) && !/^(?:apply|call|bind|find|findLast|get|at|item|pop|shift|querySelector|getElementById)$/.test(call[1] || "")) return true;
-      const e = /^[\w$.]+\[\s*([\w$]+)\s*\]\s*$/.exec(d[1]); if (!e) return false;
-      const head = before.slice(Math.max(0, d.index - 400), d.index);
-      return new RegExp(`\\.install\\w*\\([\\s\\S]*\\.forEach\\(\\s*\\(?\\s*${e[1]}\\b`).test(head);
+      const rhs = d[1].trim();
+      if (/^(?:\{|new\s)/.test(rhs)) return true;
+      const call = /^(?:await\s+)?(?:[\w$]+(?:\(\))?\.)*([\w$]+)\s*\(/.exec(rhs);
+      return !!(call && !/^(?:apply|call|bind|find|findLast|get|at|item|pop|shift|querySelector|getElementById)$/.test(call[1]) && freshFactory(call[1], f));
     };
     const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
     const LHS = `${ID}(?:\\s*(?:\\.${ID}|\\[\\s*["'][^"'\\n]+["']\\s*\\]))*`, FN = `(?:async\\s+)?(?:function\\b|\\(?[\\w$,\\s.={}\\[\\]]*\\)?\\s*=>)`;

@@ -7,7 +7,7 @@
     "collReplace": 0,
     "typeofGuards": 1513,
     "windowAssign": 145,
-    "patches": 12
+    "patches": 18
   },
   "files": {
     "security/secrets-and-allowlists.js": {
@@ -22,11 +22,14 @@
     "integrations/plugin-commands.js": {
       "patches": 1
     },
+    "integrations/tracker-sources.js": {
+      "patches": 3
+    },
     "security/redaction.js": {
       "patches": 4
     },
     "integrations/issue-providers.js": {
-      "patches": 1
+      "patches": 4
     },
     "platform/platform.js": {
       "patches": 1
