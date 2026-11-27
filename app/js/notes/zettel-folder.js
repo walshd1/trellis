@@ -1,4 +1,4 @@
-/* Live folder of Markdown files for the slip box (row 102; prefix zkx, global ZKF), loaded on first use by js/notes/zettel-more.js
+/* Live folder of Markdown files for the slip box (row 102; prefix zkx, global ZKF), loaded on first use by js/notes/zettel-tools.js
  * and js/notes/zettel-more-ui.js. File System Access API (Chromium browsers, the desktop app): the user picks a folder; every
  * note is kept there as "ID Title.md" (ZK.noteMd: front matter + Markdown), notes written here are saved there within a
  * second, and the folder is checked every few seconds: a changed file updates its note, a new file becomes a note, a removed

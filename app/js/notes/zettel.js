@@ -691,7 +691,7 @@ const Zettel = (() => {
   const listOf = (ps, lim = 200) => (ps.length ? `<div class="list zk-list">${ps.slice(0, lim).map(p => noteRow(p)).join("")}</div>${ps.length > lim ? `<p class="muted zk-small">${esc(IT("moreN", "{count, plural, one {# more note} other {# more notes}}. Search to narrow the list.", { count: ps.length - lim }))}</p>` : ""}` : `<p class="muted zk-small">${esc(IT("none", "No notes here."))}</p>`);
   const ACTIONS_HTML = () => `<button type="button" class="btn sm" data-act="zk-random">${ic("zkdice")}<span>${esc(IT("random", "Random note"))}</span></button><button type="button" class="btn sm primary" data-act="zk-new">${ic("plus")}<span>${esc(IT("newNote", "New note"))}</span></button>`;
   const TABS = () => [["zk", IT("tabNotes", "Notes")], ["zk-inbox", IT("tabInbox", "Inbox")], ["zk-graph", IT("tabGraph", "Graph")], ["zk-tree", IT("tabTree", "Sequences")], ["zk-review", IT("tabReview", "Review")], ["zk-tags", IT("tabTags", "Tags")]].concat(W.tabs.map(t => [t.r, t.label()]));
-  /** More slip-box tabs (js/notes/zettel-more.js): {r: route, label(), title(), body()}. */
+  /** More slip-box tabs (js/notes/zettel-tools.js): {r: route, label(), title(), body()}. */
   W.tabs = [];
   const tabsHTML = r => `<nav class="zk-tabs" aria-label="${esc(IT("box", "Slip box"))}">${TABS().map(([k, l]) => `<button type="button" class="zk-tab ${k === r ? "on" : ""}" data-act="nav" data-route="${k}" ${k === r ? 'aria-current="page"' : ""}>${esc(l)}</button>`).join("")}</nav>`;
 

@@ -280,7 +280,7 @@ Sizes: S ≤ 1 day, M ≤ 1 week, L > 1 week. Row numbers as in the table.
 
 ### Built since round 9 (parity round, zk theme; not yet audited — scores above unchanged)
 
-Code: js/notes/zettel-more.js (start-up registrations), js/notes/zettel-more-ui.js and js/notes/zettel-folder.js (loaded on first use), small edits in js/notes/zettel.js; CONTRACT.md "Slip-box extras". Tests: app/test/zk-more.smoke.js.
+Code: the end of js/notes/zettel-tools.js (start-up registrations, `ZKX`), js/notes/zettel-more-ui.js and js/notes/zettel-folder.js (loaded on first use), small edits in js/notes/zettel.js; CONTRACT.md "Slip-box extras". Tests: app/test/zk-more.smoke.js.
 
 | Row | What was built | Test |
 |---|---|---|

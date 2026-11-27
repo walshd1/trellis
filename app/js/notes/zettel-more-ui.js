@@ -1,4 +1,4 @@
-/* Slip-box extras, loaded on first use by js/notes/zettel-more.js (ZKX.M; prefix zkx). Clean room from the documented behaviour
+/* Slip-box extras, loaded on first use by js/notes/zettel-tools.js (ZKX.M; prefix zkx). Clean room from the documented behaviour
  * of Zettlr, Obsidian and The Archive (no code of theirs): note properties and the table / card view (Obsidian Properties and
  * Bases, rows 128, 133), the keyword register (Luhmann, row 45), writing statistics (Zettlr, row 82), focus / typewriter mode
  * (row 95), version history from the note head (row 101, js/notes/docs-history.js), compile into a manuscript (Zettlr projects,
