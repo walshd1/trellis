@@ -16,16 +16,21 @@
 //!   app, and discovery reports itself down. Its record cache is bounded by restarting the browse every 10 minutes and
 //!   whenever more than 300 events arrive in a minute (stop_browse drops the type's cached records).
 //! * Listener: TCP on a random port, bound only between `p2p_lan_start` and `p2p_lan_stop` (the accept thread drops
-//!   the socket when stopped). Only connections from private or link-local addresses are taken (red team P2P-03: a
-//!   computer with a public address would otherwise be reachable from the internet). At most 8 live inbound connections
+//!   the socket when stopped). Only connections from the local network are taken (red team P2P-03: a computer with a
+//!   public address would otherwise be reachable from the internet): a private or link-local address, or (owner
+//!   decision, plan "P8 / S11 status" option b) a host address inside the IPv4 subnet of one of this computer's own
+//!   interfaces, so offices that give machines public addresses work too. That subnet list (`own_subnets`: no loopback,
+//!   no point-to-point link, masks /8 to /30 only, never the network, broadcast, multicast or 0.0.0.0 address) is read
+//!   at each start and again when older than 30 s at a check, so it follows the interfaces. At most 8 live inbound connections
 //!   at once, 2 per remote address, 30 accepted a minute (closed ones free their slot: P2P-10); an inbound connection that
 //!   sends nothing within 10 s is closed. The accept thread blocks; stop wakes it with a loopback connection. Every page
 //!   load of the main window stops everything (lib.rs on_page_load: P2P-09), so a reload never leaves it listening.
 //!   mDNS runs on IPv4 interfaces only (P2P-04: IPv6 announcements could carry addresses derived from the hardware
 //!   address, and no IPv6 link-local address can be dialled here anyway).
 //! * Connecting: `p2p_connect(handle)` takes only a handle that discovery returned; there is no host or port parameter
-//!   (red team SUP-04 / NAT-01: the bridge is no SSRF primitive). A resolved address must be a private or link-local
-//!   LAN address (IPv4 10/8, 172.16/12, 192.168/16, 169.254/16; IPv6 fc00::/7) and the port at least 1024. A handle keeps
+//!   (red team SUP-04 / NAT-01: the bridge is no SSRF primitive). A resolved address must pass the same rule as an
+//!   inbound source (`Lan::addr_ok`: IPv4 10/8, 172.16/12, 192.168/16, 169.254/16, IPv6 fc00::/7, or an own-subnet IPv4
+//!   host address), checked when discovered and again when dialled, and the port at least 1024. A handle keeps
 //!   the address it was first seen at; a later announcement of the same name only adds candidates (at most 4), tried
 //!   after it, and an address that fails moves to the back (P2P-11: a forged announcement cannot move a known device).
 //! * Caps and backpressure: 256 KB per send, 1 MB queued to send per connection (`busy` past it: the caller retries),
@@ -63,6 +68,8 @@ pub struct Limits {
     pub connect_timeout: Duration,
     pub write_timeout: Duration,
     pub first_byte: Duration,
+    /// How long the own-subnet list is reused before the interfaces are read again.
+    pub ifaces_ttl: Duration,
 }
 
 impl Default for Limits {
@@ -80,6 +87,7 @@ impl Default for Limits {
             connect_timeout: Duration::from_secs(3),
             write_timeout: Duration::from_secs(20),
             first_byte: Duration::from_secs(10),
+            ifaces_ttl: Duration::from_secs(30),
         }
     }
 }
@@ -108,7 +116,8 @@ pub fn inst_of(fullname: &str) -> Option<String> {
         None
     }
 }
-/// Addresses a discovered service may be dialled at: private or link-local LAN addresses only (loopback in tests).
+/// The fixed part of the address rule: private or link-local LAN addresses (loopback in tests). `Lan::addr_ok` adds
+/// the own-subnet part.
 pub fn lan_addr_ok(ip: &IpAddr, allow_loopback: bool) -> bool {
     match ip {
         IpAddr::V4(v) => {
@@ -124,6 +133,76 @@ pub fn lan_addr_ok(ip: &IpAddr, allow_loopback: bool) -> bool {
             (v.segments()[0] & 0xfe00) == 0xfc00 // unique local fc00::/7 (link-local fe80::/10 needs a scope id: not used)
         }
     }
+}
+
+/// One IPv4 address of this computer's network interfaces, as the operating system reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IfaceV4 {
+    pub ip: Ipv4Addr,
+    pub netmask: Ipv4Addr,
+    /// A point-to-point link (VPN tunnel, PPP): its "subnet" is not a shared network segment.
+    pub p2p: bool,
+}
+
+/// The network segments of this computer's interfaces, as (network, mask). Owner decision (plan "P8 / S11 status",
+/// option b): an address on one of them counts as the local network even when it is public. Left out: loopback,
+/// point-to-point links, an unspecified, multicast or broadcast interface address, and masks narrower than /30 (a /31
+/// or /32 has no peers to share it with) or wider than /8 (a broken mask must not open a large part of the internet).
+pub fn own_subnets(ifaces: &[IfaceV4]) -> Vec<(u32, u32)> {
+    let mut v: Vec<(u32, u32)> = ifaces
+        .iter()
+        .filter(|i| !i.p2p && !i.ip.is_loopback() && !i.ip.is_unspecified() && !i.ip.is_multicast() && !i.ip.is_broadcast())
+        .filter_map(|i| {
+            let mask = u32::from(i.netmask);
+            let prefix = mask.leading_ones();
+            if mask.count_ones() != prefix || !(8..=30).contains(&prefix) {
+                return None; // not a contiguous mask, or outside /8 ../30
+            }
+            Some((u32::from(i.ip) & mask, mask))
+        })
+        .collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Whether `ip` is a host address on one of `subnets` (never the network or broadcast address, loopback, multicast,
+/// 0.0.0.0 or 255.255.255.255; IPv4 only).
+pub fn on_own_subnet(ip: &IpAddr, subnets: &[(u32, u32)]) -> bool {
+    let v = match ip {
+        IpAddr::V4(v) => *v,
+        IpAddr::V6(_) => return false,
+    };
+    if v.is_loopback() || v.is_multicast() || v.is_unspecified() || v.is_broadcast() {
+        return false;
+    }
+    let a = u32::from(v);
+    subnets.iter().any(|&(net, mask)| a & mask == net && a != net && a != (net | !mask))
+}
+
+/// The interface list the operating system reports now (IPv4 only; the `if-addrs` crate, MIT OR BSD-3-Clause, already
+/// in the tree through mdns-sd).
+fn system_ifaces() -> Vec<IfaceV4> {
+    if_addrs::get_if_addrs()
+        .map(|list| {
+            list.into_iter()
+                .filter_map(|i| match &i.addr {
+                    if_addrs::IfAddr::V4(a) => Some(IfaceV4 { ip: a.ip, netmask: a.netmask, p2p: i.is_p2p() }),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub type IfaceSource = Arc<dyn Fn() -> Vec<IfaceV4> + Send + Sync>;
+
+/// The own-subnet rule, recomputed at each start and whenever it is older than `Limits::ifaces_ttl` when checked
+/// (interfaces come and go: a laptop moves between networks).
+struct Subnets {
+    source: IfaceSource,
+    list: Vec<(u32, u32)>,
+    at: Option<Instant>,
 }
 
 /* ---------------------------------------------------------------- base64 (standard alphabet, padded) */
@@ -266,11 +345,40 @@ pub struct Lan {
     notify: Arc<Mutex<Option<Notify>>>,
     pub limits: Limits,
     allow_loopback: bool,
+    subnets: Arc<Mutex<Subnets>>,
 }
 
 impl Lan {
     pub fn new(limits: Limits, allow_loopback: bool) -> Lan {
-        Lan { st: Arc::new(Mutex::new(State::default())), notify: Arc::new(Mutex::new(None)), limits, allow_loopback }
+        Self::with_ifaces(limits, allow_loopback, Arc::new(system_ifaces))
+    }
+    /// As `new`, reading the interface list from `source` (tests inject one).
+    pub fn with_ifaces(limits: Limits, allow_loopback: bool, source: IfaceSource) -> Lan {
+        let subnets = Arc::new(Mutex::new(Subnets { source, list: vec![], at: None }));
+        Lan { st: Arc::new(Mutex::new(State::default())), notify: Arc::new(Mutex::new(None)), limits, allow_loopback, subnets }
+    }
+    /// Read the interfaces again now.
+    fn refresh_subnets(&self) {
+        let source = self.subnets.lock().unwrap().source.clone();
+        let list = own_subnets(&source()); // (outside the lock: the system call may take a moment)
+        let mut sn = self.subnets.lock().unwrap();
+        sn.list = list;
+        sn.at = Some(Instant::now());
+    }
+    /// The one address rule for discovered addresses, dialling and inbound sources: a private or link-local LAN
+    /// address, or a host address on the subnet of one of this computer's interfaces (IPv4).
+    pub fn addr_ok(&self, ip: &IpAddr) -> bool {
+        if lan_addr_ok(ip, self.allow_loopback) {
+            return true;
+        }
+        if !matches!(ip, IpAddr::V4(_)) {
+            return false;
+        }
+        let stale = self.subnets.lock().unwrap().at.map_or(true, |t| t.elapsed() >= self.limits.ifaces_ttl);
+        if stale {
+            self.refresh_subnets();
+        }
+        on_own_subnet(ip, &self.subnets.lock().unwrap().list)
     }
     pub fn set_notify(&self, f: Notify) {
         *self.notify.lock().unwrap() = Some(f);
@@ -299,6 +407,7 @@ impl Lan {
         if !inst_ok(inst) || !tag_ok(tag) || !(ptag.is_empty() || tag_ok(ptag)) {
             return Err("bad instance or tag".into());
         }
+        self.refresh_subnets(); // the interfaces as they are at this start
         let mut s = self.st.lock().unwrap();
         if s.on {
             s.inst = inst.into();
@@ -375,7 +484,7 @@ impl Lan {
     /// An inbound connection, unless a cap says no (then it is closed at once).
     fn admit(&self, stream: TcpStream, addr: SocketAddr) {
         let ip = addr.ip();
-        if !lan_addr_ok(&ip, self.allow_loopback) {
+        if !self.addr_ok(&ip) {
             let _ = stream.shutdown(Shutdown::Both); // P2P-03: not from the local network
             return;
         }
@@ -509,7 +618,7 @@ impl Lan {
         if !tag_ok(tag) || !(ptag.is_empty() || tag_ok(ptag)) || port < 1024 {
             return None;
         }
-        let mut list: Vec<IpAddr> = addrs.iter().copied().filter(|a| lan_addr_ok(a, self.allow_loopback)).collect();
+        let mut list: Vec<IpAddr> = addrs.iter().copied().filter(|a| self.addr_ok(a)).collect();
         list.sort();
         list.dedup();
         if list.is_empty() {
@@ -586,7 +695,7 @@ impl Lan {
         };
         let mut last = String::from("no address");
         for sa in &peer.cands {
-            if !lan_addr_ok(&sa.ip(), self.allow_loopback) || sa.port() < 1024 {
+            if !self.addr_ok(&sa.ip()) || sa.port() < 1024 {
                 continue;
             }
             match TcpStream::connect_timeout(sa, self.limits.connect_timeout) {
@@ -1266,5 +1375,96 @@ mod tests {
         a.stop();
         assert!(a.discover().is_empty());
         assert!(a.add_discovered(&full("cccccc"), "44556677ccdd", "", &LO, pb).is_none(), "nothing is discovered while off");
+    }
+
+    fn iface(ip: &str, mask: &str, p2p: bool) -> IfaceV4 {
+        IfaceV4 { ip: ip.parse().unwrap(), netmask: mask.parse().unwrap(), p2p }
+    }
+    fn ip(s: &str) -> IpAddr {
+        s.parse().unwrap()
+    }
+    /// A Lan reading its interfaces from a list the test can change (loopback not counted, as in the app).
+    fn lan_on(list: Vec<IfaceV4>, ttl: Duration) -> (Lan, Arc<Mutex<Vec<IfaceV4>>>) {
+        let cell = Arc::new(Mutex::new(list));
+        let c2 = cell.clone();
+        let l = Lan::with_ifaces(Limits { ifaces_ttl: ttl, ..Limits::default() }, false, Arc::new(move || c2.lock().unwrap().clone()));
+        (l, cell)
+    }
+
+    #[test]
+    fn an_address_on_an_own_public_subnet_is_accepted() {
+        // owner decision (plan "P8 / S11 status", option b): an office that gives machines public addresses
+        let (l, _) = lan_on(vec![iface("203.0.113.10", "255.255.255.0", false)], Duration::from_secs(30));
+        assert!(l.addr_ok(&ip("203.0.113.77")), "a neighbour on this computer's own segment");
+        assert!(l.addr_ok(&ip("192.168.1.5")), "private addresses stay accepted");
+        assert!(!l.addr_ok(&ip("203.0.113.0")) && !l.addr_ok(&ip("203.0.113.255")), "not the network or broadcast address");
+        assert!(!l.addr_ok(&ip("203.0.114.7")) && !l.addr_ok(&ip("8.8.8.8")), "outside the segment: refused");
+        assert!(!l.addr_ok(&ip("0.0.0.0")) && !l.addr_ok(&ip("255.255.255.255")) && !l.addr_ok(&ip("224.0.0.251")) && !l.addr_ok(&ip("127.0.0.1")));
+        assert!(!l.addr_ok(&ip("2001:db8::1")), "IPv4 only");
+        // the same rule for discovered addresses: only the in-segment one is kept, and dialling re-checks it
+        l.start("aaaaaa", "00112233aabb", "").unwrap();
+        assert!(l.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &[ip("198.51.100.4")], 4000).is_none(), "a public address elsewhere");
+        let h = l.add_discovered(&full("cccccc"), "44556677ccdd", "", &[ip("198.51.100.4"), ip("203.0.113.20")], 4000);
+        assert!(h.is_some(), "the in-segment address makes it usable");
+        assert!(l.add_discovered(&full("dddddd"), "44556677ccdd", "", &[ip("203.0.113.20")], 80).is_none(), "port >= 1024 still");
+        l.stop();
+    }
+
+    #[test]
+    fn host_routes_point_to_point_links_and_broken_masks_open_nothing() {
+        let list = vec![
+            iface("203.0.113.10", "255.255.255.255", false), // /32
+            iface("198.51.100.1", "255.255.255.254", false), // /31
+            iface("100.64.5.6", "255.255.255.0", true),      // a VPN tunnel
+            iface("8.8.4.4", "0.0.0.0", false),              // /0
+            iface("9.9.9.9", "128.0.0.0", false),            // /1
+            iface("11.1.1.1", "255.0.255.0", false),         // not contiguous
+            iface("127.0.0.1", "255.0.0.0", false),          // loopback
+            iface("0.0.0.0", "255.255.255.0", false),
+        ];
+        assert!(own_subnets(&list).is_empty(), "{:?}", own_subnets(&list));
+        let (l, _) = lan_on(list, Duration::from_secs(30));
+        for a in ["203.0.113.11", "198.51.100.0", "100.64.5.7", "8.8.8.8", "1.2.3.4", "9.9.9.10", "11.1.2.1", "127.0.0.2"] {
+            assert!(!l.addr_ok(&ip(a)), "{} must stay refused", a);
+        }
+        assert_eq!(own_subnets(&[iface("10.1.2.3", "255.0.0.0", false)]), vec![(0x0a00_0000, 0xff00_0000)], "/8 is the widest taken");
+    }
+
+    #[test]
+    fn the_rule_follows_the_interfaces_when_they_change() {
+        let (l, cell) = lan_on(vec![iface("203.0.113.10", "255.255.255.0", false)], Duration::ZERO);
+        assert!(l.addr_ok(&ip("203.0.113.50")));
+        *cell.lock().unwrap() = vec![iface("198.51.100.10", "255.255.255.128", false)]; // the laptop moved
+        assert!(!l.addr_ok(&ip("203.0.113.50")), "the old segment is gone");
+        assert!(l.addr_ok(&ip("198.51.100.100")) && !l.addr_ok(&ip("198.51.100.200")), "the new /25 only");
+        // with a long reuse time the list is read at each start
+        let (l2, cell2) = lan_on(vec![], Duration::from_secs(3600));
+        assert!(!l2.addr_ok(&ip("203.0.113.50")));
+        *cell2.lock().unwrap() = vec![iface("203.0.113.10", "255.255.255.0", false)];
+        assert!(!l2.addr_ok(&ip("203.0.113.50")), "reused until the next start");
+        l2.start("aaaaaa", "00112233aabb", "").unwrap();
+        assert!(l2.addr_ok(&ip("203.0.113.50")), "a start reads the interfaces again");
+        l2.stop();
+        // a handle found while the segment was ours is not dialled once it is gone (connect re-checks)
+        let (l3, cell3) = lan_on(vec![iface("203.0.113.10", "255.255.255.0", false)], Duration::ZERO);
+        l3.start("aaaaaa", "00112233aabb", "").unwrap();
+        let h3 = l3.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &[ip("203.0.113.50")], 4000).unwrap();
+        *cell3.lock().unwrap() = vec![];
+        assert_eq!(l3.connect(&h3).unwrap_err(), "no address", "refused before any connection attempt");
+        l3.stop();
+    }
+
+    #[test]
+    fn inbound_sources_use_the_same_rule() {
+        // loopback is not counted (app setting) and no interface list opens it: a connection from 127.0.0.1 is closed
+        let (b, _) = lan_on(vec![iface("127.0.0.1", "255.0.0.0", false), iface("203.0.113.10", "255.255.255.0", false)], Duration::ZERO);
+        let pb = b.start("bbbbbb", "44556677ccdd", "").unwrap();
+        let mut s = TcpStream::connect(("127.0.0.1", pb)).unwrap();
+        s.set_read_timeout(Some(Duration::from_millis(1500))).unwrap();
+        let mut x = [0u8; 1];
+        assert!(matches!(s.read(&mut x), Ok(0) | Err(_)), "closed without being admitted");
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(b.accept().is_empty());
+        b.stop();
     }
 }

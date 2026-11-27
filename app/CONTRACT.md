@@ -4568,10 +4568,15 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   `trellis-<inst>`, TXT `v=1`, `t=<tag>` and, when `ptag` is not empty, `p=<ptag>`; a second call re-announces),
   `p2p_lan_stop`, `p2p_discover` → `{peers: [{handle, inst, tag, ptag}], mdns}` (`mdns` false once the discovery thread
   ended), `p2p_connect {handle}` → `{conn}` (handles from discovery only; a handle keeps its first-seen address, later
-  announcements of the same name only add candidates tried after it), `p2p_accept` → `{conns}`, `p2p_send {conn, data:
+  announcements of the same name only add candidates tried after it; port ≥ 1024), `p2p_accept` → `{conns}`, `p2p_send {conn, data:
   base64}` → `{queued}` (error `busy` past 1 MB queued), `p2p_recv {conn}` → `{data: base64, closed}`, `p2p_close {conn}`;
   event `p2p-lan`; every page load of the main window resets it all (lib.rs `on_page_load`). `inst` = 6 characters
-  `[a-z2-7]`, `tag` / `ptag` = 8–64 lowercase hex, handles and connection ids 16 lowercase hex. Keys, per epoch e this device
+  `[a-z2-7]`, `tag` / `ptag` = 8–64 lowercase hex, handles and connection ids 16 lowercase hex. Address rule (one rule for
+  discovered addresses, dialling and inbound sources; p2p_lan.rs `Lan::addr_ok`): IPv4 private (10/8, 172.16/12,
+  192.168/16) or link-local (169.254/16), IPv6 fc00::/7, or (owner decision, the plan's "P8 / S11 status" option b) an IPv4
+  host address inside the subnet of one of this computer's own interfaces (interface address + netmask; loopback and
+  point-to-point interfaces and masks outside /8…/30 give none; the network, broadcast, loopback, multicast and 0.0.0.0
+  addresses never pass), read at each start and again when older than 30 s at a check. Keys, per epoch e this device
   holds (red team P2P-12: never from the group id, which the codes show): HKDF-SHA256(ikm = the group key K_g of e, salt =
   `"trellis lan keys v1\n" + gid`, info `"bind\n" + e` / `"tag\n" + e`, 32 bytes each). The tag = hex of the first 10 bytes
   of HMAC-SHA256(tag key of the newest epoch held, `"trellis-lan-tag-v1\n" + day + "\n" + inst + "\n" + kid`), day =

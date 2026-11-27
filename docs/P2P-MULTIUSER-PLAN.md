@@ -385,10 +385,14 @@ rows; docs/native.md the manual checklist.
   `_trellis-p2p._tcp`, instance and host name `trellis-<6 random base32>` chosen by the web app at each start, TXT `v=1`,
   `t=<tag>` and, while a pairing code is shown, `p=<pairing tag>`. The release profile unwinds (P2P-08); every page load
   of the main window resets it (P2P-09). A TCP listener on a random port, bound only while on, taking connections from private and
-  link-local addresses only. Commands `p2p_lan_start {inst, tag}`, `p2p_lan_stop`, `p2p_discover`, `p2p_connect {handle}`,
+  link-local addresses and (owner decision 2026-11, option b of "P8 / S11 status") IPv4 host addresses inside the subnet
+  of one of this computer's own interfaces (`if-addrs` 0.15, MIT OR BSD-3-Clause, already a dependency of mdns-sd;
+  recomputed at each start and every 30 s; loopback and point-to-point interfaces and masks outside /8…/30 ignored;
+  network, broadcast, loopback, multicast and 0.0.0.0 addresses never pass); the same rule for discovered addresses. Commands `p2p_lan_start {inst, tag}`, `p2p_lan_stop`, `p2p_discover`, `p2p_connect {handle}`,
   `p2p_accept`, `p2p_send {conn, data}`, `p2p_recv {conn}`, `p2p_close {conn}` (declared in build.rs, granted to the main
   window only), event `p2p-lan`. Connect takes only a handle discovery returned; a handle maps to at most 4 resolved LAN
-  addresses (IPv4 private / link-local, IPv6 fc00::/7) and a port ≥ 1024. Opaque bytes only, base64 over the bridge: 256 KB a
+  addresses (IPv4 private / link-local or on an own interface's subnet, IPv6 fc00::/7; re-checked when dialled) and a
+  port ≥ 1024. Opaque bytes only, base64 over the bridge: 256 KB a
   send, 1 MB queued to send (`busy` past it), 1 MB unread (the reader stops: TCP slows the peer), 16 connections, 8 inbound
   (2 per address, 30 a minute), silent inbound connections closed after 10 s, a peer that reads nothing for 20 s dropped,
   64 discovered services (the one heard from longest ago makes room).
@@ -411,7 +415,9 @@ rows; docs/native.md the manual checklist.
   fingerprints), then dials again for sync. Revocation, roster checks and everything after the handshake are unchanged.
   Feature detection: the desktop commands (Tauri `invoke`) or a Capacitor plugin `TrellisP2P` (step P7b); a browser has
   neither and does not show the section.
-- **Tests.** `cargo test --lib p2p_lan` (15; the review's four added: P2P-08…11): handle-only connect (made-up handles, `host:port` strings, a removed service,
+- **Tests.** `cargo test --lib p2p_lan` (19; the review's four added: P2P-08…11; the own-subnet decision's four:
+  `an_address_on_an_own_public_subnet_is_accepted`, `host_routes_point_to_point_links_and_broken_masks_open_nothing`,
+  `the_rule_follows_the_interfaces_when_they_change`, `inbound_sources_use_the_same_rule`, over an injected interface list): handle-only connect (made-up handles, `host:port` strings, a removed service,
   off), listener closes when off, only LAN sources taken, caps and backpressure (`busy`), inbound caps and silent
   connections, malformed base64 / names / tags / ports / addresses, a full discovery table, stop forgets everything.
   `app/test/p2p-lan.test.js` LAN-01…13 over a stub of the native commands (byte streams cut at random places): two devices
@@ -428,8 +434,9 @@ rows; docs/native.md the manual checklist.
   The tag rotates daily and with each rotation, not per session. The responder does not try each epoch it holds (that
   would take a hint in HS1 naming the epoch to strangers); the dialler picks the responder's epoch from its tag instead.
   Pairing on the network is code-based (paste or scan); no SAS mode, as with WebRTC.
-- **Limits.** Both devices need the switches on and the app open (no background service). Networks whose devices use public
-  or only global IPv6 addresses are refused (see the decision in "P8 / S11 status"). The first listen may make the
+- **Limits.** Both devices need the switches on and the app open (no background service). Public IPv4 addresses work
+  when both devices are on the same interface subnet (decision in "P8 / S11 status"); networks with only global IPv6
+  addresses are refused (IPv4 only). The first listen may make the
   operating system ask whether Trellis may accept connections (macOS, Windows): the screen says so (decision 5a).
 
 ### P7b status: not built — needs devices
@@ -450,7 +457,8 @@ plugin and drives it unchanged. What the plugin must provide:
   nothing is left to read; the id is then forgotten), `close({conn}) → {}`; event `lan` (no payload, via
   `addListener("lan", fn)`) when something changed. Discovery, connect and the caps must follow desktop/src-tauri/src/p2p_lan.rs
   exactly: no host or port parameter anywhere, handles only from discovery, LAN source and target addresses only (IPv4
-  private / link-local, IPv6 fc00::/7), ports ≥ 1024, 8 inbound (2 per address, 30 a minute), first byte within 10 s, 16
+  private / link-local or a host address on the subnet of one of the device's own interfaces, the same exclusions as
+  `own_subnets` / `on_own_subnet`; IPv6 fc00::/7), ports ≥ 1024, 8 inbound (2 per address, 30 a minute), first byte within 10 s, 16
   connections, 64 discovered services (oldest makes room), 1 MB buffers each way with the reader paused while full, a peer
   that reads nothing for 20 s dropped, listener bound only between start and stop, closed connections freeing their
   slots, a handle keeping its first-seen address, and a parser that survives malformed packets (P2P-08). No framing or
@@ -508,11 +516,15 @@ and the e2e space paths were last red-teamed in R13–R17 and are unchanged here
 stays open.
 
 **Decisions.** Applied after the review: 1(b) the keys follow the epoch (P2P-12), 3(b) the other device dials after 20 s,
-4 accepted as residual, 5(a) a note next to the switch (`p2p.lanFirewall`, 29 locales). Still open:
-- *Networks with public or global-only addresses* (some campus or ISP-bridged networks, IPv6-only LANs) are refused in
-  both directions. Options: (a) keep LAN-only addresses (safest, today); (b) also accept addresses on the same subnet as one
-  of this computer's interfaces, whatever their range (needs interface enumeration in Rust; still not internet-wide);
-  (c) a per-device "allow this network" setting.
+4 accepted as residual, 5(a) a note next to the switch (`p2p.lanFirewall`, 29 locales). Decided later by the owner:
+- *Networks with public or global-only addresses* (some campus or ISP-bridged networks, IPv6-only LANs) were refused in
+  both directions. Options were: (a) keep LAN-only addresses; (b) also accept addresses on the same subnet as one of this
+  computer's interfaces, whatever their range; (c) a per-device "allow this network" setting. **Chosen: (b)**, built in
+  desktop/src-tauri/src/p2p_lan.rs (`own_subnets`, `on_own_subnet`, `Lan::addr_ok`): IPv4 interface address + netmask,
+  network and broadcast addresses, loopback, multicast and 0.0.0.0 excluded, loopback and point-to-point interfaces and
+  masks outside /8…/30 ignored (a /32 or a tunnel opens nothing), re-read at each start and every 30 s; the same rule for
+  inbound sources, discovered addresses and dialling; port ≥ 1024, handle-only connect, the caps and IPv4-only mDNS
+  unchanged. IPv6-only LANs stay refused.
 
 ---
 

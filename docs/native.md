@@ -166,6 +166,9 @@ network find each other and sync with no server and no code to copy (both need t
 device on this network* shows a short code; paste or scan it on the new device and it finds this one by itself. Other
 devices on the network see only that a Trellis app is listening, under a random name that changes every time; they cannot
 connect without being paired. The first time, macOS or Windows may ask whether Trellis may accept incoming connections.
+Addresses: private (192.168.x.x, 10.x.x.x, 172.16–31.x.x) and link-local addresses work, and so does a public IPv4 address
+on the same network segment as this computer (the subnet of one of its network interfaces, for offices that give machines
+public addresses); anything outside that segment is refused, and IPv6-only networks are not supported.
 The phone apps do not have it yet (step P7b needs a native plugin).
 
 Manual check (two desktops on one Wi-Fi or wired network, both built from this tree):
@@ -178,6 +181,9 @@ Manual check (two desktops on one Wi-Fi or wired network, both built from this t
 4. Remove B on A (*Remove*, needs the admin key): B's session closes and it cannot reconnect over the network.
 5. From a third machine that is not paired, `avahi-browse -r _trellis-p2p._tcp` (or `dns-sd -B _trellis-p2p._tcp`) shows
    only `trellis-<random>` names and an opaque `t=`; `nc <address> <port>` and typing text gets the connection closed.
+6. On a network with public addresses (or by giving both machines public test addresses on one subnet, e.g.
+   `ip addr add 198.51.100.10/24 dev <if>`): A and B on the same subnet find and sync with each other; a machine with an
+   address outside that subnet (another /24) that connects to A's port is closed at once.
 
 ### Calendar feeds (ICS overlay)
 
