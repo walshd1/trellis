@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "Tanpa akun; suara dan komentar dibatasi per pengunjung.",
   "dx.pubt.load": "Tampilkan komentar pengunjung",
   "dx.pubt.held": "Menunggu persetujuan",
+  "dx.pubt.heldFull": "Banyak komentar menunggu persetujuan Anda: komentar baru ditolak sampai Anda menampilkan atau menghapus sebagian.",
   "dx.pubt.hidden": "Disembunyikan",
   "dx.pubt.none": "Belum ada komentar pengunjung.",
   "dx.ed.moved": "{n, plural, one {# blok} other {# blok}} dipindahkan ke {name}.",

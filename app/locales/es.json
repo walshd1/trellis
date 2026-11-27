@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "Sin cuenta; votos y comentarios limitados por visitante.",
   "dx.pubt.load": "Ver comentarios de visitantes",
   "dx.pubt.held": "Esperando aprobación",
+  "dx.pubt.heldFull": "Muchos comentarios esperan tu aprobación: los nuevos se rechazan hasta que muestres o elimines algunos.",
   "dx.pubt.hidden": "Oculto",
   "dx.pubt.none": "Aún no hay comentarios de visitantes.",
   "dx.ed.moved": "{n, plural, one {# bloque movido} other {# bloques movidos}} a {name}.",

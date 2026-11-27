@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "Ingen konto nødvendig; stemmer og kommentarer er begrænset pr. besøgende.",
   "dx.pubt.load": "Vis de besøgendes kommentarer",
   "dx.pubt.held": "Venter på godkendelse",
+  "dx.pubt.heldFull": "Mange kommentarer venter på din godkendelse: nye afvises, indtil du viser eller sletter nogle.",
   "dx.pubt.hidden": "Skjult",
   "dx.pubt.none": "Ingen kommentarer fra besøgende endnu.",
   "dx.ed.moved": "Flyttede {n, plural, one {# blok} other {# blokke}} til {name}.",

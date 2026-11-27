@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "Nem kell fiók; a szavazatok és hozzászólások látogatónként korlátozottak.",
   "dx.pubt.load": "Látogatói hozzászólások mutatása",
   "dx.pubt.held": "Jóváhagyásra vár",
+  "dx.pubt.heldFull": "Sok hozzászólás vár jóváhagyásra: az újakat elutasítjuk, amíg meg nem jelenítesz vagy nem törölsz néhányat.",
   "dx.pubt.hidden": "Rejtett",
   "dx.pubt.none": "Még nincs látogatói hozzászólás.",
   "dx.ed.moved": "{n, plural, one {# blokk} other {# blokk}} áthelyezve ide: {name}.",

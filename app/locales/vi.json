@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "Không cần tài khoản; bình chọn và bình luận bị giới hạn theo từng khách.",
   "dx.pubt.load": "Hiện bình luận của khách",
   "dx.pubt.held": "Đang chờ duyệt",
+  "dx.pubt.heldFull": "Nhiều bình luận đang chờ bạn duyệt: bình luận mới bị từ chối cho đến khi bạn hiện hoặc xóa bớt.",
   "dx.pubt.hidden": "Đã ẩn",
   "dx.pubt.none": "Chưa có bình luận của khách.",
   "dx.ed.moved": "Đã chuyển {n, plural, one {# khối} other {# khối}} sang {name}.",

@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "无需账号；每位访客的投票和评论都有限制。",
   "dx.pubt.load": "显示访客评论",
   "dx.pubt.held": "等待批准",
+  "dx.pubt.heldFull": "许多评论正在等待你的批准：在你显示或删除一些之前，新评论会被拒绝。",
   "dx.pubt.hidden": "已隐藏",
   "dx.pubt.none": "还没有访客评论。",
   "dx.ed.moved": "已将 {n, plural, one {# 个块} other {# 个块}}移到 {name}。",

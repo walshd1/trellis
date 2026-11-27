@@ -14,7 +14,7 @@
  *         device turns them into tasks, then deletes them from the server: pullAnswers, hourly and on demand).
  * Encrypted libraries: publishing needs an explicit tick under a warning that the copy is stored readable on the server.
  * Published items: the server's list (GET /v1/publish); this device remembers which of its items are published
- * (localStorage "dxp-pubs-v1", {ref: {id, url, ws?}}) and re-uploads a published page, whiteboard, view or form about 8 s after
+ * (localStorage "dxp-pubs-v1", {ref: {id, url, ws?, salt?}}) and re-uploads a published page, whiteboard, view or form about 8 s after
  * a change that alters its copy (auto-update, debounced; see "Auto-update" below).
  * Without a sync server: "Export as standalone HTML" (one self-contained .html file rendered by lib/doc-render.js: no
  * scripts, images inlined).
@@ -79,7 +79,7 @@ const DocsPublish = (() => {
     const rows = tasks.map(t => [t.title || "", stateOf(t), prio(t)].concat(showPeople ? [people(t)] : [], [t.due ? String(t.due).slice(0, 16).replace("T", " ") : "", (t.tags || []).join(", ")]).concat(fields.map(f => pv(t, f))));
     // FULL-PLANE 48: layout, kanban column (State), row keys and visitor votes / comments (o.pubView; docs-publish-talk.js)
     const pv0 = o.pubView || {}; const lay = ["table", "list", "kanban"].includes(pv0.layout) ? pv0.layout : view && (view.kind === "kanban" || view.kind === "list") ? view.kind : "table";
-    const doc = { columns, rows, layout: lay, group: 1, keys: tasks.map(t => t.id) }; if (pv0.votes || pv0.comments) doc.interact = { votes: !!pv0.votes, comments: !!pv0.comments, approve: !!pv0.approve };
+    const doc = { columns, rows, layout: lay, group: 1 }; if (pv0.votes || pv0.comments) Object.assign(doc, { keys: tasks.map(t => t.id), interact: { votes: !!pv0.votes, comments: !!pv0.comments, approve: !!pv0.approve } });
     return { title: (view && view.name && kind === "project" ? (o.name || "") + " · " + view.name : o.name) || IT("untitled", "Untitled"), doc, recs: tasks };
   }
   function formDoc(pid) {
@@ -177,12 +177,13 @@ const DocsPublish = (() => {
     const ws = spaceOf(ref); if (ws && !mayPublish(ref)) throw denied(ws);
     const ce = crossErr(ref, d, ws); if (ce) { if (!o.auto) toast(ce.message); throw ce; } // R10-01: rebuilt above, refused here
     let cur = mine()[ref]; if (cur && (cur.ws || null) !== ws) cur = null; // remembered for the other side: never updated across it
-    const r = recOf(ref);
-    const body = { title: d.title, doc: d.doc, workspaceId: (r && r.rec && r.rec.workspaceId) || "default" }; if (o.expiresAt !== undefined) body.expiresAt = o.expiresAt;
+    const r = recOf(ref); let doc = d.doc, salt = cur && cur.salt;
+    if (doc.keys) { await lzJS("notes/docs-publish-talk"); salt = salt || W.talk.salt(); doc = Object.assign({}, doc, { keys: await W.talk.keys(doc.keys, salt) }); } // opaque keys
+    const body = { title: d.title, doc, workspaceId: (r && r.rec && r.rec.workspaceId) || "default" }; if (o.expiresAt !== undefined) body.expiresAt = o.expiresAt;
     let it;
     if (cur) { try { it = await call("PUT", "/v1/publish/" + cur.id, body, ws); } catch (e) { if (e.status !== 404) throw e; } }
     if (!it) it = await call("POST", "/v1/publish", Object.assign({ kind: d.kind, ref }, body), ws);
-    remember(ref, Object.assign({ id: it.id, url: it.url, auto: cur ? cur.auto !== false : true }, ws ? { ws } : {})); W.last = it; lastDoc.set(ref, JSON.stringify([d.title, d.doc])); return it;
+    remember(ref, Object.assign({ id: it.id, url: it.url, auto: cur ? cur.auto !== false : true }, ws ? { ws } : {}, salt ? { salt } : {})); W.last = it; lastDoc.set(ref, JSON.stringify([d.title, d.doc])); return it;
   }
   async function unpublish(ref) { const cur = mine()[ref]; if (!cur) return false; try { await call("DELETE", "/v1/publish/" + cur.id, undefined, cur.ws || null); } catch (e) { if (e.status !== 404) throw e; } remember(ref, null); return true; }
   async function rotate(ref) { const cur = mine()[ref]; if (!cur) return null; const it = await call("POST", `/v1/publish/${cur.id}/rotate`, undefined, cur.ws || null); remember(ref, Object.assign({}, cur, { url: it.url })); return it; }

@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "Nessun account; voti e commenti limitati per visitatore.",
   "dx.pubt.load": "Mostra i commenti dei visitatori",
   "dx.pubt.held": "In attesa di approvazione",
+  "dx.pubt.heldFull": "Molti commenti attendono la tua approvazione: i nuovi vengono rifiutati finché non ne mostri o elimini alcuni.",
   "dx.pubt.hidden": "Nascosto",
   "dx.pubt.none": "Ancora nessun commento dei visitatori.",
   "dx.ed.moved": "{n, plural, one {# blocco spostato} other {# blocchi spostati}} in {name}.",

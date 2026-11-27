@@ -8285,6 +8285,7 @@ const I18n = (() => {
     "dx.pubt.help": "No account needed; votes and comments are limited per visitor.",
     "dx.pubt.load": "Show visitor comments",
     "dx.pubt.held": "Waiting for approval",
+    "dx.pubt.heldFull": "Many comments are waiting for your approval: new ones are refused until you show or delete some.",
     "dx.pubt.hidden": "Hidden",
     "dx.pubt.none": "No visitor comments yet.",
     "dx.ed.moved": "Moved {n, plural, one {# block} other {# blocks}} to {name}.",

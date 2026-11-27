@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "Geen account nodig; stemmen en reacties zijn per bezoeker beperkt.",
   "dx.pubt.load": "Reacties van bezoekers tonen",
   "dx.pubt.held": "Wacht op goedkeuring",
+  "dx.pubt.heldFull": "Veel reacties wachten op je goedkeuring: nieuwe worden geweigerd tot je er een paar toont of verwijdert.",
   "dx.pubt.hidden": "Verborgen",
   "dx.pubt.none": "Nog geen reacties van bezoekers.",
   "dx.ed.moved": "{n, plural, one {# blok} other {# blokken}} verplaatst naar {name}.",

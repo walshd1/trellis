@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "Bez účtu; hlasy a komentáře jsou omezené pro každého návštěvníka.",
   "dx.pubt.load": "Zobrazit komentáře návštěvníků",
   "dx.pubt.held": "Čeká na schválení",
+  "dx.pubt.heldFull": "Mnoho komentářů čeká na vaše schválení: nové se odmítají, dokud některé nezobrazíte nebo nesmažete.",
   "dx.pubt.hidden": "Skrytý",
   "dx.pubt.none": "Zatím žádné komentáře návštěvníků.",
   "dx.ed.moved": "{n, plural, one {# blok přesunut} few {# bloky přesunuty} many {# bloku přesunuto} other {# bloků přesunuto}} do {name}.",

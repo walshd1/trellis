@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "Fără cont; voturile și comentariile sunt limitate pe vizitator.",
   "dx.pubt.load": "Arată comentariile vizitatorilor",
   "dx.pubt.held": "Așteaptă aprobarea",
+  "dx.pubt.heldFull": "Multe comentarii așteaptă aprobarea ta: cele noi sunt refuzate până afișezi sau ștergi câteva.",
   "dx.pubt.hidden": "Ascuns",
   "dx.pubt.none": "Încă nu există comentarii de la vizitatori.",
   "dx.ed.moved": "{n, plural, one {# bloc mutat} other {# blocuri mutate}} în {name}.",

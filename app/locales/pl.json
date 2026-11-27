@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "Bez konta; głosy i komentarze są ograniczone na odwiedzającego.",
   "dx.pubt.load": "Pokaż komentarze odwiedzających",
   "dx.pubt.held": "Czeka na zatwierdzenie",
+  "dx.pubt.heldFull": "Wiele komentarzy czeka na twoją akceptację: nowe są odrzucane, dopóki nie pokażesz lub nie usuniesz części.",
   "dx.pubt.hidden": "Ukryty",
   "dx.pubt.none": "Brak komentarzy odwiedzających.",
   "dx.ed.moved": "Przeniesiono {n, plural, one {# blok} few {# bloki} many {# bloków} other {# bloku}} do: {name}.",

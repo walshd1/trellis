@@ -5,14 +5,23 @@
  * comments, approve} (synced with the record) and travels in the published copy (doc.layout / doc.interact); the server
  * (server/src/publish.js "Visitor votes and comments") enforces it. Moderation: the comments the server holds for the
  * view, each with Show / Hide / Delete, and the vote count per item.
- * API: DXP.talk = {fill(), test}. Tests: test/docs-publish.smoke.js (PGS-48*). */
+ * Row keys (security review v80): the published copy names rows by HMAC-SHA-256(salt, task id) (16 base64url characters), the
+ * salt made per publication and kept with it in "dxp-pubs-v1" on the publishing device, so the public page never shows task ids;
+ * moderation maps the keys back through the view's current tasks.
+ * API: DXP.talk = {fill(), keys(ids, salt), salt(), test}. Tests: test/docs-publish.smoke.js (PGS-48*). */
 "use strict";
 (() => {
   const P = DocsPublish; const { IT, esc, $1 } = DX;
   const T = (k, fb, v) => IT("pubt." + k, fb, v);
   const W = { test: {} };
   const objOf = ref => { const [, kind, id] = String(ref).split(":"); return kind === "project" ? S.projects[id] : kind === "filter" ? (S.settings.filters || []).find(f => f.id === id) : null; };
-  const talk = {}; // ref → {comments, votes} | "loading" | {error}
+  const talk = {}; // ref → {comments, votes, map} | "loading" | {error}
+  const b64u = a => btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const salt = () => b64u(crypto.getRandomValues(new Uint8Array(18)));
+  async function keys(ids, s) {
+    const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(s), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return Promise.all(ids.map(async id => b64u(new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(String(id))))).slice(0, 16)));
+  }
   function html(ref) {
     const o = objOf(ref); if (!o) return ""; const pv = o.pubView || {}; const d = P.docFor(ref); const lay = (d && d.doc.layout) || "table";
     const cur = P.mine()[ref]; const sw = (k, l) => `<label class="switch"><input type="checkbox" data-act-change="dxpt-opt" data-k="${k}" data-v="${esc(ref)}" ${pv[k] ? "checked" : ""}><span>${esc(l)}</span></label>`;
@@ -25,7 +34,8 @@
       else if (t === "loading") h += `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
       else if (t.error) h += `<p class="muted" role="alert">${esc(t.error)}</p>`;
       else {
-        const name = k => ((S.tasks[k] || {}).title || k);
+        const name = k => ((S.tasks[(t.map || {})[k] || k] || {}).title || k);
+        if (t.heldFull) h += `<p class="afa-err" role="alert">${esc(T("heldFull", "Many comments are waiting for your approval: new ones are refused until you show or delete some."))}</p>`;
         const votes = Object.entries(t.votes || {}).sort((a, b) => b[1] - a[1]).slice(0, 10);
         if (votes.length) h += `<ul class="dxpt-votes">${votes.map(([k, n]) => `<li><b class="mono">▲ ${n}</b> ${esc(name(k))}</li>`).join("")}</ul>`;
         const cs = (t.comments || []).slice().sort((a, b) => b.at - a.at);
@@ -37,7 +47,7 @@
   function fill() { document.querySelectorAll("#modalWrap [data-dxp-talk]").forEach(b => { b.innerHTML = html(b.dataset.dxpTalk); }); }
   async function load(ref) {
     const cur = P.mine()[ref]; if (!cur) return; talk[ref] = "loading"; fill();
-    try { talk[ref] = await P.call("GET", `/v1/publish/${cur.id}/talk`, undefined, cur.ws || null); } catch (e) { talk[ref] = { error: e.message }; }
+    try { const t = await P.call("GET", `/v1/publish/${cur.id}/talk`, undefined, cur.ws || null); const d = P.docFor(ref); const ids = (d && d.doc.keys) || []; const ks = cur.salt ? await keys(ids, cur.salt) : ids; t.map = {}; ks.forEach((k, i) => { t.map[k] = ids[i]; }); talk[ref] = t; } catch (e) { talk[ref] = { error: e.message }; }
     fill(); return talk[ref];
   }
   ACT["dxpt-opt"] = async el => {
@@ -55,5 +65,5 @@
   };
   addStyle(`.dxp-talk{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}.dxp-talk h3{margin:0}.dxp-small{font-size:12px}
   .dxpt-votes{margin:0;padding-left:18px;font-size:13px}.dxpt-c{border:1px solid var(--line);border-radius:8px;padding:6px 8px}.dxpt-c.off{opacity:.7}.dxpt-c .hstack{flex-wrap:wrap;gap:6px}.dxpt-txt{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}`);
-  P.talk = Object.assign(W, { fill, load, html });
+  P.talk = Object.assign(W, { fill, load, html, keys, salt });
 })();

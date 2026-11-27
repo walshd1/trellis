@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "Hesap gerekmez; oy ve yorumlar ziyaretçi başına sınırlıdır.",
   "dx.pubt.load": "Ziyaretçi yorumlarını göster",
   "dx.pubt.held": "Onay bekliyor",
+  "dx.pubt.heldFull": "Pek çok yorum onayınızı bekliyor: bazılarını gösterene veya silene kadar yenileri reddedilir.",
   "dx.pubt.hidden": "Gizli",
   "dx.pubt.none": "Henüz ziyaretçi yorumu yok.",
   "dx.ed.moved": "{n, plural, one {# blok} other {# blok}} {name} öğesine taşındı.",

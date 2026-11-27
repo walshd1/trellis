@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "계정이 필요 없으며 투표와 댓글은 방문자별로 제한됩니다.",
   "dx.pubt.load": "방문자 댓글 보기",
   "dx.pubt.held": "승인 대기 중",
+  "dx.pubt.heldFull": "많은 댓글이 승인을 기다리고 있습니다. 일부를 표시하거나 삭제할 때까지 새 댓글은 거부됩니다.",
   "dx.pubt.hidden": "숨김",
   "dx.pubt.none": "아직 방문자 댓글이 없습니다.",
   "dx.ed.moved": "{n, plural, one {블록 #개} other {블록 #개}}를 {name}(으)로 옮겼습니다.",

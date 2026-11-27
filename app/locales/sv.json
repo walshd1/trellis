@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "Inget konto behövs; röster och kommentarer är begränsade per besökare.",
   "dx.pubt.load": "Visa besökarnas kommentarer",
   "dx.pubt.held": "Väntar på godkännande",
+  "dx.pubt.heldFull": "Många kommentarer väntar på ditt godkännande: nya avvisas tills du visar eller tar bort några.",
   "dx.pubt.hidden": "Dold",
   "dx.pubt.none": "Inga besökarkommentarer än.",
   "dx.ed.moved": "Flyttade {n, plural, one {# block} other {# block}} till {name}.",

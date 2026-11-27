@@ -201,7 +201,7 @@ H.run(async () => {
   await T("PGS-48", async ({ p, ev, ok, wait }) => {
     const pid = await ev(() => { const pj = createProject({ name: "Roadmap" }); createTask({ title: "Ship it", status: "next", projectId: pj.id }); createTask({ title: "Write docs", status: "next", projectId: pj.id }); return pj.id; });
     let d = await ev(id => DXP.viewDoc("project", id).doc, pid);
-    ok(["table", "list", "kanban"].includes(d.layout) && d.keys.length === 2 && d.group === 1 && !d.interact, "the copy has a layout, kanban column and row keys; votes and comments are off by default");
+    ok(["table", "list", "kanban"].includes(d.layout) && !d.keys && d.group === 1 && !d.interact, "the copy has a layout and kanban column; votes and comments are off by default, and then no row keys travel");
     await ev(() => { DX.server = async () => ({ base: "http://127.0.0.1:1", token: "t" }); }); // a configured server (no request is made below)
     await ev(id => DXP.open("view:project:" + id), pid); await p.waitForSelector("#modalWrap [data-dxp-talk] select", { timeout: 5000 });
     await p.selectOption('#modalWrap [data-act-change="dxpt-opt"][data-k="layout"]', "kanban"); await wait(200);
@@ -210,5 +210,17 @@ H.run(async () => {
     d = await ev(id => DXP.viewDoc("project", id).doc, pid);
     ok(d.layout === "kanban" && d.interact && d.interact.comments && d.interact.approve && !d.interact.votes, "the dialog sets layout and visitor comments (approve first): " + JSON.stringify(d.interact));
     ok(await ev(id => S.projects[id].pubView.layout === "kanban", pid), "kept on the project (synced with it)");
+    // security review v80: the uploaded keys are opaque per publication (HMAC of the task id under a salt kept with it)
+    const up = await ev(async id => {
+      const sent = []; window.fetch = async (u, o) => { const b = o && o.body ? JSON.parse(o.body) : null; sent.push({ u: String(u), m: o && o.method, b });
+        const j = /\/talk$/.test(u) ? { comments: [{ id: "c1", k: sent.find(x => x.b && x.b.doc).b.doc.keys[0], at: 1, name: "V", text: "Nice", st: "held" }], votes: { [sent.find(x => x.b && x.b.doc).b.doc.keys[0]]: 3 }, held: 200, heldFull: true } : { id: "a".repeat(32), url: "http://127.0.0.1:1/p/x" };
+        return new Response(JSON.stringify(j), { status: 200 }); };
+      const ref = "view:project:" + id; await DXP.publish(ref); await DXP.publish(ref);
+      const docs = sent.filter(x => x.b && x.b.doc).map(x => x.b.doc.keys); const tids = Object.values(S.tasks).filter(t => t.projectId === id).map(t => t.id);
+      await DXP.talk.load(ref); const html = DXP.talk.html(ref);
+      return { docs, tids, salt: !!DXP.mine()[ref].salt, html };
+    }, pid);
+    ok(up.docs.length === 2 && up.docs[0].length === 2 && up.docs[0].every(k => /^[A-Za-z0-9_-]{16}$/.test(k) && !up.tids.includes(k)) && JSON.stringify(up.docs[0]) === JSON.stringify(up.docs[1]) && up.salt, "uploaded row keys are opaque, stable across updates, never task ids: " + JSON.stringify(up.docs[0]));
+    ok(/▲ 3<\/b> (Ship it|Write docs)/.test(up.html) && /waiting for your approval/.test(up.html), "moderation maps the keys back to the tasks and warns when the approval queue is full");
   });
 });

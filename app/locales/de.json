@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "Kein Konto nötig; Stimmen und Kommentare sind pro Besucher begrenzt.",
   "dx.pubt.load": "Besucherkommentare anzeigen",
   "dx.pubt.held": "Wartet auf Freigabe",
+  "dx.pubt.heldFull": "Viele Kommentare warten auf deine Freigabe: Neue werden abgelehnt, bis du einige anzeigst oder löschst.",
   "dx.pubt.hidden": "Ausgeblendet",
   "dx.pubt.none": "Noch keine Besucherkommentare.",
   "dx.ed.moved": "{n, plural, one {# Block} other {# Blöcke}} nach {name} verschoben.",

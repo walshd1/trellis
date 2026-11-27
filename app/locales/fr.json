@@ -8197,6 +8197,7 @@
   "dx.pubt.help": "Sans compte ; votes et commentaires limités par visiteur.",
   "dx.pubt.load": "Voir les commentaires des visiteurs",
   "dx.pubt.held": "En attente d’approbation",
+  "dx.pubt.heldFull": "De nombreux commentaires attendent votre approbation : les nouveaux sont refusés jusqu'à ce que vous en affichiez ou supprimiez.",
   "dx.pubt.hidden": "Masqué",
   "dx.pubt.none": "Aucun commentaire de visiteur pour l’instant.",
   "dx.ed.moved": "{n, plural, one {# bloc déplacé} other {# blocs déplacés}} vers {name}.",

@@ -2819,8 +2819,11 @@ in `app/lib/` (classic scripts in the page, CommonJS in Node, vendored to the se
 #### Docs features (history, publish, comments, embeds, views, org)
 
 **Published views: layout and visitor input** (FULL-PLANE 48): a view copy carries `layout` (table | list | kanban; the
-owner's `pubView.layout`, else the view's own kind), `group` (1: State, for kanban), `keys` (task ids, one per row) and,
-when the owner allows it, `interact {votes, comments, approve}`; `pubView` lives on the project or saved filter (synced). The
+owner's `pubView.layout`, else the view's own kind), `group` (1: State, for kanban) and,
+when the owner allows it, `interact {votes, comments, approve}` with `keys` (one per row: the task id in the built copy, uploaded
+as HMAC-SHA-256(salt, id) cut to 16 base64url characters, the salt made per publication and kept as `salt` in "dxp-pubs-v1" on
+the publishing device; no keys without interaction; security review v80, PGS-48). Moderation maps keys back through the view's
+current tasks and warns when the server says `heldFull` (200 comments waiting for approval); `pubView` lives on the project or saved filter (synced). The
 server renders the layout and, with `interact`, per-row vote and comment forms (server/src/publish.js "Visitor votes and
 comments"; docs/SECURITY-MODEL.md). js/notes/docs-publish-talk.js (lazy) is the dialog part: layout, switches, moderation.
 
