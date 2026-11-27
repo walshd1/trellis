@@ -43,7 +43,7 @@ function fakeSW() {
     assert.equal(typeof L.push, "function"); assert.equal(typeof L.notificationclick, "function");
   });
   await T("W10I-U01", "service worker shows a pushed reminder with Complete / Snooze actions in the user's words", async () => {
-    const f = fakeSW(); assert.equal(W10I.swInstall(f.sw), true);
+    const f = fakeSW(); assert.equal(W10I.swInstall(f.sw, () => null /* not locked (Node has no IndexedDB) */), true);
     const payload = { title: "Call the dentist", body: "Fällig 08:20", tag: "trellis-t1", taskId: "t1", at: "2026-11-17T08:20", actionUrl: "https://sync.example/push/action/abc.def", labels: { complete: "Erledigt", snooze: "Später" }, snoozeMin: 10 };
     await f.fire("push", { data: { json: () => payload } });
     assert.equal(f.shown.length, 1);
@@ -69,14 +69,21 @@ function fakeSW() {
     assert.equal(f.shown[1].title, "Secret appointment");
     await f.fire("push", { data: { json: () => ({ title: "Trellis", body: "You have a reminder.", private: true, taskId: "t2", actionUrl: "https://sync.example/push/action/x.y" }) } });
     assert.equal(f.shown[2].title, "Trellis"); assert.equal(f.shown[2].opts.body, "You have a reminder."); assert.equal(f.shown[2].opts.actions.length, 2);
-    // a flag that can't be read (no IndexedDB in the worker) never blocks the notification
+    // a flag that can't be read fails closed: the notification still shows, with the generic text (review fix)
     const g = fakeSW(); W10I.swInstall(g.sw, () => Promise.reject(new Error("no idb")));
     await g.fire("push", { data: { json: () => payload } });
-    assert.equal(g.shown[0].title, "Secret appointment");
-    assert.equal(await W10I.lockFlag(undefined, {}), null, "lockFlag without IndexedDB → null");
+    assert.equal(g.shown[0].title, "Trellis"); assert.equal(g.shown[0].opts.body, "You have a reminder."); assert.equal(g.shown[0].opts.actions.length, 2);
+    const h = fakeSW(); W10I.swInstall(h.sw);
+    await h.fire("push", { data: { json: () => payload } });
+    assert.equal(h.shown[0].title, "Trellis", "the real reader without IndexedDB in the worker fails closed too");
+    assert.deepEqual(await W10I.lockFlag(undefined, {}), { locked: true }, "a read that fails → locked");
+    assert.equal(await W10I.lockFlag({ locked: false }, {}), null, "a write that fails → null");
+    // a blocked open (another connection holds an older version) reads as locked
+    const blocked = { indexedDB: { open: () => { const q = {}; setTimeout(() => q.onblocked && q.onblocked(), 0); return q; } } };
+    assert.deepEqual(await W10I.lockFlag(undefined, blocked), { locked: true });
   });
   await T("W10I-U02", "Complete and Snooze call the secret action URL (POST, no-cors, no credentials); a plain click focuses or opens Trellis", async () => {
-    const f = fakeSW(); W10I.swInstall(f.sw);
+    const f = fakeSW(); W10I.swInstall(f.sw, () => null);
     const data = { taskId: "t1", actionUrl: "https://sync.example/push/action/abc.def", snoozeMin: 15 };
     let closed = 0; const note = () => ({ data, close: () => { closed++; } });
     await f.fire("notificationclick", { action: "complete", notification: note() });

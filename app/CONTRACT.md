@@ -1848,9 +1848,16 @@ attachment.blobEnc: {v: 1, salt}   // set when the blob was sealed under sync en
   window; nothing is fetched until it is answered, Yes stores `true` and runs what waited (one per key), No stores `false` and
   drops it. An explicit `false` from before stays (no question); the Settings switch writes `true` / `false`. No prompt in the
   claude.ai artifact or the sandbox (no lookups there). The zero-click preview cards (js/notes/link-previews.js and
+<<<<<<< HEAD
   js/notes/app-link-previews.js `enhanceCards`) fetch nothing unless `lookupTitles === true` and ask the same question
   (keys `w9p-cards`, `w10a-cards`) when a card is on screen. Title: `og:title`, then `twitter:title`, then `<title>` (W10A.ogFrom), whitespace collapsed,
   200 characters. Fetch path: TrellisPlatform.httpPublic (apps, W10A.appPreview), else the sync server's
+=======
+  js/notes/app-link-previews.js `enhanceCards`, and js/notes/docs-embeds.js `fillCards` for GitHub and generic embed cards) fetch
+  nothing unless `lookupTitles === true` and ask the same question (keys `w9p-cards`, `w10a-cards`, `dxe-cards`) when a card
+  is on screen. Title: `og:title`, then `twitter:title`, then `<title>` (W10A.ogFrom), whitespace collapsed,
+  200 characters. Fetch path: TrellisPlatform.http (apps, W10A.appPreview), else the sync server's
+>>>>>>> 689972e (Security review fixes: ask-once on docs cards, keychain fallback and retries, erase clears the keychain, private previews to every registered server, fail-closed worker, held images in every editor render and for webhook / capture tasks)
   `GET /v1/link-preview?url=` (404: previews off, fall back), else a direct `fetch` (credentials omitted, no referrer,
   5 s, 512 KB, HTML only, the final URL re-checked); none in the claude.ai artifact or the sandbox. `W10A.hostOk` refuses
   loopback, private, link-local, reserved and .local hosts before any request (NET-05: also with a trailing dot, and IPv6
@@ -3518,14 +3525,18 @@ Code whose job is to make other code safe: the sanitiser and DOM safety net, sec
 #### Remote images in imported text
 
 Owner decision (round 20 reviews). Text imported from an external source, a task with `ext` (task sources: Outlook flagged mail,
-GitHub / GitLab / Jira and the other trackers, Gmail capture), `importId` or `importBatch`, renders with its remote images
+GitHub / GitLab / Jira and the other trackers, Gmail capture), `importId`, `importBatch` or `formSource`, or whose first activity
+entry was written `by` `webhook`, `capture`, `email`, `imap` or `form` (tasks the sync server made), renders with its remote images
 held until clicked, as in a shared space: `RTC.ext(t)` says so, `RTC.hold(t, fn)` (js/security/client-hardening.js) runs a render
 with `RTC.held` raised, and the `"md:out"` stage then turns every remote `<img>` into the `rtc-img-load` button
 (`rtc.imgHeld`, "Image from <host> (not loaded). Load it") and drops `<video>` / `<audio>` / `<source>`. The drawer's Markdown
 preview renders through it; the rich-text editor (js/tasks/rich-text-editor.js `heldHTML`) shows such an image as
-`<img class="rtc-img-ph" data-act="rtc-img-load" data-src data-alt>` (round-trips to the same Markdown) until clicked. A click
-loads it without a referrer. On the sync server, notes from a one-way task source (no write-back) pass email-in's
-`inertImages` on create and update (server/src/integrations.js): `![` and raw media / embed tags stay text. A two-way source's
+`<img class="rtc-img-ph" data-act="rtc-img-load" data-src data-alt>` (round-trips to the same Markdown) until clicked, as does
+the block editor that takes the drawer's editor over (js/notes/editor.js: `attachDrawer` and every later render of a task's
+editor, `held(st, html)` in `patchState`, `replaceBlock`, `replaceAtom` and paste). A click loads it without a referrer. On
+the sync server, notes from a one-way task source (no write-back) pass email-in's `inertImages` on create and update
+(server/src/integrations.js), and so do the notes of incoming webhooks (server/src/w10-int.js `hookIn`), capture
+(server/src/service.js `capture`) and public form answers (`formIn`): `![` and raw media / embed tags stay text. A two-way source's
 notes are not rewritten (they would be written back); the app holds their images.
 
 #### Refresh tokens in the keychain
@@ -3536,9 +3547,14 @@ Owner decision (round 20 reviews). Device meta `gxDropbox` / `gxMs` credential f
 secret store that keeps WebDAV and sync-server secrets: js/platform/platform.js sets `TrellisVault.home(name) → {set, del}` for
 those names, the vault's `vset` writes there instead of `trellis-vault-v1` (and removes any copy there), `TrellisVault.adopt`
 reads them back at start (localStorage `trellis-vault-native` lists the names, never values; key `vault:<name>`), and a refresh
-token sealed in the vault before moves once. Plain copies left in device meta move at the first load (`migrateMeta`). None is
-in exports, backups, recovery snapshots, `meta.all()` or sync snapshots; js/security/redaction.js also learns `refresh_token=` /
-`token=` from request form bodies, so the debug log and toasts redact them. Test RTC-04c.
+token sealed in the vault before moves once. A keychain write that fails leaves the value sealed in the vault (moved at a
+later start); a delete always removes the vault copy, and a keychain delete that fails is listed in localStorage
+`trellis-vault-native-del` (names only), retried at every start and never read back. `TrellisVault.wipeNative()` deletes every
+keychain entry Trellis made (the listed refresh tokens and the platform secrets of every workspace); "Forgot it? → Erase"
+(js/security/applock.js `wipe`) calls it before clearing storage. Plain copies left in device meta move at the first load
+(`migrateMeta`). None is in exports, backups, recovery snapshots, `meta.all()` or sync snapshots; js/security/redaction.js also
+learns `refresh_token=` / `token=` from request form bodies, and the apps' native HTTP (js/platform/platform.js `http`) passes
+every request through `W11X.learn` too, so the debug log and toasts redact them. Tests RTC-04c, RTC-04d.
 
 #### App lock
 
@@ -3570,13 +3586,19 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
   read "Trellis" only while locked (js/platform/native-shell.js `createTray({locked})`, R19-02).
 - **Web Push while a lock is set** (owner decision): every write of the lock record (set, change, remove, attempts) calls
   `W10IUI.pushPrefsSync()` (js/platform/web-push-settings.js). While a record exists `pushPrefs()` carries `private: true` (left
-  out otherwise) and `labels()` always carries `private: L("lock.notif")`; when that differs from what this device last sent
-  (`w10iPush.prefs`) the subscription is re-sent (`POST /v1/push/subscriptions`), and the server pushes `title: "Trellis"`,
+  out otherwise) and `labels()` always carries `private: L("lock.notif")`. While this device is subscribed, `pushPrefsSync` first
+  writes the lock flag (below), then `W13C.call("pushSync", W10IUI)` (js/platform/web-push-sync.js, lazy) re-sends the subscription
+  (`POST /v1/push/subscriptions`) to every server it is on whose copy differs: `w10iPush.servers = [{base, ws, prefs}]`
+  (`pushAdd` records the server on Turn on; `ws` is the workspace prefix whose device meta `<ws>w5dServer` and vault token
+  `meta:<ws>w5dServer#token` reach that server), never to whatever server the open workspace uses; a subscription from before
+  the list is taken to be on the current server. When the preferences change while a request is out, the flag is written and
+  they are sent again (at most three rounds). The server pushes `title: "Trellis"`,
   `body: labels.private` (else "You have a reminder."), `private: true` with no task text, keeping `taskId`, `tag` and `actionUrl`
   (server/src/w10-int.js `pushReminders`, server/src/push-reminders.js `cleanPrefs`). Second layer: the page writes
   `{locked, text: L("lock.notif")}` to IndexedDB `trellis-lockflag` (store `f`, key `lock`; `W10I.lockFlag(v)`) before it
   re-sends, and when it subscribes; the service worker reads it on every push (`W10I.swInstall(sw, flag)`) and, while locked or
-  for a `private` payload, shows "Trellis" / that text and keeps no task text in the notification's `data`. Complete and Snooze
+  for a `private` payload, shows "Trellis" / that text and keeps no task text in the notification's `data`. It fails closed: a
+  read that errors or is blocked (`onerror`, `onblocked`, an aborted transaction, no IndexedDB) counts as locked. Complete and Snooze
   stay on locked notifications (owner decision: kept). "Forgot it?" deletes `trellis-lockflag` with the other databases.
 - **Lock screen** `#appLock`: `role="dialog"`, `aria-modal`, `aria-labelledby="lkT"`, a labelled password field (`inputmode=numeric`
   for a PIN), a polite status line (`#lkSt`) for wrong attempts and waits, Tab / Shift+Tab kept inside, Escape leaves the erase
@@ -3653,6 +3675,7 @@ Native and PWA glue: the platform layer the builds inject (js/platform/platform.
 **At a glance** (`node scripts/contract-check.js --glance platform` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
 
 - `js/platform/web-push.js` (start-up; `W10I`): Web Push, service-worker side (W10I.swInstall) Tests: globals.smoke.js*, sw-cache.smoke.js, wave10-int.smoke.js, wave10-int.test.js.
+- `js/platform/web-push-sync.js` (lazy, loaded by `js/tasks/link-titles.js` `W13C.call`): the push subscription's per-server preference re-send (`pushSync`, `pushAdd`; merged into `W13CM`). Stored: device meta `w10iPush.servers`. Tests: applock.smoke.js (LK-13, LK-14).
 - `js/platform/web-push-settings.js` (start-up; `W10IUI`): Web Push settings (notifications with Trellis closed) ACT: `w10i-push-on`, `w10i-push-off`, `w10i-push-load`, `w10i-push-test`. Registers: `SETTINGS_SECTIONS`, `Hooks: settings:saved`. Stored: `localStorage w10i-meta-`. Tests: audit8-app.smoke.js*, extension-order.smoke.js, globals.smoke.js*, redteam-client2.smoke.js*, sw-cache.smoke.js, wave10-int.smoke.js, wave12-ui.smoke.js*.
 - `js/platform/native-shell.js` (lazy, loaded by `js/platform/platform.js`, `index.html (inline)`; `W13D_NATIVE`): Round 10 clean-room build, wave D (strings w13d.*) ACT: `form:w13d-imap`, `w13d-imap-check`, `w13d-imap-off`, `w13d-win`, `w13d-api`, `w13d-api-regen`, `w13d-api-copy`, `w13d-cal-on`, `w13d-cal-refresh`, `w13d-cal-target`. Stored: `meta calPush`. Strings: `common.*`, `drawer.*`, `dx.*`, `nav.*`, `settings.*`, `vx.*`, `w10a.*`, `w13d.*`, `w5b.*`. Tests: w13-native.smoke.js, w13-native.test.js.
 - `js/platform/platform.js` (native / PWA builds only; `TrellisPlatform`): Trellis platform glue. ACT: `pf-set`, `pf-secret`, `pf-provider`, `pf-webdav`, `pf-autostart`, `pf-shortcut`, `form:pf-ics`, `pf`. Registers: `Store.on`. Stored: `localStorage trellis-lock-v1`, `localStorage trellis-platform-v1`, `localStorage trellis-secret:`, `trellis-ics-cache-v1`, `trellis-lock-v1`, `trellis-platform-v1`. Strings: `lock.*`. Tests: bench-features.smoke.js*, parity3.smoke.js*, platform.smoke.js, redteam-client.smoke.js, wave10-ai.smoke.js.

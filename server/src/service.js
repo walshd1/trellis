@@ -1,4 +1,5 @@
 "use strict";
+const { inertImages } = require("./email-in");
 const { AsyncLocalStorage } = require("node:async_hooks");
 const { stripProtoKeys, requestContext } = require("./security");
 /** Operations shared by the REST API, the MCP endpoint and the broker binding. */
@@ -219,7 +220,7 @@ function createService(store, config, clock = () => new Date()) {
       }
       const { fields } = restricted ? { fields: { title: first.trim().slice(0, 500), status: "inbox", projectId: null } } : T.captureFields(s, first.trim().slice(0, 500), now); // first line read with the user's quick-add style
       if (!fields.title) fields.title = "Voice note";
-      const task = T.createTask(s, Object.assign(fields, { notes: rest.length ? text : (fields.notes || "") }), now, { explicitStatus: true, id: captureId, createdAt, by: "capture" });
+      const task = T.createTask(s, Object.assign(fields, { notes: rest.length ? inertImages(text) : (fields.notes || "") }), now, { explicitStatus: true, id: captureId, createdAt, by: "capture" }); // captured text: images and embeds stay text (email-in.js)
       if (attachment) task.attachments = (task.attachments || []).concat([Object.assign({ addedAt: now.getTime() }, attachment)]);
       return { task, replayed: false };
     });
@@ -242,7 +243,7 @@ function createService(store, config, clock = () => new Date()) {
       const f = answerToTask(form, sub);
       const m = /^form:([A-Za-z0-9_-]{1,80})$/.exec(String(form.ref || "")); const pid = m && s.projects && Object.hasOwn(s.projects, m[1]) && !s.projects[m[1]].deletedAt ? m[1] : null; // a project's form: the answer joins its intake
       const mail = ((sub.fields || []).find(x => x && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(x.value || "").trim())) || {}).value; // the submitter's e-mail (validated by the form)
-      const task = T.createTask(s, { title: f.title, notes: f.notes, status: "inbox", projectId: pid, formSource: Object.assign({ pub: form.id, title: String(form.title || "").slice(0, 300), ref: String(form.ref || "").slice(0, 200) }, mail ? { email: String(mail).slice(0, 254) } : {}) }, now, { explicitStatus: true, by: "form" });
+      const task = T.createTask(s, { title: f.title, notes: inertImages(f.notes), status: "inbox", projectId: pid, formSource: Object.assign({ pub: form.id, title: String(form.title || "").slice(0, 300), ref: String(form.ref || "").slice(0, 200) }, mail ? { email: String(mail).slice(0, 254) } : {}) }, now, { explicitStatus: true, by: "form" });
       return { task };
     });
   }

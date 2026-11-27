@@ -931,6 +931,11 @@
    "to": "js/platform/web-push-settings.js",
    "note": "From js/wave10-int.js (step 3), at its slot in section order. Creates window.W10IUI (the merged test hook; helpers shared as W10IUI._h). The sync server REST helper (the plan's sync/server-api.js part: that file loads earlier, at wave9-pages.js's slot) stays at this slot. app/test/sw-cache.smoke.js rewrites its push gating (const apps) for the pre-fix build."
   },
+  "js/platform/web-push-sync.js": {
+   "area": "platform",
+   "to": "js/platform/web-push-sync.js",
+   "note": "New with the security review fixes (round 20): the push subscription's per-server preference re-send, lazy through W13C.call so js/platform/web-push-settings.js stays small at start-up."
+  },
   "js/integrations/tracker-sources.js": {
    "area": "integrations",
    "to": "js/integrations/tracker-sources.js",

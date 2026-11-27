@@ -9,11 +9,11 @@ const W10I = (() => {
    * mode "no-cors", so it works from any origin; a plain click focuses or opens Trellis on the task.
    */
   // the app lock's flag {locked, text} (web-push-settings.js writes it)
-  const lockFlag = (v, g = globalThis) => new Promise(res => {
-    const q = g.indexedDB.open("trellis-lockflag", 1); q.onupgradeneeded = () => q.result.createObjectStore("f"); q.onerror = () => res(null);
-    q.onsuccess = () => { const db = q.result, w = v !== undefined, tx = db.transaction("f", w ? "readwrite" : "readonly"), st = tx.objectStore("f"), r = w ? st.put(v, "lock") : st.get("lock");
-      tx.oncomplete = () => { db.close(); res(w || r.result || null); }; tx.onerror = tx.onabort = () => { db.close(); res(null); }; };
-  }).catch(() => null);
+  const lockFlag = (v, g = globalThis) => { const w = v !== undefined, bad = w ? null : { locked: true }; return new Promise(res => { // a failed read: locked
+    const q = g.indexedDB.open("trellis-lockflag", 1); q.onupgradeneeded = () => q.result.createObjectStore("f"); q.onerror = q.onblocked = () => res(bad);
+    q.onsuccess = () => { const db = q.result, tx = db.transaction("f", w ? "readwrite" : "readonly"), st = tx.objectStore("f"), r = w ? st.put(v, "lock") : st.get("lock");
+      tx.oncomplete = () => { db.close(); res(w || r.result || null); }; tx.onerror = tx.onabort = () => { db.close(); res(bad); }; };
+  }).catch(() => bad); };
   function swInstall(sw, flag = () => lockFlag(undefined, sw)) {
     if (!sw || typeof sw.addEventListener !== "function") return false;
     sw.addEventListener("push", e => {
@@ -21,7 +21,7 @@ const W10I = (() => {
       try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data && e.data.text ? e.data.text() : "" }; }
       const L = d.labels || {};
       const actions = d.actionUrl ? [{ action: "complete", title: L.complete || "Complete" }, { action: "snooze", title: L.snooze || "Snooze 10 min" }] : [];
-      e.waitUntil(Promise.resolve().then(flag).catch(() => null).then(f => {
+      e.waitUntil(Promise.resolve().then(flag).catch(() => ({ locked: true })).then(f => {
         // locked or private: no task text; the actions stay
         if (d.private || (f && f.locked)) d = Object.assign({}, d, { title: "Trellis", body: (f && f.locked && f.text) || (d.private && d.body) || L.private || "You have a reminder.", private: true });
         const opts = { body: String(d.body || ""), tag: String(d.tag || d.taskId || "trellis"), renotify: true, data: d, actions, timestamp: d.at ? Date.parse(d.at) || Date.now() : Date.now(), icon: d.icon || "assets/icons/icon-192.png", badge: d.badge || undefined };

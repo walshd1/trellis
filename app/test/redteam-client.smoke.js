@@ -166,6 +166,30 @@ const PLG = {
     ok(await ev(() => document.querySelectorAll("#d-notes-preview img").length === 1) && hits(/images\.example\/own\.png/) === 1, "a task written here still shows its image at once");
   });
 
+  /* RTC-02d (review fixes): a task made by a webhook or capture counts as imported; later renders of the block editor (an edit
+     next to the image, a block re-rendered from Markdown, a synced change) keep a held image held, with no request. */
+  await T("RTC-02d", async ({ p, ev, wait, ok }) => {
+    const hits = re => p.reqs.filter(u => re.test(u)).length;
+    const ids = await ev(() => {
+      const hook = createTask({ title: "From a webhook", status: "inbox", notes: "![h](https://track.example/hook.png)" }); hook.activity = [{ at: Date.now(), field: "created", from: null, to: null, by: "webhook" }]; saveTask(hook);
+      const cap = createTask({ title: "Captured", status: "inbox", notes: "Intro line\n\n![c](https://track.example/cap.png)\n\nLast line" }); cap.activity = [{ at: Date.now(), field: "created", from: null, to: null, by: "capture" }]; saveTask(cap);
+      return { hook: hook.id, cap: cap.id };
+    });
+    await ev(id => openDrawer(id), ids.hook); await wait(400);
+    ok(await ev(() => document.querySelectorAll("#d-notes-preview img").length === 0 && document.querySelectorAll("#d-notes-preview button.rtc-img-ph").length === 1) && hits(/hook\.png/) === 0, "a webhook task's image is held");
+    await ev(id => { (S.ui.notesMode = S.ui.notesMode || {})[id] = "rich"; openDrawer(id); }, ids.cap); await wait(500);
+    ok(await ev(() => !!document.querySelector("#ux-rich img[data-src]")) && hits(/cap\.png/) === 0, "a captured task's image is held in the block editor");
+    // type in the paragraph before the image
+    await p.click("#ux-rich p"); await p.keyboard.press("End"); await p.keyboard.type(" edited", { delay: 20 }); await wait(600);
+    ok(hits(/cap\.png/) === 0 && await ev(() => !document.querySelector("#ux-rich img[src*='cap.png']")), "typing next to it: still held, nothing requested");
+    // the image's block re-rendered from Markdown (AFE.replaceBlock), and a synced change re-rendering the editor (patchState)
+    await ev(() => { const ed = document.getElementById("ux-rich"); const st = AFE.state(ed); const blk = [...ed.children].find(b => b.querySelector("img")); AFE.replaceBlock(st, blk, AFE.blockMd(blk)); }); await wait(400);
+    ok(hits(/cap\.png/) === 0 && await ev(() => !!document.querySelector("#ux-rich img[data-src]") && !document.querySelector("#ux-rich img[src*='cap.png']")), "a block re-rendered from Markdown stays held");
+    await ev(() => { const ed = document.getElementById("ux-rich"); AFE.patch(AFE.state(ed), "Intro line changed elsewhere\n\n![c](https://track.example/cap.png)\n\nLast line"); }); await wait(400);
+    ok(hits(/cap\.png/) === 0 && await ev(() => !document.querySelector("#ux-rich img[src*='cap.png']")), "a synced change patched into the open editor keeps it held");
+    ok(await ev(id => /!\[c\]\(https:\/\/track\.example\/cap\.png\)/.test(S.tasks[id].notes), ids.cap), "the notes still hold the image Markdown");
+  });
+
   /* RTC-03 (WEB-02 / SUP-03 / SUP-06): SRI + CSP. */
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const CDN = [["sortablejs@1.15.2/Sortable.min.js", "Sortable.min.js"], ["marked/12.0.2/marked.min.js", "marked.min.js"], ["dompurify/3.4.18/purify.min.js", "purify.min.js"]];
@@ -286,10 +310,46 @@ const PLG = {
     ok(!/dbx-refresh-PLAIN-22|ms-refresh-PLAIN-33/.test(out), "the export, meta.all(), the sync snapshot and the debug log don't carry them");
     // a refresh request's form body teaches the redaction the token
     ok(await ev(() => { try { fetch("http://127.0.0.1:9/oauth2/token", { method: "POST", body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: "ms-refresh-PLAIN-33" }) }).catch(() => {}); } catch (e) { /* */ } return W11X.redact("error ms-refresh-PLAIN-33") === "error [redacted]"; }), "redaction learns a refresh token from the request body");
+    // … and from the apps' native HTTP (review fix: one choke point, js/platform/platform.js http)
+    ok(await ev(async () => { window.__TAURI__ = { core: { invoke: async () => ({ status: 200, headers: {}, body: "{}" }) } }; try { await TrellisPlatform.http("https://login.example/oauth2/token", { method: "POST", body: "grant_type=refresh_token&refresh_token=native-RT-8899" }); } finally { delete window.__TAURI__; } return W11X.redact("x native-RT-8899") === "x [redacted]"; }), "redaction learns a refresh token sent through native HTTP");
     // Sign out: the platform store forgets it
     await ev(() => TrellisStorage.meta.set("gxDropbox", { clientId: "dc" })); await ev(() => TrellisVault.flush());
     ok(!("vault:meta:gxDropbox#refreshToken" in kc) && kc["vault:meta:gxMs#refreshToken"] && await ev(() => !/gxDropbox/.test(localStorage.getItem("trellis-vault-native") || "")), "signing out deletes it from the platform store");
   }, { init: SEED_C });
+  /* RTC-04d (review fixes): a keychain that refuses a write leaves the token sealed in the vault (moved at a later start, never
+     lost); a refused delete at sign-out is listed and retried, and the token never comes back; "Forgot it? → Erase" deletes
+     every keychain entry Trellis made. */
+  const kc2 = {}; let kcFail = false;
+  const FAKE_KC2 = `window.Capacitor = { Plugins: { SecureStoragePlugin: { get: ({ key }) => window.kc2Op("get", key).then(v => (v == null ? Promise.reject(new Error("missing")) : { value: v })), set: ({ key, value }) => window.kc2Op("set", key, value), remove: ({ key }) => window.kc2Op("del", key) } } };`;
+  await T("RTC-04d", async ({ p, ev, ok, wait }) => {
+    await p.exposeFunction("kc2Op", (op, k, v) => { if (op !== "get" && kcFail) throw new Error("no Secret Service"); if (op === "set") kc2[k] = v; else if (op === "del") delete kc2[k]; return op === "get" ? (k in kc2 ? kc2[k] : null) : null; });
+    await p.addInitScript(FAKE_KC2);
+    const app = async () => { await p.reload(); await ready(p); await ev(async () => { const s = document.createElement("script"); s.src = "js/platform/platform.js"; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); await TrellisVault.ready; await TrellisVault.flush(); }); await wait(300); };
+    const sealed = () => ev(() => Object.keys((JSON.parse(localStorage.getItem("trellis-vault-v1") || "null") || { items: {} }).items));
+    await app();
+    // a new sign-in while the keychain refuses writes
+    kcFail = true;
+    await ev(() => TrellisStorage.meta.set("gxMs", { clientId: "mc", refreshToken: "ms-rotated-FAIL-44" })); await ev(() => TrellisVault.flush());
+    ok(!kc2["vault:meta:gxMs#refreshToken"] && (await sealed()).includes("meta:gxMs#refreshToken"), "keychain write refused: the token is sealed in the vault instead of living only in memory");
+    await app();
+    ok(await ev(() => TrellisStorage.meta.get("gxMs", {}).refreshToken === "ms-rotated-FAIL-44"), "… so it survives a restart");
+    kcFail = false; await app();
+    ok(kc2["vault:meta:gxMs#refreshToken"] === "ms-rotated-FAIL-44" && !(await sealed()).includes("meta:gxMs#refreshToken"), "once the keychain works it moves there (and leaves the vault)");
+    // sign-out while the keychain refuses deletes
+    kcFail = true;
+    await ev(() => TrellisStorage.meta.set("gxMs", { clientId: "mc" })); await ev(() => TrellisVault.flush());
+    ok(await ev(() => /gxMs/.test(localStorage.getItem("trellis-vault-native-del") || "") && !TrellisStorage.meta.get("gxMs", {}).refreshToken), "a refused delete is listed for a retry; the token is gone here");
+    await app();
+    ok(await ev(() => !TrellisStorage.meta.get("gxMs", {}).refreshToken), "after a restart it does not come back from the keychain");
+    kcFail = false; await app();
+    ok(!("vault:meta:gxMs#refreshToken" in kc2) && await ev(() => !localStorage.getItem("trellis-vault-native-del")), "the delete is retried at start and done");
+    // Forgot it? → Erase: every keychain entry goes
+    await ev(() => TrellisStorage.meta.set("gxDropbox", { clientId: "dc", refreshToken: "dbx-ERASE-55" })); await ev(() => TrellisVault.flush());
+    kc2["selfhosted-token"] = "srv-ERASE-66"; kc2["webdav-pass"] = "dav-ERASE-77";
+    ok(kc2["vault:meta:gxDropbox#refreshToken"] === "dbx-ERASE-55", "(a refresh token is in the keychain)");
+    await ev(async () => { const L = await appLock(); L.test.noReload = true; await L.wipe(); });
+    ok(!Object.keys(kc2).length, "erasing the device deletes the keychain entries too: " + JSON.stringify(Object.keys(kc2)));
+  });
   // the Trello hand-off entry never holds the token, and it is removed right after use
   await T("RTC-04b", async ({ ev, ok, wait }) => {
     const src = fs.readFileSync(path.join(ROOT, "js", "io", "sign-in-import.js"), "utf8");

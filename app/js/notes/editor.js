@@ -494,6 +494,7 @@
     }).join("");
   }
   const mdToHtml = md => { const h = blocksHTML(parse(md), "edit"); return h || emptyP(); };
+  const held = (st, h) => (window.RTC && st && st.opts.task ? RTC.holdHTML(S.tasks[st.opts.task], h) : h); // RTC.holdHTML
   const renderHTML = md => blocksHTML(parse(md), "view");
 
   /* ======================================================================
@@ -1362,8 +1363,8 @@
     if (html && /<[a-z]/i.test(html) && !(text && looksMd(text) && !/<(table|ul|ol|h\d|strong|b|em)\b/i.test(html))) {
       const clean = sanitizeHTML(html); const tmp = document.createElement("div"); tmp.innerHTML = clean;
       const md = htmlToMd(tmp); // round trip through Markdown so pasted content is exactly what the notes can store
-      insertFragment(st, mdToHtml(md), /\n/.test(md) || /^(#|>|-|\d+\.|```|\|)/.test(md));
-    } else if (looksMd(text)) insertFragment(st, mdToHtml(text), true);
+      insertFragment(st, held(st, mdToHtml(md)), /\n/.test(md) || /^(#|>|-|\d+\.|```|\|)/.test(md));
+    } else if (looksMd(text)) insertFragment(st, held(st, mdToHtml(text)), true);
     else { document.execCommand("insertText", false, text); }
     normalize(st); afterRender(st); commit(st, true);
   }
@@ -1413,7 +1414,7 @@
     if (cmd === "gal-del") { const g = el.closest(".afe-gallery"); const b = parse(g.dataset.md)[0]; if (!b) return; b.imgs.splice(+el.dataset.v, 1); replaceAtom(st, g, b.imgs.length ? galleryHTML(b, "edit") : emptyP()); return; }
     if (cmd === "gal-add") { st.galTarget = el.closest(".afe-gallery"); openMedia(st, "gallery-add"); return; }
   }
-  function replaceAtom(st, el, html) { const t = document.createElement("template"); t.innerHTML = html; const n = t.content.firstChild; el.replaceWith(n); afterRender(st); commit(st, true); return n; }
+  function replaceAtom(st, el, html) { const t = document.createElement("template"); t.innerHTML = held(st, html); const n = t.content.firstChild; el.replaceWith(n); afterRender(st); commit(st, true); return n; }
 
   /* ---------- callout menu (emoji + colour) ---------- */
   function openCalloutMenu(st, co) {
@@ -1847,7 +1848,7 @@
    *  undo does not bring back another person's removed text). */
   function patchState(st, md) {
     const ed = st.ed; const isBlock = n => n.nodeType === 1 ? !n.classList.contains("afe-ui") : n.nodeType === 3 && !!n.nodeValue.trim();
-    const t = document.createElement("template"); t.innerHTML = mdToHtml(md);
+    const t = document.createElement("template"); t.innerHTML = held(st, mdToHtml(md));
     const nw = [...t.content.childNodes].filter(isBlock), old = [...ed.childNodes].filter(isBlock);
     const mdOf = n => { const d = document.createElement("div"); d.appendChild(n.cloneNode(true)); return htmlToMd(d); };
     const om = old.map(mdOf), nm = nw.map(mdOf);
@@ -1993,7 +1994,7 @@
     registerBlockMenu: fn => { if (fn instanceof Function) MENU_HOOKS.push(fn); },
     runPreviews: root => runPreviews(root || document, "view"),
     /** Undo-able replacement of a top-level block element by Markdown (blocks of the same editor). */
-    replaceBlock: (st, el, md) => { const t = document.createElement("template"); t.innerHTML = mdToHtml(md); const nodes = [...t.content.childNodes]; el.replaceWith(...nodes); afterRender(st); normalize(st); commit(st, true); return nodes; },
+    replaceBlock: (st, el, md) => { const t = document.createElement("template"); t.innerHTML = held(st, mdToHtml(md)); const nodes = [...t.content.childNodes]; el.replaceWith(...nodes); afterRender(st); normalize(st); commit(st, true); return nodes; },
     blockMd: el => { const d = document.createElement("div"); d.appendChild(el.cloneNode(true)); return htmlToMd(d); },
     /** Show Markdown in an open editor block by block, keeping the caret (js/sync/edit-merge.js). */
     patch: (st, md) => patchState(st, md),

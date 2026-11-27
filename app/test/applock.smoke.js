@@ -270,6 +270,36 @@ H.run(async () => {
     const last2 = off.calls.filter(c => /\/v1\/push\/subscriptions$/.test(c.url)).at(-1);
     ok(off.calls.length > on.calls.length && !("private" in last2.body.prefs) && off.flag && off.flag.locked === false, "removing the lock re-sends it without private previews and clears the flag");
   });
+  /* LK-14 (review fixes): private previews go to every server the subscription is on (not the current workspace's server),
+     the lock flag is written first every time, and a lock set while a request is out is sent again. */
+  await T("LK-14", async ({ ev, ok, wait }) => {
+    await ev(async () => {
+      window.__push = []; window.__slow = 0;
+      const sub = { endpoint: "https://push.example/dev2", toJSON() { return { endpoint: this.endpoint, keys: { p256dh: "p", auth: "a" } }; } };
+      W10IUI.env = { supported: () => true, permission: () => "granted", requestPermission: () => Promise.resolve("granted"), registration: () => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(sub) } }) };
+      W10IUI.test.server = { base: "https://current.example", token: "tok-current" }; // the open workspace now uses another server
+      W10IUI.fetch = async (url, init) => { window.__push.push({ url, auth: init.headers.Authorization, body: init.body ? JSON.parse(init.body) : null }); if (window.__slow) await new Promise(r => setTimeout(r, window.__slow)); return { ok: true, status: 201, json: async () => ({ id: "s1", subscriptions: [] }) }; };
+      // registered on server A (default workspace) and server B (workspace w2)
+      const raw = JSON.parse(localStorage.getItem("trellis-device-v1") || "{}"); raw.w5dServer = { url: "https://a.example" }; raw["ws:w2:w5dServer"] = { url: "https://b.example" }; localStorage.setItem("trellis-device-v1", JSON.stringify(raw)); TrellisStorage.meta._replace(raw);
+      await TrellisVault.set("meta:w5dServer#token", "tok-a"); await TrellisVault.set("meta:ws:w2:w5dServer#token", "tok-b");
+      const prefs = W10IUI.pushPrefs();
+      TrellisStorage.meta.set("w10iPush", { endpoint: sub.endpoint, id: "s1", at: Date.now(), prefs, servers: [{ base: "https://a.example", ws: "", prefs }, { base: "https://b.example", ws: "ws:w2:", prefs }] });
+      await W10I.lockFlag({ locked: true, text: "stale" }); // a stale flag: the next sync rewrites it even when nothing else changed
+      await W10IUI.pushPrefsSync();
+    });
+    ok(await ev(async () => (await W10I.lockFlag()).locked === false && window.__push.length === 0), "nothing changed: no request, but the lock flag is rewritten first");
+    const r = await ev(async () => {
+      window.__slow = 400;
+      const L = await appLock(); const h = await AppLockCore.hashSecret("1357");
+      localStorage.setItem(AppLockCore.KEY, JSON.stringify(Object.assign({ v: 1, kind: "pin", idle: 5, hide: false, fails: 0, until: 0 }, h)));
+      const p = W10IUI.pushPrefsSync();
+      await new Promise(r => setTimeout(r, 100)); localStorage.removeItem(AppLockCore.KEY); // removed while the first request is out
+      await p; void L;
+      return { calls: window.__push.map(c => [c.url.replace(/\/v1.*/, ""), c.auth, !!c.body.prefs.private]), flag: await W10I.lockFlag(), stored: TrellisStorage.meta.get("w10iPush").servers.map(s => !!s.prefs.private) };
+    });
+    ok(r.calls.slice(0, 2).every(c => c[2]) && r.calls.some(c => c[0] === "https://a.example" && c[1] === "Bearer tok-a") && r.calls.some(c => c[0] === "https://b.example" && c[1] === "Bearer tok-b") && !r.calls.some(c => c[0] === "https://current.example"), "both registered servers get the private preference with their own token, not the current workspace's server: " + JSON.stringify(r.calls));
+    ok(r.calls.length === 4 && r.calls.slice(2).every(c => !c[2]) && r.flag.locked === false && r.stored.every(x => !x), "the lock removed while sending: the flag and both servers are updated again");
+  });
   /* LK-10 (R19-04): a "Turn on" form still on screen after a lock was set elsewhere (another tab) must not replace that lock
      without its secret. */
   await T("LK-10", async ({ p, ev, ok, wait, go }) => {

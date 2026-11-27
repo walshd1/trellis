@@ -11,8 +11,8 @@
  *    updates the service worker's lock flag, js/platform/web-push-settings.js). Sync and backups keep running underneath;
  *  - idle lock (no pointer, key, wheel or touch input for the chosen minutes), lock when the page is hidden;
  *  - wrong attempts: lib/applock.js back-off, the counter stored with the lock record so a reload does not reset it;
- *  - forgotten PIN: after a warning, everything Trellis keeps on this device is erased (localStorage, sessionStorage,
- *    every IndexedDB database, the runtime caches) and the page reloads empty. Synced copies elsewhere are untouched;
+ *  - forgotten PIN: after a warning, everything Trellis keeps on this device is erased (the apps' keychain entries,
+ *    localStorage, sessionStorage, every IndexedDB database, the runtime caches) and the page reloads empty. Synced copies elsewhere are untouched;
  *  - Settings section "lock" (set, change, remove, idle minutes, lock when hidden, Lock now);
  *  - biometrics in the native shells only where a plugin is already installed (Capacitor NativeBiometric); none is today.
  * A PIN-only lock in a web page is a privacy screen, not encryption: see docs/SECURITY-MODEL.md.
@@ -153,6 +153,7 @@ const AppLock = (() => {
     test.wiped++;
     const names = new Set(["trellis-web", "trellis-vault", "trellis-w7d-files", "trellis-afa", "trellis-dochist", "trellis-autobackup-v1", "w5b-obs", "trellis-lockflag"]);
     try { (await indexedDB.databases()).forEach(d => d && d.name && names.add(d.name)); } catch (e) { /* older browsers: the known names */ }
+    try { await W.TrellisVault.wipeNative(); } catch (e) { /* the browser: no keychain (js/platform/platform.js in the apps) */ }
     neuter();
     try { localStorage.clear(); } catch (e) { /* */ }
     try { sessionStorage.clear(); } catch (e) { /* */ }

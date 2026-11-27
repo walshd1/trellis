@@ -4,7 +4,7 @@ const W13C = (() => {
   const W = window; const T = LXP("w13c.");
   /* The lazy modules (they merge into W13CM) by the names they add: W13C.call(name) loads the one that has name. */
   const MODS = { "js/tasks/link-titles-fetch.js": /^(titleFor|retryTitles|lookup|askLook)/, "js/io/outlook-tasks.js": /^(outlookTasksCSV|decodeCsv|readOutlook)$/,
-    "js/sync/dropbox-files.js": /^dbx/, "js/ai/stt-offline.js": /^(stt|ramble)/ };
+    "js/sync/dropbox-files.js": /^dbx/, "js/platform/web-push-sync.js": /^push(Sync|Add)$/, "js/ai/stt-offline.js": /^(stt|ramble)/ };
   const fileOf = fn => Object.keys(MODS).find(f => MODS[f].test(fn));
   const P = {};
   const get = f => P[f] || (P[f] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = f; s.onload = () => (W.W13CM ? res(W.W13CM) : rej(new Error("w13c"))); s.onerror = () => { delete P[f]; rej(new Error("w13c")); }; document.head.appendChild(s); }));

@@ -86,6 +86,15 @@ H.run(async () => {
     ok(/Trellis/.test(c || ""), "the card shows the title the sync server fetched: " + c);
   }, { server: true, clock: false, serverEnv: { TRELLIS_SYNC_ICS_FETCH_ALLOW_HOSTS: "127.0.0.1" } });
 
+  /* DXE-05b (review fix): a GitHub / generic card ("embed") asks /v1/link-preview only after the one-time page-lookup question */
+  await T("DXE-05b", async ({ p, ev, ok, wait, h }) => {
+    const lp = []; p.on("request", r => { if (/\/v1\/link-preview/.test(r.url())) lp.push(r.url()); });
+    await newPage(p, "Cards", '[Hello](https://github.com/octo/hello "embed")'); await wait(1500);
+    ok(await ev(() => !!document.querySelector("#viewBody .dxe-card[data-lp]") && !!document.getElementById("w13cAsk")) && lp.length === 0, "the card is drawn, the question shows and no preview is asked for: " + lp.join());
+    await p.click('#w13cAsk button[data-v="1"]'); await wait(1500);
+    ok(lp.some(u => /github\.com%2Focto%2Fhello/.test(u)), "after Yes the card's preview is fetched");
+  }, { server: true, clock: false });
+
   /* DXE-06: Kroki is off by default; with an own Kroki address set, its SVG is sanitised and shown as an image. */
   await T("DXE-06", async ({ p, ev, ok, wait }) => {
     const pid = await newPage(p, "Kroki", "```plantuml\nAlice -> Bob\n```"); await wait(400);

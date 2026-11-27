@@ -40,6 +40,7 @@ const Redaction = (function () {
       const b = init && init.body; const mb = /(?:^|&)(?:refresh_token|token)=([^&]+)/.exec(typeof b === "string" ? b : b instanceof URLSearchParams ? b.toString() : ""); if (mb) addSecret(decodeURIComponent(mb[1].replace(/\+/g, " "))); // OAuth refresh tokens in a form body
     } catch (e) { /* never break a request */ }
   };
+  W.learn = learn; // native HTTP: platform.js
   if (typeof window.fetch === "function" && !window.fetch._w11x) {
     const f0 = window.fetch;
     const f1 = function (url, init) { learn(url, init); return f0.apply(this, arguments); };

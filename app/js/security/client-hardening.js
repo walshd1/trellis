@@ -28,9 +28,9 @@
     el.replaceWith(img); RTC.stats.imgLoads++;
   };
 
-  // imported text (ext / importId / importBatch) holds remote images too
+  // imported text holds remote images too
   RTC.held = 0;
-  RTC.ext = t => !!(t && (t.ext || t.importId || t.importBatch));
+  RTC.ext = t => !!(t && (t.ext || t.importId || t.importBatch || t.formSource || /^(webhook|capture|email|imap|form)$/.test(((t.activity || [])[0] || {}).by)));
   RTC.hold = (t, fn) => { if (!RTC.ext(t)) return fn(); RTC.held++; try { return fn(); } finally { RTC.held--; } };
   RTC.holdHTML = (t, h) => (RTC.ext(t) ? h.replace(/<img src="(https?:[^"]*)" alt="([^"]*)"/g, (m, u, a) => `<img class="rtc-img-ph" data-act="rtc-img-load" data-src="${u}" data-alt="${a}" alt="${esc(LX("rtc.imgHeld", "Image from {host} (not loaded). Load it", { host: u.split("/")[2] }))}"`) : h);
 

@@ -347,18 +347,33 @@ const TrellisPlatform = (() => {
      The secret store above keeps WebDAV and sync-server secrets; the vault (js/security/secrets-and-allowlists.js) hands it
      the refresh tokens of device meta gxDropbox / gxMs too (any workspace), under the fixed key "vault:<name>" (not WS_NS:
      the name carries its workspace). "trellis-vault-native" lists the names (never the values) so they are read back at
-     start; a refresh token sealed in the vault before moves here once and leaves the vault. */
+     start; a refresh token sealed in the vault before moves here once and leaves the vault. A failed keychain write leaves
+     the value in the vault (moved at the next start); a failed delete is listed in "trellis-vault-native-del" and retried
+     at every start, and never read back. TrellisVault.wipeNative() deletes everything Trellis keeps in the keychain
+     (js/security/applock.js "Forgot it?"). */
   (function vaultHome() {
     const V = W.TrellisVault; const SS = capPlugin("SecureStoragePlugin"); let K = null;
     if (env().tauri) K = { get: k => invoke("secret_get", { key: k }), set: (k, v) => invoke("secret_set", { key: k, value: v }), del: k => invoke("secret_delete", { key: k }) };
-    else if (SS) K = { get: k => SS.get({ key: k }).then(r => r && r.value, () => null), set: (k, v) => SS.set({ key: k, value: v }), del: k => SS.remove({ key: k }).catch(() => null) };
+    // a refused remove of a key that isn't there counts as done
+    else if (SS) K = { get: k => SS.get({ key: k }).then(r => r && r.value, () => null), set: (k, v) => SS.set({ key: k, value: v }), del: k => SS.remove({ key: k }).catch(e => SS.get({ key: k }).then(r => { if (r && r.value) throw e; }, () => null)) };
     if (!V || !K || V.home) return;
-    const NAT = /^meta:(ws:[^:]+:)?(gxDropbox|gxMs)#refreshToken$/, IDX = "trellis-vault-native";
-    const idx = () => { try { const a = JSON.parse(W.localStorage.getItem(IDX) || "[]"); return Array.isArray(a) ? a.filter(n => NAT.test(n)) : []; } catch (e) { return []; } };
-    const mark = (n, on) => { const a = idx().filter(x => x !== n); if (on) a.push(n); try { if (a.length) W.localStorage.setItem(IDX, JSON.stringify(a)); else W.localStorage.removeItem(IDX); } catch (e) { /* */ } };
-    const N = { set: (n, v) => K.set("vault:" + n, v).then(() => mark(n, true)), del: n => Promise.resolve(K.del("vault:" + n)).then(() => mark(n, false)) };
+    const NAT = /^meta:(ws:[^:]+:)?(gxDropbox|gxMs)#refreshToken$/, IDX = "trellis-vault-native", DEL = IDX + "-del";
+    const list = key => { try { const a = JSON.parse(W.localStorage.getItem(key) || "[]"); return Array.isArray(a) ? a.filter(n => NAT.test(n)) : []; } catch (e) { return []; } };
+    const put = (key, n, on) => { const a = list(key).filter(x => x !== n); if (on) a.push(n); try { if (a.length) W.localStorage.setItem(key, JSON.stringify(a)); else W.localStorage.removeItem(key); } catch (e) { /* */ } };
+    const idx = () => list(IDX);
+    const N = {
+      set: (n, v) => Promise.resolve().then(() => K.set("vault:" + n, v)).then(() => { put(IDX, n, true); put(DEL, n, false); }, e => { put(IDX, n, false); throw e; }),
+      del: n => { put(IDX, n, false); return Promise.resolve().then(() => K.del("vault:" + n)).then(() => put(DEL, n, false), e => { put(DEL, n, true); throw e; }); },
+    };
     V.home = n => (NAT.test(String(n)) ? N : null);
+    V.wipeNative = async () => {
+      const ws = ["", ...Object.keys((W.TrellisStorage && W.TrellisStorage.meta.get("wsConf", null)) || {}).map(w => "ws:" + w + ":")];
+      const keys = [...idx(), ...list(DEL)].map(n => "vault:" + n).concat(...ws.map(p => ["webdav-pass", "gdrive-refresh", "gdrive-client-secret", "selfhosted-token", "ai-key", "capture-token"].map(k => p + k)));
+      await Promise.all(keys.map(k => Promise.resolve().then(() => K.del(k)).catch(() => null)));
+      return keys.length;
+    };
     V.ready = Promise.resolve(V.ready).then(async mode => {
+      for (const n of list(DEL)) await N.del(n).catch(() => null);
       for (const n of idx()) { try { const v = await K.get("vault:" + n); if (v) V.adopt(n, v); } catch (e) { /* not there */ } }
       const known = idx(); for (const n of V.names()) if (NAT.test(n) && !known.includes(n)) await V.set(n, V.peek(n));
       return mode;
@@ -370,6 +385,7 @@ const TrellisPlatform = (() => {
   async function http(url, o = {}) {
     const method = (o.method || "GET").toUpperCase(), headers = o.headers || {}, body = o.body == null ? null : o.body;
     const e = env();
+    try { W.W11X.learn(url, o); } catch (x) { /* redaction learns credentials sent this way too (js/security/redaction.js) */ }
     if (e.tauri) { const r = await invoke("http_request", { method, url, headers, body }); return { status: r.status, headers: lowerKeys(r.headers), text: r.body }; }
     const CH = e.cap && capPlugin("CapacitorHttp");
     if (CH) {

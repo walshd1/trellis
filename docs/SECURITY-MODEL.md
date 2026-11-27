@@ -154,9 +154,11 @@ Decisions:
 - **Push notifications while locked show generic text** (owner decision). Setting, changing or removing the lock re-sends this
   device's push subscription with a private-previews preference (`prefs.private`) and the generic words in its language; the
   sync server then builds that device's Web Push from no task data: title "Trellis", body "You have a reminder." (no title,
-  notes or time; `server/src/w10-int.js` `pushReminders`). As a second layer the page stores a lock flag in IndexedDB
+  notes or time; `server/src/w10-int.js` `pushReminders`). The preference goes to every server the subscription was turned on
+  with (each with its own workspace's token), not to whichever server the open workspace uses. As a second layer the page stores a lock flag in IndexedDB
   (`trellis-lockflag`) that the service worker reads on every push and, while it says locked, rewrites any task text to the
-  generic text, in the notification and in its stored data (`app/js/platform/web-push.js`). Residual: the server still holds
+  generic text, in the notification and in its stored data (`app/js/platform/web-push.js`); a flag it cannot read counts as
+  locked (fail closed). Residual: the server still holds
   the library (it builds reminders from it); a device whose subscription could not be re-sent (offline, no server) relies on the
   service-worker layer until its next start.
 - **Notification actions stay while locked** (owner decision 3). Complete and Snooze remain on a locked device's notifications:
@@ -403,18 +405,23 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 - **App lock is not encryption.** A PIN lock hides the app's screens; the local library stays readable to anyone with access to the
   browser profile, and a short PIN can be guessed offline from its hash. See "App lock" in section 4.
 - **Remote images in imported text are held until clicked** (owner decision, round 20). Outlook flagged-mail previews, issue
-  tracker bodies and other text from an external source (a task with `ext`, `importId` or `importBatch`) render with remote
+  tracker bodies and other text from an external source (a task with `ext`, `importId`, `importBatch` or `formSource`, or made
+  by a webhook, capture or mail on the server) render with remote
   images as "Image from <host> (not loaded). Load it" buttons and without remote audio / video, the mechanism shared spaces
   use (`app/js/security/client-hardening.js` `RTC.hold`, also in the rich-text editor); nothing is requested before the click.
-  Notes the sync server pulls from a one-way task source pass email-in's `inertImages` (`server/src/integrations.js`).
+  Notes the sync server pulls from a one-way task source, and the notes of incoming webhooks, capture and form answers, pass
+  email-in's `inertImages` (`server/src/integrations.js`, `w10-int.js` `hookIn`, `service.js`). Every later render of the
+  block editor (an edit, a synced change, a re-rendered block) keeps a held image held.
   Residual: a two-way source's notes are stored as they are (rewriting them would write back to the tracker); the app holds
   their images.
 - **Refresh tokens in the secure store** (owner decision, round 20). Dropbox and Microsoft tokens were already sealed in the
   secrets vault on the web (AES-GCM, non-extractable IndexedDB key); in the desktop and mobile apps the refresh tokens now live
   in the OS keychain / secure storage that holds WebDAV and sync-server secrets, moved there once from the vault (and from any
   plain device meta, which the first load already moved), with nothing plain left; exports, backups, recovery snapshots and
-  sync snapshots never carried them, and redaction learns refresh tokens from token-request bodies so the debug log can't
-  record them. Residual: in a browser where the vault can't work (no IndexedDB / WebCrypto) tokens stay in memory or, from
+  sync snapshots never carried them, and redaction learns refresh tokens from token-request bodies (window.fetch and the apps'
+  native HTTP) so the debug log can't record them. A keychain that refuses a write (Linux without a Secret Service) leaves the
+  token sealed in the vault, moved later; a refused delete at sign-out is retried at every start and the token is never read
+  back; "Forgot it? → Erase" deletes every keychain entry Trellis made. Residual: in a browser where the vault can't work (no IndexedDB / WebCrypto) tokens stay in memory or, from
   before, in device meta.
 
 - **Artifact, `file://`, desktop and mobile builds have no CSP header.** The server's CSP only covers the PWA it serves. A CSP
@@ -599,8 +606,8 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   round 20): no site is asked before the user answers a one-time inline question ("Look up page titles for links you add?
   Trellis fetches each page to read its title.", Yes / No) shown the first time a link would be looked up; the answer is the
   existing setting. Users who had turned it off keep it off without a question. The same consent gates the zero-click link
-  preview cards (`app/js/notes/link-previews.js`, `app/js/notes/app-link-previews.js` `enhanceCards`): no automatic fetch
-  before a yes. Only http(s); loopback, private,
+  preview cards (`app/js/notes/link-previews.js`, `app/js/notes/app-link-previews.js` `enhanceCards`) and the docs' GitHub /
+  generic embed cards (`app/js/notes/docs-embeds.js` `fillCards`): no automatic fetch before a yes. Only http(s); loopback, private,
   link-local and .local hosts are refused on the device (`W10A.hostOk`) before any request, and again on the final URL after
   redirects. The desktop shell resolves every hop's name and checks and pins each address (and asks before a new host). The
   mobile app's CapacitorHttp has no such check, so `TrellisPlatform.httpPublic` resolves the name first through the app's

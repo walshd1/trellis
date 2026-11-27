@@ -292,9 +292,9 @@
     V.pending.set(name, (V.pending.get(name) || 0) + 1);
     const job = chain.then(async () => {
       try {
-        const N = Vault.home && Vault.home(name); // the apps' keychain (platform.js)
-        if (N && !(await (v == null ? N.del(name) : N.set(name, v)).then(() => 1, () => 0))) return false;
-        if (v == null || N) { const it = readStore(); if (name in it) { delete it[name]; writeStore(it); } return true; }
+        const N = Vault.home && Vault.home(name); // the apps' keychain (platform.js), else the vault
+        const inK = N && (await (v == null ? N.del(name) : N.set(name, v)).then(() => 1, () => 0));
+        if (v == null || inK) { const it = readStore(); if (name in it) { delete it[name]; writeStore(it); } return true; }
         if (V.mode === "memory") return false;
         const e = await enc(v); const it = readStore(); it[name] = e; writeStore(it); return true;
       } catch (e) { V.mode = "memory"; return false; }

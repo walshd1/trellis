@@ -25,8 +25,8 @@
     if (W.test.server) return W.test.server;
     try { return window.W6D && typeof W6D.syncServer === "function" ? await W6D.syncServer() : null; } catch (e) { return null; }
   }
-  async function api(method, path, body) {
-    const s = await server(); if (!s) throw { code: "no_server" };
+  async function api(method, path, body, s0) {
+    const s = s0 || await server(); if (!s) throw { code: "no_server" };
     const f = W.fetch || (typeof fetch === "function" ? fetch.bind(window) : null);
     let r; try { r = await f(s.base + path, { method, headers: Object.assign({ Authorization: "Bearer " + s.token, Accept: "application/json" }, body !== undefined ? { "Content-Type": "application/json" } : {}), body: body !== undefined ? JSON.stringify(body) : undefined }); }
     catch (e) { throw { code: "server_unavailable", message: IT("srvDown", "Your Trellis Sync server couldn't be reached.") }; }
@@ -56,19 +56,9 @@
   // app lock: private previews, and the worker's lock flag
   const locked = () => { try { return !!localStorage.getItem("trellis-lock-v1"); } catch (e) { return false; } };
   const lockFlag = () => W10I.lockFlag({ locked: locked(), text: L("lock.notif") });
-  /** Re-send this device's subscription when its reminder preferences changed since they were last sent. */
-  async function pushPrefsSync() {
-    const mine = META().get("w10iPush", null); if (!mine || W.busy.push || pushBlocker()) return;
-    const prefs = pushPrefs(); if (JSON.stringify(prefs) === JSON.stringify(mine.prefs || null)) return;
-    await lockFlag();
-    try {
-      const reg = await env().registration(); const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null; if (!sub) return;
-      const json = typeof sub.toJSON === "function" ? sub.toJSON() : sub;
-      await api("POST", "/v1/push/subscriptions", { subscription: json, labels: labels(), prefs });
-      META().set("w10iPush", Object.assign({}, mine, { prefs }));
-    } catch (e) { /* tried again on the next settings change or start */ }
-  }
-  W.pushPrefs = pushPrefs; W.pushPrefsSync = pushPrefsSync;
+  // subscribed: the lock flag, then the servers' copies of the prefs (web-push-sync.js)
+  const pushPrefsSync = () => (META().get("w10iPush", null) && !W.busy.push && !pushBlocker() ? lockFlag().then(() => W13C.call("pushSync", W)).catch(() => 0) : Promise.resolve(0));
+  Object.assign(W, { pushPrefs, pushPrefsSync, labels, lockFlag });
   Hooks.on("settings:saved", () => { clearTimeout(W.prefsTimer); W.prefsTimer = setTimeout(pushPrefsSync, 1500); });
   setTimeout(pushPrefsSync, 5000);
   async function pushLoad() { try { const v = await api("GET", "/v1/push"); W.push.subs = v.subscriptions || []; W.push.key = v.publicKey; } catch (e) { W.push.subs = null; W.push.err = errMsg(e); } refresh(); }
@@ -87,7 +77,7 @@
       await lockFlag();
       const name = (navigator.userAgentData && navigator.userAgentData.platform) || (/Android/.test(navigator.userAgent) ? "Android" : /iPhone|iPad/.test(navigator.userAgent) ? "iOS" : /Mac/.test(navigator.userAgent) ? "Mac" : /Windows/.test(navigator.userAgent) ? "Windows" : "Browser");
       const r = await api("POST", "/v1/push/subscriptions", { subscription: json, label: IT("pushDevice", "{name} web app", { name }), labels: labels(), prefs: pushPrefs() });
-      META().set("w10iPush", { endpoint: json.endpoint, id: r.id, at: Date.now(), prefs: pushPrefs() });
+      await W13C.call("pushAdd", W, json, r.id);
       W.push.subs = r.subscriptions; W.push.here = true;
       say("push", IT("pushOn", "Done. Reminders now reach this device even when Trellis is closed."), "ok");
     } catch (e) { say("push", errMsg(e), "err"); }
@@ -123,5 +113,5 @@
   // A click on a pushed reminder (service worker → page): open the task.
   try { if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) navigator.serviceWorker.addEventListener("message", e => { const d = e && e.data; if (d && d.type === "trellis-open-task" && d.id && S.tasks[d.id] && typeof openDrawer === "function") openDrawer(d.id); }); } catch (e) { /* */ }
   (function openFromHash() { const m = /^#task\/([^/?#]+)/.exec(location.hash || ""); if (m && typeof openDrawer === "function") setTimeout(() => { const id = decodeURIComponent(m[1]); if (S.tasks[id]) openDrawer(id); }, 400); })();
-  W._h = { $1, IT, META, api, apps, artifact, refresh, server, cat, errMsg, msgHTML, say, PF };
+  W._h = { $1, IT, META, api, apps, artifact, refresh, server, cat, errMsg, msgHTML, say, PF, env };
 })();

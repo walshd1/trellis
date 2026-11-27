@@ -35,6 +35,7 @@ const WP = require("./webpush");
 const T = require("./trellis");
 const { digestOf, reminderTimes } = require("./integrations");
 const { cleanPrefs, pushReminderTimes } = require("./push-reminders");
+const { inertImages } = require("./email-in");
 
 const pad = n => String(n).padStart(2, "0");
 const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -476,7 +477,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       if (id && s.tasks && Object.hasOwn(s.tasks, id)) return { __noWrite: true, value: { task: { id }, replayed: true } }; // id only: the hook URL can't read tasks (SRV2-04)
       const raw = body.raw === true || body.raw === "true" || body.raw === "1";
       const fields = raw ? { title: String(title).trim().slice(0, 500), status: "inbox" } : T.captureFields(s, String(title).split("\n")[0].slice(0, 500), n).fields;
-      if (notes) fields.notes = [fields.notes, String(notes).slice(0, 20000)].filter(Boolean).join("\n\n");
+      if (notes) fields.notes = [fields.notes, inertImages(String(notes).slice(0, 20000))].filter(Boolean).join("\n\n"); // text from another system: images and embeds stay text (email-in.js)
       if (due) { const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/.exec(String(due).trim()); if (m) fields.due = m[2] ? `${m[1]}T${m[2]}` : m[1]; }
       const pr = parseInt(body.priority, 10); if (pr >= 0 && pr <= 5) fields.priority = pr;
       const tags = Array.isArray(body.tags) ? body.tags : typeof body.tags === "string" ? body.tags.split(",") : [];
