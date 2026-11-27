@@ -338,6 +338,18 @@ Sizes: S ≤ 1 day, M ≤ 1 week, L > 1 week. Each spec describes the reference 
 | 13 | **Small fixes B4, B5, B7, B8** (22, 135, 148, 96) | S each | Keep Ctrl+Home / Ctrl+End inside the nested editor. Draw PNG pictures at the current y with spacing before and after. Keep removed members' names for the audit log. Leave container pages out of the journal lists. |
 | 14 | **Meeting recording** (128) | L (native) | Desktop: capture system audio and the microphone with consent, then run the existing transcription and AI notes. |
 
+**Built since round 3** (parity round, theme io; scores unchanged until the next audit; tests app/test/io-more.smoke.js):
+
+- **146 Bear / OneNote import:** Settings → Data → "Bear, OneNote, CSV, export and clipper" (and Pages → Import): Bear backups
+  (.bear2bk), TextPack, ZIPs of TextBundle / .bearnote folders and plain Markdown become pages (first heading = title; `#tag`,
+  `#nested/tag`, `#multi word#` become doc tags and nest the note under its first tag's pages in a "Bear" page; assets and Bear 1
+  `[image:…]` images kept; trashed notes skipped). OneNote: a page or section exported as Single File Web Page (.mht, unpacked in the
+  browser with its images) or Word (.docx); .onepkg and the Mac app's PDF export are not read. Remote images in these pages stay held
+  until clicked. IOP-01, IOP-02, IOP-03.
+- **159 Web clipper with content:** a "Clip to Trellis" bookmarklet sends the selection or the page's main article (title, address,
+  HTML) to the app by postMessage; it is sanitised, turned into Markdown (links and images made absolute) and saved as a doc (or any
+  page-like object type) after a preview, optionally into a collection, with its images held until clicked. IOP-07, IOP-08.
+
 ## Appendix: Round-3 fixes (added by the builders)
 
 The report above is the auditor's round-3 text, unedited. These fixes landed afterwards on `feat/sync-and-native`. Each has a

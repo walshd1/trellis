@@ -219,7 +219,7 @@ const AppflowyPages = (() => {
     return { kind: "fallback", getValue: () => fbMd(ed), destroy: () => wrap.remove(), el: ed };
   }
   function mountEditor(host, o) {
-    if (hasAFE()) { try { const api = AFE.mount(host, { value: o.value, onChange: o.onChange, readOnly: !!o.readOnly, placeholder: o.placeholder }); if (api && typeof api.getValue === "function") { atomize(api.el || host); return Object.assign({ kind: "afe" }, api); } } catch (e) { console.error(e); } }
+    if (hasAFE()) { try { const api = AFE.mount(host, { value: o.value, onChange: o.onChange, readOnly: !!o.readOnly, placeholder: o.placeholder, hold: o.hold }); if (api && typeof api.getValue === "function") { atomize(api.el || host); return Object.assign({ kind: "afe" }, api); } } catch (e) { console.error(e); } }
     return fallbackMount(host, o);
   }
   /* Editors survive body re-renders: each slot gets its previous host node back while the text is unchanged. */
@@ -234,7 +234,7 @@ const AppflowyPages = (() => {
       if (!e) {
         const host = document.createElement("div"); host.className = "afp-seg";
         e = { host, value: seg.md, api: null }; W.editors.set(ek, e);
-        e.api = mountEditor(host, { value: seg.md, readOnly: !!(d && d.locked), placeholder: i === 0 ? undefined : IT("segPh", "Write here"), onChange: md => { e.value = md; setSeg(key, i, md); } });
+        e.api = mountEditor(host, { hold: () => (docOf(key) || {}).obj, value: seg.md, readOnly: !!(d && d.locked), placeholder: i === 0 ? undefined : IT("segPh", "Write here"), onChange: md => { e.value = md; setSeg(key, i, md); } });
       }
       e.host.dataset.afpI = i; e.host.dataset.afpDoc = key; slot.replaceWith(e.host);
     });

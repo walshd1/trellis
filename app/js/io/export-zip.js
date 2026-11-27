@@ -67,3 +67,39 @@
   sec("w9d-track", () => IT("trackTitle", "When the tracked task is done"), () => swHTML("w9d-keep", !!S.settings.keepTrackingOnDone, IT("trackKeep", "Keep the timer running"), IT("trackKeepSub", "Like Super Productivity: time keeps counting on the done task until you stop or switch. Off: tracking stops (or moves to the next My Day task)."), ""), "time");
   ACT["w9d-keep"] = el => { S.settings.keepTrackingOnDone = !!el.checked; saveSettings(); };
 })();
+
+/* Bear / OneNote import, space Markdown export, CSV as a collection, web clipper, shortcut map file, wallpaper: start-up
+   part (prefix iop; CONTRACT.md "Space export, clipper and wallpaper"); the rest is js/io/io-more-core.js and js/io/io-look.js. */
+const IOPS = (() => {
+  if (!window.AFP) return null;
+  const T = k => esc(L(k));
+  const core = () => lzJS("io/io-more-core").then(() => IOP);
+  const look = () => lzJS("io/io-look").then(() => IOPL);
+  const W = { core, look, clip: null, bm: "" };
+  // before the Obsidian reader (Bear backups have [[links]])
+  AFP.importers.unshift({ match: f => /\.(bear2bk|textpack|textbundle|bearnote|mht|mhtml)$/i.test(f.name) || (/\.zip$/i.test(f.name) && core().then(m => m.isBearZip(f))), run: (f, p) => core().then(m => m.importFile(f, p)) });
+  const lazy = (ld, ks) => ks.split(" ").forEach(k => { ACT[k] = (...a) => ld().then(m => m.act[k](...a)); });
+  lazy(core, "iop-bear iop-onenote iop-csv iop-exp iop-bm");
+  lazy(look, "iop-km-exp iop-km-imp iop-wp");
+  Object.assign(SETTINGS_CATEGORY_OF, { "iop-io": "data", "iop-keys": "keyboard", "iop-wp": "appearance" });
+  const file = (act, label, accept) => `<label class="btn sm iop-f">${label}<input type="file" hidden multiple accept="${accept}" data-act-change="${act}"></label>`;
+  const sec = (id, html) => SETTINGS_SECTIONS.push({ id, title: () => L("iop." + id), html });
+  const p = k => `<p class="muted iop-s">${T("iop." + k)}</p>`;
+  const bmA = () => { if (!W.bm) core().then(m => { W.bm = m.bookmarklet(); if (window.refreshSettings) refreshSettings(); }); return W.bm ? `<a class="btn sm spv-bm-link" href="${esc(W.bm)}" data-act="iop-bm" draggable="true">${ic("plus")}${T("iop.clipB")}</a>` : ""; }; // sanitizer.js keeps this class + prefix
+  sec("iop-io", () => p("ioS") + `<div class="hstack iop-w">${file("iop-bear", "Bear", ".bear2bk,.textpack,.textbundle,.bearnote,.zip,.md,.markdown,.txt")}${file("iop-onenote", "OneNote", ".mht,.mhtml,.docx,.htm,.html")}${file("iop-csv", "CSV", ".csv,.tsv,.txt")}<button type="button" class="btn sm" data-act="iop-exp">${ic("archive")}${T("vx.export")} (ZIP)</button>${bmA()}</div>` + p("clipS"));
+  sec("iop-keys", () => `<div class="hstack iop-w"><button type="button" class="btn sm" data-act="iop-km-exp">${T("vx.export")}</button>${file("iop-km-imp", T("afp.import"), ".json")}</div>`);
+  sec("iop-wp", () => p("wpS") + `<button type="button" class="btn sm" data-act="iop-wp">${ic("palette")}${T("iop.iop-wp")}</button>`);
+  let wpK = "";
+  AFTER.push(() => { const w = S.settings.wallpaper; const k = w && w.bg && w.bg !== "none" ? JSON.stringify(w) + (window.UX ? UX.imgs.size : 0) : ""; if (k !== wpK) { const had = wpK; wpK = k; if (k || had) look().then(m => m.applyWp(), () => {}); } });
+  // ?clip=1: the bookmarklet's window; the opener posts the clip when asked
+  let q = null; try { q = new URLSearchParams(location.search); } catch (e) { /* none */ }
+  if (q && q.get("clip") === "1") {
+    W.clip = { title: q.get("ct") || "", url: q.get("cu") || "", html: "", sel: 0 };
+    try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) { /* keep */ }
+    addEventListener("message", e => { const d = e.data && e.data.trellisClip; if (!window.opener || e.source !== window.opener || !d || typeof d !== "object") return; W.clip = { title: String(d.title || "").slice(0, 300), url: String(d.url || "").slice(0, 2000), html: String(d.html || "").slice(0, 3e6), sel: d.sel ? 1 : 0 }; if (W.shown) core().then(m => m.clipDialog()); });
+    try { if (window.opener) window.opener.postMessage("trellis-clip-ready", "*"); } catch (e) { /* no opener */ }
+    whenReady(() => setTimeout(() => { W.shown = true; core().then(m => m.clipDialog()); }, 600));
+  }
+  addStyle(".iop-s{margin:0 0 8px;font-size:12px}.iop-w{flex-wrap:wrap;gap:6px;margin-bottom:8px}.iop-f{cursor:pointer}");
+  return W;
+})();

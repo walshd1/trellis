@@ -65,5 +65,5 @@
     if (ACT["fl-change"]) ACT["fl-change"]({ files: [json], value: "", dataset: { do: "restore-file" } }, null, {});
     return put;
   }
-  W._z = { buildZip, restoreZip };
+  W._z = { buildZip, restoreZip, attBytes, dataUrlBytes }; // attBytes, dataUrlBytes: js/io/io-more-core.js (space Markdown export)
 })();

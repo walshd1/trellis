@@ -1466,7 +1466,17 @@
   "js/io/export-zip-core.js": {
    "area": "io",
    "to": "js/io/export-zip-core.js",
-   "note": "Lazy, loaded by js/io/export-zip.js (W9D.buildZip / restoreZip, ACT w9d-zip and w9d-zip-restore)."
+   "note": "Lazy, loaded by js/io/export-zip.js (W9D.buildZip / restoreZip, ACT w9d-zip and w9d-zip-restore) and by js/io/io-more-core.js (W9D._z.attBytes / dataUrlBytes for the space Markdown export)."
+  },
+  "js/io/io-more-core.js": {
+   "area": "io",
+   "to": "js/io/io-more-core.js",
+   "note": "Lazy, loaded by js/io/export-zip.js (its start-up part IOPS: Settings sections iop-io, iop-keys, iop-wp, the Bear / OneNote AFP.importers entry, the wallpaper AFTER hook, the ?clip=1 landing): Bear and OneNote import, whole-space Markdown export, CSV as a collection, web clipper. Global IOP."
+  },
+  "js/io/io-look.js": {
+   "area": "io",
+   "to": "js/io/io-look.js",
+   "note": "Lazy, loaded by js/io/export-zip.js: shortcut map file (import / export) and the app wallpaper (settings.wallpaper, synced). Global IOPL."
   },
   "js/tasks/repeat-modes.js": {
    "area": "tasks",

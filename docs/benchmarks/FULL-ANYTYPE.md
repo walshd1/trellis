@@ -249,6 +249,22 @@ Sizes: S ≤ 1 day, M ≤ 1 week, L > 1 week. Each spec describes the reference 
 | 16 | Shortcut mapping import / export | 124 | S | Export the custom shortcut mapping as a JSON file and import it on another device (validating unknown actions and conflicts). |
 | 17 | Custom CSS and wallpaper | 126, 122 | S | Settings → Appearance: a custom CSS box applied after the theme (sanitised, can be turned off), and a background image or colour for the app window. |
 
+**Built since round 3** (parity round, theme io; scores unchanged until the next audit; tests app/test/io-more.smoke.js):
+
+- **110 Whole-space Markdown export:** Settings → Data → Export (ZIP): every object of the open workspace as Markdown in a folder per
+  type, front matter with dates, task fields, tags and every property value, links between objects (mentions, project, parent,
+  collection members, object properties) as relative paths, data: images and attached files in files/. IOP-04.
+- **116 CSV import as a collection:** delimiter, header row and transpose options; each column becomes a new library property with
+  a guessed type (number, date, checkbox, URL, e-mail, select, multi-select, text) that can be changed or left out; a preview; then
+  one object of the chosen type per row in a new collection with a grid view of the columns. IOP-05, IOP-06.
+- **119 Web clipper with content:** a bookmarklet saves the selection or the readable article (title, address, Markdown) as an
+  object of a chosen type, optionally in a chosen or new collection, with the Source property; images are held until clicked. IOP-07, IOP-08.
+- **122 Wallpaper:** Settings → Appearance → Wallpaper: a background preset, a colour, a gradient or a photo from your files (kept with
+  the background photos, synced small) behind the whole app, with dimming; synced; nothing is loaded from the web. IOP-10.
+- **124 Shortcut mapping import / export:** Settings → Keyboard → "Shortcut map file": export the custom keys and preset as JSON; import
+  checks every entry (unknown actions and bad keys listed) and shows clashes and browser-reserved keys before applying. IOP-09.
+- **126 Custom CSS:** not built in this theme: it is the shared "Custom CSS" setting of the Zettelkasten writing-tools work.
+
 ## Observations
 
 1. **The fix wave holds up.** All seven round-2 bugs (B1–B7) are fixed when exercised by mouse and keyboard, and every one of the 14 rows the builders updated was re-tested: this audit agrees with all 14 claimed statuses (10 Present, 4 still Partial with the missing aspect the builders themselves named). Property settings now open for every format and from every entry point, which unblocks type limits, renames and deletes (rows 15, 18).

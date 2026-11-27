@@ -55,7 +55,8 @@
     const out = {}; Object.values(by).forEach(ids => { if (ids.length > 1) ids.forEach(id => { out[id] = ids.filter(x => x !== id); }); });
     return out;
   }
-  W.effKey = effKey; W.conflicts = conflicts; W.actions = skip => ACTIONS.filter(a => !(skip && skip.test(a[0]))).map(a => [a[0], actLabel(a[0])]); W.runAction = id => (ACT_BY[id] ? ACT_BY[id][2]() : null); // js/taskwarrior/shortcuts.js
+  W.effKey = effKey; W.conflicts = conflicts; W.defKey = defKey; W.keyLabel = keyLabel; W.keyReserved = k => RESERVED.test(k); // js/io/io-look.js
+   W.actions = skip => ACTIONS.filter(a => !(skip && skip.test(a[0]))).map(a => [a[0], actLabel(a[0])]); W.runAction = id => (ACT_BY[id] ? ACT_BY[id][2]() : null); // js/taskwarrior/shortcuts.js
   const keyNameOf = e => (typeof KP !== "undefined" && KP.keyName ? KP.keyName(e) : e.key);
   function recordKey(e) {
     if (/^(Shift|Control|Alt|Meta|CapsLock)$/.test(e.key)) return true;

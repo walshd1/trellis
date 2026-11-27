@@ -41,6 +41,8 @@ const TrellisSyncMerge = (() => {
     "w11sSaved", "w11sBib", "w11sStyle",
     // js/taskwarrior/shortcuts.js: user shortcuts 1–9 and their scripts (their keys travel in keyMap)
     "userShortcuts",
+    // js/io/io-look.js: the app wallpaper ({bg, dim}; a photo it names travels in bgPhotos)
+    "wallpaper",
     // optional settings groups (Settings → Sync → "Choose which settings sync"; off by default, see SYNC_GROUPS)
     "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute", "projectDeleteTasks", "reviewContexts",
     "language", "priorityStyle", "dateFormat", "calendarSystem", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats"];

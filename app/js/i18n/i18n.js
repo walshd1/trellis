@@ -8128,7 +8128,25 @@ const I18n = (() => {
     "ibx.toStatus": "Make the Inbox a status again?",
     "ibx.toStatusSub": "Tasks leaving the Inbox project: {n}. Unprocessed ({m}) go back to the Inbox; processed ({k}) keep their status, without a project.",
     "ibx.go": "Switch",
-    "ibx.done": "Inbox switched. Tasks moved: {n}."
+    "ibx.done": "Inbox switched. Tasks moved: {n}.",
+    "iop.iop-io": "Bear, OneNote, CSV, export and clipper",
+    "iop.ioS": "Bear: a backup, TextBundle or Markdown export. OneNote: a page or section saved as .mht or .docx. CSV: rows become objects in a new collection. Export: the open workspace as Markdown in a ZIP.",
+    "iop.clipB": "Clip to Trellis",
+    "iop.clipS": "Drag “Clip to Trellis” to your bookmarks bar and click it on any page: the selection or article becomes a page here, its images held until you load them.",
+    "iop.iop-keys": "Shortcut map file",
+    "iop.iop-wp": "Wallpaper",
+    "iop.wpS": "A photo from your files, a colour or a gradient behind the whole app.",
+    "iop.kmDone": "Loaded the shortcut map.",
+    "iop.kmBad": "This isn't a shortcut map file.",
+    "iop.kmP": "{count, plural, one {# key} other {# keys}} in the file.",
+    "iop.kmSkip": "Left out (unknown action or key): {list}",
+    "iop.grad": "Gradient",
+    "iop.delim": "Delimiter",
+    "iop.hdr": "Header row",
+    "iop.tr": "Transpose (rows ↔ columns)",
+    "iop.csvGo": "Create {count, plural, one {# object} other {# objects}}",
+    "iop.csvDone": "Created {count, plural, one {# object} other {# objects}}",
+    "iop.clipNone": "Only the title and address arrived."
   };
   const LOCALES = { en: EN };
   let lang = "en";

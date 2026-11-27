@@ -64,8 +64,8 @@ const DocsIO = (() => {
     const t = (doc.querySelector("title") || {}).textContent || ""; const h1 = doc.querySelector("h1");
     const title = (t || (h1 && h1.textContent) || String(name || "").replace(/\.html?$/i, "")).trim().slice(0, 300) || IT("untitled", "Untitled");
     if (h1 && h1.textContent.trim() === title) h1.remove();
-    const holder = document.createElement("div"); holder.innerHTML = cleanHTML((doc.body || doc.documentElement).innerHTML);
-    holder.querySelectorAll("img").forEach(img => { const s = img.getAttribute("src") || ""; if (!/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(s) && !/^https:\/\//.test(s)) img.remove(); });
+    const holder = document.implementation.createHTMLDocument("").createElement("div"); holder.innerHTML = cleanHTML((doc.body || doc.documentElement).innerHTML);
+    holder.querySelectorAll("img").forEach(img => { const s = img.getAttribute("src") || ""; if (!/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(s) && !/^https:\/\//.test(s)) img.remove(); else { img.dataset.src = s; img.dataset.alt = img.getAttribute("alt") || ""; img.removeAttribute("src"); } }); // data-src: no fetch in the converter
     const md = AFE.htmlToMd(holder);
     return AFP.create({ title, body: md, parentId: parentId || null });
   }

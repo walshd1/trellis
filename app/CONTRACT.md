@@ -3427,11 +3427,13 @@ Files in and out: importers (Node-testable `Importers`, `IOX` / `IOXUI`), export
 - `js/io/trello-handoff.js` (start-up; `W7D`): Trello sign-in hand-off between tabs (W7D. ACT: `w7d-tr-close`. Stored: `localStorage w5bTrelloHandoff`, `localStorage w5bTrelloPendingAt`, `localStorage w7d-`. Tests: appflowy-pages.smoke.js*, extension-order.smoke.js*, globals.smoke.js*, redteam-client.smoke.js*, redteam-crypto2.smoke.js*, taskwarrior-r4.smoke.js*, track-sync.smoke.js*, w13-cal.smoke.js*, w13-wave-e.smoke.js*, wave10-data.smoke.js*, wave12-core.smoke.js*, wave12-notes.smoke.js*, wave7-data.smoke.js, wave7-lunar.test.js*, wave9-data.smoke.js*, wave9-pages.smoke.js*.
 - `js/io/pdf-writer.js` (start-up; `Wave9Pages`): Built-in PDF writer, pure. Tests: wave9-pages.smoke.js, wave9-pages.test.js.
 - `js/io/pdf-export.js` (start-up): Export a page as PDF with the built-in writer, from the page's More dialog (W9P. ACT: `w9p-pdf`. Registers: `Layers: act:afp-more`. Tests: wave9-pages.smoke.js.
-- `js/io/export-zip.js` (start-up): Export everything as one ZIP and restore it. ACT: `w9d-zip`, `w9d-zip-restore`, `w9d-trash`, `w9d-keep`. Settings written: `keepTrackingOnDone (not in SYNC_KEYS)`, `trashDays`, `trashDaysSet (not in SYNC_KEYS)`. Tests: wave9-data.smoke.js.
+- `js/io/export-zip.js` (start-up; `IOPS`): Export everything as one ZIP and restore it. ACT: `w9d-zip`, `w9d-zip-restore`, `w9d-trash`, `w9d-keep`. Registers: `AFTER`, `SETTINGS_SECTIONS`. Settings written: `keepTrackingOnDone (not in SYNC_KEYS)`, `trashDays`, `trashDaysSet (not in SYNC_KEYS)`. Strings: `afp.*`, `iop.*`, `vx.*`. Tests: io-more.smoke.js, wave9-data.smoke.js.
 - `js/io/export-zip-core.js` (lazy, loaded by `js/io/export-zip.js`): building and reading the ZIP (`W9D._z`); `W9D.buildZip` / `W9D.restoreZip` (async, as before) load it on first use.
 - `js/io/pdf-unicode.js` (start-up): PDF export with an embedded Unicode font (W10A. ACT: `w9p-pdf`. Tests: wave10-ai.smoke.js. A stub since the start-up trim: ACT `w9p-pdf` and `W10A.exportPdf` load the writer on first use.
 - `js/io/pdf-unicode-writer.js` (lazy, loaded by `js/io/pdf-unicode.js`): PDF export with an embedded Unicode font (subset on the device), images and table grid lines, around the built-in writer (W10A. Strings: `w9p.*`. Sets `W10A.pdfAct` (the click) and `W10A.exportPdf` / `parseTTF` / `subsetTTF` / `segment`.
 - `js/io/outlook-tasks.js` (lazy, loaded by `js/tasks/link-titles.js`): Microsoft To Do from a classic Outlook Tasks CSV export (lazy. Strings: `w13c.*`. Tests: w13-import.test.js.
+- `js/io/io-look.js` (lazy, loaded by `js/io/export-zip.js`; `IOPL`): Shortcut map file and wallpaper. ACT: `iop-km-apply`, `iop-wp-set`, `iop-wp-col`, `iop-wp-grad`, `iop-wp-dim`, `iop-wp-up`. Settings written: `keyMap`, `keyPreset (not in SYNC_KEYS)`, `wallpaper`. Stored: `layout w5bBgSync`. Strings: `bulk.*`, `common.*`, `iop.*`, `ux.*`.
+- `js/io/io-more-core.js` (lazy, loaded by `js/io/export-zip.js`; `IOP`): Bear / OneNote import, whole-space Markdown export, CSV as a collection and the web clipper. ACT: `form:iop-clip`. Strings: `afd.*`, `afp.*`, `common.*`, `drawer.*`, `dx.*`, `gx.*`, `iop.*`, `om.*`, `plx.*`, `sort.*`, `sub.*`, `ux.*`. Tests: io-more.smoke.js*.
 
 **See also:** [Undo journal and timers (red team round 12)](#undo-journal-and-timers-red-team-round-12) (taskwarrior: the journal an import writes).
 
@@ -3501,6 +3503,66 @@ Tests: test/r12.smoke.js (R12F-xx, R12S-01), server/test/redteam-r12.test.js (R1
   `importId = "outlook-csv:<file name>:<hash of title|start|due|status>"` and `ext = {system: "outlook-csv", id: "<file
   name>:<hash>"}`, so re-importing the file skips unchanged rows ("already imported") and imports changed rows as new tasks.
   Caps: 20 MB, 50,000 rows. Preview, Undo import and the journal are io-extra's.
+
+#### Space export, clipper and wallpaper
+
+*Parity round (theme io; prefix iop, strings `iop.*`). Rows FULL-AFFINE 146, 159; FULL-ANYTYPE 110, 116, 119, 122, 124. Tests: test/io-more.smoke.js (IOP-01…10).*
+
+- **Start-up part** (the end of js/io/export-zip.js, so no new start-up file; global `IOPS = {core(), look(), clip, bm}`): Settings → Data "Bear, OneNote, CSV, export and
+  clipper" (`iop-io`), Settings → Keyboard "Shortcut map file" (`iop-keys`), Settings → Appearance "Wallpaper" (`iop-wp`); lazy
+  ACT names (`iop-bear`, `iop-onenote`, `iop-csv`, `iop-exp`, `iop-bm`, `iop-km-exp`, `iop-km-imp`, `iop-wp`) load
+  js/io/io-more-core.js (`IOP`) or js/io/io-look.js (`IOPL`). An entry `unshift`ed into `AFP.importers` (before docs-io's Obsidian
+  vault reader, since a Bear backup has `[[links]]`) takes `.bear2bk`, `.textpack`, `.textbundle`, `.bearnote`, `.mht(ml)` and a ZIP of
+  TextBundles in Pages → Import too.
+- **Bear** (`IOP.bear(files, parentId)`): a backup / TextPack / ZIP of `.textbundle` or `.bearnote` folders (`text.md|markdown|txt`,
+  `info.json` `net.shinyfrog.bear` {creationDate, trashed}, `assets/`) or plain Markdown. Leading `# ` heading = title. Tags `#tag`,
+  `#nested/tag`, `#multi word#` (not in code, headings or links) become doc tags (`DocsOrg.setTags`: the leaf and the full path); the
+  note is filed under its first tag's path as nested pages inside a "Bear" page. `![](assets/…)` and Bear 1 `[image:…]` → data: images
+  (docs-io's `dataUrlOf`, shrunk when large). Trashed notes are skipped; `createdAt` from creationDate.
+- **OneNote** (`IOP.onenote`): `.mht` / `.mhtml` (OneNote for Windows: File → Export → Single File Web Page) is unpacked here
+  (`IOP.mht(bytes)`: MIME multipart/related, base64 and quoted-printable, charset, images matched by Content-Location (full or file
+  name) or `cid:`) and imported as an HTML page through `DXI.htmlToPage`; `.docx` (Export → Word) and `.html` use docs-io's readers.
+  OneNote's `.onepkg` and the Mac app's PDF-only export are not read.
+- **Imported pages hold remote images**: Bear, OneNote and clipped pages get `importId` (`bear:` / `onenote:` / `clip:` + hash), so
+  `RTC.ext(page)` is true; the block editor now holds images of a page as it does for a task: `AFE.mount(host, {hold: () => record})`
+  (js/notes/pages.js passes the page; js/notes/editor.js `held()` and the read-only render use `RTC.holdHTML` / `RTC.hold`). docs-io's
+  HTML import reads the sanitised HTML in an inert document and hands the editor's converter `data-src` images (it copies nodes into
+  the page, where an `<img src>` would be fetched).
+- **Whole-space Markdown export** (`IOP.buildSpaceZip()` → `{bytes, count, files, missing}`; Settings → Data → Export (ZIP),
+  `trellis-space[-<workspace>]-<date>.zip` through `DX.deliver`): every object of the open workspace (`OM.objects()`, every page incl.
+  templates / slip-box / daily pages, every project and task) as `<Type plural>/<title>.md` (duplicates get the id's tail). YAML front
+  matter: id, type, title, created, updated, task fields (status, due, start, context, assignee, priority, done), `project` / `parent`
+  as relative paths, `tags`, `properties` (every value as its `PROP_TYPES` text; Object values as relative paths). `[[page:…]]`
+  mentions and page cards become relative links; data: images and attachments (`W9D._z.attBytes`, the backup ZIP's reader) go to
+  `files/<object id>/…` and are linked relatively (`attachment:<id>` references too); collections list their members, queries their
+  current rows, projects their tasks as `- [ ]` links.
+- **CSV as a collection** (`IOP.csvOpen(text, name)`, `IOP.csvCreate()`): options delimiter (auto , ; tab |), header row, transpose
+  (`Importers.parseCSV`); one column is the title, every other column a new library property (`OM.createProp`) whose type
+  `IOP.csvGuess(values)` proposes (checkbox, date, number, url, email, multi, select, else text) and the user can change or leave out;
+  a preview of the first rows; then one object per row of the chosen type (`OM.createObject`) with its values (`PROP_TYPES[t].parse`;
+  numbers with a decimal comma when the column uses one, dates in the column's detected order, select / multi options from the
+  distinct values) and the properties as `lprops`, and a new collection (`OM.createObject("collection")`) with them as members and a
+  grid view of the title and every new property. At most 5,000 rows.
+- **Web clipper**: the bookmarklet (`IOP.bookmarklet()`, class `spv-bm-link` and the "add to Trellis" prefix, so js/security/sanitizer.js
+  keeps its href) takes the selection, else `<article>` / `<main>` / `[role=main]` / the block with the most paragraph text, and opens
+  `index.html?clip=1&ct=<title>&cu=<address>`; that window posts `"trellis-clip-ready"` to its opener, which answers with
+  `{trellisClip: {title, url, html (≤ 3 MB), sel}}` (target origin: the app's). The stub accepts it only from `window.opener` and clears
+  the query. `IOP.clipMd(html, url)`: DOMPurify (else the app's sanitiser), an inert document, links and images made absolute against an
+  http(s) page address (others dropped), the editor's converter. The dialog (title, type, collection or a new one, preview held through
+  `RTC.hold`) saves an object with "Source: <url>", the Source property (`sp-source`) and `importId`. Nothing is fetched; anyone can open
+  `?clip=1`, so nothing is saved without the user's Save. The OS share target and the sync server's capture endpoint are unchanged
+  (they make Inbox tasks with images kept inert).
+- **Shortcut map file** (`IOPL.kmFile()`, `IOPL.kmCheck(obj)`, `IOPL.kmApply(plan)`): `{format: "trellis-shortcuts", version: 1, preset,
+  keys: {actionId: key | ""}, exportedAt}` = `settings.keyMap` and the preset. Import checks each entry (a known action from
+  `UX.actions()`, a key name ≤ 32 characters: modifiers + one key) and lists the rest as left out, computes the keys the map would give
+  (`UX.defKey(id, preset)` for the others) and shows clashes and browser-reserved keys (`UX.keyReserved`) before Apply. js/settings/
+  key-rebinding.js exposes `UX.defKey`, `UX.keyLabel`, `UX.keyReserved` for it.
+- **Wallpaper** (`settings.wallpaper = {bg, dim} | null`, in `SYNC_KEYS`, ungrouped like `listThemes`): bg `preset:<id>` (the
+  list-background presets), `img:<photo id>` (uploaded with `UX.addPhoto`, kept in this device's photo store and synced small through
+  `settings.bgPhotos` when photo sync is on), `color:#rrggbb`, `grad:#rrggbb,#rrggbb,<deg>`; dim 0–80 (a veil of `--bg`). `IOPL.applyWp()`
+  sets `body.iop-wp` and `--iop-wp` / `--iop-wpsz` / `--iop-veil`; the sidebar turns translucent; a list's own background still shows
+  over it. Values are re-checked when applied (synced data): anything else (a `url:` value, a remote address) is ignored.
+- **Custom CSS** (FULL-ANYTYPE 126) is the Zettelkasten builder's shared setting, not built here.
 
 <a id="feature-ai"></a>
 
@@ -3597,7 +3659,8 @@ with `RTC.held` raised, and the `"md:out"` stage then turns every remote `<img>`
 preview renders through it; the rich-text editor (js/tasks/rich-text-editor.js `heldHTML`) shows such an image as
 `<img class="rtc-img-ph" data-act="rtc-img-load" data-src data-alt>` (round-trips to the same Markdown) until clicked, as does
 the block editor that takes the drawer's editor over (js/notes/editor.js: `attachDrawer` and every later render of a task's
-editor, `held(st, html)` in `patchState`, `replaceBlock`, `replaceAtom` and paste). A click loads it without a referrer. On
+editor, `held(st, html)` in `patchState`, `replaceBlock`, `replaceAtom` and paste), and for a page with `importId` (Bear, OneNote and clipped pages: `AFE.mount` option
+`hold`, see "Space export, clipper and wallpaper"). A click loads it without a referrer. On
 the sync server, notes from a one-way task source (no write-back) pass email-in's `inertImages` on create and update
 (server/src/integrations.js), and so do the notes of incoming webhooks (server/src/w10-int.js `hookIn`), capture
 (server/src/service.js `capture`) and public form answers (`formIn`): `![` and raw media / embed tags stay text. A two-way source's

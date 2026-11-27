@@ -494,7 +494,7 @@
     }).join("");
   }
   const mdToHtml = md => { const h = blocksHTML(parse(md), "edit"); return h || emptyP(); };
-  const held = (st, h) => (window.RTC && st && st.opts.task ? RTC.holdHTML(S.tasks[st.opts.task], h) : h); // RTC.holdHTML
+  const held = (st, h) => (window.RTC && st && st.opts.task ? RTC.holdHTML(S.tasks[st.opts.task], h) : window.RTC && st && st.opts.hold ? RTC.holdHTML(st.opts.hold(), h) : h); // opts.hold(): a page (js/notes/pages.js)
   const renderHTML = md => blocksHTML(parse(md), "view");
 
   /* ======================================================================
@@ -1919,8 +1919,8 @@
     wrap.appendChild(ed); host.innerHTML = ""; host.appendChild(wrap);
     let st = null;
     const setRO = ro => {
-      if (ro) { ed.removeAttribute("contenteditable"); ed.setAttribute("aria-readonly", "true"); ed.innerHTML = renderHTML(opts.value); ed.setAttribute("data-afe", "1"); $all(".afe-mermaid", ed).forEach(m => renderMermaid(m, m.dataset.src || "")); if (ed.querySelector(".afe-math,.afe-imath") && !window.katex) wantKatex(); }
-      else { ed.contentEditable = "true"; ed.removeAttribute("aria-readonly"); ed.innerHTML = mdToHtml(opts.value); }
+      if (ro) { ed.removeAttribute("contenteditable"); ed.setAttribute("aria-readonly", "true"); ed.innerHTML = held({ opts }, window.RTC && opts.hold ? RTC.hold(opts.hold(), () => renderHTML(opts.value)) : renderHTML(opts.value)); ed.setAttribute("data-afe", "1"); $all(".afe-mermaid", ed).forEach(m => renderMermaid(m, m.dataset.src || "")); if (ed.querySelector(".afe-math,.afe-imath") && !window.katex) wantKatex(); }
+      else { ed.contentEditable = "true"; ed.removeAttribute("aria-readonly"); ed.innerHTML = held({ opts }, mdToHtml(opts.value)); }
     };
     setRO(!!opts.readOnly);
     st = create(ed, Object.assign({}, opts, { wrap, key: opts.key || ed, onChange: md => { opts.value = md; if (opts.onChange) opts.onChange(md); } }));
