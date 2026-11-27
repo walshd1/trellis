@@ -1,6 +1,6 @@
 /* Inbox as a project: TrellisInbox, prefix ibx. The write rules and convergence while a workspace's Inbox is a
    project, the Inbox route, sidebar entry and header, and the switch between the two modes with its counts and undo.
-   Loaded by js/projects/inbox-mode.js (Settings → General "Inbox works as", or once a system Inbox project exists).
+   Loaded by js/projects/inbox-sections.js (Settings → General "Inbox works as", or once a system Inbox project exists).
    Rules and decisions: CONTRACT.md "Inbox mode". */
 "use strict";
 const TrellisInbox = (() => {

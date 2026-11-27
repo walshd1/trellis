@@ -1,4 +1,4 @@
-/* Inbox mode in the real page: the Inbox works as a status (GTD, default) or as a project (js/projects/inbox-mode.js,
+/* Inbox mode in the real page: the Inbox works as a status (GTD, default) or as a project (the setting in js/projects/inbox-sections.js,
    js/projects/inbox-project.js; CONTRACT.md "Inbox mode"). Test ids IBX-xx.
    IBX-01 status mode (default, unchanged): quick add, counts, filters, URL scheme, importer; nothing extra loads.
    IBX-02 switch to a project from Settings → General: confirmation with counts, tasks and Inbox sections move, sidebar,
