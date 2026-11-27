@@ -14,13 +14,27 @@ const T = async (id, fn, o = {}) => {
   if (o.clock !== false) await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
   await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
   await p.addStyleTag({ content: "#alerts{display:none!important}" });
-  const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(200));
+  const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(200)).then(() => (/^settings/.test(r) ? settle(p) : null));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   const body = () => ev(() => document.querySelector("#viewBody").innerText);
   try { await fn({ p, ctx, ev, wait, ok, go, body }); if (errs.length) throw new Error("page errors: " + errs.join(" | ")); }
   catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
   finally { await ctx.close(); }
 };
+/* Settings finishes after its first render: modules loaded on first use (js/core/ui-base.js lzJS), the backups list, user
+   shortcuts and other async parts each redraw the page when they arrive, which replaces its forms and inputs. Acting before
+   that (choosing a source type, picking a file) could act on an element about to be replaced (the choice dropped, the file's
+   change event lost on a detached input). Wait until the started loads are in and the page has not changed for 400 ms. */
+const settle = async p => {
+  await p.evaluate(() => Promise.all(Object.values(typeof lzP === "object" ? lzP : {})).catch(() => {}));
+  await p.evaluate(() => { if (window.__w5dQuiet) return; window.__w5dQuiet = { at: performance.now() }; new MutationObserver(() => { window.__w5dQuiet.at = performance.now(); }).observe(document.getElementById("viewBody"), { childList: true, subtree: true, attributes: true }); });
+  await p.waitForFunction(() => performance.now() - window.__w5dQuiet.at > 400, null, { timeout: 15000, polling: 100 });
+};
+/** Sets an <input type=file>'s files and fires its change event in one task, so no redraw can come in between. */
+const pickFile = (p, sel, name, type, bytes) => p.evaluate(([sel, name, type, bytes]) => {
+  const i = document.querySelector(sel); const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array(bytes)], name, { type })); i.files = dt.files;
+  i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true }));
+}, [sel, name, type, [...bytes]]);
 const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap === "mcp" ? { callTool: async (server, tool, args) => { window.__mcpCalls.push([server, tool, args]); if (tool === "trellis_notifications") { const e = Object.assign({ to: "", reminders: false, digest: false, digestTime: "08:00", lastDigest: null }, (window.__mail = Object.assign(window.__mail || {}, (args && args.email) || {}))); return { structuredContent: { ok: true, smtpConfigured: true, email: e, test: args && args.test ? { ok: true, to: e.to } : undefined } }; } return { structuredContent: {} }; } } : null };`;
 
 (async () => {
@@ -96,8 +110,11 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
       };
     });
     await go("settings/integrations");
-    for (const type of ["mstodo", "planner"]) { await p.selectOption('form[data-form="gx-src-add"] select[name="type"]', type); await p.click('form[data-form="gx-src-add"] button[type="submit"]'); await wait(200); }
-    await p.fill('[data-gx-acct="gxMs"] input[data-gx-acct-f="gxMs:accessToken"]', "ms-token"); await p.locator('[data-gx-acct="gxMs"] input[data-gx-acct-f="gxMs:accessToken"]').dispatchEvent("change"); await wait(200);
+    for (const type of ["mstodo", "planner"]) { // the choice and the submit in one task: a redraw in between would reset the select
+      await ev(type => { const f = document.querySelector('form[data-form="gx-src-add"]'); f.querySelector('select[name="type"]').value = type; f.querySelector('button[type="submit"]').click(); }, type);
+      await p.waitForFunction(type => (GXUI.srcList ? GXUI.srcList() : []).some(s => s.type === type), type, { timeout: 5000 }).catch(() => {}); await settle(p);
+    }
+    await ev(() => { const i = document.querySelector('[data-gx-acct="gxMs"] input[data-gx-acct-f="gxMs:accessToken"]'); i.focus(); i.value = "ms-token"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); }); await settle(p);
     await ev(() => document.querySelectorAll('input[data-act-change="gx-src-wb"]').forEach(x => { if (!x.checked) x.click(); })); await wait(200);
     ok(await p.locator('button[data-act="gx-src-sync"]').count() === 1, "Sync now offered on the plain web page (Graph allows browser CORS)");
     const sync = async () => { await p.click('button[data-act="gx-src-sync"]'); await p.waitForFunction(() => !GXUI.busy.src, null, { timeout: 8000 }); await wait(300); };
@@ -176,8 +193,10 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
   await T("W5D-08", async ({ p, ev, ok, go, wait }) => {
     await go("settings/calendar");
     const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:w5-1", "SUMMARY:Dentist visit", "DTSTART:20261116T140000", "DTEND:20261116T150000", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
-    await p.setInputFiles('input[data-act-change="vx-ics-file"]', { name: "mine.ics", mimeType: "text/calendar", buffer: Buffer.from(ics) }); await wait(500);
-    ok(await ev(() => listCalEvents(today(), today()).some(e => e.title === "Dentist visit")), "events listed without a reload");
+    await pickFile(p, 'input[data-act-change="vx-ics-file"]', "mine.ics", "text/calendar", Buffer.from(ics));
+    const listed = () => listCalEvents(today(), today()).some(e => e.title === "Dentist visit");
+    await p.waitForFunction(listed, null, { timeout: 10000 }).catch(() => {});
+    ok(await ev(listed), "events listed without a reload");
     await go("calendar-day-2026-11-16"); ok(/Dentist visit/.test(await p.textContent("#viewBody")), "shown on the calendar");
   });
 
@@ -281,7 +300,8 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
       return Array.from(bytes);
     });
     await go("settings/data");
-    await p.setInputFiles('input[data-act-change="io-import-vikunja"]', { name: "vikunja-export.zip", mimeType: "application/zip", buffer: Buffer.from(zip) }); await wait(500);
+    await pickFile(p, 'input[data-act-change="io-import-vikunja"]', "vikunja-export.zip", "application/zip", Buffer.from(zip));
+    await p.waitForSelector('#modalWrap [data-act="io-apply"]', { timeout: 10000 }).catch(() => {});
     ok(/attachment/.test(await p.textContent("#modalWrap")), "preview mentions the attachment");
     await p.click('#modalWrap [data-act="io-apply"]'); await wait(300);
     await p.waitForFunction(() => IOXUI.last && (!IOXUI.last.attachP || IOXUI.last.attachments >= 1), null, { timeout: 5000 }).catch(() => {}); await wait(300);
