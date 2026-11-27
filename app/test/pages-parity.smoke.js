@@ -183,9 +183,9 @@ H.run(async () => {
     await p.click('#dxr-lvs [data-v="embed"]'); await wait(600);
     let b = await body(p, ids.a);
     ok(/^!\[\[Linked doc\]\]$/m.test(b), "card → embed: " + JSON.stringify(b));
-    await p.waitForSelector("#viewBody .w11n-embed[data-w11n-src]", { timeout: 4000 }); await hover("#viewBody .w11n-embed[data-w11n-src] .w11n-emb-t");
-    ok(await ev(() => document.querySelector('#dxr-lvs [data-v="embed"]').getAttribute("aria-pressed") === "true"), "an embed offers the switch, Embed pressed");
-    await p.click('#dxr-lvs [data-v="inline"]'); await wait(600);
+    await p.waitForSelector("#viewBody .w11n-embed[data-w11n-src] .dxr-lvb", { timeout: 4000 });
+    ok(await ev(() => document.querySelectorAll("#viewBody .w11n-embed .w11n-emb-h .dxr-lvb").length === 2), "an embed has Inline and Card in its header");
+    await p.click('#viewBody .w11n-embed .dxr-lvb[data-v="inline"]'); await wait(600);
     b = await body(p, ids.a);
     ok(b.includes("Intro line [[page:" + ids.b + "|Linked doc]]") && !/!\[\[/.test(b), "embed → inline joins the line above: " + JSON.stringify(b));
     await p.evaluate(() => { const ae = document.activeElement; if (ae && ae.blur) ae.blur(); }); await wait(200);

@@ -83,7 +83,7 @@ H.run(async () => {
     const pid = await ev(() => { const pj = createProject({ name: "Roadmap" }); createTask({ title: "Design review", projectId: pj.id, status: "next" }); createTask({ title: "Ship it", projectId: pj.id, status: "next" }); return pj.id; });
     const it = await ev(pid => DXP.publish("view:project:" + pid), pid);
     const g = await pubGet(p, it.url);
-    ok(/Design review/.test(g.text) && /Ship it/.test(g.text) && /<th>Task<\/th>/.test(g.text), "the view's rows show on the public page");
+    ok(/Design review/.test(g.text) && /Ship it/.test(g.text) && (/<th>Task<\/th>/.test(g.text) || /<ul class="vl">/.test(g.text)), "the view's rows show on the public page (in the view's layout: a list view publishes as a list, FULL-PLANE 48)");
   }, { server: true, clock: false });
 
   /* DXP-06 (round-3 audit fix, FULL-PLANE bug 3): a published view and a published form update by themselves, debounced:

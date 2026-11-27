@@ -29,6 +29,7 @@ const DocsViews = (() => {
     $all("#viewBody .w11n-embed[data-w11n-src] > .w11n-emb-h").forEach(h => {
       const box = h.parentElement; if (h.querySelector(".dxr-sync") || /[#^]/.test(box.dataset.w11nInner || "")) return; // whole pages only
       const b = document.createElement("button"); b.type = "button"; b.className = "btn sm dxr-sync"; b.dataset.act = "dxr-sync"; b.textContent = LX("i7.s.Edit", "Edit"); h.appendChild(b);
+      [["inline", IT("lv.inline", "Inline")], ["card", LX("edg.tpl.card", "Card")]].forEach(([k, l]) => { const x = document.createElement("button"); x.type = "button"; x.className = "btn sm dxr-lvb"; x.dataset.act = "dxr-lv"; x.dataset.v = k; x.textContent = l; h.appendChild(x); }); // switch an embed to the other forms (FULL-AFFINE 170)
     });
   }
   ACT["dxr-sync"] = el => {
@@ -45,13 +46,12 @@ const DocsViews = (() => {
   let hoverChip = null;
   const bar = () => { let b = document.getElementById("dxr-lvs"); if (!b) { b = document.createElement("div"); b.id = "dxr-lvs"; b.className = "dxr-lvs"; b.setAttribute("role", "toolbar"); b.addEventListener("mousedown", e => e.preventDefault()); document.body.appendChild(b); } return b; };
   document.addEventListener("mouseover", e => {
-    let chip = e.target.closest && e.target.closest("#viewBody .afp-seg .afp-mention[data-route^='page-'][data-md], #viewBody .afp-seg .afp-mention[data-route^='page-'][data-afp-tok], #viewBody .afp-doc .afp-card:not(.gone), #viewBody .afp-seg .w11n-embed[data-w11n-src]"); // cards and embeds too (FULL-AFFINE 170)
-    while (chip && chip.parentElement && chip.parentElement.closest(".w11n-embed")) chip = chip.parentElement.closest(".w11n-embed"); if (chip && /[#^]/.test(chip.dataset.w11nInner || "")) chip = null;
+    const chip = e.target.closest && e.target.closest("#viewBody .afp-seg .afp-mention[data-route^='page-'][data-md], #viewBody .afp-seg .afp-mention[data-route^='page-'][data-afp-tok], #viewBody .afp-doc .afp-card:not(.gone)"); // cards too (FULL-AFFINE 170; embeds have the switch in their header)
     if (e.target.closest && e.target.closest("#dxr-lvs")) return;
     if (!chip) { if (hoverChip && !(e.target.closest && e.target.closest("#dxr-lvs"))) { const b = document.getElementById("dxr-lvs"); if (b) b.hidden = true; hoverChip = null; } return; }
     if (chip === hoverChip) return; hoverChip = chip; const b = bar(); b.hidden = false;
     const cur = formOf(chip); b.innerHTML = [["inline", IT("lv.inline", "Inline")], ["card", LX("edg.tpl.card", "Card")], ["embed", LX("afe.embed", "Embed")]].map(([k, l]) => `<button type="button" class="btn sm ${k === cur ? "on" : ""}" aria-pressed="${k === cur}" data-act="dxr-lv" data-v="${k}">${esc(l)}</button>`).join("") + `<button type="button" class="btn sm" data-act="dxr-lv-peek">${esc(IT("peek.peek", "Peek"))}</button>`;
-    const r = chip.getBoundingClientRect(); b.style.left = Math.max(8, Math.min(innerWidth - 260, r.left)) + "px"; b.style.top = Math.max(8, r.top - 36) + "px";
+    const r = chip.getBoundingClientRect(); const blk = cur === "card"; b.style.left = Math.max(8, Math.min(innerWidth - 260, blk ? r.right - b.offsetWidth - 40 : r.left)) + "px"; b.style.top = Math.max(8, blk ? r.top + 4 : r.top - 36) + "px"; // a card: inside it, left of its delete button
   });
   const formOf = el => (el.classList.contains("afp-card") ? "card" : el.classList.contains("w11n-embed") ? "embed" : "inline");
   const pidOf = el => (formOf(el) === "card" ? pageOfChip(el.querySelector(".afp-card-main")) : formOf(el) === "embed" ? el.dataset.w11nSrc : pageOfChip(el));
@@ -77,7 +77,7 @@ const DocsViews = (() => {
   }
   W.switchView = switchView;
   ACT["dxr-lv"] = (el, e, c) => {
-    const chip = hoverChip; if (!chip) return;
+    const chip = el.classList.contains("dxr-lvb") ? el.closest(".w11n-embed") : hoverChip; if (!chip) return;
     if (formOf(chip) !== "inline") { if (formOf(chip) !== c.v) lzJS("notes/pages-extras").then(() => { if (PagesX.switchForm(chip, c.v, { pidOf, switchView })) { const b = document.getElementById("dxr-lvs"); if (b) b.hidden = true; hoverChip = null; renderBody(); } }); return; }
     const tok = chip.dataset.md || chip.dataset.afpTok; const doc = chip.closest(".afp-doc[data-afp-page]"); const pid = doc && doc.dataset.afpPage; if (!tok || !pid) return;
     const ed = chip.closest("[contenteditable=true]"); const st = ed && AFE.state ? AFE.state(ed) : null; if (st) AFE.commit(st); try { W9P.flush(); } catch (x) { /* saved later */ }
@@ -126,7 +126,7 @@ const DocsViews = (() => {
 
   addStyle(`
   #modalWrap.dxr-peekwrap .modal{width:min(860px,calc(100vw - 32px));max-width:none}.dxr-peek-h{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.dxr-peek-t{font-size:18px}.dxr-peek-b{max-height:70vh;overflow-y:auto}
-  .dxr-sync{margin-inline-start:6px}.w11n-embed.dxr-editing{border-inline-start-color:var(--warn,#c80)}.dxr-synced .afe-ed{min-height:80px;padding-left:8px}
+  .dxr-sync,.dxr-lvb{margin-inline-start:6px}.w11n-embed.dxr-editing{border-inline-start-color:var(--warn,#c80)}.dxr-synced .afe-ed{min-height:80px;padding-left:8px}
   .dxr-lvs{position:fixed;z-index:61;display:flex;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:4px}.dxr-lvs[hidden]{display:none}
   .dxr-info{position:relative;font-size:13px}.dxr-info summary{cursor:pointer;display:inline-flex;gap:4px;align-items:center;list-style:none}.dxr-info summary::-webkit-details-marker{display:none}.dxr-info dl{position:absolute;top:100%;left:0;z-index:30;display:grid;grid-template-columns:repeat(2,minmax(110px,1fr));gap:4px 12px;margin:4px 0 0;padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);min-width:260px;color:var(--muted)}.dxr-info dt{font-size:11.5px}.dxr-info dd{margin:0;color:var(--fg)}
   .dxr-journal{margin:4px 0 8px;font-size:13px}.dxr-jin{display:flex;flex-direction:column;gap:4px}.dxr-jl{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
