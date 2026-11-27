@@ -5645,6 +5645,7 @@
   "w10a.galDated": "日期从你选择的开始日起计算。",
   "w10a.galBack": "返回模板库",
   "w10a.pdfNoFont": "无法加载本页部分字符（{chars}）的字体，因此会打开打印对话框：请在其中选择“另存为 PDF”。",
+  "w10a.netAsk": "Trellis 想读取 {host} 上某个页面的标题。此版本的应用无法检查该名称是否指向你的局域网。允许吗？",
   "w10a.cat.work": "工作",
   "w10a.cat.personal": "个人",
   "w10a.cat.home": "家居",

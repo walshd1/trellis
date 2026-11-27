@@ -11,6 +11,8 @@
  *             from ANDROID_KEYSTORE_PATH / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD.
  *    iOS:     URL schemes (trellis, com.trellis.app, optional Google reversed client id from
  *             TRELLIS_GOOGLE_IOS_SCHEME), app icon and splash.
+ *    Link previews: the TrellisNet plugin (name resolution for js/platform/platform.js httpPublic) on both platforms, in
+ *             the app's package / App target, registered in MainActivity / TrellisBridgeViewController.
  *    Round 10 (wave D): the sources in mobile/native/ are copied in. Android: the calendar provider plugin (201) with its
  *             permissions, registered in MainActivity. iOS: the App Group and EventKit plugins (27, 246, 201) in the App
  *             target, registered by TrellisBridgeViewController (Main.storyboard points at it), the App Group entitlement and
@@ -89,6 +91,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(TrellisCalendarPlugin.class); // round 10 (201): push tasks to a device calendar
+        registerPlugin(TrellisNetPlugin.class); // link previews: resolve a name so the web app can refuse local-network addresses
         setIntent(toDeepLink(getIntent()));
         super.onCreate(savedInstanceState);
     }
@@ -118,6 +121,8 @@ public class MainActivity extends BridgeActivity {
 
   // Round 10 (201): the calendar provider plugin, in the app's package
   write(path.join(javaDir, "TrellisCalendarPlugin.java"), read(path.join(NATIVE, "android", "TrellisCalendarPlugin.java")).replace("package __APP_ID__;", `package ${readAppId()};`));
+  // Link previews: name resolution for platform.js httpPublic (refuses a public name that points into the local network)
+  write(path.join(javaDir, "TrellisNetPlugin.java"), read(path.join(NATIVE, "android", "TrellisNetPlugin.java")).replace("package __APP_ID__;", `package ${readAppId()};`));
 
   // Icons: adaptive launcher icon (foreground + background colour), legacy PNGs, notification icon.
   const B = require(path.join(ROOT, "scripts", "build-web.js"));
@@ -175,7 +180,7 @@ function patchIOS() {
   write(plistFile, p);
   const ent = path.join(appDir, "App.entitlements");
   if (!fs.existsSync(ent) || !read(ent).includes("group.app.trellis.tasks")) write(ent, `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n\t<key>com.apple.security.application-groups</key>\n\t<array>\n\t\t<string>group.app.trellis.tasks</string>\n\t</array>\n</dict>\n</plist>\n`);
-  for (const f of ["TrellisAppGroupPlugin.swift", "TrellisCalendarPlugin.swift", "TrellisBridgeViewController.swift"]) write(path.join(appDir, f), read(path.join(NATIVE, "ios", "App", f)));
+  for (const f of ["TrellisAppGroupPlugin.swift", "TrellisCalendarPlugin.swift", "TrellisNetPlugin.swift", "TrellisBridgeViewController.swift"]) write(path.join(appDir, f), read(path.join(NATIVE, "ios", "App", f)));
   write(path.join(appDir, "TrellisQueue.swift"), read(path.join(NATIVE, "ios", "Shared", "TrellisQueue.swift")));
   for (const [from, to] of [["ShareExtension/ShareViewController.swift", "ShareExtension/ShareViewController.swift"], ["ShareExtension/Info.plist", "ShareExtension/Info.plist"], ["Shared/TrellisQueue.swift", "ShareExtension/TrellisQueue.swift"], ["Intents/TrellisIntents.swift", "TrellisIntents/TrellisIntents.swift"]])
     write(path.join(MOBILE, "ios", "App", to), read(path.join(NATIVE, "ios", from)));

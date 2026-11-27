@@ -5645,6 +5645,7 @@
   "w10a.galDated": "Ngày được tính từ ngày bắt đầu bạn chọn.",
   "w10a.galBack": "Quay lại thư viện",
   "w10a.pdfNoFont": "Không tải được phông chữ cho một số ký tự trên trang này ({chars}), nên hộp thoại in sẽ mở: hãy chọn “Lưu dưới dạng PDF”.",
+  "w10a.netAsk": "Trellis muốn đọc tiêu đề của một trang trên {host}. Phiên bản ứng dụng này không thể kiểm tra liệu tên đó có trỏ vào mạng cục bộ của bạn hay không. Cho phép?",
   "w10a.cat.work": "Công việc",
   "w10a.cat.personal": "Cá nhân",
   "w10a.cat.home": "Nhà cửa",

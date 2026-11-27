@@ -5645,6 +5645,7 @@
   "w10a.galDated": "As datas partem do dia de início que você escolher.",
   "w10a.galBack": "Voltar à galeria",
   "w10a.pdfNoFont": "Não foi possível carregar a fonte de alguns caracteres desta página ({chars}), então a janela de impressão abre: escolha “Salvar como PDF”.",
+  "w10a.netAsk": "O Trellis quer ler o título de uma página em {host}. Esta versão do app não consegue verificar se esse nome aponta para a sua rede local. Permitir?",
   "w10a.cat.work": "Trabalho",
   "w10a.cat.personal": "Pessoal",
   "w10a.cat.home": "Casa",

@@ -5645,6 +5645,7 @@
   "w10a.galDated": "Datoerne regnes fra den startdag, du vælger.",
   "w10a.galBack": "Tilbage til galleriet",
   "w10a.pdfNoFont": "Skrifttypen til nogle tegn på siden ({chars}) kunne ikke indlæses, så udskriftsdialogen åbnes: vælg “Gem som PDF” der.",
+  "w10a.netAsk": "Trellis vil læse titlen på en side på {host}. Denne version af appen kan ikke kontrollere, om navnet peger ind i dit lokale netværk. Vil du tillade det?",
   "w10a.cat.work": "Arbejde",
   "w10a.cat.personal": "Personligt",
   "w10a.cat.home": "Hjem",

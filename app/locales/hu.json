@@ -5645,6 +5645,7 @@
   "w10a.galDated": "A dátumok a választott kezdőnaptól számítódnak.",
   "w10a.galBack": "Vissza a galériába",
   "w10a.pdfNoFont": "Az oldal néhány karakteréhez ({chars}) nem sikerült betölteni a betűtípust, ezért a nyomtatási ablak nyílik meg: válaszd ott a „Mentés PDF-ként” lehetőséget.",
+  "w10a.netAsk": "A Trellis el szeretné olvasni egy oldal címét innen: {host}. Az alkalmazás ezen verziója nem tudja ellenőrizni, hogy ez a név a helyi hálózatodra mutat-e. Engedélyezed?",
   "w10a.cat.work": "Munka",
   "w10a.cat.personal": "Személyes",
   "w10a.cat.home": "Otthon",

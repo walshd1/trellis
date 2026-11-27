@@ -602,7 +602,16 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   preview cards (`app/js/notes/link-previews.js`, `app/js/notes/app-link-previews.js` `enhanceCards`): no automatic fetch
   before a yes. Only http(s); loopback, private,
   link-local and .local hosts are refused on the device (`W10A.hostOk`) before any request, and again on the final URL after
-  redirects; the sync server's `/v1/link-preview` keeps its SSRF-safe fetch. Direct fetches omit credentials and the
+  redirects. The desktop shell resolves every hop's name and checks and pins each address (and asks before a new host). The
+  mobile app's CapacitorHttp has no such check, so `TrellisPlatform.httpPublic` resolves the name first through the app's
+  `TrellisNet` plugin and refuses it when any address is loopback, private, link-local, CGNAT, reserved, multicast or a
+  mapped / NAT64 / 6to4 form of one (the same `hostOk` list), and follows redirects itself (CapacitorHttp's own redirects are
+  off), checking each hop the same way; an older app build without the plugin asks once per host instead of fetching
+  unchecked. Residual (mobile): resolve-then-fetch has a time-of-check gap: CapacitorHttp looks the name up again when it
+  connects, so a name served with a very short DNS lifetime could point into the LAN on the second lookup (DNS rebinding);
+  the request can't be pinned to the checked address (https needs the name for TLS and SNI, and neither platform's HTTP
+  stack honours a Host header for that). Only GET of a page title / preview is affected, the response is read only for its
+  title and description, and nothing is sent but the URL; the sync server's `/v1/link-preview` keeps its SSRF-safe fetch. Direct fetches omit credentials and the
   referrer, stop after 5 s and read at most 512 KB; the HTML is parsed with DOMParser (inert) and only its title is used, as
   text. The claude.ai artifact makes no lookup.
 - Calendar feeds: the expander (lib/ics-expand.js) bounds every event to 5,000 instances per call and 20,000 loop steps,

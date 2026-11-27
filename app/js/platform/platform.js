@@ -373,12 +373,58 @@ const TrellisPlatform = (() => {
     if (e.tauri) { const r = await invoke("http_request", { method, url, headers, body }); return { status: r.status, headers: lowerKeys(r.headers), text: r.body }; }
     const CH = e.cap && capPlugin("CapacitorHttp");
     if (CH) {
-      const r = await CH.request({ url, method, headers, data: body == null ? undefined : body, responseType: "text" });
+      const r = await CH.request(Object.assign({ url, method, headers, data: body == null ? undefined : body, responseType: "text" }, o.noRedirect ? { disableRedirects: true } : {}));
       return { status: r.status, headers: lowerKeys(r.headers), text: typeof r.data === "string" ? r.data : r.data == null ? "" : JSON.stringify(r.data), url: r.url || url }; // url: after redirects (NET-05)
     }
     const r = await fetch(url, { method, headers, body: body == null ? undefined : body });
     const hs = {}; r.headers.forEach((v, k) => { hs[k.toLowerCase()] = v; });
     return { status: r.status, headers: hs, text: await r.text() };
+  }
+  /* ---------- public web pages from the mobile app (link titles and previews) ----------
+     CapacitorHttp resolves and connects natively with no address check, so a public name that points into the local network
+     would be fetched. Here, before every hop: the caller's host check (`ok`, W10A.hostOk), then the name resolved by the app's
+     TrellisNet plugin (mobile/native: Android InetAddress, iOS getaddrinfo) and every address put through `ok` too; redirects
+     are followed here (disableRedirects), at most 5, each hop checked again. An app build without the plugin asks the person
+     once per host (remembered on this device, a refusal for this session), as the desktop shell asks before a new host.
+     Residual: resolve-then-fetch. CapacitorHttp resolves the name again when it connects, so a name with a very short DNS
+     lifetime could answer differently the second time (DNS rebinding). The connection can't be pinned to the checked address:
+     https needs the name for TLS and SNI, and neither platform's stack lets a Host header steer it. The desktop shell pins. */
+  const NET_KEY = "trellis-net-hosts-v1", netNo = new Set(); let netQ = Promise.resolve();
+  const netList = () => { try { const v = JSON.parse(W.localStorage.getItem(NET_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch (x) { return []; } };
+  const netPlugin = () => { const P = capPlugin("TrellisNet"), C = W.Capacitor; return P && (!C.isPluginAvailable || C.isPluginAvailable("TrellisNet")) ? P : null; }; // (a lookup that fails refuses)
+  /** Every address `host` resolves to passes `ok` (or, without the plugin, the person allows the host). */
+  async function addrsOk(host, ok) {
+    if (/^[\d.]+$/.test(host) || host.includes(":")) return true; // a literal address: `ok` has checked it
+    const P = netPlugin();
+    if (P) {
+      let a; try { a = ((await P.resolve({ host })) || {}).addresses; } catch (x) { return false; }
+      return Array.isArray(a) && a.length > 0 && a.every(ip => { ip = String(ip).replace(/%.*$/, ""); return ok("https://" + (ip.includes(":") ? "[" + ip + "]" : ip) + "/"); });
+    }
+    if (netList().includes(host)) return true;
+    if (netNo.has(host)) return false;
+    const ask = netQ.then(async () => {
+      if (netList().includes(host)) return true; if (netNo.has(host)) return false;
+      let msg; try { msg = I18n.t("w10a.netAsk", { host }); } catch (x) { msg = ""; } // eslint-disable-line no-undef
+      if (!msg || msg === "w10a.netAsk") msg = `Trellis wants to fetch the page title from ${host}. This version of the app can't check whether that name points into your local network. Allow it?`;
+      const yes = !!(await pub.confirm(msg));
+      if (yes) { try { W.localStorage.setItem(NET_KEY, JSON.stringify(netList().concat(host).slice(-200))); } catch (x) {} } else netNo.add(host);
+      return yes;
+    });
+    netQ = ask.catch(() => false); return ask.catch(() => false);
+  }
+  /** GET a public web page → the http() result (with `url`: the last hop) or null when a hop is refused. Desktop: the shell
+   *  resolves, checks and pins every hop itself (and asks before a new host); a browser has no app HTTP. */
+  async function httpPublic(url, o, ok) {
+    if (!env().cap) return http(url, o);
+    for (let hop = 0; hop <= 5; hop++) {
+      let host; try { host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, ""); } catch (x) { return null; }
+      if (!ok(url) || !(await addrsOk(host, ok))) return null;
+      const r = await http(url, Object.assign({}, o, { noRedirect: true }));
+      const loc = r.status >= 300 && r.status < 400 && r.headers.location;
+      if (!loc) return Object.assign(r, { url });
+      try { url = new URL(loc, url).href; } catch (x) { return null; }
+    }
+    return null;
   }
   /** Native builds: ask GitHub for the latest release (native HTTP, no CORS) and compare it with this build's version. */
   const RELEASES_API = "https://api.github.com/repos/walshd1/trellis/releases/latest";
@@ -1065,7 +1111,7 @@ const TrellisPlatform = (() => {
     invoke: (cmd, args) => (env().tauri ? invoke(cmd, args) : Promise.reject(new Error("desktop only"))), listen: tauriListen,
     onResume: fn => { resumeFns.push(fn); }, confirm: async msg => (env().tauri ? !!(await invoke("plugin:dialog|confirm", { message: String(msg), title: "Trellis", kind: "warning" }).catch(() => W.confirm(msg))) : W.confirm(msg)),
     openLocal: path => invoke("attachment_open_path", { path }), loadW13D,
-    env, config: () => cfg, saveConfig: saveCfg, secrets, http, nativeFetch, selfHostedClient, checkForUpdates, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
+    env, config: () => cfg, saveConfig: saveCfg, secrets, http, httpPublic, nativeFetch, selfHostedClient, checkForUpdates, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
     handleDeepLink, externalCalendarEvents, refreshIcs, ai: aiAdapter, applyAI, buildSnapshot: buildSnap, applySnapshot: applySnap,
   });
   return pub;

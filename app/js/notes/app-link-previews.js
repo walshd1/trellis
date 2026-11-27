@@ -61,7 +61,8 @@
     const cache = lsGet(LP_KEY, {}) || {}; const c = cache[url]; if (c && Date.now() - c.at < LP_TTL) { lpMem.set(url, c.v); return c.v; }
     const p = (async () => {
       try {
-        const r = await TrellisPlatform.http(url, { headers: { Accept: "text/html,application/xhtml+xml" } });
+        const P = TrellisPlatform, o = { headers: { Accept: "text/html,application/xhtml+xml" } };
+        const r = await (P.httpPublic ? P.httpPublic(url, o, hostOk) : P.http(url, o)); if (!r) return null; // mobile: every hop's addresses checked (platform.js httpPublic)
         const ct = (r.headers && r.headers["content-type"]) || "";
         if (r.url && !hostOk(r.url)) return null; // NET-05: redirected into the local network (the mobile app's native HTTP follows redirects)
         if (r.status < 200 || r.status >= 300 || (ct && !/html/i.test(ct))) return null;

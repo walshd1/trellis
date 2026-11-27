@@ -5645,6 +5645,7 @@
   "w10a.galDated": "Les dates partent du jour de début que vous choisissez.",
   "w10a.galBack": "Retour à la galerie",
   "w10a.pdfNoFont": "La police de certains caractères de cette page ({chars}) n'a pas pu être chargée ; la boîte d'impression s'ouvre donc : choisissez « Enregistrer au format PDF ».",
+  "w10a.netAsk": "Trellis veut lire le titre d’une page sur {host}. Cette version de l’app ne peut pas vérifier si ce nom pointe vers votre réseau local. L’autoriser ?",
   "w10a.cat.work": "Travail",
   "w10a.cat.personal": "Personnel",
   "w10a.cat.home": "Maison",

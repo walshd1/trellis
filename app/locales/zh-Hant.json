@@ -5645,6 +5645,7 @@
   "w10a.galDated": "日期從你選擇的開始日起算。",
   "w10a.galBack": "返回範本庫",
   "w10a.pdfNoFont": "無法載入本頁部分字元（{chars}）的字型，因此會開啟列印對話框：請在其中選擇「另存為 PDF」。",
+  "w10a.netAsk": "Trellis 想讀取 {host} 上某個頁面的標題。此版本的 App 無法檢查該名稱是否指向你的區域網路。要允許嗎？",
   "w10a.cat.work": "工作",
   "w10a.cat.personal": "個人",
   "w10a.cat.home": "居家",

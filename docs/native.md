@@ -229,6 +229,8 @@ hand LibreOffice an arbitrary document. Without the desktop app, a Trellis Sync 
   infrastructure you control. Google Drive uses the `drive.file` scope, so Trellis can only see files it
   created (unless you allow full Drive access to read files written by the claude.ai connector).
 - Calendar feeds are fetched directly from the address you entered.
+- Page titles and link previews: the apps check where a web address points before fetching it and refuse addresses on your
+  local network (the phone apps through their `TrellisNet` plugin; an older phone app without it asks once per site).
 - AI requests go directly from your device to the provider you chose, only when you click.
 - The desktop capture endpoint is off by default and bound to 127.0.0.1 with a token.
 - Office conversion via LibreOffice runs on this computer (desktop) or on your own Trellis Sync server; nothing goes to a
@@ -253,7 +255,10 @@ node scripts/setup-native.js ios && npx cap open ios
 
 `mobile/android` and `mobile/ios` are generated (`npx cap add`) and patched by
 `mobile/scripts/setup-native.js`: deep links, the OAuth redirect scheme, the Android share target,
-notification permissions, icons and optional release signing. They aren't committed; CI regenerates them.
+notification permissions, icons and optional release signing, and the app's own plugins from `mobile/native/` (calendar,
+App Group files, `TrellisNet` name lookup for link previews). They aren't committed; CI regenerates them. The `TrellisNet`
+sources have not yet been compiled or run on a device: check on Android and iOS that a page title still appears for a
+public site and that a name pointing into the LAN (e.g. a test DNS record for 192.168.1.1) gets none.
 
 Tests: `npm test` (includes `app/test/platform.smoke.js`, which builds and serves the PWA) and
 `npm run test:build`. Desktop: `cd desktop/src-tauri && cargo test --lib`.

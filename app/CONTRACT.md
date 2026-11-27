@@ -1850,12 +1850,22 @@ attachment.blobEnc: {v: 1, salt}   // set when the blob was sealed under sync en
   claude.ai artifact or the sandbox (no lookups there). The zero-click preview cards (js/notes/link-previews.js and
   js/notes/app-link-previews.js `enhanceCards`) fetch nothing unless `lookupTitles === true` and ask the same question
   (keys `w9p-cards`, `w10a-cards`) when a card is on screen. Title: `og:title`, then `twitter:title`, then `<title>` (W10A.ogFrom), whitespace collapsed,
-  200 characters. Fetch path: TrellisPlatform.http (apps, W10A.appPreview), else the sync server's
+  200 characters. Fetch path: TrellisPlatform.httpPublic (apps, W10A.appPreview), else the sync server's
   `GET /v1/link-preview?url=` (404: previews off, fall back), else a direct `fetch` (credentials omitted, no referrer,
   5 s, 512 KB, HTML only, the final URL re-checked); none in the claude.ai artifact or the sandbox. `W10A.hostOk` refuses
   loopback, private, link-local, reserved and .local hosts before any request (NET-05: also with a trailing dot, and IPv6
   forms that carry an IPv4 address: `::a.b.c.d`, `::ffff:`, NAT64 `64:ff9b::`, 6to4 `2002:`); in the apps the address after
-  redirects (`TrellisPlatform.http` → `url` on mobile) is checked again and a local one shows nothing. A failed lookup is retried once at the next start
+  redirects (`url` of the result) is checked again and a local one shows nothing. `TrellisPlatform.httpPublic(url, o, ok)`
+  → the `http()` result with `url` = the last hop, or `null` when a hop is refused: on the desktop it is `http()` (the shell
+  resolves, checks, pins and asks itself); on mobile, before every hop, `ok(url)` (W10A.hostOk), then the host name resolved
+  by the app's Capacitor plugin `TrellisNet` (`resolve({host})` → `{addresses: [string]}`, mobile/native Android
+  `InetAddress.getAllByName`, iOS `getaddrinfo`; literal addresses are not resolved) and every address must pass `ok` too
+  (`%scope` dropped; no address or a rejected lookup refuses); redirects are followed in JS (`http(url, {noRedirect: true})`
+  → CapacitorHttp `disableRedirects`), at most 5, each hop checked again. An app build without the plugin asks once per host
+  (`w10a.netAsk`, `TrellisPlatform.confirm`); an allowed host is kept in `localStorage["trellis-net-hosts-v1"]` (device only,
+  at most 200), a refused one is not asked again until the app restarts; concurrent requests share one prompt. Residual:
+  resolve-then-fetch (DNS rebinding with a very short lifetime between the check and CapacitorHttp's own lookup; https can't be
+  pinned to an address, docs/SECURITY-MODEL.md "Wave 13 C"). Tests: app/test/link-preview-net.test.js LPN-01…06. A failed lookup is retried once at the next start
   (`lpGet("w13cRetry")`, at most 50 ids). `W13C.lookupLabel(url)` → Promise of the title or null (for the editor's links).
 
 #### Inline rename, Shift+Enter and the task menu (W13A)
