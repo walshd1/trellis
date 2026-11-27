@@ -28,14 +28,21 @@
     el.replaceWith(img); RTC.stats.imgLoads++;
   };
 
+  // imported text (ext / importId / importBatch) holds remote images too
+  RTC.held = 0;
+  RTC.ext = t => !!(t && (t.ext || t.importId || t.importBatch));
+  RTC.hold = (t, fn) => { if (!RTC.ext(t)) return fn(); RTC.held++; try { return fn(); } finally { RTC.held--; } };
+  RTC.holdHTML = (t, h) => (RTC.ext(t) ? h.replace(/<img src="(https?:[^"]*)" alt="([^"]*)"/g, (m, u, a) => `<img class="rtc-img-ph" data-act="rtc-img-load" data-src="${u}" data-alt="${a}" alt="${esc(LX("rtc.imgHeld", "Image from {host} (not loaded). Load it", { host: u.split("/")[2] }))}"`) : h);
+
   /* ---------- 2. note images without a referrer ---------- */
   // a Pipes "md:out" SECURITY stage (js/tasks/markdown-notes.js), after js/security/sanitizer.js's scrub (it loads earlier): a throw
   // leaves the call; it can't be removed
   SEC.add("md:out", html => {
-    if (typeof html !== "string" || !/<(img|a)\b/i.test(html) || typeof document === "undefined") return html;
+    if (typeof html !== "string" || !/<(img|a|video|audio|source)\b/i.test(html) || typeof document === "undefined") return html;
     const tpl = document.createElement("template"); tpl.innerHTML = html;
     // shared spaces (js/spaces/spaces.js): in a space workspace a member's remote image waits for a click (no zero-click beacon)
-    const hold = typeof TrellisSpaces === "object" && TrellisSpaces.holdImages();
+    const hold = RTC.held > 0 || (typeof TrellisSpaces === "object" && TrellisSpaces.holdImages());
+    if (RTC.held) tpl.content.querySelectorAll("video,audio,source").forEach(m => m.remove());
     tpl.content.querySelectorAll("img").forEach(i => {
       const src = i.getAttribute("src") || "";
       if (hold && /^https?:/i.test(src) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(src)) {

@@ -139,6 +139,33 @@ const PLG = {
     ok(await ev(() => JSON.stringify(TrellisSafe.remoteImages("a ![](https://evil.example/x?d=1) b ![](data:image/png;base64,AA==) <img src=\"https://t.example/p.gif\">")) === '["evil.example","t.example"]'), "remote images in Markdown are listed for the writer's warning");
   }, { init: HOST });
 
+  /* RTC-02c (owner decision 5): text imported from an external source (a task with ext / importId / importBatch) holds its remote
+     images until clicked, in the drawer's preview and in the rich-text editor; a task written here keeps loading them. */
+  await T("RTC-02c", async ({ p, ev, wait, ok }) => {
+    const ids = await ev(() => ({
+      mail: createTask({ title: "Flagged mail", status: "inbox", notes: "Hello\n\n![pixel](https://track.example/open.gif?u=1)\n\n<video src=\"https://track.example/v.mp4\"></video>", ext: { system: "outlook-mail", id: "M9" } }).id,
+      imp: createTask({ title: "Imported", status: "inbox", notes: "![logo](https://track.example/imp.png)", importBatch: "b1" }).id,
+      own: createTask({ title: "Mine", status: "inbox", notes: "![chart](https://images.example/own.png)" }).id,
+    }));
+    const hits = re => p.reqs.filter(u => re.test(u)).length;
+    await ev(id => openDrawer(id), ids.mail); await wait(400);
+    const held = await ev(() => { const d = document.getElementById("d-notes-preview"); return d && { imgs: d.querySelectorAll("img").length, media: d.querySelectorAll("video,audio,source").length, ph: [...d.querySelectorAll("button.rtc-img-ph")].map(b => b.textContent) }; });
+    ok(held && held.imgs === 0 && held.media === 0 && held.ph.length === 1 && /track\.example/.test(held.ph[0]) && hits(/track\.example/) === 0, "imported mail: the image is a Load button naming its host, no video, and no request before the click: " + JSON.stringify(held));
+    await p.click("#d-notes-preview button.rtc-img-ph"); await wait(300);
+    ok(hits(/track\.example\/open\.gif/) === 1 && await ev(() => document.querySelector("#d-notes-preview img.rtc-img").referrerPolicy === "no-referrer"), "after the click it loads (no referrer)");
+    await ev(id => openDrawer(id), ids.imp); await wait(400);
+    ok(await ev(() => document.querySelectorAll("#d-notes-preview img").length === 0 && document.querySelectorAll("#d-notes-preview button.rtc-img-ph").length === 1) && hits(/imp\.png/) === 0, "an imported task (importBatch) holds its image too");
+    // the rich-text editor: held, round-trips to the same Markdown, loads on a click
+    await ev(id => { (S.ui.notesMode = S.ui.notesMode || {})[id] = "rich"; openDrawer(id); }, ids.imp); await wait(400);
+    const rich = await ev(id => { const e = document.getElementById("ux-rich"); const i = e && e.querySelector("img"); return i && { src: i.getAttribute("src"), held: i.dataset.src, md: UX.roundTrip(S.tasks[id].notes) }; }, ids.imp);
+    ok(rich && !rich.src && rich.held === "https://track.example/imp.png" && hits(/imp\.png/) === 0, "rich-text editor: the image waits (no src) and nothing is requested: " + JSON.stringify(rich));
+    await p.click("#ux-rich img[data-act=rtc-img-load]"); await ev(() => { const i = document.querySelector("#ux-rich img.rtc-img"); if (i) i.scrollIntoView(); }); for (let i = 0; i < 20 && !hits(/imp\.png/); i++) await wait(100);
+    ok(hits(/imp\.png/) >= 1 && await ev(id => S.tasks[id].notes === "![logo](https://track.example/imp.png)", ids.imp), "a click in the editor loads it; the notes are unchanged");
+    // written here: unchanged (loads at once)
+    await ev(id => { S.ui.notesMode[id] = undefined; openDrawer(id); }, ids.own); await wait(400);
+    ok(await ev(() => document.querySelectorAll("#d-notes-preview img").length === 1) && hits(/images\.example\/own\.png/) === 1, "a task written here still shows its image at once");
+  });
+
   /* RTC-03 (WEB-02 / SUP-03 / SUP-06): SRI + CSP. */
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const CDN = [["sortablejs@1.15.2/Sortable.min.js", "Sortable.min.js"], ["marked/12.0.2/marked.min.js", "marked.min.js"], ["dompurify/3.4.18/purify.min.js", "purify.min.js"]];
@@ -231,6 +258,38 @@ const PLG = {
     const pf = await ev(async () => { if (!window.TrellisPlatform) { const s = document.createElement("script"); s.src = "js/platform/platform.js"; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); } if (!window.TrellisPlatform || !TrellisPlatform.secrets) return "no-platform"; await TrellisPlatform.secrets.set("webdav-pass", "pf-NEW-WEBDAV-123123"); await TrellisVault.flush(); const back = await TrellisPlatform.secrets.get("webdav-pass"); const all = []; for (let i = 0; i < localStorage.length; i++) all.push(localStorage.key(i) + "=" + localStorage.getItem(localStorage.key(i))); return back === "pf-NEW-WEBDAV-123123" && !all.join("\n").includes("pf-NEW-WEBDAV-123123") ? "ok" : "leak:" + back; });
     ok(pf === "ok" || pf === "no-platform", "platform secrets (PWA) round-trip through the vault: " + pf);
   }, { init: SEED });
+  /* RTC-04c (owner decision 6): Dropbox and Microsoft refresh tokens live in the apps' secret store (js/platform/platform.js; here a fake Capacitor
+     SecureStoragePlugin backed by a map in this test), moved there once from plain device meta and from the vault; nothing plain is left. */
+  const kc = {};
+  const SEED_C = `(() => { if (sessionStorage.getItem("rtc-c-seeded")) return; sessionStorage.setItem("rtc-c-seeded", "1"); localStorage.setItem("trellis-device-v1", JSON.stringify({ deviceId: "drtc", gxDropbox: { clientId: "dc", accessToken: "dbx-access-PLAIN-11", refreshToken: "dbx-refresh-PLAIN-22" } })); })();`;
+  const FAKE_KC = `window.Capacitor = { Plugins: { SecureStoragePlugin: { get: ({ key }) => window.kcOp("get", key).then(v => (v == null ? Promise.reject(new Error("missing")) : { value: v })), set: ({ key, value }) => window.kcOp("set", key, value), remove: ({ key }) => window.kcOp("del", key) } } };`;
+  await T("RTC-04c", async ({ p, ev, ok, wait }) => {
+    const lsDump = () => ev(() => { const all = []; for (let i = 0; i < localStorage.length; i++) all.push(localStorage.key(i) + "=" + localStorage.getItem(localStorage.key(i))); return all.join("\n"); });
+    await ev(() => TrellisVault.ready); await wait(300);
+    // the browser (no platform store): the plain copy went into the vault
+    ok(!/dbx-refresh-PLAIN-22|dbx-access-PLAIN-11/.test(await lsDump()) && await ev(() => Object.keys(JSON.parse(localStorage.getItem("trellis-vault-v1")).items).includes("meta:gxDropbox#refreshToken")), "browser: the plain Dropbox tokens moved into the vault and left device meta");
+    await ev(() => TrellisStorage.meta.set("gxMs", { clientId: "mc", refreshToken: "ms-refresh-PLAIN-33" })); await ev(() => TrellisVault.flush());
+    // the app gains a platform secret store: the refresh tokens move there once, the vault copies go
+    await p.exposeFunction("kcOp", (op, k, v) => { if (op === "set") kc[k] = v; else if (op === "del") delete kc[k]; return op === "get" ? (k in kc ? kc[k] : null) : null; });
+    await p.addInitScript(FAKE_KC);
+    // the apps load js/platform/platform.js right after core.js; this page loads it by hand after each start
+    const app = async () => { await p.reload(); await ready(p); await ev(async () => { const s = document.createElement("script"); s.src = "js/platform/platform.js"; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); await TrellisVault.ready; await TrellisVault.flush(); }); await wait(300); };
+    await app();
+    ok(kc["vault:meta:gxDropbox#refreshToken"] === "dbx-refresh-PLAIN-22" && kc["vault:meta:gxMs#refreshToken"] === "ms-refresh-PLAIN-33", "both refresh tokens are in the platform's secret store");
+    const items = await ev(() => Object.keys((JSON.parse(localStorage.getItem("trellis-vault-v1") || "null") || { items: {} }).items));
+    ok(!items.some(n => /#refreshToken$/.test(n)) && items.includes("meta:gxDropbox#accessToken"), "the vault no longer holds them (the short-lived access token stays sealed there)");
+    ok(!/dbx-refresh-PLAIN-22|ms-refresh-PLAIN-33/.test(await lsDump()), "nothing plain in localStorage (only their names are listed)");
+    ok(await ev(() => TrellisStorage.meta.get("gxDropbox", {}).refreshToken === "dbx-refresh-PLAIN-22" && TrellisStorage.meta.get("gxMs", {}).refreshToken === "ms-refresh-PLAIN-33"), "the app still reads them");
+    await app();
+    ok(await ev(() => TrellisStorage.meta.get("gxDropbox", {}).refreshToken === "dbx-refresh-PLAIN-22"), "… and after a restart (read back from the platform store)");
+    const out = await ev(async () => { let got = ""; const d0 = CAP.downloads; CAP.downloads = { save: o => { got = String(o.data); return Promise.resolve(); } }; try { ACT.fl({ dataset: { do: "export-json" } }); } finally { CAP.downloads = d0; } await new Promise(r => setTimeout(r, 300)); return got + JSON.stringify(TrellisStorage.meta.all()) + JSON.stringify(typeof buildSnapshot === "function" ? buildSnapshot() : {}) + (localStorage.getItem("trellis-debug-log-v1") || ""); });
+    ok(!/dbx-refresh-PLAIN-22|ms-refresh-PLAIN-33/.test(out), "the export, meta.all(), the sync snapshot and the debug log don't carry them");
+    // a refresh request's form body teaches the redaction the token
+    ok(await ev(() => { try { fetch("http://127.0.0.1:9/oauth2/token", { method: "POST", body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: "ms-refresh-PLAIN-33" }) }).catch(() => {}); } catch (e) { /* */ } return W11X.redact("error ms-refresh-PLAIN-33") === "error [redacted]"; }), "redaction learns a refresh token from the request body");
+    // Sign out: the platform store forgets it
+    await ev(() => TrellisStorage.meta.set("gxDropbox", { clientId: "dc" })); await ev(() => TrellisVault.flush());
+    ok(!("vault:meta:gxDropbox#refreshToken" in kc) && kc["vault:meta:gxMs#refreshToken"] && await ev(() => !/gxDropbox/.test(localStorage.getItem("trellis-vault-native") || "")), "signing out deletes it from the platform store");
+  }, { init: SEED_C });
   // the Trello hand-off entry never holds the token, and it is removed right after use
   await T("RTC-04b", async ({ ev, ok, wait }) => {
     const src = fs.readFileSync(path.join(ROOT, "js", "io", "sign-in-import.js"), "utf8");

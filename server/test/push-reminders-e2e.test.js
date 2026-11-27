@@ -74,3 +74,30 @@ test("PRE-02 a subscription without prefs keeps the defaults: 'Due now' at a tim
   assert.equal(push.got.filter(g => g.path === "/push/devC" && g.payload.taskId === d.id).length, 0, "no date-only reminder without the preference");
   assert.ok(push.got.some(g => g.path === "/push/devA" && g.payload.taskId === d.id), "device A still gets it at 09:00");
 });
+
+test("PRE-03 a device with an app lock (prefs.private) gets generic text in its own words and keeps Complete / Snooze; other devices still see the task", async () => {
+  const p = await h.api("POST", "/v1/push/subscriptions", { body: { subscription: push.subscription("devP"), label: "P", prefs: { private: true }, labels: { private: "Du hast eine Erinnerung.", complete: "Erledigt" } } });
+  assert.equal(p.status, 201);
+  const t = (await h.api("POST", "/v1/tasks", { body: { title: "Secret appointment", notes: "Room 12", props: { due: "2026-11-19T12:00" } } })).json;
+  now = new Date(2026, 10, 19, 12, 1);
+  await h.app.w10i.tick(now);
+  const mine = push.got.filter(g => g.path === "/push/devP" && g.payload.taskId === t.id);
+  assert.equal(mine.length, 1);
+  const m = mine[0].payload;
+  assert.equal(m.title, "Trellis"); assert.equal(m.body, "Du hast eine Erinnerung."); assert.equal(m.private, true);
+  assert.doesNotMatch(JSON.stringify(m), /Secret|Room 12/, "no task text anywhere in the payload");
+  assert.match(m.actionUrl || "", /\/push\/action\//, "the action URL is still there"); assert.equal(m.labels.complete, "Erledigt");
+  const other = push.got.find(g => g.path === "/push/devC" && g.payload.taskId === t.id);
+  assert.ok(other && other.payload.title === "Secret appointment", "an unlocked device still gets the task title");
+  // the lock removed: the device re-sends its subscription without private and gets the task text again
+  await h.api("POST", "/v1/push/subscriptions", { body: { subscription: push.subscription("devP"), label: "P", prefs: {} } });
+  const t2 = (await h.api("POST", "/v1/tasks", { body: { title: "Open again", props: { due: "2026-11-19T13:00" } } })).json;
+  now = new Date(2026, 10, 19, 13, 1);
+  await h.app.w10i.tick(now);
+  const back = push.got.find(g => g.path === "/push/devP" && g.payload.taskId === t2.id);
+  assert.ok(back && back.payload.title === "Open again" && !back.payload.private);
+  // the action URL of the private push still completes the task
+  const tok = m.actionUrl.split("/push/action/")[1];
+  const r = await h.app.w10i.pushAction(tok, "complete");
+  assert.equal(r.ok, true); assert.equal(r.id, t.id); assert.equal(r.status, "done");
+});

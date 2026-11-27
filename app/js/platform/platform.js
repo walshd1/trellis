@@ -343,6 +343,28 @@ const TrellisPlatform = (() => {
     },
   };
 
+  /* ---------- Dropbox and Microsoft refresh tokens in the keychain (owner decision 6) ----------
+     The secret store above keeps WebDAV and sync-server secrets; the vault (js/security/secrets-and-allowlists.js) hands it
+     the refresh tokens of device meta gxDropbox / gxMs too (any workspace), under the fixed key "vault:<name>" (not WS_NS:
+     the name carries its workspace). "trellis-vault-native" lists the names (never the values) so they are read back at
+     start; a refresh token sealed in the vault before moves here once and leaves the vault. */
+  (function vaultHome() {
+    const V = W.TrellisVault; const SS = capPlugin("SecureStoragePlugin"); let K = null;
+    if (env().tauri) K = { get: k => invoke("secret_get", { key: k }), set: (k, v) => invoke("secret_set", { key: k, value: v }), del: k => invoke("secret_delete", { key: k }) };
+    else if (SS) K = { get: k => SS.get({ key: k }).then(r => r && r.value, () => null), set: (k, v) => SS.set({ key: k, value: v }), del: k => SS.remove({ key: k }).catch(() => null) };
+    if (!V || !K || V.home) return;
+    const NAT = /^meta:(ws:[^:]+:)?(gxDropbox|gxMs)#refreshToken$/, IDX = "trellis-vault-native";
+    const idx = () => { try { const a = JSON.parse(W.localStorage.getItem(IDX) || "[]"); return Array.isArray(a) ? a.filter(n => NAT.test(n)) : []; } catch (e) { return []; } };
+    const mark = (n, on) => { const a = idx().filter(x => x !== n); if (on) a.push(n); try { if (a.length) W.localStorage.setItem(IDX, JSON.stringify(a)); else W.localStorage.removeItem(IDX); } catch (e) { /* */ } };
+    const N = { set: (n, v) => K.set("vault:" + n, v).then(() => mark(n, true)), del: n => Promise.resolve(K.del("vault:" + n)).then(() => mark(n, false)) };
+    V.home = n => (NAT.test(String(n)) ? N : null);
+    V.ready = Promise.resolve(V.ready).then(async mode => {
+      for (const n of idx()) { try { const v = await K.get("vault:" + n); if (v) V.adopt(n, v); } catch (e) { /* not there */ } }
+      const known = idx(); for (const n of V.names()) if (NAT.test(n) && !known.includes(n)) await V.set(n, V.peek(n));
+      return mode;
+    });
+  })();
+
   /* ---------- native HTTP (no CORS in the apps) ---------- */
   const lowerKeys = h => Object.fromEntries(Object.entries(h || {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
   async function http(url, o = {}) {

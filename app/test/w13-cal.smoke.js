@@ -11,6 +11,7 @@
      W13C-07 225 Dropbox: a large attachment syncs to attachments/<id> and a second device downloads the same bytes; sealed
              (TRB1) with sync encryption on; upload sessions; purge (acceptance 2, 3)
      W13C-08 225 Dropbox: 401 then refresh ok / refresh refused; first sign-in makes Dropbox the provider (acceptance 4, 5)
+     W13C-10 owner decision 7: Dropbox sync without sync encryption: a hint and a one-time suggestion that open the setting
      W13C-09 29 offline transcription with a fake engine: no request before Download, a wrong checksum is refused, Ramble
              makes "buy milk" due tomorrow with no request while transcribing, Remove model empties the cache (acceptance 1–4) */
 "use strict";
@@ -59,12 +60,37 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
 (async () => {
   browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
 
+  /* W13C-ASK: page titles ask once; No means no request ever, and nothing asks again */
+  const asked = { hits: 0 };
+  await T("W13C-ASK", async ({ ok, open }) => {
+    const p = await open();
+    await p.ev(() => quickAdd("https://article.example/no"));
+    await p.waitForSelector("#w13cAsk", { timeout: 3000 });
+    ok(/Look up page titles/.test(await p.locator("#w13cAsk").innerText()), "the inline prompt asks before the first lookup");
+    await p.wait(400); ok(asked.hits === 0, "no request while the question is open");
+    await p.click('#w13cAsk button[data-v="0"]'); await p.wait(400);
+    ok(asked.hits === 0 && await p.ev(() => lpGet("lookupTitles") === false), "No: stored as off, the waiting lookup is dropped");
+    await p.ev(() => quickAdd("https://article.example/no2")); await p.wait(500);
+    ok(asked.hits === 0 && !(await p.$("#w13cAsk")), "after No: no question, no request");
+    await p.go("settings/quickadd");
+    ok(!(await p.locator('input[data-act-change="w13c"][data-op="look"]').isChecked()), "the Settings switch shows the answer (off)");
+    // an existing user who had turned the lookup off keeps it off and is never asked; the default (unset) is asked
+    await p.ev(() => { lpSet("lookupTitles", false); }); await p.reload(); await ready(p);
+    await p.ev(() => quickAdd("https://article.example/no3")); await p.wait(500);
+    ok(asked.hits === 0 && !(await p.$("#w13cAsk")), "an explicit off from before stays off without a question");
+  }, { pages: (u, r) => { if (!u.startsWith("https://article.example/")) return false; asked.hits++; r.fulfill({ status: 200, headers: { "content-type": "text/html", "access-control-allow-origin": "*" }, body: "<title>X</title>" }); return true; } });
+
   /* W13C-01 N1 */
   const article = { delay: 0, hits: 0 };
   await T("W13C-01", async ({ ok, open }) => {
     const p = await open();
     const task = () => p.ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).sort((a, b) => b.createdAt - a.createdAt)[0]);
     await p.ev(() => quickAdd("https://article.example/post"));
+    // asked once (owner decision): nothing is fetched before the answer
+    await p.waitForSelector("#w13cAsk", { timeout: 3000 });
+    ok(article.hits === 0 && await p.ev(() => lpGet("lookupTitles") === undefined), "first captured address: the one-time question shows and no request is made before it is answered");
+    await p.click('#w13cAsk button[data-v="1"]');
+    ok(await p.ev(() => lpGet("lookupTitles") === true && !document.getElementById("w13cAsk")), "Yes is remembered in the existing setting and the prompt goes away");
     await p.waitForFunction(() => Object.values(S.tasks).some(t => t.title === "Example Article"), null, { timeout: 2000 });
     let t = await task();
     ok(t.title === "Example Article" && t.links.length === 1 && t.links[0].url === "https://article.example/post" && t.links[0].title === "Example Article" && t.links[0].id, "quick add of a bare address: link added, title and link label become the page title within 2 s");
@@ -272,6 +298,8 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     await useDbx(p, dbxAcct({ accessToken: "stale-token" }));
     let r = await p.ev(() => syncNow("dropbox").then(() => "ok", e => e.message || e.code));
     ok(r === "ok" && dbx.refreshes === r0 + 1, "401, then a refresh that works: the sync is fine (" + r + ", " + (dbx.refreshes - r0) + " refresh)");
+    // sync encryption is off: the one-time suggestion (W13C-10) comes after this first sync; "Not now"
+    await p.waitForSelector('#modalWrap:not([hidden]) [data-op="dbxEncOpen"]', { timeout: 3000 }); await p.click('#modalWrap [data-act="close-modal"]');
     dbx.refreshOk = false;
     await useDbx(p, dbxAcct({ accessToken: "stale-token" }));
     await p.go("settings/sync"); await p.ev(() => pxRunSync(true)); await p.wait(300);
@@ -289,6 +317,28 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     const files0 = dbx.files.size; await p.go("settings/sync"); await p.wait(300);
     await p.click('[data-act="gx-signout"][data-v="gxDropbox"]'); await p.wait(200);
     ok(await p.ev(() => { const a = TrellisStorage.meta.get("gxDropbox", {}); return !a.accessToken && !a.refreshToken && a.clientId === "appkey"; }) && dbx.files.size === files0 && files0 > 0, "Sign out clears this device's tokens and leaves the Dropbox files alone");
+  }, { clock: false });
+
+  /* W13C-10 (owner decision 7): Dropbox sync with sync encryption off: a hint in the Dropbox section while it stays off and a
+     one-time suggestion after a sync, both opening the encryption setting; nothing is forced */
+  await T("W13C-10", async ({ ok, open }) => {
+    const p = await open([dbxSrv.base]);
+    dbx.files.clear(); dbx.refreshOk = true; dbx.tokens.add("at1");
+    await useDbx(p, dbxAcct());
+    await p.go("settings/sync"); await p.wait(500);
+    ok(await p.locator("[data-w13c-enc] [data-op=dbxEncOpen]").count() === 1 && /Sync encryption is off/.test(await p.locator("[data-w13c-enc]").innerText()), "the Dropbox section shows the hint with a button while encryption is off");
+    const r = await p.ev(() => syncNow("dropbox").then(() => "ok", e => e.message || e.code));
+    await p.waitForSelector('#modalWrap:not([hidden]) [data-op="dbxEncOpen"]', { timeout: 3000 });
+    ok(r === "ok" && /Encrypt your Dropbox sync/.test(await p.locator("#modalWrap").innerText()), "after a sync: the one-time suggestion");
+    await p.ev(() => go("inbox")); await p.wait(200);
+    await p.click('#modalWrap [data-op="dbxEncOpen"]'); await p.wait(700);
+    ok(await p.ev(() => location.hash === "#settings/sync" && document.getElementById("modalWrap").hidden && !!document.activeElement && !!document.activeElement.closest("#pxEnc")), "its button opens Settings → Sync at the encryption setting (the passphrase field has focus)");
+    ok(await p.ev(() => !SyncEnc.state().on), "nothing was turned on by itself");
+    await p.ev(() => syncNow("dropbox")); await p.wait(400);
+    ok(await p.ev(() => document.getElementById("modalWrap").hidden && !!TrellisStorage.meta.get("dbxEncTip", null)), "the suggestion shows only once (remembered on this device)");
+    await p.ev(() => SyncEnc.enable("dropbox hint passphrase", { remember: true, derive: false }));
+    await p.go("inbox"); await p.go("settings/sync"); await p.wait(400);
+    ok(await p.locator("[data-w13c-enc]").count() === 0, "with sync encryption on the hint is gone");
   }, { clock: false });
 
   /* W13C-09 29: offline transcription with a fake engine behind the real interface */

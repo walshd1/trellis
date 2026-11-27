@@ -124,18 +124,21 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 
 ### App lock (PIN or passphrase)
 
-`app/js/security/applock.js`, `app/lib/applock.js`; formats in app/CONTRACT.md "App lock"; tests LK-01…10, LKU-01…04, W13N-03b.
+`app/js/security/applock.js`, `app/lib/applock.js`; formats in app/CONTRACT.md "App lock"; tests LK-01…13, LKU-01…04, W13N-03b,
+W10I-U01b, server PRE-03.
 
-What it is: a **privacy screen**. While the page is locked nothing of the library is drawn or left in the DOM, the window title is
-neutral, notifications carry no task text, and the app's shortcuts do nothing; it opens locked, locks after the chosen idle time and
-(by default) when the page is hidden.
+What it is: a **privacy screen**, by owner decision (no encryption at rest). While the page is locked nothing of the library is
+drawn or left in the DOM, the window title is neutral, notifications carry no task text, and the app's shortcuts do nothing; it
+opens locked, locks after the chosen idle time and (by default) when the page is hidden. The App lock section in Settings says
+so in one line: the lock hides Trellis on this device but doesn't encrypt data on disk, and sync and backups keep running while
+it is locked.
 
 | It protects against | It does not protect against |
 | --- | --- |
 | Someone picking up an unlocked device or an open tab and reading or changing tasks through the app | Anyone who can read the browser profile or disk: tasks, pages and files stay **unencrypted** in localStorage / IndexedDB, exactly as without a lock |
 | Shoulder-surfing of the window title, the screen or a notification while the app is locked | Developer tools, extensions or other scripts on the same origin: they can read the data or simply delete the lock record from localStorage |
 | Guessing the PIN through the lock screen: three free attempts, then 15 s doubling per attempt up to one hour, and the counter survives a reload | Offline guessing: a 4–6 digit PIN is a tiny search space; the PBKDF2-SHA256 hash (600,000 iterations, 16-byte salt) only slows each guess. A passphrase is much stronger |
-| Notification previews the app controls (in-page notifications, and reminders the native shells schedule) | Notifications the app does not control: push messages sent by a server, or OS reminders scheduled before the lock was set until they are rescheduled |
+| Notification previews: in-page notifications, reminders the native shells schedule, and Web Push from the sync server (private previews, and the service worker's own check of the lock) | OS reminders scheduled before the lock was set until they are rescheduled; a push sent by a sync server that ignores the private-previews preference to a browser whose service worker could not read the lock flag (no IndexedDB in the worker) |
 
 Decisions:
 - **The PIN does not gate decryption.** The existing at-rest encryption protects other things: the sync passphrase (section 5)
@@ -146,7 +149,19 @@ Decisions:
   pointless against the "picked-up device" threat). "Forgot it?" warns, then erases every Trellis store of the origin on this
   device and reloads; synced copies elsewhere remain, so setting up sync again brings the data back. Anyone with the device can do
   this, which is accepted: it destroys the local copy, it does not reveal it.
-- Background sync keeps running while locked (records are written, not drawn), so a locked device stays current.
+- Background sync keeps running while locked (records are written, not drawn), so a locked device stays current; so do
+  scheduled backups.
+- **Push notifications while locked show generic text** (owner decision). Setting, changing or removing the lock re-sends this
+  device's push subscription with a private-previews preference (`prefs.private`) and the generic words in its language; the
+  sync server then builds that device's Web Push from no task data: title "Trellis", body "You have a reminder." (no title,
+  notes or time; `server/src/w10-int.js` `pushReminders`). As a second layer the page stores a lock flag in IndexedDB
+  (`trellis-lockflag`) that the service worker reads on every push and, while it says locked, rewrites any task text to the
+  generic text, in the notification and in its stored data (`app/js/platform/web-push.js`). Residual: the server still holds
+  the library (it builds reminders from it); a device whose subscription could not be re-sent (offline, no server) relies on the
+  service-worker layer until its next start.
+- **Notification actions stay while locked** (owner decision 3). Complete and Snooze remain on a locked device's notifications:
+  they post to the per-reminder action URL without opening the app or showing task text. Anyone holding the locked device can
+  complete or snooze the reminder they see, which the owner accepted for convenience.
 - Review round 19: no app listener sees keys, clipboard events or drops while locked (a window capture guard that runs before
   the keyboard presets' own window listener); a locked tab never opens because its lock record vanished (erased or removed in
   another tab: it reloads, writing nothing back after an erase); Lock now locks every tab; the desktop tray tooltip shows no task
@@ -385,6 +400,20 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 
 - **App lock is not encryption.** A PIN lock hides the app's screens; the local library stays readable to anyone with access to the
   browser profile, and a short PIN can be guessed offline from its hash. See "App lock" in section 4.
+- **Remote images in imported text are held until clicked** (owner decision, round 20). Outlook flagged-mail previews, issue
+  tracker bodies and other text from an external source (a task with `ext`, `importId` or `importBatch`) render with remote
+  images as "Image from <host> (not loaded). Load it" buttons and without remote audio / video, the mechanism shared spaces
+  use (`app/js/security/client-hardening.js` `RTC.hold`, also in the rich-text editor); nothing is requested before the click.
+  Notes the sync server pulls from a one-way task source pass email-in's `inertImages` (`server/src/integrations.js`).
+  Residual: a two-way source's notes are stored as they are (rewriting them would write back to the tracker); the app holds
+  their images.
+- **Refresh tokens in the secure store** (owner decision, round 20). Dropbox and Microsoft tokens were already sealed in the
+  secrets vault on the web (AES-GCM, non-extractable IndexedDB key); in the desktop and mobile apps the refresh tokens now live
+  in the OS keychain / secure storage that holds WebDAV and sync-server secrets, moved there once from the vault (and from any
+  plain device meta, which the first load already moved), with nothing plain left; exports, backups, recovery snapshots and
+  sync snapshots never carried them, and redaction learns refresh tokens from token-request bodies so the debug log can't
+  record them. Residual: in a browser where the vault can't work (no IndexedDB / WebCrypto) tokens stay in memory or, from
+  before, in device meta.
 
 - **Artifact, `file://`, desktop and mobile builds have no CSP header.** The server's CSP only covers the PWA it serves. A CSP
   meta tag for the other builds, SRI for CDN scripts and vendoring KaTeX / Mermaid / fonts are being added by the app
@@ -564,7 +593,12 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 
 ### Wave 13 C: page titles, calendar feeds, Dropbox attachments, offline speech
 - Page titles for captured web addresses (FULL-MINDWTR N1) make a request to the captured site, so it learns the user's IP
-  address (said in the setting's help; the per-device switch off means no request at all). Only http(s); loopback, private,
+  address (said in the setting's help; the per-device switch off means no request at all). **Asked once** (owner decision,
+  round 20): no site is asked before the user answers a one-time inline question ("Look up page titles for links you add?
+  Trellis fetches each page to read its title.", Yes / No) shown the first time a link would be looked up; the answer is the
+  existing setting. Users who had turned it off keep it off without a question. The same consent gates the zero-click link
+  preview cards (`app/js/notes/link-previews.js`, `app/js/notes/app-link-previews.js` `enhanceCards`): no automatic fetch
+  before a yes. Only http(s); loopback, private,
   link-local and .local hosts are refused on the device (`W10A.hostOk`) before any request, and again on the final URL after
   redirects; the sync server's `/v1/link-preview` keeps its SSRF-safe fetch. Direct fetches omit credentials and the
   referrer, stop after 5 s and read at most 512 KB; the HTML is parsed with DOMParser (inert) and only its title is used, as
@@ -573,8 +607,11 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   so a hostile RRULE (no end, a century wide, FREQ=SECONDLY) costs milliseconds. Feed downloads keep their existing paths and
   caps (`icsFetchText`, the server's `/v1/fetch-ics`). Residual: a feed with very many recurring events multiplies the
   per-event bound.
-- Dropbox: PKCE public client (no app secret); tokens stay in device meta (`gxDropbox`), never in snapshots, exports or
-  logs, and Sign out clears them. Attachment paths are built only from ids matching `[A-Za-z0-9_-]{1,128}`. With sync
+- Dropbox: PKCE public client (no app secret); tokens are `gxDropbox` device-meta fields sealed in the secrets vault (in the
+  apps the refresh token is in the OS keychain: "Refresh tokens in the secure store" in section 7), never in snapshots,
+  exports or logs, and Sign out clears them. While Dropbox sync runs without sync encryption the Dropbox section says Dropbox
+  can read the tasks kept there, with a button to the encryption setting, and a one-time suggestion does the same after a
+  sync (owner decision; not forced). Attachment paths are built only from ids matching `[A-Za-z0-9_-]{1,128}`. With sync
   encryption on, attachment bytes are uploaded sealed (`TRB1`, the server blob-store format) and checked against the record's
   SHA-256 when downloaded; downloads are capped at the record's size. Unreferenced files are deleted only when over a day old
   (a new file from another device may not have synced yet). The plain web page's CSP keeps `connect-src *`, which allows the

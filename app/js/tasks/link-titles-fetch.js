@@ -3,7 +3,7 @@
 (() => {
   const W = (() => { try { return window; } catch (e) { return {}; } })();
   const clean = s => String(s || "").replace(/\s+/g, " ").trim().slice(0, 200);
-  const lookOn = () => lpGet("lookupTitles", true) !== false;
+  const lookOn = () => lpGet("lookupTitles", null) === true; // asked once: askLook below
   const artifact = () => !!(W.claude && W.claude.use) || !!W.W5B_SANDBOX;
   const appEnv = () => { try { return !!TrellisPlatform.env().app; } catch (e) { return false; } };
   async function tfetch(url, o, ms = 5000) {
@@ -55,7 +55,29 @@
   async function retryTitles() { const ids = lpGet("w13cRetry", []) || []; lpSet("w13cRetry", null); for (const id of ids) await titleFor(id, true); }
   const lookupLabel = url => lookup(url).then(r => r.title || null);
 
-  const api = { titleFor, retryTitles, lookup, lookupLabel };
+  /* Ask once (owner decision): the first time a link would be looked up (a captured address, a link added in the drawer, a
+     preview card), an inline prompt asks; nothing is fetched until it is answered. Yes / No is stored in lookupTitles (the
+     Settings switch); a yes runs what waited (one per key). Not in the claude.ai page or the sandbox (no lookups there). */
+  const waiting = new Map(); let seq = 0;
+  function askLook(fn, key) {
+    if (artifact() || !W.document || lpGet("lookupTitles", null) != null) return;
+    if (fn) waiting.set(key || "k" + seq++, fn);
+    if (document.getElementById("w13cAsk")) return;
+    const T = LXP("w13c.");
+    const el = document.createElement("div"); el.id = "w13cAsk"; el.className = "w13c-ask"; el.setAttribute("role", "group"); el.setAttribute("aria-labelledby", "w13cAskQ");
+    el.innerHTML = `<span id="w13cAskQ">${esc(T("ask", "Look up page titles for links you add? Trellis fetches each page to read its title."))}</span><button type="button" class="btn sm primary" data-v="1">${esc(T("askYes", "Yes"))}</button><button type="button" class="btn sm" data-v="0">${esc(T("askNo", "No"))}</button>`;
+    el.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      const yes = b.dataset.v === "1"; lpSet("lookupTitles", yes); el.remove();
+      const q = [...waiting.values()]; waiting.clear();
+      if (yes) q.forEach(f => { try { f(); } catch (err) { console.error(err); } });
+      if (W.refreshSettings) W.refreshSettings();
+    });
+    addStyle(`.w13c-ask{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:900;display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:min(560px,calc(100vw - 32px));padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 6px 24px rgba(0,0,0,.18)}.w13c-ask span{flex:1 1 240px}`);
+    document.body.appendChild(el);
+  }
+
+  const api = { titleFor, retryTitles, lookup, lookupLabel, askLook };
   if (W.document) globalThis.W13CM = Object.assign(globalThis.W13CM || {}, api); // the lazy w13c modules merge into W13CM
   try { module.exports = api; } catch (e) { /* browser */ }
 })();

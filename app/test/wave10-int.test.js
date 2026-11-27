@@ -52,6 +52,29 @@ function fakeSW() {
     assert.deepEqual(o.actions, [{ action: "complete", title: "Erledigt" }, { action: "snooze", title: "Später" }]);
     assert.equal(o.data.taskId, "t1");
   });
+  await T("W10I-U01b", "app lock: while the page's lock flag is set the service worker shows generic text, keeps Complete / Snooze, and a private push stays generic", async () => {
+    let flag = { locked: true, text: "Du hast eine Erinnerung." };
+    const f = fakeSW(); assert.equal(W10I.swInstall(f.sw, () => Promise.resolve(flag)), true);
+    const payload = { title: "Secret appointment", body: "Due 08:20 · Room 12", tag: "trellis-t1", taskId: "t1", actionUrl: "https://sync.example/push/action/abc.def", labels: { complete: "Erledigt", snooze: "Später" }, snoozeMin: 10 };
+    await f.fire("push", { data: { json: () => payload } });
+    const n = f.shown[0];
+    assert.equal(n.title, "Trellis"); assert.equal(n.opts.body, "Du hast eine Erinnerung.");
+    assert.doesNotMatch(JSON.stringify(n.opts.data), /Secret|Room 12/, "no task text in the notification's data either");
+    assert.deepEqual(n.opts.actions.map(a => a.action), ["complete", "snooze"]);
+    await f.fire("notificationclick", { action: "complete", notification: { data: n.opts.data, close: () => {} } });
+    assert.equal(f.fetched[0].u, "https://sync.example/push/action/abc.def?a=complete", "Complete still works while locked");
+    // unlocked: the task text again; a private payload from the server (prefs.private) stays generic without the flag
+    flag = { locked: false, text: "x" };
+    await f.fire("push", { data: { json: () => payload } });
+    assert.equal(f.shown[1].title, "Secret appointment");
+    await f.fire("push", { data: { json: () => ({ title: "Trellis", body: "You have a reminder.", private: true, taskId: "t2", actionUrl: "https://sync.example/push/action/x.y" }) } });
+    assert.equal(f.shown[2].title, "Trellis"); assert.equal(f.shown[2].opts.body, "You have a reminder."); assert.equal(f.shown[2].opts.actions.length, 2);
+    // a flag that can't be read (no IndexedDB in the worker) never blocks the notification
+    const g = fakeSW(); W10I.swInstall(g.sw, () => Promise.reject(new Error("no idb")));
+    await g.fire("push", { data: { json: () => payload } });
+    assert.equal(g.shown[0].title, "Secret appointment");
+    assert.equal(await W10I.lockFlag(undefined, {}), null, "lockFlag without IndexedDB → null");
+  });
   await T("W10I-U02", "Complete and Snooze call the secret action URL (POST, no-cors, no credentials); a plain click focuses or opens Trellis", async () => {
     const f = fakeSW(); W10I.swInstall(f.sw);
     const data = { taskId: "t1", actionUrl: "https://sync.example/push/action/abc.def", snoozeMin: 15 };

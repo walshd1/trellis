@@ -50,13 +50,17 @@
     if (!env().supported()) return IT("pushNoSupport", "This browser can't receive push notifications here. Install Trellis as a web app (Add to Home Screen / Install) from an https address and try again.");
     return "";
   }
-  const labels = () => ({ complete: IT("pushComplete", "Complete"), snooze: IT("pushSnooze", "Snooze 10 min"), due: IT("pushDue", "Due"), starts: IT("pushStarts", "Starts"), planned: IT("pushPlanned", "Planned"), reminder: IT("pushReminder", "Reminder"), dueToday: IT("pushDueToday", "Due today"), startsToday: IT("pushStartsToday", "Starts today") });
+  const labels = () => ({ complete: IT("pushComplete", "Complete"), snooze: IT("pushSnooze", "Snooze 10 min"), due: IT("pushDue", "Due"), starts: IT("pushStarts", "Starts"), planned: IT("pushPlanned", "Planned"), reminder: IT("pushReminder", "Reminder"), dueToday: IT("pushDueToday", "Due today"), startsToday: IT("pushStartsToday", "Starts today"), private: L("lock.notif") });
   /** This device's reminder preferences, which the server applies to what it pushes here (server/src/push-reminders.js). */
-  const pushPrefs = () => { const st = S.settings || {}; const d = st.w10dDateRem; return { remindAtStart: st.remindAtStart !== false, remindAtDue: st.remindAtDue !== false, off: !!st.spvRemOff, dateRem: d && typeof d === "object" && /^\d{2}:\d{2}$/.test(d.time || "") ? { time: d.time, start: d.start !== false, due: d.due !== false } : null }; };
+  const pushPrefs = () => { const st = S.settings || {}; const d = st.w10dDateRem; return { remindAtStart: st.remindAtStart !== false, remindAtDue: st.remindAtDue !== false, off: !!st.spvRemOff, dateRem: d && typeof d === "object" && /^\d{2}:\d{2}$/.test(d.time || "") ? { time: d.time, start: d.start !== false, due: d.due !== false } : null, ...(locked() ? { private: true } : {}) }; };
+  // app lock: private previews, and the worker's lock flag
+  const locked = () => { try { return !!localStorage.getItem("trellis-lock-v1"); } catch (e) { return false; } };
+  const lockFlag = () => W10I.lockFlag({ locked: locked(), text: L("lock.notif") });
   /** Re-send this device's subscription when its reminder preferences changed since they were last sent. */
   async function pushPrefsSync() {
     const mine = META().get("w10iPush", null); if (!mine || W.busy.push || pushBlocker()) return;
     const prefs = pushPrefs(); if (JSON.stringify(prefs) === JSON.stringify(mine.prefs || null)) return;
+    await lockFlag();
     try {
       const reg = await env().registration(); const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null; if (!sub) return;
       const json = typeof sub.toJSON === "function" ? sub.toJSON() : sub;
@@ -80,6 +84,7 @@
       let sub = await reg.pushManager.getSubscription();
       if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(v.publicKey) });
       const json = typeof sub.toJSON === "function" ? sub.toJSON() : sub;
+      await lockFlag();
       const name = (navigator.userAgentData && navigator.userAgentData.platform) || (/Android/.test(navigator.userAgent) ? "Android" : /iPhone|iPad/.test(navigator.userAgent) ? "iOS" : /Mac/.test(navigator.userAgent) ? "Mac" : /Windows/.test(navigator.userAgent) ? "Windows" : "Browser");
       const r = await api("POST", "/v1/push/subscriptions", { subscription: json, label: IT("pushDevice", "{name} web app", { name }), labels: labels(), prefs: pushPrefs() });
       META().set("w10iPush", { endpoint: json.endpoint, id: r.id, at: Date.now(), prefs: pushPrefs() });

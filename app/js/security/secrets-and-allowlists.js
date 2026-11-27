@@ -292,7 +292,9 @@
     V.pending.set(name, (V.pending.get(name) || 0) + 1);
     const job = chain.then(async () => {
       try {
-        if (v == null) { const it = readStore(); if (name in it) { delete it[name]; writeStore(it); } return true; }
+        const N = Vault.home && Vault.home(name); // the apps' keychain (platform.js)
+        if (N && !(await (v == null ? N.del(name) : N.set(name, v)).then(() => 1, () => 0))) return false;
+        if (v == null || N) { const it = readStore(); if (name in it) { delete it[name]; writeStore(it); } return true; }
         if (V.mode === "memory") return false;
         const e = await enc(v); const it = readStore(); it[name] = e; writeStore(it); return true;
       } catch (e) { V.mode = "memory"; return false; }
@@ -308,7 +310,7 @@
       if (V.pending.has(name) || (onlyMissing && V.cache.has(name))) continue;
       try { const pt = await dec(items[name]); if (same(name)) V.cache.set(name, pt); V.stats.decrypted++; } catch (e) { V.stats.failed++; }
     }
-    if (!onlyMissing && V.mode !== "memory") { const now = readStore(); for (const name of [...V.cache.keys()]) if (!(name in now) && same(name)) V.cache.delete(name); }
+    if (!onlyMissing && V.mode !== "memory") { const now = readStore(); for (const name of [...V.cache.keys()]) if (!(name in now) && !(Vault.home && Vault.home(name)) && same(name)) V.cache.delete(name); }
   }
   /* plain "trellis-secret:<name>" values (js/platform/platform.js web fallback, before this fix) → vault "pf:<name>" */
   async function migratePlainSecrets() {
@@ -332,6 +334,8 @@
     /** Re-read storage (another tab changed it). */
     async reload() { await Vault.ready; await chain; await decryptAll(false); try { W.dispatchEvent(new CustomEvent("trellis-vault-change")); } catch (e) {} },
     flush: () => chain,
+    home: null,
+    adopt: (name, v) => { if (!V.pending.has(name)) V.cache.set(name, v); },
   };
   Vault.ready = (async () => {
     try { await deviceKey(); V.mode = "encrypted"; } catch (e) { V.mode = "memory"; }

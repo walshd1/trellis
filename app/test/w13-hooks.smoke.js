@@ -48,6 +48,9 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
     site.delay = 500; await add("https://page.example/a"); site.delay = 0;
     let l = (await links())[0];
     ok(l && l.url === "https://page.example/a" && l.title === "https://page.example/a" && l.id, "a bare address is added as a link (with an id) labelled with itself");
+    // the first lookup asks once (owner decision): nothing is fetched before Yes
+    await p.waitForSelector("#w13cAsk", { timeout: 3000 }); ok(site.hits.length === 0, "the one-time question comes first; no request yet");
+    await p.click('#w13cAsk button[data-v="1"]');
     await p.waitForFunction(i => (S.tasks[i].links || [])[0].title === "Example Page", id, { timeout: 2000 });
     ok(await p.ev(i => S.tasks[i].title === "Read later", id), "within 2 s its label is the page title; the task title is untouched");
     await p.waitForFunction(() => /Example Page/.test(document.querySelector("#drawer .link-row").innerText), null, { timeout: 2000 });

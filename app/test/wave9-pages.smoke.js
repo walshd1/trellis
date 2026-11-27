@@ -172,6 +172,9 @@ const FAKE = () => {
     ok(await ev(() => W9P.previewOn()), "a configured sync server turns link previews on");
     await go("page-" + id); await wait(600);
     await ev(() => W9P.enhanceCards()); await wait(400);
+    // the page-lookup consent gates zero-click cards too (asked once: js/tasks/link-titles.js whenLook)
+    ok(await ev(() => !window.__fake.calls.some(c => c.path.startsWith("/v1/link-preview")) && !!document.getElementById("w13cAsk")), "no preview is fetched before the one-time question is answered");
+    await ev(() => document.querySelector('#w13cAsk button[data-v="1"]').click()); await wait(500);
     const r = await ev(() => { const a = document.querySelector(".afe-e-card a.afe-card-a"); return a && { t: a.innerText, img: !!a.querySelector(".w9p-lp-img") || a.classList.contains("w9p-lp"), call: window.__fake.calls.find(c => c.path.startsWith("/v1/link-preview")) }; });
     ok(r && /Growing tomatoes/.test(r.t) && /balcony guide/.test(r.t) && /Green Blog/.test(r.t), "the card shows the page's title, description and site: " + (r && r.t));
     ok(r.call && /url=https%3A%2F%2Fexample.com%2Ftomatoes/.test(r.call.path), "fetched through GET /v1/link-preview on the sync server");

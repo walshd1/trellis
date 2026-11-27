@@ -123,7 +123,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     const endpoint = await checkTarget(s.endpoint, { httpsOnly: true, what: "push service" });
     if (WP.unb64u(s.keys.p256dh).length !== 65 || WP.unb64u(s.keys.auth).length < 16) throw new HttpError(400, "the subscription keys aren't valid");
     const L = body.labels && typeof body.labels === "object" ? body.labels : {};
-    const labels = {}; ["complete", "snooze", "due", "starts", "planned", "reminder", "dueToday", "startsToday"].forEach(k => { if (typeof L[k] === "string" && L[k].trim()) labels[k] = L[k].trim().slice(0, 40); });
+    const labels = {}; ["complete", "snooze", "due", "starts", "planned", "reminder", "dueToday", "startsToday", "private"].forEach(k => { if (typeof L[k] === "string" && L[k].trim()) labels[k] = L[k].trim().slice(0, k === "private" ? 80 : 40); });
     return { endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, label: body.label ? String(body.label).slice(0, 80) : null, labels, prefs: cleanPrefs(body.prefs), base: String(base || config.publicUrl || "").replace(/\/+$/, "") };
   }
   async function pushTo(ns, subs, payload, now) {
@@ -163,12 +163,15 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     let n = 0;
     for (const { t, per } of due) {
       const groups = new Map(); // one payload per (base, labels, reminder) so each device gets its own words and callback address
-      for (const s of c.push.subs) { const r = per.get(s.id); if (!r) continue; const k = s.base + "|" + JSON.stringify(s.labels || {}) + "|" + r.key; if (!groups.has(k)) groups.set(k, { r, subs: [] }); groups.get(k).subs.push(s); }
+      for (const s of c.push.subs) { const r = per.get(s.id); if (!r) continue; const k = s.base + "|" + JSON.stringify(s.labels || {}) + "|" + !!(s.prefs && s.prefs.private) + "|" + r.key; if (!groups.has(k)) groups.set(k, { r, subs: [] }); groups.get(k).subs.push(s); }
       for (const { r, subs } of groups.values()) {
         const s0 = subs[0]; const L = s0.labels || {};
         const word = r.label === "Due" ? L.due || "Due" : r.label === "Starts" ? L.starts || "Starts" : r.label === "Planned" ? L.planned || "Planned" : r.label === "Due today" ? L.dueToday || "Due today" : r.label === "Starts today" ? L.startsToday || "Starts today" : L.reminder || "Reminder";
-        const payload = { title: String(t.title || "Task").slice(0, 200), body: `${word}${r.dateOnly ? "" : " " + r.at.slice(11, 16)}${t.notes ? " · " + String(t.notes).split("\n")[0].slice(0, 120) : ""}`, tag: `trellis-${t.id}`, taskId: t.id, at: r.at,
+        /* a device with an app lock asked for private previews: generic words, no task text; the actions stay (owner decision) */
+        const priv = !!(s0.prefs && s0.prefs.private);
+        const payload = { title: priv ? "Trellis" : String(t.title || "Task").slice(0, 200), body: priv ? L.private || "You have a reminder." : `${word}${r.dateOnly ? "" : " " + r.at.slice(11, 16)}${t.notes ? " · " + String(t.notes).split("\n")[0].slice(0, 120) : ""}`, tag: `trellis-${t.id}`, taskId: t.id, at: r.at,
           actionUrl: s0.base ? `${s0.base}/push/action/${actionToken(ns, t.id, now.getTime())}` : null, labels: { complete: L.complete || "Complete", snooze: L.snooze || "Snooze 10 min" }, snoozeMin: 10 };
+        if (priv) payload.private = true;
         await pushTo(ns, subs, payload, now);
       }
       n++;

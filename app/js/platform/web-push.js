@@ -4,19 +4,29 @@ const W10I = (() => {
   /* ---------------- service worker: pushed reminders ---------------- */
   /**
    * Install push + notificationclick handlers on a service worker global. Payload (JSON, from the sync server):
-   * {title, body, tag, taskId, at, actionUrl, openUrl, labels: {complete, snooze}, snoozeMin}.
+   * {title, body, tag, taskId, at, actionUrl, openUrl, labels: {complete, snooze}, snoozeMin, private}.
    * Complete / Snooze POST to actionUrl (a per-reminder secret URL on the sync server, no other credentials) with
    * mode "no-cors", so it works from any origin; a plain click focuses or opens Trellis on the task.
    */
-  function swInstall(sw) {
+  // the app lock's flag {locked, text} (web-push-settings.js writes it)
+  const lockFlag = (v, g = globalThis) => new Promise(res => {
+    const q = g.indexedDB.open("trellis-lockflag", 1); q.onupgradeneeded = () => q.result.createObjectStore("f"); q.onerror = () => res(null);
+    q.onsuccess = () => { const db = q.result, w = v !== undefined, tx = db.transaction("f", w ? "readwrite" : "readonly"), st = tx.objectStore("f"), r = w ? st.put(v, "lock") : st.get("lock");
+      tx.oncomplete = () => { db.close(); res(w || r.result || null); }; tx.onerror = tx.onabort = () => { db.close(); res(null); }; };
+  }).catch(() => null);
+  function swInstall(sw, flag = () => lockFlag(undefined, sw)) {
     if (!sw || typeof sw.addEventListener !== "function") return false;
     sw.addEventListener("push", e => {
       let d = {};
       try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data && e.data.text ? e.data.text() : "" }; }
       const L = d.labels || {};
       const actions = d.actionUrl ? [{ action: "complete", title: L.complete || "Complete" }, { action: "snooze", title: L.snooze || "Snooze 10 min" }] : [];
-      const opts = { body: String(d.body || ""), tag: String(d.tag || d.taskId || "trellis"), renotify: true, data: d, actions, timestamp: d.at ? Date.parse(d.at) || Date.now() : Date.now(), icon: d.icon || "assets/icons/icon-192.png", badge: d.badge || undefined };
-      e.waitUntil(sw.registration.showNotification(String(d.title || "Trellis"), opts));
+      e.waitUntil(Promise.resolve().then(flag).catch(() => null).then(f => {
+        // locked or private: no task text; the actions stay
+        if (d.private || (f && f.locked)) d = Object.assign({}, d, { title: "Trellis", body: (f && f.locked && f.text) || (d.private && d.body) || L.private || "You have a reminder.", private: true });
+        const opts = { body: String(d.body || ""), tag: String(d.tag || d.taskId || "trellis"), renotify: true, data: d, actions, timestamp: d.at ? Date.parse(d.at) || Date.now() : Date.now(), icon: d.icon || "assets/icons/icon-192.png", badge: d.badge || undefined };
+        return sw.registration.showNotification(String(d.title || "Trellis"), opts);
+      }));
     });
     sw.addEventListener("notificationclick", e => {
       const n = e.notification; const d = (n && n.data) || {};
@@ -35,6 +45,6 @@ const W10I = (() => {
     });
     return true;
   }
-  return { swInstall }; // js/integrations/tracker-sources.js and plugin-packages.js add theirs
+  return { swInstall, lockFlag }; // js/integrations/tracker-sources.js and plugin-packages.js add theirs
 })();
 if (typeof module !== "undefined") module.exports = W10I;

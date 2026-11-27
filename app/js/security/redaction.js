@@ -37,6 +37,7 @@ const Redaction = (function () {
       const h = init && init.headers; const get = k => (!h ? null : typeof h.get === "function" ? h.get(k) : h[k] || h[k.toLowerCase()] || null);
       ["Authorization", "x-api-key", "x-goog-api-key", "api-key", "X-Api-Key"].forEach(k => { const v = get(k); if (v) { addSecret(String(v).replace(/^(Bearer|Basic|Token)\s+/i, "")); } });
       const u = String(url && url.url ? url.url : url || ""); const m = /[?&](?:key|api_key|token|access_token)=([^&#]+)/.exec(u); if (m) addSecret(decodeURIComponent(m[1]));
+      const b = init && init.body; const mb = /(?:^|&)(?:refresh_token|token)=([^&]+)/.exec(typeof b === "string" ? b : b instanceof URLSearchParams ? b.toString() : ""); if (mb) addSecret(decodeURIComponent(mb[1].replace(/\+/g, " "))); // OAuth refresh tokens in a form body
     } catch (e) { /* never break a request */ }
   };
   if (typeof window.fetch === "function" && !window.fetch._w11x) {

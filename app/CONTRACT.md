@@ -1558,8 +1558,14 @@ Moved here by restructure step 4 (start-up weight: the room the step's comment f
   attachment, never on the sync. Test connection: `POST /2/users/get_current_account` on the API host and a download of
   `Trellis Sync/.trellis-ping` on the content host (409 not_found = reachable), shown separately. First run: after the PKCE
   redirect, `syncNow("dropbox")`; on success the sync meta gets `provider: "dropbox", auto: true`; on failure the previous
-  provider stays. Disconnect (Sign out) clears the device's tokens and leaves the Dropbox files. Tokens stay in device meta
-  `gxDropbox`. `GXUI.dbxDeps()` hands the lazy module the fetch / auth / account.
+  provider stays. Disconnect (Sign out) clears the device's tokens and leaves the Dropbox files. Tokens are device meta
+  `gxDropbox` fields kept in the vault (and the refresh token in the apps' keychain: "Refresh tokens in the keychain").
+  `GXUI.dbxDeps()` hands the lazy module the fetch / auth / account.
+- **Sync encryption suggested (owner decision).** While the sync provider is Dropbox and `SyncEnc.state().on` is false,
+  `dbxHTML` shows `[data-w13c-enc]` (`w13c.dbxEncHint` and the button `w13c.dbxEncGo`, `data-op="dbxEncOpen"`); after the first
+  run and after any successful `dbxSync`, once per device (device meta `dbxEncTip` = time shown), a modal with the same text,
+  "Not now" (`w13c.dbxEncLater`) and that button, unless a modal is open or the app is locked. `dbxEncOpen` closes the modal,
+  goes to `settings/sync`, scrolls to `#pxEnc` and focuses its first field. Nothing is turned on by itself.
 
 *From the old contract, "Round 10 follow-up hooks (js/tasks/drawer.js linkAdd / attA / attOpen / ACT "att-open"; core.js calLong; server/src/email-in.js)":*
 
@@ -1835,8 +1841,15 @@ attachment.blobEnc: {v: 1, salt}   // set when the blob was sealed under sync en
 
 - **Page titles (N1).** A task created here (origin local; not imported: no `importBatch` / `importId` / `ext`) whose title is
   exactly one http(s) address gets `links: [{id, title: url, url}]`; with the per-device switch on (`lpGet("lookupTitles")
-  !== false`, Settings → Quick add → Web addresses) the page title replaces the task title and that link's label, only if
-  both still read the address. Title: `og:title`, then `twitter:title`, then `<title>` (W10A.ogFrom), whitespace collapsed,
+  === true`, Settings → Quick add → Web addresses) the page title replaces the task title and that link's label, only if
+  both still read the address. **Asked once** (owner decision): `lookupTitles` unset means not asked yet; the first lookup
+  (a captured address, a bare link added in the drawer, a link-preview card) goes through `W13C.whenLook(fn, key)`, which loads
+  js/tasks/link-titles-fetch.js `askLook` and shows the inline prompt `#w13cAsk` (`w13c.ask`, Yes / No) at the foot of the
+  window; nothing is fetched until it is answered, Yes stores `true` and runs what waited (one per key), No stores `false` and
+  drops it. An explicit `false` from before stays (no question); the Settings switch writes `true` / `false`. No prompt in the
+  claude.ai artifact or the sandbox (no lookups there). The zero-click preview cards (js/notes/link-previews.js and
+  js/notes/app-link-previews.js `enhanceCards`) fetch nothing unless `lookupTitles === true` and ask the same question
+  (keys `w9p-cards`, `w10a-cards`) when a card is on screen. Title: `og:title`, then `twitter:title`, then `<title>` (W10A.ogFrom), whitespace collapsed,
   200 characters. Fetch path: TrellisPlatform.http (apps, W10A.appPreview), else the sync server's
   `GET /v1/link-preview?url=` (404: previews off, fall back), else a direct `fetch` (credentials omitted, no referrer,
   5 s, 512 KB, HTML only, the final URL re-checked); none in the claude.ai artifact or the sandbox. `W10A.hostOk` refuses
@@ -1865,8 +1878,8 @@ loaded on first use). Tests: test/w13-tasks.smoke.js (W13A-xx), test/w13-dates.t
 *From the old contract, "Round 10 follow-up hooks (js/tasks/drawer.js linkAdd / attA / attOpen / ACT "att-open"; core.js calLong; server/src/email-in.js)":*
 
 - **Editor links (N1).** `#d-linkurl` Enter → `linkAdd(t, text)`: `[Title](url)` and `Title | url` store `{id, title, url}` as typed;
-  a bare http(s) address stores `title: url` and, unless `lpGet("lookupTitles") === false` (then no request and no module load),
-  asks `W13C.lookupLabel(url)`; the answer replaces that link's title only while it still equals the address. Other text keeps the
+  a bare http(s) address stores `title: url` and, through `W13C.whenLook` (`lookupTitles` true: at once; unset: after a Yes to
+  the one-time question; `lpGet("lookupTitles") === false`: no request and no module load), asks `W13C.lookupLabel(url)`; the answer replaces that link's title only while it still equals the address. Other text keeps the
   old shape (title = the address without its scheme, 80 characters). New links carry an `id` (lib/crdt-fields.js "id" array).
 
 - Tests: `app/test/w13-hooks.smoke.js` (W13H-01…05), `server/test/w13-mail-charset.test.js` (W13G-00…06). Strings: `w13c.dbxAway`.
@@ -3492,6 +3505,31 @@ Code whose job is to make other code safe: the sanitiser and DOM safety net, sec
 - **One-time secrets** shown to the user (the new API token) go in a read-only `<input>`, not a text node, so the wave-11
   redactor (text inside role=status/alert) leaves them; copy falls back to select + `execCommand("copy")`.
 
+#### Remote images in imported text
+
+Owner decision (round 20 reviews). Text imported from an external source, a task with `ext` (task sources: Outlook flagged mail,
+GitHub / GitLab / Jira and the other trackers, Gmail capture), `importId` or `importBatch`, renders with its remote images
+held until clicked, as in a shared space: `RTC.ext(t)` says so, `RTC.hold(t, fn)` (js/security/client-hardening.js) runs a render
+with `RTC.held` raised, and the `"md:out"` stage then turns every remote `<img>` into the `rtc-img-load` button
+(`rtc.imgHeld`, "Image from <host> (not loaded). Load it") and drops `<video>` / `<audio>` / `<source>`. The drawer's Markdown
+preview renders through it; the rich-text editor (js/tasks/rich-text-editor.js `heldHTML`) shows such an image as
+`<img class="rtc-img-ph" data-act="rtc-img-load" data-src data-alt>` (round-trips to the same Markdown) until clicked. A click
+loads it without a referrer. On the sync server, notes from a one-way task source (no write-back) pass email-in's
+`inertImages` on create and update (server/src/integrations.js): `![` and raw media / embed tags stay text. A two-way source's
+notes are not rewritten (they would be written back); the app holds their images.
+
+#### Refresh tokens in the keychain
+
+Owner decision (round 20 reviews). Device meta `gxDropbox` / `gxMs` credential fields were already sealed in the vault
+(`SECRET_META`, never plain in `trellis-device-v1`). In the desktop and mobile apps (Tauri `secret_*` commands, Capacitor
+`SecureStoragePlugin`) the refresh tokens (`meta:[ws:<id>:]gxDropbox#refreshToken`, `…gxMs#refreshToken`) go to the platform
+secret store that keeps WebDAV and sync-server secrets: js/platform/platform.js sets `TrellisVault.home(name) → {set, del}` for
+those names, the vault's `vset` writes there instead of `trellis-vault-v1` (and removes any copy there), `TrellisVault.adopt`
+reads them back at start (localStorage `trellis-vault-native` lists the names, never values; key `vault:<name>`), and a refresh
+token sealed in the vault before moves once. Plain copies left in device meta move at the first load (`migrateMeta`). None is
+in exports, backups, recovery snapshots, `meta.all()` or sync snapshots; js/security/redaction.js also learns `refresh_token=` /
+`token=` from request form bodies, so the debug log and toasts redact them. Test RTC-04c.
+
 #### App lock
 
 *From the old contract, "App lock (lib/applock.js AppLockCore, js/security/applock.js AppLock; prefix lk, strings lock.*)":*
@@ -3520,6 +3558,16 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
   while locked are "Trellis" / `lock.notif` (js/tasks/reminders.js `sysNotify`, js/platform/platform.js `nativeNotify`); reminders the native
   shells schedule with the OS carry the same generic text while a lock is set (js/platform/platform.js `upcoming`). The desktop tray tooltip and tray menu line
   read "Trellis" only while locked (js/platform/native-shell.js `createTray({locked})`, R19-02).
+- **Web Push while a lock is set** (owner decision): every write of the lock record (set, change, remove, attempts) calls
+  `W10IUI.pushPrefsSync()` (js/platform/web-push-settings.js). While a record exists `pushPrefs()` carries `private: true` (left
+  out otherwise) and `labels()` always carries `private: L("lock.notif")`; when that differs from what this device last sent
+  (`w10iPush.prefs`) the subscription is re-sent (`POST /v1/push/subscriptions`), and the server pushes `title: "Trellis"`,
+  `body: labels.private` (else "You have a reminder."), `private: true` with no task text, keeping `taskId`, `tag` and `actionUrl`
+  (server/src/w10-int.js `pushReminders`, server/src/push-reminders.js `cleanPrefs`). Second layer: the page writes
+  `{locked, text: L("lock.notif")}` to IndexedDB `trellis-lockflag` (store `f`, key `lock`; `W10I.lockFlag(v)`) before it
+  re-sends, and when it subscribes; the service worker reads it on every push (`W10I.swInstall(sw, flag)`) and, while locked or
+  for a `private` payload, shows "Trellis" / that text and keeps no task text in the notification's `data`. Complete and Snooze
+  stay on locked notifications (owner decision: kept). "Forgot it?" deletes `trellis-lockflag` with the other databases.
 - **Lock screen** `#appLock`: `role="dialog"`, `aria-modal`, `aria-labelledby="lkT"`, a labelled password field (`inputmode=numeric`
   for a PIN), a polite status line (`#lkSt`) for wrong attempts and waits, Tab / Shift+Tab kept inside, Escape leaves the erase
   warning; direction and language follow the page (re-labelled when the catalogue arrives).
@@ -3541,11 +3589,13 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
   `storage` event with no key) stops writes and reloads every other tab, unlocked ones included (R19-11, LK-12). "Turn on" never replaces an existing
   record (R19-04).
 - **Settings → General → App lock** (section id `lock`): turn on (PIN or passphrase, entered twice), idle minutes, lock when
-  hidden, Lock now, change (current secret required), remove (current secret required). "Lock now" is also in the Ctrl+K palette
+  hidden, Lock now, change (current secret required), remove (current secret required). Under the intro, in both states,
+  `lock.privacy` (`.lk-privacy`) says the lock hides Trellis on this device but doesn't encrypt data on disk, and that sync
+  and backups keep running while locked. "Lock now" is also in the Ctrl+K palette
   and on Ctrl+Shift+L (Cmd+Shift+L); without a lock it points to Settings.
 - **Biometrics**: a "Use biometrics" button appears only when a Capacitor `NativeBiometric` plugin is present
   (`verifyIdentity`); none ships today and no native code was added.
-- It does not encrypt anything: see docs/SECURITY-MODEL.md "App lock".
+- It does not encrypt anything (a privacy screen; the Settings section says so): see docs/SECURITY-MODEL.md "App lock".
 API: `AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), html(), rec(), locked(), wipe()}`;
 `AppLockCore = {KEY, ITER, MIN_ITER, IDLE_CHOICES, check(kind, s), hashSecret(s, salt?, iter?), verify(rec, s), delayFor(n),
 norm(rec), afterFail(rec, now), afterOk(rec), waitLeft(rec, now)}`. Tests: test/applock.test.js (LKU-xx), test/applock.smoke.js (LK-xx).

@@ -510,7 +510,7 @@
       if (tag === "BR") { s += "\n"; return; }
       if (tag === "INPUT" || tag === "BUTTON" || tag === "SELECT" || tag === "SCRIPT" || tag === "STYLE") return;
       if (n.classList && (n.classList.contains("afe-tw") || n.classList.contains("afe-ui"))) return;
-      if (tag === "IMG") { const id = n.getAttribute("data-att"), src = n.getAttribute("src") || "", alt = imgAlt(n.getAttribute("alt") || "", n.dataset.w || ""); s += id ? `![${alt}](attachment:${id})` : /^https?:\/\//i.test(src) || /^data:image\//i.test(src) ? `![${alt}](${src})` : ""; return; }
+      if (tag === "IMG") { const id = n.getAttribute("data-att"), src = n.getAttribute("src") || n.dataset.src || "", alt = imgAlt(n.getAttribute(n.dataset.src ? "data-alt" : "alt") || "", n.dataset.w || ""); s += id ? `![${alt}](attachment:${id})` : /^https?:\/\//i.test(src) || /^data:image\//i.test(src) ? `![${alt}](${src})` : ""; return; }
       if (tag === "UL" || tag === "OL") { s += "\n" + listMd(n, 0) + "\n"; return; }
       const inner = inlMd(n);
       const wrap = (a, z) => { if (!inner.trim()) return inner; const lead = inner.match(/^\s*/)[0], trail = inner.match(/\s*$/)[0]; return lead + a + inner.trim() + (z == null ? a : z) + trail; };
@@ -1940,7 +1940,7 @@
   /** Take over the drawer's rich editor (#ux-rich, js/tasks/rich-text-editor.js): AFE renders and saves the notes; the fixed toolbar stays. */
   function attachDrawer() {
     const ed = $1("#drawer #ux-rich"); const t = S.tasks[S.openId]; if (!ed || !t || ed.hasAttribute("data-afe")) return;
-    ed.innerHTML = mdToHtml(t.notes || "");
+    ed.innerHTML = window.RTC ? RTC.holdHTML(t, mdToHtml(t.notes || "")) : mdToHtml(t.notes || "");
     ed.dataset.ph = IT("phDrawer", "Add notes… Type / for blocks, # for a heading, - for a list, [] for a to-do");
     const wrap = ed.parentElement;
     const bar = $1(".ux-rt-bar", wrap);

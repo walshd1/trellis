@@ -131,4 +131,26 @@ describe("server-side task sources", () => {
     assert.ok(api.calls.length > n0);
     assert.equal((await h.api("PATCH", "/v1/integrations", { body: { sources: [{ type: "no-such-tracker" }] } })).status, 400); // w10i: jira, w12u: trello are real source types now (test/wave10-sources.test.js, test/w12-sources.test.js)
   });
+
+  test("SRC-05 imported text from a one-way source keeps remote images and embeds inert (email-in inertImages); a two-way source's notes are left as they are", async () => {
+    api.mail.push({ id: "M2", subject: "Newsletter", bodyPreview: "Hi ![pixel](https://track.example/p.gif) <img src=\"https://track.example/q.gif\"> <iframe src=\"https://x.example\"></iframe>", webLink: "https://outlook.example/M2", flag: { flagStatus: "flagged" }, lastModifiedDateTime: "2026-11-16T10:00:00Z" });
+    api.gl.push({ iid: 13, project_id: 55, title: "Screenshot", description: "See ![shot](https://img.example/s.png)", state: "opened", web_url: "https://gitlab.example/g/p/-/issues/13", updated_at: "2026-11-16T10:00:00Z", labels: [], references: { full: "g/p#13" } });
+    api.todo.push({ id: "T2", title: "Two-way", status: "notStarted", importance: "normal", lastModifiedDateTime: "2026-11-16T10:00:00Z", body: { content: "Logo ![l](https://img.example/l.png)", contentType: "text" } });
+    now = new Date(2026, 10, 16, 10, 5);
+    const r = await h.api("PATCH", "/v1/integrations", { body: { sources: [
+      { id: "mail", type: "outlookMail", baseUrl: `${api.base}/graph`, token: "ms" },
+      { id: "gl", type: "gitlab", baseUrl: `${api.base}/gl`, token: "gl-token" },
+      { id: "todo", type: "mstodo", baseUrl: `${api.base}/graph`, token: "ms", writeBack: true },
+    ] } });
+    assert.equal(r.status, 200);
+    await h.api("POST", "/v1/integrations/sources/sync", { body: {} });
+    const list = await tasks();
+    const mail = list.find(t => t.title === "Newsletter");
+    assert.ok(mail && mail.notes.includes("track.example"), "the text is kept");
+    assert.ok(!/!\[|<img|<iframe/i.test(mail.notes), "no markdown image or raw embed tag survives: " + mail.notes);
+    const gl = list.find(t => /Screenshot/.test(t.title));
+    assert.ok(gl && /!\\\[shot\]/.test(gl.notes), "a GitLab image stays text: " + (gl && gl.notes));
+    const two = list.find(t => t.title === "Two-way");
+    assert.ok(two && two.notes.includes("![l](https://img.example/l.png)"), "a two-way source's notes are not rewritten (they would be written back); the app holds its images until clicked");
+  });
 });

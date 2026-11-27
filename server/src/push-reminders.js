@@ -10,16 +10,18 @@
  *   - nothing when the device turned reminders off (settings.spvRemOff) or the task's mode is "skip".
  * Reminder preferences are per device in the app, so each push subscription carries its device's copy
  * (cleanPrefs; the app sends them with the subscription and again whenever they change).
+ * `private` is set while the device has an app lock (app/js/security/applock.js): its pushes then carry generic text only
+ * (w10-int.js pushReminders), while Complete / Snooze keep working.
  */
 const { reminderTimes } = require("./integrations");
 
 const TIME_RE = /^\d{2}:\d{2}$/, DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const timed = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v);
 
-/** The device preferences a subscription may carry: {remindAtStart, remindAtDue, off, dateRem: {time, start, due} | null}. */
+/** The device preferences a subscription may carry: {remindAtStart, remindAtDue, off, dateRem: {time, start, due} | null, private}. */
 function cleanPrefs(p) {
   if (!p || typeof p !== "object") return null;
-  const out = { remindAtStart: p.remindAtStart !== false, remindAtDue: p.remindAtDue !== false, off: p.off === true, dateRem: null };
+  const out = { remindAtStart: p.remindAtStart !== false, remindAtDue: p.remindAtDue !== false, off: p.off === true, dateRem: null, private: p.private === true };
   const d = p.dateRem;
   if (d && typeof d === "object" && TIME_RE.test(d.time || "")) out.dateRem = { time: d.time, start: d.start !== false, due: d.due !== false };
   return out;

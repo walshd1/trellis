@@ -7,7 +7,8 @@
  *  - the lock screen (#appLock): a modal dialog with a label, a live status line, focus kept inside, RTL by inheritance;
  *  - while locked: the content containers are emptied (and kept empty: a MutationObserver), document.title is "Trellis",
  *    scheduled redraws are held (holdRender) and notifications carry no task text (js/tasks/reminders.js sysNotify,
- *    js/platform/platform.js). Sync keeps running underneath;
+ *    js/platform/platform.js; Web Push: setting or removing the lock re-sends the push subscription with private previews and
+ *    updates the service worker's lock flag, js/platform/web-push-settings.js). Sync and backups keep running underneath;
  *  - idle lock (no pointer, key, wheel or touch input for the chosen minutes), lock when the page is hidden;
  *  - wrong attempts: lib/applock.js back-off, the counter stored with the lock record so a reload does not reset it;
  *  - forgotten PIN: after a warning, everything Trellis keeps on this device is erased (localStorage, sessionStorage,
@@ -25,7 +26,10 @@ const AppLock = (() => {
   const test = { wiped: 0 };
   let locked = false, release = null, obs = null, titleObs = null, parked = [], last = Date.now(), busy = false, mode = "enter", relabel = null;
   const read = () => { try { return C.norm(JSON.parse(localStorage.getItem(C.KEY) || "null")); } catch (e) { return null; } };
-  const write = r => { try { if (r) localStorage.setItem(C.KEY, JSON.stringify(r)); else localStorage.removeItem(C.KEY); } catch (e) { /* storage blocked */ } };
+  const write = r => {
+    try { if (r) localStorage.setItem(C.KEY, JSON.stringify(r)); else localStorage.removeItem(C.KEY); } catch (e) { /* storage blocked */ }
+    try { W10IUI.pushPrefsSync(); } catch (e) { /* no Web Push here */ } // private push previews and the service worker's lock flag follow the lock
+  };
   const CONTAINERS = ["#side", "#viewHead", "#viewBody", "#drawer", "#modalWrap", "#toasts", "#alerts", "#bulkbar", "#tabbar", "#topTitle"];
   /* "Trellis", or "Trellis — <workspace>" (js/projects/workspace-isolation.js fixTitle adds the workspace from its own title observer): accepting
      it keeps the two observers from undoing each other forever. */
@@ -147,7 +151,7 @@ const AppLock = (() => {
   /* ---------------------------------------------------------------- forgotten PIN: erase this device */
   async function wipe() {
     test.wiped++;
-    const names = new Set(["trellis-web", "trellis-vault", "trellis-w7d-files", "trellis-afa", "trellis-dochist", "trellis-autobackup-v1", "w5b-obs"]);
+    const names = new Set(["trellis-web", "trellis-vault", "trellis-w7d-files", "trellis-afa", "trellis-dochist", "trellis-autobackup-v1", "w5b-obs", "trellis-lockflag"]);
     try { (await indexedDB.databases()).forEach(d => d && d.name && names.add(d.name)); } catch (e) { /* older browsers: the known names */ }
     neuter();
     try { localStorage.clear(); } catch (e) { /* */ }
@@ -183,10 +187,10 @@ const AppLock = (() => {
   function setHTML() {
     const r = read(); const note = msg ? `<p class="lk-note ${msgErr ? "lk-err" : ""}" role="status">${esc(msg)}</p>` : "";
     const pw = (n, label, ac) => `<label>${esc(label)}<input class="ctl" type="password" name="${n}" autocomplete="${ac}" required></label>`;
-    if (!r) return `<p class="muted">${esc(T("intro"))}</p>${note}<form data-form="lk-on" autocomplete="off"><div class="fl-field" role="radiogroup" aria-label="${esc(T("title"))}"><label class="switch"><input type="radio" name="k" value="pin" checked><span>${esc(T("kindPin"))}</span></label><label class="switch"><input type="radio" name="k" value="pass"><span>${esc(T("kindPass"))}</span></label></div>
+    if (!r) return `<p class="muted">${esc(T("intro"))}</p><p class="muted lk-privacy">${esc(T("privacy"))}</p>${note}<form data-form="lk-on" autocomplete="off"><div class="fl-field" role="radiogroup" aria-label="${esc(T("title"))}"><label class="switch"><input type="radio" name="k" value="pin" checked><span>${esc(T("kindPin"))}</span></label><label class="switch"><input type="radio" name="k" value="pass"><span>${esc(T("kindPass"))}</span></label></div>
       <div class="fl-grid">${pw("a", T("new"), "new-password")}${pw("b", T("repeat"), "new-password")}</div><div class="fl-inline"><button type="submit" class="btn primary">${esc(T("turnOn"))}</button></div></form>`;
     const opt = m => `<option value="${m}" ${r.idle === m ? "selected" : ""}>${esc(m ? T("min", { count: m }) : L("ix.lit.never"))}</option>`;
-    return `<p class="muted">${esc(T("intro"))}</p><p>${esc(T("on"))}</p>${note}
+    return `<p class="muted">${esc(T("intro"))}</p><p class="muted lk-privacy">${esc(T("privacy"))}</p><p>${esc(T("on"))}</p>${note}
       <div class="fl-grid"><label>${esc(T("idle"))}<select class="ctl" data-act-change="lk-idle">${C.IDLE_CHOICES.map(opt).join("")}</select></label></div>
       <label class="switch"><input type="checkbox" data-act-change="lk-hide" ${r.hide ? "checked" : ""}><span>${esc(T("hide"))}</span></label>
       <div class="fl-inline"><button type="button" class="btn" data-act="lk-now">${esc(T("now"))} <span class="muted">Ctrl+Shift+L</span></button></div>

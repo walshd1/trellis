@@ -13,6 +13,7 @@ const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { sendMail } = require("./smtp");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const { inertImages } = require("./email-in");
 const T = require("./trellis");
 const { HttpError } = T;
 let GX = null;
@@ -269,10 +270,12 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
             if (local) applied++;
             if (op.type === "create") {
               const f = Object.assign({}, op.fields); const done = f.status === "done"; delete f.status;
+              if (!pushOn && typeof f.notes === "string") f.notes = inertImages(f.notes); // imported text: remote images and embeds stay text (email-in.js)
               const nt = T.createTask(s, Object.assign(f, { projectId: findProject(), status: "next" }), n, { explicitStatus: true, by: def.system });
               nt.ext = op.ext; if (done) T.completeTask(s, nt.id, n); res.created++;
             } else if (op.type === "update" && t) {
-              if (Object.keys(op.patch).length) { T.patchTask(s, t.id, op.patch, n); res.updated++; }
+              const patch = !pushOn && typeof op.patch.notes === "string" ? Object.assign({}, op.patch, { notes: inertImages(op.patch.notes) }) : op.patch; // a two-way source would write the change back
+              if (Object.keys(patch).length) { T.patchTask(s, t.id, patch, n); res.updated++; }
               t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 });
             } else if (op.type === "complete" && t) { T.completeTask(s, t.id, n); t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 }); res.completed++; }
             else if (op.type === "reopen" && t) { T.patchTask(s, t.id, { status: "next" }, n); t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 }); res.reopened++; }

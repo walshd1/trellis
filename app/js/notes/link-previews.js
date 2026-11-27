@@ -45,6 +45,7 @@
   }
   function enhanceCards(root) {
     if (!known()) return 0; let n = 0;
+    if (lpGet("lookupTitles", null) !== true) { if (document.querySelector(".afe-card-a")) W13C.whenLook(() => enhanceCards(), "w9p-cards"); return 0; }
     $all(".afe-e-card a.afe-card-a:not([data-w9p-lp])", root || document).forEach(a => {
       const url = a.getAttribute("href") || ""; if (!/^https?:\/\//i.test(url)) return;
       a.dataset.w9pLp = "1"; n++;

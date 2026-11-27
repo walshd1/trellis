@@ -47,5 +47,6 @@ test("PRM-04 keys are stable and distinct per moment", () => {
 
 test("PRM-05 cleanPrefs keeps only known fields", () => {
   assert.equal(cleanPrefs(null), null);
-  assert.deepEqual(cleanPrefs({ remindAtDue: false, junk: 1, dateRem: { time: "07:00", due: false, x: 2 } }), { remindAtStart: true, remindAtDue: false, off: false, dateRem: { time: "07:00", start: true, due: false } });
+  assert.deepEqual(cleanPrefs({ remindAtDue: false, junk: 1, dateRem: { time: "07:00", due: false, x: 2 } }), { remindAtStart: true, remindAtDue: false, off: false, dateRem: { time: "07:00", start: true, due: false }, private: false });
+  assert.equal(cleanPrefs({ private: true }).private, true); assert.equal(cleanPrefs({ private: "yes" }).private, false);
 });

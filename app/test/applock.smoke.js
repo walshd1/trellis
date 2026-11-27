@@ -246,6 +246,30 @@ H.run(async () => {
     await p.reload(); await ready(p); await wait(500);
     ok(await ev(t => !Object.values(S.tasks).some(x => x.title === t), SECRET), "and storage stays erased after both tabs");
   });
+  /* LK-13 (owner decisions 1–2): the section says the lock is a privacy screen (no encryption at rest; sync and backups keep
+     running); setting the lock re-sends this device's push subscription with private previews and sets the service worker's
+     lock flag; removing it undoes both. */
+  await T("LK-13", async ({ p, ev, ok, wait, go }) => {
+    await ev(() => {
+      window.__push = [];
+      const sub = { endpoint: "https://push.example/dev1", toJSON() { return { endpoint: this.endpoint, keys: { p256dh: "p", auth: "a" } }; } };
+      W10IUI.env = { supported: () => true, permission: () => "granted", requestPermission: () => Promise.resolve("granted"), registration: () => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(sub) } }) };
+      W10IUI.test.server = { base: "https://srv.example", token: "tok" };
+      W10IUI.fetch = (url, init) => { window.__push.push({ url, body: init.body ? JSON.parse(init.body) : null }); return Promise.resolve({ ok: true, status: 201, json: () => Promise.resolve({ id: "s1", subscriptions: [] }) }); };
+      TrellisStorage.meta.set("w10iPush", { endpoint: sub.endpoint, id: "s1", at: Date.now(), prefs: W10IUI.pushPrefs() });
+    });
+    await go("settings/general"); await wait(600);
+    ok(/doesn't encrypt/.test(await ev(() => document.querySelector("#lkSet .lk-privacy").innerText)) && /Sync and backups keep running/.test(await ev(() => document.querySelector("#lkSet").innerText)), "the App lock section says it hides the app but doesn't encrypt data on disk, and that sync and backups keep running");
+    await p.fill('#lkSet input[name="a"]', "2468"); await p.fill('#lkSet input[name="b"]', "2468"); await p.click('#lkSet form[data-form="lk-on"] button[type="submit"]'); await wait(1800);
+    const on = await ev(async () => ({ calls: window.__push.slice(), flag: await W10I.lockFlag(), privacy: !!document.querySelector("#lkSet .lk-privacy") }));
+    const last = on.calls.filter(c => /\/v1\/push\/subscriptions$/.test(c.url)).at(-1);
+    ok(last && last.body.prefs.private === true && last.body.labels.private === "You have a reminder." && last.body.subscription.endpoint === "https://push.example/dev1", "setting the lock re-sends the subscription with private previews and the generic words: " + JSON.stringify(last && last.body.prefs));
+    ok(on.flag && on.flag.locked === true && on.flag.text === "You have a reminder." && on.privacy, "the service worker's lock flag is set (IndexedDB), and the line shows while the lock is on");
+    await p.fill('#lkSet form[data-form="lk-off"] input[name="c"]', "2468"); await p.click('#lkSet form[data-form="lk-off"] button[type="submit"]'); await wait(1800);
+    const off = await ev(async () => ({ calls: window.__push.slice(), flag: await W10I.lockFlag() }));
+    const last2 = off.calls.filter(c => /\/v1\/push\/subscriptions$/.test(c.url)).at(-1);
+    ok(off.calls.length > on.calls.length && !("private" in last2.body.prefs) && off.flag && off.flag.locked === false, "removing the lock re-sends it without private previews and clears the flag");
+  });
   /* LK-10 (R19-04): a "Turn on" form still on screen after a lock was set elsewhere (another tab) must not replace that lock
      without its secret. */
   await T("LK-10", async ({ p, ev, ok, wait, go }) => {

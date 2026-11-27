@@ -61,7 +61,7 @@
       const tag = n.tagName;
       if (tag === "BR") { s += "\n"; return; }
       if (tag === "INPUT") return;
-      if (tag === "IMG") { const id = n.getAttribute("data-att"), src = n.getAttribute("src") || "", alt = (n.getAttribute("alt") || "").replace(/[[\]\n]/g, ""); s += id ? `![${alt}](attachment:${id})` : /^https:\/\//i.test(src) ? `![${alt}](${src})` : ""; return; }
+      if (tag === "IMG") { const id = n.getAttribute("data-att"), src = n.getAttribute("src") || n.getAttribute("data-src") || "", alt = (n.getAttribute(n.hasAttribute("data-src") ? "data-alt" : "alt") || "").replace(/[[\]\n]/g, ""); s += id ? `![${alt}](attachment:${id})` : /^https:\/\//i.test(src) ? `![${alt}](${src})` : ""; return; }
       const inner = inlMd(n);
       const wrap = mk => { if (!inner.trim()) return inner; const lead = inner.match(/^\s*/)[0], trail = inner.match(/\s*$/)[0]; return lead + mk + inner.trim() + mk + trail; };
       if (tag === "STRONG" || tag === "B") s += wrap("**");
@@ -137,7 +137,7 @@
     const wrap = document.createElement("div"); wrap.className = "ux-rt";
     wrap.innerHTML = `<div class="ux-rt-bar" role="toolbar" aria-label="${esc(UT("rtBar", "Formatting"))}">${RT_BTNS.map(([v, l, n]) => `<button type="button" class="ux-rt-b" data-act="ux-rt" data-v="${v}" title="${esc(UT("rt." + v, n))}" aria-label="${esc(UT("rt." + v, n))}">${esc(l)}</button>`).join("")}</div>
       <form class="ux-rt-link hstack" data-form="ux-rt-link" ${S.ui.uxLink ? "" : "hidden"}><input class="ctl" name="url" placeholder="https://…" aria-label="${esc(UT("linkUrl", "Link address"))}"><button class="btn sm primary">${esc(UT("linkAdd", "Add link"))}</button></form>
-      <div class="ux-rich md-notes" id="ux-rich" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${esc(UT("richAria", "Notes (rich text)"))}" data-ph="${esc(UT("richPh", "Add notes… Type # for a heading, - for a list, [ ] for a checklist."))}" spellcheck="true">${editorHTML(t.notes || "")}</div>`;
+      <div class="ux-rich md-notes" id="ux-rich" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${esc(UT("richAria", "Notes (rich text)"))}" data-ph="${esc(UT("richPh", "Add notes… Type # for a heading, - for a list, [ ] for a checklist."))}" spellcheck="true">${window.RTC ? RTC.holdHTML(t, editorHTML(t.notes || "")) : editorHTML(t.notes || "")}</div>`;
     host.replaceWith(wrap);
   }
   function saveRich(ed) {
