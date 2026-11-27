@@ -78,6 +78,12 @@ function EXPECT(role, M, s) {
     if (sub[0] === "comments" && sub.length === 1) return M === "POST" ? r >= R.commenter : READ(M) && r >= R.viewer; // S4; S8: the sealed comment log
     if (sub[0] === "roster" && sub.length === 1) return (READ(M) || M === "POST") && r >= R.viewer; // S8: the roster's signed rules decide a POST
     if (sub[0] === "keys" && sub.length === 2 && sub[1] === "mine") return READ(M) && r >= R.viewer; // S8
+    // round "collab" (src/space-collab.js): viewers read the chat, commenters and up post to it and send notices; every
+    // member reads its own inbox and registers its own push subscription
+    if (sub[0] === "chat" && sub.length === 1) return M === "POST" ? r >= R.commenter : READ(M) && r >= R.viewer;
+    if (sub[0] === "notify" && sub.length === 1) return M === "POST" && r >= R.commenter;
+    if (sub[0] === "inbox" && sub.length === 1) return READ(M) && r >= R.viewer;
+    if (sub[0] === "push" && sub.length === 1) return (READ(M) || M === "POST" || M === "DELETE") && r >= R.viewer;
     return false;
   }
   return false;

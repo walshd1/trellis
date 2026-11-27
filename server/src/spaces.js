@@ -37,6 +37,7 @@ const { createContentCheck } = require("./space-content"); // step S4: what an e
 /** Route families that read or write a space's library in plain form: refused in an end-to-end encrypted space (R13-07). */
 const E2E_PLAIN = new Set(["tasks", "projects", "areas", "sections", "search", "pages"]);
 const { createSpaceE2E } = require("./space-e2e"); // step S8: end-to-end encrypted spaces (signed roster, key wraps, sealed comments)
+const { createSpaceCollab } = require("./space-collab"); // round "collab": the space's chat, members' notices (mentions), push to members
 let PeerProto = null; try { PeerProto = require("../vendor/peer-proto.js"); } catch { PeerProto = null; } // (R17-01: a HAVE's signature; node scripts/vendor.js ../app)
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a space id: 128 random bits, base64url
@@ -112,6 +113,10 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
 
   // step S8 (src/space-e2e.js): the signed roster, wrapped keys and sealed comments of end-to-end encrypted spaces
   const E2E = createSpaceE2E({ store, now, update: (ns, fn) => update(ns, fn), lookup: (sp, mid) => lookup(sp, mid), record: (...a) => record(...a), revokeMemberTokens: (ns, m) => revokeMemberTokens(ns, m), service, getLive: () => live, forbidden });
+
+  // round "collab" (src/space-collab.js): chat, notices and push; the gate allowed the route, these check the rest
+  let pushSender = null;
+  const COL = createSpaceCollab({ store, config, now, lookup: (sp, mid) => lookup(sp, mid), recheck: auth => guard(auth, auth.ns), getLive: () => live, getPush: () => pushSender, logger });
 
   /* ---------- the index of spaces by creator ---------- */
   async function readIndex() {
@@ -566,6 +571,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const sp = await load(auth.ns); if (!sp) throw notFound();
     const sub = seg.slice(2);
     const e2e = E2E.route(req, res, { sub, M, auth, sp, readJson, send, q: query }); if (e2e) return e2e; // step S8
+    const col = COL.route(req, res, { sub, M, auth, sp, readJson, send, q: query }); if (col) return col; // chat, notices, push
     if (!sub.length && (M === "GET" || M === "HEAD")) return send(res, 200, view(sp, auth), { "Cache-Control": "no-store" });
     if (!sub.length && M === "DELETE") return destroy(res, auth, send);
     if (!sub.length && M === "PATCH") return patch(req, res, auth, readJson, send);
@@ -586,6 +592,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
 
   /** src/app.js hands in the live channel (src/live.js) when it is on. */
   const setLive = l => { live = l || null; };
+  /** src/app.js hands in the Web Push sender (src/w10-int.js: cleanSub, sendRaw, keys) for pushes to members. */
+  const setPush = p => { pushSender = p || null; };
 
   /** Whether a shared space the server token `callerNs` created holds the live (not deleted) record `id` of coll (tasks |
       projects | pages) in its plain copy: that token's publish of it is refused (src/publish.js checkPersonal). Best-effort
@@ -630,7 +638,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (m && !m.removedAt && h.rv > (Number(m.rv) || 0) && PeerProto && typeof m.signPub === "string" && await PeerProto.verifyHave(h, m.signPub, crypto.webcrypto))
       await update(auth.ns, async s2 => { const x = s2.members[auth.memberId]; if (x && !x.removedAt && h.rv > (Number(x.rv) || 0)) x.rv = h.rv; return { ok: true }; });
   }
-  return { enabled: true, setLive, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
+  return { enabled: true, setLive, setPush, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
 }
 
 module.exports = { createSpaces, spaceNs, ID_RE, MID_RE, NODE_RE };

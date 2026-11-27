@@ -143,6 +143,14 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     });
     return res;
   }
+  /** One push to one subscription with the server's VAPID keys, nothing stored (src/space-collab.js: pushes to space
+      members, whose subscriptions live with the space): {ok, status, gone?, error?}. */
+  async function sendRaw(s, payload) {
+    if (!fetchImpl) return { ok: false, status: 0, error: "push unavailable" };
+    const pushFetch = (url, init) => fetchImpl(url, Object.assign({}, init, { redirect: "manual", httpsOnly: true }));
+    try { await checkTarget(s.endpoint, { httpsOnly: true, what: "push service" }); return await WP.sendPush(s, payload, { vapid: keys(), fetchImpl: pushFetch, now: clock().getTime(), ttl: 6 * 3600, topic: payload.tag ? sha256(String(payload.tag)).slice(0, 32) : null }); }
+    catch (e) { return Object.assign(failure(e), { gone: false }); }
+  }
   /** Reminders that came due in the last two hours and weren't pushed yet, computed per device from its reminder
       preferences (explicit reminders, "Due now"/"Starts now", date-only reminders; server/src/push-reminders.js).
       One notification per task per tick, carrying the latest due moment; all due keys are marked sent. */
@@ -599,7 +607,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { route, publicRoute, tick, start, stop, load, flush, idle, keys, actionToken, pushAction, diffEvents, sign, slackText, EVENTS };
+  return { route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, actionToken, pushAction, diffEvents, sign, slackText, EVENTS };
 }
 
 module.exports = { createW10Int, EVENTS };

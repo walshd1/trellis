@@ -334,6 +334,14 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     const tm = coalesce.get(ns); if (tm) { clearTimeout(tm); coalesce.delete(ns); }
     return n;
   }
+  /** Round "collab" (src/space-collab.js): a new chat operation (every member reads the chat again: only its sequence
+      number travels, also in an end-to-end space), and a new notice for one member (to that member's streams only). */
+  const broadcast = (ns, event, data) => fan(ns, event, data, null, false);
+  function toMember(ns, memberId, event, data) {
+    const set = streams.get(ns); if (!set) return 0; let n = 0;
+    for (const s of [...set]) if (s.member === memberId && write(s, event, data, false)) n++;
+    return n;
+  }
   /** The roster changed (role, approval, transfer): members read it again. */
   const memberEvent = (ns, memberId, event) => fan(ns, "member", { member: memberId, event, at: now() }, null, false);
   /** src/w10-data.js: the space's stored data changed (after its content-hash check). */
@@ -345,7 +353,7 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
   const requestMember = () => { const c = requestContext.getStore(); return c && typeof c.member === "string" ? c.member : null; };
 
   if (logger && logger.debug) logger.debug("live channel on", { maxSubs, rate });
-  return { route, closeMember, closeSpace, memberEvent, watcher, closeAll, stats, requestMember, normalize, depthOf };
+  return { route, closeMember, closeSpace, memberEvent, broadcast, toMember, watcher, closeAll, stats, requestMember, normalize, depthOf };
 }
 
 module.exports = { createLive, normalize, depthOf, MAX_BODY };

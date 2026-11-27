@@ -65,6 +65,13 @@ const POLICY = [
   ["GET HEAD", "spaces/:id/comments", "viewer"],
   ["GET HEAD POST", "spaces/:id/roster", "viewer"],
   ["GET HEAD", "spaces/:id/keys/mine", "viewer"],
+  // round "collab" (src/space-collab.js): the chat (viewers read; commenters and up post, edit and delete their own), notices
+  // (mentions: commenters and up send; each member reads only its own inbox) and the member's own push subscription
+  ["GET HEAD", "spaces/:id/chat", "viewer"],
+  ["POST", "spaces/:id/chat", "commenter"],
+  ["POST", "spaces/:id/notify", "commenter"],
+  ["GET HEAD", "spaces/:id/inbox", "viewer"],
+  ["GET HEAD POST DELETE", "spaces/:id/push", "viewer"],
   ["*", "spaces", deny("listing and creating spaces needs a server token")],
   ["*", "spaces/**", deny("no such space route")],
   // ---- public routes: the bearer token is not read, so a member token adds nothing ----

@@ -158,6 +158,9 @@ function loadConfig(env = process.env) {
     // step S7: live co-editing ("op" and "sync" messages) has its own per-member budget, so typing (one op batch per 50 ms
     // at most) and the 50 ms cursor updates of the same person fit side by side; a burst of twice that
     liveOpRate: int(env.TRELLIS_SYNC_LIVE_OP_RATE, 30),
+    // round "collab" (src/space-collab.js): chat operations and notices (each recipient counts) per member token per minute
+    chatRate: int(env.TRELLIS_SYNC_CHAT_RATE, 30),
+    notifyRate: int(env.TRELLIS_SYNC_NOTIFY_RATE, 60),
     // step P6: the signalling relay of direct sync (src/signal.js, /v1/signal; memory only): off unless TRELLIS_SYNC_SIGNAL=1;
     // TRELLIS_SYNC_SIGNAL_ONLY=1 turns it on and every other route off; posts per minute per token
     signal: bool(env.TRELLIS_SYNC_SIGNAL) || bool(env.TRELLIS_SYNC_SIGNAL_ONLY),

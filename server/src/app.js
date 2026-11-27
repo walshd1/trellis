@@ -96,6 +96,7 @@ function createApp(config, opts = {}) {
   // the live channel of shared spaces (src/live.js): with spaces on unless TRELLIS_SYNC_LIVE=0; memory only, one process
   const live = spaces && config.live ? createLive({ spaces, config, clock, logger }) : null;
   if (live) { spaces.setLive(live); w10d.watch(live.watcher); }
+  if (spaces) spaces.setPush(w10i); // pushes to members (mentions; src/space-collab.js)
   const signal = config.signal ? createSignal({ config, clock }) : null;
   const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
   const requests = createLimiter(config.rateWindowMs, config.rateMax);
