@@ -329,7 +329,7 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     ok(await p.locator("[data-w13c-enc] [data-op=dbxEncOpen]").count() === 1 && /Sync encryption is off/.test(await p.locator("[data-w13c-enc]").innerText()), "the Dropbox section shows the hint with a button while encryption is off");
     const r = await p.ev(() => syncNow("dropbox").then(() => "ok", e => e.message || e.code));
     await p.waitForSelector('#modalWrap:not([hidden]) [data-op="dbxEncOpen"]', { timeout: 3000 });
-    ok(r === "ok" && /Encrypt your Dropbox sync/.test(await p.locator("#modalWrap").innerText()), "after a sync: the one-time suggestion");
+    ok(r === "ok" && /Turn on sync encryption/.test(await p.locator("#modalWrap").innerText()) && /Dropbox can read/.test(await p.locator("#modalWrap").innerText()), "after a sync: the one-time suggestion (" + r + ")");
     await p.ev(() => go("inbox")); await p.wait(200);
     await p.click('#modalWrap [data-op="dbxEncOpen"]'); await p.wait(700);
     ok(await p.ev(() => location.hash === "#settings/sync" && document.getElementById("modalWrap").hidden && !!document.activeElement && !!document.activeElement.closest("#pxEnc")), "its button opens Settings → Sync at the encryption setting (the passphrase field has focus)");

@@ -274,6 +274,9 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
     ok(await ev(() => typeof TrellisPlatform !== "undefined" && TrellisPlatform.env().app), "desktop build (platform layer present)");
     const id = await ev(() => AFP.create({ title: "Links", body: '[Example](https://news.example.com/story "card")\n\n[Local](http://192.168.1.10/admin "card")' }).id);
     await go("page-" + id); await wait(800);
+    // zero-click cards wait for the one-time page-lookup question (owner decision): nothing fetched before Yes
+    ok(await ev(() => !!document.getElementById("w13cAsk") && window.__http.length === 0), "the one-time question first; no request before the answer");
+    await p.click('#w13cAsk button[data-v="1"]'); await wait(800);
     const card = await ev(async () => { const a = document.querySelector('.afe-e-card a[href="https://news.example.com/story"]'); const v = await W10A.appPreview("https://news.example.com/story"); return a && { text: a.innerText, lp: a.classList.contains("w9p-lp"), img: v && v.image }; });
     ok(card && card.lp && /A real headline/.test(card.text) && /What happened today/.test(card.text) && /Example News/.test(card.text) && card.img === "https://news.example.com/pic.jpg", "card shows title, description, site name and picture (relative og:image resolved): " + JSON.stringify(card));
     ok(await ev(() => window.__http.length === 1 && window.__http[0] === "https://news.example.com/story"), "fetched through the platform HTTP layer; the private address was refused");

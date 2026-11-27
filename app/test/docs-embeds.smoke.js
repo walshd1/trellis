@@ -79,6 +79,9 @@ H.run(async () => {
   /* DXE-05: link cards: without a server a plain card; with the sync server its title comes from the server's preview. */
   await T("DXE-05", async ({ p, ev, ok, wait, h }) => {
     const pid = await newPage(p, "Links", `[Server page](${h.base}/index.html "card")`); await wait(1500);
+    // the card's fetch waits for the one-time page-lookup question (owner decision); Yes
+    ok(await ev(() => !!document.getElementById("w13cAsk") && !/Trellis/.test((document.querySelector("#viewBody .afe-card-a") || {}).textContent || "")), "before the answer: the question, and no fetched title");
+    await p.click('#w13cAsk button[data-v="1"]'); await wait(1500);
     const c = await ev(() => { const a = document.querySelector("#viewBody .afe-e-card a, #viewBody .afe-card-a"); return a && a.textContent; });
     ok(/Trellis/.test(c || ""), "the card shows the title the sync server fetched: " + c);
   }, { server: true, clock: false, serverEnv: { TRELLIS_SYNC_ICS_FETCH_ALLOW_HOSTS: "127.0.0.1" } });
