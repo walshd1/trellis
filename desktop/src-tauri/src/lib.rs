@@ -1606,6 +1606,13 @@ pub fn run() {
                 }
             }
         })
+        // red team P2P-09: every page load of the main window (a reload, a workspace switch) starts direct sync on the
+        // local network from nothing, so no earlier page can leave the port bound or the instance announced
+        .on_page_load(|webview, payload| {
+            if webview.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Started {
+                p2p_lan::reset_on_page_load();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             set_reminders,
             notify,

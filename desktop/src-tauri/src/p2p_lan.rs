@@ -6,26 +6,35 @@
 //! web app (lib/peer-proto.js, js/spaces/peer-sync.js, js/spaces/p2p-lan.js), exactly as over WebRTC. Being found on the
 //! network proves nothing: a session still needs keys pinned in the signed roster (or the pairing secret).
 //!
-//! * Discovery: mDNS service `_trellis-p2p._tcp` (the `mdns-sd` crate, MIT OR Apache-2.0). The instance and host names
-//!   are `trellis-<6 random base32>` chosen per start by the web app (no computer or device name: red team CRY-02); the
-//!   only TXT entries are `v=1` and `t=<tag>`, an opaque value the web app derives from the group secret, the day, the
-//!   instance and its device id, so only devices of the same group can tell who is who.
+//! * Discovery: mDNS service `_trellis-p2p._tcp` (the `mdns-sd` crate, MIT OR Apache-2.0, 0.21.7 or later: 0.13 indexed
+//!   past the end of a truncated HINFO record, so one ~25-byte packet panicked its thread: red team P2P-08). The instance
+//!   and host names are `trellis-<6 random base32>` chosen per start by the web app (no computer or device name: red team
+//!   CRY-02); the only TXT entries are `v=1`, `t=<tag>` (an opaque value the web app derives from the current group key,
+//!   the day, the instance and its device id, so only devices of the same group can tell who is who) and, while a pairing
+//!   code is shown, `p=<pairing tag>` (derived from the code's secret, so only the device holding the code finds it). The
+//!   daemon runs in its own thread; the release profile unwinds (Cargo.toml), so a panic there ends that thread, not the
+//!   app, and discovery reports itself down. Its record cache is bounded by restarting the browse every 10 minutes and
+//!   whenever more than 300 events arrive in a minute (stop_browse drops the type's cached records).
 //! * Listener: TCP on a random port, bound only between `p2p_lan_start` and `p2p_lan_stop` (the accept thread drops
 //!   the socket when stopped). Only connections from private or link-local addresses are taken (red team P2P-03: a
-//!   computer with a public address would otherwise be reachable from the internet). At most 8 inbound connections at
-//!   once, 2 per remote address, 30 accepted a minute; an inbound connection that sends nothing within 10 s is closed.
+//!   computer with a public address would otherwise be reachable from the internet). At most 8 live inbound connections
+//!   at once, 2 per remote address, 30 accepted a minute (closed ones free their slot: P2P-10); an inbound connection that
+//!   sends nothing within 10 s is closed. The accept thread blocks; stop wakes it with a loopback connection. Every page
+//!   load of the main window stops everything (lib.rs on_page_load: P2P-09), so a reload never leaves it listening.
 //!   mDNS runs on IPv4 interfaces only (P2P-04: IPv6 announcements could carry addresses derived from the hardware
 //!   address, and no IPv6 link-local address can be dialled here anyway).
 //! * Connecting: `p2p_connect(handle)` takes only a handle that discovery returned; there is no host or port parameter
 //!   (red team SUP-04 / NAT-01: the bridge is no SSRF primitive). A resolved address must be a private or link-local
-//!   LAN address (IPv4 10/8, 172.16/12, 192.168/16, 169.254/16; IPv6 fc00::/7) and the port at least 1024.
+//!   LAN address (IPv4 10/8, 172.16/12, 192.168/16, 169.254/16; IPv6 fc00::/7) and the port at least 1024. A handle keeps
+//!   the address it was first seen at; a later announcement of the same name only adds candidates (at most 4), tried
+//!   after it, and an address that fails moves to the back (P2P-11: a forged announcement cannot move a known device).
 //! * Caps and backpressure: 256 KB per send, 1 MB queued to send per connection (`busy` past it: the caller retries),
 //!   1 MB received but not yet read per connection (the reader stops reading, so TCP slows the peer down), 256 KB per
 //!   read, 16 connections, 64 discovered services (when full, the one heard from longest ago makes room: P2P-05, so a
 //!   burst of fake announcements cannot freeze discovery for good). A peer that does not read for 20 s is disconnected.
 //!
 //! Commands (the Capacitor plugin `TrellisP2P` of step P7b must answer the same shapes, see the plan's "P7b status"):
-//!   p2p_lan_start {inst, tag} → {port}      p2p_lan_stop → null          p2p_discover → {peers: [{handle, inst, tag}]}
+//!   p2p_lan_start {inst, tag, ptag?} → {port}   p2p_lan_stop → null   p2p_discover → {peers: [{handle, inst, tag, ptag}], mdns}
 //!   p2p_connect {handle} → {conn}           p2p_accept → {conns: [id]}   p2p_send {conn, data: base64} → {queued}
 //!   p2p_recv {conn} → {data: base64, closed}                             p2p_close {conn} → null
 //! Event `p2p-lan` (no payload): something changed (a connection, data, a discovered service); the web app also polls.
@@ -220,8 +229,8 @@ struct Peer {
     fullname: String,
     inst: String,
     tag: String,
-    addrs: Vec<IpAddr>,
-    port: u16,
+    ptag: String,
+    cands: Vec<SocketAddr>, // first seen first (P2P-11)
     seen: Instant,
 }
 
@@ -230,6 +239,7 @@ pub struct PeerOut {
     pub handle: String,
     pub inst: String,
     pub tag: String,
+    pub ptag: String,
 }
 
 #[derive(Default)]
@@ -239,6 +249,8 @@ struct State {
     port: u16,
     inst: String,
     tag: String,
+    ptag: String,
+    mdns_down: bool,
     peers: HashMap<String, Peer>, // by handle
     conns: HashMap<String, Arc<Conn>>,
     incoming: VecDeque<String>,
@@ -282,27 +294,29 @@ impl Lan {
         }
     }
 
-    /// Bind the listener (once; a second call only changes the instance and tag) → the port.
-    pub fn start(&self, inst: &str, tag: &str) -> Result<u16, String> {
-        if !inst_ok(inst) || !tag_ok(tag) {
+    /// Bind the listener (once; a second call only changes the instance and tags) → the port. `ptag`: "" or a tag.
+    pub fn start(&self, inst: &str, tag: &str, ptag: &str) -> Result<u16, String> {
+        if !inst_ok(inst) || !tag_ok(tag) || !(ptag.is_empty() || tag_ok(ptag)) {
             return Err("bad instance or tag".into());
         }
         let mut s = self.st.lock().unwrap();
         if s.on {
             s.inst = inst.into();
             s.tag = tag.into();
+            s.ptag = ptag.into();
             return Ok(s.port);
         }
         let host = if self.allow_loopback { Ipv4Addr::LOCALHOST } else { Ipv4Addr::UNSPECIFIED };
         let listener = TcpListener::bind((host, 0)).map_err(|e| e.to_string())?;
-        listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         s.gen += 1;
         let gen = s.gen;
         s.on = true;
+        s.mdns_down = false;
         s.port = port;
         s.inst = inst.into();
         s.tag = tag.into();
+        s.ptag = ptag.into();
         drop(s);
         let me = self.clone();
         std::thread::spawn(move || me.accept_loop(listener, gen));
@@ -311,35 +325,51 @@ impl Lan {
 
     /// Close the listener and every connection, forget discovered services.
     pub fn stop(&self) {
-        let conns: Vec<Arc<Conn>> = {
+        let (conns, port, was_on): (Vec<Arc<Conn>>, u16, bool) = {
             let mut s = self.st.lock().unwrap();
+            let was_on = s.on;
+            let port = s.port;
             s.on = false;
             s.gen += 1;
             s.port = 0;
             s.peers.clear();
             s.incoming.clear();
-            s.conns.drain().map(|(_, c)| c).collect()
+            (s.conns.drain().map(|(_, c)| c).collect(), port, was_on)
         };
         for c in conns {
             c.close();
+        }
+        if was_on && port != 0 {
+            // wake the blocking accept so it sees the stop and drops the listener (the port closes)
+            let _ = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(300));
         }
         self.kick();
     }
 
     fn accept_loop(&self, listener: TcpListener, gen: u64) {
         loop {
+            let r = listener.accept(); // blocking: stop() wakes it
             {
                 let s = self.st.lock().unwrap();
                 if !s.on || s.gen != gen {
                     break; // the listener is dropped here: the port closes
                 }
             }
-            match listener.accept() {
+            match r {
                 Ok((stream, addr)) => self.admit(stream, addr),
                 Err(ref e) if e.kind() == ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(20)),
-                Err(_) => std::thread::sleep(Duration::from_millis(100)),
+                Err(_) => std::thread::sleep(Duration::from_millis(50)),
             }
         }
+    }
+    /// P2P-10: closed connections with nothing left to read leave the table, and only live ones count against the caps.
+    fn prune(s: &mut State) {
+        let dead: Vec<String> = s.conns.iter().filter(|(_, c)| { let b = c.buf.lock().unwrap(); b.closed && b.inq.is_empty() }).map(|(k, _)| k.clone()).collect();
+        for k in &dead {
+            s.conns.remove(k);
+        }
+        let conns = &s.conns;
+        s.incoming.retain(|k| conns.get(k).map_or(false, |c| !c.is_closed()));
     }
 
     /// An inbound connection, unless a cap says no (then it is closed at once).
@@ -355,13 +385,15 @@ impl Lan {
             while s.accepts.front().map_or(false, |t| now.duration_since(*t) > Duration::from_secs(60)) {
                 s.accepts.pop_front();
             }
+            Self::prune(&mut s);
             let inbound = s.conns.values().filter(|c| c.inbound && !c.is_closed()).count();
             let from_ip = s.conns.values().filter(|c| c.inbound && c.ip == ip && !c.is_closed()).count();
+            let live = s.conns.values().filter(|c| !c.is_closed()).count();
             if !s.on
                 || s.accepts.len() >= self.limits.accepts_per_min
                 || inbound >= self.limits.max_inbound
                 || from_ip >= self.limits.per_ip_inbound
-                || s.conns.len() >= self.limits.max_conns
+                || live >= self.limits.max_conns
                 || s.incoming.len() >= self.limits.max_inbound
             {
                 let _ = stream.shutdown(Shutdown::Both);
@@ -470,26 +502,38 @@ impl Lan {
     }
 
     /// A service mDNS resolved (the glue calls this) → its handle, or None when it is refused (own instance, bad
-    /// names, no usable address, a full table).
-    pub fn add_discovered(&self, fullname: &str, tag: &str, addrs: &[IpAddr], port: u16) -> Option<String> {
+    /// names, no usable address, a full table). A known name keeps its first-seen address (P2P-11): new addresses only
+    /// add candidates, tried after it.
+    pub fn add_discovered(&self, fullname: &str, tag: &str, ptag: &str, addrs: &[IpAddr], port: u16) -> Option<String> {
         let inst = inst_of(fullname)?;
-        if !tag_ok(tag) || port < 1024 {
+        if !tag_ok(tag) || !(ptag.is_empty() || tag_ok(ptag)) || port < 1024 {
             return None;
         }
         let mut list: Vec<IpAddr> = addrs.iter().copied().filter(|a| lan_addr_ok(a, self.allow_loopback)).collect();
         list.sort();
         list.dedup();
-        list.truncate(4);
         if list.is_empty() {
             return None;
         }
+        let new: Vec<SocketAddr> = list.into_iter().map(|ip| SocketAddr::new(ip, port)).collect();
         let mut s = self.st.lock().unwrap();
         if !s.on || inst == s.inst {
             return None;
         }
         let existing = s.peers.iter().find(|(_, p)| p.fullname == fullname).map(|(h, _)| h.clone());
         let handle = match existing {
-            Some(h) => h,
+            Some(h) => {
+                let p = s.peers.get_mut(&h).unwrap();
+                for c in new {
+                    if p.cands.len() < 4 && !p.cands.contains(&c) {
+                        p.cands.push(c);
+                    }
+                }
+                p.tag = tag.into();
+                p.ptag = ptag.into();
+                p.seen = Instant::now();
+                h
+            }
             None => {
                 if s.peers.len() >= self.limits.max_discovered {
                     // P2P-05: the service heard from longest ago makes room
@@ -498,10 +542,13 @@ impl Lan {
                         s.peers.remove(&h);
                     }
                 }
-                new_id()
+                let h = new_id();
+                let mut cands = new;
+                cands.truncate(4);
+                s.peers.insert(h.clone(), Peer { fullname: fullname.into(), inst, tag: tag.into(), ptag: ptag.into(), cands, seen: Instant::now() });
+                h
             }
         };
-        s.peers.insert(handle.clone(), Peer { fullname: fullname.into(), inst, tag: tag.into(), addrs: list, port, seen: Instant::now() });
         drop(s);
         self.kick();
         Some(handle)
@@ -517,7 +564,7 @@ impl Lan {
         if !s.on {
             return vec![];
         }
-        let mut v: Vec<PeerOut> = s.peers.iter().map(|(h, p)| PeerOut { handle: h.clone(), inst: p.inst.clone(), tag: p.tag.clone() }).collect();
+        let mut v: Vec<PeerOut> = s.peers.iter().map(|(h, p)| PeerOut { handle: h.clone(), inst: p.inst.clone(), tag: p.tag.clone(), ptag: p.ptag.clone() }).collect();
         v.sort_by(|a, b| a.inst.cmp(&b.inst));
         v
     }
@@ -538,27 +585,38 @@ impl Lan {
             s.peers.get(handle).cloned().ok_or("unknown handle")?
         };
         let mut last = String::from("no address");
-        for ip in &peer.addrs {
-            if !lan_addr_ok(ip, self.allow_loopback) {
+        for sa in &peer.cands {
+            if !lan_addr_ok(&sa.ip(), self.allow_loopback) || sa.port() < 1024 {
                 continue;
             }
-            match TcpStream::connect_timeout(&SocketAddr::new(*ip, peer.port), self.limits.connect_timeout) {
+            match TcpStream::connect_timeout(sa, self.limits.connect_timeout) {
                 Ok(stream) => {
-                    let c = self.spawn_conn(stream, *ip, false).ok_or("socket setup failed")?;
+                    let c = self.spawn_conn(stream, sa.ip(), false).ok_or("socket setup failed")?;
                     let id = new_id();
                     let mut s = self.st.lock().unwrap();
                     if !s.on {
                         c.close();
                         return Err("local network sync is off".into());
                     }
-                    if s.conns.len() >= self.limits.max_conns {
+                    Self::prune(&mut s);
+                    if s.conns.values().filter(|c| !c.is_closed()).count() >= self.limits.max_conns {
                         c.close(); // (another connect finished first)
                         return Err("too many connections".into());
                     }
                     s.conns.insert(id.clone(), c);
                     return Ok(id);
                 }
-                Err(e) => last = e.to_string(),
+                Err(e) => {
+                    last = e.to_string();
+                    // an address that fails moves to the back of the handle's candidates (P2P-11)
+                    let mut s = self.st.lock().unwrap();
+                    if let Some(p) = s.peers.get_mut(handle) {
+                        if let Some(i) = p.cands.iter().position(|c| c == sa) {
+                            let c = p.cands.remove(i);
+                            p.cands.push(c);
+                        }
+                    }
+                }
             }
         }
         Err(last)
@@ -622,13 +680,22 @@ impl Lan {
     pub fn conn_count(&self) -> usize {
         self.st.lock().unwrap().conns.len()
     }
-    pub fn announce(&self) -> Option<(String, String, u16)> {
+    pub fn announce(&self) -> Option<(String, String, String, u16)> {
         let s = self.st.lock().unwrap();
         if s.on {
-            Some((s.inst.clone(), s.tag.clone(), s.port))
+            Some((s.inst.clone(), s.tag.clone(), s.ptag.clone(), s.port))
         } else {
             None
         }
+    }
+    /// Whether the mDNS thread is running (false once it ended while on: a panic there or a closed daemon).
+    pub fn mdns_ok(&self) -> bool {
+        let s = self.st.lock().unwrap();
+        s.on && !s.mdns_down
+    }
+    fn set_mdns_down(&self) {
+        self.st.lock().unwrap().mdns_down = true;
+        self.kick();
     }
 }
 
@@ -639,33 +706,82 @@ struct Mdns {
     fullname: String,
 }
 
+const BROWSE_RESTART: Duration = Duration::from_secs(600);
+const BROWSE_EVENTS_PER_MIN: usize = 300;
+
 impl Mdns {
     fn start(lan: &Lan) -> Result<Mdns, String> {
-        let (inst, tag, port) = lan.announce().ok_or("off")?;
         let daemon = mdns_sd::ServiceDaemon::new().map_err(|e| e.to_string())?;
+        match Self::setup(lan, &daemon) {
+            Ok(fullname) => Ok(Mdns { daemon, fullname }),
+            Err(e) => {
+                let _ = daemon.shutdown(); // (review: never leave a daemon running after a failed start)
+                Err(e)
+            }
+        }
+    }
+    fn setup(lan: &Lan, daemon: &mdns_sd::ServiceDaemon) -> Result<String, String> {
+        let (inst, tag, ptag, port) = lan.announce().ok_or("off")?;
         let _ = daemon.disable_interface(mdns_sd::IfKind::IPv6); // P2P-04
-        let fullname = Self::register(&daemon, &inst, &tag, port)?;
+        let fullname = Self::register(daemon, &inst, &tag, &ptag, port)?;
         let rx = daemon.browse(SERVICE).map_err(|e| e.to_string())?;
-        let lan2 = lan.clone();
-        std::thread::spawn(move || {
-            while let Ok(ev) = rx.recv() {
-                match ev {
-                    mdns_sd::ServiceEvent::ServiceResolved(info) => {
-                        let tag = info.get_property_val_str("t").unwrap_or("").to_string();
-                        let addrs: Vec<IpAddr> = info.get_addresses().iter().copied().collect();
-                        lan2.add_discovered(info.get_fullname(), &tag, &addrs, info.get_port());
+        let (lan2, d2) = (lan.clone(), daemon.clone());
+        std::thread::spawn(move || Self::browse_loop(lan2, d2, rx));
+        Ok(fullname)
+    }
+    /// Feeds resolved services to the core; restarts the browse now and then so the crate's cache stays bounded.
+    fn browse_loop(lan: Lan, daemon: mdns_sd::ServiceDaemon, mut rx: mdns_sd::Receiver<mdns_sd::ServiceEvent>) {
+        let mut since = Instant::now();
+        let mut window = (Instant::now(), 0usize);
+        loop {
+            if !lan.is_on() {
+                return;
+            }
+            match rx.recv_timeout(Duration::from_secs(5)) {
+                Ok(ev) => {
+                    if window.0.elapsed() > Duration::from_secs(60) {
+                        window = (Instant::now(), 0);
                     }
-                    mdns_sd::ServiceEvent::ServiceRemoved(_, fullname) => lan2.remove_discovered(&fullname),
-                    _ => {}
+                    window.1 += 1;
+                    match ev {
+                        mdns_sd::ServiceEvent::ServiceResolved(info) => {
+                            let tag = info.get_property_val_str("t").unwrap_or("").to_string();
+                            let ptag = info.get_property_val_str("p").unwrap_or("").to_string();
+                            let addrs: Vec<IpAddr> = info.get_addresses().iter().map(|a| a.to_ip_addr()).collect();
+                            lan.add_discovered(info.get_fullname(), &tag, &ptag, &addrs, info.get_port());
+                        }
+                        mdns_sd::ServiceEvent::ServiceRemoved(_, fullname) => lan.remove_discovered(&fullname),
+                        _ => {}
+                    }
+                }
+                Err(mdns_sd::RecvTimeoutError::Timeout) => {}
+                Err(_) => {
+                    // the daemon's thread is gone (a panic there unwinds that thread only): discovery is down
+                    lan.set_mdns_down();
+                    return;
                 }
             }
-        });
-        Ok(Mdns { daemon, fullname })
+            if since.elapsed() > BROWSE_RESTART || window.1 > BROWSE_EVENTS_PER_MIN {
+                let _ = daemon.stop_browse(SERVICE); // drops the type's cached records
+                match daemon.browse(SERVICE) {
+                    Ok(r) => rx = r,
+                    Err(_) => {
+                        lan.set_mdns_down();
+                        return;
+                    }
+                }
+                since = Instant::now();
+                window = (Instant::now(), 0);
+            }
+        }
     }
-    fn register(daemon: &mdns_sd::ServiceDaemon, inst: &str, tag: &str, port: u16) -> Result<String, String> {
+    fn register(daemon: &mdns_sd::ServiceDaemon, inst: &str, tag: &str, ptag: &str, port: u16) -> Result<String, String> {
         let name = format!("trellis-{}", inst);
         let host = format!("{}.local.", name);
-        let props = [("v", "1"), ("t", tag)];
+        let mut props = vec![("v", "1"), ("t", tag)];
+        if !ptag.is_empty() {
+            props.push(("p", ptag));
+        }
         let info = mdns_sd::ServiceInfo::new(SERVICE, &name, &host, "", port, &props[..]).map_err(|e| e.to_string())?.enable_addr_auto();
         let fullname = info.get_fullname().to_string();
         daemon.register(info).map_err(|e| e.to_string())?;
@@ -673,9 +789,9 @@ impl Mdns {
     }
     /// A new instance or tag (the web app's tag changes every day): announce again under it.
     fn reannounce(&mut self, lan: &Lan) -> Result<(), String> {
-        let (inst, tag, port) = lan.announce().ok_or("off")?;
+        let (inst, tag, ptag, port) = lan.announce().ok_or("off")?;
         let _ = self.daemon.unregister(&self.fullname);
-        self.fullname = Self::register(&self.daemon, &inst, &tag, port)?;
+        self.fullname = Self::register(&self.daemon, &inst, &tag, &ptag, port)?;
         Ok(())
     }
     fn stop(self) {
@@ -689,9 +805,25 @@ struct Service {
     mdns: Mutex<Option<Mdns>>,
 }
 
+impl Service {
+    /// Everything off: mDNS unregistered and shut down, listener closed, connections closed.
+    fn reset(&self) {
+        if let Some(md) = self.mdns.lock().unwrap().take() {
+            md.stop();
+        }
+        self.lan.stop();
+    }
+}
+
 fn service() -> &'static Service {
     static S: OnceLock<Service> = OnceLock::new();
     S.get_or_init(|| Service { lan: Lan::new(Limits::default(), false), mdns: Mutex::new(None) })
+}
+
+/// P2P-09: every page load of the main window starts from nothing (lib.rs on_page_load), so a reload, a workspace
+/// switch or the app lock never leaves the port bound or the instance announced.
+pub fn reset_on_page_load() {
+    service().reset();
 }
 
 /* ---------------------------------------------------------------- commands */
@@ -703,6 +835,7 @@ pub struct Started {
 #[derive(Serialize)]
 pub struct Discovered {
     peers: Vec<PeerOut>,
+    mdns: bool,
 }
 #[derive(Serialize)]
 pub struct Connected {
@@ -723,11 +856,11 @@ pub struct Received {
 }
 
 #[tauri::command]
-pub fn p2p_lan_start(app: tauri::AppHandle, inst: String, tag: String) -> Result<Started, String> {
+pub fn p2p_lan_start(app: tauri::AppHandle, inst: String, tag: String, ptag: Option<String>) -> Result<Started, String> {
     use tauri::Emitter;
     let sv = service();
     let was_on = sv.lan.is_on();
-    let port = sv.lan.start(&inst, &tag)?;
+    let port = sv.lan.start(&inst, &tag, ptag.as_deref().unwrap_or(""))?;
     sv.lan.set_notify(Arc::new(move || {
         let _ = app.emit("p2p-lan", ());
     }));
@@ -748,16 +881,13 @@ pub fn p2p_lan_start(app: tauri::AppHandle, inst: String, tag: String) -> Result
 
 #[tauri::command]
 pub fn p2p_lan_stop() {
-    let sv = service();
-    if let Some(md) = sv.mdns.lock().unwrap().take() {
-        md.stop();
-    }
-    sv.lan.stop();
+    service().reset();
 }
 
 #[tauri::command]
 pub fn p2p_discover() -> Discovered {
-    Discovered { peers: service().lan.discover() }
+    let sv = service();
+    Discovered { peers: sv.lan.discover(), mdns: sv.lan.mdns_ok() }
 }
 
 #[tauri::command(async)]
@@ -823,6 +953,10 @@ mod tests {
 
     #[test]
     fn names_tags_and_ids() {
+        let l = lan();
+        assert!(l.start("abc234", "00112233aabb", "nothex").is_err(), "a pairing tag is hex too");
+        assert!(l.start("abc234", "00112233aabb", "ddeeff001122").is_ok());
+        l.stop();
         assert!(inst_ok("abc234") && !inst_ok("ABC234") && !inst_ok("abc23") && !inst_ok("abc2341") && !inst_ok("abc18x"));
         assert!(tag_ok("0123456789abcdef0123") && !tag_ok("0123456") && !tag_ok("0123456789ABCDEF") && !tag_ok(&"a".repeat(65)));
         assert_eq!(inst_of(&full("abc234")), Some("abc234".into()));
@@ -855,12 +989,12 @@ mod tests {
     #[test]
     fn start_refuses_bad_names_and_listener_closes_when_off() {
         let l = lan();
-        assert!(l.start("BAD", "00112233aabb").is_err());
-        assert!(l.start("abc234", "zz").is_err());
+        assert!(l.start("BAD", "00112233aabb", "").is_err());
+        assert!(l.start("abc234", "zz", "").is_err());
         assert!(!l.is_on());
-        let port = l.start("abc234", "00112233aabb").unwrap();
+        let port = l.start("abc234", "00112233aabb", "").unwrap();
         assert!(port >= 1024);
-        assert_eq!(l.start("abc235", "00112233aabc").unwrap(), port, "a second start keeps the listener, changes the names");
+        assert_eq!(l.start("abc235", "00112233aabc", "").unwrap(), port, "a second start keeps the listener, changes the names");
         assert!(TcpStream::connect(("127.0.0.1", port)).is_ok(), "listening while on");
         l.stop();
         assert!(!l.is_on() && l.port().is_none());
@@ -871,25 +1005,25 @@ mod tests {
     #[test]
     fn connect_only_by_discovered_handle() {
         let (a, b) = (lan(), lan());
-        a.start("aaaaaa", "00112233aabb").unwrap();
-        let pb = b.start("bbbbbb", "44556677ccdd").unwrap();
+        a.start("aaaaaa", "00112233aabb", "").unwrap();
+        let pb = b.start("bbbbbb", "44556677ccdd", "").unwrap();
         // nothing discovered: no handle works, whatever the caller makes up (there is no host or port parameter at all)
         assert_eq!(a.connect("0123456789abcdef").unwrap_err(), "unknown handle");
         assert_eq!(a.connect("127.0.0.1:1234").unwrap_err(), "unknown handle");
         assert_eq!(a.connect("").unwrap_err(), "unknown handle");
         // discovery refuses its own instance, bad names and tags, low ports and addresses outside the LAN
-        assert!(a.add_discovered(&full("aaaaaa"), "00112233aabb", &LO, pb).is_none(), "own instance");
-        assert!(a.add_discovered(&full("BBBBBB"), "44556677ccdd", &LO, pb).is_none());
-        assert!(a.add_discovered(&full("bbbbbb"), "nothex!", &LO, pb).is_none());
-        assert!(a.add_discovered(&full("bbbbbb"), "44556677ccdd", &LO, 80).is_none(), "privileged port");
+        assert!(a.add_discovered(&full("aaaaaa"), "00112233aabb", "", &LO, pb).is_none(), "own instance");
+        assert!(a.add_discovered(&full("BBBBBB"), "44556677ccdd", "", &LO, pb).is_none());
+        assert!(a.add_discovered(&full("bbbbbb"), "nothex!", "", &LO, pb).is_none());
+        assert!(a.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, 80).is_none(), "privileged port");
         let strict = Lan::new(Limits::default(), false);
-        strict.start("cccccc", "00112233aabb").unwrap();
-        assert!(strict.add_discovered(&full("bbbbbb"), "44556677ccdd", &LO, pb).is_none(), "loopback is no LAN address");
-        assert!(strict.add_discovered(&full("bbbbbb"), "44556677ccdd", &["8.8.8.8".parse().unwrap()], pb).is_none(), "nor a public one");
+        strict.start("cccccc", "00112233aabb", "").unwrap();
+        assert!(strict.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, pb).is_none(), "loopback is no LAN address");
+        assert!(strict.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &["8.8.8.8".parse().unwrap()], pb).is_none(), "nor a public one");
         strict.stop();
-        let h = a.add_discovered(&full("bbbbbb"), "44556677ccdd", &LO, pb).unwrap();
-        assert_eq!(a.add_discovered(&full("bbbbbb"), "44556677ccee", &LO, pb).unwrap(), h, "the same service keeps its handle");
-        assert_eq!(a.discover(), vec![PeerOut { handle: h.clone(), inst: "bbbbbb".into(), tag: "44556677ccee".into() }]);
+        let h = a.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, pb).unwrap();
+        assert_eq!(a.add_discovered(&full("bbbbbb"), "44556677ccee", "", &LO, pb).unwrap(), h, "the same service keeps its handle");
+        assert_eq!(a.discover(), vec![PeerOut { handle: h.clone(), inst: "bbbbbb".into(), tag: "44556677ccee".into(), ptag: "".into() }]);
         let ca = a.connect(&h).unwrap();
         assert!(wait(|| !b.accept().is_empty() || b.conn_count() > 0, 2000));
         a.close(&ca);
@@ -904,9 +1038,9 @@ mod tests {
     #[test]
     fn bytes_flow_both_ways_opaque() {
         let (a, b) = (lan(), lan());
-        a.start("aaaaaa", "00112233aabb").unwrap();
-        let pb = b.start("bbbbbb", "44556677ccdd").unwrap();
-        let h = a.add_discovered(&full("bbbbbb"), "44556677ccdd", &LO, pb).unwrap();
+        a.start("aaaaaa", "00112233aabb", "").unwrap();
+        let pb = b.start("bbbbbb", "44556677ccdd", "").unwrap();
+        let h = a.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, pb).unwrap();
         let ca = a.connect(&h).unwrap();
         let mut inc = vec![];
         assert!(wait(|| { inc.extend(b.accept()); !inc.is_empty() }, 2000));
@@ -929,9 +1063,9 @@ mod tests {
     fn send_caps_and_backpressure() {
         let lim = Limits { out_cap: 300_000, in_cap: 64 * 1024, ..Limits::default() };
         let (a, b) = (Lan::new(lim.clone(), true), Lan::new(lim, true));
-        a.start("aaaaaa", "00112233aabb").unwrap();
-        let pb = b.start("bbbbbb", "44556677ccdd").unwrap();
-        let h = a.add_discovered(&full("bbbbbb"), "44556677ccdd", &LO, pb).unwrap();
+        a.start("aaaaaa", "00112233aabb", "").unwrap();
+        let pb = b.start("bbbbbb", "44556677ccdd", "").unwrap();
+        let h = a.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, pb).unwrap();
         let ca = a.connect(&h).unwrap();
         assert!(wait(|| !b.accept().is_empty(), 2000));
         assert_eq!(a.send(&ca, &b64_encode(&vec![1u8; 262_145])).unwrap_err(), "too large", "256 KB per send");
@@ -960,7 +1094,7 @@ mod tests {
     fn inbound_caps_and_silent_connections() {
         let lim = Limits { max_inbound: 3, per_ip_inbound: 2, first_byte: Duration::from_millis(300), ..Limits::default() };
         let b = Lan::new(lim, true);
-        let pb = b.start("bbbbbb", "44556677ccdd").unwrap();
+        let pb = b.start("bbbbbb", "44556677ccdd", "").unwrap();
         let s1 = TcpStream::connect(("127.0.0.1", pb)).unwrap();
         let s2 = TcpStream::connect(("127.0.0.1", pb)).unwrap();
         let mut s3 = TcpStream::connect(("127.0.0.1", pb)).unwrap();
@@ -982,7 +1116,7 @@ mod tests {
     fn only_lan_sources_are_taken() {
         // P2P-03: with loopback not counted as the local network, a connection from 127.0.0.1 is refused at once
         let b = Lan::new(Limits::default(), false);
-        let pb = b.start("bbbbbb", "44556677ccdd").unwrap();
+        let pb = b.start("bbbbbb", "44556677ccdd", "").unwrap();
         let mut s = TcpStream::connect(("127.0.0.1", pb)).unwrap();
         s.set_read_timeout(Some(Duration::from_millis(1500))).unwrap();
         let mut x = [0u8; 1];
@@ -996,34 +1130,141 @@ mod tests {
     fn a_full_discovery_table_makes_room() {
         // P2P-05: 64 fake services cannot keep a later one out for good
         let a = Lan::new(Limits { max_discovered: 4, ..Limits::default() }, true);
-        a.start("aaaaaa", "00112233aabb").unwrap();
+        a.start("aaaaaa", "00112233aabb", "").unwrap();
         let names = ["bbbbbb", "cccccc", "dddddd", "eeeeee"];
         for n in names {
-            assert!(a.add_discovered(&full(n), "44556677ccdd", &LO, 4000).is_some());
+            assert!(a.add_discovered(&full(n), "44556677ccdd", "", &LO, 4000).is_some());
             std::thread::sleep(Duration::from_millis(2));
         }
-        let h = a.add_discovered(&full("ffffff"), "44556677ccdd", &LO, 4000).expect("room was made");
+        let h = a.add_discovered(&full("ffffff"), "44556677ccdd", "", &LO, 4000).expect("room was made");
         let list = a.discover();
         assert_eq!(list.len(), 4);
         assert!(list.iter().any(|p| p.handle == h) && !list.iter().any(|p| p.inst == "bbbbbb"), "the oldest went");
         a.stop();
     }
 
+    /// A DNS response header (12 bytes) with `an` answers, then the given body.
+    fn dns(an: u16, body: &[u8]) -> Vec<u8> {
+        let mut v = vec![0, 0, 0x84, 0x00, 0, 0, (an >> 8) as u8, an as u8, 0, 0, 0, 0];
+        v.extend_from_slice(body);
+        v
+    }
+    fn name(labels: &[&str]) -> Vec<u8> {
+        let mut v = vec![];
+        for l in labels {
+            v.push(l.len() as u8);
+            v.extend_from_slice(l.as_bytes());
+        }
+        v.push(0);
+        v
+    }
+    fn rr(n: &[u8], ty: u16, data: &[u8]) -> Vec<u8> {
+        let mut v = n.to_vec();
+        v.extend_from_slice(&[(ty >> 8) as u8, ty as u8, 0x80, 0x01, 0, 0, 0x11, 0x94, (data.len() >> 8) as u8, data.len() as u8]);
+        v.extend_from_slice(data);
+        v
+    }
+
+    #[test]
+    fn mdns_parser_survives_malformed_packets() {
+        // P2P-08: the review's packet: one HINFO record (type 13) with RDLENGTH 0 as the last bytes. mdns-sd 0.13.11
+        // indexed past the end here (read_char_string) and, with panic = "abort", took the whole app down.
+        let hinfo = dns(1, &rr(&name(&["a", "local"]), 13, &[]));
+        assert!(hinfo.len() <= 32);
+        mdns_sd::fuzz_api::parse_packet(&hinfo);
+        // HINFO with a CPU string whose length runs past the end, and with nothing after it
+        mdns_sd::fuzz_api::parse_packet(&dns(1, &rr(&name(&["a", "local"]), 13, &[9, b'x'])));
+        // A valid announcement of our service (PTR, SRV, TXT, A), then every truncation and seeded byte changes.
+        let inst = name(&["trellis-abc234", "_trellis-p2p", "_tcp", "local"]);
+        let mut body = rr(&name(&["_trellis-p2p", "_tcp", "local"]), 12, &inst);
+        let mut srv = vec![0, 0, 0, 0, 0x9c, 0x40];
+        srv.extend(name(&["trellis-abc234", "local"]));
+        body.extend(rr(&inst, 33, &srv));
+        body.extend(rr(&inst, 16, b"\x03v=1\x16t=00112233445566778899"));
+        body.extend(rr(&name(&["trellis-abc234", "local"]), 1, &[192, 168, 1, 20]));
+        body.extend(rr(&name(&["a", "local"]), 13, &[3, b'c', b'p', b'u', 2, b'o', b's']));
+        let good = dns(5, &body);
+        mdns_sd::fuzz_api::parse_packet(&good);
+        for n in 0..good.len() {
+            mdns_sd::fuzz_api::parse_packet(&good[..n]);
+        }
+        let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+        for _ in 0..4000 {
+            let mut v = good.clone();
+            for _ in 0..1 + (seed % 4) {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                let i = (seed as usize) % v.len();
+                v[i] = (seed >> 32) as u8;
+            }
+            let cut = 12 + (seed as usize >> 8) % (v.len() - 11);
+            mdns_sd::fuzz_api::parse_packet(&v[..cut]);
+        }
+    }
+
+    #[test]
+    fn closed_connections_free_their_slots() {
+        // P2P-10: dropped inbound connections no longer hold the listener's slots
+        let lim = Limits { max_inbound: 3, per_ip_inbound: 3, max_conns: 4, ..Limits::default() };
+        let b = Lan::new(lim, true);
+        let pb = b.start("bbbbbb", "44556677ccdd", "").unwrap();
+        for round in 0..3 {
+            let socks: Vec<TcpStream> = (0..3).map(|_| TcpStream::connect(("127.0.0.1", pb)).unwrap()).collect();
+            let mut got = 0;
+            assert!(wait(|| { got += b.accept().len(); got >= 3 }, 2000), "round {}: all three admitted", round);
+            drop(socks); // the peers go away; nobody here reads those connections
+            std::thread::sleep(Duration::from_millis(400));
+        }
+        b.stop();
+    }
+
+    #[test]
+    fn a_forged_announcement_does_not_move_a_known_handle() {
+        // P2P-11: the same name announced again from another address or port only adds a candidate tried after it
+        let (a, b) = (lan(), lan());
+        a.start("aaaaaa", "00112233aabb", "").unwrap();
+        let pb = b.start("bbbbbb", "44556677ccdd", "").unwrap();
+        let dead = { let l = TcpListener::bind(("127.0.0.1", 0)).unwrap(); l.local_addr().unwrap().port() }; // closed again
+        let h = a.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, pb).unwrap();
+        assert_eq!(a.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, dead).unwrap(), h);
+        let c = a.connect(&h).expect("still reaches the first-seen address");
+        assert!(wait(|| !b.accept().is_empty(), 2000), "the real device took the connection");
+        a.close(&c);
+        // a handle whose first address fails tries the next, and the failed one moves to the back
+        let h2 = a.add_discovered(&full("cccccc"), "44556677ccdd", "", &LO, dead).unwrap();
+        a.add_discovered(&full("cccccc"), "44556677ccdd", "", &LO, pb).unwrap();
+        assert!(a.connect(&h2).is_ok(), "the second candidate");
+        a.stop();
+        b.stop();
+    }
+
+    #[test]
+    fn a_page_load_reset_closes_everything() {
+        // P2P-09: what lib.rs on_page_load runs for the main window
+        let sv = Service { lan: lan(), mdns: Mutex::new(None) };
+        let port = sv.lan.start("aaaaaa", "00112233aabb", "").unwrap();
+        sv.lan.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, port + 1).unwrap();
+        sv.reset();
+        assert!(!sv.lan.is_on() && sv.lan.discover().is_empty());
+        assert!(wait(|| TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(200)).is_err(), 2000), "the port is closed");
+    }
+
     #[test]
     fn stop_closes_connections_and_forgets_handles() {
         let (a, b) = (lan(), lan());
-        a.start("aaaaaa", "00112233aabb").unwrap();
-        let pb = b.start("bbbbbb", "44556677ccdd").unwrap();
-        let h = a.add_discovered(&full("bbbbbb"), "44556677ccdd", &LO, pb).unwrap();
+        a.start("aaaaaa", "00112233aabb", "").unwrap();
+        let pb = b.start("bbbbbb", "44556677ccdd", "").unwrap();
+        let h = a.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, pb).unwrap();
         let ca = a.connect(&h).unwrap();
         let mut inc = vec![];
         assert!(wait(|| { inc.extend(b.accept()); !inc.is_empty() }, 2000));
         b.stop();
         assert!(b.recv(&inc[0]).is_err(), "b forgot its connections");
         assert!(wait(|| a.recv(&ca).map(|(_, c)| c).unwrap_or(true), 2000), "a sees b's side close");
-        assert!(a.add_discovered(&full("cccccc"), "44556677ccdd", &LO, pb).is_some());
+        assert!(a.add_discovered(&full("cccccc"), "44556677ccdd", "", &LO, pb).is_some());
         a.stop();
         assert!(a.discover().is_empty());
-        assert!(a.add_discovered(&full("cccccc"), "44556677ccdd", &LO, pb).is_none(), "nothing is discovered while off");
+        assert!(a.add_discovered(&full("cccccc"), "44556677ccdd", "", &LO, pb).is_none(), "nothing is discovered while off");
     }
 }
