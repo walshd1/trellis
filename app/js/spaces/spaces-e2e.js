@@ -913,29 +913,45 @@ const TrellisSpacesE2E = (() => {
        HKDF(K_s, "trellis-chat-v1" | "trellis-note-v1"), AAD = JSON ["trellis-space-box", 1, k, ch, epoch, kid, ctr, iv],
        signed by the sender's device key (aad ‖ SHA-256(data)), plaintext {v: 1, at, by, p}. Opened only when the signer is an
        active member with the commenter role or above, the signature verifies, and `by` is the member the space lists for
-       the kid (and the one the server stored with it). The server sees who wrote and when, never the text. */
+       the kid (and the one the server stored with it). The server sees who wrote and when, never the text.
+       Security review v80: boxes are sealed under AAD version 2, which adds the recipient (a notice: the one member id it is
+       for, one box per recipient; chat: "*"), so the server can't hand a notice to another member; and openBox(entry, k, seen)
+       checks per-sender counter freshness (a counter seen before, or more than BOX_WIN below the newest from that kid, is a
+       replay). Boxes under the old AAD still open, flagged `legacy` (the chat folds them only as messages, never as edits). */
     const boxAad = e => te.encode(JSON.stringify(["trellis-space-box", 1, e.k, e.ch, e.epoch, e.kid, e.ctr, e.iv]));
-    async function sealBox(k, payload) {
+    const boxAad2 = (e, to) => te.encode(JSON.stringify(["trellis-space-box", 2, e.k, e.ch, e.epoch, e.kid, e.ctr, e.iv, to]));
+    const BOX_WIN = 600000;
+    function boxFresh(seen, kid, ctr) {
+      const l = Array.isArray(seen[kid]) ? seen[kid].filter(Number.isSafeInteger) : []; const max = l.length ? Math.max(...l) : -Infinity;
+      if (l.includes(ctr) || ctr < max - BOX_WIN) return false;
+      l.push(ctr); l.sort((a, b) => a - b); seen[kid] = l.slice(-32); return true;
+    }
+    async function sealBox(k, payload, to, o = {}) {
       if (k !== "chat" && k !== "note") throw ERR("box_kind", "unknown box");
       await refresh(); const ep = maxEpoch(); const key = await derive(k, ep); const mine = await ident(); const sg = await signer();
       const ctr = Math.max((Number(M("boxCtr", 0)) || 0) + 1, now()); MS("boxCtr", ctr);
       const e = { format: "trellis-space-box", v: 1, k, ch, epoch: ep, kid: mine.kid, ctr, iv: toB64(rand(12)), data: "", sig: "" };
-      e.data = toB64(new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: boxAad(e) }, key, te.encode(JSON.stringify({ v: 1, at: now(), by: env.memberId, p: payload })))));
-      const s = await sg.sign(cat(boxAad(e), await sha(te.encode(e.data)))); e.sig = typeof s === "string" ? s : toB64(new Uint8Array(s));
+      if (k === "note" && !o.v1 && !/^m[0-9a-f]{16}$/.test(String(to))) throw ERR("box_to", "a notice names its one recipient");
+      const aad = o.v1 ? boxAad(e) : boxAad2(e, k === "note" ? String(to) : "*"); // o.v1: the old AAD (compatibility tests only)
+      e.data = toB64(new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: aad }, key, te.encode(JSON.stringify({ v: 1, at: now(), by: env.memberId, p: payload })))));
+      const s = await sg.sign(cat(aad, await sha(te.encode(e.data)))); e.sig = typeof s === "string" ? s : toB64(new Uint8Array(s));
       return e;
     }
-    /** A stored box ({n, at, by | from, sealed}) → {kid, ctr, by, at, p} or null (refused). */
-    async function openBox(entry, k) {
+    /** A stored box ({n, at, by | from, sealed}) → {kid, ctr, by, at, p, legacy} or null (refused; `seen`: the caller's
+        per-sender counters, {kid: [ctr…]}, updated in place). */
+    async function openBox(entry, k, seen) {
       const e = entry && entry.sealed;
       if (!plain(e) || e.format !== "trellis-space-box" || e.v !== 1 || e.k !== k || e.ch !== ch || !KID_RE.test(String(e.kid)) || !IV_RE.test(String(e.iv)) || !SIG_RE.test(String(e.sig)) || typeof e.data !== "string" || e.data.length > 16384 || !Number.isSafeInteger(e.ctr) || !Number.isSafeInteger(e.epoch)) return null;
       const s = await refresh(); const mem = s.member(e.kid);
       if (!mem || mem.status !== "active" || !roleOk(mem, COMMENT)) return null;
-      if (!(await TS.verifySig(mem.signPub, cat(boxAad(e), await sha(te.encode(e.data))), e.sig))) return null;
-      let p; try { const key = await derive(k, e.epoch); p = JSON.parse(td.decode(await subtle().decrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: boxAad(e) }, key, fromB64(e.data)))); } catch (x) { return null; }
+      const hs = await sha(te.encode(e.data)); let aad = boxAad2(e, k === "note" ? String(env.memberId || "") : "*"), legacy = false;
+      if (!(await TS.verifySig(mem.signPub, cat(aad, hs), e.sig))) { aad = boxAad(e); legacy = true; if (!(await TS.verifySig(mem.signPub, cat(aad, hs), e.sig))) return null; }
+      let p; try { const key = await derive(k, e.epoch); p = JSON.parse(td.decode(await subtle().decrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: aad }, key, fromB64(e.data)))); } catch (x) { return null; }
       if (!plain(p) || p.v !== 1 || !/^m[0-9a-f]{16}$/.test(String(p.by)) || !plain(p.p)) return null;
       const mid = isFn(env.memberOfKid) ? env.memberOfKid(e.kid) : null; const stored = entry.by || entry.from;
       if ((mid && p.by !== mid) || (stored && stored !== p.by)) return null;
-      return { kid: e.kid, ctr: e.ctr, by: p.by, at: Number(p.at) || 0, p: p.p };
+      if (seen && !boxFresh(seen, e.kid, e.ctr)) return null; // a replay
+      return { kid: e.kid, ctr: e.ctr, by: p.by, at: Number(p.at) || 0, p: p.p, legacy };
     }
 
     /* ---------- sealed live messages (js/spaces/live.js) ---------- */
@@ -1122,7 +1138,7 @@ const TrellisSpacesE2E = (() => {
       pubKeys: async () => { const me = await X.Identity.get(); return { signPub: me.signPub, dhPub: me.dhPub }; },
       join: e2eJoin, prepare: e2ePrepare, snap: e2eSnap, after: e2eAfter, maintain: e2eMaintain, act: e2eAct, comments: sendCommentsE2E,
       seal: (wsId, msg, tab) => e2eOf(wsId).then(h => h.sealLive(msg, tab)), open: (wsId, d) => e2eOf(wsId).then(h => h.openLive(d)),
-      sealBox: (wsId, k, p) => e2eOf(wsId).then(h => h.sealBox(k, p)), openBox: (wsId, entry, k) => e2eOf(wsId).then(h => h.openBox(entry, k)), // round "collab": chat and notices
+      sealBox: (wsId, k, p, to) => e2eOf(wsId).then(h => h.sealBox(k, p, to)), openBox: (wsId, entry, k, seen) => e2eOf(wsId).then(h => h.openBox(entry, k, seen)), // round "collab": chat and notices
     };
   }
 

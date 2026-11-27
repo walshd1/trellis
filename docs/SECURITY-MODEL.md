@@ -716,4 +716,9 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   device name and Dropbox location behind; the Inbox project can't be shared (a clear message instead of a second Inbox in
   the space); a moved project's personal publications are unpublished, and the notice says whether the project moved or a
   copy was shared. `app/js/spaces/collab.js`, COLL-07.
+- **End-to-end chat boxes and notices.** Sealed boxes are now bound to their recipient in the AAD (a notice: the member it is
+  for, one box per recipient; chat: the whole space), so the server can't redirect a notice to another member, and opening a
+  box checks per-sender counter freshness (a counter seen before, or more than 10 minutes behind that device's newest, is a
+  replay). Old boxes without the recipient stay readable, flagged legacy, and are never applied as chat edits, deletes or
+  reactions. `app/js/spaces/spaces-e2e.js` `sealBox` / `openBox`, `app/js/spaces/collab.js`, COLL-06b.
 

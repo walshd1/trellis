@@ -5293,7 +5293,12 @@ shared; server/src/space-collab.js). Personal use loads none of it; until it loa
 - **End-to-end spaces.** Chat operations and notices are sealed boxes (js/spaces/spaces-e2e.js `sealBox` / `openBox`:
   `{format: "trellis-space-box", v: 1, k: "chat" | "note", ch, epoch, kid, ctr, iv, data, sig}`, AES-GCM under
   `HKDF(K_s, "trellis-chat-v1" | "trellis-note-v1")`, signed by the device key; opened only from an active roster member with
-  the commenter role or above whose signature verifies and whose member id matches the roster's and the server's). The
+  the commenter role or above whose signature verifies and whose member id matches the roster's and the server's). AAD
+  version 2 (security review v80): `["trellis-space-box", 2, k, ch, epoch, kid, ctr, iv, to]`, `to` = the notice's one
+  recipient (a notice to several members is one box each) or `"*"` for chat; `openBox(entry, k, seen)` refuses a counter seen
+  before from that kid or more than 10 minutes below its newest (chat: per session; notices: device meta `boxSeen` in the
+  space's collab state). Boxes under the old AAD (v1, no recipient) still open with `legacy: true`; the chat folds them only
+  as new messages, never as edits, deletes or reactions (COLL-06b). The wire format is unchanged. The
   server learns who wrote to the chat or mentioned whom and when (as with addressed sealed live messages), never the text,
   the item or the excerpt; its push to such a member is generic.
 - **Server** (server/src/space-collab.js, behind the default-deny gate, src/space-authz.js): `GET chat` viewer+, `POST chat`

@@ -348,6 +348,31 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     ok(bb.some(e => /sealed note/.test(e.text || "") && e.by === "Alice Archer"), "and the sealed mention notice");
   });
 
+  /* COLL-06b (security review v80): a sealed notice binds its recipient in the AAD (the server can't hand it to another
+     member); a box opened again is a replay (per-sender counter freshness); boxes under the old AAD still open, flagged
+     legacy, and the chat never applies them as edits. */
+  await T("COLL-06b", async ({ h, ok, dev }) => {
+    const A = await dev("Alice Archer", TOKEN_A), B = await dev("Bob Baker", TOKEN_B), C = await dev("Carol Cole", TOKEN_C);
+    const ws = await team(A, [[B, "editor"], [C, "editor"]], "Sealed lab", true);
+    for (const D of [A, B, C]) await collab(D);
+    const [aId, bId] = await Promise.all([A, B].map(D => D.ev(ws => TrellisSpaces.get(ws).memberId, ws)));
+    const box = await A.ev(([ws, b]) => TrellisSpaces.e2eOf(ws).then(h => h.sealBox("note", { kind: "mention", where: "notes", excerpt: "for Bob only" }, b)), [ws, bId]);
+    const entry = { n: 1, at: Date.now(), from: aId, sealed: box };
+    const forB = await B.ev(([ws, e]) => { window.__seen = {}; return TrellisSpaces.e2eOf(ws).then(h => h.openBox(e, "note", window.__seen)); }, [ws, entry]);
+    ok(forB && forB.p.excerpt === "for Bob only" && !forB.legacy, "the recipient opens the notice");
+    ok(await C.ev(([ws, e]) => TrellisSpaces.e2eOf(ws).then(h => h.openBox(e, "note", {})), [ws, entry]) === null, "the same box handed to another member is refused (recipient in the AAD)");
+    ok(await B.ev(([ws, e]) => TrellisSpaces.e2eOf(ws).then(h => h.openBox(Object.assign({}, e, { n: 9 }), "note", window.__seen)), [ws, entry]) === null, "delivered again (a replay under a new number) it is refused");
+    const old = await A.ev(ws => TrellisSpaces.e2eOf(ws).then(h => h.sealBox("note", { kind: "mention", where: "notes", excerpt: "old style" }, null, { v1: true })), ws);
+    const ob = await B.ev(([ws, e]) => TrellisSpaces.e2eOf(ws).then(h => h.openBox(e, "note", {})), [ws, { n: 2, from: aId, sealed: old }]);
+    ok(ob && ob.legacy === true && ob.p.excerpt === "old style", "a box under the old AAD still opens, flagged legacy");
+    // chat: a message, then an edit sealed under the old AAD is not applied
+    await A.ev(ws => { OrgWs.switchTo(ws); go("space-chat"); }, ws); await A.p.waitForSelector("#spc-text", { timeout: 5000 });
+    await A.p.fill("#spc-text", "Original words"); await A.p.click('form[data-form="spc-send"] button.primary'); await A.p.waitForSelector(".spc-msg", { timeout: 10000 });
+    await A.ev(ws => { const c = TrellisCollab.T.chat.get(ws); const id = c.order[c.order.length - 1]; return TrellisSpaces.e2eOf(ws).then(h => h.sealBox("chat", { op: "edit", id, text: "Rewritten by a replay" }, null, { v1: true })).then(sealed => TrellisSpaces.api(ws, "POST", TrellisSpaces.spacePath(ws, "/chat"), { sealed })); }, ws);
+    await B.ev(ws => TrellisCollab.loadChat(ws), ws);
+    ok(await B.ev(ws => { const c = TrellisCollab.T.chat.get(ws); return [...c.msgs.values()].some(m => m.text === "Original words") && ![...c.msgs.values()].some(m => /Rewritten/.test(m.text)); }, ws), "an old-AAD box is never applied as an edit");
+  });
+
   await browser.close();
   console.log(`${n} checks, ${fails.length} failed`);
   process.exit(fails.length ? 1 : 0);

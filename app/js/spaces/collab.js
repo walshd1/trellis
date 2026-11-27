@@ -247,9 +247,10 @@
   }
   async function sendNotice(wsId, to, o) {
     const s = spaceOf(wsId); if (!s || !to.length || !canPost(wsId)) return null;
-    const body = s.e2e ? { to, sealed: await X.e2eOf(wsId).then(h => h.sealBox("note", Object.assign({ kind: "mention" }, o))) }
-      : Object.assign({ to, kind: "mention", where: o.where, excerpt: o.excerpt }, o.coll ? { coll: o.coll, id: o.id } : {}, o.chat ? { chat: o.chat } : {});
     T.sent.push({ wsId, to, where: o.where, e2e: !!s.e2e });
+    // end-to-end: one sealed box per recipient, the recipient bound in its AAD (security review v80)
+    if (s.e2e) { let r = null; for (const m of to) { try { r = await X.api(wsId, "POST", path(wsId, "notify"), { to: [m], sealed: await X.e2eOf(wsId).then(h => h.sealBox("note", Object.assign({ kind: "mention" }, o), m)) }); } catch (e) { /* next */ } } return r; }
+    const body = Object.assign({ to, kind: "mention", where: o.where, excerpt: o.excerpt }, o.coll ? { coll: o.coll, id: o.id } : {}, o.chat ? { chat: o.chat } : {});
     try { return await X.api(wsId, "POST", path(wsId, "notify"), body); } catch (e) { return null; }
   }
 
@@ -260,17 +261,17 @@
   }
   async function pullInboxNow(wsId) {
     const s = spaceOf(wsId); if (!s) return 0;
-    let since = Number(cm(wsId).inbox) || 0, got = 0;
+    let since = Number(cm(wsId).inbox) || 0, got = 0; const seen = Object.assign({}, plain(cm(wsId).boxSeen) ? cm(wsId).boxSeen : {}); // per-sender counters (replays)
     for (let round = 0; round < 5; round++) {
       const r = await X.api(wsId, "GET", path(wsId, "inbox?since=" + since));
       for (const it of (r && Array.isArray(r.items) ? r.items : [])) {
         if (!plain(it) || !Number.isSafeInteger(it.n) || it.n <= since) continue; since = it.n;
         let o = null;
-        if (s.e2e) { const b = await X.e2eOf(wsId).then(h => h.openBox(it, "note")).catch(() => null); if (b && plain(b.p)) o = Object.assign({}, b.p, { from: b.by }); }
+        if (s.e2e) { const b = await X.e2eOf(wsId).then(h => h.openBox(it, "note", seen)).catch(() => null); if (b && plain(b.p)) o = Object.assign({}, b.p, { from: b.by }, b.legacy ? { legacy: true } : {}); }
         else o = it;
         if (o && MID.test(String(o.from)) && o.from !== s.memberId) { deliver(wsId, it.n, o); got++; }
       }
-      cmSet(wsId, { inbox: since });
+      cmSet(wsId, s.e2e ? { inbox: since, boxSeen: seen } : { inbox: since });
       if (!r || !r.more) break;
     }
     return got;
@@ -315,7 +316,7 @@
   /* ======================================================================
      4. CHAT
      ====================================================================== */
-  const chatOf = wsId => { let c = T.chat.get(wsId); if (!c) { c = { since: 0, msgs: new Map(), order: [], loaded: false, busy: null }; T.chat.set(wsId, c); } return c; };
+  const chatOf = wsId => { let c = T.chat.get(wsId); if (!c) { c = { since: 0, msgs: new Map(), order: [], loaded: false, busy: null, seen: {} }; T.chat.set(wsId, c); } return c; };
   /** One chat operation (plain from the server, or opened from a sealed box) folded into the space's chat. */
   function fold(wsId, c, o, by, n, at) {
     if (!plain(o) || !MSGID.test(String(o.id)) || !MID.test(String(by))) return;
@@ -335,7 +336,7 @@
         for (const op of (r && Array.isArray(r.ops) ? r.ops : [])) {
           if (!plain(op) || !Number.isSafeInteger(op.n) || op.n <= c.since) continue; c.since = op.n;
           const was = c.order.length;
-          if (s.e2e) { const b = await X.e2eOf(wsId).then(h => h.openBox(op, "chat")).catch(() => null); if (b) fold(wsId, c, b.p, b.by, op.n, b.at); }
+          if (s.e2e) { const b = await X.e2eOf(wsId).then(h => h.openBox(op, "chat", c.seen)).catch(() => null); if (b && (!b.legacy || (plain(b.p) && b.p.op === "msg"))) fold(wsId, c, b.p, b.by, op.n, b.at); } // old-AAD boxes: messages only, never edits
           else fold(wsId, c, op, op.by, op.n, op.at);
           if (c.loaded && c.order.length > was) { const m = c.msgs.get(c.order[c.order.length - 1]); if (m.by !== s.memberId) announce(wsId, m); }
         }
