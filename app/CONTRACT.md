@@ -5239,9 +5239,12 @@ shared; server/src/space-collab.js). Personal use loads none of it; until it loa
   space" on the device's sync server (`TrellisSpaces.create`, then the invite screen). Confirming copies the project, its
   sub-projects and their live tasks into the space as **new records** (new ids; `workspaceId` the space's; area dropped;
   relations, sub-task links and parent ids remapped inside the copy; comments kept; clocks, `ext`, attribution, trash marks,
-  reactions and reminder bookkeeping left behind; a fresh "created" activity entry), stamped by the space's own clock and
+  reactions and reminder bookkeeping left behind, and (security review v80) the Inbox mark `inbox`, `pubView` and attachments'
+  `deviceName` and Dropbox location `dbx` / `blob` / `blobEnc`; a fresh "created" activity entry), stamped by the space's own clock and
   node like anything made there, then `trashProject(pid, true)` moves the personal originals to Trash (restorable; "Keep my
-  personal project too" skips it) and the space's copy opens. **Why a copy:** a record never changes workspace in place, so the
+  personal project too" skips it) and the space's copy opens. The Inbox project (or a tree holding it) is refused with a message
+  (`spc.inboxNo`); when the originals went to Trash, their personal publications (views and forms, this device's and the
+  server's list) are unpublished, and the notice says what happened (moved, or a copy shared; `spc.unpub`; COLL-07). **Why a copy:** a record never changes workspace in place, so the
   guard that refuses a move into or out of a space (js/spaces/spaces.js, js/projects/workspaces.js `sp.noMove`) stays for
   every other path; the personal library's sync, op log and tombstones never see a space id and the space's never see a
   personal one; each side keeps its own history (the personal one in the trashed originals, the space's from the share on).

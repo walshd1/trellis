@@ -712,4 +712,8 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   URL fragment and in its message; the app takes only the first message from its opener carrying that nonce (another site
   can neither post content nor swap it before Save) and the dialog names the origin that sent it. Nothing is saved without
   Save, as before. `app/js/io/export-zip.js`, `app/js/io/io-more-core.js`, IOP-07, IOP-07b.
+- **Sharing a project into a space.** The copy leaves the Inbox mark, the personal publication settings and attachments'
+  device name and Dropbox location behind; the Inbox project can't be shared (a clear message instead of a second Inbox in
+  the space); a moved project's personal publications are unpublished, and the notice says whether the project moved or a
+  copy was shared. `app/js/spaces/collab.js`, COLL-07.
 

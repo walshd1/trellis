@@ -152,6 +152,34 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     ok(!live(personal).includes("Buy seeds") && live(space).includes("Buy seeds"), "the personal server keeps only the trashed originals; the space server has the live copy: " + JSON.stringify([live(personal), live(space)]));
   });
 
+  /* COLL-07 (security review v80): sharing refuses the Inbox project with a clear message; the copy leaves the Inbox mark,
+     the publication settings and attachments' device name and Dropbox location behind; the personal publication of the
+     moved project is unpublished and the notice says so. */
+  await T("COLL-07", async ({ h, ok, dev }) => {
+    const A = await dev("Alice Archer", TOKEN_A);
+    const ws = await A.ev(nm => TrellisSpaces.create({ name: nm }).then(r => r.wsId), "Crew"); await spSync(A, ws); await collab(A);
+    const ids = await A.ev(() => {
+      OrgWs.switchTo("default");
+      const ib = createProject({ name: "Inbox box" }); ib.inbox = true; saveProject(ib);
+      const p = createProject({ name: "Roadmap" }); p.pubView = { votes: true, layout: "list" }; saveProject(p);
+      const t = createTask({ title: "Plan launch", status: "next", projectId: p.id }); t.attachments = [{ id: "a1", name: "deck.key", size: 6e6, type: "application/octet-stream", local: "idb", device: "dev-1", deviceName: "Alice's MacBook", dbx: 1, blob: "f".repeat(64), addedAt: 1 }]; saveTask(t);
+      return { ib: ib.id, p: p.id };
+    });
+    const pubId = await A.ev(pid => DocsPublish.publish("view:project:" + pid).then(it => it && it.id), ids.p);
+    ok(!!pubId, "the personal project's view is published");
+    await A.ev(id => ACT["sp-share"](null, null, { v: id }), ids.ib); await A.p.waitForTimeout(700);
+    ok(await A.ev(() => !document.querySelector("[data-spc-share]") && /Inbox project can't be shared/.test(document.getElementById("toasts").textContent)), "the Inbox project is refused with a clear message");
+    await A.ev(pid => { go("project-" + pid); ACT["sp-share"](null, null, { v: pid }); }, ids.p);
+    await A.p.waitForSelector("[data-spc-share]", { timeout: 10000 }); await A.p.click('form[data-form="spc-share"] button.primary');
+    await A.p.waitForFunction(ws => OrgWs.active() === ws && /^project-/.test(S.route), ws, { timeout: 10000 }); await A.p.waitForTimeout(800);
+    const c = await A.ev(ws => { const np = Object.values(Store.all("projects")).find(p => p.name === "Roadmap" && p.workspaceId === ws); const t = Object.values(Store.all("tasks")).find(x => x.projectId === np.id); return { np: Object.assign({}, np), att: t.attachments[0], toast: document.getElementById("toasts").textContent }; }, ws);
+    ok(!("inbox" in c.np) && !("pubView" in c.np), "the space's copy has no Inbox mark and no publication settings");
+    ok(c.att && c.att.name === "deck.key" && !("deviceName" in c.att) && !("dbx" in c.att) && !("blob" in c.att), "attachments travel without the device name or the Dropbox location: " + JSON.stringify(c.att));
+    const items = await fetch(h.base + "/v1/publish", { headers: { Authorization: "Bearer " + TOKEN_A } }).then(r => r.json());
+    ok(!items.items.some(x => x.id === pubId), "the personal publication of the moved project is unpublished");
+    ok(/Moved into Crew/.test(c.toast) && /public page was unpublished/.test(c.toast), "the notice says what happened: " + c.toast);
+  });
+
   await T("COLL-02", async ({ h, ok, dev }) => {
     const A = await dev("Alice Archer", TOKEN_A), B = await dev("Bob Baker", TOKEN_B);
     const ws = await team(A, [[B, "editor"]], "Ops");

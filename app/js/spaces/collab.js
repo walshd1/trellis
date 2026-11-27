@@ -96,14 +96,28 @@
   function share(pid) {
     const p = Store.get("projects", pid); if (!live(p)) return;
     if (X.isSpaceRec(p)) { toastSafe(IT("already", "This project is already in a shared space.")); return; }
+    if (hasInbox(pid)) { toastSafe(IT("inboxNo", "The Inbox project can't be shared. Move its tasks to another project and share that one.")); return; }
     V.pid = pid; V.msg = ""; V.busy = false; openModal(shareHTML());
   }
   /** The copy: new ids for every project and task, ids inside the tree remapped, the space's workspace; bookkeeping of the
       personal records (clocks, external links, attribution, trash marks) left behind. → the new root project's id. */
+  const hasInbox = pid => treeOf(pid).ids.some(id => !!(Store.get("projects", id) || {}).inbox); // security review v80
+  /** Personal publications of the shared projects (their views and intake forms) are unpublished when the originals go to Trash
+      (security review v80: a public page of a project that now lives in a space would otherwise stay up). → how many. */
+  async function unpublishTree(ids) {
+    const refs = new Set(ids.flatMap(id => ["view:project:" + id, "form:" + id])); let n = 0, P = null, items = [];
+    try { P = DocsPublish; items = await P.list(); } catch (e) { items = []; } if (!P) return 0;
+    for (const [r, v] of Object.entries(P.mine())) if (refs.has(r) && !v.ws) { try { if (await P.unpublish(r)) n++; } catch (e) { /* the server can't be reached */ } }
+    for (const it of items) if (refs.has(it.ref)) { try { await P.call("DELETE", "/v1/publish/" + it.id); n++; } catch (e) { /* gone already */ } }
+    return n;
+  }
   function copyInto(pid, wsId) {
     const { ids, tasks } = treeOf(pid); const now = Date.now();
     const pmap = {}, tmap = {}; ids.forEach(id => { pmap[id] = newId(); }); tasks.forEach(t => { tmap[t.id] = newId(); });
-    const strip = r => { ["_clk", "ext", "createdBy", "modifiedBy", "trashedWith", "prevProjectId", "workspaceId", "deletedAt", "assigneeId", "reactions", "firedKeys", "calEvents"].forEach(k => { delete r[k]; }); return r; };
+    // also left behind (security review v80): the Inbox mark, the personal publication's settings, and the device name and
+    // Dropbox location of attachments
+    const strip = r => { ["_clk", "ext", "createdBy", "modifiedBy", "trashedWith", "prevProjectId", "workspaceId", "deletedAt", "assigneeId", "reactions", "firedKeys", "calEvents", "inbox", "pubView"].forEach(k => { delete r[k]; });
+      if (Array.isArray(r.attachments)) r.attachments = r.attachments.map(a => { const b = Object.assign({}, a); delete b.deviceName; if (b.dbx) ["dbx", "blob", "blobEnc"].forEach(k => { delete b[k]; }); return b; }); return r; };
     T.copying = true; // the copy is not news: no mention notices for text it carries
     try { Store.batch(() => {
       ids.forEach(id => {
@@ -130,13 +144,17 @@
       let wsId = to, made = false;
       if (to === "__new") { const s = await X.create({ name: String(f.newName.value || p.name).trim() || p.name }); wsId = s.wsId; made = true; }
       if (!wsId || !X.canEdit(wsId)) throw new Error(IT("noEdit", "Your role in that space can't add items."));
+      if (hasInbox(pid)) throw new Error(IT("inboxNo", "The Inbox project can't be shared. Move its tasks to another project and share that one."));
+      const { ids } = treeOf(pid);
       const np = copyInto(pid, wsId);
       if (!keep) trashProject(pid, true);
+      const moved = !keep && !!(Store.get("projects", pid) || {}).deletedAt; // the toast says what happened
+      const unpub = moved ? await unpublishTree(ids) : 0;
       closeModal(); V.busy = false;
       if (W.OrgWs && OrgWs.active() !== wsId) OrgWs.switchTo(wsId);
       go("project-" + np);
       const name = (X.get(wsId) || {}).name || "";
-      toastSafe(keep ? IT("sharedCopy", "Shared a copy with {space}.", { space: name }) : IT("shared", "Moved into {space}. Your personal project is in Trash.", { space: name }));
+      toastSafe((moved ? IT("shared", "Moved into {space}. Your personal project is in Trash.", { space: name }) : IT("sharedCopy", "Shared a copy with {space}.", { space: name })) + (unpub ? " " + IT("unpub", "{count, plural, one {Its public page was unpublished.} other {Its # public pages were unpublished.}}", { count: unpub }) : ""));
       X.sync(wsId).catch(() => {});
       if (made) X.loadUI().then(U => U.open(wsId)).catch(() => {}); // a new space: invite people next
       return;
