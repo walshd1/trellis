@@ -77,7 +77,10 @@ const DocsPublish = (() => {
     const showPeople = tasks.some(t => people(t));
     const columns = [IT("pub.colTask", "Task"), LX("i7.s.State", "State"), IT("pub.colPri", "Priority")].concat(showPeople ? [LX("plx.assignees", "Assignees")] : [], [IT("pub.colDue", "Due"), IT("pub.colTags", "Tags")]).concat(fields.map(f => f.name || ""));
     const rows = tasks.map(t => [t.title || "", stateOf(t), prio(t)].concat(showPeople ? [people(t)] : [], [t.due ? String(t.due).slice(0, 16).replace("T", " ") : "", (t.tags || []).join(", ")]).concat(fields.map(f => pv(t, f))));
-    return { title: (view && view.name && kind === "project" ? (o.name || "") + " · " + view.name : o.name) || IT("untitled", "Untitled"), doc: { columns, rows }, recs: tasks };
+    // FULL-PLANE 48: layout, kanban column (State), row keys and visitor votes / comments (o.pubView; docs-publish-talk.js)
+    const pv0 = o.pubView || {}; const lay = ["table", "list", "kanban"].includes(pv0.layout) ? pv0.layout : view && (view.kind === "kanban" || view.kind === "list") ? view.kind : "table";
+    const doc = { columns, rows, layout: lay, group: 1, keys: tasks.map(t => t.id) }; if (pv0.votes || pv0.comments) doc.interact = { votes: !!pv0.votes, comments: !!pv0.comments, approve: !!pv0.approve };
+    return { title: (view && view.name && kind === "project" ? (o.name || "") + " · " + view.name : o.name) || IT("untitled", "Untitled"), doc, recs: tasks };
   }
   function formDoc(pid) {
     const p = S.projects[pid]; if (!p) return null;
@@ -274,10 +277,11 @@ const DocsPublish = (() => {
         + `<div class="row-btns"><button type="button" class="btn primary" data-act="dxp-publish" ${UI.busy ? "disabled" : ""}>${ic("link")}${esc(IT("pub.publish", "Publish to the web"))}</button></div>`;
     }
     if (UI.err) h += `<p class="afa-err" role="alert">${esc(UI.err)}</p>`;
+    if (d.kind === "view" && (srv || sws) && mayPublish(UI.ref)) h += `<div class="dxp-talk" data-dxp-talk="${esc(UI.ref)}"></div>`;
     if (isPage || d.kind === "view") h += `<div class="dxp-exp"><button type="button" class="btn sm" data-act="dxp-html">${ic("copy")}${esc(IT("pub.html", "Export as standalone HTML"))}</button></div>`;
     return h + `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div></div>`;
   }
-  async function draw() { const srv = await DX.server(); const box = $1("#modalWrap .dxp"); if (box) box.outerHTML = dialogHTML(srv); else openModal(dialogHTML(srv)); }
+  async function draw() { const srv = await DX.server(); const box = $1("#modalWrap .dxp"); if (box) box.outerHTML = dialogHTML(srv); else openModal(dialogHTML(srv)); if ($1("#modalWrap [data-dxp-talk]")) lzJS("notes/docs-publish-talk").then(() => W.talk.fill(), () => {}); }
   async function open(ref) {
     UI.ref = ref; UI.err = ""; UI.confirm = false; const ws = spaceOf(ref);
     if (ws ? mayPublish(ref) : await DX.server()) { try { await list(ws); } catch (e) { UI.err = e.message; } }
@@ -341,6 +345,6 @@ const DocsPublish = (() => {
   .dxp-row{display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:8px;flex-wrap:wrap}.dxp-rt{flex:1;min-width:0;display:flex;flex-direction:column}
   @media (max-width:520px){.dxp-link{flex-wrap:wrap}}
   `);
-  return Object.assign(W, { pageDoc, viewDoc, formDoc, docFor, publish, unpublish, rotate, list, listAll, spaceOf, mayPublish, pullAnswers, htmlOf, exportHTML, open, mine });
+  return Object.assign(W, { pageDoc, viewDoc, formDoc, docFor, publish, unpublish, rotate, list, listAll, spaceOf, mayPublish, pullAnswers, htmlOf, exportHTML, open, mine, call, draw, recOf });
 })();
 const DXP = DocsPublish;

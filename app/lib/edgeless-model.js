@@ -51,7 +51,7 @@ const TrellisEdgeless = (() => {
   const COMMON = ["id", "type", "x", "y", "w", "h", "r", "z", "locked", "group", "style", "text"];
   const EXTRA = {
     shape: ["kind"], connector: ["from", "to", "mode", "sa", "ea", "lp"], stroke: ["tool", "pts"], text: [], sticky: [], image: ["att", "alt"],
-    frame: ["title", "fo"], group: ["title"], note: ["md", "doc", "po"], embed: ["doc", "url"], mindmap: ["layout", "ms"], mmnode: ["map", "parent", "ord", "collapsed"],
+    frame: ["title", "fo"], group: ["title"], note: ["md", "doc", "po", "ph"], embed: ["doc", "url"], mindmap: ["layout", "ms"], mmnode: ["map", "parent", "ord", "collapsed"],
   };
   const STYLE = ["fill", "stroke", "color", "sw", "dash", "fs", "font", "align", "op"];
   const own = (/** @type {any} */ o, /** @type {string} */ k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -130,7 +130,7 @@ const TrellisEdgeless = (() => {
         if (own(el, "title") && !str(el.title, MAX_TITLE)) return "bad title";
         if (own(el, "fo") && !(typeof el.fo === "string" && KEY_RE.test(el.fo))) return "bad frame order";
         break;
-      case "note": if (own(el, "md") && !str(el.md, MAX_MD)) return "bad note text"; if (own(el, "doc") && !pageId(el.doc)) return "bad note page"; if (own(el, "po") && !(Number.isInteger(el.po) && el.po >= 1 && el.po <= 9999)) return "bad page order"; break;
+      case "note": if (own(el, "md") && !str(el.md, MAX_MD)) return "bad note text"; if (own(el, "doc") && !pageId(el.doc)) return "bad note page"; if (own(el, "po") && !(Number.isInteger(el.po) && el.po >= 1 && el.po <= 9999)) return "bad page order"; if (own(el, "ph") && typeof el.ph !== "boolean") return "bad page-mode flag"; break; // ph: hidden from Page mode (js/whiteboard/edgeless-note-order.js)
       case "embed": if (own(el, "doc") && !pageId(el.doc)) return "bad linked page"; if (own(el, "url") && !(typeof el.url === "string" && el.url.length <= 2000 && /^https:\/\/[^\s"'<>]+$/.test(el.url))) return "bad web address"; break;
       case "mindmap": if (own(el, "layout") && !LAYOUTS.includes(el.layout)) return "bad layout"; if (own(el, "ms") && !(Number.isInteger(el.ms) && el.ms >= 0 && el.ms <= 3)) return "bad mind map style"; break;
       case "mmnode":

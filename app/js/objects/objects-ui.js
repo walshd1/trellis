@@ -202,6 +202,38 @@ const OMUI = (() => {
     openModal(`<h2>${esc(IT("relatedOf", "Related to {name}", { name: OM.title(rw) }))}</h2><h3>${esc(LX("dx.ed.linksTo", "Links to"))}</h3>${li([...outIds].map(OM.row).filter(Boolean))}<h3>${esc(LX("afp.backlinks", "Linked from"))}</h3>${li(inn)}<div class="row-btns"><button class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div>`);
   }
   ACT["om-rel-go"] = el => { closeModal(); go(el.dataset.route); };
+  /** Featured properties (FULL-ANYTYPE 131): which properties show under the title, for this object or for every object of
+      its type (coll "type": a type's own choice, from its page). */
+  function featModal(coll, id) {
+    const isType = coll === "type"; const rw = isType ? null : OM.row(id) || (coll === "pages" && OM.live(id) ? { coll, id, rec: OM.live(id) } : null);
+    const t = OM.type(isType ? id : rw && OM.typeIdOf(rw.rec, coll)); if (!t || (!isType && !rw)) return;
+    const ids = isType ? t.props : OM.propsOf(rw.rec, coll); const cur = isType ? ((OM.typeRecPeek(t.id) || {}).featured || []) : OM.featOf(rw.rec, coll);
+    const own = !isType && Array.isArray(rw.rec.featured);
+    openModal(`<form class="stack om-featf" data-form="om-feat" data-coll="${esc(coll)}" data-id="${esc(id)}"><h2>${esc(IT("feat", "Featured properties"))}</h2>
+      ${ids.length ? `<fieldset class="stack"><legend class="sr-only">${esc(IT("feat", "Featured properties"))}</legend>${ids.map(p => { const f = OM.prop(p); return f ? `<label class="switch"><input type="checkbox" name="p" value="${esc(p)}" ${cur.includes(p) ? "checked" : ""}><span>${esc(f.name)}</span></label>` : ""; }).join("")}</fieldset>` : `<p class="muted">${esc(LX("afd.noProps", "No properties yet."))}</p>`}
+      ${isType ? "" : `<fieldset class="hstack om-feats"><legend>${esc(IT("feat", "Featured properties"))}</legend><label><input type="radio" name="s" value="o" ${own ? "checked" : ""}> ${esc(IT("featObj", "This object"))}</label><label><input type="radio" name="s" value="t" ${own ? "" : "checked"}> ${esc(IT("featType", "Every {type}", { type: t.name }))}</label></fieldset>`}
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(LX("dx.cm.save", "Save"))}</button></div></form>`);
+  }
+  function ptxt(f, v) {
+    if (v == null || v === "" || (Array.isArray(v) && !v.length)) return "";
+    try { if (f.type === "object" || f.type === "relation") return [].concat(v).map(id => { const r = OM.row(id); return r ? OM.title(r) : ""; }).filter(Boolean).join(", "); const d = PROP_TYPES[f.type]; return String((d && d.text ? d.text(v, f) : Array.isArray(v) ? v.join(", ") : v) ?? ""); } catch (e) { return String(v); }
+  }
+  /** Fill the featured-property lines under titles ([data-om-feat], drawn by objects.js): "name value" per property. */
+  function fillFeat() {
+    document.querySelectorAll("[data-om-feat]").forEach(el => {
+      const [coll, id] = el.dataset.omFeat.split(":"); const rw = OM.row(id) || (coll === "pages" && OM.live(id) ? { coll, id, rec: OM.live(id) } : null); if (!rw) return;
+      el.setAttribute("aria-label", IT("feat", "Featured properties"));
+      el.innerHTML = OM.featOf(rw.rec, coll).map(p => { const f = OM.prop(p); const t = ptxt(f, OM.val(rw, "cf:" + p).value); return `<li class="om-featp"><span class="muted">${esc(f.name)}</span> ${t ? esc(t) : '<span class="muted">—</span>'}</li>`; }).join("");
+    });
+  }
+  U.ptxt = ptxt; U.fillFeat = fillFeat;
+  ACT["form:om-feat"] = f => {
+    const coll = f.dataset.coll, id = f.dataset.id; const ids = [...f.querySelectorAll("input[name=p]:checked")].map(x => x.value); closeModal();
+    const toType = coll === "type" || (f.querySelector("input[name=s]:checked") || {}).value === "t";
+    if (toType) { const rw = coll === "type" ? null : OM.row(id) || { coll, rec: OM.live(id) }; const r = OM.typeRec(coll === "type" ? id : OM.typeIdOf(rw.rec, coll)); if (!r) return; r.featured = ids; OM.writeRec(r); if (rw && Array.isArray(rw.rec.featured)) OM.patchRec(coll, id, { featured: null }); }
+    else OM.patchRec(coll, id, { featured: ids });
+    headKey = null; renderBody();
+  };
   ACT["form:om-w-add"] = f => { closeModal(); if (OM.addWidget(f.r.value, f.s.value)) toast(IT("widgetAdded", "Widget added.")); };
 
   /* ================================================================ pages: library, type, query, date */
@@ -229,7 +261,7 @@ const OMUI = (() => {
       <label>${esc(LX("afp.layout", "Layout"))}<select class="ctl" data-act-change="om-t-set" data-t="${esc(id)}" data-f="layout" ${t.builtin || t.plane ? "disabled" : ""}>${M.LAYOUTS.map(l => `<option value="${l}" ${l === t.layout ? "selected" : ""}>${esc(IT("lay." + l, l))}</option>`).join("")}</select></label>
       ${t.plane || ro ? "" : `<label>${esc(IT("defTpl", "Default template"))}<select class="ctl" data-act-change="om-t-set" data-t="${esc(id)}" data-f="tplId"><option value="">${esc(IT("blank", "Blank"))}</option>${tpls.map(p => `<option value="${esc(p.id)}" ${t.tplId === p.id ? "selected" : ""}>${esc(AFP.titleOf(p))}</option>`).join("")}</select></label>`}</div>
       ${t.plane ? `<p class="muted om-small">${esc(IT("planeNote", "Work-item type of {project}", { project: t.plane === "*" ? IT("everyProject", "Every project") : (S.projects[t.plane] || {}).name || "" }))}</p>` : ""}
-      <div class="hstack om-tacts">${ro ? "" : `<button type="button" class="btn primary" data-act="om-t-new" data-t="${esc(id)}">${ic("plus")}${esc(IT("newOf", "New {type}", { type: t.name }))}</button>`}<button type="button" class="btn" data-act="om-home" data-route="type-${esc(id)}">${ic("home")}${esc(IT("setHome", "Set as homepage"))}</button>${t.plane || t.id === "project" || ro ? "" : OM.defType().id === id ? `<span class="chip om-defchip">${ic("check")}${esc(IT("isDefType", "Default type"))}</span>` : `<button type="button" class="btn" data-act="om-deftype" data-v="${esc(id)}">${ic("star")}${esc(IT("setDefType", "Set as default type"))}</button>`}${t.plane || t.id === "project" || ro ? "" : `<label class="switch om-descdef"><input type="checkbox" data-act-change="om-t-desc" data-t="${esc(id)}" ${(OM.typeRecPeek(id) || {}).showDesc ? "checked" : ""}><span>${esc(IT("descDefault", "Show the description under the title"))}</span></label>`}<button type="button" class="btn" data-act="om-widget-add" data-v="type:${esc(id)}">${ic("plus")}${esc(IT("addWidget", "Add to sidebar as a widget"))}</button>${t.builtin || t.plane ? "" : `<button type="button" class="btn danger" data-act="om-t-del" data-t="${esc(id)}">${ic("trash")}${esc(IT("delType", "Delete type"))}</button>`}</div></div>`;
+      <div class="hstack om-tacts">${ro ? "" : `<button type="button" class="btn primary" data-act="om-t-new" data-t="${esc(id)}">${ic("plus")}${esc(IT("newOf", "New {type}", { type: t.name }))}</button>`}${ro || t.plane ? "" : `<button type="button" class="btn" data-act="om-feat-pick" data-coll="type" data-id="${esc(id)}">${ic("star")}${esc(IT("feat", "Featured properties"))}</button>`}<button type="button" class="btn" data-act="om-home" data-route="type-${esc(id)}">${ic("home")}${esc(IT("setHome", "Set as homepage"))}</button>${t.plane || t.id === "project" || ro ? "" : OM.defType().id === id ? `<span class="chip om-defchip">${ic("check")}${esc(IT("isDefType", "Default type"))}</span>` : `<button type="button" class="btn" data-act="om-deftype" data-v="${esc(id)}">${ic("star")}${esc(IT("setDefType", "Set as default type"))}</button>`}${t.plane || t.id === "project" || ro ? "" : `<label class="switch om-descdef"><input type="checkbox" data-act-change="om-t-desc" data-t="${esc(id)}" ${(OM.typeRecPeek(id) || {}).showDesc ? "checked" : ""}><span>${esc(IT("descDefault", "Show the description under the title"))}</span></label>`}<button type="button" class="btn" data-act="om-widget-add" data-v="type:${esc(id)}">${ic("plus")}${esc(IT("addWidget", "Add to sidebar as a widget"))}</button>${t.builtin || t.plane ? "" : `<button type="button" class="btn danger" data-act="om-t-del" data-t="${esc(id)}">${ic("trash")}${esc(IT("delType", "Delete type"))}</button>`}</div></div>`;
     const props = ro ? "" : `<section class="om-sec"><h3>${esc(LX("afd.props", "Properties"))}</h3><div class="om-tprops">${pchips || `<span class="muted">${esc(LX("afd.noProps", "No properties yet."))}</span>`}</div><div class="hstack"><select class="ctl sm" data-act-change="om-tp-add" data-t="${esc(id)}" aria-label="${esc(IT("addFromLib", "Add from the library"))}"><option value="">${esc(IT("addFromLib", "Add from the library"))}</option>${avail.map(f => `<option value="${esc(f.id)}">${esc(f.name)} · ${esc(fmtLabel(f.type))}</option>`).join("")}</select><form class="hstack" data-form="om-tp-new" data-t="${esc(id)}"><input class="ctl sm" name="n" maxlength="120" placeholder="${esc(LX("afd.newPropPh", "New property name"))}" aria-label="${esc(LX("afd.newPropPh", "New property name"))}" required><select class="ctl sm" name="f" aria-label="${esc(LX("i7.s.Format", "Format"))}">${M.FORMATS.map(x => `<option value="${x}">${esc(fmtLabel(x))}</option>`).join("")}</select><button class="btn sm">${ic("plus")}${esc(LX("dx.org.create", "Create"))}</button></form></div></section>`;
     const tsec = t.plane || ro ? "" : `<section class="om-sec"><h3>${esc(LX("w11n.tplBox", "Templates"))}</h3><div class="om-tpls">${tpls.map(p => `<div class="om-tplc card"><button type="button" class="om-open" data-act="nav" data-route="page-${esc(p.id)}">${ico(p.icon || "📋")}<span>${esc(AFP.titleOf(p))}</span></button><label class="switch sm"><input type="radio" name="om-def-${esc(id)}" data-act-change="om-t-def" data-t="${esc(id)}" data-v="${esc(p.id)}" ${t.tplId === p.id ? "checked" : ""}><span>${esc(LX("afe.color.default", "Default"))}</span></label></div>`).join("")}<button type="button" class="btn" data-act="om-tpl-new" data-t="${esc(id)}">${ic("plus")}${esc(LX("w11n.tplAdd", "New template"))}</button></div></section>`;
     return head + props + tsec + `<section class="om-sec"><h3>${esc(t.plural || t.name)}</h3>${U.viewsHTML ? U.viewsHTML("type:" + id) : ""}</section>`;
@@ -252,8 +284,9 @@ const OMUI = (() => {
   U.body = m => { try { const f = U.bodies[m.kind]; return f ? f(m) : ""; } catch (e) { console.error(e); return ""; } };
   U.afters = [];
   U.after = m => U.afters.forEach(f => { try { f(m); } catch (e) { console.error(e); } });
-  Object.assign(U, { fillPanel, refreshPanels, typePicker, addPropModal, newTypeModal, newObjectModal, widgetModal, propModal, layoutModal, relatedModal });
-  addStyle(`
+  U.afters.push(fillFeat);
+  Object.assign(U, { fillPanel, refreshPanels, typePicker, addPropModal, newTypeModal, newObjectModal, widgetModal, propModal, layoutModal, relatedModal, featModal });
+  addStyle(`.om-feat{display:flex;flex-wrap:wrap;gap:4px 14px;list-style:none;margin:2px 0 4px;padding:0;font-size:13px}.om-featp{min-width:0;overflow-wrap:anywhere}
   .om-bar{margin:0 0 10px;flex-wrap:wrap;gap:6px}.om-bar .ctl{width:auto;flex:1 1 160px;min-width:0}
   .om-tfilter,.om-shown{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
   .om-views{margin-top:6px}.om-vbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.om-vbar .sp{flex:1}.om-vtabs{display:flex;flex-wrap:wrap;gap:2px}

@@ -45,14 +45,17 @@ const DocsViews = (() => {
   let hoverChip = null;
   const bar = () => { let b = document.getElementById("dxr-lvs"); if (!b) { b = document.createElement("div"); b.id = "dxr-lvs"; b.className = "dxr-lvs"; b.setAttribute("role", "toolbar"); b.addEventListener("mousedown", e => e.preventDefault()); document.body.appendChild(b); } return b; };
   document.addEventListener("mouseover", e => {
-    const chip = e.target.closest && e.target.closest("#viewBody .afp-seg .afp-mention[data-route^='page-'][data-md], #viewBody .afp-seg .afp-mention[data-route^='page-'][data-afp-tok]");
+    let chip = e.target.closest && e.target.closest("#viewBody .afp-seg .afp-mention[data-route^='page-'][data-md], #viewBody .afp-seg .afp-mention[data-route^='page-'][data-afp-tok], #viewBody .afp-doc .afp-card:not(.gone), #viewBody .afp-seg .w11n-embed[data-w11n-src]"); // cards and embeds too (FULL-AFFINE 170)
+    while (chip && chip.parentElement && chip.parentElement.closest(".w11n-embed")) chip = chip.parentElement.closest(".w11n-embed"); if (chip && /[#^]/.test(chip.dataset.w11nInner || "")) chip = null;
     if (e.target.closest && e.target.closest("#dxr-lvs")) return;
     if (!chip) { if (hoverChip && !(e.target.closest && e.target.closest("#dxr-lvs"))) { const b = document.getElementById("dxr-lvs"); if (b) b.hidden = true; hoverChip = null; } return; }
     if (chip === hoverChip) return; hoverChip = chip; const b = bar(); b.hidden = false;
-    b.innerHTML = [["inline", IT("lv.inline", "Inline")], ["card", LX("edg.tpl.card", "Card")], ["embed", LX("afe.embed", "Embed")]].map(([k, l]) => `<button type="button" class="btn sm" data-act="dxr-lv" data-v="${k}">${esc(l)}</button>`).join("") + `<button type="button" class="btn sm" data-act="dxr-lv-peek">${esc(IT("peek.peek", "Peek"))}</button>`;
+    const cur = formOf(chip); b.innerHTML = [["inline", IT("lv.inline", "Inline")], ["card", LX("edg.tpl.card", "Card")], ["embed", LX("afe.embed", "Embed")]].map(([k, l]) => `<button type="button" class="btn sm ${k === cur ? "on" : ""}" aria-pressed="${k === cur}" data-act="dxr-lv" data-v="${k}">${esc(l)}</button>`).join("") + `<button type="button" class="btn sm" data-act="dxr-lv-peek">${esc(IT("peek.peek", "Peek"))}</button>`;
     const r = chip.getBoundingClientRect(); b.style.left = Math.max(8, Math.min(innerWidth - 260, r.left)) + "px"; b.style.top = Math.max(8, r.top - 36) + "px";
   });
-  ACT["dxr-lv-peek"] = () => { const pid = pageOfChip(hoverChip); if (pid) peek(pid); };
+  const formOf = el => (el.classList.contains("afp-card") ? "card" : el.classList.contains("w11n-embed") ? "embed" : "inline");
+  const pidOf = el => (formOf(el) === "card" ? pageOfChip(el.querySelector(".afp-card-main")) : formOf(el) === "embed" ? el.dataset.w11nSrc : pageOfChip(el));
+  ACT["dxr-lv-peek"] = () => { const pid = pidOf(hoverChip); if (pid) peek(pid); };
   /** Rewrite the n-th occurrence of a page token in a page body to another view: inline, card or embed. */
   function switchView(body, tok, n, kind) {
     const lines = String(body || "").split("\n"); let seen = 0, li = -1, col = -1;
@@ -74,7 +77,9 @@ const DocsViews = (() => {
   }
   W.switchView = switchView;
   ACT["dxr-lv"] = (el, e, c) => {
-    const chip = hoverChip; if (!chip) return; const tok = chip.dataset.md || chip.dataset.afpTok; const doc = chip.closest(".afp-doc[data-afp-page]"); const pid = doc && doc.dataset.afpPage; if (!tok || !pid) return;
+    const chip = hoverChip; if (!chip) return;
+    if (formOf(chip) !== "inline") { if (formOf(chip) !== c.v) lzJS("notes/pages-extras").then(() => { if (PagesX.switchForm(chip, c.v, { pidOf, switchView })) { const b = document.getElementById("dxr-lvs"); if (b) b.hidden = true; hoverChip = null; renderBody(); } }); return; }
+    const tok = chip.dataset.md || chip.dataset.afpTok; const doc = chip.closest(".afp-doc[data-afp-page]"); const pid = doc && doc.dataset.afpPage; if (!tok || !pid) return;
     const ed = chip.closest("[contenteditable=true]"); const st = ed && AFE.state ? AFE.state(ed) : null; if (st) AFE.commit(st); try { W9P.flush(); } catch (x) { /* saved later */ }
     const same = [...doc.querySelectorAll(".afp-mention")].filter(x => (x.dataset.md || x.dataset.afpTok) === tok); const n = Math.max(0, same.indexOf(chip));
     const plain = tok.replace(/^!/, ""); const nb = switchView((DX.page(pid) || {}).body, plain, n, c.v); if (nb == null) return;

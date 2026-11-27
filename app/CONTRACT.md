@@ -2075,6 +2075,11 @@ mode(ws) = "project"     // when the workspace has such a project, not deleted a
 
 #### Workspace isolation
 
+**Workspace icon, description and homepage** (FULL-ANYTYPE 98): `settings.workspaces[]` entries may carry `icon` (≤ 2
+characters), `desc` (≤ 300) and `home` (a route: `page-<id>`, `project-<id>`, `dash-<id>`, a built-in view); set in Settings →
+Workspaces → "Icon, description, homepage" (js/notes/pages-extras.js `wsMeta`), synced with the list. `switchWs` opens `home`
+when it resolves (`routeMeta`), else keeps the old behaviour.
+
 *From the old contract, "Wave 5 (wave5-big.js, prefix w5b)":*
 
 **Workspace isolation** (Mindwtr 241). Per device, in device meta (never synced):
@@ -2451,6 +2456,8 @@ Long-form text: the block editor (`AFE`), document pages and the page tree (`AFP
 - `js/notes/docs-ai.js` (start-up; `DocsAI`): AI for document pages. ACT: `dxa-copy`, `dxa-ins`, `dxa-deck`, `dxa-deck-md`, `dxa-slides`, `dxa-slides-board`, `dxa-mind`, `dxa-mind-go`, `dxa-open`, `dxa-close`, `dxa-ctx-del`, `dxa-m-ins`, `dxa-m-copy`, `form:dxa-ask`. Registers: `AFTER`, `AFP.moreItems`, `AFE.registerBlockMenu`. Tests: docs-ai.smoke.js.
 - `js/notes/docs-io.js` (start-up; `DocsIO`): Import and export for pages. ACT: `dxi-copymd`. Registers: `AFP.moreItems`. Tests: docs-io.smoke.js.
 - `js/notes/docs-io-readers.js` (lazy, loaded by `js/notes/docs-io.js`): the .docx reader and the Obsidian vault import (`DXI._r`); `DXI.docxToMd`, `importDocx` and `obsidian` (async, as before) load it on first use.
+- `js/notes/docs-publish-talk.js` (lazy, loaded by `js/notes/docs-publish.js`; `DocsPublish.talk`): a published view's public layout (table / list / kanban) and visitor votes and comments (project or saved filter `pubView` {layout, votes, comments, approve}, synced with the record, sent as doc.layout / doc.interact), and moderation of visitor comments (server/src/publish.js `/v1/publish/<id>/talk`). ACT: `dxpt-opt`, `dxpt-load`, `dxpt-mod`. Strings `dx.pubt.*`. Tests: server/test/publish.test.js PUB-S08, docs-publish.smoke.js PGS-48.
+- `js/notes/pages-extras.js` (lazy; `PagesX`): block selection align and move to another object (docs-editor.js bar), card / embed form switch (docs-views.js), workspace icon / description / homepage (workspaces.js; `settings.workspaces[].icon|desc|home`), Page mode reading flow of a board's own notes in page order (edgeless-note-order.js; note.ph hides one; lib/edgeless-model.js allows `ph`). Registers: `AFTER` (mounts the flow editors). ACT: `pgx-move-to`, `form:pgx-ws`. Tests: PGS-59, PGS-73, PGS-98, PGS-170.
 - `js/notes/docs-org.js` (start-up; `DocsOrg`): Organisation of documents. ACT: `dxo-tag-add`, `dxo-tag-del`, `dxo-tag-color`, `form:dxo-tag-ren`, `dxo-addtag`, `dxo-save-view`, `form:dxo-save-view`, `dxo-view-apply`, `dxo-view-del`, `dxo-rule`, `dxo-set`, `dxo-view`, `dxo-objview`, `dxo-pick`, `dxo-all`, `dxo-bulk`, `dxo-bulk-coll`, `dxo-bulk-folder`, `dxo-new`, `dxo-rename`, `form:dxo-rename`, `dxo-del`, `dxo-dropm`, `dxo-addm`, `dxo-addm-do`, `dxo-pg-coll`, `dxo-pg-coll-tg`, `form:dxo-pg-newcoll`, `dxo-pg-folder`, `dxo-pg-folder-do`. Registers: `ROUTES`, `AFTER`, `NAV_EXTRA`, `AFP.moreItems`, `BODY ×3`, `Store.on`. Settings written: `docViews (not in SYNC_KEYS)`, `tagColors`. Strings: `common.*`, `drawer.*`, `dx.*`, `filters.*`, `i7.*`, `ix.*`, `zk.*`. Routes: `docs`, `folder-`, `doctag-`, `coll-`. Tests: docs-org.smoke.js, ui-layout.smoke.js.
 - `js/notes/docs-views.js` (start-up; `DocsViews`): Docs views (DocsViews. ACT: `dxr-peek-open`, `dxr-sync`, `dxr-lv-peek`, `dxr-lv`. Registers: `AFTER`. Strings: `afe.*`, `dx.*`, `edg.*`, `i7.*`, `interact.*`, `om.*`.
 - `js/notes/docs-code-blocks.js` (start-up): Docs code blocks: line-number and wrap toggles, Settings → Editor (prefix dxr). ACT: `dxr-code`, `dxr-set`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: dxr-editor`. Strings: `afe.*`, `afp.*`.
@@ -2476,6 +2483,12 @@ Long-form text: the block editor (`AFE`), document pages and the page tree (`AFP
 - (Wave 9 lifted the wave-8 limits: pages follow wave-5 workspace isolation and merge block by block.)
 
 #### Block editor
+
+**Selection align and move** (FULL-ANYTYPE 73): the block-selection bar (js/notes/docs-editor.js) has Align left / centre /
+right (P and H blocks: `data-align`, saved as `<!-- align:… -->`, one undo step) and Move to… (js/notes/pages-extras.js: a page
+or task picked by name; the blocks' Markdown is appended to its body / notes and removed here). **Linked-page forms**
+(FULL-AFFINE 170): js/notes/docs-views.js shows Inline / Card / Embed on inline mentions, cards (`.afp-card`) and whole-page
+embeds (`.w11n-embed`); a card or embed is rewritten by `PagesX.switchForm` (the n-th of its kind for that page).
 
 *From the old contract, "Block editor for notes (js/notes/editor.js, wave 8 package A)":*
 
@@ -2747,6 +2760,12 @@ in `app/lib/` (classic scripts in the page, CommonJS in Node, vendored to the se
   desktop/src-tauri/src/office.rs tests (`cargo test --lib`), test/odf-check.js (strict XML parser and ODF essentials checker, shared with the other office-export tests).
 
 #### Docs features (history, publish, comments, embeds, views, org)
+
+**Published views: layout and visitor input** (FULL-PLANE 48): a view copy carries `layout` (table | list | kanban; the
+owner's `pubView.layout`, else the view's own kind), `group` (1: State, for kanban), `keys` (task ids, one per row) and,
+when the owner allows it, `interact {votes, comments, approve}`; `pubView` lives on the project or saved filter (synced). The
+server renders the layout and, with `interact`, per-row vote and comment forms (server/src/publish.js "Visitor votes and
+comments"; docs/SECURITY-MODEL.md). js/notes/docs-publish-talk.js (lazy) is the dialog part: layout, switches, moderation.
 
 *From the old contract, "Docs and sharing wave (js/notes/docs-*.js, prefixes dx / dxh / dxp / dxc / dxe / dxk / dxa / dxi / dxo; server/src/publish.js)":*
 
@@ -3035,6 +3054,11 @@ Edgeless whiteboards: a page in edgeless mode holds elements that sync per eleme
 
 #### Edgeless whiteboards
 
+**Page mode reading flow** (FULL-AFFINE 59): in Page mode a board's own notes (`type: "note"` without `doc`, with text,
+without `ph: true`) follow the page body in page order (`po`, then position), each mounted as an editor that writes the note's
+`md` back into `page.edgeless` (js/notes/pages-extras.js). The note menu toggles `ph` ("Hide / Show in Page mode");
+lib/edgeless-model.js allows `ph` (boolean) on notes.
+
 *From the old contract, "Edgeless whiteboards (js/whiteboard/edgeless*.js, lib/edgeless-model.js, lib/edgeless-geom.js, prefix edg)":*
 
 Clean-room: AFFiNE's edgeless mode was studied for its behaviour only (its UI strings and the auditor's specs in
@@ -3153,6 +3177,11 @@ The Anytype-style object layer over the existing records: types, the property li
 **See also:** [Round-2 additions to docs, objects, whiteboards and Plane](#round-2-additions-to-docs-objects-whiteboards-and-plane) (notes); [Document pages and the page tree](#document-pages-and-the-page-tree).
 
 #### Object model
+
+**Featured properties** (FULL-ANYTYPE 131): `record.featured` (pages and tasks: [propIds]) or, when absent, the type
+record's `featured` lists the properties shown under the title as "name value" (`OM.featOf`; objects.js draws an empty
+`[data-om-feat]` list, objects-ui.js `fillFeat` fills it and `featModal` picks them for the object or the type; ★ by the
+type chip and on the type page). Per-field last-writer-wins like the other record fields.
 
 *From the old contract, "Object model (lib/objmodel.js ObjModel, js/objects/objects.js OM, js/objects/objects-ui.js, objects-views.js, objects-graph.js and objects-dates.js OMUI; prefix om, strings om.*)":*
 
@@ -3695,6 +3724,7 @@ Code whose job is to make other code safe: the sanitiser and DOM safety net, sec
 - `js/security/sanitizer.js` (start-up; `Sanitizer`): One HTML sanitiser for everything rendered from Markdown or HTML (window.TrellisSanitize, notesMarkdownHTML's final scrub) and the DOM safety net (Sanitizer. Registers: `Pipes: md:out`. Tests: redteam-client2.smoke.js, redteam-client3.smoke.js, wave11-sec.smoke.js.
 - `js/security/client-hardening.js` (start-up): Trellis red-team client fixes, part 2. ACT: `rtc-img-load`. Registers: `Store.intercept ×2`, `Pipes: md:out`. Strings: `rtc.*`. Tests: redteam-client.smoke.js, redteam-depth.smoke.js.
 - `js/security/applock.js` (lazy, loaded by `js/core/ui-base.js`; `AppLock`): App lock (prefix lk, strings lock.*; CONTRACT.md "App lock", docs/SECURITY-MODEL.md "App lock"). Clean room from the documented behaviour of Anytype's PIN lock: an … Stored: `trellis-autobackup-v1`. Strings: `common.*`, `ix.*`, `lock.*`, `p2p.*`. Tests: applock.smoke.js.
+- `js/security/recovery-phrase.js` (lazy, loaded by `js/sync/sync-settings.js` and the direct-sync screens; `RecoveryPhrase`): the generated 12-word recovery phrase (BIP-39 English wordlist encoding of 128 random bits + 4-bit SHA-256 checksum). The normalised phrase is the sync encryption passphrase (same PBKDF2 → AES-256-GCM path); shown once, confirmed by re-entry, restores on any device; the P2P recovery code (16 bytes) is also shown and accepted as 12 words. ACT: `rp-next`, `form:rp-confirm`, `form:rp-restore` (`rp-open` stub in sync-settings.js). Strings `rp.*`. Tests: r3-affine.smoke.js PGS-103.
 - `lib/applock.js` (lazy, loaded by `js/core/ui-base.js`; `AppLockCore`): Trellis app lock, pure part (CONTRACT.md "App lock". Stored: `trellis-lock-v1`. Tests: applock.smoke.js, applock.test.js.
 
 **See also:** docs/SECURITY-MODEL.md; [Render guards in shared spaces](#shared-spaces-on-the-device) (spaces).
@@ -4309,6 +4339,12 @@ Moved here by the start-up trim (start-up weight), unchanged.
 
 ### 6.19 plane: Plane parity: workflow states, cycles, modules, work items, types, analytics, Plane importers
 
+**Dashboards and Your work** (FULL-PLANE 91, 99): `settings.dashboards = [{id, name, updatedAt, widgets: [{id, kind, w,
+h, …}]}]` (SYNC_KEYS "dashboards", merged per dashboard id); `kind` is a Home widget id (home-analytics.js WIDGETS) or a
+home-widgets.js kind (links, dash, updates), whose controls find dashboard widgets too (`wOf`). Routes `dashboards`,
+`dash-<id>`, `your-work` (js/plane/dashboards.js, lazy). Your work reads "me" through `PlaneDash.mine(t)` / `byMe(v)`:
+`settings.myName`, "me" / "you" and every shared-space `memberId` this device holds, so assignees may be names or member ids.
+
 Folder `app/js/plane` ([code map](../docs/CODEMAP.md#area-plane)). One benchmark family with its own prefix.
 
 Plane parity: workflow states, cycles and modules, work items, item types, home and analytics widgets, required fields and status updates, Plane importers.
@@ -4324,6 +4360,7 @@ Plane parity: workflow states, cycles and modules, work items, item types, home 
 - `js/plane/importers.js` (start-up; `PLI`): Plane-style importers and pull-request links (docs/benchmarks/FULL-PLANE.md group 9. Registers: `AFTER`, `DRAWER_SECTIONS`. Strings: `plx.*`. Tests: plane-b.smoke.js*, plane-import.test.js, r2-plane.smoke.js*.
 - `js/plane/required-and-updates.js` (start-up; `PlaneUpdates`): Plane required properties, notification preferences, status updates and project pages (PlaneUpdates. ACT: `plr-np`, `plr-up-open`, `form:plr-up`, `plr-rx`, `form:plr-cm`, `plr-pg-new`, `plr-pg-move`, `plr-pg-move-do`. Registers: `ROUTES`, `DRAWER_SECTIONS`, `SETTINGS_SECTIONS`, `AFP.moreItems`, `BODY`, `SETTINGS_CATEGORY_OF: plr-notif`. Settings written: `notifPrefs (not in SYNC_KEYS)`. Strings: `afa.*`, `afp.*`, `common.*`, `dx.*`.
 - `js/plane/home-widgets.js` (start-up): Plane Home widgets: quick links, dashboards bound to a filter or project, latest status updates (prefix plr, strings plx.*). ACT: `form:plr-l-add`, `plr-l-del`, `plr-l-move`, `plr-l-edit`, `form:plr-l-save`, `plr-d-set`, `plr-w-add`. Registers: `AFTER`. Settings written: `homeWidgets (not in SYNC_KEYS)`. Strings: `afd.*`, `common.*`, `drawer.*`, `dx.*`, `sort.*`, `tt.*`.
+- `js/plane/dashboards.js` (lazy, loaded by `js/plane/home-widgets.js`; `PlaneDash`): Named dashboards on a resizable 4-column grid (settings.dashboards, synced: SYNC_KEYS) of any Home widget, and the Your work page (assigned / created / subscribed, counts, recent activity; `mine(t)` / `byMe(v)` read names and shared-space member ids). Routes `dashboards`, `dash-<id>`, `your-work` (registered at start-up by home-widgets.js). ACT: `form:pld-new`, `form:pld-ren`, `pld-del`, `pld-edit`, `pld-add`, `pld-rm`, `pld-mv-l`, `pld-mv-r`, `pld-w-`, `pld-w+`, `pld-h-`, `pld-h+`, `pld-tab`. Strings `pld.*`. Tests: plane-b.smoke.js PGS-91, PGS-99.
 
 **See also:** [Round-2 additions to docs, objects, whiteboards and Plane](#round-2-additions-to-docs-objects-whiteboards-and-plane) (notes); [User-defined properties and database views](#user-defined-properties-and-database-views) (projects).
 

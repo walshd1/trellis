@@ -43,7 +43,9 @@ const TrellisP2PUI = (() => {
       return show(h);
     }
     if (V.view === "code") {
-      h += `<h3>${esc(T("codeT", "Recovery code"))}</h3><p><code class="p2p-code" data-p2p-code>${esc(V.code)}</code></p><p class="muted">${esc(T("codeHelp", "Write this code down and keep it somewhere safe; it is shown only once. Pairing or removing devices on a device that does not remember the admin key needs it."))}</p>
+      // the same 128 bits as 12 recovery words (js/security/recovery-phrase.js, FULL-ANYTYPE 103); either form unlocks
+      Promise.all([TrellisP2PApp.codeSecret(V.code), lzJS("security/recovery-phrase")]).then(([s]) => RecoveryPhrase.bytesToWords(s)).then(ws => { const el = document.querySelector("[data-p2p-words]"); if (el) el.textContent = ws.join(" "); }, () => {});
+      h += `<h3>${esc(T("codeT", "Recovery code"))}</h3><p><code class="p2p-code" data-p2p-code>${esc(V.code)}</code></p><p class="muted">${esc(LX("rp.p2p", "Or as 12 words:"))}</p><p><code class="p2p-code" data-p2p-words></code></p><p class="muted">${esc(T("codeHelp", "Write this code down and keep it somewhere safe; it is shown only once. Pairing or removing devices on a device that does not remember the admin key needs it."))}</p>
         <button type="button" class="btn primary" data-act="p2p-home">${esc(T("codeDone", "I've written it down"))}</button>`;
       return show(h);
     }

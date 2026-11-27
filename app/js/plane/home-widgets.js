@@ -8,8 +8,9 @@
 
   /* ---------- Home: quick links, dashboards, updates ---------- */
   const homeW = () => (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []);
-  const wOf = id => homeW().find(w => w && w.id === id);
-  const saveW = () => { S.settings.homeWidgets = homeW().slice(); saveSettings(); renderBody(); };
+  const dashes = () => S.settings.dashboards || [];
+  const wOf = id => homeW().concat(...dashes().map(d => d.widgets || [])).find(w => w && w.id === id); // a dashboard's widget too
+  const saveW = () => { S.settings.homeWidgets = homeW().slice(); if (S.settings.dashboards) S.settings.dashboards = dashes().slice(); saveSettings(); renderBody(); };
   const safeHttp = u => (/^https?:\/\/[^\s"'<>]+$/i.test(String(u || "").trim()) ? String(u).trim() : "");
   function linksHTML(w) {
     const ls = Array.isArray(w.links) ? w.links : [];
@@ -46,6 +47,10 @@
     if (!m || m.kind !== "plh-home") return; const vb = document.getElementById("viewBody"); if (!vb || vb.querySelector(".plr-addw")) return;
     vb.insertAdjacentHTML("beforeend", `<div class="hstack plr-addw"><span class="muted pl-small">${esc(T("addWidget", "Add a widget"))}:</span><button type="button" class="btn sm" data-act="plr-w-add" data-v="links">${ic("link")}${esc(T("quickLinks", "Quick links"))}</button><button type="button" class="btn sm" data-act="plr-w-add" data-v="dash">${ic("chart")}${esc(T("dashboard", "Dashboard"))}</button><button type="button" class="btn sm" data-act="plr-w-add" data-v="updates">${ic("star")}${esc(T("updatesW", "Status updates"))}</button></div>`);
   });
+  /* Dashboards and Your work (FULL-PLANE 91, 99): js/plane/dashboards.js */
+  ROUTES.push(r => (/^(dashboards|your-work|dash-[\w-]+)$/.test(r) ? { kind: "pld", route: r, title: r === "your-work" ? T("w.work", "Your work") : (dashes().find(d => "dash-" + d.id === r) || {}).name || LX("pld.title", "Dashboards") } : null));
+  BODY.pld = m => (globalThis.PlaneDash ? PlaneDash.body(m) : (lzJS("plane/dashboards").then(() => renderBody()), "<p class=muted>…</p>"));
+  NAV_EXTRA.push({ group: "gtd", route: "your-work", get label() { return T("w.work", "Your work"); }, icon: "person" }, { group: "more", route: "dashboards", get label() { return LX("pld.title", "Dashboards"); }, icon: "chart" });
   ACT["plr-w-add"] = (el, e, c) => { const k = c.v; if (k === "updates" && homeW().some(w => w && w.kind === "updates")) { toast(T("haveW", "That widget is already on Home.")); return; } S.settings.homeWidgets = homeW().concat([Object.assign({ id: "plr-" + k + "-" + rid(), on: true, kind: k }, k === "links" ? { links: [] } : k === "dash" ? { axis: "state", chart: "bar", src: "" } : {})]); saveSettings(); renderBody(); };
 
   addStyle(`

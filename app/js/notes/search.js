@@ -53,7 +53,7 @@ const W11S = (() => {
   function hitRow(h, c, cls) {
     const p = h.p, d = h.d; const sn = W11Query.snippet(docText(d), c.hl, { len: 170 });
     const icon = d.kind === "note" ? ic("w11sbook") : (typeof navIcon === "function" ? navIcon(p) : ic("afpage"));
-    return `<div class="row w11s-hit ${cls || ""}" data-act="afp-open-hit" data-v="${esc(p.id)}" role="button" tabindex="0"><span class="w11s-hic">${icon}</span><div class="row-main"><div class="row-title">${d.kind === "note" ? `<span class="zk-id mono">${esc(d.id)}</span> ` : ""}${W11Query.mark(d.title || IT("untitled", "Untitled"), c.hl)}</div><div class="w11s-snip">${sn.html}</div>${d.tags.length ? `<div class="row-meta">${d.tags.slice(0, 4).map(t => `<span class="zk-tag">#${esc(t)}</span>`).join("")}</div>` : ""}</div></div>`;
+    return `<div class="row w11s-hit ${cls || ""}" data-act="afp-open-hit" data-v="${esc(p.id)}" role="button" tabindex="0"><span class="w11s-hic">${icon}</span><button type="button" class="icon-btn sm w11s-rel" data-act="om-related" data-v="${esc(p.id)}" title="${esc(LX("om.related"))}" aria-label="${esc(LX("om.related"))}">${ic("link")}</button><div class="row-main"><div class="row-title">${d.kind === "note" ? `<span class="zk-id mono">${esc(d.id)}</span> ` : ""}${W11Query.mark(d.title || IT("untitled", "Untitled"), c.hl)}</div><div class="w11s-snip">${sn.html}</div>${d.tags.length ? `<div class="row-meta">${d.tags.slice(0, 4).map(t => `<span class="zk-tag">#${esc(t)}</span>`).join("")}</div>` : ""}</div></div>`;
   }
   const errHTML = c => (c.errors.length ? `<p class="w11s-err" role="status">${esc(errText(c.errors[0]))}</p>` : "") + (c.timedOut ? `<p class="w11s-err" role="status">${esc(IT("timeout", "The regular expression took too long, so only part of your notes was searched."))}</p>` : "");
   const moreHTML = n => (n > 0 ? `<p class="muted w11s-small">${esc(IT("moreN", "{count, plural, one {# more result} other {# more results}}. Narrow the search to see them.", { count: n }))}</p>` : "");
@@ -247,7 +247,7 @@ const W11S = (() => {
   addStyle(`
   mark.w11s-hl{background:var(--accent-soft);color:inherit;border-radius:2px;padding:0 1px}
   .w11s-snip{font-size:12px;color:var(--muted);line-height:1.4;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .w11s-hit{cursor:pointer;align-items:flex-start}.w11s-hic{display:inline-flex;margin:2px 8px 0 0;color:var(--muted)}
+  .w11s-hit{cursor:pointer;align-items:flex-start}.w11s-rel{order:9}.w11s-hic{display:inline-flex;margin:2px 8px 0 0;color:var(--muted)}
   .w11s-err{font-size:12px;color:var(--warn);margin:4px 0}.w11s-small{font-size:12px}
   .w11s-tools{display:inline-flex;gap:6px;flex-wrap:wrap}.search-sub .w11s-tools{margin-inline-start:6px}
   .w11s-psnip{font-size:11px;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

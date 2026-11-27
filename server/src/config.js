@@ -111,6 +111,9 @@ function loadConfig(env = process.env) {
     publishViewMax: int(env.TRELLIS_SYNC_PUBLISH_VIEW_MAX, 300), // public page views per IP per minute
     formPostMax: int(env.TRELLIS_SYNC_FORM_POST_MAX, 5), // form answers per IP per form per 10 minutes
     formPostFormMax: int(env.TRELLIS_SYNC_FORM_POST_FORM_MAX, 100), // form answers per form per hour
+    talkPostMax: int(env.TRELLIS_SYNC_TALK_POST_MAX, 5), // visitor comments on a published view per IP per view per 10 minutes
+    talkViewMax: int(env.TRELLIS_SYNC_TALK_VIEW_MAX, 60), // visitor comments per published view per hour
+    voteMax: int(env.TRELLIS_SYNC_VOTE_MAX, 30), // visitor votes on a published view per IP per view per 10 minutes
     unsplashKey: (env.TRELLIS_SYNC_UNSPLASH_KEY || "").trim(), // operator's Unsplash access key for /v1/unsplash (src/unsplash.js)
     // document conversion with LibreOffice (src/convert.js, POST /v1/convert): off unless this names a soffice binary (an
     // absolute path) or is "auto" (the admin opts in to finding soffice on PATH and in the usual install places)

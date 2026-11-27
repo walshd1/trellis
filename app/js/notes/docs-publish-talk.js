@@ -1,0 +1,59 @@
+/* Published views: layout, visitor votes and comments, and moderation (prefix dxpt, strings dx.pubt.*; FULL-PLANE 48).
+ * Loaded on first use by js/notes/docs-publish.js when the Share dialog shows a view. The owner picks the public page's
+ * layout (table, list or kanban grouped by state) and whether visitors may vote and comment (off by default; "approve
+ * first" holds new comments until shown). The choice is kept on the project (or saved filter) as `pubView` {layout, votes,
+ * comments, approve} (synced with the record) and travels in the published copy (doc.layout / doc.interact); the server
+ * (server/src/publish.js "Visitor votes and comments") enforces it. Moderation: the comments the server holds for the
+ * view, each with Show / Hide / Delete, and the vote count per item.
+ * API: DXP.talk = {fill(), test}. Tests: test/docs-publish.smoke.js (PGS-48*). */
+"use strict";
+(() => {
+  const P = DocsPublish; const { IT, esc, $1 } = DX;
+  const T = (k, fb, v) => IT("pubt." + k, fb, v);
+  const W = { test: {} };
+  const objOf = ref => { const [, kind, id] = String(ref).split(":"); return kind === "project" ? S.projects[id] : kind === "filter" ? (S.settings.filters || []).find(f => f.id === id) : null; };
+  const talk = {}; // ref → {comments, votes} | "loading" | {error}
+  function html(ref) {
+    const o = objOf(ref); if (!o) return ""; const pv = o.pubView || {}; const d = P.docFor(ref); const lay = (d && d.doc.layout) || "table";
+    const cur = P.mine()[ref]; const sw = (k, l) => `<label class="switch"><input type="checkbox" data-act-change="dxpt-opt" data-k="${k}" data-v="${esc(ref)}" ${pv[k] ? "checked" : ""}><span>${esc(l)}</span></label>`;
+    let h = `<h3>${esc(T("title", "Public page"))}</h3><label class="lbl">${esc(LX("vx.layout", "Layout"))}<select class="ctl sm" data-act-change="dxpt-opt" data-k="layout" data-v="${esc(ref)}">${[["table", LX("ix.lit.table", "Table")], ["list", LX("ix.lit.list", "List")], ["kanban", LX("ix.lit.kanban", "Kanban")]].map(([v, l]) => `<option value="${v}" ${lay === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`
+      + sw("votes", T("votes", "Visitors can vote")) + sw("comments", T("comments", "Visitors can comment")) + (pv.comments ? sw("approve", T("approve", "Approve comments before they show")) : "")
+      + `<p class="muted dxp-small">${esc(T("help", "No account needed; votes and comments are limited per visitor."))}</p>`;
+    if (cur && (pv.comments || pv.votes)) {
+      const t = talk[ref];
+      if (!t) h += `<button type="button" class="btn sm" data-act="dxpt-load" data-v="${esc(ref)}">${esc(T("load", "Show visitor comments"))}</button>`;
+      else if (t === "loading") h += `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
+      else if (t.error) h += `<p class="muted" role="alert">${esc(t.error)}</p>`;
+      else {
+        const name = k => ((S.tasks[k] || {}).title || k);
+        const votes = Object.entries(t.votes || {}).sort((a, b) => b[1] - a[1]).slice(0, 10);
+        if (votes.length) h += `<ul class="dxpt-votes">${votes.map(([k, n]) => `<li><b class="mono">▲ ${n}</b> ${esc(name(k))}</li>`).join("")}</ul>`;
+        const cs = (t.comments || []).slice().sort((a, b) => b.at - a.at);
+        h += cs.length ? `<div class="stack dxpt-list">${cs.map(c => `<div class="dxpt-c ${c.st !== "shown" ? "off" : ""}" data-dxpt-c="${esc(c.id)}"><div class="hstack"><b>${esc(c.name || LX("dx.cm.someone", "Someone"))}</b><span class="muted dxp-small">${esc(name(c.k))} · ${esc(new Date(c.at).toLocaleString())}</span>${c.st === "held" ? `<span class="chip warnchip">${esc(T("held", "Waiting for approval"))}</span>` : c.st === "hidden" ? `<span class="chip">${esc(T("hidden", "Hidden"))}</span>` : ""}</div><p class="dxpt-txt">${esc(c.text)}</p><div class="hstack">${c.st === "shown" ? `<button type="button" class="btn sm" data-act="dxpt-mod" data-op="hide" data-id="${esc(c.id)}" data-v="${esc(ref)}">${esc(LX("alerts.hide", "Hide"))}</button>` : `<button type="button" class="btn sm" data-act="dxpt-mod" data-op="show" data-id="${esc(c.id)}" data-v="${esc(ref)}">${esc(LX("alerts.show", "Show"))}</button>`}<button type="button" class="btn sm" data-act="dxpt-mod" data-op="delete" data-id="${esc(c.id)}" data-v="${esc(ref)}">${esc(LX("dx.cm.delete", "Delete"))}</button></div></div>`).join("")}</div>` : `<p class="muted">${esc(T("none", "No visitor comments yet."))}</p>`;
+      }
+    }
+    return h;
+  }
+  function fill() { document.querySelectorAll("#modalWrap [data-dxp-talk]").forEach(b => { b.innerHTML = html(b.dataset.dxpTalk); }); }
+  async function load(ref) {
+    const cur = P.mine()[ref]; if (!cur) return; talk[ref] = "loading"; fill();
+    try { talk[ref] = await P.call("GET", `/v1/publish/${cur.id}/talk`, undefined, cur.ws || null); } catch (e) { talk[ref] = { error: e.message }; }
+    fill(); return talk[ref];
+  }
+  ACT["dxpt-opt"] = async el => {
+    const ref = el.dataset.v; const o = objOf(ref); if (!o) return; const k = el.dataset.k;
+    const pv = Object.assign({}, o.pubView); pv[k] = k === "layout" ? el.value : !!el.checked; if (!pv.comments) delete pv.approve;
+    o.pubView = pv; if (String(ref).split(":")[1] === "project") saveProject(o); else saveSettings();
+    fill();
+    if (P.mine()[ref]) { try { await P.publish(ref); W.test.published = (W.test.published || 0) + 1; } catch (e) { toast(e.message); } fill(); }
+  };
+  ACT["dxpt-load"] = el => { load(el.dataset.v); };
+  ACT["dxpt-mod"] = async el => {
+    const ref = el.dataset.v; const cur = P.mine()[ref]; if (!cur) return;
+    try { await P.call("POST", `/v1/publish/${cur.id}/talk`, { op: el.dataset.op, ids: [el.dataset.id] }, cur.ws || null); } catch (e) { toast(e.message); }
+    load(ref);
+  };
+  addStyle(`.dxp-talk{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}.dxp-talk h3{margin:0}.dxp-small{font-size:12px}
+  .dxpt-votes{margin:0;padding-left:18px;font-size:13px}.dxpt-c{border:1px solid var(--line);border-radius:8px;padding:6px 8px}.dxpt-c.off{opacity:.7}.dxpt-c .hstack{flex-wrap:wrap;gap:6px}.dxpt-txt{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}`);
+  P.talk = Object.assign(W, { fill, load, html });
+})();

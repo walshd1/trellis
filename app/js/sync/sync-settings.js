@@ -80,9 +80,9 @@ function pxEncHTML(cur) {
   if (!st.on) {
     h += `<p class="muted px-note">${esc(pxT("enc.intro"))}${server ? " " + esc(pxT("enc.serverNote")) : ""}</p>
       <form class="px-enc-form" data-form="px-enc-on" autocomplete="off"><div class="fl-grid"><label>${esc(pxT("enc.passphrase"))}<input class="ctl" type="password" name="pass" minlength="8" autocomplete="new-password" required></label><label>${esc(pxT("enc.confirm"))}<input class="ctl" type="password" name="pass2" minlength="8" autocomplete="new-password" required></label></div>
-      ${remember(false)}<p class="muted px-note">${esc(pxT("enc.lostWarn"))}</p><div class="fl-inline"><button type="submit" class="btn" ${PX.encBusy ? "disabled" : ""}>${ic("lock")}${esc(pxT("enc.turnOn"))}</button></div></form>`;
+      ${remember(false)}<p class="muted px-note">${esc(pxT("enc.lostWarn"))}</p><div class="fl-inline"><button type="submit" class="btn" ${PX.encBusy ? "disabled" : ""}>${ic("lock")}${esc(pxT("enc.turnOn"))}</button><button type="button" class="btn sm" data-act="rp-open" data-v="new" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("rp.gen"))}</button></div></form>`;
   } else if (!st.unlocked) {
-    h += `<p class="muted px-note">${esc(pxT("enc.lockedText"))}</p><form class="px-enc-form" data-form="px-enc-unlock" autocomplete="off"><div class="fl-grid"><label>${esc(pxT("enc.passphrase"))}<input class="ctl" type="password" name="pass" autocomplete="current-password" required></label></div>${remember(st.remember)}<div class="fl-inline"><button type="submit" class="btn primary" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("enc.unlock"))}</button><button type="button" class="btn sm" data-act="px-enc-off">${esc(PX.encOffArm ? pxT("enc.offConfirm") : pxT("enc.turnOff"))}</button></div></form>`;
+    h += `<p class="muted px-note">${esc(pxT("enc.lockedText"))}</p><form class="px-enc-form" data-form="px-enc-unlock" autocomplete="off"><div class="fl-grid"><label>${esc(pxT("enc.passphrase"))}<input class="ctl" type="password" name="pass" autocomplete="current-password" required></label></div>${remember(st.remember)}<div class="fl-inline"><button type="submit" class="btn primary" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("enc.unlock"))}</button><button type="button" class="btn sm" data-act="rp-open" data-v="restore">${esc(pxT("rp.restore"))}</button><button type="button" class="btn sm" data-act="px-enc-off">${esc(PX.encOffArm ? pxT("enc.offConfirm") : pxT("enc.turnOff"))}</button></div></form>`;
   } else {
     h += `<p class="muted px-note">${esc(pxT("enc.onText"))}${server ? " " + esc(pxT("enc.serverNote")) : ""}</p>
       <label class="switch"><input type="checkbox" data-act-change="px-enc-remember" ${st.remember ? "checked" : ""}><span>${esc(pxT("enc.remember"))}<div class="sub">${esc(pxT("enc.rememberWarn"))}</div></span></label>
@@ -113,6 +113,7 @@ ACT["form:px-enc-on"] = f => {
 };
 ACT["form:px-enc-unlock"] = f => { const pass = f.pass.value, rem = f.remember.checked; f.reset(); if (!pass) return; pxEncRun(pass, derive => SyncEnc.unlock(pass, { remember: rem, derive })); };
 ACT["px-enc-remember"] = el => { SyncEnc.setRemember(el.checked); };
+ACT["rp-open"] = el => { lzJS("security/recovery-phrase").then(() => RecoveryPhrase.open(el.dataset.v)); }; // a generated 12-word phrase (FULL-ANYTYPE 103)
 ACT["px-enc-lock"] = () => { SyncEnc.lock(); PX.encMsg = pxT("enc.locked"); PX.encKind = ""; pxRefresh(); };
 ACT["px-enc-off"] = async () => {
   if (!PX.encOffArm) { PX.encOffArm = true; pxRefresh(); setTimeout(() => { PX.encOffArm = false; pxRefresh(); }, 5000); return; }

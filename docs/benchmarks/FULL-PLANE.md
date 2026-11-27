@@ -384,3 +384,13 @@ regression test that failed before the fix. Rows are not re-scored here: the nex
 | 6 New members show as raw ids; the audit log shows removed members as ids (low) | A join sends the live `member` event; an unknown member id reads the roster again at once (3 s throttle instead of 30 s); the space view lists removed members as `former` and the audit log comes with their names. | R3S-05, SM-10 (`server/test/spaces-members.test.js`) |
 | 7 Follow e-mails include your own changes (low) | Your own edits (activity `by: "you"`) are left out unless `email.followMine` is on. | PRS-03 (`server/test/prsync.test.js`) |
 | 8 Fix notes under the wrong rows (documentation) | This file is now the auditor's round-3 report, with fixes listed only in this appendix. | — |
+
+## Built since round 3: pages and objects (parity builders)
+
+Added by the builders after the round-3 audit; rows are not re-scored here. Each has a test that fails without it.
+
+| Row | What was built | Tests |
+|---|---|---|
+| 48 | Published views keep a layout: table, list or kanban grouped by state (the view's own, or chosen in the Share dialog). The owner can let visitors vote and comment, each switchable per view (off by default; "approve first" holds new comments): plain HTML forms on the page (no account, no script; CSP keeps `default-src 'none'`, adds `form-action 'self'` only while visitor input is on), honeypot, signed time token, per-IP and per-view rate limits, size caps (name 60, comment 1000 characters), escaped plain text, one vote per item per visitor address (an HMAC, never the address), 1000 comments per view. The owner hides, shows or deletes comments from the Share dialog (`/v1/publish/<id>/talk`, write scope, space admins). Layout and switches live on the project / saved filter (`pubView`, synced) and auto-update with the copy. | PUB-S08 (`server/test/publish.test.js`), PGS-48 (`app/test/pages-parity.smoke.js`) |
+| 91 | Named dashboards (sidebar → Dashboards): create, rename, delete; a 4-column grid of any Home widget (assigned, created, cycle progress, recent, stickies, your work, quick links, a chart bound to a project or saved filter, status updates); Customize adds, moves and resizes widgets (1–4 columns × 1–4 rows) with buttons, arrow keys on the corner handle or by dragging it (snaps to cells); one column at phone width. Kept in `settings.dashboards`, a synced settings key (merged per dashboard). | PGS-91, PGS-91-narrow |
+| 99 | Your work (sidebar): your name, counts (assigned open, created, subscribed, overdue, done in 30 days, by state group) and tabs Assigned / Created / Subscribed / Recent activity. "Me" is read through one helper, so free-text names and shared-space member ids both count (the assignee model is unchanged). | PGS-99 |

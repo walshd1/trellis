@@ -215,3 +215,77 @@ describe("PUB-S07 limits", () => {
     assert.deepEqual(codes.slice(0, 5), [404, 404, 404, 404, 404]); assert.equal(codes[6], 429);
   });
 });
+
+describe("PUB-S08 published views: list / kanban layouts, visitor votes and comments, moderation, switch off", () => {
+  let h, v;
+  const fs = require("node:fs"); const path = require("node:path");
+  const find = (d, name) => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) { const r = find(p, name); if (r) return r; } else if (n.name === name) return p; } return null; };
+  const doc = (ia, layout = "kanban") => ({ columns: ["Task", "State", "Priority"], rows: [["Ship it", "Next", "High"], ["Write docs", "Done", ""], ["Plan", "Next", ""]], keys: ["t1", "t2", "t3"], layout, group: 1, interact: ia });
+  const pg = async () => (await get(h, v.path)).text;
+  const send = form => get(h, v.path, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(form).toString() });
+  const talk = async () => (await h.api("GET", `/v1/publish/${v.id}/talk`)).json;
+  before(async () => {
+    h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_PUBLISH_MIN_FILL_MS: "0" });
+    await h.api("PUT", "/v1/data", { body: snap("A", { t1: task("t1", "SECRET-TASK") }) });
+    v = (await pub(h, { kind: "view", ref: "view:project:p1", title: "Roadmap", doc: doc({ comments: true, votes: true }) })).json;
+  });
+  after(async () => { await h.close(); });
+  test("kanban layout groups by the State column; strict CSP with form-action 'self', still no script", async () => {
+    const g = await get(h, v.path); const csp = g.headers.get("content-security-policy");
+    assert.match(g.text, /class="kb"/); assert.match(g.text, /<h2>Next <span class="muted">2<\/span><\/h2>/); assert.match(g.text, /<h2>Done <span class="muted">1<\/span><\/h2>/);
+    assert.match(csp, /default-src 'none'/); assert.match(csp, /form-action 'self'/); assert.doesNotMatch(csp, /script-src/); assert.doesNotMatch(g.text, /<script/i);
+    const nonce = /'nonce-([^']+)'/.exec(csp)[1]; assert.equal(g.text.split(`<style nonce="${nonce}">`).length - 1, 2, "both style blocks carry the nonce");
+    const l = await pub(h, { kind: "view", ref: "view:filter:f", title: "List", doc: doc(undefined, "list") }); const gl = await get(h, l.json.path);
+    assert.match(gl.text, /<ul class="vl">/); assert.doesNotMatch(gl.text, /<form/); assert.match(gl.headers.get("content-security-policy"), /sandbox/);
+  });
+  test("a vote counts once per visitor address and a second vote takes it back; addresses are not stored", async () => {
+    const t = tokenOf(await pg());
+    const r = await send({ a: "vote", k: "t1", t }); assert.equal(r.status, 303); assert.match(r.headers.get("location"), /#r-t1$/);
+    assert.match(await pg(), /Vote for “Ship it” \(1 vote\)/);
+    await send({ a: "vote", k: "t1", t }); assert.match(await pg(), /Vote for “Ship it” \(0 votes\)/);
+    await send({ a: "vote", k: "t2", t });
+    assert.equal((await send({ a: "vote", k: "nope", t })).status, 400, "unknown item");
+    assert.equal((await send({ a: "vote", k: "t1" })).status, 400, "no token");
+    assert.doesNotMatch(fs.readFileSync(find(h.dataDir, v.id + ".talk.json"), "utf8"), /127\.0\.0\.1|::1/);
+  });
+  test("comments are escaped plain text and size-capped; the honeypot keeps nothing", async () => {
+    const t = tokenOf(await pg());
+    assert.equal((await send({ a: "comment", k: "t2", n: "Ann <b>", c: "<script>alert(1)</script> nice [x](javascript:alert(2))", t })).status, 303);
+    const p1 = await pg(); assert.match(p1, /&lt;script&gt;alert\(1\)&lt;\/script&gt; nice/); assert.match(p1, /Ann &lt;b&gt;/); assert.doesNotMatch(p1, /<script|href="javascript/i); assert.match(p1, /1 comment</);
+    assert.equal((await send({ a: "comment", k: "t2", c: "spam", website: "http://x", t })).status, 303);
+    assert.doesNotMatch(await pg(), />spam</);
+    assert.equal((await send({ a: "comment", k: "t2", c: "   ", t })).status, 400);
+    assert.equal((await send({ a: "comment", k: "t2", c: "y".repeat(40000), t })).status, 413);
+    assert.equal((await talk()).comments.length, 1);
+  });
+  test("the owner hides, shows and deletes comments; visitors and other sync spaces can't moderate", async () => {
+    const id = (await talk()).comments[0].id;
+    assert.equal((await h.api("GET", `/v1/publish/${v.id}/talk`, { token: "" })).status, 401);
+    assert.equal((await h.api("POST", `/v1/publish/${v.id}/talk`, { body: { op: "hide", ids: [id] }, token: TOKEN_B })).status, 404, "another sync space");
+    assert.equal((await h.api("POST", `/v1/publish/${v.id}/talk`, { body: { op: "hide", ids: [id] } })).json.changed, 1);
+    assert.doesNotMatch(await pg(), /alert\(1\)/);
+    await h.api("POST", `/v1/publish/${v.id}/talk`, { body: { op: "show", ids: [id] } }); assert.match(await pg(), /alert\(1\)/);
+    await h.api("POST", `/v1/publish/${v.id}/talk`, { body: { op: "delete", ids: [id] } }); assert.equal((await talk()).comments.length, 0);
+    assert.equal((await talk()).votes.t2, 1);
+    assert.equal((await h.api("GET", "/v1/publish")).json.items.find(x => x.id === v.id).comments, 0);
+  });
+  test("approve first: a new comment waits hidden until the owner shows it", async () => {
+    await h.api("PUT", "/v1/publish/" + v.id, { body: { doc: doc({ comments: true, votes: true, approve: true }) } });
+    const t = tokenOf(await pg()); await send({ a: "comment", k: "t3", c: "Held comment", t });
+    assert.doesNotMatch(await pg(), /Held comment/); const tk = await talk(); assert.equal(tk.comments[0].st, "held");
+    assert.equal((await h.api("GET", "/v1/publish")).json.items.find(x => x.id === v.id).held, 1);
+    await h.api("POST", `/v1/publish/${v.id}/talk`, { body: { op: "show", ids: [tk.comments[0].id] } }); assert.match(await pg(), /Held comment/);
+  });
+  test("comments are rate-limited per address", async () => {
+    const t = tokenOf(await pg()); const codes = [];
+    for (let i = 0; i < 6; i++) codes.push((await send({ a: "comment", k: "t1", c: "n" + i, t })).status);
+    assert.equal(codes[codes.length - 1], 429);
+  });
+  test("switched off per view: no forms on the page, posts refused; unpublish removes the talk", async () => {
+    await h.api("PUT", "/v1/publish/" + v.id, { body: { doc: doc({ comments: false, votes: false }) } });
+    const g = await get(h, v.path); assert.doesNotMatch(g.text, /<form|Held comment/); assert.match(g.headers.get("content-security-policy"), /sandbox/);
+    assert.equal((await send({ a: "vote", k: "t1", t: "x" })).status, 403);
+    const f = find(h.dataDir, v.id + ".talk.json"); assert.ok(f);
+    await h.api("DELETE", "/v1/publish/" + v.id); assert.ok(!fs.existsSync(f));
+  });
+});

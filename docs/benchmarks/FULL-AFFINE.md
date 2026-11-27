@@ -369,3 +369,12 @@ regression test that failed before the fix. Rows are not re-scored here: the nex
 
 Observation "a published whiteboard does not follow later edits until Update now": published whiteboards now re-publish by
 themselves like pages, views and forms (FULL-PLANE bug 3 fix; DXP-06 covers views and forms, whiteboards have no separate test).
+
+## Built since round 3: pages and objects (parity builders)
+
+Added by the builders after the round-3 audit; rows are not re-scored here. Each has a test that fails without it.
+
+| Row | What was built | Tests |
+|---|---|---|
+| 59 | Page mode reading flow: a board's own notes (not notes that show the page, not those hidden with the note menu's "Hide in Page mode") follow the page's text in Page mode in page order, each edited in place; the edit is the note's text, so Edgeless shows it too. | PGS-59 (`app/test/pages-parity.smoke.js`) |
+| 170 | The Inline / Card / Embed switch now appears on cards and embedded pages too (current form pressed), so a link can move between the three forms from any of them. | PGS-170 |

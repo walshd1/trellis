@@ -287,3 +287,15 @@ regression test that failed before the fix. Rows are not re-scored here: the nex
 Related fixes from the other round-3 audits that touch rows here: publishing a space's page uses the space's member token
 (FULL-PLANE bug 1, R3S-01, SE-14); open editors take in synced edits and never write a stale page back (FULL-PLANE bug 2,
 R3S-02, R3S-03, EM-01…03); a commenter can select page text and click into comment boxes (R3S-04).
+
+## Built since round 3: pages and objects (parity builders)
+
+Added by the builders after the round-3 audit; rows are not re-scored here. Each has a test that fails without it.
+
+| Row | What was built | Tests |
+|---|---|---|
+| 73 | The block-selection bar aligns the selected text blocks left / centre / right (one undo step) and moves them to another object (a page or task picked by name; they are appended there as Markdown). | PGS-73 (`app/test/pages-parity.smoke.js`) |
+| 86 | Each note / page search result has a Related objects button that opens its links to and from it. | PGS-86 |
+| 98 | Workspace settings → "Icon, description, homepage": the icon shows in the switcher, the description in the list, and the chosen page / project / dashboard / view opens when you switch to the workspace (kept on the synced `settings.workspaces` entry). | PGS-98 |
+| 103 | A generated 12-word recovery phrase (BIP-39 English wordlist encoding of 128 random bits, checksum checked) in Settings → Sync → encryption: shown once, confirmed by typing it back, then used as the sync passphrase through the same PBKDF2 → AES-256-GCM path; "Use your recovery phrase" restores on any device. The direct-sync recovery code is also shown and accepted as 12 words. The phrase is never stored. | PGS-103 |
+| 131 | Featured properties: the ★ button by the type chip (and the type page) picks which properties show under the title, for this object or for every object of its type; values show as "name value". | PGS-131 |

@@ -166,8 +166,8 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     normalizeAll(true);
     S.sel.clear(); if (S.openId && !S.tasks[S.openId] || (S.openId && !visibleIn(S.tasks[S.openId]))) { if (typeof closeDrawer === "function") closeDrawer(); }
     S.ui.areaFilter = {};
-    const r = curRoute();
-    if (r.startsWith("project-") && (!S.projects[r.slice(8)] || !visibleIn(S.projects[r.slice(8)]))) go(S.settings.homeRoute || "focus"); else rerender();
+    const r = curRoute(); const home = (wsList().find(w => w.id === id) || {}).home; // the workspace's homepage (FULL-ANYTYPE 98)
+    if (home && home !== r && routeMeta(home)) go(home); else if (r.startsWith("project-") && (!S.projects[r.slice(8)] || !visibleIn(S.projects[r.slice(8)]))) go(S.settings.homeRoute || "focus"); else rerender();
     toast(IT("wsSwitched", "Switched to {name}", { name: wsName(id) }));
   }
   function ensureDefaultEntry() {
@@ -216,6 +216,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   ACT["ox-ws-switch"] = el => switchWs(el.value);
   ACT["form:ox-ws-add"] = f => { const w = addWs(f.name.value); if (!w) return; f.name.value = ""; toast(IT("wsAdded", "Added the workspace {name}. Switch to it from the top of the sidebar.", { name: w.name })); blurBody(); };
   ACT["ox-ws-go"] = (el, e, c) => switchWs(c.v);
+  ACT["ox-ws-meta"] = (el, e, c) => lzJS("notes/pages-extras").then(() => PagesX.wsMeta(c.v));
   ACT["ox-ws-rename"] = (el, e, c) => { ui().wsEdit = c.v; renderBody(); const i = $(`form[data-form="ox-ws-name"] input`); if (i) i.focus(); };
   ACT["form:ox-ws-name"] = f => { const list = ensureDefaultEntry(); const w = list.find(x => x.id === f.dataset.v); const n = f.name.value.trim(); ui().wsEdit = null; if (w && n) { w.name = n.slice(0, 60); w.updatedAt = Date.now(); S.settings.workspaces = list; saveSettings(); } blurBody(); };
   ACT["ox-ws-del"] = (el, e, c) => {
@@ -265,9 +266,9 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     const rows = list.map(w => {
       const c = wsCounts(w.id); const cur = w.id === act;
       const name = u.wsEdit === w.id ? `<form class="fl-inline" data-form="ox-ws-name" data-v="${esc(w.id)}" autocomplete="off"><input class="ctl sm" name="name" value="${esc(w.name)}" aria-label="${esc(IT("wsName", "Workspace name"))}"><button class="btn sm primary">${esc(IT("save", "Save"))}</button></form>` : `<b>${esc(w.name)}</b>`;
-      return `<div class="ox-ws-row ${cur ? "on" : ""}"><span class="dot" style="background:${esc(w.color || "var(--muted)")}"></span>${name}<span class="muted ox-small">${esc(IT("wsCounts", "{projects} projects · {tasks} tasks", { projects: c.projects, tasks: c.tasks }))}</span><span class="sp"></span>
+      return `<div class="ox-ws-row ${cur ? "on" : ""}"><span class="dot" style="background:${esc(w.color || "var(--muted)")}">${esc(w.icon || "")}</span>${name}${w.desc ? `<span class="muted ox-small">${esc(w.desc)}</span>` : ""}<span class="muted ox-small">${esc(IT("wsCounts", "{projects} projects · {tasks} tasks", { projects: c.projects, tasks: c.tasks }))}</span><span class="sp"></span>
         ${cur ? `<span class="chip on">${esc(IT("wsCurrent", "Current"))}</span>` : `<button type="button" class="btn sm" data-act="ox-ws-go" data-v="${esc(w.id)}">${esc(IT("wsOpen", "Switch"))}</button>`}
-        <button type="button" class="btn sm" data-act="ox-ws-rename" data-v="${esc(w.id)}">${esc(IT("rename", "Rename"))}</button>
+        <button type="button" class="btn sm" data-act="ox-ws-rename" data-v="${esc(w.id)}">${esc(IT("rename", "Rename"))}</button><button type="button" class="btn sm" data-act="ox-ws-meta" data-v="${esc(w.id)}">${esc(IT("wsMeta", "Icon, description, homepage"))}</button>
         ${w.id === DEF ? "" : `<button type="button" class="btn sm ${u.confirm === "ws:" + w.id ? "danger" : ""}" data-act="ox-ws-del" data-v="${esc(w.id)}">${esc(u.confirm === "ws:" + w.id ? IT("wsDelConfirm", "Confirm: delete, move its items to {name}", { name: wsName(DEF) }) : IT("delete", "Delete"))}</button>`}</div>`;
     }).join("");
     return `<p class="muted ox-small">${esc(IT("wsHelp", "Each workspace has its own projects, areas and tasks, like separate libraries for Personal and Work. Switch at the top of the sidebar. Contexts, tags, saved filters and settings are shared, and every workspace syncs. This device remembers which one is open."))}</p>
@@ -279,7 +280,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   function wsPickerHTML() {
     if (!multi()) return "";
     const act = activeWs();
-    return `<label class="ox-ws-pick"><span class="sr-only">${esc(IT("wsTitle", "Workspaces"))}</span><select class="ctl sm" data-act-change="ox-ws-switch" aria-label="${esc(IT("wsSwitch", "Workspace"))}">${ensureDefaultEntry().map(w => `<option value="${esc(w.id)}" ${w.id === act ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label>`;
+    return `<label class="ox-ws-pick"><span class="sr-only">${esc(IT("wsTitle", "Workspaces"))}</span><select class="ctl sm" data-act-change="ox-ws-switch" aria-label="${esc(IT("wsSwitch", "Workspace"))}">${ensureDefaultEntry().map(w => `<option value="${esc(w.id)}" ${w.id === act ? "selected" : ""}>${esc((w.icon ? w.icon + " " : "") + w.name)}</option>`).join("")}</select></label>`;
   }
   const moveSelHTML = (kind, id, cur) => `<label class="lbl ox-move-ws">${esc(IT("wsMoveTo", "Workspace"))}<select class="ctl sm" data-act-change="ox-move-ws" data-kind="${kind}" data-id="${esc(id)}">${ensureDefaultEntry().map(w => `<option value="${esc(w.id)}" ${w.id === cur ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label>`;
   OrgWs._h = { IT, TS, curRoute, moveSelHTML, multi, rerender, wsOf, wsPickerHTML, blurBody, ui, own };
@@ -288,7 +289,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   .ox-small{font-size:12px}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .ox-ws-side{padding:0 10px 8px}.ox-ws-pick select{width:100%}.ox-ws-search{margin:0 0 8px}.ox-ws-all-pal{margin-top:8px;font-size:12px}.ox-ws-chip{display:inline-flex;align-items:center;gap:3px}
   .ox-ws-list{display:flex;flex-direction:column;gap:6px}.ox-ws-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--line);border-radius:8px}.ox-ws-row.on{border-color:var(--accent)}.ox-ws-row .sp,.ox-plg .sp,.ox-arch-row .sp{flex:1}
-  .ox-ws-row .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .ox-ws-row .dot{min-width:10px;height:10px;border-radius:50%;display:inline-block;line-height:10px;font-size:14px}.ox-ws-row .dot:not(:empty){background:none!important}
   .ox-move-ws{display:inline-flex;align-items:center;gap:6px}.ox-pbtns{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}.ox-pbtns .n{font-size:11px;opacity:.8}
   `);
 })();

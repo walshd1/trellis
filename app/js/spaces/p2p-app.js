@@ -65,6 +65,10 @@ const TrellisP2PApp = (() => {
   async function newCode() { const r = rand(16); const h = new Uint8Array(await subtle().digest("SHA-256", r)); const t = b32(cat(r, h.subarray(0, 1))); return { secret: r, text: t.match(/.{1,4}/g).join("-") }; }
   /** The 16 secret bytes of a typed recovery code (its check byte must match). */
   async function codeSecret(text) {
+    if (String(text || "").trim().split(/\s+/).length >= 12) { // the same 16 bytes as 12 recovery words (js/security/recovery-phrase.js, FULL-ANYTYPE 103)
+      const RP = globalThis.RecoveryPhrase || (await lzJS("security/recovery-phrase"), globalThis.RecoveryPhrase);
+      try { return await RP.wordsToBytes(text); } catch (e) { throw ERR("bad_code", e.message); }
+    }
     const t = String(text || "").toUpperCase().replace(/[^A-Z2-7]/g, "");
     if (t.length !== 28) throw ERR("bad_code", T("badCode", "That recovery code is not complete."));
     const out = new Uint8Array(17); let bits = 0, val = 0, o = 0;

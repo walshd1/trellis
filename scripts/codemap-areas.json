@@ -1673,6 +1673,26 @@
   },
   "lib/urgency.js": {
    "area": "taskwarrior"
+  },
+  "js/notes/docs-publish-talk.js": {
+   "area": "notes",
+   "to": "js/notes/docs-publish-talk.js",
+   "note": "Lazy, loaded by js/notes/docs-publish.js when the Share dialog shows a view: public layout, visitor votes and comments, moderation (FULL-PLANE 48)."
+  },
+  "js/notes/pages-extras.js": {
+   "area": "notes",
+   "to": "js/notes/pages-extras.js",
+   "note": "Lazy page and editor extras: block align / move to another object, card and embed form switch, workspace icon / description / homepage, Page mode reading flow of whiteboard notes."
+  },
+  "js/plane/dashboards.js": {
+   "area": "plane",
+   "to": "js/plane/dashboards.js",
+   "note": "Lazy, loaded by js/plane/home-widgets.js: named dashboards on a resizable grid and the Your work page (FULL-PLANE 91, 99)."
+  },
+  "js/security/recovery-phrase.js": {
+   "area": "security",
+   "to": "js/security/recovery-phrase.js",
+   "note": "Lazy: the 12-word recovery phrase (BIP-39 English wordlist encoding) for sync encryption and the direct-sync recovery code (FULL-ANYTYPE 103)."
   }
  },
  "split": {}

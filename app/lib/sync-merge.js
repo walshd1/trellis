@@ -42,6 +42,8 @@ const TrellisSyncMerge = (() => {
     "userShortcuts",
     // js/io/io-look.js: the app wallpaper ({bg, dim}; a photo it names travels in bgPhotos)
     "wallpaper",
+    // js/plane/dashboards.js: named dashboards and their widget grids (merged per dashboard id)
+    "dashboards",
     // optional settings groups (Settings → Sync → "Choose which settings sync"; off by default, see SYNC_GROUPS)
     "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute", "projectDeleteTasks", "reviewContexts",
     "language", "priorityStyle", "dateFormat", "calendarSystem", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats"];

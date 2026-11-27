@@ -397,7 +397,7 @@ const OM = (() => {
   const files = () => foP || (foP = loadJs("lib/fileobj.js").then(() => loadJs("js/objects/files.js")).then(() => FU() || Promise.reject(new Error("files")), e => { foP = null; throw e; }));
   ["om-files", "om-file"].forEach(k => { BODY[k] = m => { if (FU()) return FU().body(m); files().then(() => renderBody(), () => toast(IT("loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted om-loading" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; }; });
   AFTER.push(m => { if (m && (m.kind === "om-files" || m.kind === "om-file")) files().then(U => U.after(m)); });
-  AFTER.push(m => { if (UI()) UI().after(m); else if (document.querySelector("[data-om-coll]")) ui().then(U => U.after(m)); fillPanels(); });
+  AFTER.push(m => { if (UI()) UI().after(m); else if (document.querySelector("[data-om-coll],[data-om-feat]")) ui().then(U => U.after(m)); fillPanels(); });
 
   /* ---------- the type chip and property panel on pages and task pages, and in the task drawer ---------- */
   const chipHTML = (rec, coll) => { const t = type(typeIdOf(rec, coll)); return t ? `<button type="button" class="btn sm om-typechip" data-act="om-type-pick" data-coll="${coll}" data-id="${esc(rec.id)}" aria-haspopup="dialog" title="${esc(IT("changeType", "Change type"))}">${esc(t.icon)} ${esc(t.name)}</button>` : ""; };
@@ -405,8 +405,10 @@ const OM = (() => {
      on when the object asks for it (showDesc) or its type does by default. */
   const descOn = (rec, coll) => (rec.showDesc != null ? !!rec.showDesc : !!(typeRecPeek(typeIdOf(rec, coll)) || {}).showDesc);
   const descHTML = (rec, coll) => { if (!descOn(rec, coll)) return ""; const d = prop("sp-desc"); return d ? `<div class="om-desc"><input class="ctl om-descin" data-act-change="om-desc" data-coll="${coll}" data-id="${esc(rec.id)}" value="${esc((rec.cf || {})[d.id] || "")}" placeholder="${esc(IT("descPh", "Add a description"))}" aria-label="${esc(IT("bp.desc", "Description"))}" maxlength="500"></div>` : ""; };
+  // featured properties under the title (FULL-ANYTYPE 131; objects-ui.js featModal / fillFeat)
+  const featOf = W.featOf = (rec, coll) => (Array.isArray(rec.featured) ? rec.featured : (typeRecPeek(typeIdOf(rec, coll)) || {}).featured || []).filter(id => prop(id));
   const tplBar = rec => (rec.tplType ? `<div class="banner om-tplbar">${ic("copy")}<span>${esc(IT("tplEditing", "You are editing a template of {type}. Property values set here are copied into each new object.", { type: (type(rec.tplType) || {}).name || "" }))}</span></div>` : "");
-  AFP.headExtras.push((rec, coll) => { if (rec.deletedAt) return ""; return `${tplBar(rec)}${descHTML(rec, coll)}<div class="om-head" data-om-head="${coll}:${esc(rec.id)}">${chipHTML(rec, coll)}<button type="button" class="btn sm afp-ghost om-addprop" data-act="om-prop-add" data-coll="${coll}" data-id="${esc(rec.id)}">${ic("plus")}${esc(IT("addProp", "Add property"))}</button><span class="sp"></span><button type="button" class="btn sm afp-ghost" data-act="om-graph-local" data-v="${esc(rec.id)}" title="${esc(LX("zk.local", "Local graph"))}">${ic("zkgraph")}<span class="om-hide-sm">${esc(LX("zk.local", "Local graph"))}</span></button></div><div class="om-props" data-om-props="${coll}:${esc(rec.id)}"></div>`; });
+  AFP.headExtras.push((rec, coll) => { if (rec.deletedAt) return ""; return `${tplBar(rec)}${descHTML(rec, coll)}${featOf(rec, coll).length ? `<ul class="om-feat" data-om-feat="${coll}:${esc(rec.id)}"></ul>` : ""}<div class="om-head" data-om-head="${coll}:${esc(rec.id)}">${chipHTML(rec, coll)}<button type="button" class="btn sm afp-ghost om-addprop" data-act="om-prop-add" data-coll="${coll}" data-id="${esc(rec.id)}">${ic("plus")}${esc(IT("addProp", "Add property"))}</button><button type="button" class="icon-btn sm" data-act="om-feat-pick" data-coll="${coll}" data-id="${esc(rec.id)}" title="${esc(IT("feat"))}" aria-label="${esc(IT("feat"))}">${ic("star")}</button><span class="sp"></span><button type="button" class="btn sm afp-ghost" data-act="om-graph-local" data-v="${esc(rec.id)}" title="${esc(LX("zk.local", "Local graph"))}">${ic("zkgraph")}<span class="om-hide-sm">${esc(LX("zk.local", "Local graph"))}</span></button></div><div class="om-props" data-om-props="${coll}:${esc(rec.id)}"></div>`; });
   DRAWER_SECTIONS.push(t => { if (t.deletedAt) return ""; setTimeout(fillPanels, 0); return `<div class="om-drawer"><div class="om-head" data-om-head="tasks:${esc(t.id)}">${chipHTML(t, "tasks")}<button type="button" class="btn sm afp-ghost om-addprop" data-act="om-prop-add" data-coll="tasks" data-id="${esc(t.id)}">${ic("plus")}${esc(IT("addProp", "Add property"))}</button></div><div class="om-props" data-om-props="tasks:${esc(t.id)}" data-drawer="1"></div></div>`; });
   function fillPanels() {
     const els = [...document.querySelectorAll("[data-om-props]")]; if (!els.length) return;
@@ -432,6 +434,7 @@ const OM = (() => {
   Object.assign(ACT, {
     "om-type-pick": (el, e, c) => viaUI("typePicker", el.dataset.coll, el.dataset.id),
     "om-prop-add": el => viaUI("addPropModal", el.dataset.coll, el.dataset.id),
+    "om-feat-pick": el => viaUI("featModal", el.dataset.coll, el.dataset.id),
     "om-new-type": () => viaUI("newTypeModal"),
     "om-new-object": el => viaUI("newObjectModal", el && el.dataset ? el.dataset.v : null),
     "om-graph-local": (el, e, c) => { const u = (S.ui.omG = Object.assign({}, S.ui.omG || {}, { center: c.v || el.dataset.v })); void u; go("graph"); },

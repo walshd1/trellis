@@ -42,6 +42,10 @@
     const p = AFP.get(s.pid); AFP.update(s.pid, { body: String(p.body || "").replace(/\s*$/, "") + "\n\n" + own.map(n => n.md.trim()).join("\n\n") });
     toast(IT("poAdded", "Added {n} notes to the page, in page order.", { n: own.length }));
   };
+  // Page mode reading flow (FULL-AFFINE 59, js/notes/pages-extras.js); note.ph hides a note there
+  R.hooks.menu.push(s => (R.ro() || s.length !== 1 || s[0].type !== "note" || s[0].doc ? [] : [[IT(s[0].ph ? "pmShow" : "pmHide"), "edg-pm-tg"]]));
+  ACT["edg-pm-tg"] = () => { R.closeMenus(); const e = sel()[0]; if (!e) return; if (e.ph) delete e.ph; else e.ph = true; R.commit("page mode"); R.draw(); };
+  AFP.pageExtras.push(p => (globalThis.PagesX ? PagesX.flowHTML(p) : (p.mode !== "edgeless" && (p.edgeless || []).some(n => n && n.type === "note" && !n.doc && n.md) && lzJS("notes/pages-extras").then(() => renderBody()), "")));
   R.hooks.topbar.push(() => R.btn("edg-po-tg", null, IT("pageOrder", "Page order"), { text: IT("pageOrder", "Page order"), on: R.showOrder(), pressed: R.showOrder() }));
   R.hooks.menu.push(s => (R.ro() || s.length ? [] : [[IT("poToPage", "Add the notes to the page in page order"), "edg-po-page"]]));
   R.hooks.drawUI.push(() => {
