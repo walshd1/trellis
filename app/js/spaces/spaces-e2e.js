@@ -257,7 +257,7 @@ const TrellisSpacesE2E = (() => {
     async function derive(kind, epoch) {
       const k = kind + "|" + epoch; if (derived.has(k)) return derived.get(k);
       const raw = raws.get(epoch); if (!raw) throw ERR("needs_key", "This device doesn't hold the space key for that epoch.", { epoch });
-      const key = await hkdfKey(raw, kind === "live" ? "trellis-live-v1" : "trellis-comment-v1"); derived.set(k, key); return key;
+      const key = await hkdfKey(raw, kind === "live" ? "trellis-live-v1" : kind === "chat" ? "trellis-chat-v1" : kind === "note" ? "trellis-note-v1" : "trellis-comment-v1"); derived.set(k, key); return key;
     }
     const maxEpoch = () => Math.max(0, ...raws.keys());
 
@@ -908,6 +908,36 @@ const TrellisSpacesE2E = (() => {
       return out;
     }
 
+    /* ---------- sealed boxes: chat operations and notices (round "collab"; server/src/space-collab.js) ----------
+       {format: "trellis-space-box", v: 1, k: "chat" | "note", ch, epoch, kid, ctr, iv, data, sig}: AES-GCM under
+       HKDF(K_s, "trellis-chat-v1" | "trellis-note-v1"), AAD = JSON ["trellis-space-box", 1, k, ch, epoch, kid, ctr, iv],
+       signed by the sender's device key (aad ‖ SHA-256(data)), plaintext {v: 1, at, by, p}. Opened only when the signer is an
+       active member with the commenter role or above, the signature verifies, and `by` is the member the space lists for
+       the kid (and the one the server stored with it). The server sees who wrote and when, never the text. */
+    const boxAad = e => te.encode(JSON.stringify(["trellis-space-box", 1, e.k, e.ch, e.epoch, e.kid, e.ctr, e.iv]));
+    async function sealBox(k, payload) {
+      if (k !== "chat" && k !== "note") throw ERR("box_kind", "unknown box");
+      await refresh(); const ep = maxEpoch(); const key = await derive(k, ep); const mine = await ident(); const sg = await signer();
+      const ctr = Math.max((Number(M("boxCtr", 0)) || 0) + 1, now()); MS("boxCtr", ctr);
+      const e = { format: "trellis-space-box", v: 1, k, ch, epoch: ep, kid: mine.kid, ctr, iv: toB64(rand(12)), data: "", sig: "" };
+      e.data = toB64(new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: boxAad(e) }, key, te.encode(JSON.stringify({ v: 1, at: now(), by: env.memberId, p: payload })))));
+      const s = await sg.sign(cat(boxAad(e), await sha(te.encode(e.data)))); e.sig = typeof s === "string" ? s : toB64(new Uint8Array(s));
+      return e;
+    }
+    /** A stored box ({n, at, by | from, sealed}) → {kid, ctr, by, at, p} or null (refused). */
+    async function openBox(entry, k) {
+      const e = entry && entry.sealed;
+      if (!plain(e) || e.format !== "trellis-space-box" || e.v !== 1 || e.k !== k || e.ch !== ch || !KID_RE.test(String(e.kid)) || !IV_RE.test(String(e.iv)) || !SIG_RE.test(String(e.sig)) || typeof e.data !== "string" || e.data.length > 16384 || !Number.isSafeInteger(e.ctr) || !Number.isSafeInteger(e.epoch)) return null;
+      const s = await refresh(); const mem = s.member(e.kid);
+      if (!mem || mem.status !== "active" || !roleOk(mem, COMMENT)) return null;
+      if (!(await TS.verifySig(mem.signPub, cat(boxAad(e), await sha(te.encode(e.data))), e.sig))) return null;
+      let p; try { const key = await derive(k, e.epoch); p = JSON.parse(td.decode(await subtle().decrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: boxAad(e) }, key, fromB64(e.data)))); } catch (x) { return null; }
+      if (!plain(p) || p.v !== 1 || !/^m[0-9a-f]{16}$/.test(String(p.by)) || !plain(p.p)) return null;
+      const mid = isFn(env.memberOfKid) ? env.memberOfKid(e.kid) : null; const stored = entry.by || entry.from;
+      if ((mid && p.by !== mid) || (stored && stored !== p.by)) return null;
+      return { kid: e.kid, ctr: e.ctr, by: p.by, at: Number(p.at) || 0, p: p.p };
+    }
+
     /* ---------- sealed live messages (js/spaces/live.js) ---------- */
     const liveAad = d => te.encode(JSON.stringify(["trellis-live-v1", ch, d.epoch, d.kid, d.ctr, d.tab, !!d.w, d.to || ""]));
     /** A live message {kind, …} → the sealed message to POST ({kind: "sealed", tab, w, epoch, kid, ctr, iv, data, sig?, to?, toTab?}). */
@@ -940,7 +970,7 @@ const TrellisSpacesE2E = (() => {
     return {
       gcOpts: () => gcCache, gcState: () => gcSt(),
       spaceId, ch, refresh, genesis, add, setRole, transfer, remove, rotate, checkpoint, maintain, linkWrap, linkMade, invites, autoAdded: () => (M("autoAdded", []) || []).slice(), takeInvite, codec,
-      sealComment, postComment, openComment, applyComment, pullComments, sealLive, openLive,
+      sealComment, postComment, openComment, applyComment, pullComments, sealLive, openLive, sealBox, openBox,
       roster: () => roster, epoch: () => epochNow(), flags: () => Object.assign({}, flags()), clearStale: () => setFlags({ stale: [] }), hasKey: ep => raws.has(ep == null ? epochNow() : ep), channel: chan, me: ident,
       test: T,
     };
@@ -1092,6 +1122,7 @@ const TrellisSpacesE2E = (() => {
       pubKeys: async () => { const me = await X.Identity.get(); return { signPub: me.signPub, dhPub: me.dhPub }; },
       join: e2eJoin, prepare: e2ePrepare, snap: e2eSnap, after: e2eAfter, maintain: e2eMaintain, act: e2eAct, comments: sendCommentsE2E,
       seal: (wsId, msg, tab) => e2eOf(wsId).then(h => h.sealLive(msg, tab)), open: (wsId, d) => e2eOf(wsId).then(h => h.openLive(d)),
+      sealBox: (wsId, k, p) => e2eOf(wsId).then(h => h.sealBox(k, p)), openBox: (wsId, entry, k) => e2eOf(wsId).then(h => h.openBox(entry, k)), // round "collab": chat and notices
     };
   }
 

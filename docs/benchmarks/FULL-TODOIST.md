@@ -278,8 +278,8 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week.
 | 4 | Voice assistants (Siri / Google / Alexa) beyond the Shortcuts URL (103) | M | Only a Siri Shortcut is possible; no assistant code (probe found none). |
 | 5 | Listed Slack / Zapier / IFTTT apps, Slack "add as task" / slash command (101, polish) | M | Today it takes generic webhook steps and a Slack digest. |
 | 6 | Browser extension that adds the current page (102) | M | Different by design today (bookmarklet / share target). Todoist users expect an extension with a toolbar button. |
-| 7 | Collaborators for +name assignment (10) | L | Needs a multi-user model. Today the assignee is free text (Y710). |
-| 8 | Sharing, collaborators, roles (56) | L | Needs a multi-user model (G-share: no match). |
+| 7 | ~~Collaborators for +name assignment (10)~~ | L | Needs a multi-user model. Today the assignee is free text (Y710). **Built since round 9 (round "collab", COLL-02):** in a shared space `+Name` (and `+Full Name`) assigns a real member: the task keeps the member id (`assigneeId`) with the name, the drawer picks members, rows show their initials and the assignee's "Assigned to me" lists it. |
+| 8 | ~~Sharing, collaborators, roles (56)~~ | L | Needs a multi-user model (G-share: no match). **Built since round 9 (round "collab", COLL-01):** "Share this project…" moves a project with its tasks into a shared space (new or existing; members, invites and roles are the space's) as a copy with new ids, the personal original going to Trash. |
 | 9 | Gmail / Outlook add-ins (100) | L | Platform integrations (G-addin: no match). |
 | 10 | Home-screen widgets (111) | L | Native work (G-widget: no match). |
 

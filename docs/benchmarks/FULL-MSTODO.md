@@ -190,8 +190,8 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week.
 | 2 | Live check of the Graph and AI integrations against a real Microsoft 365 tenant / AI account (12, 47, 48, 62) | S | All evidence comes from fakes. |
 | 3 | ~~Make completing and adding tasks instant in large lists (performance)~~ **Improved in wave 12 (W12U-10):** the sidebar is drawn right after the view once it is slow, the phone tab bar no longer counts every task, the light-row fill after a re-render reads ~10 rows instead of re-laying out each of ~2,000; on the builder's machine (10,000 tasks, IndexedDB) ticking the last row of the 2,000-task project went from ~270 ms to ~165 ms click-to-frame (~280–390 ms pointerdown-to-painted in the test), quick add ~290 → ~190 ms | M | About 1.9 s to tick a box in a 2,000-task list with 10,000 tasks on this machine (Y9perf). |
 | 4 | Voice capture through assistants (Siri / Cortana / Google), beyond dictation, Ramble and the Shortcuts URL (50) | M | Only in-app dictation and recording exist. |
-| 5 | Assignment inside shared lists (11) | L | Needs a multi-user model. "Assigned to me" covers Planner and your own name only. |
-| 6 | Share a list with other people (21) | L | Needs a multi-user model. |
+| 5 | ~~Assignment inside shared lists (11)~~ | L | Needs a multi-user model. "Assigned to me" covers Planner and your own name only. **Built since round 9 (round "collab", COLL-02):** tasks of a shared list (a project in a shared space) are assigned to real members; "Assigned to me" lists them from every workspace and space. |
+| 6 | ~~Share a list with other people (21)~~ | L | Needs a multi-user model. **Built since round 9 (round "collab", COLL-01):** "Share this project…" moves one list (project) into a shared space and invites people there. |
 | 7 | Drag tasks into Outlook itself (49) | L | Needs an Outlook add-in. Trellis calendar → Outlook event already works. |
 | 8 | Widgets / live tiles (58) | L | Native work. |
 | 9 | Apple Watch app (61) | L | Native work. |

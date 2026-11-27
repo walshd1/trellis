@@ -41,7 +41,7 @@
 "use strict";
 const TrellisSpaces = (() => {
   const W = typeof window === "object" && typeof Store === "object" && typeof TrellisDeltaSync === "object" ? window : null;
-  if (!W) return { active: () => false, any: () => false, isSpaceRec: () => false, isSpaceWs: () => false, forExport: d => d, memberName: () => null, lastEditor: () => null, holdImages: () => false };
+  if (!W) return { active: () => false, any: () => false, isSpaceRec: () => false, isSpaceWs: () => false, forExport: d => d, memberName: () => null, lastEditor: () => null, holdImages: () => false, membersOf: () => [], isMe: () => false, mentionNames: () => [], personLabel: v => v, personValue: v => v, openWs: () => "default" }; // (round "collab": Node)
   const DEF = "default";
   const REC = { tasks: true, projects: true, pages: true };
   const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -199,7 +199,7 @@ const TrellisSpaces = (() => {
     afterJoin(wsId);
     return Object.assign({ wsId }, get(wsId));
   }
-  function afterJoin(wsId) { install(); refresh(wsId).catch(() => {}).then(() => { if (get(wsId) && get(wsId).status === "active") { sync(wsId).catch(() => {}); loadLive(); } }); poll(wsId); rerender(); }
+  function afterJoin(wsId) { install(); refresh(wsId).catch(() => {}).then(() => { if (get(wsId) && get(wsId).status === "active") { sync(wsId).catch(() => {}); loadLive(); autoCollab(); } }); poll(wsId); rerender(); }
   /** Read the space (GET /v1/spaces/:id): name, my role, members, pending; the role takes effect at once. */
   async function refresh(wsId) {
     const s = get(wsId); if (!s || s.status === "removed") return s;
@@ -431,7 +431,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
       ["paste", "cut", "drop"].forEach(t => W.document.addEventListener(t, e => { if (roEd(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true));
     } catch (e) { /* no page */ }
     if (!T.test.noTimers) setInterval(() => { if (active() && (!W.document || W.document.visibilityState !== "hidden")) { syncAll(); loadLive(); } }, 30000);
-    setTimeout(() => loadLive(), 0); // the live channel (live.js) for the spaces this device is in
+    setTimeout(() => { loadLive(); autoCollab(); }, 0); // the live channel (live.js) and collab.js for the spaces this device is in
     list().forEach(s => { if (s.status === "pending") poll(s.wsId); });
   }
 
@@ -592,6 +592,13 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     const i = Object.assign({ cache: "no-store" }, init || {}); i.headers = Object.assign({}, i.headers || {}, { Authorization: "Bearer " + tok });
     return fetch(s.host + path, i);
   }
+  /* round "collab": js/spaces/collab.js (members as people, chat, notices, sharing), loaded once a space is active */
+  let COL = null;
+  const registerCollab = c => { COL = c; };
+  const loadCollab = () => (COL ? Promise.resolve(COL) : lzJS("spaces/collab").then(() => COL));
+  const autoCollab = () => { if (!T.test.noCollab && list().some(s => s.status === "active")) loadCollab().catch(() => {}); };
+  const col = (f, d) => (...a) => (COL ? COL[f](...a) : d === 1 ? a[0] : d);
+
   /* ---------- step S8: end-to-end encrypted spaces (spaces-e2e.js with lib/roster.js and identity.js, loaded on
      demand once this device holds or creates one: personal use and plain spaces load none of it) ---------- */
   let e2eP = null;
@@ -615,7 +622,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   const e2eOpen = (wsId, d) => e2e().then(a => a.open(wsId, d));
   /** After a rotation: the next sync seals a fresh snapshot under the new epoch (the server then drops the older batches). */
   function e2eReseal(wsId) { meta().set("ws:" + wsId + ":deltaSnap", true); schedule(wsId, 200); }
-  const API = { loadLive, loadE2E, e2eOf, e2eAct, e2eSeal, e2eOpen, e2eReseal, registerLive, authFetch, live: () => LIVE, openWs, readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, ownRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, noteState, T, test: T.test, RANK, SP };
+  const API = { membersOf: col("membersOf", []), isMe: col("isMe", false), mentionNames: col("mentionNames", []), personLabel: col("personLabel", 1), personValue: col("personValue", 1), loadCollab, registerCollab, collab: () => COL, loadLive, loadE2E, e2eOf, e2eAct, e2eSeal, e2eOpen, e2eReseal, registerLive, authFetch, live: () => LIVE, openWs, readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, ownRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, noteState, T, test: T.test, RANK, SP };
   if (W) {
     // a #join= link: read and cleared at once (the secret is in the fragment: it never reaches a server log or the history)
     // (the address as the event names it: the app's router may already have replaced an unknown #route by then)
@@ -630,6 +637,8 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     W.addEventListener("hashchange", takeJoin, true);
     takeJoin(null); // a page opened with #join=: read before the app starts
     install(); // the hooks return at once while no space exists (on this device or in the synced workspace list)
+    const pjOf = () => S.projects[(/^project-(.+)$/.exec(S.route || "") || [])[1]];
+    PALETTE_PROVIDERS.push(() => [{ group: "Commands", label: () => { const p = pjOf(); if (!p || isSpaceRec(p)) throw 0; return SP("shareProject", "Share this project…"); }, run: () => setTimeout(() => ACT["sp-share"](null, null, {}), 0) }]);
     // Settings → Sync → Shared spaces (Labs)
     if (SETTINGS_SECTIONS) {
       if (W.SETTINGS_CATEGORY_OF) W.SETTINGS_CATEGORY_OF["sp-spaces"] = "sync";
@@ -638,6 +647,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     if (ACT) {
       ACT["sp-on"] = el => { const c = Object.assign({}, conf(), { on: !!el.checked }); saveConf(c); rerender(); };
       ACT["sp-open"] = (el, e, c) => { loadUI().then(U => U.open(c && c.v ? c.v : null)).catch(() => toastOnce(SP("uiFail", "The shared-space screens could not load."))); };
+      ACT["sp-share"] = (el, e, c) => { const p = c && c.v ? { id: c.v } : pjOf(); if (p) loadCollab().then(C => C.share(p.id), () => toastOnce(SP("uiFail", "The shared-space screens could not load."))); };
       ACT["sp-sync"] = (el, e, c) => { const id = c && c.v; (id ? sync(id) : syncAll()).then(() => { toastOnce(SP("synced", "Shared spaces synced.")); rerender(); }, err => toastOnce(String(err && err.message || err))); };
     }
   }

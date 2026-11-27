@@ -2257,6 +2257,9 @@ Read-mostly lists and boards over many tasks: Focus, Today / Upcoming boards, th
 settings.myName: string|null       // "Assigned to me" (route assigned) also lists tasks whose assignee is this name
 ```
 
+Round "collab": it also lists tasks of every workspace and shared space whose `assigneeId` is this device's member there
+(`TrellisSpaces.isMe`), and its sidebar count covers every workspace ("Collaboration in shared spaces").
+
 <a id="feature-calendar"></a>
 
 ### 6.6 calendar: Calendar surface, holidays, lunar dates, external calendars, subscriptions, two-way sync
@@ -4245,8 +4248,9 @@ The multi-user networking layer of docs/P2P-MULTIUSER-PLAN.md: device identity a
 
 **At a glance** (`node scripts/contract-check.js --glance spaces` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
 
-- `js/spaces/spaces.js` (start-up; `TrellisSpaces`): Trellis shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md Feature 2, steps S3 and S4. ACT: `sp-on`, `sp-open`, `sp-sync`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `Store.on`, `Store.intercept ×2`, `Store.snapshotHook`, `SETTINGS_CATEGORY_OF: sp-spaces`. Strings: `sp.*`. Tests: crdt-converge.test.js, edgeless-live.smoke.js*, extension-order.smoke.js*, live-edit.smoke.js*, live.smoke.js*, r10.smoke.js, r11.smoke.js, r12.smoke.js*, r13.smoke.js*, r15.test.js, r16.smoke.js*, spaces-e2e.smoke.js, spaces-r3.smoke.js, spaces.smoke.js.
+- `js/spaces/spaces.js` (start-up; `TrellisSpaces`): Trellis shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md Feature 2, steps S3 and S4. ACT: `sp-on`, `sp-open`, `sp-share`, `sp-sync`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `PALETTE_PROVIDERS`, `Store.on`, `Store.intercept ×2`, `Store.snapshotHook`, `SETTINGS_CATEGORY_OF: sp-spaces`. Strings: `sp.*`. Tests: collab.smoke.js*, crdt-converge.test.js, edgeless-live.smoke.js*, extension-order.smoke.js*, live-edit.smoke.js*, live.smoke.js*, r10.smoke.js, r11.smoke.js, r12.smoke.js*, r13.smoke.js*, r15.test.js, r16.smoke.js*, spaces-e2e.smoke.js, spaces-r3.smoke.js, spaces.smoke.js.
 - `js/spaces/p2p.js` (start-up; `TrellisP2P`): Direct sync between devices, the start-up stub (docs/P2P-MULTIUSER-PLAN.md P4, P6. ACT: `p2p-on`, `p2p-open`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: p2p-direct`. Stored: `meta p2p`. Strings: `p2p.*`. Tests: p2p-lan.test.js*, p2p-signal.smoke.js*, p2p.smoke.js, r15.smoke.js*.
+- `js/spaces/collab.js` (lazy, loaded by `js/spaces/spaces.js`): Trellis collaboration inside shared spaces. ACT: `form:spc-share`, `spc-asg`, `spc-asg-me`, `spc-space`, `form:spc-send`, `spc-reply`, `spc-reply-x`, `spc-ref-x`, `spc-react-pick`, `spc-react`, `spc-edit`, `spc-edit-cancel`, `form:spc-edit`, `spc-del`, `spc-open-ref`, `spc-discuss`, `spc-mention`. Registers: `ROUTES`, `AFTER`, `NAV_EXTRA`, `DRAWER_SECTIONS`, `ROW_META`, `QA_LAYERS`, `BODY`, `Store.intercept ×2`. Stored: `localStorage trellis-lock-v1`, `trellis-lock-v1`. Strings: `afa.*`, `afd.*`, `dx.*`, `focus.*`, `i7.*`, `lock.*`, `plx.*`, `spc.*`, `sub.*`, `tpl.*`, `vx.*`, `w6d.*`. Routes: `space-chat`. Tests: collab.smoke.js.
 - `js/spaces/identity.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisIdentity`): Trellis device identity (docs/P2P-MULTIUSER-PLAN.md "F-A". Tests: envelope4.test.js, identity.test.js, p2p-lan.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, peer-proto.test.js, r14.test.js, r15.smoke.js*, r15.test.js, r16.test.js, roster.test.js, spaces-e2e.smoke.js*, spaces-e2e.test.js.
 - `js/spaces/live-board.js` (lazy, loaded by `js/spaces/live.js`; `TrellisLiveBoard`): Trellis shared spaces, whiteboard presence (docs/P2P-MULTIUSER-PLAN.md step S9. Tests: edgeless-live.smoke.js.
 - `js/spaces/live-edit.js` (lazy, loaded by `js/spaces/live.js`; `TrellisLiveEdit`): Trellis shared spaces, live co-editing of one block (docs/P2P-MULTIUSER-PLAN.md 2.8 option A, step S7. Tests: live-edit.smoke.js.
@@ -4257,7 +4261,7 @@ The multi-user networking layer of docs/P2P-MULTIUSER-PLAN.md: device identity a
 - `js/spaces/p2p-ui.js` (lazy, loaded by `js/spaces/p2p.js`; `TrellisP2PUI`): Trellis direct sync between devices. ACT: `p2p-home`, `p2p-yes`, `p2p-no`, `p2p-pair`, `p2p-sync`, `p2p-copy`, `p2p-scan`, `p2p-revoke`, `p2p-leave`, `form:p2p-create`, `form:p2p-answer`, `p2p-lan`, `p2p-lan-go`, `p2p-lanpair`, `form:p2p-accept`, `form:p2p-unlock`, `p2p-auto`, `form:p2p-stun`. Strings: `p2p.*`. Tests: p2p.smoke.js, r15.smoke.js.
 - `js/spaces/peer-rtc.js` (lazy, loaded by `js/spaces/p2p.js`; `TrellisPeerRtc`): Trellis direct sync over WebRTC with manual signalling (docs/P2P-MULTIUSER-PLAN.md 1.2 and step P4. Tests: p2p-lan.test.js, p2p.smoke.js, peer-rtc.test.js.
 - `js/spaces/peer-sync.js` (lazy, loaded by `js/spaces/p2p.js`; `TrellisPeerSync`): Trellis direct sync between one user's devices (docs/P2P-MULTIUSER-PLAN.md 1.3–1.4, steps P2/P3. Stored: `meta deltaSnapGen`, `meta hlcFloor`, `meta oplogSeq`, `meta p2pSync`, `meta tombstones`. Tests: crdt-converge.test.js, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, p2p.smoke.js.
-- `js/spaces/spaces-e2e.js` (lazy, loaded by `js/spaces/spaces.js`; `TrellisSpacesE2E`): Trellis end-to-end encrypted shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md 2.4, step S8. Stored: `trellis-cmt-del-v1`, `trellis-cmt-item-v1`, `trellis-comment-v1`, `trellis-invite-v1`, `trellis-invite-v2`, `trellis-join-v3`, `trellis-live-v1`. Tests: edgeless-live.smoke.js, r14.test.js, r16.smoke.js, spaces-e2e.smoke.js, spaces-e2e.test.js.
+- `js/spaces/spaces-e2e.js` (lazy, loaded by `js/spaces/spaces.js`; `TrellisSpacesE2E`): Trellis end-to-end encrypted shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md 2.4, step S8. Stored: `trellis-chat-v1`, `trellis-cmt-del-v1`, `trellis-cmt-item-v1`, `trellis-comment-v1`, `trellis-invite-v1`, `trellis-invite-v2`, `trellis-join-v3`, `trellis-live-v1`, `trellis-note-v1`. Tests: edgeless-live.smoke.js, r14.test.js, r16.smoke.js, spaces-e2e.smoke.js, spaces-e2e.test.js.
 - `js/spaces/spaces-ui.js` (lazy, loaded by `js/spaces/spaces.js`): Trellis shared spaces. ACT: `spu-go`, `spu-home`, `spu-export`, `form:spu-create`, `form:spu-paste`, `form:spu-join`, `form:spu-invite`, `spu-copy`, `spu-letin`, `spu-approve`, `spu-role`, `spu-remove`, `spu-leave`, `form:spu-transfer`, `spu-audit`, `spu-forget`. Stored: `meta w5dServer`. Tests: r16.smoke.js, spaces-e2e.smoke.js, spaces-r3.smoke.js, spaces.smoke.js.
 - `lib/gc-mark.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisGcMark`): Trellis tombstone watermark without a server (docs/P2P-MULTIUSER-PLAN.md 1.6, step P5. Tests: p2p-gc.test.js, r16.test.js.
 - `lib/p2p-rdv.js` (lazy, loaded by `js/spaces/p2p.js`; `TrellisRdv`): Trellis direct sync: rendezvous ids and sealed signalling messages (docs/P2P-MULTIUSER-PLAN.md 1.2 and step P6; CONTRACT.md "Peer sync", "Signalling"). Pure: WebCrypto … Tests: p2p-rdv.test.js, p2p-signal.smoke.js.
@@ -4840,7 +4844,8 @@ described after the server's.
   name, tab, rec, field, seg, block, base, want: true, at}` (a request for a live session's state, to every other member) or
   `{…, to, toTab, nonce, part, parts ≤ 64, state ≤ 3,600 characters, at}` (one piece of an answer, delivered only to member
   `to`'s tab `toTab`), `member {member, event: "removed" | "left"
-  | "role" | "approved" | "transfer", at}`, `leave {member, tab, at}`, `bye {reason}` (then the stream ends), a `ping`
+  | "role" | "approved" | "transfer", at}`, `chat {n, by, at}` and `notify {n, at}` (round "collab": a new chat operation, to
+  every member; a notice, to its recipient only), `leave {member, tab, at}`, `bye {reason}` (then the stream ends), a `ping`
   event every 25 s (which also re-checks the membership). `POST /v1/live` (viewer+) `{kind: "presence" | "cursor" | "op" |
   "sync" | "changed", tab, …}` → `202 {ok, delivered}`; `op`, `sync` and `changed` need editor (`403 live_forbidden`,
   checked before the rest of the message). `op` and `sync` have their own budget, `TRELLIS_SYNC_LIVE_OP_RATE` per member
@@ -4971,6 +4976,80 @@ until this device joins or creates a space: with none, every hook returns at onc
   commenter's comments through the endpoint), server/test/spaces-enforce.test.js SE-01…08 (every write path of a viewer,
   a commenter's title edit, forged clocks, createdBy, the settings allow-list, publishing, encrypted data, concurrent
   comments).
+
+#### Collaboration in shared spaces
+
+**Collaboration finer than a whole workspace** (round "collab": js/spaces/collab.js `TrellisCollab`, loaded on demand by
+`TrellisSpaces.loadCollab()` (`lzJS("spaces/collab")`) once this device is an active member of a space or when a project is
+shared; server/src/space-collab.js). Personal use loads none of it; until it loads, the start-up delegators
+`TrellisSpaces.membersOf / isMe / mentionNames / personLabel / personValue` answer as for no space.
+- **Share a project** (Todoist 56, MS To Do 21; ACT `sp-share`: the project menu's "Share this project…", the command
+  palette on a personal project's page). The dialog lists the spaces this member may edit (editor and up) and "A new shared
+  space" on the device's sync server (`TrellisSpaces.create`, then the invite screen). Confirming copies the project, its
+  sub-projects and their live tasks into the space as **new records** (new ids; `workspaceId` the space's; area dropped;
+  relations, sub-task links and parent ids remapped inside the copy; comments kept; clocks, `ext`, attribution, trash marks,
+  reactions and reminder bookkeeping left behind; a fresh "created" activity entry), stamped by the space's own clock and
+  node like anything made there, then `trashProject(pid, true)` moves the personal originals to Trash (restorable; "Keep my
+  personal project too" skips it) and the space's copy opens. **Why a copy:** a record never changes workspace in place, so the
+  guard that refuses a move into or out of a space (js/spaces/spaces.js, js/projects/workspaces.js `sp.noMove`) stays for
+  every other path; the personal library's sync, op log and tombstones never see a space id and the space's never see a
+  personal one; each side keeps its own history (the personal one in the trashed originals, the space's from the share on).
+  A project made less than 30 s after its last synced version can come back from Trash on the next personal sync
+  ("Deletes" in Per-field clocks), as for any trash. Text the copy carries sends no mention notices.
+  **Per-project members and per-doc collaborators** (Plane 121, AFFiNE 172) stay out of scope (no per-record ACLs, plan
+  "Feature 2"): sharing one project into a space of its own is the supported way to give a set of people one project.
+- **Assignees** (Todoist 10 / 56, MS To Do 11). A task of a space keeps `assignee` (the name, shown wherever assignees show:
+  rows, board cards, filters) and `assigneeId` (the member id, a plain synced field). A local `Store.intercept` keeps them
+  together: a changed `assigneeId` of a member sets the name; a changed name that exactly one member has (case-insensitive)
+  sets that member's id, any other text drops `assigneeId` (a free-text person, as before). The drawer's "Member" section
+  (DRAWER_SECTIONS) offers the members ("Assign to me", "Discuss in chat"); rows show the member's initials (ROW_META
+  `.spc-asg-chip`, the name in its label); quick add's `+Full Name` finds members whose names have spaces (QA_LAYERS).
+  "Assigned to me" (js/integrations/microsoft-planner.js) also lists tasks whose `assigneeId` is this device's member in any
+  space (`TrellisSpaces.isMe`), across workspaces (`wsAllScope`; opening one switches to its workspace), and counts them.
+- **Person property** (AppFlowy 108, js/projects/database.js). In a space, a typed or picked name that exactly one member has
+  is stored as the member id (`setV` → `TrellisSpaces.personValue`) and shown by the member's current name
+  (`personLabel`: text, cells, editors, grouping; `.afd-member`); the open space's members head the suggestions; any other
+  name stays text.
+- **@mentions** (AppFlowy 32, AFFiNE 31). The open space's other members are offered after "@" in page and task-page
+  editors (`AFE.registerAt`, before the dates, with each member's role), task notes, task and page comments and the chat (`TrellisSpaces.mentionNames`).
+  A local write to a space record whose title, notes, body or a comment gains "@Name" of a member (longest names first, whole
+  words) sends that member a notice 2.5 s after the typing stops (`TrellisCollab.test.mentionMs`), one per field kind:
+  `POST /v1/spaces/:id/notify {to, kind: "mention", coll, id, where, excerpt}`; in an end-to-end space a sealed box
+  `{to, sealed}`. Commenters' comments count (their write goes through the comments endpoint). Notices are read with
+  `GET …/inbox?since=n` (device meta `ws:<id>:collab` `{inbox, read, push}`) when the live channel says `notify` and every 60 s,
+  and become "trellis:notify" events (`{kind: "mention", forMe: true, taskId | pageId | route, title, text, by}`) that the
+  Notifications inbox (js/plane/work-items.js) files once per notice; a notice on screen; a system notification when the page
+  is hidden (`sysNotify`: the app lock hides the text). A missing item is synced first.
+- **Push to members.** A device with Web Push on registers its subscription with each space whose server key it was made
+  with (`POST …/push {subscription, private, labels}`; `private` while the app lock is set, again when that changes or daily).
+  The server pushes a notice's excerpt with the sender's name, or only generic words (`labels.private`) for a private device
+  and always in an end-to-end space.
+- **Chat** (Anytype 100; route `space-chat`, NAV_EXTRA "Chat" with the unread count). One chat per space: messages (≤ 4,000
+  characters), replies, reactions (six emoji), @mentions (a notice to the member), a link to an item of the space ("Discuss in
+  chat" in the drawer; the chip opens it), edit own, delete own (admins and the owner delete any), unread counts per space
+  (device meta), and per space on this device "Notify me": every message (a notice on screen, a system notification when
+  hidden), mentions only (the default) or nothing (mention notices from the chat are dropped too; device meta
+  `ws:<id>:collab.ntf`). Viewers read and see why they cannot post; commenters and up post. Operations are an append-only log on the
+  server (`GET`/`POST …/chat`), folded on each device (an edit or reaction counts only from the message's author / the
+  reacting member; a deletion from the author or an admin). Everything other members wrote is shown through `esc()` only.
+  Files are not attached to messages (attach them to the item and link it).
+- **End-to-end spaces.** Chat operations and notices are sealed boxes (js/spaces/spaces-e2e.js `sealBox` / `openBox`:
+  `{format: "trellis-space-box", v: 1, k: "chat" | "note", ch, epoch, kid, ctr, iv, data, sig}`, AES-GCM under
+  `HKDF(K_s, "trellis-chat-v1" | "trellis-note-v1")`, signed by the device key; opened only from an active roster member with
+  the commenter role or above whose signature verifies and whose member id matches the roster's and the server's). The
+  server learns who wrote to the chat or mentioned whom and when (as with addressed sealed live messages), never the text,
+  the item or the excerpt; its push to such a member is generic.
+- **Server** (server/src/space-collab.js, behind the default-deny gate, src/space-authz.js): `GET chat` viewer+, `POST chat`
+  commenter+ (`msg` with a unique id, `edit` own `403 own_message`, `del` own or admin+, `react` one emoji), `POST notify`
+  commenter+ (1–20 active members other than the sender, `404 not_member`), `GET inbox` viewer+ (own notices only),
+  `GET/POST/DELETE push` viewer+ (own subscriptions, https push services only). End-to-end spaces: sealed boxes of the
+  member's own kid only (`400 e2e_sealed`, `403 roster_signer`, `409 e2e_epoch`); plain spaces refuse them (`400 e2e_only`).
+  Re-checked under the lock (a removal refuses requests in flight). Limits: `TRELLIS_SYNC_CHAT_RATE` (30) chat operations and
+  `TRELLIS_SYNC_NOTIFY_RATE` (60) notices (each recipient counts) per member token per minute (`429 collab_rate`); chat.json
+  keeps the last 5,000 operations, inbox.json 4,000 notices (300 per member), push.json 4 devices per member. The live
+  channel announces `chat {n, by, at}` to every member and `notify {n, at}` to the recipient only.
+- Tests: server/test/space-collab.test.js COL-01…06 (every route × role, chat rules, notices, e2e boxes, rate limits, push
+  with private previews), server/test/space-authz.test.js (the expectation table), app/test/collab.smoke.js COLL-01…06.
 
 #### End-to-end encrypted spaces
 

@@ -1282,9 +1282,10 @@
       add(addDays(T, 1), "09:00", IT("remindTomorrow", "Remind me tomorrow"), true);
     } else { [["today", T], ["tomorrow", addDays(T, 1)]].forEach(([w2, d]) => { if (w2.startsWith(String(q).toLowerCase().trim())) { add(d, "", IT(w2, w2[0].toUpperCase() + w2.slice(1)), false); add(d, "09:00", IT("remindMe", "Remind me"), true); } }); }
     items.forEach(it => { it.run = () => insertDate(st || StCur, it.d, it.tm, it.remind); });
-    return items;
+    return AT_HOOKS.reduce((l, fn) => fn(q).concat(l), items); // registerAt: people first
   }
   let StCur = null;
+  const AT_HOOKS = [];
   function openDateMenu(st, q) {
     StCur = st; const m = openMenu(st, "date", dateItems(q, st), { label: IT("dateMenu", "Insert a date or reminder"), onPick: it => it.run(), extra: `<div class="afe-date-pick"><label class="afe-small">${E(IT("pickDate", "Pick a date"))} <input type="date" class="afe-date-in" value="${todayStr()}"></label> <input type="time" class="afe-time-in" aria-label="${E(IT("time", "Time"))}"> <label class="afe-small"><input type="checkbox" class="afe-date-rem"> ${E(IT("remind", "Reminder"))}</label> <button type="button" class="btn sm afe-date-ok">${E(IT("insert", "Insert"))}</button></div>` });
     st.savedRange = selRange(st.ed) && selRange(st.ed).cloneRange(); return m;
@@ -1990,6 +1991,8 @@
     registerBlock: x => { if (x && x.id && x.render instanceof Function && (x.line || x.fence) && !EXT_BLOCKS.some(y => y.id === x.id)) EXT_BLOCKS.push(x); },
     registerPreview: (lang, fn) => { if (lang && fn instanceof Function) { PREVIEWS[lang] = fn; if (!LANGS.includes(lang)) LANGS.push(lang); } },
     registerKey: fn => { if (fn instanceof Function) KEY_HOOKS.push(fn); },
+    /** "@" menu items before the dates: fn(query) → [{icon, label, hint?, run()}] (js/spaces/collab.js) */
+    registerAt: fn => AT_HOOKS.push(fn),
     registerBlockLink: fn => { if (fn instanceof Function) LINK_HOOKS.push(fn); },
     registerBlockMenu: fn => { if (fn instanceof Function) MENU_HOOKS.push(fn); },
     runPreviews: root => runPreviews(root || document, "view"),

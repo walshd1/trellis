@@ -29,7 +29,7 @@
     let h = `<div class="cm-h">${esc(p.name)}</div>` + it("open", MGX("pmOpen", "Open"), "folder") + it("edit", MGX("pmEdit", "Edit project…"), "edit") + it("add", MGX("pmAdd", "Add a task"), "plus");
     h += "<hr>" + it("focus", p.focused ? MGX("pmUnstar", "Unstar priority project") : MGX("pmStar", "Star as priority project"), "focus") + it("fav", p.favorite ? MGX("pmUnfav", "Remove from favourites") : MGX("pmFav", "Add to favourites"), "star");
     h += "<hr>" + [["active", "Active"], ["waiting", "On hold"], ["someday", "Someday"]].map(([v, l]) => it("st-" + v, MGX("pmSt." + v, l), st === v ? "check" : "next")).join("");
-    h += "<hr>" + it("complete", MGX("pmComplete", "Complete project"), "done") + it("archive", MGX("pmArchive", "Archive"), "archive") + it("dup", MGX("pmDup", "Duplicate"), "copy") + it("tosec", MGX("pmToSec", "Convert to section…"), "list");
+    h += "<hr>" + it("complete", MGX("pmComplete", "Complete project"), "done") + it("archive", MGX("pmArchive", "Archive"), "archive") + it("dup", MGX("pmDup", "Duplicate"), "copy") + it("tosec", MGX("pmToSec", "Convert to section…"), "list") + (TrellisSpaces.isSpaceRec(p) ? "" : it("share", LX("sp.shareProject", "Share this project…"), "people"));
     h += "<hr>" + it("trash", MGX("pmTrash", "Move to Trash"), "trash", "danger");
     const m = document.createElement("div"); m.id = "pjMenu"; m.className = "ctx-menu pj-menu"; m.setAttribute("role", "menu"); m.dataset.id = pid; m.innerHTML = h;
     document.body.appendChild(m);
@@ -51,6 +51,7 @@
     else if (v === "archive") { archiveProject(pid, true); toast(MGX("pmArchived", "Archived {name}", { name: p.name }), () => archiveProject(pid, false)); }
     else if (v === "dup") { const np = duplicateProject(pid); if (np) go("project-" + np.id); }
     else if (v === "tosec") convertToSectionAsk(pid);
+    else if (v === "share") ACT["sp-share"](null, null, { v: pid });
     else if (v === "trash") w13b().then(W => W.delProject(pid)); // js/projects/project-tools.js: keep or trash its tasks
     scheduleRender();
   }

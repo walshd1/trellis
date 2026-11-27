@@ -20,7 +20,7 @@
   /* 4. Comments: reactions, @mentions, voice notes (Todoist 85)
      comment.reactions {emoji: ["you"]}, comment.mentions [names], comment.voice = attachment id (audio) */
   const EMOJI = ["👍", "❤️", "🎉", "😄", "👀", "✅"];
-  const people = () => { const s = new Set(); (S.settings.people || []).forEach(p => p && p.name && s.add(p.name)); everyTask().forEach(t => { if (t.assignee) s.add(String(t.assignee)); }); return [...s].filter(Boolean).sort((a, b) => a.localeCompare(b)); };
+  const people = () => { const s = new Set(); (S.settings.people || []).forEach(p => p && p.name && s.add(p.name)); everyTask().forEach(t => { if (t.assignee) s.add(String(t.assignee)); }); TrellisSpaces.mentionNames().forEach(n => s.add(n)); return [...s].filter(Boolean).sort((a, b) => a.localeCompare(b)); };
   W.people = people;
   const pend = { mention: null, voice: null };
   function mentionHTML(text, names) {

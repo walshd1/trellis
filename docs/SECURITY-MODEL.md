@@ -300,6 +300,17 @@ are ordered by their signers' HLC, which a signer chooses (since R14 this decide
 wires a transport decides where they are kept); a removed key keeps whatever it already read; per-field attribution among
 writers of one channel is not verifiable (batches carry whole records).
 
+### 5b′. Collaboration inside shared spaces (round "collab")
+
+Chat, mention notices and pushes to members (server/src/space-collab.js, app/js/spaces/collab.js) add no new trust: every
+route sits behind the default-deny gate (viewers read the chat and their own inbox; commenters and up post and notify;
+nobody reads another member's notices or registers another member's push device), is re-checked under the space lock and is
+rate limited per member token. In an end-to-end space chat operations and notices are sealed and signed by the member's
+device key ("box"), so the server keeps only who wrote to whom and when, which addressed sealed live messages already
+show; pushes to such members carry generic words only, and so do pushes to a device with an app lock (private previews).
+Member text is rendered through `esc()` only. Sharing a project copies it into the space as new records (no record ever
+changes workspace in place), so the isolation of 5b and of plain spaces is unchanged.
+
 ### 5c. Direct sync between devices (steps P4–P7a)
 
 Code: `app/js/spaces/p2p.js` (the Labs switch only), `app/js/spaces/p2p-app.js`, `app/js/spaces/p2p-ui.js`, `app/js/spaces/peer-rtc.js`, `app/lib/qr.js`

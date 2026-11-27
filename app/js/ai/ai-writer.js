@@ -802,7 +802,7 @@ const AFA = (() => {
   /* ===
      8. @PERSON MENTIONS
      === */
-  const people = () => (S.settings.people || []).map(p => p.name).filter(Boolean);
+  const people = () => [...new Set((S.settings.people || []).map(p => p.name).filter(Boolean).concat(TrellisSpaces.mentionNames()))];
   const mentionsIn = text => (typeof W5B !== "undefined" && W5B.mentionsIn ? W5B.mentionsIn(text || "", people()) : people().filter(n => new RegExp("(^|[^\\p{L}\\p{N}])@" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}])", "iu").test(text || "")));
   /** [{task, person, where: "notes"|"comment", at}] newest first. */
   function allMentions() {

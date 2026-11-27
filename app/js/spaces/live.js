@@ -177,6 +177,8 @@ const TrellisLive = (() => {
     if (ev === "member") { SPX.refresh(ws).catch(() => {}); if (s && d.member && d.member !== s.memberId) { const m = T.peers.get(ws); if (m && d.event !== "role" && d.event !== "approved" && d.event !== "transfer") [...m.keys()].forEach(k => { if (k.startsWith(d.member + "|")) m.delete(k); }); render(); } return; }
     if (ev === "bye") { sub.state = "removed"; SPX.refresh(ws).catch(() => {}).then(() => tick()); return; }
     if (ev === "op" || ev === "sync") { (ev === "op" ? T.ops : T.syncs).forEach(f => { try { f(ws, d); } catch (e) { console.error(e); } }); return; }
+    // round "collab": a chat operation or a notice for this member (only its number travels): js/spaces/collab.js reads them
+    if (ev === "chat" || ev === "notify") { const C = SPX.collab(); if (C) C.nudge(ws, ev, d); return; }
     // step S8: a sealed message of an end-to-end encrypted space: opened in order (js/spaces/spaces-e2e.js openLive: roster member,
     // counter, 30 s window, signature for op and sync), then handled as the message it holds; a refused one is dropped
     if (ev === "sealed" && e2e && !opened && SPX.e2eOpen) {

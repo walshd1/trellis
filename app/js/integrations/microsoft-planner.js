@@ -19,14 +19,15 @@
   function assignedToMe(t) {
     if (!live(t) || !isOpen(t)) return false;
     const r = plRef(t); if (r && r.mine !== false && !r.unassigned) return true;
+    if (TrellisSpaces.isMe(t.assigneeId)) return true; // assigned to this device's space member
     const me = myName(); return !!me && [].concat(t.assignees || [], t.assignee || []).some(n => String(n).trim().toLowerCase() === me); // several assignees (js/plane/work-items.js)
   }
   W.assignedToMe = assignedToMe;
   if (typeof SMART_NAV_ALL !== "undefined" && Array.isArray(SMART_NAV_ALL) && !SMART_NAV_ALL.includes("assigned")) SMART_NAV_ALL.push("assigned");
-  NAV_EXTRA.push({ group: "more", route: "assigned", label: IT("asgTitle", "Assigned to me"), icon: "person", count: () => all().filter(assignedToMe).length || "" });
+  NAV_EXTRA.push({ group: "more", route: "assigned", label: IT("asgTitle", "Assigned to me"), icon: "person", count: () => Object.values(Store.all("tasks")).filter(assignedToMe).length || "" }); // every workspace
   ROUTES.push(route => (route === "assigned" ? { kind: "w9d-assigned", title: IT("asgTitle", "Assigned to me"), sub: IT("asgSub", "Planner tasks assigned to you, and tasks with your name as the person."), noQuickAdd: true } : null));
   BODY["w9d-assigned"] = () => {
-    const list = areaFiltered(all().filter(assignedToMe)).sort(typeof byDefault === "function" ? byDefault : () => 0);
+    const list = areaFiltered(wsAllScope(() => all()).filter(assignedToMe)) // every workspace and space.sort(typeof byDefault === "function" ? byDefault : () => 0);
     const form = `<form class="hstack w9d-me" data-form="w9d-me" autocomplete="off"><label class="lbl">${esc(IT("asgName", "Your name as a person on tasks"))}<input class="ctl sm" name="me" value="${esc(S.settings.myName || "")}" maxlength="80" list="w9dPeople"></label><datalist id="w9dPeople">${(S.settings.people || []).map(p => `<option value="${esc(p.name)}">`).join("")}</datalist><button class="btn sm">${esc(IT("asgSave", "Save"))}</button></form>`;
     if (!list.length) return form + emptyHTML("person", IT("asgEmpty", "Nothing assigned to you"), IT("asgEmptySub", "Connect Microsoft Planner in Settings → Integrations, or set your name above."));
     const by = {}; list.forEach(t => { const r = plRef(t); const k = r ? [r.plan || "Planner", r.bucket].filter(Boolean).join(" · ") : IT("asgOther", "Other tasks"); (by[k] = by[k] || []).push(t); });

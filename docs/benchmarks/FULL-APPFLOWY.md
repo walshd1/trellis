@@ -328,6 +328,6 @@ Sizes: S ≤ 1 day, M ≤ 1 week, L > 1 week.
 | P2 | 125 | PDF export for CJK and shaped scripts (Arabic, Hebrew, Indic, Thai) and emoji without the print dialog | M |
 | P3 | 169 | Sync saved AI chats across devices (now per device) | M |
 | P3 | 21 | Verify native link previews in a real desktop or mobile build | S |
-| P3 | 32 | Notify the mentioned person specifically when sync has several users | M |
+| P3 | ~~32~~ | Notify the mentioned person specifically when sync has several users | M **Built since round 9 (round "collab", COLL-04):** @ in a shared space offers its members; a new mention sends that member alone a notice (Notifications inbox, a system notification when hidden, Web Push with private previews under the app lock; sealed in end-to-end spaces). |
 | — | 144 | Image generation inside claude.ai: blocked until the host offers image output | — |
-| — | 108 | Person property tied to real workspace members: needs multi-user support | L |
+| — | ~~108~~ | Person property tied to real workspace members: needs multi-user support | L **Built since round 9 (round "collab", COLL-03):** in a shared space the Person property stores the member id and shows the member's current name; other names stay text. |

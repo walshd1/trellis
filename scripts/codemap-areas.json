@@ -435,6 +435,10 @@
    "area": "settings",
    "to": "js/settings/key-presets.js"
   },
+  "js/spaces/collab.js": {
+   "area": "spaces",
+   "to": "js/spaces/collab.js"
+  },
   "js/spaces/live-board.js": {
    "area": "spaces",
    "to": "js/spaces/live-board.js"

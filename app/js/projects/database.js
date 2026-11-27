@@ -30,6 +30,7 @@ const PROP_TYPES = {};
   function setV(t, f, v) {
     if (!t || !f || typeOf(f).computed) return;
     const cf = Object.assign({}, t.cf || {});
+    if (f.type === "person" && v) v = TrellisSpaces.personValue(v, t.workspaceId); // a space member: by id
     if (isEmpty(v) && f.type !== "checkbox") delete cf[f.id]; else if (f.type === "checkbox" && !v) delete cf[f.id]; else cf[f.id] = v;
     updateTask(t.id, { cf });
   }
@@ -99,8 +100,9 @@ const PROP_TYPES = {};
     parse: s => { const items = String(s == null ? "" : s).split(/\s*[;\n]\s*|,\s+/).map(x => x.trim()).filter(Boolean).map(x => { const m = x.match(/^\[([ xX✓])\]\s*(.*)$/); return { id: nid(), text: m ? m[2] : x, done: !!m && m[1] !== " " }; }); return items.length ? items : null; },
     text: v => (Array.isArray(v) ? v.map(i => `[${i.done ? "x" : " "}] ${i.text}`).join("; ") : ""), compare: (a, b) => { const r = x => (Array.isArray(x) && x.length ? x.filter(i => i.done).length / x.length : -1); return r(a) - r(b); },
     render: (t, f) => { const v = getV(t, f); if (!Array.isArray(v) || !v.length) return ""; const d = v.filter(i => i.done).length; const pc = Math.round((d / v.length) * 100); return `<span class="afd-clp"><span class="tb-pc"><i style="width:${pc}%"></i></span>${d}/${v.length}</span>`; } });
-  /** person: a person's name (People list) */
-  def("person", { label: () => IT("t.person", "Person"), icon: "@", inline: "person", group: true, render: (t, f) => { const v = getV(t, f); return v ? `<span class="afd-person">${ic("person")}${esc(v)}</span>` : ""; } });
+  /** person: a person's name (People list), or a shared space's member id (shown by name) */
+  const pl = v => TrellisSpaces.personLabel(v) || "";
+  def("person", { label: () => IT("t.person", "Person"), icon: "@", inline: "person", group: true, text: v => (v ? String(pl(v)) : ""), render: (t, f) => { const v = getV(t, f); return v ? `<span class="afd-person${v !== pl(v) ? " afd-member" : ""}">${ic("person")}${esc(pl(v))}</span>` : ""; } });
   /** relation: [task id] (rows anywhere, or in the project named by prop.relation.projectId) */
   def("relation", { label: () => IT("t.relation", "Relation"), icon: "⇄",
     parse: s => { const names = String(s == null ? "" : s).split(/\s*[,;\n]\s*/).filter(Boolean); const ids = names.map(n => all().find(x => lc(x.title) === lc(n))).filter(Boolean).map(x => x.id); return ids.length ? [...new Set(ids)] : null; },
@@ -344,7 +346,7 @@ const PROP_TYPES = {};
   W.set = (t, f, v) => setV(typeof t === "string" ? S.tasks[t] : t, f, v);
 
   /* ================================================================ full editors (drawer, cell pop-up, PROP_TYPES.edit) */
-  const peopleList = () => `<datalist id="afd-people">${(S.settings.people || []).map(p => `<option value="${esc(p.name)}"></option>`).join("")}</datalist>`;
+  const peopleList = () => `<datalist id="afd-people">${[...new Set(TrellisSpaces.membersOf(TrellisSpaces.openWs()).map(m => m.name).concat((S.settings.people || []).map(p => p.name)))].map(n => `<option value="${esc(n)}"></option>`).join("")}</datalist>`;
   function editorHTML(t, f) {
     const v = getV(t, f), d = typeOf(f), A = `data-id="${esc(t.id)}" data-x="${esc(f.id)}"`, lab = esc(f.name);
     if (d.computed) return `<span class="afd-ro">${d.render(t, f) || `<span class="muted">${esc(IT("empty", "Empty"))}</span>`}</span>`;
@@ -356,7 +358,7 @@ const PROP_TYPES = {};
       case "daterange": return `<span class="afd-range"><input class="ctl sm" type="date" ${A} data-v="start" data-act-change="afd-range" value="${esc((v && v.start) || "")}" aria-label="${esc(IT("rangeStart", "{name} start", { name: f.name }))}"><span aria-hidden="true">→</span><input class="ctl sm" type="date" ${A} data-v="end" data-act-change="afd-range" value="${esc((v && v.end) || "")}" aria-label="${esc(IT("rangeEnd", "{name} end", { name: f.name }))}"></span>`;
       case "checkbox": return `<label class="switch"><input type="checkbox" ${A} data-act-change="afd-set" ${v ? "checked" : ""}><span>${lab}</span></label>`;
       case "url": { const u = safeUrl(v); return `<span class="afd-urled"><input class="ctl sm" type="url" ${A} data-act-change="afd-set" value="${esc(v || "")}" placeholder="https://" aria-label="${lab}">${u ? `<a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener" data-act="afd-link">${esc(IT("openLink", "Open"))}</a>` : ""}</span>`; }
-      case "person": return `<input class="ctl sm" list="afd-people" ${A} data-act-change="afd-set" value="${esc(v || "")}" aria-label="${lab}" placeholder="${esc(IT("personPh", "Name"))}">${peopleList()}`;
+      case "person": return `<input class="ctl sm" list="afd-people" ${A} data-act-change="afd-set" value="${esc(pl(v))}" aria-label="${lab}" placeholder="${esc(IT("personPh", "Name"))}">${peopleList()}`;
       case "checklist": return `<div class="afd-cl">${(v || []).map(i => `<div class="afd-cli"><input type="checkbox" ${A} data-v="${esc(i.id)}" data-act-change="afd-cl-tog" ${i.done ? "checked" : ""} aria-label="${esc(i.text)}"><span class="${i.done ? "done" : ""}">${esc(i.text)}</span><button class="icon-btn sm" data-act="afd-cl-del" ${A} data-v="${esc(i.id)}" aria-label="${esc(IT("removeItem", "Remove {name}", { name: i.text }))}">${ic("x")}</button></div>`).join("")}<form class="afd-inline" data-form="afd-cl-add" ${A}><input class="ctl sm" name="n" placeholder="${esc(IT("addItem", "Add an item"))}" aria-label="${esc(IT("addItem", "Add an item"))}"></form></div>`;
       case "relation": { const ids = (v || []).filter(id => taskTitle(id)); return `<div class="afd-rel">${ids.map(id => `<span class="afd-relchip"><button class="afd-rellink" data-act="open" data-id="${esc(id)}">${esc(taskTitle(id))}</button><button class="icon-btn sm" data-act="afd-rel-del" ${A} data-v="${esc(id)}" aria-label="${esc(IT("removeItem", "Remove {name}", { name: taskTitle(id) }))}">${ic("x")}</button></span>`).join("")}<input class="ctl sm" data-afd-relq ${A} placeholder="${esc(IT("relFind", "Find a task to link"))}" aria-label="${esc(IT("relFind", "Find a task to link"))}" autocomplete="off"><div class="afd-relres" data-afd-relres="${esc(t.id + ":" + f.id)}"></div></div>`; }
       case "files": { const atts = (t.attachments || []).filter(a => !(v || []).some(x => x.url === "att:" + a.id)); return `<div class="afd-files">${(v || []).map(x => { const h = fileHref(t, x); return `<span class="afd-filechip">${h ? `<a href="${esc(h)}" target="_blank" rel="noopener" data-act="afd-link">${ic("clip")}${esc(x.name || x.url)}</a>` : esc(x.name || "")}<button class="icon-btn sm" data-act="afd-file-del" ${A} data-v="${esc(x.id)}" aria-label="${esc(IT("removeItem", "Remove {name}", { name: x.name || x.url }))}">${ic("x")}</button></span>`; }).join("")}
@@ -560,7 +562,7 @@ const PROP_TYPES = {};
     // Plane columns (js/plane/views.js): a choice list from the column (state, cycle, estimate, parent) and comma-separated names (assignees, modules)
     if (kind === "choice") { const cur = c.b.value ? c.b.value(t) : raw; return `<select ${ed} aria-label="${esc(c.label)}">${c.b.choices(t).map(([v, l]) => `<option value="${esc(v)}" ${String(cur == null ? "" : cur) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`; }
     if (kind === "names") { const id = "afd-dl-" + c.key.replace(/\W/g, ""); return `<input ${ed} type="text" list="${id}" value="${esc((raw || []).join(", "))}" aria-label="${esc(c.label)}"><datalist id="${id}">${(c.b.options ? c.b.options(t) : []).map(n => `<option value="${esc(n)}">`).join("")}</datalist>`; }
-    if (kind === "person") return `<input ${ed} type="text" list="afd-people" value="${esc(raw || "")}" aria-label="${esc(c.label)}">${peopleList()}`;
+    if (kind === "person") return `<input ${ed} type="text" list="afd-people" value="${esc(pl(raw))}" aria-label="${esc(c.label)}">${peopleList()}`;
     return `<input ${ed} type="${kind === "url" ? "url" : "text"}" value="${esc(raw == null ? "" : raw)}" aria-label="${esc(c.label)}">`;
   }
   function gridHTML(R, v, tasks) {

@@ -11,7 +11,7 @@ const DocsComments = (() => {
   const list = pid => listOf(DX.page(pid));
   const roots = pid => list(pid).filter(c => !c.parent).sort((a, b) => a.at - b.at);
   const repliesOf = (pid, id) => list(pid).filter(c => c.parent === id).sort((a, b) => a.at - b.at);
-  const people = () => { const out = (S.settings.people || []).map(p => p && p.name).filter(Boolean); if (S.settings.myName) out.push(S.settings.myName); return [...new Set(out)]; };
+  const people = () => { const out = (S.settings.people || []).map(p => p && p.name).filter(Boolean); if (S.settings.myName) out.push(S.settings.myName); return [...new Set(out.concat(TrellisSpaces.mentionNames()))]; };
   const mentionsIn = text => people().filter(n => new RegExp("(^|[^\\w@])@" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\w])", "i").test(text));
   function save(pid, arr) { const p = DX.page(pid); if (!p) return false; DX.AFP().update(pid, { comments: arr }); return true; }
   function notify(pid, c, local) {

@@ -151,6 +151,7 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_JOIN_FAILURE_MAX` / `TRELLIS_SYNC_JOIN_FAILURE_SPACE_MAX` | 10 / 50 | Failed `POST /v1/join` attempts per client IP / per space in each `TRELLIS_SYNC_RATE_WINDOW_MS`; past either every join from there (even with a valid secret) is `429`. Failed joins also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`. |
 | `TRELLIS_SYNC_LIVE` | on with spaces | The [live channel](#live-channel-of-shared-spaces) of shared spaces (`/v1/live`: presence, cursors, "changed" nudges). `0` turns it off (`404`; the apps fall back to their periodic sync). Nothing without `TRELLIS_SYNC_SPACES=1`. |
 | `TRELLIS_SYNC_LIVE_MAX_SUBS` / `TRELLIS_SYNC_LIVE_RATE` | 200 / 20 | Open live streams per server process (`503` beyond); live messages per second per member token (a burst of twice that; `429 live_rate` beyond). |
+| `TRELLIS_SYNC_CHAT_RATE` / `TRELLIS_SYNC_NOTIFY_RATE` | 30 / 60 | Chat operations / mention notices (each recipient counts) per member token per minute in a shared space (`429 collab_rate` beyond; "Collaboration in shared spaces" below). |
 | `TRELLIS_SYNC_LIVE_OP_RATE` | 30 | Live co-editing messages (`op`, `sync`; step S7) per second per member token, a budget of their own next to `TRELLIS_SYNC_LIVE_RATE` (a burst of twice that; `429 live_rate` beyond). The app sends at most one op batch per 50 ms while someone types. |
 | `TRELLIS_SYNC_LOG_LEVEL` / `TRELLIS_SYNC_LOG_REQUESTS` | `info` / off | Structured JSON logs. By default only failed and slow requests are logged. Logs never contain tokens, path secrets or task content. |
 | `TRELLIS_SYNC_SIGNAL` / `TRELLIS_SYNC_SIGNAL_ONLY` / `TRELLIS_SYNC_SIGNAL_RATE` | off / off / 30 | The [signalling relay](#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). `TRELLIS_SYNC_SIGNAL_ONLY=1` turns it on and every other route off (a small relay that holds no data). Posts per minute per token. |
@@ -468,6 +469,20 @@ mixed with it. For a browser app on another origin, add that origin to `TRELLIS_
 with its reason). test/space-authz.test.js finds route families in every src/*.js file (`seg[0] === "x"`, `"/v1/x"`,
 `\/v1\/x`, `Object.hasOwn(TABLE, seg[0])`) and fails for one without an entry; it also checks every family × path × method
 × role against its own expectation table, so granting members a new capability needs that table changed as well.
+
+### Collaboration in shared spaces
+
+`src/space-collab.js`, behind the same default-deny role gate (`src/space-authz.js`), member tokens only:
+
+| Route | Role | What |
+|---|---|---|
+| `GET /v1/spaces/:id/chat?since=n` | viewer+ | The space's chat operations after `n` (`{seq, floor, ops, more}`, at most 500 a page; the last 5,000 are kept). |
+| `POST /v1/spaces/:id/chat` | commenter+ | One operation: `{op: "msg", id, text, reply?, ref?: {coll, id}}`, `{op: "edit", id, text}` (own messages, `403 own_message`), `{op: "del", id}` (own; admins and the owner any), `{op: "react", id, emoji, on}`. |
+| `POST /v1/spaces/:id/notify` | commenter+ | A mention notice `{to: [memberId ≤ 20], kind: "mention", coll?, id?, chat?, where?, excerpt?}` to active members other than the sender (`404 not_member`). |
+| `GET /v1/spaces/:id/inbox?since=n` | viewer+ | The caller's own notices after `n` (300 kept per member). |
+| `GET` / `POST` / `DELETE /v1/spaces/:id/push` | viewer+ | The server's VAPID key; register (`{subscription, private, labels}`, https push services only, 4 per member) or remove the caller's own push subscriptions. A notice is pushed with the sender's name and excerpt, or with generic words when the device asked for private previews (app lock) and always in an end-to-end space. |
+
+In an end-to-end encrypted space chat operations and notices are signed sealed boxes (`{sealed: {format: "trellis-space-box", v: 1, k: "chat" | "note", ch, epoch, kid, ctr, iv, data, sig}}`) of the member's own key (`403 roster_signer`; an epoch past the roster's `409 e2e_epoch`); plain bodies answer `400 e2e_sealed`, and plain spaces refuse sealed ones (`400 e2e_only`). The live channel announces `chat {n, by, at}` to every member and `notify {n, at}` to the recipient only. Tests: `test/space-collab.test.js`.
 
 ### Live channel of shared spaces
 
