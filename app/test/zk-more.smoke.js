@@ -233,6 +233,48 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     ok(await ev(() => ZKX.folder.status() === "" && !TrellisStorage.meta.get("zkxFolder", null)), "the folder can be let go");
   });
 
+  /* ZKX-15 (security review): the live folder belongs to the workspace it was chosen in. Opening a shared space neither
+     imports the folder's files into it nor writes the space's notes to the folder (scan, the change writer and the start-up
+     scan); a shared space binds a folder only after the warned opt-in, an end-to-end space never. */
+  await T("ZKX-15", async ({ p, ev, ok, wait, go }) => {
+    await ev(() => {
+      const files = new Map(); let clock = 1000;
+      const fileH = name => ({ kind: "file", name, getFile: async () => { const f = files.get(name); return { lastModified: f.mod, text: async () => f.text }; }, createWritable: async () => { let buf = ""; return { write: async t => { buf += t; }, close: async () => { files.set(name, { text: buf, mod: ++clock }); } }; } });
+      const dir = { kind: "directory", name: "Vault", queryPermission: async () => "granted", requestPermission: async () => "granted",
+        entries: async function* () { for (const k of [...files.keys()]) yield [k, fileH(k)]; }, getFileHandle: async (n, o) => { if (!files.has(n)) { if (!o || !o.create) throw new Error("NotFound"); files.set(n, { text: "", mod: ++clock }); } return fileH(n); }, removeEntry: async n => { files.delete(n); } };
+      window.__fs = { files, edit: (n, t) => files.set(n, { text: t, mod: ++clock }) };
+      ZKX.test.fsHandle = dir; ZK.createNote({ title: "Personal secret", type: "permanent", body: "Mine only." }); W9P.flush();
+      const sp = "sp" + "A".repeat(22); window.__sp = sp;
+      S.settings.workspaces = [{ id: "default", name: "Personal" }, { id: sp, name: "Team", space: { host: "https://sync.example", spaceId: "A".repeat(22) } }]; saveSettings();
+      window.__get = TrellisSpaces.get; window.__e2e = false; TrellisSpaces.get = w => (w === sp ? { e2e: window.__e2e } : window.__get(w));
+    });
+    await ev(() => lzJS("notes/zettel-folder").then(() => ZKF.pick())); await wait(300);
+    ok(await ev(() => ZKX.folder.status() === "on" && TrellisStorage.meta.get("zkxFolder").ws === "default" && [...__fs.files.keys()].some(n => /Personal secret/.test(n))), "chosen in the personal workspace: the folder records it");
+    await ev(() => { ZKX.folder.F.test.delay = 30; OrgWs.switchTo(__sp); }); await wait(300);
+    await ev(() => { ZK.createNote({ title: "Team plan", type: "permanent", body: "Space text." }); W9P.flush(); __fs.edit("Dropped in.md", "# Dropped in\n\nNew file."); }); await wait(200);
+    await ev(() => ZKX.folder.scan(false)); await wait(300);
+    const inSpace = await ev(() => Object.values(Store.records("pages")).filter(x => x && x.workspaceId === __sp && !x.deletedAt).map(x => x.title));
+    ok(!inSpace.includes("Dropped in") && !inSpace.includes("Personal secret"), "with the shared space open, files are not imported into it: " + inSpace);
+    ok(await ev(() => ![...__fs.files.keys()].some(n => /Team plan/.test(n))), "the space's notes are not written to the personal folder (change writer)");
+    await ev(() => { const n = Object.values(Store.records("pages")).find(x => x.title === "Team plan"); AFP.update(n.id, { body: "Edited in the space." }); W9P.flush(); }); await wait(200);
+    ok(await ev(() => ![...__fs.files.values()].some(f => /Edited in the space/.test(f.text))), "editing a space note writes nothing to the folder");
+    ok(await ev(() => Object.values(Store.records("pages")).some(x => x.title === "Personal secret" && !x.deletedAt)), "a personal file missing from the space's index does not trash anything");
+    // start-up: the folder is booted (zettel-tools.js) while the space is open
+    await ev(() => { clearInterval(ZKX.folder.F.timer); ZKX.folder.F.dir = null; __fs.edit("Boot file.md", "# Boot file\n\nAt start-up."); return ZKX.folder.boot(); }); await wait(300);
+    ok(await ev(() => !Object.values(Store.records("pages")).some(x => x.title === "Boot file" && !x.deletedAt) && ![...__fs.files.keys()].some(n => /Team plan/.test(n))), "the start-up scan with a space open imports nothing and writes nothing");
+    await ev(() => OrgWs.switchTo("default")); await wait(200); await ev(() => ZKX.folder.scan(false)); await wait(300);
+    ok(await ev(() => ["Dropped in", "Boot file"].every(t => Object.values(Store.records("pages")).some(x => x.title === t && !x.deletedAt && (x.workspaceId || "default") === "default"))), "back in the personal workspace the files come in there");
+    // binding in a shared space
+    await ev(() => ZKF.stop()); await ev(() => OrgWs.switchTo(__sp)); await wait(200);
+    ok(/shared space/.test(await ev(() => ZKF.pick().then(() => "", e => e.message))), "a shared space refuses the folder without the opt-in");
+    await go("settings"); ok(await ev(() => !!document.getElementById("zkxFoldShared")), "Settings shows the warned opt-in in a shared space");
+    await ev(() => { window.__e2e = true; }); await go("settings");
+    ok(/end-to-end/.test(await ev(() => ZKF.pick({ shared: true }).then(() => "", e => e.message))) && await ev(() => !document.querySelector('[data-act="zkx-fold"][data-op="pick"]')), "an end-to-end space never binds a folder (no button, pick refused)");
+    await ev(() => { window.__e2e = false; }); await ev(() => ZKF.pick({ shared: true })); await wait(300);
+    ok(await ev(() => TrellisStorage.meta.get("zkxFolder").ws === __sp && ZKX.folder.here()), "with the opt-in the folder belongs to the space");
+    await ev(() => ZKF.stop()); await ev(() => { TrellisSpaces.get = __get; OrgWs.switchTo("default"); });
+  });
+
   /* ZKX-11 (row 95): focus mode — full screen without the app chrome, typewriter scrolling, Esc leaves. */
   await T("ZKX-11", async ({ p, ev, ok, wait, go }) => {
     const pid = await ev(() => ZK.createNote({ title: "Focus", type: "permanent", body: Array.from({ length: 80 }, (_, i) => "Paragraph " + i + ".").join("\n\n") }).id);

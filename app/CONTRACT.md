@@ -2648,7 +2648,10 @@ and js/notes/zettel-folder.js (`ZKF`, the live folder).
   {doc}`, js/whiteboard/edgeless-notes.js) in a grid, with a curved arrow (`connector`) for each link between notes on the board;
   cards of notes show the ID and a type-coloured edge (Layers `edg:embed.html`). `ZKX.toBoard(ids, {links, linked})`.
 - **Live folder** (row 102, `ZKF`): File System Access API; the handle in IndexedDB `trellis-zkfolder`, meta `zkxFolder = {name,
-  at}` (this device). Notes ↔ "ID Title.md" files (top level only): app edits are written after 0.7 s; the folder is read every
+  at, ws}` (this device; `ws` = the workspace it was chosen in, none = "default"). The folder is read, and new files imported,
+  only while that workspace is open, and only that workspace's notes are written to it (scan, change writer, start-up scan);
+  in a shared space it is bound only after the warned opt-in (`ZKF.pick({shared: true})`, Settings checkbox
+  `#zkxFoldShared`), never in an end-to-end space; Settings names the workspace when another is open (ZKX-15). Notes ↔ "ID Title.md" files (top level only): app edits are written after 0.7 s; the folder is read every
   3 s (changed file → note, new file → `ZK.importFiles`, removed file → note to the trash with Undo); on the first scan the newer
   side wins. A folder chosen earlier reconnects at start when the permission persists, else Settings offers "Allow access".
   Settings explains when the browser has no API.

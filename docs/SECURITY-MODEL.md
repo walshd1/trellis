@@ -685,3 +685,13 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 - **Links (E5).** People links, Plane module links and the drawer links render an `href` only when `W13D.safeHref` accepts it
   (`javascript:`, `vbscript:`, `file:`, `data:` refused). The Files page Download never puts a `data:` URL in the page: it
   downloads a revoked-after-60-s `blob:` copy under the file's name.
+
+### Security review of the parity features (round v80)
+
+- **Slip-box live folder across workspaces.** The folder remembers the workspace it was chosen in (meta `zkxFolder.ws`); it is
+  scanned (files read, new files imported, missing files trashed) only while that workspace is open, including the scan 1.5 s
+  after start, and the change writer and `write()` skip notes of every other workspace. So a personal folder never imports
+  personal notes into a shared space that happens to be open, and notes of a space (end-to-end ones included) never reach a
+  personal, possibly cloud-synced folder as plain `.md`. Binding a folder inside a shared space needs a warned opt-in (every
+  member's notes are written to it, files added there become notes for every member); an end-to-end space refuses it.
+  `app/js/notes/zettel-folder.js`, ZKX-15.
