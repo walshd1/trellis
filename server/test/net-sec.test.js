@@ -107,3 +107,27 @@ describe("NET-03 link previews: the server's cache is per account", () => {
     assert.equal(calls, 2, "another account's request is not answered from account a's cache");
   });
 });
+
+describe("NET-04 client addresses behind a proxy (security review v80)", () => {
+  const { startApp } = require("./helpers");
+  const { ipKey, forwardedIp } = require("../src/security");
+  test("NSS-04 the per-IP limit counts the rightmost X-Forwarded-For hop (the one the trusted proxy appended), not the client's own leftmost entries", async () => {
+    const h = await startApp({ TRELLIS_SYNC_TRUST_PROXY: "1", TRELLIS_SYNC_RATE_MAX: "3" });
+    try {
+      const codes = [];
+      for (let i = 0; i < 5; i++) codes.push((await h.api("GET", "/v1/data", { headers: { "X-Forwarded-For": `10.9.9.${i}, 203.0.113.5` } })).status);
+      assert.equal(codes[3], 429, "rotating the spoofed leftmost entry doesn't reset the limit: " + codes);
+      assert.notEqual((await h.api("GET", "/v1/data", { headers: { "X-Forwarded-For": "203.0.113.6" } })).status, 429, "another client keeps its own budget");
+    } finally { await h.close(); }
+  });
+  test("NSS-04b IPv6 clients are limited per /64; TRELLIS_SYNC_TRUST_PROXY=2 reads the second hop from the right", async () => {
+    const h = await startApp({ TRELLIS_SYNC_TRUST_PROXY: "2", TRELLIS_SYNC_RATE_MAX: "3" });
+    try {
+      const codes = [];
+      for (let i = 1; i <= 5; i++) codes.push((await h.api("GET", "/v1/data", { headers: { "X-Forwarded-For": `spoof, 2001:db8:5:6::${i.toString(16)}, 10.0.0.2` } })).status);
+      assert.equal(codes[3], 429, "addresses of one /64 share a budget: " + codes);
+    } finally { await h.close(); }
+    assert.equal(ipKey("2001:db8:5:6:a:b:c:d"), ipKey("2001:db8:5:6::1")); assert.notEqual(ipKey("2001:db8:5:7::1"), ipKey("2001:db8:5:6::1"));
+    assert.equal(ipKey("::ffff:192.0.2.1"), "192.0.2.1"); assert.equal(forwardedIp("a, b", "peer", 0), "peer");
+  });
+});

@@ -26,10 +26,14 @@
  * Visitor votes and comments on a published view (FULL-PLANE 48): the owner switches each on per view (doc.interact {comments,
  *   votes, approve}); off, the page shows neither and the server refuses posts. No account and no script: plain HTML forms
  *   that post to the page itself (CSP form-action 'self'; the page is then served without `sandbox`, like a form). Abuse:
- *   honeypot field, the signed time token (comments also the minimum fill time), per-IP and per-view rate limits, a 32 KB
+ *   honeypot field, the signed time token (comments also the minimum fill time), per-IP and per-view rate limits (comments and votes), a 32 KB
  *   body, a name of at most 60 and a comment of at most 1000 characters (control characters dropped; shown as escaped text,
- *   never as links or Markdown), at most 1000 comments per view and 100 per item; one vote per item per visitor address
- *   (kept only as an HMAC under the server's key; a second vote takes it back). With "approve" new comments wait hidden
+ *   never as links or Markdown), at most 1000 comments per view and 100 per item (not counting comments waiting for
+ *   approval, which have their own cap of 200 per view: then a polite refusal, and the owner sees heldFull); one vote per item
+ *   per visitor address (IPv6: its /64; kept only as an HMAC under the server's key; a second vote takes it back), at most
+ *   5000 votes per view. The vote / comment token is bound to the visitor's address and lasts two hours. Talk files count
+ *   against the namespace's storage budget (src/quota.js). Row keys are kept only while votes or comments are on (security
+ *   review v80). With "approve" new comments wait hidden
  *   until the owner shows them. The owner moderates with GET /v1/publish/<id>/talk and POST /v1/publish/<id>/talk
  *   {op: "hide"|"show"|"delete", ids} (write scope; space admins). Stored in DATA_DIR/<ns>/published/<id>.talk.json,
  *   removed on unpublish. Rows are addressed by doc.keys (the device's item ids), so votes and comments follow an item
@@ -52,10 +56,10 @@ const KINDS = ["page", "view", "form"];
 const ID_RE = /^[a-f0-9]{32}$/;
 const SLUG_RE = /^[A-Za-z0-9_-]{24,64}$/;
 const MAX_ITEMS = 100, MAX_SUBS = 500, FORM_MAX_BODY = 32 * 1024, TOKEN_TTL = 24 * 3600e3;
-const MAX_TALK = 1000, MAX_TALK_ROW = 100, KEY_RE = /^[A-Za-z0-9_-]{1,64}$/, LAYOUTS = ["table", "list", "kanban"];
+const MAX_TALK = 1000, MAX_TALK_ROW = 100, MAX_HELD = 200, MAX_VOTES = 5000, TALK_TTL = 2 * 3600e3, KEY_RE = /^[A-Za-z0-9_-]{1,64}$/, LAYOUTS = ["table", "list", "kanban"];
 const str = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, n);
 
-function createPublish({ store, service, config, clock = () => new Date() }) {
+function createPublish({ store, service, config, clock = () => new Date(), quota = null }) {
   const num = (v, d) => (v == null || v === "" || !Number.isFinite(Number(v)) ? d : Number(v));
   const maxBytes = num(config.publishMaxBytes, 6 * 1024 * 1024);
   const minFill = num(config.publishMinFillMs, 2500);
@@ -66,6 +70,7 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
   const talkPerIp = createLimiter(10 * 60000, num(config.talkPostMax, 5));
   const talkPerView = createLimiter(3600e3, num(config.talkViewMax, 60));
   const votesPerIp = createLimiter(10 * 60000, num(config.voteMax, 30));
+  const votesPerView = createLimiter(3600e3, num(config.voteViewMax, 300)); // security review v80: address rotation can't stuff a view
   const now = () => clock().getTime();
   const dir = ns => path.join(store.nsDir(ns), "published");
   const file = (ns, id) => path.join(dir(ns), id + ".json");
@@ -82,11 +87,14 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
   }
   const mac = s => crypto.createHmac("sha256", formKey()).update(s).digest("base64url").slice(0, 32);
   const formToken = slugv => { const t = String(now()); return t + "." + mac(t + "|" + slugv); };
-  function tokenOk(tok, slugv) {
+  /* votes and comments: a token bound to the visitor's address (rate-limit key) and good for two hours, so one fetched page
+     can't be replayed from many addresses for a day (security review v80) */
+  const talkToken = (slugv, ip) => { const t = String(now()); return t + "." + mac("talk|" + t + "|" + slugv + "|" + ip); };
+  function tokenOk(tok, slugv, ip) {
     const m = /^(\d{10,16})\.([A-Za-z0-9_-]{32})$/.exec(String(tok || "")); if (!m) return "bad";
-    const want = Buffer.from(mac(m[1] + "|" + slugv)); const got = Buffer.from(m[2]);
+    const want = Buffer.from(mac(ip === undefined ? m[1] + "|" + slugv : "talk|" + m[1] + "|" + slugv + "|" + ip)); const got = Buffer.from(m[2]);
     if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return "bad";
-    const age = now() - Number(m[1]); if (age < minFill) return "fast"; if (age > TOKEN_TTL) return "old";
+    const age = now() - Number(m[1]); if (age < minFill) return "fast"; if (age > (ip === undefined ? TOKEN_TTL : TALK_TTL)) return "old";
     return null;
   }
 
@@ -118,9 +126,9 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
       const out = { columns, rows, note: str(doc.note, 500) };
       if (LAYOUTS.includes(doc.layout)) out.layout = doc.layout;
       if (Number.isInteger(doc.group) && doc.group >= 0 && doc.group < columns.length) out.group = doc.group;
-      if (Array.isArray(doc.keys)) out.keys = rows.map((r, i) => (KEY_RE.test(String(doc.keys[i] || "")) ? String(doc.keys[i]) : ""));
       const ia = doc.interact && typeof doc.interact === "object" ? doc.interact : {};
-      if (out.keys && (ia.comments === true || ia.votes === true)) out.interact = { comments: ia.comments === true, votes: ia.votes === true, approve: ia.approve === true };
+      // row keys only travel (and show) with votes or comments on (security review v80: no item ids on a read-only page)
+      if (Array.isArray(doc.keys) && (ia.comments === true || ia.votes === true)) { out.keys = rows.map((r, i) => (KEY_RE.test(String(doc.keys[i] || "")) ? String(doc.keys[i]) : "")); out.interact = { comments: ia.comments === true, votes: ia.votes === true, approve: ia.approve === true }; }
       return out;
     }
     const fields = (Array.isArray(doc.fields) ? doc.fields : []).slice(0, 30).filter(f => f && R.FIELD_TYPES.includes(f.type)).map(f => ({ label: str(f.label, 200) || "Field", type: f.type, required: f.required === true, options: f.type === "select" ? (Array.isArray(f.options) ? f.options : []).slice(0, 50).map(o => str(o, 200)) : undefined, role: f.role === "title" || f.role === "notes" ? f.role : undefined }));
@@ -134,7 +142,9 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
 
   async function remove(ns, it) {
     await editIndex(ix => { delete ix[sha256(it.slug)]; });
+    let talkBytes = 0; try { talkBytes = (await fsp.stat(talkFile(ns, it.id))).size; } catch (e) { /* none */ }
     await fsp.rm(file(ns, it.id), { force: true }); await fsp.rm(subsFile(ns, it.id), { force: true }); await fsp.rm(talkFile(ns, it.id), { force: true });
+    if (quota && talkBytes) await quota.freed(ns, talkBytes);
   }
 
   /* ---------- authenticated routes ---------- */
@@ -151,7 +161,7 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
     if (off) throw new HttpError(404, "publishing is turned off on this server");
     if (seg.length === 1 && M === "GET") {
       const items = await list(ns); const out = [];
-      for (const it of items) { if (it.expiresAt && it.expiresAt <= now()) { await remove(ns, it); continue; } const v = view(it, base); if (it.kind === "form") v.pending = ((await readJsonFile(subsFile(ns, it.id), [])) || []).length; if (talkOn(it)) { const tk = await loadTalk(ns, it.id); v.comments = tk.c.length; v.held = tk.c.filter(x => x.st === "held").length; } out.push(v); }
+      for (const it of items) { if (it.expiresAt && it.expiresAt <= now()) { await remove(ns, it); continue; } const v = view(it, base); if (it.kind === "form") v.pending = ((await readJsonFile(subsFile(ns, it.id), [])) || []).length; if (talkOn(it)) { const tk = await loadTalk(ns, it.id); v.comments = tk.c.length; v.held = tk.c.filter(x => x.st === "held").length; if (v.held >= MAX_HELD) v.heldFull = true; } out.push(v); }
       return send(res, 200, { items: out }, { "Cache-Control": "no-store" });
     }
     if (seg.length === 1 && M === "POST") {
@@ -198,7 +208,7 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
     }
     if (seg.length === 3 && seg[2] === "talk") {
       const it = await getItem(ns, id); if (it.kind !== "view") throw new HttpError(404, "not a view");
-      if (M === "GET") { const tk = await loadTalk(ns, it.id); const votes = {}; for (const [k, v] of Object.entries(tk.v)) votes[k] = v.length; return send(res, 200, { comments: tk.c, votes }, { "Cache-Control": "no-store" }); }
+      if (M === "GET") { const tk = await loadTalk(ns, it.id); const votes = {}; for (const [k, v] of Object.entries(tk.v)) votes[k] = v.length; const held = tk.c.filter(x => x.st === "held").length; return send(res, 200, { comments: tk.c, votes, held, heldMax: MAX_HELD, heldFull: held >= MAX_HELD }, { "Cache-Control": "no-store" }); }
       if (M === "POST") {
         const b = await readJson(req, 64 * 1024); const op = b.op; const ids = new Set((Array.isArray(b.ids) ? b.ids : []).slice(0, 1000).map(String));
         if (!["hide", "show", "delete"].includes(op)) throw new HttpError(400, "op must be hide, show or delete");
@@ -209,7 +219,17 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
     throw new HttpError(404, "not found");
   }
   async function loadTalk(ns, id) { const t = await readJsonFile(talkFile(ns, id), null); return { c: t && Array.isArray(t.c) ? t.c : [], v: t && t.v && typeof t.v === "object" && !Array.isArray(t.v) ? t.v : {} }; }
-  async function editTalk(ns, id, fn) { return store.withLock("talk:" + id, async () => { const tk = await loadTalk(ns, id); const r = fn(tk); await atomicWrite(talkFile(ns, id), JSON.stringify(tk)); return r; }); }
+  /** Change a view's talk file under its lock; the file counts against the namespace's storage budget (src/quota.js: 507 past it). */
+  async function editTalk(ns, id, fn) {
+    return store.withLock("talk:" + id, async () => {
+      let old = 0; try { old = (await fsp.stat(talkFile(ns, id))).size; } catch (e) { /* new */ }
+      const tk = await loadTalk(ns, id); const r = fn(tk); const json = JSON.stringify(tk); const size = Buffer.byteLength(json);
+      const grow = quota && size > old ? await quota.reserve(ns, size - old) : null;
+      try { await atomicWrite(talkFile(ns, id), json); } catch (e) { if (grow) await grow.release(); throw e; }
+      if (grow) await grow.commit(size - old); else if (quota && size < old) await quota.freed(ns, old - size);
+      return r;
+    });
+  }
 
   /* ---------- public pages ---------- */
   function headers(nonce, form) {
@@ -220,22 +240,22 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
     };
   }
   const shell = (title, inner, nonce) => R.page({ title, bodyHTML: inner, nonce, footer: "Published with Trellis" });
-  function htmlOf(it, nonce, slugv, notice, talk) {
+  function htmlOf(it, nonce, slugv, notice, talk, ip = "") {
     const upd = "Updated " + new Date(it.updatedAt).toISOString().slice(0, 10);
     let body;
     if (it.kind === "page") body = (it.doc.board ? R.board(it.doc.board, it.title) : "") + R.render(it.doc.md, { images: it.doc.images });
-    else if (it.kind === "view") body = (it.doc.note ? `<p class="muted">${R.esc(it.doc.note)}</p>` : "") + (notice ? `<p class="notice" role="status">${R.esc(notice)}</p>` : "") + viewHTML(it, slugv, talk || { c: [], v: {} });
+    else if (it.kind === "view") body = (it.doc.note ? `<p class="muted">${R.esc(it.doc.note)}</p>` : "") + (notice ? `<p class="notice" role="status">${R.esc(notice)}</p>` : "") + viewHTML(it, slugv, talk || { c: [], v: {} }, ip);
     else body = (notice ? `<p class="notice" role="status">${R.esc(notice)}</p>` : "") + (it.doc.desc ? R.render(it.doc.desc) : "") + R.form({ fields: it.doc.fields, submit: it.doc.submit || "Send", action: "/p/" + slugv, token: formToken(slugv) });
     const out = R.page({ title: it.title, bodyHTML: body, nonce, updated: it.kind === "form" ? "" : upd });
     return it.kind === "view" && nonce ? out.replace("</head>", `<style nonce="${R.esc(nonce)}">${VIEW_CSS}</style></head>`) : out;
   }
   /* ---------- views: list, table and kanban layouts; visitor votes and comments ---------- */
   function talkOn(it) { return !!(it && it.kind === "view" && it.doc && it.doc.interact && (it.doc.interact.comments || it.doc.interact.votes)); }
-  function viewHTML(it, slugv, talk) {
+  function viewHTML(it, slugv, talk, ip) {
     const d = it.doc; const cols = d.columns || []; const rows = d.rows || []; const keys = d.keys || []; const ia = talkOn(it) ? d.interact : null;
     const lay = d.layout || "table"; const e = R.esc; const cell = (r, k) => (Array.isArray(r) && r[k] != null ? String(r[k]) : "");
     if (!cols.length) return '<p class="muted">Nothing to show.</p>';
-    const tok = ia ? formToken(slugv) : "";
+    const tok = ia ? talkToken(slugv, ip) : "";
     const extra = (r, i) => {
       if (!ia || !keys[i]) return ""; const k = keys[i]; const title = cell(r, 0) || "item";
       const n = (Array.isArray(talk.v[k]) ? talk.v[k] : []).length; const cs = talk.c.filter(c => c.k === k && c.st === "shown");
@@ -244,7 +264,7 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
       return `<div class="ia">${vote}${com}</div>`;
     };
     const meta = (r, skip) => cols.map((c, k) => (k === 0 || k === skip || !cell(r, k) ? "" : `<span><span class="muted">${e(c)}:</span> ${e(cell(r, k))}</span>`)).join("");
-    const rid = i => (keys[i] ? ` id="r-${e(keys[i])}"` : "");
+    const rid = i => (ia && keys[i] ? ` id="r-${e(keys[i])}"` : "");
     const card = (r, i, skip) => `<li class="it"${rid(i)}><b class="it-t">${e(cell(r, 0))}</b><div class="it-m">${meta(r, skip)}</div>${extra(r, i)}</li>`;
     const count = `<p class="muted">${rows.length} ${rows.length === 1 ? "row" : "rows"}</p>`;
     if (lay === "list") return `<ul class="vl">${rows.map((r, i) => card(r, i, -1)).join("")}</ul>${count}`;
@@ -269,16 +289,19 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
     if (big) return answer(413, "Too long", "That is too long.");
     const q = new URLSearchParams(raw); const a = q.get("a"); const k = String(q.get("k") || ""); const ia = it.doc.interact;
     const back = () => { res.writeHead(303, { Location: `/p/${slugv}#r-${k}`, "Cache-Control": "no-store", "Content-Length": "0" }); res.end(); return true; };
-    const again = async (status, msg) => { const body = Buffer.from(htmlOf(it, nonce, slugv, msg, await loadTalk(ent.ns, it.id))); res.writeHead(status, Object.assign(headers(nonce, true), { "Content-Length": String(body.length) })); res.end(body); return true; };
+    const again = async (status, msg) => { const body = Buffer.from(htmlOf(it, nonce, slugv, msg, await loadTalk(ent.ns, it.id), ip)); res.writeHead(status, Object.assign(headers(nonce, true), { "Content-Length": String(body.length) })); res.end(body); return true; };
     if (!KEY_RE.test(k) || !(it.doc.keys || []).includes(k)) return answer(400, "Not found", "That item is not on this page.");
     if (q.get("website")) return back(); // honeypot: pretend it worked, keep nothing
-    const why = tokenOk(q.get("t"), slugv);
+    const why = tokenOk(q.get("t"), slugv, ip);
+    const full507 = (e, what) => { if (e && e.status === 507) return answer(507, "Full", `This page can't take more ${what} right now.`); throw e; };
     if (a === "vote") {
       if (!ia.votes) return answer(403, "Not open", "Votes are turned off on this page.");
       if (why && why !== "fast") return again(400, "This page was open too long. Vote again.");
-      if (votesPerIp.exceeded(ip + "|" + it.id)) return answer(429, "Too many votes", "Too many votes from here. Try again later.", { "Retry-After": "600" });
+      if (votesPerIp.exceeded(ip + "|" + it.id) || votesPerView.exceeded(it.id)) return answer(429, "Too many votes", "Too many votes from here. Try again later.", { "Retry-After": "600" });
       const voter = mac("vote|" + it.id + "|" + ip);
-      await editTalk(ent.ns, it.id, tk => { const l = Array.isArray(tk.v[k]) ? tk.v[k] : []; const i = l.indexOf(voter); if (i >= 0) l.splice(i, 1); else if (l.length < 10000) l.push(voter); if (l.length) tk.v[k] = l; else delete tk.v[k]; });
+      // at most MAX_VOTES voter marks per view in all (taking a vote back always works)
+      let full; try { full = await editTalk(ent.ns, it.id, tk => { const l = Array.isArray(tk.v[k]) ? tk.v[k] : []; const i = l.indexOf(voter); if (i >= 0) l.splice(i, 1); else { if (Object.values(tk.v).reduce((n, x) => n + (Array.isArray(x) ? x.length : 0), 0) >= MAX_VOTES) return true; l.push(voter); } if (l.length) tk.v[k] = l; else delete tk.v[k]; return false; }); } catch (e) { return full507(e, "votes"); }
+      if (full) return answer(507, "Full", "This page can't take more votes.");
       return back();
     }
     if (a !== "comment") return answer(400, "Not accepted", "Send it from the page.");
@@ -287,7 +310,14 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
     const text = str(q.get("c"), 1000).replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim(); const name = str(q.get("n"), 60).replace(/\s+/g, " ").trim();
     if (!text) return again(400, "Write a comment first.");
     if (talkPerIp.exceeded(ip + "|" + it.id) || talkPerView.exceeded(it.id)) return answer(429, "Too many comments", "Too many comments were sent from here. Try again later.", { "Retry-After": "600" });
-    const full = await editTalk(ent.ns, it.id, tk => { if (tk.c.length >= MAX_TALK || tk.c.filter(x => x.k === k).length >= MAX_TALK_ROW) return true; tk.c.push({ id: crypto.randomBytes(9).toString("base64url"), k, at: now(), name, text, st: ia.approve ? "held" : "shown" }); return false; });
+    // comments waiting for approval have their own cap (MAX_HELD per view) and don't count toward the shown / hidden ones, so
+    // spam held for approval can't block the approved discussion; the owner's list shows heldFull (security review v80)
+    let full; try { full = await editTalk(ent.ns, it.id, tk => {
+      if (ia.approve) { if (tk.c.filter(x => x.st === "held").length >= MAX_HELD) return "held"; }
+      else { const kept = tk.c.filter(x => x.st !== "held"); if (kept.length >= MAX_TALK || kept.filter(x => x.k === k).length >= MAX_TALK_ROW) return "full"; }
+      tk.c.push({ id: crypto.randomBytes(9).toString("base64url"), k, at: now(), name, text, st: ia.approve ? "held" : "shown" }); return "";
+    }); } catch (e) { return full507(e, "comments"); }
+    if (full === "held") return answer(507, "Waiting for the owner", "Many comments are already waiting for the owner's approval. Please try again later.");
     if (full) return answer(507, "Full", "This page can't take more comments right now.");
     return back();
   }
@@ -307,7 +337,7 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
     if (!it || it.slug !== slugv) { authFailed(); return answer(404, "Not found", "There is nothing here."); }
     if (it.expiresAt && it.expiresAt <= now()) { await remove(ent.ns, it); return answer(410, "Link expired", "This link has expired."); }
     if (req.method === "GET" || req.method === "HEAD") {
-      const body = Buffer.from(htmlOf(it, nonce, slugv, "", talkOn(it) ? await loadTalk(ent.ns, it.id) : null));
+      const body = Buffer.from(htmlOf(it, nonce, slugv, "", talkOn(it) ? await loadTalk(ent.ns, it.id) : null, ip));
       // count the view before answering, so the owner's list never trails a view that has already been served
       await store.withLock("publish:" + ent.ns, async () => { const cur = await readJsonFile(file(ent.ns, it.id), null); if (cur && cur.slug === slugv) { cur.views = (cur.views || 0) + 1; await atomicWrite(file(ent.ns, it.id), JSON.stringify(cur)); } }).catch(() => {});
       res.writeHead(200, Object.assign(headers(nonce, it.kind === "form" || talkOn(it)), { "Content-Length": String(body.length) })); res.end(req.method === "HEAD" ? undefined : body);

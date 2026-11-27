@@ -30,7 +30,7 @@ const { createQuota } = require("./quota"); // wave 11 (SRV-01): one storage bud
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
-const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, requestGuard, safeJsonParse } = require("./security");
+const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, requestGuard, safeJsonParse, forwardedIp, ipKey } = require("./security");
 const { createSpaces } = require("./spaces");
 const { createSignal } = require("./signal"); // direct sync's signalling relay (/v1/signal, step P6): off unless TRELLIS_SYNC_SIGNAL[_ONLY]=1
 const { createLive } = require("./live"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
@@ -72,7 +72,7 @@ function createApp(config, opts = {}) {
   auditSecrets(store, audit); // every token / secret address created or revoked lands in DATA_DIR/_audit.log
   const service = createService(store, config, clock);
   const quota = createQuota({ store, config });
-  const publish = createPublish({ store, service, config, clock });
+  const publish = createPublish({ store, service, config, clock, quota }); // visitor talk files count against the storage budget
   /** A published item's ref ("page:<id>", "board:<id>", "view:project:<id>", "form:<id>") → the record it copies. */
   const refRecord = ref => { const m = /^(?:(page|board):([A-Za-z0-9_-]{1,80})|view:project:([A-Za-z0-9_-]{1,80})|form:([A-Za-z0-9_-]{1,80}))$/.exec(String(ref || "")); return !m ? null : m[2] ? { coll: "pages", id: m[2] } : { coll: "projects", id: m[3] || m[4] }; };
   const w10d = createW10Data({ service, store, config, clock, logger, quota }); // wraps the service's write paths to send "changed" nudges
@@ -108,10 +108,9 @@ function createApp(config, opts = {}) {
   const tokenKey = auth => auth.kind === "full" ? "ns:" + auth.ns : `${auth.kind}:${auth.id || auth.ns}`;
   const tooMany = (res, msg) => send(res, 429, { error: msg || "too many requests" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
 
-  const clientIp = req => {
-    if (config.trustProxy) { const f = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim(); if (f) return f; }
-    return req.socket.remoteAddress || "unknown";
-  };
+  // behind trusted proxies: the entry the outermost trusted proxy appended (rightmost untrusted hop), never the leftmost, which
+  // the client writes itself (security review v80); rate limits count IPv6 clients by their /64 (ipKey)
+  const clientIp = req => forwardedIp(req.headers["x-forwarded-for"], req.socket.remoteAddress || "unknown", config.trustProxy ? config.trustProxyHops || 1 : 0);
   const publicBase = req => {
     if (config.publicUrl) return config.publicUrl;
     const proto = config.trustProxy && req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0] : req.socket.encrypted ? "https" : "http";
@@ -669,7 +668,7 @@ function createApp(config, opts = {}) {
   async function route(req, res) {
     const url = new URL(req.url, "http://local");
     const p = url.pathname;
-    const ip = clientIp(req);
+    const ip = ipKey(clientIp(req)); // the rate-limit key (IPv6: its /64); the audit trail keeps the address itself
     const cors = corsHeaders(req);
     for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
     applyBaseHeaders(req, res, config); // nosniff, no-referrer, no framing, API CSP, HSTS over TLS (src/security.js)

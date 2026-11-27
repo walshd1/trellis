@@ -91,7 +91,9 @@ function loadConfig(env = process.env) {
     // per-namespace storage budget over all attachments, capture audio and blobs (src/quota.js); unset = 2 GB (or the older
     // TRELLIS_SYNC_BLOB_QUOTA_BYTES when only that is set)
     storageQuotaBytes: env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES ? int(env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES, undefined) : undefined, // force Strict-Transport-Security (it is sent anyway on TLS / a trusted https proxy)
-    trustProxy: bool(env.TRELLIS_SYNC_TRUST_PROXY),
+    // "1" / "true" / "yes": one proxy in front (its X-Forwarded-For entry, the rightmost, is the client); a number N: N proxies in a row
+    trustProxyHops: bool(env.TRELLIS_SYNC_TRUST_PROXY) ? 1 : Math.min(int(env.TRELLIS_SYNC_TRUST_PROXY, 0), 10),
+    trustProxy: bool(env.TRELLIS_SYNC_TRUST_PROXY) || int(env.TRELLIS_SYNC_TRUST_PROXY, 0) > 0,
     brokerPsk: (env.TRELLIS_SYNC_BROKER_PSK || "").trim(),
     brokerRequireSig: bool(env.TRELLIS_SYNC_BROKER_REQUIRE_SIG),
     logLevel: env.TRELLIS_SYNC_LOG_LEVEL || "info",
@@ -114,6 +116,7 @@ function loadConfig(env = process.env) {
     talkPostMax: int(env.TRELLIS_SYNC_TALK_POST_MAX, 5), // visitor comments on a published view per IP per view per 10 minutes
     talkViewMax: int(env.TRELLIS_SYNC_TALK_VIEW_MAX, 60), // visitor comments per published view per hour
     voteMax: int(env.TRELLIS_SYNC_VOTE_MAX, 30), // visitor votes on a published view per IP per view per 10 minutes
+    voteViewMax: int(env.TRELLIS_SYNC_VOTE_VIEW_MAX, 300), // visitor votes per published view per hour, from every address (security review v80)
     unsplashKey: (env.TRELLIS_SYNC_UNSPLASH_KEY || "").trim(), // operator's Unsplash access key for /v1/unsplash (src/unsplash.js)
     // document conversion with LibreOffice (src/convert.js, POST /v1/convert): off unless this names a soffice binary (an
     // absolute path) or is "auto" (the admin opts in to finding soffice on PATH and in the usual install places)

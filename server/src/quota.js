@@ -1,7 +1,8 @@
 "use strict";
 /**
  * Per-namespace storage budget over everything under DATA_DIR/<ns>/attachments/ (attachment files, capture audio and the
- * large-attachment blobs) — wave 11, red team SRV-01. Node built-ins only.
+ * large-attachment blobs) — wave 11, red team SRV-01 — and the visitors' votes and comments of published views
+ * (published/<id>.talk.json, security review v80). Node built-ins only.
  *
  * The budget is TRELLIS_SYNC_STORAGE_QUOTA_BYTES (default 2 GB; TRELLIS_SYNC_BLOB_QUOTA_BYTES, the older blob-only setting,
  * is used when only it is set). Every upload reserves its bytes first, under the namespace's quota lock, against a running
@@ -33,10 +34,17 @@ function createQuota({ store, config, env = process.env }) {
     }
     return sum;
   }
+  /** Visitors' votes and comments on published views (DATA_DIR/<ns>/published/<id>.talk.json, src/publish.js) count too. */
+  async function talkUsage(ns) {
+    const dir = path.join(path.resolve(store.nsDir(ns)), "published"); let sum = 0, list = [];
+    try { list = await fsp.readdir(dir); } catch (e) { if (e.code === "ENOENT") return 0; throw e; }
+    for (const n of list) if (/\.talk\.json$/.test(n)) { try { sum += (await fsp.stat(path.join(dir, n))).size; } catch (e) { /* gone */ } }
+    return sum;
+  }
   const lock = (ns, fn) => store.withLock("quota:" + ns, fn);
   async function entry(ns) {
     let e = totals.get(ns);
-    if (!e) { e = { used: await diskUsage(path.resolve(store.attachmentsDir(ns))), reserved: 0 }; totals.set(ns, e); }
+    if (!e) { e = { used: await diskUsage(path.resolve(store.attachmentsDir(ns))) + await talkUsage(ns), reserved: 0 }; totals.set(ns, e); }
     return e;
   }
   const full = (e, extra) => new HttpError(507, "this library's storage space on the server is full", { quotaBytes: budget(), usedBytes: e.used, requestedBytes: extra });

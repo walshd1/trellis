@@ -100,6 +100,26 @@ function createLimiter(windowMs, max, clock = Date.now) {
   };
 }
 
+/* ---------- client addresses (security review v80) ---------- */
+/** The client's address: the socket peer, or behind `hops` trusted proxies the X-Forwarded-For entry the outermost trusted
+    proxy appended (the hops-th from the right; a client can prepend anything, so the leftmost entry is never used). */
+function forwardedIp(xff, peer, hops) {
+  if (!hops) return peer;
+  const list = String(xff || "").split(",").map(x => x.trim()).filter(Boolean);
+  return list.length ? list[Math.max(0, list.length - hops)] : peer;
+}
+/** The key rate limits count an address under: IPv4 as it is, IPv6 by its /64 (one subscriber's whole prefix; a host can rotate
+    through 2^64 addresses), IPv4-mapped IPv6 as the IPv4 address. Ports and brackets dropped. */
+function ipKey(ip) {
+  let s = String(ip || "unknown").trim().replace(/^\[([^\]]+)\](?::\d+)?$/, "$1").replace(/%.*$/, "");
+  if (/^\d{1,3}(\.\d{1,3}){3}:\d+$/.test(s)) s = s.replace(/:\d+$/, "");
+  const m = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(s); if (m) return m[1];
+  if (!s.includes(":") || !/^[0-9a-f:.]+$/i.test(s)) return s;
+  const [head, tail = null] = s.toLowerCase().split("::"); const h = head ? head.split(":") : []; const t = tail ? tail.split(":") : [];
+  const full = tail === null ? h : h.concat(Array(Math.max(0, 8 - h.length - t.length)).fill("0"), t);
+  return full.slice(0, 4).map(x => (x.includes(".") ? x : String(parseInt(x || "0", 16).toString(16)))).join(":") + "::/64";
+}
+
 /* ---------- audit trail ---------- */
 const requestContext = new AsyncLocalStorage(); // {ip, ua, guard?} of the request being handled (set in app.js)
 /** Shared spaces (src/spaces.js): a member token's request carries guard(ns) in its context, which throws 403 once the
@@ -159,4 +179,4 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(x, y) && String(a).length === String(b).length;
 }
 
-module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, webAppCsp, newNonce, injectNonce, createLimiter, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS };
+module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS };

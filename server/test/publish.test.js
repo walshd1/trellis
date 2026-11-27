@@ -289,3 +289,81 @@ describe("PUB-S08 published views: list / kanban layouts, visitor votes and comm
     await h.api("DELETE", "/v1/publish/" + v.id); assert.ok(!fs.existsSync(f));
   });
 });
+
+describe("PUB-S09 security review v80: vote stuffing, address keys, storage, held comments, item ids", () => {
+  let h, v;
+  const fs = require("node:fs"); const path = require("node:path");
+  const find = (d, name) => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) { const r = find(p, name); if (r) return r; } else if (n.name === name) return p; } return null; };
+  const doc = ia => ({ columns: ["Task", "State"], rows: [["Ship it", "Next"], ["Write docs", "Done"]], keys: ["k1", "k2"], layout: "list", interact: ia });
+  const from = ip => ({ "X-Forwarded-For": ip });
+  const page = async ip => (await get(h, v.path, { headers: from(ip) })).text;
+  const send = (form, ip) => get(h, v.path, { method: "POST", redirect: "manual", headers: Object.assign({ "Content-Type": "application/x-www-form-urlencoded" }, from(ip)), body: new URLSearchParams(form).toString() });
+  const votes = async () => (await h.api("GET", `/v1/publish/${v.id}/talk`)).json.votes;
+  const talkFile = () => find(h.dataDir, v.id + ".talk.json");
+  before(async () => {
+    h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_PUBLISH_MIN_FILL_MS: "0", TRELLIS_SYNC_TRUST_PROXY: "1", TRELLIS_SYNC_VOTE_VIEW_MAX: "8" });
+    v = (await pub(h, { kind: "view", ref: "view:project:p9", title: "Ideas", doc: doc({ votes: true, comments: true }) })).json;
+  });
+  after(async () => { await h.close(); });
+  test("the address is the rightmost X-Forwarded-For hop: a spoofed leftmost entry is the same voter", async () => {
+    const t = tokenOf(await page("1.1.1.1, 198.51.100.7"));
+    assert.equal((await send({ a: "vote", k: "k1", t }, "1.1.1.1, 198.51.100.7")).status, 303);
+    assert.equal((await send({ a: "vote", k: "k1", t }, "2.2.2.2, 198.51.100.7")).status, 303);
+    assert.equal((await votes()).k1, undefined, "the second vote took the first back (one voter)");
+  });
+  test("IPv6 addresses of one /64 are one voter", async () => {
+    const t = tokenOf(await page("2001:db8:1:2::1"));
+    await send({ a: "vote", k: "k2", t }, "2001:db8:1:2::1"); await send({ a: "vote", k: "k2", t }, "2001:db8:1:2:ffff::9");
+    assert.equal((await votes()).k2, undefined);
+  });
+  test("a vote or comment token is bound to the address that fetched the page", async () => {
+    const t = tokenOf(await page("203.0.113.1"));
+    assert.equal((await send({ a: "vote", k: "k1", t }, "203.0.113.2")).status, 400, "replayed from another address");
+    assert.equal((await send({ a: "comment", k: "k1", c: "hi", t }, "203.0.113.2")).status, 400);
+    assert.equal((await send({ a: "vote", k: "k1", t }, "203.0.113.1")).status, 303);
+  });
+  test("votes per view are limited from every address together", async () => {
+    const codes = [];
+    for (let i = 10; i < 20; i++) { const ip = "192.0.2." + i; const t = tokenOf(await page(ip)); codes.push((await send({ a: "vote", k: "k2", t }, ip)).status); }
+    assert.ok(codes.includes(429), "the per-view limit answers 429: " + codes);
+  });
+  test("a view holds at most 5000 votes in all; taking a vote back still works", async () => {
+    const f = talkFile(); const tk = JSON.parse(fs.readFileSync(f, "utf8")); tk.v = { k1: Array.from({ length: 5000 }, (_, i) => "x" + i) }; fs.writeFileSync(f, JSON.stringify(tk));
+    const h2 = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_PUBLISH_MIN_FILL_MS: "0", TRELLIS_SYNC_TRUST_PROXY: "1" });
+    try {
+      const v2 = (await pub(h2, { kind: "view", ref: "view:project:p8", title: "Full", doc: doc({ votes: true }) })).json;
+      const t0 = tokenOf((await get(h2, v2.path, { headers: from("10.0.0.1") })).text);
+      await get(h2, v2.path, { method: "POST", redirect: "manual", headers: Object.assign({ "Content-Type": "application/x-www-form-urlencoded" }, from("10.0.0.1")), body: new URLSearchParams({ a: "vote", k: "k1", t: t0 }).toString() });
+      const f2 = find(h2.dataDir, v2.id + ".talk.json"); const tk2 = JSON.parse(fs.readFileSync(f2, "utf8")); tk2.v.k2 = Array.from({ length: 4999 }, (_, i) => "y" + i); fs.writeFileSync(f2, JSON.stringify(tk2));
+      const post2 = (ip, k) => get(h2, v2.path, { method: "GET", headers: from(ip) }).then(r => get(h2, v2.path, { method: "POST", redirect: "manual", headers: Object.assign({ "Content-Type": "application/x-www-form-urlencoded" }, from(ip)), body: new URLSearchParams({ a: "vote", k, t: tokenOf(r.text) }).toString() }));
+      assert.equal((await post2("10.0.0.2", "k1")).status, 507, "full: a new vote is refused");
+      assert.equal((await post2("10.0.0.1", "k1")).status, 303, "taking one's vote back works");
+      assert.equal((await post2("10.0.0.2", "k1")).status, 303, "then there is room again");
+    } finally { await h2.close(); }
+  });
+  test("held comments have their own cap and don't block approved discussion; the owner sees heldFull", async () => {
+    const f = talkFile(); const tk = JSON.parse(fs.readFileSync(f, "utf8"));
+    tk.v = {}; tk.c = Array.from({ length: 200 }, (_, i) => ({ id: "h" + i, k: "k1", at: 1, name: "", text: "spam " + i, st: "held" })); fs.writeFileSync(f, JSON.stringify(tk));
+    const ip = "198.51.100.50"; let t = tokenOf(await page(ip));
+    assert.equal((await send({ a: "comment", k: "k1", c: "A real comment", t }, ip)).status, 303, "with approve off, 200 held comments (over 100 on the item) don't block a new one");
+    await h.api("PUT", "/v1/publish/" + v.id, { body: { doc: doc({ votes: true, comments: true, approve: true }) } });
+    t = tokenOf(await page(ip)); const r = await send({ a: "comment", k: "k2", c: "One more", t }, ip);
+    assert.equal(r.status, 507); assert.match(r.text, /waiting for the owner/);
+    const tg = (await h.api("GET", `/v1/publish/${v.id}/talk`)).json; assert.equal(tg.heldFull, true); assert.equal(tg.held, 200);
+    assert.equal((await h.api("GET", "/v1/publish")).json.items.find(x => x.id === v.id).heldFull, true);
+  });
+  test("a read-only view carries no item keys: no keys stored, no r-<id> anchors", async () => {
+    const ro = (await pub(h, { kind: "view", ref: "view:project:p7", title: "Read only", doc: doc(undefined) })).json;
+    const g = await get(h, ro.path); assert.doesNotMatch(g.text, /id="r-|k1/);
+    assert.doesNotMatch(fs.readFileSync(find(h.dataDir, ro.id + ".json"), "utf8"), /"keys"/);
+  });
+  test("talk files count against the namespace's storage budget", async () => {
+    const h3 = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_PUBLISH_MIN_FILL_MS: "0", TRELLIS_SYNC_STORAGE_QUOTA_BYTES: "600", TRELLIS_SYNC_TALK_POST_MAX: "100", TRELLIS_SYNC_TALK_VIEW_MAX: "100" });
+    try {
+      const v3 = (await pub(h3, { kind: "view", ref: "view:project:p6", title: "Quota", doc: doc({ comments: true }) })).json;
+      const codes = [];
+      for (let i = 0; i < 8; i++) { const t = tokenOf((await get(h3, v3.path)).text); codes.push((await get(h3, v3.path, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ a: "comment", k: "k1", c: "x".repeat(150), t }).toString() })).status); }
+      assert.ok(codes.includes(303) && codes[codes.length - 1] === 507, "comments stop at the budget with 507: " + codes);
+    } finally { await h3.close(); }
+  });
+});
