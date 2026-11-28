@@ -306,6 +306,7 @@ const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:w6d-1\r\nDTST
       const once = IOX.obsidian([{ path: "Garden.md", name: "Garden.md", text: text.v }], { vault: "MyVault", now: new Date() });
       IOXUI.applyPlan(once, { update: true, src: "Obsidian" });
       const before = all().filter(t => t.ext && t.ext.system === "obsidian").map(t => t.title);
+      await Lazy.load("obsidian"); // js/integrations/obsidian-vault.js: the vault watch is a Lazy group
       Object.assign(W5BUI.obs, { handle: dir, perm: "granted", sigs: null }); await W5BUI.obsScan(true);
       const after = all().filter(t => !t.deletedAt && t.ext && t.ext.system === "obsidian").map(t => ({ title: t.title, tags: t.tags }));
       return { before, after };

@@ -8424,5 +8424,7 @@
   "lzf.wb": "화이트보드",
   "lzf.wbH": "페이지에 그리기: 도형, 스티커 메모, 연결선, 마인드맵, 발표용 프레임. 꺼져 있어도 보드는 계속 동기화됩니다.",
   "lzf.conn": "Jira 및 Omni 앱",
-  "lzf.connH": "Jira와 동기화하고 OpenProject, OmniFocus, OmniPlan 파일을 가져오거나 내보냅니다."
+  "lzf.connH": "Jira와 동기화하고 OpenProject, OmniFocus, OmniPlan 파일을 가져오거나 내보냅니다.",
+  "lzf.obs": "Obsidian 보관소",
+  "lzf.obsH": "Obsidian 보관소 폴더를 지켜보고 완료 상태를 노트에 다시 씁니다."
 }

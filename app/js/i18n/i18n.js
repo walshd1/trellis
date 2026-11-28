@@ -8443,7 +8443,9 @@ const I18n = (() => {
     "lzf.wb": "Whiteboards",
     "lzf.wbH": "Draw on pages: shapes, sticky notes, connectors, mind maps and frames to present. Your boards still sync while this is off.",
     "lzf.conn": "Jira and Omni apps",
-    "lzf.connH": "Sync with Jira, and import or export OpenProject, OmniFocus and OmniPlan files."
+    "lzf.connH": "Sync with Jira, and import or export OpenProject, OmniFocus and OmniPlan files.",
+    "lzf.obs": "Obsidian vault",
+    "lzf.obsH": "Watch an Obsidian vault folder and write completions back to its notes."
   };
   const LOCALES = { en: EN };
   let lang = "en";

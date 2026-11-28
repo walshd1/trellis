@@ -1223,6 +1223,11 @@
    "to": "js/integrations/obsidian-vault.js",
    "note": "From js/wave5-big.js (step 3), at its slot in section order."
   },
+  "js/integrations/obsidian-watch.js": {
+   "area": "integrations",
+   "to": "js/integrations/obsidian-watch.js",
+   "note": "Was js/integrations/obsidian-vault.js: the \"obsidian\" Lazy group; obsidian-vault.js keeps its start-up stubs."
+  },
   "js/tasks/rich-notes.js": {
    "area": "tasks",
    "to": "js/tasks/rich-notes.js",

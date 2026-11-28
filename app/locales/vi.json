@@ -8424,5 +8424,7 @@
   "lzf.wb": "Bảng trắng",
   "lzf.wbH": "Vẽ trên trang: hình, ghi chú dán, đường nối, sơ đồ tư duy và khung để trình chiếu. Bảng của bạn vẫn đồng bộ khi tính năng này tắt.",
   "lzf.conn": "Jira và ứng dụng Omni",
-  "lzf.connH": "Đồng bộ với Jira, và nhập hoặc xuất tệp OpenProject, OmniFocus và OmniPlan."
+  "lzf.connH": "Đồng bộ với Jira, và nhập hoặc xuất tệp OpenProject, OmniFocus và OmniPlan.",
+  "lzf.obs": "Kho Obsidian",
+  "lzf.obsH": "Theo dõi thư mục kho Obsidian và ghi việc đã hoàn thành trở lại ghi chú."
 }

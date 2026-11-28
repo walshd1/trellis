@@ -8424,5 +8424,7 @@
   "lzf.wb": "Whiteboards",
   "lzf.wbH": "Tegn på sider: figurer, sedler, forbindelser, mindmaps og rammer til præsentation. Dine tavler synkroniseres stadig, mens dette er slået fra.",
   "lzf.conn": "Jira og Omni-apps",
-  "lzf.connH": "Synkroniser med Jira, og importér eller eksportér OpenProject-, OmniFocus- og OmniPlan-filer."
+  "lzf.connH": "Synkroniser med Jira, og importér eller eksportér OpenProject-, OmniFocus- og OmniPlan-filer.",
+  "lzf.obs": "Obsidian-vault",
+  "lzf.obsH": "Overvåg en Obsidian-vault-mappe, og skriv fuldførelser tilbage i dens noter."
 }

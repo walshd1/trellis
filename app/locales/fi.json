@@ -8424,5 +8424,7 @@
   "lzf.wb": "Taulut",
   "lzf.wbH": "Piirrä sivuille: muotoja, muistilappuja, yhdysviivoja, miellekarttoja ja kehyksiä esitettäväksi. Taulusi synkronoituvat edelleen, kun tämä on pois päältä.",
   "lzf.conn": "Jira ja Omni-sovellukset",
-  "lzf.connH": "Synkronoi Jiran kanssa ja tuo tai vie OpenProject-, OmniFocus- ja OmniPlan-tiedostoja."
+  "lzf.connH": "Synkronoi Jiran kanssa ja tuo tai vie OpenProject-, OmniFocus- ja OmniPlan-tiedostoja.",
+  "lzf.obs": "Obsidian-holvi",
+  "lzf.obsH": "Seuraa Obsidian-holvin kansiota ja kirjoita valmistumiset takaisin sen muistiinpanoihin."
 }

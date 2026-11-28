@@ -8424,5 +8424,7 @@
   "lzf.wb": "ไวต์บอร์ด",
   "lzf.wbH": "วาดบนหน้า: รูปทรง โน้ตแปะ ตัวเชื่อม แผนผังความคิด และเฟรมสำหรับนำเสนอ บอร์ดของคุณยังซิงค์อยู่แม้ปิดตัวเลือกนี้",
   "lzf.conn": "Jira และแอป Omni",
-  "lzf.connH": "ซิงค์กับ Jira และนำเข้าหรือส่งออกไฟล์ OpenProject, OmniFocus และ OmniPlan"
+  "lzf.connH": "ซิงค์กับ Jira และนำเข้าหรือส่งออกไฟล์ OpenProject, OmniFocus และ OmniPlan",
+  "lzf.obs": "คลัง Obsidian",
+  "lzf.obsH": "เฝ้าดูโฟลเดอร์คลัง Obsidian และเขียนงานที่เสร็จกลับลงในโน้ต"
 }

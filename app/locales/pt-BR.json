@@ -8424,5 +8424,7 @@
   "lzf.wb": "Quadros brancos",
   "lzf.wbH": "Desenhe em páginas: formas, notas adesivas, conectores, mapas mentais e quadros para apresentar. Seus quadros continuam sincronizando enquanto isso está desativado.",
   "lzf.conn": "Jira e apps Omni",
-  "lzf.connH": "Sincronize com o Jira e importe ou exporte arquivos do OpenProject, OmniFocus e OmniPlan."
+  "lzf.connH": "Sincronize com o Jira e importe ou exporte arquivos do OpenProject, OmniFocus e OmniPlan.",
+  "lzf.obs": "Cofre do Obsidian",
+  "lzf.obsH": "Acompanhe uma pasta de cofre do Obsidian e grave as conclusões de volta nas notas."
 }

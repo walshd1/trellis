@@ -8424,5 +8424,7 @@
   "lzf.wb": "Whiteboards",
   "lzf.wbH": "Auf Seiten zeichnen: Formen, Haftnotizen, Verbinder, Mindmaps und Rahmen zum Präsentieren. Deine Whiteboards werden weiter synchronisiert, solange dies aus ist.",
   "lzf.conn": "Jira und Omni-Apps",
-  "lzf.connH": "Mit Jira synchronisieren und Dateien aus OpenProject, OmniFocus und OmniPlan importieren oder exportieren."
+  "lzf.connH": "Mit Jira synchronisieren und Dateien aus OpenProject, OmniFocus und OmniPlan importieren oder exportieren.",
+  "lzf.obs": "Obsidian-Vault",
+  "lzf.obsH": "Einen Obsidian-Vault-Ordner beobachten und Erledigtes in seine Notizen zurückschreiben."
 }

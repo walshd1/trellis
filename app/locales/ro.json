@@ -8424,5 +8424,7 @@
   "lzf.wb": "Table albe",
   "lzf.wbH": "Desenează pe pagini: forme, notițe adezive, conectori, hărți mentale și cadre de prezentat. Tablele tale se sincronizează în continuare cât timp aceasta este dezactivată.",
   "lzf.conn": "Jira și aplicațiile Omni",
-  "lzf.connH": "Sincronizează cu Jira și importă sau exportă fișiere OpenProject, OmniFocus și OmniPlan."
+  "lzf.connH": "Sincronizează cu Jira și importă sau exportă fișiere OpenProject, OmniFocus și OmniPlan.",
+  "lzf.obs": "Seif Obsidian",
+  "lzf.obsH": "Urmărește un dosar seif Obsidian și scrie finalizările înapoi în notițele lui."
 }

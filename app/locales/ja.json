@@ -8424,5 +8424,7 @@
   "lzf.wb": "ホワイトボード",
   "lzf.wbH": "ページに描画: 図形、付箋、コネクター、マインドマップ、発表用のフレーム。オフの間もボードは同期されます。",
   "lzf.conn": "Jira と Omni アプリ",
-  "lzf.connH": "Jira と同期し、OpenProject・OmniFocus・OmniPlan のファイルを読み込み・書き出しします。"
+  "lzf.connH": "Jira と同期し、OpenProject・OmniFocus・OmniPlan のファイルを読み込み・書き出しします。",
+  "lzf.obs": "Obsidian の保管庫",
+  "lzf.obsH": "Obsidian の保管庫フォルダーを監視し、完了をノートに書き戻します。"
 }

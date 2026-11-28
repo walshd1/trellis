@@ -8424,5 +8424,7 @@
   "lzf.wb": "Papan tulis",
   "lzf.wbH": "Gambar di halaman: bentuk, catatan tempel, konektor, peta pikiran, dan bingkai untuk presentasi. Papan Anda tetap tersinkron saat fitur ini mati.",
   "lzf.conn": "Jira dan aplikasi Omni",
-  "lzf.connH": "Sinkronkan dengan Jira, dan impor atau ekspor file OpenProject, OmniFocus, dan OmniPlan."
+  "lzf.connH": "Sinkronkan dengan Jira, dan impor atau ekspor file OpenProject, OmniFocus, dan OmniPlan.",
+  "lzf.obs": "Vault Obsidian",
+  "lzf.obsH": "Pantau folder vault Obsidian dan tulis tugas yang selesai kembali ke catatannya."
 }

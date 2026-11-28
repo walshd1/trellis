@@ -8424,5 +8424,7 @@
   "lzf.wb": "السبورات",
   "lzf.wbH": "ارسم على الصفحات: أشكال وملاحظات لاصقة وموصلات وخرائط ذهنية وإطارات للعرض. تبقى سبوراتك متزامنة أثناء إيقاف هذه الميزة.",
   "lzf.conn": "Jira وتطبيقات Omni",
-  "lzf.connH": "المزامنة مع Jira، واستيراد ملفات OpenProject وOmniFocus وOmniPlan أو تصديرها."
+  "lzf.connH": "المزامنة مع Jira، واستيراد ملفات OpenProject وOmniFocus وOmniPlan أو تصديرها.",
+  "lzf.obs": "مخزن Obsidian",
+  "lzf.obsH": "مراقبة مجلد مخزن Obsidian وكتابة إكمال المهام في ملاحظاته."
 }

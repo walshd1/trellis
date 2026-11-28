@@ -8424,5 +8424,7 @@
   "lzf.wb": "Táblák",
   "lzf.wbH": "Rajzolj az oldalakra: alakzatok, öntapadó jegyzetek, összekötők, gondolattérképek és bemutatható keretek. A tábláid kikapcsolt állapotban is szinkronizálódnak.",
   "lzf.conn": "Jira és Omni-alkalmazások",
-  "lzf.connH": "Szinkronizálás a Jirával, valamint OpenProject-, OmniFocus- és OmniPlan-fájlok importálása vagy exportálása."
+  "lzf.connH": "Szinkronizálás a Jirával, valamint OpenProject-, OmniFocus- és OmniPlan-fájlok importálása vagy exportálása.",
+  "lzf.obs": "Obsidian-széf",
+  "lzf.obsH": "Obsidian-széf mappájának figyelése, és a teljesítések visszaírása a jegyzeteibe."
 }

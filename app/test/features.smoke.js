@@ -20,6 +20,7 @@ const GROUPS = {
     "js/whiteboard/edgeless-present.js", "js/whiteboard/edgeless-export.js", "js/whiteboard/edgeless-templates.js", "js/whiteboard/edgeless-frame-pictures.js", "js/whiteboard/edgeless-note-order.js",
     "js/whiteboard/edgeless-embeds.js", "js/whiteboard/edgeless-quick-connect.js"], global: "TrellisEdgelessGeom", key: "featWhiteboard" },
   connectors: { files: ["js/integrations/jira-omni.js"], global: "Integrations", key: "featConnectors" },
+  obsidian: { files: ["js/integrations/obsidian-watch.js"], key: "featObsidian" },
 };
 const ALL = Object.values(GROUPS).flatMap(g => g.files);
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */
@@ -69,6 +70,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.loaded("whiteboard") && typeof Edgeless.mount === "function" && typeof TrellisEdgelessGeom === "object"), "default profile: the whiteboard loads when the browser is idle");
     ok(await ev(() => /Whiteboards/.test(document.querySelector("#side").textContent)), "the Whiteboards sidebar entry shows by default");
     ok(!(await ev(() => Lazy.loaded("connectors"))) && requested(p, GROUPS.connectors.files).length === 0, "Jira and Omni apps load only on first use");
+    ok(!(await ev(() => Lazy.loaded("obsidian"))) && requested(p, GROUPS.obsidian.files).length === 0, "the Obsidian vault watch does not load without a connected vault");
     ok(await ev(() => [...document.querySelectorAll("#side [data-route]")].some(a => a.dataset.route === "jira")), "the Jira sidebar entry shows by default");
     await ev(() => go("settings/integrations")); await wait(800);
     ok(await ev(() => Lazy.loaded("connectors") && typeof Integrations === "object" && /OpenProject/.test(document.querySelector("#viewBody").textContent)), "opening Settings loads them and shows their Integrations section");
@@ -94,7 +96,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => !!document.querySelector("#viewBody .vx-metrics"))) && !(await ev(() => !!document.querySelector('#side [data-route="summary"]'))), "Progress shows no metrics charts and the Summary entry is hidden");
     ok(requested(p, GROUPS.reports.files).length === 0, "reports.js is not requested");
     await ev(() => go("inbox"));
-  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false } });
+  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false } });
 
   await T("FT-03", async ({ p, ok, ev, wait }) => {
     await wait(800);
@@ -113,25 +115,34 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     const cases = await ev(() => {
       const keep = S.settings; const out = [];
       const at = (s, id) => { S.settings = s; try { return Lazy.on(id); } finally { S.settings = keep; } };
-      for (const [id, key] of [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"]]) out.push([id, at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)]);
+      for (const [id, key] of [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"], ["obsidian", "featObsidian"]]) out.push([id, at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)]);
       out.push(["zettelkasten", at({}, "zettelkasten"), at({ zk: { on: true } }, "zettelkasten"), at({ zk: { on: true }, featZettelkasten: false }, "zettelkasten"), at({ zk: { on: false }, featZettelkasten: true }, "zettelkasten")]);
       return out;
     });
     ok(JSON.stringify(cases[0]) === '["office",true,false,true]', "office: on unless featOffice is false");
     ok(JSON.stringify(cases[1]) === '["taskwarrior",true,false,true]', "taskwarrior: on unless featTaskwarrior is false");
-    ok(JSON.stringify(cases[7]) === '["zettelkasten",false,true,false,true]', "zettelkasten: unset follows zk.on; the feature key wins once set");
+    ok(JSON.stringify(cases[8]) === '["zettelkasten",false,true,false,true]', "zettelkasten: unset follows zk.on; the feature key wins once set");
+    ok(JSON.stringify(cases[7]) === '["obsidian",true,false,true]', "obsidian: on unless featObsidian is false");
     ok(JSON.stringify(cases[6]) === '["connectors",true,false,true]', "connectors: on unless featConnectors is false");
     ok(JSON.stringify(cases[5]) === '["whiteboard",true,false,true]', "whiteboard: on unless featWhiteboard is false");
     ok(JSON.stringify(cases[4]) === '["reports",true,false,true]', "reports: on unless featReports is false");
     ok(JSON.stringify(cases[3]) === '["gallery",true,false,true]', "gallery: on unless featGallery is false");
     ok(JSON.stringify(cases[2]) === '["activity",true,false,true]', "activity: on unless featActivity is false");
-    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten", "activity", "gallery", "reports", "whiteboard", "connectors"].includes(g.id))), "every group's when is covered above");
+    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten", "activity", "gallery", "reports", "whiteboard", "connectors", "obsidian"].includes(g.id))), "every group's when is covered above");
   });
 
   await T("FT-05", async ({ ok, ev, wait, idle }) => {
     await idle(); await wait(300);
     ok(await ev(() => Lazy.loaded("zettelkasten")), "with Zettelkasten on (zk.on), slip box tools load when idle");
   }, { settings: { zk: { on: true } } });
+
+  await T("FT-10", async ({ p, ok, ev, wait }) => {
+    await ev(() => localStorage.setItem("w5b-obs-v1", JSON.stringify({ group: "note", writeBack: true, vault: "Notes" })));
+    await p.reload(); await ready(p); await wait(400);
+    ok(await ev(() => Lazy.loaded("obsidian") && typeof W5BUI.writeBack === "function"), "a vault connected on this device loads the watch at start-up");
+    await ev(() => { S.settings.featObsidian = false; saveSettings(); if (window.flushPendingWrites) flushPendingWrites(); }); await wait(800); await p.reload(); await ready(p); await wait(400);
+    ok(!(await ev(() => Lazy.loaded("obsidian"))), "switched off, it does not load even with a vault");
+  });
 
   await T("FT-09", async ({ p, ok, ev, wait, idle }) => {
     await idle(); await wait(600);

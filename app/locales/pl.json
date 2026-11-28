@@ -8424,5 +8424,7 @@
   "lzf.wb": "Tablice",
   "lzf.wbH": "Rysuj na stronach: kształty, karteczki, łączniki, mapy myśli i ramki do prezentacji. Twoje tablice nadal się synchronizują, gdy to jest wyłączone.",
   "lzf.conn": "Jira i aplikacje Omni",
-  "lzf.connH": "Synchronizacja z Jirą oraz import i eksport plików OpenProject, OmniFocus i OmniPlan."
+  "lzf.connH": "Synchronizacja z Jirą oraz import i eksport plików OpenProject, OmniFocus i OmniPlan.",
+  "lzf.obs": "Sejf Obsidian",
+  "lzf.obsH": "Obserwuj folder sejfu Obsidian i zapisuj ukończenia z powrotem w jego notatkach."
 }

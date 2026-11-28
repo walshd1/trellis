@@ -8424,5 +8424,7 @@
   "lzf.wb": "Pizarras",
   "lzf.wbH": "Dibuja en páginas: formas, notas adhesivas, conectores, mapas mentales y marcos para presentar. Tus pizarras siguen sincronizándose mientras esto está desactivado.",
   "lzf.conn": "Jira y apps Omni",
-  "lzf.connH": "Sincroniza con Jira e importa o exporta archivos de OpenProject, OmniFocus y OmniPlan."
+  "lzf.connH": "Sincroniza con Jira e importa o exporta archivos de OpenProject, OmniFocus y OmniPlan.",
+  "lzf.obs": "Bóveda de Obsidian",
+  "lzf.obsH": "Vigila una carpeta de bóveda de Obsidian y escribe las tareas completadas en sus notas."
 }

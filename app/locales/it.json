@@ -8424,5 +8424,7 @@
   "lzf.wb": "Lavagne",
   "lzf.wbH": "Disegna sulle pagine: forme, note adesive, connettori, mappe mentali e riquadri da presentare. Le tue lavagne continuano a sincronizzarsi mentre questa opzione è disattivata.",
   "lzf.conn": "Jira e app Omni",
-  "lzf.connH": "Sincronizza con Jira e importa o esporta file di OpenProject, OmniFocus e OmniPlan."
+  "lzf.connH": "Sincronizza con Jira e importa o esporta file di OpenProject, OmniFocus e OmniPlan.",
+  "lzf.obs": "Vault di Obsidian",
+  "lzf.obsH": "Controlla una cartella vault di Obsidian e riscrivi i completamenti nelle sue note."
 }

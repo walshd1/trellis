@@ -8424,5 +8424,7 @@
   "lzf.wb": "לוחות לבנים",
   "lzf.wbH": "ציור על דפים: צורות, פתקים דביקים, מחברים, מפות חשיבה ומסגרות להצגה. הלוחות שלך ממשיכים להסתנכרן גם כשהאפשרות כבויה.",
   "lzf.conn": "Jira ואפליקציות Omni",
-  "lzf.connH": "סנכרון עם Jira, וייבוא או ייצוא של קובצי OpenProject,‏ OmniFocus ו-OmniPlan."
+  "lzf.connH": "סנכרון עם Jira, וייבוא או ייצוא של קובצי OpenProject,‏ OmniFocus ו-OmniPlan.",
+  "lzf.obs": "כספת Obsidian",
+  "lzf.obsH": "מעקב אחר תיקיית כספת של Obsidian וכתיבת השלמות בחזרה לפתקים שלה."
 }

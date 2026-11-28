@@ -236,7 +236,7 @@ const T = async (id, fn, o = {}) => {
         async queryPermission() { return "granted"; }, async requestPermission() { return "granted"; } });
       window.__vault = { store, mt, root: dirH("", "testvault") };
     });
-    await ev(() => W5BUI.obsConnect(window.__vault.root, false)); await wait(300);
+    await ev(() => Lazy.load("obsidian").then(() => W5BUI.obsConnect(window.__vault.root, false))); await wait(300); // the vault watch is a Lazy group (js/integrations/obsidian-vault.js)
     const r1 = await ev(() => { const g = x => Object.values(S.tasks).find(t => t.title === x && !t.deletedAt); return { draft: g("Draft homepage copy #writing") && g("Draft homepage copy #writing").due, stamps: !!g("Buy stamps #errand"), done: g("Pick domain name") && g("Pick domain name").status, vault: g("Buy stamps #errand") && g("Buy stamps #errand").obsVault }; });
     ok(r1.draft === "2026-11-25" && r1.stamps && r1.done === "done" && r1.vault === "testvault", "vault tasks imported when connected: " + JSON.stringify(r1));
     await ev(() => completeTask(Object.values(S.tasks).find(t => t.title === "Draft homepage copy #writing").id)); await ev(() => W5BUI.lastWb);
