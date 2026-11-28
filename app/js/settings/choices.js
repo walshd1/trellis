@@ -194,7 +194,7 @@ const Choices = (() => {
     return ch;
   }
   ACT["cho-apply"] = () => {
-    const picks = [...document.querySelectorAll("#modalWrap [data-cho-pick]:checked")].map(el => [el.dataset.choPick, JSON.parse(el.dataset.v)]);
+    const picks = [...document.querySelectorAll("#modalWrap [data-cho-pick]:checked")].map(el => [el.dataset.choPick, SafeJSON.or(el.dataset.v, undefined, { maxBytes: 4096, maxDepth: 4 })]);
     closeModal(); let n = 0; picks.forEach(([id, v]) => { if (set(id, v)) n++; });
     toast(T("applied", "{count, plural, one {Changed # choice} other {Changed # choices}}", { count: n }));
     window.refreshSettings();
@@ -245,7 +245,7 @@ const Choices = (() => {
     const n = document.querySelector(".cho-none"); if (n) n.hidden = any;
   }
   document.addEventListener("input", e => { if (e.target && e.target.id === "cho-q") { U().q = e.target.value; filterRows(); } });
-  const val = el => (el.type === "checkbox" ? el.checked : el.type === "number" || el.type === "time" ? el.value : JSON.parse(el.value));
+  const val = el => (el.type === "checkbox" ? el.checked : el.type === "number" || el.type === "time" ? el.value : SafeJSON.or(el.value, undefined, { maxBytes: 4096, maxDepth: 4 }));
   ACT["cho-set"] = el => {
     const id = el.dataset.v; const c = byId(id); if (!c) return;
     set(id, val(el)); window.refreshSettings();
