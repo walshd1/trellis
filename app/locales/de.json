@@ -8414,5 +8414,7 @@
   "lzf.tw": "Taskwarrior-Werkzeuge",
   "lzf.twH": "Berichte, Burndown und Verlauf, Timer- und Statistikseiten, eigene Kurzbefehle 1–9.",
   "lzf.zk": "Zettelkasten-Werkzeuge",
-  "lzf.zkH": "Zusätzliche Ansichten und Werkzeuge für den Zettelkasten, im Hintergrund vorbereitet. Solange du sie nicht einstellst, folgt sie dem Zettelkasten-Schalter."
+  "lzf.zkH": "Zusätzliche Ansichten und Werkzeuge für den Zettelkasten, im Hintergrund vorbereitet. Solange du sie nicht einstellst, folgt sie dem Zettelkasten-Schalter.",
+  "lzf.activity": "Aktivität",
+  "lzf.activityH": "Alles Hinzugefügte, Erledigte, Geänderte und Gelöschte über alle Projekte hinweg."
 }

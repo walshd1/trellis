@@ -8414,5 +8414,7 @@
   "lzf.tw": "Taskwarrior-eszközök",
   "lzf.twH": "Jelentések, burndown és előzmények, időzítő- és statisztikaoldalak, saját gyorsparancsok 1–9.",
   "lzf.zk": "Cédulatár-eszközök",
-  "lzf.zkH": "A cédulatár további nézetei és eszközei, a háttérben előkészítve. Amíg be nem állítod, a Zettelkasten kapcsolót követi."
+  "lzf.zkH": "A cédulatár további nézetei és eszközei, a háttérben előkészítve. Amíg be nem állítod, a Zettelkasten kapcsolót követi.",
+  "lzf.activity": "Tevékenység",
+  "lzf.activityH": "Minden hozzáadás, teljesítés, módosítás és törlés az összes projektben."
 }

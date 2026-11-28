@@ -8414,5 +8414,7 @@
   "lzf.tw": "Instrumente Taskwarrior",
   "lzf.twH": "Rapoarte, burndown și istoric, pagini de cronometre și statistici, scurtături de utilizator 1–9.",
   "lzf.zk": "Instrumente pentru cartotecă",
-  "lzf.zkH": "Vizualizări și instrumente în plus pentru cartotecă, pregătite în fundal. Până o setezi, urmează comutatorul Zettelkasten."
+  "lzf.zkH": "Vizualizări și instrumente în plus pentru cartotecă, pregătite în fundal. Până o setezi, urmează comutatorul Zettelkasten.",
+  "lzf.activity": "Activitate",
+  "lzf.activityH": "Tot ce s-a adăugat, finalizat, modificat și șters, în toate proiectele."
 }

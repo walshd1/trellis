@@ -8414,5 +8414,7 @@
   "lzf.tw": "Công cụ Taskwarrior",
   "lzf.twH": "Báo cáo, burndown và lịch sử, trang hẹn giờ và thống kê, phím tắt người dùng 1–9.",
   "lzf.zk": "Công cụ hộp ghi chú",
-  "lzf.zkH": "Chế độ xem và công cụ thêm cho hộp ghi chú, được chuẩn bị sẵn ở chế độ nền. Cho đến khi bạn đặt, nó theo công tắc Zettelkasten."
+  "lzf.zkH": "Chế độ xem và công cụ thêm cho hộp ghi chú, được chuẩn bị sẵn ở chế độ nền. Cho đến khi bạn đặt, nó theo công tắc Zettelkasten.",
+  "lzf.activity": "Hoạt động",
+  "lzf.activityH": "Mọi thứ đã thêm, hoàn thành, thay đổi và xóa, trên tất cả dự án."
 }

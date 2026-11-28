@@ -13,6 +13,7 @@ const GROUPS = {
   office: { files: ["lib/docmodel.js", "lib/odf.js", "lib/ooxml.js", "js/notes/office-export.js"], global: "OfficeExport", key: "featOffice" },
   taskwarrior: { files: ["js/taskwarrior/reports-ui.js", "js/taskwarrior/timers-and-stats-ui.js", "js/taskwarrior/shortcuts.js"], global: "TWRUI", key: "featTaskwarrior" },
   zettelkasten: { files: ["js/notes/zettel-more-ui.js"], key: "featZettelkasten" },
+  activity: { files: ["js/projects/activity-log-ui.js"], key: "featActivity" },
 };
 const ALL = Object.values(GROUPS).flatMap(g => g.files);
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */
@@ -49,6 +50,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     await idle(); await wait(300);
     ok(await ev(() => Lazy.loaded("office") && typeof OfficeExport === "object" && typeof TrellisOoxml === "object"), "default profile: the office group loads when the browser is idle (today's behaviour)");
     ok(!(await ev(() => Lazy.loaded("taskwarrior"))) && requested(p, GROUPS.taskwarrior.files).length === 0, "Taskwarrior tools still load only on first use");
+    ok(!(await ev(() => Lazy.loaded("activity"))) && requested(p, GROUPS.activity.files).length === 0 && (await ev(() => !!document.querySelector('#side [data-route="activity"]'))), "the Activity page loads only on first visit; its sidebar entry shows by default");
     ok(!(await ev(() => Lazy.loaded("zettelkasten"))) && requested(p, GROUPS.zettelkasten.files).length === 0, "slip box tools do not load while Zettelkasten is off");
     ok(await ev(() => /Burndown and history/.test(document.querySelector("#side").textContent)), "the Taskwarrior sidebar entry shows by default");
   });
@@ -63,7 +65,8 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => !!document.querySelector('[data-sec="tw4-usc"], #set-tw4-usc') || /User shortcuts/.test(document.querySelector("#viewBody, #modalWrap").textContent))), "the Taskwarrior settings section is hidden");
     const noZk = ALL.filter(f => !GROUPS.zettelkasten.files.includes(f)); // Settings → CSS snippets (zkx-css) is drawn by zettel-more-ui.js: that section loads it on first use, as before
     ok(requested(p, noZk).length === 0, "opening Settings loads none of the others: " + requested(p, noZk).join(", "));
-  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false } } });
+    ok(!(await ev(() => !!document.querySelector('#side [data-route="activity"]'))), "the Activity sidebar entry is hidden");
+  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false } });
 
   await T("FT-03", async ({ p, ok, ev, wait }) => {
     await wait(800);
@@ -82,14 +85,15 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     const cases = await ev(() => {
       const keep = S.settings; const out = [];
       const at = (s, id) => { S.settings = s; try { return Lazy.on(id); } finally { S.settings = keep; } };
-      for (const [id, key] of [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"]]) out.push([id, at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)]);
+      for (const [id, key] of [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"]]) out.push([id, at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)]);
       out.push(["zettelkasten", at({}, "zettelkasten"), at({ zk: { on: true } }, "zettelkasten"), at({ zk: { on: true }, featZettelkasten: false }, "zettelkasten"), at({ zk: { on: false }, featZettelkasten: true }, "zettelkasten")]);
       return out;
     });
     ok(JSON.stringify(cases[0]) === '["office",true,false,true]', "office: on unless featOffice is false");
     ok(JSON.stringify(cases[1]) === '["taskwarrior",true,false,true]', "taskwarrior: on unless featTaskwarrior is false");
-    ok(JSON.stringify(cases[2]) === '["zettelkasten",false,true,false,true]', "zettelkasten: unset follows zk.on; the feature key wins once set");
-    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten"].includes(g.id))), "every group's when is covered above");
+    ok(JSON.stringify(cases[3]) === '["zettelkasten",false,true,false,true]', "zettelkasten: unset follows zk.on; the feature key wins once set");
+    ok(JSON.stringify(cases[2]) === '["activity",true,false,true]', "activity: on unless featActivity is false");
+    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten", "activity"].includes(g.id))), "every group's when is covered above");
   });
 
   await T("FT-05", async ({ ok, ev, wait, idle }) => {

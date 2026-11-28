@@ -260,7 +260,7 @@ const titles = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).m
   await T("OX-S11", async ({ p, ev, ok, go, wait }) => {
     await ev(() => { const a = createProject({ name: "Alpha" }), b = createProject({ name: "Beta" }); const t1 = createTask({ title: "Alpha task", status: "next", projectId: a.id }); createTask({ title: "Beta task", status: "next", projectId: b.id }); completeTask(t1.id); updateTask(Object.values(S.tasks).find(t => t.title === "Beta task").id, { priority: 3 }); });
     ok(await ev(() => ROUTES.some(fn => { const m = fn("activity"); return m && m.kind === "ox-activity"; })), "activity route");
-    await go("activity");
+    await ev(() => Lazy.load("activity")); await go("activity");
     let t = await p.locator("#viewBody").innerText();
     ok(/Alpha task/.test(t) && /Beta task/.test(t) && /Completed/.test(t) && /Changed priority/.test(t) && /Added/.test(t), "added, completed and changed events across projects");
     await p.selectOption('select[data-act-change="ox-act-kind"]', "completed"); await wait(200);

@@ -8414,5 +8414,7 @@
   "lzf.tw": "Taskwarrior-verktyg",
   "lzf.twH": "Rapporter, burndown och historik, timer- och statistiksidor, egna kortkommandon 1–9.",
   "lzf.zk": "Kortlådeverktyg",
-  "lzf.zkH": "Extra vyer och verktyg för kortlådan, förberedda i bakgrunden. Tills du ställer in den följer den Zettelkasten-reglaget."
+  "lzf.zkH": "Extra vyer och verktyg för kortlådan, förberedda i bakgrunden. Tills du ställer in den följer den Zettelkasten-reglaget.",
+  "lzf.activity": "Aktivitet",
+  "lzf.activityH": "Allt som lagts till, slutförts, ändrats och tagits bort, i alla projekt."
 }

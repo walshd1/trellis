@@ -8414,5 +8414,7 @@
   "lzf.tw": "Taskwarrior 工具",
   "lzf.twH": "報告、燃盡圖和歷史、計時器與統計頁面、使用者快速鍵 1–9。",
   "lzf.zk": "卡片盒工具",
-  "lzf.zkH": "卡片盒的額外檢視和工具，在背景準備好。在你設定之前，它會跟隨 Zettelkasten 開關。"
+  "lzf.zkH": "卡片盒的額外檢視和工具，在背景準備好。在你設定之前，它會跟隨 Zettelkasten 開關。",
+  "lzf.activity": "動態",
+  "lzf.activityH": "所有專案中新增、完成、變更和刪除的一切。"
 }

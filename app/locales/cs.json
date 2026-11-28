@@ -8414,5 +8414,7 @@
   "lzf.tw": "Nástroje Taskwarrior",
   "lzf.twH": "Přehledy, burndown a historie, stránky časovačů a statistik, uživatelské zkratky 1–9.",
   "lzf.zk": "Nástroje kartotéky",
-  "lzf.zkH": "Další zobrazení a nástroje kartotéky, připravené na pozadí. Dokud ji nenastavíte, řídí se přepínačem Zettelkasten."
+  "lzf.zkH": "Další zobrazení a nástroje kartotéky, připravené na pozadí. Dokud ji nenastavíte, řídí se přepínačem Zettelkasten.",
+  "lzf.activity": "Aktivita",
+  "lzf.activityH": "Vše přidané, dokončené, změněné a smazané napříč všemi projekty."
 }

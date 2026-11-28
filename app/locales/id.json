@@ -8414,5 +8414,7 @@
   "lzf.tw": "Alat Taskwarrior",
   "lzf.twH": "Laporan, burndown dan riwayat, halaman timer dan statistik, pintasan pengguna 1–9.",
   "lzf.zk": "Alat kotak catatan",
-  "lzf.zkH": "Tampilan dan alat tambahan kotak catatan, disiapkan di latar belakang. Sampai Anda mengaturnya, ini mengikuti sakelar Zettelkasten."
+  "lzf.zkH": "Tampilan dan alat tambahan kotak catatan, disiapkan di latar belakang. Sampai Anda mengaturnya, ini mengikuti sakelar Zettelkasten.",
+  "lzf.activity": "Aktivitas",
+  "lzf.activityH": "Semua yang ditambahkan, diselesaikan, diubah, dan dihapus, di semua proyek."
 }

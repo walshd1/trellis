@@ -8414,5 +8414,7 @@
   "lzf.tw": "Taskwarrior-værktøjer",
   "lzf.twH": "Rapporter, burndown og historik, sider med timere og statistik, brugergenveje 1–9.",
   "lzf.zk": "Kartoteksværktøjer",
-  "lzf.zkH": "Ekstra visninger og værktøjer til kartoteket, gjort klar i baggrunden. Indtil du indstiller den, følger den Zettelkasten-kontakten."
+  "lzf.zkH": "Ekstra visninger og værktøjer til kartoteket, gjort klar i baggrunden. Indtil du indstiller den, følger den Zettelkasten-kontakten.",
+  "lzf.activity": "Aktivitet",
+  "lzf.activityH": "Alt, der er tilføjet, fuldført, ændret og slettet, på tværs af alle projekter."
 }

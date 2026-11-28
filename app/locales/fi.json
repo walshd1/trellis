@@ -8414,5 +8414,7 @@
   "lzf.tw": "Taskwarrior-työkalut",
   "lzf.twH": "Raportit, burndown ja historia, ajastin- ja tilastosivut, omat pikakomennot 1–9.",
   "lzf.zk": "Lappukortiston työkalut",
-  "lzf.zkH": "Lappukortiston lisänäkymät ja -työkalut valmiiksi taustalla. Kunnes asetat sen, se seuraa Zettelkasten-kytkintä."
+  "lzf.zkH": "Lappukortiston lisänäkymät ja -työkalut valmiiksi taustalla. Kunnes asetat sen, se seuraa Zettelkasten-kytkintä.",
+  "lzf.activity": "Toiminta",
+  "lzf.activityH": "Kaikki lisätty, valmistunut, muutettu ja poistettu kaikissa projekteissa."
 }

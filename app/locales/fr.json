@@ -8414,5 +8414,7 @@
   "lzf.tw": "Outils Taskwarrior",
   "lzf.twH": "Rapports, burndown et historique, pages des minuteurs et des statistiques, raccourcis 1–9.",
   "lzf.zk": "Outils du fichier de notes",
-  "lzf.zkH": "Vues et outils supplémentaires du fichier de notes, préparés en arrière-plan. Tant que vous ne la réglez pas, elle suit l'interrupteur Zettelkasten."
+  "lzf.zkH": "Vues et outils supplémentaires du fichier de notes, préparés en arrière-plan. Tant que vous ne la réglez pas, elle suit l'interrupteur Zettelkasten.",
+  "lzf.activity": "Activité",
+  "lzf.activityH": "Tout ce qui a été ajouté, terminé, modifié et supprimé, dans tous les projets."
 }

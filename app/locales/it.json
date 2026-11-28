@@ -8414,5 +8414,7 @@
   "lzf.tw": "Strumenti Taskwarrior",
   "lzf.twH": "Report, burndown e cronologia, pagine di timer e statistiche, scorciatoie utente 1–9.",
   "lzf.zk": "Strumenti dello schedario",
-  "lzf.zkH": "Viste e strumenti in più per lo schedario, preparati in background. Finché non la imposti, segue l'interruttore Zettelkasten."
+  "lzf.zkH": "Viste e strumenti in più per lo schedario, preparati in background. Finché non la imposti, segue l'interruttore Zettelkasten.",
+  "lzf.activity": "Attività recenti",
+  "lzf.activityH": "Tutto ciò che è stato aggiunto, completato, modificato ed eliminato, in tutti i progetti."
 }

@@ -8414,5 +8414,7 @@
   "lzf.tw": "Taskwarrior-hulpmiddelen",
   "lzf.twH": "Rapporten, burndown en geschiedenis, timer- en statistiekpagina's, eigen sneltoetsen 1–9.",
   "lzf.zk": "Kaartenbak-hulpmiddelen",
-  "lzf.zkH": "Extra weergaven en hulpmiddelen voor de kaartenbak, op de achtergrond klaargezet. Tot je dit instelt, volgt het de Zettelkasten-schakelaar."
+  "lzf.zkH": "Extra weergaven en hulpmiddelen voor de kaartenbak, op de achtergrond klaargezet. Tot je dit instelt, volgt het de Zettelkasten-schakelaar.",
+  "lzf.activity": "Activiteit",
+  "lzf.activityH": "Alles wat is toegevoegd, voltooid, gewijzigd en verwijderd, in alle projecten."
 }

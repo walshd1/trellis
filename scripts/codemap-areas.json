@@ -543,6 +543,11 @@
    "to": "js/projects/activity-log.js",
    "note": "From js/org-extra.js (step 3), at its slot in section order."
   },
+  "js/projects/activity-log-ui.js": {
+   "area": "projects",
+   "to": "js/projects/activity-log-ui.js",
+   "note": "The Activity page, split from js/projects/activity-log.js: the \"activity\" Lazy group."
+  },
   "js/integrations/plugins.js": {
    "area": "integrations",
    "to": "js/integrations/plugins.js",

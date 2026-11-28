@@ -8414,5 +8414,7 @@
   "lzf.tw": "Taskwarrior araçları",
   "lzf.twH": "Raporlar, burndown ve geçmiş, zamanlayıcı ve istatistik sayfaları, kullanıcı kısayolları 1–9.",
   "lzf.zk": "Not kutusu araçları",
-  "lzf.zkH": "Not kutusu için ek görünümler ve araçlar, arka planda hazırlanır. Siz ayarlayana kadar Zettelkasten anahtarını izler."
+  "lzf.zkH": "Not kutusu için ek görünümler ve araçlar, arka planda hazırlanır. Siz ayarlayana kadar Zettelkasten anahtarını izler.",
+  "lzf.activity": "Etkinlik",
+  "lzf.activityH": "Tüm projelerde eklenen, tamamlanan, değiştirilen ve silinen her şey."
 }

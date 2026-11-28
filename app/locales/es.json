@@ -8414,5 +8414,7 @@
   "lzf.tw": "Herramientas de Taskwarrior",
   "lzf.twH": "Informes, burndown e historial, páginas de temporizadores y estadísticas, atajos de usuario 1–9.",
   "lzf.zk": "Herramientas del fichero",
-  "lzf.zkH": "Vistas y herramientas extra del fichero, preparadas en segundo plano. Hasta que la ajustes, sigue el interruptor de Zettelkasten."
+  "lzf.zkH": "Vistas y herramientas extra del fichero, preparadas en segundo plano. Hasta que la ajustes, sigue el interruptor de Zettelkasten.",
+  "lzf.activity": "Actividad",
+  "lzf.activityH": "Todo lo añadido, completado, cambiado y eliminado, en todos los proyectos."
 }
