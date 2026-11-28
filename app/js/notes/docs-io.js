@@ -23,9 +23,8 @@ const DocsIO = (() => {
   const utf8 = b => new TextDecoder("utf-8").decode(b).replace(/^﻿/, "");
   const IMG_EXT = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
   const extOf = n => (/\.([a-z0-9]+)$/i.exec(n) || [])[1] ? (/\.([a-z0-9]+)$/i.exec(n))[1].toLowerCase() : "";
-  const norm = s => { const out = []; String(s).split("/").forEach(x => { if (x === "..") out.pop(); else if (x && x !== ".") out.push(x); }); return out.join("/"); };
+  const norm = Zip.normPath, dec = Zip.decodePath; // js/io/zip.js
   const dirOf = p => p.split("/").slice(0, -1).join("/");
-  const dec = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
   async function dataUrlOf(bytes, mime) {
     const blob = new Blob([bytes], { type: mime });
     if (bytes.length > 400 * 1024) { try { return await DX.shrinkImage(blob, 1600, "image/jpeg", 0.82); } catch (e) { /* keep the original */ } }

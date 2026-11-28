@@ -800,8 +800,7 @@ const AppflowyPages = (() => {
      ====================================================================== */
   const utf8 = b => new TextDecoder("utf-8").decode(b).replace(/^﻿/, "");
   const stripHex = s => String(s).replace(/\s+[0-9a-f]{32}$/i, "").trim();
-  const decodePath = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
-  const normPath = s => { const out = []; String(s).split("/").forEach(x => { if (x === "..") out.pop(); else if (x && x !== ".") out.push(x); }); return out.join("/"); };
+  const { decodePath, normPath } = Zip; // js/io/zip.js
   const dirOf = p => p.split("/").slice(0, -1).join("/");
   /** Title from a leading "# " heading (removed from the body), else from the file name. */
   function splitTitle(text, fallback) {
