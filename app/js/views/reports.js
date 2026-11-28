@@ -28,6 +28,7 @@
       ${o.values.map((v, i) => v == null ? "" : `<g class="vx-pt"><circle cx="${x(i)}" cy="${y(v)}" r="4" class="vx-dot"/><circle cx="${x(i)}" cy="${y(v)}" r="11" class="vx-hit"><title>${esc(`${o.full[i]}: ${o.tick ? o.tick(v) : v}`)}</title></circle></g>`).join("")}
       </svg></figure>`;
   }
+  /** The Progress page's Impact and energy charts for the last days (Finish day → Evaluate ratings), with a table of the same data. */
   function metricsHTML(days = 30) {
     const T = today(); const met = S.settings.metrics || {}; const ds = Array.from({ length: days }, (_, i) => addDays(T, i - days + 1));
     const imp = ds.map(d => (met[d] && met[d].impact) || null), en = ds.map(d => (met[d] && met[d].energy) || null);
@@ -44,6 +45,7 @@
   /* ---------- Summary report (TickTick Summary; SP share summary) ---------- */
   const SUM_DEF = { period: "week", group: "list", from: null, to: null, time: true, notes: false, open: false, counts: true };
   const sumOpts = () => (S.ui.vxSum = Object.assign({}, SUM_DEF, S.ui.vxSum || {}));
+  /** The [from, to] dates of a Summary period: today, yesterday, this or last week, this or last month, or custom. */
   function periodRange(o) {
     const T = today(); const ws = S.settings.weekStart ?? 1; const wkStart = d => addDays(d, -((parseYmd(d).getDay() - ws + 7) % 7));
     const dt = parseYmd(T); const mStart = ymd(new Date(dt.getFullYear(), dt.getMonth(), 1)); const lmStart = ymd(new Date(dt.getFullYear(), dt.getMonth() - 1, 1));
@@ -54,7 +56,9 @@
       default: return [o.from || addDays(T, -6), o.to || T];
     }
   }
+  /** The list a task belongs to in the Summary: its project, else its area, else No list. */
   const listName = t => { const p = S.projects[t.projectId]; return p ? p.name : t.areaId && typeof areaById === "function" && areaById(t.areaId) ? areaById(t.areaId).name : VT("noList", "No list"); };
+  /** The Summary report as text: tasks completed in the period, grouped by list or by date, with time, notes, open tasks and counts as chosen. → {text, count, tracked} */
   function summaryText(o = sumOpts()) {
     const [from, to] = periodRange(o); const inR = d => d && d >= from && d <= to;
     const done = Object.values(S.tasks).filter(t => !t.deletedAt && isDoneStatus(t) && !t.cancelled && t.completedAt && inR(ymd(new Date(t.completedAt)))).sort((a, b) => a.completedAt - b.completedAt);
@@ -117,6 +121,7 @@
     btns.insertAdjacentHTML("afterend", `<div class="hstack vx-celebrate"><label class="switch"><input type="checkbox" data-act-change="vx-celebrate-set" ${celebrateOn() ? "checked" : ""}><span>${esc(VT("celebrate", "Celebrate with confetti when I finish the day"))}</span></label><button class="btn sm" data-act="vx-share-summary" data-v="today">${ic("copy")}${esc(VT("shareToday", "Share today's summary"))}</button></div>`);
   };
   ACT["vx-celebrate-set"] = el => { S.settings.vxCelebrate = !!el.checked; saveSettings(); };
+  /** Celebrate the end of the day: confetti on a canvas for a few seconds (a toast instead with reduced motion); counts VX.celebrations. */
   function confetti() {
     W.celebrations++;
     if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) { toast(VT("dayDone", "Day finished. Well done.")); return; }

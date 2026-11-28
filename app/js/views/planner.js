@@ -27,6 +27,7 @@
   const spentMin = t => (typeof SP !== "undefined" && SP.tsdOf ? SP.sumTsd(SP.tsdOf(t)) / 60 : t.timeSpent || 0);
   const leftMin = t => Math.max(0, (t.estimate || 0) - spentMin(t));
   const curRoute = () => (S.search ? "search" : String(S.route || ""));
+  /** Copy text to the clipboard and toast msg, or toast that copying failed. */
   const copyText = (txt, msg) => Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(txt)).then(() => toast(msg), () => toast(VT("copyFail", "Couldn't copy. Select the text and copy it yourself.")));
   const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -40,9 +41,11 @@
       <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="${esc(isDoneStatus(t) ? VT("reopen", "Mark not done") : VT("complete", "Complete"))}">${ic("check")}</button>
       <div class="row-main"><div class="row-title">${tm != null ? `<span class="mono vx-tm">${esc(fmtTime(`${pad(Math.floor(tm / 60))}:${pad(tm % 60)}`))}</span> ` : ""}${VS(t, "pinned") ? `<span class="vx-pinic" title="${esc(VT("pinned", "Pinned"))}">${icn("pin")}</span>` : ""}${esc(t.title) || "<em>Untitled</em>"}</div>${meta ? `<div class="row-meta">${meta}</div>` : ""}</div></div>`;
   }
+  /** The calendar events on day d (listCalEvents, filtered by calEventsOn), or [] when the calendar is not there. */
   function eventsOn(d) {
     try { const list = typeof listCalEvents === "function" ? listCalEvents(d, d) : []; return typeof calEventsOn === "function" ? calEventsOn(d, list) : []; } catch (e) { return []; }
   }
+  /** A calendar event chip for day d: its time (All day, its start, or Continues) and title. */
   const evChip = (e, d) => { const allDay = e.allDay || String(e.start).length === 10; const tm = allDay ? VT("allDay", "All day") : String(e.start).slice(0, 10) === d ? fmtTime(String(e.start).slice(11, 16)) : VT("continues", "Continues"); return `<div class="vx-ev" role="listitem" title="${esc(`${tm} · ${e.title} (${e.source || "Calendar"})`)}">${ic("cal")}<span class="mono">${esc(tm)}</span><span class="vx-ev-t">${esc(e.title)}</span></div>`; };
   /** One day column. o: {cap, title, tray, empty} */
   function dayColHTML(d, tasks, o = {}) {
@@ -83,14 +86,17 @@
 
   /* ---------- free time and capacity (work hours, timed tasks, calendar events) ---------- */
   const workHours = () => (typeof calWH === "function" ? calWH() : Object.assign({ enabled: true, start: "09:00", end: "17:00", lunch: false }, S.settings.workHours || {}));
+  /** Merge overlapping [start, end] minute intervals into a sorted list of disjoint ones. */
   function merge(iv) { const s = iv.filter(x => x[1] > x[0]).sort((a, b) => a[0] - b[0]); const out = []; s.forEach(x => { const l = out[out.length - 1]; if (l && x[0] <= l[1]) l[1] = Math.max(l[1], x[1]); else out.push(x.slice()); }); return out; }
   const overlap = (iv, a, b) => merge(iv).reduce((n, x) => n + Math.max(0, Math.min(b, x[1]) - Math.max(a, x[0])), 0);
+  /** The minutes taken by timed calendar events on day d, as [start, end] intervals (an event without an end takes an hour). */
   function eventIntervals(d) {
     return eventsOn(d).filter(e => !(e.allDay || String(e.start).length === 10)).map(e => {
       const s = String(e.start).slice(0, 10) < d ? 0 : minOf(e.start); const en = !e.end ? s + 60 : String(e.end).slice(0, 10) > d ? 1440 : minOf(e.end);
       return [s, en == null ? s + 60 : en];
     });
   }
+  /** The minutes taken by time blocks on day d (the calendar's blocks, else timed task starts with their estimates), as intervals. */
   function taskIntervals(d) {
     if (typeof calItems === "function") { try { return calItems(d, d).filter(i => i.kind === "block" && !i.ghost).map(i => [i.min, i.min + i.dur]); } catch (e) {} }
     return all().filter(t => isOpen(t) && t.start && hasTime(t.start) && dateOf(t.start) === d).map(t => { const m = minOf(t.start); return [m, m + Math.max(15, t.estimate || 30)]; });
@@ -106,6 +112,7 @@
     return { total, free: Math.max(0, total - busy), events: overlap(ev, a, b), tasks: overlap(tk, a, b) };
   }
   W.dayCapacity = dayCapacity;
+  /** A day column's capacity line: planned work against the free time in working hours (over capacity marked); the tray shows the free time left today. */
   function capLineHTML(d, tasks, tray) {
     const T = today();
     if (tray) { const c = dayCapacity(T); return `<p class="vx-cap vx-free" role="status">${esc(VT("freeLeftToday", "Free time left today: {time}", { time: fmtM(c.free) }))}</p>`; }
@@ -126,6 +133,7 @@
     return (S.ui.vxF[scope] = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], energy: null, time: null, project: "", area: "", due: "", prio: [], assignee: "", q: "" }, S.ui.vxF[scope] || {}));
   });
   Layers.add("activeFilterCount", (args, inner) => { const scope = args[0]; const n = inner(args); return isVx(scope) ? n + (filterState(scope).assignee ? 1 : 0) : n; });
+  /** Apply a view's filter popover (scope) to a task list, assignees included; unchanged when nothing is filtered. */
   function applyVx(list, scope) {
     if (!scope || !activeFilterCount(scope)) return list;
     const f = filterState(scope); let out = applyNextFilters(list, f);
@@ -140,6 +148,7 @@
     try { return fn(); } finally { off(); }
   }
   const people = () => [...new Set((S.settings.people || []).map(p => p.name).concat(all().map(t => t.assignee).filter(Boolean)))].sort();
+  /** The filter popover of a view: date (overdue, today, this week, no due date), assignee and the other filters, and Save as view. */
   function filterPopHTML(scope) {
     const f = filterState(scope); const ppl = people();
     const due = `<div class="fp-sec"><div class="fp-h">${esc(VT("fDue", "Date"))}</div><div class="fp-chips">${[["overdue", VT("fOverdue", "Overdue")], ["today", VT("today", "Today")], ["week", VT("fWeek", "This week")], ["none", VT("fNoDate", "No due date")]].map(([v, l]) => `<button type="button" class="chip btnchip ${f.due === v ? "on" : ""}" data-act="f-due" data-v="${v}" aria-pressed="${f.due === v}">${esc(l)}</button>`).join("")}</div></div>`;
@@ -159,6 +168,7 @@
   };
   const layoutOf = route => lpGet("vxLayout:" + route, "list");
   ACT["vx-layout"] = (el, e, c) => { lpSet("vxLayout:" + curRoute(), c.v === "list" ? null : c.v); renderBody(); };
+  /** A view's toolbar: List / Board layout (Today and Upcoming), the filter button with its count, and extra controls. */
   function barHTML(route, extra = "") {
     const sc = vxScope(route); const lay = layoutOf(route);
     const seg = route === "today" || route === "upcoming" ? `<span class="seg sm" role="group" aria-label="${esc(VT("layout", "Layout"))}">${[["list", VT("list", "List"), "list"], ["board", VT("board", "Board"), "kanban"]].map(([v, l, i]) => `<button type="button" class="${lay === v ? "on" : ""}" data-act="vx-layout" data-v="${v}" aria-pressed="${lay === v}">${icn(i)}${esc(l)}</button>`).join("")}</span>` : "";
@@ -218,12 +228,14 @@
     label: () => LX("lzf.reports", "Summary"), help: () => LX("lzf.reportsH", "A report of what you completed, grouped by list or by date, ready to copy or share.") });
   NAV_EXTRA.push({ group: "more", route: "summary", lazy: "reports", label: VT("summary", "Summary"), icon: "chart" }); // hidden while Features → Summary is off (js/views/boards.js)
   const plState = () => (S.ui.vxPl = S.ui.vxPl || { from: today(), n: lpGet("vxPlN", 5) });
+  /** The open tasks the Planner shows on day d (today: Today's sets; another day: planned, due or starting then). */
   function plannerDayTasks(d) {
     const T = today();
     if (d === T) { const s = todaySets(null); return [...new Set(s.over.concat(s.tod, s.plan, s.eve))]; }
     const ts = heldOut(areaFiltered(all()).filter(isOpen).filter(t => !["reference", "someday"].includes(t.status)));
     return ts.filter(t => (typeof upcomingDay === "function" ? upcomingDay(t, T) : t.due && dateOf(t.due)) === d).sort((a, b) => (minOf(a.start) ?? 9999) - (minOf(b.start) ?? 9999) || byDefault(a, b));
   }
+  /** The Planner tray: available next actions with no due or planned date and not in My Day, sorted as Next. */
   function trayTasks() {
     const c = ctx(); const later = Engine.laterMap(S.projects, all());
     return Engine.sortNext(areaFiltered(all()).filter(t => Engine.isAvailable(t, c, later) && !t.due && !t.planned && !VS(t, "myDay") && !(t.start && dateOf(t.start) >= today())), c, S.settings.priorities).slice(0, 60);
@@ -255,6 +267,7 @@
     $all("#viewBody .kb-card, #viewBody [data-sp-card]").forEach(c => { c.setAttribute("data-board-card", c.dataset.kbCard || c.dataset.spCard || c.dataset.id); if (!c.hasAttribute("tabindex")) c.tabIndex = 0; });
     const rf = S._vxRefocus; if (rf && Date.now() < rf.until) { const el = $1(`#viewBody [data-board-card="${rf.id}"]`); if (el && document.activeElement !== el) el.focus(); } else S._vxRefocus = null;
   });
+  /** The planner's columns and their cards, for moving between cards with the keyboard. */
   function cardGrid() { return $all(COLS, $1("#viewBody")).map(col => ({ col, cards: $all(CARD, col) })).filter(x => x.cards.length || x.col.matches("[data-vx-col]")); }
   window.addEventListener("keydown", e => {
     if (e.defaultPrevented || e.isComposing || typing(e.target) || !$1("#modalWrap").hidden || e.metaKey) return;

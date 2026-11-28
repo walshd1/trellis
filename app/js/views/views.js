@@ -19,6 +19,7 @@
    "Pause tracking during breaks" is on. Completed sessions go to S.settings.metrics[day].focusSessions. */
 const POMO = { kind: "pomodoro", mode: "work", running: false, endsAt: 0, remaining: null, startedAt: 0, cycle: 0, over: false, workedMin: 0, brkLen: null };
 let wakeLock = null;
+/** Seconds as m:ss, or h:mm:ss from an hour up. */
 const mmss = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
 const pomoCfg = () => Object.assign({ enabled: true, work: 25, brk: 5, long: 15, cycles: 4, overtime: false, custom: { work: 45, brk: 10 } }, S.settings.pomo || {});
 const flowCfg = () => Object.assign({ breakEnabled: false, mode: "ratio", pct: 20, rules: [] }, S.settings.flowtime || {});
@@ -28,6 +29,7 @@ function flowBreakMin(worked, cfg = flowCfg()) {
   if (cfg.mode === "rules" && (cfg.rules || []).length) { const r = cfg.rules.slice().sort((a, b) => a.upTo - b.upTo).find(x => worked <= x.upTo) || cfg.rules[cfg.rules.length - 1]; return Math.max(1, r.brk); }
   return Math.max(1, Math.round(worked * (cfg.pct || 20) / 100));
 }
+/** The current focus timer phase's length in seconds (work, short or long break, countdown). */
 function pomoLen() {
   const p = pomoCfg();
   if (POMO.mode !== "work") return (POMO.brkLen != null ? POMO.brkLen : POMO.mode === "long" ? p.long : p.brk) * 60;
@@ -40,6 +42,7 @@ const pomoElapsed = () => POMO.running ? (Date.now() - POMO.startedAt) / 1000 + 
 const pomoRemaining = () => POMO.running ? Math.max(0, (POMO.endsAt - Date.now()) / 1000) : (POMO.remaining ?? pomoLen());
 const pomoCountsUp = () => POMO.mode === "work" && (POMO.kind === "flowtime" || POMO.over);
 function pomoDisplay() { if (pomoCountsUp()) return (POMO.over ? "+" : "") + mmss(POMO.over ? pomoElapsed() : pomoElapsed()); return mmss(pomoRemaining()); }
+/** Record a finished focus session of minutes in today's metrics (focusSessions, with its task). */
 function pomoLog(minutes) {
   if (minutes < 1) return;
   const d = typeof spDay === "function" ? spDay() : today();
@@ -49,11 +52,13 @@ function pomoLog(minutes) {
   saveSettings();
   if (typeof spStart !== "function") { const t = S.tasks[S.ui.focusTask]; if (t) { t.timeSpent = (t.timeSpent || 0) + Math.round(minutes); saveTask(t); } }
 }
+/** Start time tracking on the focus task when a session starts (on), or stop it when it ends. */
 function pomoTrack(on) {
   if (typeof spStart !== "function") return;
   if (on && S.ui.focusTask && S.tasks[S.ui.focusTask]) { const tr = S.settings.tracking; if (!tr || tr.taskId !== S.ui.focusTask) spStart(S.ui.focusTask, { silent: true }); }
   else if (!on && pomoPauseOnBreak() && S.settings.tracking) spStop({ silent: true, reason: "break" });
 }
+/** Start a focus timer phase (work or break): its end time, the session start, tracking and the tick. */
 function pomoRun(mode) {
   POMO.mode = mode; POMO.over = false; POMO.base = 0; POMO.running = true; POMO.startedAt = Date.now(); POMO.remaining = null;
   if (mode === "work") POMO.sessionStart = Date.now();
@@ -63,6 +68,7 @@ function pomoRun(mode) {
 }
 /** End the current phase (skipped: the user skipped it), between Hooks "pomo:finish" / "pomo:finished" ({skipped}). */
 function pomoFinish(skipped) { const c = { skipped }; Hooks.emit("pomo:finish", c); pomoFinishNow(skipped); Hooks.emit("pomo:finished", c); }
+/** End the current focus phase (skipped or done): log a work session, chime and notify where alerts are on, and start the next phase or stop. */
 function pomoFinishNow(skipped) {
   const p = pomoCfg(); const alertOn = p.alert !== false; const chime = alertOn ? window.chime : () => {}; const sysNotify = alertOn ? window.sysNotify : () => {}; const wasWork = POMO.mode === "work";
   if (wasWork) {
@@ -88,6 +94,7 @@ function pomoFinishNow(skipped) {
   if (S.route === "focus") renderBody();
 }
 function releaseWake() { try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null; }
+/** The focus timer's tick: update the time shown and end the phase when it runs out. */
 function pomoTick() {
   if (!POMO.running) return;
   const el = $("#pomoTime"); if (el) el.textContent = pomoDisplay();
@@ -122,6 +129,7 @@ ACT["pomo-preset"] = (el, e, c) => { const [w, b] = c.v.split("/").map(Number); 
 ACT["pomo-cd-min"] = el => { const v = Math.max(1, Math.min(600, Math.round(+el.value || 25))); S.settings.countdownLast = v; saveSettings(); if (!POMO.running) POMO.remaining = null; renderBody(); };
 ACT["pomo-link"] = (el, e, c) => { S.ui.focusTask = c.v || null; renderBody(); };
 ACT["pomo-done"] = () => { const t = S.tasks[S.ui.focusTask]; if (t) { if (POMO.running && POMO.mode === "work") pomoFinish(true); completeTask(t.id); updateTask(t.id, { focused: false }); S.ui.focusTask = null; } };
+/** The focus timer panel on Focus: the linked task, the time, start / pause, stop, skip, reset, done, the timer kind and presets, and a slim mode. */
 function pomoPanel(focusList) {
   const p = pomoCfg(); if (p.enabled === false) return "";
   const linked = S.tasks[S.ui.focusTask];
@@ -157,6 +165,7 @@ function inFocusRange(t) {
 /* Header controls (Mindwtr Focus header): Focus only · Filters (with saved filters and dates) · Timer, plus the shared list toolbar. */
 const timerShown = () => pomoCfg().enabled !== false && (lpGet("timer", false) || POMO.running || POMO.remaining != null || !!POMO.base);
 function focusHeadKey() { return filterKey("focus") + "|" + !!S.ui.focusOnly + "|" + timerShown() + "|" + (pomoCfg().enabled !== false); }
+/** Focus's filter popover: saved focus filters, the date range, contexts, tags, energy, time and the other filters. */
 function focusActions() {
   const rng = S.ui.focusRange || "any"; const saved = S.settings.focusFilters || [];
   const savedHTML = `<div class="fp-sec"><div class="fp-h">${esc(L("focus.saved"))}</div><div class="fp-chips">
@@ -171,6 +180,7 @@ function focusActions() {
     + (pomoCfg().enabled !== false ? `<button type="button" class="btn sm ${timerShown() ? "on" : ""}" data-act="focus-timer" aria-pressed="${timerShown()}">${ic("timer")}${esc(L("focus.timer"))}</button>` : "");
 }
 BODY.focus = function () { return Layers.run("body:focus", focusBody, arguments, this); };
+/** The Focus page: Engine.focusSections of the filtered tasks (with the focus limit, range and focus-only switch) and the focus timer panel. */
 const focusBody = () => {
   const c = ctx(); const st = S.settings;
   const sec = Engine.focusSections(applyNextFilters(areaFiltered(all())), S.projects, c);
@@ -214,6 +224,7 @@ ACT["form:ff-save"] = f => {
   const x = { id: newId(), name, filter: ffCopy(filterState("focus")), range: S.ui.focusRange || "any", only: !!S.ui.focusOnly, sort: viewSort("focus"), group: viewGroup("focus") };
   S.settings.focusFilters = (S.settings.focusFilters || []).concat([x]); S.ui.focusSaved = x.id; saveSettings(); toast(L("focus.savedDone", { name }));
 };
+/** Clear Focus's filters, range, focus-only switch and saved filter. */
 function ffClear() { Object.assign(S.ui.nextFilter, { ctx: [], ctxMode: "any", noContext: false, tags: [], energy: null, time: null, project: "", area: "", prio: [] }); S.ui.focusRange = "any"; setFocusOnly(false); S.ui.focusSaved = null; }
 ACT["ff-all"] = () => { ffClear(); renderBody(); };
 ACT["ff-apply"] = (el, e, c) => {
@@ -299,8 +310,10 @@ BODY.trash = () => {
   return h;
 };
 bodyLayers("trash");
+/** A two-click confirm: the first click changes the button's label for 3.5 seconds, the second runs fn. */
 const twoClick = (el, label, fn) => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = typeof I7s === "function" ? I7s(label) : label; setTimeout(() => { if (el.isConnected) delete el.dataset.confirm; }, 3500); return; } fn(); };
 ACT["trash-tab"] = (el, e, c) => { S.ui.trashTab = c.v; S.sel.clear(); render(); };
+/** What the Trash tab shows: deleted tasks (not those deleted with their project), or deleted projects. */
 const trashItems = () => (S.ui.trashTab || "tasks") === "tasks" ? Object.values(S.tasks).filter(t => t.deletedAt && !t.trashedWith) : Object.values(S.projects).filter(p => p.deletedAt && (!p.trashedWith || p.trashedWith === p.id));
 addStyle(`.trash-bar{flex-wrap:wrap;row-gap:6px;align-items:center}.trash-bar .btn{white-space:nowrap}`);
 ACT["trash-selall"] = () => { const ids = trashItems().map(x => x.id); const every = ids.every(id => S.sel.has(id)); S.sel.clear(); if (!every) ids.forEach(id => S.sel.add(id)); render(); };

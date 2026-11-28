@@ -16,6 +16,7 @@
   let linger = lsGet(LB_KEY, {});
   const saveLinger = () => lsSet(LB_KEY, linger);
   COMPLETE_HOOKS.push(t => { if (lbMode() === "immediately" || !t) return; const r = curRoute(); if (!r || /^(history|logbook|trash|settings)/.test(r)) return; linger[t.id] = { route: r, day: today() }; saveLinger(); });
+  /** Tasks completed in this list that stay shown until the logbook moves them (daily, or until the route changes), pruning the ones that went. → the tasks */
   function lingering(route) {
     const T = today(); let changed = false; const out = [];
     Object.keys(linger).forEach(id => { const x = linger[id]; const t = S.tasks[id]; if (!t || t.deletedAt || isOpen(t) || (lbMode() === "daily" && x.day < T) || lbMode() === "immediately") { delete linger[id]; changed = true; return; } if (x.route === route) out.push(t); });
@@ -32,6 +33,7 @@
   ACT["vx-set-sel"] = el => { S.settings[el.dataset.k] = el.value; saveSettings(); scheduleRender(); };
   // App icon badge (Badging API: installed PWA / desktop; ignored where unsupported)
   const badgeMode = () => S.settings.badgeCount || "today";
+  /** The app badge number for Settings → Badge: off, inbox, today and inbox, overdue, due soon or flagged. */
   function badgeCount() {
     const m = badgeMode(); if (m === "off") return 0; const c = typeof counts === "function" ? counts() : { today: 0, inbox: 0 };
     if (m === "inbox") return c.inbox; if (m === "today-inbox") return c.today + c.inbox;
@@ -42,6 +44,7 @@
     return c.today;
   }
   let badgeLast = null;
+  /** Set the app icon badge (navigator.setAppBadge) to badgeCount when it changed (force: always); noted in VX.badge for tests. */
   function updateBadge(force) {
     if (!S.ready) return; let n; try { n = badgeCount(); } catch (e) { return; }
     if (!force && n === badgeLast) return; badgeLast = n; W.badge.push(n);

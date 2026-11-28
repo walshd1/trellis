@@ -14,7 +14,9 @@
      ====================================================================== */
   const sndCfg = () => Object.assign({ kind: "off", vol: 40, auto: true }, S.settings.vxSound || {});
   const SND = { ctx: null, gain: null, src: null, timer: null, kind: null, manual: false };
+  /** Stop the focus sound and close its audio context. */
   function sndStop() { try { if (SND.timer) clearInterval(SND.timer); if (SND.src) SND.src.stop(); if (SND.ctx) SND.ctx.close(); } catch (e) {} Object.assign(SND, { ctx: null, gain: null, src: null, timer: null, kind: null }); W.sound = null; }
+  /** Start a focus sound of kind (ticking clock, white / brown noise or soft rain, generated with Web Audio) at volume vol. → false when the browser can't play it or kind is off. */
   function sndStart(kind, vol) {
     sndStop(); const AC = window.AudioContext || window.webkitAudioContext; if (!AC || kind === "off") return false;
     let ctxA; try { ctxA = new AC(); } catch (e) { return false; }
@@ -38,6 +40,7 @@
   let notesTimer = null;
   document.addEventListener("input", e => { const el = e.target; if (!el || el.id !== "vxFocusNotes") return; clearTimeout(notesTimer); const id = el.dataset.id; notesTimer = setTimeout(() => { if (S.tasks[id]) updateTask(id, { notes: el.value }); }, 600); });
   ACT["vx-fnotes"] = el => { clearTimeout(notesTimer); if (S.tasks[el.dataset.id] && S.tasks[el.dataset.id].notes !== el.value) updateTask(el.dataset.id, { notes: el.value }); };
+  /** The focus page's companion panel: the focus sound (kind, volume, play during sessions, play / stop) and notes for the task in focus. */
   function focusCompanionHTML() {
     const t = S.tasks[S.ui.focusTask]; const c = sndCfg();
     const snd = `<div class="vx-snd"><label class="lbl">${icn("sound", "bell")}${esc(VT("focusSound", "Focus sound"))}<select class="ctl sm" data-act-change="vx-snd" data-k="kind">${[["off", VT("sndOff", "Off")], ["tick", VT("sndTick", "Ticking clock")], ["white", VT("sndWhite", "White noise")], ["brown", VT("sndBrown", "Brown noise (ambient)")], ["rain", VT("sndRain", "Soft rain")]].map(([v, l]) => `<option value="${v}" ${c.kind === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
@@ -57,6 +60,7 @@
   }, 10);
   const domina = () => Object.assign({ on: false, every: 5, text: "Your current task is: ${title}" }, S.settings.dominaMode || {});
   let dominaLast = 0;
+  /** The spoken tracking reminder: while time is tracked on a task and it is on, says the task's name aloud (speech synthesis) after each interval; noted in VX.spoken. → whether it spoke. */
   function dominaTick(now = Date.now()) {
     const d = domina(); const tr = S.settings.tracking; if (!d.on || !tr || !tr.taskId || !S.tasks[tr.taskId] || !trackingOn()) { dominaLast = 0; return false; }
     if (dominaLast && now - dominaLast < Math.max(1, +d.every || 5) * 60000) return false;

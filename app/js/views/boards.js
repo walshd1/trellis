@@ -12,6 +12,7 @@
      5. Boards: more panel rules, list layout, keyboard (SP-B04, SP-B05, SP-B06)
      ====================================================================== */
   const isSub = t => (t.relations || []).some(r => r.kind === "parenttask" && S.tasks[r.taskId] && !S.tasks[r.taskId].deletedAt);
+  /** Whether task t passes a board panel's extra rules p (estimate and time spent ranges, and the other rule kinds of RULE_LABELS). */
   function extraMatch(t, p) {
     const est = t.estimate || 0, sp = spentMin(t);
     if (p.estMin != null && p.estMin !== "" && est < +p.estMin) return false;
@@ -30,9 +31,11 @@
   }
   if (typeof SP !== "undefined" && SP.matchPanel) Layers.add("sp:matchPanel", (args, inner) => inner([args[0], args[1]]) && extraMatch(args[0], args[1]));
   W.extraMatch = extraMatch;
+  /** The extra board panel rules: [key, label, input kind] (estimate and time spent above / below, …). */
   const RULE_LABELS = () => [["estMin", VT("estAbove", "Estimate above (min)"), "num"], ["estMax", VT("estBelow", "Estimate below (min)"), "num"], ["spentMin", VT("spentAbove", "Time spent above (min)"), "num"], ["spentMax", VT("spentBelow", "Time spent below (min)"), "num"],
     ["dueRange", VT("dueRange", "Due date"), [["", VT("any", "Any")], ["overdue", VT("fOverdue", "Overdue")], ["today", VT("dueToday", "Today or earlier")], ["tomorrow", VT("tomorrow", "Tomorrow")], ["week", VT("next7", "Next 7 days")], ["none", VT("fNoDate", "No due date")]]],
     ["backlog", VT("backlog", "Backlog"), [["", VT("any", "Any")], ["only", VT("blOnly", "Only backlog tasks")], ["exclude", VT("blExclude", "Leave out backlog tasks")]]], ["parentOnly", VT("parentOnly", "Parent only (no subtasks)"), "bool"]];
+  /** A board panel's More rules editor (a details box with a badge counting the rules in use). */
   function rulesHTML(b, p) {
     const on = RULE_LABELS().filter(([k]) => p[k] != null && p[k] !== "" && p[k] !== false);
     return `<details class="vx-prules"><summary>${esc(VT("moreRules", "More rules"))}${on.length ? ` <span class="badge">${on.length}</span>` : ""}</summary><div class="vx-prules-g">${RULE_LABELS().map(([k, l, type]) => type === "bool"

@@ -19,7 +19,9 @@
      9b. QUICK OPEN: PROJECTS, TAGS AND PERSPECTIVES ONLY (OmniFocus, Ctrl/Cmd+O)
      ====================================================================== */
   const QO = { sel: 0, items: [] };
+  /** The perspectives Quick Open lists: [route, string key, fallback name]. */
   const PERSPECTIVES = () => [["inbox", "nav.inbox", "Inbox"], ["projects", "nav.projects", "Projects"], ["contexts", "nav.contexts", "Contexts"], ["forecast", "plan.forecastNav", "Forecast"], ["important", "nav.important", "Flagged"], ["review-home", "nav.review", "Review"], ["next", "nav.next", "Next actions"], ["waiting", "nav.waiting", "Waiting"], ["someday", "nav.someday", "Someday"], ["calendar", "nav.calendar", "Calendar"], ["history", "nav.history", "Completed"], ["summary", "vx.summary", "Summary"]];
+  /** Everything Quick Open can jump to: open projects, pages, tags and contexts, and perspectives, as {kind, label, route}. */
   function qoAll() {
     const out = []; const label = (k, fb) => { const v = typeof LX === "function" ? LX(k, fb) : fb; return v === k ? fb : v; };
     activeProjects().filter(p => p.status !== "done" && p.status !== "completed").forEach(p => out.push({ kind: "project", label: p.name, route: "project-" + p.id, hint: PARKED.has(p.status) ? IT("qoParked", "Project · {status}", { status: p.status }) : IT("qoProject", "Project") }));
@@ -29,12 +31,14 @@
     if (typeof window.qoExtraItems === "function") try { out.push(...window.qoExtraItems()); } catch (e) {} // pages and more (js/views/palette-pages.js)
     return out;
   }
+  /** How well q matches name s: exact 500, then prefix, word start and partial matches, whatever the kind; 0 for no match, 1 for an empty query. */
   function qoScore(q, s) {
     q = String(q || "").toLowerCase().trim(); s = String(s || "").toLowerCase().replace(/^[#@]/, ""); if (!q) return 1;
     if (s === q) return 500; // exact name (wave 7: exact > prefix > word > partial, whatever the type)
     if (s.startsWith(q)) return 400 - s.length / 100; if (s.split(/[\s/-]+/).some(w => w.startsWith(q))) return 300; if (s.includes(q)) return 200;
     let i = 0; for (const ch of s) { if (ch === q[i]) i++; if (i === q.length) return 100; } return 0;
   }
+  /** Draw Quick Open's results for what is typed: best match first, kinds in a fixed order, the selection kept in view. */
   function qoRender() {
     const inp = $1("#w6u-qo-q"), box = $1("#w6u-qo-list"); if (!inp || !box) return; const q = inp.value;
     const ord = { project: 0, page: 1, tag: 2, perspective: 3 };
@@ -48,6 +52,7 @@
     const x = QO.items[i]; if (!x) return; closeModal();
     S.search = ""; go(x.route);
   }
+  /** Open Quick Open: a combobox and its result list. */
   function openQuickOpen() {
     QO.sel = 0;
     openModal(`<div class="w6u-qo"><h2 class="w6u-qo-t">${esc(IT("qoTitle", "Quick Open"))}</h2><input id="w6u-qo-q" class="ctl" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="w6u-qo-list" aria-label="${esc(IT("qoAria", "Jump to a project, tag or perspective"))}" placeholder="${esc(IT("qoPh", "Jump to a project, tag or perspective…"))}"><div id="w6u-qo-list" class="w6u-qo-list" role="listbox"></div><p class="muted w6u-small">${esc(IT("qoFoot", "↑ ↓ to choose, Enter to open. Ctrl/Cmd+K opens the command palette."))}</p></div>`);

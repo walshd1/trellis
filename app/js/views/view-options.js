@@ -27,6 +27,7 @@
     if (CALH.applied !== route) { CALH.applied = route; S.ui.calMode = m[1]; if (m[2]) S.ui.calDay = m[2]; }
     return routeMeta("calendar");
   });
+  /** Keep the address bar's hash in step with the calendar's mode and day (calendar-<mode>-<day>), without a history entry. */
   function calSyncHash() {
     if (typeof calMode !== "function" || !/^calendar(-|$)/.test(S.route || "")) return;
     const r = `calendar-${calMode()}-${calDay()}`; if (S.route === r) return;
@@ -36,7 +37,9 @@
   window.calSyncHash = calSyncHash;
   ["tc-nav", "tc-mode", "tc-day"].forEach(n => Layers.add("act:" + n, (a, inner) => { const r = inner(a); calSyncHash(); return r; }));
   window.calDayStart = lo => { const v = S.settings.defaultScheduleTime; if (!/^\d{2}:\d{2}$/.test(v || "")) return lo; const [h, mi] = v.split(":").map(Number); return h * 60 + mi; };
+  /** The calendar events on day d, filtered by calEventsOn when it is there. */
   function eventsFor(d) { return typeof listCalEvents === "function" ? (typeof calEventsOn === "function" ? calEventsOn(d, listCalEvents(d, d)) : listCalEvents(d, d)) : []; }
+  /** A new task from a calendar event: its title, notes and link, and its date (all day) or start and end times. */
   function eventToTask(e) {
     const allDay = e.allDay || String(e.start).length === 10;
     const f = { title: String(e.title || "Event").slice(0, 300), status: "next", notes: [e.description || e.notes || "", e.url ? e.url : ""].filter(Boolean).join("\n\n"), location: e.location || "" };
@@ -62,6 +65,7 @@
   window.tlStatusOk = t => { const v = tlSel(); return !v.length || v.includes(t.status); };
   window.tlExtraCtlHTML = () => `<label class="lbl tl-status">${esc(MGX("tlStatus", "Status"))}<select class="ctl sm tl-multi" multiple size="5" data-act-change="tl-status" aria-label="${esc(MGX("tlStatusAria", "Show tasks with status (Ctrl/Cmd-click to pick several)"))}" title="${esc(MGX("tlStatusTip", "Ctrl/Cmd-click to pick several statuses"))}">${[["", MGX("tlAll", "All open")], ["next", STATUS.next], ["waiting", STATUS.waiting], ["someday", STATUS.someday], ["inbox", STATUS.inbox]].map(([v, l]) => `<option value="${v}" ${(v ? tlSel().includes(v) : !tlSel().length) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><span class="muted tl-hint">${esc(MGX("tlHint", "Drag a bar to move it, drag its right edge to change the end. Alt+Up/Down reorders."))}</span>`;
   ACT["tl-status"] = el => { const v = [...el.selectedOptions].map(o => o.value); S.ui.tlStatus = v.includes("") && v.length === 1 || !v.length ? null : v.filter(Boolean); renderBody(); };
+  /** Move a task on the timeline by days (mode move: every date; else stretch its start or end). → whether it changed. */
   function tlApply(id, mode, days) {
     const t = S.tasks[id]; if (!t || !days) return false; const patch = {};
     if (mode === "move") ["start", "end", "due", "planned"].forEach(k => { if (t[k]) patch[k] = addDays(t[k], days); });
@@ -77,6 +81,7 @@
     return true;
   }
   window.tlApply = tlApply;
+  /** Move a project or task up or down in the timeline's order (tasks only within their project). */
   function tlReorder(kind, id, dir) {
     const w = $1("#viewBody [data-tl]"); if (!w) return;
     if (kind === "task") {
@@ -134,6 +139,7 @@
   // the default is plain time tracking (Super Productivity), which keeps idle detection working.
   const rowPlayPomodoro = () => S.settings.rowPlay === "pomodoro" && typeof POMO !== "undefined" && typeof pomoStartFor === "function" && pomoCfg().enabled !== false && POMO.kind === "pomodoro";
   window.rowPlayPomodoro = rowPlayPomodoro;
+  /** Focus sessions per task, counted over every day's metrics. */
   function sessionCounts() { const c = {}; Object.values(S.settings.metrics || {}).forEach(d => ((d && d.focusSessions) || []).forEach(s => { if (s && s.taskId) c[s.taskId] = (c[s.taskId] || 0) + 1; })); return c; }
   window.focusSessionCount = id => sessionCounts()[id] || 0;
   if (ACT["sp-play"]) Layers.add("act:sp-play", (args, inner) => {
@@ -164,6 +170,7 @@
   const SF_STATUS = ["inbox", "next", "waiting", "someday", "reference", "done", "archived"];
   window.searchExtraCount = f => ((f.status || []).length ? 1 : 0) + (f.loc ? 1 : 0) + (f.incDone ? 1 : 0) + (f.incArch ? 1 : 0) + (f.scope && f.scope !== "all" ? 1 : 0);
   window.searchHeadActions = () => filtersPopHTML("search", { top: searchExtraHTML() });
+  /** The search page's extra filters: status, scope (tasks and / or projects), location, and whether done and archived tasks count. */
   function searchExtraHTML() {
     const f = filterState("search");
     return `<div class="fp-sec"><div class="fp-h">${esc(MGX("sfStatus", "Status"))}</div><div class="fp-chips">${SF_STATUS.map(s => `<button type="button" class="chip btnchip ${(f.status || []).includes(s) ? "on" : ""}" data-act="sf-status" data-v="${s}" aria-pressed="${(f.status || []).includes(s)}">${esc(STATUS[s] || s)}</button>`).join("")}</div></div>
@@ -215,6 +222,7 @@
   const cbState = () => (S.ui.cb = S.ui.cb || { sel: [], mode: "any", statuses: CB_STATUSES.slice(), proj: {}, open: false, naming: false });
   const cbVal = x => x.startsWith("#") ? { kind: "tag", v: x.slice(1) } : { kind: "ctx", v: x.replace(/^@/, "") };
   const cbHas = (t, x) => { const o = cbVal(x); return o.kind === "tag" ? (t.tags || []).includes(o.v) : (t.contexts || []).some(c => c === o.v || c.startsWith(o.v + "/")); };
+  /** The tasks the context and tag board shows: the chosen statuses, then all or any of the picked contexts and tags. */
   function cbMatches(st) {
     let ts = areaFiltered(all()).filter(t => st.statuses.includes(t.status) && !t.cancelled);
     if (st.sel.length) ts = ts.filter(t => st.mode === "all" ? st.sel.every(x => cbHas(t, x)) : st.sel.some(x => cbHas(t, x)));
@@ -234,6 +242,7 @@
     return parts.join(" OR ");
   }
   window.contextFilterQuery = cbQuery;
+  /** The context and tag board: chips to pick contexts and tags, all / any, statuses, and the matching tasks. */
   function cbHTML() {
     const st = cbState(); const ctxs = allContexts(); const tags = allTags();
     const chip = x => `<button type="button" class="chip btnchip ${st.sel.includes(x) ? "on" : ""}" data-act="cb-pick" data-v="${esc(x)}" aria-pressed="${st.sel.includes(x)}">${esc(x)}</button>`;
@@ -316,8 +325,10 @@
   const LOCAL_MAX = 5 * 1024 * 1024;
   // ATTACHMENT_STORES (js/tasks/drawer.js) first; each attach wraps the stores pushed before it, this inline one innermost
   window.attSrc = a => { for (let i = ATTACHMENT_STORES.length - 1; i >= 0; i--) { const s = ATTACHMENT_STORES[i].src; const u = s && s(a); if (u !== undefined) return u; } return a.data || (/^(https?:|blob:|data:)/.test(a.url || "") ? a.url : "/_blob/" + a.id); };
+  /** Attach files through the attachment stores from index i down (each may handle them or pass them on), ending with the inline store. */
   const attachIn = (i, owner, files, kind) => { const st = ATTACHMENT_STORES[i]; return i < 0 ? attachInline(owner, files, kind) : st.attach ? st.attach(owner, files, kind, (o, f, k) => attachIn(i - 1, o, f, k)) : attachIn(i - 1, owner, files, kind); };
   window.localAttach = (owner, files, kind) => attachIn(ATTACHMENT_STORES.length - 1, owner, files, kind);
+  /** Attach files to a task or project as inline data (files over 5 MB are refused with a toast), then save and redraw. */
   const attachInline = async (owner, files, kind = "task") => {
     if (!owner || !files || !files.length) return;
     for (const file of [...files]) {
@@ -335,6 +346,7 @@
     return `<div class="mg-patt"><div class="lbl">${esc(MGX("pAtt", "Links and attachments"))}</div>${(p.links || []).map((l, i) => `<div class="link-row">${ic("link")}<a ${safeUrl(l.url) ? `href="${esc(safeUrl(l.url))}"` : ""} target="_blank" rel="noopener noreferrer">${esc(l.title || l.url)}</a><button type="button" class="icon-btn sm" data-act="mg-plink-del" data-id="${esc(p.id)}" data-v="${i}" aria-label="${esc(MGX("rmLink", "Remove link"))}">${ic("x")}</button></div>`).join("")}${(p.attachments || []).map(a => `<div class="file">${ic("clip")}${attA(a, attSrc(a))}${esc(a.name)}</a><button type="button" class="icon-btn sm" data-act="mg-patt-del" data-id="${esc(p.id)}" data-v="${esc(a.id)}" aria-label="${esc(MGX("rmFile", "Remove file"))}">${ic("x")}</button></div>`).join("")}
       <div class="hstack"><input class="ctl" id="mgPLink" placeholder="${esc(MGX("pLinkPh", "Paste a link and press Enter"))}" aria-label="${esc(MGX("pLinkAria", "Add link to project"))}" data-id="${esc(p.id)}"><label class="btn sm" style="cursor:pointer">${ic("clip")}${esc(MGX("attach", "Attach"))}<input type="file" hidden multiple data-act-change="mg-patt-add" data-id="${esc(p.id)}"></label></div></div>`;
   }
+  /** Add the attachments box to the open project dialog. */
   function injectProjAtt() { const p = curEditProject(); const box = $1("#modalWrap .modal"); if (!p || !box || box.querySelector(".mg-patt")) return; const anchor = box.querySelector(".row-btns"); (anchor || box.lastElementChild).insertAdjacentHTML("beforebegin", projAttHTML(p)); }
   let editPid = null; const curEditProject = () => S.projects[editPid];
   Layers.add("act:edit-project", (a, inner) => { const el = a[0]; const r = inner(a); editPid = (el && el.dataset && el.dataset.id) || ((curProject() || {}).id); injectProjAtt(); return r; });

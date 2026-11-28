@@ -19,7 +19,9 @@
   const KARMA_DAYS = 4, KARMA_PTS = 2;
   // w6d (Todoist 89): a passed Todoist date (planned, no deadline) counts too whenever past planned dates count as overdue.
   const plannedCounts = () => S.settings.plannedOverdue == null ? S.settings.quickAddMode === "todoist" : !!S.settings.plannedOverdue;
+  /** How many open tasks have been overdue (or planned and missed) for KARMA_DAYS days or more. */
   const overdueLong = () => { const T = today(); const lim = addDays(T, -KARMA_DAYS); const pc = plannedCounts(); return all().filter(t => isOpen(t) && !["someday", "reference"].includes(t.status) && (t.due ? dateOf(t.due) <= lim : pc && !!t.planned && dateOf(t.planned) <= lim)).length; };
+  /** Today's karma penalty for long-overdue tasks, kept per day in device meta (w5dKarma, the last 400 days). → the ledger */
   function karmaLedger() {
     const T = today(); const led = Object.assign({}, META().get("w5dKarma", {}) || {});
     const n = overdueLong() * KARMA_PTS;
@@ -44,6 +46,7 @@
   ACT["w5d-filter-color"] = el => { const f = filters().find(x => x.id === el.dataset.id); if (!f) return; if (el.value) f.color = el.value; else delete f.color; saveSettings(); if (typeof renderSide === "function") renderSide(); renderBody(); };
   ACT["w5d-filter-fav"] = el => { const f = filters().find(x => x.id === el.dataset.id); if (!f) return; f.favorite = !f.favorite; saveSettings(); if (typeof renderSide === "function") renderSide(); renderBody(); };
   if (typeof NAV_EXTRA !== "undefined") NAV_EXTRA.push({ group: "extras", route: "filters", label: W5("filtersNav", "Filters"), icon: "filter", count: () => "" });
+  /** Colour each saved filter's sidebar icon with the filter's colour. */
   const paintFilters = () => {
     $all('#side .nav[data-route^="filter-"]').forEach(b => { const f = filters().find(x => x.id === b.dataset.route.slice(7)); const i = b.querySelector("svg, .ic-glyph, .ic"); if (i) i.style.color = f && f.color ? f.color : ""; });
   };
