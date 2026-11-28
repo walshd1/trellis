@@ -4185,7 +4185,7 @@ a tool" lists what working like that tool would change, with a box per change, a
 replaces the silent behaviour changes of the presets: a look-and-feel card picked in Settings offers its detail pane next to
 its quick-add syntax and keys (`LF.setMode(id, {ask: true})`; programmatic `LF.setMode(id)` still sets the pane), with "All
 <tool> choices…"; the To Do and Things key presets offer Confirm before deleting / a plain date = planned and checklist →
-tasks (`Choices.offerKeys`). Nothing moved: every key keeps its name and its old control, which still works.
+tasks (`Choices.offerKeys`: a notice whose button opens the step, so the keyboard stays free). Nothing moved: every key keeps its name and its old control, which still works.
 
 **Start-up weight.** js/core/ui-base.js holds the `CHOICES` registry and two helpers (`filterMode()`, `plainDateField(wide)`);
 js/settings/settings-search.js the `cho` section, which loads js/settings/choices.js on first use (the Settings search index

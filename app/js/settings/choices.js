@@ -187,7 +187,12 @@ const Choices = (() => {
       <div class="row-btns">${ch.length ? `<button type="button" class="btn primary" data-act="cho-apply">${esc(T("apply", "Apply these choices"))}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${esc(ch.length ? L("common.cancel") : L("common.close"))}</button></div></div>`);
     return ch;
   }
-  function offerKeys(preset) { const ids = KEY_IMPLIES[preset]; if (ids && plan(KEY_TOOL[preset], ids).length) return offer(KEY_TOOL[preset], ids); return []; }
+  /** A key preset's behaviours: a notice (it doesn't take the keyboard) whose button opens the confirm step */
+  function offerKeys(preset) {
+    const ids = KEY_IMPLIES[preset], t = KEY_TOOL[preset], ch = ids ? plan(t, ids) : [];
+    if (ch.length) toastActions(T("ofTitle", "Work like {tool}", { tool: TOOLS[t] }) + ": " + ch.map(x => byId(x.id).label()).join(", "), [{ label: T("preShow", "Show what would change"), fn: () => offer(t, ids) }]);
+    return ch;
+  }
   ACT["cho-apply"] = () => {
     const picks = [...document.querySelectorAll("#modalWrap [data-cho-pick]:checked")].map(el => [el.dataset.choPick, JSON.parse(el.dataset.v)]);
     closeModal(); let n = 0; picks.forEach(([id, v]) => { if (set(id, v)) n++; });
