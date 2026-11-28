@@ -9,7 +9,7 @@ const W11N = (() => {
   const $qa = $$;
   const ZKo = () => (window.ZK && typeof ZK.on === "function" ? ZK : null);
   const zkOn = () => { const z = ZKo(); return !!(z && z.on()); };
-  const isNote = p => !!(p && p.zk && !p.zk.box && p.zk.id && !p.deletedAt);
+  const isNote = ZK.isNote; // js/notes/zettel.js
   const titleOf = p => (AFP.titleOf ? AFP.titleOf(p) : (p && p.title) || "");
   const lang = () => { try { return (typeof I18n !== "undefined" && I18n.lang) || document.documentElement.lang || "en"; } catch (e) { return "en"; } };
   const now = () => (typeof wallNow === "function" ? wallNow() : new Date());

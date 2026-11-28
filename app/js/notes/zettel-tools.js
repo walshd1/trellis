@@ -7,7 +7,7 @@ const W12N = (() => {
   const $q = $; // core.js
   const $qa = $$;
   const zkOn = () => !!(ZK.on && ZK.on());
-  const isNote = p => !!(p && p.zk && !p.zk.box && p.zk.id && !p.deletedAt);
+  const isNote = ZK.isNote; // js/notes/zettel.js
   const titleOf = p => AFP.titleOf(p);
   const flush = () => { try { if (window.W9P && W9P.flush) W9P.flush(); } catch (e) { /* next flush */ } };
   Object.assign(ICONS, {

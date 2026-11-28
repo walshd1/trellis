@@ -9,10 +9,9 @@
 (() => {
   const X = ZKX, IT = LXP("zkx."), IZ = LXP("zk.");
   const $q = $, $qa = $$; // core.js
-  const isNote = p => !!(p && p.zk && !p.zk.box && p.zk.id && !p.deletedAt);
+  const { isNote, typeOf } = ZK; // js/notes/zettel.js
   const titleOf = p => AFP.titleOf(p), cfg = () => ZK.cfg(), ix = () => ZK.index();
   const TYPES = ["fleeting", "literature", "permanent", "structure"];
-  const typeOf = p => (TYPES.includes(p.zk.type) ? p.zk.type : "permanent");
   const typeLabel = t => IZ("t" + t[0].toUpperCase() + t.slice(1), t);
   const flush = () => { try { W9P.flush(); } catch (e) { /* next flush */ } };
   const plain = md => String(md || "").replace(/```[\s\S]*?```/g, " ").replace(/!?\[\[([^\]\n|]*\|)?([^\]\n]*)\]\]/g, "$2").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s+/g, " ").trim();

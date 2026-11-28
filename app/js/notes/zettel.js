@@ -201,6 +201,7 @@ const Zettel = (() => {
   const typeLabel = t => ({ fleeting: IT("tFleeting", "Fleeting"), literature: IT("tLiterature", "Literature"), permanent: IT("tPermanent", "Permanent"), structure: IT("tStructure", "Structure") }[t] || t);
   const isNote = p => !!(p && p.zk && !p.zk.box && p.zk.id && !p.deletedAt);
   const typeOf = p => (TYPES.includes(p.zk.type) ? p.zk.type : "permanent");
+  W.isNote = isNote; W.typeOf = typeOf; // one copy, for the other slip-box files
   const notes = (o = {}) => AFP.pages(o).filter(isNote);
   const allRecords = () => { const m = S.pages || {}; return typeof ownRecords === "function" ? ownRecords(m) : Object.values(m); };
   const takenIds = () => new Set(allRecords().filter(p => p && p.zk && p.zk.id).map(p => String(p.zk.id)));
