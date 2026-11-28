@@ -120,7 +120,9 @@ const Lazy = (() => {
   /** A BODY stub: "Loading…" now, the group's own BODY[kind] after the load. */
   const body = (id, kind) => { const stub = BODY[kind] = () => (load(id).then(() => { if (BODY[kind] !== stub) renderBody(); }, fail), loading()); };
   /** A Settings section of the group (hidden while it is off): empty until the group is loaded, then sec.html(). */
-  const settings = (id, sec) => { const x = Object.assign({}, sec, { lazy: id, html: () => (get(id).done ? sec.html() : (load(id).then(() => window.refreshSettings && refreshSettings(), fail), "")) }); SETTINGS_SECTIONS.push(x); return x; };
+  // Redraws Settings after the load only while this section's placeholder is on screen, so a load started by settings search
+  // or another page never redraws a form the user is filling in.
+  const settings = (id, sec) => { const x = Object.assign({}, sec, { lazy: id, html: () => (get(id).done ? sec.html() : (load(id).then(() => { if (window.refreshSettings && document.querySelector('[data-lz-sec="' + id + '"]')) refreshSettings(); }, fail), `<span data-lz-sec="${id}"></span>`)) }); SETTINGS_SECTIONS.push(x); return x; };
   const nav = (id, item) => NAV_EXTRA.push(Object.assign({ lazy: id }, item));
   /** Run fn once the group is loaded (→ Promise of its result); a failed load toasts om.loadFail. */
   const use = (id, fn) => load(id).then(fn, fail);
