@@ -7314,7 +7314,7 @@
   "spc.nTasks": "{count, plural, one {# sarcină} few {# sarcini} other {# de sarcini}}",
   "spc.newSpace": "Un spațiu partajat nou",
   "spc.noEdit": "Rolul tău în acel spațiu nu poate adăuga elemente.",
-  "spc.unpub": "{count, plural, one {Pagina sa publică a fost retrasă.} other {Cele # pagini publice ale sale au fost retrase.}}",
+  "spc.unpub": "{count, plural, one {Pagina sa publică a fost retrasă.} few {Cele # pagini publice ale sale au fost retrase.} other {Cele # de pagini publice ale sale au fost retrase.}}",
   "spc.ph": "Scrie un mesaj. @ menționează un membru.",
   "spc.replyTo": "Răspuns pentru {name}",
   "spc.shareGo": "Mută în spațiu",

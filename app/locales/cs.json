@@ -7314,7 +7314,7 @@
   "spc.nTasks": "{count, plural, one {# úkol} few {# úkoly} many {# úkolu} other {# úkolů}}",
   "spc.newSpace": "Nový sdílený prostor",
   "spc.noEdit": "Vaše role v tom prostoru nemůže přidávat položky.",
-  "spc.unpub": "{count, plural, one {Jeho veřejná stránka byla stažena.} other {Jeho veřejné stránky (#) byly staženy.}}",
+  "spc.unpub": "{count, plural, one {Jeho veřejná stránka byla stažena.} few {Jeho # veřejné stránky byly staženy.} many {Jeho # veřejné stránky bylo staženo.} other {Jeho # veřejných stránek bylo staženo.}}",
   "spc.ph": "Napište zprávu. @ zmíní člena.",
   "spc.replyTo": "Odpověď pro {name}",
   "spc.shareGo": "Přesunout do prostoru",

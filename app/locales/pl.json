@@ -7314,7 +7314,7 @@
   "spc.nTasks": "{count, plural, one {# zadanie} few {# zadania} many {# zadań} other {# zadania}}",
   "spc.newSpace": "Nowa wspólna przestrzeń",
   "spc.noEdit": "Twoja rola w tej przestrzeni nie pozwala dodawać elementów.",
-  "spc.unpub": "{count, plural, one {Jego publiczna strona została wycofana.} other {Jego publiczne strony (#) zostały wycofane.}}",
+  "spc.unpub": "{count, plural, one {Jego publiczna strona została wycofana.} few {Jego # publiczne strony zostały wycofane.} many {Jego # publicznych stron zostało wycofanych.} other {Jego # publicznej strony zostało wycofanych.}}",
   "spc.ph": "Napisz wiadomość. @ wspomina członka.",
   "spc.replyTo": "Odpowiedź dla: {name}",
   "spc.shareGo": "Przenieś do przestrzeni",
