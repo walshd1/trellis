@@ -66,7 +66,8 @@ const T = async (id, fn, o = {}) => {
     const before = await parse();
     ok(before[0] && !before[1], "today: a plain date in the default (Mindwtr) style is the due date");
     await p.selectOption("#cho-C03", JSON.stringify("planned")); await wait(300);
-    ok(await ev(() => S.settings.plainDateMeans === "planned" && JSON.parse(localStorage.getItem("trellis-tasks-v1") || "{}").settings.plainDateMeans === "planned"), "the choice is saved as plainDateMeans");
+    await p.waitForFunction(() => { const o = JSON.parse(localStorage.getItem("trellis-tasks-v1") || "{}"); return !!(o.settings && o.settings.plainDateMeans === "planned"); }, null, { timeout: 5000 }).catch(() => {}); // the save is debounced
+    ok(await ev(() => S.settings.plainDateMeans === "planned" && (JSON.parse(localStorage.getItem("trellis-tasks-v1") || "{}").settings || {}).plainDateMeans === "planned"), "the choice is saved as plainDateMeans");
     const after = await parse(); ok(!after[0] && after[1] === before[0], "behaviour changes: the same text now sets the planned date " + after[1]);
     ok(await ev(() => plainDateField() === "planned" && plainDateField(1) === "planned"), "the drawer's Type a date, voice capture and Suggested days follow it");
     ok(await ev(() => !!document.querySelector('[data-cho="C03"] .cho-reset')), "a changed row shows Reset to default");
