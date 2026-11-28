@@ -197,7 +197,7 @@ const setFocusOnly = v => { S.ui.focusOnly = !!v; lpSet("focusOnly", S.ui.focusO
 ACT["focus-only"] = () => { setFocusOnly(!S.ui.focusOnly); renderBody(); };
 ACT["focus-timer"] = () => { const on = timerShown(); if (on && (POMO.running || POMO.remaining != null || POMO.base)) { toast(L("focus.timerBusy")); return; } lpSet("timer", !on); renderBody(); };
 /* Saved Focus filters (Mindwtr "Saved Filters" in Focus): named criteria + sort + group, synced in settings. */
-const ffCopy = o => JSON.parse(JSON.stringify(o));
+const ffCopy = clone;
 ACT["form:ff-save"] = f => {
   const name = f.name.value.trim(); if (!name) { toast(L("focus.savedNeedName")); return; }
   const x = { id: newId(), name, filter: ffCopy(filterState("focus")), range: S.ui.focusRange || "any", only: !!S.ui.focusOnly, sort: viewSort("focus"), group: viewGroup("focus") };

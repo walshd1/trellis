@@ -13,7 +13,7 @@ const Template = (() => {
   const dOf = s => String(s).slice(0, 10);
   const addD = (s, n) => { const [y, m, d] = dOf(s).split("-").map(Number); const x = new Date(y, m - 1, d + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
   const diff = (a, b) => { const p = s => { const [y, m, d] = dOf(s).split("-").map(Number); return Date.UTC(y, m - 1, d); }; return Math.round((p(b) - p(a)) / 864e5); };
-  const cp = o => JSON.parse(JSON.stringify(o));
+  const cp = clone;
   /** Snapshot the fields a template keeps from one task. */
   function snap(t) {
     const f = {};

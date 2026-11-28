@@ -27,7 +27,7 @@ const TWJ = (() => {
   const IGNORE = new Set(["updatedAt", "modifiedBy", "activity", "_clk", "firedKeys", "calEvents", "timeSpent"]); // bookkeeping: a write that only restamps these is not an action
   const SKIP_ORIGINS = ["remote", "sync", "load", "migrate", "restore", "import", "sandbox", "timer", "system"];
   const J = v => (v === undefined ? "null" : JSON.stringify(v));
-  const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+  const clone = cloneOpt;
   /* The journal is read from storage on first use (an undo, a recorded action, the history), not while the page starts. */
   const states = new Map(); const dirty = new Set(); let legacyGone = false;
   const st = (k = wsKey()) => {

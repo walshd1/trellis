@@ -24,7 +24,6 @@ const TWH = (() => {
   const note = (e) => { logs.unshift(Object.assign({ at: Date.now() }, e)); logs.length = Math.min(logs.length, 50); if (e.kind === "slow" || e.kind === "error") try { console.warn("[hooks]", e.hook, e.name, e.kind, e.msg || ""); } catch (x) { /* no console */ } };
   function on(ev, fn, name) { if (!EVENTS.includes(ev) || !(fn instanceof Function)) throw new Error("TWH.on: unknown event or not a function"); const h = { fn, name: String(name || fn.name || "hook"), strikes: 0, off: false }; hooks[ev].push(h); return () => off(ev, fn); }
   function off(ev, fn) { if (hooks[ev]) hooks[ev] = hooks[ev].filter(h => h.fn !== fn); }
-  const clone = v => JSON.parse(JSON.stringify(v));
   const SAFE_SKIP = new Set(["id", "createdAt", "v", "_clk"]);
   /** Run one hook with the budget; returns {ok, value} (ok false: skipped). */
   function call(h, ev, args) {

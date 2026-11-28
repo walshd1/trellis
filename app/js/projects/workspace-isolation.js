@@ -13,7 +13,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
   const J = o => JSON.stringify(o === undefined ? null : o);
-  const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
+  const clone = cloneOpt;
   const TS = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage : null);
   const META = () => (TS() ? TS().meta : { get: (k, d) => d, set: () => {}, patch: () => {} });
   const refresh = () => refreshSettings();
