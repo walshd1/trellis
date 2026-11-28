@@ -3,12 +3,13 @@
  * before it loads, at the position the whole file used to hold in index.html so registry order is unchanged.
  * Registers: ROUTES "jira" (the page's title and its Import & export action), BODY "jira" and ACT "integrations" (Lazy stubs),
  * NAV_EXTRA Jira (hidden while the group is off), Hooks "task:complete" / "task:completed" (completing a Jira-linked task offers
- * to close the issue: the offer itself is Integrations.offerClose), Hooks "route:change" (Settings loads the group, for
- * js/review/flows.js's Integrations section), and the global integrationDrawerHTML(t) that js/tasks/drawer.js calls.
+ * to close the issue: the offer itself is Integrations.offerClose), Hooks "route:change" (Settings → Integrations loads the
+ * group, for js/review/flows.js's Integrations section), and the global integrationDrawerHTML(t) that js/tasks/drawer.js calls.
  * Settings → Choose how Trellis works → Features → Jira and Omni apps (featConnectors, on by default): on, the group loads on
- * first use (the Jira page, Settings, a Jira-linked task's drawer, Import & export); off, nothing loads (a linked task's data
- * still syncs, exports and backs up). Node: requiring this file gives jira-omni.js's module (test/integrations.test.js tests
- * its pure part). Tests: test/integrations.smoke.js, test/features.smoke.js FT-xx. CONTRACT.md section 5 "Lazy groups". */
+ * first use (the Jira page, Settings → Integrations, a Jira-linked task's drawer, Import & export); off, nothing loads (a linked
+ * task's data still syncs, exports and backs up). Node: requiring this file gives jira-omni.js's module
+ * (test/integrations.test.js tests its pure part). Tests: test/integrations.smoke.js, test/features.smoke.js FT-xx.
+ * CONTRACT.md section 5 "Lazy groups". */
 "use strict";
 if (!globalThis.window) module.exports = require("./jira-omni.js");
 else {
@@ -20,8 +21,9 @@ else {
   Lazy.nav("connectors", { group: "more", route: "jira", label: "Jira", icon: "link" });
   Hooks.on("task:complete", c => { const before = S.tasks[c.id]; c.jiraWasOpen = before && !isDoneStatus(before); });
   Hooks.on("task:completed", c => { const t = S.tasks[c.id]; if (c.jiraWasOpen && t && t.ext && t.ext.system === "jira" && Lazy.on("connectors")) Lazy.use("connectors", () => Integrations.offerClose(c)); });
-  /** Settings (route settings or settings/…) shows the group's Integrations section: load it there while the feature is on. */
-  const onSettings = r => { if (/^settings(\/|$)/.test(r || "") && Lazy.on("connectors")) Lazy.load("connectors").catch(() => {}); };
+  /** Settings → Integrations (route settings/integrations) shows the group's section: load it there while the feature is on.
+   *  Only that page: a load elsewhere would redraw Settings under a form being filled in (a picked import file). */
+  const onSettings = r => { if (r === "settings/integrations" && Lazy.on("connectors")) Lazy.load("connectors").catch(() => {}); };
   Hooks.on("route:change", ({ to }) => onSettings(to));
   whenReady(() => onSettings(S.route));
 }
