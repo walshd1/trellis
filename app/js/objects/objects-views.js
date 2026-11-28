@@ -9,6 +9,7 @@
   const { M, IT, ld, sv, OPT_COLORS, ico, dayOf, fdate, fmtLabel, keyLabel, keyFormat, kindLabel, keysFor, typeOpts } = U.h;
   /* ================================================================ owners of views */
   const libState = () => Object.assign({ views: null, viewId: null, types: [] }, ld("om-lib-v1", {}));
+  /** A new view of a kind (grid by default) with its default title. */
   const defView = kind => ({ id: newId(), kind: kind || "grid", title: IT("v." + (kind || "grid"), { grid: "Grid", list: "List", gallery: "Gallery", kanban: "Kanban", calendar: "Calendar", timeline: "Timeline", graph: "Graph" }[kind || "grid"]) });
   const KINDS = ["grid", "list", "gallery", "kanban", "calendar", "timeline", "graph"];
   /** An owner: {key, views, viewId, rows(), save(views, viewId), typeIds, newType, add(rowId)?}. */
@@ -33,10 +34,12 @@
   }
   const curView = o => o.views.find(v => v.id === o.viewId) || o.views[0];
   function saveView(o, v) { const vs = o.views.map(x => (x.id === v.id ? v : x)); if (!vs.some(x => x.id === v.id)) vs.push(v); o.save(vs, v.id); }
+  /** The rows a view shows: the source's rows filtered by its conditions and sorted by its sorts. */
   function viewRows(o, v) {
     const rows = M.query(o.rows(), { conds: v.conds || [] }, OM.val, Date.now());
     return M.sortRows(rows, v.sorts || [], OM.val, cmpVals);
   }
+  /** Compare two property values for sorting (lists by length, numbers, dates, text with the locale). */
   function cmpVals(a, b, f) {
     const d = PROP_TYPES[f]; if (Array.isArray(a) || Array.isArray(b)) return (a || []).length - (b || []).length;
     if (typeof a === "number" && typeof b === "number") return a - b;
@@ -77,6 +80,7 @@
     try { body = ({ grid: gridHTML, list: listHTML, gallery: galleryHTML, kanban: kanbanHTML, calendar: calHTML, timeline: timelineHTML, graph: graphViewHTML }[v.kind] || gridHTML)(o, v, rows); } catch (e) { console.error(e); body = ""; }
     return `<div class="om-views" data-om-views="${ok}"><div class="om-vbar"><div class="om-vtabs" role="tablist">${tabs}</div>${add}<span class="sp"></span><span class="muted om-count">${esc(IT("countN", "{count, plural, one {# object} other {# objects}}", { count: rows.length }))}</span>${newBtn}</div>${settingsHTML(o, v)}<div class="om-vbody om-v-${esc(v.kind)}">${body}</div></div>`;
   }
+  /** A view's settings: kind, conditions, sorts, visible properties, group / date / start / end property and default template. */
   function settingsHTML(o, v) {
     const ok = esc(o.key), K = keysFor(o.typeIds); const kopt = (cur, list = K) => list.map(k => `<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc(keyLabel(k))}</option>`).join("");
     const conds = (v.conds || []).map((c, i) => condRow(o.key, "v", c, i, K)).join("");
@@ -99,6 +103,7 @@
       <div class="om-sec-t">${esc(IT("sorts", "Sorts"))}</div>${sorts}<button type="button" class="btn sm" data-act="om-sort-add" data-o="${ok}">${ic("plus")}${esc(IT("addSort", "Add a sort"))}</button>
       <div class="om-sec-t">${esc(IT("shownProps", "Shown properties"))}</div>${props}</details>`;
   }
+  /** Labels of the condition operators (is, is not, contains, is empty, before / after …). */
   const OPL = () => ({ is: LX("vx.fbIs", "is"), isnot: LX("vx.fbIsNot", "is not"), has: LX("vx.fbContains", "contains"), nothas: IT("op.nothas", "does not contain"), empty: IT("op.empty", "is empty"), notempty: IT("op.notempty", "is not empty"), "=": "=", "!=": "≠", ">": ">", "<": "<", ">=": "≥", "<=": "≤", on: IT("op.on", "is on"), before: IT("op.before", "is before"), after: IT("op.after", "is after"), within: IT("op.within", "within days"), any: LX("vx.fbAnyOf", "has any of"), all: IT("op.all", "has all of"), none: LX("vx.fbNoneOf", "has none of"), checked: IT("op.checked", "is checked"), unchecked: IT("op.unchecked", "is not checked") });
   /** One condition row: w "v" (a view's filters) or "q" (a query's source conditions). */
   function condRow(key, w, c, i, K) {
@@ -114,15 +119,19 @@
     }
     return `<div class="om-crow"><select class="ctl sm" data-act-change="om-cond" ${A} data-f="key" aria-label="${esc(LX("afd.rollTarget", "Property"))}">${K.map(k => `<option value="${esc(k)}" ${k === c.key ? "selected" : ""}>${esc(keyLabel(k))}</option>`).join("")}</select><select class="ctl sm" data-act-change="om-cond" ${A} data-f="op" aria-label="${esc(LX("vx.fbOp", "Condition"))}">${ops.map(x => `<option value="${esc(x)}" ${x === c.op ? "selected" : ""}>${esc(OPL()[x] || x)}</option>`).join("")}</select>${val}<button type="button" class="icon-btn sm" data-act="om-cond-del" ${A} aria-label="${esc(IT("removeFilter", "Remove filter"))}">${ic("x")}</button></div>`;
   }
+  /** A grid view: a table with a column per visible property, cells editable in place. */
   function gridHTML(o, v, rows) {
     const cs = cols(o, v); const ok = esc(o.key);
     return `<div class="om-gridw"><table class="om-grid"><thead><tr>${cs.map(k => `<th scope="col" data-k="${esc(k)}">${esc(keyLabel(k))}</th>`).join("")}</tr></thead><tbody>${rows.slice(0, 500).map(rw => `<tr data-om-row="${esc(rw.id)}">${cs.map(k => `<td data-act="om-cell" data-o="${ok}" data-r="${esc(rw.id)}" data-k="${esc(k)}" class="om-c-${esc(keyFormat(k))}">${cell(rw, k)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${rows.length ? "" : `<p class="muted">${esc(IT("noObjects", "No objects here yet."))}</p>`}`;
   }
+  /** The property chips of a card or list row (every key but the title). */
   const propsLine = (rw, ks) => ks.filter(k => k !== "title").map(k => { const h = cell(rw, k); return h ? `<span class="om-pchip" title="${esc(keyLabel(k))}">${h}</span>` : ""; }).join("");
+  /** A list view: a row per object with its icon, title and property chips. */
   function listHTML(o, v, rows) {
     const ks = v.cardProps && v.cardProps.length ? v.cardProps : ["type", "modified"];
     return rows.length ? `<div class="list om-list">${rows.slice(0, 500).map(rw => `<div class="row om-lrow" data-om-row="${esc(rw.id)}"><div class="row-main"><div class="row-title">${cell(rw, "title")}</div><div class="row-meta">${propsLine(rw, ks)}</div></div></div>`).join("")}</div>` : `<p class="muted">${esc(IT("noObjects", "No objects here yet."))}</p>`;
   }
+  /** A gallery view: cards with cover, icon, title and property chips. */
   function galleryHTML(o, v, rows) {
     const ks = v.cardProps && v.cardProps.length ? v.cardProps : ["type"];
     return rows.length ? `<div class="om-gallery">${rows.slice(0, 300).map(rw => { const cov = rw.rec.cover ? AFP.coverCSS(rw.rec.cover) : ""; return `<div class="card om-card" data-om-row="${esc(rw.id)}"><div class="om-cover" ${cov ? `style="${cov}"` : ""}>${cov ? "" : `<span class="om-bigico">${ico(OM.icon(rw))}</span>`}</div><div class="om-cardb">${cell(rw, "title")}<div class="om-cardp">${propsLine(rw, ks)}</div></div></div>`; }).join("")}</div>` : `<p class="muted">${esc(IT("noObjects", "No objects here yet."))}</p>`;
@@ -134,7 +143,9 @@
     if (key === "done" || fmt === "checkbox") return [{ id: "1", label: LX("afd.yes", "Yes") }, { id: "", label: LX("edg.tpl.no", "No") }];
     const f = OM.prop(String(key).slice(3)); return [{ id: "", label: IT("noValue", "No value") }].concat(((f && f.options) || []).map(x => ({ id: x.id, label: x.name, color: x.color })));
   }
+  /** The kanban column keys an object falls in for a property (type, a checkbox, select options, or the empty column). */
   function colOf(rw, key) { const x = OM.val(rw, key); if (key === "type") return [String(x.value)]; if (key === "done" || x.format === "checkbox") return [x.value ? "1" : ""]; const v = x.value; return Array.isArray(v) ? (v.length ? v.map(String) : [""]) : [v == null ? "" : String(v)]; }
+  /** A kanban view grouped by a property, cards draggable between columns (which changes the value). */
   function kanbanHTML(o, v, rows) {
     const key = v.group || "type"; const gs = groupsOf(key, rows); const ks = v.cardProps || []; const ok = esc(o.key);
     return `<div class="om-board">${gs.map(g => { const items = rows.filter(rw => colOf(rw, key).includes(g.id)); return `<section class="om-col" data-om-col="${esc(g.id)}" data-o="${ok}" aria-label="${esc(g.label)}"><div class="om-colh">${g.color ? `<i class="pl-dot" style="background:${esc(safeColor(g.color, "#888"))}"></i>` : ""}<b>${esc(g.label)}</b><span class="muted">${items.length}</span></div>${items.slice(0, 200).map(rw => `<div class="card om-kcard" draggable="true" data-om-card="${esc(rw.id)}" data-o="${ok}">${cell(rw, "title")}<div class="om-cardp">${propsLine(rw, ks)}</div><select class="ctl sm om-kmove" data-act-change="om-kmove" data-o="${ok}" data-r="${esc(rw.id)}" aria-label="${esc(IT("moveTo", "Move to"))}">${gs.map(x => `<option value="${esc(x.id)}" ${x.id === g.id ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></div>`).join("")}</section>`; }).join("")}</div>`;
@@ -148,6 +159,7 @@
     if (f.type === "multi") { const cur = ((rw.rec.cf || {})[f.id] || []).filter(x => x !== to); return OM.setVal(rw.coll, rw.id, f.id, to ? [to].concat(cur) : []); }
     return OM.setVal(rw.coll, rw.id, f.id, to || null);
   }
+  /** A calendar view of a month by a date property (due for task sources, else created). */
   function calHTML(o, v, rows) {
     const key = v.date || (keysFor(o.typeIds).includes("due") && rows.some(r => r.coll === "tasks") ? "due" : "created"); const ok = esc(o.key);
     const cal = S.ui.omCal = S.ui.omCal || {}; const ym = cal[o.key] || today().slice(0, 7);
@@ -158,6 +170,7 @@
     for (let d = 1; d <= days; d++) { const k = ym + "-" + String(d).padStart(2, "0"); const its = by[k] || []; cells += `<div class="om-cald ${k === today() ? "now" : ""}" data-day="${k}"><button type="button" class="om-caln" data-act="nav" data-route="date-${k}" aria-label="${esc(fmtDate(k))}">${d}</button>${its.slice(0, 4).map(rw => `<button type="button" class="om-calt" data-act="nav" data-route="${esc(OM.route(rw))}">${esc(OM.title(rw))}</button>`).join("")}${its.length > 4 ? `<span class="muted">+${its.length - 4}</span>` : ""}</div>`; }
     return `<div class="om-cal"><div class="om-calh"><button type="button" class="icon-btn sm" data-act="om-cal" data-o="${ok}" data-v="-1" aria-label="${esc(LX("afd.prevMonth", "Previous month"))}">‹</button><b>${esc(first.toLocaleDateString(undefined, { month: "long", year: "numeric" }))}</b><button type="button" class="icon-btn sm" data-act="om-cal" data-o="${ok}" data-v="1" aria-label="${esc(LX("afd.nextMonth", "Next month"))}">›</button></div><div class="om-calg">${wd.map(x => `<div class="om-calw">${esc(x)}</div>`).join("")}${cells}</div></div>`;
   }
+  /** A timeline view: a bar per object from its start to its end property. */
   function timelineHTML(o, v, rows) {
     const sk = v.start || "created", ek = v.end || "due"; const now = Date.now();
     const items = rows.map(rw => { const a = M.ymdOf(OM.val(rw, sk).value, now), b = M.ymdOf(OM.val(rw, ek).value, now) || a; return a || b ? { rw, a: a || b, b: b < (a || b) ? a || b : b } : null; }).filter(Boolean).sort((x, y) => (x.a < y.a ? -1 : 1));
@@ -166,12 +179,14 @@
     const dn = s => Math.round(parseYmd(s).getTime() / 864e5); const span = Math.max(1, dn(hi) - dn(lo) + 1);
     return `<div class="om-tl"><div class="om-tlh"><span>${esc(fdate(lo))}</span><span>${esc(fdate(hi))}</span></div>${items.slice(0, 300).map(x => { const l = (dn(x.a) - dn(lo)) / span * 100, w = Math.max(1.5, (dn(x.b) - dn(x.a) + 1) / span * 100); return `<div class="om-tlr"><div class="om-tll">${cell(x.rw, "title")}</div><div class="om-tlt"><span class="om-tlbar" style="left:${l.toFixed(2)}%;width:${Math.min(100 - l, w).toFixed(2)}%" title="${esc(fdate(x.a) + " → " + fdate(x.b))}"></span></div></div>`; }).join("")}</div>`;
   }
+  /** A graph view: a card that opens the global graph limited to these objects. */
   function graphViewHTML(o, v, rows) {
     return `<div class="card om-gview"><p>${esc(IT("graphView", "These {count, plural, one {# object} other {# objects}} and the links between them, on the graph.", { count: rows.length }))}</p><button type="button" class="btn primary" data-act="om-v-graph" data-o="${esc(o.key)}">${ic("zkgraph")}${esc(IT("openGraph", "Open the graph"))}</button></div>`;
   }
 
   /* ---------- view actions ---------- */
   const O = el => owner(el.dataset.o);
+  /** An ACT handler factory: fn edits a copy of the view of the element's source, which is saved unless fn returns false. */
   const withV = fn => (el, e, c) => { const o = O(el); if (!o) return; const v = JSON.parse(JSON.stringify(curView(o))); if (fn(o, v, el, e, c) !== false) { saveView(o, v); refresh(el.dataset.o); } };
   /** Re-render the views of an owner in place (collection pages) or the whole body. */
   function refresh(key) { const box = document.querySelector(`[data-om-coll]`); if (box && key && key.startsWith("coll:")) { box.innerHTML = viewsHTML(key); return; } renderBody(); }
@@ -200,6 +215,7 @@
     "om-kmove": el => { const o = O(el); const rw = OM.row(el.dataset.r); if (!o || !rw) return; const v = curView(o); applyGroup(rw, v.group || "type", el.value); refresh(o.key); },
     "om-cell": (el, e) => { if (e && e.target && e.target.closest && e.target.closest("a,button,input,select")) return; cellEdit(el); },
   });
+  /** Change a query's conditions through fn and save the query record. */
   function qCond(el, fn) { const o = O(el); if (!o || !o.rec) return; const q = Object.assign({ types: [], conds: [] }, o.rec.query || {}); q.conds = fn(q.conds || []); OM.patchRec("pages", o.rec.id, { query: q }); renderBody(); }
   /* inline grid editing */
   function cellEdit(td) {
@@ -213,6 +229,7 @@
     openModal(`<h2>${esc(f.name)}</h2><p class="sub">${esc(OM.title(rw))}</p><div class="om-props om-modal-props" data-om-props="${rw.coll}:${esc(rw.id)}" data-only="${esc(f.id)}"></div><div class="row-btns"><button class="btn primary" data-act="om-modal-done">${esc(LX("afd.done", "Done"))}</button></div>`);
     U.fillPanel(document.querySelector("#modalWrap [data-om-props]"));
   }
+  /** Edit a grid cell in place with an input of type (text, number, date), saving on Enter or blur and cancelling on Escape. */
   function inlineInput(td, rw, key, v, type) {
     td.innerHTML = `<input class="ctl sm om-inl" type="${type}" data-om-inl="1" value="${esc(v == null ? "" : type === "datetime-local" && String(v).length === 10 ? v + "T09:00" : v)}" aria-label="${esc(keyLabel(key))}">`;
     const inp = td.firstElementChild; inp.focus(); if (inp.select && type === "text") inp.select();
@@ -229,6 +246,7 @@
   document.addEventListener("drop", e => { const col = e.target && e.target.closest && e.target.closest("[data-om-col]"); if (!col || !dragId) return; e.preventDefault(); const o = owner(col.dataset.o); const rw = OM.row(dragId); dragId = null; if (!o || !rw) return; applyGroup(rw, curView(o).group || "type", col.dataset.omCol); refresh(o.key); });
   document.addEventListener("dragend", () => { dragId = null; });
 
+  /** A query's page (set-<id>): its source types and conditions, then its objects in its views. */
   function setBody(id) {
     const r = OM.live(id); if (!r) return ""; const q = Object.assign({ types: [], conds: [] }, r.query || {}); const K = keysFor(q.types);
     return `<div class="card om-thead"><div class="om-tgrid"><label class="om-icol">${esc(LX("afd.icon", "Icon"))}<input class="ctl om-icoin" value="${esc(r.icon || "")}" placeholder="🔎" maxlength="4" data-act-change="om-s-set" data-v="${esc(id)}" data-f="icon"></label><label class="om-grow">${esc(LX("afd.personPh", "Name"))}<input class="ctl" value="${esc(r.title || "")}" maxlength="200" data-act-change="om-s-set" data-v="${esc(id)}" data-f="title"></label></div>

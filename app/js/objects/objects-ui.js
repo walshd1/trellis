@@ -27,6 +27,7 @@ const OMUI = (() => {
   };
   /** A format's display name: PROP_TYPES labels are functions (localised at call time) or plain strings (some add-on formats). */
   const fmtLabel = f => { const l = PROP_TYPES[f] && PROP_TYPES[f].label; return (l && (l.call ? l() : String(l))) || f; };
+  /** Labels of the built-in property keys every object has (name, type, kind, created, modified …). */
   const SYS = () => ({ title: LX("afd.personPh", "Name"), type: LX("dx.pub.colType", "Type"), kind: LX("w5u.frecKind", "Kind"), created: LX("dx.ed.p.created", "Created"), modified: LX("dx.ed.p.updated", "Last edited"), createdBy: IT("k.createdBy", "Created by"), modifiedBy: IT("k.modifiedBy", "Last edited by"), due: LX("vx.dueRange", "Due date"), done: LX("afd.done", "Done"), tags: LX("dx.ai.tags", "Tags") });
   const keyLabel = k => (String(k).startsWith("cf:") ? (OM.prop(k.slice(3)) || {}).name || "?" : SYS()[k] || k);
   const keyFormat = k => (String(k).startsWith("cf:") ? (OM.prop(k.slice(3)) || {}).type || "text" : M.SYS_FORMAT[k] || "text");
@@ -37,6 +38,7 @@ const OMUI = (() => {
     if (ts.length) ts.forEach(t => t.props.forEach(p => ps.add(p))); else OM.props().forEach(f => ps.add(f.id));
     return M.SYS_KEYS.concat([...ps].filter(id => OM.prop(id)).map(id => "cf:" + id));
   }
+  /** The <option>s of the object types (cur selected; o.noPlane leaves out Plane types, o.creatable the ones that cannot be created). */
   const typeOpts = (cur, o = {}) => OM.types({ noPlane: !!o.noPlane }).filter(t => !o.creatable || t.id !== "epic").map(t => `<option value="${esc(t.id)}" ${t.id === cur ? "selected" : ""}>${esc(t.icon + " " + t.name)}</option>`).join("");
 
   U.h = { M, IT, ld, sv, OPT_COLORS, ico, dayOf, fdate, fmtLabel, keyLabel, keyFormat, kindLabel, keysFor, typeOpts };
@@ -58,11 +60,14 @@ const OMUI = (() => {
       default: return `<span class="om-ro">${d.render ? d.render(rec, f) : ""}</span>`;
     }
   }
+  /** The inline "+ Option" form of a select property's editor (A: its data attributes). */
   const optForm = A => `<form class="om-inline" data-form="om-opt" ${A}><input class="ctl sm" name="n" placeholder="${esc(IT("addOption", "+ Option"))}" aria-label="${esc(LX("afd.addOption", "Add an option"))}" maxlength="60"></form>`;
+  /** The editor of an object or relation property: chips of the linked objects with remove buttons and a search box to add one. */
   function objEditorHTML(coll, id, f, rec) {
     const v = (rec.cf || {})[f.id] || []; const A = `data-coll="${coll}" data-id="${esc(id)}" data-p="${esc(f.id)}"`;
     return `<div class="om-obj"><span class="om-objchips">${v.map(OM.row).filter(Boolean).map(rw => `<span class="om-objchip"><button type="button" class="afd-relchip om-chip" data-act="nav" data-route="${esc(OM.route(rw))}">${ico(OM.icon(rw))}${esc(OM.title(rw))}</button><button type="button" class="icon-btn sm" data-act="om-obj-del" ${A} data-v="${esc(rw.id)}" aria-label="${esc(IT("unlink", "Remove link to {name}", { name: OM.title(rw) }))}">${ic("x")}</button></span>`).join("")}</span><input class="ctl sm om-objq" data-om-objq="1" ${A} placeholder="${esc(IT("linkObj", "Link an object…"))}" aria-label="${esc(IT("linkObj", "Link an object…"))}" autocomplete="off"><div class="om-objhits" role="listbox"></div></div>`;
   }
+  /** The search results under an object property's search box: matching objects of the allowed types, best first. */
   function objHits(inp) {
     const f = OM.prop(inp.dataset.p); const q = inp.value.trim().toLowerCase(); const box = inp.parentElement.querySelector(".om-objhits"); if (!box) return;
     const rec = (OM.row(inp.dataset.id) || {}).rec || {}; const have = new Set(((rec.cf || {})[inp.dataset.p]) || []);
@@ -118,6 +123,7 @@ const OMUI = (() => {
   }
   document.addEventListener("input", e => { if (e.target && e.target.id === "om-tp-q") { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll("#modalWrap .om-tp").forEach(b => { b.hidden = !!q && !b.dataset.q.includes(q); }); } });
   ACT["om-type-set"] = el => { closeModal(); const before = OM.row(el.dataset.id); const out = OM.changeType(el.dataset.coll, el.dataset.id, el.dataset.v); if (!out) return; toast(IT("typeChanged", "Now a {type}.", { type: (OM.type(el.dataset.v) || {}).name || "" })); if (before && out.coll !== before.coll) go(OM.route(out)); else { renderBody(); try { renderDrawer(); } catch (e) { /* no drawer */ } } };
+  /** The Add property dialog of an object: existing properties not on it yet, or a new one, added to this object or to its type. */
   function addPropModal(coll, id) {
     const rw = OM.row(id); if (!rw) return; const have = new Set(OM.propsOf(rw.rec, rw.coll)); const t = OM.type(OM.typeIdOf(rw.rec, rw.coll));
     const list = OM.props().filter(f => !have.has(f.id));
@@ -128,6 +134,7 @@ const OMUI = (() => {
       <div class="row-btns"><button class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div>`);
   }
   document.addEventListener("input", e => { if (e.target && e.target.id === "om-ap-q") { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll("#modalWrap .om-ap").forEach(b => { b.hidden = !!q && !b.dataset.q.includes(q); }); } });
+  /** Add property pid to an object, or to its type when "add to the type" is ticked, then refresh. */
   function attachProp(coll, id, pid) {
     const rw = OM.row(id); if (!rw) return; const toType = !!(document.getElementById("om-ap-type") || {}).checked; const tid = OM.typeIdOf(rw.rec, rw.coll);
     if (toType) { const t = OM.type(tid); OM.updateType(tid, { props: t.props.concat([pid]).filter((x, i, a) => a.indexOf(x) === i) }); }
@@ -136,6 +143,7 @@ const OMUI = (() => {
   }
   ACT["om-ap-pick"] = el => { if (!OM.live(el.dataset.p)) OM.propRec(el.dataset.p); attachProp(el.dataset.coll, el.dataset.id, el.dataset.p); };
   ACT["form:om-ap-new"] = form => { const n = form.n.value.trim(); if (!n) return; const f = OM.createProp({ name: n, ptype: form.f.value }); attachProp(form.dataset.coll, form.dataset.id, f.id); };
+  /** The New type dialog: icon, name, plural and layout. */
   function newTypeModal() {
     openModal(`<h2>${esc(IT("newType", "New type"))}</h2><form class="stack" data-form="om-nt">
       <div class="hstack"><label class="om-icol">${esc(LX("afd.icon", "Icon"))}<input class="ctl om-icoin" name="i" value="📘" maxlength="4"></label><label class="om-grow">${esc(LX("afd.personPh", "Name"))}<input class="ctl" name="n" required maxlength="80" placeholder="${esc(LX("w7u.g.tBook", "Book"))}"></label><label class="om-grow">${esc(IT("plural", "Plural"))}<input class="ctl" name="p" maxlength="80" placeholder="${esc(IT("pluralPh", "Books"))}"></label></div>
@@ -143,6 +151,7 @@ const OMUI = (() => {
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(LX("dx.org.create", "Create"))}</button></div></form>`);
   }
   ACT["form:om-nt"] = f => { const n = f.n.value.trim(); if (!n) return; const t = OM.createType({ name: n, plural: f.p.value, icon: [...f.i.value.trim()].slice(0, 2).join("") || "📄", layout: f.l.value }); closeModal(); go("type-" + t.id); };
+  /** The New object dialog: type, name and template. */
   function newObjectModal(typeId) {
     const tid = typeId || "page"; const tpls = OM.templatesOf(tid);
     openModal(`<h2>${esc(IT("newObject", "New object"))}</h2><form class="stack" data-form="om-no"><label>${esc(LX("dx.pub.colType", "Type"))}<select class="ctl" name="t" data-act-change="om-no-type">${typeOpts(tid, { creatable: true })}</select></label><label>${esc(LX("afd.personPh", "Name"))}<input class="ctl" name="n" maxlength="300"></label>
@@ -151,6 +160,7 @@ const OMUI = (() => {
   }
   ACT["om-no-type"] = el => newObjectModal(el.value);
   ACT["form:om-no"] = f => { const tpl = f.tpl.value; closeModal(); OM.createObject(f.t.value, { title: f.n.value, tplId: tpl === "-" ? null : tpl || undefined, open: true }); };
+  /** The property settings dialog: name, format, options, which types use it, and delete. */
   function propModal(id) {
     const f = OM.prop(id); if (!f) return; const d = PROP_TYPES[f.type] || {};
     const used = OM.types({ noPlane: true }).filter(t => t.props.includes(id));
@@ -173,10 +183,12 @@ const OMUI = (() => {
     "om-pm-time": el => { const f = OM.prop(el.dataset.v); if (f) pmUpd(f.id, { format: Object.assign({}, f.format || {}, { time: el.checked }) }); },
     "om-pm-del": el => { if (el.dataset.sure !== "1") { el.dataset.sure = "1"; el.textContent = IT("delPropSure", "Delete it everywhere? Click again"); return; } OM.removeProp(el.dataset.v); closeModal(); renderBody(); },
   });
+  /** The add-widget dialog of the home page: recent, favourites or a type's objects, with a view and a count. */
   function widgetModal(ref) {
     const opts = [["recent", "🕘 " + IT("w.recent", "Recently edited")], ["favs", "⭐ " + LX("afp.favs", "Favourites")]].concat(OM.types().map(t => ["type:" + t.id, t.icon + " " + (t.plural || t.name)]), OM.objects().filter(rw => rw.coll !== "tasks" || ref === rw.id).slice(0, 400).map(rw => [rw.id, (rw.rec.otype === "set" ? "🔎 " : rw.rec.otype === "collection" ? "🗂️ " : "") + OM.title(rw)]));
     openModal(`<h2>${esc(IT("addWidgetShort", "Add a widget"))}</h2><form class="stack" data-form="om-w-add"><label>${esc(LX("plx.show", "Show"))}<select class="ctl" name="r">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === ref ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><label>${esc(IT("wStyle", "Widget style"))}<select class="ctl" name="s">${OM.STYLES.map(s => `<option value="${s}" ${s === "list" ? "selected" : ""}>${esc(IT("ws." + s, s))}</option>`).join("")}</select></label><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(LX("capture.add", "Add"))}</button></div></form>`);
   }
+  /** A page's layout dialog: layout (from its type by default), width and title alignment. */
   function layoutModal(id) {
     const p = OM.live(id); if (!p) return; const tl = (OM.type(OM.typeIdOf(p, "pages")) || {}).layout || "basic"; const w = Math.round(+p.width || 780);
     openModal(`<h2>${esc(LX("afp.layout", "Layout"))}</h2><div class="stack">
@@ -212,6 +224,7 @@ const OMUI = (() => {
       ${isType ? "" : `<fieldset class="hstack om-feats"><legend>${esc(IT("feat", "Featured properties"))}</legend><label><input type="radio" name="s" value="o" ${own ? "checked" : ""}> ${esc(IT("featObj", "This object"))}</label><label><input type="radio" name="s" value="t" ${own ? "" : "checked"}> ${esc(IT("featType", "Every {type}", { type: t.name }))}</label></fieldset>`}
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(LX("dx.cm.save", "Save"))}</button></div></form>`);
   }
+  /** A property value as plain text (linked objects by title, dates and options by label), "" when empty. */
   function ptxt(f, v) {
     if (v == null || v === "" || (Array.isArray(v) && !v.length)) return "";
     try { if (f.type === "object" || f.type === "relation") return [].concat(v).map(id => { const r = OM.row(id); return r ? OM.title(r) : ""; }).filter(Boolean).join(", "); const d = PROP_TYPES[f.type]; return String((d && d.text ? d.text(v, f) : Array.isArray(v) ? v.join(", ") : v) ?? ""); } catch (e) { return String(v); }
@@ -248,6 +261,7 @@ const OMUI = (() => {
     return tabs + (U.libObjects ? U.libObjects() : "");
   }
   ACT["form:om-lp-new"] = f => { const n = f.n.value.trim(); if (!n) return; const p = OM.createProp({ name: n, ptype: f.f.value }); renderBody(); propModal(p.id); };
+  /** A type's page: icon, name, plural, layout, default template, its properties (add, order, remove), its templates and its objects in a view. */
   function typeBody(id) {
     const t = OM.type(id); if (!t) return ""; const tpls = OM.templatesOf(id); const ro = t.id === "project";
     const pchips = t.props.map((pid, i) => { const f = OM.prop(pid); return f ? `<span class="chip om-tprop"><button type="button" class="om-pl" data-act="om-prop-edit" data-v="${esc(pid)}">${esc(f.icon || (PROP_TYPES[f.type] || {}).icon || "")} ${esc(f.name)}</button><button type="button" class="icon-btn sm" data-act="om-tp-move" data-t="${esc(id)}" data-v="${esc(pid)}" data-d="-1" ${i ? "" : "disabled"} aria-label="${esc(LX("afd.moveUp", "Move up"))}">↑</button><button type="button" class="icon-btn sm" data-act="om-tp-rm" data-t="${esc(id)}" data-v="${esc(pid)}" aria-label="${esc(IT("removeFromType", "Remove {name} from the type", { name: f.name }))}">${ic("x")}</button></span>` : ""; }).join("");
