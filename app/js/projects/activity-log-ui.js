@@ -9,8 +9,11 @@
   if (!globalThis.OrgWs) return;
   const { IT, ui } = OrgWs._h;
   const ACT_KINDS = [["all", () => IT("actAll", "All events")], ["added", () => IT("actAdded", "Added")], ["completed", () => IT("actCompleted", "Completed")], ["changed", () => IT("actChanged", "Changed")], ["deleted", () => IT("actDeleted", "Deleted")], ["comments", () => IT("actComments", "Project comments")]];
+  /** The task field names the feed's "Changed {field}" lines use, in the interface language. */
   const FIELD_NAMES = () => ({ title: IT("fTitle", "name"), status: IT("fStatus", "status"), priority: IT("fPriority", "priority"), due: IT("fDue", "due date"), planned: IT("fPlanned", "planned date"), start: IT("fStart", "start date"), projectId: IT("fProject", "project"), sectionId: IT("fSection", "section"), tags: IT("fTags", "tags"), contexts: IT("fContexts", "contexts"), estimate: IT("fEstimate", "estimate"), assignee: IT("fAssignee", "assignee"), recurrence: IT("fRepeat", "repeat") });
+  /** A changed value as the feed shows it: — for empty, the project's name, lists joined, dates formatted, others shortened to 60 characters. */
   const valTxt = (field, v) => { if (v == null || v === "" || (Array.isArray(v) && !v.length)) return "—"; if (field === "projectId") return (S.projects[v] || {}).name || "—"; if (Array.isArray(v)) return v.join(", "); if (typeof v === "object") return IT("actSet", "set"); if (/^(due|planned|start|end|reviewAt)$/.test(field)) return fmtWhen(v); return String(v).slice(0, 60); };
+  /** The text of one feed event: project created or completed, a comment, added, completed, deleted, reopened, or Changed {field}: {from} → {to}. */
   function actLine(e) {
     if (e.project) return e.kind === "completed" ? IT("actProjDone", "Completed the project {name}", { name: e.title }) : IT("actProjAdded", "Created the project {name}", { name: e.title });
     if (e.kind === "comments") return IT("actComment", "Commented on {name}: {text}", { name: e.title, text: String(e.to || "").slice(0, 120) });

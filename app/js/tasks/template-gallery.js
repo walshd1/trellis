@@ -15,6 +15,7 @@
   const D0 = "2000-01-03"; // reference Monday for the relative dates of dated gallery templates
   const dAt = n => (typeof Template !== "undefined" ? Template.pure.addD(D0, n) : D0);
   const G = (k, fb) => IT("g." + k, fb);
+  /** The five bundled gallery templates (weekly review, trip, moving house, product launch, reading list) in the template format, translated; dated ones count from a reference Monday. */
   function galleryTemplates() {
     const mk = (id, name, notes, sections, tasks, dated) => {
       const secs = sections.map((s, i) => ({ key: "s" + i, name: s }));
@@ -51,13 +52,16 @@
   }
   W.galleryTemplates = galleryTemplates;
   const galById = id => galleryTemplates().find(t => t.id === id);
+  /** A template's size: "{tasks} tasks · {sections} sections". */
   const gSum = t => { const s = typeof Template !== "undefined" ? Template.pure.summary(t) : { tasks: t.tasks.length, sections: 0 }; return IT("gSum", "{tasks} tasks · {sections} sections", { tasks: s.tasks, sections: s.sections }); };
+  /** The Templates page's gallery section of the bundled templates, each with Use template and Save a copy (js/tasks/template-gallery-categories.js draws the full one). */
   function galleryHTML() {
     return `<section class="w7u-gal" aria-labelledby="w7u-gal-h"><h2 id="w7u-gal-h" class="w7u-gal-h">${esc(IT("galTitle", "Template gallery"))}</h2><p class="muted w7u-small">${esc(IT("galSub", "Ready-made projects. Use one as it is, or save a copy to your templates and change it."))}</p>
       <div class="w7u-gal-grid">${galleryTemplates().map(t => `<div class="card w7u-gal-card" data-gal="${esc(t.id)}"><b>${esc(t.name)}</b><p class="muted w7u-small">${esc(t.project.notes)}</p><p class="muted w7u-small mono">${esc(gSum(t))}</p>
         <div class="w7u-gal-acts"><button type="button" class="btn sm primary" data-act="w7u-gal-use" data-v="${esc(t.id)}">${ic("plus")}${esc(IT("galUse", "Use template"))}</button><button type="button" class="btn sm" data-act="w7u-gal-copy" data-v="${esc(t.id)}">${ic("copy")}${esc(IT("galCopy", "Save a copy"))}</button></div></div>`).join("")}</div></section>`;
   }
   W.galleryHTML = galleryHTML;
+  /** The gallery dialog of the bundled templates (js/tasks/template-gallery-categories.js replaces it with the full one). */
   function galleryModal() {
     openModal(`<h2>${esc(IT("galTitle", "Template gallery"))}</h2><p class="sub">${esc(IT("galPick", "Pick a ready-made project."))}</p><div class="stack w7u-gal-pick">${galleryTemplates().map(t => `<button type="button" class="choice" data-act="w7u-gal-use" data-v="${esc(t.id)}"><b>${esc(t.name)}</b><span class="muted">${esc(gSum(t))}</span></button>`).join("")}</div><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
   }
