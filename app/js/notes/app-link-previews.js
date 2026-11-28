@@ -1,6 +1,6 @@
 /* PDF embeds by web address and link preview cards in the desktop and mobile apps (W10A; prefix w10a). A pasted PDF address
  * becomes an embed block; in the native apps (which can fetch other sites through the platform's safe fetch) a bare link in a
- * page gets a preview card with its title, description and picture, cached per device (localStorage, lsGetJSON / lsSetJSON).
+ * page gets a preview card with its title, description and picture, cached per device (localStorage). It keeps its own small helpers (dup-ok): test/link-preview-net.test.js runs it in a vm sandbox.
  * Off in the browser and the claude.ai artifact; Settings → Look up link titles (layout lookupTitles) switches it.
  * Globals: W10A (test hook). Loads at start-up.
  * Tests: test/wave10-ai.smoke.js, test/net-sec.smoke.js, test/link-preview-net.test.js. */
@@ -9,9 +9,12 @@
   if (!W10A.test) return;
   const IT = LXP("w10a.");
   const W = window;
-  const $all = $$;
-  const lsGet = lsGetJSON; // core.js
-  const lsSet = lsSetJSON; // core.js (null removes the key)
+  // dup-ok: test/link-preview-net.test.js runs this file in a bare vm sandbox (no core.js), so it keeps its own helpers
+  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  // dup-ok: vm-loaded by test/link-preview-net.test.js (no core.js lsGetJSON there)
+  const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
+  // dup-ok: vm-loaded by test/link-preview-net.test.js (no core.js lsSetJSON there)
+  const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const isHost = () => !!(W.claude && typeof W.claude.use === "function");
 
   /* ======================================================================
