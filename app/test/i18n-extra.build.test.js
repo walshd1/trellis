@@ -38,7 +38,7 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
         assert.ok(kb(f) < 80, `${t}: i18n-extra.js is ${kb(f)} KB`);
         for (const c of ["en"].concat(Embed.CODES)) assert.ok(fs.existsSync(path.join(outs[t], "locales", c + ".json")), `${t}: locales/${c}.json`);
         assert.ok(!fs.readdirSync(path.join(outs[t], "locales")).some(x => x.endsWith(".js")), t + ": the locales/<code>.js fallbacks are not shipped");
-        assert.strictEqual(src, Embed.strip(artSrc), t + ": everything but the catalogue block is unchanged");
+        assert.strictEqual(src, require("../../scripts/strip-comments.js").strip(Embed.strip(artSrc)), t + ": everything but the catalogue block (and the comments every build strips) is unchanged");
       }
       const sw = fs.readFileSync(path.join(outs.pwa, "sw.js"), "utf8");
       const lazy = JSON.parse(sw.match(/const LAZY = (\{.*\});/)[1]), shell = JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]);

@@ -7,8 +7,10 @@
  * Copies app/ into dist/web-<target>/ (dist/web for "web"), turns the artifact fragment
  * app/index.html into a full HTML document, vendors CDN libraries into app/vendor/ so the
  * apps work offline, injects window.TRELLIS_PLATFORM + js/platform/platform.js, and for "pwa" adds a
- * web manifest, a service worker (precached app shell + versioned cache-on-first-use for everything else) and an
- * offline page.
+ * web manifest, a service worker (precached app shell + versioned cache-on-first-use for everything else, lazily loaded
+ * modules warmed in the background) and an offline page. Every target ships its js/ and lib/ scripts without comments
+ * (scripts/strip-comments.js: token-safe, no renaming; scripts/build-web.test.js checks every file still parses to the same
+ * tokens).
  * Icons are rendered from the lattice mark with a small pure-Node PNG encoder (zlib only).
  */
 "use strict";
@@ -240,7 +242,8 @@ function buildHTML(fragment, target, extras = {}) {
     body = body.replace(re, `$1\n${after.join("\n")}`);
   }
   if (target !== "web") body = body.replace(/<script\b/, `${platformScript(target)}\n<script`);
-  if (target === "pwa") body += `\n<script>if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>`;
+  // the page asks the worker to warm the lazily loaded modules once it is idle (the worker also starts on activate)
+  if (target === "pwa") body += `\n<script>if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(r => (window.requestIdleCallback || (f => setTimeout(f, 5000)))(() => r.active && r.active.postMessage("warm-lazy"))).catch(() => {}));</script>`;
   const title = head.find(h => /^<title>/i.test(h)) || "<title>Trellis Tasks</title>";
   const rest = head.filter(h => h !== title);
   const meta = [
@@ -284,7 +287,7 @@ function offlineHTML() {
 <body><main><img src="assets/icons/icon.svg" alt=""><h1>You're offline</h1><p>Trellis hasn't finished saving itself on this device yet. Connect once and reload; after that it opens without a connection.</p><button onclick="location.reload()">Try again</button></main></body></html>\n`;
 }
 /** Bump when the service worker logic changes: a new cache name makes existing installs drop their old caches. */
-const SW_REV = 3;
+const SW_REV = 4;
 /** Most bytes the PWA may precache at install (the app shell: index.html, the preload block's scripts, CSS, icons, the
     manifest and the offline page). Everything else is cached on first use. scripts/build-web.test.js enforces it. */
 const PRECACHE_BUDGET = 7 * 1024 * 1024;
@@ -313,7 +316,9 @@ function serviceWorker(cacheName, files, lazy = {}, locales = []) {
    Two caches (rev 3):
    - CACHE, the precache: the app shell (SHELL: index.html, the preload block's scripts, icons, manifest, offline page),
      named by its content and fetched at install, so the task app works offline from the first visit. Cache first.
-   - RUNTIME: every other static file of the build (LAZY: lazily loaded modules, interface languages, ...) on first use.
+   - RUNTIME: every other static file of the build (LAZY: lazily loaded modules, interface languages, ...) on first use;
+     the lazily loaded modules (js/, lib/) are also warmed into it in the background once the worker is active (rev 4), so
+     features that load on demand work offline after the first online visit without counting toward the precache.
      Each copy carries the content hash of the build it was fetched for (header x-trellis-hash): a copy whose hash is
      the running build's is served as it is (stale-while-revalidate with nothing to revalidate); a copy from another
      build is replaced from the network first and served only offline; static files outside the build manifest are
@@ -372,6 +377,12 @@ async function warm(rel) {
   if (hit && hit.headers.get(HASH) === LAZY[rel]) return;
   const res = await fetchFresh(abs(rel)); if (storable(res)) await rt.put(abs(rel), await tagged(res, LAZY[rel]));
 }
+/** Every lazily loaded module (LAZY under js/ and lib/) into the runtime cache, a few at a time; files already there with
+    this build's hash are skipped, so the page can ask again (message "warm-lazy") at no cost. */
+async function warmLazy() {
+  const l = Object.keys(LAZY).filter(f => /^(js|lib)\\//.test(f));
+  for (let i = 0; i < l.length; i += 4) await Promise.all(l.slice(i, i + 4).map(f => warm(f).catch(() => { /* fetched on first use instead */ })));
+}
 self.addEventListener("install", e => {
   e.waitUntil((async () => {
     // Every shell file or no install (each gets three tries). Each answer goes into the cache as it arrives: holding
@@ -410,9 +421,10 @@ self.addEventListener("activate", e => {
     // runtime copies of files this build no longer ships (or anything that is not a static file) go
     for (const r of await rt.keys()) { const u = new URL(r.url); const rel = relPath(u); if (rel == null || !own(LAZY, rel)) await rt.delete(r); }
     await self.clients.claim();
+    warmLazy(); // in the background: activation does not wait for it
   })());
 });
-self.addEventListener("message", e => { if (e.data === "skip-waiting") self.skipWaiting(); });
+self.addEventListener("message", e => { if (e.data === "skip-waiting") self.skipWaiting(); else if (e.data === "warm-lazy" && e.waitUntil) e.waitUntil(warmLazy()); });
 // Web Push reminders with Trellis closed (js/platform/web-push.js: Complete / Snooze actions call back to the sync server).
 try { importScripts(${SW_IMPORTS.map(f => JSON.stringify("./" + f)).join(", ")}); if (typeof W10I !== "undefined") W10I.swInstall(self); } catch (e) { /* push reminders unavailable */ }
 async function fromCache(key) {
@@ -563,6 +575,9 @@ async function build(targetArg = "web", opts = {}) {
   // Interface languages: js/i18n/languages.js loads locales/<code>.json on demand (the plain page also falls back to the generated
   // locales/<code>.js where it cannot fetch; the builds always can, so that fallback is switched off here).
   { const ix = appFile(APP_FILES.languages, out); const before = fs.statSync(ix).size; fs.writeFileSync(ix, require("./i18n-embed.js").strip(fs.readFileSync(ix, "utf8"))); log(`js/i18n/languages.js ${(before / 1024).toFixed(0)} KB -> ${(fs.statSync(ix).size / 1024).toFixed(0)} KB (languages load from locales/*.json)`); }
+  // Comments out of every shipped script (all targets; the sources keep them): strings, templates and regular expressions
+  // stay byte for byte and nothing is renamed, so code built from fn.toString() (js/core/render-perf.js's layout worker) runs.
+  { const r = stripScripts(out); log(`comments stripped from ${r.files} scripts: ${(r.before / 1024).toFixed(0)} KB -> ${(r.after / 1024).toFixed(0)} KB`); }
   // The app ships storage.js, sync.js and its own copy of the self-hosted client (APP_FILES), so buildHTML injects none of
   // them; appFile throws when one is missing rather than wrapping the server's client or injecting tags.
   appFile(APP_FILES.storage); appFile(APP_FILES.sync); appFile(APP_FILES.syncHttp);
@@ -585,11 +600,21 @@ async function build(targetArg = "web", opts = {}) {
   log(`wrote ${path.relative(ROOT, out)}`);
   return out;
 }
+/** Strip comments from every .js file under out/js and out/lib (scripts/strip-comments.js). → {files, before, after} bytes. */
+function stripScripts(out) {
+  const { strip } = require("./strip-comments.js"); const r = { files: 0, before: 0, after: 0 };
+  for (const d of ["js", "lib"]) for (const f of listFiles(path.join(out, d))) {
+    if (!f.endsWith(".js")) continue;
+    const p = path.join(out, d, f); const src = fs.readFileSync(p, "utf8"); const s = strip(src);
+    r.files++; r.before += Buffer.byteLength(src); r.after += Buffer.byteLength(s); if (s !== src) fs.writeFileSync(p, s);
+  }
+  return r;
+}
 function listFiles(dir, base = dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? listFiles(path.join(dir, e.name), base) : [path.relative(base, path.join(dir, e.name)).split(path.sep).join("/")]);
 }
 
-module.exports = { APP_FILES, SW_IMPORTS, build, buildHTML, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
+module.exports = { APP_FILES, SW_IMPORTS, build, buildHTML, stripScripts, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
 
 if (require.main === module) {
   const args = process.argv.slice(2); const oi = args.indexOf("--out"); const out = oi >= 0 ? args.splice(oi, 2)[1] : undefined;

@@ -10,6 +10,7 @@ const B = require("./build-web.js");
 
 const ROOT = path.join(__dirname, "..");
 let n = 0; const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error(`FAIL ${name}`); throw e; } };
+const ta = async (name, fn) => { try { await fn(); n++; } catch (e) { console.error(`FAIL ${name}`); throw e; } };
 const at = (s, sub) => { const i = s.indexOf(sub); assert.ok(i >= 0, `missing ${sub}`); return i; };
 
 /* ---------- HTML assembly ---------- */
@@ -140,6 +141,55 @@ t("committed icon sets exist", () => {
   assert.equal(parsePNG(fs.readFileSync(path.join(ROOT, "app/assets/icons/icon-512.png"))).w, 512);
 });
 
+/* ---------- comment strip (scripts/strip-comments.js; every build target) ---------- */
+const { strip } = require("./strip-comments.js");
+const vm = require("node:vm");
+t("comment strip keeps strings, templates, regular expressions, directives and licences; keeps line breaks", () => {
+  const src = [
+    "#!/usr/bin/env node",
+    "/*! licence: keep me */",
+    '"use strict";',
+    "/* header */",
+    "const a = \"// not a comment\", b = '/* nor this */'; // trailing",
+    "const c = `x ${a /* in a substitution */ + `// ${b}`} /* kept */`;",
+    "const r = /\\/\\/[/*]+/g, q = a.length / 2 / 1; // division",
+    "const d = x => x /* one */ /* two */ - 1;",
+    "let e = 1",
+    "/* a line\n   break */(e)",
+    "if (a) /re*/.test(b);",
+    "return_ = typeof /x/;",
+  ].join("\n");
+  const out = strip(src);
+  assert.equal(out, [
+    "#!/usr/bin/env node",
+    "/*! licence: keep me */",
+    '"use strict";',
+    "const a = \"// not a comment\", b = '/* nor this */';",
+    "const c = `x ${a + `// ${b}`} /* kept */`;",
+    "const r = /\\/\\/[/*]+/g, q = a.length / 2 / 1;",
+    "const d = x => x - 1;",
+    "let e = 1",
+    "(e)",
+    "if (a) /re*/.test(b);",
+    "return_ = typeof /x/;",
+  ].join("\n"));
+  assert.equal(strip("a/**/b"), "a b", "two tokens never merge");
+  assert.equal(strip("x = 1 /* c\n */ + 2"), "x = 1\n + 2", "a multi-line comment stays a line break (ASI sees the same code)");
+});
+t("comment strip: a Worker built from fn.toString() still runs", () => {
+  const fnSrc = "function layout(n, edges, o = {}) {\n  // positions on a circle /* not a block */\n  const x = new Float64Array(n), y = new Float64Array(n); /* one per node */\n  const tag = `n=${n} // ${'/*'}`; const re = /\\/\\//;\n  for (let i = 0; i < n; i++) { x[i] = Math.cos(i) * (o.r || 1); y[i] = Math.sin(i) * (o.r || 1); } // done\n  return { x, y, tag, ok: re.test('//') };\n}";
+  const run = code => { const fn = vm.runInNewContext("(" + code + ")"); return workerRun(fn, 5, [], { r: 2 }); };
+  assert.deepEqual(run(strip(fnSrc)), run(fnSrc));
+  assert.ok(!/one per node|positions on/.test(strip(fnSrc)), "comments gone");
+});
+/** js/core/render-perf.js workerFor: the worker source made from fn.toString(), run with a fake postMessage. */
+function workerRun(fn, n, edges, o) {
+  const src = `const layout = ${fn.toString()};\nonmessage = e => { const t0 = Date.now(); const r = layout(e.data.n, e.data.edges, e.data.o); postMessage({ id: e.data.id, x: r.x, y: r.y, tag: r.tag, ok: r.ok, ms: Date.now() - t0 }, [r.x.buffer, r.y.buffer]); };`;
+  let got = null; const ctx = vm.createContext({ postMessage: m => { got = m; }, Float64Array, Float32Array, Math, Date, Map, Set, Array, Object, Number });
+  vm.runInContext(src, ctx); ctx.onmessage({ data: { id: 1, n, edges, o } });
+  return { x: Array.from(got.x), y: Array.from(got.y), tag: got.tag, ok: got.ok };
+}
+
 /* ---------- full builds ---------- */
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-build-"));
@@ -199,6 +249,55 @@ t("committed icon sets exist", () => {
     t("built html references only shipped files", () => {
       const html = fs.readFileSync(path.join(pwa, "index.html"), "utf8");
       for (const m of html.matchAll(/<script[^>]+src="([^"]+)"/g)) { assert.ok(!/^https?:/.test(m[1]), m[1]); assert.ok(files(m[1]), m[1]); }
+    });
+    t("shipped scripts have no comments, still parse and keep every token (TypeScript scanner)", () => {
+      const ts = require("typescript");
+      const toks = src => { const sf = ts.createSourceFile("x.js", src, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS); const out = []; const walk = n => { if (n.kind >= ts.SyntaxKind.FirstJSDocNode && n.kind <= ts.SyntaxKind.LastJSDocNode) return; const ch = n.getChildren(sf); if (!ch.length) { if (n.kind !== ts.SyntaxKind.EndOfFileToken) out.push(n.getText(sf)); return; } ch.forEach(walk); }; walk(sf); return { out: out.join("\u0000"), diag: sf.parseDiagnostics.length }; };
+      let nFiles = 0, before = 0, after = 0;
+      for (const d of ["js", "lib"]) for (const f of fs.readdirSync(path.join(pwa, d), { recursive: true })) {
+        if (!String(f).endsWith(".js")) continue; const rel = d + "/" + String(f).split(path.sep).join("/");
+        const built = fs.readFileSync(path.join(pwa, rel), "utf8"); nFiles++; after += built.length;
+        new vm.Script(built, { filename: rel }); // parses
+        if (rel === B.APP_FILES.languages) continue; // also loses its embedded catalogues (i18n-embed strip)
+        const src = fs.readFileSync(path.join(ROOT, "app", rel), "utf8"); before += src.length;
+        const a = toks(src), b = toks(built);
+        assert.ok(a.out === b.out && b.diag <= a.diag, `${rel}: tokens changed by the comment strip`);
+        assert.equal(strip(built), built, `${rel}: no comments left`);
+      }
+      assert.ok(nFiles > 300 && after < before, `${nFiles} scripts, ${before} -> ${after} chars`);
+      assert.ok(!fs.readFileSync(path.join(pwa, "js/core/core.js"), "utf8").includes("Trellis core: helpers"), "core.js header comment gone");
+      assert.ok(fs.readFileSync(path.join(ROOT, "app/js/core/core.js"), "utf8").includes("Trellis core: helpers"), "the source keeps it");
+    });
+    t("the slip-box graph layout worker (fn.toString(), js/core/render-perf.js) runs from the stripped build", () => {
+      const ts = require("typescript");
+      const fnOf = file => { const text = fs.readFileSync(file, "utf8"); const sf = ts.createSourceFile("z.js", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS); let hit = null; const v = n => { if (!hit && ts.isFunctionDeclaration(n) && n.name && n.name.text === "layout" && n.parameters.length === 3) hit = n.getText(sf); ts.forEachChild(n, v); }; v(sf); assert.ok(hit, file + ": function layout"); return hit; };
+      const built = fnOf(path.join(pwa, "js/notes/zettel.js")), src = fnOf(path.join(ROOT, "app/js/notes/zettel.js"));
+      const fnB = vm.runInNewContext("(" + built + ")"), fnS = vm.runInNewContext("(" + src + ")");
+      const edges = [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2]]; const o = { iterations: 20 };
+      const rb = workerRun(fnB, 4, edges, o), rs = workerRun(fnS, 4, edges, o);
+      assert.equal(rb.x.length, 4); assert.deepEqual(rb, rs, "same layout from the stripped worker source");
+    });
+    await ta("service worker warms every lazily loaded js/ and lib/ module into the runtime cache (offline after the first visit)", async () => {
+      const sw = fs.readFileSync(path.join(pwa, "sw.js"), "utf8");
+      const shell = JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]); const lazy = JSON.parse(sw.match(/const LAZY = (\{.*\});/)[1]);
+      const want = Object.keys(lazy).filter(f => /^(js|lib)\//.test(f));
+      assert.ok(want.includes("js/notes/office-export.js") && want.includes("lib/ooxml.js") && want.includes("js/taskwarrior/reports-ui.js"), "the Lazy groups' files are in LAZY");
+      assert.ok(!shell.includes("./js/notes/office-export.js"), "and not precached");
+      const caches = new Map(); const open = n => { if (!caches.has(n)) { const m = new Map(); caches.set(n, { m, match: async r => m.get(typeof r === "string" ? r : r.url) || undefined, put: async (r, res) => { m.set(typeof r === "string" ? r : r.url, res); }, keys: async () => [...m.keys()].map(url => ({ url })), delete: async r => m.delete(r.url) }); } return caches.get(n); };
+      const H = {}; const fetched = [];
+      const self = { location: new URL("https://app.example/"), addEventListener: (k, f) => { H[k] = f; }, skipWaiting: async () => {}, clients: { claim: async () => {} }, navigator: { languages: ["en"] } };
+      const ctx = vm.createContext({ self, caches: { open: async n => open(n), keys: async () => [...caches.keys()], delete: async n => caches.delete(n) }, fetch: async req => { const u = typeof req === "string" ? req : req.url; fetched.push(u); const res = new Response("x", { status: 200, headers: { "content-type": "text/javascript" } }); Object.defineProperty(res, "type", { value: "basic" }); return res; },
+        Request, Response, Headers, URL, Promise, Set, Map, Object, JSON, console, importScripts: () => {}, setTimeout, crypto: globalThis.crypto });
+      vm.runInContext(sw, ctx);
+      const fire = async (k, data) => { let p = Promise.resolve(); await H[k]({ data, waitUntil: x => { p = x; } }); await p; };
+      await fire("install"); await fire("activate");
+      const rt = [...caches.keys()].find(k => k.startsWith("trellis-rt-"));
+      for (let i = 0; i < 200 && open(rt).m.size < want.length; i++) await new Promise(r => setTimeout(r, 5));
+      const got = new Set([...open(rt).m.keys()].map(u => u.slice("https://app.example/".length)));
+      assert.deepEqual(want.filter(f => !got.has(f)), [], "every js/ and lib/ LAZY file is in the runtime cache after activate");
+      assert.equal(open(rt).m.get("https://app.example/js/notes/office-export.js").headers.get("x-trellis-hash"), lazy["js/notes/office-export.js"], "tagged with this build's hash");
+      const n0 = fetched.length; await fire("message", "warm-lazy"); assert.equal(fetched.length, n0, "warming again fetches nothing already warm");
+      const html = fs.readFileSync(path.join(pwa, "index.html"), "utf8"); assert.ok(html.includes('postMessage("warm-lazy")'), "the page asks the worker to warm when idle");
     });
     const again = await B.build("pwa", { out: path.join(tmp, "pwa2"), quiet: true });
     t("cache name is deterministic", () => assert.equal(fs.readFileSync(path.join(pwa, "sw.js"), "utf8").match(/CACHE = "[^"]+"/)[0], fs.readFileSync(path.join(again, "sw.js"), "utf8").match(/CACHE = "[^"]+"/)[0]));

@@ -103,8 +103,13 @@ App root: `app/` in the repository (`app/index.html` is the page: the claude.ai 
   `index.html` is the manifest: it loads three CDN libraries (SortableJS, marked, DOMPurify, pinned with SRI) and then
   every `js/<feature>/*.js` in a fixed order, and that order is the dependency order. scripts/build-web.js takes the script list
   (and the service worker's precache: those scripts, icons, manifest and offline page, within a 7 MB budget; every other
-  file of the build is cached on first use) from it and vendors the CDN libraries into `app/vendor/` (gitignored) for the
-  PWA, desktop and mobile builds. Each pure module is ONE IIFE exposing ONE global const, and also exports for Node tests:
+  file of the build is cached on first use, and since SW_REV 4 the lazily loaded js/ and lib/ modules are also warmed into
+  the runtime cache in the background once the worker is active or the page is idle, outside the precache count and
+  budget, so Lazy groups work offline after the first online visit) from it and vendors the CDN libraries into `app/vendor/`
+  (gitignored) for the PWA, desktop and mobile builds. Every build target ships js/ and lib/ without comments
+  (scripts/strip-comments.js: token-safe, strings, templates and regular expressions untouched, nothing renamed, so code
+  made from `fn.toString()` such as js/core/render-perf.js's layout worker still runs; scripts/build-web.test.js checks
+  every shipped file parses to the source's tokens). The sources, the claude.ai artifact and file:// keep their comments. Each pure module is ONE IIFE exposing ONE global const, and also exports for Node tests:
   ```js
   const Recur = (() => { /* ... */ return { next, ... }; })();
   if (typeof module !== "undefined") module.exports = Recur;
@@ -3442,8 +3447,9 @@ One system on the records Trellis already has; no parallel store.
   `set-` / `type-` records.
 - **Lazy loading**: js/objects/objects.js (model, routes, panel container, sidebar widgets, PROP_TYPES formats, palette and slash
   commands) loads at start; `OM.ui()` loads js/objects/objects-ui.js then js/objects/objects-views.js, -dates.js, -graph.js on first use
-  (route bodies show "Loading…" until then). The builds copy every js/ file; the PWA service worker caches these on first
-  use (offline from then on), since it precaches only the preload block (see scripts/build-web.js `precachePlan`).
+  (route bodies show "Loading…" until then). The builds copy every js/ file; the PWA service worker warms these into its
+  runtime cache after install and caches them on first use (offline from then on), since it precaches only the preload
+  block (see scripts/build-web.js `precachePlan`, `warmLazy`).
 - **Compatibility**: snapshot format unchanged. Older clients hide otype records from page lists, tree, search and the server's
   page API (as for collections), keep `typeId`, `cf`, `lprops` as plain fields, and show project fields as before (the
   library reuses their ids). An older client's edit makes the copy's clocks stale, so `cf` merges by the whole-record rule there;
