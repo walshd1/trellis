@@ -108,7 +108,7 @@ test("SEC-I04 timing-safe comparison everywhere a presented secret meets a store
   assert.match(src("broker.js"), /timingSafeEqual\(expected, got\)/, "broker signatures");
   assert.match(src("w10-int.js"), /timingSafeEqual\(want, got\)/, "push action URLs");
   assert.match(src("store.js"), /all\[sha256\(plain\)\]/, "path secrets and API tokens: looked up by their sha256 (no comparison of the secret itself)");
-  for (const f of fs.readdirSync(path.join(__dirname, "..", "src"))) {
+  for (const f of fs.readdirSync(path.join(__dirname, "..", "src"), { recursive: true }).filter(x => x.endsWith(".js"))) { // src/cli/ too
     const s = src(f);
     assert.ok(!/(token|secret|psk|signature|sig)\s*===\s*(req\.|presented|got|given)/i.test(s), `${f}: no plain === on a presented credential`);
   }

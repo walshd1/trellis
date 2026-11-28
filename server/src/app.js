@@ -63,7 +63,7 @@ function parseIfNoneMatch(h) {
   return parts.map(x => x.replace(/^W\//, ""));
 }
 /** Capability flags GET /v1/health lists for an authenticated caller (round 10, N7). */
-const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, areaFindOrCreate: true, imapCapture: true };
+const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, areaFindOrCreate: true, imapCapture: true, comments: true };
 
 function createApp(config, opts = {}) {
   const { logger = createLogger(config.logLevel), clock = () => new Date() } = opts;
@@ -313,6 +313,18 @@ function createApp(config, opts = {}) {
       if (seg.length === 3 && M === "POST" && seg[2] === "archive") {
         const ifMatch = req.headers["if-match"];
         const t = await service.mutate(ns, (s, n) => { T.checkVersion(limTask(T.getTask(s, id)), ifMatch); return T.archiveTask(s, id, n); });
+        return send(res, 200, t, { ETag: T.taskVersion(t) });
+      }
+      // comments (Taskwarrior annotations: the command-line client's annotate and its undo); If-Match like complete
+      if (seg.length === 3 && M === "POST" && seg[2] === "comments") {
+        const body = await readJson(req, config.maxJsonBody);
+        const ifMatch = req.headers["if-match"];
+        const r = await service.mutate(ns, (s, n) => { T.checkVersion(limTask(T.getTask(s, id)), ifMatch); return T.addComment(s, id, body && body.text, n); });
+        return send(res, 201, r, { ETag: T.taskVersion(r.task) });
+      }
+      if (seg.length === 4 && M === "DELETE" && seg[2] === "comments") {
+        const ifMatch = req.headers["if-match"];
+        const t = await service.mutate(ns, (s, n) => { T.checkVersion(limTask(T.getTask(s, id)), ifMatch); return T.removeComment(s, id, seg[3], n); });
         return send(res, 200, t, { ETag: T.taskVersion(t) });
       }
       // reopen a done / archived / cancelled task, restore one from Trash (round 10, N7); project-limited tokens: own projects only

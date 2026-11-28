@@ -1541,6 +1541,17 @@ Moved here by restructure step 4 (start-up weight: the room the step's comment f
 - **API tokens** (Settings → Sync → API tokens): `/v1/api-tokens` on the user's Trellis Sync server (`W6D.syncServer()`), scopes read / write /
   capture, optional project ids, expiry (7/30/90/365 days or never). Server rules: server/README.md.
 
+#### Command-line client (`trellis`)
+
+The sync server package ships `trellis` (server/src/cli.js; server/README.md "Command line (`trellis`)", docs/cli.md), a
+Taskwarrior-style client and terminal UI over the REST API. It reuses the app's pure modules through server/vendor: the filter
+language and Taskwarrior date words (js/core/parse.js), urgency (lib/urgency.js), the priority table (lib/tw-prio.js) and the
+Taskwarrior export mapping (js/taskwarrior/taskwarrior.js `TWA.toExport`, vendored as tw-export.js). On an encrypted library it
+speaks this chapter's envelope v2 itself (PBKDF2-SHA256 → AES-256-GCM, header as associated data, plaintext
+`TRELLIS-ENC2\n` + meta `{deviceId, savedAt, ctr, vector}` + snapshot) and merges with lib/sync-merge.js, so those formats
+are a contract with it too: server/test/cli-encrypted.test.js seals with this file's Keyring and reads the client's output
+back with it. Annotations go through `POST/DELETE /v1/tasks/:id/comments` (comments `{id, text, at}`, as the drawer writes).
+
 #### Live push (server events) and the merge base
 
 *From the old contract, "Wave 10 data (wave10-data.js, prefix w10d; server/src/w10-data.js)":*

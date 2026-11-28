@@ -255,6 +255,32 @@ function listPeople(s, { deleted = false } = {}) {
   return list.filter(p => deleted || !p.deletedAt);
 }
 
+/* ---------- comments (Taskwarrior annotations; the command-line client's annotate) ---------- */
+const MAX_COMMENTS = 500, MAX_COMMENT_LEN = 10000;
+/** Add a comment {id, text, at} to a task (the shape the app's detail drawer writes). */
+function addComment(s, id, text, now) {
+  const t = getTask(s, id);
+  const v = typeof text === "string" ? text.trim() : "";
+  if (!v) throw new HttpError(400, "send the comment as `text`");
+  if (v.length > MAX_COMMENT_LEN) throw new HttpError(400, `a comment holds at most ${MAX_COMMENT_LEN} characters`);
+  const list = Array.isArray(t.comments) ? t.comments : [];
+  if (list.length >= MAX_COMMENTS) throw new HttpError(409, `a task holds at most ${MAX_COMMENTS} comments`);
+  const c = { id: newId(), text: v, at: now.getTime() };
+  t.comments = list.concat([c]);
+  t.updatedAt = now.getTime();
+  return { task: t, comment: c };
+}
+/** Remove one comment by id (404 when the task has none with that id). */
+function removeComment(s, id, commentId, now) {
+  const t = getTask(s, id);
+  const list = Array.isArray(t.comments) ? t.comments : [];
+  const rest = list.filter(c => !(c && c.id === commentId));
+  if (rest.length === list.length) throw new HttpError(404, "comment not found");
+  t.comments = rest;
+  t.updatedAt = now.getTime();
+  return t;
+}
+
 function archiveTask(s, id, now) {
   const t = getTask(s, id);
   Object.assign(t, { status: "archived", archivedAt: now.getTime(), focused: false, updatedAt: now.getTime() });
@@ -319,5 +345,5 @@ module.exports = {
   Engine, Recur, QuickAdd, STATUSES, HttpError, newId, blankTask, isDone, liveTasks,
   cleanTaskFields, listTasks, listProjects, textMatch, getTask, getProject, fieldsFromQuickAdd, captureFields, quickAddOptions, createTask,
   completeTask, patchTask, archiveTask, deleteTask, createProject, patchProject, deleteProject,
-  taskVersion, checkVersion, reopenTask, restoreTask, listPeople, hasLiveSuccessor, REOPEN_STATUSES,
+  taskVersion, checkVersion, reopenTask, restoreTask, listPeople, hasLiveSuccessor, REOPEN_STATUSES, addComment, removeComment,
 };

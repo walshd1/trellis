@@ -16,13 +16,14 @@ A small sync backend for the [Trellis](../README.md) task manager that you host 
 - **Task sources**: the server fetches GitHub / GitLab issues assigned to you and Microsoft To Do tasks, flagged Outlook mail and Planner tasks, and keeps them in sync as Trellis tasks.
 - **The Trellis web app at `/`** when a build is present (the Docker image includes one), on the same origin as the API.
 - **A local MCP helper** (`src/mcp-stdio.js`, stdio transport) for desktop AI clients, over a sync folder, a backup file or this server.
+- **A command-line client and terminal UI** (`trellis`, `src/cli.js`): Taskwarrior-style reports, filters, short ids, add / done / modify / annotate / undo and a full-screen view, over SSH or locally, encrypted sync spaces included. See [Command line](#command-line-trellis).
 
 License: MIT. The design follows the *documented behaviour* of Mindwtr Cloud. No Mindwtr code was used.
 
 ```
 server/
   src/            server code (server.js entry, app.js routes, merge.js, store.js, mcp.js, broker.js, ics.js, caldav.js, ical.js,
-                  integrations.js, smtp.js, webapp.js, mcp-stdio.js …)
+                  integrations.js, smtp.js, webapp.js, mcp-stdio.js, cli.js + cli/ …)
   vendor/         pure Trellis modules copied from ../app/js by `npm run vendor -- ../app` (engine, recur, parse, sync, integrations-extra)
   client/         trellis-sync-http.js: drop-in providers for Trellis apps
   test/           node --test suites
@@ -162,7 +163,7 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 
 | Route | Notes |
 | --- | --- |
-| `GET /health` | No auth. `GET /v1/health` with a valid token also lists `capabilities` (`taskVersions`, `reopen`, `restore`, `people`, `sectionCreate`, `sectionRename`, `areaFindOrCreate`, `imapCapture`). |
+| `GET /health` | No auth. `GET /v1/health` with a valid token also lists `capabilities` (`taskVersions`, `reopen`, `restore`, `people`, `sectionCreate`, `sectionRename`, `areaFindOrCreate`, `imapCapture`, `comments`). |
 | `GET /v1/data` | The namespace snapshot, or an empty one. Sends a strong `ETag`; `If-None-Match` returns `304`. |
 | `PUT /v1/data` | Body: a `trellis-sync` snapshot. The server validates it, **merges** it with the stored copy and writes atomically under a per-namespace lock. Returns `{ok, stats:{tasksAdded, tasksUpdated, tasksDeleted, projectsAdded, projectsUpdated, projectsDeleted, conflicts, conflictIds, futureTimestampClamps, maxClockSkewMs}, clockSkewWarning}` and the new `ETag`. With `If-Match`, the server returns `412` if the stored copy changed. |
 | `POST /v1/delta` | Delta sync (see [Delta sync](#delta-sync)): body `{v: 1, node, epoch, vector, entries?, full?, settings?, want?, digest?}`, answer `{ok, epoch, vector, entries, merged, mergedSettings, wanted, more, applied, digest?}`, or `{need}` / `{fallback}`. Needs the read scope; pushing needs write too. Project-limited and capture-only tokens get `403`. |
@@ -176,6 +177,7 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `POST /v1/tasks/:id/archive` | Takes `If-Match` like complete; sends the new `ETag`. |
 | `POST /v1/tasks/:id/reopen` | Optional body `{status}`: `next` (default), `inbox`, `waiting` or `someday`. A done, archived or cancelled task becomes open again with the same id (completion, cancellation and archive markers cleared; board order reset). `409 task_in_trash` for a task in Trash, `409 recurring_terminal` for the finished occurrence of a repeating task whose next one exists. An open task is returned unchanged (`X-Trellis-Unchanged: 1`). Takes `If-Match`. |
 | `POST /v1/tasks/:id/restore` | Brings a task back from Trash. |
+| `POST /v1/tasks/:id/comments`, `DELETE /v1/tasks/:id/comments/:commentId` | Comments (Taskwarrior annotations; the `trellis` client's `annotate`, `denotate` and `undo`). `POST {text}` (trimmed, 1–10 000 characters, at most 500 comments per task) answers `201 {task, comment}` with the new `ETag`; `DELETE` removes one comment by id (`404` when the task has none with it). Both take `If-Match` like complete. `GET /v1/health` lists the capability `comments`. |
 | `GET /v1/people` | `settings.people` (read-only); deleted entries only with `deleted=1`. Not for project-limited API tokens or shared-space members. |
 | `GET/POST /v1/projects`, `GET/PATCH/DELETE /v1/projects/:id` | Same pattern as tasks, including `ETag` and `If-Match` on `PATCH`; the list also takes `workspace`. Tasks and projects accept `workspaceId` (the app's workspaces); a task created in a project takes the project's workspace. |
 | `GET/POST /v1/areas`, `GET/PATCH/DELETE /v1/areas/:id`; `GET/POST /v1/sections`, `GET/PATCH/DELETE /v1/sections/:id` | Areas (`{name, color, order}`) and project sections (`{projectId, title, notes}`; list takes `projectId`). Lists take `limit`, `offset`, `deleted=1`. Deleting an area leaves a sync tombstone and clears it from projects and tasks; deleting a section moves its tasks to No section. |
@@ -707,6 +709,106 @@ above in cloud mode.
 - `--folder DIR`: the folder the Trellis apps sync to (Settings → Sync → Folder on this device, Syncthing, iCloud Drive …). It merges every `trellis-sync-*.json` with the apps' merge rules and, with `--write`, writes its own `trellis-sync-mcp-<host>.json`, which the apps merge on their next sync. Other devices' files are never rewritten.
 - `--file PATH`: one snapshot or backup JSON file (rewritten in place with `--write`).
 - `--url URL --token TOKEN`: cloud mode through this server's REST API (env `TRELLIS_SYNC_URL`, `TRELLIS_SYNC_TOKEN`).
+
+## Command line (`trellis`)
+
+`src/cli.js` (`trellis`) is a Taskwarrior-style command-line client and full-screen terminal UI for this server. It needs Node ≥ 22 and nothing else (no dependencies), so it runs on the server host itself or on any machine you SSH into. Short version: [docs/cli.md](../docs/cli.md).
+
+### Install
+
+```bash
+npm i -g ./server            # from the Trellis checkout (or: cd server && npm link) → puts `trellis` on the PATH
+npx --package=./server trellis next     # without installing
+node server/src/cli.js next  # or run it in place
+```
+
+### Set up
+
+```bash
+trellis login https://sync.example.com   # asks for the token with a no-echo prompt
+```
+
+`login` checks the token against `GET /v1/health`, then writes `~/.config/trellis/config.json` (`$XDG_CONFIG_HOME/trellis`, or `$TRELLIS_CONFIG_DIR`) with mode 0600 in a 0700 directory. The token is never taken from the command line (`--token` is refused: other users can read a process's arguments); with no terminal, `login` reads it from one line of standard input (`printf %s "$TOKEN" | trellis login https://…`). Use a server token or an API token (Settings → Sync → API tokens; `read` is enough for the reports, `write` for changes).
+
+- A config file other users can read (any group / other permission bit) or that another user owns is **refused** with a message saying how to fix it (`chmod 600 …`); the same holds for `state.json` next to it.
+- Instead of the file: `TRELLIS_URL` and `TRELLIS_TOKEN` (the environment wins over the file). `trellis logout` removes the token; `trellis config` shows what is configured (never the token).
+- Plain `http://` is accepted only for a loopback host (127.0.0.1, ::1, localhost); anything else needs `--insecure-http` and prints a warning on every run. Redirects are not followed.
+- Colours follow the terminal: off when the output is not a terminal, with `NO_COLOR` set or `TERM=dumb`; `--color` / `--no-color` force them. Tables fit the terminal width (columns drop in order on narrow screens; `--width N` overrides); piped output is plain text, and every read command takes `--json`.
+
+### Over SSH
+
+```bash
+ssh me@server trellis                        # the next report (TRELLIS_URL / TRELLIS_TOKEN or the config on that host)
+ssh me@server trellis list project:Home +errand
+ssh -t me@server trellis tui                 # -t: the TUI needs a terminal
+ssh me@server 'trellis --json next' | jq '.[0].title'
+ssh me@server trellis add "Call the plumber tomorrow" priority:H
+# on the server host itself, straight from the data directory (read-only; see below)
+sudo -u trellis trellis --data-dir /data list
+```
+
+### Reports and filters
+
+| Command | Shows |
+| --- | --- |
+| `trellis` / `trellis next` | Inbox and Next tasks whose start date has passed, most urgent first (one screen on a terminal; `limit:N` / `limit:page`) |
+| `list` | every open task (with a status column) |
+| `all` | every task, done and deleted ones too |
+| `completed` | done and archived tasks, newest first |
+| `waiting` | Waiting-for tasks and tasks deferred to a later start date (Taskwarrior's `wait:`) |
+| `someday` | Someday / Maybe |
+| `projects`, `tags` | projects with open / done counts; tags of open tasks with counts |
+| `<ids> info` (or `trellis <ids>`) | every field, notes, checklist, annotations and the urgency terms |
+| `export` | a Taskwarrior `task export` JSON array (done tasks included; `status:deleted` adds deleted ones) |
+
+Filters go before or after the report name and are joined with AND, as in Taskwarrior: `project:Home` (sub-projects as `Home.Garden`), `+tag` / `-tag`, `@context`, `due:today`, `due.before:fri`, `scheduled.after:now`, `priority:H` (H = High and above, M, L, `none`, 0–5), `status:pending|completed|deleted|waiting|recurring` (or a Trellis status), `uuid:<id prefix>`, `limit:5`, free words (title, notes and annotations), virtual tags (`+OVERDUE`, `+TODAY`, `+WEEK`, `+ACTIVE`, `+BLOCKED` …) and, with `or` / `and` / parentheses, the app's whole filter language. Terms are compiled by the app's own filter code (vendored `parse.js`), so they mean what they mean in the app's filter box.
+
+**Urgency** is the app's urgency model (`app/lib/urgency.js`, Taskwarrior's coefficients): due date, priority, the Focus star / `next` tag, age, annotations, tags, project, planned date, blocking / blocked relations, waiting, and tasks started with `trellis start`.
+
+**IDs** are Taskwarrior-style: every report numbers the open tasks 1, 2, 3 … in creation order (the working set, saved in the config directory for the server in use). The numbers stay put while you work (`trellis 2 done` leaves task 3 as 3) until the next report renumbers. A new task gets the next number at once. `uuid:<prefix>`, a full Trellis task id and the Taskwarrior uuid of `export` work too; ranges and lists: `1-4`, `2,5`.
+
+### Changes
+
+| Command | Does |
+| --- | --- |
+| `add <text> [mods]` | `POST /v1/tasks` with quick-add `input`: the server reads the text in your quick-add style (dates, `@context`, `#tag`, projects, priority …), as the app's quick add and the capture webhook do. Taskwarrior modifications in the text (below) are applied on top; after `--` everything is quick-add text as typed. |
+| `log <text> [mods]` | adds a task that is already done |
+| `<ids> done` | `POST /v1/tasks/:id/complete` with `If-Match` (a repeating task gets its next occurrence) |
+| `<ids> delete` | soft delete (Trash); asks first on a terminal (`--yes` skips) |
+| `<ids> modify <mods>` | `PATCH` with `If-Match`: a task changed elsewhere since it was read is refused, never overwritten |
+| `<ids> annotate <text>` / `denotate <text>` | adds / removes a comment (`POST` / `DELETE /v1/tasks/:id/comments`) |
+| `<ids> start` / `stop` | times the task on this machine; `stop` adds the minutes to the task's tracked time (`timeSpent`). Started tasks score urgency and show green. (The app's running timer is per device and does not sync, so the two don't see each other's timer.) |
+| `<ids> edit` | opens `$VISUAL` / `$EDITOR` (no shell) on a YAML-style view (title, status, project, tags, contexts, priority, due, scheduled, wait, energy, estimate, notes); `--json` edits JSON instead. The file is re-parsed as plain `key: value` lines (unknown keys refused), only changed fields are sent, with `If-Match`. |
+| `undo` | reverts this client's last change (repeatable, 20 deep): an add is moved to Trash, a done task is reopened (its next occurrence removed), a delete restored, a modify / edit / stop written back, an annotation removed. It refuses when the task changed since (`updatedAt`); changes made in the app are not in its journal. |
+
+Modifications: `project:Name` (created when missing, as Taskwarrior does), `+tag`, `-tag`, `@context`, `-@context`, `due:`, `scheduled:` (the Trellis planned date), `wait:` (the Trellis start date), `priority:H|M|L|none|0–5`, `status:inbox|next|waiting|someday|reference|done`, `energy:`, `estimate:<minutes>`, `description:"…"`; an empty value clears (`due:`). Dates take Taskwarrior words (`tomorrow`, `fri`, `eom`, `now+2d`, `2026-12-24`, `2026-12-24T15:00`). Other words in `modify` replace the title.
+
+### Full-screen view (`trellis tui`)
+
+Alternate screen, raw keyboard, no dependencies: `j`/`k` or arrows move, `g`/`G` first / last, PgUp / PgDn, `/` filter (the language above), Enter toggles the details pane (`J`/`K` scroll it), `r` switches report (or `1`–`6` in the switcher), `a` add, `d` done, `x` delete (asks), `m` modify, `A` annotate, `s` start / stop, `e` edit in `$EDITOR`, `U` undo, `u` refresh, `?` help, `q` quit. It redraws on resize and restores the terminal on quit, Ctrl-C, SIGTERM / SIGHUP, an uncaught error and process exit. It refuses to start when stdin or stdout is not a terminal or with `TERM=dumb`.
+
+### Encrypted sync spaces
+
+When the app's sync encryption is on, the task routes answer `409 {encrypted: true}` and the client switches by itself (or with `--encrypted`) to the app's own path: `GET /v1/data`, decrypt the envelope with the sync passphrase exactly as the app does (PBKDF2-SHA256 with the envelope's salt and iterations → AES-256-GCM, the header bound as associated data, envelope v2; v1 is read too), apply the change with this server's record operations (`src/trellis.js`: the same rules as the REST API), seal it again (v2, the library's salt, a fresh counter, the sealed delta vector carried over) and `PUT /v1/data` with `If-Match`. On `412` (another device wrote meanwhile) it downloads the newer copy, merges with the app's merge (`vendor/sync-merge.js`) and uploads again. Like the app's keyring it refuses an older sealed copy from a writer it has already seen (rollback / replay).
+
+- The passphrase comes from a no-echo prompt or `TRELLIS_PASSPHRASE`; it is never stored or printed. `--store-key` keeps the **derived key** (not the passphrase) in the 0600 config so later runs need no passphrase; `trellis key forget` removes it.
+- End-to-end encrypted shared spaces (signed v4 data) are not supported.
+
+### Local mode (`--data-dir`)
+
+On the server host, `trellis --data-dir /data …` reads `DATA_DIR/<namespace>/data.json` through the server's own store (`src/store.js`); the namespace is `--namespace <hex>`, the sha256 of `TRELLIS_TOKEN`, or the only one there. It is **read-only**: the server serialises writes with a lock inside its own process, so a second process writing `data.json` could lose a change the server makes at the same moment. Change things through the API (`trellis login http://127.0.0.1:8787`). Encrypted data is decrypted with the passphrase as above.
+
+### Command reference
+
+```text
+trellis [filter] [next|list|all|completed|waiting|someday|projects|tags|export] [--json]
+trellis <ids> [info|done|delete|start|stop|edit|modify <mods>|annotate <text>|denotate <text>]
+trellis add|log <text> [mods]      trellis undo      trellis tui
+trellis login [URL] | logout | config | key forget | help | --version
+options: --json --color --no-color --width N --insecure-http --encrypted --store-key --data-dir DIR --namespace HEX --url URL --yes
+env: TRELLIS_URL TRELLIS_TOKEN TRELLIS_PASSPHRASE TRELLIS_CONFIG_DIR XDG_CONFIG_HOME NO_COLOR VISUAL EDITOR
+exit codes: 0 ok · 1 error or no matches · 2 usage / configuration · 3 wrong passphrase · 130 cancelled
+```
 
 ## Backup and restore
 
