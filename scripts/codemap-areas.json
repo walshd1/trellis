@@ -1124,6 +1124,11 @@
    "to": "js/tasks/link-titles-fetch.js",
    "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N1: page titles."
   },
+  "js/io/settings-file.js": {
+   "area": "io",
+   "to": "js/io/settings-file.js",
+   "note": "Lazy, loaded by js/io/import-ui.js (Settings → Data → Export / Import settings, lzJS on the first click). Fills in SettingsFile, the registry js/core/ui-base.js defines at start-up (SettingsFile.allow). New with the settings file (prefs-json)."
+  },
   "js/io/outlook-tasks.js": {
    "area": "io",
    "to": "js/io/outlook-tasks.js",

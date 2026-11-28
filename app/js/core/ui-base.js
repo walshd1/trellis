@@ -9,6 +9,11 @@ const NAV_EXTRA = []; // sidebar items: {group, route, label, icon, count?: () =
 const DRAWER_SECTIONS = []; // fns(task) → html inserted in the task drawer (after Relations)
 const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
 const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by js/review/flows.js)
+/* Settings file (js/io/settings-file.js, lazy; CONTRACT.md "Settings file"): SettingsFile.allow(key, shape, {device, label})
+   adds an S.settings key (device: a lpGet key) with its SafeJSON.check shape to Export / Import settings; false for a name
+   that looks like a secret. */
+const SF_DENY = /token(?!s$)|secret|passw|api_?key|oauth|credential|^pin|lockhash|vault|phrase|recovery|e2e|privkey|subscription|webhook|cookie|session/i;
+const SettingsFile = { extra: [], allow: (key, shape, o) => (typeof key === "string" && /^[A-Za-z][\w-]{0,63}$/.test(key) && !SF_DENY.test(key) && !!shape && typeof shape === "object" && SettingsFile.extra.push(Object.assign({}, o, { key, shape })) > 0) };
 const SIDE_AFTER = []; // fns(side) run in push order after renderSide fills #side (regroup / decorate its entries)
 const ALERT_AFTER = []; // fns(alertsEl) run in push order after renderAlerts (js/tasks/reminders.js) fills #alerts
 const BUCKET_MENU = []; // fns(R, view, bucket) → html added to a kanban column's menu (js/projects/project-pages.js), in push order

@@ -8,7 +8,7 @@
   const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const stamp = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`;
   if (typeof Importers !== "undefined") Object.assign(Importers, { vikunja: IOX.vikunja, trello: IOX.trello, wekan: IOX.wekan, planka: IOX.planka, msTodo: IOX.msTodo, ics: IOX.ics, remindersCSV: IOX.remindersCSV, taskpaper: IOX.taskpaper, obsidian: IOX.obsidian, toTaskPaper: IOX.toTaskPaper, toHTML: IOX.toHTML, toTodoistCSV: IOX.toTodoistCSV });
-  if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "io-import": "data", "io-export": "data", "io-backup": "data" });
+  if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "io-import": "data", "io-export": "data", "io-backup": "data", "io-settings-file": "data" });
   /* ---------- saving files ---------- */
   function deliver(filename, data, type) {
     W.saved.push({ filename, type, size: data.length, text: typeof data === "string" ? data : null, bytes: typeof data === "string" ? null : data });
@@ -595,6 +595,12 @@
   };
 
   /* ---------- Settings sections ---------- */
+  // Settings file: Export / Import settings (js/io/settings-file.js, loaded on the first click; CONTRACT.md "Settings file")
+  const sfLoad = () => lzJS("io/settings-file").then(() => SettingsFile);
+  SETTINGS_SECTIONS.push({ id: "io-settings-file", title: () => L("sf.title"), html: () => `<p class="muted io-small">${esc(L("sf.sub"))}</p><div class="fl-inline"><button type="button" class="btn sm" data-act="sf-export">${ic("archive")}${esc(L("sf.export"))}</button><button type="button" class="btn sm" data-act="sf-pick">${ic("note")}${esc(L("sf.import"))}</button><input type="file" hidden id="sfFile" accept=".json,application/json" data-act-change="sf-import" aria-label="${esc(L("sf.import"))}"></div>` });
+  ACT["sf-export"] = () => sfLoad().then(m => m.exportFile());
+  ACT["sf-pick"] = el => { const i = el.parentNode.querySelector("#sfFile"); if (i) i.click(); };
+  ACT["sf-import"] = el => { const f = el.files && el.files[0]; el.value = ""; if (f) sfLoad().then(m => m.importFile(f)); };
   const fileBtn = (kind, label, accept, extra = "") => `<label class="btn sm io-file">${ic("note")}${esc(label)}<input type="file" hidden accept="${accept}" data-act-change="io-import-${kind}" ${extra}></label>`;
   SETTINGS_SECTIONS.push({ id: "io-import", title: () => IT("impTitle", "More importers"), html: () => `<p class="muted io-small">${esc(IT("impSub", "Every import shows a preview with counts, the field mapping and warnings first. Importing the same file again skips (or updates) tasks it brought in before, and you can undo each import."))}</p>
     <div class="io-imps">

@@ -598,6 +598,7 @@ load order (empty since batch 7: every wrapper became a named extension point).
 | `HELP_SECTIONS` | js/core/ui-base.js | `fn()` | Runs in push order after `helpModal` (js/core/main.js) opens the keyboard sheet, whatever the preset: add sections to it (custom keys, the wave-6 keys, the quick-tour button) |
 | `SETTINGS_CATEGORY_OF` | js/review/flows.js (`SEC_CAT`) | `SETTINGS_CATEGORY_OF[id] = category` | The Settings category a section shows under |
 | `CHOICES`, `Choices.add(def)` | js/core/ui-base.js (registry); js/settings/choices.js (`Choices`, lazy) | `{id, area, key \| lp \| link, label(), help()?, options: [{value, label(), tools}], def, type?, min?, max?, shared?, get?(), apply?(v)}` | Rows of Settings → Choose how Trellis works ("Choose how Trellis works" in section 6.17). Push at start-up or call `Choices.add` once the file is loaded (`lzJS("settings/choices")`) |
+| `SettingsFile.allow` | js/core/ui-base.js (`SettingsFile`; used by js/io/settings-file.js) | `SettingsFile.allow(key, shape, {device?, label?}) → bool` | Adds a key to Export / Import settings ("Settings file", feature io): an `S.settings` key, or with `device: true` a per-device `lpGet` key; `shape` is a `SafeJSON.check` shape (plus optional `test(v) → bool`, and `def`: a device key's value when unset) and is the import schema; `label()` names it in the import preview (else its Settings label, else the key). Returns false, and adds nothing, for a malformed name or one that looks like a secret (`SF_DENY`: token, secret, password, API key, OAuth, credential, PIN, vault, phrase, recovery, e2e, webhook, subscription, cookie, session); library keys (tasks, areas, people, filters, workspaces, logs, …) are never written whoever registers them. Call it at load, from the module that owns the key; the lazy file reads the list each time |
 | `PALETTE_PROVIDERS` | js/core/ui-base.js | `fn() → [{group, label (string or fn; a throw hides it), hint?, run}]`, may carry `{order}` | Command palette entries, read each time the palette lists them (js/plane/plane.js `palAll`). Order 0: the fixed entries, in load order; 1 settings search (only while the palette is open), 2 plug-in commands, 3 saved searches |
 | `PAL_EXTRA` | js/core/ui-base.js | read-only | A frozen array: the providers' entries concatenated in order (`window.PAL_EXTRA`, an accessor on `globalThis`; assigning to it throws in strict code) |
 | `COMPLETE_HOOKS` | js/core/core.js | `fn(task, next)` | Inside the completion (`completeTaskCore`), once the task is done: in push order, each in its own `try` |
@@ -3583,6 +3584,7 @@ Files in and out: importers (Node-testable `Importers`, `IOX` / `IOXUI`), export
 - `js/io/pdf-unicode.js` (start-up): PDF export with an embedded Unicode font (W10A. ACT: `w9p-pdf`. Tests: wave10-ai.smoke.js. A stub since the start-up trim: ACT `w9p-pdf` and `W10A.exportPdf` load the writer on first use.
 - `js/io/pdf-unicode-writer.js` (lazy, loaded by `js/io/pdf-unicode.js`): PDF export with an embedded Unicode font (subset on the device), images and table grid lines, around the built-in writer (W10A. Strings: `w9p.*`. Sets `W10A.pdfAct` (the click) and `W10A.exportPdf` / `parseTTF` / `subsetTTF` / `segment`.
 - `js/io/outlook-tasks.js` (lazy, loaded by `js/tasks/link-titles.js`): Microsoft To Do from a classic Outlook Tasks CSV export (lazy. Strings: `w13c.*`. Tests: w13-import.test.js.
+- `js/io/settings-file.js` (lazy, loaded by `js/io/import-ui.js`): Settings file: Settings → Data → Export settings / Import settings (see "Settings file" below). ACT: `sf-apply` (import-ui.js: `sf-export`, `sf-pick`, `sf-import`). Settings written: the allow-listed preferences, `quickAddModeChosen`, `trashDaysSet`; device: the allow-listed `lpSet` keys. Strings: `sf.*`. Tests: settings-file.smoke.js.
 - `js/io/io-look.js` (lazy, loaded by `js/io/export-zip.js`; `IOPL`): Shortcut map file and wallpaper. ACT: `iop-km-apply`, `iop-wp-set`, `iop-wp-col`, `iop-wp-grad`, `iop-wp-dim`, `iop-wp-up`. Settings written: `keyMap`, `keyPreset (not in SYNC_KEYS)`, `wallpaper`. Stored: `layout w5bBgSync`. Strings: `bulk.*`, `common.*`, `iop.*`, `ux.*`.
 - `js/io/io-more-core.js` (lazy, loaded by `js/io/export-zip.js`; `IOP`): Bear / OneNote import, whole-space Markdown export, CSV as a collection and the web clipper. ACT: `form:iop-clip`. Strings: `afd.*`, `afp.*`, `common.*`, `drawer.*`, `dx.*`, `gx.*`, `iop.*`, `om.*`, `plx.*`, `sort.*`, `sub.*`, `ux.*`. Tests: io-more.smoke.js*.
 
@@ -3718,6 +3720,35 @@ Tests: test/r12.smoke.js (R12F-xx, R12S-01), server/test/redteam-r12.test.js (R1
 - **Custom CSS** (FULL-ANYTYPE 126) is the Zettelkasten builder's shared setting, not built here.
 
 <a id="feature-ai"></a>
+
+#### Settings file
+
+Settings → Data → **Export settings** downloads `trellis-settings.json`; **Import settings** reads one (js/io/settings-file.js,
+loaded on the first click; the two buttons and `SettingsFile` are the only start-up part). The file is portable: the same
+download (`IOXUI.deliver`, which the desktop and mobile shells already route for backups) and file picker work in the browser,
+the PWA and the shells. The sync server has no settings of its own (it stores synced settings inside the snapshot), so there
+is nothing server-side. Format and an example: [docs/settings-file.md](../docs/settings-file.md).
+
+- `{"format": "trellis-settings", "version": 1, "exportedAt": ISO, "app": TRELLIS_VERSION, "settings": {…}, "device": {…}}`,
+  pretty-printed (2 spaces), keys sorted at every level, so it diffs and hand-edits well.
+- `settings`: the allow-listed `S.settings` preferences (`SettingsFile.KEYS`: quick add, priorities, Focus, Clarify,
+  reminders and digests, focus timer, calendar and dates, density, notes look, language and time zone, shortcuts, …), each
+  with a `SafeJSON.check` shape; `device`: this device's look and layout prefs (`SettingsFile.DEVICE`: theme, accent, list
+  tint, undo notices, sidebar items, tab slot, …). Keys added with `SettingsFile.allow` (section 5) join either list.
+- Never in the file: secrets (sync and server settings and tokens, API keys, OAuth tokens, `urlToken`, the app lock, keys and
+  the recovery phrase, the vault, webhooks, push subscriptions) and library data (tasks, projects, pages, areas, people,
+  workspaces, boards, logs, stats and every other record-like settings key): an explicit allow-list, plus `SF_DENY` and a
+  library deny-list that also bind registered keys.
+- Import: `SafeJSON.parse` (1 MiB, depth 16, an object); another `format`, a missing or non-integer `version` or one below 1
+  is refused with a message and nothing changes; a newer version is read with a note, its unknown keys ignored. Each known key
+  is checked against its shape: out of range or not allowed → skipped and listed; unknown keys → ignored and listed; keys the
+  file leaves out keep their current values; object-valued keys (`pomo`, `digests`, …) merge into the current object. The
+  preview lists each change (the control's Settings label in the current language where there is one, the key, current →
+  new) and nothing is written before **Apply**. Apply writes `S.settings` and calls `saveSettings()` (sync, `"settings:saved"`),
+  device keys through `lpSet`, then offers one Undo (toast and Ctrl+Z, `S.lastUndo`) that puts every changed key back.
+- `SettingsFile` (after the module loads): `KEYS`, `DEVICE`, `keysOf(device)`, `build()`, `text()`, `plan(text)` →
+  `{ok, error} | {ok, meta, changes, skipped, unknown, newer}`, `apply(plan)` → undo, `exportFile()`, `importFile(file)`,
+  `importText(text)`, `labels()`. Strings `sf.*`; tests app/test/settings-file.smoke.js (SF-*).
 
 ### 6.13 ai: AI writer, copilot, chat, dictation, voice capture and transcription
 
