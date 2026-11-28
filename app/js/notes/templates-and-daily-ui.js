@@ -1,4 +1,9 @@
-/* Template and daily-note page chrome, template commands (slash, palette, keys), the Today button and Settings (W11N; prefix w11n). */
+/* Templates and daily notes, the page side (W11N; prefix w11n; the model is js/notes/templates-and-daily.js): template and
+ * daily-note page chrome, template commands (slash, palette, keys), "New from template" and the starter templates, the Today
+ * button in the sidebar, and Settings → Templates and daily notes (default template per note type, the daily-note title format).
+ * Registers: ACT w11n-tpl-*, w11n-starters / -starters-m, w11n-set-def, w11n-set-fmt; AFTER, SIDE_AFTER, PALETTE_PROVIDERS,
+ * SETTINGS_SECTIONS w11n (category), Layers body:afp-page. Loads at start-up.
+ * Tests: test/wave11-notes.smoke.js (W11N-xx), test/wave12-notes.smoke.js. */
 "use strict";
 (() => {
   if (!W11N.test) return; // js/notes/templates-and-daily.js stopped early

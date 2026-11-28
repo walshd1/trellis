@@ -30,7 +30,9 @@
  * keyBetween(a, b);  sortByZ(list);  framesToSlides(list) → [{id, title, x, y, w, h, elementIds}] (ODP / presentation)
  * mindChildren(list, mapId);  toOutline(list, mapId) → Markdown bullets;  fromOutline(md) → [{text, children}]
  * remap(elements, newId) → copies with fresh ids (paste, duplicate, templates);  TEMPLATES / template(name, o)
- * pdf(pages) → Uint8Array (a PDF of JPEG pages with titles: canvas PDF export) */
+ * pdf(pages) → Uint8Array (a PDF of JPEG pages with titles: canvas PDF export)
+ * Loaded at start-up (the whiteboard canvas, the Lazy group "whiteboard", builds on it) and vendored to the server.
+ * Tests: test/edgeless-model.test.js, test/edgeless-merge.test.js, test/edgeless.smoke.js. */
 "use strict";
 const TrellisEdgeless = (() => {
   const TYPES = ["shape", "connector", "stroke", "text", "sticky", "image", "frame", "group", "note", "embed", "mindmap", "mmnode"];

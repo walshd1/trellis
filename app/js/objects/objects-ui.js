@@ -1,15 +1,13 @@
-/* Object model UI (object-model wave; prefix om, strings om.*). Loaded on first use by js/objects/objects.js (OM.ui()), not at start.
- * Clean-room from the Anytype audit's gap list (docs/benchmarks/FULL-ANYTYPE.md): behaviour only, no Anytype code.
+/* Object model UI (object-model wave; prefix om, strings om.*). Loaded on first use by js/objects/objects.js (OM.ui()), not at
+ * start; the model, migration and routes stay in objects.js. Clean-room from the Anytype audit's gap list
+ * (docs/benchmarks/FULL-ANYTYPE.md): behaviour only, no Anytype code.
  *  - Library (routes library, library-types, library-props): all objects with type filters and views; types; properties.
  *  - Type pages (type-<id>): icon, name, plural, layout, default template, properties, templates, and the type's objects.
- *  - Queries (set-<id>): source types and conditions, live, with views; collections (coll-<id>, js/notes/docs-org.js) get views.
- *  - Views over any objects: grid (inline editing), list, gallery, kanban (drag a card to change the value), calendar,
- *    timeline, graph; per view: conditions, sorts, visible properties, group / date / start / end property, default template.
  *  - The property panel of pages, task pages and the task drawer; editors per format; add a property (local or to the type).
- *  - Dates as objects (date-<YYYY-MM-DD>): created, edited, due or dated, mentioned that day.
- *  - The global graph's source and settings (js/notes/zettel.js mode "all").
  *  - Modals: change type, new type, new object, add property, property settings, widgets.
- * State per device: localStorage om-lib-v1 (library views and type filter), om-tv-<typeId> (views of Plane types). */
+ * The views, queries, dates and the global graph are js/objects/objects-views.js, objects-dates.js and objects-graph.js, loaded
+ * with it. State per device: localStorage om-lib-v1 (library views and type filter), om-tv-<typeId> (views of Plane types).
+ * Globals: OMUI (U.h: helpers shared with the other objects files). Tests: test/objects.smoke.js (OBJ-xx), test/files.smoke.js. */
 "use strict";
 const OMUI = (() => {
   const M = ObjModel; const IT = LXP("om.");

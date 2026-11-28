@@ -1,4 +1,9 @@
-/* PDF embeds by web address and link preview cards in the desktop and mobile apps (W10A; prefix w10a). */
+/* PDF embeds by web address and link preview cards in the desktop and mobile apps (W10A; prefix w10a). A pasted PDF address
+ * becomes an embed block; in the native apps (which can fetch other sites through the platform's safe fetch) a bare link in a
+ * page gets a preview card with its title, description and picture, cached per device (localStorage, lsGetJSON / lsSetJSON).
+ * Off in the browser and the claude.ai artifact; Settings → Look up link titles (layout lookupTitles) switches it.
+ * Globals: W10A (test hook). Loads at start-up.
+ * Tests: test/wave10-ai.smoke.js, test/net-sec.smoke.js, test/link-preview-net.test.js. */
 "use strict";
 (() => {
   if (!W10A.test) return;

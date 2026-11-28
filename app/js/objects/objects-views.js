@@ -1,4 +1,8 @@
-/* Views over any objects (grid with inline editing, list, gallery, kanban, calendar, timeline, graph), queries (set-<id>), the library's objects tab and collection views (object-model wave, item 3; prefix om). Part of the object-model UI (js/objects/objects-ui.js loads first; OM.ui() loads this file with it, on first use). */
+/* Views over any objects (object-model wave, item 3; prefix om): grid with inline editing, list, gallery, kanban (drag a card to
+ * change the value), calendar, timeline, graph; per view: conditions, sorts, visible properties, group / date / start / end
+ * property, default template. Also queries (set-<id>: source types and conditions, live), the library's objects tab and the views
+ * of collections (coll-<id>, js/notes/docs-org.js). Part of the object-model UI: js/objects/objects-ui.js loads first and OM.ui()
+ * loads this file with it, on first use. Tests: test/objects.smoke.js (OBJ-xx). */
 "use strict";
 (() => {
   const U = OMUI;

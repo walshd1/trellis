@@ -1,4 +1,7 @@
-/* Mentions: unread state per device, the sidebar count, archive, and a notice when a mention arrives (W9A; prefix w9a, w12u). */
+/* Mentions (W9A; prefix w9a, w12u): @name mentions of the user in tasks, comments and pages, with an unread state per device
+ * (localStorage, never synced), the sidebar count, archive / unarchive (one or all) and a notice when a new mention arrives.
+ * Globals: W9A (test hook, W9A.test). Registers: ACT w9a-men-open, w9a-men-all, w12u-men-arch / -unarch / -archall; BODY (the
+ * Mentions view). Loads at start-up. Tests: test/wave9-ai.smoke.js, test/wave10-data.smoke.js. */
 "use strict";
 (() => {
   if (!W9A.test) return;

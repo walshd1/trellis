@@ -1,4 +1,8 @@
-/* The global graph of every object for js/notes/zettel.js mode "all" (route graph): nodes are pages, tasks, projects (and optionally files); edges are body links and mentions, relation-property links (dashed), task relations and collection membership; settings: titles, icons, relations, files, cluster by type, unlinked objects, kinds, types, local depth (object-model wave, item 4; prefix om). Part of the object-model UI (js/objects/objects-ui.js loads first; OM.ui() loads this file with it, on first use). */
+/* The global graph of every object (object-model wave, item 4; prefix om) for js/notes/zettel.js mode "all" (route graph): nodes
+ * are pages, tasks, projects (and optionally files); edges are body links and mentions, relation-property links (dashed), task
+ * relations and collection membership; settings: titles, icons, relations, files, cluster by type, unlinked objects, kinds,
+ * types, local depth. Part of the object-model UI: js/objects/objects-ui.js loads first and OM.ui() loads this file with it, on
+ * first use. Tests: test/objects.smoke.js, test/sw-cache.smoke.js. */
 "use strict";
 (() => {
   const U = OMUI;

@@ -1,4 +1,8 @@
-/* Whiteboard notes: Split note, page order (edg). */
+/* Whiteboard notes (prefix edg; FULL-AFFINE): Split note (at the caret or by paragraphs) and the page order of a board's notes
+ * (the order Page mode reads them in, shown on the board while "Page order" is on; a note can be hidden from Page mode). The
+ * Page-mode reading flow itself is registered at start-up by js/whiteboard/whiteboard.js. Part of the Lazy group "whiteboard".
+ * Registers: ACT edg-split, edg-split-at, edg-po-up / -down / -tg / -page, edg-pm-tg; board hooks (topbar, menu).
+ * Tests: test/r2-affine.smoke.js, test/features.smoke.js. */
 "use strict";
 (() => {
   const R = Edgeless._, IT = R.IT;

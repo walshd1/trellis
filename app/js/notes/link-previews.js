@@ -1,4 +1,8 @@
-/* Link preview cards fetched through the sync server (W9P; prefix w9p). */
+/* Link preview cards fetched through the sync server (W9P; prefix w9p): a bare link in a page gets a card with its title,
+ * description and picture when a sync server is set up (the server fetches the page; consent and hostOk rules as in
+ * docs/SECURITY-MODEL.md), cached per device (localStorage). Settings → Look up link titles (layout lookupTitles) switches it.
+ * Adds to W9P (js/notes/pages-store.js). Loads at start-up.
+ * Tests: test/wave9-pages.smoke.js, test/wave10-ai.smoke.js, test/net-sec.smoke.js, test/link-preview-net.test.js. */
 "use strict";
 (() => {
   if (!window.W9P) return;

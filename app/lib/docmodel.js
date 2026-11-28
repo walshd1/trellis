@@ -27,7 +27,9 @@
  *
  * Writers take resources for images as opts.images = {src: {bytes: Uint8Array, type}} (the UI resolves attachments first;
  * nothing here fetches anything). User text never becomes markup: every string goes through xml() / attr(), links keep only
- * http(s), mailto and #fragment targets, and spreadsheet text is always a text cell (never a formula). */
+ * http(s), mailto and #fragment targets, and spreadsheet text is always a text cell (never a formula).
+ * Loaded by the Lazy group "office" (js/notes/docs-io.js) and vendored to the server.
+ * Tests: test/odf.test.js, test/ooxml.test.js, test/odf-sanitiser.test.js, test/office-export.smoke.js (XO-xx). */
 "use strict";
 const TrellisDocModel = (() => {
   /* ---------------- XML text ---------------- */

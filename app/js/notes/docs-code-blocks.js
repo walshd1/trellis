@@ -1,4 +1,7 @@
-/* Docs code blocks: line-number and wrap toggles, Settings → Editor (prefix dxr). */
+/* Docs code blocks (prefix dxr): line numbers and wrapping per code block (toggles on the block, defaults in Settings → Editor,
+ * section dxr-editor). Works on the rendered blocks of the page editor after each render (AFTER), so the Markdown is unchanged.
+ * Registers: ACT dxr-code, dxr-set; AFTER; SETTINGS_SECTIONS dxr-editor (category). Loads at start-up.
+ * Tests: test/r2-affine.smoke.js. */
 "use strict";
 (() => {
   if (!globalThis.document) return;

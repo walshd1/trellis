@@ -1,4 +1,7 @@
-/* Docs views (DocsViews; prefix dxr, strings dx.*): peek view, editable synced doc, linked-doc view switch, info and journal activity. */
+/* Docs views (DocsViews; prefix dxr, strings dx.*): the peek view (a linked page in a side panel), the editable synced doc (an
+ * embedded page edited in place), the linked-doc view switch (card / inline / embed) and the page info with its journal activity.
+ * Globals: DocsViews. Registers: ACT dxr-peek-open, dxr-sync, dxr-lv-peek, dxr-lv; AFTER. Loads at start-up.
+ * Tests: test/r2-affine.smoke.js, test/pages-parity.smoke.js, test/r10.smoke.js. */
 "use strict";
 const DocsViews = (() => {
   if (!globalThis.document) return {};

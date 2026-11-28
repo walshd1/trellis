@@ -1,5 +1,6 @@
-/* Docs: Export as PNG, the page drawn on a canvas at 2× (prefix dxr). Lazy: js/notes/docs-png-export.js loads it on the
- * first export (ACT dxr-png, DXR.exportPng). */
+/* Docs: Export as PNG, the page drawn on a canvas at 2× (prefix dxr): headings, paragraphs, lists, quotes, code and images
+ * laid out on a canvas and saved as a PNG. Lazy: js/notes/docs-png-export.js loads it on the first export (ACT dxr-png,
+ * DXR.exportPng). Tests: test/r2-affine.smoke.js, test/r3-affine.smoke.js. */
 "use strict";
 (() => {
   if (!globalThis.document) return;

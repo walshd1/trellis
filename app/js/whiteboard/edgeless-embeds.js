@@ -1,4 +1,9 @@
-/* Whiteboard web embeds and AI on the canvas (edg). */
+/* Whiteboard web embeds and AI on the canvas (prefix edg; FULL-AFFINE): a link from an allowed provider (YouTube, Vimeo, Figma …:
+ * js/notes/docs-embeds.js DocsEmbeds.providerOf) becomes an embed card on the board (any other address a plain card with
+ * Open), and AI actions on the selection (summarise, expand, make a list) through
+ * js/notes/docs-ai.js (DocsAI) when AI is set up. Part of the Lazy group "whiteboard" (js/whiteboard/whiteboard.js).
+ * Registers: ACT edg-web, form:edg-web, edg-ai-sum / -expand / -list; Layers edg:embed.html, edg:embed.render.
+ * Tests: test/r2-affine.smoke.js, test/features.smoke.js. */
 "use strict";
 (() => {
   const R = Edgeless._, M = R.M, IT = R.IT;

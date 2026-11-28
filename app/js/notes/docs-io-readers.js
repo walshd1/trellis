@@ -1,5 +1,7 @@
 /* Import for pages, the part loaded on first use (prefix dxi; js/notes/docs-io.js loads it): the .docx reader (word/document.xml,
- * numbering, relationships, media to Markdown) and the Obsidian vault import into ordinary pages. Sets DXI._r. */
+ * numbering, relationships, media to Markdown) and the Obsidian vault import into ordinary pages. Sets DXI._r; uses the helpers
+ * docs-io.js shares as DXI._h. Lazy (lzJS from docs-io.js on the first .docx or vault import).
+ * Tests: test/docs-io.smoke.js. */
 "use strict";
 (() => {
   if (!globalThis.document) return;

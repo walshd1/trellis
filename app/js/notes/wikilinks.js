@@ -1,4 +1,8 @@
-/* Wiki links in pages: [[ picker, link chips, heading / block links, live ![[embeds]], aliases (W11N; prefix w11n). */
+/* Wiki links in pages (W11N; prefix w11n): the [[ picker (pages, slip-box notes, headings with #, blocks with ^, create a new
+ * page), link chips that follow renames, heading and block links, live ![[embeds]] of a page, heading or block, and aliases
+ * (a page answers to its other names). Links stay Markdown ([[page:id|Title]] or [[Title]], CONTRACT.md "Wiki links").
+ * Registers: ACT w11n-go, w11n-create, w11n-alias-del (and editor hooks through AFE). Loads at start-up.
+ * Tests: test/wave11-notes.smoke.js, test/wave12-notes.smoke.js, test/appflowy-pages.smoke.js, test/wave11-sec.smoke.js. */
 "use strict";
 (() => {
   if (!W11N.test) return; // js/notes/templates-and-daily.js stopped early

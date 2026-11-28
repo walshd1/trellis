@@ -1,4 +1,10 @@
-/* The pages collection: a write-through cache over the Store, per-block merge stamps, migration of the old pages map (W9P; prefix w9p). */
+/* The pages collection (W9P; prefix w9p; CONTRACT.md section 4 and the notes chapter): a write-through cache over the Store
+ * (S.pages ↔ Store "pages"; W9P.flush() writes pending edits), per-block merge stamps so concurrent edits of different blocks
+ * of a page both survive, tombstones (device meta), the migration of the old settings.pages map, and the workspace delete
+ * layer (pages move with their workspace).
+ * Globals: W9P {flush, …, _h: shared helpers for the other w9p files}. Registers: SWEEP_HOOKS, Store.on, Store.snapshotHook,
+ * Layers act:ox-ws-del. Loads at start-up, before js/notes/pages.js.
+ * Tests: test/wave9-pages.smoke.js, test/crdt.test.js and every pages suite (they flush through W9P). */
 "use strict";
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;

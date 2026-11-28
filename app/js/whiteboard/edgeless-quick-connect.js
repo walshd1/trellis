@@ -1,4 +1,6 @@
-/* Whiteboard quick connect: arrows that add a connected copy or a connector (edg). */
+/* Whiteboard quick connect (prefix edg; FULL-AFFINE): arrows around the selected element; a click adds a connected copy beside
+ * it, a drag draws a connector to where it is dropped (onto another element: attached to it). Part of the Lazy group
+ * "whiteboard" (js/whiteboard/whiteboard.js). Tests: test/r2-affine.smoke.js, test/features.smoke.js. */
 "use strict";
 (() => {
   const R = Edgeless._, IT = R.IT;

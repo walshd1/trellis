@@ -19,7 +19,9 @@
  *   proportion; notes become the slide's speaker notes; more than 12 bullets continue on a second slide.
  *
  * Safety: all user text is escaped (TrellisDocModel.xml / attr); links keep http(s), mailto and #fragments only; spreadsheet
- * text is always a string cell (office:value-type="string") and no cell ever carries table:formula, so "=cmd|…" stays text. */
+ * text is always a string cell (office:value-type="string") and no cell ever carries table:formula, so "=cmd|…" stays text.
+ * Loaded by the Lazy group "office" (js/notes/docs-io.js) and vendored to the server.
+ * Tests: test/odf.test.js (ODF-Uxx), test/odf-sanitiser.test.js, test/office-export.smoke.js. */
 "use strict";
 const TrellisOdf = (() => {
   const D = typeof module !== "undefined" ? require("./docmodel.js") : TrellisDocModel; // eslint-disable-line no-undef

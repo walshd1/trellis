@@ -1,4 +1,7 @@
-/* Block editor: pop-ups survive a pending save; tables get column widths, row / column drag and simple blocks in cells (window.W9UTable; prefix w9u). */
+/* Block editor: pop-ups survive a pending save; tables get column widths, row / column drag and simple blocks in cells
+ * (window.W9UTable; prefix w9u). Works through js/notes/editor.js's registries; the widths live in the table's Markdown
+ * (an alignment comment), so they sync with the page.
+ * Globals: W9UTable. Registers: TYPING_TARGETS. Loads at start-up. Tests: test/wave9-ui.smoke.js. */
 "use strict";
 (() => {
   const IT = LXP("w9u.");

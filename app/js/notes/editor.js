@@ -1,6 +1,11 @@
-/* Trellis — AppFlowy-style block editor for notes (wave 8, package A).
-   Behaviour modelled on AppFlowy's public documentation and release notes only (AppFlowy is AGPL-3.0: no code copied).
-   Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, notes chapter, "Module notes kept out of start-up files". */
+/* Trellis block editor for notes and pages (AFE; behaviour modelled on AppFlowy's public documentation and release notes only:
+ * AppFlowy is AGPL-3.0, no code copied). Markdown in, Markdown out: blocks (headings, lists, to-dos, quotes, callouts, code, math,
+ * tables, toggles, columns, images and files, dividers), the slash menu, inline marks, @date / @remind, find and replace, and
+ * registries other files extend (AFE.registerSlash / registerBlock / registerBlockMenu / registerKey / registerBlockLink,
+ * MD_LAYERS). Module notes: CONTRACT.md, notes chapter, "Module notes kept out of start-up files".
+ * Globals: AFE (window.AFE). Registers: AFTER, DRAWER_BEFORE, DRAWER_AFTER, MD_LAYERS. Loads at start-up.
+ * Tests: test/appflowy-editor.smoke.js, test/appflowy-pages.smoke.js, test/docs-editor.smoke.js, test/docs-embeds.smoke.js,
+ * test/wave10-ui.smoke.js, test/wave11-notes.smoke.js, test/ui-extra.smoke.js. */
 (function () {
   "use strict";
   if (typeof window === "undefined" || typeof document === "undefined") return;

@@ -18,7 +18,9 @@
  *   page({title, bodyHTML, lang, nonce, footer, updated}) → a whole HTML document with an inline <style nonce> (no scripts)
  *   table({columns, rows}) → HTML table fragment (cells as text)
  *   form({fields, desc, submit, action, token, honeypot}) → HTML form fragment
- *   esc(s), safeHref(u), safeImg(u, max), slug(text) */
+ *   esc(s), safeHref(u), safeImg(u, max), slug(text)
+ * Loaded at start-up (js/notes/docs-publish.js captures TrellisDocRender) and vendored to the server (server/vendor/doc-render.js).
+ * Tests: server/test/publish.test.js, app/test/docs-publish.smoke.js. */
 "use strict";
 const TrellisDocRender = (() => {
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

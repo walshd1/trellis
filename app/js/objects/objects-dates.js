@@ -1,4 +1,6 @@
-/* Dates as objects: route date-<YYYY-MM-DD> lists what was created, edited, due or dated, and mentioned that day (object-model wave, item 5; prefix om). Part of the object-model UI (js/objects/objects-ui.js loads first; OM.ui() loads this file with it, on first use). */
+/* Dates as objects (object-model wave, item 5; prefix om): route date-<YYYY-MM-DD> lists what was created, edited, due or dated,
+ * and mentioned that day, with links to the days around it. Part of the object-model UI: js/objects/objects-ui.js loads first and
+ * OM.ui() (js/objects/objects.js) loads this file with it, on first use. Tests: test/objects.smoke.js (OBJ-xx). */
 "use strict";
 (() => {
   const U = OMUI;

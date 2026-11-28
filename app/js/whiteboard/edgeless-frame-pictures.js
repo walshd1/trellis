@@ -1,4 +1,7 @@
-/* Whiteboard frame pictures in pages, the board's Share button, slides slash item (prefix edg). */
+/* Whiteboard frame pictures in pages (prefix edg; FULL-AFFINE): a page block that shows a board frame as a picture, kept up to
+ * date as the board changes; the board's Share button; the "Slides on a whiteboard (AI)" slash item. Part of the Lazy group
+ * "whiteboard" (js/whiteboard/whiteboard.js). Registers: ACT edg-fpic; AFTER, Store.on, AFE.registerBlock, AFE.registerSlash.
+ * Tests: test/r2-affine.smoke.js, test/features.smoke.js. */
 "use strict";
 (() => {
   const R = Edgeless._, M = R.M, IT = R.IT;

@@ -1,4 +1,9 @@
-/* Citation styles (CSL files, IEEE and Harvard built in) and export with citations as PDF / DOCX (W12N; prefix w12n). */
+/* Citation styles and export with citations (W12N, shared with js/notes/zettel-tools.js; prefix w12n): CSL style files imported
+ * in Settings → Citation styles (settings.w12nCsl, this device only; formatted by js/notes/csl.js W12Csl), IEEE and Harvard
+ * built in, the picker writing settings.w11sStyle; and a page exported with its citations rendered as PDF (js/io/pdf-export.js)
+ * or .docx (lib/ooxml.js through the Lazy group "office", Lazy.use).
+ * Registers: ACT w12n-csl-file, w12n-csl-del, w12n-exp-pdf, w12n-exp-docx; SETTINGS_SECTIONS w12n-csl (category). Loads at start-up.
+ * Tests: test/wave12-notes.smoke.js, test/ooxml.test.js (the citation .docx). */
 "use strict";
 (() => {
   if (!W12N) return;
