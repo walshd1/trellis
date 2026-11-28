@@ -1,6 +1,7 @@
 /* Citations, pure: BibTeX and CSL JSON import, [@key] clusters, author-date and APA formatting (W11Bib; Node tests). */
 "use strict";
 const W11Bib = (() => {
+  const Q = (typeof W11Query === "object" && W11Query) || require("./search-query.js").W11Query; // escH (js/notes/search-query.js; required in Node)
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
   /* ---------- LaTeX to text ---------- */
@@ -188,7 +189,7 @@ const W11Bib = (() => {
       else if (cont) { add(cont, true); add(". "); }
       if (doi) add(doi + ".");
     }
-    const escH = s => String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    const escH = Q.escH;
     const mdEsc = s => String(s).replace(/([*_`[\]])/g, "\\$1");
     const trim = s => s.replace(/\s+$/, "");
     return {

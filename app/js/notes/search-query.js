@@ -209,6 +209,8 @@ const W11Query = (() => {
   }
 
   /* ---------- snippets ---------- */
+  /** HTML-escaped text (null → ""); also used by js/notes/citations-core.js and csl.js. */
+  // dup-ok: Node-required pure module; its twin in lib/doc-render.js is vendored to the server
   const escH = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   function ranges(s, hl) {
     const low = lc(s); const out = [];
@@ -235,6 +237,6 @@ const W11Query = (() => {
     h += escH(s.slice(last, b)) + (b < s.length ? "…" : "");
     return { html: h, hit: true };
   }
-  return { tokenize, parse, compile, scopeOf, dateRange, safeRegex, snippet, mark, ranges, MSG, FIELDS, TASK_KEYS };
+  return { tokenize, parse, compile, scopeOf, dateRange, safeRegex, snippet, mark, ranges, escH, MSG, FIELDS, TASK_KEYS };
 })();
 if (typeof module !== "undefined") module.exports = { W11Query };

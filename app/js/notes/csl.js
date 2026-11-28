@@ -39,7 +39,7 @@ const W12Csl = (() => {
   const ord = n => { const v = +n; if (!Number.isFinite(v)) return String(n); const s = v % 100; return v + (s >= 11 && s <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[v % 10] || "th")); };
   const isNum = v => /^\s*\d+[a-z]?(?:\s*[-–,&]\s*\d+[a-z]?)*\s*$/i.test(String(v == null ? "" : v));
   const plural = v => /[-–,&]/.test(String(v || ""));
-  const escH = s => String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  const escH = ((typeof W11Query === "object" && W11Query) || require("./search-query.js").W11Query).escH; // js/notes/search-query.js (required in Node)
   const mdEsc = s => String(s).replace(/([*_`[\]])/g, "\\$1");
 
   /** Compile a CSL style (XML text) → {id, title, numeric, cluster, entry, bibliography}. Throws on a file that isn't CSL. */
