@@ -54,6 +54,7 @@ const TrellisOdf = (() => {
       + el("meta:creation-date", strip(meta.created)) + el("dc:date", strip(meta.modified)) + el("dc:language", meta.language)
       + `</office:meta></office:document-meta>`;
   }
+  /** META-INF/manifest.xml: the package's media type and an entry with its media type for every other file. @param {string} mime @param {{name, type}[]} entries */
   function manifestXml(mime, entries) {
     return HEAD + `<manifest:manifest xmlns:manifest="${NS.manifest}" manifest:version="${VER}">`
       + `<manifest:file-entry manifest:full-path="/" manifest:version="${VER}" manifest:media-type="${A(mime)}"/>`
@@ -124,6 +125,7 @@ const TrellisOdf = (() => {
   }
   const BULLETS = ["•", "◦", "▪", "•", "◦", "▪", "•", "◦", "▪", "•"];
   const NUMFMT = ["1", "a", "i", "1", "a", "i", "1", "a", "i", "1"];
+  /** A list style of ten levels, each a bullet or a number format by kinds ("b" | "1" …), indented 0.635 cm a level. @param {string} name @param {string[]} kinds */
   function listStyleXml(name, kinds) {
     let out = `<text:list-style style:name="${name}">`;
     for (let lv = 1; lv <= 10; lv++) {
@@ -138,6 +140,7 @@ const TrellisOdf = (() => {
   /* ---------------- ODT ---------------- */
   const PAGE_W = 21, MARGIN = 2, TEXT_W = PAGE_W - 2 * MARGIN; // A4 portrait, cm
   const PX_CM = 2.54 / 96;
+  /** The office:text body of a DocModel (headings, paragraphs, lists, quotes, callouts, code, math as text, tables, images as frames, footnotes, links) with the automatic styles and pictures it needs. @param {object} doc DocModel @param {object} opts {images} @returns {{content: string, pics: object[]}} */
   function odtWriter(doc, opts) {
     const book = styleBook(); const pics = []; const picBySrc = new Map(); const images = opts.images || {};
     let noteN = 0, tableN = 0, frameN = 0; const notesUsed = new Set();
@@ -263,7 +266,9 @@ const TrellisOdf = (() => {
       + `<office:body><office:text>${body || '<text:p text:style-name="Standard"/>'}</office:text></office:body></office:document-content>`;
     return { content, pics };
   }
+  /** style:text-properties with bold, italic and extra attributes (for Western, Asian and complex scripts alike). */
   const TXT = (b, i, extra = "") => `<style:text-properties${b ? ' fo:font-weight="bold" style:font-weight-asian="bold" style:font-weight-complex="bold"' : ""}${i ? ' fo:font-style="italic" style:font-style-asian="italic" style:font-style-complex="italic"' : ""}${extra ? " " + extra : ""}/>`;
+  /** styles.xml of a text document: the paragraph styles (Standard, Text body, headings, quote, code, list …), the text styles and the page layout. */
   function odtStyles() {
     const ps = (name, display, parent, para, text, extra = "") => `<style:style style:name="${name}" style:display-name="${display}" style:family="paragraph"${parent ? ` style:parent-style-name="${parent}"` : ""}${extra}>${para ? `<style:paragraph-properties ${para}/>` : ""}${text || ""}</style:style>`;
     const sizes = [20, 16, 14, 13, 12, 11];
@@ -296,6 +301,7 @@ const TrellisOdf = (() => {
       + `<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="${PAGE_W}cm" fo:page-height="29.7cm" style:print-orientation="portrait" fo:margin-top="${MARGIN}cm" fo:margin-bottom="${MARGIN}cm" fo:margin-left="${MARGIN}cm" fo:margin-right="${MARGIN}cm" style:writing-mode="lr-tb"/><style:footnote-sep style:width="0.018cm" style:distance-before-sep="0.1cm" style:distance-after-sep="0.1cm" style:adjustment="left" style:rel-width="25%" style:color="#000000"/></style:page-layout>`
       + `</office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles></office:document-styles>`;
   }
+  /** A DocModel as an .odt package. @param {object} doc DocModel @param {object} [opts] {images, date} @returns {Uint8Array} */
   function odt(doc, opts = {}) {
     if (!doc || doc.kind !== "doc") throw new Error("odt: expects a DocModel (TrellisDocModel.fromMarkdown)");
     const { content, pics } = odtWriter(doc, opts);
@@ -305,6 +311,7 @@ const TrellisOdf = (() => {
   /* ---------------- ODS ---------------- */
   const { colName, quoteSheet } = D; // lib/docmodel.js
   function cellText(s) { return `<text:p>${ws(s, true)}</text:p>`; }
+  /** One spreadsheet cell: float, boolean, date / date-time (office:date-value) or a string; never a formula; the header row gets the bold style. @param {{t, v}} c @param {boolean} head */
   function cellXml(c, head) {
     switch (c.t) {
       case "n": return `<table:table-cell office:value-type="float" office:value="${A(String(c.v))}">${cellText(String(c.v))}</table:table-cell>`;
@@ -315,6 +322,7 @@ const TrellisOdf = (() => {
       default: return `<table:table-cell${head ? ' table:style-name="ceHead"' : ""} office:value-type="string">${cellText(c.v)}</table:table-cell>`; // text: never a formula
     }
   }
+  /** A SheetModel as an .ods package: one table per sheet with column widths, a header row and a database range for the AutoFilter when asked. @param {object} model SheetModel @param {object} [opts] {date} @returns {Uint8Array} */
   function ods(model, opts = {}) {
     if (!model || model.kind !== "sheet") throw new Error("ods: expects a SheetModel (TrellisDocModel.sheetModel)");
     const widths = new Map(); const colStyle = w => { const k = cm(w); if (!widths.has(k)) widths.set(k, "co" + (widths.size + 1)); return widths.get(k); };
@@ -351,6 +359,7 @@ const TrellisOdf = (() => {
 
   /* ---------------- ODP ---------------- */
   const SW = 28, SH = 15.75; // 16:9 slide, cm
+  /** A SlideModel as an .odp package: a title and bullets per slide (continued past 12), an optional picture fitted on the right, speaker notes. @param {object} model SlideModel @param {object} [opts] {date} @returns {Uint8Array} */
   function odp(model, opts = {}) {
     if (!model || model.kind !== "slides") throw new Error("odp: expects a SlideModel (TrellisDocModel.slideModel / slidesFromDoc)");
     const book = styleBook(); const pics = [];
@@ -516,6 +525,7 @@ const TrellisOdf = (() => {
       && PIC_RE.test(t.replace(/^\.\//, "")) && kept.has(t.replace(/^\.\//, ""));
     return internal || (link && (/^(https?:\/\/|mailto:)/i.test(squashed) || (t.startsWith("#") && !/[\s]/.test(t))));
   }
+  /** An ODF XML part with the elements and attributes outside the kept namespaces removed and URI attributes limited to kept pictures and web, mail or # links; namespace tricks throw (a token scanner that tracks namespace scopes, see declare and safeUri). @param {string} text @param {Set<string>} kept the package files kept @returns {{xml: string, stripped: number}} */
   function filterXml(text, kept) {
     let out = "", pos = 0, skipAt = -1, stripped = 0; const open = []; const scopes = [Object.assign(Object.create(null), { xml: XML_NS })]; TOK.lastIndex = 0; let m;
     while ((m = TOK.exec(text))) {
@@ -596,6 +606,7 @@ const TrellisOdf = (() => {
     return { xml: out, stripped };
   }
   const dec = b => (typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8", { fatal: true }).decode(b) : Buffer.from(b).toString("utf8"));
+  /** Sanitise an ODF package before LibreOffice converts it: mimetype must come first, only the known parts and pictures are kept and each XML part goes through filterXml. @param {{name, data}[]} entries @returns {{files, kind, mime, removed, stripped}} */
   function clean(entries) {
     if (!Array.isArray(entries) || !entries.length || entries[0].name !== "mimetype") throw invalid("not an OpenDocument file (the first entry must be “mimetype”)");
     let mime; try { mime = dec(entries[0].data).trim(); } catch (e) { throw invalid("not an OpenDocument file"); }

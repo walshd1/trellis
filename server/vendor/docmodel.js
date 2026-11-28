@@ -55,6 +55,7 @@ const TrellisDocModel = (() => {
      ODF wants its "mimetype" entry first, stored and without an extra field; Office Open XML accepts stored entries too.
      Stored keeps the writer synchronous and small; images are compressed already. */
   let CRC = null;
+  /** CRC-32 (IEEE) of bytes, for the ZIP entries this module writes (table built on first use). @param {Uint8Array} b @returns {number} */
   // dup-ok: lib/ module vendored to the server without js/io/zip.js (Zip.crc32 is the page's copy)
   function crc32(b) {
     if (!CRC) CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -143,6 +144,7 @@ const TrellisDocModel = (() => {
 
   /* ---------------- inline Markdown ---------------- */
   const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0", "#39": "'" };
+  /** HTML entities in text decoded (numeric ones and the common named ones; unknown names kept). */
   const decodeEnt = s => s.replace(/&(#\d{1,7}|#x[0-9a-f]{1,6}|[a-z]+\d*);/gi, (m, e) => {
     if (e[0] === "#") { const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : ""; }
     return Object.hasOwn(ENT, e.toLowerCase()) ? ENT[e.toLowerCase()] : m;
@@ -230,6 +232,7 @@ const TrellisDocModel = (() => {
     comment: /^\s*<!--[\s\S]*-->\s*$/,
   };
   const indentOf = s => { let n = 0; for (const ch of s) { if (ch === " ") n++; else if (ch === "\t") n += 4 - (n % 4); else break; } return n; };
+  /** A line with up to n columns of leading indentation removed (a tab counts to the next multiple of 4). */
   const dedent = (s, n) => { let i = 0, w = 0; while (i < s.length && w < n && (s[i] === " " || s[i] === "\t")) { w += s[i] === "\t" ? 4 - (w % 4) : 1; i++; } return s.slice(i); };
   /** Trellis block suffixes: " ^id" block ids, "<!-- align:x -->", leading direction marks. */
   function blockText(s) {
@@ -241,6 +244,7 @@ const TrellisDocModel = (() => {
     return { text: s, align };
   }
   const isBlank = s => !s || !s.trim();
+  /** The cells of a Markdown table row (outer pipes dropped; \| and pipes inside `code` stay in the cell). */
   function splitRow(line) {
     let s = line.trim(); if (s.startsWith("|")) s = s.slice(1); if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
     const cells = []; let cur = "", tick = false;
@@ -267,6 +271,7 @@ const TrellisDocModel = (() => {
     });
     return tidy(out);
   }
+  /** Parse Markdown lines into DocModel blocks (headings, paragraphs, lists, quotes, callouts, code, math, tables, images, files, toggles, columns, rules, references); containers recurse with depth + 1. @param {string[]} lines @param {object} ctx footnotes and options @param {number} [depth] */
   function parseBlocks(lines, ctx, depth = 0) {
     const out = []; let i = 0; const n = lines.length;
     const para = []; let paraAlign = "";
@@ -388,6 +393,7 @@ const TrellisDocModel = (() => {
     flushPara();
     return out;
   }
+  /** An image block from a ![alt|width|align](src) match. */
   function imageBlock(m) {
     const parts = m[1].split("|"); const alt = parts[0] || "";
     let width = "", align = "";
@@ -395,6 +401,7 @@ const TrellisDocModel = (() => {
     return { t: "image", src: m[2], alt, width, align };
   }
   const itemOf = s => RE.item.exec(s) || (() => { const e = RE.itemEmpty.exec(s); return e ? [e[0], e[1], e[2], e[3], ""] : null; })();
+  /** Parse the list starting at line i (nested by indent; to-dos keep their state) into a list block and say where it ends. @returns {{block: object, next: number}} */
   function parseList(lines, i, ctx, depth) {
     const n = lines.length; const first = itemOf(lines[i]); const base = indentOf(first[1]);
     const ordered = /\d/.test(first[2]); const block = { t: "list", ordered, start: ordered ? parseInt(first[2], 10) : 1, items: [] };
@@ -422,7 +429,9 @@ const TrellisDocModel = (() => {
     close();
     return { block, next: i };
   }
+  /** A time (ms or text) as an ISO 8601 UTC string without milliseconds, or "". */
   const iso = v => { if (v == null || v === "") return ""; const d = typeof v === "number" ? new Date(v) : new Date(String(v)); return isNaN(d) ? "" : d.toISOString().replace(/\.\d{3}Z$/, "Z"); };
+  /** Document metadata with every field normalised (text trimmed, keywords a list, dates ISO, the title block flag). */
   function normMeta(meta = {}) {
     return {
       title: String(meta.title == null ? "" : meta.title).trim(), subject: String(meta.subject || ""), description: String(meta.description || ""),
