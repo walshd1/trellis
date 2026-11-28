@@ -8405,5 +8405,14 @@
   "sf.badFile": "This isn't a Trellis settings file.",
   "sf.badVersion": "This settings file's version isn't supported.",
   "sf.tooBig": "This file is too large for a settings file.",
-  "sf.unchanged": "Your settings haven't changed."
+  "sf.unchanged": "Your settings haven't changed.",
+  "lzf.area": "Features",
+  "lzf.size": "About {kb} KB",
+  "lzf.later": "Turning a feature off takes effect the next time Trellis starts.",
+  "lzf.office": "Office documents",
+  "lzf.officeH": "Save pages, tasks and tables as Word, Excel and OpenDocument files.",
+  "lzf.tw": "Taskwarrior tools",
+  "lzf.twH": "Reports, burndown and history, timer and statistics pages, user shortcuts 1–9.",
+  "lzf.zk": "Slip box tools",
+  "lzf.zkH": "Extra slip box views and tools, made ready in the background. Until you set it, it follows the Zettelkasten switch."
 }

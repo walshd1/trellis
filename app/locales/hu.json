@@ -8405,5 +8405,14 @@
   "sf.badFile": "Ez nem Trellis-beállításfájl.",
   "sf.badVersion": "A beállításfájl verziója nem támogatott.",
   "sf.tooBig": "A fájl túl nagy egy beállításfájlhoz.",
-  "sf.unchanged": "A beállításaid nem változtak."
+  "sf.unchanged": "A beállításaid nem változtak.",
+  "lzf.area": "Funkciók",
+  "lzf.size": "Kb. {kb} KB",
+  "lzf.later": "Egy funkció kikapcsolása a Trellis következő indításakor lép életbe.",
+  "lzf.office": "Office-dokumentumok",
+  "lzf.officeH": "Oldalak, feladatok és táblázatok mentése Word-, Excel- és OpenDocument-fájlként.",
+  "lzf.tw": "Taskwarrior-eszközök",
+  "lzf.twH": "Jelentések, burndown és előzmények, időzítő- és statisztikaoldalak, saját gyorsparancsok 1–9.",
+  "lzf.zk": "Cédulatár-eszközök",
+  "lzf.zkH": "A cédulatár további nézetei és eszközei, a háttérben előkészítve. Amíg be nem állítod, a Zettelkasten kapcsolót követi."
 }

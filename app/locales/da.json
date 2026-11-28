@@ -8405,5 +8405,14 @@
   "sf.badFile": "Dette er ikke en indstillingsfil fra Trellis.",
   "sf.badVersion": "Denne indstillingsfils version understøttes ikke.",
   "sf.tooBig": "Filen er for stor til at være en indstillingsfil.",
-  "sf.unchanged": "Dine indstillinger er ikke ændret."
+  "sf.unchanged": "Dine indstillinger er ikke ændret.",
+  "lzf.area": "Funktioner",
+  "lzf.size": "Ca. {kb} KB",
+  "lzf.later": "Når du slår en funktion fra, gælder det fra næste gang Trellis starter.",
+  "lzf.office": "Office-dokumenter",
+  "lzf.officeH": "Gem sider, opgaver og tabeller som Word-, Excel- og OpenDocument-filer.",
+  "lzf.tw": "Taskwarrior-værktøjer",
+  "lzf.twH": "Rapporter, burndown og historik, sider med timere og statistik, brugergenveje 1–9.",
+  "lzf.zk": "Kartoteksværktøjer",
+  "lzf.zkH": "Ekstra visninger og værktøjer til kartoteket, gjort klar i baggrunden. Indtil du indstiller den, følger den Zettelkasten-kontakten."
 }

@@ -214,7 +214,7 @@ globalThis.TW2 = (() => {
   /* ---------------------------------------------------------------- pages (drawn by timers-and-stats-ui.js, loaded on first use) */
   let P = null;
   const UI = () => globalThis.TW2UI || null;
-  const load = () => P || (P = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/taskwarrior/timers-and-stats-ui.js"; s.async = true; s.onload = () => (UI() ? res(UI()) : rej(new Error("tw-r2-ui"))); s.onerror = () => { P = null; rej(new Error("tw-r2-ui")); }; document.head.appendChild(s); }));
+  const load = () => P || (P = lzSrc("js/taskwarrior/timers-and-stats-ui.js").then(() => UI() || Promise.reject(new Error("tw-r2-ui")), e => { P = null; throw e; })); // the "taskwarrior" Lazy group (reports.js)
   const loading = () => { load().then(() => renderBody(), () => toast(LX("om.loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; };
   const PAGES = { twactive: ["active", () => T("activeTitle", "Active timers"), () => T("activeSub", "Every running timer, timers without a task, and today's time intervals."), "clock"],
     twstats: ["stats", () => T("statsTitle", "Statistics"), () => T("statsSub", "Counts, averages and activity across all your tasks."), "chart"],
@@ -222,7 +222,7 @@ globalThis.TW2 = (() => {
   Object.entries(PAGES).forEach(([route, [kind, title, sub, icon]]) => {
     ROUTES.push(r => (r === route ? { kind: "tw2-" + kind, get title() { return title(); }, get sub() { return sub(); }, noQuickAdd: true } : null));
     BODY["tw2-" + kind] = m => (UI() ? UI()[kind](m) : loading());
-    NAV_EXTRA.push({ group: "extras", route, get label() { return title(); }, icon, count: () => (route === "twactive" ? String(timers().length + (mainId() ? 1 : 0) || "") : "") });
+    NAV_EXTRA.push({ group: "extras", route, lazy: "taskwarrior", get label() { return title(); }, icon, count: () => (route === "twactive" ? String(timers().length + (mainId() ? 1 : 0) || "") : "") });
   });
   ACT.tw2 = (el, e) => { const u = UI(); if (u) u.act(el, e); else load().then(x => x.act(el, e)); };
   ACT["form:tw2-free"] = (f, e) => { const u = UI(); if (u) u.form(f, e); };
@@ -230,10 +230,10 @@ globalThis.TW2 = (() => {
   /* ---------------------------------------------------------------- user shortcuts 1–9 (row 194; shortcuts.js on first use) */
   let UP = null;
   const USC = () => globalThis.TW4U || null;
-  const uLoad = () => UP || (UP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/taskwarrior/shortcuts.js"; s.async = true; s.onload = () => (USC() ? res(USC()) : rej(new Error("tw-shortcuts"))); s.onerror = () => { UP = null; rej(new Error("tw-shortcuts")); }; document.head.appendChild(s); }));
+  const uLoad = () => UP || (UP = lzSrc("js/taskwarrior/shortcuts.js").then(() => USC() || Promise.reject(new Error("tw-shortcuts")), e => { UP = null; throw e; }));
   const uReg = () => { const l = (S.settings.userShortcuts || {}).slots; if (USC() || !Array.isArray(l) || !window.UX) return; UX.addKeyActions(l.map(x => ["usc." + x.n, "User shortcut " + x.n, () => { uLoad().then(u => u.runSlot(x.n)); }, () => LX("tw4.u.keyLabel", "User shortcut {n}: {name}", { n: x.n, name: x.name || "" })]), {}); };
   uReg(); AFTER.push(uReg);
-  SETTINGS_SECTIONS.push({ id: "tw4-usc", title: () => LX("tw4.u.title", "User shortcuts"), html: () => (USC() ? USC().html() : (uLoad().then(() => window.refreshSettings && refreshSettings()), "")) });
+  SETTINGS_SECTIONS.push({ id: "tw4-usc", lazy: "taskwarrior", title: () => LX("tw4.u.title", "User shortcuts"), html: () => (USC() ? USC().html() : (uLoad().then(() => window.refreshSettings && refreshSettings()), "")) });
   SETTINGS_CATEGORY_OF["tw4-usc"] = "keyboard";
   ACT.tw4u = el => { uLoad().then(u => u.act(el)); };
 

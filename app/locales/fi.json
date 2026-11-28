@@ -8405,5 +8405,14 @@
   "sf.badFile": "Tämä ei ole Trellisin asetustiedosto.",
   "sf.badVersion": "Tämän asetustiedoston versiota ei tueta.",
   "sf.tooBig": "Tiedosto on liian suuri asetustiedostoksi.",
-  "sf.unchanged": "Asetuksesi eivät muuttuneet."
+  "sf.unchanged": "Asetuksesi eivät muuttuneet.",
+  "lzf.area": "Ominaisuudet",
+  "lzf.size": "Noin {kb} kt",
+  "lzf.later": "Ominaisuuden poistaminen käytöstä tulee voimaan, kun Trellis käynnistyy seuraavan kerran.",
+  "lzf.office": "Office-asiakirjat",
+  "lzf.officeH": "Tallenna sivut, tehtävät ja taulukot Word-, Excel- ja OpenDocument-tiedostoina.",
+  "lzf.tw": "Taskwarrior-työkalut",
+  "lzf.twH": "Raportit, burndown ja historia, ajastin- ja tilastosivut, omat pikakomennot 1–9.",
+  "lzf.zk": "Lappukortiston työkalut",
+  "lzf.zkH": "Lappukortiston lisänäkymät ja -työkalut valmiiksi taustalla. Kunnes asetat sen, se seuraa Zettelkasten-kytkintä."
 }

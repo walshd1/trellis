@@ -44,12 +44,14 @@ const OBJECTS = [
   "VX", "UX", "PX", "KP", "Interact", "ProjectUI", "Integrations", "LF", "TTX", "FDX", "FixesUI",
   "W5B", "W5BUI", "W5D", "W5U", "W6D", "W6U", "W7D", "W7U", "W9A", "W9D", "W9P", "W9U",
   "W10A", "W10D", "W10I", "W10IUI", "W10U", "W11N", "W11P", "W11S", "W11X",
-  // office exports (lib/docmodel.js, lib/odf.js, lib/ooxml.js, js/notes/office-export.js)
-  "TrellisDocModel", "TrellisOdf", "TrellisOoxml", "OfficeExport",
 ];
 
 // LAZY: {name: type} defined by a Lazy group, checked after Lazy.loadAll()
 const LAZY = {
+  // Lazy group "office" (js/notes/docs-io.js): office exports (lib/docmodel.js, lib/odf.js, lib/ooxml.js, js/notes/office-export.js)
+  TrellisDocModel: "object", TrellisOdf: "object", TrellisOoxml: "object", OfficeExport: "object",
+  // Lazy group "taskwarrior" (js/taskwarrior/reports.js): reports, timers and stats pages, user shortcuts
+  TWRUI: "object", TW2UI: "object", TW4U: "object",
 };
 
 (async () => {

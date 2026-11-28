@@ -622,8 +622,11 @@ const PROP_TYPES = {};
     const c = viewOf(el); if (!c) return; const R = { kind: c.kind, o: c.o }; const v = c.view;
     const cols = gridCols(R, v).map(k => colDef(k, R)); const rows = sortRows(viewTasks(R, v, PU().ownerTasks(c.kind, c.o)), cols, Array.isArray(v.sort) ? v.sort : [], R, v);
     const name = `${(c.o.name || "view").replace(/[\\/:*?"<>|]+/g, " ").trim()} - ${(v.title || "grid").replace(/[\\/:*?"<>|]+/g, " ").trim()}`;
-    const model = TrellisDocModel.sheetModel({ title: c.o.name || "", sheets: [{ name: v.title || "Grid", columns: cols.map(x => ({ label: x.label })), rows: rows.map(t => cols.map(x => colTextR(t, x))) }] });
-    deliver(name + ".xlsx", TrellisOoxml.xlsx(model), TrellisOoxml.MIME.xlsx);
+    const table = rows.map(t => cols.map(x => colTextR(t, x)));
+    Lazy.use("office", () => { // the writers load with the office exports (js/notes/docs-io.js)
+      const model = TrellisDocModel.sheetModel({ title: c.o.name || "", sheets: [{ name: v.title || "Grid", columns: cols.map(x => ({ label: x.label })), rows: table }] });
+      deliver(name + ".xlsx", TrellisOoxml.xlsx(model), TrellisOoxml.MIME.xlsx);
+    });
   };
   /** Office exports (js/notes/office-export.js, CONTRACT.md "Office exports"): one TrellisDocModel sheet spec per view of an owner, with
       the view's columns, filter and sort as shown and typed values (numbers, check boxes, dates; labels for status / priority).

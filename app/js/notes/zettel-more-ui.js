@@ -371,7 +371,7 @@
     if (fmt === "md") { const md = ZK.noteMd(p); deliver(name + ".md", md, "text/markdown"); return md; }
     if (fmt === "pdf") return W12N.exportPdf(pid);
     const d = noteDoc(pid); if (!d) return null;
-    if (fmt === "docx") { const b = W12N.docxBytes(d.title, d.md, [], ""); deliver(name + ".docx", b, DOCX); return b; }
+    if (fmt === "docx") return Lazy.use("office", () => { const b = W12N.docxBytes(d.title, d.md, [], ""); deliver(name + ".docx", b, DOCX); return b; }); // the office writers (js/notes/docs-io.js)
     const h = htmlOf(d.title, d.md); deliver(name + ".html", h, "text/html"); return h;
   }
   X.exportNote = exportNote;
@@ -419,7 +419,7 @@
     const title = CMP.title || IT("cmpDefault", "Manuscript"); const md = compileMd(CMP.ids, { title, heads: CMP.heads, showIds: CMP.showIds, links: CMP.links }); X.lastCompile = md;
     if (op === "page") { const body = md.replace(/^# [^\n]*\n+/, ""); const pg = AFP.create({ title, body, soon: true }); flush(); closeModal(); go("page-" + pg.id); toast(IT("cmpMade", "Created the manuscript “{title}”.", { title })); return; }
     if (op === "md") deliver(title + ".md", md, "text/markdown");
-    else if (op === "docx") deliver(title + ".docx", W12N.docxBytes(title, md.replace(/^# [^\n]*\n+/, ""), [], ""), DOCX);
+    else if (op === "docx") Lazy.use("office", () => deliver(title + ".docx", W12N.docxBytes(title, md.replace(/^# [^\n]*\n+/, ""), [], ""), DOCX));
     else if (op === "html") deliver(title + ".html", htmlOf(title, md.replace(/^# [^\n]*\n+/, "")), "text/html");
   };
 

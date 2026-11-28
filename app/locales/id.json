@@ -8405,5 +8405,14 @@
   "sf.badFile": "Ini bukan berkas pengaturan Trellis.",
   "sf.badVersion": "Versi berkas pengaturan ini tidak didukung.",
   "sf.tooBig": "Berkas terlalu besar untuk berkas pengaturan.",
-  "sf.unchanged": "Pengaturan Anda tidak berubah."
+  "sf.unchanged": "Pengaturan Anda tidak berubah.",
+  "lzf.area": "Fitur",
+  "lzf.size": "Sekitar {kb} KB",
+  "lzf.later": "Mematikan fitur berlaku saat Trellis dimulai lagi.",
+  "lzf.office": "Dokumen Office",
+  "lzf.officeH": "Simpan halaman, tugas, dan tabel sebagai berkas Word, Excel, dan OpenDocument.",
+  "lzf.tw": "Alat Taskwarrior",
+  "lzf.twH": "Laporan, burndown dan riwayat, halaman timer dan statistik, pintasan pengguna 1–9.",
+  "lzf.zk": "Alat kotak catatan",
+  "lzf.zkH": "Tampilan dan alat tambahan kotak catatan, disiapkan di latar belakang. Sampai Anda mengaturnya, ini mengikuti sakelar Zettelkasten."
 }

@@ -8405,5 +8405,14 @@
   "sf.badFile": "Ce n'est pas un fichier de réglages Trellis.",
   "sf.badVersion": "La version de ce fichier de réglages n'est pas prise en charge.",
   "sf.tooBig": "Ce fichier est trop volumineux pour un fichier de réglages.",
-  "sf.unchanged": "Vos réglages n'ont pas changé."
+  "sf.unchanged": "Vos réglages n'ont pas changé.",
+  "lzf.area": "Fonctionnalités",
+  "lzf.size": "Environ {kb} Ko",
+  "lzf.later": "Désactiver une fonctionnalité prend effet au prochain démarrage de Trellis.",
+  "lzf.office": "Documents Office",
+  "lzf.officeH": "Enregistrez pages, tâches et tableaux en fichiers Word, Excel et OpenDocument.",
+  "lzf.tw": "Outils Taskwarrior",
+  "lzf.twH": "Rapports, burndown et historique, pages des minuteurs et des statistiques, raccourcis 1–9.",
+  "lzf.zk": "Outils du fichier de notes",
+  "lzf.zkH": "Vues et outils supplémentaires du fichier de notes, préparés en arrière-plan. Tant que vous ne la réglez pas, elle suit l'interrupteur Zettelkasten."
 }

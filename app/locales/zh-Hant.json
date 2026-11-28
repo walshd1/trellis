@@ -8405,5 +8405,14 @@
   "sf.badFile": "這不是 Trellis 設定檔。",
   "sf.badVersion": "不支援此設定檔的版本。",
   "sf.tooBig": "此檔案太大，不像是設定檔。",
-  "sf.unchanged": "你的設定沒有變更。"
+  "sf.unchanged": "你的設定沒有變更。",
+  "lzf.area": "功能",
+  "lzf.size": "約 {kb} KB",
+  "lzf.later": "關閉某項功能會在下次啟動 Trellis 時生效。",
+  "lzf.office": "Office 文件",
+  "lzf.officeH": "將頁面、任務和表格儲存為 Word、Excel 和 OpenDocument 檔案。",
+  "lzf.tw": "Taskwarrior 工具",
+  "lzf.twH": "報告、燃盡圖和歷史、計時器與統計頁面、使用者快速鍵 1–9。",
+  "lzf.zk": "卡片盒工具",
+  "lzf.zkH": "卡片盒的額外檢視和工具，在背景準備好。在你設定之前，它會跟隨 Zettelkasten 開關。"
 }

@@ -29,6 +29,7 @@ const T = async (id, fn, o = {}) => {
     });
     await p.clock.install({ time: new Date("2026-11-18T10:00:00") });
     await p.goto(APP + "#inbox"); await ready(p);
+    await p.evaluate(() => Lazy.load("office")); // a Lazy group (js/notes/docs-io.js): loaded when idle, which the fake clock holds back
     await p.addStyleTag({ content: "#alerts{display:none!important}" });
     const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(300));
     await ev(() => { OfficeExport.test.noDownload = true; });

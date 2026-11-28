@@ -8405,5 +8405,14 @@
   "sf.badFile": "Trellis 설정 파일이 아닙니다.",
   "sf.badVersion": "이 설정 파일의 버전은 지원되지 않습니다.",
   "sf.tooBig": "설정 파일로 보기에는 파일이 너무 큽니다.",
-  "sf.unchanged": "설정이 바뀌지 않았습니다."
+  "sf.unchanged": "설정이 바뀌지 않았습니다.",
+  "lzf.area": "기능",
+  "lzf.size": "약 {kb} KB",
+  "lzf.later": "기능을 끄면 다음에 Trellis를 시작할 때부터 적용됩니다.",
+  "lzf.office": "Office 문서",
+  "lzf.officeH": "페이지, 작업, 표를 Word, Excel, OpenDocument 파일로 저장합니다.",
+  "lzf.tw": "Taskwarrior 도구",
+  "lzf.twH": "보고서, 번다운과 기록, 타이머와 통계 페이지, 사용자 단축키 1–9.",
+  "lzf.zk": "슬립 박스 도구",
+  "lzf.zkH": "슬립 박스의 추가 보기와 도구를 백그라운드에서 준비합니다. 직접 설정하기 전까지는 Zettelkasten 스위치를 따릅니다."
 }

@@ -8405,5 +8405,14 @@
   "sf.badFile": "Das ist keine Trellis-Einstellungsdatei.",
   "sf.badVersion": "Die Version dieser Einstellungsdatei wird nicht unterstützt.",
   "sf.tooBig": "Die Datei ist zu groß für eine Einstellungsdatei.",
-  "sf.unchanged": "Deine Einstellungen wurden nicht geändert."
+  "sf.unchanged": "Deine Einstellungen wurden nicht geändert.",
+  "lzf.area": "Funktionen",
+  "lzf.size": "Etwa {kb} KB",
+  "lzf.later": "Das Ausschalten einer Funktion wirkt ab dem nächsten Start von Trellis.",
+  "lzf.office": "Office-Dokumente",
+  "lzf.officeH": "Seiten, Aufgaben und Tabellen als Word-, Excel- und OpenDocument-Dateien speichern.",
+  "lzf.tw": "Taskwarrior-Werkzeuge",
+  "lzf.twH": "Berichte, Burndown und Verlauf, Timer- und Statistikseiten, eigene Kurzbefehle 1–9.",
+  "lzf.zk": "Zettelkasten-Werkzeuge",
+  "lzf.zkH": "Zusätzliche Ansichten und Werkzeuge für den Zettelkasten, im Hintergrund vorbereitet. Solange du sie nicht einstellst, folgt sie dem Zettelkasten-Schalter."
 }

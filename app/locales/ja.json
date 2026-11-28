@@ -8405,5 +8405,14 @@
   "sf.badFile": "これは Trellis の設定ファイルではありません。",
   "sf.badVersion": "この設定ファイルのバージョンには対応していません。",
   "sf.tooBig": "設定ファイルとしては大きすぎます。",
-  "sf.unchanged": "設定は変更されていません。"
+  "sf.unchanged": "設定は変更されていません。",
+  "lzf.area": "機能",
+  "lzf.size": "約 {kb} KB",
+  "lzf.later": "機能をオフにすると、次に Trellis を起動したときから反映されます。",
+  "lzf.office": "Office 文書",
+  "lzf.officeH": "ページ、タスク、表を Word、Excel、OpenDocument のファイルとして保存します。",
+  "lzf.tw": "Taskwarrior ツール",
+  "lzf.twH": "レポート、バーンダウンと履歴、タイマーと統計のページ、ユーザーショートカット 1–9。",
+  "lzf.zk": "スリップボックスのツール",
+  "lzf.zkH": "スリップボックスの追加ビューとツールをバックグラウンドで準備します。設定するまでは Zettelkasten のスイッチに従います。"
 }

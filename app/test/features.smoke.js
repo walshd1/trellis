@@ -1,0 +1,143 @@
+/* Features: optional Lazy groups switched in Settings → Choose how Trellis works → Features (js/core/ui-base.js Lazy,
+ * js/settings/choices.js rows F-<group>; CONTRACT.md section 5 "Lazy groups"), ids FT-xx. A profile with the features off
+ * requests none of their files; turning one on loads it without a reload; every group's `when` is covered; presets switch
+ * groups; the feature keys survive a settings file round trip. Run: node app/test/features.smoke.js (ONLY=FT-03 runs one) */
+"use strict";
+const { chromium } = require("playwright");
+const path = require("path");
+const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
+let n = 0; const fails = []; let browser;
+const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
+/* The files of each group, and the global each one defines once loaded */
+const GROUPS = {
+  office: { files: ["lib/docmodel.js", "lib/odf.js", "lib/ooxml.js", "js/notes/office-export.js"], global: "OfficeExport", key: "featOffice" },
+  taskwarrior: { files: ["js/taskwarrior/reports-ui.js", "js/taskwarrior/timers-and-stats-ui.js", "js/taskwarrior/shortcuts.js"], global: "TWRUI", key: "featTaskwarrior" },
+  zettelkasten: { files: ["js/notes/zettel-more-ui.js"], key: "featZettelkasten" },
+};
+const ALL = Object.values(GROUPS).flatMap(g => g.files);
+/* A profile stored before the page loads (the plain page keeps its data in localStorage) */
+const profile = settings => s => { try { localStorage.setItem("trellis-tasks-v1", JSON.stringify({ tasks: {}, projects: {}, pages: {}, settings: s })); } catch (e) {} };
+
+const T = async (id, fn, o = {}) => {
+  if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
+  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
+  try {
+    const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
+    p.loaded = []; p.on("request", r => { const u = r.url(); const i = u.indexOf("/app/"); if (u.startsWith("file:") && i >= 0) p.loaded.push(u.slice(i + 5)); });
+    await p.route(/^https?:\/\//, r => r.abort());
+    if (o.settings) await p.addInitScript(profile(o.settings), o.settings);
+    await p.goto(APP + "#inbox"); await ready(p);
+    const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
+    const idle = () => ev(() => new Promise(r => (window.requestIdleCallback ? requestIdleCallback(() => setTimeout(r, 50), { timeout: 3000 }) : setTimeout(r, 300))));
+    await fn({ p, ok, ev, wait, idle });
+    ok(p.errs.length === 0, "no page errors" + (p.errs.length ? ": " + p.errs.join("; ") : ""));
+  } catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message); }
+  await ctx.close();
+};
+const requested = (p, files) => files.filter(f => p.loaded.includes(f));
+const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`script[src="${f}"]`)), files);
+
+(async () => {
+  browser = await chromium.launch();
+
+  await T("FT-01", async ({ p, ok, ev, idle, wait }) => {
+    ok(JSON.stringify(await ev(() => Lazy.list().map(g => g.id).sort())) === JSON.stringify(Object.keys(GROUPS).sort()), "the registered groups are the ones this suite covers: " + Object.keys(GROUPS).join(", "));
+    ok(await ev(g => Lazy.list().every(x => JSON.stringify(x.files) === JSON.stringify(g[x.id].files) && x.key === g[x.id].key), GROUPS), "each group's files and key");
+    const html = require("fs").readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+    ok(ALL.every(f => !html.includes(`src="${f}"`) && !html.includes(`href="${f}"`)), "no group file is a start-up script or preload of index.html");
+    await idle(); await wait(300);
+    ok(await ev(() => Lazy.loaded("office") && typeof OfficeExport === "object" && typeof TrellisOoxml === "object"), "default profile: the office group loads when the browser is idle (today's behaviour)");
+    ok(!(await ev(() => Lazy.loaded("taskwarrior"))) && requested(p, GROUPS.taskwarrior.files).length === 0, "Taskwarrior tools still load only on first use");
+    ok(!(await ev(() => Lazy.loaded("zettelkasten"))) && requested(p, GROUPS.zettelkasten.files).length === 0, "slip box tools do not load while Zettelkasten is off");
+    ok(await ev(() => /Burndown and history/.test(document.querySelector("#side").textContent)), "the Taskwarrior sidebar entry shows by default");
+  });
+
+  await T("FT-02", async ({ p, ok, ev, idle, wait }) => {
+    await idle(); await wait(1200); await ev(() => { go("inbox"); go("upcoming"); }); await idle(); await wait(300);
+    ok(requested(p, ALL).length === 0, "a profile with every feature off requests none of their files (network log): " + requested(p, ALL).join(", "));
+    ok((await tagsOf(ev, ALL)).length === 0, "and adds none of their script tags");
+    ok(await ev(() => typeof OfficeExport === "undefined" && typeof TrellisDocModel === "undefined" && typeof TWRUI === "undefined"), "their globals are not defined");
+    ok(!(await ev(() => /Burndown and history|Active timers|Statistics/.test(document.querySelector("#side").textContent))), "Taskwarrior sidebar entries are hidden");
+    await ev(() => go("settings")); await wait(500);
+    ok(!(await ev(() => !!document.querySelector('[data-sec="tw4-usc"], #set-tw4-usc') || /User shortcuts/.test(document.querySelector("#viewBody, #modalWrap").textContent))), "the Taskwarrior settings section is hidden");
+    const noZk = ALL.filter(f => !GROUPS.zettelkasten.files.includes(f)); // Settings → CSS snippets (zkx-css) is drawn by zettel-more-ui.js: that section loads it on first use, as before
+    ok(requested(p, noZk).length === 0, "opening Settings loads none of the others: " + requested(p, noZk).join(", "));
+  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false } } });
+
+  await T("FT-03", async ({ p, ok, ev, wait }) => {
+    await wait(800);
+    ok(!(await ev(() => Lazy.loaded("office"))) && requested(p, GROUPS.office.files).length === 0, "off at start: not loaded");
+    await ev(() => openSettingsAt("cho")); await p.waitForSelector("#cho-F-office", { timeout: 10000 });
+    ok(await ev(() => document.querySelector('.cho-area[data-cho-area="features"]') === document.querySelector(".cho-area")), "Features is the first area of Choose how Trellis works");
+    ok(await ev(() => !document.querySelector("#cho-F-office").checked && /About \d+ KB/.test(document.querySelector('[data-cho="F-office"]').textContent) && /next time Trellis starts/.test(document.querySelector('[data-cho="F-office"]').textContent)), "its switch is off and shows the size and when off applies");
+    await p.click("#cho-F-office"); await p.waitForFunction(() => typeof OfficeExport === "object", null, { timeout: 10000 });
+    ok(await ev(() => S.settings.featOffice === true && Lazy.loaded("office")), "turning it on saves featOffice and loads the group without a reload");
+    ok(requested(p, GROUPS.office.files).length === 4 && (await tagsOf(ev, GROUPS.office.files)).length === 4, "all four files, once");
+    await p.click("#cho-F-taskwarrior"); await wait(300);
+    ok(await ev(() => S.settings.featTaskwarrior === true && /Burndown and history/.test(document.querySelector("#side").textContent)), "turning Taskwarrior tools on shows its sidebar entries at once");
+  }, { settings: { featOffice: false, featTaskwarrior: false } });
+
+  await T("FT-04", async ({ ok, ev }) => {
+    const cases = await ev(() => {
+      const keep = S.settings; const out = [];
+      const at = (s, id) => { S.settings = s; try { return Lazy.on(id); } finally { S.settings = keep; } };
+      for (const [id, key] of [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"]]) out.push([id, at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)]);
+      out.push(["zettelkasten", at({}, "zettelkasten"), at({ zk: { on: true } }, "zettelkasten"), at({ zk: { on: true }, featZettelkasten: false }, "zettelkasten"), at({ zk: { on: false }, featZettelkasten: true }, "zettelkasten")]);
+      return out;
+    });
+    ok(JSON.stringify(cases[0]) === '["office",true,false,true]', "office: on unless featOffice is false");
+    ok(JSON.stringify(cases[1]) === '["taskwarrior",true,false,true]', "taskwarrior: on unless featTaskwarrior is false");
+    ok(JSON.stringify(cases[2]) === '["zettelkasten",false,true,false,true]', "zettelkasten: unset follows zk.on; the feature key wins once set");
+    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten"].includes(g.id))), "every group's when is covered above");
+  });
+
+  await T("FT-05", async ({ ok, ev, wait, idle }) => {
+    await idle(); await wait(300);
+    ok(await ev(() => Lazy.loaded("zettelkasten")), "with Zettelkasten on (zk.on), slip box tools load when idle");
+  }, { settings: { zk: { on: true } } });
+
+  await T("FT-09", async ({ p, ok, ev, wait, idle }) => {
+    await idle(); await wait(600);
+    ok(!(await ev(() => Lazy.loaded("zettelkasten"))) && requested(p, GROUPS.zettelkasten.files).length === 0, "Zettelkasten on but slip box tools switched off: nothing preloads (the slip box still loads them on first use)");
+  }, { settings: { zk: { on: true }, featZettelkasten: false } });
+
+  await T("FT-06", async ({ ok, ev, wait }) => {
+    await ev(() => lzJS("settings/choices").then(() => lzJS("settings/presets")));
+    const plan = await ev(() => Presets.plan("taskwarrior").filter(c => /^feat/.test(c.key)).map(c => c.key + ":" + c.to));
+    ok(JSON.stringify(plan) === '["featTaskwarrior:true"]', "the Taskwarrior preset turns Taskwarrior tools on: " + plan);
+    await ev(() => Presets.apply("taskwarrior")); await wait(200);
+    ok(await ev(() => S.settings.featTaskwarrior === true && Lazy.on("taskwarrior") && /Burndown and history/.test(document.querySelector("#side").textContent)), "applying it switches the group on");
+    ok(await ev(() => Presets.plan("zettlr").some(c => c.key === "featZettelkasten" && c.to === true)), "the Zettlr preset turns slip box tools on");
+    await ev(() => { S.settings.featOffice = false; Presets.apply("trellis"); }); await wait(200);
+    ok(await ev(() => S.settings.featOffice === true && S.settings.featTaskwarrior === true), "Trellis defaults put the features back to their defaults");
+  }, { settings: { featTaskwarrior: false } });
+
+  await T("FT-07", async ({ ok, ev }) => {
+    const r = await ev(async () => {
+      await lzJS("io/settings-file"); S.settings.featOffice = false; S.settings.featTaskwarrior = true; S.settings.featZettelkasten = false; saveSettings();
+      const file = SettingsFile.text();
+      const out = JSON.parse(file).settings;
+      S.settings.featOffice = true; S.settings.featTaskwarrior = false; delete S.settings.featZettelkasten; saveSettings();
+      const pl = SettingsFile.plan(file); SettingsFile.apply(pl);
+      const bad = SettingsFile.plan(JSON.stringify({ format: "trellis-settings", version: 1, settings: { featOffice: "yes" } }));
+      return { out: [out.featOffice, out.featTaskwarrior, out.featZettelkasten], back: [S.settings.featOffice, S.settings.featTaskwarrior, S.settings.featZettelkasten], badSkipped: !(bad.changes || []).some(c => c.key === "featOffice") };
+    });
+    ok(JSON.stringify(r.out) === "[false,true,false]", "the settings file carries the feature keys");
+    ok(JSON.stringify(r.back) === "[false,true,false]", "importing it puts them back");
+    ok(r.badSkipped, "a non-boolean feature value is refused");
+    ok(await ev(() => { const g = TrellisSync.SYNC_GROUPS.find(x => x.id === "choices"); return ["featOffice", "featTaskwarrior", "featZettelkasten"].every(k => g.keys.includes(k)); }), "the feature keys sync in the choices group");
+  });
+
+  await T("FT-08", async ({ p, ok, ev, wait }) => {
+    await wait(600);
+    ok(!(await ev(() => Lazy.loaded("office"))), "office off and not loaded");
+    await ev(() => ACT["xo-open-tasks"]()); await p.waitForSelector("#modalWrap .xo-fmt", { timeout: 10000 });
+    ok(await ev(() => typeof OfficeExport === "object"), "an office action still loads the group on first use and opens its dialog");
+    await ev(() => closeModal());
+  }, { settings: { featOffice: false } });
+
+  await browser.close();
+  console.log(fails.length ? `\n${fails.length} failed:\n${fails.join("\n")}` : `\nAll ${n} checks passed`);
+  process.exit(fails.length ? 1 : 0);
+})();

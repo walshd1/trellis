@@ -8405,5 +8405,14 @@
   "sf.badFile": "Det här är ingen inställningsfil från Trellis.",
   "sf.badVersion": "Den här inställningsfilens version stöds inte.",
   "sf.tooBig": "Filen är för stor för att vara en inställningsfil.",
-  "sf.unchanged": "Dina inställningar har inte ändrats."
+  "sf.unchanged": "Dina inställningar har inte ändrats.",
+  "lzf.area": "Funktioner",
+  "lzf.size": "Cirka {kb} KB",
+  "lzf.later": "Att stänga av en funktion gäller från nästa gång Trellis startar.",
+  "lzf.office": "Office-dokument",
+  "lzf.officeH": "Spara sidor, uppgifter och tabeller som Word-, Excel- och OpenDocument-filer.",
+  "lzf.tw": "Taskwarrior-verktyg",
+  "lzf.twH": "Rapporter, burndown och historik, timer- och statistiksidor, egna kortkommandon 1–9.",
+  "lzf.zk": "Kortlådeverktyg",
+  "lzf.zkH": "Extra vyer och verktyg för kortlådan, förberedda i bakgrunden. Tills du ställer in den följer den Zettelkasten-reglaget."
 }

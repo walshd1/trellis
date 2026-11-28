@@ -8405,5 +8405,14 @@
   "sf.badFile": "Bu bir Trellis ayarlar dosyası değil.",
   "sf.badVersion": "Bu ayarlar dosyasının sürümü desteklenmiyor.",
   "sf.tooBig": "Dosya bir ayarlar dosyası için çok büyük.",
-  "sf.unchanged": "Ayarların değişmedi."
+  "sf.unchanged": "Ayarların değişmedi.",
+  "lzf.area": "Özellikler",
+  "lzf.size": "Yaklaşık {kb} KB",
+  "lzf.later": "Bir özelliği kapatmak, Trellis bir sonraki açılışta geçerli olur.",
+  "lzf.office": "Office belgeleri",
+  "lzf.officeH": "Sayfaları, görevleri ve tabloları Word, Excel ve OpenDocument dosyası olarak kaydedin.",
+  "lzf.tw": "Taskwarrior araçları",
+  "lzf.twH": "Raporlar, burndown ve geçmiş, zamanlayıcı ve istatistik sayfaları, kullanıcı kısayolları 1–9.",
+  "lzf.zk": "Not kutusu araçları",
+  "lzf.zkH": "Not kutusu için ek görünümler ve araçlar, arka planda hazırlanır. Siz ayarlayana kadar Zettelkasten anahtarını izler."
 }

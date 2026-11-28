@@ -88,7 +88,7 @@
   }
   W.exportPdf = exportPdf; W.exportDocx = exportDocx;
   ACT["w12n-exp-pdf"] = (el, e, c) => exportPdf(c.v);
-  ACT["w12n-exp-docx"] = (el, e, c) => exportDocx(c.v);
+  ACT["w12n-exp-docx"] = (el, e, c) => Lazy.use("office", () => exportDocx(c.v)); // docxBytes needs the office writers (js/notes/docs-io.js)
 
   addStyle(`
   .w12n-qi:hover{background:var(--surface-2)}

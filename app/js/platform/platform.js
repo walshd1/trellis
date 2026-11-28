@@ -283,6 +283,7 @@ const TrellisPlatform = (() => {
     return {
       status: () => (status = status || invoke("office_status").catch(() => ({ available: false }))),
       async convert(bytes, kind, to) {
+        await Lazy.load("office"); // lib/docmodel.js and lib/odf.js (js/notes/docs-io.js)
         const body = TrellisDocModel.zip(TrellisOdf.clean(await Zip.read(bytes)).files);
         return new Uint8Array(await W.__TAURI__.core.invoke("office_convert", body, { headers: { "X-Trellis-Kind": kind, "X-Trellis-To": to } }));
       },

@@ -6,13 +6,15 @@
  * tools: [tool ids]}], def, type, min, max, shared, link, get(), apply(v)}. Each row edits an existing setting key or a new
  * one whose unset value reproduces the old behaviour; nothing here renames or moves a key, and every old control still works.
  * Choices.add(def) registers a row (other modules may push to CHOICES at start-up instead); Choices.shapes() gives
- * {key: {type, options | min/max, scope}} for a settings file allow-list. */
+ * {key: {type, options | min/max, scope}} for a settings file allow-list.
+ * Features (area "features", rows F-<group>): one switch per optional Lazy group (a group with a key and a label; CONTRACT.md
+ * section 5 "Lazy groups"), with its size; the row reads Lazy.on(id), so an unset key shows the group's default. */
 "use strict";
 const Choices = (() => {
   const T = (k, fb, v) => LX("cho." + k, fb, v);
   const E = s => I7s(s); // an English label another part of the app already shows (its translation is found by its text)
   const TOOLS = { mindwtr: "Mindwtr", todoist: "Todoist", things: "Things", mstodo: "Microsoft To Do", ticktick: "TickTick", superprod: "Super Productivity", vikunja: "Vikunja", omnifocus: "OmniFocus", taskwarrior: "Taskwarrior", plane: "Plane", obsidian: "Obsidian", affine: "AFFiNE", anytype: "Anytype", zettlr: "Zettlr" };
-  const AREAS = [["capture", () => L("settings.cat.quickadd")], ["today", () => T("aToday", "Inbox and today")], ["tasks", () => T("aTasks", "Tasks and dates")], ["repeats", () => E("Repeats")],
+  const AREAS = [["features", () => LX("lzf.area", "Features")], ["capture", () => L("settings.cat.quickadd")], ["today", () => T("aToday", "Inbox and today")], ["tasks", () => T("aTasks", "Tasks and dates")], ["repeats", () => E("Repeats")],
     ["projects", () => L("nav.projects")], ["views", () => T("aViews", "Lists and sorting")], ["review", () => L("nav.review")], ["notes", () => E("Notes")], ["keys", () => L("settings.cat.keyboard")], ["time", () => T("aTime", "Time and reminders")]];
   const ON = () => E("On"), OFF = () => E("Off"), AUTO = () => T("auto", "Automatic (follows the quick-add style)");
   const o = (value, label, tools) => ({ value, label: label instanceof Function ? label : () => label, tools: tools || [] });
@@ -208,6 +210,7 @@ const Choices = (() => {
     if (c.lp) n.push(T("device", "This device only"));
     if (c.own) n.push(T("own", "Yours alone, also on shared tasks: other members of a space don't see your My Day, Focus, pins or order."));
     const pk = (window.W5BUI && W5BUI.PREF_KEYS) || []; if (c.key && pk.includes(c.key.split(".")[0])) n.push(T("ws", "A workspace's own settings can change it."));
+    if (c.lazy) { const g = Lazy.list().find(x => x.id === c.lazy); if (g && g.kb) n.push(LX("lzf.size", "About {kb} KB", { kb: g.kb })); n.push(LX("lzf.later", "Turning a feature off takes effect the next time Trellis starts.")); }
     return n;
   };
   function control(c) {
@@ -256,6 +259,9 @@ const Choices = (() => {
   ACT["cho-offer"] = () => { if (U().tool) offer(U().tool); };
   ACT["cho-link"] = el => openSettingsAt(el.dataset.v);
   BUILT.forEach(add);
+  /* Features: the optional Lazy groups (a key and a label), each on unless its key says otherwise (or its def() for an unset key) */
+  Lazy.list().filter(g => g.key && g.label).forEach(g => add({ id: "F-" + g.id, area: "features", key: g.key, lazy: g.id, label: g.label, help: g.help, get: () => Lazy.on(g.id),
+    def: g.def ? !!g.def(S.settings) : true, options: yes(g.tools || [], g.toolsOff || []) }));
   addStyle(`.cho-intro{margin:0 0 8px}.cho-pre{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:0 0 10px}.cho-pre .lbl{flex:1;min-width:180px}
 .cho-q{width:100%;max-width:420px;margin:0 0 6px}.cho-area h4{margin:16px 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .cho-row{border-bottom:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:4px}.cho-row[hidden],.cho-area[hidden]{display:none}

@@ -8405,5 +8405,14 @@
   "sf.badFile": "Toto není soubor nastavení Trellis.",
   "sf.badVersion": "Verze tohoto souboru nastavení není podporována.",
   "sf.tooBig": "Soubor je na soubor nastavení příliš velký.",
-  "sf.unchanged": "Vaše nastavení se nezměnila."
+  "sf.unchanged": "Vaše nastavení se nezměnila.",
+  "lzf.area": "Funkce",
+  "lzf.size": "Asi {kb} KB",
+  "lzf.later": "Vypnutí funkce se projeví při příštím spuštění Trellisu.",
+  "lzf.office": "Kancelářské dokumenty",
+  "lzf.officeH": "Ukládejte stránky, úkoly a tabulky jako soubory Word, Excel a OpenDocument.",
+  "lzf.tw": "Nástroje Taskwarrior",
+  "lzf.twH": "Přehledy, burndown a historie, stránky časovačů a statistik, uživatelské zkratky 1–9.",
+  "lzf.zk": "Nástroje kartotéky",
+  "lzf.zkH": "Další zobrazení a nástroje kartotéky, připravené na pozadí. Dokud ji nenastavíte, řídí se přepínačem Zettelkasten."
 }

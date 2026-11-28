@@ -8405,5 +8405,14 @@
   "sf.badFile": "To nie jest plik ustawień Trellis.",
   "sf.badVersion": "Wersja tego pliku ustawień nie jest obsługiwana.",
   "sf.tooBig": "Plik jest za duży jak na plik ustawień.",
-  "sf.unchanged": "Twoje ustawienia się nie zmieniły."
+  "sf.unchanged": "Twoje ustawienia się nie zmieniły.",
+  "lzf.area": "Funkcje",
+  "lzf.size": "Około {kb} KB",
+  "lzf.later": "Wyłączenie funkcji zadziała przy następnym uruchomieniu Trellis.",
+  "lzf.office": "Dokumenty Office",
+  "lzf.officeH": "Zapisuj strony, zadania i tabele jako pliki Word, Excel i OpenDocument.",
+  "lzf.tw": "Narzędzia Taskwarrior",
+  "lzf.twH": "Raporty, burndown i historia, strony minutników i statystyk, skróty użytkownika 1–9.",
+  "lzf.zk": "Narzędzia kartoteki",
+  "lzf.zkH": "Dodatkowe widoki i narzędzia kartoteki, przygotowane w tle. Dopóki tego nie ustawisz, działa zgodnie z przełącznikiem Zettelkasten."
 }

@@ -8405,5 +8405,14 @@
   "sf.badFile": "Este no es un archivo de ajustes de Trellis.",
   "sf.badVersion": "La versión de este archivo de ajustes no es compatible.",
   "sf.tooBig": "El archivo es demasiado grande para ser un archivo de ajustes.",
-  "sf.unchanged": "Tus ajustes no han cambiado."
+  "sf.unchanged": "Tus ajustes no han cambiado.",
+  "lzf.area": "Funciones",
+  "lzf.size": "Unos {kb} KB",
+  "lzf.later": "Desactivar una función tiene efecto la próxima vez que se inicie Trellis.",
+  "lzf.office": "Documentos de Office",
+  "lzf.officeH": "Guarda páginas, tareas y tablas como archivos de Word, Excel y OpenDocument.",
+  "lzf.tw": "Herramientas de Taskwarrior",
+  "lzf.twH": "Informes, burndown e historial, páginas de temporizadores y estadísticas, atajos de usuario 1–9.",
+  "lzf.zk": "Herramientas del fichero",
+  "lzf.zkH": "Vistas y herramientas extra del fichero, preparadas en segundo plano. Hasta que la ajustes, sigue el interruptor de Zettelkasten."
 }

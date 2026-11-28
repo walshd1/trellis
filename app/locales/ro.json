@@ -8405,5 +8405,14 @@
   "sf.badFile": "Acesta nu este un fișier de setări Trellis.",
   "sf.badVersion": "Versiunea acestui fișier de setări nu este acceptată.",
   "sf.tooBig": "Fișierul este prea mare pentru un fișier de setări.",
-  "sf.unchanged": "Setările tale nu s-au schimbat."
+  "sf.unchanged": "Setările tale nu s-au schimbat.",
+  "lzf.area": "Funcții",
+  "lzf.size": "Aproximativ {kb} KB",
+  "lzf.later": "Oprirea unei funcții intră în vigoare la următoarea pornire a Trellis.",
+  "lzf.office": "Documente Office",
+  "lzf.officeH": "Salvează pagini, sarcini și tabele ca fișiere Word, Excel și OpenDocument.",
+  "lzf.tw": "Instrumente Taskwarrior",
+  "lzf.twH": "Rapoarte, burndown și istoric, pagini de cronometre și statistici, scurtături de utilizator 1–9.",
+  "lzf.zk": "Instrumente pentru cartotecă",
+  "lzf.zkH": "Vizualizări și instrumente în plus pentru cartotecă, pregătite în fundal. Până o setezi, urmează comutatorul Zettelkasten."
 }

@@ -26,7 +26,9 @@ const TrellisSyncMerge = (() => {
      follow the user to their own devices (group "choices", on by default) and never into a shared space (spaces skip SYNC_KEYS).
      Not in js/projects/workspace-isolation.js PREF_KEYS: a workspace with its own settings does not override them. */
   const CHOICE_KEYS = ["filterDialect", "plainDateMeans", "defaultRepeatStrategy", "defaultRepeatMode", "nextActionPrompt", "todayModel", "myDayCarryOver", "parentComplete", "defaultProjectFlow", "listOrder", "floatToTop", "staleDays", "linkStyle", "undoModel",
-    "keyPreset", "confirmDelete", "plannedOverdue", "completeSubtasks", "keepTrackingOnDone", "logbookMove", "lookFeel", "autoMyDay", "toProjExpand", "starredTop", "spvAddTop", "detectDates", "cleanDates", "hideEmptySmart", "defaultView", "rowPlay", "mdTitles", "completeSound", "magicPlus", "suggestDays", "cycleAutoRollover", "spvRemOff", "includeFocusStep", "badgeCount", "defaultDueTime", "userPresets"];
+    "keyPreset", "confirmDelete", "plannedOverdue", "completeSubtasks", "keepTrackingOnDone", "logbookMove", "lookFeel", "autoMyDay", "toProjExpand", "starredTop", "spvAddTop", "detectDates", "cleanDates", "hideEmptySmart", "defaultView", "rowPlay", "mdTitles", "completeSound", "magicPlus", "suggestDays", "cycleAutoRollover", "spvRemOff", "includeFocusStep", "badgeCount", "defaultDueTime", "userPresets",
+    // Settings → Choose how Trellis works → Features: which optional Lazy groups load (js/core/ui-base.js Lazy; CONTRACT.md section 5 "Lazy groups")
+    "featOffice", "featTaskwarrior", "featZettelkasten"];
   const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns",
     // js/projects/workspaces.js, js/projects/tags.js, js/projects/inbox-sections.js, js/calendar/holiday-repeats.js: workspaces, label/tag details, tag order, Inbox sections, Forecast tag, holiday calendar
     "workspaces", "tagMeta", "tagOrder", "inboxSections", "forecastTag", "holidayCountry", "holidayDates",
