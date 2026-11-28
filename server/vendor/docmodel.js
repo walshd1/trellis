@@ -11,6 +11,7 @@
  *   TrellisDocModel.slideModel(spec)        → SlideModel   / slidesFromDoc(doc, opts) (headings or an outline → slides)
  *   TrellisDocModel.zip(files, opts?)       → Uint8Array   stored ZIP; files [{name, data: string | Uint8Array}] in order
  *   xml(s) / attr(s) / safeHref(u) / imageInfo(bytes) / dataUrl(u) / resource(src, images) / utf8(s) / plain(runs) / guardFormula(s)
+ *   colName(i) (0 → "A") / quoteSheet(name) (for cell ranges), shared by both spreadsheet writers
  *
  * DocModel = {kind: "doc", meta, blocks, notes}
  *   meta   {title, subject, description, keywords: [], author, language, created, modified (ms or ISO), titleBlock: true}
@@ -470,6 +471,10 @@ const TrellisDocModel = (() => {
       used.add(t.toLowerCase()); return t;
     });
   }
+  /** Spreadsheet column letters of a 0-based index (0 → "A", 26 → "AA"); used by lib/odf.js and lib/ooxml.js. */
+  const colName = k => { let s = ""; k++; while (k > 0) { const m = (k - 1) % 26; s = String.fromCharCode(65 + m) + s; k = Math.floor((k - 1) / 26); } return s; };
+  /** A sheet name quoted for a cell range ("'Q1 ''24'"). */
+  const quoteSheet = n => "'" + String(n).replace(/'/g, "''") + "'";
   /** spec {title, created, modified, sheets: [{name, columns: [{label, type, width (cm) | px}], rows: [[value]], filter}]}. */
   function sheetModel(spec = {}) {
     const sheets = (spec.sheets || []).map(sh => {
@@ -539,6 +544,6 @@ const TrellisDocModel = (() => {
     return slideModel({ title, created: opts.created, modified: opts.modified, slides: slides.map(s => ({ title: s.title, bullets: s.bullets.map(b => ({ runs: b.runs.filter(r => !r.img), level: b.level })) })) });
   }
 
-  return { fromMarkdown, inline, plain, resource, sheetModel, cell, sheetNames, slideModel, slidesFromDoc, zip, crc32, xml, attr, safeHref, guardFormula, imageInfo, dataUrl, utf8, iso };
+  return { fromMarkdown, inline, plain, resource, sheetModel, cell, sheetNames, colName, quoteSheet, slideModel, slidesFromDoc, zip, crc32, xml, attr, safeHref, guardFormula, imageInfo, dataUrl, utf8, iso };
 })();
 if (typeof module !== "undefined") module.exports = TrellisDocModel;

@@ -301,8 +301,7 @@ const TrellisOdf = (() => {
   }
 
   /* ---------------- ODS ---------------- */
-  const colName = k => { let s = ""; k++; while (k > 0) { const m = (k - 1) % 26; s = String.fromCharCode(65 + m) + s; k = Math.floor((k - 1) / 26); } return s; };
-  const quoteSheet = n => "'" + String(n).replace(/'/g, "''") + "'";
+  const { colName, quoteSheet } = D; // lib/docmodel.js
   function cellText(s) { return `<text:p>${ws(s, true)}</text:p>`; }
   function cellXml(c, head) {
     switch (c.t) {

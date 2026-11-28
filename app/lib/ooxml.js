@@ -246,7 +246,7 @@ const TrellisOoxml = (() => {
     const d = (Date.UTC(+m[1], +m[2] - 1, +m[3]) - EPOCH) / DAY;
     return m[4] ? d + (+m[4] * 3600 + +m[5] * 60 + +m[6]) / 86400 : d;
   }
-  const colName = k => { let s = ""; k++; while (k > 0) { const m = (k - 1) % 26; s = String.fromCharCode(65 + m) + s; k = Math.floor((k - 1) / 26); } return s; };
+  const { colName, quoteSheet } = D; // lib/docmodel.js
   const inlineStr = (ref, s, style) => `<c r="${ref}"${style ? ` s="${style}"` : ""} t="inlineStr"><is><t xml:space="preserve">${X(String(s).slice(0, 32767))}</t></is></c>`; // text: never a formula
   function cellXml(c, ref) {
     switch (c.t) {
@@ -257,7 +257,6 @@ const TrellisOoxml = (() => {
       default: return inlineStr(ref, c.v);
     }
   }
-  const quoteSheet = n => "'" + String(n).replace(/'/g, "''") + "'";
   function xlsx(model, opts = {}) {
     if (!model || model.kind !== "sheet") throw new Error("xlsx: expects a SheetModel (TrellisDocModel.sheetModel)");
     const sheets = model.sheets.map((sh, si) => {
