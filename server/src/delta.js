@@ -33,7 +33,7 @@ const crypto = require("node:crypto");
 const { HttpError } = require("./trellis");
 const { atomicWrite } = require("./store");
 const { createGrave } = require("./space-grave");
-const { requestContext } = require("./security");
+const { requestContext, safeJsonParse } = require("./security");
 
 let DL = null, SM = null;
 try { DL = require("../vendor/sync-delta.js"); SM = require("../vendor/sync-merge.js"); } catch { DL = null; SM = null; }
@@ -662,7 +662,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     // (an encrypted upload names its node with ?delta=<node>:0: the relay knows that device again after fallback "stale")
     // ?vector=<base64url JSON {node: seq}>: an encrypted snapshot that carries every batch up to it (the relay compacts)
     if (typeof vq === "string" && vq.length <= 64000) {
-      let v = null; try { v = JSON.parse(Buffer.from(vq, "base64url").toString("utf8")); } catch { v = null; }
+      let v = null; try { v = safeJsonParse(Buffer.from(vq, "base64url").toString("utf8"), { maxDepth: 2 }); } catch { v = null; }
       if (isObj(v) && Object.keys(v).length <= 1000 && Object.entries(v).every(([k, x]) => DL.NODE_RE.test(k) && Number.isInteger(x) && x >= 0)) out.deltaVector = v;
     }
     return Object.keys(out).length ? out : null;

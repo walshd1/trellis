@@ -46,4 +46,18 @@ ok("ARCH-4 patches: a method wrapped on a shared object counts; on an object the
   assert.deepStrictEqual(count({ "a.js": wrap("const o = Lib.track(1);"), "lib.js": "const Lib = { track: (n) => ({ n, m() {} }) };\nfunction track(n) { return { n, m() {} }; }\n" }), [], "a factory in another file returning a fresh object");
 });
 
+ok("ARCH-5 raw JSON.parse( calls stay inside app/test/json-parse-allow.json (untrusted JSON goes through SafeJSON; counts may only fall)", () => {
+  const ROOT = path.join(__dirname, "..", "..");
+  const allow = JSON.parse(fs.readFileSync(path.join(__dirname, "json-parse-allow.json"), "utf8")).files;
+  const RE = /(?<![\w.$])JSON\.parse\(/g; const found = {};
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js")) { const k = path.relative(ROOT, p).split(path.sep).join("/"); const c = (fs.readFileSync(p, "utf8").match(RE) || []).length; if (c) found[k] = c; } } };
+  ["app/js", "app/lib", "server/src"].forEach(d => walk(path.join(ROOT, d)));
+  const over = Object.keys(found).filter(k => found[k] > (allow[k] || 0)).map(k => `${k}: ${found[k]} raw JSON.parse( (allowed ${allow[k] || 0}); use SafeJSON.parse / SafeJSON.or (server: safeJsonParse)`);
+  const fell = Object.keys(allow).filter(k => (found[k] || 0) < allow[k]);
+  if (fell.length) console.log("  note: raw JSON.parse counts fell; lower them in app/test/json-parse-allow.json: " + fell.join(", "));
+  assert.deepStrictEqual(over, [], "raw JSON.parse calls rose:\n  " + over.join("\n  "));
+  const total = Object.values(found).reduce((a, b) => a + b, 0);
+  assert.ok(total <= 134, "at most 134 raw JSON.parse( calls in app/js, app/lib and server/src (" + total + ")");
+});
+
 console.log(`arch.test.js: ${n} checks passed (overrides ${r.totals.overrides}, wrapGlobal ${r.totals.wrapGlobal}, typeof guards ${r.totals.typeofGuards})`);

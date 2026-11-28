@@ -23,6 +23,7 @@
  * refused connection or a timeout throws a TypeError("fetch failed") like global fetch.
  */
 const http = require("node:http");
+const { safeJsonParse } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON)
 const https = require("node:https");
 const dns = require("node:dns");
 const net = require("node:net");
@@ -170,7 +171,7 @@ function createSafeFetch(opts = {}) {
       status: r.status, ok: r.status >= 200 && r.status < 300, statusText: r.statusText, url, redirected, headers, type: "basic",
       get bodyUsed() { return used; },
       text: async () => take().toString("utf8"),
-      json: async () => JSON.parse(take().toString("utf8")),
+      json: async () => safeJsonParse(take().toString("utf8"), { maxDepth: 64 }),
       arrayBuffer: async () => { const b = take(); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); },
     };
   }

@@ -596,6 +596,78 @@ const TrellisSyncMerge = (() => {
     return n;
   }
   function dropProtoKeys(v, d = 0) { if (!v || typeof v !== "object" || d > 64) return v; if (Array.isArray(v)) { v.forEach(x => dropProtoKeys(x, d + 1)); return v; } Object.keys(v).forEach(k => { if (UNSAFE_KEY(k)) delete v[k]; else dropProtoKeys(v[k], d + 1); }); return v; }
+  /* Safe JSON (CONTRACT.md "Safe JSON"): the one parser for JSON text from outside (files, paste, network, peers, URL
+     parameters, plug-ins, localStorage another tab or version wrote). parse(text, opts) never throws and never evals:
+     → {ok: true, value, error: null, issues, dropped} or {ok: false, value: undefined, error: {code, message}} (dropped: the
+     prototype key names removed); codes "type" (not a
+     string), "size" (over maxBytes UTF-16 units, checked first), "depth" / "nodes" (one pass over the text before
+     JSON.parse, no recursion), "syntax", "schema". A leading BOM is dropped; UNSAFE_KEY keys go at every depth (reviver);
+     duplicate keys: the last wins (JSON.parse). opts {maxBytes, maxDepth, maxNodes, want: "object" | "array", schema}.
+     or(text, fallback, opts) → value or fallback. check(value, shape) → {value, issues}: the light schema (see shapeOk). */
+  const SJ_DEF = { maxBytes: 64 * 1048576, maxDepth: 256, maxNodes: 8e6 };
+  /** @param {string} code @param {string} message */
+  const sjFail = (code, message) => ({ ok: false, value: undefined, error: { code, message }, issues: [], dropped: [] });
+  /** @param {any} text @param {any} [opts] @returns {{ok: boolean, value: any, error: any, issues: any[], dropped: string[]}} */
+  function sjParse(text, opts) {
+    const o = Object.assign({}, SJ_DEF, opts || {});
+    if (typeof text !== "string") return sjFail("type", "Not JSON text.");
+    if (text.length > o.maxBytes) return sjFail("size", "The JSON text is too large.");
+    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+    let d = 0, n = 0, str = false, esc = false, u = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      if (str) { if (esc) { esc = false; if (c === 117) u = true; } else if (c === 92) esc = true; else if (c === 34) str = false; continue; }
+      if (c === 34) str = true;
+      else if (c === 123 || c === 91) { if (++d > o.maxDepth) return sjFail("depth", "The JSON text is nested too deeply."); if (++n > o.maxNodes) return sjFail("nodes", "The JSON text has too many values."); }
+      else if (c === 125 || c === 93) d--;
+      else if ((c === 44 || c === 58) && ++n > o.maxNodes) return sjFail("nodes", "The JSON text has too many values.");
+    }
+    const risky = u || text.indexOf("__proto__") >= 0 || text.indexOf("constructor") >= 0 || text.indexOf("prototype") >= 0;
+    /** @type {string[]} */
+    const dropped = [];
+    let v; try { v = risky ? JSON.parse(text, (k, x) => { if (!UNSAFE_KEY(k)) return x; if (dropped.indexOf(k) < 0) dropped.push(k); return undefined; }) : JSON.parse(text); } catch (e) { return sjFail("syntax", "The text is not valid JSON."); }
+    const plainObj = !!v && typeof v === "object" && !Array.isArray(v);
+    if ((o.want === "object" && !plainObj) || (o.want === "array" && !Array.isArray(v))) return sjFail("schema", "The JSON is not " + (o.want === "object" ? "an object." : "a list."));
+    if (!o.schema) return { ok: true, value: v, error: null, issues: [], dropped };
+    const r = sjCheck(v, o.schema);
+    return r.value === undefined ? sjFail("schema", (r.issues[0] && r.issues[0].message) || "The JSON has the wrong shape.") : { ok: true, value: r.value, error: null, issues: r.issues, dropped };
+  }
+  /** Light schema. shape {type: "string" | "number" | "integer" | "boolean" | "object" | "array" | "any" (or a list of them),
+   *  nullable, enum, min, max (numbers; string and list lengths), keys {k: shape} (other keys dropped and reported unless
+   *  values or extra: "keep"), values (shape of every value of a map), items (shape of every list item; bad items dropped)}.
+   *  @param {any} v @param {any} shape @param {string} [path] @returns {{value: any, issues: {path: string, code: string, message: string}[]}} */
+  function sjCheck(v, shape, path = "") {
+    /** @type {{path: string, code: string, message: string}[]} */
+    const issues = [];
+    const bad = (/** @type {string} */ p, /** @type {string} */ code, /** @type {string} */ m) => { issues.push({ path: p, code, message: m }); return undefined; };
+    /** @param {any} x @param {any} s @param {string} p @param {number} depth @returns {any} */
+    const walk = (x, s, p, depth) => {
+      if (!s || s.type === "any") return x;
+      if (depth > 64) return bad(p, "depth", "Nested too deeply.");
+      if (x === null && s.nullable) return null;
+      const types = Array.isArray(s.type) ? s.type : [s.type];
+      const kind = x === null ? "null" : Array.isArray(x) ? "array" : typeof x === "number" ? (Number.isFinite(x) ? (Number.isInteger(x) ? "integer" : "number") : "nan") : typeof x;
+      const t = types.find((/** @type {string} */ y) => y === kind || (y === "number" && kind === "integer"));
+      if (!t) return bad(p, "type", `Expected ${types.join(" or ")}.`);
+      if (s.enum && !s.enum.includes(x)) return bad(p, "enum", "Not one of the allowed values.");
+      const size = typeof x === "number" ? x : typeof x === "string" || Array.isArray(x) ? x.length : null;
+      if (size !== null && ((s.min !== undefined && size < s.min) || (s.max !== undefined && size > s.max))) return bad(p, "range", "Out of range.");
+      if (t === "array") { const out = []; for (let i = 0; i < x.length; i++) { const y = walk(x[i], s.items, p + "[" + i + "]", depth + 1); if (y !== undefined) out.push(y); } return out; }
+      if (t !== "object") return x;
+      /** @type {any} */
+      const out = {};
+      for (const k of Object.keys(x)) {
+        if (UNSAFE_KEY(k)) continue;
+        const ks = s.keys && Object.prototype.hasOwnProperty.call(s.keys, k) ? s.keys[k] : s.values || (s.extra === "keep" || !s.keys ? { type: "any" } : null);
+        if (!ks) { bad(p ? p + "." + k : k, "unknown", "Unknown key."); continue; }
+        const y = walk(x[k], ks, p ? p + "." + k : k, depth + 1);
+        if (y !== undefined) out[k] = y;
+      }
+      return out;
+    };
+    return { value: walk(v, shape, path, 0), issues };
+  }
+  const safeJSON = Object.freeze({ parse: sjParse, check: sjCheck, or: (/** @type {any} */ text, /** @type {any} */ fallback, /** @type {any} */ opts) => { const r = sjParse(text, opts); return r.ok ? r.value : fallback; }, LIMITS: Object.freeze(Object.assign({}, SJ_DEF)) });
   /** Merge snapshot b into a. opts {now, since, gc?}: since = last successful sync on this device (counts true conflicts);
       gc = step P5's watermark (gcClk: tombstones below it go from both sides first). Stats are relative to a. */
   function mergeSnapshots(a, b, opts = {}) {
@@ -706,7 +778,9 @@ const TrellisSyncMerge = (() => {
 
   CF.bind({ pageUnits: (/** @type {any} */ s) => pageUnits(s, true), joinUnits }); // CRDT step 2: text fields merge per block with the same splitter as pages
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, DATE_KEYS, skippedKeys, TTL, SKEW_MS, MAX_DEPTH, pruneDeep, clone, num, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply,
-    validSnapshot, UNSAFE_KEY, dropProtoKeys, clampFuture, opTime, liveSurvives, pick, withTime, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
+    validSnapshot, UNSAFE_KEY, dropProtoKeys, safeJSON, clampFuture, opTime, liveSurvives, pick, withTime, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
     pickRecord, clkOf, cleanClk, gcClk, gcRecord, validClock, clampClock, CLOCK_SKIP, TRASH_FIELDS, MAX_CLK_KEYS, MAX_CLK_KEY_LEN, CF };
 })();
+/** The page-wide name of the safe JSON parser (lib/sync-merge.js loads before every start-up script that parses JSON). */
+const SafeJSON = TrellisSyncMerge.safeJSON; // eslint-disable-line no-unused-vars
 if (typeof module === "object" && module) module.exports = TrellisSyncMerge;

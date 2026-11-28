@@ -254,7 +254,7 @@ const DocsEmbeds = (() => {
   const col = c => (COLORS.includes(c) ? c : COLORS[0]);
   function drawParse(md) {
     const body = String(md || "").replace(/^\s*```drawing\s*\n?/, "").replace(/\n?```\s*$/, "");
-    let o; try { o = JSON.parse(body || "{}"); } catch (e) { o = {}; }
+    const o = SafeJSON.or(body || "{}", {}, { maxBytes: 4194304, maxDepth: 16 }) || {};
     const w = num(o.w || 640, 100, 2000), h = num(o.h || 360, 60, 2000);
     const items = (Array.isArray(o.items) ? o.items : []).slice(0, 2000).map(it => {
       if (!it || typeof it !== "object") return null;

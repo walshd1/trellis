@@ -3,6 +3,7 @@
  * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, taskwarrior chapter, "Module notes kept out of start-up files". */
 "use strict";
 const TWA = (() => {
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const pad = (n, w = 2) => String(n).padStart(w, "0");
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const local = ms => { const d = new Date(ms); const day = ymd(d); return d.getHours() || d.getMinutes() ? `${day}T${pad(d.getHours())}:${pad(d.getMinutes())}` : day; };
@@ -26,14 +27,16 @@ const TWA = (() => {
     if ((m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v))) return realDate(+m[1], +m[2], +m[3]) ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : null;
     return null;
   }
+  let readDropped = []; // prototype keys the safe parser removed from the last text read (listed as skipped)
   function readExport(text) {
+    readDropped = [];
     if (Array.isArray(text)) return text;
     if (text && typeof text === "object") return [text];
     const s = String(text || "").replace(/^﻿/, "").trim();
     if (!s) return { error: "The file is empty." };
-    try { const d = JSON.parse(s); return Array.isArray(d) ? d : d && typeof d === "object" ? [d] : { error: "This is not a Taskwarrior export." }; } catch (e) { /* one object per line */ }
+    try { const r = SJ.parse(s); if (!r.ok) throw 0; readDropped = r.dropped; const d = r.value; return Array.isArray(d) ? d : d && typeof d === "object" ? [d] : { error: "This is not a Taskwarrior export." }; } catch (e) { /* one object per line */ }
     const out = [];
-    for (const line of s.split(/\r?\n/)) { const l = line.trim().replace(/,$/, ""); if (!l || l === "[" || l === "]") continue; try { const o = JSON.parse(l); if (o && typeof o === "object" && !Array.isArray(o)) out.push(o); else return { error: "This is not a Taskwarrior export." }; } catch (e) { return { error: "The file is not valid JSON (an array, or one task per line)." }; } }
+    for (const line of s.split(/\r?\n/)) { const l = line.trim().replace(/,$/, ""); if (!l || l === "[" || l === "]") continue; try { const r = SJ.parse(l, { maxBytes: 1048576, maxDepth: 32 }); if (!r.ok) throw 0; readDropped = readDropped.concat(r.dropped); const o = r.value; if (o && typeof o === "object" && !Array.isArray(o)) out.push(o); else return { error: "This is not a Taskwarrior export." }; } catch (e) { return { error: "The file is not valid JSON (an array, or one task per line)." }; } }
     return out.length ? out : { error: "This is not a Taskwarrior export." };
   }
   const isTw = recs => Array.isArray(recs) && recs.length > 0 && recs.every(r => r && typeof r === "object" && typeof r.uuid === "string" && "description" in r) && recs.some(r => "entry" in r || "status" in r);
@@ -91,7 +94,7 @@ const TWA = (() => {
   function planOf(input, opts) {
     let recs = readExport(input);
     if (recs.error) return recs;
-    const dropped = new Set();
+    const dropped = new Set(readDropped);
     recs = recs.map(r => (r && typeof r === "object" ? JSON.parse(JSON.stringify(r), (k, v) => { if (UNSAFE(k)) { dropped.add(k); return undefined; } return v; }) : r));
     if (!isTw(recs)) return { error: L(opts, "notTw", "This is not a Taskwarrior export (no uuid / description fields).") };
     const plan = { source: "taskwarrior", src: "Taskwarrior", areas: [], projects: [], tasks: [], warnings: [], counts: {}, twMeta: Object.create(null), twFields: [], twUuidKey: Object.create(null),

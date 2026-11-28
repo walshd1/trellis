@@ -125,7 +125,7 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
   ids, see "Store contract"), `store.js` (Store: the write funnel with origins and change events, see "Store contract"), `core.js` (state `S`,
   the storage adapter (a Store listener) and its `persist*` compat shims, mutations `saveTask` / `saveProject` /
   `saveSettings`, lifecycle), `lib/sync-merge.js` (TrellisSyncMerge: the pure snapshot merge — build, merge, plan,
-  page block merge; also vendored to the server as `server/vendor/sync-merge.js`), `lib/crdt-fields.js` (TrellisCrdtFields:
+  page block merge, and `safeJSON` / the global `SafeJSON`, see "Safe JSON"; loaded early, right after `parse.js`, so every start-up script can parse JSON safely; also vendored to the server as `server/vendor/sync-merge.js`), `lib/crdt-fields.js` (TrellisCrdtFields:
   nested arrays and text merged per item / block, loaded right before it and vendored next to it), `sync.js` (`TrellisSync`: re-exports
   the merge, plus files / encryption / providers and the runtime `applySnapshot` / `syncNow`), `lib/hlc.js` (TrellisHLC: hybrid logical clock) and `crdt.js` (TrellisCrdt:
   per-field clocks, see "Per-field clocks"), `lib/sync-delta.js` (TrellisSyncDelta: delta operations, patches, digests; vendored to the
@@ -3851,6 +3851,38 @@ Code whose job is to make other code safe: the sanitiser and DOM safety net, sec
 - `lib/applock.js` (lazy, loaded by `js/core/ui-base.js`; `AppLockCore`): Trellis app lock, pure part (CONTRACT.md "App lock". Stored: `trellis-lock-v1`. Tests: applock.smoke.js, applock.test.js.
 
 **See also:** docs/SECURITY-MODEL.md; [Render guards in shared spaces](#shared-spaces-on-the-device) (spaces).
+
+#### Safe JSON
+
+One parser for JSON text that comes from outside the app's own memory: imported files and ZIP entries, pasted text, the
+clipboard, sync files and server answers, peer / live / sealed-space messages, plug-in packages and catalogues, URL
+parameters, web API and AI answers, and localStorage values another tab or an older version may have written. It lives in
+`lib/sync-merge.js` (`TrellisSyncMerge.safeJSON`, page global `SafeJSON`), which the page now loads right after
+`js/core/parse.js` (before `js/io/importers.js` and every other start-up script that parses JSON) and which the server
+vendors (`server/src/security.js` `safeJsonParse` uses it). Node modules take it with
+`((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("…/lib/sync-merge.js")).safeJSON`.
+
+- `SafeJSON.parse(text, opts?) → {ok: true, value, error: null, issues, dropped}` or `{ok: false, value: undefined, error:
+  {code, message}}`. **It never throws** and never evaluates anything. Codes: `type` (not a string: Buffers, objects and
+  numbers are refused, not coerced), `size` (`text.length` over `maxBytes`, checked first), `depth` / `nodes` (one pass over
+  the text before `JSON.parse`, no recursion: nesting of `[` / `{` outside strings over `maxDepth`; objects, arrays, `,` and
+  `:` over `maxNodes`), `syntax`, `schema`. A leading BOM is dropped. Keys `__proto__`, `constructor` and `prototype`
+  (`UNSAFE_KEY`, the same rule as `dropProtoKeys`) are removed at every depth, escaped spellings included; `dropped` lists the
+  names removed (the Taskwarrior importer reports them). Duplicate keys: the last wins, as in `JSON.parse`.
+- `opts`: `maxBytes` (default 64 Mi UTF-16 units), `maxDepth` (256), `maxNodes` (8,000,000), `want: "object" | "array"` (other
+  roots fail with `schema`), `schema` (a shape for `SafeJSON.check`; the cleaned value is returned and `issues` lists what was
+  dropped). Defaults: `SafeJSON.LIMITS`.
+- `SafeJSON.or(text, fallback, opts?)` → the value, or `fallback` on any failure (the many `try { JSON.parse } catch { return d }` sites).
+- `SafeJSON.check(value, shape) → {value, issues: [{path, code, message}]}`: the light schema. `shape`: `type` (`"string"`,
+  `"number"`, `"integer"`, `"boolean"`, `"object"`, `"array"`, `"any"`, or a list), `nullable`, `enum`, `min` / `max` (numbers;
+  string and list lengths), `keys` (per-key shapes; other keys dropped with `unknown` unless `values` or `extra: "keep"`),
+  `values` (every value of a map), `items` (every list item; bad items dropped). A value that fails comes back `undefined`.
+- Limits used: one message / small payload `{maxBytes: 1 MiB, maxDepth: 32}`; web API answers 16 MiB / 64; sync snapshots and
+  whole-data files depth 1024 (pruned to `MAX_DEPTH` 64 afterwards, R4-01); URL `data=` 256 KiB / 16; plug-in manifests 256 KiB / 16.
+- Left raw on purpose (app/test/json-parse-allow.json, ratcheted by app/test/arch.test.js ARCH-5): deep clones of our own
+  objects (`JSON.parse(JSON.stringify(x))`, `JSON.parse(J(x))`), the Store's committed JSON and op-journal `prev` JSON,
+  memo copies, Node-only reads of the repository's own files, `lib/roster.js` (signed ops in which `constructor` is a legal
+  node name; depth checked first, strict shapes), and the server's own files in `DATA_DIR`. Tests: app/test/safe-json.test.js (SJ-*).
 
 #### One-time secrets
 

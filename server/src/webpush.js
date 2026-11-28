@@ -6,6 +6,7 @@
  * Written from the RFC texts. encrypt() takes optional {salt, asPrivate} so tests can replay the RFC 8291 test vector.
  */
 const crypto = require("node:crypto");
+const { safeJsonParse } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON)
 
 const b64u = buf => Buffer.from(buf).toString("base64url");
 const unb64u = s => Buffer.from(String(s || "").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_"), "base64url");
@@ -43,7 +44,7 @@ function verifyVapidJwt(jwt, publicKey) {
   if (!h || !b || !s) return null;
   const ok = crypto.verify("sha256", Buffer.from(`${h}.${b}`), { key: publicKeyObject(publicKey), dsaEncoding: "ieee-p1363" }, unb64u(s));
   if (!ok) return null;
-  try { return JSON.parse(unb64u(b).toString("utf8")); } catch { return null; }
+  try { return safeJsonParse(unb64u(b).toString("utf8"), { maxDepth: 8 }); } catch { return null; }
 }
 
 /**

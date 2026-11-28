@@ -12,6 +12,7 @@
  * Tests: test/plane-import.test.js (pure), test/plane-b.smoke.js (PLB-9x). */
 "use strict";
 const PLI = (() => {
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const H = {};
   const lc = s => String(s == null ? "" : s).trim().toLowerCase();
   const day = v => { if (!v) return null; const s = String(v).trim(); const m = s.match(/^(\d{4}-\d{2}-\d{2})/); if (m) return m[1]; const d = new Date(s); return isNaN(d) ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -36,7 +37,7 @@ const PLI = (() => {
   function detect(text) {
     const t = String(text || "").replace(/^﻿/, "").trim();
     if (t[0] === "{" || t[0] === "[") {
-      let j; try { j = JSON.parse(t); } catch (e) { return null; }
+      const j = SJ.or(t, undefined); if (j === undefined) return null;
       const arr = Array.isArray(j) ? j : j.issues || (j.data && (j.data.issues ? j.data.issues.nodes : Array.isArray(j.data) ? j.data : null)) || j.nodes || null;
       const x = Array.isArray(arr) ? arr[0] : null; if (!x) return null;
       if (x.fields && (x.key || x.fields.summary)) return "jira";
@@ -56,7 +57,7 @@ const PLI = (() => {
     const isJson = t[0] === "{" || t[0] === "[";
     const out = [];
     if (isJson) {
-      const j = JSON.parse(t);
+      const pr = SJ.parse(t); if (!pr.ok) throw new Error(pr.error.message); const j = pr.value;
       if (kind === "jira") (Array.isArray(j) ? j : j.issues || []).forEach(x => { const f = x.fields || {}; out.push({ key: x.key || x.id, title: f.summary || "", notes: adf(f.description).trim(), status: (f.status || {}).name || "", category: ((f.status || {}).statusCategory || {}).key || "", priority: (f.priority || {}).name || "", labels: f.labels || [], assignee: (f.assignee || {}).displayName || "", due: day(f.duedate), start: day(f.customfield_start || f.startdate), created: f.created ? Date.parse(f.created) : null, done: ((f.status || {}).statusCategory || {}).key === "done", parent: (f.parent || {}).key || "", type: (f.issuetype || {}).name || "", project: (f.project || {}).name || "" }); });
       if (kind === "linear") { const arr = Array.isArray(j) ? j : j.nodes || (j.data && (j.data.issues || (j.data.viewer && j.data.viewer.assignedIssues) || {}).nodes) || j.issues || []; arr.forEach(x => out.push({ key: x.identifier || x.id, title: x.title || "", notes: x.description || "", status: (x.state || {}).name || x.status || "", category: (x.state || {}).type || "", priority: typeof x.priority === "number" ? [0, 4, 3, 2, 1][x.priority] || 0 : x.priorityLabel || x.priority || "", labels: ((x.labels || {}).nodes || x.labels || []).map(l => (typeof l === "string" ? l : l.name)), assignee: (x.assignee || {}).name || (x.assignee || {}).displayName || "", due: day(x.dueDate), start: null, created: x.createdAt ? Date.parse(x.createdAt) : null, done: (x.state || {}).type === "completed", parent: (x.parent || {}).identifier || "", type: "", project: (x.team || {}).name || (x.project || {}).name || "" })); }
       if (kind === "asana") (Array.isArray(j) ? j : j.data || []).forEach(x => out.push({ key: x.gid, title: x.name || "", notes: x.notes || "", status: ((x.memberships || [])[0] || {}).section ? x.memberships[0].section.name : x.completed ? "Completed" : "Open", category: x.completed ? "done" : "", priority: ((x.custom_fields || []).find(c => /priority/i.test(c.name || "")) || {}).display_value || "", labels: (x.tags || []).map(g => g.name || g), assignee: (x.assignee || {}).name || "", due: day(x.due_on || x.due_at), start: day(x.start_on), created: x.created_at ? Date.parse(x.created_at) : null, done: !!x.completed, parent: (x.parent || {}).gid || "", type: "", project: ((x.projects || [])[0] || {}).name || "" }));
@@ -241,7 +242,7 @@ const PLI = (() => {
   H.runLinks = runLinks;
   /* the last run per project (this device), shown in project settings; every 15 minutes while the app is open */
   const lastKey = pid => "trellis-plx-pr-last:" + pid;
-  const getLast = pid => { try { return JSON.parse(localStorage.getItem(lastKey(pid)) || "null"); } catch (e) { return null; } };
+  const getLast = pid => { try { return SJ.or(localStorage.getItem(lastKey(pid)), null); } catch (e) { return null; } };
   const setLast = (pid, v) => { try { localStorage.setItem(lastKey(pid), JSON.stringify(v)); } catch (e) { /* storage blocked */ } };
   H.getLast = getLast;
   async function autoRun() {

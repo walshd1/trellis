@@ -34,7 +34,7 @@ const TWJ = (() => {
     if (!legacyGone) { legacyGone = true; try { localStorage.removeItem(LEGACY); } catch (e) { /* no storage */ } }
     let s = states.get(k); if (s) return s;
     s = { entries: [], redo: [] };
-    try { const v = JSON.parse(localStorage.getItem(PREFIX + k) || "null"); if (v && Array.isArray(v.entries)) s = { entries: v.entries.slice(-MAX), redo: Array.isArray(v.redo) ? v.redo.slice(-MAX) : [] }; } catch (e) { /* no storage */ }
+    try { const v = SafeJSON.or(localStorage.getItem(PREFIX + k), null); if (v && Array.isArray(v.entries)) s = { entries: v.entries.slice(-MAX), redo: Array.isArray(v.redo) ? v.redo.slice(-MAX) : [] }; } catch (e) { /* no storage */ }
     states.set(k, s); return s;
   };
   let saveT = null;

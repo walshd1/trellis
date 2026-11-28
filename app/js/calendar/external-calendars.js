@@ -6,7 +6,7 @@
   const { IT, areas, refresh } = W._h;
   /* ---------------- External calendars: categories, colours, Show in Areas (Mindwtr 199 / 200) ---------------- */
   const HID_KEY = "trellis-gx-hidden-cal-v1";
-  const hidden = () => { try { return JSON.parse(localStorage.getItem(HID_KEY) || "{}") || {}; } catch (e) { return {}; } };
+  const hidden = () => { try { return SafeJSON.or(localStorage.getItem(HID_KEY), {}) || {}; } catch (e) { return {}; } };
   const setHidden = h => { try { localStorage.setItem(HID_KEY, JSON.stringify(h)); } catch (e) {} };
   const feedCfg = () => S.settings.gxFeeds || {};
   const feedCfgW = (id, patch) => { const all = Object.assign({}, feedCfg()); all[id] = Object.assign({}, all[id] || {}, patch); S.settings.gxFeeds = all; saveSettings(); };

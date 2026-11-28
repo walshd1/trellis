@@ -14,6 +14,7 @@
  */
 const TrellisSyncHttp = (() => {
   "use strict";
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
 
   function httpError(message, status, body) {
     const e = new Error(message);
@@ -56,7 +57,7 @@ const TrellisSyncHttp = (() => {
       } finally { if (timer) clearTimeout(timer); }
       const text = await readText(res, maxBytes > 0 ? maxBytes : DEFAULT_MAX);
       let json = null;
-      try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+      json = text ? SJ.or(text, null, { maxDepth: 1024 }) : null;
       if (!res.ok && res.status !== 304) throw httpError((json && json.error) || `HTTP ${res.status}`, res.status, json);
       return { status: res.status, json, etag: res.headers.get("ETag"), bytes: text.length };
     }
@@ -99,7 +100,7 @@ const TrellisSyncHttp = (() => {
       if (!r) return null;
       if (r.structuredContent && typeof r.structuredContent === "object") return r.structuredContent;
       const text = Array.isArray(r.content) ? r.content.filter(c => c && c.type === "text").map(c => c.text).join("") : typeof r === "string" ? r : null;
-      if (text != null) { try { return JSON.parse(text); } catch { return { text }; } }
+      if (text != null) { const r = SJ.parse(text, { maxDepth: 1024 }); return r.ok ? r.value : { text }; }
       return r;
     }
     return {

@@ -11,7 +11,7 @@
   /* ---------- 1. Debug log ---------- */
   const DLOG_KEY = "trellis-debug-log-v1", DLOG_MAX = 300;
   const dlogOn = () => !!lpGet("debugLog", false);
-  function dlogRead() { try { return JSON.parse(localStorage.getItem(DLOG_KEY) || "[]") || []; } catch (e) { return []; } }
+  function dlogRead() { try { return SafeJSON.or(localStorage.getItem(DLOG_KEY), []) || []; } catch (e) { return []; } }
   function dlogWrite(level, msg) {
     if (!dlogOn()) return;
     const a = dlogRead(); a.push({ at: Date.now(), level, msg: String(msg == null ? "" : msg).slice(0, 500) });
@@ -46,7 +46,7 @@
   /* ---------- 2. Recovery snapshots (Mindwtr: roll back an import or restore later) ---------- */
   const REC_KEY = "trellis-recovery-v1", REC_MAX = 5;
   let recMem = null;
-  function recList() { if (recMem) return recMem.slice(); try { return JSON.parse(localStorage.getItem(REC_KEY) || "[]") || []; } catch (e) { return []; } }
+  function recList() { if (recMem) return recMem.slice(); try { return SafeJSON.or(localStorage.getItem(REC_KEY), []) || []; } catch (e) { return []; } }
   /* newest: the JSON length of the snapshot just taken. A library over REC_LS_MAX characters can't fit in localStorage
      (its quota is about 5 M characters for everything): it is kept for this session without trying, which on a
      5,000-task library spent ~300 ms writing the list again and again (Taskwarrior round-2 bug 11). */
@@ -67,7 +67,7 @@
     while (list.length) { try { localStorage.setItem(REC_KEY, JSON.stringify(list)); if (recMem) recIdbPut(null); recMem = null; return true; } catch (e) { if (list.length <= 1) break; list.shift(); } }
     recMem = list; try { localStorage.removeItem(REC_KEY); } catch (e) { /* */ } recIdbPut(list); return false; // too big for local storage: IndexedDB
   }
-  const recReady = (() => { try { return localStorage.getItem(REC_FLAG) === "1"; } catch (e) { return false; } })() ? recIdbDo("readonly", os => os.get("list")).then(v => { if (Array.isArray(v) && v.length && !recMem) { let ls = []; try { ls = JSON.parse(localStorage.getItem(REC_KEY) || "[]") || []; } catch (e) { ls = []; } const ids = new Set(v.map(x => x.id)); recMem = v.concat(ls.filter(x => !ids.has(x.id))).sort((a, b) => a.at - b.at).slice(-REC_MAX); } }).catch(() => {}) : Promise.resolve();
+  const recReady = (() => { try { return localStorage.getItem(REC_FLAG) === "1"; } catch (e) { return false; } })() ? recIdbDo("readonly", os => os.get("list")).then(v => { if (Array.isArray(v) && v.length && !recMem) { let ls = []; try { ls = SafeJSON.or(localStorage.getItem(REC_KEY), []) || []; } catch (e) { ls = []; } const ids = new Set(v.map(x => x.id)); recMem = v.concat(ls.filter(x => !ids.has(x.id))).sort((a, b) => a.at - b.at).slice(-REC_MAX); } }).catch(() => {}) : Promise.resolve();
   // None in the sandbox (sample data, Sandbox.active): checked here, so every path stops (window.recoverySnapshot, this file's
   // own actions, js/views/view-options.js's copy through recoverySnapshots.take).
   function recoverySnapshot(label) {

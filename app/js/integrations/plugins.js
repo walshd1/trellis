@@ -36,7 +36,7 @@
      storage or the sign-in) and talks to Trellis only through postMessage calls that are checked here. Plugins and the
      switch are stored on this device only and never sync, so a plugin can't start running on another device by itself. */
   const PKEY = "trellis-plugins-v1";
-  const pstate = () => { try { return JSON.parse(localStorage.getItem(PKEY) || "null") || { enabled: false, list: [] }; } catch (e) { return { enabled: false, list: [] }; } };
+  const pstate = () => { try { return SafeJSON.or(localStorage.getItem(PKEY), null) || { enabled: false, list: [] }; } catch (e) { return { enabled: false, list: [] }; } };
   const psave = s => { try { localStorage.setItem(PKEY, JSON.stringify(s)); } catch (e) { toast(IT("plgSaveFail", "Couldn't save plugins on this device.")); } };
   const running = {}; // id → {frame, commands: [{id,label}], calls, windowStart, adds}
   const BOOT = `(function(){var n=0,p={},h={};addEventListener("message",function(e){if(e.source!==parent)return;var d=e.data||{};if(d.oxReply){var q=p[d.oxReply];if(!q)return;delete p[d.oxReply];d.error?q.j(new Error(d.error)):q.r(d.result);}else if(d.oxEvent){(h[d.oxEvent]||[]).forEach(function(f){try{f(d.data)}catch(x){}});}});function c(m,a){return new Promise(function(r,j){var id=++n;p[id]={r:r,j:j};parent.postMessage({oxCall:m,id:id,args:a},"*");});}

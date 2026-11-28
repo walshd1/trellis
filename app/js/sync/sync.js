@@ -24,13 +24,14 @@ const TrellisSync = (() => {
   const SM = (typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js");
   const { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, SKEW_MS, num, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply,
     validSnapshot, UNSAFE_KEY, dropProtoKeys, pruneDeep, clampFuture, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage } = SM;
+  const SJ = SM.safeJSON; // the safe JSON parser (CONTRACT.md "Safe JSON")
   const FOLDER = "Trellis Sync", PREFIX = "trellis-sync-";
   const fileName = id => `${PREFIX}${id}.json`;
   const isSyncFile = n => typeof n === "string" && /^trellis-sync-[A-Za-z0-9_.-]+\.json$/.test(n);
   const deviceOfFile = n => (isSyncFile(n) ? n.slice(PREFIX.length, -5) : null);
   function parseSnapshot(text) {
     if (typeof text === "string" && text.length > MAX_SYNC_BYTES) throw tooLarge(text.length); // wave 11 (CRY-03)
-    let s; try { s = typeof text === "string" ? JSON.parse(text, (k, v) => (UNSAFE_KEY(k) ? undefined : v)) : dropProtoKeys(text); } catch (e) { throw { code: "bad_file", message: "Not valid JSON" }; }
+    let s; try { s = typeof text === "string" ? SJ.parse(text, { maxBytes: MAX_SYNC_BYTES, maxDepth: 1024 }) : { ok: true, value: dropProtoKeys(text) }; if (!s.ok) throw 0; s = s.value; } catch (e) { throw { code: "bad_file", message: "Not valid JSON" }; }
     pruneDeep(s); // R4-01: nothing nested deeper than MAX_DEPTH reaches the merge or storage
     if (s && typeof s === "object" && ["tasks", "projects", "pages"].reduce((n, k) => n + (s[k] && typeof s[k] === "object" ? Object.keys(s[k]).length : 0), 0) > MAX_RECORDS) throw { code: "too_large", message: "The sync data holds too many records, so this device didn't open it." };
     if (!validSnapshot(s)) throw { code: "bad_file", message: s && s.format === FORMAT ? "Made by a newer version of Trellis" : "Not a Trellis sync file" };
@@ -78,7 +79,7 @@ const TrellisSync = (() => {
   const toB64 = bytes => { let bin = ""; const u = new Uint8Array(bytes); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return typeof btoa === "function" ? btoa(bin) : Buffer.from(bin, "binary").toString("base64"); };
   const fromB64 = s => { const bin = typeof atob === "function" ? atob(String(s)) : Buffer.from(String(s), "base64").toString("binary"); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
   const isEnvelope = o => !!o && typeof o === "object" && o.format === ENC_FORMAT;
-  function asEnvelope(text) { if (isEnvelope(text)) return text; if (typeof text !== "string" || text.indexOf(ENC_FORMAT) < 0) return null; try { const o = JSON.parse(text); return isEnvelope(o) ? o : null; } catch (e) { return null; } }
+  function asEnvelope(text) { if (isEnvelope(text)) return text; if (typeof text !== "string" || text.indexOf(ENC_FORMAT) < 0) return null; const o = SJ.or(text, null, { maxDepth: 16 }); return isEnvelope(o) ? o : null; }
   const newSalt = () => toB64(randBytes(16));
   async function deriveKey(passphrase, saltB64, iterations = ENC_ITER) {
     if (!passphrase) throw { code: "needs_passphrase", message: "Enter the sync passphrase." };
@@ -107,7 +108,7 @@ const TrellisSync = (() => {
     if (env.v === 1) return { text, meta: null, v: 1 };
     const a = text.indexOf("\n", PT2.length);
     if (!text.startsWith(PT2) || a < 0) throw { code: "bad_file", message: "The encrypted sync data is damaged." };
-    let meta = null; try { meta = JSON.parse(text.slice(PT2.length, a)); } catch (e) { meta = null; }
+    const meta = SJ.or(text.slice(PT2.length, a), null, { maxBytes: 1048576, maxDepth: 32 });
     return { text: text.slice(a + 1), meta: meta && typeof meta === "object" ? meta : {}, v: 2 };
   }
   async function decryptEnvelope(env, key) { return (await openEnvelope(env, key)).text; }
@@ -136,7 +137,7 @@ const TrellisSync = (() => {
     let pt; try { pt = await subtle().decrypt({ name: "AES-GCM", iv: fromB64(env.iv), additionalData: aad3(env) }, key, fromB64(env.data)); }
     catch (e) { throw { code: "tampered", node: env.node, seq: env.seq, message: "A sync batch from the server did not authenticate (it was changed, or moved to another device or position), so it was not used." }; }
     const text = new TextDecoder().decode(pt); const a = text.indexOf("\n", PT3.length);
-    let meta = null; if (text.startsWith(PT3) && a > 0) { try { meta = JSON.parse(text.slice(PT3.length, a)); } catch (e) { meta = null; } }
+    let meta = null; if (text.startsWith(PT3) && a > 0) { meta = SJ.or(text.slice(PT3.length, a), null, { maxBytes: 1048576, maxDepth: 32 }); }
     if (!meta || meta.node !== env.node || meta.seq !== env.seq) throw { code: "tampered", node: env.node, seq: env.seq, message: "A sync batch's sealed sender or position differs from the one it was delivered under: it was not used." };
     return { text: text.slice(a + 1), meta };
   }
@@ -204,7 +205,7 @@ const TrellisSync = (() => {
     catch (e) { throw { code: "tampered", node: env.node, seq: env.seq, message: "A signed sync batch did not decrypt under the channel key: it was not used." }; }
     const text = new TextDecoder().decode(pt); const a = text.indexOf("\n", PT4.length);
     let meta = null;
-    if (text.startsWith(PT4) && a > 0 && a - PT4.length <= 1048576) { try { meta = JSON.parse(text.slice(PT4.length, a), (k, v) => (UNSAFE_KEY(k) ? undefined : v)); } catch (e) { meta = null; } }
+    if (text.startsWith(PT4) && a > 0 && a - PT4.length <= 1048576) { meta = SJ.or(text.slice(PT4.length, a), null, { maxBytes: 1048576, maxDepth: 1024 }); }
     if (meta && typeof meta === "object") pruneDeep(meta); // R4-01
     if (!meta || typeof meta !== "object" || meta.node !== env.node || meta.seq !== env.seq) throw { code: "tampered", node: env.node, seq: env.seq, message: "A sync batch's sealed sender or position differs from the one it was delivered under: it was not used." };
     return { text: text.slice(a + 1), meta };
@@ -676,7 +677,7 @@ const TrellisSync = (() => {
     const strings = [];
     const walk = (v, d) => { if (d > 5 || v == null) return; if (typeof v === "string") strings.push(v); else if (Array.isArray(v)) v.forEach(x => walk(x, d + 1)); else if (typeof v === "object") Object.values(v).forEach(x => walk(x, d + 1)); };
     walk(payload, 0); strings.sort((x, y) => y.length - x.length);
-    const isJson = s => { try { const o = JSON.parse(s); return o && typeof o === "object"; } catch (e) { return false; } };
+    const isJson = s => { const o = SJ.or(s, null, { maxDepth: 1024 }); return !!o && typeof o === "object"; };
     for (const s of strings) { if (isJson(s)) return s; const dec = b64ToText(s); if (dec != null && isJson(dec)) return dec; }
     if (payload && typeof payload === "object" && payload.format === FORMAT) return JSON.stringify(payload);
     for (const s of strings) { const dec = b64ToText(s); if (dec != null) return dec; }

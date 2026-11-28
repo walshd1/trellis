@@ -25,6 +25,7 @@
  * Routes (full tokens only): /v1/push…, /v1/hooks…, /v1/hooks/before, /v1/plugins/fetch. Public: POST /push/action/<token>, POST /hooks/in/<secret>.
  */
 const fs = require("node:fs");
+const { safeJsonParse } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON)
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -99,7 +100,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     if (!body || !sig) return null;
     const want = Buffer.from(mac(body)); const got = Buffer.from(sig);
     if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return null;
-    let v; try { v = JSON.parse(Buffer.from(body, "base64url").toString("utf8")); } catch { return null; }
+    let v; try { v = safeJsonParse(Buffer.from(body, "base64url").toString("utf8"), { maxDepth: 2 }); } catch { return null; }
     if (!Array.isArray(v) || v.length !== 3 || v[2] < clock().getTime() || !nsSet().has(v[0])) return null;
     return { ns: v[0], taskId: String(v[1]) };
   }
@@ -421,7 +422,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     // R12 (info): fail closed. 204 or an empty body passes; a body that is not a JSON object (a captive portal's login
     // page, a proxy's error page, an array) and a present but falsy `reject` ({"reject": ""}, false, null, 0) refuse
     if (!txt.trim()) return { kind: "ok" };
-    let answer = null; try { answer = JSON.parse(txt); } catch (e) { answer = null; }
+    let answer = null; try { answer = safeJsonParse(txt, { maxDepth: 32 }); } catch (e) { answer = null; }
     if (!answer || typeof answer !== "object" || Array.isArray(answer)) return { kind: "reject", reason: "the hook's answer is not a JSON object" };
     if (Object.hasOwn(answer, "reject")) return { kind: "reject", reason: String(answer.reject || "the hook rejected the write without a reason").slice(0, 200) };
     return { kind: "answer", answer };
@@ -470,7 +471,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   const pick = (o, ks) => { for (const k of ks) if (o[k] != null && String(o[k]).trim() !== "") return o[k]; return null; };
   function parseInbound(buf, ctype) {
     const text = buf.toString("utf8"); ctype = String(ctype || "").toLowerCase();
-    if (/json/.test(ctype) || /^\s*[{[]/.test(text)) { try { const j = JSON.parse(text || "{}"); return Array.isArray(j) ? j[0] || {} : j || {}; } catch { throw new HttpError(400, "invalid JSON body"); } }
+    if (/json/.test(ctype) || /^\s*[{[]/.test(text)) { try { const j = safeJsonParse(text || "{}", { maxDepth: 32 }); return Array.isArray(j) ? j[0] || {} : j || {}; } catch { throw new HttpError(400, "invalid JSON body"); } }
     if (/x-www-form-urlencoded/.test(ctype)) return Object.fromEntries(new URLSearchParams(text));
     return { title: text };
   }
@@ -562,7 +563,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       const u = new URL(req.url, "http://x");
       let a = u.searchParams.get("a"), mins = u.searchParams.get("m");
       const buf = await readBody(req, 4096);
-      if (!a && buf.length) { try { const j = JSON.parse(buf.toString("utf8")); a = j.action; mins = j.minutes; } catch { /* */ } }
+      if (!a && buf.length) { try { const j = safeJsonParse(buf.toString("utf8"), { maxDepth: 4 }); a = j.action; mins = j.minutes; } catch { /* */ } }
       try { send(res, 200, await pushAction(m[1], a, mins), cors); }
       catch (e) { if (e.status === 404) authFailed(); send(res, e.status || 500, { error: e.status ? e.message : "internal error" }, cors); }
       return true;

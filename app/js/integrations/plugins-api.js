@@ -12,9 +12,9 @@
      controls it). Approvals from before (w5b-plg-ok-v1, a 32-bit FNV hash that can be forged by collision) no longer
      count: those plug-ins stop until they are reviewed and allowed again, and Settings says why. */
   const PLG_OK = "w5b-plg-ok-v1", PLG_OK2 = "w5b-plg-ok-v2";
-  const okMap = () => { try { return JSON.parse(localStorage.getItem(PLG_OK) || "{}") || {}; } catch (e) { return {}; } }; // legacy (FNV): read only, to explain
+  const okMap = () => { try { return SafeJSON.or(localStorage.getItem(PLG_OK), {}) || {}; } catch (e) { return {}; } }; // legacy (FNV): read only, to explain
   const okSave = m => { try { if (Object.keys(m).length) localStorage.setItem(PLG_OK, JSON.stringify(m)); else localStorage.removeItem(PLG_OK); } catch (e) {} };
-  const ok2Map = () => { try { const m = JSON.parse(localStorage.getItem(PLG_OK2) || "{}") || {}; return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const ok2Map = () => { try { const m = SafeJSON.or(localStorage.getItem(PLG_OK2), {}) || {}; return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
   const ok2Save = m => { try { localStorage.setItem(PLG_OK2, JSON.stringify(m)); } catch (e) {} };
   const shaMem = new Map(); // code → SHA-256 hex (computed on this device)
   const PLG_MAX_REVIEW = 200000;
@@ -29,7 +29,7 @@
   };
   const shaNow = async code => { const H = window.TrellisSafe && TrellisSafe.sha256Hex; const h = H ? await H(String(code)) : ""; if (h) shaMem.set(String(code), h); return h; };
   const approvedHere = (p, ok2) => { const a = (ok2 || ok2Map())[p.id]; const h = shaOf(p.code); return !!(a && a.sha && h && a.sha === h); };
-  const localPlugins = () => { try { return (JSON.parse(localStorage.getItem("trellis-plugins-v1") || "null") || { list: [] }).list || []; } catch (e) { return []; } };
+  const localPlugins = () => { try { return (SafeJSON.or(localStorage.getItem("trellis-plugins-v1"), null) || { list: [] }).list || []; } catch (e) { return []; } };
   const shared = () => (Array.isArray(S.settings.syncedPlugins) ? S.settings.syncedPlugins : []).filter(p => p && p.id && !p.deleted && typeof p.code === "string");
   window.OXPLG_EXTRA = () => { if (W.sandbox) return []; const mine = new Set(localPlugins().map(p => p.id)); const ok2 = ok2Map(); return shared().filter(p => !mine.has(p.id) && approvedHere(p, ok2)).map(p => ({ id: p.id, name: p.name, code: p.code, on: true, shared: true })); };
   /** Line diff (LCS; large inputs fall back to "all removed / all added") → [[" "|"-"|"+", line]]. */

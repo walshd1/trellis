@@ -36,7 +36,7 @@ const IOPL = (() => {
   const label = id => (UX.actions().find(a => a[0] === id) || [id, id])[1];
   W.act["iop-km-imp"] = async el => {
     const f = el.files && el.files[0]; el.value = ""; if (!f) return;
-    let o = null; try { o = JSON.parse((await f.text()).replace(/^﻿/, "")); } catch (e) { o = null; }
+    let o = null; try { o = SafeJSON.or(await f.text(), null, { maxBytes: 4194304, maxDepth: 32 }); } catch (e) { o = null; }
     const plan = f.size > 200000 ? { ok: false } : kmCheck(o); W.plan = plan;
     if (!plan.ok) { toast(IT("kmBad", "This isn't a shortcut map file.")); return; }
     const cf = Object.keys(plan.conflicts);

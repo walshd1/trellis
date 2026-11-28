@@ -13,7 +13,7 @@ const Edgeless = (() => {
   const J = o => JSON.stringify(o);
   const f2 = v => String(Math.round(v * 100) / 100);
   const MIN_S = 0.1, MAX_S = 64; // 10 % – 6,400 %
-  const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v; } catch (e) { return d; } };
+  const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } };
 
   Object.assign(ICONS, {
@@ -776,7 +776,7 @@ const Edgeless = (() => {
     if (files.length && R.insertImages) { ev.preventDefault(); R.insertImages(files, viewCentre()); return; }
     const txt = cd.getData("text/plain") || "";
     if (txt.length > 8e6) return;
-    let data = null; try { const o = JSON.parse(txt); if (o && o[MARK] && Array.isArray(o.elements)) data = o.elements; } catch (e) { /* not ours */ }
+    let data = null; try { const o = SafeJSON.or(txt, null, { maxBytes: 8388608, maxDepth: 32 }); if (o && o[MARK] && Array.isArray(o.elements)) data = o.elements; } catch (e) { /* not ours */ }
     ev.preventDefault();
     if (data) { pasteEls(data, { at: viewCentre() }); return; }
     if (hook("paste", txt).some(Boolean)) return;
@@ -821,7 +821,7 @@ const Edgeless = (() => {
   ACT["edg-copy"] = () => { closeMenus(); const d = copyData([...st.sel]); st.clip = d; const t = JSON.stringify({ [MARK]: 1, elements: d }); Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(t)).catch(() => {}); toast(IT("copied", "{n, plural, one {Copied # element} other {Copied # elements}}", { n: d.length })); };
   ACT["edg-paste"] = async () => {
     closeMenus(); let data = null;
-    try { const t = navigator.clipboard ? await navigator.clipboard.readText() : ""; const o = JSON.parse(t); if (o && o[MARK]) data = o.elements; } catch (e) { /* not readable */ }
+    try { const t = navigator.clipboard ? await navigator.clipboard.readText() : ""; const o = SafeJSON.or(t, null, { maxBytes: 8388608, maxDepth: 32 }); if (o && o[MARK]) data = o.elements; } catch (e) { /* not readable */ }
     pasteEls(data || st.clip || [], { at: viewCentre() });
   };
   ACT["edg-pop"] = el => { const k = el.dataset.v; const pop = st.host.querySelector(`.edg-popv[data-pop="${CSS.escape(k)}"]`); const open = pop && pop.hidden; closeMenus(); if (pop && open) { pop.hidden = false; const b = pop.querySelector("button"); if (b) b.focus(); } };

@@ -384,7 +384,7 @@ const TrellisLiveEdit = (() => {
     a.parts[d.part] = d.state; a.got++;
     if (a.got < a.n) return;
     T.asm.delete(ak);
-    let snap = null; try { snap = JSON.parse(a.parts.join("")); } catch (e) { return; }
+    const snap = SafeJSON.or(a.parts.join(""), undefined, { maxBytes: 8388608, maxDepth: 64 }); if (snap === undefined) return;
     const S = T.sessions.get(key); if (S && S.askAt) onSnapshot(S, snap);
   }
   async function answer(S, to, tab) {

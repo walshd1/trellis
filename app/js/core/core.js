@@ -204,7 +204,7 @@ const saveErr = e => toast(isQuotaErr(e) ? tx("toast.saveQuota") : tx("toast.sav
 /* Fallback when storage.js isn't loaded (test harnesses): the original single-blob localStorage store. */
 function fallbackLocalStore() {
   let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify(Store.state())); } catch (e) {} }, 250); };
-  return { kind: "local", init: () => { let o = null; try { o = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) {} return Promise.resolve({ tasks: (o && o.tasks) || {}, projects: (o && o.projects) || {}, pages: (o && o.pages) || {}, settings: (o && o.settings) || null }); }, putTask: save, deleteTask: save, putProject: save, deleteProject: save, putPage: save, deletePage: save, putSettings: save };
+  return { kind: "local", init: () => { let o = null; try { o = SafeJSON.or(localStorage.getItem(LS_KEY), null); } catch (e) {} return Promise.resolve({ tasks: (o && o.tasks) || {}, projects: (o && o.projects) || {}, pages: (o && o.pages) || {}, settings: (o && o.settings) || null }); }, putTask: save, deleteTask: save, putProject: save, deleteProject: save, putPage: save, deletePage: save, putSettings: save };
 }
 /* Storage is a store.js listener (refactor step 1.3; CONTRACT.md "Store contract"). Every write goes through Store.put /
    Store.delete, with the origin the caller set (Store.withOrigin; default "local"): interceptors first, then this adapter

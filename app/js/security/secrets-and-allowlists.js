@@ -251,7 +251,7 @@
   const b64 = buf => { let s = ""; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
   const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const V = { mode: "pending", cache: new Map(), pending: new Map(), ver: new Map(), stats: { migrated: 0, decrypted: 0, failed: 0 } };
-  const readStore = () => { try { const o = JSON.parse(lsGet(VKEY) || "null"); return o && o.items && typeof o.items === "object" ? o.items : {}; } catch (e) { return {}; } };
+  const readStore = () => { try { const o = SafeJSON.or(lsGet(VKEY), null); return o && o.items && typeof o.items === "object" ? o.items : {}; } catch (e) { return {}; } };
   const writeStore = items => lsSet(VKEY, Object.keys(items).length ? JSON.stringify({ v: 1, items }) : null);
   let keyP = null;
   function deviceKey() {
@@ -357,7 +357,7 @@
     const vname = (k, f) => "meta:" + full(k) + (f ? "#" + f : "");
     M.get = function (k, def) {
       const spec = SECRET_META[k]; if (!spec) return g0(k, def);
-      if (spec === "*") { const s = Vault.peek(vname(k)); if (s == null) return g0(k, def); try { return JSON.parse(s); } catch (e) { return def; } }
+      if (spec === "*") { const s = Vault.peek(vname(k)); if (s == null) return g0(k, def); return SafeJSON.or(s, def); }
       const v = g0(k, undefined); const add = {}; let any = false;
       for (const f of spec) { const s = Vault.peek(vname(k, f)); if (s != null) { add[f] = s; any = true; } }
       if (!any) return v === undefined ? def : v;
@@ -379,7 +379,7 @@
        IndexedDB mirror restored an older copy) */
     Vault.migrateMeta = function () {
       if (V.mode === "memory") return 0;
-      let raw = null; try { raw = JSON.parse(lsGet("trellis-device-v1") || "null"); } catch (e) { raw = null; }
+      let raw = null; try { raw = SafeJSON.or(lsGet("trellis-device-v1"), null); } catch (e) { raw = null; }
       if (!raw || typeof raw !== "object") return 0;
       let n = 0;
       for (const rk of Object.keys(raw)) {

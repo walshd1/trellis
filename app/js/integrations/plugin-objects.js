@@ -3,7 +3,7 @@
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
   const W = window.W9D = { msg: {}, busy: {}, polls: 0 };
-  const META = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.meta ? TrellisStorage.meta : { get: (k, d) => { try { const v = JSON.parse(localStorage.getItem("w9d-" + k) || "null"); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("w9d-" + k, JSON.stringify(v)); } catch (e) {} } });
+  const META = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.meta ? TrellisStorage.meta : { get: (k, d) => { try { const v = SafeJSON.or(localStorage.getItem("w9d-" + k), null); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("w9d-" + k, JSON.stringify(v)); } catch (e) {} } });
   const refresh = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); else if (typeof renderBody === "function") renderBody(); };
   const say = (k, msg, kind = "") => { W.msg[k] = msg ? { msg, kind } : null; refresh(); };
   const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} w9d-msg" role="status" data-w9d-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };

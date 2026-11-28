@@ -103,7 +103,7 @@
     toast(FX("urlShowMissing", "Couldn't find “{name}” to show.", { name: id || q })); return false;
   }
   function urlJson(a) {
-    let data; try { data = JSON.parse(a.data || "[]"); } catch (e) { toast(FX("urlJsonBad", "The link's JSON couldn't be read.")); return false; }
+    let data; try { data = SafeJSON.parse(a.data || "[]", { maxBytes: 262144, maxDepth: 16 }); if (!data.ok) throw 0; data = data.value; } catch (e) { toast(FX("urlJsonBad", "The link's JSON couldn't be read.")); return false; }
     if (!Array.isArray(data)) data = [data];
     if (data.some(x => x && x.operation === "update") && !tokenOk(a["auth-token"])) return denyToken();
     let made = 0, changed = 0, firstId = null;

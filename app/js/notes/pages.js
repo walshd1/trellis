@@ -10,7 +10,7 @@ const AppflowyPages = (() => {
   const $qa = (s, r) => [...(r || document).querySelectorAll(s)];
   const DEF = "default";
   const newPid = () => "pg" + (typeof newId === "function" ? newId() : Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
-  const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v; } catch (e) { return d; } };
+  const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   Object.assign(ICONS, {
     afpage: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',

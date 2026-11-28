@@ -4,7 +4,7 @@
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
   const IT = LXP("w7d.");
   const W = window.W7D = { msg: {}, busy: {}, test: {} };
-  const META = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.meta ? TrellisStorage.meta : { get: (k, d) => { try { const v = JSON.parse(localStorage.getItem("w7d-" + k) || "null"); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("w7d-" + k, JSON.stringify(v)); } catch (e) {} } });
+  const META = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.meta ? TrellisStorage.meta : { get: (k, d) => { try { const v = SafeJSON.or(localStorage.getItem("w7d-" + k), null); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("w7d-" + k, JSON.stringify(v)); } catch (e) {} } });
   const refresh = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); else if (typeof renderBody === "function") renderBody(); };
   const say = (k, msg, kind = "") => { W.msg[k] = msg ? { msg, kind } : null; refresh(); };
   const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} w7d-msg" role="status" data-w7d-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };
@@ -41,13 +41,13 @@
     const go = () => (typeof TrellisVault !== "undefined" ? TrellisVault.reload() : Promise.resolve()).then(() => { const t = (META().get("w5bTrello", {}) || {}).token; if (t && Date.now() - t0 < 15 * 60000) { adoptTrello(t, true); try { localStorage.removeItem("w5bTrelloHandoff"); } catch (x) {} } else if (tries > 0) setTimeout(() => fromVault(t0, tries - 1), 250); });
     go().catch(() => {});
   };
-  window.addEventListener("storage", e => { if (e.key !== "w5bTrelloHandoff" || !e.newValue) return; try { const d = JSON.parse(e.newValue); if (d && Date.now() - (d.at || 0) < 15 * 60000) { if (d.token) { adoptTrello(d.token); localStorage.removeItem("w5bTrelloHandoff"); } else fromVault(d.at, 20); } } catch (x) {} });
+  window.addEventListener("storage", e => { if (e.key !== "w5bTrelloHandoff" || !e.newValue) return; try { const d = SafeJSON.or(e.newValue, null, { maxBytes: 1048576, maxDepth: 32 }); if (d && Date.now() - (d.at || 0) < 15 * 60000) { if (d.token) { adoptTrello(d.token); localStorage.removeItem("w5bTrelloHandoff"); } else fromVault(d.at, 20); } } catch (x) {} });
   if (window.__w7dTrelloReturned) {
     // This tab was opened for the sign-in: the token is saved (shared with the original tab). Clean up and say so.
     setTimeout(() => { try { localStorage.removeItem("w5bTrelloHandoff"); } catch (e) {} }, 3000);
     const showDone = () => { if (!document.body || $q("#w7dTrDone")) return; const d = document.createElement("div"); d.id = "w7dTrDone"; d.className = "banner w7d-trdone"; d.setAttribute("role", "status"); d.innerHTML = `<span>${esc(IT("trDoneTab", "Signed in with Trello. You can close this tab and go back to the Trellis window you started from."))}</span><button type="button" class="btn sm" data-act="w7d-tr-close">${esc(IT("trClose", "Close this tab"))}</button>`; document.body.prepend(d); };
     if (document.body) showDone(); else document.addEventListener("DOMContentLoaded", showDone, { once: true });
-  } else { try { const h = JSON.parse(localStorage.getItem("w5bTrelloHandoff") || "null"); if (h && Date.now() - (h.at || 0) < 15 * 60000) { if (h.token) { adoptTrello(h.token); localStorage.removeItem("w5bTrelloHandoff"); } else fromVault(h.at, 20); } else if (h) localStorage.removeItem("w5bTrelloHandoff"); } catch (e) {} }
+  } else { try { const h = SafeJSON.or(localStorage.getItem("w5bTrelloHandoff"), null); if (h && Date.now() - (h.at || 0) < 15 * 60000) { if (h.token) { adoptTrello(h.token); localStorage.removeItem("w5bTrelloHandoff"); } else fromVault(h.at, 20); } else if (h) localStorage.removeItem("w5bTrelloHandoff"); } catch (e) {} }
   ACT["w7d-tr-close"] = () => { try { window.close(); } catch (e) {} const b = $q("#w7dTrDone"); if (b) b.remove(); };
   W._h = { META, refresh, say, msgHTML, cat, $q, $qa, deviceId, deviceName, directNet, syncKick }; // shared with the other w7d files
 

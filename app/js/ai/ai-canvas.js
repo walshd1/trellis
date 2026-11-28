@@ -145,7 +145,7 @@
     try {
       B.test.prompts.push(qs);
       const out = String(await a.ask([{ role: "user", content: "I will send a picture." }, { role: "assistant", content: "Send it." }, { role: "user", content: blk }], { system: "Reply with only valid JSON, no prose and no code fences." }));
-      const m = /\{[\s\S]*\}/.exec(out); const j = m ? JSON.parse(m[0]) : {}; const n = (v, lo, hi, d) => (typeof v === "number" && isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v))) : d);
+      const m = /\{[\s\S]*\}/.exec(out); const j = m ? SafeJSON.or(m[0], {}, { maxBytes: 4194304, maxDepth: 64 }) || {} : {}; const n = (v, lo, hi, d) => (typeof v === "number" && isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v))) : d);
       TU.o = { b: n(j.brightness, 50, 150, 100), c: n(j.contrast, 50, 150, 100), s: n(j.saturation, 0, 200, 100), w: n(j.warmth, -50, 50, 0), sh: n(j.sharpen, 0, 100, 0), style: STYLES.some(x => x[0] === j.style) ? j.style : "none" };
       drawTU(B.line(j.why, 300));
     } catch (e) { if (why) why.textContent = B.errMsg(e); el.disabled = false; }

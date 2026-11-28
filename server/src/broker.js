@@ -19,6 +19,7 @@
  *  priority 0..5       -> none/low/medium/high/urgent/urgent (+ `priorityLevel` 0..5).
  */
 const crypto = require("node:crypto");
+const { safeJsonParse } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON)
 const T = require("./trellis");
 
 const NO_PROJECT = "trellis-no-project";
@@ -343,11 +344,11 @@ function createBroker(service, config, clock = () => new Date()) {
     };
     let body;
     try {
-      body = rawBody ? JSON.parse(rawBody, (k, v) => (k === "__proto__" || k === "constructor" ? undefined : v)) : {};
+      body = rawBody ? safeJsonParse(rawBody, { maxDepth: 64 }) : {};
       if (body && typeof body.enc === "string") {
         const opened = cx.open(body.enc);
         if (opened === null) return reply(400, { success: false, message: "bad PSK envelope" });
-        body = JSON.parse(opened, (k, v) => (k === "__proto__" || k === "constructor" ? undefined : v));
+        body = safeJsonParse(opened, { maxDepth: 64 });
         encrypted = true;
         if (body.__bind && typeof body.__bind === "object") sealedBind = body.__bind;
         delete body.__bind;

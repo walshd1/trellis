@@ -71,7 +71,7 @@ const IOP = (() => {
       for (const r of roots) {
         if (typeof r === "object") { const dir = r.md.name.split("/").slice(0, -1).join("/"); notes.push(await bearNote(utf8(r.md.data), base(r.md.name), n => img(by, ents, (dir ? dir + "/" : "") + n), null)); continue; }
         const t = ents.find(e => e.name.toLowerCase() === (r + "text.md").toLowerCase() || e.name.toLowerCase() === (r + "text.markdown").toLowerCase() || e.name.toLowerCase() === (r + "text.txt").toLowerCase()); if (!t) continue;
-        let info = null; const ie = by.get(norm(r + "info.json").toLowerCase()); if (ie) { try { info = JSON.parse(utf8(ie.data)); } catch (e) { info = null; } }
+        let info = null; const ie = by.get(norm(r + "info.json").toLowerCase()); if (ie) { try { info = SafeJSON.or(utf8(ie.data), null, { maxBytes: 4194304, maxDepth: 32 }); } catch (e) { info = null; } }
         notes.push(await bearNote(utf8(t.data), base(r.replace(/\/$/, "")).replace(/\.(textbundle|bearnote)$/i, ""), n => img(by, ents, r + n, r), info));
       }
     }

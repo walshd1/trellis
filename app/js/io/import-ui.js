@@ -74,7 +74,7 @@
     const twText = files.map(f => f.text).join("\n"); // Taskwarrior: a JSON array or one task per line (js/taskwarrior/taskwarrior.js)
     if (kind === "taskwarrior" || TWA.isTw(TWA.readExport(twText))) return TWA.toPlan(twText, { t: (k, fb, v) => IT("tw." + k, fb, v) });
     const f = files.find(x => /\.json$/i.test(x.name)) || files[0];
-    let d; try { d = JSON.parse(f.text.replace(/^﻿/, "")); } catch (e) { return { error: IT("badJson", "The file is not valid JSON.") }; }
+    let d; try { const r = SafeJSON.parse(f.text); if (!r.ok) throw 0; d = r.value; } catch (e) { return { error: IT("badJson", "The file is not valid JSON.") }; }
     const det = IOX.detectJSON(d); const use = det && det !== kind && ["trello", "wekan", "planka", "mstodo", "vikunja"].includes(det) ? det : kind;
     const fn = { trello: IOX.trello, wekan: IOX.wekan, planka: IOX.planka, mstodo: IOX.msTodo, vikunja: IOX.vikunja }[use];
     const r = fn(d, o);

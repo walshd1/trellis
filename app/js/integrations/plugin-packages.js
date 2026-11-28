@@ -1,6 +1,7 @@
 /* Plug-in packages (pure: W10I; Node) and their install UI (prefix w10i). */
 "use strict";
 (() => {
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const trim = (s, n = 4000) => String(s == null ? "" : s).slice(0, n);
 
   /* ---------------- plug-in packages ---------------- */
@@ -45,7 +46,7 @@
     const dec = new TextDecoder("utf-8"); const files = {};
     let total = 0;
     for (const e of ents) { if (!e.name.startsWith(prefix)) continue; const n = e.name.slice(prefix.length); if (!n || !/\.(js|json|md|txt|css|html)$/i.test(n)) continue; total += e.data.length; if (total > 2e6) throw new Error("The package is too large."); files[n] = dec.decode(e.data); }
-    let manifest = null; try { manifest = JSON.parse(files["manifest.json"]); } catch (e) { throw new Error("manifest.json isn't valid JSON."); }
+    let manifest = null; manifest = SJ.or(files["manifest.json"], null, { maxBytes: 262144, maxDepth: 16 }); if (manifest === null) throw new Error("manifest.json isn't valid JSON.");
     return { manifest, files };
   }
   /** Curated catalogue index → {name, plugins: [{id, name, version, description, author, url, sha256, homepage, code?, manifest?}], errors}.
@@ -53,7 +54,7 @@
    * (SUP-R2-03), the code for an inline entry. */
   function parseIndex(j) {
     const errors = [];
-    if (typeof j === "string") { try { j = JSON.parse(j); } catch (e) { return { name: "", plugins: [], errors: ["The catalogue isn't valid JSON."] }; } }
+    if (typeof j === "string") { const r = SJ.parse(j, { maxBytes: 4194304, maxDepth: 16 }); if (!r.ok) return { name: "", plugins: [], errors: ["The catalogue isn't valid JSON."] }; j = r.value; }
     if (!j || typeof j !== "object" || j.format !== "trellis-plugin-index" || !Array.isArray(j.plugins)) return { name: "", plugins: [], errors: ['The catalogue must be {"format": "trellis-plugin-index", "plugins": [...]}.'] };
     const plugins = [];
     j.plugins.slice(0, 200).forEach((p, i) => {
@@ -96,7 +97,7 @@
   const { IT, META, PF, api, apps, artifact, cat, errMsg, msgHTML, refresh, say, server } = W._h;
   /* ---------------- 4. Plug-in install: ZIP, URL, catalogue ---------------- */
   const PKEY = "trellis-plugins-v1";
-  const pstate = () => { try { return JSON.parse(localStorage.getItem(PKEY) || "null") || { enabled: false, list: [] }; } catch (e) { return { enabled: false, list: [] }; } };
+  const pstate = () => { try { return SafeJSON.or(localStorage.getItem(PKEY), null) || { enabled: false, list: [] }; } catch (e) { return { enabled: false, list: [] }; } };
   const psave = s => { try { localStorage.setItem(PKEY, JSON.stringify(s)); return true; } catch (e) { return false; } };
   const appVersion = () => (typeof TRELLIS_VERSION !== "undefined" ? TRELLIS_VERSION : "0.0.0");
   const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -118,7 +119,7 @@
   /** A package from bytes: a ZIP, or a manifest.json whose "main" is fetched next to it. */
   async function packageFrom(bytes, url) {
     if (isZip(bytes)) { if (typeof Zip === "undefined") throw { message: "ZIP support missing" }; return W10I.unzipPlugin(bytes, Zip); }
-    let m; try { m = JSON.parse(txt(bytes)); } catch (e) { throw { message: IT("notPkg", "That isn't a plug-in package (a ZIP with manifest.json, or a manifest.json address).") }; }
+    const m = SafeJSON.or(txt(bytes), null, { maxBytes: 262144, maxDepth: 16 }); if (m === null) {   throw { message: IT("notPkg", "That isn't a plug-in package (a ZIP with manifest.json, or a manifest.json address).") }; }
     if (!url) throw { message: IT("notPkg", "That isn't a plug-in package (a ZIP with manifest.json, or a manifest.json address).") };
     const main = (m && typeof m.main === "string" ? m.main : "plugin.js").replace(/^\.\//, "");
     if (/(^|\/)\.\.(\/|$)|^\/|^[a-z]+:/i.test(main)) throw { message: "main must be a .js file inside the package." };

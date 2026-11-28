@@ -22,9 +22,17 @@ const { AsyncLocalStorage } = require("node:async_hooks");
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const isUnsafeKey = k => UNSAFE_KEYS.has(k);
 
-/** JSON.parse that drops prototype keys at every depth. */
-function safeJsonParse(text) {
-  return JSON.parse(text, (k, v) => (isUnsafeKey(k) ? undefined : v));
+/* The app's safe JSON parser (app/lib/sync-merge.js safeJSON, vendored as vendor/sync-merge.js; CONTRACT.md "Safe JSON"):
+   size, depth and value-count limits checked in one pass before JSON.parse, prototype keys dropped at every depth. */
+let SJ = null;
+try { SJ = require("../vendor/sync-merge.js").safeJSON || null; } catch { SJ = null; }
+/** JSON text → value, without prototype keys and within the limits (opts: {maxBytes, maxDepth, maxNodes}; defaults
+ *  safeJSON.LIMITS). Throws a SyntaxError with .code ("type", "size", "depth", "nodes", "syntax") on failure. */
+function safeJsonParse(text, opts) {
+  if (!SJ) return JSON.parse(text, (k, v) => (isUnsafeKey(k) ? undefined : v)); // (no vendored app: the old parser)
+  const r = SJ.parse(text, opts);
+  if (r.ok) return r.value;
+  const e = new SyntaxError(r.error.message); e.code = r.error.code; throw e;
 }
 /** Remove prototype keys in place, at every depth (objects built by JSON.parse elsewhere, MCP arguments …). Returns `v`. */
 function stripProtoKeys(v, depth = 0) {

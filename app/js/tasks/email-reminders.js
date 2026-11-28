@@ -10,7 +10,7 @@
   /* ======================================================================
      4. E-MAIL REMINDERS AND DIGEST ON THE SYNC SERVER (Vikunja VK-D04)
      ====================================================================== */
-  const unwrap = r => { const p = r && typeof r === "object" && "payload" in r ? r.payload : r; if (!p) return null; if (p.structuredContent) return p.structuredContent; const tx = Array.isArray(p.content) ? p.content.filter(c => c && c.type === "text").map(c => c.text).join("") : null; if (tx) { try { return JSON.parse(tx); } catch (e) { return { error: tx }; } } return p; };
+  const unwrap = r => { const p = r && typeof r === "object" && "payload" in r ? r.payload : r; if (!p) return null; if (p.structuredContent) return p.structuredContent; const tx = Array.isArray(p.content) ? p.content.filter(c => c && c.type === "text").map(c => c.text).join("") : null; if (tx) { const r = SafeJSON.parse(tx, { maxBytes: 1048576, maxDepth: 32 }); return r.ok ? r.value : { error: tx }; } return p; };
   /** The sync server this device talks to: {kind:"http", client} | {kind:"mcp", mcp} | null. */
   async function serverRoute() {
     const c = srvCfg();

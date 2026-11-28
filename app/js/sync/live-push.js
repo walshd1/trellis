@@ -70,7 +70,7 @@
       const block = state.buf.slice(0, i); state.buf = state.buf.slice(i + 2);
       let ev = "message", data = "";
       block.split("\n").forEach(l => { if (l.startsWith("event:")) ev = l.slice(6).trim(); else if (l.startsWith("data:")) data += l.slice(5).trim(); else if (l.startsWith("retry:")) { const v = +l.slice(6); if (v >= 1000) retryMs = Math.min(60000, v); } });
-      if (data) { try { onEvent(ev, JSON.parse(data)); } catch (e) { /* bad event */ } }
+      if (data) { const r = SafeJSON.parse(data, { maxBytes: 1048576, maxDepth: 32 }); if (r.ok) try { onEvent(ev, r.value); } catch (e) { /* bad event */ } }
     }
   }
   W.parseStream = parseStream;

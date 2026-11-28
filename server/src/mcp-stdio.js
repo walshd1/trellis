@@ -14,6 +14,7 @@
  * Claude Desktop config: {"mcpServers": {"trellis": {"command": "node", "args": ["/path/to/server/src/mcp-stdio.js", "--folder", "/path/to/Trellis Sync"]}}}
  */
 const fs = require("node:fs");
+const { safeJsonParse } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON)
 const path = require("node:path");
 const os = require("node:os");
 const crypto = require("node:crypto");
@@ -188,7 +189,7 @@ function main() {
   rl.on("line", line => {
     if (!line.trim()) return;
     queue = queue.then(async () => {
-      let msg; try { msg = JSON.parse(line); } catch { process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }) + "\n"); return; }
+      let msg; try { msg = safeJsonParse(line, { maxDepth: 64 }); } catch { process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }) + "\n"); return; }
       const out = Array.isArray(msg) ? (await Promise.all(msg.map(srv.handle))).filter(Boolean) : await srv.handle(msg);
       if (out && (!Array.isArray(out) || out.length)) process.stdout.write(JSON.stringify(out) + "\n");
     });

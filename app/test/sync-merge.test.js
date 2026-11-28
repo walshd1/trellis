@@ -26,10 +26,12 @@ ok("SM-02 a classic script in a page (after lib/crdt-fields.js): no module; defi
   assert.deepStrictEqual(fs.readFileSync(LIB, "utf8").match(/\brequire\([^)]*\)/g), ['require("./crdt-fields.js")'], "the lib requires nothing but its sibling (Node only)");
 });
 
-ok("SM-03 index.html loads lib/sync-merge.js right before js/sync/sync.js", () => {
+ok("SM-03 index.html loads lib/crdt-fields.js then lib/sync-merge.js before js/sync/sync.js and before the first start-up script that parses JSON (js/io/importers.js: SafeJSON)", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const order = [...html.matchAll(/<script\b[^>]*\bsrc="((?:js|lib)\/[^"]+)"/g)].map(m => m[1]);
-  assert.strictEqual(order[order.indexOf("js/sync/sync.js") - 1], "lib/sync-merge.js");
+  const at = order.indexOf("lib/sync-merge.js");
+  assert.strictEqual(order[at - 1], "lib/crdt-fields.js");
+  assert.ok(at >= 0 && at < order.indexOf("js/sync/sync.js") && at < order.indexOf("js/io/importers.js") && at < order.indexOf("js/core/storage.js"));
 });
 
 ok("SM-04 the server's vendored copy is the lib (run `cd server && node scripts/vendor.js ../app` after editing it)", () => {

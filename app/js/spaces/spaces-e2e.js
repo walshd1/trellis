@@ -37,6 +37,7 @@
  * other members' edits, so a field's clock node is not proof of who wrote it (docs/SECURITY-MODEL.md). */
 "use strict";
 const TrellisSpacesE2E = (() => {
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const G = /** @type {any} */ (globalThis);
   const lib = (name, path) => (typeof G[name] === "object" && G[name]) || (typeof module === "object" && module ? require(path) : null);
   const subtle = () => G.crypto.subtle;
@@ -100,7 +101,7 @@ const TrellisSpacesE2E = (() => {
     let pt; try { pt = td.decode(await subtle().decrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: aadS4(e) }, key, fromB64(e.data))); }
     catch (x) { throw ERR("tampered", "A signed sync snapshot did not decrypt under the space key: it was not used."); }
     const a = pt.indexOf("\n", PTS4.length); let meta = null;
-    if (pt.startsWith(PTS4) && a > 0 && a - PTS4.length <= 1048576 && R4ok(pt.slice(PTS4.length, a))) { try { meta = JSON.parse(pt.slice(PTS4.length, a), (k, v) => (UNSAFE(k) ? undefined : v)); } catch (x) { meta = null; } }
+    if (pt.startsWith(PTS4) && a > 0 && a - PTS4.length <= 1048576 && R4ok(pt.slice(PTS4.length, a))) { meta = SJ.or(pt.slice(PTS4.length, a), null, { maxDepth: 8 }); }
     if (!plain(meta) || meta.kid !== e.kid) throw ERR("tampered", "A sync snapshot's sealed writer differs from the one it was delivered under: it was not used.");
     return { text: pt.slice(a + 1), meta };
   }
@@ -626,7 +627,7 @@ const TrellisSpacesE2E = (() => {
           return JSON.stringify(e);
         },
         async decode(text) {
-          let e = null; try { e = typeof text === "string" ? JSON.parse(text) : text; } catch (x) { e = null; }
+          const e = typeof text === "string" ? SJ.or(text, null, { maxDepth: 1024 }) : text;
           if (!plain(e) || e.format !== "trellis-sync-enc") throw ERR("plaintext_rejected", "The space's copy on the server is not sealed: it was not used.");
           if (e.v !== 4 || e.kind !== "snap" || e.ch !== ch) throw ERR("bad_file", "The space's copy on the server is not a sealed snapshot of this space.");
           const s = await refresh(); const mem = s.member(e.kid);
@@ -821,7 +822,7 @@ const TrellisSpacesE2E = (() => {
     const snapRecs = snap => { const out = []; if (plain(snap)) for (const c of COLLS3) if (plain(snap[c])) for (const id of Object.keys(snap[c])) if (plain(snap[c][id])) out.push([c, snap[c][id]]); return out; };
     /** text (JSON) → text with the comments checked (incoming) or signed (outgoing). */
     async function viaComments(text, kind, out, s) {
-      let o; try { o = JSON.parse(text); } catch (e) { return text; }
+      const pr = SJ.parse(text, { maxDepth: 1024 }); if (!pr.ok) return text; const o = pr.value;
       const list = kind === "batch" ? batchRecs(o) : snapRecs(o);
       if (!list.length) return text;
       const ch2 = out ? await signRecs(list) : await checkRecs(list, s);
@@ -861,7 +862,7 @@ const TrellisSpacesE2E = (() => {
       if (!mem || mem.status !== "active" || !roleOk(mem, COMMENT)) return why("role");
       const seen = Object.assign({}, M("cmtSeen", {}) || {}); if (own(seen, e.kid) && e.ctr <= seen[e.kid]) return why("replay");
       if (!(await TS.verifySig(mem.signPub, cat(cmtAad(e), await sha(te.encode(e.data))), e.sig))) return why("signature");
-      let p; try { const key = await derive("cmt", e.epoch); p = JSON.parse(td.decode(await subtle().decrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: cmtAad(e) }, key, fromB64(e.data)))); } catch (x) { return why(x && x.code === "needs_key" ? "needs_key" : "tampered"); }
+      let p; try { const key = await derive("cmt", e.epoch); p = SJ.parse(td.decode(await subtle().decrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: cmtAad(e) }, key, fromB64(e.data))), { maxBytes: 1048576, maxDepth: 32 }); if (!p.ok) throw 0; p = p.value; } catch (x) { return why(x && x.code === "needs_key" ? "needs_key" : "tampered"); }
       seen[e.kid] = e.ctr; MS("cmtSeen", seen);
       if (!plain(p) || p.v !== 1 || !/^(tasks|projects|pages)$/.test(p.coll) || typeof p.id !== "string" || !p.id || p.id.length > 80 || (p.op !== "put" && p.op !== "del") || !plain(p.item)) return why("shape");
       const it = p.item;
@@ -946,7 +947,7 @@ const TrellisSpacesE2E = (() => {
       if (!mem || mem.status !== "active" || !roleOk(mem, COMMENT)) return null;
       const hs = await sha(te.encode(e.data)); let aad = boxAad2(e, k === "note" ? String(env.memberId || "") : "*"), legacy = false;
       if (!(await TS.verifySig(mem.signPub, cat(aad, hs), e.sig))) { aad = boxAad(e); legacy = true; if (!(await TS.verifySig(mem.signPub, cat(aad, hs), e.sig))) return null; }
-      let p; try { const key = await derive(k, e.epoch); p = JSON.parse(td.decode(await subtle().decrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: aad }, key, fromB64(e.data)))); } catch (x) { return null; }
+      let p; try { const key = await derive(k, e.epoch); p = SJ.parse(td.decode(await subtle().decrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: aad }, key, fromB64(e.data))), { maxDepth: 1024 }); if (!p.ok) throw 0; p = p.value; } catch (x) { return null; }
       if (!plain(p) || p.v !== 1 || !/^m[0-9a-f]{16}$/.test(String(p.by)) || !plain(p.p)) return null;
       const mid = isFn(env.memberOfKid) ? env.memberOfKid(e.kid) : null; const stored = entry.by || entry.from;
       if ((mid && p.by !== mid) || (stored && stored !== p.by)) return null;
@@ -975,7 +976,7 @@ const TrellisSpacesE2E = (() => {
       const s = await refresh(); const mem = s.member(d.kid); if (!mem || mem.status !== "active") return null;
       if (seenOf(d.kid, tab, !!d.w) >= d.ctr) return null; // a replay, or older than one taken (signed and unsigned counted apart, R14-09)
       if (d.w) { if (!roleOk(mem, EDIT) || typeof d.sig !== "string" || !(await TS.verifySig(mem.signPub, cat(liveAad(d), await sha(te.encode(d.data))), d.sig))) return null; }
-      let p; try { const key = await derive("live", d.epoch); p = JSON.parse(td.decode(await subtle().decrypt({ name: "AES-GCM", iv: fromB64(d.iv), additionalData: liveAad(d) }, key, fromB64(d.data)))); } catch (e) { return null; }
+      let p; try { const key = await derive("live", d.epoch); p = SJ.parse(td.decode(await subtle().decrypt({ name: "AES-GCM", iv: fromB64(d.iv), additionalData: liveAad(d) }, key, fromB64(d.data))), { maxBytes: 1048576, maxDepth: 32 }); if (!p.ok) throw 0; p = p.value; } catch (e) { return null; }
       if (!plain(p) || !plain(p.m) || !Number.isFinite(p.at) || Math.abs(now() - p.at) > LIVE_WINDOW || p.at < T.start) return null;
       const kind = p.m.kind; if (!/^(presence|cursor|op|sync)$/.test(String(kind))) return null;
       if ((kind === "op" || kind === "sync") !== !!d.w) return null; // an editing message only with its signature

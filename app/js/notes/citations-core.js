@@ -1,6 +1,7 @@
 /* Citations, pure: BibTeX and CSL JSON import, [@key] clusters, author-date and APA formatting (W11Bib; Node tests). */
 "use strict";
 const W11Bib = (() => {
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
   /* ---------- LaTeX to text ---------- */
   const ACC = { '"': "̈", "'": "́", "`": "̀", "^": "̂", "~": "̃", "=": "̄", ".": "̇", u: "̆", v: "̌", H: "̋", c: "̧", k: "̨", r: "̊", d: "̣", b: "̱" };
@@ -101,7 +102,7 @@ const W11Bib = (() => {
   const KEEP = ["id", "type", "title", "author", "editor", "issued", "container-title", "publisher", "publisher-place", "volume", "issue", "page", "DOI", "URL", "ISBN", "edition", "abstract", "keyword", "title-short", "citation-key"];
   /** CSL-JSON text (an array, or {items: [...]}) → normalised items. Better BibTeX's "citation-key" wins over id. */
   function parseCslJson(text) {
-    let j; try { j = JSON.parse(String(text || "")); } catch (e) { return []; }
+    const j = SJ.or(String(text || ""), undefined, { maxDepth: 32 }); if (j === undefined) return [];
     const arr = Array.isArray(j) ? j : j && Array.isArray(j.items) ? j.items : j && j.id ? [j] : [];
     return arr.filter(x => x && typeof x === "object" && (x.id != null || x["citation-key"])).map(x => {
       const it = {}; KEEP.forEach(k => { if (x[k] != null && x[k] !== "") it[k] = x[k]; });

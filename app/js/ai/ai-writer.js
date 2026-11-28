@@ -5,13 +5,14 @@
  * routes: CONTRACT.md "AppFlowy package D". Tests: test/appflowy-ai.smoke.js (AFA-xx). */
 "use strict";
 const AFA = (() => {
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   if (typeof window === "undefined") return {};
   // English lives in the catalogue (locales/en.json, embedded in js/i18n/i18n.js); fb only for strings not there yet
   const IT = (k, fb, v) => (typeof LX === "function" ? LX("afa." + k, fb || k, v) : String(fb || k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
   const W = window;
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
-  const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+  const lsGet = (k, d) => { try { const v = SJ.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const cat = (id, c) => { if (typeof W.SETTINGS_CATEGORY_OF === "object" && W.SETTINGS_CATEGORY_OF) W.SETTINGS_CATEGORY_OF[id] = c; };
   const refreshSet = () => { if (typeof W.refreshSettings === "function") W.refreshSettings(); };
@@ -87,7 +88,7 @@ const AFA = (() => {
     finally { if (tm) clearTimeout(tm); }
   }
   /** The "extra request parameters" JSON object (Settings → AI), or {} when empty or not an object. */
-  const extraParams = c => { try { const o = JSON.parse(c.extra || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } };
+  const extraParams = c => { try { const o = SJ.or(c.extra || "{}", null, { maxBytes: 1048576, maxDepth: 32 }); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } };
   async function postJSON(url, headers, body) {
     const r = await timedFetch(url, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, headers), body: JSON.stringify(body) });
     let j = {}; try { j = await r.json(); } catch (e) {}
@@ -118,8 +119,8 @@ const AFA = (() => {
   }
   function extractJSON(s) {
     s = String(s || "").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
-    try { return JSON.parse(s); } catch (e) {}
-    const m = s.match(/[[{][\s\S]*[\]}]/); if (m) { try { return JSON.parse(m[0]); } catch (e) {} }
+    { const r = SJ.parse(s, { maxBytes: 4194304, maxDepth: 64 }); if (r.ok) return r.value; }
+    const m = s.match(/[[{][\s\S]*[\]}]/); if (m) { const r = SJ.parse(m[0], { maxBytes: 4194304, maxDepth: 64 }); if (r.ok) return r.value; }
     throw err("bad_json", IT("errJson"));
   }
   const webAdapter = Object.assign((input, o = {}) => webText(input, o).then(text => ({ text, truncated: false })), {
@@ -711,7 +712,7 @@ const AFA = (() => {
   }
   SETTINGS_SECTIONS.push({ id: "afa-ai", title: () => IT("setTitle"), html: aiSettingsHTML }); cat("afa-ai", "ai");
   ACT["afa-cfg"] = el => { const k = el.dataset.k; if (k === "model" && el.tagName === "SELECT" && !el.value) return; if (k === "provider") AIS.models = null; setCfg({ [k]: el.type === "checkbox" ? el.checked : k === "timeout" ? +el.value : el.value.trim() }); AIS.msg = ""; refreshSet(); };
-  ACT["w9a-extra"] = el => { const v = el.value.trim(); let o = null; try { o = v ? JSON.parse(v) : {}; } catch (e) {} if (!o || typeof o !== "object" || Array.isArray(o)) { AIS.extraErr = LX("w9a.extraBad", "That isn't a JSON object (names and values in curly brackets). Nothing was saved."); refreshSet(); return; } AIS.extraErr = ""; setCfg({ extra: v }); refreshSet(); };
+  ACT["w9a-extra"] = el => { const v = el.value.trim(); let o = null; o = v ? SJ.or(v, null, { maxBytes: 1048576, maxDepth: 32 }) : {}; if (!o || typeof o !== "object" || Array.isArray(o)) { AIS.extraErr = LX("w9a.extraBad", "That isn't a JSON object (names and values in curly brackets). Nothing was saved."); refreshSet(); return; } AIS.extraErr = ""; setCfg({ extra: v }); refreshSet(); };
   ACT["w9a-models"] = async () => { AIS.msg = IT("thinking"); const m = $1("#afaTestMsg"); if (m) m.textContent = AIS.msg; try { AIS.models = await listModels(); AIS.msg = AIS.models.length ? "" : LX("w9a.noModels", "The endpoint listed no models. Type the model name."); } catch (e) { AIS.models = null; AIS.msg = errText(e); } refreshSet(); };
   ACT["afa-key"] = async el => { const v = el.value; el.value = ""; const how = await KS.set(v); AIS.msg = how === "memory" ? IT("keyMem") : how === "cleared" ? "" : IT("keyOk"); applyWeb(); refreshSet(); };
   ACT["afa-key-clear"] = async () => { await KS.set(""); AIS.msg = ""; refreshSet(); };
@@ -796,7 +797,7 @@ const AFA = (() => {
   ACT["afa-theme-export"] = () => { const o = themeJSON(); saveFile((o.name.replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "theme") + ".trellis-theme.json", JSON.stringify(o, null, 2), "application/json"); };
   ACT["afa-theme-import"] = el => {
     const f = el.files && el.files[0]; el.value = ""; if (!f) return;
-    const r = new FileReader(); r.onload = () => { let o = null; try { o = JSON.parse(r.result); } catch (e) {} const res = importTheme(o); toast(res.ok ? IT("thDone", 0, { name: res.name }) : res.error); refreshSet(); }; r.readAsText(f);
+    const r = new FileReader(); r.onload = () => { const o = SJ.or(r.result, null, { maxBytes: 1048576, maxDepth: 16 }); const res = importTheme(o); toast(res.ok ? IT("thDone", 0, { name: res.name }) : res.error); refreshSet(); }; r.readAsText(f);
   };
   ACT["afa-theme-clear"] = () => { lpSet("afaTheme", null); applyLook(); refreshSet(); };
   applyLook();

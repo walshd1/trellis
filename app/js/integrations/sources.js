@@ -1,6 +1,7 @@
 /* HTTP, OAuth, file transports, task sources, calendar sync (GX: pure; Node, server vendor). */
 "use strict";
 const GX = (() => {
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || (() => { try { return require("../../lib/sync-merge.js"); } catch (e) { return require("./sync-merge.js"); } })()).safeJSON; // safe JSON (lib/sync-merge.js; required in Node; ./ in the server's vendor/)
   const pad = n => String(n).padStart(2, "0");
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const localIso = d => `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -28,7 +29,7 @@ const GX = (() => {
     try { r = await f(url, { method: o.method || "GET", headers: o.headers || {}, body: o.body }); }
     catch (e) { throw { code: "no_network", message: String((e && e.message) || e || "network error") }; }
     const text = r.status === 204 ? "" : await r.text();
-    let json = null; try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
+    const json = text ? SJ.or(text, null, { maxBytes: 16777216, maxDepth: 64 }) : null;
     if (!r.ok && !(o.okStatus || []).includes(r.status)) {
       const msg = (json && (json.error_summary || json.message || (json.error && (json.error.message || json.error_description || json.error)))) || text.slice(0, 200) || `HTTP ${r.status}`;
       throw { code: r.status === 401 ? "needs_reauth" : r.status === 403 ? "forbidden" : r.status === 404 ? "not_found" : r.status === 429 ? "rate_limited" : r.status >= 500 ? "server_unavailable" : "tool_error", status: r.status, message: typeof msg === "string" ? msg : JSON.stringify(msg).slice(0, 200), json };
@@ -597,12 +598,12 @@ const GX = (() => {
   /* ---------- calendar adapters ---------- */
   const unwrap = r => (r && typeof r === "object" && "payload" in r ? r.payload : r);
   function arrOf(p) {
-    if (Array.isArray(p)) return p; if (!p || typeof p !== "object") { if (typeof p === "string") { try { return arrOf(JSON.parse(p)); } catch (e) { return []; } } return []; }
+    if (Array.isArray(p)) return p; if (!p || typeof p !== "object") { if (typeof p === "string") { const r = SJ.parse(p, { maxBytes: 1048576, maxDepth: 32 }); return r.ok ? arrOf(r.value) : []; } return []; }
     return p.events || p.items || p.value || (p.data && (p.data.events || p.data.items)) || (p.result && (p.result.events || p.result.items)) || [];
   }
   function eventIdOf(r) {
     const p = unwrap(r); if (!p) return null;
-    if (typeof p === "string") { try { return eventIdOf(JSON.parse(p)); } catch (e) { const m = /"?(?:eventId|id)"?\s*[:=]\s*"?([A-Za-z0-9_]{5,})/.exec(p); return m ? m[1] : null; } }
+    if (typeof p === "string") { const r = SJ.parse(p, { maxBytes: 1048576, maxDepth: 32 }); if (r.ok) return eventIdOf(r.value); { const m = /"?(?:eventId|id)"?\s*[:=]\s*"?([A-Za-z0-9_]{5,})/.exec(p); return m ? m[1] : null; } }
     return p.eventId || p.id || (p.event && (p.event.id || p.event.eventId)) || null;
   }
   function normGoogle(e) {

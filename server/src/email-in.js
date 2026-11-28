@@ -11,6 +11,7 @@
  * the notes. An empty subject uses the first body line. The Message-ID makes retries idempotent.
  */
 const crypto = require("node:crypto");
+const { safeJsonParse } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON)
 const { parseMultipart, HttpError } = require("./http-util");
 
 const first = (...vals) => { for (const v of vals) if (typeof v === "string" && v.trim()) return v; return ""; };
@@ -93,7 +94,7 @@ function readInbound(contentType, buf) {
   const ct = String(contentType || "").toLowerCase();
   let f = {};
   if (ct.startsWith("application/json") || (!ct && /^\s*\{/.test(buf.toString("utf8", 0, 64)))) {
-    try { f = buf.length ? JSON.parse(buf.toString("utf8")) : {}; } catch { throw new HttpError(400, "invalid JSON body"); }
+    try { f = buf.length ? safeJsonParse(buf.toString("utf8"), { maxDepth: 32 }) : {}; } catch { throw new HttpError(400, "invalid JSON body"); }
     if (!f || typeof f !== "object" || Array.isArray(f)) f = {};
   } else if (ct.startsWith("application/x-www-form-urlencoded")) {
     for (const [k, v] of new URLSearchParams(buf.toString("utf8"))) f[k] = v;
@@ -106,7 +107,7 @@ function readInbound(contentType, buf) {
   const raw = (Buffer.isBuffer(f.raw) && f.raw.length) || (typeof f.raw === "string" && f.raw.trim()) ? parseRaw(f.raw) : null;
   const fromFull = f.FromFull && typeof f.FromFull === "object" ? (f.FromFull.Name ? `${f.FromFull.Name} <${f.FromFull.Email}>` : f.FromFull.Email) : "";
   let headerMsgId = "";
-  if (typeof f["message-headers"] === "string") { try { const h = JSON.parse(f["message-headers"]); const e = (h || []).find(x => Array.isArray(x) && /^message-id$/i.test(x[0])); if (e) headerMsgId = e[1]; } catch { /* ignore */ } }
+  if (typeof f["message-headers"] === "string") { try { const h = safeJsonParse(f["message-headers"], { maxDepth: 4 }); const e = (h || []).find(x => Array.isArray(x) && /^message-id$/i.test(x[0])); if (e) headerMsgId = e[1]; } catch { /* ignore */ } }
   return {
     subject: first(f.subject, f.Subject, raw && raw.subject),
     text: first(f["stripped-text"], f.StrippedTextReply, f.text, f.TextBody, f["body-plain"], f.body, f.plain, raw && raw.text),

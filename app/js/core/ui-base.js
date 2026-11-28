@@ -115,7 +115,7 @@ Object.assign(ICONS, {
 
 /* ---------- per-device layout prefs (sidebar folds, hidden entries, sort/group/details per view, theme) ---------- */
 const LP_KEY = "trellis-layout-v1";
-const LP = (() => { try { return JSON.parse(localStorage.getItem(LP_KEY) || "{}") || {}; } catch (e) { return {}; } })();
+const LP = (() => { try { return SafeJSON.or(localStorage.getItem(LP_KEY), {}) || {}; } catch (e) { return {}; } })();
 function lpGet(k, def) { const v = LP[k]; return v === undefined ? def : v; }
 function lpSet(k, v) { if (v === undefined || v === null) delete LP[k]; else LP[k] = v; try { localStorage.setItem(LP_KEY, JSON.stringify(LP)); } catch (e) {} }
 /** Mouse or trackpad: rows can be dragged onto sidebar projects and contexts (touch keeps long-press and swipe). */

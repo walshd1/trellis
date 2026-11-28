@@ -25,7 +25,7 @@ const AppLock = (() => {
   const T = (k, v) => L("lock." + k, v);
   const test = { wiped: 0 };
   let locked = false, release = null, obs = null, titleObs = null, parked = [], last = Date.now(), busy = false, mode = "enter", relabel = null;
-  const read = () => { try { return C.norm(JSON.parse(localStorage.getItem(C.KEY) || "null")); } catch (e) { return null; } };
+  const read = () => { try { return C.norm(SafeJSON.or(localStorage.getItem(C.KEY), null)); } catch (e) { return null; } };
   const write = r => {
     try { if (r) localStorage.setItem(C.KEY, JSON.stringify(r)); else localStorage.removeItem(C.KEY); } catch (e) { /* storage blocked */ }
     try { W10IUI.pushPrefsSync(); } catch (e) { /* no Web Push here */ } // private push previews and the service worker's lock flag follow the lock

@@ -48,6 +48,7 @@
  *     load(list), nodes, seqs, max, size, bytes} */
 "use strict";
 const TrellisPeerSync = (() => {
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const P = (typeof TrellisPeerProto === "object" && TrellisPeerProto) || require("../../lib/peer-proto.js");
   const DS = (typeof TrellisDeltaSync === "object" && TrellisDeltaSync) || require("../sync/sync-delta.js");
   const D = (typeof TrellisSyncDelta === "object" && TrellisSyncDelta) || require("../../lib/sync-delta.js");
@@ -278,7 +279,7 @@ const TrellisPeerSync = (() => {
             }
             if (cl) { st = load(); delete st.claims[n]; save(); cl = null; }
             if (!o.dup) {
-              let payload = null; try { payload = JSON.parse(o.text); } catch (e) { payload = null; }
+              const payload = SJ.or(o.text, null, { maxDepth: 1024 });
               if (conn) { conn.items += Array.isArray(payload && payload.recs) ? payload.recs.length : 0; if (conn.items > MERGE_ITEMS) throw { code: "merge_budget", message: "This sync session merged as much as one session may." }; }
               const full = new Set(load().full || []);
               if (plain(payload)) { const got = applyPayload(payload); out.applied += got.applied; got.later.forEach(k => full.add(k)); }
@@ -313,7 +314,7 @@ const TrellisPeerSync = (() => {
     async function takeSnap(snapEnv, conn) {
       const R = await roster();
       const o = await P.openSnap(snapEnv, { ch, roster: R, key: env.key }, crypto);
-      let snap; try { snap = JSON.parse(o.text); } catch (e) { throw { code: "bad_file", message: "A sealed snapshot is not readable." }; }
+      const sr = SJ.parse(o.text, { maxDepth: 1024 }); if (!sr.ok) throw { code: "bad_file", message: "A sealed snapshot is not readable." }; let snap = sr.value;
       if (!plain(snap)) throw { code: "bad_file", message: "A sealed snapshot is not readable." };
       const wasStale = plain(load().stale); const back = wasStale ? await backFromStale(snap, o) : null;
       const joining = !!load().join; if (joining) await joinFilter(snap, conn);

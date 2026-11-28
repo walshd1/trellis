@@ -28,6 +28,8 @@
  *      replayCache(ttl?) → {has(n), add(n, at)}; nonce(c?); b64u / fromB64u; TTL_MS, SLOT_MS, MAX_BLOB */
 "use strict";
 const TrellisRdv = (() => {
+  // @ts-ignore: a page global (lib/sync-merge.js loads first), required in Node
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("./sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js)
   const V = 1, TTL_MS = 120000, SLOT_MS = 86400000, EDGE_MS = 600000, PAD = 512, MAX_BLOB = 16384;
   const KID_RE = /^[a-z2-7]{26}$/, N_RE = /^[A-Za-z0-9_-]{22}$/, B64U_RE = /^[A-Za-z0-9_-]*$/, KINDS = ["hello", "offer", "answer"];
   const te = new TextEncoder(), td = new TextDecoder("utf-8", { fatal: true });
@@ -99,7 +101,7 @@ const TrellisRdv = (() => {
       catch (e) { /* not this room */ }
     }
     if (!pt) throw err("bad_seal", "The message does not open with this group's key (tampered, another group, or an old key).");
-    let x; try { x = JSON.parse(td.decode(pt)); } catch (e) { throw err("bad_blob", "Not a sealed signalling message."); }
+    let x; try { x = SJ.parse(td.decode(pt), { maxBytes: 262144, maxDepth: 16 }); } catch (e) { x = null; } if (!x || !x.ok) throw err("bad_blob", "Not a sealed signalling message."); x = x.value;
     const m = x && x.p;
     if (!x || typeof x !== "object" || typeof x.s !== "string" || x.s.length > 200 || !shapeOk(m)) throw err("bad_blob", "Not a signalling message.");
     if (m.from === o.me) throw err("self", "This device's own message.");

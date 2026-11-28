@@ -133,7 +133,7 @@ const TrellisLive = (() => {
       let ev = "message", data = "";
       block.split("\n").forEach(l => { if (l.startsWith("event:")) ev = l.slice(6).trim(); else if (l.startsWith("data:")) data += l.slice(5).trim(); });
       if (!data || data.length > 16384) continue;
-      let d = null; try { d = JSON.parse(data); } catch (e) { continue; }
+      const d = SafeJSON.or(data, undefined, { maxBytes: 1048576, maxDepth: 32 }); if (d === undefined) continue;
       if (isObj(d)) { T.recv++; try { onEvent(ws, sub, ev, d); } catch (e) { console.error(e); } }
     }
   }

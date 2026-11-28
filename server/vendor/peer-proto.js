@@ -62,6 +62,8 @@
  *      verify4, sealSnap, openSnap, budget(o), sasLimiter(o), loopback(o), fingerprint(signPub, dhPub, crypto), LIMITS */
 "use strict";
 const TrellisPeerProto = (() => {
+  // @ts-ignore: a page global (lib/sync-merge.js loads first), required in Node
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("./sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js)
   const V = 1;
   const LIMITS = { MAX_FRAME: 65536, MAX_MSG: 8 * 1048576, MAX_HS: 8192, MAX_DEPTH: 10, MAX_HELD: 64, MAX_WANT: 200, MAX_VECTOR: 500, MAX_HAVES: 64, MAX_ROSTER_OPS: 2000, MAX_SIG_BLOB: 16384,
     SESSION_BYTES: 50 * 1048576, SESSION_BATCHES: 2000, SESSION_FAILURES: 5, SAS_TRIES: 3, SAS_WINDOW_MS: 600000 };
@@ -76,7 +78,6 @@ const TrellisPeerProto = (() => {
   const isFn = (/** @type {any} */ f) => f instanceof Function;
   const plain = (/** @type {any} */ o) => !!o && typeof o === "object" && !Array.isArray(o);
   const own = (/** @type {any} */ o, /** @type {string} */ k) => plain(o) && Object.prototype.hasOwnProperty.call(o, k);
-  const UNSAFE = (/** @type {string} */ k) => k === "__proto__" || k === "constructor" || k === "prototype";
 
   /* ---------- bytes ---------- */
   /** @param {Uint8Array[]} parts */
@@ -112,7 +113,7 @@ const TrellisPeerProto = (() => {
     if (!(bytes instanceof Uint8Array) || bytes.length > max) throw err("too_large", "A peer message is too large.");
     let text; try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch (e) { throw err("bad_message", "A peer message is not UTF-8."); }
     if (!depthOk(text, LIMITS.MAX_DEPTH)) throw err("bad_message", "A peer message is nested too deeply.");
-    let o; try { o = JSON.parse(text, (k, v) => (UNSAFE(k) ? undefined : v)); } catch (e) { throw err("bad_message", "A peer message is not JSON."); }
+    const pr = SJ.parse(text, { maxBytes: max, maxDepth: LIMITS.MAX_DEPTH }); if (!pr.ok) throw err("bad_message", "A peer message is not JSON."); const o = pr.value;
     if (!plain(o)) throw err("bad_message", "A peer message is not an object.");
     return o;
   }
@@ -291,7 +292,7 @@ const TrellisPeerProto = (() => {
     const key = await o.key(env.epoch); if (!key) throw err("needs_key", "This device doesn't hold the key for that snapshot.", { epoch: env.epoch });
     let text; try { text = new TextDecoder().decode(await open(c, key, fromB64(env.iv), snapAad(env), fromB64(env.data))); } catch (e) { throw err("tampered", "A sealed snapshot did not decrypt under the group key."); }
     const a = text.indexOf("\n", PT_SNAP.length); if (!text.startsWith(PT_SNAP) || a < 0) throw err("tampered", "A sealed snapshot is malformed.");
-    let meta; try { const mt = text.slice(PT_SNAP.length, a); if (!depthOk(mt, 4)) throw 0; meta = JSON.parse(mt, (k, v) => (UNSAFE(k) ? undefined : v)); } catch (e) { throw err("tampered", "A sealed snapshot's header is malformed."); }
+    let meta; try { const mt = text.slice(PT_SNAP.length, a); if (!depthOk(mt, 4)) throw 0; const pr = SJ.parse(mt, { maxDepth: 4 }); if (!pr.ok) throw 0; meta = pr.value; } catch (e) { throw err("tampered", "A sealed snapshot's header is malformed."); }
     if (!plain(meta)) throw err("tampered", "A sealed snapshot's header is malformed.");
     const vector = {}, ivs = {}; const v0 = plain(meta.vector) ? meta.vector : {}, i0 = plain(meta.ivs) ? meta.ivs : {};
     for (const n of Object.keys(v0)) if (NODE_RE.test(n) && Number.isSafeInteger(v0[n]) && v0[n] > 0 && o.roster.nodeOwner(n)) { vector[n] = v0[n]; if (own(i0, n) && typeof i0[n] === "string" && IV_RE.test(i0[n])) ivs[n] = i0[n]; }

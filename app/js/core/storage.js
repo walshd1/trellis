@@ -25,6 +25,8 @@
  */
 "use strict";
 const TrellisStorage = (() => {
+  // @ts-ignore: a page global (lib/sync-merge.js loads first), required in Node
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const LS_KEY = "trellis-tasks-v1";
   const META_KEY = "trellis-device-v1";
   const OPLOG_KEY = "trellis-oplog-v1";
@@ -40,7 +42,7 @@ const TrellisStorage = (() => {
   function loadMeta() {
     if (metaObj) return metaObj;
     metaObj = {};
-    if (hasLS()) { try { metaObj = JSON.parse(localStorage.getItem(META_KEY) || "{}") || {}; } catch (e) { metaObj = {}; } }
+    if (hasLS()) { try { metaObj = SJ.or(localStorage.getItem(META_KEY), {}) || {}; } catch (e) { metaObj = {}; } }
     return metaObj;
   }
   function saveMeta() {
@@ -153,14 +155,14 @@ const TrellisStorage = (() => {
        flush); IndexedDB "trellis-web" once the data moved there (entries still under the key move over on the next read).
        Best effort: a full localStorage drops the log write silently, it never reports a failed save. */
     /** @type {any[] | null} */ let opsMem = null; let opsTimer = null;
-    const lsOps = () => { if (opsMem) return opsMem; let l = []; if (hasLS()) { try { l = validOps(JSON.parse(localStorage.getItem(OPLOG_KEY) || "[]")); } catch (e) { l = []; } } return (opsMem = l); };
+    const lsOps = () => { if (opsMem) return opsMem; let l = []; if (hasLS()) { try { l = validOps(SJ.or(localStorage.getItem(OPLOG_KEY), [])); } catch (e) { l = []; } } return (opsMem = l); };
     const opsFlush = () => { clearTimeout(opsTimer); opsTimer = null; if (!opsMem || !hasLS()) return; try { if (opsMem.length) localStorage.setItem(OPLOG_KEY, JSON.stringify(opsMem)); else localStorage.removeItem(OPLOG_KEY); } catch (e) { /* best effort */ } };
     const lsOpsWrite = list => { opsMem = list; clearTimeout(opsTimer); opsTimer = setTimeout(opsFlush, 250); };
     return withTombstones({
       kind: "local",
       where: () => (mode === "ls" ? "localStorage" : "indexeddb"),
       async init() {
-        let o = null; if (hasLS()) { try { const raw = localStorage.getItem(LS_KEY); if (raw) o = JSON.parse(raw); } catch (e) { o = null; } }
+        let o = null; if (hasLS()) { try { o = SJ.or(localStorage.getItem(LS_KEY), null, { maxDepth: 1024 }); } catch (e) { o = null; } }
         if (marked() && idbFactory) {
           try {
             const d = await inner().init(); mode = "idb";
@@ -241,7 +243,7 @@ const TrellisStorage = (() => {
         const tasks = {}, projects = {}, pages = {}; ts.forEach(t => { tasks[t.id] = t; }); ps.forEach(p => { projects[p.id] = p; }); gs.forEach(g => { pages[g.id] = g; });
         if (opts.adoptLocal !== false && !ts.length && !ps.length && !settings && hasLS()) {
           // first run of an app build on an origin that used the browser fallback: adopt that data once
-          try { const o = JSON.parse(localStorage.getItem(LS_KEY) || "null"); if (o && (Object.keys(o.tasks || {}).length || Object.keys(o.projects || {}).length)) {
+          try { const o = SJ.or(localStorage.getItem(LS_KEY), null); if (o && (Object.keys(o.tasks || {}).length || Object.keys(o.projects || {}).length)) {
             Object.values(o.tasks || {}).forEach(t => { tasks[t.id] = t; enqueue(["tasks", "put", t]); });
             Object.values(o.projects || {}).forEach(p => { projects[p.id] = p; enqueue(["projects", "put", p]); });
             Object.values(o.pages || {}).forEach(g => { pages[g.id] = g; enqueue(["pages", "put", g]); });
@@ -286,7 +288,7 @@ const TrellisStorage = (() => {
        flush(), else within a second), so a capture made just before the tab closes is re-sent on the next load. */
     const JKEY = "trellis-db-journal-v1:" + uid;
     let journal = {}; let jTimer = null, jSeq = 0;
-    if (hasLS()) { try { journal = JSON.parse(localStorage.getItem(JKEY) || "{}") || {}; } catch (e) { journal = {}; } }
+    if (hasLS()) { try { journal = SJ.or(localStorage.getItem(JKEY), {}) || {}; } catch (e) { journal = {}; } }
     Object.values(journal).forEach(j => { if (j) j.seq = 0; });
     const replayFrom = clone(journal);
     function jSave() {

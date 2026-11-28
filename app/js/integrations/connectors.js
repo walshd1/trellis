@@ -3,6 +3,7 @@
  * Pure logic lives in Integrations.pure (unit-tested in Node); the UI half only runs in the page. */
 const Integrations = (() => {
   "use strict";
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const IMP = typeof Importers !== "undefined" ? Importers : (typeof require === "function" ? require("../io/importers.js") : null);
   const ATLASSIAN = "Atlassian";
   const JIRA_TOOLS = ["getAccessibleAtlassianResources", "getVisibleJiraProjects", "searchJiraIssuesUsingJql", "getJiraIssue", "createJiraIssue", "editJiraIssue", "getTransitionsForJiraIssue", "transitionJiraIssue", "addCommentToJiraIssue"];
@@ -99,7 +100,7 @@ const Integrations = (() => {
     if (node == null) return "";
     if (typeof node === "string") {
       const t = node.trim();
-      if (t.startsWith("{") && /"type"\s*:\s*"doc"/.test(t)) { try { return flattenADF(JSON.parse(t)); } catch (e) { return node; } }
+      if (t.startsWith("{") && /"type"\s*:\s*"doc"/.test(t)) { const r = SJ.parse(t, { maxBytes: 16777216, maxDepth: 64 }); return r.ok ? flattenADF(r.value) : node; }
       return node;
     }
     if (typeof node !== "object") return String(node);
@@ -231,7 +232,7 @@ const Integrations = (() => {
   }
 
   /* ---------------------------------------------------------------- result parsing */
-  function asData(p) { if (typeof p === "string") { try { return JSON.parse(p); } catch (e) { return p; } } return p; }
+  function asData(p) { if (typeof p === "string") { const r = SJ.parse(p, { maxBytes: 16777216, maxDepth: 64 }); return r.ok ? r.value : p; } return p; }
   function extractList(payload, keys = ["issues", "values", "data", "results", "items", "resources", "sites", "projects", "transitions"]) {
     payload = asData(payload);
     if (Array.isArray(payload)) return payload;
@@ -525,7 +526,7 @@ const Integrations = (() => {
   /** OmniFocus JSON (Omni Automation / Shortcuts export, metadata merged or alongside) → plan. */
   function omnifocusJSON(input) {
     let data = input;
-    if (typeof input === "string") { try { data = JSON.parse(input.replace(/^﻿/, "")); } catch (e) { return { error: "The file is not valid JSON." }; } }
+    if (typeof input === "string") { const r = SJ.parse(input); if (!r.ok) return { error: "The file is not valid JSON." }; data = r.value; }
     if (!data || typeof data !== "object") return { error: "The JSON file has no OmniFocus data." };
     const md = (data.metadata && typeof data.metadata === "object") ? data.metadata : {};
     const arr = k => Array.isArray(data[k]) ? data[k] : Array.isArray(md[k]) ? md[k] : [];

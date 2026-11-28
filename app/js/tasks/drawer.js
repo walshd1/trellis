@@ -52,7 +52,7 @@ function qdateChips(f, t) {
 }
 /* Collapsible editor groups (Basic, Scheduling, Organization, Details); open state remembered on this device */
 const DSEC_KEY = "trellis.drawer.sections";
-function dsecState() { if (S.ui.dsec) return S.ui.dsec; let v = {}; try { v = JSON.parse(localStorage.getItem(DSEC_KEY) || "{}") || {}; } catch (e) {} return (S.ui.dsec = v); }
+function dsecState() { if (S.ui.dsec) return S.ui.dsec; let v = {}; try { v = SafeJSON.or(localStorage.getItem(DSEC_KEY), {}) || {}; } catch (e) {} return (S.ui.dsec = v); }
 function dsecOpen(key, filled) { const st = dsecState(); return key in st ? !!st[key] : (key === "basic" || key === "details" || !!filled); }
 function dsecSummary(key, t) {
   const bits = [];

@@ -16,6 +16,7 @@
 "use strict";
 // No top-level W13D binding here: the index.html stub already declared it (var); this file extends that object.
 const W13D_NATIVE = (() => {
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   /** A page global (classic-script const / function) or undefined, without typeof guards (scripts/arch-metrics.js). */
   const get = f => { try { return f(); } catch (e) { return undefined; } };
   const isFn = v => v instanceof Function;
@@ -149,7 +150,7 @@ const W13D_NATIVE = (() => {
       const write = !(method === "GET" || method === "HEAD");
       if (write && !cfg.allowChanges) return fail(403, "read_only", "turn on Allow changes in Settings → Local API");
       let body = null;
-      if (write && req.body) { try { body = JSON.parse(req.body); } catch (e) { return fail(400, "bad_json"); } }
+      if (write && req.body) { const pr = SJ.parse(req.body, { maxBytes: 4194304, maxDepth: 64 }); if (!pr.ok) return fail(400, "bad_json"); body = pr.value; }
       try { return await route(method, req.path || "/", H, body || {}, cfg, out); }
       catch (e) { if (e instanceof ApiError) return fail(e.status, e.code, e.message !== e.code ? e.message : undefined); return fail(500, "internal_error"); }
     }
@@ -340,7 +341,7 @@ const W13D_NATIVE = (() => {
     const names = ((await appGroup.list("queue")) || []).filter(n => /^[A-Za-z0-9._-]{1,120}\.json$/.test(n)).sort();
     let n = 0;
     for (const name of names) {
-      let item = null; try { item = JSON.parse(await appGroup.read("queue/" + name)); } catch (e) { item = null; }
+      let item = null; try { item = SJ.or(await appGroup.read("queue/" + name), null, { maxBytes: 4194304, maxDepth: 32 }); } catch (e) { item = null; }
       const f = captureFields(item);
       if (f) {
         if (item.confirm && app.openCapture) { app.openCapture([f.title].concat((f.tags || []).map(x => "#" + x), f.projectName ? ["+" + f.projectName.replace(/\s+/g, "_")] : []).join(" ")); }

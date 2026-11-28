@@ -9,6 +9,9 @@
                      TRELLIS_AI (when the user turns on their own AI key). */
 "use strict";
 const TrellisPlatform = (() => {
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
+  /** Safe JSON that throws a SyntaxError on failure, as JSON.parse did (web API answers). @param {string} t @param {object} [o] */
+  const gj = (t, o) => { const r = SJ.parse(t, o || { maxBytes: 16777216, maxDepth: 64 }); if (!r.ok) throw new SyntaxError(r.error.message); return r.value; };
   const W = typeof window !== "undefined" ? window : null;
   const pad2 = n => String(n).padStart(2, "0");
 
@@ -78,13 +81,13 @@ const TrellisPlatform = (() => {
   /** Pull the first JSON value out of a model reply (handles code fences and chatter). */
   function extractJSON(text) {
     const s = String(text || "").trim(); const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i); const body = fence ? fence[1].trim() : s;
-    try { return JSON.parse(body); } catch (e) {}
+    { const r = SJ.parse(body, { maxBytes: 4194304, maxDepth: 64 }); if (r.ok) return r.value; }
     const i = body.search(/[[{]/); if (i < 0) throw new Error("The AI reply had no JSON in it.");
     const open = body[i], close = open === "[" ? "]" : "}"; let depth = 0, inStr = false, esc = false;
     for (let j = i; j < body.length; j++) {
       const c = body[j];
       if (inStr) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') inStr = false; continue; }
-      if (c === '"') inStr = true; else if (c === open) depth++; else if (c === close && --depth === 0) return JSON.parse(body.slice(i, j + 1));
+      if (c === '"') inStr = true; else if (c === open) depth++; else if (c === close && --depth === 0) { const r = SJ.parse(body.slice(i, j + 1), { maxBytes: 4194304, maxDepth: 64 }); if (!r.ok) throw new Error(r.error.message); return r.value; }
     }
     throw new Error("The AI reply had incomplete JSON.");
   }
@@ -291,7 +294,7 @@ const TrellisPlatform = (() => {
      this config and its own secrets; it starts from the shared config with sync turned off. Switching to or from it reloads. */
   const WS_NS = (() => { try { const t = W.TrellisStorage || (typeof TrellisStorage !== "undefined" ? TrellisStorage : null); return t && t.meta && t.meta.wsPrefix ? t.meta.wsPrefix() : ""; } catch (e) { return ""; } })(); // eslint-disable-line no-undef
   const CFG_KEY = "trellis-platform-v1" + (WS_NS ? ":" + WS_NS : "");
-  try { if (WS_NS && !W.localStorage.getItem(CFG_KEY)) { const o = JSON.parse(W.localStorage.getItem("trellis-platform-v1") || "null"); if (o) { delete o.sync; W.localStorage.setItem(CFG_KEY, JSON.stringify(o)); } } } catch (e) {}
+  try { if (WS_NS && !W.localStorage.getItem(CFG_KEY)) { const o = SJ.or(W.localStorage.getItem("trellis-platform-v1"), null); if (o) { delete o.sync; W.localStorage.setItem(CFG_KEY, JSON.stringify(o)); } } } catch (e) {}
   const defaults = () => ({
     deviceId: (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).replace(/[^a-z0-9]/g, ""),
     deviceName: "",
@@ -302,7 +305,7 @@ const TrellisPlatform = (() => {
     ai: { enabled: false, provider: "anthropic", baseUrl: "", model: "" },
   });
   let cfg = defaults();
-  try { const raw = W.localStorage.getItem(CFG_KEY); if (raw) { const o = JSON.parse(raw); cfg = Object.assign(defaults(), o); for (const k of ["notify", "sync", "capture", "ics", "ai"]) cfg[k] = Object.assign(defaults()[k], o[k] || {}); for (const k of ["webdav", "gdrive", "selfhosted"]) cfg.sync[k] = Object.assign(defaults().sync[k], (o.sync || {})[k] || {}); } } catch (e) {}
+  try { const raw = W.localStorage.getItem(CFG_KEY); if (raw) { const o = SJ.or(raw, {}, { maxDepth: 32 }); cfg = Object.assign(defaults(), o); for (const k of ["notify", "sync", "capture", "ics", "ai"]) cfg[k] = Object.assign(defaults()[k], o[k] || {}); for (const k of ["webdav", "gdrive", "selfhosted"]) cfg.sync[k] = Object.assign(defaults().sync[k], (o.sync || {})[k] || {}); } } catch (e) {}
   if (!cfg.deviceName) cfg.deviceName = ({ desktop: "Desktop", android: "Android", ios: "iPhone or iPad", pwa: "Web app" })[env().kind] || "Trellis";
   const saveCfg = () => { try { W.localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} };
   saveCfg();
@@ -358,7 +361,7 @@ const TrellisPlatform = (() => {
     else if (SS) K = { get: k => SS.get({ key: k }).then(r => r && r.value, () => null), set: (k, v) => SS.set({ key: k, value: v }), del: k => SS.remove({ key: k }).catch(e => SS.get({ key: k }).then(r => { if (r && r.value) throw e; }, () => null)) };
     if (!V || !K || V.home) return;
     const NAT = /^meta:(ws:[^:]+:)?(gxDropbox|gxMs)#refreshToken$/, IDX = "trellis-vault-native", DEL = IDX + "-del";
-    const list = key => { try { const a = JSON.parse(W.localStorage.getItem(key) || "[]"); return Array.isArray(a) ? a.filter(n => NAT.test(n)) : []; } catch (e) { return []; } };
+    const list = key => { try { const a = SJ.or(W.localStorage.getItem(key), []); return Array.isArray(a) ? a.filter(n => NAT.test(n)) : []; } catch (e) { return []; } };
     const put = (key, n, on) => { const a = list(key).filter(x => x !== n); if (on) a.push(n); try { if (a.length) W.localStorage.setItem(key, JSON.stringify(a)); else W.localStorage.removeItem(key); } catch (e) { /* */ } };
     const idx = () => list(IDX);
     const N = {
@@ -409,7 +412,7 @@ const TrellisPlatform = (() => {
      https needs the name for TLS and SNI, and neither platform's stack lets a Host header steer it. The desktop shell pins. */
   const NET_KEY = "trellis-net-hosts-v2", NET_TTL = 30 * 864e5, netNo = new Set(); let netQ = Promise.resolve();
   try { W.localStorage.removeItem("trellis-net-hosts-v1"); } catch (x) {} // the first version kept approvals for ever
-  const netMap = () => { try { const v = JSON.parse(W.localStorage.getItem(NET_KEY) || "{}"), now = Date.now(), o = {}; for (const k in v) if (now - v[k] < NET_TTL) o[k] = v[k]; return o; } catch (x) { return {}; } };
+  const netMap = () => { try { const v = SJ.or(W.localStorage.getItem(NET_KEY), {}), now = Date.now(), o = {}; for (const k in v) if (now - v[k] < NET_TTL) o[k] = v[k]; return o; } catch (x) { return {}; } };
   const netOk = host => Object.prototype.hasOwnProperty.call(netMap(), host);
   const netForget = () => { netNo.clear(); try { W.localStorage.removeItem(NET_KEY); } catch (x) {} };
   const netPlugin = () => { const P = capPlugin("TrellisNet"), C = W.Capacitor; return P && (!C.isPluginAvailable || C.isPluginAvailable("TrellisNet")) ? P : null; }; // (a lookup that fails refuses)
@@ -459,7 +462,7 @@ const TrellisPlatform = (() => {
     const r = await http(RELEASES_API, { headers: { Accept: "application/vnd.github+json" } });
     if (r.status === 404) return { current, latest: null, newer: false, url: "https://github.com/walshd1/trellis/releases" };
     if (r.status < 200 || r.status >= 300) throw new Error(`GitHub answered HTTP ${r.status}`);
-    const j = JSON.parse(r.text || "{}"); const latest = String(j.tag_name || j.name || "").replace(/^v/i, "");
+    const j = SJ.or(r.text || "{}", {}, { maxBytes: 16777216, maxDepth: 64 }) || {}; const latest = String(j.tag_name || j.name || "").replace(/^v/i, "");
     return { current, latest, newer: !!latest && compareVersions(latest, current) > 0, url: j.html_url || "https://github.com/walshd1/trellis/releases" };
   }
   /** fetch()-compatible wrapper over http(), handed to the self-hosted client. */
@@ -468,7 +471,7 @@ const TrellisPlatform = (() => {
     return http(String(url), { method: init.method, headers, body: init.body }).then(r => ({
       ok: r.status >= 200 && r.status < 300, status: r.status, statusText: String(r.status),
       headers: { get: k => r.headers[String(k).toLowerCase()] ?? null, has: k => String(k).toLowerCase() in r.headers },
-      text: async () => r.text, json: async () => JSON.parse(r.text || "null"),
+      text: async () => r.text, json: async () => { const p = SJ.parse(r.text || "null", { maxBytes: 16777216, maxDepth: 64 }); if (!p.ok) throw new SyntaxError(p.error.message); return p.value; },
     }));
   }
   const b64 = s => { const bytes = new TextEncoder().encode(s); let bin = ""; bytes.forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin); };
@@ -568,7 +571,7 @@ const TrellisPlatform = (() => {
     if (run) return run({ transport, local, deviceId: local.deviceId || deviceId(), since: ctx.since, now: ctx.now || Date.now() });
     const files = (await transport.list()).filter(f => f && SYNC_FILE_RE.test(f.name));
     const own = syncFileName(local.deviceId || deviceId()); const remotes = [];
-    for (const f of files) { try { const o = JSON.parse((await transport.read(f.id)) || "null"); if (o && o.format === "trellis-sync") remotes.push(o); } catch (e) { log("skip unreadable", f.name, e); } }
+    for (const f of files) { try { const o = SJ.or((await transport.read(f.id)) || "null", null, { maxDepth: 1024 }); if (o && o.format === "trellis-sync") remotes.push(o); } catch (e) { log("skip unreadable", f.name, e); } }
     const merged = Object.assign(mergeAll(local, remotes), { format: "trellis-sync", version: 1, deviceId: local.deviceId || deviceId(), deviceName: local.deviceName || deviceName(), savedAt: Date.now() });
     const prev = files.find(f => f.name === own);
     await transport.write(own, JSON.stringify(merged), prev && prev.id);
@@ -614,7 +617,7 @@ const TrellisPlatform = (() => {
         if (r && r.status === 207) names = parsePropfind(r.text);
         else if (r && r.status === 404) { await ensureDir(); names = []; }
         else if (r && (r.status === 401 || r.status === 403)) fail(r, "listing");
-        else { const m = await req("GET", url(MANIFEST)); if (m.status === 401 || m.status === 403) fail(m, "listing"); try { names = m.status === 200 ? JSON.parse(m.text).files || [] : []; } catch (e) { names = []; } }
+        else { const m = await req("GET", url(MANIFEST)); if (m.status === 401 || m.status === 403) fail(m, "listing"); try { names = m.status === 200 ? SJ.or(m.text, {}, { maxBytes: 1048576, maxDepth: 32 }).files || [] : []; } catch (e) { names = []; } }
         return names.filter(n => SYNC_FILE_RE.test(n)).map(n => ({ id: n, name: n, modifiedTime: "" }));
       },
       async read(id) { const r = await req("GET", url(id)); if (r.status === 404) return null; if (r.status !== 200) fail(r, "download"); return r.text; },
@@ -622,7 +625,7 @@ const TrellisPlatform = (() => {
         await ensureDir();
         const r = await req("PUT", url(name), { "Content-Type": "application/json" }, text);
         if (![200, 201, 204].includes(r.status)) fail(r, "upload");
-        try { const m = await req("GET", url(MANIFEST)); const files = new Set(m.status === 200 ? (JSON.parse(m.text).files || []) : []); if (!files.has(name)) { files.add(name); await req("PUT", url(MANIFEST), { "Content-Type": "application/json" }, JSON.stringify({ files: [...files].sort() })); } } catch (e) {}
+        try { const m = await req("GET", url(MANIFEST)); const files = new Set(m.status === 200 ? (SJ.or(m.text, {}, { maxBytes: 1048576, maxDepth: 32 }).files || []) : []); if (!files.has(name)) { files.add(name); await req("PUT", url(MANIFEST), { "Content-Type": "application/json" }, JSON.stringify({ files: [...files].sort() })); } } catch (e) {}
         return name;
       },
       async remove(id) { const r = await req("DELETE", url(id)); if (r.status >= 400 && r.status !== 404) fail(r, "delete"); },
@@ -651,7 +654,7 @@ const TrellisPlatform = (() => {
     const secret = await secrets.get("gdrive-client-secret");
     const body = new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh, client_id: gClientId() }); if (secret) body.set("client_secret", secret);
     const r = await http("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body.toString() });
-    const j = JSON.parse(r.text || "{}"); if (r.status !== 200 || !j.access_token) throw new Error(j.error === "invalid_grant" ? "Google sign-in expired. Sign in again." : `Google token refresh failed (HTTP ${r.status}).`);
+    const j = SJ.or(r.text || "{}", {}, { maxBytes: 1048576, maxDepth: 32 }) || {}; if (r.status !== 200 || !j.access_token) throw new Error(j.error === "invalid_grant" ? "Google sign-in expired. Sign in again." : `Google token refresh failed (HTTP ${r.status}).`);
     G.access = j.access_token; G.exp = Date.now() + (j.expires_in || 3600) * 1000; return G.access;
   }
   async function gSignIn() {
@@ -671,7 +674,7 @@ const TrellisPlatform = (() => {
     const secret = await secrets.get("gdrive-client-secret");
     const body = new URLSearchParams({ grant_type: "authorization_code", code: back.searchParams.get("code") || "", client_id: clientId, redirect_uri: redirect, code_verifier: verifier }); if (secret) body.set("client_secret", secret);
     const r = await http("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body.toString() });
-    const j = JSON.parse(r.text || "{}"); if (r.status !== 200 || !j.access_token) throw new Error(`Google sign-in failed: ${j.error_description || j.error || "HTTP " + r.status}`);
+    const j = SJ.or(r.text || "{}", {}, { maxBytes: 1048576, maxDepth: 32 }) || {}; if (r.status !== 200 || !j.access_token) throw new Error(`Google sign-in failed: ${j.error_description || j.error || "HTTP " + r.status}`);
     G.access = j.access_token; G.exp = Date.now() + (j.expires_in || 3600) * 1000; if (j.refresh_token) await secrets.set("gdrive-refresh", j.refresh_token);
     S_SET.add("gdrive-refresh"); cfg.sync.gdrive.folderId = ""; saveCfg();
   }
@@ -686,9 +689,9 @@ const TrellisPlatform = (() => {
     let folder = cfg.sync.gdrive.folderId;
     if (!folder) {
       const q = encodeURIComponent("mimeType='application/vnd.google-apps.folder' and name='Trellis Sync' and trashed=false");
-      const found = JSON.parse((await gApi("GET", `${API}/files?q=${q}&fields=files(id,name)&spaces=drive`)).text).files || [];
+      const found = (SJ.or((await gApi("GET", `${API}/files?q=${q}&fields=files(id,name)&spaces=drive`)).text, null, { maxBytes: 16777216, maxDepth: 64 }) || {}).files || [];
       if (found.length) folder = found[0].id;
-      else folder = JSON.parse((await gApi("POST", `${API}/files?fields=id`, { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Trellis Sync", mimeType: "application/vnd.google-apps.folder" }) })).text).id;
+      else folder = gj((await gApi("POST", `${API}/files?fields=id`, { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Trellis Sync", mimeType: "application/vnd.google-apps.folder" }) })).text).id;
       cfg.sync.gdrive.folderId = folder; saveCfg();
     }
     // Transport for TrellisSync.runFileSync: ids are Drive file ids.
@@ -696,7 +699,7 @@ const TrellisPlatform = (() => {
       kind: "gdrive",
       async list() {
         const q = encodeURIComponent(`'${folder}' in parents and trashed=false and name contains 'trellis-sync-'`);
-        const files = JSON.parse((await gApi("GET", `${API}/files?q=${q}&fields=files(id,name,modifiedTime)&pageSize=200`)).text).files || [];
+        const files = gj((await gApi("GET", `${API}/files?q=${q}&fields=files(id,name,modifiedTime)&pageSize=200`)).text).files || [];
         return files.map(f => ({ id: f.id, name: f.name, modifiedTime: f.modifiedTime || "" }));
       },
       async read(id) { return (await gApi("GET", `${API}/files/${encodeURIComponent(id)}?alt=media`)).text; },
@@ -704,7 +707,7 @@ const TrellisPlatform = (() => {
         if (prevId) { await gApi("PATCH", `${UP}/files/${encodeURIComponent(prevId)}?uploadType=media&fields=id`, { headers: { "Content-Type": "application/json" }, body: text }); return prevId; }
         const boundary = "trellis" + randomStr(16).replace(/[^A-Za-z0-9]/g, "");
         const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [folder], mimeType: "application/json" })}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${text}\r\n--${boundary}--`;
-        return JSON.parse((await gApi("POST", `${UP}/files?uploadType=multipart&fields=id`, { headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body })).text).id;
+        return gj((await gApi("POST", `${UP}/files?uploadType=multipart&fields=id`, { headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body })).text).id;
       },
       async remove(id) { await gApi("DELETE", `${API}/files/${encodeURIComponent(id)}`); },
     };
@@ -728,7 +731,7 @@ const TrellisPlatform = (() => {
     const factory = typeof W.createSelfHostedProvider === "function" ? W.createSelfHostedProvider : (typeof TrellisSyncHttp !== "undefined" && TrellisSyncHttp.createSelfHostedProvider) || null; // eslint-disable-line no-undef
     if (factory) return factory({ baseUrl, token, fetch: env().app ? nativeFetch : undefined });
     const H = { Authorization: `Bearer ${token || ""}`, "Content-Type": "application/json" };
-    const call = async (method, body) => { const r = await http(`${baseUrl}/v1/data`, { method, headers: H, body: body ? JSON.stringify(body) : null }); if (r.status === 401 || r.status === 403) throw { code: "needs_reauth", message: "The sync server rejected the token." }; if (r.status === 404) return null; if (r.status < 200 || r.status >= 300) throw { code: "server_unavailable", message: `Sync server error (HTTP ${r.status}).` }; return r.text ? JSON.parse(r.text) : null; };
+    const call = async (method, body) => { const r = await http(`${baseUrl}/v1/data`, { method, headers: H, body: body ? JSON.stringify(body) : null }); if (r.status === 401 || r.status === 403) throw { code: "needs_reauth", message: "The sync server rejected the token." }; if (r.status === 404) return null; if (r.status < 200 || r.status >= 300) throw { code: "server_unavailable", message: `Sync server error (HTTP ${r.status}).` }; return r.text ? gj(r.text, { maxDepth: 1024 }) : null; };
     return { pull: async () => ({ snapshot: await call("GET"), etag: null }), push: s => call("PUT", s), health: async () => ({ ok: true }) };
   }
   /** Mindwtr "Allow insecure connections (HTTP)": per device, off by default, with a warning while on. */
@@ -851,7 +854,7 @@ const TrellisPlatform = (() => {
      External calendars (ICS feeds; apps only)
      ===================================================================== */
   const ICS_KEY = "trellis-ics-cache-v1";
-  let icsCache = {}; try { icsCache = JSON.parse(W.localStorage.getItem(ICS_KEY) || "{}"); } catch (e) {}
+  let icsCache = {}; try { icsCache = SJ.or(W.localStorage.getItem(ICS_KEY), {}); } catch (e) {}
   const saveIcs = () => { try { W.localStorage.setItem(ICS_KEY, JSON.stringify(icsCache)); } catch (e) {} };
   async function refreshFeed(feed) {
     const url = String(feed.url).replace(/^webcal:\/\//i, "https://");
@@ -897,17 +900,17 @@ const TrellisPlatform = (() => {
     let r, j;
     if (a.provider === "anthropic") {
       r = await http(`${base}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", "x-api-key": key || "", "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, body: JSON.stringify({ model, max_tokens: o.maxTokens || 16000, system, messages: [{ role: "user", content: prompt }] }) });
-      j = JSON.parse(r.text || "{}"); if (r.status !== 200) throw new Error((j.error && j.error.message) || `AI request failed (HTTP ${r.status}).`);
+      j = gj(r.text || "{}", { maxBytes: 4194304, maxDepth: 64 }); if (r.status !== 200) throw new Error((j.error && j.error.message) || `AI request failed (HTTP ${r.status}).`);
       if (j.stop_reason === "refusal") throw new Error("The model declined this request.");
       return (j.content || []).filter(b => b.type === "text").map(b => b.text).join("");
     }
     if (a.provider === "gemini") {
       r = await http(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key || "" }, body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }] }) });
-      j = JSON.parse(r.text || "{}"); if (r.status !== 200) throw new Error((j.error && j.error.message) || `AI request failed (HTTP ${r.status}).`);
+      j = gj(r.text || "{}", { maxBytes: 4194304, maxDepth: 64 }); if (r.status !== 200) throw new Error((j.error && j.error.message) || `AI request failed (HTTP ${r.status}).`);
       return ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || "").join("");
     }
     r = await http(`${base}/chat/completions`, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, key ? { Authorization: `Bearer ${key}` } : {}), body: JSON.stringify({ model, messages: [{ role: "system", content: system }, { role: "user", content: prompt }] }) });
-    j = JSON.parse(r.text || "{}"); if (r.status !== 200) throw new Error((j.error && (j.error.message || j.error)) || `AI request failed (HTTP ${r.status}).`);
+    j = gj(r.text || "{}", { maxBytes: 4194304, maxDepth: 64 }); if (r.status !== 200) throw new Error((j.error && (j.error.message || j.error)) || `AI request failed (HTTP ${r.status}).`);
     return (((j.choices || [])[0] || {}).message || {}).content || "";
   }
   const aiAdapter = { _trellisByo: true, json: async (prompt, o = {}) => extractJSON(await aiText(prompt, Object.assign({ system: "Reply with only valid JSON, no prose and no code fences." }, o))), text: aiText };

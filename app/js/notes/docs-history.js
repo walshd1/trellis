@@ -135,7 +135,7 @@ const DocsHistory = (() => {
     if (!r.ok) throw new Error(IT("hist.fetchErr", "The sync server doesn't have this version any more."));
     const raw = await r.blob();
     const f = await W10D.blobFile({ blob: h.blob, blobEnc: h.enc || undefined, name: "version", size: Math.max(Number(h.size) || 0, raw.size) }, raw);
-    const o = JSON.parse(await f.text());
+    const o = SafeJSON.or(await f.text(), null, { maxDepth: 64 });
     if (!o || o.page !== pid) throw new Error(IT("hist.fetchErr", "The sync server doesn't have this version any more."));
     const v = { id: h.id, page: pid, at: Number(o.at) || h.at, dev: String(o.dev || h.dev || ""), devName: String(o.devName || h.devName || ""), title: String(o.title || ""), body: String(o.body || ""), size: String(o.body || "").length, closed: true, remote: true, label: o.label || undefined };
     await put(v); return v;

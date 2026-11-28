@@ -76,7 +76,7 @@ const PLW = (() => {
   /* ---------------------------------------------------------------- 3. notifications inbox */
   const KEY = "trellis-plx-inbox-v1", CAP = 300;
   let box = null;
-  const load = () => { if (box) return box; try { box = JSON.parse(localStorage.getItem(KEY) || "[]"); if (!Array.isArray(box)) box = []; } catch (e) { box = []; } return box; };
+  const load = () => { if (box) return box; try { box = SafeJSON.or(localStorage.getItem(KEY), []); if (!Array.isArray(box)) box = []; } catch (e) { box = []; } return box; };
   let saveT = 0;
   const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(load().slice(-CAP))); } catch (e) { /* storage full or blocked: the inbox lives in memory */ } }, 200); };
   const QUIET = new Set(["updatedAt", "_clk", "pos", "buckets", "order", "activity", "tsd", "tsdAt", "timeSpent", "firedKeys", "subscribed", "kbPos", "num"]);

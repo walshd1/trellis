@@ -10,7 +10,7 @@
   const TS = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage : null);
   const clone = o => JSON.parse(JSON.stringify(o));
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-  const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v; } catch (e) { return d; } };
+  const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const refreshSet = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); };
 

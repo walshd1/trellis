@@ -40,6 +40,7 @@
  *     path, body), forget(wsId), forExport(data), memberName(id), roleOf(wsId), canEdit(wsId), ownRec(rec), holdImages(), test} */
 "use strict";
 const TrellisSpaces = (() => {
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const W = typeof window === "object" && typeof Store === "object" && typeof TrellisDeltaSync === "object" ? window : null;
   if (!W) return { active: () => false, any: () => false, isSpaceRec: () => false, isSpaceWs: () => false, forExport: d => d, memberName: () => null, lastEditor: () => null, holdImages: () => false, membersOf: () => [], isMe: () => false, mentionNames: () => [], personLabel: v => v, personValue: v => v, openWs: () => "default" }; // (round "collab": Node)
   const DEF = "default";
@@ -119,7 +120,7 @@ const TrellisSpaces = (() => {
     let res; try { res = await fetch(base + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store" }); }
     catch (e) { throw httpErr(0, null, SP("unreach", "The space's server can't be reached.")); }
     const text = await res.text(); if (text.length > 8 * 1024 * 1024) throw httpErr(413, null, "too large");
-    let json = null; try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
+    const json = text ? SJ.or(text, null, { maxDepth: 1024 }) : null;
     if (!res.ok) throw httpErr(res.status, json);
     return json;
   }
@@ -490,7 +491,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     let res; try { res = await fetch(s.host + "/v1/data", { headers: Object.assign({ Authorization: "Bearer " + tok, Accept: "application/json" }, s.viewEtag && !mark ? { "If-None-Match": s.viewEtag } : {}), cache: "no-store" }); }
     catch (e) { throw httpErr(0, null, SP("unreach", "The space's server can't be reached.")); }
     if (res.status === 304) return { mode: "pull", applied: 0 };
-    const text = await res.text(); let json = null; try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
+    const text = await res.text(); const json = text ? SJ.or(text, null, { maxDepth: 1024 }) : null;
     if (!res.ok) { const e = httpErr(res.status, json); noteState(wsId, e); throw e; }
     if (!plain(json) || json.format !== "trellis-sync") return { mode: "pull", applied: 0 };
     const plan = SM().planApply(stateOf(wsId), json, { skip: SM().SYNC_KEYS.slice() });

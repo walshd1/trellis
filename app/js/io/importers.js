@@ -11,6 +11,7 @@
  */
 const Importers = (() => {
   "use strict";
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
 
   // ---------------------------------------------------------------- utils
   const pad2 = (n) => String(n).padStart(2, "0");
@@ -612,7 +613,7 @@ const Importers = (() => {
   }
   function dgtGTD(text, opts = {}) {
     let data;
-    try { data = typeof text === "string" ? JSON.parse(stripBOM(text)) : text; } catch (e) { return { error: "The file is not valid JSON. Choose the JSON file from a DGT GTD export (unzip it first)." }; }
+    try { data = typeof text === "string" ? SJ.parse(stripBOM(text)) : { ok: true, value: text }; if (!data.ok) throw 0; data = data.value; } catch (e) { return { error: "The file is not valid JSON. Choose the JSON file from a DGT GTD export (unzip it first)." }; }
     if (!data || typeof data !== "object") return { error: "The file is not a DGT GTD export." };
     const rawTasks = dgtCollection(data, ["task", "tasks"]);
     if (!rawTasks.length && !dgtCollection(data, ["folder", "folders"]).length) return { error: "No DGT GTD tasks or folders found in this file. Choose the JSON file from a DGT GTD export." };
@@ -1001,7 +1002,7 @@ const Importers = (() => {
   function backup(json, opts = {}) {
     let data = json;
     if (typeof json === "string") {
-      try { data = JSON.parse(stripBOM(json), (k, v) => (k === "__proto__" || k === "constructor" || k === "prototype" ? undefined : v)); } catch (e) { return { ok: false, error: "The file is not valid JSON." }; } // no prototype keys (wave 11)
+      const r = SJ.parse(stripBOM(json), { maxDepth: 1024 }); if (!r.ok) return { ok: false, error: "The file is not valid JSON." }; data = r.value; // no prototype keys (wave 11), depth and size capped
     }
     if (!data || typeof data !== "object" || Array.isArray(data)) return { ok: false, error: "The backup must be a JSON object." };
     if (!Array.isArray(data.tasks)) return { ok: false, error: "The backup has no tasks list." };

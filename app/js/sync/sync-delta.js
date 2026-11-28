@@ -3,6 +3,7 @@
  * (module notes). */
 "use strict";
 const TrellisDeltaSync = (() => {
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const D = (typeof TrellisSyncDelta === "object" && TrellisSyncDelta) || require("../../lib/sync-delta.js");
   const SM = (typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js");
   const COLLS = ["tasks", "projects", "pages"];
@@ -327,7 +328,7 @@ const TrellisDeltaSync = (() => {
         const civ = plain(st.claimIv) ? st.claimIv : {};
         const list = Array.isArray(res.batches) ? res.batches : [];
         const take = (envB, o) => {
-          let payload = null; try { payload = JSON.parse(o.text); } catch (e) { payload = null; }
+          const payload = SJ.or(o.text, null, { maxDepth: 1024 });
           if (plain(payload)) { const got = applyBatch(payload); out.applied += got.applied; got.later.forEach(k => full.add(k)); }
           kr.commitBatch(envB); st.vector[envB.node] = envB.seq; if (st.claim && st.claim[envB.node] !== undefined) dropClaim(st, envB.node);
           Object.entries(plain(o.meta.vector) ? o.meta.vector : {}).forEach(([n, s]) => { if (n !== env.node && (Number(s) || 0) > (need[n] || 0)) need[n] = Number(s); });

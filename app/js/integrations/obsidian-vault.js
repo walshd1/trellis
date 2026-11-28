@@ -33,7 +33,7 @@
   /* 6. Obsidian vault: watch and write completions back (Mindwtr 247). Chromium / installed app: File System Access API.
      Settings in localStorage w5b-obs-v1 {group, requiredTag, writeBack, vault}; the folder handle in IndexedDB. */
   const OBS_KEY = "w5b-obs-v1";
-  const obsCfg = () => { try { return Object.assign({ group: "note", requiredTag: "", writeBack: true }, JSON.parse(localStorage.getItem(OBS_KEY) || "null") || {}); } catch (e) { return { group: "note", requiredTag: "", writeBack: true }; } };
+  const obsCfg = () => { try { return Object.assign({ group: "note", requiredTag: "", writeBack: true }, SafeJSON.or(localStorage.getItem(OBS_KEY), null) || {}); } catch (e) { return { group: "note", requiredTag: "", writeBack: true }; } };
   const obsSave = c => { try { localStorage.setItem(OBS_KEY, JSON.stringify(c)); } catch (e) {} };
   const fsOK = () => typeof window.showDirectoryPicker === "function";
   const O = W.obs = { handle: null, perm: "none", sigs: null, paths: null, timer: null, busy: false, last: 0, scans: 0, writes: 0, files: 0, observer: null };

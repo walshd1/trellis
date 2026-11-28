@@ -15,7 +15,7 @@
      confirmed that exact bookmark (localStorage w5b-bm-ok-v1 {id: hash of kind+target}) and the native dialog the
      desktop shell shows each time. Other builds show these bookmarks disabled, with the reason. */
   const BM_OK = "w5b-bm-ok-v1";
-  const bmOk = () => { try { return JSON.parse(localStorage.getItem(BM_OK) || "{}") || {}; } catch (e) { return {}; } };
+  const bmOk = () => { try { return SafeJSON.or(localStorage.getItem(BM_OK), {}) || {}; } catch (e) { return {}; } };
   const bmHash = async b => { const H = window.TrellisSafe && TrellisSafe.sha256Hex; const h = H ? await H(b.kind + "\n" + b.target) : ""; return h ? "sha256:" + h : null; }; // rtc (WEB-01): SHA-256, not the forgeable 32-bit FNV; older FNV confirmations ask once more
   window.w5bBookmarkHTML = (p, b) => {
     const icon = b.kind === "command" ? "⌘" : "📄"; const can = tauri();

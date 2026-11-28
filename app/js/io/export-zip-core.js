@@ -49,8 +49,8 @@
     const entries = await Zip.read(file);
     const get = n => entries.find(e => e.name === n);
     const bj = get("backup.json"); if (!bj) throw new Error(IT("zipNoBackup", "This ZIP has no backup.json."));
-    const data = JSON.parse(new TextDecoder().decode(bj.data));
-    let man = null; try { const m = get("manifest.json"); man = m ? JSON.parse(new TextDecoder().decode(m.data)) : null; } catch (e) { man = null; }
+    const pr = SafeJSON.parse(new TextDecoder().decode(bj.data)); if (!pr.ok) throw new Error(pr.error.message); const data = pr.value;
+    let man = null; try { const m = get("manifest.json"); man = m ? SafeJSON.or(new TextDecoder().decode(m.data), null, { maxBytes: 4194304, maxDepth: 32 }) : null; } catch (e) { man = null; }
     const files = window.W7D && W7D.files; let put = 0;
     if (man && Array.isArray(man.files) && files) {
       const byId = {}; man.files.filter(x => x.local).forEach(x => { byId[x.id] = x; });
