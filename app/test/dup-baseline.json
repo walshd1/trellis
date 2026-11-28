@@ -3,6 +3,8 @@
   "count": 287,
   "clusters": 154,
   "allowed": [
+    "js/calendar/holiday-repeats.js:pad2: Node-required by test/org-extra.test.js (no core.js there)",
+    "js/calendar/holiday-repeats.js:ymd: Node-required by test/org-extra.test.js (no core.js there)",
     "js/tasks/time-tracking.js:hmToMin: Node-required by unit tests (no core.js there)",
     "js/tasks/time-tracking.js:isDone: Node-required by unit tests (no core.js there)",
     "js/tasks/time-tracking.js:pad: Node-required by unit tests (no core.js there)",
