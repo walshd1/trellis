@@ -14,14 +14,17 @@
   const P = DocsPublish; const { IT, esc, $1 } = DX;
   const T = (k, fb, v) => IT("pubt." + k, fb, v);
   const W = { test: {} };
+  /** The project or saved filter a published view reference ("view:project:<id>" / "view:filter:<id>") points at, or null. */
   const objOf = ref => { const [, kind, id] = String(ref).split(":"); return kind === "project" ? S.projects[id] : kind === "filter" ? (S.settings.filters || []).find(f => f.id === id) : null; };
   const talk = {}; // ref → {comments, votes, map} | "loading" | {error}
   const b64u = a => btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const salt = () => b64u(crypto.getRandomValues(new Uint8Array(18)));
+  /** Row keys for a published view: HMAC-SHA-256 of each task id with the publication's salt, base64url (the public page never shows task ids). @param {string[]} ids @param {string} s @returns {Promise<string[]>} */
   async function keys(ids, s) {
     const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(s), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     return Promise.all(ids.map(async id => b64u(new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(String(id))))).slice(0, 16)));
   }
+  /** The published view's part of the Share dialog: layout, visitor votes and comments (approve first), and moderation of the comments the server holds (Show / Hide / Delete) with the vote counts. */
   function html(ref) {
     const o = objOf(ref); if (!o) return ""; const pv = o.pubView || {}; const d = P.docFor(ref); const lay = (d && d.doc.layout) || "table";
     const cur = P.mine()[ref]; const sw = (k, l) => `<label class="switch"><input type="checkbox" data-act-change="dxpt-opt" data-k="${k}" data-v="${esc(ref)}" ${pv[k] ? "checked" : ""}><span>${esc(l)}</span></label>`;
@@ -45,6 +48,7 @@
     return h;
   }
   function fill() { document.querySelectorAll("#modalWrap [data-dxp-talk]").forEach(b => { b.innerHTML = html(b.dataset.dxpTalk); }); }
+  /** Fetch the comments and votes visitors left on a published view from the server, then redraw the dialog. */
   async function load(ref) {
     const cur = P.mine()[ref]; if (!cur) return; talk[ref] = "loading"; fill();
     try { const t = await P.call("GET", `/v1/publish/${cur.id}/talk`, undefined, cur.ws || null); const d = P.docFor(ref); const ids = (d && d.doc.keys) || []; const ks = cur.salt ? await keys(ids, cur.salt) : ids; t.map = {}; ks.forEach((k, i) => { t.map[k] = ids[i]; }); talk[ref] = t; } catch (e) { talk[ref] = { error: e.message }; }

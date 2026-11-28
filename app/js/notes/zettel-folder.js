@@ -21,8 +21,10 @@ const ZKF = (() => {
   /* ---------- the handle, kept between sessions ---------- */
   const idb = mode => new Promise(res => { try { const r = indexedDB.open("trellis-zkfolder", 1); r.onupgradeneeded = () => r.result.createObjectStore("h"); r.onsuccess = () => res(r.result.transaction("h", mode).objectStore("h")); r.onerror = () => res(null); } catch (e) { res(null); } });
   const keep = h => idb("readwrite").then(st => st && new Promise(res => { try { const q = st.put(h, "dir"); q.onsuccess = q.onerror = () => res(); } catch (e) { res(); } }));
+  /** The folder handle kept in IndexedDB from an earlier session, or null. */
   const kept = () => idb("readonly").then(st => st && new Promise(res => { const q = st.get("dir"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }));
   const drop = () => idb("readwrite").then(st => st && st.delete("dir"));
+  /** Whether the folder handle has read-write permission (asking for it when ask is set). @returns {Promise<boolean>} */
   async function allowed(h, ask) { try { const o = { mode: "readwrite" }; if ((await h.queryPermission(o)) === "granted") return true; return ask ? (await h.requestPermission(o)) === "granted" : false; } catch (e) { return false; } }
 
   /* ---------- files ↔ notes ---------- */
@@ -50,6 +52,7 @@ const ZKF = (() => {
     } finally { X.quiet = false; setTimeout(() => { F.busy = false; }, 0); }
     return Object.keys(patch).length > 0;
   }
+  /** Read the folder's Markdown files: new or changed files become or update slip-box notes, removed ones send their note to the Trash (not on the first scan); the first scan after connecting writes out the notes the folder lacks or has older copies of. @param {boolean} [first] */
   async function scan(first) {
     if (!here() || F.scanning) return; F.scanning = true;
     try {
@@ -79,6 +82,7 @@ const ZKF = (() => {
     cs.ops.forEach(op => { if (op.coll !== "pages" || !isNote(op.rec)) return; clearTimeout(F.pend.get(op.id)); F.pend.set(op.id, setTimeout(() => { F.pend.delete(op.id); const p = AFP.get(op.id); if (p) write(p).catch(e => { F.err = String(e.message || e); }); }, F.test.delay ?? 700)); });
   }, Store.PRIO.OBSERVE);
 
+  /** Connect a folder handle: scan it now, then every few seconds while the live folder is on. */
   async function start(h) {
     F.ws = (TrellisStorage.meta.get("zkxFolder", null) || {}).ws || "default"; F.dir = h; F.state = "on"; F.files.clear(); F.byPid.clear(); await scan(true);
     clearInterval(F.timer); F.timer = setInterval(() => scan(false), F.test.every);
@@ -93,8 +97,10 @@ const ZKF = (() => {
     if (!X.test.fsHandle) await keep(h);
     TrellisStorage.meta.set("zkxFolder", { name: h.name, at: Date.now(), ws }); await start(h);
   }
+  /** At start-up: reconnect the kept folder when the permission is still granted, else wait for the user (state "reconnect"). */
   async function boot() { const h = X.test.fsHandle || await kept(); if (!h) { F.state = "reconnect"; return; } F.handle = h; if (await allowed(h, false)) await start(h); else F.state = "reconnect"; }
   async function reconnect() { const h = F.handle || await kept(); if (!h) return pick(); if (await allowed(h, true)) await start(h); }
+  /** Disconnect the live folder: stop scanning, forget the handle and the device setting. */
   async function stop() { clearInterval(F.timer); F.timer = null; F.dir = null; F.state = ""; F.files.clear(); F.byPid.clear(); TrellisStorage.meta.set("zkxFolder", null); await drop(); }
   return (X.folder = { pick, boot, reconnect, stop, scan, status: () => F.state, here, F });
 })();

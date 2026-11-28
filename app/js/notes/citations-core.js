@@ -7,6 +7,7 @@ const W11Bib = (() => {
   /* ---------- LaTeX to text ---------- */
   const ACC = { '"': "̈", "'": "́", "`": "̀", "^": "̂", "~": "̃", "=": "̄", ".": "̇", u: "̆", v: "̌", H: "̋", c: "̧", k: "̨", r: "̊", d: "̣", b: "̱" };
   const SPECIAL = { ss: "ß", o: "ø", O: "Ø", ae: "æ", AE: "Æ", oe: "œ", OE: "Œ", aa: "å", AA: "Å", l: "ł", L: "Ł", i: "ı", j: "ȷ" };
+  /** BibTeX text with LaTeX accents, special letters, braces and simple commands turned into plain Unicode. */
   function delatex(v) {
     let s = String(v == null ? "" : v);
     s = s.replace(/\\([`'^"~=.])\s*\{?\\?([A-Za-z])\}?/g, (m, a, ch) => ch + ACC[a]);
@@ -24,6 +25,7 @@ const W11Bib = (() => {
     for (; j < s.length; j++) { const c = s[j]; if (c === "\\") { j++; continue; } if (c === "{") depth++; else if (c === "}") { depth--; if (!depth) return [s.slice(i + 1, j), j + 1]; } }
     return [s.slice(i + 1), s.length];
   }
+  /** Read one BibTeX field value at i: braced, quoted, a number or a @string macro, joined with #. @returns {[string, number]} the value and the index after it */
   function readValue(s, i, strings) {
     const parts = [];
     for (;;) {
@@ -63,11 +65,13 @@ const W11Bib = (() => {
     }
     return out;
   }
+  /** Split text on a regex only at brace depth 0 ("and" between names, commas in a name). */
   function splitTop(s, re) { // split on a regex at brace depth 0
     const out = []; let depth = 0, cur = "";
     for (let i = 0; i < s.length; i++) { const c = s[i]; if (c === "{") depth++; else if (c === "}") depth--; if (!depth) { const m = re.exec(s.slice(i)); if (m && m.index === 0) { out.push(cur); cur = ""; i += m[0].length - 1; continue; } } cur += c; }
     out.push(cur); return out.map(x => x.trim()).filter(Boolean);
   }
+  /** A BibTeX name as CSL {family, given} ("Last, First", "First Last", particles), or {literal} for a braced name. */
   function nameOf(raw) {
     const r = raw.trim(); if (r[0] === "{" && readBalanced(r, 0)[1] === r.length) return { literal: delatex(r) };
     const parts = splitTop(r, /,/);
@@ -124,6 +128,7 @@ const W11Bib = (() => {
   const initials = g => String(g || "").split(/[\s]+/).filter(Boolean).map(w => w.split("-").map(p => p[0] ? p[0].toUpperCase() + "." : "").join("-")).join(" ");
   /** "A", "A and B" (last2), "A, B, and C" (lastN). */
   const andList = (xs, sep, last2, lastN) => (xs.length <= 1 ? xs.join("") : xs.length === 2 ? xs[0] + last2 + xs[1] : xs.slice(0, -1).join(sep) + (lastN || last2) + xs[xs.length - 1]);
+  /** A short title for author-less citations: title-short, else the first four words of the title. */
   function shortTitle(it) { const t = it["title-short"] || it.title || it.id; const w = String(t).split(/\s+/); return w.length > 4 ? w.slice(0, 4).join(" ") + "…" : String(t); }
   /** In-text author part. APA: A; A & B; A et al. Chicago: A; A and B; A, B, and C; A et al. (4+). narrative: APA uses "and". */
   function authorShort(it, style, narrative) {
@@ -133,6 +138,7 @@ const W11Bib = (() => {
     if (style === "apa") return f.length === 1 ? f[0] : f.length === 2 ? f[0] + (narrative ? " and " : " & ") + f[1] : f[0] + " et al.";
     return f.length === 1 ? f[0] : f.length === 2 ? f[0] + " and " + f[1] : f.length === 3 ? f[0] + ", " + f[1] + ", and " + f[2] : f[0] + " et al.";
   }
+  /** A citation's page locator in the style ("p. 12" / "pp. 3–5" in APA, bare numbers in Chicago). */
   function locatorText(loc, style) {
     if (!loc) return ""; const m = /^(pages|page|pp|p)\.?\s*(.+)$/i.exec(loc.trim());
     if (style === "apa") { if (m) return (/[-–,]/.test(m[2]) ? "pp. " : "p. ") + m[2].replace(/-/g, "–"); if (/^\d[\d\s–,-]*$/.test(loc)) return (/[-–,]/.test(loc) ? "pp. " : "p. ") + loc.replace(/-/g, "–"); return loc; }
@@ -142,6 +148,7 @@ const W11Bib = (() => {
   /* More styles (wave 12, js/notes/citation-styles.js): EXT[id] = {label, numeric, cluster(items, lib, narrative, ctx), entry(it, ctx), bibliography(keys, lib)}
      — CSL styles (built-in IEEE / Harvard, or loaded .csl files). ctx.order: the document's cited keys in order (numeric styles). */
   const EXT = {};
+  /** A citation cluster's in-text form in the style (author-date for Chicago and APA, or an imported CSL style's), narrative or parenthetical, with the keys not found. @returns {{text: string, miss: boolean, missing: string[]}} */
   function cluster(items, lib, style, narrative, ctx) {
     if (EXT[style]) return EXT[style].cluster(items, lib, narrative, ctx);
     style = style === "apa" ? "apa" : "chicago";
@@ -210,6 +217,7 @@ const W11Bib = (() => {
   const KEYCH = /[\w:.#$%&+?<>~/-]/;
   const trimKey = k => k.replace(/[.:,;?#$%&+<>~/-]+$/, "");
   function maskCode(s) { return s.replace(/```[\s\S]*?```|`[^`\n]*`/g, m => " ".repeat(m.length)); }
+  /** One item of a [@key …] cluster: the key, a leading - (suppress the author), a prefix and a locator / suffix. */
   function parseItem(part) {
     let at = -1; for (let i = 0; i < part.length; i++) { if (part[i] === "@" && (i === 0 || /\s/.test(part[i - 1]) || (part[i - 1] === "-" && (i === 1 || /\s/.test(part[i - 2]))))) { at = i; break; } }
     if (at < 0) return null;

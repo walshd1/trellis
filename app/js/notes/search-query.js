@@ -20,6 +20,7 @@ const W11Query = (() => {
   const ALT_Q = new RegExp(`\\((${GROUP_BODY}\\|${GROUP_BODY})\\)${QUANT}`);
   /** Alternatives that are plain literals starting with different characters cannot backtrack into each other. */
   const safeAlt = body => { const alts = body.replace(/^\?:/, "").split("|"); if (alts.some(a => !a || /[\\[\].*+?{}()^$]/.test(a))) return false; const f = alts.map(a => a[0].toLowerCase()); return new Set(f).size === f.length; };
+  /** A user /regex/ compiled only when it looks safe to run: at most 200 characters, no back-references, no nested or alternated quantifiers that can backtrack, at most four open repeats; always case-insensitive. @returns {{re: RegExp}|{error: object}} */
   function safeRegex(src, flags) {
     src = String(src || "");
     if (!src) return { error: err("regex", "empty") };
@@ -45,6 +46,7 @@ const W11Query = (() => {
   const DAY = 864e5;
   const sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  /** The date n days, weeks, months or years before today (start of day). @param {Date} now @param {number} n @param {"d"|"w"|"m"|"y"} u */
   const back = (now, n, u) => { const t = sod(now); return u === "d" ? addDays(t, -n) : u === "w" ? addDays(t, -7 * n) : u === "m" ? new Date(t.getFullYear(), t.getMonth() - n, t.getDate()) : new Date(t.getFullYear() - n, t.getMonth(), t.getDate()); };
   /** The period a single value names: [lo, hi) in epoch ms, or null. */
   function period(v, now) {
@@ -86,6 +88,7 @@ const W11Query = (() => {
     if (/^![1-5]$/.test(w)) return { k: "ext", raw: w };
     return { k: "word", v: lc(w) };
   }
+  /** A field term (tag:, type:, title:, in:, created: / modified: / updated:, id:, or a task-only key) as a query node, or an error. @param {string} key @param {string} val @param {boolean} quoted */
   function field(key, val, quoted) {
     if (key === "tag") return { k: "tag", v: lc(val).replace(/^#/, "").replace(/\/+$/, "") };
     if (key === "type") return { k: "type", v: lc(val) };
@@ -95,6 +98,7 @@ const W11Query = (() => {
     if (key === "id") return { k: "id", v: lc(val) };
     return { k: "word", v: lc(key + ":" + val) };
   }
+  /** Split a query into tokens: words, "phrases", /regexes/, field:value pairs, parentheses, - and OR. */
   function tokenize(q) {
     const s = String(q || ""); const out = []; let i = 0, depth = 0;
     while (i < s.length) {
@@ -123,6 +127,7 @@ const W11Query = (() => {
     }
     return out;
   }
+  /** Parse a query into a tree (AND by default, OR, NOT via -, parentheses) with its scope, highlights and errors. @param {string} q */
   function parse(q) {
     const toks = tokenize(q); let i = 0; const errors = [];
     const has = { paren: toks.some(t => t.t === "(") };
@@ -212,6 +217,7 @@ const W11Query = (() => {
   /** HTML-escaped text (null → ""); also used by js/notes/citations-core.js and csl.js. */
   // dup-ok: Node-required pure module; its twin in lib/doc-render.js is vendored to the server
   const escH = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  /** The [start, end] ranges of text to highlight for the query's highlight terms (words, phrases, regexes), merged and capped. @param {string} s @param {object[]} hl */
   function ranges(s, hl) {
     const low = lc(s); const out = [];
     hl.forEach(h => {

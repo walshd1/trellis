@@ -19,6 +19,7 @@ const PagesX = (() => {
 
   /* ---------- block selection: align, move to another object ---------- */
   let moving = null;
+  /** Apply a block-menu action op to the chosen editor blocks (al-<side>: align paragraphs and headings; the other block ops), then save the editor. */
   function blocks(op, st, nodes, done) {
     if (!st || !nodes.length) return;
     if (op.startsWith("al-")) { const a = op.slice(3); nodes.forEach(el => { if (!/^(P|H[1-6])$/.test(el.tagName)) return; if (a === "left" && el.getAttribute("dir") !== "rtl") delete el.dataset.align; else el.dataset.align = a; }); done(true); AFE.commit(st); done(false); W.test.aligned = a; return; }
@@ -32,6 +33,7 @@ const PagesX = (() => {
     };
     q.addEventListener("input", draw); draw(); q.focus();
   }
+  /** Move the blocks picked with "Move to…" to the end of another page or of a task's notes (kind "task"), removing them here. @returns {boolean} whether they moved */
   function moveTo(kind, id) {
     const m = moving; moving = null; if (!m) return false; const nodes = m.nodes.filter(n => n.isConnected); if (!nodes.length) return false;
     const md = nodes.map(n => AFE.blockMd(n)).join("\n\n").trim(); if (!md) return false;
@@ -59,6 +61,7 @@ const PagesX = (() => {
     const before = lines.slice(0, li).join("\n"); const idx = (before ? before + "\n" : "").split(tok).length - 1; // occurrences of the token above its line
     return switchView(lines.join("\n"), tok, idx, kind);
   }
+  /** Switch a linked-page card or embed to another form (kind) in the host page's Markdown, after committing every editor of the page. @returns {boolean} */
   function switchForm(chip, kind, api) {
     const doc = chip.closest(".afp-doc[data-afp-page]"); const host = doc && doc.dataset.afpPage; const pid = api.pidOf(chip); if (!host || !pid) return false;
     doc.querySelectorAll(".afp-seg [contenteditable=true]").forEach(ed => { const st = AFE.state && AFE.state(ed); if (st) AFE.commit(st); }); // every editor of the page first: a pending save must not overwrite the switch
@@ -71,6 +74,7 @@ const PagesX = (() => {
 
   /* ---------- workspace icon, description, homepage ---------- */
   const wsList = () => (Array.isArray(S.settings.workspaces) ? S.settings.workspaces : []);
+  /** The workspace dialog: its icon, description and homepage (Focus, Inbox, Home, Your work, or one of its pages or projects). */
   function wsMeta(id) {
     const w = wsList().find(x => x && x.id === id) || { id, name: OrgWs.name(id) }; const inW = r => OrgWs.of(r) === id && !r.deletedAt;
     const opts = [["", LX("plx.none", "None")], ["focus", L("nav.focus")], ["inbox", L("nav.inbox")], ["home", LX("plx.home", "Home")], ["your-work", LX("plx.w.work", "Your work")]]
@@ -87,9 +91,12 @@ const PagesX = (() => {
 
   /* ---------- Page mode reading flow ---------- */
   const flow = p => (Array.isArray(p.edgeless) ? p.edgeless : []).filter(n => n && n.type === "note" && !n.doc && !n.ph && typeof n.md === "string" && n.md.trim()).sort((a, b) => (a.po || 1e5) - (b.po || 1e5) || (a.y - b.y) || (a.x - b.x));
+  /** The page-mode reading flow of a doc page: its board's own notes (not hidden, in page order), each an editable slot; "" when the page is a board, trashed or has none. @param {object} p page */
   const flowHTML = p => (p.mode === "edgeless" || p.deletedAt || !flow(p).length ? "" : `<section class="edg-pflow" data-edg-pflow="${esc(p.id)}" aria-label="${esc(LX("edg.pflow", "Notes from the whiteboard"))}">${flow(p).map(n => `<div class="edg-pn-slot" data-edg-pn="${esc(n.id)}"></div>`).join("")}</section>`);
   const eds = new Map(); // "pid|noteId|rw" → {host, api, md}
+  /** Write edited Markdown back into one note of a page's board (a locked page refuses). @param {string} pid @param {string} nid @param {string} md */
   function writeNote(pid, nid, md) { const p = AFP.get(pid); if (!p || p.locked || !Array.isArray(p.edgeless)) return; const i = p.edgeless.findIndex(x => x && x.id === nid); if (i < 0 || p.edgeless[i].md === md) return; const arr = p.edgeless.slice(); arr[i] = Object.assign({}, arr[i], { md }); AFP.update(pid, { edgeless: arr }); }
+  /** Mount an editor in each slot of the reading flow on the open page, reusing the ones already there and dropping the rest. */
   function mountFlow(m) {
     const sec = m && m.kind === "afp-page" ? $1(`#viewBody .edg-pflow[data-edg-pflow="${CSS.escape(m.pageId)}"]`) : null; const used = new Set();
     if (sec) {
