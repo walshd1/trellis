@@ -6,7 +6,7 @@
   const W = window;
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
-  const cat = (id, c) => { if (typeof W.SETTINGS_CATEGORY_OF === "object" && W.SETTINGS_CATEGORY_OF) W.SETTINGS_CATEGORY_OF[id] = c; };
+  const cat = settingsCategory;
 
   /* ======================================================================
      3. TEMPLATE GALLERY: 45 TEMPLATES IN 11 CATEGORIES, SEARCH, PREVIEW

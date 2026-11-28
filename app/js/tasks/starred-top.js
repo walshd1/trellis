@@ -2,7 +2,7 @@
 "use strict";
 (() => {
   const IT = LXP("w7u.");
-  const cat = (id, c) => { if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF[id] = c; };
+  const cat = settingsCategory;
 
   /* ======================================================================
      7. MOVE STARRED (IMPORTANT) TASKS TO THE TOP (Microsoft To Do #77)

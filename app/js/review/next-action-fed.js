@@ -7,7 +7,7 @@
   const refresh = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); else if (typeof renderBody === "function") renderBody(); };
   const say = (k, msg, kind = "") => { W.msg[k] = msg ? { msg, kind } : null; refresh(); };
   const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} w6d-msg" role="status" data-w6d-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };
-  const cat = (id, c) => { if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF[id] = c; };
+  const cat = settingsCategory;
 
   /* ======================================================================
      1. NO NEXT-ACTION PROMPT FOR PROJECTS FED BY AN INTEGRATION

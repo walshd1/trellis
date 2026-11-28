@@ -3,7 +3,7 @@
 (() => {
   const IT = LXP("w6u.");
   const W = W6U;
-  const cat = (id, c) => { if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF[id] = c; };
+  const cat = settingsCategory;
 
   /* ======================================================================
      1. MARKDOWN IN TASK NAMES (Todoist #145)

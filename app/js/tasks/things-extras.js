@@ -9,7 +9,7 @@
   const depthOf = el => +(el.dataset.depth || 0);
   const norm = s => String(s || "").trim().toLowerCase();
   const NO_PIN = /^(upcoming|calendar|forecast|history|logbook|board|boards|habits|focus-stats|settings|trash|review|daily|progress|activity|summary)/;
-  const cat = (id, c) => { if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF[id] = c; };
+  const cat = settingsCategory;
 
   /* ======================================================================
      8. THINGS: MAGIC PLUS, TYPE A DAY INTO WHEN, CMD+E / SHIFT+CMD+M, CONVERT TO PROJECT

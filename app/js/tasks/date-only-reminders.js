@@ -14,7 +14,7 @@
   const fnv = (s, h) => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h >>> 0; };
   const wireDevice = () => { const id = deviceId(); if (!e2eOn()) return id; const k = id + "|" + (TrellisSync.getCodec().salt || ""); return "e" + fnv(k, 2166136261).toString(16).padStart(8, "0") + fnv(k + "#", 3735928559).toString(16).padStart(8, "0"); };
   W.wireDevice = wireDevice; W.e2eOn = e2eOn;
-  const cat = (id, c) => { if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF[id] = c; };
+  const cat = settingsCategory;
   const refresh = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); };
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, TIME_RE = /^\d{2}:\d{2}$/;
 
