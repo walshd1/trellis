@@ -893,6 +893,7 @@ const AppflowyPages = (() => {
     }).filter(x => x && x.trim()).join("\n\n");
   }
   const pageMd = (p, linkFor) => `# ${titleOf(p)}\n\n${exportBody(p.body, linkFor)}\n`;
+  /** Save an exported page file (W.saved keeps text or bytes for the tests; W.test.noDownload skips the download) through core.js saveDownload, toasting saved or not saved. @param {string} filename @param {string|Uint8Array} data @param {string} type */
   function deliver(filename, data, type) {
     W.saved.push({ filename, type, text: typeof data === "string" ? data : null, bytes: typeof data === "string" ? null : data });
     if (W.test.noDownload) return;

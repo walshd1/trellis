@@ -535,6 +535,7 @@ const Zettel = (() => {
     const name = `slip-box-${typeof today === "function" ? today() : "export"}.zip`;
     deliver(name, Zip.write(files), "application/zip"); return files;
   }
+  /** Save a slip-box export (W.saved keeps it for the tests; W.test.noDownload skips the download) as a file through core.js saveDownload, toasting saved or not saved. @param {string} filename @param {string|Uint8Array} data @param {string} type */
   function deliver(filename, data, type) {
     W.saved.push({ filename, type, bytes: data });
     if (W.test.noDownload) return;

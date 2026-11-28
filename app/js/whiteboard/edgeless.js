@@ -65,6 +65,7 @@
     bind(s);
     return s;
   }
+  /** Close the open board: end an edit, save its view and remove its host element (Edgeless.destroy). */
   function destroy() {
     if (!st) return;
     endEdit(true); saveView();
@@ -79,6 +80,7 @@
     st.els = new Map(list.map(e => [e.id, clone(e)])); st.base = new Map(list.map(e => [e.id, J(e)])); st.src = p.edgeless;
     [...st.sel].forEach(id => { if (!st.els.has(id)) st.sel.delete(id); });
   }
+  /** Open page pid's board in its slot (another open board is closed first), or refresh it; focusId selects and centres one element (Edgeless.mount; js/whiteboard/whiteboard.js calls it after each render of an edg-page). @param {string} pid @param {string} [focusId] */
   function mount(pid, focusId) {
     const p = AFP.get(pid); if (!p) return;
     if (st && st.pid !== pid) destroy();
@@ -729,6 +731,7 @@
     const b = bboxOf(list[i].id); const a = toScreen(b.x, b.y), z = toScreen(b.x + b.w, b.y + b.h);
     if (a.x < 0 || a.y < 0 || z.x > vw() || z.y > vh()) setView({ s: st.view.s, tx: vw() / 2 - (b.x + b.w / 2) * st.view.s, ty: vh() / 2 - (b.y + b.h / 2) * st.view.s });
   }
+  /** The board's keys while it has focus and nothing is being typed (tools, undo / redo, select all, duplicate, delete, arrows, zoom, Space to pan; plug-in keys first): Edgeless._.on.keydown, which js/whiteboard/whiteboard.js calls from its start-up window listener. @param {KeyboardEvent} ev */
   function onKey(ev) {
     if (!st || !st.host.isConnected) return;
     const ae = document.activeElement; if (!ae || !st.host.contains(ae) || typing(ev.target) || typing(ae)) return;

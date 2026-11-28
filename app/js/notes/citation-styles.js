@@ -69,6 +69,7 @@
   }
   W.citedDoc = citedDoc;
   const safeName = s => String(s || "note").replace(/[\\/:*?"<>|#^[\]]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "note";
+  /** Save an export with citations (W.files keeps it for the tests; W.test.noDownload skips the download) through core.js saveDownload, toasting saved or not saved. @param {string} filename @param {Uint8Array} bytes @param {string} type */
   function deliver(filename, bytes, type) {
     W.files.push({ filename, type, bytes }); if (W.test.noDownload) return;
     saveDownload(filename, bytes, type).then(ok => toast(ok ? IT("saved", "Saved {name}", { name: filename }) : IT("notSaved", "The file wasn't saved.")));

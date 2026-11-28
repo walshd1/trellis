@@ -34,6 +34,7 @@ const DocsCore = (() => {
     try { return window.W10D && W10D.server ? await W10D.server() : null; } catch (e) { return null; }
   }
   const D = { saved: [], test: {} };
+  /** Save a file the docs features export (D.saved keeps text or bytes for the tests; D.test.noDownload skips the download) through core.js saveDownload, toasting saved or not saved. @param {string} filename @param {string|Uint8Array} data @param {string} type */
   function deliver(filename, data, type) {
     D.saved.push({ filename, type, text: typeof data === "string" ? data : null, bytes: typeof data === "string" ? null : data });
     if (D.test.noDownload) return;

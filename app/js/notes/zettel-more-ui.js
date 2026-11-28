@@ -19,6 +19,7 @@
   const cleanT = s => String(s || "").replace(/[[\]|\n]/g, " ").replace(/\s+/g, " ").trim();
   const btn = (act, icon, label, attrs = "", cls = "icon-btn sm") => `<button type="button" class="${cls}" data-act="${act}" ${attrs} aria-label="${esc(label)}" title="${esc(label)}">${ic(icon)}${cls.includes("icon-btn") ? "" : `<span>${esc(label)}</span>`}</button>`;
   X.files = [];
+  /** Save a slip-box extras export (X.files keeps it for the tests) under a safe file name through core.js saveDownload; toasts "Saved" unless the app's own save dialog said so. @param {string} name @param {string|Uint8Array} data @param {string} type */
   function deliver(name, data, type) {
     X.files.push({ name, type, data }); if (X.test.noDownload) return;
     const file = String(name).replace(/[\\/:*?"<>|#^[\]]+/g, " ").trim().slice(0, 120) || "note", host = !!(CAP.downloads && CAP.downloads.save);
@@ -301,6 +302,7 @@
     const s = getSelection(); const n = s && s.anchorNode; const el = n && (n.nodeType === 1 ? n : n.parentElement); const h = el && el.closest && el.closest(`.afp-doc[data-afp-page="${CSS.escape(pid)}"] :is(h1,h2,h3,h4,h5,h6)`);
     return h ? headIndex(pid, h) : -1;
   }
+  /** Which heading with the same text heading h is on its page (0 for the first), so a heading link survives duplicate titles. @param {string} pid @param {HTMLElement} h @returns {number} */
   function headIndex(pid, h) {
     const doc = h.closest(".afp-doc"); const all = $qa(".afp-seg :is(h1,h2,h3,h4,h5,h6)", doc || document).filter(x => !x.closest(".afe-ui,.w11n-embed")); const t = h.textContent.replace(/​/g, "").trim();
     const nth = all.slice(0, all.indexOf(h)).filter(x => x.textContent.replace(/​/g, "").trim() === t).length; let seen = 0;
