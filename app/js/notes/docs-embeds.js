@@ -64,6 +64,7 @@ const DocsEmbeds = (() => {
   try { W11X.frameOk.push(frameOk); } catch (e) { /* no safety net */ }
   W.frameOk = frameOk; W.providerOf = providerOf; W.HOSTS = srcHosts.concat(GENERIC);
 
+  /** A link card for an embed line that cannot be framed (a GitHub repository / issue gets its own layout; preview data from the link preview cache when allowed). */
   function cardHTML(url, title, p) {
     let host = ""; try { host = new URL(url).hostname.replace(/^www\./, ""); } catch (e) { host = url; }
     if (p && p.gh) {
@@ -73,6 +74,7 @@ const DocsEmbeds = (() => {
     return `<a class="dxe-card" href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-lp="${esc(url)}"><span class="dxe-gh-ic" aria-hidden="true">${esc((host[0] || "?").toUpperCase())}</span><span class="dxe-card-t"><b>${esc(title || host)}</b><span class="muted">${esc(host)}</span><span class="dxe-lp-d muted"></span></span></a>`;
   }
   const EMBED_LINE = /^\s*\[([^\]\n]*)\]\((https:\/\/[^)\s]+)\s+"embed"\)\s*$/;
+  /** An embed line ([title](url) on its own) as a provider's frame placeholder (loaded on click or when visible) or a link card. @param {string} md @param {string} mode */
   function embedRender(md, mode, m) {
     m = m || EMBED_LINE.exec(md) || []; const title = m[1] || "", url = m[2] || ""; const p = providerOf(url);
     if (!p || p.gh) return cardHTML(url, title, p);
@@ -80,6 +82,7 @@ const DocsEmbeds = (() => {
     return `<div class="dxe-embed" data-dxe-src="${esc(p.src)}" data-dxe-name="${esc(p.name)}" data-dxe-url="${esc(url)}"><div class="dxe-box" style="${style}"><div class="dxe-ph"><button type="button" class="btn sm primary dxe-load">${esc(IT("em.load", "Load {name}", { name: p.name }))}</button><span class="muted dxe-why">${esc(IT("em.why", "Loads content from {name}, which then sees your address.", { name: p.name }))}</span><a class="dxe-open" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title || url)}</a></div></div></div>`;
   }
   AFE.registerBlock({ id: "embed", line: EMBED_LINE, render: embedRender });
+  /** Put the provider's iframe into an embed placeholder once (sandboxed, only for a URL that still matches the allow-list). */
   function load(box) {
     if (!box || box.querySelector("iframe")) return;
     const src = box.dataset.dxeSrc; const p = providerOf(box.dataset.dxeUrl); if (!p || p.src !== src) return;
@@ -94,6 +97,7 @@ const DocsEmbeds = (() => {
 
   /* link-preview text for cards (GitHub and generic), through the sync server when there is one */
   const lpCache = new Map();
+  /** Fetch previews for the embed link cards under root while Look up link titles is on. */
   async function fillCards(root) {
     const cards = $all(".dxe-card[data-lp]:not([data-lpd])", root || document); if (!cards.length) return;
     if (lpGet("lookupTitles", null) !== true) return W13C.whenLook(() => fillCards(root), "dxe-cards");
@@ -136,6 +140,7 @@ const DocsEmbeds = (() => {
     if (g.nodes.size > 400) throw new Error("too big");
     return g;
   }
+  /** A parsed DOT graph laid out in layers and drawn as SVG (nodes, edges with arrows and labels). */
   function dotSvg(g) {
     const ns = [...g.nodes.values()]; if (!ns.length) return `<p class="muted">${esc(IT("em.dotEmpty", "Write a graph, for example: a -> b"))}</p>`;
     const out = new Map(ns.map(n => [n.id, []])), inn = new Map(ns.map(n => [n.id, []]));
@@ -184,6 +189,7 @@ const DocsEmbeds = (() => {
     return new XMLSerializer().serializeToString(doc.documentElement);
   }
   W.cleanSvg = cleanSvg;
+  /** Render a diagram through the Kroki server the user set (its SVG sanitised before use). @returns {Promise<boolean>} whether it rendered */
   async function viaKroki(el, type, code) {
     const base = kroki(); if (!base) return false;
     try {
@@ -196,6 +202,7 @@ const DocsEmbeds = (() => {
       el.innerHTML = ""; el.appendChild(img); el.dataset.state = "kroki"; return true;
     } catch (e) { el.dataset.krokiErr = String(e.message || e); return false; }
   }
+  /** Render a ```dot block in the page with the built-in renderer (an error notice for a graph it cannot read). */
   function renderDot(el, code) {
     el.dataset.state = "dot";
     try { el.innerHTML = dotSvg(dotParse(code)); } catch (e) { el.innerHTML = `<span class="muted">${esc(IT("em.dotErr", "This graph can't be drawn."))}</span>`; }
@@ -209,6 +216,7 @@ const DocsEmbeds = (() => {
 
   /* ---------- charts ---------- */
   const PAL = ["#4f7cac", "#e07a5f", "#81b29a", "#f2cc8f", "#9b72aa", "#5fa8d3", "#c46b6b", "#6c757d"];
+  /** A ```chart block's text as {type, title, head, rows} (a type / title line, then label and numbers per row, the first row naming the columns). */
   function chartParse(src) {
     const o = { type: "bar", title: "", head: [], rows: [] };
     const lines = String(src || "").split("\n").map(l => l.trim()).filter(Boolean);
@@ -221,6 +229,7 @@ const DocsEmbeds = (() => {
     o.rows = o.rows.slice(0, 200).map(r => [r[0] || ""].concat(r.slice(1, o.head.length).map(x => { const n = parseFloat(String(x).replace(/[^\d.eE+-]/g, "")); return Number.isFinite(n) ? n : 0; })));
     return o;
   }
+  /** A chart as SVG: bar, line or pie, with axes, a legend and labelled values. */
   function chartSvg(c) {
     if (!c.rows.length) return `<p class="muted">${esc(IT("em.chartEmpty", "Add rows: a label, then numbers (first row: column names)."))}</p>`;
     const series = c.head.slice(1); const W0 = 560, H0 = 300, L = 44, B = 46, T = c.title ? 28 : 12, R = 12;
@@ -252,6 +261,7 @@ const DocsEmbeds = (() => {
   const COLORS = ["#2b2b2b", "#d1495b", "#2e86ab", "#3c9d5d", "#e8a33d", "#8e6cc0"];
   const num = (v, lo, hi) => { const n = +v; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n * 10) / 10)) : lo; };
   const col = c => (COLORS.includes(c) ? c : COLORS[0]);
+  /** A ```drawing block's JSON as a drawing {w, h, items}, sizes and every item checked (unknown fields dropped). */
   function drawParse(md) {
     const body = String(md || "").replace(/^\s*```drawing\s*\n?/, "").replace(/\n?```\s*$/, "");
     const o = SafeJSON.or(body || "{}", {}, { maxBytes: 4194304, maxDepth: 16 }) || {};
@@ -267,6 +277,7 @@ const DocsEmbeds = (() => {
     }).filter(Boolean);
     return { v: 1, w, h, items };
   }
+  /** One drawing item (path, arrow, rect, ellipse or text) as SVG. @param {object} it @param {number} k its index */
   function itemSvg(it, k) {
     if (it.t === "path") return it.d.length ? `<polyline data-k="${k}" points="${it.d.map(p => p.join(",")).join(" ")}" fill="none" stroke="${it.c}" stroke-width="${it.sw}" stroke-linecap="round" stroke-linejoin="round"/>` : "";
     if (it.t === "rect") return `<rect data-k="${k}" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="4" fill="none" stroke="${it.c}" stroke-width="${it.sw}"/>`;
@@ -275,11 +286,13 @@ const DocsEmbeds = (() => {
     if (it.t === "text") return `<text data-k="${k}" x="${it.x}" y="${it.y}" fill="${it.c}" font-size="${it.fs}">${esc(it.s)}</text>`;
     return "";
   }
+  /** A drawing as SVG (with the arrowhead marker). */
   const drawSvg = d => `<svg class="dxe-svg dxe-draw" viewBox="0 0 ${d.w} ${d.h}" role="img" aria-label="${esc(IT("em.drawingL", "Drawing"))}"><defs><marker id="dxe-dah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs><rect width="${d.w}" height="${d.h}" class="dxe-draw-bg"/>${d.items.map(itemSvg).join("")}</svg>`;
   const drawMd = d => "```drawing\n" + JSON.stringify(d) + "\n```";
   AFE.registerBlock({ id: "drawing", fence: "drawing", render: (md, mode) => drawSvg(drawParse(md)) + (mode === "edit" ? `<button type="button" class="btn sm dxe-draw-edit">${esc(IT("em.editDrawing", "Edit drawing"))}</button>` : "") });
   /* the drawing editor (modal canvas) */
   const DS = { d: null, tool: "pen", c: COLORS[0], undo: [], el: null, st: null, cur: null };
+  /** Open the drawing editor for a ```drawing block: tools, colours, undo, and Save writes the block back. */
   function openDrawing(blockEl) {
     const ed = blockEl.closest(".afe-ed"); DS.st = ed ? AFE.state(ed) : null; DS.el = blockEl; DS.d = drawParse(blockEl.dataset.md || ""); DS.undo = []; DS.tool = "pen";
     openModal(`<div class="dxe-de"><h2>${esc(IT("em.editDrawing", "Edit drawing"))}</h2><div class="dxe-tools" role="toolbar">${[["pen", "✎", IT("em.tPen", "Pen")], ["rect", "▭", IT("em.tRect", "Rectangle")], ["ellipse", "◯", IT("em.tEllipse", "Ellipse")], ["arrow", "➝", IT("em.tArrow", "Arrow")], ["text", "T", IT("em.tText", "Text")], ["erase", "⌫", IT("em.tErase", "Eraser")]].map(([t, i, l]) => `<button type="button" class="btn sm dxe-tool ${t === "pen" ? "on" : ""}" data-act="dxe-tool" data-v="${t}" title="${esc(l)}" aria-label="${esc(l)}">${i}</button>`).join("")}<span class="dxe-sep"></span>${COLORS.map((c, i) => `<button type="button" class="dxe-col ${i ? "" : "on"}" data-act="dxe-col" data-v="${c}" style="background:${c}" aria-label="${esc(IT("em.colour", "Colour {n}", { n: i + 1 }))}"></button>`).join("")}<span class="dxe-sep"></span><button type="button" class="btn sm" data-act="dxe-undo">${esc(IT("em.undo", "Undo"))}</button><button type="button" class="btn sm" data-act="dxe-clear">${esc(IT("em.clear", "Clear"))}</button></div><input class="ctl dxe-text" id="dxe-text" placeholder="${esc(IT("em.textPh", "Text to place (then click the drawing)"))}" hidden><div class="dxe-stage">${drawSvg(DS.d)}</div><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("em.cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="dxe-save">${esc(IT("em.save", "Save drawing"))}</button></div></div>`);
@@ -288,7 +301,9 @@ const DocsEmbeds = (() => {
   }
   W.openDrawing = openDrawing;
   function redraw() { const stage = $1("#modalWrap .dxe-stage"); if (stage) { stage.innerHTML = drawSvg(DS.d); bindStage(); } }
+  /** The drawing-space point of a pointer event on the drawing stage (clamped a little past the edges). */
   function pt(svg, e) { const r = svg.getBoundingClientRect(); return [num((e.clientX - r.left) / r.width * DS.d.w, -50, DS.d.w + 50), num((e.clientY - r.top) / r.height * DS.d.h, -50, DS.d.h + 50)]; }
+  /** The drawing stage's pointer handling: draw with the current tool (pen, arrow, box, ellipse, text) or erase. */
   function bindStage() {
     const svg = $1("#modalWrap .dxe-stage svg"); if (!svg) return;
     svg.addEventListener("pointerdown", e => {
@@ -322,6 +337,7 @@ const DocsEmbeds = (() => {
 
   /* ---------- slash items ---------- */
   const insertMd = (st, md) => AFE.insertHTML(st, AFE.mdToHtml(md));
+  /** The Embed dialog: paste a link from one of the providers (inserted as an embed line at editor st). @param {object} st @param {string} [hint] */
   function embedAsk(st, hint) {
     W.askSt = st;
     openModal(`<form class="stack" data-form="dxe-embed"><h2>${esc(IT("em.title", "Embed"))}</h2><p class="sub">${esc(hint || IT("em.sub", "Paste an address from YouTube, Vimeo, Loom, Figma, Google Maps, OpenStreetMap, Spotify, CodePen or GitHub. Other pages become a link card."))}</p><input class="ctl" name="url" id="dxe-url" type="url" placeholder="https://" required aria-label="${esc(IT("em.url", "Address"))}"><input class="ctl" name="title" placeholder="${esc(IT("em.titlePh", "Title (optional)"))}" aria-label="${esc(IT("em.titleL", "Title"))}"><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("em.cancel", "Cancel"))}</button><button class="btn primary">${esc(IT("em.insert", "Insert"))}</button></div></form>`);

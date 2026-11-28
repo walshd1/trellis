@@ -20,8 +20,11 @@ const DocsAI = (() => {
   const A = () => window.AFA || null;
   const safe = md => { let h = ""; try { h = notesMarkdownHTML(String(md || "")); } catch (e) { h = esc(md); } try { return TrellisSafe.aiHTML(h); } catch (e) { return h; } };
   const ready = () => { const a = A(); return !!(a && a.status && a.status().ok); };
+  /** The "AI is not available" notice with the reason AFA.status() gives. */
   const unavailable = () => { const a = A(); const st = a && a.status ? a.status() : { why: "" }; return `<p class="afa-err" role="alert">${esc(IT("ai.off", "AI is not available: {why}", { why: st.why || "" }))}</p>`; };
+  /** Ask the AI (js/ai/ai-writer.js AFA.ask) and return its answer without a surrounding Markdown fence; W.prompts keeps the prompt for the tests. @returns {Promise<string>} */
   async function ask(prompt, o) { W.prompts.push(typeof prompt === "string" ? prompt : JSON.stringify(prompt)); return String(await A().ask(prompt, o || {})).replace(/^\s*```(?:markdown|md)?\n([\s\S]*?)\n```\s*$/, "$1").trim(); }
+  /** A page's text for a prompt: link labels kept, view / property / outline blocks dropped, inline images replaced by [image]. */
   const pageText = p => String(p.body || "").replace(/\[\[page:[^|\]]*\|([^\]]*)\]\]/g, "$1").replace(/\[\[(view|prop|toc)[^\]]*\]\]/g, "").replace(/!\[[^\]]*\]\(data:[^)]*\)/g, "[image]");
 
   /* ---------- result dialog ---------- */
@@ -33,6 +36,7 @@ const DocsAI = (() => {
   ACT["dxa-copy"] = () => DX.copy(W.lastResult || "", IT("ai.copied", "Copied"));
   ACT["dxa-ins"] = () => { const f = W.onInsert; closeModal(); if (f) f(W.lastResult || ""); };
   const busy = title => openModal(`<h2>${esc(title)}</h2><p class="muted" role="status">${esc(IT("ai.thinking", "Thinking…"))}</p>`);
+  /** Insert Markdown as blocks after block blk of editor st and save. */
   function insertAfter(st, blk, md) { const t = document.createElement("template"); t.innerHTML = AFE.mdToHtml(md); blk.after(...t.content.childNodes); AFE.commit(st); }
 
   /* ---------- images and code (block menu) ---------- */
@@ -43,6 +47,7 @@ const DocsAI = (() => {
     if (m[2].length > 6e6) { try { src = await DX.shrinkImage(await (await fetch(src)).blob(), 1280); } catch (e) { return null; } return imageParts({ getAttribute: () => src }); }
     return { mime: m[1], b64: m[2], url: src };
   }
+  /** Describe image (AI): an italic caption (and a short description) inserted after the image block; says so when AI is off or cannot look at pictures. */
   async function describeImage(st, blk) {
     const img = blk.querySelector("img"); if (!img) return;
     if (!ready()) { openModal(`<h2>${esc(IT("ai.describe", "Describe image (AI)"))}</h2>${unavailable()}<div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); return; }
@@ -56,6 +61,7 @@ const DocsAI = (() => {
       resultModal(IT("ai.describe", "Describe image (AI)"), out, { insert: md => insertAfter(st, blk, "*" + md.split("\n")[0].replace(/^[*_\s]+|[*_\s]+$/g, "") + "*" + (md.includes("\n") ? "\n\n" + md.split("\n").slice(1).join("\n").trim() : "")), insertLabel: IT("ai.insCaption", "Insert under the image") });
     } catch (e) { resultModal(IT("ai.describe", "Describe image (AI)"), IT("ai.err", "Couldn't get an AI answer: {msg}", { msg: e.message || e })); }
   }
+  /** Explain the code of a code block, or find its errors (kind "check"), with AI, inserting the answer after it. @param {string} kind */
   async function codeAction(st, blk, kind) {
     const pre = blk.querySelector("pre"); const code = pre ? pre.textContent : ""; const lang = blk.dataset.lang || "";
     const title = kind === "check" ? IT("ai.check", "Find errors (AI)") : IT("ai.explain", "Explain code (AI)");
@@ -73,6 +79,7 @@ const DocsAI = (() => {
 
   /* ---------- mind map and slides ---------- */
   const srcText = pid => { const s = getSelection(); const t = s && !s.isCollapsed ? String(s.toString()).trim() : ""; const p = DX.page(pid); return t || (p ? (DX.titleOf(p) + "\n\n" + pageText(p)).slice(0, 12000) : ""); };
+  /** The mind-map answer as a ```mermaid mindmap block (taken from a fence or the bare answer, else built from its bullets). */
   function toMindmap(out, title) {
     const fence = /```(?:mermaid)?\s*\n?(mindmap[\s\S]*?)```/.exec(out); let mm = fence ? fence[1] : /^\s*mindmap\b/.test(out) ? out : "";
     if (!mm) { // an outline: "- item" lines → a mindmap
@@ -81,6 +88,7 @@ const DocsAI = (() => {
     }
     return mm.trim().split("\n").map(l => l.replace(/[<>]/g, "")).join("\n");
   }
+  /** Mind map (AI) of a page: as a mermaid block in the page, or (kind "board") as a new whiteboard under it. @returns {Promise<object|null>} */
   async function mindmap(pid, kind, st) {
     const p = DX.page(pid); if (!p || p.locked) return null;
     if (!ready()) { openModal(`<h2>${esc(IT("ai.mind", "Mind map (AI)"))}</h2>${unavailable()}<div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); return null; }
@@ -116,6 +124,7 @@ const DocsAI = (() => {
     return parts.length;
   }
   W.slidesToBoard = slidesToBoard;
+  /** Slides (AI) from a page: as a new page of slides, or on a new whiteboard of frames (where "board"). @returns {Promise<object|null>} */
   async function slides(pid, where) {
     const p = DX.page(pid); if (!p) return null;
     if (!ready()) { openModal(`<h2>${esc(IT("ai.slides", "Slides (AI)"))}</h2>${unavailable()}<div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); return null; }
@@ -152,6 +161,7 @@ const DocsAI = (() => {
   /* ---------- chat beside the page ---------- */
   const CH = {}; // pid → {msgs: [{role, content}], ctx: [{kind: "page"|"tag"|"coll", id, label}], busy}
   const chatOf = pid => (CH[pid] = CH[pid] || { msgs: [], ctx: [{ kind: "page", id: pid, label: IT("ai.thisPage", "This page") }], busy: false });
+  /** The context of the chat about a page: the page and the chips the user added (pages, tasks, tags, collections), within a 24,000-character budget. */
   function context(pid) {
     const c = chatOf(pid); let out = [], left = 24000;
     const add = (h, t, mx) => { const s = `### ${h}\n${t}`.slice(0, Math.min(mx || 8000, left)); if (s.length > 20) { out.push(s); left -= s.length; } };
@@ -163,6 +173,7 @@ const DocsAI = (() => {
     });
     return out.join("\n\n");
   }
+  /** Send a question in the page's AI chat with its context, keep both messages and redraw. @returns {Promise<string|null>} */
   async function send(pid, q) {
     const c = chatOf(pid); q = String(q || "").trim(); if (!q || c.busy) return null;
     c.msgs.push({ role: "user", content: q }); c.busy = true; draw();
@@ -174,6 +185,7 @@ const DocsAI = (() => {
     } catch (e) { c.msgs.push({ role: "assistant", content: IT("ai.err", "Couldn't get an AI answer: {msg}", { msg: e.message || e }), err: true }); }
     c.busy = false; draw(); return c.msgs[c.msgs.length - 1];
   }
+  /** The AI chat panel of a page: context chips with add / remove, the messages (answers rendered through TrellisSafe.aiHTML) and the question box. */
   function panelHTML(pid) {
     const c = chatOf(pid);
     const chips = c.ctx.map((x, i) => `<span class="chip dxa-chip">${esc(x.kind === "tag" ? "#" + x.label : x.label)}${i ? `<button type="button" class="dxa-x" data-act="dxa-ctx-del" data-v="${i}" aria-label="${esc(IT("ai.remove", "Remove"))}">×</button>` : ""}</span>`).join("");
@@ -186,13 +198,16 @@ const DocsAI = (() => {
       + `<div class="dxa-msgs">${c.msgs.map((m, i) => `<div class="dxa-m ${m.role}">${m.role === "user" ? esc(m.content) : `<div class="md-notes">${safe(m.content)}</div>${m.err ? "" : `<div class="dxa-acts"><button type="button" class="btn sm" data-act="dxa-m-ins" data-v="${i}">${esc(IT("ai.toPage", "Insert into page"))}</button><button type="button" class="btn sm" data-act="dxa-m-copy" data-v="${i}">${esc(IT("ai.copy", "Copy"))}</button></div>`}`}</div>`).join("")}${c.busy ? `<p class="muted" role="status">${esc(IT("ai.thinking", "Thinking…"))}</p>` : ""}</div>`
       + `<form class="dxa-form" data-form="dxa-ask"><textarea class="ctl" name="q" rows="2" placeholder="${esc(IT("ai.askPh", "Ask about this page… (Ctrl+Enter)"))}" aria-label="${esc(IT("ai.ask", "Question"))}"></textarea><button class="btn sm primary" ${c.busy ? "disabled" : ""}>${esc(IT("ai.send", "Ask"))}</button></form>`;
   }
+  /** The chat panel element (#dxa-panel), created once. */
   function el() { let e = $1("#dxa-panel"); if (!e) { e = document.createElement("aside"); e.id = "dxa-panel"; e.className = "dxa-panel"; e.setAttribute("aria-label", IT("ai.chat", "Ask AI about this page")); document.body.appendChild(e); } return e; }
+  /** Show and redraw the chat panel for the open page, or hide it. */
   function draw() {
     const pid = DX.pageIdNow(); const e = $1("#dxa-panel");
     if (!pid || S.ui.dxaOpen !== pid) { if (e) e.hidden = true; document.body.classList.remove("dxa-on"); return; }
     const box = el(); box.hidden = false; box.innerHTML = panelHTML(pid); document.body.classList.add("dxa-on");
     const m = $1(".dxa-msgs", box); if (m) m.scrollTop = m.scrollHeight;
   }
+  /** Open the AI chat for a page (closing the comments panel) and focus its question box. */
   function open(pid) { S.ui.dxaOpen = pid; S.ui.dxcOpen = false; try { DXC.refresh(); } catch (e) { /* no comments panel */ } draw(); setTimeout(() => { const t = $1("#dxa-panel textarea"); if (t) t.focus(); }, 30); }
   W.chat = { open, send, context, state: pid => chatOf(pid) };
   AFTER.push(m => {
