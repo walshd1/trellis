@@ -20,14 +20,17 @@
   const U = () => (S.ui.fl = S.ui.fl || { skipped: {}, confirm: null, ai: {}, finished: {}, peopleEdit: null, ctxEdit: null, tagEdit: null });
   const uniq = a => [...new Set(a.filter(Boolean))];
   const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : (many || one + "s")}`);
+  /** A flows button: data-act="fl" with data-do=doName; o: {submit, cls, id, v, disabled, attrs, icon}. The label goes through I7h (translated, escaped). */
   const b = (doName, label, o = {}) => `<button type="${o.submit ? "submit" : "button"}" class="btn ${o.cls || ""}" data-act="fl" data-do="${doName}"${o.id ? ` data-id="${esc(o.id)}"` : ""}${o.v != null ? ` data-v="${esc(o.v)}"` : ""}${o.disabled ? " disabled" : ""}${o.attrs || ""}>${o.icon ? ic(o.icon) : ""}${I7h(label)}</button>`;
   const liveTasks = () => all();
   const nowMs = () => Date.now();
   const fv = (form, n) => form.querySelector(`[name="${n}"]`);
+  /** Toast why AI suggestions failed (not allowed on this page, rate limited, or anything else). */
   function aiErr(e) {
     const c = e && e.code;
     toast(c === "not_granted" ? "AI suggestions are turned off for this page. You can allow them from the page's permissions." : c === "rate_limited" ? "Too many AI requests right now. Try again in a minute." : "Couldn't get suggestions this time. Try again.");
   }
+  /** Search for q: setSearch where it is loaded, else S.search, the search box and a render. */
   function openSearch(q) {
     if (typeof setSearch === "function") { setSearch(q); return; }
     S.search = q; const i = $("#search"); if (i) i.value = q; scheduleRender();
@@ -143,6 +146,7 @@
   /* ---------- 1. CLARIFY / PROCESS INBOX ---------- */
   let CL = null;
   const steps = () => Object.assign({ twoMin: true, projectEarly: true, contexts: true, schedule: true, reference: true }, S.settings.clarifySteps || {});
+  /** Start Clarify (process inbox): the queue is Engine.clarifyQueue's inbox and incubated items; o.onDone runs at inbox zero. Opens the dialog at the first item, or at the inbox zero screen. */
   function startClarify(o = {}) {
     const q = Engine.clarifyQueue(liveTasks(), ctx()).map(t => t.id);
     CL = { queue: q, i: 0, step: null, hist: [], title: "", draft: null, done: 0, onDone: o.onDone || null, ai: null, proj: null, extra: [], quick: S.settings.clarifyMode === "quick" };
@@ -151,6 +155,7 @@
   }
   ACT.process = () => startClarify();
   function curTask() { return CL && S.tasks[CL.queue[CL.i]]; }
+  /** Load the current queue item into the Clarify state: its title, a draft of its fields, and the first step (Quick mode's single screen, or Is it actionable?). */
   function loadItem() {
     const t = curTask();
     CL.title = t.title; CL.hist = []; CL.ai = null; CL.extra = []; CL.proj = null;
@@ -158,6 +163,7 @@
     CL.draft = { contexts: [...(t.contexts || [])], tags: [...(t.tags || [])], projectId: t.projectId || "", sectionId: t.sectionId || "", areaId: t.areaId || "", energy: t.energy || null, estimate: t.estimate || "",
       due: t.due ? dateOf(t.due) : "", dueTime: t.due && hasTime(t.due) ? t.due.slice(11, 16) : "", start: "", startTime: "", reviewAt: "", assignee: t.assignee || "", note: "", qstatus: "next", newCtx: "", newTag: "" };
   }
+  /** Read what is typed in the Clarify dialog (title, draft fields, extra lines, new project name and area) back into the state before it redraws. */
   function harvest() {
     if (!CL) return;
     const ti = $("#flClTitle"); if (ti) CL.title = ti.value;
@@ -166,6 +172,7 @@
     const pn = $("#flProjName"), pa = $("#flProjNext"); if (pn) CL.proj = { name: pn.value, next: pa ? pa.value : "" };
   }
   function goStep(s) { CL.hist.push(CL.step); CL.step = s; renderCl(); }
+  /** Up to three other tasks whose titles share words with title (at least half of the shorter title's words, or two words), best match first: Clarify's possible duplicates. */
   function similarTasks(title, selfId) {
     const w = new Set(words(title)); if (!w.size) return [];
     return Object.values(S.tasks).filter(t => t.id !== selfId && !t.deletedAt && t.title).map(t => {
@@ -173,12 +180,16 @@
       return { t, shared, score: o.size ? shared / Math.min(w.size, o.size) : 0 };
     }).filter(x => x.shared >= 1 && (x.score >= 0.5 || x.shared >= 2)).sort((a, c) => c.score - a.score || c.shared - a.shared || (c.t.updatedAt || 0) - (a.t.updatedAt || 0)).slice(0, 3).map(x => x.t);
   }
+  /** Project options for a select: none, then the active projects (and sel, whatever its status) by name. */
   const projOptions = (sel, label = "No project") => `<option value="">${label}</option>` + activeProjects().filter(p => p.status === "active" || p.id === sel).sort((a, c) => a.name.localeCompare(c.name)).map(p => `<option value="${esc(p.id)}" ${p.id === sel ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+  /** Area options for a select: none, then the visible areas. */
   const areaOptions = sel => `<option value="">No area</option>` + visibleAreas().map(a => `<option value="${esc(a.id)}" ${a.id === sel ? "selected" : ""}>${esc(a.name)}</option>`).join("");
+  /** A Section select for project pid's sections in the Clarify draft, or "" when it has none. */
   function sectionSelect(pid, sel) {
     const p = S.projects[pid]; if (!p || !(p.sections || []).length) return "";
     return `<label>Section<select class="ctl" data-fd="sectionId"><option value="">No section</option>${p.sections.map(s => `<option value="${esc(s.id)}" ${s.id === sel ? "selected" : ""}>${esc(s.title || s.name || "Section")}</option>`).join("")}</select></label>`;
   }
+  /** The Clarify draft's context and tag chips (known contexts, the 14 most used tags, the draft's own) to toggle, with boxes to add new ones. */
   function ctxChips() {
     const d = CL.draft;
     const known = uniq([...(S.settings.contexts || []), ...allContexts(), ...d.contexts]);
@@ -186,11 +197,16 @@
     return `<div class="fl-field">Contexts<div class="fl-chips">${known.map(c => `<button type="button" class="chip btnchip ${d.contexts.includes(c) ? "on" : ""}" data-act="fl" data-do="cl-ctx" data-v="${esc(c)}">@${esc(c)}</button>`).join("")}<input class="ctl" data-fd="newCtx" placeholder="${esc(I7s("+ context"))}" aria-label="New context" style="width:110px;flex:none;padding:2px 8px;border-radius:999px" value="${esc(d.newCtx || "")}"></div></div>
       <div class="fl-field" style="margin-top:8px">Tags<div class="fl-chips">${tags.map(c => `<button type="button" class="chip btnchip ${d.tags.includes(c) ? "on" : ""}" data-act="fl" data-do="cl-tag" data-v="${esc(c)}">#${esc(c)}</button>`).join("")}<input class="ctl" data-fd="newTag" placeholder="${esc(I7s("+ tag"))}" aria-label="New tag" style="width:100px;flex:none;padding:2px 8px;border-radius:999px" value="${esc(d.newTag || "")}"></div></div>`;
   }
+  /** The Clarify draft's energy choice (low / medium / high) as a segmented control. */
   const energySeg = () => `<div class="fl-field">${esc(I7s("Energy"))}<span class="seg">${["low", "medium", "high"].map(e => `<button type="button" class="${CL.draft.energy === e ? "on" : ""}" data-act="fl" data-do="cl-energy" data-v="${e}">${esc(e === "low" ? I7("enLow", "Low") : e === "high" ? I7("enHigh", "High") : I7("enMed", "Medium"))}</button>`).join("")}</span></div>`;
+  /** The Clarify draft's time estimate select. */
   const estSelect = () => `<label>${esc(I7s("Time estimate"))}<select class="ctl" data-fd="estimate"><option value="">None</option>${ESTIMATES.map(m => `<option value="${m}" ${String(CL.draft.estimate) === String(m) ? "selected" : ""}>${fmtEst(m)}</option>`).join("")}</select></label>`;
+  /** A date field of the Clarify draft (key k), with a time field when timeK is given. */
   const dateField = (k, label, timeK) => `<label>${I7h(label)}<span class="hstack"><input type="date" class="ctl" data-fd="${k}" value="${esc(CL.draft[k] || "")}">${timeK ? `<input type="time" class="ctl" data-fd="${timeK}" value="${esc(CL.draft[timeK] || "")}" aria-label="${esc(I7("fieldTime", "{label} time", { label: I7s(label) }))}" style="flex:0 1 110px;min-width:96px">` : ""}</span></label>`;
+  /** A big Clarify choice button (title, optional sub-line) with data-do and an optional data-v. */
   const choice = (doName, title, sub, v) => `<button type="button" class="choice" data-act="fl" data-do="${doName}"${v ? ` data-v="${esc(v)}"` : ""}><b>${I7h(title)}</b>${sub ? `<span>${I7h(sub)}</span>` : ""}</button>`;
 
+  /** The body of the current Clarify step (Is it actionable?, What is it?, incubate, reference, start later, more than one step …), following Settings → Clarify steps. */
   function stepHTML(t) {
     const st = steps(); const d = CL.draft;
     switch (CL.step) {
@@ -250,6 +266,7 @@
     }
     return "";
   }
+  /** Clarify's Quick mode: one screen with the destination (status), the fields that help for it (follow-up or review date …), Trash and Save & next. */
   function quickHTML() {
     const st = steps(); const d = CL.draft; const s = d.qstatus;
     const opts = [["next", "Next action"], ["waiting", "Waiting for"], ["someday", "Someday"], ...(st.reference ? [["reference", "Reference"]] : []), ...(st.twoMin ? [["done", I7s("Done (2 min)")]] : [])];
@@ -264,6 +281,7 @@
       ${s === "next" ? `<div style="margin-top:10px">${energySeg()}</div>` : ""}
       <div class="fl-foot">${b("cl-trash", "Trash", { cls: "danger", icon: "trash" })}<span class="sp"></span>${b("cl-quick", "Save &amp; next", { cls: "primary", icon: "check" })}</div>`;
   }
+  /** The whole Clarify dialog: the inbox zero screen (with Run a mind sweep), or the item (editable title, links, similar tasks, AI suggestion) with its step and Back / Skip for now. */
   function clHTML() {
     if (CL.step === "zero") {
       return `<div class="fl-zero">${ic("inbox", "i")}<h2>${esc(I7("inboxZero", "Inbox zero"))}</h2><p class="sub">${CL.done ? esc(I7("youClarified", "You clarified {items}.", { items: plural(CL.done, "item") })) + " " : ""}${esc(I7s("Everything is out of your head and in the right place."))}</p>
@@ -282,6 +300,7 @@
       <div class="fl-step">${stepHTML(t)}</div>
       <div class="fl-foot">${CL.hist.length ? b("cl-back", "Back", { cls: "sm" }) : ""}<span class="sp"></span>${b("cl-skip", "Skip for now", { cls: "sm" })}</div>`;
   }
+  /** Draw the Clarify dialog (keeping the scroll unless the title gets the focus, with the caret at its end). */
   function renderCl(focusTitle) {
     mShow("clarify", clHTML(), { keepScroll: !focusTitle });
     if (focusTitle) { const ti = $("#flClTitle"); if (ti) { ti.focus(); const n = ti.value.length; try { ti.setSelectionRange(n, n); } catch (e) {} } }
@@ -324,12 +343,14 @@
     return patch;
   }
   const withTime = (dt, tm) => dt ? (tm ? `${dt}T${tm}` : dt) : null;
+  /** Apply a patch to the current Clarify item, run after(t), count it and go to the next item. */
   function applyAndNext(patch, after) {
     const t = curTask(); if (!t) return;
     updateTask(t.id, patch);
     if (after) after(t);
     CL.done++; nextItem();
   }
+  /** Move Clarify to the next queue item that is still in the inbox (or incubated); past the end, the inbox zero screen and onDone. */
   function nextItem() {
     CL.i++;
     while (CL.i < CL.queue.length) {
@@ -473,6 +494,7 @@
     const i = $("#flNap"); if (i) i.focus();
   }
   window.nextActionPrompt = nextActionPrompt;
+  /** Create the next action typed in the next-action prompt (first line, quick-add syntax, in its project and section). → the task, or null with a toast when nothing is typed. */
   function napCreate(silent) {
     const f = $("#modalWrap form[data-do='nap-add']"); if (!f) return null;
     const text = f.querySelector("input").value.trim();
@@ -498,6 +520,7 @@
   const activeOnly = () => activeProjects().filter(p => p.status === "active");
   const somedayAll = () => liveTasks().filter(t => t.status === "someday");
   const somedayReady = () => somedayAll().filter(t => !Engine.notDueYet(t, c0()));
+  /** The weekly review's calendar step: open tasks with a due or start date in the past 14 days and in the next 14 days, by first date. */
   function calLists() {
     const T = T0(), past = addDays(T, -14), fut = addDays(T, 14);
     const ts = liveTasks().filter(t => t.status !== "reference");
@@ -508,11 +531,14 @@
       next: ts.filter(t => isOpen(t) && keyIn(t, T, fut)).sort((a, c) => firstDate(a).localeCompare(firstDate(c))),
     };
   }
+  /** Midnight of the first day of this week (Settings → week start, Monday by default). */
   function weekStartDate() { const ws = S.settings.weekStart ?? 1; const d = new Date(); d.setHours(0, 0, 0, 0); for (let i = 0; i < 7 && d.getDay() !== ws; i++) d.setDate(d.getDate() - 1); return d; }
+  /** The daily review's lists: open tasks due today or overdue, and tasks starting today. */
   function dailyToday() {
     const T = T0(); const ts = liveTasks().filter(t => isOpen(t) && !["someday", "reference"].includes(t.status));
     return { due: ts.filter(t => t.due && dateOf(t.due) <= T).sort((a, c) => a.due.localeCompare(c.due)), starting: ts.filter(t => t.start && dateOf(t.start) === T && !(t.due && dateOf(t.due) <= T)).sort((a, c) => a.start.localeCompare(c.start)) };
   }
+  /** Today's Focus and up to 40 candidates for it (today, later today, next), from Engine.focusSections. */
   const focusCandidates = () => { const f = Engine.focusSections(liveTasks(), S.projects, c0()); return { focus: f.focus, cand: [...f.today, ...f.laterToday, ...f.next].slice(0, 40) }; };
 
   const WEEKLY = [
@@ -535,6 +561,7 @@
   const CTX_STEP = { id: "contexts", label: "Contexts", title: "Review your contexts", desc: "Are these still the right next actions in each context?", empty: () => !liveTasks().some(t => t.status === "next" && (t.contexts || []).length), skip: "No next actions with a context — skipped", body: () => w13eh("ctxStep") };
   const STEPS = { get weekly() { return S.settings.reviewContexts ? WEEKLY.slice(0, 4).concat(CTX_STEP, WEEKLY.slice(4)) : WEEKLY; }, daily: DAILY };
   const rvCtxSw = () => swc("reviewContexts", esc(L("w13e.rvCtx")), esc(L("w13e.rvCtxSub")));
+  /** The saved state of a review (settings.reviewState[kind]): its step, date and start time; a new review (or a daily review from another day) starts at its first non-empty step. */
   function rvState(kind) {
     S.settings.reviewState = S.settings.reviewState || {};
     let st = S.settings.reviewState[kind];
@@ -550,12 +577,14 @@
   }
   /** Review step texts in the UI language: i7.rv.<kind>.<step>.<label|title|desc|skip>. */
   const rvT = (kind, s, f) => (s && s[f] ? I7("rv." + kind + "." + s.id + "." + f, s[f]) : "");
+  /** The review step to land on from step index from in direction dir, skipping empty steps (the skipped ones with a skip text are listed). → {i, skipped} */
   function landFrom(kind, from, dir) {
     const list = STEPS[kind]; const skipped = []; let i = from + dir;
     while (i >= 0 && i < list.length - 1 && list[i].empty()) { if (dir > 0 && list[i].skip) skipped.push(rvT(kind, list[i], "skip")); i += dir; }
     if (i < 0) i = 0;
     return { i, skipped };
   }
+  /** Go to the next (dir 1) or previous (dir -1) review step, saving the state and noting the steps skipped on the way. */
   function rvNav(kind, dir) {
     const list = STEPS[kind]; const st = rvState(kind);
     const cur = list.findIndex(s => s.id === st.step);
@@ -566,6 +595,7 @@
     saveSettings();
     const sc = $("#scroll"); if (sc) sc.scrollTop = 0;
   }
+  /** A review's wizard: the step list with progress, the current step's title, text and body, and Back / Next / Finish (or the finished screen). */
   function wizardHTML(kind) {
     const u = U();
     if (u.finished[kind]) return finishedHTML(kind);
@@ -581,6 +611,7 @@
       <div class="fl-nav">${cur > 0 ? `<button type="button" class="btn" data-act="fl" data-do="rv-nav" data-v="-1" data-k="${kind}">${esc(I7("back", "Back"))}</button>` : "<span></span>"}
       ${step.last ? `<button type="button" class="btn primary" data-act="fl" data-do="rv-finish" data-k="${kind}">${ic("check")}${esc(I7("finishReview", "Finish review"))}</button>` : `<button type="button" class="btn primary" data-act="fl" data-do="rv-nav" data-v="1" data-k="${kind}">${esc(I7("next", "Next"))}${ic("arrowr")}</button>`}</div></div>`;
   }
+  /** The screen after a weekly or daily review is complete. */
   function finishedHTML(kind) {
     const w = kind === "weekly";
     return `<div class="fl-zero">${ic(w ? "review" : "sun", "i")}<h2>${esc(w ? I7("weeklyDone", "Weekly review complete") : I7("dailyDone", "Daily review complete"))}</h2><p class="sub">${esc(w ? I7("weeklyDoneSub", "Your lists match reality again. Your next review is due in a week.") : I7("dailyDoneSub", "Your lists are current for today."))}</p>
@@ -638,6 +669,7 @@
   }
   DO["rv-process"] = () => startClarify({ onDone: () => scheduleRender() });
   DO["sweep-open"] = () => openSweep();
+  /** The weekly review's stale step: tasks untouched for staleDays (Engine.staleItems) with Keep / Someday / Archive / Break down, quiet projects, and AI suggestions where available. */
   function rvStale() {
     const s = stale(); const ai = U().ai || {};
     if (!s.tasks.length && !s.projects.length) return `<p class="muted">${esc(I7s("Nothing left here. Everything stale has been handled."))}</p>`;
@@ -676,11 +708,13 @@
     else { const t = S.tasks[id]; if (t) saveTask(t); }
     scheduleRender();
   };
+  /** The weekly review's calendar step: the past and the next 14 days side by side. */
   function rvCalendar() {
     const c = calLists();
     return `<div class="fl-cols"><div>${groupHTML("Past 14 days", c.past, { always: true, emptyText: "Nothing in the past two weeks.", rowOpts: { showStatus: true } })}</div><div>${groupHTML("Next 14 days", c.next, { always: true, emptyText: "Nothing coming up in the next two weeks." })}</div></div>
       <p class="muted" style="font-size:12px">${esc(I7s("Spot a follow-up or something to prepare? Capture it from the Inbox; it waits there for your next clarify pass."))}</p>`;
   }
+  /** The Waiting for step: follow-ups due (done → review in a week, got it → next) and the ones not due yet. */
   function waitingStep(pfx) {
     const due = waitingDue(), notYet = waitingAll().filter(t => !Engine.followUpDue(t, c0()));
     let h = due.length ? listHTML(due.sort(byDefault), t => ({ actions: `<div class="fl-acts">${b("wf-done", "Follow up done → review in 1 week", { id: t.id })}${b("wf-next", "Got it → Next", { id: t.id })}</div>` })) : `<p class="muted">${esc(I7s("No follow-ups due right now."))}</p>`;
@@ -689,6 +723,7 @@
   }
   DO["wf-done"] = (el) => { updateTask(el.dataset.id, { reviewAt: addDays(T0(), 7) }); toast("Next follow-up in a week"); };
   DO["wf-next"] = (el) => { updateTask(el.dataset.id, { status: "next" }); };
+  /** The weekly review's projects step: active projects, those without a next action first, each with a box to add one (Save & edit) and Complete project. */
   function rvProjects() {
     const ps = activeOnly().sort((a, c) => (Engine.projectHasNextAction(a, liveTasks()) - Engine.projectHasNextAction(c, liveTasks())) || a.name.localeCompare(c.name));
     if (!ps.length) return `<p class="muted">${esc(I7s("No active projects."))}</p>`;
@@ -707,6 +742,7 @@
         <div class="fl-inline">${conf ? `<span class="fl-flag">${esc(I7("alsoCompletes", "Completing also completes {tasks}.", { tasks: plural(open.length, "open task") }))}</span>${b("rv-pcomplete", "Confirm complete", { cls: "sm primary", id: p.id })}${b("rv-pcancel", "Cancel", { cls: "sm" })}` : b("rv-pcomplete", "Complete project", { cls: "sm", id: p.id, icon: "done" })}</div></div>`;
     }).join("");
   }
+  /** Add the next action typed in a project's review box (quick-add syntax, status next); edit opens it afterwards. */
   function rvAddTo(pid, edit) {
     const f = $(`form[data-do='rv-padd'][data-id='${pid}']`); if (!f) return;
     const inp = f.querySelector("input"); const text = inp.value.trim();
@@ -724,6 +760,7 @@
     if (open && u.confirm !== "cp-" + pid) { u.confirm = "cp-" + pid; scheduleRender(); return; }
     u.confirm = null; completeProject(pid);
   };
+  /** The Someday step: items ready for a look (promote, archive, delete) and those incubated until later. */
   function rvSomeday() {
     const ready = somedayReady(), notYet = somedayAll().filter(t => Engine.notDueYet(t, c0()));
     let h = ready.length ? listHTML(ready.sort((a, c) => (a.createdAt || 0) - (c.createdAt || 0)), t => ({ actions: `<div class="fl-acts">${b("sd-promote", "Promote", { id: t.id })}${b("rv-archive", "Archive", { id: t.id })}${b("sd-delete", "Delete", { id: t.id, cls: "danger" })}</div>` })) : `<p class="muted">${esc(I7s("Nothing left to review here."))}</p>`;
@@ -732,6 +769,7 @@
   }
   DO["sd-promote"] = (el) => { updateTask(el.dataset.id, { status: "next", incubated: false, reviewAt: null }); toast("Moved to Next Actions"); };
   DO["sd-delete"] = (el) => { trashTask(el.dataset.id); };
+  /** The weekly review's last step: what was completed this week (and the time tracked on it), the projects that moved, where the system stands, and an optional reflection note. */
   function rvComplete() {
     const since = weekStartDate().getTime();
     const done = Object.values(S.tasks).filter(t => !t.deletedAt && (t.status === "done" || t.status === "archived") && !t.cancelled && !t.skipped && t.completedAt && t.completedAt >= since);
@@ -764,11 +802,13 @@
     const d = dailyToday();
     return groupHTML("Due and overdue", d.due, { always: true, emptyText: "Nothing due today." }) + groupHTML("Starting today", d.starting, { emptyText: "" });
   }
+  /** The daily review's inbox step: how many items wait, with Process inbox, or that the inbox is clear. */
   function dvInbox() {
     const n = liveTasks().filter(t => t.status === "inbox").length;
     if (!n) return `<p class="muted">${esc(I7s("Your inbox is clear."))}</p>`;
     return `<div class="callout"><p><b>${esc(I7("toClarify", "{items} to clarify.", { items: plural(n, "item") }))}</b></p>${b("rv-process", "Process inbox", { cls: "primary", icon: "arrowr" })}</div>`;
   }
+  /** The daily review's focus step: pick today's Focus (up to the focus limit) from the candidates. */
   function dvFocus() {
     const lim = Engine.focusLimit(S.settings); const f = focusCandidates();
     const star = t => `<div class="fl-acts">${b("dv-focus", VS(t, "focused") ? I7s("Remove from focus") : "Focus", { id: t.id, cls: VS(t, "focused") ? "primary" : "", icon: "focus" })}</div>`;
@@ -783,6 +823,7 @@
     if (!VS(t, "focused") && Engine.focusSections(liveTasks(), S.projects, c0()).focus.length >= lim) { toast(I7("focusFull", "Today's Focus is full ({n}). Remove one first.", { n: lim })); return; }
     updateTask(t.id, { focused: !VS(t, "focused") });
   };
+  /** The daily review's last step: Focus, due and starting counts, and Finish. */
   function dvComplete() {
     const f = Engine.focusSections(liveTasks(), S.projects, c0());
     const d = dailyToday();
@@ -804,6 +845,7 @@
   const sweepLines = v => String(v || "").split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim()).filter(Boolean);
   function sweepHarvest() { $$("#modalWrap [data-sw]").forEach(el => { SW.vals[el.dataset.sw] = el.value; }); }
   function sweepCount() { return Object.values(SW.vals).reduce((n, v) => n + sweepLines(v).length, 0); }
+  /** Draw Mind Sweep: the trigger prompts page by page with a box for what they bring to mind (Back / Next / Add to inbox), or once done what was captured, with Process inbox now. */
   function renderSweep() {
     if (SW.made) {
       const by = SW.made;
@@ -842,6 +884,7 @@
     if (lines.some(l => !l)) return { single: true, items: [lines.filter(Boolean).join(" ")] };
     return { single: false, items: lines.filter(Boolean) };
   }
+  /** Open Paste a list: a text box (or a .txt file) whose lines become tasks, or one task when the text has a blank line, with a live hint, Add each line and Sort it out with AI. */
   function openDump() {
     BD = { preview: null, source: null };
     mShow("dump", `<h2>${esc(I7s("Paste a list"))}</h2><p class="sub">${esc(I7s("Paste a list or type everything on your mind. With no blank lines, each line becomes its own task; if the text has a blank line, it's kept as one task. Quick-add syntax works on each line."))}</p>
@@ -852,6 +895,7 @@
     const ta = $("#flBdText");
     if (ta) { ta.focus(); ta.addEventListener("input", bdHint); }
   }
+  /** Update Paste a list's hint: how many tasks the text adds, or that it becomes one task. */
   function bdHint() {
     const h = $("#flBdHint"); const add = $("#flBdAdd"); if (!h) return;
     const r = pasteSplit(($("#flBdText") || {}).value);
@@ -859,6 +903,7 @@
     if (add) add.innerHTML = r.single ? I7s("Add as one task") : r.items.length > 1 ? `Add ${r.items.length} tasks` : "Add each line";
   }
   ACT.braindump = () => openDump();
+  /** Add each line as a task through quick add (defaults: Inbox), with one undo toast. → the tasks made. */
   function addLines(items, defaults = { status: "inbox" }) {
     const made = [];
     items.forEach(line => { const t = quickAdd(line, defaults, { silent: true }); if (t) made.push(t); });
@@ -870,6 +915,7 @@
     if (!r.items.length) { toast("Type or paste something first."); return; }
     closeModal(); addLines(r.items);
   };
+  /** Show the parsed preview of lines (title and chips, each with a box to leave it out) before adding them. */
   function bdPreview(lines, label) {
     BD.preview = lines;
     $("#flBdOut").innerHTML = `<div class="fl-box"><h4>${esc(label)}</h4><div class="fl-pv">${lines.map((l, i) => { const p = parseQuick(l); return `<label><input type="checkbox" checked data-bd="${i}"><span><span>${esc(p.title || l)}</span><span class="qa-preview">${previewChips(p)}</span></span></label>`; }).join("")}</div></div>`;
@@ -911,14 +957,19 @@ ${text.slice(0, 6000)}`;
 
   /* ---------- 7. SETTINGS ---------- */
   const getK = (k, def) => { const v = k.split(".").reduce((o, p) => (o == null ? undefined : o[p]), S.settings); return v === undefined ? def : v; };
+  /** Set a dotted settings key ("a.b.c") in S.settings, copying each object on the way (not saved). */
   function setK(k, v) {
     const parts = k.split("."); let o = S.settings;
     for (let i = 0; i < parts.length - 1; i++) { o[parts[i]] = Object.assign({}, o[parts[i]] || {}); o = o[parts[i]]; }
     o[parts[parts.length - 1]] = v;
   }
+  /** A Settings switch for dotted key k (data-do="set", boolean), with an optional sub-line. */
   const swc = (k, label, sub, def = false) => `<label class="switch"><input type="checkbox" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="bool" ${getK(k, def) ? "checked" : ""}><span>${I7h(label)}${sub ? `<div class="sub">${I7h(sub)}</div>` : ""}</span></label>`;
+  /** A Settings select for dotted key k, its options [[value, label]], typed str / num / bool. */
   const selc = (k, label, opts, type = "str", def) => { const cur = getK(k, def); return `<label>${I7h(label)}<select class="ctl" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="${type}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(cur ?? "") === String(v) ? "selected" : ""}>${esc(I7s(l))}</option>`).join("")}</select></label>`; };
+  /** A Settings number field for dotted key k, between min and max. */
   const numc = (k, label, min, max, def) => `<label>${I7h(label)}<input class="ctl" type="number" min="${min}" max="${max}" value="${esc(getK(k, def) ?? "")}" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="num" data-min="${min}" data-max="${max}" style="max-width:140px"></label>`;
+  /** A Settings time field for dotted key k (empty means none). */
   const timec = (k, label) => `<label>${I7h(label)}<input class="ctl" type="time" value="${esc(getK(k, "") || "")}" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="strnull" style="max-width:160px"></label>`;
   /* Settings is a routed page (#settings/<category>): category list on the left (a drill-in list on phones), sections on the right.
      Sections keep their ids; SEC_CAT maps each id (including SETTINGS_SECTIONS from other modules) to a category; unknown ids go to General. */
@@ -942,6 +993,7 @@ ${text.slice(0, 6000)}`;
     superprod: "Call Ana @friday 15:00 #work +Launch p2 30m",
   };
   const qaEx = m => (typeof W9A !== "undefined" && W9A.qaExample ? W9A.qaExample(QA_EX[m]) : QA_EX[m]); // localised example title (js/i18n/leftovers.js)
+  /** A file picker button that runs data-do=doName on change (accept, multiple). */
   const fileBtn = (doName, label, accept, multi) => `<label class="btn" style="cursor:pointer">${ic("note")}${label}<input type="file" hidden accept="${accept}" ${multi ? "multiple" : ""} data-act-change="fl-change" data-do="${doName}"></label>`;
   /** HTML of the settings sections in one category (all categories when `only` is empty), in display order. */
   function settingsSections(only) {
@@ -1000,10 +1052,12 @@ ${text.slice(0, 6000)}`;
     if (want("sidebar")) h += sec("sidebar", esc(L("settings.sidebar")), sidebarHTML());
     return h;
   }
+  /** Settings → Theme (System / Light / Dark) as a radio group. */
   function themeHTML() {
     const cur = lpGet("theme", "system");
     return `<div class="fl-field">${esc(L("settings.themeLabel"))}<span class="seg theme-seg" role="radiogroup" aria-label="${esc(L("settings.themeLabel"))}">${[["system", L("settings.themeSystem")], ["light", L("settings.themeLight")], ["dark", L("settings.themeDark")]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" data-act="set-theme" data-v="${v}">${esc(l)}</button>`).join("")}</span><div class="sub" style="margin-top:4px">${esc(L("settings.themeSub"))}</div></div>${typeof paletteHTML === "function" ? paletteHTML() : ""}`;
   }
+  /** Settings → Sidebar: a switch per sidebar entry to show or hide it (navCatalog / navHidden). */
   function sidebarHTML() {
     if (typeof navCatalog !== "function") return "";
     const cat = navCatalog(); const hid = navHidden();
@@ -1015,6 +1069,7 @@ ${text.slice(0, 6000)}`;
   }
   ACT["tab-slot"] = el => { lpSet("tabSlot", el.value === "review" ? null : el.value); if (typeof renderTabbar === "function") renderTabbar(); };
   ACT["nav-hide"] = el => { const k = el.dataset.v; const hid = navHidden().filter(x => x !== k); if (!el.checked) hid.push(k); lpSet("navHidden", hid.length ? hid : null); renderSide(); };
+  /** Settings → About: the version (and a check for a newer release), where the data is kept, the task count, keyboard shortcuts, diagnostics to copy, backup and report links. */
   function aboutHTML() {
     const b = window.TRELLIS_BUILD || {};
     const store = S.mode === "db" ? L("shell.synced") : S.mode === "device" ? L("shell.device") : S.mode === "local" ? L("shell.local") : L("shell.opening");
@@ -1035,6 +1090,7 @@ ${text.slice(0, 6000)}`;
     try { U().update = await P.checkForUpdates(); } catch (e) { U().update = { error: (e && e.message) || String(e) }; }
     refreshPage();
   };
+  /** The Settings page: the category list and the open category's sections (SETTINGS_SECTIONS filed under it by SETTINGS_CATEGORY_OF). */
   function settingsPage() {
     const cat = routeCat(); const shown = cat || "general";
     const label = c => L("settings.cat." + c);
@@ -1057,6 +1113,7 @@ ${text.slice(0, 6000)}`;
   ["submit", "reset"].forEach(n => onCap(n, e => { if (n === "submit") typedIn = null; if (e.target === picked) picked = null; }));
   onCap("click", e => { const t = e.target; if (pickable(t) && t.type === "file") { picking = t; heldOn = S.route; } });
   onCap("cancel", e => { if (e.target === picking) picking = null; });
+  /** Whether the user is still typing into a Settings field (input since its last change, focus in it or its form): refreshSettings waits then. */
   const midEdit = () => { const ae = document.activeElement; return !!(typedIn && ae && typedIn.isConnected && (ae === typedIn || (ae.form && ae.form === typedIn.form)) && typingIn($("#viewBody"))); };
   const byUser = () => { const e = window.event; return !!(e && /^(click|dbl|submit|reset|input|change|key|pointer|mouse|touch|drop|paste|cut|hash|pop)/.test(e.type)); }; // not a script's load
   const held = () => !byUser() && isSettingsRoute() && S.route === heldOn && ((picked && picked.isConnected) || (picking && picking.isConnected));
@@ -1123,6 +1180,7 @@ ${text.slice(0, 6000)}`;
   };
   const FL = { snapshot: null, restore: null, plan: null, lastImport: null, csv: null };
   function replaceState(tasks, projects, settings) { return Store.withOrigin("restore", () => replaceStateNow(tasks, projects, settings)); } // js/core/store.js origin
+  /** Replace all data with a backup's tasks, projects and settings (other workspaces' records kept): records the backup lacks are deleted, then everything is saved, migrated and drawn. */
   function replaceStateNow(tasks, projects, settings) {
     tasks = keepOtherWorkspaces("tasks", tasks); projects = keepOtherWorkspaces("projects", projects); settings = keepOtherWorkspaces("settings", settings);
     ownRecords(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace: a full backup replaces them all
@@ -1156,6 +1214,7 @@ ${text.slice(0, 6000)}`;
       <div class="row-btns">${b("back-settings", "Cancel")}${b("restore-merge", "Merge")}${b("restore-replace", "Replace my data", { cls: "primary" })}</div>`);
   };
   DO["back-settings"] = () => { closeModal(); if (!isSettingsRoute()) go("settings/data"); };
+  /** After a restore: a toast with Undo and a dialog that offers Undo restore. */
   function afterRestore(msg) {
     toast(msg, () => DO["restore-undo"]());
     mShow("restore", `<h2>${esc(msg)}</h2><p class="sub">${esc(I7s("Not what you expected? Undo puts your previous data back."))}</p><div class="row-btns">${b("restore-undo", "Undo restore", { icon: "history" })}<button type="button" class="btn primary" data-act="close-modal">Done</button></div>`);
@@ -1241,7 +1300,9 @@ ${text.slice(0, 6000)}`;
     if (plan.error) return planError("DGT GTD", plan.error);
     showPlan(plan, "DGT GTD");
   };
+  /** Show why an import can't run (nothing imported). */
   function planError(src, msg) { mShow("import", `<h2>Can't import from ${esc(src)}</h2><p class="fl-err">${esc(msg)}</p><p class="sub">Nothing was imported.</p><div class="row-btns">${b("back-settings", "Back to settings")}</div>`, { wide: true }); }
+  /** Show an import plan for review: counts, a sample of tasks with their projects, warnings, and Import / Cancel. */
   function showPlan(plan, src) {
     FL.plan = { plan, src };
     const c = plan.counts || {};
@@ -1294,6 +1355,7 @@ ${text.slice(0, 6000)}`;
     (plan.tasks || []).forEach(pt => { if (pt.parentKey && taskId[pt.parentKey] && taskId[pt.key]) relateTasks(taskId[pt.parentKey], taskId[pt.key], "subtask"); });
     return made;
   }
+  /** Undo an import: delete the tasks, projects and areas it made. */
   function undoImport(made) {
     if (!made) return;
     made.tasks.forEach(id => { if (S.tasks[id]) purgeTask(id); });
@@ -1321,7 +1383,9 @@ ${text.slice(0, 6000)}`;
     FL.csv = { det, name: f.name, map: Object.assign({}, det.suggestedMap), skip: 0, fmt: det.dateFormat };
     renderCsv();
   };
+  /** The import plan of the CSV being mapped (column map, date format, rows after the skipped ones). */
   function csvPlan() { const c = FL.csv; const rows = c.det.allRows.slice(c.skip); return Importers.csvBuild(rows, { map: c.map, dateFormat: c.fmt, hasHeader: true, now: new Date() }); }
+  /** Draw the CSV import mapper: a field select per column with a sample value, the date format, rows to skip, and the plan's preview. */
   function renderCsv() {
     const c = FL.csv; const rows = c.det.allRows.slice(c.skip); const head = rows[0] || [];
     const plan = csvPlan(); const pname = {}; (plan.projects || []).forEach(p => { pname[p.key] = p.name; });

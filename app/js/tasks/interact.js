@@ -9,9 +9,11 @@
    Tests: ui-interact.smoke.js, w13-tasks.smoke.js. */
 "use strict";
 (() => {
+  /** A string of this file's own catalogue keys (interact.*, qa.*, …) with {name} values filled, through t() or I18n.t; the fallback text (or the key) when the key is missing. */
   const IT = (k, fb, v) => { let r = null; try { if (typeof t === "function") r = t(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb || k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
   const isTyping = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
   const modalOpen = () => { const mw = $("#modalWrap"); return mw && !mw.hidden; };
+  /** Copy text to the clipboard and toast msg (copyText where it is loaded, else the Clipboard API; a refusal is ignored). */
   const copy = (text, msg) => (typeof copyText === "function" ? copyText(text, msg) : navigator.clipboard && navigator.clipboard.writeText(text).then(() => toast(msg), () => {}));
   const linkFor = id => (typeof taskLink === "function" ? taskLink(id) : `#task-${id}`);
 
@@ -20,6 +22,7 @@
      === */
   const TASK_RE = /^#?task-([A-Za-z0-9_-]+)$/;
   let pendingTask = null;
+  /** Take a #task-<id> deep link off the address bar: remember the id for openPending and put back the route that was showing. → whether there was one. */
   function takeTaskHash() {
     const m = String(location.hash || "").match(TASK_RE); if (!m) return false;
     pendingTask = m[1];
@@ -28,6 +31,7 @@
     catch (e) { try { location.hash = back; } catch (e2) {} }
     return true;
   }
+  /** Open the task a deep link named (once the app is ready), or toast that it no longer exists. */
   function openPending() {
     if (!pendingTask || !S.ready) return;
     const id = pendingTask; pendingTask = null;
@@ -52,6 +56,7 @@
   };
   const KIND_LABEL = { context: ["interact.kind.context", "Context"], tag: ["interact.kind.tag", "Tag"], project: ["interact.kind.project", "Project"], area: ["interact.kind.area", "Area"], person: ["interact.kind.person", "Person"], energy: ["interact.kind.energy", "Energy"], status: ["interact.kind.status", "Status"], command: ["interact.kind.command", "Command"], priority: ["interact.kind.priority", "Priority"], date: ["interact.kind.date", "Date"] };
   const mode = () => (SPEC[S.settings.quickAddMode] ? S.settings.quickAddMode : "trellis");
+  /** Every person name for %Person suggestions: Settings → People, then the assignees of tasks, without duplicates (case-insensitive), sorted. */
   function people() { const set = new Map(); (S.settings.people || []).forEach(p => set.set(p.name.toLowerCase(), p.name)); all().forEach(t => { if (t.assignee && !set.has(t.assignee.toLowerCase())) set.set(t.assignee.toLowerCase(), t.assignee); }); return [...set.values()].sort((a, b) => a.localeCompare(b)); }
   /** Candidate list for a token kind: [{name, insert, hint}] where insert is the text after the sigil. */
   function candidates(spec, m) {
@@ -86,6 +91,7 @@
     }
     return null;
   }
+  /** The suggestions matching what was typed: prefix matches first, then word starts, then any match, keeping each kind's order; an exact match of a keep-open entry is left out. */
   function filterCands(list, q) {
     q = q.toLowerCase();
     return list.map((c, idx) => { const n = c.name.toLowerCase(); const i = n.indexOf(q); const score = !q ? 1 : n.startsWith(q) ? 0 : i > 0 && /[\s/_-]/.test(n[i - 1]) ? 1 : i > 0 ? 2 : -1; return { c, score, idx }; })
@@ -93,8 +99,10 @@
   }
   const SG = { el: null, tok: null, items: [], i: 0, dismissed: null };
   let pop = null;
+  /** The quick-add token suggestion list (#qaTokens), made on first use; a press on an entry accepts it without moving the focus. */
   function popEl() { if (!pop) { pop = document.createElement("div"); pop.id = "qaTokens"; pop.className = "qa-suggest"; pop.setAttribute("role", "listbox"); pop.hidden = true; document.body.appendChild(pop); pop.addEventListener("mousedown", e => { const b = e.target.closest("[data-sg]"); e.preventDefault(); if (b) accept(+b.dataset.sg); }); } return pop; }
   function hideSuggest() { if (pop) pop.hidden = true; if (SG.el) SG.el.removeAttribute("aria-activedescendant"); SG.el = null; SG.tok = null; SG.items = []; }
+  /** Show, update or hide the token suggestions for the token at the caret of el (dismissed tokens stay hidden; a task title's apply mode leaves out commands that need typed values). */
   function updateSuggest(el) {
     const m = mode(); const tok = tokenAt(el, m);
     if (!tok || (SG.dismissed && SG.dismissed.el === el && SG.dismissed.start === tok.start)) { hideSuggest(); return; }
@@ -105,6 +113,7 @@
     SG.el = el; SG.tok = tok; SG.items = items; SG.i = same ? Math.min(SG.i, items.length - 1) : 0;
     drawSuggest();
   }
+  /** Draw the suggestion list for the current token: its kind and syntax as a heading, one option per candidate, placed under the field, with aria-activedescendant on the field. */
   function drawSuggest() {
     const p = popEl(), el = SG.el; const kl = KIND_LABEL[SG.tok.spec.kind] || ["", ""];
     p.innerHTML = `<div class="qs-h">${esc(IT(kl[0], kl[1]))} <span class="mono">${esc(SG.tok.spec.sig)}</span></div>` + SG.items.map((c, i) => `<button type="button" id="qs-${i}" class="qs-i ${i === SG.i ? "on" : ""}" role="option" aria-selected="${i === SG.i}" data-sg="${i}" tabindex="-1"><span class="qs-n">${esc(SG.tok.spec.sig + c.insert)}</span>${c.hint ? `<span class="qs-hint">${esc(c.hint)}</span>` : ""}</button>`).join("");
@@ -116,6 +125,7 @@
     const h = p.offsetHeight; const below = r.bottom + 4;
     p.style.top = (below + h > window.innerHeight - 8 && r.top - h - 4 > 8 ? r.top - h - 4 : below) + "px";
   }
+  /** Put suggestion i in place of the token at the caret (a quoted token's rest included) and move the caret after it; a keep-open entry adds no space, so the next part can be typed. */
   function accept(i) {
     const el = SG.el, tok = SG.tok, c = SG.items[i]; if (!el || !tok || !c) return;
     const pos = el.selectionStart; const v = el.value; const after = v.slice(pos);
@@ -170,12 +180,14 @@
      === */
   const qs = () => (S.ui.qaCap = S.ui.qaCap || { star: false, dest: "", sec: "" });
   const secsOf = pid => ((S.projects[pid] || {}).sections || []);
+  /** The capture destination options: default, none, Inbox, then the open projects and the areas, cur selected. */
   function destOptions(cur) {
     const ps = activeProjects().slice().sort((a, b) => a.name.localeCompare(b.name)), as = visibleAreas();
     return `<option value="" ${!cur ? "selected" : ""}>${esc(IT("qa.dest.default"))}</option><option value="none" ${cur === "none" ? "selected" : ""}>${esc(IT("qa.dest.none"))}</option><option value="inbox" ${cur === "inbox" ? "selected" : ""}>${esc(IT("qa.dest.inbox"))}</option>`
       + (ps.length ? `<optgroup label="${esc(IT("qa.dest.projects"))}">${ps.map(p => `<option value="p:${esc(p.id)}" ${cur === "p:" + p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>` : "")
       + (as.length ? `<optgroup label="${esc(IT("qa.dest.areas"))}">${as.map(a => `<option value="a:${esc(a.id)}" ${cur === "a:" + a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</optgroup>` : "");
   }
+  /** Add or refresh the quick-add bar's capture controls (Focus star, destination and section pickers) from the capture state, dropping a destination or section that no longer exists. */
   function syncCaptureControls() {
     const f = $("#qaForm"); if (!f) return; const st = qs();
     if (st.dest && ((st.dest.startsWith("p:") && !S.projects[st.dest.slice(2)]) || (st.dest.startsWith("a:") && !areaById(st.dest.slice(2))))) st.dest = "";
@@ -203,6 +215,7 @@
   ACT["qa-star"] = () => { const st = qs(); st.star = !st.star; syncCaptureControls(); const q = $("#qa"); if (q) q.focus(); };
   ACT["qa-dest"] = el => { const st = qs(); st.dest = el.value; st.sec = ""; syncCaptureControls(); const q = $("#qa"); if (q) q.focus(); };
   ACT["qa-sec"] = el => { qs().sec = el.value; syncCaptureControls(); const q = $("#qa"); if (q) q.focus(); };
+  /** The fields a quick-add capture starts with: the route's defaults, then the picked destination (Inbox, none, a project and section, or an area); the Focus star makes an Inbox capture a next action. → {d, wasInbox} */
   function captureDefaults() {
     const st = qs(); const m = routeMeta(S.route); const d = m && m.defaults ? Object.assign({}, m.defaults) : { status: "inbox" };
     if (st.dest === "inbox") { d.status = "inbox"; delete d.projectId; delete d.sectionId; delete d.areaId; }
@@ -259,6 +272,7 @@
   const ROW_SEL = '.row[data-id], .kcard[data-id], .kb-card[data-id], tr[data-act="open"][data-id]';
   const CM = { ids: [], panel: null, x: 0, y: 0, openedAt: 0 };
   let menu = null;
+  /** The task context menu (#ctxMenu), made on first use: a click on an item runs it, a date input in it sets that date, and it has no browser menu of its own. */
   function menuEl() {
     if (menu) return menu;
     menu = document.createElement("div"); menu.id = "ctxMenu"; menu.className = "menu cm"; menu.setAttribute("role", "menu"); menu.hidden = true; document.body.appendChild(menu);
@@ -269,13 +283,16 @@
   }
   const targets = () => CM.ids.map(id => S.tasks[id]).filter(Boolean);
   function closeMenu() { if (menu && !menu.hidden) { menu.hidden = true; CM.ids = []; CM.panel = null; } }
+  /** Open the context menu at (x, y) for a task, or for the whole selection when the task is part of a larger one; panel opens a submenu straight away. Focuses the first item. */
   function openMenu(id, x, y, panel) {
     if (!S.tasks[id]) return;
     CM.ids = S.sel.has(id) && S.sel.size > 1 ? [...S.sel].filter(x => S.tasks[x]) : [id];
     CM.panel = panel || null; CM.x = x; CM.y = y; CM.openedAt = Date.now();
     drawMenu(); const first = menu.querySelector("button:not([disabled])"); if (first) first.focus({ preventScroll: true });
   }
+  /** One context menu item: a menuitem button with data-cm, an icon (or a spacer) and its label. */
   const mb = (cm, label, icon, extra = "") => `<button type="button" role="menuitem" data-cm="${cm}" ${extra}>${icon ? ic(icon) : `<span class="cm-sp"></span>`}<span class="cm-l">${label}</span></button>`;
+  /** Draw the context menu for its targets (one task or the selection): the main list of actions, or the open submenu (status, project, dates …) with a Back item. */
   function drawMenu() {
     const m = menuEl(), ts = targets(); if (!ts.length) { closeMenu(); return; }
     const one = ts.length === 1 ? ts[0] : null; const allDone = ts.every(isDoneStatus); const allFocus = ts.every(t => VS(t, "focused"));
@@ -334,9 +351,11 @@
     // Other modules (e.g. inline "New project") add rows after this runs: re-clamp once they have.
     requestAnimationFrame(() => { if (m.hidden) return; const h2 = m.offsetHeight; m.style.top = Math.max(8, Math.min(parseFloat(m.style.top) || 8, bottom - h2 - 8)) + "px"; });
   }
+  /** Give a task a status from the menu: done completes it, a done task being moved elsewhere is reopened first. */
   function setStatus(t, v) { if (v === "done") completeTask(t.id); else if (isDoneStatus(t) && v !== "archived") { reopenTask(t.id); updateTask(t.id, { status: v }); } else updateTask(t.id, { status: v }); }
   const CM_SAFE = new Set(["panel", "back", "full-menu", "open", "to-checklist", "dup", "copy-title", "copy-link", "rename", "copy-desc", "copy-details"]); // change no task
   const bulkGate = (n, run) => (globalThis.TW2 && TW2.confirmBulk ? TW2.confirmBulk(n, run) : (run(), true)); // round 3 (bug 2): js/taskwarrior/virtual-tags-and-timers.js
+  /** Run a context menu command on its targets (several tasks ask for confirmation first where Taskwarrior's bulk limit says so), then close the menu or redraw it for a submenu. */
   function runMenu(cm, v) {
     const ts = targets(); if (!ts.length) return closeMenu();
     if (ts.length > 1 && !CM_SAFE.has(cm) && globalThis.TW2 && TW2.needsConfirm && TW2.needsConfirm(ts.length)) {
@@ -430,6 +449,7 @@
      Next week / custom; no menu for a task due today or overdue); in every other task list it starts multi-select,
      then taps add or remove tasks and the bar at the top acts on them. The full menu stays on the row's Actions button. */
   const LP = { timer: null, x: 0, y: 0, id: null, fired: false };
+  /** A long press on a row: on Focus (nothing selected) the start-date menu for tasks not yet due, elsewhere it starts a selection with the task. */
   function longPress(id, x, y) {
     const t = S.tasks[id]; if (!t) return;
     if (S.route === "focus" && !S.sel.size) {
@@ -452,7 +472,9 @@
      5. Multi-select (Ctrl/Cmd-click, Shift-click range) and clipboard shortcuts
      === */
   let anchor = null, pointerInList = false;
+  /** The ids of the task rows in the view, in order, each once. */
   const visibleIds = () => { const seen = new Set(); return $$("#viewBody " + ROW_SEL.split(", ").join(", #viewBody ")).map(r => r.dataset.id).filter(id => S.tasks[id] && !seen.has(id) && seen.add(id)); };
+  /** Shift-click selection: every visible row from the anchor to the clicked one (just the clicked one when either is not visible). */
   function rangeSelect(from, to) {
     const ids = visibleIds(); const a = ids.indexOf(from), b = ids.indexOf(to);
     if (a < 0 || b < 0) { S.sel.add(to); } else { const [lo, hi] = a < b ? [a, b] : [b, a]; ids.slice(lo, hi + 1).forEach(id => S.sel.add(id)); }
@@ -491,10 +513,12 @@
     return all().filter(t => t.id !== srcId && isOpen(t) && t.status !== "inbox" && t.status !== "reference" && (!q || (t.title || "").toLowerCase().includes(q)))
       .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 30);
   }
+  /** The tasks a task can become a checklist item of, matching q, as choice buttons (title, project or status, item count), or a no-match line. */
   function checklistListHTML(srcId, q) {
     const ts = checklistTargets(srcId, q);
     return ts.length ? ts.map(t => `<button type="button" class="choice cl-pick" data-act="cl-pick" data-id="${esc(t.id)}" data-v="${esc(srcId)}"><b>${esc(t.title)}</b><span class="muted">${esc(t.projectId && S.projects[t.projectId] ? S.projects[t.projectId].name : STATUS[t.status])}${(t.steps || []).length ? " · " + IT("interact.nSteps", 0, { count: t.steps.length }) : ""}</span></button>`).join("") : `<p class="muted">${esc(IT("interact.noTargets"))}</p>`;
   }
+  /** Open Convert to a checklist item: a search box and the matching tasks. */
   function checklistPicker(srcId) {
     const src = S.tasks[srcId]; if (!src) return;
     openModal(`<h2>${esc(IT("interact.toChecklistTitle"))}</h2><p class="sub">${esc(IT("interact.toChecklistSub", 0, { title: src.title }))}</p>
@@ -520,7 +544,9 @@
      === */
   const SW = { row: null, id: null, x: 0, y: 0, dx: 0, active: false, pid: null, suppress: 0 };
   const SWIPE_MIN = 56;
+  /** Close the open swipe action tray and put its row back. */
   function closeTray() { const t = document.querySelector(".swipe-tray"); if (t) { const r = t.closest(".row"); t.remove(); if (r) r.classList.remove("swiped"); } }
+  /** Open a row's swipe action tray: swiping right offers Done and Focus (Restore for a done task), left Organize, Dates and Delete. */
   function openTray(row, dir) {
     closeTray();
     const t = S.tasks[row.dataset.id]; if (!t) return;
@@ -534,6 +560,7 @@
     row.classList.add("swiped"); row.appendChild(tray);
     const f = tray.querySelector("button"); if (f) f.focus({ preventScroll: true });
   }
+  /** Run a swipe tray action on a task: done, restore to Inbox, focus (an Inbox task becomes a next action), or organize / dates (the status or dates submenu at the same place) and delete. */
   function swipeAct(act, id, x, y) {
     const t = S.tasks[id]; if (!t) return; closeTray();
     if (act === "done") completeTask(id);
@@ -563,6 +590,7 @@
     if (!SW.active) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { SW.row = null; return; } if (Math.abs(dx) < 12) return; SW.active = true; lpCancel(); }
     SW.dx = Math.max(-140, Math.min(140, dx)); SW.row.style.transform = `translateX(${SW.dx * 0.6}px)`; SW.row.classList.add("swiping");
   }, { passive: true });
+  /** The end of a row swipe: puts the row back and opens the tray when it moved far enough; a click right after the gesture is ignored. */
   const swipeEnd = e => {
     if (!SW.row || (e && e.pointerId !== SW.pid)) return;
     const row = SW.row, dx = SW.dx, active = SW.active; SW.row = null;
@@ -582,8 +610,10 @@
         the task menu's "Move to project" and "Add context or tag".
      === */
   const TD = { ids: null, mine: false };
+  /** The sidebar drop target under el for dragged tasks: a status list, an open project or an area, as {el, kind, v}, or null. */
   const sideTarget = el => { const st = el.closest && el.closest("#side .nav[data-route]"); if (st && typeof STATUS_DROP !== "undefined" && STATUS_DROP[st.dataset.route]) return { el: st, kind: "status", v: st.dataset.route }; const pj = el.closest && el.closest("#side [data-proj-drag]"); if (pj) { const p = S.projects[pj.dataset.projDrag]; return p && p.status !== "archived" && !p.deletedAt ? { el: pj, kind: "project", v: p.id } : null; } const cx = el.closest && el.closest("#side [data-ctx-drop]"); return cx ? { el: cx, kind: "context", v: cx.dataset.ctxDrop } : null; };
   const tdClear = () => $$("#side .td-over").forEach(x => x.classList.remove("td-over"));
+  /** Drop dragged tasks on a status list, a project (with an undo toast) or an area. → whether anything moved. */
   function dropTasks(ids, kind, v) {
     const ts = ids.map(id => S.tasks[id]).filter(Boolean); if (!ts.length) return false;
     if (kind === "status") return typeof dropOnStatus === "function" && dropOnStatus(ts, v); // js/projects/project-menu.js
@@ -669,9 +699,12 @@
 /* Round 10 wave A (w13a.*): Undo notices on/off, F2 mode, Calendar system (core.js fmtDateCal); inline-rename.js on first use */
 const W13A = (() => {
   let P = null;
+  /** Load js/tasks/inline-rename.js once (W13AX); a failed load can be retried. */
   const load = () => P || (P = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/tasks/inline-rename.js"; s.onload = () => res(W13AX); s.onerror = () => { P = null; rej(); }; document.head.appendChild(s); }));
   const f2Row = () => { const m = lpGet("f2Mode"); return m ? m === "row" : document.body.classList.contains("lf-mindwtr"); };
+  /** A labelled select for Settings with data-act-change a, its options [[value, label]] and cur selected. */
   const sel = (a, cur, o) => `<label class="lbl">${esc(L(a))}<select class="ctl" data-act-change="${a}">${o.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+  /** [id, name] of a calendar system the browser supports (its name in the interface language), else false. */
   const cal = c => { try { return new Intl.DateTimeFormat("en", { calendar: c }).resolvedOptions().calendar === c && [c, new Intl.DisplayNames([I18n.lang, "en"], { type: "calendar" }).of(c)]; } catch (e) { return 0; } };
   SETTINGS_SECTIONS.push({ id: "w13a-undo", title: () => L("toast.undo"), html: () => `<label class="switch"><input type="checkbox" data-act-change="w13a.undo" ${lpGet("undoToasts") === false ? "" : "checked"}><span>${esc(L("w13a.undo"))}<div class="sub">${esc(L("w13a.undoSub"))}</div></span></label>` },
     { id: "w13a-f2", title: () => L("tpl.rename"), html: () => sel("w13a.f2", f2Row() ? "row" : "ed", [["row", L("w13a.f2Row")], ["ed", L("w13a.f2Ed")]]) },

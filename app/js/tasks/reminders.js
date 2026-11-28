@@ -13,6 +13,7 @@ function activeReminderTimes(t) {
   const own = Pipes.run("reminders:claim", null, t);
   return Pipes.run("reminders:times", own != null ? own : remTimes(t), t);
 }
+/** Every reminder time of an open task, as [{key, at, label, nag?}]: its absolute and relative reminders, then the default start / due reminders its mode and the settings ask for. Empty for a closed or deleted task, or mode "skip". */
 function remTimes(t) {
   if (!t || t.deletedAt || !isOpen(t)) return [];
   const mode = t.remindMode || "default"; const st = S.settings; const out = [];
@@ -36,6 +37,7 @@ function remTimes(t) {
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
+/** The alert label of a relative reminder ("30 min before due", "At start time"). */
 function relLabel(r) {
   const m = Math.abs(r.offsetMin || 0); const unit = m % 1440 === 0 && m ? `${m / 1440} day${m === 1440 ? "" : "s"}` : m % 60 === 0 && m ? `${m / 60} hour${m === 60 ? "" : "s"}` : `${m} min`;
   return r.offsetMin === 0 ? `At ${r.anchor} time` : `${unit} ${r.offsetMin < 0 ? "before" : "after"} ${r.anchor === "due" ? "due" : r.anchor}`;
@@ -48,6 +50,7 @@ function remindersChanged(t) { if (S.settings.gcal) calSync(t); scheduleRender()
 /** Fires due reminders and digests. Nothing in the sandbox: the check is in checkRemindersNow itself, so every caller (js/core/main.js's
  *  timers hold checkRemindersNow, visibilitychange and js/tasks/date-only-reminders.js call checkReminders) stops there. */
 function checkReminders() { checkRemindersNow(); }
+/** The reminder tick: fires each reminder that came due in the last week and has not fired yet (marks it in t.firedKeys, saves the task, shows the alert), then the daily digests. Nothing before the app is ready or in the sandbox. */
 function checkRemindersNow() {
   if (!S.ready || Sandbox.active) return;
   const now = nowStr(); const weekAgo = toLocal(new Date(wallNow().getTime() - 7 * 864e5));
@@ -59,12 +62,14 @@ function checkRemindersNow() {
   });
   checkDigests();
 }
+/** Show one reminder: replaces the task's alert card, chimes and sends a system notification (with the task's workspace when it is not the current one). */
 function fireReminder(t, x) {
   S.alerts = S.alerts.filter(a => a.id !== t.id);
   S.alerts.push({ type: "task", id: t.id, at: x.at, label: x.label });
   renderAlerts(); chime(); const ws = typeof wsTaskHint === "function" ? wsTaskHint(t) : "";
   sysNotify(`${x.label}: ${t.title}`, (t.due ? "Due " + fmtWhen(t.due) : "Trellis Tasks") + (ws ? " · " + ws : ""), t.id);
 }
+/** Fire today's morning / evening / weekly digests whose time has come, once each per day (settings.digestFired, pruned after a week): an alert card, a chime and a system notification. */
 function checkDigests() {
   const d = S.settings.digests || {}; const T = today(); const hm = nowStr().slice(11, 16);
   S.settings.digestFired = S.settings.digestFired || {};
@@ -77,6 +82,7 @@ function checkDigests() {
   if (d.evening && hm >= d.evening) { const doneToday = (S.settings.log || {})[T] || 0; const inbox = ts.filter(t => t.status === "inbox").length; fire("evening", "Evening review", `${doneToday} completed today · ${inbox} in your inbox to clarify`); }
   if (d.weeklyDay !== "" && d.weeklyDay != null && +d.weeklyDay === wallNow().getDay() && hm >= (d.weeklyTime || "17:00") && S.settings.lastReview !== T) fire("weekly", "Time for your weekly review", "Clear your inbox, check your projects and plan the week ahead.");
 }
+/** Snooze a task's reminder for v minutes, or until 09:00 tomorrow (v "tomorrow"): adds a snooze reminder, drops past ones, saves, clears the alert and toasts. */
 function snooze(t, v) {
   const at = v === "tomorrow" ? `${addDays(today(), 1)}T09:00` : toLocal(new Date(wallNow().getTime() + (+v) * 60000));
   t.reminders = (t.reminders || []).concat([{ id: newId(), type: "abs", at, snooze: true }]);
@@ -84,6 +90,7 @@ function snooze(t, v) {
   saveTask(t); remindersChanged(t); S.alerts = S.alerts.filter(a => a.id !== t.id); renderAlerts(); toast(I7("t.Snoozeduntil", "Snoozed until {v}", { v: fmtWhen(at) }));
 }
 function renderAlerts() { return Layers.run("renderAlerts", renderAlertsBase, arguments, this); }
+/** Draw #alerts from S.alerts (digest and task cards with Done / Snooze / Open buttons), dropping alerts of tasks that are closed or gone. renderAlerts adds the ALERT_AFTER entries on top. */
 function renderAlertsBase() {
   const el = $("#alerts"); if (!el) return;
   S.alerts = S.alerts.filter(a => a.type !== "task" || (S.tasks[a.id] && isOpen(S.tasks[a.id])));
@@ -118,8 +125,10 @@ function sysNotify(title, body, taskId) { ({ title, body } = Pipes.run("notify:t
 
 /* ---------- Google Calendar mirroring ---------- */
 const GCAL = "Google Calendar"; let MCP; const calBusy = {}, calAgain = {};
+/** claude.ai's MCP capability (window.claude.use("mcp")), asked once; null outside claude.ai or when refused. */
 async function getMcp() { if (MCP !== undefined) return MCP; try { MCP = window.claude && window.claude.use ? await window.claude.use("mcp") : null; } catch (e) { MCP = null; } return MCP; }
 function setCalStatus(s) { S.calStatus = s; const el = $("#gcalStatus"); if (el) el.textContent = s; }
+/** Show a Google Calendar sync failure in plain words (reconnect, add the connector, allow it, blocked by the organization, or the raw message) in the calendar status line. */
 function calError(e) {
   const c = e && e.code;
   const msg = c === "needs_reauth" ? "Reconnect Google Calendar in claude.ai Settings → Connectors to keep syncing reminders."
@@ -130,6 +139,7 @@ function calError(e) {
     : "Couldn't reach Google Calendar just now. Reminders still work in this page.";
   setCalStatus(msg); if (S._lastCalErr !== msg) toast(msg); S._lastCalErr = msg;
 }
+/** The event id in a Google Calendar connector reply, whatever its shape (payload object, nested event, or text), or null. */
 function extractEventId(r) {
   const p = r && r.payload !== undefined ? r.payload : r;
   const pick = o => o && typeof o === "object" ? (o.eventId || o.id || (o.event && (o.event.id || o.event.eventId)) || null) : null;
@@ -138,7 +148,9 @@ function extractEventId(r) {
   const mm = s.match(/"eventId"\s*:\s*"([^"]+)"/) || s.match(/"id"\s*:\s*"([A-Za-z0-9_]{6,})"/) || s.match(/event ?id[=: ]+([A-Za-z0-9_]{6,})/i);
   return mm ? mm[1] : null;
 }
+/** Delete every calendar event of a task's reminders (t.calEvents) and forget them. */
 function calDeleteAll(t) { const ev = t.calEvents || {}; Object.values(ev).forEach(v => { const id = typeof v === "string" ? v : v && v.id; if (id) calDelete(id); }); t.calEvents = {}; }
+/** Delete one Google Calendar event by id through the connector (only while Google Calendar sync is on; failures are ignored). */
 async function calDelete(eid) { if (!S.settings.gcal) return; const m = await getMcp(); if (!m) return; try { await m.callTool(GCAL, "delete_event", { eventId: eid, notificationLevel: "NONE" }); } catch (e) {} }
 /** Reconcile a task's future reminder moments with Google Calendar events (one event per reminder). */
 async function calSync(task) {
@@ -174,6 +186,7 @@ async function calSync(task) {
   } catch (e) { calError(e); }
   finally { calBusy[id] = false; if (calAgain[id]) { delete calAgain[id]; calSync(S.tasks[id] || task); } }
 }
+/** Settings → Sync all now: puts the upcoming reminders of every task on Google Calendar one task at a time, with progress in the status line. */
 async function gcalSyncAll(btn) {
   if (!S.settings.gcal) { setCalStatus("Turn on Google Calendar first."); return; }
   const list = remTasks().filter(t => activeReminderTimes(t).some(x => !x.nag && x.at > nowStr()));
