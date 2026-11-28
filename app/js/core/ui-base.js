@@ -14,6 +14,9 @@ const ALERT_AFTER = []; // fns(alertsEl) run in push order after renderAlerts (j
 const BUCKET_MENU = []; // fns(R, view, bucket) → html added to a kanban column's menu (js/projects/project-pages.js), in push order
 const DROP_TARGETS = []; // {routes, drop(ts, route)}: sidebar drops (CONTRACT.md section 5)
 const NEXT_ACTION_SKIP = []; // fns(project) → true: no next-action prompt
+const CHOICES = []; // rows of Settings → Choose how Trellis works (js/settings/choices.js; CONTRACT.md)
+const filterMode = () => S.settings.filterDialect || S.settings.quickAddMode || "mindwtr";
+const plainDateField = wide => { const v = S.settings.plainDateMeans, m = S.settings.quickAddMode; return v === "due" || v === "planned" ? v : m === "todoist" || wide && (m === "superprod" || S.settings.keyPreset === "things") ? "planned" : "due"; };
 const URL_ACTIONS = []; // {action, run(params)}: trellis:// actions
 const MODAL_AFTER = []; // fns(html) after openModal shows a dialog (Pipes "modal:html" first)
 const PLUGIN_BOOT = []; // code run in every plug-in frame before its own, joined by \n (js/integrations/plugins.js)
@@ -271,7 +274,7 @@ const smartNavKeys = () => { const v = lpGet("smartNav", null); return Array.isA
 const navHidden = () => lpGet("navHidden", []);
 const navFolded = g => { const f = lpGet("navFolded", {}); return f[g] !== undefined ? f[g] : g === "extras"; };
 function navItemsHTML(cat, keys) {
-  const hid = navHidden();
+  const hid = navHidden().concat({ focus: ["myday", "today"], myday: ["focus", "today"], today: ["focus", "myday"] }[S.settings.todayModel] || []);
   return keys.filter(k => cat.items[k] && (cat.items[k].fixed || !hid.includes(k))).map(k => { const x = cat.items[k]; let n = x.n; if (x.count) { try { n = x.count(); } catch (e) { n = ""; } } return navBtn(x.route, x.label, x.icon, n, x.hot, x.on); }).join("");
 }
 function navGroupHTML(id, label, inner, tools) {
@@ -315,7 +318,7 @@ function compileFilter(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId, inbox: p.inbox }; });
   const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
   if (typeof Filter === "undefined") return { test: () => true, errors: [] };
-  return Filter.compile(q, { now: wallNow(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "mindwtr" });
+  return Filter.compile(q, { now: wallNow(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: filterMode() });
 }
 
 /* ---------- task rows ---------- */
@@ -446,7 +449,7 @@ function renderHead(m) {
 }
 function qaOpts() {
   return { mode: S.settings.quickAddMode || "mindwtr", now: wallNow(), lang: typeof I18n !== "undefined" ? I18n.lang : "en", projects: activeProjects().map(p => ({ id: p.id, name: p.name, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: visibleAreas().map(a => ({ id: a.id, name: a.name })),
-    people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: S.settings.weekStart || 1 } };
+    people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: S.settings.weekStart || 1 }, plainDate: S.settings.plainDateMeans, repeatStrategy: S.settings.defaultRepeatStrategy, repeatMode: S.settings.defaultRepeatMode };
 }
 /* QA_LAYERS: fns(text, inner) → parsed, first pushed innermost; parseQuickBelow(fn, text): the layers pushed before fn
    (app/CONTRACT.md section 5). */
@@ -677,7 +680,7 @@ function groupSelect(cur, act) { return `<label class="lbl">${esc(I7("groupBy", 
 const SORTS = [["default", "sort.default"], ["due", "sort.due"], ["start", "sort.start"], ["review", "sort.review"], ["priority", "sort.priority"], ["estimate", "sort.estimate"], ["title", "sort.title"], ["created", "sort.created"], ["completed", "sort.completed"]];
 const GROUPS = [["default", "group.default"], ["none", "group.none"], ["context", "group.context"], ["area", "group.area"], ["project", "group.project"], ["tag", "group.tag"], ["energy", "group.energy"], ["priority", "group.priority"], ["completed", "group.completed"]];
 const SORT_EXTRA = {}; // key → {label: () => string, cmp(a, b)}: extra sort choices (js/taskwarrior/urgency.js urgency, js/taskwarrior/properties.js global properties)
-const viewSort = v => lpGet("sort:" + v, "default");
+const viewSort = v => lpGet("sort:" + v, /^(due|priority|urgency)$/.test(S.settings.listOrder) ? S.settings.listOrder : "default");
 const viewGroup = v => lpGet("group:" + v, "default");
 function sortTasks(list, how) {
   const nl = (a, b) => (a || "9999").localeCompare(b || "9999");

@@ -62,7 +62,7 @@
   function fOpts(includeNulls) {
     const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId, inbox: p.inbox }; });
     const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
-    return { now: new Date(), projects, areas, includeNulls: !!includeNulls, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "mindwtr" };
+    return { now: new Date(), projects, areas, includeNulls: !!includeNulls, weekStart: S.settings.weekStart || 1, mode: filterMode() };
   }
   function fCompile(q, includeNulls) {
     q = String(q || "").trim();

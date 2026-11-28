@@ -11,6 +11,7 @@
     gtd: () => IT("sgGtd", "GTD preferences (Focus limit, review interval, archiving, clarify steps, start page)"),
     appearance: () => IT("sgLook", "Language and display (priority style, date format, density)"),
     calendar: () => IT("sgCal", "Calendar (week start, repeats, holidays)"),
+    choices: () => L("cho.sg"),
   };
   const syncGroups = () => (TS() && TS().meta.get("syncGroups", null)) || {};
   const groupOn = g => (g.id in syncGroups() ? !!syncGroups()[g.id] : g.on);

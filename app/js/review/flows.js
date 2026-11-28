@@ -451,9 +451,11 @@
   DO["cl-ai-dismiss"] = () => { harvest(); CL.ai = null; renderCl(); };
 
   /* ---------- 2. NEXT ACTION PROMPT (after a project's / section's last next action) ---------- */
-  function nextActionPrompt(project, sectionId) {
+  function nextActionPrompt(project, sectionId, now) {
     for (let i = NEXT_ACTION_SKIP.length - 1; i >= 0; i--) if (NEXT_ACTION_SKIP[i](project)) return;
     const p = project && (S.projects[project.id] || project); if (!p) return;
+    const how = S.settings.nextActionPrompt; if (how === "off") return; // C12: unset = this dialog
+    if (how === "toast" && !now) { toastActions(L("cho.napT", { name: p.name }), [{ label: I7s("Add next action"), fn: () => nextActionPrompt(p, sectionId, 1) }]); return; }
     const sec = sectionId && (p.sections || []).find(s => s.id === sectionId);
     mShow("nap", `<h2>What's the next action for ${esc(p.name)}?</h2>
       <p class="sub">${sec ? `The section “${esc(sec.title || sec.name || "")}” has no next action left.` : "This project has no next action left."} Quick-add syntax works.</p>
@@ -481,7 +483,7 @@
     : route === "review-home" ? { kind: "review-home", title: L("review.title"), sub: L("review.sub"), noQuickAdd: true } : null);
   const c0 = () => ctx();
   const T0 = () => today();
-  const stale = () => Engine.staleItems(liveTasks(), S.projects, c0());
+  const stale = () => Engine.staleItems(liveTasks(), S.projects, c0(), S.settings.staleDays || 14);
   const waitingAll = () => liveTasks().filter(t => t.status === "waiting");
   const waitingDue = () => waitingAll().filter(t => Engine.followUpDue(t, c0()));
   const activeOnly = () => activeProjects().filter(p => p.status === "active");
@@ -912,10 +914,10 @@ ${text.slice(0, 6000)}`;
   /* Settings is a routed page (#settings/<category>): category list on the left (a drill-in list on phones), sections on the right.
      Sections keep their ids; SEC_CAT maps each id (including SETTINGS_SECTIONS from other modules) to a category; unknown ids go to General. */
   const secBox = (id, title, body) => `<section class="fl-sec st-sec" data-sec="${id}"><h3>${title}</h3><div class="stack">${body}</div></section>`;
-  const SETTINGS_CATS = [["general", "sliders"], ["appearance", "sun"], ["quickadd", "plus"], ["focus", "focus"], ["reminders", "bell"], ["time", "clock"], ["calendar", "cal"], ["sync", "repeat"], ["integrations", "link"], ["ai", "spark"], ["data", "archive"], ["keyboard", "list"], ["about", "note"]];
+  const SETTINGS_CATS = [["general", "sliders"], ["choices", "gear"], ["appearance", "sun"], ["quickadd", "plus"], ["focus", "focus"], ["reminders", "bell"], ["time", "clock"], ["calendar", "cal"], ["sync", "repeat"], ["integrations", "link"], ["ai", "spark"], ["data", "archive"], ["keyboard", "list"], ["about", "note"]];
   const SEC_CAT = { home: "general", prio: "general", manage: "general", look: "appearance", appearance: "appearance", sidebar: "appearance", qa: "quickadd", focus: "focus", clarify: "focus", goal: "focus",
     rem: "reminders", pomo: "time", sp: "time", cal: "calendar", gcal: "calendar", sync: "sync", native: "sync", integrations: "integrations", email: "integrations", ai: "ai",
-    life: "data", data: "data", import: "data", keys: "keyboard", about: "about" };
+    life: "data", data: "data", import: "data", keys: "keyboard", about: "about", cho: "choices" };
   window.SETTINGS_CATEGORY_OF = SEC_CAT;
   const catOf = id => SETTINGS_CATS.some(c => c[0] === SEC_CAT[id]) ? SEC_CAT[id] : "general";
   const isSettingsRoute = () => /^settings(\/|$)/.test(S.route || "") && !S.search;
@@ -928,6 +930,7 @@ ${text.slice(0, 6000)}`;
     vikunja: "Call Ana friday at 15:00 *work +Launch !3",
     todoist: "Call Ana friday 3pm @work #Launch p2",
     ticktick: "Call Ana friday 3pm-4pm #work ~Launch !high", // js/tasks/todoist-ticktick-extras.js
+    superprod: "Call Ana @friday 15:00 #work +Launch p2 30m",
   };
   const qaEx = m => (typeof W9A !== "undefined" && W9A.qaExample ? W9A.qaExample(QA_EX[m]) : QA_EX[m]); // localised example title (js/i18n/leftovers.js)
   const fileBtn = (doName, label, accept, multi) => `<label class="btn" style="cursor:pointer">${ic("note")}${label}<input type="file" hidden accept="${accept}" ${multi ? "multiple" : ""} data-act-change="fl-change" data-do="${doName}"></label>`;
@@ -945,7 +948,7 @@ ${text.slice(0, 6000)}`;
     if (want("look")) h += sec("look", esc(L("settings.theme")), themeHTML());
     if (want("keys")) h += sec("keys", esc(L("settings.keys")), `<div class="fl-grid">${selc("keyPreset", L("settings.keyPreset"), [["standard", L("settings.keyStandard")], ["vim", L("settings.keyVim")], ["emacs", L("settings.keyEmacs")]].concat(typeof KEY_PRESET_LABELS !== "undefined" ? KEY_PRESET_IDS.filter(k => !["standard", "vim", "emacs"].includes(k)).map(k => [k, KEY_PRESET_LABELS[k] || k]) : []), "str", "standard")}</div><div><button type="button" class="btn" data-act="help">${ic("list")}${esc(L("settings.keyShow"))}</button></div>`);
     if (want("about")) h += sec("about", esc(L("settings.about")), aboutHTML());
-    h += sec("qa", esc(L("settings.qa")), `<div class="fl-field">Syntax style${["mindwtr", "trellis", "vikunja", "todoist", "ticktick"].map(m => `<label class="switch" style="margin-top:4px"><input type="radio" name="flQaMode" value="${m}" ${mode === m ? "checked" : ""} data-act-change="fl-change" data-do="set" data-k="quickAddMode" data-type="str"><span>${m[0].toUpperCase() + m.slice(1)}<div class="fl-ex">${esc(qaEx(m))}</div>${mode === m ? exChips(m) : ""}</span></label>`).join("")}</div>
+    h += sec("qa", esc(L("settings.qa")), `<div class="fl-field">Syntax style${["mindwtr", "trellis", "vikunja", "todoist", "ticktick", "superprod"].map(m => `<label class="switch" style="margin-top:4px"><input type="radio" name="flQaMode" value="${m}" ${mode === m ? "checked" : ""} data-act-change="fl-change" data-do="set" data-k="quickAddMode" data-type="str"><span>${m === "superprod" ? "Super Productivity" : m[0].toUpperCase() + m.slice(1)}<div class="fl-ex">${esc(qaEx(m))}</div>${mode === m ? exChips(m) : ""}</span></label>`).join("")}</div>
       ${swc("detectDates", "Detect natural dates", "Words like “tomorrow” or “next fri 3pm” set the date.", true)}
       ${swc("cleanDates", "Clean up date text", "Remove recognised date words from the title.", true)}
       ${timec("defaultDueTime", "Default due time (leave empty for date-only)")}`, o("qa"));

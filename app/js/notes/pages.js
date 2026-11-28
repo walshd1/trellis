@@ -131,7 +131,7 @@ const AppflowyPages = (() => {
   const BLOCK_RE = new RegExp(`^\\s*\\[\\[(?:page:(${ID})(?:\\|([^\\]\\n]*))?|view:(project|filter):(${ID}):(${ID})|(toc))\\]\\]\\s*$`);
   const MENTION_RE = new RegExp(`\\[\\[page:(${ID})(?:\\|([^\\]\\n]*))?\\]\\]`, "g");
   const cleanLabel = s => String(s || "").replace(/[\]|\n]/g, "").trim();
-  const pageToken = p => `[[page:${p.id}|${cleanLabel(titleOf(p))}]]`;
+  const pageToken = p => (S.settings.linkStyle === "title" ? `[[${cleanLabel(titleOf(p))}]]` : `[[page:${p.id}|${cleanLabel(titleOf(p))}]]`);
   /** Body → [{t: "text", md} | {t: "page", id, label} | {t: "view", ok, oid, vid} | {t: "toc"}]; text segments wrap every block. */
   function segments(body) {
     const out = []; let buf = []; let code = false;

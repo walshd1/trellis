@@ -652,7 +652,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   function sweepCycles() {
     freezeSnapshots();
     if (!S.settings.cycleAutoRollover) return;
-    P.rolloverPlan(cycles(), all(), today()).forEach(pl => {
+    P.rolloverPlan(cycles(), all().filter(t => !spaceRec(t)), today()).forEach(pl => {
       const to = cycleById(pl.to);
       pl.taskIds.forEach(id => updateTask(id, { cycleId: pl.to }, { by: "automation" }));
       if (pl.taskIds.length && S.ready) toast(`Moved ${plural(pl.taskIds.length, "unfinished task")} to “${to.name}”`);

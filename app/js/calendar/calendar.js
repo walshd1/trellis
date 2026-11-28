@@ -19,7 +19,7 @@ const calCeil = m => Math.ceil(m / CAL_SNAP) * CAL_SNAP;
 const calPrio = t => t.priority ? prioClass(t.priority) : "p0";
 function calDay() { if (!S.ui.calDay) S.ui.calDay = today(); return S.ui.calDay; }
 function calMode() { const m = S.ui.calMode; return CAL_MODES.some(x => x[0] === m) ? m : "month"; }
-function calWeekStart() { return S.settings.weekStart === 0 ? 0 : 1; }
+function calWeekStart() { const w = S.settings.weekStart; return w === 0 || w === 6 ? w : 1; }
 function calStartOfWeek(d) { const dow = parseYmd(d).getDay(); return addDays(d, -((dow - calWeekStart() + 7) % 7)); }
 function calDaysCount() {
   if (S.ui.calDays == null) { try { const v = Number(localStorage.getItem("trellis-tc-days")); if (v >= 2 && v <= 7) S.ui.calDays = v; } catch (e) {} }

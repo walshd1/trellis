@@ -511,7 +511,7 @@ function createProject(fields) {
   const used = Object.values(S.projects).map(p => p.color);
   const color = PALETTE.find(c => !used.includes(c)) || PALETTE[Object.keys(S.projects).length % PALETTE.length];
   const views = defaultViews();
-  const p = Object.assign({ v: 2, id: newId(), name: "New project", color, areaId: null, parentId: null, notes: "", status: "active", cancelled: false, flow: "parallel", sections: [], focused: false, favorite: false,
+  const p = Object.assign({ v: 2, id: newId(), name: "New project", color, areaId: null, parentId: null, notes: "", status: "active", cancelled: false, flow: S.settings.defaultProjectFlow === "seq-all" ? "seq-all" : "parallel", sections: [], focused: false, favorite: false,
     reviewAt: null, start: null, due: null, identifier: "", nextNum: 1, views, viewId: views[0].id, createdAt: Date.now() }, fields);
   saveProject(p); return p;
 }
@@ -597,15 +597,20 @@ const COMPLETE_HOOKS = []; // fns(task, nextInstance|null) after a task is compl
 let sweepDepth = 0;
 /** True while the lifecycle sweep runs: its writes are housekeeping, not user actions (js/taskwarrior/undo.js does not journal them). */
 const sweepRunning = () => sweepDepth > 0;
+/** A shared space's record (personal sweeps leave it alone or use the defaults: CONTRACT.md "Choose how Trellis works") */
+const spaceRec = r => typeof TrellisSpaces === "object" && TrellisSpaces.isSpaceRec(r);
 function sweep() {
   if (!S.ready) return;
   sweepDepth++;
   try { inAllWorkspaces(() => { // js/projects/workspaces.js: the sweep and its hooks see every workspace, not only the open one
     SWEEP_HOOKS.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
-    const l = Engine.lifecycle(Object.values(S.tasks), S.projects, new Date(), S.settings);
-    l.archive.forEach(id => { const t = S.tasks[id]; t.status = "archived"; t.archivedAt = Date.now(); saveTask(t); });
-    l.purge.forEach(purgeTask);
-    l.purgeProjects.forEach(purgeProject);
+    const ts = Object.values(S.tasks), ps = Object.values(S.projects);
+    [[x => !spaceRec(x), S.settings], [spaceRec, {}]].forEach(([f, s]) => {
+      const l = Engine.lifecycle(ts.filter(f), ps.filter(f), new Date(), s);
+      l.archive.forEach(id => { const t = S.tasks[id]; t.status = "archived"; t.archivedAt = Date.now(); saveTask(t); });
+      l.purge.forEach(purgeTask);
+      l.purgeProjects.forEach(purgeProject);
+    });
   }); } finally { sweepDepth--; }
 }
 

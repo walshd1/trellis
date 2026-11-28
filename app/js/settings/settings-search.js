@@ -26,7 +26,7 @@
   let IDX = null, IDXKey = "", building = false;
   function buildIndex(force) {
     if (building) return IDX || []; // re-entry: a section rendered for the index reads the palette, which reads this index
-    const key = lang() + "|" + (typeof SETTINGS_SECTIONS !== "undefined" ? SETTINGS_SECTIONS.length : 0);
+    const key = lang() + "|" + (typeof SETTINGS_SECTIONS !== "undefined" ? SETTINGS_SECTIONS.length : 0) + "|" + CHOICES.length;
     if (IDX && !force && key === IDXKey) return IDX;
     const fn = BODY.settings; if (typeof fn !== "function") return (IDX = []);
     building = true;
@@ -72,6 +72,8 @@
     return res.sort((a, b) => b.s - a.s || a.e.text.length - b.e.text.length).slice(0, limit || 50).map(x => x.e);
   }
   W.buildIndex = buildIndex; W.searchSettings = searchSettings;
+  // Settings → Choose how Trellis works (js/settings/choices.js, loaded on first use)
+  let cho = 0; SETTINGS_SECTIONS.push({ id: "cho", title: () => L("cho.sec"), html: () => (cho ? Choices.html() : (lzJS("settings/choices").then(() => { cho = 1; window.refreshSettings(); }, () => {}), "")) });
   const crumb = e => e.kind === "section" || !e.secTitle || norm(e.secTitle) === norm(e.text) ? e.catLabel : e.catLabel + " › " + e.secTitle;
   function findLive(e) {
     const sec = $1(`#viewBody [data-sec="${CSS.escape(e.sec)}"]`); if (!sec) return null;

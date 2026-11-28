@@ -147,12 +147,14 @@ function completeSubtasks(ids) {
   try { ids.forEach(id => { const x = S.tasks[id]; if (x && !isDoneStatus(x)) completeTask(id); }); } finally { S.olBulk = false; }
   toast(OL("sub.completedKids", "Completed {count} subtasks", { count: ids.length }), () => ids.forEach(id => { if (S.tasks[id] && isDoneStatus(S.tasks[id])) reopenTask(id); }));
 }
+/** A parent completed with open subtasks (C24): "ask" (toast below), "complete" (js/tasks/todoist-ticktick-extras.js) or "leave" */
+const parentCompleteMode = () => (S.settings.completeSubtasks ? "complete" : /^(ask|leave)$/.test(S.settings.parentComplete) ? S.settings.parentComplete : "ask");
 COMPLETE_HOOKS.push((t, next) => {
   const pid = Engine.parentOf(t, S.tasks);
   if (next && pid) relateTasks(pid, next.id, "subtask"); // a repeating subtask's next instance stays under its parent
   if (S.olBulk) return;
   const open = Engine.subtreeIds(t.id, S.tasks).slice(1).map(id => S.tasks[id]).filter(x => x && isOpen(x) && x.status !== "reference");
-  if (open.length) toastActions(OL("sub.openLeft", "{count} subtasks are still open.", { count: open.length }), [{ label: OL("sub.completeKids", "Complete them"), fn: () => completeSubtasks(open.map(x => x.id)) }]);
+  if (open.length && parentCompleteMode() === "ask") toastActions(OL("sub.openLeft", "{count} subtasks are still open.", { count: open.length }), [{ label: OL("sub.completeKids", "Complete them"), fn: () => completeSubtasks(open.map(x => x.id)) }]);
   if (pid && S.settings.autoCompleteParent) {
     const p = S.tasks[pid];
     if (p && isOpen(p) && Engine.childrenOf(p, S.tasks).every(k => !isOpen(k))) setTimeout(() => { if (S.tasks[pid] && isOpen(S.tasks[pid])) completeTask(pid); }, 0);

@@ -49,7 +49,7 @@
         let bs = blocks(run, depth);
         const par = parentId ? S.tasks[parentId] : null;
         if (par && par.subManual) { const ord = kidOrder(par); bs = bs.map((b, i) => ({ b, key: ord.includes(b.id) ? ord.indexOf(b.id) : 1e6 + i })).sort((x, y) => x.key - y.key).map(x => x.b); }
-        else if (!parentId && !projectRoute && bs.some(b => rankOf(S.tasks[b.id], k) != null)) bs = bs.map((b, i) => ({ b, key: rankOf(S.tasks[b.id], k) ?? i })).sort((x, y) => x.key - y.key).map(x => x.b);
+        else if (!parentId && !projectRoute && S.settings.listOrder !== "smart" && bs.some(b => rankOf(S.tasks[b.id], k) != null)) bs = bs.map((b, i) => ({ b, key: rankOf(S.tasks[b.id], k) ?? i })).sort((x, y) => x.key - y.key).map(x => x.b);
         return bs.flatMap(b => [b.el].concat(b.rows.length > 1 ? sortRun(b.rows.slice(1), depth + 1, b.id) : []));
       };
       const minD = Math.min(...rows.map(depthOf));

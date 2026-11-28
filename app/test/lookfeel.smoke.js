@@ -130,7 +130,9 @@ const contrast = () => {
     ok(await ev(() => S.settings.quickAddMode === "todoist" && S.settings.keyPreset === "todoist" && !document.querySelector(".lf-offer")), "“Switch both” sets quickAddMode and keyPreset");
     await p.click('[data-sec="lf-look"] input[value="mindwtr"]', { force: true }); await wait(300);
     await p.click('.lf-offer [data-v="no"]'); await wait(200);
-    ok(await ev(() => S.settings.quickAddMode === "todoist" && (S.settings.editorLayout || {}).mode === "inrow"), "“Keep my settings” leaves the syntax alone; the look still sets its detail pane");
+    // (changed with Choose how Trellis works, C31: a picked look offers its detail pane with the syntax and keys; "Switch both"
+    // above applied Todoist's pop-up, and "Keep my settings" now keeps that too instead of silently setting the in-row editor)
+    ok(await ev(() => S.settings.quickAddMode === "todoist" && (S.settings.editorLayout || {}).mode === "popup"), "“Keep my settings” leaves the syntax and the detail pane alone");
     await p.click('[data-sec="lf-look"] input[value="trellis"]', { force: true }); await wait(300);
     const back = await ev(() => ({ cls: document.body.className, groups: document.querySelectorAll("#side .lf-group").length, editor: (S.settings.editorLayout || {}).mode, lf: S.settings.lookFeel, w: Math.round(document.getElementById("side").getBoundingClientRect().width) }));
     ok(!/\blf-/.test(back.cls) && back.groups === 0 && back.lf === undefined && back.w === 256, "back to Trellis: classes and sidebar regrouping removed");

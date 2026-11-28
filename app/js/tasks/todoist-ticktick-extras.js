@@ -419,17 +419,19 @@
   function autoMyDay() {
     if (!S.settings.autoMyDay || !S.ready) return 0;
     const T = today(); const st = S.settings.autoMyDayLog && S.settings.autoMyDayLog.day === T ? S.settings.autoMyDayLog : { day: T, ids: [] }; let n = 0;
-    all().forEach(t => { if (!isOpen(t) || st.ids.includes(t.id) || t.myDay === T || ["someday", "reference"].includes(t.status)) return; const due = t.due && dateOf(t.due) <= T; if (!due) return; st.ids.push(t.id); updateTask(t.id, { myDay: T }); n++; });
+    all().forEach(t => { if (!isOpen(t) || spaceRec(t) || st.ids.includes(t.id) || t.myDay === T || ["someday", "reference"].includes(t.status)) return; const due = t.due && dateOf(t.due) <= T; if (!due) return; st.ids.push(t.id); updateTask(t.id, { myDay: T }); n++; });
     S.settings.autoMyDayLog = st; if (n) saveSettings(); return n;
   }
   W.autoMyDay = autoMyDay;
   SWEEP_HOOKS.push(autoMyDay);
+  /* C14: open tasks from an earlier My Day move to today */
+  SWEEP_HOOKS.push(() => { if (!S.settings.myDayCarryOver) return; const T = today(); all().forEach(t => { if (t.myDay && t.myDay < T && isOpen(t) && !spaceRec(t)) updateTask(t.id, { myDay: T }); }); });
 
   /* Completing a task completes its open sub-tasks (Todoist; opt-in setting). */
   let inBulk = false;
   Hooks.on("task:beforeComplete", c => {
     const id = c.id;
-    if (S.settings.completeSubtasks && !inBulk && S.tasks[id] && typeof Engine.subtreeIds === "function") {
+    if (parentCompleteMode() === "complete" && !inBulk && S.tasks[id] && typeof Engine.subtreeIds === "function") {
       try {
         const open = Engine.subtreeIds(id, S.tasks).slice(1).filter(k => S.tasks[k] && isOpen(S.tasks[k]) && S.tasks[k].status !== "reference");
         if (open.length) { inBulk = true; const bulk = S.olBulk; S.olBulk = true; try { open.reverse().forEach(k => { if (S.tasks[k] && isOpen(S.tasks[k])) completeTaskNow(k); }); } finally { S.olBulk = bulk; inBulk = false; } }
@@ -440,7 +442,7 @@
   /* Type a date in words in the task details (Todoist: natural language in the date field). */
   DRAWER_SECTIONS.push(t => {
     if (!t || t.deletedAt) return "";
-    const def = (S.settings.quickAddMode || "mindwtr") === "todoist" ? "planned" : "due";
+    const def = plainDateField();
     return `<div class="tt-nl"><label class="lbl">${esc(TT("nlLabel", "Type a date"))}<input class="ctl sm" data-act-change="tt-nldate" data-id="${esc(t.id)}" placeholder="${esc(TT("nlPh", "next fri 3pm, in 3 days, Dec 24"))}" aria-label="${esc(TT("nlLabel", "Type a date"))}"></label><label class="lbl">${esc(TT("nlField", "Sets"))}<select class="ctl sm" data-tt-nlfield="${esc(t.id)}" aria-label="${esc(TT("nlField", "Sets"))}">${[["due", TT("nlDue", "Due date")], ["planned", TT("nlPlanned", "Planned date")], ["start", TT("nlStart", "Start date")]].map(([v, l]) => `<option value="${v}" ${v === def ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label></div>`;
   });
   ACT["tt-nldate"] = (el, e, c) => {

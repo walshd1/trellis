@@ -115,6 +115,8 @@ function quickAddOptions(s, now) {
     areas: (st.areas || []).map(a => ({ id: a.id, name: a.name })),
     people: (st.people || []).map(p => p.name),
     settings: { detectDates: st.detectDates !== false, cleanDates: st.cleanDates !== false, defaultDueTime: st.defaultDueTime || null, weekStart: st.weekStart || 1 },
+    // the user's choices (app Settings → Choose how Trellis works; sync group "choices"): a plain date's field, repeat defaults
+    plainDate: st.plainDateMeans, repeatStrategy: st.defaultRepeatStrategy, repeatMode: st.defaultRepeatMode,
   };
 }
 

@@ -7,14 +7,10 @@
   /* ======================================================================
      5. MICROSOFT TO DO KEYS: CONFIRM BEFORE DELETING (To Do's default)
      ====================================================================== */
+  // C65: the To Do and Things keys offer their behaviours in a confirm step (js/settings/choices.js) instead of switching them on
   function msPresetChosen() {
-    if (S.settings.keyPreset !== "mstodo" || S.settings.w5uMsDelOffered) return;
-    S.settings.w5uMsDelOffered = true;
-    const was = S.settings.confirmDelete === true;
-    if (!was) S.settings.confirmDelete = true;
-    saveSettings();
-    if (!was) toast(IT("msDelOn", "Microsoft To Do keys are on. Confirm before deleting is now on too, as in To Do. Change it in Settings → General → Deleting."), () => { S.settings.confirmDelete = false; saveSettings(); scheduleRender(); });
-    scheduleRender();
+    const k = S.settings.keyPreset; if (k !== "mstodo" && k !== "things") return;
+    lzJS("settings/choices").then(() => Choices.offerKeys(k), () => {});
   }
   W.msPresetChosen = msPresetChosen;
   document.addEventListener("change", e => { const el = e.target; if (el && el.dataset && el.dataset.k === "keyPreset") setTimeout(msPresetChosen, 0); });

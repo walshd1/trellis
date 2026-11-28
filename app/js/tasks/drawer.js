@@ -216,7 +216,7 @@ function setDatePart(t, f, part, v) {
   if (!d) return null;
   return tm ? `${d}T${tm}` : d;
 }
-function recPatch(fn) { const t = cur(); const r = clone(t.recurrence || { freq: "week", interval: 1, strategy: "strict", ends: { type: "never" } }); fn(r); updateTask(t.id, { recurrence: r }); renderDrawer(); }
+function recPatch(fn) { const t = cur(); const r = clone(t.recurrence || QuickAdd.repeatDefaults({ freq: "week", interval: 1, strategy: "strict", ends: { type: "never" } }, S.settings)); fn(r); updateTask(t.id, { recurrence: r }); renderDrawer(); }
 document.addEventListener("DOMContentLoaded", () => {
   const D = dr();
   D.addEventListener("input", e => {
@@ -246,7 +246,7 @@ document.addEventListener("DOMContentLoaded", () => {
     else if (f === "nagMin") updateTask(t.id, { nagMin: +v || 0 });
     else if (f === "taskMode") updateTask(t.id, { taskMode: e.target.checked ? "list" : "task" });
     else if (f === "stepDone") { const s = t.steps.find(x => x.id === e.target.dataset.sid); if (s) { s.done = e.target.checked; saveTask(t); } }
-    else if (f === "rec-preset") { if (!v) return; const rule = v === "custom" ? { freq: "week", interval: 2, strategy: "strict" } : v === "weekday" ? { freq: "week", interval: 1, byDay: [1, 2, 3, 4, 5], strategy: "strict" } : { freq: v, interval: 1, strategy: "strict" }; rule.ends = { type: "never" }; rule.resetChecklist = true; rule.occurrence = 1; const patch = { recurrence: rule }; if (!t.due && !t.start) patch.due = today(); updateTask(t.id, patch); }
+    else if (f === "rec-preset") { if (!v) return; const rule = v === "custom" ? { freq: "week", interval: 2, strategy: "strict" } : v === "weekday" ? { freq: "week", interval: 1, byDay: [1, 2, 3, 4, 5], strategy: "strict" } : { freq: v, interval: 1, strategy: "strict" }; rule.ends = { type: "never" }; rule.resetChecklist = true; rule.occurrence = 1; const patch = { recurrence: QuickAdd.repeatDefaults(rule, S.settings) }; if (!t.due && !t.start) patch.due = today(); updateTask(t.id, patch); }
     else if (f === "rec-interval") recPatch(r => { r.interval = Math.max(1, +v || 1); });
     else if (f === "rec-freq") recPatch(r => { r.freq = v; delete r.byDay; delete r.byMonthDay; delete r.nthWeekday; delete r.lastWeekdayOfMonth; });
     else if (f === "rec-mmode") recPatch(r => { delete r.byMonthDay; delete r.nthWeekday; delete r.lastWeekdayOfMonth; const a = t.due || t.start || today(); if (v === "days") r.byMonthDay = [parseYmd(a).getDate()]; if (v === "nth") { const d = parseYmd(a); r.nthWeekday = { n: Math.min(4, Math.ceil(d.getDate() / 7)), wd: d.getDay() }; } if (v === "lastwd") r.lastWeekdayOfMonth = true; });

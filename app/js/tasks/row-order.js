@@ -35,6 +35,7 @@
       p.relations = rest.concat(ids.filter(id => byId[id]).map(id => byId[id]), subs.filter(r => !ids.includes(r.taskId))); p.subManual = true; saveTask(p);
     } else if (vk === "focus" && ids.every(id => S.tasks[id] && S.tasks[id].focused)) ids.forEach((id, n) => { const x = S.tasks[id]; if (x.focusOrder !== n) { x.focusOrder = n; saveTask(x); } });
     else {
+      if (S.settings.listOrder === "smart") { toast(L("cho.noDrag")); return false; }
       const s = typeof viewSort === "function" ? viewSort(vk) : "default"; if (s && s !== "default") { toast(VT("sortedNoDrag", "This list is sorted by {sort}. Choose the default sort in View to order it by hand.", { sort: s })); return false; }
       const k = "r:" + vk; ids.forEach((id, n) => { const x = S.tasks[id]; if (!x.pos || x.pos[k] !== n) { x.pos = Object.assign({}, x.pos, { [k]: n }); saveTask(x); } });
     }
@@ -43,6 +44,7 @@
   W.reorderTo = (id, targetId, after) => { const row = $1(`#viewBody .row[data-id="${CSS.escape(String(id))}"]`); return !!row && reorderTo({ id, list: row.parentElement, depth: +(row.dataset.depth || 0) }, targetId, after); };
   // Pinned tasks first in every plain list (after the hand-made order is applied).
   AFTER.push(() => {
+    if (S.settings.floatToTop === "none" && !S.settings.starredTop) return; // C48
     $all("#viewBody .list").forEach(list => {
       const kids = [...list.children]; if (!kids.some(el => el.classList && el.classList.contains("row") && S.tasks[el.dataset.id] && S.tasks[el.dataset.id].pinned)) return;
       if (kids.some(el => !(el.classList && el.classList.contains("row")))) return;

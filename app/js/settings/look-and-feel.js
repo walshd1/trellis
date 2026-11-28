@@ -169,12 +169,13 @@ const LF = (() => {
     if (!MODES[id]) return false;
     const prev = mode(); if (prev === id && !opts.force) return true;
     const st = S.settings;
-    if (prev === "trellis" && id !== "trellis") st.lookFeelPrev = { editor: (st.editorLayout && st.editorLayout.mode) || "panel" };
+    // opts.ask (a card picked): the detail pane is offered, not set
+    if (prev === "trellis" && id !== "trellis" && !opts.ask) st.lookFeelPrev = { editor: (st.editorLayout && st.editorLayout.mode) || "panel" };
     st.lookFeel = id === "trellis" ? undefined : id; if (id === "trellis") delete st.lookFeel;
     if (id === "trellis") { const p = st.lookFeelPrev; if (p && p.editor) setEditorMode(p.editor); delete st.lookFeelPrev; }
-    else if (MODES[id].detail) setEditorMode(MODES[id].detail);
+    else if (MODES[id].detail && !opts.ask) setEditorMode(MODES[id].detail);
     save(); applyClasses();
-    if (typeof S.ui === "object") S.ui.lfOffer = id !== "trellis" && (offerQa(id) || offerKeys(id)) ? id : null;
+    if (typeof S.ui === "object") S.ui.lfOffer = id !== "trellis" && (offerQa(id) || offerKeys(id) || (opts.ask && offerDetail(id))) ? id : null;
     if (typeof renderSide === "function") renderSide();
     if (S.openId && typeof renderDrawer === "function") { try { renderDrawer(); } catch (e) {} }
     if (typeof scheduleRender === "function") scheduleRender();
@@ -183,16 +184,20 @@ const LF = (() => {
   const offerQa = id => { const q = MODES[id] && MODES[id].qa; return q && (S.settings.quickAddMode || "mindwtr") !== q ? q : null; };
   const keyOk = k => typeof KEY_PRESET_IDS === "undefined" || KEY_PRESET_IDS.includes(k);
   const offerKeys = id => { const k = MODES[id] && MODES[id].keys; return k && keyOk(k) && (S.settings.keyPreset || "standard") !== k ? k : null; };
+  const offerDetail = id => { const d = MODES[id] && MODES[id].detail; return d && ((S.settings.editorLayout || {}).mode || "panel") !== d ? d : null; };
+  const DETAIL = { panel: "ux.modePanel", popup: "ux.modePopup", inrow: "ux.modeInrow" };
   function acceptOffer(what) {
     const id = S.ui.lfOffer; S.ui.lfOffer = null; if (!id || what === "no") { if (typeof scheduleRender === "function") scheduleRender(); return; }
-    const q = offerQa(id), k = offerKeys(id);
+    const q = offerQa(id), k = offerKeys(id), d = offerDetail(id);
+    if (d && (what === "both" || what === "detail")) { if (!S.settings.lookFeelPrev) S.settings.lookFeelPrev = { editor: (S.settings.editorLayout || {}).mode || "panel" }; setEditorMode(d); }
     if (q && (what === "both" || what === "qa")) { S.settings.quickAddMode = q; S.settings.quickAddModeChosen = true; }
     if (k && (what === "both" || what === "keys")) S.settings.keyPreset = k;
     save(); if (typeof toast === "function") toast(IT("applied", "Look and feel updated.")); if (typeof scheduleRender === "function") scheduleRender();
   }
   function setNotesLook(n) { if (!NOTES[n]) return false; if (n) S.settings.notesLook = n; else delete S.settings.notesLook; save(); applyClasses(); if (typeof scheduleRender === "function") scheduleRender(); return true; }
   if (typeof ACT !== "undefined") {
-    ACT["lf-set"] = el => setMode(el.value || el.dataset.v);
+    ACT["lf-set"] = el => setMode(el.value || el.dataset.v, { ask: true });
+    ACT["lf-more"] = el => lzJS("settings/choices").then(() => Choices.offer(el.dataset.v));
     ACT["lf-offer"] = el => acceptOffer(el.dataset.v);
     ACT["lf-notes"] = el => setNotesLook(el.value);
     ACT["lf-serif"] = el => { S.settings.lfNotesSerif = !!el.checked; save(); applyClasses(); if (typeof scheduleRender === "function") scheduleRender(); };
@@ -207,12 +212,14 @@ const LF = (() => {
     let offer = "";
     const oid = S.ui && S.ui.lfOffer;
     if (oid && MODES[oid]) {
-      const q = offerQa(oid), k = offerKeys(oid);
-      if (q || k) {
+      const q = offerQa(oid), k = offerKeys(oid), d = offerDetail(oid);
+      if (q || k || d) {
         const parts = [];
         if (q) parts.push(IT("offerQa", "the {name} quick-add syntax", { name: QA_NAMES[q] || q }));
         if (k) parts.push(IT("offerKeys", "the {name} keyboard shortcuts", { name: keyName(k) }));
-        offer = `<div class="callout lf-offer" role="status"><p>${H(IT("offer", "Also switch to {what}?", { what: parts.join(IT("and", " and ")) }))}</p><div class="hstack">${q && k ? `<button type="button" class="btn primary sm" data-act="lf-offer" data-v="both">${H(IT("offerBoth", "Switch both"))}</button>` : ""}${q ? `<button type="button" class="btn sm ${k ? "" : "primary"}" data-act="lf-offer" data-v="qa">${H(IT("offerQaBtn", "Quick add only"))}</button>` : ""}${k ? `<button type="button" class="btn sm ${q ? "" : "primary"}" data-act="lf-offer" data-v="keys">${H(IT("offerKeysBtn", "Shortcuts only"))}</button>` : ""}<button type="button" class="btn sm" data-act="lf-offer" data-v="no">${H(IT("offerNo", "Keep my settings"))}</button></div></div>`;
+        if (d) parts.push(L("cho.lfDetail", { mode: L(DETAIL[d]) }));
+        const one = parts.length === 1, bt = (v, l, p) => `<button type="button" class="btn sm ${p ? "primary" : ""}" data-act="lf-offer" data-v="${v}">${H(l)}</button>`;
+        offer = `<div class="callout lf-offer" role="status"><p>${H(IT("offer", "Also switch to {what}?", { what: parts.slice(0, -1).join(", ") + (one ? "" : IT("and", " and ")) + parts[parts.length - 1] }))}</p><div class="hstack">${one ? "" : bt("both", q && k && !d ? IT("offerBoth", "Switch both") : L("cho.lfAll"), 1)}${q ? bt("qa", IT("offerQaBtn", "Quick add only"), one) : ""}${k ? bt("keys", IT("offerKeysBtn", "Shortcuts only"), one) : ""}${d ? bt("detail", L("cho.lfDetailBtn"), one) : ""}${bt("no", IT("offerNo", "Keep my settings"))}<button type="button" class="btn sm" data-act="lf-more" data-v="${H(oid)}">${H(L("cho.lfMore", { name: MODES[oid].label() }))}</button></div></div>`;
       }
     }
     const n = notesLook();

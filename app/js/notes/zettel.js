@@ -291,7 +291,7 @@ const Zettel = (() => {
 
   /* ---------- links: backlinks with context, unlinked mentions, orphans ---------- */
   const reEsc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const linkText = p => `[[${p.zk.id} ${String(titleOf(p)).replace(/[[\]|\n]/g, "").trim()}]]`;
+  const linkText = p => { const t = String(titleOf(p)).replace(/[[\]|\n]/g, "").trim(), k = S.settings.linkStyle; return k === "title" ? `[[${t}]]` : k === "id" ? `[[page:${p.id}|${t}]]` : `[[${p.zk.id} ${t}]]`; };
   /** Context text for previews: list / quote / heading markers dropped, "#tags" kept (wave 11 audit fix; w11s). */
   const ctxText = md => plainR(String(md || "").split("\n").map(l => l.replace(/^\s*(?:>\s?)+/, "").replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "").replace(/^#{1,6}\s+/, "")).join("\n").replace(/(^|[\s(,;])#(?=[\p{L}\p{N}_])/gu, "$1\u0001")).replace(/\u0001/g, "#");
   /** The line of `src` around its link to `target` (link-context preview). */

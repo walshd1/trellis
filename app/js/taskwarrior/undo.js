@@ -191,6 +191,7 @@ const TWJ = (() => {
   Object.defineProperty(S, "lastUndo", {
     configurable: true,
     get: () => {
+      if (S.settings.undoModel === "last") return lastToastUndo; // C66
       const last = pending || st().entries[st().entries.length - 1];
       if (lastToastUndo && (!last || (toastTie ? toastTie === last.id : toastAt >= last.at))) return lastToastUndo; // the toast is for the latest action
       return !editing() && last ? () => undo() : lastToastUndo;
@@ -200,7 +201,7 @@ const TWJ = (() => {
   window.addEventListener("keydown", e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase(); const isRedo = (k === "z" && e.shiftKey) || (k === "y" && !e.shiftKey && !e.metaKey);
-    if (!isRedo || editing() || (e.target && e.target.isContentEditable)) return;
+    if (!isRedo || editing() || (e.target && e.target.isContentEditable) || S.settings.undoModel === "last") return;
     e.preventDefault(); e.stopImmediatePropagation(); redo();
   }, true);
 
