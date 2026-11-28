@@ -93,6 +93,14 @@ const { chromium } = require("playwright");
       const sec = document.querySelector('[data-sec="io-settings-file"]'); SettingsFile.importText('{"format":"trellis-settings","version":1,"settings":{"focusLimit":4}}');
       const m = document.querySelector("#modalWrap").innerText; closeModal(); S.settings.language = "en"; saveSettings(); render(); return { sec: sec ? sec.innerText : "", m }; });
     ok(/Einstellungen exportieren/.test(r10.sec) && /Einstellungen importieren/.test(r10.m), "SF-08 strings are translated (German): " + r10.sec.slice(0, 80));
+    // SF-09 the Choose how Trellis works keys travel in the file (js/io/import-ui.js registers them when the file module loads)
+    const r11 = await p.evaluate(async () => { await ACT["sf-export"](); const reg = SettingsFile.extra.some(x => x.key === "plainDateMeans");
+      S.settings.plainDateMeans = "planned"; saveSettings(); const o = SettingsFile.build();
+      const pl = SettingsFile.plan(JSON.stringify(Object.assign({}, o, { settings: Object.assign({}, o.settings, { plainDateMeans: "due" }) })));
+      const bad = SettingsFile.plan(JSON.stringify(Object.assign({}, o, { settings: Object.assign({}, o.settings, { plainDateMeans: "sometimes" }) })));
+      delete S.settings.plainDateMeans; saveSettings();
+      return { reg, inFile: o.settings.plainDateMeans, change: pl.changes.some(c => c.key === "plainDateMeans" && c.to === "due"), skipped: bad.skipped.some(c => c.key === "plainDateMeans") }; });
+    ok(r11.reg && r11.inFile === "planned" && r11.change && r11.skipped, "SF-09 choice keys are exported, imported and checked against their options: " + JSON.stringify(r11));
     ok(!errs.length, "no page errors: " + JSON.stringify(errs.slice(0, 3)));
     await ctx.close();
   } catch (e) { fails++; console.log("FAIL " + e.message); }

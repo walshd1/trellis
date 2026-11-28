@@ -4261,10 +4261,13 @@ an automatic default `""` is stored as no key, so the code's old rule applies; r
 `reset(id)`, `isDefault(id)`, `presets()` (tool ids that tag an option), `plan(tool, only?)` → `[{id, from, to}]`,
 `offer(tool, only?)` (the confirm step), `offerKeys(preset)`, `shapes()`, `tools()`, `toolsOf(id)`, `html()`.
 
-**Settings file shapes** (for the JSON settings export/import built in parallel): `Choices.shapes()` →
+**Settings file shapes:** `Choices.shapes()` →
 `{key: {type: "enum" | "bool" | "int" | "time", options?: [values], min?, max?, scope: "user" | "device"}}`, one entry per row
-(dotted keys for nested ones, `lp:<name>` for the per-device layout preferences). The integrator registers these keys with
-the export/import allow-list; no export or import is built here.
+(dotted keys for nested ones, `lp:<name>` for the per-device layout preferences). The settings file (see "Settings file")
+carries them: when Export / Import settings first loads its module, js/io/import-ui.js (`sfLoad`) also loads this module
+and calls `SettingsFile.allow` for every row whose key the file doesn't list yet, with the row's options as the allowed
+values (`""`, "automatic", means unset and is never written) and the row's label in the import preview. Rows on nested
+keys are skipped (their parent object, e.g. `editorLayout`, is listed by the file itself). Test: settings-file SF-09.
 
 **New keys** (all in sync group "choices"; unset = the behaviour before this screen):
 

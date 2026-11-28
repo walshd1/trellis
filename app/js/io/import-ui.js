@@ -596,7 +596,26 @@
 
   /* ---------- Settings sections ---------- */
   // Settings file: Export / Import settings (js/io/settings-file.js, loaded on the first click; CONTRACT.md "Settings file")
-  const sfLoad = () => lzJS("io/settings-file").then(() => SettingsFile);
+  // the Choose how Trellis works keys the file doesn't list yet join it, with the shape of their row (js/settings/choices.js)
+  const sfChoice = c => {
+    if (c.type === "bool") return { type: "boolean" };
+    if (c.type === "int") return { type: "integer", min: c.min, max: c.max };
+    if (c.type === "time") return { type: "string", max: 5, test: v => /^\d{2}:\d{2}$/.test(v) };
+    const vals = c.options.map(x => x.value).filter(v => v !== "" && v != null);
+    const types = [...new Set(vals.map(v => (typeof v === "number" ? (Number.isInteger(v) ? "integer" : "number") : typeof v)))];
+    return vals.length ? { type: types.length === 1 ? types[0] : types, enum: vals } : null;
+  };
+  const sfLoad = () => Promise.all([lzJS("io/settings-file"), lzJS("settings/choices").catch(() => 0)]).then(() => {
+    if (!sfLoad.done) {
+      sfLoad.done = true;
+      const have = k => k in SettingsFile.KEYS || k in SettingsFile.DEVICE || SettingsFile.extra.some(x => x.key === k);
+      CHOICES.forEach(c => {
+        const key = c.lp || c.key; if (c.link || !key || key.includes(".") || have(key)) return;
+        const shape = sfChoice(c); if (shape) SettingsFile.allow(key, shape, { device: !!c.lp, label: c.label });
+      });
+    }
+    return SettingsFile;
+  });
   SETTINGS_SECTIONS.push({ id: "io-settings-file", title: () => L("sf.title"), html: () => `<p class="muted io-small">${esc(L("sf.sub"))}</p><div class="fl-inline"><button type="button" class="btn sm" data-act="sf-export">${ic("archive")}${esc(L("sf.export"))}</button><button type="button" class="btn sm" data-act="sf-pick">${ic("note")}${esc(L("sf.import"))}</button><input type="file" hidden id="sfFile" accept=".json,application/json" data-act-change="sf-import" aria-label="${esc(L("sf.import"))}"></div>` });
   ACT["sf-export"] = () => sfLoad().then(m => m.exportFile());
   ACT["sf-pick"] = el => { const i = el.parentNode.querySelector("#sfFile"); if (i) i.click(); };
