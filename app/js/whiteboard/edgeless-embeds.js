@@ -4,7 +4,7 @@
   const R = Edgeless._, M = R.M, IT = R.IT;
   const st = () => R.st;
   const E = s => esc(s);
-  const sel = () => { const s = st(); return s ? [...s.sel].map(id => s.els.get(id)).filter(Boolean) : []; };
+  const sel = R.selected; // js/whiteboard/edgeless.js
 
   /* ---------- web embeds on the canvas ---------- */
   const prov = u => { try { return DocsEmbeds.providerOf(u); } catch (e) { return null; } }; // the docs wave's allow-list

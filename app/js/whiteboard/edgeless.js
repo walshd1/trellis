@@ -347,7 +347,7 @@ const Edgeless = (() => {
   function renderInspector() { if (st) keepFocus(renderInspector0); }
   function renderInspector0() {
     if (!st) return; const box = $q(".edg-insp", st.host);
-    const els = [...st.sel].map(id => st.els.get(id)).filter(Boolean);
+    const els = selEls();
     if (!els.length || st.drag) { box.hidden = true; box.innerHTML = ""; return; }
     box.setAttribute("aria-label", IT("inspAria", "Selection: {what}", { what: els.length === 1 ? typeLabel(els[0]) : IT("nSel", "{n, plural, one {# element} other {# elements}}", { n: els.length }) }));
     let h = "";
@@ -426,7 +426,7 @@ const Edgeless = (() => {
   /* ======================================================================
      8. SELECTION, ADD, REMOVE
      ====================================================================== */
-  function onSelect() { if (!st) return; hook("select"); renderInspector(); drawUI(); const els = [...st.sel].map(id => st.els.get(id)).filter(Boolean); if (els.length === 1) announce(IT("selOne", "Selected {what}", { what: typeLabel(els[0]) + (els[0].text || els[0].title ? ": " + String(els[0].text || els[0].title).slice(0, 60) : "") })); else if (els.length) announce(IT("nSel", "{n, plural, one {# element} other {# elements}}", { n: els.length })); }
+  function onSelect() { if (!st) return; hook("select"); renderInspector(); drawUI(); const els = selEls(); if (els.length === 1) announce(IT("selOne", "Selected {what}", { what: typeLabel(els[0]) + (els[0].text || els[0].title ? ": " + String(els[0].text || els[0].title).slice(0, 60) : "") })); else if (els.length) announce(IT("nSel", "{n, plural, one {# element} other {# elements}}", { n: els.length })); }
   const announce = msg => { const l = st && $q(".edg-live", st.host); if (l) l.textContent = msg; };
   R.announce = announce;
   /** Selection expanded to whole groups (an element of a group selects the group's elements). */
@@ -800,7 +800,7 @@ const Edgeless = (() => {
   }
   R.menuAt = menuAt;
   function openMenu(x, y) {
-    const sel = [...st.sel].map(id => st.els.get(id)).filter(Boolean);
+    const sel = selEls();
     const items = [];
     if (sel.length && !ro()) items.push([IT("copy", "Copy") + " (Ctrl+C)", "edg-copy"], [IT("duplicate", "Duplicate") + " (Ctrl+D)", "edg-dup"]);
     if (!ro() && (st.clip || navigator.clipboard)) items.push([IT("paste", "Paste") + " (Ctrl+V)", "edg-paste"]);
@@ -1019,6 +1019,9 @@ body.lf-todoist .edg-tools,body.lf-mstodo .edg-tools{border-radius:8px}body.lf-m
   R.svgSafe = svgSafe; R.toSvg = toSvg; R.svgOf = svgOf;
 
   /* test / plug-in hooks */
+  /** The selected elements, in selection order ([] with no board open); R.selected for the other whiteboard files. */
+  function selEls() { return st ? [...st.sel].map(id => st.els.get(id)).filter(Boolean) : []; }
+  R.selected = selEls;
   R.draw = draw; R.drawSoon = drawSoon; R.drawUI = drawUI; R.commit = commit; R.select = select; R.onSelect = onSelect; R.add = add; R.remove = remove; R.newId = newEid; R.nextZ = nextZ; R.topZ = topZ;
   R.geo = geoOf; R.box = bboxOf; R.contentBox = contentBox; R.toWorld = toWorld; R.toScreen = toScreen; R.colour = colour; R.textSvg = textSvg; R.wrap = wrap; R.textWidth = textWidth; R.FONTS = FONTS;
   R.dashArr = dashArr; R.rotAttr = rotAttr; R.f2 = f2; R.page = page; R.ro = ro; R.setView = setView; R.fitBox = fitBox; R.fitAll = fitAll; R.zoomBy = zoomBy; R.vw = vw; R.vh = vh;

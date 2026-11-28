@@ -4,7 +4,7 @@
   const R = Edgeless._, IT = R.IT;
   const st = () => R.st;
   const E = s => esc(s);
-  const sel = () => { const s = st(); return s ? [...s.sel].map(id => s.els.get(id)).filter(Boolean) : []; };
+  const sel = R.selected; // js/whiteboard/edgeless.js
 
   /* ---------- notes: split and page order ---------- */
   const blocksOf = md => String(md || "").split(/\n{2,}/).map(x => x.trim()).filter(Boolean);
