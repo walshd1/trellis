@@ -10,8 +10,8 @@ const AppflowyPages = (() => {
   const $qa = $$;
   const DEF = "default";
   const newPid = () => "pg" + (typeof newId === "function" ? newId() : Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
-  const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
-  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const lsGet = lsGetJSON; // core.js
+  const lsSet = lsSetJSON; // core.js (null removes the key)
   Object.assign(ICONS, {
     afpage: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
     afpcover: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/>',

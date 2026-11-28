@@ -14,8 +14,8 @@
 const OMUI = (() => {
   const M = ObjModel; const IT = LXP("om.");
   const U = { test: {}, bodies: {} };
-  const ld = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
-  const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } };
+  const ld = lsGetJSON; // core.js
+  const sv = lsSetJSON; // core.js (null removes the key)
   const OPT_COLORS = ["#8a8a85", "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
   const ico = s => AFP.iconHTML(s);
   const dayOf = ms => M.dayOf(ms);

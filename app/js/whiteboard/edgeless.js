@@ -13,8 +13,8 @@ const Edgeless = (() => {
   const J = o => JSON.stringify(o);
   const f2 = v => String(Math.round(v * 100) / 100);
   const MIN_S = 0.1, MAX_S = 64; // 10 % – 6,400 %
-  const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
-  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } };
+  const lsGet = lsGetJSON; // core.js
+  const lsSet = lsSetJSON; // core.js (null removes the key)
 
   Object.assign(ICONS, {
     edgSelect: '<path d="M5 3l14 8-6 2-3 6z"/>', edgHand: '<path d="M8 13V5a1.5 1.5 0 0 1 3 0v6M11 11V4a1.5 1.5 0 0 1 3 0v7M14 11V5a1.5 1.5 0 0 1 3 0v8c0 4-2.5 7-6 7-2.5 0-4-1.2-5.5-3.5L4 13.2a1.5 1.5 0 0 1 2.4-1.8L8 13"/>',

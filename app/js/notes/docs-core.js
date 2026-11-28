@@ -51,8 +51,8 @@ const DocsCore = (() => {
     fallbackCopy(D.copied); done();
   }
   function fallbackCopy(t) { const back = document.activeElement; try { const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); } catch (e) { /* nothing */ } try { if (back && back.focus) back.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
-  const dl = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
-  const sl = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* quota or blocked */ } };
+  const dl = lsGetJSON; // core.js
+  const sl = lsSetJSON; // core.js (null removes the key)
   const emit = (name, detail) => { try { document.dispatchEvent(new CustomEvent("trellis:" + name, { detail })); } catch (e) { /* old browser */ } };
   const safeName = s => String(s || "Untitled").replace(/[\\/:*?"<>|#]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
   const fmtWhenTs = ts => { try { return new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); } catch (e) { return String(ts); } };
