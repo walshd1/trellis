@@ -11,7 +11,6 @@ const PROP_TYPES = {};
   const st = () => (S.ui.afd = S.ui.afd || { cursor: null, edit: null, pm: null, pop: null, modal: null, cal: {}, formDone: {}, formEdit: {} });
   const OPT_COLORS = ["#8a8a85", "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
   const SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
-  const lc = s => String(s == null ? "" : s).toLowerCase();
   const nid = () => (typeof newId === "function" ? newId() : Math.random().toString(36).slice(2, 10));
   const isEmpty = v => v == null || v === "" || v === false || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !Object.values(v).some(x => x != null && x !== ""));
   const msDay = ms => (ms ? ymd(new Date(ms)) : "");

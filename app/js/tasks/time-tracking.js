@@ -9,12 +9,16 @@
 
 /* ======================= pure helpers (Node-testable) ======================= */
 const SP = (() => {
+  // dup-ok: Node-required by unit tests (no core.js there)
   const pad = n => String(n).padStart(2, "0");
+  // dup-ok: Node-required by unit tests (no core.js there)
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  // dup-ok: Node-required by unit tests (no core.js there)
   const parseYmd = s => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
   const addDays = (s, n) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); };
   // dup-ok: Node-required by unit tests (no core.js there)
   const hmToMin = s => { const m = /^(\d{1,2}):(\d{2})/.exec(s || ""); return m ? +m[1] * 60 + +m[2] : null; };
+  // dup-ok: Node-required by unit tests (no core.js there)
   const isDone = t => t.status === "done" || t.status === "archived";
 
   // Adapted from Super Productivity (MIT, © Johannes Millan): src/app/ui/duration/string-to-ms.pipe.ts
@@ -339,7 +343,7 @@ const SP = (() => {
   }
 
   // Layers "sp:behindRoll" / "sp:matchPanel" (CONTRACT.md section 5; none in Node); calls in this module use the plain functions
-  const viaLayers = (n, f) => function () { const L = globalThis.Layers; return L ? L.run(n, f, arguments, this) : f.apply(this, arguments); };
+  const viaLayers = (n, f) => function () { const L = globalThis.Layers; return L ? L.run(n, f, arguments, this) : f.apply(this, arguments); }; // dup-ok: the Node-safe Layers shim (CONTRACT.md section 5), as in engine.js and parse.js
   const behindRollL = viaLayers("sp:behindRoll", behindRoll);
   return { strToMs, parseDuration, fmtHM, fmtClock, msToString, msToClock, logicalDay, tsdOf, sumTsd, estimateRemaining, idleSplit, streak,
     availableMinutes, freeIntervals, flowLayout, isoWeek, worklogTree, COLS, COL_HEAD, DEFAULT_EXPORT, roundDur, roundTime, exportRows, formatRows, toCSV, toText,

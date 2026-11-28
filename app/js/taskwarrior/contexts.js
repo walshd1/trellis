@@ -18,7 +18,7 @@ const TWC = (() => {
   const T = (k, fb, v) => LX("twb.c." + k, fb, v);
   const list = () => (Array.isArray(S.settings.twContexts) ? S.settings.twContexts : []).filter(c => c && c.id && c.name);
   const active = () => { const id = lpGet("twc:active", null); return id ? list().find(c => c.id === id) || null : null; };
-  const isDone = t => t.status === "done" || t.status === "archived";
+  const isDone = isDoneStatus;
   let compiled = null; // {key, test}
   function testerFor(c) {
     const key = c.id + "|" + c.filter; if (compiled && compiled.key === key) return compiled.test;

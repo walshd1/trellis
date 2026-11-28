@@ -4,7 +4,9 @@
 "use strict";
 const TWA = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
+  // dup-ok: Node-required by unit tests (no core.js there)
   const pad = (n, w = 2) => String(n).padStart(w, "0");
+  // dup-ok: Node-required by unit tests (no core.js there)
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const local = ms => { const d = new Date(ms); const day = ymd(d); return d.getHours() || d.getMinutes() ? `${day}T${pad(d.getHours())}:${pad(d.getMinutes())}` : day; };
   const compact = ms => { const d = new Date(ms); return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`; };
@@ -87,6 +89,7 @@ const TWA = (() => {
      at RAW_MAX bytes of JSON per task: past it only the standard Taskwarrior fields are kept (uuid alone if even those are
      too big), marked truncated, and the preview says how many. */
   const RAW_MAX = 32 * 1024;
+  // dup-ok: Node-required; a prototype-key guard kept next to the code it protects
   const UNSAFE = k => k === "__proto__" || k === "constructor" || k === "prototype";
   function toPlan(input, opts = {}) {
     try { return planOf(input, opts); } catch (e) { return { error: L(opts, "badFile", "This file could not be read as a Taskwarrior export: {msg}", { msg: String((e && e.message) || e).slice(0, 200) }) }; }

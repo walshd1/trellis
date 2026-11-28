@@ -1,8 +1,16 @@
 {
   "note": "Ratchet for app/test/dups.test.js: the count of duplicate module-level functions may only fall. Regenerate with `node scripts/dup-metrics.js --write-baseline` after removing copies. `allowed` lists every `// dup-ok:` marker (reviewed allow-list).",
-  "count": 301,
-  "clusters": 155,
+  "count": 287,
+  "clusters": 154,
   "allowed": [
-    "js/tasks/time-tracking.js:hmToMin: Node-required by unit tests (no core.js there)"
+    "js/tasks/time-tracking.js:hmToMin: Node-required by unit tests (no core.js there)",
+    "js/tasks/time-tracking.js:isDone: Node-required by unit tests (no core.js there)",
+    "js/tasks/time-tracking.js:pad: Node-required by unit tests (no core.js there)",
+    "js/tasks/time-tracking.js:parseYmd: Node-required by unit tests (no core.js there)",
+    "js/tasks/time-tracking.js:viaLayers: the Node-safe Layers shim (CONTRACT.md section 5), as in engine.js and parse.js",
+    "js/tasks/time-tracking.js:ymd: Node-required by unit tests (no core.js there)",
+    "js/taskwarrior/taskwarrior.js:UNSAFE: Node-required; a prototype-key guard kept next to the code it protects",
+    "js/taskwarrior/taskwarrior.js:pad: Node-required by unit tests (no core.js there)",
+    "js/taskwarrior/taskwarrior.js:ymd: Node-required by unit tests (no core.js there)"
   ]
 }

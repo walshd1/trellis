@@ -1,8 +1,6 @@
 /* Public holidays, holiday-aware workday repeats; the drawer's Inbox section, skip holidays, workspace (pure: OrgX; prefix ox). */
 "use strict";
 (() => {
-  const pad2 = n => String(n).padStart(2, "0");
-  const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   const parse = s => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
   const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   /** Gregorian Easter Sunday (anonymous Gregorian algorithm). */
