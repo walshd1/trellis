@@ -73,7 +73,7 @@
   }
   W.buildIndex = buildIndex; W.searchSettings = searchSettings;
   // Choose how Trellis works: Presets (js/settings/presets.js), then the rows (js/settings/choices.js); lazy
-  let pst = 0; SETTINGS_SECTIONS.push({ id: "pst", title: () => L("pst.sec"), html: () => (pst ? Presets.html() : (lzJS("settings/choices").then(() => lzJS("settings/presets")).then(() => { pst = 1; window.refreshSettings(); }, () => {}), "")) });
+  let pst = 0; SETTINGS_SECTIONS.push({ id: "pst", title: () => L("pst.sec"), html: () => (pst ? Presets.html() : (lzJS("settings/choices").then(() => lzJS("settings/presets")).then(() => { pst = 1; if (/^settings.choices/.test(S.route)) window.refreshSettings(); }, () => {}), "")) });
   SETTINGS_CATEGORY_OF.pst = "choices"; ACT["pst-open"] = () => openSettingsAt("pst");
   let cho = 0; SETTINGS_SECTIONS.push({ id: "cho", title: () => L("cho.sec"), html: () => (cho ? Choices.html() : (lzJS("settings/choices").then(() => { cho = 1; window.refreshSettings(); }, () => {}), "")) });
   const crumb = e => e.kind === "section" || !e.secTitle || norm(e.secTitle) === norm(e.text) ? e.catLabel : e.catLabel + " › " + e.secTitle;
