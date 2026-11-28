@@ -172,12 +172,15 @@ function scriptOrder(html) {
   return [...html.replace(/<!-- w12c:preload:begin[\s\S]*?w12c:preload:end -->/, "").matchAll(/<script\b[^>]*\bsrc="((?:js|lib)\/[^"]+)"/g)].map(m => m[1]);
 }
 
-/** Lazy loaders: "js/x.js" / "lib/x.js" string literals and lzJS("x") calls → {file: [loader, …]}. */
+/** Lazy loaders: Lazy.group("id", {files: […]}) registrations (shown as `file` Lazy.group("id")), "js/x.js" / "lib/x.js"
+ *  string literals and lzJS("x") calls → {file: [loader, …]}. */
 function lazyLoads(srcs, html) {
   const out = {};
   const add = (f, by) => { (out[f] = out[f] || []).includes(by) || out[f].push(by); };
   const scan = (s, by) => {
-    for (const m of s.matchAll(/["'`]((?:js|lib)\/[\w./-]+\.js)["'`]/g)) add(m[1], by);
+    const inGroup = new Set();
+    for (const g of s.matchAll(/\bLazy\.group\(\s*["'`]([\w-]+)["'`]\s*,\s*\{[^}]*?\bfiles:\s*\[([^\]]*)\]/g)) for (const m of g[2].matchAll(/["'`]((?:js|lib)\/[\w./-]+\.js)["'`]/g)) { add(m[1], `${by} Lazy.group("${g[1]}")`); inGroup.add(m[1]); }
+    for (const m of s.matchAll(/["'`]((?:js|lib)\/[\w./-]+\.js)["'`]/g)) if (!inGroup.has(m[1])) add(m[1], by);
     for (const m of s.matchAll(/\blzJS\(\s*["'`]([\w./-]+)["'`]/g)) add("js/" + m[1] + ".js", by);
   };
   for (const [f, s] of srcs) scan(s, f);

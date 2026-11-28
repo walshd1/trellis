@@ -87,7 +87,8 @@ The 20 feature folders of `app/js` (from `scripts/codemap-areas.json`; section 6
 
 - Classic scripts, no bundler and no modules: each file is an IIFE or plain top-level code, and they share globals. A
   file may use only what loads before it (or check with `typeof` and wait for the boot).
-- `app/index.html` is the ordered manifest of start-up scripts. Lazy files load through `lzJS(name)` (js/core/ui-base.js)
+- `app/index.html` is the ordered manifest of start-up scripts. Lazy files load through a Lazy group (`Lazy.group`,
+  section 5 "Lazy groups"), `lzJS(name)` / `lzSrc(path)` (js/core/ui-base.js; one memo per file, shared by all three)
   or a per-module loader (`W13B` / `w13b()`, `W13E` / `w13e()`, `W13C.call`, `TrellisSpaces.loadLive()`, …); CODEMAP.md
   "Lazy loaders" lists each lazy file and what loads it.
 - `app/lib/` is the pure layer: UMD or CommonJS modules with no DOM, requireable from Node, mostly `// @ts-check`;
@@ -549,7 +550,8 @@ load order (empty since batch 7: every wrapper became a named extension point).
 | `BODY` | js/core/ui-base.js | `BODY[kind] = meta → html` | The body of a view kind, re-rendered on every state change |
 | `ACT` | js/core/ui-base.js | `ACT[name] = (el, event, ctx) → void` | Delegated `data-act`, `data-act-change` and `data-form` (`ACT["form:" + name]`) handlers |
 | `AFTER` | js/core/ui-base.js | `fn(meta)` | Runs after each body render (bind widgets) |
-| `NAV_EXTRA` | js/core/ui-base.js | `{group, route, label, icon, count?}` | Sidebar items |
+| `NAV_EXTRA` | js/core/ui-base.js | `{group, route, label, icon, count?, lazy?}` | Sidebar items (`lazy`: a Lazy group id; hidden while that group is off) |
+| `Lazy` | js/core/ui-base.js | `Lazy.group(id, {files, key?, def?, when?, eager?, label?, …})`, stubs `Lazy.act` / `.body` / `.settings` / `.nav` | Feature code loaded on first use, at start-up or when idle as the settings say ("Lazy groups" below) |
 | `SIDE_AFTER` | js/core/ui-base.js | `fn(side)` | Runs in push order (= load order) at the end of `renderSide`, once `#side` is filled: add, regroup or decorate sidebar entries (pages, slip box, saved searches, tags, nested areas, look-and-feel groups). Replaced 12 `renderSide` wrappers |
 | `ALERT_AFTER` | js/core/ui-base.js | `fn(alertsEl)` | Runs in push order at the end of `renderAlerts` (js/tasks/reminders.js), once `#alerts` is filled: Start / My Day / Tomorrow buttons and countdown cards (js/tasks/time-tracking.js), docking (js/core/ui-layout.js), the break card's message, picture and `${duration}`. js/tasks/sp-vikunja-extras.js notes each alert before it renders (Layers `"renderAlerts"`) |
 | `Pipes "sp:settings"` | js/tasks/time-tracking.js (`spSettingsHTML`) | `html → html` | Rows spliced into the Super Productivity settings (the break reminder section) |
@@ -827,6 +829,33 @@ Store hooks (section 4): `Store.intercept(fn, prio)` (change a record before it 
 prio)` (react to a change set, by `Store.PRIO`), `Store.snapshotHook("before" | "shape", fn, prio)` (the snapshot a
 sync uploads), `Store.setView` / `Store.withView` (what `S.tasks` & co. show). No global function is wrapped any more (restructure step 5 ended with 0 override sites and
 `wrapGlobal` deleted, and the uncounted ones became Layers); `scripts/arch-metrics.js` counts any new one and app/test/arch.test.js keeps the count at 0.
+
+### Lazy groups
+
+`Lazy` (js/core/ui-base.js; tests app/test/lazy.smoke.js LZ-xx, features app/test/features.smoke.js FT-xx) loads feature
+code only when it is needed, and only what the user's settings ask for.
+
+- `Lazy.group(id, {files, key?, def?(s), when?(s), eager?, label?(), help?(), area?, kb?, tools?})`: `files` ("js/…" /
+  "lib/…") load in order, once, through `lzSrc` (so a file is never run twice, whichever loader asks first). The group is
+  **on** when `when(S.settings)` says so; without `when`, when the boolean settings `key` says so; when that key is unset,
+  `def(S.settings)` (an existing switch, such as `zk.on`); else on. An on group with `eager: "boot"` loads as soon as the
+  settings are known (`whenReady`), with `eager: "idle"` when the browser is next idle; a group without `eager` loads only on
+  first use. A `settings:saved` that turns a group on loads it at once, without a reload; turning it off takes effect at
+  the next start (nothing is unloaded).
+- Stubs that load the group on first use, then hand over to what it registers: `Lazy.act(id, …names)` (an `ACT` stub
+  that re-runs the real handler with the same arguments), `Lazy.body(id, kind)` (a `BODY` stub that shows "Loading…" and
+  re-renders), `Lazy.settings(id, {id, title, html})` (a `SETTINGS_SECTIONS` entry whose `html` runs once the group is
+  loaded) and `Lazy.nav(id, item)` (a `NAV_EXTRA` item). Settings sections and nav items tied to a group (`lazy: id`) are
+  hidden while it is off (`lazyShown(x)`). A load that fails toasts `om.loadFail` and can be retried.
+- `Lazy.load(id)` / `Lazy.loadAll()` → Promise (tests: a smoke suite that reaches into a lazy global first runs
+  `Lazy.load("<group>")`; app/test/globals.smoke.js checks its LAZY names after `Lazy.loadAll()`), `Lazy.on(id)`,
+  `Lazy.loaded(id)`, `Lazy.list()`.
+- A group with a `key` and a `label` is an optional feature: Settings → Choose how Trellis works → Features shows a switch
+  for it (js/settings/choices.js). Only UI and behaviour code goes in a group: models, migrations, sync and export of the
+  feature's data stay eager, so a switched-off feature's data still syncs, exports and backs up.
+- Order: a lazily loaded file's `AFTER`, `SIDE_AFTER`, `ROW_META` and `Layers.add` entries land after every eager one.
+  Where order matters, keep the registration in the eager stub at its old position.
+- CODEMAP.md "Lazy loaders" names each group's files as loaded by `<file> Lazy.group("<id>")`.
 
 ## 6. Features
 

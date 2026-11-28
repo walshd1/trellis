@@ -87,7 +87,45 @@ const actLayers = entryLayers(ACT, "act:"), bodyLayers = entryLayers(BODY, "body
 /* Loaded on first use: js/projects/project-tools.js (W13B: projects, areas, review, bulk estimates), js/review/contexts-step.js and
    js/sync/move-guard.js (W13E); w13h / w13eh(fn, …) = its HTML, or "" while it loads; w13e(fn, …) → Promise */
 let W13B = null, W13E = null; const lzP = {};
-const lzJS = f => lzP[f] || (lzP[f] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/" + f + ".js"; s.onload = res; s.onerror = () => { delete lzP[f]; rej(Error(s.src)); }; document.head.appendChild(s); }));
+/** Load one app script ("js/…" / "lib/…") once: one memo per path, shared by lzJS and Lazy (no script runs twice); a failed load can be retried. */
+const lzSrc = src => lzP[src] || (lzP[src] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { delete lzP[src]; rej(Error(src)); }; document.head.appendChild(s); }));
+const lzJS = f => lzSrc("js/" + f + ".js");
+/* Lazy groups (CONTRACT.md section 5 "Lazy groups"; tests: test/lazy.smoke.js LZ-*). Lazy.group(id, {files, key?, def?(s), when?(s),
+   eager?, label?, help?, area?, kb?}) names files loaded in order, once (lzSrc). when(S.settings) (default: the boolean settings
+   key, else def(s), else true) says the feature is on; an on group with eager "boot" loads once the settings are known, "idle"
+   when the browser is next idle; a settings:saved that turns it on loads it at once (off: from the next start). Stubs load on
+   first use: Lazy.act(id, …names), Lazy.body(id, kind), Lazy.settings(id, section) and Lazy.nav(id, item) (both hidden while
+   the group is off). Lazy.load(id) / loadAll() → Promise; on(id), loaded(id), list(). */
+const Lazy = (() => {
+  const G = new Map(), P = {}, was = {};
+  const fail = () => toast(LX("om.loadFail", "That part of Trellis didn't load. Try again."));
+  /** The group's definition; throws for an unknown id. */
+  const get = id => { const g = G.get(id); if (!g) throw Error("Lazy: no group " + id); return g; };
+  /** Whether the group's feature is on now: when(S.settings), else its boolean key, else def(S.settings), else true. */
+  const on = id => { const g = get(id), s = S.settings || {}; try { return g.when ? !!g.when(s) : g.key && typeof s[g.key] === "boolean" ? s[g.key] : g.def ? !!g.def(s) : true; } catch (e) { return false; } };
+  /** Load the group's files in order, once (a failure drops the memo so a later call retries). → Promise */
+  const load = id => { try { const g = get(id); return P[id] || (P[id] = g.files.reduce((p, f) => p.then(() => lzSrc(f)), Promise.resolve()).then(() => { g.done = true; }, e => { delete P[id]; throw e; })); } catch (e) { return Promise.reject(e); } };
+  const idle = f => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 200));
+  /** Load an on group with eager set: now (boot, or a settings change that turned it on) or when the browser is idle. */
+  const warm = (g, now) => { if (g.eager && on(g.id)) (g.eager === "boot" || now ? f => f() : idle)(() => load(g.id).catch(() => {})); };
+  const start = g => { was[g.id] = on(g.id); warm(g); };
+  /** Register a group (see above); one registered after start-up is started at once. */
+  const group = (id, d) => { const g = Object.assign({ id, files: [] }, d); G.set(id, g); if (S.ready) start(g); return g; };
+  whenReady(() => G.forEach(start));
+  Hooks.on("settings:saved", () => G.forEach(g => { const n = on(g.id); if (n && !was[g.id]) warm(g, true); was[g.id] = n; }));
+  const loading = () => `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
+  /** ACT stubs: load the group, then run the handler it registered under the same name with the same arguments. */
+  const act = (id, ...names) => names.forEach(n => { const stub = ACT[n] = (el, e, c) => load(id).then(() => { if (ACT[n] !== stub) ACT[n](el, e, c); }, fail); });
+  /** A BODY stub: "Loading…" now, the group's own BODY[kind] after the load. */
+  const body = (id, kind) => { const stub = BODY[kind] = () => (load(id).then(() => { if (BODY[kind] !== stub) renderBody(); }, fail), loading()); };
+  /** A Settings section of the group (hidden while it is off): empty until the group is loaded, then sec.html(). */
+  const settings = (id, sec) => { const x = Object.assign({}, sec, { lazy: id, html: () => (get(id).done ? sec.html() : (load(id).then(() => window.refreshSettings && refreshSettings(), fail), "")) }); SETTINGS_SECTIONS.push(x); return x; };
+  const nav = (id, item) => NAV_EXTRA.push(Object.assign({ lazy: id }, item));
+  return Object.freeze({ group, load, on, act, body, settings, nav, loaded: id => !!(G.get(id) || {}).done, list: () => [...G.values()],
+    loadAll: () => [...G.keys()].reduce((p, id) => p.then(() => load(id)), Promise.resolve()) });
+})();
+/** Whether a registry entry tied to a Lazy group (x.lazy) shows: its group is on. */
+const lazyShown = x => !x || !x.lazy || Lazy.on(x.lazy);
 const w13b = () => lzJS("projects/project-tools").then(() => W13B);
 const w13h = (f, ...a) => (W13B ? W13B[f](...a) : (w13b().then(() => render(), () => {}), ""));
 const w13eJS = f => (f === "moveGuard" || f === "missingFor" ? lzJS("sync/move-guard") : lzJS("review/contexts-step")); // W13E function → its file
@@ -262,7 +300,7 @@ function navCatalog() {
     people: { route: "people", label: L("nav.people"), icon: "people" },
   };
   // Every module-registered route (NAV_EXTRA, any group) lands in Extras.
-  NAV_EXTRA.forEach(x => { if (!core[x.route]) core[x.route] = { route: x.route, label: x.label, icon: x.icon, count: x.count, extra: true }; });
+  NAV_EXTRA.forEach(x => { if (!core[x.route] && lazyShown(x)) core[x.route] = { route: x.route, label: x.label, icon: x.icon, count: x.count, extra: true }; });
   const smart = smartNavKeys().filter(k => core[k]);
   // once a project uses workflow states, the work-tracking pages sit in an open "Work" group (not the folded Extras), so
   // the Notifications badge shows

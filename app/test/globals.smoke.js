@@ -1,11 +1,15 @@
 /* Public test API (docs/REFACTOR-PLAN.md step 0.1): every global the test suites reach into exists with the right type
  * after the app has loaded. The refactor moves code between files and behind Store / hooks; these names must stay as
  * (compatibility) aliases until the very end. The list was taken from the globals app/test/*.js use in two or more suites,
- * plus every module hook object a suite uses. Run: node app/test/globals.smoke.js */
+ * plus every module hook object a suite uses. EAGER names (FUNCTIONS, OBJECTS) must exist right after load; LAZY names come
+ * from a Lazy group (js/core/ui-base.js Lazy, CONTRACT.md section 5 "Lazy groups") and must exist after Lazy.loadAll(). A suite
+ * that reaches into a LAZY name first runs `await page.evaluate(() => Lazy.load("<group>"))`. Moving code into a Lazy group
+ * moves its names from EAGER to LAZY. Run: node app/test/globals.smoke.js */
 const { chromium } = require("playwright");
 const path = require("path");
 const assert = require("node:assert");
 
+// EAGER: right after load
 const FUNCTIONS = [
   // core.js / ui-base.js domain and view functions
   "go", "today", "all", "nowStr", "newId", "createTask", "createProject", "updateTask", "saveTask", "saveTaskSoon", "saveProject",
@@ -26,6 +30,7 @@ const FUNCTIONS = [
   // attachments, recovery
   "localAttach", "attSrc", "taskNotesFiles", "recoverySnapshots",
 ];
+// EAGER: right after load
 const OBJECTS = [
   // state and registries
   "S", "CAP", "ACT", "BODY", "ROUTES", "NAV_EXTRA", "SWEEP_HOOKS", "SETTINGS_SECTIONS", "AFTER", "ROW_META", "STATUS", "ALL_MEMO",
@@ -43,6 +48,10 @@ const OBJECTS = [
   "TrellisDocModel", "TrellisOdf", "TrellisOoxml", "OfficeExport",
 ];
 
+// LAZY: {name: type} defined by a Lazy group, checked after Lazy.loadAll()
+const LAZY = {
+};
+
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage();
   const errs = []; p.on("pageerror", e => errs.push(e.message));
@@ -53,8 +62,12 @@ const OBJECTS = [
   const bad = [];
   FUNCTIONS.forEach(n => { if (types[n] !== "function") bad.push(`${n}: expected function, got ${types[n]}`); });
   OBJECTS.forEach(n => { if (types[n] !== "object") bad.push(`${n}: expected object, got ${types[n]}`); });
+  assert.strictEqual(await p.evaluate(() => typeof Lazy === "object" && typeof Lazy.loadAll), "function", "Lazy.loadAll()");
+  await p.evaluate(() => Lazy.loadAll());
+  const lazy = await p.evaluate(names => Object.fromEntries(names.map(n => { try { return [n, (0, eval)("typeof " + n)]; } catch (e) { return [n, "error: " + e.message]; } })), Object.keys(LAZY));
+  Object.entries(LAZY).forEach(([n, t]) => { if (lazy[n] !== t) bad.push(`${n} (lazy): expected ${t} after Lazy.loadAll(), got ${lazy[n]}`); });
   await b.close();
   assert.deepStrictEqual(bad, [], "public test globals missing or of the wrong type:\n  " + bad.join("\n  "));
   assert.deepStrictEqual(errs, [], "page errors: " + errs.join("; "));
-  console.log(`globals.smoke.js: ${FUNCTIONS.length} functions and ${OBJECTS.length} objects present`);
+  console.log(`globals.smoke.js: ${FUNCTIONS.length} functions and ${OBJECTS.length} objects present at load, ${Object.keys(LAZY).length} after Lazy.loadAll()`);
 })().catch(e => { console.error(e); process.exit(1); });

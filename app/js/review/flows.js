@@ -987,7 +987,7 @@ ${text.slice(0, 6000)}`;
       <div>${b("export-mwcsv", "Export Mindwtr CSV", { icon: "table" })}</div>`, o("import"));
     if (typeof Integrations !== "undefined" && Integrations.settingsHTML) h += sec("integrations", esc(L("settings.integrations")), Integrations.settingsHTML(), o("integrations"));
     if (typeof spSettingsHTML === "function") h += sec("sp", esc(L("settings.sp")), spSettingsHTML(), o("sp"));
-    if (typeof SETTINGS_SECTIONS !== "undefined") SETTINGS_SECTIONS.forEach(x => { if (!want(x.id)) return; try { h += sec(x.id, esc(x.title()), x.html()); } catch (e) { console.error(e); } });
+    if (typeof SETTINGS_SECTIONS !== "undefined") SETTINGS_SECTIONS.forEach(x => { if (!want(x.id) || !lazyShown(x)) return; try { h += sec(x.id, esc(x.title()), x.html()); } catch (e) { console.error(e); } });
     if (want("sidebar")) h += sec("sidebar", esc(L("settings.sidebar")), sidebarHTML());
     return h;
   }
