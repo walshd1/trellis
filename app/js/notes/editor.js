@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  const IT = (k, fb, v) => (typeof LX === "function" ? LX("afe." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
+  const IT = LXP("afe.");
   const E = s => (typeof esc === "function" ? esc(s) : String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
   const $1 = $; // core.js
   const $all = $$;

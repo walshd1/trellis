@@ -12,7 +12,7 @@
  * State per device: localStorage om-lib-v1 (library views and type filter), om-tv-<typeId> (views of Plane types). */
 "use strict";
 const OMUI = (() => {
-  const M = ObjModel; const IT = (k, fb, v) => LX("om." + k, fb, v);
+  const M = ObjModel; const IT = LXP("om.");
   const U = { test: {}, bodies: {} };
   const ld = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
   const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } };

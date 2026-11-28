@@ -30,7 +30,7 @@
 const OM = (() => {
   if (!globalThis.document) return {};
   const M = ObjModel;
-  const IT = (k, fb, v) => LX("om." + k, fb, v);
+  const IT = LXP("om.");
   const W = { test: {}, M };
   const PG = () => Store.all("pages");
   const wsNow = () => { try { return OrgWs.active() || "default"; } catch (e) { return "default"; } };

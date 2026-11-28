@@ -6,7 +6,7 @@
 "use strict";
 const Edgeless = (() => {
   const M = TrellisEdgeless, G = TrellisEdgelessGeom;
-  const IT = (k, fb, v) => LX("edg." + k, fb, v);
+  const IT = LXP("edg.");
   const $q = $; // core.js
   const NS = "http://www.w3.org/2000/svg";
   const clone = o => JSON.parse(JSON.stringify(o));

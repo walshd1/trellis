@@ -169,8 +169,8 @@ const ZettelCore = (() => {
 const Zettel = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined" || typeof AFP === "undefined" || !AFP.create) return { core: ZettelCore };
   const C = ZettelCore;
-  const IT = (k, fb, v) => (typeof LX === "function" ? LX("zk." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
-  const IW = (k, fb, v) => LX("w12n." + k, fb, v); // wave 12 strings (w12n block in js/i18n/i18n.js)
+  const IT = LXP("zk.");
+  const IW = LXP("w12n."); // wave 12 strings (w12n block in js/i18n/i18n.js)
   const W = window.ZK = { core: C, test: {}, saved: [], perf: {} };
   const $q = $; // core.js
   const $qa = $$;

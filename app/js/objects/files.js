@@ -17,7 +17,7 @@
 "use strict";
 const FilesUI = (() => {
   const F = FileObj;
-  const IT = (k, fb, v) => LX("om." + k, fb, v);
+  const IT = LXP("om.");
   const ui = () => (S.ui.fo = S.ui.fo || { q: "", kind: "", tag: "", sort: "added", dir: -1 });
   let cache = null;
   Store.on("change", () => { cache = null; });

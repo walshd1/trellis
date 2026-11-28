@@ -17,7 +17,7 @@
  */
 "use strict";
 const OfficeExport = (() => {
-  const IT = (k, fb, v) => LX("xo." + k, fb, v);
+  const IT = LXP("xo.");
   const D = TrellisDocModel, ODF = TrellisOdf, OX = TrellisOoxml;
   const W = { files: [], test: { noDownload: false } };
   const MIME = { odt: ODF.MIME.odt, ods: ODF.MIME.ods, odp: ODF.MIME.odp, docx: OX.MIME.docx, xlsx: OX.MIME.xlsx, pdf: "application/pdf", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation" };
