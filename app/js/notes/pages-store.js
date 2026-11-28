@@ -8,7 +8,6 @@
   const $all = $$;
   const TSY = () => (typeof TrellisSync !== "undefined" ? TrellisSync : null);
   const TS = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage : null);
-  const clone = o => JSON.parse(JSON.stringify(o));
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const lsGet = lsGetJSON; // core.js
   const lsSet = lsSetJSON; // core.js (null removes the key)

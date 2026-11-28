@@ -53,6 +53,7 @@ const TrellisDocModel = (() => {
      ODF wants its "mimetype" entry first, stored and without an extra field; Office Open XML accepts stored entries too.
      Stored keeps the writer synchronous and small; images are compressed already. */
   let CRC = null;
+  // dup-ok: lib/ module vendored to the server without js/io/zip.js (Zip.crc32 is the page's copy)
   function crc32(b) {
     if (!CRC) CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
     let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0;
@@ -440,6 +441,7 @@ const TrellisDocModel = (() => {
 
   /* ---------------- spreadsheets ---------------- */
   const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/, DT_RE = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/;
+  // dup-ok: lib/ module vendored to the server, self-contained
   const pad = (x, w = 2) => String(x).padStart(w, "0");
   const localDT = d => `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   /** One typed cell. type: "text" | "number" | "bool" | "date" | "auto" (default: from the JavaScript type). */

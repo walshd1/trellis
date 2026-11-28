@@ -373,6 +373,6 @@ const TrellisEdgelessGeom = (() => {
     return { s, tx: vw / 2 - (b.x + b.w / 2) * s, ty: vh / 2 - (b.y + b.h / 2) * s };
   }
   return { rotate, corners, bbox, union, contains, intersects, inflate, toLocal, distSeg, hitPolyline, hitShape, inPoly, outline, segBoxHit, anchorPoint, autoAnchor, route, pathD, routeMid, routePolyline, arrowHead,
-    smoothPath, simplify, snapMove, align, distribute, HANDLES, resize, angleAt, mindLayout, toWorld, toScreen, zoomAt, fit };
+    smoothPath, simplify, snapMove, align, distribute, HANDLES, resize, angleAt, mindLayout, toWorld, toScreen, zoomAt, fit, f2 };
 })();
 if (typeof module === "object" && module) module.exports = TrellisEdgelessGeom;

@@ -13,8 +13,7 @@ const W11N = (() => {
   const titleOf = p => (AFP.titleOf ? AFP.titleOf(p) : (p && p.title) || "");
   const lang = () => { try { return (typeof I18n !== "undefined" && I18n.lang) || document.documentElement.lang || "en"; } catch (e) { return "en"; } };
   const now = () => (typeof wallNow === "function" ? wallNow() : new Date());
-  const pad = n => String(n).padStart(2, "0");
-  const ymdOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const ymdOf = ymd; // core.js (Engine.ymd)
   const dateOfYmd = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || "")); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
   const todayYmd = () => (typeof today === "function" ? today() : ymdOf(now()));
   const shiftDay = (s, n) => { const d = dateOfYmd(s); d.setDate(d.getDate() + n); return ymdOf(d); };

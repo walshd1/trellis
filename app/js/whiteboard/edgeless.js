@@ -9,9 +9,8 @@ const Edgeless = (() => {
   const IT = LXP("edg.");
   const $q = $; // core.js
   const NS = "http://www.w3.org/2000/svg";
-  const clone = o => JSON.parse(JSON.stringify(o));
   const J = o => JSON.stringify(o);
-  const f2 = v => String(Math.round(v * 100) / 100);
+  const f2 = G.f2; // a number with at most 2 decimals, as SVG text (lib/edgeless-geom.js)
   const MIN_S = 0.1, MAX_S = 64; // 10 % – 6,400 %
   const lsGet = lsGetJSON; // core.js
   const lsSet = lsSetJSON; // core.js (null removes the key)

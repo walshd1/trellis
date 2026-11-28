@@ -78,6 +78,7 @@ const TrellisDocRender = (() => {
   const LIST = /^(\s*)([-*+]|\d{1,9}[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/;
   const SEP = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
   const HR = /^\s{0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
+  // dup-ok: lib/ module vendored to the server, self-contained; js/notes/editor.js splitRow is the page's copy
   const cells = r => { let x = r.trim(); if (x.startsWith("|")) x = x.slice(1); if (x.endsWith("|") && !x.endsWith("\\|")) x = x.slice(0, -1); return x.split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|")); };
   const stripMeta = t => { const m = /\s\^([a-z0-9]{4,12})\s*$/.exec(t); const id = m ? m[1] : ""; if (m) t = t.slice(0, m.index); return { t: t.replace(/\s*<!-- align:(left|center|right) -->\s*$/, "").replace(/^[‎‏]/, ""), id }; };
   const idAttr = id => (id ? ` id="b-${esc(id.replace(/[^a-z0-9]/g, ""))}"` : "");

@@ -4,7 +4,6 @@
  * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, notes chapter, "Module notes kept out of start-up files". */
 "use strict";
 const ZettelCore = (() => {
-  const pad = n => String(n).padStart(2, "0");
   const stamp = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}`;
   /** Timestamp ID YYYYMMDDHHmm for `now`; when taken, the next free minute (The Archive / Zettlr behaviour). */
   function tsId(now, taken) {

@@ -55,6 +55,7 @@ const TrellisEdgeless = (() => {
     frame: ["title", "fo"], group: ["title"], note: ["md", "doc", "po", "ph"], embed: ["doc", "url"], mindmap: ["layout", "ms"], mmnode: ["map", "parent", "ord", "collapsed"],
   };
   const STYLE = ["fill", "stroke", "color", "sw", "dash", "fs", "font", "align", "op"];
+  // dup-ok: lib/ module vendored to the server, self-contained (core.js hasOwn is the page's copy)
   const own = (/** @type {any} */ o, /** @type {string} */ k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
   const plain = (/** @type {any} */ o) => !!o && typeof o === "object" && !Array.isArray(o) && Object.getPrototypeOf(o) === Object.prototype;
   const fin = (/** @type {any} */ v, /** @type {number} */ lo, /** @type {number} */ hi) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
