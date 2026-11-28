@@ -284,7 +284,7 @@ upcomingRepeats: bool                           // default true: future repeats 
 ```
 Round-2 audit fixes (once fixes-data.js; now js/tasks/delete-confirm-setting.js, js/tasks/play-button.js, js/tasks/planned-overdue.js, js/tasks/due-soon.js, js/projects/dropped-tags.js and js/projects/project-completion.js):
 ```
-confirmDelete: bool        // default true (MS To Do): delete buttons need a second click, delete keys a second press
+confirmDelete: bool        // default false (unset = off: deletes go to Trash with Undo); true (MS To Do): delete buttons need a second click, delete keys a second press
 rowPlay: "track"|"pomodoro" // default "track": the row play button starts plain time tracking (idle detection on);
                            // "pomodoro" starts a Mindwtr focus session when the focus timer is in Pomodoro mode
 plannedOverdue: bool|unset // past planned dates count as overdue (Today Overdue group, Upcoming, "overdue" filter word,
@@ -597,6 +597,7 @@ load order (empty since batch 7: every wrapper became a named extension point).
 | `SETTINGS_SECTIONS` | js/core/ui-base.js | `{id, title(), html()}` | Settings sections (rendered by js/review/flows.js) |
 | `HELP_SECTIONS` | js/core/ui-base.js | `fn()` | Runs in push order after `helpModal` (js/core/main.js) opens the keyboard sheet, whatever the preset: add sections to it (custom keys, the wave-6 keys, the quick-tour button) |
 | `SETTINGS_CATEGORY_OF` | js/review/flows.js (`SEC_CAT`) | `SETTINGS_CATEGORY_OF[id] = category` | The Settings category a section shows under |
+| `CHOICES`, `Choices.add(def)` | js/core/ui-base.js (registry); js/settings/choices.js (`Choices`, lazy) | `{id, area, key \| lp \| link, label(), help()?, options: [{value, label(), tools}], def, type?, min?, max?, shared?, get?(), apply?(v)}` | Rows of Settings → Choose how Trellis works ("Choose how Trellis works" in section 6.17). Push at start-up or call `Choices.add` once the file is loaded (`lzJS("settings/choices")`) |
 | `PALETTE_PROVIDERS` | js/core/ui-base.js | `fn() → [{group, label (string or fn; a throw hides it), hint?, run}]`, may carry `{order}` | Command palette entries, read each time the palette lists them (js/plane/plane.js `palAll`). Order 0: the fixed entries, in load order; 1 settings search (only while the palette is open), 2 plug-in commands, 3 saved searches |
 | `PAL_EXTRA` | js/core/ui-base.js | read-only | A frozen array: the providers' entries concatenated in order (`window.PAL_EXTRA`, an accessor on `globalThis`; assigning to it throws in strict code) |
 | `COMPLETE_HOOKS` | js/core/core.js | `fn(task, next)` | Inside the completion (`completeTaskCore`), once the task is done: in push order, each in its own `try` |
@@ -961,7 +962,9 @@ Moves records between this device, other devices and servers: the snapshot merge
 which groups this device sends (buildSnapshotFrom) and applies (planApply `{skip}`, trackAfterApply). Groups: tags
 (contexts, tagColors, tagHold, tagDropped, tagMeta, tagOrder, forecastTag; on), filters (on), stats (log, metrics, counters;
 on), gtd (focusLimit, review interval, archiving, clarify steps, start page …; off), appearance (language, priority style,
-date format, density, estimate style; off), calendar (week start, repeats, holidayCountry, holidayDates; off). Keys in no
+date format, density, estimate style; off), calendar (week start, repeats, holidayCountry, holidayDates; off), choices (the
+personal behaviour choices of Settings → Choose how Trellis works that no other group carries, lib/sync-merge.js `CHOICE_KEYS`;
+**on**: they follow the user to their own devices and never into a shared space, see "Choose how Trellis works"). Keys in no
 group (areas, people, workspaces, inboxSections, boards, …) always sync. Plain-value settings merge by settingsMeta: the
 newer change wins, a tie keeps the local value.
 
@@ -1664,7 +1667,7 @@ The task as a unit of work: rows and the drawer, quick add and capture, checklis
 - `js/tasks/quick-add.js` (start-up): Todoist quick add: #Inbox /Section, "* " uncompletable; Add above / below (w5u). ACT: `w5u-unc`. Registers: `AFTER`, `DRAWER_SECTIONS`, `QA_LAYERS`, `Hooks: task:beforeComplete`, `Pipes: quickadd:fields`, `Layers: act:form:fx-ins`.
 - `js/tasks/suggested-days.js` (start-up): Suggested days by load in the task details (w5u) ACT: `w5u-sugg`. Registers: `DRAWER_SECTIONS`.
 - `js/tasks/quick-add-bar.js` (start-up): Add-task bar: due date, reminder, repeat for the next task (w5u). ACT: `w5u-qa-pop`, `w5u-qa-set-due`, `w5u-qa-due-in`, `w5u-qa-set-rem`, `w5u-qa-rem-in`, `w5u-qa-set-rep`, `w5u-qa-clear`. Registers: `AFTER`, `Hooks: quickadd:submitted`.
-- `js/tasks/confirm-delete.js` (start-up): To Do key preset turns on Confirm before deleting once (w5u) Settings written: `confirmDelete (not in SYNC_KEYS)`, `w5uMsDelOffered (not in SYNC_KEYS)`.
+- `js/tasks/confirm-delete.js` (start-up): the To Do and Things key presets offer the behaviours they imply (Confirm before deleting; a plain date = planned, checklist → tasks) in the "apply these choices" step of js/settings/choices.js instead of switching them on (C65; it used to turn `confirmDelete` on once and note `w5uMsDelOffered`, which is no longer written).
 - `js/tasks/super-productivity-extras.js` (start-up): Rebindable task keys, break message and sound, completion pitch, project completion (w5u) ACT: `w5u-brk-sound`, `w5u-pc-open`, `w5u-sum-undo`. Registers: `AFTER`, `ALERT_AFTER`, `Pipes: sp:settings`, `Layers: act:pj-complete`, `SOUNDS: chime`. Settings written: `sp (not in SYNC_KEYS)`.
 - `js/tasks/habits-and-focus.js` (start-up): Habit archive, focus records by hand, monthly lunar repeat, ambient sounds (w5u) ACT: `w5u-habit-archive`, `w5u-habit-unarchive`, `w5u-habit-showarch`, `w5u-frec-add`, `w5u-frec-edit`, `w5u-frec-del`, `form:w5u-frec`. Registers: `AFTER ×2`, `COMPLETE_HOOKS`, `DRAWER_AFTER`, `Layers: body:habits, body:tt-focus, act:tt-srep, settings:tt-pomo.html`. Settings written: `counters`, `metrics`.
 - `js/tasks/things-extras.js` (start-up): Things: Magic Plus, When typing, keys, Convert to project; wave5 Settings sections (w5u). ACT: `magic-plus`, `form:w5u-hd-ins`, `w5u-when-nl`, `w5u-set`, `w5u-set-sel`. Registers: `AFTER`, `SETTINGS_SECTIONS ×2`, `Layers: act:d-to-project`.
@@ -4166,10 +4169,88 @@ How the app looks and is configured: Settings search, appearance and look-and-fe
 - `js/settings/quick-tour.js` (start-up): Quick tour, with the time tracking and Planner steps (w7u, w9u) ACT: `w7u-tour`. Registers: `HELP_SECTIONS`, `PALETTE_PROVIDERS`. Stored: `trellis-w7u-tour-v1`. Tests: wave7-ui.smoke.js, wave9-ui.smoke.js.
 - `js/settings/list-backgrounds.js` (start-up): Unsplash list backgrounds with the user's own access key (W7D. ACT: `form:w7d-uns-key`, `w7d-uns-forget`, `form:w7d-uns-q`, `w7d-uns-use`. Registers: `AFTER`, `Layers: act:ux-theme, act:ux-bg-set, act:ux-bg-upload`, `Layer points: act:w7d-uns-use`. Settings written: `listThemes`. Tests: appflowy-pages.smoke.js, wave7-data.smoke.js.
 - `js/settings/things-keys.js` (start-up): Things keys in a browser. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: w9u-thkeys`. Tests: wave9-ui.smoke.js.
-- `js/settings/settings-search.js` (start-up; `W10U`): Settings search: a search box on the Settings pages, and settings in Ctrl/Cmd+K (prefix w10u; W10U is the merged test hook). ACT: `w10u-ss-go`. Registers: `AFTER`, `PALETTE_PROVIDERS`. Tests: extension-order.smoke.js*, globals.smoke.js*, wave10-ui.smoke.js, wave12-core.smoke.js*, wave6-ui.smoke.js*, wave7-data.smoke.js*.
+- `js/settings/settings-search.js` (start-up; `W10U`): Settings search: a search box on the Settings pages, and settings in Ctrl/Cmd+K (prefix w10u; W10U is the merged test hook); also the start-up `cho` section that loads js/settings/choices.js. ACT: `w10u-ss-go`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `PALETTE_PROVIDERS`. Strings: `cho.*`. Tests: choices.smoke.js*, extension-order.smoke.js*, globals.smoke.js*, wave10-ui.smoke.js, wave12-core.smoke.js*, wave6-ui.smoke.js*, wave7-data.smoke.js*.
+- `js/settings/choices.js` (lazy, loaded by `js/settings/look-and-feel.js`, `js/settings/settings-search.js`, `js/tasks/confirm-delete.js`; `Choices`): Settings → Choose how Trellis works. ACT: `cho-apply`, `cho-set`, `cho-reset`, `cho-tool`, `cho-offer`, `cho-link`. Settings written: every row's key (below), `completeSubtasks`, `quickAddModeChosen (not in SYNC_KEYS)`, `starredTop`, `trashDaysSet (not in SYNC_KEYS)`, `weekStartAuto (not in SYNC_KEYS)`. Strings: `cho.*` (and the existing labels it shows). Tests: choices.smoke.js.
 - `js/settings/date-display.js` (start-up): How dates show: 12 / 24-hour time format, task age in rows (with their Settings section), lunar dates in the UI language (prefix w10u). Registers: `ROW_META`, `SETTINGS_SECTIONS`, `Pipes: lunar:label`. Tests: wave10-ui.smoke.js.
 - `js/settings/look-presets.js` (start-up; `LookPresets`): Look presets: the Things look's compact in-place card, the Vikunja look's label pills (LookPresets; prefix w12u). ACT: `w12u-c-notes`, `w12u-c-when`, `w12u-c-due`, `w12u-c-step`, `w12u-c-steptext`, `w12u-c-stepadd`, `w12u-c-tag`, `w12u-c-untag`, `w12u-c-full`. Registers: `UX.drawerHooks`. Tests: wave12-ui.smoke.js.
-- `js/settings/look-and-feel.js` (start-up; `LF`): Trellis look-and-feel modes. ACT: `lf-fold`, `lf-set`, `lf-offer`, `lf-notes`, `lf-serif`. Registers: `AFTER`, `ROW_META ×2`, `SETTINGS_SECTIONS`, `SIDE_AFTER`, `SETTINGS_CATEGORY_OF: lf-look`. Settings written: `editorLayout`, `keyPreset (not in SYNC_KEYS)`, `lfNotesSerif (not in SYNC_KEYS)`, `notesLook (not in SYNC_KEYS)`, `quickAddMode`, `quickAddModeChosen (not in SYNC_KEYS)`. Stored: `layout lfFolded`. Strings: `lf.*`. Tests: lookfeel.smoke.js.
+- `js/settings/look-and-feel.js` (start-up; `LF`): Trellis look-and-feel modes; a card picked in Settings offers its detail pane with its quick-add syntax and keys (and "All <tool> choices…", js/settings/choices.js) instead of setting the pane. ACT: `lf-fold`, `lf-set`, `lf-more`, `lf-offer`, `lf-notes`, `lf-serif`. Registers: `AFTER`, `ROW_META ×2`, `SETTINGS_SECTIONS`, `SIDE_AFTER`, `SETTINGS_CATEGORY_OF: lf-look`. Settings written: `editorLayout`, `keyPreset (not in SYNC_KEYS)`, `lfNotesSerif (not in SYNC_KEYS)`, `notesLook (not in SYNC_KEYS)`, `quickAddMode`, `quickAddModeChosen (not in SYNC_KEYS)`. Stored: `layout lfFolded`. Strings: `lf.*`. Tests: lookfeel.smoke.js.
+
+#### Choose how Trellis works
+
+A Settings category (`#settings/choices`, section `cho`) for the behaviours where the tools Trellis follows disagree (the
+conflict catalogue C01–C78). Each row shows the choice, a line of help where there is one, which tools work each way, notes
+("Kept on each task or project and shared in a space…", "This device only", "A workspace's own settings can change it") and
+Reset to default; rows are grouped by area and filtered by the box at the top (label, help, options, tool names). "Start from
+a tool" lists what working like that tool would change, with a box per change, and applies the ticked ones. The same step
+replaces the silent behaviour changes of the presets: a look-and-feel card picked in Settings offers its detail pane next to
+its quick-add syntax and keys (`LF.setMode(id, {ask: true})`; programmatic `LF.setMode(id)` still sets the pane), with "All
+<tool> choices…"; the To Do and Things key presets offer Confirm before deleting / a plain date = planned and checklist →
+tasks (`Choices.offerKeys`). Nothing moved: every key keeps its name and its old control, which still works.
+
+**Start-up weight.** js/core/ui-base.js holds the `CHOICES` registry and two helpers (`filterMode()`, `plainDateField(wide)`);
+js/settings/settings-search.js the `cho` section, which loads js/settings/choices.js on first use (the Settings search index
+is rebuilt once its rows exist: its key includes `CHOICES.length`).
+
+**API** (`Choices`, once loaded): `add(def)` registers or replaces a row (`type` is inferred: all-boolean options → "bool",
+else "enum"; or give "int" with `min`/`max`, "time", or `link: <section id>` for a row that only opens another section);
+`list()`, `get(id)` (the effective value: `def` when unset or unknown; `get()` of the def overrides), `set(id, v)` (validated;
+an automatic default `""` is stored as no key, so the code's old rule applies; runs `apply(v)`, saves, re-renders),
+`reset(id)`, `isDefault(id)`, `presets()` (tool ids that tag an option), `plan(tool, only?)` → `[{id, from, to}]`,
+`offer(tool, only?)` (the confirm step), `offerKeys(preset)`, `shapes()`, `tools()`, `toolsOf(id)`, `html()`.
+
+**Settings file shapes** (for the JSON settings export/import built in parallel): `Choices.shapes()` →
+`{key: {type: "enum" | "bool" | "int" | "time", options?: [values], min?, max?, scope: "user" | "device"}}`, one entry per row
+(dotted keys for nested ones, `lp:<name>` for the per-device layout preferences). The integrator registers these keys with
+the export/import allow-list; no export or import is built here.
+
+**New keys** (all in sync group "choices"; unset = the behaviour before this screen):
+
+| Key | Values (unset first) | Read by | Catalogue |
+|---|---|---|---|
+| `filterDialect` | unset (= `quickAddMode`), mindwtr, trellis, todoist, ticktick | `filterMode()`: js/core/ui-base.js `compileFilter`, js/projects/project-pages.js, js/tasks/cross-tool-extras.js | C02 |
+| `plainDateMeans` | unset (todoist / superprod styles: planned in quick add; todoist only for voice capture and Type a date; plus the Things keys in Suggested days), due, planned | js/core/parse.js (`opts.plainDate`, also the sync server's captures), `plainDateField()`: js/ai/ramble.js, js/tasks/todoist-ticktick-extras.js, js/tasks/suggested-days.js (`wide`) | C03 |
+| `defaultRepeatStrategy` | unset (strict; exact in the Vikunja style), strict, exact, fluid, defer | `QuickAdd.repeatDefaults(rule, opts \| S.settings)`: replaces the constructors' "strict" (an explicit "after completion" stays): js/core/parse.js, js/tasks/drawer.js, js/tasks/quick-add-bar.js | C04, C38 |
+| `defaultRepeatMode` | unset (copy), inPlace, byDate (fixed schedules only) | the same | C39 |
+| `nextActionPrompt` | unset (dialog), toast, off | js/review/flows.js `nextActionPrompt` | C12 |
+| `todayModel` | unset (Focus, My Day and Today), focus, myday, today | js/core/ui-base.js `navItemsHTML` (hides the other two) | C13 |
+| `myDayCarryOver` | false, true | js/tasks/todoist-ticktick-extras.js `SWEEP_HOOKS` (own records only) | C14 |
+| `parentComplete` | ask, complete, leave | `parentCompleteMode()` (js/tasks/outline.js): the toast and the Complete subtasks hook; `completeSubtasks: true` still means complete, `false` turns complete back into ask | C24 |
+| `defaultProjectFlow` | parallel, seq-all | js/core/core.js `createProject` (an explicit `flow` wins) | C43 |
+| `listOrder` | unset (each list's own order, then the hand-made ranks), smart (no hand-made ranks), due, priority, urgency (the default of `viewSort`) | js/core/ui-base.js `viewSort`, js/tasks/sp-vikunja-extras.js `applyOrder`, js/tasks/row-order.js (drag refused in smart) | C48 |
+| `floatToTop` | pinned, both (= `starredTop: true`), none | js/tasks/row-order.js, js/tasks/starred-top.js | C48 |
+| `staleDays` | 14 | js/review/flows.js `stale()` → `Engine.staleItems` | C58 |
+| `linkStyle` | unset (page picker `[[page:id\|Title]]`, slip box `[[id Title]]`), id, title | js/notes/pages.js `pageToken`, js/notes/zettel.js `linkText` | C60 |
+| `undoModel` | unset (history), last | js/taskwarrior/undo.js (`S.lastUndo`, redo keys) | C66 |
+
+Existing keys on the screen (same names, same old controls): quickAddMode (now with Super Productivity in Settings → Quick
+add), detectDates, cleanDates, spvAddTop, defaultDueTime, clarifyMode, autoMyDay, includeStartingToday, priorityStyle,
+plannedOverdue, dueSoonDays, weekStart (a choice here stops `weekStartAuto`), autoCompleteParent, toProjExpand,
+confirmDelete, trashDays, projectDeleteTasks, editorLayout.mode, editorLayout.notes, lp f2Mode, mdTitles,
+showFutureRecurrence, projectAutoComplete, defaultView, cycleAutoRollover, logbookMove, autoArchiveDays,
+archiveRetentionDays, lp hideDoneSub, hideEmptySmart, homeRoute, badgeCount, includeFocusStep, zk.idStyle, keyPreset,
+keepTrackingOnDone, rowPlay, remindAtStart, remindAtDue, spvRemOff, completeSound, magicPlus, suggestDays; and a link row to
+the Inbox mode (a workspace record).
+
+**Personal, not shared.** Settings are the user's own (spaces never sync settings: they skip `SYNC_KEYS`). The new keys and
+the behavioural keys that used to stay on one device (keyPreset, confirmDelete, plannedOverdue, completeSubtasks,
+keepTrackingOnDone, logbookMove, lookFeel, autoMyDay, toProjExpand, starredTop, spvAddTop, detectDates, cleanDates,
+hideEmptySmart, defaultView, rowPlay, mdTitles, completeSound, magicPlus, suggestDays, cycleAutoRollover, spvRemOff,
+includeFocusStep, badgeCount, defaultDueTime) form sync group "choices" (on by default; Settings → Sync → Choose which
+settings sync). Workspace isolation (js/projects/workspace-isolation.js `PREF_KEYS`) is unchanged and does not include the
+"choices" group: a workspace with its own settings does not override a choice (decision: a choice describes how *you* work;
+the keys of the gtd / appearance / calendar groups and the few listed in `PREF_KEYS` keep their per-workspace override, and
+their rows say so). Choices that live on records stay on the record and are shared in a space (each task's repeat rule,
+each project's flow and auto-complete, kanban columns, Plane states, the Inbox mode): their rows say "shared in a space" and
+set only the default for new ones.
+
+**Shared spaces and the sweeps** (js/core/core.js `spaceRec(r)` = `TrellisSpaces.isSpaceRec`): `sweep()` applies this
+member's `autoArchiveDays`, `trashDays` and `archiveRetentionDays` to their own records only; a shared space's records get the
+app defaults (archive after 7 days, trash kept 90 days, archived kept for ever), so every member's device does the same to
+them. Auto-add to My Day (`autoMyDay`), the My Day carry-over and the cycle rollover (`cycleAutoRollover`) leave shared
+records alone. Per-member view state stored on shared tasks (`myDay`, `focused`, `pinned`, `pos`; C68) is still shared:
+a personal overlay is not built: it needs per-member fields that sync (a `perUser: {[memberId]: {myDay, focused, pinned,
+pos}}` CRDT map on space records, or local-only fields kept out of the space sync), every reader of those four fields (Today,
+My Day, Focus, row order, the badge, filters, the server) switched to an accessor, and the space server merging the map per member.
 
 #### Appearance, editor layout and keyboard
 

@@ -148,7 +148,7 @@ function completeSubtasks(ids) {
   toast(OL("sub.completedKids", "Completed {count} subtasks", { count: ids.length }), () => ids.forEach(id => { if (S.tasks[id] && isDoneStatus(S.tasks[id])) reopenTask(id); }));
 }
 /** A parent completed with open subtasks (C24): "ask" (toast below), "complete" (js/tasks/todoist-ticktick-extras.js) or "leave" */
-const parentCompleteMode = () => (S.settings.completeSubtasks ? "complete" : /^(ask|leave)$/.test(S.settings.parentComplete) ? S.settings.parentComplete : "ask");
+const parentCompleteMode = () => { const c = S.settings.completeSubtasks, p = S.settings.parentComplete; return c === true ? "complete" : /^(ask|leave)$/.test(p) || (p === "complete" && c !== false) ? p : "ask"; }; // the old switch wins
 COMPLETE_HOOKS.push((t, next) => {
   const pid = Engine.parentOf(t, S.tasks);
   if (next && pid) relateTasks(pid, next.id, "subtask"); // a repeating subtask's next instance stays under its parent

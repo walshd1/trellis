@@ -206,7 +206,7 @@ const Choices = (() => {
   };
   function control(c) {
     const id = "cho-" + c.id, v = get(c);
-    if (c.link) return `<button type="button" class="btn sm" data-act="cho-link" data-v="${esc(c.link)}">${esc(E("Open"))}</button>`;
+    if (c.link) return `<button type="button" class="btn sm" id="${id}" data-act="cho-link" data-v="${esc(c.link)}">${esc(E("Open"))}</button>`;
     if (c.type === "bool") return `<input type="checkbox" class="cho-sw" id="${id}" data-act-change="cho-set" data-v="${esc(c.id)}" ${v ? "checked" : ""}>`;
     if (c.type === "int") return `<input class="ctl cho-num" type="number" id="${id}" min="${c.min}" max="${c.max}" value="${esc(v)}" data-act-change="cho-set" data-v="${esc(c.id)}">`;
     if (c.type === "time") return `<input class="ctl cho-num" type="time" id="${id}" value="${esc(v || "")}" data-act-change="cho-set" data-v="${esc(c.id)}">`;

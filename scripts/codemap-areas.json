@@ -980,6 +980,11 @@
    "to": "js/settings/settings-search.js",
    "note": "From js/wave10-ui.js (step 3). Creates window.W10U (the merged test hook). Also holds wave10-ui's project-cover rules (above the title), which stay after wave9's cover rules."
   },
+  "js/settings/choices.js": {
+   "area": "settings",
+   "to": "js/settings/choices.js",
+   "note": "Settings → Choose how Trellis works (global Choices; rows in the CHOICES registry of js/core/ui-base.js). Lazily loaded by the cho section in js/settings/settings-search.js, the look-and-feel offer and a key preset change."
+  },
   "js/settings/date-display.js": {
    "area": "settings",
    "to": "js/settings/date-display.js",
