@@ -40,7 +40,9 @@ const TrellisDocRender = (() => {
   }
   /** The board of a published page: the picture in a box that scrolls (pans) when it is larger than the page. */
   const board = (u, alt) => { const s = safeSvg(u); return s ? `<div class="board"><img alt="${esc(alt || "")}" src="${esc(s)}"></div>` : ""; };
+  /** u when it is a base64 PNG / JPEG / GIF / WebP data URL within max bytes, else "" (the only images a published page carries). @param {string} u @param {number} [max] */
   const safeImg = (u, max) => { u = String(u || "").trim(); return /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(u) && u.length <= (max || MAX_IMG) * 1.37 + 64 ? u : ""; };
+  /** A heading's anchor id: lower-case letters, digits and dashes, at most 60 characters ("h" when nothing is left). */
   const slug = t => String(t || "").toLowerCase().replace(/<[^>]*>/g, "").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").replace(/[^a-z0-9-]/g, "").slice(0, 60) || "h";
 
   /* ---------- inline ---------- */
@@ -72,6 +74,7 @@ const TrellisDocRender = (() => {
     return h.replace(/\u0001(\d+)\u0002/g, (m, i) => keep[+i]);
   }
   const inlineText = (t, o) => inline(String(t).replace(/!?\[[^\]]*\]\([^)]*\)/g, ""), o);
+  /** The source of an image in a published page: the page's own image for that reference (o.images), else the data URL itself, through safeImg. */
   function imgSrc(u, o) {
     if (o && o.images && Object.prototype.hasOwnProperty.call(o.images, u)) return safeImg(o.images[u], o.maxImageBytes);
     return safeImg(u, o && o.maxImageBytes);
@@ -83,9 +86,12 @@ const TrellisDocRender = (() => {
   const HR = /^\s{0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
   // dup-ok: lib/ module vendored to the server, self-contained; js/notes/editor.js splitRow is the page's copy
   const cells = r => { let x = r.trim(); if (x.startsWith("|")) x = x.slice(1); if (x.endsWith("|") && !x.endsWith("\\|")) x = x.slice(0, -1); return x.split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|")); };
+  /** A block's text without its trailing block id and alignment comment (and a leading direction mark). @returns {{t: string, id: string}} */
   const stripMeta = t => { const m = /\s\^([a-z0-9]{4,12})\s*$/.exec(t); const id = m ? m[1] : ""; if (m) t = t.slice(0, m.index); return { t: t.replace(/\s*<!-- align:(left|center|right) -->\s*$/, "").replace(/^[‎‏]/, ""), id }; };
   const idAttr = id => (id ? ` id="b-${esc(id.replace(/[^a-z0-9]/g, ""))}"` : "");
+  /** Whether line i of L starts a new block (fence, math, heading, rule, quote, list, details, callout, table), ending a paragraph. */
   function isStart(L, i) { const l = L[i]; return /^\s*(`{3,}|~{3,})/.test(l) || /^\s*\$\$/.test(l) || /^#{1,6}\s/.test(l) || HR.test(l) || /^\s{0,3}>/.test(l) || LIST.test(l) || /^\s*<\/?details\b/i.test(l) || /^:{3,}/.test(l) || (l.includes("|") && i + 1 < L.length && SEP.test(L[i + 1])); }
+  /** Render lines a..b of the Markdown as HTML blocks (everything escaped; nesting at most 12 deep). @param {string[]} L @param {number} a @param {number} b @param {object} o options @param {number} depth */
   function blocks(L, a, b, o, depth) {
     const out = []; let i = a;
     if (depth > 12) return `<p>${esc(L.slice(a, b).join(" "))}</p>`;
@@ -142,6 +148,7 @@ const TrellisDocRender = (() => {
     }
     return out.join("\n");
   }
+  /** Render the list that starts at line i (nested by indent, to-dos as disabled checkboxes) and say where it ends. @returns {{html: string, next: number}} */
   function list(L, i, b, o) {
     const items = []; let j = i;
     while (j < b) {
@@ -175,6 +182,7 @@ const TrellisDocRender = (() => {
     return `<div class="tw"><table class="view"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${cols.map((_, k) => `<td>${esc(Array.isArray(r) ? r[k] == null ? "" : r[k] : "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div><p class="muted">${rows.length} ${rows.length === 1 ? "row" : "rows"}</p>`;
   }
   const FIELD_TYPES = ["text", "textarea", "email", "number", "date", "select", "url"];
+  /** A published form's HTML (at most 30 fields of the allowed types, each labelled), posting to its action (method post). */
   function form(f) {
     const fields = (f && Array.isArray(f.fields) ? f.fields : []).filter(x => x && FIELD_TYPES.includes(x.type)).slice(0, 30);
     const ctl = (x, k) => {
@@ -204,6 +212,7 @@ input,textarea,select{font:inherit;padding:8px 10px;border:1px solid var(--line)
 .hp{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);margin-top:48px;padding-top:12px}
 .notice{padding:12px 14px;border-radius:8px;background:var(--soft)}
 .board{overflow:auto;max-height:85vh;border:1px solid var(--line);border-radius:8px;margin:1em 0}.board img{display:block;max-width:none;border-radius:0}`;
+  /** A whole published page: doctype, language, a head with noindex, no-referrer and the one style block (nonce from the server, which sends the CSP), the title and the rendered body. */
   function page(o) {
     const n = o.nonce ? ` nonce="${esc(o.nonce)}"` : "";
     return `<!doctype html><html lang="${esc(o.lang || "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>${esc(o.title || "Untitled")}</title><style${n}>${CSS}</style></head><body><main><h1 class="title">${esc(o.title || "Untitled")}</h1>${o.updated ? `<p class="meta">${esc(o.updated)}</p>` : ""}${o.bodyHTML || ""}${o.footer === false ? "" : `<footer>${esc(o.footer || "Published with Trellis")}</footer>`}</main></body></html>`;

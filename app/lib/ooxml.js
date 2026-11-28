@@ -28,6 +28,7 @@ const TrellisOoxml = (() => {
   const CT = "application/vnd.openxmlformats-officedocument.";
   const IMG_CT = { png: "image/png", jpg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", webp: "image/webp" };
 
+  /** docProps/core.xml: title, subject, description, keywords, author and the created / modified dates of the document. @param {object} meta */
   function coreXml(meta) {
     const el = (t, v) => (v ? `<${t}>${X(v)}</${t}>` : "");
     const dt = (t, v) => (v ? `<dcterms:${t} xsi:type="dcterms:W3CDTF">${X(v)}</dcterms:${t}>` : "");
@@ -35,9 +36,13 @@ const TrellisOoxml = (() => {
       + el("dc:title", meta.title) + el("dc:subject", meta.subject) + el("dc:creator", meta.author) + el("cp:keywords", (meta.keywords || []).join(", ")) + el("dc:description", meta.description) + el("dc:language", meta.language)
       + dt("created", meta.created) + dt("modified", meta.modified) + `</cp:coreProperties>`;
   }
+  /** docProps/app.xml: the generating application. @param {object} meta */
   const appXml = meta => HEAD + `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>${X(meta.generator || "Trellis")}</Application></Properties>`;
+  /** A relationships part from [{id, type (short name or full URI), target, external?}]. @param {object[]} list */
   const rels = list => HEAD + `<Relationships xmlns="${NS.rel}">` + list.map(r => `<Relationship Id="${r.id}" Type="${r.type.startsWith("http") ? r.type : RT + r.type}" Target="${A(r.target)}"${r.external ? ' TargetMode="External"' : ""}/>`).join("") + `</Relationships>`;
+  /** _rels/.rels: the main part and the core and app properties. @param {string} main path of the main part */
   const rootRels = main => rels([{ id: "rId1", type: "officeDocument", target: main }, { id: "rId2", type: "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties", target: "docProps/core.xml" }, { id: "rId3", type: "extended-properties", target: "docProps/app.xml" }]);
+  /** [Content_Types].xml: defaults for rels, xml and the image extensions used, and an override per part. @param {[string, string][]} overrides [part, type] @param {string[]} exts */
   function contentTypes(overrides, exts) {
     return HEAD + `<Types xmlns="${NS.ct}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`
       + [...new Set(exts)].map(e => `<Default Extension="${e}" ContentType="${IMG_CT[e]}"/>`).join("")
@@ -50,6 +55,7 @@ const TrellisOoxml = (() => {
   const TEXT_W = 21 - 2 * 2.54; // A4 with 1-inch margins (the sectPr below), cm
   /** w:t text: tabs and line breaks become their own elements. */
   const wText = s => String(s).split(/(\t|\n)/).map(p => (p === "\t" ? "<w:tab/>" : p === "\n" ? "<w:br/>" : p ? `<w:t xml:space="preserve">${X(p)}</w:t>` : "")).join("");
+  /** The WordprocessingML of a DocModel: document.xml body (headings, paragraphs, lists through numbering.xml, quotes, callouts, code, tables, images, footnotes, links) plus the relationship and media lists it needs. @param {object} doc DocModel @param {object} opts {images} */
   function docxWriter(doc, opts) {
     const images = opts.images || {};
     const relList = [{ id: "rId1", type: "styles", target: "styles.xml" }, { id: "rId2", type: "numbering", target: "numbering.xml" }, { id: "rId3", type: "settings", target: "settings.xml" }];
@@ -219,6 +225,7 @@ const TrellisOoxml = (() => {
       + `<w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/><w:basedOn w:val="TableNormal"/><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="999999"/><w:left w:val="single" w:sz="4" w:space="0" w:color="999999"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="999999"/><w:right w:val="single" w:sz="4" w:space="0" w:color="999999"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="999999"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="999999"/></w:tblBorders></w:tblPr></w:style>`
       + `</w:styles>`;
   })();
+  /** A DocModel as a .docx package (styles, numbering, footnotes, settings, properties, media). @param {object} doc DocModel @param {object} [opts] {images, date} @returns {Uint8Array} */
   function docx(doc, opts = {}) {
     if (!doc || doc.kind !== "doc") throw new Error("docx: expects a DocModel (TrellisDocModel.fromMarkdown)");
     const w = docxWriter(doc, opts);
@@ -249,6 +256,7 @@ const TrellisOoxml = (() => {
   }
   const { colName, quoteSheet } = D; // lib/docmodel.js
   const inlineStr = (ref, s, style) => `<c r="${ref}"${style ? ` s="${style}"` : ""} t="inlineStr"><is><t xml:space="preserve">${X(String(s).slice(0, 32767))}</t></is></c>`; // text: never a formula
+  /** One spreadsheet cell: number, boolean, date / date-time (as serial numbers with a date style) or an inline string (never a formula). @param {{t, v}} c @param {string} ref "B3" */
   function cellXml(c, ref) {
     switch (c.t) {
       case "n": return `<c r="${ref}"><v>${A(String(c.v))}</v></c>`;
@@ -258,6 +266,7 @@ const TrellisOoxml = (() => {
       default: return inlineStr(ref, c.v);
     }
   }
+  /** A SheetModel as an .xlsx package: one worksheet per sheet with a header row, column widths and an AutoFilter range when asked. @param {object} model SheetModel @param {object} [opts] {date} @returns {Uint8Array} */
   function xlsx(model, opts = {}) {
     if (!model || model.kind !== "sheet") throw new Error("xlsx: expects a SheetModel (TrellisDocModel.sheetModel)");
     const sheets = model.sheets.map((sh, si) => {
