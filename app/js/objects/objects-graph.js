@@ -11,6 +11,7 @@
   /* ================================================================ the global graph (js/notes/zettel.js mode "all") */
   const PAL = ["#2C6A55", "#3570C6", "#8E5BB5", "#C2477A", "#CF3E33", "#DA7B12", "#2A9D8F", "#6D6875", "#4361EE", "#B5838D"];
   const colOfType = id => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return PAL[h % PAL.length]; };
+  /** The global graph's nodes and edges for the settings u (kinds, hidden types, files, relations, unlinked objects, local depth around a focus): body links and mentions, relation properties, task relations, collection membership. @param {object} u graph settings */
   function objGraph(u) {
     const kinds = Object.assign({ pages: true, tasks: true, projects: true }, u.kinds || {}); const hidden = u.hideTypes || {};
     let rows = OM.objects().filter(rw => kinds[rw.coll] !== false && !hidden[OM.typeIdOf(rw.rec, rw.coll)]);
@@ -34,6 +35,7 @@
     if (u.cluster) { const hubs = new Map(); nodes.slice().forEach((n, i) => { if (!n.tid) return; if (!hubs.has(n.tid)) { hubs.set(n.tid, nodes.length); nodes.push({ p: { id: "hub:" + n.tid, title: "" }, deg: 0, color: "transparent", hub: true }); } edges.push([i, hubs.get(n.tid)]); rel.push(false); bi.push(false); }); }
     return { nodes, edges, bi, rel, center: u.center && at.has(u.center) ? u.center : null };
   }
+  /** The global graph's settings bar: switches for titles, icons, relations, files, clustering and unlinked objects, kinds and types, and the local depth. @param {object} u graph settings */
   function objGraphBar(u) {
     const tb = (k, l) => `<label class="zk-gt"><input type="checkbox" data-act-change="om-g" data-k="${k}" ${u[k] === false || (u[k] !== true && ["icons", "files", "cluster"].includes(k)) ? "" : "checked"}>${esc(l)}</label>`;
     const kinds = Object.assign({ pages: true, tasks: true, projects: true }, u.kinds || {});

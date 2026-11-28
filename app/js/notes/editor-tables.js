@@ -89,8 +89,10 @@
   const AFEok = () => typeof AFE === "object" && AFE && typeof AFE.state === "function";
   const edOf = el => { const ed = el && el.closest && el.closest(".afe-ed[contenteditable=true]"); return ed && AFEok() && AFE.state(ed) ? ed : null; };
   const commitEd = ed => { try { if (AFE.commit) AFE.commit(AFE.state(ed)); else ed.dispatchEvent(new Event("input", { bubbles: true })); } catch (e) { console.error(e); } };
+  /** The table cell (td / th) that holds the caret in a page editor, or null. */
   const caretCell = () => { const s = getSelection(); if (!s || !s.rangeCount) return null; const n = s.getRangeAt(0).startContainer; const el = n.nodeType === 1 ? n : n.parentElement; const c = el && el.closest && el.closest("td, th"); return c && edOf(c) ? c : null; };
   const putCaret = (node, off) => { const r = document.createRange(); r.setStart(node, off); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); };
+  /** A simple block line inside a table cell: bullet, numbered (n), to-do (with its checkbox) or text. @param {"ul"|"ol"|"todo"|"p"} kind @param {number} [n] */
   function newLine(kind, n) { const sp = document.createElement("span"); sp.className = "afe-cl"; sp.dataset.k = kind; if (kind === "ol") sp.dataset.n = n || 1; if (kind === "todo") { const cb = document.createElement("input"); cb.type = "checkbox"; sp.appendChild(cb); } const t = document.createTextNode("\u200b"); sp.appendChild(t); return { sp, t }; }
   // Typing "- ", "* ", "[] ", "- [ ] " or "1. " at the start of a cell line turns the line into a bullet / to-do / numbered item.
   document.addEventListener("input", e => {
@@ -120,11 +122,13 @@
     if (!txt) { const t = document.createTextNode("\u200b"); sp.replaceWith(t); putCaret(t, 1); commitEd(ed); return; }
     const { sp: nsp, t } = newLine(sp.dataset.k, (+sp.dataset.n || 0) + 1); const br = document.createElement("br"); sp.after(br, nsp); putCaret(t, 1); commitEd(ed);
   }, true);
+  /** Move body row i of a table to position j (the header row stays). @returns {boolean} whether it moved */
   function moveRow(table, i, j) {
     const rows = [...table.rows]; const a = rows[i], b = rows[j]; if (!a || !b || i === j) return false;
     if (a.parentElement.tagName === "THEAD" || b.parentElement.tagName === "THEAD") return false; // the header row stays on top
     const w = [...(rows[0] || a).cells].map(c => c.style.width); if (j < i) b.before(a); else b.after(a); keepWidths(table, w); return true;
   }
+  /** Move column i of a table to position j (its cells in every row, and its alignment). @returns {boolean} whether it moved */
   function moveCol(table, i, j) {
     const rows = [...table.rows]; if (!rows.length || i === j || j < 0 || j >= rows[0].cells.length) return false;
     rows.forEach(r => { const c = r.cells[i], d = r.cells[j]; if (!c || !d) return; if (j < i) d.before(c); else d.after(c); });
@@ -136,8 +140,10 @@
   W.table = { moveRow, moveCol };
   // Column resize: drag the right edge of any cell (6 px band). Row / column grips appear on hover: drag to reorder.
   const EDGE = 6;
+  /** The cell whose right edge (left in right-to-left text) the pointer is on, for resizing its column, or null. */
   const edgeCell = e => { const c = e.target.closest && e.target.closest("td, th"); if (!c || !edOf(c)) return null; const r = c.getBoundingClientRect(); const rtl = getComputedStyle(c).direction === "rtl"; return (rtl ? e.clientX - r.left : r.right - e.clientX) <= EDGE ? c : null; };
   let grips = null, gripFor = null;
+  /** Show the row and column drag grips for a cell's row and column (created once per table wrapper). */
   function showGrips(cell) {
     const wrap = cell.closest(".afe-wrap"); if (!wrap) return; const table = cell.closest("table");
     if (!grips || grips.wrap !== wrap) { if (grips) { grips.row.remove(); grips.col.remove(); } const mk = (cls, label) => { const b = document.createElement("button"); b.type = "button"; b.className = "afe-ui w9u-tgrip " + cls; b.tabIndex = -1; b.textContent = cls === "w9u-tgrip-r" ? "⋮⋮" : "⋯"; b.title = label; b.setAttribute("aria-label", label); wrap.appendChild(b); return b; }; grips = { wrap, row: mk("w9u-tgrip-r", IT("tRowDrag", "Drag to move the row (Alt+Shift+↑/↓)")), col: mk("w9u-tgrip-c", IT("tColDrag", "Drag to move the column (Alt+Shift+←/→)")) }; }

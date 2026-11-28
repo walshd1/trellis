@@ -31,6 +31,7 @@ const FilesUI = (() => {
      XHTML, XML and everything else are offered as a download only (an SVG or a page can carry script). */
   const RASTER = /^image\/(png|jpe?g|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/i, PLAIN = /^(text\/(plain|markdown|csv|tab-separated-values|x-log)|application\/json)$/i;
   const PLAIN_EXT = /\.(txt|md|markdown|csv|tsv|json|log)$/i, RASTER_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i;
+  /** How a file previews: image (raster types only), text (plain types), pdf, audio, video, else other (SVG and unknown types are never drawn inline). @param {{type, name, kind}} e */
   function previewKind(e) {
     const t = String(e.type || "").toLowerCase().split(";")[0].trim(); const n = String(e.name || "");
     if (e.kind === "image") return RASTER.test(t) || (!t && RASTER_EXT.test(n)) ? "image" : "other";
@@ -39,6 +40,7 @@ const FilesUI = (() => {
   }
   const src = e => { try { return attSrc(e.att); } catch (x) { return e.att.data || e.att.url || "/_blob/" + e.id; } };
   const day = ms => (ms ? new Date(ms).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—");
+  /** A chip that links to an object using a file (its icon and title). */
   const useChip = u => { const rw = OM.row(u.id); return rw ? `<button type="button" class="afd-relchip om-chip" data-act="nav" data-route="${esc(OM.route(rw))}">${AFP.iconHTML(OM.icon(rw))}${esc(OM.title(rw))}</button>` : ""; };
 
   /* ---------------------------------------------------------------- records */
@@ -48,6 +50,7 @@ const FilesUI = (() => {
     const r = OM.newRec("file", Object.assign({ title: e.name, att: e.id }, e.ws !== "default" ? { workspaceId: e.ws } : {}), F.recId(e.id));
     cache = null; return r;
   }
+  /** Set a file's tags (trimmed, without #, at most 60 characters each, no repeats) on its file record. @param {string} id @param {string[]} tags */
   function setTags(id, tags) { const r = ensureRec(id); if (!r) return; OM.patchRec("pages", r.id, { tags: [...new Set(tags.map(t => String(t).trim().replace(/^#/, "").slice(0, 60)).filter(Boolean))] }); cache = null; }
   /** Rename: the attachment itself (wherever it is held) and the record. */
   function rename(id, name) {
@@ -55,6 +58,7 @@ const FilesUI = (() => {
     e.holders.forEach(h => holderPatch(h, list => list.map(a => (a && a.id === id ? Object.assign({}, a, { name }) : a))));
     if (e.rec) OM.patchRec("pages", e.rec.id, { title: name }); cache = null;
   }
+  /** Change the attachments list of the task, project or page that holds a file through fn(list). @param {{coll, id}} h @param {(list: object[]) => object[]} fn */
   function holderPatch(h, fn) {
     if (h.coll === "tasks") { const t = S.tasks[h.id]; if (t) updateTask(t.id, { attachments: fn(t.attachments || []) }); }
     else if (h.coll === "projects") { const p = S.projects[h.id]; if (p) { p.attachments = fn(p.attachments || []); saveProject(p); } }
@@ -69,6 +73,7 @@ const FilesUI = (() => {
     try { if (e.att.local === "idb") W7D.files.delFile(id).catch(() => {}); } catch (x) { /* */ }
     cache = null; return true;
   }
+  /** Confirm deleting a file (listing what uses it), then remove it from every holder and its record. */
   function askRemove(id) {
     const e = entry(id); if (!e || ro(e)) return;
     const uses = e.uses;
@@ -99,6 +104,7 @@ const FilesUI = (() => {
     return list.map(e => `<tr data-fo="${esc(e.id)}"><td class="fo-name"><button type="button" class="fo-open" data-act="nav" data-route="file-${esc(e.id)}">${previewKind(e) === "image" ? `<img src="${esc(src(e))}" alt="" class="fo-thumb">` : `<span class="fo-ic" aria-hidden="true">📎</span>`}<span>${esc(e.name)}</span></button>${e.tags.length ? `<span class="fo-tags">${e.tags.map(t => `<span class="chip">#${esc(t)}</span>`).join("")}</span>` : ""}</td>
       <td>${esc(kindName(e.kind))}</td><td class="fo-num">${esc(fmtSize(e.size))}</td><td>${esc(day(e.addedAt))}</td><td class="fo-uses">${e.uses.map(useChip).join(" ") || `<span class="muted">—</span>`}</td></tr>`).join("");
   }
+  /** The Files library: kind and tag filters, Add files, and a table of every file (name, kind, size, added, uses) sortable by column. */
   function libHTML() {
     const u = ui(); const all = entries(); const tags = [...new Set([].concat(...all.map(e => e.tags)))].sort();
     const th = (k, label) => `<th scope="col" aria-sort="${u.sort === k ? (u.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" data-act="fo-sort" data-v="${k}">${esc(label)}${u.sort === k ? (u.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`;
@@ -136,6 +142,7 @@ const FilesUI = (() => {
     const x = document.createElement("a"); x.href = u; x.download = name || "file"; x.rel = "noopener"; x.target = "_blank"; /* a cross-origin address ignores download: never in this tab (R19-07) */ document.body.appendChild(x); x.click(); x.remove();
   }
   let blobUrl = null;
+  /** Draw a file's preview into el once, by previewKind (an image, a PDF, a video or audio player, or the start of a text file). */
   async function preview(el, e) {
     if (!el || el.dataset.done === e.id) return; el.dataset.done = e.id;
     const s = src(e); const alt = esc(e.name); const kind = previewKind(e);
@@ -154,6 +161,7 @@ const FilesUI = (() => {
 
   /* ---------------------------------------------------------------- wiring */
   const body = m => (m.kind === "om-files" ? libHTML() : fileHTML(m.attId));
+  /** After a render of a file's page: draw its preview. */
   function after(m) {
     if (m.kind !== "om-file") return;
     const e = entry(m.attId); const el = document.getElementById("foPrev"); if (e && el) preview(el, e);

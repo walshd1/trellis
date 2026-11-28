@@ -5,11 +5,13 @@
 (() => {
   const U = OMUI;
   const { M, IT, ld, sv, OPT_COLORS, ico, dayOf, fdate, fmtLabel, keyLabel, keyFormat, kindLabel, keysFor, typeOpts } = U.h;
+  /** Every object with its dates for the day index: created, modified, its edit times (task activity, page history), the dates on it (a task's due / start / planned / end, a project's due / start, date properties) and its text for mentions. */
   function dayObjects() {
     const dateProps = OM.props().filter(f => f.type === "date").map(f => f.id);
     return OM.objects().map(rw => { const r = rw.rec; const dates = rw.coll === "tasks" ? [r.due, r.start, r.planned, r.end] : rw.coll === "projects" ? [r.due, r.start] : []; dateProps.forEach(id => { const v = (r.cf || {})[id]; if (v) dates.push(v); });
       const edits = rw.coll === "tasks" ? (r.activity || []).map(a => a.at) : (r.hist || []).map(h => h.at); return { id: rw.id, created: r.createdAt, modified: r.updatedAt, edits: edits.filter(Boolean), dates: dates.filter(Boolean), text: rw.coll === "tasks" ? r.notes : rw.coll === "pages" ? r.body : r.notes }; });
   }
+  /** The page of a day (route date-<YYYY-MM-DD>): links to the days before and after, then sections for created, edited, due or dated and mentioned that day. @param {string} day YYYY-MM-DD */
   function dateBody(day) {
     const ix = M.dayIndex(dayObjects(), day); const prev = M.shiftDay(day, -1), next = M.shiftDay(day, 1);
     const sec = (title, ids) => `<section class="om-sec"><h3>${esc(title)} <span class="muted">${ids.length}</span></h3>${ids.length ? `<div class="list">${ids.map(OM.row).filter(Boolean).map(rw => `<div class="row" data-act="nav" data-route="${esc(OM.route(rw))}"><div class="row-main"><div class="row-title">${ico(OM.icon(rw))} ${esc(OM.title(rw))}</div><div class="row-meta"><span>${esc((OM.type(OM.typeIdOf(rw.rec, rw.coll)) || {}).name || "")}</span></div></div></div>`).join("")}</div>` : `<p class="muted">${esc(IT("nothingDay", "Nothing."))}</p>`}</section>`;

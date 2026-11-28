@@ -14,12 +14,15 @@
   const { $q, zkOn, isNote, titleOf, lang, now, todayYmd, TYPES, ZT, typeLabel, flush, isTpl, dayBarHTML, dayTasksHTML, placeCursor, ctxFor, dayFmt } = W._h;
   const pidOf = ed => { const d = ed.closest(".afp-doc[data-afp-page]"); return d ? d.dataset.afpPage : null; };
 
+  /** The template variables help line ({{date}}, {{time}}, {{title}}, {{id}}, formats, {{cursor}}). */
   const VARS_HELP = () => IT("varsHelp", "Variables: {list}. {cursor} marks where the caret goes.", { list: "{{date}}, {{time}}, {{title}}, {{id}}, {{date:dddd D MMMM YYYY}}, {{time:HH:mm}}", cursor: "{{cursor}}" });
+  /** The template panel on a template page: which note types it is the default for, whether it is the daily-note template, and the variables help. @param {object} p page */
   function tplPanelHTML(p) {
     const tp = Object.assign({ types: [], daily: false }, p.tpl || {});
     const cb = (what, label, on) => `<label class="w11n-tpl-o"><input type="checkbox" data-act-change="w11n-tpl-def" data-v="${esc(p.id)}" data-what="${esc(what)}" ${on ? "checked" : ""}><span>${esc(label)}</span></label>`;
     return `<div class="card w11n-tplpanel" data-w11n-tpl="${esc(p.id)}"><b>${esc(IT("isTpl", "This page is a template"))}</b><p class="muted w11n-small">${esc(VARS_HELP())}</p><div class="w11n-tpl-opts"><span class="w11n-small muted">${esc(IT("useFor", "Use it for new:"))}</span>${zkOn() ? TYPES.map(t => cb(t, IT("typeNotes", "{type} notes", { type: typeLabel(t) }), (tp.types || []).includes(t))).join("") : ""}${cb("daily", IT("dailyBox", "Daily notes"), tp.daily)}</div><div class="hstack w11n-wrap"><button type="button" class="btn sm" data-act="w11n-tpl-use" data-v="${esc(p.id)}">${ic("plus")}<span>${esc(IT("newFromThis", "New page from this template"))}</span></button>${zkOn() ? `<button type="button" class="btn sm" data-act="w11n-tpl-use" data-v="${esc(p.id)}" data-kind="note">${ic("plus")}<span>${esc(IT("newNoteFromThis", "New note from this template"))}</span></button>` : ""}</div></div>`;
   }
+  /** Settings → Templates: every template with its use, and New template / starter templates. */
   function tplBoxHTML() {
     const ts = templates();
     return `<div class="card w11n-tplpanel w11n-tplbox"><b>${esc(IT("tplBoxHead", "Templates for pages and notes"))}</b><p class="muted w11n-small">${esc(IT("tplBoxSub", "Each sub-page of this page is a template. Open one to choose what it is the default for."))} ${esc(VARS_HELP())}</p><div class="hstack w11n-wrap"><button type="button" class="btn sm" data-act="w11n-starters">${esc(IT("starters", "Add starter templates"))}</button><button type="button" class="btn sm" data-act="w11n-tpl-add">${ic("plus")}<span>${esc(IT("tplAdd", "New template"))}</span></button></div>${ts.length ? "" : `<p class="muted w11n-small">${esc(IT("noTplLong", "No templates yet. Add the starter templates or write your own under the Templates page."))}</p>`}</div>`;
@@ -82,6 +85,7 @@
   }
   W.insertTemplate = insertTemplate;
   let slashSt = null, slashR = null;
+  /** Register the template slash item (w11n-template: insert a template) in the page editor once. */
   function regSlash() {
     if (!window.AFE || typeof AFE.registerSlash !== "function" || W.slashDone) return; W.slashDone = true;
     AFE.registerSlash({ id: "w11n-template", label: () => IT("slashTpl", "Template"), keywords: "template snippet insert boilerplate", icon: "📋", run: st => {
