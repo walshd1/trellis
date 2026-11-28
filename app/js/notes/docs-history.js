@@ -10,6 +10,7 @@ const DocsHistory = (() => {
 
   /* ---------- storage ---------- */
   let dbP = null; const mem = new Map();
+  /** The version store (IndexedDB trellis-dochist, store "v" indexed by page), opened once; null where IndexedDB is unavailable (versions then stay in memory). @returns {Promise<IDBDatabase|null>} */
   function db() {
     if (dbP) return dbP;
     dbP = new Promise(res => {
@@ -21,10 +22,13 @@ const DocsHistory = (() => {
     });
     return dbP;
   }
+  /** Run fn(store) in a transaction of the version store and resolve with its result once the transaction completes. */
   const tx = (d, mode, fn) => new Promise((res, rej) => { const t = d.transaction("v", mode); const st = t.objectStore("v"); let out; Promise.resolve(fn(st)).then(v => { out = v; }); t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
   const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   async function put(v) { const d = await db(); if (!d) { mem.set(v.id, v); return; } await tx(d, "readwrite", st => { st.put(v); }); }
+  /** Delete versions by id (from memory without IndexedDB). */
   async function del(ids) { const d = await db(); if (!d) { ids.forEach(i => mem.delete(i)); return; } await tx(d, "readwrite", st => { ids.forEach(i => st.delete(i)); }); }
+  /** A page's versions, newest first. @param {string} pid */
   async function byPage(pid) {
     const d = await db(); let rows;
     if (!d) rows = [...mem.values()].filter(v => v.page === pid);
@@ -39,7 +43,9 @@ const DocsHistory = (() => {
   const chain = new Map(); // pid → promise (serialises writes per page)
   const queue = (pid, fn) => { const p = (chain.get(pid) || Promise.resolve()).then(fn).catch(e => console.error(e)); chain.set(pid, p); return p; };
   const pendingLabel = new Map();
+  /** A page's newest version made on this device (cached per page), or null. */
   async function newest(pid) { if (latest.has(pid)) return latest.get(pid); const l = (await byPage(pid)).find(v => !v.remote) || null; latest.set(pid, l); return l; }
+  /** A new version record of a page: id, page, time, this device, title, body, size (characters) and closed = false, plus extra fields. */
   function shot(pid, title, body, extra) { const dv = DX.device(); return Object.assign({ id: rid(), page: pid, at: now(), dev: dv.id, devName: dv.name, title: String(title || ""), body: String(body || ""), size: String(body || "").length + String(title || "").length, closed: false }, extra || {}); }
   /** Record the page as it is now (coalesced). prev: {title, body} before this edit (baseline for a page without history). */
   function record(pid, prev, o = {}) {
@@ -69,6 +75,7 @@ const DocsHistory = (() => {
       l.closed = true; await put(l); setTimeout(() => upload(pid).catch(() => {}), W.test.uploadDelay ?? 400); return l;
     });
   }
+  /** Thin a page's versions: the newest keepMin always stay; past maxPerPage or maxAgeDays they go; older than a week, one a day stays. */
   async function prune(pid) {
     const rows = await byPage(pid); const t = now(); const drop = []; const days = new Set();
     rows.forEach((v, i) => {
@@ -78,6 +85,7 @@ const DocsHistory = (() => {
     });
     if (drop.length) await del(drop);
   }
+  /** Keep the whole version store under its size budget by dropping the oldest versions first (every page keeps its newest). @returns {Promise<number>} versions dropped */
   async function pruneAll() {
     const rows = (await allMeta()).sort((a, b) => a.at - b.at); let total = rows.reduce((n, v) => n + (v.size || 0), 0);
     const newestOf = new Map(); rows.forEach(v => newestOf.set(v.page, v.id)); const drop = [];
@@ -109,6 +117,7 @@ const DocsHistory = (() => {
 
   /* ---------- synced history (server blob store) ---------- */
   const lastUp = new Map();
+  /** Add a page's newest closed local version to its synced history (page.hist, its body stored on the sync server) when a server is set up and that version is not there yet. @returns {Promise<object|null>} */
   async function upload(pid, force) {
     const srv = await DX.server(); const p = DX.page(pid); if (!srv || !p || p.deletedAt || !window.W10D || !W10D.blobBody) return null;
     const l = await newest(pid); if (!l || !l.closed || l.remote) return null;
@@ -167,7 +176,9 @@ const DocsHistory = (() => {
     while (i < n) out.push({ op: "del", md: x[i++] }); while (j < m) out.push({ op: "add", md: y[j++] });
     return out;
   }
+  /** A version's Markdown rendered for the preview (the editor's renderer, then DOMPurify). */
   const render = md => { try { const h = window.AFE && AFE.renderHTML ? AFE.renderHTML(md) : `<p>${esc(md)}</p>`; return window.DOMPurify ? DOMPurify.sanitize(h) : h; } catch (e) { return `<p>${esc(md)}</p>`; } };
+  /** The differences between two versions as a line diff (added and removed lines marked, counts, a title change on top). */
   function diffHTML(a, b, titleA, titleB) {
     const d = diff(a, b); const adds = d.filter(x => x.op === "add").length, dels = d.filter(x => x.op === "del").length;
     const head = titleA !== titleB ? `<div class="dxh-blk dxh-del"><span class="dxh-tag">${esc(IT("hist.title", "Title"))}</span> ${esc(titleA || "")}</div><div class="dxh-blk dxh-add"><span class="dxh-tag">${esc(IT("hist.title", "Title"))}</span> ${esc(titleB || "")}</div>` : "";
@@ -189,7 +200,9 @@ const DocsHistory = (() => {
 
   /* ---------- UI ---------- */
   const UI = { pid: null, rows: [], sel: null, mode: "prev", confirm: false };
+  /** The note under a version in the list (restored from …, before the first edit, …). */
   const labelOf = v => (v.label === "restored" ? IT("hist.restoredFrom", "Restored from {when}", { when: DX.fmtWhenTs(v.from) }) : v.label === "before" ? IT("hist.before", "Before the first edit") : "");
+  /** The version list of the history dialog, grouped by day, each with its time, device and label. */
   function listHTML() {
     const me = DX.device().id; let day = "";
     return UI.rows.map((v, i) => {
@@ -199,6 +212,7 @@ const DocsHistory = (() => {
       return dh + `<button type="button" class="dxh-v ${UI.sel === v.id ? "on" : ""}" data-act="dxh-pick" data-v="${esc(v.id)}" aria-pressed="${UI.sel === v.id}"><b>${esc(t)}</b>${i === 0 ? ` <span class="chip">${esc(IT("hist.latest", "Latest"))}</span>` : ""}<span class="muted dxh-dev">${esc(v.dev === me ? IT("hist.thisDev", "{name} (this device)", { name: v.devName || "" }) : v.devName || IT("hist.otherDev", "Another device"))}${v.remote || v.synced ? " · ☁" : ""}</span>${labelOf(v) ? `<span class="muted dxh-dev">${esc(labelOf(v))}</span>` : ""}</button>`;
     }).join("") || `<p class="muted">${esc(IT("hist.none", "No versions yet. Versions are saved as you edit the page."))}</p>`;
   }
+  /** The selected version's pane: Restore, and its changes against the version before it (or its text). */
   async function paneHTML() {
     const i = UI.rows.findIndex(r => r.id === UI.sel); if (i < 0) return "";
     let v, base; try { v = await full(UI.pid, UI.rows[i]); } catch (e) { return `<p class="afa-err" role="alert">${esc(e.message)}</p>`; }
@@ -207,6 +221,7 @@ const DocsHistory = (() => {
     else { let pv = null; try { pv = UI.rows[i + 1] ? await full(UI.pid, UI.rows[i + 1]) : null; } catch (e) { pv = null; } base = { title: pv ? pv.title : "", body: pv ? pv.body : "", to: v }; }
     return diffHTML(base.body, base.to.body, base.title, base.to.title);
   }
+  /** Redraw the history dialog's list and the selected version's pane. */
   async function draw() {
     const box = $1("#modalWrap .dxh"); if (!box) return;
     $1(".dxh-list", box).innerHTML = listHTML();
@@ -215,6 +230,7 @@ const DocsHistory = (() => {
     const p = DX.page(UI.pid); const rb = $1('[data-act="dxh-restore"]', box);
     if (rb) { rb.disabled = !UI.sel || !p || p.locked || !!p.deletedAt || UI.rows[0] && UI.rows[0].id === UI.sel && UI.rows[0].body === p.body; rb.textContent = UI.confirm ? IT("hist.confirm", "Confirm restore") : IT("hist.restore", "Restore this version"); }
   }
+  /** Open a page's version history: record the current text as a version first, then list the versions (local and synced) with the newest selected. @param {string} pid */
   async function open(pid) {
     const p = DX.page(pid); if (!p) return;
     await record(pid, null); // the current text is a version too

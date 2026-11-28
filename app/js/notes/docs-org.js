@@ -8,19 +8,24 @@ const DocsOrg = (() => {
   const rid = () => { try { return "pg" + TrellisIds.newId(); } catch (e) { return "pg" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); } };
   const wsNow = () => { try { return OrgWs.active(); } catch (e) { return "default"; } };
   const inWs = r => { try { if (!OrgWs.multi()) return true; } catch (e) { return true; } return (r.workspaceId || "default") === wsNow(); };
+  /** The organiser records of a type ("folder" | "collection") in this workspace, by title. */
   const objs = otype => Object.values(Store.all("pages")).filter(r => r && r.otype === otype && !r.deletedAt && inWs(r)).sort((a, b) => String(a.title || "").localeCompare(String(b.title || "")));
   const collections = () => objs("collection");
   const folders = () => objs("folder");
   const getO = id => { const r = id ? Store.all("pages")[id] : null; return r && r.otype && !r.deletedAt ? r : null; };
   function write(r) { r.updatedAt = Date.now(); W9P.save(r); scheduleRender(); try { renderSide(); } catch (e) { /* no sidebar */ } return r; }
+  /** Create a folder or collection (in this workspace, optionally inside a folder) and save it. @returns {object} the record */
   function create(otype, title, parentId) {
     const ws = wsNow(); const r = { id: rid(), otype, title: String(title || "").trim().slice(0, 200) || (otype === "folder" ? IT("org.newFolder", "New folder") : IT("org.newColl", "New collection")), icon: "", members: [], parentId: otype === "folder" && getO(parentId) ? parentId : null, body: "", createdAt: Date.now(), updatedAt: Date.now(), deletedAt: null };
     if (ws && ws !== "default") r.workspaceId = ws;
     return write(r);
   }
   const rename = (id, title) => { const r = getO(id); if (!r) return null; r.title = String(title || "").trim().slice(0, 200) || r.title; return write(r); };
+  /** Delete a folder or collection: its sub-folders move up to its parent and it leaves every folder that held it. @returns {boolean} */
   function remove(id) { const r = getO(id); if (!r) return false; folders().forEach(f => { if (f.parentId === id) { f.parentId = r.parentId || null; write(f); } if ((f.members || []).includes(id)) { f.members = f.members.filter(x => x !== id); write(f); } }); W9P.remove(id); scheduleRender(); try { renderSide(); } catch (e) { /* none */ } return true; }
+  /** Add a member (a doc, collection or folder) to a folder or collection (taking it off the collection's exclusions). @returns {boolean} */
   function add(id, mid) { const r = getO(id); if (!r || !mid || mid === id) return false; if ((r.excluded || []).includes(mid)) r.excluded = r.excluded.filter(x => x !== mid); if ((r.members || []).includes(mid)) { write(r); return false; } r.members = (r.members || []).concat([mid]); write(r); return true; }
+  /** Take a member out of a folder or collection (a rule-matched doc of a collection is excluded instead). @returns {boolean} */
   function drop(id, mid) {
     const r = getO(id); if (!r) return false; const n = (r.members || []).length; r.members = (r.members || []).filter(x => x !== mid);
     if (r.otype === "collection" && ruleHits(r).includes(mid)) { r.excluded = [...new Set((r.excluded || []).concat([mid]))]; write(r); return true; } // a rule match stays out by hand
@@ -39,11 +44,15 @@ const DocsOrg = (() => {
      workspace tag colours (settings.tagColors, shared with task tags). */
   const tagsOf = p => (p && Array.isArray(p.tags) ? p.tags.filter(Boolean) : []);
   const hasTag = (p, n) => tagsOf(p).some(t => t.toLowerCase() === String(n || "").toLowerCase());
+  /** Every doc tag in use, one spelling per tag, sorted. */
   const allTags = () => { const m = new Map(); AFP.pages().forEach(p => tagsOf(p).forEach(t => { const k = t.toLowerCase(); if (!m.has(k)) m.set(k, t); })); return [...m.values()].sort((a, b) => a.localeCompare(b)); };
+  /** Set a doc's tags (without #, brackets or pipes, at most 60 characters, no repeats ignoring case). @param {string} pid @param {string[]} list */
   function setTags(pid, list) { const seen = new Set(); const out = list.map(t => String(t || "").replace(/^#/, "").replace(/[\]\[|\n]/g, "").trim().slice(0, 60)).filter(t => t && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase())); AFP.update(pid, { tags: out }); return out; }
   /* A collection holds rules (tag, favourite, edited within) and hand-picked docs: members = rule matches ∪ picked − excluded. */
   const ruled = r => !!(r && r.rules && (r.rules.tag || r.rules.fav || r.rules.when));
+  /** The docs a smart collection's rules match (tag, favourite, edited within). */
   function ruleHits(r) { if (!ruled(r)) return []; const u = r.rules; return allDocs({ q: "", tag: u.tag || "", fav: !!u.fav, when: u.when || "", coll: "", folder: "", sort: "updated" }).map(p => p.id); }
+  /** A folder's or collection's members: its own and, for a collection, the docs its rules match, minus the excluded ones. */
   const memberIds = r => { if (!r) return []; const ex = new Set(r.excluded || []); return [...new Set((r.members || []).concat(r.otype === "collection" ? ruleHits(r) : []))].filter(id => !ex.has(id)); };
   const members = id => { const r = getO(id); return r ? memberIds(r).map(resolve).filter(Boolean) : []; };
   const collsOf = pid => collections().filter(c => memberIds(c).includes(pid));
@@ -55,6 +64,7 @@ const DocsOrg = (() => {
   const U = () => Object.assign({ q: "", when: "", fav: false, coll: "", folder: "", tag: "", group: "", sort: "updated", view: "list" }, DX.dl(UKEY, {}) || {});
   const setU = patch => { DX.sl(UKEY, Object.assign(U(), patch)); };
   const dayStart = () => { const d = new Date(Date.now()); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  /** Every doc for All docs, filtered (search text, tag, favourite, edited within, collection, folder) and sorted by the view settings. @param {object} [o] the view settings */
   function allDocs(o = U()) {
     const q = String(o.q || "").toLowerCase().trim(); const now = Date.now();
     const since = { today: dayStart(), "7": now - 7 * 864e5, "30": now - 30 * 864e5 }[String(o.when || "").replace(/^c/, "")] || 0;
@@ -65,6 +75,7 @@ const DocsOrg = (() => {
     const cmp = { updated: (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0), created: (a, b) => (b.createdAt || 0) - (a.createdAt || 0), title: (a, b) => DX.titleOf(a).localeCompare(DX.titleOf(b)) }[o.sort] || ((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     return rows.sort(cmp);
   }
+  /** The group heading of a doc for the chosen grouping (parent page, tag, favourite, collection or edited day). */
   function groupOf(p, g) {
     if (g === "parent") { const q = p.parentId && DX.page(p.parentId); return q ? DX.titleOf(q) : IT("org.topLevel", "Top level"); }
     if (g === "tag") return tagsOf(p).length ? tagsOf(p) : [IT("org.noTag", "No tags")];
@@ -74,6 +85,7 @@ const DocsOrg = (() => {
     return "";
   }
   const sel = () => (S.ui.dxoSel = S.ui.dxoSel || new Set());
+  /** One doc in All docs as a list row or grid card: select box, icon, title, excerpt, tags, collections and dates. */
   function rowHTML(p, grid) {
     const on = sel().has(p.id); const cs = collsOf(p.id);
     const ex = String(p.body || "").replace(/\[\[[^\]]*\]\]|[#>*_`~]|!\[[^\]]*\]\([^)]*\)/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
@@ -81,8 +93,10 @@ const DocsOrg = (() => {
     if (grid) return `<div class="dxo-card ${on ? "on" : ""}">${box}<button type="button" class="dxo-open" data-act="nav" data-route="page-${esc(p.id)}"><b>${p.icon && !String(p.icon).startsWith("img:") ? esc(p.icon) + " " : ""}${esc(DX.titleOf(p))}</b><span class="muted">${esc(ex)}</span></button><span class="muted afp-small">${esc(DX.ago(p.updatedAt))}</span></div>`;
     return `<div class="dxo-row ${on ? "on" : ""}">${box}<button type="button" class="dxo-open" data-act="nav" data-route="page-${esc(p.id)}">${p.favorite ? ic("star", "i mini") : ""}<span class="dxo-t">${esc(DX.titleOf(p))}</span></button><span class="dxo-chips">${tagsOf(p).slice(0, 3).map(tagChip).join("")}${cs.slice(0, 2).map(c => `<span class="chip">${esc(c.title)}</span>`).join("")}</span><span class="muted afp-small dxo-when" title="${esc(IT("org.created", "Created {when}", { when: DX.fmtWhenTs(p.createdAt) }))}">${esc(DX.ago(p.updatedAt))}</span></div>`;
   }
+  /** A tag chip (its colour) that opens the tag's docs. */
   const tagChip = t => `<button type="button" class="chip dxo-tag" data-act="nav" data-route="doctag-${esc(encodeURIComponent(t))}" style="--tc:${esc(safeColor(tagColor(t), "var(--muted)"))}">#${esc(t)}</button>`;
   const opt = (v, cur, label) => `<option value="${esc(v)}" ${String(cur) === String(v) ? "selected" : ""}>${esc(label)}</option>`;
+  /** The All docs page: search and filter bar, view and sort, the bulk bar of the selection, saved views, and the docs grouped as asked. */
   function docsHTML() {
     const u = U(); const rows = allDocs(u); const ids = new Set(rows.map(p => p.id)); [...sel()].forEach(id => { if (!ids.has(id)) sel().delete(id); });
     const grid = u.view === "grid";
@@ -201,12 +215,14 @@ const DocsOrg = (() => {
       return `<div class="afp-pnav" style="--depth:${depth}"><button class="twisty ${open ? "open" : ""}" data-act="twist" data-v="dxo-${esc(f.id)}" data-default="closed" aria-expanded="${!!open}" aria-label="${esc(IT("org.showIn", "Show what is in {name}", { name: f.title }))}">${ic("arrowr")}</button><button class="nav ${S.route === "folder-" + f.id ? "on" : ""}" data-act="nav" data-route="folder-${esc(f.id)}"><span class="afp-nic">${ic("folder")}</span><span class="t">${esc(f.title)}</span></button></div>` + kids;
     }).join("");
   }
+  /** The sidebar's Docs group: All docs, the folder tree and the collections. */
   function sideHTML() {
     const cs = collections(); const tree = folderTree(null, 0);
     const inner = `<button class="nav ${S.route === "docs" ? "on" : ""}" data-act="nav" data-route="docs"><span class="afp-nic">${ic("afpage")}</span><span class="t">${esc(IT("org.allDocs", "All docs"))}</span></button>` + savedViews().map(v => `<button class="nav dxo-sv" data-act="dxo-view-apply" data-v="${esc(v.id)}"><span class="afp-nic">${ic("filter")}</span><span class="t">${esc(v.name)}</span></button>`).join("") + allTags().slice(0, 30).map(t => `<button class="nav ${S.route === "doctag-" + encodeURIComponent(t) ? "on" : ""}" data-act="nav" data-route="doctag-${esc(encodeURIComponent(t))}"><span class="afp-nic">${ic("tag")}</span><span class="t">#${esc(t)}</span></button>`).join("") + tree + cs.map(c => `<button class="nav ${S.route === "coll-" + c.id ? "on" : ""}" data-act="nav" data-route="coll-${esc(c.id)}"><span class="afp-nic">${ic("list")}</span><span class="t">${esc(c.title)}</span><span class="count">${(c.members || []).length}</span></button>`).join("");
     const tools = `<button data-act="dxo-new" data-v="folder" aria-label="${esc(IT("org.newFolder", "New folder"))}" title="${esc(IT("org.newFolder", "New folder"))}">${ic("folder")}</button><button data-act="dxo-new" data-v="collection" aria-label="${esc(IT("org.newColl", "New collection"))}" title="${esc(IT("org.newColl", "New collection"))}">${ic("plus")}</button>`;
     return navGroupHTML("dxo-org", IT("org.organize", "Folders and collections"), inner, tools);
   }
+  /** Put or refresh the Docs group in the sidebar (redrawn only when its HTML changed). */
   function ensureSide() {
     const side = document.getElementById("side"); if (!side) return;
     const cur = side.querySelector('[data-nav-group="dxo-org"]'); const h = sideHTML(); if (cur && cur.dataset.sig === h.length + ":" + S.route) return;
