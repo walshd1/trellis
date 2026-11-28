@@ -49,6 +49,8 @@ const TrellisSyncMerge = (() => {
     "wallpaper",
     // js/plane/dashboards.js: named dashboards and their widget grids (merged per dashboard id)
     "dashboards",
+    // js/spaces/spaces.js: this member's own My Day / Focus / Pin / list ranks of shared spaces' tasks (C68; per field entry)
+    "memberView",
     // optional settings groups (Settings → Sync → "Choose which settings sync"; off by default, see SYNC_GROUPS)
     "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute", "projectDeleteTasks", "reviewContexts",
     "language", "priorityStyle", "dateFormat", "calendarSystem", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats",

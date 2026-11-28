@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, one {# opțiune schimbată} few {# opțiuni schimbate} other {# de opțiuni schimbate}}",
   "cho.shared": "Păstrat pe fiecare sarcină sau proiect și partajat într-un spațiu; aceasta este valoarea implicită pentru cele noi.",
   "cho.device": "Doar acest dispozitiv",
+  "cho.own": "Doar ale tale, și la sarcinile partajate: ceilalți membri ai unui spațiu nu văd Ziua mea, Focusul, fixările sau ordinea ta.",
   "cho.ws": "Setările proprii ale unui spațiu de lucru o pot schimba.",
   "cho.reset": "Revino la implicit",
   "cho.pre": "Pornește de la un instrument",

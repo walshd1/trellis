@@ -24,7 +24,7 @@
   const fxInsert = f => {
     const ref = S.tasks[f.dataset.ref]; const text = f.title.value.trim(); const where = f.dataset.where; if (!ref || !text) return;
     const defaults = { status: ref.status === "done" || ref.status === "archived" ? "next" : ref.status, projectId: ref.projectId || null, sectionId: ref.sectionId || null, areaId: ref.areaId || null };
-    if (ref.planned) defaults.planned = ref.planned; if (ref.myDay) defaults.myDay = ref.myDay;
+    if (ref.planned) defaults.planned = ref.planned; if (VS(ref, "myDay")) defaults.myDay = VS(ref, "myDay");
     const t = quickAdd(text, defaults); const nt = Array.isArray(t) ? t[0] : t; if (!nt || !S.tasks[nt.id]) { f.remove(); return; }
     // place it next to the reference in the shared manual order (project / section siblings)
     const sib = Object.values(S.tasks).filter(x => !x.deletedAt && x.id !== nt.id && (x.projectId || null) === (ref.projectId || null) && (x.sectionId || null) === (ref.sectionId || null) && (ref.projectId || x.status === ref.status))

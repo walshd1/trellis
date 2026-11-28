@@ -20,7 +20,7 @@
       const rows = [...g.querySelector(":scope > .list").children].filter(isRow); if (!rows.length) return;
       const min = Math.min(...rows.map(depthOf));
       rows.forEach((el, i) => {
-        if (depthOf(el) !== min) return; const t = S.tasks[el.dataset.id]; if (!t || !t.pinned || !isOpen(t)) return;
+        if (depthOf(el) !== min) return; const t = S.tasks[el.dataset.id]; if (!t || !VS(t, "pinned") || !isOpen(t)) return;
         const block = [el]; for (let j = i + 1; j < rows.length && depthOf(rows[j]) > min; j++) block.push(rows[j]);
         if (seen.has(t.id)) { block.forEach(x => x.remove()); } else { seen.add(t.id); picked.push(block); }
         const n = g.querySelector(":scope > .group-h .n"); if (n && /^\d+$/.test(n.textContent.trim())) n.textContent = String(Math.max(0, +n.textContent.trim() - 1));

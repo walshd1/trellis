@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, one {# keuze gewijzigd} other {# keuzes gewijzigd}}",
   "cho.shared": "Bewaard bij elke taak of elk project en gedeeld in een ruimte; dit is de standaard voor nieuwe.",
   "cho.device": "Alleen dit apparaat",
+  "cho.own": "Alleen van jou, ook bij gedeelde taken: andere leden van een ruimte zien jouw Mijn dag, focus, vastgezette taken en volgorde niet.",
   "cho.ws": "De eigen instellingen van een werkruimte kunnen dit wijzigen.",
   "cho.reset": "Standaard herstellen",
   "cho.pre": "Begin bij een tool",

@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, one {# val ändrat} other {# val ändrade}}",
   "cho.shared": "Sparas på varje uppgift eller projekt och delas i ett utrymme; detta är standard för nya.",
   "cho.device": "Bara den här enheten",
+  "cho.own": "Bara dina, även på delade uppgifter: andra medlemmar i ett utrymme ser inte din Min dag, ditt fokus, dina fästa uppgifter eller din ordning.",
   "cho.ws": "En arbetsytas egna inställningar kan ändra det.",
   "cho.reset": "Återställ standard",
   "cho.pre": "Börja från ett verktyg",

@@ -210,14 +210,14 @@ function counts() { return RenderPass.outer("counts", () => { // js/core/render-
   ts.forEach(t => {
     if (t.status === "reference") r.reference++;
     if (!isOpen(t)) return;
-    if (t.myDay === c.today) r.myday++;
+    if (VS(t, "myDay") === c.today) r.myday++;
     const held = Engine.isHeld(t, c, later); // js/tasks/outline.js: paused project / on-hold tag
     if (((t.due && dateOf(t.due) <= c.today) || Engine.plannedBy(t, c.today)) && t.status !== "someday" && t.status !== "reference" && !held) r.today++;
     if (t.starred) r.important++;
     if (Engine.isAvailable(t, c, later)) r.next++;
     if (t.status === "waiting") r.waiting++;
     if (t.status === "someday") r.someday++;
-    if (t.focused && Engine.startDayArrived(t, c) && !held) r.focus++;
+    if (VS(t, "focused") && Engine.startDayArrived(t, c) && !held) r.focus++;
     if (t.projectId) r.proj[t.projectId] = (r.proj[t.projectId] || 0) + 1;
   });
   return r;
@@ -342,7 +342,7 @@ function rowMeta(t, o = {}) {
   if (t.reviewAt && isOpen(t)) meta.push(`<span class="${dateOf(t.reviewAt) <= T ? "m-today" : ""}">${ic("review")}Review ${fmtDate(t.reviewAt)}</span>`);
   const rems = activeReminderTimes(t).filter(x => x.at > nowStr());
   if (rems.length && isOpen(t)) meta.push(`<span title="${esc(LX("ix.lit.reminder", "Reminder"))}">${ic("bell")}${fmtWhen(rems[0].at)}${rems.length > 1 ? ` +${rems.length - 1}` : ""}</span>`);
-  if (t.myDay === T && S.route !== "myday") meta.push(`<span>${ic("sun")}My Day</span>`);
+  if (VS(t, "myDay") === T && S.route !== "myday") meta.push(`<span>${ic("sun")}My Day</span>`);
   if (t.assignee && !o.noPerson) meta.push(`<span>${ic("person")}${esc(t.assignee)}</span>`);
   (t.contexts || []).forEach(c => meta.push(`<span>@${esc(c)}</span>`));
   (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagColor(l))};--tc:${esc(tagColor(l))}">#${esc(l)}</span>`)); // --tc: label pills (Vikunja look, js/settings/look-presets.js)
@@ -373,7 +373,7 @@ function rowHTML(t, o = {}) { const o0 = arguments[1]; return RenderPass.outer("
     <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="${done ? "Mark not done" : "Complete"}">${ic("check")}</button>
     <div class="row-main ${full ? "" : "compact"}"><div class="row-title">${o.crumb || ""}${t.color ? `<span class="tdot"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}${o.later ? ` <span class="later-tag">Later in sequence</span>` : ""}</div>${full && t.notes ? notesLineHTML(t.notes) : ""}${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>
     ${o.actions || ""}<button type="button" class="row-acts" data-act="row-menu" data-id="${t.id}" aria-label="${esc(L("row.actions", { title: t.title || "" }))}">${esc(L("row.actionsShort"))}</button>
-    ${t.status !== "reference" && !done ? `<button class="tog focus ${t.focused ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>` : ""}
+    ${t.status !== "reference" && !done ? `<button class="tog focus ${VS(t, "focused") ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>` : ""}
     <button class="tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important" title="Important">${ic("star")}</button></div>`, t, o);
 }, t, o0); }
 /** Mindwtr Details toggle: the first non-empty description line, rendered as inline Markdown (links shown as text). */
@@ -559,9 +559,9 @@ BODY.inbox = m => {
 bodyLayers("inbox");
 const inboxActions = () => `<button class="btn sm" data-act="mindsweep">${ic("sweep")}Mind sweep</button><button class="btn sm" data-act="braindump">${ic(CAP.sample ? "spark" : "list")}Paste list</button><button class="btn sm primary" data-act="process">${ic("arrowr")}Process inbox</button>`;
 BODY.myday = () => {
-  const T = today(); const ts = areaFiltered(all()).filter(t => t.myDay === T);
+  const T = today(); const ts = areaFiltered(all()).filter(t => VS(t, "myDay") === T);
   const open = ts.filter(isOpen).sort(byDefault), done = ts.filter(t => !isOpen(t));
-  const sugg = areaFiltered(all()).filter(t => isOpen(t) && t.myDay !== T && (t.status === "next" || t.status === "inbox") && ((t.due && dateOf(t.due) <= addDays(T, 1)) || t.starred || t.priority >= 4)).sort(byDefault).slice(0, 6);
+  const sugg = areaFiltered(all()).filter(t => isOpen(t) && VS(t, "myDay") !== T && (t.status === "next" || t.status === "inbox") && ((t.due && dateOf(t.due) <= addDays(T, 1)) || t.starred || t.priority >= 4)).sort(byDefault).slice(0, 6);
   let h = open.length ? listHTML(open) : emptyHTML("sun", I7("planDay", "Plan your day"), I7("planDaySub", "Add a few tasks you want to finish today. My Day starts fresh every morning."));
   h += doneToggle("myday", done);
   if (sugg.length) h += `<div class="group"><div class="group-h">Suggestions<span class="n">${sugg.length}</span></div>${listHTML(sugg, t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }))}</div>`;

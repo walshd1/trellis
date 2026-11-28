@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, one {Změněna # volba} few {Změněny # volby} many {Změněno # volby} other {Změněno # voleb}}",
   "cho.shared": "Uloženo u každého úkolu nebo projektu a v prostoru sdíleno; toto je výchozí hodnota pro nové.",
   "cho.device": "Jen toto zařízení",
+  "cho.own": "Jen vaše, i u sdílených úkolů: ostatní členové prostoru nevidí váš Můj den, fokus, připnutí ani pořadí.",
   "cho.ws": "Vlastní nastavení pracovního prostoru to může změnit.",
   "cho.reset": "Obnovit výchozí",
   "cho.pre": "Začít od nástroje",

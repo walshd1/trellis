@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, one {# valg ændret} other {# valg ændret}}",
   "cho.shared": "Gemmes på hver opgave eller projekt og deles i et rum; dette er standard for nye.",
   "cho.device": "Kun denne enhed",
+  "cho.own": "Kun dine, også på delte opgaver: andre medlemmer af et rum ser ikke din Min dag, dit fokus, dine fastgørelser eller din rækkefølge.",
   "cho.ws": "Et arbejdsområdes egne indstillinger kan ændre det.",
   "cho.reset": "Nulstil til standard",
   "cho.pre": "Start fra et værktøj",

@@ -124,7 +124,7 @@ function drawRender() {
   const done = isDoneStatus(t);
   const ident = p && p.identifier && t.num ? `${p.identifier}-${t.num}` : "";
   dr.innerHTML = `<div class="d-top"><span class="chip">${esc(t.deletedAt ? I7s("In Trash") : STATUS[t.status])}${t.cancelled ? " · " + esc(I7("cancelledLc", "cancelled")) : ""}</span>${ident ? `<button class="chip btnchip mono" data-act="copy-ident" title="${esc(I7s("Copy identifier"))}">${esc(ident)}</button>` : ""}<span class="sp"></span>
-      <button class="icon-btn tog focus ${t.focused ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>
+      <button class="icon-btn tog focus ${VS(t, "focused") ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>
       <button class="icon-btn tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important">${ic("star")}</button>
       <button class="icon-btn" data-act="d-menu" aria-label="More actions">${ic("dots")}</button>
       <button class="icon-btn" data-act="close-drawer" aria-label="Close details">${ic("x")}</button></div>
@@ -146,7 +146,7 @@ function drawRender() {
     ${!ro && t.status === "archived" && !t.deletedAt ? `<div class="banner d-archived" style="margin:10px 16px 0">${ic("archive")}<span>${esc(t.cancelled ? DT("drawer.archivedCancelled") : DT("drawer.archivedRo"))}</span><button class="btn sm" data-act="hist-restore" data-id="${t.id}">${esc(DT("drawer.restoreInbox"))}</button></div>` : ""}
     <div class="d-body" ${ro || (t.status === "archived" && !t.deletedAt) ? "inert" : ""}>
       <div class="d-title"><button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="Complete" style="${done ? `background:var(--${prioClass(t.priority)});color:var(--surface)` : ""}">${ic("check")}</button><textarea id="d-title" data-f="title" data-qa-suggest="apply" rows="1" aria-label="Task title" autocomplete="off">${esc(t.title)}</textarea></div>
-      <button class="myday-btn ${t.myDay === T ? "on" : ""}" data-act="myday-toggle" data-id="${t.id}">${ic("sun")}${t.myDay === T ? "Added to My Day" : "Add to My Day"}</button>
+      <button class="myday-btn ${VS(t, "myDay") === T ? "on" : ""}" data-act="myday-toggle" data-id="${t.id}">${ic("sun")}${VS(t, "myDay") === T ? "Added to My Day" : "Add to My Day"}</button>
       ${(() => {
         const people = `<datalist id="peopleList">${(st.people || []).map(x => `<option value="${esc(x.name)}">`).join("")}</datalist>`;
         const kanbanCols = p ? (p.views || []).filter(v => v.kind === "kanban" && v.buckets && v.buckets.length) : [];
@@ -349,7 +349,7 @@ ACT["d-to-project"] = () => {
   go("project-" + p.id);
 };
 ACT["copy-ident"] = () => { const t = cur(); const p = S.projects[t.projectId]; const s = `${p.identifier}-${t.num}`; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(s)).then(() => toast(I7("t.Copied", "Copied {s}", { s: s })), () => toast(s)); };
-ACT["myday-toggle"] = (el, e, c) => { const t = c.task; updateTask(t.id, { myDay: t.myDay === today() ? null : today() }); renderDrawer(); };
+ACT["myday-toggle"] = (el, e, c) => { const t = c.task; updateTask(t.id, { myDay: VS(t, "myDay") === today() ? null : today() }); renderDrawer(); };
 ACT["ai-steps"] = async el => {
   const t = cur(); if (!CAP.sample || !t) return;
   el.disabled = true; el.innerHTML = `${ic("spark")}Thinking…`;

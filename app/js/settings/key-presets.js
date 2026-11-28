@@ -43,7 +43,7 @@ const KP = (() => {
   };
   const toggleMenu = () => { if (typeof isPhone === "function" && isPhone()) setNavOpen(!$("#side").classList.contains("open")); else document.body.classList.toggle("zen"); };
   const unschedule = t => {
-    if (!t) return; const prev = { due: t.due, start: t.start, planned: t.planned || null, myDay: t.myDay };
+    if (!t) return; const prev = { due: t.due, start: t.start, planned: t.planned || null, myDay: VS(t, "myDay") };
     updateTask(t.id, { due: null, start: null, planned: null, myDay: null });
     toast("Unscheduled", () => updateTask(t.id, prev));
   };

@@ -170,7 +170,7 @@ const W13D_NATIVE = (() => {
           const del = truthy(q.deleted), all = truthy(q.all);
           let list = A.tasks().filter(t => (del || !t.deletedAt) && (q.status ? t.status === q.status : all || del || !isDone(t)) && textMatch(t, q.query || ""));
           if (q.projectId !== undefined) list = list.filter(t => (t.projectId || null) === (q.projectId || null));
-          if (q.isFocusedToday !== undefined) list = list.filter(t => !!t.focused === truthy(q.isFocusedToday));
+          if (q.isFocusedToday !== undefined) list = list.filter(t => !!VS(t, "focused") === truthy(q.isFocusedToday));
           list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)));
           const pg = page(list); const res = { tasks: pg.items, total: pg.total, limit: pg.limit, offset: pg.offset, versions: Object.fromEntries(pg.items.map(t => [t.id, version(t)])) };
           const tag = version({ q: full, res }); const inm = H["if-none-match"];

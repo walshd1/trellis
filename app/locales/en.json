@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, one {Changed # choice} other {Changed # choices}}",
   "cho.shared": "Kept on each task or project and shared in a space; this is the default for new ones.",
   "cho.device": "This device only",
+  "cho.own": "Yours alone, also on shared tasks: other members of a space don't see your My Day, Focus, pins or order.",
   "cho.ws": "A workspace's own settings can change it.",
   "cho.reset": "Reset to default",
   "cho.pre": "Start from a tool",

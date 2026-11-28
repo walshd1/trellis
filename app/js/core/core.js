@@ -17,7 +17,7 @@ const diffDays = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
 const addMonths = (s, n) => { const d = parseYmd(s); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return ymd(d); };
 const norm = s => String(s || "").toLowerCase().replace(/[\s_\-]+/g, "");
 const clone = o => JSON.parse(JSON.stringify(o));
-const ctx = () => Engine.ctxOf(wallNow(), S.settings);
+const ctx = () => Object.assign(Engine.ctxOf(wallNow(), S.settings), { vs: VS });
 
 function fmtDate(s) {
   if (!s) return "";
@@ -599,6 +599,8 @@ let sweepDepth = 0;
 const sweepRunning = () => sweepDepth > 0;
 /** A shared space's record (personal sweeps leave it alone or use the defaults: CONTRACT.md "Choose how Trellis works") */
 const spaceRec = r => typeof TrellisSpaces === "object" && TrellisSpaces.isSpaceRec(r);
+/** A task's myDay, focused, focusOrder, pinned or pos as this member sees it: a space record's are the member's own (C68, js/spaces/spaces.js vsGet) */
+const VS = (t, k) => (spaceRec(t) ? TrellisSpaces.vsGet(t, k) : t[k]);
 function sweep() {
   if (!S.ready) return;
   sweepDepth++;

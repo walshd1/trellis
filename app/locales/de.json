@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, one {# Auswahl geändert} other {# Auswahlen geändert}}",
   "cho.shared": "Wird an jeder Aufgabe oder jedem Projekt gespeichert und in einem Bereich geteilt; dies ist der Standard für neue.",
   "cho.device": "Nur dieses Gerät",
+  "cho.own": "Nur für Sie, auch bei geteilten Aufgaben: Andere Mitglieder eines Bereichs sehen Ihren Mein Tag, Fokus, Ihre Anheftungen und Ihre Reihenfolge nicht.",
   "cho.ws": "Die eigenen Einstellungen eines Arbeitsbereichs können es ändern.",
   "cho.reset": "Auf Standard zurücksetzen",
   "cho.pre": "Mit einem Tool beginnen",

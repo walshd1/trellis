@@ -42,7 +42,7 @@
 const TrellisSpaces = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const W = typeof window === "object" && typeof Store === "object" && typeof TrellisDeltaSync === "object" ? window : null;
-  if (!W) return { active: () => false, any: () => false, isSpaceRec: () => false, isSpaceWs: () => false, forExport: d => d, memberName: () => null, lastEditor: () => null, holdImages: () => false, membersOf: () => [], isMe: () => false, mentionNames: () => [], personLabel: v => v, personValue: v => v, openWs: () => "default" }; // (round "collab": Node)
+  if (!W) return { vsGet: (t, k) => t[k], active: () => false, any: () => false, isSpaceRec: () => false, isSpaceWs: () => false, forExport: d => d, memberName: () => null, lastEditor: () => null, holdImages: () => false, membersOf: () => [], isMe: () => false, mentionNames: () => [], personLabel: v => v, personValue: v => v, openWs: () => "default" }; // (round "collab": Node)
   const DEF = "default";
   const REC = { tasks: true, projects: true, pages: true };
   const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -231,6 +231,7 @@ const TrellisSpaces = (() => {
     try { await W.TrellisVault.del(vaultKey(wsId)); } catch (e) { /* gone */ }
     const c = Object.assign({}, conf()); c.list = Object.assign({}, listMap()); delete c.list[wsId]; saveConf(c);
     if (opts.removeData) {
+      vsDrop(wsId, null); // C68
       const st = S.settings; if (W.OrgWs && W.OrgWs.active() === wsId) W.OrgWs.switchTo(DEF);
       Store.withOrigin("system", () => Store.batch(() => ["tasks", "projects", "pages"].forEach(coll => Object.values(Store.all(coll)).filter(r => r && r.workspaceId === wsId).forEach(r => Store.delete(coll, { id: r.id, deletedAt: Date.now() })))));
       st.workspaces = (st.workspaces || []).filter(w => w && w.id !== wsId); st.areas = (st.areas || []).filter(a => !a || a.workspaceId !== wsId);
@@ -334,6 +335,54 @@ const TrellisSpaces = (() => {
     T.timers.set("sync:" + wsId, setTimeout(() => { sync(wsId).catch(() => {}); }, ms));
   }
 
+  /* ---------- C68: this member's own My Day / Focus / Pin / list ranks of space tasks (CONTRACT.md "Personal view state on
+     shared tasks"): settings.memberView {"<wsId>:<taskId>|<field>": {v, updatedAt}}, never on the record ---------- */
+  const VF = ["myDay", "focused", "focusOrder", "pinned"], VD = { myDay: null, focused: false }, NOPOS = Object.freeze({});
+  const pk = k => k === "board" || String(k).startsWith("r:"); // the personal ranks in pos
+  const pick = (o, f) => { const p = {}; Object.keys(plain(o) ? o : {}).forEach(k => { if (f(k)) p[k] = o[k]; }); return p; };
+  const vmap = () => (plain(S.settings && S.settings.memberView) ? S.settings.memberView : NOPOS);
+  const vkey = (r, k) => r.workspaceId + ":" + r.id + "|" + k;
+  const vsGet = (r, k) => { if (k !== "pos" && !VF.includes(k)) return r[k]; const e = vmap()[vkey(r, k)]; return e ? e.v : k === "pos" ? NOPOS : VD[k]; };
+  const VJ = v => JSON.stringify(v == null || v === false ? null : v);
+  let vsDue = false;
+  const vsSave = () => { if (!vsDue) { vsDue = true; Promise.resolve().then(() => { vsDue = false; saveSettings(); }); } };
+  function vsSet(r, k, v, at) {
+    const st = S.settings; if (!st) return; const m = plain(st.memberView) ? st.memberView : (st.memberView = {}); const key = vkey(r, k);
+    const none = v == null || v === false || (k === "pos" && !Object.keys(v).length);
+    if (none ? !own(m, key) : own(m, key) && VJ(m[key].v) === VJ(v)) return;
+    if (none) delete m[key]; else m[key] = { v: SJ.or(JSON.stringify(v), null), updatedAt: at || Date.now() };
+    vsSave();
+  }
+  /** Drop the entries of records ids (null: all) of workspace ws. */
+  function vsDrop(ws, ids) { const m = vmap(); let n = 0; Object.keys(m).forEach(k => { const c = k.indexOf(":"); if (k.slice(0, c) === ws && (!ids || ids.has(k.slice(c + 1, k.lastIndexOf("|"))))) { delete m[k]; n++; } }); if (n) vsSave(); }
+  /* Before an edit (updateTask, completion) the record object carries this member's values, so the edit rules see them;
+     vsDivert then compares with these (HYD), moves changes to the overlay and puts the record's own values back. */
+  const HYD = new WeakSet();
+  function vsHydrate(t) { if (!isSpaceRec(t)) return; HYD.add(t); VF.forEach(k => { t[k] = vsGet(t, k); }); t.pos = Object.assign(pick(t.pos, k => !pk(k)), vsGet(t, "pos")); }
+  const VSKIP = ["remote", "load", "migrate", "restore", "sandbox"];
+  function vsDivert(op, os) {
+    const r = op.rec;
+    if (op.coll !== "tasks" || op.kind !== "put" || !r || r.id == null || T.applying || !isSpaceRec(r) || os.some(o => VSKIP.includes(o))) return;
+    const j = curJson("tasks", r.id); const prev = j === undefined ? {} : SJ.or(j, null); if (!prev) return;
+    let moved = false; const hy = HYD.has(r); HYD.delete(r);
+    VF.forEach(k => { const a = j === undefined ? VD[k] : prev[k]; if (VJ(hy ? vsGet(r, k) : a) !== VJ(r[k])) vsSet(r, k, r[k]); if (VJ(a) === VJ(r[k])) return; if (a === undefined) delete r[k]; else r[k] = a; moved = true; });
+    const pa = plain(prev.pos) ? prev.pos : {}, pb = plain(r.pos) ? r.pos : {}, po = hy ? vsGet(r, "pos") : pa; let pm = null;
+    new Set(Object.keys(pa).concat(Object.keys(pb), Object.keys(po))).forEach(k => { if (!pk(k)) return; if (VJ(pa[k]) !== VJ(pb[k])) moved = true; if (VJ(po[k]) === VJ(pb[k])) return; pm = pm || Object.assign({}, vsGet(r, "pos")); if (pb[k] == null) delete pm[k]; else pm[k] = pb[k]; });
+    if (pm) vsSet(r, "pos", pm);
+    if (moved) { const np = Object.assign(pick(pb, k => !pk(k)), pick(pa, pk)); if (plain(prev.pos) || j === undefined || Object.keys(np).length) r.pos = np; else delete r.pos; }
+    if (moved && j !== undefined && !changedKeys(prev, r).length) op.reject = "view state"; // only this member's view changed: nothing to write
+  }
+  /* First sweep on a device: the values its space records carry become this member's entries (stamped 1: any real edit on
+     another of their devices wins); then the entries of a space none of their devices is in go. */
+  function vsSweep() {
+    const m = meta(); if (!m) return;
+    if (!m.get("vsMig", false)) {
+      Object.values(Store.all("tasks")).forEach(t => { if (isSpaceRec(t) && get(t.workspaceId)) VF.concat("pos").forEach(k => { if (!own(vmap(), vkey(t, k))) vsSet(t, k, k === "pos" ? pick(t.pos, pk) : t[k], 1); }); });
+      m.set("vsMig", true);
+    }
+    new Set(Object.keys(vmap()).map(k => k.slice(0, k.indexOf(":")))).forEach(ws => { if (!isSpaceWs(ws)) vsDrop(ws, null); });
+  }
+
   /* ---------- hooks (each returns at once while no space exists) ---------- */
   let installed = false;
   const curJson = (coll, id) => (Store.committed ? Store.committed(coll, id) : undefined);
@@ -352,6 +401,12 @@ const TrellisSpaces = (() => {
       if (cur && cur !== op.rec && isSpaceRec(cur)) { keepCur(); return; }
       if (isSpaceWs(op.rec.workspaceId)) delete op.rec.workspaceId;
     }, Store.PRIO.INTERCEPT - 2);
+    // C68: this member's view state of space tasks (above)
+    Store.intercept(vsDivert, Store.PRIO.INTERCEPT);
+    Pipes.add("task:patch", (p, t, o) => { if (!(o && o.soon) && any()) vsHydrate(t); return p; });
+    Hooks.on("task:complete", c => { if (any()) vsHydrate(Store.get("tasks", c.id)); });
+    ["compile", "search"].forEach(k => Layers.add("filter:" + k, (a, inner) => inner([a[0], Object.assign({ vs: VS }, a[1] || {})])));
+    SWEEP_HOOKS.push(vsSweep);
     // local writes: no record crosses a space boundary; in a space, createdBy is the member and never changes
     Store.intercept((op, origins) => {
       if (!any() || op.kind !== "put" || !REC[op.coll] || !op.rec || typeof op.rec !== "object" || op.rec.id == null) return;
@@ -377,6 +432,7 @@ const TrellisSpaces = (() => {
         // (during a space's apply every write is that space's: a purge of a record this device never held names no workspace)
         const w = T.applying || (op.rec && op.rec.workspaceId) || wsOfJson(op.prev); if (!w || !get(w)) return;
         if (op.kind === "delete") {
+          vsDrop(w, new Set([String(op.id)]));
           const m = meta(); const k = "ws:" + w + ":tombstones"; const tb = Object.assign({}, m.get(k, {}) || {}); tb[op.id] = Math.max(tb[op.id] || 0, (op.rec && op.rec.deletedAt) || Date.now()); m.set(k, tb);
           const pt = m.get("tombstones", {}) || {}; if (own(pt, op.id)) { const o = Object.assign({}, pt); delete o[op.id]; m.set("tombstones", o); } // js/core/storage.js recorded it for the personal library: not its id
         }
@@ -623,7 +679,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   const e2eOpen = (wsId, d) => e2e().then(a => a.open(wsId, d));
   /** After a rotation: the next sync seals a fresh snapshot under the new epoch (the server then drops the older batches). */
   function e2eReseal(wsId) { meta().set("ws:" + wsId + ":deltaSnap", true); schedule(wsId, 200); }
-  const API = { membersOf: col("membersOf", []), isMe: col("isMe", false), mentionNames: col("mentionNames", []), personLabel: col("personLabel", 1), personValue: col("personValue", 1), loadCollab, registerCollab, collab: () => COL, loadLive, loadE2E, e2eOf, e2eAct, e2eSeal, e2eOpen, e2eReseal, registerLive, authFetch, live: () => LIVE, openWs, readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, ownRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, noteState, T, test: T.test, RANK, SP };
+  const API = { vsGet, membersOf: col("membersOf", []), isMe: col("isMe", false), mentionNames: col("mentionNames", []), personLabel: col("personLabel", 1), personValue: col("personValue", 1), loadCollab, registerCollab, collab: () => COL, loadLive, loadE2E, e2eOf, e2eAct, e2eSeal, e2eOpen, e2eReseal, registerLive, authFetch, live: () => LIVE, openWs, readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, ownRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, noteState, T, test: T.test, RANK, SP };
   if (W) {
     // a #join= link: read and cleared at once (the secret is in the fragment: it never reaches a server log or the history)
     // (the address as the event names it: the app's router may already have replaced an unknown #route by then)

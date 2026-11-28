@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, one {# választás módosult} other {# választás módosult}}",
   "cho.shared": "Minden feladaton vagy projekten tárolódik, és egy térben közös; ez az új elemek alapértéke.",
   "cho.device": "Csak ez az eszköz",
+  "cho.own": "Csak az öné, a megosztott feladatoknál is: a tér többi tagja nem látja az Én napom, a fókusz, a kitűzések és a sorrend beállításait.",
   "cho.ws": "Egy munkaterület saját beállításai módosíthatják.",
   "cho.reset": "Alapértelmezés visszaállítása",
   "cho.pre": "Kezdés egy eszközből",

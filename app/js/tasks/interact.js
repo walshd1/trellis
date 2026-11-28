@@ -225,7 +225,7 @@
       });
       if (st.star) {
         const x = S.tasks[t.id];
-        if (x && !x.focused) { toggleFocus(x.id); if (!S.tasks[x.id].focused && wasInbox && S.tasks[x.id].status === "next" && !/(^|\s)\/(next|n)\b/.test(text)) updateTask(x.id, { status: "inbox" }); }
+        if (x && !VS(x, "focused")) { toggleFocus(x.id); if (!VS(S.tasks[x.id], "focused") && wasInbox && S.tasks[x.id].status === "next" && !/(^|\s)\/(next|n)\b/.test(text)) updateTask(x.id, { status: "inbox" }); }
       }
     }
     inp.value = ""; inp.style.height = ""; const pv = $("#qaPreview"); if (pv) pv.innerHTML = "";
@@ -272,7 +272,7 @@
   const mb = (cm, label, icon, extra = "") => `<button type="button" role="menuitem" data-cm="${cm}" ${extra}>${icon ? ic(icon) : `<span class="cm-sp"></span>`}<span class="cm-l">${label}</span></button>`;
   function drawMenu() {
     const m = menuEl(), ts = targets(); if (!ts.length) { closeMenu(); return; }
-    const one = ts.length === 1 ? ts[0] : null; const allDone = ts.every(isDoneStatus); const allFocus = ts.every(t => t.focused);
+    const one = ts.length === 1 ? ts[0] : null; const allDone = ts.every(isDoneStatus); const allFocus = ts.every(t => VS(t, "focused"));
     const sub = (key, label, icon) => mb("panel", `${esc(label)}<span class="cm-more">${ic("arrowr")}</span>`, icon, `data-v="${key}" aria-haspopup="true"`);
     let h = "";
     if (CM.panel) {
@@ -343,7 +343,7 @@
       case "full-menu": CM.panel = null; keep = true; break;
       case "open": closeMenu(); openDrawer(ids[0]); return;
       case "done": { const allDone = ts.every(isDoneStatus); ts.forEach(t => { if (allDone) reopenTask(t.id); else if (!isDoneStatus(t)) completeTask(t.id); }); break; }
-      case "focus": { const all1 = ts.every(t => t.focused); ts.forEach(t => { if (all1 ? t.focused : !t.focused) toggleFocus(t.id); }); break; }
+      case "focus": { const all1 = ts.every(t => VS(t, "focused")); ts.forEach(t => { if (all1 ? VS(t, "focused") : !VS(t, "focused")) toggleFocus(t.id); }); break; }
       case "status": ts.forEach(t => setStatus(t, v)); if (ts.length > 1) toast(IT("interact.movedTo", 0, { count: ts.length, where: STATUS[v] })); break;
       case "project": ts.forEach(t => updateTask(t.id, { projectId: v || null })); toast(v ? IT("interact.movedTo", 0, { count: ts.length, where: S.projects[v].name }) : IT("interact.removedProject")); break;
       case "prio": ts.forEach(t => updateTask(t.id, { priority: +v })); break;
@@ -521,7 +521,7 @@
     const done = isDoneStatus(t);
     const btn = (act, label, icon, cls = "") => `<button type="button" class="sw-b ${cls}" data-sw-act="${act}">${ic(icon)}<span>${esc(label)}</span></button>`;
     const html = dir > 0
-      ? (done ? btn("restore", IT("interact.restoreInbox"), "inbox", "ok") : btn("done", IT("interact.complete"), "check", "ok") + btn("focus", t.focused ? IT("interact.unfocusShort") : IT("interact.focusShort"), "focus", "acc"))
+      ? (done ? btn("restore", IT("interact.restoreInbox"), "inbox", "ok") : btn("done", IT("interact.complete"), "check", "ok") + btn("focus", VS(t, "focused") ? IT("interact.unfocusShort") : IT("interact.focusShort"), "focus", "acc"))
       : btn("organize", IT("interact.organize"), "folder") + btn("dates", IT("interact.dates"), "cal") + btn("delete", IT("interact.delete"), "trash", "danger");
     const tray = document.createElement("div"); tray.className = "swipe-tray " + (dir > 0 ? "sw-left" : "sw-right"); tray.setAttribute("role", "group");
     tray.setAttribute("aria-label", IT("interact.rowActions", 0, { title: t.title || "" })); tray.innerHTML = html;
@@ -532,7 +532,7 @@
     const t = S.tasks[id]; if (!t) return; closeTray();
     if (act === "done") completeTask(id);
     else if (act === "restore") { reopenTask(id); updateTask(id, { status: "inbox" }); toast(IT("interact.restored")); }
-    else if (act === "focus") { const was = t.focused; toggleFocus(id); const n = S.tasks[id]; if (!was && n.focused && n.status === "inbox") updateTask(id, { status: "next" }); }
+    else if (act === "focus") { const was = VS(t, "focused"); toggleFocus(id); const n = S.tasks[id]; if (!was && VS(n, "focused") && n.status === "inbox") updateTask(id, { status: "next" }); }
     else if (act === "organize") openMenu(id, x, y, "status");
     else if (act === "dates") openMenu(id, x, y, "dates");
     else if (act === "delete") { trashTask(id, { silent: true }); toast(IT("interact.trashed", 0, { count: 1 }), () => restoreTask(id)); if (S.openId === id) closeDrawer(); }

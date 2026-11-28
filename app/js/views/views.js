@@ -224,10 +224,10 @@ ACT["review-week"] = (el, e, c) => { e.stopPropagation(); updateTask(c.id, { rev
 /** Focus star toggle with Mindwtr limit + queued stars for future starts */
 function toggleFocus(id) {
   const t = S.tasks[id]; if (!t) return;
-  if (t.focused) { updateTask(id, { focused: false }); return; }
+  if (VS(t, "focused")) { updateTask(id, { focused: false }); return; }
   const c = ctx(); const limit = Engine.focusLimit(S.settings);
   const queued = t.start && !Engine.startDayArrived(t, c);
-  const used = all().filter(x => x.focused && isOpen(x) && Engine.startDayArrived(x, c)).length;
+  const used = all().filter(x => VS(x, "focused") && isOpen(x) && Engine.startDayArrived(x, c)).length;
   if (!queued && used >= limit) { toast(I7("t.TodaysFocusisfullUnfocussomethingfirstor", "Today's Focus is full ({limit}). Unfocus something first, or raise the limit in Settings.", { limit: limit })); return; }
   if (t.recurrence && !t.start && (t.due || t.reviewAt) && dateOf([t.due, t.reviewAt].filter(Boolean).sort()[0]) > c.today) { toast("This repeating task isn't due yet, so it can't be focused."); return; }
   updateTask(id, { focused: true, focusOrder: Date.now() });
@@ -243,7 +243,7 @@ AFTER.push(m => {
     r.addEventListener("drop", e => {
       e.preventDefault(); const from = e.dataTransfer.getData("text/plain"); const to = r.dataset.dragTask; if (!from || from === to) return;
       const ids = rows.map(x => x.dataset.dragTask).filter(x => x !== from); ids.splice(ids.indexOf(to), 0, from);
-      ids.forEach((id, i) => { const t = S.tasks[id]; if (t && t.focusOrder !== i) { t.focusOrder = i; saveTask(t); } });
+      ids.forEach((id, i) => { const t = S.tasks[id]; if (t && VS(t, "focusOrder") !== i) { t.focusOrder = i; saveTask(t); } });
     });
   });
 });
@@ -340,7 +340,7 @@ BODY.board = () => {
   const ts = applyNextFilters(areaFiltered(all()), f);
   const filtered = activeFilterCount("board") + (f.q ? 1 : 0);
   return `${filtered ? `<p class="muted board-note">${esc(L("board.filtered", { count: ts.filter(t => t.status !== "done").length }))} <button type="button" class="btn sm" data-act="board-clear">${esc(L("filters.clear"))}</button></p>` : ""}<div class="board">${BOARD_COLS.map(st => {
-    let items = ts.filter(t => t.status === st).sort((a, b) => ((a.pos || {}).board ?? 1e9) - ((b.pos || {}).board ?? 1e9) || byDefault(a, b));
+    let items = ts.filter(t => t.status === st).sort((a, b) => ((VS(a, "pos") || {}).board ?? 1e9) - ((VS(b, "pos") || {}).board ?? 1e9) || byDefault(a, b));
     if (st === "done") items = items.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)).slice(0, 30);
     return `<div class="col" data-board-col="${st}"><div class="col-h"><span>${STATUS[st]}</span><span class="n">${items.length}</span></div><div class="col-body" data-board-body="${st}">${items.map(t => `<div class="kcard ${st === "done" ? "is-done" : ""}" data-act="open" data-id="${t.id}" draggable="true" data-board-card="${t.id}"><button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="Complete">${ic("check")}</button><div class="row-main"><div class="row-title">${esc(t.title)}</div><div class="row-meta">${rowMeta(t).slice(0, 4).join("")}</div></div></div>`).join("")}</div></div>`;
   }).join("")}</div>`;
@@ -353,7 +353,7 @@ AFTER.push(m => {
     if (st === "done" && !isDoneStatus(t)) completeTask(id);
     else if (st !== "done" && isDoneStatus(t)) { reopenTask(id); updateTask(id, { status: st }); }
     else if (t.status !== st) updateTask(id, { status: st });
-    (ids || []).forEach((x, i) => { const o = S.tasks[x]; if (o && (o.pos || {}).board !== i) { o.pos = Object.assign({}, o.pos, { board: i }); saveTask(o); } });
+    (ids || []).forEach((x, i) => { const o = S.tasks[x]; if (o && (VS(o, "pos") || {}).board !== i) { o.pos = Object.assign({}, o.pos, { board: i }); saveTask(o); } });
   };
   if (window.Sortable) {
     $$("[data-board-body]").forEach(body => window.Sortable.create(body, { group: "board", animation: 150, delay: 180, delayOnTouchOnly: true, filter: ".check", preventOnFilter: false,

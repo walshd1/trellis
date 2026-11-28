@@ -597,7 +597,7 @@ load order (empty since batch 7: every wrapper became a named extension point).
 | `SETTINGS_SECTIONS` | js/core/ui-base.js | `{id, title(), html()}` | Settings sections (rendered by js/review/flows.js) |
 | `HELP_SECTIONS` | js/core/ui-base.js | `fn()` | Runs in push order after `helpModal` (js/core/main.js) opens the keyboard sheet, whatever the preset: add sections to it (custom keys, the wave-6 keys, the quick-tour button) |
 | `SETTINGS_CATEGORY_OF` | js/review/flows.js (`SEC_CAT`) | `SETTINGS_CATEGORY_OF[id] = category` | The Settings category a section shows under |
-| `CHOICES`, `Choices.add(def)` | js/core/ui-base.js (registry); js/settings/choices.js (`Choices`, lazy) | `{id, area, key \| lp \| link, label(), help()?, options: [{value, label(), tools}], def, type?, min?, max?, shared?, get?(), apply?(v)}` | Rows of Settings → Choose how Trellis works ("Choose how Trellis works" in section 6.17). Push at start-up or call `Choices.add` once the file is loaded (`lzJS("settings/choices")`) |
+| `CHOICES`, `Choices.add(def)` | js/core/ui-base.js (registry); js/settings/choices.js (`Choices`, lazy) | `{id, area, key \| lp \| link, label(), help()?, options: [{value, label(), tools}], def, type?, min?, max?, shared?, own? (personal on shared tasks too, C68), get?(), apply?(v)}` | Rows of Settings → Choose how Trellis works ("Choose how Trellis works" in section 6.17). Push at start-up or call `Choices.add` once the file is loaded (`lzJS("settings/choices")`) |
 | `SettingsFile.allow` | js/core/ui-base.js (`SettingsFile`; used by js/io/settings-file.js) | `SettingsFile.allow(key, shape, {device?, label?}) → bool` | Adds a key to Export / Import settings ("Settings file", feature io): an `S.settings` key, or with `device: true` a per-device `lpGet` key; `shape` is a `SafeJSON.check` shape (plus optional `test(v) → bool`, and `def`: a device key's value when unset) and is the import schema; `label()` names it in the import preview (else its Settings label, else the key). Returns false, and adds nothing, for a malformed name or one that looks like a secret (`SF_DENY`: token, secret, password, API key, OAuth, credential, PIN, vault, phrase, recovery, e2e, webhook, subscription, cookie, session); library keys (tasks, areas, people, filters, workspaces, logs, …) are never written whoever registers them. Call it at load, from the module that owns the key; the lazy file reads the list each time |
 | `PALETTE_PROVIDERS` | js/core/ui-base.js | `fn() → [{group, label (string or fn; a throw hides it), hint?, run}]`, may carry `{order}` | Command palette entries, read each time the palette lists them (js/plane/plane.js `palAll`). Order 0: the fixed entries, in load order; 1 settings search (only while the palette is open), 2 plug-in commands, 3 saved searches |
 | `PAL_EXTRA` | js/core/ui-base.js | read-only | A frozen array: the providers' entries concatenated in order (`window.PAL_EXTRA`, an accessor on `globalThis`; assigning to it throws in strict code) |
@@ -966,7 +966,8 @@ on), gtd (focusLimit, review interval, archiving, clarify steps, start page …;
 date format, density, estimate style; off), calendar (week start, repeats, holidayCountry, holidayDates; off), choices (the
 personal behaviour choices of Settings → Choose how Trellis works that no other group carries, lib/sync-merge.js `CHOICE_KEYS`;
 **on**: they follow the user to their own devices and never into a shared space, see "Choose how Trellis works"). Keys in no
-group (areas, people, workspaces, inboxSections, boards, …) always sync. Plain-value settings merge by settingsMeta: the
+group (areas, people, workspaces, inboxSections, boards, memberView (C68: this member's own view state of shared spaces'
+tasks, see "Personal view state on shared tasks"), …) always sync. Plain-value settings merge by settingsMeta: the
 newer change wins, a tie keeps the local value.
 
 #### settingsMeta format
@@ -4323,11 +4324,54 @@ set only the default for new ones.
 **Shared spaces and the sweeps** (js/core/core.js `spaceRec(r)` = `TrellisSpaces.isSpaceRec`): `sweep()` applies this
 member's `autoArchiveDays`, `trashDays` and `archiveRetentionDays` to their own records only; a shared space's records get the
 app defaults (archive after 7 days, trash kept 90 days, archived kept for ever), so every member's device does the same to
-them. Auto-add to My Day (`autoMyDay`), the My Day carry-over and the cycle rollover (`cycleAutoRollover`) leave shared
-records alone. Per-member view state stored on shared tasks (`myDay`, `focused`, `pinned`, `pos`; C68) is still shared:
-a personal overlay is not built: it needs per-member fields that sync (a `perUser: {[memberId]: {myDay, focused, pinned,
-pos}}` CRDT map on space records, or local-only fields kept out of the space sync), every reader of those four fields (Today,
-My Day, Focus, row order, the badge, filters, the server) switched to an accessor, and the space server merging the map per member.
+them. The cycle rollover (`cycleAutoRollover`) leaves shared records alone. Auto-add to My Day (`autoMyDay`) and the My Day
+carry-over now cover shared tasks too: what they write is this member's own My Day (below), never the record.
+
+**Personal view state on shared tasks** (C68; js/spaces/spaces.js "C68" block, js/core/core.js `VS`). My Day (`myDay`),
+Today's Focus (`focused`, `focusOrder`), Pin (`pinned`) and the hand-made list ranks (the `pos` keys `"r:<list>"` of
+js/tasks/row-order.js and js/tasks/sp-vikunja-extras.js, and `"board"` of the status board) of a shared space's task are each
+member's own:
+```
+settings.memberView: {"<wsId>:<taskId>|<field>": {v, updatedAt}}   // field: myDay | focused | focusOrder | pinned | pos (the personal ranks only)
+```
+- **Private.** The map is a personal setting in `SYNC_KEYS` (always synced, in no group): it travels between the person's own
+  devices (personal sync, P2P device groups, backups and full exports, which carry settings) and never to a space (a space
+  syncs records only, no settings), a share-a-project copy, a publication or the live channel. One entry per field, so the
+  settings-map merge (newest `updatedAt` per entry, settings tombstones for removed entries) merges field by field. The
+  space server stores and merges nothing per member. Not in `SettingsFile.allow`: it is library-like data, not a preference.
+- **One accessor.** `VS(task, field)` reads a task's field as this member sees it: a personal (non-space) record's own field,
+  exactly as before; for a space record the member's entry (defaults: myDay null, focused false, pos `{}`). Engine.focusSections
+  takes it as `c.vs` (core.js `ctx()`), the filter words `myday` / `focus` as `vs` in the filter context (Layers
+  "filter:compile" / "filter:search"). Routed readers: the sidebar counts and badge (ui-base.js `counts`), row meta and the
+  Focus toggle (ui-base.js), My Day in ui-base.js and in time-tracking.js (`mydaySections`, the day summary, estimates, the
+  next My Day task, rollover to tomorrow, auto-add on tracking), the Focus screen and its order (views.js `toggleFocus`,
+  drag order, engine.js), the status board ranks (views.js), the drawer (My Day button, Focus star, Pin), row-order.js (pin
+  to top, drag ranks, Focus order), pinned-group.js, project-views.js (pinned notes and rows), planner.js, sp-vikunja-extras.js
+  (`rankOf`, Focus order, place on top), todoist-ticktick-extras.js (sidebar drop on My Day, auto My Day, carry-over),
+  interact.js (Focus actions), task-menu.js, flows.js (daily review Focus), key-rebinding.js and key-presets.js (My Day keys),
+  reminders.js (Focus count), calendar.js (today's list), view-options.js (board Focus star), plane.js (Focus menu item),
+  urgency.js (`next` term), plugin-objects.js (`focused` in the plug-in API), native-shell.js (`isFocusedToday`), parse.js.
+- **Writes go to the overlay only.** Writers are unchanged: a `Store.intercept` at `PRIO.INTERCEPT` (`vsDivert`) sees every
+  local put of a space task (not remote, load, migrate, restore or sandbox writes), moves a changed value of these fields to
+  the member's entry and puts the record's own value back; when nothing else changed, the put is refused (`op.reject`), so a
+  My Day / pin / drag on a shared task writes nothing to the space. `updateTask` (Pipes "task:patch") and a completion
+  (Hooks "task:complete") first set the member's values on the record object, so the edit rules (inbox → next when focused,
+  reference clears Focus, a status change clears the board rank) see them. Project database view ranks (`pos[viewId]`,
+  `order`), `starred` and a project's priority star stay on the record and are shared.
+- **Migration and compatibility.** The first sweep on each device (device meta `vsMig`) copies the values the space records
+  it holds carry into the member's entries, stamped `updatedAt: 1` (any real edit on another of their devices wins), so
+  nobody loses their My Day or pins. After that a space record's own fields are not read by this version and not written by
+  it; they are not erased: an older version still reads and writes them (and its members see one shared value, as before),
+  and a new task made in a space gets the defaults on the record. Personal records keep the fields on the record (no
+  migration).
+- **Clean-up.** A purge of a space task (here, or from the space) drops its entries; leaving a space with its data
+  (`forget(ws, {removeData: true})`) drops the space's entries; each sweep drops the entries of a workspace that is no
+  longer a space on this device or in the synced workspace list (so they stay while any of the person's devices is in it).
+- **On screen.** Pinning, My Day, Focus and dragging a shared task behave exactly as on a personal task, for the acting
+  member only. The Choose how Trellis works rows for carry-over, auto-add to My Day, list order and float to top say
+  "Yours alone, also on shared tasks" (`cho.own`; rows with `own: true`).
+- Tests: app/test/space-view-state.smoke.js PVO-01…05 (two members, a second device of one, migration, clean-up, an
+  end-to-end encrypted space, personal records unchanged).
 
 #### Appearance, editor layout and keyboard
 
@@ -4684,7 +4728,7 @@ The multi-user networking layer of docs/P2P-MULTIUSER-PLAN.md: device identity a
 
 **At a glance** (`node scripts/contract-check.js --glance spaces` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
 
-- `js/spaces/spaces.js` (start-up; `TrellisSpaces`): Trellis shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md Feature 2, steps S3 and S4. ACT: `sp-on`, `sp-open`, `sp-share`, `sp-sync`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `PALETTE_PROVIDERS`, `Store.on`, `Store.intercept ×2`, `Store.snapshotHook`, `SETTINGS_CATEGORY_OF: sp-spaces`. Strings: `sp.*`. Tests: collab.smoke.js*, crdt-converge.test.js, edgeless-live.smoke.js*, extension-order.smoke.js*, live-edit.smoke.js*, live.smoke.js*, r10.smoke.js, r11.smoke.js, r12.smoke.js*, r13.smoke.js*, r15.test.js, r16.smoke.js*, spaces-e2e.smoke.js, spaces-r3.smoke.js, spaces.smoke.js.
+- `js/spaces/spaces.js` (start-up; `TrellisSpaces`): Trellis shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md Feature 2, steps S3 and S4. ACT: `sp-on`, `sp-open`, `sp-share`, `sp-sync`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `SWEEP_HOOKS`, `PALETTE_PROVIDERS`, `Store.on`, `Store.intercept ×3`, `Store.snapshotHook`, `Hooks: task:complete`, `Pipes: task:patch`, `Layers: filter:compile, filter:search`, `SETTINGS_CATEGORY_OF: sp-spaces`. Settings written: `memberView` (C68, "Personal view state on shared tasks"). Strings: `sp.*`. Tests: ai-build.smoke.js*, collab.smoke.js*, crdt-converge.test.js, edgeless-live.smoke.js*, extension-order.smoke.js*, live-edit.smoke.js*, live.smoke.js*, pages-parity.smoke.js*, r10.smoke.js, r11.smoke.js, r12.smoke.js*, r13.smoke.js*, r15.test.js, r16.smoke.js*, space-view-state.smoke.js, spaces-e2e.smoke.js, spaces-r3.smoke.js, spaces.smoke.js, zk-more.smoke.js*.
 - `js/spaces/p2p.js` (start-up; `TrellisP2P`): Direct sync between devices, the start-up stub (docs/P2P-MULTIUSER-PLAN.md P4, P6. ACT: `p2p-on`, `p2p-open`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: p2p-direct`. Stored: `meta p2p`. Strings: `p2p.*`. Tests: p2p-lan.test.js*, p2p-signal.smoke.js*, p2p.smoke.js, r15.smoke.js*.
 - `js/spaces/collab.js` (lazy, loaded by `js/spaces/spaces.js`): Trellis collaboration inside shared spaces. ACT: `form:spc-share`, `spc-asg`, `spc-asg-me`, `spc-space`, `form:spc-send`, `spc-reply`, `spc-reply-x`, `spc-ref-x`, `spc-react-pick`, `spc-react`, `spc-edit`, `spc-edit-cancel`, `form:spc-edit`, `spc-del`, `spc-open-ref`, `spc-discuss`, `spc-mention`. Registers: `ROUTES`, `AFTER`, `NAV_EXTRA`, `DRAWER_SECTIONS`, `ROW_META`, `QA_LAYERS`, `BODY`, `Store.intercept ×2`. Stored: `localStorage trellis-lock-v1`, `trellis-lock-v1`. Strings: `afa.*`, `afd.*`, `dx.*`, `focus.*`, `i7.*`, `lock.*`, `plx.*`, `spc.*`, `sub.*`, `tpl.*`, `vx.*`, `w6d.*`. Routes: `space-chat`. Tests: collab.smoke.js.
 - `js/spaces/identity.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisIdentity`): Trellis device identity (docs/P2P-MULTIUSER-PLAN.md "F-A". Tests: envelope4.test.js, identity.test.js, p2p-lan.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, peer-proto.test.js, r14.test.js, r15.smoke.js*, r15.test.js, r16.test.js, roster.test.js, spaces-e2e.smoke.js*, spaces-e2e.test.js.

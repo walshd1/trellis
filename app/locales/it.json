@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, one {# scelta cambiata} other {# scelte cambiate}}",
   "cho.shared": "Resta su ogni attività o progetto ed è condiviso in uno spazio; questo è il valore predefinito per i nuovi.",
   "cho.device": "Solo questo dispositivo",
+  "cho.own": "Solo tuoi, anche sulle attività condivise: gli altri membri di uno spazio non vedono il tuo La mia giornata, il Focus, gli elementi fissati o il tuo ordine.",
   "cho.ws": "Le impostazioni proprie di un'area di lavoro possono cambiarlo.",
   "cho.reset": "Ripristina predefinito",
   "cho.pre": "Parti da uno strumento",

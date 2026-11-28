@@ -1600,7 +1600,7 @@ const { QuickAdd, Filter } = (() => {
   function fctx(ctx) {
     ctx = ctx || {};
     const now = ctx.now instanceof Date ? ctx.now : new Date();
-    return { tasksCtx: ctx.tasks ? { byId: ctx.tasks, activeId: ctx.activeId || null, shortIds: ctx.shortIds || null } : null, now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, sections: ctx.sections || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis", plannedOverdue: ctx.plannedOverdue == null ? ctx.mode === "todoist" : !!ctx.plannedOverdue,
+    return { tasksCtx: ctx.tasks ? { byId: ctx.tasks, activeId: ctx.activeId || null, shortIds: ctx.shortIds || null } : null, now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, sections: ctx.sections || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis", vs: ctx.vs || null, plannedOverdue: ctx.plannedOverdue == null ? ctx.mode === "todoist" : !!ctx.plannedOverdue,
       plane: ctx.plane || (planeContext ? planeContext() : null) || {} };
   }
   /* Plane fields (state, stateGroup, cycle, module, estimate, type, assignees = me): the app installs a context provider with
@@ -2338,8 +2338,8 @@ const { QuickAdd, Filter } = (() => {
       if (a[0] === "@" && a.length > 1) { const n = a.slice(1); if (F.mode === "todoist") return t => hier(t.tags, n) || hier(t.contexts, n); return t => hier(t.contexts, n); }
       if (a[0] === "+" && a.length > 1) return plusTerm(a.slice(1), F); // round 3: a tag (and, in Mindwtr / SP modes, a project)
       if (["starred", "important", "star"].includes(a)) return t => !!t.starred;
-      if (a === "myday" || a === "my day") return t => t.myDay === T;
-      if (a === "focused" || a === "focus") return t => !!t.focused;
+      if (a === "myday" || a === "my day") return t => (F.vs ? F.vs(t, "myDay") : t.myDay) === T; // F.vs: a shared space's task as this member sees it (C68)
+      if (a === "focused" || a === "focus") return t => !!(F.vs ? F.vs(t, "focused") : t.focused);
       if (STATUS_TOK[a]) { const st = STATUS_TOK[a]; return t => t.status === st; }
       if ((m = a.match(/^energy:(\w+)$/))) {
         const e = ENERGY[m[1]];

@@ -41,8 +41,8 @@ const Choices = (() => {
       options: [o("", () => T("napAsk", "Ask for the next one"), ["mindwtr"]), o("toast", () => T("napToast", "Show a notice"), ["omnifocus"]), o("off", OFF, ["todoist", "things", "ticktick"])] },
     { id: "C13", area: "today", key: "todayModel", def: "", label: () => T("tm", "Today lists in the sidebar"),
       options: [o("", () => T("tmAll", "All three")), o("focus", () => L("nav.focus"), ["mindwtr"]), o("myday", () => L("nav.myday"), ["mstodo"]), o("today", () => L("nav.today"), ["todoist", "things", "ticktick"])] },
-    { id: "C14", area: "today", key: "myDayCarryOver", def: false, label: () => T("carry", "Unfinished My Day tasks stay for the next day"), options: yes(["superprod", "things"], ["mstodo"]) },
-    { id: "C15", area: "today", key: "autoMyDay", def: false, label: () => L("tt.setAutoMyDay"), help: () => L("tt.setAutoMyDaySub"), options: yes(["ticktick", "superprod"], ["mstodo"]) },
+    { id: "C14", area: "today", key: "myDayCarryOver", def: false, own: true, label: () => T("carry", "Unfinished My Day tasks stay for the next day"), options: yes(["superprod", "things"], ["mstodo"]) },
+    { id: "C15", area: "today", key: "autoMyDay", def: false, own: true, label: () => L("tt.setAutoMyDay"), help: () => L("tt.setAutoMyDaySub"), options: yes(["ticktick", "superprod"], ["mstodo"]) },
     { id: "C18", area: "today", key: "includeStartingToday", def: true, label: () => E("Include tasks starting today in Today"), options: yes(["mindwtr"], ["omnifocus"]) },
     // Tasks and dates
     { id: "C16", area: "tasks", key: "priorityStyle", def: "todoist", label: () => L("settings.prio"), options: [o("todoist", () => E("Todoist (P1–P4)"), ["todoist"]), o("mindwtr", () => E("Mindwtr (Low–Urgent)"), ["mindwtr"]), o("vikunja", () => E("Vikunja (1–5)"), ["vikunja"])] },
@@ -76,9 +76,9 @@ const Choices = (() => {
     { id: "C44", area: "projects", key: "defaultView", def: "", label: () => L("bench.defView"), options: [o("", () => L("bench.defLast"), ["mindwtr"]), o("list", "List", ["todoist", "things"]), o("kanban", "Kanban", ["vikunja", "plane"]), o("table", "Table"), o("gantt", "Gantt")] },
     { id: "C46", area: "projects", key: "cycleAutoRollover", def: false, label: () => E("Move unfinished tasks to the next cycle automatically"), options: yes(["plane"], []) },
     // Lists and sorting
-    { id: "C48", area: "views", key: "listOrder", def: "", label: () => T("lo", "Default list order"),
+    { id: "C48", area: "views", key: "listOrder", def: "", own: true, label: () => T("lo", "Default list order"),
       options: [o("", () => T("loAuto", "Each list's order, then yours by hand"), ["things", "todoist"]), o("smart", () => T("loSmart", "Priority, then due date"), ["mindwtr", "vikunja"]), o("due", () => L("sort.due")), o("priority", () => L("sort.priority")), o("urgency", () => E("Urgency"), ["taskwarrior"])] },
-    { id: "C48b", area: "views", key: "floatToTop", def: "pinned", label: () => T("ft", "Float to the top"), get: () => (S.settings.starredTop ? "both" : S.settings.floatToTop === "none" ? "none" : "pinned"),
+    { id: "C48b", area: "views", key: "floatToTop", def: "pinned", own: true, label: () => T("ft", "Float to the top"), get: () => (S.settings.starredTop ? "both" : S.settings.floatToTop === "none" ? "none" : "pinned"),
       options: [o("pinned", () => E("Pinned"), ["ticktick"]), o("both", () => T("ftBoth", "Pinned and starred"), ["mstodo"]), o("none", () => E("Nothing"), ["mindwtr"])],
       apply: v => { if (v === "both") S.settings.starredTop = true; else delete S.settings.starredTop; } }, // the Starred tasks switch says the same
     { id: "C51", area: "views", key: "logbookMove", def: "immediately", label: () => L("vx.lbMove"), options: [o("immediately", () => L("vx.lbNow"), ["todoist", "mindwtr"]), o("daily", () => L("vx.lbDaily"), ["things"]), o("manual", () => L("vx.lbManual"))] },
@@ -206,6 +206,7 @@ const Choices = (() => {
     const n = [];
     if (c.shared) n.push(T("shared", "Kept on each task or project and shared in a space; this is the default for new ones."));
     if (c.lp) n.push(T("device", "This device only"));
+    if (c.own) n.push(T("own", "Yours alone, also on shared tasks: other members of a space don't see your My Day, Focus, pins or order."));
     const pk = (window.W5BUI && W5BUI.PREF_KEYS) || []; if (c.key && pk.includes(c.key.split(".")[0])) n.push(T("ws", "A workspace's own settings can change it."));
     return n;
   };

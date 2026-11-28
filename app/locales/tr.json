@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, one {# seçim değişti} other {# seçim değişti}}",
   "cho.shared": "Her görevde veya projede tutulur ve bir alanda paylaşılır; bu, yeniler için varsayılandır.",
   "cho.device": "Yalnızca bu cihaz",
+  "cho.own": "Yalnızca sizin, paylaşılan görevlerde de: bir alanın diğer üyeleri Günüm, Odak, sabitlemeleriniz veya sıranızı görmez.",
   "cho.ws": "Bir çalışma alanının kendi ayarları bunu değiştirebilir.",
   "cho.reset": "Varsayılana sıfırla",
   "cho.pre": "Bir araçtan başla",

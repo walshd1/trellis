@@ -33,11 +33,11 @@
     if (parentId) {
       const p = S.tasks[parentId]; const subs = (p.relations || []).filter(r => r.kind === "subtask"); const rest = (p.relations || []).filter(r => r.kind !== "subtask"); const byId = {}; subs.forEach(r => { byId[r.taskId] = r; });
       p.relations = rest.concat(ids.filter(id => byId[id]).map(id => byId[id]), subs.filter(r => !ids.includes(r.taskId))); p.subManual = true; saveTask(p);
-    } else if (vk === "focus" && ids.every(id => S.tasks[id] && S.tasks[id].focused)) ids.forEach((id, n) => { const x = S.tasks[id]; if (x.focusOrder !== n) { x.focusOrder = n; saveTask(x); } });
+    } else if (vk === "focus" && ids.every(id => S.tasks[id] && VS(S.tasks[id], "focused"))) ids.forEach((id, n) => { const x = S.tasks[id]; if (VS(x, "focusOrder") !== n) { x.focusOrder = n; saveTask(x); } });
     else {
       if (S.settings.listOrder === "smart") { toast(L("cho.noDrag")); return false; }
       const s = typeof viewSort === "function" ? viewSort(vk) : "default"; if (s && s !== "default") { toast(VT("sortedNoDrag", "This list is sorted by {sort}. Choose the default sort in View to order it by hand.", { sort: s })); return false; }
-      const k = "r:" + vk; ids.forEach((id, n) => { const x = S.tasks[id]; if (!x.pos || x.pos[k] !== n) { x.pos = Object.assign({}, x.pos, { [k]: n }); saveTask(x); } });
+      const k = "r:" + vk; ids.forEach((id, n) => { const x = S.tasks[id]; if ((VS(x, "pos") || {})[k] !== n) { x.pos = Object.assign({}, x.pos, { [k]: n }); saveTask(x); } });
     }
     S.dragging = false; scheduleRender(); return true;
   }
@@ -46,26 +46,26 @@
   AFTER.push(() => {
     if (S.settings.floatToTop === "none" && !S.settings.starredTop) return; // C48
     $all("#viewBody .list").forEach(list => {
-      const kids = [...list.children]; if (!kids.some(el => el.classList && el.classList.contains("row") && S.tasks[el.dataset.id] && S.tasks[el.dataset.id].pinned)) return;
+      const kids = [...list.children]; if (!kids.some(el => el.classList && el.classList.contains("row") && S.tasks[el.dataset.id] && VS(S.tasks[el.dataset.id], "pinned"))) return;
       if (kids.some(el => !(el.classList && el.classList.contains("row")))) return;
       const min = Math.min(...kids.map(el => +(el.dataset.depth || 0))); const blocks = [];
       kids.forEach(el => { if (+(el.dataset.depth || 0) <= min || !blocks.length) blocks.push([el]); else blocks[blocks.length - 1].push(el); });
-      const pin = blocks.filter(b => { const t = S.tasks[b[0].dataset.id]; return t && t.pinned && isOpen(t); }); if (!pin.length) return;
+      const pin = blocks.filter(b => { const t = S.tasks[b[0].dataset.id]; return t && VS(t, "pinned") && isOpen(t); }); if (!pin.length) return;
       pin.concat(blocks.filter(b => !pin.includes(b))).flat().forEach(el => list.appendChild(el));
     });
   });
-  function togglePin(id) { const t = S.tasks[id]; if (!t) return; updateTask(id, { pinned: !t.pinned }); toast(t.pinned ? VT("pinnedT", "Pinned to the top of its list") : VT("unpinnedT", "Unpinned")); }
+  function togglePin(id) { const t = S.tasks[id]; if (!t) return; updateTask(id, { pinned: !VS(t, "pinned") }); toast(VS(t, "pinned") ? VT("pinnedT", "Pinned to the top of its list") : VT("unpinnedT", "Unpinned")); }
   ACT["pin-task"] = (el, e, c) => { if (e && e.stopPropagation) e.stopPropagation(); togglePin(c.id || S.openId); if (S.openId && typeof renderDrawer === "function") renderDrawer(); };
   W.togglePin = togglePin;
   TASK_MENU.push({
-    html: (t, mb) => (t.deletedAt ? "" : mb("vx-pin", esc(t.pinned ? VT("unpin", "Unpin") : VT("pin", "Pin to top")), ICONS.pin ? "pin" : "star") + mb("vx-note", esc(t.note ? VT("toTask", "Convert to task") : VT("toNote", "Convert to note")), "note")),
+    html: (t, mb) => (t.deletedAt ? "" : mb("vx-pin", esc(VS(t, "pinned") ? VT("unpin", "Unpin") : VT("pin", "Pin to top")), ICONS.pin ? "pin" : "star") + mb("vx-note", esc(t.note ? VT("toTask", "Convert to task") : VT("toNote", "Convert to note")), "note")),
     run: (cm, v, ids) => {
       if (cm === "vx-pin") { ids.forEach(togglePin); return true; }
       if (cm === "vx-note") { ids.forEach(id => (S.tasks[id] && S.tasks[id].note ? toTask(id) : toNote(id))); return true; }
       return false;
     },
   });
-  DRAWER_SECTIONS.push(t => t && !t.deletedAt ? `<div class="tpl-drawer vx-drawer"><button type="button" class="btn sm ${t.pinned ? "on" : ""}" data-act="pin-task" data-id="${esc(t.id)}" aria-pressed="${!!t.pinned}">${icn("pin", "star")}${esc(t.pinned ? VT("unpin", "Unpin") : VT("pin", "Pin to top"))}</button><button type="button" class="btn sm" data-act="${t.note ? "note-to-task" : "task-to-note"}" data-id="${esc(t.id)}">${ic("note")}${esc(t.note ? VT("toTask", "Convert to task") : VT("toNote", "Convert to note"))}</button></div>` : "");
+  DRAWER_SECTIONS.push(t => t && !t.deletedAt ? `<div class="tpl-drawer vx-drawer"><button type="button" class="btn sm ${VS(t, "pinned") ? "on" : ""}" data-act="pin-task" data-id="${esc(t.id)}" aria-pressed="${!!VS(t, "pinned")}">${icn("pin", "star")}${esc(VS(t, "pinned") ? VT("unpin", "Unpin") : VT("pin", "Pin to top"))}</button><button type="button" class="btn sm" data-act="${t.note ? "note-to-task" : "task-to-note"}" data-id="${esc(t.id)}">${ic("note")}${esc(t.note ? VT("toTask", "Convert to task") : VT("toNote", "Convert to note"))}</button></div>` : "");
 
   /* ======================================================================
      10. Kanban: drag bucket headers to reorder (VK-V22)

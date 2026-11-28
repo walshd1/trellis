@@ -67,7 +67,7 @@ function checkDigests() {
   const fire = (kind, title, body) => { const k = `${T}:${kind}`; if (S.settings.digestFired[k]) return; S.settings.digestFired[k] = true; Object.keys(S.settings.digestFired).forEach(x => { if (x < addDays(T, -7)) delete S.settings.digestFired[x]; }); saveSettings(); S.alerts.push({ type: "digest", kind, title, body }); renderAlerts(); chime(); sysNotify(title, body); };
   const c = ctx(); const ts = remTasks();
   if (d.morning && hm >= d.morning) {
-    const dueToday = ts.filter(t => isOpen(t) && t.due && dateOf(t.due) === T).length, overdue = ts.filter(t => isOpen(t) && t.due && dateOf(t.due) < T).length, foc = ts.filter(t => t.focused && isOpen(t)).length;
+    const dueToday = ts.filter(t => isOpen(t) && t.due && dateOf(t.due) === T).length, overdue = ts.filter(t => isOpen(t) && t.due && dateOf(t.due) < T).length, foc = ts.filter(t => VS(t, "focused") && isOpen(t)).length;
     fire("morning", "Morning briefing", `${dueToday} due today · ${overdue} overdue · ${foc} in Today's Focus`);
   }
   if (d.evening && hm >= d.evening) { const doneToday = (S.settings.log || {})[T] || 0; const inbox = ts.filter(t => t.status === "inbox").length; fire("evening", "Evening review", `${doneToday} completed today · ${inbox} in your inbox to clarify`); }

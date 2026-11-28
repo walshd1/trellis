@@ -846,7 +846,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
       Object.entries(STATUS).forEach(([k, l]) => { if (k !== t.status) add("Contextual", `Set status: ${l}`, () => k === "done" ? completeTask(t.id) : updateTask(t.id, { status: k }), nm); });
       (projectStates(t.projectId) || []).forEach(s => { if (s.id !== t.state) add("Contextual", `Set state: ${s.name}`, () => setTaskState(t.id, s.id), nm); });
       prioChoices().forEach(([v, l]) => { if (v !== (t.priority || 0)) add("Contextual", `Set priority: ${l}`, () => updateTask(t.id, { priority: v }), nm); });
-      add("Contextual", t.focused ? "Remove from Today's Focus" : "Add to Today's Focus", () => toggleFocus(t.id), nm);
+      add("Contextual", VS(t, "focused") ? "Remove from Today's Focus" : "Add to Today's Focus", () => toggleFocus(t.id), nm);
       add("Contextual", I7s("Copy task ID"), () => { const p = S.projects[t.projectId]; const id = p && p.identifier && t.num ? `${p.identifier}-${t.num}` : t.id; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(id)).then(() => toast(I7("t.Copied", "Copied {s}", { s: id })), () => toast(I7("t.TaskID", "Task ID: {id}", { id: id }))); }, nm);
       activeProjects().filter(p => p.id !== t.projectId).forEach(p => add("Contextual", `Move to project: ${p.name}`, () => updateTask(t.id, { projectId: p.id }), nm));
     }

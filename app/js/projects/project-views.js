@@ -29,10 +29,10 @@
     p.viewId = v.id; saveProject(p); headKey = null; render();
   };
   function noteCardsHTML(p) {
-    const ns = applyVx(all().filter(t => t.projectId === p.id && t.status !== "archived"), "vx-project").sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0));
+    const ns = applyVx(all().filter(t => t.projectId === p.id && t.status !== "archived"), "vx-project").sort((a, b) => (VS(b, "pinned") ? 1 : 0) - (VS(a, "pinned") ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0));
     if (!ns.length) return emptyHTML("note", VT("noNotes", "No notes yet"), VT("noNotesSub", "Type a title above to add a note. Open it to write the note itself."));
     const plain = s => String(s || "").replace(/[#*_>`[\]()-]/g, " ").replace(/\s+/g, " ").trim();
-    return `<div class="vx-notes">${ns.map(t => `<article class="vx-note card ${t.note ? "" : "is-task"}" data-act="open" data-id="${t.id}" tabindex="0"><h3>${t.pinned ? icn("pin") : ""}${esc(t.title) || "<em>Untitled</em>"}</h3><p>${esc(plain(t.notes).slice(0, 220)) || `<span class="muted">${esc(VT("emptyNote", "Empty note"))}</span>`}</p><div class="hstack">${t.note ? `<button class="btn sm" data-act="note-to-task" data-id="${t.id}">${esc(VT("toTask", "Convert to task"))}</button>` : `<button class="btn sm" data-act="task-to-note" data-id="${t.id}">${esc(VT("toNote", "Convert to note"))}</button>`}</div></article>`).join("")}</div>`;
+    return `<div class="vx-notes">${ns.map(t => `<article class="vx-note card ${t.note ? "" : "is-task"}" data-act="open" data-id="${t.id}" tabindex="0"><h3>${VS(t, "pinned") ? icn("pin") : ""}${esc(t.title) || "<em>Untitled</em>"}</h3><p>${esc(plain(t.notes).slice(0, 220)) || `<span class="muted">${esc(VT("emptyNote", "Empty note"))}</span>`}</p><div class="hstack">${t.note ? `<button class="btn sm" data-act="note-to-task" data-id="${t.id}">${esc(VT("toTask", "Convert to task"))}</button>` : `<button class="btn sm" data-act="task-to-note" data-id="${t.id}">${esc(VT("toNote", "Convert to note"))}</button>`}</div></article>`).join("")}</div>`;
   }
   {
     Layers.add("body:project", (a, inner) => {
@@ -75,7 +75,7 @@
     if (!m || m.kind !== "projects") return;
     const a = $1("#viewHead .vh-actions"); if (a && !a.querySelector('[data-act="new-note-list"]')) a.insertAdjacentHTML("afterbegin", `<button class="btn sm" data-act="new-note-list">${ic("note")}${esc(VT("newNoteListBtn", "New note list"))}</button>`);
   });
-  ROW_META.push(t => (t.note ? `<span class="vx-notechip">${ic("note")}${esc(VT("note", "Note"))}</span>` : "") + (t.pinned && isOpen(t) ? `<span class="vx-pinchip" title="${esc(VT("pinned", "Pinned"))}">${icn("pin")}</span>` : ""));
+  ROW_META.push(t => (t.note ? `<span class="vx-notechip">${ic("note")}${esc(VT("note", "Note"))}</span>` : "") + (VS(t, "pinned") && isOpen(t) ? `<span class="vx-pinchip" title="${esc(VT("pinned", "Pinned"))}">${icn("pin")}</span>` : ""));
   // Views manager: offer Calendar as a view type
   Pipes.add("modal:html", html => (typeof html === "string" && /pj-addview/.test(html) && !/value="calendar"/.test(html) ? html.replace(/(<select class="ctl" name="kind"[^>]*>[\s\S]*?)(<\/select>)/, `$1<option value="calendar">${esc(VT("calendar", "Calendar"))}</option>$2`) : html));
   MODAL_AFTER.push(html => { if (typeof html === "string" && /data-form="pj-filter"/.test(html)) { try { W._h.mountBuilder(); } catch (e) { console.error(e); } } });

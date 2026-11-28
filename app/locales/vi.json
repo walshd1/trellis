@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, other {Đã đổi # lựa chọn}}",
   "cho.shared": "Lưu trên từng công việc hoặc dự án và được chia sẻ trong không gian; đây là mặc định cho mục mới.",
   "cho.device": "Chỉ thiết bị này",
+  "cho.own": "Chỉ của riêng bạn, kể cả với việc được chia sẻ: các thành viên khác của không gian không thấy Ngày của tôi, Tập trung, ghim hay thứ tự của bạn.",
   "cho.ws": "Cài đặt riêng của một không gian làm việc có thể thay đổi nó.",
   "cho.reset": "Đặt lại mặc định",
   "cho.pre": "Bắt đầu từ một công cụ",

@@ -32,7 +32,7 @@
     const meta = typeof rowMeta === "function" ? rowMeta(t, { noProject: !!o.noProject }).slice(0, 3).join("") : "";
     return `<div class="vx-card kcard ${isDoneStatus(t) ? "is-done" : ""}" data-act="open" data-id="${t.id}" data-board-card="${t.id}" tabindex="0" draggable="true" data-vx-card="${t.id}" aria-label="${esc(t.title || "Untitled")}">
       <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="${esc(isDoneStatus(t) ? VT("reopen", "Mark not done") : VT("complete", "Complete"))}">${ic("check")}</button>
-      <div class="row-main"><div class="row-title">${tm != null ? `<span class="mono vx-tm">${esc(fmtTime(`${pad(Math.floor(tm / 60))}:${pad(tm % 60)}`))}</span> ` : ""}${t.pinned ? `<span class="vx-pinic" title="${esc(VT("pinned", "Pinned"))}">${icn("pin")}</span>` : ""}${esc(t.title) || "<em>Untitled</em>"}</div>${meta ? `<div class="row-meta">${meta}</div>` : ""}</div></div>`;
+      <div class="row-main"><div class="row-title">${tm != null ? `<span class="mono vx-tm">${esc(fmtTime(`${pad(Math.floor(tm / 60))}:${pad(tm % 60)}`))}</span> ` : ""}${VS(t, "pinned") ? `<span class="vx-pinic" title="${esc(VT("pinned", "Pinned"))}">${icn("pin")}</span>` : ""}${esc(t.title) || "<em>Untitled</em>"}</div>${meta ? `<div class="row-meta">${meta}</div>` : ""}</div></div>`;
   }
   function eventsOn(d) {
     try { const list = typeof listCalEvents === "function" ? listCalEvents(d, d) : []; return typeof calEventsOn === "function" ? calEventsOn(d, list) : []; } catch (e) { return []; }
@@ -50,8 +50,8 @@
   /** Plan task on day d (null → unplan). Keeps a time of day; planned date when it has one (or none at all), else the due date. */
   function planOn(t, d) {
     if (!t) return false;
-    const prev = { planned: t.planned || null, due: t.due || null, myDay: t.myDay || null, status: t.status };
-    if (d == null) { if (!t.planned && !t.myDay) { toast(VT("cantUnplan", "This task's day comes from its due date. Clear the due date in its details.")); return false; } updateTask(t.id, { planned: null, myDay: null }); }
+    const prev = { planned: t.planned || null, due: t.due || null, myDay: VS(t, "myDay") || null, status: t.status };
+    if (d == null) { if (!t.planned && !VS(t, "myDay")) { toast(VT("cantUnplan", "This task's day comes from its due date. Clear the due date in its details.")); return false; } updateTask(t.id, { planned: null, myDay: null }); }
     else if ((t.planned || t.due) && typeof moveToDay === "function" && moveToDay(t, d)) { fixDeadline(t.id, d); return true; }
     else { if (dateOf(t.planned || "") === d || (!t.planned && t.due && dateOf(t.due) === d)) return false; updateTask(t.id, Object.assign({ planned: d + (t.planned && hasTime(t.planned) ? t.planned.slice(10) : "") }, t.status === "inbox" ? { status: "next" } : {})); fixDeadline(t.id, d); }
     toast(d ? VT("plannedOn", "Planned “{title}” for {when}", { title: t.title.slice(0, 40), when: fmtDate(d).toLowerCase() }) : VT("unplannedT", "Moved “{title}” back to Unplanned", { title: t.title.slice(0, 40) }), () => updateTask(t.id, prev));
@@ -217,7 +217,7 @@
   }
   function trayTasks() {
     const c = ctx(); const later = Engine.laterMap(S.projects, all());
-    return Engine.sortNext(areaFiltered(all()).filter(t => Engine.isAvailable(t, c, later) && !t.due && !t.planned && !t.myDay && !(t.start && dateOf(t.start) >= today())), c, S.settings.priorities).slice(0, 60);
+    return Engine.sortNext(areaFiltered(all()).filter(t => Engine.isAvailable(t, c, later) && !t.due && !t.planned && !VS(t, "myDay") && !(t.start && dateOf(t.start) >= today())), c, S.settings.priorities).slice(0, 60);
   }
   W.trayTasks = trayTasks;
   BODY["vx-planner"] = () => {

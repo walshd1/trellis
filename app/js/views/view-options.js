@@ -388,7 +388,7 @@
   /* Board: focused tasks show a small star (Mindwtr). */
   AFTER.push(m => {
     if (!m || m.kind !== "board") return;
-    $all("#viewBody [data-board-card]").forEach(c => { const t = S.tasks[c.dataset.boardCard]; if (t && t.focused && !c.querySelector(".mg-fstar")) c.insertAdjacentHTML("beforeend", `<span class="mg-fstar" title="${esc(MGX("inFocus", "In Today's Focus"))}" aria-label="${esc(MGX("inFocus", "In Today's Focus"))}">${ic("focus")}</span>`); });
+    $all("#viewBody [data-board-card]").forEach(c => { const t = S.tasks[c.dataset.boardCard]; if (t && VS(t, "focused") && !c.querySelector(".mg-fstar")) c.insertAdjacentHTML("beforeend", `<span class="mg-fstar" title="${esc(MGX("inFocus", "In Today's Focus"))}" aria-label="${esc(MGX("inFocus", "In Today's Focus"))}">${ic("focus")}</span>`); });
   });
   /* Someday: place someday projects in Someday sections. */
   if (BODY.someday) Layers.add("body:someday", (args, inner) => {

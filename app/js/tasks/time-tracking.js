@@ -306,15 +306,16 @@ const SP = (() => {
   }
 
   /* ----- My Day sections ----- */
-  function mydaySections(tasks, T, nowS) {
+  function mydaySections(tasks, T, nowS, vs = (t, k) => t[k]) { // vs: the app's VS (a shared task's My Day is the member's own)
     const open = t => !isDone(t) && !t.cancelled && t.status !== "reference";
     const dd = s => (s ? s.slice(0, 10) : null);
     const timedLater = t => [t.due, t.start, t.planned].some(x => x && x.length > 10 && dd(x) === T && x > nowS);
-    const mine = tasks.filter(t => t.myDay === T);
-    const fromPrev = tasks.filter(t => open(t) && t.myDay !== T && ((t.myDay && t.myDay < T) || (t.due && dd(t.due) < T)));
+    const md = t => (t._md ? t.myDay : vs(t, "myDay")); // _md: a planned task shown in My Day (BODY.myday's copy)
+    const mine = tasks.filter(t => md(t) === T);
+    const fromPrev = tasks.filter(t => open(t) && md(t) !== T && ((md(t) && md(t) < T) || (t.due && dd(t.due) < T)));
     const later = mine.filter(t => open(t) && timedLater(t));
     const main = mine.filter(t => open(t) && !later.includes(t));
-    const tomorrow = tasks.filter(t => open(t) && t.myDay !== T && (dd(t.due) === addDays(T, 1) || dd(t.planned) === addDays(T, 1) || t.myDay === addDays(T, 1)));
+    const tomorrow = tasks.filter(t => open(t) && md(t) !== T && (dd(t.due) === addDays(T, 1) || dd(t.planned) === addDays(T, 1) || md(t) === addDays(T, 1)));
     const done = mine.filter(t => isDone(t));
     return { fromPrev, main, later, tomorrow, done };
   }
@@ -390,7 +391,7 @@ function spStart(id, opts = {}) {
   if (cur) spStop({ silent: true, keepBreak: true });
   const now = Date.now();
   if (SPX.breakStart) { const wd = spWorkDay(); wd.b = (wd.b || 0) + 1; wd.bt = (wd.bt || 0) + Math.round((now - SPX.breakStart) / 1000); SPX.breakStart = null; SPX.noBreak = 0; }
-  if (spc().autoMyDay && t.myDay !== today()) updateTask(t.id, Object.assign({ myDay: today() }, t.status === "inbox" ? { status: "next" } : {}));
+  if (spc().autoMyDay && VS(t, "myDay") !== today()) updateTask(t.id, Object.assign({ myDay: today() }, t.status === "inbox" ? { status: "next" } : {}));
   S.settings.tracking = { taskId: t.id, since: now, last: now };
   const wd = spWorkDay(); if (!wd.s) wd.s = now; wd.e = now;
   SPX.lastActivity = now;
@@ -456,7 +457,7 @@ document.addEventListener("pointermove", () => { const n = Date.now(); if (n - s
 document.addEventListener("visibilitychange", () => { if (!document.hidden) spActivity(); });
 function spIdleHTML() {
   const i = SPX.idle; const away = Math.max(0, (Date.now() - i.start) / 1000); const ch = S.ui.spIdleChoice || "task";
-  const tasks = all().filter(t => isOpen(t)).sort((a, b) => (b.myDay === today()) - (a.myDay === today()) || byDefault(a, b)).slice(0, 40);
+  const tasks = all().filter(t => isOpen(t)).sort((a, b) => (VS(b, "myDay") === today()) - (VS(a, "myDay") === today()) || byDefault(a, b)).slice(0, 40);
   const tid = S.ui.spIdleTask || i.taskId;
   return `<h2>${esc(I7s("You were away for"))} <span id="spAway">${H(away)}</span></h2><p class="sub">No activity since ${esc(new Date(i.start).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }))}. How should that time count?</p>
     <div class="choice-grid">${[["task", I7s("Working on a task"), I7s("Keep the time on a task")], ["break", I7s("Taking a break"), I7s("Add it to today's breaks")], ["both", I7s("A bit of both"), I7s("Split it")], ["skip", I7s("Don't track"), I7s("Drop the time")]].map(([k, l, d]) => `<button class="choice ${ch === k ? "on" : ""}" data-act="sp-idle-choice" data-v="${k}" aria-pressed="${ch === k}"><b>${l}</b><span>${d}</span></button>`).join("")}</div>
@@ -547,7 +548,7 @@ function spLive() {
   const d = spDay();
   set("worked", H(all().reduce((a, t) => a + (spTsd(t)[d] || 0), 0)));
   set("nobreak", H(SPX.noBreak));
-  set("remaining", H(SP.estimateRemaining(all().filter(t => t.myDay === today()))));
+  set("remaining", H(SP.estimateRemaining(all().filter(t => VS(t, "myDay") === today()))));
   if (tr && S.tasks[tr.taskId]) set("cur", CLK(spDaySec(S.tasks[tr.taskId])));
   $$("[data-sp-cd]").forEach(el => { el.textContent = mmss((+el.dataset.spCd - Date.now()) / 1000); });
   $$("[data-sp-counter]").forEach(el => { const c = (S.settings.counters || []).find(x => x.id === el.dataset.spCounter); if (c) el.textContent = spCounterVal(c); });
@@ -618,7 +619,7 @@ ACT["sp-dur-add"] = (el, e, c) => { const t = c.task; const d = $("#spAddDay").v
 function spStripHTML(kind) {
   const tr = S.settings.tracking; const t = tr && S.tasks[tr.taskId]; const d = spDay();
   const worked = all().reduce((a, x) => a + (spTsd(x)[d] || 0), 0);
-  const rem = SP.estimateRemaining(all().filter(x => x.myDay === today()));
+  const rem = SP.estimateRemaining(all().filter(x => VS(x, "myDay") === today()));
   const cur = t ? `<button class="sp-cur on" data-act="sp-play" data-id="${t.id}" title="${esc(I7s("Pause (Y)"))}">${ic("pause")}<span class="sp-cur-t">${esc(t.title)}</span><b class="mono" data-sp-live="cur">${CLK(spDaySec(t))}</b></button>`
     : `<span class="sp-cur muted">${ic("clock")}Not tracking. Press Y on a task or use its play button.</span>`;
   const counters = kind === "focus" ? (S.settings.counters || []).filter(c => !c.hidden).map(c => `<button class="chip btnchip sp-cchip ${c.isOn ? "on" : ""}" data-act="${c.type === "click" ? "sp-c-inc" : "sp-c-toggle"}" data-v="${c.id}" title="${esc(c.title)}"><span class="sp-cdot" style="background:${esc(c.color || "var(--accent)")}"></span>${esc(c.icon || c.title.slice(0, 2))} <b data-sp-counter="${c.id}">${esc(spCounterVal(c))}</b></button>`).join("") : "";
@@ -638,7 +639,7 @@ COMPLETE_HOOKS.push((t, next) => {
   const tr = S.settings.tracking; if (!tr || tr.taskId !== t.id) return;
   if (S.settings.keepTrackingOnDone) return; // Super Productivity option (js/tasks/repeat-modes.js, SP-TT05): the timer keeps running
   if (S.settings.autoStartNext) {
-    const nxt = all().filter(x => isOpen(x) && x.myDay === today() && x.id !== t.id && x.status !== "reference").sort(byDefault)[0];
+    const nxt = all().filter(x => isOpen(x) && VS(x, "myDay") === today() && x.id !== t.id && x.status !== "reference").sort(byDefault)[0];
     if (nxt) { spStart(nxt.id, { silent: true }); toast(I7("t.Nowtracking", "Now tracking “{title}”", { title: nxt.title.slice(0, 40) })); return; }
   }
   spStop({ silent: true });
@@ -660,8 +661,8 @@ SWEEP_HOOKS.push(spSweep);
 BODY.myday = () => {
   const T = today(); const planned = t => typeof Engine.plannedBy === "function" && Engine.plannedBy(t, T);
   // Tasks planned for today (or earlier, still open) join My Day; paused (held) tasks stay out.
-  const base = (typeof heldOut === "function" ? heldOut(areaFiltered(all())) : areaFiltered(all())).map(t => t.myDay !== T && isOpen(t) && planned(t) ? Object.assign({}, t, { myDay: T }) : t);
-  const sec = SP.mydaySections(base, T, nowStr());
+  const base = (typeof heldOut === "function" ? heldOut(areaFiltered(all())) : areaFiltered(all())).map(t => VS(t, "myDay") !== T && isOpen(t) && planned(t) ? Object.assign({}, t, { myDay: T, _md: 1 }) : t);
+  const sec = SP.mydaySections(base, T, nowStr(), VS);
   const ss = list => list.sort(byDefault);
   let h = "";
   if (sec.fromPrev.length) h += groupHTML("From previous days", ss(sec.fromPrev), { key: "md-prev", cls: "overdue", right: `<button class="btn sm" data-act="sp-md-addall" style="margin-left:auto">${ic("plus")}${esc(I7s("Add all to My Day"))}</button>`, rowOpts: t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }) });
@@ -669,13 +670,13 @@ BODY.myday = () => {
   if (sec.later.length) h += groupHTML("Later today", sec.later.sort((a, b) => ([a.start, a.due, a.planned].filter(x => hasTime(x)).sort()[0] || "").localeCompare([b.start, b.due, b.planned].filter(x => hasTime(x)).sort()[0] || "")), { key: "md-later" });
   if (sec.tomorrow.length) h += `<button class="more-toggle" data-act="sp-md-tomorrow">${ic("plus")}${esc(I7("addTomorrow", "{count, plural, one {Add # task planned for tomorrow} other {Add # tasks planned for tomorrow}}", { count: sec.tomorrow.length }))}</button>`;
   if (sec.done.length) h += groupHTML("Completed", sec.done.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)), { key: "md-done", collapsed: true });
-  const sugg = areaFiltered(all()).filter(t => isOpen(t) && t.myDay !== T && (t.status === "next" || t.status === "inbox") && !sec.fromPrev.includes(t) && !sec.tomorrow.includes(t) && !planned(t) && base.some(x => x.id === t.id) && (t.starred || t.priority >= 4 || (t.due && dateOf(t.due) === T))).sort(byDefault).slice(0, 6);
+  const sugg = areaFiltered(all()).filter(t => isOpen(t) && VS(t, "myDay") !== T && (t.status === "next" || t.status === "inbox") && !sec.fromPrev.includes(t) && !sec.tomorrow.includes(t) && !planned(t) && base.some(x => x.id === t.id) && (t.starred || t.priority >= 4 || (t.due && dateOf(t.due) === T))).sort(byDefault).slice(0, 6);
   if (sugg.length) h += `<div class="group"><div class="group-h">Suggestions<span class="n">${sugg.length}</span></div>${listHTML(sugg, t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }))}</div>`;
   return h + onboarding();
 };
 const spAddToDay = list => list.forEach(t => updateTask(t.id, Object.assign({ myDay: today() }, t.status === "inbox" ? { status: "next" } : {})));
-ACT["sp-md-addall"] = e => { const s = SP.mydaySections(areaFiltered(all()), today(), nowStr()); spAddToDay(s.fromPrev); toast(I7("t.AddedtoMyDay", "Added {n} to My Day", { n: s.fromPrev.length })); };
-ACT["sp-md-tomorrow"] = () => { const s = SP.mydaySections(areaFiltered(all()), today(), nowStr()); spAddToDay(s.tomorrow); toast(I7("t.AddedtoMyDay", "Added {n} to My Day", { n: s.tomorrow.length })); };
+ACT["sp-md-addall"] = e => { const s = SP.mydaySections(areaFiltered(all()), today(), nowStr(), VS); spAddToDay(s.fromPrev); toast(I7("t.AddedtoMyDay", "Added {n} to My Day", { n: s.fromPrev.length })); };
+ACT["sp-md-tomorrow"] = () => { const s = SP.mydaySections(areaFiltered(all()), today(), nowStr(), VS); spAddToDay(s.tomorrow); toast(I7("t.AddedtoMyDay", "Added {n} to My Day", { n: s.tomorrow.length })); };
 /* ---------- routes ---------- */
 NAV_EXTRA.push({ group: "gtd", route: "finish-day", label: "Finish day", icon: "done" });
 NAV_EXTRA.push({ group: "more", route: "worklog", label: "Worklog", icon: "clock" });
@@ -706,7 +707,7 @@ BODY["finish-day"] = () => {
   const ts = Object.values(S.tasks).filter(t => !t.deletedAt);
   const worked = ts.filter(t => (spTsd(t)[d] || 0) > 0);
   const doneToday = ts.filter(t => spDoneOn(t, d));
-  const plannedOpen = ts.filter(t => isOpen(t) && (t.myDay === T || (t.due && dateOf(t.due) <= T)) && t.status !== "reference" && t.status !== "someday");
+  const plannedOpen = ts.filter(t => isOpen(t) && (VS(t, "myDay") === T || (t.due && dateOf(t.due) <= T)) && t.status !== "reference" && t.status !== "someday");
   const total = new Set(doneToday.concat(plannedOpen).map(t => t.id)).size;
   const sec = worked.reduce((a, t) => a + spTsd(t)[d], 0);
   const est = worked.reduce((a, t) => a + (t.estimate || 0) * 60, 0);
@@ -739,10 +740,10 @@ BODY["finish-day"] = () => {
     if (spIsFriday()) h += spWeekPlanHTML(d);
     else {
       const T1 = addDays(T, 1);
-      const unfinished = ts.filter(t => isOpen(t) && t.status !== "reference" && (t.myDay === T || (t.due && dateOf(t.due) === T)));
+      const unfinished = ts.filter(t => isOpen(t) && t.status !== "reference" && (VS(t, "myDay") === T || (t.due && dateOf(t.due) === T)));
       h += `<form class="inline-add" data-form="sp-fd-add"><input class="ctl" name="t" placeholder="Add a task for tomorrow" aria-label="Add a task for tomorrow"></form>`;
       if (unfinished.length) h += `<button class="btn" data-act="sp-fd-move" style="margin:10px 0">${ic("next")}Move ${unfinished.length} unfinished task${unfinished.length > 1 ? "s" : ""} from today to tomorrow</button>`;
-      const tom = ts.filter(t => isOpen(t) && ((t.due && dateOf(t.due) === T1) || t.myDay === T1));
+      const tom = ts.filter(t => isOpen(t) && ((t.due && dateOf(t.due) === T1) || VS(t, "myDay") === T1));
       h += groupHTML("Tomorrow", tom.sort(byDefault), { always: true, emptyText: "Nothing planned for tomorrow yet." });
     }
   }
@@ -752,7 +753,7 @@ BODY["finish-day"] = () => {
 function spWeekPlanHTML(d) {
   const ts = all(); const wk = spWeekDays(d, 5); const next = spWeekDays(addDays(wk[0], 7), 5);
   let h = `<div class="section-t">This week</div>` + spTable(wk.map(x => `<tr><td>${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "long" }))}</td><td class="mono">${H(Object.values(S.tasks).reduce((a, t) => a + (spTsd(t)[x] || 0), 0))}</td><td class="mono">${Object.values(S.tasks).filter(t => spDoneOn(t, x)).length}</td></tr>`), ["Day", I7s("Worked"), "Done"]);
-  const open = ts.filter(t => isOpen(t) && t.status !== "reference" && t.status !== "someday" && ((t.myDay && t.myDay >= wk[0] && t.myDay <= addDays(wk[0], 6)) || (t.due && dateOf(t.due) <= addDays(wk[0], 6))));
+  const open = ts.filter(t => isOpen(t) && t.status !== "reference" && t.status !== "someday" && ((VS(t, "myDay") && VS(t, "myDay") >= wk[0] && VS(t, "myDay") <= addDays(wk[0], 6)) || (t.due && dateOf(t.due) <= addDays(wk[0], 6))));
   h += `<div class="section-t">Plan next week</div><p class="muted" style="font-size:12px">${esc(I7s("Unfinished tasks from this week. Pick a day to move each one."))}</p>`;
   h += open.length ? `<div class="list">${open.sort(byDefault).map(t => rowHTML(t, { actions: `<span class="seg sm sp-days">${next.map(x => `<button class="${t.due && dateOf(t.due) === x ? "on" : ""}" data-act="sp-fd-day" data-id="${t.id}" data-v="${x}">${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "short" }))}</button>`).join("")}</span>` })).join("")}</div>` : `<p class="muted">${esc(I7s("No unfinished tasks this week."))}</p>`;
   h += `<div class="sp-mini" style="margin-top:8px">${next.map(x => `<span class="chip">${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "short" }))}: ${ts.filter(t => isOpen(t) && t.due && dateOf(t.due) === x).length}</span>`).join("")}</div>`;
@@ -780,8 +781,8 @@ ACT["sp-fd-remind"] = () => {
 ACT["form:sp-fd-add"] = f => { const v = f.t.value.trim(); if (!v) return; quickAdd(v, { due: addDays(today(), 1), status: "next" }); f.reset(); };
 ACT["sp-fd-move"] = () => {
   const T = today(), T1 = addDays(T, 1);
-  const list = all().filter(t => isOpen(t) && t.status !== "reference" && (t.myDay === T || (t.due && dateOf(t.due) === T)));
-  list.forEach(t => { const p = {}; if (t.myDay === T) p.myDay = T1; if (t.due && dateOf(t.due) <= T) p.due = T1 + t.due.slice(10); if (!t.due) p.due = T1; updateTask(t.id, p); });
+  const list = all().filter(t => isOpen(t) && t.status !== "reference" && (VS(t, "myDay") === T || (t.due && dateOf(t.due) === T)));
+  list.forEach(t => { const p = {}; if (VS(t, "myDay") === T) p.myDay = T1; if (t.due && dateOf(t.due) <= T) p.due = T1 + t.due.slice(10); if (!t.due) p.due = T1; updateTask(t.id, p); });
   toast(I7("t.Movedtasktotomorrow", "{count, plural, one {Moved # task to tomorrow} other {Moved # tasks to tomorrow}}", { count: list.length }));
 };
 ACT["sp-fd-day"] = (el, e, c) => { e.stopPropagation(); const t = c.task; updateTask(t.id, { due: c.v + (t.due ? t.due.slice(10) : ""), myDay: null }); };

@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, one {# escolha alterada} other {# escolhas alteradas}}",
   "cho.shared": "Fica em cada tarefa ou projeto e é compartilhado num espaço; este é o padrão para os novos.",
   "cho.device": "Só este dispositivo",
+  "cho.own": "Só seus, também nas tarefas compartilhadas: os outros membros de um espaço não veem seu Meu dia, Foco, fixados ou sua ordem.",
   "cho.ws": "As configurações próprias de um espaço de trabalho podem mudar isso.",
   "cho.reset": "Restaurar o padrão",
   "cho.pre": "Começar de uma ferramenta",

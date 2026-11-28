@@ -717,6 +717,10 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   device name and Dropbox location behind; the Inbox project can't be shared (a clear message instead of a second Inbox in
   the space); a moved project's personal publications are unpublished, and the notice says whether the project moved or a
   copy was shared. `app/js/spaces/collab.js`, COLL-07.
+- **Personal view state on shared tasks (C68).** A member's My Day, Today's Focus, pins and hand-made list ranks of a space's
+  tasks live in their own settings (`memberView`, personal sync and backups only), never on the space's records: other
+  members, the space server, a shared project's copy, publications and the live channel see none of it, and a change of
+  it writes nothing to the space. `app/js/spaces/spaces.js` (`vsDivert`), `app/js/core/core.js` (`VS`), PVO-01…04.
 - **End-to-end chat boxes and notices.** Sealed boxes are now bound to their recipient in the AAD (a notice: the member it is
   for, one box per recipient; chat: the whole space), so the server can't redirect a notice to another member, and opening a
   box checks per-sender counter freshness (a counter seen before, or more than 10 minutes behind that device's newest, is a

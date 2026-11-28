@@ -217,10 +217,11 @@ const Engine = (() => {
     const usePriority = !!s.priorities;
     const used = new Set();
     const live = tasks.filter(isLive);
-    const focus = live.filter(t => t.focused && isOpen(t) && t.status !== "reference" && startDayArrived(t, c) && !later.blocked.has(t.id) && !isHeld(t, c, later))
-      .sort((a, b) => (a.focusOrder ?? 1e9) - (b.focusOrder ?? 1e9) || (a.createdAt || 0) - (b.createdAt || 0));
+    const fv = (t, k) => (c.vs ? c.vs(t, k) : t[k]); // c.vs: the app's per-member view of a shared space's task (C68)
+    const focus = live.filter(t => fv(t, "focused") && isOpen(t) && t.status !== "reference" && startDayArrived(t, c) && !later.blocked.has(t.id) && !isHeld(t, c, later))
+      .sort((a, b) => (fv(a, "focusOrder") ?? 1e9) - (fv(b, "focusOrder") ?? 1e9) || (a.createdAt || 0) - (b.createdAt || 0));
     focus.forEach(t => used.add(t.id));
-    const queued = live.filter(t => t.focused && isOpen(t) && (!startDayArrived(t, c) || later.blocked.has(t.id)) && !isHeld(t, c, later)); // starred but not yet startable or still blocked;
+    const queued = live.filter(t => fv(t, "focused") && isOpen(t) && (!startDayArrived(t, c) || later.blocked.has(t.id)) && !isHeld(t, c, later)); // starred but not yet startable or still blocked;
     queued.forEach(t => used.add(t.id));
     const includeStarting = s.includeStartingToday !== false;
     const avail = live.filter(t => !used.has(t.id) && isAvailable(t, c, later));

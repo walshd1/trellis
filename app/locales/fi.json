@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, one {# valinta muutettu} other {# valintaa muutettu}}",
   "cho.shared": "Tallennetaan kuhunkin tehtävään tai projektiin ja jaetaan tilassa; tämä on uusien oletus.",
   "cho.device": "Vain tämä laite",
+  "cho.own": "Vain sinun, myös jaetuissa tehtävissä: tilan muut jäsenet eivät näe Oma päiväsi, keskittymisesi, kiinnityksiesi tai järjestyksesi tietoja.",
   "cho.ws": "Työtilan omat asetukset voivat muuttaa tätä.",
   "cho.reset": "Palauta oletus",
   "cho.pre": "Aloita työkalusta",

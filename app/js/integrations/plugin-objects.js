@@ -57,7 +57,7 @@
       let repeat = null, rrule = null;
       if (t.recurrence && typeof Recur !== "undefined") { try { repeat = Recur.describe(t.recurrence); } catch (e) { repeat = null; } try { rrule = Recur.toRRule(t.recurrence); } catch (e) { rrule = null; } }
       return Object.assign(o, {
-        flagged: !!t.starred, starred: !!t.starred, focused: !!t.focused,
+        flagged: !!t.starred, starred: !!t.starred, focused: !!VS(t, "focused"),
         recurrence: t.recurrence ? ruleOut(t.recurrence) : null, repeat, rrule,
         reminders: (t.reminders || []).slice(0, 50).map(r => (r.type === "rel" ? { id: r.id, type: "rel", anchor: r.anchor, offsetMin: r.offsetMin } : { id: r.id, type: "abs", at: r.at })),
         reviewAt: t.reviewAt || null,

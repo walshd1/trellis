@@ -762,7 +762,7 @@
   }
   function dvFocus() {
     const lim = Engine.focusLimit(S.settings); const f = focusCandidates();
-    const star = t => `<div class="fl-acts">${b("dv-focus", t.focused ? I7s("Remove from focus") : "Focus", { id: t.id, cls: t.focused ? "primary" : "", icon: "focus" })}</div>`;
+    const star = t => `<div class="fl-acts">${b("dv-focus", VS(t, "focused") ? I7s("Remove from focus") : "Focus", { id: t.id, cls: VS(t, "focused") ? "primary" : "", icon: "focus" })}</div>`;
     let h = `<p class="muted">${esc(I7("pickUpTo", "Pick up to {n} tasks for Today's Focus.", { n: lim }))} <b>${esc(I7("nOfM", "{n} of {total}", { n: f.focus.length, total: lim }))}</b> ${esc(I7("chosen", "chosen."))}</p>`;
     if (f.focus.length) h += groupHTML("Today's Focus", f.focus, { rowOpts: t => ({ actions: star(t) }) });
     h += f.cand.length ? `<div class="group"><div class="group-h">${esc(I7s("Candidates"))}<span class="n">${f.cand.length}</span></div>${listHTML(f.cand, t => ({ actions: star(t) }))}</div>` : `<p class="muted">${esc(I7s("No available next actions right now."))}</p>`;
@@ -771,8 +771,8 @@
   DO["dv-focus"] = (el) => {
     const t = S.tasks[el.dataset.id]; if (!t) return;
     const lim = Engine.focusLimit(S.settings);
-    if (!t.focused && Engine.focusSections(liveTasks(), S.projects, c0()).focus.length >= lim) { toast(I7("focusFull", "Today's Focus is full ({n}). Remove one first.", { n: lim })); return; }
-    updateTask(t.id, { focused: !t.focused });
+    if (!VS(t, "focused") && Engine.focusSections(liveTasks(), S.projects, c0()).focus.length >= lim) { toast(I7("focusFull", "Today's Focus is full ({n}). Remove one first.", { n: lim })); return; }
+    updateTask(t.id, { focused: !VS(t, "focused") });
   };
   function dvComplete() {
     const f = Engine.focusSections(liveTasks(), S.projects, c0());

@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, one {Zmieniono # wybór} few {Zmieniono # wybory} many {Zmieniono # wyborów} other {Zmieniono # wyboru}}",
   "cho.shared": "Zapisane przy każdym zadaniu lub projekcie i współdzielone w przestrzeni; to domyślne ustawienie dla nowych.",
   "cho.device": "Tylko to urządzenie",
+  "cho.own": "Tylko Twoje, także przy zadaniach udostępnionych: inni członkowie przestrzeni nie widzą Twojego Mojego dnia, Skupienia, przypięć ani kolejności.",
   "cho.ws": "Własne ustawienia obszaru roboczego mogą to zmienić.",
   "cho.reset": "Przywróć domyślne",
   "cho.pre": "Zacznij od narzędzia",

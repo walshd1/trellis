@@ -10,7 +10,7 @@
   const curTask = () => (typeof kbTask === "function" ? kbTask() : null) || (S.openId ? S.tasks[S.openId] : null);
   const withTask = fn => () => { const t = curTask(); if (!t) return false; fn(t); };
   const focusQA = () => { const q = $1("#qa"); if (q) q.focus(); else if (typeof openCapture === "function") openCapture(); };
-  const myDayToggle = t => { const on = t.myDay === today(); updateTask(t.id, on ? { myDay: null } : Object.assign({ myDay: today() }, t.status === "inbox" ? { status: "next" } : {})); toast(on ? UT("mydayOff", "Removed from My Day") : UT("mydayOn", "Added to My Day")); };
+  const myDayToggle = t => { const on = VS(t, "myDay") === today(); updateTask(t.id, on ? { myDay: null } : Object.assign({ myDay: today() }, t.status === "inbox" ? { status: "next" } : {})); toast(on ? UT("mydayOff", "Removed from My Day") : UT("mydayOn", "Added to My Day")); };
   const undo = () => { if (S.lastUndo) { S.lastUndo(); S.lastUndo = null; } };
   const sync = () => { if (typeof manualSync === "function") manualSync(); };
   const searchF = () => { const s = $1("#search"); if (s) s.focus(); };

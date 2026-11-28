@@ -35,7 +35,7 @@
     return out;
   }
   const rankKey = () => "r:" + viewKey();
-  const rankOf = (t, k) => (t && t.pos && typeof t.pos[k] === "number" ? t.pos[k] : null);
+  const rankOf = (t, k) => { const p = t && VS(t, "pos"); return p && typeof p[k] === "number" ? p[k] : null; };
   /** Subtask order of a parent: the order of its "subtask" relations. */
   const kidOrder = p => (p.relations || []).filter(r => r.kind === "subtask").map(r => r.taskId);
   /** Reorder rows inside every plain list of the body: list ranks for top-level rows, parent order for subtasks. */
@@ -88,8 +88,8 @@
       const sort = view && view.sort && !Array.isArray(view.sort) && view.sort.by ? view.sort.by : "manual";
       if (!view || view.kind !== "list" || sort !== "manual") { toast(T("moveSorted", { sort })); return false; }
       ProjectUI.listReorder(p.id, view.id, t.id, t.sectionId || null, j);
-    } else if (vk === "focus" && t.focused && list.closest(".group") && sib.every(b => S.tasks[b.id] && S.tasks[b.id].focused)) {
-      ids.forEach((id, n) => { const x = S.tasks[id]; if (x.focusOrder !== n) { x.focusOrder = n; saveTask(x); } });
+    } else if (vk === "focus" && VS(t, "focused") && list.closest(".group") && sib.every(b => S.tasks[b.id] && VS(S.tasks[b.id], "focused"))) {
+      ids.forEach((id, n) => { const x = S.tasks[id]; if (VS(x, "focusOrder") !== n) { x.focusOrder = n; saveTask(x); } });
     } else {
       const s = typeof viewSort === "function" ? viewSort(vk) : "default";
       if (s && s !== "default") { toast(T("moveSorted", { sort: s })); return false; }
@@ -248,7 +248,7 @@
   function placeTop(t) {
     const vk = viewKey(); if (!vk) return;
     if (vk.startsWith("project-") && typeof ProjectUI !== "undefined") { const p = S.projects[vk.slice(8)]; const v = p && ((p.views || []).find(x => x.id === p.viewId) || p.views[0]); if (v && v.kind === "list") ProjectUI.listReorder(p.id, v.id, t.id, t.sectionId || null, 0); return; }
-    if (vk === "focus" && t.focused) { const min = Math.min(0, ...all().filter(x => x.focused && x.focusOrder != null).map(x => x.focusOrder)); t.focusOrder = min - 1; saveTask(t); return; }
+    if (vk === "focus" && VS(t, "focused")) { const min = Math.min(0, ...all().filter(x => VS(x, "focused") && VS(x, "focusOrder") != null).map(x => VS(x, "focusOrder"))); t.focusOrder = min - 1; saveTask(t); return; }
     const k = rankKey(); const min = Math.min(0, ...all().map(x => rankOf(x, k)).filter(v => v != null));
     t.pos = Object.assign({}, t.pos, { [k]: min - 1 });
     // tasks already in the list without a rank keep their place below it

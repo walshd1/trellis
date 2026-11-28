@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, one {# choix modifié} other {# choix modifiés}}",
   "cho.shared": "Conservé sur chaque tâche ou projet et partagé dans un espace ; c'est la valeur par défaut des nouveaux.",
   "cho.device": "Cet appareil seulement",
+  "cho.own": "Rien qu'à vous, même sur les tâches partagées : les autres membres d'un espace ne voient ni votre Ma journée, ni votre Focus, ni vos épingles, ni votre ordre.",
   "cho.ws": "Les réglages propres à un espace de travail peuvent le changer.",
   "cho.reset": "Rétablir la valeur par défaut",
   "cho.pre": "Partir d'un outil",

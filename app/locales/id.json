@@ -8329,6 +8329,7 @@
   "cho.applied": "{count, plural, other {# pilihan diubah}}",
   "cho.shared": "Disimpan di tiap tugas atau proyek dan dibagikan di ruang; ini bawaan untuk yang baru.",
   "cho.device": "Hanya perangkat ini",
+  "cho.own": "Hanya milik Anda, juga pada tugas bersama: anggota lain di ruang tidak melihat Hari Saya, Fokus, sematan, atau urutan Anda.",
   "cho.ws": "Pengaturan khusus ruang kerja dapat mengubahnya.",
   "cho.reset": "Kembalikan ke bawaan",
   "cho.pre": "Mulai dari alat",

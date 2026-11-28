@@ -288,11 +288,12 @@ const T = async (id, fn, o = {}) => {
         Store.put("tasks", Object.assign({}, S.tasks[u.id], { id: "shr4", title: "shared old done", workspaceId: ws, status: "done", completedAt: Date.now() - 8 * 864e5 }));
         Store.put("tasks", Object.assign({}, S.tasks[u.id], { status: "done", completedAt: old })); });
       Object.assign(S.settings, { autoArchiveDays: 1, autoMyDay: true, myDayCarryOver: true }); sweep(); let out;
-      inAllWorkspaces(() => { out = { mine: S.tasks[u.id].status, shared: S.tasks.shr1.status, mineDue: S.tasks[d.id].myDay === today(), sharedDue: S.tasks.shr2.myDay || null, sharedCarry: S.tasks.shr3.myDay === y, sharedDefault: S.tasks.shr4.status }; });
+      inAllWorkspaces(() => { out = { mine: S.tasks[u.id].status, shared: S.tasks.shr1.status, mineDue: S.tasks[d.id].myDay === today(), sharedDue: S.tasks.shr2.myDay || null, sharedCarry: !S.tasks.shr3.myDay, mineVs: [VS(S.tasks.shr2, "myDay"), VS(S.tasks.shr3, "myDay")], sharedDefault: S.tasks.shr4.status, today: today() }; });
       return out; });
     ok(r.mine === "archived" && r.shared === "done", "my 1-day auto-archive acts on my own tasks, not on a shared space's");
     ok(r.sharedDefault === "archived", "a shared space's tasks follow the app defaults instead (archived after 7 days)");
-    ok(r.mineDue && !r.sharedDue && r.sharedCarry, "auto-add to My Day and carry-over leave shared tasks alone");
+    // C68: on shared tasks they act on this member's own My Day (settings.memberView), never on the record
+    ok(r.mineDue && !r.sharedDue && r.sharedCarry && r.mineVs.every(v => v === r.today), "auto-add to My Day and carry-over write a shared task's My Day to this member's own view only: " + JSON.stringify(r));
   });
 
   /* ---------- fixes ---------- */

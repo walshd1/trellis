@@ -146,8 +146,8 @@
   if (typeof STATUS_DROP !== "undefined") { STATUS_DROP.myday = "myday"; STATUS_DROP.important = "important"; }
   DROP_TARGETS.push({ routes: ["myday", "important"], drop: (ts, route) => {
     const T = today(); const key = route === "myday" ? "myDay" : "starred", val = route === "myday" ? T : true;
-    const moving = ts.filter(t => !isDoneStatus(t) && t[key] !== val); if (!moving.length) return false;
-    const before = moving.map(t => [t.id, t[key] === undefined ? null : t[key]]);
+    const moving = ts.filter(t => !isDoneStatus(t) && VS(t, key) !== val); if (!moving.length) return false;
+    const before = moving.map(t => [t.id, VS(t, key) === undefined ? null : VS(t, key)]);
     moving.forEach(t => updateTask(t.id, { [key]: val }));
     toast(route === "myday" ? TT("droppedMyDay", "Added {count} to My Day", { count: moving.length }) : TT("droppedImportant", "Marked {count} as important", { count: moving.length }), () => before.forEach(([id, v]) => updateTask(id, { [key]: v })));
     scheduleRender(); return true;
@@ -419,13 +419,13 @@
   function autoMyDay() {
     if (!S.settings.autoMyDay || !S.ready) return 0;
     const T = today(); const st = S.settings.autoMyDayLog && S.settings.autoMyDayLog.day === T ? S.settings.autoMyDayLog : { day: T, ids: [] }; let n = 0;
-    all().forEach(t => { if (!isOpen(t) || spaceRec(t) || st.ids.includes(t.id) || t.myDay === T || ["someday", "reference"].includes(t.status)) return; const due = t.due && dateOf(t.due) <= T; if (!due) return; st.ids.push(t.id); updateTask(t.id, { myDay: T }); n++; });
+    all().forEach(t => { if (!isOpen(t) || st.ids.includes(t.id) || VS(t, "myDay") === T || ["someday", "reference"].includes(t.status)) return; const due = t.due && dateOf(t.due) <= T; if (!due) return; st.ids.push(t.id); updateTask(t.id, { myDay: T }); n++; });
     S.settings.autoMyDayLog = st; if (n) saveSettings(); return n;
   }
   W.autoMyDay = autoMyDay;
   SWEEP_HOOKS.push(autoMyDay);
   /* C14: open tasks from an earlier My Day move to today */
-  SWEEP_HOOKS.push(() => { if (!S.settings.myDayCarryOver) return; const T = today(); all().forEach(t => { if (t.myDay && t.myDay < T && isOpen(t) && !spaceRec(t)) updateTask(t.id, { myDay: T }); }); });
+  SWEEP_HOOKS.push(() => { if (!S.settings.myDayCarryOver) return; const T = today(); all().forEach(t => { if (VS(t, "myDay") && VS(t, "myDay") < T && isOpen(t)) updateTask(t.id, { myDay: T }); }); });
 
   /* Completing a task completes its open sub-tasks (Todoist; opt-in setting). */
   let inBulk = false;

@@ -226,7 +226,7 @@ const calSpentMin = t => typeof SP !== "undefined" ? SP.sumTsd(SP.tsdOf(t)) / 60
 function calFlowSlices(days, by) {
   if (!S.ui.calFlow || typeof SP === "undefined") return {};
   const T = today(); if (days[days.length - 1] < T) return {};
-  const items = areaFiltered(all()).filter(t => isOpen(t) && t.status !== "reference" && t.status !== "someday" && !hasTime(t.start) && (t.myDay === T || (t.due && dateOf(t.due) <= T)))
+  const items = areaFiltered(all()).filter(t => isOpen(t) && t.status !== "reference" && t.status !== "someday" && !hasTime(t.start) && (VS(t, "myDay") === T || (t.due && dateOf(t.due) <= T)))
     .sort(byDefault).map(t => ({ id: t.id, minutes: Math.max(0, (t.estimate || 0) - calSpentMin(t)) || 10 }));
   const fixed = {};
   const lo = T, hi = addDays(T, 30);
