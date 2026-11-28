@@ -42,6 +42,7 @@
   let uid = 0;
   const newEid = () => TrellisIds.newId(); // 16 characters of [0-9a-z]: a valid element id
 
+  /** Build the board's host for page p: the SVG world and layers, the HTML layer for notes, the top bar, tools, zoom bar, minimap and inspector, and the working state (st). */
   function create(p) {
     const host = document.createElement("div"); const u = "edg" + ++uid;
     host.className = "edg"; host.tabIndex = 0; host.setAttribute("role", "application"); host.setAttribute("aria-roledescription", IT("roleDesc", "whiteboard"));
@@ -97,13 +98,16 @@
     else if (fresh && !(lsGet("edg-view-v1", {}) || {})[pid] && st.els.size) fitAll();
     if (st.wantFocus || fresh) st.host.focus({ preventScroll: true });
   }
+  /** Apply the page's own board theme (light / dark / auto) to the host. */
   function themeClass() { const p = page(); const t = p && p.edgelessTheme; st.host.classList.toggle("edg-dark", t === "dark"); st.host.classList.toggle("edg-light", t === "light"); }
+  /** Fit the board to the space left under its top and above the phone tab bar. */
   function sizeHost() {
     if (!st || !st.host.isConnected) return;
     const top = st.host.getBoundingClientRect().top; const tab = $q("#tabbar"); const tb = tab && getComputedStyle(tab).display !== "none" ? tab.getBoundingClientRect().height : 0;
     const h = Math.max(320, Math.floor((window.innerHeight || 800) - Math.max(0, top) - tb));
     st.host.style.height = h + "px";
   }
+  /** Remember the board's pan and zoom for its page on this device (localStorage edg-view-v1). */
   const saveView = () => { if (!st) return; const all = lsGet("edg-view-v1", {}) || {}; all[st.pid] = { tx: Math.round(st.view.tx), ty: Math.round(st.view.ty), s: st.view.s }; const ks = Object.keys(all); if (ks.length > 60) delete all[ks[0]]; lsSet("edg-view-v1", all); };
   const saveViewSoon = (() => { let t = null; return () => { clearTimeout(t); t = setTimeout(saveView, 400); }; })();
 
@@ -111,6 +115,7 @@
      2. VIEW
      ====================================================================== */
   const vw = () => st.host.clientWidth || 800, vh = () => st.host.clientHeight || 600;
+  /** Apply the current pan and zoom to the SVG world, the HTML layer and the grid pattern. */
   function applyView() {
     const v = st.view;
     st.world.setAttribute("transform", `translate(${f2(v.tx)} ${f2(v.ty)}) scale(${v.s})`);
@@ -126,6 +131,7 @@
   /* While the scale changes (wheel or pinch zoom), text and shapes render for speed; full quality 160 ms after the last step. */
   let zoomT = null;
   const zooming = () => { st.host.classList.add("edg-zooming"); clearTimeout(zoomT); zoomT = setTimeout(() => { if (st) st.host.classList.remove("edg-zooming"); }, 160); };
+  /** Zoom by factor f around a screen point (the centre by default), within 10 %–6,400 %. */
   function zoomBy(f, sx, sy) { const s = Math.max(MIN_S, Math.min(MAX_S, st.view.s * f)); zooming(); setView(G.zoomAt(st.view, s, sx == null ? vw() / 2 : sx, sy == null ? vh() / 2 : sy)); }
   function contentBox(ids) { const bs = (ids || [...st.els.keys()]).map(id => bboxOf(id)).filter(Boolean); return G.union(bs); }
   function fitBox(b, max = 2) { if (!b) return; setView(G.fit(b, vw(), vh(), Math.min(80, vw() / 8), MIN_S, max)); }
@@ -146,6 +152,7 @@
     return geo;
   }
   const geoOf = id => st.geo.get(id) || null;
+  /** An element's bounding box (its type's own, else from its geometry), or null. */
   function bboxOf(id) { const e = st.els.get(id), g = geoOf(id); if (!e || !g) return null; const t = R.types[e.type]; return t && t.bbox ? t.bbox(e, g) : G.bbox(g); }
   /** A colour value for SVG: palette names through the theme's CSS variables (fill: the soft tint), hex as is. */
   function colour(v, role, resolved) {
@@ -178,6 +185,7 @@
     if (wcache.size > 4000) wcache.clear();
     wcache.set(key, out); return out;
   }
+  /** The width of text in a font at a size, measured on a canvas. */
   const textWidth = (s, fs, font) => { if (!mctx) mctx = document.createElement("canvas").getContext("2d"); mctx.font = `${fs}px ${FONTS[font] || FONTS.sans}`; return mctx.measureText(s).width; };
   /** SVG <text> for plain text inside box b: wrapped, aligned, vertically centred (valign "middle") or from the top. */
   function textSvg(text, b, style, o = {}) {
@@ -191,6 +199,7 @@
     const fill = colour((style && style.color) || o.color || "black", "stroke", o.resolved);
     return `<text x="${f2(x)}" y="${f2(y0)}" font-size="${fs}" font-family="${esc(FONTS[font] || FONTS.sans)}" text-anchor="${anchor}" fill="${fill}"${o.weight ? ` font-weight="${o.weight}"` : ""}>${lines.map((l, i) => `<tspan x="${f2(x)}" dy="${i ? f2(lh) : 0}">${esc(l) || " "}</tspan>`).join("")}</text>`;
   }
+  /** The stroke-dasharray attribute for a dash style (dash, dot) at a stroke width ("" for solid). */
   const dashArr = (d, sw) => (d === "dash" ? ` stroke-dasharray="${f2(sw * 4)} ${f2(sw * 3)}"` : d === "dot" ? ` stroke-dasharray="${f2(Math.max(1, sw * 0.5))} ${f2(sw * 2.5)}" stroke-linecap="round"` : "");
   const rotAttr = g => (g.r ? ` transform="rotate(${f2(g.r)} ${f2(g.x + g.w / 2)} ${f2(g.y + g.h / 2)})"` : "");
 
@@ -201,6 +210,7 @@
   R.DEF_STYLE = DEF_STYLE;
   R.defStyle = type => Object.assign({}, DEF_STYLE[type] || {}, (lsGet("edg-style-v1", {}) || {})[type] || {});
   R.rememberStyle = (type, style) => { const all = lsGet("edg-style-v1", {}) || {}; all[type] = Object.assign({}, all[type] || {}, style); lsSet("edg-style-v1", all); };
+  /** The SVG element (without its closing) of a shape kind in box b: rectangle, rounded, ellipse, triangle, diamond and the rest. */
   function shapePath(kind, b) {
     if (kind === "ellipse") return `<ellipse cx="${f2(b.x + b.w / 2)}" cy="${f2(b.y + b.h / 2)}" rx="${f2(b.w / 2)}" ry="${f2(b.h / 2)}"`;
     if (kind === "triangle" || kind === "diamond") return `<polygon points="${G.outline(kind, b.w, b.h).map(([x, y]) => f2(b.x + x) + "," + f2(b.y + y)).join(" ")}"`;
@@ -300,6 +310,7 @@
   /* ---------- minimap ---------- */
   let miniQ = false;
   const miniSoon = () => { if (miniQ || !st || !st.mini) return; miniQ = true; setTimeout(() => { miniQ = false; drawMini(); }, 60); };
+  /** Draw the minimap (every element as a box, and the view's rectangle); hidden while off or the board is empty. */
   function drawMini() {
     if (!st) return; const cv = $q(".edg-mini", st.host); cv.hidden = !st.mini || st.els.size === 0; if (cv.hidden) return;
     const c = cv.getContext("2d"); const W = cv.width, H = cv.height; c.clearRect(0, 0, W, H);
@@ -310,6 +321,7 @@
     st.els.forEach((e, id) => { const b = bboxOf(id); if (b) c.fillRect(b.x * k + ox, b.y * k + oy, Math.max(1, b.w * k), Math.max(1, b.h * k)); });
     c.strokeStyle = css.getPropertyValue("--accent").trim() || "#2c6a55"; c.lineWidth = 1.5; c.strokeRect(vwb.x * k + ox, vwb.y * k + oy, vwb.w * k, vwb.h * k);
   }
+  /** A click on the minimap: centre the view on that point. */
   function miniGo(ev) {
     const m = st.miniMap; if (!m) return; const r = ev.currentTarget.getBoundingClientRect();
     const wx = (ev.clientX - r.left - m.ox) / m.k, wy = (ev.clientY - r.top - m.oy) / m.k;
@@ -332,6 +344,7 @@
     }
   }
   function renderChrome() { if (st) keepFocus(renderChrome0); }
+  /** Draw the board's top bar (title, Page / Edgeless switch, plug-in buttons), the tool bar with the current tool's sub-toolbar and the zoom bar. */
   function renderChrome0() {
     if (!st) return; const p = page(); if (!p) return; const h = st.host;
     $q(".edg-top", h).innerHTML = `<div class="edg-tl"><input class="edg-title" data-edg-title="${esc(p.id)}" value="${esc(p.title || "")}" placeholder="${esc(IT("untitled", "Untitled board"))}" aria-label="${esc(IT("titleAria", "Board title"))}" maxlength="300" ${ro() ? "readonly" : ""}>
@@ -345,6 +358,7 @@
   }
   R.renderChrome = renderChrome;
   function renderInspector() { if (st) keepFocus(renderInspector0); }
+  /** Draw the style inspector for the selection (fill, stroke, width, dash, font, size, opacity … as the selected types allow), or hide it. */
   function renderInspector0() {
     if (!st) return; const box = $q(".edg-insp", st.host);
     const els = selEls();
@@ -371,6 +385,7 @@
     if (has(["shape", "text", "sticky", "connector"])) h += R.selectBox("fs", s0.fs || 18, [12, 14, 16, 18, 20, 24, 28, 36, 48, 64, 96].map(v => [v, String(v)]), IT("fs", "Font size")) + R.selectBox("font", s0.font || "sans", M.FONTS.map(f => [f, IT("font." + f, f)]), IT("fontL", "Font")) + R.selectBox("align", s0.align || "center", M.ALIGNS.map(a => [a, IT("align." + a, a)]), IT("alignText", "Text alignment"));
     return h;
   });
+  /** Set a style key on every selected unlocked element, remember it as that type's default and save. */
   function setStyle(k, v) {
     const num = ["sw", "fs", "op"].includes(k); const val = num ? +v : v;
     let n = 0;
@@ -393,6 +408,7 @@
     write(after);
     return true;
   }
+  /** Write changed elements back into page.edgeless (changed: id → JSON or null for deleted; the other entries stay as they are, so concurrent edits of other elements survive) through AFP.update. */
   function write(changed) {
     const p = page(); if (!p) return;
     const src = Array.isArray(p.edgeless) ? p.edgeless : []; const out = []; const done = new Set();
@@ -412,6 +428,7 @@
     renderChrome(); drawSoon();
   }
   function syncFromPageForce() { st.src = null; st.els = new Map(); syncFromPage(); drawSoon(); }
+  /** Undo (or redo) the last board change: put the elements back as they were and save. */
   function undoRedo(redo) {
     if (!st || ro()) return; endEdit(false);
     const stack = redo ? st.redo : st.undo; const e = stack.pop(); if (!e) return;
@@ -442,6 +459,7 @@
   /** Re-number every element's z with short keys (keys grow when inserted again and again between two neighbours). */
   function renumber() { const list = M.sortByZ([...st.els.values()]).filter(e => e.type !== "frame"); const ks = M.spread(list.length + 1); list.forEach((e, i) => { e.z = ks[i]; }); }
   R.renumber = renumber;
+  /** Add elements to the board (refused past MAX_ELEMENTS or read-only), give them a stacking order, select them unless told not to, and save. @param {object[]} els @param {{select?, label?}} [o] @returns {string[]} their ids */
   function add(els, o = {}) {
     if (ro()) return [];
     if (st.els.size + els.length > M.MAX_ELEMENTS) { toast(IT("full", "This board holds at most {n} elements.", { n: M.MAX_ELEMENTS })); return []; }
@@ -454,6 +472,7 @@
     onSelect(); drawSoon();
     return out;
   }
+  /** Delete elements (locked ones stay) and their dependents (R.dependents: a mind map's nodes …), and save; toasts unless told not to. @returns {number} how many */
   function remove(ids, o = {}) {
     if (ro()) return 0; let n = 0; const gone = new Set();
     ids.forEach(id => { const e = st.els.get(id); if (!e || e.locked) return; gone.add(id); });
@@ -469,6 +488,7 @@
   }
   /** Copies of elements (with what depends on them) as clipboard data. */
   function copyData(ids) { const set = withGroups(ids); (R.expandCopy || []).forEach(f => f(set)); return [...set].map(id => st.els.get(id)).filter(Boolean).map(clone); }
+  /** Paste elements: only valid ones, at most MAX_ELEMENTS, with fresh ids, centred on o.at (or shifted by o.dx / o.dy). */
   function pasteEls(els, o = {}) {
     const ok = M.usable(els).slice(0, M.MAX_ELEMENTS); if (!ok.length) return [];
     const b = G.union(ok.filter(e => e.type !== "mmnode").map(e => G.bbox(e)));
@@ -509,6 +529,7 @@
     ta.addEventListener("input", () => { e[f] = ta.value; if (t.onText) t.onText(e); drawSoon(); });
     ta.addEventListener("blur", () => setTimeout(() => { if (st && st.edit && st.edit.ta === ta) endEdit(true); }, 0));
   }
+  /** Finish the text edit in progress (save keeps the text; an element left empty may be removed). */
   function endEdit(save) {
     if (!st || !st.edit) return; const ed = st.edit; st.edit = null;
     if (ed.end) { ed.end(save); drawSoon(); return; }
@@ -523,6 +544,7 @@
      10. POINTER INPUT
      ====================================================================== */
   const CHROME = ".edg-top,.edg-tools,.edg-sub,.edg-zoom,.edg-insp,.edg-mini,.edg-menu,.edg-edit,.edg-panel,.edg-h .edg-live-ed,.edg-h a,.edg-h button";
+  /** The topmost element at world point (x, y) within a tolerance (skipping o.skip), or null. */
   function pick(x, y, o = {}) {
     const tol = (o.tol != null ? o.tol : 6) / st.view.s;
     const list = M.sortByZ([...st.els.values()]).filter(e => st.geo.has(e.id));
@@ -537,10 +559,12 @@
     return null;
   }
   R.pick = pick;
+  /** The resize or rotate handle of the selection under screen point (sx, sy), or null. */
   function handleAt(sx, sy) {
     const hd = handlesFor([...st.sel].filter(id => st.els.has(id) && st.geo.has(id))); if (!hd) return null;
     const r = HANDLE() + 4; for (const h of hd.handles) if (Math.hypot(h.x - sx, h.y - sy) <= r) return h.k; return null;
   }
+  /** The board host's pointer, wheel, double-click and focus listeners. */
   function bind(s) {
     const host = s.host;
     host.addEventListener("pointerdown", ev => onDown(ev));
@@ -557,6 +581,7 @@
     mini.addEventListener("pointerdown", ev => { ev.stopPropagation(); ev.preventDefault(); mini.setPointerCapture(ev.pointerId); miniGo(ev); mini.onpointermove = e2 => { if (e2.buttons) miniGo(e2); }; });
     mini.addEventListener("pointerup", () => { mini.onpointermove = null; });
   }
+  /** Pointer down on the board: pinch with two fingers, pan with the hand tool, the middle button or Space, else the current tool's down (select: pick, handles, marquee). */
   function onDown(ev) {
     if (!st) return;
     if (ev.target.closest(CHROME) || ev.target.closest(".edg-note-ed")) return;
@@ -580,6 +605,7 @@
     if (st.tool !== "select" && tool && tool.down && !ro()) { tool.down(p, ev, { sx, sy }); return; }
     selectDown(p, ev, sx, sy);
   }
+  /** The select tool's pointer down: a handle starts a resize or rotate, an element is selected (Shift adds or removes) and starts a move, empty space starts a marquee. */
   function selectDown(p, ev, sx, sy) {
     const hk = ro() ? null : handleAt(sx, sy);
     if (hk) { startResize(hk, p, ev.shiftKey); return; }
@@ -601,6 +627,7 @@
   }
   /** Elements that move with the selection (frames carry what lies in them, etc.). */
   function moveSet() { const s = new Set([...st.sel].filter(id => { const e = st.els.get(id); return e && movable(e); })); (R.moveWith || []).forEach(f => f(s)); return s; }
+  /** Start moving the selection (and what moves with it), keeping the originals for cancel and undo. */
   function startMove(p, ev) {
     const ids = moveSet(); if (!ids.size) return;
     const orig = new Map([...ids].map(id => [id, clone(st.els.get(id))]));
@@ -609,6 +636,7 @@
   }
   const moveEl = (e, dx, dy) => { const t = R.types[e.type]; if (t && t.move) t.move(e, dx, dy); else { e.x = (e.x || 0) + dx; e.y = (e.y || 0) + dy; } };
   R.moveEl = moveEl;
+  /** Start resizing (or rotating, with handle "rot") the selection from handle k; keep holds the proportions. */
   function startResize(k, p, keep) {
     const ids = [...st.sel].filter(id => st.els.has(id)); const orig = new Map(ids.map(id => [id, clone(st.els.get(id))]));
     const box = contentBox(ids); const og = new Map(ids.map(id => [id, Object.assign({}, geoOf(id))]));
@@ -620,6 +648,7 @@
     e.x = nb.x; e.y = nb.y; e.w = Math.max(1, nb.w); e.h = Math.max(1, nb.h);
   }
   R.scaleEl = scaleEl;
+  /** Pointer move: pan, pinch-zoom, move with snapping guides, resize, rotate, marquee, or the current tool's move; otherwise the hover cursor. */
   function onMove(ev) {
     if (!st) return;
     if (st.ptrs.has(ev.pointerId)) st.ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
@@ -673,6 +702,7 @@
     }
     const tool = R.tools[d.tool || st.tool]; if (tool && tool.move) tool.move(p, ev);
   }
+  /** Pointer up (or cancel): finish the gesture and save it as one undo step (a cancel puts things back). */
   function onUp(ev, cancel) {
     if (!st) return;
     st.ptrs.delete(ev.pointerId);
@@ -686,6 +716,7 @@
     if (d.kind === "resize" || d.kind === "rotate") { if (!cancel) commit(d.kind); renderInspector(); return; }
     const tool = R.tools[d.tool || st.tool]; if (tool && tool.up) tool.up(toWorld(ev), ev, cancel, d);
   }
+  /** Abandon the gesture in progress and put the elements back. */
   function cancelDrag() {
     const d = st.drag; if (!d) return; st.drag = null; st.marquee = null; st.guides = [];
     if (d.orig) d.orig.forEach((o, id) => st.els.set(id, clone(o)));
@@ -693,6 +724,7 @@
     drawSoon();
   }
   R.cancelDrag = cancelDrag;
+  /** The cursor for what is under the pointer (handles, elements, the tool's own). */
   function hover(ev) {
     if (ev.target.closest && ev.target.closest(CHROME)) return;
     const r = st.svg.getBoundingClientRect(); const hk = st.tool === "select" ? handleAt(ev.clientX - r.left, ev.clientY - r.top) : null;
@@ -700,6 +732,7 @@
     st.svg.style.cursor = cur;
     const tool = R.tools[st.tool]; if (tool && tool.hover) tool.hover(toWorld(ev), ev);
   }
+  /** Wheel: pan (Shift turns vertical into horizontal), or zoom around the pointer with Ctrl / Cmd (a trackpad pinch). */
   function onWheel(ev) {
     if (!st || ev.target.closest(CHROME) || ev.target.closest(".edg-note-ed")) return;
     ev.preventDefault(); const r = st.svg.getBoundingClientRect();
@@ -707,6 +740,7 @@
     const k = ev.deltaMode === 1 ? 16 : 1; const dx = ev.shiftKey && !ev.deltaX ? ev.deltaY : ev.deltaX, dy = ev.shiftKey && !ev.deltaX ? 0 : ev.deltaY;
     setView({ s: st.view.s, tx: st.view.tx - dx * k, ty: st.view.ty - dy * k });
   }
+  /** Double-click: edit an element's text (plug-in handlers first), or with the select tool add a text element on empty space. */
   function onDbl(ev) {
     if (!st || ev.target.closest(CHROME) || ro()) return;
     const p = toWorld(ev); const id = pick(p.x, p.y);
@@ -718,12 +752,14 @@
      11. KEYBOARD (window, capture: only while the board has focus and nothing is being typed)
      ====================================================================== */
   const typing = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable);
+  /** Switch to a tool (read-only boards only allow read-only tools), ending any edit. */
   function setTool(name) {
     if (!R.tools[name]) return; if (ro() && !R.tools[name].readOnly) return;
     endEdit(true); st.tool = name; renderChrome(); hover({ target: st.svg, clientX: -1, clientY: -1 }); announce(R.tools[name].label());
   }
   R.setTool = setTool; entryLayers(R, "edg:")("setTool"); // Layers "edg:setTool"; this file calls the plain function
   function nudge(dx, dy) { const ids = moveSet(); if (!ids.size) return; ids.forEach(id => moveEl(st.els.get(id), dx, dy)); commit("nudge"); }
+  /** Tab / Shift+Tab: select the next or previous element in stacking order and bring it into view. */
   function cycle(dir) {
     const list = M.sortByZ([...st.els.values()]).filter(e => st.geo.has(e.id) && !(R.types[e.type] && R.types[e.type].selectable && !R.types[e.type].selectable(e)));
     if (!list.length) return; const cur = [...st.sel][0]; let i = list.findIndex(e => e.id === cur); i = i < 0 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length;
@@ -800,6 +836,7 @@
     return m;
   }
   R.menuAt = menuAt;
+  /** The board's context menu at a screen point: copy, duplicate, delete, arrange, plug-in items, or paste and select all on empty space. */
   function openMenu(x, y) {
     const sel = selEls();
     const items = [];
