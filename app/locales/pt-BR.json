@@ -8416,5 +8416,7 @@
   "lzf.zk": "Ferramentas do fichário",
   "lzf.zkH": "Visualizações e ferramentas extras do fichário, preparadas em segundo plano. Até você ajustar, segue o interruptor do Zettelkasten.",
   "lzf.activity": "Atividade",
-  "lzf.activityH": "Tudo o que foi adicionado, concluído, alterado e excluído, em todos os projetos."
+  "lzf.activityH": "Tudo o que foi adicionado, concluído, alterado e excluído, em todos os projetos.",
+  "lzf.gallery": "Galeria de modelos",
+  "lzf.galleryH": "Projetos prontos. Use um como está, ou salve uma cópia nos seus modelos e altere."
 }

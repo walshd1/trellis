@@ -211,6 +211,18 @@ if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
   actLayers("tpl-pick");
   Hooks.on("capture:opened", () => { const top = $("#capSheet .cap-dest"); if (top && !$("#capSheet .tpl-capbtn")) top.insertAdjacentHTML("beforebegin", `<div class="tpl-capbtn"><button type="button" class="btn sm" data-act="tpl-pick">${ic("copy")}${esc(TL("from", "From template…"))}</button></div>`); });
   Layers.add("act:new-project", (a, inner) => { const r = inner(a); const h = $("#modalWrap .pj-modal h2"); if (h && !$("#modalWrap .tpl-npbtn")) h.insertAdjacentHTML("afterend", `<div class="tpl-npbtn"><button type="button" class="btn sm" data-act="tpl-pick" data-v="project">${ic("copy")}${esc(TL("from", "From template…"))}</button></div>`); return r; });
+  /* Template gallery (Todoist #147): js/tasks/template-gallery.js (5 templates) and js/tasks/template-gallery-categories.js
+     (40 more in 11 categories, search, preview; its data file loads on first use) are the "gallery" Lazy group, loaded when
+     the browser is idle while Settings → Choose how Trellis works → Features → Template gallery (featGallery, on by default)
+     is on, and by their first action either way. Its Templates page section, the New project dialog's and the project
+     template picker's Template gallery buttons stay here, at their places in the layer order; off, none of them shows. */
+  const GT = () => LX("w7u.galTitle", "Template gallery");
+  Lazy.group("gallery", { files: ["js/tasks/template-gallery.js", "js/tasks/template-gallery-categories.js"], key: "featGallery", eager: "idle", kb: 22, area: "tasks",
+    label: () => LX("lzf.gallery", "Template gallery"), help: () => LX("lzf.galleryH", "Ready-made projects. Use one as it is, or save a copy to your templates and change it.") });
+  Lazy.act("gallery", "w7u-gallery", "w7u-gal-use", "w7u-gal-copy");
+  Layers.add("body:templates", (args, inner) => inner(args) + (!Lazy.on("gallery") ? "" : Lazy.loaded("gallery") ? (window.galleryHTML || W7U.galleryHTML)() : (Lazy.use("gallery", renderBody), "")));
+  Layers.add("act:new-project", (a, inner) => { const r = inner(a); if (Lazy.on("gallery")) try { const b = $("#modalWrap .tpl-npbtn"); if (b && !b.querySelector(".w7u-galbtn")) b.insertAdjacentHTML("beforeend", ` <button type="button" class="btn sm w7u-galbtn" data-act="w7u-gallery">${ic("copy")}${esc(GT())}</button>`); } catch (e) {} return r; });
+  Layers.add("act:tpl-pick", (a, inner) => { const el = a[0]; const r = inner(a); if (Lazy.on("gallery")) try { const kind = el && el.dataset ? el.dataset.v || "" : ""; const rb = $("#modalWrap .row-btns"); if (kind !== "task" && rb && !$("#modalWrap .w7u-galbtn")) rb.insertAdjacentHTML("afterbegin", `<button type="button" class="btn w7u-galbtn" data-act="w7u-gallery">${esc(GT())}</button>`); } catch (e) {} return r; });
 
   addStyle(`.tpl-list{display:flex;flex-direction:column;gap:10px}.tpl-card{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
   .tpl-main{min-width:0;flex:1 1 220px}.tpl-main b{overflow-wrap:anywhere}.tpl-sum{font-size:13px;margin-top:4px}.tpl-tok{font-size:11px;margin-top:2px;overflow-wrap:anywhere}

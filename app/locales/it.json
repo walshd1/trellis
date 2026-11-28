@@ -8416,5 +8416,7 @@
   "lzf.zk": "Strumenti dello schedario",
   "lzf.zkH": "Viste e strumenti in più per lo schedario, preparati in background. Finché non la imposti, segue l'interruttore Zettelkasten.",
   "lzf.activity": "Attività recenti",
-  "lzf.activityH": "Tutto ciò che è stato aggiunto, completato, modificato ed eliminato, in tutti i progetti."
+  "lzf.activityH": "Tutto ciò che è stato aggiunto, completato, modificato ed eliminato, in tutti i progetti.",
+  "lzf.gallery": "Galleria di modelli",
+  "lzf.galleryH": "Progetti pronti. Usane uno così com’è, o salva una copia nei tuoi modelli e modificala."
 }

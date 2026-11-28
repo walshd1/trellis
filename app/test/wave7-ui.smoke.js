@@ -174,7 +174,7 @@ const calMode = async (ev, wait, m) => { await ev(m => { S.ui.calMode = m; rende
 
   /* W7U-08 Todoist #147: template gallery */
   await T("W7U-08", async ({ p, ev, ok, go, wait }) => {
-    await go("templates");
+    await ev(() => Lazy.load("gallery")); await go("templates");
     const cards = await ev(() => [...document.querySelectorAll("#viewBody .w7u-gal-card b")].map(b => b.textContent));
     ok(["Weekly review", "Trip planning", "Moving house", "Product launch", "Reading list"].every(x => cards.includes(x)), "gallery cards " + JSON.stringify(cards));
     await p.click('#viewBody [data-act="w7u-gal-use"][data-v="gallery-trip"]'); await wait(200);
@@ -262,7 +262,7 @@ const calMode = async (ev, wait, m) => { await ev(m => { S.ui.calMode = m; rende
       await go("calendar"); for (const m of ["month", "week", "day", "schedule"]) { await calMode(ev, wait, m); const x = await sx(); if (x > 1) bad.push("cal-" + m + ":" + x); }
       ok(!bad.length, "no horizontal page scroll on " + (routes.length + 4) + " pages " + JSON.stringify(bad));
       const dlg = async (name, open, sel) => { await go("inbox"); await open(); await wait(250); const r = await ev(sel => { const m = document.querySelector(sel); if (!m) return null; const b = m.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), vw: innerWidth, sx: document.documentElement.scrollWidth - document.documentElement.clientWidth }; }, sel); ok(r && r.l >= 0 && r.r <= r.vw && r.sx <= 1, name + " fits " + JSON.stringify(r)); await ev(() => { if (typeof closeModal === "function") closeModal(); if (typeof closeDrawer === "function") closeDrawer(); W7U.endTour(false); }); };
-      await dlg("template gallery dialog", () => ev(() => W7U.galleryModal()), "#modalWrap .modal");
+      await dlg("template gallery dialog", () => ev(() => Lazy.load("gallery").then(() => W7U.galleryModal())), "#modalWrap .modal");
       await dlg("gallery 'use' dialog", () => ev(() => ACT["w7u-gal-use"](null, null, { v: "gallery-move" })), "#modalWrap .modal");
       await dlg("quick tour", () => ev(() => W7U.startTour()), "#w7u-tour-card");
       await dlg("Quick Open", () => ev(() => openQuickOpen()), "#modalWrap .modal");

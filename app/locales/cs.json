@@ -8416,5 +8416,7 @@
   "lzf.zk": "Nástroje kartotéky",
   "lzf.zkH": "Další zobrazení a nástroje kartotéky, připravené na pozadí. Dokud ji nenastavíte, řídí se přepínačem Zettelkasten.",
   "lzf.activity": "Aktivita",
-  "lzf.activityH": "Vše přidané, dokončené, změněné a smazané napříč všemi projekty."
+  "lzf.activityH": "Vše přidané, dokončené, změněné a smazané napříč všemi projekty.",
+  "lzf.gallery": "Galerie šablon",
+  "lzf.galleryH": "Hotové projekty. Použijte jeden tak, jak je, nebo si uložte kopii do svých šablon a upravte ji."
 }

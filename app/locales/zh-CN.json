@@ -8416,5 +8416,7 @@
   "lzf.zk": "卡片盒工具",
   "lzf.zkH": "卡片盒的额外视图和工具，在后台准备好。在你设置之前，它跟随 Zettelkasten 开关。",
   "lzf.activity": "动态",
-  "lzf.activityH": "所有项目中添加、完成、更改和删除的一切。"
+  "lzf.activityH": "所有项目中添加、完成、更改和删除的一切。",
+  "lzf.gallery": "模板库",
+  "lzf.galleryH": "现成的项目。直接使用，或将副本保存到你的模板中再修改。"
 }

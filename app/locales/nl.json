@@ -8416,5 +8416,7 @@
   "lzf.zk": "Kaartenbak-hulpmiddelen",
   "lzf.zkH": "Extra weergaven en hulpmiddelen voor de kaartenbak, op de achtergrond klaargezet. Tot je dit instelt, volgt het de Zettelkasten-schakelaar.",
   "lzf.activity": "Activiteit",
-  "lzf.activityH": "Alles wat is toegevoegd, voltooid, gewijzigd en verwijderd, in alle projecten."
+  "lzf.activityH": "Alles wat is toegevoegd, voltooid, gewijzigd en verwijderd, in alle projecten.",
+  "lzf.gallery": "Sjablonengalerij",
+  "lzf.galleryH": "Kant-en-klare projecten. Gebruik er een zoals het is, of sla een kopie op in je sjablonen en pas die aan."
 }

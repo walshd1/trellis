@@ -181,7 +181,7 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
 
   /* W10A-04 (Todoist 147): a larger categorised gallery with search and preview. */
   await T("W10A-04", async ({ p, ev, wait, ok, go, modal }) => {
-    await go("templates");
+    await ev(() => Lazy.load("gallery")); await go("templates");
     const g = await ev(() => ({ n: document.querySelectorAll("#viewBody .w7u-gal-card").length, cats: [...new Set(W10A.allTemplates().map(t => t.cat))].length, chips: document.querySelectorAll('#viewBody [data-act="w10a-gal-cat"]').length, ids: new Set(W10A.allTemplates().map(t => t.id)).size }));
     ok(g.n === 45 && g.ids === g.n && g.cats === 11 && g.chips === 12, "the Templates page shows " + g.n + " templates in " + g.cats + " categories (unique ids, category chips)");
     await p.click('#viewBody [data-act="w10a-gal-cat"][data-v="zettel"]'); await wait(150);

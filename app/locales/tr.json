@@ -8416,5 +8416,7 @@
   "lzf.zk": "Not kutusu araçları",
   "lzf.zkH": "Not kutusu için ek görünümler ve araçlar, arka planda hazırlanır. Siz ayarlayana kadar Zettelkasten anahtarını izler.",
   "lzf.activity": "Etkinlik",
-  "lzf.activityH": "Tüm projelerde eklenen, tamamlanan, değiştirilen ve silinen her şey."
+  "lzf.activityH": "Tüm projelerde eklenen, tamamlanan, değiştirilen ve silinen her şey.",
+  "lzf.gallery": "Şablon galerisi",
+  "lzf.galleryH": "Hazır projeler. Birini olduğu gibi kullan ya da şablonlarına bir kopyasını kaydedip değiştir."
 }

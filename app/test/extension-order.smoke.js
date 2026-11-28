@@ -1805,7 +1805,7 @@ const sideSig = p => p.ev(() => {
   // deletes, the CSV export, select mode, folds remembered, the contexts browser, Someday projects, Inbox snoozes and
   // sections, the templates page, the task menu's target, voice comments
   await T("XO-68", async (p, ok, same) => {
-    await PAUSE(p); await norm(p); await xoKit(p);
+    await PAUSE(p); await norm(p); await xoKit(p); await p.ev(() => Lazy.load("gallery")); // the Templates page's gallery section (a Lazy group, idle-loaded)
     same(await p.ev(() => {
       const out = []; const E = xoK.el; const T0 = today();
       const snaps = () => (window.recoverySnapshots() || []).map(s => s.label).join("/");

@@ -8416,5 +8416,7 @@
   "lzf.zk": "Alat kotak catatan",
   "lzf.zkH": "Tampilan dan alat tambahan kotak catatan, disiapkan di latar belakang. Sampai Anda mengaturnya, ini mengikuti sakelar Zettelkasten.",
   "lzf.activity": "Aktivitas",
-  "lzf.activityH": "Semua yang ditambahkan, diselesaikan, diubah, dan dihapus, di semua proyek."
+  "lzf.activityH": "Semua yang ditambahkan, diselesaikan, diubah, dan dihapus, di semua proyek.",
+  "lzf.gallery": "Galeri templat",
+  "lzf.galleryH": "Proyek siap pakai. Gunakan apa adanya, atau simpan salinan ke templat Anda lalu ubah."
 }

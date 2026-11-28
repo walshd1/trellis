@@ -8416,5 +8416,7 @@
   "lzf.zk": "Kartoteksværktøjer",
   "lzf.zkH": "Ekstra visninger og værktøjer til kartoteket, gjort klar i baggrunden. Indtil du indstiller den, følger den Zettelkasten-kontakten.",
   "lzf.activity": "Aktivitet",
-  "lzf.activityH": "Alt, der er tilføjet, fuldført, ændret og slettet, på tværs af alle projekter."
+  "lzf.activityH": "Alt, der er tilføjet, fuldført, ændret og slettet, på tværs af alle projekter.",
+  "lzf.gallery": "Skabelongalleri",
+  "lzf.galleryH": "Færdige projekter. Brug et som det er, eller gem en kopi i dine skabeloner, og ret den."
 }

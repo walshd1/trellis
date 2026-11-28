@@ -8416,5 +8416,7 @@
   "lzf.zk": "Instrumente pentru cartotecă",
   "lzf.zkH": "Vizualizări și instrumente în plus pentru cartotecă, pregătite în fundal. Până o setezi, urmează comutatorul Zettelkasten.",
   "lzf.activity": "Activitate",
-  "lzf.activityH": "Tot ce s-a adăugat, finalizat, modificat și șters, în toate proiectele."
+  "lzf.activityH": "Tot ce s-a adăugat, finalizat, modificat și șters, în toate proiectele.",
+  "lzf.gallery": "Galerie de șabloane",
+  "lzf.galleryH": "Proiecte gata făcute. Folosește unul așa cum e sau salvează o copie în șabloanele tale și modific-o."
 }

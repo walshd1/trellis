@@ -8416,5 +8416,7 @@
   "lzf.zk": "Zettelkasten-Werkzeuge",
   "lzf.zkH": "Zusätzliche Ansichten und Werkzeuge für den Zettelkasten, im Hintergrund vorbereitet. Solange du sie nicht einstellst, folgt sie dem Zettelkasten-Schalter.",
   "lzf.activity": "Aktivität",
-  "lzf.activityH": "Alles Hinzugefügte, Erledigte, Geänderte und Gelöschte über alle Projekte hinweg."
+  "lzf.activityH": "Alles Hinzugefügte, Erledigte, Geänderte und Gelöschte über alle Projekte hinweg.",
+  "lzf.gallery": "Vorlagengalerie",
+  "lzf.galleryH": "Fertige Projekte. Nutze eines unverändert oder speichere eine Kopie in deinen Vorlagen und passe sie an."
 }

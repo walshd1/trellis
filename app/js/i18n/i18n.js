@@ -8435,7 +8435,9 @@ const I18n = (() => {
     "lzf.zk": "Slip box tools",
     "lzf.zkH": "Extra slip box views and tools, made ready in the background. Until you set it, it follows the Zettelkasten switch.",
     "lzf.activity": "Activity",
-    "lzf.activityH": "Everything added, completed, changed and deleted, across all projects."
+    "lzf.activityH": "Everything added, completed, changed and deleted, across all projects.",
+    "lzf.gallery": "Template gallery",
+    "lzf.galleryH": "Ready-made projects. Use one as it is, or save a copy to your templates and change it."
   };
   const LOCALES = { en: EN };
   let lang = "en";

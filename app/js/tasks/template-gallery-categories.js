@@ -52,7 +52,7 @@
       ${toolsHTML("page")}<div class="w7u-gal-grid">${cards}</div>${noneHTML(shown)}</section>`;
   }
   W.galleryHTML = galleryHTML;
-  if (typeof BODY !== "undefined" && BODY.templates) Layers.add("body:templates", (args, inner) => { const h = inner(args); const g = galleryHTML(); return /<section class="w7u-gal"/.test(h) ? h.replace(/<section class="w7u-gal"[\s\S]*?<\/section>/, () => g) : h + g; });
+  // js/tasks/templates.js's body:templates layer (the "gallery" group's stub) adds it to the Templates page.
   function galModalHTML() {
     const st = GS(); const list = allTemplates(); let shown = 0;
     const rows = list.map(t => { const on = galMatch(t, st); if (on) shown++; return `<div class="w10a-gal-row" data-gal="${esc(t.id)}" data-cat="${esc(t.cat)}" data-q="${esc(galText(t))}" ${on ? "" : "hidden"}><button type="button" class="choice" data-act="w7u-gal-use" data-v="${esc(t.id)}"><b>${esc(t.name)}</b><span class="muted">${esc(catLabel(t.cat))} · ${esc(gSum(t))}</span></button><button type="button" class="icon-btn" data-act="w10a-gal-prev" data-g="${esc(t.id)}" aria-label="${esc(IT("galPreviewOf", "Preview {name}", { name: t.name }))}" title="${esc(IT("galPreview", "Preview"))}">${ic("note")}</button></div>`; }).join("");

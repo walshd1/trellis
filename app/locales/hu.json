@@ -8416,5 +8416,7 @@
   "lzf.zk": "Cédulatár-eszközök",
   "lzf.zkH": "A cédulatár további nézetei és eszközei, a háttérben előkészítve. Amíg be nem állítod, a Zettelkasten kapcsolót követi.",
   "lzf.activity": "Tevékenység",
-  "lzf.activityH": "Minden hozzáadás, teljesítés, módosítás és törlés az összes projektben."
+  "lzf.activityH": "Minden hozzáadás, teljesítés, módosítás és törlés az összes projektben.",
+  "lzf.gallery": "Sablongaléria",
+  "lzf.galleryH": "Kész projektek. Használj egyet úgy, ahogy van, vagy ments egy másolatot a sablonjaid közé, és módosítsd."
 }

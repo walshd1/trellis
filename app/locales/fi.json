@@ -8416,5 +8416,7 @@
   "lzf.zk": "Lappukortiston työkalut",
   "lzf.zkH": "Lappukortiston lisänäkymät ja -työkalut valmiiksi taustalla. Kunnes asetat sen, se seuraa Zettelkasten-kytkintä.",
   "lzf.activity": "Toiminta",
-  "lzf.activityH": "Kaikki lisätty, valmistunut, muutettu ja poistettu kaikissa projekteissa."
+  "lzf.activityH": "Kaikki lisätty, valmistunut, muutettu ja poistettu kaikissa projekteissa.",
+  "lzf.gallery": "Mallipohjagalleria",
+  "lzf.galleryH": "Valmiita projekteja. Käytä sellaisenaan tai tallenna kopio mallipohjiisi ja muokkaa sitä."
 }

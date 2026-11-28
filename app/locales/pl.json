@@ -8416,5 +8416,7 @@
   "lzf.zk": "Narzędzia kartoteki",
   "lzf.zkH": "Dodatkowe widoki i narzędzia kartoteki, przygotowane w tle. Dopóki tego nie ustawisz, działa zgodnie z przełącznikiem Zettelkasten.",
   "lzf.activity": "Aktywność",
-  "lzf.activityH": "Wszystko dodane, ukończone, zmienione i usunięte we wszystkich projektach."
+  "lzf.activityH": "Wszystko dodane, ukończone, zmienione i usunięte we wszystkich projektach.",
+  "lzf.gallery": "Galeria szablonów",
+  "lzf.galleryH": "Gotowe projekty. Użyj jednego bez zmian albo zapisz kopię w swoich szablonach i ją zmień."
 }

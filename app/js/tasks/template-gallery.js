@@ -54,7 +54,6 @@
         <div class="w7u-gal-acts"><button type="button" class="btn sm primary" data-act="w7u-gal-use" data-v="${esc(t.id)}">${ic("plus")}${esc(IT("galUse", "Use template"))}</button><button type="button" class="btn sm" data-act="w7u-gal-copy" data-v="${esc(t.id)}">${ic("copy")}${esc(IT("galCopy", "Save a copy"))}</button></div></div>`).join("")}</div></section>`;
   }
   W.galleryHTML = galleryHTML;
-  if (BODY.templates) Layers.add("body:templates", (args, inner) => { return inner(args) + galleryHTML(); });
   function galleryModal() {
     openModal(`<h2>${esc(IT("galTitle", "Template gallery"))}</h2><p class="sub">${esc(IT("galPick", "Pick a ready-made project."))}</p><div class="stack w7u-gal-pick">${galleryTemplates().map(t => `<button type="button" class="choice" data-act="w7u-gal-use" data-v="${esc(t.id)}"><b>${esc(t.name)}</b><span class="muted">${esc(gSum(t))}</span></button>`).join("")}</div><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
   }
@@ -78,9 +77,7 @@
     S.settings.templates = (S.settings.templates || []).concat([copy]); saveSettings(); scheduleRender();
     toast(IT("galCopied", "Saved “{name}” to your templates", { name: t.name }));
   };
-  // "Template gallery" next to "From template…" in the New project dialog and in the project template picker.
-  if (ACT["new-project"]) Layers.add("act:new-project", (a, inner) => { const r = inner(a); try { const b = $1("#modalWrap .tpl-npbtn"); if (b && !b.querySelector(".w7u-galbtn")) b.insertAdjacentHTML("beforeend", ` <button type="button" class="btn sm w7u-galbtn" data-act="w7u-gallery">${ic("copy")}${esc(IT("galTitle", "Template gallery"))}</button>`); } catch (e) {} return r; });
-  if (ACT["tpl-pick"]) Layers.add("act:tpl-pick", (a, inner) => { const el = a[0]; const r = inner(a); try { const kind = el && el.dataset ? el.dataset.v || "" : ""; const rb = $1("#modalWrap .row-btns"); if (kind !== "task" && rb && !$1("#modalWrap .w7u-galbtn")) rb.insertAdjacentHTML("afterbegin", `<button type="button" class="btn w7u-galbtn" data-act="w7u-gallery">${esc(IT("galTitle", "Template gallery"))}</button>`); } catch (e) {} return r; });
+  // The Templates page section and the Template gallery buttons are js/tasks/templates.js's (the "gallery" Lazy group's stubs).
 
   addStyle(`
   .w7u-gal{margin-top:18px} .w7u-gal-h{font-size:16px;margin:0 0 2px;font-family:var(--f-display)}

@@ -8416,5 +8416,7 @@
   "lzf.zk": "Herramientas del fichero",
   "lzf.zkH": "Vistas y herramientas extra del fichero, preparadas en segundo plano. Hasta que la ajustes, sigue el interruptor de Zettelkasten.",
   "lzf.activity": "Actividad",
-  "lzf.activityH": "Todo lo añadido, completado, cambiado y eliminado, en todos los proyectos."
+  "lzf.activityH": "Todo lo añadido, completado, cambiado y eliminado, en todos los proyectos.",
+  "lzf.gallery": "Galería de plantillas",
+  "lzf.galleryH": "Proyectos listos para usar. Usa uno tal cual o guarda una copia en tus plantillas y cámbiala."
 }
