@@ -8420,5 +8420,7 @@
   "lzf.gallery": "Galeria de modelos",
   "lzf.galleryH": "Projetos prontos. Use um como está, ou salve uma cópia nos seus modelos e altere.",
   "lzf.reports": "Resumo",
-  "lzf.reportsH": "Um relatório do que você concluiu, agrupado por lista ou por data, pronto para copiar ou compartilhar."
+  "lzf.reportsH": "Um relatório do que você concluiu, agrupado por lista ou por data, pronto para copiar ou compartilhar.",
+  "lzf.wb": "Quadros brancos",
+  "lzf.wbH": "Desenhe em páginas: formas, notas adesivas, conectores, mapas mentais e quadros para apresentar. Seus quadros continuam sincronizando enquanto isso está desativado."
 }

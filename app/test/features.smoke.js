@@ -16,10 +16,13 @@ const GROUPS = {
   activity: { files: ["js/projects/activity-log-ui.js"], key: "featActivity" },
   gallery: { files: ["js/tasks/template-gallery.js", "js/tasks/template-gallery-categories.js"], global: "galleryHTML", key: "featGallery" },
   reports: { files: ["js/views/reports.js"], key: "featReports" },
+  whiteboard: { files: ["lib/edgeless-geom.js", "js/whiteboard/edgeless.js", "js/whiteboard/edgeless-elements.js", "js/whiteboard/edgeless-arrange.js", "js/whiteboard/edgeless-notes.js", "js/whiteboard/edgeless-mindmap.js",
+    "js/whiteboard/edgeless-present.js", "js/whiteboard/edgeless-export.js", "js/whiteboard/edgeless-templates.js", "js/whiteboard/edgeless-frame-pictures.js", "js/whiteboard/edgeless-note-order.js",
+    "js/whiteboard/edgeless-embeds.js", "js/whiteboard/edgeless-quick-connect.js"], global: "TrellisEdgelessGeom", key: "featWhiteboard" },
 };
 const ALL = Object.values(GROUPS).flatMap(g => g.files);
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */
-const profile = settings => s => { try { localStorage.setItem("trellis-tasks-v1", JSON.stringify({ tasks: {}, projects: {}, pages: {}, settings: s })); } catch (e) {} };
+const profile = settings => ([s, pages]) => { try { localStorage.setItem("trellis-tasks-v1", JSON.stringify({ tasks: {}, projects: {}, pages: pages || {}, settings: s })); } catch (e) {} };
 
 const T = async (id, fn, o = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
@@ -29,7 +32,7 @@ const T = async (id, fn, o = {}) => {
     const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
     p.loaded = []; p.on("request", r => { const u = r.url(); const i = u.indexOf("/app/"); if (u.startsWith("file:") && i >= 0) p.loaded.push(u.slice(i + 5)); });
     await p.route(/^https?:\/\//, r => r.abort());
-    if (o.settings) await p.addInitScript(profile(o.settings), o.settings);
+    if (o.settings) await p.addInitScript(profile(o.settings), [o.settings, o.pages || null]);
     await p.goto(APP + "#inbox"); await ready(p);
     const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
     const idle = () => ev(() => new Promise(r => (window.requestIdleCallback ? requestIdleCallback(() => setTimeout(r, 50), { timeout: 3000 }) : setTimeout(r, 300))));
@@ -62,6 +65,8 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     await ev(() => go("inbox"));
     ok(!(await ev(() => Lazy.loaded("zettelkasten"))) && requested(p, GROUPS.zettelkasten.files).length === 0, "slip box tools do not load while Zettelkasten is off");
     ok(await ev(() => /Burndown and history/.test(document.querySelector("#side").textContent)), "the Taskwarrior sidebar entry shows by default");
+    ok(await ev(() => Lazy.loaded("whiteboard") && typeof Edgeless.mount === "function" && typeof TrellisEdgelessGeom === "object"), "default profile: the whiteboard loads when the browser is idle");
+    ok(await ev(() => /Whiteboards/.test(document.querySelector("#side").textContent)), "the Whiteboards sidebar entry shows by default");
   });
 
   await T("FT-02", async ({ p, ok, ev, idle, wait }) => {
@@ -70,6 +75,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok((await tagsOf(ev, ALL)).length === 0, "and adds none of their script tags");
     ok(await ev(() => typeof OfficeExport === "undefined" && typeof TrellisDocModel === "undefined" && typeof TWRUI === "undefined"), "their globals are not defined");
     ok(!(await ev(() => /Burndown and history|Active timers|Statistics/.test(document.querySelector("#side").textContent))), "Taskwarrior sidebar entries are hidden");
+    ok(!(await ev(() => /Whiteboards/.test(document.querySelector("#side").textContent))) && (await ev(() => typeof Edgeless === "object" && typeof Edgeless.mount)) === "undefined", "the Whiteboards sidebar entry is hidden and the canvas is not loaded");
     await ev(() => go("settings")); await wait(500);
     ok(!(await ev(() => !!document.querySelector('[data-sec="tw4-usc"], #set-tw4-usc') || /User shortcuts/.test(document.querySelector("#viewBody, #modalWrap").textContent))), "the Taskwarrior settings section is hidden");
     const noZk = ALL.filter(f => !GROUPS.zettelkasten.files.includes(f)); // Settings → CSS snippets (zkx-css) is drawn by zettel-more-ui.js: that section loads it on first use, as before
@@ -81,7 +87,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => !!document.querySelector("#viewBody .vx-metrics"))) && !(await ev(() => !!document.querySelector('#side [data-route="summary"]'))), "Progress shows no metrics charts and the Summary entry is hidden");
     ok(requested(p, GROUPS.reports.files).length === 0, "reports.js is not requested");
     await ev(() => go("inbox"));
-  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false } });
+  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false } });
 
   await T("FT-03", async ({ p, ok, ev, wait }) => {
     await wait(800);
@@ -100,17 +106,18 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     const cases = await ev(() => {
       const keep = S.settings; const out = [];
       const at = (s, id) => { S.settings = s; try { return Lazy.on(id); } finally { S.settings = keep; } };
-      for (const [id, key] of [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"]]) out.push([id, at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)]);
+      for (const [id, key] of [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"]]) out.push([id, at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)]);
       out.push(["zettelkasten", at({}, "zettelkasten"), at({ zk: { on: true } }, "zettelkasten"), at({ zk: { on: true }, featZettelkasten: false }, "zettelkasten"), at({ zk: { on: false }, featZettelkasten: true }, "zettelkasten")]);
       return out;
     });
     ok(JSON.stringify(cases[0]) === '["office",true,false,true]', "office: on unless featOffice is false");
     ok(JSON.stringify(cases[1]) === '["taskwarrior",true,false,true]', "taskwarrior: on unless featTaskwarrior is false");
-    ok(JSON.stringify(cases[5]) === '["zettelkasten",false,true,false,true]', "zettelkasten: unset follows zk.on; the feature key wins once set");
+    ok(JSON.stringify(cases[6]) === '["zettelkasten",false,true,false,true]', "zettelkasten: unset follows zk.on; the feature key wins once set");
+    ok(JSON.stringify(cases[5]) === '["whiteboard",true,false,true]', "whiteboard: on unless featWhiteboard is false");
     ok(JSON.stringify(cases[4]) === '["reports",true,false,true]', "reports: on unless featReports is false");
     ok(JSON.stringify(cases[3]) === '["gallery",true,false,true]', "gallery: on unless featGallery is false");
     ok(JSON.stringify(cases[2]) === '["activity",true,false,true]', "activity: on unless featActivity is false");
-    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten", "activity", "gallery", "reports"].includes(g.id))), "every group's when is covered above");
+    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten", "activity", "gallery", "reports", "whiteboard"].includes(g.id))), "every group's when is covered above");
   });
 
   await T("FT-05", async ({ ok, ev, wait, idle }) => {
@@ -130,6 +137,8 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     await ev(() => Presets.apply("taskwarrior")); await wait(200);
     ok(await ev(() => S.settings.featTaskwarrior === true && Lazy.on("taskwarrior") && /Burndown and history/.test(document.querySelector("#side").textContent)), "applying it switches the group on");
     ok(await ev(() => Presets.plan("zettlr").some(c => c.key === "featZettelkasten" && c.to === true)), "the Zettlr preset turns slip box tools on");
+    await ev(() => { S.settings.featWhiteboard = false; });
+    ok(await ev(() => Presets.plan("affine").some(c => c.key === "featWhiteboard" && c.to === true)), "the AFFiNE preset turns whiteboards on");
     await ev(() => { S.settings.featOffice = false; Presets.apply("trellis"); }); await wait(200);
     ok(await ev(() => S.settings.featOffice === true && S.settings.featTaskwarrior === true), "Trellis defaults put the features back to their defaults");
   }, { settings: { featTaskwarrior: false } });
@@ -147,7 +156,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(JSON.stringify(r.out) === "[false,true,false]", "the settings file carries the feature keys");
     ok(JSON.stringify(r.back) === "[false,true,false]", "importing it puts them back");
     ok(r.badSkipped, "a non-boolean feature value is refused");
-    ok(await ev(() => { const g = TrellisSync.SYNC_GROUPS.find(x => x.id === "choices"); return ["featOffice", "featTaskwarrior", "featZettelkasten"].every(k => g.keys.includes(k)); }), "the feature keys sync in the choices group");
+    ok(await ev(() => { const g = TrellisSync.SYNC_GROUPS.find(x => x.id === "choices"); return ["featOffice", "featTaskwarrior", "featZettelkasten", "featWhiteboard"].every(k => g.keys.includes(k)); }), "the feature keys sync in the choices group");
   });
 
   await T("FT-08", async ({ p, ok, ev, wait }) => {
@@ -157,6 +166,20 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => typeof OfficeExport === "object"), "an office action still loads the group on first use and opens its dialog");
     await ev(() => closeModal());
   }, { settings: { featOffice: false } });
+
+  /* FT-10: whiteboards switched off: nothing of the canvas preloads and doc pages lose the Page / Edgeless switch, but a board's
+     record is still in the backup snapshot (so it syncs, exports and backs up), and opening the board loads the group. */
+  const BOARD = { wb1: { id: "wb1", title: "Plan board", body: "", mode: "edgeless", edgeless: [{ id: "s1", type: "shape", kind: "rect", x: 10, y: 10, w: 80, h: 40, z: "a0", text: "Kick-off" }], createdAt: "2026-01-01T09:00", updatedAt: "2026-01-01T09:00" },
+    doc1: { id: "doc1", title: "Notes", body: "hello", createdAt: "2026-01-01T09:00", updatedAt: "2026-01-01T09:00" } };
+  await T("FT-10", async ({ p, ok, ev, wait, idle }) => {
+    await idle(); await wait(600);
+    ok(!(await ev(() => Lazy.loaded("whiteboard"))) && requested(p, GROUPS.whiteboard.files).length === 0, "off at start: none of the canvas files is requested");
+    await ev(() => go("page-doc1")); await wait(400);
+    ok(await ev(() => !!document.querySelector("#viewBody .afp-doc") && !document.querySelector('#viewBody [data-act="edg-mode"]')), "a doc page has no Page / Edgeless switch while the feature is off");
+    ok(await ev(() => { const ps = buildSnapshot().pages; const pg = Array.isArray(ps) ? ps.find(x => x.id === "wb1") : ps && ps.wb1; return !!pg && pg.mode === "edgeless" && pg.edgeless.length === 1 && pg.edgeless[0].text === "Kick-off"; }), "the board's record (mode and elements) is in the backup snapshot");
+    await ev(() => go("page-wb1")); await p.waitForSelector("#viewBody .edg", { timeout: 10000 });
+    ok(await ev(() => Lazy.loaded("whiteboard") && Edgeless.state && Edgeless.state.pid === "wb1" && Edgeless.state.els.size === 1), "opening the board loads the canvas on first use and shows its element");
+  }, { settings: { featWhiteboard: false }, pages: BOARD });
 
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n${fails.join("\n")}` : `\nAll ${n} checks passed`);

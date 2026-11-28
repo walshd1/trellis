@@ -10,7 +10,6 @@
     edgLock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', edgUnlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
     edgGroup: '<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><path d="M3 15v6h6M21 9V3h-6" stroke-dasharray="2 2"/>',
     edgAlign: '<path d="M4 3v18M8 7h12M8 12h7M8 17h10"/>', edgLayer: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
-    edgUp: '<path d="M12 19V5M5 12l7-7 7 7"/>', edgDown: '<path d="M12 5v14M5 12l7 7 7-7"/>',
     edgGrid: '<path d="M4 4h16v16H4zM4 10h16M4 15h16M10 4v16M15 4v16"/>', edgFrames: '<rect x="3" y="4" width="7" height="6" rx="1"/><rect x="3" y="14" width="7" height="6" rx="1"/><path d="M13 7h8M13 17h8"/>',
   });
 

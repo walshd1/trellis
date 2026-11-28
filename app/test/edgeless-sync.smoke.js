@@ -32,6 +32,7 @@ async function device(h, name) {
   await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
   await p.goto(h.base + "/index.html#inbox");
   await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+  await p.evaluate(() => Lazy.load("whiteboard")); // the canvas is a Lazy group
   await p.addStyleTag({ content: "#alerts{display:none!important}.local-banner{display:none!important}" });
   await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); }, [h.base, TOKEN, name]);
   const ev = (f, a) => p.evaluate(f, a);

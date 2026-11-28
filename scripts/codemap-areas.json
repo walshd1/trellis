@@ -270,6 +270,10 @@
    "area": "whiteboard",
    "to": "js/whiteboard/edgeless.js"
   },
+  "js/whiteboard/whiteboard.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/whiteboard.js"
+  },
   "js/sync/edit-merge.js": {
    "area": "sync",
    "to": "js/sync/edit-merge.js"

@@ -7,7 +7,7 @@ const path = require("path");
 const fs = require("fs");
 const os = require("os");
 const { harness, typeIn, newPage, body } = require("./docs-lib");
-const H = harness("r2-bugs.smoke.js");
+const H = harness("r2-bugs.smoke.js", { lazy: ["whiteboard"] }); // the whiteboard canvas is a Lazy group
 const { T } = H;
 const ui = ev => ev(() => OM.ui().then(() => true));
 /** One project with workflow states and four items (Plane bugs). Runs in the page. */

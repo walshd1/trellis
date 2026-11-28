@@ -4,7 +4,7 @@
    Run: node test/r2-affine.smoke.js */
 "use strict";
 const { harness, typeIn, newPage, body, TOKEN } = require("./docs-lib");
-const H = harness("r2-affine.smoke.js");
+const H = harness("r2-affine.smoke.js", { lazy: ["whiteboard"] }); // the whiteboard canvas is a Lazy group
 const { T } = H;
 const MOCK = () => {
   const ans = p => {

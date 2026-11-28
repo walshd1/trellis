@@ -61,7 +61,7 @@
   ACT["edg-pres-exit"] = () => exit();
   R.hooks.topbar.push(() => R.btn("edg-present", "edgPresent", IT("present", "Present frames as slides"), {}));
   R.hooks.keys.push((ev, k) => { if (k === "F5" || (ev.altKey && (k === "p" || k === "P"))) { present(); return true; } return false; });
-  PALETTE_PROVIDERS.push(() => [{ group: "Commands", label: () => { if (!st()) throw new Error("no board"); return IT("present", "Present frames as slides"); }, run: () => setTimeout(() => present(), 0) }]);
+  // its palette item (Present frames as slides) is registered at start-up by js/whiteboard/whiteboard.js
   /** The slides of any page's board (the model a later ODP export can consume). */
   Edgeless.slides = pid => { const p = AFP.get(pid); return p ? M.framesToSlides(p.edgeless) : []; };
 

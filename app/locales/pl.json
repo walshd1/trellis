@@ -8420,5 +8420,7 @@
   "lzf.gallery": "Galeria szablonów",
   "lzf.galleryH": "Gotowe projekty. Użyj jednego bez zmian albo zapisz kopię w swoich szablonach i ją zmień.",
   "lzf.reports": "Podsumowanie",
-  "lzf.reportsH": "Raport z tego, co ukończono, pogrupowany według listy lub daty, gotowy do skopiowania lub udostępnienia."
+  "lzf.reportsH": "Raport z tego, co ukończono, pogrupowany według listy lub daty, gotowy do skopiowania lub udostępnienia.",
+  "lzf.wb": "Tablice",
+  "lzf.wbH": "Rysuj na stronach: kształty, karteczki, łączniki, mapy myśli i ramki do prezentacji. Twoje tablice nadal się synchronizują, gdy to jest wyłączone."
 }

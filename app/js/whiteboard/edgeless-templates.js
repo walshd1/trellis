@@ -58,12 +58,10 @@
   function newBoard() { const p = AFP.create({ title: "" }); AFP.update(p.id, { mode: "edgeless", edgeless: [] }); go("page-" + p.id); return p; }
   R.newBoard = newBoard;
   ACT["edg-new"] = () => newBoard();
-  ROUTES.push(route => (route === "edgeless" ? { kind: "edg-list", title: IT("boards", "Whiteboards"), noQuickAdd: true, get actions() { return `<button type="button" class="btn sm primary" data-act="edg-new">${ic("plus")}${esc(IT("newBoard", "New whiteboard"))}</button>`; } } : null));
   BODY["edg-list"] = () => {
     const ps = AFP.pages().filter(p => p.mode === "edgeless").sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     if (!ps.length) return emptyHTML("edgBoard", IT("noBoards", "No whiteboards yet"), IT("noBoardsSub", "A whiteboard is a page you draw on: shapes, sticky notes, connectors, mind maps and frames you can present."));
     return `<div class="afp-index">${ps.map(p => `<div class="afp-ix"><button type="button" class="afp-kid" data-act="nav" data-route="page-${esc(p.id)}">${ic("edgBoard")}<span>${esc(AFP.titleOf(p))}</span></button><span class="muted afp-small">${esc(IT("nEls", "{n, plural, one {# element} other {# elements}}", { n: Array.isArray(p.edgeless) ? p.edgeless.length : 0 }))} · ${esc(fmtAgo(p.updatedAt || p.createdAt))}</span></div>`).join("")}</div>`;
   };
-  NAV_EXTRA.push({ group: "more", route: "edgeless", get label() { return IT("boards", "Whiteboards"); }, icon: "edgBoard" });
-  PALETTE_PROVIDERS.push(() => [{ group: "Create", label: () => IT("newBoard", "New whiteboard"), run: () => setTimeout(newBoard, 0) }, { group: "Navigate", label: () => IT("boards", "Whiteboards"), run: () => setTimeout(() => go("edgeless"), 0) }]);
+  // the route, its sidebar entry and the palette items are in js/whiteboard/whiteboard.js (start-up)
 })();

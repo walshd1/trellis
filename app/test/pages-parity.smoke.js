@@ -3,7 +3,7 @@
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/pages-parity.smoke.js   (ONLY=PGS-91 runs one). */
 "use strict";
 const { harness, typeIn, body, newPage, noHScroll } = require("./docs-lib");
-const H = harness("pages-parity.smoke.js");
+const H = harness("pages-parity.smoke.js", { lazy: ["whiteboard"] }); // the whiteboard canvas is a Lazy group
 const { T } = H;
 
 H.run(async () => {

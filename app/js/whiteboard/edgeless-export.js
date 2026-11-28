@@ -8,7 +8,6 @@
 (() => {
   const R = Edgeless._, M = R.M, IT = R.IT;
   const st = () => R.st;
-  ICONS.edgExport = '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 14v6h14v-6"/>';
   const fileBase = () => String(AFP.titleOf(R.page()) || "board").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").trim().slice(0, 80) || "board";
   const save = (blob, name) => saveDownload(name, blob, blob.type); // core.js
   /** What to export: "board", "frame" (the selected frame's area) or "sel" (the selected elements). */
