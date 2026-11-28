@@ -1,6 +1,8 @@
 {
   "note": "Ratchet for app/test/dups.test.js: the count of duplicate module-level functions may only fall. Regenerate with `node scripts/dup-metrics.js --write-baseline` after removing copies. `allowed` lists every `// dup-ok:` marker (reviewed allow-list).",
-  "count": 358,
-  "clusters": 159,
-  "allowed": []
+  "count": 329,
+  "clusters": 155,
+  "allowed": [
+    "js/tasks/time-tracking.js:hmToMin: Node-required by unit tests (no core.js there)"
+  ]
 }

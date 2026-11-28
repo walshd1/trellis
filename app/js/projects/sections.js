@@ -8,7 +8,7 @@
   /* ======================================================================
      8. INSERT A HEADING FROM THE KEYBOARD (Things Cmd+Shift+N → Alt+Shift+N)
      ====================================================================== */
-  const typing = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable);
+  const typing = isTypingEl;
   function insertHeading() {
     const r = String(S.route || ""); if (!r.startsWith("project-")) { toast(IT("hdOnlyProj", "Headings go in projects. Open a project first.")); return false; }
     const p = S.projects[r.slice(8)]; if (!p) return false;

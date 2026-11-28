@@ -13,11 +13,11 @@
   }, ICONS));
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "vx-ics": "calendar", "vx-track": "time", "vx-logbook": "general", "vx-badge": "appearance" });
   const fmtM = m => { m = Math.max(0, Math.round(m || 0)); const h = Math.floor(m / 60), r = m % 60; return h ? (r ? `${h}h ${r}m` : `${h}h`) : `${r}m`; };
-  const hm = s => { const m = /^(\d{1,2}):(\d{2})/.exec(s || ""); return m ? +m[1] * 60 + +m[2] : null; };
+  const hm = hmToMin;
   const minOf = s => (s && hasTime(s) ? +s.slice(11, 13) * 60 + +s.slice(14, 16) : null);
   const dayName = d => parseYmd(d).toLocaleDateString(undefined, { weekday: "short" });
   const dayShort = d => parseYmd(d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const typing = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable);
+  const typing = isTypingEl;
   const spentMin = t => (typeof SP !== "undefined" && SP.tsdOf ? SP.sumTsd(SP.tsdOf(t)) / 60 : t.timeSpent || 0);
   const leftMin = t => Math.max(0, (t.estimate || 0) - spentMin(t));
   const curRoute = () => (S.search ? "search" : String(S.route || ""));

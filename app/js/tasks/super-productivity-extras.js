@@ -5,7 +5,6 @@
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
   const W = W5U;
-  const curTask = () => (typeof kbTask === "function" ? kbTask() : null) || (S.openId ? S.tasks[S.openId] : null);
 
   /* ======================================================================
      6. SUPER PRODUCTIVITY

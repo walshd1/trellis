@@ -219,7 +219,7 @@ function calDayList(d, items) {
 /* -- capacity: work hours, lunch, "Flow my day" (Super Productivity planner behaviour) -- */
 const CAL_WH_DEF = { enabled: true, start: "09:00", end: "17:00", lunch: false, lunchStart: "13:00", lunchEnd: "14:00" };
 const calWH = () => Object.assign({}, CAL_WH_DEF, S.settings.workHours || {});
-const calHM = s => { const m = /^(\d{1,2}):(\d{2})/.exec(s || ""); return m ? +m[1] * 60 + +m[2] : null; };
+const calHM = hmToMin;
 const calAvailMin = () => typeof SP !== "undefined" ? SP.availableMinutes(calWH()) : 8 * 60;
 const calSpentMin = t => typeof SP !== "undefined" ? SP.sumTsd(SP.tsdOf(t)) / 60 : (t.timeSpent || 0);
 /** Unscheduled My Day / due-today tasks laid out in free time (ghost slices), keyed by day. */

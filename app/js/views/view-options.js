@@ -5,7 +5,6 @@
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
   const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : (many || one + "s")}`);
   const MGX = LXP("mg.");
-  const curProject = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m ? S.projects[m[1]] : null; };
   const MG = { evs: [] };
   const dlog = window.recoverySnapshots.log; // js/io/recovery-snapshots.js (redacted, as every debug-log entry)
   const recoverySnapshot = window.recoverySnapshots.take; // js/io/recovery-snapshots.js (none in the sandbox)
