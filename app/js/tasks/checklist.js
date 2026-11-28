@@ -1,4 +1,8 @@
-/* Checklist item menu and keys; Alt+Enter empty items dropped on close (w7u, w9u). */
+/* Checklist item menu and keys; Alt+Enter empty items dropped on close (w7u, w9u).
+ * Loads at start-up (an index.html script), main global W9U.
+ * ACT handlers: w7u-step-menu, w7u-step-do. Registers: DRAWER_BEFORE, DRAWER_AFTER, Hooks: drawer:close, drawer:open.
+ * Tests: extension-order.smoke.js, globals.smoke.js, wave7-ui.smoke.js, wave9-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w7u.");

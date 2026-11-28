@@ -1,4 +1,8 @@
-/* A freshly opened calendar bookmark keeps its own hash (prefix w5d). */
+/* A freshly opened calendar bookmark keeps its own hash (prefix w5d).
+ * Loads at start-up (an index.html script).
+ * Registers: AFTER, Layers: act:tc-nav, act:tc-mode, act:tc-day, act:tc-today, act:tt-yday, act:nav.
+ * Tests: extension-order.smoke.js, wave5-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (!window.W5D) return;

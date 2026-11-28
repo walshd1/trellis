@@ -1,4 +1,8 @@
-/* Suggested days by load in the task details (w5u). */
+/* Suggested days by load in the task details (w5u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w5u-sugg. Registers: DRAWER_SECTIONS.
+ * Tests: no suite names this file; it is exercised through the pages and suites of the feature it extends.
+ */
 "use strict";
 (() => {
   const IT = LXP("w5u.");

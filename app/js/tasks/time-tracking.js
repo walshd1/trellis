@@ -4,7 +4,21 @@
    stringToMs (src/app/ui/duration/string-to-ms.pipe.ts), streak calculation
    (src/app/features/simple-counter/get-simple-counter-streak-duration.ts), available hours
    (src/app/features/planner/util/calculate-available-hours.ts), worklog export rows/rounding
-   (src/app/features/worklog/worklog-export/worklog-export.util.ts, src/app/util/round-duration.ts). */
+   (src/app/features/worklog/worklog-export/worklog-export.util.ts, src/app/util/round-duration.ts).
+   Loads at start-up (an index.html script), main global SP.
+   ACT handlers: sp-idle-choice, sp-idle-task, sp-idle-ok, sp-al-start, sp-al-myday, sp-al-tomorrow, sp-cd-start,
+     sp-cd-x, sp-brk, sp-play, sp-dur, sp-focus, sp-behind, sp-dur-save, sp-dur-day, sp-dur-del, sp-dur-add,
+     sp-md-addall, sp-md-tomorrow, sp-fd-tab, sp-fd-week, sp-fd-time, sp-fd-brk, sp-fd-met, sp-fd-reflect,
+     sp-fd-remind, form:sp-fd-add, sp-fd-move, sp-fd-day, sp-fd-save, sp-wl-tog, sp-wl-edit, sp-wl-set, sp-wl-restore,
+     sp-export, sp-ex, sp-ex-col, sp-ex-copy, sp-ex-dl, sp-c-inc, sp-c-dec, sp-c-toggle, sp-c-del, sp-c-note,
+     form:sp-c-note, sp-c-new, sp-c-edit, form:sp-c-save, sp-b-move, sp-b-preset, sp-b-new, sp-b-edit, sp-bp-add,
+     sp-bp-del, sp-b-save, sp-b-del, sp-set. Registers: ROUTES, AFTER ×3, NAV_EXTRA ×4, DRAWER_SECTIONS, ROW_META,
+     COMPLETE_HOOKS, SWEEP_HOOKS, ALERT_AFTER, BODY ×3, Pipes: quickadd:fields, Layer points: sp:behindRoll,
+     sp:matchPanel, act:sp-play, act:sp-fd-save, body:worklog, body:habits, act:sp-c-new, act:sp-c-edit,
+     act:form:sp-c-save, body:boards, body:sp-board. Settings written: boards, counters, metrics, tracking (not in
+     SYNC_KEYS), workDays (not in SYNC_KEYS). Strings: spv.*. Routes: finish-day, worklog, habits, boards,
+     sp-settings, board-<id>.
+   Tests: extension-order.smoke.js, ui-sp.smoke.js, ui-sp.test.js, wave9-data.smoke.js. */
 "use strict";
 
 /* ======================= pure helpers (Node-testable) ======================= */

@@ -1,4 +1,8 @@
-/* Default times for due, defer and planned dates (W9D; prefix w9d). */
+/* Default times for due, defer and planned dates (W9D; prefix w9d).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w9d-time. Registers: Pipes: task:patch, quickadd:fields.
+ * Tests: wave9-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (!window.W9D) return;

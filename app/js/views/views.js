@@ -1,4 +1,15 @@
-/* Trellis views: Focus (Mindwtr) + Pomodoro, History, Trash, Progress, Board */
+/* Trellis views: Focus (Mindwtr) + Pomodoro, History, Trash, Progress, Board
+ * Loads at start-up (an index.html script).
+ * ACT handlers: pomo-toggle, pomo-reset, pomo-skip, pomo-stop, pomo-kind, pomo-preset, pomo-cd-min, pomo-link,
+ *   pomo-done, pomo-slim, pomo-link-sel, focus-group, focus-range, focus-only, focus-timer, form:ff-save, ff-all,
+ *   ff-apply, ff-del, mark-reviewed, review-week, hist-tab, hist-restore, hist-trash, proj-reactivate, trash-tab,
+ *   trash-selall, trash-restore, trash-purge, trash-prestore, trash-ppurge, trash-empty, board-clear. Registers:
+ *   AFTER ×2, Layer points: body:focus, body:trash, act:trash-empty, body:progress. Settings written: countdownLast
+ *   (not in SYNC_KEYS), focusFilters (not in SYNC_KEYS), metrics, pomo (not in SYNC_KEYS). Stored: layout focusOnly,
+ *   layout group:focus, layout pomoSlim, layout sort:focus, layout timer. Strings: board.*, filters.*, focus.*,
+ *   pomo.*, trash.*.
+ * Tests: ui-sp.smoke.js.
+ */
 "use strict";
 /* ---------- Focus timer: Pomodoro / Flowtime / Countdown ----------
    Modes and defaults follow Super Productivity's focus mode (MIT, © Johannes Millan; behaviour only):

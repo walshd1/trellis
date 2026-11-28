@@ -1,4 +1,8 @@
-/* Sidebar drag reorders and nests projects; 400 px quick-add placeholder (w6u). */
+/* Sidebar drag reorders and nests projects; 400 px quick-add placeholder (w6u).
+ * Loads at start-up (an index.html script).
+ * Registers: AFTER ×2, SIDE_AFTER.
+ * Tests: wave6-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w6u.");

@@ -1,4 +1,9 @@
-/* Due-soon window for the app badge (badgeIsDueSoon; w6u). */
+/* Due-soon window for the app badge (badgeIsDueSoon; w6u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w6u-bsoon. Registers: Layers: settings:vx-badge.html. Settings written: badgeSoonDays (not in
+ *   SYNC_KEYS).
+ * Tests: wave6-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w6u.");

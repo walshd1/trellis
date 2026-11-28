@@ -1,4 +1,9 @@
-/* Nested project folders: an area inside another area (W9D; prefix w9d). */
+/* Nested project folders: an area inside another area (W9D; prefix w9d).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w9d-fold. Registers: AFTER, SIDE_AFTER, Pipes: areas:filter, Layers: act:new-area, act:edit-area,
+ *   act:pj-area-del, act:form:pj-area. Stored: layout w9dFold.
+ * Tests: wave9-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (!window.W9D) return;

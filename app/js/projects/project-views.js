@@ -1,4 +1,9 @@
-/* Project pages: filter bar, calendar layout, note lists (prefix vx). */
+/* Project pages: filter bar, calendar layout, note lists (prefix vx).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: vx-pc-nav, vx-add-view, new-note-list, note-list-toggle, task-to-note, note-to-task. Registers: AFTER
+ *   ×2, ROW_META, MODAL_AFTER, Pipes: modal:html, Layers: body:project, routeMeta.
+ * Tests: views-extra.smoke.js.
+ */
 "use strict";
 (function () {
   const W = VX;

@@ -1,4 +1,8 @@
-/* Project bookmarks for files and commands, run by the desktop app after a per-device confirmation (W5B.splitCommand: pure, Node; prefix w5b). */
+/* Project bookmarks for files and commands, run by the desktop app after a per-device confirmation (W5B.splitCommand: pure, Node; prefix w5b).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w5b-bm-run, w5b-bm-confirm, form:w5b-bm-add. Registers: AFTER.
+ * Tests: wave5-big.smoke.js.
+ */
 "use strict";
 (() => {
   /** Shell-like split for command bookmarks: quotes group words; no shell features. */

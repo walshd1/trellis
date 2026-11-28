@@ -1,4 +1,8 @@
-/* Starred tasks to the top of lists, a setting (w7u). */
+/* Starred tasks to the top of lists, a setting (w7u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w7u-set. Registers: SETTINGS_SECTIONS, Pipes: rows:nested.
+ * Tests: wave7-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w7u.");

@@ -1,4 +1,8 @@
-/* Drop tasks on Today / Tomorrow / Upcoming / Calendar in the sidebar, or on an Upcoming day (prefix fx). */
+/* Drop tasks on Today / Tomorrow / Upcoming / Calendar in the sidebar, or on an Upcoming day (prefix fx).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: fx-up-quick, form:fx-up-pick, fx-hand-slot, fx-hand-drop. Registers: AFTER, DROP_TARGETS.
+ * Tests: fixes-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const FX = LXP("fx.");

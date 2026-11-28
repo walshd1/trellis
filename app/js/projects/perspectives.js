@@ -1,4 +1,8 @@
-/* Saved perspectives: sidebar order and an availability switch; drag to reorder tags and perspectives (prefix ox). */
+/* Saved perspectives: sidebar order and an availability switch; drag to reorder tags and perspectives (prefix ox).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: ox-persp-move, ox-persp-avail. Registers: AFTER, Layers: body:savedfilter. Settings written: filters.
+ * Tests: org-extra.smoke.js.
+ */
 "use strict";
 (() => {
   if (!globalThis.OrgWs) return; // Node

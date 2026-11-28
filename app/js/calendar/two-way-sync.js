@@ -1,4 +1,10 @@
-/* Two-way calendar sync with Google or Outlook (prefix gx). */
+/* Two-way calendar sync with Google or Outlook (prefix gx).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: gx-cal-on, gx-cal-provider, gx-cal-id, gx-cal-inbox, gx-cal-import, gx-cal-auto, gx-cal-proj,
+ *   gx-cal-sync. Registers: Hooks: task:saved, Pipes: gcal:raw. Settings written: gxCal (not in SYNC_KEYS). Strings:
+ *   w5d.*.
+ * Tests: integrations-extra.smoke.js, wave9-data.smoke.js.
+ */
 "use strict";
 (function () {
   if (!window.GXUI) return;

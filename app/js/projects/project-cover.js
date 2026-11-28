@@ -1,4 +1,9 @@
-/* Project cover banner (colour, gradient or image, like pages), set from the project's ⋯ menu (prefix w9u). */
+/* Project cover banner (colour, gradient or image, like pages), set from the project's ⋯ menu (prefix w9u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w9u-cover, w9u-cover-set, w9u-cover-file, w9u-cover-pos, w9u-cover-pos-ok. Registers: AFTER, Layers:
+ *   body:project.
+ * Tests: wave9-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w9u.");

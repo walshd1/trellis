@@ -1,4 +1,9 @@
-/* Repeat modes: keep a done copy, add on each date, or after completion (W9D; prefix w9d). */
+/* Repeat modes: keep a done copy, add on each date, or after completion (W9D; prefix w9d).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w9d-rmode. Registers: DRAWER_SECTIONS, COMPLETE_HOOKS, SWEEP_HOOKS, Hooks: task:beforeComplete,
+ *   Layers: sp:behindRoll.
+ * Tests: wave9-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (!window.W9D) return;

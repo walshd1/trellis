@@ -1,4 +1,9 @@
-/* Boards: more panel rules, list layout, keyboard (prefix vx). */
+/* Boards: more panel rules, list layout, keyboard (prefix vx).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: vx-prule, vx-b-layout. Registers: ROUTES, AFTER ×2, Layers: sp:matchPanel, body:sp-board,
+ *   body:boards, body:progress, body:worklog, act:sp-fd-save. Routes: summary.
+ * Tests: views-extra.smoke.js.
+ */
 "use strict";
 (function () {
   const W = VX;

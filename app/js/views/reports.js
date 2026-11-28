@@ -1,4 +1,9 @@
-/* Metrics charts, Summary report, celebration, worklog export (prefix vx). */
+/* Metrics charts, Summary report, celebration, worklog export (prefix vx).
+ * Loads lazily (lazy, loaded by js/views/planner.js Lazy.group("reports")), not at start-up.
+ * ACT handlers: vx-sum, vx-sum-copy, vx-sum-share, vx-sum-dl, vx-share-summary, vx-wl-export, vx-celebrate-set.
+ *   Registers: BODY. Settings written: vxCelebrate (not in SYNC_KEYS).
+ * Tests: features.smoke.js, views-extra.smoke.js.
+ */
 "use strict";
 (function () {
   const W = VX;

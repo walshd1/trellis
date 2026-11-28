@@ -1,4 +1,8 @@
-/* The weekly review's reflection card: preview, styles, 140 characters (window.reflectionCard; prefix fx). */
+/* The weekly review's reflection card: preview, styles, 140 characters (window.reflectionCard; prefix fx).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: fx-card-style, rv-share-card. Registers: AFTER. Stored: layout cardStyle.
+ * Tests: fixes-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const FX = LXP("fx.");

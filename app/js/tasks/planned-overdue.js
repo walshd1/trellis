@@ -1,4 +1,8 @@
-/* Past planned dates count as overdue (window.isPlannedOverdue; prefix fd). */
+/* Past planned dates count as overdue (window.isPlannedOverdue; prefix fd).
+ * Loads at start-up (an index.html script).
+ * Registers: ROW_META, Layers: filter:compile, filter:search.
+ * Tests: fixes-data.smoke.js.
+ */
 "use strict";
 (() => {
   const FD = LXP("fd.");

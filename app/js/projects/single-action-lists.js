@@ -1,4 +1,8 @@
-/* Single-action lists and the paste URL command (URL_ACTIONS; prefix w5d). */
+/* Single-action lists and the paste URL command (URL_ACTIONS; prefix w5d).
+ * Loads at start-up (an index.html script).
+ * Registers: NEXT_ACTION_SKIP, URL_ACTIONS, MODAL_AFTER, Layers: engine:projectHasNextAction, act:form:pj-project.
+ * Tests: wave5-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (!window.W5D) return;

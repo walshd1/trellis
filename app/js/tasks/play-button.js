@@ -1,4 +1,8 @@
-/* Row play button: plain tracking or a Pomodoro focus session (prefix fd). */
+/* Row play button: plain tracking or a Pomodoro focus session (prefix fd).
+ * Loads at start-up (an index.html script).
+ * Registers: SETTINGS_SECTIONS.
+ * Tests: fixes-data.smoke.js.
+ */
 "use strict";
 (() => {
   const FD = LXP("fd.");

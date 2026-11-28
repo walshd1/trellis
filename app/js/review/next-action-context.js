@@ -1,4 +1,7 @@
-/* "What's the next action?" only in context (napInContext). */
+/* "What's the next action?" only in context (napInContext).
+ * Loads at start-up (an index.html script).
+ * Tests: wave5-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const $1 = (s, r = document) => r.querySelector(s);

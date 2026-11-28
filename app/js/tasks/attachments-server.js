@@ -1,4 +1,8 @@
-/* Large attachments through the sync server's blob store (W10D.blob*; prefix w10d). */
+/* Large attachments through the sync server's blob store (W10D.blob*; prefix w10d).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w10d-blob-get. Registers: DRAWER_SECTIONS, ATTACHMENT_STORES.
+ * Tests: redteam-crypto2.test.js, wave10-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (!window.W10D) return;

@@ -1,4 +1,8 @@
-/* Notes preview: pipe tables, attachment images (w6u). */
+/* Notes preview: pipe tables, attachment images (w6u).
+ * Loads at start-up (an index.html script).
+ * Registers: MD_LAYERS.
+ * Tests: wave6-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w6u.");

@@ -1,5 +1,11 @@
 /* Rich notes: Markdown tables and images in the rich editor (window.W5BRich), and list background photos that sync (settings.bgPhotos;
- * pure: W5B, Node; prefix w5b). */
+ * pure: W5B, Node; prefix w5b).
+ * Loads at start-up (an index.html script), main global W5BRich.
+ * ACT handlers: w5b-rt-img, w5b-rt-up, w5b-bg-sync, w5b-bg-share. Registers: SETTINGS_SECTIONS, Pipes: md:src,
+ *   Layers: act:ux-theme, act:ux-bg-set, act:ux-bg-upload, act:ux-img-del. Settings written: bgPhotos. Stored: layout
+ *   w5bBgSync.
+ * Tests: wave12-notes.smoke.js, wave5-big.smoke.js.
+ */
 "use strict";
 (() => {
   const isSep = l => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);

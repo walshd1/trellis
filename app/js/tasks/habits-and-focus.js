@@ -1,4 +1,10 @@
-/* Habit archive, focus records by hand, monthly lunar repeat, ambient sounds (w5u). */
+/* Habit archive, focus records by hand, monthly lunar repeat, ambient sounds (w5u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w5u-habit-archive, w5u-habit-unarchive, w5u-habit-showarch, w5u-frec-add, w5u-frec-edit,
+ *   w5u-frec-del, form:w5u-frec. Registers: AFTER ×2, COMPLETE_HOOKS, DRAWER_AFTER, Layers: body:habits,
+ *   body:tt-focus, act:tt-srep, settings:tt-pomo.html. Settings written: counters, metrics.
+ * Tests: no suite names this file; it is exercised through the pages and suites of the feature it extends.
+ */
 "use strict";
 (() => {
   const IT = LXP("w5u.");

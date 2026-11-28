@@ -1,7 +1,14 @@
 /* Vendored from the Trellis app (js/taskwarrior/taskwarrior.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
 /* Taskwarrior gap wave A (docs/benchmarks/FULL-TASKWARRIOR.md, "Round-1 fixes"; prefix twa).
  * Taskwarrior is MIT-licensed; this is written from its documented behaviour (task(1), taskrc(5)), no code copied.
- * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, taskwarrior chapter, "Module notes kept out of start-up files". */
+ * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, taskwarrior chapter, "Module notes kept out of start-up files".
+ * Loads at start-up (an index.html script), main global TWA.
+ * ACT handlers: twa-exp, twa-ahead, twa-qo, twa-export, twa-set. Registers: ROUTES, AFTER ×2, NAV_EXTRA,
+ *   DRAWER_SECTIONS, ROW_META, SETTINGS_SECTIONS, COMPLETE_HOOKS ×2, SWEEP_HOOKS ×2, BODY. Strings: io.*, twa.*.
+ *   Routes: object, blocked.
+ * Tests: r11.smoke.js, r11.test.js, r12.smoke.js, safe-json.test.js, taskwarrior-r2.smoke.js, taskwarrior-r2.test.js,
+ *   taskwarrior.test.js.
+ */
 "use strict";
 const TWA = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)

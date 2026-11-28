@@ -1,4 +1,9 @@
-/* Project comments and link bookmarks (prefix ox). */
+/* Project comments and link bookmarks (prefix ox).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: ox-pcomments, form:ox-pcomment, ox-pcomment-del, ox-bookmarks, form:ox-bm-add, ox-bm-del, ox-bm-move,
+ *   ox-bm-open. Registers: AFTER.
+ * Tests: org-extra.smoke.js.
+ */
 "use strict";
 (() => {
   if (!globalThis.OrgWs) return; // Node

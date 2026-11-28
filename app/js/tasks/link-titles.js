@@ -1,4 +1,9 @@
-/* A captured web address gets a link and its page's title; W13C loads the lazy w13c modules (prefix w13c). */
+/* A captured web address gets a link and its page's title; W13C loads the lazy w13c modules (prefix w13c).
+ * Loads at start-up (an index.html script), main global W13C.
+ * ACT handlers: w13c. Registers: AFTER, DRAWER_SECTIONS, SETTINGS_SECTIONS, Store.on, SETTINGS_CATEGORY_OF:
+ *   w13c-look. Stored: layout lookupTitles, layout sttLocalReady, layout sttProvider, layout w13cRetry.
+ * Tests: w13-cal.smoke.js, w13-import.test.js, w13-wave-e.smoke.js, wave9-pages.smoke.js.
+ */
 "use strict";
 const W13C = (() => {
   const W = window; const T = LXP("w13c.");

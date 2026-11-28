@@ -1,4 +1,10 @@
-/* Day-column cards, Filters popover, Today / Upcoming boards, Planner (VX: test hook; prefix vx). */
+/* Day-column cards, Filters popover, Today / Upcoming boards, Planner (VX: test hook; prefix vx).
+ * Loads at start-up (an index.html script), main global VX.
+ * ACT handlers: vx-f-assignee, vx-save-view, vx-layout, vx-pl-nav, vx-pl-n. Registers: ROUTES, AFTER ×2, NAV_EXTRA
+ *   ×2, BODY, Layers: filterState, activeFilterCount, areaFiltered, body:today, body:upcoming. Settings written:
+ *   boards. Stored: layout vxLayout:, layout vxPlN. Strings: lzf.*. Routes: today, upcoming, planner, project-<id>.
+ * Tests: views-extra.smoke.js.
+ */
 "use strict";
 (function () {
   const VT = LXP("vx.");

@@ -1,4 +1,8 @@
-/* Task menu: Add task above / below, and the Quick Move picker (prefix fx). */
+/* Task menu: Add task above / below, and the Quick Move picker (prefix fx).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: form:fx-ins, fx-qm-pick. Registers: TASK_MENU, Layer points: act:form:fx-ins.
+ * Tests: fixes-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const FX = LXP("fx.");

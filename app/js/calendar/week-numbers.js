@@ -1,4 +1,8 @@
-/* Calendar week numbers; holidays on empty schedule days (w7u; W7U: merged test hook). */
+/* Calendar week numbers; holidays on empty schedule days (w7u; W7U: merged test hook).
+ * Loads at start-up (an index.html script), main global W7U.
+ * ACT handlers: w7u-wk. Registers: AFTER, SETTINGS_SECTIONS. Settings written: calWeekNumbers (not in SYNC_KEYS).
+ * Tests: extension-order.smoke.js, globals.smoke.js, wave6-ui.smoke.js, wave7-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w7u.");

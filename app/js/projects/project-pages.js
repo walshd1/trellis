@@ -1,6 +1,23 @@
 /* Trellis project & saved-filter pages: header, views (list / kanban / table / gantt), project, area and
    filter modals, sidebar project drag & drop. Clean-room implementation of the behaviour described in the
-   Vikunja and Mindwtr user documentation (projects, views, saved filters, sections, flow modes). */
+   Vikunja and Mindwtr user documentation (projects, views, saved filters, sections, flow modes).
+   Loads at start-up (an index.html script), main global ProjectUI.
+   ACT handlers: pjl-status, pjl-tag, pjl-focus, tl-zoom, tl-today, pj-pop, pj-back, pj-twist, pj-view,
+     pj-complete-ask, pj-complete, pj-cancel, pj-reactivate, pj-archive, pj-unarchive, pj-dup, pj-focus, pj-fav,
+     pj-del-ask, pj-cols, pjl-menu, pj-flow, pj-sort, pj-sec-rename, form:pj-sec-name, pj-sec-flow, pj-sec-move,
+     pj-sec-del-ask, pj-sec-del, pj-sec-add, form:pj-sec-add, pj-tag-filter, form:pj-add-sec, pj-b-rename,
+     form:pj-b-name, form:pj-b-limit, pj-b-done, pj-b-default, pj-b-collapse, pj-b-move, pj-b-del-ask, pj-b-del,
+     form:pj-add-card, form:pj-add-col, pj-tsort, pj-tsort-clear, pj-tcol, form:pj-add-row, pj-grange, pj-gundated,
+     form:pj-add-gantt, pj-f-fav, pj-f-home, pj-f-del, pj-views, pj-v-title, pj-v-filter, pj-v-move, pj-v-del,
+     pj-v-dup, form:pj-add-view, new-project, edit-project, pj-area-sel, form:pj-project, new-area, edit-area,
+     form:pj-area, pj-area-del, new-filter, edit-filter, pj-f-del-m, form:pj-filter. Registers: ROUTES ×3, AFTER ×3,
+     NAV_EXTRA, Layer points: body:project, body:savedfilter, act:pj-complete, act:form:pj-project, act:new-project,
+     act:edit-project, act:new-area, act:edit-area, act:form:pj-area, act:pj-area-del. Settings written: areas,
+     filters, homeRoute. Stored: layout pjColumns. Strings: nav.*, plx.*, projects.*, timeline.*, w12u.*, w13b.*,
+     xo.*. Routes: string, projects, timeline, filter-, project-<id>, filter-<id>.
+   Tests: appflowy-db.smoke.js, bugs.smoke.js, docs-publish.smoke.js, globals.smoke.js, office-export.smoke.js,
+     perf-app.js, plane-a.smoke.js, r2-bugs.smoke.js, r2-plane.smoke.js, sp-vik.smoke.js, taskwarrior-b.smoke.js,
+     ui-interact.smoke.js, ui-project.smoke.js, wave10-ui.smoke.js, wave12-ui.smoke.js, wave9-ui.smoke.js. */
 "use strict";
 (() => {
   const DW = 30, RH = 34;           // gantt: px per day, px per row

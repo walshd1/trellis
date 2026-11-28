@@ -1,4 +1,9 @@
-/* Drag to reorder rows and Kanban buckets, pin to top, attachment previews (prefix vx). */
+/* Drag to reorder rows and Kanban buckets, pin to top, attachment previews (prefix vx).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: pin-task, vx-zoom, vx-zoom-step, vx-pdf. Registers: AFTER ×2, DRAWER_SECTIONS, TASK_MENU. Strings:
+ *   cho.*.
+ * Tests: views-extra.smoke.js.
+ */
 "use strict";
 (function () {
   const W = VX;

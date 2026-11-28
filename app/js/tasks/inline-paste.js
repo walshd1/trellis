@@ -1,4 +1,8 @@
-/* Pasting several lines into an inline new-task field offers "Add N tasks", like the quick-add box (prefix w10u). */
+/* Pasting several lines into an inline new-task field offers "Add N tasks", like the quick-add box (prefix w10u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w10u-paste.
+ * Tests: wave10-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w10u.");

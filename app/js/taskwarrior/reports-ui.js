@@ -6,7 +6,11 @@
  *     "Show more". Rows open the task and take the colour rules (js/taskwarrior/colors.js).
  *   History and burndown (item 10): for all tasks, a project, a saved filter or any filter typed in, per day / week /
  *     month / year: tasks added, completed and deleted (table and chart), and a burndown (pending / started / done at the
- *     end of each period). The charts reuse the Plane analytics chart styles and axis ticks (js/plane/plane.js). */
+ *     end of each period). The charts reuse the Plane analytics chart styles and axis ticks (js/plane/plane.js).
+ * Loads lazily (lazy, loaded by js/taskwarrior/reports.js Lazy.group("taskwarrior")), not at start-up.
+ * Strings: afd.*, plx.*, route.*, sort.*, twb.*.
+ * Tests: features.smoke.js, sw-cache.smoke.js.
+ */
 "use strict";
 globalThis.TWRUI = (() => {
   const L2 = TwbLib;

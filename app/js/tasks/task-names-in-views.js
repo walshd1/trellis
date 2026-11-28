@@ -1,4 +1,8 @@
-/* Markdown task names in calendar, Gantt, Plan; stripped in notifications and title (w7u). */
+/* Markdown task names in calendar, Gantt, Plan; stripped in notifications and title (w7u).
+ * Loads at start-up (an index.html script).
+ * Registers: AFTER, Pipes: notify:text.
+ * Tests: wave7-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const $1 = (s, r = document) => r.querySelector(s);

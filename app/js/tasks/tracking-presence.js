@@ -1,4 +1,9 @@
-/* Time tracking presence across devices: "tracking on another device" banner (W7D; prefix w7d). */
+/* Time tracking presence across devices: "tracking on another device" banner (W7D; prefix w7d).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w7d-pres-here, w7d-pres-stop. Registers: AFTER, Hooks: tracking:start, tracking:after. Settings
+ *   written: trackPresence.
+ * Tests: wave7-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (!window.W7D) return;

@@ -1,4 +1,8 @@
-/* Insert a heading from the keyboard (W6U.insertHeading; w6u). */
+/* Insert a heading from the keyboard (W6U.insertHeading; w6u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: form:w6u-hd. Registers: HELP_SECTIONS.
+ * Tests: wave6-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w6u.");

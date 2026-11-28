@@ -1,6 +1,20 @@
 /* AppFlowy-style database features for projects (package C of docs/benchmarks/FULL-APPFLOWY.md; prefix afd).
  * AppFlowy is AGPL-3.0: behaviour from its public documentation and product knowledge only, no code copied.
- * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, projects chapter, "Module notes kept out of start-up files". */
+ * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, projects chapter, "Module notes kept out of start-up files".
+ * Loads at start-up (an index.html script), main global AFDB.
+ * ACT handlers: afd-set, afd-multi, form:afd-addopt, afd-range, afd-cl-tog, afd-cl-del, form:afd-cl-add, afd-rel-del,
+ *   afd-rel-add, afd-file-del, form:afd-file-add, afd-file-att, afd-modal-done, afd-pm-open, afd-pm-close,
+ *   form:afd-pm-add, afd-pm-name, afd-pm-icon, afd-pm-type, afd-pm-more, afd-pm-dup, afd-pm-del, afd-pm-move,
+ *   form:afd-opt-add, afd-opt-name, afd-opt-color, afd-opt-move, afd-opt-del, afd-fmt, afd-rel-target, afd-roll,
+ *   afd-pop, afd-groupby, afd-card-default, afd-card-prop, afd-card-cover, afd-selall, afd-noop, afd-gtwist,
+ *   afd-calc, afd-colmove, pj-tcol, pj-tsort, afd-csv, afd-xlsx, afd-cell, form:afd-kb-add, afd-bcolor,
+ *   form:afd-feed-add, afd-form-edit, afd-form-again, afd-form-meta, afd-form-field, form:afd-form-submit, afd-chart,
+ *   afd-chart-sel, afd-cal-nav, afd-cal-prop, afd-cal-weekends. Registers: AFTER ×4, DRAWER_SECTIONS, BUCKET_MENU,
+ *   Layers: body:project. Strings: afd.*, plx.*, w12u.*, xo.*.
+ * Tests: appflowy-ai.smoke.js, appflowy-db.smoke.js, collab.smoke.js, extension-order.smoke.js, globals.smoke.js,
+ *   objects.smoke.js, plane-b.smoke.js, r2-bugs.smoke.js, r2-plane.smoke.js, taskwarrior-b.smoke.js,
+ *   wave9-ai.smoke.js, wave9-ui.smoke.js.
+ */
 "use strict";
 const PROP_TYPES = {};
 (() => {

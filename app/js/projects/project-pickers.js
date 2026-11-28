@@ -1,4 +1,8 @@
-/* The drawer's Project picker offers New project… (FixesUI: merged test hook; prefix fx). */
+/* The drawer's Project picker offers New project… (FixesUI: merged test hook; prefix fx).
+ * Loads at start-up (an index.html script).
+ * Registers: DRAWER_AFTER.
+ * Tests: fixes-ui.smoke.js.
+ */
 "use strict";
 const FixesUI = {};
 (() => {

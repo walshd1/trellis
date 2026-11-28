@@ -1,4 +1,8 @@
-/* Multi-select: changing lists clears the selection; Export selected as CSV saves a file (prefix w10u). */
+/* Multi-select: changing lists clears the selection; Export selected as CSV saves a file (prefix w10u).
+ * Loads at start-up (an index.html script).
+ * Registers: AFTER, Hooks: route:change, route:changed, Layers: act:bulk-export.
+ * Tests: wave10-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w10u.");

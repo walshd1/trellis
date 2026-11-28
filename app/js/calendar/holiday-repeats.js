@@ -1,4 +1,9 @@
-/* Public holidays, holiday-aware workday repeats; the drawer's Inbox section, skip holidays, workspace (pure: OrgX; prefix ox). */
+/* Public holidays, holiday-aware workday repeats; the drawer's Inbox section, skip holidays, workspace (pure: OrgX; prefix ox).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: ox-hol-country, form:ox-hol-add, ox-hol-del, ox-skip-hol. Registers: DRAWER_SECTIONS,
+ *   SETTINGS_SECTIONS, COMPLETE_HOOKS. Settings written: holidayCountry, holidayDates.
+ * Tests: org-extra.smoke.js.
+ */
 "use strict";
 (() => {
   const parse = s => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };

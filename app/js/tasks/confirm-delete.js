@@ -1,4 +1,7 @@
-/* To Do key preset turns on Confirm before deleting once (w5u). */
+/* To Do key preset turns on Confirm before deleting once (w5u).
+ * Loads at start-up (an index.html script).
+ * Tests: no suite names this file; it is exercised through the pages and suites of the feature it extends.
+ */
 "use strict";
 (() => {
   const IT = LXP("w5u.");

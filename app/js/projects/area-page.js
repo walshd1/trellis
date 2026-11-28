@@ -1,4 +1,8 @@
-/* Area page ("space": its projects and pages) with Duplicate area, and grid Wrap text per column (prefix w12u). */
+/* Area page ("space": its projects and pages) with Duplicate area, and grid Wrap text per column (prefix w12u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w12u-area-page, w12u-area-dup, w12u-wrap. Registers: ROUTES, BODY. Settings written: areas.
+ * Tests: wave12-ui.smoke.js.
+ */
 "use strict";
 (() => {
   if (!globalThis.document) return;

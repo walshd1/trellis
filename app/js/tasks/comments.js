@@ -1,4 +1,9 @@
-/* Task comments: emoji reactions, @mentions of known people, voice notes (W5B.mentionsIn: pure, Node; prefix w5b). */
+/* Task comments: emoji reactions, @mentions of known people, voice notes (W5B.mentionsIn: pure, Node; prefix w5b).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w5b-react-pick, w5b-react, w5b-cmt-voice, w5b-mention. Registers: Hooks: task:save, Layers:
+ *   act:cmt-del.
+ * Tests: wave5-big.smoke.js.
+ */
 "use strict";
 (() => {
   /** "@Name" mentions of known people in a comment (longest names first, case-insensitive, whole words). */

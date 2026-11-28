@@ -1,4 +1,9 @@
-/* Break reminder pictures (w6u). */
+/* Break reminder pictures (w6u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w6u-brk-img, w6u-brk-del, w6u-brk-add. Registers: ALERT_AFTER, Pipes: sp:settings. Settings written:
+ *   sp (not in SYNC_KEYS).
+ * Tests: wave6-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w6u.");

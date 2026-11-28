@@ -1,4 +1,14 @@
-/* Trellis task detail drawer */
+/* Trellis task detail drawer
+ * Loads at start-up (an index.html script).
+ * ACT handlers: att-open, lp-pick, d-link-task, d-notes-mode, d-clear, d-prio, d-energy, d-ctx, d-tag, d-color,
+ *   d-cover, del-step, link-del, rec-clear, rec-day, rem-add, rem-custom, rem-del, rel-add, rel-del, cmt-del,
+ *   cmt-edit, cmt-cancel, cmt-save, cmt-order, d-menu, d-dup, d-archive, d-cancel, d-trash, d-restore, d-skip,
+ *   d-cancel-series, d-checklist-reset, d-backdate, d-backdate-x, d-backdate-ok, d-to-project, copy-ident,
+ *   myday-toggle, ai-steps, ai-steps-apply, del-file, act-filter, act-all, act-open, d-sec, d-qdate, d-copy-title,
+ *   d-copy-details, d-copy-link, d-done-edit, d-done-x, d-done-save. Registers: Layer points: act:lp-pick,
+ *   act:cmt-del. Strings: drawer.*, plx.*, w9a.*.
+ * Tests: ui-interact.smoke.js, wave9-ai.smoke.js.
+ */
 "use strict";
 const WD_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /* renderDrawer's extension points (app/CONTRACT.md section 5): DRAWER_BEFORE fns(task) run last-pushed first, before the

@@ -1,4 +1,7 @@
-/* Point-and-click builder in the saved filter dialog (prefix vx). */
+/* Point-and-click builder in the saved filter dialog (prefix vx).
+ * Loads at start-up (an index.html script).
+ * Tests: views-extra.smoke.js.
+ */
 "use strict";
 (function () {
   const W = VX;

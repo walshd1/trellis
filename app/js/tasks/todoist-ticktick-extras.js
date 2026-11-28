@@ -11,7 +11,19 @@
  *   6. Smaller rows: Reschedule all overdue (Today), drag between days in Upcoming, completion sound, auto-add tasks
  *      due today to My Day, hide empty smart lists, reverse sort, print and email a list, ticktick quick-add hints.
  * Loaded after js/views/view-options.js; plugs in through ROUTES / BODY / ACT / AFTER / NAV_EXTRA / SETTINGS_SECTIONS /
- * COMPLETE_HOOKS / SWEEP_HOOKS and a few wrappers, so other modules keep working when this file is absent. */
+ * COMPLETE_HOOKS / SWEEP_HOOKS and a few wrappers, so other modules keep working when this file is absent.
+ * Loads at start-up (an index.html script), main global TTX.
+ * ACT handlers: tt-yday, step-promote, form:tt-cd-add, tt-cd-del, tt-hcal, tt-hmon, tt-hday, tt-fs-range, tt-fnote,
+ *   form:tt-fnote, tt-pomo-set, tt-pomos, tt-resched, tt-resched-go, form:tt-resched, tt-nldate, tt-srep, tt-set,
+ *   tt-rev, tt-print, tt-mail. Registers: ROUTES ×4, AFTER ×3, NAV_EXTRA ×5, DRAWER_SECTIONS ×3, ROW_META,
+ *   SETTINGS_SECTIONS ×2, COMPLETE_HOOKS ×2, SWEEP_HOOKS ×2, SIDE_AFTER, DROP_TARGETS, BODY ×5, Hooks: pomo:finish,
+ *   pomo:finished, task:beforeComplete, Pipes: cal:title, tasks:sort, toolbar:html, Layers: filter:compile,
+ *   filter:search, body:savedfilter, body:search, body:calendar, act:tc-nav, body:habits, act:sp-c-new,
+ *   act:sp-c-edit, act:form:sp-c-save, Layer points: act:tt-yday, body:tt-focus, settings:tt-pomo.html, act:tt-srep.
+ *   Settings written: autoMyDayLog (not in SYNC_KEYS), countdowns, counters, metrics, pomo (not in SYNC_KEYS).
+ *   Stored: layout sortRev. Strings: tt.*. Routes: planned, all, tomorrow, myday, countdowns, focus-stats, focus.
+ * Tests: fixes-data.smoke.js, globals.smoke.js, todo-tt.smoke.js.
+ */
 "use strict";
 (function () {
   const TT = (k, fb, v) => (typeof LX === "function" ? LX("tt." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));

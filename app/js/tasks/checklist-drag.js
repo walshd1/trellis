@@ -1,4 +1,8 @@
-/* Checklist steps reorder by drag and keys (w6u; W6U: merged test hook). */
+/* Checklist steps reorder by drag and keys (w6u; W6U: merged test hook).
+ * Loads at start-up (an index.html script), main global W6U.
+ * ACT handlers: w6u-step-move. Registers: DRAWER_AFTER.
+ * Tests: globals.smoke.js, wave6-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w6u.");

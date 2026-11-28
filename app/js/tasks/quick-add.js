@@ -1,4 +1,9 @@
-/* Todoist quick add: #Inbox /Section, "* " uncompletable; Add above / below (w5u). */
+/* Todoist quick add: #Inbox /Section, "* " uncompletable; Add above / below (w5u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w5u-unc. Registers: AFTER, DRAWER_SECTIONS, QA_LAYERS, Hooks: task:beforeComplete, Pipes:
+ *   quickadd:fields, Layers: act:form:fx-ins.
+ * Tests: no suite names this file; it is exercised through the pages and suites of the feature it extends.
+ */
 "use strict";
 (() => {
   const IT = LXP("w5u.");

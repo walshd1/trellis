@@ -1,4 +1,7 @@
-/* Lunar festivals and solar terms for the calendar (window.w7dLunarOf; prefix w7d). */
+/* Lunar festivals and solar terms for the calendar (window.w7dLunarOf; prefix w7d).
+ * Loads at start-up (an index.html script).
+ * Tests: wave7-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (!window.W7D) return;

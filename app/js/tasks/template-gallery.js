@@ -1,4 +1,8 @@
-/* Template gallery: bundled project templates (W7U.galleryTemplates; w7u). */
+/* Template gallery: bundled project templates (W7U.galleryTemplates; w7u).
+ * Loads lazily (lazy, loaded by js/tasks/templates.js Lazy.group("gallery")), not at start-up.
+ * ACT handlers: w7u-gallery, w7u-gal-use, form:w7u-gal, w7u-gal-copy. Settings written: templates (not in SYNC_KEYS).
+ * Tests: features.smoke.js, wave7-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w7u.");

@@ -1,4 +1,8 @@
-/* E-mail reminders and digest through the sync server (W5D; prefix w5d). */
+/* E-mail reminders and digest through the sync server (W5D; prefix w5d).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w5d-mail-load, w5d-mail-test, w5d-mail-digest, form:w5d-mail. Registers: SETTINGS_SECTIONS.
+ * Tests: wave5-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (!window.W5D) return;

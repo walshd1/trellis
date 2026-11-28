@@ -13,6 +13,8 @@
  *
  * W7Lunar.toLunar("2027-02-06") → {year: 2027, month: 1, day: 1, leap: false, monthDays: 30}
  * W7Lunar.fromLunar(2027, 1, 1) → "2027-02-06"; W7Lunar.festival(d), W7Lunar.solarTerm(d), W7Lunar.calendarInfo(d)
+ * Loads at start-up (an index.html script), main global W7Lunar.
+ * Tests: globals.smoke.js, todo-tt.smoke.js, wave7-data.smoke.js, wave7-lunar.test.js.
  */
 "use strict";
 const W7Lunar = (() => {

@@ -1,4 +1,8 @@
-/* Markdown in task names, with its Settings section (w6u). */
+/* Markdown in task names, with its Settings section (w6u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w6u-link. Registers: SETTINGS_SECTIONS, Pipes: row:html.
+ * Tests: wave6-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w6u.");

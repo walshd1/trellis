@@ -1,6 +1,10 @@
 /* Trellis reminders: multiple absolute/relative reminders (Vikunja), automatic start/due
    reminders with per-task mode and repeat-after-due (Mindwtr), digests, in-page alerts,
-   optional Google Calendar mirroring through the viewer's connector. */
+   optional Google Calendar mirroring through the viewer's connector.
+   Loads at start-up (an index.html script).
+   ACT handlers: al-done, al-snooze, al-open, al-dismiss, al-go. Registers: Layer points: renderAlerts. Settings
+     written: digestFired (not in SYNC_KEYS). Strings: lock.*.
+   Tests: extension-order.smoke.js. */
 "use strict";
 const remDate = s => Engine.toDate(s);
 const toLocal = d => stamp(d);

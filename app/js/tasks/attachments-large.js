@@ -1,4 +1,9 @@
-/* Large attachments kept in this device's file store (an ATTACHMENT_STORES entry; W7D.files; prefix w7d). */
+/* Large attachments kept in this device's file store (an ATTACHMENT_STORES entry; W7D.files; prefix w7d).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w7d-att-cap. Registers: DRAWER_SECTIONS, SETTINGS_SECTIONS, SWEEP_HOOKS, ATTACHMENT_STORES. Strings:
+ *   w13c.*.
+ * Tests: wave12-notes.smoke.js, wave7-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (!window.W7D) return;

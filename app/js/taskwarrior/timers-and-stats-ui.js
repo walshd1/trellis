@@ -7,7 +7,13 @@
  *     tracked time, intervals and the size of the data (lib/tw-r2.js stats).
  *   Properties report (row 145): every global and project property with its type, where it is defined, the number of
  *     tasks with a value and the number of distinct values; values whose property no longer exists (+ORPHAN) per key
- *     (lib/tw-r2.js udaUsage). */
+ *     (lib/tw-r2.js udaUsage).
+ * Loads lazily (lazy, loaded by js/taskwarrior/reports.js Lazy.group("taskwarrior"),
+ *   js/taskwarrior/virtual-tags-and-timers.js), not at start-up.
+ * ACT handlers: nav-search. Strings: date.*, dx.*, fd.*, filters.*, focus.*, i7.*, ix.*, lf.*, nav.*, ox.*,
+ *   projects.*, tt.*, tw2.*, twb.*, vx.*, w7d.*.
+ * Tests: features.smoke.js.
+ */
 "use strict";
 globalThis.TW2UI = (() => {
   const L2 = TwR2Lib;

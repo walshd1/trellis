@@ -1,4 +1,8 @@
-/* Tracking presence published sooner: a sync right after the timer starts or stops (W9D; prefix w9d). */
+/* Tracking presence published sooner: a sync right after the timer starts or stops (W9D; prefix w9d).
+ * Loads at start-up (an index.html script).
+ * Registers: Hooks: tracking:after.
+ * Tests: wave9-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (!window.W9D) return;

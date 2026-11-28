@@ -1,4 +1,8 @@
-/* Rich-text task notes that round-trip to Markdown (prefix ux). */
+/* Rich-text task notes that round-trip to Markdown (prefix ux).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: ux-notes-mode, ux-rt, form:ux-rt-link. Registers: Hooks: drawer:open.
+ * Tests: ui-extra.smoke.js.
+ */
 "use strict";
 (function () {
   if (!window.UX) return;

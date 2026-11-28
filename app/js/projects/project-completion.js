@@ -1,4 +1,8 @@
-/* Complete a project when its last action is completed (OmniFocus; prefix fd). */
+/* Complete a project when its last action is completed (OmniFocus; prefix fd).
+ * Loads at start-up (an index.html script).
+ * Registers: SETTINGS_SECTIONS, COMPLETE_HOOKS, MODAL_AFTER, Pipes: project:new, Layers: act:form:pj-project.
+ * Tests: fixes-data.smoke.js.
+ */
 "use strict";
 (() => {
   const W = FDX;

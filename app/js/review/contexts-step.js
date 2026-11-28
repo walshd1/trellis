@@ -1,5 +1,9 @@
 /* Weekly review: the optional Contexts step (ContextsStep, merged into W13E; strings w13e.*). Lazy: js/core/ui-base.js w13eh("ctxStep").
- * S.settings.reviewContexts adds step "contexts" between "waiting" and "projects" (js/review/flows.js STEPS.weekly). */
+ * S.settings.reviewContexts adds step "contexts" between "waiting" and "projects" (js/review/flows.js STEPS.weekly).
+ * Loads lazily (lazy, loaded by js/core/ui-base.js; ContextsStep), not at start-up.
+ * ACT handlers: w13e. Strings: afp.*, filters.*, ix.*, nav.*, review.*, w13e.*.
+ * Tests: codemap.test.js, lazy.smoke.js, w13-wave-e.smoke.js.
+ */
 "use strict";
 W13E = W13E || { ops: {} }; // js/sync/move-guard.js merges into it too
 const ContextsStep = (() => {

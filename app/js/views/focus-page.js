@@ -1,4 +1,10 @@
-/* Focus page notes and sounds, time tracking switch, Domina mode (prefix vx). */
+/* Focus page notes and sounds, time tracking switch, Domina mode (prefix vx).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: vx-snd, vx-snd-play, vx-fnotes, vx-set, vx-domina. Registers: AFTER, SETTINGS_SECTIONS, DRAWER_AFTER,
+ *   Hooks: tracking:start, Layers: body:focus. Settings written: dominaMode (not in SYNC_KEYS), vxSound (not in
+ *   SYNC_KEYS).
+ * Tests: views-extra.smoke.js.
+ */
 "use strict";
 (function () {
   const W = VX;

@@ -5,7 +5,14 @@
      { id, name, kind: "task"|"project", createdAt, updatedAt, ref: {first, lastDue}, project?: {...}, tasks: [{key, parent, section, f}] }
    Dates are stored as they were when saved. Applying shifts every date by the same number of days so that the template's
    first date (anchor "start") or its last due date (anchor "due") lands on the chosen day: relative offsets are preserved.
-   Template.pure is unit-testable in Node. */
+   Template.pure is unit-testable in Node.
+   Loads at start-up (an index.html script), main global Template.
+   ACT handlers: tpl-save-task, tpl-save-project, form:tpl-save, form:tpl-apply, tpl-apply, tpl-rename,
+     form:tpl-rename, tpl-del, tpl-pick. Registers: ROUTES, NAV_EXTRA, DRAWER_SECTIONS, Hooks: capture:opened, Layers:
+     act:new-project, body:templates, act:tpl-pick, Layer points: body:templates, act:tpl-pick. Settings written:
+     templates (not in SYNC_KEYS). Strings: common.*, lzf.*, tpl.*, w7u.*. Routes: templates, project-<id>.
+   Tests: bench-features.smoke.js, globals.smoke.js, parse.test.js, sp-vik.smoke.js, todo-tt.smoke.js,
+     wave11-notes.smoke.js. */
 "use strict";
 const Template = (() => {
   const DATE_FIELDS = ["due", "start", "planned", "end"];

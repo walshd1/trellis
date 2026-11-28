@@ -1,4 +1,9 @@
-/* A visible Select button for multi-select: rows show checkboxes, a click selects, the bulk bar offers Select all and Done (prefix w9u). */
+/* A visible Select button for multi-select: rows show checkboxes, a click selects, the bulk bar offers Select all and Done (prefix w9u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w9u-select, w9u-sel-all. Registers: AFTER, BULK_AFTER, Hooks: route:change, Layers: act:open,
+ *   act:bulk-clear.
+ * Tests: wave9-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w9u.");

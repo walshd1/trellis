@@ -1,4 +1,8 @@
-/* Quick Open: projects, tags, perspectives (openQuickOpen); Summary smart list (w6u). */
+/* Quick Open: projects, tags, perspectives (openQuickOpen); Summary smart list (w6u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w6u-qo-go, w6u-qo. Strings: nav.*, plan.*, vx.*.
+ * Tests: wave6-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w6u.");

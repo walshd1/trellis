@@ -7,7 +7,15 @@
    6. Default project for new tasks and default project view (Vikunja); Upcoming custom date range
    7. Hover preview of list rows (desktop) and Vikunja scoped search in the search box
    Everything plugs in through hooks (BODY wrappers, AFTER, ROW_META, DRAWER_SECTIONS, SETTINGS_SECTIONS) or wraps a
-   global function, so the files it touches only carry one-line call sites. */
+   global function, so the files it touches only carry one-line call sites.
+   Loads at start-up (an index.html script).
+   ACT handlers: ev-toggle, up-range, up-range-clear, ei-create, ei-revoke, acc-set, acc-tint, icon-open, icon-set,
+     form:icon-set, pg-weekly, pg-off, pg-vacmode, pg-vac, bl-toggle, bl-view, def-set. Registers: AFTER ×2,
+     DRAWER_SECTIONS, ROW_META, SETTINGS_SECTIONS ×3, SIDE_AFTER, Hooks: route:change, Layers: body:today,
+     body:upcoming, act:up-days, quickAdd. Settings written: daysOff (not in SYNC_KEYS), listEvents (not in
+     SYNC_KEYS), vacationMode (not in SYNC_KEYS), vacations (not in SYNC_KEYS), weeklyGoal (not in SYNC_KEYS). Stored:
+     layout accent, layout listTint. Strings: bench.*, common.*.
+   Tests: bench-features.smoke.js. */
 "use strict";
 const BX = (k, fb, v) => (typeof LX === "function" ? LX("bench." + k, fb, v) : fb);
 if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { emailin: "integrations", accent: "appearance", defaults: "general" });

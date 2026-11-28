@@ -13,7 +13,19 @@
  *   7. Vikunja: ?title=&url=&description= opens a prefilled add dialog (bookmarklet in Settings); filter-query autocomplete;
  *      filter-based Kanban buckets; scoped search (+project *label @person !prio) in the Ctrl+K palette; a main landmark and
  *      a skip link; Duplicate project copies its sub-projects; Trash notice with days left in the details panel.
- * Everything plugs in through the registries and a few `typeof x === "function"` call sites in shared files. */
+ * Everything plugs in through the registries and a few `typeof x === "function"` call sites in shared files.
+ * Loads at start-up (an index.html script), main global spvChecklist.
+ * ACT handlers: spv-pick-cancel, spv-qa, spv-qa-x, form:spv-pk-project, form:spv-pk-date, form:spv-pk-tags,
+ *   form:spv-pk-est, form:spv-pk-rep, spv-qa-pick, spv-rep-skip, spv-rep-unskip, spv-rep-sep, spv-rep-tpl,
+ *   spv-rep-inherit, spv-ck, spv-ck-all, spv-ck-clear, form:spv-bm, spv-bm-noop, spv-kb-mode, form:spv-kb-filter,
+ *   spv-skip, spv-restore, spv-recent-tog, spv-notes, spv-note-open, spv-notes-clear, spv-sidehide, spv-set,
+ *   spv-set-s, spv-set-n. Registers: ROUTES, AFTER ×7, NAV_EXTRA, DRAWER_SECTIONS ×3, ROW_META ×2, SETTINGS_SECTIONS
+ *   ×3, COMPLETE_HOOKS, SWEEP_HOOKS, SIDE_AFTER, BUCKET_MENU, BODY, Hooks: quickadd:submit, task:complete,
+ *   toast:show, Pipes: reminders:claim, Layers: quickAdd, act:form:kp-subtask, recur:occurrences, duplicateProject,
+ *   renderAlerts. Settings written: spvAddTop. Stored: layout spvRecent, layout spvRecentHidden. Strings: spv.*.
+ *   Routes: recurring, project-<id>.
+ * Tests: extension-order.smoke.js, fixes-data.smoke.js, sp-vik.smoke.js.
+ */
 "use strict";
 (function () {
   const T = (k, v) => L("spv." + k, v);

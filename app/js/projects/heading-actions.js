@@ -1,4 +1,8 @@
-/* Heading actions: Archive heading, Convert to project (prefix fx). */
+/* Heading actions: Archive heading, Convert to project (prefix fx).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: pj-sec-archive, fx-sec-archive-go, pj-sec-to-proj. Registers: AFTER.
+ * Tests: fixes-ui.smoke.js, org-extra.smoke.js.
+ */
 "use strict";
 (() => {
   const FX = LXP("fx.");

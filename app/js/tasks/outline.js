@@ -5,7 +5,13 @@
    - planned date helpers for Today/Upcoming
    - per-project review intervals (project.reviewEvery, "Mark reviewed", review-projects route)
    - repeat controls: pause/resume a series, detach one occurrence, skip from the context menu
-   Clean-room from product behaviour (Todoist, TickTick, Things, OmniFocus, Super Productivity). Loaded after js/tasks/interact.js. */
+   Clean-room from product behaviour (Todoist, TickTick, Things, OmniFocus, Super Productivity). Loaded after js/tasks/interact.js.
+   Loads at start-up (an index.html script).
+   ACT handlers: sub-twist, sub-hide-done, ol-hold, ol-reviewed, ol-pause, ol-detach, ol-set, ol-hide-done,
+     ol-set-every. Registers: ROUTES, AFTER ×3, NAV_EXTRA, ROW_META ×2, SETTINGS_SECTIONS, COMPLETE_HOOKS, BODY.
+     Settings written: reviewEvery, tagHold. Stored: layout hideDoneSub, layout subCollapsed. Strings: hold.*,
+     planned.*, repeat.*, review.*, settings.*, sub.*, toast.*. Routes: review-projects.
+   Tests: bench-engine.smoke.js. */
 "use strict";
 const OL = (k, fb, v) => (typeof LX === "function" ? LX(k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
 

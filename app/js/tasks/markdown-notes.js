@@ -1,4 +1,8 @@
-/* Markdown notes; list density (Ctrl/Cmd+Shift+C). */
+/* Markdown notes; list density (Ctrl/Cmd+Shift+C).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: px-density. Settings written: density. Strings: density.*, links.*.
+ * Tests: redteam-client2.smoke.js, redteam-client3.smoke.js.
+ */
 "use strict";
 /* ======================================================================
    2. MARKDOWN NOTES (marked + DOMPurify from cdnjs, built-in fallback)

@@ -1,4 +1,8 @@
-/* Per-task time zone (task.tz): reminders, the calendar and the row chip in this device's zone (pure: W5B; Node; prefix w5b). */
+/* Per-task time zone (task.tz): reminders, the calendar and the row chip in this device's zone (pure: W5B; Node; prefix w5b).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w5b-tz. Registers: DRAWER_SECTIONS, ROW_META, Pipes: reminders:times, cal:items. Strings: w6d.*.
+ * Tests: wave5-big.smoke.js.
+ */
 "use strict";
 (() => {
   const fmtCache = {};

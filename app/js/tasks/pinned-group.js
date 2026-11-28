@@ -1,4 +1,8 @@
-/* Pinned tasks gather in a Pinned group at the top (w5u; W5U: merged test hook). */
+/* Pinned tasks gather in a Pinned group at the top (w5u; W5U: merged test hook).
+ * Loads at start-up (an index.html script), main global W5U.
+ * Registers: AFTER.
+ * Tests: extension-order.smoke.js, globals.smoke.js, wave5-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w5u.");

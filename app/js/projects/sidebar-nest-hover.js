@@ -1,4 +1,8 @@
-/* Sidebar nesting needs a short hover (or Alt); Convert-to-project default explained (w7u). */
+/* Sidebar nesting needs a short hover (or Alt); Convert-to-project default explained (w7u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w7u-tp-set. Registers: AFTER, Layers: act:d-to-project.
+ * Tests: wave7-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w7u.");

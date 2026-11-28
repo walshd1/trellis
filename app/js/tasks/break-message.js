@@ -1,4 +1,8 @@
-/* Break message: ${duration} = time worked since the last break (w7u). */
+/* Break message: ${duration} = time worked since the last break (w7u).
+ * Loads at start-up (an index.html script).
+ * Registers: ALERT_AFTER, Pipes: break:msg, sp:settings.
+ * Tests: wave7-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w7u.");

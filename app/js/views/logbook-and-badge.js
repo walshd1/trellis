@@ -1,4 +1,9 @@
-/* Logbook timing and the app icon badge (prefix vx). */
+/* Logbook timing and the app icon badge (prefix vx).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: vx-logbook-now, vx-set-sel. Registers: AFTER ×2, SETTINGS_SECTIONS ×2, COMPLETE_HOOKS, Layer points:
+ *   settings:vx-badge.html. Stored: trellis-vx-linger-v1. Strings: w5d.*.
+ * Tests: views-extra.smoke.js.
+ */
 "use strict";
 (function () {
   const W = VX;

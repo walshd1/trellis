@@ -1,4 +1,9 @@
-/* Drops on sidebar status lists; project right-click menu, section notes (prefix mg). */
+/* Drops on sidebar status lists; project right-click menu, section notes (prefix mg).
+ * Loads at start-up (an index.html script), main global STATUS_DROP.
+ * ACT handlers: mg-tosec-review, form:mg-tosec, pj-to-section, sec-note, form:mg-secnote. Registers: Store.on.
+ *   Strings: sp.*.
+ * Tests: mindwtr-gaps.smoke.js.
+ */
 "use strict";
 (function () {
   const $1 = (s, r = document) => r.querySelector(s);

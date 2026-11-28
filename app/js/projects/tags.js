@@ -1,4 +1,10 @@
-/* Tags: descriptions, favourites, order, nesting, sidebar, area and inherited tags; the Forecast tag (pure: OrgX; prefix ox). */
+/* Tags: descriptions, favourites, order, nesting, sidebar, area and inherited tags; the Forecast tag (pure: OrgX; prefix ox).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: ox-tag-fav, ox-tag-move, ox-tag-details, form:ox-tag-details, ox-forecast-tag. Registers: ROUTES,
+ *   AFTER ×2, ROW_META, SETTINGS_SECTIONS, SIDE_AFTER, MODAL_AFTER, BODY, Pipes: forecast, Layers: act:form:pj-area.
+ *   Settings written: forecastTag, tagMeta, tagOrder. Stored: layout oxSideTags.
+ * Tests: org-extra.smoke.js.
+ */
 "use strict";
 (() => {
   /** Sort names by a saved order (names not in it follow, alphabetically). */

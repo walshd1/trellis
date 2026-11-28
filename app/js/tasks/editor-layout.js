@@ -1,4 +1,9 @@
-/* Task editor layout: side panel, pop-up or in-row; visible fields and order (prefix ux). */
+/* Task editor layout: side panel, pop-up or in-row; visible fields and order (prefix ux).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: ux-more, ux-el-mode, ux-el-notes, ux-el-show, ux-el-move, ux-el-reset. Registers: SETTINGS_SECTIONS,
+ *   DRAWER_AFTER, Hooks: drawer:closed. Settings written: editorLayout. Strings: sec.*.
+ * Tests: ui-extra.smoke.js.
+ */
 "use strict";
 (function () {
   if (!window.UX) return;

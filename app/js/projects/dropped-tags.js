@@ -1,4 +1,8 @@
-/* OmniFocus dropped tags (window.tagIsDropped / toggleTagDrop; prefix fd). */
+/* OmniFocus dropped tags (window.tagIsDropped / toggleTagDrop; prefix fd).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: tag-drop. Registers: AFTER, Pipes: tags:all, contexts:all. Settings written: tagDropped.
+ * Tests: fixes-data.smoke.js.
+ */
 "use strict";
 (() => {
   const W = FDX;

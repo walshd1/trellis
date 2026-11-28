@@ -1,4 +1,8 @@
-/* Database calendar view: a real mouse drag moves a chip (pointer-driven, native drag-and-drop fallback; prefix w9u). */
+/* Database calendar view: a real mouse drag moves a chip (pointer-driven, native drag-and-drop fallback; prefix w9u).
+ * Loads at start-up (an index.html script).
+ * Registers: AFTER.
+ * Tests: wave9-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const W = W9U;

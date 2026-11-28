@@ -1,4 +1,8 @@
-/* Quick Open: recent places first on an empty query (w7u). */
+/* Quick Open: recent places first on an empty query (w7u).
+ * Loads at start-up (an index.html script).
+ * Registers: AFTER. Stored: trellis-w7u-recent-v1.
+ * Tests: wave7-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };

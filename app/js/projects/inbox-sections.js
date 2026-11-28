@@ -1,4 +1,11 @@
-/* Archived project sections (list and restore), Inbox sections (prefix ox) and the Inbox mode setting (prefix ibx). */
+/* Archived project sections (list and restore), Inbox sections (prefix ox) and the Inbox mode setting (prefix ibx).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: ox-sec-restore, ox-sec-showarch, ox-isec-new, form:ox-isec-new, ox-isec-rename, form:ox-isec-name,
+ *   ox-isec-move, ox-isec-del, ox-isec-archive, ox-isec-unarchive, ox-isec-add-task, form:ox-isec-add-task,
+ *   ox-isec-pick, ibx-mode. Registers: AFTER, SETTINGS_SECTIONS, Store.on, Layers: body:inbox. Settings written:
+ *   inboxSections. Strings: ibx.*.
+ * Tests: inbox-mode.smoke.js, org-extra.smoke.js.
+ */
 "use strict";
 (() => {
   if (!globalThis.OrgWs) return; // Node

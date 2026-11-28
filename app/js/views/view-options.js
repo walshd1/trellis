@@ -1,4 +1,16 @@
-/* Calendar URL, timeline, row play → Pomodoro, search filters, contexts browser, smaller rows (prefix mg). */
+/* Calendar URL, timeline, row play → Pomodoro, search filters, contexts browser, smaller rows (prefix mg).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: ev-task, tl-status, sf-status, sf-scope, sf-loc, sf-inc, cb-pick, cb-mode, cb-filters, cb-clear,
+ *   cb-status, cb-proj, cb-save, form:cb-save, cl-add-link, mg-plink-del, mg-patt-del, mg-patt-add, form:mg-newproj,
+ *   form:mg-bulknew, sdsec-proj, hist-ptrash, set-palette, mg-datefmt, mg-schedtime, getting-started, d-to-project,
+ *   form:mg-toproj, export-tasknotes. Registers: ROUTES, AFTER ×5, SETTINGS_SECTIONS ×3, BULK_AFTER, QA_LAYERS,
+ *   Pipes: md:html, Layers: act:tc-nav, act:tc-mode, act:tc-day, act:sp-play, act:f-clear, body:search,
+ *   body:contexts, act:edit-project, interact:openMenu, act:bulk-status, act:bulk-project, body:someday, act:twist,
+ *   Layer points: act:ev-task, act:d-to-project, SETTINGS_CATEGORY_OF: tasknotes. Settings written: areas,
+ *   dateFormat, defaultScheduleTime (not in SYNC_KEYS), filters. Stored: layout expanded, layout palette. Routes:
+ *   history.
+ * Tests: extension-order.smoke.js, mindwtr-gaps.smoke.js.
+ */
 "use strict";
 (function () {
   const $1 = (s, r = document) => r.querySelector(s);

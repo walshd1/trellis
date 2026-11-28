@@ -1,4 +1,9 @@
-/* Karma penalty for overdue tasks, filter colours and favourites (prefix w5d). */
+/* Karma penalty for overdue tasks, filter colours and favourites (prefix w5d).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w5d-filter-color, w5d-filter-fav. Registers: ROUTES, AFTER, NAV_EXTRA, SIDE_AFTER, BODY. Routes:
+ *   filters.
+ * Tests: wave5-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (!window.W5D) return;

@@ -1,4 +1,9 @@
-/* Template gallery: 45 templates in 11 categories with search, filters and a preview (W10A; prefix w10a, w7u). */
+/* Template gallery: 45 templates in 11 categories with search, filters and a preview (W10A; prefix w10a, w7u).
+ * Loads lazily (lazy, loaded by js/tasks/templates.js Lazy.group("gallery")), not at start-up.
+ * ACT handlers: w10a-gal-cat, w7u-gallery, w10a-gal-prev, w7u-gal-use, form:w7u-gal, w7u-gal-copy. Settings written:
+ *   templates (not in SYNC_KEYS). Strings: w7u.*.
+ * Tests: features.smoke.js, wave10-ai.smoke.js.
+ */
 "use strict";
 (() => {
   if (!W10A.test) return;

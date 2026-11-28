@@ -5,7 +5,14 @@
    OmniFocus — project defer dates (Engine.laterMap .deferred), "defer another" repeats (Recur strategy "defer"), sequential
               action groups (task.sequential), Forecast day strip, Focus on projects/areas, availability switch
               (available / remaining / first available), and a Projects outline (projects → action groups → actions).
-   Loaded after js/tasks/cross-tool-extras.js and before main.js. */
+   Loaded after js/tasks/cross-tool-extras.js and before main.js.
+   Loads at start-up (an index.html script).
+   ACT handlers: pn-when, pn-when-date, pn-seq, up-ghost, tb-tag, tj-open, tj-pick, tk-set, pn-set, pn-avail,
+     form:pf-pick, pf-open, pf-clear, pf-project, fc-day. Registers: ROUTES ×3, AFTER ×2, NAV_EXTRA ×3,
+     DRAWER_SECTIONS, ROW_META, SETTINGS_SECTIONS, Hooks: project:complete, project:completed, Layers:
+     act:new-project, act:edit-project, act:form:pj-project, Layer points: body:forecast. Settings written: tagKeys
+     (not in SYNC_KEYS). Stored: layout pfocus. Strings: plan.*. Routes: anytime, inbox, forecast, outline.
+   Tests: plan-engine.test.js, things-of.smoke.js. */
 "use strict";
 const PN = (k, fb, v) => (typeof LX === "function" ? LX(k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
 Object.assign(ICONS, {

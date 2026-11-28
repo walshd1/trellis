@@ -1,4 +1,9 @@
-/* Things: Magic Plus, When typing, keys, Convert to project; wave5 Settings sections (w5u). */
+/* Things: Magic Plus, When typing, keys, Convert to project; wave5 Settings sections (w5u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: magic-plus, form:w5u-hd-ins, w5u-when-nl, w5u-set, w5u-set-sel. Registers: AFTER, SETTINGS_SECTIONS
+ *   ×2, Layers: act:d-to-project.
+ * Tests: no suite names this file; it is exercised through the pages and suites of the feature it extends.
+ */
 "use strict";
 (() => {
   const IT = LXP("w5u.");

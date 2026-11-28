@@ -1,4 +1,9 @@
-/* Show or hide one subscribed calendar in Today and Upcoming (W9D; prefix w9d). */
+/* Show or hide one subscribed calendar in Today and Upcoming (W9D; prefix w9d).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w9d-cal-show. Registers: Pipes: cal:events, Layers: settings:vx-ics.html. Settings written:
+ *   w9dCalHide (not in SYNC_KEYS).
+ * Tests: wave9-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (!window.W9D) return;

@@ -1,4 +1,8 @@
-/* Due soon threshold: row colour, Forecast, the Due soon view (window.isDueSoon; prefix fd). */
+/* Due soon threshold: row colour, Forecast, the Due soon view (window.isDueSoon; prefix fd).
+ * Loads at start-up (an index.html script).
+ * Registers: ROUTES, AFTER ×2, NAV_EXTRA, SETTINGS_SECTIONS, BODY, Layers: body:forecast. Routes: duesoon.
+ * Tests: fixes-data.smoke.js.
+ */
 "use strict";
 (() => {
   const W = FDX;

@@ -1,4 +1,9 @@
-/* Add-task bar: due date, reminder, repeat for the next task (w5u). */
+/* Add-task bar: due date, reminder, repeat for the next task (w5u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w5u-qa-pop, w5u-qa-set-due, w5u-qa-due-in, w5u-qa-set-rem, w5u-qa-rem-in, w5u-qa-set-rep,
+ *   w5u-qa-clear. Registers: AFTER, Hooks: quickadd:submitted.
+ * Tests: no suite names this file; it is exercised through the pages and suites of the feature it extends.
+ */
 "use strict";
 (() => {
   const IT = LXP("w5u.");

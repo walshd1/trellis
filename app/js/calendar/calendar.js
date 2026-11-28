@@ -1,6 +1,11 @@
 /* Trellis calendar: Month / Week / Day / Schedule planning surface with time blocking,
    deadline markers, a "Plan next actions" panel and future-recurrence previews.
-   Clean-room implementation from Mindwtr's user documentation (behaviour only). */
+   Clean-room implementation from Mindwtr's user documentation (behaviour only).
+   Loads at start-up (an index.html script).
+   ACT handlers: tc-plan-more, tc-mode, tc-day, tc-nav, tc-days, tc-done, tc-starts, tc-panel, tc-sched, tc-flow,
+     tc-pin. Registers: ROUTES, AFTER, Layer points: body:calendar, act:tc-mode, act:tc-day, act:tc-nav. Stored:
+     layout calStarts, localStorage trellis-tc-days. Strings: w12u.*. Routes: calendar.
+   Tests: ui-calendar.smoke.js, ui-sp.smoke.js, w13-wave-e.smoke.js. */
 "use strict";
 
 const CAL_HOUR = 48;                 // px per hour in the time grid

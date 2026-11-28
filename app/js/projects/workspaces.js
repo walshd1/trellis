@@ -1,4 +1,12 @@
-/* Workspaces: separate projects, areas and tasks; the Store view filter on the open one (window.OrgWs; pure: OrgX; prefix ox). */
+/* Workspaces: separate projects, areas and tasks; the Store view filter on the open one (window.OrgWs; pure: OrgX; prefix ox).
+ * Loads at start-up (an index.html script), main global OrgX.
+ * ACT handlers: ox-ws-switch, form:ox-ws-add, ox-ws-go, ox-ws-meta, ox-ws-rename, form:ox-ws-name, ox-ws-del,
+ *   ox-move-ws, ox-ws-searchall. Registers: ROW_META, SETTINGS_SECTIONS, Store.on, Store.intercept ×4,
+ *   Store.snapshotHook ×2, Hooks: render:guard, body:guard, snapshot:applied, drawer:open, Layers: body:search, Layer
+ *   points: act:ox-ws-del. Settings written: workspaces. Stored: layout oxSearchAllWs, meta workspace. Strings: sp.*.
+ * Tests: extension-order.smoke.js, globals.smoke.js, org-extra.smoke.js, org-extra.test.js, r12.smoke.js,
+ *   workspaces-scope.smoke.js.
+ */
 "use strict";
 const OrgX = (() => {
   const DEFAULT_WS = "default";

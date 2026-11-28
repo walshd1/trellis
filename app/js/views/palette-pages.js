@@ -1,4 +1,7 @@
-/* Command palette: ↑ ↓ / Enter reach the Pages group; Quick Open lists pages (window.qoExtraItems; prefix w9u). */
+/* Command palette: ↑ ↓ / Enter reach the Pages group; Quick Open lists pages (window.qoExtraItems; prefix w9u).
+ * Loads at start-up (an index.html script).
+ * Tests: wave9-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w9u.");

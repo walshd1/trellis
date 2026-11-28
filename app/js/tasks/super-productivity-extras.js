@@ -1,4 +1,9 @@
-/* Rebindable task keys, break message and sound, completion pitch, project completion (w5u). */
+/* Rebindable task keys, break message and sound, completion pitch, project completion (w5u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w5u-brk-sound, w5u-pc-open, w5u-sum-undo. Registers: AFTER, ALERT_AFTER, Pipes: sp:settings, Layers:
+ *   act:pj-complete, SOUNDS: chime. Settings written: sp (not in SYNC_KEYS).
+ * Tests: no suite names this file; it is exercised through the pages and suites of the feature it extends.
+ */
 "use strict";
 (() => {
   const IT = LXP("w5u.");

@@ -1,4 +1,9 @@
-/* Quick add: highlighted tokens, click to keep literal, per-token switches (prefix ux). */
+/* Quick add: highlighted tokens, click to keep literal, per-token switches (prefix ux).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: ux-qa-hl, ux-qa-tok. Registers: SETTINGS_SECTIONS, QA_LAYERS, Hooks: quickadd:submitted,
+ *   capture:open. Settings written: qaHighlight (not in SYNC_KEYS), qaTokens.
+ * Tests: ui-extra.smoke.js.
+ */
 "use strict";
 (function () {
   if (!window.UX) return;

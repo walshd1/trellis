@@ -1,4 +1,9 @@
-/* Time tracking switch and focus sessions with tracking (W5D: merged test hook; prefix w5d). */
+/* Time tracking switch and focus sessions with tracking (W5D: merged test hook; prefix w5d).
+ * Loads at start-up (an index.html script), main global W5D.
+ * ACT handlers: w5d-set. Registers: SETTINGS_SECTIONS.
+ * Tests: extension-order.smoke.js, globals.smoke.js, integrations-extra.smoke.js, ui-flows.smoke.js,
+ *   wave5-data.smoke.js, wave6-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;

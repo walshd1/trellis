@@ -1,4 +1,8 @@
-/* Quick add: pasting several lines offers "Add N tasks", one per line (W9U.pasteLines; prefix w9u). */
+/* Quick add: pasting several lines offers "Add N tasks", one per line (W9U.pasteLines; prefix w9u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w9u-paste.
+ * Tests: wave9-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w9u.");

@@ -1,6 +1,13 @@
 /* Taskwarrior round-2 follow-up (docs/benchmarks/FULL-TASKWARRIOR.md "Round-2 fixes"; prefix tw2, strings tw2.*).
  * Clean-room from task(1), taskrc(5) and Timewarrior's documented behaviour; no Taskwarrior code was read or copied.
- * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, taskwarrior chapter, "Module notes kept out of start-up files". */
+ * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, taskwarrior chapter, "Module notes kept out of start-up files".
+ * Loads at start-up (an index.html script).
+ * ACT handlers: tw2-more, tw2-ctx, form:tw2-bulk, tw2-set, tw2-along, tw2-stop, form:tw2-free, tw2, tw4u. Registers:
+ *   ROUTES, AFTER ×3, NAV_EXTRA, DRAWER_SECTIONS, SETTINGS_SECTIONS ×2, BODY, Store.on ×2, Store.intercept,
+ *   SETTINGS_CATEGORY_OF: tw4-usc. Settings written: filters, twBulkConfirm (not in SYNC_KEYS), twTimeLog (not in
+ *   SYNC_KEYS), twTimers (not in SYNC_KEYS). Strings: common.*, dx.*, om.*, ox.*, tw2.*, tw4.*. Routes: twactive.
+ * Tests: r12.smoke.js.
+ */
 "use strict";
 globalThis.TW2 = (() => {
   if (!globalThis.document) return {};

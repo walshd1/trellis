@@ -1,4 +1,8 @@
-/* Calendar holidays and lunar dates, with their Settings section (w6u). */
+/* Calendar holidays and lunar dates, with their Settings section (w6u).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: w6u-set. Registers: AFTER, SETTINGS_SECTIONS.
+ * Tests: wave6-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w6u.");

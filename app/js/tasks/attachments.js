@@ -1,4 +1,8 @@
-/* Audio recordings and dropped files as task attachments (window.fdRecorder; prefix fd). */
+/* Audio recordings and dropped files as task attachments (window.fdRecorder; prefix fd).
+ * Loads at start-up (an index.html script), main global fdRecorder.
+ * ACT handlers: fd-record. Registers: AFTER, DRAWER_AFTER.
+ * Tests: fixes-data.smoke.js, wave5-big.smoke.js.
+ */
 "use strict";
 (() => {
   const W = FDX;

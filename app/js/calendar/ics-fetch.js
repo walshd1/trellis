@@ -1,4 +1,7 @@
-/* Calendar feeds whose hosts block CORS: browser, then the desktop shell, then the user's sync server (window.icsFetchText; prefix w6d). */
+/* Calendar feeds whose hosts block CORS: browser, then the desktop shell, then the user's sync server (window.icsFetchText; prefix w6d).
+ * Loads at start-up (an index.html script).
+ * Tests: wave6-data.smoke.js.
+ */
 "use strict";
 (() => {
   if (!window.W6D) return;

@@ -1,6 +1,15 @@
 /* Trellis UI flows: Clarify (process inbox), next-action prompt, Weekly / Daily Review,
    Mind Sweep, Paste list, Settings (incl. backup + importers), People, Contexts & Tags, Examples.
-   Clean-room implementation from Mindwtr's user documentation (behaviour only). */
+   Clean-room implementation from Mindwtr's user documentation (behaviour only).
+   Loads at start-up (an index.html script).
+   ACT handlers: fl-change, form:fl, tab-slot, nav-hide, about-update, fl, process, mindsweep, braindump, settings,
+     examples. Registers: ROUTES ×3, BODY, Hooks: body:guard, Layer points: body:contexts. Settings written: areas,
+     contexts, lastDailyReview (not in SYNC_KEYS), lastReview (not in SYNC_KEYS), people, pomo (not in SYNC_KEYS),
+     quickAddModeChosen (not in SYNC_KEYS), reviewNotes (not in SYNC_KEYS), reviewState (not in SYNC_KEYS), tagColors,
+     trashDaysSet (not in SYNC_KEYS). Stored: layout navHidden, layout tabSlot, layout theme, meta tombstones.
+     Strings: cho.*, diag.*, nav.*, plx.*, pomo.*, review.*, settings.*, shell.*, w11x.*, w13e.*. Routes: review,
+     daily, review-home, object, people, contexts.
+   Tests: appflowy-ai.smoke.js, ui-flows.smoke.js, w13-wave-e.smoke.js, wave5-data.smoke.js, wave9-ai.smoke.js. */
 "use strict";
 (() => {
   /* ---------- small helpers ---------- */

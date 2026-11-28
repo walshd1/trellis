@@ -1,4 +1,8 @@
-/* Page titles for captured web addresses: shell, sync server or direct fetch (lazy: W13C.call; merged into W13CM; prefix w13c). */
+/* Page titles for captured web addresses: shell, sync server or direct fetch (lazy: W13C.call; merged into W13CM; prefix w13c).
+ * Loads lazily (lazy, loaded by js/tasks/link-titles.js), not at start-up.
+ * Stored: layout lookupTitles, layout w13cRetry.
+ * Tests: link-preview-net.test.js.
+ */
 "use strict";
 (() => {
   const W = (() => { try { return window; } catch (e) { return {}; } })();

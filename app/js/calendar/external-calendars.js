@@ -1,4 +1,10 @@
-/* External calendars: categories, colours, areas, project link, event → task (prefix gx). */
+/* External calendars: categories, colours, areas, project link, event → task (prefix gx).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: gx-cal-toggle, gx-feed-color, gx-feed-auto, gx-cat-color, gx-cat-show, gx-feed-area, gx-plink-pick,
+ *   gx-plink-set, gx-plink-clear. Registers: AFTER ×3, Hooks: event:toTask, Pipes: cal:events, px:events, Layers:
+ *   act:ev-task. Settings written: gxFeeds (not in SYNC_KEYS). Stored: trellis-gx-hidden-cal-v1.
+ * Tests: integrations-extra.smoke.js, wave9-data.smoke.js.
+ */
 "use strict";
 (function () {
   if (!window.GXUI) return;

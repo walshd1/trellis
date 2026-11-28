@@ -1,7 +1,10 @@
 /* Template gallery data of js/tasks/template-gallery-categories.js §3 (FULL-TODOIST 147): 40 templates in 11 categories. Loaded on first use
  * (the Templates page or the gallery dialog), not at start-up. Names and descriptions are translated through LX("w10a.g.<id>").
  * [id, category, name, description, sections, tasks: [section, title, due offset in days | null, checklist | null]]
- * A template with due offsets asks for a start day; dates keep their spacing from it. */
+ * A template with due offsets asks for a start day; dates keep their spacing from it.
+ * Loads lazily (lazy, loaded by js/tasks/template-gallery-categories.js), not at start-up.
+ * Tests: no suite names this file; it is exercised through the pages and suites of the feature it extends.
+ */
 "use strict";
 W10A.setGallery([
     ["meeting", "work", "Meeting agenda and follow-up", "Prepare, run and follow up on a meeting so decisions turn into actions.", ["Before", "During", "After"], [

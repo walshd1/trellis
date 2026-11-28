@@ -1,4 +1,8 @@
-/* Confirm before deleting, a Microsoft To Do switch (Hooks "task:beforeTrash"; prefix fd). */
+/* Confirm before deleting, a Microsoft To Do switch (Hooks "task:beforeTrash"; prefix fd).
+ * Loads at start-up (an index.html script).
+ * Registers: SETTINGS_SECTIONS, Hooks: task:beforeTrash.
+ * Tests: fixes-data.smoke.js.
+ */
 "use strict";
 (() => {
   const W = FDX;

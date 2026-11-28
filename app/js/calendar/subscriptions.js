@@ -1,4 +1,10 @@
-/* Calendar subscriptions by iCal URL or .ics file (prefix vx). */
+/* Calendar subscriptions by iCal URL or .ics file (prefix vx).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: form:vx-ics-add, vx-ics-refresh, vx-ics-del, vx-ics-file. Registers: SETTINGS_SECTIONS, Pipes:
+ *   cal:cap, Layer points: settings:vx-ics.html. Settings written: vxIcs (not in SYNC_KEYS). Stored:
+ *   trellis-vx-ics-v1. Strings: w13c.*.
+ * Tests: views-extra.smoke.js.
+ */
 "use strict";
 (function () {
   const W = VX;

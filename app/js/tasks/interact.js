@@ -1,6 +1,12 @@
 /* Trellis interactions: quick-add token suggestions, capture Focus star and destination, task context menu
    (right-click / long-press), Ctrl/Cmd and Shift multi-select, clipboard shortcuts and #task-<id> deep links.
-   Clean-room implementation of behaviour described in the Mindwtr desktop and mobile docs. */
+   Clean-room implementation of behaviour described in the Mindwtr desktop and mobile docs.
+   Loads at start-up (an index.html script), main global W13A.
+   ACT handlers: qa-star, qa-dest, qa-sec, form:cm-newproj, cl-pick, row-menu, w13a.undo, w13a.f2, w13a.cal.
+     Registers: AFTER ×2, SETTINGS_SECTIONS, Layer points: interact:openMenu. Settings written: calendarSystem.
+     Stored: layout f2Mode, layout undoToasts. Strings: common.*, drawer.*, interact.*, qa.*, toast.*, tpl.*, w13a.*,
+     w5d.*.
+   Tests: ui-interact.smoke.js, w13-tasks.smoke.js. */
 "use strict";
 (() => {
   const IT = (k, fb, v) => { let r = null; try { if (typeof t === "function") r = t(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb || k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };

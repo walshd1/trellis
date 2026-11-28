@@ -1,4 +1,7 @@
-/* Project pickers: active first, Someday / Waiting grouped (w6u). */
+/* Project pickers: active first, Someday / Waiting grouped (w6u).
+ * Loads at start-up (an index.html script).
+ * Tests: wave6-ui.smoke.js.
+ */
 "use strict";
 (() => {
   const IT = LXP("w6u.");
