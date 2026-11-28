@@ -1,10 +1,12 @@
 /* Vendored from the Trellis app (js/integrations/issue-sources.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
 /* Gitea and Redmine issue sources; worklog upload to GitHub / GitLab / Gitea comments and Redmine time entries (pure: W5B; Node,
- * server vendor; prefix w5b). */
+ * server vendor; prefix w5b). Loads at start-up (index.html). ACT: w5b-wl-up, w5b-wl-task. Registers: DRAWER_SECTIONS,
+ * SETTINGS_SECTIONS, SOURCE_LABELS, GX.SOURCES: gitea, redmine. Tests: test/wave5-big.smoke.js. */
 "use strict";
 (() => {
   const msOf = s => { const n = Date.parse(s || ""); return isNaN(n) ? 0 : n; };
   const trimNotes = s => String(s || "").slice(0, 4000);
+  /** Gitea issues (pull requests left out) → source items {id, title, url, state, due, labels, repo, updated}. */
   function normalizeGitea(list) {
     return (Array.isArray(list) ? list : []).filter(i => i && i.number != null && !i.pull_request).map(i => {
       const repo = (i.repository && (i.repository.full_name || ((i.repository.owner || "") + "/" + (i.repository.name || "")))) || "";
@@ -13,6 +15,7 @@
     });
   }
   const RM_CLOSED = /closed|resolved|rejected|done|fixed|erledigt|geschlossen|ferm/i;
+  /** Redmine issues → source items (closed by the status's is_closed), with links under base. */
   function normalizeRedmine(list, base) {
     return (Array.isArray(list) ? list : []).filter(i => i && i.id != null).map(i => {
       const closed = i.status && (i.status.is_closed === true || (i.status.is_closed === undefined && RM_CLOSED.test(i.status.name || "")));
@@ -50,6 +53,7 @@
       async reopen(p, item, o) { await GX.http(o.fetch, `${base(p)}/api/v1/repos/${item.ref.repo}/issues/${item.ref.number}`, { method: "PATCH", headers: json(gtH(p.token)), body: JSON.stringify({ state: "open" }) }); },
       async comment(p, ref, body, o) { await GX.http(o.fetch, `${base(p)}/api/v1/repos/${ref.repo}/issues/${ref.number}/comments`, { method: "POST", headers: json(gtH(p.token)), body: JSON.stringify({ body }) }); },
     };
+    /** The Redmine server's issue statuses (to find a closed one for completions). */
     const rmStatuses = async (p, o) => { const r = await GX.http(o.fetch, `${base(p)}/issue_statuses.json`, { headers: rmH(p.token) }); return (r.json && r.json.issue_statuses) || []; };
     GX.SOURCES.redmine = {
       label: "Redmine issues", system: "redmine", needsToken: true, needsBase: true,
@@ -70,8 +74,10 @@
      GitHub / GitLab / Gitea as a comment, Redmine as a time entry. Sent amounts live on the task (task.wlSent {day: seconds}). */
   const srcList = () => META().get("gxSources", []) || [];
   const WL_SYS = ["github", "gitlab", "gitea", "redmine", "jira"]; // w10i: Jira worklogs (GX.SOURCES.jira.timeEntry, js/integrations/tracker-sources.js)
+  /** The task source a task came from (its ext.source, else the first of its system). */
   const srcFor = t => { const l = srcList(); return l.find(s => s.id === (t.ext && t.ext.source)) || l.find(s => GX.SOURCES[s.type] && GX.SOURCES[s.type].system === (t.ext && t.ext.system)); };
   const wlTasks = () => everyTask().filter(t => !t.deletedAt && t.ext && WL_SYS.includes(t.ext.system) && t.ext.ref && t.tsd && W5B.worklogDelta(t.tsd, t.wlSent).length);
+  /** Upload the tracked time of tasks (ids, else every task with unsent time) as comments or time entries to their trackers. → {posted, tasks, errors} */
   async function uploadWorklog(ids) {
     if (W.wlBusy) return null; W.wlBusy = true; const res = { posted: 0, tasks: 0, errors: [] };
     try {
