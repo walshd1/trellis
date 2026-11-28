@@ -21,7 +21,9 @@ const TWH = (() => {
   const BUDGET = 50, STRIKES = 3, EVENTS = ["beforeAdd", "beforeModify", "launch", "exit"];
   const hooks = { beforeAdd: [], beforeModify: [], launch: [], exit: [] };
   const logs = [];
+  /** Record a hook event in the last 50 (slow or failing hooks also warned in the console). */
   const note = (e) => { logs.unshift(Object.assign({ at: Date.now() }, e)); logs.length = Math.min(logs.length, 50); if (e.kind === "slow" || e.kind === "error") try { console.warn("[hooks]", e.hook, e.name, e.kind, e.msg || ""); } catch (x) { /* no console */ } };
+  /** Register a hook fn for event ev (on-add, on-modify, …) under a name; throws for an unknown event. → a function that removes it */
   function on(ev, fn, name) { if (!EVENTS.includes(ev) || !(fn instanceof Function)) throw new Error("TWH.on: unknown event or not a function"); const h = { fn, name: String(name || fn.name || "hook"), strikes: 0, off: false }; hooks[ev].push(h); return () => off(ev, fn); }
   function off(ev, fn) { if (hooks[ev]) hooks[ev] = hooks[ev].filter(h => h.fn !== fn); }
   const SAFE_SKIP = new Set(["id", "createdAt", "v", "_clk"]);
@@ -35,7 +37,9 @@ const TWH = (() => {
     return { ok: true, value, ms };
   }
   const refusal = v => (v === false ? T("refused", "refused") : v && typeof v === "object" && v.reject ? String(v.reject).slice(0, 200) : null);
+  /** Apply a hook's returned changes to a record (bookkeeping fields skipped). → whether any field changed (false for a refusal) */
   function applyChange(rec, v) { if (!v || typeof v !== "object" || v.reject) return false; let n = 0; Object.keys(v).forEach(k => { if (SAFE_SKIP.has(k)) return; if (JSON.stringify(rec[k]) !== JSON.stringify(v[k])) { rec[k] = clone(v[k]); n++; } }); return n > 0; }
+  /** Put a record back to its saved JSON (fields it did not have are removed). */
   function restore(rec, json) { let old = null; try { old = JSON.parse(json); } catch (e) { return; } Object.keys(rec).forEach(k => { if (!(k in old)) delete rec[k]; }); Object.assign(rec, old); }
 
   /* ---------------------------------------------------------------- in-page hooks: inside the Store write */
@@ -74,7 +78,9 @@ T.hooks={beforeAdd:function(f){reg("beforeAdd",f)},beforeModify:function(f){reg(
         answer(w, out, r.name); return true; },
     });
   }
+  /** Send an event to a running plug-in's frame (ignored when the frame is gone). */
   function post(id, event, data) { const r = PLG && PLG.running[id]; if (!r) return; try { r.frame.contentWindow.postMessage({ oxEvent: event, data }, "*"); } catch (e) { /* frame gone */ } }
+  /** Act on a plug-in hook's answer: a refusal undoes the change (noted, with a toast), changes are applied as a system write. */
   function answer(w, out, name) {
     const t = Store.get("tasks", w.id); if (!t) return;
     const why = refusal(out);
@@ -119,6 +125,7 @@ T.hooks={beforeAdd:function(f){reg("beforeAdd",f)},beforeModify:function(f){reg(
 
   /* ---------------------------------------------------------------- Settings → Integrations → Hooks */
   const KIND = { slow: () => T("kSlow", "too slow, skipped"), error: () => T("kError", "failed, skipped"), disabled: () => T("kOff", "switched off after 3 problems"), rejected: () => T("kRejected", "refused a change"), changed: () => T("kChanged", "changed a task") };
+  /** Settings → Hooks: how many hooks are registered, each with its strikes and on / off, and the recent hook log. */
   function settingsHTML() {
     const n = EVENTS.reduce((a, e) => a + hooks[e].length, 0) + [...plgHooks.values()].reduce((a, s) => a + s.size, 0);
     return `<p class="muted">${esc(T("intro", "Plug-ins can check, change or refuse a task before it is saved (beforeAdd, beforeModify) and run when Trellis starts or closes. Each hook has 50 ms; a slow or failing hook is skipped and listed here."))}</p>

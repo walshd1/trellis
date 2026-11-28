@@ -32,6 +32,7 @@ const TWP = (() => {
   let memo = null;
   Store.on("change", cs => { if (cs.ops.some(o => o.coll === "pages" || o.coll === "settings" || o.kind === "replace")) memo = null; }, Store.PRIO.INTERCEPT);
   const wsKey = () => (OrgWs.multi() ? OrgWs.active() : "");
+  /** The global property records of the current workspace (memoised per workspace). */
   function recs() {
     const k = wsKey(); if (memo && memo.k === k) return memo.recs;
     const r = M.globalProps(Object.values(Store.all("pages")).filter(x => x && x.otype === "prop" && (!k || (x.workspaceId || "default") === k)));
@@ -50,6 +51,7 @@ const TWP = (() => {
      ensure() takes them out of the projects. The values stay on the tasks (orphan values, listed by the report and
      found by +ORPHAN); restoring the property from the Trash brings the copies, and so the values, back. */
   const formerGlobal = id => { const r = Store.get("pages", id); return !!r && r.otype === "prop" && !!r.deletedAt && !!r.global; };
+  /** Add each global property to every project that lacks it (with its default). → how many projects changed */
   function ensure() {
     if (!S.ready) return 0; const gs = globals(); let n = 0;
     Object.values(S.projects).forEach(p => {
@@ -80,6 +82,7 @@ const TWP = (() => {
 
   /* ---------------------------------------------------------------- filters: name:value, name: and comparisons */
   const nameRe = () => { const ns = globals().map(f => f.name).filter(n => /^[\p{L}\p{N}_-]+$/u.test(n)).sort((a, b) => b.length - a.length); return ns.length ? new RegExp(`(?<![\\w.#@+-])(${ns.map(n => n.replace(/[-]/g, "\\-")).join("|")})\\s*(:|!=|>=|<=|=|>|<)\\s*("[^"]*"|[^\\s&|)]*)`, "giu") : /(?!)/g; };
+  /** A filter test for property f compared with raw by op (=, !=, <, >, … or : for empty), typed by the property. */
   function cond(f, op, raw) {
     const val = String(raw || "").replace(/^"(.*)"$/, "$1").trim();
     if (op === ":" && !val) return t => !has(valueOf(t, f));
@@ -102,6 +105,7 @@ const TWP = (() => {
   const MODS = { is: "=", equals: "=", not: "!=", isnt: "!=", before: "<", under: "<", below: "<", after: ">", over: ">", above: ">", by: "<=", any: "any", none: "none", has: "has", contains: "has", hasnt: "hasnt", startswith: "sw", left: "sw", endswith: "ew", right: "ew", word: "word", noword: "noword" };
   const BUILTIN = new Set(["description", "desc", "title", "notes", "project", "proj", "tags", "tag", "priority", "pri", "status", "uuid", "id", "due", "scheduled", "sched", "planned", "wait", "start", "until", "expires", "entry", "created", "modified", "updated", "end", "completed", "review", "urgency"]);
   const modRe = /(?<![\w.#@+-])([\p{L}_][\p{L}\p{N}_-]*)\.([a-z]+):("[^"]*"|[^\s&|)]*)/giu;
+  /** A filter test for a Taskwarrior attribute modifier on property f: any, none, = and != (and the other modifiers it knows). */
   function modCond(f, mod, raw) {
     const val = String(raw || "").replace(/^"(.*)"$/, "$1").trim(), lv = lc(val);
     if (mod === "any" || (mod === "!=" && !val)) return t => has(valueOf(t, f));
@@ -132,6 +136,7 @@ const TWP = (() => {
     if (f.type === "number" || f.type === "duration") return (a, b) => { const x = valueOf(a, f), y = valueOf(b, f); return blank(x, y) || (has(x) ? +x - +y : 0); };
     return (a, b) => { const x = valueOf(a, f), y = valueOf(b, f); return blank(x, y) || (has(x) ? String(textOf(a, f)).localeCompare(String(textOf(b, f))) : 0); };
   }
+  /** Offer a sort for each global property (SORT_EXTRA twp:<id>), removing old ones. */
   function syncSorts() {
     Object.keys(SORT_EXTRA).filter(k => k.startsWith("twp:")).forEach(k => delete SORT_EXTRA[k]);
     globals().forEach(f => { SORT_EXTRA["twp:" + f.id] = { label: () => f.name, cmp: sortCmp(f) }; });
@@ -154,6 +159,7 @@ const TWP = (() => {
     if (!t || t.deletedAt || S.projects[t.projectId]) return ""; const gs = globals(); if (!gs.length) return "";
     return `<div class="afd-drawer twp-drawer"><div class="section-t"><span>${esc(T("title", "Global properties"))}</span></div><div class="afd-dprops">${gs.map(f => `<div class="afd-dprop"><label class="afd-dlab" for="twp-${esc(f.id)}">${esc(f.name)}</label><div class="afd-dval">${inputHTML(t, f)}</div></div>`).join("")}</div></div>`;
   });
+  /** A typed value of property f from text (a select's option by id or name, a number, a date, a duration …), or null. */
   function parseFor(f, raw) {
     const s = String(raw == null ? "" : raw).trim(); if (!s) return null;
     if (f.type === "select") return (f.options || []).some(o => o.id === s) ? s : (() => { const o = (f.options || []).find(x => lc(x.name) === lc(s)); return o ? o.id : null; })(); // a select value is one option id (js/projects/database.js)
@@ -171,6 +177,7 @@ const TWP = (() => {
     memo = null; r.global = true; if (o.options) r.options = o.options; if (o.indicator) r.indicator = String(o.indicator).slice(0, 3); if (o.def !== undefined) r.def = o.def;
     r.updatedAt = Date.now(); W9P.save(r); ensure(); syncSorts(); scheduleRender(); return OM.asField(r);
   }
+  /** Change a property record's global flag, default or indicator (null or "" removes it). → the record */
   function update(id, patch) {
     const r = rec(id); if (!r) return null; memo = null;
     ["global", "def", "indicator"].forEach(k => { if (patch[k] === undefined) return; if (patch[k] === null || patch[k] === "") delete r[k]; else r[k] = patch[k]; });
@@ -178,8 +185,10 @@ const TWP = (() => {
     r.updatedAt = Date.now(); W9P.save(r); if (Object.keys(lib).length) OM.updateProp(id, lib);
     ensure(); syncSorts(); scheduleRender(); return OM.asField(rec(id));
   }
+  /** A property's default value as text. */
   const defText = f => { const d = f.rec && f.rec.def; if (!has(d)) return ""; if (f.type === "select") return optName(f, Array.isArray(d) ? d[0] : d); if (f.type === "duration") return M.fmtDuration(d); return String(d); };
   const typeLabel = k => (PROP_TYPES[k] && PROP_TYPES[k].label ? PROP_TYPES[k].label() : k);
+  /** Settings → Global properties: each global one (name, type, default, indicator, options) and the project properties that could become global. */
   function settingsHTML() {
     const gs = globals(); const others = OM.props().filter(f => f.rec && !f.rec.global && TYPES.includes(f.type));
     const row = f => `<div class="twp-row stack" data-twp="${esc(f.id)}"><div class="hstack"><b>${esc(f.name)}</b><span class="muted">${esc(typeLabel(f.type))}</span><button type="button" class="btn sm" data-act="twp-unglobal" data-v="${esc(f.id)}">${esc(T("unglobal", "Not global"))}</button></div>
@@ -193,6 +202,7 @@ const TWP = (() => {
   SETTINGS_SECTIONS.push({ id: "twp-global", title: () => T("title", "Global properties"), html: settingsHTML });
   SETTINGS_CATEGORY_OF["twp-global"] = "general";
   const refresh = () => (window.refreshSettings || Object)();
+  /** Select options from comma-separated names (at most 40), with colours in turn. */
   const optsFrom = s => String(s || "").split(",").map(x => x.trim()).filter(Boolean).slice(0, 40).map((name, i) => ({ id: "o" + newId().slice(-8), name, color: COLORS[i % COLORS.length] }));
   Object.assign(ACT, {
     "form:twp-new": f => { const name = f.name.value.trim(); if (!name) return; const type = f.type.value === "text" && f.values.value.trim() ? "select" : f.type.value; define({ name, type, options: type === "select" ? optsFrom(f.values.value) : undefined }); refresh(); toast(LX("afd.added", "Added {name}.", { name })); },

@@ -27,7 +27,9 @@ const TWK = (() => {
   }
   const merge = () => !!(S.settings.colorRules && S.settings.colorRules.merge);
   const compiled = new Map();
+  /** Whether task t matches a colour rule's filter query q (compiled once through compileSearchQuery, the last 50 kept). */
   const filterTest = q => { if (!compiled.has(q)) { let f = null; try { f = compileSearchQuery(q); } catch (e) { f = null; } compiled.set(q, f); if (compiled.size > 50) compiled.delete(compiled.keys().next().value); } const f = compiled.get(q); return t => !!f && !(f.errors || []).length && f.test(t); };
+  /** Whether colour rule r applies to task t: by state (overdue, active, blocked, blocking, tagged, recurring, scheduled …), keyword, tag, project or a filter query. */
   function matches(r, t) {
     const v = String(r.value || ""); const lc = v.toLowerCase(); const T0 = today();
     switch (r.kind) {
@@ -49,6 +51,7 @@ const TWK = (() => {
     return false;
   }
   const colorsOf = (t, rs) => L2.pickColors(rs || rules(), r => matches(r, t), merge());
+  /** Whether the dark theme is showing (the chosen theme, or System following the browser). */
   const dark = () => { const d = document.documentElement.dataset.theme; return d === "dark" || (d !== "light" && matchMedia && matchMedia("(prefers-color-scheme: dark)").matches); };
   /** The colours as drawn: a background tint over the theme surface and a text colour readable on it. */
   function drawn(c) {
@@ -57,6 +60,7 @@ const TWK = (() => {
     const fg = c.fg ? L2.readableOn(bg || base, c.fg) : null;
     return { fg, bg };
   }
+  /** Colour the task rows in view with the first matching rule's text and background colours (rules that are on), clearing the others. */
   function apply() {
     const active = rules().filter(r => r.on !== false && (r.fg || r.bg)); const rows = document.querySelectorAll("#viewBody .row[data-id], #viewBody tr[data-id]");
     rows.forEach(el => {
@@ -70,8 +74,11 @@ const TWK = (() => {
 
   /* ---------------------------------------------------------------- Settings → Appearance → Colour rules */
   const write = (rs, m) => { S.settings.colorRules = { merge: m === undefined ? merge() : !!m, rules: rs }; saveSettings(); compiled.clear(); scheduleRender(); (window.refreshSettings || Object)(); };
+  /** A colour rule's name in Settings: its state, or its kind and value. */
   const labelOf = r => (r.kind === "state" ? (STATES.find(s => s[0] === r.value) || [0, () => r.value])[1]() : `${(KINDS.find(k => k[0] === r.kind) || [0, () => r.kind])[1]()}: ${r.value}`);
+  /** A colour rule's text or background colour input. */
   const col = (r, k) => `<label class="twk-c"><span>${esc(k === "fg" ? T("fg", "Text") : T("bg", "Background"))}</span><input type="color" value="${esc(safeColor(r[k], k === "fg" ? "#1d1d1b" : "#ffffff"))}" data-act-change="twk-col" data-v="${esc(r.id)}" data-k="${k}"></label>${r[k] ? `<button type="button" class="icon-btn sm" data-act="twk-nocol" data-v="${esc(r.id)}" data-k="${k}" aria-label="${esc(LX("afd.colorNone", "No colour"))}">${ic("x")}</button>` : ""}`;
+  /** Settings → Row colours: the switch, the rules in precedence order (move, colours, on / off, remove) and the form to add one. */
   function settingsHTML() {
     const rs = rules();
     return `<p class="muted">${esc(T("intro", "Rules colour task rows. Earlier rules win; move a rule up or down to change its precedence."))}</p>

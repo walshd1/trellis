@@ -16,8 +16,11 @@ const TWA = (() => {
   // dup-ok: Node-required by unit tests (no core.js there)
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const local = ms => { const d = new Date(ms); const day = ymd(d); return d.getHours() || d.getMinutes() ? `${day}T${pad(d.getHours())}:${pad(d.getMinutes())}` : day; };
+  /** A time as Taskwarrior's compact UTC form (YYYYMMDDTHHMMSSZ). */
   const compact = ms => { const d = new Date(ms); return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`; };
+  /** A Trellis local date or date-time as milliseconds, or null. */
   const fromLocal = s => { const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(String(s || "")); return m ? new Date(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 0, m[5] ? +m[5] : 0).getTime() : null; };
+  /** FNV-1a hash of a string with a seed (for stable ids from text). */
   function fnv(str, seed) { let h = 0x811c9dc5 ^ seed; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h; }
   /** A stable RFC-4122-shaped (version 4 layout) uuid for a Trellis id. */
   function uuidFor(id) {
@@ -27,6 +30,7 @@ const TWA = (() => {
   /** Whether y-mo-d (and h:mi:s) name a real moment: an impossible date ("2026-99-99", "2026-02-30") is refused, never
       rolled over into another date. */
   const realDate = (y, mo, d, h = 0, mi = 0, s = 0) => mo >= 1 && mo <= 12 && d >= 1 && d <= new Date(Date.UTC(y, mo, 0)).getUTCDate() && h >= 0 && h <= 23 && mi >= 0 && mi <= 59 && s >= 0 && s <= 59;
+  /** A Taskwarrior date (compact form, ISO, or epoch seconds or milliseconds) as milliseconds, or null. */
   function parseDate(s) {
     if (s == null || s === "") return null;
     if (typeof s === "number") { const ms = s < 1e11 ? s * 1000 : s; return Number.isFinite(ms) && !isNaN(new Date(ms).getTime()) ? ms : null; }
@@ -37,6 +41,7 @@ const TWA = (() => {
     return null;
   }
   let readDropped = []; // prototype keys the safe parser removed from the last text read (listed as skipped)
+  /** The task records of a Taskwarrior export: a JSON array, one object per line, or a single object (unreadable lines noted as dropped); {error} when there is none. */
   function readExport(text) {
     readDropped = [];
     if (Array.isArray(text)) return text;
@@ -48,8 +53,10 @@ const TWA = (() => {
     for (const line of s.split(/\r?\n/)) { const l = line.trim().replace(/,$/, ""); if (!l || l === "[" || l === "]") continue; try { const r = SJ.parse(l, { maxBytes: 1048576, maxDepth: 32 }); if (!r.ok) throw 0; readDropped = readDropped.concat(r.dropped); const o = r.value; if (o && typeof o === "object" && !Array.isArray(o)) out.push(o); else return { error: "This is not a Taskwarrior export." }; } catch (e) { return { error: "The file is not valid JSON (an array, or one task per line)." }; } }
     return out.length ? out : { error: "This is not a Taskwarrior export." };
   }
+  /** Whether records look like a Taskwarrior export (each with a uuid and a description, some with entry or status). */
   const isTw = recs => Array.isArray(recs) && recs.length > 0 && recs.every(r => r && typeof r === "object" && typeof r.uuid === "string" && "description" in r) && recs.some(r => "entry" in r || "status" in r);
 
+  /** A Trellis repeat rule (strict, never ending) from a Taskwarrior recur value: daily, weekdays, weekly, monthly, yearly or a count and unit (2w, 3d …); null for none. */
   function recurRule(s) {
     const v = String(s || "").trim().toLowerCase(); if (!v) return null;
     const R = (freq, interval, extra) => Object.assign({ freq, interval: interval || 1, strategy: "strict", ends: { type: "never" } }, extra || {});
@@ -68,6 +75,7 @@ const TWA = (() => {
     if (/^(?:y|yrs?|years?)$/.test(u)) return R("year", n);
     return null;
   }
+  /** A Trellis repeat rule as a Taskwarrior recur value, or null when it has none. */
   function ruleText(r) {
     if (!r || !r.freq) return null;
     const n = r.interval || 1;
@@ -98,9 +106,11 @@ const TWA = (() => {
   const RAW_MAX = 32 * 1024;
   // dup-ok: Node-required; a prototype-key guard kept next to the code it protects
   const UNSAFE = k => k === "__proto__" || k === "constructor" || k === "prototype";
+  /** The import plan of a Taskwarrior export, or {error} when it can't be read. */
   function toPlan(input, opts = {}) {
     try { return planOf(input, opts); } catch (e) { return { error: L(opts, "badFile", "This file could not be read as a Taskwarrior export: {msg}", { msg: String((e && e.message) || e).slice(0, 200) }) }; }
   }
+  /** Build the import plan of a Taskwarrior export: tasks with their fields, dates, tags, annotations, dependencies and repeats, projects, UDAs, counts and warnings. */
   function planOf(input, opts) {
     let recs = readExport(input);
     if (recs.error) return recs;
@@ -254,6 +264,7 @@ const TWA = (() => {
     return out;
   }
 
+  /** Task numbers from a Taskwarrior id list ("3", "2-5", "1,4,7"), or null when it is not one. */
   function parseIds(spec) {
     const s = String(spec || "").trim().replace(/^#/, ""); if (!/^\d+(?:-\d+)?(?:,\s*#?\d+(?:-\d+)?)*$/.test(s)) return null;
     const out = [];
@@ -366,6 +377,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
   const occDigits = nx => String(nx.due || nx.start || nx.reviewAt || nx.planned || "").slice(0, 16).replace(/[^0-9]/g, "");
   const occId = (sid, nx) => { const d = occDigits(nx); return d ? (String(sid) + "o" + d).slice(0, 200) : null; };
   const occKey = nx => { const d = occDigits(nx); return d ? (d + "0000").slice(0, 12) : ""; };
+  /** The time a repeat counts from: its due, start, review or planned date, else now. */
   const fromAnchor = t => { const a = t.due || t.start || t.reviewAt || t.planned; if (!a) return Date.now(); const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(a); return new Date(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 23, m[5] ? +m[5] : 59).getTime(); };
   const seriesOf = t => (t.recurrence && t.recurrence.series) || t.id;
   /** (a) A trashed carrier hands its rule to the latest open occurrence of its series that is left. */
@@ -386,6 +398,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
     });
     return n;
   }
+  /** Keep each repeating task's next occurrences made ahead of time (recurrence.ahead) on the device that fills them. → how many were made */
   function fillAhead() {
     let made = 0;
     handOver();
@@ -445,6 +458,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
   const idsFor = spec => { const ns = TWA.parseIds(spec); return ns ? ns.map(n => W.sid.byNum[n]).filter(id => live(S.tasks[id])) : null; };
   W.idsFor = idsFor;
   const isSpec = q => S.settings.twaShortIds && /^#?\d+(?:-\d+)?(?:,\s*#?\d+(?:-\d+)?)*$/.test(q) && (/^#/.test(q) || /[-,]/.test(q));
+  /** In Quick Open, offer the tasks a typed id list names (#3, 2-5 …) above the other results. */
   function qoShortIds() {
     const inp = document.getElementById("w6u-qo-q"), box = document.getElementById("w6u-qo-list"); if (!inp || !box) return;
     box.querySelectorAll(".twa-qo").forEach(x => x.remove());
@@ -455,6 +469,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
     box.insertAdjacentHTML("afterbegin", `<button type="button" class="w6u-qo-it twa-qo on" role="option" data-act="twa-qo" data-v="${esc(q)}" ${ids.length ? "" : "disabled"}><span class="w6u-qo-k">${ic("list")}</span><span class="w6u-qo-l">${esc(label)}</span></button>`);
     box.querySelectorAll(".w6u-qo-it:not(.twa-qo).on").forEach(x => x.classList.remove("on"));
   }
+  /** Open the task a Quick Open id names, or select the tasks of an id list. → whether it named any */
   function qoPick(spec) {
     const ids = idsFor(spec) || []; if (!ids.length) return false;
     closeModal();

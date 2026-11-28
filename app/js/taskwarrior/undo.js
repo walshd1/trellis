@@ -30,6 +30,7 @@ const TWJ = (() => {
   const clone = cloneOpt;
   /* The journal is read from storage on first use (an undo, a recorded action, the history), not while the page starts. */
   const states = new Map(); const dirty = new Set(); let legacyGone = false;
+  /** The undo journal of a workspace, read from storage on first use ({entries, redo}); the old single journal is dropped once. */
   const st = (k = wsKey()) => {
     if (!legacyGone) { legacyGone = true; try { localStorage.removeItem(LEGACY); } catch (e) { /* no storage */ } }
     let s = states.get(k); if (s) return s;
@@ -38,6 +39,7 @@ const TWJ = (() => {
     states.set(k, s); return s;
   };
   let saveT = null;
+  /** Save the changed journals to storage (an empty one is removed; an oversized one drops its oldest entries until it fits). */
   const writeOut = () => { dirty.forEach(k => { const s = states.get(k); if (!s) return; try { if (!s.entries.length && !s.redo.length) { localStorage.removeItem(PREFIX + k); return; } let j = JSON.stringify(s); while (j.length > 1500000 && s.entries.length > 1) { s.entries.shift(); j = JSON.stringify(s); } localStorage.setItem(PREFIX + k, j); } catch (e) { /* storage full: the journal stays in memory */ } }); dirty.clear(); };
   const persist = (k = wsKey()) => { dirty.add(k); clearTimeout(saveT); saveT = setTimeout(writeOut, 300); };
   /** Every journal key on this device (loaded or stored). */
@@ -70,6 +72,7 @@ const TWJ = (() => {
     keys.forEach(k => { if (IGNORE.has(k)) return; const a = prev ? prev[k] : undefined, b = next ? next[k] : undefined; if (J(a) !== J(b)) out[k] = [clone(a), clone(b)]; });
     return out;
   }
+  /** Note one Store change in the pending journal entry: an add, a delete, or the fields that changed (bookkeeping fields ignored). */
   function record(op) {
     if (op.coll !== "tasks" && op.coll !== "projects") return;
     if (op.id == null || op.kind === "replace") return;
@@ -85,6 +88,7 @@ const TWJ = (() => {
     if (same.kind === "mod" && x.kind === "mod") { Object.entries(x.fields).forEach(([k, v]) => { if (same.fields[k]) same.fields[k][1] = v[1]; else same.fields[k] = v; }); Object.keys(same.fields).forEach(k => { if (J(same.fields[k][0]) === J(same.fields[k][1])) delete same.fields[k]; }); return; }
     pending.ops.push(x);
   }
+  /** A journal entry's label: what it did and to what ("Edited “Buy milk”", "Moved 3 tasks" …). */
   function labelOf(e) {
     const ops = e.ops; const first = ops[0] || {}; const name = first.title ? `“${String(first.title).slice(0, 40)}”` : "";
     if (ops.length > 1 && !ops.every(o => o.id === first.id) && !(ops.length === 2 && ops.some(o => o.kind === "add") && ops.some(o => o.fields && o.fields.status))) return T("lChanged", "Changed {n} items", { n: new Set(ops.map(o => o.id)).size });
@@ -96,6 +100,7 @@ const TWJ = (() => {
     if (f.projectId || f.workspaceId) return T("lMoved", "Moved {name}", { name });
     return T("lModified", "Changed {name}: {fields}", { name, fields: Object.keys(f).slice(0, 3).join(", ") });
   }
+  /** Close the pending journal entry: label it, push it (oldest dropped past MAX), clear redo and save. */
   function flush() {
     const e = pending; pending = null;
     if (!e || !e.ops.length) return;
@@ -132,6 +137,7 @@ const TWJ = (() => {
   /* ---------------------------------------------------------------- applying an entry backwards or forwards */
   // an entry recorded for one workspace (an import: e.ws) acts only on records still in it (red team R12-02)
   const wsOfRec = r => { try { return window.OrgWs && window.OrgWs.of ? String(window.OrgWs.of(r)) : String((r && r.workspaceId) || "default"); } catch (x) { return "default"; } };
+  /** Undo or redo a journal entry's changes in one Store batch, skipping records changed since. → what was skipped */
   function apply(e, dir) {
     const skipped = []; const ops = dir === "undo" ? e.ops.slice().reverse() : e.ops.slice();
     applying++;
@@ -163,6 +169,7 @@ const TWJ = (() => {
     return skipped;
   }
   const report = (msg, skipped) => toast(skipped.length ? msg + " · " + T("skipped", "{n} fields changed elsewhere were left as they are", { n: skipped.length }) : msg);
+  /** Undo the last change: its own undo where the action left one, else the journal entry (o.quiet: no toast). → the entry, or null */
   function undo(o = {}) {
     flush(); const e = st().entries.pop(); if (!e) { if (!o.quiet) toast(T("nothing", "Nothing to undo")); return null; }
     const fn = closures.get(e.id); let skipped = [];
@@ -172,12 +179,14 @@ const TWJ = (() => {
     if (!o.quiet) report(T("undid", "Undid: {label}", { label: e.label }), skipped);
     return e;
   }
+  /** Redo the last undone change. → the entry, or null */
   function redo(o = {}) {
     flush(); const e = st().redo.pop(); if (!e) { if (!o.quiet) toast(T("nothingRedo", "Nothing to redo")); return null; }
     const skipped = apply(e, "redo"); st().entries.push(e); persist(); refreshOpen(); scheduleRender();
     if (!o.quiet) report(T("redid", "Redid: {label}", { label: e.label }), skipped);
     return e;
   }
+  /** Undo every change back to entry id (inclusive), with one toast. → how many */
   function undoTo(id) {
     flush(); const i = st().entries.findIndex(e => e.id === id); if (i < 0) return 0;
     let n = 0, sk = 0; while (st().entries.length > i) { const e = undo({ quiet: true, generic: true }); if (!e) break; n++; sk += (e.skipped || []).length; }
@@ -208,9 +217,12 @@ const TWJ = (() => {
   /* ---------------------------------------------------------------- the Undo history */
   const when = at => { const d = new Date(at); return fmtDate(ymd(d)) + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
   const val = v => { if (v == null || v === "") return "—"; const s = typeof v === "string" ? v : JSON.stringify(v); return s.length > 60 ? s.slice(0, 57) + "…" : s; };
+  /** One change of a journal entry in the history: added, deleted, or the fields changed from → to. */
   const opHTML = o => o.kind === "add" ? `<li>${esc(T("lAdded", "Added {name}", { name: o.title || o.id }))}</li>` : o.kind === "purge" ? `<li>${esc(T("lDeleted", "Deleted {name}", { name: o.title || o.id }))}</li>`
     : `<li><b>${esc(o.title || o.id)}</b><table class="twj-f">${Object.entries(o.fields).map(([k, [a, b]]) => `<tr><td class="mono">${esc(k)}</td><td>${esc(val(a))}</td><td aria-hidden="true">→</td><td>${esc(val(b))}</td></tr>`).join("")}</table></li>`;
+  /** A journal entry in the history: its label and time, with its changes when opened. */
   const entryHTML = (e, done) => `<li class="twj-e ${done ? "is-undone" : ""}"><details><summary><span>${esc(e.label || labelOf(e))}</span><span class="muted twj-at">${esc(when(e.at))}</span></summary><ul class="twj-ops">${e.ops.map(opHTML).join("")}</ul>${(e.skipped || []).length ? `<p class="muted">${esc(T("skipped", "{n} fields changed elsewhere were left as they are", { n: e.skipped.length }))}</p>` : ""}</details>${done ? "" : `<button type="button" class="btn sm" data-act="twj-to" data-v="${esc(e.id)}">${esc(T("undoHere", "Undo to here"))}</button>`}</li>`;
+  /** The undo history: the last changes (undo up to here) and the undone ones (redo). */
   function historyHTML() {
     flush();
     const list = st().entries.slice().reverse(); const red = st().redo.slice().reverse();
@@ -218,6 +230,7 @@ const TWJ = (() => {
       <div class="row-btns"><button type="button" class="btn sm" data-act="twj-undo" ${list.length ? "" : "disabled"}>${ic("back")}${esc(LX("toast.undo", "Undo"))}</button><button type="button" class="btn sm" data-act="twj-redo" ${red.length ? "" : "disabled"}>${esc(T("redo", "Redo"))}</button></div>
       ${list.length || red.length ? `<ol class="twj-list">${red.map(e => entryHTML(e, true)).join("")}${list.map(e => entryHTML(e, false)).join("")}</ol>` : `<p class="muted">${esc(T("empty", "No changes yet on this device"))}</p>`}`;
   }
+  /** Open the Undo history dialog. */
   function open() { openModal(`<div class="twj-modal"><h2>${esc(T("title", "Undo history"))}</h2><div id="twj-body">${historyHTML()}</div><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div></div>`); }
   function refreshOpen() { const b = document.getElementById("twj-body"); if (b) b.innerHTML = historyHTML(); }
   Object.assign(ACT, { "twj-open": () => open(), "twj-undo": () => undo(), "twj-redo": () => redo(), "twj-to": el => undoTo(el.dataset.v) });
@@ -265,6 +278,7 @@ const TWJ = (() => {
   }
   /** Drop an entry (undone by its own button, so neither Undo nor Redo applies it again). */
   const dropped = new Set(); // entries forgotten while their own undo ran (undo() leaves them out of Redo)
+  /** Drop journal entry id (and its own undo) from the undo and redo lists of a workspace. */
   function forget(id, k) {
     closures.delete(id); dropped.add(id); let ch = false; const key = k != null ? String(k) : wsKey();
     ["entries", "redo"].forEach(l => { const s = st(key); const n = s[l].length; s[l] = s[l].filter(e => e.id !== id); if (s[l].length !== n) ch = true; });

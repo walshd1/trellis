@@ -20,6 +20,7 @@ const TWC = (() => {
   const active = () => { const id = lpGet("twc:active", null); return id ? list().find(c => c.id === id) || null : null; };
   const isDone = isDoneStatus;
   let compiled = null; // {key, test}
+  /** The test of context c's filter (compiled once per filter; Taskwarrior +tag means the tag), used as the Store view filter. */
   function testerFor(c) {
     const key = c.id + "|" + c.filter; if (compiled && compiled.key === key) return compiled.test;
     // Taskwarrior +tag: the search box's own rule (round 3, js/core/parse.js plusTerm; app/CONTRACT.md): +name is the tag, and in
@@ -30,21 +31,26 @@ const TWC = (() => {
     const test = !f ? () => true : t => { try { return f.test(t) || (isDone(t) && !statusy && f.test(Object.assign({}, t, { status: "next", completedAt: null, archivedAt: null }))); } catch (e) { return true; } };
     compiled = { key, test }; return test;
   }
+  /** Set the Store view filter to the active context (none while a saved filter holds the context off). */
   function apply() {
     const c = globalThis.TW2 && TW2.holdContext && TW2.holdContext() ? null : active(); compiled = null; // round 2: a saved filter may ignore the context (virtual-tags-and-timers.js)
     Store.addViewFilter("twc", c ? (coll, r) => coll !== "tasks" || !r || r.deletedAt || testerFor(c)(r) : null);
     ALL_MEMO.list = null;
   }
+  /** Make context id the active one (null: none), apply it, redraw and toast which. */
   function activate(id) {
     lpSet("twc:active", id && list().some(c => c.id === id) ? id : null); apply(); headKey = null; scheduleRender();
     const c = active(); toast(c ? T("on", "Context: {name}", { name: c.name }) : T("off", "No context"));
   }
   const write = l => { S.settings.twContexts = l; saveSettings(); };
+  /** Add a context with a name and a filter (warned when its own new tasks would not match it). → the context */
   function define(name, filter) { const c = { id: "ctx" + newId(), name: String(name).trim().slice(0, 60), filter: String(filter || "").trim().slice(0, 500) }; write(list().concat([c])); warnIfHidden(c); return c; }
   function remove(id) { if (lpGet("twc:active", null) === id) lpSet("twc:active", null); write(list().filter(c => c.id !== id)); apply(); scheduleRender(); }
+  /** Change a context, apply it and redraw (a changed filter is checked against its own new tasks). */
   function update(id, patch) { write(list().map(c => (c.id === id ? Object.assign({}, c, patch) : c))); apply(); scheduleRender(); const c = list().find(x => x.id === id); if (c && patch.filter != null) warnIfHidden(c); }
   /* round-2 bug 3 safety net (prefix tw2): a new task with the context's write defaults must match its read filter */
   function selfCheck(c) { if (!c || !String(c.filter || "").trim()) return true; const d = defaults(c); const probe = Object.assign({ id: "twc-probe", title: "", notes: "", status: "next", tags: [], contexts: [], priority: 0, createdAt: Date.now() }, d); try { return !!testerFor(c)(probe); } catch (e) { return true; } }
+  /** Toast when new tasks made in context c would not match its own filter, so they would be hidden. */
   function warnIfHidden(c) { if (!selfCheck(c)) toast(T("hidden", "New tasks in “{name}” would not match its own filter and would be hidden. Check the filter.", { name: c.name })); }
   /** Write defaults the context implies, with project names and property names resolved. */
   function defaults(c) {

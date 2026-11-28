@@ -19,9 +19,11 @@ const TWU = (() => {
   const U = UrgencyLib;
   const T = (k, fb, v) => LX("twb.u." + k, fb, v);
   const H = { TERMS: [] };
+  /** A Trellis date or date-time as milliseconds, or null. */
   const toMs = s => { if (!s) return null; const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(String(s)); return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime() : null; };
   const coef = () => U.normalize(S.settings.urgency);
   const PRI = p => TwPrio.letter(p); // the shared table (lib/tw-prio.js): High and above = H
+  /** The names of a task's project and its parents, innermost first. */
   function projPath(t) { const out = []; let p = S.projects[t.projectId], n = 0; while (p && n++ < 20) { out.push(p.name || ""); p = p.parentId ? S.projects[p.parentId] : null; } return out; }
   const openRel = (t, kind) => (t.relations || []).filter(r => r.kind === kind && S.tasks[r.taskId] && isOpen(S.tasks[r.taskId])).map(r => r.taskId);
   /** Property values by name (project properties; properties.js adds global ones). */
@@ -31,6 +33,7 @@ const TWU = (() => {
     return o;
   };
   entryLayers(H, "twu:")("propsOf");
+  /** The facts urgency scores a task on: due, tags, next (focused), annotations, project path, active, scheduled, created, waiting, blocked, blocking, priority, text and properties. */
   function facts(t, c) {
     c = c || ctx(); const tr = S.settings.tracking;
     return { id: t.id, due: toMs(t.due), tags: t.tags || [], next: !!VS(t, "focused"), annotations: (t.comments || []).length, project: projPath(t), active: !!(tr && tr.taskId === t.id) || (globalThis.TW2 && TW2.isActive ? TW2.isActive(t.id) : false),
@@ -39,6 +42,7 @@ const TWU = (() => {
   }
   /* scores of every open task, kept until the next write or for a minute (age and the due curve move slowly) */
   let cache = null;
+  /** Every open task's urgency (all workspaces), cached for a minute. */
   function scores() {
     const now = Date.now();
     if (cache && now - cache.at < 60000) return cache.map;
@@ -116,6 +120,7 @@ const TWU = (() => {
   const KINDS = [["tag", () => LX("plx.labels", "Labels")], ["project", () => LX("plx.f.project", "Project")], ["keyword", () => T("k.word", "Word in title")], ["prop", () => T("k.prop", "Property")]];
   const stored = () => Object.assign({}, S.settings.urgency || {});
   const write = o => { S.settings.urgency = o; saveSettings(); scheduleRender(); (window.refreshSettings || Object)(); };
+  /** Settings → Urgency: the coefficient of each reason (Taskwarrior's defaults), your own tag / project ones, and a reset. */
   function settingsHTML() {
     const c = coef(); const user = c.user;
     return `<p class="muted">${esc(T("intro", "Urgency adds up weighted reasons for doing a task now. The defaults are Taskwarrior's."))}</p>

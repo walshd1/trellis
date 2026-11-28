@@ -16,6 +16,7 @@ const TWR = (() => {
   Lazy.group("taskwarrior", { files: ["js/taskwarrior/reports-ui.js", "js/taskwarrior/timers-and-stats-ui.js", "js/taskwarrior/shortcuts.js"], key: "featTaskwarrior", kb: 41, area: "taskwarrior", tools: ["taskwarrior"],
     label: () => LX("lzf.tw", "Taskwarrior tools"), help: () => LX("lzf.twH", "Reports, burndown and history, timer and statistics pages, user shortcuts 1–9.") });
   const load = () => P || (P = lzSrc("js/taskwarrior/reports-ui.js").then(() => UI() || Promise.reject(new Error("tw-reports-ui")), e => { P = null; throw e; }));
+  /** "Loading…" while reports-ui.js loads (then the body redraws; a failure toasts). */
   const loading = () => { load().then(() => renderBody(), () => toast(LX("om.loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; };
   ProjectUI.KINDS.push(["report", T("kind", "Report")]);
   ProjectUI.VIEW_KINDS_EXT.report = (R, v, tasks) => (UI() ? UI().reportHTML(R, v, tasks) : loading());
