@@ -10,13 +10,11 @@
   /* ======================================================================
      6. EXPORT AS PDF
      ====================================================================== */
-  const safeName = s => String(s || "page").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "page";
+  /** Save the PDF (saveDownload) and toast the result; W.lastFile keeps it for tests, W.test.noDownload skips the save. */
   function deliver(filename, bytes, type) {
     W.lastFile = { filename, size: bytes.length, type, bytes };
     if (W.test.noDownload) return;
-    const blob = new Blob([bytes], { type });
-    if (typeof CAP !== "undefined" && CAP.downloads && CAP.downloads.save) { Promise.resolve(CAP.downloads.save(new File([blob], filename, { type }))).then(() => toast(IT("saved", "Saved {name}", { name: filename })), () => toast(IT("notSaved", "The file wasn't saved."))); return; }
-    try { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast(IT("saved", "Saved {name}", { name: filename })); } catch (e) { toast(IT("notSaved", "The file wasn't saved.")); }
+    saveDownload(filename, bytes, type).then(ok => toast(ok ? IT("saved", "Saved {name}", { name: filename }) : IT("notSaved", "The file wasn't saved.")));
   }
   function pagePdf(id) {
     const A = window.AFP; const p = A && A.get ? A.get(id) : null; if (!p) return null;
@@ -28,7 +26,7 @@
     const id = (c && c.v) || (el && el.dataset.v); if (typeof closeModal === "function") closeModal();
     const r = pagePdf(id); if (!r) return;
     if (r.bad.length) { W.pdfFallback = (W.pdfFallback || 0) + 1; toast(IT("pdfFallback", "This page has characters the built-in PDF writer can't draw ({chars}), so the print dialog opens instead: choose “Save as PDF” there.", { chars: r.bad.slice(0, 6).join(" ") })); if (ACT["afp-print"]) ACT["afp-print"](el, e, c); return; }
-    const A = window.AFP; deliver(safeName(A.titleOf(A.get(id))) + ".pdf", r.bytes, "application/pdf");
+    const A = window.AFP; deliver(Zip.safeName(A.titleOf(A.get(id)), "page") + ".pdf", r.bytes, "application/pdf");
   };
   // "Export as PDF" goes into the page's More dialog, before "Print or save as PDF"
   if (ACT["afp-more"]) Layers.add("act:afp-more", (args, inner) => {

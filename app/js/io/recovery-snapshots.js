@@ -1,9 +1,9 @@
 /* Debug log, recovery snapshots, archive retention, attachment cleanup (prefix mg). */
 "use strict";
 (function () {
-  const $1 = (s, r = document) => r.querySelector(s);
+  const $1 = $; // js/core/core.js
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
-  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : (many || one + "s")}`);
+  const plural = I7p; // js/i18n/i18n.js
   const MGX = LXP("mg.");
   const refreshSettingsPage = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
   const curProject = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m ? S.projects[m[1]] : null; };

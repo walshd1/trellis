@@ -17,7 +17,7 @@
 const AIB = (() => {
   const W = window, L = (k, f, v) => LX("aib." + k, f, v), T = { prompts: [] };
   const A = () => W.AFA;
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$; // js/core/core.js
   const arr = v => (Array.isArray(v) ? v : []);
   const str = (v, n) => (typeof v === "string" || typeof v === "number" ? String(v) : "").trim().slice(0, n);
   const line = (v, n) => str(v, n * 2).replace(/\s+/g, " ").slice(0, n);

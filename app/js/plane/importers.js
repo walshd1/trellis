@@ -14,6 +14,7 @@
 const PLI = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const H = {};
+  // dup-ok: Node-required (test/plane-import.test.js), the pure part runs without core.js
   const lc = s => String(s == null ? "" : s).trim().toLowerCase();
   const day = v => { if (!v) return null; const s = String(v).trim(); const m = s.match(/^(\d{4}-\d{2}-\d{2})/); if (m) return m[1]; const d = new Date(s); return isNaN(d) ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const adf = n => (!n ? "" : typeof n === "string" ? n : Array.isArray(n) ? n.map(adf).join("") : n.type === "text" ? n.text || "" : (n.content ? adf(n.content) : "") + (n.type === "paragraph" || n.type === "heading" ? "\n" : ""));

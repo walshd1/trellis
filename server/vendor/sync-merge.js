@@ -493,6 +493,7 @@ const TrellisSyncMerge = (() => {
      and added its own text) the newest whole page wins, as before. */
   const BID_RE = /\s\^([a-z0-9]{4,12})\s*$/;
   const LIST_LINE = /^\s*(?:[-*+]|\d{1,9}[.)])\s+/;
+  /** FNV-1a hash of a string, base 36 (block ids here; js/io/importers-more.js uses it for imported record ids). @param {string} s @returns {string} */
   function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
   /** Body → [{id, md, sep, explicit}] (sep = the newlines before the unit). noIds (lib/crdt-fields.js, which keys other blocks
       itself): a block without its own " ^id" gets id "" (no hash work).  @param {any} body @param {boolean} [noIds] */
@@ -784,7 +785,7 @@ const TrellisSyncMerge = (() => {
   CF.bind({ pageUnits: (/** @type {any} */ s) => pageUnits(s, true), joinUnits }); // CRDT step 2: text fields merge per block with the same splitter as pages
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, DATE_KEYS, skippedKeys, TTL, SKEW_MS, MAX_DEPTH, pruneDeep, clone, num, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply,
     validSnapshot, UNSAFE_KEY, dropProtoKeys, safeJSON, clampFuture, opTime, liveSurvives, pick, withTime, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
-    pickRecord, clkOf, cleanClk, gcClk, gcRecord, validClock, clampClock, CLOCK_SKIP, TRASH_FIELDS, MAX_CLK_KEYS, MAX_CLK_KEY_LEN, CF };
+    pickRecord, clkOf, cleanClk, gcClk, gcRecord, validClock, clampClock, CLOCK_SKIP, TRASH_FIELDS, MAX_CLK_KEYS, MAX_CLK_KEY_LEN, CF, fnv };
 })();
 /** The page-wide name of the safe JSON parser (lib/sync-merge.js loads before every start-up script that parses JSON). */
 const SafeJSON = TrellisSyncMerge.safeJSON; // eslint-disable-line no-unused-vars

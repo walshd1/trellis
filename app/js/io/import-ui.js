@@ -10,19 +10,10 @@
   if (typeof Importers !== "undefined") Object.assign(Importers, { vikunja: IOX.vikunja, trello: IOX.trello, wekan: IOX.wekan, planka: IOX.planka, msTodo: IOX.msTodo, ics: IOX.ics, remindersCSV: IOX.remindersCSV, taskpaper: IOX.taskpaper, obsidian: IOX.obsidian, toTaskPaper: IOX.toTaskPaper, toHTML: IOX.toHTML, toTodoistCSV: IOX.toTodoistCSV });
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "io-import": "data", "io-export": "data", "io-backup": "data", "io-settings-file": "data" });
   /* ---------- saving files ---------- */
+  /** Save an export (saveDownload: CAP.downloads, else a link) and toast the result; W.saved lists every file for tests. */
   function deliver(filename, data, type) {
     W.saved.push({ filename, type, size: data.length, text: typeof data === "string" ? data : null, bytes: typeof data === "string" ? null : data });
-    const blob = new Blob([data], { type });
-    if (typeof CAP !== "undefined" && CAP.downloads && CAP.downloads.save) {
-      const arg = typeof data === "string" ? { filename, data, mimeType: type } : new File([blob], filename, { type });
-      Promise.resolve(CAP.downloads.save(arg)).then(() => toast(IT("saved", "Saved {name}", { name: filename })), () => toast(IT("notSaved", "The file wasn't saved.")));
-      return;
-    }
-    try {
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-      toast(IT("saved", "Saved {name}", { name: filename }));
-    } catch (e) { toast(IT("notSaved", "The file wasn't saved.")); }
+    saveDownload(filename, data, type).then(ok => toast(ok ? IT("saved", "Saved {name}", { name: filename }) : IT("notSaved", "The file wasn't saved.")));
   }
   W.deliver = deliver; // other parts save files the same way (e.g. js/objects/objects-ui.js: an uploaded file of a Files property)
   // Exports cover every workspace (js/projects/workspaces.js) unless "Only the open workspace" is ticked (per device).

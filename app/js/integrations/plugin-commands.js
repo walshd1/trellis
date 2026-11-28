@@ -120,7 +120,7 @@ trellis.command("snooze-week", "Snooze a week", async t => {
   ];
   W.CATALOG = CATALOG;
   const PKEY = "trellis-plugins-v1";
-  const pstate = () => { try { return SafeJSON.or(localStorage.getItem(PKEY), null) || { enabled: false, list: [] }; } catch (e) { return { enabled: false, list: [] }; } };
+  const pstate = () => OP().state(); // js/integrations/plugins.js
   const psave = s => { try { localStorage.setItem(PKEY, JSON.stringify(s)); return true; } catch (e) { return false; } };
   const ui = () => (S.ui.w7d = S.ui.w7d || {});
   ACT["w7d-cat-install"] = el => {

@@ -283,6 +283,7 @@ const Importers = (() => {
     };
     return p;
   }
+  // dup-ok: Node-required, runs without i18n.js
   const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : many || one + "s"}`);
   function locList(locs) {
     const shown = locs.slice(0, 5).join(", ");

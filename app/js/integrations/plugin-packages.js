@@ -97,7 +97,7 @@
   const { IT, META, PF, api, apps, artifact, cat, errMsg, msgHTML, refresh, say, server } = W._h;
   /* ---------------- 4. Plug-in install: ZIP, URL, catalogue ---------------- */
   const PKEY = "trellis-plugins-v1";
-  const pstate = () => { try { return SafeJSON.or(localStorage.getItem(PKEY), null) || { enabled: false, list: [] }; } catch (e) { return { enabled: false, list: [] }; } };
+  const pstate = () => window.OrgPlugins.state(); // js/integrations/plugins.js
   const psave = s => { try { localStorage.setItem(PKEY, JSON.stringify(s)); return true; } catch (e) { return false; } };
   const appVersion = () => (typeof TRELLIS_VERSION !== "undefined" ? TRELLIS_VERSION : "0.0.0");
   const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));

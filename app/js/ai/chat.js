@@ -4,10 +4,8 @@ const W10A = (() => {
   if (typeof window === "undefined") return {};
   const IT = LXP("w10a.");
   const W = window;
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
-  const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
-  const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const $1 = $, $all = $$; // js/core/core.js
+  const lsGet = lsGetJSON, lsSet = lsSetJSON; // js/core/core.js
   const T = {}; // test hooks
 
   /* ======================================================================

@@ -17,7 +17,6 @@ const PLV = (() => {
   const AF = AFDB, PU = () => ProjectUI, P = Plane;
   const GK = P.GROUP_KEYS;
   const ui = () => (S.ui.plv = S.ui.plv || { pop: null });
-  const lc = s => String(s == null ? "" : s).toLowerCase();
 
   /* ---------------------------------------------------------------- shared lookups */
   const cycles = () => S.settings.cycles || [];

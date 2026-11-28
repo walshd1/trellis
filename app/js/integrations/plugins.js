@@ -36,6 +36,7 @@
      storage or the sign-in) and talks to Trellis only through postMessage calls that are checked here. Plugins and the
      switch are stored on this device only and never sync, so a plugin can't start running on another device by itself. */
   const PKEY = "trellis-plugins-v1";
+  /** The device's plug-in state {enabled, list} from localStorage (the one reader: plugin-commands.js and plugin-packages.js use OrgPlugins.state). */
   const pstate = () => { try { return SafeJSON.or(localStorage.getItem(PKEY), null) || { enabled: false, list: [] }; } catch (e) { return { enabled: false, list: [] }; } };
   const psave = s => { try { localStorage.setItem(PKEY, JSON.stringify(s)); } catch (e) { toast(IT("plgSaveFail", "Couldn't save plugins on this device.")); } };
   const running = {}; // id → {frame, commands: [{id,label}], calls, windowStart, adds}
@@ -136,7 +137,7 @@ trellis.projects.list() · trellis.toast(text)
 trellis.command(id, label, fn) adds a button here · trellis.on("taskCompleted", fn)</pre></details>`;
   } });
   syncPlugins();
-  window.OrgPlugins = { running, sync: syncPlugins, API, PLG_PERM }; // API: js/integrations/plugins-api.js adds projects, tags, perspectives and dialogs
+  window.OrgPlugins = { running, sync: syncPlugins, API, PLG_PERM, state: pstate }; // API: js/integrations/plugins-api.js adds projects, tags, perspectives and dialogs
 
   scheduleRender();
 

@@ -4,12 +4,11 @@
   if (!W10A.test) return;
   const IT = LXP("w10a.");
   const W = window;
-  const $1 = (s, r = document) => r.querySelector(s);
-  const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
-  const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-  const cat = (id, c) => { if (typeof W.SETTINGS_CATEGORY_OF === "object" && W.SETTINGS_CATEGORY_OF) W.SETTINGS_CATEGORY_OF[id] = c; };
+  const $1 = $; // js/core/core.js
+  const lsGet = lsGetJSON, lsSet = lsSetJSON; // js/core/core.js
+  const cat = settingsCategory; // js/core/core.js
   const refreshSet = () => { if (typeof W.refreshSettings === "function") W.refreshSettings(); };
-  const isHost = () => !!(W.claude && typeof W.claude.use === "function");
+  const isHost = isClaudeHost; // js/core/core.js
   const T = W10A.test;
 
   /* ======================================================================

@@ -8,13 +8,11 @@ const AFA = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   if (typeof window === "undefined") return {};
   // English lives in the catalogue (locales/en.json, embedded in js/i18n/i18n.js); fb only for strings not there yet
-  const IT = (k, fb, v) => (typeof LX === "function" ? LX("afa." + k, fb || k, v) : String(fb || k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
+  const IT = (k, fb, v) => LX("afa." + k, fb || k, v);
   const W = window;
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
-  const lsGet = (k, d) => { try { const v = SJ.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
-  const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-  const cat = (id, c) => { if (typeof W.SETTINGS_CATEGORY_OF === "object" && W.SETTINGS_CATEGORY_OF) W.SETTINGS_CATEGORY_OF[id] = c; };
+  const $1 = $, $all = $$; // js/core/core.js
+  const lsGet = lsGetJSON, lsSet = lsSetJSON; // js/core/core.js
+  const cat = settingsCategory; // js/core/core.js
   const refreshSet = () => { if (typeof W.refreshSettings === "function") W.refreshSettings(); };
   const T = { prompts: [] }; // test hooks
 
@@ -27,7 +25,7 @@ const AFA = (() => {
      parameters (a JSON object merged into every chat request body), Gemini as a named provider, model list from the endpoint. */
   const cfg = () => Object.assign({ enabled: false, provider: "anthropic", baseUrl: "", model: "", images: false, imageModel: "", sttModel: "", timeout: 60, effort: "", extra: "" }, lsGet(CFG_KEY, {}) || {});
   const setCfg = patch => { lsSet(CFG_KEY, Object.assign(cfg(), patch)); applyWeb(); };
-  const isHost = () => !!(W.claude && typeof W.claude.use === "function");
+  const isHost = isClaudeHost; // js/core/core.js
   const isApp = () => !!(W.__TAURI__ && W.__TAURI__.core) || !!(W.Capacitor && typeof W.Capacitor.isNativePlatform === "function" && W.Capacitor.isNativePlatform());
   const capS = () => (typeof CAP !== "undefined" && CAP.sample) || null;
   const hostSample = () => { const s = capS(); return s && !s._trellisByo ? s : null; };
@@ -765,11 +763,8 @@ const AFA = (() => {
     lpSet("afaTheme", Object.keys(colors).length ? { name, colors } : null);
     applyLook(); return { ok: true, name };
   }
-  function saveFile(name, text, type) {
-    if (typeof CAP !== "undefined" && CAP.downloads && CAP.downloads.save) { Promise.resolve(CAP.downloads.save({ filename: name, data: text, mimeType: type })).then(() => toast(IT("savedF", 0, { name })), () => toast(IT("notSaved"))); return; }
-    try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast(IT("savedF", 0, { name })); }
-    catch (e) { toast(IT("notSaved")); }
-  }
+  /** Save a text file the user asked for (saveDownload: CAP.downloads, else a link) and toast whether it was saved. */
+  function saveFile(name, text, type) { saveDownload(name, text, type).then(ok => toast(ok ? IT("savedF", 0, { name }) : IT("notSaved"))); }
   T.saveFile = saveFile;
   function lookHTML() {
     const ff = lp("afaFont", "theme"), sc = +lp("afaScale", 100) || 100, th = lp("afaTheme", null);

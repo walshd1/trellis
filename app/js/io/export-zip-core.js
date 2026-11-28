@@ -6,7 +6,7 @@
   const W = W9D;
   const IT = LXP("w9d.");
   const { deviceId, deviceName } = W._h;
-  const safeName = s => String(s || "file").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "file";
+  const { safeName } = Zip; // js/io/zip.js
   const seg = s => String(s).replace(/[^\w-]/g, "_").slice(0, 80); // synced ids: no path (R19-06)
   const exportObj = () => { const d = typeof allWorkspacesData === "function" ? (typeof TrellisSpaces === "object" ? TrellisSpaces.forExport(allWorkspacesData()) : allWorkspacesData()) : { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings }; return { version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }; };
   function dataUrlBytes(u) {

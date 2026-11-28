@@ -330,6 +330,7 @@ const Integrations = (() => {
       start: null, due: null, end: null, reviewAt: null, recurrence: null, reminders: [], steps: [], taskMode: "task", location: "", createdAt: null, completedAt: null };
   }
   const appendNotes = (t, s) => { if (s) t.notes = t.notes ? t.notes + "\n\n" + s : s; };
+  // dup-ok: Node-required, runs without i18n.js
   const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : many || one + "s"}`);
   function finish(p) {
     delete p._a; delete p._p; delete p._n;
@@ -666,7 +667,6 @@ const Integrations = (() => {
     return mcpP;
   }
   getMcp().then(m => { mcpState = m ? "ready" : "none"; scheduleRender(); });
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   function errMsg(e) {
     const srv = server(); const code = e && e.code;

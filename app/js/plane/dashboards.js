@@ -16,7 +16,7 @@ const PlaneDash = (() => {
   const T = (k, fb, v) => LX("pld." + k, fb, v);
   const X = (k, fb, v) => LX("plx." + k, fb, v);
   const W = { test: {} };
-  const lc = s => String(s == null ? "" : s).trim().toLowerCase();
+  const lc = lcTrim; // js/core/core.js
   const ui = () => (S.ui.pld = S.ui.pld || { edit: false, tab: "assigned" });
   const list = () => (Array.isArray(S.settings.dashboards) ? S.settings.dashboards : []).filter(d => d && d.id && !d.deleted);
   const byId = id => list().find(d => d.id === id);

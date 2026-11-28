@@ -261,14 +261,12 @@
     for (const s of segs) if (s.k === "img") s.img = await loadImage(s.src);
     return layout(FT, title, segs, o);
   }
+  /** Save the PDF (saveDownload) and toast the result; W9P.lastFile keeps it for tests, W9P.test.noDownload skips the save. */
   function deliver(filename, bytes, type) {
     const W9 = W.W9P; if (W9) W9.lastFile = { filename, size: bytes.length, type, bytes };
     if (W9 && W9.test && W9.test.noDownload) return;
-    const blob = new Blob([bytes], { type });
-    if (typeof CAP !== "undefined" && CAP.downloads && CAP.downloads.save) { Promise.resolve(CAP.downloads.save(new File([blob], filename, { type }))).then(() => toast(LX("w9p.saved", "Saved {name}", { name: filename })), () => toast(LX("w9p.notSaved", "The file wasn't saved."))); return; }
-    try { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast(LX("w9p.saved", "Saved {name}", { name: filename })); } catch (e) { toast(LX("w9p.notSaved", "The file wasn't saved.")); }
+    saveDownload(filename, bytes, type).then(ok => toast(ok ? LX("w9p.saved", "Saved {name}", { name: filename }) : LX("w9p.notSaved", "The file wasn't saved.")));
   }
-  const safeName = s => String(s || "page").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "page";
   /* ACT w9p-pdf: js/io/pdf-unicode.js (start-up) loads this file on the first click and calls this. */
   {
     const pdfAct = async (el, e, c) => {
@@ -284,7 +282,7 @@
         toast(r.reason === "font" ? IT("pdfNoFont", "The font for some characters on this page ({chars}) couldn't be loaded, so the print dialog opens instead: choose “Save as PDF” there.", { chars }) : LX("w9p.pdfFallback", "This page has characters the built-in PDF writer can't draw ({chars}), so the print dialog opens instead: choose “Save as PDF” there.", { chars }));
         if (ACT["afp-print"]) ACT["afp-print"](el, e, c); return;
       }
-      deliver(safeName(A.titleOf(p)) + ".pdf", r.bytes, "application/pdf");
+      deliver(Zip.safeName(A.titleOf(p), "page") + ".pdf", r.bytes, "application/pdf");
     };
     W10A.pdfAct = pdfAct;
   }

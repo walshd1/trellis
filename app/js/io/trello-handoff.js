@@ -4,14 +4,8 @@
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
   const IT = LXP("w7d.");
   const W = window.W7D = { msg: {}, busy: {}, test: {} };
-  const META = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.meta ? TrellisStorage.meta : { get: (k, d) => { try { const v = SafeJSON.or(localStorage.getItem("w7d-" + k), null); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("w7d-" + k, JSON.stringify(v)); } catch (e) {} } });
-  const refresh = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); else if (typeof renderBody === "function") renderBody(); };
-  const say = (k, msg, kind = "") => { W.msg[k] = msg ? { msg, kind } : null; refresh(); };
-  const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} w7d-msg" role="status" data-w7d-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };
-  const cat = (id, c) => { if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF[id] = c; };
-  const $q = s => document.querySelector(s);
-  const $qa = s => [...document.querySelectorAll(s)];
-  const deviceId = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.deviceId ? TrellisStorage.deviceId() : "browser");
+  const { META, refresh, say, msgHTML, cat, deviceId } = settingsKit(W, "w7d"); // js/core/core.js
+  const $q = $, $qa = $$; // js/core/core.js
   const deviceName = () => META().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : "") || IT("thisDevice", "another device");
   const directNet = () => !!window.TRELLIS_PLATFORM || !(window.claude && window.claude.use);
   const syncKick = (() => { let tm = null; return () => { clearTimeout(tm); tm = setTimeout(() => { try { const p = (META().get("sync", {}) || {}).provider; if (p && typeof syncNow === "function") syncNow(p).then(() => { if (typeof render === "function") render(); }, () => {}); } catch (e) {} }, 800); }; })();

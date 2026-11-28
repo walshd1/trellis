@@ -15,6 +15,7 @@
 "use strict";
 const PLW = (() => {
   const H = {};
+  // dup-ok: Node-required (test/crdt-fields.test.js), the pure part runs without core.js
   const lc = s => String(s == null ? "" : s).trim().toLowerCase();
   /** The task's people, first = the legacy single field. Pure: also used by tests in Node. */
   function assigneesOf(t) {

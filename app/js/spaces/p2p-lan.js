@@ -54,6 +54,7 @@ const TrellisP2PLan = (() => {
   const B32 = "abcdefghijklmnopqrstuvwxyz234567";
   const DAY = 86400000;
   const MOBILE = { p2p_lan_start: "start", p2p_lan_stop: "stop", p2p_discover: "discover", p2p_connect: "connect", p2p_accept: "accept", p2p_send: "send", p2p_recv: "recv", p2p_close: "close" };
+  // dup-ok: Node-required (test/p2p-lan.test.js), loads without core.js
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const ERR = (code, message) => ({ code, message });
   const isFn = f => f instanceof Function;

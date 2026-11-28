@@ -24,7 +24,6 @@
 const TrellisP2PSignal = (() => {
   const RV = TrellisRdv, RTC = TrellisPeerRtc;
   const HELLO_MS = 45000, AGAIN_MS = 2500, REPLY_MS = 20000, TRY_MS = 30000, WAIT_S = 20, TICK_MS = 1000, FWD_MAX = 60;
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
   function attach(app, x) {
     const st = { state: "off", sent: 0, got: 0, refused: {}, posted: [], polled: [] };
     const seen = RV.replayCache(), tries = new Map(), replied = new Map(), fwd = new Map();

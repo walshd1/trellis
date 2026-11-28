@@ -4,12 +4,8 @@
   if (typeof window === "undefined" || typeof document === "undefined" || typeof ACT === "undefined" || typeof S === "undefined") return;
   const IT = LXP("w10i.");
   const W = window.W10IUI = { msg: {}, busy: {}, push: { subs: null, here: null }, hooks: null, plg: { review: null, index: null }, fetch: null, env: null, newSecret: null, newIncoming: null, test: {} };
-  const $1 = (s, r = document) => r.querySelector(s);
-  const META = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : { get: (k, d) => { try { const v = SafeJSON.or(localStorage.getItem("w10i-meta-" + k), null); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("w10i-meta-" + k, JSON.stringify(v)); } catch (e) {} } });
-  const refresh = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); else if (typeof renderBody === "function") renderBody(); };
-  const say = (k, msg, kind = "") => { W.msg[k] = msg ? { msg, kind } : null; refresh(); };
-  const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} w10i-msg" role="status" data-w10i-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };
-  const cat = settingsCategory; // js/core/core.js
+  const $1 = $; // js/core/core.js
+  const { META, refresh, say, msgHTML, cat } = settingsKit(W, "w10i"); // js/core/core.js
   const PF = () => (typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null);
   // The native Trellis apps only: desktop (Tauri) and mobile (Capacitor). The installed web app (TRELLIS_PLATFORM "pwa") is a
   // browser page with the push-capable sw.js, so it is not one of them.

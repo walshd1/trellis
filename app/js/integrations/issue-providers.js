@@ -4,7 +4,7 @@
   if (!globalThis.document) return;
   const IT = LXP("w12u.");
   const T = { lastWorklog: null };
-  const $1 = (s, r = document) => r.querySelector(s);
+  const $1 = $; // js/core/core.js
 
   /* ======================================================================
      3. JIRA WORKLOGS FROM A WEB PAGE THROUGH THE SYNC SERVER

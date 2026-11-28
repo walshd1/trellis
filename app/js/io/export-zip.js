@@ -18,18 +18,10 @@
   const zipCore = () => lzJS("io/export-zip-core").then(() => W._z);
   async function buildZip() { return (await zipCore()).buildZip(); }
   W.buildZip = buildZip;
+  /** Save the ZIP (saveDownload) and toast the result; W.saved keeps the last one for tests. */
   function deliver(filename, data, type) {
     W.saved = { filename, size: data.length, bytes: data };
-    const blob = new Blob([data], { type });
-    if (typeof CAP !== "undefined" && CAP.downloads && CAP.downloads.save) {
-      Promise.resolve(CAP.downloads.save(new File([blob], filename, { type }))).then(() => toast(IT("zipSaved", "Saved {name}", { name: filename })), () => toast(IT("zipNotSaved", "The file wasn't saved.")));
-      return;
-    }
-    try {
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-      toast(IT("zipSaved", "Saved {name}", { name: filename }));
-    } catch (e) { toast(IT("zipNotSaved", "The file wasn't saved.")); }
+    saveDownload(filename, data, type).then(ok => toast(ok ? IT("zipSaved", "Saved {name}", { name: filename }) : IT("zipNotSaved", "The file wasn't saved.")));
   }
   ACT["w9d-zip"] = async () => {
     if (W.busy.zip || typeof Zip === "undefined" || !Zip.write) return;

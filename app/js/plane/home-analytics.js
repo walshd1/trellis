@@ -41,11 +41,12 @@ const PLH = (() => {
   const T = (k, fb, v) => LX("plx." + k, fb, v);
   const P = Plane, V = PLV;
   const ui = () => (S.ui.plh = S.ui.plh || { x: "stateGroup", seg: "priority", y: "count", scope: "", edit: false });
-  const lc = s => String(s == null ? "" : s).trim().toLowerCase();
+  const lc = lcTrim; // js/core/core.js
   H.saved = [];
+  /** Save an analytics export (saveDownload) and toast the result; H.saved lists every file for tests. */
   function deliver(filename, data, type) {
     H.saved.push({ filename, type, size: data.length || data.byteLength, data });
-    try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast(T("savedFile", "Saved {name}", { name: filename })); } catch (e) { toast(T("notSaved", "The file wasn't saved.")); }
+    saveDownload(filename, data, type).then(ok => toast(ok ? T("savedFile", "Saved {name}", { name: filename }) : T("notSaved", "The file wasn't saved.")));
   }
 
   /* ---------------------------------------------------------------- 1. custom analytics with a segment */

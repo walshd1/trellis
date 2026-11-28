@@ -1,15 +1,15 @@
 /* More importers, export formats, backup schedule (IOX: pure; Node). */
 "use strict";
 const IOX = (() => {
-  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
+  const { safeJSON: SJ, fnv } = (typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js"); // safe JSON and the FNV-1a hash (lib/sync-merge.js; required in Node)
   const IMP = typeof Importers !== "undefined" ? Importers : (typeof require === "function" ? require("./importers.js") : null);
   const REC = () => (typeof Recur !== "undefined" ? Recur : (typeof require === "function" ? require("../core/recur.js") : null));
   const TWQ = () => { try { return TWA; } catch (e) { try { return require("../taskwarrior/taskwarrior.js"); } catch (e2) { return null; } } }; // loads after this file
   const pad2 = n => String(n).padStart(2, "0");
   const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   const fmt = (d, withTime) => ymd(d) + (withTime ? `T${pad2(d.getHours())}:${pad2(d.getMinutes())}` : "");
+  // dup-ok: Node-required, runs without i18n.js
   const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : many || one + "s"}`);
-  function fnv(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
   const lower = list => [...new Set((list || []).map(x => String(x || "").trim().replace(/^[#@]/, "").toLowerCase()).filter(Boolean))];
   const nowMs = o => ((o && o.now) || new Date()).getTime();
   function parseJSON(x) { if (x && typeof x === "object") return x; return SJ.or(String(x || ""), undefined); }

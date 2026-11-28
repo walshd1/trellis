@@ -3,7 +3,7 @@
 (() => {
   if (!W9A.test) return;
   const IT = LXP("w9a.");
-  const $1 = (s, r = document) => r.querySelector(s);
+  const $1 = $; // js/core/core.js
   const T = W9A.test;
 
   /* ======================================================================
