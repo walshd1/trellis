@@ -4,8 +4,8 @@ const W11S = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return null;
   const W = window.W11S = { Q: W11Query, B: W11Bib, test: {}, files: [], perf: {} };
   const IT = LXP("w11s.");
-  const $q = (s, r) => (r || document).querySelector(s);
-  const $qa = (s, r) => [...(r || document).querySelectorAll(s)];
+  const $q = $; // core.js
+  const $qa = $$;
   const now = () => (typeof wallNow === "function" ? wallNow() : new Date());
   const AF = () => (window.AFP && typeof AFP.pages === "function" ? AFP : null);
   const ZKon = () => !!(window.ZK && typeof ZK.on === "function" && ZK.on());

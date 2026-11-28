@@ -6,8 +6,8 @@
   if (typeof window === "undefined" || typeof document === "undefined") return;
   const IT = (k, fb, v) => (typeof LX === "function" ? LX("afe." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
   const E = s => (typeof esc === "function" ? esc(s) : String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
-  const $1 = (s, r) => (r || document).querySelector(s);
-  const $all = (s, r) => [...(r || document).querySelectorAll(s)];
+  const $1 = $; // core.js
+  const $all = $$;
   const ZW = /\u200b/g;
   const COLORS = ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"];
   const CALLOUTS = { note: "💡", tip: "🌱", important: "📌", warning: "⚠️", caution: "🛑" };

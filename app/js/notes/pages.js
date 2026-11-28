@@ -6,8 +6,8 @@ const AppflowyPages = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return {};
   const IT = (k, fb, v) => (typeof LX === "function" ? LX("afp." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
   const W = window.AFP = { saved: [], test: {}, editors: new Map(), moreItems: [], pageExtras: [], headExtras: [], importers: [] }; // headExtras: (record, coll "pages" | "tasks") => html under the title of a page or task page (js/objects/objects.js: type and properties) // importers: [{match(file) → bool | Promise<bool>, run(file, parentId) → {pages, projects}} | {prepZip(entries) → entries}] (docs-io.js) // moreItems: (page, btn) => html for the More dialog; pageExtras: page => html after the backlinks (js/docs-*.js)
-  const $q = (s, r) => (r || document).querySelector(s);
-  const $qa = (s, r) => [...(r || document).querySelectorAll(s)];
+  const $q = $; // core.js
+  const $qa = $$;
   const DEF = "default";
   const newPid = () => "pg" + (typeof newId === "function" ? newId() : Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
   const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };

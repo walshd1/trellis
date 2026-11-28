@@ -4,8 +4,8 @@
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
   const IT = LXP("w9p.");
   const W = window.W9P = { test: {}, PDF: Wave9Pages.PDF, migrated: 0, flushes: 0 };
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $1 = $; // core.js
+  const $all = $$;
   const TSY = () => (typeof TrellisSync !== "undefined" ? TrellisSync : null);
   const TS = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage : null);
   const clone = o => JSON.parse(JSON.stringify(o));

@@ -13,8 +13,8 @@ const DocsCore = (() => {
   /* English fallback when a key is not in the catalogue yet: {var} and {n, plural, one {…} other {…}} (# = the number) */
   const fill = (s, v) => String(s).replace(/\{(\w+), plural, one \{([^{}]*)\} other \{([^{}]*)\}\}/g, (m, n, one, other) => { const x = v && n in v ? Number(v[n]) : NaN; return (x === 1 ? one : other).replace(/#/g, String(v && n in v ? v[n] : "")); }).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m));
   const IT = (k, fb, v) => { let r = null; try { r = L("dx." + k, v); } catch (e) { r = null; } return r && r !== "dx." + k ? r : fill(fb, v); };
-  const $1 = (s, r) => (r || document).querySelector(s);
-  const $all = (s, r) => [...(r || document).querySelectorAll(s)];
+  const $1 = $; // core.js
+  const $all = $$;
   const AFPx = () => window.AFP || null;
   const page = id => { const A = AFPx(); return A && A.get && id ? A.get(id) : null; };
   const pageIdNow = () => { const m = /^page-(.+)$/.exec(String(S.route || "")); return m ? m[1] : null; };

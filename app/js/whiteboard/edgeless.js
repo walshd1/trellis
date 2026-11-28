@@ -7,7 +7,7 @@
 const Edgeless = (() => {
   const M = TrellisEdgeless, G = TrellisEdgelessGeom;
   const IT = (k, fb, v) => LX("edg." + k, fb, v);
-  const $q = (s, r) => (r || document).querySelector(s);
+  const $q = $; // core.js
   const NS = "http://www.w3.org/2000/svg";
   const clone = o => JSON.parse(JSON.stringify(o));
   const J = o => JSON.stringify(o);

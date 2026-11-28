@@ -5,8 +5,8 @@ const W11N = (() => {
   const C = W11NCore;
   const IT = LXP("w11n.");
   const W = window.W11N = { core: C, test: {} };
-  const $q = (s, r) => (r || document).querySelector(s);
-  const $qa = (s, r) => [...(r || document).querySelectorAll(s)];
+  const $q = $; // core.js
+  const $qa = $$;
   const ZKo = () => (window.ZK && typeof ZK.on === "function" ? ZK : null);
   const zkOn = () => { const z = ZKo(); return !!(z && z.on()); };
   const isNote = p => !!(p && p.zk && !p.zk.box && p.zk.id && !p.deletedAt);

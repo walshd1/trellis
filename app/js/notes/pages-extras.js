@@ -15,7 +15,7 @@
 "use strict";
 const PagesX = (() => {
   const W = { test: {} };
-  const $1 = s => document.querySelector(s);
+  const $1 = $; // core.js
 
   /* ---------- block selection: align, move to another object ---------- */
   let moving = null;

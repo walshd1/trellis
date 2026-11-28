@@ -4,8 +4,8 @@ const W12N = (() => {
   if (!globalThis.document || !globalThis.ZK || !ZK.createNote || !globalThis.AFP) return null;
   const W = { csl: W12Csl, perf: {}, test: {}, files: [], lastCopy: "" };
   const IT = LXP("w12n.");
-  const $q = (s, r) => (r || document).querySelector(s);
-  const $qa = (s, r) => [...(r || document).querySelectorAll(s)];
+  const $q = $; // core.js
+  const $qa = $$;
   const zkOn = () => !!(ZK.on && ZK.on());
   const isNote = p => !!(p && p.zk && !p.zk.box && p.zk.id && !p.deletedAt);
   const titleOf = p => AFP.titleOf(p);

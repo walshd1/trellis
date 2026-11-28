@@ -8,7 +8,7 @@
 "use strict";
 (() => {
   const X = ZKX, IT = LXP("zkx."), IZ = LXP("zk.");
-  const $q = (s, r) => (r || document).querySelector(s), $qa = (s, r) => [...(r || document).querySelectorAll(s)];
+  const $q = $, $qa = $$; // core.js
   const isNote = p => !!(p && p.zk && !p.zk.box && p.zk.id && !p.deletedAt);
   const titleOf = p => AFP.titleOf(p), cfg = () => ZK.cfg(), ix = () => ZK.index();
   const TYPES = ["fleeting", "literature", "permanent", "structure"];
@@ -305,7 +305,7 @@
     return h ? headIndex(pid, h) : -1;
   }
   function headIndex(pid, h) {
-    const doc = h.closest(".afp-doc"); const all = $qa(".afp-seg :is(h1,h2,h3,h4,h5,h6)", doc).filter(x => !x.closest(".afe-ui,.w11n-embed")); const t = h.textContent.replace(/​/g, "").trim();
+    const doc = h.closest(".afp-doc"); const all = $qa(".afp-seg :is(h1,h2,h3,h4,h5,h6)", doc || document).filter(x => !x.closest(".afe-ui,.w11n-embed")); const t = h.textContent.replace(/​/g, "").trim();
     const nth = all.slice(0, all.indexOf(h)).filter(x => x.textContent.replace(/​/g, "").trim() === t).length; let seen = 0;
     return sections(AFP.get(pid).body).findIndex(x => x.text === t && seen++ === nth);
   }

@@ -172,8 +172,8 @@ const Zettel = (() => {
   const IT = (k, fb, v) => (typeof LX === "function" ? LX("zk." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
   const IW = (k, fb, v) => LX("w12n." + k, fb, v); // wave 12 strings (w12n block in js/i18n/i18n.js)
   const W = window.ZK = { core: C, test: {}, saved: [], perf: {} };
-  const $q = (s, r) => (r || document).querySelector(s);
-  const $qa = (s, r) => [...(r || document).querySelectorAll(s)];
+  const $q = $; // core.js
+  const $qa = $$;
   const DEF = "default";
   Object.assign(ICONS, {
     zkbox: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M3 11h18M10 15h4M6 7V4h12v3"/>',
