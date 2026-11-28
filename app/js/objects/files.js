@@ -17,7 +17,7 @@
 "use strict";
 const FilesUI = (() => {
   const F = FileObj;
-  const IT = LXP("om.");
+  const IT = (k, fb, v) => LX("om." + k, fb, v); // not LXP: test/w13-native.test.js runs this file in a vm sandbox that only has LX
   const ui = () => (S.ui.fo = S.ui.fo || { q: "", kind: "", tag: "", sort: "added", dir: -1 });
   let cache = null;
   Store.on("change", () => { cache = null; });
