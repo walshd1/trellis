@@ -238,7 +238,7 @@ task,Buy milk,,2,1,,,every week,en,
   console.log("settings");
   await page.click('[data-act="settings"]');
   await page.waitForSelector('#viewBody .st-page');
-  check(await ev(() => S.route === "settings" && document.querySelectorAll("#viewBody .st-cats .nav").length === 13), "settings is a routed page with 13 categories");
+  check(await ev(() => S.route === "settings" && document.querySelectorAll("#viewBody .st-cats .nav").length === 14), "settings is a routed page with 14 categories");
   await page.click('.st-cats [data-route="settings/focus"]'); await page.waitForSelector('[data-sec="clarify"]');
   await page.click('[data-do="set-btn"][data-v="quick"]');
   check(await ev(() => S.settings.clarifyMode) === "quick", "clarify mode → quick");

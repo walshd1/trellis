@@ -107,7 +107,7 @@ const titles = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).m
     await go("settings/sync");
     const t = await p.locator("#viewBody").innerText();
     ok(/Choose which settings sync/.test(t), "section title");
-    ok(await p.locator('#viewBody input[type=checkbox][data-k^="syncGroup."]').count() === 6, "six group switches");
+    ok(await p.locator('#viewBody input[type=checkbox][data-k^="syncGroup."]').count() === 7, "seven group switches (choices added)");
     const before = await ev(() => { const s = buildSnapshot(); return ["contexts" in s.settings, "focusLimit" in s.settings, "areas" in s.settings]; });
     ok(JSON.stringify(before) === "[true,false,true]", "defaults: tags on, GTD off, areas always");
     await p.locator('#viewBody input[data-k="syncGroup.tags"]').uncheck(); await p.locator('#viewBody input[data-k="syncGroup.gtd"]').check(); await wait(150);

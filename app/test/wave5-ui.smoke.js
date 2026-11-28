@@ -140,7 +140,10 @@ const T = async (id, fn, o = {}) => {
   await T("W5U-09", async ({ ev, ok, p, go, wait }) => {
     ok(await ev(() => S.settings.confirmDelete !== true), "off by default (Mindwtr)");
     await go("settings/keyboard"); await p.selectOption('#viewBody select[data-k="keyPreset"]', "mstodo"); await wait(250);
-    ok(await ev(() => S.settings.keyPreset === "mstodo" && S.settings.confirmDelete === true), "choosing Microsoft To Do turns it on");
+    ok(await ev(() => S.settings.keyPreset === "mstodo" && S.settings.confirmDelete !== true), "choosing Microsoft To Do doesn't switch it on by itself (C65)");
+    await p.waitForSelector('#toasts .ol-toast button', { state: "attached" }); await ev(() => document.querySelector("#toasts .ol-toast button").click()); await p.waitForSelector('#modalWrap [data-cho-pick]');
+    await p.click('#modalWrap [data-act="cho-apply"]'); await wait(200);
+    ok(await ev(() => S.settings.confirmDelete === true), "confirming the offer turns it on");
     await ev(() => { S.settings.confirmDelete = false; saveSettings(); }); await go("settings/keyboard");
     await p.selectOption('#viewBody select[data-k="keyPreset"]', "standard"); await wait(150); await p.selectOption('#viewBody select[data-k="keyPreset"]', "mstodo"); await wait(250);
     ok(await ev(() => S.settings.confirmDelete === false), "only the first time: a later switch keeps the user's choice");
