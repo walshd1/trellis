@@ -29,7 +29,7 @@
   const WORD = v => /^[\w.:/-]*$/.test(v);
   /** S.settings preferences: key → shape (where each is written: js/review/flows.js unless noted). */
   const KEYS = {
-    quickAddMode: ONE("mindwtr", "trellis", "vikunja", "todoist", "ticktick"), priorityStyle: ONE("todoist", "mindwtr", "vikunja"),
+    quickAddMode: ONE("mindwtr", "trellis", "vikunja", "todoist", "ticktick", "superprod"), priorityStyle: ONE("todoist", "mindwtr", "vikunja"),
     priorities: B, estimates: B, minPriorityBadge: INT(1, 4), cleanDates: B, detectDates: B, defaultDueTime: TIME,
     defaultScheduleTime: TIME, // js/views/view-options.js
     weekStart: ONE(1, 0, 6), focusLimit: INT(1, 20), includeStartingToday: B, includeFocusStep: B, reviewContexts: B,
@@ -206,5 +206,5 @@
     toast(T("applied", { n: p.changes.length }), undo, true);
   };
 
-  Object.assign(SettingsFile, { FORMAT, VERSION, KEYS, DEVICE, keysOf, build, text, plan, apply, exportFile, importFile, importText, labels });
+  Object.assign(SettingsFile, { FORMAT, VERSION, KEYS, DEVICE, refused, keysOf, build, text, plan, apply, exportFile, importFile, importText, labels });
 })();

@@ -4246,6 +4246,7 @@ How the app looks and is configured: Settings search, appearance and look-and-fe
 - `js/settings/things-keys.js` (start-up): Things keys in a browser. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: w9u-thkeys`. Tests: wave9-ui.smoke.js.
 - `js/settings/settings-search.js` (start-up; `W10U`): Settings search: a search box on the Settings pages, and settings in Ctrl/Cmd+K (prefix w10u; W10U is the merged test hook); also the start-up `cho` section that loads js/settings/choices.js. ACT: `w10u-ss-go`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `PALETTE_PROVIDERS`. Strings: `cho.*`. Tests: choices.smoke.js*, extension-order.smoke.js*, globals.smoke.js*, wave10-ui.smoke.js, wave12-core.smoke.js*, wave6-ui.smoke.js*, wave7-data.smoke.js*.
 - `js/settings/choices.js` (lazy, loaded by `js/settings/look-and-feel.js`, `js/settings/settings-search.js`, `js/tasks/confirm-delete.js`; `Choices`): Settings → Choose how Trellis works. ACT: `cho-apply`, `cho-set`, `cho-reset`, `cho-tool`, `cho-offer`, `cho-link`. Settings written: every row's key (below), `completeSubtasks`, `quickAddModeChosen (not in SYNC_KEYS)`, `starredTop`, `trashDaysSet (not in SYNC_KEYS)`, `weekStartAuto (not in SYNC_KEYS)`. Strings: `cho.*` (and the existing labels it shows). Tests: choices.smoke.js.
+- `js/settings/presets.js` (lazy, loaded by `js/settings/settings-search.js`, `js/io/import-ui.js`; `Presets`): Settings → Choose how Trellis works → Presets: a preset per tool, Trellis defaults, your own presets and preset files. ACT: `pst-preview`, `pst-apply`, `form:pst-save`, `pst-ren`, `form:pst-ren`, `pst-del`, `pst-export`, `pst-import` (and `pst-open` in js/settings/settings-search.js). Settings written: each preset's keys (below), `userPresets`. Strings: `pst.*` (and the labels it shows). Tests: presets.smoke.js.
 - `js/settings/date-display.js` (start-up): How dates show: 12 / 24-hour time format, task age in rows (with their Settings section), lunar dates in the UI language (prefix w10u). Registers: `ROW_META`, `SETTINGS_SECTIONS`, `Pipes: lunar:label`. Tests: wave10-ui.smoke.js.
 - `js/settings/look-presets.js` (start-up; `LookPresets`): Look presets: the Things look's compact in-place card, the Vikunja look's label pills (LookPresets; prefix w12u). ACT: `w12u-c-notes`, `w12u-c-when`, `w12u-c-due`, `w12u-c-step`, `w12u-c-steptext`, `w12u-c-stepadd`, `w12u-c-tag`, `w12u-c-untag`, `w12u-c-full`. Registers: `UX.drawerHooks`. Tests: wave12-ui.smoke.js.
 - `js/settings/look-and-feel.js` (start-up; `LF`): Trellis look-and-feel modes; a card picked in Settings offers its detail pane with its quick-add syntax and keys (and "All <tool> choices…", js/settings/choices.js) instead of setting the pane. ACT: `lf-fold`, `lf-set`, `lf-more`, `lf-offer`, `lf-notes`, `lf-serif`. Registers: `AFTER`, `ROW_META ×2`, `SETTINGS_SECTIONS`, `SIDE_AFTER`, `SETTINGS_CATEGORY_OF: lf-look`. Settings written: `editorLayout`, `keyPreset (not in SYNC_KEYS)`, `lfNotesSerif (not in SYNC_KEYS)`, `notesLook (not in SYNC_KEYS)`, `quickAddMode`, `quickAddModeChosen (not in SYNC_KEYS)`. Stored: `layout lfFolded`. Strings: `lf.*`. Tests: lookfeel.smoke.js.
@@ -4372,6 +4373,44 @@ settings.memberView: {"<wsId>:<taskId>|<field>": {v, updatedAt}}   // field: myD
   "Yours alone, also on shared tasks" (`cho.own`; rows with `own: true`).
 - Tests: app/test/space-view-state.smoke.js PVO-01…05 (two members, a second device of one, migration, clean-up, an
   end-to-end encrypted space, personal records unchanged).
+
+#### Presets
+
+The top card of Settings → Choose how Trellis works (section `pst`, js/settings/presets.js, global `Presets`, loaded on first use
+after js/settings/choices.js). Also reached from "Start from a tool" (a Presets button next to it, `pst-open`) and the command palette (Settings search lists
+the section). No first-run hook: the empty-list card's markup is pinned by extension-order.smoke.js and the tour's extra steps
+are one function, so neither takes another entry without changing an existing suite.
+
+- **A preset is data:** `{id, name, about(), choices: {rowId: value}, settings: {key: value}, device: {key: value}, lookFeel?, keyPreset?,
+  quickAddMode?, notesLook?, inbox?: "status" | "project"}`. A built-in tool preset starts from the options its tool is tagged with in
+  `CHOICES` and adds its own values: the look-and-feel mode, key preset, quick-add syntax, density, priorities and estimates on/off,
+  priority style, date format, urgency badge, review interval and contexts step, sidebar items (`lp navHidden`), home route and
+  default project view. Built in: Mindwtr, Todoist, Things, Microsoft To Do, TickTick, Super Productivity, Vikunja, OmniFocus,
+  Taskwarrior, Plane, Obsidian, AFFiNE, Anytype, Zettlr, AppFlowy, and Trellis defaults (every row's default and the defaults of the
+  keys above: "Reset everything to Trellis defaults").
+- **Keys a preset may name** (`Presets.resolve(scope, key)`): every `CHOICES` row (by its key; `lp:` rows in `device`), `lookFeel`,
+  `notesLook`, `keyPreset`, and `priorities`, `estimates`, `urgencyBadge`, `density`, `dateFormat`, `focusLimit`, `reviewContexts`,
+  `reviewEvery` (settings) and `navHidden` (device), each with its shape (the row's options or min/max, the settings file's shape).
+  Nothing that matches `SF_DENY` or the settings file's library deny-list (a row may name one field of a library object, C61
+  `zk.idStyle`), so never library data, secrets, accounts or sync settings. `Presets.valid(scope, key, v)` checks a value; an
+  invalid one is dropped, never written (test PRE-01 runs every built-in value through its shape).
+- **Preview and apply:** `Presets.plan(id, only?)` → `[{id: "scope:key", scope, key, area, from, to}]` (only what differs),
+  `Presets.preview(id)` opens the confirm step (grouped by area, current → new, a tick each; the Inbox mode, a workspace record,
+  is only described with a link to its control), `Presets.apply(id, only?)` writes the ticked keys (look first, then
+  `Choices.set` for rows, `LF.setMode` / `LF.setNotesLook`, `keyPreset` directly so no "work like" notice follows, `lpSet` for
+  device keys), saves once and returns one undo for every changed key (toast and Ctrl+Z). A preset changes only what it lists.
+  `Presets.matches(id)` → `{n, total}`, `Presets.closest()` → the built-in tool preset with the most matching settings ("Matches
+  Plane: 18 of 22 settings").
+- **Your own presets:** `settings.userPresets = {[id "u…"]: {name, updatedAt, settings: {key: value}, device: {key: value}}}` (at
+  most 50; sync group "choices", merged per preset; read back through the same checks). `Presets.user.save(name)` keeps the current
+  value of every key a preset can set; `rename`, `remove` (with Undo), applied like the built-in ones. Export / Import settings
+  carries the key (`SettingsFile.allow("userPresets", …)` when the settings file loads; each preset checked strictly).
+- **Preset files:** `{format: "trellis-preset", version: 1, name, exportedAt, app, settings, device}` (`trellis-preset-<name>.json`,
+  `IOXUI.deliver`). `Presets.readFile(text)`: `SafeJSON.parse` (64 KiB, depth 8), another format or version refused; a secret,
+  library key or prototype key anywhere refuses the whole file; unknown keys and values that fail their shape are skipped and
+  listed; the name is plain text (≤ 60). `Presets.importText(text)` adds it to your presets.
+- Choices fix on the way: `Choices.get` reads a stored `null` as a value when the row offers it ("Never" for C52 archive after),
+  instead of the default.
 
 #### Appearance, editor layout and keyboard
 

@@ -985,6 +985,11 @@
    "to": "js/settings/choices.js",
    "note": "Settings → Choose how Trellis works (global Choices; rows in the CHOICES registry of js/core/ui-base.js). Lazily loaded by the cho section in js/settings/settings-search.js, the look-and-feel offer and a key preset change."
   },
+  "js/settings/presets.js": {
+   "area": "settings",
+   "to": "js/settings/presets.js",
+   "note": "Settings → Choose how Trellis works → Presets (global Presets): one preset per tool, your own presets (settings.userPresets) and preset files. Lazily loaded by the pst section in js/settings/settings-search.js (after choices.js and io/settings-file.js) and by Export / Import settings (js/io/import-ui.js)."
+  },
   "js/settings/date-display.js": {
    "area": "settings",
    "to": "js/settings/date-display.js",

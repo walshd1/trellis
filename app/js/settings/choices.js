@@ -131,7 +131,7 @@ const Choices = (() => {
   function get(id) {
     const c = typeof id === "object" ? id : byId(id); if (!c || c.link) return undefined;
     if (c.get) return c.get();
-    const v = raw(c); if (v === undefined || (v === null && c.def !== null && c.type !== "time")) return c.def;
+    const v = raw(c); if (v === undefined || (v === null && c.def !== null && c.type !== "time" && !c.options.some(x => x.value === null))) return c.def; // null "Never" is a value
     if (c.type === "enum" && c.options.length && !c.options.some(x => x.value === v)) return c.def; // a value this screen doesn't know: the code's default applies
     return v;
   }
@@ -231,7 +231,7 @@ const Choices = (() => {
     const groups = AREAS.map(([a, lab]) => { const rs = CHOICES.filter(c => c.area === a); return rs.length ? `<div class="cho-area" data-cho-area="${a}"><h4>${esc(lab())}</h4>${rs.map(rowHTML).join("")}</div>` : ""; }).join("")
       + (() => { const rs = CHOICES.filter(c => !AREAS.some(([a]) => a === c.area)); return rs.length ? `<div class="cho-area"><h4>${esc(L("settings.cat.general"))}</h4>${rs.map(rowHTML).join("")}</div>` : ""; })();
     const tools = presets();
-    const pre = `<div class="cho-pre"><label class="lbl" for="cho-tool">${esc(T("pre", "Start from a tool"))}<select class="ctl" id="cho-tool" data-act-change="cho-tool">${["", ...tools].map(t => `<option value="${esc(t)}" ${u.tool === t ? "selected" : ""}>${esc(t ? TOOLS[t] : "—")}</option>`).join("")}</select></label><button type="button" class="btn sm" data-act="cho-offer" ${u.tool ? "" : "disabled"}>${esc(T("preShow", "Show what would change"))}</button></div>`;
+    const pre = `<div class="cho-pre"><label class="lbl" for="cho-tool">${esc(T("pre", "Start from a tool"))}<select class="ctl" id="cho-tool" data-act-change="cho-tool">${["", ...tools].map(t => `<option value="${esc(t)}" ${u.tool === t ? "selected" : ""}>${esc(t ? TOOLS[t] : "—")}</option>`).join("")}</select></label><button type="button" class="btn sm" data-act="cho-offer" ${u.tool ? "" : "disabled"}>${esc(T("preShow", "Show what would change"))}</button><button type="button" class="btn sm" data-act="pst-open">${esc(L("pst.sec"))}</button></div>`; // the full presets (look, keys, your own): js/settings/presets.js
     setTimeout(filterRows, 0);
     return `<p class="muted cho-intro">${esc(T("intro", "Where the tools disagree, pick your way. These settings are yours: they follow you to your devices, never into a shared space."))}</p>${pre}
       <input class="ctl cho-q" id="cho-q" type="search" value="${esc(u.q)}" placeholder="${esc(T("filter", "Filter choices"))}" aria-label="${esc(T("filter", "Filter choices"))}" autocomplete="off">

@@ -60,6 +60,8 @@ Keys are sorted at every level and the file is indented with two spaces, so two 
   skipped and listed in the preview; the rest still applies.
 - For a group such as `pomo` or `digests` you can give only the fields you want; the others keep their values.
 - Unknown keys are ignored and listed, never stored.
+- Your own presets (Settings → Choose how Trellis works → Presets) travel in `userPresets`; each one is checked as strictly as
+  a preset file, and one that names an unknown key, a bad value or a secret is left out.
 - Files over 1 MB, files that aren't JSON and JSON nested more than 16 levels are refused before anything is read.
 
 ## For developers

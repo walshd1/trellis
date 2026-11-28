@@ -605,7 +605,7 @@
     const types = [...new Set(vals.map(v => (typeof v === "number" ? (Number.isInteger(v) ? "integer" : "number") : typeof v)))];
     return vals.length ? { type: types.length === 1 ? types[0] : types, enum: vals } : null;
   };
-  const sfLoad = () => Promise.all([lzJS("io/settings-file"), lzJS("settings/choices").catch(() => 0)]).then(() => {
+  const sfLoad = () => Promise.all([lzJS("io/settings-file"), lzJS("settings/choices").then(() => lzJS("settings/presets")).catch(() => 0)]).then(() => {
     if (!sfLoad.done) {
       sfLoad.done = true;
       const have = k => k in SettingsFile.KEYS || k in SettingsFile.DEVICE || SettingsFile.extra.some(x => x.key === k);
