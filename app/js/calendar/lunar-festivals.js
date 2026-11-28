@@ -18,6 +18,7 @@
   const termName = t => IT("term." + t.key, TERM_EN[t.key] || t.key);
   const zhUI = () => /^zh/.test(String((typeof I18n !== "undefined" && I18n.lang) || S.settings.language || ""));
   window.w7dLunarOf = d => Pipes.run("lunar:label", lunarLabel(d), d);
+  /** A day's lunar label: the month name on the first day, else the day, with its festival or solar term in the interface language; null without W7Lunar. */
   const lunarLabel = d => {
     if (typeof W7Lunar === "undefined") return null;
     const c = W7Lunar.calendarInfo(d); if (!c) return null;

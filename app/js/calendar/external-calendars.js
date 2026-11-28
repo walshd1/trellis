@@ -16,6 +16,7 @@
   const setHidden = h => { try { localStorage.setItem(HID_KEY, JSON.stringify(h)); } catch (e) {} };
   const feedCfg = () => S.settings.gxFeeds || {};
   const feedCfgW = (id, patch) => { const all = Object.assign({}, feedCfg()); all[id] = Object.assign({}, all[id] || {}, patch); S.settings.gxFeeds = all; saveSettings(); };
+  /** The feed an event comes from: its feedId, "gcal" for Google Calendar events, else "src:<source>". */
   const feedIdOf = e => e.feedId || (/Google Calendar/.test(e.source || "") || (typeof PX !== "undefined" && PX.gcal && (PX.gcal.events || []).includes(e)) ? "gcal" : null) || (e.source ? "src:" + e.source : null);
   /** Feeds known to the page: ICS subscriptions (js/calendar/subscriptions.js) + the Google Calendar overlay. */
   function feedsList() {
@@ -24,6 +25,7 @@
     return out;
   }
   let splitCache = { at: 0, map: {} };
+  /** A feed's events split into its calendars (GX.feeds.calendarsOf), cached for two seconds. */
   function splitOf(feedId, list) {
     if (Date.now() - splitCache.at > 2000) splitCache = { at: Date.now(), map: {} };
     if (!(feedId in splitCache.map)) splitCache.map[feedId] = GX.feeds.calendarsOf((list || []).filter(e => feedIdOf(e) === feedId)).length > 0;
@@ -69,6 +71,7 @@
     const hid = hidden();
     bar.insertAdjacentHTML("afterend", `<div class="gx-cals filters" role="group" aria-label="${esc(IT("calendars", "Calendars"))}">${cals.map(c => `<button type="button" class="chip btnchip gx-calchip ${hid[c.key] ? "" : "on"}" data-act="gx-cal-toggle" data-v="${esc(c.key)}" aria-pressed="${!hid[c.key]}" style="--gx-ev:${esc(c.color)}"><span class="dot" style="background:${esc(c.color)}"></span>${esc(c.name)}</button>`).join("")}</div>`);
   });
+  /** Every calendar of every feed with its colour, area and whether it is shown (read with hidden calendars counted). */
   function calendarsShown() {
     const cfg = feedCfg(); const out = [];
     let raw = []; try { const d = typeof today === "function" ? today() : "2026-01-01"; W.hiddenAreaCap++; const h = hidden(); setHidden({}); try { raw = typeof listCalEvents === "function" ? listCalEvents(GX.addDays(d, -45), GX.addDays(d, 120)) : []; } finally { setHidden(h); W.hiddenAreaCap--; } } catch (e) { raw = []; }
@@ -81,6 +84,7 @@
   }
   W.calendarsShown = calendarsShown;
   ACT["gx-cal-toggle"] = el => { const h = hidden(); if (h[el.dataset.v]) delete h[el.dataset.v]; else h[el.dataset.v] = true; setHidden(h); if (typeof calEventsDayHTML === "function") calEventsDayHTML.cache = null; scheduleRender(); };
+  /** Settings → calendar feeds: per feed its colour, auto-refresh, area and project link, and its categories to show or hide with their colours. */
   function feedsHTML() {
     const fl = feedsList(); if (!fl.length) return `<p class="muted gx-note">${esc(IT("feedsNone", "Subscribe to a calendar (iCal URL) or show Google Calendar first; then choose its colour, its categories and the areas it shows in here."))}</p>`;
     const cfg = feedCfg(); const cals = calendarsShown(); const hid = hidden();
@@ -113,6 +117,7 @@
     return cur ? { live: true, title: cur.title, start: cur.start, end: cur.end, source: cur.source || L.source } : { live: false, title: L.title, start: L.start, end: L.end, source: L.source };
   }
   W.linkedNow = linkedNow;
+  /** An event's date (and time) as shown in the event → task dialog. */
   const fmtEvWhen = e => (String(e.start).length > 10 ? `${typeof fmtDate === "function" ? fmtDate(e.start.slice(0, 10)) : e.start.slice(0, 10)} ${typeof fmtTime === "function" ? fmtTime(e.start.slice(11, 16)) : e.start.slice(11, 16)}` : (typeof fmtDate === "function" ? fmtDate(e.start) : e.start));
   AFTER.push(meta => {
     if (!meta || meta.kind !== "project" || !/^project-/.test(S.route || "")) return;

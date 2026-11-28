@@ -26,6 +26,7 @@ function calDay() { if (!S.ui.calDay) S.ui.calDay = today(); return S.ui.calDay;
 function calMode() { const m = S.ui.calMode; return CAL_MODES.some(x => x[0] === m) ? m : "month"; }
 function calWeekStart() { const w = S.settings.weekStart; return w === 0 || w === 6 ? w : 1; }
 function calStartOfWeek(d) { const dow = parseYmd(d).getDay(); return addDays(d, -((dow - calWeekStart() + 7) % 7)); }
+/** How many days the multi-day week view shows (2–7): S.ui.calDays, first read from localStorage trellis-tc-days. */
 function calDaysCount() {
   if (S.ui.calDays == null) { try { const v = Number(localStorage.getItem("trellis-tc-days")); if (v >= 2 && v <= 7) S.ui.calDays = v; } catch (e) {} }
   const n = Number(S.ui.calDays);
@@ -152,6 +153,7 @@ function calTitle() {
   const r = calRange(), e = addDays(r.start, r.n - 1);
   return `${calLong(r.start, { month: "short", day: "numeric" })} – ${calLong(e, { month: "short", day: "numeric", year: "numeric" })}`;
 }
+/** The calendar toolbar: previous / next, the title, the Month / Week / Day / Schedule switch and the toggles (show done, starts, flow, the Plan panel). */
 function calToolbar() {
   const m = calMode(); const unit = { month: "month", week: "range", day: "day", schedule: "week" }[m];
   const tm = m === "week" || m === "day";
@@ -181,6 +183,7 @@ function calChip(i, opts = {}) {
   const label = `${t.title || I7s("Untitled")}, ${i.ghost ? I7("futureRepeat", "future repeat") + ", " : ""}${calKindLabel(i).toLowerCase()}${i.min != null ? " " + calTime(i.min) : ""}`;
   return `<button type="button" class="tc-chip ${calPrio(t)} ${i.ghost ? "ghost" : ""} ${i.kind === "planned" ? "planned" : ""} ${done ? "done" : ""} ${S.openId === t.id ? "sel" : ""}" data-act="open" data-id="${t.id}" ${drag ? `draggable="true" data-cal-drag="${t.id}" data-from="${i.day}"` : ""} aria-label="${esc(label)}" title="${esc(label)}">${icon}${time}<span class="tc-cn">${esc(t.title) || "Untitled"}</span></button>`;
 }
+/** Calendar items with each task once (a ghost repeat counts separately), its due marker kept over other kinds. */
 function calUniq(list) {
   const seen = new Map();
   list.forEach(i => { const k = i.id + (i.ghost ? ":g" : ""); const p = seen.get(k); if (!p || (i.kind === "due" && p.kind !== "due")) seen.set(k, i); });
@@ -211,6 +214,7 @@ function calMonthHTML() {
   h += `</div>`;
   return h + calDayList(sel, by[sel] || []);
 }
+/** A day's item list (the month view's selected day): real items, then the previews of future repeats, with the day as heading. */
 function calDayList(d, items) {
   const real = calUniq(items.filter(i => !i.ghost)).sort(calSort), ghosts = calUniq(items.filter(i => i.ghost)).sort(calSort);
   const title = `${esc(calLong(d, { weekday: "long", month: "long", day: "numeric" }))}`;
@@ -240,6 +244,7 @@ function calFlowSlices(days, by) {
   const out = {}; r.slices.forEach(x => { (out[x.day] = out[x.day] || []).push(x); });
   return out;
 }
+/** The shading of the hours outside working hours (and the lunch break) in the week and day views; "" when working hours are off. */
 function calShadeHTML() {
   const w = calWH(); if (!w.enabled) return "";
   const s = calHM(w.start), e = calHM(w.end); const px = m => m / 60 * CAL_HOUR;
@@ -247,6 +252,7 @@ function calShadeHTML() {
   if (w.lunch) { const ls = calHM(w.lunchStart), le = calHM(w.lunchEnd); if (ls != null && le > ls) h += `<div class="tc-lunch" style="top:${px(ls)}px;height:${px(le - ls)}px" aria-hidden="true"><span>Lunch</span></div>`; }
   return h;
 }
+/** A planned-flow block in the time grid (a task the day's plan places after the fixed items), with its time span. */
 function calFlowBlockHTML(x) {
   const t = S.tasks[x.id]; if (!t) return "";
   const top = x.start / 60 * CAL_HOUR, height = Math.max(10, x.end - x.start) / 60 * CAL_HOUR - 2;
@@ -255,10 +261,12 @@ function calFlowBlockHTML(x) {
 }
 /* Pipes "cal:cap" claims the chip first; calCapDepth > 0 meanwhile (app/CONTRACT.md section 5). */
 let calCapDepth = 0;
+/** A day's capacity line in the time grid: a Pipes "cal:cap" stage may draw its own, else calCapBase. */
 function calCapHTML(d, by, flow) {
   calCapDepth++;
   try { const own = Pipes.run("cal:cap", null, d, by, flow); return own != null ? own : calCapBase(d, by, flow); } finally { calCapDepth--; }
 }
+/** The built-in capacity line: planned blocks and flow against the day's available minutes, as hours and a percentage (marked when over). */
 function calCapBase(d, by, flow) {
   const avail = calAvailMin(); if (!avail) return "";
   const planned = calUniq((by[d] || []).filter(i => i.kind === "block" && !i.ghost)).reduce((a, i) => a + i.dur, 0) + (flow[d] || []).reduce((a, x) => a + x.end - x.start, 0);
@@ -280,6 +288,7 @@ function calLayout(blocks) {
   flush();
   return sorted;
 }
+/** A timed block in the time grid: placed by start and duration, side by side with overlapping blocks, with its time label and resize handle. */
 function calBlockHTML(b) {
   const t = b.t; const endMin = Math.min(1440, b.min + b.dur);
   const top = b.min / 60 * CAL_HOUR, height = Math.max(CAL_MIN, endMin - b.min) / 60 * CAL_HOUR - 2;
@@ -289,10 +298,12 @@ function calBlockHTML(b) {
   return `<button type="button" class="tc-block ${calPrio(t)} ${b.ghost ? "ghost" : ""} ${b.cont ? "cont" : ""} ${height < 30 ? "short" : ""} ${S.openId === t.id ? "sel" : ""}" style="top:${top}px;height:${height}px;left:calc(${b.col * w}% + 2px);width:calc(${w}% - 4px)" data-act="open" data-id="${t.id}" ${fixed ? (b.cont ? `data-cal-cont="${t.id}"` : "") : `data-cal-block="${t.id}" data-day="${b.day}" data-min="${b.min}" data-dur="${b.dur}"`} aria-label="${esc(aria)}">
     <span class="tc-bt">${esc(t.title) || "Untitled"}</span><span class="tc-bm">${esc(lbl)}</span>${fixed ? "" : `<span class="tc-resize" data-cal-resize="${t.id}" aria-hidden="true"></span>`}</button>`;
 }
+/** A due-time marker in the time grid (a flag button that opens the task). */
 function calDueHTML(i) {
   const t = i.t; const top = i.min / 60 * CAL_HOUR;
   return `<div class="tc-due ${calPrio(t)} ${i.ghost ? "ghost" : ""}" style="top:${top}px"><button type="button" class="tc-flag" data-act="open" data-id="${t.id}" aria-label="${esc(`${t.title || I7s("Untitled")}, ${i.ghost ? I7("futureRepeat", "future repeat") + ", " : ""}${I7s("Due").toLowerCase()} ${calTime(i.min)}`)}">${ic("today", "i mini")}${esc(calShort(i.min))} ${esc(t.title) || "Untitled"}</button></div>`;
 }
+/** The week / multi-day / day time grid: all-day row, hour lines, working-hours shading, blocks, due markers, flow and capacity per day. */
 function calWeekHTML() {
   const { start, n } = calRange(); const end = addDays(start, n - 1); const T = today(); const sel = calDay();
   const by = calByDay(calItems(start, end));
@@ -316,12 +327,14 @@ function calWeekHTML() {
 /* -- Plan next actions -- */
 const CAL_PLAN_CAP = 50;
 ACT["tc-plan-more"] = () => { S.ui.calPlanCap = (S.ui.calPlanCap || CAL_PLAN_CAP) + CAL_PLAN_CAP * 4; scheduleRender(); };
+/** The next actions the Plan panel offers for the selected day: available then and not scheduled yet. */
 function calPlanList() {
   const d = calDay(); const T = today();
   const when = d > T ? new Date(parseYmd(d).getTime() + (23 * 60 + 59) * 60000) : new Date();
   const c = Engine.ctxOf(when, S.settings); const later = Engine.laterMap(S.projects, all());
   return Engine.sortNext(areaFiltered(all()).filter(t => Engine.isAvailable(t, c, later) && !(t.start && hasTime(t.start))), c, S.settings.priorities);
 }
+/** The Plan next actions panel beside the time grid (or its closed button): candidates to drag onto the grid or add to the day. */
 function calPlanHTML() {
   const closed = !!S.ui.calPanelClosed; const d = calDay();
   if (closed) return `<aside class="tc-plan closed" id="calPlan" aria-label="Plan next actions"><button class="btn sm" data-act="tc-panel" aria-expanded="false">${ic("next")}${esc(I7s("Plan next actions"))}</button></aside>`;
@@ -399,6 +412,7 @@ window.addEventListener("click", e => { if (Date.now() < calSwallowClick && e.ta
 function calColAt(x, y) { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest("[data-cal-col]") : null; }
 function calMinAt(col, clientY) { const r = col.getBoundingClientRect(); return calSnap((clientY - r.top) / CAL_HOUR * 60); }
 
+/** Pointer handling on the time grid: drag a block to move it or its handle to resize it, snapping to CAL_SNAP minutes, saving on release. */
 function calBindPointer(root) {
   root.addEventListener("pointerdown", e => {
     if (e.button !== 0) return;
@@ -434,6 +448,7 @@ function calBindPointer(root) {
     window.addEventListener("pointermove", onMove, { passive: false }); window.addEventListener("pointerup", onUp); window.addEventListener("pointercancel", onUp);
   });
 }
+/** Drag and drop on the calendar: chips and Plan panel tasks dropped on a day or a time set that date (and time). */
 function calBindDnD(root) {
   root.addEventListener("dragstart", e => {
     const chip = e.target.closest && e.target.closest("[data-cal-drag]"), plan = e.target.closest && e.target.closest("[data-cal-plan]");
@@ -458,6 +473,7 @@ function calBindDnD(root) {
     else calMoveBlock(info.id, t.dataset.calCol, Math.max(0, calMinAt(t, e.clientY)));
   });
 }
+/** Keyboard moves on the time grid: Alt + Up / Down moves a focused block by CAL_MIN minutes, Alt + Left / Right by a day, Alt + Shift + Up / Down resizes it. */
 function calBindKeys(root) {
   root.addEventListener("keydown", e => {
     const blk = e.target.closest && e.target.closest("[data-cal-block]");

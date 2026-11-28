@@ -55,6 +55,7 @@
   const wkLabel = n => IT("wkShort", "W{n}", { n });
   const wkTitle = n => IT("wkLong", "Week {n}", { n });
   const wkSpan = (n, cls = "") => `<span class="w7u-wknum ${cls}" title="${esc(wkTitle(n))}" aria-label="${esc(wkTitle(n))}">${esc(wkLabel(n))}</span>`;
+  /** Add the week number (ISO or the locale's) to each row of the month view drawn, unless week numbers are off. */
   function calendarWeekNumbers() {
     if (wkMode() === "off") return;
     $all("#viewBody .tc-month .tc-mrow").forEach(row => {

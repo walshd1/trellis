@@ -19,6 +19,7 @@
     ["tc-nav", "tc-mode", "tc-day", "tc-today", "tt-yday", "nav"].forEach(n => { if (typeof ACT[n] === "function") Layers.add("act:" + n, (a, inner) => { touched = true; return inner(a); }); });
     document.addEventListener("keydown", () => { touched = true; }, { capture: true });
     window.addEventListener("hashchange", () => { if (location.hash.slice(1) !== BOOT_HASH) touched = true; }); // a link or a typed address
+    /** For the first five seconds after a calendar bookmark opens, unless the person went elsewhere or the address changed: put back the bookmark's mode, day and route. */
     const enforce = () => {
       if (touched || Date.now() - t0 > 5000 || typeof S === "undefined") return;
       const r = String(S.route || "");

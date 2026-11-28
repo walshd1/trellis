@@ -18,14 +18,17 @@
   /* Parsing and recurrence expansion: lib/ics-expand.js (wave 13 C, FULL-MINDWTR N2), loaded on first use. Text that
      arrives before it has loaded waits in pend and is parsed when it has. */
   let IX = window.TrellisIcsExpand || null, ixP = null; const pend = {};
+  /** Load lib/ics-expand.js once (TrellisIcsExpand) and parse the feeds that waited for it; a failed load can be retried. */
   const ixLoad = () => IX ? Promise.resolve(IX) : ixP || (ixP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "lib/ics-expand.js"; s.onload = () => ((IX = window.TrellisIcsExpand || null) ? res(IX) : rej(new Error("ics"))); s.onerror = () => { ixP = null; rej(new Error("ics")); }; document.head.appendChild(s); })
     .then(x => { Object.keys(pend).forEach(id => { const f = feeds().find(q => q.id === id); const t = pend[id]; delete pend[id]; if (f) addFeedText(f, t); }); syncOverlay(); return x; }));
   W.icsReady = ixLoad;
   const lazy = fn => function () { if (!IX) { ixLoad().catch(() => {}); return []; } return fn.apply(null, arguments); };
   const parseICS = lazy(t => IX.parse(t)), expandICS = lazy((evs, lo, hi, src, fid, ov) => IX.expand(evs, lo, hi, src, fid, ov));
   W.parseICS = parseICS; W.expandICS = expandICS;
+  /** The calendar overlay of subscribed feeds: their events between lo and hi, repeats expanded. */
   function vxOverlay(lo, hi) { const out = []; feeds().forEach(f => { const c = icsCache[f.id]; if (c && c.events) out.push(...expandICS(c.events, lo, hi, f.name || VT("calendar", "Calendar"), f.id, c.overrides)); }); return out; }
   Object.assign(vxOverlay, { id: "vx-ics", label: "Calendar subscriptions" });
+  /** Add the feeds overlay to TRELLIS_CALENDAR_OVERLAYS while some feed has events, and take it out when none has. */
   function syncOverlay() {
     const list = window.TRELLIS_CALENDAR_OVERLAYS;
     const i = list.indexOf(vxOverlay); const want = feeds().some(f => icsCache[f.id] && (icsCache[f.id].events || []).length);
@@ -35,12 +38,14 @@
     scheduleRender();
   }
   const saveCache = () => { lsSet(ICS_KEY, icsCache); syncOverlay(); };
+  /** Parse a feed's .ics text into its cached events (throws when it is not a calendar; waits for the parser when it has not loaded). */
   function addFeedText(f, text) {
     if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error(VT("notIcs", "That isn't a calendar (.ics) file."));
     if (!IX) { pend[f.id] = text; ixLoad().catch(() => {}); return; }
     const evs = IX.parse(text); icsCache[f.id] = { v: ICS_V, fetchedAt: Date.now(), events: evs, overrides: evs.overrides, warn: evs.warnings.length, error: "" }; saveCache();
   }
   W.addFeedText = (name, text) => { const f = { id: newId(), name, url: "" }; feeds().push(f); saveSettings(); addFeedText(f, text); return f; };
+  /** Fetch a subscribed feed again (webcal:// read as https://, through icsFetchText) and update its cache, noting an error on the feed. */
   async function refreshFeed(f) {
     if (!f.url) return;
     const url = String(f.url).trim().replace(/^webcal:\/\//i, "https://");
@@ -59,6 +64,7 @@
     }
     if (curRoute().startsWith("settings") && typeof window.refreshSettings === "function") window.refreshSettings();
   }
+  /** Refresh every feed whose cache is missing, from an older format or more than 30 minutes old (force: all). */
   function refreshAll(force) { feeds().forEach(f => { const c = icsCache[f.id]; if (force || !c || c.v !== ICS_V || Date.now() - (c.fetchedAt || 0) > 30 * 60000) refreshFeed(f); }); }
   SETTINGS_SECTIONS.push({ id: "vx-ics", title: () => VT("icsTitle", "Calendar subscriptions (iCal URL)"), html: () => {
     const fs = feeds();
@@ -86,6 +92,7 @@
     const h = m => (Math.round(m / 6) / 10) + "h";
     return `<span class="tc-cap ${planned > avail ? "over" : ""}" title="${esc(VT("capCal", "Planned {planned} of {avail} available ({events} in calendar events)", { planned: h(planned), avail: h(avail), events: h(ev) }))}">${h(planned)} / ${h(avail)} (${avail ? Math.round(planned / avail * 100) : 100}%)</span>`;
   });
+  /** Minutes of day d's working hours taken by timed calendar events. */
   function dayCapacityEventsOnly(d) { const w = workHours(); const a = hm(w.start), b = hm(w.end); if (a == null || b == null || b <= a) return 0; return overlap(eventIntervals(d), a, b); }
   whenReady(() => { syncOverlay(); refreshAll(false); }); // after settings load (start-up may wait for the language file)
   setInterval(() => refreshAll(false), 10 * 60000);

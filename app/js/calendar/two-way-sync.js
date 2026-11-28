@@ -13,12 +13,14 @@
   /* ---------------- Two-way calendar sync (Todoist 96 / 97, TickTick 68) ---------------- */
   const calCfg = () => S.settings.gxCal || {};
   const calCfgW = patch => { S.settings.gxCal = Object.assign({}, calCfg(), patch); saveSettings(); };
+  /** The calendar adapter of the chosen provider: Outlook through Microsoft Graph, else Google Calendar. */
   function calAdapter() {
     const c = calCfg();
     if (c.provider === "outlook") return GX.cal.graphAdapter({ fetch: net(), auth: authFor("gxMs", "microsoft"), base: acct("gxMs").graphBase || undefined, calendarId: c.calendarId || "", timeZone: S.settings.timeZone || undefined });
     return GX.cal.gcalAdapter({ mcp: getMcp, calendarId: c.calendarId || "" });
   }
   let calQuiet = false;
+  /** Run two-way calendar sync once through GX.cal.run (manual: report progress and errors in Settings) and record its last result. */
   async function calSyncNow(manual) {
     const c = calCfg(); if (W.busy.cal) return;
     if (!c.on) { if (manual) say("cal", IT("calOff", "Turn on two-way calendar sync first."), "err"); return; }
@@ -42,6 +44,7 @@
   }
   W.calSyncNow = calSyncNow;
   let calTimer = null;
+  /** A task changed: when automatic sync is on and agreed to and the task syncs, sync again after the debounce. */
   function calEdited(t) {
     if (calQuiet || !t) return; const c = calCfg(); if (!c.on || !c.auto || !c.consent) return;
     if (!(t.gxCal || GX.cal.eligible(t, c, S.projects))) return;
@@ -49,6 +52,7 @@
   }
   Hooks.on("task:saved", ({ t }) => { try { calEdited(t); } catch (e) {} });
   setInterval(() => { const c = calCfg(); if (c.on && c.auto && c.consent && !document.hidden && Date.now() - (c.lastRun || 0) >= 15 * 60000) calSyncNow(false); }, 60000);
+  /** Settings → Two-way calendar sync: provider, calendar, projects, inbox for new events, automatic sync, Sync now and the last result. */
   function calHTML() {
     const c = calCfg(); const r = c.lastResult;
     const gcalOk = !apps() && !!(window.claude && window.claude.use);

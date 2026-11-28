@@ -54,6 +54,7 @@
   W.holidayNames = holidayNames;
   const holOn = () => S.settings.calHolidays !== false;
   const lunarOn = () => !!S.settings.calLunar;
+  /** The holiday name on day d (the user's own dates, then the country's holidays), or "" when holidays are off or there is none. */
   function holidayOn(d) {
     if (!holOn()) return "";
     const cfg = typeof window.holidayConfig === "function" ? window.holidayConfig() : { country: "", dates: [] };
@@ -75,10 +76,12 @@
     } catch (e) { return null; }
   }
   W.lunarOf = lunarOf;
+  /** The lunar date and holiday shown in a calendar day cell, or "". */
   function calExtrasHTML(d) {
     const h = holidayOn(d); const l = lunarOn() ? lunarOf(d) : null; if (!h && !l) return "";
     return `<span class="w6u-calx">${l ? `<span class="w6u-lunar" title="${esc(l.label)}">${esc(l.text)}</span>` : ""}${h ? `<span class="w6u-hol" title="${esc(h)}">${esc(h)}</span>` : ""}</span>`;
   }
+  /** Add the lunar date and holiday to every month-view day cell drawn. */
   function calendarExtras() {
     $all("#viewBody .tc-cell[data-v]").forEach(c => { if (c.querySelector(".w6u-calx")) return; const x = calExtrasHTML(c.dataset.v); if (!x) return; const dn = c.querySelector(".tc-dn"); if (dn) dn.insertAdjacentHTML("afterend", x); if (holidayOn(c.dataset.v)) c.classList.add("w6u-holday"); });
     $all("#viewBody .tc-dh[data-v]").forEach(c => { if (c.querySelector(".w6u-calx")) return; const x = calExtrasHTML(c.dataset.v); if (x) c.insertAdjacentHTML("beforeend", x); });

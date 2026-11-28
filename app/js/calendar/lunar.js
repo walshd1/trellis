@@ -116,6 +116,7 @@ const W7Lunar = (() => {
     });
     return (termMemo[year] = out);
   }
+  /** The solar term that falls on date d, as {key, zh, index}, or null. */
   function solarTerm(d) {
     const s = String(d || "").slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
     const i = termsOf(+s.slice(0, 4))[s]; if (i == null) return null;

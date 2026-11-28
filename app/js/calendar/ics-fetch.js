@@ -27,6 +27,7 @@
   }
   W.syncServer = syncServer;
   const ACCEPT = { Accept: "text/calendar, text/plain, */*" };
+  /** Fetch a calendar feed's text: the browser first, then the desktop shell, then the user's sync server when CORS blocks it (the way used is noted per feed). Throws the first error when all fail. */
   async function icsFetchText(url, feed) {
     const id = feed && feed.id; const via = v => { if (id) W.icsVia[id] = v; W.lastIcsVia = v; };
     let firstErr = null;
