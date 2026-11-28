@@ -8422,5 +8422,7 @@
   "lzf.reports": "总结",
   "lzf.reportsH": "你已完成事项的报告，按列表或日期分组，可直接复制或分享。",
   "lzf.wb": "白板",
-  "lzf.wbH": "在页面上绘制：形状、便签、连接线、思维导图和用于演示的框架。关闭期间，你的白板仍会同步。"
+  "lzf.wbH": "在页面上绘制：形状、便签、连接线、思维导图和用于演示的框架。关闭期间，你的白板仍会同步。",
+  "lzf.conn": "Jira 和 Omni 应用",
+  "lzf.connH": "与 Jira 同步，并导入或导出 OpenProject、OmniFocus 和 OmniPlan 文件。"
 }

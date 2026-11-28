@@ -8422,5 +8422,7 @@
   "lzf.reports": "Summary",
   "lzf.reportsH": "A report of what you completed, grouped by list or by date, ready to copy or share.",
   "lzf.wb": "Whiteboards",
-  "lzf.wbH": "Draw on pages: shapes, sticky notes, connectors, mind maps and frames to present. Your boards still sync while this is off."
+  "lzf.wbH": "Draw on pages: shapes, sticky notes, connectors, mind maps and frames to present. Your boards still sync while this is off.",
+  "lzf.conn": "Jira and Omni apps",
+  "lzf.connH": "Sync with Jira, and import or export OpenProject, OmniFocus and OmniPlan files."
 }

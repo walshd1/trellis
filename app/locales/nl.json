@@ -8422,5 +8422,7 @@
   "lzf.reports": "Samenvatting",
   "lzf.reportsH": "Een verslag van wat je hebt voltooid, gegroepeerd per lijst of per datum, klaar om te kopiëren of te delen.",
   "lzf.wb": "Whiteboards",
-  "lzf.wbH": "Teken op pagina's: vormen, plaknotities, verbindingslijnen, mindmaps en kaders om te presenteren. Je borden blijven synchroniseren terwijl dit uit staat."
+  "lzf.wbH": "Teken op pagina's: vormen, plaknotities, verbindingslijnen, mindmaps en kaders om te presenteren. Je borden blijven synchroniseren terwijl dit uit staat.",
+  "lzf.conn": "Jira en Omni-apps",
+  "lzf.connH": "Synchroniseer met Jira, en importeer of exporteer OpenProject-, OmniFocus- en OmniPlan-bestanden."
 }

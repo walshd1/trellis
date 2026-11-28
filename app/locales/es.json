@@ -8422,5 +8422,7 @@
   "lzf.reports": "Resumen",
   "lzf.reportsH": "Un informe de lo que completaste, agrupado por lista o por fecha, listo para copiar o compartir.",
   "lzf.wb": "Pizarras",
-  "lzf.wbH": "Dibuja en páginas: formas, notas adhesivas, conectores, mapas mentales y marcos para presentar. Tus pizarras siguen sincronizándose mientras esto está desactivado."
+  "lzf.wbH": "Dibuja en páginas: formas, notas adhesivas, conectores, mapas mentales y marcos para presentar. Tus pizarras siguen sincronizándose mientras esto está desactivado.",
+  "lzf.conn": "Jira y apps Omni",
+  "lzf.connH": "Sincroniza con Jira e importa o exporta archivos de OpenProject, OmniFocus y OmniPlan."
 }

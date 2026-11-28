@@ -8422,5 +8422,7 @@
   "lzf.reports": "Podsumowanie",
   "lzf.reportsH": "Raport z tego, co ukończono, pogrupowany według listy lub daty, gotowy do skopiowania lub udostępnienia.",
   "lzf.wb": "Tablice",
-  "lzf.wbH": "Rysuj na stronach: kształty, karteczki, łączniki, mapy myśli i ramki do prezentacji. Twoje tablice nadal się synchronizują, gdy to jest wyłączone."
+  "lzf.wbH": "Rysuj na stronach: kształty, karteczki, łączniki, mapy myśli i ramki do prezentacji. Twoje tablice nadal się synchronizują, gdy to jest wyłączone.",
+  "lzf.conn": "Jira i aplikacje Omni",
+  "lzf.connH": "Synchronizacja z Jirą oraz import i eksport plików OpenProject, OmniFocus i OmniPlan."
 }

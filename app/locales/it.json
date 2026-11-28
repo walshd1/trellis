@@ -8422,5 +8422,7 @@
   "lzf.reports": "Riepilogo",
   "lzf.reportsH": "Un resoconto di ciò che hai completato, raggruppato per lista o per data, pronto da copiare o condividere.",
   "lzf.wb": "Lavagne",
-  "lzf.wbH": "Disegna sulle pagine: forme, note adesive, connettori, mappe mentali e riquadri da presentare. Le tue lavagne continuano a sincronizzarsi mentre questa opzione è disattivata."
+  "lzf.wbH": "Disegna sulle pagine: forme, note adesive, connettori, mappe mentali e riquadri da presentare. Le tue lavagne continuano a sincronizzarsi mentre questa opzione è disattivata.",
+  "lzf.conn": "Jira e app Omni",
+  "lzf.connH": "Sincronizza con Jira e importa o esporta file di OpenProject, OmniFocus e OmniPlan."
 }

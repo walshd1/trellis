@@ -8422,5 +8422,7 @@
   "lzf.reports": "Sammanfattning",
   "lzf.reportsH": "En rapport över vad du har slutfört, grupperad per lista eller datum, redo att kopiera eller dela.",
   "lzf.wb": "Whiteboards",
-  "lzf.wbH": "Rita på sidor: former, lappar, kopplingar, tankekartor och ramar att presentera. Dina tavlor synkas fortfarande medan detta är avstängt."
+  "lzf.wbH": "Rita på sidor: former, lappar, kopplingar, tankekartor och ramar att presentera. Dina tavlor synkas fortfarande medan detta är avstängt.",
+  "lzf.conn": "Jira och Omni-appar",
+  "lzf.connH": "Synka med Jira, och importera eller exportera filer från OpenProject, OmniFocus och OmniPlan."
 }

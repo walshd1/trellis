@@ -415,6 +415,11 @@
    "area": "integrations",
    "to": "js/integrations/connectors.js"
   },
+  "js/integrations/jira-omni.js": {
+   "area": "integrations",
+   "to": "js/integrations/jira-omni.js",
+   "note": "Was js/integrations/connectors.js: the \"connectors\" Lazy group; connectors.js keeps its start-up stubs."
+  },
   "js/io/importers-more.js": {
    "area": "io",
    "to": "js/io/importers-more.js",

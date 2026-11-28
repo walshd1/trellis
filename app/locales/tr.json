@@ -8422,5 +8422,7 @@
   "lzf.reports": "Özet",
   "lzf.reportsH": "Tamamladıklarınızın listeye veya tarihe göre gruplanmış, kopyalanmaya veya paylaşılmaya hazır raporu.",
   "lzf.wb": "Beyaz tahtalar",
-  "lzf.wbH": "Sayfalara çizin: şekiller, yapışkan notlar, bağlayıcılar, zihin haritaları ve sunulacak çerçeveler. Bu kapalıyken de tahtalarınız eşitlenmeye devam eder."
+  "lzf.wbH": "Sayfalara çizin: şekiller, yapışkan notlar, bağlayıcılar, zihin haritaları ve sunulacak çerçeveler. Bu kapalıyken de tahtalarınız eşitlenmeye devam eder.",
+  "lzf.conn": "Jira ve Omni uygulamaları",
+  "lzf.connH": "Jira ile eşitleyin; OpenProject, OmniFocus ve OmniPlan dosyalarını içe veya dışa aktarın."
 }

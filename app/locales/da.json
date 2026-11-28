@@ -8422,5 +8422,7 @@
   "lzf.reports": "Oversigt",
   "lzf.reportsH": "En rapport over, hvad du har fuldført, grupperet efter liste eller dato, klar til at kopiere eller dele.",
   "lzf.wb": "Whiteboards",
-  "lzf.wbH": "Tegn på sider: figurer, sedler, forbindelser, mindmaps og rammer til præsentation. Dine tavler synkroniseres stadig, mens dette er slået fra."
+  "lzf.wbH": "Tegn på sider: figurer, sedler, forbindelser, mindmaps og rammer til præsentation. Dine tavler synkroniseres stadig, mens dette er slået fra.",
+  "lzf.conn": "Jira og Omni-apps",
+  "lzf.connH": "Synkroniser med Jira, og importér eller eksportér OpenProject-, OmniFocus- og OmniPlan-filer."
 }

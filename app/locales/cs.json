@@ -8422,5 +8422,7 @@
   "lzf.reports": "Souhrn",
   "lzf.reportsH": "Přehled toho, co jste dokončili, seskupený podle seznamu nebo data, připravený ke zkopírování nebo sdílení.",
   "lzf.wb": "Tabule",
-  "lzf.wbH": "Kreslete na stránky: tvary, lepicí poznámky, spojnice, myšlenkové mapy a rámce k prezentaci. Vaše tabule se synchronizují i tehdy, když je tato funkce vypnutá."
+  "lzf.wbH": "Kreslete na stránky: tvary, lepicí poznámky, spojnice, myšlenkové mapy a rámce k prezentaci. Vaše tabule se synchronizují i tehdy, když je tato funkce vypnutá.",
+  "lzf.conn": "Jira a aplikace Omni",
+  "lzf.connH": "Synchronizace s Jirou a import nebo export souborů OpenProject, OmniFocus a OmniPlan."
 }

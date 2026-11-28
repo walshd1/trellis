@@ -8422,5 +8422,7 @@
   "lzf.reports": "Zusammenfassung",
   "lzf.reportsH": "Ein Bericht über das, was du erledigt hast, nach Liste oder Datum gruppiert, bereit zum Kopieren oder Teilen.",
   "lzf.wb": "Whiteboards",
-  "lzf.wbH": "Auf Seiten zeichnen: Formen, Haftnotizen, Verbinder, Mindmaps und Rahmen zum Präsentieren. Deine Whiteboards werden weiter synchronisiert, solange dies aus ist."
+  "lzf.wbH": "Auf Seiten zeichnen: Formen, Haftnotizen, Verbinder, Mindmaps und Rahmen zum Präsentieren. Deine Whiteboards werden weiter synchronisiert, solange dies aus ist.",
+  "lzf.conn": "Jira und Omni-Apps",
+  "lzf.connH": "Mit Jira synchronisieren und Dateien aus OpenProject, OmniFocus und OmniPlan importieren oder exportieren."
 }

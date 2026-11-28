@@ -8422,5 +8422,7 @@
   "lzf.reports": "Résumé",
   "lzf.reportsH": "Un rapport de ce que vous avez terminé, groupé par liste ou par date, prêt à copier ou partager.",
   "lzf.wb": "Tableaux blancs",
-  "lzf.wbH": "Dessinez sur des pages : formes, notes adhésives, connecteurs, cartes mentales et cadres à présenter. Vos tableaux restent synchronisés quand cette option est désactivée."
+  "lzf.wbH": "Dessinez sur des pages : formes, notes adhésives, connecteurs, cartes mentales et cadres à présenter. Vos tableaux restent synchronisés quand cette option est désactivée.",
+  "lzf.conn": "Jira et apps Omni",
+  "lzf.connH": "Synchronisez avec Jira, et importez ou exportez des fichiers OpenProject, OmniFocus et OmniPlan."
 }

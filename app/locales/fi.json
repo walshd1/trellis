@@ -8422,5 +8422,7 @@
   "lzf.reports": "Yhteenveto",
   "lzf.reportsH": "Raportti siitä, mitä sait valmiiksi, listoittain tai päivittäin ryhmiteltynä, valmiina kopioitavaksi tai jaettavaksi.",
   "lzf.wb": "Taulut",
-  "lzf.wbH": "Piirrä sivuille: muotoja, muistilappuja, yhdysviivoja, miellekarttoja ja kehyksiä esitettäväksi. Taulusi synkronoituvat edelleen, kun tämä on pois päältä."
+  "lzf.wbH": "Piirrä sivuille: muotoja, muistilappuja, yhdysviivoja, miellekarttoja ja kehyksiä esitettäväksi. Taulusi synkronoituvat edelleen, kun tämä on pois päältä.",
+  "lzf.conn": "Jira ja Omni-sovellukset",
+  "lzf.connH": "Synkronoi Jiran kanssa ja tuo tai vie OpenProject-, OmniFocus- ja OmniPlan-tiedostoja."
 }
