@@ -66,11 +66,9 @@ async function coldStart(p, url) {
   return p.evaluate(`${FRAME}.then(() => performance.now())`);
 }
 
-function startupWeight() {
-  const html = fs.readFileSync(path.join(APP_DIR, "index.html"), "utf8");
-  const srcs = [...html.matchAll(/<script src="(js\/[^"]+)"/g)].map(m => m[1]);
-  return srcs.reduce((a, s) => a + fs.statSync(path.join(APP_DIR, s)).size, 0) + Buffer.byteLength(html); // a missing script throws
-}
+/** Start-up code weight: index.html + every start-up js/ and lib/ script without comments (scripts/startup-metrics.js, the
+    measure app/test/startup.test.js ratchets). A missing script throws. */
+function startupWeight() { return require("../../scripts/startup-metrics.js").weight(); }
 
 (async () => {
   const h = await startServer();
@@ -82,7 +80,8 @@ function startupWeight() {
     /* ---------- 1. startup without data ---------- */
     if (want("startup")) {
       console.log("startup (no data)");
-      rec("startup.weightKB", startupWeight() / 1024, "index.html + scripts it loads at start");
+      const sw = startupWeight();
+      rec("startup.weightKB", sw.code / 1024, `index.html + start-up js/ and lib/ scripts without comments (${Math.round(sw.raw / 1024)} KB with comments)`);
       for (const [key, lang] of [["startup.coldEnMs", null], ["startup.coldDeMs", "de"]]) {
         const runs = [];
         for (let i = 0; i < 3; i++) {

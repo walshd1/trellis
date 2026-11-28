@@ -17,10 +17,12 @@ CI checks the map is current.
 - **Steps 1 to 4 change no behaviour.** They move, rename, split and document code. The scripts run in the same order
   and register the same things in the same order. Step 5 changes the mechanism (extension points instead of
   reassigned globals), not what the user sees.
-- **Start-up weight never rises above the current value.** That is `app/test/perf-app.js` `startupWeight()`:
-  index.html plus every start-up `js/` script. It is 6,121,331 bytes now, against a limit of 6,144,000. Each step's
-  budget is given below. lib/ start-up scripts are not counted, so no step may move a start-up file from `js/` to
-  `lib/` to look lighter.
+- **Start-up weight never rises above its limit.** That is `app/test/perf-app.js` `startupWeight()`, the same measure as
+  `app/test/startup.test.js` (scripts/startup-metrics.js): index.html plus every start-up `js/` **and `lib/`** script,
+  counted **without comments** (scripts/strip-comments.js). It was 6,139,219 raw bytes (js/ only, comments included)
+  against a limit of 6,144,000; rebased to code bytes it was 5,827,054, and the limit is that plus the same 4,781 B of
+  headroom (app/test/startup-baseline.json `codeWeightLimit`; perf-budget.json `startup.weightKB` × 1.2). Comments are free,
+  so files keep (and gain) them; lib/ counts too, so moving a start-up file from `js/` to `lib/` no longer looks lighter.
 - **Persisted names never change.** That covers localStorage, IndexedDB and meta keys (`trellis-tasks-v1`,
   `trellis-layout-v1`, `w11pLiveUpload`, …), settings keys (`w10dDateRem`, `reviewContexts`, …), sync-format and record
   fields, and plug-in API names. The same goes for names that tests, locales or user content reach: i18n string keys
@@ -37,7 +39,7 @@ CI checks the map is current.
 Node-requireable. Most of it is `// @ts-check`, and `server/scripts/vendor.js` vendors part of it to the server. No step
 moves files into or out of `lib/`. Some pure modules still live in `js/`: engine, recur, parse, importers, zip,
 wave7-lunar, wave12-sources, the W5B / GX / IOX / W11Query / W12Csl pure halves, and trellis-sync-http. They move with
-their feature. Turning them into lib/ modules is follow-up work, and it needs a `startupWeight()` that also counts lib/.
+their feature. Turning them into lib/ modules is follow-up work; `startupWeight()` counts lib/ since the code-weight rebase.
 
 | Area | Folder | What lives here | Why a folder |
 |---|---|---|---|

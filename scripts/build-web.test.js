@@ -176,10 +176,11 @@ t("committed icon sets exist", () => {
       const bytes = shell.reduce((s, f) => s + fs.statSync(path.join(pwa, f)).size, 0);
       assert.ok(B.PRECACHE_BUDGET <= 7 * 1024 * 1024, "the budget is not raised quietly");
       assert.ok(bytes <= B.PRECACHE_BUDGET, `precache ${(bytes / 1048576).toFixed(2)} MB over the ${(B.PRECACHE_BUDGET / 1048576).toFixed(0)} MB budget`);
-      // a count guard against precaching whole folders by mistake; restructure step 3 splits the grab-bag scripts into
-      // named feature files (docs/RESTRUCTURE-PLAN.md, about 100 more start-up files in all), so it allows for them; the
-      // byte budget above is what bounds the download
-      assert.ok(shell.length < 300, `precache holds ${shell.length} files`);
+      // a ratchet on the file count (app/test/startup-baseline.json "precache", also checked without a build by
+      // app/test/startup.test.js SU-03 through scripts/startup-metrics.js precacheCount, which must agree with the build)
+      const base = JSON.parse(fs.readFileSync(path.join(ROOT, "app/test/startup-baseline.json"), "utf8")).precache;
+      assert.ok(shell.length <= base, `precache holds ${shell.length} files, over the ratchet's ${base}: load new start-up code lazily`);
+      assert.equal(require("./startup-metrics.js").precacheCount(), shell.length, "startup-metrics precacheCount() matches the build");
       console.log(`  note: PWA precache ${shell.length + 1} entries, ${(bytes / 1048576).toFixed(2)} MB (budget ${(B.PRECACHE_BUDGET / 1048576).toFixed(0)} MB)`);
     });
     t("everything else is cached on first use, by content hash", () => {
