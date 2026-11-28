@@ -3,7 +3,7 @@
 (function () {
   const VT = LXP("vx.");
   const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
   const W = window.VX = { spoken: [], celebrations: 0, badge: [], sound: null };
   const icn = (name, fb) => ic(ICONS[name] ? name : fb || "list");
   Object.assign(ICONS, Object.assign({

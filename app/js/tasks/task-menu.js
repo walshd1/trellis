@@ -3,7 +3,7 @@
 (() => {
   const FX = LXP("fx.");
   const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
   const T0 = () => today();
 
   /* ======================================================================

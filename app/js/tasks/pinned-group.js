@@ -2,7 +2,7 @@
 "use strict";
 (() => {
   const IT = LXP("w5u.");
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
   const W = window.W5U = { sounds: [], pitches: [], dict: null };
   const isRow = el => !!(el && el.classList && el.classList.contains("row") && el.dataset.id);
   const depthOf = el => +(el.dataset.depth || 0);

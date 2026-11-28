@@ -2,7 +2,7 @@
 "use strict";
 (() => {
   const IT = LXP("w7u.");
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
   const W = W7U;
 
   /* ======================================================================

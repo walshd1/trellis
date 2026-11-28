@@ -18,7 +18,7 @@
 (function () {
   const T = (k, v) => L("spv." + k, v);
   const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
   const live = t => t && !t.deletedAt;
   const viewKey = () => (S.search ? null : String(S.route || ""));
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "spv-add": "quickadd", "spv-rem": "reminders", "spv-bm": "integrations" });

@@ -11,7 +11,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   if (typeof window === "undefined" || typeof document === "undefined" || typeof ACT === "undefined" || typeof S === "undefined") return;
   const IT = LXP("w5b.");
   const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
   const J = o => JSON.stringify(o === undefined ? null : o);
   const clone = cloneOpt;
   const TS = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage : null);

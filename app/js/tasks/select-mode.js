@@ -4,7 +4,7 @@
   const IT = LXP("w9u.");
   const W = W9U;
   const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
 
   /* ======================================================================
      10. A VISIBLE "SELECT" BUTTON FOR MULTI-SELECT (Mindwtr A15)

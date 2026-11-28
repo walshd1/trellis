@@ -3,7 +3,7 @@
 (() => {
   const IT = LXP("w5u.");
   const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
   const W = W5U;
   const isRow = el => !!(el && el.classList && el.classList.contains("row") && el.dataset.id);
   const depthOf = el => +(el.dataset.depth || 0);

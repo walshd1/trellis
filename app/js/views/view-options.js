@@ -2,7 +2,7 @@
 "use strict";
 (function () {
   const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
   const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : (many || one + "s")}`);
   const MGX = LXP("mg.");
   const MG = { evs: [] };

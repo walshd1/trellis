@@ -2,7 +2,7 @@
 "use strict";
 (() => {
   const IT = LXP("w9u.");
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
 
   /* ======================================================================
      2. COMMAND PALETTE PAGES (Enter) AND QUICK OPEN PAGES

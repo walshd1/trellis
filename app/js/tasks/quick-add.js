@@ -2,7 +2,7 @@
 "use strict";
 (() => {
   const IT = LXP("w5u.");
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
   const mode = () => S.settings.quickAddMode || "mindwtr";
   const norm = s => String(s || "").trim().toLowerCase();
   const escRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

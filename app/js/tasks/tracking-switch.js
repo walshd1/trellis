@@ -5,7 +5,7 @@
   const W5 = LXP("w5d.");
   const W = window.W5D = { msg: {}, busy: {}, mail: null, calls: [] };
   const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
   const { META, refresh, msgHTML, cat } = settingsKit(W, "w5d");
   const sw = (act, on, label, sub, extra = "") => `<label class="switch"><input type="checkbox" data-act-change="${act}" ${on ? "checked" : ""} ${extra}><span>${esc(label)}${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span></label>`;
   const say = (k, msg, kind = "") => { W.msg[k] = { msg, kind }; refresh(); };

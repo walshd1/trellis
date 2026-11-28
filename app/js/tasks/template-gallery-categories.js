@@ -5,7 +5,7 @@
   const IT = LXP("w10a.");
   const W = window;
   const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
   const cat = settingsCategory;
 
   /* ======================================================================

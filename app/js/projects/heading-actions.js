@@ -2,7 +2,7 @@
 "use strict";
 (() => {
   const FX = LXP("fx.");
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
 
   /* ======================================================================
      8. Heading actions: Archive heading, Convert to project (Things)

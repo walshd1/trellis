@@ -2,7 +2,7 @@
 "use strict";
 (() => {
   const W = W9U;
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const $all = $$;
 
   /* ======================================================================
      5. DATABASE CALENDAR CHIPS: REAL MOUSE DRAG (AppFlowy row 80, bug 6)
