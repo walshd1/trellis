@@ -60,4 +60,21 @@
   .vx-prules summary{cursor:pointer;font-size:12px;color:var(--muted)}.vx-prules-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-top:6px}
   .vx-lrow .group{margin-top:8px}
   `);
+  /* ---------- Reports (js/views/reports.js, the "reports" Lazy group) ----------
+     Metrics charts on Progress, the Summary page, worklog Share summary and row exports, the Finish day celebration. The
+     group loads when the browser is idle while Settings → Choose how Trellis works → Features → Summary (featReports, on by
+     default) is on, and on first use either way; these stubs keep its registrations at their places in the layer and
+     AFTER order and hand over to what reports.js puts on VX (metricsHTML, wlLayer, wlAfter, fdAfter, confetti). The group
+     itself is defined in js/views/planner.js, before the Summary sidebar entry that names it. */
+  const rOn = () => Lazy.on("reports");
+  /** VX[f] once reports.js is loaded, else null (and the group starts loading, then the body redraws). */
+  const rFn = f => (W[f] ? W[f] : (rOn() && Lazy.use("reports", renderBody), null));
+  if (BODY.progress) Layers.add("body:progress", (args, inner) => inner(args) + (rOn() && rFn("metricsHTML") ? W.metricsHTML(30) : ""));
+  ROUTES.push(route => route === "summary" ? { kind: "vx-summary", title: VT("summary", "Summary"), sub: VT("summarySub", "A report of what you completed, grouped by list or by date, ready to copy or share."), noQuickAdd: true } : null);
+  Lazy.body("reports", "vx-summary");
+  Lazy.act("reports", "vx-sum", "vx-sum-copy", "vx-sum-share", "vx-sum-dl", "vx-share-summary", "vx-wl-export", "vx-celebrate-set");
+  if (BODY.worklog) Layers.add("body:worklog", (args, inner) => (rOn() && rFn("wlLayer") ? W.wlLayer(args, inner) : inner(args)));
+  AFTER.push(m => { if (m && m.kind === "worklog" && rOn() && rFn("wlAfter")) W.wlAfter(m); });
+  AFTER.push(m => { if (m && m.kind === "finish-day" && rOn() && rFn("fdAfter")) W.fdAfter(m); });
+  if (ACT["sp-fd-save"]) Layers.add("act:sp-fd-save", (args, inner) => { const r = inner(args); if (rOn() && S.settings.vxCelebrate !== false) { if (W.confetti) W.confetti(); else Lazy.use("reports", () => W.confetti()); } return r; });
 })();

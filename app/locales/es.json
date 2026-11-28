@@ -8418,5 +8418,7 @@
   "lzf.activity": "Actividad",
   "lzf.activityH": "Todo lo añadido, completado, cambiado y eliminado, en todos los proyectos.",
   "lzf.gallery": "Galería de plantillas",
-  "lzf.galleryH": "Proyectos listos para usar. Usa uno tal cual o guarda una copia en tus plantillas y cámbiala."
+  "lzf.galleryH": "Proyectos listos para usar. Usa uno tal cual o guarda una copia en tus plantillas y cámbiala.",
+  "lzf.reports": "Resumen",
+  "lzf.reportsH": "Un informe de lo que completaste, agrupado por lista o por fecha, listo para copiar o compartir."
 }

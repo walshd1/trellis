@@ -8418,5 +8418,7 @@
   "lzf.activity": "Aktivita",
   "lzf.activityH": "Vše přidané, dokončené, změněné a smazané napříč všemi projekty.",
   "lzf.gallery": "Galerie šablon",
-  "lzf.galleryH": "Hotové projekty. Použijte jeden tak, jak je, nebo si uložte kopii do svých šablon a upravte ji."
+  "lzf.galleryH": "Hotové projekty. Použijte jeden tak, jak je, nebo si uložte kopii do svých šablon a upravte ji.",
+  "lzf.reports": "Souhrn",
+  "lzf.reportsH": "Přehled toho, co jste dokončili, seskupený podle seznamu nebo data, připravený ke zkopírování nebo sdílení."
 }

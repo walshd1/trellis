@@ -8418,5 +8418,7 @@
   "lzf.activity": "Aktivitet",
   "lzf.activityH": "Allt som lagts till, slutförts, ändrats och tagits bort, i alla projekt.",
   "lzf.gallery": "Mallgalleri",
-  "lzf.galleryH": "Färdiga projekt. Använd ett som det är, eller spara en kopia i dina mallar och ändra den."
+  "lzf.galleryH": "Färdiga projekt. Använd ett som det är, eller spara en kopia i dina mallar och ändra den.",
+  "lzf.reports": "Sammanfattning",
+  "lzf.reportsH": "En rapport över vad du har slutfört, grupperad per lista eller datum, redo att kopiera eller dela."
 }

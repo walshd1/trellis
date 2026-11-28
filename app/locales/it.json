@@ -8418,5 +8418,7 @@
   "lzf.activity": "Attività recenti",
   "lzf.activityH": "Tutto ciò che è stato aggiunto, completato, modificato ed eliminato, in tutti i progetti.",
   "lzf.gallery": "Galleria di modelli",
-  "lzf.galleryH": "Progetti pronti. Usane uno così com’è, o salva una copia nei tuoi modelli e modificala."
+  "lzf.galleryH": "Progetti pronti. Usane uno così com’è, o salva una copia nei tuoi modelli e modificala.",
+  "lzf.reports": "Riepilogo",
+  "lzf.reportsH": "Un resoconto di ciò che hai completato, raggruppato per lista o per data, pronto da copiare o condividere."
 }

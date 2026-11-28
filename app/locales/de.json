@@ -8418,5 +8418,7 @@
   "lzf.activity": "Aktivität",
   "lzf.activityH": "Alles Hinzugefügte, Erledigte, Geänderte und Gelöschte über alle Projekte hinweg.",
   "lzf.gallery": "Vorlagengalerie",
-  "lzf.galleryH": "Fertige Projekte. Nutze eines unverändert oder speichere eine Kopie in deinen Vorlagen und passe sie an."
+  "lzf.galleryH": "Fertige Projekte. Nutze eines unverändert oder speichere eine Kopie in deinen Vorlagen und passe sie an.",
+  "lzf.reports": "Zusammenfassung",
+  "lzf.reportsH": "Ein Bericht über das, was du erledigt hast, nach Liste oder Datum gruppiert, bereit zum Kopieren oder Teilen."
 }

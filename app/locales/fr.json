@@ -8418,5 +8418,7 @@
   "lzf.activity": "Activité",
   "lzf.activityH": "Tout ce qui a été ajouté, terminé, modifié et supprimé, dans tous les projets.",
   "lzf.gallery": "Galerie de modèles",
-  "lzf.galleryH": "Des projets prêts à l’emploi. Utilisez-en un tel quel, ou enregistrez une copie dans vos modèles et modifiez-la."
+  "lzf.galleryH": "Des projets prêts à l’emploi. Utilisez-en un tel quel, ou enregistrez une copie dans vos modèles et modifiez-la.",
+  "lzf.reports": "Résumé",
+  "lzf.reportsH": "Un rapport de ce que vous avez terminé, groupé par liste ou par date, prêt à copier ou partager."
 }

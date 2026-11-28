@@ -207,7 +207,10 @@
   ROUTES.push(route => route === "planner" ? { kind: "vx-planner", title: VT("planner", "Planner"), sub: VT("plannerSub", "The coming days side by side. Drag tasks between days or from Unplanned; capacity counts your work hours and calendar events."), wide: true,
     get defaults() { return { status: "next", planned: (S.ui.vxPl && S.ui.vxPl.from) || today() }; }, placeholder: VT("plannerPh", "Add a task planned for the first day shown") } : null);
   NAV_EXTRA.push({ group: "more", route: "planner", label: VT("planner", "Planner"), icon: "cal" });
-  NAV_EXTRA.push({ group: "more", route: "summary", label: VT("summary", "Summary"), icon: "chart" });
+  /* The "reports" Lazy group (its stubs: js/views/boards.js) */
+  Lazy.group("reports", { files: ["js/views/reports.js"], key: "featReports", eager: "idle", kb: 15, area: "views",
+    label: () => LX("lzf.reports", "Summary"), help: () => LX("lzf.reportsH", "A report of what you completed, grouped by list or by date, ready to copy or share.") });
+  NAV_EXTRA.push({ group: "more", route: "summary", lazy: "reports", label: VT("summary", "Summary"), icon: "chart" }); // hidden while Features → Summary is off (js/views/boards.js)
   const plState = () => (S.ui.vxPl = S.ui.vxPl || { from: today(), n: lpGet("vxPlN", 5) });
   function plannerDayTasks(d) {
     const T = today();

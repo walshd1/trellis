@@ -1744,7 +1744,7 @@ const sideSig = p => p.ev(() => {
   // month, the end-of-day save, reports and the work log, the forecast's due-soon group, row play, subtask estimates,
   // completing a project with open tasks, boards and panel rules
   await T("XO-67", async (p, ok, same) => {
-    await PAUSE(p); await norm(p); await xoKit(p);
+    await PAUSE(p); await norm(p); await xoKit(p); await p.ev(() => Lazy.load("reports")); // metrics, celebration: the "reports" Lazy group (idle-loaded)
     same(await p.ev(() => {
       const out = []; const E = xoK.el; const T0 = today();
       S.settings.counters = [{ id: "c1", title: "Water", type: "click", section: "morning" }, { id: "c2", title: "Read", type: "click" }, { id: "c3", title: "Old", type: "click", archived: true }]; saveSettings();

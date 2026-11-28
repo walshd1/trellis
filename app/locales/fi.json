@@ -8418,5 +8418,7 @@
   "lzf.activity": "Toiminta",
   "lzf.activityH": "Kaikki lisätty, valmistunut, muutettu ja poistettu kaikissa projekteissa.",
   "lzf.gallery": "Mallipohjagalleria",
-  "lzf.galleryH": "Valmiita projekteja. Käytä sellaisenaan tai tallenna kopio mallipohjiisi ja muokkaa sitä."
+  "lzf.galleryH": "Valmiita projekteja. Käytä sellaisenaan tai tallenna kopio mallipohjiisi ja muokkaa sitä.",
+  "lzf.reports": "Yhteenveto",
+  "lzf.reportsH": "Raportti siitä, mitä sait valmiiksi, listoittain tai päivittäin ryhmiteltynä, valmiina kopioitavaksi tai jaettavaksi."
 }

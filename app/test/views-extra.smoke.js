@@ -161,6 +161,7 @@ const ICS = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:a1", "SUMMAR
   });
 
   await T("VX-07", async ({ drag, ev, ok, go, mk, wait, p, body }) => { // SP-FD09/10/11, SP-W06, TickTick 24
+    await ev(() => Lazy.load("reports")); // the "reports" Lazy group (js/views/boards.js)
     await ev(() => { S.settings.metrics = { "2026-11-14": { impact: 2, energy: 1 }, "2026-11-15": { impact: 4, energy: 3 } }; saveSettings(); });
     await go("progress");
     ok(await ev(() => document.querySelectorAll('#viewBody svg[role="img"]').length === 2), "Progress has impact and energy trend charts (SVG, role=img)");

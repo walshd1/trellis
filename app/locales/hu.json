@@ -8418,5 +8418,7 @@
   "lzf.activity": "Tevékenység",
   "lzf.activityH": "Minden hozzáadás, teljesítés, módosítás és törlés az összes projektben.",
   "lzf.gallery": "Sablongaléria",
-  "lzf.galleryH": "Kész projektek. Használj egyet úgy, ahogy van, vagy ments egy másolatot a sablonjaid közé, és módosítsd."
+  "lzf.galleryH": "Kész projektek. Használj egyet úgy, ahogy van, vagy ments egy másolatot a sablonjaid közé, és módosítsd.",
+  "lzf.reports": "Összegzés",
+  "lzf.reportsH": "Jelentés a teljesítettekről, lista vagy dátum szerint csoportosítva, másolásra vagy megosztásra készen."
 }

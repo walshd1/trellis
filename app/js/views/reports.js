@@ -35,10 +35,8 @@
       ${lineChart({ id: "vxEn", title: VT("energyTrend", "Energy trend"), values: en, labels: short, full, min: 1, max: 3, tick: v => EN[v - 1] })}${table}</div>`;
   }
   W.metricsHTML = metricsHTML;
-  if (BODY.progress) Layers.add("body:progress", (args, inner) => { return inner(args) + metricsHTML(30); });
 
   /* ---------- Summary report (TickTick Summary; SP share summary) ---------- */
-  ROUTES.push(route => route === "summary" ? { kind: "vx-summary", title: VT("summary", "Summary"), sub: VT("summarySub", "A report of what you completed, grouped by list or by date, ready to copy or share."), noQuickAdd: true } : null);
   const SUM_DEF = { period: "week", group: "list", from: null, to: null, time: true, notes: false, open: false, counts: true };
   const sumOpts = () => (S.ui.vxSum = Object.assign({}, SUM_DEF, S.ui.vxSum || {}));
   function periodRange(o) {
@@ -87,7 +85,8 @@
   ACT["vx-share-summary"] = (el, e, c) => { S.ui.vxSum = Object.assign(sumOpts(), { period: c.v || "week" }); go("summary"); };
   // Worklog: "Share summary" in the header; export buttons on each month and week row.
   let wlRanges = {};
-  if (BODY.worklog) Layers.add("body:worklog", (args, inner) => {
+  /** The worklog body layer (js/views/boards.js registers it): notes each month's and week's date range for the row exports. */
+  W.wlLayer = (args, inner) => {
       wlRanges = {};
       try {
         SP.worklogTree(Object.values(S.tasks).filter(t => !t.deletedAt)).forEach(Y => Y.months.forEach(M => {
@@ -96,20 +95,22 @@
         }));
       } catch (e) {}
       return inner(args);
-  });
-  AFTER.push(m => {
+  };
+  /** After a worklog render (js/views/boards.js's AFTER entry): Share summary in the header, an export button on each row. */
+  W.wlAfter = m => {
     if (!m || m.kind !== "worklog") return;
     const a = $1("#viewHead .vh-actions"); if (a && !a.querySelector('[data-act="vx-share-summary"]')) a.insertAdjacentHTML("afterbegin", `<button class="btn sm" data-act="vx-share-summary" data-v="week">${ic("copy")}${esc(VT("shareSummary", "Share summary"))}</button>`);
     $all('#viewBody summary[data-act="sp-wl-tog"]').forEach(s => { const r = wlRanges[s.dataset.v]; if (!r || s.querySelector(".vx-wl-x")) return; s.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm vx-wl-x" data-act="vx-wl-export" data-from="${r[0]}" data-to="${r[1]}" aria-label="${esc(VT("exportRange", "Export {from} to {to}", { from: fmtDate(r[0]), to: fmtDate(r[1]) }))}">${esc(VT("export", "Export"))}</button>`); });
-  });
+  };
   ACT["vx-wl-export"] = (el, e) => { e.preventDefault(); e.stopPropagation(); if (!ACT["sp-export"]) return; S.ui.spEx = Object.assign({}, typeof SP !== "undefined" && SP.DEFAULT_EXPORT || {}, { fmt: "csv" }, S.ui.spEx || {}, { from: el.dataset.from, to: el.dataset.to }); ACT["sp-export"](); };
   // Finish day: celebration (confetti) setting + run on "Save and go home"; Share summary.
   const celebrateOn = () => S.settings.vxCelebrate !== false;
-  AFTER.push(m => {
+  /** After a Finish day render (js/views/boards.js's AFTER entry): the celebration switch and Share summary. */
+  W.fdAfter = m => {
     if (!m || m.kind !== "finish-day") return;
     const btns = $all("#viewBody .row-btns").pop(); if (!btns || $1("#viewBody .vx-celebrate")) return;
     btns.insertAdjacentHTML("afterend", `<div class="hstack vx-celebrate"><label class="switch"><input type="checkbox" data-act-change="vx-celebrate-set" ${celebrateOn() ? "checked" : ""}><span>${esc(VT("celebrate", "Celebrate with confetti when I finish the day"))}</span></label><button class="btn sm" data-act="vx-share-summary" data-v="today">${ic("copy")}${esc(VT("shareToday", "Share today's summary"))}</button></div>`);
-  });
+  };
   ACT["vx-celebrate-set"] = el => { S.settings.vxCelebrate = !!el.checked; saveSettings(); };
   function confetti() {
     W.celebrations++;
@@ -123,7 +124,7 @@
     requestAnimationFrame(step); setTimeout(() => cv.isConnected && cv.remove(), 4000);
   }
   W.confetti = confetti;
-  if (ACT["sp-fd-save"]) Layers.add("act:sp-fd-save", (args, inner) => { const r = inner(args); if (celebrateOn()) confetti(); return r; });
+  // Save and go home celebrates through js/views/boards.js's act:sp-fd-save layer.
 
   addStyle(`
   .vx-chart{margin:10px 0 0}.vx-chart figcaption{font-size:13px;margin-bottom:4px}

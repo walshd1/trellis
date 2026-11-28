@@ -8418,5 +8418,7 @@
   "lzf.activity": "Activitate",
   "lzf.activityH": "Tot ce s-a adăugat, finalizat, modificat și șters, în toate proiectele.",
   "lzf.gallery": "Galerie de șabloane",
-  "lzf.galleryH": "Proiecte gata făcute. Folosește unul așa cum e sau salvează o copie în șabloanele tale și modific-o."
+  "lzf.galleryH": "Proiecte gata făcute. Folosește unul așa cum e sau salvează o copie în șabloanele tale și modific-o.",
+  "lzf.reports": "Rezumat",
+  "lzf.reportsH": "Un raport cu ce ai finalizat, grupat pe liste sau date, gata de copiat sau distribuit."
 }

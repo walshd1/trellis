@@ -8418,5 +8418,7 @@
   "lzf.activity": "Aktivitas",
   "lzf.activityH": "Semua yang ditambahkan, diselesaikan, diubah, dan dihapus, di semua proyek.",
   "lzf.gallery": "Galeri templat",
-  "lzf.galleryH": "Proyek siap pakai. Gunakan apa adanya, atau simpan salinan ke templat Anda lalu ubah."
+  "lzf.galleryH": "Proyek siap pakai. Gunakan apa adanya, atau simpan salinan ke templat Anda lalu ubah.",
+  "lzf.reports": "Ringkasan",
+  "lzf.reportsH": "Laporan yang Anda selesaikan, dikelompokkan per daftar atau tanggal, siap disalin atau dibagikan."
 }

@@ -8418,5 +8418,7 @@
   "lzf.activity": "Aktivitet",
   "lzf.activityH": "Alt, der er tilføjet, fuldført, ændret og slettet, på tværs af alle projekter.",
   "lzf.gallery": "Skabelongalleri",
-  "lzf.galleryH": "Færdige projekter. Brug et som det er, eller gem en kopi i dine skabeloner, og ret den."
+  "lzf.galleryH": "Færdige projekter. Brug et som det er, eller gem en kopi i dine skabeloner, og ret den.",
+  "lzf.reports": "Oversigt",
+  "lzf.reportsH": "En rapport over, hvad du har fuldført, grupperet efter liste eller dato, klar til at kopiere eller dele."
 }
