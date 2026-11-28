@@ -22,10 +22,6 @@
     const ids = [...S.sel]; const tasks = ids.map(id => S.tasks[id]).filter(Boolean); if (!tasks.length) return;
     const csv = Importers.toMindwtrCSV({ tasks, projects: Object.values(S.projects), areas: visibleAreas() });
     const name = `trellis-${today()}.csv`;
-    try {
-      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = name; document.body.appendChild(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-      toast(IT("csvSaved", "{count, plural, one {Saved # task to {name}} other {Saved # tasks to {name}}}", { count: tasks.length, name }));
-    } catch (e) { return inner(args); }
+    return saveDownload(name, csv, "text/csv;charset=utf-8").then(ok => (ok ? toast(IT("csvSaved", "{count, plural, one {Saved # task to {name}} other {Saved # tasks to {name}}}", { count: tasks.length, name })) : inner(args)));
   });
 })();

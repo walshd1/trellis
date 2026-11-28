@@ -651,8 +651,7 @@ const PROP_TYPES = {};
   };
   function deliver(filename, data, type) {
     W.saved.push({ filename, type, text: data });
-    if (typeof CAP !== "undefined" && CAP.downloads && CAP.downloads.save) { Promise.resolve(CAP.downloads.save({ filename, data, mimeType: type })).then(() => toast(IT("saved", "Saved {name}", { name: filename })), () => toast(IT("notSaved", "The file wasn't saved."))); return; }
-    try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast(IT("saved", "Saved {name}", { name: filename })); } catch (e) { toast(IT("notSaved", "The file wasn't saved.")); }
+    saveDownload(filename, data, type).then(ok => toast(ok ? IT("saved", "Saved {name}", { name: filename }) : IT("notSaved", "The file wasn't saved.")));
   }
 
   /* --- grid cell interaction --- */

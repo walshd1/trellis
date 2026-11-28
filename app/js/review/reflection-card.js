@@ -69,8 +69,7 @@
     const blob = await window.reflectionCard(); if (!blob) { toast(FX("cardFail", "Couldn't draw the card in this browser.")); return; }
     const file = new File([blob], `reflection-${T0()}.png`, { type: "image/png" });
     try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: FX("cardShareTitle", "My weekly reflection") }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
-    if (typeof CAP !== "undefined" && CAP.downloads && CAP.downloads.save) { try { await CAP.downloads.save(file); toast(FX("cardSaved", "Reflection card saved")); return; } catch (e) {} }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    await saveDownload(file.name, blob, "image/png");
     toast(FX("cardSaved", "Reflection card saved"));
   };
   Object.assign(FixesUI, { drawCard });

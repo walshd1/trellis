@@ -1088,18 +1088,15 @@ ${text.slice(0, 6000)}`;
   /* ---------- data: export / restore ---------- */
   const spx = d => (typeof TrellisSpaces === "object" ? TrellisSpaces.forExport(d) : d); // shared spaces only when chosen (js/spaces/spaces.js)
   const exportObj = () => { const d = spx(allWorkspacesData()); return { version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }; }; // every workspace (js/projects/workspaces.js)
+  /** Save an export: claude.ai's downloads capability, else (outside claude.ai: browser, PWA, apps, file://) a download link
+   *  (saveDownload), else a box to copy the text from. A failed claude.ai save toasts; a failed link opens the copy box. */
   function deliver(filename, data, type) {
-    if (CAP.downloads && CAP.downloads.save) {
-      Promise.resolve(CAP.downloads.save({ filename, data, mimeType: type })).then(() => toast(I7("t.Saved", "Saved {filename}", { filename: filename })), () => toast("The file wasn't saved."));
-      return;
-    }
-    if (!(window.claude && window.claude.use)) { // plain browser, PWA, apps, file://: download like the other exports (js/io/import-ui.js)
-      try {
-        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = filename; document.body.appendChild(a); a.click();
-        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-        toast(I7("t.Saved", "Saved {filename}", { filename: filename })); return;
-      } catch (e) { /* fall back to the copy box */ }
-    }
+    const cap = !!(CAP.downloads && CAP.downloads.save);
+    if (cap || !(window.claude && window.claude.use)) return void saveDownload(filename, data, type).then(ok => (ok ? toast(I7("t.Saved", "Saved {filename}", { filename })) : cap ? toast("The file wasn't saved.") : copyBox(filename, data)));
+    copyBox(filename, data);
+  }
+  /** The copy box: the export's text to select and save by hand, where nothing can download. */
+  function copyBox(filename, data) {
     mShow("export", `<h2>${esc(I7s("Copy your export"))}</h2><p class="sub">${esc(I7s("Downloads aren't available on this page, so copy the text below and save it as"))} <span class="mono">${esc(filename)}</span>.</p>
       <textarea class="ctl mono" id="flExportText" readonly style="min-height:220px;font-size:12px">${esc(data)}</textarea>
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">Close</button>${b("copy-export", "Copy text", { cls: "primary", icon: "copy" })}</div>`);

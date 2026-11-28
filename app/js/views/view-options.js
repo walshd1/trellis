@@ -455,31 +455,7 @@
     steps.forEach(([title, notes], i) => createTask({ title, notes, projectId: p.id, status: "next", order: i }, { implicitStatus: false }));
     go("project-" + p.id); toast(MGX("gsMade", "Created your Getting Started project"));
   };
-  /* Weekly review: share a reflection card (PNG with the note). */
-  async function reflectionCard() {
-    const note = (($1("#flReflect") || {}).value || "").trim();
-    const T = today(); const wkAgo = Date.now() - 7 * 864e5;
-    const done = Object.values(S.tasks).filter(t => !t.deletedAt && t.completedAt && t.completedAt >= wkAgo).length;
-    const c = document.createElement("canvas"); c.width = 1080; c.height = 1080; const g = c.getContext("2d"); if (!g) return null;
-    const css = getComputedStyle(document.documentElement); const v = (k, d) => (css.getPropertyValue(k) || d).trim() || d;
-    g.fillStyle = v("--surface", "#ffffff"); g.fillRect(0, 0, 1080, 1080); g.fillStyle = v("--accent", "#2C6A55"); g.fillRect(0, 0, 1080, 18);
-    g.fillStyle = v("--fg", "#17201B"); g.font = "700 64px system-ui, sans-serif"; g.fillText("My week", 80, 160);
-    g.font = "400 32px system-ui, sans-serif"; g.fillStyle = v("--muted", "#5B6860"); g.fillText(`Weekly review · ${fmtDate(T)}`, 80, 215);
-    g.fillStyle = v("--accent", "#2C6A55"); g.font = "700 140px system-ui, sans-serif"; g.fillText(String(done), 80, 420); g.font = "400 36px system-ui, sans-serif"; g.fillStyle = v("--fg", "#17201B"); g.fillText(done === 1 ? "task completed this week" : "tasks completed this week", 80, 475);
-    g.font = "400 38px system-ui, sans-serif"; const words = (note || "No reflection note this week.").split(/\s+/); let line = "", y = 590;
-    for (const w of words) { const test = line ? line + " " + w : w; if (g.measureText(test).width > 920) { g.fillText(line, 80, y); y += 54; line = w; if (y > 960) break; } else line = test; }
-    if (line && y <= 960) g.fillText(line, 80, y);
-    g.font = "500 28px system-ui, sans-serif"; g.fillStyle = v("--muted", "#5B6860"); g.fillText("Trellis", 80, 1030);
-    return new Promise(res => c.toBlob(b => res(b), "image/png"));
-  }
-  ACT["rv-share-card"] = async () => {
-    const blob = await reflectionCard(); if (!blob) { toast(MGX("cardFail", "Couldn't draw the card in this browser.")); return; }
-    const file = new File([blob], `reflection-${today()}.png`, { type: "image/png" });
-    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "My weekly reflection" }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
-    if (CAP.downloads && CAP.downloads.save) { try { await CAP.downloads.save(file); toast(MGX("cardSaved", "Reflection card saved")); return; } catch (e) {} }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    toast(MGX("cardSaved", "Reflection card saved"));
-  };
+  /* Weekly review: the Share my reflection card button (its handler, rv-share-card, is js/review/reflection-card.js's). */
   AFTER.push(() => { const r = $1("#viewBody #flReflect"); if (r && !$1("#viewBody .mg-share")) r.insertAdjacentHTML("afterend", `<div class="fl-inline mg-share"><button type="button" class="btn sm" data-act="rv-share-card">${ic("copy")}${esc(MGX("shareCard", "Share my reflection card"))}</button><span class="muted" style="font-size:12px">${esc(MGX("shareCardSub", "An image of your note in the style you pick. No task data goes on it."))}</span></div>`); });
   const reflObs = new MutationObserver(() => { const r = $1("#modalWrap #flReflect"); if (r && !$1("#modalWrap .mg-share")) r.insertAdjacentHTML("afterend", `<div class="fl-inline mg-share"><button type="button" class="btn sm" data-act="rv-share-card">${ic("copy")}${esc(MGX("shareCard", "Share my reflection card"))}</button></div>`); });
   if ($1("#modalWrap")) reflObs.observe($1("#modalWrap"), { childList: true, subtree: true });
@@ -521,6 +497,7 @@
 
   /* Export as TaskNotes (Mindwtr): a ZIP with one Markdown file per task and YAML frontmatter, for Obsidian TaskNotes. */
   const yq = v => JSON.stringify(String(v)); // JSON strings are valid YAML double-quoted scalars
+  /** One task as a TaskNotes Markdown file: YAML frontmatter (status, priority, dates, contexts, tags, project) and the notes. @returns {string} */
   function taskNoteMD(t) {
     const p = S.projects[t.projectId]; const st = t.status === "done" || t.status === "archived" ? "done" : t.status === "waiting" ? "waiting" : t.status === "someday" ? "someday" : "open";
     const pr = ["none", "low", "normal", "high", "high", "high"][Math.max(0, Math.min(5, t.priority || 0))];
@@ -544,10 +521,8 @@
   ACT["export-tasknotes"] = async () => {
     if (typeof Zip === "undefined" || !Zip.write) return;
     recoverySnapshot("Before TaskNotes export");
-    const files = taskNotesFiles(); const blob = new Blob([Zip.write(files)], { type: "application/zip" });
-    const file = new File([blob], `trellis-tasknotes-${today()}.zip`, { type: "application/zip" });
-    if (CAP.downloads && CAP.downloads.save) { try { await CAP.downloads.save(file); toast(MGX("tnSaved", "Exported {count} tasks as TaskNotes", { count: files.length })); return; } catch (e) {} }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    const files = taskNotesFiles();
+    await saveDownload(`trellis-tasknotes-${today()}.zip`, new Blob([Zip.write(files)], { type: "application/zip" }), "application/zip");
     toast(MGX("tnSaved", "Exported {count} tasks as TaskNotes", { count: files.length })); dlog("info", "TaskNotes export: " + files.length + " files");
   };
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") SETTINGS_CATEGORY_OF.tasknotes = "data";
