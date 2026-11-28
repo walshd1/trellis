@@ -20,6 +20,7 @@ const W11N = (() => {
   const TYPES = ["fleeting", "literature", "permanent", "structure"];
   const AT = (k, fb) => (typeof LX === "function" ? LX("afp." + k, fb) : fb); // reuse js/notes/pages.js strings
   const ZT = (k, fb) => (typeof LX === "function" ? LX("zk." + k, fb) : fb); // reuse js/notes/zettel.js strings
+  /** A slip-box note type's label (fleeting, literature, permanent, structure). */
   const typeLabel = t => ({ fleeting: ZT("tFleeting", "Fleeting"), literature: ZT("tLiterature", "Literature"), permanent: ZT("tPermanent", "Permanent"), structure: ZT("tStructure", "Structure") }[t] || t);
   const flush = () => { if (window.W9P && W9P.flush) W9P.flush(); };
   const curPid = () => (/^page-(.+)$/.exec(String(S.route || "")) || [])[1] || null;
@@ -64,6 +65,7 @@ const W11N = (() => {
     AFP.update(p.id, { body }); flush();
     go("page-" + p.id); return p;
   }
+  /** The starter templates offered in Settings: fleeting, literature, permanent and structure notes, a daily note and a meeting, with their variables. */
   const STARTERS = () => [
     { name: IT("stFleeting", "Fleeting note"), types: ["fleeting"], body: "{{date}} {{time}}\n\n{{cursor}}" },
     { name: IT("stLiterature", "Literature note"), types: ["literature"], body: `## ${IT("stSource", "Source")}\n\n- ${IT("stAuthor", "Author")}: \n- ${IT("stTitle", "Title")}: \n\n## ${IT("stOwnWords", "In my own words")}\n\n{{cursor}}` },
@@ -93,6 +95,7 @@ const W11N = (() => {
     const pre = document.createRange(); pre.setStart(blk, 0); pre.setEnd(c, r.startOffset);
     return { si: seg.dataset.afpI, bi: [...ed.children].indexOf(blk), off: pre.toString().length, empty: !blk.textContent.replace(/[\s\u200b]/g, "") };
   }
+  /** A DOM range at a saved position (segment index and text offset) in the open page's editor, or null. */
   function rangeAt(pid, path) {
     const ed = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(pid)}"] .afp-seg[data-afp-i="${CSS.escape(String(path.si))}"] [contenteditable=true]`); let blk = ed && ed.children[path.bi]; if (!ed) return null;
     if (path.empty && !(blk && blk.tagName === "P" && !blk.textContent.replace(/[\s\u200b]/g, ""))) { const p = document.createElement("p"); p.dir = "auto"; p.innerHTML = "<br>"; if (blk) blk.before(p); else ed.appendChild(p); blk = p; } // the empty line went away when the editor re-mounted
@@ -101,6 +104,7 @@ const W11N = (() => {
     while ((t = w.nextNode())) { if (pos + t.nodeValue.length >= path.off) { r.setStart(t, path.off - pos); r.collapse(true); return { ed, r }; } pos += t.nodeValue.length; }
     r.setStart(blk, 0); r.collapse(true); return { ed, r };
   }
+  /** Put the caret at the {{cursor}} marker of a new page from a template (the marker is removed); with the title still empty, the title gets the focus first and the caret waits. @returns {boolean} whether a marker was found */
   function placeCursor(pid) {
     const doc = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(pid)}"]`); if (!doc) return false;
     const eds = $qa(".afp-seg [contenteditable=true]", doc); let hit = null;
@@ -129,6 +133,7 @@ const W11N = (() => {
      ====================================================================== */
   const dayFmt = () => { const b = findBox("dailyBox"); return (b && b.dailyBox && b.dailyBox.fmt) || "YYYY-MM-DD"; };
   const dailyOf = date => pagesNow().find(p => p.daily === date) || null;
+  /** Create the daily note of a date in the daily-notes box, titled by the date format and filled from the daily template. @param {string} date YYYY-MM-DD @returns {object} the page */
   function createDaily(date) {
     const box = dailyBox(); const d = dateOfYmd(date); const t = now(); d.setHours(t.getHours(), t.getMinutes(), 0, 0);
     const title = C.formatDate(d, dayFmt(), lang()) || date; const tp = dailyTpl();
@@ -151,12 +156,14 @@ const W11N = (() => {
     return { done, planned };
   }
   const rowOf = t => (typeof rowHTML === "function" ? rowHTML(t) : `<div class="row" data-act="open" data-id="${esc(t.id)}">${esc(t.title)}</div>`);
+  /** The tasks of a day under its daily note: those done that day and those planned for it. */
   function dayTasksHTML(date) {
     const { done, planned } = dayTasks(date);
     const part = (h, ts, empty, k) => `<div class="w11n-dt-part" data-w11n-part="${k}"><h3>${esc(h)} <span class="muted">${ts.length}</span></h3>${ts.length ? `<div class="list">${ts.map(rowOf).join("")}</div>` : `<p class="muted w11n-small">${esc(empty)}</p>`}</div>`;
     return `<section class="w11n-daytasks" data-w11n-day="${esc(date)}">${part(IT("planned", "Planned for this day"), planned, IT("noPlanned", "No tasks planned or due on this day."), "planned")}${part(IT("completed", "Completed this day"), done, IT("noDone", "No tasks completed on this day."), "done")}</section>`;
   }
   function dayLabel(date) { const d = dateOfYmd(date); return d ? C.formatDate(d, "dddd D MMMM YYYY", lang()) : date; }
+  /** The daily note's bar: previous and next day, today, the calendar, and the date. */
   function dayBarHTML(date) {
     const b = (act, v, label, inner, cls = "") => `<button type="button" class="btn sm ${cls}" data-act="${act}" data-v="${esc(v)}" aria-label="${esc(label)}" title="${esc(label)}">${inner}</button>`;
     return `<div class="w11n-daybar" role="toolbar" aria-label="${esc(IT("dailyBox", "Daily notes"))}">${b("w11n-day", shiftDay(date, -1), IT("prevDay", "Previous day"), "‹", "w11n-prev")}<span class="w11n-daylbl">${esc(dayLabel(date))}</span>${b("w11n-day", shiftDay(date, 1), IT("nextDay", "Next day"), "›", "w11n-next")}${date !== todayYmd() ? b("w11n-today", "", IT("today", "Today's note"), esc(IT("todayShort", "Today"))) : ""}${b("w11n-cal", date.slice(0, 7), IT("calendar", "Pick a day"), ic("w11nday"))}</div>`;
@@ -171,6 +178,7 @@ const W11N = (() => {
     const prev = ymdOf(new Date(first.getFullYear(), first.getMonth() - 1, 1)).slice(0, 7), next = ymdOf(new Date(first.getFullYear(), first.getMonth() + 1, 1)).slice(0, 7);
     return `<div class="w11n-cal" id="w11n-cal" data-ym="${ym}"><div class="w11n-cal-h"><button type="button" class="icon-btn sm" data-act="w11n-cal" data-v="${prev}" aria-label="${esc(AT("prevMonth", "Previous month"))}">‹</button><b>${esc(C.formatDate(first, "MMMM YYYY", lang()))}</b><button type="button" class="icon-btn sm" data-act="w11n-cal" data-v="${next}" aria-label="${esc(AT("nextMonth", "Next month"))}">›</button></div><div class="w11n-cal-g">${wd.map(x => `<span class="w11n-cw">${esc(x)}</span>`).join("")}${cells}</div></div>`;
   }
+  /** The daily notes calendar of a month (days with a note marked), in a modal or refreshing the open one. @param {string} [ym] YYYY-MM */
   function openCal(ym) {
     ym = /^\d{4}-\d{2}$/.test(ym || "") ? ym : todayYmd().slice(0, 7);
     const box = $q("#w11n-cal"); if (box && $q("#modalWrap") && !$q("#modalWrap").hidden) { box.outerHTML = calHTML(ym); return; }

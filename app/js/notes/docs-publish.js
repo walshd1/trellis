@@ -64,6 +64,7 @@ const DocsPublish = (() => {
     if (!wantsArchived) tasks = tasks.filter(t => t.status !== "archived");
     return tasks.slice(0, 5000);
   }
+  /** The published copy of a project's or saved filter's view: its visible tasks as rows with the view's columns, plus the layout and visitor settings (js/notes/docs-publish-talk.js); null when the record is gone. */
   function viewDoc(kind, id) {
     const o = kind === "project" ? S.projects[id] : (S.settings.filters || []).find(f => f.id === id); if (!o) return null;
     let view = null; try { view = ProjectUI.activeView(o) || null; } catch (e) { view = null; }
@@ -82,6 +83,7 @@ const DocsPublish = (() => {
     const doc = { columns, rows, layout: lay, group: 1 }; if (pv0.votes || pv0.comments) Object.assign(doc, { keys: tasks.map(t => t.id), interact: { votes: !!pv0.votes, comments: !!pv0.comments, approve: !!pv0.approve } });
     return { title: (view && view.name && kind === "project" ? (o.name || "") + " · " + view.name : o.name) || IT("untitled", "Untitled"), doc, recs: tasks };
   }
+  /** The published copy of a project's form view: title, description and the fields a visitor may fill (the server turns answers into tasks); null without a project. */
   function formDoc(pid) {
     const p = S.projects[pid]; if (!p) return null;
     const v = (p.views || []).find(x => x.kind === "form"); const fm = (v && v.form) || {};
@@ -132,6 +134,7 @@ const DocsPublish = (() => {
   }
   /** Whether this device may publish the ref: personal items always, except a personal view while a space is open (R10-01); a space's items with the admin role or above. */
   function mayPublish(ref) { const w = spaceOf(ref); if (!w) return !personalViewInSpace(ref); const sp = SPX(); const s = sp && sp.get(w); return !!(s && s.status === "active" && sp.rank(sp.roleOf(w)) >= sp.rank("admin")); }
+  /** The name of a shared space or workspace by id ("" when unknown). */
   const spaceName = w => { const sp = SPX(); const s = sp && sp.get(w); const e = (S.settings.workspaces || []).find(x => x && x.id === w); return (s && s.name) || (e && e.name) || ""; };
   const denied = w => Object.assign(new Error(IT("pub.spaceAdmins", "Only admins of {space} can publish its items.", { space: spaceName(w) })), { status: 403, denied: true });
 
@@ -164,6 +167,7 @@ const DocsPublish = (() => {
   /** A whiteboard (Edgeless mode) → the board's picture as a sanitised SVG data URL (js/whiteboard/edgeless.js svgOf / svgSafe). */
   function boardSrc(pid) { try { const o = Edgeless._.svgOf(pid, { pad: 40 }); return o ? "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(o.svg))) : ""; } catch (e) { return ""; } }
   const hasBoard = pid => { const p = DX.page(pid); return !!(p && Array.isArray(p.edgeless) && p.edgeless.length); };
+  /** What a publish reference ("page:<id>", "board:<id>", "view:<kind>:<id>", "form:<id>") publishes: {kind, title, doc}, or null. */
   function docFor(ref) {
     const [kind, a, b] = String(ref).split(":");
     if (kind === "page") { const p = DX.page(a); return p ? { kind: "page", title: DX.titleOf(p), doc: pageDoc(a) } : null; }
@@ -172,6 +176,7 @@ const DocsPublish = (() => {
     if (kind === "form") { const f = formDoc(a); return f ? { kind: "form", title: f.title, doc: f.doc } : null; }
     return null;
   }
+  /** Publish (or update) a reference on the sync server, checking the space rules first; remembers the address on this device. @param {string} ref @param {{auto?: boolean}} [o] @returns {Promise<object|null>} */
   async function publish(ref, o = {}) {
     const d = docFor(ref); if (!d) return null;
     const ws = spaceOf(ref); if (ws && !mayPublish(ref)) throw denied(ws);
@@ -185,7 +190,9 @@ const DocsPublish = (() => {
     if (!it) it = await call("POST", "/v1/publish", Object.assign({ kind: d.kind, ref }, body), ws);
     remember(ref, Object.assign({ id: it.id, url: it.url, auto: cur ? cur.auto !== false : true }, ws ? { ws } : {}, salt ? { salt } : {})); W.last = it; lastDoc.set(ref, JSON.stringify([d.title, d.doc])); return it;
   }
+  /** Take a published reference down on the server (already gone counts as done) and forget it here. @returns {Promise<boolean>} */
   async function unpublish(ref) { const cur = mine()[ref]; if (!cur) return false; try { await call("DELETE", "/v1/publish/" + cur.id, undefined, cur.ws || null); } catch (e) { if (e.status !== 404) throw e; } remember(ref, null); return true; }
+  /** Give a published reference a new address (the old one stops working). @returns {Promise<object|null>} */
   async function rotate(ref) { const cur = mine()[ref]; if (!cur) return null; const it = await call("POST", `/v1/publish/${cur.id}/rotate`, undefined, cur.ws || null); remember(ref, Object.assign({}, cur, { url: it.url })); return it; }
   /** Encrypted libraries: queued form answers → Inbox tasks on this device, then removed from the server. */
   async function pullAnswers() {
@@ -218,6 +225,7 @@ const DocsPublish = (() => {
   const soon = new Map(); const lastDoc = new Map();
   const projOfJson = j => { const m = typeof j === "string" ? /"projectId":"([^"\\]{1,80})"/.exec(j) : null; return m ? m[1] : null; };
   const wsOfJson = j => { const m = typeof j === "string" ? /"workspaceId":"([^"\\]{1,80})"/.exec(j) : null; return m ? m[1] : null; };
+  /** Whether a Store op changes what a published reference shows (its page, board, view rows or form), only within the same namespace. @param {string} ref @param {object} op @param {string|null} [ws] */
   function touches(ref, op, ws = null) {
     const [kind, a, b] = ref.split(":");
     // R10-01: a change to a record of another namespace (a space's task for a personal copy) never re-publishes it
@@ -228,6 +236,7 @@ const DocsPublish = (() => {
     if (kind === "view" && a === "filter") return op.coll === "tasks" || op.coll === "settings";
     return false;
   }
+  /** Re-publish a reference after its content changed (not for a personal view of a space's items or an end-to-end encrypted space), unless the copy is unchanged. */
   function autoPublish(ref) {
     if (personalViewInSpace(ref) || e2eSpace(ref)) return; // (an e2e space's item: never re-published by itself) // R10-01: kept as last uploaded until a personal workspace is open again
     const d = docFor(ref); if (!d) return;
@@ -249,11 +258,13 @@ const DocsPublish = (() => {
     const body = d.kind === "page" ? (d.doc.board ? R.board(d.doc.board, d.title) : "") + R.render(d.doc.md, { images: d.doc.images }) : d.kind === "view" ? R.table(d.doc) : R.render(d.doc.desc || "") + R.table({ columns: [IT("pub.colField", "Field"), IT("pub.colType", "Type")], rows: d.doc.fields.map(f => [f.label, f.type]) });
     return R.page({ title: d.title, bodyHTML: body, lang: (document.documentElement.lang || "en"), footer: IT("pub.footer", "Exported from Trellis on {date}", { date: new Date().toLocaleDateString() }) });
   }
+  /** Save a reference as a standalone HTML file (the same page the server would serve). @returns {string|null} the HTML */
   function exportHTML(ref) { const h = htmlOf(ref); if (!h) return null; const d = docFor(ref); DX.deliver(DX.safeName(d.title) + ".html", h, "text/html"); return h; }
 
   /* ---------- UI ---------- */
   const EXP = [["", "Never"], ["1", "In 1 day"], ["7", "In 7 days"], ["30", "In 30 days"]];
   const UI = { ref: null, busy: false, err: "", confirm: false, ok: false };
+  /** The Share dialog: Publish / Update / Unpublish / New address, the address with Copy, what to share (page or board), the published view's options and the HTML export. */
   function dialogHTML(srv) {
     const d = docFor(UI.ref); if (!d) return "";
     const cur = mine()[UI.ref]; const isPage = d.kind === "page";
@@ -282,12 +293,15 @@ const DocsPublish = (() => {
     if (isPage || d.kind === "view") h += `<div class="dxp-exp"><button type="button" class="btn sm" data-act="dxp-html">${ic("copy")}${esc(IT("pub.html", "Export as standalone HTML"))}</button></div>`;
     return h + `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div></div>`;
   }
+  /** Redraw the Share dialog (opening it if needed). */
   async function draw() { const srv = await DX.server(); const box = $1("#modalWrap .dxp"); if (box) box.outerHTML = dialogHTML(srv); else openModal(dialogHTML(srv)); if ($1("#modalWrap [data-dxp-talk]")) lzJS("notes/docs-publish-talk").then(() => W.talk.fill(), () => {}); }
+  /** Open the Share dialog for a reference (loading what is already published when a server or space allows it). */
   async function open(ref) {
     UI.ref = ref; UI.err = ""; UI.confirm = false; const ws = spaceOf(ref);
     if (ws ? mayPublish(ref) : await DX.server()) { try { await list(ws); } catch (e) { UI.err = e.message; } }
     await draw();
   }
+  /** Run a dialog action with the busy flag set, turning an error into the dialog's message, then redraw. */
   const guard = async fn => { UI.busy = true; UI.err = ""; try { await fn(); } catch (e) { UI.err = e.noServer ? e.message : IT("pub.err", "That didn't work: {msg}", { msg: e.message }); } UI.busy = false; await draw(); };
   ACT["dxp-open"] = (el, e, c) => { closeModal(); open(c.v); };
   ACT["dxp-mode"] = (el, e, c) => { UI.ref = c.v; UI.err = ""; UI.confirm = false; draw(); };
@@ -324,6 +338,7 @@ const DocsPublish = (() => {
   /* The list lives in `pubs` (null: not asked yet), so a re-render of Settings while it loads (the sync status arriving
      just after Settings opens) keeps the answer: the section draws it from here, and the reply fills the current box. */
   let pubs = null;
+  /** Settings → Published to the web: everything this device published, each with its address and Unpublish. */
   const pubsHTML = () => {
     if (pubs === "loading") return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
     if (pubs && pubs.error) return `<p class="muted">${esc(pubs.error)}</p>`;

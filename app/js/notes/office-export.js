@@ -64,6 +64,7 @@ const OfficeExport = (() => {
     return { title: t.title || "", kind: "task", record: t, model: D.fromMarkdown(md, { title: t.title || "", created: t.createdAt, modified: t.updatedAt || t.createdAt, keywords: t.tags || [], language: lang() }) };
   }
   const sectionName = s => String(s.title || s.name || "");
+  /** A project's tasks for an export, grouped by section (tasks without one first), each group in the project's manual order. @returns {{name: string, tasks: object[]}[]} */
   function projectTasks(p) {
     const all = (PU().ownerTasks ? PU().ownerTasks("project", p) : Object.values(S.tasks).filter(t => t.projectId === p.id)).filter(t => !t.deletedAt);
     const cmp = PU().manualCmp ? PU().manualCmp(((p.views || [])[0] || {}).id) : (a, b) => (a.createdAt || 0) - (b.createdAt || 0);
@@ -128,6 +129,7 @@ const OfficeExport = (() => {
 
   /* ---------------- images (attachments → bytes) ---------------- */
   const MAX_IMG = 25 * 1024 * 1024;
+  /** Every image source a DocModel uses (image blocks and inline images). */
   function imageSrcs(doc) {
     const out = new Set();
     const runs = rs => (rs || []).forEach(r => { if (r.img) out.add(r.img); });
@@ -141,10 +143,12 @@ const OfficeExport = (() => {
     walk(doc.blocks); return [...out];
   }
   const sameOrigin = u => { try { return new URL(u, location.href).origin === location.origin && !/^[a-z]+:\/\//i.test(u); } catch (e) { return false; } };
+  /** The bytes of an image at a data:, blob: or same-origin address (web images are linked, never fetched), or null. */
   async function bytesOf(url) {
     if (!url || !(/^(data:|blob:)/i.test(url) || sameOrigin(url))) return null; // web images are linked, never fetched
     try { const r = await fetch(url); if (!r.ok) return null; const b = new Uint8Array(await r.arrayBuffer()); return b.length && b.length <= MAX_IMG ? b : null; } catch (e) { return null; }
   }
+  /** The images of a DocModel as {src: {bytes, type}} for the writers: attachments of the record and same-origin pictures (data: URLs are read by the model itself). */
   async function imagesFor(doc, record) {
     const out = {};
     for (const src of imageSrcs(doc)) {
@@ -188,6 +192,7 @@ const OfficeExport = (() => {
 
   /* ---------------- LibreOffice converters: the desktop app's soffice, else the sync server ---------------- */
   const LO = { base: null, at: 0, info: null, pending: null };
+  /** Where LibreOffice conversions can run: the desktop app (CAP.office) or the sync server, with the formats each offers; null when neither can. */
   async function converter() {
     const off = CAP.office;
     if (off && off.status) { try { const s = await off.status(); if (s && s.available) return { via: "desktop", formats: s.formats || null }; } catch (e) { /* no local soffice */ } }
@@ -201,6 +206,7 @@ const OfficeExport = (() => {
     })();
     return LO.pending;
   }
+  /** Convert an ODF file to another format (PDF, DOCX …) through the desktop app or the server. @returns {Promise<Uint8Array>} */
   async function convert(bytes, kind, to) {
     const c = await converter(); if (!c) throw new Error("LibreOffice is not available");
     if (c.via === "desktop") return new Uint8Array(await CAP.office.convert(bytes, kind, to));
@@ -229,6 +235,7 @@ const OfficeExport = (() => {
   const HINT = { hintSlides: "One slide per heading or outline item.", hintSheet: "One sheet per view, with the filters and sorting you see.", hintSections: "One slide per section." };
   const srcAttrs = s => `data-src="${esc(s.kind)}" data-id="${esc(s.id || "")}"${s.ok ? ` data-ok="${esc(s.ok)}"` : ""}${s.vid ? ` data-vid="${esc(s.vid)}"` : ""}`;
   const srcOf = el => ({ kind: el.dataset.src, id: el.dataset.id || "", ok: el.dataset.ok || "", vid: el.dataset.vid || "" });
+  /** The title of what an export dialog is about (a page, task, project, view or task list). */
   function titleOf(s) {
     if (s.kind === "page") { const p = window.AFP && AFP.get(s.id); return p ? AFP.titleOf(p) : ""; }
     if (s.kind === "task") return (S.tasks[s.id] || {}).title || "";
@@ -236,6 +243,7 @@ const OfficeExport = (() => {
     if (s.kind === "view") { const sp = sheetSpec(s.ok, s.id, s.vid); return sp ? sp.title : ""; }
     return IT("allTasks", "All tasks");
   }
+  /** The office export dialog for a page, task, project, view or task list: the formats it offers (ODF and OOXML), and PDF / other conversions when LibreOffice is reachable. */
   function open(s) {
     if (S.ui.pj) S.ui.pj.pop = null; // a project menu that opened the dialog closes
     const fmts = FORMATS[s.kind] || [];
@@ -257,6 +265,7 @@ const OfficeExport = (() => {
       box.hidden = false;
     }, () => {});
   }
+  /** Build the file in format fmt and save it, or convert it first (to); toasts when there is nothing to export. @returns {Promise<object|null>} */
   async function exportAs(s, fmt, to) {
     const f = await build(s, fmt);
     if (!f) { toast(IT("empty", "There's nothing to export here.")); return null; }
