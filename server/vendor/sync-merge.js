@@ -22,6 +22,11 @@ const TrellisSyncMerge = (() => {
   // @ts-ignore: neither name is known to the type check of this module
   const CF = (typeof TrellisCrdtFields === "object" && TrellisCrdtFields) || require("./crdt-fields.js");
   const FORMAT = "trellis-sync", VERSION = 1;
+  /* Personal behaviour choices (Settings → Choose how Trellis works, js/settings/choices.js) that no other group carries: they
+     follow the user to their own devices (group "choices", on by default) and never into a shared space (spaces skip SYNC_KEYS).
+     Not in js/projects/workspace-isolation.js PREF_KEYS: a workspace with its own settings does not override them. */
+  const CHOICE_KEYS = ["filterDialect", "plainDateMeans", "defaultRepeatStrategy", "defaultRepeatMode", "nextActionPrompt", "todayModel", "myDayCarryOver", "parentComplete", "defaultProjectFlow", "listOrder", "floatToTop", "staleDays", "linkStyle", "undoModel",
+    "keyPreset", "confirmDelete", "plannedOverdue", "completeSubtasks", "keepTrackingOnDone", "logbookMove", "lookFeel", "autoMyDay", "toProjExpand", "starredTop", "spvAddTop", "detectDates", "cleanDates", "hideEmptySmart", "defaultView", "rowPlay", "mdTitles", "completeSound", "magicPlus", "suggestDays", "cycleAutoRollover", "spvRemOff", "includeFocusStep", "badgeCount", "defaultDueTime"];
   const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns",
     // js/projects/workspaces.js, js/projects/tags.js, js/projects/inbox-sections.js, js/calendar/holiday-repeats.js: workspaces, label/tag details, tag order, Inbox sections, Forecast tag, holiday calendar
     "workspaces", "tagMeta", "tagOrder", "inboxSections", "forecastTag", "holidayCountry", "holidayDates",
@@ -47,7 +52,9 @@ const TrellisSyncMerge = (() => {
     "dashboards",
     // optional settings groups (Settings → Sync → "Choose which settings sync"; off by default, see SYNC_GROUPS)
     "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute", "projectDeleteTasks", "reviewContexts",
-    "language", "priorityStyle", "dateFormat", "calendarSystem", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats"];
+    "language", "priorityStyle", "dateFormat", "calendarSystem", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats",
+    // js/settings/choices.js: the "choices" group below
+    ...CHOICE_KEYS];
   /* Settings groups a device can choose to sync (Mindwtr "settings sync options"). Keys not in any group (areas, people,
      workspaces, Inbox sections, boards …) are library data and always sync. A device with a group off neither sends nor
      applies its keys (meta.syncGroups = {group: bool}); `on` is the default. */
@@ -58,6 +65,7 @@ const TrellisSyncMerge = (() => {
     { id: "gtd", on: false, keys: ["focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute", "projectDeleteTasks", "reviewContexts"] },
     { id: "appearance", on: false, keys: ["language", "priorityStyle", "dateFormat", "calendarSystem", "density", "estimateStyle"] },
     { id: "calendar", on: false, keys: ["weekStart", "showFutureRecurrence", "upcomingRepeats", "holidayCountry", "holidayDates"] },
+    { id: "choices", on: true, keys: CHOICE_KEYS },
   ];
   /** Keys this device does not sync, from its group choices (meta.syncGroups). */
   function skippedKeys(groups) {

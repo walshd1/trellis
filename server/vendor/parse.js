@@ -937,6 +937,13 @@ const { QuickAdd, Filter } = (() => {
     return { now, today: sod(now), ws: settings.weekStart == null ? 1 : settings.weekStart, settings, opts, DP: lk ? locPats(lk) : DATE_PATS, TP: lk ? locTimePats(lk) : TIME_PATS, cjk: !!(lk && LOC_WORDS[lk].cjk) };
   }
 
+  /** A new rule with the personal defaults (parse options or S.settings): the strategy replaces "strict", the mode fills an unset one */
+  function repeatDefaults(rule, opts) {
+    opts = opts || {}; const s = opts.repeatStrategy || opts.defaultRepeatStrategy, m = opts.repeatMode || opts.defaultRepeatMode, o = Object.assign({}, rule);
+    if (/^(strict|exact|fluid|defer)$/.test(s) && (o.strategy || "strict") === "strict") o.strategy = s;
+    if (!o.mode && (m === "inPlace" || (m === "byDate" && o.strategy === "strict"))) o.mode = m;
+    return o;
+  }
   function parse(text, opts) {
     opts = opts || {};
     const mode = ["trellis", "mindwtr", "vikunja", "todoist", "superprod", "ticktick"].includes(opts.mode) ? opts.mode : "trellis";
@@ -1276,7 +1283,7 @@ const { QuickAdd, Filter } = (() => {
       take(/(?<=\s)!([1-5])(?=\s)/, mm => { r.priority = +mm[1]; });
       scanRepeat();
       // Vikunja's default repeat mode adds the interval to the task's current dates ("exact").
-      if (repeatRule && repeatRule.strategy !== "fluid") repeatRule = Object.assign({}, repeatRule, { strategy: "exact" });
+      if (repeatRule && repeatRule.strategy !== "fluid" && !/^(strict|exact|fluid|defer)$/.test(opts.repeatStrategy)) repeatRule = Object.assign({}, repeatRule, { strategy: "exact" });
       repeatModifiers();
       scanDates();
     } else if (mode === "superprod") {
@@ -1326,6 +1333,7 @@ const { QuickAdd, Filter } = (() => {
 
     // ---- resolve due + repeat ----
     if (repeatRule) r.recurrence = repeatRule;
+    if (r.recurrence) r.recurrence = repeatDefaults(r.recurrence, opts);
     if (dueVal) r.due = valStr(dueVal, true);
     else if (repeatRule && repMods.start) {
       // "every monday starting dec 1": first occurrence on or after the start date
@@ -1360,7 +1368,7 @@ const { QuickAdd, Filter } = (() => {
     }
     // Todoist's ordinary date and Super Productivity's @date are "do dates": they become the planned date, and only a
     // deadline token sets due. Repeating tasks keep the date as due, because repeats advance the due date.
-    if ((mode === "todoist" || mode === "superprod") && !deadlineVal && !plannedVal && r.due && !r.recurrence) {
+    if ((opts.plainDate === "due" || opts.plainDate === "planned" ? opts.plainDate === "planned" : mode === "todoist" || mode === "superprod") && !deadlineVal && !plannedVal && r.due && !r.recurrence) {
       plannedVal = mode === "todoist" && dueVal ? dueVal : { date: sod(toDate(r.due)), time: r.due.length > 10 ? r.due.slice(11, 16) : null };
       delete r.due;
     }
@@ -1581,7 +1589,7 @@ const { QuickAdd, Filter } = (() => {
     return ymd(v.date || resolveTimeOnly(v.time, C)) + (v.time ? "T" + v.time : "");
   };
 
-  const QuickAddApi = { parse, parseBatch, help, parseDate, describeRule, twDate: (text, now, settings, extra) => twValue(text, makeCtx(Object.assign({ now, settings, whole: true }, extra || {}))), twDuration: twDur };
+  const QuickAddApi = { parse, parseBatch, help, parseDate, describeRule, repeatDefaults, twDate: (text, now, settings, extra) => twValue(text, makeCtx(Object.assign({ now, settings, whole: true }, extra || {}))), twDuration: twDur };
 
   /* ================= Filter ================= */
   const isDone = t => t.status === "done" || t.status === "archived";
