@@ -25,6 +25,7 @@ const DocsIO = (() => {
   const extOf = n => (/\.([a-z0-9]+)$/i.exec(n) || [])[1] ? (/\.([a-z0-9]+)$/i.exec(n))[1].toLowerCase() : "";
   const norm = Zip.normPath, dec = Zip.decodePath; // js/io/zip.js
   const dirOf = p => p.split("/").slice(0, -1).join("/");
+  /** An imported image as a data URL; one over 400 KB is shrunk to a JPEG of at most 1600 px first. @param {Uint8Array} bytes @param {string} mime @returns {Promise<string>} */
   async function dataUrlOf(bytes, mime) {
     const blob = new Blob([bytes], { type: mime });
     if (bytes.length > 400 * 1024) { try { return await DX.shrinkImage(blob, 1600, "image/jpeg", 0.82); } catch (e) { /* keep the original */ } }
@@ -58,6 +59,7 @@ const DocsIO = (() => {
     if (window.DOMPurify) return DOMPurify.sanitize(html, { WHOLE_DOCUMENT: false, FORBID_TAGS: ["style", "form", "input", "button", "select", "textarea", "iframe", "object", "embed", "svg", "math"], FORBID_ATTR: ["style", "class", "id"] });
     try { return TrellisSanitize.html(html); } catch (e) { return String(html).replace(/<[^>]*>/g, " "); }
   }
+  /** Import an HTML file as a page: its title (or first heading, else the file name) and its body, cleaned (cleanHTML), as Markdown. @param {string} text @param {string} name @param {string|null} parentId */
   function htmlToPage(text, name, parentId) {
     const doc = new DOMParser().parseFromString(String(text), "text/html");
     const t = (doc.querySelector("title") || {}).textContent || ""; const h1 = doc.querySelector("h1");

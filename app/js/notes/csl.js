@@ -36,6 +36,7 @@ const W12Csl = (() => {
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const MONTHS_S = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "Jun.", "Jul.", "Aug.", "Sep.", "Oct.", "Nov.", "Dec."];
   const NAME_VARS = ["author", "editor", "translator", "container-author", "collection-editor", "composer", "director", "interviewer", "recipient", "reviewed-author", "illustrator", "editorial-director", "original-author"];
+  /** An English ordinal ("1st", "12th", "23rd"); text that is not a number comes back as it is. */
   const ord = n => { const v = +n; if (!Number.isFinite(v)) return String(n); const s = v % 100; return v + (s >= 11 && s <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[v % 10] || "th")); };
   const isNum = v => /^\s*\d+[a-z]?(?:\s*[-–,&]\s*\d+[a-z]?)*\s*$/i.test(String(v == null ? "" : v));
   const plural = v => /[-–,&]/.test(String(v || ""));

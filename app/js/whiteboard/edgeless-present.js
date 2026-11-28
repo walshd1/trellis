@@ -10,6 +10,7 @@
   const st = () => R.st;
   ICONS.edgPresent = '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/><path d="m10 8 4 2-4 2z"/>';
   let P = null; // {el, slides, i, svg}
+  /** Show slide i (clamped): fit its frame in the presentation view, update the counter and the Previous / Next buttons. */
   function show(i) {
     if (!P) return; P.i = Math.max(0, Math.min(P.slides.length - 1, i)); const s = P.slides[P.i];
     const pad = Math.max(s.w, s.h) * 0.02; P.svgEl.setAttribute("viewBox", `${s.x - pad} ${s.y - pad} ${s.w + 2 * pad} ${s.h + 2 * pad}`);
@@ -19,6 +20,7 @@
     P.el.querySelector('[data-act="edg-pres-go"][data-v="1"]').disabled = P.i === P.slides.length - 1;
     P.el.setAttribute("aria-label", IT("presAria", "Presentation: slide {i} of {n}, {t}", { i: P.i + 1, n: P.slides.length, t: s.title }));
   }
+  /** Present the open board's frames as slides in presentation order, full screen where allowed, from frame fromId or the first; toasts when the board has no frame. @param {string} [fromId] */
   function present(fromId) {
     const s = st(); if (!s) return;
     R.endEdit(true);
@@ -39,6 +41,7 @@
     el.addEventListener("click", ev => { if (!ev.target.closest(".edg-pbar")) show(P.i + 1); });
     if (el.requestFullscreen) el.requestFullscreen().catch(() => { /* not allowed here: the overlay still covers the window */ });
   }
+  /** Leave the presentation (and full screen) and show the last slide's frame on the board. */
   function exit() {
     if (!P) return; const last = P.slides[P.i]; const el = P.el; P = null;
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});

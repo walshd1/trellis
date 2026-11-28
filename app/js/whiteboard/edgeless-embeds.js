@@ -35,6 +35,7 @@
 
   /* ---------- AI on the canvas ---------- */
   const aiOk = () => { try { return !!DocsAI.ready(); } catch (e) { return false; } };
+  /** The plain text of an element for the AI actions (a note's Markdown or linked page body, else its text). */
   const textOf = e => String(e.type === "note" ? (e.doc ? (AFP.get(e.doc) || {}).body : e.md) || "" : e.type === "mmnode" || e.type === "mindmap" ? e.text || "" : e.text || "").trim();
   R.hooks.menu.push(s => {
     if (R.ro()) return []; const out = [];
@@ -43,7 +44,9 @@
     if (s.filter(e => e.type === "sticky").length >= 2) out.push([IT("aiList", "Turn stickies into a list"), "edg-ai-list"]);
     return out;
   });
+  /** A box of w × h to the right of the selection, for an AI answer. */
   const besideSel = (w, h) => { const bs = sel().map(e => R.box(e.id)).filter(Boolean); const x = Math.max(...bs.map(b => b.x + b.w)) + 60; const y = Math.min(...bs.map(b => b.y)); return { x: Math.round(x), y: Math.round(y), w, h }; };
+  /** Ask the AI (js/notes/docs-ai.js DocsAI.ask) or toast why not: AI not set up, or the error. @returns {Promise<string|null>} */
   async function askOrNull(prompt) { if (!aiOk()) { toast(LX("dx.ai.off", "AI is not set up. Settings → AI.")); return null; } try { return await DocsAI.ask(prompt); } catch (e) { toast(IT("aiFail", "Couldn't get an AI answer: {msg}", { msg: e.message || e })); return null; } }
   ACT["edg-ai-sum"] = async () => {
     R.closeMenus(); const text = sel().map(textOf).filter(Boolean).join("\n\n").slice(0, 6000); if (!text) return;

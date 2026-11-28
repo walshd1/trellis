@@ -16,6 +16,7 @@
   const LP_KEY = "w9p-lp-v1", LP_TTL = 7 * 864e5;
   const lpMem = new Map(); const lpPending = new Map();
   const lpCache = () => lsGet(LP_KEY, {}) || {};
+  /** Cache a link preview for a URL (the newest 150 kept, per device). */
   function lpStore(url, v) {
     const c = lpCache(); c[url] = { v, at: Date.now() };
     const keys = Object.keys(c).sort((a, b) => c[b].at - c[a].at); keys.slice(150).forEach(k => delete c[k]); lsSet(LP_KEY, c);
@@ -38,6 +39,7 @@
   W.preview = preview;
   W.previewOn = () => !!known();
   W.cardNote = () => (known() ? IT("cardNote", "The card shows the page's title, description and picture, fetched by your Trellis Sync server.") : null);
+  /** Fill a link card with a fetched preview: title, description, site name and its picture (lazy, no referrer, dropped if it fails to load). */
   function fillCard(a, v) {
     if (!v || !a.isConnected) return;
     const tx = a.querySelector(".afe-card-tx"); if (!tx) return;
@@ -47,6 +49,7 @@
     if (v.image && !a.querySelector(".w9p-lp-img")) { const im = document.createElement("img"); im.className = "w9p-lp-img"; im.alt = ""; im.loading = "lazy"; im.referrerPolicy = "no-referrer"; im.src = v.image; im.onerror = () => im.remove(); a.appendChild(im); }
     a.classList.add("w9p-lp");
   }
+  /** Fetch previews for the link cards under root while Look up link titles is on (else wait for the user to turn it on). @returns {number} cards asked for */
   function enhanceCards(root) {
     if (!known()) return 0; let n = 0;
     if (lpGet("lookupTitles", null) !== true) { if (document.querySelector(".afe-card-a")) W13C.whenLook(() => enhanceCards(), "w9p-cards"); return 0; }

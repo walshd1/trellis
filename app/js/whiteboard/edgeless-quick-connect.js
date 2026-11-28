@@ -11,7 +11,9 @@
   /* ---------- quick connect ---------- */
   const QC_TYPES = new Set(["shape", "sticky", "note", "text"]);
   const DIRS = { r: [1, 0, [1, 0.5], [0, 0.5]], b: [0, 1, [0.5, 1], [0.5, 0]], l: [-1, 0, [0, 0.5], [1, 0.5]], t: [0, -1, [0.5, 0], [0.5, 1]] };
+  /** The element the quick-connect arrows belong to: the one selected shape, sticky, note or text, unlocked, while nothing is being edited or dragged; else null. */
   function qcTarget() { const s = st(); if (!s || R.ro() || s.sel.size !== 1 || s.edit || s.drag) return null; const e = sel()[0]; return e && QC_TYPES.has(e.type) && !e.locked ? e : null; }
+  /** Show the four quick-connect arrows around the target element (created once per board), or hide them. */
   function placeQc() {
     const s = st(); if (!s) return; let box = s.host.querySelector(":scope > .edg-qc"); const e = qcTarget(); const g = e && R.box(e.id);
     if (!e || !g) { if (box) box.hidden = true; return; }
@@ -25,6 +27,7 @@
     box.querySelectorAll(".edg-qcb").forEach(btn => { const [x, y] = pos[btn.dataset.qc]; btn.style.left = Math.round(ox + x - 11) + "px"; btn.style.top = Math.round(oy + y - 11) + "px"; });
   }
   R.hooks.afterDraw.push(placeQc); R.hooks.select.push(placeQc);
+  /** Add a copy of element e on side d (80 units away) joined to it by a connector, and select it. @param {object} e @param {string} d "t" | "r" | "b" | "l" */
   function quickAdd(e, d) {
     const s = st(); const [dx, dy, aFrom, aTo] = DIRS[d]; const g = R.box(e.id) || e; const gap = 80;
     const c = R.clone(e); c.id = R.newId(); c.x = Math.round(e.x + dx * (g.w + gap)); c.y = Math.round(e.y + dy * (g.h + gap)); c.z = R.nextZ(); delete c.group; if (c.type === "note") { delete c.doc; c.md = ""; delete c.po; } if ("text" in c && c.type !== "note") c.text = "";
@@ -32,6 +35,7 @@
     R.add([c, conn], { label: "quick connect" }); s.sel = new Set([c.id]); R.onSelect(); R.draw(); return c;
   }
   R.quickAdd = quickAdd;
+  /** Pointer down on an arrow: a click adds a connected copy (quickAdd); a drag draws a connector to the drop point, attached to the element there if any (mouse and pen only; touch pans as usual). */
   function qcDown(ev) {
     if (ev.pointerType === "touch") return; // fingers pan and pinch the board as usual (the arrows are for mouse and pen)
     const b = ev.target.closest(".edg-qcb"); const e = qcTarget(); if (!b || !e) return; ev.preventDefault(); ev.stopPropagation(); // the board's own pointerdown (on the host) never sees it

@@ -37,6 +37,7 @@
     if (dirty) menSave(st);
     if (fresh.length) { menNotify(fresh); sideRefresh(); }
   }
+  /** A toast for mentions that just arrived (one: who and in which task, several: how many), and a system notification while the tab is hidden. */
   function menNotify(fresh) {
     const m = fresh[0];
     const msg = fresh.length === 1 ? IT("menNew", "New mention: @{person} in “{title}”", { person: m.person, title: m.task.title.slice(0, 80) }) : IT("menNewN", "{count, plural, one {# new mention} other {# new mentions}}", { count: fresh.length });
@@ -44,10 +45,12 @@
     if (typeof toast === "function") toast(msg, null);
     if (typeof sysNotify === "function" && document.hidden) try { sysNotify(IT("menTitle", "Mentions"), msg, m.task.id); } catch (e) {}
   }
+  /** The keys of the mentions shown before but not read or archived on this device. */
   const unreadKeys = () => { const st = menState(); if (!st) return new Set(); const ar = st.arch || {}; return new Set(mentionsNow().map(mKey).filter(k => st.seen[k] && !st.read[k] && !ar[k])); };
   /* Archive (AppFlowy notificationHub.archive*, wave 12): archived mentions leave the inbox for the Archived tab
      (and count as read); unarchive brings one back. Per device, like read state; entries go when the mention goes. */
   const archKeys = () => { const st = menState(); return new Set(Object.keys((st && st.arch) || {})); };
+  /** Archive (also marking read) or unarchive mentions on this device, and refresh the sidebar count. @param {string[]} keys @param {boolean} on */
   const setArch = (keys, on) => { const st = menState() || { v: 1, seen: {}, read: {} }; st.arch = Object.assign({}, st.arch || {}); keys.forEach(k => { if (on) { st.arch[k] = 1; st.read[k] = 1; st.seen[k] = 1; } else delete st.arch[k]; }); menSave(st); sideRefresh(); };
   const sideRefresh = () => { try { if (typeof renderSide === "function") renderSide(); } catch (e) {} };
   const markRead = keys => { const st = menState(); if (!st) return; keys.forEach(k => { st.read[k] = 1; st.seen[k] = 1; }); menSave(st); sideRefresh(); };

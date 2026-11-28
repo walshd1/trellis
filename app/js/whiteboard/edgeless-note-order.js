@@ -36,6 +36,7 @@
   /** Notes in page order: numbered first (po), then the rest top to bottom. */
   const ordered = () => { const s = st(); const ns = s ? [...s.els.values()].filter(e => e.type === "note") : []; return ns.sort((a, b) => (a.po || 1e5) - (b.po || 1e5) || (a.y - b.y) || (a.x - b.x)); };
   function renumber(list) { list.forEach((n, i) => { n.po = i + 1; }); }
+  /** Move the selected note d places in the page order and save. @param {number} d -1 or 1 */
   function moveOrder(d) { R.closeMenus(); const e = sel()[0]; if (!e) return; const list = ordered(); const i = list.indexOf(e), j = i + d; if (i < 0 || j < 0 || j >= list.length) return; list.splice(i, 1); list.splice(j, 0, e); renumber(list); R.commit("page order"); R.draw(); }
   ACT["edg-po-up"] = () => moveOrder(-1); ACT["edg-po-down"] = () => moveOrder(1);
   R.showOrder = () => R.lsGet("edg-po-show", false) === true;

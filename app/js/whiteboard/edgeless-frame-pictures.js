@@ -11,7 +11,9 @@
   /* ---------- frame pictures in pages ---------- */
   const FRAME_RE = /^\s*\[\[frame:([A-Za-z0-9_-]{1,80})~([A-Za-z0-9_-]{1,40})\]\]\s*$/;
   AFE.registerBlock({ id: "edg-frame", line: FRAME_RE, render: (md, mode, m) => { m = m || FRAME_RE.exec(md) || []; return `<figure class="edg-fref" data-pid="${E(m[1] || "")}" data-fid="${E(m[2] || "")}"></figure>`; } });
+  /** The page and frame a frame picture points at, or null when either is gone or trashed. */
   function frameOf(pid, fid) { const p = AFP.get(pid); const f = p && Array.isArray(p.edgeless) ? p.edgeless.find(e => e && e.id === fid && e.type === "frame") : null; return p && !p.deletedAt && f ? { p, f } : null; }
+  /** Draw every frame picture block under root as an SVG picture of its frame (redrawn only when the board changed; a gone frame says so). */
   function fillFrames(root) {
     (root || document).querySelectorAll(".edg-fref").forEach(el => {
       const x = frameOf(el.dataset.pid, el.dataset.fid); const ver = x ? String(x.p.updatedAt || 0) + ":" + (x.p.edgeless || []).length : "gone";

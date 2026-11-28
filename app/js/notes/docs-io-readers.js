@@ -16,6 +16,7 @@
   const attr = (el, name) => (el ? el.getAttributeNS(NS_W, name) || el.getAttribute("w:" + name) || "" : "");
   const first = (el, local) => (el ? [...el.getElementsByTagNameNS("*", local)][0] || null : null);
   const mdEsc = s => String(s); // the editor shows the text as typed; no Markdown escapes needed for plain Word text
+  /** A .docx file as Markdown: paragraphs, headings by style, lists from numbering, bold / italic / links, tables and embedded images (as data URLs). @param {Uint8Array} bytes @returns {Promise<{title: string, md: string}>} */
   async function docxToMd(bytes) {
     const ents = await Zip.read(bytes); const get = n => ents.find(e => e.name === n);
     const docE = get("word/document.xml"); if (!docE) throw new Error(IT("io.notDocx", "This file is not a Word document."));
@@ -69,6 +70,7 @@
     }
     return { title: title.replace(/\\(.)/g, "$1"), md: lines.join("\n").replace(/\n{3,}/g, "\n\n").trim() };
   }
+  /** Import a .docx file as a new page under parentId. @param {File} f @param {string|null} [parentId] @returns {Promise<object>} the page */
   async function importDocx(f, parentId) {
     const r = await docxToMd(new Uint8Array(await f.arrayBuffer()));
     return AFP.create({ title: r.title || f.name.replace(/\.docx$/i, ""), body: r.md, parentId: parentId || null });

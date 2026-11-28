@@ -10,6 +10,7 @@
 
   /* ---------- code blocks: line numbers and wrap ---------- */
   const codeOpt = (k, def) => { const u = (S.ui.dxrCode = S.ui.dxrCode || {}); return u[k] != null ? u[k] : def; };
+  /** Apply line numbers and wrapping (per block, else the Settings default) to every code block on the open page. */
   function decorateCode() {
     const ln = codeOpt("ln", S.settings.codeLn === true), wrap = codeOpt("wrap", S.settings.codeWrap === true);
     $all("#viewBody .afp-seg .afe-code, #viewBody .md-notes .afe-code").forEach(box => {

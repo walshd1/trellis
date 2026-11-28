@@ -28,6 +28,7 @@
     });
   }
   const toBlob = (cv, type, q) => new Promise(res => cv.toBlob(res, type, q));
+  /** Export the board, the selected frame or the selection as SVG, PNG (2×) or PDF (one page per frame) and save it; toasts when the board is empty. @param {"svg"|"png"|"pdf"} fmt @param {"board"|"frame"|"sel"} which */
   async function exportAs(fmt, which) {
     const s = st(); if (!s || !s.els.size) { toast(IT("nothingExport", "The board is empty.")); return; }
     R.endEdit(true); const sc = scope(which); const name = fileBase() + (sc.frame ? " - " + String(sc.frame.title || "frame").slice(0, 40).replace(/[\\/:*?"<>|]+/g, " ") : "");

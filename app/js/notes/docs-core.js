@@ -20,12 +20,14 @@ const DocsCore = (() => {
   const pageIdNow = () => { const m = /^page-(.+)$/.exec(String(S.route || "")); return m ? m[1] : null; };
   const pageNow = () => page(pageIdNow());
   const titleOf = p => (AFPx() && AFPx().titleOf ? AFPx().titleOf(p) : (p && p.title) || IT("untitled", "Untitled"));
+  /** This device's id and name (device meta; the default device name when none is set). @returns {{id: string, name: string}} */
   function device() {
     let id = "browser", name = "";
     try { id = TrellisStorage.deviceId(); name = TrellisStorage.meta.get("deviceName", "") || ""; } catch (e) { /* no storage */ }
     if (!name) { try { name = defaultDeviceName(); } catch (e) { name = ""; } }
     return { id: String(id || "browser"), name: String(name || IT("thisDevice", "This device")) };
   }
+  /** The sync server the docs features talk to ({url, token}), or null in the sandbox or with none set up (asked of js/platform W10D only once one is configured). @returns {Promise<object|null>} */
   async function server() {
     if (window.W5B_SANDBOX) return null;
     /* nothing set up: answer without asking W10D, whose 5-second cache would otherwise hold "no server" for a server the user
@@ -40,17 +42,20 @@ const DocsCore = (() => {
     if (D.test.noDownload) return;
     saveDownload(filename, data, type).then(ok => toast(ok ? IT("saved", "Saved {name}", { name: filename }) : IT("notSaved", "The file wasn't saved.")));
   }
+  /** Copy text to the clipboard (the async API, else a hidden text area) and toast msg; D.copied keeps it for the tests. */
   function copy(text, msg) {
     D.copied = String(text);
     const done = () => { if (msg) toast(msg); };
     try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(D.copied).then(done, () => { fallbackCopy(D.copied); done(); }); return; } } catch (e) { /* fall back */ }
     fallbackCopy(D.copied); done();
   }
+  /** Copy text with a hidden text area and execCommand, then give the focus back. */
   function fallbackCopy(t) { const back = document.activeElement; try { const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); } catch (e) { /* nothing */ } try { if (back && back.focus) back.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
   const dl = lsGetJSON; // core.js
   const sl = lsSetJSON; // core.js (null removes the key)
   const emit = (name, detail) => { try { document.dispatchEvent(new CustomEvent("trellis:" + name, { detail })); } catch (e) { /* old browser */ } };
   const safeName = s => String(s || "Untitled").replace(/[\\/:*?"<>|#]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
+  /** A timestamp as a short local date and time ("Nov 28, 09:15"). */
   const fmtWhenTs = ts => { try { return new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); } catch (e) { return String(ts); } };
   const ago = ts => { try { return fmtAgo(ts); } catch (e) { return fmtWhenTs(ts); } };
   /** Base64 of bytes (chunked), and a data URL of a Blob. */

@@ -2,6 +2,7 @@
 "use strict";
 const W11NCore = (() => {
   const pad = (n, w = 2) => String(n).padStart(w, "0");
+  /** The ISO 8601 week number of a date (weeks start on Monday; week 1 holds the first Thursday). */
   const isoWeek = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 864e5 + 1) / 7); };
   const name = (d, lang, o) => { try { return d.toLocaleDateString(lang || "en", o); } catch (e) { return d.toLocaleDateString("en", o); } };
   /** Moment-style date format: YYYY YY MMMM MMM MM M DD D dddd ddd HH H hh h mm ss A a ww; [text] is literal. */
@@ -39,6 +40,7 @@ const W11NCore = (() => {
     return { text: marked.replace(CUR, ""), marked, cursor: marked.indexOf(CUR) };
   }
   const FOLD = new Map(); // fold() runs for every title on every key of the [[ picker: memoised (w12n)
+  /** Text lower-cased without accents, for matching (cached, the cache cleared past 50,000 entries). */
   const fold = s => { s = String(s || ""); let v = FOLD.get(s); if (v === undefined) { v = s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); if (FOLD.size > 50000) FOLD.clear(); FOLD.set(s, v); } return v; };
   /** Fuzzy score of query q against s (higher is better; -1 = no match): prefix > word start > substring > subsequence. */
   function fuzzy(q, s) {
@@ -61,6 +63,7 @@ const W11NCore = (() => {
     const block = /^\^([A-Za-z0-9-]+)$/.test(frag) ? frag.slice(1) : ""; const heading = block ? "" : frag.split("#").pop().trim();
     return { base, heading, block, alias, frag };
   }
+  /** Inline Markdown as plain text: comments, block ids and marks removed, links reduced to their labels. */
   const inlinePlain = s => String(s || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\s\^[a-z0-9]{4,12}\s*$/, "").replace(/\[\[(?:page:[^|\]]*\|)?([^\]|]*)(?:\|([^\]]*))?\]\]/g, (m, a, b) => b || a).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~=]|<\/?[a-z][^>]*>/gi, "").replace(/‏|‎/g, "").trim();
   /** Comparable form of a heading (case, spacing, marks, block id and alignment comment ignored). */
   const normH = s => fold(inlinePlain(s)).replace(/\s+/g, " ").trim();

@@ -13,6 +13,7 @@
   const R = Edgeless._, M = R.M, IT = R.IT;
   const st = () => R.st;
   const E = s => esc(s);
+  /** Sanitise a note's rendered HTML (AFE.renderHTML) with DOMPurify when it is there: no styles, forms, frames, inputs or buttons. */
   const purify = h => (window.DOMPurify && DOMPurify.sanitize ? DOMPurify.sanitize(h, { FORBID_TAGS: ["style", "form", "iframe", "object", "embed", "input", "button"], FORBID_ATTR: ["style", "srcset"] }) : h);
   const mdHTML = md => { try { return purify(AFE.renderHTML(String(md || ""))); } catch (e) { return `<p>${E(md)}</p>`; } };
   const plain = md => String(md || "").replace(/\[\[(?:page|edgeless):[^|\]]+\|?([^\]]*)\]\]/g, "$1").replace(/[#>*_`~=[\]()!|-]+/g, " ").replace(/\s+/g, " ").trim();

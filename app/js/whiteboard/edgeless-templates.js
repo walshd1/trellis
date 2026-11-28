@@ -10,9 +10,12 @@
   const st = () => R.st;
   ICONS.edgTpl = '<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/>';
   const MAX_TPL = 30, MAX_TPL_ELS = 300;
+  /** The built-in templates as [id, label, description] (lib/edgeless-model.js TEMPLATES: kanban, flowchart, mind map, retrospective). */
   const BUILT = () => [["kanban", IT("tpl.kanbanL", "Kanban board"), IT("tpl.kanbanD", "Three columns of cards")], ["flowchart", IT("tpl.flowL", "Flowchart"), IT("tpl.flowD", "Start, steps, a decision and connectors")], ["mindmap", IT("tpl.mindL", "Mind map"), IT("tpl.mindD", "A topic with four ideas")], ["retro", IT("tpl.retroL", "Retrospective"), IT("tpl.retroD", "Went well, to improve, actions")]];
+  /** The user's own templates (settings.edgTemplates), only well-formed ones, at most MAX_TPL. */
   const userTpls = () => (Array.isArray(S.settings.edgTemplates) ? S.settings.edgTemplates : []).filter(t => t && typeof t.id === "string" && typeof t.name === "string" && Array.isArray(t.els)).slice(0, MAX_TPL);
   const tt = (k, fb) => IT(k, fb);
+  /** The Templates dialog of the open board: built-in and own templates (own ones can be deleted); a pick is inserted at the centre of the view. */
   function openTemplates() {
     if (!st() || R.ro()) return;
     const mine = userTpls();
