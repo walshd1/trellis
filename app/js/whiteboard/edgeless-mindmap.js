@@ -36,6 +36,7 @@
   });
   const infoOf = e => maps.get(e.type === "mindmap" ? e.id : e.map);
   const branchColour = e => { const m = infoOf(e); const i = m && m.branch.has(e.id) ? m.branch.get(e.id) : 0; return BRANCH[i % BRANCH.length]; };
+  /** The SVG of a mind-map node or root: its shape and colour by the map's style (ms) and branch, its text, the branch line to its parent and the collapse toggle. */
   function nodeSvg(e, g, c) {
     const m = infoOf(e); const root = st().els.get(e.type === "mindmap" ? e.id : e.map); const ms = (root && root.ms) || 0; const isRoot = e.type === "mindmap";
     const bc = branchColour(e); const col = (v, role) => R.colour(v, role, c.resolved);
@@ -63,6 +64,7 @@
     if (!isRoot && kids.length && !c.resolved) { const t = toggleAt(e, g); h += `<circle cx="${f2(t.x)}" cy="${f2(t.y)}" r="8" fill="${col("white", "fill")}" stroke="${col(bc, "stroke")}" stroke-width="1.5"/><text x="${f2(t.x)}" y="${f2(t.y + 4)}" font-size="11" text-anchor="middle" fill="${col(bc, "stroke")}" font-family="${esc(R.FONTS.sans)}">${e.collapsed ? kids.length : "−"}</text>`; }
     return h;
   }
+  /** Where a node's collapse toggle sits: beside the node on the side its branch grows. */
   function toggleAt(e, g) { const m = infoOf(e); const L = m && m.lay.get(e.id); const side = L ? L.side || 1 : 1; return { x: side > 0 ? g.x + g.w + 12 : g.x - 12, y: g.y + g.h / 2 }; }
   const common = {
     render: nodeSvg, noRotate: true, noHandles: true, edit: { field: "text", multi: false, align: "center", after: (e, how) => { if (how === "tab") addChild(e); } }, editFs: fsOf,
@@ -87,6 +89,7 @@
       if (t.collapsed) delete t.collapsed; R.commit("re-parent"); R.announce(IT("reparented", "Moved under {t}", { t: t.text || "" }));
     },
   };
+  /** The node a dragged node would be moved under at point p (never one of its own descendants), or null. */
   function dropTarget(node, p) {
     const m = infoOf(node); if (!m) return null; const bad = new Set(M.subtree(m.kids, node.id));
     const id = R.pick(p.x, p.y, { skip: bad }); const e = id && st().els.get(id);
@@ -107,15 +110,18 @@
     const root = st().els.get(map);
     return { id: R.newId(), type: "mmnode", map, parent, ord: M.keyBetween(lo, hi), text: text || "", z: root ? root.z : R.nextZ() };
   }
+  /** Add an empty child node under e (opening it if collapsed), select it and start editing it. */
   function addChild(e) {
     if (R.ro()) return; const map = e.type === "mindmap" ? e.id : e.map; if (e.collapsed) delete e.collapsed;
     const n = node(map, e.id, ""); st().els.set(n.id, n); st().sel = new Set([n.id]); R.draw(); R.startEdit(n.id);
   }
+  /** Add an empty sibling after node e (a child for the root), select it and start editing it. */
   function addSibling(e) {
     if (R.ro()) return; if (e.type === "mindmap") { addChild(e); return; }
     const m = infoOf(e); const L = m && m.lay.get(e.id); const parent = L ? L.parent : e.parent;
     const n = node(e.map, parent, "", e.id); st().els.set(n.id, n); st().sel = new Set([n.id]); R.draw(); R.startEdit(n.id);
   }
+  /** Collapse or expand node e's branch (the hidden nodes leave the selection). */
   function toggle(e) { if (R.ro()) return; if (e.collapsed) delete e.collapsed; else { e.collapsed = true; const m = infoOf(e); const hidden = new Set(M.subtree(m.kids, e.id).slice(1)); [...st().sel].forEach(id => { if (hidden.has(id)) st().sel.delete(id); }); } R.commit(e.collapsed ? "collapse" : "expand"); R.announce(e.collapsed ? IT("collapsed", "Collapsed") : IT("expanded", "Expanded")); }
   /** A new mind map at p: a root and n children (from an outline tree when given). */
   function create(p, tree) {
@@ -188,6 +194,7 @@
     openModal(`<h2>${esc(IT("fromOutline", "Mind map from an outline"))}</h2><p class="sub">${esc(IT("fromOutlineSub", "One item per line; indent to nest. The first line is the centre."))}</p><textarea class="ctl" id="edg-outline" rows="10" aria-label="${esc(IT("outline", "Outline"))}">- ${esc(IT("central", "Central topic"))}\n  - </textarea><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button><button class="btn primary" data-act="edg-mm-from-do">${esc(IT("create", "Create"))}</button></div>`);
     setTimeout(() => { const t = document.getElementById("edg-outline"); if (t) t.focus(); }, 30);
   };
+  /** A mind map from outline text at point p (one top item is the root, else a "Central topic" holds them). @returns {object|null} the root */
   function fromText(txt, p) { const t = M.fromOutline(txt); if (!t.length) return null; const tree = t.length === 1 ? t[0] : { text: IT("central", "Central topic"), children: t }; return create(p, tree); }
   ACT["edg-mm-from-do"] = () => { const v = (document.getElementById("edg-outline") || {}).value || ""; closeModal(); if (st()) { fromText(v, R.viewCentre()); st().host.focus({ preventScroll: true }); } };
   // pasting a bulleted list onto the board builds a mind map

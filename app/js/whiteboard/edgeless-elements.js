@@ -78,7 +78,9 @@
   }
   function routeOf(e) { const { A, B } = ends(e); const mode = e.mode || "elbow"; return { mode, pts: G.route(mode, A, B), A, B }; }
   R.connRoute = routeOf;
+  /** The bounding box of a connector's routed line (straight, elbow or curve). */
   const connBox = e => { const r = routeOf(e); const pl = G.routePolyline(r.mode, r.pts); const xs = [], ys = []; for (let i = 0; i < pl.length; i += 2) { xs.push(pl[i]); ys.push(pl[i + 1]); } const x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }; };
+  /** The box of a connector's label at its position along the line (lp, 0..1), wrapped to at most 320 units wide. */
   function labelBox(e, r) { const s = sty(e); const m = G.routeMid(r.mode, r.pts, e.lp == null ? 0.5 : e.lp); const w = Math.min(320, R.textWidth(e.text || "", s.fs, s.font) + 16); const lines = R.wrap(e.text || "", s.fs, s.font, w - 12).length; const h = lines * s.fs * 1.3 + 8; return { x: m.x - w / 2, y: m.y - h / 2, w, h }; }
   R.types.connector = {
     label: () => IT("t.connector", "Connector"), edit: { field: "text", multi: false, align: "center" }, noHandles: true, noRotate: true, noSnap: true,
@@ -173,6 +175,7 @@
       e.x = nb.x; e.y = nb.y; e.w = Math.max(1, nb.w); e.h = Math.max(1, nb.h);
     },
   };
+  /** The pen (or, with hl, the highlighter) tool: colour and width sub-toolbar, one stroke element per drag, its points kept relative to the stroke's origin. @param {boolean} hl */
   const penTool = hl => ({
     key: hl ? "P" : "P", shift: hl, icon: hl ? "edgHl" : "edgPen", label: () => (hl ? IT("tHl", "Highlighter") : IT("tPen", "Pen")), cursor: "crosshair",
     sub: () => (hl ? ["yellow", "green", "blue", "pink", "orange"] : ["black", "red", "orange", "green", "blue", "purple"]).map(c => { const cur = (st().sub[hl ? "hl" : "pen"]) || (hl ? "yellow" : "black"); return `<button type="button" class="edg-swatch${cur === c ? " on" : ""}" data-act="edg-sub" data-v="${hl ? "hl" : "pen"}:${c}" aria-label="${IT("c." + c, c)}" aria-pressed="${cur === c}" style="background:${R.colour(c, "stroke")}"></button>`; }).join("")

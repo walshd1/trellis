@@ -17,6 +17,7 @@
   const FRAME_FS = 15;
   const titleOf = (e, i) => (e.title && String(e.title).trim()) || IT("frameN", "Frame {n}", { n: i == null ? 1 : i + 1 });
   const frameIndex = e => M.frames([...st().els.values()]).findIndex(f => f.id === e.id);
+  /** The box of a frame's title above its top-left corner (for drawing and hit-testing). */
   function titleBox(e, g) { const t = titleOf(e, frameIndex(e)); const w = Math.min(g.w, R.textWidth(t, FRAME_FS, "sans") + 16); return { x: g.x, y: g.y - FRAME_FS * 1.8, w: Math.max(40, w), h: FRAME_FS * 1.7 }; }
   R.types.frame = {
     label: () => IT("t.frame", "Frame"), edit: { field: "title", multi: false, align: "left" }, noRotate: true,
@@ -59,6 +60,7 @@
       + (fs.length ? `<ol class="edg-fl">${fs.map((f, i) => `<li><button type="button" class="edg-fgo" data-act="edg-frame-go" data-v="${R.esc(f.id)}">${i + 1}. ${R.esc(titleOf(f, i))}</button>${R.ro() ? "" : R.btn("edg-frame-mv", "edgUp", IT("moveUp", "Move up"), { v: f.id + ":-1", disabled: i === 0 }) + R.btn("edg-frame-mv", "edgDown", IT("moveDown", "Move down"), { v: f.id + ":1", disabled: i === fs.length - 1 })}${R.present ? R.btn("edg-present", "edgPresent", IT("presentFrom", "Present from here"), { v: f.id }) : ""}</li>`).join("")}</ol>` : `<p class="edg-empty">${R.esc(IT("noFrames", "No frames yet. Press F and drag to add one."))}</p>`)
       + `</div>`;
   }
+  /** Draw, replace or remove the frames navigator panel of the open board. */
   function renderNav() { const s = st(); if (!s) return; let el = s.host.querySelector(".edg-panel"); if (!s.nav) { if (el) el.remove(); return; } const html = navHTML(); if (el) el.outerHTML = html; else s.host.insertAdjacentHTML("beforeend", html); }
   R.renderNav = renderNav;
   R.hooks.commit.push(() => { if (st().nav) renderNav(); });
@@ -96,6 +98,7 @@
     s.sel.forEach(id => { const e = s.els.get(id); if (!e || !e.group || done.has(e.group) || s.enteredGroup) return; done.add(e.group); const g = s.geo.get(e.group); if (!g) return; const a = R.toScreen(g.x, g.y), b = R.toScreen(g.x + g.w, g.y + g.h); h += `<rect class="edg-grp" x="${f2(a.x - 4)}" y="${f2(a.y - 4)}" width="${f2(b.x - a.x + 8)}" height="${f2(b.y - a.y + 8)}" rx="4"/>`; const gr = s.els.get(e.group); if (gr && gr.title) h += `<text class="edg-grpt" x="${f2(a.x - 4)}" y="${f2(a.y - 9)}">${R.esc(gr.title)}</text>`; });
     return h;
   });
+  /** Group the selected elements (at least two, not mind-map nodes or groups) under a new group element, and select it. */
   function group() {
     const ids = [...st().sel].filter(id => { const e = st().els.get(id); return e && e.type !== "mmnode" && e.type !== "group"; }); if (ids.length < 2) return;
     const gid = R.newId(); const b = R.contentBox(ids);
@@ -103,6 +106,7 @@
     ids.forEach(id => { st().els.get(id).group = gid; }); st().enteredGroup = false;
     R.commit("group"); R.announce(IT("grouped", "{n, plural, one {Grouped # element} other {Grouped # elements}}", { n: ids.length })); R.onSelect();
   }
+  /** Dissolve the groups of the selected elements (the elements stay, the group elements go). */
   function ungroup() {
     const gs = new Set(); st().sel.forEach(id => { const e = st().els.get(id); if (e && e.group) { gs.add(e.group); } });
     if (!gs.size) return; st().els.forEach(e => { if (e.group && gs.has(e.group)) delete e.group; }); gs.forEach(g => st().els.delete(g));
@@ -111,6 +115,7 @@
 
   /* ---------- align, distribute, snapping, grid ---------- */
   const alignable = () => [...st().sel].map(id => st().els.get(id)).filter(e => e && !e.locked && e.type !== "mmnode" && e.type !== "connector" && e.type !== "group");
+  /** Align the selected elements (left, centre, right, top, middle, bottom) or distribute them evenly (dist-h / dist-v, at least three). @param {string} how */
   function align(how) {
     const els = alignable(); if (els.length < (how.startsWith("dist") ? 3 : 2)) return;
     const bs = els.map(e => R.box(e.id)); const ds = how === "dist-h" ? G.distribute(bs, "h") : how === "dist-v" ? G.distribute(bs, "v") : G.align(bs, how);
@@ -160,7 +165,9 @@
     if (els.length === 1 && els[0].type === "frame") h += R.btn("edg-nav", "edgFrames", IT("frames", "Frames"), {});
     return h;
   });
+  /** The Align menu: the six alignments and the two distributions, as menu items. */
   const alignItems = () => [[IT("al.left", "Align left"), "edg-align", "left"], [IT("al.center", "Align centre"), "edg-align", "center"], [IT("al.right", "Align right"), "edg-align", "right"], [IT("al.top", "Align top"), "edg-align", "top"], [IT("al.middle", "Align middle"), "edg-align", "middle"], [IT("al.bottom", "Align bottom"), "edg-align", "bottom"], "-", [IT("al.distH", "Distribute horizontally"), "edg-align", "dist-h", alignable().length < 3], [IT("al.distV", "Distribute vertically"), "edg-align", "dist-v", alignable().length < 3]];
+  /** The Arrange menu: bring to front / forward, send backward / to back, with their keys. */
   const layerItems = () => [[IT("ly.front", "Bring to front") + " (Ctrl+])", "edg-layer", "front"], [IT("ly.forward", "Bring forward") + " (])", "edg-layer", "forward"], [IT("ly.backward", "Send backward") + " ([)", "edg-layer", "backward"], [IT("ly.back", "Send to back") + " (Ctrl+[)", "edg-layer", "back"]];
   ACT["edg-align-m"] = el => { const r = el.getBoundingClientRect(); R.menuAt(r.left, r.bottom + 4, alignItems(), IT("alignM", "Align and distribute")); };
   ACT["edg-layer-m"] = el => { const r = el.getBoundingClientRect(); R.menuAt(r.left, r.bottom + 4, layerItems(), IT("layerM", "Layer order")); };
