@@ -6,11 +6,8 @@
   const W = window.W5D = { msg: {}, busy: {}, mail: null, calls: [] };
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
-  const META = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.meta ? TrellisStorage.meta : { get: (k, d) => { try { const v = SafeJSON.or(localStorage.getItem("w5d-" + k), null); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("w5d-" + k, JSON.stringify(v)); } catch (e) {} } });
-  const cat = settingsCategory;
-  const refresh = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); else if (typeof renderBody === "function") renderBody(); };
+  const { META, refresh, msgHTML, cat } = settingsKit(W, "w5d");
   const sw = (act, on, label, sub, extra = "") => `<label class="switch"><input type="checkbox" data-act-change="${act}" ${on ? "checked" : ""} ${extra}><span>${esc(label)}${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span></label>`;
-  const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} w5d-msg" role="status" data-w5d-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };
   const say = (k, msg, kind = "") => { W.msg[k] = { msg, kind }; refresh(); };
 
   /* ======================================================================

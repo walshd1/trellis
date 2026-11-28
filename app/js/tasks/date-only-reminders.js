@@ -5,7 +5,7 @@
   const IT = LXP("w10d.");
   const W = window.W10D = { msg: {}, blob: { up: 0, down: 0, err: {}, busy: {} }, push: { state: "off", nudges: 0, syncs: 0, presence: {} } };
   const META = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.meta ? TrellisStorage.meta : { get: (k, d) => d, set: () => {}, patch: () => {} });
-  const deviceId = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.deviceId ? TrellisStorage.deviceId() : "browser");
+  const { deviceId } = settingsKit(W, "w10d");
   const deviceName = () => META().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : "") || "";
   /* End-to-end encryption on (wave 11, red team CRY-02): the server only sees an opaque device id (derived from the device id
      and the encryption salt) and "tracking yes / no": no task id, start time or device name. The encrypted snapshot carries

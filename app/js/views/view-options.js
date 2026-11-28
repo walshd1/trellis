@@ -5,7 +5,6 @@
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
   const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : (many || one + "s")}`);
   const MGX = LXP("mg.");
-  const refreshSettingsPage = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
   const curProject = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m ? S.projects[m[1]] : null; };
   const MG = { evs: [] };
   const dlog = window.recoverySnapshots.log; // js/io/recovery-snapshots.js (redacted, as every debug-log entry)
@@ -415,7 +414,7 @@
   function applyPalette(v = lpGet("palette", "")) { const r = document.documentElement; if (v) r.dataset.palette = v; else delete r.dataset.palette; }
   applyPalette();
   window.paletteHTML = () => { const cur = lpGet("palette", ""); return `<div class="fl-field">${esc(MGX("palette", "Palette"))}<span class="seg palette-seg" role="radiogroup" aria-label="${esc(MGX("palette", "Palette"))}">${PALETTES.map(([v, l]) => `<button type="button" role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" data-act="set-palette" data-v="${v}">${esc(l)}</button>`).join("")}</span><div class="sub" style="margin-top:4px">${esc(MGX("paletteSub", "Colours for this device. Nord, Dracula, Gruvbox and OLED are dark; E-Ink and Sepia are light."))}</div></div>`; };
-  ACT["set-palette"] = el => { const v = el.dataset.v || ""; lpSet("palette", v || null); applyPalette(v); refreshSettingsPage(); };
+  ACT["set-palette"] = el => { const v = el.dataset.v || ""; lpSet("palette", v || null); applyPalette(v); refreshSettings(); };
   /* Date format (Settings → General). */
   const DATE_FMTS = [["", "System"], ["iso", "2026-11-19"], ["dmy", "19/11/2026"], ["mdy", "11/19/2026"], ["dmon", "19 Nov 2026"]];
   window.fmtDateCustom = (s, long) => {
@@ -425,7 +424,7 @@
     return long ? d.toLocaleDateString(undefined, { weekday: "short" }) + " " + core : core;
   };
   SETTINGS_SECTIONS.push({ id: "datefmt", title: () => MGX("dateFmtTitle", "Date format"), html: () => `<label class="lbl">${esc(MGX("dateFmt", "Date format"))}<select class="ctl" data-act-change="mg-datefmt">${DATE_FMTS.map(([v, l]) => `<option value="${v}" ${(S.settings.dateFormat || "") === v ? "selected" : ""}>${esc(v ? l : MGX("dateSystem", "System (your browser's format)"))}</option>`).join("")}</select></label><p class="muted" style="margin:0;font-size:12px">${esc(MGX("dateFmtSub", "Used for dates beyond the coming week; Today, Tomorrow and weekday names stay as they are. Hover a relative date to see the exact date."))}</p>` });
-  ACT["mg-datefmt"] = el => { S.settings.dateFormat = el.value || null; saveSettings(); headKey = null; refreshSettingsPage(); };
+  ACT["mg-datefmt"] = el => { S.settings.dateFormat = el.value || null; saveSettings(); headKey = null; refreshSettings(); };
   /* Default schedule time (Settings → Calendar): where Schedule looks for the first free slot on a day. */
   SETTINGS_SECTIONS.push({ id: "schedtime", title: () => MGX("schedTitle", "Scheduling"), html: () => `<label class="lbl">${esc(MGX("schedTime", "Default schedule time"))}<input class="ctl" type="time" value="${esc(S.settings.defaultScheduleTime || "")}" data-act-change="mg-schedtime" style="max-width:160px"></label><p class="muted" style="margin:0;font-size:12px">${esc(MGX("schedSub", "Scheduling a task on a day (Calendar → Plan) starts looking for free time here. Leave it empty for 9:00."))}</p>` });
   ACT["mg-schedtime"] = el => { S.settings.defaultScheduleTime = el.value || null; saveSettings(); };

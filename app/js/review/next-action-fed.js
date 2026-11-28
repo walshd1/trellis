@@ -3,11 +3,7 @@
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
   const W = window.W6D = { msg: {}, busy: {}, icsVia: {}, planner: {}, calls: [] };
-  const META = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.meta ? TrellisStorage.meta : { get: (k, d) => { try { const v = SafeJSON.or(localStorage.getItem("w6d-" + k), null); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("w6d-" + k, JSON.stringify(v)); } catch (e) {} } });
-  const refresh = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); else if (typeof renderBody === "function") renderBody(); };
-  const say = (k, msg, kind = "") => { W.msg[k] = msg ? { msg, kind } : null; refresh(); };
-  const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} w6d-msg" role="status" data-w6d-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };
-  const cat = settingsCategory;
+  const { META, refresh, say, msgHTML, cat } = settingsKit(W, "w6d");
 
   /* ======================================================================
      1. NO NEXT-ACTION PROMPT FOR PROJECTS FED BY AN INTEGRATION

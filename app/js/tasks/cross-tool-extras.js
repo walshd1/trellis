@@ -108,7 +108,7 @@ function emailInHTML() {
     ${e.url ? `<label class="lbl">${esc(BX("emailUrl", "Your capture URL (shown once; creating a new one turns the old one off)"))}<input class="ctl mono ei-url" readonly value="${esc(e.url)}" aria-label="${esc(BX("emailUrlAria", "Capture URL"))}"></label>` : ""}
     ${e.msg ? `<p class="px-msg ${e.kind || ""}" role="status">${esc(e.msg)}</p>` : ""}${how}`;
 }
-const eiRefresh = () => { if (typeof refreshSettings === "function") refreshSettings(); };
+const eiRefresh = () => refreshSettings();
 ACT["ei-create"] = async () => {
   if (EMAILIN.busy) return; EMAILIN.busy = true; EMAILIN.msg = ""; eiRefresh();
   try {
@@ -152,7 +152,7 @@ function accentHTML() {
   return `<div class="fl-field">${esc(BX("accent", "Accent colour"))}<div class="acc-row" role="radiogroup" aria-label="${esc(BX("accent", "Accent colour"))}">${Object.keys(ACCENTS).map(k => `<button type="button" role="radio" aria-checked="${cur === k}" class="acc-sw ${cur === k ? "on" : ""}" data-act="acc-set" data-v="${k}" style="background:${k === "green" ? "#2C6A55" : ACCENTS[k][0]}" title="${esc(k[0].toUpperCase() + k.slice(1))}" aria-label="${esc(k[0].toUpperCase() + k.slice(1))}"></button>`).join("")}</div><div class="sub" style="margin-top:4px">${esc(BX("accentSub", "Saved on this device only."))}</div></div>
     <label class="switch"><input type="checkbox" data-act-change="acc-tint" ${lpGet("listTint", false) ? "checked" : ""}><span>${esc(BX("tint", "Tint the list background"))}<div class="sub">${esc(BX("tintSub", "A light wash of the accent colour behind lists (this device)."))}</div></span></label>`;
 }
-ACT["acc-set"] = (el, e, c) => { lpSet("accent", c.v === "green" ? null : c.v); applyAccent(); if (typeof refreshSettings === "function") refreshSettings(); };
+ACT["acc-set"] = (el, e, c) => { lpSet("accent", c.v === "green" ? null : c.v); applyAccent(); refreshSettings(); };
 ACT["acc-tint"] = el => { lpSet("listTint", el.checked ? true : null); applyAccent(); };
 SETTINGS_SECTIONS.push({ id: "accent", title: () => BX("themeTitle", "Colours"), html: accentHTML });
 

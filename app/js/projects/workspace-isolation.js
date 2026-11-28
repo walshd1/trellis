@@ -16,7 +16,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
   const TS = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage : null);
   const META = () => (TS() ? TS().meta : { get: (k, d) => d, set: () => {}, patch: () => {} });
-  const refresh = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
+  const refresh = () => refreshSettings();
   const route = () => String(S.route || "");
   const apps = () => !!window.TRELLIS_PLATFORM;
   const PF = () => (typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null);
