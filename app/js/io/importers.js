@@ -8,7 +8,8 @@
  *     warnings:[string], counts:{projects,tasks,areas,sections,steps} }
  * `key`s are importer-local; the app maps them to real ids. Checklist step ids
  * are local too (`<taskKey>-c<n>`) and may be replaced by the app.
- */
+ * Loads at start-up (index.html), before i18n.js; Node: required by the unit tests. Tests: test/importers.test.js,
+ * test/io-extra.test.js, test/integrations.test.js, test/plane-import.test.js, test/taskwarrior.test.js. */
 const Importers = (() => {
   "use strict";
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)

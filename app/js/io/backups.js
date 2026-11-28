@@ -1,4 +1,9 @@
-/* Automatic backups in IndexedDB or a folder, rotating (prefix io). */
+/* Automatic backups (prefix io, strings io.*; part of IOXUI): on a schedule (Settings → Data → Automatic backups: on by default,
+ * daily, keep 7) a JSON backup of every workspace goes into IndexedDB ("trellis-autobackup-v1"; memory where it is missing) and, when
+ * a folder is chosen (File System Access API), into that folder too; unchanged data is not backed up twice (IOX.fnv), and old
+ * backups rotate out (IOX.rotate). A backup can be downloaded or restored (Importers.backup). The schedule runs at start-up and on
+ * visibility changes, so this file stays eager. Registers: ACT io-bk-now, -set, -dl, -del, -restore, -folder, -folder-off,
+ * -folder-perm; SETTINGS_SECTIONS. Tests: test/io-extra.smoke.js, test/workspaces-scope.smoke.js, test/io-extra.test.js. */
 "use strict";
 (function () {
   if (!window.IOXUI) return;
@@ -9,6 +14,7 @@
   const bkCfg = () => Object.assign({}, BK_DEF, (lpOk && lpGet("ioBackup", null)) || {});
   const bkSet = patch => { if (lpOk) lpSet("ioBackup", Object.assign(bkCfg(), patch)); };
   let dbP = null, mem = [];
+  /** Open the backups database "trellis-autobackup-v1" once (stores "snaps" and "meta"); resolves null where IndexedDB fails, so backups stay in memory. */
   function db() {
     if (dbP) return dbP;
     dbP = new Promise(res => {
@@ -20,16 +26,22 @@
     });
     return dbP;
   }
+  /** Run fn on store in a transaction of mode. → Promise of the request's result once the transaction completes */
   const tx = (d, store, mode, fn) => new Promise((res, rej) => { const t = d.transaction(store, mode); const st = t.objectStore(store); const r = fn(st); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
+  /** Every stored backup, newest first. */
   async function bkAll() { const d = await db(); if (!d) return mem.slice(); const rows = await tx(d, "snaps", "readonly", s => s.getAll()); return (rows || []).sort((a, b) => b.at - a.at); }
+  /** Store (or replace) a backup row. */
   async function bkPut(r) { const d = await db(); if (!d) { mem = mem.filter(x => x.id !== r.id).concat(r); return; } await tx(d, "snaps", "readwrite", s => s.put(r)); }
+  /** Delete a backup row by id. */
   async function bkDel(id) { const d = await db(); if (!d) { mem = mem.filter(x => x.id !== id); return; } await tx(d, "snaps", "readwrite", s => s.delete(id)); }
   async function metaGet(id) { const d = await db(); if (!d) return null; return tx(d, "meta", "readonly", s => s.get(id)); }
   async function metaPut(v) { const d = await db(); if (d) await tx(d, "meta", "readwrite", s => s.put(v)); }
   async function metaDel(id) { const d = await db(); if (d) await tx(d, "meta", "readwrite", s => s.delete(id)); }
+  /** Refresh W.list (id, time, label, counts and size of each backup) for Settings and tests. → the list */
   async function loadList() { const rows = await bkAll(); W.list = rows.map(r => ({ id: r.id, at: r.at, label: r.label, counts: r.counts, size: r.size })); return W.list; }
   const payload = () => { const d = spx(everyWs()); return JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }); }; // every workspace
   let busy = null;
+  /** Make a backup now unless nothing changed since the last one (one run at a time), rotate old ones out and copy it to the folder. → the row or null */
   async function runBackup(reason) {
     if (busy) return busy;
     busy = (async () => {
@@ -47,6 +59,7 @@
     })();
     try { return await busy; } finally { busy = null; }
   }
+  /** Run a backup when one is due (on, not in the sandbox, the interval passed since the last). → Promise */
   async function checkDue() {
     if (typeof S === "undefined" || !S.ready || window.W5B_SANDBOX) return null; const c = bkCfg(); if (!c.on) return null; // no backups of the sandbox (js/core/sandbox.js)
     const last = (lpOk && lpGet("ioBackupAt", 0)) || 0;
@@ -56,6 +69,7 @@
   W.runBackup = runBackup; W.checkDue = checkDue; W.loadList = loadList;
   /* Folder copies: Chromium browsers and the installed PWA can write into a folder the person picks (File System Access API). */
   const fsOK = () => typeof window.showDirectoryPicker === "function";
+  /** Copy a backup into the chosen folder (needs read-write permission; a refusal is shown in Settings) and rotate the folder's files. */
   async function toFolder(r, c) {
     const h = W.folder || (await metaGet("folder") || {}).handle; if (!h) return; W.folder = h;
     if (h.queryPermission && (await h.queryPermission({ mode: "readwrite" })) !== "granted") { W.folderMsg = IT("fdPerm", "Allow access to the folder again to keep saving copies there."); return; }
@@ -86,6 +100,7 @@
     refresh();
   });
   function replaceAll(d) { return Store.withOrigin("restore", () => replaceAllNow(d)); } // js/core/store.js origin
+  /** Restore: replace the open workspaces' data with a backup's, keeping other workspaces' records, then save and redraw. */
   function replaceAllNow(d) {
     const byId = l => { const o = {}; (l || []).forEach(x => { o[x.id] = x; }); return o; };
     const keep = typeof keepOtherWorkspaces === "function" ? keepOtherWorkspaces : (n, x) => x; const recs = typeof ownRecords === "function" ? ownRecords : c => Object.values(c);

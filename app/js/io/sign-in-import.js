@@ -1,4 +1,6 @@
-/* Trello and Microsoft To Do import by signing in (pure: W5B, Node); then the w5b files' shared render hook (prefix w5b). */
+/* Trello and Microsoft To Do import by signing in (pure: W5B, Node); then the w5b files' shared render hook (prefix w5b). Loads at
+ * start-up (index.html). ACT: form:w5b-tr-key, w5b-tr-signin, w5b-tr-boards, w5b-tr-import, w5b-ms-signin, w5b-ms-import.
+ * Registers: SETTINGS_SECTIONS, DRAWER_AFTER, Hooks: render:end. Tests: test/redteam-client.smoke.js, test/wave5-big.smoke.js. */
 "use strict";
 (() => {
   /** Trello REST board (lists, cards, checklists, labels, actions) → the board export JSON shape IOX.trello reads. */
@@ -19,8 +21,10 @@
   const TR_KEY = "w5bTrello";
   const trCfg = () => META().get(TR_KEY, {}) || {};
   const trSet = p => META().set(TR_KEY, Object.assign(trCfg(), p));
+  /** Trello's authorise URL for an app key (token back in the URL fragment where the page has an http(s) address). */
   const trAuthUrl = key => { const ret = /^https?:/.test(location.protocol) ? `&callback_method=fragment&return_url=${encodeURIComponent(location.origin + location.pathname)}` : ""; return `https://trello.com/1/authorize?expiration=30days&name=Trellis&scope=read&response_type=token&key=${encodeURIComponent(key)}${ret}`; };
   (function trReturn() { const m = /(?:^#|&)token=([A-Za-z0-9]{32,256})(?=&|$)/.exec(location.hash || ""); /* w6d: current Trello tokens start with "ATTA" (not hex only) */ /* w7d (VK-S05): the installed web app opens Trello in a new tab (noopener: no sessionStorage copy), so the pending marker also lives in localStorage (15 min) and the token is handed back to the original tab (js/io/trello-handoff.js) */ let lsAt = 0; try { lsAt = +localStorage.getItem("w5bTrelloPendingAt") || 0; } catch (e) {} const same = !!sessionStorage.getItem("w5bTrelloPending"); if (m && (same || (lsAt && Math.abs(Date.now() - lsAt) < 15 * 60000))) { sessionStorage.removeItem("w5bTrelloPending"); try { localStorage.removeItem("w5bTrelloPendingAt"); localStorage.setItem("w5bTrelloHandoff", JSON.stringify({ at: Date.now() })); /* rtc (SUP-05): a signal only; the token itself goes to the encrypted vault (trSet below) and over BroadcastChannel */ } catch (e) {} try { const bc = new BroadcastChannel("trellis-trello"); bc.postMessage({ type: "token", token: m[1] }); bc.close(); } catch (e) {} window.__w7dTrelloReturned = !same; trSet({ token: m[1] }); try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} } })();
+  /** Call Trello's REST API with the key and token. → Promise of the JSON */
   const trApi = async (path, q) => { const c = trCfg(); const sep = path.includes("?") ? "&" : "?"; const r = await GX.http(net(), `https://api.trello.com/1${path}${sep}${q ? q + "&" : ""}key=${encodeURIComponent(c.key || "")}&token=${encodeURIComponent(c.token || "")}`, { headers: { Accept: "application/json" } }); return r.json; };
   ACT["form:w5b-tr-key"] = f => { trSet({ key: f.key.value.trim(), token: f.token.value.trim() || trCfg().token || "" }); W.imports.trBoards = null; say("imp", IT("trSaved", "Saved. Press Load boards."), "ok"); };
   ACT["w5b-tr-signin"] = () => { const c = trCfg(); if (!c.key) { say("imp", IT("trNeedKey", "Enter your Trello API key first (trello.com/power-ups/admin → your Power-Up → API key)."), "err"); return; } try { sessionStorage.setItem("w5bTrelloPending", "1"); localStorage.setItem("w5bTrelloPendingAt", String(Date.now())); } catch (e) {} const url = trAuthUrl(c.key); W.imports.lastAuth = url; if (W.test.noRedirect) return; if (/^https?:/.test(location.protocol) && !apps()) location.assign(url); else window.open(url, "_blank", "noopener"); };
@@ -54,12 +58,14 @@
       openImport("mstodo", "Microsoft To Do", IOX.msTodo(W5B.graphToTodo(lists), { now: new Date() })); say("imp", "");
     } catch (e) { say("imp", impErr(e, "Microsoft To Do"), "err"); }
   };
+  /** A readable message for a sign-in import error of svc (network, refused, expired). */
   function impErr(e, svc) {
     const c = e && e.code;
     if (c === "no_network") return directNet() ? IT("impNet", "Couldn't reach {svc}. Check the connection and try again.", { svc }) : IT("impPage", "This page can't reach {svc}. Use the Trellis apps or the installed web app, or import an export file.", { svc });
     if (c === "needs_reauth") return IT("impAuth", "{svc} refused the sign-in. Sign in again.", { svc });
     return IT("impOther", "{svc} reported a problem: {msg}", { svc, msg: String((e && e.message) || c || "unknown").slice(0, 160) });
   }
+  /** Show an import plan in the import preview (IOXUI.preview). */
   function openImport(kind, name, plan) {
     const U = window.IOXUI; if (!U) return; U.pending = { kind, name, files: [], opts: {}, update: false, plan };
     if (typeof U.preview === "function") U.preview(); else toast(IT("impNoPreview", "Import preview isn't available."));

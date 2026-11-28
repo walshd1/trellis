@@ -1,4 +1,7 @@
-/* Copilot in the task editor: suggested contexts, tags and a time estimate for the title (W9A; prefix w9a). */
+/* Copilot in the task editor (W9A; prefix w9a, strings w9a.*): while the open task's title is typed, the model suggests contexts,
+ * tags and a time estimate, shown as chips under the title in the drawer; a chip adds its value. Only with an AI provider set up
+ * and the copilot switched on. Loads at start-up (index.html), after js/ai/ai-writer.js.
+ * Registers: ACT w9a-cop, w9a-cop-go; DRAWER_AFTER (the chips); an input listener on the title. Tests: test/wave9-ai.smoke.js. */
 "use strict";
 (() => {
   if (!W9A.test) return;
@@ -11,6 +14,7 @@
      ====================================================================== */
   const COP = { id: null, sugg: null, busy: false, timer: null, seq: 0, err: "" };
   const copOn = () => !!(S.settings.aiSuggest && typeof CAP !== "undefined" && CAP.sample);
+  /** Ask the model for contexts, tags and an estimate for task id's title (existing names preferred); a newer request wins. Fills COP and repaints. */
   async function copSuggest(id) {
     const t = S.tasks[id]; if (!t || !copOn()) return;
     const ctxs = allContexts(), tags = allTags(); const seq = ++COP.seq;
@@ -31,6 +35,7 @@ Tags: ${tags.join(", ") || "none"}`;
     } catch (e) { if (seq === COP.seq) COP.err = e && e.code === "rate_limited" ? IT("copRate", "Too many suggestions right now. Try again in a minute.") : IT("copErr", "No suggestions this time."); }
     if (seq === COP.seq) { COP.busy = false; copPaint(); }
   }
+  /** The copilot chips for task t: suggested contexts, tags and estimate, each a button that adds it. */
   function copHTML(t) {
     const s = COP.id === t.id ? COP.sugg : null;
     const chips = [];
@@ -38,6 +43,7 @@ Tags: ${tags.join(", ") || "none"}`;
     const busy = COP.id === t.id && COP.busy; const err = COP.id === t.id && COP.err;
     return `<span class="lbl">${ic("spark", "i mini")}${esc(IT("copTitle", "Suggestions"))}</span>${chips.map(([k, v, l]) => `<button type="button" class="chip btnchip w9a-sugg" data-act="w9a-cop" data-k="${k}" data-v="${esc(String(v))}" title="${esc(IT("copAdd", "Add {what}", { what: l }))}">${esc(l)}</button>`).join("")}${busy ? `<span class="muted w9a-small">${esc(IT("copBusy", "Thinking…"))}</span>` : err ? `<span class="muted w9a-small">${esc(err)}</span>` : s && !chips.length ? `<span class="muted w9a-small">${esc(IT("copNone", "Nothing to add"))}</span>` : ""}${busy ? "" : `<button type="button" class="btn sm w9a-cop-go" data-act="w9a-cop-go">${esc(s ? IT("copAgain", "Suggest again") : IT("copGo", "Suggest contexts, tags and time"))}</button>`}`;
   }
+  /** Draw, update or remove the copilot box in the open drawer (none for done, archived or reference tasks, or with the copilot off). */
   function copPaint() {
     const dr = $1("#drawer"); const t = S.openId && S.tasks[S.openId];
     let box = dr && $1("#w9aCop", dr);

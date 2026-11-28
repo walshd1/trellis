@@ -1,9 +1,13 @@
-/* Plug-ins: user code in a sandboxed iframe with a narrow task API (window.OrgPlugins; pure: OrgX, Node; prefix ox). */
+/* Plug-ins: user code in a sandboxed iframe with a narrow task API (window.OrgPlugins; pure: OrgX, Node; prefix ox). Loads at
+ * start-up (index.html). ACT: ox-plg-enable, form:ox-plg-add, ox-plg-example, ox-plg-toggle, ox-plg-del, ox-plg-run, ox-plg-panel.
+ * Registers: SETTINGS_SECTIONS, COMPLETE_HOOKS, Layer points: orgx:pluginTask, plugin:command. Tests: test/org-extra.smoke.js,
+ * test/r11.smoke.js. */
 "use strict";
 (() => {
   const DONE_ST = ["done", "archived"];
   const STATUSES = ["inbox", "next", "waiting", "someday", "reference", "done"];
   const DATE_RE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
+  /** A task as plug-ins see it: id, title, notes (capped), status, done, dates, tags, contexts, project name. Layered (Layers orgx:pluginTask). */
   function pluginTask(t, projects = {}) {
     const p = t.projectId && projects[t.projectId];
     return { id: t.id, title: t.title || "", notes: String(t.notes || "").slice(0, 5000), status: t.status, done: DONE_ST.includes(t.status), due: t.due || null, planned: t.planned || null, start: t.start || null,
@@ -55,12 +59,15 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   // the "network" permission their frame carries a CSP that blocks every request (fetch, images, sockets), and API calls
   // outside their permissions are refused (PLG_PERM below). Pasted plug-ins keep the full API, as their warning says.
   const NO_NET_CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">`;
+  /** The sandboxed iframe document for a plug-in: CSP with a nonce (network only when allowed), the bridge script and its code. */
   function srcdoc(code, perms) { const safe = String(code).replace(/<\/script/gi, "<\\/script"); const N = cspNonce(); const net = !Array.isArray(perms) || perms.includes("network"); return `<!doctype html><html><head><meta charset="utf-8">${net ? "" : NO_NET_CSP}<style>body{font:13px system-ui,sans-serif;margin:8px;color:#333;background:#fff}</style></head><body><script${N}>${BOOT}${PLUGIN_BOOT.join("\n").replace(/<\/script/gi, "<\\/script")}<\/script><script${N}>${safe}<\/script></body></html>`; }
+  /** The hidden container for plug-in panels, made on first use. */
   function host() {
     let h = document.getElementById("oxPluginHost");
     if (!h) { h = document.createElement("div"); h.id = "oxPluginHost"; h.hidden = true; h.setAttribute("aria-label", IT("plgPanels", "Plugin panels")); document.body.appendChild(h); }
     return h;
   }
+  /** Start a plug-in in its own sandboxed iframe (allow-scripts only), stopping any earlier copy. */
   function startPlugin(pl) {
     stopPlugin(pl.id);
     const f = document.createElement("iframe"); f.setAttribute("sandbox", "allow-scripts"); f.setAttribute("title", IT("plgFrame", "Plugin {name}", { name: pl.name })); f.dataset.plugin = pl.id; f.referrerPolicy = "no-referrer";
@@ -69,6 +76,7 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     running[pl.id] = { frame: f, commands: [], calls: 0, windowStart: Date.now(), adds: 0, name: pl.name, perms };
   }
   function stopPlugin(id) { const r = running[id]; if (r) { r.frame.remove(); delete running[id]; } }
+  /** Start the enabled plug-ins (this device's and the shared ones it allowed) and stop the rest; nothing while plug-ins are off or in the sandbox. */
   function syncPlugins() {
     const s = pstate(); const list = s.list.concat(typeof window.OXPLG_EXTRA === "function" ? window.OXPLG_EXTRA() : []); // + plug-ins shared through sync that this device allowed (js/integrations/plugins-api.js)
     const want = new Set(s.enabled ? list.filter(p => p.on).map(p => p.id) : []);

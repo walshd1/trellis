@@ -31,6 +31,7 @@ const IOPL = (() => {
     return { ok: true, keys, preset, skipped, conflicts, reserved, eff };
   }
   W.kmCheck = kmCheck;
+  /** Apply a checked shortcut map file: its keys and preset replace the current ones. */
   function kmApply(plan) { S.settings.keyMap = Object.assign({}, plan.keys); S.settings.keyPreset = plan.preset; saveSettings(); refresh(); toast(IT("kmDone", "Loaded the shortcut map.")); }
   W.kmApply = kmApply;
   const label = id => (UX.actions().find(a => a[0] === id) || [id, id])[1];
@@ -54,6 +55,7 @@ const IOPL = (() => {
      so text stays readable in light and dark). Applied to the whole window behind the sidebar and the lists; a list's own
      background still shows over it. Values are checked when applied (synced data); nothing is loaded from the web. */
   const HEX = /^#[0-9a-f]{6}$/i;
+  /** A wallpaper setting (colour, gradient, picture) → {css, tile}, or null for none. */
   function wpCss(w) {
     const bg = String((w && w.bg) || "none");
     let m = /^color:(#[0-9a-f]{6})$/i.exec(bg); if (m) return { css: `linear-gradient(${m[1]},${m[1]})`, tile: false };
@@ -62,6 +64,7 @@ const IOPL = (() => {
     return null;
   }
   W.wpCss = wpCss;
+  /** Show the wallpaper on the page body (with its dimming), or take it away. */
   function applyWp() {
     const w = S.settings.wallpaper; const r = wpCss(w); const b = document.body; if (!b) return;
     b.classList.toggle("iop-wp", !!r);
@@ -69,9 +72,12 @@ const IOPL = (() => {
     else ["--iop-wp", "--iop-wpsz", "--iop-veil"].forEach(p => b.style.removeProperty(p));
   }
   W.applyWp = applyWp;
+  /** Change the wallpaper setting (none removes it), save and apply it. */
   function setWp(patch) { const w = Object.assign({ bg: "none", dim: 30 }, S.settings.wallpaper || {}, patch); S.settings.wallpaper = w.bg === "none" ? null : w; saveSettings(); applyWp(); reWp(); refresh(); }
   W.setWp = setWp;
+  /** One wallpaper choice as a radio tile. */
   const tile = (v, lab, css, tl, on) => `<button type="button" role="radio" aria-checked="${on}" class="ux-sw ${on ? "on" : ""}" data-act="iop-wp-set" data-v="${esc(v)}" aria-label="${esc(lab)}" title="${esc(lab)}"><span class="ux-sw-img" style="${esc(css ? `background-image:${css};background-size:${tl ? "auto" : "cover"}` : "")}">${css ? "" : ic("x")}</span><span class="ux-sw-l">${esc(lab)}</span></button>`;
+  /** Settings → Appearance → Wallpaper: colours, gradients, a picture and the dimming slider. */
   function wpHTML() {
     const w = S.settings.wallpaper || {}; const cur = w.bg || "none"; const dim = Number.isFinite(+w.dim) ? +w.dim : 30;
     const g = /^grad:(#[0-9a-f]{6}),(#[0-9a-f]{6}),(\d+)$/i.exec(cur) || [0, "#3a7bd5", "#c9e4ff", "160"]; const c = (/^color:(#[0-9a-f]{6})$/i.exec(cur) || [0, "#4a78c2"])[1];

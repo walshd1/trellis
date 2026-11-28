@@ -1,4 +1,6 @@
-/* Settings → Data → Export formats: TaskPaper, HTML, Todoist CSV (prefix io). */
+/* Settings → Data → Export formats: TaskPaper, HTML, Todoist CSV (prefix io). Loads at start-up (index.html). ACT:
+ * io-export-taskpaper, io-export-html, io-exp-done, io-exp-ws, io-export-todoist, io-export-template. Registers:
+ * SETTINGS_SECTIONS. Tests: test/io-extra.smoke.js, test/io-extra.test.js, test/workspaces-scope.smoke.js. */
 "use strict";
 (function () {
   if (!window.IOXUI) return;

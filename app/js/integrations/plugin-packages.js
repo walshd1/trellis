@@ -1,4 +1,6 @@
-/* Plug-in packages (pure: W10I; Node) and their install UI (prefix w10i). */
+/* Plug-in packages (pure: W10I; Node) and their install UI (prefix w10i). Loads at start-up (index.html). ACT: w10i-plg-file,
+ * form:w10i-plg-url, w10i-plg-cancel, w10i-plg-install, form:w10i-idx, w10i-idx-load, w10i-idx-reset, w10i-cat-pick. Registers:
+ * SETTINGS_SECTIONS. Tests: test/redteam-client2.smoke.js, test/wave10-int.smoke.js, test/wave10-int.test.js. */
 "use strict";
 (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)

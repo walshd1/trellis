@@ -1,4 +1,5 @@
-/* OmniFocus plug-in API: folders, tag hierarchy, perspective rules (PLUGIN_BOOT; prefix w6d). */
+/* OmniFocus plug-in API: folders, tag hierarchy, perspective rules (PLUGIN_BOOT; prefix w6d). Loads at start-up (index.html).
+ * Registers: PLUGIN_BOOT. Tests: test/wave6-data.smoke.js. */
 "use strict";
 (() => {
   if (!window.W6D) return;
@@ -16,6 +17,7 @@
   /** Perspective rules (OmniFocus-style) → a Mindwtr-dialect filter query. {match: "all"|"any", rules: [{field, value, op?, not?}]} */
   const RULE_FIELDS = { tag: "tag", context: "context", status: "status", project: "project", area: "area", due: "due", start: "start" };
   const RULE_STATUS = ["inbox", "next", "waiting", "someday", "reference", "done", "archived"];
+  /** A plug-in's perspective rules {match, rules: [{field, op, value}]} → a filter query; throws a readable message on a bad rule. */
   function rulesToQuery(spec) {
     if (!spec || typeof spec !== "object" || !Array.isArray(spec.rules) || !spec.rules.length) throw new Error("rules needs at least one rule");
     const match = spec.match === "any" ? "any" : "all";
@@ -32,8 +34,10 @@
     return { match, query: parts.join(match === "any" ? " OR " : " ") };
   }
   W.rulesToQuery = rulesToQuery;
+  /** Check that a filter query compiles; throws a readable message otherwise. → the query */
   const checkQuery = q => { let c; try { c = compileFilter(q); } catch (e) { throw new Error("the query is not valid"); } if (c && c.errors && c.errors.length) throw new Error("the query is not valid: " + String(c.errors[0]).slice(0, 160)); };
   const persp = id => { const f = (S.settings.filters || []).find(x => x.id === id); if (!f) throw new Error("perspective not found"); return f; };
+  /** A folder (area) as plug-ins see it: id, name, colour and its projects. */
   const folderOut = a => ({ id: a.id, name: a.name, color: a.color || null, kind: "folder", projects: Object.values(S.projects).filter(p => !p.deletedAt && p.areaId === a.id).map(p => ({ id: p.id, name: p.name, status: p.status, parentId: p.parentId || null })) });
   const API_6 = {
     "folders.list": () => areasL().map(folderOut),

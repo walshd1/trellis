@@ -1,4 +1,6 @@
-/* Microsoft Planner: tasks assigned to me, their plan on the row (W9D; prefix w9d). */
+/* Microsoft Planner: tasks assigned to me, their plan on the row (W9D; prefix w9d). Loads at start-up (index.html). ACT:
+ * form:w9d-me, w9d-pl-un. Registers: ROUTES, NAV_EXTRA, DRAWER_SECTIONS, ROW_META, BODY, Layers: settings:w6d-planner.html. Tests:
+ * test/wave9-data.smoke.js. */
 "use strict";
 (() => {
   if (!window.W9D) return;
@@ -16,6 +18,7 @@
   ROW_META.push(t => { const r = plRef(t); if (!r || !(r.plan || r.bucket)) return ""; const s = [r.plan, r.bucket].filter(Boolean).join(" · "); return `<span class="w9d-plan" title="${esc(IT("plannerAt", "Microsoft Planner: {where}", { where: s }))}">${ic("list")}${esc(s)}</span>`; });
   DRAWER_SECTIONS.push(t => { const r = plRef(t); if (!r || !(r.plan || r.bucket)) return ""; return `<p class="muted w9d-small w9d-plan-d">${esc(IT("plannerAt", "Microsoft Planner: {where}", { where: [r.plan, r.bucket].filter(Boolean).join(" · ") }))}</p>`; });
   const myName = () => String(S.settings.myName || "").trim().toLowerCase();
+  /** Whether an open task is assigned to me: Planner's assignment, a shared space's assignee, or my name among its assignees. */
   function assignedToMe(t) {
     if (!live(t) || !isOpen(t)) return false;
     const r = plRef(t); if (r && r.mine !== false && !r.unassigned) return true;

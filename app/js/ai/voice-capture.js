@@ -1,4 +1,7 @@
-/* Voice capture settings: speech model, audio language, Gemini speech to text, keep the recording (W10A; prefix w10a). */
+/* Voice capture settings (W10A; prefix w10a, strings w10a.*): the speech model, the audio language, Gemini speech to text, the
+ * offline choice (js/ai/stt-offline.js) and keeping the recording as an attachment of the tasks Ramble makes. Loads at start-up.
+ * Registers: SETTINGS_SECTIONS (Voice capture), ACT w10a-v, Layers afa:status, afa:askJSON and act:w9a-rb-add.
+ * Tests: test/wave10-ai.smoke.js, test/net-sec.smoke.js, test/w13-cal.smoke.js. */
 "use strict";
 (() => {
   if (!W10A.test) return;
@@ -21,6 +24,7 @@
   const STT_DEF = { openai: { base: "https://api.openai.com/v1", model: "whisper-1" }, gemini: { base: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash" } };
   const sttBase = c => (c.baseUrl || (STT_DEF[c.provider] || STT_DEF.openai).base).trim().replace(/\/+$/, "");
   const verr = (code, message) => Object.assign(new Error(message), { code });
+  /** fetch with the AI settings' timeout (an AbortController aborts it after timeout seconds, at least 5). */
   async function tfetch(url, init) {
     const c = W.AFA.cfg(); const sec = Math.max(5, +c.timeout || 60); const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
     const tm = ctl ? setTimeout(() => ctl.abort(), sec * 1000) : null;
@@ -28,7 +32,9 @@
     catch (e) { throw verr(ctl && ctl.signal.aborted ? "timeout" : "network", ctl && ctl.signal.aborted ? LX("w9a.errTimeout", "The AI provider didn't answer within {s} seconds. Try again or raise the timeout in Settings → AI.", { s: sec }) : LX("afa.errNet", "Couldn't reach the AI provider. Check the address and your connection.")); }
     finally { if (tm) clearTimeout(tm); }
   }
+  /** The error for a failed provider response: the provider's own message, else the generic HTTP one. */
   const httpErr = (r, j) => verr("http", (j && j.error && (j.error.message || j.error)) || LX("afa.errHttp", "The AI provider answered with an error (HTTP {status}).", { status: r.status }));
+  /** A Blob as base64 (without the data: prefix). → Promise<string> */
   const blobB64 = b => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.onerror = () => rej(fr.error); fr.readAsDataURL(b); });
   /** Decode any recording the browser can play and re-encode it as 16 kHz mono 16-bit WAV. */
   async function toWav(blob) {
@@ -44,6 +50,7 @@
     return new Blob([dv.buffer], { type: "audio/wav" });
   }
   const GEM_AUDIO = ["audio/wav", "audio/mp3", "audio/mpeg", "audio/aiff", "audio/aac", "audio/ogg", "audio/flac"];
+  /** Transcribe a recording with Gemini (audio re-encoded as WAV when Gemini can't read its type). → Promise<string> */
   async function geminiTranscribe(blob, c, key, lang) {
     let b = blob, mime = String(blob.type || "").split(";")[0].trim().toLowerCase();
     if (!GEM_AUDIO.includes(mime)) { try { b = await toWav(blob); mime = "audio/wav"; } catch (e) { mime = mime || "audio/webm"; } }
@@ -75,6 +82,7 @@
     const rb = () => (W.W9A && W9A.test && W9A.test.RB) || {};
     Layers.add("afa:askJSON", (args, inner) => (W13C.localStt() && rb().state === "extracting" ? W13C.call("rambleSplit", rb().transcript).then(r => r || inner(args)) : inner(args))); // offline Ramble: quick-add rules
   }
+  /** The Voice capture Settings section: which engine transcribes, the speech model, audio language and keep-the-recording. */
   function voiceHTML() {
     const A = W.AFA; if (!A || !A.cfg) return "";
     const c = A.cfg(); const st = A.status(); const ui = document.documentElement.lang || "en"; const v = vc(); const loc = W13C.localStt();
@@ -102,6 +110,7 @@
     rb.insertAdjacentHTML("beforebegin", `<label class="switch w10a-keep"><input type="checkbox" id="w10aKeep" ${vc().keep ? "checked" : ""}><span>${esc(IT("keepRec", "Keep the recording as an attachment"))}</span></label>`);
   }
   try { new MutationObserver(() => keepInject()).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  /** Attach the recording to the tasks Ramble made (when Keep the recording is on). → the count attached */
   async function attachRec(made, rec) {
     if (typeof uploadFiles !== "function") return 0;
     const ext = /ogg/.test(rec.type) ? "ogg" : /mp4|m4a|aac/.test(rec.type) ? "m4a" : /wav/.test(rec.type) ? "wav" : "webm";

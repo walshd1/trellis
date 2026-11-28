@@ -66,6 +66,7 @@ const AIB = (() => {
 
   /* ---------- the review list ---------- */
   const PLANS = new Map(); let seq = 0;
+  /** A new review plan {id, ops, skipped, pick (one box per op), state: "open"}, kept in PLANS by id. → the plan */
   function plan(ops, skipped, extra) { const p = Object.assign({ id: "aib" + ++seq, ops, skipped: skipped || 0, pick: ops.map(() => true), state: "open", n: 0 }, extra || {}); PLANS.set(p.id, p); return p; }
   const FL = { title: ["sort.title", "Title"], name: ["mg.name", "Name"], due: ["sort.due", "Due date"], status: ["mg.tlStatus", "Status"], priority: ["sort.priority", "Priority"], notes: ["vx.notes", "Notes"], body: ["afd.t.text", "Text"], tags: ["filters.tags", "Tags"], projectId: ["filters.project", "Project"] };
   const STL = { inbox: ["nav.inbox", "Inbox"], next: ["projects.nextAction", "Next action"], waiting: ["ix.lit.waitingFor", "Waiting for"], someday: ["nav.someday", "Someday / Maybe"], reference: ["nav.reference", "Reference"] };
@@ -73,12 +74,14 @@ const AIB = (() => {
   const kindL = k => LX(KIND[k][0], KIND[k][1]);
   const short = v => { const s = String(v || "").replace(/\s+/g, " ").trim(); return s.length > 70 ? s.slice(0, 69) + "…" : s; };
   const q = s => "“" + s + "”";
+  /** The fields an op sets, as "Label: value" text for the review list (skip: field names left out). → string */
   function details(f, p, o, skip) {
     const v = (k, x) => (k === "status" ? LX(STL[x][0], STL[x][1]) : k === "projectId" ? (liveProj(x) || {}).name || "" : k === "tags" ? x.map(t => "#" + t).join(" ") : k === "notes" || k === "body" ? short(x) : String(x));
     const out = Object.keys(f).filter(k => FL[k] && !(skip || []).includes(k) && f[k] !== "" && !(Array.isArray(f[k]) && !f[k].length)).map(k => LX(FL[k][0], FL[k][1]) + ": " + v(k, f[k]));
     const pr = o && o.projectRef && p.ops.find(x => x.ref === o.projectRef); if (pr) out.push(LX(FL.projectId[0], FL.projectId[1]) + ": " + pr.f.name);
     return out.join(" · ");
   }
+  /** One review line for an op: [what it does ("New task: …", "Change project …"), its details]. → [string, string] */
   function descOf(o, p) {
     const NEW = (kind, name) => L("oNew", "New {kind}: {name}", { kind, name }), CHG = (kind, name) => L("oChg", "Change {kind} {name}", { kind, name });
     switch (o.k) {
@@ -95,6 +98,7 @@ const AIB = (() => {
     }
     return [o.k, ""];
   }
+  /** The review card of a plan under its chat answer: one box per change, Apply / Undo and the plan's state. */
   function planHTML(p) {
     const open = p.state === "open";
     const msg = p.state === "applied" ? L("applied", "{count, plural, one {# change saved} other {# changes saved}}", { count: p.n }) : p.state === "undone" ? LX("edg.undone", "Undone") : p.ops.length ? L("review", "Nothing is saved until you apply.") : L("none", "No changes proposed.");
@@ -107,6 +111,7 @@ const AIB = (() => {
 
   /* ---------- writing a plan, and undoing it ---------- */
   const same = (a, b) => JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b);
+  /** The fields to put back on undo: for each field the op set that still has the op's value, the value before (null when it had none). */
   const backFields = (cur, after, before) => { const b = {}; Object.keys(after).forEach(k => { if (same(cur[k], after[k])) b[k] = before[k] === undefined ? null : before[k]; }); return b; };
   const DO = {
     "prop.create": (o, m) => { const f = OM.createProp({ name: o.f.name, ptype: o.f.ptype }); m[o.ref] = f.id; return () => OM.removeProp(f.id); },
@@ -145,6 +150,7 @@ const AIB = (() => {
     },
   };
   const ORDER = ["prop.create", "type.create", "project.create", "page.create", "obj.create", "task.create", "task.update", "task.done", "project.update", "page.update"];
+  /** Apply the picked ops of an open plan in dependency order (ORDER), keeping one undo per op; marks the plan applied. → the count applied */
   function apply(p) {
     if (!p || p.state !== "open") return 0;
     const m = {}, undos = []; let n = 0;
@@ -180,6 +186,7 @@ const AIB = (() => {
 {"do":"create_page","ref":string,"title":string,"body":Markdown?,"parent":page id or the ref of a page created here?}
 {"do":"update_page","id":page id,"title":string?,"append":Markdown added at the end?}
 Reply with "changes": [] when the request needs no change.`;
+  /** The "Make changes" prompt: the chat's context block, the projects, types and objects the answer may refer to, and the JSON op format. */
   function buildPrompt(qs) {
     const src = lpGet("afaChatSrc", null);
     const c = A().contextBlock(qs, src);
@@ -187,6 +194,7 @@ Reply with "changes": [] when the request needs no change.`;
     return `${BUILD}\n\n${c.text}\nProject ids:\n${projs || "(none)"}`;
   }
   const MSG = new WeakMap(); // assistant message → its plan
+  /** Send a "Make changes" request from the chat: adds the question, asks the model for ops (askJSON), turns them into a plan and renders it. → the plan or null */
   async function send(qv) {
     const C = A().chat, st = C.st; const text = String(qv || "").trim(); if (!text || st.busy) return null;
     st.msgs.push({ role: "user", content: text }); st.busy = true; st.error = ""; C.render(); let p = null;
@@ -210,6 +218,7 @@ Reply with "changes": [] when the request needs no change.`;
   /* ---------- starter space ---------- */
   const FMT = ["text", "number", "date", "checkbox", "url", "email"];
   const emoji = v => { const s = String(v || "").trim(); return /^\p{Extended_Pictographic}/u.test(s) ? [...s].slice(0, 2).join("") : "📄"; };
+  /** The model's starter-space answer (types, properties, objects, projects, tasks, pages) → {ops, skipped}: sanitised, capped and linked by ref. */
   function starterOps(r) {
     r = r && typeof r === "object" ? r : {}; const ops = []; let skipped = 0; const name = line(r.name, 120) || L("st", "Starter space (AI)");
     const R = (v, p) => p + ":" + line(v, 40);
@@ -230,6 +239,7 @@ Reply with "changes": [] when the request needs no change.`;
     arr(r.pages).slice(0, 5).forEach(x => { const t = x && line(x.title, 300); if (t) ops.push({ k: "page.create", parentRef: "home", f: { title: t, body: str(x.body, 8000) } }); });
     return { ops, skipped, name };
   }
+  /** The starter-space prompt for a description d (the JSON shape asked for). */
   const STARTER = d => `Draft a starter space in Trellis (a workspace of typed objects, projects, tasks and pages, like Anytype) for the description below. Keep it small: 2 to 4 object types, up to 6 properties, 2 or 3 sample objects per type, 1 or 2 projects with 2 to 5 tasks, 1 or 2 pages. Write in the description's language. Today is ${today()}. Reply with only JSON:
 {"name": string, "summary": string (a short Markdown paragraph), "props": [{"ref": string, "name": string, "format": "text"|"number"|"date"|"checkbox"|"url"|"email"}], "types": [{"ref": string, "name": string, "plural": string, "icon": one emoji, "layout": "basic"|"task", "props": [prop refs]}], "objects": [{"type": type ref, "title": string, "body": Markdown, "values": {prop ref: value}}], "projects": [{"name": string, "notes": string, "tasks": [{"title": string, "due": "YYYY-MM-DD"|null}]}], "pages": [{"title": string, "body": Markdown}]}
 
@@ -237,6 +247,7 @@ Description:
 """
 ${d}
 """`;
+  /** Open the Starter space dialog (a description box; the result is a reviewable plan). */
   function starter() {
     openModal(`<h2>${esc(L("st", "Starter space (AI)"))}</h2><p class="sub">${esc(L("stSub", "Describe it briefly. You review everything first; Undo removes it all."))}</p>
       <form class="stack" data-form="aib-st"><textarea class="ctl" name="d" rows="3" maxlength="2000" required aria-label="${esc(L("st", "Starter space (AI)"))}" placeholder="${esc(L("stPh", "A book club: books, authors, meetings"))}"></textarea>

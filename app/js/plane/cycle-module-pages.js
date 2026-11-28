@@ -14,6 +14,7 @@ const PLP = (() => {
   const PU = ProjectUI, P = Plane, V = PLV;
   const ui = () => (S.ui.plp = S.ui.plp || { an: "assignees", unit: "count" });
   const lists = { cycle: () => S.settings.cycles || [], module: () => S.settings.modules || [] };
+  /** The owner adapter of a cycle or module page: get(id), save(), its tasks (shared by the page, its analytics and its updates). */
   const OWN = kind => ({
     get: id => lists[kind]().find(x => x.id === id),
     save: () => saveSettings(),
@@ -26,6 +27,7 @@ const PLP = (() => {
 
   /* ---------------------------------------------------------------- analytics panel */
   const pts = t => P.pointsOf(t);
+  /** A cycle's or module's tasks grouped by a breakdown key (assignee, label, state, priority): counts and points, done and total. */
   function breakdown(kind, tasks) {
     const m = new Map(); const add = (k, label, icon, t) => { const e = m.get(k) || { k, label, icon, n: 0, d: 0, p: 0, pd: 0 }; const done = planeGroupOf(t) === "completed"; e.n++; e.p += pts(t); if (done) { e.d++; e.pd += pts(t); } m.set(k, e); };
     tasks.forEach(t => {
@@ -39,6 +41,7 @@ const PLP = (() => {
     return out;
   }
   H.breakdown = breakdown;
+  /** The page's analytics panel: breakdown picker, count or points, and the rows with progress bars. */
   function analyticsHTML(kind, o, tasks) {
     const u = ui(); const usePts = u.unit === "points" && tasks.some(t => pts(t));
     const rows = breakdown(u.an, tasks);

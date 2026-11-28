@@ -1,10 +1,17 @@
-/* Gmail capture, Google Calendar overlay, parity's Settings sections. */
+/* Gmail capture, the Google Calendar overlay and parity's Settings sections (globals PX helpers px*, GMAIL; strings through I7s).
+ * Inside claude.ai, through the viewer's Gmail and Google Calendar connectors: e-mails with a chosen Gmail label become Inbox tasks
+ * (one per thread, optionally removing the label), and calendar events show read-only in Trellis's calendar views (with other
+ * overlays from TRELLIS_CALENDAR_OVERLAYS and Pipes "gcal:raw" / "px:events"). Loads at start-up.
+ * Registers: ACT px-email-labels, px-email-label, px-email-remove, px-email-import, px-gcal-toggle, px-gcal-refresh, px-ai-suggest,
+ * px-lang; AFTER ×2; SETTINGS_SECTIONS. Settings written: emailCapture, gcalOverlay, aiSuggest, language.
+ * Tests: test/parity.smoke.js, test/bench-features.smoke.js. */
 "use strict";
 /* ======================================================================
    6. EMAIL CAPTURE (Gmail connector)
    ====================================================================== */
 const GMAIL = "Gmail";
 const pxEmailCfg = () => Object.assign({ labelId: "", labelName: "", removeLabel: false }, S.settings.emailCapture || {});
+/** The Gmail capture Settings rows: the label picker (once labels are loaded), remove-the-label switch and Import now. */
 function pxEmailHTML() {
   const c = pxEmailCfg(); const labels = PX.labels;
   const sel = labels ? `<select class="ctl" data-act-change="px-email-label" aria-label="${esc(I7s("Gmail label"))}"><option value="">${esc(I7s("Choose a label"))}</option>${labels.map(l => `<option value="${esc(l.labelId)}" ${l.labelId === c.labelId ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>`
@@ -14,6 +21,7 @@ function pxEmailHTML() {
     <label class="switch"><input type="checkbox" data-act-change="px-email-remove" ${c.removeLabel ? "checked" : ""}><span>${esc(I7s("Remove the label after importing"))}<div class="sub">${esc(I7s("Off by default. When on, Trellis takes the label off each imported thread in Gmail."))}</div></span></label>
     <div><button type="button" class="btn primary" data-act="px-email-import" ${PX.emailBusy || !c.labelId ? "disabled" : ""}>${ic("inbox")}${PX.emailBusy ? "Working…" : I7s("Import labelled emails")}</button></div>${pxMsg(PX.emailMsg, PX.emailKind)}`;
 }
+/** The list inside a connector answer: the answer itself when it is an array, else its first array-valued key among keys. → array */
 const pxArr = (p, ...keys) => { if (Array.isArray(p)) return p; if (!p || typeof p !== "object") return []; for (const k of keys) if (Array.isArray(p[k])) return p[k]; return []; };
 ACT["px-email-labels"] = async () => {
   PX.emailBusy = true; PX.emailMsg = ""; pxRefresh();
@@ -27,6 +35,7 @@ ACT["px-email-labels"] = async () => {
 ACT["px-email-label"] = el => { const l = (PX.labels || []).find(x => x.labelId === el.value); S.settings.emailCapture = Object.assign(pxEmailCfg(), { labelId: l ? l.labelId : "", labelName: l ? l.name : "" }); saveSettings(); pxRefresh(); };
 ACT["px-email-remove"] = el => { S.settings.emailCapture = Object.assign(pxEmailCfg(), { removeLabel: !!el.checked }); saveSettings(); };
 const pxGmailQueryLabel = n => String(n).trim().toLowerCase().replace(/[\s/&()]+/g, "-");
+/** Import the threads with the chosen Gmail label as Inbox tasks (threads already imported are skipped; the label is removed when asked). → {made} */
 async function pxImportEmails() {
   const c = pxEmailCfg(); if (!c.labelId) return { made: [] };
   const done = new Set(Object.values(S.tasks).filter(t => t.ext && t.ext.system === "gmail" && t.ext.threadId).map(t => String(t.ext.threadId)));
@@ -76,6 +85,7 @@ function pxEvTime(t) {
   if (/[zZ]$|[+-]\d\d:?\d\d$/.test(s)) { const d = new Date(s); return isNaN(d) ? null : pxLocal(d); }
   return s.slice(0, 16);
 }
+/** Calendar events from the connector (after Pipes "gcal:raw") → the overlay's shape, leaving out events Trellis itself put on the calendar. */
 function pxNormEvents(list) {
   list = Pipes.run("gcal:raw", list);
   const own = new Set(); Object.values(S.tasks).forEach(t => Object.values(t.calEvents || {}).forEach(v => { const id = typeof v === "string" ? v : v && v.id; if (id) own.add(id); }));
@@ -85,18 +95,21 @@ function pxNormEvents(list) {
 /** Overlay sources registered by native builds (ICS feeds etc.): fns(rangeStart, rangeEnd) → [{id,title,start,end,allDay,url,source}] */
 window.TRELLIS_CALENDAR_OVERLAYS = window.TRELLIS_CALENDAR_OVERLAYS || []; // the one array: change it in place
 function registerCalendarOverlay(fn) { const l = window.TRELLIS_CALENDAR_OVERLAYS; l.includes(fn) || l.push(fn); scheduleRender(); }
+/** Every overlay event for the calendar's visible range: Google Calendar (while the overlay is on) and each TRELLIS_CALENDAR_OVERLAYS source. */
 function pxAllEvents() {
   const out = S.settings.gcalOverlay ? PX.gcal.events.slice() : [];
   const { lo, hi } = pxCalRange();
   (window.TRELLIS_CALENDAR_OVERLAYS || []).forEach(fn => { try { const r = fn(lo, hi); if (Array.isArray(r)) out.push(...r.filter(e => e && e.start)); } catch (e) { console.error(e); } });
   return Pipes.run("px:events", out);
 }
+/** The overlay events on day d (all-day events by their end-exclusive range, timed ones by date). */
 function pxEventsOn(d) {
   return pxAllEvents().filter(e => {
     if (e.allDay) { const endEx = e.end && e.end.length === 10 ? e.end : addDays(e.start, 1); return e.start <= d && d < endEx; }
     const ed = (e.end || e.start).slice(0, 10); return e.start.slice(0, 10) <= d && d <= ed;
   });
 }
+/** The date range the calendar views show (a week either side of the shown day or month). → {lo, hi} */
 function pxCalRange() {
   const d = typeof calDay === "function" ? calDay() : today();
   const lo = typeof calMonthStart === "function" ? (calMonthStart() < addDays(d, -7) ? calMonthStart() : addDays(d, -7)) : addDays(d, -7);
@@ -121,7 +134,9 @@ ACT["px-gcal-refresh"] = async () => {
   finally { PX.gcal.busy = false; scheduleRender(); pxRefresh(); }
 };
 const pxEvLabel = e => `${e.allDay ? I7s("All day") : fmtTime(e.start.slice(11, 16))} · ${e.title} (${e.source || "Google Calendar"}, ${I7("readOnlyLc", "read-only")})`;
+/** An overlay event as a chip (a link to Google Calendar when it has a safe URL). */
 const pxEvChip = (e, cls = "gc-chip") => `<a class="${cls}" ${e.url && safeUrl(e.url) ? `href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer"` : ""} title="${esc(pxEvLabel(e))}" aria-label="${esc(pxEvLabel(e))}">${pxIc(PX_CALIC, "i mini")}${e.allDay ? "" : `<span class="tc-ct">${esc(typeof calShort === "function" ? calShort(calMinOf(e.start)) : e.start.slice(11, 16))}</span>`}<span class="gc-n">${esc(e.title)}</span></a>`;
+/** The calendar toolbar's Google Calendar toggle and refresh buttons, with the last error. */
 function pxGcalToolbar() {
   const on = !!S.settings.gcalOverlay; const g = PX.gcal;
   return `<span class="gc-tools"><button class="chip btnchip ${on ? "on" : ""}" data-act="px-gcal-toggle" aria-pressed="${on}" title="Show events from Google Calendar (read-only)">${pxIc(PX_CALIC, "i mini")}Google Calendar</button>${on ? `<button class="btn sm" data-act="px-gcal-refresh" ${g.busy ? "disabled" : ""}>${ic("review")}${g.busy ? "Loading…" : "Refresh"}</button>${g.fetchedAt ? `<span class="muted gc-when">${esc(pxT("gcal.events", { count: g.events.length }))} · fetched ${esc(new Date(g.fetchedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }))}</span>` : ""}` : ""}</span>`;
@@ -158,6 +173,7 @@ AFTER.push(meta => {
   }
 });
 document.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest(".gc-block,.gc-chip,.gc-row")) e.stopPropagation(); }, true);
+/** The Google Calendar overlay Settings rows: what it shows, the switch and refresh. */
 function pxGcalSettingsHTML() {
   const g = PX.gcal;
   return `<p class="muted" style="margin:0;font-size:12px">Show events from your Google Calendar in Trellis's calendar views. They're read-only and open in Google Calendar. Trellis's own reminder events are left out.</p>

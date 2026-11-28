@@ -15,12 +15,15 @@
   const FILE_MAX = 8000, WS_MAX = 16000, READ_MAX = 2 * 1024 * 1024;
   const TEXT = /^(text\/|application\/(json|xml|x-yaml|yaml|x-ndjson))/i, EXT = /\.(txt|md|markdown|csv|tsv|json|ya?ml|xml|log|html?|ini|toml|rst|tex|bib)$/i;
   const isText = (type, name) => TEXT.test(type || "") || EXT.test(name || "");
+  /** Plain text of a file's contents (HTML files reduced to their text), with line ends and blank runs normalised. */
   const asText = (s, name, type) => (/html/i.test(type || "") || /\.html?$/i.test(name || "") ? (new DOMParser().parseFromString(String(s), "text/html").body || {}).textContent || "" : String(s)).replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  /** Add a file's text to the chat as a context chip (capped at FILE_MAX characters, with a toast when cut). */
   function chip(name, text, add) {
     const cut = text.length > FILE_MAX; add({ kind: "ext", id: "file:" + name, label: "📎 " + name, text: text.slice(0, FILE_MAX), max: FILE_MAX + 200 });
     if (cut) toast(L("cut", "Added the first {n} characters of {name}.", { n: FILE_MAX.toLocaleString(), name }));
   }
   const bad = () => toast(L("fileBad", "Only text files up to 2 MB (text, Markdown, CSV, JSON, HTML)."));
+  /** Pick a local text file (a hidden file input made once) and add its text as context. */
   function pickFile(add) {
     let inp = document.getElementById("aibFile");
     if (!inp) { inp = document.createElement("input"); inp.type = "file"; inp.id = "aibFile"; inp.hidden = true; inp.accept = ".txt,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.xml,.log,.html,.htm,text/*,application/json"; document.body.appendChild(inp); }
@@ -29,12 +32,14 @@
   }
   /* attachments of the open workspace's tasks, projects and pages */
   const inWs = r => { try { return !OrgWs.multi() || OrgWs.of(r) === OrgWs.active(); } catch (e) { return true; } };
+  /** The text attachments of tasks, projects and pages in the open workspace. → [{a, owner}] */
   function attachments() {
     const out = []; const own = (rec, a) => { if (a && a.id && isText(a.type, a.name)) out.push({ a, owner: rec.title || rec.name || "" }); };
     Object.values(S.tasks).concat(Object.values(S.projects), W.AFP ? AFP.pages() : []).forEach(r => { if (r && !r.deletedAt && inWs(r)) (r.attachments || []).forEach(a => own(r, a)); });
     return out.slice(0, 200);
   }
   let ATT = null, ADD = null;
+  /** Open the attachment picker; the chosen attachment's text becomes a context chip. */
   function pickAtt(add) {
     ATT = attachments(); ADD = add;
     openModal(`<h2>${esc(LX("plx.f.attachments", "Attachments"))}</h2>${ATT.length ? `<div class="stack aib-atts">${ATT.map((x, i) => `<button type="button" class="choice" data-act="aib-att" data-v="${i}"><b>📎 ${esc(x.a.name || "file")}</b><span class="muted"> ${esc(x.owner)}</span></button>`).join("")}</div>` : `<p class="muted">${esc(L("attNone", "No text attachments in this workspace."))}</p>`}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button></div>`);
@@ -58,6 +63,7 @@
     return { name, text: out.join("\n").slice(0, WS_MAX) };
   }
   let WSX = null;
+  /** Open the Whole workspace dialog: a digest of the open workspace (refused for an end-to-end encrypted space unless confirmed) added as context. */
   function pickWs(add) {
     const d = digest(); let e2e = false; try { const sp = TrellisSpaces.get(OrgWs.active()); e2e = !!(sp && sp.e2e); } catch (x) { e2e = false; }
     WSX = { d, add, e2e }; B.test.ws = WSX;

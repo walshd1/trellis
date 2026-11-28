@@ -19,6 +19,7 @@
   const W = window; const T = (k, fb, v) => LX("w13c." + k, fb, v);
   const CACHE = "trellis-stt-v1", KEY = k => "https://stt.trellis.invalid/" + k, HEX = /^[0-9a-f]{64}$/i;
   const MODELS = { tiny: { label: "tiny", bytes: 75 * 1048576 }, base: { label: "base", bytes: 145 * 1048576 } };
+  /** Whether offline transcription can run in this browser (WebAssembly, workers, Cache API, audio decoding). → {ok, reason} */
   function support() {
     const lacks = what => ({ ok: false, reason: T("sttLacks", "this browser lacks {what}.", { what }) });
     if (!(W.WebAssembly && WebAssembly.validate)) return lacks("WebAssembly");
@@ -29,6 +30,7 @@
     return { ok: true };
   }
   const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+  /** Fetch an http(s) URL as bytes, reporting progress per chunk (onChunk); no credentials, no cache. → Promise<Uint8Array> */
   async function bytesOf(url, signal, onChunk) {
     if (!/^https?:\/\//i.test(url)) throw new Error("refused: " + url);
     const r = await fetch(url, { signal, credentials: "omit", cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status + " " + url);
@@ -37,6 +39,7 @@
     for (;;) { const { value, done } = await rd.read(); if (done) break; parts.push(value); n += value.length; onChunk(value.length); }
     const out = new Uint8Array(n); let o = 0; parts.forEach(p => { out.set(p, o); o += p.length; }); return out;
   }
+  /** Download model id from o.source: the manifest, then each file, every one checked against its SHA-256 before it is cached. */
   async function download(id, o) {
     if (!MODELS[id]) throw new Error("unknown model " + id);
     const base = String(o.source || "").trim().replace(/\/+$/, "") + "/"; if (!/^https?:\/\//i.test(base)) throw new Error(T("sttNoSrc", "Enter the address the model files are served from (or connect a Trellis Sync server)."));
@@ -58,6 +61,7 @@
     return true;
   }
   async function has(id) { try { return !!(await (await caches.open(CACHE)).match(KEY(id + "/meta"))); } catch (e) { return false; } }
+  /** Delete model id from the cache (the shared runtime too once no model is left) and stop its engine. */
   async function remove(id) {
     const c = await caches.open(CACHE); await c.delete(KEY(id + "/meta")); await c.delete(KEY(id + "/model"));
     if (!(await Promise.all(Object.keys(MODELS).map(has))).some(Boolean)) { for (const k of await c.keys()) await c.delete(k); }
@@ -71,6 +75,7 @@
     return (await off.startRendering()).getChannelData(0).slice();
   }
   let eng = null, seq = 0;
+  /** The worker that runs model id, started from the cached runtime and model (one at a time). → Promise of the ready engine */
   async function engine(id) {
     if (eng && eng.id === id) return eng.ready;
     if (eng) { eng.worker.terminate(); eng = null; }
@@ -90,6 +95,7 @@
     eng = e; e.ready.catch(() => { if (eng === e) { worker.terminate(); eng = null; } });
     return e.ready;
   }
+  /** Transcribe a recording offline with the chosen model (default tiny). → Promise<string> */
   async function transcribe(blob, o = {}) {
     const id = MODELS[o.model] ? o.model : "tiny"; const e = await engine(id); const pcm = await pcmOf(blob);
     return new Promise((res, rej) => { const k = ++seq; e.waits.set(k, { res, rej }); e.worker.postMessage({ type: "run", id: k, pcm, lang: o.lang || "" }, [pcm.buffer]); });

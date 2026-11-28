@@ -1,5 +1,6 @@
 /* PDF export with an embedded Unicode font (subset on the device), images and table grid lines, around the built-in writer (W10A; prefix w10a).
- * Lazy: js/io/pdf-unicode.js loads it on the first PDF export (ACT w9p-pdf, W10A.exportPdf). */
+ * Lazy: js/io/pdf-unicode.js loads it on the first PDF export (ACT w9p-pdf, W10A.exportPdf).
+ * Tests: test/wave10-ai.smoke.js and test/wave9-pages.smoke.js (page PDF export). */
 "use strict";
 (() => {
   if (!W10A.test) return;
@@ -66,6 +67,7 @@
     return out;
   }
   const FONTS = {};
+  /** Load a Unicode font (regular or bold) once, with a timeout. → Promise of the font bytes */
   function loadFont(k) {
     if (FONTS[k]) return FONTS[k];
     const p = (async () => {
@@ -89,6 +91,7 @@
       objects: add => { const ids = {}; Object.keys(NAMES).forEach(k => { ids[k] = add(`<< /Type /Font /Subtype /Type1 /BaseFont /${NAMES[k]} /Encoding /WinAnsiEncoding >>`); }); return `/Font << ${Object.keys(NAMES).map(k => `/${FK[k]} ${ids[k]} 0 R`).join(" ")} >>`; },
     };
   }
+  /** Subset the regular and bold fonts to the glyphs the document uses and give the writer their PDF objects. */
   function uniFonts(fR, fB) {
     const used = { R: new Map(), B: new Map() }; const ttf = k => (k === "B" ? fB : fR); const keyOf = f => (f === "B" && fB ? "B" : "R");
     const gids = (t, f) => { const k = keyOf(f), font = ttf(k); const out = []; for (const ch of String(t).replace(DROP, "").replace(/\t/g, " ")) { const c = ch.codePointAt(0); if (c < 32) continue; const g = font.map.get(c === 0xa0 ? 32 : c) || 0; out.push(g); if (g) used[k].set(g, ch); } return { k, out, font }; };
@@ -121,6 +124,7 @@
   }
   /** Characters the embedded font can't draw (missing glyphs or scripts that need shaping). */
   function uniBad(font, text) { const bad = new Set(); for (const ch of String(text).replace(DROP, "")) { const c = ch.codePointAt(0); if (c < 32) continue; if (COMPLEX.test(ch) || !font.map.get(c === 0xa0 ? 32 : c)) bad.add(ch); } return bad; }
+  /** Page text with Trellis link tokens ([[page:…]], [[task:…]]) replaced by their titles. */
   const stripTok = (s, titleOf) => String(s || "").replace(/\[\[page:([A-Za-z0-9_-]+)(?:\|([^\]\n]*))?\]\]/g, (m, id, l) => (titleOf && titleOf(id)) || l || "").replace(/\[\[(task|project):([A-Za-z0-9_-]+)(?:\|([^\]\n]*))?\]\]/gi, (m, k, id, l) => l || "");
   /** Page Markdown → [{k: "md", text} | {k: "img", alt, src} | {k: "table", rows: [[cell]]}] (code fences stay Markdown). */
   function segment(md) {
@@ -139,6 +143,7 @@
     }
     flush(); return out;
   }
+  /** The data URL of an attachment shown in a page (rich notes data, else its stored source), or "". */
   function attUrl(id) {
     const d = W.W5BRich && W.W5BRich.attData ? W.W5BRich.attData(id) : ""; if (d) return d;
     if (typeof attSrc !== "function") return "";
@@ -269,6 +274,7 @@
   }
   /* ACT w9p-pdf: js/io/pdf-unicode.js (start-up) loads this file on the first click and calls this. */
   {
+    /** ACT w9p-pdf: export the page as PDF with the Unicode font (falls back to the built-in writer). */
     const pdfAct = async (el, e, c) => {
       const id = (c && c.v) || (el && el.dataset && el.dataset.v); if (typeof closeModal === "function") closeModal();
       const A = W.AFP; const p = A && A.get ? A.get(id) : null; if (!p) return;

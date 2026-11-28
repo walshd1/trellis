@@ -1,4 +1,9 @@
-/* Web Push settings (notifications with Trellis closed); sync server REST helper (W10IUI: test hook; prefix w10i). */
+/* Web Push settings (notifications with Trellis closed) and the sync server REST helper shared by the w10i files (W10IUI: test hook
+ * and hub, W10IUI._h: api, server, say, refresh, msgHTML, META …; prefix w10i, strings w10i.*). Subscribing registers this device's
+ * push subscription with the sync server (which sends reminders while Trellis is closed); preferences follow settings:saved;
+ * a notification click opens its task. Loads at start-up (index.html): js/integrations/automation.js, plugin-packages.js and
+ * tracker-sources.js use its hub. Registers: ACT w10i-push-on, -off, -load, -test; SETTINGS_SECTIONS w10i-push; Hooks
+ * "settings:saved"; a service-worker message listener. Tests: test/wave10-int.smoke.js, test/applock.smoke.js, test/audit8-app.smoke.js. */
 "use strict";
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined" || typeof ACT === "undefined" || typeof S === "undefined") return;
@@ -15,12 +20,14 @@
     return ["desktop", "android", "ios", "mobile"].includes(w.TRELLIS_PLATFORM);
   };
   const artifact = () => !apps() && !!(window.claude && window.claude.use);
+  /** A readable message for a sync server error (no server connected, else its message or code). */
   const errMsg = e => (e && e.code === "no_server" ? IT("noServer", "Connect a Trellis Sync server first (Settings → Sync → Trellis Sync Server, direct).") : String((e && (e.message || e.code)) || e || "error").slice(0, 200));
   /* ---------------- sync server REST ---------------- */
   async function server() {
     if (W.test.server) return W.test.server;
     try { return window.W6D && typeof W6D.syncServer === "function" ? await W6D.syncServer() : null; } catch (e) { return null; }
   }
+  /** Call the sync server's REST API (method, path, JSON body; s0: a server to use). Throws {code: no_server} or the server's error. → Promise of the JSON */
   async function api(method, path, body, s0) {
     const s = s0 || await server(); if (!s) throw { code: "no_server" };
     const f = W.fetch || (typeof fetch === "function" ? fetch.bind(window) : null);
@@ -33,6 +40,7 @@
 
   /* ---------------- 1. Notifications with Trellis closed (Web Push) ---------------- */
   const b64ToBytes = s => { const p = String(s).replace(/-/g, "+").replace(/_/g, "/"); const bin = atob(p + "===".slice((p.length + 3) % 4)); return Uint8Array.from(bin, c => c.charCodeAt(0)); };
+  /** What this browser offers for Web Push (supported, permission, subscribe), or the test stand-in W.env. */
   const env = () => W.env || {
     supported: () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && /^https?:$/.test(location.protocol),
     permission: () => (typeof Notification !== "undefined" ? Notification.permission : "denied"),
@@ -46,6 +54,7 @@
     if (!env().supported()) return IT("pushNoSupport", "This browser can't receive push notifications here. Install Trellis as a web app (Add to Home Screen / Install) from an https address and try again.");
     return "";
   }
+  /** The notification texts the server uses for this device's language (Complete, Snooze, Due, Starts …). */
   const labels = () => ({ complete: IT("pushComplete", "Complete"), snooze: IT("pushSnooze", "Snooze 10 min"), due: IT("pushDue", "Due"), starts: IT("pushStarts", "Starts"), planned: IT("pushPlanned", "Planned"), reminder: IT("pushReminder", "Reminder"), dueToday: IT("pushDueToday", "Due today"), startsToday: IT("pushStartsToday", "Starts today"), private: L("lock.notif") });
   /** This device's reminder preferences, which the server applies to what it pushes here (server/src/push-reminders.js). */
   const pushPrefs = () => { const st = S.settings || {}; const d = st.w10dDateRem; return { remindAtStart: st.remindAtStart !== false, remindAtDue: st.remindAtDue !== false, off: !!st.spvRemOff, dateRem: d && typeof d === "object" && /^\d{2}:\d{2}$/.test(d.time || "") ? { time: d.time, start: d.start !== false, due: d.due !== false } : null, ...(locked() ? { private: true } : {}) }; };
@@ -57,7 +66,9 @@
   Object.assign(W, { pushPrefs, pushPrefsSync, labels, lockFlag });
   Hooks.on("settings:saved", () => { clearTimeout(W.prefsTimer); W.prefsTimer = setTimeout(pushPrefsSync, 1500); });
   setTimeout(pushPrefsSync, 5000);
+  /** Load this account's push subscriptions and the server's public key. */
   async function pushLoad() { try { const v = await api("GET", "/v1/push"); W.push.subs = v.subscriptions || []; W.push.key = v.publicKey; } catch (e) { W.push.subs = null; W.push.err = errMsg(e); } refresh(); }
+  /** Turn on notifications with Trellis closed: permission, the browser's push subscription, then register it with the server. */
   async function pushSubscribe() {
     if (W.busy.push) return; W.busy.push = true; say("push", IT("pushWorking", "Setting up…"));
     try {
@@ -79,6 +90,7 @@
     } catch (e) { say("push", errMsg(e), "err"); }
     finally { W.busy.push = false; refresh(); }
   }
+  /** Remove a push subscription (id, else this device's) from the server and the browser. */
   async function pushUnsubscribe(id) {
     W.busy.push = true; refresh();
     try {

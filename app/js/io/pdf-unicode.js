@@ -1,6 +1,7 @@
 /* PDF export with an embedded Unicode font (W10A; prefix w10a): the writer, js/io/pdf-unicode-writer.js, loads on the first
  * PDF export (start-up weight). Here, at this slot: ACT w9p-pdf (replacing js/io/pdf-export.js's) and W10A.exportPdf, which
- * load it and then call it. W10A.parseTTF / subsetTTF / segment exist once it has loaded. */
+ * load it and then call it. W10A.parseTTF / subsetTTF / segment exist once it has loaded.
+ * Loads at start-up (index.html). ACT: w9p-pdf. Tests: test/wave10-ai.smoke.js. */
 "use strict";
 (() => {
   if (!W10A.test) return;

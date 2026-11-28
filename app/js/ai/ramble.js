@@ -1,4 +1,8 @@
-/* Ramble: speak several tasks, transcribed and split by the model, outside claude.ai (W9A; prefix w9a). */
+/* Ramble (W9A; prefix w9a, strings w9a.rb*): speak several tasks at once outside claude.ai; the recording is transcribed by the
+ * AI provider's speech model and split by the model into tasks (with project, dates and tags) to check before they go to the
+ * Inbox. Needs an AI provider with speech to text and a microphone (rambleOK). Loads at start-up.
+ * Registers: ACT w9a-ramble, w9a-rb-start / -stop / -cancel / -reset / -extract / -add; AFTER (the Ramble button).
+ * Tests: test/wave9-ai.smoke.js, test/wave10-ai.smoke.js. */
 "use strict";
 (() => {
   if (!W9A.test) return;
@@ -12,9 +16,11 @@
      ====================================================================== */
   const RB = { state: "idle", rec: null, stream: null, chunks: [], started: 0, tick: null, transcript: "", items: null, error: "" };
   T.RB = RB;
+  /** Whether Ramble can run here: an AI provider with speech to text, a microphone and MediaRecorder. */
   const rambleOK = () => { const A = W.AFA; if (!A || !A.status) return false; const st = A.status(); return !!(st.ok && st.stt && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof W.MediaRecorder === "function"); };
   const MAX_SEC = 600;
   const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  /** The Ramble dialog for its state: recording timer, transcript to edit, the extracted tasks with boxes, errors. */
   function rambleHTML() {
     const el = Math.floor((Date.now() - RB.started) / 1000);
     let h = `<h2>${esc(IT("rbTitle", "Ramble"))}</h2><p class="sub">${esc(IT("rbSub", "Talk through everything on your mind. AI turns it into separate tasks for you to check before they go to the Inbox."))}</p>`;
@@ -29,6 +35,7 @@
     }
     return h;
   }
+  /** Redraw the Ramble dialog in place (keeping the edited transcript), or open it. */
   function rbRender() {
     const mw = $1("#modalWrap"); const m = mw && !mw.hidden && $1(".modal.w9a-rb", mw);
     if (m) { const ta = $1("#w9aRbTx"); if (ta) RB.transcript = ta.value; m.innerHTML = rambleHTML(); return; }
@@ -36,6 +43,7 @@
   }
   const rbStopTracks = () => { try { (RB.stream && RB.stream.getTracks() || []).forEach(x => x.stop()); } catch (e) {} RB.stream = null; clearInterval(RB.tick); RB.tick = null; };
   function openRamble() { RB.state = "idle"; RB.transcript = ""; RB.items = null; RB.error = ""; rbRender(); }
+  /** Start recording (asks for the microphone; stops by itself after MAX_SEC). */
   async function rbStart() {
     RB.error = "";
     try {
@@ -48,7 +56,9 @@
     } catch (e) { rbStopTracks(); RB.state = "idle"; RB.error = e && (e.name === "NotAllowedError" || e.name === "SecurityError") ? IT("rbDenied", "Microphone access was blocked. Allow it in the browser's site settings and try again.") : IT("rbNoMic", "Couldn't start the microphone on this device."); }
     rbRender();
   }
+  /** Stop recording and move on to transcribing. */
   function rbStop() { if (!RB.rec || RB.state !== "recording") return; RB.state = "transcribing"; rbRender(); try { RB.rec.requestData && RB.rec.requestData(); } catch (e) {} try { RB.rec.stop(); } catch (e) { rbAfterStop(); } }
+  /** Transcribe the recording (AFA.transcribe) into the editable transcript. */
   async function rbAfterStop() {
     const type = (RB.rec && RB.rec.mimeType) || "audio/webm"; rbStopTracks();
     const blob = new Blob(RB.chunks, { type }); RB.chunks = [];
@@ -59,6 +69,7 @@
       RB.state = "review"; rbRender(); await rbExtract();
     } catch (e) { RB.state = "idle"; RB.error = (e && e.message) || IT("copErr", "No suggestions this time."); rbRender(); }
   }
+  /** Ask the model to split the transcript into tasks (title, project, dates, tags) and show them to check. */
   async function rbExtract() {
     const ta = $1("#w9aRbTx"); if (ta) RB.transcript = ta.value; const tx = RB.transcript.trim(); if (!tx) return;
     RB.state = "extracting"; RB.error = ""; rbRender();
@@ -73,6 +84,7 @@
     } catch (e) { RB.error = (e && e.message) || IT("copErr", "No suggestions this time."); }
     RB.state = "review"; rbRender();
   }
+  /** Add the checked tasks to the Inbox (a spoken day becomes the planned date) and close the dialog. */
   function rbAdd() {
     const picks = [...document.querySelectorAll("[data-w9a-rb]:checked")].map(x => RB.items[+x.dataset.w9aRb]).filter(Boolean); if (!picks.length) return;
     /* w10d (FULL-TODOIST #148): a spoken day is the task's date — planned in Todoist style (a plain date there means "do it that day"), due otherwise */

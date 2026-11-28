@@ -26,6 +26,7 @@ const PLT = (() => {
   const EPIC = () => ({ id: "epic", name: T("epic", "Epic"), icon: "⚡", builtin: true, fields: null });
   const typesOf = p => (p && Array.isArray(p.itemTypes) ? p.itemTypes : null);
   const typesFor = p => (typesOf(p) ? typesOf(p).concat([EPIC()]) : [EPIC()]);
+  /** A task's work-item type (its project's types, or the built-in epic). → type or null */
   const typeById = (t, id = t && t.typeId) => { if (!id) return null; if (id === "epic") return EPIC(); return (typesOf(S.projects[t.projectId]) || []).find(x => x.id === id) || null; };
   const typeOf = t => (typeById(t) ? t.typeId : null);
   const isEpic = t => !!t && t.typeId === "epic";
@@ -67,6 +68,7 @@ const PLT = (() => {
   function epicChildren(t) { return Engine.subtreeIds(t.id, S.tasks).filter(id => id !== t.id).map(id => S.tasks[id]).filter(x => x && !x.deletedAt); }
   const epicProgress = t => rollup(epicChildren(t), planeGroupOf);
   H.epicProgress = epicProgress; H.epicChildren = epicChildren;
+  /** A progress bar (done of total) for an epic or initiative. */
   const bar = pr => `<span class="pj-prog plt-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${pr.total}" aria-valuenow="${pr.done}" aria-label="${esc(T("progressOf", "{done} of {total} done", pr))}"><i style="width:${pr.pct}%"></i></span>`;
   DRAWER_SECTIONS.push(t => {
     if (t.deletedAt || !t.projectId) return "";
@@ -90,6 +92,7 @@ const PLT = (() => {
   /* ---------------------------------------------------------------- Epics page */
   NAV_EXTRA.push({ group: "gtd", route: "epics", get label() { return T("epics", "Epics"); }, icon: "module", count: () => all().filter(t => isEpic(t) && isOpen(t)).length || "" });
   ROUTES.push(r => (r === "epics" ? { kind: "plt-epics", title: T("epics", "Epics"), sub: T("epicsSub", "Large work items that group sub-items across cycles. Progress comes from their sub-items."), noQuickAdd: true } : null));
+  /** An epic as a row with its project and progress. */
   const epicRow = t => { const pr = epicProgress(t); const p = S.projects[t.projectId]; return `<div class="row plt-erow" data-act="open" data-id="${esc(t.id)}"><div class="row-main"><div class="row-title">⚡ ${esc(t.title || T("untitled", "Untitled"))}</div><div class="row-meta">${p ? `<span>${esc(p.name)}</span>` : ""}${V.stateIcon ? `<span>${planeStateOf(t) ? V.stateIcon(planeStateOf(t).group, planeStateOf(t).color) + esc(planeStateOf(t).name) : ""}</span>` : ""}<span>${esc(T("progressOf", "{done} of {total} done", pr))}</span></div></div><div class="plt-ebar">${bar(pr)}</div></div>`; };
   BODY["plt-epics"] = () => {
     const eps = all().filter(isEpic); const open = eps.filter(isOpen), done = eps.filter(t => !isOpen(t));
@@ -101,6 +104,7 @@ const PLT = (() => {
   const inits = () => S.settings.initiatives || [];
   const INIT_STATUS = [["planned", () => T("is.planned", "Planned"), "#3f76ff"], ["active", () => T("is.active", "Active"), "#f59e0b"], ["paused", () => T("is.paused", "Paused"), "#737373"], ["completed", () => T("is.completed", "Completed"), "#16a34a"], ["cancelled", () => T("is.cancelled", "Cancelled"), "#dc2626"]];
   const statusInfo = k => { const s = INIT_STATUS.find(x => x[0] === k) || INIT_STATUS[0]; return { key: s[0], label: s[1](), color: s[2] }; };
+  /** The work items of an initiative: its projects' items and its epics' children, once each. */
   function initItems(ini) {
     const ids = new Set(); const out = [];
     (ini.projectIds || []).forEach(pid => all().forEach(t => { if (t.projectId === pid && t.status !== "reference" && !ids.has(t.id)) { ids.add(t.id); out.push(t); } }));
@@ -115,6 +119,7 @@ const PLT = (() => {
     if (r.startsWith("initiative-")) { const ini = inits().find(x => x.id === r.slice(11)); if (!ini) return null; return { kind: "plt-init", iid: ini.id, title: ini.name, sub: statusInfo(ini.status).label, headKey: ini.name + "|" + ini.status, noQuickAdd: true, actions: `<button class="btn" data-act="plt-init-edit" data-v="${esc(ini.id)}">${ic("edit")}${esc(T("edit", "Edit"))}</button>` }; }
     return null;
   });
+  /** An initiative's status chip. */
   const chipS = ini => { const s = statusInfo(ini.status); return `<span class="chip plt-ist" style="--ic:${s.color}"><i class="pl-dot" style="background:${s.color}"></i>${esc(s.label)}</span>`; };
   BODY["plt-inits"] = () => {
     if (!inits().length) return emptyHTML("flag", T("noInits", "No initiatives yet"), T("noInitsSub", "Create one to track a goal across several projects and epics."));
@@ -129,6 +134,7 @@ const PLT = (() => {
     h += `<div class="group"><div class="group-h">${esc(T("epics", "Epics"))}<span class="n">${(ini.epicIds || []).length}</span></div><div class="list">${(ini.epicIds || []).map(id => S.tasks[id]).filter(Boolean).map(epicRow).join("")}</div></div>`;
     return h;
   };
+  /** The new / edit initiative dialog: name, status, projects and epics. */
   function initModal(ini) {
     const eps = all().filter(isEpic);
     openModal(`<h2>${esc(ini ? T("editInit", "Edit initiative") : T("newInit", "New initiative"))}</h2><form class="stack" data-form="plt-init" data-v="${esc(ini ? ini.id : "")}">

@@ -1,4 +1,7 @@
-/* The user's sync server for the app: API calls, API tokens in Settings → Sync, Unsplash through the server (W9P; prefix w9p). */
+/* The user's sync server for the app (W9P; prefix w9p, strings w9p.*): API calls, API tokens in Settings → Sync (create with
+ * scopes, copy once, revoke), and Unsplash through the server. W9P._h gets server, api and known for js/notes/link-previews.js.
+ * Loads at start-up (index.html). Registers: SETTINGS_SECTIONS w9p-tokens; ACT form:w9p-tok-new, w9p-tok-del, w9p-tok-copy,
+ * w9p-tok-done. Tests: test/wave9-pages.smoke.js, test/wave11-sec.smoke.js, test/wave12-core.smoke.js. */
 "use strict";
 (() => {
   if (!window.W9P) return;
@@ -11,6 +14,7 @@
      ====================================================================== */
   const server = async () => { try { if (W.test.server) return W.test.server; return window.W6D && typeof W6D.syncServer === "function" ? await W6D.syncServer() : null; } catch (e) { return null; } };
   const F = () => W.test.fetch || window.fetch.bind(window);
+  /** Call the sync server's API (path, fetch options with a JSON body); no server throws code no_server. → Promise of the JSON */
   async function api(path, o = {}) {
     const srv = await server(); if (!srv) throw Object.assign(new Error(IT("noServer", "Connect a Trellis Sync server first (Settings → Sync).")), { code: "no_server" });
     const r = await F()(srv.base + path, { method: o.method || "GET", headers: Object.assign({ Authorization: "Bearer " + srv.token }, o.body ? { "Content-Type": "application/json" } : {}), body: o.body ? JSON.stringify(o.body) : undefined });
@@ -28,7 +32,9 @@
      3. API TOKENS (Settings → Sync): create, list, revoke
      ====================================================================== */
   const TK = { list: null, err: "", busy: false, made: null, loadedFor: null };
+  /** The token scopes offered (read, write, capture) with their labels and explanations. */
   const SCOPES = () => [["read", IT("scRead", "Read"), IT("scReadSub", "List and read tasks, projects, pages and attachments")], ["write", IT("scWrite", "Write"), IT("scWriteSub", "Create, change, complete and delete")], ["capture", IT("scCapture", "Capture"), IT("scCaptureSub", "Only add to the Inbox (POST /v1/capture)")]];
+  /** Load the account's API tokens from the server (once per server unless force). */
   async function loadTokens(force) {
     const srv = await server(); if (!srv) { TK.list = null; TK.loadedFor = null; refreshSet(); return; }
     if (!force && TK.loadedFor === srv.base && TK.list) return;
@@ -39,6 +45,7 @@
   }
   W.loadTokens = loadTokens; W.TK = TK;
   const fmtDay = ms => { try { return new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); } catch (e) { return String(ms); } };
+  /** Settings → Sync → API tokens: the list with revoke, the new-token form and the new token shown once. */
   function tokensHTML() {
     if (!srvKnown) { probeServer().then(s => { if (s) { TK.loadedFor = null; loadTokens(); } }); return `<p class="muted w9p-small">${esc(IT("tokNoSrv", "API tokens let scripts, shortcuts and other apps use your tasks through your Trellis Sync server. Connect a Trellis Sync server above to create them."))}</p>`; }
     if (TK.loadedFor !== srvKnown.base && !TK.busy) loadTokens();
@@ -98,6 +105,7 @@
      5. UNSPLASH through the sync server (operator key)
      ====================================================================== */
   const UN = { base: null, ok: null, pending: null };
+  /** The sync server when it can search Unsplash (asked once per server), else null. → Promise */
   async function unsplashServer() {
     const srv = await server(); if (!srv) return null;
     if (UN.base === srv.base && UN.ok !== null) return UN.ok ? srv : null;

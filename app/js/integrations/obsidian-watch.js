@@ -1,6 +1,15 @@
-/* Obsidian vault: watch a vault folder and write completions back (File System Access API; pure: W5B, Node; prefix w5b). */
+/* Obsidian vault: watch a vault folder and write completions back (File System Access API; prefix w5b, strings w5b.obs*).
+ * Part 1 is pure (W5B in the page, module.exports in Node): toggleCheckbox, setTaskNoteStatus and normTitle change one checkbox or
+ * a TaskNotes file's status and nothing else. Part 2 (Chromium and the installed app, on W5BUI): connect a vault folder (its handle
+ * in IndexedDB "w5b-obs", options in localStorage w5b-obs-v1), import its checkboxes and TaskNotes files through IOX.obsidian,
+ * re-read changed notes (FileSystemObserver, else polling) and write completions and reopenings back (W5BUI.writeBack).
+ * The "obsidian" Lazy group: js/integrations/obsidian-vault.js keeps the start-up stubs (the Settings section, whose body is
+ * W5BUI.obsSettingsHTML, and the completion hooks) and loads this file at start-up when a vault is connected, else on first use.
+ * Registers (once loaded): ACT w5b-obs-pick, -again, -scan, -off, -opt. Tests: test/wave5-big.test.js (pure part),
+ * test/wave5-big.smoke.js W5B-S06, test/wave6-data.smoke.js. */
 "use strict";
 (() => {
+  /** A checkbox title without tags, Tasks-plugin dates and fields, recurrence and priority marks: how a task is matched to its line. */
   const normTitle = s => String(s || "").replace(/(^|\s)#[^\s#]+/g, " ").replace(/(📅|🗓️?|⏳|🛫|✅|➕|❌)️?\s*\d{4}-\d{2}-\d{2}/gu, " ").replace(/[[(]\s*[a-zA-Z]+::[^\])]*[\])]/g, " ").replace(/🔁️?[^📅🗓⏳🛫✅➕❌🔺⏫🔼🔽⏬#\n]*/gu, " ").replace(/(🔺|⏫|🔼|🔽|⏬)/gu, " ").replace(/(🆔|⛔)️?\s*\S+/gu, " ").replace(/\s+/g, " ").trim().toLowerCase();
   const BOX = /^(\s*(?:[-*+]|\d+[.)])\s+\[)(.)(\]\s+)(.*)$/;
   /** Toggle one inline checkbox. hint {line (1-based), title}. Only the marker changes. → {text, line} | {error}. */
@@ -33,12 +42,16 @@
   /* 6. Obsidian vault: watch and write completions back (Mindwtr 247). Chromium / installed app: File System Access API.
      Settings in localStorage w5b-obs-v1 {group, requiredTag, writeBack, vault}; the folder handle in IndexedDB. */
   const OBS_KEY = "w5b-obs-v1";
+  /** The vault options {group, requiredTag, writeBack, vault} from localStorage, with defaults. */
   const obsCfg = () => { try { return Object.assign({ group: "note", requiredTag: "", writeBack: true }, SafeJSON.or(localStorage.getItem(OBS_KEY), null) || {}); } catch (e) { return { group: "note", requiredTag: "", writeBack: true }; } };
   const obsSave = c => { try { localStorage.setItem(OBS_KEY, JSON.stringify(c)); } catch (e) {} };
   const fsOK = () => typeof window.showDirectoryPicker === "function";
   const O = W.obs = { handle: null, perm: "none", sigs: null, paths: null, timer: null, busy: false, last: 0, scans: 0, writes: 0, files: 0, observer: null };
+  /** Run fn on the "kv" store of IndexedDB "w5b-obs" (the folder handle) in a transaction of mode. → Promise of the request's result */
   const kv = (mode, fn) => new Promise((res, rej) => { try { const rq = indexedDB.open("w5b-obs", 1); rq.onupgradeneeded = () => rq.result.createObjectStore("kv"); rq.onsuccess = () => { const tx = rq.result.transaction("kv", mode); const r = fn(tx.objectStore("kv")); tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); }; rq.onerror = () => rej(rq.error); } catch (e) { rej(e); } });
+  /** The permission state for the vault handle (read, or read-write with write-back on); ask: request it when not granted. → "granted" or other */
   async function permOf(h, ask) { try { const o = { mode: obsCfg().writeBack ? "readwrite" : "read" }; let p = h.queryPermission ? await h.queryPermission(o) : "granted"; if (p !== "granted" && ask && h.requestPermission) p = await h.requestPermission(o); return p; } catch (e) { return "denied"; } }
+  /** Collect the vault's Markdown files under dir (hidden folders and node_modules skipped, depth-limited) into out with their paths. */
   async function walk(dir, prefix, out, depth) {
     for await (const [name, h] of dir.entries()) {
       if (name.startsWith(".") || name === "node_modules") continue;
@@ -48,6 +61,7 @@
     }
     return out;
   }
+  /** Re-read the vault: changed and new notes are imported (IOX.obsidian through IOXUI.applyPlan), deleted notes remove their tasks. → counts or null */
   async function obsScan(force) {
     if (!O.handle || O.busy || W.sandbox) return null; if (O.perm !== "granted") return null;
     O.busy = true;
@@ -68,12 +82,14 @@
       return res;
     } catch (e) { O.err = String((e && e.message) || e); return null; } finally { O.busy = false; }
   }
+  /** Start watching the connected vault: a FileSystemObserver where there is one, else a poll timer. */
   function obsStart() {
     clearInterval(O.timer); O.timer = null; try { if (O.observer) O.observer.disconnect(); } catch (e) {} O.observer = null;
     if (!O.handle || O.perm !== "granted") return;
     if (typeof window.FileSystemObserver === "function") { try { O.observer = new window.FileSystemObserver(() => { clearTimeout(O.deb); O.deb = setTimeout(() => obsScan(false), 800); }); const pr = O.observer.observe(O.handle, { recursive: true }); if (pr && pr.catch) pr.catch(() => { try { O.observer.disconnect(); } catch (x) {} O.observer = null; }); } catch (e) { O.observer = null; } }
     O.timer = setInterval(() => { if (!document.hidden) obsScan(false); }, O.observer ? 60000 : 5000);
   }
+  /** Connect a vault folder handle: remember it, ask for permission (ask), scan it and start watching. */
   async function obsConnect(h, ask) {
     O.handle = h; O.sigs = null; O.perm = await permOf(h, ask);
     const c = obsCfg(); c.vault = h.name; obsSave(c);
@@ -92,7 +108,9 @@
   ACT["w5b-obs-off"] = async () => { clearInterval(O.timer); O.handle = null; O.sigs = null; O.perm = "none"; try { await kv("readwrite", s => s.delete("handle")); } catch (e) {} refresh(); };
   ACT["w5b-obs-opt"] = el => { const c = obsCfg(); c[el.dataset.k] = el.type === "checkbox" ? !!el.checked : el.value.trim(); obsSave(c); if (el.dataset.k !== "writeBack" && O.handle) obsScan(true); };
   if (fsOK()) kv("readonly", s => s.get("handle")).then(async h => { if (h && !O.handle) { O.handle = h; O.perm = await permOf(h, false); if (O.perm === "granted") { await obsScan(false); obsStart(); } } }).catch(() => {});
+  /** The file handle at a vault path (folders walked from the vault root). */
   async function fileAt(path) { let dir = O.handle; const segs = path.split("/"); for (const s of segs.slice(0, -1)) dir = await dir.getDirectoryHandle(s); return dir.getFileHandle(segs[segs.length - 1]); }
+  /** Write a task's completion (done) or reopening back to its note: the checkbox line or the TaskNotes status; refuses unless the line is found exactly once. → result or null */
   async function writeBack(t, done) {
     const cfg = obsCfg(); if (!cfg.writeBack || !O.handle || O.perm !== "granted" || W.sandbox || !t || !t.ext || t.ext.system !== "obsidian") return null;
     if (t.obsVault && O.handle.name && t.obsVault !== O.handle.name) return null;

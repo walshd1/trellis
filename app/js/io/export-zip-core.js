@@ -1,5 +1,6 @@
 /* Export everything as one ZIP and restore it, the part loaded on first use (W9D; prefix w9d; js/io/export-zip.js loads it):
- * building trellis-export-<date>.zip (backup.json, attachments/, manifest.json) and reading one back. Sets W9D._z. */
+ * building trellis-export-<date>.zip (backup.json, attachments/, manifest.json) and reading one back. Sets W9D._z.
+ * Loaded lazily by js/io/export-zip.js (ACT w9d-zip, w9d-zip-restore). Tests: test/wave9-data.smoke.js, test/r19-files.smoke.js. */
 "use strict";
 (() => {
   if (!window.W9D) return;
@@ -8,12 +9,15 @@
   const { deviceId, deviceName } = W._h;
   const { safeName } = Zip; // js/io/zip.js
   const seg = s => String(s).replace(/[^\w-]/g, "_").slice(0, 80); // synced ids: no path (R19-06)
+  /** The export object: every workspace's data (shared spaces through TrellisSpaces.forExport), as in a JSON backup. */
   const exportObj = () => { const d = typeof allWorkspacesData === "function" ? (typeof TrellisSpaces === "object" ? TrellisSpaces.forExport(allWorkspacesData()) : allWorkspacesData()) : { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings }; return { version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }; };
+  /** A data: URL's bytes (base64 or percent-encoded). → Uint8Array or null */
   function dataUrlBytes(u) {
     const m = /^data:([^;,]*)(;base64)?,([\s\S]*)$/.exec(String(u || "")); if (!m) return null;
     if (m[2]) { const bin = atob(m[3]); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
     return new TextEncoder().encode(decodeURIComponent(m[3]));
   }
+  /** An attachment's bytes: inline data, this device's large-file store, or the asset store; null for links and files this device doesn't have. → Promise */
   async function attBytes(a) {
     if (a.kind === "link") return null;
     if (a.data) return dataUrlBytes(a.data);
@@ -26,6 +30,7 @@
     if (!src || /^data:text\/plain/.test(src)) return null;
     try { const r = await (W.fetch || fetch)(src); if (!r.ok) return null; return new Uint8Array(await r.arrayBuffer()); } catch (e) { return null; }
   }
+  /** Build trellis-export-<date>.zip: backup.json, a manifest and every attachment this device holds under attachments/<owner>/<id>-<name>. → Promise of the ZIP bytes */
   async function buildZip() {
     const data = exportObj(); const files = [{ name: "backup.json", data: JSON.stringify(data, null, 2) }];
     const manifest = { format: "trellis-export", version: 1, exportedAt: data.exportedAt, device: deviceName() || deviceId(), files: [], missing: [] };

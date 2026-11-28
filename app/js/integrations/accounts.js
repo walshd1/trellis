@@ -1,9 +1,11 @@
-/* Microsoft and Dropbox accounts and sync providers (GXUI: test hook; prefix gx). */
+/* Microsoft and Dropbox accounts and sync providers (GXUI: test hook; prefix gx). Loads at start-up (index.html). ACT: gx-signin,
+ * gx-signout. Tests: test/integrations-extra.smoke.js, test/wave9-data.smoke.js. */
 "use strict";
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined" || typeof ACT === "undefined" || typeof S === "undefined") return;
   const IT = LXP("gx.");
   const W = window.GXUI = { msg: {}, busy: {}, calRuns: 0, last: {}, hiddenAreaCap: 0, autoRuns: [], fetch: null };
+  /** Device meta (TrellisStorage.meta, else localStorage under "gx-meta-"): account tokens stay on this device. */
   const META = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : { get: (k, d) => { try { const v = SafeJSON.or(localStorage.getItem("gx-meta-" + k), null); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("gx-meta-" + k, JSON.stringify(v)); } catch (e) {} }, patch(k, v) { this.set(k, Object.assign({}, this.get(k, {}), v)); } });
   const apps = () => !!window.TRELLIS_PLATFORM;
   /* Plain web page / self-hosted web app (not the claude.ai artifact, whose CSP blocks other hosts): Dropbox and Microsoft
@@ -16,11 +18,14 @@
   const say = (k, msg, kind = "") => { W.msg[k] = { msg, kind }; refresh(); scheduleRender(); };
   const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} gx-msg" role="status" data-gx-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };
   const when = ms => ms ? new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : IT("never", "never");
+  /** A switch row (checkbox with label, optional sub-line and extra attributes) bound to ACT act. */
   const sw = (act, on, label, sub, extra = "") => `<label class="switch"><input type="checkbox" data-act-change="${act}" ${on ? "checked" : ""} ${extra}><span>${esc(label)}${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span></label>`;
   const liveProjects = () => Object.values(S.projects).filter(p => !p.deletedAt && p.status !== "archived").sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const areas = () => visibleAreas().filter(a => a && !a.deleted && !a.deletedAt);
+  /** The viewer's MCP client (js/sync/sync-settings.js syncGetMcp, else claude.ai's), or null. */
   const getMcp = () => (typeof syncGetMcp === "function" ? syncGetMcp() : (window.claude && window.claude.use ? Promise.resolve(window.claude.use("mcp")).catch(() => null) : Promise.resolve(null)));
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "gx-cal": "calendar", "gx-feeds": "calendar", "gx-ms": "integrations", "gx-sources": "integrations", "gx-auto": "sync" });
+  /** A readable message for an account or provider error of service (needs a sync server, sign-in expired, refused …). */
   function errText(e, service) {
     const c = e && e.code;
     if (c === "needs_server") return String((e && e.message) || IT("errNeedsServer", "{service} can't be reached from a web page. Connect a Trellis Sync server (Settings → Sync), or use the Trellis desktop app.", { service }));
@@ -38,6 +43,7 @@
   const setAcct = (k, v) => META().set(k, v);
   const authFor = (k, provider) => GX.makeAuth(acct(k), { fetch: net(), provider, onUpdate: c => setAcct(k, Object.assign(acct(k), c)) });
   const redirectUri = () => location.origin + location.pathname;
+  /** Sign in to account k with provider (OAuth with PKCE in a popup, or through the sync server); the tokens stay in device meta. */
   async function signIn(k, provider) {
     const a = acct(k);
     if (!a.clientId) { say(k, IT("needClientId", "Enter the app's client ID (app key) first."), "err"); return; }
@@ -66,6 +72,7 @@
   }
   W.finishSignIn = finishSignIn;
   W.dbxDeps = () => ({ fetch: net(), auth: authFor("gxDropbox", "dropbox"), acct: acct("gxDropbox") });
+  /** The Settings rows of one account: client ID, sign in / out and its state. */
   function accountHTML(k, provider, name) {
     const a = acct(k); const signed = !!(a.accessToken || a.refreshToken);
     return `<div class="gx-acct" data-gx-acct="${k}"><div class="fl-grid">

@@ -1,4 +1,5 @@
-/* Built-in PDF writer, pure: Markdown to styled runs, standard fonts (Wave9Pages.PDF; Node tests). */
+/* Built-in PDF writer, pure: Markdown to styled runs, standard fonts (Wave9Pages.PDF; Node tests). Loads at start-up (index.html).
+ * Tests: test/wave9-pages.smoke.js, test/wave9-pages.test.js. */
 "use strict";
 const Wave9Pages = (() => {
   /* ======================================================================

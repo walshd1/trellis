@@ -38,13 +38,16 @@ const PlaneDash = (() => {
   /* ---------- dashboards ---------- */
   const BUILTIN = ["assigned", "created", "cycles", "recent", "stickies", "work"];
   const defOf = w => (BUILTIN.includes(w.kind) ? PLH.wdef({ id: w.kind }) : PLH.wdef(w));
+  /** The widget kinds a dashboard can hold: the Home widgets, quick links, a filter dashboard and updates. */
   const KINDS = () => BUILTIN.map(k => [k, PLH.wdef({ id: k }).title()]).concat([["links", X("quickLinks", "Quick links")], ["dash", X("dashboard", "Dashboard")], ["updates", X("updatesW", "Status updates")]]);
+  /** The Dashboards page: the list with rename and delete, and the new-dashboard form. */
   function listBody() {
     const ds = list();
     return `<form class="hstack pld-new" data-form="pld-new" autocomplete="off"><input class="ctl" name="name" maxlength="80" required placeholder="${esc(T("namePh", "Dashboard name"))}" aria-label="${esc(T("namePh", "Dashboard name"))}"><button class="btn primary">${ic("plus")}${esc(T("new", "New dashboard"))}</button></form>`
       + (ds.length ? `<div class="list pld-list">${ds.map(d => `<div class="row"><button type="button" class="row-main pld-open" data-act="nav" data-route="dash-${esc(d.id)}"><span class="row-title">${ic("chart")} ${esc(d.name)}</span><span class="row-meta">${esc(T("nW", "{count, plural, one {# widget} other {# widgets}}", { count: (d.widgets || []).length }))}</span></button><button type="button" class="btn sm ${ui().del === d.id ? "danger" : ""}" data-act="pld-del" data-v="${esc(d.id)}">${esc(ui().del === d.id ? LX("dx.cm.confirmDel", "Confirm delete") : LX("dx.cm.delete", "Delete"))}</button></div>`).join("")}</div>`
         : `<p class="muted">${esc(T("none", "No dashboards yet."))}</p>`);
   }
+  /** One dashboard widget card with its edit controls (move, resize, remove) while editing. */
   function widgetHTML(d, w, i, n, ed) {
     const def = defOf(w); if (!def) return "";
     const title = def.title(); const b = (act, lab, txt, dis) => `<button type="button" class="icon-btn sm" data-act="${act}" data-d="${esc(d.id)}" data-v="${esc(w.id)}" aria-label="${esc(lab + ": " + title)}" title="${esc(lab)}" ${dis ? "disabled" : ""}>${txt}</button>`;
@@ -52,14 +55,18 @@ const PlaneDash = (() => {
     let body = ""; try { body = def.html(); } catch (e) { body = ""; }
     return `<section class="card pld-w" data-pld-w="${esc(w.id)}" style="grid-column:span ${clamp(w.w, 1, 4)};grid-row:span ${clamp(w.h, 1, 4)}" aria-label="${esc(title)}"><div class="plh-wh"><b>${esc(title)}</b>${tools}</div><div class="pld-wb">${body}</div>${ed ? `<button type="button" class="pld-rz" data-pld-rz="${esc(w.id)}" data-d="${esc(d.id)}" aria-label="${esc(T("resize", "Resize {name} (arrow keys)", { name: title }))}" title="${esc(T("resize", "Resize {name} (arrow keys)", { name: title }))}"></button>` : ""}</section>`;
   }
+  /** A dashboard page: its widgets on the grid, Edit, and the add-widget picker while editing. */
   function dashBody(d) {
     const ed = !!ui().edit; const ws = d.widgets || [];
     const head = `<div class="hstack pld-head"><button type="button" class="btn ${ed ? "on" : ""}" data-act="pld-edit" aria-pressed="${ed}">${ic("edit")}${esc(X("customize", "Customize"))}</button>${ed ? `<label class="lbl">${esc(X("addWidget", "Add a widget"))}<select class="ctl sm" data-act-change="pld-add" data-d="${esc(d.id)}"><option value="">…</option>${KINDS().map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></label><form class="hstack" data-form="pld-ren" data-d="${esc(d.id)}" autocomplete="off"><input class="ctl sm" name="name" maxlength="80" value="${esc(d.name)}" aria-label="${esc(T("namePh", "Dashboard name"))}"><button class="btn sm">${esc(LX("ox.rename", "Rename"))}</button></form>` : ""}</div>`;
     return head + (ws.length ? `<div class="pld-grid ${ed ? "edit" : ""}" data-pld-grid="${esc(d.id)}">${ws.map((w, i) => widgetHTML(d, w, i, ws.length, ed)).join("")}</div>` : `<p class="muted">${esc(T("empty", "No widgets yet. Choose Customize to add some."))}</p>`);
   }
   const wOf = (d, id) => (d.widgets || []).find(w => w.id === id);
+  /** Resize a widget by dw columns and dh rows (1–4 each) and save. */
   function resize(el, dw, dh) { const d = byId(el.dataset.d); const w = d && wOf(d, el.dataset.v); if (!w) return; w.w = clamp((w.w || 1) + dw, 1, 4); w.h = clamp((w.h || 1) + dh, 1, 4); save(d); refocus(el); }
+  /** Move a widget one place in direction dir and save. */
   function move(el, dir) { const d = byId(el.dataset.d); if (!d) return; const a = d.widgets || []; const i = a.findIndex(w => w.id === el.dataset.v), j = i + dir; if (i < 0 || j < 0 || j >= a.length) return; const [x] = a.splice(i, 1); a.splice(j, 0, x); save(d); refocus(el); }
+  /** Put focus back on the same button after the redraw. */
   const refocus = el => { const act = el.dataset.act, v = el.dataset.v; setTimeout(() => { const b = document.querySelector(`#viewBody [data-act="${CSS.escape(act)}"][data-v="${CSS.escape(v)}"]`) || document.querySelector(`#viewBody [data-pld-w="${CSS.escape(v)}"] .pld-rz`); if (b && !b.disabled) b.focus(); }, 0); };
   Object.assign(ACT, {
     "form:pld-new": f => { const n = f.name.value.trim().slice(0, 80); if (!n) return; const d = { id: "pld" + newId(), name: n, updatedAt: Date.now(), widgets: [{ id: "pldw" + newId(), kind: "assigned", w: 2, h: 2 }, { id: "pldw" + newId(), kind: "work", w: 2, h: 1 }] }; S.settings.dashboards = list().concat([d]); saveSettings(); ui().edit = true; go("dash-" + d.id); },
@@ -97,6 +104,7 @@ const PlaneDash = (() => {
 
   /* ---------- Your work ---------- */
   const isOpenT = t => !t.deletedAt && isOpen(t);
+  /** The Your work page: assigned, created and subscribed items, and recent activity, with tabs. */
   function workBody() {
     const u = ui(); const ts = all().filter(t => !t.deletedAt);
     const sets = { assigned: ts.filter(t => mine(t)), created: ts.filter(t => byMe(t.createdBy)), subscribed: ts.filter(t => t.subscribed === true) };
@@ -119,9 +127,11 @@ const PlaneDash = (() => {
     }
     return h;
   }
+  /** One activity entry's label (added, completed, deleted, changed). */
   const actLine = e => (e.kind === "added" ? LX("ox.actLineAdded", "Added") : e.kind === "completed" ? LX("ox.actLineDone", "Completed") : e.kind === "deleted" ? LX("ox.actLineDeleted", "Deleted") : e.kind === "reopened" ? LX("ox.actLineReopened", "Reopened") : LX("ox.actLineChanged", "Changed {field}: {from} → {to}", { field: e.field, from: String(e.from == null ? "—" : e.from).slice(0, 40), to: String(e.to == null ? "—" : e.to).slice(0, 40) }));
   ACT["pld-tab"] = (el, e, c) => { ui().tab = c.v; renderBody(); };
 
+  /** BODY pld: the Your work page, the Dashboards list or one dashboard by route. */
   function body(m) {
     const r = String(m.route || "");
     if (r === "your-work") return workBody();

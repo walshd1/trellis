@@ -1,4 +1,6 @@
-/* Task sources: GitHub, GitLab, Microsoft To Do, Outlook flagged mail, Planner (prefix gx). */
+/* Task sources: GitHub, GitLab, Microsoft To Do, Outlook flagged mail, Planner (prefix gx). Loads at start-up (index.html). ACT:
+ * form:gx-src-add, gx-src-del, gx-src-wb, gx-src-sync, gx-src-server, gx-src-auto. Registers: Layer points: act:form:gx-src-add.
+ * Tests: test/integrations-extra.smoke.js, test/wave9-data.smoke.js. */
 "use strict";
 (function () {
   if (!window.GXUI) return;
@@ -8,11 +10,13 @@
   const srcList = () => META().get("gxSources", []) || [];
   const srcSave = l => META().set("gxSources", l);
   const SRC_LABEL = () => Object.assign({ github: IT("srcGithub", "GitHub issues assigned to me"), gitlab: IT("srcGitlab", "GitLab issues assigned to me"), mstodo: IT("srcTodo", "Microsoft To Do"), outlookMail: IT("srcMail", "Flagged email (Outlook)"), planner: IT("srcPlanner", "Microsoft Planner") }, ...SOURCE_LABELS.map(f => f())); // + SOURCE_LABELS in push order: Gitea / Redmine (js/integrations/issue-sources.js), trackers
+  /** The project a source's tasks go into (its own name, else the source's label), made on first use. */
   function srcProject(src, def) {
     const name = src.projectName || def.label;
     const ex = liveProjects().find(p => String(p.name).toLowerCase() === name.toLowerCase());
     return (ex || createProject({ name })).id;
   }
+  /** Sync one task source: through the sync server when it runs it, else here (fetch items, create, update, complete). → result or null */
   async function syncSource(src) {
     const def = GX.SOURCES[src.type]; if (!def) return null;
     if (typeof W.serverRunner === "function") { const viaServer = await W.serverRunner(src); if (viaServer) return viaServer; } // Jira / OpenProject on a web page: the sync server runs them (js/integrations/tracker-sources.js)
@@ -38,6 +42,7 @@
     }
     return r;
   }
+  /** Sync the chosen task sources (ids, else all), one at a time; manual shows the progress. */
   async function syncSources(ids, manual) {
     if (W.busy.src) return; W.busy.src = true; if (manual) say("src", IT("syncing", "Syncing…"));
     const list = srcList().filter(s => !ids || ids.includes(s.id)); const out = [];
@@ -76,6 +81,7 @@
     } catch (e) { say("src", errText(e, "Trellis Sync"), "err"); }
     finally { W.busy.src = false; refresh(); }
   }
+  /** Settings → Task sources: the list with sync, edit and remove, and the add form. */
   function sourcesHTML() {
     const L = SRC_LABEL(); const list = srcList();
     const row = s => `<div class="gx-src" data-gx-src="${esc(s.id)}"><b>${esc(L[s.type] || s.type)}</b>${s.baseUrl ? `<span class="muted mono">${esc(s.baseUrl.replace(/^https?:\/\//, ""))}</span>` : ""}<span class="muted">${esc(IT("intoProject", "into {name}", { name: s.projectName || GX.SOURCES[s.type].label }))}</span>

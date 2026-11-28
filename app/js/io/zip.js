@@ -7,7 +7,8 @@
  *   Zip.read(bytesOrBlob)              → Promise<[{name, data: Uint8Array}]>     (files only, no directories)
  *   Zip.textFiles(fileOrBytes, re)     → Promise<[{name, text}]>                 (entries whose name matches re)
  *   Zip.isZip(bytes)                   → bool (starts with PK\x03\x04)
- */
+ * Global Zip (also Zip.normPath, decodePath, safeName, crc32 and write: CONTRACT.md section 5 "Shared helpers"); loads at
+ * start-up and is required in Node. Tests: test/zip.test.js, test/helpers.test.js, test/io-extra.test.js, test/wave11-sec.test.js. */
 "use strict";
 const Zip = (() => {
   /* ---------- inflate (raw deflate) ---------- */
@@ -26,12 +27,14 @@ const Zip = (() => {
     return { count, symbol };
   }
   let FIXED = null;
+  /** The fixed Huffman tables of DEFLATE, built once. */
   function fixedTables() {
     if (FIXED) return FIXED;
     const l = new Array(288); for (let i = 0; i < 288; i++) l[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
     FIXED = { lit: table(l), dist: table(new Array(30).fill(5)) };
     return FIXED;
   }
+  /** Inflate raw DEFLATE data in JavaScript, stopping at cap bytes (zip-bomb guard). → Uint8Array */
   function inflateRaw(src, cap = Infinity) {
     src = src instanceof Uint8Array ? src : new Uint8Array(src);
     let pos = 0, bit = 0, out = new Uint8Array(Math.max(1024, Math.min(src.length * 4, cap === Infinity ? src.length * 4 : cap + 1))), n = 0;
@@ -84,6 +87,7 @@ const Zip = (() => {
   const u32 = (b, i) => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0;
   const isZip = b => !!b && b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4;
   const utf8 = b => (typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8") : { decode: x => Buffer.from(x).toString("utf8") }).decode(b);
+  /** The archive's entries from its central directory {name, offset, method, size, csize}. Throws on a damaged archive. */
   function entries(bytes) {
     const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     let e = -1; for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (u32(b, i) === 0x06054b50) { e = i; break; }
@@ -99,6 +103,7 @@ const Zip = (() => {
     }
     return out;
   }
+  /** An entry's raw (still compressed) bytes, after its local header. */
   function rawOf(b, en) { const p = en.offset; if (u32(b, p) !== 0x04034b50) throw new Error("The ZIP archive is damaged."); const start = p + 30 + u16(b, p + 26) + u16(b, p + 28); return b.subarray(start, start + en.csize); }
   /* Zip-bomb and entry-count caps (wave 11 security pass): read(src, {maxEntries, maxTotal, maxEntry, maxRatio}). Sizes are
      checked against the directory first and enforced again while inflating (a directory can lie). The defaults fit what a
@@ -107,6 +112,7 @@ const Zip = (() => {
   const LIMITS = { maxEntries: 20000, maxTotal: 200 * 1024 * 1024, maxEntry: 100 * 1024 * 1024, maxRatio: 200 };
   const RATIO_FREE = 1024 * 1024; // small files may compress better than maxRatio (a run of blank lines, say)
   const bomb = msg => Object.assign(new Error(msg), { code: "zip_limit" });
+  /** Inflate with DecompressionStream where there is one (capped), else inflateRaw. */
   async function inflateAsync(raw, cap = Infinity) {
     if (typeof DecompressionStream === "function" && typeof Blob !== "undefined" && typeof Response !== "undefined") {
       let s;
@@ -121,7 +127,9 @@ const Zip = (() => {
     }
     return inflateRaw(raw, cap);
   }
+  /** Bytes of a Uint8Array, ArrayBuffer or Blob / File. → Promise<Uint8Array> */
   async function toBytes(x) { if (x instanceof Uint8Array) return x; if (x instanceof ArrayBuffer) return new Uint8Array(x); if (x && x.arrayBuffer) return new Uint8Array(await x.arrayBuffer()); return new Uint8Array(await new Response(x).arrayBuffer()); }
+  /** Read a ZIP: every file entry inflated (limits on count, size and ratio), text decoded where asked. → Promise of the entries */
   async function read(src, opts = {}) {
     const lim = Object.assign({}, LIMITS, opts);
     const b = await toBytes(src); const out = [];
@@ -150,6 +158,7 @@ const Zip = (() => {
   }
   /* ---------- writer (stored entries; small exports such as TaskNotes) ---------- */
   let CRC = null;
+  /** CRC-32 of bytes (the table is built once). Zip.crc32 */
   const crc32 = b => { if (!CRC) CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; }); let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
   const enc = s => (typeof TextEncoder !== "undefined" ? new TextEncoder().encode(s) : new Uint8Array(Buffer.from(s, "utf8")));
   /** files: [{name, data: string|Uint8Array}] → Uint8Array of a ZIP archive (no compression, UTF-8 names). */

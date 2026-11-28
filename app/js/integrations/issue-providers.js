@@ -1,4 +1,5 @@
-/* Issue providers: Jira / OpenProject worklogs through the sync server, ClickUp / Trello / Deck and Bugwarrior trackers loaded on first use (prefix w12u). */
+/* Issue providers: Jira / OpenProject worklogs through the sync server, ClickUp / Trello / Deck and Bugwarrior trackers loaded on
+ * first use (prefix w12u). Loads at start-up (index.html). Registers: AFTER. Tests: test/wave12-ui.smoke.js. */
 "use strict";
 (() => {
   if (!globalThis.document) return;
@@ -10,12 +11,15 @@
      3. JIRA WORKLOGS FROM A WEB PAGE THROUGH THE SYNC SERVER
      ====================================================================== */
   const UI10 = () => window.W10IUI || { test: {} };
+  /** Whether this is the desktop or mobile app (Tauri / Capacitor), where trackers can be reached without the sync server. */
   const nativeApp = () => { const w = window; return !!((w.__TAURI__ && w.__TAURI__.core) || (w.Capacitor && w.Capacitor.isNativePlatform && w.Capacitor.isNativePlatform()) || ["desktop", "android", "ios", "mobile"].includes(w.TRELLIS_PLATFORM)); };
   const artifactPage = () => !nativeApp() && !!(window.claude && window.claude.use);
+  /** The user's sync server {base, token} (a test server first), or null. */
   async function syncServer() {
     if (UI10().test.server) return UI10().test.server;
     try { return window.W6D && W6D.syncServer ? await W6D.syncServer() : null; } catch (e) { return null; }
   }
+  /** Call the sync server's REST API (method, path, JSON body); no server throws needs_server, an error answer throws its message. → Promise of the JSON */
   async function api(method, path, body) {
     const s = await syncServer(); if (!s) throw { code: "needs_server" };
     const f = UI10().fetch || fetch.bind(window);
@@ -42,6 +46,7 @@
   }
   // sources whose hosts answer no browser CORS requests: a web page uploads their worklogs through the sync server
   const SERVER_ONLY = { jira: "Jira", openproject: "OpenProject" };
+  /** Route the time-entry upload of server-only sources (Jira, OpenProject) through the sync server (once per source). */
   function routeWorklogs() {
     if (!GX.SOURCES) return;
     Object.keys(SERVER_ONLY).forEach(k => {
@@ -65,6 +70,7 @@
   const LAZY = { clickup: "ClickUp tasks|t|ClickUp", trello: "Trello cards|t|Trello", deck: "Nextcloud Deck cards|tbu|Nextcloud Deck", youtrack: "YouTrack issues|tb|YouTrack", bugzilla: "Bugzilla bugs|tb|Bugzilla", pagure: "Pagure issues|t|Pagure", taiga: "Taiga items|t|Taiga", phabricator: "Phabricator tasks|tb|Phabricator", todoist: "Todoist tasks|t|Todoist", kanboard: "Kanboard tasks|tbu|Kanboard", shortcut: "Shortcut stories|t|Shortcut", trac: "Trac tickets|tbu|Trac" };
   const providers = GX.SOURCES ? Object.keys(LAZY).filter(k => !GX.SOURCES[k]) : [];
   let srcP = null;
+  /** Load js/integrations/issue-sources-more.js and lib/bw-sources.js once, in order (ClickUp, Trello, Deck, Bugwarrior). → Promise */
   const loadSources = () => srcP || (srcP = ["js/integrations/issue-sources-more.js", "lib/bw-sources.js"].reduce((pr, src) => pr.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { srcP = null; rej({ code: "no_network", message: src }); }; document.head.appendChild(s); })), Promise.resolve()).then(() => {
     providers.forEach(k => { if (GX.SOURCES[k] && GX.SOURCES[k].stub) delete GX.SOURCES[k]; });
     W12S.installSources(GX).concat(TrellisBwSources.installSources(GX)).forEach(k => { const d = GX.SOURCES[k]; d.bw = true; d.webName = LAZY[k].split("|")[2];

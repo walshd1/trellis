@@ -17,8 +17,10 @@
   const R = Edgeless._, M = R.M;
   const textOf = e => String(e.type === "note" ? (e.doc ? (AFP.get(e.doc) || {}).body : e.md) || "" : e.text || e.title || "").trim();
   const sel = () => { const s = R.st; return s ? [...s.sel].map(id => s.els.get(id)).filter(Boolean) : []; };
+  /** Where new whiteboard elements go: right of the selection's boxes, else the view's centre. → {x, y} */
   const besideSel = () => { const bs = sel().map(e => R.box(e.id)).filter(Boolean); if (!bs.length) { const c = R.viewCentre(); return { x: Math.round(c.x), y: Math.round(c.y) }; } return { x: Math.round(Math.max(...bs.map(b => b.x + b.w)) + 60), y: Math.round(Math.min(...bs.map(b => b.y))) }; };
   const fail = e => toast(B.errMsg(e));
+  /** Ask the model through AFA.ask (after the AI gate) and strip a fenced code block around the answer; the prompt is kept for tests. → Promise<string> */
   async function ask(prompt, o) { B.gate(); B.test.prompts.push(prompt); return String(await W.AFA.ask(prompt, o || {})).replace(/^\s*```(?:\w+)?\n([\s\S]*?)\n```\s*$/, "$1").trim(); }
   const onBoard = pid => R.st && R.st.pid === pid;
 
@@ -64,6 +66,7 @@
     return `<!doctype html><html><head>${csp}<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${d.head.innerHTML}</head><body>${d.body.innerHTML}</body></html>`;
   }
   let real = null;
+  /** Make it real: describe the selected whiteboard elements to the model and add the HTML mock-up it returns as an embed beside them. */
   async function wbReal() {
     const els = sel(); if (!els.length) return; const bs = els.map(e => R.box(e.id)).filter(Boolean); const x0 = Math.min(...bs.map(b => b.x)), y0 = Math.min(...bs.map(b => b.y));
     const desc = els.slice(0, 80).map(e => { const b = R.box(e.id) || { x: 0, y: 0, w: 0, h: 0 }; return `- ${e.type}${e.shape ? " " + e.shape : ""} at ${Math.round(b.x - x0)},${Math.round(b.y - y0)} size ${Math.round(b.w)}×${Math.round(b.h)}${textOf(e) ? ": " + textOf(e).replace(/\s+/g, " ").slice(0, 300) : ""}`; }).join("\n");
@@ -113,8 +116,10 @@
     x.putImageData(d, 0, 0); return c;
   }
   const TU = { img: null, o: null, src: "", pid: null, st: null, blk: null, t: 0 };
+  /** Load an image source into an Image element. → Promise<HTMLImageElement> (rejects with the generic AI error) */
   const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(LX("afa.errAny", "Couldn't get an AI answer this time. Try again."))); i.src = src; });
   const pidOf = st => { const d = st && st.wrap && st.wrap.closest("[data-afp-doc]"); const k = d && d.dataset.afpDoc; return k && !k.startsWith("t:") ? k : null; };
+  /** The Touch up and filters dialog: preview, one slider per filter, the AI instruction box and Save. */
   function tuHTML(why) {
     const o = TU.o;
     return `<h2>${esc(L("img", "Touch up and filters (AI)"))}</h2><img class="aib-tu-img" alt="${esc(LX("ux.notesPreview", "Preview"))}" src="">
@@ -124,7 +129,9 @@
       <div class="row-btns"><button type="button" class="btn" data-act="aib-tu-ai">${ic("spark")}${esc(L("imgSug", "Suggest (AI)"))}</button><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="aib-tu-ok">${esc(L("imgRep", "Replace the picture"))}</button></div>`;
   }
   const preview = () => { const el = document.querySelector("#modalWrap .aib-tu-img"); if (el && TU.img) el.src = filtered(TU.img, TU.o, 640).toDataURL("image/png"); };
+  /** Draw (or redraw in place) the Touch up dialog and its preview. */
   function drawTU(why) { const mw = document.querySelector("#modalWrap .modal"); if (mw && mw.querySelector(".aib-tu")) mw.innerHTML = tuHTML(why); else openModal(tuHTML(why)); preview(); }
+  /** Start Touch up on a picture block of a page (pictures stored in the page only): loads it and opens the dialog. */
   async function touchUp(st, blk) {
     const img = blk.querySelector("img"); const src = (img && img.getAttribute("src")) || "";
     if (!/^(data:image\/|blob:)/.test(src)) { toast(L("imgOnly", "Only pictures stored in the page can be edited.")); return; }

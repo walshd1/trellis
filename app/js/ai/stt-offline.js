@@ -1,5 +1,6 @@
-/* Offline transcription for Ramble with js/ai/stt-local.js; its Settings rows and actions (lazy: W13C.call; merged into W13CM; Node:
- * splitSpoken; prefix w13c). */
+/* Offline transcription for Ramble with js/ai/stt-local.js: its Settings rows (model, source address, download, remove) and
+ * actions. Loaded on first use through W13C.call and merged into W13CM; in Node it exports splitSpoken (the pure text split).
+ * Prefix w13c, strings w13c.*. Tests: test/w13-cal.smoke.js, test/w13-wave-e.smoke.js, test/w13-import.test.js. */
 "use strict";
 (() => {
   const W = (() => { try { return window; } catch (e) { return {}; } })();
@@ -7,8 +8,11 @@
   const refresh = () => { if (W.refreshSettings) W.refreshSettings(); };
   const errMsg = e => String((e && e.message) || e || "error").slice(0, 200);
   let SL = null, slP = null; const ST = { job: null, msg: "" };
+  /** Load js/ai/stt-local.js once (a failed load can be retried). → Promise<TrellisSttLocal> */
   const sttLoad = () => SL ? Promise.resolve(SL) : slP || (slP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/ai/stt-local.js"; s.onload = () => ((SL = W.TrellisSttLocal || null) ? res(SL) : rej(new Error("stt"))); s.onerror = () => { slP = null; rej(new Error("stt")); }; document.head.appendChild(s); }));
+  /** Where model files come from: the address in Settings, else the sync server's /v1/models, else "". */
   const sttSource = async () => { const own = String(lpGet("sttModelSource", "") || "").trim(); if (own) return own; const srv = W.W10D && W10D.server ? await W10D.server().catch(() => null) : null; return srv ? srv.base + "/v1/models" : ""; };
+  /** The offline transcription rows of Settings → AI → Voice capture ("" while stt-local.js loads). */
   function sttHTML() {
     if (!SL) { sttLoad().then(refresh, () => {}); return ""; }
     const sup = SL.support(); if (!sup.ok) return `<p class="px-msg err">${esc(OT("sttNo", "Not available on this device: {reason}", { reason: sup.reason }))}</p>`;
@@ -21,6 +25,7 @@
       ${ST.msg ? `<p class="px-msg err gx-note" role="status">${esc(ST.msg)}</p>` : ""}
       <p class="muted w10a-small">${esc(OT("sttNote", "Nothing is downloaded until you press Download. Recordings are then transcribed on this device and the audio never leaves it. Without an AI provider on this computer, tasks are split with the quick-add rules."))}</p>`;
   }
+  /** Download the chosen model with progress in the Settings rows; errors and success are shown there. */
   async function sttDownload() {
     const L = await sttLoad(); const model = lpGet("sttLocalModel", "tiny"); const source = await sttSource();
     if (!source) { ST.msg = OT("sttNoSrc", "Enter the address the model files are served from (or connect a Trellis Sync server)."); refresh(); return; }
@@ -29,6 +34,7 @@
     catch (e) { ST.msg = ctl.signal.aborted ? "" : errMsg(e); }
     finally { ST.job = null; refresh(); scheduleRender(); }
   }
+  /** Transcribe a recording on this device with the chosen model and the AI settings' audio language. → Promise<string> */
   async function sttTranscribe(blob) {
     const L = await sttLoad(); const c = W.AFA && AFA.cfg ? AFA.cfg() : {};
     return L.transcribe(blob, { model: lpGet("sttLocalModel", "tiny"), lang: c.sttLang || "" });

@@ -1,4 +1,6 @@
-/* Plane required properties, notification preferences, status updates and project pages (PlaneUpdates; prefix plr, strings plx.*). */
+/* Plane required properties, notification preferences, status updates and project pages (PlaneUpdates; prefix plr, strings plx.*).
+ * Loads at start-up (index.html). Registers: ROUTES, BODY, ACT plr-*, SETTINGS_SECTIONS plr-notif, DRAWER_SECTIONS.
+ * Tests: test/r2-plane.smoke.js. */
 "use strict";
 const PlaneUpdates = (() => {
   const H = { test: {} };
@@ -9,6 +11,7 @@ const PlaneUpdates = (() => {
 
   /* ---------- required properties ---------- */
   const typeFor = t => { const p = S.projects[t.projectId]; const list = p && Array.isArray(p.itemTypes) ? p.itemTypes : null; if (!list) return null; return list.find(x => x.id === t.typeId) || (t.typeId ? null : list[0]) || null; };
+  /** The required properties of a task's work-item type that it leaves empty. → [label] */
   function requiredMissing(t) {
     const p = t && S.projects[t.projectId]; const ty = t && typeFor(t); if (!p || !ty || !Array.isArray(ty.required) || !ty.required.length) return [];
     return (p.fields || []).filter(f => ty.required.includes(f.id)).filter(f => { let v; try { v = AFDB.get(t, f); } catch (e) { v = (t.cf || {})[f.id]; } return v == null || v === "" || (Array.isArray(v) && !v.length); });
@@ -37,10 +40,12 @@ const PlaneUpdates = (() => {
   const stInfo = k => STATUS().find(x => x[0] === k) || STATUS()[0];
   const updatesOf = o => (Array.isArray(o && o.updates) ? o.updates : []);
   const latest = o => updatesOf(o).slice().sort((a, b) => b.at - a.at)[0] || null;
+  /** The status chip of an object's latest update (on track, at risk, off track), or "". */
   const badge = o => { const u = latest(o); if (!u) return ""; const [, l, c] = stInfo(u.status); return `<span class="chip plr-badge" style="--sc:${c}" title="${esc(T("lastUpdate", "Last update {when}", { when: new Date(u.at).toLocaleDateString() }))}">${esc(l)}</span>`; };
   P.statusBadge = badge; H.badge = badge;
   const objOf = (kind, id) => (kind === "cycle" ? (S.settings.cycles || []).find(c => c.id === id) : S.projects[id]);
   const saveObj = (kind, o) => { if (kind === "cycle") saveSettings(); else saveProject(o); };
+  /** The updates panel of a project, cycle or module: the list (newest first) with reactions and replies, and the new-update form. */
   function bodyHTML(kind, o) {
     if (!o) return ""; const ups = updatesOf(o).slice().sort((a, b) => b.at - a.at); const me = S.settings.myName || T("me", "Me");
     const one = u => { const [, l, c] = stInfo(u.status); const rx = u.reactions || {};

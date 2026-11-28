@@ -1,7 +1,10 @@
 /* Trellis × Plane-style planning: workflow states, estimates, cycles, modules, stale automations,
    analytics, command palette, stickies, extra relations, copy to project, intake actions.
    Clean-room implementation from Plane's user-facing behaviour (Plane is AGPL-3.0; no code copied).
-   Part 1 (`Plane`) is pure and testable in Node; part 2 wires the UI when loaded in the app. */
+   Part 1 (`Plane`) is pure and testable in Node; part 2 wires the UI when loaded in the app.
+ * Loads at start-up (index.html). ACT: pl-ax, pl-pal-run. Registers: ROUTES ×5, AFTER ×2, NAV_EXTRA ×4, DRAWER_SECTIONS,
+ * ROW_META ×4, COMPLETE_HOOKS, SWEEP_HOOKS ×3, BODY ×7, Hooks: task:save, Layers: body:inbox. Tests: test/ui-plane.smoke.js,
+ * test/ui-plane.test.js, test/w13-wave-e.smoke.js, test/wave9-ai.smoke.js. */
 const Plane = (() => {
   "use strict";
   const pad2 = n => String(n).padStart(2, "0");

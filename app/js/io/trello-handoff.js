@@ -1,4 +1,5 @@
-/* Trello sign-in hand-off between tabs (W7D: merged test hook; prefix w7d). */
+/* Trello sign-in hand-off between tabs (W7D: merged test hook; prefix w7d). Loads at start-up (index.html). ACT: w7d-tr-close.
+ * Tests: test/wave7-data.smoke.js. */
 "use strict";
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
@@ -39,6 +40,7 @@
   if (window.__w7dTrelloReturned) {
     // This tab was opened for the sign-in: the token is saved (shared with the original tab). Clean up and say so.
     setTimeout(() => { try { localStorage.removeItem("w5bTrelloHandoff"); } catch (e) {} }, 3000);
+    /** In the tab that received the Trello token: a banner saying it went back to the first tab and this one can close. */
     const showDone = () => { if (!document.body || $q("#w7dTrDone")) return; const d = document.createElement("div"); d.id = "w7dTrDone"; d.className = "banner w7d-trdone"; d.setAttribute("role", "status"); d.innerHTML = `<span>${esc(IT("trDoneTab", "Signed in with Trello. You can close this tab and go back to the Trellis window you started from."))}</span><button type="button" class="btn sm" data-act="w7d-tr-close">${esc(IT("trClose", "Close this tab"))}</button>`; document.body.prepend(d); };
     if (document.body) showDone(); else document.addEventListener("DOMContentLoaded", showDone, { once: true });
   } else { try { const h = SafeJSON.or(localStorage.getItem("w5bTrelloHandoff"), null); if (h && Date.now() - (h.at || 0) < 15 * 60000) { if (h.token) { adoptTrello(h.token); localStorage.removeItem("w5bTrelloHandoff"); } else fromVault(h.at, 20); } else if (h) localStorage.removeItem("w5bTrelloHandoff"); } catch (e) {} }

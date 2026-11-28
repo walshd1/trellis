@@ -79,8 +79,10 @@ const PLW = (() => {
   let box = null;
   const load = () => { if (box) return box; try { box = SafeJSON.or(localStorage.getItem(KEY), []); if (!Array.isArray(box)) box = []; } catch (e) { box = []; } return box; };
   let saveT = 0;
+  /** Save the activity log soon (debounced; the newest CAP entries kept). */
   const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(load().slice(-CAP))); } catch (e) { /* storage full or blocked: the inbox lives in memory */ } }, 200); };
   const QUIET = new Set(["updatedAt", "_clk", "pos", "buckets", "order", "activity", "tsd", "tsdAt", "timeSpent", "firedKeys", "subscribed", "kbPos", "num"]);
+  /** The label of each field the activity log records. */
   const FIELD_LABEL = () => ({ title: T("f.title", "Title"), notes: T("f.notes", "Description"), status: T("f.status", "Status"), state: T("state", "State"), priority: T("priority", "Priority"), assignees: T("assignees", "Assignees"), assignee: T("assignees", "Assignees"), tags: T("labels", "Labels"), due: T("dueDate", "Due date"), start: T("startDate", "Start date"), cycleId: T("cycle", "Cycle"), modules: T("modules", "Modules"), points: T("estimate", "Estimate"), comments: T("f.comments", "Comments"), reactions: T("reactions", "Reactions"), completedAt: T("f.completed", "Completed"), relations: T("f.relations", "Relations"), attachments: T("f.attachments", "Attachments"), links: T("f.links", "Links"), projectId: T("f.project", "Project") });
   /** Notification event of a changed field, and whether the app shows it (settings.notifPrefs[event].app, default on). */
   const evOf = f => (f === "state" || f === "status" ? "state" : f === "assignee" || f === "assignees" ? "assign" : f === "comments" ? "comment" : "prop");
@@ -144,6 +146,7 @@ const PLW = (() => {
 
   /* ---------------------------------------------------------------- 4. drafts */
   const drafts = () => S.settings.drafts || [];
+  /** Keep a work-item draft (text and project) on this device. → the draft or null for empty text */
   function saveDraft(text, projectId) { text = String(text || "").trim(); if (!text) return null; const d = { id: newId(), text: text.slice(0, 2000), projectId: projectId || null, at: Date.now() }; S.settings.drafts = drafts().concat([d]); saveSettings(); return d; }
   H.saveDraft = saveDraft;
   NAV_EXTRA.push({ group: "more", route: "drafts", get label() { return T("drafts", "Drafts"); }, icon: "edit", count: () => drafts().length || "" });

@@ -16,6 +16,7 @@ const W10A = (() => {
   const chA = () => (W.AFA && W.AFA.chat) || null;
   const chatsLoad = () => { const v = lsGet(CHAT_KEY, null); return v && v.v === 1 && Array.isArray(v.list) ? v.list : []; };
   const chatsSave = list => lsSet(CHAT_KEY, { v: 1, list: list.slice(0, 100) });
+  /** A saved chat's title: its first question, shortened, else "New chat". */
   const chatTitle = msgs => { const u = (msgs || []).find(m => m.role === "user"); return u ? String(u.content).replace(/\s+/g, " ").trim().slice(0, 60) : IT("chatUntitled", "New chat"); };
   const srcNow = () => (typeof lpGet === "function" ? lpGet("afaChatSrc", null) : null);
   /** Save the open conversation (creates an entry on its first message). Only roles and text are kept. */
@@ -28,22 +29,28 @@ const W10A = (() => {
     list.sort((a, b) => (b.at || 0) - (a.at || 0)); chatsSave(list); return c;
   }
   const rerender = () => { const A = chA(); if (A && A.render) A.render(); else if (typeof renderBody === "function") renderBody(); };
+  /** Send a question through AFA.chat and save the conversation before and after the answer. */
   async function send(q) {
     const A = chA(); if (!A || !String(q || "").trim()) return;
     const p = A.send(q); persist(); await p; persist(); rerender();
   }
+  /** Open a saved chat: its messages and sources replace the current conversation. */
   function openChat(id) {
     const A = chA(); const c = chatsLoad().find(x => x.id === id); if (!A || !c) return;
     A.st.msgs = (c.msgs || []).map(m => ({ role: m.role, content: m.content })); A.st.error = ""; CS.cur = c.id; CS.ren = null; CS.del = null;
     if (c.src !== undefined && typeof lpSet === "function") lpSet("afaChatSrc", c.src || null);
     rerender();
   }
+  /** Start a new, empty chat (not while an answer is on its way). */
   function newChat() { const A = chA(); if (!A) return; if (A.st.busy) return; A.st.msgs = []; A.st.error = ""; CS.cur = null; CS.ren = null; CS.del = null; rerender(); }
   /** Answer text with [t:id] / [p:id] citations turned into page links (pages) or titles (plain text). */
   const citeTitle = (k, id) => { if (k === "t") { const t = S.tasks[id]; return t ? t.title : ""; } const p = W.AFP && W.AFP.get && W.AFP.get(id); return p ? (W.AFP.titleOf ? W.AFP.titleOf(p) : p.title) || "" : ""; };
+  /** Answer text with [t:id] / [p:id] citations turned into quoted titles (for copying). */
   const toPlain = md => String(md || "").replace(/\[([tp]):([\w-]+)\]/g, (m, k, id) => { const t = citeTitle(k, id); return t ? "“" + t + "”" : ""; }).replace(/[ \t]+\n/g, "\n").trim();
+  /** Answer text with citations turned into [[task:…]] / [[page:…]] links (for adding to a page). */
   const toPageMd = md => String(md || "").replace(/\[([tp]):([\w-]+)\]/g, (m, k, id) => { const t = citeTitle(k, id); return t ? `[[${k === "t" ? "task" : "page"}:${id}|${t.replace(/[\]|\n]/g, " ")}]]` : ""; }).trim();
   const msgAt = i => { const A = chA(); const m = A && A.st.msgs[+i]; return m && m.role === "assistant" ? m : null; };
+  /** The saved-chats side list: open, rename and delete, newest first. */
   function chatListHTML() {
     const list = chatsLoad(); const A = chA(); const busy = !!(A && A.st.busy);
     const fmt = at => { try { return new Date(at).toLocaleDateString(document.documentElement.lang || undefined, { month: "short", day: "numeric" }); } catch (e) { return ""; } };
@@ -56,6 +63,7 @@ const W10A = (() => {
           : `<button type="button" class="icon-btn sm" data-act="w10a-chat-del" data-v="${esc(c.id)}" aria-label="${esc(IT("delete", "Delete"))}" title="${esc(IT("delete", "Delete"))}">${ic("trash")}</button>`}</li>`).join("")}</ul>`
         : `<p class="muted w10a-small">${esc(IT("chatsEmpty", "Your chats are saved here on this device. Open one to continue it."))}</p>`}</aside>`;
   }
+  /** The actions under answer i: add to page, copy, make tasks and, for the last answer, regenerate. */
   function actsHTML(i, last) {
     const b = (act, icon, label) => `<button type="button" class="btn sm" data-act="${act}" data-v="${i}">${ic(icon)}${esc(label)}</button>`;
     return `<div class="w10a-acts" role="group" aria-label="${esc(IT("ansActs", "Answer actions"))}">${W.AFP && W.AFP.create ? b("w10a-ans-page", "note", IT("toPage", "Add to page")) : ""}${b("w10a-ans-copy", "copy", IT("copy", "Copy"))}${b("w10a-ans-tasks", "done", IT("makeTasks", "Make tasks"))}${last ? b("w10a-ans-regen", "repeat", IT("regen", "Regenerate")) : ""}</div>`;

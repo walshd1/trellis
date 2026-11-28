@@ -1,4 +1,6 @@
-/* Microsoft Planner: default plan and bucket per source, in Settings → Integrations (W6D; prefix w6d). */
+/* Microsoft Planner: default plan and bucket per source, in Settings → Integrations (W6D; prefix w6d). Loads at start-up
+ * (index.html). ACT: w6d-pl-load, w6d-pl-plan, w6d-pl-bucket. Registers: SETTINGS_SECTIONS, Layer points:
+ * settings:w6d-planner.html. Tests: test/wave6-data.smoke.js. */
 "use strict";
 (() => {
   if (!window.W6D) return;
@@ -10,10 +12,13 @@
      3. MICROSOFT PLANNER: default plan + bucket (new tasks are created in Planner)
      ====================================================================== */
   const plannerDef = () => (typeof GX !== "undefined" && GX.SOURCES && GX.SOURCES.planner) || null;
+  /** Microsoft Graph options for Planner calls: the network function and the gxMs account's auth. */
   const graphOpts = () => ({ fetch: (window.GXUI && GXUI.net && GXUI.net()) || (typeof fetch === "function" ? fetch.bind(window) : null), auth: window.GXUI && GXUI.authFor ? GXUI.authFor("gxMs", "microsoft") : null });
   const graphP = src => { const a = window.GXUI && GXUI.acct ? GXUI.acct("gxMs") : {}; return Object.assign({}, src, a.graphBase ? { graphBase: a.graphBase } : {}); };
+  /** Save a change to task source id (marked for sending to the sync server again). */
   const saveSrc = (id, patch) => { if (!window.GXUI || !GXUI.srcSave) return; GXUI.srcSave(GXUI.srcList().map(s => (s.id === id ? Object.assign(s, patch, { sentToServer: false }) : s))); };
   const errMsg = e => String((e && (e.message || e.code)) || e || "error").slice(0, 200);
+  /** Load the Planner plans the account can see for source id. */
   async function loadPlans(id) {
     const src = sources().find(s => s.id === id); const def = plannerDef(); if (!src || !def || !def.plans) return;
     W.busy.planner = true; refresh();
@@ -21,6 +26,7 @@
     catch (e) { say("planner", IT("plErr", "Microsoft Planner reported a problem: {msg}", { msg: errMsg(e) }), "err"); }
     finally { W.busy.planner = false; refresh(); }
   }
+  /** Load a plan's buckets for source id (quiet: no status message). */
   async function loadBuckets(id, planId, quiet) {
     const src = sources().find(s => s.id === id); const def = plannerDef(); if (!src || !def || !def.buckets || !planId) return;
     try { const buckets = await def.buckets(graphP(src), planId, graphOpts()); W.planner[id] = Object.assign({}, W.planner[id], { buckets, bucketsFor: planId }); }
@@ -28,6 +34,7 @@
     refresh();
   }
   W.loadPlans = loadPlans; W.loadBuckets = loadBuckets;
+  /** Settings → Integrations → Microsoft Planner: the default plan and bucket per Planner source. */
   function plannerHTML() {
     const list = sources().filter(s => s.type === "planner");
     if (!list.length) return `<p class="muted">${esc(IT("plNone", "Add a Microsoft Planner source above (Task sources) to choose where new tasks go."))}</p>`;

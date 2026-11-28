@@ -69,6 +69,7 @@
   /* Never in the file, whoever asks (the same test as SettingsFile.allow): secrets, and the library data the settings object carries. */
   const LIBRARY = new Set(["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns", "workspaces", "tagMeta", "tagOrder", "inboxSections", "forecastTag", "holidayDates", "syncedPlugins", "bgPhotos", "trackPresence", "pages", "zk", "w11sSaved", "w11sBib", "reviewState", "reviewNotes", "lastReview", "lastDailyReview", "dashboards", "drafts", "initiatives", "docViews", "edgTemplates", "homeWidgets", "focusFilters", "colorRules", "customCss", "sync", "ai", "jira", "openproject", "emailCapture", "gxCal", "gxFeeds", "digestFired", "schema", "defaultsRev", "myName"]);
   const refused = k => LIBRARY.has(k) || SF_DENY.test(k);
+  /** The settings keys a file carries (device keys when device), with the keys features add (SettingsFile.extra) and refused keys left out. */
   const keysOf = device => {
     const out = Object.assign({}, device ? DEVICE : KEYS);
     SettingsFile.extra.forEach(x => { if (!!x.device === !!device && !refused(x.key)) out[x.key] = x.shape; });
@@ -171,9 +172,12 @@
     LABELS = { key, map };
     return map;
   }
+  /** A setting's value shortened for the preview table ("unset" when empty). */
   const short = v => { if (v === undefined || v === null || v === "") return T("unset"); const s = typeof v === "string" ? v : J(sorted(v)); return s.length > 60 ? s.slice(0, 57) + "…" : s; };
+  /** A preview row's key cell: its label and the key. */
   const keyCell = (c, map) => { const lab = map[(c.scope === "device" ? "device." : "") + c.key]; return `${lab ? `${esc(lab)}<br>` : ""}<code class="sf-k">${esc((c.scope === "device" ? "device." : "") + c.key)}</code>`; };
   let PLAN = null, FILE_NAME = "";
+  /** The import preview: what each key changes from and to, what is skipped and why. */
   function previewHTML(p) {
     const map = labels();
     const sub = T("from", { file: FILE_NAME || FILE, date: (p.meta.exportedAt || "").slice(0, 10) || "?", app: p.meta.app || "?" });
@@ -189,12 +193,15 @@
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.cancel"))}</button>${p.changes.length ? `<button type="button" class="btn primary" data-act="sf-apply">${esc(T("apply"))}</button>` : ""}</div>`;
   }
   const CSS = ".sf-scroll{max-height:50vh;overflow:auto}.sf-tab{border-collapse:collapse;width:100%;font-size:13px;table-layout:fixed}.sf-tab .sf-c1{width:36%}.sf-tab .sf-ar{width:1.4em;padding:4px 0}.sf-tab th,.sf-tab td{text-align:start;vertical-align:top;padding:4px 6px;border-bottom:1px solid var(--line,#ddd4);overflow-wrap:anywhere}.sf-tab th{overflow-wrap:break-word}.sf-tab thead th{font-weight:600}.sf-k{font-size:11px;opacity:.75}.sf-more{margin:6px 0}.sf-more ul{margin:4px 0;padding-inline-start:18px;font-size:13px}";
+  /** Add the settings-file styles once. */
   function styles() { if (document.getElementById("sfCss")) return; const s = document.createElement("style"); s.id = "sfCss"; s.textContent = CSS; document.head.appendChild(s); }
+  /** Read a picked settings file (at most 1 MB) and show its preview. */
   async function importFile(f) {
     styles(); FILE_NAME = String(f.name || "").slice(0, 120);
     if (f.size > 1048576) { PLAN = null; openModal(`<h2>${esc(T("previewTitle"))}</h2><p class="fl-err">${esc(T("tooBig"))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.close"))}</button></div>`); return null; }
     return importText(await f.text());
   }
+  /** Plan a settings file's text and show its preview (or the error). */
   function importText(src) {
     styles(); const p = plan(src);
     if (!p.ok) { PLAN = null; openModal(`<h2>${esc(T("previewTitle"))}</h2><p class="fl-err" role="alert">${esc(p.error)}</p><p class="sub">${esc(T("unchanged"))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.close"))}</button></div>`); return p; }

@@ -1,4 +1,7 @@
-/* Settings → Data → More importers: preview, import, undo (IOXUI: test hook; prefix io). */
+/* Settings → Data → More importers: preview, import, undo (IOXUI: test hook; prefix io). Loads at start-up (index.html). ACT:
+ * io-file, io-obs-opt, io-dupes, io-apply, io-cancel, io-undo, io-int-undo, io-int-keep, form:io-planka, sf-export …. Registers:
+ * SETTINGS_SECTIONS ×2, SYNC_HOOKS.start, Store.on ×2, Store.intercept. Tests: test/io-extra.smoke.js, test/io-extra.test.js,
+ * test/r11.smoke.js, test/r12.smoke.js, test/settings-file.smoke.js. */
 "use strict";
 (function () {
   if (typeof window === "undefined" || typeof ACT === "undefined" || typeof SETTINGS_SECTIONS === "undefined") return;

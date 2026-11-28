@@ -4,7 +4,9 @@
  * text and as a QR code (lib/qr.js), the fingerprint confirmations, the device list with Remove, unlocking the admin key
  * with the recovery code, the optional STUN server, "Connect automatically" (step P6), "On this network" (step P7a, in the apps:
  * the local-network switch, the group's devices found there, pairing a device there), and leaving the group. Names come
- * from other devices: every one goes through esc(). */
+ * from other devices: every one goes through esc().
+ * Loaded lazily (loaded by js/spaces/p2p.js). ACT: p2p-home, p2p-yes, p2p-no, p2p-pair, p2p-sync, p2p-copy, p2p-scan,
+ * p2p-revoke, p2p-leave, form:p2p-create …. Tests: test/p2p.smoke.js, test/r15.smoke.js. */
 "use strict";
 const TrellisP2PUI = (() => {
   const T = (k, fb, v) => LX("p2p." + k, fb, v);

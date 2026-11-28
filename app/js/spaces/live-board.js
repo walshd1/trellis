@@ -14,7 +14,8 @@
  * Showing, in js/spaces/live.js's layer (aria-hidden, no pointer events): the others' pointers with their names, a dashed outline
  * around each element they selected, and for a pointer outside the visible part of the board a disc with the member's
  * initials at the board's edge, pointing to it. Nothing moves on its own (no animation), so reduced motion needs no case.
- * Colours come from the member id (js/spaces/live.js palette); names are set with textContent only; ids were checked on receipt. */
+ * Colours come from the member id (js/spaces/live.js palette); names are set with textContent only; ids were checked on receipt.
+ * Loaded lazily (loaded by js/spaces/live.js). Tests: test/edgeless-live.smoke.js. */
 "use strict";
 const TrellisLiveBoard = (() => {
   const W = window, LV = typeof TrellisLive === "object" ? TrellisLive : null;

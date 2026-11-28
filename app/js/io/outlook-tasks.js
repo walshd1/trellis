@@ -1,4 +1,5 @@
-/* Microsoft To Do from a classic Outlook Tasks CSV export (lazy: W13C.call; merged into W13CM; Node: the pure parts; prefix w13c). */
+/* Microsoft To Do from a classic Outlook Tasks CSV export (lazy: W13C.call; merged into W13CM; Node: the pure parts; prefix w13c).
+ * Loaded lazily (loaded by js/tasks/link-titles.js). Tests: test/w13-import.test.js. */
 "use strict";
 (() => {
   const W = (() => { try { return window; } catch (e) { return {}; } })();
@@ -25,6 +26,7 @@
     const text = new TextDecoder(enc).decode(b.subarray(off));
     return { text, legacy: text.includes("\uFFFD") };
   }
+  /** A classic Outlook Tasks CSV export → an import plan (folders become lists, categories tags, status, dates and reminders kept). */
   function outlookTasksCSV(text, o = {}) {
     const K = IOXr().kit; const IMP = K.IMP; const err = msg => ({ error: msg });
     text = String(text || "").replace(/^﻿/, "");
@@ -66,6 +68,7 @@
     if (!p.tasks.length) return err(OT("olEmpty", "No tasks found in the file."));
     const out = K.finish(p); out.counts.skipped = skipped; return out;
   }
+  /** Read the picked CSV (encoding detected) as an import file. → Promise<[{name, path, text}]> */
   async function readOutlook(el) {
     const f = el.files && el.files[0]; el.value = ""; if (!f) return [];
     const d = decodeCsv(await f.arrayBuffer()); return [{ name: f.name, path: f.name, text: d.text, legacy: d.legacy }];

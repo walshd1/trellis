@@ -1,6 +1,11 @@
-/* Trellis integrations: Jira (through the viewer's Atlassian connector), OpenProject CSV,
- * OmniFocus CSV/JSON and OmniPlan CSV. Written from public documentation (behaviour) only.
- * Pure logic lives in Integrations.pure (unit-tested in Node); the UI half only runs in the page. */
+/* Trellis integrations: Jira (through the viewer's Atlassian connector in claude.ai, MCP tools JIRA_TOOLS), OpenProject CSV
+ * (import and export), OmniFocus CSV / JSON and OmniPlan CSV imports. Written from public documentation (behaviour) only.
+ * Pure logic is Integrations.pure (unit-tested in Node: test/integrations.test.js); the UI half runs only in the page.
+ * The "connectors" Lazy group: loaded on first use by js/integrations/connectors.js, which keeps the start-up stubs (the jira
+ * route and sidebar entry, the completion hooks, integrationDrawerHTML) and, in Node, re-exports this module.
+ * Registers (once loaded): BODY jira; ACT jira-*, integrations, op-base, op-base-preview, op-export.
+ * Settings written: jira, openproject, areas. Tests: test/integrations.smoke.js, test/integrations-extra.smoke.js,
+ * test/features.smoke.js. */
 const Integrations = (() => {
   "use strict";
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
@@ -14,6 +19,7 @@ const Integrations = (() => {
   const hn = s => String(s == null ? "" : s).trim().toLowerCase().replace(/\s+/g, " ");
   const tagify = s => String(s || "").trim().toLowerCase().replace(/^[#@]/, "").replace(/\s*:\s*/g, "/").replace(/\s+/g, "-");
   const uniq = a => [...new Set(a.filter(Boolean))];
+  /** FNV-1a hash of a string as 8 hex digits (stable external ids for imported rows; not lib/sync-merge.js's base-36 form). */
   function fnv(str) { let h = 0x811c9dc5; str = String(str || ""); for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); }
   const truthy = v => /^(1|true|yes|y|x|flagged|✓)$/i.test(String(v == null ? "" : v).trim());
 
@@ -69,6 +75,7 @@ const Integrations = (() => {
     if (!any || rest.replace(/\band\b|[\s,+]/g, "") !== "") return null;
     return Math.round(total);
   }
+  /** A percentage cell ("40", "40%", "0,4") → 0..100, or null when empty or not a number. */
   function parsePercent(raw) {
     if (raw == null || String(raw).trim() === "") return null;
     const s = String(raw).trim().replace("%", "").replace(",", ".");
@@ -86,6 +93,7 @@ const Integrations = (() => {
     }
     return dmy > mdy ? "DMY" : mdy > dmy ? "MDY" : dots ? "DMY" : fallback;
   }
+  /** A date cell in the given day order (DMY / MDY / YMD, weekday names and times allowed) → "YYYY-MM-DD" or null. */
   function pdate(raw, order) {
     if (raw == null) return null;
     let s = String(raw).trim().replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+(?=\d)/i, "");
@@ -156,6 +164,7 @@ const Integrations = (() => {
   const jiraPriority = name => { const k = String(name || "").trim().toLowerCase(); return k in JIRA_PRIORITY ? JIRA_PRIORITY[k] : undefined; };
   /** Jira status category → Trellis: done → completed; new/indeterminate → next. */
   const jiraStatusToTrellis = cat => cat === "done" ? "done" : "next";
+  /** A Jira status → its category: "new", "indeterminate" or "done" (by category key or name, else by the status name). */
   function statusCategoryOf(status) {
     if (!status) return "new";
     const sc = status.statusCategory || status.category;
@@ -217,6 +226,7 @@ const Integrations = (() => {
     (Array.isArray(schema.required) ? schema.required : []).forEach(r => { if (!(r in args) && !missing.includes(r)) missing.push(r); });
     return { ok: !missing.length, args, missing };
   }
+  /** A value made to fit a tool's input schema property (object wrappers for names, arrays, numbers, strings). */
   function coerce(val, ps, sem) {
     const type = Array.isArray(ps.type) ? ps.type[0] : ps.type;
     if (type === "object" && (typeof val !== "object" || val === null)) {
@@ -233,6 +243,7 @@ const Integrations = (() => {
 
   /* ---------------------------------------------------------------- result parsing */
   function asData(p) { if (typeof p === "string") { const r = SJ.parse(p, { maxBytes: 16777216, maxDepth: 64 }); return r.ok ? r.value : p; } return p; }
+  /** The list inside an MCP answer (the answer itself, or its first array under one of keys). → array */
   function extractList(payload, keys = ["issues", "values", "data", "results", "items", "resources", "sites", "projects", "transitions"]) {
     payload = asData(payload);
     if (Array.isArray(payload)) return payload;
@@ -243,6 +254,7 @@ const Integrations = (() => {
     return [];
   }
   const originOf = u => { const m = /^(https?:\/\/[^/]+)/i.exec(String(u || "")); return m ? m[1] : ""; };
+  /** A Jira issue (REST or search shape) → {key, id, summary, status, statusCategory, due, priority, labels, url, updated, …} or null. */
   function normalizeIssue(raw, siteUrl) {
     if (!raw || typeof raw !== "object") return null;
     const f = raw.fields && typeof raw.fields === "object" ? raw.fields : raw;
@@ -262,9 +274,12 @@ const Integrations = (() => {
       description: flattenADF(f.description != null ? f.description : raw.description), updated: String(f.updated || raw.updated || ""), projectKey: String(projectKey), projectName: (proj && proj.name) || "", issueType: it ? (it.name || String(it)) : "", url };
   }
   const normalizeIssues = (payload, siteUrl) => extractList(payload).map(r => normalizeIssue(r, siteUrl)).filter(Boolean);
+  /** The accessible Atlassian sites → [{id, name, url}]. */
   const normalizeSites = payload => extractList(payload).map(r => ({ id: String(r.id || r.cloudId || ""), name: String(r.name || r.url || r.id || "Jira site"), url: String(r.url || r.siteUrl || "") })).filter(s => s.id);
+  /** The visible Jira projects → [{key, name, id, issueTypes}]. */
   const normalizeProjects = payload => extractList(payload).map(r => ({ key: String(r.key || r.projectKey || ""), name: String(r.name || r.key || ""), id: r.id ? String(r.id) : "",
     issueTypes: uniq((r.issueTypes || r.issuetypes || []).filter(t => !t.subtask).map(t => typeof t === "string" ? t : t.name)) })).filter(p => p.key);
+  /** An issue's transitions → [{id, name, toName, toCategory}]. */
   const normalizeTransitions = payload => extractList(payload, ["transitions", "values", "data"]).map(t => {
     const to = t.to || {}; return { id: String(t.id || ""), name: String(t.name || to.name || t.id || ""), toName: String(to.name || t.name || ""), toCategory: to.statusCategory || to.name ? statusCategoryOf(to) : statusCategoryOf({ name: t.name }) };
   }).filter(t => t.id);
@@ -301,6 +316,7 @@ const Integrations = (() => {
     }
     return { ops, conflicts, unchanged };
   }
+  /** What changed in an issue since the task last synced → the task patch (title, due, status, notes …) as ops. */
   function issueUpdateOps(cur, is, ext) {
     const out = []; const patch = {};
     if (is.summary && is.summary !== cur.title) patch.title = is.summary;
@@ -318,12 +334,15 @@ const Integrations = (() => {
 
   /* ---------------------------------------------------------------- plan builder (Importers' plan shape) */
   function newPlan(source) { return { source, areas: [], projects: [], tasks: [], warnings: [], counts: {}, _a: new Map(), _p: new Map(), _n: 0 }; }
+  /** The plan's area of that name, made on first use. → its key */
   function ensureArea(p, name) { const k = hn(name); if (!k) return null; if (!p._a.has(k)) { const a = { key: "a" + (p.areas.length + 1), name: String(name).trim() }; p.areas.push(a); p._a.set(k, a); } return p._a.get(k).key; }
+  /** The plan's project of that name (in area areaKey, with extra fields), made on first use. → its key */
   function ensureProject(p, name, areaKey, extra) {
     const k = hn(name); if (!k) return null;
     if (!p._p.has(k)) { const pr = Object.assign({ key: "p" + (p.projects.length + 1), name: String(name).trim(), sections: [], status: "active" }, extra || {}); if (areaKey) pr.areaKey = areaKey; p.projects.push(pr); p._p.set(k, pr); }
     const pr = p._p.get(k); if (areaKey && !pr.areaKey) pr.areaKey = areaKey; return pr.key;
   }
+  /** A new task of the plan with the default fields. */
   function baseTask(p, title) {
     p._n++;
     return { key: "t" + p._n, title: String(title || "").trim(), notes: "", status: "next", cancelled: false, priority: 0, contexts: [], tags: [], energy: null, assignee: "", estimate: null,
@@ -332,6 +351,7 @@ const Integrations = (() => {
   const appendNotes = (t, s) => { if (s) t.notes = t.notes ? t.notes + "\n\n" + s : s; };
   // dup-ok: Node-required, runs without i18n.js
   const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : many || one + "s"}`);
+  /** Drop the plan's lookup helpers and fill its counts. → the plan */
   function finish(p) {
     delete p._a; delete p._p; delete p._n;
     p.counts = { projects: p.projects.length, tasks: p.tasks.length, areas: p.areas.length, sections: 0,
@@ -348,6 +368,7 @@ const Integrations = (() => {
     }
     return idx;
   }
+  /** The header row among the first ten rows that has every needed column. → {hi, idx} or null */
   function findHeader(rows, aliases, need) {
     for (let i = 0; i < Math.min(rows.length, 10); i++) { const idx = mapHeaders(rows[i], aliases); if (need.every(n => n in idx)) return { hi: i, idx }; }
     return null;
@@ -366,6 +387,7 @@ const Integrations = (() => {
   };
   const OP_PRIORITY = { immediate: 5, urgent: 4, high: 3, normal: 2, low: 1 };
   const opPriority = s => OP_PRIORITY[String(s || "").trim().toLowerCase()] || 0;
+  /** An OpenProject status → a Trellis status (done, someday, waiting, next, inbox). */
   function opStatus(s) {
     const k = String(s || "").trim().toLowerCase();
     if (/^(closed|rejected|done|resolved|completed?|finished)$/.test(k)) return "done";
@@ -413,6 +435,7 @@ const Integrations = (() => {
     if (!byId.size && p.tasks.length) p.warnings.push("The file has no ID column, so importing it again will create duplicates.");
     return finish(p);
   }
+  /** A task's status as an OpenProject status (Closed / Rejected, On hold, New, In progress). */
   const OP_STATUS_OUT = t => t.status === "done" || t.status === "archived" ? (t.cancelled ? "Rejected" : "Closed") : t.status === "waiting" || t.status === "someday" ? "On hold" : t.status === "inbox" ? "New" : (t.percent > 0 || t.timeSpent > 0 ? "In progress" : "New");
   const OP_PRIO_OUT = ["Normal", "Low", "Normal", "High", "Urgent", "Immediate"];
   /** Trellis tasks → OpenProject-friendly CSV. byId: all tasks by id (for parents). */
@@ -430,6 +453,7 @@ const Integrations = (() => {
   /* ---------------------------------------------------------------- OmniFocus */
   /* Shared tree flattening. Node: {title, notes, start, due, completed, completedAt, dropped, flagged, contexts[], planned, duration, repeat, recurrence, children[], projectKey, projectStatus} */
   const isSimple = n => !n.children.length && !n.notes && !n.start && !n.due && !n.contexts.length && !n.repeat && !n.flagged && !n.planned && !n.duration;
+  /** OmniFocus / OmniPlan rows (a tree of folders, projects, actions) → plan projects and tasks; deep actions become steps or flattened tasks. */
   function emitOmniTree(p, roots, ctx) {
     let stepsMade = 0, flattened = 0, repeats = 0;
     const toTask = (n, title, pathNote) => {
@@ -662,12 +686,14 @@ const Integrations = (() => {
   const server = () => (cfg().server || "").trim() || ATLASSIAN;
   const connected = () => !!cfg().cloudId;
   let mcpP = null, mcpState = "checking", descs = {};
+  /** The viewer's MCP client (claude.ai), asked for once. → Promise of the client or null */
   function getMcp() {
     if (!mcpP) mcpP = (window.claude && typeof window.claude.use === "function") ? Promise.resolve(window.claude.use("mcp")).then(m => m || null, () => null) : Promise.resolve(null);
     return mcpP;
   }
   getMcp().then(m => { mcpState = m ? "ready" : "none"; scheduleRender(); });
 
+  /** A readable message for a Jira / MCP error code (no connector, reauth, not in manifest, approval, policy …). */
   function errMsg(e) {
     const srv = server(); const code = e && e.code;
     switch (code) {
@@ -686,6 +712,7 @@ const Integrations = (() => {
       default: return `Couldn't reach Jira${code ? ` (${code})` : ""}. Try again in a moment.`;
     }
   }
+  /** A tool's input schema from the connector's tool list (cached). → Promise */
   async function schemaFor(tool) {
     if (descs[tool]) return descs[tool];
     const m = await getMcp(); if (!m) throw { code: "no_mcp" };
@@ -720,11 +747,13 @@ const Integrations = (() => {
     return asData(res && typeof res === "object" && "payload" in res ? res.payload : res);
   }
   function say(msg, kind = "info") { const u = UI(); u.msg = msg; u.kind = kind; scheduleRender(); }
+  /** Run a Jira step with the busy state and message shown (one at a time); errors become the step's message. */
   async function busy(label, fn, where) {
     const u = UI(); if (u.busy) return; u.busy = label; if (!where) { u.msg = ""; } scheduleRender();
     try { await fn(); } catch (e) { console.warn("Jira", e); if (where) { u.dmsg[where] = { msg: errMsg(e), kind: "err" }; } else say(errMsg(e), "err"); }
     finally { u.busy = ""; scheduleRender(); if (S.openId) renderDrawer(); }
   }
+  /** A toast with an action button (fn on click) that stays a few seconds. */
   function actionToast(msg, label, fn) {
     const box = document.getElementById("toasts"); if (!box) return;
     const el = document.createElement("div"); el.className = "toast";
@@ -743,12 +772,14 @@ const Integrations = (() => {
       else say(sites.length === 1 ? I7s("Choose the site to sync with.") : `Found ${sites.length} sites. Choose the one to sync with.`);
     });
   }
+  /** Use a Jira site (resets the project choice when it changes) and load its projects. */
   async function chooseSite(id) {
     const u = UI(); const site = (u.sites || []).find(s => s.id === id); if (!site) return;
     const c = cfgW(); if (c.cloudId !== site.id) c.projects = [];
     Object.assign(c, { cloudId: site.id, siteUrl: site.url, siteName: site.name }); saveSettings(); u.sites = null;
     await loadProjects();
   }
+  /** Load the site's visible projects for the project picker. */
   async function loadProjects() {
     await busy("projects", async () => {
       const pl = normalizeProjects(await callJira("getVisibleJiraProjects", { cloudId: cfg().cloudId, maxResults: 100 }, { read: true }));
@@ -756,6 +787,7 @@ const Integrations = (() => {
       say(pl.length ? I7s("Choose the Jira projects to sync and where their tasks go.") : I7s("No Jira projects are visible to your account on this site."), pl.length ? "info" : "err");
     });
   }
+  /** The Trellis project a Jira project maps to, made (and remembered) on first use. → project */
   function getTrellisProject(key, name) {
     const c = cfgW(); let mp = c.projects.find(x => x.key === key);
     const pr = mp && mp.trellisProjectId && S.projects[mp.trellisProjectId];
@@ -769,6 +801,7 @@ const Integrations = (() => {
   /* ---------------- sync (pull) */
   let quiet = false;
   function stampExt(t, ext) { t.ext = Object.assign({}, t.ext || {}, ext, { syncedAt: Date.now() + 5, notesHash: fnv(t.notes || "") }); saveTask(t); }
+  /** Apply sync ops (create, update, complete, reopen) without the completion offer (quiet). → counts */
   function applyOps(ops) {
     const out = { created: 0, updated: 0, completed: 0, reopened: 0 };
     quiet = true;
@@ -789,6 +822,7 @@ const Integrations = (() => {
     } finally { quiet = false; }
     return out;
   }
+  /** Pull the issues the search finds for the chosen projects and apply them; conflicts keep the Trellis version. */
   async function syncNow() {
     await busy("sync", async () => {
       const c = cfg(); const keys = (c.projects || []).map(p => p.key);
@@ -802,6 +836,7 @@ const Integrations = (() => {
       say(`Synced ${plural(issues.length, "issue")}: ${r.created} created, ${r.updated} updated, ${r.completed} completed${plan.conflicts.length ? `, ${plural(plan.conflicts.length, "conflict")}` : ""}.`, "ok");
     });
   }
+  /** Resolve a conflict with Jira's version of the issue. */
   function useJiraVersion(id) {
     const u = UI(); const cf = u.result && (u.result.conflicts || []).find(x => x.id === id); const t = S.tasks[id]; if (!cf || !t) return;
     const ext = { system: "jira", key: cf.issue.key, url: cf.issue.url, status: cf.issue.status, statusCategory: cf.issue.statusCategory, updated: cf.issue.updated, projectKey: cf.issue.projectKey };
@@ -812,6 +847,7 @@ const Integrations = (() => {
 
   /* ---------------- push */
   const jiraTask = id => { const t = S.tasks[id]; return t && t.ext && t.ext.system === "jira" ? t : null; };
+  /** Close a linked issue in Jira (the done transition, or the one picked when there are several). */
   async function closeInJira(id, transitionId) {
     const t = jiraTask(id); if (!t) return;
     await busy("close", async () => {
@@ -831,6 +867,7 @@ const Integrations = (() => {
       UI().dmsg[id] = { msg: `Closed ${tt.ext.key} in Jira.`, kind: "ok" }; toast(I7("t.ClosedinJira", "Closed {key} in Jira", { key: tt.ext.key }));
     }, id);
   }
+  /** Create a Jira issue from a task in projectKey and link the task to it. */
   async function createIssue(id, projectKey, issueType) {
     const t = S.tasks[id]; if (!t || !projectKey) return;
     await busy("create", async () => {
@@ -848,6 +885,7 @@ const Integrations = (() => {
       closeModal(); UI().dmsg[id] = { msg: `Created ${key}.`, kind: "ok" }; toast(I7("t.CreatedinJira", "Created {key} in Jira", { key: key }));
     }, id);
   }
+  /** Send the task's newest comment to its Jira issue. */
   async function commentToJira(id) {
     const t = jiraTask(id); if (!t) return;
     const cm = (t.comments || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0))[0];
@@ -857,6 +895,7 @@ const Integrations = (() => {
       UI().dmsg[id] = { msg: `Posted your latest comment to ${t.ext.key}.`, kind: "ok" };
     }, id);
   }
+  /** Send the task's title and due date to its Jira issue. */
   async function pushToJira(id) {
     const t = jiraTask(id); if (!t) return;
     await busy("push", async () => {
@@ -866,6 +905,7 @@ const Integrations = (() => {
       UI().dmsg[id] = { msg: `Sent the title and due date to ${t.ext.key}.`, kind: "ok" };
     }, id);
   }
+  /** Re-read a linked issue from Jira and update the task (a conflict keeps the Trellis version). */
   async function refreshIssue(id) {
     const t = jiraTask(id); if (!t) return;
     await busy("refresh", async () => {
@@ -904,6 +944,7 @@ const Integrations = (() => {
     if (connected() && mcpState === "ready") return `<div class="int-sec"><div class="section-t">Jira</div><div class="int-btns"><button class="btn sm" data-act="jira-new" data-id="${esc(t.id)}" ${dis}>${ic("plus")}Create Jira issue</button></div>${msg}</div>`;
     return "";
   }
+  /** The Create Jira issue dialog (project and issue type) for a task. */
   function createIssueModal(id) {
     const c = cfg(); const t = S.tasks[id]; if (!t) return;
     const ps = c.projects || [];
@@ -924,7 +965,9 @@ const Integrations = (() => {
     if (!connected()) return `<p class="muted">${esc(I7s("Not connected. Connect to choose a Jira site and the projects to sync. Nothing is sent to Jira until you click a button."))}</p>`;
     return `<p>${esc(I7s("Connected to"))} <b>${esc(c.siteName || c.siteUrl || "Jira")}</b>${c.siteUrl ? ` <span class="muted mono">${esc(c.siteUrl.replace(/^https?:\/\//, ""))}</span>` : ""}. ${c.projects.length ? `Syncing ${esc(c.projects.map(p => p.key).join(", "))}.` : I7s("Syncing every project your search returns.")}${c.lastSync ? ` <span class="muted">Last sync ${esc(new Date(c.lastSync).toLocaleString())}.</span>` : ""}</p>`;
   }
+  /** The Jira status line (busy, or the last message). */
   function msgHTML() { const u = UI(); return u.busy ? `<div class="int-msg">${esc(I7s("Working with Jira…"))}</div>` : u.msg ? `<div class="int-msg ${u.kind}" role="status">${esc(u.msg)}</div>` : ""; }
+  /** The site and project pickers while choosing. */
   function pickersHTML() {
     const u = UI(); const c = cfg(); let h = "";
     if (u.sites && u.sites.length) h += `<div class="int-pick"><div class="lbl">Jira site</div><div class="choice-grid">${u.sites.map(s => `<button class="choice" data-act="jira-site" data-v="${esc(s.id)}"><b>${esc(s.name)}</b><span>${esc(s.url.replace(/^https?:\/\//, ""))}</span></button>`).join("")}</div></div>`;
@@ -934,6 +977,7 @@ const Integrations = (() => {
     }
     return h;
   }
+  /** The Jira card: connect, change site, choose projects, sync, disconnect, the search (JQL) and the last result. */
   function jiraCard(compact) {
     const u = UI(); const c = cfg(); const dis = u.busy || mcpState !== "ready" ? "disabled" : "";
     return `<div class="card int-card"><div class="int-h"><h3>${ic("link")} Jira</h3>${compact ? `<button class="btn sm" data-act="nav" data-route="jira">${esc(I7s("Open Jira page"))}</button>` : ""}</div>${statusLine()}
@@ -941,6 +985,7 @@ const Integrations = (() => {
       ${msgHTML()}${pickersHTML()}
       ${compact ? "" : `<details class="int-adv"><summary>${esc(I7s("Connector name"))}</summary><label class="lbl">${esc(I7s("claude.ai connector to use"))}<input class="ctl" data-act-change="jira-server" value="${esc(c.server || "")}" placeholder="${esc(ATLASSIAN)}"></label><p class="muted small">${esc(I7("leaveEmptyUse", "Leave empty to use “{name}”.", { name: ATLASSIAN }))}</p></details>`}</div>`;
   }
+  /** The Jira page: the card and the tasks linked to Jira. */
   function jiraPage() {
     const u = UI(); const c = cfg(); const dis = u.busy || mcpState !== "ready" || !connected() ? "disabled" : "";
     let h = jiraCard(false);
@@ -963,6 +1008,7 @@ const Integrations = (() => {
   /* ---------------- imports */
   const KINDS = { openproject: "OpenProject", omnifocus: "OmniFocus", omniplan: "OmniPlan" };
   const opCfg = () => S.settings.openproject || { baseUrl: "" };
+  /** Parse an import file of kind openproject, omnifocus or omniplan. → plan */
   function parseKind(kind, text, name) {
     if (kind === "openproject") return openProjectCSV(text, { baseUrl: opCfg().baseUrl, fileName: name });
     if (kind === "omnifocus") return omnifocusAuto(text);
@@ -972,7 +1018,9 @@ const Integrations = (() => {
   // Update by external id matches only the open workspace's tasks that this device may edit (red team R11-03: a file
   // imported in Personal must not rewrite a task in another workspace or a shared space); a match elsewhere imports as new.
   const mayEditRec = t => { const SP = typeof TrellisSpaces === "object" ? TrellisSpaces : null; return !(SP && SP.isSpaceRec(t) && !SP.canEdit(t.workspaceId)); };
+  /** The live task already imported from the same external record in this workspace (red team R11-03). → task or undefined */
   function findExt(ext) { return ext && Object.values(S.tasks).find(x => !x.deletedAt && x.ext && x.ext.system === ext.system && String(x.ext.id) === String(ext.id) && Store.visible("tasks", x) && (!window.OrgWs || window.OrgWs.of(x) === window.OrgWs.active()) && mayEditRec(x)); }
+  /** The import preview dialog (counts, warnings, update-by-id choice) for the pending plan. */
   function previewModal() {
     const pd = S.ui.intPending; if (!pd) return;
     const pl = pd.plan;
@@ -1028,6 +1076,7 @@ const Integrations = (() => {
     });
     return rec;
   }
+  /** Undo an import: purge the tasks it made and put back the ones it updated. */
   function undoImport(rec) {
     if (!rec) return;
     rec.tasks.forEach(id => { if (S.tasks[id]) purgeTask(id); });
@@ -1036,10 +1085,12 @@ const Integrations = (() => {
     if (rec.areas.length) { S.settings.areas = (S.settings.areas || []).filter(a => !rec.areas.includes(a.id)); saveSettings(); }
     scheduleRender();
   }
+  /** A picked file's text (UTF-8 or UTF-16 by BOM). → Promise<string> */
   async function readFile(file) {
     const buf = file.arrayBuffer ? await file.arrayBuffer() : await new Response(file).arrayBuffer();
     return decodeBytes(new Uint8Array(buf));
   }
+  /** Settings → Integrations: the Jira card and the OpenProject, OmniFocus and OmniPlan import / export rows. */
   function settingsHTML() {
     const last = S.ui.intLast;
     const fileBtn = (kind, accept, label) => `<label class="btn sm int-file">${ic("archive")}${label}<input type="file" accept="${accept}" data-act-change="int-file" data-kind="${kind}"></label>`;
@@ -1056,6 +1107,7 @@ const Integrations = (() => {
       ${last ? `<div class="callout"><p>Last import: ${esc(last.summary)}</p><button class="btn sm" data-act="int-undo">Undo import</button></div>` : ""}
     </div>`;
   }
+  /** Export all (or the selected) tasks as an OpenProject CSV. */
   function exportOP(which) {
     const ts = which === "sel" ? [...S.sel].map(id => S.tasks[id]).filter(Boolean) : all();
     if (!ts.length) { toast("There are no tasks to export."); return; }

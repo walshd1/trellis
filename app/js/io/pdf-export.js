@@ -1,4 +1,5 @@
-/* Export a page as PDF with the built-in writer, from the page's More dialog (W9P; prefix w9p). */
+/* Export a page as PDF with the built-in writer, from the page's More dialog (W9P; prefix w9p). Loads at start-up (index.html).
+ * ACT: w9p-pdf. Registers: Layers: act:afp-more. Tests: test/wave9-pages.smoke.js. */
 "use strict";
 (() => {
   if (!window.W9P) return;
@@ -16,6 +17,7 @@
     if (W.test.noDownload) return;
     saveDownload(filename, bytes, type).then(ok => toast(ok ? IT("saved", "Saved {name}", { name: filename }) : IT("notSaved", "The file wasn't saved.")));
   }
+  /** A page as PDF bytes from the built-in writer (title, body, page links by title, a timestamp). → result or null */
   function pagePdf(id) {
     const A = window.AFP; const p = A && A.get ? A.get(id) : null; if (!p) return null;
     const d = new Date(); const pad = n => String(n).padStart(2, "0");

@@ -1,9 +1,15 @@
-/* Plug-in object model and limits (PLUGIN_BOOT additions; W9D: merged test hook; prefix w9d). */
+/* Plug-in object model and limits (W9D: the merged test hook and the shared Settings helpers W9D._h; prefix w9d, strings w9d.*).
+ * What plug-ins may write: reminders, attachments, recurrence, UDAs and the other task fields, each checked and capped (W9D.LIMITS,
+ * W9D.modelFields), a per-plug-in quota of new tasks, and the PLUGIN_BOOT additions that give plug-ins the wider API.
+ * Also the W9D hub other w9d files use (W9D._h: META, refresh, say, msgHTML, deviceId, deviceName, sec, swHTML …), so it loads
+ * at start-up. Registers: Layers "orgx:pluginTask" and "plugin:projects.update"; PLUGIN_BOOT. Tests: test/org-extra.smoke.js,
+ * test/wave7-data.smoke.js, test/wave9-data.smoke.js. */
 "use strict";
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
   const W = window.W9D = { msg: {}, busy: {}, polls: 0 };
   const { META, msgHTML, cat, deviceId } = settingsKit(W, "w9d"); // js/core/core.js (refresh and say stay: Settings, else the body)
+  /** Redraw after a change: Settings while a Settings page is open, else the body. */
   const refresh = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); else if (typeof renderBody === "function") renderBody(); };
   const say = (k, msg, kind = "") => { W.msg[k] = msg ? { msg, kind } : null; refresh(); };
   const $q = $; // js/core/core.js
@@ -13,6 +19,7 @@
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const live = t => !!(t && !t.deletedAt);
   const sec = (id, title, html, c) => { SETTINGS_SECTIONS.push({ id, title, html }); cat(id, c); };
+  /** A switch row (checkbox with label and optional sub-line) bound to ACT act. */
   const swHTML = (act, on, label, sub) => `<label class="switch"><input type="checkbox" data-act-change="${act}" ${on ? "checked" : ""}><span>${esc(label)}${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span></label>`;
 
   /* ======================================================================
@@ -35,6 +42,7 @@
   const FREQS = ["hour", "day", "week", "month", "year"], STRATS = ["strict", "fluid", "exact", "defer"], MODES = ["copy", "byDate", "inPlace"];
   const RULE_KEYS = ["freq", "interval", "byDay", "byMonthDay", "nthWeekday", "lastWeekdayOfMonth", "strategy", "ends", "mode", "paused", "skipHolidays", "anchorDay", "occurrence", "resetChecklist"];
   function ruleOut(r) { const o = {}; RULE_KEYS.forEach(k => { if (r[k] !== undefined) o[k] = clone(r[k]); }); return o; }
+  /** An attachment as plug-ins see it: id, name, type, size, kind (link, device, inline, file), dates and URL; never the stored data. */
   function attOut(a) {
     const kind = a.kind === "link" ? "link" : a.local === "idb" ? "device" : a.data ? "inline" : "file";
     const o = { id: a.id, name: String(a.name || ""), type: a.type || "", size: a.size || 0, kind, addedAt: a.addedAt || null };
@@ -46,8 +54,10 @@
      written through tasks.add / update / addMany / updateMany as {uda: {name: value | null}} into the caller's own namespace
      (lib/uda.js, loaded on the first call that sends uda, checks names, JSON values and sizes). */
   const UOK = new WeakSet(), BAD = /^(__proto__|constructor|prototype)$/;
+  /** A task's UDAs as plug-ins see them: namespaced keys only, unsafe names left out. → object or null */
   const udaOut = m => { if (!m || typeof m !== "object") return null; const o = Object.create(null); let n = 0; Object.keys(m).forEach(k => { const i = k.indexOf("."), ns = k.slice(0, i), nm = k.slice(i + 1); if (i > 0 && !BAD.test(ns) && !BAD.test(nm)) { (o[ns] = o[ns] || Object.create(null))[nm] = clone(m[k]); n++; } }); return n ? o : null; };
   let UP = null;
+  /** Load lib/uda.js once (UDA validation for plug-in writes). → Promise<TrellisUda> */
   const udaLib = () => UP || (UP = new Promise((res, rej) => { if (window.TrellisUda) return res(window.TrellisUda); const s = document.createElement("script"); s.src = "lib/uda.js"; s.onload = () => res(window.TrellisUda); s.onerror = () => { UP = null; rej(new Error("lib/uda.js didn't load")); }; document.head.appendChild(s); }));
   if (typeof OrgX !== "undefined" && OrgX.pluginTask) Layers.add("orgx:pluginTask", (args, inner) => {
       const t = args[0]; const o = inner(args); if (!t) return o;
@@ -95,6 +105,7 @@
     r.occurrence = Number.isInteger(v.occurrence) && v.occurrence >= 1 ? v.occurrence : (cur && cur.occurrence) || 1;
     return Object.assign({}, cur && cur.tpl ? { tpl: cur.tpl } : {}, cur && cur.skipDates ? { skipDates: cur.skipDates } : {}, r);
   }
+  /** Reminders from a plug-in, checked (a list, at most LIMITS.reminders, valid times and offsets). Throws a readable message. → the clean list */
   function remindersIn(v) {
     if (!Array.isArray(v)) throw new Error("reminders must be a list");
     if (v.length > LIMITS.reminders) throw new Error(`at most ${LIMITS.reminders} reminders`);
@@ -108,6 +119,7 @@
       throw new Error(`reminders[${i}].type must be abs or rel`);
     });
   }
+  /** Attachment changes from a plug-in (rename, remove, add links), checked against the task's current attachments and the limits. Throws. → the new list */
   function attachmentsIn(v, t) {
     if (!Array.isArray(v)) throw new Error("attachments must be a list");
     if (v.length > LIMITS.attachments) throw new Error(`at most ${LIMITS.attachments} attachments`);
@@ -163,18 +175,21 @@
   }
   W.modelFields = modelFields;
   const pluginBy = r => "plugin " + ((r && r.name) || "");
+  /** Count n new tasks against the plug-in's per-minute quota (LIMITS.newPerMinute); throws when it would go over. */
   function quota(r, n) {
     const now = Date.now(); r.w9dAdds = (r.w9dAdds || []).filter(x => now - x < 60000);
     if (r.w9dAdds.length + n > LIMITS.newPerMinute) throw new Error(`a plug-in can add at most ${LIMITS.newPerMinute} tasks a minute; try again shortly`);
     for (let i = 0; i < n; i++) r.w9dAdds.push(now);
   }
   function addOne(f) { const t = createTask(Object.assign({ status: "inbox" }, f), { by: f.__by }); return t; }
+  /** Check one task a plug-in wants to add (modelFields; a title is required); throws with the item's index. → the fields */
   function checkAdd(x, i) {
     const { fields, errors } = modelFields(x, null);
     if (!errors.length && !fields.title) errors.push("title is required");
     if (errors.length) throw new Error((i == null ? "" : `item ${i}: `) + errors.join("; "));
     return fields;
   }
+  /** Check one update of task id by a plug-in (the task must be live); throws with the item's index. → the fields */
   function checkUpdate(id, x, i) {
     const t = S.tasks[id]; const pre = i == null ? "" : `item ${i}: `;
     if (!live(t)) throw new Error(pre + "task not found");
@@ -182,6 +197,7 @@
     if (errors.length) throw new Error(pre + errors.join("; "));
     return fields;
   }
+  /** A plug-in's list argument, checked: an array of at most LIMITS.itemsPerCall items. */
   const items = list => { if (!Array.isArray(list)) throw new Error("expected a list"); if (list.length > LIMITS.itemsPerCall) throw new Error(`at most ${LIMITS.itemsPerCall} items per call`); return list; };
   const OP = () => window.OrgPlugins || null;
   if (OP() && OP().API) {

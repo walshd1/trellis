@@ -1,4 +1,7 @@
-/* Debug log, recovery snapshots, archive retention, attachment cleanup (prefix mg). */
+/* Debug log, recovery snapshots, archive retention, attachment cleanup (prefix mg). Loads at start-up (index.html). ACT:
+ * dlog-toggle, dlog-view, dlog-copy, dlog-clear, rec-take, rec-del, rec-restore, att-orphans, ret-confirm. Registers:
+ * SETTINGS_SECTIONS ×2, Layers: act:bulk-trash, act:trash-bulk-purge, act:trash-empty. Tests: test/mindwtr-gaps.smoke.js,
+ * test/r12.smoke.js. */
 "use strict";
 (function () {
   const $1 = $; // js/core/core.js
@@ -12,6 +15,7 @@
   const DLOG_KEY = "trellis-debug-log-v1", DLOG_MAX = 300;
   const dlogOn = () => !!lpGet("debugLog", false);
   function dlogRead() { try { return SafeJSON.or(localStorage.getItem(DLOG_KEY), []) || []; } catch (e) { return []; } }
+  /** Add a line to the debug log (only while it is on; the newest lines are kept). */
   function dlogWrite(level, msg) {
     if (!dlogOn()) return;
     const a = dlogRead(); a.push({ at: Date.now(), level, msg: String(msg == null ? "" : msg).slice(0, 500) });
@@ -32,6 +36,7 @@
   });
   window.addEventListener("hashchange", () => dlog("info", "Opened view " + String(location.hash.slice(1)).replace(/^task-.*/, "task")));
   const fmtStamp = ms => new Date(ms).toISOString().replace("T", " ").slice(0, 19);
+  /** The debug log as text, with the build and browser, for copying. */
   const dlogText = () => ["Trellis debug log", "Exported " + new Date().toISOString(), `Build: ${(window.TRELLIS_BUILD && window.TRELLIS_BUILD.version) || (typeof TRELLIS_VERSION !== "undefined" ? TRELLIS_VERSION : "page")} · ${window.TRELLIS_PLATFORM || "web page"}`, ""].concat(dlogRead().map(e => `${fmtStamp(e.at)} [${e.level}] ${e.msg}`)).join("\n");
   SETTINGS_SECTIONS.push({ id: "debuglog", title: () => MGX("debugTitle", "Debug log"), html: () => {
     const n = dlogRead().length;
@@ -54,13 +59,17 @@
   /* Red team R12-04: snapshots too big for localStorage go to IndexedDB (database "trellis-recovery"), so a large
      library's "Before import" snapshot survives the tab closing mid-import; read back into memory at start-up. */
   const REC_IDB = "trellis-recovery", REC_OS = "snaps";
+  /** Open the recovery snapshots' IndexedDB store. → Promise<IDBDatabase> */
   const recIdb = () => new Promise((res, rej) => { if (!window.indexedDB) return rej(new Error("no IndexedDB")); const r = indexedDB.open(REC_IDB, 1); r.onupgradeneeded = () => { r.result.createObjectStore(REC_OS); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  /** Run fn on the snapshots store in a transaction of mode. → Promise */
   const recIdbDo = (mode, fn) => recIdb().then(db => new Promise((res, rej) => { const tx = db.transaction(REC_OS, mode); const q = fn(tx.objectStore(REC_OS)); tx.oncomplete = () => { db.close(); res(q && q.result); }; tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); }; }));
   let recIdbChain = Promise.resolve();
   const REC_FLAG = "trellis-recovery-idb"; // set while IndexedDB holds the list: only then is it opened at start-up
   const recFlag = on => { try { if (on) localStorage.setItem(REC_FLAG, "1"); else localStorage.removeItem(REC_FLAG); } catch (e) { /* */ } };
+  /** Store the snapshot list in IndexedDB (writes chained, so they land in order); an empty list deletes it. */
   const recIdbPut = list => (recIdbChain = recIdbChain.then(() => { recFlag(!!(list && list.length)); return recIdbDo("readwrite", os => (list && list.length ? os.put(list, "list") : os.delete("list"))); }).catch(e => { dlog("warn", "Recovery snapshots not saved to IndexedDB: " + ((e && e.message) || e)); }));
   const recLsMax = () => (window.recoverySnapshots && window.recoverySnapshots.lsMax) || REC_LS_MAX; // (tests: a small library stands in for a large one)
+  /** Keep the snapshot list: localStorage while it fits, else IndexedDB (and memory). */
   function recSave(list, newest) {
     list = list.slice(-REC_MAX);
     if (newest > recLsMax()) { recMem = list; try { localStorage.removeItem(REC_KEY); } catch (e) { /* */ } recIdbPut(list); return false; }
@@ -85,6 +94,7 @@
   window.recoverySnapshots.take = recoverySnapshot; // js/views/view-options.js's copy
   window.recoverySnapshots.log = dlog; // js/views/view-options.js's debug log (through "dlog:msg", redacted, like every entry)
   function replaceAll(d) { return Store.withOrigin("restore", () => replaceAllNow(d)); } // js/core/store.js origin
+  /** Roll back: replace the open workspaces' data with a snapshot's, keeping other workspaces' records. */
   function replaceAllNow(d) {
     const tasks = keepOtherWorkspaces("tasks", d.tasks || {}), projects = keepOtherWorkspaces("projects", d.projects || {});
     ownRecords(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace
@@ -94,6 +104,7 @@
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
     persistSettings(); headKey = null; S.sel.clear(); scheduleRender();
   }
+  /** Roll back to snapshot id, taking a snapshot of the current state first. → false when it is gone */
   function recRestore(id) {
     const s = recList().find(x => x.id === id); if (!s) return false;
     recoverySnapshot("Before rolling back to “" + s.label + "”");

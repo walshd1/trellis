@@ -1,4 +1,9 @@
-/* Dictation and AI suggestions in quick add (DICT). */
+/* Dictation and AI suggestions in quick add (globals DICT, DICTATION_TARGETS, pxDict*, pxSuggest*, pxCopilotInput; strings
+ * through I7s). Dictation: a microphone button in quick add and the notes (claude.ai's dictation, or the Web Speech engine that
+ * js/ai/dictation.js sets up), live partial text, and DICTATION_TARGETS for other fields (CONTRACT.md section 5). Suggestions:
+ * while typing in quick add (Settings → aiSuggest, inside claude.ai: CAP.sample) the model proposes project, contexts, tags and a
+ * date as chips. Loads at start-up. Registers: ACT px-dict, px-dict-smart, px-sugg; input / keydown / submit listeners.
+ * Tests: test/parity.smoke.js, test/wave5-ui.smoke.js, test/extension-order.smoke.js. */
 "use strict";
 /* ======================================================================
    4. SPEECH CAPTURE (dictation capability)
@@ -24,18 +29,22 @@ if (typeof window !== "undefined" && window.claude && typeof window.claude.use =
     pxDictInject(); pxDictButtons(); if (S.openId && typeof renderDrawer === "function") renderDrawer();
   }, () => {});
 }
+/** The microphone button for a dictation target ("qa" or "notes"), pressed while dictating there; "" without a dictation engine. */
 function dictationBtnHTML(target) {
   if (!DICT.ns || DICT.hidden) return "";
   const on = DICT.target === target && DICT.state !== "idle";
   return `<button type="button" class="icon-btn dict-btn ${on ? "on" : ""}" data-act="px-dict" data-v="${target}" aria-pressed="${on}" aria-label="${on ? I7s("Stop dictation") : I7s("Dictate")}" title="${on ? I7s("Stop dictation") : I7s("Dictate")}">${pxIc(PX_MIC)}</button>`;
 }
+/** Bring every microphone button's pressed state and label up to date, and the live partial text. */
 function pxDictButtons() { $$(".dict-btn").forEach(b => { const on = DICT.target === b.dataset.v && DICT.state !== "idle"; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", on ? I7s("Stop dictation") : I7s("Dictate")); }); if (DICT.hidden) $$(".dict-btn").forEach(b => b.remove()); }
+/** Put the microphone button into the quick-add form (once, before the help button). */
 function pxDictInject() {
   const f = $("#qaForm"); if (!f || f.querySelector(".dict-btn")) return;
   const html = dictationBtnHTML("qa"); if (!html) return;
   const help = f.querySelector('[data-act="qa-help"]'); const tmp = document.createElement("div"); tmp.innerHTML = html;
   f.insertBefore(tmp.firstChild, help || null);
 }
+/** Show the partial (not yet final) dictated text under the field being dictated into. */
 function pxDictLive() {
   $$(".dict-live").forEach(x => x.remove());
   if (!DICT.partial || !DICT.target) return;
@@ -46,6 +55,7 @@ function pxDictLive() {
 }
 /* DICTATION_TARGETS: {target, append(text)} for DICT.target, before the built-in ones (app/CONTRACT.md section 5). */
 const DICTATION_TARGETS = [];
+/** Add final dictated text to the current target: a DICTATION_TARGETS entry first, else quick add or the open task's notes. */
 function pxDictAppend(text) {
   if (!text) return;
   const own = DICTATION_TARGETS.find(x => x.target === DICT.target);
@@ -90,6 +100,7 @@ function pxTokenFor(kind, v) {
   if (kind === "estimate") { const s = v >= 60 ? (v % 60 ? `${Math.floor(v / 60)}h${v % 60}m` : `${v / 60}h`) : `${v}m`; return mode === "trellis" ? "~" + s : mode === "mindwtr" ? "/estimate:" + s : null; }
   return null;
 }
+/** Draw the AI suggestion chips under the quick-add preview (empty without suggestions). */
 function pxSuggestRender() {
   const box = pxSuggestBox(); if (!box) return;
   const s = PX.ai.sugg; if (!s) { box.innerHTML = ""; return; }
@@ -100,6 +111,7 @@ function pxSuggestRender() {
   const fresh = chips.filter(([tok]) => !PX.ai.used[tok]);
   box.innerHTML = fresh.length ? `<span class="lbl">${ic("spark", "i mini")}Suggestions</span>${fresh.map(([tok, lbl]) => `<button type="button" class="chip btnchip px-sugg" data-act="px-sugg" data-v="${esc(tok)}" title="Add ${esc(tok)}">${esc(lbl)}</button>`).join("")}` : "";
 }
+/** The suggestion box under the quick-add preview, made on first use. → element or null */
 function pxSuggestBox() {
   const pv = $("#qaPreview"); if (!pv) return null;
   let box = $("#qaSuggest"); if (!box) { box = document.createElement("div"); box.id = "qaSuggest"; box.className = "qa-preview px-suggest"; pv.insertAdjacentElement("afterend", box); }
@@ -111,6 +123,7 @@ ACT["px-sugg"] = (el, e, c) => {
   inp.dispatchEvent(new Event("input", { bubbles: true, cancelable: true })); inp.focus();
   pxSuggestRender();
 };
+/** On quick-add input: cancel the pending request and, after a pause, ask the model for suggestions for the text (single line, Settings → aiSuggest, claude.ai only). */
 function pxCopilotInput(v) {
   clearTimeout(PX.ai.timer); if (PX.ai.ctl) { try { PX.ai.ctl.abort(); } catch (e) {} PX.ai.ctl = null; }
   if (!v.trim()) { PX.ai.sugg = null; PX.ai.used = {}; pxSuggestRender(); return; }

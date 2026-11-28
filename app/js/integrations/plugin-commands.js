@@ -1,4 +1,6 @@
-/* Plug-in commands in the palette and task menu, and the plug-in catalogue in Settings (W7D; prefix w7d). */
+/* Plug-in commands in the palette and task menu, and the plug-in catalogue in Settings (W7D; prefix w7d). Loads at start-up
+ * (index.html). ACT: ox-plg-run, w7d-cat-install, w7d-cat-remove. Registers: SETTINGS_SECTIONS ×2, PALETTE_PROVIDERS, TASK_MENU,
+ * PLUGIN_BOOT, Layers: plugin:command. Tests: test/wave7-data.smoke.js. */
 "use strict";
 (() => {
   if (!window.W7D) return;
@@ -14,8 +16,10 @@
         Settings → Integrations → Plug-in commands.
      ====================================================================== */
   const OP = () => window.OrgPlugins || null;
+  /** Every running plug-in's commands. → [{pid, id, label, context, name}] */
   const cmdList = () => { const o = OP(); if (!o || !o.running) return []; const out = []; Object.keys(o.running).forEach(pid => { const r = o.running[pid]; (r.commands || []).forEach(c => out.push({ pid, id: c.id, label: c.label, context: c.context || "", name: r.name || "" })); }); return out; };
   W.cmdList = cmdList;
+  /** Send a command to its plug-in (with data, such as the task for a task-menu command). → false when that plug-in has no such command */
   function runCommand(pid, cid, data) {
     const o = OP(); const r = o && o.running && o.running[pid]; if (!r || !(r.commands || []).some(c => c.id === cid)) return false;
     try { r.frame.contentWindow.postMessage({ oxEvent: "command:" + cid, data: data == null ? null : JSON.parse(JSON.stringify(data)) }, "*"); } catch (e) { return false; }
@@ -23,7 +27,9 @@
   }
   W.runCommand = runCommand;
   const keyId = (pid, cid) => "plg." + pid + "." + cid;
+  /** The open (or keyboard) task as plug-ins see it (OrgX.pluginTask), or null. */
   const curTaskData = () => { const id = S.openId || (typeof kbCurrentId === "function" ? kbCurrentId() : null); const t = id && S.tasks[id]; return t && typeof OrgX !== "undefined" ? OrgX.pluginTask(t, S.projects) : null; };
+  /** Register a rebindable key action per plug-in command (UX.addKeyActions). */
   function registerKeys() {
     if (!window.UX || typeof UX.addKeyActions !== "function") return;
     UX.addKeyActions(cmdList().map(c => [keyId(c.pid, c.id), "Plug-in: " + c.label, () => runCommand(c.pid, c.id, c.context === "task" ? curTaskData() : null) ? undefined : false, () => IT("keyLabel", "Plug-in: {label}", { label: c.label })]), {});
@@ -52,6 +58,7 @@
     };
     API["tasks.archive"] = ([ids], r) => { const list = (Array.isArray(ids) ? ids : [ids]).slice(0, 500).map(String); let n = 0; list.forEach(id => { const t = S.tasks[id]; if (t && !t.deletedAt && t.status === "done" && typeof archiveTask === "function") { archiveTask(id); n++; } }); return n; };
   }
+  /** A timestamp's local date as YYYY-MM-DD. */
   function localDay(ms) { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
   const BOOT7 = `(function(){var n=0,p={};addEventListener("message",function(e){if(e.source!==parent)return;var d=e.data||{};if(d.oxReply&&p[d.oxReply]){var q=p[d.oxReply];delete p[d.oxReply];d.error?q.j(new Error(d.error)):q.r(d.result);}});function c(m,a){return new Promise(function(r,j){var id="w7"+(++n);p[id]={r:r,j:j};parent.postMessage({oxCall:m,id:id,args:a},"*");});}
 var t=window.trellis;var oc=t.command;t.command=function(id,label,fn,o){var r=oc(id,label,fn);if(o&&typeof o==="object")c("command.options",[String(id),{context:String(o.context||"")}]);return r;};

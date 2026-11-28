@@ -1,4 +1,7 @@
-/* Plug-ins: the wider API (projects, tags, perspectives, dialogs) and plug-ins shared through sync, allowed per device by SHA-256 (prefix w5b). */
+/* Plug-ins: the wider API (projects, tags, perspectives, dialogs) and plug-ins shared through sync, allowed per device by SHA-256
+ * (prefix w5b). Loads at start-up (index.html). ACT: w5b-plg-dlg, form:w5b-plg-form, w5b-plg-share, w5b-plg-unshare,
+ * w5b-plg-allow, w5b-plg-block. Registers: SETTINGS_SECTIONS, PLUGIN_BOOT, Layer points: plugin:projects.update. Tests:
+ * test/wave5-big.smoke.js. */
 "use strict";
 (function () {
   const W = globalThis.W5BUI; if (!W) return; // Node
@@ -27,6 +30,7 @@
     if (H) H(code).then(h => { if (!h) return; shaMem.set(code, h); plgSig = null; plgWatch(); refresh(); }, () => {});
     return null;
   };
+  /** The SHA-256 of a plug-in's code (TrellisSafe.sha256Hex), remembered. → Promise<string> ("" without Web Crypto) */
   const shaNow = async code => { const H = window.TrellisSafe && TrellisSafe.sha256Hex; const h = H ? await H(String(code)) : ""; if (h) shaMem.set(String(code), h); return h; };
   const approvedHere = (p, ok2) => { const a = (ok2 || ok2Map())[p.id]; const h = shaOf(p.code); return !!(a && a.sha && h && a.sha === h); };
   const localPlugins = () => { try { return (SafeJSON.or(localStorage.getItem("trellis-plugins-v1"), null) || { list: [] }).list || []; } catch (e) { return []; } };
@@ -60,6 +64,7 @@ t.ui={alert:function(a,b){return c("ui.alert",[a,b])},confirm:function(a,b){retu
   function showDialog(r, kind, spec) {
     return new Promise(res => { dlg.queue.push({ r, kind, spec, res }); if (!dlg.cur) nextDialog(); });
   }
+  /** Show the next queued plug-in dialog (alert, confirm, prompt or form), one at a time, marked with the plug-in's name. */
   function nextDialog() {
     if (dlg.cur) return; const d = dlg.queue.shift(); if (!d) return; dlg.cur = d;
     const s = d.spec; const head = `<p class="muted w5b-small w5b-plg-from">${ic("lock")}${esc(IT("plgFrom", "From the plug-in “{name}”", { name: d.r.name }))}</p>`;
@@ -74,6 +79,7 @@ t.ui={alert:function(a,b){return c("ui.alert",[a,b])},confirm:function(a,b){retu
       : `<div class="row-btns">${d.kind === "confirm" ? `<button type="button" class="btn" data-act="w5b-plg-dlg" data-v="cancel">${esc(IT("cancel", "Cancel"))}</button>` : ""}<button type="button" class="btn primary" data-act="w5b-plg-dlg" data-v="ok">${esc(IT("ok", "OK"))}</button></div>`}`;
     openModal(`<div class="w5b-plg-dlg"><h2>${esc(s.title || d.r.name)}</h2>${head}${body}</div>`);
   }
+  /** Close the current plug-in dialog with val and show the next. */
   function endDialog(val) { const d = dlg.cur; if (!d) return; dlg.cur = null; if (typeof closeModal === "function") closeModal(); d.res(val); setTimeout(nextDialog, 0); }
   ACT["w5b-plg-dlg"] = el => { const d = dlg.cur; if (!d) return; endDialog(el.dataset.v === "ok" ? true : d.kind === "alert" ? true : d.kind === "confirm" ? false : null); };
   ACT["form:w5b-plg-form"] = f => {
@@ -83,6 +89,7 @@ t.ui={alert:function(a,b){return c("ui.alert",[a,b])},confirm:function(a,b){retu
     endDialog(out);
   };
   const txt = (v, n) => String(v == null ? "" : v).slice(0, n);
+  /** A plug-in's form spec, checked and capped (at most 12 fields of known types). Throws a readable message. → the clean spec */
   function formSpec(s) {
     if (!s || typeof s !== "object" || !Array.isArray(s.fields) || !s.fields.length) throw new Error("form needs fields");
     const fields = s.fields.slice(0, 12).map((f, i) => {
@@ -113,6 +120,7 @@ t.ui={alert:function(a,b){return c("ui.alert",[a,b])},confirm:function(a,b){retu
   if (window.OrgPlugins && window.OrgPlugins.API) { Object.assign(window.OrgPlugins.API, API_X); entryLayers(window.OrgPlugins.API, "plugin:")("projects.update"); }
   W.API_X = API_X;
   let plgSig = null;
+  /** Restart plug-ins when the shared plug-ins' code changes (compared by the code itself, not the synced hash). */
   const plgWatch = () => { const sig = J(shared().map(p => [p.id, p.code])); /* rtc: the code itself, not the synced hash */ if (sig !== plgSig) { plgSig = sig; if (window.OrgPlugins && window.OrgPlugins.sync) try { window.OrgPlugins.sync(); } catch (e) {} } };
   ACT["w5b-plg-share"] = async el => {
     const p = localPlugins().find(x => x.id === el.dataset.v); if (!p) return;

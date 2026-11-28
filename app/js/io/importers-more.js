@@ -1,4 +1,5 @@
-/* More importers, export formats, backup schedule (IOX: pure; Node). */
+/* More importers, export formats, backup schedule (IOX: pure; Node). Loads at start-up (index.html). Tests:
+ * test/io-extra.smoke.js, test/io-extra.test.js, test/taskwarrior.test.js. */
 "use strict";
 const IOX = (() => {
   const { safeJSON: SJ, fnv } = (typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js"); // safe JSON and the FNV-1a hash (lib/sync-merge.js; required in Node)

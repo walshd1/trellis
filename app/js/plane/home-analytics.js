@@ -20,6 +20,7 @@ const PLH = (() => {
     });
     return { cols: [...cols.values()], rows: [...rows.values()] };
   }
+  /** Text escaped for XML, with the control characters XML can't hold removed. */
   const xmlEsc = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
   const colName = i => { let s = ""; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
   /** The files of a one-sheet XLSX workbook (numbers stay numbers, everything else is an inline string). */
@@ -34,6 +35,7 @@ const PLH = (() => {
       { name: "xl/worksheets/sheet1.xml", data: X + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>` },
     ];
   }
+  /** Rows as CSV text (quoted where needed). */
   const csvOf = rows => rows.map(r => r.map(v => { const s = String(v == null ? "" : v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\r\n") + "\r\n";
   Object.assign(H, { segmentTable, xlsxFiles, csvOf });
   if (!globalThis.document) return H;
@@ -52,10 +54,12 @@ const PLH = (() => {
   /* ---------------------------------------------------------------- 1. custom analytics with a segment */
   const lookups = () => ({ statusLabel: s => STATUS[s] || s, prioLabel: p => prioLabel(p), projectName: id => (S.projects[id] || {}).name || "?", areaOf: t => taskAreaId(t), areaName: id => (areaById(id) || {}).name || "?", cycleName: id => ((S.settings.cycles || []).find(c => c.id === id) || {}).name || "?", moduleName: id => ((S.settings.modules || []).find(m => m.id === id) || {}).name || "?", groupOf: planeGroupOf, weekStart: S.settings.weekStart ?? 1 });
   const AXES = () => P.X_AXES.concat([["assignee", T("assignees", "Assignees")]]);
+  /** The keys a task falls under on an analytics axis (assignees for "assignee", else Plane.xKeys). → [[key, label]] */
   function keysOf(t, axis, L) {
     if (axis === "assignee") { const a = V.assignees(t); return a.length ? a.map(n => ["p:" + lc(n), n]) : [["~", T("noAssignee", "No assignee")]]; }
     return P.xKeys(t, axis, L);
   }
+  /** The custom analytics table: the scoped tasks counted (or pointed) by X axis and segment. → {rows, cols} */
   function table() {
     const u = ui(); const L = lookups();
     const scope = all().filter(t => t.status !== "reference" && (!u.scope || t.projectId === u.scope));
@@ -69,6 +73,7 @@ const PLH = (() => {
     return tb;
   }
   const SEG_COLORS = ["#3f76ff", "#f59e0b", "#16a34a", "#dc2626", "#8b5cf6", "#0ea5e9", "#ec4899", "#84cc16", "#a3a3a3", "#14b8a6"];
+  /** The analytics chart: stacked bars per X value with axis ticks, as SVG. */
   function stackedSVG(tb) {
     const W = 640, Hh = 240, L0 = 44, R0 = 10, T0 = 12, B0 = 52; const max = Math.max(1, ...tb.rows.map(r => r.total)); const ticks = P.axisTicks(max); const top = ticks[ticks.length - 1];
     const bw = Math.max(6, Math.min(48, (W - L0 - R0) / Math.max(1, tb.rows.length) * 0.7)); const step = (W - L0 - R0) / Math.max(1, tb.rows.length);
@@ -78,6 +83,7 @@ const PLH = (() => {
     return `<div class="pl-chart-scroll"><svg class="pl-chart plh-chart" viewBox="0 0 ${W} ${Hh}" style="max-width:${W + 60}px" role="img" aria-label="${esc(T("stacked", "Stacked bar chart"))}">${ticks.map(v => `<line x1="${L0}" x2="${W - R0}" y1="${y(v)}" y2="${y(v)}" class="pl-grid"/><text x="${L0 - 6}" y="${y(v) + 4}" text-anchor="end" class="pl-ax">${v}</text>`).join("")}${bars}</svg></div>
       ${ui().seg ? `<div class="pl-legend">${tb.cols.map((c, i) => `<span><i class="pl-dot" style="background:${color(i)}"></i>${esc(c.label)}</span>`).join("")}</div>` : ""}`;
   }
+  /** The analytics table as rows (header first) for the CSV and XLSX exports. */
   function tableRows(tb) {
     const u = ui(); const axl = k => (AXES().find(a => a[0] === k) || [k, k])[1];
     const head = [I7s(axl(u.x))].concat(u.seg ? tb.cols.map(c => c.label) : [], [u.y === "points" ? T("points", "Estimate points") : T("count", "Count")]);
@@ -121,8 +127,10 @@ const PLH = (() => {
   H.kinds = [];
   const wdef = w => WIDGETS[w.id] || H.kinds.reduce((d, k) => d || k(w), null);
   H.wdef = wdef;
+  /** The Home layout: saved widgets this file or H.kinds knows, then the default ones not yet placed. PLH.layout */
   const layout = () => { const saved = Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets.filter(w => w && wdef(w)) : []; const ids = saved.map(w => w.id); return saved.concat(DEF_ORDER.filter(id => !ids.includes(id)).map(id => ({ id, on: true }))); };
   H.layout = layout;
+  /** A widget's task list (at most 8 rows and an "and n more" line), or its empty text. */
   const listW = (ts, empty) => (ts.length ? `<div class="list">${ts.slice(0, 8).map(t => rowHTML(t, { details: false })).join("")}</div>${ts.length > 8 ? `<p class="muted pl-small">${esc(T("andMore", "and {count} more", { count: ts.length - 8 }))}</p>` : ""}` : `<p class="muted">${esc(empty)}</p>`);
   NAV_EXTRA.push({ group: "gtd", route: "home", get label() { return T("home", "Home"); }, icon: "home" });
   ROUTES.push(r => (r === "home" ? { kind: "plh-home", title: T("home", "Home"), sub: T("homeSub", "Your work at a glance. Hide or move widgets with Customize."), noQuickAdd: false, placeholder: T("addTask", "Add a work item"), actions: `<button class="btn ${ui().edit ? "on" : ""}" data-act="plh-edit" aria-pressed="${!!ui().edit}">${ic("edit")}${esc(T("customize", "Customize"))}</button>`, headKey: String(!!ui().edit) } : null));

@@ -25,7 +25,10 @@
  *   - Chat (Anytype 100): route space-chat, one chat per space: messages, replies, reactions, @mentions, a link to an item
  *     of the space ("Discuss in chat" in the task drawer), edit and delete own (admins delete any), unread counts.
  *     Viewers read; commenters and up post. End-to-end spaces seal every operation (spaces-e2e.js box "chat").
- * Everything other members send is shown with textContent-safe esc() only (no markup of theirs is rendered). */
+ * Everything other members send is shown with textContent-safe esc() only (no markup of theirs is rendered).
+ * Loaded lazily (loaded by js/spaces/spaces.js). ACT: form:spc-share, spc-asg, spc-asg-me, spc-ntf, spc-space, form:spc-send,
+ * spc-reply, spc-reply-x, spc-ref-x, spc-react-pick …. Registers: ROUTES, AFTER, NAV_EXTRA, DRAWER_SECTIONS, ROW_META,
+ * QA_LAYERS, BODY, Store.intercept ×2. Tests: test/collab.smoke.js. */
 "use strict";
 (function () {
   if (typeof window !== "object" || typeof TrellisSpaces !== "object" || !TrellisSpaces.registerCollab) return;

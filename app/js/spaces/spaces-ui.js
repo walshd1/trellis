@@ -3,7 +3,10 @@
  * (the host and the space's name are shown before anything is sent), invite (role, expiry, uses, link or approve mode, copy
  * the link), approve pending members, change roles, remove, leave, transfer ownership, the audit log, and "include shared
  * spaces in exports". Member names and ids come from other people: every one goes through esc(), and ids used in
- * selectors through CSS.escape (R4-02). No state of its own besides what is on screen (SpacesUI.view). */
+ * selectors through CSS.escape (R4-02). No state of its own besides what is on screen (SpacesUI.view).
+ * Loaded lazily (loaded by js/spaces/spaces.js). ACT: spu-go, spu-home, spu-export, form:spu-create, form:spu-paste,
+ * form:spu-join, form:spu-invite, spu-copy, spu-letin, spu-approve …. Tests: test/r16.smoke.js, test/spaces-e2e.smoke.js,
+ * test/spaces-r3.smoke.js, test/spaces.smoke.js. */
 "use strict";
 (function () {
   if (typeof window !== "object" || typeof TrellisSpaces !== "object" || !TrellisSpaces.registerUI) return;

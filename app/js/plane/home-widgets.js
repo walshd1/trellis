@@ -1,4 +1,6 @@
-/* Plane Home widgets: quick links, dashboards bound to a filter or project, latest status updates (prefix plr, strings plx.*). */
+/* Plane Home widgets: quick links, dashboards bound to a filter or project, latest status updates (prefix plr, strings plx.*).
+ * Loads at start-up (index.html); js/plane/dashboards.js loads on first use (BODY pld). Registers: ACT plr-l-*, plr-d-set,
+ * plr-w-add; AFTER; ROUTES dashboards / your-work / dash-<id>; NAV_EXTRA ×2. Tests: test/r2-plane.smoke.js, test/pages-parity.smoke.js. */
 "use strict";
 (() => {
   if (!globalThis.document) return;
@@ -12,6 +14,7 @@
   const wOf = id => homeW().concat(...dashes().map(d => d.widgets || [])).find(w => w && w.id === id); // a dashboard's widget too
   const saveW = () => { S.settings.homeWidgets = homeW().slice(); if (S.settings.dashboards) S.settings.dashboards = dashes().slice(); saveSettings(); renderBody(); };
   const safeHttp = u => (/^https?:\/\/[^\s"'<>]+$/i.test(String(u || "").trim()) ? String(u).trim() : "");
+  /** The quick links widget: each link with move, edit and remove, and the add form. */
   function linksHTML(w) {
     const ls = Array.isArray(w.links) ? w.links : [];
     return `<div class="plr-links">${ls.map((l, i) => `<div class="plr-link"><a href="${esc(safeHttp(l.url) || "#")}" target="_blank" rel="noopener noreferrer">${ic("link", "i mini")}${esc(l.title || l.url)}</a><span class="hstack"><button type="button" class="icon-btn sm" data-act="plr-l-move" data-w="${esc(w.id)}" data-v="${esc(l.id)}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="${esc(T("moveUp", "Move up"))}">↑</button><button type="button" class="icon-btn sm" data-act="plr-l-edit" data-w="${esc(w.id)}" data-v="${esc(l.id)}" aria-label="${esc(T("editLink", "Edit {name}", { name: l.title || l.url }))}">${ic("edit")}</button><button type="button" class="icon-btn sm" data-act="plr-l-del" data-w="${esc(w.id)}" data-v="${esc(l.id)}" aria-label="${esc(T("delLink", "Delete {name}", { name: l.title || l.url }))}">${ic("x")}</button></span></div>`).join("") || `<p class="muted">${esc(T("noLinks", "No links yet."))}</p>`}</div>`
@@ -24,8 +27,11 @@
   ACT["form:plr-l-save"] = f => { const w = wOf(f.dataset.w); const l = w && (w.links || []).find(x => x.id === f.dataset.v); const url = safeHttp(f.url.value); if (!l || !url) return; l.title = f.title.value.trim().slice(0, 120); l.url = url; closeModal(); saveW(); };
   /* dashboards */
   const AXES = () => [["state", T("state", "State")], ["priority", T("priority", "Priority")], ["assignee", T("assignees", "Assignees")], ["label", T("labels", "Labels")], ["project", T("projects", "Projects")]];
+  /** The tasks of a dashboard widget's source ("project:<id>", "filter:<id>", "cycle:<id>", "module:<id>"). */
   const sourceTasks = src => { const [k, id] = String(src || "").split(":"); if (k === "project") return all().filter(t => t.projectId === id && !t.deletedAt); if (k === "filter") { const f = (S.settings.filters || []).find(x => x.id === id); if (!f) return []; try { return all().filter(compileFilter(f.query).test); } catch (e) { return []; } } return all().filter(t => !t.deletedAt && isOpen(t)); };
+  /** The key a task counts under on a dashboard axis (state, priority, assignee, label). */
   const keysOf = (t, axis) => axis === "state" ? [((planeStateOf(t) || {}).name) || t.status || "—"] : axis === "priority" ? [t.priority ? prioLabel(t.priority) : T("noPriority", "No priority")] : axis === "assignee" ? (PLV.assigneesOf(t).length ? PLV.assigneesOf(t) : [T("unassigned", "Unassigned")]) : axis === "label" ? ((t.tags || []).length ? t.tags.map(x => "#" + x) : [T("noLabel", "No label")]) : [(S.projects[t.projectId] || {}).name || T("noProject", "No project")];
+  /** A dashboard widget: its source's tasks counted by axis as bars, with the source and axis pickers. */
   function dashHTML(w) {
     const ts = sourceTasks(w.src); const counts = new Map(); ts.forEach(t => keysOf(t, w.axis || "state").forEach(k => counts.set(k, (counts.get(k) || 0) + 1)));
     const rows = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10); const max = Math.max(1, ...rows.map(r => r[1]));
@@ -38,6 +44,7 @@
     return `<div class="hstack plr-dctl"><select class="ctl sm" data-act-change="plr-d-set" data-w="${esc(w.id)}" data-k="src" aria-label="${esc(T("dSource", "Items"))}">${srcOpts.map(([v, l]) => `<option value="${esc(v)}" ${(w.src || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><select class="ctl sm" data-act-change="plr-d-set" data-w="${esc(w.id)}" data-k="axis" aria-label="${esc(LX("afd.chartBy", "By"))}">${AXES().map(([v, l]) => `<option value="${v}" ${(w.axis || "state") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><select class="ctl sm" data-act-change="plr-d-set" data-w="${esc(w.id)}" data-k="chart" aria-label="${esc(LX("afd.k.chart", "Chart"))}">${[["bar", LX("afd.chBar", "Bar")], ["pie", LX("afd.chPie", "Pie")], ["number", T("cNum", "Number")]].map(([v, l]) => `<option value="${v}" ${(w.chart || "bar") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>${chart}`;
   }
   ACT["plr-d-set"] = el => { const w = wOf(el.dataset.w); if (!w) return; w[el.dataset.k] = el.value; saveW(); };
+  /** The latest status updates widget: the newest update of each active project, cycle and module. */
   function updatesWidget() {
     const objs = activeProjects().map(p => ({ k: "project", o: p, route: "project-" + p.id, name: p.name })).concat((S.settings.cycles || []).filter(c => !c.archivedAt).map(c => ({ k: "cycle", o: c, route: "cycle-" + c.id, name: c.name }))).filter(x => latest(x.o)).sort((a, b) => latest(b.o).at - latest(a.o).at).slice(0, 8);
     return objs.length ? `<div class="list">${objs.map(x => `<button type="button" class="row plr-uw" data-act="nav" data-route="${esc(x.route)}">${badge(x.o)}<b>${esc(x.name)}</b><span class="muted pl-small">${esc(String(latest(x.o).text || "").slice(0, 80))}</span></button>`).join("")}</div>` : `<p class="muted">${esc(T("upNoneHome", "Post an update on a project or cycle to see it here."))}</p>`;

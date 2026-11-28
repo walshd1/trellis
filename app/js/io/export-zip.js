@@ -1,4 +1,6 @@
-/* Export everything as one ZIP and restore it; the trash and keep-the-timer Settings choices (W9D; prefix w9d). */
+/* Export everything as one ZIP and restore it; the trash and keep-the-timer Settings choices (W9D; prefix w9d). Loads at start-up
+ * (index.html). ACT: w9d-zip, w9d-zip-restore, w9d-trash, w9d-keep. Registers: AFTER, SETTINGS_SECTIONS. Tests:
+ * test/io-more.smoke.js, test/wave9-data.smoke.js. */
 "use strict";
 (() => {
   if (!window.W9D) return;

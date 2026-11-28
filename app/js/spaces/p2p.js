@@ -1,6 +1,8 @@
 /* Direct sync between devices, the start-up stub (docs/P2P-MULTIUSER-PLAN.md P4, P6; CONTRACT.md "Peer sync"). Off by default:
  * Settings → Sync → "Sync directly between devices (Labs)" (meta p2p.on); with it on, LIBS load on demand.
- *   TrellisP2P = {conf(), on(), load() → Promise<p2p-app.js>, ui() → Promise<the screens>, open()} */
+ *   TrellisP2P = {conf(), on(), load() → Promise<p2p-app.js>, ui() → Promise<the screens>, open()}
+ * Loads at start-up (index.html). ACT: p2p-on, p2p-open. Registers: SETTINGS_SECTIONS, SETTINGS_CATEGORY_OF: p2p-direct.
+ * Tests: test/p2p.smoke.js. */
 "use strict";
 const TrellisP2P = (() => {
   const W = typeof window === "object" && typeof TrellisStorage === "object" ? window : null;
