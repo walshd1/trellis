@@ -66,7 +66,7 @@
   const safeName = s => String(s || "note").replace(/[\\/:*?"<>|#^[\]]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "note";
   function deliver(filename, bytes, type) {
     W.files.push({ filename, type, bytes }); if (W.test.noDownload) return;
-    try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type })); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast(IT("saved", "Saved {name}", { name: filename })); } catch (e) { toast(IT("notSaved", "The file wasn't saved.")); }
+    saveDownload(filename, bytes, type).then(ok => toast(ok ? IT("saved", "Saved {name}", { name: filename }) : IT("notSaved", "The file wasn't saved.")));
   }
   function exportPdf(pid) {
     const d = citedDoc(pid); if (!d) return null; const P = window.W9P && W9P.PDF; if (!P) { toast(IT("pdfOff", "PDF export isn't available here.")); return null; }

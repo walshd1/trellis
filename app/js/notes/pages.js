@@ -896,9 +896,7 @@ const AppflowyPages = (() => {
   function deliver(filename, data, type) {
     W.saved.push({ filename, type, text: typeof data === "string" ? data : null, bytes: typeof data === "string" ? null : data });
     if (W.test.noDownload) return;
-    const blob = new Blob([data], { type });
-    if (typeof CAP !== "undefined" && CAP.downloads && CAP.downloads.save) { const arg = typeof data === "string" ? { filename, data, mimeType: type } : new File([blob], filename, { type }); Promise.resolve(CAP.downloads.save(arg)).then(() => toast(IT("savedF", "Saved {name}", { name: filename })), () => toast(IT("notSaved", "The file wasn't saved."))); return; }
-    try { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast(IT("savedF", "Saved {name}", { name: filename })); } catch (e) { toast(IT("notSaved", "The file wasn't saved.")); }
+    saveDownload(filename, data, type).then(ok => toast(ok ? IT("savedF", "Saved {name}", { name: filename }) : IT("notSaved", "The file wasn't saved.")));
   }
   W.pageMd = pageMd;
   ACT["afp-exp-md"] = (el, e, c) => { const p = get(c.v); if (!p) return; closeModal(); deliver(safeName(titleOf(p)) + ".md", pageMd(p), "text/markdown"); };

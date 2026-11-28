@@ -21,10 +21,8 @@
   X.files = [];
   function deliver(name, data, type) {
     X.files.push({ name, type, data }); if (X.test.noDownload) return;
-    const blob = new Blob([data], { type }); const file = String(name).replace(/[\\/:*?"<>|#^[\]]+/g, " ").trim().slice(0, 120) || "note";
-    if (CAP.downloads && CAP.downloads.save) { CAP.downloads.save(new File([blob], file, { type })); return; }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-    toast(IZ("saved", "Saved {name}", { name: file }));
+    const file = String(name).replace(/[\\/:*?"<>|#^[\]]+/g, " ").trim().slice(0, 120) || "note", host = !!(CAP.downloads && CAP.downloads.save);
+    saveDownload(file, new Blob([data], { type }), type).then(ok => ok && !host && toast(IZ("saved", "Saved {name}", { name: file }))); // the app's own save dialog says it
   }
   const refresh = () => { if (/^settings/.test(S.route)) renderBody(); };
 
