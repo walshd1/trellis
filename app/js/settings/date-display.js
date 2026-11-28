@@ -4,7 +4,7 @@
   const IT = LXP("w10u.");
   const W = W10U;
   const lang = () => String((typeof I18n !== "undefined" && I18n.lang) || "en");
-  const cat = (id, c) => { if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF[id] = c; };
+  const cat = settingsCategory; // js/core/core.js
 
   /* ======================================================================
      2. TIME FORMAT 12 / 24 HOURS (Mindwtr A27)

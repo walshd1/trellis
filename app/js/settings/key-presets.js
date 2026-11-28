@@ -9,7 +9,7 @@ const KEY_PRESET_IDS = ["standard", "vim", "emacs", "todoist", "things", "superp
 const KEY_PRESET_LABELS = { standard: "Standard (Mindwtr)", vim: "Vim", emacs: "Emacs", todoist: "Todoist", things: "Things", superprod: "Super Productivity", vikunja: "Vikunja", plane: "Plane" };
 const KP = (() => {
   const typing = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable || !!(el.closest && el.closest("[data-keys-own]"))); // [data-keys-own]: a widget with its own keys (js/whiteboard/edgeless.js)
-  const cur = () => (typeof kbTask === "function" ? kbTask() : null) || (S.openId ? S.tasks[S.openId] : null);
+  const cur = curTask; // js/core/core.js
   const qa = () => { const q = $("#qa"); if (q) q.focus(); else if (typeof openCapture === "function") openCapture(); };
   /** Open the task in the drawer and focus a field (selector list: first match wins). */
   function field(t, ...sels) {

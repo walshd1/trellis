@@ -9,7 +9,6 @@
   const errMsg = e => String((e && e.message) || e || "error").slice(0, 200);
   const D = { err: {}, busy: {}, test: null, single: 150 * 1048576, chunk: 8 * 1048576, gcAgeMs: 864e5, runs: 0 };
   const DBX_ID = /^[A-Za-z0-9_-]{1,128}$/;
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
   /** fetch that waits out HTTP 429 (Retry-After seconds, at most 60) and tries again, twice at most. */
   const patient = f => async (url, o) => {
     for (let i = 0; ; i++) {

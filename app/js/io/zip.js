@@ -169,6 +169,14 @@ const Zip = (() => {
     for (const x of all) { out.set(x, p); p += x.length; }
     return out;
   }
-  return { entries, inflateRaw, read, textFiles, isZip, write, LIMITS };
+  /* ---------- shared path and name helpers (CONTRACT.md section 5 "Shared helpers"; test/helpers.test.js HLP-09) ---------- */
+  /** An archive path with "." and empty segments dropped and ".." resolved (never above the root). @param {string} p */
+  const normPath = p => { /** @type {string[]} */ const out = []; String(p).split("/").forEach(x => { if (x === "..") out.pop(); else if (x && x !== ".") out.push(x); }); return out.join("/"); };
+  /** decodeURIComponent, or the text unchanged when it is not valid percent-encoding. @param {string} s */
+  const decodePath = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
+  /** A file name without path separators, reserved or control characters, at most max characters; fb when nothing is left.
+   *  @param {string} s @param {string} [fb] @param {number} [max] */
+  const safeName = (s, fb = "file", max = 80) => String(s || fb).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) || fb;
+  return { entries, inflateRaw, read, textFiles, isZip, write, LIMITS, crc32, normPath, decodePath, safeName };
 })();
 if (typeof module !== "undefined") module.exports = Zip;

@@ -830,6 +830,22 @@ prio)` (react to a change set, by `Store.PRIO`), `Store.snapshotHook("before" | 
 sync uploads), `Store.setView` / `Store.withView` (what `S.tasks` & co. show). No global function is wrapped any more (restructure step 5 ended with 0 override sites and
 `wrapGlobal` deleted, and the uncounted ones became Layers); `scripts/arch-metrics.js` counts any new one and app/test/arch.test.js keeps the count at 0.
 
+### Shared helpers
+
+One declaration each, for every file to use instead of its own copy (app/test/dups.test.js counts the copies left;
+app/test/helpers.test.js HLP-xx tests each). In js/core/core.js, block "shared helpers" (globals, at start-up):
+`sleep(ms)`, `hasOwn(o, k)`, `isPlainObj(o)`, `lc(s)` / `lcTrim(s)`, `hmToMin("HH:MM")`, `cloneOpt(o)` (clone that lets
+undefined through), `lsGetJSON(k, d)` / `lsSetJSON(k, v, keepNull?)` (localStorage JSON through SafeJSON; null removes the
+key unless keepNull), `b64FromBytes(b)` / `bytesFromB64(s)` (base64 and base64url) / `b64FromText(s)` / `textFromB64(s)`,
+`isClaudeHost()`, `isTypingEl(el)` (el itself takes text; `typingIn(el)` in ui-base.js asks about focus inside el),
+`curProject()`, `curTask()` (the keyboard's task, else the open one), `settingsCategory(id, cat)`, `refreshSettingsSoon()`
+(one redraw for several calls), `settingsKit(W, prefix)` → `{META, refresh, say, msgHTML, cat, deviceId}` (the boilerplate
+of a Settings module whose state object is W) and `saveDownload(filename, data, type)` → Promise<boolean> (CAP.downloads,
+else a download link; the caller says whether it saved). core.js's `pad` and `parseYmd` are js/core/engine.js's
+(`Engine.pad`, `Engine.parseYmd`). In js/io/zip.js: `Zip.normPath(p)`, `Zip.decodePath(s)`, `Zip.safeName(s, fallback?,
+max?)` and `Zip.crc32(bytes)`. Folders adopt them call site by call site (packages B, C and D); a copy that must stay (a
+Node-required or vendored module) carries `// dup-ok: <reason>`.
+
 ### Lazy groups
 
 `Lazy` (js/core/ui-base.js; tests app/test/lazy.smoke.js LZ-xx, features app/test/features.smoke.js FT-xx) loads feature

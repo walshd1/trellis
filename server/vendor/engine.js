@@ -625,7 +625,7 @@ const Engine = (() => {
   // Layers around two exports (CONTRACT.md section 5; none in Node); calls in this file use the plain functions
   const viaLayers = (n, f) => function () { const L = globalThis.Layers; return L ? L.run(n, f, arguments, this) : f.apply(this, arguments); };
   return {
-    ymd, stamp, addDays, dateOf, hasTime, toDate, shiftStr, minutesBetween,
+    pad, parseYmd, ymd, stamp, addDays, dateOf, hasTime, toDate, shiftStr, minutesBetween,
     isOpen, isLive, isDone, ctxOf, startPassed, startDayArrived,
     orderedSteps, laterInSequence, laterMap: viaLayers("engine:laterMap", laterMap), isAvailable, surfaceDate, laterInGroup, projectDeferredUntil, deferredByProject,
     eveningOn, isAnytime, availabilityFilter, projectNextDates, sortNext, sortToday, focusSections, focusLimit,

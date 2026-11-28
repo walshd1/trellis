@@ -4,7 +4,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const newId = () => TrellisIds.newId(); // ids.js: 16 random characters; older ids stay valid
-const pad = n => String(n).padStart(2, "0");
+const pad = Engine.pad; // "7" → "07" (one declaration, in js/core/engine.js)
 const ymd = Engine.ymd, stamp = Engine.stamp, addDays = Engine.addDays, dateOf = Engine.dateOf, hasTime = Engine.hasTime;
 /** Today's date. With Settings → "Start of next day" (Super Productivity) set after midnight, the day only turns over then. */
 const sondMin = () => { let m = null; try { m = S.settings && /^(\d{1,2}):(\d{2})$/.exec(S.settings.startOfNextDay || ""); } catch (e) { /* S not set up yet */ } const v = m ? +m[1] * 60 + +m[2] : 0; return v > 0 && v < 720 ? v : 0; };
@@ -12,11 +12,70 @@ const sondMin = () => { let m = null; try { m = S.settings && /^(\d{1,2}):(\d{2}
 const wallNow = () => { try { if (typeof tzWallNow === "function") return tzWallNow(); } catch (e) { /* fall back to the device clock */ } return new Date(); };
 const today = () => { const off = sondMin(); const n = wallNow(); return ymd(off ? new Date(n.getTime() - off * 60000) : n); };
 const nowStr = () => stamp(wallNow());
-const parseYmd = s => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
+const parseYmd = Engine.parseYmd; // "YYYY-MM-DD…" → local midnight Date (js/core/engine.js)
 const diffDays = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
 const addMonths = (s, n) => { const d = parseYmd(s); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return ymd(d); };
 const norm = s => String(s || "").toLowerCase().replace(/[\s_\-]+/g, "");
 const clone = o => JSON.parse(JSON.stringify(o));
+/* ---------- shared helpers (CONTRACT.md section 5 "Shared helpers"; tests: test/helpers.test.js HLP-xx). One declaration each:
+   use these instead of a file's own copy. ---------- */
+/** A Promise that resolves after ms milliseconds. */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** Whether o has its own property k (safe on null, on null-prototype objects and on objects that shadow hasOwnProperty). */
+const hasOwn = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
+/** A non-null object that is not an array (a JSON object). */
+const isPlainObj = o => !!o && typeof o === "object" && !Array.isArray(o);
+/** Lower-case text of any value (null and undefined → ""); lcTrim also trims. */
+const lc = s => String(s ?? "").toLowerCase();
+const lcTrim = s => lc(s).trim();
+/** "HH:MM" (anything after the minutes is ignored) → minutes after midnight, or null. */
+const hmToMin = s => { const m = /^(\d{1,2}):(\d{2})/.exec(s || ""); return m ? +m[1] * 60 + +m[2] : null; };
+/** clone() that lets undefined through (a deep copy of JSON data). */
+const cloneOpt = o => (o === undefined ? undefined : clone(o));
+/** A localStorage value parsed as JSON (SafeJSON), or d when it is missing, unreadable or not JSON. */
+const lsGetJSON = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
+/** Store v under k as JSON. null / undefined remove the key, unless keepNull (then "null" is stored); storage errors are ignored. */
+const lsSetJSON = (k, v, keepNull) => { try { if (v == null && !keepNull) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v ?? null)); } catch (e) { /* private mode or full */ } };
+/** Base64 of bytes (Uint8Array, ArrayBuffer or array), in chunks so large files don't overflow the call stack. */
+const b64FromBytes = b => { const u = b instanceof Uint8Array ? b : new Uint8Array(b); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+/** Bytes of base64 or base64url text (padding optional). Throws on text that is not base64. */
+const bytesFromB64 = s => { const p = String(s).replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, ""); return Uint8Array.from(atob(p + "===".slice((p.length + 3) % 4)), c => c.charCodeAt(0)); };
+/** Base64 of text as UTF-8, and back. */
+const b64FromText = s => b64FromBytes(new TextEncoder().encode(String(s)));
+const textFromB64 = s => new TextDecoder().decode(bytesFromB64(s));
+/** Whether the page runs inside claude.ai (window.claude.use is there). */
+const isClaudeHost = () => { const c = window.claude; return !!(c && c.use && c.use.call); };
+/** Whether el takes typed text (an input, text area, select or editable element). Unlike typingIn(el) (js/core/ui-base.js) it asks about el itself. */
+const isTypingEl = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || !!el.isContentEditable);
+/** The project whose page is open (route project-<id>), or null. */
+const curProject = () => { const m = /^project-(.+)$/.exec(S.route || ""); return (m && S.projects[m[1]]) || null; };
+/** The task the keyboard is on (js/core/main.js kbTask), else the open one, or null. */
+const curTask = () => { let t = null; try { t = kbTask(); } catch (e) { /* js/core/main.js not loaded yet */ } return t || (S.openId && S.tasks[S.openId]) || null; };
+/** Put a Settings section under a category (js/review/flows.js SETTINGS_CATEGORY_OF; nothing before flows.js has loaded). */
+const settingsCategory = (id, c) => { const m = window.SETTINGS_CATEGORY_OF; if (m) m[id] = c; };
+/** Redraw the open Settings page once, after the current task (several calls in a row draw once). */
+let rsT = 0;
+const refreshSettingsSoon = () => { clearTimeout(rsT); rsT = setTimeout(() => { if (window.refreshSettings) window.refreshSettings(); }, 0); };
+/** The usual helpers of a Settings module with a state object W ({msg: {}}) and a prefix p (strings, CSS, storage fallback):
+ *  {META() (device meta: TrellisStorage.meta, else localStorage under "<p>-"), refresh() (Settings, else the body), say(k, msg,
+ *  kind) (a status line under key k, then refresh), msgHTML(k), cat(id, c) (settingsCategory), deviceId()}. */
+const settingsKit = (W, p) => {
+  const ls = { get: (k, d) => lsGetJSON(p + "-" + k, d), set: (k, v) => lsSetJSON(p + "-" + k, v, true) };
+  const META = () => (window.TrellisStorage && TrellisStorage.meta) || ls;
+  const refresh = () => { if (window.refreshSettings) window.refreshSettings(); else renderBody(); };
+  const say = (k, msg, kind = "") => { W.msg[k] = msg ? { msg, kind } : null; refresh(); };
+  const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} ${p}-msg" role="status" data-${p}-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };
+  const deviceId = () => (window.TrellisStorage && TrellisStorage.deviceId ? TrellisStorage.deviceId() : "browser");
+  return { META, refresh, say, msgHTML, cat: settingsCategory, deviceId };
+};
+/** Save a file the user asked for: through claude.ai's downloads capability (CAP.downloads) where there is one, else a
+ *  download link. data: string, bytes or Blob. → Promise<boolean> (false when it was not saved); the caller says so. */
+const saveDownload = (filename, data, type) => {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
+  if (CAP.downloads && CAP.downloads.save) return Promise.resolve(CAP.downloads.save(typeof data === "string" ? { filename, data, mimeType: type } : new File([blob], filename, { type }))).then(() => true, () => false);
+  try { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); return Promise.resolve(true); } catch (e) { return Promise.resolve(false); }
+};
+/* ---------- end of shared helpers ---------- */
 const ctx = () => Object.assign(Engine.ctxOf(wallNow(), S.settings), { vs: VS });
 
 function fmtDate(s) {
