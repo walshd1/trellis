@@ -1,4 +1,13 @@
-/* App-wide search: the query language over notes, pages and tasks, snippets, the search page, saved searches, syntax help (W11S; prefix w11s). */
+/* App-wide search (W11S; prefix w11s; CONTRACT.md notes chapter, "Search"): the query language of js/notes/search-query.js
+ * (W11Query: words, "phrases", NOT / OR, fields such as tag: type: created:, date ranges, /regex/ with a time budget, in:notes |
+ * pages | zk | tasks) over notes, pages and tasks, with snippets and highlights; the search page (BODY.search, layered); the
+ * slip box's search (Layers zk:search, body:zk); saved searches (settings.w11sSaved, synced) pinned in the sidebar and in the
+ * palette (route w11s-s-<id>); a syntax help modal. Task-only terms go to the task filter (js/core/parse.js compileFilter), so
+ * the task filter dialects still work. Pages are indexed once per version (DOCS cache, keyed by id, updatedAt and title).
+ * Globals: W11S {Q, B, test, files, perf, …} (js/notes/citations.js adds to it).
+ * Registers: ACT w11s-save / -pin / -del / -run / -manage / -syntax, form:w11s-save, ROUTES w11s-s-, BODY, SIDE_AFTER,
+ * PALETTE_PROVIDERS, SEARCH_DIALECTS, Layers body:search, zk:search, body:zk. Stored: layout oxSearchAllWs. Loads at start-up.
+ * Tests: test/wave11-search.smoke.js (W11S-xx), test/wave11-search.test.js, test/wave12-notes.smoke.js. */
 "use strict";
 const W11S = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return null;
@@ -9,6 +18,7 @@ const W11S = (() => {
   const now = () => (typeof wallNow === "function" ? wallNow() : new Date());
   const AF = () => (window.AFP && typeof AFP.pages === "function" ? AFP : null);
   const ZKon = () => !!(window.ZK && typeof ZK.on === "function" && ZK.on());
+  /** The user-facing message for a query error from W11Query.parse (missing parenthesis, OR without a side, unknown scope, bad date or regex …). */
   const errText = e => ({ paren: IT("errParen", "Missing closing parenthesis."), unparen: IT("errUnparen", "Unexpected closing parenthesis."), orSide: IT("errOr", "OR needs a term on both sides."), scope: IT("errScope", "Unknown scope “{v}”. Use in:notes, in:pages, in:zk or in:tasks.", { v: e.v }), date: IT("errDate", "Couldn't read the date “{v}”. Use 2026-11-17, 2026-11, 2026, today, 7d or a range like 2026-01-01..2026-03-31.", { v: e.v }), regex: IT("errRegex", "That regular expression isn't valid: {v}", { v: e.v }), unsafe: IT("errUnsafe", "That regular expression could take too long. Avoid nested repeats like (a+)+ and back-references.") }[e.code] || e.msg);
   Object.assign(ICONS, {
     w11sbook: '<path d="M5 4.5h9a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h9M9 8h5"/>',
@@ -17,6 +27,7 @@ const W11S = (() => {
 
   /* ---------- documents: notes and pages ---------- */
   const DOCS = new Map();
+  /** A page body as searchable plain text: links reduced to their labels (slip-box ids to titles), Markdown marks and code fences dropped. */
   function plainText(md) {
     let s = String(md || "");
     const ix = ZKon() && ZK.index ? ZK.index() : null;
@@ -26,12 +37,14 @@ const W11S = (() => {
     return s;
   }
   const tagRe = /(^|[\s(,;])#([\p{L}\p{N}_][\p{L}\p{N}_\-/]*)/gu;
+  /** A page's tags, lower case without #: its slip-box tags and the #hashtags in its body. */
   function tagsOf(p) {
     const z = p.zk || {}; const set = new Set((Array.isArray(z.tags) ? z.tags : []).map(t => String(t).toLowerCase().replace(/^#/, "")));
     if (window.ZK && ZK.core && ZK.core.hashtags) ZK.core.hashtags(p.body).forEach(t => set.add(t));
     else { let m; tagRe.lastIndex = 0; while ((m = tagRe.exec(String(p.body || "")))) set.add(m[2].toLowerCase()); }
     return [...set].filter(Boolean);
   }
+  /** The search document of a page (kind note | page, title, id, text, tags, type, dates), cached per page version. */
   function pageDoc(p) {
     const key = p.id + ":" + (p.updatedAt || 0) + ":" + (p.title || "");
     const c = DOCS.get(p.id); if (c && c.key === key) { delete c.d._h; delete c.d._hp; return c.d; }
@@ -39,6 +52,7 @@ const W11S = (() => {
     const d = { kind: z ? "note" : "page", p, title: AFP.titleOf(p), id: z ? String(z.id) : p.id, text: plainText(p.body), tags: tagsOf(p), type: z ? (["fleeting", "literature", "permanent", "structure"].includes(z.type) ? z.type : "permanent") : "page", created: p.createdAt || 0, modified: p.updatedAt || 0, extra: z && z.src ? Object.values(z.src).filter(x => typeof x === "string").join(" ") : "" };
     DOCS.set(p.id, { key, d }); return d;
   }
+  /** Whether search covers every workspace (layout pref oxSearchAllWs, with more than one workspace). */
   const allWs = () => typeof lpGet === "function" && lpGet("oxSearchAllWs", false) === true && typeof OrgWs !== "undefined" && OrgWs && typeof OrgWs.list === "function" && OrgWs.list().length > 1;
   const pageList = o => { const A = AF(); if (!A) return []; return A.pages({ all: !!(o && o.all) }).filter(p => p && !p.deletedAt && !(p.zk && p.zk.box)); };
   /** Search notes and pages: [{d, p, score}] sorted (title matches first, then newest). kinds: Set of "note" | "page". */
@@ -50,18 +64,22 @@ const W11S = (() => {
   }
   const compileQ = (q, ext) => W11Query.compile(q, { now: now(), ext: ext || null, budget: W.test.budget == null ? 250 : W.test.budget, clock: W.test.clock || undefined });
   const docText = d => d.text + (d.extra ? " · " + d.extra : "");
+  /** One search result row: icon, highlighted title, snippet with highlights, type and tags. @param {{p, d}} h @param {object} c compiled query @param {string} [cls] */
   function hitRow(h, c, cls) {
     const p = h.p, d = h.d; const sn = W11Query.snippet(docText(d), c.hl, { len: 170 });
     const icon = d.kind === "note" ? ic("w11sbook") : (typeof navIcon === "function" ? navIcon(p) : ic("afpage"));
     return `<div class="row w11s-hit ${cls || ""}" data-act="afp-open-hit" data-v="${esc(p.id)}" role="button" tabindex="0"><span class="w11s-hic">${icon}</span><button type="button" class="icon-btn sm w11s-rel" data-act="om-related" data-v="${esc(p.id)}" title="${esc(LX("om.related"))}" aria-label="${esc(LX("om.related"))}">${ic("link")}</button><div class="row-main"><div class="row-title">${d.kind === "note" ? `<span class="zk-id mono">${esc(d.id)}</span> ` : ""}${W11Query.mark(d.title || IT("untitled", "Untitled"), c.hl)}</div><div class="w11s-snip">${sn.html}</div>${d.tags.length ? `<div class="row-meta">${d.tags.slice(0, 4).map(t => `<span class="zk-tag">#${esc(t)}</span>`).join("")}</div>` : ""}</div></div>`;
   }
+  /** The query's first error and the regex time-out notice, if any. */
   const errHTML = c => (c.errors.length ? `<p class="w11s-err" role="status">${esc(errText(c.errors[0]))}</p>` : "") + (c.timedOut ? `<p class="w11s-err" role="status">${esc(IT("timeout", "The regular expression took too long, so only part of your notes was searched."))}</p>` : "");
+  /** "{n} more results" under a capped list ("" when none). */
   const moreHTML = n => (n > 0 ? `<p class="muted w11s-small">${esc(IT("moreN", "{count, plural, one {# more result} other {# more results}}. Narrow the search to see them.", { count: n }))}</p>` : "");
 
   /* ---------- tasks: keep the task filter dialects, delegate task-only terms ---------- */
   const isDoneT = t => t.status === "done" || t.status === "archived";
   const origCSQ = typeof searchQueryCore === "function" ? searchQueryCore : null; // the task filter dialects (js/tasks/cross-tool-extras.js)
   const leafCache = new Map();
+  /** A task predicate for one task-only query term, compiled through the task filter once and cached (status words also match done tasks). */
   function leafTest(raw) {
     if (leafCache.has(raw)) return leafCache.get(raw);
     let c = null; try { c = origCSQ ? origCSQ(raw) : compileFilter(raw); } catch (e) { c = null; }
@@ -69,6 +87,7 @@ const W11S = (() => {
     const f = t => { if (!c) return false; if (c.test(t)) return true; return isDoneT(t) && !statusy ? !!c.test(Object.assign({}, t, { status: "next", completedAt: null, archivedAt: null })) : false; };
     if (leafCache.size > 200) leafCache.clear(); leafCache.set(raw, f); return f;
   }
+  /** The search document of a task (title, notes, assignee and comments as text; tags, dates). */
   const taskDoc = t => ({ kind: "task", raw: t, title: t.title || "", text: (t.notes || "") + (t.assignee ? " " + t.assignee : "") + ((t.comments || []).length ? " " + t.comments.map(c => (c && c.text) || "").join(" ") : ""), id: t.id, tags: t.tags || [], type: "task", created: t.createdAt || 0, modified: t.updatedAt || 0 });
   const extTask = (raw, d) => (d.kind === "task" ? leafTest(raw)(d.raw) : false);
   /** How a query runs: {tasks: "orig"|"w11"|"none", rest, notes: bool, c}. */
@@ -97,6 +116,7 @@ const W11S = (() => {
     });
     W.compileSearchQuery = compileSearchQuery;
   }
+  /** Tasks matching a query (the search page's Tasks group); [] when it does not compile. */
   const taskHits = q => { try { const f = compileSearchQuery(q); return (typeof all === "function" ? all() : Object.values(S.tasks).filter(t => !t.deletedAt)).filter(t => { try { return f.test(t); } catch (e) { return false; } }); } catch (e) { return []; } };
 
   /* ---------- the app-wide search page ---------- */
@@ -109,6 +129,7 @@ const W11S = (() => {
     return { n: hits.length, c: P.c, html: `<div class="group afp-search w11s-group"><div class="group-h">${esc(IT("notesPages", "Notes and pages"))}<span class="n">${hits.length}</span></div>${errHTML(P.c)}<div class="list">${hits.slice(0, lim).map(h => hitRow(h, P.c, "afp-srow")).join("")}</div>${moreHTML(hits.length - lim)}</div>` };
   }
   W.notesGroupHTML = notesGroupHTML;
+  /** The Save search and Search syntax buttons of a results page. @param {string} where "all" | "zk" */
   const toolBtns = (where) => `<span class="w11s-tools"><button class="btn sm" data-act="w11s-save" data-v="${where}">${ic("w11spin")}${esc(IT("save", "Save search"))}</button><button class="btn sm" data-act="w11s-syntax">${ic("search")}${esc(IT("syntax", "Search syntax"))}</button></span>`;
   Layers.add("body:search", (a, inner) => {
     const html = inner(a);
@@ -164,6 +185,7 @@ const W11S = (() => {
   const saved = () => (Array.isArray(S.settings.w11sSaved) ? S.settings.w11sSaved : []);
   const savedById = id => saved().find(x => x.id === id) || null;
   function putSaved(list) { S.settings.w11sSaved = list; saveSettings(); if (typeof renderSide === "function") renderSide(); }
+  /** Add a saved search ({name, q, where: all | zk, pinned}) to settings.w11sSaved. @returns {object} the saved entry */
   function addSaved(f) { const x = { id: typeof newId === "function" ? newId() : "s" + Date.now().toString(36), name: String(f.name || f.q).slice(0, 80), q: String(f.q || ""), where: f.where === "zk" ? "zk" : "all", pinned: !!f.pinned, updatedAt: Date.now() }; putSaved(saved().concat([x])); return x; }
   function patchSaved(id, patch) { putSaved(saved().map(x => (x.id === id ? Object.assign({}, x, patch, { updatedAt: Date.now() }) : x))); }
   function delSaved(id) { putSaved(saved().filter(x => x.id !== id)); }
@@ -172,6 +194,7 @@ const W11S = (() => {
     const m = /^w11s-s-(.+)$/.exec(String(route || "")); if (!m) return null; const x = savedById(m[1]); if (!x) return null;
     return { kind: "w11s-saved", sid: x.id, title: x.name, noQuickAdd: true, headKey: x.updatedAt + ":" + x.pinned, get actions() { return `<button class="btn sm" data-act="w11s-pin" data-v="${esc(x.id)}" aria-pressed="${!!x.pinned}">${ic("w11spin")}${esc(x.pinned ? IT("unpin", "Unpin") : IT("pinA", "Pin"))}</button><button class="btn sm" data-act="w11s-del" data-v="${esc(x.id)}">${ic("x")}<span>${esc(IT("del", "Delete"))}</span></button>`; } };
   });
+  /** The results of a saved search for its own page: slip-box results for a zk search, else notes and pages then tasks. */
   function savedResultsHTML(x) {
     const q = x.q; if (!String(q).trim()) return "";
     if (x.where === "zk" && window.ZK && ZK.index) { const h = window.zkResultsHTML(q, {}, { noteRow: ZK.noteRow }); return `<div class="group"><div class="group-h">${esc(IT("slipBox", "Slip box"))}</div>${h || ""}</div>`; }
@@ -189,6 +212,7 @@ const W11S = (() => {
     sqT = setTimeout(() => { const x = savedById(el.dataset.v); if (!x) return; const box = $q("#w11s-sres"); const tmp = Object.assign({}, x, { q: el.value }); if (box) box.innerHTML = savedResultsHTML(tmp); }, 120);
   });
   document.addEventListener("change", e => { if (!e.target || e.target.id !== "w11s-sq") return; const x = savedById(e.target.dataset.v); if (x && e.target.value.trim() && e.target.value !== x.q) patchSaved(x.id, { q: e.target.value.trim() }); });
+  /** The Save search dialog for the current query (the search page's, or the slip box's); toasts when there is no query. */
   function saveModal(where) {
     const q = where === "zk" ? String(S.ui.zkQ || "") : String(S.search || ""); if (!q.trim()) { toast(IT("nothingToSave", "Type a search first.")); return; }
     openModal(`<h2>${esc(IT("save", "Save search"))}</h2><form data-form="w11s-save" class="stack"><input type="hidden" name="where" value="${where === "zk" ? "zk" : "all"}"><label class="lbl">${esc(IT("name", "Name"))}<input class="ctl" name="name" value="${esc(q.slice(0, 60))}" required></label><label class="lbl">${esc(IT("query", "Query"))}<input class="ctl mono" name="q" value="${esc(q)}" required></label><label class="switch"><input type="checkbox" name="pinned" checked><span>${esc(IT("pin", "Pin to the sidebar"))}</span></label><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button><button class="btn primary">${esc(IT("saveBtn", "Save"))}</button></div></form>`);
@@ -201,6 +225,7 @@ const W11S = (() => {
     const onIt = S.route === "w11s-s-" + c.v; delSaved(c.v); if (onIt) go(ZKon() ? "zk" : "inbox"); else if ($q(".w11s-manage")) manageModal();
   };
   ACT["w11s-run"] = (el, e, c) => { const x = savedById(c.v); if (!x) return; closeModal(); if (x.where === "zk" && ZKon()) { S.ui.zkQ = x.q; S.search = ""; go("zk"); return; } go("w11s-s-" + x.id); };
+  /** The Saved searches dialog: run, pin / unpin and delete each. */
   function manageModal() {
     const l = saved();
     openModal(`<div class="w11s-manage"><h2>${esc(IT("savedTitle", "Saved searches"))}</h2>${l.length ? `<div class="stack">${l.map(x => `<div class="w11s-mrow"><button class="btn sm w11s-mrun" data-act="w11s-run" data-v="${esc(x.id)}"><b>${esc(x.name)}</b><span class="muted mono">${esc(x.q)}</span></button><button class="icon-btn sm ${x.pinned ? "on" : ""}" data-act="w11s-pin" data-v="${esc(x.id)}" aria-pressed="${!!x.pinned}" aria-label="${esc(x.pinned ? IT("unpin", "Unpin") : IT("pinA", "Pin"))}" title="${esc(x.pinned ? IT("unpin", "Unpin") : IT("pinA", "Pin"))}">${ic("w11spin")}</button><button class="btn sm" data-act="w11s-del" data-v="${esc(x.id)}"><span>${esc(IT("del", "Delete"))}</span></button></div>`).join("")}</div>` : `<p class="muted">${esc(IT("noSaved", "No saved searches yet. Search, then choose Save search."))}</p>`}<div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div></div>`);

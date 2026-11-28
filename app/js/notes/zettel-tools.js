@@ -1,4 +1,15 @@
-/* Slip-box tools: copy / change note ID, #tag autocomplete, warm-up, note head (source mode, word goal), outline and local graph, footnotes and ```query blocks (W12N; prefix w12n). */
+/* Slip-box tools (W12N; prefix w12n; CONTRACT.md notes chapter, "Slip-box tools"): copy a note's ID or link, change its ID (links
+ * follow), #tag autocomplete in the editor, a warm-up of the [[ picker's index when a note opens, the note head (source mode: the
+ * Markdown in a text area; a word goal with progress), an outline and a local graph of the note's links, footnotes ([^id] with
+ * their definitions at the end) and ```query blocks (live slip-box search results), and the large attachments of an import.
+ * Only while the Zettelkasten switch is on (ZK.on(); js/notes/zettel.js). Citation formatting comes from js/notes/csl.js (W12Csl).
+ * The second module, ZKX (prefix zkx), is the start-up side of the slip-box extras: the Lazy group "zettelkasten"
+ * (js/notes/zettel-more-ui.js; Features → Slip box tools, featZettelkasten, following zk.on until set), its ACT stubs, tabs,
+ * whiteboard card hooks, the CSS snippets Settings section and the live folder (js/notes/zettel-folder.js).
+ * Globals: W12N {csl, perf, test, files, lastCopy, footDefs, queries, decorate, …}, ZKX {load(), M, test}.
+ * Registers: ACT w12n-*, form:w12n-id / w12n-goal, zkx-focus / -xh / -board stubs; AFTER ×2, SETTINGS_SECTIONS (zkx-css),
+ * SETTINGS_CATEGORY_OF, PALETTE_PROVIDERS, ZK.tabs / setExtra, Layers edg:embed.html, Edgeless._.hooks.topbar. Loads at start-up.
+ * Tests: test/wave12-notes.smoke.js (W12N-xx), test/wave12-notes.test.js, test/zk-more.smoke.js (ZKX-xx), test/features.smoke.js. */
 "use strict";
 const W12N = (() => {
   if (!globalThis.document || !globalThis.ZK || !ZK.createNote || !globalThis.AFP) return null;
@@ -21,6 +32,7 @@ const W12N = (() => {
      ====================================================================== */
   const cleanT = s => String(s || "").replace(/[[\]|\n]/g, " ").replace(/\s+/g, " ").trim();
   const linkOf = p => `[[${p.zk.id} ${cleanT(titleOf(p))}]]`;
+  /** Copy text to the clipboard (the async API, else a hidden text area); W.lastCopy keeps it for the tests. @returns {Promise<boolean>} whether it copied */
   async function copyText(text) {
     W.lastCopy = text;
     try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; } } catch (e) { /* fall back */ }
@@ -78,6 +90,7 @@ const W12N = (() => {
      ====================================================================== */
   const TAC = { el: null, items: [], i: 0, cx: null };
   const TAG_BEFORE = /(^|[\s(,;])#([\p{L}\p{N}_][\p{L}\p{N}_\-/]*)$/u;
+  /** Slip-box tags for the # autocomplete, best first (prefix, a path segment, anywhere), with their note counts, at most 8. @param {string} part */
   function tagMatches(part) {
     const all = ZK.tagTree ? ZK.tagTree() : {}; const q = String(part || "").toLowerCase();
     return Object.keys(all).map(t => ({ t, n: all[t], s: t.startsWith(q) ? 3 : t.split("/").some(x => x.startsWith(q)) ? 2 : t.includes(q) ? 1 : 0 }))
@@ -85,6 +98,7 @@ const W12N = (() => {
   }
   W.tagMatches = part => tagMatches(part).map(x => x.t);
   function tacClose() { if (TAC.el) TAC.el.remove(); TAC.el = null; TAC.items = []; TAC.cx = null; W.tagPop = { open: false }; }
+  /** Draw the # tag autocomplete list (created once; a mouse-down picks without moving the caret). */
   function tacRender() {
     if (!TAC.el) {
       TAC.el = document.createElement("div"); TAC.el.className = "w12n-tac afe-pop"; TAC.el.id = "w12n-tac"; TAC.el.setAttribute("role", "listbox"); TAC.el.setAttribute("aria-label", IT("tagsAria", "Tags"));
@@ -95,6 +109,7 @@ const W12N = (() => {
     const h = TAC.el.offsetHeight; TAC.el.style.top = (r.bottom + 4 + h > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
     W.tagPop = { open: true, items: TAC.items.map(x => x.t), i: TAC.i };
   }
+  /** Open, update or close the # tag autocomplete for the caret in a note's editor (not while the [[ picker is open, not in code). @param {HTMLElement} ed */
   function tacUpdate(ed) {
     if (!zkOn()) return tacClose();
     if (window.W11N && W11N.picker && W11N.picker.open) return tacClose();
@@ -107,6 +122,7 @@ const W12N = (() => {
     if (!TAC.cx || TAC.cx.part !== m[2]) TAC.i = 0;
     TAC.cx = { node, start: sel.anchorOffset - m[2].length - 1, end: sel.anchorOffset, ed, rect, part: m[2] }; TAC.items = items; TAC.i = Math.min(TAC.i, items.length - 1); tacRender();
   }
+  /** Insert the picked #tag (and a space) at the caret and close the list. @param {number} k index in TAC.items */
   function tacPick(k) {
     const x = TAC.items[k], cx = TAC.cx; if (!x || !cx || !cx.node.isConnected) return tacClose();
     const after = cx.node.nodeValue.slice(cx.end); const text = "#" + x.t + (/^[\s ]/.test(after) ? "" : " ");
@@ -132,6 +148,7 @@ const W12N = (() => {
      ====================================================================== */
   const idle = f => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 1500 }) : setTimeout(f, 200));
   let warmKey = "";
+  /** Build the slip-box index and the [[ picker's lists for a note when the browser is idle, once per note and page count. @param {string} pid */
   function warm(pid) {
     const key = pid + ":" + Object.keys(S.pages || {}).length; if (warmKey === key || !window.W11N || !W11N.items) return; warmKey = key;
     idle(() => { const t0 = performance.now(); try { ZK.index(); W11N.items("", pid); W11N.items("e", pid); } catch (e) { /* picker builds it on first use */ } W.perf.warm = Math.round(performance.now() - t0); W.perf.warmed = (W.perf.warmed || 0) + 1; });
@@ -143,6 +160,7 @@ const W12N = (() => {
      ====================================================================== */
   const wordsOf = md => (window.AFE && AFE.stats ? AFE.stats(md).words : (String(md || "").match(/\S+/g) || []).length);
   const goalText = (n, g) => IT("goalProg", "{n} / {goal} words", { n, goal: g });
+  /** The note head's word-goal control: "Word goal" when none is set, else the words written against the target with a progress bar. @param {object} p note */
   const goalHTML = p => {
     const g = +p.zk.goal || 0; if (!g) return `<button type="button" class="btn sm w12n-goalb" data-act="w12n-goal" data-v="${esc(p.id)}" title="${esc(IT("goalSetTip", "Set a writing target (word goal) for this note"))}">${ic("w12ngoal")}<span>${esc(IT("goalSet", "Word goal"))}</span></button>`;
     const n = wordsOf(p.body); const pc = Math.min(100, Math.round((n / g) * 100));
@@ -170,6 +188,7 @@ const W12N = (() => {
     if (S.ui.w12nSrc) setTimeout(() => { const ta = $q(`textarea[data-w12n-src="${CSS.escape(pid)}"]`); if (ta) ta.focus(); }, 30);
   };
   W.srcMode = pid => S.ui.w12nSrc === pid;
+  /** Source mode: replace the open note's editor with a text area of its Markdown (saved as it is typed). @param {string} pid @returns {boolean} */
   function mountSource(pid) {
     const doc = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(pid)}"]`); const body = doc && $q(".afp-body", doc); const p = AFP.get(pid); if (!body || !p) return false;
     body.innerHTML = `<textarea class="ctl w12n-srcta mono" data-w12n-src="${esc(pid)}" spellcheck="true" dir="auto" aria-label="${esc(IT("srcAria", "Note text as Markdown"))}"></textarea><p class="muted w12n-small">${esc(IT("srcHelp", "Source mode: you are editing the Markdown itself. Press Source again to see it formatted."))}</p>`;
@@ -183,6 +202,7 @@ const W12N = (() => {
      6. OUTLINE AND LOCAL GRAPH IN THE OBSIDIAN- / ZETTLR-STYLE SIDEBAR
      ====================================================================== */
   const lookSide = () => ["obsidian", "zettlr"].includes(String((window.LF && LF.notesLook ? LF.notesLook() : S.settings.notesLook) || ""));
+  /** The headings of a Markdown body ({level, text}, block ids removed), skipping code fences. */
   function headings(md) {
     const out = []; let code = false;
     String(md || "").split("\n").forEach(ln => { if (/^\s*(```|~~~)/.test(ln)) { code = !code; return; } if (code) return; const m = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(ln); if (m) out.push({ level: m[1].length, text: m[2].replace(/\s\^[a-z0-9]{4,12}$/, "").replace(/[*_`]/g, "").trim() }); });
@@ -198,6 +218,7 @@ const W12N = (() => {
   });
   ACT["w12n-jump"] = (el, e, c) => { if (window.W11N && W11N.jump) W11N.jump(c.v, el.dataset.h, ""); };
   const LG = new WeakMap();
+  /** Draw the local graph of a note on its canvas (the note, what it links to and what links to it, at most 60; a click opens a note). */
   function drawLocal(cv) {
     const pid = cv.dataset.w12nLg; const ix = ZK.index(); const me = ix.byPid.get(pid); if (!me) return;
     const ids = [pid]; [...(ix.out.get(pid) || []), ...(ix.inn.get(pid) || [])].forEach(id => { if (!ids.includes(id) && ids.length < 60) ids.push(id); });
@@ -227,8 +248,10 @@ const W12N = (() => {
      7. FOOTNOTES AND LIVE QUERY BLOCKS (in the page editor, after each render)
      ====================================================================== */
   const FN_REF = /\[\^([\p{L}\p{N}_-]{1,40})\](?!:)/gu;
+  /** The footnote definitions ([^id]: text) of a Markdown body, first one per id. @returns {Map<string, string>} */
   function footDefs(md) { const m = new Map(); String(md || "").split("\n").forEach(ln => { const x = /^\[\^([\p{L}\p{N}_-]{1,40})\]:\s*(.*)$/u.exec(ln); if (x && !m.has(x[1])) m.set(x[1], x[2].trim()); }); return m; }
   W.footDefs = footDefs;
+  /** Number the [^id] references in a rendered page segment and list their definitions after it (with links back). @returns {number} references found */
   function footnotes(root, md) {
     if (!root || !/\[\^/.test(md || "")) return 0; const defs = footDefs(md); const order = []; let n = 0;
     String(md).replace(/```[\s\S]*?```/g, "").replace(FN_REF, (m, id) => { if (!order.includes(id)) order.push(id); return m; });
@@ -252,6 +275,7 @@ const W12N = (() => {
     const ws = q.toLowerCase().split(/\s+/); return AFP.pages().filter(p => { const h = (titleOf(p) + " " + (p.body || "")).toLowerCase(); return ws.every(w => h.includes(w)); }).slice(0, 50);
   }
   W.queryHits = q => queryHits(q).map(p => p.id);
+  /** Render every ```query block under root as live slip-box search results under its source (re-run while the note is open). @returns {number} */
   function queries(root, pid) {
     let n = 0;
     $qa('.afe-code[data-lang="query"]', root).forEach(box => {
@@ -264,6 +288,7 @@ const W12N = (() => {
     return n;
   }
   W.queries = queries;
+  /** Footnotes and query blocks for every segment of the open note pid. */
   function decorate(pid) {
     const doc = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(pid)}"]`); const p = AFP.get(pid); if (!doc || !p) return;
     $qa(".afp-seg", doc).forEach(seg => { footnotes(seg, p.body); queries(seg, pid); });
@@ -280,6 +305,7 @@ const W12N = (() => {
     return n;
   }
   W.fillAtts = fillAtts;
+  /** Fetch an imported note's large attachments that are still on another device or the server, one note at a time. */
   function loadAtts(p) {
     const F = window.W7D && W7D.files; if (!F || !F.urls || !Array.isArray(p.attachments) || attBusy.has(p.id)) return; fillAtts();
     const me = window.TrellisStorage && TrellisStorage.deviceId ? TrellisStorage.deviceId() : "browser";

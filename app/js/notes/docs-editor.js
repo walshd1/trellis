@@ -27,6 +27,7 @@ const DocsEditor = (() => {
   AFE.registerBlockLink((st, bid) => { const d = st.wrap && st.wrap.closest && st.wrap.closest("[data-afp-doc]"); const key = d && d.dataset.afpDoc; const u = key && !key.startsWith("t:") ? blockLink(key, bid) : ""; if (u) W.lastLink = u; return u; });
   let pending = null;
   (function take() { try { const u = new URL(location.href); const b = u.searchParams.get("docblock"); const m = /^#page-([A-Za-z0-9_-]+)$/.exec(u.hash); if (!b || !/^[a-z0-9]{4,12}$/.test(b) || !m) return; u.searchParams.delete("docblock"); history.replaceState(null, "", u.href); pending = { pid: m[1], bid: b, until: Date.now() + 30000 }; } catch (e) { /* no URL API */ } })();
+  /** Scroll the open page to a block (data-bid) and flash it. @param {string} bid @returns {boolean} whether the block was found */
   function flashBlock(bid) {
     const el = $1(`#viewBody .afp-seg [data-bid="${CSS.escape(bid)}"]`); if (!el) return false;
     el.scrollIntoView({ block: "center" }); el.classList.add("afe-flash", "dxk-flash"); setTimeout(() => el.classList.remove("afe-flash", "dxk-flash"), 1800); W.flashed = bid; return true;
@@ -45,6 +46,7 @@ const DocsEditor = (() => {
 
   /* ---------- block selection ---------- */
   const B = { st: null, sel: [], anchor: null };
+  /** The top-level block of editor st that holds node n (not the editor's own UI), or null. */
   const topOf = (st, n) => { let el = n && (n.nodeType === 1 ? n : n.parentElement); while (el && el.parentElement !== st.ed) el = el.parentElement; return el && el.parentElement === st.ed && !el.classList.contains("afe-ui") ? el : null; };
   const blocks = st => [...st.ed.children].filter(x => !x.classList.contains("afe-ui"));
   function paint() { $all(".dxk-bsel").forEach(x => x.classList.remove("dxk-bsel")); B.sel.forEach(x => x.classList.add("dxk-bsel")); bar(); }
@@ -53,6 +55,7 @@ const DocsEditor = (() => {
   const TURN = [["p", "Text"], ["h1", "Heading 1"], ["h2", "Heading 2"], ["h3", "Heading 3"], ["ul", "Bulleted list"], ["ol", "Numbered list"], ["todo", "To-do list"], ["quote", "Quote"], ["callout", "Callout"]];
   const COLS = ["", "gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"];
   const unpaint = () => $all(".dxk-bsel").forEach(x => x.classList.remove("dxk-bsel")); // the undo snapshot holds no selection marks
+  /** Draw, place or remove the block-selection toolbar (#dxk-btb: Turn into, text and highlight colours, copy, duplicate, delete, to database) for the selected blocks. */
   function bar() {
     let el = document.getElementById("dxk-btb");
     if (!B.st || !B.sel.length || !B.sel[0].isConnected) { if (el) el.remove(); return; }
@@ -64,6 +67,7 @@ const DocsEditor = (() => {
     const w = Math.min(640, innerWidth - 16); el.style.maxWidth = w + "px"; el.style.left = Math.max(8, Math.round((innerWidth - el.offsetWidth) / 2)) + "px"; el.style.top = ""; el.style.bottom = "16px";
   }
   const textOf = el => AFE.blockMd(el).replace(/^\s*(#{1,6}\s+|>\s*(\[![A-Za-z]+\]\s*)?|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/gm, "").trim();
+  /** The Markdown of a block's text turned into another kind (h1–h3, bullets, numbers, to-dos, quote, callout, code, text). @param {string} kind @param {string} txt */
   function turnMd(kind, txt) {
     const lines = txt.split("\n").filter(x => x.trim());
     if (kind === "h1" || kind === "h2" || kind === "h3") return "#".repeat(+kind[1]) + " " + lines.join(" ");
@@ -72,11 +76,13 @@ const DocsEditor = (() => {
     if (kind === "callout") return "> [!NOTE]\n" + lines.map(x => "> " + x).join("\n");
     return lines.join("\n\n");
   }
+  /** Turn every selected block into kind (re-rendered from Markdown), keep them selected and save the editor. */
   function turnInto(kind) {
     const st = B.st; if (!st) return; const out = [];
     B.sel.forEach(el => { const t = document.createElement("template"); t.innerHTML = AFE.mdToHtml(turnMd(kind, textOf(el) || " ")); const nodes = [...t.content.children]; if (!nodes.length) return; el.replaceWith(...nodes); out.push(...nodes); });
     unpaint(); AFE.commit(st); if (out.length) select(st, out.filter(x => x.isConnected));
   }
+  /** Set (or clear, with c empty) the text or highlight colour of every selected block, list items one by one, and save. @param {"text"|"bg"} kind @param {string} c */
   function colour(kind, c) {
     const st = B.st; if (!st) return;
     B.sel.forEach(el => {
@@ -91,6 +97,7 @@ const DocsEditor = (() => {
     });
     unpaint(); AFE.commit(st); paint();
   }
+  /** A click on the block toolbar: colour swatches, then the actions (turn into, copy, cut, duplicate, delete, move up / down, to database). */
   function barClick(e) {
     const s = e.target.closest("[data-bk]"); if (s) { colour(s.dataset.bk, s.dataset.c); return; }
     const x = e.target.closest("[data-bx]"); if (!x || !B.st) return; const st = B.st; const first = B.sel[0], last = B.sel[B.sel.length - 1];
@@ -139,12 +146,15 @@ const DocsEditor = (() => {
     if (hit.length) select(drag.st, hit); else if (B.st) clear(false);
   });
   document.addEventListener("mouseup", () => { if (!drag) return; if (drag.box) drag.box.remove(); drag = null; });
+  /** End block selection; with place, put the caret at the end of the last selected block. */
   function clear(place) {
     const st = B.st, last = B.sel[B.sel.length - 1]; B.st = null; B.sel = []; B.anchor = null; paint();
     if (place && st && last && last.isConnected) { const r = document.createRange(); r.selectNodeContents(last); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); st.ed.focus(); }
   }
+  /** Select blocks list of editor st (anchor = where Shift extends from), drop the text selection and keep the editor focused. */
   function select(st, list, anchor) { B.st = st; B.sel = list; B.anchor = anchor || list[0]; paint(); try { getSelection().removeAllRanges(); } catch (e) { /* none */ } st.ed.focus({ preventScroll: true }); if (list[list.length - 1]) list[list.length - 1].scrollIntoView({ block: "nearest" }); }
   const mdOf = list => list.map(el => AFE.blockMd(el)).filter(x => x.trim()).join("\n\n");
+  /** Block selection keys in a page editor (AFE.registerKey): Esc selects the block at the caret; with blocks selected, arrows move / extend, Ctrl+C / X / D, Delete, Alt+Shift+arrows move them, Enter or Esc go back to typing. @returns {boolean} whether it handled the key */
   function onKey(st, e) {
     if (!st.ed.closest("#viewBody .afp-seg")) return false;
     const k = e.key;
@@ -190,7 +200,9 @@ const DocsEditor = (() => {
      same editor as the panel under the title (js/objects/objects-ui.js mountPropEditor); it follows renames and says when the
      property was deleted. */
   const omProp = k => { try { return k.startsWith("om:") ? OM.prop(k.slice(3)) : null; } catch (e) { return null; } };
+  /** The display name of a property key (page and task built-ins, custom fields cf:, object properties om:). @param {string} k @param {object} [task] */
   const label = (k, task) => (k.startsWith("om:") ? (omProp(k) || {}).name || IT("ed.propGone", "Deleted property") : k.startsWith("cf:") ? ((task && S.projects[task.projectId] && (S.projects[task.projectId].fields || []).find(f => "cf:" + f.id === k)) || {}).name || k : IT("ed.p." + k, (task ? TASK_PROPS : PAGE_PROPS)[k] || k));
+  /** The text of a property for a property block: page facts (created, updated, words, links …) or task fields (status, dates, priority, project, tags, custom fields). @param {string} key @param {{page?, task?}} ctx */
   function valueOf(key, ctx) {
     if (ctx.page) {
       const p = ctx.page; const plain = String(p.body || "").replace(/\[\[[^\]]*\]\]/g, " ");
@@ -208,12 +220,14 @@ const DocsEditor = (() => {
     if (key.startsWith("cf:")) { const f = ((S.projects[t.projectId] || {}).fields || []).find(x => "cf:" + x.id === key); if (!f) return "—"; try { const d = PROP_TYPES[f.type]; const v = AFDB.get(t, f); return d && d.text ? String(d.text(v, f) ?? "") || "—" : String(v ?? "—"); } catch (e) { return "—"; } }
     const v = t[key]; return v == null || v === "" ? "—" : /^(due|start|planned)$/.test(key) ? fmtDate(String(v).slice(0, 10)) : String(v);
   }
+  /** An in-place editor for a task property (status select, date input, priority select), or "" for read-only ones. */
   function editHTML(key, t) {
     if (key === "status") return `<select class="ctl sm dxk-pe" data-k="status">${Object.keys(STATUS).map(s => `<option value="${esc(s)}" ${t.status === s ? "selected" : ""}>${esc(STATUS[s])}</option>`).join("")}</select>`;
     if (/^(due|start|planned)$/.test(key)) return `<input type="date" class="ctl sm dxk-pe" data-k="${key}" value="${esc(String(t[key] || "").slice(0, 10))}">`;
     if (key === "priority") return `<select class="ctl sm dxk-pe" data-k="priority">${[0, 1, 2, 3, 4].map(n => `<option value="${n}" ${(+t.priority || 0) === n ? "selected" : ""}>${n ? "P" + n : "—"}</option>`).join("")}</select>`;
     return "";
   }
+  /** Fill every [[prop:…]] block under root with its label and value (tasks' editable ones get a control); object properties go through omFill. */
   function fillProps(root) {
     $all(".dxk-prop", root || document).forEach(el => {
       const doc = el.closest("[data-afp-doc]"); const key = el.dataset.key; const docKey = doc ? doc.dataset.afpDoc : "";
@@ -226,6 +240,7 @@ const DocsEditor = (() => {
       el.innerHTML = `<span class="dxk-pl">${esc(label(key, task))}${tid && el.dataset.task ? ` · <a href="#" class="dxk-pt" data-act="open" data-id="${esc(tid)}">${esc(task ? task.title : "?")}</a>` : ""}</span>${ed || `<span class="dxk-pv">${esc(valueOf(key, ctx))}</span>`}`;
     });
   }
+  /** Fill a property block of an object property (om:<id>) with the property's own editor from js/objects/objects.js, redrawn only when its definition or value changed. */
   function omFill(el, key, coll, id) {
     const f = omProp(key); const rec = coll === "tasks" ? S.tasks[id] : DX.page(id);
     const sig = JSON.stringify([key, coll, id, f ? [f.name, f.type, f.options] : 0, rec ? (rec.cf || {})[key.slice(3)] : 0]);
@@ -249,6 +264,7 @@ const DocsEditor = (() => {
     const k = el.dataset.k; const v = k === "priority" ? +el.value : el.value || null;
     updateTask(tid, { [k]: v }); W.edited = (W.edited || 0) + 1;
   }, true);
+  /** The property keys a property block can show for a page or a task, built-ins first, then custom fields and object properties. @param {"page"|"task"} kind @param {string} [pid] */
   function props(kind, pid) {
     const rec = kind === "page" ? DX.page(pid) : S.tasks[pid];
     const own = (have) => { try { return rec ? OM.propsOf(rec, kind === "page" ? "pages" : "tasks").filter(id => !have.includes("cf:" + id)).map(id => ["om:" + id, OM.prop(id).name]) : []; } catch (e) { return []; } };

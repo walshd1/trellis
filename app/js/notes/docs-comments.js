@@ -1,6 +1,14 @@
-/* Comments on page text (prefix dxc; FULL-AFFINE 150, 151). Clean-room from the auditor's spec: select text → Comment; threads
- * with replies, edit, delete, resolve / reopen; a comment panel; commented text highlighted; anchors that survive edits.
- * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, notes chapter, "Module notes kept out of start-up files". */
+/* Comments on page text (DocsComments / DXC; prefix dxc; FULL-AFFINE 150, 151; clean-room from the auditor's spec): select text →
+ * Comment; threads with replies, edit, delete, resolve / reopen; a comment panel (#dxc-panel, tabs Open / Resolved); the commented
+ * text highlighted with CSS custom highlights; anchors (block id + offsets + quote) that survive edits and fall back to the
+ * nearest copy of the quote, else show as detached. Comments live in page.comments (an "id" array of lib/crdt-fields.js), so
+ * they sync and merge per comment; @name mentions and comments that arrive from other devices raise a "notify" event
+ * (DX.emit; the seen ids are kept per device under the docs-core storage helpers). Module notes: CONTRACT.md, notes chapter,
+ * "Module notes kept out of start-up files".
+ * Globals: DocsComments (DXC) {add, reply, edit, resolve, del, list, roots, open, refresh, test, notified}.
+ * Registers: ACT dxc-*, form:dxc-new / dxc-reply, AFTER (repaint after each render), Store.on ×2 (remote notices; repaint),
+ * document selectionchange / keydown / click / submit listeners for the Comment button and the panel. Loads at start-up.
+ * Tests: test/docs-comments.smoke.js (DXC-xx). */
 "use strict";
 const DocsComments = (() => {
   if (!globalThis.document) return {};
@@ -11,13 +19,16 @@ const DocsComments = (() => {
   const list = pid => listOf(DX.page(pid));
   const roots = pid => list(pid).filter(c => !c.parent).sort((a, b) => a.at - b.at);
   const repliesOf = (pid, id) => list(pid).filter(c => c.parent === id).sort((a, b) => a.at - b.at);
+  /** Names a comment can @mention: the people list, the user's own name and the members of the shared spaces. */
   const people = () => { const out = (S.settings.people || []).map(p => p && p.name).filter(Boolean); if (S.settings.myName) out.push(S.settings.myName); return [...new Set(out.concat(TrellisSpaces.mentionNames()))]; };
   const mentionsIn = text => people().filter(n => new RegExp("(^|[^\\w@])@" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\w])", "i").test(text));
   function save(pid, arr) { const p = DX.page(pid); if (!p) return false; DX.AFP().update(pid, { comments: arr }); return true; }
+  /** Raise a "notify" event for a comment (a mention when it names people; local = written on this device) and keep it in W.notified for the tests. @param {string} pid @param {object} c @param {boolean} [local] */
   function notify(pid, c, local) {
     const detail = { kind: c.mentions && c.mentions.length ? "mention" : "comment", source: "page-comment", pageId: pid, commentId: c.id, threadId: c.parent || c.id, text: c.text, people: c.mentions || [], by: c.by, at: c.at, local: !!local };
     W.notified.push(detail); DX.emit("notify", detail);
   }
+  /** Add a root comment to a page, anchored to a text range (or the whole page without one); notifies its mentions. @param {string} pid @param {{bid, start, end, quote}|null} anchor @param {string} text @returns {object|null} the comment */
   function add(pid, anchor, text) {
     const p = DX.page(pid); text = String(text || "").trim(); if (!p || !text) return null;
     const dv = DX.device();
@@ -25,13 +36,16 @@ const DocsComments = (() => {
     const m = mentionsIn(text); if (m.length) c.mentions = m;
     save(pid, listOf(p).concat([c])); seen(c.id); notify(pid, c, true); return c;
   }
+  /** Add a reply to an existing comment thread. @param {string} pid @param {string} parent root comment id @param {string} text @returns {object|null} the reply */
   function reply(pid, parent, text) {
     const p = DX.page(pid); text = String(text || "").trim(); if (!p || !text || !listOf(p).some(c => c.id === parent)) return null;
     const dv = DX.device(); const c = { id: rid(), parent, at: Date.now(), by: dv.name, dev: dv.id, text: text.slice(0, 10000) };
     const m = mentionsIn(text); if (m.length) c.mentions = m;
     save(pid, listOf(p).concat([c])); seen(c.id); notify(pid, c, true); return c;
   }
+  /** Apply f(comment) → fields to one comment of a page and save. @returns {boolean} whether the comment was found and saved */
   const patch = (pid, id, f) => { const p = DX.page(pid); if (!p) return false; let hit = false; const arr = listOf(p).map(c => (c.id === id ? (hit = true, Object.assign({}, c, f(c))) : c)); return hit && save(pid, arr); };
+  /** Change a comment's text (and its mentions), stamping editedAt. */
   const edit = (pid, id, text) => patch(pid, id, c => { const t = String(text || "").trim().slice(0, 10000); const m = mentionsIn(t); return Object.assign({ text: t, editedAt: Date.now() }, m.length ? { mentions: m } : { mentions: undefined }); });
   const resolve = (pid, id, on) => patch(pid, id, () => (on ? { resolved: true, resolvedAt: Date.now() } : { resolved: false, resolvedAt: undefined }));
   const remove = (pid, id) => { const p = DX.page(pid); if (!p) return false; return save(pid, listOf(p).filter(c => c.id !== id && c.parent !== id)); };
@@ -58,6 +72,7 @@ const DocsComments = (() => {
 
   /* ---------- anchors ---------- */
   const editorsOf = () => $all("#viewBody .afp-doc .afp-seg .afe-ed");
+  /** The editor block (list item, paragraph or heading) that holds a node, or null outside a page editor. @param {Node} node */
   function blockOf(node) {
     let el = node && (node.nodeType === 1 ? node : node.parentElement); if (!el) return null;
     const ed = el.closest(".afe-ed"); if (!ed) return null;
@@ -66,6 +81,7 @@ const DocsComments = (() => {
     return el && /^(P|H[1-6])$/.test(el.tagName) ? el : el || null;
   }
   const textOf = el => el.textContent || "";
+  /** The text offset of (node, off) inside el (0 when the point is outside it). */
   function offsetIn(el, node, off) { const r = document.createRange(); r.setStart(el, 0); try { r.setEnd(node, off); } catch (e) { return 0; } return r.toString().length; }
   function newBid() { return Math.random().toString(36).slice(2, 8).replace(/[^a-z0-9]/g, "x").padEnd(6, "0"); }
   /** The current selection inside a page editor → {bid, start, end, quote, el} (adds a block id when the block has none). */
@@ -82,6 +98,7 @@ const DocsComments = (() => {
     }
     return { bid, start, end, quote: endEl === el ? quote : textOf(el).slice(start, end).trim() || quote };
   }
+  /** A DOM range over len characters of el's text starting at start, or null when the text is shorter. @param {Element} el @param {number} start @param {number} len */
   function rangeAt(el, start, len) {
     const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n, pos = 0, sN = null, sO = 0;
     const r = document.createRange();
@@ -93,6 +110,7 @@ const DocsComments = (() => {
     }
     return null;
   }
+  /** The index of the copy of quote in text closest to at, or -1. @param {string} text @param {string} quote @param {number} at */
   function nearest(text, quote, at) { let best = -1, i = text.indexOf(quote); while (i >= 0) { if (best < 0 || Math.abs(i - at) < Math.abs(best - at)) best = i; i = text.indexOf(quote, i + 1); } return best; }
   /** A root comment → {range, how: "block"|"page"} or null (detached). */
   function resolveAnchor(pid, c) {
@@ -107,6 +125,7 @@ const DocsComments = (() => {
   /* ---------- highlights ---------- */
   const HL = !!(window.CSS && CSS.highlights && window.Highlight);
   let anchors = new Map(); // id → {range, how}
+  /** Work out every open comment's anchor on the page and paint the highlights (the selected thread in its own colour); clears them off a page. */
   function paint(pid) {
     anchors = new Map();
     if (!pid) { if (HL) { CSS.highlights.delete("dx-comment"); CSS.highlights.delete("dx-comment-on"); } return; }
@@ -120,12 +139,14 @@ const DocsComments = (() => {
 
   /* ---------- panel ---------- */
   const fmtText = t => esc(t).replace(/(^|\s)(https?:\/\/[^\s<]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>').replace(/(^|[^\w@])@([\p{L}\p{N}_.-]+(?: [\p{Lu}][\p{L}\p{N}_.-]*)?)/gu, (m, a, n) => (people().some(x => x.toLowerCase() === n.toLowerCase() || n.toLowerCase().startsWith(x.toLowerCase())) ? `${a}<span class="dxc-at">@${n}</span>` : m)).replace(/\n/g, "<br>");
+  /** One comment (or reply) in the panel: author, time, text with mentions, and Edit / Delete (with a confirm step) / Resolve for the root. @param {string} pid @param {object} c @param {boolean} root */
   function itemHTML(pid, c, root) {
     const conf = S.ui.dxcConfirm === c.id; const editing = S.ui.dxcEdit === c.id;
     return `<div class="dxc-c" data-c="${esc(c.id)}"><div class="dxc-h"><b>${esc((typeof TrellisSpaces === "object" && TrellisSpaces.memberName(c.by)) || c.by || IT("cm.someone", "Someone"))}</b><span class="muted">${esc(DX.ago(c.at))}${c.editedAt ? " · " + esc(IT("cm.edited", "edited")) : ""}</span></div>`
       + (editing ? `<textarea class="ctl dxc-ed" data-dxc-edit="${esc(c.id)}" rows="3" aria-label="${esc(IT("cm.editL", "Edit comment"))}">${esc(c.text)}</textarea><div class="hstack"><button type="button" class="btn sm primary" data-act="dxc-save" data-v="${esc(c.id)}">${esc(IT("cm.save", "Save"))}</button><button type="button" class="btn sm" data-act="dxc-cancel">${esc(IT("cm.cancel", "Cancel"))}</button></div>` : `<div class="dxc-t">${fmtText(c.text)}</div>`)
       + `<div class="dxc-acts">${root ? `<button type="button" class="btn sm" data-act="dxc-resolve" data-v="${esc(c.id)}">${esc(c.resolved ? IT("cm.reopen", "Reopen") : IT("cm.resolve", "Resolve"))}</button>` : ""}<button type="button" class="btn sm" data-act="dxc-edit" data-v="${esc(c.id)}">${esc(IT("cm.edit", "Edit"))}</button><button type="button" class="btn sm ${conf ? "danger" : ""}" data-act="dxc-del" data-v="${esc(c.id)}">${esc(conf ? IT("cm.confirmDel", "Confirm delete") : IT("cm.delete", "Delete"))}</button></div></div>`;
   }
+  /** One thread in the panel: its quote (a button that scrolls to the text, or "detached"), the comments and a reply form. */
   function threadHTML(pid, c) {
     const a = anchors.get(c.id); const det = !c.resolved && c.quote && !a;
     return `<article class="dxc-th ${S.ui.dxcSel === c.id ? "on" : ""} ${c.resolved ? "res" : ""}" data-th="${esc(c.id)}">`
@@ -134,6 +155,7 @@ const DocsComments = (() => {
       + itemHTML(pid, c, true) + repliesOf(pid, c.id).map(r => itemHTML(pid, r, false)).join("")
       + `<form class="dxc-reply" data-form="dxc-reply"><input type="hidden" name="parent" value="${esc(c.id)}"><textarea class="ctl" name="text" rows="1" placeholder="${esc(IT("cm.replyPh", "Reply… (@ to mention)"))}" aria-label="${esc(IT("cm.reply", "Reply"))}"></textarea><button class="btn sm">${esc(IT("cm.reply", "Reply"))}</button></form></article>`;
   }
+  /** The comment panel of a page: Open / Resolved tabs, the draft of a new comment, then the threads in the tab. */
   function panelHTML(pid) {
     const p = DX.page(pid); const all = roots(pid); const tab = S.ui.dxcTab || "open";
     const shown = all.filter(c => (tab === "open" ? !c.resolved : c.resolved));
@@ -143,7 +165,9 @@ const DocsComments = (() => {
       + (shown.length ? shown.map(c => threadHTML(pid, c)).join("") : `<p class="muted dxc-empty">${esc(tab === "open" ? IT("cm.none", "No open comments. Select text on the page and choose Comment.") : IT("cm.noneRes", "No resolved comments."))}</p>`)
       + (p && p.locked ? "" : "");
   }
+  /** The panel element (#dxc-panel), created once. */
   function panelEl() { let el = $1("#dxc-panel"); if (!el) { el = document.createElement("aside"); el.id = "dxc-panel"; el.setAttribute("aria-label", IT("cm.title", "Comments")); document.body.appendChild(el); } return el; }
+  /** Repaint the highlights and redraw the panel and the page's Comments button (the panel is left alone while the user types in it, unless forced). */
   function refresh() {
     const pid = DX.pageIdNow();
     paint(pid);
@@ -153,6 +177,7 @@ const DocsComments = (() => {
     box.hidden = false; box.innerHTML = panelHTML(pid); document.body.classList.add("dxc-on"); toolBtn(pid);
   }
   W.refresh = refresh;
+  /** The page tool row's Comments button with the open-comment count (added once per render). */
   function toolBtn(pid) {
     const tools = $1("#viewBody .afp-tools"); if (!tools || !pid) return;
     let b = tools.querySelector(".dxc-btn"); const n = roots(pid).filter(c => !c.resolved).length;
@@ -160,7 +185,9 @@ const DocsComments = (() => {
     b.querySelector("span").textContent = n ? IT("cm.btnN", "Comments ({count})", { count: n }) : IT("cm.title", "Comments");
     b.classList.toggle("on", !!S.ui.dxcOpen); b.setAttribute("aria-pressed", String(!!S.ui.dxcOpen));
   }
+  /** Open the comment panel, optionally on one thread (switching to Resolved when it is resolved) and scrolled to it. */
   function openPanel(pid, id) { S.ui.dxcOpen = true; if (id) { S.ui.dxcSel = id; const c = list(pid).find(x => x.id === id); if (c && c.resolved) S.ui.dxcTab = "res"; } W.force = true; refresh(); W.force = false; if (id) { const th = $1(`#dxc-panel [data-th="${CSS.escape(id)}"]`); if (th && th.scrollIntoView) th.scrollIntoView({ block: "nearest" }); } }
+  /** Start a comment on the selected text of the open page (toasts when nothing is selected; locked or trashed pages refuse). @returns {boolean} */
   function startComment() {
     const pid = DX.pageIdNow(); const p = DX.page(pid); if (!p || p.locked || p.deletedAt) return false;
     const a = selectionAnchor(); if (!a) { toast(IT("cm.select", "Select some text on the page first.")); return false; }
