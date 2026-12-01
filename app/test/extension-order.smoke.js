@@ -848,7 +848,7 @@ const sideSig = p => p.ev(() => {
       const t = createTask({ title: "Files", status: "next" }); const pj = createProject({ name: "Docs" }); S.openId = t.id; renderDrawer(); log.length = 0;
       const F = (n, size, type = "text/plain") => new File([new Uint8Array(size)], n, { type });
       const atts = o => ((S.tasks[o.id] || S.projects[o.id]).attachments || []).map(a => a.name + ":" + (a.data ? "inline" : "") + (a.local || "") + (a.device === me ? "@me" : "") + (a.blob ? "+blob" : "")).join(",");
-      const go = async (k, f) => { log.length = 0; __xt.length = 0; const r = f(); const isP = r instanceof Promise; const v = await r; await tick(120); out.push(k + " => " + (isP ? "promise:" : "value:") + v + " ; " + log.join(",") + " ; " + atts(t) + " | " + atts(pj)); };
+      const go = async (k, f) => { log.length = 0; __xt.length = 0; const r = f(); const isP = r instanceof Promise; const v = await r; await tick(120); await W10D.uploadPending() /* the upload the attach started, however slow: XO-40 used to race it */; out.push(k + " => " + (isP ? "promise:" : "value:") + v + " ; " + log.join(",") + " ; " + atts(t) + " | " + atts(pj)); };
       await go("small", () => localAttach(t, [F("a.txt", 10)]));
       await go("big", () => localAttach(t, [F("b.bin", 6 * 1024 * 1024, "application/octet-stream")]));
       await go("mixed", () => localAttach(t, [F("c.bin", 6 * 1024 * 1024, "application/octet-stream"), F("d.txt", 5)]));

@@ -75,9 +75,9 @@
     return new Blob([raw], { type: attMime(a.type) }); // R19-05
   }
   W.blobFile = blobFile;
-  /** Upload this device's large files that the server doesn't hold yet. Resolves the number uploaded. */
-  async function uploadPending() {
-    const srv = await server(); const files = F(); if (!srv || !files || W.blob.uploading) return 0;
+  /** One upload pass: this device's large files that the server doesn't hold yet, as they are when the pass starts. → number uploaded */
+  async function uploadPass() {
+    const srv = await server(); const files = F(); if (!srv || !files) return 0;
     if (sealKey() === false) return 0; // encryption on but locked: never upload a file in the clear
     const me = deviceId(); const list = owners().filter(x => isBig(x.a) && !x.a.blob && x.a.device === me && !W.blob.err[x.a.id]);
     if (!list.length) return 0;
@@ -97,6 +97,16 @@
     } finally { W.blob.uploading = false; }
     if (n && S.openId && typeof renderDrawer === "function") renderDrawer();
     return n;
+  }
+  let upRun = null, upAgain = false;
+  /** Upload this device's large files that the server doesn't hold yet. Resolves the number uploaded. Calls coalesce: one
+      made while a pass runs (a second large file attached during the first one's upload, or the 5-minute tick) asks for one
+      more pass once it ends and gets the promise of the whole run, so a file attached meanwhile is not left for the next
+      tick (it used to be dropped while W.blob.uploading was set; extension-order XO-40 raced two uploads that way). */
+  function uploadPending() {
+    if (upRun) { upAgain = true; return upRun; }
+    upRun = (async () => { let n = 0; try { do { upAgain = false; n += await uploadPass(); } while (upAgain); } finally { upRun = null; } return n; })();
+    return upRun;
   }
   W.uploadPending = uploadPending;
   /** A blob response read up to max bytes (the record's size plus the sealed-body overhead); a longer body is cut off and refused
@@ -174,7 +184,10 @@
     return n;
   }
   W.loadDownloaded = loadDownloaded;
-  async function blobTick() { if (!S.ready || !hasServerCfg()) { srvCache = null; return; } await server(); if (srvCache) await uploadPending(); }
+  /** The boot and 5-minute tick: forget the server while none is set up (srvAt = 0: the next server() asks again rather than
+      answering "none" from the cache for 5 s; XO-40's stubbed server was wiped that way when the boot tick landed late), else
+      upload what is pending. */
+  async function blobTick() { if (!S.ready || !hasServerCfg()) { srvCache = null; srvAt = 0; return; } await server(); if (srvCache) await uploadPending(); }
   const bootBlobs = () => { if (!S.ready) { setTimeout(bootBlobs, 300); return; } loadDownloaded().catch(() => {}); blobTick().catch(() => {}); };
   setTimeout(bootBlobs, 1500);
   setInterval(() => { blobTick().catch(() => {}); }, 5 * 60000);
