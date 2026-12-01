@@ -8430,5 +8430,7 @@
   "lzf.imp": "Importuri și formate de export",
   "lzf.impH": "Importă din alte aplicații (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper și altele) și exportă fișiere TaskPaper, HTML sau Todoist. Copiile de rezervă continuă când aceasta este oprită.",
   "lzf.cals": "Sincronizare bidirecțională a calendarului",
-  "lzf.calsH": "Păstrează sarcinile cu dată în pas cu un calendar Google sau Outlook. Sarcinile deja legate își păstrează evenimentele când aceasta este oprită."
+  "lzf.calsH": "Păstrează sarcinile cu dată în pas cu un calendar Google sau Outlook. Sarcinile deja legate își păstrează evenimentele când aceasta este oprită.",
+  "lzf.plh": "Acasă, analize și tablouri de bord",
+  "lzf.plhH": "Acasă în stil Plane cu widgeturi, Munca ta, tablouri de bord și grafice de analiză personalizate. Cine a creat fiecare element se înregistrează și când aceasta este oprită."
 }

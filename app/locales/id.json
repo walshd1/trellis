@@ -8430,5 +8430,7 @@
   "lzf.imp": "Impor dan format ekspor",
   "lzf.impH": "Impor dari aplikasi lain (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper, dan lainnya) dan ekspor file TaskPaper, HTML, atau Todoist. Cadangan tetap berjalan saat ini mati.",
   "lzf.cals": "Sinkronisasi kalender dua arah",
-  "lzf.calsH": "Selaraskan tugas bertanggal dengan kalender Google atau Outlook. Tugas yang sudah tertaut tetap menyimpan acaranya saat ini mati."
+  "lzf.calsH": "Selaraskan tugas bertanggal dengan kalender Google atau Outlook. Tugas yang sudah tertaut tetap menyimpan acaranya saat ini mati.",
+  "lzf.plh": "Beranda, analitik, dan dasbor",
+  "lzf.plhH": "Beranda gaya Plane dengan widget, Pekerjaan Anda, dasbor, dan grafik analitik khusus. Pembuat setiap item tetap dicatat saat ini mati."
 }

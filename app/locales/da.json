@@ -8430,5 +8430,7 @@
   "lzf.imp": "Import og eksportformater",
   "lzf.impH": "Importér fra andre apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper og flere) og eksportér TaskPaper-, HTML- eller Todoist-filer. Sikkerhedskopier fortsætter, når dette er slået fra.",
   "lzf.cals": "Tovejs kalendersynkronisering",
-  "lzf.calsH": "Hold opgaver med datoer i takt med en Google- eller Outlook-kalender. Allerede forbundne opgaver beholder deres begivenheder, når dette er slået fra."
+  "lzf.calsH": "Hold opgaver med datoer i takt med en Google- eller Outlook-kalender. Allerede forbundne opgaver beholder deres begivenheder, når dette er slået fra.",
+  "lzf.plh": "Hjem, analyser og dashboards",
+  "lzf.plhH": "Hjem i Plane-stil med widgets, Dit arbejde, dashboards og egne analysediagrammer. Hvem der oprettede hvert element registreres stadig, når dette er slået fra."
 }

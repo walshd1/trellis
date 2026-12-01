@@ -8430,5 +8430,7 @@
   "lzf.imp": "Importations et formats d'export",
   "lzf.impH": "Importer depuis d'autres apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper et plus) et exporter des fichiers TaskPaper, HTML ou Todoist. Les sauvegardes continuent quand ceci est désactivé.",
   "lzf.cals": "Synchronisation bidirectionnelle du calendrier",
-  "lzf.calsH": "Garder les tâches datées en phase avec un agenda Google ou Outlook. Les tâches déjà liées gardent leurs événements quand ceci est désactivé."
+  "lzf.calsH": "Garder les tâches datées en phase avec un agenda Google ou Outlook. Les tâches déjà liées gardent leurs événements quand ceci est désactivé.",
+  "lzf.plh": "Accueil, analyses et tableaux de bord",
+  "lzf.plhH": "Accueil façon Plane avec widgets, Votre travail, tableaux de bord et graphiques d'analyse personnalisés. L'auteur de chaque élément reste enregistré quand ceci est désactivé."
 }

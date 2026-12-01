@@ -8430,5 +8430,7 @@
   "lzf.imp": "Importy a formáty exportu",
   "lzf.impH": "Import z jiných aplikací (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper a další) a export souborů TaskPaper, HTML nebo Todoist. Zálohy fungují i při vypnutí.",
   "lzf.cals": "Obousměrná synchronizace kalendáře",
-  "lzf.calsH": "Udržujte úkoly s datem v souladu s kalendářem Google nebo Outlook. Již propojené úkoly si při vypnutí ponechají své události."
+  "lzf.calsH": "Udržujte úkoly s datem v souladu s kalendářem Google nebo Outlook. Již propojené úkoly si při vypnutí ponechají své události.",
+  "lzf.plh": "Domů, analýzy a nástěnky",
+  "lzf.plhH": "Domovská stránka ve stylu Plane s widgety, Vaší prací, nástěnkami a vlastními grafy analýz. Autor každé položky se zaznamenává i při vypnutí."
 }

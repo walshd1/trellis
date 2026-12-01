@@ -8430,5 +8430,7 @@
   "lzf.imp": "Importy i formaty eksportu",
   "lzf.impH": "Importuj z innych aplikacji (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper i inne) i eksportuj pliki TaskPaper, HTML lub Todoist. Kopie zapasowe działają nadal, gdy to jest wyłączone.",
   "lzf.cals": "Dwukierunkowa synchronizacja kalendarza",
-  "lzf.calsH": "Utrzymuj zadania z datami w zgodzie z kalendarzem Google lub Outlook. Już połączone zadania zachowują swoje wydarzenia, gdy to jest wyłączone."
+  "lzf.calsH": "Utrzymuj zadania z datami w zgodzie z kalendarzem Google lub Outlook. Już połączone zadania zachowują swoje wydarzenia, gdy to jest wyłączone.",
+  "lzf.plh": "Strona główna, analizy i pulpity",
+  "lzf.plhH": "Strona główna w stylu Plane z widżetami, Twoją pracą, pulpitami i własnymi wykresami analiz. Autor każdego elementu jest zapisywany także, gdy to jest wyłączone."
 }

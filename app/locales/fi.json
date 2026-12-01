@@ -8430,5 +8430,7 @@
   "lzf.imp": "Tuonnit ja vientimuodot",
   "lzf.impH": "Tuo muista sovelluksista (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper ja muut) ja vie TaskPaper-, HTML- tai Todoist-tiedostoja. Varmuuskopiot toimivat myös tämän ollessa pois päältä.",
   "lzf.cals": "Kalenterin kaksisuuntainen synkronointi",
-  "lzf.calsH": "Pidä päivätyt tehtävät tahdissa Google- tai Outlook-kalenterin kanssa. Jo linkitetyt tehtävät säilyttävät tapahtumansa, kun tämä on pois päältä."
+  "lzf.calsH": "Pidä päivätyt tehtävät tahdissa Google- tai Outlook-kalenterin kanssa. Jo linkitetyt tehtävät säilyttävät tapahtumansa, kun tämä on pois päältä.",
+  "lzf.plh": "Koti, analytiikka ja koontinäytöt",
+  "lzf.plhH": "Plane-tyylinen koti widgeteillä, Oma työsi -näkymällä, koontinäytöillä ja omilla analytiikkakaavioilla. Kunkin kohteen luoja tallentuu myös tämän ollessa pois päältä."
 }

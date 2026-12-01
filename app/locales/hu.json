@@ -8430,5 +8430,7 @@
   "lzf.imp": "Importálás és exportformátumok",
   "lzf.impH": "Importálás más alkalmazásokból (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper és mások), valamint TaskPaper-, HTML- vagy Todoist-fájlok exportálása. A biztonsági mentések kikapcsolva is működnek.",
   "lzf.cals": "Kétirányú naptárszinkronizálás",
-  "lzf.calsH": "A dátumos feladatok összhangban tartása egy Google- vagy Outlook-naptárral. A már összekapcsolt feladatok kikapcsolva is megtartják eseményeiket."
+  "lzf.calsH": "A dátumos feladatok összhangban tartása egy Google- vagy Outlook-naptárral. A már összekapcsolt feladatok kikapcsolva is megtartják eseményeiket.",
+  "lzf.plh": "Kezdőlap, elemzések és irányítópultok",
+  "lzf.plhH": "Plane-stílusú kezdőlap widgetekkel, a Saját munkáddal, irányítópultokkal és egyéni elemzési diagramokkal. Az elemek létrehozója kikapcsolva is rögzül."
 }

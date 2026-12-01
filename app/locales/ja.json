@@ -8430,5 +8430,7 @@
   "lzf.imp": "インポートとエクスポート形式",
   "lzf.impH": "他のアプリ（Vikunja、Trello、Microsoft To Do、Taskwarrior、TaskPaper など）からインポートし、TaskPaper、HTML、Todoist のファイルをエクスポートします。オフでもバックアップは動作します。",
   "lzf.cals": "カレンダーの双方向同期",
-  "lzf.calsH": "日付のあるタスクを Google または Outlook のカレンダーと同期します。オフでも、リンク済みのタスクは予定を保持します。"
+  "lzf.calsH": "日付のあるタスクを Google または Outlook のカレンダーと同期します。オフでも、リンク済みのタスクは予定を保持します。",
+  "lzf.plh": "ホーム、分析、ダッシュボード",
+  "lzf.plhH": "ウィジェット、自分の作業、ダッシュボード、カスタム分析グラフを備えた Plane 風のホーム。オフでも各項目の作成者は記録されます。"
 }

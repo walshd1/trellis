@@ -8430,5 +8430,7 @@
   "lzf.imp": "Importazioni e formati di esportazione",
   "lzf.impH": "Importa da altre app (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper e altre) ed esporta file TaskPaper, HTML o Todoist. I backup continuano a funzionare anche se è disattivato.",
   "lzf.cals": "Sincronizzazione bidirezionale del calendario",
-  "lzf.calsH": "Mantieni le attività con data allineate a un calendario Google o Outlook. Le attività già collegate conservano i loro eventi anche se è disattivato."
+  "lzf.calsH": "Mantieni le attività con data allineate a un calendario Google o Outlook. Le attività già collegate conservano i loro eventi anche se è disattivato.",
+  "lzf.plh": "Home, analisi e dashboard",
+  "lzf.plhH": "Home in stile Plane con widget, Il tuo lavoro, dashboard e grafici di analisi personalizzati. Chi ha creato ogni elemento viene registrato anche se è disattivato."
 }

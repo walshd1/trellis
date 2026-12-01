@@ -641,6 +641,11 @@
    "to": "js/plane/required-and-updates.js",
    "note": "From js/plane-r2.js (step 3). PlaneUpdates; PlaneR2 is its alias. Project pages stay here (the plan appended them to cycle-module-pages.js, which would move their ROUTES / BODY entries ahead of four plane files)."
   },
+  "js/plane/home-ui.js": {
+   "area": "plane",
+   "to": "js/plane/home-ui.js",
+   "note": "Was js/plane/home-analytics.js: the custom analytics card and the Home widgets, loaded with the \"planehome\" Lazy group; home-analytics.js keeps the pure helpers, createdBy, PLH.kinds / layout, project features and the stubs."
+  },
   "js/plane/home-widgets.js": {
    "area": "plane",
    "to": "js/plane/home-widgets.js",

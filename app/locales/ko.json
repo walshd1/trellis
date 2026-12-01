@@ -8430,5 +8430,7 @@
   "lzf.imp": "가져오기 및 내보내기 형식",
   "lzf.impH": "다른 앱(Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper 등)에서 가져오고 TaskPaper, HTML, Todoist 파일로 내보냅니다. 꺼져 있어도 백업은 계속됩니다.",
   "lzf.cals": "캘린더 양방향 동기화",
-  "lzf.calsH": "날짜가 있는 작업을 Google 또는 Outlook 캘린더와 맞춥니다. 꺼져 있어도 이미 연결된 작업은 일정을 유지합니다."
+  "lzf.calsH": "날짜가 있는 작업을 Google 또는 Outlook 캘린더와 맞춥니다. 꺼져 있어도 이미 연결된 작업은 일정을 유지합니다.",
+  "lzf.plh": "홈, 분석 및 대시보드",
+  "lzf.plhH": "위젯, 내 작업, 대시보드, 사용자 지정 분석 차트가 있는 Plane 스타일 홈입니다. 꺼져 있어도 항목 작성자는 계속 기록됩니다."
 }

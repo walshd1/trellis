@@ -8430,5 +8430,7 @@
   "lzf.imp": "导入和导出格式",
   "lzf.impH": "从其他应用（Vikunja、Trello、Microsoft To Do、Taskwarrior、TaskPaper 等）导入，并导出 TaskPaper、HTML 或 Todoist 文件。关闭后备份仍会继续。",
   "lzf.cals": "日历双向同步",
-  "lzf.calsH": "让带日期的任务与 Google 或 Outlook 日历保持同步。关闭后已关联的任务仍保留其日程。"
+  "lzf.calsH": "让带日期的任务与 Google 或 Outlook 日历保持同步。关闭后已关联的任务仍保留其日程。",
+  "lzf.plh": "主页、分析和仪表板",
+  "lzf.plhH": "Plane 风格的主页，含小组件、我的工作、仪表板和自定义分析图表。关闭后仍会记录每项的创建者。"
 }

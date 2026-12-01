@@ -22,6 +22,7 @@ const GROUPS = {
   connectors: { files: ["js/integrations/jira-omni.js"], global: "Integrations", key: "featConnectors" },
   obsidian: { files: ["js/integrations/obsidian-watch.js"], key: "featObsidian" },
   calsync: { files: ["js/calendar/two-way-sync.js"], key: "featCalSync" },
+  planehome: { files: ["js/plane/home-ui.js", "js/plane/home-widgets.js"], key: "featPlaneHome" },
   importers: { files: ["js/io/importers.js", "js/io/importers-more.js", "js/io/import-preview.js", "js/io/export-formats.js"], global: "IOX", key: "featImporters" },
 };
 const ALL = Object.values(GROUPS).flatMap(g => g.files);
@@ -98,7 +99,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => !!document.querySelector("#viewBody .vx-metrics"))) && !(await ev(() => !!document.querySelector('#side [data-route="summary"]'))), "Progress shows no metrics charts and the Summary entry is hidden");
     ok(requested(p, GROUPS.reports.files).length === 0, "reports.js is not requested");
     await ev(() => go("inbox"));
-  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featImporters: false, featCalSync: false } });
+  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featImporters: false, featCalSync: false, featPlaneHome: false } });
 
   await T("FT-03", async ({ p, ok, ev, wait }) => {
     await wait(800);
@@ -117,14 +118,15 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     const cases = await ev(() => {
       const keep = S.settings; const out = [];
       const at = (s, id) => { S.settings = s; try { return Lazy.on(id); } finally { S.settings = keep; } };
-      for (const [id, key] of [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"], ["obsidian", "featObsidian"], ["importers", "featImporters"], ["calsync", "featCalSync"]]) out.push([id, at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)]);
+      for (const [id, key] of [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"], ["obsidian", "featObsidian"], ["importers", "featImporters"], ["calsync", "featCalSync"], ["planehome", "featPlaneHome"]]) out.push([id, at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)]);
       out.push(["zettelkasten", at({}, "zettelkasten"), at({ zk: { on: true } }, "zettelkasten"), at({ zk: { on: true }, featZettelkasten: false }, "zettelkasten"), at({ zk: { on: false }, featZettelkasten: true }, "zettelkasten")]);
       return out;
     });
     ok(JSON.stringify(cases[0]) === '["office",true,false,true]', "office: on unless featOffice is false");
     ok(JSON.stringify(cases[1]) === '["taskwarrior",true,false,true]', "taskwarrior: on unless featTaskwarrior is false");
     ok(JSON.stringify(cases[9]) === '["calsync",true,false,true]', "calsync: on unless featCalSync is false");
-    ok(JSON.stringify(cases[10]) === '["zettelkasten",false,true,false,true]', "zettelkasten: unset follows zk.on; the feature key wins once set");
+    ok(JSON.stringify(cases[10]) === '["planehome",true,false,true]', "planehome: on unless featPlaneHome is false");
+    ok(JSON.stringify(cases[11]) === '["zettelkasten",false,true,false,true]', "zettelkasten: unset follows zk.on; the feature key wins once set");
     ok(JSON.stringify(cases[8]) === '["importers",true,false,true]', "importers: on unless featImporters is false");
     ok(JSON.stringify(cases[7]) === '["obsidian",true,false,true]', "obsidian: on unless featObsidian is false");
     ok(JSON.stringify(cases[6]) === '["connectors",true,false,true]', "connectors: on unless featConnectors is false");
@@ -132,7 +134,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(JSON.stringify(cases[4]) === '["reports",true,false,true]', "reports: on unless featReports is false");
     ok(JSON.stringify(cases[3]) === '["gallery",true,false,true]', "gallery: on unless featGallery is false");
     ok(JSON.stringify(cases[2]) === '["activity",true,false,true]', "activity: on unless featActivity is false");
-    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten", "activity", "gallery", "reports", "whiteboard", "connectors", "obsidian", "importers", "calsync"].includes(g.id))), "every group's when is covered above");
+    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten", "activity", "gallery", "reports", "whiteboard", "connectors", "obsidian", "importers", "calsync", "planehome"].includes(g.id))), "every group's when is covered above");
   });
 
   await T("FT-05", async ({ ok, ev, wait, idle }) => {
@@ -181,6 +183,24 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     await wait(500); await ev(() => go("settings/calendar")); await wait(500);
     ok(!(await ev(() => Lazy.loaded("calsync"))) && requested(p, GROUPS.calsync.files).length === 0 && !(await ev(() => /Two-way calendar sync/.test(document.querySelector("#viewBody").textContent))), "set up but switched off: it does not load and its section hides");
   }, { settings: { gxCal: { on: true, provider: "google" }, featCalSync: false } });
+
+  await T("FT-16", async ({ p, ok, ev, wait, idle }) => {
+    await idle(); await wait(300);
+    ok(!(await ev(() => Lazy.loaded("planehome"))) && requested(p, GROUPS.planehome.files).length === 0, "Plane Home, widgets and analytics load only on first use");
+    ok(await ev(() => ["home", "your-work", "dashboards"].every(r => !!document.querySelector(`#side [data-route="${r}"]`))), "the Home, Your work and Dashboards sidebar entries show by default");
+    ok(await ev(() => typeof PLH.kinds.push === "function" && typeof PLH.layout === "function" && typeof Plane.featureOn === "function"), "widget kinds, the layout and per-project features stay at start-up");
+    const t = await ev(() => createTask({ title: "Made here", status: "next" }).createdBy);
+    ok(!!t, "new items still record who created them: " + t);
+    await ev(() => go("home")); await p.waitForSelector("#viewBody .plh-grid", { timeout: 10000 });
+    ok(await ev(() => Lazy.loaded("planehome") && !!document.querySelector("#viewBody .plr-addw")), "opening Home loads the group and shows the widgets and the Add a widget bar");
+  });
+
+  await T("FT-17", async ({ p, ok, ev, wait }) => {
+    await wait(500);
+    ok(!(await ev(() => ["home", "your-work", "dashboards"].some(r => !!document.querySelector(`#side [data-route="${r}"]`)))), "switched off: the Home, Your work and Dashboards entries are hidden");
+    ok(await ev(() => !!createTask({ title: "Made here", status: "next" }).createdBy), "and new items still record who created them");
+    ok(requested(p, GROUPS.planehome.files).length === 0, "nothing of the group is requested");
+  }, { settings: { featPlaneHome: false } });
 
   await T("FT-09", async ({ p, ok, ev, wait, idle }) => {
     await idle(); await wait(600);

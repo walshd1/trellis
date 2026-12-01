@@ -8430,5 +8430,7 @@
   "lzf.imp": "Importers and export formats",
   "lzf.impH": "Import from other apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper and more) and export TaskPaper, HTML or Todoist files. Backups keep working while this is off.",
   "lzf.cals": "Two-way calendar sync",
-  "lzf.calsH": "Keep tasks with dates in step with a Google or Outlook calendar. Tasks already linked keep their events while this is off."
+  "lzf.calsH": "Keep tasks with dates in step with a Google or Outlook calendar. Tasks already linked keep their events while this is off.",
+  "lzf.plh": "Home, analytics and dashboards",
+  "lzf.plhH": "Plane-style Home with widgets, Your work, dashboards and custom analytics charts. Who created each item is still recorded while this is off."
 }

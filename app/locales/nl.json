@@ -8430,5 +8430,7 @@
   "lzf.imp": "Importeren en exportformaten",
   "lzf.impH": "Importeer uit andere apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper en meer) en exporteer TaskPaper-, HTML- of Todoist-bestanden. Back-ups blijven werken als dit uit staat.",
   "lzf.cals": "Tweerichtingsagendasynchronisatie",
-  "lzf.calsH": "Houd taken met een datum gelijk met een Google- of Outlook-agenda. Al gekoppelde taken houden hun afspraken als dit uit staat."
+  "lzf.calsH": "Houd taken met een datum gelijk met een Google- of Outlook-agenda. Al gekoppelde taken houden hun afspraken als dit uit staat.",
+  "lzf.plh": "Start, analyses en dashboards",
+  "lzf.plhH": "Start in Plane-stijl met widgets, Jouw werk, dashboards en eigen analysegrafieken. Wie een item maakte wordt nog vastgelegd als dit uit staat."
 }

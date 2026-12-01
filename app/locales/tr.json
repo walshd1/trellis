@@ -8430,5 +8430,7 @@
   "lzf.imp": "İçe aktarma ve dışa aktarma biçimleri",
   "lzf.impH": "Diğer uygulamalardan içe aktarın (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper ve daha fazlası) ve TaskPaper, HTML veya Todoist dosyaları dışa aktarın. Bu kapalıyken yedeklemeler çalışmaya devam eder.",
   "lzf.cals": "Çift yönlü takvim eşitleme",
-  "lzf.calsH": "Tarihli görevleri bir Google veya Outlook takvimiyle uyumlu tutun. Bu kapalıyken zaten bağlı görevler etkinliklerini korur."
+  "lzf.calsH": "Tarihli görevleri bir Google veya Outlook takvimiyle uyumlu tutun. Bu kapalıyken zaten bağlı görevler etkinliklerini korur.",
+  "lzf.plh": "Ana sayfa, analizler ve panolar",
+  "lzf.plhH": "Pencere öğeleri, İşleriniz, panolar ve özel analiz grafikleriyle Plane tarzı ana sayfa. Bu kapalıyken de her öğeyi kimin oluşturduğu kaydedilir."
 }
