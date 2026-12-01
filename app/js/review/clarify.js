@@ -234,6 +234,8 @@
   DO["cl-close"] = () => { const cb = CL && CL.onDone; CL = null; closeModal(); if (cb) cb(); scheduleRender(); };
   DO["cl-skip"] = () => { harvest(); nextItem(); };
   DO["cl-back"] = () => { harvest(); if (CL.hist.length) { CL.step = CL.hist.pop(); renderCl(); } };
+  /** Answer a Clarify question (data-v: yes, single, project, later, incubate or a step id): go to the step it leads to, given
+   * the steps switched on, with a start date tomorrow or a review date in a week filled in. */
   DO["cl-go"] = (el) => {
     harvest(); const v = el.dataset.v; const st = steps();
     if (v === "yes") goStep(st.projectEarly ? "multi" : st.twoMin ? "twomin" : "who");
@@ -243,8 +245,11 @@
     else if (v === "incubate") { if (!CL.draft.reviewAt) CL.draft.reviewAt = addDays(today(), 7); goStep("incubate"); }
     else goStep(v);
   };
+  /** Redraw Clarify after the project changed, clearing a section that isn't in the new project. */
   DO["cl-refresh"] = () => { harvest(); if (CL.draft.projectId && S.projects[CL.draft.projectId] && !(S.projects[CL.draft.projectId].sections || []).some(s => s.id === CL.draft.sectionId)) CL.draft.sectionId = ""; renderCl(); };
+  /** Toggle a context (data-v) on the draft and redraw. */
   DO["cl-ctx"] = (el) => { harvest(); const v = el.dataset.v; const c = CL.draft.contexts; CL.draft.contexts = c.includes(v) ? c.filter(x => x !== v) : [...c, v]; renderCl(); };
+  /** Toggle a tag (data-v) on the draft and redraw. */
   DO["cl-tag"] = (el) => { harvest(); const v = el.dataset.v; const c = CL.draft.tags; CL.draft.tags = c.includes(v) ? c.filter(x => x !== v) : [...c, v]; renderCl(); };
   DO["cl-energy"] = (el) => { harvest(); CL.draft.energy = CL.draft.energy === el.dataset.v ? null : el.dataset.v; renderCl(); };
   DO["cl-person"] = (el) => { harvest(); CL.draft.assignee = el.dataset.v; renderCl(); };
@@ -252,29 +257,37 @@
   DO["cl-addline"] = () => { harvest(); CL.extra.push(""); renderCl(); const l = $$("#modalWrap [data-fl-line]").pop(); if (l) l.focus(); };
   DO["cl-incq"] = (el) => { harvest(); CL.draft.reviewAt = addDays(today(), +el.dataset.v); renderCl(); };
   DO["cl-laterq"] = (el) => { harvest(); CL.draft.start = addDays(today(), +el.dataset.v); renderCl(); };
+  /** Trash the item (keeping an edited title first), count it done and go to the next one. */
   DO["cl-trash"] = () => { harvest(); const t = curTask(); if (!t) return; if (CL.title.trim() && CL.title.trim() !== t.title) updateTask(t.id, { title: titlePatch(t).title }); trashTask(t.id); CL.done++; nextItem(); };
+  /** Move the item to Someday / Maybe with no review date, then the next item. */
   DO["cl-someday"] = () => { harvest(); const p = titlePatch(curTask()); applyAndNext(Object.assign(p, { status: "someday", reviewAt: null, incubated: false })); };
+  /** Incubate the item: Someday with the chosen review date (toasts without one), then the next item. */
   DO["cl-incubate"] = () => {
     harvest(); const d = CL.draft.reviewAt;
     if (!d) { toast("Pick the date it should come back."); return; }
     applyAndNext(Object.assign(titlePatch(curTask()), { status: "someday", reviewAt: d, incubated: true }));
   };
+  /** File the item as reference under the chosen project or area (out of Focus), then the next item. */
   DO["cl-reference"] = () => {
     harvest(); const d = CL.draft; const p = titlePatch(curTask());
     p.status = "reference"; p.projectId = d.projectId || p.projectId || null; p.areaId = p.projectId ? null : (d.areaId || p.areaId || null);
     p.sectionId = null; p.focused = false; applyAndNext(p);
   };
+  /** Defer the item: a next action from the chosen start date and time (toasts without one), then the next item. */
   DO["cl-later"] = () => {
     harvest(); const d = CL.draft;
     if (!d.start) { toast("Pick a start date."); return; }
     applyAndNext(Object.assign(titlePatch(curTask()), { status: "next", start: withTime(d.start, d.startTime) }));
   };
+  /** Two-minute rule, done now: save the title, complete the task (counted in this session) and go to the next item. */
   DO["cl-donow"] = () => {
     harvest(); const t = curTask();
     updateTask(t.id, Object.assign(titlePatch(t), { status: "next" }));
     completeTask(t.id); S.sessionDone = (S.sessionDone || []).concat(t.id);
     CL.done++; nextItem();
   };
+  /** Make the item my next action with the draft's project, section, energy, estimate and due date, then the next item (a
+   * section move after a project change is applied once saved). */
   DO["cl-me"] = () => {
     harvest(); const d = CL.draft; const t = curTask(); const p = titlePatch(t);
     p.status = "next";
@@ -286,6 +299,8 @@
     const sec = p.sectionId; const pid = p.projectId;
     applyAndNext(p, tt => { if (pid && sec && tt.projectId === pid && tt.sectionId !== sec) updateTask(tt.id, { sectionId: sec }); });
   };
+  /** Delegate the item: Waiting For on the named person (added to People), with a follow-up date and a note in the task's
+   * notes; toasts without a name. */
   DO["cl-delegate"] = () => {
     harvest(); const d = CL.draft; const t = curTask();
     const who = (d.assignee || "").trim();
@@ -296,6 +311,8 @@
     if (d.note.trim()) p.notes = ((p.notes != null ? p.notes : t.notes) ? (p.notes != null ? p.notes : t.notes) + "\n\n" : "") + "Waiting for: " + d.note.trim();
     applyAndNext(p);
   };
+  /** Turn the item into a project: create it (in the chosen area), make the typed next action (QuickAdd syntax) its first task
+   * or keep the item as one, then the next item; toasts without a name. */
   DO["cl-project"] = () => {
     harvest(); const t = curTask(); const d = CL.draft;
     const name = ((CL.proj && CL.proj.name) || "").trim();
@@ -323,6 +340,8 @@
       toast(`Created project “${pr.name}”${extras.length ? ` and sent ${plural(extras.length, "action")} to the Inbox` : ""}`);
     });
   };
+  /** Quick mode's Save: apply the chosen status (done, next, waiting, someday, reference) with the fields that status uses,
+   * then the next item. */
   DO["cl-quick"] = () => {
     harvest(); const d = CL.draft; const t = curTask(); const p = titlePatch(t); const s = d.qstatus;
     if (d.projectId) { p.projectId = d.projectId; p.sectionId = d.sectionId || null; }
@@ -335,6 +354,8 @@
     if (s === "reference") p.focused = false;
     applyAndNext(p);
   };
+  /** Ask the AI (CAP.sample) for one concrete next action and up to 3 contexts and tags for the item; shows them as a
+   * suggestion, or toasts why it failed. */
   DO["cl-ai"] = async (el) => {
     harvest(); const t = curTask(); if (!CAP.sample || !t) return;
     el.disabled = true; el.innerHTML = `${ic("spark")}Thinking…`;
@@ -347,6 +368,7 @@
       renderCl();
     } catch (e) { aiErr(e); if (el.isConnected) { el.disabled = false; el.innerHTML = `${ic("spark")}Clarify with AI`; } }
   };
+  /** Use the AI suggestion: its next action as the title, its contexts and tags added to the draft. */
   DO["cl-ai-apply"] = () => { harvest(); const a = CL.ai; if (!a) return; CL.title = a.nextAction; CL.draft.contexts = uniq([...CL.draft.contexts, ...a.contexts]); CL.draft.tags = uniq([...CL.draft.tags, ...a.tags]); CL.ai = null; renderCl(true); };
   DO["cl-ai-dismiss"] = () => { harvest(); CL.ai = null; renderCl(); };
   F.clarifyStart = startClarify; // the core's startClarify (Weekly Review, Mind Sweep) runs this one

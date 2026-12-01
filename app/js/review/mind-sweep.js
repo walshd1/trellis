@@ -46,6 +46,8 @@
     const f = $("#modalWrap [data-sw]"); if (f) f.focus();
   }
   DO["sweep-nav"] = (el) => { sweepHarvest(); SW.i = Math.max(0, Math.min(SWEEP.length - 1, SW.i + +el.dataset.v)); renderSweep(); };
+  /** Finish the Mind Sweep: every line typed under a prompt becomes an inbox task (QuickAdd syntax), counted by area for the
+   * summary screen. */
   DO["sweep-finish"] = () => {
     sweepHarvest(); const by = {};
     SWEEP.forEach((a, i) => a.prompts.forEach((p, j) => sweepLines(SW.vals[`${i}-${j}`]).forEach(line => {
@@ -92,6 +94,7 @@
     if (made.length) toast(`Added ${plural(made.length, "task")}`, () => made.forEach(t => purgeTask(t.id)));
     return made;
   }
+  /** Paste list's Add: split the text into tasks by the paste rule and add them to the inbox; toasts when it is empty. */
   DO["bd-lines"] = () => {
     const r = pasteSplit(($("#flBdText") || {}).value);
     if (!r.items.length) { toast("Type or paste something first."); return; }
@@ -103,11 +106,13 @@
     $("#flBdOut").innerHTML = `<div class="fl-box"><h4>${esc(label)}</h4><div class="fl-pv">${lines.map((l, i) => { const p = parseQuick(l); return `<label><input type="checkbox" checked data-bd="${i}"><span><span>${esc(p.title || l)}</span><span class="qa-preview">${previewChips(p)}</span></span></label>`; }).join("")}</div></div>`;
     $("#flBdBtns").innerHTML = `<button type="button" class="btn" data-act="close-modal">Cancel</button>${b("bd-add", `Add selected`, { cls: "primary", icon: "plus" })}`;
   }
+  /** Add the ticked lines of the preview as inbox tasks; toasts when none is ticked. */
   DO["bd-add"] = () => {
     const pick = $$("#modalWrap [data-bd]").filter(x => x.checked).map(x => BD.preview[+x.dataset.bd]);
     if (!pick.length) { toast("Select at least one task."); return; }
     closeModal(); addLines(pick);
   };
+  /** Load a text file (one task per line, at most 500) into the preview to pick from. */
   DO["bd-file"] = async (el) => {
     const f = el.files && el.files[0]; if (!f) return;
     const text = await f.text(); el.value = "";
@@ -115,6 +120,8 @@
     if (!lines.length) { toast("That file has no lines to add."); return; }
     bdPreview(lines, `${plural(lines.length, "task")} from ${f.name}`);
   };
+  /** Ask the AI (CAP.sample) to split free text into tasks in the user's QuickAdd syntax (knowing their projects, contexts and
+   * people); shows them in the preview, or toasts why it failed. */
   DO["bd-ai"] = async (el) => {
     const text = (($("#flBdText") || {}).value || "").trim(); if (!text) { toast("Type or paste something first."); return; }
     el.disabled = true; el.innerHTML = `${ic("spark")}Thinking…`;

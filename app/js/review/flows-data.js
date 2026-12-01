@@ -17,6 +17,8 @@
 
   /* ---------- data: export / restore ---------- */
   const spx = d => (typeof TrellisSpaces === "object" ? TrellisSpaces.forExport(d) : d); // shared spaces only when chosen (js/spaces/spaces.js)
+  /** The JSON backup of every workspace (shared spaces only when chosen): version, export time, tasks, projects, areas and
+   * settings. */
   const exportObj = () => { const d = spx(allWorkspacesData()); return { version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }; }; // every workspace (js/projects/workspaces.js)
   /** Save an export: claude.ai's downloads capability, else (outside claude.ai: browser, PWA, apps, file://) a download link
    *  (saveDownload), else a box to copy the text from. A failed claude.ai save toasts; a failed link opens the copy box. */
@@ -31,12 +33,14 @@
       <textarea class="ctl mono" id="flExportText" readonly style="min-height:220px;font-size:12px">${esc(data)}</textarea>
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">Close</button>${b("copy-export", "Copy text", { cls: "primary", icon: "copy" })}</div>`);
   }
+  /** Copy the copy box's text to the clipboard, else select it and say how to copy. */
   DO["copy-export"] = () => {
     const ta = $("#flExportText"); if (!ta) return;
     const fallback = () => { ta.focus(); ta.select(); toast("Text selected. Press Ctrl+C (or Cmd+C) to copy."); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(() => toast("Copied"), fallback); else fallback();
   };
   DO["export-json"] = () => deliver(`trellis-backup-${T0()}.json`, JSON.stringify(exportObj(), null, 2), "application/json");
+  /** Export every workspace's live tasks and projects as Mindwtr CSV (loads the importers group first). */
   DO["export-mwcsv"] = async () => {
     await Lazy.use("importers"); // Importers (js/io/importers.js)
     const d = spx(allWorkspacesData()); // every workspace
@@ -66,6 +70,8 @@
     const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null; const tb = TS && TS.meta.get("tombstones", null);
     if (tb && ids.some(id => id in tb)) { const o = Object.assign({}, tb); ids.forEach(id => { delete o[id]; }); TS.meta.set("tombstones", o); }
   }
+  /** Read a chosen backup file and show what restoring it would do (Replace or Merge, with its counts), or why it can't be
+   * restored. */
   DO["restore-file"] = async (el) => {
     const f = el.files && el.files[0]; if (!f) return;
     const text = await f.text(); el.value = "";
@@ -85,6 +91,8 @@
     toast(msg, () => DO["restore-undo"]());
     mShow("restore", `<h2>${esc(msg)}</h2><p class="sub">${esc(I7s("Not what you expected? Undo puts your previous data back."))}</p><div class="row-btns">${b("restore-undo", "Undo restore", { icon: "history" })}<button type="button" class="btn primary" data-act="close-modal">Done</button></div>`);
   }
+  /** Restore by replacing: a recovery snapshot first, then the backup's tasks, projects, settings and pages exactly, restored
+   * records freshened so purges made elsewhere don't delete them again; undo from the toast. */
   DO["restore-replace"] = () => {
     const d = FL.restore; if (!d) return;
     if (typeof recoverySnapshot === "function") recoverySnapshot(I7s("Before restore (replace)"));
@@ -101,6 +109,8 @@
     if (bPages) W9P.replacePages(bPages);
     afterRestore(`Restored ${plural(d.tasks.filter(t => !t.deletedAt).length, "task")} from the backup`);
   };
+  /** Restore by merging: a recovery snapshot first, then the backup merged into today's data record by record (newer wins),
+   * pages included; undo from the toast. */
   DO["restore-merge"] = () => {
     const d = FL.restore; if (!d) return;
     if (typeof recoverySnapshot === "function") recoverySnapshot(I7s("Before restore (merge)"));
@@ -113,6 +123,8 @@
     const ps = bp && window.W9P && W9P.mergePages ? W9P.mergePages(clone(bp)) : { added: 0, updated: 0 };
     afterRestore(`Merged: ${r.stats.added + ps.added} added, ${r.stats.updated + ps.updated} updated`);
   };
+  /** Undo the last restore: put the snapshot taken before it back (pages too), freshened so it wins over the restore's
+   * tombstones at the next sync. */
   DO["restore-undo"] = () => {
     const s = FL.snapshot; if (!s) return;
     FL.snapshot = null;
@@ -124,6 +136,8 @@
 
   /* ---------- imports ---------- */
   // ZIP backups (Todoist, TickTick, DGT GTD) are unpacked in the browser (js/io/zip.js); each CSV/JSON entry becomes a file.
+  /** Read the chosen import files as text (a ZIP's text files unpacked, with an error entry when it can't be read) after a
+   * recovery snapshot. → [{name, text, zipError?}] */
   const readFiles = async el => {
     const fs = [...(el.files || [])]; const out = []; el.value = "";
     for (const f of fs) {
@@ -135,6 +149,7 @@
   };
   const zipErr = files => (files.find(f => f.zipError) || {}).zipError;
   const pickFile = (files, re) => files.find(f => re.test(f.name) && !f.zipError) || files[0];
+  /** Import Todoist CSV files (or a ZIP of them): build the plan and show it to review. */
   DO["imp-todoist"] = async (el) => {
     const files = await readFiles(el); if (!files.length) return;
     const zerr = zipErr(files); const ok = files.filter(f => !f.zipError);
@@ -144,6 +159,7 @@
     if (zerr) plan.warnings.unshift(zerr);
     showPlan(plan, "Todoist");
   };
+  /** Import a TickTick CSV backup: build the plan and show it to review. */
   DO["imp-ticktick"] = async (el) => {
     const f = pickFile(await readFiles(el), /\.csv$/i); if (!f) return;
     if (f.zipError) return planError("TickTick", f.zipError);
@@ -152,6 +168,8 @@
     if (plan.error) return planError("TickTick", plan.error);
     showPlan(plan, "TickTick");
   };
+  /** Import a Mindwtr CSV, skipping tasks already imported in any workspace (by id or fingerprint): build the plan and show it
+   * to review. */
   DO["imp-mindwtr"] = async (el) => {
     const [f] = await readFiles(el); if (!f) return;
     const existingIds = new Set(), existingFingerprints = new Set();
@@ -161,6 +179,7 @@
     if (plan.error) return planError("Mindwtr CSV", plan.error);
     showPlan(plan, "Mindwtr CSV");
   };
+  /** Import a DGT GTD JSON export, skipping tasks already imported: build the plan and show it to review. */
   DO["imp-dgt"] = async (el) => {
     const f = pickFile(await readFiles(el), /\.json$/i); if (!f) return;
     if (f.zipError) return planError("DGT GTD", f.zipError);
@@ -233,6 +252,7 @@
     if (made.areas.length) { S.settings.areas = (S.settings.areas || []).filter(a => !made.areas.includes(a.id) || Object.values(S.projects).some(p => p.areaId === a.id)); saveSettings(); }
     scheduleRender();
   }
+  /** Apply the reviewed import plan, then show what was made with Undo import (also in the toast). */
   DO["imp-apply"] = () => {
     if (!FL.plan) return;
     const { plan, src } = FL.plan; FL.plan = null;
@@ -246,6 +266,7 @@
 
   /* --- generic CSV wizard --- */
   const CSV_FIELDS = [["ignore", I7s("Ignore")], ["title", "Title"], ["description", "Description"], ["due", "Due date"], ["start", "Start date"], ["end", I7s("End date")], ["priority", "Priority"], ["labels", I7s("Labels / tags")], ["project", "Project"], ["reminder", "Reminder"], ["assignee", LX("plx.assignee", "Assignee")], ["done", LX("plx.doneOrCompleted", "Done / completed date")]];
+  /** Import any CSV: detect its columns and date format, then show the column mapping to adjust. */
   DO["imp-generic"] = async (el) => {
     const [f] = await readFiles(el); if (!f) return;
     await Lazy.use("importers");

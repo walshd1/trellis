@@ -241,6 +241,8 @@ const Flows = (() => {
   const catOf = id => SETTINGS_CATS.some(c => c[0] === SEC_CAT[id]) ? SEC_CAT[id] : "general";
   const isSettingsRoute = () => /^settings(\/|$)/.test(S.route || "") && !S.search;
   const CAT_ALIAS = { import: "data", export: "data", backup: "data" }; // #settings/import etc. (js/io/import-ui.js) open Data
+  /** The Settings category the route names (#settings/<cat>, with the import / export / backup aliases), or null for the
+   * category list. */
   const routeCat = () => { const c0 = String(S.route || "").split("/")[1]; const c = CAT_ALIAS[c0] || c0; return SETTINGS_CATS.some(x => x[0] === c) ? c : null; };
   ROUTES.push(route => /^settings(\/|$)/.test(route) ? { kind: "settings", title: L("settings.title"), sub: L("settings.sub"), noQuickAdd: true, headKey: route } : null);
   const QA_EX = {
@@ -327,6 +329,7 @@ const Flows = (() => {
     return slotHTML + `<p class="muted" style="margin:0;font-size:12px">${esc(L("settings.sidebarSub"))}</p><div class="st-check">${keys.map(k => `<label class="switch"><input type="checkbox" data-act-change="nav-hide" data-v="${esc(k)}" ${hid.includes(k) ? "" : "checked"}><span>${esc(cat.items[k].label)}</span></label>`).join("")}</div>${typeof smartNavSettingsHTML === "function" ? smartNavSettingsHTML(cat) : ""}`;
   }
   ACT["tab-slot"] = el => { lpSet("tabSlot", el.value === "review" ? null : el.value); if (typeof renderTabbar === "function") renderTabbar(); };
+  /** Settings → Sidebar: show or hide one sidebar entry (layout pref navHidden) and redraw the sidebar. */
   ACT["nav-hide"] = el => { const k = el.dataset.v; const hid = navHidden().filter(x => x !== k); if (!el.checked) hid.push(k); lpSet("navHidden", hid.length ? hid : null); renderSide(); };
   /** Settings → About: the version (and a check for a newer release), where the data is kept, the task count, keyboard shortcuts, diagnostics to copy, backup and report links. */
   function aboutHTML() {
@@ -343,6 +346,7 @@ const Flows = (() => {
       <div class="fl-inline"><a class="btn about-issue" href="${ISSUES_URL}" target="_blank" rel="noopener">${ic("note")}${esc(LX("settings.aboutReport", "Report a problem"))}</a>${upd}</div>${upMsg}`;
   }
   const ISSUES_URL = "https://github.com/walshd1/trellis/issues", RELEASES_URL = "https://github.com/walshd1/trellis/releases";
+  /** Settings → About's Check for updates (desktop and mobile apps): shows busy, then the result or the error. */
   ACT["about-update"] = async () => {
     const P = typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null; if (!P || !P.checkForUpdates) return;
     U().update = "busy"; refreshPage();
@@ -374,15 +378,20 @@ const Flows = (() => {
   onCap("cancel", e => { if (e.target === picking) picking = null; });
   /** Whether the user is still typing into a Settings field (input since its last change, focus in it or its form): refreshSettings waits then. */
   const midEdit = () => { const ae = document.activeElement; return !!(typedIn && ae && typedIn.isConnected && (ae === typedIn || (ae.form && ae.form === typedIn.form)) && typingIn($("#viewBody"))); };
+  /** Whether the event being handled now is the user's own (a click, key, input …), not a script's load. */
   const byUser = () => { const e = window.event; return !!(e && /^(click|dbl|submit|reset|input|change|key|pointer|mouse|touch|drop|paste|cut|hash|pop)/.test(e.type)); }; // not a script's load
   const held = () => !byUser() && isSettingsRoute() && S.route === heldOn && ((picked && picked.isConnected) || (picking && picking.isConnected));
   Hooks.on("body:guard", () => { if (!held()) return; bodyDeferred = true; return false; });
+  /** Redraw Settings in place after async work (CONTRACT.md section 5); waits while a field is being typed into. */
   window.refreshSettings = () => {
     if (renderOff) return;
     if (window.event == null && isSettingsRoute() && midEdit()) { bodyDeferred = true; return; }
     refreshPage();
   };
+  /** Open Settings at a section: its category's page, scrolled to the section. */
   window.openSettingsAt = id => { U().confirm = null; go("settings/" + catOf(id)); setTimeout(() => { const el = $(`#viewBody [data-sec="${id}"]`); if (el) el.scrollIntoView({ block: "start" }); }, 30); };
+  /** Save one Settings field (data-k, typed by data-type bool / num / numnull / strnull / str), asking first where a change
+   * would delete archived items, then redraw. */
   DO["set"] = (el) => {
     const k = el.dataset.k, ty = el.dataset.type; let v;
     if (ty === "bool") v = el.checked;
@@ -402,6 +411,7 @@ const Flows = (() => {
     refreshPage();
   };
   DO["set-btn"] = (el) => { setK(el.dataset.k, el.dataset.v); saveSettings(); refreshPage(); };
+  /** Pick a focus-timer preset (25/5, 50/10 … or custom): work and break minutes; saves and redraws. */
   DO["pomo"] = (el) => {
     const v = el.dataset.v; const p = Object.assign({ enabled: true, work: 25, brk: 5, custom: { work: 45, brk: 10 } }, S.settings.pomo || {});
     p.preset = v;
@@ -418,6 +428,7 @@ const Flows = (() => {
   ROUTES.push(route => route === "people" ? { kind: "people", title: "People", sub: "Reusable names for delegated and person-centred work.", noQuickAdd: true }
     : route === "contexts" ? { kind: "contexts", title: "Contexts & Tags", sub: "Rename, merge, colour or remove them everywhere at once.", noQuickAdd: true } : null);
   const sameName = (a, c) => String(a || "").toLowerCase() === String(c || "").toLowerCase();
+  /** The People page: add a person, and each person with their open and waiting tasks, note and link, edit and remove. */
   BODY.people = () => {
     const u = U(); const people = (S.settings.people || []).slice().sort((a, c) => a.name.localeCompare(c.name));
     let h = `<form class="fl-inline" data-form="fl" data-do="person-add" autocomplete="off" style="margin-bottom:14px"><input class="ctl" name="name" placeholder="${esc(I7s("Add a person"))}" aria-label="${esc(I7s("New person name"))}"><button type="submit" class="btn">${ic("plus")}Add</button></form>`;
@@ -437,10 +448,13 @@ const Flows = (() => {
   // Tag links search with the explicit tag: operator, which means the same in every quick-add mode ("#x" is a project
   // in the Trellis/Todoist dialects); contexts use context: for the same reason.
   const opQ = (op, v) => op + (/[\s"]/.test(v) ? `"${v.replace(/"/g, "")}"` : v);
+  /** Search for a person, #tag or @context (as a tag: / context: filter). */
   DO["search"] = (el) => { const v = el.dataset.v || ""; openSearch(v[0] === "#" && v.length > 1 ? opQ("tag:", v.slice(1)) : v[0] === "@" && v.length > 1 ? opQ("context:", v.slice(1)) : v); };
+  /** Add a person by name (refused when one of that name exists). */
   DO["person-add"] = (form) => { const n = fv(form, "name").value.trim(); if (!n) return; if ((S.settings.people || []).some(p => sameName(p.name, n))) { toast(I7("t.isalreadyinyourlist", "{name} is already in your list.", { name: n })); return; } ensurePerson(n); fv(form, "name").value = ""; fv(form, "name").blur(); renderBody(); };
   DO["person-edit"] = (el) => { U().peopleEdit = el.dataset.id; renderBody(); };
   DO["person-cancel"] = () => { U().peopleEdit = null; renderBody(); };
+  /** Save an edited person: a new name is carried to their tasks; note and link kept. */
   DO["person-save"] = (form) => {
     const p = (S.settings.people || []).find(x => x.id === form.dataset.id); if (!p) return;
     const name = fv(form, "name").value.trim(); if (!name) { toast("A person needs a name."); return; }
@@ -451,6 +465,7 @@ const Flows = (() => {
     U().peopleEdit = null; saveSettings();
     const ae = document.activeElement; if (ae && ae.blur) ae.blur(); renderBody();
   };
+  /** Remove a person after a confirming second press; their tasks keep going without an assignee. */
   DO["person-del"] = (el) => {
     const u = U(); const id = el.dataset.id;
     if (u.confirm !== "person-" + id) { u.confirm = "person-" + id; renderBody(); return; }
@@ -464,6 +479,8 @@ const Flows = (() => {
   /* ---------- 9. CONTEXTS & TAGS ---------- */
   const under = (c, root) => c === root || c.startsWith(root + "/");
   const remap = (c, from, to) => c === from ? to : c.startsWith(from + "/") ? to + c.slice(from.length) : c;
+  /** The Contexts & Tags page: the context tree with counts (add, rename, remove) and the tags with colours (add, rename,
+   * remove); js/views/view-options.js layers it (body:contexts). */
   BODY.contexts = () => {
     const u = U(); const ts = liveTasks().filter(isOpen);
     const ctxs = allContexts();
@@ -490,6 +507,7 @@ const Flows = (() => {
   DO["ctx-add"] = (form) => { const n = cleanName(fv(form, "name").value, /^@/); if (!n) return; ensureContext(n); fv(form, "name").value = ""; blurRender(); };
   DO["ctx-edit"] = (el) => { U().ctxEdit = el.dataset.v; renderBody(); const i = $("form[data-do='ctx-rename'] input"); if (i) i.focus(); };
   DO["ctx-cancel"] = () => { U().ctxEdit = null; blurRender(); };
+  /** Rename a context and every context under it, on tasks and in the list. */
   DO["ctx-rename"] = (form) => {
     const from = form.dataset.v, to = cleanName(fv(form, "name").value, /^@/);
     U().ctxEdit = null;
@@ -499,6 +517,7 @@ const Flows = (() => {
     S.settings.contexts = uniq((S.settings.contexts || []).map(c => remap(c, from, to)));
     saveSettings(); toast(`Renamed @${from} to @${to}${n ? ` on ${plural(n, "task")}` : ""}`); blurRender();
   };
+  /** Remove a context and those under it from tasks and the list, after a confirming second press. */
   DO["ctx-del"] = (el) => {
     const c = el.dataset.v; const u = U();
     if (u.confirm !== "ctx-" + c) { u.confirm = "ctx-" + c; renderBody(); return; }
@@ -507,9 +526,11 @@ const Flows = (() => {
     S.settings.contexts = (S.settings.contexts || []).filter(x => !under(x, c)); saveSettings();
     toast(I7("t.RemovedCtx", "Removed @{c}", { c: c }));
   };
+  /** Add a tag (unless Taskwarrior's virtual tags refuse the name) and redraw. */
   DO["tag-add"] = (form) => { const n = cleanName(fv(form, "name").value, /^[#+*]/); if (!n || (globalThis.TW2 && TW2.refuseTag && TW2.refuseTag(n))) return; ensureTag(n); fv(form, "name").value = ""; blurRender(); };
   DO["tag-edit"] = (el) => { U().tagEdit = el.dataset.v; renderBody(); const i = $("form[data-do='tag-rename'] input"); if (i) i.focus(); };
   DO["tag-cancel"] = () => { U().tagEdit = null; blurRender(); };
+  /** Rename a tag on every task, keeping its colour. */
   DO["tag-rename"] = (form) => {
     const from = form.dataset.v, to = cleanName(fv(form, "name").value, /^[#+*]/);
     U().tagEdit = null;
@@ -518,6 +539,7 @@ const Flows = (() => {
     const tc = Object.assign({}, S.settings.tagColors || {}); if (tc[from] && !tc[to]) tc[to] = tc[from]; delete tc[from]; S.settings.tagColors = tc;
     saveSettings(); toast(I7("t.Renamedto", "Renamed #{from} to #{to}", { from: from, to: to })); blurRender();
   };
+  /** Remove a tag from every task and its colour, after a confirming second press. */
   DO["tag-del"] = (el) => {
     const tg = el.dataset.v; const u = U();
     if (u.confirm !== "tag-" + tg) { u.confirm = "tag-" + tg; renderBody(); return; }
@@ -578,6 +600,7 @@ const Flows = (() => {
   }
   ACT.examples = () => loadExamples();
   DO["load-examples"] = () => loadExamples();
+  /** Remove the example tasks and the example projects left empty, after a confirming second press. */
   DO["rm-examples"] = () => {
     const u = U();
     if (u.confirm !== "rm-examples") { u.confirm = "rm-examples"; refreshPage(); return; }

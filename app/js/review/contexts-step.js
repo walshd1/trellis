@@ -9,6 +9,7 @@ W13E = W13E || { ops: {} }; // js/sync/move-guard.js merges into it too
 const ContextsStep = (() => {
   const OK = { k: null, s: new Set() }; // contexts marked "Looks good" in the current weekly review
   function okSet() { const st = ((S.settings.reviewState || {}).weekly) || {}; if (OK.k !== st.started) { OK.k = st.started; OK.s = new Set(); } return OK.s; }
+  /** A small contexts-step button (data-act w13e, data-op op) for one task. */
   const btn = (op, label, id, cls = "") => `<button type="button" class="btn sm ${cls}" data-act="w13e" data-op="${op}" data-id="${esc(id)}">${esc(label)}</button>`;
   /** The "Move to" select of a task row in the contexts step: contexts it lacks, then other active projects (data-act-change="w13e", op noop moves it). */
   function moveSel(t) {

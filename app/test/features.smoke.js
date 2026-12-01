@@ -89,6 +89,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.loaded("timetracking") && typeof SP._h.settingsHTML === "function"), "Worklog and Finish day load when the browser is idle");
     ok(await ev(() => ["worklog", "finish-day"].every(r => document.querySelector(`#side [data-route="${r}"]`))), "the Worklog and Finish day sidebar entries show by default");
     ok(await ev(() => Lazy.loaded("filterbuilder") && typeof VX.fbParse === "function" && Lazy.on("filterbuilder")), "the filter builder (no switch) loads when the browser is idle");
+    ok(await ev(() => ["clarify", "review", "sweep", "flowsdata"].every(id => Lazy.on(id) && Lazy.loaded(id)) && typeof Flows.clarifyStart === "function"), "the review flows (no switch) load when the browser is idle");
     await ev(() => go("settings/integrations")); await wait(800);
     ok(await ev(() => Lazy.loaded("connectors") && typeof Integrations === "object" && /OpenProject/.test(document.querySelector("#viewBody").textContent)), "opening Settings loads them and shows their Integrations section");
     await ev(() => go("inbox"));

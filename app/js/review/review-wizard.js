@@ -130,6 +130,8 @@
     { id: "noNext", label: () => L("review.noNext"), projects: () => activeOnly().filter(p => !Engine.projectHasNextAction(p, liveTasks())), warn: true },
     { id: "stale", label: () => L("review.stale"), list: () => stale().tasks, projects: () => stale().projects, warn: true },
   ];
+  /** The review overview page: the Daily and Weekly cards (last run, due, continue), the Contexts-step switch, and filter pills
+   * (inbox, next, waiting, someday, projects without a next action, stale) with the list of the chosen one. */
   BODY["review-home"] = () => {
     const st = S.settings; const T = T0();
     const wDue = !st.lastReview || diffDays(st.lastReview, T) >= 7;
@@ -151,6 +153,8 @@
   DO["rh-pick"] = el => { U().rh = el.dataset.v; renderBody(); };
   DO["rv-nav"] = (el) => { rvNav(el.dataset.k, +el.dataset.v); };
   DO["rv-restart"] = (el) => { const k = el.dataset.k; U().finished[k] = false; delete S.settings.reviewState[k]; U().skipped[k] = []; saveSettings(); };
+  /** Finish a review (data-k weekly or daily): keep the weekly reflection note, stamp lastReview / lastDailyReview, clear its
+   * saved step and show the finished screen; saves settings. */
   DO["rv-finish"] = (el) => {
     const k = el.dataset.k;
     if (k === "weekly") {
@@ -188,6 +192,8 @@
   DO["rv-archive"] = (el) => { delete (U().ai || {})[el.dataset.id]; archiveTask(el.dataset.id); toast("Archived"); };
   DO["rv-break"] = (el) => { openDrawer(el.dataset.id); };
   DO["rv-pkeep"] = (el) => { const p = S.projects[el.dataset.id]; if (p) saveProject(p); };
+  /** Ask the AI (CAP.sample) for one action per stale task (someday, archive, break down, keep) with a reason; shows them
+   * beside the tasks, or toasts why it failed. */
   DO["rv-ai"] = async (el) => {
     const s = stale(); if (!CAP.sample || !s.tasks.length) return;
     el.disabled = true; el.innerHTML = `${ic("spark")}Thinking…`;
@@ -199,6 +205,8 @@
       U().ai = out; scheduleRender();
     } catch (e) { aiErr(e); if (el.isConnected) { el.disabled = false; el.innerHTML = `${ic("spark")}Suggest with AI`; } }
   };
+  /** Apply the AI suggestion for one task: Someday, archive, open it to break it down, or keep it (saved, so it is no longer
+   * stale). */
   DO["rv-ai-apply"] = (el) => {
     const id = el.dataset.id; const sg = (U().ai || {})[id]; if (!sg) return;
     delete U().ai[id];
@@ -254,6 +262,7 @@
   DO["rv-padd"] = (form) => rvAddTo(form.dataset.id, false);
   DO["rv-paddedit"] = (el) => rvAddTo(el.dataset.id, true);
   DO["rv-pcancel"] = () => { U().confirm = null; scheduleRender(); };
+  /** Complete a project from the projects step; with open tasks the first press asks to confirm. */
   DO["rv-pcomplete"] = (el) => {
     const pid = el.dataset.id; const u = U();
     const open = projectTasks(pid, false).filter(t => t.status !== "reference").length;
@@ -317,6 +326,7 @@
     h += f.cand.length ? `<div class="group"><div class="group-h">${esc(I7s("Candidates"))}<span class="n">${f.cand.length}</span></div>${listHTML(f.cand, t => ({ actions: star(t) }))}</div>` : `<p class="muted">${esc(I7s("No available next actions right now."))}</p>`;
     return h;
   }
+  /** Add a task to Today's Focus from the daily review, or remove it; toasts when Focus is full. */
   DO["dv-focus"] = (el) => {
     const t = S.tasks[el.dataset.id]; if (!t) return;
     const lim = Engine.focusLimit(S.settings);
