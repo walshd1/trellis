@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira și aplicațiile Omni",
   "lzf.connH": "Sincronizează cu Jira și importă sau exportă fișiere OpenProject, OmniFocus și OmniPlan.",
   "lzf.obs": "Seif Obsidian",
-  "lzf.obsH": "Urmărește un dosar seif Obsidian și scrie finalizările înapoi în notițele lui."
+  "lzf.obsH": "Urmărește un dosar seif Obsidian și scrie finalizările înapoi în notițele lui.",
+  "lzf.hist": "Istoricul paginii",
+  "lzf.histH": "Răsfoiește, compară și restaurează versiuni anterioare ale unei pagini. Versiunile se salvează în continuare cât timp aceasta este oprită."
 }

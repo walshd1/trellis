@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira 및 Omni 앱",
   "lzf.connH": "Jira와 동기화하고 OpenProject, OmniFocus, OmniPlan 파일을 가져오거나 내보냅니다.",
   "lzf.obs": "Obsidian 보관소",
-  "lzf.obsH": "Obsidian 보관소 폴더를 지켜보고 완료 상태를 노트에 다시 씁니다."
+  "lzf.obsH": "Obsidian 보관소 폴더를 지켜보고 완료 상태를 노트에 다시 씁니다.",
+  "lzf.hist": "페이지 기록",
+  "lzf.histH": "페이지의 이전 버전을 둘러보고 비교하고 복원합니다. 이 기능이 꺼져 있어도 버전은 계속 저장됩니다."
 }

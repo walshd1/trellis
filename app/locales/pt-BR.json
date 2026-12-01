@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira e apps Omni",
   "lzf.connH": "Sincronize com o Jira e importe ou exporte arquivos do OpenProject, OmniFocus e OmniPlan.",
   "lzf.obs": "Cofre do Obsidian",
-  "lzf.obsH": "Acompanhe uma pasta de cofre do Obsidian e grave as conclusões de volta nas notas."
+  "lzf.obsH": "Acompanhe uma pasta de cofre do Obsidian e grave as conclusões de volta nas notas.",
+  "lzf.hist": "Histórico da página",
+  "lzf.histH": "Navegue, compare e restaure versões anteriores de uma página. As versões continuam sendo salvas enquanto isto estiver desativado."
 }

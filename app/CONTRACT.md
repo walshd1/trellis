@@ -2551,7 +2551,8 @@ Long-form text: the block editor (`AFE`), document pages and the page tree (`AFP
 - `js/notes/office-export.js` (lazy, Lazy group "office": loaded when idle while Features → Office documents (`featOffice`) is on, and by its first `xo-*` action; `OfficeExport`): Trellis office exports, UI (CONTRACT.md "Office exports". ACT: `xo-export`, `xo-open-page`, `xo-open-task`, `xo-open-project`, `xo-open-view`, `xo-open-tasks`, `xo-cited-odt`. Stored: `layout ioExpDone`. Strings: `afd.*`, `xo.*`. Tests: globals.smoke.js, office-export.smoke.js.
 - `lib/doc-render.js` (start-up; `TrellisDocRender`): Trellis strict document renderer (docs and sharing wave. Tests: docs-publish.smoke.js.
 - `js/notes/docs-core.js` (start-up; `DocsCore`): Trellis docs and sharing wave. Stored: `meta deviceName`. Strings: `dx.*`.
-- `js/notes/docs-history.js` (start-up; `DocsHistory`): Version history for document pages. ACT: `dxh-open`, `dxh-pick`, `dxh-mode`, `dxh-restore`. Registers: `AFTER`, `AFP.moreItems`, `Store.on`. Stored: `IndexedDB trellis-dochist`. Tests: docs-history.smoke.js.
+- `js/notes/docs-history.js` (start-up; `DocsHistory`): Version history for document pages, start-up part. Registers: `AFTER`, `AFP.moreItems`, `Store.on`. Stored: `IndexedDB trellis-dochist`. Strings: `lzf.*`. Tests: docs-history.smoke.js.
+- `js/notes/docs-history-ui.js` (lazy, loaded by `js/notes/docs-history.js Lazy.group("history")`): Version history for document pages, the history browser. ACT: `dxh-open`, `dxh-pick`, `dxh-mode`, `dxh-restore`. Tests: features.smoke.js.
 - `js/notes/docs-publish.js` (start-up; `DocsPublish`): Publish to the web and standalone HTML. ACT: `dxp-open`, `dxp-mode`, `dxp-publish`, `dxp-update`, `dxp-rotate`, `dxp-unpublish`, `dxp-copy`, `dxp-html`, `dxp-html-page`, `dxp-share-view`, `dxp-load`, `dxp-un-id`, `dxp-pull`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `SWEEP_HOOKS`, `AFP.moreItems`, `Store.on`, `SETTINGS_CATEGORY_OF: dxp-pubs`. Strings: `afp.*`, `dx.*`, `i7.*`, `plx.*`. Tests: docs-publish.smoke.js, r10.smoke.js, r2-bugs.smoke.js*, spaces-r3.smoke.js.
 - `js/notes/docs-comments.js` (start-up; `DocsComments`): Comments on page text. ACT: `dxc-start`, `dxc-toggle`, `dxc-close`, `dxc-tab`, `dxc-go`, `dxc-resolve`, `dxc-edit`, `dxc-save`, `dxc-cancel`, `dxc-cancel-new`, `dxc-del`, `form:dxc-new`, `form:dxc-reply`. Registers: `AFTER`, `Store.on ×2`. Tests: docs-comments.smoke.js.
 - `js/notes/docs-embeds.js` (start-up; `DocsEmbeds`): Embeds, link cards and diagrams. ACT: `dxe-kroki`, `dxe-tool`, `dxe-col`, `dxe-undo`, `dxe-clear`, `dxe-save`, `form:dxe-embed`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `AFE.registerBlock ×2`, `AFE.registerPreview ×4`, `AFE.registerBlockMenu`, `SETTINGS_CATEGORY_OF: dxe-diagrams`. Tests: docs-embeds.smoke.js.
@@ -3002,9 +3003,11 @@ Restore: the current text is kept as a closed snapshot, then title and body are 
   it now, so it merges like any edit: the restore wins over older concurrent text, block by block) and recorded as a new
   snapshot labelled "Restored from …".
 UI: page More menu → "Version history" (modal): versions by time with device, "Changes in this version" or "Compared with
-  the current text" (block diff: added blocks green, removed red), Restore (second click confirms).
-API: DXH = {list(pid), get(vid), close(pid), record(pid), restore(pid, vid), open(pid), diff(oldMd, newMd), blocks(md),
-  upload(pid), cfg, test}. Tests: test/docs-history.smoke.js (DXH-xx).
+  the current text" (block diff: added blocks green, removed red), Restore (second click confirms). The dialog and the diff
+  are js/notes/docs-history-ui.js, the Lazy group "history" (Features → Page history, featDocsHistory, on by default),
+  loaded on the first DXH.open / dxh-open. Off: the menu entry hides; recording, upload and restore go on.
+API: DXH = {list(pid), get(vid), full(pid, v), close(pid), record(pid), restore(pid, vid), open(pid), diff(oldMd, newMd),
+  blocks(md), upload(pid), cfg, test} (diff and blocks once the group is loaded). Tests: test/docs-history.smoke.js (DXH-xx).
 ```
 
 ##### `app/js/notes/docs-org.js`

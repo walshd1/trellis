@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira és Omni-alkalmazások",
   "lzf.connH": "Szinkronizálás a Jirával, valamint OpenProject-, OmniFocus- és OmniPlan-fájlok importálása vagy exportálása.",
   "lzf.obs": "Obsidian-széf",
-  "lzf.obsH": "Obsidian-széf mappájának figyelése, és a teljesítések visszaírása a jegyzeteibe."
+  "lzf.obsH": "Obsidian-széf mappájának figyelése, és a teljesítések visszaírása a jegyzeteibe.",
+  "lzf.hist": "Oldalelőzmények",
+  "lzf.histH": "Egy oldal korábbi változatainak böngészése, összehasonlítása és visszaállítása. A változatok kikapcsolt állapotban is mentésre kerülnek."
 }

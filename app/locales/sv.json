@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira och Omni-appar",
   "lzf.connH": "Synka med Jira, och importera eller exportera filer från OpenProject, OmniFocus och OmniPlan.",
   "lzf.obs": "Obsidian-valv",
-  "lzf.obsH": "Bevaka en Obsidian-valvmapp och skriv tillbaka slutförda uppgifter till anteckningarna."
+  "lzf.obsH": "Bevaka en Obsidian-valvmapp och skriv tillbaka slutförda uppgifter till anteckningarna.",
+  "lzf.hist": "Sidhistorik",
+  "lzf.histH": "Bläddra bland, jämför och återställ tidigare versioner av en sida. Versioner sparas även när detta är avstängt."
 }

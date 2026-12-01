@@ -21,6 +21,7 @@ const GROUPS = {
     "js/whiteboard/edgeless-embeds.js", "js/whiteboard/edgeless-quick-connect.js"], global: "TrellisEdgelessGeom", key: "featWhiteboard" },
   connectors: { files: ["js/integrations/jira-omni.js"], global: "Integrations", key: "featConnectors" },
   obsidian: { files: ["js/integrations/obsidian-watch.js"], key: "featObsidian" },
+  history: { files: ["js/notes/docs-history-ui.js"], key: "featDocsHistory" },
 };
 const ALL = Object.values(GROUPS).flatMap(g => g.files);
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */
@@ -96,7 +97,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => !!document.querySelector("#viewBody .vx-metrics"))) && !(await ev(() => !!document.querySelector('#side [data-route="summary"]'))), "Progress shows no metrics charts and the Summary entry is hidden");
     ok(requested(p, GROUPS.reports.files).length === 0, "reports.js is not requested");
     await ev(() => go("inbox"));
-  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false } });
+  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featDocsHistory: false } });
 
   await T("FT-03", async ({ p, ok, ev, wait }) => {
     await wait(800);
@@ -112,23 +113,18 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
   }, { settings: { featOffice: false, featTaskwarrior: false } });
 
   await T("FT-04", async ({ ok, ev }) => {
-    const cases = await ev(() => {
-      const keep = S.settings; const out = [];
+    const KEYED = [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"], ["obsidian", "featObsidian"],
+      ["history", "featDocsHistory"]];
+    const cases = await ev(KEYED => {
+      const keep = S.settings; const out = {};
       const at = (s, id) => { S.settings = s; try { return Lazy.on(id); } finally { S.settings = keep; } };
-      for (const [id, key] of [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"], ["obsidian", "featObsidian"]]) out.push([id, at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)]);
-      out.push(["zettelkasten", at({}, "zettelkasten"), at({ zk: { on: true } }, "zettelkasten"), at({ zk: { on: true }, featZettelkasten: false }, "zettelkasten"), at({ zk: { on: false }, featZettelkasten: true }, "zettelkasten")]);
+      for (const [id, key] of KEYED) out[id] = [at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)];
+      out.zettelkasten = [at({}, "zettelkasten"), at({ zk: { on: true } }, "zettelkasten"), at({ zk: { on: true }, featZettelkasten: false }, "zettelkasten"), at({ zk: { on: false }, featZettelkasten: true }, "zettelkasten")];
       return out;
-    });
-    ok(JSON.stringify(cases[0]) === '["office",true,false,true]', "office: on unless featOffice is false");
-    ok(JSON.stringify(cases[1]) === '["taskwarrior",true,false,true]', "taskwarrior: on unless featTaskwarrior is false");
-    ok(JSON.stringify(cases[8]) === '["zettelkasten",false,true,false,true]', "zettelkasten: unset follows zk.on; the feature key wins once set");
-    ok(JSON.stringify(cases[7]) === '["obsidian",true,false,true]', "obsidian: on unless featObsidian is false");
-    ok(JSON.stringify(cases[6]) === '["connectors",true,false,true]', "connectors: on unless featConnectors is false");
-    ok(JSON.stringify(cases[5]) === '["whiteboard",true,false,true]', "whiteboard: on unless featWhiteboard is false");
-    ok(JSON.stringify(cases[4]) === '["reports",true,false,true]', "reports: on unless featReports is false");
-    ok(JSON.stringify(cases[3]) === '["gallery",true,false,true]', "gallery: on unless featGallery is false");
-    ok(JSON.stringify(cases[2]) === '["activity",true,false,true]', "activity: on unless featActivity is false");
-    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten", "activity", "gallery", "reports", "whiteboard", "connectors", "obsidian"].includes(g.id))), "every group's when is covered above");
+    }, KEYED);
+    for (const [id, key] of KEYED) ok(JSON.stringify(cases[id]) === "[true,false,true]", `${id}: on unless ${key} is false`);
+    ok(JSON.stringify(cases.zettelkasten) === "[false,true,false,true]", "zettelkasten: unset follows zk.on; the feature key wins once set");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten"])), "every group's when is covered above");
   });
 
   await T("FT-05", async ({ ok, ev, wait, idle }) => {
@@ -199,6 +195,30 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     await ev(() => go("page-wb1")); await p.waitForSelector("#viewBody .edg", { timeout: 10000 });
     ok(await ev(() => Lazy.loaded("whiteboard") && Edgeless.state && Edgeless.state.pid === "wb1" && Edgeless.state.els.size === 1), "opening the board loads the canvas on first use and shows its element");
   }, { settings: { featWhiteboard: false }, pages: BOARD });
+
+  /* FT-11 / FT-12: the docs page features (js/notes/docs-*.js). By default each UI part loads on first use and its menu entries
+     show; switched off, they hide and their files are not requested, while what they record (versions) still happens. */
+  const DOC = { pg1: { id: "pg1", title: "Spec", body: "First line", createdAt: "2026-01-01T09:00", updatedAt: "2026-01-01T09:00" } };
+  const moreMenu = async (p, ev, wait) => { await ev(() => go("page-pg1")); await wait(400); await p.click('#viewBody [data-act="afp-more"]'); await wait(250); return ev(() => document.querySelector("#modalWrap").textContent); };
+  await T("FT-11", async ({ p, ok, ev, wait, idle }) => {
+    await idle(); await wait(300);
+    const menu = await moreMenu(p, ev, wait);
+    ok(!(await ev(() => Lazy.loaded("history"))) && requested(p, GROUPS.history.files).length === 0, "page history: the history browser is not loaded by a page view");
+    ok(/Version history/.test(menu), "the More menu shows Version history by default");
+    await p.click('#modalWrap [data-act="dxh-open"]'); await p.waitForSelector("#modalWrap .dxh", { timeout: 10000 });
+    ok(await ev(() => Lazy.loaded("history") && typeof DXH.diff === "function"), "choosing it loads the history browser and opens it");
+    await ev(() => closeModal());
+  }, { settings: {}, pages: DOC });
+  await T("FT-12", async ({ p, ok, ev, wait, idle }) => {
+    await idle(); await wait(300);
+    const menu = await moreMenu(p, ev, wait);
+    ok(!/Version history/.test(menu), "page history off: the More menu has no Version history");
+    await ev(() => closeModal());
+    await ev(() => { AFP.update("pg1", { body: "First line, edited" }); }); await wait(300);
+    ok(await ev(() => DXH.list("pg1").then(l => l.length >= 1)), "versions are still recorded");
+    const docFiles = ["history"].flatMap(k => GROUPS[k].files);
+    ok(requested(p, docFiles).length === 0, "none of the docs UI files is requested: " + requested(p, docFiles).join(", "));
+  }, { settings: { featDocsHistory: false }, pages: DOC });
 
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n${fails.join("\n")}` : `\nAll ${n} checks passed`);

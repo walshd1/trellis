@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira và ứng dụng Omni",
   "lzf.connH": "Đồng bộ với Jira, và nhập hoặc xuất tệp OpenProject, OmniFocus và OmniPlan.",
   "lzf.obs": "Kho Obsidian",
-  "lzf.obsH": "Theo dõi thư mục kho Obsidian và ghi việc đã hoàn thành trở lại ghi chú."
+  "lzf.obsH": "Theo dõi thư mục kho Obsidian và ghi việc đã hoàn thành trở lại ghi chú.",
+  "lzf.hist": "Lịch sử trang",
+  "lzf.histH": "Duyệt, so sánh và khôi phục các phiên bản trước của một trang. Các phiên bản vẫn được lưu khi tùy chọn này tắt."
 }

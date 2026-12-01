@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira en Omni-apps",
   "lzf.connH": "Synchroniseer met Jira, en importeer of exporteer OpenProject-, OmniFocus- en OmniPlan-bestanden.",
   "lzf.obs": "Obsidian-kluis",
-  "lzf.obsH": "Houd een Obsidian-kluismap in de gaten en schrijf afgeronde taken terug naar de notities."
+  "lzf.obsH": "Houd een Obsidian-kluismap in de gaten en schrijf afgeronde taken terug naar de notities.",
+  "lzf.hist": "Paginageschiedenis",
+  "lzf.histH": "Eerdere versies van een pagina bekijken, vergelijken en terugzetten. Versies worden ook opgeslagen als dit uit staat."
 }

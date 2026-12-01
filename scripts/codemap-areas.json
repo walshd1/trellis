@@ -180,6 +180,11 @@
    "area": "notes",
    "to": "js/notes/docs-history.js"
   },
+  "js/notes/docs-history-ui.js": {
+   "area": "notes",
+   "to": "js/notes/docs-history-ui.js",
+   "note": "The history browser (dialog, diff), the Lazy group \"history\" of js/notes/docs-history.js."
+  },
   "js/notes/docs-io.js": {
    "area": "notes",
    "to": "js/notes/docs-io.js",

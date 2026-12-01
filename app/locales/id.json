@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira dan aplikasi Omni",
   "lzf.connH": "Sinkronkan dengan Jira, dan impor atau ekspor file OpenProject, OmniFocus, dan OmniPlan.",
   "lzf.obs": "Vault Obsidian",
-  "lzf.obsH": "Pantau folder vault Obsidian dan tulis tugas yang selesai kembali ke catatannya."
+  "lzf.obsH": "Pantau folder vault Obsidian dan tulis tugas yang selesai kembali ke catatannya.",
+  "lzf.hist": "Riwayat halaman",
+  "lzf.histH": "Telusuri, bandingkan, dan pulihkan versi halaman sebelumnya. Versi tetap disimpan saat ini dimatikan."
 }

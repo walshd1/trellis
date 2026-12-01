@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira and Omni apps",
   "lzf.connH": "Sync with Jira, and import or export OpenProject, OmniFocus and OmniPlan files.",
   "lzf.obs": "Obsidian vault",
-  "lzf.obsH": "Watch an Obsidian vault folder and write completions back to its notes."
+  "lzf.obsH": "Watch an Obsidian vault folder and write completions back to its notes.",
+  "lzf.hist": "Page history",
+  "lzf.histH": "Browse, compare and restore earlier versions of a page. Versions are still saved while this is off."
 }

@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira 和 Omni 应用",
   "lzf.connH": "与 Jira 同步，并导入或导出 OpenProject、OmniFocus 和 OmniPlan 文件。",
   "lzf.obs": "Obsidian 仓库",
-  "lzf.obsH": "监视 Obsidian 仓库文件夹，并把完成状态写回笔记。"
+  "lzf.obsH": "监视 Obsidian 仓库文件夹，并把完成状态写回笔记。",
+  "lzf.hist": "页面历史",
+  "lzf.histH": "浏览、比较和恢复页面的早期版本。关闭此项时仍会保存版本。"
 }
