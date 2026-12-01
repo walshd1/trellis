@@ -1,5 +1,6 @@
 /* Before sync moves to another destination: list the attachments whose files can't follow (MoveGuard, merged into W13E;
- * strings w13e.*). Lazy: js/core/ui-base.js syncMove → w13e("moveGuard", to) → Promise<boolean>. Nothing is ever deleted. */
+ * strings w13e.*). Lazy: js/core/ui-base.js syncMove → w13e("moveGuard", to) → Promise<boolean>. Nothing is ever deleted.
+ * Tests: test/w13-wave-e.smoke.js, test/codemap.test.js. */
 "use strict";
 W13E = W13E || { ops: {} }; // js/review/contexts-step.js merges into it too
 const MoveGuard = (() => {

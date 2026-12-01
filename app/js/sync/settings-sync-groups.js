@@ -1,4 +1,5 @@
-/* Settings → Sync: choose which settings groups this device sends and receives (meta syncGroups; prefix ox). */
+/* Settings → Sync: choose which settings groups this device sends and receives (meta syncGroups; prefix ox).
+ * Loads at start-up (index.html). Registers: SETTINGS_SECTIONS ox-sync. Tests: test/org-extra.smoke.js. */
 "use strict";
 (() => {
   if (!globalThis.OrgWs) return; // Node

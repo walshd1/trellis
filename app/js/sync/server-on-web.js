@@ -1,4 +1,5 @@
-/* The Trellis Sync server on the plain web page, with "Allow insecure connections" (W5D; prefix w5d). */
+/* The Trellis Sync server on the plain web page, with "Allow insecure connections" (W5D; prefix w5d).
+ * Loads at start-up (index.html). ACT w5d-srv, w5d-srv-insecure …. Tests: test/w13-wave-e.smoke.js, test/wave11-sec.smoke.js, test/wave5-data.smoke.js. */
 "use strict";
 (() => {
   if (!window.W5D) return;

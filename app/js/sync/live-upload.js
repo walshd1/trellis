@@ -1,4 +1,5 @@
-/* Upload at once while the live channel to a Trellis Sync server is connected (W11P.upload / setLiveUpload; meta w11pLiveUpload). */
+/* Upload at once while the live channel to a Trellis Sync server is connected (W11P.upload / setLiveUpload; meta w11pLiveUpload).
+ * Loads at start-up (index.html). Tests: test/perf-w11p.smoke.js. */
 "use strict";
 (() => {
   const W = W11P;

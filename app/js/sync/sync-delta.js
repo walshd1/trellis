@@ -1,6 +1,7 @@
 /* Trellis delta sync, the device side (CONTRACT.md "Delta sync"; the server: server/src/delta.js, POST /v1/delta). Loaded
  * after crdt.js; a classic script and a CommonJS module. The run, its fallbacks, state and API: CONTRACT.md "Delta sync"
- * (module notes). */
+ * (module notes).
+ * Tests: test/sync-delta-client.test.js, test/sync-delta-enc.test.js, test/sync-channels.test.js, test/crdt-converge.test.js, test/delta-sync.smoke.js, test/wave10-data.smoke.js. */
 "use strict";
 const TrellisDeltaSync = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)

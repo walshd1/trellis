@@ -17,7 +17,7 @@
  * Providers (registerSyncProvider) decide where snapshots live. A "files" provider uses runFileSync with a transport
  *   {list() → [{id,name,modifiedTime}], read(id) → text, write(name, text, prevId?) → newId, remove(id)}.
  *   A "server" provider (e.g. Trellis Sync Server) pulls, merges and pushes itself and resolves {merged | remoteSnapshot, stats}.
- */
+ * Loads at start-up (index.html; TrellisSync; Node: module.exports). Tests: test/sync.test.js, test/crdt-converge.test.js, test/envelope4.test.js, test/sync-channels.test.js, test/wave11-sec.test.js. */
 "use strict";
 const TrellisSync = (() => {
   /* The pure merge lives in lib/sync-merge.js (TrellisSyncMerge; also vendored to the server). In Node it is required. */

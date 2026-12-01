@@ -1,5 +1,6 @@
 /* Sync warnings (files left out: plain while encryption is on, or rolled back) and Settings → Sync: change the sync
- * passphrase (strings w11x.*). */
+ * passphrase (strings w11x.*).
+ * Loads at start-up (index.html). Registers: SETTINGS_SECTIONS w11x-rot; ACT form:w11x-rot. Tests: test/wave11-sec.smoke.js. */
 "use strict";
 (function () {
   const W = W11X;

@@ -1,6 +1,7 @@
 /* Trellis Sync Server provider for the claude.ai page: reaches a self-hosted server through a
    claude.ai custom connector named "Trellis Sync" (the server's MCP endpoint). Native apps
-   register their own direct HTTPS provider in platform.js. */
+   register their own direct HTTPS provider in platform.js.
+   Loads at start-up (index.html; registerSyncProvider: trellis-connector). Tests: test/integrations-extra.smoke.js. */
 "use strict";
 (function () {
   if (typeof registerSyncProvider !== "function" || typeof TrellisSyncHttp === "undefined") return;

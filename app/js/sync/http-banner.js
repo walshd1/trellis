@@ -1,4 +1,5 @@
-/* A banner while syncing over plain HTTP, dismissible per destination (W6D; prefix w6d). */
+/* A banner while syncing over plain HTTP, dismissible per destination (W6D; prefix w6d).
+ * Loads at start-up (index.html). Registers: AFTER (the banner); ACT w6d-http-hide. Tests: test/wave6-data.smoke.js. */
 "use strict";
 (() => {
   if (!window.W6D) return;

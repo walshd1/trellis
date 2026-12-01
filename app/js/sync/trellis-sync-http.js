@@ -11,7 +11,7 @@
  * Errors are thrown as Error objects with `.status` (HTTP status, or 0 for network
  * failures) and `.body` (parsed JSON error body when available). A push that loses an
  * If-Match race throws with status 412: pull again, merge locally, push again.
- */
+ * Loads at start-up (index.html; TrellisSyncHttp; Node: module.exports). Tests: test/wave11-sec.test.js. */
 const TrellisSyncHttp = (() => {
   "use strict";
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)

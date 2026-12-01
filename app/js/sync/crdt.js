@@ -1,4 +1,5 @@
-/* Trellis per-field clocks and op log (CRDT step 1). Notes: CONTRACT.md "Module notes kept out of start-up files". */
+/* Trellis per-field clocks and op log (CRDT step 1). Notes: CONTRACT.md "Module notes kept out of start-up files".
+ * Loads at start-up (index.html; TrellisCrdt; Node: module.exports). Tests: test/crdt.test.js, test/crdt-fields.test.js, test/crdt-converge.test.js, test/oplog.test.js, test/crdt-sync.smoke.js, test/delta-sync.smoke.js. */
 "use strict";
 const TrellisCrdt = (() => {
   const H = (typeof TrellisHLC === "object" && TrellisHLC) || require("../../lib/hlc.js");

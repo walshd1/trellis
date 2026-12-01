@@ -1,4 +1,5 @@
-/* Sync settings and runner, sync encryption, connector helper (PX). */
+/* Sync settings and runner, sync encryption, connector helper (PX).
+ * Loads at start-up (index.html; PX, pxRefresh and the sync runner are page globals). Tests: test/w13-wave-e.smoke.js, test/wave11-sec.smoke.js, test/extension-order.smoke.js. */
 "use strict";
 const PX = { syncBusy: false, syncMsg: "", syncKind: "", syncConsent: false, emailBusy: false, emailMsg: "", emailKind: "", labels: null, gcal: { events: [], fetchedAt: null, busy: false, msg: "", range: null }, ai: { timer: null, ctl: null, sugg: null, used: {} } };
 const pxT = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k);
