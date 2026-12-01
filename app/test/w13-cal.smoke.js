@@ -188,6 +188,8 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
       await p.go("settings/data");
       const buf = enc === "utf16" ? Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]) : Buffer.from(text);
       await p.setInputFiles('input[data-act-change="io-import-outlook"]', { name, mimeType: "text/csv", buffer: buf }); await p.wait(600);
+      // the importers are a Lazy group: under load the preview can take longer than the fixed wait
+      await p.waitForFunction(() => { const m = document.querySelector("#modalWrap:not([hidden]) .modal"); return m && /new tasks|rows skipped|nothing/i.test(m.innerText); }, null, { timeout: 15000 }).catch(() => {});
       return p.ev(() => document.querySelector("#modalWrap:not([hidden]) .modal").innerText);
     };
     let m = await pick("Tasks-Work.csv", EN);
