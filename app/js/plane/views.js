@@ -27,6 +27,7 @@ const PLV = (() => {
   /** The task's people (several assignees; the single legacy field until work-items.js adds the set). */
   const assigneesOf = t => (H.assigneesOf ? H.assigneesOf(t) : t.assignee ? [t.assignee] : []);
   const setAssignees = (t, names) => (H.setAssignees ? H.setAssignees(t, names) : updateTask(t.id, { assignee: names[0] || "" }));
+  /** Everyone that can be assigned: the people list in settings, then names found on the tasks (case-insensitive, first spelling kept). */
   const people = tasks => { const m = new Map(); (S.settings.people || []).forEach(p => m.set(lc(p.name), p.name)); (tasks || []).forEach(t => assigneesOf(t).forEach(n => { if (!m.has(lc(n))) m.set(lc(n), n); })); return [...m.values()].sort((a, b) => a.localeCompare(b)); };
   const scoped = (list, R) => list.filter(x => !x.archivedAt && (R.kind !== "project" || !x.projectId || x.projectId === R.o.id));
   Object.assign(H, { cycles, modules, cycleById, moduleById, states, assigneesOf: null, setAssignees: null, people, lc, T });
@@ -43,6 +44,7 @@ const PLV = (() => {
     return `<svg class="plv-si plv-si-${esc(group)}" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">${body}</svg>`;
   }
   const initials = n => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("");
+  /** A person's round initials badge, its colour picked from the name. */
   const avatar = n => `<span class="plv-av" title="${esc(n)}" style="--av:${esc(PALETTE[[...String(n)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % PALETTE.length])}">${esc(initials(n))}</span>`;
   Object.assign(H, { stateIcon, avatar });
 
@@ -76,6 +78,7 @@ const PLV = (() => {
   const stateKey = s => s.group + ":" + lc(s.name);
   /** The project whose states a view groups by: the project itself, or the project a cycle or module is scoped to. */
   const statesProject = R => (R.kind === "project" ? R.o.id : (R.kind === "cycle" || R.kind === "module") && R.o.projectId && states(R.o.projectId) ? R.o.projectId : null);
+  /** The columns of a board or list grouped by state: the project's own states in order, else the five state groups. → [{id, label, color, group}] */
   function stateGroups(R, tasks) {
     const sp = statesProject(R); if (sp) { const st = states(sp); return st ? P.sortStates(st).map(s => ({ id: s.id, label: s.name, color: s.color, group: s.group })) : []; }
     const m = new Map(); tasks.forEach(t => { const s = planeStateOf(t); if (s && !m.has(stateKey(s))) m.set(stateKey(s), { id: stateKey(s), label: s.name, color: s.color, group: s.group }); });
@@ -161,6 +164,7 @@ const PLV = (() => {
   const DISPLAY_KEYS = ["num", "pl:state", "priority", "pl:assignees", "tags", "start", "due", "pl:points", "pl:cycle", "pl:module", "pl:subs"];
   const ORDER_BY = [["manual", () => T("o.manual", "Manual")], ["created", () => T("o.created", "Last created")], ["updated", () => T("o.updated", "Last updated")], ["start", () => T("o.start", "Start date")], ["due", () => T("o.due", "Due date")], ["priority", () => T("o.priority", "Priority")], ["title", () => T("o.title", "Title")]];
   const label = k => (TC[k] ? (TC[k].lx ? TC[k].lx() : I7s(TC[k].label)) : k);
+  /** The view's Display menu: layout, grouping and sub-grouping, ordering, shown properties and sub-items. */
   function displayHTML(c) {
     const v = c.view, R = { kind: c.kind, o: c.o }; const grouped = v.kind === "kanban" || v.kind === "list";
     const gk = AF.gkey(R, v); const opts = AF.groupables ? AF.groupables(R) : [];
@@ -176,6 +180,7 @@ const PLV = (() => {
     return h;
   }
   H.barParts = []; // later parts (filters) add buttons: fn(ctx) → html
+  /** The view's toolbar: layout buttons, Filters and Display menus, the active filter count and Save view. */
   function barHTML(c) {
     const open = ui().pop === "disp:" + c.view.id;
     return `<div class="filters plv-bar" data-plv-bar>${H.barParts.map(f => f(c)).join("")}<span class="pj-popwrap plv-popwrap"><button type="button" class="btn sm" data-act="plv-pop" data-v="disp:${esc(c.view.id)}" aria-expanded="${open}">${ic("sliders") || ic("list")}${esc(T("display", "Display"))}</button>${open ? displayHTML(c) : ""}</span></div>`;
@@ -222,8 +227,10 @@ const PLV = (() => {
      created / updated / start / due: {p: today | week | next7 | last7 | overdue | none} or {from, to}} ("" = none). */
   const LISTS = ["state", "stateGroup", "priority", "assignees", "tags", "cycle", "module", "points"];
   const DATES = { created: t => (t.createdAt ? ymd(new Date(t.createdAt)) : null), updated: t => (t.updatedAt ? ymd(new Date(t.updatedAt)) : null), start: t => (t.start ? String(t.start).slice(0, 10) : null), due: t => (t.due ? String(t.due).slice(0, 10) : null) };
+  /** Whether a view has any Plane-style filter set (lists, mine, or a date range). */
   const pfActive = v => !!v && !!v.pf && (LISTS.some(k => (v.pf[k] || []).length) || !!v.pf.mine || Object.keys(DATES).some(k => v.pf[k] && (v.pf[k].p || v.pf[k].from || v.pf[k].to)));
   const pfCount = pf => LISTS.filter(k => (pf[k] || []).length).length + (pf.mine ? 1 : 0) + Object.keys(DATES).filter(k => pf[k] && (pf[k].p || pf[k].from || pf[k].to)).length;
+  /** A date filter (preset: none, today, week, next7, last7, overdue …, or from / to) as [from, to] ("YYYY-MM-DD" or null), or "none". */
   function dateRange(r) {
     const T0 = today();
     if (r.p === "none") return "none";
@@ -234,6 +241,7 @@ const PLV = (() => {
     if (r.p === "overdue") return [null, addDays(T0, -1)];
     return [r.from || null, r.to || null];
   }
+  /** A predicate for items matching the view's filters (states, groups, priorities, people, labels, cycles, modules, mine, date ranges). */
   function pfTest(pf) {
     const me = myName(), T0 = today(); const has = k => (pf[k] || []).length;
     const ranges = Object.keys(DATES).filter(k => pf[k] && (pf[k].p || pf[k].from || pf[k].to)).map(k => [k, dateRange(pf[k])]);
@@ -267,9 +275,12 @@ const PLV = (() => {
   }
   H.pfToQuery = pfToQuery;
 
+  /** A filter chip toggling value v of filter k (plv-f). */
   const chipBtn = (k, v, lab, on, icon = "") => `<button type="button" class="chip btnchip ${on ? "on" : ""}" data-act="plv-f" data-k="${esc(k)}" data-v="${esc(v)}" aria-pressed="${on}">${icon}${esc(lab)}</button>`;
+  /** The date filter presets as [value, label]. */
   const DATE_PRESETS = () => [["", T("d.any", "Any time")], ["today", T("d.today", "Today")], ["week", T("d.week", "This week")], ["next7", T("d.next7", "Next 7 days")], ["last7", T("d.last7", "Last 7 days")], ["overdue", T("d.past", "Before today")], ["none", T("d.none", "No date")], ["custom", T("d.custom", "Custom range")]];
   const V0 = H;
+  /** The values each filter offers for the view's items: states, groups, priorities, people, labels, cycles, modules. */
   function filterOptions(c) {
     const R = { kind: c.kind, o: c.o }; const tasks = PU().ownerTasks(c.kind, c.o);
     const est = c.kind === "project" ? c.o.estimate : null;
@@ -285,8 +296,10 @@ const PLV = (() => {
       points: pts.length ? pts.map(v => [v, P.estLabel(est, v)]).concat([["", T("noEstimate", "No estimate")]]) : [],
     };
   }
+  /** Filter section titles by key. */
   const SECTION = () => ({ state: T("state", "State"), stateGroup: T("stateGroup", "State group"), priority: T("priority", "Priority"), assignees: T("assignees", "Assignees"), tags: T("labels", "Labels"), cycle: T("cycle", "Cycle"), module: T("module", "Module"), points: T("estimate", "Estimate") });
   const DATE_LABEL = () => ({ created: T("created", "Created"), updated: T("updated", "Updated"), start: T("startDate", "Start date"), due: T("dueDate", "Due date") });
+  /** The view's Filters menu: a chip per value in each section, Mine, and the date ranges. */
   function filtersHTML(c) {
     const v = c.view, pf = v.pf || {}; const opts = filterOptions(c); const L0 = SECTION(); const DL = DATE_LABEL();
     let h = `<div class="pj-pop plv-pop plv-fpop" role="dialog" aria-label="${esc(T("filters", "Filters"))}"><div class="hstack plv-ftop"><b>${esc(T("filters", "Filters"))}</b><span class="sp"></span>${pfActive(v) ? `<button type="button" class="btn sm" data-act="plv-fclear">${esc(T("clearAll", "Clear all"))}</button>` : ""}</div>`;
@@ -311,6 +324,7 @@ const PLV = (() => {
     return `<span class="pj-popwrap plv-popwrap"><button type="button" class="btn sm ${n ? "on" : ""}" data-act="plv-pop" data-v="filt:${esc(c.view.id)}" aria-expanded="${open}">${ic("filter")}${esc(T("filters", "Filters"))}${n ? `<span class="badge">${n}</span>` : ""}</button>${open ? filtersHTML(c) : ""}</span>`;
   });
   H.afterBar = [c => appliedHTML(c)];
+  /** Change the view's filters with fn and save the view (empty lists and ranges dropped). */
   const setPf = (el, fn) => saveView(el, v => { const pf = Object.assign({}, v.pf); fn(pf); LISTS.forEach(k => { if (pf[k] && !pf[k].length) delete pf[k]; }); Object.keys(DATES).forEach(k => { if (pf[k] && !(pf[k].p || pf[k].from || pf[k].to)) delete pf[k]; }); if (!pf.mine) delete pf.mine; if (Object.keys(pf).length) v.pf = pf; else delete v.pf; });
   Object.assign(ACT, {
     "plv-f": el => setPf(el, pf => { const k = el.dataset.k, val = el.dataset.v; const a = (pf[k] || []).filter(x => x !== val); if (a.length === (pf[k] || []).length) a.push(val); pf[k] = a; }),
@@ -342,12 +356,15 @@ const PLV = (() => {
 
   /* ---------------------------------------------------------------- 4. spreadsheet: inline editors for the Plane columns, bulk edit */
   const stateChoices = t => { const st = states(t.projectId); return st ? P.sortStates(st).map(s => [s.id, `${s.name} · ${T("sg." + s.group, P.groupInfo(s.group).label)}`]) : [["", T("noStatesShort", "No workflow states")]]; };
+  /** The parent choices for an item: open items of its project outside its own subtree, "No parent" first. */
   const parentChoices = t => { const no = new Set(Engine.subtreeIds(t.id, S.tasks)); return [["", T("noParent", "No parent")]].concat(all().filter(x => x.projectId === t.projectId && !no.has(x.id) && !x.deletedAt && isOpen(x)).slice(0, 300).map(x => [x.id, x.title || T("untitled", "Untitled")])); };
+  /** Move an item under another (or to the top level, pid empty) and save it. */
   function setParent(t, pid) {
     const cur = Engine.parentOf(t, S.tasks); if ((cur || "") === (pid || "")) return;
     if (cur) unrelateTasks(cur, t.id, "subtask");
     if (pid) relateTasks(pid, t.id, "subtask");
   }
+  /** Module names as ids (case-insensitive); an unknown name is toasted and skipped. */
   const moduleIds = names => { const out = []; names.forEach(n => { const m = modules().find(x => lc(x.name) === lc(n)); if (m) out.push(m.id); else toast(T("noSuchModule", "There is no module called {name}.", { name: n })); }); return [...new Set(out)]; };
   Object.assign(BIX["pl:state"], { inline: "choice", choices: stateChoices, value: t => t.state || "", set: (t, v) => { if (v) P.setTaskState(t.id, v); } });
   Object.assign(BIX["pl:assignees"], { inline: "names", options: () => people(all()), set: (t, names) => { names.forEach(n => ensurePerson(n)); setAssignees(t, names); } });
@@ -360,6 +377,7 @@ const PLV = (() => {
 
   /** Bulk bar additions: every Plane property for the selected items (one change set). */
   const selected = () => [...S.sel].map(id => S.tasks[id]).filter(t => t && !t.deletedAt);
+  /** The bulk-edit bar for the selected items: state, priority, assignee, labels, cycle, module, dates and parent. */
   function bulkHTML() {
     const ts = selected(); if (!ts.length) return "";
     const st = new Map(); ts.forEach(t => (states(t.projectId) || []).forEach(s => { if (!st.has(stateKey(s))) st.set(stateKey(s), s); }));

@@ -16,6 +16,7 @@ const IOX = (() => {
   const nowMs = o => ((o && o.now) || new Date()).getTime();
   function parseJSON(x) { if (x && typeof x === "object") return x; return SJ.or(String(x || ""), undefined); }
   const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" };
+  /** Plain text of an HTML fragment (tags dropped, entities and line breaks kept), for card descriptions. */
   function htmlText(s) {
     s = String(s || ""); if (!/[<&]/.test(s)) return s.trim();
     return s.replace(/<br\s*\/?>/gi, "\n").replace(/<li[^>]*>/gi, "- ").replace(/<\/(p|div|li|h\d|tr|blockquote)>/gi, "\n").replace(/<[^>]+>/g, "")
@@ -31,21 +32,26 @@ const IOX = (() => {
     if (r.kind === "datetime" && o.midnightIsDate && /T00:00$/.test(r.value)) return r.value.slice(0, 10);
     return r.value;
   }
+  /** A date (ISO text, seconds or milliseconds) as epoch ms; null for empty or the .NET zero date 0001-01-01. */
   const msOf = raw => { if (raw == null || raw === "" || /^0001-01-01/.test(String(raw))) return null; const v = typeof raw === "number" ? (raw < 1e11 ? raw * 1000 : raw) : Date.parse(raw); return isFinite(v) ? v : null; };
 
   /* ---------- plan builder ---------- */
   function newPlan(source) { return { source, areas: [], projects: [], tasks: [], warnings: [], mapping: [], counts: {}, _n: 0 }; }
+  /** Add a project to the plan (a new local key) and return it. */
   function project(p, name, extra) {
     const key = `p${++p._n}`; const pr = Object.assign({ key, name: String(name || "Untitled").trim() || "Untitled", sections: [], status: "active" }, extra || {});
     p.projects.push(pr); return pr;
   }
+  /** The plan's top-level project with that name (case-insensitive), else a new one. */
   function projectNamed(p, name, extra) { const n = String(name || "").trim().toLowerCase(); return p.projects.find(x => x.name.toLowerCase() === n && !x.parentKey) || project(p, name, extra); }
+  /** A plan project's section with that title, made on first use; returns its key. */
   function section(pr, title) {
     const t = String(title || "").trim(); if (!t) return null;
     let s = pr.sections.find(x => x.title.toLowerCase() === t.toLowerCase());
     if (!s) { s = { key: `${pr.key}-s${pr.sections.length + 1}`, title: t }; pr.sections.push(s); }
     return s;
   }
+  /** Add a task to the plan with the importer defaults (inbox, no dates) and the extra fields; returns it. */
   function task(p, title, extra) {
     const key = `t${++p._n}`;
     const t = Object.assign({ key, title: String(title || "").replace(/\s+/g, " ").trim(), notes: "", status: "next", tags: [], contexts: [], steps: [], reminders: [], links: [], priority: 0 }, extra || {});
@@ -54,6 +60,7 @@ const IOX = (() => {
   const step = (t, text, done) => { const s = String(text || "").trim(); if (s) t.steps.push({ id: `${t.key}-c${t.steps.length + 1}`, text: s, done: !!done }); };
   const addNote = (t, s) => { s = String(s || "").trim(); if (s) t.notes = t.notes ? t.notes + "\n\n" + s : s; };
   function done(t, when, o) { t.status = "done"; t.completedAt = msOf(when) || nowMs(o); }
+  /** Fill a plan's counts (tasks, projects, sections, steps, done, subtasks) and tidy tags; returns the plan. */
   function finish(p) {
     const c = p.counts; c.tasks = p.tasks.length; c.projects = p.projects.length; c.areas = p.areas.length;
     c.sections = p.projects.reduce((n, x) => n + x.sections.length, 0); c.steps = p.tasks.reduce((n, t) => n + t.steps.length, 0);
@@ -62,7 +69,9 @@ const IOX = (() => {
     delete p._n; return p;
   }
   const err = msg => ({ error: msg });
+  /** A Trellis repeat rule (lib Recur shape) with the importer defaults: never ends, checklist reset. */
   const rule = (freq, interval, strategy, extra) => Object.assign({ freq, interval: Math.max(1, interval | 0 || 1), strategy: strategy || "strict", ends: { type: "never" }, occurrence: 1, resetChecklist: true }, extra || {});
+  /** An iCalendar RRULE (FREQ, INTERVAL, BYDAY, COUNT, UNTIL) as a Trellis repeat rule, or null. */
   function fromRRule(s, strategy) {
     const R = REC(); if (!R || !s) return null;
     try { const r = R.fromRRule(String(s).replace(/^RRULE:/i, "")); if (!r) return null; if (strategy) r.strategy = strategy; return Object.assign({ occurrence: 1, resetChecklist: true }, r); } catch (e) { return null; }
@@ -293,6 +302,7 @@ const IOX = (() => {
       return guess - off;
     } catch (e) { return new Date(y, mo - 1, d, h, mi).getTime(); }
   }
+  /** An iCalendar DATE or DATE-TIME value (UTC with Z) as "YYYY-MM-DD[THH:MM]" in local time, or null. */
   function icsDate(v, params) {
     const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(String(v || "").trim()); if (!m) return null;
     if (!m[4] || /DATE$/i.test((params || {}).VALUE || "") && !m[4]) return `${m[1]}-${m[2]}-${m[3]}`;
@@ -303,6 +313,7 @@ const IOX = (() => {
     return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
   }
   const icsText = s => String(s || "").replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
+  /** The VTODO / VEVENT / VALARM components of an iCalendar text with their unfolded properties and parameters. */
   function icsComponents(text) {
     const lines = String(text || "").replace(/^﻿/, "").replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
     const root = { type: "ROOT", props: [], children: [] }; const stack = [root];
@@ -318,6 +329,7 @@ const IOX = (() => {
     }
     return root;
   }
+  /** Apple Reminders as iCalendar (VTODO): one project per calendar, flags, priorities, alarms, repeats and subtasks. o {name, now, plan}. → plan */
   function ics(text, o = {}) {
     const root = icsComponents(text);
     const cals = root.children.filter(c => c.type === "VCALENDAR");
@@ -366,6 +378,7 @@ const IOX = (() => {
   const RCOL = { title: ["title", "name", "reminder", "summary", "task"], notes: ["notes", "note", "body", "description"], due: ["due date", "due", "date", "alarm", "due date & time", "reminder date"],
     priority: ["priority"], done: ["completed", "is completed", "done", "status"], completedAt: ["completion date", "completed date", "date completed"], list: ["list", "list name", "calendar", "folder"],
     flagged: ["flagged", "flag"], url: ["url", "link"], tags: ["tags", "tag", "hashtags"], created: ["creation date", "created", "date created"], parent: ["parent", "parent reminder", "subtask of"] };
+  /** Apple Reminders as CSV (list, title, notes, due, priority, flagged, completed). o {name, now}. → plan */
   function remindersCSV(text, o = {}) {
     const rows = IMP.parseCSV(String(text || "").replace(/^﻿/, "")).filter(r => r.some(c => String(c || "").trim()));
     if (!rows.length) return err("The CSV file is empty.");
@@ -399,11 +412,13 @@ const IOX = (() => {
 
   /* ================================================================ TASKPAPER (OmniFocus: File → Export → TaskPaper; plain .taskpaper files) */
   const TAG_RE = /(^|\s)@([A-Za-z0-9_.\-À-￿]+)(?:\(([^)]*)\))?/g;
+  /** A TaskPaper / OmniFocus estimate ("30m", "1h30m", "2d" = 8 h, "1w" = 40 h, or plain minutes) in minutes, or null. */
   function estimateMin(v) {
     const s = String(v || "").trim().toLowerCase(); if (!s) return null; if (/^\d+$/.test(s)) return +s;
     let m = 0, ok = false; s.replace(/(\d+(?:\.\d+)?)\s*(d|h|m|w)/g, (x, n, u) => { ok = true; m += +n * ({ w: 2400, d: 480, h: 60, m: 1 }[u]); return x; });
     return ok ? Math.round(m) : null;
   }
+  /** TaskPaper / OmniFocus text: projects end with ":", tasks start with "- ", @due / @defer / @flagged / @tags / @estimate / @repeat read. o {now}. → plan */
   function taskpaper(text, o = {}) {
     const raw = String(text || "").replace(/^﻿/, "").split(/\r?\n/);
     const spaceUnit = Math.min(...raw.map(l => (/^( +)\S/.exec(l) || [])[1]).filter(Boolean).map(s => s.length), 99);
@@ -518,6 +533,7 @@ const IOX = (() => {
     return { fm, body: text.slice(m[0].length) };
   }
   const arr = v => (Array.isArray(v) ? v : v == null || v === "" ? [] : [v]);
+  /** A Tasks-plugin repeat ("every week", "every 2 days", "every weekday", weekday names; "when done" repeats from completion) as a Trellis repeat rule, or null. */
   function recurText(s) {
     s = String(s || "").toLowerCase().trim(); if (!s) return null;
     const strat = /when done/.test(s) ? "fluid" : "strict";
@@ -532,6 +548,7 @@ const IOX = (() => {
   }
   const EMO = { "📅": "due", "🗓": "due", "⏳": "planned", "🛫": "start", "✅": "doneAt", "➕": "created", "❌": "cancelledAt" };
   const PRI_EMO = { "🔺": 4, "⏫": 3, "🔼": 2, "🔽": 1, "⏬": 1 };
+  /** Obsidian vault files: Markdown checkboxes with #tags, Tasks-plugin dates and nesting, or TaskNotes files; each task gets an Open in Obsidian link. o {vault, group, requiredTag, keepTags, now}. → plan */
   function obsidian(files, o = {}) {
     const vault = o.vault || "Vault"; const group = o.group || "note"; const req = String(o.requiredTag || "").trim().replace(/^#/, "");
     const skip = path => /(^|\/)(\.obsidian|\.trash|node_modules|__MACOSX)(\/|$)/.test(path) || /(^|\/)\.[^/]/.test(path) || !/\.md$/i.test(path);
@@ -668,6 +685,7 @@ const IOX = (() => {
     return IMP.toCSVText(rows);
   }
   const H = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  /** A date or date-time as "Mon d, yyyy hh:mm" for the HTML export. */
   const nice = v => { if (!v) return ""; const [d, tm] = String(v).split("T"); const [y, m, dd] = d.split("-").map(Number); return `${MON[m].slice(0, 3)} ${dd}, ${y}${tm ? " " + tm : ""}`; };
   /** Standalone printable HTML of the task list (areas → projects → sections → tasks with subtasks and checklists). */
   function toHTML(data, opts = {}) {

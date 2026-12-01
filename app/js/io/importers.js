@@ -21,6 +21,7 @@ const Importers = (() => {
   const isBlankRow = (r) => !r || r.every((c) => String(c == null ? "" : c).trim() === "");
   const hasRecur = () => typeof Recur !== "undefined" && Recur && typeof Recur.fromRRule === "function";
 
+  /** FNV-1a 32-bit hash of a string as 8 hex digits (fingerprints of imported tasks without an id). */
   function fnv1a(str) {
     let h = 0x811c9dc5;
     for (let i = 0; i < str.length; i++) {
@@ -30,6 +31,7 @@ const Importers = (() => {
     return h.toString(16).padStart(8, "0");
   }
 
+  /** The strings trimmed and lower-cased, without empties or duplicates. */
   function uniqLower(list) {
     const out = [];
     for (const x of list) {
@@ -42,6 +44,7 @@ const Importers = (() => {
   // ---------------------------------------------------------------- CSV
   const DELIMS = [",", ";", "\t", "|"];
 
+  /** How often the delimiter d occurs in a CSV line outside double quotes (delimiter detection). */
   function countOutsideQuotes(line, d) {
     let n = 0, inQ = false;
     for (let i = 0; i < line.length; i++) {
@@ -96,6 +99,7 @@ const Importers = (() => {
     return rows;
   }
 
+  /** A value as a CSV cell: quoted when it holds the delimiter, a quote or a line break. */
   function csvCell(v, d) {
     const s = v == null ? "" : String(v);
     return /["\r\n]/.test(s) || s.includes(d) || /^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
@@ -125,6 +129,7 @@ const Importers = (() => {
     return fmtLocal(new Date(ms), true);
   }
 
+  /** A clock time ("9", "9:30", "9:30pm", "21:30:00") as "HH:MM", or null. */
   function parseTime(s) {
     const m = /^(?:at\s+)?(\d{1,2})(?::(\d{2}))?(?::\d{2}(?:[.,]\d+)?)?\s*(am|pm|a\.m\.|p\.m\.)?$/i.exec(s.trim());
     if (!m || (m[2] === undefined && !m[3])) return null;
@@ -139,6 +144,7 @@ const Importers = (() => {
     return { h, mi };
   }
 
+  /** A parsed date as {kind: "date" | "datetime", value: "YYYY-MM-DD[THH:MM]", ms} after checking the day exists (null if not); an offset converts it to wall-clock time in tz. */
   function result(y, mo, d, t, offsetMin, tz) {
     if (!validYMD(y, mo, d)) return null;
     if (!t) return { kind: "date", value: ymd(y, mo, d), ms: new Date(y, mo - 1, d).getTime() };
@@ -229,6 +235,7 @@ const Importers = (() => {
     return m[1] === "-" ? -v : v;
   }
 
+  /** "YYYY-MM-DD[THH:MM]" moved by min minutes (date-only values stay date-only). */
   function addMinutes(dateStr, min) {
     const [y, mo, d] = dateStr.slice(0, 10).split("-").map(Number);
     let h = 0, mi = 0;
@@ -240,17 +247,20 @@ const Importers = (() => {
   function newPlan() {
     return { areas: [], projects: [], tasks: [], warnings: [], counts: {}, _a: new Map(), _p: new Map(), _n: 0 };
   }
+  /** The plan's area with that name (case-insensitive), made on first use; returns its key. */
   function ensureArea(p, name) {
     const k = name.trim().toLowerCase();
     if (!p._a.has(k)) { const a = { key: "a" + (p.areas.length + 1), name: name.trim() }; p.areas.push(a); p._a.set(k, a); }
     return p._a.get(k).key;
   }
+  /** Add a project to the plan (a new key, active, no sections) and return it. */
   function addProject(p, name, areaKey) {
     const pr = { key: "p" + (p.projects.length + 1), name: name.trim(), sections: [], status: "active" };
     if (areaKey) pr.areaKey = areaKey;
     p.projects.push(pr);
     return pr;
   }
+  /** The plan's project with that name in that area, made on first use. */
   function ensureProject(p, name, areaKey) {
     const k = name.trim().toLowerCase();
     if (!p._p.has(k)) p._p.set(k, addProject(p, name, areaKey));
@@ -258,12 +268,14 @@ const Importers = (() => {
     if (areaKey && !pr.areaKey) pr.areaKey = areaKey;
     return pr;
   }
+  /** A plan project's section with that title, made on first use; returns its key. */
   function ensureSection(pr, title) {
     const k = title.trim().toLowerCase();
     let s = pr.sections.find((x) => x.title.toLowerCase() === k);
     if (!s) { s = { key: `${pr.key}-s${pr.sections.length + 1}`, title: title.trim() }; pr.sections.push(s); }
     return s.key;
   }
+  /** Add a task with the importer defaults to the plan and return it. */
   function baseTask(p, title) {
     p._n++;
     return {
@@ -276,6 +288,7 @@ const Importers = (() => {
   const addStep = (t, text, done) => t.steps.push({ id: `${t.key}-c${t.steps.length + 1}`, text, done: !!done });
   const appendNotes = (t, text) => { if (text) t.notes = t.notes ? t.notes + "\n\n" + text : text; };
 
+  /** Fill a plan's counts and drop empty fields; returns the plan. */
   function finish(p) {
     delete p._a; delete p._p; delete p._n;
     p.counts = {
@@ -292,6 +305,7 @@ const Importers = (() => {
     return locs.length > 5 ? `${shown} (+${locs.length - 5} more)` : shown;
   }
 
+  /** Header name (lower case, trimmed) → column index for a CSV header row. */
   function headerIndex(row) {
     const idx = {};
     row.forEach((h, i) => { const k = String(h).trim().toLowerCase(); if (k && !(k in idx)) idx[k] = i; });
@@ -322,6 +336,7 @@ const Importers = (() => {
   // ================================================================ TODOIST
   const TODOIST_RECUR = /^(ev(ery)?!?|each|daily|weekly|monthly|yearly|annually|everyday|every!?)\b|\bevery\b/i;
 
+  /** A Todoist export file name as its project name ("Errands [123].csv" → "Errands"). */
   function todoistProjectName(fileName) {
     let n = String(fileName || "").split(/[\\/]/).pop().replace(/\.csv$/i, "");
     n = n.replace(/\s*\[\d+\]\s*$/, "").replace(/_/g, " ").trim();
@@ -454,6 +469,7 @@ const Importers = (() => {
   const TT_PRIORITY = { 0: 0, 1: 1, 3: 2, 5: 3 };
   const truthy = (v) => /^(y|yes|true|1)$/i.test(String(v || "").trim());
 
+  /** TickTick checklist content (one item per line, done items marked) as checklist steps. */
   function ticktickChecklist(content) {
     const items = [];
     for (let line of String(content || "").split(/\r\n|\n|\r/)) {
@@ -469,6 +485,7 @@ const Importers = (() => {
     return items;
   }
 
+  /** A TickTick backup CSV (its preamble rows skipped): folders become areas, lists projects, columns sections; checklists, repeats, reminders and priorities come across. → plan */
   function ticktick(text, opts = {}) {
     const p = newPlan();
     const rows = parseCSV(text, ",");
@@ -584,13 +601,16 @@ const Importers = (() => {
   // contexts/tags → contexts/tags, standalone tasks stay outside projects.
   const DGT_STATUS = { 0: "inbox", 1: "next", 2: "next", 3: "someday", 4: "waiting", 5: "waiting", 6: "someday", 7: "someday", 8: "someday", 9: "cancelled", 10: "reference" };
   const DGT_STATUS_WORD = { none: "inbox", "next action": "next", next: "next", active: "next", planning: "someday", delegated: "waiting", waiting: "waiting", hold: "someday", postponed: "someday", someday: "someday", cancelled: "cancelled", canceled: "cancelled", reference: "reference" };
+  /** The first array among the named members of a DGT GTD export (case-insensitive). */
   function dgtCollection(o, names) {
     for (const k of Object.keys(o || {})) { if (names.includes(k.toLowerCase()) && Array.isArray(o[k])) return o[k]; }
     if (o && o.data && typeof o.data === "object") return dgtCollection(o.data, names);
     return [];
   }
+  /** The first non-empty member of o among keys (case-insensitive), else undefined. */
   const dgtF = (o, ...keys) => { for (const k of keys) { if (o[k] !== undefined && o[k] !== null && o[k] !== "") return o[k]; const K = Object.keys(o).find((x) => x.toLowerCase() === k.toLowerCase()); if (K && o[K] !== undefined && o[K] !== null && o[K] !== "") return o[K]; } return undefined; };
   const dgtIds = (v) => (v == null || v === "" ? [] : Array.isArray(v) ? v.map(String) : String(v).split(/[,;]\s*/).filter(Boolean));
+  /** A DGT GTD date (epoch ms, seconds or ISO text) as "YYYY-MM-DD[THH:MM]"; an unreadable one is reported through badDate. */
   function dgtDate(v, badDate) {
     if (v == null || v === "" || v === 0 || v === "0") return null;
     if (typeof v === "number" || /^\d{10,13}$/.test(String(v))) {
@@ -602,6 +622,7 @@ const Importers = (() => {
     if (!r) { badDate(); return null; }
     return r.kind === "date" ? r.value : r.value.slice(0, 16);
   }
+  /** A DGT GTD repeat description ("Daily", "Every 2 weeks", "Monthly") as a Trellis repeat rule, or null. */
   function dgtRepeat(text) {
     const s = String(text || "").trim().toLowerCase().replace(/^(norm|normal|completion|from completion|after completion)\s*:\s*/, (m) => (/compl/.test(m) ? "~" : ""));
     const fluid = s.startsWith("~"); const body = s.replace(/^~/, "").trim();
@@ -614,6 +635,7 @@ const Importers = (() => {
     if (!freq) return null;
     return { freq, interval, strategy: fluid ? "fluid" : "strict", ends: { type: "never" }, occurrence: 1, resetChecklist: true };
   }
+  /** A DGT GTD JSON export: folders → areas, projects and checklists, contexts and tags, statuses, dates and repeats; opts.existingIds skips tasks imported before. → plan */
   function dgtGTD(text, opts = {}) {
     let data;
     try { data = typeof text === "string" ? SJ.parse(stripBOM(text)) : { ok: true, value: text }; if (!data.ok) throw 0; data = data.value; } catch (e) { return { error: "The file is not valid JSON. Choose the JSON file from a DGT GTD export (unzip it first)." }; }
@@ -881,6 +903,7 @@ const Importers = (() => {
   const SKIP_HEADER = /(^|[\s_-])(id|gid|key|url|e-?mail)$|^(created|modified|last modified|updated)( at| on| date)?$|^parent/i;
   const looksDate = (v) => /^\d{4}-\d{1,2}-\d{1,2}|^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}/.test(v);
 
+  /** The date order ("YMD", "DMY" or "MDY") a column of dates uses, counted over its values (a part over 12 decides). */
   function detectDateFormat(values, delimiter) {
     let dmy = 0, mdy = 0, ymdN = 0;
     for (const v of values) {

@@ -16,7 +16,9 @@ const PLI = (() => {
   const H = {};
   // dup-ok: Node-required (test/plane-import.test.js), the pure part runs without core.js
   const lc = s => String(s == null ? "" : s).trim().toLowerCase();
+  /** A date value (ISO text or anything Date reads) as "YYYY-MM-DD", or null. */
   const day = v => { if (!v) return null; const s = String(v).trim(); const m = s.match(/^(\d{4}-\d{2}-\d{2})/); if (m) return m[1]; const d = new Date(s); return isNaN(d) ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  /** Plain text of a Jira description (Atlassian Document Format nodes, or a string); paragraphs and headings end lines. */
   const adf = n => (!n ? "" : typeof n === "string" ? n : Array.isArray(n) ? n.map(adf).join("") : n.type === "text" ? n.text || "" : (n.content ? adf(n.content) : "") + (n.type === "paragraph" || n.type === "heading" ? "\n" : ""));
   /** A status name → the state group it most likely belongs to. */
   function guessGroup(name, category) {
@@ -29,6 +31,7 @@ const PLI = (() => {
   }
   const PRIO = { highest: 4, blocker: 5, critical: 5, urgent: 4, high: 3, medium: 2, normal: 2, low: 1, lowest: 1, minor: 1, trivial: 1, "no priority": 0, none: 0, "": 0 };
   const guessPrio = v => (v == null ? 0 : typeof v === "number" ? v : lc(v) in PRIO ? PRIO[lc(v)] : /^p?[0-5]$/i.test(String(v).trim()) ? +String(v).trim().replace(/^p/i, "") : 0);
+  /** A CSV export as {head, data} (header trimmed, empty rows dropped), parsed with parse (Importers.parseCSV). */
   const csvRows = (text, parse) => { const rows = parse(text); const head = (rows[0] || []).map(h => String(h).trim()); return { head, data: rows.slice(1).filter(r => r.some(x => String(x || "").trim())) }; };
   const col = (head, ...names) => { for (const n of names) { const i = head.findIndex(h => lc(h) === lc(n)); if (i >= 0) return i; } return -1; };
   const cols = (head, name) => head.map((h, i) => (lc(h) === lc(name) ? i : -1)).filter(i => i >= 0);
@@ -106,7 +109,9 @@ const PLI = (() => {
   const KEY_RE = /\b([A-Za-z][A-Za-z0-9]{1,9})-(\d{1,7})\b/g;
   /** Identifiers (WEB-12) named in a text, upper-cased. */
   const refsIn = text => { const out = new Set(); let m; KEY_RE.lastIndex = 0; while ((m = KEY_RE.exec(String(text || "")))) out.add(m[1].toUpperCase() + "-" + +m[2]); return [...out]; };
+  /** GitHub pull requests as {provider, id, number, title, text, state, url, merged} (text: what KEY-n references are looked for in). */
   const normGithubPRs = list => (Array.isArray(list) ? list : []).map(p => ({ provider: "github", id: "gh" + (p.id || p.number), number: p.number, title: p.title || "", text: [p.title, p.body, p.head && p.head.ref].join(" "), state: p.merged_at ? "merged" : p.state === "closed" ? "closed" : "open", url: p.html_url || "" }));
+  /** GitLab merge requests in the same shape as normGithubPRs. */
   const normGitlabMRs = list => (Array.isArray(list) ? list : []).map(p => ({ provider: "gitlab", id: "gl" + (p.id || p.iid), number: p.iid, title: p.title || "", text: [p.title, p.description, p.source_branch].join(" "), state: p.state === "merged" ? "merged" : p.state === "closed" ? "closed" : "open", url: p.web_url || "" }));
   /** [{taskId, pr}] for tasks of projects with an identifier whose KEY-n a PR names. */
   function planLinks(prs, tasks, projects) {
@@ -143,6 +148,7 @@ const PLI = (() => {
   const st = () => (S.ui.pli = S.ui.pli || null);
   const KIND = { jira: "Jira", linear: "Linear", asana: "Asana" };
   const GROUP_NAMES = () => P.GROUPS.map(g => [g.key, T("sg." + g.key, g.label)]);
+  /** The import wizard for the file in S.ui.pli: project name, the state, priority and people mappings and a preview. */
   function wizardHTML() {
     const w = S.ui.pli; if (!w) return "";
     const m = w.map; const sel = (cls, k, cur, opts) => `<select class="ctl sm" data-act-change="pli-map" data-k="${cls}" data-v="${esc(k)}" aria-label="${esc(k)}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
@@ -156,6 +162,7 @@ const PLI = (() => {
       <div class="row-btns"><button class="btn" data-act="pli-cancel">${esc(T("cancel", "Cancel"))}</button><button class="btn primary" data-act="pli-go">${esc(T("importN", "Import {count, plural, one {# item} other {# items}}", { count: w.items.length }))}</button></div></div>`;
   }
   const show = () => { openModal(wizardHTML()); };
+  /** Start importing a Jira, Linear or Asana export (CSV or JSON): detect it, read its items and open the wizard; false (with a toast) when it can't be read. PLI.start */
   function start(text, file) {
     const kind = detect(text);
     if (!kind) { toast(T("notExport", "This doesn't look like a Jira, Linear or Asana export (CSV or JSON).")); return false; }
@@ -165,6 +172,7 @@ const PLI = (() => {
     show(); return true;
   }
   H.start = start;
+  /** Create the project and its work items from the wizard's plan (states, priorities, labels, parents); one undo step. → the project or null */
   function apply() {
     const w = S.ui.pli; if (!w) return null; const plan = buildPlan(w.items, w.map, { name: w.name });
     const made = { tasks: [], project: null };
@@ -246,6 +254,7 @@ const PLI = (() => {
   const getLast = pid => { try { return SJ.or(localStorage.getItem(lastKey(pid)), null); } catch (e) { return null; } };
   const setLast = (pid, v) => { try { localStorage.setItem(lastKey(pid), JSON.stringify(v)); } catch (e) { /* storage blocked */ } };
   H.getLast = getLast;
+  /** The pull-request timer: for each active project with a linked repository and a token, link its pull requests (runLinks) at most every 15 minutes; an error is kept per project. */
   async function autoRun() {
     for (const p of activeProjects()) {
       if (!p.prLink || !p.prLink.repo || !getTok(p.id)) continue; const last = getLast(p.id);

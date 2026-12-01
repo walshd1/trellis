@@ -23,6 +23,7 @@ const Plane = (() => {
   ];
   const GROUP_KEYS = GROUPS.map(g => g.key);
   const groupInfo = k => GROUPS.find(g => g.key === k) || null;
+  /** A new project's states: Backlog (default), Todo, In Progress, Done and Cancelled, one per group, with ids from mkId. */
   function defaultStates(mkId) {
     return [["Backlog", "backlog", true], ["Todo", "unstarted"], ["In Progress", "started"], ["Done", "completed"], ["Cancelled", "cancelled"]]
       .map(([name, group, def], i) => ({ id: mkId(), name, group, color: groupInfo(group).color, seq: (i + 1) * 1000, isDefault: !!def }));
@@ -68,6 +69,7 @@ const Plane = (() => {
     time: [{ key: "hours", label: "Hours", values: seq(1, 6) }],
   };
   const EST_TYPES = { points: "Points", categories: "Categories", time: "Time" };
+  /** Problems with an estimate system: a known type (points, categories, time) and 2 to 6 non-empty values of at most 20 characters, and more. → [error] (empty when fine) */
   function validateEstimate(type, values) {
     const errs = [];
     if (!EST_TYPES[type]) return ["Pick points, categories or time."];
@@ -86,6 +88,7 @@ const Plane = (() => {
   /* ---------- cycles ---------- */
   function cycleStatus(c, T) { if (!c.start || !c.end) return "draft"; if (T < c.start) return "upcoming"; if (T > c.end) return "completed"; return "current"; }
   const daysLeft = (c, T) => Math.max(0, diffD(T, c.end));
+  /** A cycle's status as display text: days left (current), starts in n days (upcoming), Draft or Completed. */
   function cycleStatusLabel(c, T) {
     const s = cycleStatus(c, T);
     if (s === "current") { const n = daysLeft(c, T); return n === 0 ? "Last day" : `${n} day${n === 1 ? "" : "s"} left`; }
@@ -95,6 +98,7 @@ const Plane = (() => {
   const sameScope = (a, b) => (a.projectId || null) === (b.projectId || null);
   function cyclesOverlap(a, b) { return sameScope(a, b) && !!(a.start && a.end && b.start && b.end) && a.start <= b.end && b.start <= a.end; }
   const OVERLAP_MSG = "Cycle dates overlap with another cycle. Clear both dates to save it as a draft instead.";
+  /** Why a cycle can't be saved (no name, only one date, end before start, overlapping another cycle in its scope), or null. */
   function validateCycle(c, cycles) {
     if (!String(c.name || "").trim()) return "Give the cycle a name.";
     if (!!c.start !== !!c.end) return "Set both dates, or clear both to save a draft.";
@@ -143,6 +147,7 @@ const Plane = (() => {
   const MODULE_STATUSES = [["backlog", "Backlog", "#a3a3a3"], ["planned", "Planned", "#3f76ff"], ["in-progress", "In progress", "#f59e0b"], ["paused", "Paused", "#737373"], ["completed", "Completed", "#16a34a"], ["cancelled", "Cancelled", "#dc2626"]];
   const moduleStatusInfo = k => { const m = MODULE_STATUSES.find(x => x[0] === k) || MODULE_STATUSES[1]; return { key: m[0], label: m[1], color: m[2] }; };
   const canArchiveModule = m => m.status === "completed" || m.status === "cancelled";
+  /** Why a module can't be saved (no name, target before start), or null. */
   function validateModule(m) {
     if (!String(m.name || "").trim()) return "Give the module a name.";
     if (m.start && m.target && m.start > m.target) return "The target date must be on or after the start date.";
@@ -152,6 +157,7 @@ const Plane = (() => {
   /* ---------- stale automations ---------- */
   const MONTH_CHOICES = [0, 1, 3, 6, 9, 12];
   const CLOSABLE = ["inbox", "next", "waiting", "someday"];
+  /** Plane project automations (project.automation): items to auto-archive and items to auto-close, also by their cycle or module (opts.cycles, opts.modules). → {archive: [ids], close: [ids]} */
   function staleActions(tasks, projects, now, opts = {}) {
     const T = ymdOf(now); const t0 = now.getTime(); const out = { archive: [], close: [] };
     const cyc = {}; (opts.cycles || []).forEach(c => { cyc[c.id] = c; });
@@ -174,6 +180,7 @@ const Plane = (() => {
   const X_AXES = [["status", "Status"], ["stateGroup", "State group"], ["priority", "Priority"], ["tag", "Tag"], ["context", "Context"], ["project", "Project"], ["area", "Area"], ["points", "Estimate points"], ["cycle", "Cycle"], ["module", "Module"], ["completedWeek", "Completed date (week)"], ["dueWeek", "Due date (week)"], ["createdWeek", "Created date (week)"]];
   const STATUS_ORDER = ["inbox", "next", "waiting", "someday", "reference", "done", "archived", "cancelled"];
   function weekOf(s, weekStart = 1) { const d = parse(s); const back = (d.getDay() - weekStart + 7) % 7; d.setDate(d.getDate() - back); return ymdOf(d); }
+  /** The keys an item falls under on a chart or analytics X axis (state, group, priority, labels, assignees, cycle, module, project, dates by week). → [[key, label]] */
   function xKeys(t, x, L) {
     const wk = s => { const k = weekOf(s, L.weekStart ?? 1); return [[k, shortDate(k)]]; };
     switch (x) {
@@ -193,6 +200,7 @@ const Plane = (() => {
     }
     return [];
   }
+  /** Bar chart data: items grouped by X axis key, counted or summed by estimate points (y "points"); weeks by date, state groups in group order. → [{key, label, value}] */
   function chartData(tasks, x, y, L = {}) {
     const m = new Map();
     tasks.forEach(t => { const w = y === "points" ? pointsOf(t) : 1; xKeys(t, x, L).forEach(([k, label]) => { const e = m.get(k) || { key: k, label, value: 0 }; e.value += w; m.set(k, e); }); });

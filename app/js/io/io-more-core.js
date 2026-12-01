@@ -15,6 +15,7 @@ const IOP = (() => {
   const dec = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
   const hash = s => { let h = 5381; s = String(s); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36); };
   const dataUrl = (bytes, mime) => (DXI._h ? DXI._h.dataUrlOf(bytes, mime) : Promise.resolve("data:" + mime + ";base64," + DX.b64(bytes)));
+  /** After an import: save pages now, toast the counts, open what was made and redraw. */
   const done = r => { try { W9P.flush(); } catch (e) { /* saved later */ } toast(LX("afp.imported", "Imported {pages, plural, one {# page} other {# pages}} and {projects, plural, one {# project} other {# projects}}.", { pages: r.pages.length, projects: 0 })); if (r.pages[0]) go("page-" + r.pages[0].id); return r; };
   const fail = e => { console.error(e); toast(LX("afp.importErr", "Those files couldn't be imported.")); };
   const files = el => { const f = [...((el && el.files) || [])]; if (el) el.value = ""; return f; };
@@ -31,6 +32,7 @@ const IOP = (() => {
   const bundleRe = /^(.*?\.(?:textbundle|bearnote))\//i;
   W.isBearZip = async f => { const ents = await readZip(f); return ents.some(e => bundleRe.test(e.name)) || ents.some(e => /(^|\/)info\.json$/.test(e.name) && /net\.shinyfrog\.bear/.test(utf8(e.data).slice(0, 4000))); };
   const TAG_RE = /(^|[\s(])#([^\s#][^#\n]*?[^\s#\\])#(?=[\s.,;:!?)]|$)|(^|[\s(])#([\p{L}\p{N}_\-/]*[\p{L}\p{N}_\-])(?=[\s.,;:!?)]|$)/gu;
+  /** Bear #tags in a note (nested ones as #a/b), skipping code, headings and links. */
   function bearTags(md) {
     const out = []; let fence = false;
     md.split("\n").forEach(l => { if (/^\s*(```|~~~)/.test(l)) { fence = !fence; return; } if (fence || /^\s{0,3}#{1,6}\s/.test(l)) return; l.replace(/`[^`]*`/g, "").replace(/\]\([^)]*\)|https?:\/\/\S+/g, "").replace(TAG_RE, (m, a, multi, b, one) => { const t = (multi || one || "").trim(); if (t && !/^\d+$/.test(t)) out.push(t); return m; }); });
@@ -61,6 +63,7 @@ const IOP = (() => {
     });
     return { pages: made, projects: [] };
   }
+  /** Import a Bear backup (.bear2bk TextBundles) or Markdown files: tags become doc tags and file the pages, pictures come along. → {pages} */
   async function bear(fs, parentId) {
     const notes = [];
     for (const f of fs) {
@@ -78,6 +81,7 @@ const IOP = (() => {
     W.test.lastBear = notes;
     return bearPages(notes, parentId);
   }
+  /** A picture of an imported note (a ZIP entry by path, relative to its note) as a data: URL, or null. */
   async function img(by, ents, path, root) {
     let e = by.get(norm(path).toLowerCase());
     if (!e) { const b = base(path).toLowerCase(); e = ents.find(x => (!root || x.name.startsWith(root)) && base(x.name).toLowerCase() === b); }
@@ -92,6 +96,7 @@ const IOP = (() => {
   const latin1 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return s; };
   const bin = s => { const o = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) o[i] = s.charCodeAt(i) & 255; return o; };
   const qp = s => bin(s.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/gi, (m, h) => String.fromCharCode(parseInt(h, 16))));
+  /** MIME part headers (folded lines joined) as {lower-case name: value}. */
   function headers(block) { const h = {}; block.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/).forEach(l => { const i = l.indexOf(":"); if (i > 0) h[l.slice(0, i).trim().toLowerCase()] = l.slice(i + 1).trim(); }); return h; }
   /** .mht bytes → {html, title?} with the images as data: URLs. */
   async function mht(bytes) {
@@ -112,6 +117,7 @@ const IOP = (() => {
     }
     return { html };
   }
+  /** Import OneNote pages saved as a Single File Web Page (.mht): quoted-printable HTML and embedded pictures, sanitised; remote images held until clicked. → {pages} */
   async function onenote(fs, parentId) {
     const pages = [];
     for (const f of fs) {
@@ -134,6 +140,7 @@ const IOP = (() => {
      relative paths, data: images and attached files written to files/ and linked relatively. */
   const yq = v => JSON.stringify(String(v)); // a YAML double-quoted scalar
   const fname = s => String(s || "Untitled").replace(/[\\/:*?"<>|#\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80).replace(/^\.+$/, "_") || "Untitled";
+  /** The whole space as Markdown in a ZIP: pages in their folders with front matter, tasks per project, attachments as files. → Uint8Array */
   async function buildSpaceZip() {
     const z = await lzJS("io/export-zip-core").then(() => W9D._z);
     const seen = new Set(); const rows = [];
@@ -195,6 +202,7 @@ const IOP = (() => {
      column) a new library property whose type is guessed from its values (number, date, checkbox, URL, e-mail, select,
      multi-select, text) and can be changed. Options: header row, delimiter, transpose. Parsing: Importers (RFC 4180). */
   const CK = { checkbox: /^(true|false|yes|no|y|n|x|0|1|✓|✔|checked|unchecked|on|off)$/i, number: /^[-+]?(\d{1,3}([ ,.']\d{3})*|\d+)([.,]\d+)?%?$/, date: /^(\d{4}-\d{1,2}-\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})$/, url: /^(https?:\/\/|www\.)\S+$/i, email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ };
+  /** A property type for a CSV column from its values: checkbox, date, number, url, email, multi-select, select or text. */
   function csvGuess(vals) {
     const v = vals.map(x => String(x == null ? "" : x).trim()).filter(Boolean); if (!v.length) return "text";
     for (const k of ["checkbox", "date", "number", "url", "email"]) if (v.every(x => CK[k].test(x)) && (k !== "checkbox" || new Set(v.map(x => x.toLowerCase())).size <= 2)) return k === "email" && !PROP_TYPES.email ? "text" : k;
@@ -205,12 +213,14 @@ const IOP = (() => {
   }
   W.csvGuess = csvGuess;
   const C = W.csv = { st: null };
+  /** The CSV being imported as {head, data} with the options applied (delimiter, header row, transpose; at most 5,000 rows). */
   function csvTable() {
     const s = C.st; let rows = Importers.parseCSV(s.text, s.delim || undefined).filter(r => r.some(c => String(c).trim()));
     if (s.tr) { const n = Math.max(0, ...rows.map(r => r.length)); rows = Array.from({ length: n }, (_, i) => rows.map(r => r[i] == null ? "" : r[i])); }
     const w = Math.max(0, ...rows.map(r => r.length)); const head = s.hdr && rows.length ? rows[0].map((h, i) => String(h).trim() || I7s("Column") + " " + (i + 1)) : Array.from({ length: w }, (_, i) => I7s("Column") + " " + (i + 1));
     return { head: Array.from({ length: w }, (_, i) => head[i] || I7s("Column") + " " + (i + 1)), data: (s.hdr ? rows.slice(1) : rows).slice(0, 5000) };
   }
+  /** The CSV's columns with their guessed (or chosen) property types; reset guesses again. */
   function csvCols(reset) {
     const t = csvTable(); const s = C.st;
     if (reset || !s.cols || s.cols.length !== t.head.length) { s.cols = t.head.map((h, i) => ({ name: h.slice(0, 120), ptype: csvGuess(t.data.slice(0, 500).map(r => r[i])), on: true })); s.title = Math.max(0, s.cols.findIndex(c => c.ptype === "text")); }
@@ -219,6 +229,7 @@ const IOP = (() => {
   const PT = ["text", "number", "date", "checkbox", "url", "email", "select", "multi"].filter(k => PROP_TYPES[k]);
   const ptName = k => (PROP_TYPES[k] && PROP_TYPES[k].label ? PROP_TYPES[k].label() : k);
   const pageTypes = () => OM.types({ noPlane: true }).filter(t => t.id !== "project" && t.layout !== "set" && t.layout !== "collection" && t.id !== "file");
+  /** The CSV import dialog: options, a type per column and a preview of the first rows. */
   function csvHTML() {
     const s = C.st; const t = csvCols(false); const sel = (v, opts, act, lab) => `<select class="ctl" data-act-change="${act}" aria-label="${esc(lab)}">${opts.map(([k, l]) => `<option value="${esc(k)}" ${String(v) === String(k) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     const sw = (on, act, lab) => `<label class="switch"><input type="checkbox" data-act-change="${act}" ${on ? "checked" : ""}><span>${esc(lab)}</span></label>`;
@@ -235,6 +246,7 @@ const IOP = (() => {
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="iop-csv-go" ${t.data.length ? "" : "disabled"}>${esc(IT("csvGo", "Create {count, plural, one {# object} other {# objects}}", { count: t.data.length }))}</button></div>`;
   }
   const reCsv = () => { const b = document.querySelector("#modalWrap .iop-csvm"); if (b) b.innerHTML = csvHTML(); };
+  /** Start importing a CSV file as a collection (or a page with a table): read it and show the dialog. */
   function csvOpen(text, name) {
     C.st = { text: String(text).replace(/^\uFEFF/, ""), name: name || "CSV", delim: "", hdr: true, tr: false, type: "page", coll: String(name || "CSV").replace(/\.(csv|tsv|txt)$/i, ""), cols: null };
     if (/\.tsv$/i.test(name || "")) C.st.delim = "\t";
@@ -261,6 +273,7 @@ const IOP = (() => {
     const comma = vals.some(v => /^[-+]?\d+,\d+%?$/.test(v) && !/^[-+]?\d{1,3},\d{3}$/.test(v)) || (vals.some(v => /,\d{1,2}%?$/.test(v)) && !vals.some(v => /\.\d{1,2}%?$/.test(v)));
     return v => { const c = String(v).replace(/[\s'% ]/g, ""); const n = parseFloat(comma ? c.replace(/\./g, "").replace(",", ".") : c.replace(/,/g, "")); return Number.isFinite(n) ? n : null; };
   }
+  /** Create the collection (an object type with a property per column and an item per row) or the table page from the CSV. */
   function csvCreate() {
     const s = C.st; const t = csvCols(false); if (!t.data.length) return null;
     const cols = s.cols.map((c, i) => Object.assign({ i }, c)).filter(c => c.i !== s.title && c.on);
@@ -310,6 +323,7 @@ const IOP = (() => {
     return AFE.htmlToMd(box).replace(/\n{3,}/g, "\n\n").trim().slice(0, 500000);
   }
   W.clipMd = clipMd;
+  /** The web clipper dialog: URL, title, selection or page text and where it goes. */
   function clipDialog() {
     const c = IOPS.clip; if (!c) return;
     const md = c.html ? clipMd(c.html, c.url) : ""; W.clipNow = { title: c.title || httpUrl(c.url) || LX("sub.untitled", "Untitled"), url: httpUrl(c.url), md };
