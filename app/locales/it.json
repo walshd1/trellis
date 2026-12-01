@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira e app Omni",
   "lzf.connH": "Sincronizza con Jira e importa o esporta file di OpenProject, OmniFocus e OmniPlan.",
   "lzf.obs": "Vault di Obsidian",
-  "lzf.obsH": "Controlla una cartella vault di Obsidian e riscrivi i completamenti nelle sue note."
+  "lzf.obsH": "Controlla una cartella vault di Obsidian e riscrivi i completamenti nelle sue note.",
+  "lzf.tt": "Registro lavoro e Chiudi la giornata",
+  "lzf.ttH": "Le pagine Registro lavoro e Chiudi la giornata e l'esportazione del registro. Disattivandolo vengono nascoste; il timer, i pulsanti di avvio e il tempo registrato continuano a funzionare."
 }

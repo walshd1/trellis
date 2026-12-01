@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira y apps Omni",
   "lzf.connH": "Sincroniza con Jira e importa o exporta archivos de OpenProject, OmniFocus y OmniPlan.",
   "lzf.obs": "Bóveda de Obsidian",
-  "lzf.obsH": "Vigila una carpeta de bóveda de Obsidian y escribe las tareas completadas en sus notas."
+  "lzf.obsH": "Vigila una carpeta de bóveda de Obsidian y escribe las tareas completadas en sus notas.",
+  "lzf.tt": "Registro de trabajo y Cerrar el día",
+  "lzf.ttH": "Las páginas Registro de trabajo y Cerrar el día y la exportación del registro. Al desactivarlo se ocultan; el temporizador, los botones de inicio y el tiempo registrado siguen funcionando."
 }

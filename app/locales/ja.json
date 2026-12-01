@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira と Omni アプリ",
   "lzf.connH": "Jira と同期し、OpenProject・OmniFocus・OmniPlan のファイルを読み込み・書き出しします。",
   "lzf.obs": "Obsidian の保管庫",
-  "lzf.obsH": "Obsidian の保管庫フォルダーを監視し、完了をノートに書き戻します。"
+  "lzf.obsH": "Obsidian の保管庫フォルダーを監視し、完了をノートに書き戻します。",
+  "lzf.tt": "作業ログと 1 日を締めくくる",
+  "lzf.ttH": "作業ログと「1 日を締めくくる」のページ、作業ログのエクスポート。オフにすると非表示になります。タイマー、再生ボタン、記録した時間はそのまま使えます。"
 }

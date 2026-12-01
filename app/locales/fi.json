@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira ja Omni-sovellukset",
   "lzf.connH": "Synkronoi Jiran kanssa ja tuo tai vie OpenProject-, OmniFocus- ja OmniPlan-tiedostoja.",
   "lzf.obs": "Obsidian-holvi",
-  "lzf.obsH": "Seuraa Obsidian-holvin kansiota ja kirjoita valmistumiset takaisin sen muistiinpanoihin."
+  "lzf.obsH": "Seuraa Obsidian-holvin kansiota ja kirjoita valmistumiset takaisin sen muistiinpanoihin.",
+  "lzf.tt": "Työloki ja Päätä päivä",
+  "lzf.ttH": "Työloki- ja Päätä päivä -sivut sekä työlokin vienti. Pois päältä ne piilotetaan; ajastin, käynnistyspainikkeet ja kirjattu aika toimivat edelleen."
 }

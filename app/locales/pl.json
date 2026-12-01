@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira i aplikacje Omni",
   "lzf.connH": "Synchronizacja z Jirą oraz import i eksport plików OpenProject, OmniFocus i OmniPlan.",
   "lzf.obs": "Sejf Obsidian",
-  "lzf.obsH": "Obserwuj folder sejfu Obsidian i zapisuj ukończenia z powrotem w jego notatkach."
+  "lzf.obsH": "Obserwuj folder sejfu Obsidian i zapisuj ukończenia z powrotem w jego notatkach.",
+  "lzf.tt": "Dziennik pracy i Zakończ dzień",
+  "lzf.ttH": "Strony Dziennik pracy i Zakończ dzień oraz eksport dziennika. Wyłączenie je ukrywa; minutnik, przyciski odtwarzania i zmierzony czas działają dalej."
 }

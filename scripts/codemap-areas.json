@@ -831,6 +831,11 @@
    "area": "tasks",
    "to": "js/tasks/time-tracking.js"
   },
+  "js/tasks/time-tracking-ui.js": {
+   "area": "tasks",
+   "to": "js/tasks/time-tracking-ui.js",
+   "note": "Finish day, the Worklog and its export and the time-tracking Settings section, split from js/tasks/time-tracking.js: the \"timetracking\" Lazy group."
+  },
   "js/tasks/todoist-ticktick-extras.js": {
    "area": "tasks",
    "to": "js/tasks/todoist-ticktick-extras.js",

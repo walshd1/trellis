@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira và ứng dụng Omni",
   "lzf.connH": "Đồng bộ với Jira, và nhập hoặc xuất tệp OpenProject, OmniFocus và OmniPlan.",
   "lzf.obs": "Kho Obsidian",
-  "lzf.obsH": "Theo dõi thư mục kho Obsidian và ghi việc đã hoàn thành trở lại ghi chú."
+  "lzf.obsH": "Theo dõi thư mục kho Obsidian và ghi việc đã hoàn thành trở lại ghi chú.",
+  "lzf.tt": "Nhật ký công việc và Kết thúc ngày",
+  "lzf.ttH": "Các trang Nhật ký công việc và Kết thúc ngày cùng phần xuất nhật ký. Tắt đi sẽ ẩn chúng; bộ hẹn giờ, nút bắt đầu và thời gian đã ghi vẫn hoạt động."
 }

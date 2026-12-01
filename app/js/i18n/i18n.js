@@ -8445,7 +8445,9 @@ const I18n = (() => {
     "lzf.conn": "Jira and Omni apps",
     "lzf.connH": "Sync with Jira, and import or export OpenProject, OmniFocus and OmniPlan files.",
     "lzf.obs": "Obsidian vault",
-    "lzf.obsH": "Watch an Obsidian vault folder and write completions back to its notes."
+    "lzf.obsH": "Watch an Obsidian vault folder and write completions back to its notes.",
+    "lzf.tt": "Worklog and Finish day",
+    "lzf.ttH": "The Worklog and Finish day pages and the worklog export. Turning it off hides them; the timer, the play buttons and tracked time keep working."
   };
   const LOCALES = { en: EN };
   let lang = "en";

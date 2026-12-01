@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira dan aplikasi Omni",
   "lzf.connH": "Sinkronkan dengan Jira, dan impor atau ekspor file OpenProject, OmniFocus, dan OmniPlan.",
   "lzf.obs": "Vault Obsidian",
-  "lzf.obsH": "Pantau folder vault Obsidian dan tulis tugas yang selesai kembali ke catatannya."
+  "lzf.obsH": "Pantau folder vault Obsidian dan tulis tugas yang selesai kembali ke catatannya.",
+  "lzf.tt": "Log kerja dan Akhiri hari",
+  "lzf.ttH": "Halaman Log kerja dan Akhiri hari serta ekspor log kerja. Menonaktifkannya menyembunyikan semuanya; pengatur waktu, tombol putar, dan waktu tercatat tetap berfungsi."
 }

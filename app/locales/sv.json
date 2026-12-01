@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira och Omni-appar",
   "lzf.connH": "Synka med Jira, och importera eller exportera filer från OpenProject, OmniFocus och OmniPlan.",
   "lzf.obs": "Obsidian-valv",
-  "lzf.obsH": "Bevaka en Obsidian-valvmapp och skriv tillbaka slutförda uppgifter till anteckningarna."
+  "lzf.obsH": "Bevaka en Obsidian-valvmapp och skriv tillbaka slutförda uppgifter till anteckningarna.",
+  "lzf.tt": "Arbetslogg och Avsluta dagen",
+  "lzf.ttH": "Sidorna Arbetslogg och Avsluta dagen och exporten av arbetsloggen. Stängs den av döljs de; timern, startknapparna och den registrerade tiden fortsätter att fungera."
 }

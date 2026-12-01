@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira 和 Omni 应用",
   "lzf.connH": "与 Jira 同步，并导入或导出 OpenProject、OmniFocus 和 OmniPlan 文件。",
   "lzf.obs": "Obsidian 仓库",
-  "lzf.obsH": "监视 Obsidian 仓库文件夹，并把完成状态写回笔记。"
+  "lzf.obsH": "监视 Obsidian 仓库文件夹，并把完成状态写回笔记。",
+  "lzf.tt": "工作日志和结束今天",
+  "lzf.ttH": "工作日志和“结束今天”页面，以及工作日志导出。关闭后它们会隐藏；计时器、开始按钮和已记录的时间照常工作。"
 }

@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira és Omni-alkalmazások",
   "lzf.connH": "Szinkronizálás a Jirával, valamint OpenProject-, OmniFocus- és OmniPlan-fájlok importálása vagy exportálása.",
   "lzf.obs": "Obsidian-széf",
-  "lzf.obsH": "Obsidian-széf mappájának figyelése, és a teljesítések visszaírása a jegyzeteibe."
+  "lzf.obsH": "Obsidian-széf mappájának figyelése, és a teljesítések visszaírása a jegyzeteibe.",
+  "lzf.tt": "Munkanapló és Nap lezárása",
+  "lzf.ttH": "A Munkanapló és a Nap lezárása oldal és a munkanapló exportja. Kikapcsolva elrejtődnek; az időzítő, az indítógombok és a mért idő tovább működik."
 }

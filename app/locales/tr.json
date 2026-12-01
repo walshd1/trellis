@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira ve Omni uygulamaları",
   "lzf.connH": "Jira ile eşitleyin; OpenProject, OmniFocus ve OmniPlan dosyalarını içe veya dışa aktarın.",
   "lzf.obs": "Obsidian kasası",
-  "lzf.obsH": "Bir Obsidian kasa klasörünü izleyin ve tamamlananları notlarına geri yazın."
+  "lzf.obsH": "Bir Obsidian kasa klasörünü izleyin ve tamamlananları notlarına geri yazın.",
+  "lzf.tt": "İş günlüğü ve Günü bitir",
+  "lzf.ttH": "İş günlüğü ve Günü bitir sayfaları ile iş günlüğü dışa aktarımı. Kapatmak bunları gizler; zamanlayıcı, başlat düğmeleri ve kaydedilen süre çalışmaya devam eder."
 }
