@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira a aplikace Omni",
   "lzf.connH": "Synchronizace s Jirou a import nebo export souborů OpenProject, OmniFocus a OmniPlan.",
   "lzf.obs": "Trezor Obsidian",
-  "lzf.obsH": "Sledování složky trezoru Obsidian a zapisování dokončení zpět do jeho poznámek."
+  "lzf.obsH": "Sledování složky trezoru Obsidian a zapisování dokončení zpět do jeho poznámek.",
+  "lzf.imp": "Importy a formáty exportu",
+  "lzf.impH": "Import z jiných aplikací (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper a další) a export souborů TaskPaper, HTML nebo Todoist. Zálohy fungují i při vypnutí."
 }

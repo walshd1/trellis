@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira و برنامه‌های Omni",
   "lzf.connH": "همگام‌سازی با Jira و وارد یا صادر کردن فایل‌های OpenProject، OmniFocus و OmniPlan.",
   "lzf.obs": "خزانهٔ Obsidian",
-  "lzf.obsH": "پوشهٔ خزانهٔ Obsidian را زیر نظر بگیرید و انجام‌شدن کارها را در یادداشت‌هایش بنویسید."
+  "lzf.obsH": "پوشهٔ خزانهٔ Obsidian را زیر نظر بگیرید و انجام‌شدن کارها را در یادداشت‌هایش بنویسید.",
+  "lzf.imp": "درون‌ریزی و قالب‌های برون‌بری",
+  "lzf.impH": "از برنامه‌های دیگر (Vikunja، Trello، Microsoft To Do، Taskwarrior، TaskPaper و بیشتر) درون‌ریزی کنید و فایل‌های TaskPaper، HTML یا Todoist برون‌بری کنید. پشتیبان‌گیری با خاموش بودن این گزینه ادامه دارد."
 }

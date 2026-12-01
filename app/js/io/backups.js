@@ -1,13 +1,18 @@
 /* Automatic backups (prefix io, strings io.*; part of IOXUI): on a schedule (Settings → Data → Automatic backups: on by default,
  * daily, keep 7) a JSON backup of every workspace goes into IndexedDB ("trellis-autobackup-v1"; memory where it is missing) and, when
- * a folder is chosen (File System Access API), into that folder too; unchanged data is not backed up twice (IOX.fnv), and old
- * backups rotate out (IOX.rotate). A backup can be downloaded or restored (Importers.backup). The schedule runs at start-up and on
- * visibility changes, so this file stays eager. Registers: ACT io-bk-now, -set, -dl, -del, -restore, -folder, -folder-off,
- * -folder-perm; SETTINGS_SECTIONS. Tests: test/io-extra.smoke.js, test/workspaces-scope.smoke.js, test/io-extra.test.js. */
+ * a folder is chosen (File System Access API), into that folder too; unchanged data is not backed up twice (TrellisSyncMerge.fnv),
+ * and old backups rotate out (rotate below). A backup can be downloaded or restored (Importers.backup, which loads the Lazy group
+ * "importers" first, so backups work with that feature off). The schedule runs at start-up and on visibility changes, so this file
+ * stays eager. Registers: ACT io-bk-now, -set, -dl, -del, -restore, -folder, -folder-off, -folder-perm; SETTINGS_SECTIONS.
+ * Node: requiring this file gives the pure schedule {EVERY_MS, backupDue, rotate}. Tests: test/io-extra.smoke.js,
+ * test/workspaces-scope.smoke.js, test/io-extra.test.js IO-U14. */
 "use strict";
-(function () {
+(function (P) {
+  if (typeof window === "undefined") { module.exports = P; return; }
   if (!window.IOXUI) return;
   const W = IOXUI;
+  const { backupDue, rotate } = P;
+  const fnv = TrellisSyncMerge.fnv; // lib/sync-merge.js
   const { IT, deliver, everyWs, lpOk, pl, refresh, spx, stamp } = W._h;
   /* ---------- automatic backups (IndexedDB, rotating; optional folder in browsers with the File System Access API) ---------- */
   const BK_DEF = { on: true, every: "day", keep: 7 };
@@ -46,12 +51,12 @@
     if (busy) return busy;
     busy = (async () => {
       const c = bkCfg(); const rows = await bkAll();
-      const data = payload(); const hash = IOX.fnv(JSON.stringify([S.tasks, S.projects, S.settings.areas || []])); // settings hold volatile bookkeeping (digestFired…)
+      const data = payload(); const hash = fnv(JSON.stringify([S.tasks, S.projects, S.settings.areas || []])); // settings hold volatile bookkeeping (digestFired…)
       if (reason !== "manual" && rows[0] && rows[0].hash === hash) { if (lpOk) lpSet("ioBackupAt", Date.now()); return null; }
       const r = { id: newId(), at: Date.now(), label: reason === "manual" ? "manual" : "auto", hash, size: data.length, data,
         counts: (d => ({ tasks: d.tasks.filter(t => !t.deletedAt).length, projects: d.projects.filter(p => !p.deletedAt).length }))(everyWs()) };
       await bkPut(r);
-      const { drop } = IOX.rotate(rows.concat(r), c.keep); for (const x of drop) await bkDel(x.id);
+      const { drop } = rotate(rows.concat(r), c.keep); for (const x of drop) await bkDel(x.id);
       if (lpOk) lpSet("ioBackupAt", r.at); W.backups++;
       await toFolder(r, c).catch(e => { W.folderMsg = String((e && e.message) || e); });
       await loadList(); refresh();
@@ -63,7 +68,7 @@
   async function checkDue() {
     if (typeof S === "undefined" || !S.ready || window.W5B_SANDBOX) return null; const c = bkCfg(); if (!c.on) return null; // no backups of the sandbox (js/core/sandbox.js)
     const last = (lpOk && lpGet("ioBackupAt", 0)) || 0;
-    if (!IOX.backupDue(last, c.every, Date.now())) return null;
+    if (!backupDue(last, c.every, Date.now())) return null;
     return runBackup("auto");
   }
   W.runBackup = runBackup; W.checkDue = checkDue; W.loadList = loadList;
@@ -86,12 +91,13 @@
   ACT["io-bk-folder-perm"] = async () => { const h = W.folder || (await metaGet("folder") || {}).handle; if (h && h.requestPermission && (await h.requestPermission({ mode: "readwrite" })) === "granted") { W.folderMsg = ""; await runBackup("manual"); } };
   ACT["io-bk-folder-off"] = async () => { W.folder = null; W.folderMsg = ""; await metaDel("folder"); refresh(); };
   ACT["io-bk-set"] = el => { const k = el.dataset.k; bkSet({ [k]: k === "on" ? el.checked : k === "keep" ? +el.value : el.value }); if (k === "keep") prune().catch(() => {}); refresh(); };
-  async function prune() { const { drop } = IOX.rotate(await bkAll(), bkCfg().keep); for (const x of drop) await bkDel(x.id); await loadList(); refresh(); }
+  async function prune() { const { drop } = rotate(await bkAll(), bkCfg().keep); for (const x of drop) await bkDel(x.id); await loadList(); refresh(); }
   ACT["io-bk-now"] = async () => { await runBackup("manual"); toast(IT("bkMade", "Backup saved on this device")); };
   ACT["io-bk-dl"] = async el => { const r = (await bkAll()).find(x => x.id === el.dataset.v); if (r) deliver(`trellis-backup-${stamp(new Date(r.at))}.json`, r.data, "application/json"); };
   ACT["io-bk-del"] = async el => { await bkDel(el.dataset.v); await loadList(); refresh(); };
   ACT["io-bk-restore"] = el => twoClick(el, IT("bkConfirm", "Confirm: replace current data"), async () => {
     const r = (await bkAll()).find(x => x.id === el.dataset.v); if (!r) return;
+    await Lazy.use("importers"); // Importers.backup (js/io/importers.js), loaded with the feature off too
     const v = Importers.backup(r.data); if (!v.ok) return toast(v.error);
     if (typeof recoverySnapshot === "function") recoverySnapshot("Before restoring a backup");
     const prev = JSON.parse(JSON.stringify((d => ({ tasks: d.tasks, projects: d.projects, settings: d.settings }))(everyWs())));
@@ -138,4 +144,12 @@
   .io-bk-t{display:flex;flex-direction:column;min-width:0}
   .io-bk-t .muted{font-size:12px}
   `);
-})();
+})((() => {
+  /* ---------- the schedule (pure; Node) ---------- */
+  const EVERY_MS = { hour: 3600e3, "6h": 6 * 3600e3, day: 86400e3, week: 7 * 86400e3 };
+  /** Whether a backup is due: none yet, or the interval (every: hour, 6h, day, week; default day) has passed, less a minute. */
+  const backupDue = (lastAt, every, now) => !lastAt || (now - lastAt) >= (EVERY_MS[every] || EVERY_MS.day) - 60e3;
+  /** Keep the newest `keep` items (by .at); returns {keep: [...newest first], drop: [...]}. */
+  function rotate(list, keep) { const s = (list || []).slice().sort((a, b) => b.at - a.at); const k = Math.max(1, keep | 0 || 7); return { keep: s.slice(0, k), drop: s.slice(k) }; }
+  return { EVERY_MS, backupDue, rotate };
+})());

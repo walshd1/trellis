@@ -223,6 +223,7 @@ const T = async (id, fn, o = {}) => {
 
   await T("W11X-S11", async ({ ev, p, ok }) => {
     // the restore summary counts pages and notes too
+    await ev(() => Lazy.load("importers")); // Importers (Lazy group "importers")
     const r = await ev(() => {
       const backup = { version: 2, tasks: [{ id: "t1", title: "a" }], projects: [], areas: [], settings: { pages: { p1: { id: "p1", title: "Doc" }, p2: { id: "p2", title: "Note", zk: { id: "1", type: "permanent" } }, p3: { id: "p3", title: "Box", zk: { box: true } }, p4: { id: "p4", title: "Gone", deletedAt: 5 } } } };
       return Importers.backup(JSON.stringify(backup)).summary;

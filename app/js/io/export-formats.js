@@ -1,13 +1,13 @@
-/* Settings → Data → Export formats: TaskPaper, HTML, Todoist CSV (prefix io). Loads at start-up (index.html). ACT:
- * io-export-taskpaper, io-export-html, io-exp-done, io-exp-ws, io-export-todoist, io-export-template. Registers:
- * SETTINGS_SECTIONS. Tests: test/io-extra.smoke.js, test/io-extra.test.js, test/workspaces-scope.smoke.js. */
+/* Settings → Data → Export formats: TaskPaper, HTML, Todoist CSV (prefix io, strings io.*). Loads lazily, last file of the Lazy
+ * group "importers" (js/io/import-ui.js, which holds this file's Settings section io-export and its ACT stubs at their old
+ * place, and its HTML, so the section draws without this file). ACT: io-export-taskpaper, io-export-html, io-exp-done, io-exp-ws,
+ * io-export-todoist, io-export-template. Tests: test/io-extra.smoke.js, test/io-extra.test.js, test/workspaces-scope.smoke.js. */
 "use strict";
 (function () {
   if (!window.IOXUI) return;
   const W = IOXUI;
-  const { IT, dataNow, deliver, liveProjects, safeName, wsOnly } = W._h;
+  const { IT, dataNow, deliver, safeName, lpOk } = W._h;
   /* ---------- exports ---------- */
-  const lpOk = typeof lpGet === "function";
   ACT["io-export-taskpaper"] = () => deliver(`trellis-${today()}.taskpaper`, IOX.toTaskPaper(dataNow(), { includeDone: lpOk && lpGet("ioExpDone", false) }), "text/plain");
   ACT["io-export-html"] = () => deliver(`trellis-${today()}.html`, IOX.toHTML(dataNow(), { includeDone: lpOk && lpGet("ioExpDone", false), now: new Date(), title: IT("htmlTitle", "Trellis tasks") }), "text/html");
   ACT["io-exp-done"] = el => { if (lpOk) lpSet("ioExpDone", el.checked || null); };
@@ -26,14 +26,4 @@
     deliver(`${safeName(p.name)}.csv`, IOX.toTodoistCSV(p, Object.values(S.tasks).filter(t => t.projectId === p.id), { template: true }), "text/csv");
   };
 
-  SETTINGS_SECTIONS.push({ id: "io-export", title: () => IT("expTitle", "Export formats"), html: () => {
-    const projects = liveProjects().filter(p => p.status !== "archived").sort((a, b) => a.name.localeCompare(b.name));
-    return `<p class="muted io-small">${esc(IT("expSub", "Take your tasks to other apps or onto paper. These exports include open tasks; tick the box to add completed ones to TaskPaper and HTML."))}</p>
-    <label class="switch"><input type="checkbox" data-act-change="io-exp-done" ${lpOk && lpGet("ioExpDone", false) ? "checked" : ""}><span>${esc(IT("expDone", "Include completed tasks"))}</span></label>
-    ${typeof OrgWs !== "undefined" && OrgWs.multi() ? `<label class="switch"><input type="checkbox" data-act-change="io-exp-ws" ${wsOnly() ? "checked" : ""}><span>${esc(IT("expWsOnly", "Only the open workspace (otherwise every workspace)"))}</span></label>` : ""}
-    <div class="fl-inline io-btns"><button type="button" class="btn sm" data-act="io-export-taskpaper">${ic("note")}${esc(IT("expTp", "Export TaskPaper"))}</button><button type="button" class="btn sm" data-act="io-export-html">${ic("note")}${esc(IT("expHtml", "Export HTML (printable)"))}</button><button type="button" class="btn sm" data-act="io-export-todoist">${ic("archive")}${esc(IT("expTd", "Export Todoist CSV (ZIP, one file per project)"))}</button><button type="button" class="btn sm" data-act="xo-open-tasks">${ic("table")}${esc(LX("xo.tasks", "Tasks as a spreadsheet…"))}</button></div>
-    <div class="fl-inline io-btns"><label class="io-field">${esc(IT("tplLabel", "Project template"))}<select class="ctl" data-io-tpl>${projects.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("") || `<option value="">${esc(IT("tplNone", "No projects yet"))}</option>`}</select></label><button type="button" class="btn sm" data-act="io-export-template" ${projects.length ? "" : "disabled"}>${ic("table")}${esc(IT("expTpl", "Export as Todoist template (CSV)"))}</button></div>
-    <p class="muted io-small">${esc(IT("expTdSub", "Todoist imports these files with “Import from template”; Trellis re-imports them with the Todoist importer. Templates leave out dates and assignees."))}</p>`;
-  } });
-  Object.assign(W._h, { lpOk });
 })();

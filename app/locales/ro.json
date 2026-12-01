@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira și aplicațiile Omni",
   "lzf.connH": "Sincronizează cu Jira și importă sau exportă fișiere OpenProject, OmniFocus și OmniPlan.",
   "lzf.obs": "Seif Obsidian",
-  "lzf.obsH": "Urmărește un dosar seif Obsidian și scrie finalizările înapoi în notițele lui."
+  "lzf.obsH": "Urmărește un dosar seif Obsidian și scrie finalizările înapoi în notițele lui.",
+  "lzf.imp": "Importuri și formate de export",
+  "lzf.impH": "Importă din alte aplicații (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper și altele) și exportă fișiere TaskPaper, HTML sau Todoist. Copiile de rezervă continuă când aceasta este oprită."
 }

@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira और Omni ऐप",
   "lzf.connH": "Jira के साथ सिंक करें, और OpenProject, OmniFocus और OmniPlan फ़ाइलें इम्पोर्ट या एक्सपोर्ट करें।",
   "lzf.obs": "Obsidian वॉल्ट",
-  "lzf.obsH": "Obsidian वॉल्ट फ़ोल्डर पर नज़र रखें और पूरे हुए काम उसके नोट्स में वापस लिखें।"
+  "lzf.obsH": "Obsidian वॉल्ट फ़ोल्डर पर नज़र रखें और पूरे हुए काम उसके नोट्स में वापस लिखें।",
+  "lzf.imp": "आयात और निर्यात प्रारूप",
+  "lzf.impH": "अन्य ऐप्स (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper और अधिक) से आयात करें और TaskPaper, HTML या Todoist फ़ाइलें निर्यात करें। इसे बंद रखने पर भी बैकअप चलते रहते हैं।"
 }

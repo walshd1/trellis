@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira dan aplikasi Omni",
   "lzf.connH": "Sinkronkan dengan Jira, dan impor atau ekspor file OpenProject, OmniFocus, dan OmniPlan.",
   "lzf.obs": "Vault Obsidian",
-  "lzf.obsH": "Pantau folder vault Obsidian dan tulis tugas yang selesai kembali ke catatannya."
+  "lzf.obsH": "Pantau folder vault Obsidian dan tulis tugas yang selesai kembali ke catatannya.",
+  "lzf.imp": "Impor dan format ekspor",
+  "lzf.impH": "Impor dari aplikasi lain (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper, dan lainnya) dan ekspor file TaskPaper, HTML, atau Todoist. Cadangan tetap berjalan saat ini mati."
 }

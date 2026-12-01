@@ -16,6 +16,7 @@ const T = async (id, fn, o = {}) => {
   await p.route(/^https?:\/\//, r => r.abort());
   if (o.clock !== false) await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
   await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
+  await p.evaluate(() => Lazy.load("importers")); // the parsers, preview and export formats (Lazy group "importers", js/io/import-ui.js)
   await p.addStyleTag({ content: "#alerts{display:none!important}" });
   if (!o.noBootWait) await p.waitForFunction(() => typeof IOXUI !== "undefined" && IOXUI.list.length >= 1, null, { timeout: 10000 }).catch(() => {}); // boot backup re-renders Settings
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(250));

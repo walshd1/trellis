@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira และแอป Omni",
   "lzf.connH": "ซิงค์กับ Jira และนำเข้าหรือส่งออกไฟล์ OpenProject, OmniFocus และ OmniPlan",
   "lzf.obs": "คลัง Obsidian",
-  "lzf.obsH": "เฝ้าดูโฟลเดอร์คลัง Obsidian และเขียนงานที่เสร็จกลับลงในโน้ต"
+  "lzf.obsH": "เฝ้าดูโฟลเดอร์คลัง Obsidian และเขียนงานที่เสร็จกลับลงในโน้ต",
+  "lzf.imp": "การนำเข้าและรูปแบบการส่งออก",
+  "lzf.impH": "นำเข้าจากแอปอื่น (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper และอื่น ๆ) และส่งออกไฟล์ TaskPaper, HTML หรือ Todoist การสำรองข้อมูลยังทำงานเมื่อปิดสิ่งนี้"
 }

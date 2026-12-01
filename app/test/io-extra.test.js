@@ -10,6 +10,7 @@ global.Recur = require("../js/core/recur.js");
 global.Importers = require("../js/io/importers.js");
 const Zip = require("../js/io/zip.js");
 const IOX = require("../js/io/importers-more.js");
+const BK = require("../js/io/backups.js"); // the backup schedule
 const FX = path.join(__dirname, "fixtures", "io");
 const F = f => fs.readFileSync(path.join(FX, f), "utf8");
 const now = new Date(2026, 10, 16, 10, 0);
@@ -227,8 +228,8 @@ function planToData(p) {
   await T("IO-U14 format detection and backup schedule / rotation", async () => {
     eq(["vikunja-data.json", "trello-board.json", "wekan-board.json", "planka-board.json", "mstodo-lists.json"].map(f => IOX.detectJSON(JSON.parse(F(f)))), ["vikunja", "trello", "wekan", "planka", "mstodo"], "detected");
     const D = 86400e3, t0 = Date.UTC(2026, 10, 16);
-    eq([IOX.backupDue(0, "day", t0), IOX.backupDue(t0 - D / 2, "day", t0), IOX.backupDue(t0 - D, "day", t0), IOX.backupDue(t0 - 3700e3, "hour", t0), IOX.backupDue(t0 - 6 * D, "week", t0)], [true, false, true, true, false], "due by interval");
-    const r = IOX.rotate([1, 5, 3, 4, 2].map(at => ({ at })), 3);
+    eq([BK.backupDue(0, "day", t0), BK.backupDue(t0 - D / 2, "day", t0), BK.backupDue(t0 - D, "day", t0), BK.backupDue(t0 - 3700e3, "hour", t0), BK.backupDue(t0 - 6 * D, "week", t0)], [true, false, true, true, false], "due by interval");
+    const r = BK.rotate([1, 5, 3, 4, 2].map(at => ({ at })), 3);
     eq([r.keep.map(x => x.at), r.drop.map(x => x.at)], [[5, 4, 3], [2, 1]], "keeps the newest N");
   });
 

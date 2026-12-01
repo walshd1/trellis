@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira und Omni-Apps",
   "lzf.connH": "Mit Jira synchronisieren und Dateien aus OpenProject, OmniFocus und OmniPlan importieren oder exportieren.",
   "lzf.obs": "Obsidian-Vault",
-  "lzf.obsH": "Einen Obsidian-Vault-Ordner beobachten und Erledigtes in seine Notizen zurückschreiben."
+  "lzf.obsH": "Einen Obsidian-Vault-Ordner beobachten und Erledigtes in seine Notizen zurückschreiben.",
+  "lzf.imp": "Importe und Exportformate",
+  "lzf.impH": "Aus anderen Apps importieren (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper und mehr) und TaskPaper-, HTML- oder Todoist-Dateien exportieren. Sicherungen laufen weiter, auch wenn dies aus ist."
 }

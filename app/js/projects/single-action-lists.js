@@ -39,7 +39,12 @@
   function urlPaste(a) {
     const text = String(a.content || a.text || a.taskpaper || "");
     if (!text.trim()) { toast(W5("pasteEmpty", "The paste link has no TaskPaper text.")); return true; }
-    if (typeof IOX === "undefined" || typeof IOXUI === "undefined" || !IOXUI.applyPlan) return false;
+    if (typeof IOXUI === "undefined" || !IOXUI.applyPlan) return false;
+    if (Lazy.loaded("importers")) return pasteNow(text, a);
+    Lazy.use("importers", () => pasteNow(text, a)); return true; // IOX.taskpaper (js/io/importers-more.js)
+  }
+  /** Apply the TaskPaper text of a paste link (the importers loaded). */
+  function pasteNow(text, a) {
     const plan = IOX.taskpaper(text, { now: typeof wallNow === "function" ? wallNow() : new Date() });
     if (!plan || plan.error) { toast((plan && plan.error) || W5("pasteBad", "The TaskPaper text couldn't be read.")); return true; }
     const rec = IOXUI.applyPlan(plan, { src: "TaskPaper", batch: newId() });

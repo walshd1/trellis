@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira y apps Omni",
   "lzf.connH": "Sincroniza con Jira e importa o exporta archivos de OpenProject, OmniFocus y OmniPlan.",
   "lzf.obs": "Bóveda de Obsidian",
-  "lzf.obsH": "Vigila una carpeta de bóveda de Obsidian y escribe las tareas completadas en sus notas."
+  "lzf.obsH": "Vigila una carpeta de bóveda de Obsidian y escribe las tareas completadas en sus notas.",
+  "lzf.imp": "Importadores y formatos de exportación",
+  "lzf.impH": "Importa desde otras apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper y más) y exporta archivos TaskPaper, HTML o Todoist. Las copias de seguridad siguen funcionando con esto desactivado."
 }

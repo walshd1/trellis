@@ -66,7 +66,8 @@ Object.assign(ACT, {
   "bulk-clear": () => { S.sel.clear(); render(); },
   "bulk-done": () => { Store.batch(() => [...S.sel].forEach(id => completeTask(id))); S.sel.clear(); render(); }, // one change set: one undo step (js/taskwarrior/undo.js)
   "bulk-trash": () => { const ids = [...S.sel]; ids.forEach(id => trashTask(id, { silent: true })); S.sel.clear(); toast(I7("t.MovedtoTrash", "Moved {n} to Trash", { n: ids.length }), () => ids.forEach(restoreTask)); render(); },
-  "bulk-export": () => {
+  "bulk-export": async () => {
+    await Lazy.use("importers"); // Importers (js/io/importers.js)
     const ids = [...S.sel]; const tasks = ids.map(id => S.tasks[id]); const csv = Importers.toMindwtrCSV({ tasks, projects: Object.values(S.projects), areas: visibleAreas() });
     if (CAP.downloads) Promise.resolve(CAP.downloads.save({ filename: `trellis-${today()}.csv`, data: csv })).then(() => toast("CSV saved"), () => toast("CSV wasn't saved."));
     else Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(csv)).then(() => toast("CSV copied to the clipboard"), () => toast("Couldn't copy the CSV."));

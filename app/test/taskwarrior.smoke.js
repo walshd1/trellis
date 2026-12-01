@@ -15,6 +15,7 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   await p.route(/^https?:\/\//, r => r.abort());
   await p.clock.install({ time: new Date("2026-11-16T10:00:00") }); // a Monday
   await p.goto(url + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
+  await p.evaluate(() => Lazy.load("importers")); // the importers and Settings → Data sections (Lazy group "importers")
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
   await ev(() => ACT.examples()); await wait(300);
   await p.addStyleTag({ content: "#alerts,.toasts{display:none!important}" });

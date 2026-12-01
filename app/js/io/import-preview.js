@@ -1,0 +1,196 @@
+/* Settings → Data → More importers, the part loaded on first use (Lazy group "importers", registered by js/io/import-ui.js, after
+ * js/io/importers.js and js/io/importers-more.js): reading import files (ZIP, folders, Outlook CSV), each source's plan
+ * (IOXUI.parseKind), the preview modal (IOXUI.preview, also used by js/io/sign-in-import.js), confirming an import with progress
+ * and Cancel and the Planka server form. Applying and undoing plans, the interrupted import offer, IOXUI.deliver / dataNow and the
+ * section's HTML stay at start-up in js/io/import-ui.js, which also holds this file's ACT stubs
+ * (Lazy.act) at their old place: io-file, io-import-<source>, io-obs-opt, io-dupes, io-apply, io-cancel, io-undo,
+ * form:io-planka. Prefix io, strings io.*. Tests: test/io-extra.smoke.js, test/r11.smoke.js, test/r12.smoke.js,
+ * test/inbox-mode.smoke.js, test/features.smoke.js. CONTRACT.md section 5 "Lazy groups". */
+"use strict";
+(function () {
+  const W = IOXUI;
+  const { IT, refresh } = W._h;
+  const { SRC, extIndex, matchFor, wsLabel, projectReuse, undoAny } = W._i; // js/io/import-ui.js
+  const { applyPlanAsync, undoneMsg } = W;
+  if (typeof Importers !== "undefined") Object.assign(Importers, { vikunja: IOX.vikunja, trello: IOX.trello, wekan: IOX.wekan, planka: IOX.planka, msTodo: IOX.msTodo, ics: IOX.ics, remindersCSV: IOX.remindersCSV, taskpaper: IOX.taskpaper, obsidian: IOX.obsidian, toTaskPaper: IOX.toTaskPaper, toHTML: IOX.toHTML, toTodoistCSV: IOX.toTodoistCSV });
+  /* ---------- importers: reading files ---------- */
+  async function readFiles(el) {
+    const out = []; const fs = [...(el.files || [])]; el.value = "";
+    for (const f of fs) {
+      const rel = f.webkitRelativePath || f.name;
+      if (/\.zip$/i.test(f.name)) {
+        if (typeof Zip === "undefined") throw new Error(IT("noZip", "ZIP files can't be read here."));
+        const inner = await Zip.textFiles(f, /\.(json|md|markdown|ics|csv|txt|taskpaper)$/i);
+        inner.forEach(x => out.push({ name: x.name, path: x.path, text: x.text, zip: f.name }));
+      } else out.push({ name: f.name, path: rel, text: await f.text() });
+      if (/\.zip$/i.test(f.name)) out.forEach(x => { if (x.zip === f.name && !x.zipSrc) Object.defineProperty(x, "zipSrc", { value: f, enumerable: false }); }); // binary entries (Vikunja attachments)
+    }
+    return out;
+  }
+  /** An Obsidian vault from picked files: its name (the common top folder, else the ZIP's name) and the files with paths relative to it. */
+  function vaultOf(files) {
+    const first = files.map(f => String(f.path || "").split("/")[0]);
+    const common = files.length && files.every(f => String(f.path).includes("/")) && first.every(x => x === first[0]) ? first[0] : null;
+    const vault = common || (files[0] && files[0].zip ? files[0].zip.replace(/\.zip$/i, "") : "Vault");
+    return { vault, files: files.map(f => Object.assign({}, f, { path: common ? f.path.slice(common.length + 1) : f.path })) };
+  }
+  /** Any importer's plan for the files; a file an importer chokes on is an error in the preview, never an uncaught
+      exception (red team R11-06). */
+  function parseKind(kind, files, opts) {
+    try { return parseKindNow(kind, files, opts); } catch (e) { console.error(e); return { error: IT("parseFail", "This file could not be read: {msg}", { msg: String((e && e.message) || e).slice(0, 200) }) }; }
+  }
+  /** The import plan for files of a source (kind: vikunja, trello, mstodo, wekan, planka, reminders, outlook, taskpaper, obsidian, taskwarrior); a JSON file of another known source is read as that one. May throw (parseKind catches). */
+  function parseKindNow(kind, files, opts) {
+    const now = new Date(); const o = Object.assign({ now }, opts || {});
+    if (!files.length) return { error: IT("noFiles", "No readable files were found.") };
+    if (kind === "obsidian") { const v = vaultOf(files); return IOX.obsidian(v.files, Object.assign({ vault: v.vault }, o)); }
+    if (kind === "outlook") return IOX.outlookTasksCSV(files[0].text, Object.assign({ fileName: files[0].name, legacy: files[0].legacy }, o)); // js/io/outlook-tasks.js
+    if (kind === "taskpaper") return IOX.taskpaper(files.map(f => f.text).join("\n"), o);
+    if (kind === "reminders") {
+      const icsF = files.filter(f => /\.ics$/i.test(f.name) || /BEGIN:VCALENDAR/.test(f.text.slice(0, 200)));
+      if (icsF.length) { let plan = null; for (const f of icsF) { const r = IOX.ics(f.text, Object.assign({}, o, { name: f.name.replace(/\.ics$/i, ""), plan: plan || undefined })); if (r.error) { if (icsF.length === 1) return r; continue; } plan = r; } return plan ? finishPlan(plan) : { error: IT("noTodos", "The calendar files have no reminders.") }; }
+      return IOX.remindersCSV(files[0].text, Object.assign({ name: files[0].name.replace(/\.csv$/i, "") }, o));
+    }
+    if (kind === "vikunja") { const r = files.some(f => f.zip) ? IOX.vikunja(files, o) : IOX.vikunja(files[0].text, o); return r; }
+    const twText = files.map(f => f.text).join("\n"); // Taskwarrior: a JSON array or one task per line (js/taskwarrior/taskwarrior.js)
+    if (kind === "taskwarrior" || TWA.isTw(TWA.readExport(twText))) return TWA.toPlan(twText, { t: (k, fb, v) => IT("tw." + k, fb, v) });
+    const f = files.find(x => /\.json$/i.test(x.name)) || files[0];
+    let d; try { const r = SafeJSON.parse(f.text); if (!r.ok) throw 0; d = r.value; } catch (e) { return { error: IT("badJson", "The file is not valid JSON.") }; }
+    const det = IOX.detectJSON(d); const use = det && det !== kind && ["trello", "wekan", "planka", "mstodo", "vikunja"].includes(det) ? det : kind;
+    const fn = { trello: IOX.trello, wekan: IOX.wekan, planka: IOX.planka, mstodo: IOX.msTodo, vikunja: IOX.vikunja }[use];
+    const r = fn(d, o);
+    if (!r.error && use !== kind) { r.warnings.unshift(IT("detected", "This file is a {src} export, so it was read as one.", { src: SRC[use] })); r.src = SRC[use]; }
+    return r;
+  }
+  /** Counts and tag clean-up for a plan built from several calendar files (IOX.ics with a shared plan). */
+  function finishPlan(p) { // ics() with a shared plan leaves counting to us
+    const c = p.counts; c.tasks = p.tasks.length; c.projects = p.projects.length; c.areas = 0; c.sections = 0; c.steps = 0; c.done = p.tasks.filter(t => t.status === "done").length; c.subtasks = p.tasks.filter(t => t.parentKey).length;
+    p.tasks.forEach(t => { t.tags = [...new Set((t.tags || []).map(x => String(x).trim().toLowerCase()).filter(Boolean))]; t.contexts = t.contexts || []; if (t.links && !t.links.length) delete t.links; });
+    delete p._n; return p;
+  }
+
+  W.parseKind = parseKind;
+  W.preview = () => preview(); // js/io/sign-in-import.js: sign-in importers (Trello, Microsoft To Do) reuse the preview
+
+  /* ---------- importers: preview modal ---------- */
+  function preview() {
+    const pd = W.pending; if (!pd) return;
+    const plan = pd.plan; const src = plan.src || SRC[pd.kind];
+    if (plan.error) { openModal(`<h2>${esc(IT("cantTitle", "Can't import from {src}", { src }))}</h2><p class="sub">${esc(pd.name)}</p><p class="io-err" role="alert">${esc(plan.error)}</p><p class="sub">${esc(IT("nothing", "Nothing was imported."))}</p>${pd.kind === "obsidian" ? obsOpts(pd) : ""}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); return; }
+    const idx = extIndex(); const kinds = plan.tasks.map(t => matchFor(t, idx));
+    const dupes = kinds.filter(m => m.kind === "dup").length, trashed = kinds.filter(m => m.kind === "trashed").length;
+    const away = kinds.filter(m => m.kind === "elsewhere"); const fresh = plan.tasks.length - dupes - trashed - away.length;
+    const awayNames = [...new Set(away.map(m => wsLabel(m.ex)))].slice(0, 5).join(", ");
+    const reuse = projectReuse(plan); const reused = Object.values(reuse).filter(Boolean).length;
+    const c = plan.counts; const pname = {}; plan.projects.forEach(p => { pname[p.key] = p.name; });
+    const chips = [[fresh, IT("kNew", "new tasks")], [dupes, IT("kDup", "already imported")], [trashed, IT("kTrashed", "in the Trash, left there")], [away.length, IT("kElsewhere", "in another workspace, skipped")], [plan.projects.length - reused, IT("kProj", "new projects")], [reused, IT("kProjEx", "existing projects")], [c.sections, IT("kSec", "sections")], [c.subtasks, IT("kSub", "subtasks")], [c.steps, IT("kSteps", "checklist items")], [c.done, IT("kDone", "completed")], [c.skipped, LX("w13c.kSkipped", "rows skipped")]]
+      .filter(([n]) => n).map(([n, l]) => `<span class="chip io-kpi"><b>${n}</b> ${esc(l)}</span>`).join("");
+    const STAT = typeof STATUS !== "undefined" ? STATUS : {};
+    const sample = plan.tasks.slice(0, 8).map(t => `<tr><td>${esc(t.title)}${t.parentKey ? ` <span class="muted">${esc(IT("subtask", "(subtask)"))}</span>` : ""}</td><td>${esc(pname[t.projectKey] || IT("inboxCol", "Inbox"))}</td><td>${esc(STAT[t.status] || t.status)}</td><td>${esc(t.due || t.planned || "")}</td><td>${esc((t.tags || []).concat((t.contexts || []).map(x => "@" + x)).join(", "))}</td></tr>`).join("");
+    const n = pd.update ? fresh + dupes : fresh;
+    const awayNote = away.length ? `<p class="io-warn" role="note">${esc(IT("elsewhereNote", "Tasks already imported into another workspace ({names}): {n}. They are skipped here; open that workspace to update them.", { n: away.length, names: awayNames }))}</p>` : "";
+    openModal(`<h2>${esc(IT("pvTitle", "Import from {src}", { src }))}</h2><p class="sub">${esc(pd.name)} · ${esc(IT("pvSub", "Check the preview. Nothing is added until you confirm, and you can undo the import afterwards."))}</p>
+      ${pd.kind === "obsidian" ? obsOpts(pd) : ""}
+      <div class="io-kpis">${chips || `<span class="chip">${esc(IT("kNone", "Nothing to import"))}</span>`}</div>${awayNote}
+      ${plan.mapping && plan.mapping.length ? `<h3 class="io-h">${esc(IT("mapTitle", "How fields map"))}</h3><div class="io-scroll"><table class="io-table io-map"><thead><tr><th>${esc(src)}</th><th>Trellis</th></tr></thead><tbody>${plan.mapping.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${plan.warnings.length ? `<ul class="io-warn">${plan.warnings.slice(0, 8).map(w => `<li>${esc(w)}</li>`).join("")}${plan.warnings.length > 8 ? `<li>${esc(IT("more", "{n} more", { n: plan.warnings.length - 8 }))}</li>` : ""}</ul>` : ""}
+      ${sample ? `<h3 class="io-h">${esc(IT("sample", "First tasks"))}</h3><div class="io-scroll"><table class="io-table"><thead><tr><th>${esc(IT("cTitle", "Title"))}</th><th>${esc(IT("cProject", "Project"))}</th><th>${esc(IT("cStatus", "Status"))}</th><th>${esc(IT("cDate", "Date"))}</th><th>${esc(IT("cTags", "Tags"))}</th></tr></thead><tbody>${sample}</tbody></table></div>${plan.tasks.length > 8 ? `<p class="muted io-small">${esc(IT("andMore", "and {n} more", { n: plan.tasks.length - 8 }))}</p>` : ""}` : ""}
+      ${dupes ? `<div class="io-field">${esc(IT("dupLabel", "Tasks imported before"))}<span class="seg">${[["skip", IT("dupSkip", "Skip them")], ["update", IT("dupUpdate", "Update them from the file")]].map(([v, l]) => `<button type="button" class="${(pd.update ? "update" : "skip") === v ? "on" : ""}" data-act="io-dupes" data-v="${v}">${esc(l)}</button>`).join("")}</span><div class="sub">${esc(IT("dupSub", "Trellis remembers where each imported task came from, so importing the same file again doesn't add copies."))}</div></div>` : ""}
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="io-apply" ${n ? "" : "disabled"}>${esc(pd.update && dupes ? IT("goUpd", "Import {n} new, update {m}", { n: fresh, m: dupes }) : IT("go", "Import {count, plural, one {# task} other {# tasks}}", { count: fresh }))}</button></div>`);
+  }
+  /** The Obsidian options in the preview: where tasks go (a project per note or folder, the Inbox) and the required tag. */
+  function obsOpts(pd) {
+    const o = pd.opts || {};
+    return `<div class="io-grid"><label class="io-field">${esc(IT("obsGroup", "Put tasks in"))}<select class="ctl" data-act-change="io-obs-opt" data-k="group">${[["note", IT("obsNote", "A project per note")], ["folder", IT("obsFolder", "A project per folder")], ["inbox", IT("obsInbox", "The Inbox")]].map(([v, l]) => `<option value="${v}" ${(o.group || "note") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+      <label class="io-field">${esc(IT("obsReq", "Only checkboxes tagged"))}<input class="ctl" data-act-change="io-obs-opt" data-k="requiredTag" value="${esc(o.requiredTag || "")}" placeholder="#task"><span class="sub">${esc(IT("obsReqSub", "Leave empty to import every checkbox. Case-sensitive; #task also matches #task/work."))}</span></label></div>`;
+  }
+  const KINDS = Object.keys(SRC);
+  /** A file input of the More importers section changed: read the files, build the plan (W.pending) and show the preview. */
+  async function onFile(el) {
+    const kind = el.dataset.kind; let files;
+    try { files = kind === "outlook" ? await W13C.call("readOutlook", el) : await readFiles(el); } catch (e) { W.pending = { kind, name: "", files: [], plan: { error: String((e && e.message) || e) } }; return preview(); }
+    if (!files.length) return;
+    const name = files[0].zip || (files.length > 1 ? IT("nFiles", "{n} files", { n: files.length }) : files[0].name);
+    W.pending = { kind, name, files, opts: {}, update: kind === "taskwarrior" }; // Taskwarrior: re-import updates by uuid
+    W.pending.plan = parseKind(kind, files, W.pending.opts);
+    preview();
+  }
+  ACT["io-file"] = el => onFile(el);
+  KINDS.forEach(k => { ACT["io-import-" + k] = el => { el.dataset.kind = k; return onFile(el); }; });
+  ACT["io-obs-opt"] = el => { const pd = W.pending; if (!pd) return; pd.opts[el.dataset.k] = el.value.trim(); pd.plan = parseKind(pd.kind, pd.files, pd.opts); preview(); };
+  ACT["io-dupes"] = el => { if (!W.pending) return; W.pending.update = el.dataset.v === "update"; preview(); };
+  /* Confirm: the plan is applied slice by slice (applyPlanAsync) while the dialog shows progress and a Cancel button; a
+     cancelled import is undone before the dialog says so. W.lastRun: the running import's promise (tests). */
+  ACT["io-apply"] = () => {
+    const pd = W.pending; if (!pd || pd.plan.error || W.abort) return; W.pending = null;
+    if (typeof recoverySnapshot === "function") recoverySnapshot("Before import");
+    const src = pd.plan.src || SRC[pd.kind]; const signal = { aborted: false }; W.abort = signal;
+    const total = pd.plan.tasks.length;
+    // R12-01: the progress dialog can't be dismissed (data-modal-lock: Escape, Ctrl+G, a click outside); if something
+    // else closes it, a progress chip with Cancel stays on screen until the import ends
+    openModal(`<h2 data-modal-lock="io">${esc(IT("rTitleRun", "Importing from {src}", { src }))}</h2><p class="sub" id="io-prog-t" role="status" aria-live="polite">${esc(IT("progress", "{done} of {total} tasks", { done: 0, total }))}</p><progress id="io-prog" class="io-prog" max="1000" value="0" aria-labelledby="io-prog-t"></progress>
+      <div class="row-btns"><button type="button" class="btn" data-act="io-cancel">${esc(IT("cancel", "Cancel"))}</button></div>`);
+    const onProgress = ({ done, total: units }) => {
+      const n = Math.min(total, Math.round((done / units) * total));
+      const bar = document.getElementById("io-prog"), txt = document.getElementById("io-prog-t");
+      if (!bar || !txt) { chip(signal.aborted ? IT("cancelling", "Cancelling: removing what was imported…") : IT("chip", "Importing from {src}: {done} of {total} tasks", { src, done: n, total }), signal.aborted); return; }
+      if (signal.aborted) return;
+      bar.value = Math.round((done / units) * 1000); txt.textContent = IT("progress", "{done} of {total} tasks", { done: n, total });
+    };
+    const fail = e => { console.error(e); openModal(`<h2>${esc(IT("cantTitle", "Can't import from {src}", { src }))}</h2><p class="io-err" role="alert">${esc(String((e && e.message) || e).slice(0, 200))}</p><p class="sub">${esc(IT("nothing", "Nothing was imported."))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); };
+    const run = applyPlanAsync(pd.plan, { update: pd.update, src, batch: newId(), zip: ((pd.files || []).find(f => f.zipSrc) || {}).zipSrc || null }, { onProgress, signal }).then(rec => {
+      if (rec.cancelled) { openModal(`<h2>${esc(IT("cancelledT", "Import cancelled"))}</h2><p class="sub">${esc(IT("nothing", "Nothing was imported."))}</p><div class="row-btns"><button type="button" class="btn primary" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); refresh(); scheduleRender(); return rec; }
+      W.last = rec; finished(rec, src); return rec;
+    }, e => { fail(e); return null; }).finally(() => { if (W.abort === signal) W.abort = null; chip(null); });
+    W.lastRun = run; return run;
+  };
+  /** The progress chip (an import whose dialog was closed): text, or null to remove it. */
+  function chip(text, busy) {
+    let el = document.getElementById("io-chip");
+    if (text == null) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement("div"); el.id = "io-chip"; el.className = "io-chip"; el.setAttribute("role", "status"); el.innerHTML = `<span class="io-chip-t"></span><button type="button" class="btn sm" data-act="io-cancel">${esc(IT("cancel", "Cancel"))}</button>`; document.body.appendChild(el); }
+    el.querySelector(".io-chip-t").textContent = text; /** @type {HTMLButtonElement} */ (el.querySelector("button")).disabled = !!busy;
+  }
+  ACT["io-cancel"] = () => {
+    if (!W.abort) return; W.abort.aborted = true;
+    const txt = document.getElementById("io-prog-t"); if (txt) txt.textContent = IT("cancelling", "Cancelling: removing what was imported…");
+    document.querySelectorAll('[data-act="io-cancel"]').forEach(b => { /** @type {HTMLButtonElement} */ (b).disabled = true; });
+    if (document.getElementById("io-chip")) chip(IT("cancelling", "Cancelling: removing what was imported…"), true);
+  };
+  /** After an import: the result dialog with Undo, a toast with Undo, and redraws. */
+  function finished(rec, src) {
+    const parts = [IT("rNew", "{count, plural, one {# task} other {# tasks}} added", { count: rec.tasks.length })];
+    if (rec.updated.length) parts.push(IT("rUpd", "{n} updated", { n: rec.updated.length })); if (rec.skipped) parts.push(IT("rSkip", "{n} already there", { n: rec.skipped }));
+    if (rec.projects.length) parts.push(IT("rProj", "{count, plural, one {# project} other {# projects}} created", { count: rec.projects.length }));
+    const msg = IT("rTitle", "Imported from {src}", { src }) + ": " + parts.join(", ");
+    toast(msg, () => { undoAny(rec).then(() => { toast(undoneMsg(rec)); refresh(); }); if (W.last === rec) W.last = null; });
+    openModal(`<h2>${esc(IT("rTitle", "Imported from {src}", { src }))}</h2><p class="sub">${esc(parts.join(", "))}.</p><p class="sub">${esc(IT("rCheck", "Compare a project and a few tasks with the source. If the mapping looks wrong, undo the import, adjust the file and try again."))}</p>
+      <div class="row-btns"><button type="button" class="btn" data-act="io-undo">${ic("history")}${esc(IT("undo", "Undo import"))}</button><button type="button" class="btn primary" data-act="close-modal">${esc(IT("done", "Done"))}</button></div>`);
+    refresh(); scheduleRender();
+  }
+  ACT["io-undo"] = () => { const rec = W.last; if (!rec) return; W.last = null; closeModal(); return undoAny(rec).then(() => { toast(undoneMsg(rec)); refresh(); }); };
+
+  /* Planka server (desktop / mobile apps, or any build that may reach the server): API key or username + password, not stored. */
+  ACT["form:io-planka"] = async f => {
+    const base = String(f.url.value || "").trim().replace(/\/+$/, ""); const key = f.key.value.trim(), user = f.user.value.trim(), pass = f.pass.value;
+    if (!/^https?:\/\//i.test(base)) { W.msg = IT("plUrl", "Enter your Planka address, starting with https://"); return refresh(); }
+    const P = typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null;
+    const fx = P && P.env && P.env().app && P.nativeFetch ? P.nativeFetch : (u, i) => fetch(u, i);
+    W.msg = IT("plBusy", "Reading boards from Planka…"); refresh();
+    try {
+      const headers = { Accept: "application/json" };
+      if (key) headers["X-Api-Key"] = key;
+      else { const r = await fx(base + "/api/access-tokens", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ emailOrUsername: user, password: pass }) }); if (!r.ok) throw new Error(IT("plAuth", "Planka didn't accept the username or password (HTTP {s}).", { s: r.status })); headers.Authorization = "Bearer " + (await r.json()).item; }
+      const pr = await fx(base + "/api/projects", { headers }); if (!pr.ok) throw new Error("HTTP " + pr.status);
+      const pj = await pr.json(); const boards = ((pj.included && pj.included.boards) || []);
+      const out = [];
+      for (const b of boards) { const r = await fx(base + "/api/boards/" + encodeURIComponent(b.id), { headers }); if (!r.ok) continue; const j = await r.json(); j.included = Object.assign({ projects: pj.items || [] }, j.included || {}); out.push(j); }
+      if (!out.length) throw new Error(IT("plNone", "No boards found for this account."));
+      W.msg = ""; W.pending = { kind: "planka", name: base, files: [], opts: {}, update: false, plan: IOX.planka(out, { now: new Date() }) }; refresh(); preview();
+    } catch (e) {
+      W.msg = IT("plFail", "Couldn't read from Planka: {msg}. On the claude.ai page other sites can't be reached; use the desktop or mobile app, or import a board JSON file.", { msg: (e && e.message) || String(e) });
+      refresh();
+    }
+  };
+
+})();

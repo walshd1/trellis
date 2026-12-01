@@ -36,11 +36,11 @@ const OBJECTS = [
   "S", "CAP", "ACT", "BODY", "ROUTES", "NAV_EXTRA", "SWEEP_HOOKS", "SETTINGS_SECTIONS", "AFTER", "ROW_META", "STATUS", "ALL_MEMO",
   "SYNC_PROVIDERS", "PROP_TYPES",
   // pure modules
-  "Engine", "Recur", "Zip", "Importers", "I18n", "I18nX", "TrellisStorage", "Store", "TSTORE", "TrellisSync", "SyncEnc", "TrellisSanitize",
+  "Engine", "Recur", "Zip", "I18n", "I18nX", "TrellisStorage", "Store", "TSTORE", "TrellisSync", "SyncEnc", "TrellisSanitize",
   "TrellisSyncMerge", "TrellisHLC", "TrellisCrdt", "TrellisCrdtFields", "TrellisEdgeless", "Edgeless",
   "W11Query", "W11Bib", "W11NCore", "W7Lunar", "Zettel", "Template",
   // feature modules and their test hooks
-  "AFP", "AFE", "AFA", "AFDB", "AppflowyPages", "ZK", "SP", "SPX", "POMO", "OrgWs", "OrgX", "OrgPlugins", "GX", "GXUI", "IOX", "IOXUI",
+  "AFP", "AFE", "AFA", "AFDB", "AppflowyPages", "ZK", "SP", "SPX", "POMO", "OrgWs", "OrgX", "OrgPlugins", "GX", "GXUI", "IOXUI",
   "VX", "UX", "PX", "KP", "Interact", "ProjectUI", "LF", "TTX", "FDX", "FixesUI",
   "W5B", "W5BUI", "W5D", "W5U", "W6D", "W6U", "W7D", "W7U", "W9A", "W9D", "W9P", "W9U",
   "W10A", "W10D", "W10I", "W10IUI", "W10U", "W11N", "W11P", "W11S", "W11X",
@@ -56,6 +56,8 @@ const LAZY = {
   TrellisEdgelessGeom: "object",
   // Lazy group "connectors" (js/integrations/connectors.js): Jira, OpenProject, OmniFocus and OmniPlan (js/integrations/jira-omni.js)
   Integrations: "object",
+  // Lazy group "importers" (js/io/import-ui.js): the parsers (js/io/importers.js, importers-more.js), the preview, export formats
+  Importers: "object", IOX: "object",
 };
 
 (async () => {

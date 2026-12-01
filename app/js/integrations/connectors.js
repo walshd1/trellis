@@ -13,7 +13,7 @@
 "use strict";
 if (!globalThis.window) module.exports = require("./jira-omni.js");
 else {
-  Lazy.group("connectors", { files: ["js/integrations/jira-omni.js"], key: "featConnectors", kb: 86, area: "integrations",
+  Lazy.group("connectors", { files: ["js/integrations/jira-omni.js"], needs: ["importers"], key: "featConnectors", kb: 86, area: "integrations",
     label: () => LX("lzf.conn", "Jira and Omni apps"), help: () => LX("lzf.connH", "Sync with Jira, and import or export OpenProject, OmniFocus and OmniPlan files.") });
   ROUTES.push(route => route === "jira" ? { kind: "jira", title: "Jira", sub: I7s("Pull your Jira issues into Trellis and send updates back."), noQuickAdd: true, actions: `<button class="btn" data-act="integrations">${ic("archive")}Import &amp; export</button>` } : null);
   Lazy.body("connectors", "jira");

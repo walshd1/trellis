@@ -25,6 +25,7 @@ const T = async (id, fn, o = {}) => {
   await p.route(/^https?:\/\//, r => r.abort());
   await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
   await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
+  await p.evaluate(() => Promise.all([Lazy.load("importers"), Lazy.load("obsidian")])); // Settings → Data draws their sections: loaded first, so it isn't redrawn mid-test
   if (o.examples !== false) { await p.evaluate(() => ACT.examples()); await p.waitForTimeout(200); }
   await p.addStyleTag({ content: "#alerts{display:none!important}" });
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(200));

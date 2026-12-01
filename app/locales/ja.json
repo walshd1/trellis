@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira と Omni アプリ",
   "lzf.connH": "Jira と同期し、OpenProject・OmniFocus・OmniPlan のファイルを読み込み・書き出しします。",
   "lzf.obs": "Obsidian の保管庫",
-  "lzf.obsH": "Obsidian の保管庫フォルダーを監視し、完了をノートに書き戻します。"
+  "lzf.obsH": "Obsidian の保管庫フォルダーを監視し、完了をノートに書き戻します。",
+  "lzf.imp": "インポートとエクスポート形式",
+  "lzf.impH": "他のアプリ（Vikunja、Trello、Microsoft To Do、Taskwarrior、TaskPaper など）からインポートし、TaskPaper、HTML、Todoist のファイルをエクスポートします。オフでもバックアップは動作します。"
 }

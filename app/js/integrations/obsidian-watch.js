@@ -72,6 +72,7 @@
       const gone = O.sigs ? Object.keys(prev).filter(p => !(p in now)) : [];
       O.sigs = now; O.last = Date.now(); O.scans++;
       let res = { created: 0, updated: 0, removed: 0 };
+      if (changed.length) await Lazy.load("importers").catch(() => {}); // IOX.obsidian (Lazy group "importers", js/io/import-ui.js)
       if (changed.length && typeof IOX !== "undefined" && window.IOXUI && window.IOXUI.applyPlan) {
         const texts = []; for (const f of changed) texts.push({ path: f.path, name: f.path.split("/").pop(), text: await f.file.text() });
         const plan = IOX.obsidian(texts, { vault, group: cfg.group, requiredTag: cfg.requiredTag, now: new Date(), keepTags: true }); /* w6d: tags stay in titles (Mindwtr) */

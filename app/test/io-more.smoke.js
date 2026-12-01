@@ -8,7 +8,7 @@ const os = require("os");
 const path = require("path");
 const { harness, PNG, APP } = require("./docs-lib");
 const Zip = require("../js/io/zip.js");
-const H = harness("io-more.smoke.js");
+const H = harness("io-more.smoke.js", { lazy: ["importers", "obsidian"] }); // Settings → Data draws their sections (Lazy groups): loaded first, no redraw mid-test
 const { T } = H;
 const png = Buffer.from(PNG, "base64");
 const enc = s => new TextEncoder().encode(s);

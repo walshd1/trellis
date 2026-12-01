@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira và ứng dụng Omni",
   "lzf.connH": "Đồng bộ với Jira, và nhập hoặc xuất tệp OpenProject, OmniFocus và OmniPlan.",
   "lzf.obs": "Kho Obsidian",
-  "lzf.obsH": "Theo dõi thư mục kho Obsidian và ghi việc đã hoàn thành trở lại ghi chú."
+  "lzf.obsH": "Theo dõi thư mục kho Obsidian và ghi việc đã hoàn thành trở lại ghi chú.",
+  "lzf.imp": "Nhập và định dạng xuất",
+  "lzf.impH": "Nhập từ ứng dụng khác (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper và hơn nữa) và xuất tệp TaskPaper, HTML hoặc Todoist. Sao lưu vẫn hoạt động khi tắt mục này."
 }

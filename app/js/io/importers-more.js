@@ -1,5 +1,6 @@
-/* More importers, export formats, backup schedule (IOX: pure; Node). Loads at start-up (index.html). Tests:
- * test/io-extra.smoke.js, test/io-extra.test.js, test/taskwarrior.test.js. */
+/* More importers and export formats (IOX: pure; Node). Loads lazily, in the Lazy group "importers" (js/io/import-ui.js), after
+ * js/io/importers.js; callers outside the group run `await Lazy.use("importers")` first. The backup schedule is js/io/backups.js.
+ * Tests: test/io-extra.smoke.js, test/io-extra.test.js, test/taskwarrior.test.js. */
 "use strict";
 const IOX = (() => {
   const { safeJSON: SJ, fnv } = (typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js"); // safe JSON and the FNV-1a hash (lib/sync-merge.js; required in Node)
@@ -710,12 +711,7 @@ ul{list-style:none;padding-left:20px;margin:4px 0}ul.tasks{padding-left:0}li{mar
 </style></head><body><h1>${H(title)}</h1><p class="sub">${all.length} ${all.length === 1 ? "task" : "tasks"}${when ? " · exported " + H(when) : ""}</p>${body || "<p>No tasks.</p>"}</body></html>\n`;
   }
 
-  /* ================================================================ automatic backups (schedule + rotation) */
-  const EVERY_MS = { hour: 3600e3, "6h": 6 * 3600e3, day: 86400e3, week: 7 * 86400e3 };
-  const backupDue = (lastAt, every, now) => !lastAt || (now - lastAt) >= (EVERY_MS[every] || EVERY_MS.day) - 60e3;
-  /** Keep the newest `keep` items (by .at); returns {keep: [...newest first], drop: [...]}. */
-  function rotate(list, keep) { const s = (list || []).slice().sort((a, b) => b.at - a.at); const k = Math.max(1, keep | 0 || 7); return { keep: s.slice(0, k), drop: s.slice(k) }; }
 
-  return { vikunja, trello, wekan, planka, msTodo, ics, remindersCSV, taskpaper, obsidian, detectJSON, toTaskPaper, toHTML, toTodoistCSV, ruleText, backupDue, rotate, EVERY_MS, htmlText, frontmatter, fnv, kit: { IMP, newPlan, projectNamed, task, finish, dateOf, fnv } }; // kit: js/io/outlook-tasks.js (Outlook Tasks CSV)
+  return { vikunja, trello, wekan, planka, msTodo, ics, remindersCSV, taskpaper, obsidian, detectJSON, toTaskPaper, toHTML, toTodoistCSV, ruleText, htmlText, frontmatter, fnv, kit: { IMP, newPlan, projectNamed, task, finish, dateOf, fnv } }; // kit: js/io/outlook-tasks.js (Outlook Tasks CSV)
 })();
 if (typeof module !== "undefined") module.exports = IOX;

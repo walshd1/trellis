@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira en Omni-apps",
   "lzf.connH": "Synchroniseer met Jira, en importeer of exporteer OpenProject-, OmniFocus- en OmniPlan-bestanden.",
   "lzf.obs": "Obsidian-kluis",
-  "lzf.obsH": "Houd een Obsidian-kluismap in de gaten en schrijf afgeronde taken terug naar de notities."
+  "lzf.obsH": "Houd een Obsidian-kluismap in de gaten en schrijf afgeronde taken terug naar de notities.",
+  "lzf.imp": "Importeren en exportformaten",
+  "lzf.impH": "Importeer uit andere apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper en meer) en exporteer TaskPaper-, HTML- of Todoist-bestanden. Back-ups blijven werken als dit uit staat."
 }

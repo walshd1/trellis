@@ -8445,7 +8445,9 @@ const I18n = (() => {
     "lzf.conn": "Jira and Omni apps",
     "lzf.connH": "Sync with Jira, and import or export OpenProject, OmniFocus and OmniPlan files.",
     "lzf.obs": "Obsidian vault",
-    "lzf.obsH": "Watch an Obsidian vault folder and write completions back to its notes."
+    "lzf.obsH": "Watch an Obsidian vault folder and write completions back to its notes.",
+    "lzf.imp": "Importers and export formats",
+    "lzf.impH": "Import from other apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper and more) and export TaskPaper, HTML or Todoist files. Backups keep working while this is off."
   };
   const LOCALES = { en: EN };
   let lang = "en";

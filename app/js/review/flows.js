@@ -1173,7 +1173,8 @@ ${text.slice(0, 6000)}`;
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(() => toast("Copied"), fallback); else fallback();
   };
   DO["export-json"] = () => deliver(`trellis-backup-${T0()}.json`, JSON.stringify(exportObj(), null, 2), "application/json");
-  DO["export-mwcsv"] = () => {
+  DO["export-mwcsv"] = async () => {
+    await Lazy.use("importers"); // Importers (js/io/importers.js)
     const d = spx(allWorkspacesData()); // every workspace
     const csv = Importers.toMindwtrCSV({ tasks: d.tasks.filter(t => !t.deletedAt), projects: d.projects.filter(p => !p.deletedAt), areas: d.areas || [] });
     deliver(`trellis-mindwtr-${T0()}.csv`, csv, "text/csv");
@@ -1204,6 +1205,7 @@ ${text.slice(0, 6000)}`;
   DO["restore-file"] = async (el) => {
     const f = el.files && el.files[0]; if (!f) return;
     const text = await f.text(); el.value = "";
+    await Lazy.use("importers");
     const r = Importers.backup(text);
     if (!r.ok) { mShow("restore", `<h2>${esc(I7s("Can't restore this file"))}</h2><p class="fl-err">${esc(r.error)}</p><p class="sub">${esc(I7s("Your data hasn't changed."))}</p><div class="row-btns">${b("back-settings", "Back to settings")}</div>`); return; }
     FL.restore = r.data; const s = r.summary;
@@ -1273,6 +1275,7 @@ ${text.slice(0, 6000)}`;
     const files = await readFiles(el); if (!files.length) return;
     const zerr = zipErr(files); const ok = files.filter(f => !f.zipError);
     if (!ok.length && zerr) return planError("Todoist", zerr);
+    await Lazy.use("importers");
     const plan = Importers.todoist(ok, { now: new Date() });
     if (zerr) plan.warnings.unshift(zerr);
     showPlan(plan, "Todoist");
@@ -1280,6 +1283,7 @@ ${text.slice(0, 6000)}`;
   DO["imp-ticktick"] = async (el) => {
     const f = pickFile(await readFiles(el), /\.csv$/i); if (!f) return;
     if (f.zipError) return planError("TickTick", f.zipError);
+    await Lazy.use("importers");
     const plan = Importers.ticktick(f.text, { now: new Date() });
     if (plan.error) return planError("TickTick", plan.error);
     showPlan(plan, "TickTick");
@@ -1288,6 +1292,7 @@ ${text.slice(0, 6000)}`;
     const [f] = await readFiles(el); if (!f) return;
     const existingIds = new Set(), existingFingerprints = new Set();
     allWorkspacesData().tasks.forEach(t => { if (!t.importId) return; /* dedupe across every workspace */ (t.importIdKind === "fingerprint" ? existingFingerprints : existingIds).add(t.importId); });
+    await Lazy.use("importers");
     const plan = Importers.mindwtrCSV(f.text, { existingIds, existingFingerprints, fileName: f.name });
     if (plan.error) return planError("Mindwtr CSV", plan.error);
     showPlan(plan, "Mindwtr CSV");
@@ -1296,6 +1301,7 @@ ${text.slice(0, 6000)}`;
     const f = pickFile(await readFiles(el), /\.json$/i); if (!f) return;
     if (f.zipError) return planError("DGT GTD", f.zipError);
     const existingIds = new Set(allWorkspacesData().tasks.filter(t => t.importIdKind === "dgt" && t.importId).map(t => t.importId));
+    await Lazy.use("importers");
     const plan = Importers.dgtGTD(f.text, { existingIds });
     if (plan.error) return planError("DGT GTD", plan.error);
     showPlan(plan, "DGT GTD");
@@ -1378,6 +1384,7 @@ ${text.slice(0, 6000)}`;
   const CSV_FIELDS = [["ignore", I7s("Ignore")], ["title", "Title"], ["description", "Description"], ["due", "Due date"], ["start", "Start date"], ["end", I7s("End date")], ["priority", "Priority"], ["labels", I7s("Labels / tags")], ["project", "Project"], ["reminder", "Reminder"], ["assignee", LX("plx.assignee", "Assignee")], ["done", LX("plx.doneOrCompleted", "Done / completed date")]];
   DO["imp-generic"] = async (el) => {
     const [f] = await readFiles(el); if (!f) return;
+    await Lazy.use("importers");
     const det = Importers.csvDetect(f.text);
     if (!det.headers.length) return planError("CSV", I7s("The file is empty."));
     FL.csv = { det, name: f.name, map: Object.assign({}, det.suggestedMap), skip: 0, fmt: det.dateFormat };

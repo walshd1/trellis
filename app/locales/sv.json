@@ -8426,5 +8426,7 @@
   "lzf.conn": "Jira och Omni-appar",
   "lzf.connH": "Synka med Jira, och importera eller exportera filer från OpenProject, OmniFocus och OmniPlan.",
   "lzf.obs": "Obsidian-valv",
-  "lzf.obsH": "Bevaka en Obsidian-valvmapp och skriv tillbaka slutförda uppgifter till anteckningarna."
+  "lzf.obsH": "Bevaka en Obsidian-valvmapp och skriv tillbaka slutförda uppgifter till anteckningarna.",
+  "lzf.imp": "Import och exportformat",
+  "lzf.impH": "Importera från andra appar (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper med flera) och exportera TaskPaper-, HTML- eller Todoist-filer. Säkerhetskopior fortsätter när detta är av."
 }

@@ -430,6 +430,11 @@
    "to": "js/io/import-ui.js",
    "note": "From js/io-extra.js (step 3), at its slot in section order. Creates window.IOXUI (the merged test hook; helpers shared as IOXUI._h). Its io-import Settings section comes first, as before; the io-export and io-backup sections follow in the next two files."
   },
+  "js/io/import-preview.js": {
+   "area": "io",
+   "to": "js/io/import-preview.js",
+   "note": "Was js/io/import-ui.js: reading import files, the preview and the More importers section, loaded with the \"importers\" Lazy group; import-ui.js keeps applying, undoing and the stubs."
+  },
   "js/io/export-formats.js": {
    "area": "io",
    "to": "js/io/export-formats.js",

@@ -38,6 +38,7 @@
     say("imp", IT("trReading", "Reading the board…"));
     try {
       const b = await trApi(`/boards/${encodeURIComponent(id)}`, "lists=all&cards=all&card_fields=all&checklists=all&labels=all&members=all&actions=commentCard&actions_limit=1000&fields=name,desc,url");
+      await Lazy.use("importers"); // IOX and the preview (Lazy group "importers")
       openImport("trello", b.name || "Trello", IOX.trello(W5B.trelloBoardToExport(b), { now: new Date() })); say("imp", "");
     } catch (e) { say("imp", impErr(e, "Trello"), "err"); }
   };
@@ -55,6 +56,7 @@
         for (const l of ls) l.tasks = await get(`${base}/me/todo/lists/${encodeURIComponent(l.id)}/tasks?$top=100&$expand=checklistItems`);
         return ls;
       });
+      await Lazy.use("importers");
       openImport("mstodo", "Microsoft To Do", IOX.msTodo(W5B.graphToTodo(lists), { now: new Date() })); say("imp", "");
     } catch (e) { say("imp", impErr(e, "Microsoft To Do"), "err"); }
   };

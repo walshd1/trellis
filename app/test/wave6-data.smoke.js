@@ -303,6 +303,7 @@ const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:w6d-1\r\nDTST
       const fileH = name => ({ kind: "file", name, getFile: async () => new File([text.v], name, { lastModified: text.v.length }) });
       const dir = { kind: "directory", name: "MyVault", entries: async function* () { yield ["Garden.md", fileH("Garden.md")]; }, queryPermission: async () => "granted" };
       // an earlier one-time import (tags taken out of the title)
+      await Lazy.load("importers"); // IOX (Lazy group "importers")
       const once = IOX.obsidian([{ path: "Garden.md", name: "Garden.md", text: text.v }], { vault: "MyVault", now: new Date() });
       IOXUI.applyPlan(once, { update: true, src: "Obsidian" });
       const before = all().filter(t => t.ext && t.ext.system === "obsidian").map(t => t.title);

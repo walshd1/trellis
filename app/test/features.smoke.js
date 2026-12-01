@@ -21,6 +21,7 @@ const GROUPS = {
     "js/whiteboard/edgeless-embeds.js", "js/whiteboard/edgeless-quick-connect.js"], global: "TrellisEdgelessGeom", key: "featWhiteboard" },
   connectors: { files: ["js/integrations/jira-omni.js"], global: "Integrations", key: "featConnectors" },
   obsidian: { files: ["js/integrations/obsidian-watch.js"], key: "featObsidian" },
+  importers: { files: ["js/io/importers.js", "js/io/importers-more.js", "js/io/import-preview.js", "js/io/export-formats.js"], global: "IOX", key: "featImporters" },
 };
 const ALL = Object.values(GROUPS).flatMap(g => g.files);
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */
@@ -96,7 +97,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => !!document.querySelector("#viewBody .vx-metrics"))) && !(await ev(() => !!document.querySelector('#side [data-route="summary"]'))), "Progress shows no metrics charts and the Summary entry is hidden");
     ok(requested(p, GROUPS.reports.files).length === 0, "reports.js is not requested");
     await ev(() => go("inbox"));
-  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false } });
+  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featImporters: false } });
 
   await T("FT-03", async ({ p, ok, ev, wait }) => {
     await wait(800);
@@ -115,20 +116,21 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     const cases = await ev(() => {
       const keep = S.settings; const out = [];
       const at = (s, id) => { S.settings = s; try { return Lazy.on(id); } finally { S.settings = keep; } };
-      for (const [id, key] of [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"], ["obsidian", "featObsidian"]]) out.push([id, at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)]);
+      for (const [id, key] of [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"], ["obsidian", "featObsidian"], ["importers", "featImporters"]]) out.push([id, at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)]);
       out.push(["zettelkasten", at({}, "zettelkasten"), at({ zk: { on: true } }, "zettelkasten"), at({ zk: { on: true }, featZettelkasten: false }, "zettelkasten"), at({ zk: { on: false }, featZettelkasten: true }, "zettelkasten")]);
       return out;
     });
     ok(JSON.stringify(cases[0]) === '["office",true,false,true]', "office: on unless featOffice is false");
     ok(JSON.stringify(cases[1]) === '["taskwarrior",true,false,true]', "taskwarrior: on unless featTaskwarrior is false");
-    ok(JSON.stringify(cases[8]) === '["zettelkasten",false,true,false,true]', "zettelkasten: unset follows zk.on; the feature key wins once set");
+    ok(JSON.stringify(cases[9]) === '["zettelkasten",false,true,false,true]', "zettelkasten: unset follows zk.on; the feature key wins once set");
+    ok(JSON.stringify(cases[8]) === '["importers",true,false,true]', "importers: on unless featImporters is false");
     ok(JSON.stringify(cases[7]) === '["obsidian",true,false,true]', "obsidian: on unless featObsidian is false");
     ok(JSON.stringify(cases[6]) === '["connectors",true,false,true]', "connectors: on unless featConnectors is false");
     ok(JSON.stringify(cases[5]) === '["whiteboard",true,false,true]', "whiteboard: on unless featWhiteboard is false");
     ok(JSON.stringify(cases[4]) === '["reports",true,false,true]', "reports: on unless featReports is false");
     ok(JSON.stringify(cases[3]) === '["gallery",true,false,true]', "gallery: on unless featGallery is false");
     ok(JSON.stringify(cases[2]) === '["activity",true,false,true]', "activity: on unless featActivity is false");
-    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten", "activity", "gallery", "reports", "whiteboard", "connectors", "obsidian"].includes(g.id))), "every group's when is covered above");
+    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten", "activity", "gallery", "reports", "whiteboard", "connectors", "obsidian", "importers"].includes(g.id))), "every group's when is covered above");
   });
 
   await T("FT-05", async ({ ok, ev, wait, idle }) => {
@@ -143,6 +145,23 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     await ev(() => { S.settings.featObsidian = false; saveSettings(); if (window.flushPendingWrites) flushPendingWrites(); }); await wait(800); await p.reload(); await ready(p); await wait(400);
     ok(!(await ev(() => Lazy.loaded("obsidian"))), "switched off, it does not load even with a vault");
   });
+
+  await T("FT-11", async ({ p, ok, ev, wait, idle }) => {
+    await idle(); await wait(300);
+    ok(!(await ev(() => Lazy.loaded("importers"))) && requested(p, GROUPS.importers.files).length === 0, "the importers and export formats load only on first use");
+    ok(await ev(() => typeof IOXUI.deliver === "function" && typeof IOXUI.applyPlan === "function" && typeof IOXUI.checkDue === "function"), "saving files, applying plans and backups stay at start-up");
+    await ev(() => go("settings/data")); await wait(600);
+    ok(await ev(() => /More importers/.test(document.querySelector("#viewBody").textContent) && /Export formats/.test(document.querySelector("#viewBody").textContent)) && !(await ev(() => Lazy.loaded("importers"))) && requested(p, GROUPS.importers.files).length === 0, "Settings → Data shows both sections without loading them");
+    await ev(() => ACT["io-export-html"]()); await p.waitForFunction(() => IOXUI.saved.some(f => /\.html$/.test(f.filename)), null, { timeout: 10000 });
+    ok(await ev(() => Lazy.loaded("importers") && typeof Importers.backup === "function" && typeof IOXUI.parseKind === "function"), "an export button loads the group and runs the export (parsers and preview are there too)");
+  });
+
+  await T("FT-12", async ({ p, ok, ev, wait }) => {
+    ok(await ev(() => IOXUI.runBackup("manual").then(r => !!r)) && !(await ev(() => Lazy.loaded("importers"))), "with the feature off a backup is still made, without loading the importers");
+    await ev(() => go("settings/data")); await wait(700);
+    ok(!/More importers|Export formats/.test(await ev(() => document.querySelector("#viewBody").textContent)) && requested(p, GROUPS.importers.files).length === 0, "Settings → Data hides both sections and loads nothing");
+    ok(await ev(() => Lazy.use("importers").then(() => Importers.backup(JSON.stringify({ version: 2, tasks: [], projects: [] })).ok)), "a restore still loads the parsers it needs (Lazy.use)");
+  }, { settings: { featImporters: false } });
 
   await T("FT-09", async ({ p, ok, ev, wait, idle }) => {
     await idle(); await wait(600);

@@ -286,7 +286,7 @@ const IOP = (() => {
     return { coll: coll.id, objects, props };
   }
   W.csvCreate = csvCreate;
-  W.act["iop-csv"] = async el => { const [f] = files(el); if (f) csvOpen(await f.text(), f.name); };
+  W.act["iop-csv"] = async el => { const [f] = files(el); if (!f) return; const t = await f.text(); await Lazy.use("importers"); csvOpen(t, f.name); }; // Importers.parseCSV (Lazy group "importers")
 
   /* ================================================================ web clipper */
   /* The bookmarklet (Settings → Data) runs on the page being read: the selection, else the main element (<article>,
