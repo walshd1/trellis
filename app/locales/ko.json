@@ -8428,5 +8428,7 @@
   "lzf.obs": "Obsidian 보관소",
   "lzf.obsH": "Obsidian 보관소 폴더를 지켜보고 완료 상태를 노트에 다시 씁니다.",
   "lzf.imp": "가져오기 및 내보내기 형식",
-  "lzf.impH": "다른 앱(Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper 등)에서 가져오고 TaskPaper, HTML, Todoist 파일로 내보냅니다. 꺼져 있어도 백업은 계속됩니다."
+  "lzf.impH": "다른 앱(Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper 등)에서 가져오고 TaskPaper, HTML, Todoist 파일로 내보냅니다. 꺼져 있어도 백업은 계속됩니다.",
+  "lzf.cals": "캘린더 양방향 동기화",
+  "lzf.calsH": "날짜가 있는 작업을 Google 또는 Outlook 캘린더와 맞춥니다. 꺼져 있어도 이미 연결된 작업은 일정을 유지합니다."
 }

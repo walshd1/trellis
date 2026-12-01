@@ -8447,7 +8447,9 @@ const I18n = (() => {
     "lzf.obs": "Obsidian vault",
     "lzf.obsH": "Watch an Obsidian vault folder and write completions back to its notes.",
     "lzf.imp": "Importers and export formats",
-    "lzf.impH": "Import from other apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper and more) and export TaskPaper, HTML or Todoist files. Backups keep working while this is off."
+    "lzf.impH": "Import from other apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper and more) and export TaskPaper, HTML or Todoist files. Backups keep working while this is off.",
+    "lzf.cals": "Two-way calendar sync",
+    "lzf.calsH": "Keep tasks with dates in step with a Google or Outlook calendar. Tasks already linked keep their events while this is off."
   };
   const LOCALES = { en: EN };
   let lang = "en";

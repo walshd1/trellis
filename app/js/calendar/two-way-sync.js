@@ -1,5 +1,6 @@
 /* Two-way calendar sync with Google or Outlook (prefix gx).
- * Loads at start-up (an index.html script).
+ * Loads lazily: the Lazy group "calsync" (registered by js/sync/auto-sync.js, featCalSync), at start-up once sync is switched on
+ * (settings gxCal.on: eagerWhen), else when its Settings section (gx-cal, GXUI._h.calHTML) is drawn.
  * ACT handlers: gx-cal-on, gx-cal-provider, gx-cal-id, gx-cal-inbox, gx-cal-import, gx-cal-auto, gx-cal-proj,
  *   gx-cal-sync. Registers: Hooks: task:saved, Pipes: gcal:raw. Settings written: gxCal (not in SYNC_KEYS). Strings:
  *   w5d.*.

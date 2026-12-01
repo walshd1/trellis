@@ -8428,5 +8428,7 @@
   "lzf.obs": "Obsidian वॉल्ट",
   "lzf.obsH": "Obsidian वॉल्ट फ़ोल्डर पर नज़र रखें और पूरे हुए काम उसके नोट्स में वापस लिखें।",
   "lzf.imp": "आयात और निर्यात प्रारूप",
-  "lzf.impH": "अन्य ऐप्स (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper और अधिक) से आयात करें और TaskPaper, HTML या Todoist फ़ाइलें निर्यात करें। इसे बंद रखने पर भी बैकअप चलते रहते हैं।"
+  "lzf.impH": "अन्य ऐप्स (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper और अधिक) से आयात करें और TaskPaper, HTML या Todoist फ़ाइलें निर्यात करें। इसे बंद रखने पर भी बैकअप चलते रहते हैं।",
+  "lzf.cals": "दो-तरफ़ा कैलेंडर सिंक",
+  "lzf.calsH": "तारीख वाले कार्यों को Google या Outlook कैलेंडर के साथ मेल में रखें। इसे बंद रखने पर भी जुड़े हुए कार्य अपने इवेंट रखते हैं।"
 }

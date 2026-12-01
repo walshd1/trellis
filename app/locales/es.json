@@ -8428,5 +8428,7 @@
   "lzf.obs": "Bóveda de Obsidian",
   "lzf.obsH": "Vigila una carpeta de bóveda de Obsidian y escribe las tareas completadas en sus notas.",
   "lzf.imp": "Importadores y formatos de exportación",
-  "lzf.impH": "Importa desde otras apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper y más) y exporta archivos TaskPaper, HTML o Todoist. Las copias de seguridad siguen funcionando con esto desactivado."
+  "lzf.impH": "Importa desde otras apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper y más) y exporta archivos TaskPaper, HTML o Todoist. Las copias de seguridad siguen funcionando con esto desactivado.",
+  "lzf.cals": "Sincronización bidireccional del calendario",
+  "lzf.calsH": "Mantén las tareas con fecha sincronizadas con un calendario de Google u Outlook. Las tareas ya vinculadas conservan sus eventos con esto desactivado."
 }

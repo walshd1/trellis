@@ -8428,5 +8428,7 @@
   "lzf.obs": "Trezor Obsidian",
   "lzf.obsH": "Sledování složky trezoru Obsidian a zapisování dokončení zpět do jeho poznámek.",
   "lzf.imp": "Importy a formáty exportu",
-  "lzf.impH": "Import z jiných aplikací (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper a další) a export souborů TaskPaper, HTML nebo Todoist. Zálohy fungují i při vypnutí."
+  "lzf.impH": "Import z jiných aplikací (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper a další) a export souborů TaskPaper, HTML nebo Todoist. Zálohy fungují i při vypnutí.",
+  "lzf.cals": "Obousměrná synchronizace kalendáře",
+  "lzf.calsH": "Udržujte úkoly s datem v souladu s kalendářem Google nebo Outlook. Již propojené úkoly si při vypnutí ponechají své události."
 }

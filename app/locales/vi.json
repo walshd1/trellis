@@ -8428,5 +8428,7 @@
   "lzf.obs": "Kho Obsidian",
   "lzf.obsH": "Theo dõi thư mục kho Obsidian và ghi việc đã hoàn thành trở lại ghi chú.",
   "lzf.imp": "Nhập và định dạng xuất",
-  "lzf.impH": "Nhập từ ứng dụng khác (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper và hơn nữa) và xuất tệp TaskPaper, HTML hoặc Todoist. Sao lưu vẫn hoạt động khi tắt mục này."
+  "lzf.impH": "Nhập từ ứng dụng khác (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper và hơn nữa) và xuất tệp TaskPaper, HTML hoặc Todoist. Sao lưu vẫn hoạt động khi tắt mục này.",
+  "lzf.cals": "Đồng bộ lịch hai chiều",
+  "lzf.calsH": "Giữ các việc có ngày khớp với lịch Google hoặc Outlook. Các việc đã liên kết vẫn giữ sự kiện khi tắt mục này."
 }

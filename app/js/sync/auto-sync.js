@@ -1,9 +1,14 @@
-/* Auto-sync on the claude.ai page; GXUI's Settings sections and boot (prefix gx). */
+/* Auto-sync on the claude.ai page; GXUI's Settings sections and boot (prefix gx, strings gx.*). Loads at start-up. Also registers
+ * the Lazy group "calsync" (js/calendar/two-way-sync.js; Settings → Choose how Trellis works → Features → Two-way calendar sync,
+ * featCalSync, on by default): once sync is switched on in its section (settings gxCal.on) the group loads at start-up
+ * (eagerWhen), so its task:saved hook and 15-minute run work from boot; otherwise its Settings section (gx-cal, a Lazy.settings
+ * stub at its old place) loads it. Registers: SETTINGS_SECTIONS gx-cal, gx-feeds, gx-sources, gx-auto; ACT gx-auto-open.
+ * Tests: test/integrations-extra.smoke.js, test/wave9-data.smoke.js, test/features.smoke.js. */
 "use strict";
 (function () {
   if (!window.GXUI) return;
   const W = GXUI;
-  const { IT, META, apps, calHTML, feedsHTML, finishSignIn, sourcesHTML, sw, when } = W._h;
+  const { IT, META, apps, feedsHTML, finishSignIn, sourcesHTML, sw, when } = W._h;
   /* ---------------- Auto-sync on the claude.ai page (Mindwtr 228): on open, heartbeat, retry backoff ---------------- */
   const autoCfg = () => META().get("gxAutoSync", {}) || {};
   function autoHTML() {
@@ -43,8 +48,10 @@
   W.autoOnOpen = autoOnOpen;
 
   /* ---------------- Settings sections ---------------- */
+  Lazy.group("calsync", { files: ["js/calendar/two-way-sync.js"], key: "featCalSync", kb: 7, area: "calendar", eagerWhen: s => !!(s.gxCal && s.gxCal.on),
+    label: () => LX("lzf.cals", "Two-way calendar sync"), help: () => LX("lzf.calsH", "Keep tasks with dates in step with a Google or Outlook calendar. Tasks already linked keep their events while this is off.") });
+  Lazy.settings("calsync", { id: "gx-cal", title: () => IT("calTitle", "Two-way calendar sync"), html: () => W._h.calHTML() }); // js/calendar/two-way-sync.js
   SETTINGS_SECTIONS.push(
-    { id: "gx-cal", title: () => IT("calTitle", "Two-way calendar sync"), html: calHTML },
     { id: "gx-feeds", title: () => IT("feedsTitle", "External calendars: areas, categories and colours"), html: feedsHTML },
     { id: "gx-sources", title: () => IT("srcTitle", "Issues and Microsoft 365 tasks"), html: sourcesHTML },
     { id: "gx-auto", title: () => IT("autoTitle", "Automatic sync on this page"), html: autoHTML },

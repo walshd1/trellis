@@ -1077,7 +1077,7 @@ const sideSig = p => p.ev(() => {
   });
 
   await T("XO-47", async (p, ok, same) => {
-    await PAUSE(p);
+    await PAUSE(p); await p.ev(() => Lazy.load("calsync")); // two-way calendar sync: the "calsync" Lazy group (at start-up once it is switched on)
     await p.ev(() => {
       window.__log = [];
       TrellisStorage.meta.patch("sync", { provider: "xo-mem", auto: true }); PX.syncConsent = true;

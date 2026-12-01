@@ -8428,5 +8428,7 @@
   "lzf.obs": "כספת Obsidian",
   "lzf.obsH": "מעקב אחר תיקיית כספת של Obsidian וכתיבת השלמות בחזרה לפתקים שלה.",
   "lzf.imp": "ייבוא ותבניות ייצוא",
-  "lzf.impH": "ייבוא מאפליקציות אחרות (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper ועוד) וייצוא קובצי TaskPaper, HTML או Todoist. הגיבויים ממשיכים לפעול גם כשזה כבוי."
+  "lzf.impH": "ייבוא מאפליקציות אחרות (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper ועוד) וייצוא קובצי TaskPaper, HTML או Todoist. הגיבויים ממשיכים לפעול גם כשזה כבוי.",
+  "lzf.cals": "סנכרון לוח שנה דו-כיווני",
+  "lzf.calsH": "שמירה על משימות עם תאריכים בתיאום עם יומן Google או Outlook. משימות שכבר מקושרות שומרות על האירועים שלהן גם כשזה כבוי."
 }

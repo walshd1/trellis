@@ -8428,5 +8428,7 @@
   "lzf.obs": "Sejf Obsidian",
   "lzf.obsH": "Obserwuj folder sejfu Obsidian i zapisuj ukończenia z powrotem w jego notatkach.",
   "lzf.imp": "Importy i formaty eksportu",
-  "lzf.impH": "Importuj z innych aplikacji (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper i inne) i eksportuj pliki TaskPaper, HTML lub Todoist. Kopie zapasowe działają nadal, gdy to jest wyłączone."
+  "lzf.impH": "Importuj z innych aplikacji (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper i inne) i eksportuj pliki TaskPaper, HTML lub Todoist. Kopie zapasowe działają nadal, gdy to jest wyłączone.",
+  "lzf.cals": "Dwukierunkowa synchronizacja kalendarza",
+  "lzf.calsH": "Utrzymuj zadania z datami w zgodzie z kalendarzem Google lub Outlook. Już połączone zadania zachowują swoje wydarzenia, gdy to jest wyłączone."
 }

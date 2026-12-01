@@ -8428,5 +8428,7 @@
   "lzf.obs": "Cofre do Obsidian",
   "lzf.obsH": "Acompanhe uma pasta de cofre do Obsidian e grave as conclusões de volta nas notas.",
   "lzf.imp": "Importadores e formatos de exportação",
-  "lzf.impH": "Importe de outros apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper e mais) e exporte arquivos TaskPaper, HTML ou Todoist. Os backups continuam funcionando com isto desligado."
+  "lzf.impH": "Importe de outros apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper e mais) e exporte arquivos TaskPaper, HTML ou Todoist. Os backups continuam funcionando com isto desligado.",
+  "lzf.cals": "Sincronização bidirecional da agenda",
+  "lzf.calsH": "Mantenha as tarefas com data alinhadas a uma agenda do Google ou do Outlook. Tarefas já vinculadas mantêm seus eventos com isto desligado."
 }

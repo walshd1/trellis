@@ -8428,5 +8428,7 @@
   "lzf.obs": "Coffre Obsidian",
   "lzf.obsH": "Surveillez un dossier de coffre Obsidian et réécrivez les tâches terminées dans ses notes.",
   "lzf.imp": "Importations et formats d'export",
-  "lzf.impH": "Importer depuis d'autres apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper et plus) et exporter des fichiers TaskPaper, HTML ou Todoist. Les sauvegardes continuent quand ceci est désactivé."
+  "lzf.impH": "Importer depuis d'autres apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper et plus) et exporter des fichiers TaskPaper, HTML ou Todoist. Les sauvegardes continuent quand ceci est désactivé.",
+  "lzf.cals": "Synchronisation bidirectionnelle du calendrier",
+  "lzf.calsH": "Garder les tâches datées en phase avec un agenda Google ou Outlook. Les tâches déjà liées gardent leurs événements quand ceci est désactivé."
 }

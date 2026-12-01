@@ -8428,5 +8428,7 @@
   "lzf.obs": "Seif Obsidian",
   "lzf.obsH": "Urmărește un dosar seif Obsidian și scrie finalizările înapoi în notițele lui.",
   "lzf.imp": "Importuri și formate de export",
-  "lzf.impH": "Importă din alte aplicații (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper și altele) și exportă fișiere TaskPaper, HTML sau Todoist. Copiile de rezervă continuă când aceasta este oprită."
+  "lzf.impH": "Importă din alte aplicații (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper și altele) și exportă fișiere TaskPaper, HTML sau Todoist. Copiile de rezervă continuă când aceasta este oprită.",
+  "lzf.cals": "Sincronizare bidirecțională a calendarului",
+  "lzf.calsH": "Păstrează sarcinile cu dată în pas cu un calendar Google sau Outlook. Sarcinile deja legate își păstrează evenimentele când aceasta este oprită."
 }

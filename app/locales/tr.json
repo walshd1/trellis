@@ -8428,5 +8428,7 @@
   "lzf.obs": "Obsidian kasası",
   "lzf.obsH": "Bir Obsidian kasa klasörünü izleyin ve tamamlananları notlarına geri yazın.",
   "lzf.imp": "İçe aktarma ve dışa aktarma biçimleri",
-  "lzf.impH": "Diğer uygulamalardan içe aktarın (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper ve daha fazlası) ve TaskPaper, HTML veya Todoist dosyaları dışa aktarın. Bu kapalıyken yedeklemeler çalışmaya devam eder."
+  "lzf.impH": "Diğer uygulamalardan içe aktarın (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper ve daha fazlası) ve TaskPaper, HTML veya Todoist dosyaları dışa aktarın. Bu kapalıyken yedeklemeler çalışmaya devam eder.",
+  "lzf.cals": "Çift yönlü takvim eşitleme",
+  "lzf.calsH": "Tarihli görevleri bir Google veya Outlook takvimiyle uyumlu tutun. Bu kapalıyken zaten bağlı görevler etkinliklerini korur."
 }

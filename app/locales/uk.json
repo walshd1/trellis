@@ -8428,5 +8428,7 @@
   "lzf.obs": "Сховище Obsidian",
   "lzf.obsH": "Стежити за текою сховища Obsidian і записувати виконання назад у нотатки.",
   "lzf.imp": "Імпорт і формати експорту",
-  "lzf.impH": "Імпорт з інших застосунків (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper та інші) і експорт у файли TaskPaper, HTML або Todoist. Резервні копії працюють і коли це вимкнено."
+  "lzf.impH": "Імпорт з інших застосунків (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper та інші) і експорт у файли TaskPaper, HTML або Todoist. Резервні копії працюють і коли це вимкнено.",
+  "lzf.cals": "Двобічна синхронізація календаря",
+  "lzf.calsH": "Синхронізувати завдання з датами з календарем Google або Outlook. Уже пов’язані завдання зберігають свої події, коли це вимкнено."
 }

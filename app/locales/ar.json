@@ -8428,5 +8428,7 @@
   "lzf.obs": "مخزن Obsidian",
   "lzf.obsH": "مراقبة مجلد مخزن Obsidian وكتابة إكمال المهام في ملاحظاته.",
   "lzf.imp": "الاستيراد وصيغ التصدير",
-  "lzf.impH": "استورد من تطبيقات أخرى (Vikunja وTrello وMicrosoft To Do وTaskwarrior وTaskPaper وغيرها) وصدّر ملفات TaskPaper أو HTML أو Todoist. تستمر النسخ الاحتياطية في العمل عند إيقاف هذا."
+  "lzf.impH": "استورد من تطبيقات أخرى (Vikunja وTrello وMicrosoft To Do وTaskwarrior وTaskPaper وغيرها) وصدّر ملفات TaskPaper أو HTML أو Todoist. تستمر النسخ الاحتياطية في العمل عند إيقاف هذا.",
+  "lzf.cals": "مزامنة التقويم في الاتجاهين",
+  "lzf.calsH": "أبقِ المهام ذات التواريخ متوافقة مع تقويم Google أو Outlook. تحتفظ المهام المرتبطة بأحداثها عند إيقاف هذا."
 }

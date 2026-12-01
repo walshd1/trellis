@@ -8428,5 +8428,7 @@
   "lzf.obs": "Obsidian 儲存庫",
   "lzf.obsH": "監看 Obsidian 儲存庫資料夾，並把完成狀態寫回筆記。",
   "lzf.imp": "匯入與匯出格式",
-  "lzf.impH": "從其他應用程式（Vikunja、Trello、Microsoft To Do、Taskwarrior、TaskPaper 等）匯入，並匯出 TaskPaper、HTML 或 Todoist 檔案。關閉時備份仍會繼續。"
+  "lzf.impH": "從其他應用程式（Vikunja、Trello、Microsoft To Do、Taskwarrior、TaskPaper 等）匯入，並匯出 TaskPaper、HTML 或 Todoist 檔案。關閉時備份仍會繼續。",
+  "lzf.cals": "日曆雙向同步",
+  "lzf.calsH": "讓有日期的任務與 Google 或 Outlook 日曆保持同步。關閉時已連結的任務仍保留其行程。"
 }

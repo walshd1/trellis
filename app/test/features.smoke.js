@@ -21,6 +21,7 @@ const GROUPS = {
     "js/whiteboard/edgeless-embeds.js", "js/whiteboard/edgeless-quick-connect.js"], global: "TrellisEdgelessGeom", key: "featWhiteboard" },
   connectors: { files: ["js/integrations/jira-omni.js"], global: "Integrations", key: "featConnectors" },
   obsidian: { files: ["js/integrations/obsidian-watch.js"], key: "featObsidian" },
+  calsync: { files: ["js/calendar/two-way-sync.js"], key: "featCalSync" },
   importers: { files: ["js/io/importers.js", "js/io/importers-more.js", "js/io/import-preview.js", "js/io/export-formats.js"], global: "IOX", key: "featImporters" },
 };
 const ALL = Object.values(GROUPS).flatMap(g => g.files);
@@ -97,7 +98,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => !!document.querySelector("#viewBody .vx-metrics"))) && !(await ev(() => !!document.querySelector('#side [data-route="summary"]'))), "Progress shows no metrics charts and the Summary entry is hidden");
     ok(requested(p, GROUPS.reports.files).length === 0, "reports.js is not requested");
     await ev(() => go("inbox"));
-  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featImporters: false } });
+  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featImporters: false, featCalSync: false } });
 
   await T("FT-03", async ({ p, ok, ev, wait }) => {
     await wait(800);
@@ -116,13 +117,14 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     const cases = await ev(() => {
       const keep = S.settings; const out = [];
       const at = (s, id) => { S.settings = s; try { return Lazy.on(id); } finally { S.settings = keep; } };
-      for (const [id, key] of [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"], ["obsidian", "featObsidian"], ["importers", "featImporters"]]) out.push([id, at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)]);
+      for (const [id, key] of [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"], ["obsidian", "featObsidian"], ["importers", "featImporters"], ["calsync", "featCalSync"]]) out.push([id, at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)]);
       out.push(["zettelkasten", at({}, "zettelkasten"), at({ zk: { on: true } }, "zettelkasten"), at({ zk: { on: true }, featZettelkasten: false }, "zettelkasten"), at({ zk: { on: false }, featZettelkasten: true }, "zettelkasten")]);
       return out;
     });
     ok(JSON.stringify(cases[0]) === '["office",true,false,true]', "office: on unless featOffice is false");
     ok(JSON.stringify(cases[1]) === '["taskwarrior",true,false,true]', "taskwarrior: on unless featTaskwarrior is false");
-    ok(JSON.stringify(cases[9]) === '["zettelkasten",false,true,false,true]', "zettelkasten: unset follows zk.on; the feature key wins once set");
+    ok(JSON.stringify(cases[9]) === '["calsync",true,false,true]', "calsync: on unless featCalSync is false");
+    ok(JSON.stringify(cases[10]) === '["zettelkasten",false,true,false,true]', "zettelkasten: unset follows zk.on; the feature key wins once set");
     ok(JSON.stringify(cases[8]) === '["importers",true,false,true]', "importers: on unless featImporters is false");
     ok(JSON.stringify(cases[7]) === '["obsidian",true,false,true]', "obsidian: on unless featObsidian is false");
     ok(JSON.stringify(cases[6]) === '["connectors",true,false,true]', "connectors: on unless featConnectors is false");
@@ -130,7 +132,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(JSON.stringify(cases[4]) === '["reports",true,false,true]', "reports: on unless featReports is false");
     ok(JSON.stringify(cases[3]) === '["gallery",true,false,true]', "gallery: on unless featGallery is false");
     ok(JSON.stringify(cases[2]) === '["activity",true,false,true]', "activity: on unless featActivity is false");
-    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten", "activity", "gallery", "reports", "whiteboard", "connectors", "obsidian", "importers"].includes(g.id))), "every group's when is covered above");
+    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten", "activity", "gallery", "reports", "whiteboard", "connectors", "obsidian", "importers", "calsync"].includes(g.id))), "every group's when is covered above");
   });
 
   await T("FT-05", async ({ ok, ev, wait, idle }) => {
@@ -162,6 +164,23 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!/More importers|Export formats/.test(await ev(() => document.querySelector("#viewBody").textContent)) && requested(p, GROUPS.importers.files).length === 0, "Settings → Data hides both sections and loads nothing");
     ok(await ev(() => Lazy.use("importers").then(() => Importers.backup(JSON.stringify({ version: 2, tasks: [], projects: [] })).ok)), "a restore still loads the parsers it needs (Lazy.use)");
   }, { settings: { featImporters: false } });
+
+  await T("FT-13", async ({ p, ok, ev, wait, idle }) => {
+    await idle(); await wait(300);
+    ok(!(await ev(() => Lazy.loaded("calsync"))) && requested(p, GROUPS.calsync.files).length === 0, "two-way calendar sync does not load while it isn't set up");
+    await ev(() => go("settings/calendar")); await wait(900);
+    ok(await ev(() => Lazy.loaded("calsync") && typeof GXUI.calSyncNow === "function" && !!document.querySelector('#viewBody [data-act-change="gx-cal-on"]')), "its Settings section loads it and shows the switch");
+  });
+
+  await T("FT-14", async ({ p, ok, ev, wait }) => {
+    await wait(500);
+    ok(await ev(() => Lazy.loaded("calsync") && typeof GXUI.calSyncNow === "function"), "switched on in its section (gxCal.on), it loads at start-up (eagerWhen), so its hook and timer run from boot");
+  }, { settings: { gxCal: { on: true, provider: "google" } } });
+
+  await T("FT-15", async ({ p, ok, ev, wait }) => {
+    await wait(500); await ev(() => go("settings/calendar")); await wait(500);
+    ok(!(await ev(() => Lazy.loaded("calsync"))) && requested(p, GROUPS.calsync.files).length === 0 && !(await ev(() => /Two-way calendar sync/.test(document.querySelector("#viewBody").textContent))), "set up but switched off: it does not load and its section hides");
+  }, { settings: { gxCal: { on: true, provider: "google" }, featCalSync: false } });
 
   await T("FT-09", async ({ p, ok, ev, wait, idle }) => {
     await idle(); await wait(600);

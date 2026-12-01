@@ -8428,5 +8428,7 @@
   "lzf.obs": "คลัง Obsidian",
   "lzf.obsH": "เฝ้าดูโฟลเดอร์คลัง Obsidian และเขียนงานที่เสร็จกลับลงในโน้ต",
   "lzf.imp": "การนำเข้าและรูปแบบการส่งออก",
-  "lzf.impH": "นำเข้าจากแอปอื่น (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper และอื่น ๆ) และส่งออกไฟล์ TaskPaper, HTML หรือ Todoist การสำรองข้อมูลยังทำงานเมื่อปิดสิ่งนี้"
+  "lzf.impH": "นำเข้าจากแอปอื่น (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper และอื่น ๆ) และส่งออกไฟล์ TaskPaper, HTML หรือ Todoist การสำรองข้อมูลยังทำงานเมื่อปิดสิ่งนี้",
+  "lzf.cals": "ซิงค์ปฏิทินสองทาง",
+  "lzf.calsH": "ให้งานที่มีวันที่ตรงกับปฏิทิน Google หรือ Outlook งานที่เชื่อมแล้วยังเก็บกิจกรรมไว้เมื่อปิดสิ่งนี้"
 }

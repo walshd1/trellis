@@ -136,6 +136,12 @@ const tags = (ev, f) => ev(f => document.querySelectorAll(`script[src="${f}"]`).
     ok((await ev(() => Layers.run("lz:wait", x => x, ["y"]))) === "Py", "without after: the layer loads the group, then runs (a Promise)");
   });
 
+  await T("LZ-10", async ({ ok, ev }) => {
+    await ev(f => { Lazy.group("lzdep", { files: [f[0]] }); Lazy.group("lzneed", { files: [f[1]], needs: ["lzdep"] }); }, FIX);
+    await ev(() => Lazy.load("lzneed"));
+    ok(JSON.stringify(await ev(() => window.__lzOrder)) === '["a","b"]' && (await ev(() => Lazy.loaded("lzdep") && Lazy.loaded("lzneed"))), "a group's needs load first, then its own files");
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n${fails.join("\n")}` : `\nAll ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);

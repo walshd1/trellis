@@ -51,6 +51,7 @@
   }
   /** Restore: large files back into this device's storage, then backup.json through the usual restore screen. */
   async function restoreZip(file) {
+    const imp = Lazy.load("importers").catch(() => {}); // the restore reads backup.json with Importers.backup (Lazy group "importers")
     const entries = await Zip.read(file);
     const get = n => entries.find(e => e.name === n);
     const bj = get("backup.json"); if (!bj) throw new Error(IT("zipNoBackup", "This ZIP has no backup.json."));
@@ -66,7 +67,7 @@
       }
     }
     W.lastRestore = { put };
-    const json = new File([JSON.stringify(data)], "backup.json", { type: "application/json" });
+    const json = new File([JSON.stringify(data)], "backup.json", { type: "application/json" }); await imp;
     if (ACT["fl-change"]) ACT["fl-change"]({ files: [json], value: "", dataset: { do: "restore-file" } }, null, {});
     return put;
   }

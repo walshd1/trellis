@@ -8428,5 +8428,7 @@
   "lzf.obs": "Obsidian-vault",
   "lzf.obsH": "Overvåg en Obsidian-vault-mappe, og skriv fuldførelser tilbage i dens noter.",
   "lzf.imp": "Import og eksportformater",
-  "lzf.impH": "Importér fra andre apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper og flere) og eksportér TaskPaper-, HTML- eller Todoist-filer. Sikkerhedskopier fortsætter, når dette er slået fra."
+  "lzf.impH": "Importér fra andre apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper og flere) og eksportér TaskPaper-, HTML- eller Todoist-filer. Sikkerhedskopier fortsætter, når dette er slået fra.",
+  "lzf.cals": "Tovejs kalendersynkronisering",
+  "lzf.calsH": "Hold opgaver med datoer i takt med en Google- eller Outlook-kalender. Allerede forbundne opgaver beholder deres begivenheder, når dette er slået fra."
 }

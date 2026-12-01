@@ -8428,5 +8428,7 @@
   "lzf.obs": "Obsidian-Vault",
   "lzf.obsH": "Einen Obsidian-Vault-Ordner beobachten und Erledigtes in seine Notizen zurückschreiben.",
   "lzf.imp": "Importe und Exportformate",
-  "lzf.impH": "Aus anderen Apps importieren (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper und mehr) und TaskPaper-, HTML- oder Todoist-Dateien exportieren. Sicherungen laufen weiter, auch wenn dies aus ist."
+  "lzf.impH": "Aus anderen Apps importieren (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper und mehr) und TaskPaper-, HTML- oder Todoist-Dateien exportieren. Sicherungen laufen weiter, auch wenn dies aus ist.",
+  "lzf.cals": "Zwei-Wege-Kalendersynchronisierung",
+  "lzf.calsH": "Aufgaben mit Datum mit einem Google- oder Outlook-Kalender abgleichen. Bereits verknüpfte Aufgaben behalten ihre Termine, auch wenn dies aus ist."
 }

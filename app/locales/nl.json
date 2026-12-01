@@ -8428,5 +8428,7 @@
   "lzf.obs": "Obsidian-kluis",
   "lzf.obsH": "Houd een Obsidian-kluismap in de gaten en schrijf afgeronde taken terug naar de notities.",
   "lzf.imp": "Importeren en exportformaten",
-  "lzf.impH": "Importeer uit andere apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper en meer) en exporteer TaskPaper-, HTML- of Todoist-bestanden. Back-ups blijven werken als dit uit staat."
+  "lzf.impH": "Importeer uit andere apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper en meer) en exporteer TaskPaper-, HTML- of Todoist-bestanden. Back-ups blijven werken als dit uit staat.",
+  "lzf.cals": "Tweerichtingsagendasynchronisatie",
+  "lzf.calsH": "Houd taken met een datum gelijk met een Google- of Outlook-agenda. Al gekoppelde taken houden hun afspraken als dit uit staat."
 }

@@ -29,7 +29,7 @@ const TrellisSyncMerge = (() => {
     // Settings → Choose how Trellis works → Features: which optional Lazy groups load (js/core/ui-base.js Lazy; CONTRACT.md section 5 "Lazy groups")
     "featOffice", "featTaskwarrior", "featZettelkasten",
     "featActivity", "featGallery", "featReports", "featWhiteboard", "featConnectors", "featObsidian",
-    "featImporters"];
+    "featImporters", "featCalSync"];
   const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns",
     // js/projects/workspaces.js, js/projects/tags.js, js/projects/inbox-sections.js, js/calendar/holiday-repeats.js: workspaces, label/tag details, tag order, Inbox sections, Forecast tag, holiday calendar
     "workspaces", "tagMeta", "tagOrder", "inboxSections", "forecastTag", "holidayCountry", "holidayDates",
