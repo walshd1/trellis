@@ -22,8 +22,9 @@ const GROUPS = {
   connectors: { files: ["js/integrations/jira-omni.js"], global: "Integrations", key: "featConnectors" },
   obsidian: { files: ["js/integrations/obsidian-watch.js"], key: "featObsidian" },
   timetracking: { files: ["js/tasks/time-tracking-ui.js"], key: "featTimeTracking" },
+  filterbuilder: { files: ["js/views/filter-builder.js"], always: true }, // no switch: part of the saved filter dialog
 };
-const ALL = Object.values(GROUPS).flatMap(g => g.files);
+const ALL = Object.values(GROUPS).filter(g => !g.always).flatMap(g => g.files); // the files of the optional features
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */
 const profile = settings => ([s, pages]) => { try { localStorage.setItem("trellis-tasks-v1", JSON.stringify({ tasks: {}, projects: {}, pages: pages || {}, settings: s })); } catch (e) {} };
 
@@ -54,7 +55,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(JSON.stringify(await ev(() => Lazy.list().map(g => g.id).sort())) === JSON.stringify(Object.keys(GROUPS).sort()), "the registered groups are the ones this suite covers: " + Object.keys(GROUPS).join(", "));
     ok(await ev(g => Lazy.list().every(x => JSON.stringify(x.files) === JSON.stringify(g[x.id].files) && x.key === g[x.id].key), GROUPS), "each group's files and key");
     const html = require("fs").readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-    ok(ALL.every(f => !html.includes(`src="${f}"`) && !html.includes(`href="${f}"`)), "no group file is a start-up script or preload of index.html");
+    ok(Object.values(GROUPS).flatMap(g => g.files).every(f => !html.includes(`src="${f}"`) && !html.includes(`href="${f}"`)), "no group file is a start-up script or preload of index.html");
     await idle(); await wait(300);
     ok(await ev(() => Lazy.loaded("office") && typeof OfficeExport === "object" && typeof TrellisOoxml === "object"), "default profile: the office group loads when the browser is idle (today's behaviour)");
     ok(!(await ev(() => Lazy.loaded("taskwarrior"))) && requested(p, GROUPS.taskwarrior.files).length === 0, "Taskwarrior tools still load only on first use");
@@ -75,6 +76,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => [...document.querySelectorAll("#side [data-route]")].some(a => a.dataset.route === "jira")), "the Jira sidebar entry shows by default");
     ok(await ev(() => Lazy.loaded("timetracking") && typeof SP._h.settingsHTML === "function"), "Worklog and Finish day load when the browser is idle");
     ok(await ev(() => ["worklog", "finish-day"].every(r => document.querySelector(`#side [data-route="${r}"]`))), "the Worklog and Finish day sidebar entries show by default");
+    ok(await ev(() => Lazy.loaded("filterbuilder") && typeof VX.fbParse === "function" && Lazy.on("filterbuilder")), "the filter builder (no switch) loads when the browser is idle");
     await ev(() => go("settings/integrations")); await wait(800);
     ok(await ev(() => Lazy.loaded("connectors") && typeof Integrations === "object" && /OpenProject/.test(document.querySelector("#viewBody").textContent)), "opening Settings loads them and shows their Integrations section");
     await ev(() => go("inbox"));
@@ -135,7 +137,8 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(JSON.stringify(cases[3]) === '["gallery",true,false,true]', "gallery: on unless featGallery is false");
     ok(JSON.stringify(cases[2]) === '["activity",true,false,true]', "activity: on unless featActivity is false");
     ok(JSON.stringify(cases[8]) === '["timetracking",true,false,true]', "timetracking: on unless featTimeTracking is false");
-    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten", "activity", "gallery", "reports", "whiteboard", "connectors", "obsidian", "timetracking"].includes(g.id))), "every group's when is covered above");
+    ok(await ev(() => Lazy.on("filterbuilder") && !Lazy.list().find(g => g.id === "filterbuilder").key), "filterbuilder: always on (no key)");
+    ok(await ev(() => Lazy.list().every(g => ["office", "taskwarrior", "zettelkasten", "activity", "gallery", "reports", "whiteboard", "connectors", "obsidian", "timetracking", "filterbuilder"].includes(g.id))), "every group's when is covered above");
   });
 
   await T("FT-05", async ({ ok, ev, wait, idle }) => {

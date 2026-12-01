@@ -83,7 +83,11 @@
   ROW_META.push(t => (t.note ? `<span class="vx-notechip">${ic("note")}${esc(VT("note", "Note"))}</span>` : "") + (VS(t, "pinned") && isOpen(t) ? `<span class="vx-pinchip" title="${esc(VT("pinned", "Pinned"))}">${icn("pin")}</span>` : ""));
   // Views manager: offer Calendar as a view type
   Pipes.add("modal:html", html => (typeof html === "string" && /pj-addview/.test(html) && !/value="calendar"/.test(html) ? html.replace(/(<select class="ctl" name="kind"[^>]*>[\s\S]*?)(<\/select>)/, `$1<option value="calendar">${esc(VT("calendar", "Calendar"))}</option>$2`) : html));
-  MODAL_AFTER.push(html => { if (typeof html === "string" && /data-form="pj-filter"/.test(html)) { try { W._h.mountBuilder(); } catch (e) { console.error(e); } } });
+  /* The saved filter dialog's point-and-click builder: js/views/filter-builder.js, the "filterbuilder" Lazy group (no switch:
+     part of the dialog; loaded when the browser is idle, or when the dialog first opens). Mounted at once once it is loaded. */
+  Lazy.group("filterbuilder", { files: ["js/views/filter-builder.js"], eager: "idle", kb: 7, area: "views" });
+  const mountFb = () => { try { W._h.mountBuilder(); } catch (e) { console.error(e); } };
+  MODAL_AFTER.push(html => { if (typeof html === "string" && /data-form="pj-filter"/.test(html)) { if (Lazy.loaded("filterbuilder")) mountFb(); else Lazy.use("filterbuilder", mountFb); } });
   Object.assign(W._h, { toNote, toTask });
 
   addStyle(`

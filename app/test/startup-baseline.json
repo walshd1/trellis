@@ -1,8 +1,8 @@
 {
   "note": "Ratchet for app/test/startup.test.js and scripts/build-web.test.js: the start-up script count, the start-up code weight limit and the PWA precache file count may only fall. codeWeight = index.html + every start-up js/ and lib/ script without comments (scripts/startup-metrics.js); codeWeightLimit = codeWeight + headroom, where headroom (4,781 B) is what the old raw measure had left under its 6,144,000 B limit when the measure was rebased (5,827,054 B of code then). Lowered by the office Lazy group (4 start-up scripts out), then by the gallery and reports groups (3 more) and the activity page split. When a number falls, lower it here and keep codeWeightLimit = codeWeight + headroom. Then by packages B (whiteboard), C (activity, gallery, reports) and D (connectors, obsidian), combined.",
-  "scripts": 265,
-  "codeWeight": 5316399,
-  "codeWeightLimit": 5321180,
+  "scripts": 264,
+  "codeWeight": 5309438,
+  "codeWeightLimit": 5314219,
   "headroom": 4781,
-  "precache": 280
+  "precache": 279
 }
