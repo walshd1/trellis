@@ -28,7 +28,7 @@ const DocsAI = (() => {
     label: () => LX("lzf.ai", "Page AI tools"), help: () => LX("lzf.aiH", "Ask AI beside a page, describe pictures, explain code, and make mind maps and slides. Made ready in the background once an AI provider is set up.") });
   const on = () => Lazy.on("docsai");
   /** Load the tools when the browser is idle while the group is on and an AI provider is set up (at start-up and after a settings change). */
-  const warm = () => { if (on() && ready() && !Lazy.loaded("docsai")) (window.requestIdleCallback || setTimeout)(() => Lazy.load("docsai").catch(() => {}), 3000); };
+  const warm = () => { if (!on() || !ready() || Lazy.loaded("docsai")) return; const go = () => Lazy.load("docsai").catch(() => {}); if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 }); else setTimeout(go, 200); };
   whenReady(warm); Hooks.on("settings:saved", warm);
   /** Run fn(name, …args) of the loaded group: a stub that loads js/notes/docs-ai-ui.js first, which replaces it. */
   const later = name => (...a) => Lazy.use("docsai", () => W[name](...a));
