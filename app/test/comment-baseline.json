@@ -1,6 +1,6 @@
 {
   "note": "Ratchet for app/test/comments.test.js: per folder, the documented share of module-level functions of at least 160 bytes may not fall, and the count of files without a full header may not rise. Regenerate with `node scripts/comment-metrics.js --write-baseline` after improving them.",
-  "total": 64,
+  "total": 71.4,
   "thin": 50,
   "folders": {
     "ai": {
@@ -39,14 +39,14 @@
       "bigDoc": 316
     },
     "notes": {
-      "pct": 64.6,
+      "pct": 100,
       "big": 769,
-      "bigDoc": 497
+      "bigDoc": 769
     },
     "objects": {
-      "pct": 69.6,
+      "pct": 100,
       "big": 125,
-      "bigDoc": 87
+      "bigDoc": 125
     },
     "plane": {
       "pct": 68.8,

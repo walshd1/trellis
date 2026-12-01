@@ -18,11 +18,13 @@
   const B = () => (window.W11S && W11S.B) || null;
   const userStyles = () => (S.settings.w12nCsl && typeof S.settings.w12nCsl === "object" && !Array.isArray(S.settings.w12nCsl) ? S.settings.w12nCsl : {});
   const compiled = new Map();
+  /** Compile a CSL style and add it to the citation styles (built-in and user styles keep their keys). @returns {object|null} the style */
   function register(id, xml, label) {
     const b = B(); if (!b || !b.ext) return null; const st = W12Csl.compile(xml, id); const key = id.startsWith("csl:") || BUILT[id] ? id : st.id;
     b.ext[key] = { label: label || st.title, numeric: st.numeric, cluster: st.cluster, entry: st.entry, bibliography: st.bibliography }; compiled.set(key, st); return key;
   }
   const BUILT = { ieee: "IEEE", harvard: "Harvard" };
+  /** Register the built-in and user CSL styles again (dropping ones that are gone). */
   function registerAll() {
     const b = B(); if (!b || !b.ext) return; Object.keys(b.ext).forEach(k => { if (!BUILT[k] && !userStyles()[k]) delete b.ext[k]; });
     Object.keys(BUILT).forEach(k => { try { register(k, W12Csl.BUILTIN[k], BUILT[k]); } catch (e) { console.error(e); } });
@@ -57,6 +59,7 @@
 
   /* ---------- export with citations ---------- */
   const REFS_RE = /(^|\n)#{2,3} (References|Bibliography)\n[\s\S]*?(?=\n#{1,3} |$)/;
+  /** Light HTML → Markdown for formatted references (bold, italic, entities). */
   const htmlToMdLite = h => String(h || "").replace(/<b>([\s\S]*?)<\/b>/g, "**$1**").replace(/<i>([\s\S]*?)<\/i>/g, "*$1*").replace(/<[^>]+>/g, "").replace(/&(amp|lt|gt|quot|#39);/g, (m, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" }[e]));
   /** {title, body (citations as text), refs: [{md, text}], heading} for page pid in the current citation style. */
   function citedDoc(pid) {
@@ -74,6 +77,7 @@
     W.files.push({ filename, type, bytes }); if (W.test.noDownload) return;
     saveDownload(filename, bytes, type).then(ok => toast(ok ? IT("saved", "Saved {name}", { name: filename }) : IT("notSaved", "The file wasn't saved.")));
   }
+  /** Export a page with its citations as PDF (the pages PDF writer), references in the chosen style. */
   function exportPdf(pid) {
     const d = citedDoc(pid); if (!d) return null; const P = window.W9P && W9P.PDF; if (!P) { toast(IT("pdfOff", "PDF export isn't available here.")); return null; }
     const md = d.body + (d.refs.length ? `\n\n## ${d.heading}\n\n` + d.refs.map(r => r.md).join("\n\n") : "") + "\n";
@@ -88,6 +92,7 @@
     return TrellisOoxml.docx(TrellisDocModel.fromMarkdown(md, { title, refs: refs || [], refsHeading: heading || "References" }));
   }
   W.docxBytes = docxBytes;
+  /** Export a page with its citations as Word (.docx). */
   function exportDocx(pid) {
     const d = citedDoc(pid); if (!d) return null; const bytes = docxBytes(d.title, d.body, d.refs.map(r => r.md), d.heading);
     deliver(safeName(d.title) + ".docx", bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"); return { bytes };

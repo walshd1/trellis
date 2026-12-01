@@ -7,10 +7,12 @@ const DocsViews = (() => {
   if (!globalThis.document) return {};
   const { IT, esc, $1, $all } = DX;
   const W = { test: {} };
+  /** The page id a page chip or wiki-link chip points at, or null. */
   const pageOfChip = el => { const r = el && (el.dataset.route || ""); const m = /^page-([A-Za-z0-9_-]+)$/.exec(r); return m ? m[1] : el && el.classList.contains("w11n-link") ? el.dataset.v || null : null; };
 
   /* ---------- peek view ---------- */
   let peekEd = null;
+  /** Open a page in the peek panel (an editor of the page in a side dialog; Open and Open in new tab). @returns {boolean} */
   function peek(pid) {
     const p = DX.page(pid); if (!p || p.deletedAt) return false;
     if (peekEd) { try { peekEd.destroy(); } catch (e) { /* gone */ } peekEd = null; }
@@ -47,6 +49,7 @@ const DocsViews = (() => {
 
   /* ---------- linked-doc view switch ---------- */
   let hoverChip = null;
+  /** The linked-view switch bar (card / inline / embed), created once. */
   const bar = () => { let b = document.getElementById("dxr-lvs"); if (!b) { b = document.createElement("div"); b.id = "dxr-lvs"; b.className = "dxr-lvs"; b.setAttribute("role", "toolbar"); b.addEventListener("mousedown", e => e.preventDefault()); document.body.appendChild(b); } return b; };
   document.addEventListener("mouseover", e => {
     const chip = e.target.closest && e.target.closest("#viewBody .afp-seg .afp-mention[data-route^='page-'][data-md], #viewBody .afp-seg .afp-mention[data-route^='page-'][data-afp-tok], #viewBody .afp-doc .afp-card:not(.gone)"); // cards too (FULL-AFFINE 170; embeds have the switch in their header)
@@ -98,6 +101,7 @@ const DocsViews = (() => {
     if (coll !== "pages" || rec.deletedAt || rec.otype) return "";
     return rec.daily && /^\d{4}-\d{2}-\d{2}$/.test(rec.daily) ? `<div class="dxr-journal" data-dxr-j="${esc(rec.id)}"></div>` : "";
   });
+  /** The page info list: words, characters, created, edited, backlinks and sub-pages. */
   function infoHTML(rec) {
     let back = 0; try { back = AFP.backlinks(rec.id).length; } catch (e) { back = 0; }
     const row = (k, v) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`;
@@ -112,6 +116,7 @@ const DocsViews = (() => {
       const sp = head.querySelector(".sp"); if (sp) sp.before(d); else head.appendChild(d);
     });
   }
+  /** Fill the open page info boxes on screen. */
   function fillInfo() {
     placeInfo();
     $all("#viewBody .dxr-info[data-dxr-info]").forEach(d => { const p = DX.page(d.dataset.dxrInfo); if (p && d.open) d.querySelector("dl").innerHTML = infoHTML(p); });
@@ -119,6 +124,7 @@ const DocsViews = (() => {
   }
   document.addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("dxr-info")) fillInfo(); }, true);
   AFTER.push(() => setTimeout(fillInfo, 0));
+  /** A journal page's activity of its day: pages edited and tasks completed or added. */
   function journalHTML(rec) {
     const d0 = new Date(rec.daily + "T00:00:00").getTime(), d1 = d0 + 864e5; const inDay = t => t >= d0 && t < d1;
     const ps = AFP.pages().filter(p => p.id !== rec.id && !p.daily && !p.dailyBox && !p.tplBox); // not the "Daily notes" / "Templates" containers (round-3 audit fix, FULL-AFFINE B8)

@@ -15,6 +15,7 @@
      3. LINK RESOLUTION, CHIPS, EMBEDS
      ====================================================================== */
   let PIX = null, PIXK = "";
+  /** The title / alias / id index of the pages, rebuilt when the pages change. @returns {{byTitle: Map, byAlias: Map, byId: Map}} */
   function pageIndex() {
     const ps = pagesNow(); let sum = 0; ps.forEach(p => { sum = (sum + (p.updatedAt || 0)) % 1e15; }); const key = ps.length + ":" + sum;
     if (PIX && key === PIXK) return PIX;
@@ -34,6 +35,7 @@
   W.resolve = resolve; W.resolveBase = resolveBase;
   const SKIP = /^(view:|task:|project:|toc$)/i;
   const FILE_RE = /\.(png|jpe?g|gif|webp|svg|bmp|avif|ico|pdf|mp3|wav|ogg|m4a|flac|mp4|webm|mov|ogv|zip|docx?|xlsx?|pptx?|csv|txt|canvas)$/i;
+  /** The label a resolved [[link]] shows: its alias, the page title, or the heading / block it points at. */
   const labelOf = (r, inner, bang) => {
     const pageForm = /^page:/i.test(r.base);
     let l = r.p ? (r.alias && !pageForm ? r.alias : (!r.base && (r.heading || r.block) ? "" : titleOf(r.p))) : r.alias || r.base || inner;
@@ -118,6 +120,7 @@
       if (stale) { const n = embedEl(e.dataset.w11nInner, (e.dataset.w11nChain || "").split("|").filter(Boolean), 0, pid); e.replaceWith(n); W.embedRefreshes = (W.embedRefreshes || 0) + 1; }
     });
   }
+  /** Turn the [[wiki links]] of every segment of a page into link chips. */
   function linkifyDoc(doc) {
     if (!doc) return; const pid = doc.dataset.afpPage;
     $qa(".afp-seg", doc).forEach(seg => { const ed = $q(".afe-ed", seg) || seg; linkify(ed, { pid, chain: [pid + "#^"], depth: 0, editor: true }); refreshEmbeds(ed, pid); });
@@ -210,6 +213,7 @@
       .map(rw => ({ rw, s: C.fuzzy(qt, OM.title(rw)) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 8)
       .map(({ rw }) => ({ kind: "obj", rw, label: OM.title(rw), sub: typeName(rw.coll, rw.rec) || (rw.coll === "projects" ? LX("nav.projects", "Projects") : "") }));
   }
+  /** Pages ranked for the [[ picker's query (title and alias matches first, then recent), the page itself and template / daily boxes left out. */
   function rankPages(q, fromPid) {
     const qt = String(q || "").trim(); const zk = zkOn();
     const list = pagesNow().filter(p => p.id !== fromPid && !p.tplBox && !p.dailyBox && !(p.zk && p.zk.box));
@@ -222,6 +226,7 @@
       return { p, s, sub: subOf(p, via) };
     }).filter(x => x.s > 0).sort((a, b) => b.s - a.s || (b.p.updatedAt || 0) - (a.p.updatedAt || 0));
   }
+  /** The picker's second line for a page: its note id, the alias that matched, or its parent. */
   function subOf(p, via) {
     const bits = []; if (p.zk && p.zk.id && !p.zk.box) bits.push(String(p.zk.id)); if (via) bits.push(IT("viaAlias", "alias: {alias}", { alias: via }));
     if (!bits.length && p.parentId && AFP.get(p.parentId)) bits.push(titleOf(AFP.get(p.parentId)));
@@ -229,6 +234,7 @@
   }
   W.items = (q, pid) => items(q, pid).map(x => ({ kind: x.kind, label: x.label, sub: x.sub || "", id: x.p ? x.p.id : x.rw ? x.rw.id : null }));
   W.rankPages = rankPages;
+  /** Draw the [[ picker under the caret: matching pages, headings / blocks after # / ^, and Create. */
   function render() {
     if (!PK) return; let el = $q("#w11n-lp");
     if (!el) { el = document.createElement("div"); el.id = "w11n-lp"; el.className = "w11n-lp"; el.setAttribute("role", "listbox"); el.addEventListener("mousedown", e => e.preventDefault()); el.addEventListener("click", e => { const b = e.target.closest("[data-i]"); if (b) { PK.i = +b.dataset.i; pick(); } }); document.body.appendChild(el); }
@@ -240,6 +246,7 @@
     const hgt = el.offsetHeight; el.style.top = (y + hgt + 8 > window.innerHeight ? Math.max(8, (rr.top || br.top) - hgt - 4) : y + 4) + "px";
     const on = el.querySelector(".on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
   }
+  /** Update the [[ picker for the text at the caret (close it when the caret left the link). */
   function refresh() {
     const c = caretCtx(); if (!c || (PK && c.ed !== PK.ed)) { close(); return; }
     const prevQ = PK ? PK.q : null; PK = Object.assign(PK || { i: 0 }, c, { pid: pidOf(c.ed) });
@@ -253,6 +260,7 @@
     PK = null; refresh(); return !!PK;
   }
   W.onBracket = onBracket; W.closePicker = close;
+  /** The link text for a page in the configured style (with #heading or ^block), [[#heading]] within the same page. */
   const linkFor = (p, frag, fromPid) => {
     const fr = frag ? "#" + frag.replace(/[[\]|\n]/g, " ").trim() : "";
     if (fromPid && p.id === fromPid && fr) return `[[${fr}]]`;
@@ -272,6 +280,7 @@
     }
     AFP.update(p.id, { body: C.addBid(p.body, it.line, bid) }); return bid;
   }
+  /** Pick the picker's current item: insert the link (creating the page for Create), or go on to headings. */
   function pick() {
     if (!PK) return; const it = PK.items[PK.i]; if (!it || it.kind === "none") return; const st = PK;
     const c0 = caretCtx(); st.rr = c0 && c0.ed === st.ed ? rangeBack(c0.blk, c0.r, c0.q.length + 2) : null; // before anything else can move the caret
@@ -294,6 +303,7 @@
     const at = cr.cloneRange(); at.setStart(cr.startContainer, Math.max(0, cr.startOffset - 1)); at.collapse(true); at.insertNode(chip);
     const st2 = window.AFE && AFE.state ? AFE.state(ed) : null; if (st2) AFE.commit(st2); else ed.dispatchEvent(new Event("input", { bubbles: true }));
   }
+  /** Replace the typed [[… at the caret with the link text and leave the caret after it. */
   function insertLink(st, text) {
     const ed = st.ed; if (!ed.isConnected) return; ed.focus();
     let r = st.rr && document.contains(st.rr.startContainer) ? st.rr : null;
@@ -338,10 +348,12 @@
   document.addEventListener("selectionchange", () => { if (PK) setTimeout(() => { if (PK) refresh(); }, 0); });
   document.addEventListener("focusout", e => { if (PK && e.target === PK.ed) setTimeout(() => { if (PK && document.activeElement !== PK.ed) close(); }, 0); }, true);
 
+  /** The Aliases row of a note: chips with remove and an add field. */
   function aliasHTML(p) {
     const al = Array.isArray(p.zk.aliases) ? p.zk.aliases : [];
     return `<div class="w11n-alias" data-w11n-alias="${esc(p.id)}"><span class="w11n-al-l">${esc(IT("aliases", "Aliases"))}</span>${al.map(a => `<span class="chip w11n-al-chip">${esc(a)}<button type="button" class="w11n-al-x" data-act="w11n-alias-del" data-v="${esc(p.id)}" data-a="${esc(a)}" aria-label="${esc(IT("aliasDel", "Remove the alias {alias}", { alias: a }))}" title="${esc(IT("aliasDel", "Remove the alias {alias}", { alias: a }))}">×</button></span>`).join("")}<input class="ctl sm w11n-al-in" data-w11n-alias-in="${esc(p.id)}" placeholder="${esc(IT("aliasPh", "Add an alias"))}" aria-label="${esc(IT("aliasAdd", "Add an alias, then press Enter"))}" maxlength="120"></div>`;
   }
+  /** Add an alias to a note (cleaned, no repeats). @returns {boolean} */
   function addAlias(pid, raw) {
     const p = AFP.get(pid); if (!isNote(p) || !ZKo()) return false; const a = C.cleanT(raw).slice(0, 120); if (!a) return false;
     const al = Array.isArray(p.zk.aliases) ? p.zk.aliases.slice() : [];
@@ -349,9 +361,11 @@
     const other = resolveBase(a); if (other && other !== p) toast(IT("aliasClash", "“{alias}” already names another note; links keep going there first.", { alias: a }));
     al.push(a); ZK.setZk(pid, { aliases: al }); PIXK = ""; return true;
   }
+  /** Remove an alias from a note. @returns {boolean} */
   function delAlias(pid, a) { const p = AFP.get(pid); if (!isNote(p) || !ZKo()) return false; const al = (p.zk.aliases || []).filter(x => x !== a); ZK.setZk(pid, { aliases: al.length ? al : undefined }); PIXK = ""; return true; }
   W.addAlias = addAlias; W.delAlias = delAlias; W.aliasHTML = aliasHTML;
   ACT["w11n-alias-del"] = (el, e, c) => { delAlias(c.v, el.dataset.a); renderBody(); };
+  /** Add the alias typed in a note's alias field and keep the field focused. */
   const aliasCommit = el => { const pid = el.dataset.w11nAliasIn; if (!el.value.trim()) return; if (addAlias(pid, el.value)) { el.value = ""; renderBody(); setTimeout(() => { const n = $q(`[data-w11n-alias-in="${CSS.escape(pid)}"]`); if (n) n.focus(); }, 30); } };
   document.addEventListener("keydown", e => { const el = e.target; if (!el || !el.dataset || !el.dataset.w11nAliasIn || e.key !== "Enter" || e.isComposing) return; e.preventDefault(); aliasCommit(el); });
   document.addEventListener("change", e => { const el = e.target; if (el && el.dataset && el.dataset.w11nAliasIn) aliasCommit(el); });

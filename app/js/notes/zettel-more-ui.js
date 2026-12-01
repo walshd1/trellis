@@ -14,9 +14,11 @@
   const TYPES = ["fleeting", "literature", "permanent", "structure"];
   const typeLabel = t => IZ("t" + t[0].toUpperCase() + t.slice(1), t);
   const flush = () => { try { W9P.flush(); } catch (e) { /* next flush */ } };
+  /** Markdown → plain text for word counts and excerpts (code, link syntax and markup removed). */
   const plain = md => String(md || "").replace(/```[\s\S]*?```/g, " ").replace(/!?\[\[([^\]\n|]*\|)?([^\]\n]*)\]\]/g, "$2").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s+/g, " ").trim();
   const chars = md => plain(md).length;
   const cleanT = s => String(s || "").replace(/[[\]|\n]/g, " ").replace(/\s+/g, " ").trim();
+  /** A small icon button with its label as aria-label and title (the label shown too for a non-icon class). */
   const btn = (act, icon, label, attrs = "", cls = "icon-btn sm") => `<button type="button" class="${cls}" data-act="${act}" ${attrs} aria-label="${esc(label)}" title="${esc(label)}">${ic(icon)}${cls.includes("icon-btn") ? "" : `<span>${esc(label)}</span>`}</button>`;
   X.files = [];
   /** Save a slip-box extras export (X.files keeps it for the tests) under a safe file name through core.js saveDownload; toasts "Saved" unless the app's own save dialog said so. @param {string} name @param {string|Uint8Array} data @param {string} type */
@@ -34,6 +36,7 @@
   const dayKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   const nowD = () => wallNow();
   let pend = 0, ft = null;
+  /** Add the words typed since the last flush to today's writing count (device meta zkxWords). */
   const wflush = () => { clearTimeout(ft); ft = null; if (!pend) return; const m = Object.assign({}, TrellisStorage.meta.get("zkxWords", {})); const k = dayKey(nowD()); m[k] = (m[k] || 0) + pend; pend = 0; Object.keys(m).sort().slice(0, -400).forEach(x => delete m[x]); TrellisStorage.meta.set("zkxWords", m); };
   X.words = () => { wflush(); return TrellisStorage.meta.get("zkxWords", {}); }; X.wc = wc;
   Store.on("change", cs => {
@@ -55,6 +58,7 @@
    * spell a function name; unbalanced braces or quotes refuse the snippet (it could leave its scope). null = refused. */
   /** Decode CSS escapes before matching (hex and every other character), keeping the ones that only matter inside strings. */
   const cssUnesc = s => String(s).replace(/\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?/g, (m, h) => { const c = String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff) || 0xfffd); return /["'\\{}\n\r\f]/.test(c) ? m : c; }).replace(/\\([^0-9a-fA-F\n\r\f"'\\])/g, "$1");
+  /** Clean user CSS: comments, style tags, escapes, url(), @import and fonts removed, and capped in size, so it cannot load anything. */
   function clean(src) {
     let s = String(src || "").slice(0, 60000).replace(/\/\*[\s\S]*?(\*\/|$)/g, " ").replace(/<\/?style/gi, "");
     s = cssUnesc(s);
@@ -93,7 +97,9 @@
     const s = vs.map(String); if (s.every(v => /^(true|false)$/i.test(v))) return "checkbox"; if (s.every(v => v.trim() !== "" && isFinite(+v))) return "number";
     if (s.every(v => /^\d{4}-\d\d-\d\d/.test(v))) return "date"; if (s.every(v => /^https?:\/\//i.test(v))) return "url"; return "text";
   }
+  /** Every note property key: the defined ones, then the keys used on notes. */
   const propKeys = () => { const ks = defs().map(d => d.k); ix().ns.forEach(p => Object.keys(p.zk.props || {}).forEach(k => { if (!ks.includes(k) && KEY_RE.test(k)) ks.push(k); })); return ks; };
+  /** A raw value → the stored value for a property type (checkbox, number, date, list, text); undefined when empty. */
   function coerce(t, raw) {
     if (raw == null) return undefined; if (t === "checkbox") return raw === true || /^(true|on|1)$/i.test(String(raw));
     if (t === "number") { const n = +raw; return String(raw).trim() !== "" && isFinite(n) ? n : undefined; }
@@ -108,6 +114,7 @@
   }
   X.setProp = setProp; X.typeOfProp = typeOfProp; X.coerce = coerce;
   const show = (t, v) => (v == null ? "" : t === "checkbox" ? (coerce(t, v) ? "✓" : "") : Array.isArray(v) ? v.join(", ") : String(v));
+  /** The input for one property value of a note, by type (checkbox, number, date, select, list, text). */
   function editor(pid, k, v, t, label) {
     const a = `data-act-change="zkx-prop" data-v="${esc(pid)}" data-k="${esc(k)}" aria-label="${esc(label || k)}"`;
     if (t === "checkbox") return `<input type="checkbox" ${a} ${coerce(t, v) ? "checked" : ""}>`;
@@ -115,12 +122,14 @@
     const ty = { number: "number", date: "date", url: "url" }[t] || "text";
     return `<input class="ctl sm" type="${ty}" ${a} value="${esc(show(t, v))}">`;
   }
+  /** The Properties block under a note's title: each property with its editor and remove button, and Add property. */
   function propsHTML(p) {
     const pr = p.zk.props || {}; const ks = Object.keys(pr).filter(k => KEY_RE.test(k));
     return `<div class="zkx-props" role="group" aria-label="${esc(LX("afd.props", "Properties"))}">${ks.map(k => { const t = typeOfProp(k); return `<div class="zkx-prow"><span class="zkx-pk" title="${esc(ptLabel(t))}">${esc(k)}</span>${editor(p.id, k, pr[k], t, k)}${t === "url" && /^https?:\/\//i.test(pr[k]) ? `<a class="icon-btn sm" href="${esc(pr[k])}" target="_blank" rel="noopener noreferrer" aria-label="${esc(LX("edg.open", "Open"))}">${ic("link")}</a>` : ""}${btn("zkx-pdel", "x", IT("pdel", "Remove property"), `data-v="${esc(p.id)}" data-k="${esc(k)}"`)}</div>`; }).join("")}<button type="button" class="btn sm zkx-padd" data-act="zkx-padd" data-v="${esc(p.id)}">${ic("plus")}<span>${esc(LX("om.addProp", "Add property"))}</span></button></div>`;
   }
   ACT["zkx-prop"] = el => { const k = el.dataset.k, t = typeOfProp(k); setProp(el.dataset.v, k, coerce(t, el.type === "checkbox" ? el.checked : el.value)); };
   ACT["zkx-pdel"] = el => setProp(el.dataset.v, el.dataset.k, undefined);
+  /** The Add property dialog: pick a defined property or define a new one (name and type). */
   function defForm(pid) {
     const ds = defs(); const ks = propKeys();
     openModal(`<h2>${esc(LX("om.addProp", "Add property"))}</h2><form data-form="zkx-padd" data-v="${esc(pid || "")}" class="stack" autocomplete="off"><label class="lbl">${esc(LX("mg.name", "Name"))}<input class="ctl" name="k" list="zkx-pks" required maxlength="40" pattern="[A-Za-z_][A-Za-z0-9_\\-]*" aria-describedby="zkx-perr"></label><datalist id="zkx-pks">${ks.map(k => `<option value="${esc(k)}">`).join("")}</datalist><label class="lbl">${esc(LX("zk.type", "Type"))}<select class="ctl" name="t">${PT.map(t => `<option value="${t}">${esc(ptLabel(t))}</option>`).join("")}</select></label><label class="lbl">${esc(IT("popts", "Choices (a, b, c)"))}<input class="ctl" name="o"></label><p id="zkx-perr" class="w12n-err" role="alert"></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(LX("capture.add", "Add"))}</button></div></form>`);
@@ -157,7 +166,9 @@
   const colLabel = k => (BUILT[k] ? BUILT[k][0]() : k);
   const val = (p, k) => (BUILT[k] ? BUILT[k][1](p) : (p.zk.props || {})[k]);
   const isDate = k => k === "created" || k === "modified";
+  /** A note's value in a table column as text (dates localised, tags with #). */
   const cellText = (p, k) => { const v = val(p, k); if (isDate(k)) return v ? new Date(v).toLocaleDateString() : ""; if (k === "tags") return v.map(t => "#" + t).join(" "); return show(BUILT[k] ? "text" : typeOfProp(k), v); };
+  /** Whether a note passes one table filter (is, is not, contains, empty, before / after, more / less). */
   function test(p, f) {
     const v = val(p, f.k); const list = Array.isArray(v) ? v.map(String) : v == null || v === "" ? [] : [String(v)]; const q = String(f.v || "").toLowerCase().replace(/^#/, "");
     if (f.op === "empty") return !list.length || (typeof v === "boolean" && !v); if (f.op === "set") return !!list.length && v !== false;
@@ -174,6 +185,7 @@
   }
   X.rows = () => rows().map(p => p.id);
   const sel = () => (S.ui.zkxSel = (S.ui.zkxSel || []).filter(id => isNote(AFP.get(id))));
+  /** The slip-box table: columns (built-in fields and properties), filters, sort, grouping, saved bases and the rows. */
   function table() {
     const b = base(); const all = ["id", "title", "type", "tags", "created", "modified", "words", "chars", "links"].concat(propKeys()); const cols = b.cols.filter(k => all.includes(k));
     const ns = rows(); const lim = Math.max(300, +S.ui.zkxLim || 0); const chosen = sel();
@@ -249,6 +261,7 @@
     return { today: log[dayKey(now)] || 0, goal, streak, days, total: Object.values(log).reduce((a, b) => a + b, 0) };
   }
   X.writing = writing;
+  /** The writing statistics page: totals, words per day (chart and streak), note types, tags and link counts. */
   function stats() {
     const ns = ix().ns; const per = ns.map(p => ({ p, w: X.wc(p.body), c: chars(p.body) })); const W = per.reduce((a, x) => a + x.w, 0), Cc = per.reduce((a, x) => a + x.c, 0);
     const w = writing(); const max = Math.max(1, ...w.days.map(x => x.n), w.goal);
@@ -296,6 +309,7 @@
     return { note: n, link, undo: () => { const q = AFP.get(pid); if (q && q.body === nb) AFP.update(pid, { body: before }); AFP.trash(n.id); flush(); scheduleRender(); } };
   }
   X.extract = extract;
+  /** Extract a heading section into a new note (with Undo) and re-render. */
   function doExtract(pid, k) { const r = extract(pid, k); if (!r) return; toast(IT("xhDone", "Moved “{title}” into a new note.", { title: titleOf(r.note) }), r.undo); renderBody(); }
   /** The heading the caret is in (index among the note's headings), or -1. */
   function caretHeading(pid) {
@@ -328,6 +342,7 @@
 
   /* ---------- focus / typewriter mode (row 95) ---------- */
   const FOCUS = { on: false, pid: null, tw: true, bar: null };
+  /** Focus mode on a note (or off): a distraction-free view with a word goal bar. */
   function focus(on, pid) {
     FOCUS.on = !!on; FOCUS.pid = on ? pid : null; document.documentElement.classList.toggle("zkx-focus", FOCUS.on);
     if (FOCUS.bar) { FOCUS.bar.remove(); FOCUS.bar = null; }
@@ -362,9 +377,11 @@
     const d = W12N.citedDoc(pid); if (!d) return null;
     return { title: d.title, md: d.body + (d.refs.length ? `\n\n## ${d.heading}\n\n` + d.refs.map(r => r.md).join("\n\n") : "") + "\n" };
   }
+  /** A note as a standalone HTML page (lib/doc-render.js, loaded by the caller). */
   function htmlOf(title, md) { const R = TrellisDocRender; return R.page({ title, bodyHTML: R.render(`# ${title}\n\n` + md, { headingIds: true }), lang: document.documentElement.lang || "en", footer: LX("dx.pub.footer", "Exported from Trellis on {date}", { date: new Date().toLocaleDateString() }) }); }
   X.htmlOf = htmlOf;
   const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  /** Export a note as Markdown (front matter), Word, a web page or PDF; citations in the chosen style. @returns {*} the file data (a Promise for Word and HTML) */
   function exportNote(pid, fmt) {
     const p = AFP.get(pid); if (!isNote(p)) return null; const name = `${p.zk.id} ${cleanT(titleOf(p))}`;
     if (fmt === "md") { const md = ZK.noteMd(p); deliver(name + ".md", md, "text/markdown"); return md; }
@@ -374,6 +391,7 @@
     return lzSrc("lib/doc-render.js").then(() => { const h = htmlOf(d.title, d.md); deliver(name + ".html", h, "text/html"); return h; }); // the renderer loads on first use
   }
   X.exportNote = exportNote;
+  /** The note export formats (value, label). */
   const FMTS = () => [["md", IT("fMd", "Markdown with front matter (.md)")], ["docx", LX("xo.docx", "Word (.docx)")], ["html", IT("fHtml", "Web page (.html)")], ["pdf", LX("afe.slash.pdf", "PDF")]];
   ACT["zkx-exp"] = (el, e, c) => {
     if (el && el.dataset.f) { closeModal(); exportNote(c.v, el.dataset.f); return; }
@@ -383,6 +401,7 @@
 
   /* ---------- compile into a manuscript (row 111, Zettlr projects; Ahrens) ---------- */
   const CMP = { ids: [], title: "", heads: true, showIds: false, links: true };
+  /** Note text with [[links]] resolved to the linked notes' titles (for compiling), code left alone. */
   function linkText(md) {
     const I = ix(); let code = false;
     return String(md || "").split("\n").map(ln => { if (/^\s*(```|~~~)/.test(ln)) { code = !code; return ln; } if (code) return ln;
@@ -399,6 +418,7 @@
     return md.replace(/\n{3,}/g, "\n\n");
   }
   X.compileMd = compileMd;
+  /** The Compile dialog: the notes in order (move up / down, remove), the title and the options, and the output buttons. */
   function cmpHTML() {
     const row = (id, i) => { const p = AFP.get(id); if (!isNote(p)) return ""; const n = CMP.ids.length; return `<li class="zkx-ci"><span class="zk-id mono">${esc(p.zk.id)}</span><span class="zkx-cn">${esc(titleOf(p))}</span>${btn("zkx-cmp", "edgUp", LX("afe.moveUp", "Move up"), `data-op="up" data-i="${i}"${i ? "" : " disabled"}`)}${btn("zkx-cmp", "edgDown", LX("afe.moveDown", "Move down"), `data-op="down" data-i="${i}"${i < n - 1 ? "" : " disabled"}`)}${btn("zkx-cmp", "x", IT("drop", "Leave out"), `data-op="del" data-i="${i}"`)}</li>`; };
     const ck = (k, l) => `<label class="zk-gt"><input type="checkbox" data-act-change="zkx-cmpo" data-k="${k}" ${CMP[k] ? "checked" : ""}>${esc(l)}</label>`;
@@ -426,6 +446,7 @@
      6. SLIP-BOX NOTES ON A WHITEBOARD (row 126, Obsidian Canvas): embed cards with ID, type and excerpt; links as connectors
      ====================================================================== */
   const TYPE_COL = { fleeting: "#DA7B12", literature: "#3570C6", permanent: "#2C8A66", structure: "#8E5BB5" };
+  /** A whiteboard card of a note, with its type colour on top. */
   function card(e, h) {
     const p = e && e.doc && !e.url ? AFP.get(e.doc) : null; if (!isNote(p)) return h;
     return h.replace('<div class="edg-card', `<div style="border-top:4px solid ${TYPE_COL[typeOf(p)]}" data-zkx-card="${esc(p.id)}" class="zkx-bcard edg-card`).replace(/<b>/, `<b><span class="zk-id mono">${esc(p.zk.id)}</span> `);
@@ -447,6 +468,7 @@
   }
   X.toBoard = toBoard;
   const BOARD = { q: "", sel: new Set() };
+  /** The note picker rows of the "Notes on a whiteboard" dialog (search, up to 200). */
   function boardRows() { const q = BOARD.q.trim(); const ns = (q ? ZK.search(q) : ix().ns).slice(0, 200); return ns.map(p => `<label class="edg-pp zkx-bp"><input type="checkbox" data-act-change="zkx-boardc" data-v="${esc(p.id)}" ${BOARD.sel.has(p.id) ? "checked" : ""}><span class="zk-id mono">${esc(p.zk.id)}</span><span>${esc(titleOf(p))}</span></label>`).join("") || `<p class="muted">${esc(IZ("none", "No notes here."))}</p>`; }
   ACT["zkx-board"] = (el, e) => {
     if (el && el.dataset.op === "add") { const links = $q("#zkx-bl"), linked = $q("#zkx-bk"); const ids = [...BOARD.sel]; closeModal(); toBoard(ids, { links: !links || links.checked, linked: !!(linked && linked.checked) }); return; }
@@ -461,6 +483,7 @@
      7. SETTINGS: custom ID pattern and regex (row 3), live folder (row 102); CSS snippets (row 124)
      ====================================================================== */
   const ID_RE = /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,39}$/u;
+  /** Settings → Slip box: id style (with the custom pattern), link style, word limit, folder sync and the other options. */
   function setHTML(c) {
     let h = "";
     if (c.idStyle === "custom") {
@@ -482,6 +505,7 @@
 
   const cssCfg = () => Object.assign({ on: true, items: [] }, S.settings.customCss || {});
   const saveCss = c => { S.settings.customCss = c; saveSettings(); X.applyCss(); };
+  /** Settings → CSS snippets: your own CSS for notes or the whole app on this device, with its switches. */
   function cssHTML() {
     const c = cssCfg();
     return `<p class="sub">${esc(IT("cssSub", "Your own CSS for notes or the whole app, on this device. Web addresses (url(), @import, fonts) are removed. Add ?nocss to the address to start without it."))}</p><label class="switch"><input type="checkbox" data-act-change="zkx-css" data-op="on" ${c.on !== false ? "checked" : ""}><span>${esc(IT("cssOn", "Use CSS snippets"))}</span></label>`

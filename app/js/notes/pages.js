@@ -39,10 +39,13 @@ const AppflowyPages = (() => {
   const byOrder = (a, b) => (a.order ?? 1e15) - (b.order ?? 1e15) || (a.createdAt || 0) - (b.createdAt || 0);
   const parentOk = p => p.parentId && get(p.parentId) && !get(p.parentId).deletedAt;
   const children = (id, o) => pages(o).filter(p => (id ? p.parentId === id : !parentOk(p))).sort(byOrder);
+  /** Every page under a page (children, their children, …). */
   const descendants = id => { const out = []; const walk = pid => vals().forEach(p => { if (p && p.parentId === pid && !out.includes(p)) { out.push(p); walk(p.id); } }); walk(id); return out; };
+  /** A page's ancestors, outermost first (cycles stopped). */
   const ancestors = p => { const out = []; let c = p; const seen = new Set(); while (c && c.parentId && !seen.has(c.parentId)) { seen.add(c.parentId); c = get(c.parentId); if (c) out.unshift(c); } return out; };
 
   let saveTimer = null;
+  /** Save the pages now (the pages store flush, or the settings for the old pages map) and schedule a render. */
   function persistNow() { clearTimeout(saveTimer); saveTimer = null; if (w9p()) { W9P.flush(); if (typeof scheduleRender === "function") scheduleRender(); } else if (typeof saveSettings === "function") saveSettings(); }
   const persistSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 400); };
   const touch = p => { p.updatedAt = Math.max(Date.now(), (p.updatedAt || 0) + 1); };
@@ -54,6 +57,7 @@ const AppflowyPages = (() => {
   const putAlso = k => { if (w9p()) W9P.save(k); };
   const sideSoon = (() => { let t = null; return () => { clearTimeout(t); t = setTimeout(() => { try { renderSide(); } catch (e) {} }, 250); }; })();
 
+  /** Create a page (title, body, parent, icon, …) at the end of its siblings, stamped and saved. @returns {object} the page */
   function create(f = {}) {
     const parent = f.parentId ? get(f.parentId) : null;
     const sibs = children(parent ? parent.id : null);
@@ -63,6 +67,7 @@ const AppflowyPages = (() => {
     return put(p, !!f.soon);
   }
   function update(id, patch, soon) { const p = get(id); if (!p) return null; Object.assign(p, patch); return put(p, soon); }
+  /** Move a page and its sub-pages to the Trash (the sub-pages remember they went with it). @returns {number} pages trashed */
   function trash(id) {
     const p = get(id); if (!p || p.deletedAt) return 0; const now = Date.now();
     const kids = descendants(id).filter(k => !k.deletedAt);
@@ -70,6 +75,7 @@ const AppflowyPages = (() => {
     p.deletedAt = now; delete p.trashedWith; put(p);
     return 1 + kids.length;
   }
+  /** Bring a page back from the Trash with the sub-pages trashed with it (under its parent, or at the top when that is gone). @returns {number} pages restored */
   function restore(id) {
     const p = get(id); if (!p || !p.deletedAt) return 0;
     vals().forEach(k => { if (k && k.trashedWith === id) { k.deletedAt = null; delete k.trashedWith; touch(k); putAlso(k); } });
@@ -77,6 +83,7 @@ const AppflowyPages = (() => {
     if (p.parentId && (!get(p.parentId) || get(p.parentId).deletedAt)) p.parentId = null; // its parent is gone: back to the top level
     put(p); return 1;
   }
+  /** Delete a trashed page and its trashed sub-pages for good, leaving tombstones stamped past the merge's delete window so a sync cannot bring them back. @returns {number} pages removed */
   function purge(id) {
     const m = ensureMap(); const p = m[id]; if (!p) return 0; let n = 0;
     // every purge (wave 11; the "resurrect" bug): the tombstone is stamped past the merge's delete window, like core.js
@@ -100,10 +107,12 @@ const AppflowyPages = (() => {
     moved.forEach(putAlso);
     put(p); return true;
   }
+  /** Move a page and its sub-pages to another workspace. */
   function moveWs(id, ws) {
     const p = get(id); if (!p) return; const set = x => { if (!ws || ws === DEF) delete x.workspaceId; else x.workspaceId = ws; touch(x); };
     descendants(id).forEach(d => { set(d); putAlso(d); }); set(p); if (p.parentId && get(p.parentId) && wsOf(get(p.parentId)) !== (ws || DEF)) p.parentId = null; put(p);
   }
+  /** Copy a page (title "… (copy)", body, icon, cover, properties) next to it, with copies of its sub-pages. @returns {object|null} the copy */
   function duplicate(id) {
     const p = get(id); if (!p) return null;
     const c = create({ title: IT("copyOf", "{title} (copy)", { title: titleOf(p) }), body: p.body, parentId: p.parentId, icon: p.icon, cover: p.cover ? Object.assign({}, p.cover) : null, order: (p.order || 0) + 0.5 });
@@ -145,9 +154,12 @@ const AppflowyPages = (() => {
     });
     flush(); return out;
   }
+  /** A page's segment back as its Markdown token (page link, linked view, table of contents) or text. */
   const blockToken = s => (s.t === "page" ? `[[page:${s.id}${s.label ? "|" + cleanLabel(s.label) : ""}]]` : s.t === "view" ? `[[view:${s.ok}:${s.oid}:${s.vid}]]` : s.t === "toc" ? "[[toc]]" : s.md);
   const joinSegs = segs => segs.map(s => (s.t === "text" ? String(s.md || "").replace(/^\n+|\n+$/g, "") : blockToken(s))).filter(x => x && x.trim()).join("\n\n");
+  /** The headings of a page's text segments (outside code fences) → [{level, text, slug}]. */
   const headingsOf = body => segments(body).filter(s => s.t === "text").flatMap(s => { let code = false; return s.md.split("\n").filter(l => { if (/^\s*```/.test(l)) code = !code; return !code; }).map(l => /^(#{1,6})\s+(.+)$/.exec(l)).filter(Boolean).map(m => ({ level: m[1].length, text: m[2].replace(/[*_`~]|\[\[page:[^|\]]*\|?|\]\]/g, "").trim() })); });
+  /** A page body as plain text (mentions as their labels, views and markup removed) for excerpts and search. */
   const plain = md => String(md || "").replace(/<!--[\s\S]*?-->/g, "").replace(MENTION_RE, (m, id, l) => l || (get(id) ? titleOf(get(id)) : "")).replace(/\[\[(view:[^\]]+|toc)\]\]/g, "").replace(/[#>*_`~]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "");
 
   /* ======================================================================
@@ -165,11 +177,13 @@ const AppflowyPages = (() => {
       setBody: md => { if (md === (p.body || "")) return; p.body = md; put(p, true); } };
   }
   const docSegs = {}; // key → current segments while the document is shown
+  /** Write the Markdown of one text segment of a doc (page or task notes) back into its body, unless it is locked. */
   function setSeg(key, i, md) {
     const d = docOf(key); if (!d || d.locked) return;
     const segs = docSegs[key] || segments(d.body); if (!segs[i] || segs[i].t !== "text") return;
     segs[i].md = md; docSegs[key] = segs; d.setBody(joinSegs(segs));
   }
+  /** Change a doc's segments with fn(segs), write the body back and re-render. */
   function setBlocks(key, fn) {
     const d = docOf(key); if (!d || d.locked) return; const segs = segments(d.body); fn(segs); d.setBody(joinSegs(segs)); delete docSegs[key];
     if (d.kind === "page") persistNow(); scheduleRender();
@@ -193,8 +207,10 @@ const AppflowyPages = (() => {
   }
   W.atomize = atomize;
   function fbHTML(md) { return purifyHTML(UXc().mdToHtml(md || "")); }
+  /** The fallback editor's DOM → Markdown (mention tokens restored first). */
   function fbMd(root) { const c = root.cloneNode(true); c.querySelectorAll("[data-afp-tok]").forEach(a => a.replaceWith(document.createTextNode(a.getAttribute("data-afp-tok")))); return UXc().htmlToMd(c); }
   const FB_BTNS = [["bold", "B", "Bold"], ["italic", "I", "Italic"], ["strike", "S", "Strikethrough"], ["h1", "H1", "Heading 1"], ["h2", "H2", "Heading 2"], ["h3", "H3", "Heading 3"], ["ul", "•", "Bulleted list"], ["ol", "1.", "Numbered list"], ["quote", "❝", "Quote"]];
+  /** Mount the fallback editor where the block editor is missing: the rich-text editor of js/core with a small toolbar, or a plain Markdown textarea. */
   function fallbackMount(host, o) {
     if (!UXc()) { // plain Markdown textarea
       const ta = document.createElement("textarea"); ta.className = "ctl afp-ta"; ta.value = o.value || ""; ta.readOnly = !!o.readOnly; ta.rows = Math.max(4, String(o.value || "").split("\n").length + 1);
@@ -220,12 +236,14 @@ const AppflowyPages = (() => {
     host.appendChild(wrap);
     return { kind: "fallback", getValue: () => fbMd(ed), destroy: () => wrap.remove(), el: ed };
   }
+  /** Mount an editor for a text segment: the block editor (AFE) when loaded, else the fallback; returns {getValue, setValue, destroy}. */
   function mountEditor(host, o) {
     if (hasAFE()) { try { const api = AFE.mount(host, { value: o.value, onChange: o.onChange, readOnly: !!o.readOnly, placeholder: o.placeholder, hold: o.hold }); if (api && typeof api.getValue === "function") { atomize(api.el || host); return Object.assign({ kind: "afe" }, api); } } catch (e) { console.error(e); } }
     return fallbackMount(host, o);
   }
   /* Editors survive body re-renders: each slot gets its previous host node back while the text is unchanged. */
   const norm = s => String(s || "").replace(/^\n+|\n+$/g, "");
+  /** Mount an editor in every text slot of a doc on screen (reusing the ones already mounted for the same segment and lock state) and destroy the rest. */
   function mountSlots(key) {
     const d = docOf(key); const used = new Set();
     $qa(`#viewBody [data-afp-slot][data-afp-doc="${CSS.escape(key)}"]`).forEach(slot => {
@@ -248,6 +266,7 @@ const AppflowyPages = (() => {
      text segment's editor patched in place, keeping the caret), and a save from an editor that still showed the old body
      writes only the blocks the user changed over the stored body. */
   W.tracks = new Map();
+  /** Track the open doc for live merging of edits from other devices (js/sync EditMerge), closing the tracks of other docs. */
   function trackDoc(key, d) {
     [...W.tracks.keys()].forEach(k => { if (k !== key) { W.tracks.get(k).close(); W.tracks.delete(k); } });
     if (!d || d.locked || typeof EditMerge !== "object" || !EditMerge.track || W.tracks.has(key)) return;
@@ -281,7 +300,9 @@ const AppflowyPages = (() => {
      ====================================================================== */
   const COLORS = ["#E8D5C4", "#F2C4C4", "#C9DFC4", "#C4D7EA", "#DCCDEB", "#F3E3A8", "#B9D8D2", "#3E4B45"];
   const GRADS = ["linear-gradient(120deg,#f6d365,#fda085)", "linear-gradient(120deg,#84fab0,#8fd3f4)", "linear-gradient(120deg,#a18cd1,#fbc2eb)", "linear-gradient(120deg,#30cfd0,#330867)", "linear-gradient(120deg,#43e97b,#38f9d7)", "linear-gradient(120deg,#fa709a,#fee140)"];
+  /** Whether a cover or icon image is allowed: a data: image or an Unsplash address. */
   const IMG_SAFE = u => /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(String(u || "")) || /^https:\/\/images\.unsplash\.com\/[A-Za-z0-9\-._~/?=&%:+,]+$/.test(String(u || ""));
+  /** A page cover's CSS background (colour, gradient or allowed image), or "". */
   function coverCSS(c) {
     if (!c) return "";
     if (c.kind === "color" && /^#[0-9a-fA-F]{3,8}$/.test(c.v)) return `background:${c.v}`;
@@ -289,6 +310,7 @@ const AppflowyPages = (() => {
     if ((c.kind === "img" || c.kind === "url") && IMG_SAFE(c.v)) return `background-image:url(&quot;${esc(c.v)}&quot;);background-size:cover;background-position:center ${Math.max(0, Math.min(100, +c.y || 50))}%`;
     return "";
   }
+  /** A page icon as HTML (emoji, or an allowed image for img:…). */
   function iconHTML(icon, cls = "") {
     const s = String(icon || "");
     if (s.startsWith("img:")) return IMG_SAFE(s.slice(4)) ? `<img class="afp-ico-img ${cls}" src="${esc(s.slice(4))}" alt="">` : "";
@@ -296,6 +318,7 @@ const AppflowyPages = (() => {
   }
   const navIcon = p => iconHTML(p.icon) || ic("afpage");
 
+  /** One non-text block of a page (page link card, linked view, table of contents) with its remove button. */
   function blockHTML(key, s, i, locked) {
     const del = locked ? "" : `<button type="button" class="icon-btn sm afp-bdel" data-act="afp-block-del" data-v="${i}" data-doc="${esc(key)}" aria-label="${esc(IT("blockDel", "Remove this block"))}" title="${esc(IT("blockDel", "Remove this block"))}">${ic("x")}</button>`;
     if (s.t === "page") {
@@ -311,12 +334,15 @@ const AppflowyPages = (() => {
     if (s.t === "view") return embedHTML(key, s, i, del, locked);
     return "";
   }
+  /** The project or saved filter a linked view shows, or null when it is gone. */
   const ownerOf = (ok, id) => (ok === "project" ? (S.projects[id] && !S.projects[id].deletedAt ? S.projects[id] : null) : (S.settings.filters || []).find(f => f.id === id) || null);
+  /** The tasks of a linked view's owner (a project's tasks, or a saved filter's matches). */
   const ownerTasksOf = (ok, o) => {
     if (ok === "project") return all().filter(t => t.projectId === o.id);
     try { return all().filter(compileFilter(o.query || "").test); } catch (e) { return []; }
   };
   const viewLabel = v => (v.id === "cal" ? IT("calView", "Calendar") : v.title || v.name || v.kind);
+  /** A linked view block: the project's or saved filter's tasks in the chosen view (list, board, table) with its tabs, or a notice when the owner is gone. */
   function embedHTML(key, s, i, del, locked) {
     const o = ownerOf(s.ok, s.oid);
     if (!o) return `<div class="afp-embed gone card"><div class="afp-embed-h">${ic(s.ok === "project" ? "folder" : "filter")}<span class="muted">${esc(IT("viewGone", "The project or filter of this linked view no longer exists."))}</span>${del}</div></div>`;
@@ -342,16 +368,19 @@ const AppflowyPages = (() => {
   }
   ACT["afp-cal"] = (el, e, c) => { const cur = S.ui.afpCal || today().slice(0, 7); const d = parseYmd(cur + "-01"); d.setMonth(d.getMonth() + +c.v); S.ui.afpCal = ymd(d).slice(0, 7); renderBody(); };
 
+  /** A doc's body as segments: editor slots for text, block HTML for the others. */
   function docBodyHTML(key) {
     const d = docOf(key); const segs = segments(d.body); docSegs[key] = segs;
     return `<div class="afp-body${hasAFE() ? " afp-afe" : ""}" data-afp-doc="${esc(key)}">${segs.map((s, i) => (s.t === "text" ? ((d.locked && !s.md.trim()) ? "" : `<div data-afp-slot="${i}" data-afp-doc="${esc(key)}"></div>`) : blockHTML(key, s, i, d.locked))).join("")}</div>`;
   }
+  /** The pages that link to a page (#heading links count too), each with the line around the link. */
   function backlinks(id) {
     const re = new RegExp(`\\[\\[page:${id.replace(/[-]/g, "\\-")}(?:\\||\\]\\]|#)`); // #heading links count too (wave 11)
     const ps = pages().filter(p => p.id !== id && re.test(p.body || "")).map(p => ({ route: "page-" + p.id, label: titleOf(p), icon: navIcon(p) }));
     const ts = all().filter(t => re.test(t.notes || "")).map(t => ({ route: "taskpage-" + t.id, label: t.title, icon: ic("done") }));
     return ps.concat(ts);
   }
+  /** A page: breadcrumbs, cover, icon, title, properties, head extras (registered), tools, the body and the page extras (backlinks, sub-pages). */
   function pageHTML(p) {
     const key = p.id; const locked = !!p.locked || !!p.deletedAt; const cov = coverCSS(p.cover);
     const crumbs = ancestors(p).map(a => `<button type="button" class="afp-crumb" data-act="nav" data-route="page-${esc(a.id)}">${navIcon(a)}<span>${esc(titleOf(a))}</span></button>`).join(`<span class="muted">/</span>`);
@@ -380,6 +409,7 @@ const AppflowyPages = (() => {
     W.pageExtras.forEach(f => { try { h += f(p) || ""; } catch (e) { console.error(e); } });
     return h + `</article>`;
   }
+  /** A task opened as a page: status, project and dates chips, title, its notes as an editable doc, and the page extras. */
   function taskPageHTML(t) {
     const key = "t:" + t.id; const pj = S.projects[t.projectId];
     const chips = [STATUS && STATUS[t.status] ? `<span class="chip">${esc(STATUS[t.status])}</span>` : "", pj ? `<button type="button" class="chip" data-act="nav" data-route="project-${esc(pj.id)}">${ic("folder")}${esc(pj.name)}</button>` : "", t.due ? `<span class="chip">${ic("today")}${esc(fmtWhen(t.due))}</span>` : ""].join("");
@@ -411,6 +441,7 @@ const AppflowyPages = (() => {
   /* Board cards in an embedded kanban drag between columns like on the project page (SortableJS when it loaded; otherwise
      js/projects/project-pages.js's document-level HTML5 drag and drop already finds the view through its [data-pv] root). */
   let sortables = [];
+  /** Make the board columns of linked views draggable (Sortable), moving tasks between them. */
   function bindEmbeds() {
     sortables.forEach(x => { try { x.destroy(); } catch (e) {} }); sortables = [];
     if (!window.Sortable || typeof ProjectUI === "undefined" || !ProjectUI.kanbanMove) return;
@@ -428,6 +459,7 @@ const AppflowyPages = (() => {
     else if (W.editors.size) mountSlots("__none__");
     rememberRecent();
   });
+  /** Grow a title textarea to its content where CSS field-sizing is not supported. */
   const fitTitle = el => { if (!el || (window.CSS && CSS.supports && CSS.supports("field-sizing", "content"))) return; el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; };
   AFTER.push(() => { $qa("#viewBody textarea.afp-title").forEach(fitTitle); });
   // Live title edits
@@ -446,6 +478,7 @@ const AppflowyPages = (() => {
      5. PAGE ACTIONS
      ====================================================================== */
   const go2 = route => { S.search = ""; go(route); };
+  /** Create a page (under a parent, which opens in the sidebar) and open it with its title focused. */
   function newPage(parentId, title) {
     const p = create({ parentId: parentId || null, title: title || "" });
     if (parentId) { S.ui.expanded["pg-" + parentId] = true; }
@@ -466,6 +499,7 @@ const AppflowyPages = (() => {
   ACT["afp-embed-view"] = (el) => { const key = el.dataset.doc; const i = +el.dataset.v; setBlocks(key, segs => { if (segs[i] && segs[i].t === "view") segs[i].vid = el.value; }); };
   ACT["afp-restore"] = (el, e, c) => { if (e) e.stopPropagation(); if (restore(c.v)) toast(IT("restored", "Restored the page.")); scheduleRender(); };
   ACT["afp-purge"] = (el, e, c) => { if (e) e.stopPropagation(); if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = IT("confirmDel", "Confirm delete"); setTimeout(() => { if (el.isConnected) delete el.dataset.confirm; }, 3500); return; } purge(c.v); toast(IT("purged", "Deleted the page permanently.")); scheduleRender(); };
+  /** Move a page to the Trash with an Undo toast and leave it if it is open. */
   function trashPage(id) {
     const p = get(id); if (!p) return; const n = trash(id);
     if (typeof toast === "function") toast(IT("trashed", "{count, plural, one {Moved the page to the Trash} other {Moved # pages to the Trash}}", { count: n }), () => restore(id));
@@ -506,6 +540,7 @@ const AppflowyPages = (() => {
     const p = get(c.v); if (!p || p.locked) return; const bl = textBlocks(p.body);
     openModal(`<h2>${esc(IT("turnInto", "Turn a block into a sub-page"))}</h2><p class="sub">${esc(IT("turnSub", "The block becomes a new sub-page and a link to it takes its place. Its first line becomes the title."))}</p><div class="stack afp-menu">${bl.length ? bl.map((b, i) => `<button type="button" class="choice afp-turn-b" data-act="afp-turn-do" data-v="${esc(p.id)}" data-i="${i}"><span>${esc(plain(b.md).replace(/\s+/g, " ").trim().slice(0, 120))}</span></button>`).join("") : `<p class="muted">${esc(IT("turnNone", "This page has no text blocks yet."))}</p>`}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
   };
+  /** Turn a text block of a page into a sub-page (its first line the title, the rest the body), leaving a link to it. */
   function turnIntoSubpage(pageId, idx) {
     const p = get(pageId); if (!p) return null; const bl = textBlocks(p.body)[idx]; if (!bl) return null;
     const lines = bl.md.split("\n"); const first = lines[0].replace(/^\s*(#{1,6}\s+|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+|>\s?)/, "").trim();
@@ -538,6 +573,7 @@ const AppflowyPages = (() => {
     if (!n || n.nodeType !== 3 || !n.nodeValue.slice(0, sel.anchorOffset).endsWith("[[")) return;
     mentionRange = sel.getRangeAt(0).cloneRange(); openMention({ node: n, off: sel.anchorOffset });
   });
+  /** @ in a page: pick a page (or create one) and insert a mention of it. */
   function openMention(at) {
     const docEl = (at.ta || at.node.parentElement).closest(".afp-doc"); const pid = docEl && docEl.dataset.afpPage;
     pagePicker({ exclude: pid, parentForNew: pid || null, title: IT("mention", "Mention a page"), done: p => {
@@ -558,8 +594,10 @@ const AppflowyPages = (() => {
     d.setBody(joinSegs(segs)); delete docSegs[key]; if (d.kind === "page") persistNow();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); renderBody();
   }
+  /** The doc key and segment index of the page segment an editor belongs to, or null outside a page. */
   const slashCtx = st => { const host = st && st.ed && st.ed.closest && st.ed.closest(".afp-seg[data-afp-doc]"); return host ? { key: host.dataset.afpDoc, i: +host.dataset.afpI } : null; };
   const notHere = () => toast(IT("onlyPages", "This block works in pages. Open or create a page first."));
+  /** Register the page slash items with the block editor once (sub-page, link to page, linked view, table of contents, …). */
   function regSlash() {
     if (!hasAFE() || typeof AFE.registerSlash !== "function" || W.slashDone) return; W.slashDone = true;
     AFE.registerSlash({ id: "afp-subpage", label: () => IT("slashSub", "Sub-page"), keywords: "page document subpage child", icon: "📄", run: st => { const c = slashCtx(st); const d = c && docOf(c.key); if (!d || d.kind !== "page" || d.locked) return notHere(); const k = create({ parentId: d.id }); insertBlockAfter(c.key, c.i, { t: "page", id: k.id, label: "" }); S.ui.expanded["pg-" + d.id] = true; go2("page-" + k.id); setTimeout(() => { const t = $q(`[data-afp-title="${CSS.escape(k.id)}"]`); if (t) t.focus(); }, 60); } });
@@ -580,6 +618,7 @@ const AppflowyPages = (() => {
       <div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
     const q = $q("#afp-vq"); q.addEventListener("input", () => { const v = q.value.toLowerCase().trim(); $qa("#afp-vres [data-name]").forEach(b => { b.hidden = !!v && !b.dataset.name.includes(v); }); });
   };
+  /** A linked view owner's views (the defaults made and saved when it has none). */
   const ensureOwnerViews = (ok, o) => { if (!Array.isArray(o.views) || !o.views.length) { o.views = defaultViews(); o.viewId = o.views[0].id; ok === "project" ? saveProject(o) : saveSettings(); } return o.views; };
   ACT["afp-view-own"] = el => {
     const ok = el.dataset.ok, o = ownerOf(ok, el.dataset.v); if (!o) return; const views = ensureOwnerViews(ok, o);
@@ -639,6 +678,7 @@ const AppflowyPages = (() => {
   ACT["afp-cover-pos-ok"] = (el, e, c) => { const p = get(c.v); const r = $q("#afp-cy"); if (p && p.cover && r) update(p.id, { cover: Object.assign({}, p.cover, { y: +r.value }) }); closeModal(); };
   // Unsplash (wave-7 helper): its "use" button carries our pseudo route; we keep the photo URL + credit on the page.
   let unsOn = false; // Layers "act:w7d-uns-use" (js/settings/list-backgrounds.js), added once the entry exists
+  /** Layer the Unsplash picker's "use" action so a pick for a page cover (route afpcover-…) sets the cover instead. */
   const wrapUns = () => {
     if (!ACT["w7d-uns-use"] || unsOn) return; unsOn = true;
     Layers.add("act:w7d-uns-use", (args, inner) => {
@@ -673,11 +713,13 @@ const AppflowyPages = (() => {
   const RKEY = "afp-recent-v1";
   const recentList = () => { const v = lsGet(RKEY, []); return Array.isArray(v) ? v : []; };
   let lastRoute = null;
+  /** Remember the page, task page, project or filter just opened in the recent list. */
   function rememberRecent() {
     const r = String(S.route || ""); if (r === lastRoute || S.search) return; lastRoute = r;
     if (!/^(page-|taskpage-|project-|filter-)/.test(r)) return;
     lsSet(RKEY, [r].concat(recentList().filter(x => x !== r)).slice(0, 12)); sideSoon();
   }
+  /** A recent route as {label, icon}, or null when it is gone or hidden. */
   function routeItem(r) {
     let m;
     if ((m = /^page-(.+)$/.exec(r))) { const p = get(m[1]); return p && !p.deletedAt && visible(p) ? { label: titleOf(p), icon: navIcon(p) } : null; }
@@ -689,6 +731,7 @@ const AppflowyPages = (() => {
   /* Shortcut rows (Recent, Favourites) carry data-v, not data-route, so `.nav[data-route=…]` keeps finding the one main entry. */
   const navRow = (route, label, icon) => `<button class="nav afp-short ${S.route === route ? "on" : ""}" data-act="afp-go" data-v="${esc(route)}"><span class="afp-nic">${icon}</span><span class="t">${esc(label)}</span></button>`;
   ACT["afp-go"] = (el, e, c) => { closeModal(); go2(c.v); };
+  /** The sidebar's Pages group: favourites, recent, the page tree and the Trash entry. */
   function sideHTML() {
     const favP = pages().filter(p => p.favorite).sort(byOrder), favT = all().filter(t => t.pageFav);
     let inner = "";
@@ -708,6 +751,7 @@ const AppflowyPages = (() => {
   // Drag pages in the sidebar: top / bottom third of a row = before / after it; the middle = inside it.
   let dragId = null;
   document.addEventListener("dragstart", e => { const el = e.target && e.target.closest && e.target.closest("[data-afp-drag]"); if (!el) return; dragId = el.dataset.afpDrag; try { e.dataTransfer.setData("text/plain", "afp:" + dragId); e.dataTransfer.effectAllowed = "move"; } catch (x) {} e.stopPropagation(); }, true);
+  /** Where a drag is over a page in the tree: before, inside or after it. */
   const zoneOf = (el, e) => { const r = el.getBoundingClientRect(); const y = (e.clientY - r.top) / Math.max(1, r.height); return y < 0.3 ? "before" : y > 0.7 ? "after" : "inside"; };
   document.addEventListener("dragover", e => { if (!dragId) return; const el = e.target && e.target.closest && e.target.closest("[data-afp-drag]"); if (!el || el.dataset.afpDrag === dragId) return; e.preventDefault(); e.stopPropagation(); $qa(".afp-drop-before,.afp-drop-after,.afp-drop-inside").forEach(x => x.classList.remove("afp-drop-before", "afp-drop-after", "afp-drop-inside")); el.classList.add("afp-drop-" + zoneOf(el, e)); }, true);
   document.addEventListener("drop", e => {
@@ -759,6 +803,7 @@ const AppflowyPages = (() => {
     return pages({ all: o.all }).map(p => { const t = titleOf(p).toLowerCase(), b = plain(p.body).toLowerCase(); return { p, ok: ws.every(w => t.includes(w) || b.includes(w)), s: ws.filter(w => t.includes(w)).length }; }).filter(x => x.ok).sort((a, b) => b.s - a.s || (b.p.updatedAt || 0) - (a.p.updatedAt || 0)).map(x => x.p);
   }
   W.search = pageHits;
+  /** A search excerpt of a page around the first matched word. */
   const snippet = (p, q) => { const b = plain(p.body).replace(/\s+/g, " "); const w = String(q || "").toLowerCase().split(/\s+/).find(x => x && b.toLowerCase().includes(x)); if (!w) return b.slice(0, 100); const i = b.toLowerCase().indexOf(w); return (i > 40 ? "…" : "") + b.slice(Math.max(0, i - 40), i + 80); };
   Layers.add("body:search", (a, inner) => {
     const html = inner(a);
@@ -860,6 +905,7 @@ const AppflowyPages = (() => {
     if (e) e.stopPropagation(); const parent = c && c.v && get(c.v) ? c.v : "";
     openModal(`<h2>${esc(IT("importTitle", "Import pages"))}</h2><p class="sub">${esc(IT("importSub", "Markdown or text files become pages (a leading # heading becomes the title). A Notion export (.zip, “Markdown & CSV”) keeps its page tree and links; its databases become projects."))}</p><label class="btn primary">${esc(IT("pickFiles", "Choose files"))}<input type="file" multiple accept=".md,.markdown,.txt,.zip,.html,.htm,.docx,text/markdown,text/plain,text/html,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden data-act-change="afp-import-files" data-v="${esc(parent)}"></label><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
   };
+  /** Import files as pages: Markdown and Notion exports (with sub-folders as parents), CSV as databases, and the registered importers (AFP.importers); toasts what was made. */
   async function importFiles(fileList, parentId) {
     const mdFiles = []; let res = { pages: [], projects: [] };
     for (const f of fileList) {
@@ -883,6 +929,7 @@ const AppflowyPages = (() => {
   };
   /* ---------- export ---------- */
   const safeName = s => String(s || "Untitled").replace(/[\\/:*?"<>|#]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80).replace(/^\.+$/, "_") || "Untitled"; // R19-10
+  /** A page body as portable Markdown: mentions as links (linkFor) or titles, linked views as task lists. */
   function exportBody(body, linkFor) {
     return segments(body).map(s => {
       if (s.t === "text") return s.md.replace(MENTION_RE, (m, id, l) => { const p = get(id); const t = p ? titleOf(p) : l || ""; const u = linkFor && p ? linkFor(p) : ""; return u ? `[${t}](${encodeURI(u)})` : t; });
