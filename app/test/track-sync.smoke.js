@@ -39,6 +39,7 @@ async function device(h, name, t0) {
   await p.clock.install({ time: t0 }); await p.clock.pauseAt(t0);
   await p.goto(h.base + "/index.html#next");
   await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+  await p.evaluate(() => Lazy.load("flowsdata")); // restore (TS-03) is the "flowsdata" Lazy group of js/review/flows.js
   await p.evaluate(([u, t, nm]) => {
     TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm);
     S.settings.sp = Object.assign({}, S.settings.sp, { idleOn: false, breakOn: false }); saveSettings();
