@@ -17,7 +17,7 @@ const Edgeless = { _: { M: TrellisEdgeless, on: {}, types: {}, tools: {}, toolba
   const IT = LXP("edg."), WB = "whiteboard";
   Lazy.group("whiteboard", { files: ["lib/edgeless-geom.js", "js/whiteboard/edgeless.js", "js/whiteboard/edgeless-elements.js", "js/whiteboard/edgeless-arrange.js", "js/whiteboard/edgeless-notes.js",
     "js/whiteboard/edgeless-mindmap.js", "js/whiteboard/edgeless-present.js", "js/whiteboard/edgeless-export.js", "js/whiteboard/edgeless-templates.js", "js/whiteboard/edgeless-frame-pictures.js",
-    "js/whiteboard/edgeless-note-order.js", "js/whiteboard/edgeless-embeds.js", "js/whiteboard/edgeless-quick-connect.js"], key: "featWhiteboard", eager: "idle", kb: 188, area: "whiteboard", tools: ["affine"],
+    "js/whiteboard/edgeless-note-order.js", "js/whiteboard/edgeless-embeds.js", "js/whiteboard/edgeless-quick-connect.js"], needs: ["editor"], key: "featWhiteboard", eager: "idle", kb: 188, area: "whiteboard", tools: ["affine"],
     label: () => LX("lzf.wb", "Whiteboards"), help: () => LX("lzf.wbH", "Draw on pages: shapes, sticky notes, connectors, mind maps and frames to present. Your boards still sync while this is off.") });
   /* The board's keyboard and clipboard listeners, added here so they keep today's place (before js/taskwarrior/undo.js's
      Ctrl+Shift+Z, for one); edgeless.js fills Edgeless._.on when it loads. */

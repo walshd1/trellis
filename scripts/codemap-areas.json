@@ -136,9 +136,15 @@
    "to": "js/projects/database-ui.js",
    "note": "Grid, grouped board, gallery, feed, form, chart and calendar views, property editors and manager: the Lazy group \"database\" of js/projects/database.js."
   },
+  "js/notes/editor-core.js": {
+   "area": "notes",
+   "to": "js/notes/editor-core.js",
+   "note": "The start-up part of the block editor (renderer, registries, preview layer, drawer and block-link hooks), at js/notes/editor.js's old place; it registers the Lazy group \"editor\" (js/notes/editor.js, js/notes/editor-tables.js)."
+  },
   "js/notes/editor.js": {
    "area": "notes",
-   "to": "js/notes/editor.js"
+   "to": "js/notes/editor.js",
+   "note": "The editing part of the block editor (AFE.mount), the Lazy group \"editor\" of js/notes/editor-core.js."
   },
   "js/notes/pages.js": {
    "area": "notes",
@@ -1645,7 +1651,7 @@
   "js/notes/editor-tables.js": {
    "area": "notes",
    "to": "js/notes/editor-tables.js",
-   "note": "From js/wave9-ui.js (step 3). Loads at the tables section's place, after palette-pages.js and database-calendar.js (the pop-up fix, a TYPING_TARGETS entry since step 5, moves past them; its table listeners keep their order)."
+   "note": "From js/wave9-ui.js (step 3). Now part of the Lazy group \"editor\" of js/notes/editor-core.js (after js/notes/editor.js); the table cell format (window.W9UTable), which the renderer uses at start-up, moved into js/notes/editor-core.js."
   },
   "js/projects/project-cover.js": {
    "area": "projects",

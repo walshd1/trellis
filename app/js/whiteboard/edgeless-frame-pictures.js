@@ -40,7 +40,7 @@
   R.hooks.topbar.push(() => (st() ? R.btn("dxp-open", "link", LX("dx.pub.menu", "Share and publish…"), { v: "board:" + st().pid, text: LX("dx.pub.share", "Share") }) : ""));
 
   // "Slides on a whiteboard (AI)" (js/notes/docs-ai.js): registered here, after "Link to whiteboard frame", so /whiteboard still picks the link first
-  if (AFE.registerSlash) AFE.registerSlash({ id: "dxa-slides-board", label: () => LX("dx.ai.slidesBoardL", "Slides on a whiteboard (AI)"), keywords: "ai slides presentation deck whiteboard edgeless frames", icon: "✦", run: est => { const d = est.wrap && est.wrap.closest("[data-afp-doc]"); const k = d && d.dataset.afpDoc; if (k && !k.startsWith("t:")) DocsAI.slides(k, "board"); } });
+  if (AFE.registerSlash) AFE.registerSlash({ id: "dxa-slides-board", label: () => LX("dx.ai.slidesBoardL", "Slides on a whiteboard (AI)"), keywords: "ai slides presentation deck whiteboard edgeless frames", icon: "✦", when: () => Lazy.on("docsai"), run: est => { const d = est.wrap && est.wrap.closest("[data-afp-doc]"); const k = d && d.dataset.afpDoc; if (k && !k.startsWith("t:")) DocsAI.slides(k, "board"); } });
 
   addStyle(`
 .edg-fref{margin:10px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface);user-select:none}

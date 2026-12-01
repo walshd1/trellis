@@ -431,8 +431,12 @@ const AppflowyPages = (() => {
     if (route === "pages") return { kind: "afp-index", title: IT("nav", "Pages"), noQuickAdd: true, get actions() { return `<button type="button" class="btn sm" data-act="afp-import">${ic("copy")}${esc(IT("import", "Import"))}</button><button type="button" class="btn sm primary" data-act="afp-new">${ic("plus")}${esc(IT("newPage", "New page"))}</button>`; } };
     return null;
   });
-  BODY["afp-page"] = m => { const p = get(m.pageId); return p ? pageHTML(p) : ""; }; bodyLayers("afp-page");
-  BODY["afp-task"] = m => { const t = S.tasks[m.taskId]; return t ? taskPageHTML(t) : ""; };
+  /** Whether the block editor's editing part (js/notes/editor.js, Lazy group "editor" of js/notes/editor-core.js) is there; if
+   *  not, it loads now and the view renders again (a page opened before the idle prefetch shows "Loading…" until then). */
+  const edReady = () => { if (hasAFE()) return true; Lazy.use("editor", () => renderBody()); return false; };
+  const edWait = () => `<p class="muted afp-wait" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
+  BODY["afp-page"] = m => { const p = get(m.pageId); return !p ? "" : edReady() ? pageHTML(p) : edWait(); }; bodyLayers("afp-page");
+  BODY["afp-task"] = m => { const t = S.tasks[m.taskId]; return !t ? "" : edReady() ? taskPageHTML(t) : edWait(); };
   BODY["afp-index"] = () => {
     const rows = (id, depth) => children(id).map(p => `<div class="afp-ix" style="--depth:${depth}"><button type="button" class="afp-kid" data-act="nav" data-route="page-${esc(p.id)}">${navIcon(p)}<span>${esc(titleOf(p))}</span></button><span class="muted afp-small">${esc(typeof fmtAgo === "function" ? fmtAgo(p.updatedAt || p.createdAt) : "")}</span></div>` + rows(p.id, depth + 1)).join("");
     const h = rows(null, 0);
@@ -599,7 +603,7 @@ const AppflowyPages = (() => {
   const notHere = () => toast(IT("onlyPages", "This block works in pages. Open or create a page first."));
   /** Register the page slash items with the block editor once (sub-page, link to page, linked view, table of contents, …). */
   function regSlash() {
-    if (!hasAFE() || typeof AFE.registerSlash !== "function" || W.slashDone) return; W.slashDone = true;
+    if (!window.AFE || typeof AFE.registerSlash !== "function" || W.slashDone) return; W.slashDone = true;
     AFE.registerSlash({ id: "afp-subpage", label: () => IT("slashSub", "Sub-page"), keywords: "page document subpage child", icon: "📄", run: st => { const c = slashCtx(st); const d = c && docOf(c.key); if (!d || d.kind !== "page" || d.locked) return notHere(); const k = create({ parentId: d.id }); insertBlockAfter(c.key, c.i, { t: "page", id: k.id, label: "" }); S.ui.expanded["pg-" + d.id] = true; go2("page-" + k.id); setTimeout(() => { const t = $q(`[data-afp-title="${CSS.escape(k.id)}"]`); if (t) t.focus(); }, 60); } });
     AFE.registerSlash({ id: "afp-linkpage", label: () => IT("linkPage", "Link to page"), keywords: "page link mention card", icon: "🔗", run: st => { const c = slashCtx(st); if (!c) return notHere(); const d = docOf(c.key); pagePicker({ exclude: d && d.id, parentForNew: d && d.kind === "page" ? d.id : null, done: p => { if (p) insertBlockAfter(c.key, c.i, { t: "page", id: p.id, label: titleOf(p) }); } }); } });
     AFE.registerSlash({ id: "afp-view", label: () => IT("insView", "Linked view"), keywords: "database grid board calendar table kanban view project filter", icon: "▦", run: st => { const c = slashCtx(st); if (!c) return notHere(); S.ui.afpInsAt = c; ACT["afp-view"](document.createElement("button"), null, { v: c.key }); } });
