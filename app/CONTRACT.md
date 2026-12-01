@@ -4367,9 +4367,15 @@ Activity (`featActivity`, group "activity", js/projects/activity-log.js: the Act
 gallery (`featGallery`, group "gallery", js/tasks/templates.js: the Templates page section and the gallery buttons), Summary
 (`featReports`, group "reports", js/views/boards.js: Progress metrics charts, the Summary page and its sidebar entry, worklog
 Share summary and row exports, the Finish day celebration).
+Docs pages (js/notes/docs-*.js; what records, syncs or notifies stays at start-up): Page history (`featDocsHistory`, group
+"history": the history browser), Publishing (`featPublish`, group "publish": the Share dialogs, the HTML export and Settings →
+Published to the web; items already published keep re-publishing themselves while it is off), Comments on pages
+(`featDocComments`, group "comments": the panel, highlights and Comment button; remote comments still notify) and Page AI tools
+(`featDocsAI`, group "docsai": loaded when idle while an AI provider is set up). The AFFiNE preset turns all four on (Anytype and
+Plane: page history; Plane: publishing).
 The keys sync in the "choices" group (lib/sync-merge.js `CHOICE_KEYS`) and go into the settings file as booleans
 (`Lazy.group` calls `SettingsFile.allow`). Only UI and behaviour code is gated: the features' data (pages, tasks, UDAs,
-journals, the slip box) still load, sync, export and back up. Tests: features.smoke.js FT-01–FT-09, features.test.js.
+journals, the slip box) still load, sync, export and back up. Tests: features.smoke.js FT-01–FT-12, features.test.js.
 
 **Start-up weight.** js/core/ui-base.js holds the `CHOICES` registry and two helpers (`filterMode()`, `plainDateField(wide)`);
 js/settings/settings-search.js the `cho` section, which loads js/settings/choices.js on first use (the Settings search index
