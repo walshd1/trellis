@@ -15,9 +15,11 @@ const WD_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
    drawer is drawn; DRAWER_AFTER fns(task, drawerEl) run in push order once it is drawn (or closed: no task). */
 const DRAWER_BEFORE = [], DRAWER_AFTER = [];
 let drawerDepth = 0; // renderDrawer calls in progress (1 = the outer one): an entry keeps state per level
+/** Open the task drawer on task id (Hooks "drawer:open" first), resetting its menu and relation search; draws it and schedules a render. */
 function openDrawer(id) { Hooks.emit("drawer:open", id); S.openId = id; $("#drawer").hidden = false; $("#scrim").hidden = false; S.ui.drawerMenu = false; S.ui.relQuery = ""; renderDrawer(); scheduleRender(); }
 /** Open for editing (Shift+Enter, Vim e, Emacs Ctrl+E): notes as an editor whatever "Notes open in" says, caret in the title. */
 function openTaskEdit(id) { const nm = S.ui.notesMode || (S.ui.notesMode = {}); if (nm[id] !== "rich") nm[id] = "edit"; openDrawer(id); setTimeout(() => { const x = $("#d-title"); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 0); }
+/** Close the drawer: Hooks "drawer:close", save a pending debounced edit, clear S.openId, hide it, then Hooks "drawer:closed". */
 function closeDrawer() { Hooks.emit("drawer:close", S.openId); const t = S.tasks[S.openId]; if (t && debTimers[t.id]) saveTask(t); S.openId = null; $("#drawer").hidden = true; $("#scrim").hidden = true; scheduleRender(); Hooks.emit("drawer:closed"); }
 /* Links: "Title | address" and [Title](address) keep that title; a bare web address is its own label and, with the page-title
    lookup on (js/tasks/link-titles.js; per device, asked once), takes the page's title while the label still reads the address. */
@@ -34,8 +36,11 @@ const attMime = t => { t = String(t || "").split(";")[0].trim().toLowerCase(); r
 const attView = t => ATT_VIEW.test(attMime(t));
 /* PDF <object>s over local sources embed a PDF-typed copy (R19-09) */
 const pdfData = s => (/^https?:/i.test(s) ? `data="${esc(s)}"` : `data-pdf="${esc(s)}"`);
+/** Load the drawer's PDF previews: each object[data-pdf] gets its file as a blob URL typed application/pdf (once). */
 const pdfObjs = () => document.querySelectorAll("object[data-pdf]").forEach(o => { const s = o.dataset.pdf; o.removeAttribute("data-pdf"); fetch(s).then(r => r.blob()).then(b => { o.data = URL.createObjectURL(new Blob([b], { type: "application/pdf" })); }, () => {}); });
+/** The opening <a> of an attachment link: a safe href for viewable types (else "#"), opened through att-open in a new tab. */
 const attA = (a, src) => `<a href="${esc((!/^data:/i.test(src) && attView(a.type) && W13D.safeHref(src)) || "#")}" data-act="att-open" data-v="${esc(a.id)}" target="_blank" rel="noopener">`;
+/** Open an attachment in a new tab: a data: URL becomes a blob URL (types that can't be viewed safely as a download), text shown as plain text. */
 function attOpen(src, name, type) {
   const m = /^data:([^;,]*)([^,]*),/i.exec(src = String(src || ""));
   if (m) { const v = src.slice(m[0].length); type = m[1]; src = URL.createObjectURL(new Blob([/;base64/i.test(m[2]) ? Uint8Array.from(atob(v), c => c.charCodeAt(0)) : decodeURIComponent(v)], { type: !attView(type) ? "application/octet-stream" : /^text/i.test(type) ? "text/plain;charset=utf-8" : attMime(type) })); setTimeout(() => URL.revokeObjectURL(src), 6e4); }
@@ -45,6 +50,7 @@ function attOpen(src, name, type) {
 }
 ACT["att-open"] = el => { let a = null; Object.values(S.tasks).concat(Object.values(S.projects)).some(o => (a = ((o && o.attachments) || []).find(x => x.id === el.dataset.v))); if (el.dataset.src || a) attOpen(el.dataset.src || attSrc(a), a && a.name, a && a.type); };
 const dPart = s => (s ? s.slice(0, 10) : ""), tPart = s => (s && s.length > 10 ? s.slice(11, 16) : "");
+/** A date field of the drawer: date and time inputs for field f of task t, an optional hint and, with quick, the quick-date chips. */
 function dateField(label, f, t, hint, quick) {
   return `<label for="d-${f}">${label}</label><div class="${quick ? "d-datecol" : "hstack"}">${quick ? `<div class="hstack">` : ""}<input id="d-${f}" type="date" class="ctl" data-f="${f}" data-part="date" value="${dPart(t[f])}" ${hint ? `title="${esc(hint)}"` : ""}><input type="time" class="ctl" data-f="${f}" data-part="time" value="${tPart(t[f])}" aria-label="${esc(I7("fieldTime", "{label} time", { label: I7s(label) }))}" style="flex:0 1 112px;min-width:96px">${t[f] ? `<button class="icon-btn sm" data-act="d-clear" data-v="${f}" aria-label="${esc(I7("clearField", "Clear {label}", { label: I7s(label) }))}">${ic("x")}</button>` : ""}</div>${quick ? `${qdateChips(f, t)}</div>` : ""}`;
 }
@@ -52,18 +58,22 @@ function dateField(label, f, t, hint, quick) {
 const DT = (k, fb, v) => { let r = null; try { if (typeof t === "function") r = t(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb || k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
 /* Mindwtr-style quick date picks beside date fields */
 const QDATES = [["today", "drawer.q.today", "Today"], ["tomorrow", "drawer.q.tomorrow", "Tomorrow"], ["d2", "drawer.q.plus2", "+2 days"], ["d3", "drawer.q.plus3", "+3 days"], ["week", "drawer.q.nextWeek", "Next week"], ["month", "drawer.q.nextMonth", "Next month"], ["clear", "drawer.q.clear", "Clear"]];
+/** The value a quick-date chip k (today, tomorrow, d2, d3, week, month) sets, keeping the time of cur; null for other keys. */
 function qdateValue(k, cur) {
   const T = today(); const d = k === "today" ? T : k === "tomorrow" ? addDays(T, 1) : k === "d2" ? addDays(T, 2) : k === "d3" ? addDays(T, 3) : k === "week" ? addDays(T, 7) : k === "month" ? addMonths(T, 1) : null;
   if (!d) return null; const tm = tPart(cur); return tm ? `${d}T${tm}` : d;
 }
+/** The quick-date chips for field f (Today, Tomorrow, … and Clear when set), the one matching the current date marked. */
 function qdateChips(f, t) {
   const cur = t[f] ? dPart(t[f]) : "";
   return `<div class="qdates" role="group" aria-label="${esc(DT("drawer.q.label"))}">${QDATES.filter(([k]) => k !== "clear" || t[f]).map(([k, key, fb]) => `<button class="chip btnchip ${k !== "clear" && cur && dPart(qdateValue(k, "")) === cur ? "on" : ""}" data-act="d-qdate" data-f="${f}" data-v="${k}">${esc(I7s(DT(key, fb)))}</button>`).join("")}</div>`;
 }
 /* Collapsible editor groups (Basic, Scheduling, Organization, Details); open state remembered on this device */
 const DSEC_KEY = "trellis.drawer.sections";
+/** The drawer's open / closed sections ({key: bool}), read once from localStorage into S.ui.dsec. */
 function dsecState() { if (S.ui.dsec) return S.ui.dsec; let v = {}; try { v = SafeJSON.or(localStorage.getItem(DSEC_KEY), {}) || {}; } catch (e) {} return (S.ui.dsec = v); }
 function dsecOpen(key, filled) { const st = dsecState(); return key in st ? !!st[key] : (key === "basic" || key === "details" || !!filled); }
+/** The one-line summary of a closed drawer section (dates for scheduling, repeat and reminders, project and tags, counts…). */
 function dsecSummary(key, t) {
   const bits = [];
   if (key === "scheduling") { if (t.due) bits.push(DT("drawer.sum.due", 0, { when: fmtWhen(t.due) })); if (t.planned) bits.push(DT("drawer.sum.planned", 0, { when: fmtWhen(t.planned) })); if (t.start) bits.push(DT("drawer.sum.start", 0, { when: fmtWhen(t.start) })); if (t.reviewAt) bits.push(DT("drawer.sum.review", 0, { when: fmtDate(t.reviewAt) })); if (t.recurrence) bits.push(DT("drawer.sum.repeats")); }
@@ -71,10 +81,12 @@ function dsecSummary(key, t) {
   if (key === "details") { if ((t.steps || []).length) bits.push(`${t.steps.filter(s => s.done).length}/${t.steps.length}`); if (t.notes) bits.push(DT("drawer.sum.notes")); if ((t.links || []).length + (t.attachments || []).length) bits.push(DT("drawer.sum.files", 0, { count: (t.links || []).length + (t.attachments || []).length })); if ((t.comments || []).length) bits.push(DT("drawer.sum.comments", 0, { count: t.comments.length })); }
   return bits.join(" · ");
 }
+/** A collapsible drawer section: its header button (d-sec) with the summary while closed, and its body. */
 function dsec(key, title, filled, body, summary) {
   const open = dsecOpen(key, filled);
   return `<section class="dsec ${open ? "open" : ""}" data-dsec="${key}"><button type="button" class="dsec-h" data-act="d-sec" data-v="${key}" aria-expanded="${open}">${ic("arrowr")}<span class="dsec-t">${esc(title)}</span>${!open && summary ? `<span class="dsec-sum">${esc(summary)}</span>` : ""}</button>${open ? `<div class="dsec-b">${body}</div>` : ""}</section>`;
 }
+/** The drawer's Repeat editor: a preset select when the task doesn't repeat, else frequency, interval, weekdays, monthly mode, strategy, ends and the next dates. */
 function recurEditor(t) {
   const r = t.recurrence;
   if (!r) return `<div class="hstack"><select class="ctl" data-f="rec-preset" aria-label="Repeat"><option value="">Doesn't repeat</option><option value="day">Daily</option><option value="weekday">Weekdays</option><option value="week">Weekly</option><option value="month">Monthly</option><option value="year">Yearly</option><option value="custom">${esc(I7s("Custom…"))}</option></select></div>`;
@@ -93,6 +105,7 @@ function recurEditor(t) {
     <div class="muted" style="font-size:12px">${esc(typeof Recur !== "undefined" ? Recur.describe(r) : "")}${typeof W9A !== "undefined" && W9A.recurTail ? esc(W9A.recurTail(r.occurrence, occ.map(fmtDate))) : `${r.occurrence ? ` · occurrence ${r.occurrence}` : ""}${occ.length ? ` · then ${occ.map(fmtDate).join(", ")}` : ""}`}</div>
     <div class="hstack">${r.strategy !== "fluid" ? `<button class="btn sm" data-act="d-skip">Skip this occurrence</button>` : ""}${typeof repeatControlsHTML === "function" ? repeatControlsHTML(t) : ""}<button class="btn sm" data-act="d-cancel-series">${esc(I7s("Cancel series"))}</button></div></div>`;
 }
+/** The drawer's Reminders editor: active reminder times, quick presets (in 1 hour, tomorrow 9:00, next week), relative and absolute reminders and nag settings. */
 function remindersEditor(t) {
   const times = activeReminderTimes(t).filter(x => !x.nag);
   const own = t.reminders || [];
@@ -110,6 +123,7 @@ function remindersEditor(t) {
     ${S.settings.gcal ? `<div class="muted" style="font-size:12px">${Object.keys(t.calEvents || {}).length ? I7s("Upcoming reminders are on your Google Calendar.") : I7s("Not on Google Calendar yet.")}</div>` : ""}</div>`;
 }
 const nextWeekdayStr = (from, wd) => { const d = parseYmd(from); let diff = (wd - d.getDay() + 7) % 7; if (diff === 0) diff = 7; d.setDate(d.getDate() + diff); return ymd(d); };
+/** The drawer's Relations editor: relations grouped by kind with remove buttons, and a search that adds a relation of the chosen kind. */
 function relationsEditor(t) {
   const rels = t.relations || []; const q = (S.ui.relQuery || "").toLowerCase();
   const hits = q ? all().filter(x => x.id !== t.id && x.title.toLowerCase().includes(q)).slice(0, 6) : [];
@@ -118,12 +132,14 @@ function relationsEditor(t) {
     <div class="hstack"><select class="ctl" id="d-relkind" aria-label="Relation type">${Object.entries(Engine.RELATIONS).map(([k, v]) => `<option value="${k}" ${(S.ui.relKind || S.settings.defaultRelation || "related") === k ? "selected" : ""}>${v.label}</option>`).join("")}</select><input class="ctl" id="d-relq" placeholder="Find a task to link…" value="${esc(S.ui.relQuery || "")}" aria-label="Find a task"></div>
     ${hits.map(h => `<button class="chip btnchip" data-act="rel-add" data-v="${h.id}">${esc(h.title.slice(0, 50))}</button>`).join("")}</div>`;
 }
+/** Chips for the [[task:…]] / [[project:…]] links in the notes (missing targets marked); "" when there are none. */
 function notesPreview(t) {
   const links = [...(t.notes || "").matchAll(/\[\[(task|project):([a-z0-9]+)(?:\|([^\]]+))?\]\]/gi)];
   if (!links.length) return "";
   return `<div class="hstack" style="margin-top:6px">${links.map(m => { const kind = m[1].toLowerCase(); const o = kind === "task" ? S.tasks[m[2]] : S.projects[m[2]]; const gone = !o || o.deletedAt; return `<button class="chip btnchip" ${gone ? "disabled" : kind === "task" ? `data-act="open" data-id="${m[2]}"` : `data-act="nav" data-route="project-${m[2]}"`} style="${gone ? "text-decoration:line-through" : ""}">${ic(kind === "task" ? "link" : "folder")}${esc(m[3] || (o && (o.title || o.name)) || "Missing")}</button>`; }).join("")}</div>`;
 }
 function renderDrawer() { return RenderPass.pass(() => { drawerDepth++; try { return drawRender(); } finally { drawerDepth--; } }); } // the render pass outermost (js/core/core.js RenderPass)
+/** Draw the drawer for S.openId (DRAWER_BEFORE last pushed first, then the sections, DRAWER_SECTIONS and DRAWER_AFTER in push order); closes it when the task is gone. */
 function drawRender() {
   for (let i = DRAWER_BEFORE.length - 1; i >= 0; i--) { try { DRAWER_BEFORE[i](S.tasks[S.openId]); } catch (e) { console.error(e); } }
   const t = S.tasks[S.openId]; const dr = $("#drawer");
@@ -221,11 +237,13 @@ function drawRender() {
 function autosize(el) { if (!el) return; el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
 const dr = () => $("#drawer");
 const cur = () => S.tasks[S.openId];
+/** Task t's field f with its date or time part replaced by v ("YYYY-MM-DD[THH:MM]"); null when there is no date. */
 function setDatePart(t, f, part, v) {
   const d = part === "date" ? v : dPart(t[f]); const tm = part === "time" ? v : tPart(t[f]);
   if (!d) return null;
   return tm ? `${d}T${tm}` : d;
 }
+/** Change the open task's repeat rule with fn (starting from the weekly defaults when it has none), save and redraw the drawer. */
 function recPatch(fn) { const t = cur(); const r = clone(t.recurrence || QuickAdd.repeatDefaults({ freq: "week", interval: 1, strategy: "strict", ends: { type: "never" } }, S.settings)); fn(r); updateTask(t.id, { recurrence: r }); renderDrawer(); }
 document.addEventListener("DOMContentLoaded", () => {
   const D = dr();
@@ -284,6 +302,7 @@ document.addEventListener("DOMContentLoaded", () => {
   D.addEventListener("input", e => { if (e.target.id === "d-relq") { S.ui.relQuery = e.target.value; const pos = e.target.selectionStart; renderDrawer(); const el = $("#d-relq"); el.focus(); el.setSelectionRange(pos, pos); } });
   D.addEventListener("change", e => { if (e.target.id === "d-relkind") S.ui.relKind = e.target.value; });
 });
+/** Move task t to bucket bucketId of kanban view viewId, unless the bucket is at its card limit (toast); a done bucket completes it. */
 function moveToBucket(t, viewId, bucketId) {
   const p = S.projects[t.projectId]; const v = p && (p.views || []).find(x => x.id === viewId); if (!v) return;
   const b = v.buckets.find(x => x.id === bucketId);
@@ -294,6 +313,7 @@ function moveToBucket(t, viewId, bucketId) {
   else if (bucketId !== v.doneBucket && isDoneStatus(t)) { saveTask(t); reopenTask(t.id); t.buckets[v.id] = bucketId; saveTask(t); }
   else saveTask(t);
 }
+/** Open the "Link a task" dialog for textarea: search tasks and projects and insert [[task:id|title]] (or a project link) at the caret. */
 function linkTaskPicker(textarea) {
   S.ui.linkPick = true;
   openModal(`<h2>Link a task</h2><p class="sub">${esc(I7s("Inserts a link like [[task:id|title]] into the notes."))}</p><input class="ctl" id="lp-q" placeholder="${esc(I7s("Search tasks and projects"))}" aria-label="Search"><div id="lp-res" class="stack" style="gap:4px;margin-top:10px"></div><div class="row-btns"><button class="btn" data-act="close-modal">Cancel</button></div>`);
@@ -371,6 +391,7 @@ ACT["ai-steps"] = async el => {
   } catch (e) { aiError(e); } finally { if (el.isConnected) { el.disabled = false; el.innerHTML = `${ic("spark")}${esc(I7s("Suggest steps"))}`; } }
 };
 ACT["ai-steps-apply"] = () => { const t = cur(); const picks = $$("[data-ai-step]:checked").map(x => S.ui.aiSteps[+x.dataset.aiStep]); t.steps = (t.steps || []).concat(picks.map(x => ({ id: newId(), text: x.slice(0, 200), done: false }))); saveTask(t); closeModal(); renderDrawer(); };
+/** Toast why AI suggestions failed (not granted on this page, rate limited, or a general retry message). */
 function aiError(e) { const c = e && e.code; toast(c === "not_granted" ? I7s("AI suggestions are turned off for this page. You can allow them from the page's permissions.") : c === "rate_limited" ? I7s("Too many AI requests right now. Try again in a minute.") : I7s("Couldn't get suggestions this time. Try again.")); }
 ACT["del-file"] = (el, e, c) => {
   if (!el.dataset.confirm) { el.dataset.confirm = "1"; el.innerHTML = `<span style="font-size:12px;color:var(--p1)">${esc(I7s("Remove?"))}</span>`; setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.innerHTML = ic("x"); } }, 3000); return; }
@@ -381,6 +402,7 @@ const EXT_TYPES = { csv: "text/csv", md: "text/markdown", json: "application/jso
 // {id, src?(a), attach?(owner, files, kind, inner)}, last pushed first: read by window.attSrc / localAttach (CONTRACT.md section 5)
 const ATTACHMENT_STORES = [];
 function uploadFiles(t, files) { return CAP.assets ? uploadAssets(t, files) : localAttach(t, files); }
+/** Upload files to the asset store as attachments of task t (types guessed from the extension where the browser gives none), showing progress on the file label. */
 async function uploadAssets(t, files) {
   if (!CAP.assets || !t || !files || !files.length) return;
   const lbl = $("#d-file-l"); if (lbl) lbl.textContent = "Uploading…";
@@ -396,6 +418,7 @@ async function uploadAssets(t, files) {
 /* Plane-style activity feed with filter chips (Updates / Status) */
 // field names in the activity feed, translated through I7s when shown
 const ACT_LABEL = { title: "Title", status: "Status", priority: "Priority", due: "Due date", planned: "Planned date", start: "Start date", end: "End date", reviewAt: "Review date", projectId: "Project", sectionId: "Section", assignee: "Assignee", tags: "Tags", contexts: "Contexts", estimate: "Estimate", points: "Estimate points", cycleId: "Cycle", modules: "Modules", recurrence: "Repeat", completedAt: "Completed", created: "Created", deleted: "Moved to Trash" };
+/** An activity entry's value as text: project name, status, priority label, dates, lists joined, "none" for empty. */
 function actValue(field, v) {
   if (v == null || v === "" || (Array.isArray(v) && !v.length)) return LX("w9a.actNone", "none");
   if (field === "projectId") return (S.projects[v] || {}).name || "a deleted project";
@@ -415,6 +438,7 @@ function actChangedHTML(a) {
   const s = esc(I7("actChanged", "{field} changed from {from} to {to}", { field: mark[0], from: mark[1], to: mark[2] }));
   return s.replace(mark[0], esc(I7s(ACT_LABEL[a.field] || a.field))).replace(mark[1], `<b>${esc(actValue(a.field, a.from))}</b>`).replace(mark[2], `<b>${esc(actValue(a.field, a.to))}</b>`);
 }
+/** The drawer's Activity: the task's changes filtered by kind (all / status / other), the last six unless all are shown; "" without history. */
 function activityFeed(t) {
   const f = S.ui.actFilter || "all"; const items = (t.activity || []).filter(a => f === "all" || (f === "status" ? a.field === "status" : a.field !== "status"));
   if (!(t.activity || []).length) return "";

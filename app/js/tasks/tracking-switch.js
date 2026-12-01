@@ -12,6 +12,7 @@
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = $$;
   const { META, refresh, msgHTML, cat } = settingsKit(W, "w5d");
+  /** A switch row of the time-tracking switch settings (data-act-change act). */
   const sw = (act, on, label, sub, extra = "") => `<label class="switch"><input type="checkbox" data-act-change="${act}" ${on ? "checked" : ""} ${extra}><span>${esc(label)}${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span></label>`;
   const say = (k, msg, kind = "") => { W.msg[k] = { msg, kind }; refresh(); };
 

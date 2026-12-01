@@ -16,6 +16,7 @@
      ====================================================================== */
   /* 6a. SP task keys become rebindable (js/settings/key-rebinding.js Customise shortcuts). */
   const spKey = k => () => { const f = typeof KP !== "undefined" && KP.P && KP.P.superprod && KP.P.superprod.keys[k]; return f ? f() : false; };
+  /** The Super Productivity tags key: Vikunja's labels picker when its preset is loaded, else the drawer of the current task. → false with no task */
   const spTags = () => { const t = curTask(); if (!t) return false; const f = typeof KP !== "undefined" && KP.P && KP.P.vikunja && KP.P.vikunja.keys.l; if (f) f(); else openDrawer(t.id); };
   const spMove = where => () => { const t = curTask(); if (!t || typeof spvMoveTask !== "function") return false; spvMoveTask(t, where); };
   const SP_ACTIONS = [
@@ -37,6 +38,7 @@
 
   /* 6b. Break reminder: custom message and its own sound (SP-I09, SP-I10). */
   const spS = () => S.settings.sp || {};
+  /** Play notes ([[freq, delay, length]]) as oscillator tones of type at volume vol on the shared audio context. → false without one */
   function tone(notes, type = "sine", vol = 0.2) {
     try {
       const ac = typeof AC !== "undefined" && AC; if (!ac) return false; const t0 = ac.currentTime;
@@ -44,7 +46,9 @@
       return true;
     } catch (e) { return false; }
   }
+  /** The break reminder sound choices (app chime, bell, gong, soft tones, none) with their labels. */
   const BREAK_SOUNDS = () => [["chime", IT("bsChime", "App chime")], ["bell", IT("bsBell", "Bell")], ["gong", IT("bsGong", "Gong")], ["soft", IT("bsSoft", "Soft tones")], ["none", IT("bsNone", "No sound")]];
+  /** Play the break reminder sound kind (recorded in W.sounds for tests); none plays nothing. */
   function breakSound(kind) {
     W.sounds.push("break:" + kind);
     if (kind === "none") return;
@@ -86,6 +90,7 @@
   /* 6d. Complete project: choose what happens to the open tasks, then a summary (SP-A16). */
   const projOf = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m && S.projects[m[1]]; };
   const openOf = p => all().filter(t => t.projectId === p.id && isOpen(t) && t.status !== "reference");
+  /** The project-complete dialog's line saying where the n open tasks go (Inbox or another project); null for other choices. */
   const choiceText = (n, v) => v === "inbox" ? IT("pcInbox", "Its {count} open tasks move to the Inbox.", { count: n }) : /^p:/.test(v || "") && S.projects[v.slice(2)] ? IT("pcProj", "Its {count} open tasks move to {name}.", { count: n, name: S.projects[v.slice(2)].name }) : null;
   AFTER.push(() => {
     const conf = $1(".pj-pop .pj-confirm"); const p = projOf(); if (!conf || !p) return;
@@ -97,11 +102,13 @@
     const txt = choiceText(open.length, v); if (txt) conf.textContent = IT("pcAsk", "Complete “{name}”?", { name: p.name }) + " " + txt;
   });
   ACT["w5u-pc-open"] = el => { S.ui.w5uPcOpen = el.value; const p = projOf(); const conf = $1(".pj-pop .pj-confirm"); if (!p || !conf) return; const n = openOf(p).length; conf.textContent = IT("pcAsk", "Complete “{name}”?", { name: p.name }) + " " + (choiceText(n, el.value) || IT("pcMarked", "Its {count} open tasks will be marked done.", { count: n })); };
+  /** A finished project's numbers: total tasks, done, cancelled, tracked seconds and the span from first to last activity. */
   function projStats(p) {
     const ts = all().filter(t => t.projectId === p.id && t.status !== "reference");
     const sec = t => (typeof spTotalSec === "function" ? spTotalSec(t) : (t.timeSpent || 0) * 60) || 0;
     return { total: ts.length, done: ts.filter(t => isDoneStatus(t) && !t.cancelled).length, secs: ts.reduce((a, t) => a + sec(t), 0), days: p.createdAt ? Math.max(1, Math.round((Date.now() - p.createdAt) / 864e5)) : null };
   }
+  /** The "project is done" summary dialog: tiles for done, cancelled, time tracked and days, where the open tasks moved, and Close. */
   function summaryHTML(p, st, moved, dest) {
     const h = Math.floor(st.secs / 3600), m = Math.round((st.secs % 3600) / 60);
     const tile = (v, l) => `<div class="w5u-tile"><b class="mono">${esc(v)}</b><span class="muted">${esc(l)}</span></div>`;

@@ -22,6 +22,7 @@
   const STALE = 18 * 3600e3;
   const pres = () => (S.settings.trackPresence && typeof S.settings.trackPresence === "object" ? S.settings.trackPresence : {});
   const setPres = (k, v) => { S.settings.trackPresence = Object.assign({}, pres(), { [k]: v }); saveSettings(); };
+  /** Other devices' live timers from the synced presence ({id, device, taskId, title, since}), stale ones left out. */
   function others() {
     const me = deviceId(); const now = Date.now(); const P = pres();
     return Object.keys(P).filter(k => !k.startsWith("stop:") && k !== me).map(k => Object.assign({ id: k }, P[k]))
@@ -50,6 +51,7 @@
       if (sec > 0 && sec < 12 * 3600) { spAddSec(t, typeof spDay === "function" ? spDay(new Date(tr.since)) : today(), sec); t.tsdAt = tr.since; tr.last = tr.since; saveTask(t); }
     }
   });
+  /** Act on synced presence: a stop asked from another device stops this timer; a timer started elsewhere after this one stops it here too. */
   function presenceCheck() {
     if (!S.ready || typeof spStop !== "function") return;
     const me = deviceId(); const tr = S.settings.tracking; const P = pres(); const mine = P[me];
@@ -62,6 +64,7 @@
     publish();
     drawPresence();
   }
+  /** Publish this device's timer state (task, title, since, device name) to the synced presence when it changed, or mark it off. */
   function publish() {
     const me = deviceId(); const tr = S.settings.tracking; const mine = pres()[me];
     if (tr) {
@@ -70,6 +73,7 @@
     } else if (mine && mine.on) { setPres(me, { device: deviceName(), taskId: null, title: "", since: mine.since || 0, on: false, updatedAt: Date.now() }); syncKick(); }
   }
   W.presenceCheck = presenceCheck;
+  /** The "tracking on another device" banner (latest other timer: task, device, since; Stop there / Track here); "" while this device tracks. */
   function presenceHTML() {
     if (S.settings.tracking) return "";
     const o = others().sort((a, b) => b.since - a.since)[0]; if (!o) return "";
@@ -77,6 +81,7 @@
     const when = new Date(o.since).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     return `<span class="w7d-pres-dot" aria-hidden="true"></span><span class="w7d-pres-t">${esc(IT("presOn", "Tracking on {device}: “{title}” since {time}", { device: o.device || IT("otherDevice", "another device"), title: title.slice(0, 60), time: when }))}</span><span class="w7d-pres-b"><button type="button" class="btn sm" data-act="w7d-pres-here" data-v="${esc(o.id)}" ${t && !t.deletedAt ? "" : "disabled"}>${esc(IT("presHere", "Track here"))}</button><button type="button" class="btn sm" data-act="w7d-pres-stop" data-v="${esc(o.id)}">${esc(IT("presStop", "Stop"))}</button></span>`;
   }
+  /** Show, update or remove the presence banner at the top of the list area. */
   function drawPresence() {
     const host = $q("#scroll") || $q("#view"); if (!host) return;
     let el = $q("#w7dPresence"); const h = presenceHTML();

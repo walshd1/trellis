@@ -26,6 +26,7 @@
   const brkImgOn = () => spS().breakImgs !== false;
   const myPics = () => (Array.isArray(spS().breakPics) ? spS().breakPics : []).filter(x => x && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(x.data || ""));
   let brkPick = null;
+  /** The picture on the break card: one of your pictures, else a built-in drawing, picked at random once per break. */
   function breakPicHTML() {
     const mine = myPics(); const pool = mine.length ? mine.map(m => ({ img: m })) : BREAK_ART.map(a => ({ svg: a }));
     if (brkPick === null || brkPick >= pool.length) brkPick = Math.floor(Math.random() * pool.length);

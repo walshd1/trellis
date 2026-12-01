@@ -44,6 +44,7 @@ function mdFallback(src) {
   flushP(); flushL();
   return out;
 }
+/** Whether marked and DOMPurify are loaded (else notes render with the built-in fallback). */
 const mdLibs = () => typeof window !== "undefined" && window.marked && typeof window.marked.parse === "function" && window.DOMPurify && typeof window.DOMPurify.sanitize === "function";
 /* Raw HTML written into a note (or arriving by sync, import or an AI answer) gets no CSS and no zero-click remote loads
    besides images (WEB-R2-01 / SUP-R2-02): no <style>, no style / srcset / background / ping attributes, no popovers, and
@@ -52,6 +53,7 @@ const mdLibs = () => typeof window !== "undefined" && window.marked && typeof wi
    id / name values get a "user-content-" prefix (WEB-R3-03), so a note can't take the id of one of the app's own elements. */
 const MD_PURIFY = { USE_PROFILES: { html: true }, ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true, FORBID_TAGS: ["style", "link", "meta", "base", "picture", "track"], FORBID_ATTR: ["style", "srcset", "background", "ping", "lowsrc", "dynsrc", "poster", "autoplay", "popover", "popovertarget", "popovertargetaction"] };
 const MD_CLASS = /^(afe-c-[a-z]+|afe-bg-[a-z]+|ux-task|task-list-item(-checkbox)?|contains-task-list|language-[\w+#.-]{1,40})$/;
+/** Strip author-written classes (except the renderer's own) and inputs / media from raw HTML in a note, so it gets no app styling or controls. */
 function mdAuthorClean(html) {
   if (typeof document === "undefined" || !/\sclass=|<(input|audio|video)\b/i.test(html)) return html;
   const tpl = document.createElement("template"); tpl.innerHTML = html;
@@ -64,6 +66,7 @@ function mdAuthorClean(html) {
  *  Pipes "md:out" runs last, on what the layers made: js/security/sanitizer.js's scrub, then js/security/client-hardening.js
  *  (both Pipes.SECURITY stages, in load order; a throw leaves the call). */
 function notesMarkdownHTML(src) { return Pipes.run("md:out", MD_LAYERS.reduce((inner, f) => s => f(s, inner), mdCore)(src)); }
+/** The core notes renderer: Pipes "md:src", [[task / project]] links held out, marked + DOMPurify (or the fallback), links restored and Pipes "md:html". */
 function mdCore(src) {
   src = Pipes.run("md:src", src);
   const links = [];
@@ -92,6 +95,7 @@ document.addEventListener("input", e => { if (e.target && e.target.id === "d-not
    3. LIST DENSITY (Ctrl/Cmd+Shift+C cycles)
    ====================================================================== */
 const DENSITIES = ["comfortable", "compact", "spacious"];
+/** Switch the list density to the next one (compact, comfortable, roomy), save, redraw and toast (Ctrl/Cmd+Shift+C). */
 function cycleDensity() {
   const cur = S.settings.density || "comfortable"; const next = DENSITIES[(DENSITIES.indexOf(cur) + 1) % DENSITIES.length];
   S.settings.density = next; saveSettings(); render();

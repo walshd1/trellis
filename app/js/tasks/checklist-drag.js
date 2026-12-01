@@ -21,6 +21,7 @@
     return true;
   }
   W.moveStep = moveStep;
+  /** Give each checklist step of the drawer its id and a drag grip (once), so steps can be reordered by pointer or keys. */
   function decorateSteps() {
     const box = $1("#drawer .steps"); if (!box) return;
     $all(":scope > .step", box).forEach(el => {
@@ -34,6 +35,7 @@
   const stepIdx = sid => { const t = S.tasks[S.openId]; return t ? (t.steps || []).findIndex(s => s.id === sid) : -1; };
   // Keep focus on the moved step across drawer re-renders (the move itself re-renders, and so may the next scheduled render).
   let stepFocus = null;
+  /** Put the focus back on the remembered step (its grip or text) after a redraw, for up to the remembered time. */
   const applyStepFocus = () => {
     if (!stepFocus || Date.now() > stepFocus.until) { stepFocus = null; return; }
     const sel = stepFocus.grip ? `#drawer .w6u-grip[data-v="${CSS.escape(stepFocus.sid)}"]` : `#drawer input[data-f="stepText"][data-sid="${CSS.escape(stepFocus.sid)}"]`;
@@ -62,6 +64,7 @@
     sd = { sid: row.dataset.w6uSid, y: e.clientY, row, over: null, after: false, moving: false };
     if (e.target.closest(".w6u-grip")) e.preventDefault();
   }, true);
+  /** Remove the drag marks (before / after / dragging) from the drawer's steps. */
   const clearStepOver = () => $all("#drawer .w6u-step-before, #drawer .w6u-step-after, #drawer .w6u-step-drag").forEach(x => x.classList.remove("w6u-step-before", "w6u-step-after", "w6u-step-drag"));
   document.addEventListener("pointermove", e => {
     if (!sd) return; if (!sd.moving && Math.abs(e.clientY - sd.y) < 6) return;
@@ -72,6 +75,7 @@
     const from = stepIdx(sd.sid), to = stepIdx(over.dataset.w6uSid); sd.over = over; sd.after = to > from;
     over.classList.add(sd.after ? "w6u-step-after" : "w6u-step-before");
   }, true);
+  /** Pointer up: move the dragged step to the step it is over, if it moved. */
   const endStepDrag = () => {
     const d = sd; sd = null; clearStepOver(); if (!d || !d.moving || !d.over) return;
     const to = stepIdx(d.over.dataset.w6uSid); if (to < 0) return; moveStep(S.openId, d.sid, to);

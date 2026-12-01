@@ -18,6 +18,7 @@ const Template = (() => {
   const DATE_FIELDS = ["due", "start", "planned", "end"];
   const KEEP = ["title", "notes", "tags", "contexts", "estimate", "priority", "energy", "recurrence", "taskMode", "links", "assignee", "color", "starred", "status", "points", "location", ...DATE_FIELDS];
   const dOf = s => String(s).slice(0, 10);
+  /** Day s ("YYYY-MM-DD", time ignored) plus n days. */
   const addD = (s, n) => { const [y, m, d] = dOf(s).split("-").map(Number); const x = new Date(y, m - 1, d + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
   const diff = (a, b) => { const p = s => { const [y, m, d] = dOf(s).split("-").map(Number); return Date.UTC(y, m - 1, d); }; return Math.round((p(b) - p(a)) / 864e5); };
   const cp = clone;
@@ -31,6 +32,7 @@ const Template = (() => {
     if (f.recurrence) { delete f.recurrence.cancelledSeries; if (f.recurrence.ends && f.recurrence.ends.type === "after") f.recurrence.occurrence = 1; }
     return f;
   }
+  /** A template's reference dates: the earliest date in its items and the latest due date, for shifting dates when it is used. */
   function refOf(items) {
     const ds = [], dues = [];
     items.forEach(f => { DATE_FIELDS.forEach(k => { if (f[k]) ds.push(dOf(f[k])); }); if (f.due) dues.push(dOf(f.due)); (f.reminders || []).forEach(r => { if (r.type === "abs" && r.at) ds.push(dOf(r.at)); }); });
@@ -76,6 +78,7 @@ const Template = (() => {
       return { key: x.key, parent: x.parent, section: x.section, f };
     });
   }
+  /** A template's one-line summary: tasks, subtasks, checklist steps and the span from first date to last due date. */
   function summary(tpl) {
     const tasks = tpl.tasks.length, subs = tpl.tasks.filter(x => x.parent).length, steps = tpl.tasks.reduce((a, x) => a + (x.f.steps || []).length, 0);
     const span = tpl.ref.first && tpl.ref.lastDue ? diff(tpl.ref.first, tpl.ref.lastDue) : null;

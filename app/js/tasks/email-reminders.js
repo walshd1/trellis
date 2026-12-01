@@ -44,6 +44,7 @@
     return d;
   }
   W.mailCall = mailCall;
+  /** Why an e-mail settings call failed, as a sentence (no server, mail not set up on the server, unauthorised, offline…). */
   function mailErr(e) {
     const c = e && e.code; const st = e && e.status;
     if (c === "no_server") return W5("mailNoServer", "Connect a Trellis Sync server first (Settings → Sync), or add the “Trellis Sync” connector in claude.ai.");
@@ -53,6 +54,7 @@
     return W5("mailErr", "The sync server reported a problem: {msg}", { msg: String((e && e.message) || c || "unknown").slice(0, 200) });
   }
   const mailView = () => W.mail || null;
+  /** Run an e-mail settings call (load, save, test) on the sync server, keeping its result or error for the section and redrawing it. */
   async function mailRun(op, email) {
     if (W.busy.mail) return; W.busy.mail = true; refresh();
     try {
@@ -63,6 +65,7 @@
     finally { W.busy.mail = false; refresh(); }
   }
   W.mailRun = mailRun;
+  /** Settings → E-mail reminders: address, reminders and digest switches, digest time, Save / Send test, and the server's status. */
   function mailHTML() {
     const v = mailView(); const e = (v && v.email) || {}; const dis = W.busy.mail ? "disabled" : "";
     const body = v ? `<div class="fl-grid"><label>${esc(W5("mailTo", "Send to"))}<input class="ctl" type="email" name="to" value="${esc(e.to || "")}" placeholder="you@example.com" autocomplete="email"></label>

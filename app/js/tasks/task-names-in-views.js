@@ -31,6 +31,7 @@
     [".tc-chip[data-id] .tc-cn", "data-id"], [".tc-block[data-id] .tc-bt", "data-id"], [".tc-ag[data-id] .tc-ag-n", "data-id"], [".tc-pt[data-id]", "data-id"],
     [".g-bar[data-gbar] .g-lbl", "data-gbar"], [".tl-bar[data-tlbar] .g-lbl", "data-tlbar"], [".g-open[data-id]", "data-id"], [".tc-pi .tc-pt", "data-id"],
   ];
+  /** Show Markdown task titles formatted in the calendar, Gantt and Plan spots under root (once per element), while Markdown names are on. */
   function decorateMd(root) {
     if (!mdOn() || !root) return;
     MD_SPOTS.forEach(([sel, attr]) => $all(sel, root).forEach(el => {

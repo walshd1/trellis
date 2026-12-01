@@ -10,10 +10,12 @@
   const lookOn = () => lpGet("lookupTitles", null) === true; // asked once: askLook below
   const artifact = () => !!(W.claude && W.claude.use) || !!W.W5B_SANDBOX;
   const appEnv = () => { try { return !!TrellisPlatform.env().app; } catch (e) { return false; } };
+  /** fetch with a timeout (ms, default 5 s), aborted after it. */
   async function tfetch(url, o, ms = 5000) {
     const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), ms);
     try { return await fetch(url, Object.assign({ signal: ctl.signal }, o)); } finally { clearTimeout(tm); }
   }
+  /** A response's text read up to max characters (the stream cancelled after that). */
   async function readCapped(r, max) {
     if (!r.body || !r.body.getReader) return (await r.text()).slice(0, max);
     const rd = r.body.getReader(); const parts = []; let n = 0;
@@ -63,6 +65,7 @@
      preview card), an inline prompt asks; nothing is fetched until it is answered. Yes / No is stored in lookupTitles (the
      Settings switch); a yes runs what waited (one per key). Not in the claude.ai page or the sandbox (no lookups there). */
   const waiting = new Map(); let seq = 0;
+  /** Ask once whether to look up page titles (a banner with Yes / No; lookupTitles remembers the answer); fn runs if the answer is yes. */
   function askLook(fn, key) {
     if (artifact() || !W.document || lpGet("lookupTitles", null) != null) return;
     if (fn) waiting.set(key || "k" + seq++, fn);

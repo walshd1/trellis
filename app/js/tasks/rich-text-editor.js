@@ -14,10 +14,13 @@
   const inl1 = s => (typeof mdInline === "function" ? mdInline(s) : esc(s));
   /* Images (js/tasks/rich-notes.js): ![alt](attachment:<id>) shows the task's attached image; ![alt](https://…) a web image. */
   const IMG_RE = /!\[([^\]\n]*)\]\((attachment:[A-Za-z0-9_-]+|https:\/\/[^\s)]+)\)/g;
+  /** An escaped <img> for Markdown image alt / src: an attachment: source becomes the attachment's data (with data-att to write it back). */
   const imgHTML = (alt, src) => { if (src.startsWith("attachment:")) { const id = src.slice(11); const d = window.W5BRich ? W5BRich.attData(id) : ""; return `<img src="${esc(d)}" alt="${esc(alt)}" data-att="${esc(id)}">`; } return `<img src="${esc(src)}" alt="${esc(alt)}">`; };
+  /** Inline Markdown to escaped editor HTML, with images handled by imgHTML and the rest by the inline renderer. */
   const inl = s => { s = String(s); if (!s.includes("![")) return inl1(s); let out = "", last = 0; s.replace(IMG_RE, (m, alt, src, i) => { out += inl1(s.slice(last, i)) + imgHTML(alt, src); last = i + m.length; return m; }); return out + inl1(s.slice(last)); };
   /* Tables (js/tasks/rich-notes.js W5B.splitTables): pipe tables become <table>; the rest goes through the block renderer. */
   const tableHTML = tb => `<table class="ux-table"><thead><tr>${tb.head.map(c => `<th>${inl(c)}</th>`).join("")}</tr></thead><tbody>${tb.rows.map(r => `<tr>${tb.head.map((_, i) => `<td>${inl(r[i] || "") || "<br>"}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  /** Markdown notes → editor HTML: pipe tables (W5B.splitTables) as tables, every other block through the escaping block renderer. */
   function mdToHtml(src) { const segs = typeof W5B !== "undefined" && W5B.splitTables ? W5B.splitTables(src) : [{ text: String(src || "") }]; return segs.map(g => (g.table ? tableHTML(g.table) : mdBlocksHtml(g.text))).join(""); }
   /** Markdown → editor HTML. Every piece of text goes through esc()/mdInline, so the output is safe by construction. */
   function mdBlocksHtml(src) {
@@ -53,6 +56,7 @@
     return out;
   }
   const RT_TAGS = ["p", "br", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "s", "del", "strike", "code", "pre", "a", "ul", "ol", "li", "blockquote", "hr", "input", "span", "div", "table", "thead", "tbody", "tr", "th", "td", "img"];
+  /** Sanitise editor HTML with DOMPurify to the rich editor's tags and attributes; null when DOMPurify isn't loaded. */
   const purify = html => (window.DOMPurify && typeof window.DOMPurify.sanitize === "function" ? window.DOMPurify.sanitize(html, { ALLOWED_TAGS: RT_TAGS, ALLOWED_ATTR: ["href", "type", "checked", "class", "src", "alt", "data-att"] }) : null);
   /** Editor HTML (safe) for Markdown notes: our escape-based renderer, then DOMPurify as a second pass when it loaded. */
   const editorHTML = md => { const h = mdToHtml(md); const p = purify(h); return p == null ? h : p; };
@@ -80,6 +84,7 @@
   }
   const inlOf = nodes => { const d = document.createElement("span"); nodes.forEach(n => d.appendChild(n.cloneNode(true))); return inlMd(d); };
   const BLOCK = /^(P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|PRE|HR|TABLE)$/;
+  /** A UL / OL element (nested lists indented by indent) back to Markdown list lines, checkboxes as "- [ ]" / "- [x]". */
   function listMd(list, indent) {
     const ordered = list.tagName === "OL"; let i = 1; const lines = [];
     [...list.children].forEach(li => {
@@ -95,6 +100,7 @@
     });
     return lines.join("\n");
   }
+  /** The rich editor's DOM back to Markdown blocks: headings, lists, quotes, code, rules and paragraphs, inline runs joined, trailing spaces trimmed. */
   function blocksMd(root) {
     const out = []; let run = [];
     const flush = () => { if (run.length) { const t = inlOf(run).replace(/^\n+|\n+$/g, ""); if (t.trim()) out.push(t.replace(/[ \t]+$/gm, "")); run = []; } };
@@ -127,6 +133,7 @@
     if (id && nm[id] === undefined && (pref === "edit" || pref === "rich")) nm[id] = pref;
   }, 30);
   const RT_BTNS = [["bold", "B", "Bold"], ["italic", "I", "Italic"], ["strike", "S", "Strikethrough"], ["h1", "H1", "Heading"], ["h2", "H2", "Subheading"], ["ul", "•", "Bulleted list"], ["ol", "1.", "Numbered list"], ["task", "☐", "Checklist"], ["quote", "❝", "Quote"], ["code", "</>", "Code"], ["link", "🔗", "Link"], ["table", "▦", "Table (inside a table: add a row)"], ["image", "🖼", "Image from attachments"]];
+  /** Drawer notes (DRAWER_AFTER): the Markdown / rich switch and, in rich mode, the editor with its toolbar in place of the textarea, kept in step with the task. */
   function decorateNotes() {
     const dr = $1("#drawer"); const t = S.tasks[S.openId]; if (!dr || !t) return;
     const host = $1("#d-notes", dr) || $1("#d-notes-preview", dr); if (!host) return;
@@ -144,6 +151,7 @@
       <div class="ux-rich md-notes" id="ux-rich" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${esc(UT("richAria", "Notes (rich text)"))}" data-ph="${esc(UT("richPh", "Add notes… Type # for a heading, - for a list, [ ] for a checklist."))}" spellcheck="true">${window.RTC ? RTC.holdHTML(t, editorHTML(t.notes || "")) : editorHTML(t.notes || "")}</div>`;
     host.replaceWith(wrap);
   }
+  /** Save the rich editor's content as Markdown notes when it changed (debounced task save) and schedule a render. */
   function saveRich(ed) {
     const t = S.tasks[S.openId]; if (!t || !ed) return;
     const md = htmlToMd(ed); if (md === (t.notes || "")) return;
@@ -154,7 +162,9 @@
     setTimeout(() => { const ed = c.v === "rich" ? $1("#ux-rich") : $1("#d-notes"); if (ed) ed.focus(); }, 0);
   };
   const edNow = () => $1("#ux-rich");
+  /** The block element (P, DIV, LI, heading, quote, PRE) holding the caret inside editor ed, else ed itself. */
   const blockOfSel = ed => { const s = getSelection(); let n = s && s.anchorNode; while (n && n !== ed && !(n.nodeType === 1 && /^(P|DIV|LI|H[1-6]|BLOCKQUOTE|PRE)$/.test(n.tagName))) n = n.parentNode; return n || ed; };
+  /** Turn the caret's line into a checklist item (a bullet list item with an unticked checkbox). */
   function makeTask(ed) {
     document.execCommand("insertUnorderedList");
     const li = (() => { let n = getSelection().anchorNode; while (n && n !== ed && n.nodeName !== "LI") n = n.parentNode; return n && n.nodeName === "LI" ? n : null; })();
@@ -164,6 +174,7 @@
       const r = document.createRange(); r.setStart(sp, 1); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
     }
   }
+  /** Run a rich editor toolbar command v (bold, italic, strike, code, headings toggle, lists, checklist, quote, link, clear) on editor ed. */
   function rtCommand(v, ed) {
     ed.focus();
     const block = tag => { const cur = blockOfSel(ed); document.execCommand("formatBlock", false, cur && cur.nodeName === tag.toUpperCase() ? "<p>" : `<${tag}>`); };

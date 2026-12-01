@@ -25,9 +25,11 @@
   /* 4. Comments: reactions, @mentions, voice notes (Todoist 85)
      comment.reactions {emoji: ["you"]}, comment.mentions [names], comment.voice = attachment id (audio) */
   const EMOJI = ["👍", "❤️", "🎉", "😄", "👀", "✅"];
+  /** Names to @mention: the people list, assignees and space members, sorted and unique. */
   const people = () => { const s = new Set(); (S.settings.people || []).forEach(p => p && p.name && s.add(p.name)); everyTask().forEach(t => { if (t.assignee) s.add(String(t.assignee)); }); TrellisSpaces.mentionNames().forEach(n => s.add(n)); return [...s].filter(Boolean).sort((a, b) => a.localeCompare(b)); };
   W.people = people;
   const pend = { mention: null, voice: null };
+  /** A comment as Markdown (fallback renderer) with @mentions of known names highlighted, longest names first. */
   function mentionHTML(text, names) {
     let h = mdFallback(text); if (!names || !names.length) return h; // comments render as Markdown (Plane gap 6)
     names.slice().sort((a, b) => b.length - a.length).forEach(n => { const re = new RegExp("(^|[^\\w@&])@(" + esc(n).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")(?![\\w])", "gi"); h = h.replace(re, (m, a, b) => `${a}<span class="w5b-mention">@${b}</span>`); });
@@ -47,6 +49,7 @@
     const text = e.target.value.trim(); if (!text) return;
     const names = W5B.mentionsIn(text, people()); pend.mention = { text, names };
   }, true);
+  /** Drawer comments (DRAWER_AFTER): Markdown with mentions, reactions with counts and an emoji picker, voice note players (once per comment). */
   function decorateComments() {
     const dr = $1("#drawer"); const t = S.tasks[S.openId]; if (!dr || !t) return;
     $all(".cmt", dr).forEach(el => {

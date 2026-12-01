@@ -14,6 +14,7 @@
      3. SUGGESTED DAYS BY LOAD (Todoist)
      ====================================================================== */
   const dayField = () => plainDateField(1);
+  /** Open tasks per day for the next 7 days (skipId left out), for suggesting light days. */
   function dayLoads(skipId) {
     const T = today(); const days = Array.from({ length: 7 }, (_, i) => addDays(T, i)); const n = {}; days.forEach(d => { n[d] = 0; });
     all().forEach(t => { if (t.id === skipId || !isOpen(t) || t.status === "reference") return; const d = dateOf(t.planned || t.due || ""); if (d && d in n) n[d]++; });

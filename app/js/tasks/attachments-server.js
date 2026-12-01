@@ -27,6 +27,7 @@
   const isBig = a => !!(a && a.local === "idb");
   const F = () => (window.W7D && W7D.files) || null;
   let srvCache = null, srvAt = 0;
+  /** The sync server for blobs ({base, token}): W6D.syncServer, else the w5dServer config; null in the sandbox. Cached for 5 s. */
   async function server() {
     if (window.W5B_SANDBOX) return null;
     if (Date.now() - srvAt < 5000) return srvCache;
@@ -36,12 +37,16 @@
     return srvCache;
   }
   W.server = server;
+  /** Whether this device has a sync server set up (a w5dServer url and token, or a self-hosted sync provider). */
   const hasServerCfg = () => { try { const c = META().get("w5dServer", {}) || {}; if (c.url && c.token) return true; const p = (META().get("sync", {}) || {}).provider || ""; return /selfhosted/.test(p); } catch (e) { return false; } };
   const blobHandles = a => isBig(a) && !!a.blob && !a.dbx && !!srvCache; // dbx: in Dropbox (js/sync/dropbox-files.js)
   W.blobHandles = blobHandles;
   const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+  /** SHA-256 of a blob as hex (WebCrypto); throws without it. */
   async function sha256(blob) { const c = window.crypto && crypto.subtle; if (!c) throw new Error("no WebCrypto"); return hex(await c.digest("SHA-256", await blob.arrayBuffer())); }
+  /** Every attachment of a live task or project, as {kind, o, a}. */
   function owners() { const out = []; [["task", S.tasks], ["project", S.projects]].forEach(([kind, coll]) => Object.values(coll || {}).forEach(o => { if (o && !o.deletedAt) (o.attachments || []).forEach(a => out.push({ kind, o, a })); })); return out; }
+  /** Record the server hash (and sealing info) on attachment attId of the task or project, saving it. → false when it is gone */
   function setBlob(kind, id, attId, hash, enc) {
     const coll = kind === "project" ? S.projects : S.tasks; const o = coll[id]; if (!o) return false;
     let hit = false; o.attachments = (o.attachments || []).map(x => { if (x.id !== attId) return x; hit = true; const y = Object.assign({}, x, { blob: hash }); if (enc) y.blobEnc = enc; else delete y.blobEnc; return y; });
@@ -151,6 +156,7 @@
   /* attachment links: another device's file that the server holds opens from the downloaded copy */
   /* a drawer opened before the first background check found the server: look it up now and redraw */
   let srvKick = null;
+  /** Look up the sync server once in the background (when one is configured and not known yet) and redraw the drawer when it answers. */
   function kickServer() {
     if (srvCache || srvKick || typeof hasServerCfg !== "function" || !hasServerCfg()) return;
     srvKick = server().then(s => { if (s && S.openId && typeof renderDrawer === "function") renderDrawer(); }).catch(() => {}).finally(() => { srvKick = null; });

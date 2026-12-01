@@ -13,14 +13,18 @@
      ====================================================================== */
   const IMG_RE = /!\[([^\]\n]*)\]\((attachment:[A-Za-z0-9_-]+|https:\/\/[^\s)]+)\)/g;
   const safeSrc = s => /^data:image\/(png|jpe?g|gif|webp|bmp|avif);base64,[A-Za-z0-9+/=\s]+$/i.test(s) || /^blob:/i.test(s) || /^https:\/\/[^\s"'<>]+$/i.test(s);
+  /** An image in the notes preview: an attachment: source resolved to its data, unsafe or missing sources shown as a "missing image" label. */
   function imgTag(alt, src) {
     let real = src;
     if (src.startsWith("attachment:")) { const id = src.slice(11); real = window.W5BRich && W5BRich.attData ? W5BRich.attData(id) : ""; }
     if (!real || !safeSrc(real)) return `<span class="w6u-img-missing">${esc(alt || IT("imgMissing", "Image not available"))}</span>`;
     return `<img class="w6u-nimg" src="${esc(real)}" alt="${esc(alt)}" loading="lazy">`;
   }
+  /** Inline Markdown with images rendered through imgTag (mdInline for the rest, else escaped). */
   const inl = s => { s = String(s || ""); let out = "", last = 0; s.replace(IMG_RE, (m, alt, src, i) => { out += (typeof mdInline === "function" ? mdInline(s.slice(last, i)) : esc(s.slice(last, i))) + imgTag(alt, src); last = i + m.length; return m; }); return out + (typeof mdInline === "function" ? mdInline(s.slice(last)) : esc(s.slice(last))); };
+  /** A pipe table as HTML (header alignment kept), cells through inl, in a scroll wrapper. */
   const tableHTML = tb => `<div class="w6u-tblwrap"><table class="w6u-tbl"><thead><tr>${tb.head.map((c, i) => `<th${tb.align && tb.align[i] ? ` style="text-align:${tb.align[i]}"` : ""}>${inl(c)}</th>`).join("")}</tr></thead><tbody>${tb.rows.map(r => `<tr>${tb.head.map((_, i) => `<td${tb.align && tb.align[i] ? ` style="text-align:${tb.align[i]}"` : ""}>${inl(r[i] || "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  /** MD_LAYERS layer: pipe tables and attachment images taken out as blocks, the rest rendered by the inner layers, then put back. */
   function previewHTML(orig, src) {
     let text = String(src || ""); const parts = [];
     const tok = h => { parts.push(h); return `W6UBLK${parts.length - 1}X`; };

@@ -12,9 +12,11 @@ const W13C = (() => {
     "js/sync/dropbox-files.js": /^dbx/, "js/platform/web-push-sync.js": /^push(Sync|Add)$/, "js/ai/stt-offline.js": /^(stt|ramble)/ };
   const fileOf = fn => Object.keys(MODS).find(f => MODS[f].test(fn));
   const P = {};
+  /** Load lazy script f once (a failed load can be retried). → Promise of W13CM */
   const get = f => P[f] || (P[f] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = f; s.onload = () => (W.W13CM ? res(W.W13CM) : rej(new Error("w13c"))); s.onerror = () => { delete P[f]; rej(new Error("w13c")); }; document.head.appendChild(s); }));
   const load = fn => (fn == null ? Promise.all(Object.keys(MODS).map(get)).then(() => W.W13CM) : fileOf(fn) ? get(fileOf(fn)) : Promise.reject(new Error("w13c: " + fn)));
   const call = (fn, ...a) => load(fn).then(m => m[fn](...a));
+  /** Call W13CM[fn] now when it is loaded, else load it and refresh Settings and the drawer; returns "" meanwhile. */
   const later = (fn, ...a) => { if (W.W13CM && W.W13CM[fn]) return W.W13CM[fn](...a); load(fn).then(() => { if (W.refreshSettings) W.refreshSettings(); if (S.openId && W.renderDrawer) W.renderDrawer(); }, () => {}); return ""; };
   // lookupTitles unset: whenLook asks once (askLook), fn runs after a yes
   const lookOn = () => lpGet("lookupTitles", null) === true;
@@ -31,6 +33,7 @@ const W13C = (() => {
       seen.add(t.id); setTimeout(() => captured(t.id), 0);
     });
   }, Store.PRIO.OBSERVE);
+  /** A captured web address as a task title: add it as the task's link, then (if allowed) replace the title with the page's title. */
   function captured(id) {
     const t = S.tasks[id]; if (!t || t.deletedAt) return; const url = t.title;
     if (!(t.links || []).some(l => l.url === url)) updateTask(id, { links: (t.links || []).concat([{ id: newId(), title: url, url }]) });

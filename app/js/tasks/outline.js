@@ -29,12 +29,15 @@ function toastActions(msg, actions, ms = 9000) {
 }
 /** Put a task back exactly as `before` (also drops keys added since). */
 const olReset = (t, before) => { Object.keys(t).forEach(k => { if (!(k in before)) delete t[k]; }); Object.assign(t, before); saveTask(t); };
+/** Snapshot the outline fields (relations, project, section, buckets) of tasks ids, for undo. */
 const olSnap = ids => [...new Set(ids)].filter(id => S.tasks[id]).map(id => { const t = S.tasks[id]; return { id, relations: clone(t.relations || []), projectId: t.projectId ?? null, sectionId: t.sectionId ?? null, buckets: clone(t.buckets || {}) }; });
+/** Put back an outline snapshot (olSnap) and save each task. */
 const olRestore = snap => snap.forEach(x => { const t = S.tasks[x.id]; if (!t) return; Object.assign(t, { relations: x.relations, projectId: x.projectId, sectionId: x.sectionId, buckets: x.buckets }); saveTask(t); });
 
 /* ---------- nested rows (used by listHTML and project list sections) ---------- */
 const subCollapsed = () => lpGet("subCollapsed", {}) || {};
 const hideDoneSub = () => !!lpGet("hideDoneSub", false);
+/** A row's subtask count chip ("2/5", marked when all are done); "" without subtasks. */
 function subCountHTML(t) {
   const kids = Engine.childrenOf(t, S.tasks); if (!kids.length) return "";
   const d = kids.filter(k => isDoneStatus(k)).length;
@@ -56,6 +59,7 @@ function nestedRowsHTML(ts, o) {
     return rowHTML(t, Object.assign({}, base, x));
   }).join("");
 }
+/** The list toolbar's "Hide done subtasks" toggle (this device). */
 function subToolbarHTML(view) {
   const on = hideDoneSub();
   return `<button type="button" class="btn sm ${on ? "on" : ""}" data-act="sub-hide-done" data-v="${esc(view)}" aria-pressed="${on}" title="${esc(OL("sub.hideDoneHint", "Hide completed subtasks under their parents (this device)"))}">${ic("list")}${esc(OL("sub.hideDone", "Hide done subtasks"))}</button>`;
@@ -77,6 +81,7 @@ function makeSubtask(childId, parentId, opts = {}) {
   if (!opts.silent) toast(OL("sub.indented", "Now a subtask of {title}", { title: (pa.title || "").slice(0, 40) }), () => olRestore(snap));
   return true;
 }
+/** Make task id a subtask of the row above it at its depth in the open list (same list), with Undo. → whether it moved */
 function indentTask(id) {
   const rows = viewRows(); const i = rows.findIndex(r => r.dataset.id === id);
   if (i < 0) { toast(OL("sub.notHere", "Open a list that shows this task to indent it.")); return false; }
@@ -91,6 +96,7 @@ function indentTask(id) {
   S.kbKeep = id;
   return makeSubtask(id, prev);
 }
+/** Move task id up one level (from its parent to the grandparent, or to the top), with Undo. → whether it moved */
 function outdentTask(id) {
   const t = S.tasks[id]; if (!t) return false;
   const pid = Engine.parentOf(t, S.tasks);
@@ -148,6 +154,7 @@ function trashSubtasksPrompt(t) {
   ]);
   return true;
 }
+/** Complete the open tasks ids as one bulk step and toast with an Undo that reopens them. */
 function completeSubtasks(ids) {
   S.olBulk = true;
   try { ids.forEach(id => { const x = S.tasks[id]; if (x && !isDoneStatus(x)) completeTask(id); }); } finally { S.olBulk = false; }
@@ -218,20 +225,25 @@ ROW_META.push(t => {
 
 /* ---------- per-project review intervals ---------- */
 const UNIT_L = { day: ["day", "days"], week: ["week", "weeks"], month: ["month", "months"] };
+/** A review interval as text ("every week", "every 2 months"). */
 const everyLabel = e => (e.n === 1 ? OL("review.every1", "every {unit}", { unit: UNIT_L[e.unit][0] }) : OL("review.everyN", "every {n} {unit}", { n: e.n, unit: UNIT_L[e.unit][1] }));
+/** The project dialog's "Review every" field: number and unit, with the default interval as placeholder. */
 function reviewEveryFieldHTML(p) {
   const e = p.reviewEvery; const def = Engine.reviewInterval({}, S.settings);
   return `<label class="lbl">${esc(OL("review.everyField", "Review every"))}<span class="hstack ol-every"><input class="ctl" type="number" min="1" max="365" name="reviewN" value="${esc(e ? e.n : "")}" placeholder="${def.n}" aria-label="${esc(OL("review.everyN.aria", "Review interval"))}" style="flex:0 0 72px;min-width:0"><select class="ctl" name="reviewUnit" aria-label="${esc(OL("review.unit", "Unit"))}"><option value="">${esc(OL("review.default", "Default ({every})", { every: everyLabel(def) }))}</option>${["day", "week", "month"].map(u => `<option value="${u}" ${e && e.unit === u ? "selected" : ""}>${esc(UNIT_L[u][1])}</option>`).join("")}</select></span></label>`;
 }
+/** The review interval from the project dialog ({reviewEvery: {n, unit}} or null for the default; {} when the form has no such field). */
 function reviewEveryFromForm(form) {
   const u = form.reviewUnit ? form.reviewUnit.value : ""; if (!form.reviewUnit) return {};
   return { reviewEvery: u ? { n: Math.max(1, Math.min(365, parseInt(form.reviewN.value, 10) || 1)), unit: u } : null };
 }
+/** A project's review chip: next review date (overdue marked) and interval, with Mark reviewed; read-only: the stored date. */
 function projectReviewChipHTML(p, ro) {
   if (ro) return p.reviewAt ? `<span class="chip">${ic("review")}Review ${esc(fmtDate(p.reviewAt))}</span>` : "";
   const c = ctx(); const due = Engine.reviewDueDate(p, c); const e = Engine.reviewInterval(p, S.settings);
   return `<span class="chip ${due <= c.today ? "warnchip" : ""}" title="${esc(OL("review.chipHint", "Next review, {every}", { every: everyLabel(e) }))}">${ic("review")}${esc(due <= c.today ? OL("review.due", "Review due") : OL("review.next", "Review {when}", { when: fmtDate(due) }))}</span><button type="button" class="chip btnchip" data-act="ol-reviewed" data-id="${esc(p.id)}">${ic("check")}${esc(OL("review.mark", "Mark reviewed"))}</button>`;
 }
+/** Mark project pid reviewed: next review date from its interval, last reviewed now; saves and toasts with Undo. */
 function markProjectReviewed(pid) {
   const p = S.projects[pid]; if (!p) return;
   const prev = { reviewAt: p.reviewAt ?? null, lastReviewedAt: p.lastReviewedAt ?? null };
@@ -242,6 +254,7 @@ ACT["ol-reviewed"] = (el, e, c) => { e.stopPropagation(); markProjectReviewed(el
 const reviewProjectsDue = () => Engine.projectsDueForReview(S.projects, ctx());
 ROUTES.push(route => route === "review-projects" ? { kind: "review-projects", title: OL("review.projectsTitle", "Projects to review"), sub: OL("review.projectsSub", "Each project comes back on its own review interval."), noQuickAdd: true } : null);
 NAV_EXTRA.push({ group: "extras", route: "review-projects", label: OL("review.projectsNav", "Project review"), icon: "review", count: () => reviewProjectsDue().length || "" });
+/** A row of the Review projects page: colour, name, open count, interval, next review (overdue marked) and Mark reviewed. */
 function reviewProjRow(p, c) {
   const due = Engine.reviewDueDate(p, c); const e = Engine.reviewInterval(p, S.settings); const open = all().filter(t => t.projectId === p.id && isOpen(t) && t.status !== "reference").length;
   return `<div class="row ol-rp" data-proj="${esc(p.id)}"><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin-top:6px"></span><div class="row-main"><div class="row-title"><button type="button" class="ol-pname" data-act="nav" data-route="project-${esc(p.id)}">${esc(p.name)}</button></div>
@@ -271,6 +284,7 @@ AFTER.push(meta => { // Weekly Review → Projects step: review status + Mark re
 
 /* ---------- repeat controls: pause / resume / detach / skip ---------- */
 const liveSuccessor = t => all().some(x => isOpen(x) && (x.relations || []).some(r => r.kind === "copiedfrom" && r.taskId === t.id));
+/** Pause (on) or resume a repeating task's series, logging the change with Undo; resuming a finished paused series makes its next occurrence. */
 function pauseSeries(id, on) {
   const t = S.tasks[id]; if (!t || !t.recurrence) return;
   const before = clone(t.recurrence);
@@ -292,6 +306,7 @@ function resumeSeries(id) {
   const when = nx.due || nx.start || nx.reviewAt;
   toast(when ? OL("repeat.resumedNext", "Repeat resumed. Next one {when}.", { when: fmtWhen(when).toLowerCase() }) : OL("repeat.resumed", "Repeat resumed"), () => { if (S.tasks[nx.id]) purgeTask(nx.id); olReset(t, before); });
 }
+/** Detach this occurrence from its series (Engine.detachOccurrence): it becomes a one-off and the series continues in a new task, with Undo. → the new series task or null */
 function detachOccurrenceAction(id) {
   const t = S.tasks[id]; if (!t || !t.recurrence) return null;
   const before = clone(t);
@@ -305,6 +320,7 @@ function detachOccurrenceAction(id) {
     () => { if (nx && S.tasks[nx.id]) purgeTask(nx.id); olReset(t, before); remindersChanged(t); });
   return nx;
 }
+/** The drawer's repeat controls: paused chip, Skip, Pause / Resume and Detach this occurrence; Resume only for a finished paused series. */
 function repeatControlsHTML(t) {
   const r = t.recurrence; if (!r) return "";
   if (!isOpen(t)) return r.paused && !liveSuccessor(t) ? `<button class="btn sm" data-act="ol-pause" data-v="0">${ic("play")}${esc(OL("repeat.resume", "Resume repeat"))}</button>` : "";
@@ -318,11 +334,14 @@ ROW_META.push(t => (t.recurrence && t.recurrence.paused && isOpen(t) ? `<span ti
 /* TASK_MENU: {html(task, mb) → html, run(cm, v, ids) → true when it handled cm}. The items follow the subtask / repeat
    ones in push order; an action is offered to the entries last pushed first, then to the subtask / repeat actions. */
 const TASK_MENU = [];
+/** The task menu's extra items: the outline items, then each TASK_MENU entry's HTML (a failing entry is skipped). */
 function taskMenuExtrasHTML(t, mb) { return TASK_MENU.reduce((h, e) => { try { return h + (e.html(t, mb) || ""); } catch (x) { console.error(x); return h; } }, olMenuHTML(t, mb)); }
+/** Run a task menu choice: TASK_MENU entries last pushed first (true = handled), then the outline items. */
 function runTaskMenuExtra(cm, v, ids) {
   for (let i = TASK_MENU.length - 1; i >= 0; i--) { let r; try { r = TASK_MENU[i].run(cm, v, ids); } catch (x) { console.error(x); return true; } if (r) return true; }
   return olMenuRun(cm, v, ids);
 }
+/** The outline items of the task menu: make subtask, outdent, skip occurrence, pause / resume, detach. */
 function olMenuHTML(t, mb) {
   if (t.deletedAt) return "";
   let h = "<hr>" + mb("ol-indent", esc(OL("sub.indent", "Make subtask of previous")), "arrowr");
@@ -335,6 +354,7 @@ function olMenuHTML(t, mb) {
   } else if (r && r.paused && !liveSuccessor(t)) h += mb("ol-pause", esc(OL("repeat.resume", "Resume repeat")), "play", `data-v="0"`);
   return h;
 }
+/** Run an outline task menu choice (indent, outdent, skip, pause, detach) on the first selected task. → whether it was one */
 function olMenuRun(cm, v, ids) {
   const id = ids[0];
   if (cm === "ol-indent") { indentTask(id); return true; }

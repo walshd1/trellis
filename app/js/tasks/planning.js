@@ -88,6 +88,7 @@ if (typeof KP !== "undefined" && KP.P && KP.P.things) {
 /* ---------- Anytime (Things) ---------- */
 ROUTES.push(route => route === "anytime" ? { kind: "anytime", title: PN("plan.anytimeTitle", "Anytime"), sub: PN("plan.anytimeSub", "Everything you could do now. Tasks planned for a later day wait in Upcoming."), defaults: { status: "next" }, placeholder: "Add a to-do", get actions() { return availSwitchHTML("anytime"); }, get headKey() { return availMode("anytime"); } } : null);
 NAV_EXTRA.push({ group: "extras", route: "anytime", label: PN("plan.anytimeNav", "Anytime"), icon: "anytime", count: () => anytimeTasks("available").length || "" });
+/** Anytime's tasks by mode: available ones (not planned for later), or the remaining Next / Waiting ones; area filter applied. */
 function anytimeTasks(mode) {
   const c = ctx(); const later = Engine.laterMap(S.projects, all(), c);
   const base = areaFiltered(all()).filter(t => !(t.planned && dateOf(t.planned) > c.today) || mode === "remaining");
@@ -116,6 +117,7 @@ function upcomingRepeats(ts, from, to, upDay) {
   });
   return out;
 }
+/** A greyed future repeat row (occurrence of t on day d), not a real task until the current one is done. */
 function ghostRowHTML(t, d) {
   const p = S.projects[t.projectId];
   return `<div class="list pn-ghosts"><div class="row up-ghost" data-act="up-ghost" data-v="${esc(t.id)}" data-ghost="${esc(t.id)}" title="${esc(PN("plan.repeatHint", "A future repeat. It becomes a real task when the current one is done."))}"><span class="check ghost-check" aria-hidden="true">${ic("repeat")}</span><div class="row-main"><div class="row-title">${esc(t.title)}</div><div class="row-meta"><span>${ic("repeat")}${esc(PN("plan.repeatOn", "Repeats {day}", { day: fmtDate(d) }))}</span>${p ? `<span>${esc(p.name)}</span>` : ""}${(t.tags || []).map(g => `<span class="m-label">#${esc(g)}</span>`).join("")}</div></div></div></div>`;
@@ -143,6 +145,7 @@ const tagForKey = k => { const m = tagKeys(); return Object.keys(m).find(g => m[
 const tagMatch = (t, g) => (t.tags || []).some(x => x === g || x.startsWith(g + "/"));
 const tbKey = () => (S.search ? "search" : String(S.route || ""));
 const tbSel = () => ((S.ui.tagBar || {})[tbKey()] || null);
+/** Toggle the tag bar's filter of the current view to tag (the same tag or none clears it) and redraw. */
 function setTagBar(tag) { S.ui.tagBar = Object.assign({}, S.ui.tagBar || {}); if (!tag || S.ui.tagBar[tbKey()] === tag) delete S.ui.tagBar[tbKey()]; else S.ui.tagBar[tbKey()] = tag; renderBody(); }
 ACT["tb-tag"] = (el, e, c) => { e.stopPropagation(); setTagBar(c.v || null); };
 const TB_SKIP = /^(settings|calendar|stickies|analytics|jira|people|contexts|progress|boards?$)/;
@@ -170,12 +173,15 @@ function openTagJump(mode) {
   openModal(`<h2>${esc(mode === "assign" ? PN("plan.tagAssignTitle", "Tag “{title}”", { title: t.title.slice(0, 40) }) : PN("plan.tagJumpTitle", "Filter by tag"))}</h2><p class="sub">${esc(PN("plan.tagJumpSub", "Type a tag's shortcut key, or start typing its name and press Enter."))}</p><input id="tj-q" class="ctl" autocomplete="off" aria-label="${esc(PN("plan.tagJumpQ", "Tag or shortcut key"))}"><div id="tj-list" class="tj-list" role="listbox"></div>`);
   tjRender(""); setTimeout(() => { const q = $("#tj-q"); if (q) q.focus(); }, 20);
 }
+/** Tags matching the tag-jump query (substring, or the tag's one-key shortcut). */
 function tjMatches(q) { const w = q.toLowerCase().replace(/^#/, ""); const keys = tagKeys(); return allTags().filter(g => !w || g.includes(w) || keys[g] === w); }
+/** Draw the tag-jump list for query q (first match selected; in assign mode, tags the task has are marked). */
 function tjRender(q) {
   const box = $("#tj-list"); if (!box) return; const keys = tagKeys(); const st = S.ui.tagJump || {}; const t = st.id && S.tasks[st.id];
   const ms = tjMatches(q);
   box.innerHTML = ms.length ? ms.map((g, i) => `<button type="button" class="tj-item ${i === 0 ? "on" : ""}" role="option" data-act="tj-pick" data-v="${esc(g)}">${keys[g] ? `<span class="kbd">${esc(keys[g])}</span>` : `<span class="kbd tj-nokey">·</span>`}<span>#${esc(g)}</span>${t && (t.tags || []).includes(g) ? ic("check") : ""}</button>`).join("") : `<p class="muted pad">${esc(PN("plan.tagNone", "No tag matches. Add shortcut keys in Settings → Tags & planning."))}</p>`;
 }
+/** Pick tag g in the tag-jump dialog: assign mode toggles it on the task (with a toast), else opens the tag's page. */
 function tjPick(g) {
   const st = S.ui.tagJump || {}; closeModal();
   if (!g) return;
@@ -254,6 +260,7 @@ function projectRepeatFieldHTML(p) {
   const r = (p && p.recurrence) || null;
   return `<div class="lbl pn-prep"><span>${esc(PN("plan.projRepeat", "Repeat"))}</span><span class="hstack"><select class="ctl" name="pnRepFreq" aria-label="${esc(PN("plan.projRepeatFreq", "Repeat"))}"><option value="">${esc(PN("plan.noRepeat", "Doesn't repeat"))}</option>${["day", "week", "month", "year"].map(f => `<option value="${f}" ${r && r.freq === f ? "selected" : ""}>${esc({ day: "Daily", week: "Weekly", month: "Monthly", year: "Yearly" }[f])}</option>`).join("")}</select><span>${esc(PN("plan.every", "every"))}</span><input class="ctl" type="number" min="1" max="99" name="pnRepN" value="${r ? r.interval || 1 : 1}" style="flex:0 0 64px;min-width:0" aria-label="${esc(PN("plan.interval", "Interval"))}"><select class="ctl" name="pnRepMode" aria-label="${esc(PN("plan.repeatMode", "Schedule"))}"><option value="strict" ${!r || r.strategy !== "fluid" ? "selected" : ""}>${esc(PN("plan.fixed", "On a fixed schedule"))}</option><option value="fluid" ${r && r.strategy === "fluid" ? "selected" : ""}>${esc(PN("plan.afterDone", "After completion"))}</option></select></span><span class="muted pn-hint">${esc(PN("plan.projRepeatHint", "When you complete the project, a fresh copy with the same tasks comes back on the next date."))}</span></div>`;
 }
+/** Add the repeat field to the open project dialog (once), before its notes. */
 function injectProjectRepeat() {
   const f = $('#modalWrap form[data-form="pj-project"]'); if (!f || f.querySelector(".pn-prep")) return;
   const p = f.dataset.id ? S.projects[f.dataset.id] : null;
@@ -282,6 +289,7 @@ function injectProjectRepeat() {
    ====================================================================== */
 const AVAIL = [["available", "Available"], ["remaining", "Remaining"], ["first", "First available"]];
 const availMode = view => ((S.ui.avail || {})[view] || "available");
+/** The availability switch of a view (available / remaining / all), the current mode pressed. */
 function availSwitchHTML(view) {
   const m = availMode(view);
   return `<span class="seg sm pn-avail" role="group" aria-label="${esc(PN("plan.availability", "Show"))}">${AVAIL.map(([v, l]) => `<button type="button" class="${m === v ? "on" : ""}" data-act="pn-avail" data-k="${esc(view)}" data-v="${v}" aria-pressed="${m === v}">${esc(PN("plan.avail." + v, l))}</button>`).join("")}</span>`;
@@ -290,6 +298,7 @@ ACT["pn-avail"] = (el, e, c) => { S.ui.avail = Object.assign({}, S.ui.avail || {
 
 /* ---------- Focus (OmniFocus): scope every list to chosen projects and/or areas ---------- */
 const pfocus = () => { const f = lpGet("pfocus", null); return f && ((f.projects || []).length || (f.areas || []).length) ? { projects: f.projects || [], areas: f.areas || [] } : null; };
+/** Whether project p is inside the focus f (itself, its area, or an ancestor project in it). */
 function projectInFocus(p, f) {
   let x = p; const seen = new Set();
   while (x && !seen.has(x.id)) { seen.add(x.id); if (f.projects.includes(x.id) || (x.areaId && f.areas.includes(x.areaId))) return true; x = x.parentId ? S.projects[x.parentId] : null; }
@@ -302,6 +311,7 @@ function focusScoped(list) {
 }
 function setFocus(f) { lpSet("pfocus", f && ((f.projects || []).length || (f.areas || []).length) ? f : null); headKey = null; render(); }
 const focusNames = f => f.areas.map(id => (areaById(id) || {}).name).concat(f.projects.map(id => (S.projects[id] || {}).name)).filter(Boolean);
+/** The "Focus on projects" dialog: areas and active projects to tick; every list then shows only their tasks. */
 function openFocusPicker() {
   const f = pfocus() || { projects: [], areas: [] };
   const areas = visibleAreas(); const ps = activeProjects().sort((a, b) => a.name.localeCompare(b.name));
@@ -325,6 +335,7 @@ AFTER.push(meta => {
 ROUTES.push(route => route === "forecast" ? { kind: "forecast", title: PN("plan.forecastTitle", "Forecast"), sub: PN("plan.forecastSub", "Due, planned and deferred items and calendar events by day."), get defaults() { return { status: "next", due: S.ui.fcDay && S.ui.fcDay !== "past" ? S.ui.fcDay : today() }; }, placeholder: "Add a task due on the selected day", get headKey() { return S.ui.fcDay || ""; } } : null);
 NAV_EXTRA.push({ group: "extras", route: "forecast", label: PN("plan.forecastNav", "Forecast"), icon: "forecast" });
 const FC_DAYS = 14;
+/** The Forecast data: open tasks by day from today for FC_DAYS days, overdue ones and calendar events (Pipes "forecast" adds more). */
 function forecastData() {
   const T = today(); const end = addDays(T, FC_DAYS - 1);
   const ts = heldOut(areaFiltered(all()).filter(t => isOpen(t) && t.status !== "reference"));

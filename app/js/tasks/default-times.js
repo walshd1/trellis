@@ -20,6 +20,7 @@
   const DEF_KEY = { due: "defaultDueTime", start: "defaultStartTime", planned: "defaultPlannedTime" };
   const defTime = f => { const v = S.settings[DEF_KEY[f]]; return typeof v === "string" && TIME_RE.test(v) ? v : null; };
   W.defTime = defTime;
+  /** Pipes "task:patch": dates set without a time get the field's default time, unless the date was already there or a time was removed on purpose. */
   function withDefaults(patch, prev) {
     let out = patch;
     Object.keys(DEF_KEY).forEach(f => {
@@ -39,6 +40,7 @@
     const typed = {}; ["start", "planned"].forEach(k => { if (typeof p[k] === "string" && DATE_RE.test(p[k]) && f[k] === p[k]) typed[k] = p[k]; });
     return Object.assign(f, withDefaults(typed, null));
   });
+  /** A time field of the default times settings for key k. */
   const timeIn = (k, label) => `<label class="lbl">${esc(label)}<input class="ctl" type="time" value="${esc(S.settings[k] || "")}" data-act-change="w9d-time" data-k="${k}" style="max-width:160px"></label>`;
   sec("w9d-times", () => IT("timesTitle", "Default times"), () => `<p class="muted w9d-small">${esc(IT("timesSub", "A date you set without a time gets this time: in the task details, date pickers, quick dates and quick add. Leave a field empty to keep those dates date-only."))}</p>
     <div class="fl-grid">${timeIn("defaultDueTime", IT("timeDue", "Due"))}${timeIn("defaultStartTime", IT("timeStart", "Start / defer"))}${timeIn("defaultPlannedTime", IT("timePlanned", "Planned"))}</div>`, "general");

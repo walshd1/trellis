@@ -18,12 +18,14 @@
      ====================================================================== */
   const POLL_OTHER = 20000, POLL_SELF = 60000, STALE = 18 * 3600e3;
   const provider = () => { try { return (META().get("sync", {}) || {}).provider || ""; } catch (e) { return ""; } };
+  /** Other devices' live timers in the synced presence (stale ones left out). */
   function othersTracking() {
     const P = S.settings.trackPresence && typeof S.settings.trackPresence === "object" ? S.settings.trackPresence : {}; const me = deviceId(); const now = Date.now();
     return Object.keys(P).filter(k => !k.startsWith("stop:") && k !== me).map(k => Object.assign({ id: k }, P[k])).filter(e => e && e.on && e.taskId && e.since && now - e.since < STALE && !((P["stop:" + e.id] || {}).at >= e.since));
   }
   W.othersTracking = othersTracking;
   let lastPoll = 0, polling = false;
+  /** A quiet sync now (for presence: why says what asked), unless one is running or there is no provider. → whether it started */
   function lightSync(why) {
     const p = provider(); if (!p || polling || window.W5B_SANDBOX || typeof syncNow !== "function") return false;
     polling = true; lastPoll = Date.now(); W.polls++; W.lastPollWhy = why;
@@ -31,6 +33,7 @@
     return true;
   }
   W.lightSync = lightSync;
+  /** While a timer runs here or on another device and the page is visible, sync every POLL_SELF / POLL_OTHER ms so presence shows sooner. */
   function pollTick() {
     if (!S.ready || document.visibilityState === "hidden") return;
     const others = othersTracking().length > 0, self = !!S.settings.tracking;

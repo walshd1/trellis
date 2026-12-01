@@ -215,6 +215,7 @@ const SP = (() => {
   const DEFAULT_EXPORT = { cols: ["DATE", "START", "END", "TIME_CLOCK", "TITLES_INCLUDING_SUB"], groupBy: "DATE", roundTime: 0, roundStart: 0, roundEnd: 0, sep: " | ", from: null, to: null, projectId: null };
   // Adapted from Super Productivity (MIT, © Johannes Millan): src/app/util/round-duration.ts (round up for work time)
   const roundDur = (ms, toMin, up = true) => { if (!toMin) return ms; const m = Math.round(ms / 60000); return (up ? Math.ceil(m / toMin) : Math.round(m / toMin)) * toMin * 60000; };
+  /** Round an epoch time to the nearest toMin minutes of its day (Super Productivity's export rounding); unchanged for 0. */
   const roundTime = (epoch, toMin) => { if (!toMin || !epoch) return epoch; const d = new Date(epoch); const tot = d.getHours() * 60 + d.getMinutes(); const r = Math.round(tot / toMin) * toMin; d.setHours(0, r, 0, 0); return d.getTime(); };
   const hhmm = epoch => { const d = new Date(epoch); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   /**
@@ -256,6 +257,7 @@ const SP = (() => {
     if (o.groupBy === "WORKLOG") { const seen = new Set(); rows.forEach(r => { if (seen.has(r.dates[0])) { r.workStart = 0; r.workEnd = 0; } seen.add(r.dates[0]); }); }
     return rows;
   }
+  /** The worklog export cells: each row's chosen columns (dates, start, end, rounded time, estimate, titles, notes, project, tags) as text, per the export options. */
   function formatRows(rows, o) {
     o = Object.assign({}, DEFAULT_EXPORT, o || {}); const E = " - "; const sep = o.sep || " | ";
     return rows.map(r => o.cols.map(col => {
@@ -295,6 +297,7 @@ const SP = (() => {
       { title: "In Progress", includeTags: ["in-progress"], tagMode: "all", excludeTags: [], done: "no", scheduled: "any", priority: null, projectId: null },
       { title: "Done", includeTags: [], tagMode: "all", excludeTags: [], done: "yes", scheduled: "any", priority: null, projectId: null }] }),
   };
+  /** Whether task t matches board panel p (tags all / any, excluded tags, project, status, priority, dates and the other rules; Layers "sp:matchPanel" adds more). */
   function matchPanel(t, p) {
     const tags = t.tags || [];
     const inc = p.includeTags || [];
@@ -388,6 +391,7 @@ Object.defineProperty(S, "tracking", { get: () => S.settings.tracking || null, c
 
 /* ---------- runtime state ---------- */
 const SPX = { booted: false, lastSave: 0, lastActivity: Date.now(), idle: null, noBreak: 0, untrackedSince: Date.now(), snoozeUntil: 0, breakAlert: false, breakStart: null, cdSeen: {}, countdowns: [], lastCd: 0 };
+/** Day d's work record {s: start, e: end, b: breaks, bt: break seconds} in S.settings.workDays, created when missing. */
 function spWorkDay(d = spDay()) { S.settings.workDays = S.settings.workDays || {}; return S.settings.workDays[d] = S.settings.workDays[d] || { s: null, e: null, b: 0, bt: 0 }; }
 function spMetrics(d = spDay()) { S.settings.metrics = S.settings.metrics || {}; return S.settings.metrics[d] = S.settings.metrics[d] || {}; }
 /** Add seconds to a task's day (negative subtracts, clamped). Keeps t.timeSpent (minutes) in sync. */
@@ -399,6 +403,7 @@ function spAddSec(t, d, sec) {
   t.timeSpent = Math.round(SP.sumTsd(t.tsd) / 60);
   t.tsdAt = Date.now(); // tracked time merges on this stamp, not on updatedAt (js/sync/sync.js withTime, SP-X06)
 }
+/** Take sec seconds off task t's tracked time, from its most recent days back. */
 function spSubtractRecent(t, sec) { if (!t) return; if (!t.tsd) t.tsd = Object.assign({}, spTsd(t)); let left = sec; Object.keys(t.tsd).sort().reverse().forEach(d => { if (left <= 0) return; const take = Math.min(left, t.tsd[d]); spAddSec(t, d, -take); left -= take; }); }
 
 /* ---------- tracking ---------- */
@@ -422,6 +427,7 @@ function spStart(id, opts = {}) {
   spLive();
   if (typeof window.spStarted === "function") window.spStarted(t.id, opts); // js/tasks/tracking-switch.js: optional focus session (SP-F06)
 }
+/** Stop the timer: a last tick, clear S.settings.tracking (a "break" stop starts the break clock), save, redraw live values and toast today's time unless silent. */
 function spStop(opts = {}) {
   const tr = S.settings.tracking; if (!tr) return;
   spTick(true);
@@ -435,9 +441,12 @@ function spStop(opts = {}) {
 /* window.spStart / spStop (other files): Hooks "tracking:start" / "tracking:after" around the block-scoped functions above, which
    call each other directly (CONTRACT.md section 5). */
 const spSince = () => (S.settings.tracking ? S.settings.tracking.since : 0);
+/** window.spStart: Hooks.ask("tracking:start") may veto, then spStart; Hooks.emit("tracking:after") either way. */
 const spStartHooked = function (id, opts) { const c = { kind: "start", id, opts, before: spSince() }; if (Hooks.ask("tracking:start", c)) spStart.apply(this, arguments); Hooks.emit("tracking:after", c); };
 const spStopHooked = function (opts) { const c = { kind: "stop", opts, before: spSince() }; spStop.apply(this, arguments); Hooks.emit("tracking:after", c); };
+/** Start tracking task id, or stop when it (or one of its subtasks) is the tracked one. */
 function spToggle(id) { const tr = S.settings.tracking; if (tr && (tr.taskId === id || spSubIds(S.tasks[id] || {}).includes(tr.taskId))) spStop(); else spStart(id); }
+/** First tick after load: a timer left running across a long gap (over the idle time) opens the idle dialog for the time away. */
 function spBoot() {
   SPX.booted = true;
   const tr = S.settings.tracking; if (!tr) return;
@@ -446,6 +455,7 @@ function spBoot() {
 }
 /** One tracking step (every second). Its saves (tracked time every 10 s) carry the "timer" origin (js/core/store.js). */
 function spTick(force) { return Store.withOrigin("timer", () => spTickNow(force)); }
+/** One timer step: credit the seconds since the last step to the tracked task's day, keep the work day, detect idle time, warn at the estimate, raise the break alert, save every 10 s; counters and countdowns tick too. */
 function spTickNow(force) {
   if (!S.ready) return;
   if (!SPX.booted) spBoot();
@@ -477,6 +487,7 @@ let spMoveT = 0;
 ["pointerdown", "keydown", "wheel", "touchstart"].forEach(ev => document.addEventListener(ev, spActivity, { capture: true, passive: true }));
 document.addEventListener("pointermove", () => { const n = Date.now(); if (n - spMoveT > 2000) { spMoveT = n; spActivity(); } }, { passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) spActivity(); });
+/** The idle dialog: time away, what it was (a task, a break, both, or drop it), the task to credit and the share slider for "both". */
 function spIdleHTML() {
   const i = SPX.idle; const away = Math.max(0, (Date.now() - i.start) / 1000); const ch = S.ui.spIdleChoice || "task";
   const tasks = all().filter(t => isOpen(t)).sort((a, b) => (VS(b, "myDay") === today()) - (VS(a, "myDay") === today()) || byDefault(a, b)).slice(0, 40);
@@ -521,6 +532,7 @@ function spCountdownCheck(now) {
   });
   if (SPX.countdowns.length !== before) renderAlerts();
 }
+/** Alert cards for the break reminder (snooze, did it, start a break) and for the countdowns before timed tasks start. */
 function spAlertCards() {
   let h = "";
   if (SPX.breakAlert) h += `<div class="alert sp-break" role="alert"><div class="a-k">${ic("hourglass")}${esc(I7s("Take a break"))}</div><div>${esc(I7s("You've been working for"))} <b data-sp-live="nobreak">${H(SPX.noBreak)}</b> ${esc(I7s("without a break."))}</div><div class="a-btns"><button class="btn sm primary" data-act="sp-brk" data-v="start">${esc(I7s("Start break"))}</button><button class="btn sm" data-act="sp-brk" data-v="snooze">Snooze ${spc().breakSnooze} min</button><button class="btn sm" data-act="sp-brk" data-v="did">${esc(I7s("Already did"))}</button></div></div>`;
@@ -555,6 +567,7 @@ ACT["sp-brk"] = (el, e, c) => {
   else { SPX.noBreak = 0; SPX.snoozeUntil = 0; if (S.settings.tracking) spStop({ silent: true, reason: "break" }); else SPX.breakStart = Date.now(); toast("Break started. Tracking resumes when you start a task again."); }
   renderAlerts();
 };
+/** The window title: the tracked task's time today and title, and the alert count. */
 function spTitle() {
   const tr = S.settings.tracking; const t = tr && S.tasks[tr.taskId];
   const n = S.alerts.length;
@@ -670,6 +683,7 @@ Pipes.add("quickadd:fields", (f, p) => { // quick add "1h/2h" (Super Productivit
   if (p && p.timeSpentToday) { f.tsd = { [spDay()]: p.timeSpentToday * 60 }; f.timeSpent = p.timeSpentToday; }
   return f;
 });
+/** Daily sweep: apply each repeating task's "If you fall behind" rule (SP.behindRoll) as an automation edit. */
 function spSweep() {
   const T = today();
   all().forEach(t => {
@@ -732,6 +746,7 @@ Lazy.body("timetracking", "worklog");
 Lazy.act("timetracking", "sp-wl-tog", "sp-wl-edit", "sp-wl-set", "sp-wl-restore", "sp-export", "sp-ex", "sp-ex-col", "sp-ex-copy", "sp-ex-dl");
 /* ---------- Habit counters (SP simple counters) ---------- */
 const spCounters = () => (S.settings.counters = S.settings.counters || []);
+/** A habit counter's value on day d as text: minutes for a stopwatch, the countdown's mm:ss while running, else the count. */
 function spCounterVal(c, d = spDay()) {
   const v = (c.countOnDay || {})[d] || 0;
   if (c.type === "stopwatch") return H(v);
@@ -739,6 +754,7 @@ function spCounterVal(c, d = spDay()) {
   return String(v);
 }
 let spCounterSave = 0;
+/** Advance running stopwatch and countdown counters by the time since the last tick (countdowns stop at zero with a chime), saving now and then. */
 function spCounterTick(now) {
   const cs = S.settings.counters || []; if (!cs.some(c => c.isOn)) return;
   const dt = Math.max(0, (now - (SPX.lastCounterTick || now)) / 1000); SPX.lastCounterTick = now;
@@ -754,6 +770,7 @@ function spCounterTick(now) {
   });
   if (now - spCounterSave > 10000) { spCounterSave = now; persistSettings(); }
 }
+/** A counter's 14-day sparkline (SVG bars, its colour, an aria label with the values). */
 function spSpark(c) {
   const d = spDay(); const days = Array.from({ length: 14 }, (_, i) => addDays(d, i - 13));
   const vals = days.map(x => (c.countOnDay || {})[x] || 0); const max = Math.max(1, ...vals);
@@ -779,6 +796,7 @@ ACT["sp-c-inc"] = (el, e, c) => { const x = spC(c.v); if (!x) return; const d = 
 ACT["sp-c-dec"] = (el, e, c) => { const x = spC(c.v); if (!x) return; const d = spDay(); x.countOnDay = Object.assign({}, x.countOnDay, { [d]: Math.max(0, ((x.countOnDay || {})[d] || 0) - 1) }); saveSettings(); };
 ACT["sp-c-toggle"] = (el, e, c) => { const x = spC(c.v); if (!x) return; x.isOn = !x.isOn; if (x.type === "countdown") x.cdLeft = x.isOn ? (x.countdownMin || 25) * 60 : null; SPX.lastCounterTick = Date.now(); saveSettings(); };
 ACT["sp-c-del"] = (el, e, c) => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.innerHTML = `<span style="font-size:12px;color:var(--p1)">Delete?</span>`; setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.innerHTML = ic("trash"); } }, 3000); return; } S.settings.counters = spCounters().filter(x => x.id !== c.v); saveSettings(); };
+/** The new / edit counter dialog: title, type (click, stopwatch, countdown), icon, colour, streak settings, schedule, goal and reminder. */
 function spCounterForm(c) {
   c = c || { id: "", title: "", type: "click", icon: "", color: PALETTE[spCounters().length % PALETTE.length], trackStreaks: false, streakMin: 1, streakMode: "days", streakWeekDays: [1, 2, 3, 4, 5], weeklyTarget: 3, countdownMin: 30 };
   return `<h2>${c.id ? I7s("Edit counter") : I7s("New counter")}</h2><form class="stack" data-form="sp-c-save" data-v="${c.id}">
@@ -795,11 +813,13 @@ function spCounterForm(c) {
 }
 /* Habit scheduling (TickTick): scheduled weekdays, a clock-time reminder, a goal with a unit and a note per day. */
 const spScheduledOn = (c, d = spDay()) => !(c.streakWeekDays && c.streakWeekDays.length && c.streakWeekDays.length < 7) || c.streakWeekDays.includes(parseYmd(d).getDay());
+/** The goal line under a counter ("goal met · of 3 glasses today", "of 20 min today", or "today"). */
 function spHabitGoalText(c) {
   const v = (c.countOnDay || {})[spDay()] || 0; const g = c.streakMin || 0;
   if (c.type === "stopwatch") return g > 1 ? `of ${g} min today` : "today";
   return g > 1 || c.unit ? `${v >= g && g ? "goal met · " : ""}of ${g || 1}${c.unit ? " " + c.unit : ""} today` : "today";
 }
+/** A counter's info chips: scheduled weekdays, reminder time and today's note. */
 function spHabitInfoHTML(c) {
   const bits = [];
   const days = c.streakWeekDays && c.streakWeekDays.length && c.streakWeekDays.length < 7 ? [1, 2, 3, 4, 5, 6, 0].filter(d => c.streakWeekDays.includes(d)).map(d => [I7s("Sun"), I7s("Mon"), I7s("Tue"), I7s("Wed"), I7s("Thu"), I7s("Fri"), I7s("Sat")][d]).join(", ") : "";
@@ -851,6 +871,7 @@ BODY["sp-board"] = m => {
   }).join("")}</div>`;
 };
 bodyLayers("sp-board");
+/** Make task taskId match panel panelId of board boardId (panelPatch: tags, project, status…), refusing a panel whose project is gone. → whether it changed */
 function spApplyPanel(taskId, boardId, panelId) {
   const b = spBoards().find(x => x.id === boardId); const p = b && b.panels.find(x => x.id === panelId); const t = S.tasks[taskId];
   if (!p || !t) return false;
@@ -879,6 +900,7 @@ const spPanelIds = b => { b.panels.forEach(p => { if (!p.id) p.id = newId(); });
 ACT["sp-b-preset"] = (el, e, c) => { const b = spPanelIds(Object.assign({ id: newId() }, SP.PRESETS[c.v]())); spBoards().push(b); if (c.v === "eisenhower") ["urgent", "important"].forEach(ensureTag); if (c.v === "kanban") ensureTag("in-progress"); saveSettings(); go("board-" + b.id); };
 ACT["sp-b-new"] = () => { const b = { id: newId(), title: I7s("New board"), panels: [{ id: newId(), title: "Open", includeTags: [], tagMode: "all", excludeTags: [], projectId: null, done: "no", scheduled: "any", priority: null }] }; S.ui.spBDraft = b; openModal(spBoardForm(b)); };
 ACT["sp-b-edit"] = (el, e, c) => { S.ui.spBDraft = clone(spBoards().find(x => x.id === c.v)); openModal(spBoardForm(S.ui.spBDraft)); };
+/** The board editor dialog: board name and, per panel, title, tags (all / any), excluded tags, project, status and the other rules. */
 function spBoardForm(b) {
   const tags = l => (l || []).join(", ");
   return `<h2>${esc(I7s("Edit board"))}</h2><div class="stack"><label class="lbl">${esc(I7s("Board name"))}<input class="ctl" id="bp-title" value="${esc(b.title)}"></label>
@@ -895,6 +917,7 @@ function spBoardForm(b) {
     <button class="btn sm" data-act="sp-bp-add">${ic("plus")}${esc(I7s("Add panel"))}</button></div>
     <div class="row-btns">${spBoards().some(x => x.id === b.id) ? `<button class="btn danger" data-act="sp-b-del" data-v="${b.id}" style="margin-right:auto">${esc(I7s("Delete board"))}</button>` : ""}<button class="btn" data-act="close-modal">Cancel</button><button class="btn primary" data-act="sp-b-save">${esc(I7s("Save board"))}</button></div>`;
 }
+/** Read the board editor's fields back into the draft board (S.ui.spBDraft). → the draft */
 function spReadBoardForm() {
   const b = S.ui.spBDraft; const v = id => ($("#" + id) || {}).value || "";
   const list = s => s.split(",").map(x => x.trim().toLowerCase().replace(/^#/, "")).filter(Boolean);

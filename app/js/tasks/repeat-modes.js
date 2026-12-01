@@ -21,6 +21,7 @@
           next occurrence and resets its checklist; it stays open, keeps its id, comments and history.
      ====================================================================== */
   const anchorOf = x => { const a = x && (x.due || x.start || x.reviewAt); return a ? String(a).slice(0, 10) : null; };
+  /** Daily sweep for "by date" repeats: add each occurrence on its date whether or not the earlier one is done (one successor per task, none past today). → number added */
   function spawnByDate() {
     if (typeof Recur === "undefined") return 0;
     const T0 = today(); let made = 0;
@@ -57,6 +58,7 @@
   if (typeof SWEEP_HOOKS !== "undefined") SWEEP_HOOKS.push(spawnByDate);
   COMPLETE_HOOKS.push(t => { if (t && t.recurrence && t.recurrence.mode === "byDate") setTimeout(() => { try { if (spawnByDate()) scheduleRender(); } catch (e) { console.error(e); } }, 0); });
   Hooks.on("task:beforeComplete", c => { try { return completeInPlace(c); } catch (e) { console.error(e); return false; } }, -30);
+  /** Completing an "in place" repeat: instead of a done copy, move the task's dates to the next occurrence (checklist reset, logged), with Undo. */
   function completeInPlace(c) {
     const id = c.id, opts = c.opts;
     const t = S.tasks[id];
@@ -76,6 +78,7 @@
     });
     c.result = t; return false;
   }
+  /** The repeat mode choices (keep a done copy, move dates forward, add each on its date) with their labels. */
   const MODE_L = () => [["copy", IT("modeCopy", "Keep a done copy, then add the next one")], ["inPlace", IT("modeInPlace", "Move this task's dates forward (Vikunja)")], ["byDate", IT("modeByDate", "Add each repeat on its date, done or not (Super Productivity)")]];
   DRAWER_SECTIONS.push(t => {
     if (!t || !t.recurrence || t.deletedAt) return "";

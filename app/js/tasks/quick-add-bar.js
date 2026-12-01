@@ -15,12 +15,15 @@
      ====================================================================== */
   const QA = () => (S.ui.w5uQa = S.ui.w5uQa || {});
   const nextMon = T => { let d = addDays(T, 1); while (parseYmd(d).getDay() !== 1) d = addDays(d, 1); return d; };
+  /** The add bar's repeat choices (daily, weekdays, weekly, monthly, yearly) with labels and their recurrence fields. */
   const REPS = () => [["day", IT("repDaily", "Daily"), { freq: "day" }], ["wd", IT("repWeekdays", "Weekdays"), { freq: "week", byDay: [1, 2, 3, 4, 5] }], ["week", IT("repWeekly", "Weekly"), { freq: "week" }], ["month", IT("repMonthly", "Monthly"), { freq: "month" }], ["year", IT("repYearly", "Yearly"), { freq: "year" }]];
+  /** The add bar's buttons for due date, reminder and repeat, each marked and labelled with its picked value. */
   function qaBtnsHTML() {
     const q = QA(); const rep = q.rep && REPS().find(r => r[0] === q.rep);
     const b = (k, icon, label, val) => `<button type="button" class="icon-btn w5u-qab-b ${val ? "on" : ""}" data-act="w5u-qa-pop" data-v="${k}" aria-label="${esc(val ? label + ": " + val : label)}" title="${esc(val ? label + ": " + val : label)}">${ic(icon)}</button>`;
     return b("due", "today", IT("qaDue", "Add due date"), q.due ? fmtDate(q.due) : "") + b("rem", "bell", IT("qaRem", "Remind me"), q.rem ? fmtWhen(q.rem) : "") + b("rep", "repeat", IT("qaRep", "Repeat"), rep ? rep[1] : "");
   }
+  /** Chips for the due date, reminder and repeat picked in the add bar, each with a remove button. */
   function qaChipsHTML() {
     const q = QA(); const rep = q.rep && REPS().find(r => r[0] === q.rep); const out = [];
     if (q.due) out.push(`<span class="chip">${ic("today")}${esc(IT("chipDue", "Due {when}", { when: fmtDate(q.due) }))}<button type="button" class="w5u-x" data-act="w5u-qa-clear" data-v="due" aria-label="${esc(IT("clearDue", "Remove due date"))}">×</button></span>`);
@@ -28,6 +31,7 @@
     if (rep) out.push(`<span class="chip">${ic("repeat")}${esc(rep[1])}<button type="button" class="w5u-x" data-act="w5u-qa-clear" data-v="rep" aria-label="${esc(IT("clearRep", "Remove repeat"))}">×</button></span>`);
     return out.join("");
   }
+  /** Put the add bar's buttons and chips into the quick-add form (before its help button), made once and redrawn. */
   function qaInject() {
     const f = $1("#qaForm"); if (!f) return;
     let box = f.querySelector(".w5u-qab");
@@ -66,6 +70,7 @@
   ACT["w5u-qa-clear"] = (el, e, c) => { delete QA()[c.v]; qaInject(); };
   document.addEventListener("click", e => { const p = $1(".w5u-qapop"); if (p && !p.contains(e.target) && !(e.target.closest && e.target.closest('[data-act="w5u-qa-pop"]'))) p.remove(); }, true);
   document.addEventListener("keydown", e => { if (e.key === "Escape" && $1(".w5u-qapop")) { closeQaPop(); } }, true);
+  /** After a quick add, give the new tasks ids the bar's due date, reminder and repeat (Hooks "quickadd:submitted"). */
   function applyQaExtras(ids) {
     const q = QA(); if (!q.due && !q.rem && !q.rep) return;
     ids.forEach(id => {

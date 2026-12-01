@@ -22,6 +22,7 @@
   /* 8a. Magic Plus: click = new to-do (quick add); drag it between rows to insert a to-do there, or to the left edge of a
      project list to insert a heading (the to-dos below it join the heading). */
   let mp = null, mpDrag = null;
+  /** The Magic Plus button (made once, hidden until a list shows): click adds a to-do at the end, drag drops one at a place in the list. */
   function mpEl() {
     if (mp && mp.isConnected) return mp;
     mp = document.createElement("button"); mp.type = "button"; mp.className = "magic-plus"; mp.dataset.act = "magic-plus"; mp.hidden = true;
@@ -31,6 +32,7 @@
   const mpWanted = m => S.settings.magicPlus !== false && !!m && !m.noQuickAdd && !NO_PIN.test(String(S.route || "")) && !!$1("#viewBody .list .row[data-id]");
   AFTER.push(m => { try { const b = mpEl(); b.hidden = !mpWanted(m); } catch (e) { console.error(e); } });
   ACT["magic-plus"] = () => { if (mpDrag && mpDrag.moved) return; const q = $1("#qa"); if (q) { q.focus(); q.scrollIntoView({ block: "nearest" }); } else if (typeof openCapture === "function") openCapture(); };
+  /** Where a Magic Plus drag at (x, y) would insert: the row under it, above or below its middle, or a heading when dropped on the gap; null off the list. */
   function mpTarget(x, y) {
     const els = document.elementsFromPoint(x, y).filter(el => !el.closest || !el.closest(".magic-plus, .w5u-mp-line"));
     const el = els[0]; const row = el && el.closest && el.closest("#viewBody .row[data-id]");
@@ -40,12 +42,14 @@
     const heading = String(S.route || "").startsWith("project-") && x <= lr.left + 36;
     return { row, after, heading, rect: r, lr };
   }
+  /** Show the insert line at the Magic Plus target (labelled as a heading drop), or remove it when there is none. */
   function mpLine(tg) {
     let ln = $1(".w5u-mp-line"); if (!tg) { if (ln) ln.remove(); return; }
     if (!ln) { ln = document.createElement("div"); ln.className = "w5u-mp-line"; document.body.appendChild(ln); }
     ln.classList.toggle("heading", !!tg.heading); ln.textContent = tg.heading ? IT("mpHeading", "New heading") : "";
     ln.style.left = tg.lr.left + "px"; ln.style.width = tg.lr.width + "px"; ln.style.top = (tg.after ? tg.rect.bottom : tg.rect.top) - 1 + "px";
   }
+  /** Magic Plus pointer down: a drag past 6 px follows the pointer with the insert line and inserts at the drop place; a plain click adds at the end. */
   function mpDown(e) {
     if (e.button !== 0) return; mpDrag = { x: e.clientX, y: e.clientY, moved: false, tg: null };
     const move = ev => {
@@ -60,6 +64,7 @@
     };
     document.addEventListener("pointermove", move, true); document.addEventListener("pointerup", up, true);
   }
+  /** Open the inline add field (or a heading field) at a Magic Plus drop target, above or below its row. */
   function mpInsert(tg) {
     const ref = S.tasks[tg.row.dataset.id]; if (!ref) return; $all("#viewBody .fx-ins").forEach(x => x.remove());
     const where = tg.after ? "below" : "above";
@@ -90,6 +95,7 @@
     const h = `<input class="ctl sm w5u-when-nl" data-act-change="w5u-when-nl" data-id="${esc(t.id)}" placeholder="${esc(IT("whenPh", "Type a day: fri, in 3 days"))}" aria-label="${esc(IT("whenAria", "When: type a day"))}">`;
     if (di) di.insertAdjacentHTML("beforebegin", h); else box.insertAdjacentHTML("beforeend", h);
   }
+  /** Set task id's When from typed text (today, this evening, tomorrow, someday, anytime, or a date quick add reads). → whether it was understood */
   function whenTyped(id, txt) {
     txt = String(txt || "").trim(); if (!txt || !S.tasks[id] || typeof setWhen !== "function") return false; const k = norm(txt);
     const words = { today: "today", tonight: "evening", "this evening": "evening", evening: "evening", tomorrow: "tomorrow", someday: "someday", anytime: "anytime" };
@@ -114,6 +120,7 @@
   if (ACT["d-to-project"]) Layers.add("act:d-to-project", (a, inner) => { const r = inner(a); const x = $1('#modalWrap input[name="expand"]'); if (x && !x.disabled && expandDefault()) x.checked = true; return r; });
   W.whenInject = whenInject; // the drawer wrapper in js/tasks/habits-and-focus.js calls it
 
+  /** A switch row of the Things lists settings for key k. */
   const sw = (k, on, label, sub) => `<label class="switch"><input type="checkbox" data-act-change="w5u-set" data-k="${k}" ${on ? "checked" : ""}><span>${esc(label)}${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span></label>`;
   SETTINGS_SECTIONS.push({ id: "w5u-lists", title: () => IT("setListsTitle", "Adding and planning"), html: () =>
     sw("magicPlus", S.settings.magicPlus !== false, IT("setMagic", "Floating + button (Magic Plus)"), IT("setMagicSub", "Click it to add a to-do, or drag it between rows to insert one there; drag it to the left edge of a project list to add a heading."))

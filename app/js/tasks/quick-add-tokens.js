@@ -15,6 +15,7 @@
   const QA_IDS = ["qa", "capText"];
   const LIT = new Map(); // input id → {val, lits: [{s, e, text}]}
   const litRec = el => { let r = LIT.get(el.id); if (!r) { r = { val: el.value, lits: [] }; LIT.set(el.id, r); } return r; };
+  /** Keep el's kept-literal ranges in step with an edit: find the changed span between the old and new value and shift, cut or drop the ranges it touches. */
   function trackEdit(el) {
     const r = litRec(el); const o = r.val, n = el.value; if (o === n) return;
     if (!n || !r.lits.length) { if (!n) r.lits = []; r.val = n; return; }
@@ -25,6 +26,7 @@
     r.val = n;
   }
   const validLits = el => { const r = LIT.get(el.id); if (!r) return []; trackEdit(el); return r.lits.filter(l => el.value.slice(l.s, l.e) === l.text); };
+  /** The kept-literal ranges of the quick-add field whose value is text (or its trimmed form, offset by the leading spaces); [] when none matches. */
   function litsForText(text) {
     for (const id of QA_IDS) {
       const el = document.getElementById(id); if (!el || !LIT.has(id)) continue;
@@ -42,6 +44,7 @@
   // parse0: the parser below this file's QA_LAYERS layer (also for the highlight overlay and parseFull)
   const tokenLayer = text => parseFull(text).p;
   const parse0 = text => parseQuickBelow(tokenLayer, text);
+  /** Parse text with the ranges kept literal: they are masked out for the parser and put back into the title (and every field that holds them). → the parse */
   function maskedParse(text, ranges) {
     if (!ranges.length) return parse0(text);
     const rs = ranges.slice().sort((a, b) => a[0] - b[0]).filter((r, i, arr) => i === 0 || r[0] >= arr[i - 1][1]);
@@ -57,6 +60,7 @@
     return p;
   }
   const kindCache = new Map();
+  /** The token kind of a highlighted piece (deadline, date, tag, context, project, priority, estimate, repeat, other) under the current quick-add style, cached. */
   function kindOf(gt) {
     const mode = S.settings.quickAddMode || "mindwtr"; const key = mode + "\u0001" + gt;
     if (kindCache.has(key)) return kindCache.get(key);
@@ -107,6 +111,7 @@
   }
   QA_LAYERS.push(tokenLayer); // switched-off kinds and kept-literal ranges stay text in the title
   W.parseFull = parseFull; W.tokenGroups = tokenGroups;
+  /** Draw the quick-add highlight overlay for el: recognised tokens coloured by kind (switched-off kinds and kept literals plain), scrolled with the field; removed when off or empty. */
   function renderHL(el) {
     if (!el || !el.isConnected) return;
     const form = el.parentElement; if (!form) return;
@@ -131,6 +136,7 @@
   }
   W.renderHL = renderHL;
   const hlAll = () => QA_IDS.forEach(id => { const el = document.getElementById(id); if (el) renderHL(el); });
+  /** Redraw the chips preview of the quick-add box (single-line text only) or of the capture dialog. */
   function refreshPreview(el) {
     if (el.id === "qa") { const pv = $1("#qaPreview"); const v = el.value; if (pv && v.trim() && !/\n\s*\S/.test(v.trim())) pv.innerHTML = previewChips(parseQuick(v)); }
     else if (el.id === "capText" && typeof capturePreview === "function") capturePreview();
@@ -155,6 +161,7 @@
   document.addEventListener("keydown", e => { const el = e.target; if (el && QA_IDS.includes(el.id) && e.key === "Enter") setTimeout(() => { if (!el.value) resetLit(el.id); }, 0); }, true);
   W.toggleLiteral = (id, s, e) => { const el = document.getElementById(id); if (!el) return; const r = litRec(el); trackEdit(el); const i = r.lits.findIndex(l => l.s === s && l.e === e); if (i >= 0) r.lits.splice(i, 1); else r.lits.push({ s, e, text: el.value.slice(s, e) }); renderHL(el); refreshPreview(el); };
   const QA_EX = { tag: { mindwtr: "#tag", trellis: "+tag", todoist: "@label", vikunja: "*label", ticktick: "#tag", superprod: "#tag" }, context: { mindwtr: "@context", trellis: "@context", todoist: "", vikunja: "", ticktick: "", superprod: "" }, project: { mindwtr: "+Project", trellis: "#Project", todoist: "#Project", vikunja: "+Project", ticktick: "~List", superprod: "+Project" }, priority: { mindwtr: "/priority:high", trellis: "p1", todoist: "p1", vikunja: "!3", ticktick: "!high", superprod: "!" }, estimate: { mindwtr: "/estimate:30m", trellis: "~30m", todoist: "for 30 min", vikunja: "", ticktick: "", superprod: "30m" }, deadline: { mindwtr: "{fri}", trellis: "{fri}", todoist: "{fri}", vikunja: "{fri}", ticktick: "{fri}", superprod: "!fri" } };
+  /** Settings → Quick add tokens: highlight switch, and per token kind whether quick add reads it, for the current style. */
   function qaSettingsHTML() {
     const q = S.settings.qaTokens || {}; const mode = S.settings.quickAddMode || "mindwtr";
     return `<label class="switch"><input type="checkbox" data-act-change="ux-qa-hl" ${S.settings.qaHighlight !== false ? "checked" : ""}><span>${esc(UT("hl", "Highlight recognised words as you type"))}<div class="sub">${esc(UT("hlSub", "Click a highlighted word to keep it as plain text in the title; click it again to undo."))}</div></span></label>

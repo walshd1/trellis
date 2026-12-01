@@ -17,9 +17,12 @@
   // column, project or under the same parent as a typed task; an indented line becomes a subtask of the line above.
   const INLINE = { "pj-sec-add": "t", "pj-add-card": "t", "pj-add-row": "t", "pj-add-gantt": "t", "afd-kb-add": "t", "ox-isec-add-task": "t", "kp-subtask": "title" };
   const PASTE_MARK = /^(\s*)(?:[-*+•▪◦]\s+)?(?:\[[ xX]?\]\s+)?(?:\d{1,3}[.)]\s+)?/;
+  /** Pasted text as task lines (W9U.pasteLines when loaded: list markers and blank lines removed, indentation kept). */
   const pasteLines = text => (window.W9U && W9U.pasteLines ? W9U.pasteLines(text) : String(text || "").replace(/\r\n?/g, "\n").split("\n").filter(l => l.trim()).map(l => { const m = PASTE_MARK.exec(l); return (m[1] || "") + l.slice(m[0].length).trim(); }).filter(l => l.trim()));
   let IP = null;
+  /** A selector that finds the same inline form again after a redraw (its data-form, data-v and data-id). */
   const formSel = f => { let s = `form[data-form="${CSS.escape(f.dataset.form)}"]`; if (f.dataset.v != null) s += `[data-v="${CSS.escape(f.dataset.v)}"]`; if (f.dataset.id != null) s += `[data-id="${CSS.escape(f.dataset.id)}"]`; return s; };
+  /** The "Add N tasks" dialog body: the first 12 lines (indented as pasted), the count of the rest, and Add / Add as one task / Cancel. */
   function dialogBody(lines) {
     const prev = lines.slice(0, 12).map(l => `<li style="margin-inline-start:${Math.min(4, Math.floor(/^\s*/.exec(l)[0].length / 2)) * 16}px">${esc(l.trim())}</li>`).join("") + (lines.length > 12 ? `<li class="muted">${esc(IW("pasteMore", "{count, plural, one {and # more} other {and # more}}", { count: lines.length - 12 }))}</li>` : "");
     return `<h2>${esc(IW("pasteT", "{count, plural, one {Add # task?} other {Add # tasks?}}", { count: lines.length }))}</h2><p class="sub">${esc(IT("pasteSub", "{count, plural, one {You pasted # line.} other {You pasted # lines.}} Each line can become its own task here; an indented line becomes a subtask.", { count: lines.length }))}</p><ul class="w9u-paste-list">${prev}</ul>

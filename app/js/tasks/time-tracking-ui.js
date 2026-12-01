@@ -16,7 +16,9 @@
 /* ---------- Finish Day ---------- */
 const spHM = ms => { if (!ms) return ""; const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 function spDoneOn(t, d) { return t.completedAt && spDay(new Date(t.completedAt)) === d && isDoneStatus(t); }
+/** A scrollable table with header cells head and the given row HTML. */
 function spTable(rows, head) { return `<div class="sp-tw"><table class="sp-table"><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`; }
+/** n days of the week of day d, from its Monday ("YYYY-MM-DD"). */
 function spWeekDays(d, n = 7) { const dt = parseYmd(d); const off = (dt.getDay() + 6) % 7; const mon = addDays(d, -off); return Array.from({ length: n }, (_, i) => addDays(mon, i)); }
 BODY["finish-day"] = () => {
   const d = spDay(); const T = today(); const wd = spWorkDay(d); const met = spMetrics(d);
@@ -66,6 +68,7 @@ BODY["finish-day"] = () => {
   h += `<div class="row-btns" style="justify-content:flex-start;margin-top:18px"><button class="btn primary" data-act="sp-fd-save">${ic("check")}${esc(I7s("Save and go home"))}</button><button class="btn sm" data-act="sp-fd-week">${spIsFriday() ? I7s("Show day view") : I7s("Finish week view")}</button></div>`;
   return h;
 };
+/** Finish week's plan tab: this week's time and done count per weekday, and this week's unfinished tasks with a day picker for next week. */
 function spWeekPlanHTML(d) {
   const ts = all(); const wk = spWeekDays(d, 5); const next = spWeekDays(addDays(wk[0], 7), 5);
   let h = `<div class="section-t">This week</div>` + spTable(wk.map(x => `<tr><td>${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "long" }))}</td><td class="mono">${H(Object.values(S.tasks).reduce((a, t) => a + (spTsd(t)[x] || 0), 0))}</td><td class="mono">${Object.values(S.tasks).filter(t => spDoneOn(t, x)).length}</td></tr>`), ["Day", I7s("Worked"), "Done"]);
@@ -148,8 +151,11 @@ function spExportData() {
   const ts = Object.values(S.tasks).filter(t => !t.deletedAt);
   return { tasks: ts.map(t => ({ id: t.id, title: t.title, notes: t.notes || "", projectId: t.projectId, project: (S.projects[t.projectId] || {}).name || "", tags: t.tags || [], estimateMin: t.estimate || 0, tsd: spTsd(t), parentId: spParentId(t), subIds: spSubIds(t) })), workDays: S.settings.workDays || {} };
 }
+/** The worklog export options in S.ui.spEx, created with the defaults for the last seven days (CSV) when missing. */
 function spExportOpts() { if (!S.ui.spEx) { const T = today(); S.ui.spEx = Object.assign({}, SP.DEFAULT_EXPORT, { from: addDays(T, -6), to: T, fmt: "csv" }); } return S.ui.spEx; }
+/** The worklog export for the current options: {text: CSV or plain text, n: row count}. */
 function spExportOutput() { const o = spExportOpts(); const rows = SP.exportRows(spExportData(), o); const cells = SP.formatRows(rows, o); return { text: o.fmt === "csv" ? SP.toCSV(o.cols, cells) : SP.toText(o.cols, cells), n: rows.length }; }
+/** The Export worklog dialog: range, project, grouping, rounding, separator, format, columns, the output and Copy / Download. */
 function spExportHTML() {
   const o = spExportOpts(); const out = spExportOutput();
   const rnd = (k, l) => `<label class="lbl">${l}<select class="ctl sm" data-act-change="sp-ex" data-k="${k}">${[[0, I7s("No rounding")], [5, I7s("5 min")], [15, I7s("15 min")], [30, I7s("30 min")], [60, I7s("1 hour")]].map(([v, t]) => `<option value="${v}" ${+o[k] === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
@@ -175,9 +181,13 @@ const spGet = k => k.split(".").reduce((o, p) => (o == null ? undefined : o[p]),
 const SP_SET_DEF = { "sp.autoMyDay": true, autoStartNext: false, startOfNextDay: "00:00", "sp.notifyEstimate": true, "sp.idleOn": true, "sp.idleMin": 5, "sp.breakOn": true, "sp.breakMin": 60, "sp.breakSnooze": 15, "sp.pauseOnBreak": true, "sp.countdownOn": true, "sp.countdownMin": 10,
   "pomo.work": 25, "pomo.brk": 5, "pomo.long": 15, "pomo.cycles": 4, "pomo.overtime": false, "flowtime.breakEnabled": false, "flowtime.pct": 20, "workHours.enabled": true, "workHours.start": "09:00", "workHours.end": "17:00", "workHours.lunch": false, "workHours.lunchStart": "13:00", "workHours.lunchEnd": "14:00" };
 const spVal = k => { const v = spGet(k); return v === undefined ? SP_SET_DEF[k] : v; };
+/** A switch row of the time-tracking settings for key k (dotted path into S.settings), with an optional sub-line. */
 const spSw = (k, l, sub) => `<label class="switch"><input type="checkbox" data-act-change="sp-set" data-k="${k}" data-type="bool" ${spVal(k) ? "checked" : ""}><span>${l}${sub ? `<div class="sub muted" style="font-size:12px">${sub}</div>` : ""}</span></label>`;
+/** A number field of the time-tracking settings for key k, clamped to min…max when saved. */
 const spNum = (k, l, min, max) => `<label class="lbl sp-fl">${l}<input type="number" class="ctl sm" min="${min}" max="${max}" value="${esc(spVal(k))}" data-act-change="sp-set" data-k="${k}" data-type="num" data-min="${min}" data-max="${max}" style="width:90px"></label>`;
+/** A time field of the time-tracking settings for key k (an empty value puts the default back). */
 const spTime = (k, l) => `<label class="lbl sp-fl">${l}<input type="time" class="ctl sm" value="${esc(spVal(k))}" data-act-change="sp-set" data-k="${k}" data-type="str" style="width:120px"></label>`;
+/** Settings → Time tracking, breaks and timers: tracking, idle time, break reminder, focus timer, countdown and work hours (Pipes "sp:settings" adds rows). */
 function spSettingsHTML() { // Pipes "sp:settings": js/tasks/super-productivity-extras.js, tracking-extras.js and break-message.js add rows
   return Pipes.run("sp:settings", `<div class="sp-set stack">
     <section><h3>Time tracking</h3>${spSw("sp.autoMyDay", "Add a task to My Day when you start tracking it")}${spSw("autoStartNext", "When the tracked task is done, start the next open My Day task")}${spSw("sp.notifyEstimate", "Tell me when a task goes over its estimate")}${spTime("startOfNextDay", "A new day starts at")}</section>

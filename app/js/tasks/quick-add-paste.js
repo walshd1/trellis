@@ -16,6 +16,7 @@
   // (one per line; list markers such as "- ", "* ", "• ", "1." and "[ ]" are dropped, quick-add syntax works per line,
   // indented lines become subtasks), Add as one task, or Edit in the box (pastes the text as is).
   const PASTE_MARK = /^(\s*)(?:[-*+•▪◦]\s+)?(?:\[[ xX]?\]\s+)?(?:\d{1,3}[.)]\s+)?/;
+  /** Pasted text as task lines: blank lines and list markers removed, indentation kept. */
   function pasteLines(text) {
     return String(text || "").replace(/\r\n?/g, "\n").split("\n").filter(l => l.trim()).map(l => { const m = PASTE_MARK.exec(l); return (m[1] || "") + l.slice(m[0].length).trim(); }).filter(l => l.trim());
   }
