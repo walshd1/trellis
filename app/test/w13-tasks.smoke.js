@@ -110,6 +110,7 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     const title = await ev(() => calTitle());
     ok(title !== "November 2026" && /Aban|Azar/.test(title) && /1405/.test(title), `the month view title is in the Persian calendar: ${title} (was ${title0})`);
     // exports and quick add stay Gregorian
+    await ev(() => Lazy.load("importers")); // Importers (Lazy group "importers")
     ok(await ev(() => Importers.toMindwtrCSV({ tasks: Object.values(S.tasks), projects: [], areas: [] }).includes("2026-11-21")), "the CSV export still has 2026-11-21");
     const q = await ev(() => { const r = parseQuick("Pay rent tomorrow"); return r.due || r.start || null; });
     ok(String(q).slice(0, 10) === "2026-11-02", "quick add “tomorrow” sets the Gregorian next day: " + q);
