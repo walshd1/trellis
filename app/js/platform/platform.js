@@ -844,11 +844,35 @@ const TrellisPlatform = (() => {
   }
   const ready = () => hasS() && S.ready && has("quickAdd");
   function drainDeepLinks() { const q = DL.queue.splice(0); DL.seen.clear(); q.forEach(handleDeepLink); }
+  /** The start-up address's launch parameters: ?share-target (GET text, or ?shared=<id> / ?share-error from the installed app's
+   *  service worker after a POST share), ?link=, ?pwa=<shortcut action> and ?file-handler (its files come through the launch
+   *  queue); the installed app's ones go to js/platform/pwa-plus.js. The parameters then leave the address bar. */
   function handleLaunchParams() {
-    const q = new URLSearchParams(W.location.search); let used = false;
-    if (q.get("share-target") != null) { used = true; const text = [q.get("title"), q.get("text"), q.get("url")].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" "); if (text) DL.queue.push("trellis://add?text=" + encodeURIComponent(text)); }
+    const q = new URLSearchParams(W.location.search); let used = false; const pq = {};
+    ["pwa", "shared", "share-error"].forEach(k => { if (q.get(k) != null) { pq[k] = q.get(k); used = true; } });
+    if (q.get("share-target") != null && !pq.shared && !pq["share-error"]) { used = true; const text = [q.get("title"), q.get("text"), q.get("url")].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" "); if (text) DL.queue.push("trellis://add?text=" + encodeURIComponent(text)); }
     if (q.get("link")) { used = true; DL.queue.push(q.get("link")); }
+    if (q.get("file-handler") != null || q.get("share-target") != null) used = true;
+    if (Object.keys(pq).length && PWA.on) Lazy.use("pwaplus", () => PWAX.params(pq)); // eslint-disable-line no-undef
     if (used) { try { history.replaceState(null, "", W.location.pathname + W.location.hash); } catch (e) {} }
+  }
+  const PWA = { on: false }; // pwaBoot ran (the PWA build with the shell)
+  /* ---------- installed web app (PWA build only): the Lazy group "pwaplus" (js/platform/pwa-sw.js, pwa-plus.js) ----------
+     Registered here so only the PWA build carries it. At start-up only: the launch-queue consumer (files opened with Trellis,
+     launches into the open window), the service worker's messages, the two Settings sections and the layout under the window
+     controls overlay; everything else loads when the browser is idle. CONTRACT.md "Installed app (PWA)". */
+  /** Register the installed app's Lazy group, its Settings sections, the launch-queue consumer and the worker's message listener (PWA build only, once). */
+  function pwaBoot() {
+    if (env().kind !== "pwa" || !W.SETTINGS_CATEGORY_OF || PWA.on) return; // the shell (Lazy, Settings) is there
+    PWA.on = true; W.TRELLIS_PWA_BOOT_URL = W.location.href; // the launch queue repeats the start-up address: handled here already
+    Lazy.group("pwaplus", { files: ["js/platform/pwa-sw.js", "js/platform/pwa-plus.js"], eager: "idle", kb: 27, area: "platform" });
+    const use = fn => Lazy.use("pwaplus", () => fn(PWAX)); // eslint-disable-line no-undef
+    Lazy.settings("pwaplus", { id: "pwa-installed", title: () => LX("pwa.title", "Installed app"), html: () => PWAX.sectionHTML() }); // eslint-disable-line no-undef
+    Lazy.settings("pwaplus", { id: "pwa-storage", title: () => LX("pwa.storeTitle", "Storage on this device"), html: () => PWAX.storageHTML() }); // eslint-disable-line no-undef
+    Object.assign(W.SETTINGS_CATEGORY_OF, { "pwa-installed": "about", "pwa-storage": "data" });
+    try { if (W.launchQueue && W.launchQueue.setConsumer) W.launchQueue.setConsumer(p => use(x => x.launch(p))); } catch (e) { /* no launch queue */ }
+    try { if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", e => { const d = e && e.data; if (d && d.type === "trellis-pwa") use(x => x.onMessage(d)); }); } catch (e) { /* */ }
+    if (has("addStyle")) addStyle("@media (display-mode: window-controls-overlay){.app{margin-top:env(titlebar-area-height,0px);height:calc(100% - env(titlebar-area-height,0px))}}");
   }
 
   /* =====================================================================
@@ -1086,7 +1110,7 @@ const TrellisPlatform = (() => {
       }
       if (LN) try { LN.addListener("localNotificationActionPerformed", ev => onNotificationAction(ev && ev.actionId, ev && ev.notification && ev.notification.extra)); } catch (x) {}
     }
-    handleLaunchParams();
+    pwaBoot(); handleLaunchParams();
     nativeBoot(); // round 10: window frame, device calendar, App Group queue (js/platform/native-shell.js)
     document.addEventListener("visibilitychange", () => { if (!document.hidden) { runSync("resume"); rescheduleSoon(); } });
 

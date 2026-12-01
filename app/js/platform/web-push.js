@@ -30,6 +30,7 @@ const W10I = (() => {
     });
     sw.addEventListener("notificationclick", e => {
       const n = e.notification; const d = (n && n.data) || {};
+      if (d.local) return; // a reminder the page showed: js/platform/pwa-sw.js handles its Done / Snooze
       if (n && n.close) n.close();
       if ((e.action === "complete" || e.action === "snooze") && d.actionUrl) {
         const u = `${d.actionUrl}${d.actionUrl.includes("?") ? "&" : "?"}a=${e.action}${e.action === "snooze" ? "&m=" + (d.snoozeMin || 10) : ""}`;

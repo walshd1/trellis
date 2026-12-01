@@ -66,6 +66,9 @@
   }
   /** Refresh every feed whose cache is missing, from an older format or more than 30 minutes old (force: all). */
   function refreshAll(force) { feeds().forEach(f => { const c = icsCache[f.id]; if (force || !c || c.v !== ICS_V || Date.now() - (c.fetchedAt || 0) > 30 * 60000) refreshFeed(f); }); }
+  W.icsRefreshAll = refreshAll; // the installed app's background refresh (js/platform/pwa-plus.js)
+  /** A feed's text fetched at time at by the installed app's service worker (js/platform/pwa-sw.js), used when it is newer than the cache. → true when used */
+  W.icsIngest = (id, text, at) => { const f = feeds().find(x => x.id === id), c = icsCache[id]; if (!f || (c && c.fetchedAt >= at && !c.error)) return false; try { addFeedText(f, text); return true; } catch (e) { return false; } };
   SETTINGS_SECTIONS.push({ id: "vx-ics", title: () => VT("icsTitle", "Calendar subscriptions (iCal URL)"), html: () => {
     const fs = feeds();
     return `<p class="muted vx-note">${esc(VT("icsSub", "Subscribe to a calendar by its iCal URL (an .ics URL from Google, Outlook, iCloud, Fastmail…) or import an .ics file. Events show read-only in Calendar, Today, Upcoming and the Planner, and their time counts as busy in capacity and free time. Subscriptions refresh every 30 minutes while Trellis is open."))}</p>

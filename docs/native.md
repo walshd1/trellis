@@ -29,7 +29,34 @@ Safari or Firefox:
 
 After the first visit the app opens without a connection. On Android, installing the PWA also adds
 Trellis to the share sheet. The PWA can't schedule notifications while it's closed (browsers don't allow
-it); install the desktop or mobile app for that.
+it): use Web Push with your own Trellis Sync server (Settings → Reminders), or install the desktop or mobile
+app.
+
+#### What the installed web app can do
+
+Settings → About → *Installed app* lists each of these and whether your browser has it. Everything is
+switched on by itself where the browser supports it; nothing changes in a browser that doesn't.
+
+| Feature | Where it works |
+|---|---|
+| Share text, links, images, PDFs and text files to Trellis: one Inbox task, the files attached | Chrome and Edge on Android, ChromeOS and Windows; Samsung Internet |
+| Open `.md`, `.txt`, `.taskpaper`, `.ics`, `.csv` and `.json` files with Trellis (*Open with*): the matching importer's preview opens, nothing is imported until you confirm | Chrome and Edge on desktop |
+| Links, shortcuts and opened files go to the window that's already open | Chrome and Edge on desktop |
+| App icon shortcuts: Quick add, Mind sweep, Weekly review, Calendar, Search, Inbox, Today's Focus; a new page from the system's note-taking entry | Chrome and Edge (right-click the icon), Android (touch and hold it) |
+| **Done** and **Snooze 10 min** on reminder notifications (shown while Trellis is open or in the background; an action taken after Trellis closed is applied when it opens next) | Chrome and Edge |
+| Calendar subscriptions and a sync round refreshed in the background (Periodic Background Sync, when the browser grants it) | Chrome and Edge, installed and used often |
+| Changes made offline are sent when the connection is back (Background Sync) | Chrome and Edge |
+| Data kept when the device runs low on space (asked once, after your first task; status in Settings → Data) | All current browsers |
+| Title bar with the app's name and a search box (window controls overlay: the title-bar button in the window's top bar) | Chrome and Edge on desktop |
+| Count on the app icon (Settings → App icon badge), also set after a background refresh | Chrome and Edge on Windows and macOS; Safari on macOS and iOS 16.4+ |
+| Backups and an Obsidian vault in a folder you choose | Chrome and Edge on desktop |
+| Pick *Waiting on* / *Assigned to* people from your contacts | Chrome on Android |
+| Reminders with Trellis closed (Web Push through your Trellis Sync server) | Chrome, Edge, Firefox; Safari 16.4+ (installed on iOS) |
+
+What still needs the desktop or mobile app: reminders scheduled with the system while Trellis is closed
+and no sync server is set up, a global quick-capture shortcut, the tray, launch at login, the local capture
+endpoint and API, direct sync on the local network, the device calendar, Apple Shortcuts and the iOS share
+extension, calendar feeds that block browser requests without a sync server, and LibreOffice exports.
 
 ### Windows
 
@@ -105,7 +132,8 @@ Every time you save a task (and when the app starts) Trellis hands the next 14 d
 | Desktop | **Ctrl+Shift+Space** (Windows/Linux) or **Cmd+Shift+Space** (macOS) opens a small always-on-top capture box; also in the tray menu → *Quick capture*. Change the shortcut in Settings. |
 | Android | Share text or a link from any app → **Trellis** |
 | iPhone / iPad | Apple Shortcuts (below) |
-| PWA on Android | Share → **Trellis** (after installing the PWA) |
+| PWA on Android, ChromeOS, Windows | Share → **Trellis** (after installing the PWA); text, links and files |
+| PWA icon | Quick add / Mind sweep shortcuts on the app icon |
 | Scripts on desktop | Optional local endpoint (below) |
 
 Captured text goes to the Inbox and uses quick-add syntax, so dates, `@contexts`, `#tags` and priorities

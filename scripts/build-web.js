@@ -7,7 +7,7 @@
  * Copies app/ into dist/web-<target>/ (dist/web for "web"), turns the artifact fragment
  * app/index.html into a full HTML document, vendors CDN libraries into app/vendor/ so the
  * apps work offline, injects window.TRELLIS_PLATFORM + js/platform/platform.js, and for "pwa" adds a
- * web manifest, a service worker (precached app shell + versioned cache-on-first-use for everything else, lazily loaded
+ * web manifest (installed-app features and generated screenshots), a service worker (precached app shell + versioned cache-on-first-use for everything else, lazily loaded
  * modules warmed in the background) and an offline page. Every target ships its js/ and lib/ scripts without comments
  * (scripts/strip-comments.js: token-safe, no renaming; scripts/build-web.test.js checks every file still parses to the same
  * tokens).
@@ -31,7 +31,7 @@ const VERSION_FILE = path.join(APP, "js", "core", "version.js");
  * inject a tag; a missing languages file would skip the strip step). scripts/codemap.js --check checks the list too. */
 const APP_FILES = { storage: "js/core/storage.js", sync: "js/sync/sync.js", syncHttp: "js/sync/trellis-sync-http.js", platform: "js/platform/platform.js", languages: "js/i18n/languages.js" };
 /* Scripts the generated service worker loads with importScripts (relative to the build root). */
-const SW_IMPORTS = ["js/platform/web-push.js"];
+const SW_IMPORTS = ["js/platform/web-push.js", "js/platform/pwa-sw.js"];
 /** The absolute path of an app file this script names (under app/, or under a build's output folder); throws when missing. */
 function appFile(rel, base = APP) {
   const f = path.join(base, ...rel.split("/"));
@@ -263,11 +263,21 @@ function buildHTML(fragment, target, extras = {}) {
   return { html, scripts };
 }
 
+/* Files the installed app opens (manifest file_handlers; js/platform/pwa-plus.js shows the matching importer's preview). */
+const FILE_TYPES = { "text/markdown": [".md", ".markdown"], "text/plain": [".txt", ".taskpaper"], "text/calendar": [".ics"], "text/csv": [".csv"], "application/json": [".json"] };
+/* What the share target accepts besides text and links (js/platform/pwa-sw.js parseShare applies the same rule and its limits). */
+const SHARE_ACCEPT = ["image/*", "application/pdf", "text/*", ".md", ".markdown", ".txt", ".csv", ".ics", ".json", ".taskpaper", ".pdf"];
+/* Screenshots generated into the PWA build (renderScreenshot): the richer install dialog of Chrome and Edge. */
+const SCREENSHOTS = [{ file: "assets/screenshots/wide.png", w: 1280, h: 800, form_factor: "wide", label: "Trellis on a desktop: lists, a task list and quick add" },
+  { file: "assets/screenshots/narrow.png", w: 540, h: 1080, form_factor: "narrow", label: "Trellis on a phone: today's tasks" }];
+/** The installed app's shortcut (manifest shortcuts): a name, a short name and where it opens. */
+const shortcut = (name, short_name, url, description) => ({ name, short_name, url, description, icons: [{ src: "assets/icons/icon-192.png", sizes: "192x192", type: "image/png" }] });
+/** The web app manifest of the PWA build (install, share target, file and link handling, shortcuts, screenshots). */
 function manifest() {
   return {
     id: "./", name: "Trellis Tasks", short_name: "Trellis", description: "A GTD task manager that works offline.",
     start_url: "./", scope: "./", display: "standalone", display_override: ["window-controls-overlay", "standalone"], orientation: "any",
-    theme_color: TOKENS.bg, background_color: TOKENS.bg, categories: ["productivity"],
+    theme_color: TOKENS.bg, background_color: TOKENS.bg, categories: ["productivity", "utilities", "business"],
     icons: [
       { src: "assets/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "assets/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
@@ -275,10 +285,44 @@ function manifest() {
       { src: "assets/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
       { src: "assets/icons/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
     ],
-    share_target: { action: "./?share-target=1", method: "GET", params: { title: "title", text: "text", url: "url" } },
+    // POST multipart, handled in the service worker (js/platform/pwa-sw.js): text, links and files become one Inbox task
+    share_target: { action: "./?share-target=1", method: "POST", enctype: "multipart/form-data", params: { title: "title", text: "text", url: "url", files: [{ name: "files", accept: SHARE_ACCEPT }] } },
+    file_handlers: [{ action: "./?file-handler=1", accept: FILE_TYPES, launch_type: "single-client" }],
+    launch_handler: { client_mode: ["navigate-existing", "auto"] },
+    handle_links: "preferred",
     protocol_handlers: [{ protocol: "web+trellis", url: "./?link=%s" }],
-    shortcuts: [{ name: "Inbox", url: "./#inbox" }, { name: "Today's Focus", url: "./#focus" }],
+    shortcuts: [shortcut("Inbox", "Inbox", "./#inbox", "Open the Inbox"), shortcut("Today's Focus", "Focus", "./#focus", "Open Today's Focus"),
+      shortcut("Quick add", "Add", "./?pwa=quick-add", "Add a task to the Inbox"), shortcut("Mind sweep", "Sweep", "./?pwa=mind-sweep", "Empty your head into the Inbox"),
+      shortcut("Weekly review", "Review", "./#review", "Start the weekly review"), shortcut("Calendar", "Calendar", "./#calendar", "Open the calendar"),
+      shortcut("Search", "Search", "./?pwa=search", "Search tasks and pages")],
+    note_taking: { new_note_url: "./?pwa=new-page" },
+    edge_side_panel: { preferred_width: 420 },
+    screenshots: SCREENSHOTS.map(x => ({ src: x.file, sizes: `${x.w}x${x.h}`, type: "image/png", form_factor: x.form_factor, label: x.label })),
   };
+}
+/**
+ * A plain screenshot-style picture of the app for the install dialog (no text): sidebar, header, quick-add bar and task rows
+ * in the design tokens' colours, drawn as rectangles and rings with no anti-aliasing.
+ * @param w width (px) @param h height (px) @param narrow phone layout (no sidebar)
+ */
+function renderScreenshot(w, h, narrow) {
+  const buf = Buffer.alloc(w * h * 4); const C = { bg: hex(TOKENS.bg), side: hex("#E8ECE5"), card: hex("#FFFFFF"), line: hex("#D7DDD3"), ink: hex("#17201B"), muted: hex("#9AA59E"), accent: hex(TOKENS.accent), soft: hex(TOKENS.accentSoft) };
+  const rect = (x, y, rw, rh, c) => { for (let j = Math.max(0, y | 0); j < Math.min(h, (y + rh) | 0); j++) for (let i = Math.max(0, x | 0); i < Math.min(w, (x + rw) | 0); i++) { const k = (j * w + i) * 4; buf[k] = c[0]; buf[k + 1] = c[1]; buf[k + 2] = c[2]; buf[k + 3] = 255; } };
+  const ring = (cx, cy, r, c) => { for (let j = cy - r; j <= cy + r; j++) for (let i = cx - r; i <= cx + r; i++) { const d = Math.hypot(i - cx, j - cy); if (d <= r && d >= r - 2.2) rect(i, j, 1, 1, c); } };
+  rect(0, 0, w, h, C.bg);
+  const sw = narrow ? 0 : Math.round(w * 0.2);
+  if (sw) { rect(0, 0, sw, h, C.side); rect(24, 28, 30, 30, C.accent); for (let i = 0; i < 9; i++) rect(24, 96 + i * 40, sw * (i % 3 === 0 ? 0.55 : 0.45), 12, i === 1 ? C.accent : C.muted); }
+  const x0 = sw + (narrow ? 20 : 48), cw = w - x0 - (narrow ? 20 : 48);
+  rect(x0, 36, cw * 0.32, 22, C.ink); rect(x0, 70, cw * 0.5, 10, C.muted);
+  rect(x0, 104, cw, 46, C.card); rect(x0, 104, cw, 1, C.line); rect(x0 + 18, 122, cw * 0.4, 10, C.muted);
+  const rowH = narrow ? 64 : 52;
+  for (let i = 0, y = 176; y + rowH < h - 20; i++, y += rowH) {
+    const mid = y + ((rowH - 6) / 2 | 0);
+    rect(x0, y, cw, rowH - 6, C.card); ring(x0 + 26, mid, 9, i % 4 === 2 ? C.accent : C.muted);
+    rect(x0 + 50, mid - 6, cw * (0.3 + ((i * 37) % 40) / 100), 11, C.ink);
+    if (i % 3 !== 1) rect(x0 + cw - 120, mid - 8, 90, 16, C.soft);
+  }
+  return encodePNG(w, h, buf);
 }
 function offlineHTML() {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trellis is offline</title>
@@ -287,7 +331,7 @@ function offlineHTML() {
 <body><main><img src="assets/icons/icon.svg" alt=""><h1>You're offline</h1><p>Trellis hasn't finished saving itself on this device yet. Connect once and reload; after that it opens without a connection.</p><button onclick="location.reload()">Try again</button></main></body></html>\n`;
 }
 /** Bump when the service worker logic changes: a new cache name makes existing installs drop their old caches. */
-const SW_REV = 4;
+const SW_REV = 5;
 /** Most bytes the PWA may precache at install (the app shell: index.html, the preload block's scripts, CSS, icons, the
     manifest and the offline page). Everything else is cached on first use. scripts/build-web.test.js enforces it. */
 const PRECACHE_BUDGET = 7 * 1024 * 1024;
@@ -323,7 +367,10 @@ function serviceWorker(cacheName, files, lazy = {}, locales = []) {
      the running build's is served as it is (stale-while-revalidate with nothing to revalidate); a copy from another
      build is replaced from the network first and served only offline; static files outside the build manifest are
      stale-while-revalidate. Install also warms the interface language the browser asks for. On activate, older
-     caches go, after handing over the files this build would load on first use that are still byte-identical. */
+     caches go, after handing over the files this build would load on first use that are still byte-identical.
+   Rev 5: js/platform/pwa-sw.js (PWASW, loaded with importScripts) adds the installed app's handlers: the share target (a
+   POST with files, the only non-GET request this worker answers), Done / Snooze on the page's reminder notifications, and
+   Periodic Background Sync / Background Sync. */
 "use strict";
 const CACHE = ${JSON.stringify(cacheName)};
 const RUNTIME = "trellis-rt-r${SW_REV}";
@@ -426,7 +473,9 @@ self.addEventListener("activate", e => {
 });
 self.addEventListener("message", e => { if (e.data === "skip-waiting") self.skipWaiting(); else if (e.data === "warm-lazy" && e.waitUntil) e.waitUntil(warmLazy()); });
 // Web Push reminders with Trellis closed (js/platform/web-push.js: Complete / Snooze actions call back to the sync server).
-try { importScripts(${SW_IMPORTS.map(f => JSON.stringify("./" + f)).join(", ")}); if (typeof W10I !== "undefined") W10I.swInstall(self); } catch (e) { /* push reminders unavailable */ }
+// The installed app (rev 5, js/platform/pwa-sw.js): the share target (POST with files), Done / Snooze on the page's reminder
+// notifications, Periodic Background Sync and Background Sync.
+try { importScripts(${SW_IMPORTS.map(f => JSON.stringify("./" + f)).join(", ")}); if (typeof W10I !== "undefined") W10I.swInstall(self); if (typeof PWASW !== "undefined") PWASW.install(self); } catch (e) { /* push reminders and the installed app's extras unavailable */ }
 async function fromCache(key) {
   return (await (await caches.open(CACHE)).match(key)) || (await (await caches.open(RUNTIME)).match(key)) || null;
 }
@@ -590,6 +639,7 @@ async function build(targetArg = "web", opts = {}) {
   if (target === "pwa") {
     fs.writeFileSync(path.join(out, "manifest.webmanifest"), JSON.stringify(manifest(), null, 2) + "\n");
     fs.writeFileSync(path.join(out, "offline.html"), offlineHTML());
+    for (const x of SCREENSHOTS) { fs.mkdirSync(path.dirname(path.join(out, x.file)), { recursive: true }); fs.writeFileSync(path.join(out, x.file), renderScreenshot(x.w, x.h, x.form_factor === "narrow")); }
     fs.writeFileSync(path.join(out, ".nojekyll"), "");
     const plan = precachePlan(out, html);
     if (plan.bytes > PRECACHE_BUDGET) throw new Error(`the PWA precache is ${(plan.bytes / 1048576).toFixed(2)} MB, over its ${(PRECACHE_BUDGET / 1048576).toFixed(0)} MB budget: load large or rarely used code lazily`);
@@ -614,7 +664,7 @@ function listFiles(dir, base = dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? listFiles(path.join(dir, e.name), base) : [path.relative(base, path.join(dir, e.name)).split(path.sep).join("/")]);
 }
 
-module.exports = { APP_FILES, SW_IMPORTS, build, buildHTML, stripScripts, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
+module.exports = { APP_FILES, SW_IMPORTS, FILE_TYPES, SCREENSHOTS, renderScreenshot, build, buildHTML, stripScripts, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
 
 if (require.main === module) {
   const args = process.argv.slice(2); const oi = args.indexOf("--out"); const out = oi >= 0 ? args.splice(oi, 2)[1] : undefined;

@@ -207,6 +207,30 @@ function workerRun(fn, n, edges, o) {
       for (const i of m.icons) assert.ok(files(i.src), i.src);
       assert.ok(m.icons.some(i => i.purpose === "maskable"));
     });
+    t("pwa manifest: the installed app's capabilities (share target with files, file and launch handling, shortcuts, screenshots)", () => {
+      const m = JSON.parse(fs.readFileSync(path.join(pwa, "manifest.webmanifest"), "utf8"));
+      const st = m.share_target;
+      assert.equal(st.method, "POST"); assert.equal(st.enctype, "multipart/form-data"); assert.ok(st.action.startsWith("./?share-target"), "the worker answers this address");
+      assert.deepEqual([st.params.title, st.params.text, st.params.url], ["title", "text", "url"], "text and links still shared");
+      assert.equal(st.params.files[0].name, "files"); for (const a of ["image/*", "application/pdf", "text/*"]) assert.ok(st.params.files[0].accept.includes(a), a);
+      const fh = m.file_handlers[0]; const exts = Object.values(fh.accept).flat();
+      for (const x of [".md", ".txt", ".ics", ".csv", ".json", ".taskpaper"]) assert.ok(exts.includes(x), x);
+      assert.ok(fh.action.startsWith("./"), "file handler action inside the scope");
+      assert.deepEqual(m.launch_handler.client_mode, ["navigate-existing", "auto"]);
+      const urls = m.shortcuts.map(s => s.url);
+      for (const u of ["./#inbox", "./#focus", "./?pwa=quick-add", "./?pwa=mind-sweep", "./#review", "./#calendar", "./?pwa=search"]) assert.ok(urls.includes(u), u);
+      for (const s of m.shortcuts) { assert.ok(s.name && s.short_name && s.url.startsWith("./"), s.name); for (const i of s.icons) assert.ok(files(i.src), i.src); }
+      assert.equal(m.note_taking.new_note_url, "./?pwa=new-page");
+      assert.equal(m.handle_links, "preferred"); assert.ok(m.edge_side_panel.preferred_width >= 300); assert.ok(m.categories.includes("productivity"));
+      assert.deepEqual(m.protocol_handlers, [{ protocol: "web+trellis", url: "./?link=%s" }], "protocol handler kept");
+      assert.deepEqual(m.display_override, ["window-controls-overlay", "standalone"], "window controls overlay first");
+      assert.deepEqual(m.screenshots.map(s => s.form_factor).sort(), ["narrow", "wide"]);
+      for (const s of m.screenshots) { const p = parsePNG(fs.readFileSync(path.join(pwa, s.src))); assert.equal(`${p.w}x${p.h}`, s.sizes, s.src); assert.ok(s.label, "screenshot label"); }
+      const sw = fs.readFileSync(path.join(pwa, "sw.js"), "utf8");
+      assert.ok(!JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]).some(f => f.includes("screenshots")), "screenshots are not precached");
+      assert.ok(B.SW_IMPORTS.includes("js/platform/pwa-sw.js") && sw.includes("PWASW.install(self)"), "the worker installs the installed app's handlers");
+      assert.ok(B.SW_REV >= 5, "SW_REV bumped for the new worker logic");
+    });
     t("service worker precaches the app shell", () => {
       const sw = fs.readFileSync(path.join(pwa, "sw.js"), "utf8");
       const cache = sw.match(/const CACHE = "([^"]+)"/)[1]; assert.ok(cache.startsWith("trellis-2.") && cache.includes(`-r${B.SW_REV}-`), cache);
@@ -298,6 +322,57 @@ function workerRun(fn, n, edges, o) {
       assert.equal(open(rt).m.get("https://app.example/js/notes/office-export.js").headers.get("x-trellis-hash"), lazy["js/notes/office-export.js"], "tagged with this build's hash");
       const n0 = fetched.length; await fire("message", "warm-lazy"); assert.equal(fetched.length, n0, "warming again fetches nothing already warm");
       const html = fs.readFileSync(path.join(pwa, "index.html"), "utf8"); assert.ok(html.includes('postMessage("warm-lazy")'), "the page asks the worker to warm when idle");
+    });
+    await ta("service worker: share target POST, notification actions, periodic and background sync (js/platform/pwa-sw.js in sw.js)", async () => {
+      const sw = fs.readFileSync(path.join(pwa, "sw.js"), "utf8");
+      const H = {}, posted = [], badges = [], fetched = [];
+      const win = { postMessage: m => posted.push(m), focus: async () => { posted.push("focus"); } };
+      let wins = [win];
+      const self = { location: new URL("https://app.example/"), addEventListener: (k, f) => { (H[k] = H[k] || []).push(f); }, skipWaiting: async () => {}, registration: { showNotification: async () => {} },
+        clients: { claim: async () => {}, matchAll: async () => wins, openWindow: async u => { posted.push("open " + u); } }, navigator: { languages: ["en"], setAppBadge: async n => { badges.push(n); }, clearAppBadge: async () => { badges.push(0); } },
+        fetch: async u => { fetched.push(String(u.url || u)); return new Response("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", { status: 200 }); } };
+      const ctx = vm.createContext({ self, caches: { open: async () => ({ match: async () => undefined, put: async () => {}, keys: async () => [], delete: async () => true }), keys: async () => [], delete: async () => true },
+        fetch: self.fetch, Request, Response, Headers, URL, URLSearchParams, FormData, File, Blob, Promise, Set, Map, Object, JSON, console, setTimeout, crypto: globalThis.crypto });
+      ctx.importScripts = (...list) => list.forEach(f => vm.runInContext(fs.readFileSync(path.join(pwa, f), "utf8"), ctx, { filename: f }));
+      vm.runInContext(sw, ctx);
+      assert.ok(H.fetch.length >= 2 && H.notificationclick.length >= 2 && H.periodicsync && H.sync, "handlers added");
+      // stand-ins for IndexedDB (the worker's stores)
+      vm.runInContext(`globalThis.__db = { shares: {}, queue: [], kv: { feeds: [{ id: "f1", url: "https://cal.example/a.ics" }, { id: "f2", url: "http://insecure.example/b.ics" }], badge: { n: 4 } } };
+        PWASW.shares.put = async (g, id, v) => { __db.shares[id] = v; return id; }; PWASW.queue.add = async (g, v) => { __db.queue.push(v); return __db.queue.length; };
+        PWASW.kv.get = async (g, k) => __db.kv[k]; PWASW.kv.put = async (g, k, v) => { __db.kv[k] = v; return true; };`, ctx);
+      const fire = async (k, ev) => { const ps = []; let res = null; for (const f of H[k]) f(Object.assign({ waitUntil: p => ps.push(p), respondWith: p => { res = p; } }, ev)); await Promise.all(ps); return res && (await res); };
+      // share target: a POST with files is kept, then a 303 to the app
+      const fd = new FormData(); fd.append("title", "Trip"); fd.append("text", "Look"); fd.append("files", new File([new Uint8Array(8)], "beach.png", { type: "image/png" })); fd.append("files", new File(["MZ"], "tool.exe", { type: "application/x-msdownload" }));
+      const r = await fire("fetch", { request: new Request("https://app.example/?share-target=1", { method: "POST", body: fd }) });
+      assert.equal(r.status, 303); const loc = new URL(r.headers.get("location")); assert.equal(loc.searchParams.get("share-target"), "1");
+      const kept = vm.runInContext("__db.shares", ctx)[loc.searchParams.get("shared")];
+      assert.ok(kept && kept.title === "Trip" && kept.text === "Look" && kept.files.length === 1 && kept.files[0].name === "beach.png" && kept.skipped === 1, "the share is kept within its rules");
+      const g = await fire("fetch", { request: new Request("https://app.example/?share-target=1&text=x") }); assert.ok(!g || g.status !== 303, "a GET share is the page's (the app shell, no redirect)");
+      assert.equal(await fire("fetch", { request: new Request("https://app.example/v1/data", { method: "POST", body: "{}" }) }), null, "other POSTs go to the network");
+      // notification actions on the page's reminders: queued, open windows told; Web Push's handler leaves them alone
+      const note = (action, data) => fire("notificationclick", { action, notification: { data, close() {} } });
+      await note("done", { local: true, taskId: "t1" });
+      assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("__db.queue", ctx).map(q => [q.action, q.taskId]))), [["done", "t1"]]);
+      const plain = x => JSON.parse(JSON.stringify(x)); // objects made inside the vm
+      assert.deepEqual(plain(posted), [{ type: "trellis-pwa", what: "queue" }], "the open window is told, nothing else happens");
+      posted.length = 0; await note("", { local: true, taskId: "t1" });
+      assert.deepEqual(plain(posted), [{ type: "trellis-open-task", id: "t1" }, "focus"], "a plain click focuses the task");
+      posted.length = 0; wins = []; await note("snooze", { local: true, taskId: "t2" });
+      assert.equal(vm.runInContext("__db.queue.length", ctx), 2, "with no window open the action waits in the queue"); assert.deepEqual(posted, []);
+      // periodic refresh with no window: calendars (https only) into kv, the badge set
+      fetched.length = 0; await fire("periodicsync", { tag: "trellis-refresh" });
+      assert.deepEqual(fetched, ["https://cal.example/a.ics"]); assert.ok(vm.runInContext("!!__db.kv['ics:f1'] && !__db.kv['ics:f2']", ctx)); assert.deepEqual(badges, [4]);
+      wins = [win]; posted.length = 0; await fire("periodicsync", { tag: "trellis-refresh" }); await fire("sync", { tag: "trellis-flush" }); await fire("sync", { tag: "other" });
+      assert.deepEqual(posted.map(m => m.what), ["periodic", "flush"], "with a window open it refreshes and flushes itself");
+    });
+    t("share target rules (PWASW.parseShare)", () => {
+      const PW = require(path.join(ROOT, "app/js/platform/pwa-sw.js"));
+      const fd = new FormData(); fd.append("text", "x".repeat(30000));
+      for (let i = 0; i < 12; i++) fd.append("files", new File(["a"], `n${i}.md`, { type: "" }));
+      const r = PW.parseShare(fd);
+      assert.equal(r.text.length, 20000); assert.equal(r.files.length, PW.MAX_FILES); assert.equal(r.skipped, 2);
+      const big = new FormData(); big.append("files", new File([new Uint8Array(PW.MAX_BYTES + 1)], "huge.png", { type: "image/png" }));
+      assert.deepEqual([PW.parseShare(big).files.length, PW.parseShare(big).skipped], [0, 1], "over the size limit");
     });
     const again = await B.build("pwa", { out: path.join(tmp, "pwa2"), quiet: true });
     t("cache name is deterministic", () => assert.equal(fs.readFileSync(path.join(pwa, "sw.js"), "utf8").match(/CACHE = "[^"]+"/)[0], fs.readFileSync(path.join(again, "sw.js"), "utf8").match(/CACHE = "[^"]+"/)[0]));

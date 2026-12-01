@@ -4236,6 +4236,53 @@ Native and PWA glue: the platform layer the builds inject (js/platform/platform.
 - `js/platform/web-push-settings.js` (start-up; `W10IUI`): Web Push settings (notifications with Trellis closed) ACT: `w10i-push-on`, `w10i-push-off`, `w10i-push-load`, `w10i-push-test`. Registers: `SETTINGS_SECTIONS`, `Hooks: settings:saved`. Stored: `localStorage w10i-meta-`. Tests: audit8-app.smoke.js*, extension-order.smoke.js, globals.smoke.js*, redteam-client2.smoke.js*, sw-cache.smoke.js, wave10-int.smoke.js, wave12-ui.smoke.js*.
 - `js/platform/native-shell.js` (lazy, loaded by `js/platform/platform.js`, `index.html (inline)`; `W13D_NATIVE`): Round 10 clean-room build, wave D (strings w13d.*) ACT: `form:w13d-imap`, `w13d-imap-check`, `w13d-imap-off`, `w13d-win`, `w13d-api`, `w13d-api-regen`, `w13d-api-copy`, `w13d-cal-on`, `w13d-cal-refresh`, `w13d-cal-target`. Stored: `meta calPush`. Strings: `common.*`, `drawer.*`, `dx.*`, `nav.*`, `settings.*`, `vx.*`, `w10a.*`, `w13d.*`, `w5b.*`. Tests: w13-native.smoke.js, w13-native.test.js.
 - `js/platform/platform.js` (native / PWA builds only; `TrellisPlatform`): Trellis platform glue. ACT: `pf-set`, `pf-secret`, `pf-provider`, `pf-webdav`, `pf-autostart`, `pf-shortcut`, `form:pf-ics`, `pf`. Registers: `Store.on`. Stored: `localStorage trellis-lock-v1`, `localStorage trellis-platform-v1`, `localStorage trellis-secret:`, `trellis-ics-cache-v1`, `trellis-lock-v1`, `trellis-platform-v1`. Strings: `lock.*`. Tests: bench-features.smoke.js*, parity3.smoke.js*, platform.smoke.js, redteam-client.smoke.js, wave10-ai.smoke.js.
+- `js/platform/pwa-plus.js` (lazy, loaded by `js/platform/platform.js Lazy.group("pwaplus")`): The installed web app's extras, page side. ACT: `pwa-persist`, `pwa-contact`. Registers: `DRAWER_AFTER`, `Hooks: notify:show, render:end, task:saved, settings:saved`. Stored: `trellis-pwa-persist-v1`, `trellis-pwa-v1`. Tests: pwa-plus.smoke.js.
+- `js/platform/pwa-sw.js` (lazy, loaded by `js/platform/platform.js Lazy.group("pwaplus")`; `PWASW`): The installed web app's extras, service-worker side. Stored: `trellis-pwa-v1`. Tests: pwa-plus.smoke.js.
+
+#### Installed app (PWA)
+
+The PWA build (`node scripts/build-web.js pwa`) uses the web platform's installed-app features. Everything is feature-detected
+and only the PWA build carries it: js/platform/platform.js registers the Lazy group "pwaplus" (js/platform/pwa-sw.js, then
+js/platform/pwa-plus.js; no Features switch, `eager: "idle"`) only when `TRELLIS_PLATFORM` is `"pwa"`, so the claude.ai
+artifact, file:// pages and the desktop and mobile shells never load it. At start-up only a few lines run (`pwaBoot`): the
+launch-queue consumer, the service worker's message listener, the two Settings sections and the layout rule for the window
+controls overlay. Tests: test/pwa-plus.smoke.js (PWA-xx), scripts/build-web.test.js.
+
+- **Manifest** (scripts/build-web.js `manifest()`): `share_target` POST `multipart/form-data` at `./?share-target=1` (title,
+  text, url, `files`: images, PDF, text files); `file_handlers` (`./?file-handler=1`: .md / .markdown, .txt / .taskpaper, .ics,
+  .csv, .json); `launch_handler.client_mode` `["navigate-existing", "auto"]` (the open window loads the launch address, so a POST share, a file and a shortcut each arrive as a start-up address; focus-existing would drop a share's POST body); `handle_links: "preferred"`; `protocol_handlers`
+  web+trellis; shortcuts Inbox, Today's Focus, Quick add (`./?pwa=quick-add`), Mind sweep (`?pwa=mind-sweep`), Weekly review
+  (`#review`), Calendar (`#calendar`), Search (`?pwa=search`); `note_taking.new_note_url` `./?pwa=new-page`; `edge_side_panel`;
+  categories; `screenshots` (wide and narrow PNGs drawn at build time by `renderScreenshot`, cached on first use, not precached).
+- **Service worker** (`SW_REV` 5; `SW_IMPORTS` adds js/platform/pwa-sw.js, `PWASW.install(self)`): the share-target POST is
+  the only non-GET request it answers (`PWASW.parseShare`: at most 10 files and 25 MB; images, text and PDF only), keeps the
+  share in IndexedDB `trellis-pwa-v1` (stores `kv`, `shares`, `queue`) and answers 303 to `./?share-target=1&shared=<id>`
+  (`share-error=1` when it could not be kept). `notificationclick` on a notification with `data.local` (the page's reminders):
+  "done" / "snooze" go into `queue` and every window gets `{type: "trellis-pwa", what: "queue"}`; a plain click focuses the
+  task (`trellis-open-task`). js/platform/web-push.js leaves `data.local` notifications alone. `periodicsync`
+  "trellis-refresh": open windows get `what: "periodic"`; with none, the calendars in kv `feeds` (https only, direct requests)
+  are fetched into kv `ics:<id>` and the badge is set from kv `badge`. `sync` "trellis-flush": open windows get `what: "flush"`.
+  No new network endpoints.
+- **Page side** (`PWAX`): the launch queue's files open the importers' previews (.md → Obsidian checklists, .txt / .taskpaper →
+  TaskPaper, .ics → Apple Reminders, .csv → the CSV mapper, .json → the settings file, another app's export by
+  `IOX.detectJSON`, or a Trellis backup's restore dialog); nothing is imported until the user confirms. `targetURL` launches
+  run `?pwa=` actions, deep links and routes; the start-up address (`TRELLIS_PWA_BOOT_URL`) is handled once. A share becomes
+  one Inbox task (first line the title, the rest notes, files through `uploadFiles`). Reminders: sysNotify asks Hooks
+  `"notify:show"` (`{title, body, taskId}`, false = shown), and the page shows task reminders through the worker with Done /
+  Snooze 10 min; queued actions run through `ACT["al-done"]` / `ACT["al-snooze"]` at start, on the worker's message and when
+  the window comes back. Periodic sync is registered (at most every 12 h) when the permission is granted; a periodic message
+  runs `TrellisPlatform.runSync("periodic")`, `VX.icsRefreshAll` and `VX.icsIngest` (js/calendar/subscriptions.js). A task
+  saved offline with sync on registers Background Sync; the online event runs a sync round too. `navigator.storage.persist()`
+  is asked once (`trellis-pwa-persist-v1`) after the first real task in the installed app (not the sandbox). The window
+  controls overlay gets `#pwaTitlebar` (name and a search box feeding `#search`; drag region via `app-region`). The Contact
+  Picker adds a button to the drawer's Assigned to / Waiting on label. kv `badge` follows `VX.badge`.
+- **Settings**: About → Installed app (`pwa-installed`: whether installed, the badge count shown, and a table of each capability
+  with "available here" and where it works) and Data → Storage on this device (`pwa-storage`: kept or may be cleared, usage,
+  "Ask to keep Trellis's data").
+- **Already there and listed in the table**: Badging (js/views/logbook-and-badge.js), Wake Lock (js/views/views.js), Web Share,
+  BarcodeDetector (js/spaces/p2p-ui.js), Web Push (js/platform/web-push*.js), backups to a folder (js/io/backups.js) and the
+  Obsidian vault folder (js/integrations/obsidian-watch.js) through the File System Access API.
+- **Strings**: `pwa.*` (60 keys), English only for now (`locales/pending.json`).
 
 #### Desktop shell commands
 

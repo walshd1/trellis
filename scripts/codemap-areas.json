@@ -1045,6 +1045,16 @@
    "to": "js/platform/web-push-sync.js",
    "note": "New with the security review fixes (round 20): the push subscription's per-server preference re-send, lazy through W13C.call so js/platform/web-push-settings.js stays small at start-up."
   },
+  "js/platform/pwa-sw.js": {
+   "area": "platform",
+   "to": "js/platform/pwa-sw.js",
+   "note": "New with the installed-app work (pwa-plus): PWASW, DOM-free. scripts/build-web.js serviceWorker() loads it with importScripts (SW_IMPORTS) and calls PWASW.install(self): the POST share target, Done / Snooze on the page's reminder notifications, Periodic Background Sync and Background Sync. Also the first file of the Lazy group \"pwaplus\" (the shared IndexedDB helpers)."
+  },
+  "js/platform/pwa-plus.js": {
+   "area": "platform",
+   "to": "js/platform/pwa-plus.js",
+   "note": "New with the installed-app work (pwa-plus): PWAX, the Lazy group \"pwaplus\" registered by js/platform/platform.js in the PWA build only (eager idle, no Features switch). File handlers, launches and shortcuts, shares, notification actions, background refresh, persistent storage, the window controls overlay title bar, the Contact Picker and Settings → About → Installed app."
+  },
   "js/integrations/tracker-sources.js": {
    "area": "integrations",
    "to": "js/integrations/tracker-sources.js",

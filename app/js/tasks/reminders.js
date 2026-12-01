@@ -120,8 +120,10 @@ const SOUNDS = {
 };
 const Sound = { play: (kind, o) => (SOUNDS[kind] ? SOUNDS[kind](o) : undefined) };
 function chime(o) { return Sound.play("chime", o); /* o.pitch raises every note (SOUNDS.chime of js/tasks/super-productivity-extras.js) */ }
-/** taskId: clicking the notification opens the task (switching workspace if needed, js/integrations/plugins.js wraps openDrawer). */
-function sysNotify(title, body, taskId) { ({ title, body } = Pipes.run("notify:text", { title, body }, taskId)); if (isLocked()) { title = "Trellis"; body = L("lock.notif"); taskId = null; } try { if (window.Notification && Notification.permission === "granted") { const n = new Notification(title, { body }); if (taskId) n.onclick = () => { try { window.focus(); } catch (e) {} if (S.tasks[taskId]) openDrawer(taskId); }; } } catch (e) {} }
+/** taskId: clicking the notification opens the task (switching workspace if needed, js/integrations/plugins.js wraps openDrawer).
+ *  Hooks "notify:show" ({title, body, taskId}) may show it another way and return false (the installed app shows it through
+ *  its service worker with Done / Snooze, js/platform/pwa-plus.js). */
+function sysNotify(title, body, taskId) { ({ title, body } = Pipes.run("notify:text", { title, body }, taskId)); if (isLocked()) { title = "Trellis"; body = L("lock.notif"); taskId = null; } if (!Hooks.ask("notify:show", { title, body, taskId })) return; try { if (window.Notification && Notification.permission === "granted") { const n = new Notification(title, { body }); if (taskId) n.onclick = () => { try { window.focus(); } catch (e) {} if (S.tasks[taskId]) openDrawer(taskId); }; } } catch (e) {} }
 
 /* ---------- Google Calendar mirroring ---------- */
 const GCAL = "Google Calendar"; let MCP; const calBusy = {}, calAgain = {};
