@@ -833,6 +833,11 @@
    "area": "review",
    "to": "js/review/flows.js"
   },
+  "js/review/review-wizard.js": {
+   "area": "review",
+   "to": "js/review/review-wizard.js",
+   "note": "Weekly / Daily Review and the review overview, the Lazy group \"review\" of js/review/flows.js."
+  },
   "js/review/clarify.js": {
    "area": "review",
    "to": "js/review/clarify.js",
