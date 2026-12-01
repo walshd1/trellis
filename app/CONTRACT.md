@@ -2557,19 +2557,24 @@ Long-form text: the block editor (`AFE`), document pages and the page tree (`AFP
 - `js/notes/zettel-tools.js` (start-up; `W12N`): Slip-box tools: copy / change note ID, #tag autocomplete, warm-up, note head (source mode, word goal), outline and local graph, footnotes and ```query blocks (W12N; … ACT: `w12n-copy-id`, `w12n-copy-link`, `w12n-edit-id`, `form:w12n-id`, `w12n-goal`, `form:w12n-goal`, `w12n-src`, `w12n-jump`, `w12n-fn`. Registers: `AFTER ×2`, `SETTINGS_SECTIONS`, `PALETTE_PROVIDERS`, `Layers: edg:embed.html`, `SETTINGS_CATEGORY_OF: zkx-css`. Stored: `meta zkxFolder`. Strings: `afe.*`, `tw2.*`, `zkx.*`. Tests: office-export.smoke.js*, ooxml.test.js*, wave12-notes.smoke.js, wave12-notes.test.js*, zettel.smoke.js*, zk-more.smoke.js.
 - `js/notes/citation-styles.js` (start-up): Citation styles (CSL files, IEEE and Harvard built in) and export with citations as PDF / DOCX (W12N. ACT: `w12n-csl-file`, `w12n-csl-del`, `w12n-exp-pdf`, `w12n-exp-docx`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: w12n-csl`. Settings written: `w11sStyle`, `w12nCsl (not in SYNC_KEYS)`. Tests: ooxml.test.js, wave12-notes.smoke.js.
 - `js/notes/office-export.js` (lazy, Lazy group "office": loaded when idle while Features → Office documents (`featOffice`) is on, and by its first `xo-*` action; `OfficeExport`): Trellis office exports, UI (CONTRACT.md "Office exports". ACT: `xo-export`, `xo-open-page`, `xo-open-task`, `xo-open-project`, `xo-open-view`, `xo-open-tasks`, `xo-cited-odt`. Stored: `layout ioExpDone`. Strings: `afd.*`, `xo.*`. Tests: globals.smoke.js, office-export.smoke.js.
-- `lib/doc-render.js` (start-up; `TrellisDocRender`): Trellis strict document renderer (docs and sharing wave. Tests: docs-publish.smoke.js.
+- `lib/doc-render.js` (lazy, loaded by `js/notes/docs-ai.js`, `js/notes/docs-publish.js Lazy.group("publish")`, `js/notes/zettel-more-ui.js`; `TrellisDocRender`): Trellis strict document renderer (docs and sharing wave. Tests: docs-publish.smoke.js, features.smoke.js, globals.smoke.js.
 - `js/notes/docs-core.js` (start-up; `DocsCore`): Trellis docs and sharing wave. Stored: `meta deviceName`. Strings: `dx.*`.
-- `js/notes/docs-history.js` (start-up; `DocsHistory`): Version history for document pages. ACT: `dxh-open`, `dxh-pick`, `dxh-mode`, `dxh-restore`. Registers: `AFTER`, `AFP.moreItems`, `Store.on`. Stored: `IndexedDB trellis-dochist`. Tests: docs-history.smoke.js.
-- `js/notes/docs-publish.js` (start-up; `DocsPublish`): Publish to the web and standalone HTML. ACT: `dxp-open`, `dxp-mode`, `dxp-publish`, `dxp-update`, `dxp-rotate`, `dxp-unpublish`, `dxp-copy`, `dxp-html`, `dxp-html-page`, `dxp-share-view`, `dxp-load`, `dxp-un-id`, `dxp-pull`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `SWEEP_HOOKS`, `AFP.moreItems`, `Store.on`, `SETTINGS_CATEGORY_OF: dxp-pubs`. Strings: `afp.*`, `dx.*`, `i7.*`, `plx.*`. Tests: docs-publish.smoke.js, r10.smoke.js, r2-bugs.smoke.js*, spaces-r3.smoke.js.
-- `js/notes/docs-comments.js` (start-up; `DocsComments`): Comments on page text. ACT: `dxc-start`, `dxc-toggle`, `dxc-close`, `dxc-tab`, `dxc-go`, `dxc-resolve`, `dxc-edit`, `dxc-save`, `dxc-cancel`, `dxc-cancel-new`, `dxc-del`, `form:dxc-new`, `form:dxc-reply`. Registers: `AFTER`, `Store.on ×2`. Tests: docs-comments.smoke.js.
+- `js/notes/docs-history.js` (start-up; `DocsHistory`): Version history for document pages, start-up part. Registers: `AFTER`, `AFP.moreItems`, `Store.on`. Stored: `IndexedDB trellis-dochist`. Strings: `lzf.*`. Tests: docs-history.smoke.js.
+- `js/notes/docs-history-ui.js` (lazy, loaded by `js/notes/docs-history.js Lazy.group("history")`): Version history for document pages, the history browser. ACT: `dxh-open`, `dxh-pick`, `dxh-mode`, `dxh-restore`. Tests: features.smoke.js.
+- `js/notes/docs-publish.js` (start-up; `DocsPublish`): Publish to the web and standalone HTML. Registers: `AFTER`, `SWEEP_HOOKS`, `AFP.moreItems`, `Store.on`, `SETTINGS_CATEGORY_OF: dxp-pubs`. Strings: `i7.*`, `lzf.*`, `plx.*`. Tests: collab.smoke.js*, docs-publish.smoke.js, globals.smoke.js, r10.smoke.js, r2-bugs.smoke.js*, spaces-r3.smoke.js.
+- `js/notes/docs-publish-ui.js` (lazy, loaded by `js/notes/docs-publish.js Lazy.group("publish")`): Publish to the web, the dialogs. ACT: `dxp-open`, `dxp-mode`, `dxp-publish`, `dxp-update`, `dxp-rotate`, `dxp-unpublish`, `dxp-copy`, `dxp-html`, `dxp-html-page`, `dxp-share-view`, `dxp-load`, `dxp-un-id`, `dxp-pull`. Strings: `afp.*`, `dx.*`. Tests: features.smoke.js, globals.smoke.js.
+- `js/notes/docs-comments.js` (start-up; `DocsComments`): Comments on page text, start-up part (DocsComments / DXC. Registers: `AFTER`, `Store.on ×2`. Strings: `lzf.*`. Tests: docs-comments.smoke.js.
+- `js/notes/docs-comments-ui.js` (lazy, loaded by `js/notes/docs-comments.js Lazy.group("comments")`): Comments on page text, the UI. ACT: `dxc-start`, `dxc-toggle`, `dxc-close`, `dxc-tab`, `dxc-go`, `dxc-resolve`, `dxc-edit`, `dxc-save`, `dxc-cancel`, `dxc-cancel-new`, `dxc-del`, `form:dxc-new`, `form:dxc-reply`. Tests: features.smoke.js.
 - `js/notes/docs-embeds.js` (start-up; `DocsEmbeds`): Embeds, link cards and diagrams. ACT: `dxe-kroki`, `dxe-tool`, `dxe-col`, `dxe-undo`, `dxe-clear`, `dxe-save`, `form:dxe-embed`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `AFE.registerBlock ×2`, `AFE.registerPreview ×4`, `AFE.registerBlockMenu`, `SETTINGS_CATEGORY_OF: dxe-diagrams`. Tests: docs-embeds.smoke.js.
 - `js/notes/docs-editor.js` (start-up; `DocsEditor`): Editor fixes and gaps. ACT: `dxk-pagelink`, `dxk-prop-ins`. Registers: `AFTER ×2`, `AFP.moreItems`, `AFP.pageExtras`, `Store.on`, `AFE.registerBlock`, `AFE.registerKey`, `AFE.registerBlockLink`. Strings: `afd.*`, `afe.*`, `afp.*`. Tests: docs-editor.smoke.js.
-- `js/notes/docs-ai.js` (start-up; `DocsAI`): AI for document pages. ACT: `dxa-copy`, `dxa-ins`, `dxa-deck`, `dxa-deck-md`, `dxa-slides`, `dxa-slides-board`, `dxa-mind`, `dxa-mind-go`, `dxa-open`, `dxa-close`, `dxa-ctx-del`, `dxa-m-ins`, `dxa-m-copy`, `form:dxa-ask`. Registers: `AFTER`, `AFP.moreItems`, `AFE.registerBlockMenu`. Tests: docs-ai.smoke.js.
+- `js/notes/docs-ai.js` (start-up; `DocsAI`): AI for document pages, start-up part. Registers: `AFTER`, `AFP.moreItems`, `AFE.registerBlockMenu`, `Hooks: settings:saved`. Strings: `lzf.*`. Tests: docs-ai.smoke.js.
+- `js/notes/docs-ai-ui.js` (lazy, loaded by `js/notes/docs-ai.js Lazy.group("docsai")`): AI for document pages, the tools. ACT: `dxa-copy`, `dxa-ins`, `dxa-deck`, `dxa-deck-md`, `dxa-slides`, `dxa-slides-board`, `dxa-mind`, `dxa-mind-go`, `dxa-open`, `dxa-close`, `dxa-ctx-del`, `dxa-m-ins`, `dxa-m-copy`, `form:dxa-ask`. Tests: features.smoke.js.
 - `js/notes/docs-io.js` (start-up; `DocsIO`): Import and export for pages. ACT: `dxi-copymd`. Registers: `AFP.moreItems`. Tests: docs-io.smoke.js.
 - `js/notes/docs-io-readers.js` (lazy, loaded by `js/notes/docs-io.js`): the .docx reader and the Obsidian vault import (`DXI._r`); `DXI.docxToMd`, `importDocx` and `obsidian` (async, as before) load it on first use.
 - `js/notes/docs-publish-talk.js` (lazy, loaded by `js/notes/docs-publish.js`; `DocsPublish.talk`): a published view's public layout (table / list / kanban) and visitor votes and comments (project or saved filter `pubView` {layout, votes, comments, approve}, synced with the record, sent as doc.layout / doc.interact), and moderation of visitor comments (server/src/publish.js `/v1/publish/<id>/talk`). ACT: `dxpt-opt`, `dxpt-load`, `dxpt-mod`. Strings `dx.pubt.*`. Tests: server/test/publish.test.js PUB-S08, docs-publish.smoke.js PGS-48.
 - `js/notes/pages-extras.js` (lazy; `PagesX`): block selection align and move to another object (docs-editor.js bar), card / embed form switch (docs-views.js), workspace icon / description / homepage (workspaces.js; `settings.workspaces[].icon|desc|home`), Page mode reading flow of a board's own notes in page order (edgeless-note-order.js; note.ph hides one; lib/edgeless-model.js allows `ph`). Registers: `AFTER` (mounts the flow editors). ACT: `pgx-move-to`, `form:pgx-ws`. Tests: PGS-59, PGS-73, PGS-98, PGS-170.
-- `js/notes/docs-org.js` (start-up; `DocsOrg`): Organisation of documents. ACT: `dxo-tag-add`, `dxo-tag-del`, `dxo-tag-color`, `form:dxo-tag-ren`, `dxo-addtag`, `dxo-save-view`, `form:dxo-save-view`, `dxo-view-apply`, `dxo-view-del`, `dxo-rule`, `dxo-set`, `dxo-view`, `dxo-objview`, `dxo-pick`, `dxo-all`, `dxo-bulk`, `dxo-bulk-coll`, `dxo-bulk-folder`, `dxo-new`, `dxo-rename`, `form:dxo-rename`, `dxo-del`, `dxo-dropm`, `dxo-addm`, `dxo-addm-do`, `dxo-pg-coll`, `dxo-pg-coll-tg`, `form:dxo-pg-newcoll`, `dxo-pg-folder`, `dxo-pg-folder-do`. Registers: `ROUTES`, `AFTER`, `NAV_EXTRA`, `AFP.moreItems`, `BODY ×3`, `Store.on`. Settings written: `docViews (not in SYNC_KEYS)`, `tagColors`. Strings: `common.*`, `drawer.*`, `dx.*`, `filters.*`, `i7.*`, `ix.*`, `zk.*`. Routes: `docs`, `folder-`, `doctag-`, `coll-`. Tests: docs-org.smoke.js, ui-layout.smoke.js.
+- `js/notes/docs-org.js` (start-up; `DocsOrg`): Organisation of documents, start-up part. ACT: `dxo-tag-add`, `dxo-tag-del`. Registers: `ROUTES`, `AFTER`, `NAV_EXTRA`, `AFP.moreItems`, `Store.on`. Strings: `filters.*`. Routes: `docs`, `folder-`, `doctag-`, `coll-`. Tests: docs-org.smoke.js, io-more.smoke.js*, ui-layout.smoke.js.
+- `js/notes/docs-org-ui.js` (lazy, loaded by `js/notes/docs-org.js Lazy.group("docsorg")`): Organisation of documents, the pages. ACT: `dxo-tag-color`, `form:dxo-tag-ren`, `dxo-addtag`, `dxo-save-view`, `form:dxo-save-view`, `dxo-view-apply`, `dxo-view-del`, `dxo-rule`, `dxo-set`, `dxo-view`, `dxo-objview`, `dxo-pick`, `dxo-all`, `dxo-bulk`, `dxo-bulk-coll`, `dxo-bulk-folder`, `dxo-new`, `dxo-rename`, `form:dxo-rename`, `dxo-del`, `dxo-dropm`, `dxo-addm`, `dxo-addm-do`, `dxo-pg-coll`, `dxo-pg-coll-tg`, `form:dxo-pg-newcoll`, `dxo-pg-folder`, `dxo-pg-folder-do`. Registers: `BODY ×3`. Settings written: `docViews (not in SYNC_KEYS)`, `tagColors`. Strings: `common.*`, `drawer.*`, `dx.*`, `i7.*`, `ix.*`, `zk.*`. Tests: features.smoke.js.
 - `js/notes/docs-views.js` (start-up; `DocsViews`): Docs views (DocsViews. ACT: `dxr-peek-open`, `dxr-sync`, `dxr-lv-peek`, `dxr-lv`. Registers: `AFTER`. Strings: `afe.*`, `dx.*`, `edg.*`, `i7.*`, `interact.*`, `om.*`.
 - `js/notes/docs-code-blocks.js` (start-up): Docs code blocks: line-number and wrap toggles, Settings → Editor (prefix dxr). ACT: `dxr-code`, `dxr-set`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: dxr-editor`. Strings: `afe.*`, `afp.*`.
 - `js/notes/docs-png-export.js` (start-up): Docs: More → Export as PNG, the page drawn on a canvas at 2× (prefix dxr). ACT: `dxr-png`. Registers: `AFP.moreItems`.
@@ -2943,8 +2948,14 @@ comments"; docs/SECURITY-MODEL.md). js/notes/docs-publish-talk.js (lazy) is the 
 *From the old contract, "Docs and sharing wave (js/notes/docs-*.js, prefixes dx / dxh / dxp / dxc / dxe / dxk / dxa / dxi / dxo; server/src/publish.js)":*
 
 Clean-room from docs/benchmarks/FULL-AFFINE.md, FULL-ANYTYPE.md and the Plane audit; each module's header holds its full spec.
-Scripts load after js/integrations/issue-providers.js: lib/doc-render.js, js/notes/docs-core.js, then history, publish, comments, embeds, editor, ai,
-io, org (all classic scripts, one global each: `DX`/`DocsCore`, `DXH`, `DXP`, `DXC`, `DXE`, `DXK`, `DXA`, `DXI`, `DXO`).
+Scripts load after js/integrations/issue-providers.js: js/notes/docs-core.js, then history, publish, comments, embeds, editor, ai,
+io, org (all classic scripts, one global each: `DX`/`DocsCore`, `DXH`, `DXP`, `DXC`, `DXE`, `DXK`, `DXA`, `DXI`, `DXO`). Their UI
+parts load on first use as Lazy groups (section 5 "Lazy groups"): "history" (js/notes/docs-history-ui.js, Features → Page
+history, featDocsHistory), "publish" (lib/doc-render.js and js/notes/docs-publish-ui.js, Features → Publishing,
+featPublish), "comments" (js/notes/docs-comments-ui.js, Features → Comments on pages, featDocComments; loaded with the
+first page view), "docsai" (js/notes/docs-ai-ui.js, Features → Page AI tools, featDocsAI; preloaded when idle while an AI
+provider is set up) and "docsorg" (js/notes/docs-org-ui.js: the All docs, tag, folder and collection pages; no switch). What records, syncs or notifies (versions, auto-updates of published items, notices of remote comments)
+stays at start-up.
 - **Strings**: `DX.IT(key, fallback, vars)` reads `dx.<key>` (I18n.EN / locales/*.json, ICU plurals). The slash items H4–H6 and
   the dots divider use `afe.slash.h4|h5|h6|dots`.
 - **Page record fields** (pages collection; merge rules in lib/crdt-fields.js, vendored to server/vendor):
@@ -3010,9 +3021,11 @@ Restore: the current text is kept as a closed snapshot, then title and body are 
   it now, so it merges like any edit: the restore wins over older concurrent text, block by block) and recorded as a new
   snapshot labelled "Restored from …".
 UI: page More menu → "Version history" (modal): versions by time with device, "Changes in this version" or "Compared with
-  the current text" (block diff: added blocks green, removed red), Restore (second click confirms).
-API: DXH = {list(pid), get(vid), close(pid), record(pid), restore(pid, vid), open(pid), diff(oldMd, newMd), blocks(md),
-  upload(pid), cfg, test}. Tests: test/docs-history.smoke.js (DXH-xx).
+  the current text" (block diff: added blocks green, removed red), Restore (second click confirms). The dialog and the diff
+  are js/notes/docs-history-ui.js, the Lazy group "history" (Features → Page history, featDocsHistory, on by default),
+  loaded on the first DXH.open / dxh-open. Off: the menu entry hides; recording, upload and restore go on.
+API: DXH = {list(pid), get(vid), full(pid, v), close(pid), record(pid), restore(pid, vid), open(pid), diff(oldMd, newMd),
+  blocks(md), upload(pid), cfg, test} (diff and blocks once the group is loaded). Tests: test/docs-history.smoke.js (DXH-xx).
 ```
 
 ##### `app/js/notes/docs-org.js`
@@ -4365,9 +4378,15 @@ Activity (`featActivity`, group "activity", js/projects/activity-log.js: the Act
 gallery (`featGallery`, group "gallery", js/tasks/templates.js: the Templates page section and the gallery buttons), Summary
 (`featReports`, group "reports", js/views/boards.js: Progress metrics charts, the Summary page and its sidebar entry, worklog
 Share summary and row exports, the Finish day celebration).
+Docs pages (js/notes/docs-*.js; what records, syncs or notifies stays at start-up): Page history (`featDocsHistory`, group
+"history": the history browser), Publishing (`featPublish`, group "publish": the Share dialogs, the HTML export and Settings →
+Published to the web; items already published keep re-publishing themselves while it is off), Comments on pages
+(`featDocComments`, group "comments": the panel, highlights and Comment button; remote comments still notify) and Page AI tools
+(`featDocsAI`, group "docsai": loaded when idle while an AI provider is set up). The AFFiNE preset turns all four on (Anytype and
+Plane: page history; Plane: publishing).
 The keys sync in the "choices" group (lib/sync-merge.js `CHOICE_KEYS`) and go into the settings file as booleans
 (`Lazy.group` calls `SettingsFile.allow`). Only UI and behaviour code is gated: the features' data (pages, tasks, UDAs,
-journals, the slip box) still load, sync, export and back up. Tests: features.smoke.js FT-01–FT-09, features.test.js.
+journals, the slip box) still load, sync, export and back up. Tests: features.smoke.js FT-01–FT-12, features.test.js.
 
 **Start-up weight.** js/core/ui-base.js holds the `CHOICES` registry and two helpers (`filterMode()`, `plainDateField(wide)`);
 js/settings/settings-search.js the `cho` section, which loads js/settings/choices.js on first use (the Settings search index

@@ -8432,5 +8432,13 @@
   "lzf.cals": "Sinkronisasi kalender dua arah",
   "lzf.calsH": "Selaraskan tugas bertanggal dengan kalender Google atau Outlook. Tugas yang sudah tertaut tetap menyimpan acaranya saat ini mati.",
   "lzf.plh": "Beranda, analitik, dan dasbor",
-  "lzf.plhH": "Beranda gaya Plane dengan widget, Pekerjaan Anda, dasbor, dan grafik analitik khusus. Pembuat setiap item tetap dicatat saat ini mati."
+  "lzf.plhH": "Beranda gaya Plane dengan widget, Pekerjaan Anda, dasbor, dan grafik analitik khusus. Pembuat setiap item tetap dicatat saat ini mati.",
+  "lzf.hist": "Riwayat halaman",
+  "lzf.histH": "Telusuri, bandingkan, dan pulihkan versi halaman sebelumnya. Versi tetap disimpan saat ini dimatikan.",
+  "lzf.pub": "Penerbitan",
+  "lzf.pubH": "Bagikan halaman, tampilan, dan formulir di web, atau simpan sebagai halaman web mandiri. Item yang sudah diterbitkan tetap diperbarui saat ini dimatikan.",
+  "lzf.cmt": "Komentar di halaman",
+  "lzf.cmtH": "Pilih teks di halaman untuk mengomentarinya, membalas, dan menyelesaikan utas. Komentar orang lain tetap disinkronkan dan memberi tahu Anda saat ini dimatikan.",
+  "lzf.ai": "Alat AI halaman",
+  "lzf.aiH": "Tanya AI di samping halaman, deskripsikan gambar, jelaskan kode, serta buat peta pikiran dan slide. Disiapkan di latar belakang setelah penyedia AI disiapkan."
 }

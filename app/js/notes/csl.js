@@ -2,6 +2,7 @@
 "use strict";
 const W12Csl = (() => {
   const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+  /** Decode XML character references and the named entities a CSL file uses. */
   const ent = s => String(s).replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e] != null ? ENT[e] : m));
   /** Minimal XML reader for CSL files: elements, attributes, text. Returns the <style> element {name, attrs, kids} or null. */
   function parseXml(src) {

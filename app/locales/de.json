@@ -8432,5 +8432,13 @@
   "lzf.cals": "Zwei-Wege-Kalendersynchronisierung",
   "lzf.calsH": "Aufgaben mit Datum mit einem Google- oder Outlook-Kalender abgleichen. Bereits verknüpfte Aufgaben behalten ihre Termine, auch wenn dies aus ist.",
   "lzf.plh": "Start, Analysen und Dashboards",
-  "lzf.plhH": "Start im Plane-Stil mit Widgets, Deine Arbeit, Dashboards und eigenen Analysediagrammen. Wer ein Element angelegt hat, wird auch bei ausgeschalteter Funktion erfasst."
+  "lzf.plhH": "Start im Plane-Stil mit Widgets, Deine Arbeit, Dashboards und eigenen Analysediagrammen. Wer ein Element angelegt hat, wird auch bei ausgeschalteter Funktion erfasst.",
+  "lzf.hist": "Seitenverlauf",
+  "lzf.histH": "Frühere Versionen einer Seite durchsuchen, vergleichen und wiederherstellen. Versionen werden weiter gespeichert, solange dies aus ist.",
+  "lzf.pub": "Veröffentlichen",
+  "lzf.pubH": "Seiten, Ansichten und Formulare im Web teilen oder als eigenständige Webseiten speichern. Bereits Veröffentlichtes wird weiter aktualisiert, solange dies aus ist.",
+  "lzf.cmt": "Kommentare auf Seiten",
+  "lzf.cmtH": "Text auf einer Seite markieren, um ihn zu kommentieren, zu antworten und Threads zu erledigen. Kommentare anderer werden weiter synchronisiert und melden sich, solange dies aus ist.",
+  "lzf.ai": "KI-Werkzeuge für Seiten",
+  "lzf.aiH": "Neben einer Seite die KI fragen, Bilder beschreiben, Code erklären sowie Mindmaps und Folien erstellen. Wird im Hintergrund vorbereitet, sobald ein KI-Anbieter eingerichtet ist."
 }

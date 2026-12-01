@@ -58,6 +58,8 @@ const LAZY = {
   Integrations: "object",
   // Lazy group "importers" (js/io/import-ui.js): the parsers (js/io/importers.js, importers-more.js), the preview, export formats
   Importers: "object", IOX: "object",
+  // Lazy group "publish" (js/notes/docs-publish.js): the document renderer (lib/doc-render.js) with the Share dialogs (js/notes/docs-publish-ui.js)
+  TrellisDocRender: "object",
 };
 
 (async () => {

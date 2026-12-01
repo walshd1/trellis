@@ -8432,5 +8432,13 @@
   "lzf.cals": "Tovejs kalendersynkronisering",
   "lzf.calsH": "Hold opgaver med datoer i takt med en Google- eller Outlook-kalender. Allerede forbundne opgaver beholder deres begivenheder, når dette er slået fra.",
   "lzf.plh": "Hjem, analyser og dashboards",
-  "lzf.plhH": "Hjem i Plane-stil med widgets, Dit arbejde, dashboards og egne analysediagrammer. Hvem der oprettede hvert element registreres stadig, når dette er slået fra."
+  "lzf.plhH": "Hjem i Plane-stil med widgets, Dit arbejde, dashboards og egne analysediagrammer. Hvem der oprettede hvert element registreres stadig, når dette er slået fra.",
+  "lzf.hist": "Sidehistorik",
+  "lzf.histH": "Gennemse, sammenlign og gendan tidligere versioner af en side. Versioner gemmes stadig, mens dette er slået fra.",
+  "lzf.pub": "Udgivelse",
+  "lzf.pubH": "Del sider, visninger og formularer på nettet, eller gem dem som selvstændige websider. Allerede udgivne elementer opdateres fortsat, mens dette er slået fra.",
+  "lzf.cmt": "Kommentarer på sider",
+  "lzf.cmtH": "Markér tekst på en side for at kommentere den, svare og løse tråde. Andres kommentarer synkroniseres og giver stadig besked, mens dette er slået fra.",
+  "lzf.ai": "AI-værktøjer til sider",
+  "lzf.aiH": "Spørg AI ved siden af en side, beskriv billeder, forklar kode, og lav mindmaps og dias. Gøres klar i baggrunden, når en AI-udbyder er sat op."
 }

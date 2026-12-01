@@ -8432,5 +8432,13 @@
   "lzf.cals": "Kétirányú naptárszinkronizálás",
   "lzf.calsH": "A dátumos feladatok összhangban tartása egy Google- vagy Outlook-naptárral. A már összekapcsolt feladatok kikapcsolva is megtartják eseményeiket.",
   "lzf.plh": "Kezdőlap, elemzések és irányítópultok",
-  "lzf.plhH": "Plane-stílusú kezdőlap widgetekkel, a Saját munkáddal, irányítópultokkal és egyéni elemzési diagramokkal. Az elemek létrehozója kikapcsolva is rögzül."
+  "lzf.plhH": "Plane-stílusú kezdőlap widgetekkel, a Saját munkáddal, irányítópultokkal és egyéni elemzési diagramokkal. Az elemek létrehozója kikapcsolva is rögzül.",
+  "lzf.hist": "Oldalelőzmények",
+  "lzf.histH": "Egy oldal korábbi változatainak böngészése, összehasonlítása és visszaállítása. A változatok kikapcsolt állapotban is mentésre kerülnek.",
+  "lzf.pub": "Közzététel",
+  "lzf.pubH": "Oldalak, nézetek és űrlapok megosztása a weben, vagy mentésük önálló weboldalként. A már közzétett elemek kikapcsolt állapotban is frissülnek.",
+  "lzf.cmt": "Megjegyzések az oldalakon",
+  "lzf.cmtH": "Jelölj ki szöveget egy oldalon, hogy megjegyzést fűzz hozzá, válaszolj és lezárd a szálakat. Mások megjegyzései kikapcsolt állapotban is szinkronizálódnak és értesítenek.",
+  "lzf.ai": "MI-eszközök az oldalakhoz",
+  "lzf.aiH": "Kérdezd az MI-t egy oldal mellett, írass le képeket, magyaráztass kódot, készíts gondolattérképet és diákat. Ha be van állítva MI-szolgáltató, a háttérben előkészül."
 }

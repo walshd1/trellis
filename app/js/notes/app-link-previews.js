@@ -43,6 +43,7 @@
    *  NET-05: also a trailing dot ("localhost.") and IPv6 forms that carry an IPv4 address (::a.b.c.d, ::ffff:, NAT64, 6to4). */
   // IANA special-purpose ranges, in step with desktop/src-tauri/src/lib.rs ip_never / ip_local and server/src/safe-fetch.js
   const v4Bad = (a, b, c) => a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 192 && b === 0 && (c === 0 || c === 2)) || (a === 192 && b === 88 && c === 99) || (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) || (a === 203 && b === 0 && c === 113);
+  /** Whether a link preview may be fetched for an address: http(s) only, no local, private or link-local hosts (IPv4 and IPv6 forms). */
   function hostOk(u) {
     let h; try { const x = new URL(u); if (!/^https?:$/.test(x.protocol)) return false; h = x.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, ""); } catch (e) { return false; }
     if (!h || h === "localhost" || /\.(localhost|local|internal|lan|home|home\.arpa)$/.test(h) || !h.includes(".") && !h.includes(":")) return false;
@@ -85,6 +86,7 @@
     })();
     lpMem.set(url, p); const v = await p; if (v && v.ask) lpMem.delete(url); else lpMem.set(url, v); return v;
   }
+  /** Fill a link card with its preview (title, description, image), or show the Look up button while a lookup waits for consent. */
   function fillCard(a, v) {
     if (v && v.ask && a.isConnected && !(a.nextElementSibling && a.nextElementSibling.dataset.w10aAsk)) { // waits for a click (no prompt for what is merely on screen)
       const b = document.createElement("button"); b.type = "button"; b.className = "btn sm"; b.dataset.w10aAsk = "1"; b.textContent = IT("netShow", "Show preview");
@@ -98,6 +100,7 @@
     if (v.image && !a.querySelector(".w9p-lp-img")) { const im = document.createElement("img"); im.className = "w9p-lp-img"; im.alt = ""; im.loading = "lazy"; im.referrerPolicy = "no-referrer"; im.src = v.image; im.onerror = () => im.remove(); a.appendChild(im); }
     a.classList.add("w9p-lp");
   }
+  /** Turn the link cards inside root into previews where lookups are allowed. @returns {number} cards filled */
   function enhanceCards(root) {
     if (!appEnv() || (W.W9P && W.W9P.previewOn && W.W9P.previewOn())) return 0; let n = 0;
     if (lpGet("lookupTitles", null) !== true) { if (document.querySelector(".afe-card-a")) W13C.whenLook(() => enhanceCards(), "w10a-cards"); return 0; }

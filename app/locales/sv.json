@@ -8432,5 +8432,13 @@
   "lzf.cals": "Tvåvägssynk av kalender",
   "lzf.calsH": "Håll uppgifter med datum i takt med en Google- eller Outlook-kalender. Redan länkade uppgifter behåller sina händelser när detta är av.",
   "lzf.plh": "Hem, analyser och instrumentpaneler",
-  "lzf.plhH": "Hem i Plane-stil med widgetar, Ditt arbete, instrumentpaneler och egna analysdiagram. Vem som skapade varje objekt registreras även när detta är av."
+  "lzf.plhH": "Hem i Plane-stil med widgetar, Ditt arbete, instrumentpaneler och egna analysdiagram. Vem som skapade varje objekt registreras även när detta är av.",
+  "lzf.hist": "Sidhistorik",
+  "lzf.histH": "Bläddra bland, jämför och återställ tidigare versioner av en sida. Versioner sparas även när detta är avstängt.",
+  "lzf.pub": "Publicering",
+  "lzf.pubH": "Dela sidor, vyer och formulär på webben, eller spara dem som fristående webbsidor. Redan publicerade objekt uppdateras även när detta är avstängt.",
+  "lzf.cmt": "Kommentarer på sidor",
+  "lzf.cmtH": "Markera text på en sida för att kommentera den, svara och lösa trådar. Andras kommentarer synkas och meddelar dig även när detta är avstängt.",
+  "lzf.ai": "AI-verktyg för sidor",
+  "lzf.aiH": "Fråga AI bredvid en sida, beskriv bilder, förklara kod och gör tankekartor och bilder. Förbereds i bakgrunden när en AI-leverantör är konfigurerad."
 }

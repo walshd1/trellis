@@ -8432,5 +8432,13 @@
   "lzf.cals": "Đồng bộ lịch hai chiều",
   "lzf.calsH": "Giữ các việc có ngày khớp với lịch Google hoặc Outlook. Các việc đã liên kết vẫn giữ sự kiện khi tắt mục này.",
   "lzf.plh": "Trang chủ, phân tích và bảng điều khiển",
-  "lzf.plhH": "Trang chủ kiểu Plane với tiện ích, Việc của bạn, bảng điều khiển và biểu đồ phân tích tùy chỉnh. Người tạo mỗi mục vẫn được ghi lại khi tắt mục này."
+  "lzf.plhH": "Trang chủ kiểu Plane với tiện ích, Việc của bạn, bảng điều khiển và biểu đồ phân tích tùy chỉnh. Người tạo mỗi mục vẫn được ghi lại khi tắt mục này.",
+  "lzf.hist": "Lịch sử trang",
+  "lzf.histH": "Duyệt, so sánh và khôi phục các phiên bản trước của một trang. Các phiên bản vẫn được lưu khi tùy chọn này tắt.",
+  "lzf.pub": "Xuất bản",
+  "lzf.pubH": "Chia sẻ trang, chế độ xem và biểu mẫu lên web, hoặc lưu chúng thành trang web độc lập. Các mục đã xuất bản vẫn được cập nhật khi tùy chọn này tắt.",
+  "lzf.cmt": "Bình luận trên trang",
+  "lzf.cmtH": "Chọn văn bản trên trang để bình luận, trả lời và giải quyết chuỗi thảo luận. Bình luận của người khác vẫn được đồng bộ và thông báo cho bạn khi tùy chọn này tắt.",
+  "lzf.ai": "Công cụ AI cho trang",
+  "lzf.aiH": "Hỏi AI bên cạnh trang, mô tả hình ảnh, giải thích mã, tạo sơ đồ tư duy và trang trình bày. Được chuẩn bị ở chế độ nền khi đã thiết lập nhà cung cấp AI."
 }

@@ -8432,5 +8432,13 @@
   "lzf.cals": "Tweerichtingsagendasynchronisatie",
   "lzf.calsH": "Houd taken met een datum gelijk met een Google- of Outlook-agenda. Al gekoppelde taken houden hun afspraken als dit uit staat.",
   "lzf.plh": "Start, analyses en dashboards",
-  "lzf.plhH": "Start in Plane-stijl met widgets, Jouw werk, dashboards en eigen analysegrafieken. Wie een item maakte wordt nog vastgelegd als dit uit staat."
+  "lzf.plhH": "Start in Plane-stijl met widgets, Jouw werk, dashboards en eigen analysegrafieken. Wie een item maakte wordt nog vastgelegd als dit uit staat.",
+  "lzf.hist": "Paginageschiedenis",
+  "lzf.histH": "Eerdere versies van een pagina bekijken, vergelijken en terugzetten. Versies worden ook opgeslagen als dit uit staat.",
+  "lzf.pub": "Publiceren",
+  "lzf.pubH": "Pagina's, weergaven en formulieren op het web delen, of opslaan als losse webpagina's. Al gepubliceerde items worden ook bijgewerkt als dit uit staat.",
+  "lzf.cmt": "Opmerkingen op pagina's",
+  "lzf.cmtH": "Selecteer tekst op een pagina om er een opmerking bij te maken, te antwoorden en draadjes af te ronden. Opmerkingen van anderen worden ook gesynchroniseerd en gemeld als dit uit staat.",
+  "lzf.ai": "AI-hulpmiddelen voor pagina's",
+  "lzf.aiH": "AI vragen naast een pagina, afbeeldingen beschrijven, code uitleggen en mindmaps en dia's maken. Wordt op de achtergrond klaargezet zodra een AI-aanbieder is ingesteld."
 }

@@ -360,7 +360,7 @@ const ZKX = (() => {
   if (!globalThis.document || !globalThis.ZK || !ZK.tabs) return null;
   const X = { M: null, test: {} };
   let lp = null;
-  const load = X.load = () => lp || (lp = lzJS("notes/zettel-more-ui").then(() => X.M, e => { lp = null; throw e; }));
+  const load = X.load = () => lp || (lp = Lazy.load("zettelkasten").then(() => X.M, e => { lp = null; throw e; }));
   /* The slip box's extra views and tools as a Lazy group (CONTRACT.md section 5 "Lazy groups"): loaded when the browser is idle
      while Settings → Choose how Trellis works → Features → Slip box tools is on (featZettelkasten; unset, it follows the
      Zettelkasten switch zk.on), and on first use as before. */

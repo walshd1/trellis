@@ -8432,5 +8432,13 @@
   "lzf.cals": "Sincronização bidirecional da agenda",
   "lzf.calsH": "Mantenha as tarefas com data alinhadas a uma agenda do Google ou do Outlook. Tarefas já vinculadas mantêm seus eventos com isto desligado.",
   "lzf.plh": "Início, análises e painéis",
-  "lzf.plhH": "Início no estilo Plane com widgets, Seu trabalho, painéis e gráficos de análise personalizados. Quem criou cada item continua registrado com isto desligado."
+  "lzf.plhH": "Início no estilo Plane com widgets, Seu trabalho, painéis e gráficos de análise personalizados. Quem criou cada item continua registrado com isto desligado.",
+  "lzf.hist": "Histórico da página",
+  "lzf.histH": "Navegue, compare e restaure versões anteriores de uma página. As versões continuam sendo salvas enquanto isto estiver desativado.",
+  "lzf.pub": "Publicação",
+  "lzf.pubH": "Compartilhe páginas, visualizações e formulários na web ou salve-os como páginas web independentes. Itens já publicados continuam sendo atualizados enquanto isto estiver desativado.",
+  "lzf.cmt": "Comentários em páginas",
+  "lzf.cmtH": "Selecione um texto na página para comentá-lo, responder e resolver conversas. Os comentários de outras pessoas continuam sincronizando e avisando você enquanto isto estiver desativado.",
+  "lzf.ai": "Ferramentas de IA para páginas",
+  "lzf.aiH": "Pergunte à IA ao lado da página, descreva imagens, explique código e crie mapas mentais e slides. É preparado em segundo plano quando um provedor de IA está configurado."
 }

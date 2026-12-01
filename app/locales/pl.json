@@ -8432,5 +8432,13 @@
   "lzf.cals": "Dwukierunkowa synchronizacja kalendarza",
   "lzf.calsH": "Utrzymuj zadania z datami w zgodzie z kalendarzem Google lub Outlook. Już połączone zadania zachowują swoje wydarzenia, gdy to jest wyłączone.",
   "lzf.plh": "Strona główna, analizy i pulpity",
-  "lzf.plhH": "Strona główna w stylu Plane z widżetami, Twoją pracą, pulpitami i własnymi wykresami analiz. Autor każdego elementu jest zapisywany także, gdy to jest wyłączone."
+  "lzf.plhH": "Strona główna w stylu Plane z widżetami, Twoją pracą, pulpitami i własnymi wykresami analiz. Autor każdego elementu jest zapisywany także, gdy to jest wyłączone.",
+  "lzf.hist": "Historia strony",
+  "lzf.histH": "Przeglądaj, porównuj i przywracaj wcześniejsze wersje strony. Wersje są zapisywane także wtedy, gdy ta funkcja jest wyłączona.",
+  "lzf.pub": "Publikowanie",
+  "lzf.pubH": "Udostępniaj strony, widoki i formularze w sieci lub zapisuj je jako samodzielne strony internetowe. Już opublikowane elementy są aktualizowane także wtedy, gdy ta funkcja jest wyłączona.",
+  "lzf.cmt": "Komentarze na stronach",
+  "lzf.cmtH": "Zaznacz tekst na stronie, aby go skomentować, odpowiadać i rozwiązywać wątki. Komentarze innych nadal się synchronizują i powiadamiają cię, gdy ta funkcja jest wyłączona.",
+  "lzf.ai": "Narzędzia AI dla stron",
+  "lzf.aiH": "Pytaj AI obok strony, opisuj obrazy, objaśniaj kod oraz twórz mapy myśli i slajdy. Przygotowywane w tle, gdy dostawca AI jest skonfigurowany."
 }

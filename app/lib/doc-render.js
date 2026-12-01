@@ -18,7 +18,8 @@
  *   table({columns, rows}) → HTML table fragment (cells as text)
  *   form({fields, desc, submit, action, token, honeypot}) → HTML form fragment
  *   esc(s), safeHref(u), safeImg(u, max), slug(text)
- * Loaded at start-up (js/notes/docs-publish.js captures TrellisDocRender) and vendored to the server (server/vendor/doc-render.js).
+ * Loaded on first use (the Lazy group "publish" of js/notes/docs-publish.js, and lzSrc before building a published copy, the AI
+ * slide deck or a slip-box note's HTML export), not at start-up; vendored to the server (server/vendor/doc-render.js).
  * Tests: server/test/publish.test.js, app/test/docs-publish.smoke.js. */
 "use strict";
 const TrellisDocRender = (() => {

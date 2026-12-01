@@ -41,6 +41,7 @@ const OM = (() => {
   const rid = () => { try { return "pg" + TrellisIds.newId(); } catch (e) { return "pg" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); } };
   const live = id => { const r = id ? PG()[id] : null; return r && !r.deletedAt ? r : null; };
   function writeRec(r) { r.updatedAt = Date.now(); W9P.save(r); scheduleRender(); sideSoon(); return r; }
+  /** A new object record of a kind (type, prop, set, …) in the pages collection, in the open workspace, saved. @returns {object} the record */
   function newRec(otype, fields, id) {
     const r = Object.assign({ id: id || rid(), otype, title: "", body: "", createdAt: Date.now(), updatedAt: Date.now(), deletedAt: null }, fields);
     const ws = wsNow(); if (ws !== "default" && !r.workspaceId) r.workspaceId = ws;
@@ -52,11 +53,13 @@ const OM = (() => {
   /* ================================================================ types */
   const BT = k => M.BUILTIN.find(b => b.key === k);
   const bRecId = key => M.builtinRecId(key) + wsSuffix();
+  /** A built-in type as a type object, with the name, icon, layout and properties its stored record overrides. */
   function builtin(b) {
     const r = live(bRecId(b.key));
     return { id: b.key, key: b.key, builtin: true, name: (r && r.title) || IT("bt." + b.key, b.name), plural: (r && r.plural) || IT("btp." + b.key, b.plural), icon: (r && r.icon) || b.icon,
       layout: b.layout, props: r && Array.isArray(r.props) ? r.props.slice() : b.props.map(p => p + wsSuffix()), tplId: (r && r.tplId) || null, rec: r, views: r && Array.isArray(r.views) ? r.views : null };
   }
+  /** A user-made type record → the type object (name, plural, icon, layout, properties, template, views). */
   function fromRec(r) {
     return { id: r.id, name: String(r.title || "").trim() || IT("untitledType", "Untitled type"), plural: r.plural || "", icon: r.icon || "📄", layout: M.LAYOUTS.includes(r.layout) ? r.layout : "basic",
       props: Array.isArray(r.props) ? r.props.slice() : [], tplId: r.tplId || null, rec: r, views: Array.isArray(r.views) ? r.views : null };
@@ -67,8 +70,11 @@ const OM = (() => {
     Object.values(S.projects).forEach(p => { if (!p || p.deletedAt || !Array.isArray(p.itemTypes)) return; p.itemTypes.forEach(x => { if (x && x.id) out.push({ id: x.id, name: x.name || IT("untitledType", "Untitled type"), plural: "", icon: x.icon || "✅", layout: "task", props: Array.isArray(x.fields) ? x.fields.slice() : (p.fields || []).map(f => f.id), plane: p.id, tplId: null, views: null }); }); });
     return out;
   }
+  /** The Plane epic type (work items marked as epics). */
   const epic = () => ({ id: "epic", name: LX("plx.epic", "Epic"), plural: LX("plx.epics", "Epics"), icon: "⚡", layout: "task", props: [], plane: "*", tplId: null, views: null });
+  /** Every type: built-in (system ones with o.sys), user-made by name, and the Plane work-item types (unless o.noPlane). */
   function types(o = {}) { return M.BUILTIN.filter(b => o.sys || !b.sys).map(builtin).concat(recsOf("type").filter(r => !r.builtin).map(fromRec).sort((a, b) => a.name.localeCompare(b.name)), o.noPlane ? [] : planeTypes().concat([epic()])); }
+  /** A type by id (built-in, user-made or a Plane work-item type), or null. */
   function type(id) {
     if (!id) return null; const b = BT(id); if (b) return builtin(b);
     const r = live(id); if (r && r.otype === "type") return r.builtin && BT(r.builtin) ? builtin(BT(r.builtin)) : fromRec(r);
@@ -91,11 +97,13 @@ const OM = (() => {
   }
   /** The same record without creating one (for reads during render). */
   function typeRecPeek(id) { const b = BT(id); if (b) return live(bRecId(b.key)); const r = live(id); return r && r.otype === "type" ? r : null; }
+  /** Create a user type (name, plural, icon, layout, properties) and save it. @returns {object} the type */
   function createType(o = {}) {
     const name = String(o.name || "").trim().slice(0, 80) || IT("newType", "New type");
     const r = newRec("type", { title: name, plural: String(o.plural || "").trim().slice(0, 80), icon: o.icon || "📄", layout: M.LAYOUTS.includes(o.layout) ? o.layout : "basic", props: Array.isArray(o.props) ? o.props.slice() : [], tplId: null });
     regSlash(); return fromRec(r);
   }
+  /** Change a type's settings (a Plane work-item type's stay in its project's itemTypes, a built-in gets an override record). @returns {object|null} the type */
   function updateType(id, patch) {
     const t = type(id); if (!t) return null;
     if (t.plane) { // a Plane work-item type: its settings stay in project.itemTypes (old clients read them there)
@@ -118,11 +126,13 @@ const OM = (() => {
 
   /* ================================================================ the property library */
   const BP = id => M.BUILTIN_PROPS.find(p => p.id + wsSuffix() === id || p.id === id);
+  /** A property record → the field shape the database views use (name, type, icon, options, format, relation). */
   function asField(r) {
     return { id: r.id, name: String(r.title || "").trim() || LX("afd.rollTarget", "Property"), type: PROP_TYPES[r.ptype] ? r.ptype : "text", icon: r.icon || "", options: Array.isArray(r.options) ? r.options : [],
       format: r.format, relation: r.relation, rollup: r.rollup, ai: r.ai, objTypes: Array.isArray(r.objTypes) ? r.objTypes : [], rec: r };
   }
   const virtualProp = b => ({ id: b.id + wsSuffix(), name: IT("bp." + b.id, b.name), type: b.format, icon: "", options: [], objTypes: [], rec: null, builtin: true });
+  /** Every property: the stored ones and the built-in ones not stored yet, by name. */
   function props() {
     const have = recsOf("prop"); const ids = new Set(have.map(r => r.id));
     return have.map(asField).concat(M.BUILTIN_PROPS.map(virtualProp).filter(f => !ids.has(f.id))).sort((a, b) => a.name.localeCompare(b.name));
@@ -134,13 +144,16 @@ const OM = (() => {
     for (const p of Object.values(S.projects)) { const f = p && !p.deletedAt && (p.fields || []).find(x => x.id === id); if (f) return Object.assign({}, f, { objTypes: [] }); }
     return null;
   }
+  /** A property's record (a built-in one gets an unsaved record to edit), or null. */
   function propRec(id) { const r = live(id); if (r && r.otype === "prop") return r; const b = BP(id); return b ? newRec("prop", { title: "", ptype: b.format, options: [] }, b.id + wsSuffix()) : null; }
+  /** Create a property (name, format, options, relation) and save it. @returns {object} the property as a field */
   function createProp(o = {}) {
     const ptype = PROP_TYPES[o.ptype] ? o.ptype : "text";
     const r = newRec("prop", { title: String(o.name || "").trim().slice(0, 120) || LX("afd.rollTarget", "Property"), ptype, icon: "", options: Array.isArray(o.options) ? o.options : [], objTypes: Array.isArray(o.objTypes) ? o.objTypes : [] });
     if (ptype === "number") r.format = { style: "plain", decimals: "" };
     W.mirror(); return asField(r);
   }
+  /** Change a property's name, format, icon, options or relation, save it and mirror it to the projects that use it. @returns {object|null} */
   function updateProp(id, patch) {
     const r = propRec(id); if (!r) return null;
     ["title", "ptype", "icon", "options", "format", "relation", "objTypes"].forEach(k => { if (patch[k] !== undefined) r[k] = patch[k]; });
@@ -156,6 +169,7 @@ const OM = (() => {
   }
   /* Migration of project fields into the library, and the mirror between the two (see the header). */
   let mirroring = false;
+  /** Copy a shared property's name, format and options into the project fields that use it (old clients read them there). */
   function mirrorToProjects(r) {
     if (mirroring) return; mirroring = true;
     try {
@@ -167,6 +181,7 @@ const OM = (() => {
       });
     } finally { mirroring = false; }
   }
+  /** Move project fields into shared property records once per start (lib/objmodel.js migratePlan). @returns {number} properties made */
   function migrate() {
     if (!S.ready || mirroring) return 0;
     const have = new Set(Object.keys(PG()).filter(id => PG()[id] && PG()[id].otype === "prop"));
@@ -229,6 +244,7 @@ const OM = (() => {
   /* ================================================================ objects */
   const isBox = p => !!(p.tplBox || p.dailyBox || (p.zk && p.zk.box));
   let tplBoxIds = null;
+  /** Whether a page is a template (it lives under a templates box). */
   const isTplPage = p => { if (!tplBoxIds) tplBoxIds = new Set(Object.values(PG()).filter(x => x && x.tplBox).map(x => x.id)); return !!(p.parentId && tplBoxIds.has(p.parentId)); };
   Store.on("change", () => { tplBoxIds = null; });
   /** Every object of the open workspace: pages (not the Templates / daily / slip-box containers, not templates), queries,
@@ -241,6 +257,7 @@ const OM = (() => {
     activeProjects().forEach(p => out.push({ id: p.id, coll: "projects", rec: p }));
     return out;
   }
+  /** Any object id → {id, coll, rec} (a page or set, a task or a project), or null for types, properties, folders and missing ids. */
   function row(id) {
     if (!id) return null; const p = live(id);
     if (p) return p.otype === "type" || p.otype === "prop" || p.otype === "folder" ? null : { id, coll: "pages", rec: p };
@@ -250,7 +267,9 @@ const OM = (() => {
   }
   const title = rw => (rw.coll === "projects" ? rw.rec.name || "" : rw.coll === "pages" ? AFP.titleOf(rw.rec) : rw.rec.title || LX("afd.untitled", "Untitled"));
   const icon = rw => rw.rec.icon || (type(typeIdOf(rw.rec, rw.coll)) || {}).icon || "📄";
+  /** The route that opens an object row. */
   const route = rw => (rw.coll === "projects" ? "project-" + rw.id : rw.coll === "tasks" ? "taskpage-" + rw.id : rw.rec.otype === "set" ? "set-" + rw.id : rw.rec.otype === "collection" ? "coll-" + rw.id : rw.rec.otype === "file" ? "file-" + rw.rec.att : "page-" + rw.id);
+  /** Merge fields into an object's record in its own collection (task, project or page) and save. @returns {object|null} */
   function patchRec(coll, id, patch) {
     if (coll === "tasks") return updateTask(id, patch);
     if (coll === "projects") { const p = S.projects[id]; if (!p) return null; Object.assign(p, patch); saveProject(p); return p; }
@@ -278,6 +297,7 @@ const OM = (() => {
     return { value: r[key] == null ? null : r[key], format: "text" };
   }
   const blank = v => v == null || v === "" || (Array.isArray(v) && !v.length) || (v === false);
+  /** Set a property value on an object (normalised by the property's format; relations keep both sides in step) and save. @returns {boolean} */
   function setVal(coll, id, propId, v) {
     const rw = row(id) || (coll === "pages" && live(id) ? { coll, rec: live(id) } : null); const f = prop(propId); if (!rw || !f) return false;
     if (PROP_TYPES[f.type] && PROP_TYPES[f.type].computed) return false;
@@ -369,12 +389,15 @@ const OM = (() => {
   /** The UI parts, loaded on first use: objects-ui.js (panel, modals, library, type pages) first, then the views,
    * dates and graph parts (they extend OMUI). */
   const PARTS = ["js/objects/objects-views.js", "js/objects/objects-dates.js", "js/objects/objects-graph.js"];
+  /** Load a script by address. @returns {Promise<void>} */
   const loadJs = src => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.async = true; s.onload = () => res(); s.onerror = () => rej(new Error(src)); document.head.appendChild(s); });
+  /** Load the objects UI (js/objects/objects-ui.js and its parts) once. @returns {Promise<object>} OMUI */
   function ui() {
     if (globalThis.OMUI && globalThis.OMUI.ready) return Promise.resolve(globalThis.OMUI);
     if (!uiP) uiP = loadJs("js/objects/objects-ui.js").then(() => Promise.allSettled(PARTS.map(loadJs))).then(() => { if (!globalThis.OMUI) throw new Error("objects-ui"); globalThis.OMUI.ready = true; return globalThis.OMUI; }, e => { uiP = null; throw e; });
     return uiP;
   }
+  /** A "Loading…" body that loads the objects UI and re-renders. */
   const loading = () => { ui().then(() => renderBody(), () => toast(IT("loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted om-loading" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; };
   const viaUI = (fn, ...a) => ui().then(U => U[fn](...a));
 
@@ -394,6 +417,7 @@ const OM = (() => {
   /* Files as objects: the library (route files) and file pages (file-<attachment id>) are files.js, loaded on first use */
   let foP = null;
   const FU = () => { try { return FilesUI; } catch (e) { return null; } };
+  /** Load the file objects (lib/fileobj.js, js/objects/files.js) once. @returns {Promise<object>} */
   const files = () => foP || (foP = loadJs("lib/fileobj.js").then(() => loadJs("js/objects/files.js")).then(() => FU() || Promise.reject(new Error("files")), e => { foP = null; throw e; }));
   ["om-files", "om-file"].forEach(k => { BODY[k] = m => { if (FU()) return FU().body(m); files().then(() => renderBody(), () => toast(IT("loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted om-loading" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; }; });
   AFTER.push(m => { if (m && (m.kind === "om-files" || m.kind === "om-file")) files().then(U => U.after(m)); });
@@ -404,12 +428,15 @@ const OM = (() => {
   /* A description under the title (Anytype: "Show description"): the built-in Description property as one line of text,
      on when the object asks for it (showDesc) or its type does by default. */
   const descOn = (rec, coll) => (rec.showDesc != null ? !!rec.showDesc : !!(typeRecPeek(typeIdOf(rec, coll)) || {}).showDesc);
+  /** The description field under an object's title (where its type shows descriptions). */
   const descHTML = (rec, coll) => { if (!descOn(rec, coll)) return ""; const d = prop("sp-desc"); return d ? `<div class="om-desc"><input class="ctl om-descin" data-act-change="om-desc" data-coll="${coll}" data-id="${esc(rec.id)}" value="${esc((rec.cf || {})[d.id] || "")}" placeholder="${esc(IT("descPh", "Add a description"))}" aria-label="${esc(IT("bp.desc", "Description"))}" maxlength="500"></div>` : ""; };
   // featured properties under the title (FULL-ANYTYPE 131; objects-ui.js featModal / fillFeat)
   const featOf = W.featOf = (rec, coll) => (Array.isArray(rec.featured) ? rec.featured : (typeRecPeek(typeIdOf(rec, coll)) || {}).featured || []).filter(id => prop(id));
+  /** The banner on a type's template page. */
   const tplBar = rec => (rec.tplType ? `<div class="banner om-tplbar">${ic("copy")}<span>${esc(IT("tplEditing", "You are editing a template of {type}. Property values set here are copied into each new object.", { type: (type(rec.tplType) || {}).name || "" }))}</span></div>` : "");
   AFP.headExtras.push((rec, coll) => { if (rec.deletedAt) return ""; return `${tplBar(rec)}${descHTML(rec, coll)}${featOf(rec, coll).length ? `<ul class="om-feat" data-om-feat="${coll}:${esc(rec.id)}"></ul>` : ""}<div class="om-head" data-om-head="${coll}:${esc(rec.id)}">${chipHTML(rec, coll)}<button type="button" class="btn sm afp-ghost om-addprop" data-act="om-prop-add" data-coll="${coll}" data-id="${esc(rec.id)}">${ic("plus")}${esc(IT("addProp", "Add property"))}</button><button type="button" class="icon-btn sm" data-act="om-feat-pick" data-coll="${coll}" data-id="${esc(rec.id)}" title="${esc(IT("feat"))}" aria-label="${esc(IT("feat"))}">${ic("star")}</button><span class="sp"></span><button type="button" class="btn sm afp-ghost" data-act="om-graph-local" data-v="${esc(rec.id)}" title="${esc(LX("zk.local", "Local graph"))}">${ic("zkgraph")}<span class="om-hide-sm">${esc(LX("zk.local", "Local graph"))}</span></button></div><div class="om-props" data-om-props="${coll}:${esc(rec.id)}"></div>`; });
   DRAWER_SECTIONS.push(t => { if (t.deletedAt) return ""; setTimeout(fillPanels, 0); return `<div class="om-drawer"><div class="om-head" data-om-head="tasks:${esc(t.id)}">${chipHTML(t, "tasks")}<button type="button" class="btn sm afp-ghost om-addprop" data-act="om-prop-add" data-coll="tasks" data-id="${esc(t.id)}">${ic("plus")}${esc(IT("addProp", "Add property"))}</button></div><div class="om-props" data-om-props="tasks:${esc(t.id)}" data-drawer="1"></div></div>`; });
+  /** Fill every property panel on screen (pages, task pages, the drawer) with the object's properties, loading the UI when one has any. */
   function fillPanels() {
     const els = [...document.querySelectorAll("[data-om-props]")]; if (!els.length) return;
     const need = els.filter(el => { const [coll, id] = el.dataset.omProps.split(":"); const rec = coll === "tasks" ? S.tasks[id] : live(id); return rec && propsOf(rec, coll).filter(p => !(el.dataset.drawer && coll === "tasks" && (AF.fieldsOf(S.projects[rec.projectId]) || []).some(f => f.id === p))).length; });
@@ -421,6 +448,7 @@ const OM = (() => {
   /* ---------- layouts: the type's layout (or the object's own), width and title alignment on pages ---------- */
   /** The layout an object shows: its own (page.layout) or its type's. */
   const layoutOf = (rec, coll) => (rec && M.LAYOUTS.includes(rec.layout) ? rec.layout : (type(typeIdOf(rec, coll)) || {}).layout || "basic");
+  /** Apply each open page's layout (basic, profile, note, task) as a data attribute, and its header extras. */
   function applyLayouts() {
     document.querySelectorAll("#viewBody article.afp-doc[data-afp-page]").forEach(a => {
       const p = live(a.dataset.afpPage); if (!p) return; const lay = layoutOf(p, "pages");
@@ -450,6 +478,7 @@ const OM = (() => {
   AFP.moreItems.push((p, b) => b("om-desc-tg", "edit", descOn(p, "pages") ? IT("descHide", "Hide description") : IT("descShow", "Show description")));
   /* The default object type: Ctrl+N (and the palette's "New object") makes one of it, from its default template, and opens it. */
   const defType = () => { const t = type(S.settings.omDefaultType || "page"); return t && t.id !== "project" ? t : type("page"); };
+  /** Create an object of the default type and open it. */
   function newDefault() { const t = defType(); const rw = createObject(t.id, { open: true }); if (rw && rw.coll === "tasks" && S.route !== "taskpage-" + rw.id) go("taskpage-" + rw.id); return rw; }
   document.addEventListener("keydown", e => {
     if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.code !== "KeyN" || e.defaultPrevented) return;
@@ -482,10 +511,12 @@ const OM = (() => {
     { group: "Contextual", label: () => { if (!curObj()) throw new Error("none"); return IT("related", "Related objects"); }, run: () => { const rw = curObj(); if (rw) setTimeout(() => viaUI("relatedModal", rw.id), 0); } },
   ]);
 
+  /** Register a slash item "New <type>" for each type (not projects). */
   function regSlash() {
     if (!globalThis.AFE || !AFE.registerSlash) return;
     types({ noPlane: true }).filter(t => t.id !== "project").forEach(t => AFE.registerSlash({ id: "om-type-" + t.id, label: () => { const x = type(t.id); return IT("slashNew", "New {type}", { type: x ? x.name : t.name }); }, keywords: "object type new " + t.name.toLowerCase() + " " + (t.plural || "").toLowerCase(), icon: t.icon, run: st => slashCreate(st, t.id) }));
   }
+  /** Slash "New <type>": create the object and insert a mention of it at the caret. */
   function slashCreate(st, typeId) {
     if (!type(typeId)) { toast(IT("typeGone", "That type no longer exists.")); return; }
     const rw = createObject(typeId, { title: type(typeId).name });
@@ -509,13 +540,16 @@ const OM = (() => {
     if (rw.coll === "projects") return all().filter(t => t.projectId === rw.id && isOpen(t)).map(t => ({ id: t.id, coll: "tasks", rec: t }));
     return M.links(rw.coll === "tasks" ? rw.rec.notes : rw.rec.body).map(row).filter(Boolean);
   }
+  /** A sidebar widget reference (type:…, set:…, recent, favourites, …) → {label, icon, route}, or null when gone. */
   function refLabel(ref) {
     let m; if ((m = /^type:(.+)$/.exec(ref))) { const t = type(m[1]); return t ? { label: t.plural || t.name, icon: t.icon, route: "type-" + t.id } : null; }
     if (ref === "recent") return { label: IT("w.recent", "Recently edited"), icon: "🕘", route: "library" };
     if (ref === "favs") return { label: LX("afp.favs", "Favourites"), icon: "⭐", route: "library" };
     const rw = row(ref); return rw ? { label: title(rw), icon: icon(rw), route: route(rw) } : null;
   }
+  /** One object entry in a sidebar widget. */
   const navItem = (rw, depth, wid) => `<button class="nav om-wi" data-act="nav" data-route="${esc(route(rw))}" style="--om-d:${depth || 0}">${AFP.iconHTML(icon(rw))}<span class="t">${esc(title(rw))}</span></button>`;
+  /** A sidebar widget: its heading and objects as a list, tree or count (with move / style / remove in edit mode). */
   function widgetSide(w, edit) {
     const L = refLabel(w.ref); if (!L) return "";
     const style = STYLES.includes(w.style) ? w.style : "list";
@@ -529,6 +563,7 @@ const OM = (() => {
     else body = items.slice(0, lim).map(rw => navItem(rw, 0)).join("");
     return `<div class="om-w om-w-${style}" data-om-w="${esc(w.id)}">${head}<div class="om-wb">${body || `<div class="area-name">${esc(IT("wEmpty", "Nothing here yet"))}</div>`}${items.length > lim ? `<button class="nav om-wmore" data-act="nav" data-route="${esc(L.route)}"><span class="t">${esc(IT("wMore", "{count} more", { count: items.length - lim }))}</span></button>` : ""}</div></div>`;
   }
+  /** The sidebar's Library group: Library, the widgets and the edit toggle. */
   function sideHTML() {
     const edit = !!S.ui.omWEdit;
     const inner = `<button class="nav ${S.route === "library" ? "on" : ""}" data-act="nav" data-route="library"><span class="afp-nic">${ic("list")}</span><span class="t">${esc(IT("allObjects", "All objects"))}</span></button>`
@@ -539,6 +574,7 @@ const OM = (() => {
     const tools = `<button data-act="om-widget-add" aria-label="${esc(IT("addWidgetShort", "Add a widget"))}" title="${esc(IT("addWidgetShort", "Add a widget"))}">${ic("plus")}</button><button data-act="om-w-edit" aria-pressed="${edit}" aria-label="${esc(IT("editWidgets", "Edit widgets"))}" title="${esc(IT("editWidgets", "Edit widgets"))}">${ic("edit")}</button>`;
     return navGroupHTML("om-side", IT("objects", "Objects"), inner, tools);
   }
+  /** Put or refresh the Library group in the sidebar (redrawn only when it changed). */
   function ensureSide() {
     const side = document.getElementById("side"); if (!side) return;
     const cur = side.querySelector('[data-nav-group="om-side"]'); const h = sideHTML(); const sig = h.length + ":" + S.route + ":" + JSON.stringify(wlist().map(w => w.id));
@@ -551,9 +587,11 @@ const OM = (() => {
   W.ensureSide = ensureSide;
   let mo = null;
   AFTER.push(() => { ensureSide(); const side = document.getElementById("side"); if (side && !mo) { mo = new MutationObserver(() => { if (!side.querySelector('[data-nav-group="om-side"]')) ensureSide(); }); mo.observe(side, { childList: true }); } });
+  /** Save the sidebar widgets into the home widgets setting (merged into the Plane home order when that is in use). */
   function saveW(list) { const rest = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => !w || !w.ref); S.settings.homeWidgets = PLH.layout ? orderMerge(list) : rest.concat(list); saveSettings(); ensureSide(); }
   /** Keep built-in Home widgets where they are; object widgets in the order given. */
   function orderMerge(list) { const all0 = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => w && (!w.ref || list.some(x => x.id === w.id))); let k = 0; const res = all0.map(w => (w.ref ? list[k++] : w)); list.slice(k).forEach(w => res.push(w)); return res; }
+  /** Add a sidebar widget for a reference. @returns {object|null} the widget */
   function addWidget(ref, style = "list") { if (!refLabel(ref)) return null; const w = { id: "ow" + newId(), on: true, ref, style: STYLES.includes(style) ? style : "list", side: true }; saveW(wlist().concat([w])); return w; }
   Object.assign(ACT, {
     "om-w-edit": () => { S.ui.omWEdit = !S.ui.omWEdit; ensureSide(); },

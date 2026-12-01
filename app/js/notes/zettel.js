@@ -25,6 +25,7 @@ const ZettelCore = (() => {
   const tokens = id => String(id).match(/\d+|[a-z]+/g) || [];
   /** Parent in the Folgezettel tree: 1a2 → 1a, 1a → 1, 1 → null. Timestamp IDs (one number) have no parent. */
   function lhParent(id) { if (!isLuhmann(id)) return null; const t = tokens(id); return t.length > 1 ? t.slice(0, -1).join("") : null; }
+  /** The next letter suffix in a Luhmann id (a → b, z → aa, az → ba). */
   function nextLetters(s) { const a = s.split(""); let i = a.length - 1; while (i >= 0) { if (a[i] !== "z") { a[i] = String.fromCharCode(a[i].charCodeAt(0) + 1); return a.join(""); } a[i] = "a"; i--; } return "a" + a.join(""); }
   /** The next note in the same sequence: 1 → 2, 1a → 1b, 1a1 → 1a2, 1z → 1aa. */
   function lhNext(id) { const t = tokens(id); const l = t.pop(); t.push(/^\d+$/.test(l) ? String(+l + 1) : nextLetters(l)); return t.join(""); }
@@ -97,6 +98,7 @@ const ZettelCore = (() => {
     if ((m = /^(\d{1,6}(?:[a-z]+\d*)+|\d{1,6})\s+(.+)$/.exec(n)) && isLuhmann(m[1])) return { id: m[1], title: m[2].trim() };
     return { id: "", title: n };
   }
+  /** A 14-digit timestamp id written in a note's text (outside code, wiki links and link targets), or "". */
   function bodyId(text) {
     const s = String(text || "").replace(/```[\s\S]*?```/g, " ").replace(/`[^`\n]*`|\[\[[^\]\n]*\]\]|\]\([^)\n]*\)/g, " ");
     const m = /(?<![\p{L}\p{N}_])(\d{14})(?!\p{N})/u.exec(s); return m ? m[1] : "";
@@ -197,6 +199,7 @@ const Zettel = (() => {
      ====================================================================== */
   const TYPES = ["fleeting", "literature", "permanent", "structure"];
   const TYPE_COL = { fleeting: "#DA7B12", literature: "#3570C6", permanent: "#2C8A66", structure: "#8E5BB5" };
+  /** A note type's label in the interface language. */
   const typeLabel = t => ({ fleeting: IT("tFleeting", "Fleeting"), literature: IT("tLiterature", "Literature"), permanent: IT("tPermanent", "Permanent"), structure: IT("tStructure", "Structure") }[t] || t);
   const isNote = p => !!(p && p.zk && !p.zk.box && p.zk.id && !p.deletedAt);
   const typeOf = p => (TYPES.includes(p.zk.type) ? p.zk.type : "permanent");
@@ -205,6 +208,7 @@ const Zettel = (() => {
   const allRecords = () => { const m = S.pages || {}; return typeof ownRecords === "function" ? ownRecords(m) : Object.values(m); };
   const takenIds = () => new Set(allRecords().filter(p => p && p.zk && p.zk.id).map(p => String(p.zk.id)));
   const titleOf = p => AFP.titleOf(p);
+  /** Markdown → plain text for excerpts and search (comments, link syntax, code and markup removed). */
   const plain = md => String(md || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\[\[page:[^|\]]*\|?([^\]]*)\]\]/g, "$1").replace(/\[\[([^\]\n]+)\]\]/g, "$1").replace(/```[\s\S]*?```/g, " ").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s\^[a-z0-9]{4,12}$/gm, "");
   /** Plain text for previews, with [[ID]] links shown as the linked note's title. */
   const plainR = md => plain(String(md || "").replace(/\[\[([^\]\n]+)\]\]/g, m => { const l = C.parseLinks(m)[0]; const q = l && l.kind === "wiki" && IX ? IX.resolve(l) : null; return q ? (l.alias || (String(q.zk.id) === l.first ? l.rest : "") || titleOf(q)) : m; })); // [[Title with spaces]]: the title, not its last words (w11s)
@@ -233,6 +237,7 @@ const Zettel = (() => {
   W.index = function () { return Layers.run("zk:index", index, arguments, this); }; W.ixCool = () => { IXhot = false; }; // page writes end the reuse
   const byZkId = id => index().byZk.get(String(id)) || null;
   const nextTopLuhmann = taken => { let max = 0; taken.forEach(id => { if (/^\d+$/.test(id) && id.length < 7) max = Math.max(max, +id); }); return String(max + 1); };
+  /** A new note id in the configured style (timestamp, Luhmann branch / continuation of o.from, or counter), unused in the slip box. @param {{from?: string, rel?: string}} [o] @param {Set<string>} [taken] */
   function newId(o = {}, taken = takenIds()) {
     const st = cfg().idStyle, now = typeof wallNow === "function" ? wallNow() : new Date();
     if (st === "luhmann") { if (o.from && C.isLuhmann(o.from)) return o.rel === "branch" ? C.branchId(o.from, taken) : C.seqId(o.from, taken); return nextTopLuhmann(taken); }
@@ -257,9 +262,11 @@ const Zettel = (() => {
     if (f.src) zk.src = f.src; if (f.tags && f.tags.length) zk.tags = f.tags;
     p.zk = zk; AFP.update(p.id, { zk }); IXK = ""; return p;
   }
+  /** Merge fields into a note's zk record (undefined removes one), save and refresh the index. @returns {object|null} the new zk record */
   function setZk(pid, patch) { const p = AFP.get(pid); if (!p || !p.zk) return null; const zk = Object.assign({}, p.zk, patch); Object.keys(zk).forEach(k => zk[k] === undefined && delete zk[k]); AFP.update(pid, { zk }); IXK = ""; return p; }
   /** Turn an existing page into a note (keeps its place in the page tree). */
   function addToBox(pid) { const p = AFP.get(pid); if (!p || (p.zk && p.zk.id)) return p; AFP.update(pid, { zk: { id: newId(), type: "permanent" } }); IXK = ""; return AFP.get(pid); }
+  /** Change a note's type (fleeting, literature, permanent, structure); leaving fleeting stamps processed. */
   function setType(pid, type) {
     const p = AFP.get(pid); if (!isNote(p) || !TYPES.includes(type)) return;
     const patch = { type }; if (typeOf(p) === "fleeting" && type !== "fleeting") patch.processed = Date.now();
@@ -273,6 +280,7 @@ const Zettel = (() => {
     const u = p.zk.up && p.zk.up !== id ? ix.byZk.get(String(p.zk.up)) : null; if (!u) return null;
     return p.zk.rel === "branch" ? u : treeParent(u, ix, depth + 1);
   }
+  /** The Folgezettel tree of the slip box → {roots, kids: Map(parent id → notes)}, from each note's parent in the sequence. */
   function tree() {
     const ix = index(); const kids = new Map(); const roots = [];
     ix.ns.forEach(p => { const par = treeParent(p, ix); if (par && par !== p) { if (!kids.has(par.id)) kids.set(par.id, []); kids.get(par.id).push(p); } else roots.push(p); });
@@ -280,6 +288,7 @@ const Zettel = (() => {
     roots.sort(cmp); kids.forEach(l => l.sort(cmp));
     return { roots, kids };
   }
+  /** Create a note next to another (rel "branch" or "next" in the sequence), of the same type (a structure note's gets permanent), and open it. */
   function newRelated(pid, rel) {
     const p = AFP.get(pid); if (!isNote(p)) return null;
     const n = createNote({ type: typeOf(p) === "structure" ? "permanent" : typeOf(p), up: p.zk.id, rel, parentId: p.parentId || null });
@@ -291,6 +300,7 @@ const Zettel = (() => {
 
   /* ---------- links: backlinks with context, unlinked mentions, orphans ---------- */
   const reEsc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  /** The wiki link text for a note in the configured link style ([[title]], [[page:id|title]] or [[id title]]). */
   const linkText = p => { const t = String(titleOf(p)).replace(/[[\]|\n]/g, "").trim(), k = S.settings.linkStyle; return k === "title" ? `[[${t}]]` : k === "id" ? `[[page:${p.id}|${t}]]` : `[[${p.zk.id} ${t}]]`; };
   /** Context text for previews: list / quote / heading markers dropped, "#tags" kept (wave 11 audit fix; w11s). */
   const ctxText = md => plainR(String(md || "").split("\n").map(l => l.replace(/^\s*(?:>\s?)+/, "").replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "").replace(/^#{1,6}\s+/, "")).join("\n").replace(/(^|[\s(,;])#(?=[\p{L}\p{N}_])/gu, "$1\u0001")).replace(/\u0001/g, "#");
@@ -300,6 +310,7 @@ const Zettel = (() => {
     for (const ln of lines) { if (C.parseLinks(ln).some(l => ix.resolve(l) === target)) return ctxText(ln).replace(/\s+/g, " ").trim().slice(0, 220); }
     return "";
   }
+  /** The notes that link to a note, each with the sentence around the link. */
   function backlinks(pid) { const ix = index(); const t = ix.byPid.get(pid); if (!t) return []; return [...(ix.inn.get(pid) || [])].map(id => ix.byPid.get(id)).filter(Boolean).map(p => ({ p, ctx: contextOf(p, t) })); }
   const PROT = /```[\s\S]*?```|`[^`\n]*`|\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\([^)\n]*\)|<[^>\n]+>|^#{1,6} .*$/gm;
   /** Split a body into [text, protected] runs so replacements never touch code, links or tags. */
@@ -333,6 +344,7 @@ const Zettel = (() => {
       .filter(x => x.ok).sort((a, b) => b.s - a.s || (b.p.updatedAt || 0) - (a.p.updatedAt || 0)).map(x => x.p));
   }
   const SORTS = ["modified", "created", "id", "title", "links"];
+  /** Sort notes by modified, created, title, id or link count (rev reverses). */
   function sortNotes(list, by, rev) {
     const ix = index(); const lc = p => String(titleOf(p)).toLowerCase(); const deg = p => (ix.out.get(p.id) || new Set()).size + (ix.inn.get(p.id) || new Set()).size;
     const cmp = { modified: (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0), created: (a, b) => (b.createdAt || 0) - (a.createdAt || 0) || C.natCmp(String(b.zk.id), String(a.zk.id)),
@@ -342,6 +354,7 @@ const Zettel = (() => {
   /** Search hits in the chosen sort (unchanged when none was chosen). get(hit) → page. */
   function sortList(hits, get) { const by = cfg().sort; if (!by) return hits; const f = get || (x => x); const ps = sortNotes(hits.map(f), by, cfg().sortRev); const at = new Map(ps.map((p, i) => [p.id, i])); return hits.slice().sort((a, b) => at.get(f(a).id) - at.get(f(b).id)); }
   W.sortNotes = sortNotes; W.sortList = sortList; W.SORTS = SORTS;
+  /** A random note other than exceptId (W.test.rand makes it predictable), or null. */
   function randomNote(exceptId) { const ns = index().ns.filter(p => p.id !== exceptId); if (!ns.length) return null; const r = W.test.rand ? W.test.rand() : Math.random(); return ns[Math.floor(r * ns.length) % ns.length]; }
   function tagTree() { const ix = index(); return C.tagCounts(ix.ns.map(p => ix.tags.get(p.id) || [])); }
   W.search = function () { return Layers.run("zk:search", search, arguments, this); }; W.randomNote = randomNote; W.tagTree = tagTree;
@@ -353,6 +366,7 @@ const Zettel = (() => {
     const ttl = title || firstLine(md); const n = createNote({ title: ttl, body: md, type: typeOf(p), up: p.zk.id, rel: "branch", parentId: p.parentId || null });
     AFP.update(pid, { body: String(p.body).replace(md, linkText(n)) }); IXK = ""; return n;
   }
+  /** A note title from the first non-empty line of its text (list and to-do markers dropped, 80 characters). */
   const firstLine = md => plain(String(md).split("\n").find(l => l.trim()) || "").replace(/^\s*(\d+[.)]|[-*+]|\[[ xX]\])\s+/, "").trim().slice(0, 80) || IT("untitledNote", "New note");
   /** Merge note `srcId` into `targetId`: bodies joined, tags kept, every link to the source now points at the target; the source goes to the Trash. */
   function merge(targetId, srcId) {
@@ -370,6 +384,7 @@ const Zettel = (() => {
 
   /* ---------- rename: [[Old title]] links follow the note (Obsidian behaviour) ---------- */
   const LSKIP = /^(page:|view:|task:|project:|toc$)/i;
+  /** After a note's title changed: rewrite the [[old title]] links to it across the slip box (and its aliases), optionally toasting the count. @returns {object|null} {notes, links} changed */
   function renameLinks(pid, oldTitle, o = {}) {
     const p = AFP.get(pid); if (!isNote(p)) return null;
     const from = String(oldTitle || "").trim(), raw = String(p.title || "").trim(); if (!from || !raw || from === raw) return null;
@@ -402,6 +417,7 @@ const Zettel = (() => {
   W.renameLinks = renameLinks; W.renameNote = renameNote;
   // the title field: remember the title when it gets focus, rewrite links once the edit is done (blur, Enter, leaving the page)
   let renPend = null;
+  /** Apply the pending title rename (renameLinks) once the title field loses focus or the page changes. */
   const commitRename = () => { const r = renPend; renPend = null; if (!r) return; const p = AFP.get(r.pid); if (p && String(p.title || "").trim() !== String(r.title).trim()) renameLinks(r.pid, r.title, { toast: true }); };
   document.addEventListener("focusin", e => { const el = e.target; const id = el && el.dataset && el.dataset.afpTitle; if (!id) return; if (renPend && renPend.pid !== id) commitRename(); const p = AFP.get(id); if (isNote(p) && !renPend) renPend = { pid: id, title: p.title || "" }; }, true);
   document.addEventListener("focusout", e => { const el = e.target; const id = el && el.dataset && el.dataset.afpTitle; if (id && renPend && renPend.pid === id) setTimeout(() => { const a = document.activeElement; if (!(a && a.dataset && a.dataset.afpTitle === id)) commitRename(); }, 0); }, true);
@@ -414,6 +430,7 @@ const Zettel = (() => {
     String(body || "").split("\n").forEach((ln, i) => { if (/^\s*```/.test(ln)) { code = !code; return; } if (code || !ln.trim() || /^\s*\[\[(page|view|toc)[^\]]*\]\]\s*$/.test(ln) || /^\s*(---|<\/?\w)/.test(ln)) return; const text = plain(ln).replace(/^\s*(\d+[.)]|[-*+]|\[[ xX]\])\s+/, "").replace(/^\s*\[[ xX]\]\s+/, "").replace(/\s+/g, " ").trim(); if (text) out.push({ i, text }); });
     return out;
   }
+  /** Turn a to-do line of a note into a task linked back to the note, ticking the line. @returns {object|null} the task */
   function lineToTask(pid, lineIdx) {
     const p = AFP.get(pid); if (!isNote(p)) return null; const l = taskLines(p.body).find(x => x.i === +lineIdx); if (!l) return null;
     const t = createTask({ title: l.text.slice(0, 500), notes: `[[page:${p.id}|${String(titleOf(p)).replace(/[\]|\n]/g, "")}]]`, status: "inbox", zkNote: p.id });
@@ -431,7 +448,9 @@ const Zettel = (() => {
   const isNoteFile = n => /\.(md|markdown|txt)$/i.test(n);
   const hiddenPath = n => /(^|\/)(\.|__MACOSX)/.test(n);
   const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  /** Normalise a relative path (., .. and empty parts resolved). */
   const normPath = p => { const out = []; String(p).split("/").forEach(x => { if (!x || x === ".") return; if (x === "..") out.pop(); else out.push(x); }); return out.join("/"); };
+  /** Import Markdown files (an Obsidian / Zettlr / plain folder or ZIP) as slip-box notes: front matter (id, title, type, tags, aliases, source), ids kept or assigned, attachments, and links rewritten to the new notes; returns the notes made. */
   function importFiles(files) {
     const taken = takenIds(); const batch = new Set(); const made = []; const byOld = new Map(), byName = new Map(), byTitle = new Map(), byAlias = new Map();
     files = (files || []).filter(f => f && f.name && !hiddenPath(f.name));
@@ -516,6 +535,7 @@ const Zettel = (() => {
     return n;
   }
   const safeName = s => String(s || "").replace(/[\\/:*?"<>|#^[\]]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+  /** A note as Markdown with YAML front matter (id, title, type, tags, aliases, source, dates, sequence links) for export. */
   function noteMd(p) {
     const ix = index(); const z = p.zk; const tags = ix.tags.get(p.id) || [];
     let fm = `---\nid: "${z.id}"\ntitle: "${String(titleOf(p)).replace(/"/g, '\\"')}"\ntype: ${typeOf(p)}\n`;
@@ -530,6 +550,7 @@ const Zettel = (() => {
     const md = `${fm}# ${titleOf(p)}\n\n${body.trim()}\n`;
     return typeof W.noteMdExt === "function" ? W.noteMdExt(p, md) : md; // js/notes/citations.js: References section
   }
+  /** Export the whole slip box as a ZIP of Markdown notes. */
   function exportZip() {
     const files = index().ns.map(p => ({ name: safeName(`${p.zk.id} ${titleOf(p)}`) + ".md", data: noteMd(p) }));
     const name = `slip-box-${typeof today === "function" ? today() : "export"}.zip`;
@@ -549,6 +570,7 @@ const Zettel = (() => {
   const G = { cache: null, key: "", view: null, viewKey: "", mode: "notes" };
   // q: text filter, orphans: show notes without links, size / link: node and line scale, arrows, rep / dist: layout forces (w12n)
   const gui = () => { const k = G.mode === "all" ? "omG" : "zkG"; S.ui[k] = Object.assign({ color: "type", types: {}, tag: "", depth: 1, center: null, q: "", orphans: true, size: 1, link: 1, arrows: false, rep: 1, dist: 1, titles: true, icons: false, rels: true, files: false, cluster: false }, S.ui[k] || {}); return S.ui[k]; };
+  /** A stable colour for a string (tag or cluster) from the palette. */
   const hashCol = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; const P = typeof PALETTE !== "undefined" ? PALETTE : ["#2C6A55", "#3570C6", "#8E5BB5", "#C2477A", "#CF3E33", "#DA7B12"]; return P[h % P.length]; };
   /** Graph data for the current filters: {nodes:[{p, color}], edges:[[a,b]]}; a local graph keeps the centre note and depth 1–2. */
   function graphData() {
@@ -572,6 +594,7 @@ const Zettel = (() => {
     const deg = new Array(nodes.length).fill(0); edges.forEach(([a, b]) => { deg[a]++; deg[b]++; });
     return { nodes: nodes.map((p, i) => ({ p, deg: deg[i], color: u.color === "tag" ? ((ix.tags.get(p.id) || [])[0] ? hashCol((ix.tags.get(p.id) || [])[0].split("/")[0]) : "#8A8F98") : TYPE_COL[typeOf(p)] })), edges, bi, center: c ? c.id : null };
   }
+  /** Lay out the graph (force-directed, cached per node set and settings) → {nodes, edges, x, y}. */
   function computeGraph() {
     const d = graphData(); const u = gui(); const lo = { rep: +u.rep || 1, dist: +u.dist || 1 };
     const key = d.nodes.map(n => n.p.id).join(",") + "|" + d.edges.length + "|" + d.center + "|" + lo.rep + "|" + lo.dist;
@@ -595,11 +618,13 @@ const Zettel = (() => {
     G.cache = Object.assign(d, { x: L.x, y: L.y }); G.key = key; return G.cache;
   }
   const cssVar = (n, fb) => { try { return getComputedStyle(document.body).getPropertyValue(n).trim() || fb; } catch (e) { return fb; } };
+  /** The scale and offset that fit the laid-out graph into a w × h canvas. */
   function fitView(g, w, h) {
     if (!g.nodes.length) return { s: 1, tx: w / 2, ty: h / 2 };
     let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (let i = 0; i < g.nodes.length; i++) { a = Math.min(a, g.x[i]); b = Math.min(b, g.y[i]); c = Math.max(c, g.x[i]); d = Math.max(d, g.y[i]); }
     const s = Math.min(4, Math.min((w - 40) / Math.max(1, c - a), (h - 40) / Math.max(1, d - b))); return { s, tx: w / 2 - ((a + c) / 2) * s, ty: h / 2 - ((b + d) / 2) * s };
   }
+  /** Draw the graph on its canvas: edges, nodes sized by links, colours by type / tag / cluster, labels at enough zoom, the hovered node and its neighbours highlighted. */
   function drawGraph(cv) {
     const g = G.cache; if (!cv || !g) return; const t0 = performance.now();
     const dpr = window.devicePixelRatio || 1; const w = cv.clientWidth || 300, h = cv.clientHeight || 300;
@@ -645,6 +670,7 @@ const Zettel = (() => {
     });
     W.perf.labels = placed; W.perf.draw = performance.now() - t0; void vk;
   }
+  /** The graph node under a canvas point, or -1. */
   function nodeAt(cv, px, py) {
     const g = G.cache, v = G.view; if (!g || !v) return -1; let best = -1, bd = 144;
     for (let i = 0; i < g.nodes.length; i++) { if (g.nodes[i].hub) continue; const dx = g.x[i] * v.s + v.tx - px, dy = g.y[i] * v.s + v.ty - py; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
@@ -653,6 +679,7 @@ const Zettel = (() => {
   W.graph = () => G; W.computeGraph = computeGraph; W.graphData = graphData;
   /** Screen position of a node's dot (for tests and keyboard focus). */
   W.nodePos = pid => { const g = G.cache, v = G.view; if (!g || !v) return null; const i = g.nodes.findIndex(n => n.p.id === pid); if (i < 0) return null; const cv = $q("#zk-canvas"); const r = cv.getBoundingClientRect(); return { x: r.left + g.x[i] * v.s + v.tx, y: r.top + g.y[i] * v.s + v.ty }; };
+  /** Pointer, wheel and keyboard handling on the graph canvas (pan, zoom, drag a node, hover, click to open), bound once. */
   function bindCanvas(cv) {
     if (!cv || cv.dataset.zkBound) return; cv.dataset.zkBound = "1"; let drag = null;
     cv.addEventListener("pointerdown", e => { const r = cv.getBoundingClientRect(); const ni = nodeAt(cv, e.clientX - r.left, e.clientY - r.top); drag = { x: e.clientX, y: e.clientY, tx: G.view.tx, ty: G.view.ty, moved: false, node: ni }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
@@ -672,6 +699,7 @@ const Zettel = (() => {
     cv.addEventListener("wheel", e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(cv, e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
     cv.addEventListener("keydown", e => { const k = e.key; const st = 40; if (k === "+" || k === "=") zoomAt(cv, 1.2); else if (k === "-") zoomAt(cv, 1 / 1.2); else if (k === "ArrowLeft") G.view.tx += st; else if (k === "ArrowRight") G.view.tx -= st; else if (k === "ArrowUp") G.view.ty += st; else if (k === "ArrowDown") G.view.ty -= st; else return; e.preventDefault(); drawGraph(cv); });
   }
+  /** Zoom the graph view by a factor around a point (the centre by default). */
   function zoomAt(cv, f, px, py) { const v = G.view; if (!v) return; if (px == null) { px = (cv.clientWidth || 300) / 2; py = (cv.clientHeight || 300) / 2; } const ns = Math.max(0.02, Math.min(20, v.s * f)); const k = ns / v.s; v.tx = px - (px - v.tx) * k; v.ty = py - (py - v.ty) * k; v.s = ns; drawGraph(cv); }
   W.zoomAt = f => zoomAt($q("#zk-canvas"), f);
   window.addEventListener("resize", () => { const cv = $q("#zk-canvas"); if (cv) drawGraph(cv); });
@@ -683,15 +711,20 @@ const Zettel = (() => {
   const dot = t => `<span class="zk-dot" style="background:${TYPE_COL[t]}" aria-hidden="true"></span>`;
   const typeChip = p => `<span class="zk-tchip zk-t-${typeOf(p)}">${dot(typeOf(p))}${esc(typeLabel(typeOf(p)))}</span>`;
   const prevAttr = (p, ctx) => ` data-zk-prev="${esc(p.id)}"${ctx ? ` data-zk-ctx="${esc(ctx)}"` : ""}`;
+  /** One note row in a slip-box list: id, title, type, tags, excerpt and link counts (preview on hover). */
   function noteRow(p, extra = "") {
     const ix = index(); const tags = (ix.tags.get(p.id) || []).slice(0, 4);
     return `<div class="row zk-row" data-act="zk-open" data-v="${esc(p.id)}" role="button" tabindex="0"${prevAttr(p)}><div class="row-main"><div class="row-title"><span class="zk-id mono">${esc(p.zk.id)}</span> ${esc(titleOf(p))}</div><div class="row-meta">${typeChip(p)}${tags.map(t => `<span class="zk-tag">#${esc(t)}</span>`).join("")}<span>${esc(IT("linksN", "{out} out · {in} in", { out: ix.out.get(p.id).size, in: ix.inn.get(p.id).size }))}</span>${extra}</div></div></div>`;
   }
+  /** A list of notes (at most lim rows, then a count of the rest). */
   const listOf = (ps, lim = 200) => (ps.length ? `<div class="list zk-list">${ps.slice(0, lim).map(p => noteRow(p)).join("")}</div>${ps.length > lim ? `<p class="muted zk-small">${esc(IT("moreN", "{count, plural, one {# more note} other {# more notes}}. Search to narrow the list.", { count: ps.length - lim }))}</p>` : ""}` : `<p class="muted zk-small">${esc(IT("none", "No notes here."))}</p>`);
+  /** The slip box header's actions: Random note and New note. */
   const ACTIONS_HTML = () => `<button type="button" class="btn sm" data-act="zk-random">${ic("zkdice")}<span>${esc(IT("random", "Random note"))}</span></button><button type="button" class="btn sm primary" data-act="zk-new">${ic("plus")}<span>${esc(IT("newNote", "New note"))}</span></button>`;
+  /** The slip box tabs (route, label). */
   const TABS = () => [["zk", IT("tabNotes", "Notes")], ["zk-inbox", IT("tabInbox", "Inbox")], ["zk-graph", IT("tabGraph", "Graph")], ["zk-tree", IT("tabTree", "Sequences")], ["zk-review", IT("tabReview", "Review")], ["zk-tags", IT("tabTags", "Tags")]].concat(W.tabs.map(t => [t.r, t.label()]));
   /** More slip-box tabs (js/notes/zettel-tools.js): {r: route, label(), title(), body()}. */
   W.tabs = [];
+  /** The slip box tab bar, with the current tab marked. */
   const tabsHTML = r => `<nav class="zk-tabs" aria-label="${esc(IT("box", "Slip box"))}">${TABS().map(([k, l]) => `<button type="button" class="zk-tab ${k === r ? "on" : ""}" data-act="nav" data-route="${k}" ${k === r ? 'aria-current="page"' : ""}>${esc(l)}</button>`).join("")}</nav>`;
 
   ROUTES.push(route => {
@@ -703,6 +736,7 @@ const Zettel = (() => {
   BODY.zk = m => { G.mode = m.zk === "graph" ? "all" : "notes"; if (G.mode === "all") { try { return graphBody(); } catch (e) { console.error(e); return ""; } } try { return tabsHTML(m.zk) + ({ zk: listBody, "zk-inbox": inboxBody, "zk-graph": graphBody, "zk-tree": treeBody, "zk-review": reviewBody, "zk-tags": tagsBody }[m.zk] || (W.tabs.find(t => t.r === m.zk) || {}).body || listBody)(); } catch (e) { console.error(e); return ""; } };
   bodyLayers("zk");
 
+  /** The Notes tab: search, type and tag filters with counts, sort, and the paged result list. */
   function listBody() {
     const u = S.ui; const type = u.zkType || ""; const tag = u.zkTag || ""; const ix = index();
     const counts = {}; TYPES.forEach(t => { counts[t] = ix.ns.filter(p => typeOf(p) === t).length; });
@@ -714,11 +748,15 @@ const Zettel = (() => {
   /* The main list pages through the whole box (wave 12, w12n): 200 rows, then "Show more" (also when it scrolls into view). */
   const PAGE = 200;
   const pageLim = () => Math.max(PAGE, +S.ui.zkLim || PAGE);
+  /** The Show more button under a paged list, with how many remain. */
   const moreBox = rest => (rest > 0 ? `<div class="zk-more"><button type="button" class="btn sm" data-act="zk-more">${esc(IW("showMore", "Show {n} more", { n: Math.min(PAGE, rest) }))}</button><span class="muted zk-small">${esc(IW("moreLeft", "{count, plural, one {# more note} other {# more notes}}", { count: rest }))}</span></div>` : "");
+  /** A paged list of notes (the page size grows with Show more). */
   const pagedList = ps => { W.lastList = ps; const lim = pageLim(); return ps.length ? `<div class="list zk-list">${ps.slice(0, lim).map(p => noteRow(p)).join("")}</div>${moreBox(ps.length - lim)}` : `<p class="muted zk-small">${esc(IT("none", "No notes here."))}</p>`; };
   /** "Create note “query”" (The Archive Omnibar): offered while no note has exactly this title. */
   const exactNote = q => { const t = String(q || "").trim().toLowerCase(); return t ? index().ns.find(p => String(titleOf(p)).trim().toLowerCase() === t) || null : null; };
+  /** The "Create note …" button for a search that matches no note title exactly. */
   const omniHTML = q => { const t = String(q || "").trim(); if (!t || exactNote(t)) return ""; return `<button type="button" class="zk-omni" data-act="zk-omni">${ic("plus")}<span>${esc(IW("omniCreate", "Create note “{title}”", { title: t.slice(0, 200) }))}</span><kbd>Enter</kbd></button>`; };
+  /** The Notes tab's results for the current search and filters (a registered results renderer may take over). */
   const resultsHTML = () => { const q = S.ui.zkQ || "", o = { type: S.ui.zkType || "", tag: S.ui.zkTag || "" }; W.lastList = null; let h = null; if (typeof window.zkResultsHTML === "function") { try { h = window.zkResultsHTML(q, o, { noteRow, lim: pageLim(), moreHTML: moreBox, sort: hits => sortList(hits, x => x.p) }); } catch (e) { console.error(e); } } return omniHTML(q) + (h != null ? h : pagedList(search(q, o))); };
   /** Enter in the search: open the note titled with the query, or create it (and open it ready to write). */
   function omni(q) {
@@ -728,6 +766,7 @@ const Zettel = (() => {
     setTimeout(() => { const ed = $q(`.afp-doc[data-afp-page="${CSS.escape(p.id)}"] .afp-seg [contenteditable="true"]`); if (ed) ed.focus(); }, 120); return p;
   }
   W.omni = omni; W.pageLim = pageLim; // advanced search + snippets: js/notes/search.js
+  /** The Inbox tab: fleeting notes oldest first with Process / Delete, the type counts and the processing hints. */
   function inboxBody() {
     const ix = index(); const fl = ix.ns.filter(p => typeOf(p) === "fleeting").sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     const counts = `<div class="zk-counts">${TYPES.map(t => `<div class="zk-count card"><b>${ix.ns.filter(p => typeOf(p) === t).length}</b><span>${dot(t)}${esc(typeLabel(t))}</span></div>`).join("")}</div>`;
@@ -740,7 +779,9 @@ const Zettel = (() => {
       <div class="zk-proc-b">${esc(plainR(cur.body).trim().slice(0, 700)) || `<span class="muted">${esc(IT("empty", "No text yet."))}</span>`}</div>
       <div class="zk-proc-acts"><button type="button" class="btn" data-act="zk-proc" data-v="${esc(cur.id)}" data-to="literature">${dot("literature")}${esc(IT("toLit", "Literature note"))}</button><button type="button" class="btn" data-act="zk-proc" data-v="${esc(cur.id)}" data-to="permanent">${dot("permanent")}${esc(IT("toPerm", "Permanent note"))}</button><button type="button" class="btn" data-act="zk-proc" data-v="${esc(cur.id)}" data-to="structure">${dot("structure")}${esc(IT("toStruct", "Structure note"))}</button><button type="button" class="btn" data-act="zk-open" data-v="${esc(cur.id)}">${esc(IT("rewrite", "Open and rewrite"))}</button><button type="button" class="btn" data-act="zk-skip" data-v="${esc(cur.id)}">${esc(IT("skip", "Skip"))}</button><button type="button" class="btn danger" data-act="zk-proc-del" data-v="${esc(cur.id)}">${esc(IT("letGo", "Let go"))}</button></div>${srcForm}</article>`;
   }
+  /** The source fields of a literature note (author, title, year, URL, page). */
   const SRC_FIELDS = () => [["author", IT("sAuthor", "Author")], ["title", IT("sTitle", "Source title")], ["year", IT("sYear", "Year")], ["url", IT("sUrl", "URL")], ["page", IT("sPage", "Page")]];
+  /** The Graph tab: local or whole-box graph with its controls (depth, colours, filters, layout), or the object graph in "all" mode. */
   function graphBody() {
     if (G.mode === "all") {
       const u = gui(); if (!W.objGraph) { try { OM.ui().then(() => renderBody()); } catch (e) { /* objects module missing */ } return `<p class="muted">${esc(IT("loading", "Loading…"))}</p>`; }
@@ -761,11 +802,13 @@ const Zettel = (() => {
     const legend = u.color === "tag" ? "" : `<div class="zk-legend">${TYPES.map(t => `<span>${dot(t)}${esc(typeLabel(t))}</span>`).join("")}</div>`;
     return filt + `<div class="zk-gwrap"><canvas id="zk-canvas" class="zk-canvas" tabindex="0" role="img" aria-label="${esc(IT("graphAria", "Graph of {nodes, plural, one {# note} other {# notes}} and {edges, plural, one {# link} other {# links}}. Click a note to open it; drag to pan, scroll or +/− to zoom.", { nodes: g.nodes.length, edges: g.edges.length }))}"></canvas></div>${legend}`;
   }
+  /** The Sequences tab: the Folgezettel tree as nested lists. */
   function treeBody() {
     const t = tree(); const seen = new Set();
     const li = (p, d) => { if (seen.has(p.id) || d > 40) return ""; seen.add(p.id); const ks = t.kids.get(p.id) || []; return `<li><button type="button" class="zk-tnode" data-act="zk-open" data-v="${esc(p.id)}"${prevAttr(p)}><span class="zk-id mono">${esc(p.zk.id)}</span>${dot(typeOf(p))}<span>${esc(titleOf(p))}</span></button>${ks.length ? `<ul>${ks.map(k => li(k, d + 1)).join("")}</ul>` : ""}</li>`; };
     return t.roots.length ? `<p class="muted zk-small">${esc(IT("treeHelp", "Notes in Folgezettel order. “New note after this” continues a sequence; “New branch from this” starts a branch under a note."))}</p><ul class="zk-tree">${t.roots.map(r => li(r, 0)).join("")}</ul>` : `<p class="muted">${esc(IT("none", "No notes here."))}</p>`;
   }
+  /** The Review tab: orphans, fleeting notes to process, notes without links and stale notes. */
   function reviewBody() {
     const sec = (title, sub, ps) => `<section class="zk-sec"><h3>${esc(title)} <span class="muted">${ps.length}</span></h3><p class="muted zk-small">${esc(sub)}</p>${listOf(ps, 20)}</section>`;
     return `<div class="hstack zk-wrap"><button type="button" class="btn" data-act="zk-random">${ic("zkdice")}${esc(IT("random", "Random note"))}</button></div>`
@@ -773,6 +816,7 @@ const Zettel = (() => {
       + sec(IT("oldest", "Oldest unrevisited"), IT("oldestSub", "Notes you haven't opened for the longest time."), unrevisited().slice(0, 20))
       + sec(IT("orphans", "Orphan notes"), IT("orphansSub", "No links in or out."), orphans());
   }
+  /** The Tags tab: the #tag/subtag tree with counts. */
   function tagsBody() {
     const c = tagTree(); const keys = Object.keys(c).sort((a, b) => a.localeCompare(b));
     if (!keys.length) return `<p class="muted">${esc(IT("noTags", "No tags yet. Write #tag or #topic/subtopic in a note."))}</p>`;
@@ -800,7 +844,9 @@ const Zettel = (() => {
     return { to, missing };
   }
   W.outgoing = outgoing;
+  /** A word count text (with the limit when it is exceeded). */
   const wcText = (n, lim) => (lim && n > lim ? IT("wcOver", "{count, plural, one {# word} other {# words}}, over the {limit}-word limit", { count: n, limit: lim }) : IT("wc", "{count, plural, one {# word} other {# words}}", { count: n }));
+  /** The note panel beside a note: id, type, source, sequence (parent, siblings, children), backlinks with context, outgoing links, unlinked mentions and the word count. */
   function panelHTML(p) {
     const ix = index(); const t = tree(); const par = treeParent(p, ix); const kids = t.kids.get(p.id) || [];
     const sibs = par ? t.kids.get(par.id) || [] : /^\d{1,6}$/.test(String(p.zk.id)) ? t.roots.filter(x => /^\d{1,6}$/.test(String(x.zk.id))) : []; const i = sibs.indexOf(p); const prev = i > 0 ? sibs[i - 1] : null, next = i >= 0 && i < sibs.length - 1 ? sibs[i + 1] : null;
@@ -872,6 +918,7 @@ const Zettel = (() => {
 
   /* ---------- hover preview (target note, or the link's context in a backlink) ---------- */
   let popT = null;
+  /** Show the hover preview of a note next to a link or row. */
   function showPop(el) {
     const id = el.dataset.zkPrev || (/^page-(.+)$/.exec(el.dataset.route || "") || [])[1]; const p = id && AFP.get(id); if (!p || p.deletedAt) return;
     let pop = $q("#zk-pop"); if (!pop) { pop = document.createElement("div"); pop.id = "zk-pop"; pop.className = "zk-pop"; pop.setAttribute("role", "tooltip"); document.body.appendChild(pop); }
@@ -894,7 +941,9 @@ const Zettel = (() => {
   let lastSel = null;
   document.addEventListener("selectionchange", () => { const s = getSelection(); if (!s || !s.rangeCount) return; const r = s.getRangeAt(0); const seg = r.startContainer && (r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement); if (seg && seg.closest && seg.closest(".afp-doc[data-afp-page] .afp-seg")) lastSel = r.cloneRange(); });
   document.addEventListener("mousedown", e => { if (e.target && e.target.closest && e.target.closest(".zk-keepsel")) e.preventDefault(); }, true);
+  /** The selection range when it is inside the note's editor (else the last one saved there). */
   const liveRange = pid => { const s = getSelection(); let r = s && s.rangeCount ? s.getRangeAt(0) : null; const ok = x => x && !x.collapsed && document.contains(x.startContainer) && (x.startContainer.nodeType === 1 ? x.startContainer : x.startContainer.parentElement).closest(`.afp-doc[data-afp-page="${CSS.escape(pid)}"] .afp-seg [contenteditable="true"], .afp-doc[data-afp-page="${CSS.escape(pid)}"] .afp-seg textarea`); if (!ok(r)) r = ok(lastSel) ? lastSel : null; return r; };
+  /** Insert text at the last caret position in a note's editor (else at the end of its body). */
   function insertAtCaret(pid, text) {
     const r = lastSel && document.contains(lastSel.startContainer) ? lastSel : null; const ed = r && (r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement).closest(`.afp-doc[data-afp-page="${CSS.escape(pid)}"] [contenteditable="true"]`);
     if (ed) { ed.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(r); if (document.execCommand("insertText", false, text)) return true; }
@@ -905,6 +954,7 @@ const Zettel = (() => {
      5. ACTIONS
      ====================================================================== */
   const toastT = (k, fb, v) => toast(IT(k, fb, v));
+  /** Create a note and open it with its title focused. */
   function newNoteAndOpen(f) { const p = createNote(f || {}); openNote(p.id); setTimeout(() => { const t = $q(`[data-afp-title="${CSS.escape(p.id)}"]`); if (t) t.focus(); }, 80); return p; }
   ACT["zk-new"] = () => newNoteAndOpen({});
   ACT["zk-open"] = (el, e, c) => openNote(c.v);
@@ -925,6 +975,7 @@ const Zettel = (() => {
   };
   // the "Show more" row loads the next page when it scrolls into view
   let moreIO = null;
+  /** Load the next page of results when the Show more button scrolls into view. */
   function watchMore() { const mb = $q("#zk-results .zk-more"); if (moreIO) moreIO.disconnect(); if (!mb || !window.IntersectionObserver || W.test.noAutoMore) return; moreIO = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { moreIO.disconnect(); ACT["zk-more"](); } }, { rootMargin: "300px 0px" }); moreIO.observe(mb); }
   document.addEventListener("keydown", e => { const el = e.target; if (!el || el.id !== "zk-q" || e.key !== "Enter" || e.isComposing || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return; if (!String(el.value || "").trim()) return; e.preventDefault(); omni(el.value); });
   ACT["zk-ftag"] = (el, e, c) => { S.ui.zkTag = c.v || ""; S.ui.zkLim = 0; if (S.route !== "zk") go("zk"); else renderBody(); };
@@ -961,9 +1012,11 @@ const Zettel = (() => {
       IXK = ""; lastSel = null; toast(IT("splitDone", "Moved the selection to note {id}.", { id: n.zk.id })); scheduleRender();
     }, 500);
   };
+  /** A note picker dialog (search the slip box, pick one) for linking, merging and moving. */
   function pickNote(opts) {
     openModal(`<h2>${esc(opts.title)}</h2>${opts.sub ? `<p class="sub">${esc(opts.sub)}</p>` : ""}<input id="zk-pick-q" class="ctl" type="search" placeholder="${esc(IT("searchPh", "Search the slip box"))}" aria-label="${esc(IT("searchPh", "Search the slip box"))}" data-act-ex="${esc(opts.except || "")}" data-pick-act="${esc(opts.act)}" data-pick-v="${esc(opts.v)}"><div class="stack zk-picks" id="zk-pick-res">${pickRes("", opts.except, opts.act, opts.v)}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
   }
+  /** The picker's results for a query (the note itself left out). */
   const pickRes = (q, except, act, v) => search(q).filter(p => p.id !== except).slice(0, 30).map(p => `<button type="button" class="choice zk-pick" data-act="${esc(act)}" data-v="${esc(v)}" data-to="${esc(p.id)}"><span class="zk-id mono">${esc(p.zk.id)}</span><b>${esc(titleOf(p))}</b></button>`).join("") || `<p class="muted">${esc(IT("none", "No notes here."))}</p>`;
   document.addEventListener("input", e => { const el = e.target; if (!el || el.id !== "zk-pick-q") return; const box = $q("#zk-pick-res"); if (box) box.innerHTML = pickRes(el.value, el.dataset.actEx, el.dataset.pickAct, el.dataset.pickV); });
   ACT["zk-merge"] = (el, e, c) => pickNote({ title: IT("mergeTitle", "Merge a note into this one"), sub: IT("mergeSub", "Its text is added at the end, links to it point here, and it moves to the Trash."), act: "zk-merge-do", v: c.v, except: c.v });

@@ -3,7 +3,7 @@
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/docs-comments.smoke.js */
 "use strict";
 const { harness, typeIn, body, newPage, ED } = require("./docs-lib");
-const H = harness("docs-comments.smoke.js");
+const H = harness("docs-comments.smoke.js", { lazy: ["comments"] });
 const { T } = H;
 
 /** Select `word` inside the page editor with the mouse (double click). */

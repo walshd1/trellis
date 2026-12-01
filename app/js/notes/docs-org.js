@@ -1,5 +1,14 @@
-/* Organisation of documents (prefix dxo; FULL-AFFINE 89, 91, 98, 109; FULL-ANYTYPE 24). Design notes (collection and folder
- * records, UI, API): CONTRACT.md "Module notes kept out of start-up files". Tests: test/docs-org.smoke.js. */
+/* Organisation of documents, start-up part (prefix dxo; FULL-AFFINE 89, 91, 98, 109; FULL-ANYTYPE 24): folder and collection
+ * records (pages with otype), their members and a collection's rules, tags on docs (page.tags) with the Tags row under a page
+ * title, the All docs / tag / folder / collection routes, the sidebar's "Folders and collections" group and the page More
+ * menu entries. Design notes (collection and folder records, UI, API): CONTRACT.md "Module notes kept out of start-up files".
+ * Globals: DocsOrg (DXO) {collections, folders, create, rename, remove, add, drop, members, memberIds, resolve, allDocs,
+ * collsOf, folderOf, moveToFolder, get, tagsOf, setTags, allTags, ensureSide, test, …}. The pages themselves (All docs, a
+ * tag's page, a folder's or collection's page, the pickers and dialogs) are js/notes/docs-org-ui.js, the Lazy group
+ * "docsorg" registered here (always on, loaded on first use through its BODY and ACT stubs).
+ * Registers: ROUTES, BODY stubs dxo-docs / dxo-tag / dxo-obj, AFP.headExtras (Tags row), ACT dxo-tag-add / dxo-tag-del and
+ * stubs for the rest, NAV_EXTRA (All docs), AFP.moreItems, AFTER and Store.on (the sidebar group). Loads at start-up.
+ * Tests: test/docs-org.smoke.js (DXO-xx), test/objects.smoke.js, test/r2-affine.smoke.js. */
 "use strict";
 const DocsOrg = (() => {
   if (!globalThis.document) return {};
@@ -75,62 +84,19 @@ const DocsOrg = (() => {
     const cmp = { updated: (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0), created: (a, b) => (b.createdAt || 0) - (a.createdAt || 0), title: (a, b) => DX.titleOf(a).localeCompare(DX.titleOf(b)) }[o.sort] || ((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     return rows.sort(cmp);
   }
-  /** The group heading of a doc for the chosen grouping (parent page, tag, favourite, collection or edited day). */
-  function groupOf(p, g) {
-    if (g === "parent") { const q = p.parentId && DX.page(p.parentId); return q ? DX.titleOf(q) : IT("org.topLevel", "Top level"); }
-    if (g === "tag") return tagsOf(p).length ? tagsOf(p) : [IT("org.noTag", "No tags")];
-    if (g === "fav") return p.favorite ? IT("org.favs", "Favourites") : IT("org.others", "Others");
-    if (g === "coll") { const c = collsOf(p.id); return c.length ? c.map(x => x.title).join(", ") : IT("org.noColl", "In no collection"); }
-    if (g === "edited") { const t = p.updatedAt || 0, d = dayStart(); return t >= d ? IT("org.today", "Today") : t >= d - 864e5 ? IT("org.yesterday", "Yesterday") : t >= d - 6 * 864e5 ? IT("org.week", "Earlier this week") : t >= d - 29 * 864e5 ? IT("org.month", "Earlier this month") : IT("org.older", "Older"); }
-    return "";
-  }
-  const sel = () => (S.ui.dxoSel = S.ui.dxoSel || new Set());
-  /** One doc in All docs as a list row or grid card: select box, icon, title, excerpt, tags, collections and dates. */
-  function rowHTML(p, grid) {
-    const on = sel().has(p.id); const cs = collsOf(p.id);
-    const ex = String(p.body || "").replace(/\[\[[^\]]*\]\]|[#>*_`~]|!\[[^\]]*\]\([^)]*\)/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
-    const box = `<input type="checkbox" class="dxo-cb" data-act="dxo-pick" data-v="${esc(p.id)}" ${on ? "checked" : ""} aria-label="${esc(IT("org.select", "Select {title}", { title: DX.titleOf(p) }))}">`;
-    if (grid) return `<div class="dxo-card ${on ? "on" : ""}">${box}<button type="button" class="dxo-open" data-act="nav" data-route="page-${esc(p.id)}"><b>${p.icon && !String(p.icon).startsWith("img:") ? esc(p.icon) + " " : ""}${esc(DX.titleOf(p))}</b><span class="muted">${esc(ex)}</span></button><span class="muted afp-small">${esc(DX.ago(p.updatedAt))}</span></div>`;
-    return `<div class="dxo-row ${on ? "on" : ""}">${box}<button type="button" class="dxo-open" data-act="nav" data-route="page-${esc(p.id)}">${p.favorite ? ic("star", "i mini") : ""}<span class="dxo-t">${esc(DX.titleOf(p))}</span></button><span class="dxo-chips">${tagsOf(p).slice(0, 3).map(tagChip).join("")}${cs.slice(0, 2).map(c => `<span class="chip">${esc(c.title)}</span>`).join("")}</span><span class="muted afp-small dxo-when" title="${esc(IT("org.created", "Created {when}", { when: DX.fmtWhenTs(p.createdAt) }))}">${esc(DX.ago(p.updatedAt))}</span></div>`;
-  }
   /** A tag chip (its colour) that opens the tag's docs. */
   const tagChip = t => `<button type="button" class="chip dxo-tag" data-act="nav" data-route="doctag-${esc(encodeURIComponent(t))}" style="--tc:${esc(safeColor(tagColor(t), "var(--muted)"))}">#${esc(t)}</button>`;
-  const opt = (v, cur, label) => `<option value="${esc(v)}" ${String(cur) === String(v) ? "selected" : ""}>${esc(label)}</option>`;
-  /** The All docs page: search and filter bar, view and sort, the bulk bar of the selection, saved views, and the docs grouped as asked. */
-  function docsHTML() {
-    const u = U(); const rows = allDocs(u); const ids = new Set(rows.map(p => p.id)); [...sel()].forEach(id => { if (!ids.has(id)) sel().delete(id); });
-    const grid = u.view === "grid";
-    const views = savedViews();
-    let h = `<div class="dxo-views" role="group" aria-label="${esc(IT("org.views", "Saved views"))}">${views.map(v => `<span class="chip dxo-vchip ${S.ui.dxoView === v.id ? "on" : ""}"><button type="button" data-act="dxo-view-apply" data-v="${esc(v.id)}">${ic("filter", "i mini")}${esc(v.name)}</button><button type="button" class="icon-btn sm" data-act="dxo-view-del" data-v="${esc(v.id)}" aria-label="${esc(IT("org.viewDel", "Delete view {name}", { name: v.name }))}">${ic("x")}</button></span>`).join("")}<button type="button" class="btn sm" data-act="dxo-save-view">${ic("plus")}${esc(IT("org.saveView", "Save as view"))}</button></div>`;
-    h += `<div class="dxo-bar" role="search"><input class="ctl dxo-q" type="search" value="${esc(u.q)}" placeholder="${esc(IT("org.search", "Filter docs"))}" aria-label="${esc(IT("org.search", "Filter docs"))}" data-act-change="dxo-set" data-k="q">`
-      + `<select class="ctl sm" data-act-change="dxo-set" data-k="when" aria-label="${esc(IT("org.when", "Date"))}">${opt("", u.when, IT("org.anyTime", "Any time"))}${opt("today", u.when, IT("org.edToday", "Edited today"))}${opt("7", u.when, IT("org.ed7", "Edited in the last 7 days"))}${opt("30", u.when, IT("org.ed30", "Edited in the last 30 days"))}${opt("c7", u.when, IT("org.cr7", "Created in the last 7 days"))}${opt("c30", u.when, IT("org.cr30", "Created in the last 30 days"))}</select>`
-      + `<label class="switch dxo-fav"><input type="checkbox" data-act-change="dxo-set" data-k="fav" ${u.fav ? "checked" : ""}><span>${esc(IT("org.favOnly", "Favourites"))}</span></label>`
-      + `<select class="ctl sm" data-act-change="dxo-set" data-k="tag" aria-label="${esc(LX("zk.tag", "Tag"))}">${opt("", u.tag, IT("org.anyTag", "Any tag"))}${allTags().map(t => opt(t, u.tag, "#" + t)).join("")}</select>`
-      + `<select class="ctl sm" data-act-change="dxo-set" data-k="coll" aria-label="${esc(IT("org.coll", "Collection"))}">${opt("", u.coll, IT("org.anyColl", "Any collection"))}${collections().map(c => opt(c.id, u.coll, c.title)).join("")}</select>`
-      + `<select class="ctl sm" data-act-change="dxo-set" data-k="folder" aria-label="${esc(IT("org.folder", "Folder"))}">${opt("", u.folder, IT("org.anyFolder", "Any folder"))}${folders().map(c => opt(c.id, u.folder, c.title)).join("")}</select>`
-      + `<select class="ctl sm" data-act-change="dxo-set" data-k="group" aria-label="${esc(IT("org.group", "Group by"))}">${opt("", u.group, IT("org.noGroup", "No grouping"))}${opt("parent", u.group, IT("org.gParent", "Group by parent page"))}${opt("edited", u.group, IT("org.gEdited", "Group by last edited"))}${opt("fav", u.group, IT("org.gFav", "Group by favourite"))}${opt("coll", u.group, IT("org.gColl", "Group by collection"))}${opt("tag", u.group, IT("org.gTag", "Group by tag"))}</select>`
-      + `<select class="ctl sm" data-act-change="dxo-set" data-k="sort" aria-label="${esc(IT("org.sort", "Sort"))}">${opt("updated", u.sort, IT("org.sUpd", "Last edited"))}${opt("created", u.sort, IT("org.sCre", "Created"))}${opt("title", u.sort, IT("org.sTitle", "Title"))}</select>`
-      + `<div class="seg" role="group" aria-label="${esc(IT("org.display", "Display"))}"><button type="button" class="${grid ? "" : "on"}" data-act="dxo-view" data-v="list" aria-pressed="${!grid}">${esc(IT("org.list", "List"))}</button><button type="button" class="${grid ? "on" : ""}" data-act="dxo-view" data-v="grid" aria-pressed="${grid}">${esc(IT("org.grid", "Grid"))}</button></div></div>`;
-    const n = sel().size;
-    h += `<div class="dxo-bulk ${n ? "" : "idle"}" role="toolbar" aria-label="${esc(IT("org.bulk", "Selected docs"))}"><label class="switch"><input type="checkbox" data-act="dxo-all" ${n && n === rows.length ? "checked" : ""}><span>${esc(n ? IT("org.nSel", "{count, plural, one {# selected} other {# selected}}", { count: n }) : IT("org.selAll", "Select all"))}</span></label>`
-      + (n ? `<button type="button" class="btn sm" data-act="dxo-bulk" data-v="fav">${ic("star")}${esc(IT("org.bFav", "Favourite"))}</button><button type="button" class="btn sm" data-act="dxo-bulk" data-v="unfav">${esc(IT("org.bUnfav", "Unfavourite"))}</button><select class="ctl sm" data-act-change="dxo-bulk-coll" aria-label="${esc(IT("org.toColl", "Add to collection"))}"><option value="">${esc(IT("org.toColl", "Add to collection"))}…</option>${collections().map(c => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}<option value="__new">${esc(IT("org.newColl", "New collection"))}</option></select><select class="ctl sm" data-act-change="dxo-bulk-folder" aria-label="${esc(IT("org.toFolder", "Move to folder"))}"><option value="">${esc(IT("org.toFolder", "Move to folder"))}…</option>${folders().map(c => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}<option value="__none">${esc(IT("org.noFolder", "No folder"))}</option></select><button type="button" class="btn sm" data-act="dxo-bulk" data-v="export">${ic("copy")}${esc(IT("org.bExport", "Export"))}</button><button type="button" class="btn sm ${S.ui.dxoConfirm ? "danger" : ""}" data-act="dxo-bulk" data-v="trash">${ic("trash")}${esc(S.ui.dxoConfirm ? IT("org.confirmTrash", "Confirm: move {count} to the Trash", { count: n }) : IT("org.bTrash", "Move to Trash"))}</button>` : "") + `</div>`;
-    if (!rows.length) { try { return h + emptyHTML("note", IT("org.noDocs", "No docs match"), IT("org.noDocsSub", "Change the filters or create a page.")); } catch (e) { return h + `<p class="muted">${esc(IT("org.noDocs", "No docs match"))}</p>`; } }
-    const groups = new Map(); rows.forEach(p => { [].concat(groupOf(p, u.group)).forEach(g => { if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }); });
-    h += [...groups.entries()].map(([g, list]) => `${g ? `<div class="group-h dxo-gh">${esc(g)} <span class="muted">${list.length}</span></div>` : ""}<div class="${grid ? "dxo-grid" : "dxo-list"}">${list.map(p => rowHTML(p, grid)).join("")}</div>`).join("");
-    return h;
-  }
   ROUTES.push(route => {
     if (route === "docs") return { kind: "dxo-docs", title: IT("org.allDocs", "All docs"), noQuickAdd: true, wide: true, get actions() { return `<button type="button" class="btn sm" data-act="dxo-new" data-v="collection">${ic("plus")}${esc(IT("org.newColl", "New collection"))}</button><button type="button" class="btn sm primary" data-act="afp-new">${ic("plus")}${esc(IT("org.newPage", "New page"))}</button>`; } };
     const tm = /^doctag-(.+)$/.exec(String(route || "")); if (tm) { let n = ""; try { n = decodeURIComponent(tm[1]); } catch (e) { n = tm[1]; } return { kind: "dxo-tag", tag: n, title: "#" + n, noQuickAdd: true, headKey: "dxo-tag" + n }; }
     const m = /^(coll|folder)-(.+)$/.exec(String(route || "")); if (!m) return null; const r = getO(m[2]); if (!r) return null;
     return { kind: "dxo-obj", oid: r.id, title: r.title || "", noQuickAdd: true, headKey: r.id + r.updatedAt, get actions() { return `<button type="button" class="btn sm" data-act="dxo-addm" data-v="${esc(r.id)}">${ic("plus")}${esc(IT("org.addDocs", "Add docs"))}</button>${r.otype === "folder" ? `<button type="button" class="btn sm" data-act="dxo-new" data-v="folder" data-p="${esc(r.id)}">${esc(IT("org.subFolder", "New sub-folder"))}</button>` : ""}<button type="button" class="btn sm" data-act="dxo-rename" data-v="${esc(r.id)}">${ic("edit")}${esc(IT("org.rename", "Rename"))}</button><button type="button" class="btn sm ${S.ui.dxoDel === r.id ? "danger" : ""}" data-act="dxo-del" data-v="${esc(r.id)}">${ic("trash")}${esc(S.ui.dxoDel === r.id ? IT("org.confirmDel", "Confirm delete") : IT("org.delete", "Delete"))}</button>`; } };
   });
-  BODY["dxo-docs"] = () => docsHTML();
-  BODY["dxo-tag"] = m => {
-    const ps = AFP.pages().filter(p => hasTag(p, m.tag)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    return `<div class="hstack dxo-tagbar"><label class="dxo-tagc">${esc(LX("ix.lit.colour", "Colour"))} <input type="color" data-act-change="dxo-tag-color" data-v="${esc(m.tag)}" value="${esc(/^#[0-9a-f]{6}$/i.test(tagColor(m.tag)) ? tagColor(m.tag) : "#7a7a7a")}"></label><form class="hstack" data-form="dxo-tag-ren" data-v="${esc(m.tag)}"><input class="ctl sm" name="n" value="${esc(m.tag)}" maxlength="60" aria-label="${esc(IT("org.tagRename", "Rename tag"))}"><button class="btn sm">${esc(IT("org.rename", "Rename"))}</button></form></div>`
-      + (ps.length ? `<div class="dxo-list">${ps.map(p => rowHTML(p, false)).join("")}</div>` : `<p class="muted">${esc(IT("org.tagEmpty", "No doc has this tag."))}</p>`);
-  };
+  /* The All docs, tag and folder / collection pages and their actions are js/notes/docs-org-ui.js, the Lazy group "docsorg"
+     (always on; loaded on first use): BODY stubs here, and an ACT stub for each action it defines (route buttons, the
+     sidebar's and the More menu's entries call them). */
+  Lazy.group("docsorg", { files: ["js/notes/docs-org-ui.js"], kb: 24, area: "notes" });
+  Lazy.body("docsorg", "dxo-docs"); Lazy.body("docsorg", "dxo-tag");
   /* the Tags row under a page's title: chips (open the tag page, remove) and a field to pick or create a tag */
   AFP.headExtras.push((rec, coll) => {
     if (coll !== "pages" || rec.deletedAt || rec.otype || rec.tplBox || rec.dailyBox) return "";
@@ -139,73 +105,12 @@ const DocsOrg = (() => {
   });
   ACT["dxo-tag-add"] = el => { const p = DX.page(el.dataset.v); const v = el.value.trim(); el.value = ""; if (!p || !v) return; setTags(p.id, tagsOf(p).concat(v.split(/[,]/))); renderBody(); setTimeout(() => { const i = document.querySelector(`[data-dxo-tags="${CSS.escape(p.id)}"] .dxo-tagin`); if (i) i.focus(); }, 30); };
   ACT["dxo-tag-del"] = el => { const p = DX.page(el.dataset.v); if (!p) return; setTags(p.id, tagsOf(p).filter(t => t !== el.dataset.t)); renderBody(); };
-  ACT["dxo-tag-color"] = el => { S.settings.tagColors = Object.assign({}, S.settings.tagColors, { [el.dataset.v]: el.value }); saveSettings(); };
-  ACT["form:dxo-tag-ren"] = f => { const from = f.dataset.v, to = f.n.value.replace(/^#/, "").trim(); if (!to || to === from) return; AFP.pages().filter(p => hasTag(p, from)).forEach(p => setTags(p.id, tagsOf(p).map(t => (t.toLowerCase() === from.toLowerCase() ? to : t)))); folders().forEach(fd => { if ((fd.members || []).includes("tag:" + from)) { fd.members = fd.members.map(x => (x === "tag:" + from ? "tag:" + to : x)); write(fd); } }); go("doctag-" + encodeURIComponent(to)); };
-  ACT["dxo-addtag"] = el => { const v = el.value; el.value = ""; if (v) { add(el.dataset.v, "tag:" + v); renderBody(); } };
-  /* named saved views of All docs (filters, grouping, sort and display), in settings so they sync */
   const savedViews = () => (Array.isArray(S.settings.docViews) ? S.settings.docViews : []);
-  ACT["dxo-save-view"] = () => openModal(`<form class="stack" data-form="dxo-save-view"><h2>${esc(IT("org.saveView", "Save as view"))}</h2><input class="ctl" name="n" id="dxo-vname" required maxlength="80" placeholder="${esc(IT("org.viewName", "View name"))}" aria-label="${esc(IT("org.viewName", "View name"))}"><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(LX("drawer.save", "Save"))}</button></div></form>`);
-  ACT["form:dxo-save-view"] = f => { const n = f.n.value.trim(); if (!n) return; const u = U(); const v = { id: rid(), name: n.slice(0, 80), u: { q: u.q, when: u.when, fav: u.fav, coll: u.coll, folder: u.folder, tag: u.tag, group: u.group, sort: u.sort, view: u.view } }; S.settings.docViews = savedViews().concat([v]); saveSettings(); S.ui.dxoView = v.id; closeModal(); renderBody(); try { renderSide(); } catch (e) { /* none */ } };
-  ACT["dxo-view-apply"] = (el, e, c) => { const v = savedViews().find(x => x.id === c.v); if (!v) return; DX.sl(UKEY, Object.assign(U(), v.u)); S.ui.dxoView = v.id; if (S.route !== "docs") go("docs"); else renderBody(); };
-  ACT["dxo-view-del"] = (el, e, c) => { S.settings.docViews = savedViews().filter(x => x.id !== c.v); saveSettings(); renderBody(); try { renderSide(); } catch (e) { /* none */ } };
-  /* collection rules */
-  const rulesHTML = r => { const u = r.rules || {}; return `<details class="dxo-rules" ${ruled(r) ? "open" : ""}><summary>${esc(IT("org.rules", "Rules"))}</summary><p class="muted afp-small">${esc(IT("org.rulesSub", "Docs matching every rule join the collection on their own; docs you add by hand stay, and one you remove stays out."))}</p><div class="hstack dxo-rulebar"><select class="ctl sm" data-act-change="dxo-rule" data-v="${esc(r.id)}" data-k="tag" aria-label="${esc(LX("zk.tag", "Tag"))}">${opt("", u.tag || "", IT("org.anyTag", "Any tag"))}${allTags().map(t => opt(t, u.tag || "", "#" + t)).join("")}</select><select class="ctl sm" data-act-change="dxo-rule" data-v="${esc(r.id)}" data-k="when" aria-label="${esc(IT("org.when", "Date"))}">${opt("", u.when || "", IT("org.anyTime", "Any time"))}${opt("7", u.when || "", IT("org.ed7", "Edited in the last 7 days"))}${opt("30", u.when || "", IT("org.ed30", "Edited in the last 30 days"))}${opt("c7", u.when || "", IT("org.cr7", "Created in the last 7 days"))}${opt("c30", u.when || "", IT("org.cr30", "Created in the last 30 days"))}</select><label class="switch"><input type="checkbox" data-act-change="dxo-rule" data-v="${esc(r.id)}" data-k="fav" ${u.fav ? "checked" : ""}><span>${esc(IT("org.favOnly", "Favourites"))}</span></label></div></details>`; };
-  ACT["dxo-rule"] = el => { const r = getO(el.dataset.v); if (!r) return; r.rules = Object.assign({}, r.rules, { [el.dataset.k]: el.type === "checkbox" ? el.checked : el.value }); write(r); renderBody(); };
-  BODY["dxo-obj"] = m => {
-    const r = getO(m.oid); if (!r) return ""; const ms = members(r.id); const grid = (S.ui.dxoObjView || "list") === "grid";
-    const viewsOn = r.otype === "collection" && S.ui.dxoObjView === "views"; // database views of a collection (js/objects/objects-ui.js: grid, list, gallery, kanban, calendar, timeline)
-    const subs = r.otype === "folder" ? folders().filter(f => f.parentId === r.id) : [];
-    const item = x => `<div class="${grid ? "dxo-card" : "dxo-row"}"><button type="button" class="dxo-open" data-act="nav" data-route="${esc(x.route)}">${x.icon}<span class="dxo-t">${esc(x.label)}</span></button><span class="muted afp-small">${esc(IT("org.k_" + x.kind, x.kind))}</span><button type="button" class="icon-btn sm" data-act="dxo-dropm" data-v="${esc(r.id)}" data-m="${esc(x.id)}" aria-label="${esc(IT("org.removeFrom", "Remove from {name}", { name: r.title }))}" title="${esc(IT("org.removeFrom", "Remove from {name}", { name: r.title }))}">${ic("x")}</button></div>`;
-    return `<p class="muted">${esc(r.otype === "folder" ? IT("org.folderSub", "A folder holds docs, collections and sub-folders. Removing something from it never deletes it.") : IT("org.collSub", "A collection is a hand-made list of docs (and other items). A doc can be in many collections; removing it from one never deletes it."))}</p>`
-      + `<div class="seg" role="group"><button type="button" class="${grid ? "" : "on"}" data-act="dxo-objview" data-v="list">${esc(IT("org.list", "List"))}</button><button type="button" class="${grid ? "on" : ""}" data-act="dxo-objview" data-v="grid">${esc(IT("org.grid", "Grid"))}</button>${r.otype === "collection" ? `<button type="button" class="${viewsOn ? "on" : ""}" data-act="dxo-objview" data-v="views">${esc(LX("i7.viewsTab", "Views"))}</button>` : ""}</div>`
-      + (viewsOn ? `<div data-om-coll="${esc(r.id)}"><p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p></div>` : "")
-      + (r.otype === "collection" ? rulesHTML(r) : `<label class="dxo-addtagl">${esc(IT("org.folderTag", "Add a tag to this folder"))} <select class="ctl sm" data-act-change="dxo-addtag" data-v="${esc(r.id)}"><option value=""></option>${allTags().filter(t => !(r.members || []).includes("tag:" + t)).map(t => `<option value="${esc(t)}">#${esc(t)}</option>`).join("")}</select></label>`)
-      + (subs.length ? `<div class="group-h">${esc(IT("org.subFolders", "Sub-folders"))}</div><div class="dxo-list">${subs.map(f => `<div class="dxo-row"><button type="button" class="dxo-open" data-act="nav" data-route="folder-${esc(f.id)}">${ic("folder")}<span class="dxo-t">${esc(f.title)}</span></button></div>`).join("")}</div>` : "")
-      + (viewsOn ? "" : ms.length ? `<div class="${grid ? "dxo-grid" : "dxo-list"}">${ms.map(item).join("")}</div>` : `<p class="muted">${esc(IT("org.empty", "Nothing here yet. Use Add docs, or a page's More menu."))}</p>`);
-  };
+  Lazy.body("docsorg", "dxo-obj");
   NAV_EXTRA.push({ group: "extras", route: "docs", get label() { return IT("org.allDocs", "All docs"); }, icon: "afpage" }); // a getter: the label follows the interface language
 
-  /* ---------- actions ---------- */
-  ACT["dxo-set"] = el => { const k = el.dataset.k; setU({ [k]: el.type === "checkbox" ? el.checked : el.value }); renderBody(); };
-  ACT["dxo-view"] = (el, e, c) => { setU({ view: c.v }); renderBody(); };
-  ACT["dxo-objview"] = (el, e, c) => { S.ui.dxoObjView = c.v; renderBody(); };
-  ACT["dxo-pick"] = (el, e, c) => { if (e) e.stopPropagation(); const s = sel(); if (el.checked) s.add(c.v); else s.delete(c.v); S.ui.dxoConfirm = false; renderBody(); };
-  ACT["dxo-all"] = el => { const s = sel(); if (el.checked) allDocs().forEach(p => s.add(p.id)); else s.clear(); renderBody(); };
-  ACT["dxo-bulk"] = (el, e, c) => {
-    const ids = [...sel()].filter(id => DX.page(id)); if (!ids.length) return;
-    if (c.v === "fav" || c.v === "unfav") { ids.forEach(id => AFP.update(id, { favorite: c.v === "fav" })); toast(IT("org.done", "{count, plural, one {Updated # doc} other {Updated # docs}}", { count: ids.length })); }
-    else if (c.v === "export") { const files = ids.map(id => { const p = DX.page(id); return { name: DX.safeName(DX.titleOf(p)) + "-" + id.slice(-4) + ".md", data: new TextEncoder().encode(AFP.pageMd(p)) }; }); DX.deliver(IT("org.zipName", "Docs") + ".zip", Zip.write(files), "application/zip"); }
-    else if (c.v === "trash") { if (!S.ui.dxoConfirm) { S.ui.dxoConfirm = true; renderBody(); return; } S.ui.dxoConfirm = false; ids.forEach(id => AFP.trash(id)); sel().clear(); toast(IT("org.trashed", "{count, plural, one {Moved # doc to the Trash} other {Moved # docs to the Trash}}", { count: ids.length })); }
-    renderBody();
-  };
-  ACT["dxo-bulk-coll"] = el => { const v = el.value; el.value = ""; if (!v) return; const ids = [...sel()]; const c = v === "__new" ? create("collection", "") : getO(v); if (!c) return; ids.forEach(id => add(c.id, id)); toast(IT("org.addedTo", "Added {count} to {name}", { count: ids.length, name: c.title })); renderBody(); };
-  ACT["dxo-bulk-folder"] = el => { const v = el.value; el.value = ""; if (!v) return; const ids = [...sel()]; ids.forEach(id => moveToFolder(id, v === "__none" ? null : v)); toast(v === "__none" ? IT("org.unfoldered", "Took them out of their folders") : IT("org.movedTo", "Moved {count} to {name}", { count: ids.length, name: (getO(v) || {}).title || "" })); renderBody(); };
-  ACT["dxo-new"] = (el, e, c) => { if (e) e.stopPropagation(); const r = create(c.v, "", el && el.dataset.p); go((r.otype === "folder" ? "folder-" : "coll-") + r.id); setTimeout(() => ACT["dxo-rename"](null, null, { v: r.id }), 50); };
-  ACT["dxo-rename"] = (el, e, c) => { const r = getO(c.v); if (!r) return; openModal(`<form class="stack" data-form="dxo-rename"><h2>${esc(IT("org.rename", "Rename"))}</h2><input type="hidden" name="id" value="${esc(r.id)}"><input class="ctl" name="title" id="dxo-title" value="${esc(r.title)}" maxlength="200" aria-label="${esc(IT("org.name", "Name"))}"><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("org.cancel", "Cancel"))}</button><button class="btn primary">${esc(IT("org.save", "Save"))}</button></div></form>`); setTimeout(() => { const i = $1("#dxo-title"); if (i) { i.focus(); i.select(); } }, 20); };
-  ACT["form:dxo-rename"] = f => { rename(f.id.value, f.title.value); closeModal(); headKey = null; render(); };
-  ACT["dxo-del"] = (el, e, c) => { if (S.ui.dxoDel !== c.v) { S.ui.dxoDel = c.v; headKey = null; render(); setTimeout(() => { S.ui.dxoDel = null; }, 4000); return; } S.ui.dxoDel = null; const r = getO(c.v); remove(c.v); toast(IT("org.deleted", "Deleted {name}. Its docs are kept.", { name: (r && r.title) || "" })); go("docs"); };
-  ACT["dxo-dropm"] = el => { drop(el.dataset.v, el.dataset.m); renderBody(); };
-  /* picker: docs and tasks */
-  function pickerHTML(id, q) {
-    const r = getO(id); const have = new Set((r && r.members) || []); q = String(q || "").toLowerCase();
-    const ps = AFP.pages().filter(p => !have.has(p.id) && (!q || DX.titleOf(p).toLowerCase().includes(q))).slice(0, 30);
-    const ts = q ? all().filter(t => !have.has(t.id) && String(t.title || "").toLowerCase().includes(q)).slice(0, 15) : [];
-    const fs = r && r.otype === "folder" ? collections().filter(c => !have.has(c.id) && (!q || c.title.toLowerCase().includes(q))) : [];
-    return ps.map(p => `<button type="button" class="choice" data-act="dxo-addm-do" data-v="${esc(id)}" data-m="${esc(p.id)}">${ic("afpage")}<b>${esc(DX.titleOf(p))}</b></button>`).join("") + fs.map(c => `<button type="button" class="choice" data-act="dxo-addm-do" data-v="${esc(id)}" data-m="${esc(c.id)}">${ic("list")}<b>${esc(c.title)}</b></button>`).join("") + ts.map(t => `<button type="button" class="choice" data-act="dxo-addm-do" data-v="${esc(id)}" data-m="${esc(t.id)}">${ic("done")}<b>${esc(t.title)}</b></button>`).join("") || `<p class="muted">${esc(IT("org.noMatch", "Nothing to add"))}</p>`;
-  }
-  ACT["dxo-addm"] = (el, e, c) => { openModal(`<h2>${esc(IT("org.addDocs", "Add docs"))}</h2><input class="ctl" id="dxo-pq" type="search" placeholder="${esc(IT("org.findPh", "Find a page or task"))}" aria-label="${esc(IT("org.findPh", "Find a page or task"))}" data-v="${esc(c.v)}"><div class="stack afp-menu dxo-picks" id="dxo-picks">${pickerHTML(c.v, "")}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); setTimeout(() => { const i = $1("#dxo-pq"); if (i) i.focus(); }, 20); };
-  document.addEventListener("input", e => { if (e.target && e.target.id === "dxo-pq") { const box = $1("#dxo-picks"); if (box) box.innerHTML = pickerHTML(e.target.dataset.v, e.target.value); } });
-  ACT["dxo-addm-do"] = el => { add(el.dataset.v, el.dataset.m); el.remove(); toast(IT("org.added", "Added")); renderBody(); };
-  /* page More menu */
+  Lazy.act("docsorg", "dxo-tag-color", "form:dxo-tag-ren", "dxo-addtag", "dxo-save-view", "form:dxo-save-view", "dxo-view-apply", "dxo-view-del", "dxo-rule", "dxo-set", "dxo-view", "dxo-objview", "dxo-pick", "dxo-all", "dxo-bulk", "dxo-bulk-coll", "dxo-bulk-folder", "dxo-new", "dxo-rename", "form:dxo-rename", "dxo-del", "dxo-dropm", "dxo-addm", "dxo-addm-do", "dxo-pg-coll", "dxo-pg-coll-tg", "form:dxo-pg-newcoll", "dxo-pg-folder", "dxo-pg-folder-do");
   AFP.moreItems.push((p, b) => b("dxo-pg-coll", "list", IT("org.toCollMenu", "Add to collection…")) + b("dxo-pg-folder", "folder", IT("org.toFolderMenu", "Move to folder…")));
-  ACT["dxo-pg-coll"] = (el, e, c) => {
-    const pid = c.v; closeModal();
-    openModal(`<h2>${esc(IT("org.toCollMenu", "Add to collection…"))}</h2><div class="stack">${collections().map(k => `<label class="switch"><input type="checkbox" data-act-change="dxo-pg-coll-tg" data-v="${esc(k.id)}" data-p="${esc(pid)}" ${(k.members || []).includes(pid) ? "checked" : ""}><span>${esc(k.title)}</span></label>`).join("") || `<p class="muted">${esc(IT("org.noColls", "No collections yet."))}</p>`}</div><form class="hstack" data-form="dxo-pg-newcoll"><input type="hidden" name="p" value="${esc(pid)}"><input class="ctl" name="t" placeholder="${esc(IT("org.newColl", "New collection"))}" aria-label="${esc(IT("org.newColl", "New collection"))}"><button class="btn sm">${esc(IT("org.create", "Create"))}</button></form><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
-  };
-  ACT["dxo-pg-coll-tg"] = el => { if (el.checked) add(el.dataset.v, el.dataset.p); else drop(el.dataset.v, el.dataset.p); };
-  ACT["form:dxo-pg-newcoll"] = f => { const t = f.t.value.trim(); if (!t) return; const k = create("collection", t); add(k.id, f.p.value); closeModal(); toast(IT("org.addedTo", "Added {count} to {name}", { count: 1, name: k.title })); };
-  ACT["dxo-pg-folder"] = (el, e, c) => { const pid = c.v; closeModal(); const cur = folderOf(pid); openModal(`<h2>${esc(IT("org.toFolderMenu", "Move to folder…"))}</h2><div class="stack afp-menu"><button type="button" class="choice" data-act="dxo-pg-folder-do" data-v="" data-p="${esc(pid)}">${ic("x")}<b>${esc(IT("org.noFolder", "No folder"))}</b></button>${folders().map(f => `<button type="button" class="choice ${cur && cur.id === f.id ? "on" : ""}" data-act="dxo-pg-folder-do" data-v="${esc(f.id)}" data-p="${esc(pid)}">${ic("folder")}<b>${esc(f.title)}</b></button>`).join("")}</div><div class="row-btns"><button type="button" class="btn" data-act="dxo-new" data-v="folder">${esc(IT("org.newFolder", "New folder"))}</button><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); };
-  ACT["dxo-pg-folder-do"] = el => { moveToFolder(el.dataset.p, el.dataset.v || null); closeModal(); toast(el.dataset.v ? IT("org.movedTo", "Moved {count} to {name}", { count: 1, name: (getO(el.dataset.v) || {}).title || "" }) : IT("org.unfoldered", "Took them out of their folders")); };
 
   /* ---------- sidebar: Organize ---------- */
   function folderTree(pid, depth) {
@@ -248,6 +153,6 @@ const DocsOrg = (() => {
   .dxo-gh{margin-top:10px}.dxo-picks{max-height:50vh;overflow-y:auto}
   @media (max-width:520px){.dxo-chips{display:none}}
   `);
-  return Object.assign(W, { collections, folders, create, rename, remove, add, drop, members, memberIds, resolve, allDocs, collsOf, folderOf, moveToFolder, get: getO, tagsOf, setTags, allTags, savedViews });
+  return Object.assign(W, { U, setU, UKEY, savedViews, tagChip, ruled, write, hasTag, dayStart, rid, collections, folders, create, rename, remove, add, drop, members, memberIds, resolve, allDocs, collsOf, folderOf, moveToFolder, get: getO, tagsOf, setTags, allTags });
 })();
 const DXO = DocsOrg;

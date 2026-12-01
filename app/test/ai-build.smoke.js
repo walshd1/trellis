@@ -4,7 +4,7 @@
    has a control. Run: NODE_PATH=/opt/node22/lib/node_modules node test/ai-build.smoke.js */
 "use strict";
 const { harness, newPage, body, PNG } = require("./docs-lib");
-const H = harness("ai-build.smoke.js", { lazy: ["whiteboard"] }); // the whiteboard canvas is a Lazy group
+const H = harness("ai-build.smoke.js", { lazy: ["whiteboard", "docsai"] }); // the whiteboard canvas and the page AI tools are Lazy groups
 const { T } = H;
 const MOCK = () => {
   window.__P = [];

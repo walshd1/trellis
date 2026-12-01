@@ -160,9 +160,19 @@
    "area": "notes",
    "to": "js/notes/docs-ai.js"
   },
+  "js/notes/docs-ai-ui.js": {
+   "area": "notes",
+   "to": "js/notes/docs-ai-ui.js",
+   "note": "The page AI tools (chat, result dialogs, mind maps, slides), the Lazy group \"docsai\" of js/notes/docs-ai.js."
+  },
   "js/notes/docs-comments.js": {
    "area": "notes",
    "to": "js/notes/docs-comments.js"
+  },
+  "js/notes/docs-comments-ui.js": {
+   "area": "notes",
+   "to": "js/notes/docs-comments-ui.js",
+   "note": "The comment panel, highlights and Comment button, the Lazy group \"comments\" of js/notes/docs-comments.js."
   },
   "js/notes/docs-core.js": {
    "area": "notes",
@@ -180,6 +190,11 @@
    "area": "notes",
    "to": "js/notes/docs-history.js"
   },
+  "js/notes/docs-history-ui.js": {
+   "area": "notes",
+   "to": "js/notes/docs-history-ui.js",
+   "note": "The history browser (dialog, diff), the Lazy group \"history\" of js/notes/docs-history.js."
+  },
   "js/notes/docs-io.js": {
    "area": "notes",
    "to": "js/notes/docs-io.js",
@@ -194,9 +209,19 @@
    "area": "notes",
    "to": "js/notes/docs-org.js"
   },
+  "js/notes/docs-org-ui.js": {
+   "area": "notes",
+   "to": "js/notes/docs-org-ui.js",
+   "note": "All docs, tag and folder / collection pages, the Lazy group \"docsorg\" of js/notes/docs-org.js."
+  },
   "js/notes/docs-publish.js": {
    "area": "notes",
    "to": "js/notes/docs-publish.js"
+  },
+  "js/notes/docs-publish-ui.js": {
+   "area": "notes",
+   "to": "js/notes/docs-publish-ui.js",
+   "note": "The Share dialogs, HTML export and Settings list, the Lazy group \"publish\" of js/notes/docs-publish.js (with lib/doc-render.js)."
   },
   "js/notes/docs-views.js": {
    "area": "notes",

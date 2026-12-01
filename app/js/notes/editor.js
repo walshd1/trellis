@@ -10,6 +10,7 @@
   "use strict";
   if (typeof window === "undefined" || typeof document === "undefined") return;
   const IT = LXP("afe.");
+  /** HTML-escape text (core.js esc where loaded, else a local escape for the editor running alone). */
   const E = s => (typeof esc === "function" ? esc(s) : String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
   const $1 = $; // core.js
   const $all = $$;
@@ -39,6 +40,7 @@
   const liveKeep = n => LIVE_HOOKS.some(h => { try { return !!(h.keep && h.keep(n)); } catch (e) { return false; } });
   const extLine = ln => { for (const x of EXT_BLOCKS) { if (!x.line) continue; const m = x.line.exec(ln); if (m) return { x, m }; } return null; };
   const extFence = lang => EXT_BLOCKS.find(x => x.fence && x.fence === lang) || null;
+  /** An extension block (AFE.registerBlock) as HTML: its own render(md, mode), wrapped with its id and, in edit mode, its Markdown so htmlToMd can write it back; a render error shows the source. */
   function extHTML(b, mode) {
     const x = EXT_BLOCKS.find(y => y.id === b.id); let inner = "";
     try { inner = x ? x.render(b.md, mode, b.m || null) || "" : ""; } catch (e) { console.error(e); inner = `<span class="muted">${E(b.md)}</span>`; }
@@ -50,6 +52,7 @@
      ====================================================================== */
   const attData = id => (window.W5BRich && W5BRich.attData ? W5BRich.attData(id) || "" : "");
   const safeImg = s => /^data:image\/(png|jpe?g|gif|webp|bmp|avif|svg\+xml);base64,[A-Za-z0-9+/=\s]+$/i.test(s) || /^blob:/i.test(s) || /^https?:\/\/[^\s"'<>]+$/i.test(s);
+  /** Whether a stored link or media address may be used: http(s), mailto, attachment:<id>, data: media or blob:. */
   const safeHref = s => /^(https?:|mailto:)/i.test(s) || /^attachment:[A-Za-z0-9_-]+$/.test(s) || /^data:(image|audio|video|application\/pdf)[^"'<>\s]*$/i.test(s) || /^blob:/i.test(s);
   /** Resolve a stored src (attachment:<id>, https, data, blob) to something the browser can load, or "". */
   function srcOf(src) {
@@ -65,6 +68,7 @@
   const MATH_INL = /(^|[^\\$\w])\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/g;
   const DATE_RE = /@(date|remind)\((\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?\)/g;
   function atom(md, cls, html, extra) { return `<span class="afe-atom ${cls}" contenteditable="false" data-md="${E(md)}"${extra || ""}>${html}</span>`; }
+  /** A date chip's label in the interface language (Today / Tomorrow / weekday / date, plus the time when given). @param {string} d YYYY-MM-DD @param {string} [tm] HH:MM */
   function dateLabel(d, tm) {
     const dt = new Date(d + "T" + (tm || "12:00")); if (isNaN(dt)) return d;
     let lang = "en"; try { lang = document.documentElement.lang || navigator.language || "en"; } catch (e) {}
@@ -72,6 +76,7 @@
     let s; try { s = dt.toLocaleDateString(lang, o); } catch (e) { s = d; }
     return tm ? s + " " + tm : s;
   }
+  /** Inline Markdown → HTML for one line (bold, italic, code, links, mentions, dates, math, colours, footnotes, wiki links, inline extensions), escaping everything else; mode "edit" adds the atoms the editor needs to round-trip. */
   function inl(src, mode) {
     let s = String(src == null ? "" : src).replace(ZW, "");
     const keep = []; const K = h => { keep.push(h); return "\u0002" + (keep.length - 1) + "\u0003"; };
@@ -121,6 +126,7 @@
      3. MATH (KaTeX from cdnjs when it loads; otherwise a built-in TeX → MathML subset that Chrome/Firefox/Safari render)
      ====================================================================== */
   const loaders = {};
+  /** Load a script from the CDN once per key (vendored first where the build has it); resolves true or false, never rejects. */
   function loadScript(key, url) {
     if (loaders[key]) return loaders[key];
     loaders[key] = new Promise(res => {
@@ -129,6 +135,7 @@
     return loaders[key];
   }
   const texOf = el => el.dataset.tex || (el.dataset.md || "").replace(/^\$+|\$+$/g, "");
+  /** Load KaTeX on first use (not with AFE.noCdn) and re-render the math already on screen with it. */
   function wantKatex() {
     if (window.katex || AFE.noCdn) return;
     loadScript("katex", CDN.katex).then(ok => {
@@ -141,6 +148,7 @@
   const GREEK_CH = "αβγδϵεζηθϑικλμνξπϖρστυϕφχψωΓΔΘΛΞΠΣΥΦΨΩ";
   const SYM = { cdot: "⋅", times: "×", div: "÷", pm: "±", mp: "∓", le: "≤", leq: "≤", ge: "≥", geq: "≥", neq: "≠", ne: "≠", approx: "≈", equiv: "≡", sim: "∼", propto: "∝", infty: "∞", to: "→", rightarrow: "→", leftarrow: "←", Rightarrow: "⇒", Leftarrow: "⇐", leftrightarrow: "↔", iff: "⟺", implies: "⟹", in: "∈", notin: "∉", subset: "⊂", subseteq: "⊆", supset: "⊃", cup: "∪", cap: "∩", emptyset: "∅", forall: "∀", exists: "∃", partial: "∂", nabla: "∇", sum: "∑", prod: "∏", int: "∫", oint: "∮", ldots: "…", cdots: "⋯", dots: "…", circ: "∘", angle: "∠", perp: "⊥", parallel: "∥", neg: "¬", land: "∧", lor: "∨", deg: "°", prime: "′", ast: "∗", star: "⋆", langle: "⟨", rangle: "⟩", lbrace: "{", rbrace: "}", quad: " ", qquad: "  ", ",": " ", ";": " ", "!": "", " ": " " };
   const FUNCS = "sin cos tan cot sec csc log ln exp lim max min det gcd arcsin arccos arctan sinh cosh tanh".split(" ");
+  /** A small TeX → MathML converter used until (or instead of) KaTeX: fractions, roots, scripts, Greek letters, operators and matrices. @param {string} tex @param {boolean} block display math */
   function texToMathML(tex, block) {
     let i = 0; const s = String(tex);
     const peek = () => s[i];
@@ -190,6 +198,7 @@
      render use the built-in (linear) MathML renderer instead of freezing the page. */
   const MATH_MAX = 4000, MATH_BUDGET = 1000, KATEX_OPTS = { throwOnError: false, output: "htmlAndMathml", maxExpand: 200, maxSize: 20 };
   let katexSpent = 0, katexReset = false;
+  /** A formula as HTML: KaTeX when loaded, else the built-in MathML; empty and over-long formulas show a placeholder (force renders a long one). */
   function mathHTML(tex, block, force) {
     tex = String(tex || "").trim(); if (!tex) return `<span class="afe-math-empty">${E(IT("mathEmpty", "Empty formula"))}</span>`;
     if (!force && tex.length > MATH_MAX) return `<span class="afe-big"><code>${E(tex.slice(0, 80))}…</code> <span class="muted">${E(IT("mathBig", "This formula is too long to show automatically."))}</span> <button type="button" class="afe-big-go">${E(IT("renderAnyway", "Render anyway"))}</button></span>`;
@@ -219,6 +228,7 @@
   };
   KW.typescript = KW.javascript + " interface type enum implements private public readonly declare namespace abstract as";
   KW.c = KW.cpp = KW.csharp = KW.kotlin = KW.swift = KW.php = KW.ruby = KW.java + " fun val var let func def end elsif unless module require struct auto unsigned sizeof include define";
+  /** Syntax-highlight code with the built-in keyword / string / comment / number tokenizer for the language (aliases resolved); returns escaped HTML with span classes. */
   function highlight(code, lang) {
     lang = LANG_ALIAS[lang] || lang;
     const kw = new Set((KW[lang] || "").split(" ").filter(Boolean)); const ci = lang === "sql";
@@ -248,6 +258,7 @@
      view, and one at a time with a pause between them, so a page full of them cannot lock the tab in one go. */
   const MMD_MAX = { chars: 4000, lines: 300, edges: 120, nodes: 150 }, MMD_HARD = { chars: 20000, edges: 250 };
   const MMD_ARROW = /<?(?:-{2,}|={2,}|-\.+-|~{3,}|\.-+|->>|->)[>xo]?(?:\|[^|\n]*\|)?/;
+  /** Rough size of a Mermaid diagram (nodes, edges, lines), used to defer very large diagrams behind a button. */
   function mermaidSize(code) {
     const src = String(code || ""); let edges = 0, lines = 0; const nodes = new Set();
     src.split(/\n|;/).forEach(raw => {
@@ -262,6 +273,7 @@
   const mermaidTooBig = code => { const z = mermaidSize(code); return z.chars > MMD_MAX.chars || z.lines > MMD_MAX.lines || z.edges > MMD_MAX.edges || z.nodes > MMD_MAX.nodes; };
   let mermaidN = 0, mermaidInit = false, mmdBusy = false, mmdIO = null;
   const mmdQ = [];
+  /** Render the next queued Mermaid diagram (skipping stale jobs), one at a time. */
   function mmdPump() {
     if (mmdBusy) return;
     let job; while ((job = mmdQ.shift()) && (job.el._afeJob !== job || !job.el.isConnected)) { /* stale: replaced or removed */ }
@@ -270,11 +282,13 @@
     const done = () => { mmdBusy = false; setTimeout(mmdPump, 50); }; // a pause between diagrams lets input and painting through
     try { Promise.resolve(job.run()).then(done, done); } catch (e) { done(); }
   }
+  /** Queue a Mermaid render for when its element scrolls into view (IntersectionObserver; at once without it). */
   function mmdWhenVisible(el, job) {
     if (typeof IntersectionObserver !== "function") { job.queued = true; mmdQ.push(job); mmdPump(); return; }
     if (!mmdIO) mmdIO = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; mmdIO.unobserve(en.target); const j = en.target._afeJob; if (j && !j.queued) { j.queued = true; mmdQ.push(j); mmdPump(); } }), { rootMargin: "300px" });
     mmdIO.unobserve(el); mmdIO.observe(el);
   }
+  /** Render a ```mermaid block into el: the Mermaid library from the CDN (sandboxed SVG), a size guard with a Show button, and the source as a fallback on error. */
   function renderMermaid(el, code, force) {
     if (!el) return;
     code = String(code || "");
@@ -317,11 +331,14 @@
   const EMBED_RE = /^\s*\[([^\]\n]*)\]\((\S+)\s+"(file|video|audio|pdf|card)"\)\s*$/;
   const IMGLINE_RE = /^\s*!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)\s*$/;
   const indentOf = s => s.replace(/\t/g, "    ").length;
+  /** Whether line i starts a block other than a paragraph (fence, math, container, details, rule, heading, quote, list, table, image, extension). */
   function isStart(L, i) {
     const ln = L[i];
     return /^\s*(`{3,}|~{3,})/.test(ln) || /^\s*\$\$/.test(ln) || /^:{3,}\s*[a-z]+\s*$/i.test(ln) || /^\s*<details\b/i.test(ln) || /^\s{0,3}(?:-{3,}|\*{3,}|_{3,}|\*\s\*\s\*)\s*$/.test(ln) || /^#{1,6}\s/.test(ln) || /^\s{0,3}>/.test(ln) || LIST_RE.test(ln) || (ln.includes("|") && i + 1 < L.length && SEP_RE.test(L[i + 1])) || TMETA_RE.test(ln);
   }
+  /** Split a Markdown table row into trimmed cells (outer pipes dropped, \| kept as a literal pipe). */
   const splitRow = r => { let x = r.trim(); if (x.startsWith("|")) x = x.slice(1); if (x.endsWith("|") && !x.endsWith("\\|")) x = x.slice(0, -1); return x.split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|")); };
+  /** Take the trailing block id (^abc123), alignment comment and leading direction mark off a line's text → {text, bid, dir, align}. */
   function stripMeta(text) { // trailing block id, trailing alignment comment and leading direction mark
     const o = { text: String(text || ""), bid: "", dir: "", align: "" };
     const m = /\s\^([a-z0-9]{4,12})\s*$/.exec(o.text); if (m) { o.bid = m[1]; o.text = o.text.slice(0, m.index); }
@@ -330,6 +347,7 @@
     return o;
   }
   function parse(src) { const L = String(src || "").replace(/\r\n?/g, "\n").split("\n"); return parseLines(L, 0, L.length); }
+  /** Markdown lines [a, b) → top-level blocks [{t, a, b, …}] (paragraphs, headings, lists, code, math, quotes, callouts, toggles, columns, tables, media, extensions); the block editor's parser (AFE.parse). */
   function parseLines(L, a, b) {
     const out = []; let i = a;
     while (i < b) {
@@ -398,10 +416,12 @@
     }
     return out;
   }
+  /** A toggle block record from a <details> summary (a summary written as <hN> becomes a toggle heading). */
   function toggleBlk(open, summary, blocks) {
     let level = 0; let text = String(summary || "").trim(); const hm = /^<h([1-3])>([\s\S]*?)<\/h\1>$/i.exec(text); if (hm) { level = +hm[1]; text = hm[2]; }
     return { t: "toggle", open, level, summary: text, blocks };
   }
+  /** Parse a (nested) list starting at line i → {items, end}: bullets, numbers and to-dos with their indentation and child lists. */
   function parseList(L, i, b) {
     const items = []; let j = i;
     while (j < b) {
@@ -422,6 +442,7 @@
   const dirAttr = (d, auto) => (d ? ` dir="${d}"` : auto ? ' dir="auto"' : "");
   const bidAttr = b => (b ? ` data-bid="${E(b)}"` : "");
   const alAttr = a => (/^(left|center|right)$/.test(a || "") ? ` data-align="${a}"` : "");
+  /** List items → nested <ul>/<ol> HTML (to-dos with checkboxes), grouping runs of the same list kind. */
   function itemsHTML(items, mode) {
     let out = "", i = 0;
     while (i < items.length) {
@@ -436,10 +457,12 @@
     return out;
   }
   const emptyP = () => '<p dir="auto"><br></p>';
+  /** The code block's toolbar: language picker, copy and preview buttons (not editable). */
   function codeBar(lang) {
     const l = LANG_ALIAS[lang] || lang; const opts = LANGS.concat(l && !LANGS.includes(l) ? [l] : []);
     return `<div class="afe-code-bar" contenteditable="false"><select class="afe-code-lang" aria-label="${E(IT("codeLang", "Code language"))}">${opts.map(x => `<option value="${E(x)}"${x === l ? " selected" : ""}>${E(x || IT("plainText", "Plain text"))}</option>`).join("")}</select><button type="button" class="afe-code-copy">${E(IT("copy", "Copy"))}</button></div>`;
   }
+  /** A file / video / audio / PDF / card embed block as HTML (the player, a card or a download link); the Markdown is kept on the element for round trips. */
   function embedHTML(b, mode) {
     const md = `[${b.name}](${b.src} "${b.kind}")`; const real = srcOf(b.src); const name = b.name || hostOf(b.src) || b.src;
     let inner = "";
@@ -457,15 +480,18 @@
     }
     return `<div class="afe-embed afe-e-${b.kind}"${mode === "edit" ? ` contenteditable="false" data-md="${E(md)}"` : ""}>${inner}</div>`;
   }
+  /** An image block as HTML: the figure with its caption, width and alignment (attachments resolved; a missing image shows its name). */
   function figHTML(b, mode) {
     const real = srcOf(b.src); const md = `![${imgAlt(b.cap, b.w, b.align)}](${b.src})`;
     const img = real ? `<img src="${E(real)}" alt="${E(b.cap)}"${b.src.startsWith("attachment:") ? ` data-att="${E(b.src.slice(11))}"` : ""}>` : `<span class="afe-img-missing">${E(b.cap || IT("imgMissing", "Image not available"))}</span>`;
     return `<figure class="afe-fig" data-align="${E(b.align || "")}"${b.w ? ` style="width:${E(cssW(b.w))}"` : ""}${mode === "edit" ? ` contenteditable="false" data-md="${E(md)}" data-src="${E(b.src)}" data-w="${E(b.w || "")}" data-cap="${E(b.cap || "")}"` : ""}>${img}${b.cap ? `<figcaption>${E(b.cap)}</figcaption>` : ""}</figure>`;
   }
+  /** An image gallery block (:::gallery) as HTML: a grid of its pictures, the Markdown kept for round trips. */
   function galleryHTML(b, mode) {
     const md = ":::gallery\n" + b.imgs.map(x => `![${x.alt}](${x.src})`).join("\n") + "\n:::";
     return `<div class="afe-gallery"${mode === "edit" ? ` contenteditable="false" data-md="${E(md)}"` : ""}>${b.imgs.map((x, k) => { const r = srcOf(x.src); return `<div class="afe-gal-i">${r ? `<img src="${E(r)}" alt="${E(x.alt)}">` : `<span class="afe-img-missing">${E(x.alt || IT("imgMissing", "Image not available"))}</span>`}${mode === "edit" ? `<button type="button" class="afe-gal-x" data-afe-cmd="gal-del" data-v="${k}" aria-label="${E(IT("remove", "Remove"))}">×</button>` : ""}</div>`; }).join("")}${mode === "edit" ? `<button type="button" class="afe-gal-add" data-afe-cmd="gal-add">${E(IT("galAdd", "+ Add image"))}</button>` : ""}</div>`;
   }
+  /** Parsed blocks → HTML for the editor (mode "edit") or for reading ("view"); every block kind, extension blocks and block metadata (id, direction, alignment). */
   function blocksHTML(blocks, mode) {
     return blocks.map(b => {
       switch (b.t) {
@@ -506,6 +532,7 @@
      7. EDITOR DOM → MARKDOWN
      ====================================================================== */
   const colorOf = (el, pre) => { const m = new RegExp("\\b" + pre + "(" + COLORS.join("|") + ")\\b").exec(el.className || ""); return m ? m[1] : ""; };
+  /** Inline DOM → Markdown (the inverse of inl): marks, links, mentions, date chips, math, colours and atoms; text is escaped where Markdown would read it. */
   function inlMd(node) {
     let s = "";
     node.childNodes.forEach(n => {
@@ -542,8 +569,10 @@
     });
     return s;
   }
+  /** A line's direction mark, text and alignment comment as stored in Markdown. */
   const lineMeta = (el, text) => (el.getAttribute && el.getAttribute("dir") === "rtl" ? "\u200f" : el.getAttribute && el.getAttribute("dir") === "ltr" ? "\u200e" : "") + text + (el.dataset && /^(P|H[1-6])$/.test(el.tagName) && /^(left|center|right)$/.test(el.dataset.align || "") ? " <!-- align:" + el.dataset.align + " -->" : "") + (el.dataset && el.dataset.bid ? " ^" + el.dataset.bid : "");
   const inlOf = nodes => { const d = document.createElement("span"); nodes.forEach(n => d.appendChild(n.cloneNode(true))); return inlMd(d); };
+  /** A <ul>/<ol> element → Markdown list lines (nested lists indented, to-do state kept). */
   function listMd(list, indent) {
     const ordered = list.tagName === "OL"; let i = 1; const lines = [];
     [...list.children].forEach(li => {
@@ -562,10 +591,12 @@
   }
   const BLOCK_TAGS = /^(P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|PRE|HR|TABLE|DETAILS|FIGURE|SECTION|ARTICLE)$/;
   const cellMd = c => (TBL() ? TBL().cellMd(c, inlOf) : inlMd(c).replace(/\s*\n\s*/g, " ").trim()).replace(/\|/g, "\\|");
+  /** The text of a <pre> with <br> and <div> line breaks turned into newlines. */
   function textOf(el) { // pre contents with <br>/<div> line breaks
     let s = ""; const walk = n => { n.childNodes.forEach(c => { if (c.nodeType === 3) s += c.nodeValue; else if (c.nodeName === "BR") s += "\n"; else if (c.nodeType === 1) { if (c.nodeName === "DIV" && s && !s.endsWith("\n")) s += "\n"; walk(c); } }); };
     walk(el); return s.replace(ZW, "").replace(/\u00a0/g, " ");
   }
+  /** The editor's DOM → Markdown blocks (htmlToMd): each block element written back in its Markdown form, joined by blank lines. */
   function blocksMd(root) {
     const out = []; let run = [];
     const flush = () => { if (run.length) { const t = inlOf(run).replace(/^\n+|\n+$/g, ""); if (t.trim()) out.push(t.replace(/[ \t]+$/gm, "")); run = []; } };
@@ -622,7 +653,9 @@
      8. MARKDOWN PREVIEW (an MD_LAYERS layer of notesMarkdownHTML) AND THE OFFLINE FALLBACK RENDERER
      ====================================================================== */
   const EXT_BLOCK = b => (b.t === "table" && (b.meta || [b.head].concat(b.rows).some(r => r.some(c => /<br\s*\/?>/i.test(c))))) || b.t === "callout" || b.t === "toggle" || b.t === "math" || b.t === "cols" || b.t === "gallery" || b.t === "embed" || b.t === "img" || b.t === "ext" || (b.t === "code" && (b.lang === "mermaid" || !!PREVIEWS[b.lang]));
+  /** Whether text uses an extension block or a fenced preview language (so the reading renderer must take the editor's path). */
   const hasExt = text => EXT_BLOCKS.some(x => (x.line && new RegExp(x.line.source, x.line.flags.replace("g", "") + "m").test(text)) || (x.fence && text.includes("```" + x.fence))) || Object.keys(PREVIEWS).some(l => text.includes("```" + l));
+  /** Wrap a Markdown renderer (MD_LAYERS) so text with the editor's own blocks (callouts, toggles, columns, math, media, extensions) renders them, handing the plain runs to the wrapped renderer. */
   function previewWrap(orig) {
     return function (src) {
       const text = String(src || "");
@@ -647,12 +680,14 @@
       return decorateView(String(html));
     };
   }
+  /** The Markdown inside a toggle block (its <details> body). */
   function innerSrc(L, b) { // toggle body lines
     const seg = L.slice(b.a, b.b); const one = /^\s*<details[^>]*>\s*<summary>[\s\S]*?<\/summary>([\s\S]*?)<\/details>\s*$/i.exec(seg.join("\n"));
     if (seg.length === 1 && one) return one[1];
     let i = 1; if (!/<summary>/i.test(seg[0]) && /^\s*<summary>/i.test(seg[1] || "")) i = 2;
     return seg.slice(i, seg.length - (/^\s*<\/details>\s*$/i.test(seg[seg.length - 1]) ? 1 : 0)).join("\n");
   }
+  /** The Markdown of each column of a :::columns block. */
   function colSrcs(L, b) {
     const seg = L.slice(b.a + 1, b.b - 1); const out = []; let cur = null, depth = 0;
     seg.forEach(l => { const m = /^(:{3})\s*([a-z]*)\s*$/i.exec(l); if (m && !depth && m[2].toLowerCase() === "column") { cur = []; out.push(cur); return; } if (m && !depth && !m[2]) { cur = null; return; } if (/^:{3,}\s*[a-z]+/i.test(l)) depth++; else if (/^:{3,}\s*$/.test(l) && depth) depth--; if (cur) cur.push(l); });
@@ -677,6 +712,7 @@
     });
     return tpl.innerHTML;
   }
+  /** Inline Markdown for the reading view where the main renderer leaves text alone: inline math and the inline extensions only. */
   function inlLite(v) { // only the inline extensions marked/the fallback leave as text
     let h = E(v); const keep = []; const K = x => { keep.push(x); return "\u0002" + (keep.length - 1) + "\u0003"; };
     h = h.replace(MATH_INL, (m, p, tex) => p + K(`<span class="afe-imath" data-tex="${E(tex)}">${mathHTML(tex.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"), false)}</span>`));
@@ -691,8 +727,10 @@
      9. EMOJI, SLASH ITEMS, DATES
      ====================================================================== */
   const EMOJI = ("😀 grinning smile happy|😃 smiley smile happy|😄 smile happy joy|😁 grin|😆 laughing|😅 sweat smile|😂 joy tears laugh|🙂 slightly smiling|😉 wink|😊 blush smile|😇 innocent halo|😍 heart eyes love|🤩 star struck|😘 kiss|😋 yum|😎 sunglasses cool|🤔 thinking|🤨 raised eyebrow|😐 neutral|😴 sleeping|😌 relieved|😔 pensive|😢 cry sad|😭 sob|😤 triumph|😠 angry|😡 rage|🤯 exploding head mind blown|😱 scream|😳 flushed|🥳 partying party|🤗 hugging hug|🤫 shushing|🙄 eye roll|😬 grimacing|🤒 sick|🥱 yawning tired|👍 thumbs up yes ok like|👎 thumbs down no|👏 clap applause|🙌 raised hands hooray|🙏 pray thanks please|💪 muscle strong|👋 wave hello bye|✌️ victory peace|🤝 handshake deal|👀 eyes look|🧠 brain|❤️ heart love red|🧡 orange heart|💛 yellow heart|💚 green heart|💙 blue heart|💜 purple heart|🖤 black heart|💔 broken heart|✨ sparkles|⭐ star|🌟 glowing star|🔥 fire hot|💯 hundred perfect|✅ check mark done yes|☑️ ballot check|✔️ heavy check|❌ cross no wrong|❗ exclamation important|❓ question|⚠️ warning|🚫 prohibited no|💡 bulb idea|📌 pushpin pin|📍 round pin location|📎 paperclip attachment|🔗 link|📝 memo note write|📄 page document|📅 calendar date|📆 tear-off calendar|⏰ alarm clock reminder|⏳ hourglass waiting|⌛ hourglass done|🕒 clock time|📊 bar chart|📈 chart up|📉 chart down|📋 clipboard|📁 folder|🗂️ dividers|🗒️ notepad|📚 books|📖 book open read|✏️ pencil|🖊️ pen|🔍 search magnifier|🔒 lock|🔓 unlock|🔑 key|🛠️ tools|⚙️ gear settings|🧩 puzzle|🎯 target goal|🏆 trophy win|🎉 tada party celebrate|🎁 gift present|🚀 rocket launch ship|✈️ airplane travel|🚗 car|🏠 house home|🏢 office building work|🌍 earth globe world|☀️ sun|🌙 moon night|⛅ cloud sun weather|🌧️ rain|❄️ snowflake cold|🌈 rainbow|🌱 seedling grow|🌸 blossom flower|🍀 clover luck|🍎 apple|🍕 pizza|☕ coffee|🍺 beer|🎂 birthday cake|🐶 dog|🐱 cat|🦄 unicorn|🐛 bug|📞 phone call|💬 speech chat comment|📧 email mail|📣 megaphone announce|🔔 bell notification|💰 money bag|💳 card payment|🛒 cart shopping|🎵 music note|🎬 clapper movie video|📷 camera photo|💻 laptop computer|📱 phone mobile|🧪 test tube experiment|🩺 stethoscope health|💊 pill medicine|🏃 running exercise|🧘 yoga meditate|😺 smiley cat|🙈 see no evil|➡️ right arrow|⬅️ left arrow|⬆️ up arrow|⬇️ down arrow|🔄 repeat cycle|➕ plus add|➖ minus|🟢 green circle|🟡 yellow circle|🔴 red circle|🔵 blue circle").split("|").map(x => { const i = x.indexOf(" "); return { e: x.slice(0, i), k: x.slice(i + 1) }; });
+  /** Emoji whose keywords start with or contain the query (12 at most for a query, the whole list without). */
   function emojiMatches(q) { q = String(q || "").toLowerCase(); return EMOJI.filter(x => !q || x.k.split(" ").some(w => w.startsWith(q)) || x.k.includes(q)).slice(0, q ? 12 : 400); }
   function todayStr() { return typeof today === "function" ? today() : new Date().toISOString().slice(0, 10); }
+  /** A YYYY-MM-DD date plus n days. */
   const addDays = (d, n) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + n); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
   const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
   /** Small date phrase parser for "@…": today, tomorrow, yesterday, next week, weekday names, in N days, YYYY-MM-DD; optional time. */
@@ -716,16 +754,21 @@
   const HIST = new Map();   // history key → {undo, redo}; survives the drawer re-rendering the editor
   const isEd = n => n && n.nodeType === 1 && n.hasAttribute && n.hasAttribute("data-afe");
   const edOf = n => { while (n && !isEd(n)) n = n.parentNode; return n || null; };
+  /** Whether a node holds blocks: the editor itself, a callout or toggle body, a column or a quote. */
   const CONTAINER = n => isEd(n) || (n.classList && (n.classList.contains("afe-co-body") || n.classList.contains("afe-tg-body") || n.classList.contains("afe-col"))) || n.tagName === "BLOCKQUOTE";
+  /** The selection range when it is inside the editor, else null. */
   function selRange(ed) { const s = getSelection(); if (!s || !s.rangeCount) return null; const r = s.getRangeAt(0); return ed.contains(r.startContainer) ? r : null; }
+  /** The top-level block (child of a block container) that holds a node, or null. */
   function blockOf(ed, node) { let n = node; while (n && n !== ed && !(n.parentNode && CONTAINER(n.parentNode))) n = n.parentNode; return n && n !== ed ? n : null; }
   function curBlock(st) { const r = selRange(st.ed); return r ? blockOf(st.ed, r.startContainer) : null; }
+  /** The innermost text-bearing line element (p, heading, li, summary, cell, pre, quote, caption) that holds a node; a summary maps to its toggle. */
   function lineEl(ed, node) { // innermost text-bearing block: p, h, li, summary, td, pre
     let n = node; while (n && n !== ed && !(n.nodeType === 1 && /^(P|H[1-6]|LI|SUMMARY|TD|TH|PRE|BLOCKQUOTE|FIGCAPTION)$/.test(n.tagName))) n = n.parentNode;
     if (n && n.nodeType === 1 && n.tagName === "SUMMARY") return n;
     return n && n !== ed ? n : null;
   }
   const skip = c => c && c.nodeType === 1 && (c.tagName === "INPUT" || c.contentEditable === "false" || c.classList.contains("afe-tw"));
+  /** Put the caret at the start or end of a node (inside its deepest text). */
   function placeCaret(node, atEnd) {
     if (!node) return; const r = document.createRange();
     if (node.nodeType === 3) r.setStart(node, atEnd ? node.length : 0);
@@ -737,21 +780,26 @@
     }
     r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
   }
+  /** The first caret position inside a node: its deepest first text node, skipping UI parts. */
   function deepFirst(n) {
     for (;;) { let f = n.firstChild; while (f && skip(f)) f = f.nextSibling; if (!f) return n; if (f.nodeType === 3) return f; if (f.nodeName === "BR" || /^(INPUT|IMG|HR)$/.test(f.tagName)) return n; n = f; }
   }
+  /** The last caret position inside a node: its deepest last text node (a trailing <br> skipped). */
   function deepLast(n) {
     for (;;) { let l = n.lastChild; if (l && l.nodeName === "BR") l = l.previousSibling; if (!l || skip(l) || /^(IMG|HR)$/.test(l.nodeName)) return n; if (l.nodeType === 3) return l; n = l; }
   }
   /* caret ↔ path (child indexes) so history and re-renders can put the cursor back */
   function pathOf(ed, node) { const p = []; while (node && node !== ed) { const par = node.parentNode; if (!par) return null; p.unshift([...par.childNodes].indexOf(node)); node = par; } return node === ed ? p : null; }
   function nodeAt(ed, p) { let n = ed; for (const i of p || []) { if (!n.childNodes[i]) break; n = n.childNodes[i]; } return n; }
+  /** The selection as node paths from the editor root, to restore after a re-render. */
   function selSnap(ed) { const r = selRange(ed); if (!r) return null; const a = pathOf(ed, r.startContainer), b = pathOf(ed, r.endContainer); return a && b ? { a, ao: r.startOffset, b, bo: r.endOffset } : null; }
+  /** Restore a selection saved by selSnap (the caret at the end when it cannot be). */
   function selRestore(ed, sn) {
     if (!sn) { placeCaret(ed, true); return; }
     try { const len = n => (n.nodeType === 3 ? n.length : n.childNodes.length); const s = nodeAt(ed, sn.a), e = nodeAt(ed, sn.b); const r = document.createRange(); r.setStart(s, Math.min(sn.ao, len(s))); r.setEnd(e, Math.min(sn.bo, len(e))); const g = getSelection(); g.removeAllRanges(); g.addRange(r); } catch (e) { placeCaret(ed, true); }
   }
 
+  /** Mount the block editor on an element (AFE.mount): state, history, listeners, toolbar and live hooks; returns the editor state with its API (get / set / commit / destroy). */
   function create(ed, opts) {
     opts = opts || {};
     const key = opts.key || ed;
@@ -808,9 +856,11 @@
     ed.querySelectorAll("font").forEach(f => f.replaceWith(...f.childNodes));
     const last = ed.lastElementChild; if (last && (last.contentEditable === "false" || /^(TABLE|HR|DETAILS)$/.test(last.tagName) || last.classList.contains("afe-code") || last.classList.contains("afe-callout") || last.classList.contains("afe-cols"))) ed.insertAdjacentHTML("beforeend", emptyP());
   }
+  /** Draw the fenced-code previews (registered preview languages) inside root, once per source. */
   function runPreviews(root, mode) {
     $all(".afe-pv", root).forEach(el => { const fn = PREVIEWS[el.dataset.pv]; if (!fn) return; const code = el.parentElement && $1("pre", el.parentElement); const src = code && mode === "edit" ? textOf(code) : el.dataset.src || ""; if (el.dataset.done === src) return; el.dataset.done = src; try { fn(el, src, mode); } catch (e) { console.error(e); } });
   }
+  /** After the editor's HTML changed: previews, Mermaid diagrams, math and the extension blocks' after-render hooks. */
   function afterRender(st) {
     runPreviews(st.ed, "edit");
     $all(".afe-mermaid", st.ed).forEach(m => { const code = m.parentElement && $1("pre", m.parentElement); const src = code ? textOf(code) : m.dataset.src; if (m.dataset.done === src) return; m.dataset.done = src; renderMermaid(m, src); });
@@ -831,8 +881,10 @@
     st.last = snapshot(st);
     change(st);
   }
+  /** The editor changed: live hooks, Markdown recomputed, the word count and onChange. */
   function change(st) { if (st.hb && !st.dragging) st.hb.hidden = true; LIVE_HOOKS.forEach(h => { try { if (h.change) h.change(st); } catch (e) { console.error(e); } }); const md = htmlToMd(st.ed); st.h.md = md; updateCount(st); if (st.opts.onChange) { try { st.opts.onChange(md); } catch (e) { console.error(e); } } if (st.find) findRun(st, true); }
   const flush = st => { if (st.last && st.last.html !== st.ed.innerHTML) commit(st, true); };
+  /** Undo (or redo) one step of the editor's history, keeping the caret. */
   function undo(st, redo) {
     const from = redo ? st.h.redo : st.h.undo, to = redo ? st.h.undo : st.h.redo;
     if (st.last && st.last.html !== st.ed.innerHTML) { st.h.undo.push(st.last); st.last = snapshot(st); if (!redo) st.h.redo.length = 0; }
@@ -844,6 +896,7 @@
 
   /* ---------- keyboard ---------- */
   const mod = e => (e.ctrlKey || e.metaKey) && !e.altKey;
+  /** The editor's keydown handler: menus, find, block selection, formatting shortcuts, Enter / Backspace / Tab, turn-into and markdown shortcuts. */
   function onKey(st, e) {
     if (st.opts.readOnly) return;
     const k = (e.key || "").toLowerCase();
@@ -874,6 +927,7 @@
     if (e.key === "Escape") { if (hideFloat(st)) stop(); }
   }
   function exec(st, cmd) { st.ed.focus(); document.execCommand(cmd); commit(st, true); }
+  /** Toggle inline code on the selection (or unwrap the code it is in). */
   function toggleCode(st) {
     const r = selRange(st.ed); if (!r) return; const s = getSelection();
     const inCode = (() => { let n = r.startContainer; while (n && n !== st.ed) { if (n.nodeName === "CODE") return n; n = n.parentNode; } return null; })();
@@ -884,9 +938,12 @@
     else { code.textContent = r.toString(); r.deleteContents(); r.insertNode(code); const nr = document.createRange(); nr.setStartAfter(code); nr.collapse(true); s.removeAllRanges(); s.addRange(nr); }
     commit(st, true);
   }
+  /** The text of a line element before the range start. */
   const textBefore = (el, r) => { const x = document.createRange(); try { x.setStart(el, 0); x.setEnd(r.startContainer, r.startOffset); } catch (e) { return ""; } return x.toString().replace(/\u00a0/g, " ").replace(ZW, ""); };
+  /** The text of a line element after the range end. */
   const textAfter = (el, r) => { const x = document.createRange(); try { x.setStart(r.endContainer, r.endOffset); x.setEnd(el, el.childNodes.length); } catch (e) { return ""; } return x.toString().replace(ZW, ""); };
   const isEmptyLine = el => !el.textContent.replace(ZW, "").replace(/\u00a0/g, " ").trim() && !el.querySelector("img, .afe-atom, hr");
+  /** Enter: split the line (lists continue, empty items exit, headings end, code and quotes keep going); false when the browser should handle it. */
   function enter(st, e) {
     const r = selRange(st.ed); if (!r) return false;
     const line = lineEl(st.ed, r.startContainer);
@@ -924,6 +981,7 @@
     return false;
   }
   function exitAfter(st, block) { const p = document.createElement("p"); p.dir = "auto"; p.innerHTML = "<br>"; block.after(p); placeCaret(p); commit(st, true); }
+  /** Split a to-do or list item at the caret into two items (the tail and any sub-list move to the new one). */
   function splitTask(st, li, r) {
     const tail = document.createRange(); tail.setStart(r.endContainer, r.endOffset);
     const sub = li.querySelector(":scope > ul, :scope > ol"); if (sub) tail.setEndBefore(sub); else tail.setEnd(li, li.childNodes.length);
@@ -939,6 +997,7 @@
     li.after(nli); placeCaret(nli);
     commit(st, true);
   }
+  /** An empty list item: outdent it, or at top level turn it into a paragraph after the list. */
   function outdentOrExit(st, li) {
     const list = li.parentElement; const parentLi = list.parentElement && list.parentElement.tagName === "LI" ? list.parentElement : null;
     if (parentLi) { outdent(st, li); return; }
@@ -949,6 +1008,7 @@
     list.after(p); if (!list.children.length) list.remove();
     placeCaret(p); commit(st, true);
   }
+  /** Tab / Shift+Tab: indent or outdent list items (in a table, move between cells; in code, insert or remove spaces). */
   function tab(st, shift) {
     const r = selRange(st.ed); if (!r) return;
     const line = lineEl(st.ed, r.startContainer);
@@ -960,6 +1020,7 @@
       if (prev && /^(UL|OL)$/.test(prev.tagName)) { const nli = document.createElement("li"); while (line.firstChild) nli.appendChild(line.firstChild); const host = prev.lastElementChild; let sub = host && host.querySelector(":scope > ul, :scope > ol"); if (!sub && host) { sub = document.createElement(prev.tagName); host.appendChild(sub); } (sub || prev).appendChild(nli); line.remove(); placeCaret(nli, true); commit(st, true); }
     }
   }
+  /** Indent a list item under the item before it. */
   function indent(st, li) {
     const prev = li.previousElementSibling; if (!prev || prev.tagName !== "LI") return;
     const snap = selSnapRel(li);
@@ -967,6 +1028,7 @@
     if (!sub) { sub = document.createElement(li.parentElement.tagName); prev.appendChild(sub); }
     sub.appendChild(li); restoreRel(li, snap); commit(st, true);
   }
+  /** Outdent a list item (at top level it becomes a paragraph). */
   function outdent(st, li) {
     const list = li.parentElement; const parentLi = list.parentElement && list.parentElement.tagName === "LI" ? list.parentElement : null;
     if (!parentLi) { // top level: becomes a paragraph
@@ -979,8 +1041,11 @@
     parentLi.after(li); if (!list.children.length) list.remove();
     restoreRel(li, snap); commit(st, true);
   }
+  /** The caret as (node, offset), to restore after moving an element. */
   function selSnapRel(el) { const r = getSelection().rangeCount ? getSelection().getRangeAt(0) : null; return r ? { n: r.startContainer, o: r.startOffset } : null; }
+  /** Restore a caret saved by selSnapRel (end of el when the node is gone). */
   function restoreRel(el, sn) { if (!sn || !document.contains(sn.n)) { placeCaret(el, true); return; } const r = document.createRange(); r.setStart(sn.n, Math.min(sn.o, sn.n.nodeType === 3 ? sn.n.length : sn.n.childNodes.length)); r.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(r); }
+  /** Backspace at the start of a line: join it with the line before, outdent list items, turn special blocks back into paragraphs; false to let the browser act. */
   function backspace(st) {
     const r = selRange(st.ed); if (!r || !r.collapsed) return false;
     const line = lineEl(st.ed, r.startContainer); if (!line || line.closest("pre")) return false;
@@ -1008,6 +1073,7 @@
     triggerMenus(st, e);
     commit(st, false, kind);
   }
+  /** Markdown shortcuts typed at the start of a line (# , - , 1. , [] , > , ``` , --- , $$ …) and inline ones (**bold**, `code`), turning the line into its block. */
   function mdShortcut(st) {
     const r = selRange(st.ed); if (!r || !r.collapsed) return false;
     const node = r.startContainer; if (node.nodeType !== 3) return false;
@@ -1053,6 +1119,7 @@
   const DIGIT_TURN = ["p", "h1", "h2", "h3", "quote", "callout", "todo", "ul", "ol", "toggle"]; // Ctrl+Alt+0 … 9
   const TURN = [["p", "Text"], ["h1", "Heading 1"], ["h2", "Heading 2"], ["h3", "Heading 3"], ["h4", "Heading 4"], ["h5", "Heading 5"], ["h6", "Heading 6"], ["ul", "Bulleted list"], ["ol", "Numbered list"], ["todo", "To-do list"], ["toggle", "Toggle list"], ["quote", "Quote"], ["callout", "Callout"], ["code", "Code block"]];
   const turnLabel = k => IT("slash." + (k === "p" ? "text" : k), (TURN.find(x => x[0] === k) || [k, k])[1]);
+  /** The inline content of a line element as a fragment (checkbox and nested lists left out). */
   function inlineOf(el) { // inline content nodes of a line element (no checkbox, no nested lists)
     const frag = document.createDocumentFragment();
     [...el.childNodes].forEach(c => { if (c.nodeType === 1 && (/^(UL|OL|INPUT)$/.test(c.tagName) || c.classList.contains("afe-tw"))) return; if (c.nodeType === 1 && c.classList.contains("afe-sum")) { [...c.childNodes].forEach(x => frag.appendChild(x.cloneNode(true))); return; } frag.appendChild(c.cloneNode(true)); });
@@ -1060,12 +1127,14 @@
     while (frag.lastChild && (frag.lastChild.nodeName === "BR" || (frag.lastChild.nodeType === 3 && !frag.lastChild.nodeValue))) frag.removeChild(frag.lastChild);
     return frag;
   }
+  /** Turn the line (or block) at the caret into another kind. */
   function turnInto(st, kind) {
     const r = selRange(st.ed); let line = r ? lineEl(st.ed, r.startContainer) : null;
     if (!line) { const b = curBlock(st); line = b; }
     if (!line || line.closest("pre") || /^(TD|TH|FIGCAPTION)$/.test(line.tagName)) return;
     turnEl(st, line, kind);
   }
+  /** Turn a line element into another block kind (paragraph, heading, list, to-do, quote, callout, toggle, code), keeping its text, metadata and caret offset. */
   function turnEl(st, line, kind) {
     const off = (() => { const r = selRange(st.ed); return r && line.contains(r.startContainer) ? textBefore(line, r).length : null; })();
     const content = inlineOf(line); const sub = line.tagName === "LI" ? line.querySelector(":scope > ul, :scope > ol") : null;
@@ -1093,12 +1162,14 @@
     const el = buildBlock(kind, content); keepMeta(line, el);
     unit.replaceWith(el); placeAt(st, el, off); commit(st, true);
   }
+  /** Copy a block's id, direction and alignment from the old element to the element that replaces it. */
   function keepMeta(from, el) {
     const bid = from.dataset && from.dataset.bid; const dir = from.getAttribute && from.getAttribute("dir");
     const t = el.tagName === "DETAILS" ? $1(".afe-sum", el) && el : el.tagName === "BLOCKQUOTE" || el.classList.contains("afe-callout") ? $1("p", el) : /^(UL|OL)$/.test(el.tagName) ? $1("li", el) : el;
     if (!t) return; if (bid && t.tagName !== "DETAILS") t.dataset.bid = bid; if (dir && dir !== "auto") t.setAttribute("dir", dir);
     const al = from.dataset && from.dataset.align; if (al && /^(P|H[1-6])$/.test(t.tagName)) t.dataset.align = al;
   }
+  /** A new block element of a kind with the given inline content. */
   function buildBlock(kind, content) {
     const mk = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
     const fill = (e, c) => { e.appendChild(c); if (!e.textContent.trim() && !e.querySelector("img,.afe-atom")) e.appendChild(document.createElement("br")); return e; };
@@ -1113,6 +1184,7 @@
     else el = fill(mk("p"), content);
     return el;
   }
+  /** Put the caret at a text offset inside a block (the right inner element for toggles, quotes, lists and callouts). */
   function placeAt(st, el, off) {
     const target = el.tagName === "DETAILS" ? $1(".afe-sum", el) : el.tagName === "BLOCKQUOTE" || el.classList.contains("afe-callout") ? $1("p", el) : /^(UL|OL)$/.test(el.tagName) ? $1("li", el) : el.classList.contains("afe-code") ? $1("code", el) : el;
     if (!target) return; st.ed.focus();
@@ -1133,6 +1205,7 @@
     if (last && last.nodeType === 1 && (!last.nextElementSibling || last.nextElementSibling.contentEditable === "false") && last.tagName !== "P") last.after(Object.assign(document.createElement("p"), { dir: "auto", innerHTML: "<br>" }));
     return nodes;
   }
+  /** Insert block HTML at the caret (after the current block), render its extras and focus it. */
   function insertBlock(st, html, focusSel) {
     st.ed.focus(); const nodes = insertNodes(st, html);
     const first = nodes[0];
@@ -1142,6 +1215,7 @@
     else if (first) placeCaret(first, true);
     afterRender(st); commit(st, true); return first;
   }
+  /** Insert a code block (the default code language from Settings → Editor), moving the current line's text into it. */
   function insertCode(st, lang, line) {
     st.ed.focus(); const l = (lang || S.settings.codeLang || "").toLowerCase(); // Settings → Editor: the default code language
     const t = document.createElement("template"); t.innerHTML = blocksHTML([{ t: "code", lang: l, text: "" }], "edit");
@@ -1205,6 +1279,7 @@
     ["cols4", "4 columns", "columns layout side", "▥", st => insertBlock(st, BLOCK_SNIPPET.cols4(), FOCUS_OF.cols4)]
   ];
   const EXTRA_SLASH = [];
+  /** The slash menu's items for a query: built-in commands and registered ones (AFE.registerSlash), matched on label and keywords. */
   function slashItems(q) {
     q = String(q || "").toLowerCase().trim();
     const all = SLASH.map(([id, label, kw, icon, run]) => ({ id, label: IT("slash." + id, label), kw: label.toLowerCase() + " " + kw, icon, run })).concat(EXTRA_SLASH.map(x => ({ id: x.id, label: typeof x.label === "function" ? x.label() : x.label, kw: String(x.keywords || "") + " " + String(typeof x.label === "function" ? x.label() : x.label).toLowerCase(), icon: x.icon || "•", run: x.run })));
@@ -1219,10 +1294,12 @@
     if (r) { const rr = r.cloneRange(); rr.collapse(true); rect = rr.getClientRects()[0] || null; if (!rect) { const ln = lineEl(st.ed, r.startContainer) || r.startContainer.parentElement; rect = ln && ln.getBoundingClientRect ? ln.getBoundingClientRect() : null; } }
     return rect || st.ed.getBoundingClientRect();
   }
+  /** Position a pop-up inside the editor wrapper next to a rectangle (above or below). */
   function posIn(st, el, rect, above) {
     const w = st.wrap.getBoundingClientRect(); el.style.left = Math.max(0, Math.min(rect.left - w.left, w.width - Math.min(el.offsetWidth || 240, w.width))) + "px";
     el.style.top = (above ? rect.top - w.top - (el.offsetHeight || 36) - 6 : rect.bottom - w.top + 4) + "px";
   }
+  /** Open a pop-up menu (slash, mention, date, emoji, …) at the caret with its items and pick handler. */
   function openMenu(st, type, items, opts) {
     closeMenu(st);
     const el = document.createElement("div"); el.className = "afe-pop afe-ui afe-menu afe-m-" + type; el.setAttribute("role", "listbox"); el.setAttribute("aria-label", opts.label || type);
@@ -1230,6 +1307,7 @@
     st.menu = { type, el, items, i: 0, start: opts.start || null, q: opts.q || "", onPick: opts.onPick, extra: opts.extra || "" };
     renderMenu(st); posIn(st, el, caretRect(st)); return st.menu;
   }
+  /** Draw the open menu's items (or "No matches") with the active one marked. */
   function renderMenu(st) {
     const m = st.menu; if (!m) return;
     if (!m.items.length && !m.extra) { m.el.innerHTML = `<div class="afe-mi-none muted">${E(IT("noMatch", "No matches"))}</div>`; return; }
@@ -1237,6 +1315,7 @@
     const on = m.el.querySelector(".afe-mi.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
   }
   function closeMenu(st) { if (st.menu) { st.menu.el.remove(); st.menu = null; } }
+  /** Keyboard in an open menu: ↑ / ↓ move, Enter / Tab pick, Esc closes. @returns {boolean} whether the key was handled */
   function menuKey(st, e) {
     const m = st.menu;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { if (!m.items.length) { closeMenu(st); return false; } e.preventDefault(); e.stopPropagation(); m.i = (m.i + (e.key === "ArrowDown" ? 1 : -1) + m.items.length) % m.items.length; renderMenu(st); return true; }
@@ -1250,6 +1329,7 @@
     try { const del = document.createRange(); del.setStart(m.start.node, m.start.off); del.setEnd(r.startContainer, r.startOffset); del.deleteContents(); const line = lineEl(st.ed, m.start.node); if (line && !line.textContent && !line.querySelector("br,img,.afe-atom,input")) { line.appendChild(document.createElement("br")); placeCaret(line); } } catch (e) {}
   }
   function pickMenu(st, k) { const m = st.menu; if (!m) return; const it = m.items[k]; if (!it) return; eatTrigger(st); closeMenu(st); m.onPick(it); }
+  /** Open or update the menu a typed trigger asks for: / commands, @ mentions and dates, :emoji:, [[ links; closes it when the trigger is gone. */
   function triggerMenus(st, e) {
     const r = selRange(st.ed); if (!r || !r.collapsed) { closeMenu(st); return; }
     const node = r.startContainer; const line = lineEl(st.ed, node);
@@ -1275,8 +1355,11 @@
     if (e.data === "@" && atStart) { StCur = st; openMenu(st, "date", dateItems("", st), { start, label: IT("dateMenu", "Insert a date or reminder"), onPick: it => it.run() }); return; }
     if (e.data === ":" && atStart) { openMenu(st, "emoji", [], { start, label: IT("slash.emoji", "Emoji"), onPick: it => insertText(st, it.e) }); st.menu.items = []; renderMenu(st); st.menu.el.innerHTML = ""; return; }
   }
+  /** Insert plain text at the caret. */
   function insertText(st, s) { st.ed.focus(); const r = selRange(st.ed); if (!r) return; r.deleteContents(); const tn = document.createTextNode(s); r.insertNode(tn); const nr = document.createRange(); nr.setStartAfter(tn); nr.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(nr); commit(st, true); }
+  /** Insert an atom (non-editable inline element) at the caret, followed by a space. @returns {Element|null} */
   function insertAtomHTML(st, html) { st.ed.focus(); const r = selRange(st.ed); if (!r) return null; r.deleteContents(); const t = document.createElement("template"); t.innerHTML = html; const el = t.content.firstChild; r.insertNode(el); const sp = document.createTextNode("\u00a0"); el.after(sp); const nr = document.createRange(); nr.setStart(sp, 1); nr.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(nr); commit(st, true); return el; }
+  /** The date menu's items for what was typed after @ (today, tomorrow, weekdays, a parsed date or time, reminders). */
   function dateItems(q, st) {
     const T = todayStr(); const items = []; const add = (d, tm, label, remind) => items.push({ icon: remind ? "⏰" : "📅", label, hint: dateLabel(d, tm), run: () => null, d, tm, remind });
     const w = parseWhen(q);
@@ -1291,10 +1374,12 @@
   }
   let StCur = null;
   const AT_HOOKS = [];
+  /** Open the date / reminder menu with a date and time picker under the items. */
   function openDateMenu(st, q) {
     StCur = st; const m = openMenu(st, "date", dateItems(q, st), { label: IT("dateMenu", "Insert a date or reminder"), onPick: it => it.run(), extra: `<div class="afe-date-pick"><label class="afe-small">${E(IT("pickDate", "Pick a date"))} <input type="date" class="afe-date-in" value="${todayStr()}"></label> <input type="time" class="afe-time-in" aria-label="${E(IT("time", "Time"))}"> <label class="afe-small"><input type="checkbox" class="afe-date-rem"> ${E(IT("remind", "Reminder"))}</label> <button type="button" class="btn sm afe-date-ok">${E(IT("insert", "Insert"))}</button></div>` });
     st.savedRange = selRange(st.ed) && selRange(st.ed).cloneRange(); return m;
   }
+  /** Insert a date or reminder chip (@date(…) / @remind(…)) at the caret. */
   function insertDate(st, d, tm, remind) {
     st = st || StCur; if (!st) return;
     const md = `@${remind ? "remind" : "date"}(${d}${tm ? " " + tm : ""})`;
@@ -1319,6 +1404,7 @@
       }
     } catch (e) { console.error(e); }
   }
+  /** Open the emoji picker at the caret. */
   function openEmojiMenu(st) {
     const items = emojiMatches("").map(x => ({ icon: x.e, label: "", e: x.e }));
     const m = openMenu(st, "emoji", items, { label: IT("slash.emoji", "Emoji"), onPick: it => insertText(st, it.e) }); m.el.classList.add("afe-emoji-grid"); renderMenu(st);
@@ -1351,6 +1437,7 @@
     return tpl.innerHTML;
   }
   const looksMd = t => /^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```|\$\$|:::|<details)|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:|^\s*\|?[^\n]*\|[^\n]*\n\s*\|?\s*:?-{3,}/m.test(t);
+  /** Paste: files and images become attachments, a bare link offers link / mention / card / embed, HTML and Markdown become blocks; plain text otherwise. */
   function onPaste(st, e) {
     if (st.opts.readOnly || !e.clipboardData) return;
     const files = [...(e.clipboardData.files || [])];
@@ -1374,7 +1461,9 @@
     else { document.execCommand("insertText", false, text); }
     normalize(st); afterRender(st); commit(st, true);
   }
+  /** Insert inline HTML at the caret followed by a space, leaving the caret after it. @returns {Element|null} */
   function insertAtomless(st, html) { const r = selRange(st.ed); if (!r) return null; r.deleteContents(); const t = document.createElement("template"); t.innerHTML = html; const el = t.content.firstChild; r.insertNode(el); const sp = document.createTextNode("\u00a0"); el.after(sp); const nr = document.createRange(); nr.setStart(sp, 1); nr.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(nr); commit(st, true); return el; }
+  /** Insert pasted HTML: inline content into the line, block content as blocks after it. */
   function insertFragment(st, html, blocks) {
     const r = selRange(st.ed); if (!r) { st.ed.insertAdjacentHTML("beforeend", html); return; }
     const t = document.createElement("template"); t.innerHTML = html;
@@ -1388,6 +1477,7 @@
     } else if (blk) blk.after(...kids); else st.ed.append(...kids);
     const last = kids[kids.length - 1]; if (last) placeCaret(last.nodeType === 1 && /^(UL|OL)$/.test(last.tagName) ? last.lastElementChild : last, true);
   }
+  /** After pasting a link, offer to keep it as a link or turn it into a mention, card or embed. */
   function openPasteChoice(st, a, url) {
     closeMenu(st); StCur = st;
     const items = [{ icon: "🔗", label: IT("link", "Link"), v: "link" }, { icon: "@", label: IT("pasteMention", "Mention"), v: "mention" }, { icon: "▭", label: IT("pasteCard", "Link preview card"), v: "card" }];
@@ -1411,7 +1501,9 @@
     const dt = t.closest && t.closest(".afe-date"); if (dt && !st.opts.readOnly) { openDateEdit(st, dt); return; }
     const copy = t.closest && t.closest(".afe-code-copy"); if (copy && !st.opts.readOnly) { e.preventDefault(); const pre = copy.closest(".afe-code").querySelector("pre"); copyOut(textOf(pre).replace(/\n$/, "")); return; }
   }
+  /** Copy text to the clipboard (core copyText where loaded) and toast. */
   function copyOut(text, msg) { const done = () => { if (typeof toast === "function") toast(msg || IT("copied", "Copied")); }; AFE.lastCopied = text; try { if (typeof copyText === "function") { copyText(text, msg || IT("copied", "Copied")); return; } navigator.clipboard.writeText(text).then(done, done); } catch (e) { done(); } }
+  /** Run a block command from its button (toggle open, callout menu, math and date edits, media and code actions). */
   function runCmd(st, cmd, el) {
     if (st.opts.readOnly && cmd !== "tg-flip") return;
     if (cmd === "tg-flip") { const d = el.closest("details"); d.open = !d.open; commit(st, true); return; }
@@ -1420,6 +1512,7 @@
     if (cmd === "gal-del") { const g = el.closest(".afe-gallery"); const b = parse(g.dataset.md)[0]; if (!b) return; b.imgs.splice(+el.dataset.v, 1); replaceAtom(st, g, b.imgs.length ? galleryHTML(b, "edit") : emptyP()); return; }
     if (cmd === "gal-add") { st.galTarget = el.closest(".afe-gallery"); openMedia(st, "gallery-add"); return; }
   }
+  /** Replace an atom element with new HTML, re-render the extras and save. */
   function replaceAtom(st, el, html) { const t = document.createElement("template"); t.innerHTML = held(st, html); const n = t.content.firstChild; el.replaceWith(n); afterRender(st); commit(st, true); return n; }
 
   /* ---------- callout menu (emoji + colour) ---------- */
@@ -1450,6 +1543,7 @@
     $1(".afe-math-del", el).addEventListener("click", () => { closePanel(st); box.remove(); commit(st, true); st.ed.focus(); });
     ta.addEventListener("keydown", ev => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey || box.classList.contains("afe-imath"))) { ev.preventDefault(); apply(); } if (ev.key === "Escape") { ev.preventDefault(); closePanel(st); st.ed.focus(); } ev.stopPropagation(); });
   }
+  /** Insert an inline formula and open its editor. */
   function openMathInline(st) { const el = insertAtomHTML(st, atom("$x$", "afe-imath", mathHTML("x", false))); if (el) { el.dataset.afeCmd = "math-edit"; openMathEdit(st, el); } }
   function closePanel(st) { if (st.panel) { st.panel.el.remove(); st.panel = null; } }
 
@@ -1470,6 +1564,7 @@
     if (file.size > 2 * 1024 * 1024) { if (typeof toast === "function") toast(IT("tooBig", "Files over 2 MB can only be added to a task's attachments.")); return; }
     const fr = new FileReader(); fr.onload = () => put({ src: fr.result, name: file.name }); fr.readAsDataURL(file);
   }
+  /** Insert an image, file, video or audio block from a source (or an image into the table cell being edited). */
   function insertMediaFrom(st, kind, src, name) {
     const cell = st.cellImg; st.cellImg = null;
     if (kind === "image" && cell && cell.isConnected) { // wave 12: an image inside a table cell (stored as ![name](src) in the cell)
@@ -1484,6 +1579,7 @@
     }
     insertBlock(st, embedHTML({ kind, name: name || hostOf(src) || src, src }, "edit"));
   }
+  /** The media panel: upload from the device, a link, or recent attachments, for an image, file, video, audio or PDF block. */
   function openMedia(st, kind) {
     closePanel(st); closeMenu(st);
     const r = selRange(st.ed); st.savedRange = r ? r.cloneRange() : null;
@@ -1514,6 +1610,7 @@
     el.addEventListener("click", ev => { const b = ev.target.closest("button"); if (!b) return; if (b.dataset.align) upd({ align: cur.align === b.dataset.align ? "" : b.dataset.align }); else if (b.dataset.w) upd({ w: cur.w === b.dataset.w ? "" : b.dataset.w }); else if (b.dataset.del) { closePanel(st); fig.remove(); normalize(st); commit(st, true); } });
     $1("form", el).addEventListener("submit", ev => { ev.preventDefault(); upd({ cap: ev.target.cap.value.trim() }); closePanel(st); st.ed.focus(); });
   }
+  /** Edit a date or reminder chip: date, time, reminder offset; Save or Remove. */
   function openDateEdit(st, chip) {
     closePanel(st); const el = document.createElement("div"); el.className = "afe-pop afe-ui afe-panel afe-date-pop"; st.panel = { el };
     const remind = chip.classList.contains("afe-remind");
@@ -1536,6 +1633,7 @@
     const s = getSelection(); const nr = document.createRange(); nr.selectNodeContents(el); s.removeAllRanges(); s.addRange(nr);
     commit(st, true);
   }
+  /** The text and background colour swatches of the colour panel. */
   function colorPanelHTML() {
     const sw = (k, c) => `<button type="button" class="afe-sw afe-sw-${k} ${c ? (k === "text" ? "afe-c-" : "afe-bg-") + c : ""}" data-ck="${k}" data-c="${c}" title="${E(c ? IT("color." + c, c === "gray" ? "Grey" : c[0].toUpperCase() + c.slice(1)) : IT("color.default", "Default"))}" aria-label="${E((k === "text" ? IT("textColor", "Text colour") : IT("bgColor", "Background colour")) + ": " + (c ? IT("color." + c, c === "gray" ? "Grey" : c[0].toUpperCase() + c.slice(1)) : IT("color.default", "Default")))}">A</button>`;
     return `<div class="afe-pop-h">${E(IT("textColor", "Text colour"))}</div><div class="afe-sws">${[""].concat(COLORS).map(c => sw("text", c)).join("")}</div><div class="afe-pop-h">${E(IT("bgColor", "Background colour"))}</div><div class="afe-sws">${[""].concat(COLORS).map(c => sw("bg", c)).join("")}</div>`;
@@ -1545,6 +1643,7 @@
   const alSvg = d => `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="${d}"/></svg>`;
   const ALIGN_SVG = { left: alSvg("M2 3h12M2 6.5h8M2 10h12M2 13.5h8"), center: alSvg("M2 3h12M4 6.5h8M2 10h12M4 13.5h8"), right: alSvg("M2 3h12M6 6.5h8M2 10h12M6 13.5h8") };
   function floatSoon(st) { clearTimeout(st.floatT); st.floatT = setTimeout(() => showFloat(st), 60); }
+  /** Show the floating format bar over a text selection (bold, italic, code, link, colour, comment, turn into). */
   function showFloat(st) {
     if (st.opts.readOnly) return;
     const r = selRange(st.ed); if (!r || r.collapsed || !r.toString().trim() || (r.startContainer.parentElement && r.startContainer.parentElement.closest("pre"))) { if (st.float && !st.float.contains(document.activeElement)) { st.float.remove(); st.float = null; } return; }
@@ -1557,7 +1656,9 @@
     const rect = r.getBoundingClientRect(); posIn(st, st.float, rect, true);
     if (parseFloat(st.float.style.top) < -8) posIn(st, st.float, rect, false);
   }
+  /** Hide the floating bar, menu and panel. @returns {boolean} whether anything was open */
   function hideFloat(st) { let any = false; if (st.float) { st.float.remove(); st.float = null; any = true; } if (st.menu) { closeMenu(st); any = true; } if (st.panel) { closePanel(st); any = true; } return any; }
+  /** Run a floating bar command on the selection. */
   function floatCmd(st, v, btn) {
     if (v === "bold" || v === "italic" || v === "underline") exec(st, v);
     else if (v === "strike") exec(st, "strikeThrough");
@@ -1569,6 +1670,7 @@
     else if (v === "color") { closePanel(st); const el = document.createElement("div"); el.className = "afe-pop afe-ui afe-panel afe-color-pop"; el.innerHTML = colorPanelHTML(); st.wrap.appendChild(el); posIn(st, el, btn.getBoundingClientRect()); st.panel = { el }; }
     showFloat(st);
   }
+  /** The link panel: edit or remove the link on the selection (address checked by safeHref). */
   function openLink(st) {
     const r = selRange(st.ed); st.savedRange = r ? r.cloneRange() : null; closePanel(st);
     const cur = r && (r.startContainer.parentElement || {}).closest ? r.startContainer.parentElement.closest("a") : null;
@@ -1593,6 +1695,7 @@
     for (const c of kids) { const r = c.getBoundingClientRect(); if (y >= r.top - 2 && y <= r.bottom + 2) return c; }
     return null;
   }
+  /** Show the block handle (drag, + and menu) next to the block under the pointer. */
   function onHover(st, e) {
     if (st.opts.readOnly || st.dragging) return;
     if (e.target.closest && e.target.closest(".afe-hb, .afe-pop, .afe-float")) return;
@@ -1601,6 +1704,7 @@
     const blk = topBlockAt(st, e.clientY); if (!blk) { if (st.hb) st.hb.hidden = true; return; }
     showHandle(st, blk);
   }
+  /** Place (creating once) the block handle beside a block. */
   function showHandle(st, blk) {
     let hb = st.hb;
     if (!hb) {
@@ -1611,6 +1715,7 @@
     st.hbBlock = blk; const w = st.wrap.getBoundingClientRect(), r = blk.getBoundingClientRect(), er = st.ed.getBoundingClientRect();
     hb.style.top = (r.top - w.top + Math.min(4, r.height / 2 - 10)) + "px"; hb.style.left = Math.max(0, er.left - w.left + 3) + "px"; hb.hidden = false;
   }
+  /** Drag a block by its handle to a new place (a drop line shows where), then save. */
   function startDrag(st, e) {
     const blk = st.hbBlock; if (!blk || e.button !== 0) return;
     const y0 = e.clientY; let moved = false, target = null, after = false;
@@ -1631,12 +1736,14 @@
     document.addEventListener("mousemove", mm, true); document.addEventListener("mouseup", up, true);
     e.preventDefault();
   }
+  /** Move a top-level block up or down by one. */
   function moveBlock(st, blk, d) {
     if (!blk) return; while (blk.parentNode !== st.ed && blk.parentNode) blk = blk.parentNode;
     const sib = d < 0 ? blk.previousElementSibling : blk.nextElementSibling; if (!sib) return;
     const sn = selSnapRel(blk); if (d < 0) sib.before(blk); else sib.after(blk); restoreRel(blk, sn); commit(st, true);
   }
   function newBid() { return Math.random().toString(36).slice(2, 8).replace(/[^a-z0-9]/g, "x").padEnd(6, "0"); }
+  /** The block menu of a block: turn into, colour, duplicate, copy link, move, delete, plus registered items (AFE.registerBlockMenu). */
   function openBlockMenu(st, blk) {
     closeMenu(st); closePanel(st);
     const textual = /^(P|H[1-6]|BLOCKQUOTE|UL|OL)$/.test(blk.tagName) || blk.classList.contains("afe-callout") || blk.tagName === "DETAILS";
@@ -1651,6 +1758,7 @@
     const m = openMenu(st, "block", items, { label: IT("blockMenu", "Block menu"), onPick: it => blockAction(st, blk, it.v) });
     posIn(st, m.el, (st.hb || blk).getBoundingClientRect()); m.el.classList.add("afe-block-menu");
   }
+  /** Run a block menu action on a block. */
   function blockAction(st, blk, v) {
     if (!blk.isConnected) return;
     if (v.startsWith("ext:")) { const x = (st.menuExtra || [])[+v.slice(4)]; if (x) x.run(st, blk); return; }
@@ -1715,6 +1823,7 @@
     if (!st.tbarRO) st.tbarRO = new ResizeObserver(() => { if (st.tbar && st.tbarT && st.tbarT.isConnected) placeTableBar(st, st.tbarT); });
     if (st.tbarT !== table) { st.tbarRO.disconnect(); st.tbarRO.observe(table); st.tbarRO.observe(st.wrap); st.tbarT = table; }
   }
+  /** Table commands on the current cell: add / delete rows and columns, header row, alignment, sort, cell colour. */
   function tableCmd(st, v) {
     const cell = st.tcell; if (!cell || !cell.isConnected) return; const table = cell.closest("table"); const row = cell.parentElement; const ci = [...row.children].indexOf(cell);
     const rows = $all("tr", table); const mkCell = tag => { const c = document.createElement(tag); c.innerHTML = "<br>"; return c; };
@@ -1749,12 +1858,14 @@
     const r = selRange(st.ed); const sel = r && !r.collapsed ? r.toString() : ""; const q = $1(".afe-find-q", st.find.el); if (sel && sel.length < 80) q.value = sel;
     setTimeout(() => { (replace ? $1(".afe-find-r", st.find.el) : q).focus(); q.select(); }, 0); findRun(st);
   }
+  /** Text ranges matching the find query in the editor (case-insensitive, UI parts skipped). */
   function findHits(st, q) {
     const hits = []; if (!q) return hits; const ql = q.toLowerCase();
     const w = document.createTreeWalker(st.ed, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement && n.parentElement.closest("[contenteditable=false]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) }); let n;
     while ((n = w.nextNode())) { const v = n.nodeValue.toLowerCase(); let i = v.indexOf(ql); while (i >= 0) { hits.push({ n, i, len: q.length }); i = v.indexOf(ql, i + ql.length); } }
     return hits;
   }
+  /** Run the find bar: highlight every hit (CSS highlights), mark the current one and update the count. */
   function findRun(st, keep) {
     const f = st.find; if (!f) return; const q = $1(".afe-find-q", f.el).value; f.hits = findHits(st, q); if (!keep) f.i = 0; f.i = Math.min(f.i, Math.max(0, f.hits.length - 1));
     $1(".afe-find-n", f.el).textContent = q ? (f.hits.length ? IT("findN", "{n} of {total}", { n: f.i + 1, total: f.hits.length }) : IT("noMatch", "No matches")) : "";
@@ -1766,6 +1877,7 @@
       }
     } catch (e) {}
   }
+  /** Find bar commands: next, previous, replace, replace all, close. */
   function findCmd(st, v) {
     const f = st.find; if (!f) return;
     if (v === "close") { f.el.remove(); st.find = null; try { CSS.highlights.delete("afe-find"); CSS.highlights.delete("afe-find-cur"); } catch (e) {} st.ed.focus(); return; }
@@ -1782,7 +1894,9 @@
     try { if (typeof Intl !== "undefined" && Intl.Segmenter) { let n = 0; for (const s of new Intl.Segmenter(undefined, { granularity: "word" }).segment(text)) if (s.isWordLike) n++; return n; } } catch (e) {}
     return text.split(/\s+/).filter(Boolean).length;
   }
+  /** Word, character and reading-time counts of Markdown (markup stripped). */
   function stats(md) { const plain = String(md || "").replace(/```[\s\S]*?```/g, m => m.replace(/```\w*/g, "")).replace(/<[^>]+>/g, "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#{1,6}|[-*+]|\d+[.)]|>|\[[ xX]\])\s+/gm, "").replace(/[*_~`=#>|]/g, "").replace(/@(date|remind)\(([^)]*)\)/g, "$2").replace(/\s\^[a-z0-9]{4,12}$/gm, ""); return { words: countWords(plain), chars: plain.replace(/\s+/g, " ").trim().length }; }
+  /** Update the editor's word count line (unless the editor is mounted with count: false). */
   function updateCount(st) {
     if (st.opts.count === false) return;
     let el = st.countEl; if (!el || !el.isConnected) { el = document.createElement("div"); el.className = "afe-count afe-ui muted"; el.setAttribute("aria-live", "polite"); st.wrap.appendChild(el); st.countEl = el; }
@@ -1792,6 +1906,7 @@
 
   /* ---------- live code highlighting (keeps the caret) ---------- */
   function codeSoon(st, pre) { clearTimeout(st.codeTimer); st.codeTimer = setTimeout(() => rehighlight(st, pre), 350); }
+  /** Re-highlight a code block after typing, keeping the caret's text offset. */
   function rehighlight(st, pre) {
     if (!pre || !pre.isConnected) return; const box = pre.closest(".afe-code"); const lang = box ? box.dataset.lang : ""; const code = $1("code", pre) || pre;
     const r = selRange(st.ed); let off = null; if (r && pre.contains(r.startContainer)) off = textBefore(pre, r).length;
@@ -1820,11 +1935,13 @@
     if (pv && pv.dataset.pv !== lang) { pv.remove(); pv = null; }
     if (!pv && PREVIEWS[lang]) { pv = document.createElement("div"); pv.className = "afe-pv"; pv.dataset.pv = lang; pv.contentEditable = "false"; box.appendChild(pv); }
   }
+  /** Changes in the editor's own UI (turn-into picker, code language, colour inputs). */
   function onUiChange(st, e) {
     const t = e.target;
     if (t.classList.contains("afe-turn")) { const v = t.value; t.value = ""; if (v) { st.ed.focus(); if (st.turnRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(st.turnRange); } turnInto(st, v); } return; }
     if (t.classList.contains("afe-code-lang")) { const box = t.closest(".afe-code"); box.dataset.lang = t.value; const code = $1("pre code", box); if (code) code.className = t.value ? "language-" + t.value : ""; let mm = $1(".afe-mermaid", box); if (t.value === "mermaid" && !mm) { mm = document.createElement("div"); mm.className = "afe-mermaid"; mm.contentEditable = "false"; box.appendChild(mm); } else if (t.value !== "mermaid" && mm) mm.remove(); syncPv(box, t.value); rehighlight(st, $1("pre", box)); afterRender(st); commit(st, true); }
   }
+  /** Keys in the editor's own UI fields (find bar, link and media panels). */
   function onUiKey(st, e) {
     const t = e.target; if (st.ed.contains(t)) return;
     if (t.classList && t.classList.contains("afe-find-q")) { if (e.key === "Enter") { e.preventDefault(); findCmd(st, e.shiftKey ? "prev" : "next"); } if (e.key === "Escape") { e.preventDefault(); findCmd(st, "close"); } e.stopPropagation(); return; }
@@ -1834,6 +1951,7 @@
   }
   /* extra buttons added to the drawer's fixed toolbar (js/tasks/rich-text-editor.js .ux-rt-bar) */
   const RT_EXTRA = [["underline", "U", "Underline (Ctrl+U)"], ["color", "A", "Text and background colour"], ["divider", "—", "Divider", "slash.divider"], ["codeblock", "{ }", "Code block", "slash.code"], ["callout", "💡", "Callout", "slash.callout"], ["toggle", "▸", "Toggle list", "slash.toggle"], ["math", "∑", "Math equation", "slash.math"], ["insert", "+", "Insert a block (or type /)"], ["find", "🔍", "Find and replace (Ctrl+F)"]];
+  /** Run a toolbar button's command (marks, headings, lists, blocks, undo / redo, find). */
   function toolbarCmd(st, v, btn) {
     st.ed.focus(); if (!selRange(st.ed)) placeCaret(st.ed, true);
     if (v === "underline") exec(st, "underline");
@@ -1967,6 +2085,7 @@
   let drawerTrack = null;
   /* block links: <app>?afeblock=<blockId>#task-<id> — the app's own #task-<id> deep link opens the item; AFE scrolls to the block */
   let pendingBlock = null;
+  /** A link to a block of a task's notes: this app's address with ?afeblock=<id>#task-<id>. */
   function blockLink(taskId, bid) { try { const u = new URL(location.href); u.hash = ""; u.searchParams.set("afeblock", bid); return u.href.replace(/#$/, "") + "#task-" + taskId; } catch (e) { return "#task-" + taskId; } }
   (function takeBlockParam() {
     try {

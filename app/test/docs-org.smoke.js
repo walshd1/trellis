@@ -3,7 +3,7 @@
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/docs-org.smoke.js */
 "use strict";
 const { harness, noHScroll } = require("./docs-lib");
-const H = harness("docs-org.smoke.js");
+const H = harness("docs-org.smoke.js", { lazy: ["docsorg"] });
 const { T } = H;
 /** Three docs; "Gamma log" (a favourite) was made and last edited 20 days before the others (the clock moves on). */
 const seed = async (ev, p) => {

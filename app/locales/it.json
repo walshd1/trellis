@@ -8432,5 +8432,13 @@
   "lzf.cals": "Sincronizzazione bidirezionale del calendario",
   "lzf.calsH": "Mantieni le attività con data allineate a un calendario Google o Outlook. Le attività già collegate conservano i loro eventi anche se è disattivato.",
   "lzf.plh": "Home, analisi e dashboard",
-  "lzf.plhH": "Home in stile Plane con widget, Il tuo lavoro, dashboard e grafici di analisi personalizzati. Chi ha creato ogni elemento viene registrato anche se è disattivato."
+  "lzf.plhH": "Home in stile Plane con widget, Il tuo lavoro, dashboard e grafici di analisi personalizzati. Chi ha creato ogni elemento viene registrato anche se è disattivato.",
+  "lzf.hist": "Cronologia della pagina",
+  "lzf.histH": "Sfoglia, confronta e ripristina le versioni precedenti di una pagina. Le versioni vengono salvate anche quando questa opzione è disattivata.",
+  "lzf.pub": "Pubblicazione",
+  "lzf.pubH": "Condividi pagine, viste e moduli sul web o salvali come pagine web autonome. Gli elementi già pubblicati continuano ad aggiornarsi anche quando questa opzione è disattivata.",
+  "lzf.cmt": "Commenti sulle pagine",
+  "lzf.cmtH": "Seleziona del testo in una pagina per commentarlo, rispondere e risolvere le discussioni. I commenti degli altri continuano a sincronizzarsi e ad avvisarti anche quando questa opzione è disattivata.",
+  "lzf.ai": "Strumenti IA per le pagine",
+  "lzf.aiH": "Chiedi all’IA accanto a una pagina, descrivi immagini, spiega codice e crea mappe mentali e diapositive. Viene preparato in background quando è configurato un fornitore di IA."
 }
