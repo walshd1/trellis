@@ -209,6 +209,11 @@
    "area": "notes",
    "to": "js/notes/docs-org.js"
   },
+  "js/notes/docs-org-ui.js": {
+   "area": "notes",
+   "to": "js/notes/docs-org-ui.js",
+   "note": "All docs, tag and folder / collection pages, the Lazy group \"docsorg\" of js/notes/docs-org.js."
+  },
   "js/notes/docs-publish.js": {
    "area": "notes",
    "to": "js/notes/docs-publish.js"

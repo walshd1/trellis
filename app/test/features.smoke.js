@@ -25,6 +25,7 @@ const GROUPS = {
   publish: { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js"], global: "TrellisDocRender", key: "featPublish" },
   comments: { files: ["js/notes/docs-comments-ui.js"], key: "featDocComments" },
   docsai: { files: ["js/notes/docs-ai-ui.js"], key: "featDocsAI" },
+  docsorg: { files: ["js/notes/docs-org-ui.js"] },
 };
 const ALL = Object.values(GROUPS).flatMap(g => g.files);
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */
@@ -127,7 +128,8 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     }, KEYED);
     for (const [id, key] of KEYED) ok(JSON.stringify(cases[id]) === "[true,false,true]", `${id}: on unless ${key} is false`);
     ok(JSON.stringify(cases.zettelkasten) === "[false,true,false,true]", "zettelkasten: unset follows zk.on; the feature key wins once set");
-    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten"])), "every group's when is covered above");
+    ok(await ev(() => Lazy.on("docsorg") && !Lazy.list().find(g => g.id === "docsorg").key), "docsorg: always on (no switch; loaded on first use)");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg"])), "every group's when is covered above");
   });
 
   await T("FT-05", async ({ ok, ev, wait, idle }) => {
@@ -210,6 +212,9 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.loaded("comments") && !!document.querySelector("#viewBody .afp-tools .dxc-btn")), "comments: the first page view loads the comment UI and shows the Comments button");
     ok(/Mind map \(AI\)/.test(menu) && (await ev(() => !!document.querySelector("#viewBody .afp-tools .dxa-btn"))), "page AI tools: the More menu items and the Ask AI button show by default");
     ok(!(await ev(() => Lazy.loaded("docsai"))) && requested(p, GROUPS.docsai.files).length === 0, "without an AI provider the tools are not preloaded");
+    ok(!(await ev(() => Lazy.loaded("docsorg"))) && (await ev(() => !!document.querySelector('#side [data-nav-group="dxo-org"]'))), "docs organisation: the sidebar group shows, the All docs page is not loaded yet");
+    await ev(() => go("docs")); await p.waitForSelector("#viewBody .dxo-bar", { timeout: 10000 });
+    ok(await ev(() => Lazy.loaded("docsorg") && /Spec/.test(document.querySelector("#viewBody").textContent)), "opening All docs loads the page and lists the docs");
     ok(/Version history/.test(menu), "the More menu shows Version history by default");
     await p.click('#modalWrap [data-act="dxh-open"]'); await p.waitForSelector("#modalWrap .dxh", { timeout: 10000 });
     ok(await ev(() => Lazy.loaded("history") && typeof DXH.diff === "function"), "choosing it loads the history browser and opens it");
