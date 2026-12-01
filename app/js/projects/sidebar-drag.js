@@ -15,6 +15,7 @@
      ====================================================================== */
   let sdrag = null;
   const sideArea = x => (x.areaId && typeof areaById === "function" && areaById(x.areaId) ? x.areaId : null);
+  /** Move project pid before or after targetId in the sidebar (same parent and area as the target, order renumbered), refusing a move into its own sub-projects. → whether it moved */
   function sideReorder(pid, targetId, after) {
     const p = S.projects[pid], t = S.projects[targetId]; if (!p || !t || pid === targetId) return false;
     if (typeof projectDescendants === "function" && projectDescendants(pid).includes(targetId)) { toast(IT("sideSelf", "A project can't go inside itself or one of its sub-projects.")); return false; }
@@ -31,6 +32,7 @@
     return true;
   }
   W.sideReorder = sideReorder;
+  /** Where a sidebar drag over el lands: "before" (top 30%), "after" (bottom 30%) or "in" (the middle, or anywhere with Alt). */
   const sideZone = (el, e) => { const r = el.getBoundingClientRect(); const y = e.clientY - r.top; if (e.altKey) return "in"; return y < r.height * 0.3 ? "before" : y > r.height * 0.7 ? "after" : "in"; };
   const clearSide = () => $all("#side .w6u-sd-before, #side .w6u-sd-after, #side .w6u-sd-in").forEach(x => x.classList.remove("w6u-sd-before", "w6u-sd-after", "w6u-sd-in"));
   document.addEventListener("dragstart", e => { // the row may have been re-rendered (detached) between mousedown and dragstart
@@ -53,6 +55,7 @@
 
   /* 12. 400 px quick-add bar: a placeholder too long for the input becomes a short one (the full text stays as the tooltip). */
   let phCanvas = null;
+  /** Fit the quick-add placeholder to narrow windows: the short text when the full one would overflow (decided from the width first, to avoid a layout read on wide windows). */
   function fitPlaceholder() {
     const q = $1("#qa"); if (!q) return;
     const full = q.dataset.w6uPh && (q.placeholder === q.dataset.w6uShort) ? q.dataset.w6uPh : q.placeholder; if (!full) return;

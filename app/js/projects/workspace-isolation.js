@@ -2,6 +2,7 @@
  * hook; W5B: the pure helpers, which each w5b file adds to; prefix w5b). */
 "use strict";
 const W5B = (() => {
+  /** FNV-1a hash of a string, in base 36 (pure; Node tests use it through W5B). */
   function fnv(s) { let h = 0x811c9dc5; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); }
   return { fnv }; // the other W5B helpers: each w5b file after this one adds its own
 })();
@@ -20,6 +21,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   const route = () => String(S.route || "");
   const apps = () => !!window.TRELLIS_PLATFORM;
   const PF = () => (typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null);
+  /** Whether this runs in the desktop app with its native bridge (or the test switch W5BUI.test.tauri says so). */
   const tauri = () => { if (window.W5BUI && W5BUI.test.tauri && window.__TAURI__) return true; try { return !!(PF() && PF().env && PF().env().tauri && window.__TAURI__); } catch (e) { return false; } };
   /** fetch for other hosts: native HTTP in the apps, the browser's fetch elsewhere (the claude.ai page blocks other hosts). */
   const net = () => { const G = window.GXUI; if (G && G.fetch) return G.fetch; const P = PF(); if (P && P.env && P.env().app && P.nativeFetch) return P.nativeFetch; return typeof fetch === "function" ? fetch.bind(window) : null; };
@@ -43,6 +45,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   const wsExists = id => id === DEF || (hasWs() && OrgWs.list().some(w => w.id === id));
   const confAll = () => (TS() ? TS().meta.get("wsConf", {}) || {} : {});
   const confOf = id => confAll()[id] || {};
+  /** Merge patch into workspace id's isolation settings (device meta "wsConf"); nothing without storage. */
   function setConf(id, patch) { if (!TS()) return; const all = Object.assign({}, confAll()); all[id] = Object.assign({}, all[id] || {}, patch); TS().meta.set("wsConf", all); }
   const isIso = id => !!id && id !== DEF && confOf(id).sync === "own" && wsExists(id);
   const isoIds = () => new Set(Object.keys(confAll()).filter(isIso));
@@ -58,11 +61,13 @@ if (typeof module !== "undefined") module.exports = W5B;
      re-enters them; nothing compares settings objects. OWN.token marks the object the own values were applied to. */
   const OWN = { id: null, on: false, token: null, shared: null };
   Store.intercept(op => { if (op.kind === "replace" && op.coll === "settings" && op.rec !== S.settings) OWN.on = false; }, Store.PRIO.INTERCEPT - 1);
+  /** Remember the workspace's own values of the per-workspace preference keys (those that differ from the shared ones) in its settings. */
   function captureOwn() {
     if (!OWN.id || !OWN.shared) return; const values = {};
     PREF_KEYS.forEach(k => { if (S.settings[k] !== undefined && J(S.settings[k]) !== J(OWN.shared[k])) values[k] = clone(S.settings[k]); });
     if (J(values) !== J(confOf(OWN.id).values || {})) setConf(OWN.id, { values });
   }
+  /** Switch S.settings to workspace id's own preferences, keeping the shared values in storage and sync (a toJSON that writes the shared ones while this workspace is active). */
   function enterOwn(id) {
     const token = {}; OWN.id = id; OWN.on = true; OWN.token = token; OWN.shared = pickPrefs(S.settings);
     Object.assign(S.settings, clone(confOf(id).values || {}));
@@ -70,6 +75,7 @@ if (typeof module !== "undefined") module.exports = W5B;
     const sharedJSON = function () { const o = Object.assign({}, this); if (OWN.shared && OWN.on && OWN.token === token) PREF_KEYS.forEach(k => { if (k in OWN.shared) o[k] = OWN.shared[k]; else delete o[k]; }); return o; };
     Object.defineProperty(S.settings, "toJSON", { value: sharedJSON, writable: true, configurable: true, enumerable: false });
   }
+  /** Leave the active workspace's own preferences: capture them, restore the shared values and drop the toJSON override. */
   function leaveOwn() {
     if (!OWN.id) return; if (OWN.on) { captureOwn(); PREF_KEYS.forEach(k => { if (k in OWN.shared) S.settings[k] = OWN.shared[k]; else delete S.settings[k]; }); try { delete S.settings.toJSON; } catch (e) {} }
     OWN.id = null; OWN.on = false; OWN.token = null; OWN.shared = null;
@@ -78,6 +84,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   function ensureOwnObj() { if (OWN.id && S.settings && !OWN.on) { const id = OWN.id; OWN.id = null; enterOwn(id); } }
   const sharedPrefsNow = () => (OWN.id && OWN.on ? OWN.shared : null);
   let lastWs = null, reloading = false;
+  /** Flush pending task saves and storage, then reload the page (once) to open a workspace that syncs to its own target. */
   async function saveAndReload() {
     if (reloading) return; reloading = true;
     try { toast(IT("wsReload", "Opening the workspace…")); } catch (e) {}
@@ -87,6 +94,7 @@ if (typeof module !== "undefined") module.exports = W5B;
     if (W.test.noReload) { reloading = false; return; }
     setTimeout(() => location.reload(), 60);
   }
+  /** On every render: notice a workspace switch and apply its own preferences, reloading when the switch crosses into or out of an isolated workspace. */
   function wsWatch() {
     if (W.sandbox || !hasWs() || !S.ready || !S.settings) return;
     const cur = activeWs();
@@ -123,6 +131,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   // apply runs in c.after, once js/projects/workspaces.js's normalisation ("snapshot:applied") is done, and only if it went through.
   // a throw here leaves applySnapshot with nothing applied (c.error), as when this was the outermost wrapper
   Hooks.on("snapshot:apply", c => { try { return isoSnapshot(c); } catch (e) { c.error = e; return false; } });
+  /** Layer on the sync snapshot: an isolated workspace syncs only its own records (and the others stay out of the shared sync); in the sandbox nothing syncs. */
   function isoSnapshot(c) {
     const snap = c.snapshot;
     const iso = isIso(activeWs()) ? activeWs() : null; const own = isoIds(); const sp = sharedPrefsNow();
@@ -172,6 +181,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   guardFolder(); setTimeout(guardFolder, 0);
   // Window title names the open workspace (and the sandbox).
   let lastSuffix = "";
+  /** Keep " — <workspace>" (or " — Sandbox") at the end of the window title, replacing the previous suffix. */
   function fixTitle() {
     let suffix = "";
     if (W.sandbox) suffix = IT("sbTitle", "Sandbox");
@@ -197,6 +207,7 @@ if (typeof module !== "undefined") module.exports = W5B;
     else setConf(id, v === "shared" ? { settings: v, values: {} } : { settings: v });
     scheduleRender(); refresh();
   };
+  /** The Settings rows for workspace isolation: per workspace, shared or own sync target and shared or own settings, with the active one marked. */
   function wsIsoHTML() {
     if (!hasWs() || !OrgWs.multi()) return `<p class="muted w5b-small">${esc(IT("wsIsoNone", "Add a second workspace above to give it its own sync target and settings."))}</p>`;
     const rows = OrgWs.list().filter(w => w.id !== DEF).map(w => {

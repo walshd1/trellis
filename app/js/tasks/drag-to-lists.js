@@ -14,6 +14,7 @@
      2. Sidebar drops: Today / Tomorrow / Upcoming / Calendar
      ====================================================================== */
   if (typeof STATUS_DROP !== "undefined") Object.assign(STATUS_DROP, { today: "today", tomorrow: "tomorrow", upcoming: "upcoming", calendar: "calendar" });
+  /** Plan the open tasks ts on day (inbox and someday ones become Next), with a toast naming the list and Undo. → false when nothing changed */
   function planOn(ts, day, label) {
     const moving = openTasks(ts).filter(t => dateOf(t.planned || "") !== day || t.status === "inbox" || t.status === "someday"); if (!moving.length) return false;
     const before = moving.map(t => [t.id, { planned: t.planned || null, status: t.status, evening: t.evening || null }]);
@@ -22,6 +23,7 @@
     if (S.openId && typeof renderDrawer === "function" && S.tasks[S.openId]) renderDrawer();
     scheduleRender(); return true;
   }
+  /** The "Plan for…" dialog after a drop on Upcoming: tomorrow, this weekend, next week or a date. */
   function upcomingPicker(ids) {
     const T = T0(); const sat = (() => { let d = addDays(T, 1); while (parseYmd(d).getDay() !== 6) d = addDays(d, 1); return d; })();
     const mon = (() => { let d = addDays(T, 1); while (parseYmd(d).getDay() !== 1) d = addDays(d, 1); return d; })();
@@ -33,6 +35,7 @@
   const pickIds = () => { const f = $1('#modalWrap [data-form="fx-up-pick"]'); return f ? f.dataset.ids.split(",").filter(id => S.tasks[id]) : []; };
   ACT["fx-up-quick"] = el => { const ids = pickIds(); closeModal(); planOn(ids.map(id => S.tasks[id]), el.dataset.v); };
   ACT["form:fx-up-pick"] = f => { const ids = pickIds(); const d = f.d.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return; closeModal(); planOn(ids.map(id => S.tasks[id]), d); };
+  /** Hand the first open task of a drop on Calendar to the calendar (a view with a time grid) to place it by dragging. → false without one */
   function calendarHand(ts) {
     const t = openTasks(ts)[0]; if (!t) return false;
     const mode = typeof calMode === "function" ? calMode() : "day";

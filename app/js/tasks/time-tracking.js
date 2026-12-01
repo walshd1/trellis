@@ -1,24 +1,27 @@
-/* Trellis × Super Productivity: time tracking, breaks + idle, Finish Day, Worklog + export, habit
-   counters, rule-based boards, My Day sections, repeat extras and reminder extras.
+/* Trellis × Super Productivity: time tracking (the timer, tracked time per day, idle time, breaks, countdowns), the row play
+   button and the drawer's Time tracking section, habit counters, rule-based boards, My Day sections, repeat and reminder
+   extras. Finish day, the Worklog and its export and the Settings section are js/tasks/time-tracking-ui.js, the
+   "timetracking" Lazy group registered here (Features → Worklog and Finish day, featTimeTracking, on by default): this file
+   keeps their routes, sidebar entries, BODY / ACT stubs and window.spSettingsHTML (a placeholder until the group loads).
    MIT attribution: small pure functions adapted from Super Productivity (MIT, © Johannes Millan) —
    stringToMs (src/app/ui/duration/string-to-ms.pipe.ts), streak calculation
    (src/app/features/simple-counter/get-simple-counter-streak-duration.ts), available hours
    (src/app/features/planner/util/calculate-available-hours.ts), worklog export rows/rounding
    (src/app/features/worklog/worklog-export/worklog-export.util.ts, src/app/util/round-duration.ts).
-   Loads at start-up (an index.html script), main global SP.
+   Loads at start-up (an index.html script; its timers run from the start), main global SP (the pure helpers; Node requires
+   this file: test/ui-sp.test.js), SP._h for the lazy file, window.SPX / spStart / spStop / spToggle / spTick and the other
+   window.sp* functions listed at the end.
    ACT handlers: sp-idle-choice, sp-idle-task, sp-idle-ok, sp-al-start, sp-al-myday, sp-al-tomorrow, sp-cd-start,
      sp-cd-x, sp-brk, sp-play, sp-dur, sp-focus, sp-behind, sp-dur-save, sp-dur-day, sp-dur-del, sp-dur-add,
-     sp-md-addall, sp-md-tomorrow, sp-fd-tab, sp-fd-week, sp-fd-time, sp-fd-brk, sp-fd-met, sp-fd-reflect,
-     sp-fd-remind, form:sp-fd-add, sp-fd-move, sp-fd-day, sp-fd-save, sp-wl-tog, sp-wl-edit, sp-wl-set, sp-wl-restore,
-     sp-export, sp-ex, sp-ex-col, sp-ex-copy, sp-ex-dl, sp-c-inc, sp-c-dec, sp-c-toggle, sp-c-del, sp-c-note,
+     sp-md-addall, sp-md-tomorrow, sp-c-inc, sp-c-dec, sp-c-toggle, sp-c-del, sp-c-note,
      form:sp-c-note, sp-c-new, sp-c-edit, form:sp-c-save, sp-b-move, sp-b-preset, sp-b-new, sp-b-edit, sp-bp-add,
-     sp-bp-del, sp-b-save, sp-b-del, sp-set. Registers: ROUTES, AFTER ×3, NAV_EXTRA ×4, DRAWER_SECTIONS, ROW_META,
-     COMPLETE_HOOKS, SWEEP_HOOKS, ALERT_AFTER, BODY ×3, Pipes: quickadd:fields, Layer points: sp:behindRoll,
-     sp:matchPanel, act:sp-play, act:sp-fd-save, body:worklog, body:habits, act:sp-c-new, act:sp-c-edit,
-     act:form:sp-c-save, body:boards, body:sp-board. Settings written: boards, counters, metrics, tracking (not in
-     SYNC_KEYS), workDays (not in SYNC_KEYS). Strings: spv.*. Routes: finish-day, worklog, habits, boards,
-     sp-settings, board-<id>.
-   Tests: extension-order.smoke.js, ui-sp.smoke.js, ui-sp.test.js, wave9-data.smoke.js. */
+     sp-bp-del, sp-b-save, sp-b-del; Lazy.act stubs: the sp-fd-*, sp-wl-*, sp-ex* and sp-set handlers of the lazy file.
+     Registers: ROUTES, AFTER ×3, NAV_EXTRA ×4, DRAWER_SECTIONS, ROW_META, COMPLETE_HOOKS, SWEEP_HOOKS, ALERT_AFTER, BODY ×4
+     (+ Lazy.body "finish-day" and "worklog"), Lazy.group "timetracking", Pipes: quickadd:fields, Layer points:
+     sp:behindRoll, sp:matchPanel, act:sp-play, body:habits, act:sp-c-new, act:sp-c-edit, act:form:sp-c-save, body:boards,
+     body:sp-board. Settings written: boards, counters, metrics, tracking (not in SYNC_KEYS), workDays (not in SYNC_KEYS).
+     Strings: spv.*. Routes: finish-day, worklog, habits, boards, sp-settings, board-<id>.
+   Tests: extension-order.smoke.js, ui-sp.smoke.js, ui-sp.test.js, wave9-data.smoke.js, features.smoke.js. */
 "use strict";
 
 /* ======================= pure helpers (Node-testable) ======================= */
@@ -212,6 +215,7 @@ const SP = (() => {
   const DEFAULT_EXPORT = { cols: ["DATE", "START", "END", "TIME_CLOCK", "TITLES_INCLUDING_SUB"], groupBy: "DATE", roundTime: 0, roundStart: 0, roundEnd: 0, sep: " | ", from: null, to: null, projectId: null };
   // Adapted from Super Productivity (MIT, © Johannes Millan): src/app/util/round-duration.ts (round up for work time)
   const roundDur = (ms, toMin, up = true) => { if (!toMin) return ms; const m = Math.round(ms / 60000); return (up ? Math.ceil(m / toMin) : Math.round(m / toMin)) * toMin * 60000; };
+  /** Round an epoch time to the nearest toMin minutes of its day (Super Productivity's export rounding); unchanged for 0. */
   const roundTime = (epoch, toMin) => { if (!toMin || !epoch) return epoch; const d = new Date(epoch); const tot = d.getHours() * 60 + d.getMinutes(); const r = Math.round(tot / toMin) * toMin; d.setHours(0, r, 0, 0); return d.getTime(); };
   const hhmm = epoch => { const d = new Date(epoch); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   /**
@@ -253,6 +257,7 @@ const SP = (() => {
     if (o.groupBy === "WORKLOG") { const seen = new Set(); rows.forEach(r => { if (seen.has(r.dates[0])) { r.workStart = 0; r.workEnd = 0; } seen.add(r.dates[0]); }); }
     return rows;
   }
+  /** The worklog export cells: each row's chosen columns (dates, start, end, rounded time, estimate, titles, notes, project, tags) as text, per the export options. */
   function formatRows(rows, o) {
     o = Object.assign({}, DEFAULT_EXPORT, o || {}); const E = " - "; const sep = o.sep || " | ";
     return rows.map(r => o.cols.map(col => {
@@ -292,6 +297,7 @@ const SP = (() => {
       { title: "In Progress", includeTags: ["in-progress"], tagMode: "all", excludeTags: [], done: "no", scheduled: "any", priority: null, projectId: null },
       { title: "Done", includeTags: [], tagMode: "all", excludeTags: [], done: "yes", scheduled: "any", priority: null, projectId: null }] }),
   };
+  /** Whether task t matches board panel p (tags all / any, excluded tags, project, status, priority, dates and the other rules; Layers "sp:matchPanel" adds more). */
   function matchPanel(t, p) {
     const tags = t.tags || [];
     const inc = p.includeTags || [];
@@ -385,6 +391,7 @@ Object.defineProperty(S, "tracking", { get: () => S.settings.tracking || null, c
 
 /* ---------- runtime state ---------- */
 const SPX = { booted: false, lastSave: 0, lastActivity: Date.now(), idle: null, noBreak: 0, untrackedSince: Date.now(), snoozeUntil: 0, breakAlert: false, breakStart: null, cdSeen: {}, countdowns: [], lastCd: 0 };
+/** Day d's work record {s: start, e: end, b: breaks, bt: break seconds} in S.settings.workDays, created when missing. */
 function spWorkDay(d = spDay()) { S.settings.workDays = S.settings.workDays || {}; return S.settings.workDays[d] = S.settings.workDays[d] || { s: null, e: null, b: 0, bt: 0 }; }
 function spMetrics(d = spDay()) { S.settings.metrics = S.settings.metrics || {}; return S.settings.metrics[d] = S.settings.metrics[d] || {}; }
 /** Add seconds to a task's day (negative subtracts, clamped). Keeps t.timeSpent (minutes) in sync. */
@@ -396,6 +403,7 @@ function spAddSec(t, d, sec) {
   t.timeSpent = Math.round(SP.sumTsd(t.tsd) / 60);
   t.tsdAt = Date.now(); // tracked time merges on this stamp, not on updatedAt (js/sync/sync.js withTime, SP-X06)
 }
+/** Take sec seconds off task t's tracked time, from its most recent days back. */
 function spSubtractRecent(t, sec) { if (!t) return; if (!t.tsd) t.tsd = Object.assign({}, spTsd(t)); let left = sec; Object.keys(t.tsd).sort().reverse().forEach(d => { if (left <= 0) return; const take = Math.min(left, t.tsd[d]); spAddSec(t, d, -take); left -= take; }); }
 
 /* ---------- tracking ---------- */
@@ -419,6 +427,7 @@ function spStart(id, opts = {}) {
   spLive();
   if (typeof window.spStarted === "function") window.spStarted(t.id, opts); // js/tasks/tracking-switch.js: optional focus session (SP-F06)
 }
+/** Stop the timer: a last tick, clear S.settings.tracking (a "break" stop starts the break clock), save, redraw live values and toast today's time unless silent. */
 function spStop(opts = {}) {
   const tr = S.settings.tracking; if (!tr) return;
   spTick(true);
@@ -432,9 +441,12 @@ function spStop(opts = {}) {
 /* window.spStart / spStop (other files): Hooks "tracking:start" / "tracking:after" around the block-scoped functions above, which
    call each other directly (CONTRACT.md section 5). */
 const spSince = () => (S.settings.tracking ? S.settings.tracking.since : 0);
+/** window.spStart: Hooks.ask("tracking:start") may veto, then spStart; Hooks.emit("tracking:after") either way. */
 const spStartHooked = function (id, opts) { const c = { kind: "start", id, opts, before: spSince() }; if (Hooks.ask("tracking:start", c)) spStart.apply(this, arguments); Hooks.emit("tracking:after", c); };
 const spStopHooked = function (opts) { const c = { kind: "stop", opts, before: spSince() }; spStop.apply(this, arguments); Hooks.emit("tracking:after", c); };
+/** Start tracking task id, or stop when it (or one of its subtasks) is the tracked one. */
 function spToggle(id) { const tr = S.settings.tracking; if (tr && (tr.taskId === id || spSubIds(S.tasks[id] || {}).includes(tr.taskId))) spStop(); else spStart(id); }
+/** First tick after load: a timer left running across a long gap (over the idle time) opens the idle dialog for the time away. */
 function spBoot() {
   SPX.booted = true;
   const tr = S.settings.tracking; if (!tr) return;
@@ -443,6 +455,7 @@ function spBoot() {
 }
 /** One tracking step (every second). Its saves (tracked time every 10 s) carry the "timer" origin (js/core/store.js). */
 function spTick(force) { return Store.withOrigin("timer", () => spTickNow(force)); }
+/** One timer step: credit the seconds since the last step to the tracked task's day, keep the work day, detect idle time, warn at the estimate, raise the break alert, save every 10 s; counters and countdowns tick too. */
 function spTickNow(force) {
   if (!S.ready) return;
   if (!SPX.booted) spBoot();
@@ -474,6 +487,7 @@ let spMoveT = 0;
 ["pointerdown", "keydown", "wheel", "touchstart"].forEach(ev => document.addEventListener(ev, spActivity, { capture: true, passive: true }));
 document.addEventListener("pointermove", () => { const n = Date.now(); if (n - spMoveT > 2000) { spMoveT = n; spActivity(); } }, { passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) spActivity(); });
+/** The idle dialog: time away, what it was (a task, a break, both, or drop it), the task to credit and the share slider for "both". */
 function spIdleHTML() {
   const i = SPX.idle; const away = Math.max(0, (Date.now() - i.start) / 1000); const ch = S.ui.spIdleChoice || "task";
   const tasks = all().filter(t => isOpen(t)).sort((a, b) => (VS(b, "myDay") === today()) - (VS(a, "myDay") === today()) || byDefault(a, b)).slice(0, 40);
@@ -518,6 +532,7 @@ function spCountdownCheck(now) {
   });
   if (SPX.countdowns.length !== before) renderAlerts();
 }
+/** Alert cards for the break reminder (snooze, did it, start a break) and for the countdowns before timed tasks start. */
 function spAlertCards() {
   let h = "";
   if (SPX.breakAlert) h += `<div class="alert sp-break" role="alert"><div class="a-k">${ic("hourglass")}${esc(I7s("Take a break"))}</div><div>${esc(I7s("You've been working for"))} <b data-sp-live="nobreak">${H(SPX.noBreak)}</b> ${esc(I7s("without a break."))}</div><div class="a-btns"><button class="btn sm primary" data-act="sp-brk" data-v="start">${esc(I7s("Start break"))}</button><button class="btn sm" data-act="sp-brk" data-v="snooze">Snooze ${spc().breakSnooze} min</button><button class="btn sm" data-act="sp-brk" data-v="did">${esc(I7s("Already did"))}</button></div></div>`;
@@ -552,6 +567,7 @@ ACT["sp-brk"] = (el, e, c) => {
   else { SPX.noBreak = 0; SPX.snoozeUntil = 0; if (S.settings.tracking) spStop({ silent: true, reason: "break" }); else SPX.breakStart = Date.now(); toast("Break started. Tracking resumes when you start a task again."); }
   renderAlerts();
 };
+/** The window title: the tracked task's time today and title, and the alert count. */
 function spTitle() {
   const tr = S.settings.tracking; const t = tr && S.tasks[tr.taskId];
   const n = S.alerts.length;
@@ -667,6 +683,7 @@ Pipes.add("quickadd:fields", (f, p) => { // quick add "1h/2h" (Super Productivit
   if (p && p.timeSpentToday) { f.tsd = { [spDay()]: p.timeSpentToday * 60 }; f.timeSpent = p.timeSpentToday; }
   return f;
 });
+/** Daily sweep: apply each repeating task's "If you fall behind" rule (SP.behindRoll) as an automation edit. */
 function spSweep() {
   const T = today();
   all().forEach(t => {
@@ -697,8 +714,12 @@ const spAddToDay = list => list.forEach(t => updateTask(t.id, Object.assign({ my
 ACT["sp-md-addall"] = e => { const s = SP.mydaySections(areaFiltered(all()), today(), nowStr(), VS); spAddToDay(s.fromPrev); toast(I7("t.AddedtoMyDay", "Added {n} to My Day", { n: s.fromPrev.length })); };
 ACT["sp-md-tomorrow"] = () => { const s = SP.mydaySections(areaFiltered(all()), today(), nowStr(), VS); spAddToDay(s.tomorrow); toast(I7("t.AddedtoMyDay", "Added {n} to My Day", { n: s.tomorrow.length })); };
 /* ---------- routes ---------- */
-NAV_EXTRA.push({ group: "gtd", route: "finish-day", label: "Finish day", icon: "done" });
-NAV_EXTRA.push({ group: "more", route: "worklog", label: "Worklog", icon: "clock" });
+/* The "timetracking" Lazy group: Finish day, Worklog and its export, Settings → Time tracking (Features → Worklog and Finish day,
+   featTimeTracking, on by default; its sidebar entries hide while it is off). Timers, tracked time, rows and the drawer stay here. */
+Lazy.group("timetracking", { files: ["js/tasks/time-tracking-ui.js"], key: "featTimeTracking", eager: "idle", kb: 25, area: "tasks", tools: ["superprod"],
+  label: () => LX("lzf.tt", "Worklog and Finish day"), help: () => LX("lzf.ttH", "The Worklog and Finish day pages and the worklog export. Turning it off hides them; the timer, the play buttons and tracked time keep working.") });
+NAV_EXTRA.push({ group: "gtd", route: "finish-day", lazy: "timetracking", label: "Finish day", icon: "done" });
+NAV_EXTRA.push({ group: "more", route: "worklog", lazy: "timetracking", label: "Worklog", icon: "clock" });
 NAV_EXTRA.push({ group: "more", route: "habits", label: "Habits", icon: "chart" });
 NAV_EXTRA.push({ group: "more", route: "boards", label: "Boards", icon: "kanban" });
 const spIsFriday = () => (S.ui.fdWeek != null ? S.ui.fdWeek : new Date().getDay() === 5);
@@ -712,168 +733,20 @@ ROUTES.push(route => {
   return null;
 });
 AFTER.push(m => {
-  if (m.kind !== "daily") return;
+  if (m.kind !== "daily" || !Lazy.on("timetracking")) return;
   const a = $("#viewHead .vh-actions"); if (a && !a.querySelector('[data-route="finish-day"]')) a.insertAdjacentHTML("beforeend", `<button class="btn sm" data-act="nav" data-route="finish-day">${ic("done")}Finish day</button>`);
 });
 
-/* ---------- Finish Day ---------- */
-const spHM = ms => { if (!ms) return ""; const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-function spDoneOn(t, d) { return t.completedAt && spDay(new Date(t.completedAt)) === d && isDoneStatus(t); }
-function spTable(rows, head) { return `<div class="sp-tw"><table class="sp-table"><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`; }
-function spWeekDays(d, n = 7) { const dt = parseYmd(d); const off = (dt.getDay() + 6) % 7; const mon = addDays(d, -off); return Array.from({ length: n }, (_, i) => addDays(mon, i)); }
-BODY["finish-day"] = () => {
-  const d = spDay(); const T = today(); const wd = spWorkDay(d); const met = spMetrics(d);
-  const ts = Object.values(S.tasks).filter(t => !t.deletedAt);
-  const worked = ts.filter(t => (spTsd(t)[d] || 0) > 0);
-  const doneToday = ts.filter(t => spDoneOn(t, d));
-  const plannedOpen = ts.filter(t => isOpen(t) && (VS(t, "myDay") === T || (t.due && dateOf(t.due) <= T)) && t.status !== "reference" && t.status !== "someday");
-  const total = new Set(doneToday.concat(plannedOpen).map(t => t.id)).size;
-  const sec = worked.reduce((a, t) => a + spTsd(t)[d], 0);
-  const est = worked.reduce((a, t) => a + (t.estimate || 0) * 60, 0);
-  const sessions = met.focusSessions || [];
-  const counters = (S.settings.counters || []);
-  const tab = S.ui.fdTab || "review";
-  let h = `<div class="card sp-fd-head"><div class="sp-fd-grid">
-    <div><div class="k">${esc(I7s("Work time"))}</div><div class="hstack"><input type="time" class="ctl sm" value="${spHM(wd.s)}" data-act-change="sp-fd-time" data-v="s" aria-label="${esc(I7s("Start of work"))}">–<input type="time" class="ctl sm" value="${spHM(wd.e)}" data-act-change="sp-fd-time" data-v="e" aria-label="${esc(I7s("End of work"))}"></div></div>
-    <div><div class="k">${esc(I7s("Tasks done"))}</div><div class="v mono">${doneToday.length}<span class="muted"> / ${total}</span></div></div>
-    <div><div class="k">${esc(I7s("Time worked"))}</div><div class="v mono">${H(sec)}<span class="muted"> / ${H(est)} est.</span></div></div>
-    <div><div class="k">${esc(I7s("Breaks"))}</div><div class="hstack"><input type="number" min="0" class="ctl sm" style="width:64px" value="${wd.b || 0}" data-act-change="sp-fd-brk" data-v="b" aria-label="${esc(I7s("Number of breaks"))}"><span class="muted">×</span><input type="number" min="0" class="ctl sm" style="width:72px" value="${Math.round((wd.bt || 0) / 60)}" data-act-change="sp-fd-brk" data-v="bt" aria-label="Break minutes"><span class="muted">min</span></div></div>
-    <div><div class="k">${esc(I7s("Focus sessions"))}</div><div class="v mono">${sessions.length}<span class="muted"> · ${sessions.reduce((a, s) => a + (s.minutes || 0), 0)} min</span></div></div>
-    ${counters.length ? `<div><div class="k">${esc(I7s("Counters"))}</div><div class="sp-mini">${counters.map(c => `<span class="chip"><span class="sp-cdot" style="background:${esc(c.color || "var(--accent)")}"></span>${esc(c.title)}: ${esc(spCounterVal(c, d))}</span>`).join("")}</div></div>` : ""}
-  </div></div>`;
-  h += `<div class="tabbar" role="tablist">${[["review", I7s("Review tasks")], ["evaluate", I7s("Evaluate")], ["plan", spIsFriday() ? I7s("Plan next week") : I7s("Plan tomorrow")]].map(([k, l]) => `<button role="tab" class="${tab === k ? "on" : ""}" data-act="sp-fd-tab" data-v="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div>`;
-  if (tab === "review") {
-    const due = ts.filter(t => t.due && dateOf(t.due) === T);
-    const list = [...new Set(worked.concat(due, doneToday))];
-    h += list.length ? spTable(list.map(t => `<tr><td><a href="#" data-act="open" data-id="${t.id}">${esc(t.title)}</a></td><td class="mono">${H(spTsd(t)[d] || 0)}</td><td class="mono">${t.estimate ? esc(fmtEst(t.estimate)) : "–"}</td><td>${isDoneStatus(t) ? "Done" : t.due && dateOf(t.due) === T ? I7s("Due today") : I7s("Worked on")}</td></tr>`), ["Task", "Today", "Estimate", "Status"]) : `<p class="muted">${esc(I7s("You didn't track time or finish tasks today yet."))}</p>`;
-    const tags = {}; worked.forEach(t => (t.tags && t.tags.length ? t.tags : [I7s("(no tag)")]).forEach(g => { tags[g] = (tags[g] || 0) + spTsd(t)[d]; }));
-    if (Object.keys(tags).length) h += `<div class="section-t">${esc(I7s("Time by tag"))}</div>` + spTable(Object.entries(tags).sort((a, b) => b[1] - a[1]).map(([g, s]) => `<tr><td>${g === I7s("(no tag)") ? "<span class='muted'>No tag</span>" : "#" + esc(g)}</td><td class="mono">${H(s)}</td></tr>`), ["Tag", "Time"]);
-    const wk = spWeekDays(d);
-    h += `<div class="section-t">This week</div>` + spTable([`<tr>${wk.map(x => `<td class="mono ${x === d ? "sp-hl" : ""}">${H(ts.reduce((a, t) => a + (spTsd(t)[x] || 0), 0))}</td>`).join("")}</tr>`], wk.map(x => parseYmd(x).toLocaleDateString(undefined, { weekday: "short" })));
-  } else if (tab === "evaluate") {
-    h += `<div class="stack"><div><div class="lbl">${esc(I7s("How much impact did today have?"))}</div><div class="seg">${[1, 2, 3, 4].map(n => `<button class="${met.impact === n ? "on" : ""}" data-act="sp-fd-met" data-k="impact" data-v="${n}">${[I7s("Little"), I7s("Some"), I7s("Good"), I7s("Great")][n - 1]}</button>`).join("")}</div></div>
-      <div><div class="lbl">${esc(I7s("Energy at the end of the day"))}</div><div class="seg">${[1, 2, 3].map(n => `<button class="${met.energy === n ? "on" : ""}" data-act="sp-fd-met" data-k="energy" data-v="${n}">${[I7s("Drained"), "OK", I7s("Energized")][n - 1]}</button>`).join("")}</div></div>
-      <label class="lbl">Reflection<textarea class="notes" id="spReflect" data-act-change="sp-fd-reflect" placeholder="${esc(I7s("What went well? What would you change tomorrow?"))}">${esc(met.reflection || "")}</textarea></label>
-      <div><button class="btn sm" data-act="sp-fd-remind">${ic("bell")}${esc(I7s("Remind me tomorrow"))}</button></div></div>`;
-  } else {
-    if (spIsFriday()) h += spWeekPlanHTML(d);
-    else {
-      const T1 = addDays(T, 1);
-      const unfinished = ts.filter(t => isOpen(t) && t.status !== "reference" && (VS(t, "myDay") === T || (t.due && dateOf(t.due) === T)));
-      h += `<form class="inline-add" data-form="sp-fd-add"><input class="ctl" name="t" placeholder="Add a task for tomorrow" aria-label="Add a task for tomorrow"></form>`;
-      if (unfinished.length) h += `<button class="btn" data-act="sp-fd-move" style="margin:10px 0">${ic("next")}Move ${unfinished.length} unfinished task${unfinished.length > 1 ? "s" : ""} from today to tomorrow</button>`;
-      const tom = ts.filter(t => isOpen(t) && ((t.due && dateOf(t.due) === T1) || VS(t, "myDay") === T1));
-      h += groupHTML("Tomorrow", tom.sort(byDefault), { always: true, emptyText: "Nothing planned for tomorrow yet." });
-    }
-  }
-  h += `<div class="row-btns" style="justify-content:flex-start;margin-top:18px"><button class="btn primary" data-act="sp-fd-save">${ic("check")}${esc(I7s("Save and go home"))}</button><button class="btn sm" data-act="sp-fd-week">${spIsFriday() ? I7s("Show day view") : I7s("Finish week view")}</button></div>`;
-  return h;
-};
-function spWeekPlanHTML(d) {
-  const ts = all(); const wk = spWeekDays(d, 5); const next = spWeekDays(addDays(wk[0], 7), 5);
-  let h = `<div class="section-t">This week</div>` + spTable(wk.map(x => `<tr><td>${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "long" }))}</td><td class="mono">${H(Object.values(S.tasks).reduce((a, t) => a + (spTsd(t)[x] || 0), 0))}</td><td class="mono">${Object.values(S.tasks).filter(t => spDoneOn(t, x)).length}</td></tr>`), ["Day", I7s("Worked"), "Done"]);
-  const open = ts.filter(t => isOpen(t) && t.status !== "reference" && t.status !== "someday" && ((VS(t, "myDay") && VS(t, "myDay") >= wk[0] && VS(t, "myDay") <= addDays(wk[0], 6)) || (t.due && dateOf(t.due) <= addDays(wk[0], 6))));
-  h += `<div class="section-t">Plan next week</div><p class="muted" style="font-size:12px">${esc(I7s("Unfinished tasks from this week. Pick a day to move each one."))}</p>`;
-  h += open.length ? `<div class="list">${open.sort(byDefault).map(t => rowHTML(t, { actions: `<span class="seg sm sp-days">${next.map(x => `<button class="${t.due && dateOf(t.due) === x ? "on" : ""}" data-act="sp-fd-day" data-id="${t.id}" data-v="${x}">${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "short" }))}</button>`).join("")}</span>` })).join("")}</div>` : `<p class="muted">${esc(I7s("No unfinished tasks this week."))}</p>`;
-  h += `<div class="sp-mini" style="margin-top:8px">${next.map(x => `<span class="chip">${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "short" }))}: ${ts.filter(t => isOpen(t) && t.due && dateOf(t.due) === x).length}</span>`).join("")}</div>`;
-  return h;
-}
-ACT["sp-fd-tab"] = (el, e, c) => { S.ui.fdTab = c.v; renderBody(); };
-ACT["sp-fd-week"] = () => { S.ui.fdWeek = !spIsFriday(); headKey = null; renderBody(); };
-ACT["sp-fd-time"] = (el, e, c) => { const d = spDay(); const wd = spWorkDay(d); if (!el.value) { wd[c.v] = null; } else { const [h, m] = el.value.split(":").map(Number); const x = parseYmd(d); x.setHours(h, m, 0, 0); wd[c.v] = x.getTime(); } saveSettings(); };
-ACT["sp-fd-brk"] = (el, e, c) => {
-  const wd = spWorkDay(); const v = Math.max(0, Math.round(+el.value || 0));
-  if (c.v === "bt") { wd.bt = v * 60; if (!wd.bt) wd.b = 0; else if ((wd.b || 0) < 1) wd.b = 1; }
-  else { wd.b = v; if (!v) wd.bt = 0; }
-  saveSettings(); renderBody();
-};
-ACT["sp-fd-met"] = el => { const m = spMetrics(); m[el.dataset.k] = m[el.dataset.k] === +el.dataset.v ? null : +el.dataset.v; saveSettings(); renderBody(); };
-ACT["sp-fd-reflect"] = el => { spMetrics().reflection = el.value; saveSettings(); };
-ACT["sp-fd-remind"] = () => {
-  const txt = (($("#spReflect") || {}).value || spMetrics().reflection || "").trim();
-  if (!txt) { toast("Write a reflection first."); return; }
-  spMetrics().reflection = txt; saveSettings();
-  const at = `${addDays(today(), 1)}T09:00`;
-  createTask({ title: "Reflection: " + txt.split("\n")[0].slice(0, 60), notes: txt, status: "next", due: at, reminders: [{ id: newId(), type: "abs", at }] });
-  toast("Added a reminder for tomorrow at 9:00");
-};
-ACT["form:sp-fd-add"] = f => { const v = f.t.value.trim(); if (!v) return; quickAdd(v, { due: addDays(today(), 1), status: "next" }); f.reset(); };
-ACT["sp-fd-move"] = () => {
-  const T = today(), T1 = addDays(T, 1);
-  const list = all().filter(t => isOpen(t) && t.status !== "reference" && (VS(t, "myDay") === T || (t.due && dateOf(t.due) === T)));
-  list.forEach(t => { const p = {}; if (VS(t, "myDay") === T) p.myDay = T1; if (t.due && dateOf(t.due) <= T) p.due = T1 + t.due.slice(10); if (!t.due) p.due = T1; updateTask(t.id, p); });
-  toast(I7("t.Movedtasktotomorrow", "{count, plural, one {Moved # task to tomorrow} other {Moved # tasks to tomorrow}}", { count: list.length }));
-};
-ACT["sp-fd-day"] = (el, e, c) => { e.stopPropagation(); const t = c.task; updateTask(t.id, { due: c.v + (t.due ? t.due.slice(10) : ""), myDay: null }); };
-ACT["sp-fd-save"] = () => {
-  const d = spDay(); if (S.settings.tracking) spStop({ silent: true });
-  const done = all().filter(t => t.status === "done" && spDoneOn(t, d));
-  done.forEach(t => { t.status = "archived"; t.archivedAt = Date.now(); saveTask(t); });
-  spMetrics(d).finished = true; saveSettings();
-  const el = document.createElement("div"); el.className = "toast";
-  el.innerHTML = `<span>Day saved. Archived ${done.length} completed task${done.length === 1 ? "" : "s"}.</span><button>${esc(I7s("View in History"))}</button>`;
-  el.querySelector("button").onclick = () => { S.ui.histTab = "archived"; go("history"); el.remove(); };
-  $("#toasts").appendChild(el); setTimeout(() => el.remove(), 7000);
-  S.ui.fdTab = "review"; go("focus");
-};
-actLayers("sp-fd-save");
-
-/* ---------- Worklog ---------- */
-BODY.worklog = () => {
-  const ts = Object.values(S.tasks).filter(t => !t.deletedAt);
-  const tree = SP.worklogTree(ts);
-  if (!tree.length) return emptyHTML("clock", "No tracked time yet", "Start tracking on any task with its play button or the Y key. Time shows up here by day.");
-  const open = S.ui.wlOpen || (S.ui.wlOpen = { [tree[0].key]: true, [tree[0].months[0].key]: true, [tree[0].months[0].key + "-w" + tree[0].months[0].weeks[0].key]: true });
-  const det = (key, sum, body) => `<details class="sp-wl" ${open[key] ? "open" : ""}><summary data-act="sp-wl-tog" data-v="${esc(key)}">${sum}</summary>${open[key] ? body : ""}</details>`;
-  const mName = k => parseYmd(k + "-01").toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  let h = "";
-  tree.forEach(Y => {
-    h += det(Y.key, `<b>${Y.key}</b><span class="mono">${H(Y.total)}</span>`, Y.months.map(M => det(M.key, `<span>${esc(mName(M.key))}</span><span class="mono">${H(M.total)}</span>`, M.weeks.map(W => det(M.key + "-w" + W.key, `<span>Week ${W.key}</span><span class="mono">${H(W.total)}</span>`, W.days.map(D => {
-      const wd = (S.settings.workDays || {})[D.key];
-      return `<div class="sp-wl-day"><div class="sp-wl-dh"><b>${esc(parseYmd(D.key).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }))}</b>${wd && wd.s ? `<span class="muted mono">${spHM(wd.s)}–${spHM(wd.e)}</span>` : ""}<span class="mono">${H(D.total)}</span></div>${D.entries.map(en => {
-        const t = S.tasks[en.taskId]; const k = D.key + "|" + en.taskId; const editing = S.ui.wlEdit === k;
-        return `<div class="sp-wl-e ${t && isDoneStatus(t) ? "is-done" : ""}"><a href="#" data-act="open" data-id="${t.id}">${esc(t.title)}</a>${t.status === "archived" ? `<button class="btn sm" data-act="sp-wl-restore" data-id="${t.id}">Restore</button>` : ""}${editing ? `<input class="ctl sm" style="width:90px" value="${esc(H(en.sec))}" data-act-change="sp-wl-set" data-id="${t.id}" data-v="${D.key}" aria-label="Time on ${D.key}" autofocus>` : `<button class="sp-wl-t mono" data-act="sp-wl-edit" data-v="${esc(k)}" title="${esc(I7s("Edit time"))}">${H(en.sec)}</button>`}</div>`;
-      }).join("")}</div>`;
-    }).join(""))).join(""))).join(""));
-  });
-  const pt = {}; ts.forEach(t => { const s = spOwnSec(t); if (s) { const p = S.projects[t.projectId]; const k = p ? p.name : "No project"; pt[k] = (pt[k] || 0) + s; } });
-  if (Object.keys(pt).length > 1) h += `<div class="section-t">${esc(I7s("Time per project"))}</div>` + spTable(Object.entries(pt).sort((a, b) => b[1] - a[1]).map(([k, s]) => `<tr><td>${esc(k)}</td><td class="mono">${H(s)}</td></tr>`), ["Project", "Time"]);
-  return h;
-};
-bodyLayers("worklog");
-ACT["sp-wl-tog"] = (el, e, c) => { e.preventDefault(); S.ui.wlOpen[c.v] = !S.ui.wlOpen[c.v]; renderBody(); };
-ACT["sp-wl-edit"] = (el, e, c) => { S.ui.wlEdit = c.v; renderBody(); const i = $("#viewBody .sp-wl-e input"); if (i) i.focus(); };
-ACT["sp-wl-set"] = (el, e, c) => { const m = SP.parseDuration(el.value); if (m == null) { toast("Couldn't read that duration."); return; } spAddSec(c.task, c.v, m * 60 - (spTsd(c.task)[c.v] || 0)); S.ui.wlEdit = null; saveTask(c.task); };
-ACT["sp-wl-restore"] = (el, e, c) => { e.stopPropagation(); const t = c.task; Object.assign(t, { status: "inbox", archivedAt: null, completedAt: null, cancelled: false, myDay: today() }); saveTask(t); toast("Restored to Inbox and added to My Day"); };
-
-/* ---------- Worklog export ---------- */
-function spExportData() {
-  const ts = Object.values(S.tasks).filter(t => !t.deletedAt);
-  return { tasks: ts.map(t => ({ id: t.id, title: t.title, notes: t.notes || "", projectId: t.projectId, project: (S.projects[t.projectId] || {}).name || "", tags: t.tags || [], estimateMin: t.estimate || 0, tsd: spTsd(t), parentId: spParentId(t), subIds: spSubIds(t) })), workDays: S.settings.workDays || {} };
-}
-function spExportOpts() { if (!S.ui.spEx) { const T = today(); S.ui.spEx = Object.assign({}, SP.DEFAULT_EXPORT, { from: addDays(T, -6), to: T, fmt: "csv" }); } return S.ui.spEx; }
-function spExportOutput() { const o = spExportOpts(); const rows = SP.exportRows(spExportData(), o); const cells = SP.formatRows(rows, o); return { text: o.fmt === "csv" ? SP.toCSV(o.cols, cells) : SP.toText(o.cols, cells), n: rows.length }; }
-function spExportHTML() {
-  const o = spExportOpts(); const out = spExportOutput();
-  const rnd = (k, l) => `<label class="lbl">${l}<select class="ctl sm" data-act-change="sp-ex" data-k="${k}">${[[0, I7s("No rounding")], [5, I7s("5 min")], [15, I7s("15 min")], [30, I7s("30 min")], [60, I7s("1 hour")]].map(([v, t]) => `<option value="${v}" ${+o[k] === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
-  return `<h2>${esc(I7s("Export worklog"))}</h2><p class="sub">${out.n} row${out.n === 1 ? "" : "s"}. Columns in the order you pick them.</p>
-    <div class="sp-ex-grid"><label class="lbl">From<input type="date" class="ctl sm" value="${o.from || ""}" data-act-change="sp-ex" data-k="from"></label><label class="lbl">To<input type="date" class="ctl sm" value="${o.to || ""}" data-act-change="sp-ex" data-k="to"></label>
-    <label class="lbl">Project<select class="ctl sm" data-act-change="sp-ex" data-k="projectId"><option value="">All projects</option>${Object.values(S.projects).filter(p => !p.deletedAt).map(p => `<option value="${p.id}" ${o.projectId === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
-    <label class="lbl">Group by<select class="ctl sm" data-act-change="sp-ex" data-k="groupBy">${[["DATE", "Date"], ["PARENT", "Parent task"], ["TASK", "Task"], ["WORKLOG", I7s("Worklog (no grouping)")]].map(([v, l]) => `<option value="${v}" ${o.groupBy === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-    ${rnd("roundTime", I7s("Round time"))}${rnd("roundStart", I7s("Round start"))}${rnd("roundEnd", I7s("Round end"))}
-    <label class="lbl">${esc(I7s("Separate tasks by"))}<input class="ctl sm" value="${esc(o.sep)}" data-act-change="sp-ex" data-k="sep"></label>
-    <label class="lbl">${esc(I7s("Format"))}<select class="ctl sm" data-act-change="sp-ex" data-k="fmt"><option value="csv" ${o.fmt === "csv" ? "selected" : ""}>${esc(I7s("CSV (semicolon)"))}</option><option value="text" ${o.fmt === "text" ? "selected" : ""}>${esc(I7s("Plain text"))}</option></select></label></div>
-    <div class="lbl" style="margin-top:8px">${esc(I7s("Columns"))}</div><div class="hstack" style="flex-wrap:wrap">${SP.COLS.map(c => `<button class="chip btnchip ${o.cols.includes(c) ? "on" : ""}" data-act="sp-ex-col" data-v="${c}">${c}${o.cols.includes(c) ? ` <span class="mono">${o.cols.indexOf(c) + 1}</span>` : ""}</button>`).join("")}</div>
-    <textarea class="notes mono" id="spExOut" readonly style="min-height:140px;margin-top:10px;font-size:12px">${esc(out.text)}</textarea>
-    <div class="row-btns"><button class="btn" data-act="close-modal">Close</button>${CAP.downloads ? `<button class="btn" data-act="sp-ex-dl">Download</button>` : ""}<button class="btn primary" data-act="sp-ex-copy">${ic("copy")}Copy</button></div>`;
-}
-ACT["sp-export"] = () => openModal(spExportHTML());
-ACT["sp-ex"] = el => { const o = spExportOpts(); const k = el.dataset.k; o[k] = /^round/.test(k) ? +el.value : el.value || null; if (k === "sep" && !el.value) o.sep = " | "; openModal(spExportHTML()); };
-ACT["sp-ex-col"] = (el, e, c) => { const o = spExportOpts(); o.cols = o.cols.includes(c.v) ? o.cols.filter(x => x !== c.v) : o.cols.concat([c.v]); if (!o.cols.length) o.cols = ["DATE"]; openModal(spExportHTML()); };
-ACT["sp-ex-copy"] = () => { const txt = spExportOutput().text; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(txt)).then(() => toast("Worklog copied"), () => toast("Couldn't copy. Select the text and copy it yourself.")); };
-ACT["sp-ex-dl"] = () => { const o = spExportOpts(); const txt = spExportOutput().text; Promise.resolve(CAP.downloads.save({ filename: `worklog-${o.from || "all"}-${o.to || today()}.${o.fmt === "csv" ? "csv" : "txt"}`, data: txt })).then(() => toast("Worklog saved"), () => toast("The worklog wasn't saved.")); };
+/* ---------- Finish Day, Worklog and its export: js/tasks/time-tracking-ui.js (the "timetracking" Lazy group) ----------
+   The pages, their actions and the act:sp-fd-save / body:worklog layer points load with the group (the stubs keep the
+   BODY and ACT entries at their places; js/views/boards.js layers both). */
+Lazy.body("timetracking", "finish-day");
+Lazy.act("timetracking", "sp-fd-tab", "sp-fd-week", "sp-fd-time", "sp-fd-brk", "sp-fd-met", "sp-fd-reflect", "sp-fd-remind", "form:sp-fd-add", "sp-fd-move", "sp-fd-day", "sp-fd-save");
+Lazy.body("timetracking", "worklog");
+Lazy.act("timetracking", "sp-wl-tog", "sp-wl-edit", "sp-wl-set", "sp-wl-restore", "sp-export", "sp-ex", "sp-ex-col", "sp-ex-copy", "sp-ex-dl");
 /* ---------- Habit counters (SP simple counters) ---------- */
 const spCounters = () => (S.settings.counters = S.settings.counters || []);
+/** A habit counter's value on day d as text: minutes for a stopwatch, the countdown's mm:ss while running, else the count. */
 function spCounterVal(c, d = spDay()) {
   const v = (c.countOnDay || {})[d] || 0;
   if (c.type === "stopwatch") return H(v);
@@ -881,6 +754,7 @@ function spCounterVal(c, d = spDay()) {
   return String(v);
 }
 let spCounterSave = 0;
+/** Advance running stopwatch and countdown counters by the time since the last tick (countdowns stop at zero with a chime), saving now and then. */
 function spCounterTick(now) {
   const cs = S.settings.counters || []; if (!cs.some(c => c.isOn)) return;
   const dt = Math.max(0, (now - (SPX.lastCounterTick || now)) / 1000); SPX.lastCounterTick = now;
@@ -896,6 +770,7 @@ function spCounterTick(now) {
   });
   if (now - spCounterSave > 10000) { spCounterSave = now; persistSettings(); }
 }
+/** A counter's 14-day sparkline (SVG bars, its colour, an aria label with the values). */
 function spSpark(c) {
   const d = spDay(); const days = Array.from({ length: 14 }, (_, i) => addDays(d, i - 13));
   const vals = days.map(x => (c.countOnDay || {})[x] || 0); const max = Math.max(1, ...vals);
@@ -921,6 +796,7 @@ ACT["sp-c-inc"] = (el, e, c) => { const x = spC(c.v); if (!x) return; const d = 
 ACT["sp-c-dec"] = (el, e, c) => { const x = spC(c.v); if (!x) return; const d = spDay(); x.countOnDay = Object.assign({}, x.countOnDay, { [d]: Math.max(0, ((x.countOnDay || {})[d] || 0) - 1) }); saveSettings(); };
 ACT["sp-c-toggle"] = (el, e, c) => { const x = spC(c.v); if (!x) return; x.isOn = !x.isOn; if (x.type === "countdown") x.cdLeft = x.isOn ? (x.countdownMin || 25) * 60 : null; SPX.lastCounterTick = Date.now(); saveSettings(); };
 ACT["sp-c-del"] = (el, e, c) => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.innerHTML = `<span style="font-size:12px;color:var(--p1)">Delete?</span>`; setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.innerHTML = ic("trash"); } }, 3000); return; } S.settings.counters = spCounters().filter(x => x.id !== c.v); saveSettings(); };
+/** The new / edit counter dialog: title, type (click, stopwatch, countdown), icon, colour, streak settings, schedule, goal and reminder. */
 function spCounterForm(c) {
   c = c || { id: "", title: "", type: "click", icon: "", color: PALETTE[spCounters().length % PALETTE.length], trackStreaks: false, streakMin: 1, streakMode: "days", streakWeekDays: [1, 2, 3, 4, 5], weeklyTarget: 3, countdownMin: 30 };
   return `<h2>${c.id ? I7s("Edit counter") : I7s("New counter")}</h2><form class="stack" data-form="sp-c-save" data-v="${c.id}">
@@ -937,11 +813,13 @@ function spCounterForm(c) {
 }
 /* Habit scheduling (TickTick): scheduled weekdays, a clock-time reminder, a goal with a unit and a note per day. */
 const spScheduledOn = (c, d = spDay()) => !(c.streakWeekDays && c.streakWeekDays.length && c.streakWeekDays.length < 7) || c.streakWeekDays.includes(parseYmd(d).getDay());
+/** The goal line under a counter ("goal met · of 3 glasses today", "of 20 min today", or "today"). */
 function spHabitGoalText(c) {
   const v = (c.countOnDay || {})[spDay()] || 0; const g = c.streakMin || 0;
   if (c.type === "stopwatch") return g > 1 ? `of ${g} min today` : "today";
   return g > 1 || c.unit ? `${v >= g && g ? "goal met · " : ""}of ${g || 1}${c.unit ? " " + c.unit : ""} today` : "today";
 }
+/** A counter's info chips: scheduled weekdays, reminder time and today's note. */
 function spHabitInfoHTML(c) {
   const bits = [];
   const days = c.streakWeekDays && c.streakWeekDays.length && c.streakWeekDays.length < 7 ? [1, 2, 3, 4, 5, 6, 0].filter(d => c.streakWeekDays.includes(d)).map(d => [I7s("Sun"), I7s("Mon"), I7s("Tue"), I7s("Wed"), I7s("Thu"), I7s("Fri"), I7s("Sat")][d]).join(", ") : "";
@@ -993,6 +871,7 @@ BODY["sp-board"] = m => {
   }).join("")}</div>`;
 };
 bodyLayers("sp-board");
+/** Make task taskId match panel panelId of board boardId (panelPatch: tags, project, status…), refusing a panel whose project is gone. → whether it changed */
 function spApplyPanel(taskId, boardId, panelId) {
   const b = spBoards().find(x => x.id === boardId); const p = b && b.panels.find(x => x.id === panelId); const t = S.tasks[taskId];
   if (!p || !t) return false;
@@ -1021,6 +900,7 @@ const spPanelIds = b => { b.panels.forEach(p => { if (!p.id) p.id = newId(); });
 ACT["sp-b-preset"] = (el, e, c) => { const b = spPanelIds(Object.assign({ id: newId() }, SP.PRESETS[c.v]())); spBoards().push(b); if (c.v === "eisenhower") ["urgent", "important"].forEach(ensureTag); if (c.v === "kanban") ensureTag("in-progress"); saveSettings(); go("board-" + b.id); };
 ACT["sp-b-new"] = () => { const b = { id: newId(), title: I7s("New board"), panels: [{ id: newId(), title: "Open", includeTags: [], tagMode: "all", excludeTags: [], projectId: null, done: "no", scheduled: "any", priority: null }] }; S.ui.spBDraft = b; openModal(spBoardForm(b)); };
 ACT["sp-b-edit"] = (el, e, c) => { S.ui.spBDraft = clone(spBoards().find(x => x.id === c.v)); openModal(spBoardForm(S.ui.spBDraft)); };
+/** The board editor dialog: board name and, per panel, title, tags (all / any), excluded tags, project, status and the other rules. */
 function spBoardForm(b) {
   const tags = l => (l || []).join(", ");
   return `<h2>${esc(I7s("Edit board"))}</h2><div class="stack"><label class="lbl">${esc(I7s("Board name"))}<input class="ctl" id="bp-title" value="${esc(b.title)}"></label>
@@ -1037,6 +917,7 @@ function spBoardForm(b) {
     <button class="btn sm" data-act="sp-bp-add">${ic("plus")}${esc(I7s("Add panel"))}</button></div>
     <div class="row-btns">${spBoards().some(x => x.id === b.id) ? `<button class="btn danger" data-act="sp-b-del" data-v="${b.id}" style="margin-right:auto">${esc(I7s("Delete board"))}</button>` : ""}<button class="btn" data-act="close-modal">Cancel</button><button class="btn primary" data-act="sp-b-save">${esc(I7s("Save board"))}</button></div>`;
 }
+/** Read the board editor's fields back into the draft board (S.ui.spBDraft). → the draft */
 function spReadBoardForm() {
   const b = S.ui.spBDraft; const v = id => ($("#" + id) || {}).value || "";
   const list = s => s.split(",").map(x => x.trim().toLowerCase().replace(/^#/, "")).filter(Boolean);
@@ -1050,30 +931,11 @@ ACT["sp-b-save"] = () => { const b = spReadBoardForm(); const bs = spBoards(); c
 ACT["sp-b-del"] = (el, e, c) => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = "Confirm delete"; return; } S.settings.boards = spBoards().filter(x => x.id !== c.v); saveSettings(); closeModal(); go("boards"); };
 
 /* ---------- settings ---------- */
-const spGet = k => k.split(".").reduce((o, p) => (o == null ? undefined : o[p]), S.settings);
-const SP_SET_DEF = { "sp.autoMyDay": true, autoStartNext: false, startOfNextDay: "00:00", "sp.notifyEstimate": true, "sp.idleOn": true, "sp.idleMin": 5, "sp.breakOn": true, "sp.breakMin": 60, "sp.breakSnooze": 15, "sp.pauseOnBreak": true, "sp.countdownOn": true, "sp.countdownMin": 10,
-  "pomo.work": 25, "pomo.brk": 5, "pomo.long": 15, "pomo.cycles": 4, "pomo.overtime": false, "flowtime.breakEnabled": false, "flowtime.pct": 20, "workHours.enabled": true, "workHours.start": "09:00", "workHours.end": "17:00", "workHours.lunch": false, "workHours.lunchStart": "13:00", "workHours.lunchEnd": "14:00" };
-const spVal = k => { const v = spGet(k); return v === undefined ? SP_SET_DEF[k] : v; };
-const spSw = (k, l, sub) => `<label class="switch"><input type="checkbox" data-act-change="sp-set" data-k="${k}" data-type="bool" ${spVal(k) ? "checked" : ""}><span>${l}${sub ? `<div class="sub muted" style="font-size:12px">${sub}</div>` : ""}</span></label>`;
-const spNum = (k, l, min, max) => `<label class="lbl sp-fl">${l}<input type="number" class="ctl sm" min="${min}" max="${max}" value="${esc(spVal(k))}" data-act-change="sp-set" data-k="${k}" data-type="num" data-min="${min}" data-max="${max}" style="width:90px"></label>`;
-const spTime = (k, l) => `<label class="lbl sp-fl">${l}<input type="time" class="ctl sm" value="${esc(spVal(k))}" data-act-change="sp-set" data-k="${k}" data-type="str" style="width:120px"></label>`;
-function spSettingsHTML() { // Pipes "sp:settings": js/tasks/super-productivity-extras.js, tracking-extras.js and break-message.js add rows
-  return Pipes.run("sp:settings", `<div class="sp-set stack">
-    <section><h3>Time tracking</h3>${spSw("sp.autoMyDay", "Add a task to My Day when you start tracking it")}${spSw("autoStartNext", "When the tracked task is done, start the next open My Day task")}${spSw("sp.notifyEstimate", "Tell me when a task goes over its estimate")}${spTime("startOfNextDay", "A new day starts at")}</section>
-    <section><h3>Idle time</h3>${spSw("sp.idleOn", "Ask what to do with time away from the page", "Shown after no mouse or keyboard activity, or the page being hidden, while tracking.")}${spNum("sp.idleMin", "Minutes before you count as idle", 1, 120)}</section>
-    <section><h3>Break reminder</h3>${spSw("sp.breakOn", "Remind me to take a break")}${spNum("sp.breakMin", "After working for (minutes)", 10, 480)}${spNum("sp.breakSnooze", "Snooze for (minutes)", 1, 120)}</section>
-    <section><h3>Focus timer</h3>${spNum("pomo.work", "Pomodoro minutes", 1, 180)}${spNum("pomo.brk", "Short break minutes", 1, 60)}${spNum("pomo.long", "Long break minutes", 1, 120)}${spNum("pomo.cycles", "Sessions before a long break", 1, 12)}${spSw("pomo.overtime", "Allow overtime when a session ends")}${spSw("flowtime.breakEnabled", "Suggest a break after Flowtime sessions")}${spNum("flowtime.pct", "Flowtime break (% of time worked)", 5, 100)}${spSw("sp.pauseOnBreak", "Pause time tracking during breaks")}</section>
-    <section><h3>Upcoming task countdown</h3>${spSw("sp.countdownOn", "Show a countdown before a timed task starts")}${spNum("sp.countdownMin", "Minutes before the start", 1, 120)}</section>
-    <section><h3>Work hours</h3>${spSw("workHours.enabled", "Use work hours for capacity planning")}${spTime("workHours.start", "Work starts")}${spTime("workHours.end", "Work ends")}${spSw("workHours.lunch", "Block a lunch break")}${spTime("workHours.lunchStart", "Lunch starts")}${spTime("workHours.lunchEnd", "Lunch ends")}</section></div>`);
-}
+/** Settings → Time tracking, breaks and timers (also BODY "sp-settings" and flows.js's "sp" section): drawn by js/tasks/time-tracking-ui.js.
+ *  Until the group is loaded, a placeholder that the load fills in place (nothing is redrawn, so no typed input is lost). */
+const spSettingsHTML = () => (SP._h.settingsHTML ? SP._h.settingsHTML() : (Lazy.use("timetracking", () => $$('[data-lz-sec="timetracking"]').forEach(el => { el.outerHTML = SP._h.settingsHTML(); })), '<span data-lz-sec="timetracking"></span>'));
 BODY["sp-settings"] = () => spSettingsHTML();
-ACT["sp-set"] = el => {
-  const k = el.dataset.k; let v = el.dataset.type === "bool" ? el.checked : el.dataset.type === "num" ? Math.max(+el.dataset.min, Math.min(+el.dataset.max, Math.round(+el.value || +el.dataset.min))) : el.value;
-  if (el.dataset.type === "str" && !v) v = SP_SET_DEF[k];
-  const parts = k.split("."); let o = S.settings;
-  for (let i = 0; i < parts.length - 1; i++) { o[parts[i]] = Object.assign({}, o[parts[i]] || {}); o = o[parts[i]]; }
-  o[parts[parts.length - 1]] = v; saveSettings();
-};
+Lazy.act("timetracking", "sp-set");
 /* Add the section to the shared Settings modal when it is open (ui-flows renders it). */
 new MutationObserver(() => {
   const mw = $("#modalWrap"); if (!mw || mw.hidden || $("#spSetSec", mw) || !$(".fl-sec", mw)) return;
@@ -1095,28 +957,12 @@ addStyle(`
 .sp-counters{display:flex;flex-wrap:wrap;gap:4px}
 .sp-cdot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
 .sp-dr .chip b{font-family:var(--f-mono)}
-.sp-fd-head{margin-bottom:12px}
-.sp-fd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.sp-fd-grid .k{font-size:12px;color:var(--muted);margin-bottom:3px}.sp-fd-grid .v{font-family:var(--f-display);font-size:20px;font-weight:700}
-.sp-fd-grid .v .muted{font-size:13px;font-weight:400}
-.sp-mini{display:flex;flex-wrap:wrap;gap:4px}
 .sp-tw{overflow-x:auto;max-width:100%;margin:6px 0 12px}
 .sp-table{border-collapse:collapse;width:100%;font-size:13px}
 .sp-table th,.sp-table td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 .sp-table td:first-child{white-space:normal;min-width:120px}
 .sp-table th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600}
-.sp-hl{background:var(--accent-soft)}
 .sp-days{flex:none;flex-wrap:wrap}
-.sp-wl{border:1px solid var(--line);border-radius:10px;background:var(--surface);margin:6px 0}
-.sp-wl>summary{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;cursor:pointer}
-.sp-wl .sp-wl{margin:6px 10px;background:var(--bg)}
-.sp-wl-day{padding:6px 12px 8px}
-.sp-wl-dh{display:flex;gap:10px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:4px}
-.sp-wl-dh b{flex:1}
-.sp-wl-e{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:13px}
-.sp-wl-e a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}
-.sp-wl-e.is-done a{color:var(--muted)}
-.sp-wl-t{border:1px dashed transparent;border-radius:6px;padding:1px 6px;cursor:pointer;color:var(--fg)}.sp-wl-t:hover{border-color:var(--line)}
 .sp-ex-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .sp-ex-grid .lbl,.sp-fl{display:flex;flex-direction:column;gap:3px}
 .sp-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
@@ -1136,8 +982,6 @@ addStyle(`
 .sp-panel .kcard{flex-wrap:wrap}
 .sp-move{max-width:100%;margin-left:auto}
 .sp-pform{padding:10px}.sp-pform legend{font-size:12px;color:var(--muted);padding:0 4px}
-.sp-set section{border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--surface);display:flex;flex-direction:column;gap:8px}
-.sp-set h3{margin:0;font-family:var(--f-display);font-size:15px}
 .alert.sp-break{border-left-color:var(--p2)}.alert.sp-break .a-k{color:var(--p2)}
 .alert.sp-cd .a-k span{font-family:var(--f-mono)}
 `);
@@ -1145,6 +989,7 @@ addStyle(`
 /* ---------- boot ---------- */
 setInterval(() => { try { spTick(); } catch (e) { console.error(e); } }, 1000);
 window.addEventListener("beforeunload", () => { try { if (S.settings.tracking) { spTick(true); } } catch (e) {} });
+SP._h = { spDay, spTsd, spWorkDay, spMetrics, spAddSec, spCounterVal, spOwnSec, spSubIds, spParentId, spStop, spIsFriday, H }; // for js/tasks/time-tracking-ui.js
 Object.assign(window, { SPX, spStart: spStartHooked, spStop: spStopHooked, spToggle, spTick, spDay, spTotalSec, spDaySec, spAddSec, spSettingsHTML, spDurDialog, spSweep, spOpenIdle, spApplyPanel, spCounterTick, spWorkDay, spMetrics });
 
 }

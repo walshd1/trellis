@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Mallgalleri",
   "lzf.galleryH": "Färdiga projekt. Använd ett som det är, eller spara en kopia i dina mallar och ändra den.",
   "lzf.reports": "Sammanfattning",
-  "lzf.reportsH": "En rapport över vad du har slutfört, grupperad per lista eller datum, redo att kopiera eller dela.",
+  "lzf.reportsH": "Sammanfattningsrapporten över vad du har slutfört. Stängs den av döljs även diagrammen under Framsteg och firandet vid Avsluta dagen.",
   "lzf.wb": "Whiteboards",
   "lzf.wbH": "Rita på sidor: former, lappar, kopplingar, tankekartor och ramar att presentera. Dina tavlor synkas fortfarande medan detta är avstängt.",
   "lzf.conn": "Jira och Omni-appar",
@@ -8440,5 +8440,7 @@
   "lzf.cmt": "Kommentarer på sidor",
   "lzf.cmtH": "Markera text på en sida för att kommentera den, svara och lösa trådar. Andras kommentarer synkas och meddelar dig även när detta är avstängt.",
   "lzf.ai": "AI-verktyg för sidor",
-  "lzf.aiH": "Fråga AI bredvid en sida, beskriv bilder, förklara kod och gör tankekartor och bilder. Förbereds i bakgrunden när en AI-leverantör är konfigurerad."
+  "lzf.aiH": "Fråga AI bredvid en sida, beskriv bilder, förklara kod och gör tankekartor och bilder. Förbereds i bakgrunden när en AI-leverantör är konfigurerad.",
+  "lzf.tt": "Arbetslogg och Avsluta dagen",
+  "lzf.ttH": "Sidorna Arbetslogg och Avsluta dagen och exporten av arbetsloggen. Stängs den av döljs de; timern, startknapparna och den registrerade tiden fortsätter att fungera."
 }

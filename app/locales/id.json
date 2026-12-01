@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Galeri templat",
   "lzf.galleryH": "Proyek siap pakai. Gunakan apa adanya, atau simpan salinan ke templat Anda lalu ubah.",
   "lzf.reports": "Ringkasan",
-  "lzf.reportsH": "Laporan yang Anda selesaikan, dikelompokkan per daftar atau tanggal, siap disalin atau dibagikan.",
+  "lzf.reportsH": "Laporan Ringkasan dari yang Anda selesaikan. Menonaktifkannya juga menyembunyikan grafik Kemajuan dan perayaan Akhiri hari.",
   "lzf.wb": "Papan tulis",
   "lzf.wbH": "Gambar di halaman: bentuk, catatan tempel, konektor, peta pikiran, dan bingkai untuk presentasi. Papan Anda tetap tersinkron saat fitur ini mati.",
   "lzf.conn": "Jira dan aplikasi Omni",
@@ -8440,5 +8440,7 @@
   "lzf.cmt": "Komentar di halaman",
   "lzf.cmtH": "Pilih teks di halaman untuk mengomentarinya, membalas, dan menyelesaikan utas. Komentar orang lain tetap disinkronkan dan memberi tahu Anda saat ini dimatikan.",
   "lzf.ai": "Alat AI halaman",
-  "lzf.aiH": "Tanya AI di samping halaman, deskripsikan gambar, jelaskan kode, serta buat peta pikiran dan slide. Disiapkan di latar belakang setelah penyedia AI disiapkan."
+  "lzf.aiH": "Tanya AI di samping halaman, deskripsikan gambar, jelaskan kode, serta buat peta pikiran dan slide. Disiapkan di latar belakang setelah penyedia AI disiapkan.",
+  "lzf.tt": "Log kerja dan Akhiri hari",
+  "lzf.ttH": "Halaman Log kerja dan Akhiri hari serta ekspor log kerja. Menonaktifkannya menyembunyikan semuanya; pengatur waktu, tombol putar, dan waktu tercatat tetap berfungsi."
 }

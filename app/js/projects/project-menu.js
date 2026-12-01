@@ -25,6 +25,7 @@
 
   /* ---------- 5. Project right-click menu (sidebar), Convert to section, section notes ---------- */
   function closeProjMenu() { const m = $1("#pjMenu"); if (m) m.remove(); }
+  /** Open the project context menu at (x, y): open, edit, add task, status changes, favourite, duplicate, move to area, delete; keyboard navigable. */
   function openProjMenu(pid, x, y) {
     const p = S.projects[pid]; if (!p) return; closeProjMenu();
     if (typeof Interact !== "undefined" && Interact.closeMenu) Interact.closeMenu();
@@ -42,6 +43,7 @@
     const first = m.querySelector("[data-pm]"); if (first) first.focus();
   }
   window.openProjMenu = openProjMenu;
+  /** Run a project menu choice v for project pid (open, edit, add a task, set status, favourite, duplicate, move, delete) and close the menu. */
   function runProjMenu(pid, v, btn) {
     const p = S.projects[pid]; if (!p) return closeProjMenu();
     closeProjMenu();

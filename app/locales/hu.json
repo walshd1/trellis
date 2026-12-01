@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Sablongaléria",
   "lzf.galleryH": "Kész projektek. Használj egyet úgy, ahogy van, vagy ments egy másolatot a sablonjaid közé, és módosítsd.",
   "lzf.reports": "Összegzés",
-  "lzf.reportsH": "Jelentés a teljesítettekről, lista vagy dátum szerint csoportosítva, másolásra vagy megosztásra készen.",
+  "lzf.reportsH": "Az összefoglaló jelentés a teljesítettekről. Kikapcsolva a Haladás diagramjai és a Nap lezárása ünneplés is elrejtődik.",
   "lzf.wb": "Táblák",
   "lzf.wbH": "Rajzolj az oldalakra: alakzatok, öntapadó jegyzetek, összekötők, gondolattérképek és bemutatható keretek. A tábláid kikapcsolt állapotban is szinkronizálódnak.",
   "lzf.conn": "Jira és Omni-alkalmazások",
@@ -8440,5 +8440,7 @@
   "lzf.cmt": "Megjegyzések az oldalakon",
   "lzf.cmtH": "Jelölj ki szöveget egy oldalon, hogy megjegyzést fűzz hozzá, válaszolj és lezárd a szálakat. Mások megjegyzései kikapcsolt állapotban is szinkronizálódnak és értesítenek.",
   "lzf.ai": "MI-eszközök az oldalakhoz",
-  "lzf.aiH": "Kérdezd az MI-t egy oldal mellett, írass le képeket, magyaráztass kódot, készíts gondolattérképet és diákat. Ha be van állítva MI-szolgáltató, a háttérben előkészül."
+  "lzf.aiH": "Kérdezd az MI-t egy oldal mellett, írass le képeket, magyaráztass kódot, készíts gondolattérképet és diákat. Ha be van állítva MI-szolgáltató, a háttérben előkészül.",
+  "lzf.tt": "Munkanapló és Nap lezárása",
+  "lzf.ttH": "A Munkanapló és a Nap lezárása oldal és a munkanapló exportja. Kikapcsolva elrejtődnek; az időzítő, az indítógombok és a mért idő tovább működik."
 }

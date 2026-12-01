@@ -1,6 +1,9 @@
-/* Point-and-click builder in the saved filter dialog (prefix vx).
- * Loads at start-up (an index.html script).
- * Tests: views-extra.smoke.js.
+/* Point-and-click builder in the saved filter dialog (TickTick 28; prefix vx, strings vx.fb*): rows of field, operator and
+ * value that write the dialog's query and read it back (VX.fbQuery / VX.fbParse; VX._h.mountBuilder mounts it on the open
+ * dialog). Registers nothing: js/projects/project-views.js's MODAL_AFTER entry mounts it when the dialog opens.
+ * Loads lazily (lazy, loaded by js/projects/project-views.js Lazy.group("filterbuilder")), not at start-up: when the browser
+ * is idle, or when the saved filter dialog first opens (no Features switch: it is part of that dialog).
+ * Tests: views-extra.smoke.js VX-14, features.smoke.js.
  */
 "use strict";
 (function () {

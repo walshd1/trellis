@@ -225,7 +225,7 @@
   NAV_EXTRA.push({ group: "more", route: "planner", label: VT("planner", "Planner"), icon: "cal" });
   /* The "reports" Lazy group (its stubs: js/views/boards.js) */
   Lazy.group("reports", { files: ["js/views/reports.js"], key: "featReports", eager: "idle", kb: 15, area: "views",
-    label: () => LX("lzf.reports", "Summary"), help: () => LX("lzf.reportsH", "A report of what you completed, grouped by list or by date, ready to copy or share.") });
+    label: () => LX("lzf.reports", "Summary"), help: () => LX("lzf.reportsH", "The Summary report of what you completed. Turning it off also hides the Progress charts and the Finish day celebration.") });
   NAV_EXTRA.push({ group: "more", route: "summary", lazy: "reports", label: VT("summary", "Summary"), icon: "chart" }); // hidden while Features → Summary is off (js/views/boards.js)
   const plState = () => (S.ui.vxPl = S.ui.vxPl || { from: today(), n: lpGet("vxPlN", 5) });
   /** The open tasks the Planner shows on day d (today: Today's sets; another day: planned, due or starting then). */

@@ -15,6 +15,7 @@
      1. PINNED GROUP AT THE TOP (TickTick #39)
      ====================================================================== */
   const NO_PIN = /^(upcoming|calendar|forecast|history|logbook|board|boards|habits|focus-stats|settings|trash|review|daily|progress|activity|summary)/;
+  /** Gather pinned open tasks of the rendered list into a Pinned group at the top (not in search or routes that keep their own order). */
   function pinnedGroup() {
     if (S.search || NO_PIN.test(String(S.route || ""))) return;
     const groups = $all("#viewBody .group").filter(g => !g.classList.contains("w5u-pinned") && !g.closest(".w5u-pinned") && g.querySelector(":scope > .list > .row[data-id]"));

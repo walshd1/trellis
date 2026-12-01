@@ -20,6 +20,7 @@
   let chipSwallow = 0;
   window.addEventListener("click", e => { if (Date.now() < chipSwallow && e.target.closest && e.target.closest(CAL_CHIP)) { e.stopPropagation(); e.preventDefault(); chipSwallow = 0; } }, true);
   const dayAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest("#viewBody [data-afd-day]") : null; };
+  /** Move a database calendar chip to day by dispatching the native drag events (dragstart, dragover, drop, dragend) the view already handles. */
   function dropChip(chip, day) {
     const dt = typeof DataTransfer === "function" ? new DataTransfer() : null; const o = { bubbles: true, cancelable: true, dataTransfer: dt };
     chip.dispatchEvent(new DragEvent("dragstart", o)); day.dispatchEvent(new DragEvent("dragover", o)); day.dispatchEvent(new DragEvent("drop", o));

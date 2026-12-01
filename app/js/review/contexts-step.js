@@ -10,6 +10,7 @@ const ContextsStep = (() => {
   const OK = { k: null, s: new Set() }; // contexts marked "Looks good" in the current weekly review
   function okSet() { const st = ((S.settings.reviewState || {}).weekly) || {}; if (OK.k !== st.started) { OK.k = st.started; OK.s = new Set(); } return OK.s; }
   const btn = (op, label, id, cls = "") => `<button type="button" class="btn sm ${cls}" data-act="w13e" data-op="${op}" data-id="${esc(id)}">${esc(label)}</button>`;
+  /** The "Move to" select of a task row in the contexts step: contexts it lacks, then other active projects (data-act-change="w13e", op noop moves it). */
   function moveSel(t) {
     const cs = allContexts().filter(c => !(t.contexts || []).includes(c)), ps = activeProjects().filter(p => p.status === "active" && p.id !== t.projectId).sort((a, b) => a.name.localeCompare(b.name));
     return `<select class="ctl sm" data-act="w13e" data-op="noop" data-act-change="w13e" data-id="${esc(t.id)}" aria-label="${esc(L("afp.moveTo"))}"><option value="">${esc(L("afp.moveTo"))}</option>`
@@ -23,6 +24,7 @@ const ContextsStep = (() => {
     const ts = all().filter(t => t.status === "next" && isOpen(t)); const made = (S.settings.contexts || []).filter(c => !SEEDED.includes(c));
     return allContexts().map(c => [c, ts.filter(t => (t.contexts || []).includes(c)).sort(byDefault)]).filter(([c, l]) => l.length || made.includes(c));
   }
+  /** Weekly review, contexts step: next actions grouped by context, a group marked OK collapses (its twisty reopens it); a note when no next action has a context. */
   function ctxStep() {
     const ok = okSet(); const gs = ctxGroups();
     if (!gs.length) return `<p class="muted">${esc(I7("rv.weekly.contexts.skip", "No next actions with a context — skipped"))}</p>`;
@@ -32,6 +34,7 @@ const ContextsStep = (() => {
         + (shut ? "" : `<div class="list">${l.map(t => rowHTML(t, { showStatus: false, actions: `<div class="fl-acts">${moveSel(t)}${btn("someday", L("review.someday"), t.id)}${btn("trash", L("nav.trash"), t.id)}</div>` })).join("")}</div>`) + `</div>`;
     }).join("")}</div>`;
   }
+  /** Move a task by a "Move to" value: "c:<context>" replaces its contexts, "p:<projectId>" moves it to that project (out of its section). */
   function move(id, v) {
     const t = S.tasks[id]; if (!t || !v) return;
     if (v.startsWith("c:")) updateTask(id, { contexts: [ensureContext(v.slice(2))] });

@@ -18,6 +18,7 @@
      those to the other devices, and a presence nudge makes them sync at once. */
   const e2eOn = () => { try { return typeof TrellisSync !== "undefined" && !!TrellisSync.getCodec && !!TrellisSync.getCodec().on; } catch (e) { return false; } };
   const fnv = (s, h) => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h >>> 0; };
+  /** This device's id as sent to the server for reminders: with end-to-end encryption on, a hash of the id and the sync salt instead. */
   const wireDevice = () => { const id = deviceId(); if (!e2eOn()) return id; const k = id + "|" + (TrellisSync.getCodec().salt || ""); return "e" + fnv(k, 2166136261).toString(16).padStart(8, "0") + fnv(k + "#", 3735928559).toString(16).padStart(8, "0"); };
   W.wireDevice = wireDevice; W.e2eOn = e2eOn;
   const cat = settingsCategory;
@@ -33,6 +34,7 @@
      ====================================================================== */
   const remCfg = () => { const c = S.settings.w10dDateRem; return c && typeof c === "object" && TIME_RE.test(c.time || "") ? c : null; };
   W.remCfg = remCfg;
+  /** Reminder times for a task with a date but no time: at the chosen time on its date (and the day before when set), per its remind mode; [] when off. */
   function dateOnlyTimes(t) {
     const c = remCfg(); if (!c || !t || t.deletedAt || S.settings.spvRemOff || (typeof isOpen === "function" && !isOpen(t))) return [];
     const mode = t.remindMode || "default"; if (mode === "skip") return [];

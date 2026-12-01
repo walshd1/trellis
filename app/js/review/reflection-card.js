@@ -15,6 +15,7 @@
   const CARD_STYLES = [["reflection", () => FX("cardReflection", "Reflection")], ["minimal", () => FX("cardMinimal", "Minimal")], ["ripple", () => FX("cardRipple", "Ripple")]];
   const cardStyle = () => { const s = typeof lpGet === "function" ? lpGet("cardStyle", "reflection") : "reflection"; return CARD_STYLES.some(x => x[0] === s) ? s : "reflection"; };
   const noteNow = () => String((($1("#flReflect") || {}).value || "")).trim().slice(0, 140);
+  /** Draw the reflection card (style, note text wrapped to fit, theme colours read from the page) on a size × size canvas. → the canvas, or null without a 2D context */
   function drawCard(style, note, size = 1080) {
     const c = document.createElement("canvas"); c.width = size; c.height = size; const g = c.getContext("2d"); if (!g) return null;
     const k = size / 1080; const css = getComputedStyle(document.documentElement); const v = (n, d) => (css.getPropertyValue(n) || d).trim() || d;
@@ -48,15 +49,18 @@
     }
     return c;
   }
+  /** The card panel under the reflection box: style switch (fx-card-style), the 140-character count and an empty preview image. */
   function cardPanelHTML() {
     const st = cardStyle(); const n = noteNow().length;
     return `<div class="fx-card" role="group" aria-label="${esc(FX("cardPreviewAria", "Reflection card preview"))}"><div class="fx-card-ctl"><span class="lbl">${esc(FX("cardStyle", "Card style"))}</span><span class="seg" role="radiogroup">${CARD_STYLES.map(([k, l]) => `<button type="button" role="radio" aria-checked="${st === k}" class="${st === k ? "on" : ""}" data-act="fx-card-style" data-v="${k}">${esc(l())}</button>`).join("")}</span><span class="muted fx-card-n">${n}/140</span></div><img class="fx-card-img" alt="${esc(FX("cardPreviewAlt", "Preview of your reflection card"))}"></div>`;
   }
+  /** Redraw the preview image (360 px) and the character count inside root; nothing without a card panel. */
   function paintPreview(root) {
     const box = (root || document).querySelector(".fx-card"); if (!box) return;
     const c = drawCard(cardStyle(), noteNow(), 360); const img = box.querySelector(".fx-card-img"); if (c && img) img.src = c.toDataURL("image/png");
     const n = box.querySelector(".fx-card-n"); if (n) n.textContent = noteNow().length + "/140";
   }
+  /** In scope ("#viewBody" or "#modalWrap"): cap the reflection box at 140 characters and add the card panel once, after the share row (or the box), then paint it. */
   function ensureCardPanel(scope) {
     const r = $1(scope + " #flReflect"); if (!r) return;
     r.setAttribute("maxlength", "140");

@@ -32,6 +32,7 @@ function listCalEvents(lo, hi, opts) {
   const seen = new Set();
   return Pipes.run("cal:events", out.filter(e => { const k = (e.source || "") + "|" + (e.id || e.title + e.start); if (seen.has(k)) return false; seen.add(k); return true; }), lo, hi, opts);
 }
+/** The calendar events on day d (all-day ones by their exclusive end, timed ones that start, end or span it), from list or the calendar feeds. */
 function calEventsOn(d, list) {
   return (list || listCalEvents(d, d)).filter(e => {
     if (e.allDay || String(e.start).length === 10) { const endEx = e.end && e.end.length === 10 ? e.end : addDays(e.start.slice(0, 10), 1); return e.start.slice(0, 10) <= d && d < endEx; }
@@ -40,6 +41,7 @@ function calEventsOn(d, list) {
 }
 const calEventsHaveSource = () => !!(S.settings.gcalOverlay || (window.TRELLIS_CALENDAR_OVERLAYS || []).length);
 const calEventsOnInLists = () => S.settings.listEvents !== false;
+/** A list row for calendar event e on day d: time or All day (continuing ones marked), title, calendar colour and location. */
 function calEventRow(e, d) {
   const allDay = e.allDay || String(e.start).length === 10;
   const startsToday = String(e.start).slice(0, 10) === d;
@@ -49,6 +51,7 @@ function calEventRow(e, d) {
   return e.url && safeUrl(e.url) ? `<a class="ev-row" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer" title="${esc(label)}" aria-label="${esc(label)}">${ic("cal")}${inner}</a>`
     : `<div class="ev-row" role="listitem" title="${esc(label)}" aria-label="${esc(label)}">${ic("cal")}${inner}</div>`;
 }
+/** The "Show calendar events" chip of Today / Upcoming, with the hidden count n while off. */
 const calToggleBtn = n => `<button type="button" class="chip btnchip ev-toggle ${calEventsOnInLists() ? "on" : ""}" data-act="ev-toggle" aria-pressed="${calEventsOnInLists()}">${ic("cal")}${esc(BX("showEvents", "Show calendar events"))}${n != null && !calEventsOnInLists() ? ` (${n})` : ""}</button>`;
 /** Today: events at the top, timed ones in time order. */
 function calEventsTodayHTML() {
@@ -73,6 +76,7 @@ ACT["ev-toggle"] = () => { S.settings.listEvents = !calEventsOnInLists(); saveSe
    6b. Upcoming custom date range (Vikunja)
    ====================================================================== */
 function upRange() { const u = S.ui.upcoming || {}; if (!u.from && !u.to) return null; const from = u.from || today(); const to = u.to && u.to >= from ? u.to : addDays(from, u.days || 7); return { from, to }; }
+/** Upcoming's date range inputs (from, to) with Clear. */
 function upRangeHTML() {
   const u = S.ui.upcoming || {}; const r = upRange();
   return `<span class="up-range"><label class="lbl">${esc(BX("from", "From"))} <input type="date" class="ctl sm" data-act-change="up-range" data-v="from" value="${esc(u.from || "")}" aria-label="${esc(BX("rangeFrom", "Range start"))}"></label><label class="lbl">${esc(BX("to", "to"))} <input type="date" class="ctl sm" data-act-change="up-range" data-v="to" value="${esc(u.to || "")}" aria-label="${esc(BX("rangeTo", "Range end"))}"></label>${r ? `<button type="button" class="chip btnchip" data-act="up-range-clear">${esc(BX("clearRange", "Clear range"))}</button>` : ""}</span>`;
@@ -88,12 +92,14 @@ afterAllScripts(() => Layers.add("act:up-days", (a, inner) => { S.ui.upcoming.fr
    2. Email-in capture (Settings → Integrations)
    ====================================================================== */
 const EMAILIN = { busy: false, url: "", msg: "", kind: "", exists: null };
+/** The self-hosted sync server set up in the app's config ({P, url}); null without one. */
 function emailInServer() {
   const P = typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null;
   const cfg = P && P.config ? P.config() : null;
   const url = cfg && cfg.sync && cfg.sync.selfhosted && (cfg.sync.selfhosted.url || "").trim().replace(/\/+$/, "");
   return url ? { P, url } : null;
 }
+/** A client for the sync server's e-mail-in endpoints, signed with the stored server token; throws without a server. */
 async function emailInClient() {
   const s = emailInServer(); if (!s) throw new Error(BX("emailNoServer", "Set up a self-hosted Trellis Sync Server first."));
   const token = s.P.secrets && s.P.secrets.get ? await s.P.secrets.get("selfhosted-token") : null;
@@ -102,6 +108,7 @@ async function emailInClient() {
   if (!NS || !NS.createSelfHostedProvider) throw new Error("The sync client isn't loaded.");
   return NS.createSelfHostedProvider({ baseUrl: s.url, token, fetch: env.app && s.P.nativeFetch ? s.P.nativeFetch : undefined });
 }
+/** Settings → E-mail to Trellis: the address from the server, how to connect a mail service, and the processed / failed counts. */
 function emailInHTML() {
   const srv = emailInServer(); const e = EMAILIN;
   const how = `<details class="ei-how"><summary>${esc(BX("emailHow", "Connect a mail service"))}</summary><ul class="ei-list">
@@ -146,6 +153,7 @@ const ACCENTS = {
   blue: ["#3570C6", "#DCE6F6", "#7FA8E8", "#1C2A40"], purple: ["#8E5BB5", "#EDE3F5", "#BB94DB", "#2C2238"], pink: ["#C2477A", "#F7DFE9", "#E58BB0", "#3A1F2B"],
   red: ["#CF3E33", "#F8E0DD", "#EE8A80", "#3C1F1C"], orange: ["#B8620C", "#F8E6D2", "#F0A65A", "#3B2A17"], teal: ["#2F8A7B", "#D8EEEA", "#6FC7B8", "#183330"], slate: ["#5A6B78", "#E3E8EC", "#A3B3C0", "#232A30"],
 };
+/** Apply the chosen accent colour (light and dark values) and the list tint as a style element; none for the default green. */
 function applyAccent() {
   const a = ACCENTS[lpGet("accent", "green")]; const tint = !!lpGet("listTint", false);
   let el = document.getElementById("benchTheme"); if (!el) { el = document.createElement("style"); el.id = "benchTheme"; document.head.appendChild(el); }
@@ -155,6 +163,7 @@ function applyAccent() {
   document.documentElement.dataset.accent = lpGet("accent", "green");
 }
 applyAccent();
+/** The accent colour picker (radio buttons of swatches) and the list tint switch. */
 function accentHTML() {
   const cur = lpGet("accent", "green");
   return `<div class="fl-field">${esc(BX("accent", "Accent colour"))}<div class="acc-row" role="radiogroup" aria-label="${esc(BX("accent", "Accent colour"))}">${Object.keys(ACCENTS).map(k => `<button type="button" role="radio" aria-checked="${cur === k}" class="acc-sw ${cur === k ? "on" : ""}" data-act="acc-set" data-v="${k}" style="background:${k === "green" ? "#2C6A55" : ACCENTS[k][0]}" title="${esc(k[0].toUpperCase() + k.slice(1))}" aria-label="${esc(k[0].toUpperCase() + k.slice(1))}"></button>`).join("")}</div><div class="sub" style="margin-top:4px">${esc(BX("accentSub", "Saved on this device only."))}</div></div>
@@ -166,6 +175,7 @@ SETTINGS_SECTIONS.push({ id: "accent", title: () => BX("themeTitle", "Colours"),
 
 const ICON_CHOICES = ["📁", "🏠", "💼", "🛒", "📚", "💡", "🎯", "🧪", "🛠️", "✈️", "💪", "❤️", "🎨", "🎵", "🌱", "💰", "📅", "⭐", "🔥", "🧹", "🐾", "🍽️", "🚗", "🎓"];
 function iconOwner(kind, id) { return kind === "filter" ? (S.settings.filters || []).find(f => f.id === id) : S.projects[id]; }
+/** The icon dialog for a project, area or saved filter: a grid of choices, any typed emoji, and Remove. */
 function iconModal(kind, id) {
   const o = iconOwner(kind, id); if (!o) return;
   openModal(`<h2>${esc(BX("iconTitle", "Icon for “{name}”", { name: o.name }))}</h2><p class="sub">${esc(BX("iconSub", "Shown in the sidebar and on the page. Pick one or type any emoji."))}</p>
@@ -173,6 +183,7 @@ function iconModal(kind, id) {
     <form class="hstack" data-form="icon-set" data-kind="${kind}" data-id="${esc(id)}"><input class="ctl" name="icon" maxlength="8" value="${esc(o.icon || "")}" placeholder="🙂" aria-label="${esc(BX("iconType", "Type an emoji"))}" style="max-width:120px"><button class="btn sm primary">${esc(BX("iconUse", "Use"))}</button>${o.icon ? `<button type="button" class="btn sm" data-act="icon-set" data-kind="${kind}" data-id="${esc(id)}" data-v="">${esc(BX("iconRemove", "Remove icon"))}</button>` : ""}</form>
     <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.cancel"))}</button></div>`);
 }
+/** Set (or clear) the icon of a project, area or saved filter (at most 8 characters), save, close the dialog and redraw. */
 function setIcon(kind, id, v) {
   const o = iconOwner(kind, id); if (!o) return;
   o.icon = String(v || "").trim().slice(0, 8) || null;
@@ -224,6 +235,7 @@ function weekStreak(log, goal, T) {
   for (let i = 0; i < 520; i++, w = addDays(w, -7)) { const off = Array.from({ length: 7 }, (_, k) => addDays(w, k)).every(isDayOff); if (off) continue; if (weekDone(w, log) >= goal) n++; else break; }
   return n;
 }
+/** Progress page extras: weekly goal progress, week streak, days off, karma, completions per day and the goal settings. */
 function progressExtrasHTML() {
   const st = S.settings; const T = today(); const log = st.log || {}; const goal = st.weeklyGoal || 25;
   const w = weekStartOf(T); const done = weekDone(w, log); const pct = Math.min(100, Math.round(done / goal * 100)); const ws = weekStreak(log, goal, T);
@@ -255,6 +267,7 @@ function toggleBacklog(id) {
   toast(t.backlog ? BX("blIn", "Moved to the project backlog") : BX("blOut", "Moved out of the backlog"), () => updateTask(id, { backlog: !S.tasks[id].backlog }));
   if (S.openId === id && typeof renderDrawer === "function") renderDrawer();
 }
+/** Show or hide the open project's backlog view (per project in S.ui.blOpen). → false outside a project */
 function toggleBacklogView() { const pid = String(S.route || "").startsWith("project-") ? S.route.slice(8) : null; if (!pid) return false; S.ui.blOpen = Object.assign({}, S.ui.blOpen, { [pid]: !(S.ui.blOpen || {})[pid] }); renderBody(); }
 ACT["bl-toggle"] = (el, e, c) => toggleBacklog(c.id || S.openId);
 ACT["bl-view"] = () => toggleBacklogView();
@@ -301,10 +314,12 @@ afterAllScripts(() => { Hooks.on("route:change", ({ to }) => {
    ====================================================================== */
 /* SEARCH_DIALECTS: fns(q, core) → compiled | null; the first non-null result wins, else core(q) (app/CONTRACT.md section 5). */
 const SEARCH_DIALECTS = [];
+/** Compile a search query: the first SEARCH_DIALECTS entry that returns a result, else searchQueryCore. */
 function compileSearchQuery(q) {
   for (const f of SEARCH_DIALECTS) { const c = f(q, searchQueryCore); if (c != null) return c; }
   return searchQueryCore(q);
 }
+/** The core task search: Filter.search with the project and area names it needs (compileFilter when Filter.search is missing). */
 function searchQueryCore(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId, inbox: p.inbox }; });
   const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
@@ -313,6 +328,7 @@ function searchQueryCore(q) {
 }
 const HOVER = { timer: null, id: null };
 function hoverHide() { clearTimeout(HOVER.timer); HOVER.id = null; const el = $("#hoverPrev"); if (el) el.hidden = true; }
+/** Show the hover preview for a row: the task's first notes lines, checklist and dates in a tooltip next to it. */
 function hoverShow(row) {
   const t = S.tasks[row.dataset.id]; if (!t || !row.isConnected) return;
   let el = $("#hoverPrev"); if (!el) { el = document.createElement("div"); el.id = "hoverPrev"; el.className = "hover-prev"; el.setAttribute("role", "tooltip"); document.body.appendChild(el); }

@@ -35,8 +35,10 @@
 
   /* 7b. Focus records by hand (TickTick "Add focus record"); edit or delete any record. */
   const metrics = () => (S.settings.metrics = S.settings.metrics || {});
+  /** The focus record named by "day|index" ({d, i, r}); null when it is gone. */
   const recAt = v => { const [d, i] = String(v || "").split("|"); const m = metrics()[d]; return m && (m.focusSessions || [])[+i] ? { d, i: +i, r: m.focusSessions[+i] } : null; };
   const hhmm = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  /** The add / edit focus record dialog: day, start, minutes, task and note. */
   function frecForm(x) {
     const r = x ? x.r : null; const d = x ? x.d : today(); const start = r && r.start ? hhmm(r.start) : hhmm(Date.now() - 25 * 60000);
     const tasks = all().filter(t => isOpen(t) || (r && t.id === r.taskId)).sort((a, b) => (a.title || "").localeCompare(b.title || "")).slice(0, 400);
@@ -73,6 +75,7 @@
 
   /* 7c. Monthly lunar repeat: every month on the same day of the Chinese lunisolar calendar (Intl, ICU). */
   const lunarDay = d => { if (typeof W7Lunar !== "undefined") { const l = W7Lunar.toLunar(d); if (l) return l.day; } /* w7d: embedded table */ try { const p = new Intl.DateTimeFormat("en-u-ca-chinese", { day: "numeric" }).formatToParts(parseYmd(d)); return +((p.find(x => x.type === "day") || {}).value || 0) || null; } catch (e) { return null; } };
+  /** The next day with the same lunar day of month (15 to 62 days on; a 30th falls back to the 29th of a short month); null when none. */
   function lunarMonthNext(d) {
     const want = lunarDay(d); if (!want) return null; let lastShort = null;
     for (let i = 15; i <= 62; i++) {

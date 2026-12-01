@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Galerie de modèles",
   "lzf.galleryH": "Des projets prêts à l’emploi. Utilisez-en un tel quel, ou enregistrez une copie dans vos modèles et modifiez-la.",
   "lzf.reports": "Résumé",
-  "lzf.reportsH": "Un rapport de ce que vous avez terminé, groupé par liste ou par date, prêt à copier ou partager.",
+  "lzf.reportsH": "Le rapport Résumé de ce que vous avez terminé. Le désactiver masque aussi les graphiques de Progression et la célébration de Clôturer la journée.",
   "lzf.wb": "Tableaux blancs",
   "lzf.wbH": "Dessinez sur des pages : formes, notes adhésives, connecteurs, cartes mentales et cadres à présenter. Vos tableaux restent synchronisés quand cette option est désactivée.",
   "lzf.conn": "Jira et apps Omni",
@@ -8440,5 +8440,7 @@
   "lzf.cmt": "Commentaires sur les pages",
   "lzf.cmtH": "Sélectionner du texte sur une page pour le commenter, répondre et résoudre les fils. Les commentaires des autres restent synchronisés et vous avertissent quand ceci est désactivé.",
   "lzf.ai": "Outils d’IA pour les pages",
-  "lzf.aiH": "Interroger l’IA à côté d’une page, décrire des images, expliquer du code, créer des cartes mentales et des diapositives. Préparé en arrière-plan dès qu’un fournisseur d’IA est configuré."
+  "lzf.aiH": "Interroger l’IA à côté d’une page, décrire des images, expliquer du code, créer des cartes mentales et des diapositives. Préparé en arrière-plan dès qu’un fournisseur d’IA est configuré.",
+  "lzf.tt": "Journal de travail et Clôturer la journée",
+  "lzf.ttH": "Les pages Journal de travail et Clôturer la journée, et l'export du journal. Le désactiver les masque ; le minuteur, les boutons de lecture et le temps suivi continuent de fonctionner."
 }

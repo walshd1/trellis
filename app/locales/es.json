@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Galería de plantillas",
   "lzf.galleryH": "Proyectos listos para usar. Usa uno tal cual o guarda una copia en tus plantillas y cámbiala.",
   "lzf.reports": "Resumen",
-  "lzf.reportsH": "Un informe de lo que completaste, agrupado por lista o por fecha, listo para copiar o compartir.",
+  "lzf.reportsH": "El informe Resumen de lo que completaste. Al desactivarlo también se ocultan los gráficos de Progreso y la celebración de Cerrar el día.",
   "lzf.wb": "Pizarras",
   "lzf.wbH": "Dibuja en páginas: formas, notas adhesivas, conectores, mapas mentales y marcos para presentar. Tus pizarras siguen sincronizándose mientras esto está desactivado.",
   "lzf.conn": "Jira y apps Omni",
@@ -8440,5 +8440,7 @@
   "lzf.cmt": "Comentarios en páginas",
   "lzf.cmtH": "Selecciona texto de una página para comentarlo, responder y resolver hilos. Los comentarios de otros se siguen sincronizando y avisándote mientras esto está desactivado.",
   "lzf.ai": "Herramientas de IA para páginas",
-  "lzf.aiH": "Pregunta a la IA junto a una página, describe imágenes, explica código y crea mapas mentales y diapositivas. Se prepara en segundo plano cuando hay un proveedor de IA configurado."
+  "lzf.aiH": "Pregunta a la IA junto a una página, describe imágenes, explica código y crea mapas mentales y diapositivas. Se prepara en segundo plano cuando hay un proveedor de IA configurado.",
+  "lzf.tt": "Registro de trabajo y Cerrar el día",
+  "lzf.ttH": "Las páginas Registro de trabajo y Cerrar el día y la exportación del registro. Al desactivarlo se ocultan; el temporizador, los botones de inicio y el tiempo registrado siguen funcionando."
 }

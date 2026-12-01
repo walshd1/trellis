@@ -6,7 +6,9 @@
 "use strict";
 (() => {
   const fmtCache = {};
+  /** Whether tz is an IANA time zone this browser knows. */
   function validTz(tz) { if (!tz || typeof tz !== "string") return false; try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch (e) { return false; } }
+  /** The wall-clock parts {y, mo, d, h, mi, s} of instant ms in zone tz (formatters cached per zone). */
   function parts(tz, ms) {
     const f = fmtCache[tz] || (fmtCache[tz] = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }));
     const p = {}; f.formatToParts(new Date(ms)).forEach(x => { p[x.type] = x.value; }); return p;
@@ -54,6 +56,7 @@
       return Object.assign({}, i, { day: w.slice(0, 10), min: +w.slice(11, 13) * 60 + +w.slice(14, 16), tz: z });
     });
   });
+  /** Every time zone the browser lists (Intl.supportedValuesOf), or a short built-in list where it can't. */
   const zoneList = () => { let l = []; try { l = Intl.supportedValuesOf("timeZone"); } catch (e) { l = []; } if (!l.length) l = ["UTC", "Europe/London", "Europe/Berlin", "Europe/Paris", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "Asia/Tokyo", "Asia/Kolkata", "Australia/Sydney"]; return l; };
   const tzShort = z => String(z).split("/").pop().replace(/_/g, " ");
   const hm = s => (typeof fmtTime === "function" ? fmtTime(s.slice(11, 16)) : s.slice(11, 16));

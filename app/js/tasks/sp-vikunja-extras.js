@@ -126,6 +126,7 @@
      ====================================================================== */
   const QX = () => (S.ui.spvQa = S.ui.spvQa || { fields: {}, note: false, search: false, sel: 0 });
   const addTop = () => !!S.settings.spvAddTop;
+  /** The add bar's picked fields as [field, label] chips (project, planned, due, reminder, repeat, priority, labels, assignees…). */
   function qaChips() {
     const f = QX().fields; const out = [];
     if (f.projectId !== undefined) out.push(["projectId", f.projectId && S.projects[f.projectId] ? S.projects[f.projectId].name : T("noProject")]);
@@ -137,6 +138,7 @@
     return out;
   }
   const BAR = [["search", "search", "qaSearch"], ["note", "note", "qaNote"], ["top", "sort", null], ["project", "folder", "qaProject"], ["schedule", "cal", "qaSchedule"], ["tags", "tag", "qaTags"], ["estimate", "clock", "qaEstimate"], ["repeat", "repeat", "qaRepeat"], ["deadline", "hourglass", "qaDeadline"]];
+  /** The add bar under quick add: its buttons (search, note, top / bottom, the field pickers) with their state, the picked-field chips and the note box. */
   function qaBarHTML() {
     const x = QX(); const chips = qaChips();
     const btns = BAR.map(([k, icon, lab], n) => { const label = k === "top" ? T(addTop() ? "qaTop" : "qaBottom") : T(lab); const on = (k === "search" && x.search) || (k === "note" && x.note) || (k === "top" && addTop()); return `<button type="button" class="icon-btn sm ${on ? "on" : ""}" data-act="spv-qa" data-v="${k}" aria-label="${esc(label)}" title="${esc(label)}" aria-pressed="${on}"><span class="spv-n">${n + 1}</span>${ic(icon)}</button>`; }).join("");
@@ -144,15 +146,18 @@
       ${x.note ? `<textarea id="spvQaNote" class="ctl spv-qa-note" rows="2" placeholder="${esc(T("qaNotePh"))}" aria-label="${esc(T("qaNote"))}">${esc(x.noteText || "")}</textarea>` : ""}
       ${x.search ? `<div class="spv-qa-res" id="spvQaRes" role="listbox" aria-label="${esc(T("qaSearch"))}">${qaSearchHTML()}</div>` : ""}`;
   }
+  /** Open tasks whose title contains the quick-add text, best match first (then default order), at most 8; [] for empty text. */
   function qaCandidates() {
     const q = (($1("#qa") || {}).value || "").trim().toLowerCase(); if (!q) return [];
     return all().filter(t => isOpen(t) && (t.title || "").toLowerCase().includes(q)).sort((a, b) => (a.title.toLowerCase().indexOf(q) - b.title.toLowerCase().indexOf(q)) || byDefault(a, b)).slice(0, 8);
   }
+  /** The search-mode list under quick add: the candidate tasks with the selection marked, or a hint / "no match". */
   function qaSearchHTML() {
     const c = qaCandidates(); const x = QX(); x.sel = Math.max(0, Math.min(c.length - 1, x.sel || 0));
     if (!c.length) return `<p class="muted spv-small">${esc((($1("#qa") || {}).value || "").trim() ? T("qaSearchNone") : T("qaSearchPh"))}</p>`;
     return c.map((t, i) => { const p = S.projects[t.projectId]; return `<button type="button" class="spv-res ${i === x.sel ? "on" : ""}" role="option" aria-selected="${i === x.sel}" data-act="spv-qa-pick" data-id="${t.id}"><span>${esc(t.title)}</span><span class="muted spv-small">${esc(p ? p.name : STATUS[t.status] || "")}</span></button>`; }).join("");
   }
+  /** Draw (or redraw) the add bar after the quick-add form, keeping the note text and the search list in step. */
   function renderQaBar() {
     const form = $1("#qaForm"); if (!form) return;
     let bar = $1("#spvQaBar");
@@ -168,10 +173,12 @@
   document.addEventListener("focusin", e => { if (e.target && (e.target.id === "qa" || (e.target.closest && e.target.closest("#spvQaBar")))) { const b = $1("#spvQaBar"); if (b) { b.dataset.focus = "1"; b.classList.add("on"); } } });
   document.addEventListener("focusout", () => setTimeout(() => { const b = $1("#spvQaBar"); if (!b) return; const a = document.activeElement; if (a && (a.id === "qa" || b.contains(a))) return; delete b.dataset.focus; const x = QX(); b.classList.toggle("on", !!(x.note || x.search || qaChips().length)); }, 0));
   const refocusQa = () => setTimeout(() => { const q = $1("#qa"); if (q) q.focus(); }, 20);
+  /** Open a small picker dialog: title, the form body and Cancel / Set buttons (form data-form = form). */
   function picker(title, body, form) {
     openModal(`<h2>${esc(title)}</h2><form class="stack" data-form="${form}">${body}<div class="row-btns"><button type="button" class="btn" data-act="spv-pick-cancel">${esc(T("cancel"))}</button><button class="btn primary">${esc(T("set"))}</button></div></form>`);
   }
   ACT["spv-pick-cancel"] = () => { closeModal(); refocusQa(); };
+  /** Run an add-bar button k: toggle search, note or top / bottom, or open the picker for project, dates, reminder, repeat, priority, labels or assignees. */
   function qaAction(k) {
     const x = QX(); const f = x.fields;
     if (k === "search") { x.search = !x.search; x.sel = 0; renderQaBar(); refocusQa(); return; }
@@ -323,6 +330,7 @@
     saveTask(nx);
     if (nx.recurrence && nx.recurrence.inheritSubs) copySubtasks(src, nx);
   }
+  /** Copy src's open subtasks under dst (title, notes, tags, contexts, priority, estimate; project and section from dst), recursively. */
   function copySubtasks(src, dst) {
     Engine.childrenOf(src, S.tasks).filter(k => !k.cancelled).forEach(k => {
       const c = createTask({ title: k.title, notes: k.notes || "", status: "next", projectId: dst.projectId || null, sectionId: dst.sectionId || null, tags: (k.tags || []).slice(), contexts: (k.contexts || []).slice(), priority: k.priority || 0, estimate: k.estimate || null, energy: k.energy || null, steps: (k.steps || []).map(s => ({ id: newId(), text: s.text, done: false })) }, { implicitStatus: true });
@@ -369,10 +377,12 @@
   SWEEP_HOOKS.push(spawnMissed);
 
   const shiftTo = (s, d) => (s ? d + String(s).slice(10) : s);
+  /** The next n occurrence days of repeating task t (up to two years ahead) for the Recurring view; [] without a rule or Recur. */
   function comingDates(t, n = 6) {
     const a = anchorDay(t); if (!a || typeof Recur === "undefined") return [];
     try { return Recur.occurrences(t, addDays(a, 1), addDays(today(), 731), n).map(x => String(x).slice(0, 10)); } catch (e) { return []; }
   }
+  /** Skip day d of repeating task id (added to its recurrence skipDates, kept unique and sorted). */
   function skipDate(id, d) { const t = S.tasks[id]; if (!t || !t.recurrence) return; updateTask(id, { recurrence: Object.assign({}, t.recurrence, { skipDates: [...new Set([...skipDates(t), d])].sort() }) }); }
   ACT["spv-rep-skip"] = (el, e, c) => { skipDate(c.id, c.v); toast(T("repSkipDone", { date: fmtDate(c.v) }), () => { const t = S.tasks[c.id]; if (t) updateTask(t.id, { recurrence: Object.assign({}, t.recurrence, { skipDates: skipDates(t).filter(x => x !== c.v) }) }); }); if (S.openId) renderDrawer(); };
   ACT["spv-rep-unskip"] = (el, e, c) => { const t = c.task; if (!t || !t.recurrence) return; updateTask(t.id, { recurrence: Object.assign({}, t.recurrence, { skipDates: skipDates(t).filter(x => x !== c.v) }) }); if (S.openId) renderDrawer(); };
@@ -429,9 +439,12 @@
      ====================================================================== */
   const CK_ITEM = /^\s*[-*+] \[[ xX]\]\s+\S/;
   const CK_DONE = /^\s*[-*+] \[[xX]\]\s+\S/;
+  /** Checkbox progress of Markdown notes ({done, total} of "- [ ]" items); null when there are none. */
   const ckProgress = notes => { if (!notes) return null; let total = 0, done = 0; for (const l of String(notes).split("\n")) if (CK_ITEM.test(l)) { total++; if (CK_DONE.test(l)) done++; } return total ? { done, total } : null; };
+  /** Notes with every checklist item ticked (on) or unticked. */
   const ckSetAll = (notes, on) => String(notes).split("\n").map(l => !CK_ITEM.test(l) ? l : on ? l.replace(/([-*+]) \[ \]/, "$1 [x]") : l.replace(/([-*+]) \[[xX]\]/, "$1 [ ]")).join("\n");
   const ckClear = notes => String(notes).split("\n").filter(l => !CK_DONE.test(l)).join("\n");
+  /** Notes with the n-th checklist item (0-based) toggled. */
   function ckToggle(notes, n) { const ls = String(notes).split("\n"); let seen = -1; for (let i = 0; i < ls.length; i++) { if (!CK_ITEM.test(ls[i])) continue; if (++seen === n) { ls[i] = CK_DONE.test(ls[i]) ? ls[i].replace(/([-*+]) \[[xX]\]/, "$1 [ ]") : ls[i].replace(/([-*+]) \[ \]/, "$1 [x]"); break; } } return ls.join("\n"); }
   window.spvChecklist = { progress: ckProgress, setAll: ckSetAll, clear: ckClear, toggle: ckToggle };
   ROW_META.push(t => { const p = ckProgress(t.notes); return p ? `<span class="spv-ck ${p.done === p.total ? "m-today" : ""}" title="${esc(T("ckProgress", p))}">${ic("check")}${p.done}/${p.total}</span>` : ""; });
@@ -467,6 +480,7 @@
 
   // Tracking reminder (SP): nothing tracked for N minutes → a reminder (repeats every N minutes while untracked).
   let spvUntracked = Date.now();
+  /** Every minute: remind to track time after spvTrackRemind minutes without a timer (not while the page is hidden); the untracked clock restarts with each reminder. */
   function trackRemindTick() {
     const min = +S.settings.spvTrackRemind || 0;
     if (!S.ready || S.settings.tracking || !min) { spvUntracked = Date.now(); return; }
@@ -503,6 +517,7 @@
     const v = { title: q.get("title") || "", url: q.get("url") || "", description: q.get("description") || "" };
     return v.title || v.url || v.description ? v : null;
   }
+  /** The add dialog for a bookmarklet or ?title=&url=&description= link: title, notes with the address and description; Enter adds it to the Inbox with the link. */
   function openBookmarkDialog(v) {
     const notes = [v.url, v.description].filter(Boolean).join("\n\n");
     openModal(`<h2>${esc(T("bmTitle"))}</h2><p class="sub">${esc(T("bmSub"))}</p><form class="stack" data-form="spv-bm" autocomplete="off"><label class="lbl">${esc(T("bmName"))}<input class="ctl" name="title" value="${esc(v.title || v.url)}" required></label><label class="lbl">${esc(T("bmNotes"))}<textarea class="ctl" name="notes" rows="4">${esc(notes)}</textarea></label><input type="hidden" name="url" value="${esc(v.url)}"><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(T("cancel"))}</button><button class="btn primary">${esc(T("bmAdd"))}</button></div></form>`);
@@ -526,6 +541,7 @@
     };
     setTimeout(tick, 0);
   })();
+  /** The javascript: bookmarklet that opens this page with the current page's title, address and selected text. */
   const bookmarkletCode = () => { const base = String(location.href).split(/[?#]/)[0]; return `javascript:(function(){var u=${JSON.stringify(base)};window.open(u+'?title='+encodeURIComponent(document.title)+'&url='+encodeURIComponent(location.href)+'&description='+encodeURIComponent(String(window.getSelection?getSelection():'')))})();`; };
   ACT["spv-bm-noop"] = () => toast(T("bmHelp"));
 
@@ -535,6 +551,7 @@
   const VK_FIELDS = ["done", "priority", "percentDone", "dueDate", "plannedDate", "startDate", "endDate", "doneAt", "created", "updated", "reminders", "labels", "project", "assignees", "title", "description"];
   const OPS = ["=", "!=", ">", ">=", "<", "<=", "like", "in", "not in"];
   const quoteV = s => (/[\s,&|()]/.test(s) ? `"${s}"` : s);
+  /** Filter query autocomplete at the caret: field names, operators, or values (labels, projects, assignees) matching the typed part. → {list, from, kind} or null */
   function acSuggest(text, caret) {
     const before = text.slice(0, caret);
     const m = /("[^"]*|[\w./-]*)$/.exec(before); const part = m ? m[1] : ""; const head = before.slice(0, before.length - part.length);
@@ -553,6 +570,7 @@
   }
   let AC = null; // {el, box, list, from, kind, sel}
   function acClose() { if (AC && AC.box) AC.box.remove(); AC = null; }
+  /** Show (or update) the autocomplete list under the filter input el, or close it when there is nothing to suggest. */
   function acRender(el) {
     const s = acSuggest(el.value, el.selectionStart == null ? el.value.length : el.selectionStart);
     if (!s) { acClose(); return; }
@@ -561,6 +579,7 @@
     el.setAttribute("aria-autocomplete", "list");
     AC.box.innerHTML = s.list.map((x, i) => `<button type="button" class="spv-ac-o ${i === AC.sel ? "on" : ""}" role="option" aria-selected="${i === AC.sel}" data-i="${i}" tabindex="-1">${esc(x)}<span class="muted spv-small">${esc(s.kind)}</span></button>`).join("");
   }
+  /** Insert the i-th suggestion at the caret (a space after names and operators), close the list and keep focus. */
   function acAccept(i) {
     if (!AC) return; const el = AC.el; const v = AC.list[i]; if (v == null) return;
     const caret = el.selectionStart == null ? el.value.length : el.selectionStart;
@@ -595,6 +614,7 @@
     return `<div class="pj-sep"></div><button type="button" class="pj-mi" data-act="spv-kb-mode" data-v="${esc(b.id)}">${ic("filter")}${esc(fm ? T("kbManual") : T("kbFilter"))}</button>${fm ? `<form data-form="spv-kb-filter" data-v="${esc(b.id)}" class="pj-limit spv-kbf"><label class="lbl">${esc(T("kbFilterQ"))}<input class="ctl sm mono" name="q" data-spv-fq value="${esc(b.filter || "")}" placeholder="${esc(T("kbFilterPh"))}" aria-label="${esc(T("kbFilterQ"))}" autocomplete="off"></label><button class="btn sm">${esc(T("set"))}</button><span class="pj-err spv-small"></span></form>` : ""}`;
   });
   window.kbNoDragNote = () => toast(T("kbNoDrag"));
+  /** The kanban owner of an element: project or saved filter, its view and save(), from the element's [data-pv] root; null outside one. */
   function kbOwner(el) {
     const pv = el.closest("[data-pv]"); if (!pv) return null;
     const kind = pv.dataset.ok, oid = pv.dataset.oid, vid = pv.dataset.vid;
@@ -701,6 +721,7 @@
   let dupQuiet = 0;
   Hooks.on("toast:show", () => (dupQuiet > 0 ? false : undefined), -1e9);
   { // Layers "duplicateProject" (js/core/core.js): a project with sub-projects is copied with them
+    /** Duplicate project pid and its sub-projects (under parentId, optionally keeping the name), each with its tasks. → {p, n: projects copied} */
     const dupTree = (dup, pid, parentId, keepName) => {
       const np = dup(pid); if (!np) return null;
       if (parentId !== undefined || keepName) { if (parentId !== undefined) np.parentId = parentId; if (keepName) np.name = S.projects[pid].name; saveProject(np); }
@@ -753,6 +774,7 @@
       return inner(args);
     });
   }
+  /** Add the notifications bell before the header's help button (once). */
   function bell() {
     if ($1("#spvBell")) return; const help = $1('.top [data-act="help"]'); if (!help) return;
     help.insertAdjacentHTML("beforebegin", `<button class="icon-btn spv-bell" id="spvBell" data-act="spv-notes" aria-label="${esc(T("notesTitle"))}" title="${esc(T("notesTitle"))}">${ic("bell")}</button>`);

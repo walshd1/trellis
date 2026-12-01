@@ -43,7 +43,9 @@
      ====================================================================== */
   const secMap = () => { const m = {}; Object.values(S.projects).forEach(p => (p.sections || []).forEach(x => { if (x && x.id) m[x.id] = x.title || x.name || ""; })); return m; };
   ["compile", "search"].forEach(k => Layers.add("filter:" + k, (a, inner) => inner([a[0], Object.assign({ sections: secMap() }, a[1] || {})])));
+  /** The parts of a multi-part search ("a, b": compileSearchQuery or compileFilter); null for a single query or one that doesn't compile. */
   const partsOf = q => { try { const c = typeof compileSearchQuery === "function" ? compileSearchQuery(q) : compileFilter(q); return c && c.parts && c.parts.length > 1 ? c.parts : null; } catch (e) { return null; } };
+  /** One group per query part, each listing the matching tasks (narrowed by the view's own filter when it compiles). */
   function partsHTML(parts, key, viewFilter) {
     let pool = Object.values(S.tasks).filter(t => !t.deletedAt);
     if (viewFilter) { try { const vf = compileFilter(viewFilter); if (!(vf.errors || []).length) pool = pool.filter(vf.test); } catch (e) {} }
@@ -67,6 +69,7 @@
      2. Smart lists: Planned, All, Tomorrow
      ====================================================================== */
   const openTasks = () => areaFiltered(all()).filter(t => isOpen(t) && t.status !== "reference");
+  /** Open dated tasks in buckets for the Planned view: earlier, today, tomorrow, this week, later. */
   function plannedBuckets(T = today()) {
     const tom = addDays(T, 1), eow = endOfWeek(T);
     const b = { earlier: [], today: [], tomorrow: [], week: [], later: [] };
@@ -76,6 +79,7 @@
     return b;
   }
   W.plannedBuckets = plannedBuckets;
+  /** Tasks due, planned or starting tomorrow (references left out), area filter applied. */
   const tomorrowTasks = (T = today()) => { const d = addDays(T, 1); return areaFiltered(all()).filter(t => t.status !== "reference" && [t.due, t.planned, t.start].some(x => x && dateOf(x) === d)); };
   NAV_EXTRA.push({ group: "more", route: "tomorrow", label: TT("navTomorrow", "Tomorrow"), icon: "upcoming", count: () => tomorrowTasks().filter(isOpen).length || "" });
   NAV_EXTRA.push({ group: "more", route: "planned", label: TT("navPlanned", "Planned"), icon: "cal", count: () => { const b = plannedBuckets(); return b.earlier.length + b.today.length + b.tomorrow.length + b.week.length + b.later.length || ""; } });
@@ -117,12 +121,14 @@
     if (W.yearApplied !== route) { W.yearApplied = route; S.ui.calMode = "year"; if (m[1]) S.ui.calDay = m[1]; }
     return routeMeta("calendar");
   });
+  /** Tasks per day of year y ({day: count}) from the calendar's items, each task once per day, repeat ghosts left out. */
   function yearCounts(y) {
     const lo = `${y}-01-01`, hi = `${y}-12-31`, c = {};
     const items = typeof calItems === "function" ? calItems(lo, hi) : [];
     const seen = new Set(); items.forEach(i => { const k = i.day + "|" + i.id; if (seen.has(k) || i.ghost) return; seen.add(k); c[i.day] = (c[i.day] || 0) + 1; });
     return c;
   }
+  /** The calendar's year mode: twelve month grids with each day's task count shaded, today marked; a day opens the day view. */
   function yearHTML() {
     const d = calDay(), y = parseYmd(d).getFullYear(), T = today(), c = yearCounts(y), ws = weekStart();
     const wd = Array.from({ length: 7 }, (_, i) => parseYmd(addDays("2026-11-15", (i + ws) % 7)).toLocaleDateString(undefined, { weekday: "narrow" })); // 2026-11-15 is a Sunday
@@ -190,6 +196,7 @@
     return { date: d, days: diffDays(T, d) };
   }
   W.cdNext = cdNext;
+  /** A countdown's day label: "Today", "{n} days left" or "{n} days ago". */
   const cdLabel = n => (n === 0 ? TT("cdToday", "Today") : n > 0 ? TT("cdLeft", "{count, plural, one {# day left} other {# days left}}", { count: n }) : TT("cdAgo", "{count, plural, one {# day ago} other {# days ago}}", { count: -n }));
   const fmtPlural = (s, n) => (typeof I18n !== "undefined" ? I18n.format(s, { count: n }) : s);
   ROUTES.push(route => route === "countdowns" ? { kind: "tt-countdowns", title: TT("cdTitle", "Countdowns"), sub: TT("cdSub", "Days until, or since, the dates that matter."), noQuickAdd: true } : null);
@@ -248,6 +255,7 @@
     if (sec !== null) { const cs = S.settings.counters || []; const c = id ? cs.find(x => x.id === id) : cs.length > n0 ? cs[cs.length - 1] : null; if (c) { if (sec) c.section = sec; else delete c.section; saveSettings(); } }
     return r;
   });
+  /** A habit's month calendar: days done / missed / not scheduled, month navigation and the month's stats (done, rate, streaks). */
   function habitCalHTML(c) {
     const T = hToday(); const month = S.ui.ttHMonth && S.ui.ttHMonth.id === c.id ? S.ui.ttHMonth.m : T.slice(0, 7);
     const st = habitStats(c, month, T); const y = +month.slice(0, 4), mo = +month.slice(5, 7) - 1; const ws = weekStart();
@@ -285,6 +293,7 @@
   W.focusRecords = focusRecords;
   ROUTES.push(route => route === "focus-stats" ? { kind: "tt-focus", title: TT("fsTitle", "Focus statistics"), sub: TT("fsSub", "Time spent in focus sessions: daily trend, tasks and notes."), noQuickAdd: true, get headKey() { return S.ui.ttFsRange || "week"; } } : null);
   const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60 ? (m % 60) + "m" : ""}`.trim() : `${m}m`);
+  /** A bar chart (SVG) of vals over days with a label every fifth day for long ranges, and an accessible table of the same values. */
   function barChart(days, vals, label) {
     const max = Math.max(1, ...vals), H0 = 120, bw = days.length > 14 ? 14 : 34, gap = days.length > 14 ? 4 : 10, Wd = days.length * (bw + gap);
     const step = days.length > 14 ? 5 : 1;
@@ -312,6 +321,7 @@
   };
   bodyLayers("tt-focus");
   ACT["tt-fs-range"] = (el, e, c) => { S.ui.ttFsRange = c.v; scheduleRender(); };
+  /** The focus session record named by "day|index" ({d, i, r}); null when it is gone. */
   const recAt = v => { const [d, i] = v.split("|"); const m = (S.settings.metrics || {})[d]; return m && (m.focusSessions || [])[+i] ? { d, i: +i, r: m.focusSessions[+i] } : null; };
   ACT["tt-fnote"] = (el, e, c) => { const x = recAt(c.v); if (!x) return; openModal(`<h2>${esc(TT("fsNoteTitle", "Note on this focus session"))}</h2><p class="sub">${esc(shortDate(x.d))} · ${esc(fmtMin(x.r.minutes || 0))}</p><form class="stack" data-form="tt-fnote" data-v="${esc(c.v)}"><textarea class="ctl" name="note" rows="3" maxlength="1000" placeholder="${esc(TT("fsNotePh", "What did you get done?"))}">${esc(x.r.note || "")}</textarea><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(TT("cancel", "Cancel"))}</button><button class="btn primary">${esc(TT("fsSaveNote", "Save note"))}</button></div></form>`); };
   ACT["form:tt-fnote"] = f => { const x = recAt(f.dataset.v); if (!x) return; const m = S.settings.metrics[x.d] = Object.assign({}, S.settings.metrics[x.d]); m.focusSessions = m.focusSessions.slice(); const v = f.note.value.trim(); m.focusSessions[x.i] = Object.assign({}, x.r); if (v) m.focusSessions[x.i].note = v.slice(0, 1000); else delete m.focusSessions[x.i].note; saveSettings(); closeModal(); scheduleRender(); };
@@ -329,6 +339,7 @@
   });
   /* Ambient noise generated in the browser (no files): white, pink-ish "rain" and brown noise while a focus session runs. */
   const NOISE = { ctx: null, src: null, kind: null };
+  /** A two-second looping noise buffer of kind (white, brown, pink, rain…), from habits-and-focus.js's extra sounds first. */
   function noiseBuffer(ac, kind) {
     if (typeof w5uNoiseBuffer === "function") { const extra = w5uNoiseBuffer(ac, kind); if (extra) return extra; } // more ambient sounds (js/tasks/habits-and-focus.js)
     const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0); let last = 0, b0 = 0, b1 = 0, b2 = 0;
@@ -336,6 +347,7 @@
     return buf;
   }
   function noiseStop() { try { if (NOISE.src) NOISE.src.stop(); } catch (e) {} NOISE.src = null; NOISE.kind = null; }
+  /** Play the ambient sound kind on a loop (stopping any other), resuming a suspended audio context; nothing without Web Audio. */
   function noiseStart(kind) {
     noiseStop(); if (!kind) return;
     try { const AC2 = window.AudioContext || window.webkitAudioContext; if (!AC2) return; NOISE.ctx = NOISE.ctx || new AC2(); if (NOISE.ctx.state === "suspended") NOISE.ctx.resume(); const s = NOISE.ctx.createBufferSource(); s.buffer = noiseBuffer(NOISE.ctx, kind); s.loop = true; const g = NOISE.ctx.createGain(); g.gain.value = 0.15; s.connect(g); g.connect(NOISE.ctx.destination); s.start(); NOISE.src = s; NOISE.kind = kind; } catch (e) {}
@@ -383,6 +395,7 @@
     const n = overdueTasks().length; if (!n) return; const T = today();
     openModal(`<h2>${esc(TT("reschedTitle", "Reschedule {count} overdue tasks", { count: n }))}</h2><p class="sub">${esc(TT("reschedSub", "Each task keeps its time of day."))}</p><div class="choice-grid">${[[T, TT("bToday", "Today")], [addDays(T, 1), TT("bTomorrow", "Tomorrow")], [addDays(T, 7), TT("nextWeek", "Next week")]].map(([d, l]) => `<button class="choice" data-act="tt-resched-go" data-v="${d}"><b>${esc(l)}</b><span class="muted">${esc(shortDate(d))}</span></button>`).join("")}</div><form class="hstack" data-form="tt-resched"><input class="ctl" type="date" name="d" required aria-label="${esc(TT("pickDate", "Pick a date"))}"><button class="btn primary">${esc(TT("reschedBtn", "Reschedule"))}</button></form><div class="row-btns"><button class="btn" data-act="close-modal">${esc(TT("cancel", "Cancel"))}</button></div>`);
   };
+  /** Move every overdue task to day d (the field that made it overdue, keeping its time), close the dialog and toast with Undo. */
   function reschedTo(d) {
     const ts = overdueTasks(); if (!ts.length || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
     const before = ts.map(t => { const f = reschedField(t); return [t.id, f, t[f]]; });
@@ -410,6 +423,7 @@
     const g = e.target.closest && e.target.closest("#viewBody .group[data-tt-day]"); if (!g) return;
     e.preventDefault(); g.classList.remove("tt-over"); const id = dragId(e); const t = S.tasks[id]; if (!t) return; moveToDay(t, g.dataset.ttDay);
   });
+  /** Move task t to day d in Upcoming: its planned date when that is what shows it there, else its due date (time kept). → whether it moved */
   function moveToDay(t, d) {
     const key = t.planned && (!t.due || dateOf(t.planned) <= dateOf(t.due)) && typeof upcomingDay === "function" && upcomingDay(t, today()) === dateOf(t.planned) ? "planned" : "due";
     const old = t[key]; if (!old || dateOf(old) === d) return false;
@@ -467,7 +481,9 @@
 
   /* Special repeats (TickTick): the forgetting curve (review after 1, 2, 4, 7, 15 and 30 days) and yearly on a lunar date. */
   const EBB = [1, 1, 2, 3, 8, 15]; // gaps between reviews: days 1, 2, 4, 7, 15 and 30 after the first time
+  /** The Chinese lunar month and day of d ("M-D"), from the embedded table (W7Lunar) or Intl's Chinese calendar; null when neither knows. */
   const lunarMD = d => { if (typeof W7Lunar !== "undefined") { const k = W7Lunar.monthDayKey(d); if (k) return k; } /* w7d: embedded 1900–2100 table, not ICU */ try { const p = new Intl.DateTimeFormat("en-u-ca-chinese", { month: "numeric", day: "numeric" }).formatToParts(parseYmd(d)); return (p.find(x => x.type === "month") || {}).value + "/" + (p.find(x => x.type === "day") || {}).value; } catch (e) { return null; } };
+  /** The next day after d (300 to 420 days on) with the same lunar month and day; null when none is found. */
   function lunarNext(d) { const want = lunarMD(d); if (!want) return null; for (let i = 300; i <= 420; i++) { const x = addDays(d, i); if (lunarMD(x) === want) return x; } return null; }
   W.lunarNext = lunarNext;
   DRAWER_SECTIONS.push(t => {
@@ -516,6 +532,7 @@
     const box = $1("#viewHead .vh-actions"); if (!box || box.querySelector(".tt-share")) return;
     box.insertAdjacentHTML("beforeend", `<span class="tt-share hstack"><button type="button" class="icon-btn" data-act="tt-print" aria-label="${esc(TT("print", "Print list"))}" title="${esc(TT("print", "Print list"))}">${ic("note")}</button><button type="button" class="icon-btn" data-act="tt-mail" aria-label="${esc(TT("email", "Email list"))}" title="${esc(TT("email", "Email list"))}">${ic("link")}</button></span>`);
   });
+  /** The open list as plain text (its title, groups and task titles), for copying. */
   function listText() {
     const m = routeMeta(S.search ? "search" : S.route) || {}; const title = m.title || "Trellis";
     const lines = []; let cur = null;

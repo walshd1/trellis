@@ -187,6 +187,7 @@ const sideSig = p => p.ev(() => {
   });
 
   await T("XO-04", async (p, ok, same) => {
+    await p.ev(() => Lazy.load("timetracking")); // the Settings section is drawn by js/tasks/time-tracking-ui.js (idle-loaded)
     same(await p.ev(() => {
       const h = spSettingsHTML(); const i = h.indexOf("<h3>Break reminder</h3>"); const sec = h.slice(i, h.indexOf("</section>", i));
       return [...sec.matchAll(/class="([^"]*)"|data-k="([^"]*)"|data-act-change="([^"]*)"/g)].map(m => m[1] ? "c:" + m[1] : m[2] ? "k:" + m[2] : "a:" + m[3]).filter(x => !/^c:(ctl|lbl sp-fl|switch|sub muted)/.test(x));
@@ -847,7 +848,7 @@ const sideSig = p => p.ev(() => {
       const t = createTask({ title: "Files", status: "next" }); const pj = createProject({ name: "Docs" }); S.openId = t.id; renderDrawer(); log.length = 0;
       const F = (n, size, type = "text/plain") => new File([new Uint8Array(size)], n, { type });
       const atts = o => ((S.tasks[o.id] || S.projects[o.id]).attachments || []).map(a => a.name + ":" + (a.data ? "inline" : "") + (a.local || "") + (a.device === me ? "@me" : "") + (a.blob ? "+blob" : "")).join(",");
-      const go = async (k, f) => { log.length = 0; __xt.length = 0; const r = f(); const isP = r instanceof Promise; const v = await r; await tick(120); out.push(k + " => " + (isP ? "promise:" : "value:") + v + " ; " + log.join(",") + " ; " + atts(t) + " | " + atts(pj)); };
+      const go = async (k, f) => { log.length = 0; __xt.length = 0; const r = f(); const isP = r instanceof Promise; const v = await r; await tick(120); await W10D.uploadPending() /* the upload the attach started, however slow: XO-40 used to race it */; out.push(k + " => " + (isP ? "promise:" : "value:") + v + " ; " + log.join(",") + " ; " + atts(t) + " | " + atts(pj)); };
       await go("small", () => localAttach(t, [F("a.txt", 10)]));
       await go("big", () => localAttach(t, [F("b.bin", 6 * 1024 * 1024, "application/octet-stream")]));
       await go("mixed", () => localAttach(t, [F("c.bin", 6 * 1024 * 1024, "application/octet-stream"), F("d.txt", 5)]));
@@ -1744,7 +1745,7 @@ const sideSig = p => p.ev(() => {
   // month, the end-of-day save, reports and the work log, the forecast's due-soon group, row play, subtask estimates,
   // completing a project with open tasks, boards and panel rules
   await T("XO-67", async (p, ok, same) => {
-    await PAUSE(p); await norm(p); await xoKit(p); await p.ev(() => Lazy.load("reports")); // metrics, celebration: the "reports" Lazy group (idle-loaded)
+    await PAUSE(p); await norm(p); await xoKit(p); await p.ev(() => Lazy.load("reports").then(() => Lazy.load("timetracking"))); // metrics, celebration: the "reports" Lazy group; Worklog and Finish day: "timetracking" (both idle-loaded)
     same(await p.ev(() => {
       const out = []; const E = xoK.el; const T0 = today();
       S.settings.counters = [{ id: "c1", title: "Water", type: "click", section: "morning" }, { id: "c2", title: "Read", type: "click" }, { id: "c3", title: "Old", type: "click", archived: true }]; saveSettings();

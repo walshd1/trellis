@@ -29,8 +29,10 @@ const GROUPS = {
   comments: { files: ["js/notes/docs-comments-ui.js"], key: "featDocComments" },
   docsai: { files: ["js/notes/docs-ai-ui.js"], key: "featDocsAI" },
   docsorg: { files: ["js/notes/docs-org-ui.js"] },
+  timetracking: { files: ["js/tasks/time-tracking-ui.js"], key: "featTimeTracking" },
+  filterbuilder: { files: ["js/views/filter-builder.js"], always: true }, // no switch: part of the saved filter dialog
 };
-const ALL = Object.values(GROUPS).flatMap(g => g.files);
+const ALL = Object.values(GROUPS).filter(g => !g.always).flatMap(g => g.files); // the files of the optional features
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */
 const profile = settings => ([s, pages]) => { try { localStorage.setItem("trellis-tasks-v1", JSON.stringify({ tasks: {}, projects: {}, pages: pages || {}, settings: s })); } catch (e) {} };
 
@@ -61,7 +63,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(JSON.stringify(await ev(() => Lazy.list().map(g => g.id).sort())) === JSON.stringify(Object.keys(GROUPS).sort()), "the registered groups are the ones this suite covers: " + Object.keys(GROUPS).join(", "));
     ok(await ev(g => Lazy.list().every(x => JSON.stringify(x.files) === JSON.stringify(g[x.id].files) && x.key === g[x.id].key), GROUPS), "each group's files and key");
     const html = require("fs").readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-    ok(ALL.every(f => !html.includes(`src="${f}"`) && !html.includes(`href="${f}"`)), "no group file is a start-up script or preload of index.html");
+    ok(Object.values(GROUPS).flatMap(g => g.files).every(f => !html.includes(`src="${f}"`) && !html.includes(`href="${f}"`)), "no group file is a start-up script or preload of index.html");
     await idle(); await wait(300);
     ok(await ev(() => Lazy.loaded("office") && typeof OfficeExport === "object" && typeof TrellisOoxml === "object"), "default profile: the office group loads when the browser is idle (today's behaviour)");
     ok(!(await ev(() => Lazy.loaded("taskwarrior"))) && requested(p, GROUPS.taskwarrior.files).length === 0, "Taskwarrior tools still load only on first use");
@@ -80,6 +82,9 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => Lazy.loaded("connectors"))) && requested(p, GROUPS.connectors.files).length === 0, "Jira and Omni apps load only on first use");
     ok(!(await ev(() => Lazy.loaded("obsidian"))) && requested(p, GROUPS.obsidian.files).length === 0, "the Obsidian vault watch does not load without a connected vault");
     ok(await ev(() => [...document.querySelectorAll("#side [data-route]")].some(a => a.dataset.route === "jira")), "the Jira sidebar entry shows by default");
+    ok(await ev(() => Lazy.loaded("timetracking") && typeof SP._h.settingsHTML === "function"), "Worklog and Finish day load when the browser is idle");
+    ok(await ev(() => ["worklog", "finish-day"].every(r => document.querySelector(`#side [data-route="${r}"]`))), "the Worklog and Finish day sidebar entries show by default");
+    ok(await ev(() => Lazy.loaded("filterbuilder") && typeof VX.fbParse === "function" && Lazy.on("filterbuilder")), "the filter builder (no switch) loads when the browser is idle");
     await ev(() => go("settings/integrations")); await wait(800);
     ok(await ev(() => Lazy.loaded("connectors") && typeof Integrations === "object" && /OpenProject/.test(document.querySelector("#viewBody").textContent)), "opening Settings loads them and shows their Integrations section");
     await ev(() => go("inbox"));
@@ -95,7 +100,10 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => /Whiteboards/.test(document.querySelector("#side").textContent))) && (await ev(() => typeof Edgeless === "object" && typeof Edgeless.mount)) === "undefined", "the Whiteboards sidebar entry is hidden and the canvas is not loaded");
     await ev(() => go("settings")); await wait(500);
     ok(!(await ev(() => !!document.querySelector('[data-sec="tw4-usc"], #set-tw4-usc') || /User shortcuts/.test(document.querySelector("#viewBody, #modalWrap").textContent))), "the Taskwarrior settings section is hidden");
-    const noZk = ALL.filter(f => !GROUPS.zettelkasten.files.includes(f)); // Settings → CSS snippets (zkx-css) is drawn by zettel-more-ui.js: that section loads it on first use, as before
+    ok(!(await ev(() => ["worklog", "finish-day"].some(r => document.querySelector(`#side [data-route="${r}"]`)))), "the Worklog and Finish day sidebar entries are hidden");
+    // Settings → CSS snippets (zkx-css) is drawn by zettel-more-ui.js and Settings → Time tracking, breaks and timers by
+    // time-tracking-ui.js (its timers keep running while the pages are off): those sections load their file on first use
+    const noZk = ALL.filter(f => !GROUPS.zettelkasten.files.includes(f) && !GROUPS.timetracking.files.includes(f));
     ok(requested(p, noZk).length === 0, "opening Settings loads none of the others: " + requested(p, noZk).join(", "));
     ok(!(await ev(() => !!document.querySelector('#side [data-route="activity"]'))), "the Activity sidebar entry is hidden");
     await ev(() => go("templates")); await wait(300);
@@ -104,7 +112,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => !!document.querySelector("#viewBody .vx-metrics"))) && !(await ev(() => !!document.querySelector('#side [data-route="summary"]'))), "Progress shows no metrics charts and the Summary entry is hidden");
     ok(requested(p, GROUPS.reports.files).length === 0, "reports.js is not requested");
     await ev(() => go("inbox"));
-  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featDocsHistory: false, featPublish: false, featDocComments: false, featDocsAI: false, featImporters: false, featCalSync: false, featPlaneHome: false } });
+  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featDocsHistory: false, featPublish: false, featDocComments: false, featDocsAI: false, featImporters: false, featCalSync: false, featPlaneHome: false, featTimeTracking: false } });
 
   await T("FT-03", async ({ p, ok, ev, wait }) => {
     await wait(800);
@@ -122,7 +130,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
   await T("FT-04", async ({ ok, ev }) => {
     const KEYED = [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"], ["obsidian", "featObsidian"],
       ["history", "featDocsHistory"], ["publish", "featPublish"], ["comments", "featDocComments"], ["docsai", "featDocsAI"],
-      ["importers", "featImporters"], ["calsync", "featCalSync"], ["planehome", "featPlaneHome"]];
+      ["importers", "featImporters"], ["calsync", "featCalSync"], ["planehome", "featPlaneHome"], ["timetracking", "featTimeTracking"]];
     const cases = await ev(KEYED => {
       const keep = S.settings; const out = {};
       const at = (s, id) => { S.settings = s; try { return Lazy.on(id); } finally { S.settings = keep; } };
@@ -132,8 +140,9 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     }, KEYED);
     for (const [id, key] of KEYED) ok(JSON.stringify(cases[id]) === "[true,false,true]", `${id}: on unless ${key} is false`);
     ok(JSON.stringify(cases.zettelkasten) === "[false,true,false,true]", "zettelkasten: unset follows zk.on; the feature key wins once set");
+    ok(await ev(() => Lazy.on("filterbuilder") && !Lazy.list().find(g => g.id === "filterbuilder").key), "filterbuilder: always on (no key)");
     ok(await ev(() => Lazy.on("docsorg") && !Lazy.list().find(g => g.id === "docsorg").key), "docsorg: always on (no switch; loaded on first use)");
-    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg"])), "every group's when is covered above");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder"])), "every group's when is covered above");
   });
 
   await T("FT-05", async ({ ok, ev, wait, idle }) => {

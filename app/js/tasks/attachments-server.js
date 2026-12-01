@@ -27,6 +27,7 @@
   const isBig = a => !!(a && a.local === "idb");
   const F = () => (window.W7D && W7D.files) || null;
   let srvCache = null, srvAt = 0;
+  /** The sync server for blobs ({base, token}): W6D.syncServer, else the w5dServer config; null in the sandbox. Cached for 5 s. */
   async function server() {
     if (window.W5B_SANDBOX) return null;
     if (Date.now() - srvAt < 5000) return srvCache;
@@ -36,12 +37,16 @@
     return srvCache;
   }
   W.server = server;
+  /** Whether this device has a sync server set up (a w5dServer url and token, or a self-hosted sync provider). */
   const hasServerCfg = () => { try { const c = META().get("w5dServer", {}) || {}; if (c.url && c.token) return true; const p = (META().get("sync", {}) || {}).provider || ""; return /selfhosted/.test(p); } catch (e) { return false; } };
   const blobHandles = a => isBig(a) && !!a.blob && !a.dbx && !!srvCache; // dbx: in Dropbox (js/sync/dropbox-files.js)
   W.blobHandles = blobHandles;
   const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+  /** SHA-256 of a blob as hex (WebCrypto); throws without it. */
   async function sha256(blob) { const c = window.crypto && crypto.subtle; if (!c) throw new Error("no WebCrypto"); return hex(await c.digest("SHA-256", await blob.arrayBuffer())); }
+  /** Every attachment of a live task or project, as {kind, o, a}. */
   function owners() { const out = []; [["task", S.tasks], ["project", S.projects]].forEach(([kind, coll]) => Object.values(coll || {}).forEach(o => { if (o && !o.deletedAt) (o.attachments || []).forEach(a => out.push({ kind, o, a })); })); return out; }
+  /** Record the server hash (and sealing info) on attachment attId of the task or project, saving it. → false when it is gone */
   function setBlob(kind, id, attId, hash, enc) {
     const coll = kind === "project" ? S.projects : S.tasks; const o = coll[id]; if (!o) return false;
     let hit = false; o.attachments = (o.attachments || []).map(x => { if (x.id !== attId) return x; hit = true; const y = Object.assign({}, x, { blob: hash }); if (enc) y.blobEnc = enc; else delete y.blobEnc; return y; });
@@ -75,9 +80,9 @@
     return new Blob([raw], { type: attMime(a.type) }); // R19-05
   }
   W.blobFile = blobFile;
-  /** Upload this device's large files that the server doesn't hold yet. Resolves the number uploaded. */
-  async function uploadPending() {
-    const srv = await server(); const files = F(); if (!srv || !files || W.blob.uploading) return 0;
+  /** One upload pass: this device's large files that the server doesn't hold yet, as they are when the pass starts. → number uploaded */
+  async function uploadPass() {
+    const srv = await server(); const files = F(); if (!srv || !files) return 0;
     if (sealKey() === false) return 0; // encryption on but locked: never upload a file in the clear
     const me = deviceId(); const list = owners().filter(x => isBig(x.a) && !x.a.blob && x.a.device === me && !W.blob.err[x.a.id]);
     if (!list.length) return 0;
@@ -97,6 +102,16 @@
     } finally { W.blob.uploading = false; }
     if (n && S.openId && typeof renderDrawer === "function") renderDrawer();
     return n;
+  }
+  let upRun = null, upAgain = false;
+  /** Upload this device's large files that the server doesn't hold yet. Resolves the number uploaded. Calls coalesce: one
+      made while a pass runs (a second large file attached during the first one's upload, or the 5-minute tick) asks for one
+      more pass once it ends and gets the promise of the whole run, so a file attached meanwhile is not left for the next
+      tick (it used to be dropped while W.blob.uploading was set; extension-order XO-40 raced two uploads that way). */
+  function uploadPending() {
+    if (upRun) { upAgain = true; return upRun; }
+    upRun = (async () => { let n = 0; try { do { upAgain = false; n += await uploadPass(); } while (upAgain); } finally { upRun = null; } return n; })();
+    return upRun;
   }
   W.uploadPending = uploadPending;
   /** A blob response read up to max bytes (the record's size plus the sealed-body overhead); a longer body is cut off and refused
@@ -141,6 +156,7 @@
   /* attachment links: another device's file that the server holds opens from the downloaded copy */
   /* a drawer opened before the first background check found the server: look it up now and redraw */
   let srvKick = null;
+  /** Look up the sync server once in the background (when one is configured and not known yet) and redraw the drawer when it answers. */
   function kickServer() {
     if (srvCache || srvKick || typeof hasServerCfg !== "function" || !hasServerCfg()) return;
     srvKick = server().then(s => { if (s && S.openId && typeof renderDrawer === "function") renderDrawer(); }).catch(() => {}).finally(() => { srvKick = null; });
@@ -174,7 +190,10 @@
     return n;
   }
   W.loadDownloaded = loadDownloaded;
-  async function blobTick() { if (!S.ready || !hasServerCfg()) { srvCache = null; return; } await server(); if (srvCache) await uploadPending(); }
+  /** The boot and 5-minute tick: forget the server while none is set up (srvAt = 0: the next server() asks again rather than
+      answering "none" from the cache for 5 s; XO-40's stubbed server was wiped that way when the boot tick landed late), else
+      upload what is pending. */
+  async function blobTick() { if (!S.ready || !hasServerCfg()) { srvCache = null; srvAt = 0; return; } await server(); if (srvCache) await uploadPending(); }
   const bootBlobs = () => { if (!S.ready) { setTimeout(bootBlobs, 300); return; } loadDownloaded().catch(() => {}); blobTick().catch(() => {}); };
   setTimeout(bootBlobs, 1500);
   setInterval(() => { blobTick().catch(() => {}); }, 5 * 60000);

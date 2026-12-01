@@ -83,6 +83,7 @@ const TrellisInbox = (() => {
     return { to, w, cur, tasks, unprocessed: tasks.filter(t => t.status === "inbox").length };
   }
   const secsOf = () => (Array.isArray(S.settings.inboxSections) ? S.settings.inboxSections : []).filter(s => s && !s.deleted);
+  /** Switch the workspace's Inbox to a project ("project": a real Inbox project with the inbox tasks and sections moved in) or back to the status ("status"), in one batch with an Undo. → the undo record, or null when already there */
   function run(to, w = wsActive()) {
     const P = plan(to, w); if (to === "project" ? live(w) : !live(w)) return null;
     const before = { proj: P.cur ? clone(P.cur) : null, secs: clone(S.settings.inboxSections || null), tasks: P.tasks.map(t => ({ id: t.id, projectId: t.projectId || null })) };
@@ -113,6 +114,7 @@ const TrellisInbox = (() => {
     toast(IT("done", { n: P.tasks.length }), undo);
     return { pid, moved: P.tasks.length, undo };
   }
+  /** Ask before switching the Inbox to a project or back, saying how many tasks move and how many are unprocessed. */
   function ask(to) {
     const w = wsActive(); if ((to === "project") === !!live(w)) return;
     const P = plan(to, w);

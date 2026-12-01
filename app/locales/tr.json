@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Şablon galerisi",
   "lzf.galleryH": "Hazır projeler. Birini olduğu gibi kullan ya da şablonlarına bir kopyasını kaydedip değiştir.",
   "lzf.reports": "Özet",
-  "lzf.reportsH": "Tamamladıklarınızın listeye veya tarihe göre gruplanmış, kopyalanmaya veya paylaşılmaya hazır raporu.",
+  "lzf.reportsH": "Tamamladıklarınızın Özet raporu. Kapatmak İlerleme grafiklerini ve Günü bitir kutlamasını da gizler.",
   "lzf.wb": "Beyaz tahtalar",
   "lzf.wbH": "Sayfalara çizin: şekiller, yapışkan notlar, bağlayıcılar, zihin haritaları ve sunulacak çerçeveler. Bu kapalıyken de tahtalarınız eşitlenmeye devam eder.",
   "lzf.conn": "Jira ve Omni uygulamaları",
@@ -8440,5 +8440,7 @@
   "lzf.cmt": "Sayfalarda yorumlar",
   "lzf.cmtH": "Bir sayfadaki metni seçerek yorum yapın, yanıtlayın ve konuları çözün. Bu kapalıyken de başkalarının yorumları eşitlenir ve size bildirilir.",
   "lzf.ai": "Sayfa yapay zekâ araçları",
-  "lzf.aiH": "Bir sayfanın yanında yapay zekâya sorun, görselleri betimleyin, kodu açıklayın, zihin haritaları ve slaytlar oluşturun. Bir yapay zekâ sağlayıcısı ayarlandığında arka planda hazırlanır."
+  "lzf.aiH": "Bir sayfanın yanında yapay zekâya sorun, görselleri betimleyin, kodu açıklayın, zihin haritaları ve slaytlar oluşturun. Bir yapay zekâ sağlayıcısı ayarlandığında arka planda hazırlanır.",
+  "lzf.tt": "İş günlüğü ve Günü bitir",
+  "lzf.ttH": "İş günlüğü ve Günü bitir sayfaları ile iş günlüğü dışa aktarımı. Kapatmak bunları gizler; zamanlayıcı, başlat düğmeleri ve kaydedilen süre çalışmaya devam eder."
 }

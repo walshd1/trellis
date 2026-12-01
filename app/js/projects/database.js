@@ -26,6 +26,7 @@ const PROP_TYPES = {};
   const OPT_COLORS = ["#8a8a85", "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
   const SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
   const nid = () => (typeof newId === "function" ? newId() : Math.random().toString(36).slice(2, 10));
+  /** Whether a property value counts as empty: null, "", false, [] or an object with no filled value (checkbox false included). */
   const isEmpty = v => v == null || v === "" || v === false || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !Object.values(v).some(x => x != null && x !== ""));
   const msDay = ms => (ms ? ymd(new Date(ms)) : "");
   const W = window.AFDB = { saved: [], pmExtras: [] }; // pmExtras: [project → html] in the property manager (js/objects/objects.js: add a property from the space's library)
@@ -40,6 +41,7 @@ const PROP_TYPES = {};
     return fs.find(f => f.id === id) || (ref ? fs.find(f => lc(f.name) === lc(ref.name)) : null) || null;
   }
   function getV(t, f) { if (!t || !f) return null; const d = typeOf(f); return typeof d.value === "function" ? d.value(t, f) : (t.cf || {})[f.id]; }
+  /** Set task t's property f to v through updateTask (computed properties are read-only; a person becomes a space member value; an empty value, or an unticked checkbox, removes the key). */
   function setV(t, f, v) {
     if (!t || !f || typeOf(f).computed) return;
     const cf = Object.assign({}, t.cf || {});
@@ -54,6 +56,7 @@ const PROP_TYPES = {};
 
   /* number formats (AppFlowy NumberFormat: plain, thousands, percent, currency, decimals) */
   const CURRENCIES = ["USD", "EUR", "GBP", "JPY", "CNY", "INR", "CAD", "AUD", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "BRL", "MXN", "KRW", "RUB", "TRY", "ZAR", "IDR", "THB", "VND", "ILS", "UAH", "AED", "SGD", "HKD", "NZD"];
+  /** A number property's display text by its format (plain, comma, percent, currency, decimals, bar / ring style), in the interface locale; "" for a non-number. */
   function fmtNum(n, f) {
     if (n == null || n === "" || isNaN(+n)) return "";
     n = +n; const fm = (f && f.format) || {}; const dec = fm.decimals === "" || fm.decimals == null ? null : +fm.decimals;
@@ -66,13 +69,16 @@ const PROP_TYPES = {};
       return new Intl.NumberFormat("en-US", Object.assign(o, { useGrouping: false })).format(n);
     } catch (e) { return String(n); }
   }
+  /** Text (or a number / boolean) → a finite number, ignoring spaces, thousands separators and units; null when nothing numeric is left. */
   const parseNum = s => { if (typeof s === "number") return isFinite(s) ? s : null; if (typeof s === "boolean") return s ? 1 : 0; const c = String(s == null ? "" : s).replace(/[\s,\u00a0]/g, "").replace(/[^\d.eE+-]/g, ""); if (!c) return null; const n = parseFloat(c); return isFinite(n) ? n : null; };
+  /** Text → "YYYY-MM-DD" (with "THH:MM" when the text has a time), from ISO text, a millisecond timestamp or anything Date.parse reads; null otherwise. */
   const parseDate = s => {
     s = String(s == null ? "" : s).trim(); if (!s) return null;
     const m = s.match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/); if (m) return m[1] + (m[2] ? "T" + m[2] : "");
     const n = /^\d{12,}$/.test(s) ? +s : Date.parse(s); return isNaN(n) ? null : ymd(new Date(n));
   };
   const fmtD = v => (v ? fmtWhen(v) : "");
+  /** A URL property value safe to link: http(s), mailto and tel as they are, a bare domain with https:// added; "" for anything else. */
   const safeUrl = u => { u = String(u || "").trim(); if (!u) return ""; if (/^(https?:|mailto:|tel:)/i.test(u)) return u; if (/^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(u)) return "https://" + u; return ""; };
   const taskTitle = id => { const x = S.tasks[id]; return x && !x.deletedAt ? x.title || IT("untitled", "Untitled") : ""; };
 
@@ -135,6 +141,7 @@ const PROP_TYPES = {};
   def("rollup", { label: () => IT("t.rollup", "Rollup"), icon: "Σ", computed: true, calc: "number",
     value: (t, f) => rollupValue(t, f), text: (v, f) => (typeof v === "number" ? fmtNum(v, f) : v == null ? "" : String(v)),
     compare: (a, b) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b))) });
+  /** A rollup property's value: f.rollup.fn (count, sum, avg, min, max, median, percent checked, earliest / latest, show values…) over the target column of the tasks its relation property points to; null without that relation. */
   function rollupValue(t, f) {
     const r = f.rollup || {}; const rel = fieldsOf(projOf(t)).find(x => x.id === r.rel && x.type === "relation"); if (!rel) return null;
     const rows = ((t.cf || {})[rel.id] || []).map(id => S.tasks[id]).filter(x => x && !x.deletedAt);
@@ -146,6 +153,7 @@ const PROP_TYPES = {};
     const nums = vals.map(v => (typeof v === "boolean" ? (v ? 1 : 0) : parseNum(v))).filter(v => v != null);
     return numAgg(fn, nums);
   }
+  /** Aggregate a list of numbers by fn (sum, avg to 2 decimals, min, max, median, range); null for an empty list. */
   function numAgg(fn, nums) {
     if (!nums.length) return null;
     if (fn === "sum") return nums.reduce((a, b) => a + b, 0);
@@ -189,6 +197,7 @@ const PROP_TYPES = {};
     const seen = new Map(); (PU().ownerTasks ? PU().ownerTasks("filter", R.o) : []).forEach(t => fieldsOf(projOf(t)).forEach(f => { if (!seen.has(lc(f.name))) seen.set(lc(f.name), f); }));
     return [...seen.values()];
   }
+  /** The column definition for a grid / card key: a built-in task column (TCOLS plus BI getter and setter), "cf:<id>" for a property of the owner (label, html, raw, sortVal, kind, inline editor) or a GROUPERS column; null for an unknown key. */
   function colDef(key, R) {
     const TC = PU().TCOLS || {};
     if (TC[key]) { const b = BI[key] || {}; return { key, label: biLabel(key), builtin: true, b, html: t => TC[key].html(t), raw: t => (b.get ? b.get(t) : TC[key].val(t)), sortVal: TC[key].val, kind: b.kind || "text", group: !!b.group, inline: b.inline || null, toggle: key === "done" }; }
@@ -200,12 +209,14 @@ const PROP_TYPES = {};
     }
     return null;
   }
+  /** A column's raw value for task t: a built-in getter, or the property value for "cf:<id>" (name: match by name across projects); null otherwise. */
   function rawCol(t, key, name) {
     if (!key) return null;
     if (BI[key]) return BI[key].get(t);
     if (String(key).startsWith("cf:")) { const f = fieldFor(t, key, name ? { name } : null); return f ? getV(t, f) : null; }
     return null;
   }
+  /** A column's value as plain text (priority label, status name, Yes, estimate, dates, property text), for sorting, export and rollups. */
   function colText(t, key, name) {
     if (String(key).startsWith("cf:")) { const f = fieldFor(t, key, name ? { name } : null); return f ? textOf(t, f) : ""; }
     const v = rawCol(t, key);
@@ -217,6 +228,7 @@ const PROP_TYPES = {};
 
   /* ================================================================ grouping (board, list, grid, chart) */
   const monthLabel = ym => { const [y, m] = ym.split("-").map(Number); try { return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" }); } catch (e) { return ym; } };
+  /** The [key, label] pairs a board / grid can group by: status, priority, tags, contexts, assignee, done, due, start, the owner's groupable properties and the registered GROUPERS. */
   function groupables(R) {
     const out = [["status", biLabel("status")], ["priority", biLabel("priority")], ["tags", biLabel("tags")], ["contexts", biLabel("contexts")], ["assignee", biLabel("assignee")], ["done", biLabel("done")], ["due", biLabel("due")], ["start", biLabel("start")]];
     ownerFields(R).forEach(f => { if (typeOf(f).group) out.push(["cf:" + f.id, f.name]); });
@@ -296,6 +308,7 @@ const PROP_TYPES = {};
 
   /* ================================================================ property definitions: add, rename, retype, duplicate, delete */
   function ownerTasksAll(p) { return Object.values(S.tasks).filter(t => t.projectId === p.id); }
+  /** Add a property named name of type type to project p (options, number format, rollup and formula defaults by type) and return it; the caller saves p. */
   function addField(p, name, type) {
     p.fields = fieldsOf(p).slice(); const f = { id: nid(), name: String(name || "").trim() || typeLabel(type), type: PROP_TYPES[type] ? type : "text", icon: "" };
     if (typeOf(f).options) f.options = [];
@@ -335,6 +348,7 @@ const PROP_TYPES = {};
     });
     saveProject(p); return n;
   }
+  /** Copy property f of project p right after it, with each task's value copied and the copy added to the views that show f; saves the tasks. */
   function duplicateField(p, f) {
     const c = clone(f); c.id = nid(); c.name = IT("copyOf", "{name} (copy)", { name: f.name });
     p.fields = fieldsOf(p).slice(); p.fields.splice(p.fields.indexOf(f) + 1, 0, c);
@@ -342,6 +356,7 @@ const PROP_TYPES = {};
     (p.views || []).forEach(v => { if (Array.isArray(v.cols) && v.cols.includes("cf:" + f.id)) v.cols.splice(v.cols.indexOf("cf:" + f.id) + 1, 0, "cf:" + c.id); });
     saveProject(p); return c;
   }
+  /** Remove property f from project p: from its views (columns, hidden props, calculations, widths, group / sub-group / sort / card / calendar keys, form fields), from every task's values and from rollups and formulas that use it. */
   function deleteField(p, f) {
     p.fields = fieldsOf(p).filter(x => x !== f); const k = "cf:" + f.id;
     (p.views || []).forEach(v => {
@@ -360,6 +375,7 @@ const PROP_TYPES = {};
 
   /* ================================================================ full editors (drawer, cell pop-up, PROP_TYPES.edit) */
   const peopleList = () => `<datalist id="afd-people">${[...new Set(TrellisSpaces.membersOf(TrellisSpaces.openWs()).map(m => m.name).concat((S.settings.people || []).map(p => p.name)))].map(n => `<option value="${esc(n)}"></option>`).join("")}</datalist>`;
+  /** The editor for task t's property f in the drawer and the cell dialog, by type (number, select, multi-select, status, date, date range, checkbox, URL, e-mail, phone, person, relation, files, text); computed types read-only. */
   function editorHTML(t, f) {
     const v = getV(t, f), d = typeOf(f), A = `data-id="${esc(t.id)}" data-x="${esc(f.id)}"`, lab = esc(f.name);
     if (d.computed) return `<span class="afd-ro">${d.render(t, f) || `<span class="muted">${esc(IT("empty", "Empty"))}</span>`}</span>`;
@@ -381,6 +397,7 @@ const PROP_TYPES = {};
         return `<input class="ctl sm" ${A} data-act-change="afd-set" value="${esc(v == null ? "" : v)}" aria-label="${lab}">`;
     }
   }
+  /** Wrap an editor handler fn(t, f, el, e) for the task and property named on the element (data-id, data-x); a drawer form is redrawn afterwards with the same field focused. */
   const withTF = fn => (el, e) => {
     const t = S.tasks[el.dataset.id]; const f = t && fieldsOf(projOf(t)).find(x => x.id === el.dataset.x); if (!t || !f) return; fn(t, f, el, e);
     if (el.closest && el.closest("#drawer") && el.tagName === "FORM" && typeof renderDrawer === "function") { const sel = `[data-form="${CSS.escape(String(el.dataset.form))}"][data-id="${CSS.escape(String(t.id))}"][data-x="${CSS.escape(String(f.id))}"] input`; st().refocus = null; renderDrawer(); const x = document.querySelector("#drawer " + sel); if (x) x.focus(); return; }
@@ -408,12 +425,14 @@ const PROP_TYPES = {};
   });
   /* cell pop-up editor for complex types (multi-select, checklist, files, relation, date range) */
   function openCellEditor(t, f) { st().modal = { id: t.id, x: f.id }; renderCellModal(); }
+  /** Open (or redraw) the cell dialog for st().modal: the property's editor for one task, with Done. */
   function renderCellModal() {
     const m = st().modal; const t = m && S.tasks[m.id]; const f = t && fieldsOf(projOf(t)).find(x => x.id === m.x); if (!f) return;
     openModal(`<div class="afd-modal"><h2>${esc(f.icon || typeOf(f).icon)} ${esc(f.name)}</h2><p class="sub">${esc(t.title || IT("untitled", "Untitled"))}</p><div class="afd-edbox" data-afd-edbox></div><div class="row-btns"><button class="btn primary" data-act="afd-modal-done">${esc(IT("done", "Done"))}</button></div></div>`);
     const box = document.querySelector("#modalWrap [data-afd-edbox]"); if (box) typeOf(f).edit(t, f, box);
     const r = st().refocus; st().refocus = null; if (r) { const el = document.querySelector("#modalWrap " + r); if (el) el.focus(); }
   }
+  /** After a change, redraw whichever database dialog is open (cell dialog or property manager) on the next tick. */
   function refreshModal() { const mw = document.getElementById("modalWrap"); if (st().modal && mw && !mw.hidden && mw.querySelector("[data-afd-edbox]")) setTimeout(renderCellModal, 0); else if (st().pm && mw && !mw.hidden && mw.querySelector("[data-afd-pm]")) setTimeout(renderPM, 0); }
   ACT["afd-modal-done"] = () => { st().modal = null; closeModal(); };
 
@@ -432,6 +451,7 @@ const PROP_TYPES = {};
   /* ================================================================ property manager (modal) */
   const typeOptions = cur => Object.keys(PROP_TYPES).map(k => `<option value="${esc(k)}" ${cur === k ? "selected" : ""}>${esc(PROP_TYPES[k].icon || "")} ${esc(typeLabel(k))}</option>`).join("");
   function pmProject() { const pm = st().pm; return pm && S.projects[pm.pid]; }
+  /** The property manager dialog for the open project: each property with type, icon, rename, options, number format, rollup / formula settings, duplicate and delete (with confirmation), plus the add form and pmExtras rows. */
   function pmHTML() {
     const p = pmProject(); if (!p) return ""; const pm = st().pm; const fs = fieldsOf(p);
     const rows = fs.map((f, i) => {
@@ -460,10 +480,12 @@ const PROP_TYPES = {};
       ${W.pmExtras.map(f => { try { return f(p) || ""; } catch (e) { console.error(e); return ""; } }).join("")}
       ${pm.msg ? `<p class="afd-pm-msg" role="status">${esc(pm.msg)}</p>` : ""}<div class="row-btns"><button class="btn" data-act="afd-pm-close">${esc(IT("done", "Done"))}</button></div></div>`;
   }
+  /** Open (or redraw) the property manager and move focus to the element it asked for (st().pm.focus). */
   function renderPM() { const h = pmHTML(); if (h) openModal(h); const f = st().pm && st().pm.focus; if (f) { st().pm.focus = null; const el = document.querySelector("#modalWrap " + f); if (el) el.focus(); } }
   W.openProperties = pid => { st().pm = { pid, open: null, confirm: null, msg: "" }; renderPM(); };
   ACT["afd-pm-open"] = el => { let pid = el.dataset.v; if (!pid || !S.projects[pid]) { const c = PU().ctxOf && PU().ctxOf(el); pid = c && c.kind === "project" ? c.o.id : null; } if (!pid) { toast(IT("pmNeedProject", "Properties belong to projects. Open a project to add or change them.")); return; } st().pop = null; W.openProperties(pid); if (el.dataset.focus === "add") { st().pm.focus = '[data-form="afd-pm-add"] input'; renderPM(); } };
   ACT["afd-pm-close"] = () => { st().pm = null; closeModal(); renderBody(); };
+  /** Wrap a property manager handler fn(project, field, el) for the property named on the element; saves the project and redraws unless it returns false. */
   const withF = fn => el => { const p = pmProject(); const f = p && fieldsOf(p).find(x => x.id === el.dataset.x); if (!f) return; st().pm.msg = ""; const r = fn(p, f, el); if (r !== false) { saveProject(p); renderPM(); } };
   ACT["form:afd-pm-add"] = form => { const p = pmProject(); if (!p) return; const n = form.n.value.trim(); if (!n) return; const f = addField(p, n, form.type.value); st().pm.open = typeOf(f).options || f.type === "number" || f.type === "rollup" || f.type === "relation" ? f.id : null; st().pm.msg = IT("added", "Added {name}.", { name: f.name }); st().pm.focus = '[data-form="afd-pm-add"] input'; renderPM(); };
   ACT["afd-pm-name"] = withF((p, f, el) => { const n = el.value.trim(); if (!n) { el.value = f.name; return false; } f.name = n.slice(0, 80); });
@@ -484,17 +506,22 @@ const PROP_TYPES = {};
 
   /* ================================================================ views: toolbar pieces */
   const popOpen = name => st().pop === name;
+  /** A toolbar button that opens or closes the named popover (afd-pop), with aria-expanded. */
   const popBtn = (name, label, icon) => `<button class="btn sm" data-act="afd-pop" data-v="${esc(name)}" aria-expanded="${popOpen(name)}">${icon ? ic(icon) : ""}${esc(label)}</button>`;
   ACT["afd-pop"] = (el, e) => { e.stopPropagation(); st().pop = popOpen(el.dataset.v) ? null : el.dataset.v; renderBody(); };
   document.addEventListener("click", e => { if (!st().pop || (e.target.closest && e.target.closest(".afd-popwrap"))) return; st().pop = null; scheduleRender(); }, true);
   const viewOf = el => { const c = PU().ctxOf && PU().ctxOf(el); return c && c.view ? c : null; };
+  /** Change the view the element belongs to with fn(view, ctx), blurring a text control first, then save it. */
   const vset = (el, fn) => { const c = viewOf(el); if (!c) return; if (el && el.blur && /^(SELECT|INPUT|TEXTAREA)$/.test(el.tagName) && el.type !== "checkbox") el.blur(); fn(c.view, c); c.save(); };
+  /** The Properties button of a project's database toolbar (opens the property manager); "" for read-only or non-project views. */
   const propsBtn = R => (R.kind === "project" && !R.ro ? `<button class="btn sm" data-act="afd-pm-open" data-v="${esc(R.o.id)}">${ic("sliders") || ic("edit")}${esc(IT("props", "Properties"))}</button>` : "");
+  /** The "Group by" select for view v (afd-groupby), with an optional "none" option first. */
   function groupSelect(R, v, withNone) {
     return `<label class="lbl afd-lbl">${esc(IT("groupBy", "Group by"))}<select class="ctl sm" data-act-change="afd-groupby" aria-label="${esc(IT("groupBy", "Group by"))}">${withNone ? `<option value="">${esc(withNone)}</option>` : ""}${groupables(R).map(([k, l]) => `<option value="${esc(k)}" ${gkey(R, v) === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   }
   ACT["afd-groupby"] = el => vset(el, v => { v.groupBy = el.value; if (v.subGroupBy === el.value) delete v.subGroupBy; }); // "" = no grouping (unset = the default, see gkey)
   const CARD_BUILTIN = ["due", "priority", "tags", "assignee", "start", "estimate", "percent", "status"];
+  /** The Card properties popover for a board / gallery view: default or chosen properties, the cover (none, first image, a files property) and fit. */
   function cardPicker(R, v) {
     const keys = CARD_BUILTIN.concat(ownerFields(R).map(f => "cf:" + f.id)); const on = Array.isArray(v.cardProps) ? v.cardProps : null;
     const files = ownerFields(R).filter(f => f.type === "files");
@@ -506,6 +533,7 @@ const PROP_TYPES = {};
   ACT["afd-card-default"] = el => vset(el, v => { if (el.checked) delete v.cardProps; else v.cardProps = ["due", "priority", "tags"]; });
   ACT["afd-card-prop"] = el => vset(el, v => { const a = (v.cardProps || []).filter(k => k !== el.dataset.v); if (el.checked) a.push(el.dataset.v); v.cardProps = a; });
   ACT["afd-card-cover"] = el => vset(el, v => { v.cardCover = el.value; });
+  /** The cover image src of task t's card in view v (first image attachment, or the first image of a files property); "" for none. */
   function coverOf(t, v) {
     const isImg = a => /^image\//.test(a.type || "") || /\.(png|jpe?g|gif|webp|svg|avif)(\?|$)/i.test(a.name || a.url || "");
     let src = "";
@@ -513,17 +541,21 @@ const PROP_TYPES = {};
     else if (String(v.cardCover || "").startsWith("cf:")) { const f = fieldFor(t, v.cardCover, null); const x = f && (getV(t, f) || []).find(isImg); if (x) src = fileHref(t, x); }
     return src;
   }
+  /** The property chips of a card: each chosen column's HTML, skipping empty values and unticked checkboxes. */
   function cardPropsHTML(t, v, R) {
     return (v.cardProps || []).map(k => { const c = colDef(k, R); if (!c) return ""; const h = c.html(t); if (!h || (c.kind === "check" && !c.raw(t))) return ""; return `<span class="afd-cprop" title="${esc(c.label)}">${c.prop ? `<span class="afd-cplab">${esc(c.label)}</span>` : ""}${h}</span>`; }).filter(Boolean).join("");
   }
+  /** A board / gallery card for task t: cover, title, done box, property chips and subtask count; draggable when the view allows moving cards. */
   function cardHTML(t, v, R, draggable) {
     const cover = coverOf(t, v) || ((t.coverId && (t.attachments || []).find(a => a.id === t.coverId)) ? (typeof attSrc === "function" ? attSrc(t.attachments.find(a => a.id === t.coverId)) : "/_blob/" + t.coverId) : "");
     const props = cardPropsHTML(t, { cardProps: Array.isArray(v.cardProps) ? v.cardProps : Array.isArray(v.displayProps) ? v.displayProps : (W.defaultProps && W.defaultProps(R, v)) || ["due", "priority", "tags", "assignee"] }, R); // displayProps: the Plane Display menu (js/plane/views.js)
     return `<div class="kb-card afd-card ${isDoneStatus(t) ? "is-done" : ""}" data-act="open" data-id="${esc(t.id)}" data-afd-card="${esc(t.id)}" ${draggable ? `draggable="true"` : ""} tabindex="0">${cover ? `<img class="kb-cover" src="${esc(cover)}" alt="">` : ""}<div class="kb-title">${isDoneStatus(t) ? ic("check", "i kb-done") : ""}${esc(t.title) || `<em>${esc(IT("untitled", "Untitled"))}</em>`}</div>${props ? `<div class="row-meta afd-cprops">${props}</div>` : ""}</div>`;
   }
+  /** The tasks view v shows: its filter (with the owner's includeNulls), no archived cancelled tasks, and subtasks only when the view shows them. */
   const viewTasks = (R, v, tasks) => tasks.filter(PU().fCompile(v.filter, R.o.includeNulls).test).filter(t => (t.status !== "archived" || !t.cancelled) && (v.showSub !== false || !Engine.parentOf(t, S.tasks)));
   /** Order inside a group (Plane "Order by"): manual (drag order), or a field (v.orderBy = {by, dir}). */
   const ORDER = { created: t => t.createdAt || null, updated: t => t.updatedAt || null, start: t => t.start || null, due: t => t.due || null, priority: t => t.priority || null, title: t => (t.title || "").toLowerCase() };
+  /** The comparator for cards inside a group: by v.orderBy (created, updated, priority, urgency… with its direction) or the view's manual order. */
   const orderCmp = v => { const o = v.orderBy; return o && ORDER[o.by] && PU().cmpBy ? PU().cmpBy([[ORDER[o.by], o.dir || (o.by === "priority" || o.by === "created" || o.by === "updated" || o.by === "urgency" ? "desc" : "asc")]]) : PU().manualCmp(v.id); };
   W.ORDER = ORDER; W.orderCmp = orderCmp; W.viewTasks = viewTasks;
 
@@ -531,6 +563,7 @@ const PROP_TYPES = {};
   const DEF_COLS = () => (PU().DEFAULT_COLS || ["done", "title", "priority", "tags", "due"]).slice();
   /** Visible grid columns: the view's own list, then (in a project) every property not hidden in this view, so new properties show up. */
   const gridCols = (R, v) => { const base = (Array.isArray(v.cols) && v.cols.length ? v.cols : DEF_COLS()).filter(k => colDef(k, R)); if (R.kind !== "project") return base; const hid = v.hiddenProps || []; return base.concat(fieldsOf(R.o).map(f => "cf:" + f.id).filter(k => !base.includes(k) && !hid.includes(k))); };
+  /** Sort grid rows by the view's sort keys (blanks last, each key's direction), else done last and the manual / default order. */
   function sortRows(rows, cols, sort, R, v) {
     if (!sort.length) return rows.sort((a, b) => isDoneStatus(a) - isDoneStatus(b) || (R.kind === "project" ? PU().manualCmp(v.id)(a, b) : byDefault(a, b)));
     const cs = sort.map(([k, d]) => [colDef(k, R), d]).filter(x => x[0]);
@@ -547,8 +580,11 @@ const PROP_TYPES = {};
       return (a.createdAt || 0) - (b.createdAt || 0);
     });
   }
+  /** The labels of the column calculations (Calculate, Count, Empty, Sum, Average, Earliest …) in the interface language. */
   const CALC_LABEL = () => ({ none: IT("c.none", "Calculate"), count: IT("c.count", "Count"), empty: IT("c.empty", "Empty"), filled: IT("c.filled", "Not empty"), pctEmpty: IT("c.pctEmpty", "Percent empty"), pctFilled: IT("c.pctFilled", "Percent not empty"), sum: IT("c.sum", "Sum"), avg: IT("c.avg", "Average"), median: IT("c.median", "Median"), min: IT("c.min", "Min"), max: IT("c.max", "Max"), checked: IT("c.checked", "Checked"), unchecked: IT("c.unchecked", "Unchecked"), pctChecked: IT("c.pctChecked", "Percent checked"), earliest: IT("c.earliest", "Earliest"), latest: IT("c.latest", "Latest") });
+  /** The calculations a column offers: the counts for every column, plus number, checkbox or date calculations by its kind. */
   const calcsFor = c => ["none", "count", "empty", "filled", "pctEmpty", "pctFilled"].concat(c.kind === "number" ? ["sum", "avg", "median", "min", "max"] : c.kind === "check" ? ["checked", "unchecked", "pctChecked"] : c.kind === "date" ? ["earliest", "latest"] : []);
+  /** The text of calculation fn over column c for rows (counts, percentages, sums and averages formatted like the column, checked counts, earliest / latest dates). */
   function calcValue(fn, c, rows) {
     const vals = rows.map(t => c.raw(t)); const n = rows.length; const filled = vals.filter(v => !isEmpty(v) && !(c.key === "priority" && !v)).length;
     const pct = x => (n ? Math.round((x / n) * 1000) / 10 + "%" : "—");
@@ -563,6 +599,7 @@ const PROP_TYPES = {};
     return "";
   }
   W.calcValue = calcValue;
+  /** The inline editor for a grid cell (priority / status select, list, date, number, text…), focused by the caller; data-afd-editor marks it. */
   function cellEditorHTML(t, c) {
     const ed = `data-afd-editor class="afd-ed"`; const raw = c.raw(t);
     const kind = c.builtin ? c.inline : c.inline;
@@ -578,6 +615,7 @@ const PROP_TYPES = {};
     if (kind === "person") return `<input ${ed} type="text" list="afd-people" value="${esc(pl(raw))}" aria-label="${esc(c.label)}">${peopleList()}`;
     return `<input ${ed} type="${kind === "url" ? "url" : "text"}" value="${esc(raw == null ? "" : raw)}" aria-label="${esc(c.label)}">`;
   }
+  /** The grid (table) view: header with sort, resize and menus, rows grouped or flat with the cursor and inline editing, calculations row, add row, and the view toolbar. */
   function gridHTML(R, v, tasks) {
     const u = st(), pu = ui0(); const cols = gridCols(R, v).map(k => colDef(k, R)); const sort = Array.isArray(v.sort) ? v.sort.filter(s => colDef(s[0], R)) : [];
     const rows = sortRows(viewTasks(R, v, tasks), cols, sort, R, v);
@@ -645,6 +683,7 @@ const PROP_TYPES = {};
       the view's columns, filter and sort as shown and typed values (numbers, check boxes, dates; labels for status / priority).
       opts.views (default: the owner's views), opts.tasks (default: the owner's tasks). */
   const SHEET_TYPE = { number: "number", check: "bool", date: "date" };
+  /** A cell's value for spreadsheet export: booleans, numbers, ISO dates and plain text by column kind; null for empty. */
   function sheetValue(t, c) {
     const raw = c.raw(t);
     if (c.kind === "check") return !!raw;
@@ -662,6 +701,7 @@ const PROP_TYPES = {};
       return { name: v.title || o.name || "", filter: true, columns: cols.map(c => ({ label: c.label, type: type(c), px: +((v.colW || {})[c.key]) || 0 })), rows: rows.map(t => cols.map(c => sheetValue(t, c))) };
     });
   };
+  /** Save an exported file (saveDownload) and toast whether it was saved; also records it in AFDB.saved for tests. */
   function deliver(filename, data, type) {
     W.saved.push({ filename, type, text: data });
     saveDownload(filename, data, type).then(ok => toast(ok ? IT("saved", "Saved {name}", { name: filename }) : IT("notSaved", "The file wasn't saved.")));
@@ -669,6 +709,7 @@ const PROP_TYPES = {};
 
   /* --- grid cell interaction --- */
   const gridCtx = td => { const tb = td && td.closest("[data-afd-grid]"); if (!tb) return null; const c = PU().ctxOf(tb); if (!c) return null; const R = { kind: c.kind, o: c.o, ro: c.ro }; return { c, R, v: c.view, t: S.tasks[td.dataset.r], col: colDef(td.dataset.c, R) }; };
+  /** Start editing the grid cell td (seed: the first typed character): toggles checkboxes at once, focuses read-only cells, else opens the inline editor. */
   function startEdit(td, seed) {
     const g = gridCtx(td); if (!g || !g.t || !g.col || g.R.ro) return;
     const { t, col, v } = g; st().cursor = { vid: v.id, r: t.id, c: col.key, active: true };
@@ -681,6 +722,7 @@ const PROP_TYPES = {};
     if (!col.builtin && !col.fOf(t)) { toast(IT("noProp", "This task's project has no {name} property.", { name: col.label })); return; }
     st().edit = { vid: v.id, r: t.id, c: col.key, seed: seed == null ? null : seed }; renderBody();
   }
+  /** Commit the inline editor's value to its task (built-in setter or property, parsed by type), close the editor and move the cursor (Enter / Tab directions). */
   function commitEdit(input, move) {
     const e = st().edit; if (!e) return; st().edit = null;
     const td = input.closest("td[data-afd-cell]"); const g = td && gridCtx(td);
@@ -698,6 +740,7 @@ const PROP_TYPES = {};
     moveCursor(move || [0, 0]); input.blur(); renderBody();
   }
   function cancelEdit(input) { st().edit = null; input.blur(); renderBody(); }
+  /** Move the grid cursor by [rows, columns] within the rendered grid (clamped) and focus the cell. */
   function moveCursor([dr, dc]) {
     const cur = st().cursor; if (!cur) return; const tb = document.querySelector(`[data-afd-grid="${CSS.escape(cur.vid)}"]`); if (!tb) return;
     const rows = [...tb.querySelectorAll("tbody tr[data-id]")].map(r => r.dataset.id); const cols = [...tb.querySelectorAll("thead th[data-afd-col]")].map(h => h.dataset.afdCol);
@@ -705,6 +748,7 @@ const PROP_TYPES = {};
     c += dc; if (c >= cols.length) { c = 0; r++; } if (c < 0) { c = cols.length - 1; r--; } r = Math.max(0, Math.min(rows.length - 1, r + dr));
     cur.r = rows[r]; cur.c = cols[c]; cur.active = true;
   }
+  /** Mark and focus the grid cell under the cursor (tabindex roving), unless focus is in an editor. */
   function focusCell() {
     const cur = st().cursor; if (!cur) return; const td = document.querySelector(`[data-afd-grid="${CSS.escape(cur.vid)}"] td[data-r="${CSS.escape(cur.r)}"][data-c="${CSS.escape(cur.c)}"]`); if (!td) return;
     document.querySelectorAll("[data-afd-grid] td.afd-cur").forEach(x => { x.classList.remove("afd-cur"); x.tabIndex = -1; }); td.classList.add("afd-cur"); td.tabIndex = 0; if (document.activeElement !== td) td.focus({ preventScroll: false });
@@ -769,7 +813,9 @@ const PROP_TYPES = {};
   /* ================================================================ Board grouped by a property */
   /** Groups of a view, without empty ones when the view hides them (Plane "Show empty groups" off). */
   const shownGroups = (key, list, R, v) => { const g = groupsFor(key, list, R) || []; return v.showEmpty === false ? g.filter(x => x.items.length) : g; };
+  /** A board column / lane header: the group's icon or colour dot, its label and its card count, plus extra HTML. */
   const gHead = (g, extra = "") => `${W.groupIcon ? W.groupIcon(g) : g.color ? `<span class="afd-gdot" style="background:${esc(safeColor(g.color))}"></span>` : ""}<b>${esc(g.label)}</b><span class="n kb-count">${g.items.length}</span>${extra}`;
+  /** The board view: columns by the group key (optional swimlanes by a sub-group), cards in order, add-card inputs, collapsed and hidden groups. */
   function boardHTML(R, v, tasks) {
     const key = gkey(R, v), sub = v.subGroupBy && v.subGroupBy !== key && canGroup(v.subGroupBy, R) ? v.subGroupBy : "";
     const shown = viewTasks(R, v, tasks); const groups = shownGroups(key, shown, R, v); const cmp = orderCmp(v);
@@ -847,6 +893,7 @@ const PROP_TYPES = {};
     return bar + (rows.length ? `<div class="afd-gallery">${rows.map(t => cardHTML(t, v, R, false).replace('class="kb-card afd-card', 'class="kb-card afd-card afd-gcard')).join("")}</div>` : emptyHTML("list", IT("noRowsT", "Nothing here"), IT("noRows", "No tasks to show.")))
       + (R.kind === "project" && !R.ro ? `<form class="inline-add" data-form="pj-add-row"><input class="ctl" name="t" placeholder="${esc(IT("addRow", "+ Add a task"))}" aria-label="${esc(IT("addRowA", "Add a task"))}"></form>` : "");
   }
+  /** The feed view: posts newest first (title, plain-text excerpt, properties, comments count), with a post form for projects. */
   function feedHTML(R, v, tasks) {
     const rows = viewTasks(R, v, tasks).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const plain = s => String(s || "").replace(/[#*_>`[\]()]/g, " ").replace(/\s+/g, " ").trim();
@@ -860,6 +907,7 @@ const PROP_TYPES = {};
 
   const FORM_BUILTIN = ["notes", "due", "priority", "tags", "assignee"];
   const formLabel = (k, R) => (k === "notes" ? IT("notes", "Notes") : (colDef(k, R) || {}).label || k);
+  /** The form view of a project: the form editor (title, description, fields, required, after-submit) and its preview, or the filled-in form; projects only. */
   function formHTML(R, v) {
     if (R.kind !== "project") return `<div class="callout">${esc(IT("formProjectOnly", "A form adds tasks to one project. Add Form views to a project."))}</div>`;
     const u = st(), fm = v.form || {}; const keys = (Array.isArray(fm.fields) ? fm.fields : FORM_BUILTIN.slice(0, 2).concat(fieldsOf(R.o).filter(f => !typeOf(f).computed).map(f => "cf:" + f.id))).filter(k => k === "notes" || colDef(k, R));
@@ -917,6 +965,7 @@ const PROP_TYPES = {};
     const t = createTask(fields, { by: IT("formBy", "form") }); st().formDone[c.view.id] = t.id; renderBody();
   };
 
+  /** The chart view: bar, line, pie or number chart of a metric (count, sum or average of a number column) by a group key, with its settings and an accessible table. */
   function chartHTML(R, v, tasks) {
     const ch = Object.assign({ type: "bar", by: "", metric: "count" }, v.chart); const gb = groupables(R);
     const by = ch.by && colDef(ch.by, R) ? ch.by : (gb.find(([k]) => k.startsWith("cf:")) || gb[0])[0];
@@ -958,6 +1007,7 @@ const PROP_TYPES = {};
 
   /* calendar view: chooses its date property and can hide weekends */
   function dateProps(R) { return [["", IT("calAuto", "Automatic (due, planned or start)")], ["due", biLabel("due")], ["start", biLabel("start")], ["end", biLabel("end")], ["planned", IT("planned", "Planned")]].concat(ownerFields(R).filter(f => f.type === "date" || f.type === "daterange").map(f => ["cf:" + f.id, f.name])); }
+  /** The day range {s, e} task t covers in a calendar view by date key (a built-in date, a date or date range property; none: due, planned or start); null without a date. */
   function calRange(t, key, R) {
     if (!key) { const v = t.due || t.planned || t.start; return v ? { s: dateOf(v), e: dateOf(v) } : null; }
     if (BI[key]) { const v = BI[key].get(t); return v ? { s: dateOf(v), e: dateOf(v) } : null; }
@@ -965,6 +1015,7 @@ const PROP_TYPES = {};
     if (f.type === "daterange") { const s = v.start || v.end, e = v.end || v.start; return s ? { s: dateOf(s), e: dateOf(e) < dateOf(s) ? dateOf(s) : dateOf(e) } : null; }
     return { s: dateOf(v), e: dateOf(v) };
   }
+  /** Move task t to day in a calendar view: shifts the view's date key (keeping the time, and the length of a date range). */
   function calMove(t, c, day) {
     const R = { kind: c.kind, o: c.o }; const key = c.view.dateProp && (BI[c.view.dateProp] || colDef(c.view.dateProp, R)) ? c.view.dateProp : (t.due || !(t.planned || t.start) ? "due" : t.planned ? "planned" : "start");
     const keepTime = v => (v && String(v).length > 10 ? day + String(v).slice(10) : day);
@@ -974,6 +1025,7 @@ const PROP_TYPES = {};
     if (f.type === "daterange") { const r = calRange(t, key, R); const len = r ? diffDays(r.s, r.e) : 0; setV(t, f, { start: day, end: addDays(day, len) }); }
     else setV(t, f, keepTime(v));
   }
+  /** The calendar (month) view: weeks from the view's week start (weekends optional), each day's tasks by the date key, month navigation and the settings bar. */
   function calendarHTML(R, v, tasks) {
     const u = st(); const T = today(); const cur = u.cal[v.id] || T.slice(0, 7); const [y, m] = cur.split("-").map(Number);
     const key = v.dateProp && (BI[v.dateProp] || colDef(v.dateProp, R)) ? v.dateProp : ""; const hide = !!v.hideWeekends;
@@ -989,6 +1041,7 @@ const PROP_TYPES = {};
     return `${bar}<div class="afd-calwrap"><div class="afd-cal" style="--cd:${days.length}">${wd}${cells}</div></div>
       <div class="afd-tray" data-afd-tray><div class="group-h">${esc(IT("noDateT", "No date"))} <span class="n">${undated.length}</span></div>${undated.slice(0, 50).map(t => `<div role="button" tabindex="0" class="afd-cchip" data-act="open" data-id="${esc(t.id)}" data-afd-card="${esc(t.id)}" data-afd-cal="1" ${R.ro ? "" : `draggable="true"`}>${esc(t.title || IT("untitled", "Untitled"))}</div>`).join("")}</div>`;
   }
+  /** The calendar view's settings: date property, hide weekends, and the colour by property. */
   function calSettingsHTML(R, v) {
     const key = v.dateProp && (BI[v.dateProp] || colDef(v.dateProp, R)) ? v.dateProp : "";
     return `<label class="lbl afd-lbl">${esc(IT("calDate", "Date property"))}<select class="ctl sm" data-act-change="afd-cal-prop" aria-label="${esc(IT("calDate", "Date property"))}">${dateProps(R).map(([k, l]) => `<option value="${esc(k)}" ${key === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
@@ -1001,6 +1054,7 @@ const PROP_TYPES = {};
 
   /* ================================================================ hook into project-pages.js */
   const NEW_KINDS = [["gallery", () => IT("k.gallery", "Gallery")], ["feed", () => IT("k.feed", "Feed")], ["form", () => IT("k.form", "Form")], ["chart", () => IT("k.chart", "Chart")]];
+  /** Name the database view kinds (gallery, feed, form, chart, calendar…) in project pages' view kind list, adding the ones it lacks. */
   function addKinds() { const K = PU().KINDS; if (!Array.isArray(K)) return; NEW_KINDS.forEach(([k, l]) => { const e = K.find(x => x[0] === k); if (e) e[1] = l(); else K.push([k, l()]); }); }
   addKinds();
   window.PROJECT_WIDE_KINDS = ["gallery", "chart", "calendar"];
@@ -1041,7 +1095,9 @@ const PROP_TYPES = {};
 
   /* ================================================================ filters and search see properties */
   const CF_RE = /\b(?:cf|prop)\.(?:"([^"]+)"|([\p{L}\p{N}_-]+))\s*(!=|>=|<=|=|>|<|\s+like\s+|\s+is\s+not\s+|\s+is\s+)\s*("[^"]*"|[^&|)]*?)\s*(?=&&|\|\||\)|$)/giu;
+  /** Every project property whose name matches name (case-insensitive; "_" may stand for a space), for queries across projects. */
   const allFieldsByName = name => { const n = lc(name), n2 = n.replace(/_/g, " "); const out = []; Object.values(S.projects).forEach(p => fieldsOf(p).forEach(f => { if (lc(f.name) === n || lc(f.name) === n2) out.push(f); })); return out; };
+  /** Compile one property condition of a filter query (name op value: =, !=, <, >, contains, is empty …) into a test on tasks, with an error for an unknown property. */
   function cfCond(name, op, raw, ctx) {
     op = op.trim().toLowerCase(); let val = String(raw || "").trim().replace(/^"(.*)"$/, "$1"); const n = lc(name), n2 = n.replace(/_/g, " ");
     if (op === "is") op = "="; if (op === "is not") op = "!=";
@@ -1067,6 +1123,7 @@ const PROP_TYPES = {};
   }
   const isPlain = q => /^[\p{L}\p{N}\s'’.\-_/]+$/u.test(q) && !/^\s*$/.test(q);
   function cfText(t) { return fieldsOf(projOf(t)).map(f => textOf(t, f)).filter(Boolean).join(" "); }
+  /** Filter.compile with property conditions: each name-op-value term becomes a placeholder label the original compiler parses, then its test is applied; plain queries go straight through. */
   function withCf(orig, q, ctx) {
     q = String(q == null ? "" : q); const conds = [];
     const q2 = q.replace(CF_RE, (m, qn, wn, op, val) => { conds.push(cfCond(qn || wn, op, val, ctx)); return `labels in afdq${conds.length - 1}z`; });

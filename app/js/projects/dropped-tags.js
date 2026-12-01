@@ -18,6 +18,7 @@
   window.tagIsDropped = isDroppedKey;
   Pipes.add("tags:all", (r, opts) => (opts && opts.withDropped ? r : r.filter(x => !isDroppedKey(x))));
   Pipes.add("contexts:all", (r, opts) => (opts && opts.withDropped ? r : r.filter(x => !isDroppedKey("@" + x))));
+  /** Drop or restore a tag or context (key "@ctx" or "tag"): saves the settings and toasts what changed. */
   function toggleTagDrop(key) {
     const d = Object.assign({}, droppedMap()); const was = !!d[key];
     if (was) delete d[key]; else d[key] = true;

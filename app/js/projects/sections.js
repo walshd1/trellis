@@ -13,6 +13,7 @@
      8. INSERT A HEADING FROM THE KEYBOARD (Things Cmd+Shift+N → Alt+Shift+N)
      ====================================================================== */
   const typing = isTypingEl;
+  /** Insert a heading in the open project at the keyboard task's place (or at the end), from the keyboard; toasts outside a project. → whether it inserted */
   function insertHeading() {
     const r = String(S.route || ""); if (!r.startsWith("project-")) { toast(IT("hdOnlyProj", "Headings go in projects. Open a project first.")); return false; }
     const p = S.projects[r.slice(8)]; if (!p) return false;

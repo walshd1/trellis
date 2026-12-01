@@ -9,6 +9,7 @@
 "use strict";
 (() => {
   const isSep = l => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+  /** The cells of one pipe-table line (outer pipes dropped, "\|" kept as a literal pipe), trimmed. */
   function cells(l) {
     let s = String(l).trim(); if (s.startsWith("|")) s = s.slice(1); if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
     const out = []; let cur = "";
@@ -51,6 +52,7 @@
   const attOf = id => { const t = S.tasks[S.openId]; let a = t && (t.attachments || []).find(x => x.id === id); if (!a) { for (const x of everyTask()) { a = (x.attachments || []).find(y => y.id === id); if (a) break; } } if (!a && window.AFP && AFP.pages) { for (const p of AFP.pages({ all: true })) { a = (p.attachments || []).find(y => y.id === id); if (a) break; } } return a || null; }; // pages too: large files of an imported vault (w12n)
   const attData = id => { const a = attOf(id); return a ? (typeof attSrc === "function" ? attSrc(a) : a.data || "") : ""; };
   let rtRange = null;
+  /** Rich editor commands added here: insert a table, or a row after the last one when the caret is in a table; an image from the task's attachments. */
   function rtCmd(v, ed) {
     if (v === "table") {
       const sel = getSelection(); let n = sel && sel.anchorNode; while (n && n !== ed && n.nodeName !== "TABLE") n = n.parentNode;
@@ -63,6 +65,7 @@
       ui().imgPick = !ui().imgPick; renderPicker();
     }
   }
+  /** Show (or remove) the image picker under the rich editor toolbar: the task's image attachments to insert. */
   function renderPicker() {
     const bar = $1("#drawer .ux-rt-bar"); if (!bar) return; let box = $1("#drawer .w5b-imgpick");
     if (!ui().imgPick) { if (box) box.remove(); return; }
@@ -70,6 +73,7 @@
     const html = `<div class="w5b-imgpick" role="group" aria-label="${esc(IT("imgPick", "Insert an image"))}">${imgs.map(a => `<button type="button" class="w5b-imgo" data-act="w5b-rt-img" data-v="${esc(a.id)}" title="${esc(a.name)}"><img src="${esc(typeof attSrc === "function" ? attSrc(a) : a.data || "")}" alt="${esc(a.name)}"></button>`).join("") || `<span class="muted w5b-small">${esc(IT("imgNone", "No images attached yet."))}</span>`}<label class="btn sm">${esc(IT("imgUpload", "Attach an image…"))}<input type="file" accept="image/*" hidden data-act-change="w5b-rt-up"></label></div>`;
     if (box) box.outerHTML = html; else bar.insertAdjacentHTML("afterend", html);
   }
+  /** Insert attachment a as an image at the remembered caret position of the rich editor. */
   function insertImg(a) {
     const ed = $1("#ux-rich"); if (!ed || !a) return; ed.focus(); const s = getSelection(); if (rtRange) { s.removeAllRanges(); s.addRange(rtRange); }
     document.execCommand("insertHTML", false, `<img src="${esc(typeof attSrc === "function" ? attSrc(a) : a.data || "")}" alt="${esc(String(a.name || "").replace(/[[\]]/g, ""))}" data-att="${esc(a.id)}">&#8203;`);
@@ -83,6 +87,7 @@
     const path = n => { const p = []; while (n && !isEd(n)) { const par = n.parentNode; if (!par) return null; p.unshift([...par.childNodes].indexOf(n)); n = par; } return isEd(n) ? p : null; };
     const sp = path(r.startContainer), ep = path(r.endContainer); return sp && ep ? { sp, so: r.startOffset, ep, eo: r.endOffset } : null;
   }
+  /** A Range in to from a snapshot of child-index paths and offsets (snap.sp / ep) taken in an equal tree; null when the paths no longer exist. */
   function restoreRange(snap, to) {
     if (!snap || !to) return null; const walk = p => { let n = to; for (const i of p) { n = n && n.childNodes[i]; } return n || null; };
     try {
@@ -115,6 +120,7 @@
   const BG_MAX = 400 * 1024, BG_TOTAL = 1.6 * 1024 * 1024, BG_COUNT = 6;
   const bgList = () => (Array.isArray(S.settings.bgPhotos) ? S.settings.bgPhotos : []).filter(p => p && p.id && p.data);
   const bgSyncOn = () => (typeof lpGet === "function" ? lpGet("w5bBgSync", true) !== false : true);
+  /** Re-encode an image as a JPEG data URL under the shared-background size cap, trying smaller sizes and qualities in turn; null when it can't be made small enough. */
   async function encodeSmall(blob) {
     if (typeof createImageBitmap !== "function") return null;
     const bm = await createImageBitmap(blob);
@@ -126,6 +132,7 @@
     }
     return null;
   }
+  /** Share an uploaded background photo through sync: made small enough (encodeSmall) and added to the synced list. → whether it is shared */
   async function bgShare(id) {
     const UXo = window.UX; if (!UXo || !UXo.imgs) return false; const m = (UXo.imgMeta || []).find(x => x.id === id); const url = UXo.imgs.get(id); if (!m || !url) return false;
     if (bgList().some(p => p.id === id)) return true;
@@ -140,6 +147,7 @@
   }
   W.bgShare = bgShare;
   let bgSig = null;
+  /** Add synced background photos this device doesn't have yet to the photo list (once per change of the synced list). */
   function bgAdopt() {
     const UXo = window.UX; if (!UXo || !UXo.imgs) return; const list = bgList(); const sig = J(list.map(p => [p.id, p.updatedAt]));
     if (sig === bgSig) return; bgSig = sig; let changed = false;
@@ -147,6 +155,7 @@
     if (changed && UXo.applyTheme) UXo.applyTheme();
   }
   if (window.UX && window.UX.ready) window.UX.ready.then(() => bgAdopt());
+  /** Update the background dialog's note to say whether photos sync. */
   const bgNote = () => { const s = $1("#modalWrap .ux-theme-modal .sub"); if (s) s.textContent = bgSyncOn() ? IT("bgSub", "The choice syncs with your lists. Uploaded photos sync too, made smaller (up to 400 KB); a photo that can't be made that small stays on this device.") : IT("bgSubOff", "The choice syncs with your lists. Photos you upload stay on this device (photo sync is off in Settings → Appearance)."); };
   ["ux-theme", "ux-bg-set"].forEach(k => { if (ACT[k]) Layers.add("act:" + k, (args, inner) => { const r = inner(args); bgNote(); return r; }); });
   if (ACT["ux-bg-upload"]) Layers.add("act:ux-bg-upload", async (args, inner) => { const before = new Set(((window.UX || {}).imgMeta || []).map(m => m.id)); const r = await inner(args); const add = ((window.UX || {}).imgMeta || []).find(m => !before.has(m.id)); if (add && bgSyncOn()) { await bgShare(add.id); bgSig = null; } bgNote(); return r; });

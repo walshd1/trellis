@@ -12,6 +12,7 @@
      8. Project pages: bar (filters, calendar layout), calendar view (Todoist 54), note lists (TickTick 12/42)
      ====================================================================== */
   const projView = p => (p.views || []).find(v => v.id === p.viewId) || (p.views || [])[0];
+  /** A project's calendar layout: the month grid from the week start with the project's filtered tasks on their days, and month navigation. */
   function projectCalHTML(p) {
     S.ui.vxPCal = S.ui.vxPCal || {}; const T = today(); const cur = S.ui.vxPCal[p.id] || T.slice(0, 7);
     const [y, m] = cur.split("-").map(Number); const first = ymd(new Date(y, m - 1, 1)); const ws = S.settings.weekStart ?? 1;
@@ -33,6 +34,7 @@
     if (!v) { v = { id: newId(), kind: c.v, title: c.v === "calendar" ? VT("calendar", "Calendar") : VT("notes", "Notes") }; p.views = (p.views || []).concat([v]); }
     p.viewId = v.id; saveProject(p); headKey = null; render();
   };
+  /** A note list project's cards: pinned first, then most recently changed, each with title and excerpt; an empty state when there are none. */
   function noteCardsHTML(p) {
     const ns = applyVx(all().filter(t => t.projectId === p.id && t.status !== "archived"), "vx-project").sort((a, b) => (VS(b, "pinned") ? 1 : 0) - (VS(a, "pinned") ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0));
     if (!ns.length) return emptyHTML("note", VT("noNotes", "No notes yet"), VT("noNotesSub", "Type a title above to add a note. Open it to write the note itself."));
@@ -71,7 +73,9 @@
   }
   ACT["new-note-list"] = () => { const p = createProject({ name: VT("newNoteList", "Notes") }); p.noteList = true; saveProject(p); go("project-" + p.id); toast(VT("noteListMade", "Note list created. Rename it from the project menu.")); };
   ACT["note-list-toggle"] = () => { const p = S.projects[curRoute().slice(8)]; if (!p) return; p.noteList = !p.noteList; saveProject(p); headKey = null; render(); };
+  /** Turn task id into a note (reference, not focused), with Undo in the toast. */
   function toNote(id) { const t = S.tasks[id]; if (!t) return; const prev = { status: t.status, note: !!t.note }; updateTask(id, { note: true, status: "reference", focused: false }); toast(VT("convertedNote", "Converted to a note"), () => updateTask(id, prev)); }
+  /** Turn note id back into a task (a reference becomes Next), with Undo in the toast. */
   function toTask(id) { const t = S.tasks[id]; if (!t) return; const prev = { status: t.status, note: !!t.note }; updateTask(id, { note: false, status: t.status === "reference" ? "next" : t.status }); toast(VT("convertedTask", "Converted to a task"), () => updateTask(id, prev)); }
   ACT["task-to-note"] = (el, e, c) => { if (e && e.stopPropagation) e.stopPropagation(); toNote(c.id || S.openId); };
   ACT["note-to-task"] = (el, e, c) => { if (e && e.stopPropagation) e.stopPropagation(); toTask(c.id || S.openId); };
@@ -83,7 +87,11 @@
   ROW_META.push(t => (t.note ? `<span class="vx-notechip">${ic("note")}${esc(VT("note", "Note"))}</span>` : "") + (VS(t, "pinned") && isOpen(t) ? `<span class="vx-pinchip" title="${esc(VT("pinned", "Pinned"))}">${icn("pin")}</span>` : ""));
   // Views manager: offer Calendar as a view type
   Pipes.add("modal:html", html => (typeof html === "string" && /pj-addview/.test(html) && !/value="calendar"/.test(html) ? html.replace(/(<select class="ctl" name="kind"[^>]*>[\s\S]*?)(<\/select>)/, `$1<option value="calendar">${esc(VT("calendar", "Calendar"))}</option>$2`) : html));
-  MODAL_AFTER.push(html => { if (typeof html === "string" && /data-form="pj-filter"/.test(html)) { try { W._h.mountBuilder(); } catch (e) { console.error(e); } } });
+  /* The saved filter dialog's point-and-click builder: js/views/filter-builder.js, the "filterbuilder" Lazy group (no switch:
+     part of the dialog; loaded when the browser is idle, or when the dialog first opens). Mounted at once once it is loaded. */
+  Lazy.group("filterbuilder", { files: ["js/views/filter-builder.js"], eager: "idle", kb: 7, area: "views" });
+  const mountFb = () => { try { W._h.mountBuilder(); } catch (e) { console.error(e); } };
+  MODAL_AFTER.push(html => { if (typeof html === "string" && /data-form="pj-filter"/.test(html)) { if (Lazy.loaded("filterbuilder")) mountFb(); else Lazy.use("filterbuilder", mountFb); } });
   Object.assign(W._h, { toNote, toTask });
 
   addStyle(`

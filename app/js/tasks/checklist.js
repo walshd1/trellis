@@ -15,11 +15,13 @@
      ====================================================================== */
   const stepsOf = () => { const t = S.tasks[S.openId]; return t ? t.steps || [] : []; };
   const newStepIds = new Set(); W.newSteps = newStepIds; // js/tasks/checklist.js drops an empty one when the drawer closes (Esc)
+  /** Focus checklist step sid's text field (or its grip), retrying after the drawer redraws. */
   function focusStep(sid, grip) {
     const f = () => { const el = $1(grip ? `#drawer .w6u-grip[data-v="${CSS.escape(sid)}"]` : `#drawer input[data-f="stepText"][data-sid="${CSS.escape(sid)}"]`); if (el && document.activeElement !== el) el.focus(); };
     f(); setTimeout(f, 0); setTimeout(f, 60);
   }
   const say = msg => { const l = $1("#w6uLive") || $1("#w7uLive"); if (l) l.textContent = msg; };
+  /** Run a step action on the open task (move up / down, indent, delete, convert to task…), keeping typed text and the focus. → whether it ran */
   function stepAction(sid, what, focusGrip) {
     const t = S.tasks[S.openId]; if (!t) return false; const st = t.steps || []; const i = st.findIndex(s => s.id === sid); if (i < 0) return false;
     // keep text typed but not yet saved
@@ -37,7 +39,9 @@
   }
   W.stepAction = stepAction;
   let menuSid = null; // open menu survives drawer re-renders (debounced saves re-render the drawer)
+  /** Close the open step menu, its button collapsed and optionally focused again. */
   function closeStepMenu(refocus) { menuSid = null; const m = $1("#drawer .w7u-stepmenu"); if (!m) return; const sid = m.dataset.sid; m.remove(); const b = sid && $1(`#drawer .w7u-stepmore[data-v="${CSS.escape(sid)}"]`); if (b) { b.setAttribute("aria-expanded", "false"); if (refocus) b.focus(); } }
+  /** Open (or toggle) the ⋯ menu of a checklist step: move, indent, convert to task, delete; arrow keys move through it. */
   function openStepMenu(btn, keep) {
     const sid = btn.dataset.v; const was = $1("#drawer .w7u-stepmenu"); const same = was && was.dataset.sid === sid; if (!keep) { closeStepMenu(); if (same) return; }
     const st = stepsOf(); const i = st.findIndex(s => s.id === sid); if (i < 0) return;
@@ -48,6 +52,7 @@
   }
   ACT["w7u-step-menu"] = (el, e) => { if (e && e.stopPropagation) e.stopPropagation(); openStepMenu(el); };
   ACT["w7u-step-do"] = (el, e) => { if (e && e.stopPropagation) e.stopPropagation(); stepAction(el.dataset.sid, el.dataset.v, false); };
+  /** Add a ⋯ menu button to every checklist step of the drawer (once), before its delete button. */
   function decorateStepMenus() {
     $all("#drawer .steps > .step[data-w6u-sid]").forEach(el => {
       if (el.querySelector(".w7u-stepmore")) return; const sid = el.dataset.w6uSid; const del = el.querySelector('[data-act="del-step"]');
@@ -94,6 +99,7 @@
     }, 0);
   });
 
+  /** Add the polite live region used to announce checklist moves (once). */
   const live = () => { if ($1("#w7uLive") || !document.body) return; const d = document.createElement("div"); d.id = "w7uLive"; d.className = "w6u-sr"; d.setAttribute("aria-live", "polite"); document.body.appendChild(d); };
   live();
 

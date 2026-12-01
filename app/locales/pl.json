@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Galeria szablonów",
   "lzf.galleryH": "Gotowe projekty. Użyj jednego bez zmian albo zapisz kopię w swoich szablonach i ją zmień.",
   "lzf.reports": "Podsumowanie",
-  "lzf.reportsH": "Raport z tego, co ukończono, pogrupowany według listy lub daty, gotowy do skopiowania lub udostępnienia.",
+  "lzf.reportsH": "Raport podsumowania tego, co ukończono. Wyłączenie ukrywa też wykresy w Postępach i świętowanie przy Zakończ dzień.",
   "lzf.wb": "Tablice",
   "lzf.wbH": "Rysuj na stronach: kształty, karteczki, łączniki, mapy myśli i ramki do prezentacji. Twoje tablice nadal się synchronizują, gdy to jest wyłączone.",
   "lzf.conn": "Jira i aplikacje Omni",
@@ -8440,5 +8440,7 @@
   "lzf.cmt": "Komentarze na stronach",
   "lzf.cmtH": "Zaznacz tekst na stronie, aby go skomentować, odpowiadać i rozwiązywać wątki. Komentarze innych nadal się synchronizują i powiadamiają cię, gdy ta funkcja jest wyłączona.",
   "lzf.ai": "Narzędzia AI dla stron",
-  "lzf.aiH": "Pytaj AI obok strony, opisuj obrazy, objaśniaj kod oraz twórz mapy myśli i slajdy. Przygotowywane w tle, gdy dostawca AI jest skonfigurowany."
+  "lzf.aiH": "Pytaj AI obok strony, opisuj obrazy, objaśniaj kod oraz twórz mapy myśli i slajdy. Przygotowywane w tle, gdy dostawca AI jest skonfigurowany.",
+  "lzf.tt": "Dziennik pracy i Zakończ dzień",
+  "lzf.ttH": "Strony Dziennik pracy i Zakończ dzień oraz eksport dziennika. Wyłączenie je ukrywa; minutnik, przyciski odtwarzania i zmierzony czas działają dalej."
 }

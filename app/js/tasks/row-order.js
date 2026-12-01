@@ -17,6 +17,7 @@
     if (!row || row.dataset.dragTask || row.closest(".pj-sec-list, [data-pv]") || !row.parentElement || !row.parentElement.classList.contains("list")) return;
     dragRow = { id: row.dataset.id, list: row.parentElement, depth: +(row.dataset.depth || 0) };
   });
+  /** The row under el when it is a valid drop target for the dragged row (same list, same depth, not itself); null otherwise. */
   const sameList = el => { const row = el && el.closest && el.closest("#viewBody .row[data-id]"); return dragRow && row && row.parentElement === dragRow.list && row.dataset.id !== dragRow.id && +(row.dataset.depth || 0) === dragRow.depth ? row : null; };
   document.addEventListener("dragover", e => { const row = sameList(e.target); $all(".vx-drop-b,.vx-drop-a").forEach(x => x !== row && x.classList.remove("vx-drop-b", "vx-drop-a")); if (!row) return; e.preventDefault(); const r = row.getBoundingClientRect(); row.classList.toggle("vx-drop-b", e.clientY < r.top + r.height / 2); row.classList.toggle("vx-drop-a", e.clientY >= r.top + r.height / 2); });
   document.addEventListener("drop", e => {
@@ -59,6 +60,7 @@
       pin.concat(blocks.filter(b => !pin.includes(b))).flat().forEach(el => list.appendChild(el));
     });
   });
+  /** Pin or unpin task id at the top of its list, with a toast. */
   function togglePin(id) { const t = S.tasks[id]; if (!t) return; updateTask(id, { pinned: !VS(t, "pinned") }); toast(VS(t, "pinned") ? VT("pinnedT", "Pinned to the top of its list") : VT("unpinnedT", "Unpinned")); }
   ACT["pin-task"] = (el, e, c) => { if (e && e.stopPropagation) e.stopPropagation(); togglePin(c.id || S.openId); if (S.openId && typeof renderDrawer === "function") renderDrawer(); };
   W.togglePin = togglePin;
@@ -84,6 +86,7 @@
     if (!col || col.dataset.bucket === db.id) return; e.preventDefault(); const r = col.getBoundingClientRect(); moveBucket(db, col.dataset.bucket, e.clientX > r.left + r.width / 2);
   });
   document.addEventListener("dragend", () => { if (dragBucket) { dragBucket = null; $all(".vx-bover,.vx-col-drag").forEach(x => x.classList.remove("vx-bover", "vx-col-drag")); } });
+  /** Move the dragged kanban bucket before or after targetId in its view (project or saved filter). → whether it moved */
   function moveBucket(db, targetId, after) {
     const o = db.kind === "project" ? S.projects[db.oid] : (S.settings.filters || []).find(f => f.id === db.oid); const v = o && (o.views || []).find(x => x.id === db.vid); if (!v || !v.buckets) return false;
     const b = v.buckets.find(x => x.id === db.id); if (!b) return false; const rest = v.buckets.filter(x => x !== b); const j = rest.findIndex(x => x.id === targetId); if (j < 0) return false;

@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Galerie šablon",
   "lzf.galleryH": "Hotové projekty. Použijte jeden tak, jak je, nebo si uložte kopii do svých šablon a upravte ji.",
   "lzf.reports": "Souhrn",
-  "lzf.reportsH": "Přehled toho, co jste dokončili, seskupený podle seznamu nebo data, připravený ke zkopírování nebo sdílení.",
+  "lzf.reportsH": "Souhrnný přehled toho, co jste dokončili. Vypnutím skryjete také grafy v Pokroku a oslavu při Ukončení dne.",
   "lzf.wb": "Tabule",
   "lzf.wbH": "Kreslete na stránky: tvary, lepicí poznámky, spojnice, myšlenkové mapy a rámce k prezentaci. Vaše tabule se synchronizují i tehdy, když je tato funkce vypnutá.",
   "lzf.conn": "Jira a aplikace Omni",
@@ -8440,5 +8440,7 @@
   "lzf.cmt": "Komentáře na stránkách",
   "lzf.cmtH": "Označte text na stránce a okomentujte ho, odpovídejte a uzavírejte vlákna. Komentáře ostatních se synchronizují a upozorňují vás, i když je tato funkce vypnutá.",
   "lzf.ai": "Nástroje AI pro stránky",
-  "lzf.aiH": "Ptejte se AI vedle stránky, popisujte obrázky, vysvětlujte kód a vytvářejte myšlenkové mapy a snímky. Připraví se na pozadí, jakmile nastavíte poskytovatele AI."
+  "lzf.aiH": "Ptejte se AI vedle stránky, popisujte obrázky, vysvětlujte kód a vytvářejte myšlenkové mapy a snímky. Připraví se na pozadí, jakmile nastavíte poskytovatele AI.",
+  "lzf.tt": "Pracovní deník a Ukončit den",
+  "lzf.ttH": "Stránky Pracovní deník a Ukončit den a export deníku. Vypnutím je skryjete; časovač, tlačítka spuštění a změřený čas fungují dál."
 }

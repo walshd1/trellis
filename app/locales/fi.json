@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Mallipohjagalleria",
   "lzf.galleryH": "Valmiita projekteja. Käytä sellaisenaan tai tallenna kopio mallipohjiisi ja muokkaa sitä.",
   "lzf.reports": "Yhteenveto",
-  "lzf.reportsH": "Raportti siitä, mitä sait valmiiksi, listoittain tai päivittäin ryhmiteltynä, valmiina kopioitavaksi tai jaettavaksi.",
+  "lzf.reportsH": "Yhteenvetoraportti siitä, mitä sait valmiiksi. Kun se on pois päältä, myös Edistymisen kaaviot ja Päätä päivä -juhlistus piilotetaan.",
   "lzf.wb": "Taulut",
   "lzf.wbH": "Piirrä sivuille: muotoja, muistilappuja, yhdysviivoja, miellekarttoja ja kehyksiä esitettäväksi. Taulusi synkronoituvat edelleen, kun tämä on pois päältä.",
   "lzf.conn": "Jira ja Omni-sovellukset",
@@ -8440,5 +8440,7 @@
   "lzf.cmt": "Kommentit sivuilla",
   "lzf.cmtH": "Valitse tekstiä sivulta kommentoidaksesi sitä, vastataksesi ja ratkaistaksesi ketjuja. Muiden kommentit synkronoituvat ja ilmoittavat sinulle, vaikka tämä on pois päältä.",
   "lzf.ai": "Sivujen tekoälytyökalut",
-  "lzf.aiH": "Kysy tekoälyltä sivun vieressä, kuvaile kuvia, selitä koodia ja tee miellekarttoja ja dioja. Valmistellaan taustalla, kun tekoälypalvelu on määritetty."
+  "lzf.aiH": "Kysy tekoälyltä sivun vieressä, kuvaile kuvia, selitä koodia ja tee miellekarttoja ja dioja. Valmistellaan taustalla, kun tekoälypalvelu on määritetty.",
+  "lzf.tt": "Työloki ja Päätä päivä",
+  "lzf.ttH": "Työloki- ja Päätä päivä -sivut sekä työlokin vienti. Pois päältä ne piilotetaan; ajastin, käynnistyspainikkeet ja kirjattu aika toimivat edelleen."
 }

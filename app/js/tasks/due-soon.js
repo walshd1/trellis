@@ -16,7 +16,9 @@
   const soonDays = () => { const n = S.settings.dueSoonDays; return Number.isFinite(+n) && n !== null && n !== "" ? Math.max(0, Math.min(14, +n)) : 2; };
   const soonEnd = () => addDays(today(), soonDays());
   window.isDueSoon = t => { if (!t || !t.due || !isOpen(t)) return false; const d = dateOf(t.due), T = today(); return d >= T && d <= soonEnd(); };
+  /** Tasks due soon (references left out), by due date then default order; area filter and held tasks applied. */
   const soonTasks = () => heldOut(areaFiltered(all()).filter(t => isDueSoon(t) && t.status !== "reference")).sort((a, b) => (a.due || "").localeCompare(b.due || "") || byDefault(a, b));
+  /** Open overdue tasks (due or planned before today, references left out) in default order; area filter and held tasks applied. */
   const overdueTasks = () => heldOut(areaFiltered(all()).filter(t => isOpen(t) && t.status !== "reference" && ((t.due && dateOf(t.due) < today()) || isPlannedOverdue(t)))).sort(byDefault);
   AFTER.push(() => {
     const T = today();

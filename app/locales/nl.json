@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Sjablonengalerij",
   "lzf.galleryH": "Kant-en-klare projecten. Gebruik er een zoals het is, of sla een kopie op in je sjablonen en pas die aan.",
   "lzf.reports": "Samenvatting",
-  "lzf.reportsH": "Een verslag van wat je hebt voltooid, gegroepeerd per lijst of per datum, klaar om te kopiëren of te delen.",
+  "lzf.reportsH": "Het overzicht van wat je hebt voltooid. Uitzetten verbergt ook de grafieken bij Voortgang en de viering bij Dag afsluiten.",
   "lzf.wb": "Whiteboards",
   "lzf.wbH": "Teken op pagina's: vormen, plaknotities, verbindingslijnen, mindmaps en kaders om te presenteren. Je borden blijven synchroniseren terwijl dit uit staat.",
   "lzf.conn": "Jira en Omni-apps",
@@ -8440,5 +8440,7 @@
   "lzf.cmt": "Opmerkingen op pagina's",
   "lzf.cmtH": "Selecteer tekst op een pagina om er een opmerking bij te maken, te antwoorden en draadjes af te ronden. Opmerkingen van anderen worden ook gesynchroniseerd en gemeld als dit uit staat.",
   "lzf.ai": "AI-hulpmiddelen voor pagina's",
-  "lzf.aiH": "AI vragen naast een pagina, afbeeldingen beschrijven, code uitleggen en mindmaps en dia's maken. Wordt op de achtergrond klaargezet zodra een AI-aanbieder is ingesteld."
+  "lzf.aiH": "AI vragen naast een pagina, afbeeldingen beschrijven, code uitleggen en mindmaps en dia's maken. Wordt op de achtergrond klaargezet zodra een AI-aanbieder is ingesteld.",
+  "lzf.tt": "Werklogboek en Dag afsluiten",
+  "lzf.ttH": "De pagina's Werklogboek en Dag afsluiten en de export van het werklogboek. Uitzetten verbergt ze; de timer, de startknoppen en de geregistreerde tijd blijven werken."
 }

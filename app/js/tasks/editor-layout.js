@@ -50,6 +50,7 @@
     const b = el.closest(".dsec-b"); if (!b) return null; n = el; while (n.parentElement && n.parentElement !== b) n = n.parentElement;
     return n.parentElement === b ? [n] : null;
   }
+  /** Drawer layout (DRAWER_AFTER): hide the fields the layout hides (unless they hold a value or "Show all" is on), in the layout's order, with the Show all toggle. */
   function decorateLayout() {
     const dr = $1("#drawer"); const t = S.tasks[S.openId]; if (!dr || !t || dr.hidden) return;
     const el = EL(); const hid = el.hidden || {}; const showAll = S.ui.uxMore === t.id;
@@ -84,6 +85,7 @@
   ACT["ux-more"] = () => { const id = S.openId; S.ui.uxMore = S.ui.uxMore === id ? null : id; renderDrawer(); };
   /* Editor mode: side panel (default), Pop-up (centred dialog) or In-row (opens under the task's row). */
   let inrowRO = null, inrowPos = null;
+  /** Place the task editor for the layout mode: side panel, centred dialog or in the row (inserted under the open row, the gap kept while it is open). */
   function placeEditor() {
     const mode = EL().mode; const dr = $1("#drawer"); if (!dr || !document.body) return;
     document.body.dataset.uxEditor = mode; inrowPos = null;
@@ -147,6 +149,7 @@
     W.drawerHooks.forEach(f => { try { f(); } catch (e) { console.error(e); } }); // wave 12: after-render hooks for the editor (js/settings/look-presets.js)
     try { placeEditor(); } catch (e) { console.error(e); }
   });
+  /** Merge patch into the editor layout setting, save, re-place and redraw the editor and refresh Settings. */
   const setEL = patch => { S.settings.editorLayout = Object.assign({}, EL(), patch); saveSettings(); placeEditor(); if (S.openId && typeof renderDrawer === "function" && !$1("#drawer").hidden) renderDrawer(); refresh(); };
   ACT["ux-el-mode"] = (el, e, c) => setEL({ mode: c.v });
   ACT["ux-el-notes"] = (el, e, c) => setEL({ notes: c.v });
@@ -160,6 +163,7 @@
     setEL(kind === "sec" ? { order: list } : { fields: list });
   };
   ACT["ux-el-reset"] = () => { S.settings.editorLayout = null; delete S.settings.editorLayout; saveSettings(); placeEditor(); refresh(); if (S.openId && !$1("#drawer").hidden) renderDrawer(); };
+  /** Settings → Task editor: mode (side, dialog, in row), width, which fields show and their order, with Reset. */
   function editorSettingsHTML() {
     const el = EL(); const seg = (act, cur, opts) => `<span class="seg">${opts.map(([v, l]) => `<button type="button" class="${cur === v ? "on" : ""}" aria-pressed="${cur === v}" data-act="${act}" data-v="${v}">${esc(l)}</button>`).join("")}</span>`;
     const mv = (kind, key, i, n) => `<button type="button" class="icon-btn sm" data-act="ux-el-move" data-v="${kind}:${key}:-1" ${i === 0 ? "disabled" : ""} aria-label="${esc(UT("moveUp", "Move up"))}">↑</button><button type="button" class="icon-btn sm" data-act="ux-el-move" data-v="${kind}:${key}:1" ${i === n - 1 ? "disabled" : ""} aria-label="${esc(UT("moveDown", "Move down"))}">↓</button>`;

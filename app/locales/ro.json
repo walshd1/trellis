@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Galerie de șabloane",
   "lzf.galleryH": "Proiecte gata făcute. Folosește unul așa cum e sau salvează o copie în șabloanele tale și modific-o.",
   "lzf.reports": "Rezumat",
-  "lzf.reportsH": "Un raport cu ce ai finalizat, grupat pe liste sau date, gata de copiat sau distribuit.",
+  "lzf.reportsH": "Raportul Rezumat cu ce ai finalizat. Dezactivarea lui ascunde și graficele din Progres și sărbătorirea de la Încheie ziua.",
   "lzf.wb": "Table albe",
   "lzf.wbH": "Desenează pe pagini: forme, notițe adezive, conectori, hărți mentale și cadre de prezentat. Tablele tale se sincronizează în continuare cât timp aceasta este dezactivată.",
   "lzf.conn": "Jira și aplicațiile Omni",
@@ -8440,5 +8440,7 @@
   "lzf.cmt": "Comentarii pe pagini",
   "lzf.cmtH": "Selectează text pe o pagină pentru a-l comenta, a răspunde și a rezolva firele. Comentariile altora se sincronizează și te anunță în continuare cât timp aceasta este oprită.",
   "lzf.ai": "Instrumente AI pentru pagini",
-  "lzf.aiH": "Întreabă AI lângă o pagină, descrie imagini, explică cod și creează hărți mentale și diapozitive. Se pregătește în fundal după ce este configurat un furnizor AI."
+  "lzf.aiH": "Întreabă AI lângă o pagină, descrie imagini, explică cod și creează hărți mentale și diapozitive. Se pregătește în fundal după ce este configurat un furnizor AI.",
+  "lzf.tt": "Jurnal de lucru și Încheie ziua",
+  "lzf.ttH": "Paginile Jurnal de lucru și Încheie ziua și exportul jurnalului. Dezactivarea le ascunde; cronometrul, butoanele de pornire și timpul înregistrat funcționează în continuare."
 }

@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Vorlagengalerie",
   "lzf.galleryH": "Fertige Projekte. Nutze eines unverändert oder speichere eine Kopie in deinen Vorlagen und passe sie an.",
   "lzf.reports": "Zusammenfassung",
-  "lzf.reportsH": "Ein Bericht über das, was du erledigt hast, nach Liste oder Datum gruppiert, bereit zum Kopieren oder Teilen.",
+  "lzf.reportsH": "Der Zusammenfassungsbericht über das, was du erledigt hast. Ausgeschaltet blendet er auch die Fortschritt-Diagramme und die Feier bei „Tag abschließen“ aus.",
   "lzf.wb": "Whiteboards",
   "lzf.wbH": "Auf Seiten zeichnen: Formen, Haftnotizen, Verbinder, Mindmaps und Rahmen zum Präsentieren. Deine Whiteboards werden weiter synchronisiert, solange dies aus ist.",
   "lzf.conn": "Jira und Omni-Apps",
@@ -8440,5 +8440,7 @@
   "lzf.cmt": "Kommentare auf Seiten",
   "lzf.cmtH": "Text auf einer Seite markieren, um ihn zu kommentieren, zu antworten und Threads zu erledigen. Kommentare anderer werden weiter synchronisiert und melden sich, solange dies aus ist.",
   "lzf.ai": "KI-Werkzeuge für Seiten",
-  "lzf.aiH": "Neben einer Seite die KI fragen, Bilder beschreiben, Code erklären sowie Mindmaps und Folien erstellen. Wird im Hintergrund vorbereitet, sobald ein KI-Anbieter eingerichtet ist."
+  "lzf.aiH": "Neben einer Seite die KI fragen, Bilder beschreiben, Code erklären sowie Mindmaps und Folien erstellen. Wird im Hintergrund vorbereitet, sobald ein KI-Anbieter eingerichtet ist.",
+  "lzf.tt": "Arbeitsprotokoll und Tag abschließen",
+  "lzf.ttH": "Die Seiten Arbeitsprotokoll und Tag abschließen und der Export des Arbeitsprotokolls. Ausgeschaltet sind sie verborgen; Timer, Start-Schaltflächen und erfasste Zeit funktionieren weiter."
 }

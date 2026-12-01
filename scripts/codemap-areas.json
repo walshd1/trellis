@@ -866,6 +866,11 @@
    "area": "tasks",
    "to": "js/tasks/time-tracking.js"
   },
+  "js/tasks/time-tracking-ui.js": {
+   "area": "tasks",
+   "to": "js/tasks/time-tracking-ui.js",
+   "note": "Finish day, the Worklog and its export and the time-tracking Settings section, split from js/tasks/time-tracking.js: the \"timetracking\" Lazy group."
+  },
   "js/tasks/todoist-ticktick-extras.js": {
    "area": "tasks",
    "to": "js/tasks/todoist-ticktick-extras.js",
@@ -907,7 +912,7 @@
   "js/projects/project-views.js": {
    "area": "projects",
    "to": "js/projects/project-views.js",
-   "note": "From js/views-extra.js (step 3), at its slot in section order. Its MODAL_AFTER entry (step 5; it wrapped openModal) calls VX._h.mountBuilder (js/views/filter-builder.js, loaded after it) when the filter dialog opens; its Pipes \"modal:html\" stage adds Calendar to the views list."
+   "note": "From js/views-extra.js (step 3), at its slot in section order. Its MODAL_AFTER entry (step 5; it wrapped openModal) calls VX._h.mountBuilder (js/views/filter-builder.js, its \"filterbuilder\" Lazy group) when the filter dialog opens; its Pipes \"modal:html\" stage adds Calendar to the views list."
   },
   "js/tasks/row-order.js": {
    "area": "tasks",
@@ -917,7 +922,7 @@
   "js/views/filter-builder.js": {
    "area": "views",
    "to": "js/views/filter-builder.js",
-   "note": "From js/views-extra.js (step 3), at its slot in section order. The plan's views/filters.js part, after sections 9 to 11 in section order; js/projects/project-views.js calls VX._h.mountBuilder."
+   "note": "From js/views-extra.js (step 3), at its slot in section order. The plan's views/filters.js part; now the \"filterbuilder\" Lazy group of js/projects/project-views.js, which calls VX._h.mountBuilder."
   },
   "js/views/logbook-and-badge.js": {
    "area": "views",

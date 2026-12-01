@@ -18,6 +18,7 @@
   // selects it instead of opening it, and the bulk bar offers Select all and Done. Esc, Done, the bar's × or leaving the list
   // ends select mode. (x, Ctrl/Cmd-click, Shift-click and long-press keep working as before.)
   const selOn = () => !!S.ui.w9uSel;
+  /** Turn select mode on or off (off clears the selection), redraw and focus the Select button. */
   function setSel(on) { S.ui.w9uSel = !!on; if (!on && S.sel) S.sel.clear(); if (typeof render === "function") render(); const b = $1("#viewHead .w9u-selbtn"); if (b && on) b.focus(); }
   W.setSelectMode = setSel;
   ACT["w9u-select"] = () => setSel(!selOn());

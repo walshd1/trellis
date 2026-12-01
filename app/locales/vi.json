@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Thư viện mẫu",
   "lzf.galleryH": "Dự án dựng sẵn. Dùng nguyên như vậy, hoặc lưu một bản vào mẫu của bạn và chỉnh sửa.",
   "lzf.reports": "Tóm tắt",
-  "lzf.reportsH": "Báo cáo những gì bạn đã hoàn thành, nhóm theo danh sách hoặc ngày, sẵn sàng để sao chép hoặc chia sẻ.",
+  "lzf.reportsH": "Báo cáo Tóm tắt những gì bạn đã hoàn thành. Tắt nó cũng ẩn các biểu đồ Tiến độ và màn ăn mừng Kết thúc ngày.",
   "lzf.wb": "Bảng trắng",
   "lzf.wbH": "Vẽ trên trang: hình, ghi chú dán, đường nối, sơ đồ tư duy và khung để trình chiếu. Bảng của bạn vẫn đồng bộ khi tính năng này tắt.",
   "lzf.conn": "Jira và ứng dụng Omni",
@@ -8440,5 +8440,7 @@
   "lzf.cmt": "Bình luận trên trang",
   "lzf.cmtH": "Chọn văn bản trên trang để bình luận, trả lời và giải quyết chuỗi thảo luận. Bình luận của người khác vẫn được đồng bộ và thông báo cho bạn khi tùy chọn này tắt.",
   "lzf.ai": "Công cụ AI cho trang",
-  "lzf.aiH": "Hỏi AI bên cạnh trang, mô tả hình ảnh, giải thích mã, tạo sơ đồ tư duy và trang trình bày. Được chuẩn bị ở chế độ nền khi đã thiết lập nhà cung cấp AI."
+  "lzf.aiH": "Hỏi AI bên cạnh trang, mô tả hình ảnh, giải thích mã, tạo sơ đồ tư duy và trang trình bày. Được chuẩn bị ở chế độ nền khi đã thiết lập nhà cung cấp AI.",
+  "lzf.tt": "Nhật ký công việc và Kết thúc ngày",
+  "lzf.ttH": "Các trang Nhật ký công việc và Kết thúc ngày cùng phần xuất nhật ký. Tắt đi sẽ ẩn chúng; bộ hẹn giờ, nút bắt đầu và thời gian đã ghi vẫn hoạt động."
 }

@@ -16,6 +16,7 @@
   const confirmOn = () => S.settings.confirmDelete === true;
   const DEL_SEL = '[data-act="d-trash"], [data-act="bulk-trash"], #ctxMenu [data-cm="trash"], [data-sw-act="delete"]';
   const ARM_MS = 4000;
+  /** Arm a delete button for confirmation: it turns red and says "Confirm delete" for a few seconds, then goes back. */
   function arm(el) {
     const old = el.innerHTML, hadDanger = el.classList.contains("danger"), oldLabel = el.getAttribute("aria-label");
     el.dataset.fdArmed = String(Date.now()); el.classList.add("danger", "fd-armed");
