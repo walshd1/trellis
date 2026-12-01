@@ -13,6 +13,7 @@
      ====================================================================== */
   const PARKED = new Set(["someday", "waiting"]);
   const projOfVal = v => { if (!v) return null; const id = String(v).replace(/^p:/, ""); const p = S.projects && S.projects[id]; return p && !p.deletedAt ? p : null; };
+  /** Regroup a project select: active projects first, Someday / Waiting ones in their own optgroup; false when it is not a single project select. */
   function groupProjectSelect(sel) {
     if (!sel || sel.tagName !== "SELECT" || sel.multiple) return false;
     const opts = [...sel.querySelectorAll("option")]; if (!opts.some(o => projOfVal(o.value))) return false;

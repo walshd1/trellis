@@ -33,6 +33,7 @@
     openModal(`<h2>${esc(b.kind === "command" ? IT("bmAskRun", "Run this command?") : IT("bmAskOpen", "Open this file?"))}</h2><p class="sub">${esc(IT("bmAskSub", "This bookmark may have been added on another device. Trellis runs it only if you confirm the exact target below, and asks again if it changes."))}</p><pre class="code w5b-code">${esc(b.target)}</pre><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="w5b-bm-confirm" data-id="${esc(p.id)}" data-v="${esc(b.id)}">${esc(b.kind === "command" ? IT("bmRun", "Run") : IT("bmOpen", "Open"))}</button></div>`);
   };
   ACT["w5b-bm-confirm"] = async el => { const p = S.projects[el.dataset.id]; const b = p && (p.bookmarks || []).find(x => x.id === el.dataset.v); if (!b) return; const m = bmOk(); const bh = await bmHash(b); if (bh) m[b.id] = bh; try { localStorage.setItem(BM_OK, JSON.stringify(m)); } catch (e) {} closeModal(); runBookmark(b); };
+  /** Run a project bookmark in the desktop app: a command (program and arguments split safely) or a file path to open; records the result and toasts a failure. */
   async function runBookmark(b) {
     try {
       const inv = (c, a) => window.__TAURI__.core.invoke(c, a);

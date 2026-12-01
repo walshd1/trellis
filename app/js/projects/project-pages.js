@@ -22,6 +22,7 @@
 (() => {
   const DW = 30, RH = 34;           // gantt: px per day, px per row
   const FOCUS_MAX = 5;              // priority (starred) projects across all projects
+  /** The project flow choices (parallel, sequential across sections, sequential within sections, per section) with their labels. */
   const FLOWS_ = () => [["parallel", I7("flowParallel", "Parallel")], ["seq-all", I7("flowSeqAll", "Sequential across sections")], ["seq-section", I7("flowSeqSec", "Sequential within sections")], ["per-section", I7("flowPerSec", "Per section")]];
   const SORTS = [["manual", "Manual"], ["title", "Title"], ["due", "Due date"], ["start", "Start date"], ["end", "End date"], ["priority", "Priority"], ["percent", "% done"], ["createdAt", "Created"], ["updatedAt", "Updated"]];
   const KINDS = [["list", "List"], ["kanban", "Kanban"], ["table", "Table"], ["gantt", "Gantt"]];
@@ -56,9 +57,11 @@
     const done = work.filter(t => isDoneStatus(t)).length;
     return { done, total: work.length, open: work.length - done, pct: work.length ? Math.round((done / work.length) * 100) : 0 };
   }
+  /** A project progress bar for pr = {done, total, pct} (role progressbar with its "{done} of {total} done" label). */
   const progressBar = (pr, cls = "") => `<span class="pj-prog ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="${pr.total}" aria-valuenow="${pr.done}" aria-label="${esc(PT("projects.progress", "{done} of {total} done", pr))}"><i style="width:${pr.pct}%"></i></span>`;
   const ui = () => (S.ui.pj = S.ui.pj || { pop: null, confirm: null, rename: null, focus: null, route: null });
   const blank = v => v == null || v === "";
+  /** A comparator from [[getter, dir]] pairs: the first getter that differs decides (numbers by value, else localeCompare); empty values always sort last. */
   function cmpBy(getters) { // getters: [[fn, dir]] — empty values always sort last
     return (a, b) => {
       for (const [fn, dir] of getters) {
@@ -81,6 +84,7 @@
     const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
     return { now: new Date(), projects, areas, includeNulls: !!includeNulls, weekStart: S.settings.weekStart || 1, mode: filterMode() };
   }
+  /** Compile a view / filter query into {test, errors} with Filter.compile (the owner's includeNulls); an empty query matches everything; without Filter only "done = true / false" is understood. */
   function fCompile(q, includeNulls) {
     q = String(q || "").trim();
     if (!q) return { test: () => true, errors: [] };
@@ -91,6 +95,7 @@
     try { const r = Filter.compile(q, fOpts(includeNulls)); const errors = r.errors || []; return { test: errors.length ? () => false : r.test, errors }; }
     catch (e) { return { test: () => false, errors: [String((e && e.message) || e)] }; }
   }
+  /** The error messages of a filter query (whatever shape Filter.validate returns, normalised to a list of strings); [] when it is valid or empty. */
   function fValidate(q) {
     q = String(q || "").trim(); if (!q) return [];
     const norm = r => {
@@ -104,6 +109,7 @@
 
   /* ---------- owners (project | saved filter) ---------- */
   const filterById = id => (S.settings.filters || []).find(f => f.id === id);
+  /** Give owner o (project or saved filter) a view list and a valid active view, calling persist when it had to add or fix them. → o */
   function ensureViews(o, persist) {
     let changed = false;
     if (!Array.isArray(o.views) || !o.views.length) { o.views = defaultViews(); o.viewId = o.views[0].id; changed = true; }
@@ -111,6 +117,7 @@
     if (changed) persist();
     return o;
   }
+  /** The owner of a route: {kind: "project" | "filter" | a registered OWNERS kind, o} with its views ensured; null for other routes and deleted projects. */
   function routeOwner(route = S.route) {
     if (!route) return null;
     if (route.startsWith("project-")) { const p = S.projects[route.slice(8)]; return p && !p.deletedAt ? { kind: "project", o: ensureViews(p, () => saveProject(p)) } : null; }
@@ -122,6 +129,7 @@
   const OWNERS = {};
   const saveOwner = (kind, o) => (kind === "project" ? saveProject(o) : OWNERS[kind] ? OWNERS[kind].save(o) : saveSettings());
   const realOwner = (kind, id) => (kind === "project" ? S.projects[id] : OWNERS[kind] ? OWNERS[kind].get(id) : filterById(id));
+  /** The view context of an element: the owner and view of its [data-pv] root (else the route's owner and active view), with ro (archived project) and save(). null when there is none. */
   function ctxOf(el) {
     const root = el && el.closest && el.closest("[data-pv]");
     let kind, o, view;
@@ -130,6 +138,7 @@
     view = view || activeView(o);
     return { kind, o, view, ro: kind === "project" && o.status === "archived", save: () => saveOwner(kind, o) };
   }
+  /** The tasks an owner shows: a project's tasks, a registered owner kind's tasks, or a saved filter's matches. */
   const ownerTasks = (kind, o) => (kind === "project" ? all().filter(t => t.projectId === o.id) : OWNERS[kind] ? OWNERS[kind].tasks(o) : all().filter(fCompile(o.query, o.includeNulls).test));
 
   /* ---------- routes ---------- */
@@ -173,10 +182,12 @@
   const pjl = () => (S.ui.pjl = S.ui.pjl || { status: "active", q: "", tag: "" });
   const pjlStatus = p => (p.status === "archived" ? "archived" : ["waiting", "someday"].includes(p.status) ? p.status : "active");
   const pjlOrder = (a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.name.localeCompare(b.name);
+  /** Project p's next action: its first available Next task in manual order (not held back by its sequence); null for none. */
   function projNextAction(p) {
     const later = Engine.laterInSequence(p, all());
     return all().filter(t => t.projectId === p.id && t.status === "next" && isOpen(t) && !later.has(t.id)).sort(manualCmp(p.viewId))[0] || null;
   }
+  /** A row of the Projects page: colour, name, status, area, progress, next action, due and review dates, and the row menu; draggable for manual order. */
   function pjlRowHTML(p, canDrag) {
     const pr = projProgress(p), st = pjlStatus(p), na = st === "active" || st === "waiting" ? projNextAction(p) : null, T = today();
     const stLabel = p.status === "archived" ? (p.cancelled ? PT("projects.st.cancelled", "Cancelled") : p.completedAt ? PT("projects.st.completed", "Completed") : PT("projects.st.archived", "Archived")) : PT("projects.st." + st, st[0].toUpperCase() + st.slice(1));
@@ -219,6 +230,7 @@
     h += `<p class="muted pjl-none" hidden>${esc(PT("projects.noMatch", "No projects match your search."))}</p>`;
     return h;
   };
+  /** Filter the Projects page rows by the search words in place (rows and empty groups hidden, the empty-result note shown). */
   function pjlApplySearch() {
     const q = (pjl().q || "").toLowerCase().split(/\s+/).filter(Boolean); let any = false;
     $$("#viewBody .pjl-group").forEach(g => { let n = 0; g.querySelectorAll(".pjl-row").forEach(r => { const hit = q.every(w => r.dataset.q.includes(w)); r.hidden = !hit; if (hit) n++; }); g.hidden = !n && !!q.length && !!g.querySelector(".pjl-row"); if (n) any = true; });
@@ -252,6 +264,7 @@
   }
   function popHTML(name, inner, cls = "") { return ui().pop === name ? `<div class="pj-pop ${cls}" role="menu">${inner}</div>` : ""; }
   const mi = (act, label, icon, extra = "") => `<button class="pj-mi" data-act="${act}" ${extra}>${icon ? ic(icon) : ""}<span>${label}</span></button>`;
+  /** A project page's header: name, status, counts and progress, dates, flow, review, notes, the favourite / home / menu buttons and the views bar. */
   function projectHeadHTML(p) {
     const ts = all().filter(t => t.projectId === p.id), work = ts.filter(t => t.status !== "reference");
     const open = work.filter(t => isOpen(t)).length, done = work.filter(t => isDoneStatus(t) && !t.cancelled).length;
@@ -285,6 +298,7 @@
       <div class="pj-chips">${chips.join("")}</div>${p.notes ? `<div class="pj-notes">${nl2br(p.notes)}</div>` : ""}</div>
       <div class="vh-actions pj-actions">${ro ? "" : `<button class="btn" data-act="edit-project" data-id="${esc(p.id)}">${ic("edit")}Edit</button>`}<span class="pj-popwrap"><button class="icon-btn" data-act="pj-pop" data-v="menu" aria-label="${esc(I7("moreProjActs", "More project actions"))}" aria-expanded="${u.pop === "menu"}">${ic("dots")}</button>${popHTML("menu", menu, "right")}</span></div></div>${tabsHTML("project", p)}`;
   }
+  /** A saved filter page's header: name, description, query, favourite and home buttons, the edit / delete menu and the views bar. */
   function filterHeadHTML(f) {
     const u = ui(), home = S.settings.homeRoute === "filter-" + f.id;
     return `<div class="vh pj-head"><div class="pj-title"><h1>${ic("filter", "i pj-ficon")}${esc(filterLabel(f))}${f.favorite ? ` <span class="pj-fav">${ic("star")}</span>` : ""}</h1>${f.description ? `<div class="pj-notes">${nl2br(f.description)}</div>` : ""}<div class="sub mono">${esc(f.query)}</div></div>
@@ -306,6 +320,7 @@
   /* ---------- projectViewHTML ---------- */
   const VIEW_FILTERS = []; // fn(R, view, tasks) → tasks: narrows what every layout of a view shows
   const VIEW_KINDS_EXT = {}; // kind → fn(R, view, tasks) → html: layouts other modules draw (js/taskwarrior/reports.js: the Report view)
+  /** The active view of a project or saved filter: the VIEW_FILTERS-narrowed tasks drawn by its kind (list, kanban, table, gantt, or a registered VIEW_KINDS renderer); read-only for archived projects. */
   function projectViewHTML(owner, view, tasks) {
     const kind = owner.kind === "filter" || OWNERS[owner.kind] ? owner.kind : "project";
     const o = realOwner(kind, owner.id) || owner;
@@ -321,11 +336,13 @@
 
   /* ---------- list view (Mindwtr sections + Vikunja sort) ---------- */
   const listSort = view => (view.sort && !Array.isArray(view.sort) && view.sort.by ? view.sort : { by: "manual", dir: "asc" });
+  /** Sort a list view's tasks by its sort setting: manual order (projects) or position then default order, else by the chosen column and direction. */
   function sortList(list, view, isP) {
     const s = listSort(view);
     if (s.by === "manual") return list.slice().sort(isP ? manualCmp(view.id) : (a, b) => posCmp(view.id)(a, b) || byDefault(a, b));
     return list.slice().sort(cmpBy([[LIST_VAL[s.by] || LIST_VAL.title, s.dir]]));
   }
+  /** A list view's groups: main tasks by section (or group key), done tasks hidden or shown, and the project's references (its own plus Reference items sharing its tags). */
   function listGroups(R, view, tasks) {
     const isP = R.kind === "project";
     const shown = tasks.filter(fCompile(view.filter, R.o.includeNulls).test);
@@ -345,6 +362,7 @@
     } else groups.push({ sec: null, id: "", items: main });
     return { groups, refs, hiddenDone };
   }
+  /** The list view: sections with headings, rows (draggable in manual order, sequence-held tasks dimmed), add-task inputs, references and the "show completed" toggle. */
   function listViewHTML(R, view, tasks) {
     const isP = R.kind === "project", p = R.o, u = ui();
     const s = listSort(view), manual = s.by === "manual";
@@ -411,6 +429,7 @@
 
   /* ---------- kanban (Vikunja buckets) ---------- */
   const defBucket = v => (v.buckets.some(b => b.id === v.defaultBucket) ? v.defaultBucket : v.buckets[0] && v.buckets[0].id);
+  /** The kanban bucket of task t in view v: its stored bucket, the done bucket for done tasks (and the default for undone ones in it), else the default bucket. */
   function bucketOf(v, t) {
     const ids = v.buckets.map(b => b.id);
     let b = (t.buckets || {})[v.id]; if (!ids.includes(b)) b = null;
@@ -419,6 +438,7 @@
     return b || (isDoneStatus(t) && done) || defBucket(v);
   }
   const kanbanTasks = (R, v, tasks) => tasks.filter(fCompile(v.filter, R.o.includeNulls).test).filter(t => t.status !== "archived" || !t.cancelled);
+  /** Kanban tasks grouped by bucket id ({bucketId: [tasks]}); filter-based buckets go through kbFilterGroups (js/tasks/sp-vikunja-extras.js). */
   function kanbanGroups(R, v, tasks) {
     if (v.bucketMode === "filter" && typeof kbFilterGroups === "function") return kbFilterGroups(R, v, kanbanTasks(R, v, tasks), fCompile); // Vikunja filter-based buckets (js/tasks/sp-vikunja-extras.js)
     const g = {}; v.buckets.forEach(b => { g[b.id] = []; });
@@ -426,6 +446,7 @@
     Object.values(g).forEach(list => list.sort(posCmp(v.id)));
     return g;
   }
+  /** A kanban card for task t: cover, title, done box, due (overdue / today), project, tags, subtask and checklist counts, priority. */
   function cardHTML(t, R) {
     const T = today(), done = isDoneStatus(t), over = isOpen(t) && t.due && dateOf(t.due) < T;
     const cover = t.coverId && (t.attachments || []).find(a => a.id === t.coverId);
@@ -441,6 +462,7 @@
     const ref = p && p.identifier && t.num ? `<span class="mono kb-ref">${esc(p.identifier)}-${t.num}</span>` : "";
     return `<div class="kb-card ${done ? "is-done" : ""} ${t.color ? "has-color" : ""}" data-act="open" data-id="${t.id}" data-kb-card="${t.id}" ${R.ro || window.Sortable ? "" : `draggable="true"`} ${t.color ? `style="--tc:${esc(t.color)}"` : ""}>${cover ? `<img class="kb-cover" src="/_blob/${esc(cover.id)}" alt="">` : ""}<div class="kb-title">${ref}${done ? ic("check", "i kb-done") : ""}${esc(t.title) || "<em>Untitled</em>"}</div>${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>`;
   }
+  /** The kanban view: bucket columns with counts and limits (full columns marked), cards, the column menus, add-card and add-column inputs, done / default bucket marks. */
   function kanbanHTML(R, v, tasks) {
     const u = ui(), canAdd = R.kind === "project" && !R.ro;
     if (!v.buckets || !v.buckets.length) v.buckets = [];
@@ -486,7 +508,9 @@
     else if (done && from === done && toBucket !== done && isDoneStatus(t)) { reopenTask(t.id); t.buckets = Object.assign({}, t.buckets, { [v.id]: toBucket }); saveTask(t); }
     return true;
   }
+  /** Run fn(ctx, bucket) for the bucket named on the element in its view, then save the view; nothing in read-only views. */
   function bucketAction(el, fn) { const c = ctxOf(el); if (!c || c.ro) return; const b = (c.view.buckets || []).find(x => x.id === el.dataset.v); if (!b) return; fn(c, b); c.save(); }
+  /** Delete bucket b from the view (a board keeps at least one), moving its tasks to the default bucket and fixing the done / default marks. */
   function deleteBucket(c, b) {
     const v = c.view; if (v.buckets.length <= 1) { toast("A board needs at least one column."); return; }
     const idx = v.buckets.indexOf(b);
@@ -499,6 +523,7 @@
 
   /* ---------- table ---------- */
   const tableSort = v => (Array.isArray(v.sort) ? v.sort.filter(s => TCOLS[s[0]]) : []);
+  /** The table view: chosen columns with sort headers, rows of the view's tasks, and the column picker. */
   function tableHTML(R, v, tasks) {
     const u = ui();
     const cols = (Array.isArray(v.cols) && v.cols.length ? v.cols : DEFAULT_COLS).filter(c => TCOLS[c]);
@@ -523,13 +548,16 @@
     return null;
   }
   const PRIO_COLOR = p => (p >= 4 ? "var(--p1)" : p === 3 ? "var(--p2)" : p === 2 ? "var(--p3)" : null);
+  /** A Gantt bar's colour: the task's colour, its priority colour, the project's colour, else the accent. */
   function barColor(t, R) { const p = S.projects[t.projectId]; return t.color || PRIO_COLOR(t.priority || 0) || (R.kind === "project" ? R.o.color : p && p.color) || "var(--accent)"; }
+  /** The Gantt view's date range {from, to, n}: the view's range or a week back to a month ahead, swapped if reversed, capped at 400 days. */
   function ganttRange(v) {
     const T = today(); let from = (v.range && v.range.from) || addDays(T, -7), to = (v.range && v.range.to) || addDays(T, 30);
     if (to < from) [from, to] = [to, from];
     let n = diffDays(from, to) + 1; if (n > 400) { n = 400; to = addDays(from, 399); }
     return { from, to, n };
   }
+  /** The Gantt rows: dated tasks with their subtasks nested under them (depth), sorted by start; undated tasks listed separately. */
   function ganttRows(R, v, tasks) {
     const shown = tasks.filter(fCompile(v.filter, R.o.includeNulls).test).filter(t => t.status !== "archived" || !t.cancelled);
     let dated = shown.filter(span), undated = shown.filter(t => !span(t));
@@ -563,11 +591,13 @@
     if (s > e) [s, e] = [e, s];
     return { s, e, own: !!(ps && pe) };
   }
+  /** A project's bar on the timeline at its span (or an off-screen marker with the start date when outside the range). */
   function projBarHTML(p, sp, pos, cls = "") {
     const g = pos(sp.s, sp.e);
     if (!g.visible) return `<span class="g-off ${g.a < 0 ? "l" : "r"}">${g.a < 0 ? "◂" : "▸"} ${esc(fmtDate(sp.s))}</span>`;
     return `<div class="g-pbar ${cls}" data-gpbar="${esc(p.id)}" style="left:${g.left}px;width:${g.width}px;--bc:${esc(p.color || areaColor(p.areaId) || "var(--accent)")}" title="${esc(p.name)} · ${esc(fmtDate(sp.s))}${sp.e !== sp.s ? " → " + esc(fmtDate(sp.e)) : ""}${sp.own ? "" : " (span inferred from its tasks)"}"><span class="g-lbl">${esc(p.name)}</span></div>`;
   }
+  /** The Gantt view: day and month header, weekend and today marks, bars with move / resize handles and dependency arrows, the undated list and the range controls. */
   function ganttHTML(R, v, tasks) {
     const T = today(), { from, to, n } = ganttRange(v);
     const { rows, undated } = ganttRows(R, v, tasks);
@@ -623,6 +653,7 @@
     if (R.kind === "project" && !R.ro) h += `<form class="inline-add" data-form="pj-add-gantt"><input class="ctl" name="t" placeholder="+ Add a task starting today" aria-label="Add a task to the timeline"></form>`;
     return h;
   }
+  /** Move (mode "move": start, end and due) or resize (end or due, never before start) task id by days; saves. → whether it changed */
   function ganttApply(id, mode, days) {
     const t = S.tasks[id]; if (!t || !days) return false;
     const patch = {};
@@ -640,6 +671,7 @@
   /* ---------- cross-project Timeline (Mindwtr): project bars above their dated tasks, today line, day/week/month zoom ---------- */
   const TL_ZOOM = { day: { dw: 30, back: 14, ahead: 75 }, week: { dw: 9, back: 56, ahead: 240 }, month: { dw: 3, back: 150, ahead: 600 } };
   const tlState = () => (S.ui.tl = S.ui.tl || { zoom: "day", center: true });
+  /** The Timeline page: projects by area as bars over the zoom's range (day, week or month), their tasks under open projects, today line and zoom buttons. */
   function timelineHTML() {
     const st = tlState(), z = TL_ZOOM[st.zoom] || TL_ZOOM.day, DWZ = z.dw, T = today();
     const from = addDays(T, -z.back), n = z.back + z.ahead + 1, W = n * DWZ;
@@ -680,6 +712,7 @@
   NAV_EXTRA.push({ group: "more", route: "timeline", label: PT("nav.timeline", "Timeline"), icon: "gantt" });
   ACT["tl-zoom"] = (el, e, c) => { const st = tlState(); st.zoom = c.v; st.center = true; renderBody(); };
   ACT["tl-today"] = () => { tlState().center = true; centerTimeline(true); };
+  /** Keep the timeline's scroll position across redraws (bound once), or scroll today into the middle on first show / when forced. */
   function centerTimeline(force) {
     const st = tlState(), w = $("#viewBody [data-tl]"); if (!w) return;
     if (!w.dataset.bound) { w.dataset.bound = 1; w.addEventListener("scroll", () => { st.scroll = w.scrollLeft; }, { passive: true }); }
@@ -693,6 +726,7 @@
 
   /* ---------- binding after render (drag & drop) ---------- */
   let sortables = [];
+  /** Bind drag-and-drop for the rendered views (Sortable lists and kanban columns with their limits, Gantt bars), dropping the previous bindings. */
   function bindViews() {
     sortables.forEach(s => { try { s.destroy(); } catch (e) {} }); sortables = [];
     $$("[data-pv]").forEach(root => {
@@ -711,8 +745,10 @@
       if (root.classList.contains("pv-gantt")) bindGantt(root);
     });
   }
+  /** The card limit of a kanban bucket (0 for none), looked up by owner kind, owner id, view id and bucket id. */
   function limitOf(kind, oid, vid, bid) { const o = realOwner(kind, oid); const v = o && o.views.find(x => x.id === vid); const b = v && v.buckets.find(x => x.id === bid); return b ? b.limit : 0; }
   const ganttTap = { id: null, at: 0 };
+  /** Gantt bars: double-click opens the task, pointer drag moves or resizes it by whole days (ganttApply), a tap on touch opens it. */
   function bindGantt(root) {
     root.querySelectorAll("[data-gbar]").forEach(bar => {
       bar.addEventListener("dblclick", () => { if (S.openId !== bar.dataset.gbar) openDrawer(bar.dataset.gbar); });
@@ -750,6 +786,7 @@
   // HTML5 drag & drop: list rows, kanban cards (when Sortable is absent), sidebar projects
   const dnd = { kind: null, id: null, over: null };
   const clearOver = () => { $$(".pj-over,.pj-over-before,.pj-over-after").forEach(x => x.classList.remove("pj-over", "pj-over-before", "pj-over-after")); };
+  /** Where a drop at height y lands among container's items (the dragged one left out): {i, items}. */
   function dropIndex(container, itemSel, y, selfId) {
     const items = [...container.querySelectorAll(itemSel)].filter(x => (x.dataset.dragTask || x.dataset.kbCard) !== selfId);
     let i = 0; for (const it of items) { const r = it.getBoundingClientRect(); if (y > r.top + r.height / 2) i++; else break; }
@@ -830,12 +867,14 @@
     $$(".pj-dragging").forEach(x => x.classList.remove("pj-dragging"));
     if (was === "row" || was === "card" || was === "pjl" || was === "sec") { S.dragging = false; renderBody(); }
   });
+  /** Move project pid to area areaId (or out of any area), leaving its parent project; saves and toasts. → whether it moved */
   function moveProjectToArea(pid, areaId) {
     const p = S.projects[pid]; if (!p) return false;
     p.areaId = areaId && areaById(areaId) ? areaId : null; p.parentId = null; saveProject(p);
     toast(p.areaId ? `Moved “${p.name}” to ${areaById(p.areaId).name}` : `Moved “${p.name}” out of its area`);
     return true;
   }
+  /** Make project pid a sub-project of parentId (taking the parent's area), refusing a cycle; saves and toasts. → whether it moved */
   function nestProject(pid, parentId) {
     const p = S.projects[pid], parent = S.projects[parentId]; if (!p || !parent) return false;
     if (pid === parentId || projectDescendants(pid).includes(parentId)) { toast("A project can't go inside itself or one of its sub-projects."); return false; }
@@ -992,6 +1031,7 @@
     const u = ui(); if (u.confirm !== "fdel") { u.confirm = "fdel"; scheduleRender(); return; }
     u.confirm = null; deleteFilter(f.id);
   });
+  /** Delete saved filter id (the home route falls back to Focus), toast, and leave its page if it is open. */
   function deleteFilter(id) {
     const f = filterById(id); if (!f) return;
     S.settings.filters = S.settings.filters.filter(x => x.id !== id);
@@ -1033,6 +1073,7 @@
     });
     r.c.save(); reViews();
   };
+  /** A new view object of kind with a title and filter (list: not done; kanban: To-Do / Doing / Done buckets; table: default columns; gantt: default range). */
   function makeView(title, kind, filter) {
     const v = { id: newId(), kind, title: title || (KINDS.find(k => k[0] === kind) || [0, "View"])[1] };
     if (filter) v.filter = filter; else if (kind === "list") v.filter = "done = false";
@@ -1051,6 +1092,7 @@
 
   /* ---------- project modal ---------- */
   const swatches = (cur, name = "color") => `<div class="pj-swatches" role="radiogroup" aria-label="Colour">${PALETTE.map(c => `<label class="pj-sw" title="${c}"><input type="radio" name="${name}" value="${c}" ${cur === c ? "checked" : ""}><span style="background:${c}"></span></label>`).join("")}</div>`;
+  /** The new / edit project dialog: name, colour, area, parent, status, flow, dates, review, identifier, notes and favourite (preset fills a new one). */
   function projectModalHTML(p, preset = {}) {
     const isNew = !p; p = p || Object.assign({ name: "", color: PALETTE.find(c => !Object.values(S.projects).some(x => x.color === c)) || PALETTE[0], areaId: null, parentId: null, notes: "", status: "active", flow: "parallel", reviewAt: null, start: null, due: null, identifier: "", favorite: false }, preset);
     const banned = isNew ? [] : [p.id, ...projectDescendants(p.id)];
@@ -1077,6 +1119,7 @@
   ACT["edit-project"] = el => { const id = (el && el.dataset && el.dataset.id) || (routeOwner() || {}).o?.id; const p = S.projects[id]; if (!p) return; closePop(); openModal(projectModalHTML(p)); focusModal(); };
   ACT["pj-area-sel"] = el => { const inp = el.parentNode.querySelector('[name="newArea"]'); if (inp) { inp.hidden = el.value !== "__new"; if (!inp.hidden) inp.focus(); } };
   function focusModal() { setTimeout(() => { const el = $("#modalWrap input:not([type=radio]):not([type=checkbox]):not([hidden])"); if (el) el.focus(); }, 30); }
+  /** Why a project identifier is refused (not 1–10 capital letters or digits, or used by another project, Trash included); "" when it is fine. */
   function identifierError(ident, selfId) {
     if (!ident) return "";
     if (!/^[A-Z0-9]{1,10}$/.test(ident)) return "Use up to 10 capital letters or digits.";
@@ -1085,6 +1128,7 @@
   }
   // Layers "act:form:pj-project" (CONTRACT.md section 5)
   ACT["form:pj-project"] = function () { return Layers.run("act:form:pj-project", pjFormSave, arguments, this); };
+  /** Save the project dialog: validates name and identifier, creates or updates the project (status, flow, dates, area / parent, identifier), closes and opens it. */
   const pjFormSave = form => {
     const id = form.dataset.id, p = id ? S.projects[id] : null;
     const name = form.name.value.trim(); if (!name) { form.name.focus(); return; }
@@ -1160,6 +1204,7 @@
         <div class="row-btns"><button class="btn primary">${isNew ? "Create filter" : "Save"}</button>${isNew ? "" : `<button type="button" class="btn ${u.confirm === "fdel-m" ? "danger" : ""}" data-act="pj-f-del-m" data-id="${esc(f.id)}">${u.confirm === "fdel-m" ? "Confirm delete" : "Delete"}</button>`}<button type="button" class="btn" data-act="close-modal">Cancel</button></div>
       </form></div>`;
   }
+  /** The live status line of the filter query box: a hint when empty, the first error, or the number of matching tasks. */
   function fqStatus(q, nulls) {
     const errs = fValidate(q);
     if (!String(q || "").trim()) return `<span class="muted">Enter a query. An empty filter matches every task.</span>`;

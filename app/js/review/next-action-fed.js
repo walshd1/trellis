@@ -11,6 +11,7 @@
   const sources = () => { try { return (window.GXUI && GXUI.srcList ? GXUI.srcList() : META().get("gxSources", [])) || []; } catch (e) { return []; } };
   /** A task that a live integration keeps in step (not a one-time import). */
   const liveLinked = t => !!(t && (t.gxCal || t.obsVault || (t.ext && (t.ext.source || t.ext.syncedAt || ["jira", "openproject"].includes(t.ext.system)))));
+  /** Whether an integration keeps project p in step (calendar sync, an integration flag, the calendar import project, a source named like it, or a live-linked task), so the next-action prompt skips it. */
   function fedByIntegration(p) {
     if (!p) return false;
     if (p.gxCalSync || p.integration) return true;

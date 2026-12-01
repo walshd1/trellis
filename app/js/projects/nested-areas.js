@@ -19,7 +19,9 @@
      ====================================================================== */
   const areasAll = () => visibleAreas().filter(Boolean);
   const parentOf = a => { const p = a && a.parentId && areasAll().find(x => x.id === a.parentId); return p || null; };
+  /** The ids of every area nested (at any depth) inside area id. */
   function descendants(id) { const out = new Set(); let grew = true; while (grew) { grew = false; areasAll().forEach(a => { if (a.parentId && (a.parentId === id || out.has(a.parentId)) && !out.has(a.id) && a.id !== id) { out.add(a.id); grew = true; } }); } return out; }
+  /** How deep area a is nested (0 at the top level; at most 12, cycles stop). */
   function depthOf(a) { let d = 0, cur = a; const seen = new Set(); while (cur && cur.parentId && !seen.has(cur.id) && d < 12) { seen.add(cur.id); cur = parentOf(cur); if (cur) d++; } return d; }
   /** Area ids depth-first (children right after their parent, original order among siblings). */
   function areaOrder() {
@@ -32,6 +34,7 @@
   W.areaOrder = areaOrder; W.descendants = descendants;
   const nested = () => areasAll().some(a => a.parentId && parentOf(a));
   const folded = () => (typeof lpGet === "function" ? lpGet("w9dFold", {}) : {}) || {};
+  /** Sidebar (SIDE_AFTER): indent nested area blocks under their parent area and give each a twisty, in depth-first order; nothing while nesting is off. */
   function nestSide() {
     if (!nested()) return;
     const box = $q('#side [data-nav-group="projects"] .nav-items'); if (!box) return;
@@ -68,11 +71,13 @@
     const x = Object.assign({}, f); Object.keys(f).forEach(id => { if (f[id]) descendants(id).forEach(k => { if (!f[k]) x[k] = f[id]; }); });
     return x;
   });
+  /** The "Inside" select of the area dialog: every area except a itself and its descendants, or the top level. */
   function parentSelect(a) {
     const bad = a ? descendants(a.id) : new Set(); if (a) bad.add(a.id);
     const opts = areaOrder().map(id => areasAll().find(x => x.id === id)).filter(x => x && !bad.has(x.id));
     return `<label class="lbl w9d-parent">${esc(IT("inside", "Inside"))}<select class="ctl" name="w9dParent"><option value="">${esc(IT("insideNone", "No folder (top level)"))}</option>${opts.map(x => `<option value="${esc(x.id)}" ${a && a.parentId === x.id ? "selected" : ""}>${esc(" ".repeat(depthOf(x)) + x.name)}</option>`).join("")}</select></label>`;
   }
+  /** Add the "Inside" select to the open area dialog after its name field (once; only when another area exists). */
   function injectParent(a) {
     const form = $q('#modalWrap form[data-form="pj-area"]'); if (!form || form.querySelector(".w9d-parent") || !areasAll().filter(x => !a || x.id !== a.id).length) return;
     const name = form.querySelector('label.lbl'); if (name) name.insertAdjacentHTML("afterend", parentSelect(a));

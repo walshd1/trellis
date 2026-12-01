@@ -37,6 +37,7 @@
         tags on areas and inherited project/area tags (Things 28) */
   const tagMeta = () => (S.settings.tagMeta && typeof S.settings.tagMeta === "object" ? S.settings.tagMeta : {});
   const tm = tag => tagMeta()[tag] || {};
+  /** Merge patch into a tag's metadata (colour, parent, icon…, with updatedAt), dropping emptied fields and the entry when nothing is left; saves the settings. */
   function setTagMeta(tag, patch) {
     const m = Object.assign({}, tagMeta()); const cur = Object.assign({}, m[tag] || {}, patch, { updatedAt: Date.now() });
     Object.keys(cur).forEach(k => { if (cur[k] === "" || cur[k] === null || cur[k] === false) delete cur[k]; });
@@ -44,6 +45,7 @@
     S.settings.tagMeta = m; saveSettings();
   }
   const orderedTags = () => OrgX.tagTree(allTags(), tagMeta(), S.settings.tagOrder || []);
+  /** Reorder tag: before beforeTag, or one step up / down among its siblings (dir ±1); writes the new order into the tag metadata. */
   function moveTag(tag, beforeTag, dir) {
     const list = orderedTags().map(x => x.tag); let order = list.filter(x => x !== tag);
     if (dir) { const i = list.indexOf(tag); const sib = list.filter(x => (tm(x).parent || "") === (tm(tag).parent || "")); const si = sib.indexOf(tag); const other = sib[si + dir]; if (!other) return; order = list.slice(); const j = list.indexOf(other); order[i] = other; order[j] = tag; }
@@ -59,6 +61,7 @@
     return out;
   }
   window.effectiveTags = effectiveTags;
+  /** Whether task t carries tag or one of its family (nested tags and child paths), counting tags it gets from its project or area. */
   const tagHas = (t, tag) => { const fam = OrgX.tagFamily(tag, tagMeta()); const eff = effectiveTags(t); return [...eff].some(x => fam.has(x) || [...fam].some(f => x.startsWith(f + "/"))); };
   const tagRoute = tag => "tag-" + encodeURIComponent(tag);
   /** Open-task counts per tag (nested tags and project/area tags included), computed once per sidebar render. */

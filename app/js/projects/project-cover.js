@@ -18,6 +18,7 @@
   const COV_COLORS = ["#E8D5C4", "#F2C4C4", "#C9DFC4", "#C4D7EA", "#DCCDEB", "#F3E3A8", "#B9D8D2", "#3E4B45"];
   const COV_GRADS = ["linear-gradient(120deg,#f6d365,#fda085)", "linear-gradient(120deg,#84fab0,#8fd3f4)", "linear-gradient(120deg,#a18cd1,#fbc2eb)", "linear-gradient(120deg,#30cfd0,#330867)", "linear-gradient(120deg,#43e97b,#38f9d7)", "linear-gradient(120deg,#fa709a,#fee140)"];
   const COV_IMG = u => /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(String(u || ""));
+  /** The inline CSS of a project cover: a hex colour, one of the known gradients, or a safe image URL (cover, centred); "" for anything else. */
   function coverCSS(c) {
     if (!c || typeof c !== "object") return "";
     if (c.kind === "color" && /^#[0-9a-fA-F]{3,8}$/.test(c.v)) return `background:${c.v}`;
@@ -27,12 +28,14 @@
   }
   W.coverCSS = coverCSS;
   const routePid = () => { const r = String(S.route || ""); return r.startsWith("project-") ? r.slice(8) : null; };
+  /** The cover banner of project p with its Change / Remove buttons; "" without a valid cover. */
   const projCoverHTML = p => {
     const css = coverCSS(p && p.cover); if (!css) return "";
     const img = p.cover.kind === "img";
     return `<div class="w9u-pcover" style="${css}" role="img" aria-label="${esc(IT("pCoverAria", "Cover of {name}", { name: p.name }))}"><span class="w9u-pcover-acts"><button type="button" class="btn sm" data-act="w9u-cover" data-v="${esc(p.id)}">${esc(IT("changeCover", "Change cover"))}</button>${img ? `<button type="button" class="btn sm" data-act="w9u-cover-pos" data-v="${esc(p.id)}">${esc(IT("reposition", "Reposition"))}</button>` : ""}</span></div>`;
   };
   Layers.add("body:project", (a, inner) => { const m = a[0]; const h = inner(a); const p = m && S.projects[m.pid || routePid()]; return typeof h === "string" && p ? projCoverHTML(p) + h : h; });
+  /** Add "Cover…" to the open project page's ⋯ menu (once). */
   const injectCoverItem = () => {
     if (!routePid()) return; const menu = $1('#viewHead .pj-actions .pj-pop[role="menu"]'); if (!menu || menu.querySelector('[data-act="w9u-cover"]')) return;
     const p = S.projects[routePid()]; const html = `<button type="button" class="pj-mi" role="menuitem" data-act="w9u-cover" data-v="${esc(p.id)}">${typeof ic === "function" ? ic("afpcover") || ic("palette") : ""}${esc(p.cover ? IT("changeCover", "Change cover") : IT("addCover", "Add cover…"))}</button>`;
@@ -40,6 +43,7 @@
   };
   document.addEventListener("click", () => setTimeout(injectCoverItem, 0));
   if (typeof AFTER !== "undefined") AFTER.push(() => setTimeout(injectCoverItem, 0));
+  /** Set (or remove, with null) project pid's cover, save, close the dialog and redraw. */
   const setCover = (pid, cover) => { const p = S.projects[pid]; if (!p) return; p.cover = cover; if (!cover) delete p.cover; saveProject(p); if (typeof closeModal === "function") closeModal(); if (typeof renderBody === "function") renderBody(); };
   W.setCover = setCover;
   ACT["w9u-cover"] = (el, e, c) => {
@@ -52,6 +56,7 @@
       <div class="row-btns">${p.cover ? `<button type="button" class="btn" data-act="w9u-cover-set" data-v="${esc(p.id)}" data-k="">${esc(IT("removeCover", "Remove cover"))}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div></div>`);
   };
   ACT["w9u-cover-set"] = el => { const k = el.dataset.k; setCover(el.dataset.v, k ? { kind: k, v: k === "gradient" ? COV_GRADS[+el.dataset.c] : el.dataset.c, y: 50 } : null); };
+  /** Shrink an image file to at most max pixels on its long side as a JPEG data URL of quality q (AFP.shrink when pages are loaded). → Promise */
   function shrinkImg(file, max, q) {
     if (window.AFP && typeof AFP.shrink === "function") return AFP.shrink(file, max, "image/jpeg", q);
     return new Promise((res, rej) => { const url = URL.createObjectURL(file); const img = new Image(); img.onload = () => { try { const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)); const cv = document.createElement("canvas"); cv.width = Math.max(1, Math.round(img.naturalWidth * sc)); cv.height = Math.max(1, Math.round(img.naturalHeight * sc)); cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url); res(cv.toDataURL("image/jpeg", q)); } catch (e) { rej(e); } }; img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("bad image")); }; img.src = url; });
