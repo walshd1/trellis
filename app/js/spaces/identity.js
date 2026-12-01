@@ -30,18 +30,15 @@
  *   public keys (as HPKE's KEM context does), so a wrap cannot be re-targeted. Output fields are base64url. */
 "use strict";
 const TrellisIdentity = (() => {
+  // @ts-ignore: a page global (lib/bytes.js loads first), required in Node
+  const { toB64, fromB64, cat, base32 } = /** @type {any} */ ((typeof TrellisBytes === "object" && TrellisBytes) || require("../../lib/bytes.js")); // lib/bytes.js
   const SIGN = { name: "ECDSA", namedCurve: "P-256" }, SIGALG = { name: "ECDSA", hash: "SHA-256" }, DH = { name: "ECDH", namedCurve: "P-256" };
   const WRAP_INFO = "trellis-wrap-v1\n", WRAP_V = "w1";
   /** @returns {any} */
   const subtle = () => { const c = /** @type {any} */ (globalThis).crypto; if (!c || !c.subtle) throw { code: "no_crypto", message: "This browser can't make device keys (WebCrypto is unavailable)." }; return c.subtle; };
   const enc = (/** @type {any} */ s) => (s instanceof Uint8Array ? s : ArrayBuffer.isView(s) ? new Uint8Array(s.buffer, s.byteOffset, s.byteLength) : s instanceof ArrayBuffer ? new Uint8Array(s) : new TextEncoder().encode(String(s == null ? "" : s)));
-  const toB64 = (/** @type {Uint8Array} */ u) => { let bin = ""; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, Array.from(u.subarray(i, i + 0x8000))); const G = /** @type {any} */ (globalThis); return G.btoa ? G.btoa(bin) : G.Buffer.from(bin, "binary").toString("base64"); };
-  const fromB64 = (/** @type {string} */ s) => { const G = /** @type {any} */ (globalThis); const bin = G.atob ? G.atob(String(s)) : G.Buffer.from(String(s), "base64").toString("binary"); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
   const toB64u = (/** @type {Uint8Array} */ u) => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const fromB64u = (/** @type {string} */ s) => { const t = String(s).replace(/-/g, "+").replace(/_/g, "/"); return fromB64(t + "===".slice((t.length + 3) % 4)); };
-  const cat = (/** @type {Uint8Array[]} */ ...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
-  const B32 = "abcdefghijklmnopqrstuvwxyz234567";
-  const base32 = (/** @type {Uint8Array} */ u) => { let out = "", bits = 0, val = 0; for (const b of u) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) out += B32[(val << (5 - bits)) & 31]; return out; };
   const badKey = () => ({ code: "bad_key", message: "That device key isn't a valid P-256 public key." });
   const badWrap = () => ({ code: "bad_wrap", message: "The wrapped key didn't open with this device's key." });
 

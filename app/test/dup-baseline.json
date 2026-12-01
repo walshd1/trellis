@@ -1,7 +1,7 @@
 {
   "note": "Ratchet for app/test/dups.test.js: the count of duplicate module-level functions may only fall. Regenerate with `node scripts/dup-metrics.js --write-baseline` after removing copies. `allowed` lists every `// dup-ok:` marker (reviewed allow-list).",
-  "count": 197,
-  "clusters": 125,
+  "count": 189,
+  "clusters": 120,
   "allowed": [
     "js/calendar/holiday-repeats.js:pad2: Node-required by test/org-extra.test.js (no core.js there)",
     "js/calendar/holiday-repeats.js:ymd: Node-required by test/org-extra.test.js (no core.js there)",

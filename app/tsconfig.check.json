@@ -21,6 +21,7 @@
     "lib/sync-merge.js",
     "lib/sync-delta.js",
     "lib/hlc.js",
+    "lib/bytes.js",
     "lib/roster.js",
     "lib/peer-proto.js",
     "lib/gc-mark.js",

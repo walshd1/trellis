@@ -34,6 +34,8 @@
  *   Channels: negotiated SCTP streams created on both sides at once (id 0: pairing, id 1: sync), so no renegotiation. */
 "use strict";
 const TrellisPeerRtc = (() => {
+  // @ts-ignore: a page global (lib/bytes.js loads first), required in Node
+  const { cat, hex: bytesToHex } = /** @type {any} */ ((typeof TrellisBytes === "object" && TrellisBytes) || require("../../lib/bytes.js")); // lib/bytes.js
   const B45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
   const PREFIX = "TRELLIS-P2P:", MAX_TEXT = 4096, V = 1, SDP_V = 1, MAX_CANDS = 8;
   const KINDS = { pairOffer: 1, pairAnswer: 2, syncOffer: 3, syncAnswer: 4, lanPair: 5 };
@@ -64,8 +66,6 @@ const TrellisPeerRtc = (() => {
   };
 
   /* ---------- bytes ---------- */
-  /** @param {Uint8Array[]} parts */
-  const cat = (...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
   const ascii = (/** @type {string} */ s) => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c > 126 || c < 33) throw err("bad_sdp", "Unexpected characters in the connection details."); u[i] = c; } return u; };
   const unascii = (/** @type {Uint8Array} */ u) => String.fromCharCode(...u);
   /** A reader over bytes that throws bad_code past the end. @param {Uint8Array} u */
@@ -81,7 +81,6 @@ const TrellisPeerRtc = (() => {
     return r;
   }
   const hexToBytes = (/** @type {string} */ h) => { const u = new Uint8Array(h.length / 2); for (let i = 0; i < u.length; i++) u[i] = parseInt(h.substr(i * 2, 2), 16); return u; };
-  const bytesToHex = (/** @type {Uint8Array} */ u) => Array.from(u, x => x.toString(16).padStart(2, "0")).join("");
   /** kid (26 base32 characters, 130 bits) ↔ 17 bytes. @param {string} kid */
   function kidBytes(kid) {
     if (!/^[a-z2-7]{26}$/.test(String(kid))) throw err("bad_kid", "Not a device fingerprint.");

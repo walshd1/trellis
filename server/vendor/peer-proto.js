@@ -1,7 +1,8 @@
 /* Vendored from the Trellis app (lib/peer-proto.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
 // @ts-check
 /* Trellis peer session protocol (docs/P2P-MULTIUSER-PLAN.md 1.3; CONTRACT.md "Peer sync"). Pure: no I/O and no globals
- * besides its own name and WebCrypto (globalThis.crypto, or the `crypto` option: Node tests pass node:crypto's webcrypto).
+ * besides its own name, lib/bytes.js (TrellisBytes) and WebCrypto (globalThis.crypto, or the `crypto` option: Node tests pass
+ * node:crypto's webcrypto).
  * A classic script in the page and a CommonJS module in Node. Transport-agnostic: a session turns bytes from any reliable,
  * ordered link (a WebRTC data channel, a native socket, the in-memory loopback() below) into authenticated messages.
  * Clean-room: built from the plan's description of a SIGMA-I style handshake, not from any other implementation.
@@ -64,6 +65,8 @@
 const TrellisPeerProto = (() => {
   // @ts-ignore: a page global (lib/sync-merge.js loads first), required in Node
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("./sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js)
+  // @ts-ignore: a page global (lib/bytes.js loads first), required in Node
+  const { cat, toB64, hex, depthOk, base32 } = /** @type {any} */ ((typeof TrellisBytes === "object" && TrellisBytes) || require("./bytes.js")); // lib/bytes.js
   const V = 1;
   const LIMITS = { MAX_FRAME: 65536, MAX_MSG: 8 * 1048576, MAX_HS: 8192, MAX_DEPTH: 10, MAX_HELD: 64, MAX_WANT: 200, MAX_VECTOR: 500, MAX_HAVES: 64, MAX_ROSTER_OPS: 2000, MAX_SIG_BLOB: 16384,
     SESSION_BYTES: 50 * 1048576, SESSION_BATCHES: 2000, SESSION_FAILURES: 5, SAS_TRIES: 3, SAS_WINDOW_MS: 600000 };
@@ -80,14 +83,8 @@ const TrellisPeerProto = (() => {
   const own = (/** @type {any} */ o, /** @type {string} */ k) => plain(o) && Object.prototype.hasOwnProperty.call(o, k);
 
   /* ---------- bytes ---------- */
-  /** @param {Uint8Array[]} parts */
-  const cat = (...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
-  /** @param {Uint8Array} u */
-  const toB64 = u => { let bin = ""; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, Array.from(u.subarray(i, i + 0x8000))); return btoa(bin); };
   /** @param {string} s */
   const fromB64 = s => { if (typeof s !== "string" || !B64_RE.test(s)) throw err("bad_message", "Not base64."); const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
-  /** @param {Uint8Array} u */
-  const hex = u => Array.from(u, x => x.toString(16).padStart(2, "0")).join("");
   /** Constant-time comparison. @param {Uint8Array} a @param {Uint8Array} b */
   const same = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0; };
   const enc = (/** @type {any} */ s) => (s instanceof Uint8Array ? s : te.encode(String(s)));
@@ -96,16 +93,6 @@ const TrellisPeerProto = (() => {
     if (Array.isArray(x)) return "[" + x.map(v => canon(v === undefined ? null : v)).join(",") + "]";
     if (x && typeof x === "object") return "{" + Object.keys(x).sort().filter(k => x[k] !== undefined).map(k => JSON.stringify(k) + ":" + canon(x[k])).join(",") + "}";
     return JSON.stringify(x === undefined ? null : x);
-  }
-  /** Nesting depth of JSON text ≤ max, checked before parsing (R4-01). @param {string} text @param {number} max */
-  function depthOk(text, max) {
-    let d = 0, inStr = false;
-    for (let i = 0; i < text.length; i++) {
-      const c = text.charCodeAt(i);
-      if (inStr) { if (c === 92) i++; else if (c === 34) inStr = false; continue; }
-      if (c === 34) inStr = true; else if (c === 123 || c === 91) { if (++d > max) return false; } else if (c === 125 || c === 93) d--;
-    }
-    return true;
   }
   /** UTF-8 JSON bytes → a plain object (size, UTF-8, depth and prototype keys checked); {code: "bad_message"} otherwise.
       @param {Uint8Array} bytes @param {number} max */
@@ -146,8 +133,6 @@ const TrellisPeerProto = (() => {
     } catch (e) { return false; }
   }
   const B32 = "abcdefghijklmnopqrstuvwxyz234567";
-  /** @param {Uint8Array} u */
-  const base32 = u => { let out = "", bits = 0, val = 0; for (const b of u) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) out += B32[(val << (5 - bits)) & 31]; return out; };
   /** The identity fingerprint (js/spaces/identity.js): base32(SHA-256(spki(sign) || spki(dh)))[0..26]. @param {string} signPub @param {string} dhPub @param {any} [c] */
   async function fingerprint(signPub, dhPub, c) { return base32(await sha256(c, cat(fromB64(signPub), dhPub ? fromB64(dhPub) : new Uint8Array(0)))).slice(0, 26); }
   /** @param {any} s */

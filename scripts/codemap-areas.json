@@ -1698,6 +1698,9 @@
   "lib/peer-proto.js": {
    "area": "spaces"
   },
+  "lib/bytes.js": {
+   "area": "spaces"
+  },
   "lib/qr.js": {
    "area": "spaces"
   },

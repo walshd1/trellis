@@ -1,6 +1,6 @@
 // @ts-check
 /* Trellis signed roster (docs/P2P-MULTIUSER-PLAN.md "F-C"; CONTRACT.md "Signed roster"). Pure: no I/O, no globals
- * besides its own name; a classic script in the page and a CommonJS module in Node (vendored to the server as
+ * besides its own name and lib/bytes.js (TrellisBytes, required in Node, vendored next to it); a classic script in the page and a CommonJS module in Node (vendored to the server as
  * vendor/roster.js by server/scripts/vendor.js: the server's end-to-end encrypted spaces, src/space-e2e.js).
  *
  * A roster binds device or member keys (kid = identity fingerprint, js/spaces/identity.js) to roles and to the HLC node ids they
@@ -71,6 +71,8 @@
  *   the default uses WebCrypto (globalThis.crypto.subtle: browsers, WebViews, Node ≥ 19). */
 "use strict";
 const TrellisRoster = (() => {
+  // @ts-ignore: a page global (lib/bytes.js loads first), required in Node
+  const { depthOk, fromB64, toB64, hex, base32 } = /** @type {any} */ ((typeof TrellisBytes === "object" && TrellisBytes) || require("./bytes.js")); // lib/bytes.js
   const V = 1;
   /* R15-01/03: MAX_POOL ops whose signer is not known yet wait in memory (never stored, gossiped or counted); a signer holds
      at most MAX_PER_MEMBER stored ops (MAX_PER_ADMIN for a key an owner or admin made an admin or owner; the owner: no
@@ -103,18 +105,6 @@ const TrellisRoster = (() => {
     if (typeof x === "object") return "{" + Object.keys(x).filter(k => x[k] !== undefined).sort().map(k => JSON.stringify(k) + ":" + canon(x[k])).join(",") + "}";
     throw err("bad_op", "Not a JSON value.");
   }
-  /** Nesting of [ and { in a JSON text, outside strings, never above max (red team R4-01: checked before parsing). @param {string} text @param {number} max */
-  function depthOk(text, max) {
-    let d = 0, inStr = false;
-    for (let i = 0; i < text.length; i++) {
-      const c = text.charCodeAt(i);
-      if (inStr) { if (c === 92) i++; else if (c === 34) inStr = false; continue; }
-      if (c === 34) inStr = true;
-      else if (c === 123 || c === 91) { if (++d > max) return false; }
-      else if (c === 125 || c === 93) d--;
-    }
-    return true;
-  }
   /** Depth of a parsed value (objects handed over already parsed). @param {any} x @param {number} max @param {number} [d] @returns {boolean} */
   function depthObj(x, max, d = 0) {
     if (x === null || typeof x !== "object") return true;
@@ -124,12 +114,6 @@ const TrellisRoster = (() => {
   }
 
   /* ---------- crypto ---------- */
-  const fromB64 = (/** @type {string} */ s) => { const bin = typeof atob === "function" ? atob(String(s)) : Buffer.from(String(s), "base64").toString("binary"); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
-  const toB64 = (/** @type {Uint8Array} */ u) => { let bin = ""; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, Array.from(u.subarray(i, i + 0x8000))); return typeof btoa === "function" ? btoa(bin) : Buffer.from(bin, "binary").toString("base64"); };
-  const hex = (/** @type {Uint8Array} */ u) => { let o = ""; for (const x of u) o += x.toString(16).padStart(2, "0"); return o; };
-  const B32 = "abcdefghijklmnopqrstuvwxyz234567";
-  /** RFC 4648 base32, lower case, no padding. @param {Uint8Array} u */
-  function base32(u) { let out = "", bits = 0, val = 0; for (const b of u) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) out += B32[(val << (5 - bits)) & 31]; return out; }
   /** @returns {any} */
   const subtle = () => { const c = typeof globalThis !== "undefined" ? /** @type {any} */ (globalThis).crypto : null; if (!c || !c.subtle) throw err("no_crypto", "WebCrypto is unavailable."); return c.subtle; };
   const pubCache = new Map();
