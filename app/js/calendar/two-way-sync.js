@@ -2,7 +2,7 @@
  * Loads lazily: the Lazy group "calsync" (registered by js/sync/auto-sync.js, featCalSync), at start-up once sync is switched on
  * (settings gxCal.on: eagerWhen), else when its Settings section (gx-cal, GXUI._h.calHTML) is drawn.
  * ACT handlers: gx-cal-on, gx-cal-provider, gx-cal-id, gx-cal-inbox, gx-cal-import, gx-cal-auto, gx-cal-proj,
- *   gx-cal-sync. Registers: Hooks: task:saved, Pipes: gcal:raw. Settings written: gxCal (not in SYNC_KEYS). Strings:
+ *   gx-cal-sync. Registers: Hooks: task:saved (its Pipes gcal:raw filter is in js/sync/auto-sync.js, at start-up). Settings written: gxCal (not in SYNC_KEYS). Strings:
  *   w5d.*.
  * Tests: integrations-extra.smoke.js, wave9-data.smoke.js.
  */
@@ -78,7 +78,5 @@
   ACT["gx-cal-auto"] = el => calCfgW({ auto: !!el.checked });
   ACT["gx-cal-proj"] = el => { const p = S.projects[el.dataset.v]; if (!p) return; p.gxCalSync = !!el.checked; saveProject(p); };
   ACT["gx-cal-sync"] = () => calSyncNow(true);
-  // Trellis's own synced events stay out of the read-only Google Calendar overlay.
-  Pipes.add("gcal:raw", list => { const mine = new Set((typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)).map(t => t.gxCal && t.gxCal.id).filter(Boolean)); return (list || []).filter(e => e && !mine.has(e.id) && !GX.cal.MARKER.test(String(e.description || ""))); });
   Object.assign(W._h, { calHTML });
 })();
