@@ -4,7 +4,7 @@
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/docs-ai.smoke.js */
 "use strict";
 const { harness, typeIn, body, newPage, PNG } = require("./docs-lib");
-const H = harness("docs-ai.smoke.js");
+const H = harness("docs-ai.smoke.js", { lazy: ["docsai"] });
 const { T } = H;
 const MOCK = () => {
   window.__P = [];

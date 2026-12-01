@@ -8432,5 +8432,7 @@
   "lzf.pub": "Publicación",
   "lzf.pubH": "Comparte páginas, vistas y formularios en la web, o guárdalos como páginas web independientes. Lo ya publicado se sigue actualizando mientras esto está desactivado.",
   "lzf.cmt": "Comentarios en páginas",
-  "lzf.cmtH": "Selecciona texto de una página para comentarlo, responder y resolver hilos. Los comentarios de otros se siguen sincronizando y avisándote mientras esto está desactivado."
+  "lzf.cmtH": "Selecciona texto de una página para comentarlo, responder y resolver hilos. Los comentarios de otros se siguen sincronizando y avisándote mientras esto está desactivado.",
+  "lzf.ai": "Herramientas de IA para páginas",
+  "lzf.aiH": "Pregunta a la IA junto a una página, describe imágenes, explica código y crea mapas mentales y diapositivas. Se prepara en segundo plano cuando hay un proveedor de IA configurado."
 }

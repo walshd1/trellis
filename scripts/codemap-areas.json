@@ -160,6 +160,11 @@
    "area": "notes",
    "to": "js/notes/docs-ai.js"
   },
+  "js/notes/docs-ai-ui.js": {
+   "area": "notes",
+   "to": "js/notes/docs-ai-ui.js",
+   "note": "The page AI tools (chat, result dialogs, mind maps, slides), the Lazy group \"docsai\" of js/notes/docs-ai.js."
+  },
   "js/notes/docs-comments.js": {
    "area": "notes",
    "to": "js/notes/docs-comments.js"

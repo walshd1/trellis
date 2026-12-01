@@ -8432,5 +8432,7 @@
   "lzf.pub": "Publiceren",
   "lzf.pubH": "Pagina's, weergaven en formulieren op het web delen, of opslaan als losse webpagina's. Al gepubliceerde items worden ook bijgewerkt als dit uit staat.",
   "lzf.cmt": "Opmerkingen op pagina's",
-  "lzf.cmtH": "Selecteer tekst op een pagina om er een opmerking bij te maken, te antwoorden en draadjes af te ronden. Opmerkingen van anderen worden ook gesynchroniseerd en gemeld als dit uit staat."
+  "lzf.cmtH": "Selecteer tekst op een pagina om er een opmerking bij te maken, te antwoorden en draadjes af te ronden. Opmerkingen van anderen worden ook gesynchroniseerd en gemeld als dit uit staat.",
+  "lzf.ai": "AI-hulpmiddelen voor pagina's",
+  "lzf.aiH": "AI vragen naast een pagina, afbeeldingen beschrijven, code uitleggen en mindmaps en dia's maken. Wordt op de achtergrond klaargezet zodra een AI-aanbieder is ingesteld."
 }

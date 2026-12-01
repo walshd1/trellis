@@ -8432,5 +8432,7 @@
   "lzf.pub": "Publikowanie",
   "lzf.pubH": "Udostępniaj strony, widoki i formularze w sieci lub zapisuj je jako samodzielne strony internetowe. Już opublikowane elementy są aktualizowane także wtedy, gdy ta funkcja jest wyłączona.",
   "lzf.cmt": "Komentarze na stronach",
-  "lzf.cmtH": "Zaznacz tekst na stronie, aby go skomentować, odpowiadać i rozwiązywać wątki. Komentarze innych nadal się synchronizują i powiadamiają cię, gdy ta funkcja jest wyłączona."
+  "lzf.cmtH": "Zaznacz tekst na stronie, aby go skomentować, odpowiadać i rozwiązywać wątki. Komentarze innych nadal się synchronizują i powiadamiają cię, gdy ta funkcja jest wyłączona.",
+  "lzf.ai": "Narzędzia AI dla stron",
+  "lzf.aiH": "Pytaj AI obok strony, opisuj obrazy, objaśniaj kod oraz twórz mapy myśli i slajdy. Przygotowywane w tle, gdy dostawca AI jest skonfigurowany."
 }

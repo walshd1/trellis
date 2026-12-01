@@ -8432,5 +8432,7 @@
   "lzf.pub": "Publikování",
   "lzf.pubH": "Sdílejte stránky, pohledy a formuláře na webu nebo je uložte jako samostatné webové stránky. Již publikované položky se aktualizují, i když je tato funkce vypnutá.",
   "lzf.cmt": "Komentáře na stránkách",
-  "lzf.cmtH": "Označte text na stránce a okomentujte ho, odpovídejte a uzavírejte vlákna. Komentáře ostatních se synchronizují a upozorňují vás, i když je tato funkce vypnutá."
+  "lzf.cmtH": "Označte text na stránce a okomentujte ho, odpovídejte a uzavírejte vlákna. Komentáře ostatních se synchronizují a upozorňují vás, i když je tato funkce vypnutá.",
+  "lzf.ai": "Nástroje AI pro stránky",
+  "lzf.aiH": "Ptejte se AI vedle stránky, popisujte obrázky, vysvětlujte kód a vytvářejte myšlenkové mapy a snímky. Připraví se na pozadí, jakmile nastavíte poskytovatele AI."
 }

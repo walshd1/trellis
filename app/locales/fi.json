@@ -8432,5 +8432,7 @@
   "lzf.pub": "Julkaiseminen",
   "lzf.pubH": "Jaa sivuja, näkymiä ja lomakkeita verkossa tai tallenna ne erillisinä verkkosivuina. Jo julkaistut kohteet päivittyvät edelleen, kun tämä on pois päältä.",
   "lzf.cmt": "Kommentit sivuilla",
-  "lzf.cmtH": "Valitse tekstiä sivulta kommentoidaksesi sitä, vastataksesi ja ratkaistaksesi ketjuja. Muiden kommentit synkronoituvat ja ilmoittavat sinulle, vaikka tämä on pois päältä."
+  "lzf.cmtH": "Valitse tekstiä sivulta kommentoidaksesi sitä, vastataksesi ja ratkaistaksesi ketjuja. Muiden kommentit synkronoituvat ja ilmoittavat sinulle, vaikka tämä on pois päältä.",
+  "lzf.ai": "Sivujen tekoälytyökalut",
+  "lzf.aiH": "Kysy tekoälyltä sivun vieressä, kuvaile kuvia, selitä koodia ja tee miellekarttoja ja dioja. Valmistellaan taustalla, kun tekoälypalvelu on määritetty."
 }

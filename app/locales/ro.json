@@ -8432,5 +8432,7 @@
   "lzf.pub": "Publicare",
   "lzf.pubH": "Partajează pagini, vizualizări și formulare pe web sau salvează-le ca pagini web de sine stătătoare. Elementele deja publicate se actualizează în continuare cât timp aceasta este oprită.",
   "lzf.cmt": "Comentarii pe pagini",
-  "lzf.cmtH": "Selectează text pe o pagină pentru a-l comenta, a răspunde și a rezolva firele. Comentariile altora se sincronizează și te anunță în continuare cât timp aceasta este oprită."
+  "lzf.cmtH": "Selectează text pe o pagină pentru a-l comenta, a răspunde și a rezolva firele. Comentariile altora se sincronizează și te anunță în continuare cât timp aceasta este oprită.",
+  "lzf.ai": "Instrumente AI pentru pagini",
+  "lzf.aiH": "Întreabă AI lângă o pagină, descrie imagini, explică cod și creează hărți mentale și diapozitive. Se pregătește în fundal după ce este configurat un furnizor AI."
 }

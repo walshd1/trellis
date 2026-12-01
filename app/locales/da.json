@@ -8432,5 +8432,7 @@
   "lzf.pub": "Udgivelse",
   "lzf.pubH": "Del sider, visninger og formularer på nettet, eller gem dem som selvstændige websider. Allerede udgivne elementer opdateres fortsat, mens dette er slået fra.",
   "lzf.cmt": "Kommentarer på sider",
-  "lzf.cmtH": "Markér tekst på en side for at kommentere den, svare og løse tråde. Andres kommentarer synkroniseres og giver stadig besked, mens dette er slået fra."
+  "lzf.cmtH": "Markér tekst på en side for at kommentere den, svare og løse tråde. Andres kommentarer synkroniseres og giver stadig besked, mens dette er slået fra.",
+  "lzf.ai": "AI-værktøjer til sider",
+  "lzf.aiH": "Spørg AI ved siden af en side, beskriv billeder, forklar kode, og lav mindmaps og dias. Gøres klar i baggrunden, når en AI-udbyder er sat op."
 }

@@ -2559,7 +2559,8 @@ Long-form text: the block editor (`AFE`), document pages and the page tree (`AFP
 - `js/notes/docs-comments-ui.js` (lazy, loaded by `js/notes/docs-comments.js Lazy.group("comments")`): Comments on page text, the UI. ACT: `dxc-start`, `dxc-toggle`, `dxc-close`, `dxc-tab`, `dxc-go`, `dxc-resolve`, `dxc-edit`, `dxc-save`, `dxc-cancel`, `dxc-cancel-new`, `dxc-del`, `form:dxc-new`, `form:dxc-reply`. Tests: features.smoke.js.
 - `js/notes/docs-embeds.js` (start-up; `DocsEmbeds`): Embeds, link cards and diagrams. ACT: `dxe-kroki`, `dxe-tool`, `dxe-col`, `dxe-undo`, `dxe-clear`, `dxe-save`, `form:dxe-embed`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `AFE.registerBlock ×2`, `AFE.registerPreview ×4`, `AFE.registerBlockMenu`, `SETTINGS_CATEGORY_OF: dxe-diagrams`. Tests: docs-embeds.smoke.js.
 - `js/notes/docs-editor.js` (start-up; `DocsEditor`): Editor fixes and gaps. ACT: `dxk-pagelink`, `dxk-prop-ins`. Registers: `AFTER ×2`, `AFP.moreItems`, `AFP.pageExtras`, `Store.on`, `AFE.registerBlock`, `AFE.registerKey`, `AFE.registerBlockLink`. Strings: `afd.*`, `afe.*`, `afp.*`. Tests: docs-editor.smoke.js.
-- `js/notes/docs-ai.js` (start-up; `DocsAI`): AI for document pages. ACT: `dxa-copy`, `dxa-ins`, `dxa-deck`, `dxa-deck-md`, `dxa-slides`, `dxa-slides-board`, `dxa-mind`, `dxa-mind-go`, `dxa-open`, `dxa-close`, `dxa-ctx-del`, `dxa-m-ins`, `dxa-m-copy`, `form:dxa-ask`. Registers: `AFTER`, `AFP.moreItems`, `AFE.registerBlockMenu`. Tests: docs-ai.smoke.js.
+- `js/notes/docs-ai.js` (start-up; `DocsAI`): AI for document pages, start-up part. Registers: `AFTER`, `AFP.moreItems`, `AFE.registerBlockMenu`, `Hooks: settings:saved`. Strings: `lzf.*`. Tests: docs-ai.smoke.js.
+- `js/notes/docs-ai-ui.js` (lazy, loaded by `js/notes/docs-ai.js Lazy.group("docsai")`): AI for document pages, the tools. ACT: `dxa-copy`, `dxa-ins`, `dxa-deck`, `dxa-deck-md`, `dxa-slides`, `dxa-slides-board`, `dxa-mind`, `dxa-mind-go`, `dxa-open`, `dxa-close`, `dxa-ctx-del`, `dxa-m-ins`, `dxa-m-copy`, `form:dxa-ask`. Tests: features.smoke.js.
 - `js/notes/docs-io.js` (start-up; `DocsIO`): Import and export for pages. ACT: `dxi-copymd`. Registers: `AFP.moreItems`. Tests: docs-io.smoke.js.
 - `js/notes/docs-io-readers.js` (lazy, loaded by `js/notes/docs-io.js`): the .docx reader and the Obsidian vault import (`DXI._r`); `DXI.docxToMd`, `importDocx` and `obsidian` (async, as before) load it on first use.
 - `js/notes/docs-publish-talk.js` (lazy, loaded by `js/notes/docs-publish.js`; `DocsPublish.talk`): a published view's public layout (table / list / kanban) and visitor votes and comments (project or saved filter `pubView` {layout, votes, comments, approve}, synced with the record, sent as doc.layout / doc.interact), and moderation of visitor comments (server/src/publish.js `/v1/publish/<id>/talk`). ACT: `dxpt-opt`, `dxpt-load`, `dxpt-mod`. Strings `dx.pubt.*`. Tests: server/test/publish.test.js PUB-S08, docs-publish.smoke.js PGS-48.
@@ -2942,8 +2943,9 @@ Scripts load after js/integrations/issue-providers.js: js/notes/docs-core.js, th
 io, org (all classic scripts, one global each: `DX`/`DocsCore`, `DXH`, `DXP`, `DXC`, `DXE`, `DXK`, `DXA`, `DXI`, `DXO`). Their UI
 parts load on first use as Lazy groups (section 5 "Lazy groups"): "history" (js/notes/docs-history-ui.js, Features → Page
 history, featDocsHistory), "publish" (lib/doc-render.js and js/notes/docs-publish-ui.js, Features → Publishing,
-featPublish) and "comments" (js/notes/docs-comments-ui.js, Features → Comments on pages, featDocComments; loaded with the
-first page view). What records, syncs or notifies (versions, auto-updates of published items, notices of remote comments)
+featPublish), "comments" (js/notes/docs-comments-ui.js, Features → Comments on pages, featDocComments; loaded with the
+first page view) and "docsai" (js/notes/docs-ai-ui.js, Features → Page AI tools, featDocsAI; preloaded when idle while an AI
+provider is set up). What records, syncs or notifies (versions, auto-updates of published items, notices of remote comments)
 stays at start-up.
 - **Strings**: `DX.IT(key, fallback, vars)` reads `dx.<key>` (I18n.EN / locales/*.json, ICU plurals). The slash items H4–H6 and
   the dots divider use `afe.slash.h4|h5|h6|dots`.

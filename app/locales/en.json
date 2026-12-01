@@ -8432,5 +8432,7 @@
   "lzf.pub": "Publishing",
   "lzf.pubH": "Share pages, views and forms on the web, or save them as standalone web pages. Items already published keep updating while this is off.",
   "lzf.cmt": "Comments on pages",
-  "lzf.cmtH": "Select text on a page to comment on it, reply and resolve threads. Comments from others still sync and notify you while this is off."
+  "lzf.cmtH": "Select text on a page to comment on it, reply and resolve threads. Comments from others still sync and notify you while this is off.",
+  "lzf.ai": "Page AI tools",
+  "lzf.aiH": "Ask AI beside a page, describe pictures, explain code, and make mind maps and slides. Made ready in the background once an AI provider is set up."
 }

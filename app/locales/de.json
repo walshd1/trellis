@@ -8432,5 +8432,7 @@
   "lzf.pub": "Veröffentlichen",
   "lzf.pubH": "Seiten, Ansichten und Formulare im Web teilen oder als eigenständige Webseiten speichern. Bereits Veröffentlichtes wird weiter aktualisiert, solange dies aus ist.",
   "lzf.cmt": "Kommentare auf Seiten",
-  "lzf.cmtH": "Text auf einer Seite markieren, um ihn zu kommentieren, zu antworten und Threads zu erledigen. Kommentare anderer werden weiter synchronisiert und melden sich, solange dies aus ist."
+  "lzf.cmtH": "Text auf einer Seite markieren, um ihn zu kommentieren, zu antworten und Threads zu erledigen. Kommentare anderer werden weiter synchronisiert und melden sich, solange dies aus ist.",
+  "lzf.ai": "KI-Werkzeuge für Seiten",
+  "lzf.aiH": "Neben einer Seite die KI fragen, Bilder beschreiben, Code erklären sowie Mindmaps und Folien erstellen. Wird im Hintergrund vorbereitet, sobald ein KI-Anbieter eingerichtet ist."
 }

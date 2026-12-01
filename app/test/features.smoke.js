@@ -24,6 +24,7 @@ const GROUPS = {
   history: { files: ["js/notes/docs-history-ui.js"], key: "featDocsHistory" },
   publish: { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js"], global: "TrellisDocRender", key: "featPublish" },
   comments: { files: ["js/notes/docs-comments-ui.js"], key: "featDocComments" },
+  docsai: { files: ["js/notes/docs-ai-ui.js"], key: "featDocsAI" },
 };
 const ALL = Object.values(GROUPS).flatMap(g => g.files);
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */
@@ -99,7 +100,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => !!document.querySelector("#viewBody .vx-metrics"))) && !(await ev(() => !!document.querySelector('#side [data-route="summary"]'))), "Progress shows no metrics charts and the Summary entry is hidden");
     ok(requested(p, GROUPS.reports.files).length === 0, "reports.js is not requested");
     await ev(() => go("inbox"));
-  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featDocsHistory: false, featPublish: false, featDocComments: false } });
+  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featDocsHistory: false, featPublish: false, featDocComments: false, featDocsAI: false } });
 
   await T("FT-03", async ({ p, ok, ev, wait }) => {
     await wait(800);
@@ -116,7 +117,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
 
   await T("FT-04", async ({ ok, ev }) => {
     const KEYED = [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"], ["obsidian", "featObsidian"],
-      ["history", "featDocsHistory"], ["publish", "featPublish"], ["comments", "featDocComments"]];
+      ["history", "featDocsHistory"], ["publish", "featPublish"], ["comments", "featDocComments"], ["docsai", "featDocsAI"]];
     const cases = await ev(KEYED => {
       const keep = S.settings; const out = {};
       const at = (s, id) => { S.settings = s; try { return Lazy.on(id); } finally { S.settings = keep; } };
@@ -207,6 +208,8 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     const menu = await moreMenu(p, ev, wait);
     ok(!(await ev(() => Lazy.loaded("history"))) && requested(p, GROUPS.history.files).length === 0, "page history: the history browser is not loaded by a page view");
     ok(await ev(() => Lazy.loaded("comments") && !!document.querySelector("#viewBody .afp-tools .dxc-btn")), "comments: the first page view loads the comment UI and shows the Comments button");
+    ok(/Mind map \(AI\)/.test(menu) && (await ev(() => !!document.querySelector("#viewBody .afp-tools .dxa-btn"))), "page AI tools: the More menu items and the Ask AI button show by default");
+    ok(!(await ev(() => Lazy.loaded("docsai"))) && requested(p, GROUPS.docsai.files).length === 0, "without an AI provider the tools are not preloaded");
     ok(/Version history/.test(menu), "the More menu shows Version history by default");
     await p.click('#modalWrap [data-act="dxh-open"]'); await p.waitForSelector("#modalWrap .dxh", { timeout: 10000 });
     ok(await ev(() => Lazy.loaded("history") && typeof DXH.diff === "function"), "choosing it loads the history browser and opens it");
@@ -216,6 +219,9 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     await moreMenu(p, ev, wait); await p.click('#modalWrap [data-act="dxp-open"]'); await p.waitForSelector("#modalWrap .dxp", { timeout: 10000 });
     ok(await ev(() => Lazy.loaded("publish") && typeof TrellisDocRender === "object" && typeof DXP.htmlOf === "function"), "choosing it loads the group and opens the Share dialog");
     await ev(() => closeModal());
+    await ev(() => go("page-pg1")); await wait(300); await p.click('#viewBody [data-act="dxa-open"]'); await p.waitForSelector("#dxa-panel:not([hidden])", { timeout: 10000 });
+    ok(await ev(() => Lazy.loaded("docsai") && typeof DXA.chat.open === "function"), "Ask AI loads the tools and opens the chat beside the page");
+    await ev(() => ACT["dxa-close"]());
   }, { settings: {}, pages: DOC });
   await T("FT-12", async ({ p, ok, ev, wait, idle }) => {
     await idle(); await wait(300);
@@ -224,20 +230,21 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!/Share and publish|Export as standalone HTML/.test(menu), "publishing off: no Share and publish or HTML export");
     await ev(() => closeModal());
     ok(!(await ev(() => !!document.querySelector("#viewBody .dxc-btn"))) && !(await ev(() => Lazy.loaded("comments"))), "comments off: a page shows no Comments button and the UI does not load");
+    ok(!/Mind map \(AI\)|Slides \(AI\)/.test(menu) && !(await ev(() => !!document.querySelector("#viewBody .dxa-btn"))), "page AI tools off: no AI items in the More menu and no Ask AI button");
     ok(await ev(() => { const c = DXC.add("pg1", null, "A note on the spec"); return !!c && DXC.roots("pg1").length === 1 && DXC.notified.length === 1; }), "the comment model still works (a comment syncs with the page and raises its notice)");
     await ev(() => { AFP.update("pg1", { body: "First line, edited" }); }); await wait(300);
     ok(await ev(() => DXH.list("pg1").then(l => l.length >= 1)), "versions are still recorded");
     await ev(() => go("settings/sync")); await wait(500);
     ok(!(await ev(() => /Published to the web/.test(document.querySelector("#viewBody").textContent))), "Settings has no Published to the web section");
     await ev(() => go("inbox"));
-    const docFiles = ["history", "publish", "comments"].flatMap(k => GROUPS[k].files);
+    const docFiles = ["history", "publish", "comments", "docsai"].flatMap(k => GROUPS[k].files);
     ok(requested(p, docFiles).length === 0, "none of the docs UI files is requested: " + requested(p, docFiles).join(", "));
     /* a page published earlier on this device still updates by itself: the auto-update builds its copy (loading lib/doc-render.js
        for it) and publishes (here without a server, so the upload itself fails quietly); the dialogs stay unloaded */
     await ev(() => { DXP.test.autoDelay = 0; DX.sl("dxp-pubs-v1", { "page:pg1": { id: "x1", url: "https://example.invalid/p/x1", auto: true } }); AFP.update("pg1", { body: "First line, edited again" }); });
     await p.waitForFunction(() => typeof TrellisDocRender === "object", null, { timeout: 10000 });
     ok(requested(p, ["lib/doc-render.js"]).length === 1 && requested(p, ["js/notes/docs-publish-ui.js"]).length === 0, "publishing off: a published page's change still runs the auto-update (doc-render loads, the dialogs do not)");
-  }, { settings: { featDocsHistory: false, featPublish: false, featDocComments: false }, pages: DOC });
+  }, { settings: { featDocsHistory: false, featPublish: false, featDocComments: false, featDocsAI: false }, pages: DOC });
 
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n${fails.join("\n")}` : `\nAll ${n} checks passed`);

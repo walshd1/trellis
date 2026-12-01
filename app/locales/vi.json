@@ -8432,5 +8432,7 @@
   "lzf.pub": "Xuất bản",
   "lzf.pubH": "Chia sẻ trang, chế độ xem và biểu mẫu lên web, hoặc lưu chúng thành trang web độc lập. Các mục đã xuất bản vẫn được cập nhật khi tùy chọn này tắt.",
   "lzf.cmt": "Bình luận trên trang",
-  "lzf.cmtH": "Chọn văn bản trên trang để bình luận, trả lời và giải quyết chuỗi thảo luận. Bình luận của người khác vẫn được đồng bộ và thông báo cho bạn khi tùy chọn này tắt."
+  "lzf.cmtH": "Chọn văn bản trên trang để bình luận, trả lời và giải quyết chuỗi thảo luận. Bình luận của người khác vẫn được đồng bộ và thông báo cho bạn khi tùy chọn này tắt.",
+  "lzf.ai": "Công cụ AI cho trang",
+  "lzf.aiH": "Hỏi AI bên cạnh trang, mô tả hình ảnh, giải thích mã, tạo sơ đồ tư duy và trang trình bày. Được chuẩn bị ở chế độ nền khi đã thiết lập nhà cung cấp AI."
 }
