@@ -10,6 +10,7 @@
   const PLUGIN_MAX = 200000;
   const ID_RE = /^[a-z0-9][a-z0-9._-]{1,63}$/i;
   const VER_RE = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+  /** Compare two version strings by major, minor and patch numbers. → -1, 0 or 1 */
   const cmpVer = (a, b) => { const x = String(a).split(/[.+-]/).map(n => parseInt(n, 10) || 0), y = String(b).split(/[.+-]/).map(n => parseInt(n, 10) || 0); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
   const PERMS = ["tasks.read", "tasks.write", "projects.read", "projects.write", "ui.commands", "ui.panel", "network"];
   /**
@@ -167,6 +168,7 @@
     say("plg", s.enabled ? IT("installed", "{name} {v} is installed and running.", { name: p.name, v: p.version }) : IT("installedOff", "{name} {v} is installed. Turn on “Allow plugins on this device” under Plugins to run it.", { name: p.name, v: p.version }), "ok");
   };
   const indexUrl = () => META().get("w10iIndexUrl", "") || "";
+  /** Load the plug-in catalogue: the built-in index, or the one at the chosen URL, parsed (W10I.parseIndex) into W.plg.index; skipped entries and errors are shown in Settings. */
   async function loadIndex() {
     const u = indexUrl();
     try {

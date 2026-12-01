@@ -5,6 +5,7 @@
 (() => {
   const msOf = v => { if (v == null || v === "") return 0; if (typeof v === "number") return v; const n = Date.parse(v); return Number.isFinite(n) ? n : 0; };
   const trim = (s, n = 4000) => String(s == null ? "" : s).slice(0, n);
+  /** Plain text of an HTML description (line breaks kept, tags dropped, common entities decoded). */
   const strip = s => String(s || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h\d)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\n{3,}/g, "\n\n").trim();
   const base = p => String((p && p.baseUrl) || "").trim().replace(/\/+$/, "");
   const b64 = s => { const bytes = new TextEncoder().encode(String(s)); let bin = ""; bytes.forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin); };
@@ -32,6 +33,7 @@
     return out.join("").replace(/\n{3,}/g, "\n\n").trim();
   }
   const JIRA_PRI = { highest: 4, high: 3, medium: 2, low: 1, lowest: 1 };
+  /** Jira issues as source items {key, title, notes, url, state, updatedAt, due, labels, list, ref} (b: the site base URL). */
   function normalizeJira(list, b) {
     return (Array.isArray(list) ? list : []).filter(i => i && i.key).map(i => {
       const f = i.fields || {}; const cat = f.status && f.status.statusCategory && f.status.statusCategory.key;
@@ -41,6 +43,7 @@
     });
   }
   const jiraH = p => ({ Accept: "application/json", Authorization: p.user ? "Basic " + b64(`${p.user}:${p.token}`) : "Bearer " + p.token });
+  /** Move a Jira issue through the first available transition into a status of the wanted category (done, else to do). */
   async function jiraTransition(p, item, o, cats) {
     const b = base(p); const JH = jiraH(p); const k = encodeURIComponent(item.ref.key);
     const r = await H(o.fetch, `${b}/rest/api/3/issue/${k}/transitions`, { headers: JH });
@@ -63,7 +66,9 @@
     });
   }
   const opH = p => ({ Accept: "application/hal+json", Authorization: "Basic " + b64(`apikey:${p.token}`) });
+  /** The OpenProject statuses as {id, name, isClosed, isDefault}. */
   async function opStatuses(p, o) { const r = await H(o.fetch, `${base(p)}/api/v3/statuses`, { headers: opH(p) }); return ((r.json && r.json._embedded && r.json._embedded.elements) || []).map(s => ({ id: s.id, name: s.name, isClosed: !!s.isClosed, isDefault: !!s.isDefault })); }
+  /** Set an OpenProject work package to a closed status, or to the default (else any) open one. */
   async function opSetStatus(p, item, o, wantClosed) {
     const st = await opStatuses(p, o);
     const target = wantClosed ? st.find(s => s.isClosed) : (st.find(s => s.isDefault && !s.isClosed) || st.find(s => !s.isClosed));
@@ -85,6 +90,7 @@
     const list = ((r.json && r.json.value) || []).map(s => ({ name: s.name, category: s.category }));
     azCache[k] = { at: Date.now(), list }; return list;
   }
+  /** Azure DevOps work items as source items (closedStates decide which are done). */
   function normalizeAzdo(list, b, closedStates) {
     return (Array.isArray(list) ? list : []).filter(w => w && w.id != null).map(w => {
       const f = w.fields || {}; const proj = f["System.TeamProject"] || ""; const type = f["System.WorkItemType"] || "Work item"; const state = f["System.State"] || "";
@@ -95,6 +101,7 @@
         due: due ? String(due).slice(0, 10) : null, labels: String(f["System.Tags"] || "").split(";").map(s => s.trim()).filter(Boolean), priority: pr === 1 ? 4 : pr === 2 ? 3 : 0, list: proj || "Azure DevOps", ref: { id: w.id, project: proj, type } };
     });
   }
+  /** Set an Azure DevOps work item to the first state of the wanted category (Completed, else Proposed / New) with a JSON Patch. */
   async function azSetState(p, item, o, cats) {
     const st = await azStates(p, o, item.ref.project, item.ref.type);
     const target = cats.map(c => st.find(s => s.category === c)).find(Boolean);
@@ -105,6 +112,7 @@
   /* ---------------- Linear (GraphQL, personal API key or OAuth token) ---------------- */
   const LIN = p => (base(p) || "https://api.linear.app").replace(/\/graphql$/, "") + "/graphql";
   const linH = p => ({ Accept: "application/json", Authorization: /^lin_api_/.test(String(p.token || "")) ? p.token : "Bearer " + p.token }); // personal keys go bare, OAuth tokens as Bearer
+  /** Run a Linear GraphQL query; a GraphQL error throws needs_reauth (authentication) or tool_error. → data */
   async function gql(p, o, query, variables) {
     const r = await H(o.fetch, LIN(p), { method: "POST", headers: jsonH(linH(p)), body: JSON.stringify({ query, variables: variables || {} }), okStatus: [400] }); // Linear answers GraphQL errors (auth too) with HTTP 400 + errors[]
     if (r.json && Array.isArray(r.json.errors) && r.json.errors.length) {
@@ -117,6 +125,7 @@
   const LIN_ISSUES = "query TrellisAssigned($after: String) { viewer { assignedIssues(first: 100, after: $after, includeArchived: false) { nodes { id identifier title description url dueDate priority updatedAt state { id name type } labels { nodes { name } } team { id key name } } pageInfo { hasNextPage endCursor } } } }";
   const LIN_STATES = "query TrellisStates($id: String!) { team(id: $id) { states { nodes { id name type position } } } }";
   const LIN_UPDATE = "mutation TrellisSetState($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success issue { id updatedAt state { type } } } }";
+  /** Linear issues as source items (state type completed or canceled = done). */
   function normalizeLinear(list) {
     return (Array.isArray(list) ? list : []).filter(i => i && i.id).map(i => {
       const t = i.state && i.state.type;
@@ -124,6 +133,7 @@
         due: i.dueDate || null, labels: ((i.labels && i.labels.nodes) || []).map(l => l && l.name).filter(Boolean), priority: { 1: 4, 2: 3, 3: 2, 4: 1 }[i.priority] || 0, list: (i.team && i.team.name) || "Linear", ref: { id: i.id, identifier: i.identifier || "", teamId: (i.team && i.team.id) || "" } };
     });
   }
+  /** Set a Linear issue to its team's first workflow state (by position) of the first wanted type that exists. */
   async function linSetState(p, item, o, types) {
     const d = await gql(p, o, LIN_STATES, { id: item.ref.teamId });
     const st = ((d.team && d.team.states && d.team.states.nodes) || []).slice().sort((a, b) => (a.position || 0) - (b.position || 0));
@@ -285,6 +295,7 @@
      plainly that a sync server or the desktop app is needed. The Trellis apps (native fetch) keep calling them directly. */
   const SERVER_ONLY = { jira: "Jira", openproject: "OpenProject" }; // + every provider js/integrations/issue-providers.js loads on first use (def.webName: ClickUp, Trello, Deck, Bugwarrior's trackers)
   const webPage = () => !apps() && !artifact();
+  /** For a source that refuses requests from a web page: run it through the user's Trellis Sync server, or throw needs_server when there is none; null when not needed. */
   async function serverRunner(src) {
     const name = src && (SERVER_ONLY[src.type] || (GX.SOURCES[src.type] || {}).webName);
     if (!name || !webPage()) return null;

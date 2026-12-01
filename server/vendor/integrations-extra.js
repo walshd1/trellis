@@ -46,6 +46,7 @@ const GX = (() => {
     microsoft: { auth: t => `https://login.microsoftonline.com/${encodeURIComponent(t || "common")}/oauth2/v2.0/authorize`, token: t => `https://login.microsoftonline.com/${encodeURIComponent(t || "common")}/oauth2/v2.0/token`,
       scope: "offline_access User.Read Files.ReadWrite.AppFolder Tasks.ReadWrite Mail.ReadWrite Calendars.ReadWrite", extra: {} },
   };
+  /** Base64url (no padding) of bytes: PKCE challenges and state values. */
   const b64url = bytes => { let s = ""; const a = new Uint8Array(bytes); for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return (typeof btoa === "function" ? btoa(s) : Buffer.from(s, "binary").toString("base64")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
   const cryptoObj = () => (typeof crypto !== "undefined" && crypto.subtle ? crypto : (typeof require === "function" ? require("node:crypto").webcrypto : null));
   /** {verifier, challenge, state}: S256 PKCE pair (RFC 7636). */
@@ -56,18 +57,22 @@ const GX = (() => {
     const challenge = b64url(await c.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
     return { verifier, challenge, state: rnd(16) };
   }
+  /** The OAuth authorize URL of a provider (google, microsoft, …) with PKCE challenge, state, scope and tenant. */
   function authUrl(provider, { clientId, redirectUri, challenge, state, scope, tenant }) {
     const P = OAUTH[provider]; if (!P) throw new Error("unknown provider " + provider);
     const q = Object.assign({ client_id: clientId, response_type: "code", redirect_uri: redirectUri, code_challenge: challenge, code_challenge_method: "S256", state }, P.extra, (scope || P.scope) ? { scope: scope || P.scope } : {});
     return P.auth(tenant) + "?" + Object.entries(q).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
   }
   const form = o => Object.entries(o).filter(([, v]) => v != null && v !== "").map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
+  /** A token response as the stored account fields {accessToken, refreshToken (kept from prev when absent), expiresAt, …}. */
   const tokenOut = (j, now, prev) => ({ accessToken: j.access_token, refreshToken: j.refresh_token || (prev && prev.refreshToken) || null, expiresAt: j.expires_in ? now + j.expires_in * 1000 : null, tokenType: j.token_type || "bearer" });
+  /** Trade an OAuth authorization code (with the PKCE verifier) for tokens at the provider's token URL. → account fields */
   async function exchangeCode(f, provider, { clientId, code, verifier, redirectUri, tenant, tokenUrl, now = Date.now() }) {
     const r = await http(f, tokenUrl || OAUTH[provider].token(tenant), { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form({ grant_type: "authorization_code", code, client_id: clientId, code_verifier: verifier, redirect_uri: redirectUri }) });
     if (!r.json || !r.json.access_token) throw { code: "tool_error", message: "The sign-in didn't return an access token." };
     return tokenOut(r.json, now);
   }
+  /** Get a fresh access token with the refresh token (a new refresh token replaces the old one when sent). → account fields */
   async function refreshToken(f, provider, { clientId, refreshToken: rt, tenant, tokenUrl, scope, now = Date.now() }) {
     const r = await http(f, tokenUrl || OAUTH[provider].token(tenant), { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form({ grant_type: "refresh_token", refresh_token: rt, client_id: clientId, scope: provider === "microsoft" ? (scope || OAUTH.microsoft.scope) : null }) });
     if (!r.json || !r.json.access_token) throw { code: "needs_reauth", message: "Sign in again." };
@@ -90,6 +95,7 @@ const GX = (() => {
   /* ---------------- Dropbox (API v2) file transport ---------------- */
   /** Dropbox-API-Arg must be ASCII: escape everything outside 0x20–0x7e as \uXXXX. */
   const dbxArg = o => JSON.stringify(o).replace(/[\u007f-￿]/g, ch => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+  /** The Dropbox sync transport: list, read and write trellis-sync-*.json files in the app folder (default "Trellis Sync") over the Dropbox API, with opts.auth tokens and opts.fetch. */
   function DropboxTransport(opts = {}) {
     const f = opts.fetch, auth = opts.auth; const folder = "/" + String(opts.folder || "Trellis Sync").replace(/^\/+|\/+$/g, "");
     const api = (opts.apiBase || "https://api.dropboxapi.com").replace(/\/+$/, ""), content = (opts.contentBase || "https://content.dropboxapi.com").replace(/\/+$/, "");
@@ -165,6 +171,7 @@ const GX = (() => {
   /* ---------------- Task sources: GitHub / GitLab issues, Microsoft To Do, Outlook flagged mail, Planner ----------------
      item: {key, title, notes, url, state:"open"|"closed", updatedAt(ms), due, labels[], priority?, list?, ref:{…for write-back}} */
   const trimNotes = s => String(s || "").replace(/\r\n/g, "\n").trim().slice(0, 4000);
+  /** Fetch a paged list (next link or Link header) and collect pick(json) from each page, at most max pages. */
   async function pages(f, url, headers, pick, max = 10) {
     const out = [];
     for (let i = 0; url && i < max; i++) {
@@ -181,6 +188,7 @@ const GX = (() => {
   const GRAPH = p => (p.graphBase || p.baseUrl || "https://graph.microsoft.com/v1.0").replace(/\/+$/, "");
   const ghHeaders = tok => ({ Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", Authorization: "Bearer " + tok });
   const glHeaders = tok => ({ "PRIVATE-TOKEN": tok });
+  /** GitHub issues (pull requests left out) as source items {key, title, notes, url, state, updatedAt, due, labels, list, ref}. */
   function normalizeGithub(list) {
     return (Array.isArray(list) ? list : []).filter(i => i && !i.pull_request && i.number != null).map(i => {
       const repo = (i.repository && i.repository.full_name) || String(i.repository_url || "").split("/repos/")[1] || "";
@@ -188,6 +196,7 @@ const GX = (() => {
         due: i.milestone && i.milestone.due_on ? wall(i.milestone.due_on).slice(0, 10) : null, labels: (i.labels || []).map(l => (typeof l === "string" ? l : l && l.name) || "").filter(Boolean), list: repo, ref: { repo, number: i.number } };
     });
   }
+  /** GitLab issues as source items (same shape as normalizeGithub). */
   function normalizeGitlab(list) {
     return (Array.isArray(list) ? list : []).filter(i => i && i.iid != null).map(i => {
       const ref = (i.references && i.references.full) || `${i.project_id}#${i.iid}`;
@@ -196,6 +205,7 @@ const GX = (() => {
     });
   }
   const IMPORTANCE = { high: 3, normal: 0, low: 1 };
+  /** Microsoft To Do tasks of one list as source items: importance as priority, body text as notes, due date, completion. */
   function normalizeTodo(list, listName, listId) {
     return (Array.isArray(list) ? list : []).filter(t => t && t.id).map(t => ({
       key: t.id, title: t.title || "Task", notes: t.body && t.body.content && t.body.contentType !== "html" ? trimNotes(t.body.content) : t.body && t.body.content ? trimNotes(String(t.body.content).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")) : "",
@@ -204,6 +214,7 @@ const GX = (() => {
       steps: (t.checklistItems || []).map(c => ({ text: c.displayName || "", done: !!c.isChecked })),
     }));
   }
+  /** Flagged Outlook messages as source items (subject, preview, link, flag due date; a completed flag closes it). */
   function normalizeMail(list) {
     return (Array.isArray(list) ? list : []).filter(m => m && m.id && m.flag && m.flag.flagStatus && m.flag.flagStatus !== "notFlagged").map(m => ({
       key: m.id, title: m.subject || "(no subject)", notes: trimNotes(m.bodyPreview), url: m.webLink || "", state: m.flag.flagStatus === "complete" ? "closed" : "open",
@@ -213,6 +224,7 @@ const GX = (() => {
   /** The signed-in user's id for Planner assignments: GET /me, else the one assignee shared by every task in
    *  /me/planner/tasks (all of them are assigned to the user). Cached per Graph base + token. */
   const plannerMeCache = {};
+  /** This account's Microsoft Graph user id (Planner "assigned to me"), cached per Graph base and token. */
   async function plannerMe(p, tok, o) {
     const k = GRAPH(p) + "|" + String(tok).slice(-24);
     if (plannerMeCache[k]) return plannerMeCache[k];
@@ -249,6 +261,7 @@ const GX = (() => {
   /** Plan titles and bucket names for the plans in `list` (GET /me/planner/plans, /planner/plans/{id}/buckets), cached
    *  for 10 minutes per Graph base + token; failures just leave the names out. */
   const plannerNameCache = {};
+  /** Plan and bucket names for Planner tasks (at most 20 plans, cached for 10 minutes per account), so items show where they live. */
   async function plannerNames(p, tok, o, list) {
     const k = GRAPH(p) + "|" + String(tok).slice(-24); const now = Date.now();
     let c = plannerNameCache[k]; if (!c || now - c.at > 600000) c = plannerNameCache[k] = { at: now, plans: {}, buckets: {}, loaded: {}, listed: false };
@@ -273,6 +286,7 @@ const GX = (() => {
     if (full && !f.due) delete b.dueDateTime;
     return b;
   }
+  /** A Microsoft Graph token helper for an account (makeAuth: refreshes and reports new tokens). */
   const graphAuth = (p, o) => o.auth || makeAuth({ accessToken: p.token, refreshToken: p.refreshToken, clientId: p.clientId, tenant: p.tenant, expiresAt: p.expiresAt }, { fetch: o.fetch, provider: "microsoft", onUpdate: o.onTokens });
   const SOURCES = {
     github: {
@@ -407,6 +421,7 @@ const GX = (() => {
    */
   /** The fields a two-way source compares and pushes: title, notes, due (date), priority (as the service's importance). */
   const pushFields = t => ({ title: String(t.title || "Untitled").slice(0, 500), notes: String(t.notes || "").replace(/\r\n/g, "\n").trim().slice(0, 4000), due: t.due ? String(t.due).slice(0, 10) : null, priority: t.priority || 0 });
+  /** The fields of a Trellis task that differ from its source item (title, notes, due, done), as the patch to write back. */
   function pushDiff(t, it, kind) {
     const a = pushFields(t), out = {};
     if (a.title !== String(it.title || "")) out.title = a.title;
@@ -415,6 +430,7 @@ const GX = (() => {
     if (kind === true ? IMP_OUT(a.priority) !== IMP_OUT(it.priority || 0) : (a.priority >= 3) !== ((it.priority || 0) >= 3)) out.priority = a.priority;
     return out;
   }
+  /** The sync plan between a source's items and the tasks linked to it (t.ext): create, update, close, reopen or push back, with conflicts counted; opts {system, now, writeBack, push}. → {ops, unchanged, conflicts} */
   function planSource(items, tasks, opts = {}) {
     const system = opts.system; const now = opts.now || Date.now(); const ops = []; let unchanged = 0, conflicts = 0;
     // opts.push: the source writes Trellis changes back (true = edits, new tasks and deletions; "edit" = edits only); needs writeBack.
@@ -475,6 +491,7 @@ const GX = (() => {
      Task ↔ event mapping lives on the task (synced): t.gxCal = {id, field, sig, esig, upd, at, start}. */
   const MARKER = /trellis:task\/([A-Za-z0-9_-]+)/;
   const markerLine = id => `Trellis task: trellis:task/${id}`;
+  /** Whether a task goes to the calendar: open, not reference, dated (start, due or planned), and in a project that opted in (gxCalSync), or without a project when cfg.inbox. */
   function eligible(t, cfg, projects) {
     if (!t || t.deletedAt || isDone(t) || t.cancelled || t.status === "reference") return false;
     if (!t.start && !t.due && !t.planned) return false; // planned = the Todoist/Things "date" (Todoist quick-add style stores dates there)
@@ -553,6 +570,7 @@ const GX = (() => {
     }
     return ops;
   }
+  /** A calendar event as new task fields: all-day → due, else start and an estimate from its length; into cfg.importProjectId. */
   function importFields(ev, cfg) {
     const f = { title: String(ev.title || "Event").slice(0, 500), notes: String(ev.description || "").trim(), status: "next", projectId: cfg.importProjectId || null };
     if (ev.allDay) f.due = ev.start.slice(0, 10);
@@ -600,15 +618,18 @@ const GX = (() => {
 
   /* ---------- calendar adapters ---------- */
   const unwrap = r => (r && typeof r === "object" && "payload" in r ? r.payload : r);
+  /** The event list of a connector response (an array, or events / items / value inside it, or JSON text). */
   function arrOf(p) {
     if (Array.isArray(p)) return p; if (!p || typeof p !== "object") { if (typeof p === "string") { const r = SJ.parse(p, { maxBytes: 1048576, maxDepth: 32 }); return r.ok ? arrOf(r.value) : []; } return []; }
     return p.events || p.items || p.value || (p.data && (p.data.events || p.data.items)) || (p.result && (p.result.events || p.result.items)) || [];
   }
+  /** The event id in a connector's create response (eventId or id, also inside JSON text), or null. */
   function eventIdOf(r) {
     const p = unwrap(r); if (!p) return null;
     if (typeof p === "string") { const r = SJ.parse(p, { maxBytes: 1048576, maxDepth: 32 }); if (r.ok) return eventIdOf(r.value); { const m = /"?(?:eventId|id)"?\s*[:=]\s*"?([A-Za-z0-9_]{5,})/.exec(p); return m ? m[1] : null; } }
     return p.eventId || p.id || (p.event && (p.event.id || p.event.eventId)) || null;
   }
+  /** A Google Calendar event (or a connector's copy of one) as {id, title, start, end, allDay, description, updated} in wall-clock time; null for cancelled or undated ones. */
   function normGoogle(e) {
     if (!e || e.status === "cancelled") return null;
     const allDay = !!(e.start && e.start.date && !e.start.dateTime) || e.allDay === true;

@@ -12,6 +12,7 @@
  * API: W12S {installSources(GX) → added type names, TYPES, normalizeClickup, normalizeTrello, normalizeDeck}. */
 "use strict";
 const W12S = (() => {
+  /** A date (ms, seconds text or ISO) as epoch ms; 0 when empty or unreadable. */
   const msOf = v => { if (v == null || v === "") return 0; if (typeof v === "number") return v; if (/^\d{10,}$/.test(String(v))) return +v; const n = Date.parse(v); return Number.isFinite(n) ? n : 0; };
   const trim = (s, n = 4000) => String(s == null ? "" : s).slice(0, n);
   const base = p => String((p && p.baseUrl) || "").trim().replace(/\/+$/, "");
@@ -28,6 +29,7 @@ const W12S = (() => {
   const cuBase = p => base(p) || CU;
   const cuH = p => ({ Accept: "application/json", Authorization: String(p.token || "") });
   const CU_PRI = { 1: 4, 2: 3, 3: 2, 4: 1 }; // urgent, high, normal, low → Trellis 4..1
+  /** ClickUp tasks as source items (status type closed = done, due date, tags, list name). */
   function normalizeClickup(list) {
     return (Array.isArray(list) ? list : []).filter(t => t && t.id).map(t => {
       const type = t.status && String(t.status.type || "").toLowerCase();
@@ -37,6 +39,7 @@ const W12S = (() => {
         list: (t.list && t.list.name) || "ClickUp", ref: { id: String(t.id), listId: t.list && t.list.id ? String(t.list.id) : "" } };
     });
   }
+  /** Set a ClickUp task to its list's first closed (or done) status, or back to the first open one. */
   async function cuSetStatus(p, item, o, done) {
     need(item.ref && item.ref.listId, "This ClickUp task has no list.");
     const r = await H(o.fetch, `${cuBase(p)}/list/${encodeURIComponent(item.ref.listId)}`, { headers: cuH(p) });
@@ -52,6 +55,7 @@ const W12S = (() => {
   /** API key + token: the key in "user" (or "KEY:TOKEN" in the token field). */
   function trCreds(p) { let key = String(p.user || "").trim(), tok = String(p.token || "").trim(); if (!key && tok.includes(":")) { const i = tok.indexOf(":"); key = tok.slice(0, i); tok = tok.slice(i + 1); } return { key, tok }; }
   const trH = p => { const c = trCreds(p); return { Accept: "application/json", Authorization: `OAuth oauth_consumer_key="${c.key}", oauth_token="${c.tok}"` }; };
+  /** Trello cards as source items (dueComplete or archived = closed, labels, board name). */
   function normalizeTrello(cards, boards) {
     const bn = new Map((Array.isArray(boards) ? boards : []).map(b => [b.id, b.name]));
     return (Array.isArray(cards) ? cards : []).filter(c => c && c.id).map(c => ({
@@ -59,11 +63,13 @@ const W12S = (() => {
       due: c.due ? String(c.due).slice(0, 10) : null, labels: (c.labels || []).map(l => l && (l.name || l.color)).filter(Boolean).map(String), priority: 0,
       list: bn.get(c.idBoard) || "Trello", ref: { id: String(c.id), boardId: c.idBoard || "" } }));
   }
+  /** Mark a Trello card's due date complete or not. */
   const trSet = (p, item, o, done) => H(o.fetch, `${trBase(p)}/cards/${encodeURIComponent(item.ref.id)}`, { method: "PUT", headers: jsonH(trH(p)), body: JSON.stringify({ dueComplete: !!done }) });
 
   /* ---------- Nextcloud Deck ---------- */
   const deckApi = p => `${base(p)}/index.php/apps/deck/api/v1.0`;
   const deckH = p => ({ Accept: "application/json", "OCS-APIRequest": "true", Authorization: "Basic " + b64(`${p.user}:${p.token}`) });
+  /** Nextcloud Deck cards as source items (done or archived = closed; only cards assigned to me when me is given; board name as list). */
   function normalizeDeck(rows, b, me) {
     return (Array.isArray(rows) ? rows : []).filter(r => r && r.card && r.card.id != null).filter(r => !me || (r.card.assignedUsers || []).some(a => a && a.participant && a.participant.uid === me)).map(({ card: c, board, stack }) => ({
       key: String(c.id), title: c.title || "Card", notes: trim(c.description || ""), url: b ? `${b}/index.php/apps/deck/#/board/${board.id}/card/${c.id}` : "",
@@ -71,6 +77,7 @@ const W12S = (() => {
       labels: (c.labels || []).map(l => l && l.title).filter(Boolean).map(String), priority: 0, list: board.title || "Deck",
       ref: { id: c.id, boardId: board.id, stackId: stack.id, owner: (c.owner && (c.owner.uid || c.owner)) || "", title: c.title || "", description: c.description || "", duedate: c.duedate || null } }));
   }
+  /** Mark a Nextcloud Deck card done or not (the card is written back with its other fields). */
   async function deckSet(p, item, o, done) {
     const r = item.ref;
     await H(o.fetch, `${deckApi(p)}/boards/${r.boardId}/stacks/${r.stackId}/cards/${r.id}`, { method: "PUT", headers: jsonH(deckH(p)),
