@@ -1,12 +1,17 @@
-/* The installed web app's extras, service-worker side: share target, notification actions, periodic and background sync
- * (PWASW; prefix pwa; CONTRACT.md "Installed app (PWA)"). DOM-free. sw.js loads
+/* The installed web app's extras, service-worker side: share target, notification actions, periodic and background sync,
+ * Windows widgets (PWASW; prefix pwa; CONTRACT.md "Installed app (PWA)"). DOM-free. sw.js loads
  * it with importScripts (scripts/build-web.js SW_IMPORTS) and calls PWASW.install(self), which adds:
  *   - the share target (manifest share_target, POST multipart): the shared title / text / link and files (images, PDFs, text
  *     files; at most 10 files and 25 MB) go into IndexedDB "trellis-pwa-v1" (store "shares") and the browser is sent on to
  *     ./?share-target=1&shared=<id> (303), where the page makes one Inbox task with the files as attachments;
- *   - reminder notification actions (notifications the page shows with data.local, js/platform/pwa-plus.js): "done" and
- *     "snooze" go into the queue (store "queue") and every open window is told ({type: "trellis-pwa", what: "queue"}); with no
- *     window open the queue waits for the next start; a plain click focuses Trellis on the task;
+ *   - reminder notification actions: the page's reminders (data.local, js/platform/pwa-plus.js) carry the same Complete /
+ *     Snooze actions as Web Push reminders, and js/platform/web-push.js's one notificationclick handler takes both; without
+ *     a sync server's actionUrl it calls sw.trellisLocalAction (set here): the action goes into the queue (store "queue")
+ *     and every open window is told ({type: "trellis-pwa", what: "queue"}); with no window open the queue waits for the
+ *     next start; a plain click focuses Trellis on the task (web-push.js);
+ *   - Windows widgets (manifest "widgets", Edge on Windows 11, experimental): "today" (the page's Today list, kv
+ *     "widget-today"; nothing while App Lock is on) and "quickadd" (a text box; its "add" goes into the queue as a capture
+ *     the page adds to the Inbox); widgets/<name>-data.json are answered here, the Adaptive Card templates are build files;
  *   - Periodic Background Sync ("trellis-refresh"): open windows run a sync round and refresh calendars; with none, the
  *     calendar subscriptions the page listed (kv "feeds") are fetched into kv "ics:<id>" (direct fetch only) and the app badge
  *     is set from kv "badge";
@@ -83,20 +88,51 @@ const PWASW = (() => {
     return Response.redirect(u.href, 303);
   }
 
-  /* ---------- reminder notification actions ---------- */
+  /* ---------- reminder notification actions (through js/platform/web-push.js's handler) ---------- */
   const windows = g => g.clients.matchAll({ type: "window", includeUncontrolled: true }).catch(() => []);
   const tell = (list, what) => list.forEach(c => { try { c.postMessage({ type: MSG, what }); } catch (e) { /* a closing window */ } });
-  /** A click on a notification the page showed (data.local): "done" / "snooze" are queued and open windows told to apply them
-   *  (else they wait for the next start); a plain click focuses Trellis on the task. → "queued" | "focused" | "opened" | false */
-  async function notificationAction(g, n) {
-    const d = (n && n.data) || {}; if (!d.local) return false;
-    if ((n.action === "done" || n.action === "snooze") && d.taskId) {
-      await queue.add(g, { kind: "reminder", action: n.action, taskId: String(d.taskId), min: 10, at: Date.now() });
-      tell(await windows(g), "queue"); return "queued";
+  /** Complete / Snooze on a reminder the page showed (data.local): queued, and open windows told to apply it (else it waits
+   *  for the next start). → "queued" | false */
+  async function localAction(g, action, d) {
+    if (!d || !d.local || !d.taskId || (action !== "complete" && action !== "snooze")) return false;
+    await queue.add(g, { kind: "reminder", action, taskId: String(d.taskId), min: d.snoozeMin || 10, at: Date.now() });
+    tell(await windows(g), "queue"); return "queued";
+  }
+
+  /* ---------- Windows widgets (experimental) ---------- */
+  const WIDGETS = { today: "widgets/today-data.json", quickadd: "widgets/quick-add-data.json" };
+  /** A widget's data: Today's list as the page last wrote it (kv "widget-today"; empty while App Lock is on), Quick add's labels. */
+  async function widgetData(g, tag) {
+    if (tag === "quickadd") return Object.assign({ placeholder: "Call Ana tomorrow @phone", add: "Add to Inbox" }, (await kv.get(g, "widget-labels").catch(() => null)) || {});
+    const w = (await kv.get(g, "widget-today").catch(() => null)) || {};
+    const items = w.locked ? [] : (w.items || []).slice(0, 8).map(t => ({ title: String(t.title || "").slice(0, 120), when: String(t.when || "") }));
+    return { title: w.title || "Today", empty: w.empty || "Nothing due today", count: items.length, items };
+  }
+  /** Send the installed widgets their template and current data (self.widgets, where the browser has it). → how many */
+  async function widgetsUpdate(g, only) {
+    const W = g.widgets; if (!W || !W.getByTag || !W.updateByTag) return 0;
+    let n = 0;
+    for (const tag of only ? [only] : Object.keys(WIDGETS)) {
+      try {
+        const w = await W.getByTag(tag); if (!w || !w.definition) continue;
+        const template = await (await g.fetch(w.definition.msAcTemplate || w.definition.ms_ac_template)).text();
+        await W.updateByTag(tag, { template, data: JSON.stringify(await widgetData(g, tag)) }); n++;
+      } catch (e) { /* not installed or the browser refused */ }
+    }
+    return n;
+  }
+  /** A widget's action: "add" (Quick add) queues the typed text as a capture for the page; anything else opens Trellis. */
+  async function widgetClick(g, action, data) {
+    if (action === "add") {
+      let d = data; try { if (typeof d === "string") d = d.length < 65536 ? await new Response(d).json() : {}; } catch (e) { d = {}; } // the inputs (a JSON string in some builds)
+      const text = String((d && (d.text || (d.inputs && d.inputs.text))) || "").trim().slice(0, 2000);
+      if (!text) return "empty";
+      await queue.add(g, { kind: "capture", text, at: Date.now() });
+      tell(await windows(g), "queue"); await widgetsUpdate(g, "quickadd"); return "queued";
     }
     const c = (await windows(g))[0];
-    if (c) { try { c.postMessage({ type: "trellis-open-task", id: d.taskId || null }); } catch (e) { /* */ } if (c.focus) await c.focus(); return "focused"; }
-    if (g.clients.openWindow) await g.clients.openWindow(d.taskId ? "./#task/" + encodeURIComponent(d.taskId) : "./");
+    if (c && c.focus) { await c.focus(); return "focused"; }
+    if (g.clients.openWindow) await g.clients.openWindow("./#focus");
     return "opened";
   }
 
@@ -123,7 +159,7 @@ const PWASW = (() => {
         if (text && text.length <= ICS_MAX && /BEGIN:VCALENDAR/i.test(text)) { await kv.put(g, "ics:" + f.id, { text, at: Date.now() }); got++; }
       } catch (e) { /* offline or CORS: the page fetches it on the next start */ }
     }
-    await badge(g);
+    await badge(g); await widgetsUpdate(g);
     return "fetched " + got;
   }
   /** Back online: open windows send what they have queued (a sync round). → the number of windows told */
@@ -137,15 +173,22 @@ const PWASW = (() => {
       const u = new URL(r.url); if (u.origin !== sw.location.origin || !u.searchParams.has("share-target")) return;
       e.respondWith(onShare(sw, r));
     });
-    sw.addEventListener("notificationclick", e => {
-      const n = e.notification; const d = (n && n.data) || {}; if (!d.local) return; // Web Push reminders: js/platform/web-push.js
-      if (n.close) n.close();
-      e.waitUntil(notificationAction(sw, { action: e.action, data: d }));
+    sw.trellisLocalAction = (action, d) => localAction(sw, action, d); // js/platform/web-push.js notificationclick
+    const base = new URL("./", sw.location.href).pathname;
+    sw.addEventListener("fetch", e => { // widget data: answered here from IndexedDB
+      const r = e.request; if (r.method !== "GET") return;
+      const u = new URL(r.url); if (u.origin !== sw.location.origin || !u.pathname.startsWith(base)) return;
+      const tag = Object.keys(WIDGETS).find(k => WIDGETS[k] === u.pathname.slice(base.length)); if (!tag) return;
+      e.respondWith(widgetData(sw, tag).then(d => new Response(JSON.stringify(d), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } })));
     });
+    sw.addEventListener("widgetinstall", e => e.waitUntil(widgetsUpdate(sw, e.widget && e.widget.definition && e.widget.definition.tag)));
+    sw.addEventListener("widgetresume", e => e.waitUntil(widgetsUpdate(sw, e.widget && e.widget.definition && e.widget.definition.tag)));
+    sw.addEventListener("widgetclick", e => e.waitUntil(widgetClick(sw, e.action, e.data)));
+    sw.addEventListener("message", e => { const d = e.data; if (d && d.type === MSG && d.what === "widgets" && e.waitUntil) e.waitUntil(widgetsUpdate(sw)); });
     sw.addEventListener("periodicsync", e => { if (e.tag === PERIODIC) e.waitUntil(periodic(sw)); });
     sw.addEventListener("sync", e => { if (e.tag === FLUSH) e.waitUntil(flush(sw)); });
     return true;
   }
-  return { install, parseShare, onShare, notificationAction, periodic, flush, badge, kv, shares, queue, MSG, PERIODIC, FLUSH, DB, MAX_FILES, MAX_BYTES };
+  return { install, parseShare, onShare, localAction, widgetData, widgetsUpdate, widgetClick, WIDGETS, periodic, flush, badge, kv, shares, queue, MSG, PERIODIC, FLUSH, DB, MAX_FILES, MAX_BYTES };
 })();
 if (typeof module === "object" && module) module.exports = PWASW;

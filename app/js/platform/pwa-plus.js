@@ -19,8 +19,12 @@
  *     (Settings → Data → Storage on this device);
  *   - the title bar in the window controls overlay (the app's name and a search box);
  *   - the Contact Picker next to the task drawer's Assigned to / Waiting on field (Android Chrome);
+ *   - Float (Document Picture-in-Picture): the focus timer and a task's notes in an always-on-top window, edits saved through
+ *     updateTask;
+ *   - the Windows widgets' data (kv "widget-today", "widget-labels") and the Quick add widget's captures (queued by the worker);
  *   - Settings → About → Installed app: each capability, whether this browser has it and where it works.
- * Registers: Hooks notify:show, task:saved, settings:saved, render:end; DRAWER_AFTER; ACT pwa-persist, pwa-contact.
+ * Registers: Hooks notify:show, task:saved, settings:saved, render:end; DRAWER_AFTER; AFTER; ACT pwa-persist, pwa-contact,
+ * pwa-float-timer, pwa-float-notes.
  * Stored: trellis-pwa-persist-v1, IndexedDB trellis-pwa-v1. Tests: test/pwa-plus.smoke.js (PWA-xx). */
 "use strict";
 const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], persist: null, periodic: null, est: null, badgeSaved: null, flushQueued: false };
@@ -128,13 +132,14 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
   function showReminder(c) {
     if (!c || !c.taskId || !swOn() || !G.Notification || Notification.permission !== "granted") return true;
     const opts = { body: String(c.body || ""), tag: "trellis-rem-" + c.taskId, renotify: true, icon: "assets/icons/icon-192.png", data: { local: true, taskId: c.taskId },
-      actions: [{ action: "done", title: IT("actDone", "Done") }, { action: "snooze", title: IT("actSnooze", "Snooze 10 min") }] };
+      actions: [{ action: "complete", title: IT("actDone", "Done") }, { action: "snooze", title: IT("actSnooze", "Snooze 10 min") }] }; // the Web Push reminders' actions (js/platform/web-push.js)
     nav.serviceWorker.ready.then(r => r.showNotification(String(c.title || "Trellis"), opts)).then(() => { W.notified.push(c.taskId); }, () => { try { new Notification(String(c.title || "Trellis"), { body: opts.body }); } catch (e) { /* */ } });
     return false;
   }
   Hooks.on("notify:show", showReminder);
-  /** Apply the notification actions the service worker queued (Done, Snooze 10 min), oldest first, through the reminder
-   *  alerts' own handlers; an action for a task that is closed or not here is dropped. → how many were applied */
+  /** Apply what the service worker queued, oldest first: notification actions (Complete, Snooze 10 min) through the reminder
+   *  alerts' own handlers (an action for a task that is closed or not here is dropped) and Quick add widget captures
+   *  (quickAdd to the Inbox). → how many were applied */
   async function drain() {
     if (W.draining) return 0;
     W.draining = true; let n = 0;
@@ -142,8 +147,9 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
       await ready();
       for (const [k, a] of await P.queue.all(G)) {
         const t = a && S.tasks[a.taskId];
-        if (t && isOpen(t) && (a.action === "done" || a.action === "snooze")) {
-          if (a.action === "done") ACT["al-done"](null, null, { id: t.id });
+        if (a && a.kind === "capture" && a.text) { const c = quickAdd(String(a.text).slice(0, 2000), { status: "inbox" }); if (c) { n++; W.applied.push({ action: "capture", id: c.id }); } }
+        else if (t && isOpen(t) && (a.action === "complete" || a.action === "done" || a.action === "snooze")) {
+          if (a.action !== "snooze") ACT["al-done"](null, null, { id: t.id });
           else ACT["al-snooze"](null, null, { id: t.id, task: t, v: String(a.min || 10) });
           n++; W.applied.push({ action: a.action, id: t.id });
         }
@@ -198,7 +204,19 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     if (n == null || (!force && n === W.badgeSaved)) return; W.badgeSaved = n;
     P.kv.put(G, "badge", { n, at: Date.now(), mode: S.settings.badgeCount || "today" }).catch(() => {});
   }
-  let badgeT = null; Hooks.on("render:end", () => { clearTimeout(badgeT); badgeT = setTimeout(() => saveBadge(false), 1500); });
+  /** Keep kv "widget-today" at the Today list (open tasks due or planned today or earlier, at most 8; nothing while App Lock
+   *  is on) and Quick add's labels, and ask the worker to refresh the Windows widgets when it changed. */
+  function saveWidgets(force) {
+    const locked = document.documentElement.hasAttribute("data-lk") || (() => { try { return !!localStorage.getItem("trellis-lock-v1"); } catch (e) { return false; } })();
+    const T = today(), on = d => d && dateOf(d) <= T;
+    const items = locked ? [] : heldOut(all().filter(t => isOpen(t) && (on(t.due) || on(t.planned)))).sort((a, b) => String(a.due || a.planned).localeCompare(String(b.due || b.planned))).slice(0, 8).map(t => ({ title: t.title, when: fmtWhen(t.due || t.planned) }));
+    const data = { title: IT("wToday", "Today"), empty: locked ? IT("wLocked", "Trellis is locked") : IT("wEmpty", "Nothing due today"), locked, items };
+    const key = JSON.stringify(data); if (!force && key === W.widgetSaved) return; W.widgetSaved = key;
+    P.kv.put(G, "widget-today", data).then(() => P.kv.put(G, "widget-labels", { placeholder: IT("wPh", "Call Ana tomorrow @phone"), add: IT("wAdd", "Add to Inbox") })).then(() => {
+      if (swOn()) nav.serviceWorker.controller.postMessage({ type: P.MSG, what: "widgets" });
+    }).catch(() => {});
+  }
+  let badgeT = null; Hooks.on("render:end", () => { clearTimeout(badgeT); badgeT = setTimeout(() => { saveBadge(false); saveWidgets(false); }, 1500); });
 
   /* ---------- persistent storage ---------- */
   const PKEY = "trellis-pwa-persist-v1";
@@ -264,6 +282,54 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     if (G.renderDrawer) renderDrawer();
   };
 
+  /* ---------- floating focus timer and notes (Document Picture-in-Picture, Chrome and Edge on desktop) ---------- */
+  const pipOk = () => has(G, "documentPictureInPicture") && !!G.documentPictureInPicture.requestWindow;
+  /** Open an always-on-top window (one at a time) with the page's styles and theme; fill(win) draws into it and returns a
+   *  clean-up run when it closes. → the window, or null where the browser has no Document Picture-in-Picture */
+  async function float(w, h, fill) {
+    if (!pipOk()) return null;
+    if (W.pip) { try { W.pip.close(); } catch (e) { /* already closed */ } }
+    const win = await G.documentPictureInPicture.requestWindow({ width: w, height: h });
+    W.pip = win;
+    document.querySelectorAll('style, link[rel="stylesheet"]').forEach(n => win.document.head.appendChild(n.cloneNode(true)));
+    win.document.documentElement.className = document.documentElement.className;
+    [...document.documentElement.attributes].filter(a => a.name.startsWith("data-")).forEach(a => win.document.documentElement.setAttribute(a.name, a.value));
+    win.document.body.className = "pwa-pip";
+    const done = fill(win);
+    win.addEventListener("pagehide", () => { if (done) done(); if (W.pip === win) W.pip = null; });
+    return win;
+  }
+  /** Float the focus timer: its phase, time and Start / Pause, kept in step with the timer (the buttons run its own handlers). */
+  const floatTimer = () => float(240, 150, win => {
+    const d = win.document;
+    d.body.innerHTML = `<div class="pwa-pip-timer"><div class="section-t" id="pipPhase"></div><div class="timer" id="pipTime"></div><div class="pwa-pip-t muted" id="pipTask"></div><button type="button" class="btn primary sm" id="pipGo"></button></div>`;
+    const draw = () => { const t = S.tasks[S.ui.focusTask]; d.getElementById("pipTime").textContent = pomoDisplay(); d.getElementById("pipPhase").textContent = POMO.mode === "work" ? IT("fFocus", "Focus") : IT("fBreak", "Break"); d.getElementById("pipTask").textContent = t ? t.title : ""; d.getElementById("pipGo").textContent = POMO.running ? IT("fPause", "Pause") : IT("fStart", "Start"); };
+    d.getElementById("pipGo").addEventListener("click", () => { ACT["pomo-toggle"](); draw(); });
+    draw(); const iv = setInterval(draw, 500); return () => clearInterval(iv);
+  });
+  /** Float a task's notes: a text box that saves through updateTask as you type, and follows changes made elsewhere. */
+  const floatNotes = id => float(340, 300, win => {
+    const d = win.document, t = S.tasks[id]; if (!t) return null;
+    d.body.innerHTML = `<div class="pwa-pip-notes"><div class="section-t" id="pipTitle"></div><textarea class="ctl" id="pipNotes" aria-label="${esc(IT("fNotes", "Notes"))}"></textarea></div>`;
+    const ta = d.getElementById("pipNotes"); d.getElementById("pipTitle").textContent = t.title; ta.value = t.notes || "";
+    let tm = null; ta.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(() => { if (S.tasks[id]) updateTask(id, { notes: ta.value }); }, 400); });
+    const off = Store.on("change", () => { const x = S.tasks[id]; if (x && d.activeElement !== ta && (x.notes || "") !== ta.value) ta.value = x.notes || ""; });
+    return () => { clearTimeout(tm); if (S.tasks[id] && ta.value !== (S.tasks[id].notes || "")) updateTask(id, { notes: ta.value }); off(); };
+  });
+  /** The Float button (an icon button running act, for task id when given). */
+  const floatBtn = (act, id, label) => `<button type="button" class="icon-btn sm pwa-float" data-act="${act}"${id ? ` data-id="${esc(id)}"` : ""} title="${esc(label)}" aria-label="${esc(label)}">${ic("arrowr")}</button>`;
+  AFTER.push(() => { // a Float button on the focus timer card
+    if (!pipOk()) return;
+    document.querySelectorAll("#viewBody .card.pomo").forEach(c => { if (!c.querySelector(".pwa-float")) c.insertAdjacentHTML("beforeend", floatBtn("pwa-float-timer", null, IT("fTimer", "Float the timer in a small window on top"))); });
+  });
+  DRAWER_AFTER.push((t, d) => { // and on the drawer's notes
+    if (!t || !d || !pipOk()) return;
+    const h = [...d.querySelectorAll(".section-t > span:first-child")].find(x => x.textContent.trim() === "Notes");
+    if (h && !h.parentNode.querySelector(".pwa-float")) h.insertAdjacentHTML("afterend", floatBtn("pwa-float-notes", t.id, IT("fNotesBtn", "Float these notes in a small window on top")));
+  });
+  ACT["pwa-float-timer"] = () => floatTimer().catch(() => toast(IT("fFail", "The floating window could not open.")));
+  ACT["pwa-float-notes"] = (el, e, c) => floatNotes(c.id).catch(() => toast(IT("fFail", "The floating window could not open.")));
+
   /* ---------- Settings → About → Installed app ---------- */
   /** The capabilities the installed app uses: [id, label, available here, where it works]. */
   function caps() {
@@ -288,6 +354,8 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
       ["wake", IT("cWake", "Screen kept on during focus sessions"), has(nav, "wakeLock"), all],
       ["shareOut", IT("cShareOut", "Share from Trellis to other apps"), has(nav, "share"), IT("bShareOut", "Safari; Chrome and Edge on Android, ChromeOS, Windows and macOS")],
       ["scan", IT("cScan", "Scan pairing codes with the camera"), has(G, "BarcodeDetector"), IT("bScan", "Chrome on Android, ChromeOS and macOS")],
+      ["pip", IT("cPip", "Floating focus timer and notes, always on top"), pipOk(), dsk],
+      ["widgets", IT("cWidgets", "Widgets: Today and Quick add"), inst && /Windows/.test(nav.userAgent || "") && /Edg\//.test(nav.userAgent || ""), IT("bWidgets", "Edge on Windows 11 (Widgets board, experimental)")],
     ];
   }
   /** Settings → About → Installed app: whether Trellis is installed, the badge it shows, and the capability table. */
@@ -309,10 +377,12 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
   .pwa-caps th,.pwa-caps td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.pwa-caps .pwa-b{font-size:11.5px}
   .pwa-caps .pwa-s{white-space:nowrap;color:var(--muted)}.pwa-caps tr.on .pwa-s{color:var(--ok)}.pwa-tb{display:none}
   @media (display-mode: window-controls-overlay){.pwa-tb{display:flex;position:fixed;left:env(titlebar-area-x,0);top:env(titlebar-area-y,0);width:env(titlebar-area-width,100%);height:env(titlebar-area-height,33px);align-items:center;gap:10px;padding:0 10px;box-sizing:border-box;background:var(--surface-2);border-bottom:1px solid var(--line);z-index:50;-webkit-app-region:drag;app-region:drag;user-select:none;-webkit-user-select:none}
+  .pwa-pip{margin:0;padding:10px;background:var(--bg);color:var(--fg);font-family:var(--f-body)}.pwa-pip-timer{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}.pwa-pip-timer .timer{font-size:34px}.pwa-pip-t{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pwa-pip-notes{display:flex;flex-direction:column;gap:6px;height:calc(100vh - 20px)}.pwa-pip-notes textarea{flex:1;resize:none;width:100%;box-sizing:border-box}.card.pomo .pwa-float{margin-left:4px}
   .pwa-tb-t{font:600 13px var(--f-display);color:var(--fg)}.pwa-tb-q{-webkit-app-region:no-drag;app-region:no-drag;flex:0 1 320px;min-width:0;margin-left:auto;font:inherit;font-size:12.5px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:3px 9px}}`);
 
-  whenReady(() => { drain(); ingest(); saveFeeds(); setupPeriodic(); maybePersist(false); titlebar(); saveBadge(true); refreshStore(); });
+  whenReady(() => { drain(); ingest(); saveFeeds(); setupPeriodic(); maybePersist(false); titlebar(); saveBadge(true); saveWidgets(true); refreshStore(); });
   Hooks.on("settings:saved", () => { saveFeeds(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) drain(); });
-  Object.assign(W, { launch, launchURL, params, openFiles, takeShare, drain, onMessage, sectionHTML, storageHTML, caps, installed, showReminder, maybePersist, saveBadge, saveFeeds, ingest, periodic, flush, queueFlush, setupPeriodic, titlebar, kindOf });
+  Object.assign(W, { launch, launchURL, params, openFiles, takeShare, drain, onMessage, sectionHTML, storageHTML, caps, installed, showReminder, maybePersist, saveBadge, saveWidgets, saveFeeds, ingest, periodic, flush, queueFlush, setupPeriodic, titlebar, kindOf, floatTimer, floatNotes });
 })();

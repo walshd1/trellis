@@ -8,11 +8,13 @@
  *   PWA-04 the launch queue consumer (PWAX.launch with FileSystemFileHandle-like objects): .md, .csv, .json (settings file)
  *          open the importers' previews and import nothing; a targetURL runs a shortcut / route
  *   PWA-05 reminder notifications: shown through the worker with Done / Snooze; the worker's action handler (called directly)
- *          queues "done" and the open window completes the task; "snooze" adds a snooze reminder; a queued action with no
+ *          (the Web Push handler's local branch, self.trellisLocalAction, called directly) queues Complete and the open window
+ *          completes the task; Snooze adds a snooze reminder; the Quick add widget's action becomes an Inbox task; a queued action with no
  *          window open is applied on the next start
  *   PWA-06 periodic refresh and flush messages reach the open window; the badge is kept for the worker
  *   PWA-07 Settings → About → Installed app lists the capabilities; Settings → Data shows the storage line
  *   PWA-08 Contact Picker (stubbed) fills Waiting on in the task drawer
+ *   PWA-11 Float (Document Picture-in-Picture, stubbed): the timer and a task's notes in a floating window
  *   PWA-09 file:// pages: the PWA build and the plain page start without errors and without a worker; the plain page has no
  *          "pwaplus" group
  * Run: node app/test/pwa-plus.smoke.js (Playwright from the repository's node_modules or NODE_PATH). */
@@ -62,7 +64,7 @@ async function main() {
 
     /* PWA-01 */
     ok("PWA-01", await page.evaluate(() => !!navigator.serviceWorker.controller), "the service worker controls the page");
-    ok("PWA-01", await sw.evaluate(() => typeof PWASW === "object" && typeof PWASW.notificationAction === "function"), "the worker loaded js/platform/pwa-sw.js");
+    ok("PWA-01", await sw.evaluate(() => typeof PWASW === "object" && typeof self.trellisLocalAction === "function"), "the worker loaded js/platform/pwa-sw.js");
     ok("PWA-01", await loadGroup(page), "the Lazy group pwaplus loads (PWAX)");
 
     /* PWA-02 */
@@ -133,17 +135,23 @@ async function main() {
     await page.evaluate(id => sysNotify("Reminder", "Pay rent", id), tid);
     await page.waitForFunction(id => PWAX.notified.includes(id), tid, { timeout: 5000 }).catch(() => {});
     const shown = await page.evaluate(id => { const x = window.__shown.find(n => n.o.data && n.o.data.taskId === id); return x ? { actions: x.o.actions.map(a => a.action), local: x.o.data.local, body: x.o.body } : null; }, tid);
-    ok("PWA-05", shown && shown.local && shown.actions.join() === "done,snooze", "the reminder is shown by the worker with Done and Snooze: " + JSON.stringify(shown));
-    const res = await sw.evaluate(id => PWASW.notificationAction(self, { action: "done", data: { local: true, taskId: id } }), tid);
+    ok("PWA-05", shown && shown.local && shown.actions.join() === "complete,snooze", "the reminder is shown by the worker with Done and Snooze: " + JSON.stringify(shown));
+    const res = await sw.evaluate(id => self.trellisLocalAction("complete", { local: true, taskId: id }), tid);
     await page.waitForFunction(id => S.tasks[id] && S.tasks[id].status === "done", tid, { timeout: 5000 }).catch(() => {});
     ok("PWA-05", res === "queued" && (await page.evaluate(id => S.tasks[id].status, tid)) === "done", "Done from the notification completes the task in the open window");
     const sid = await page.evaluate(() => createTask({ title: "Call the bank", status: "next" }).id);
-    await sw.evaluate(id => PWASW.notificationAction(self, { action: "snooze", data: { local: true, taskId: id } }), sid);
+    await sw.evaluate(id => self.trellisLocalAction("snooze", { local: true, taskId: id }), sid);
     await page.waitForFunction(id => (S.tasks[id].reminders || []).some(r => r.snooze), sid, { timeout: 5000 }).catch(() => {});
     ok("PWA-05", await page.evaluate(id => (S.tasks[id].reminders || []).some(r => r.snooze), sid), "Snooze 10 min adds a snooze reminder");
-    ok("PWA-05", (await sw.evaluate(() => PWASW.notificationAction(self, { action: "done", data: { taskId: "x" } }))) === false, "notifications that are not the page's (Web Push) are left to js/platform/web-push.js");
+    ok("PWA-05", (await sw.evaluate(() => PWASW.localAction(self, "complete", { taskId: "x" }))) === false, "Web Push reminders (no data.local) are not queued: they call their sync server");
+    const wq = await sw.evaluate(() => PWASW.widgetClick(self, "add", JSON.stringify({ text: "Buy stamps @errands" })));
+    await page.waitForFunction(() => Object.values(S.tasks).some(t => /^Buy stamps/.test(t.title)), null, { timeout: 5000 }).catch(() => {});
+    ok("PWA-05", wq === "queued" && (await page.evaluate(() => Object.values(S.tasks).some(t => /^Buy stamps/.test(t.title) && t.status === "inbox"))), "the Quick add widget's text becomes an Inbox task");
+    await page.evaluate(() => PWAX.saveWidgets(true)); await page.waitForTimeout(200);
+    const wd = await page.evaluate(() => fetch("./widgets/today-data.json").then(r => r.json()));
+    ok("PWA-05", wd && wd.title && Array.isArray(wd.items) && typeof wd.count === "number", "the Today widget's data is answered by the worker: " + JSON.stringify(wd).slice(0, 120));
     const qid = await page.evaluate(() => createTask({ title: "Water the plants", status: "next" }).id);
-    await page.evaluate(id => PWASW.queue.add(window, { kind: "reminder", action: "done", taskId: id, at: Date.now() }), qid); // queued while no window was open
+    await page.evaluate(id => PWASW.queue.add(window, { kind: "reminder", action: "complete", taskId: id, at: Date.now() }), qid); // queued while no window was open
     await page.waitForTimeout(900);
     await page.reload(); await waitReady(page);
     await page.waitForFunction(id => S.tasks[id] && S.tasks[id].status === "done", qid, { timeout: 8000 }).catch(() => {});
@@ -184,6 +192,25 @@ async function main() {
     await cp.waitForFunction(id => S.tasks[id].assignee === "Ana Silva", wid, { timeout: 5000 }).catch(() => {});
     ok("PWA-08", (await cp.evaluate(id => S.tasks[id].assignee, wid)) === "Ana Silva", "Pick from contacts fills Waiting on");
     await cctx.close();
+
+    /* PWA-11: Float (Document Picture-in-Picture), stubbed with an inert document (the real one needs a user gesture) */
+    const pctx = await browser.newContext({ serviceWorkers: "block" });
+    await pctx.addInitScript(() => { const stub = { requestWindow: async () => ({ document: document.implementation.createHTMLDocument("pip"), addEventListener() {}, close() {} }) }; Object.defineProperty(window, "documentPictureInPicture", { configurable: true, get: () => stub }); });
+    const pp = await pctx.newPage(); watch(pp, "pip");
+    await pp.goto(base); await waitReady(pp); await loadGroup(pp);
+    const nid = await pp.evaluate(() => { const t = createTask({ title: "Draft the talk", status: "next", notes: "Outline" }); return t.id; });
+    const pip = await pp.evaluate(async id => {
+      const w1 = await PWAX.floatTimer(); const d1 = w1.document; const time = d1.getElementById("pipTime").textContent; const was = POMO.running;
+      d1.getElementById("pipGo").click(); const now = POMO.running; if (now) ACT["pomo-toggle"]();
+      const w2 = await PWAX.floatNotes(id); const ta = w2.document.getElementById("pipNotes"); const first = ta.value;
+      ta.value = "Outline\nIntro and three points"; ta.dispatchEvent(new Event("input")); await new Promise(r => setTimeout(r, 700));
+      return { time, toggled: was !== now, first, saved: S.tasks[id].notes };
+    }, nid);
+    ok("PWA-11", /\d+:\d\d/.test(pip.time) && pip.toggled, "the floating timer shows the time and its button runs the timer: " + JSON.stringify(pip));
+    ok("PWA-11", pip.first === "Outline" && pip.saved === "Outline\nIntro and three points", "floating notes save through the store");
+    await pp.evaluate(id => { go("next"); openDrawer(id); }, nid); await pp.waitForTimeout(300);
+    ok("PWA-11", await pp.evaluate(() => !!document.querySelector("#drawer .pwa-float, .pwa-float[data-act='pwa-float-notes']")), "a Float button on the drawer's notes");
+    await pctx.close();
 
     /* PWA-09: file:// pages */
     const fctx = await browser.newContext();

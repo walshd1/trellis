@@ -230,6 +230,8 @@ function workerRun(fn, n, edges, o) {
       assert.ok(!JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]).some(f => f.includes("screenshots")), "screenshots are not precached");
       assert.ok(B.SW_IMPORTS.includes("js/platform/pwa-sw.js") && sw.includes("PWASW.install(self)"), "the worker installs the installed app's handlers");
       assert.ok(B.SW_REV >= 5, "SW_REV bumped for the new worker logic");
+      assert.deepEqual(m.widgets.map(w => w.tag), ["today", "quickadd"]);
+      for (const w of m.widgets) { assert.ok(files(w.ms_ac_template), w.ms_ac_template); assert.ok(/^widgets\/[\w-]+-data\.json$/.test(w.data) && !files(w.data), "widget data is answered by the worker"); assert.ok(w.screenshots.length && files(w.screenshots[0].src)); }
     });
     t("service worker precaches the app shell", () => {
       const sw = fs.readFileSync(path.join(pwa, "sw.js"), "utf8");
@@ -335,7 +337,7 @@ function workerRun(fn, n, edges, o) {
         fetch: self.fetch, Request, Response, Headers, URL, URLSearchParams, FormData, File, Blob, Promise, Set, Map, Object, JSON, console, setTimeout, crypto: globalThis.crypto });
       ctx.importScripts = (...list) => list.forEach(f => vm.runInContext(fs.readFileSync(path.join(pwa, f), "utf8"), ctx, { filename: f }));
       vm.runInContext(sw, ctx);
-      assert.ok(H.fetch.length >= 2 && H.notificationclick.length >= 2 && H.periodicsync && H.sync, "handlers added");
+      assert.ok(H.fetch.length >= 2 && H.notificationclick.length >= 1 && H.widgetclick && H.periodicsync && H.sync, "handlers added");
       // stand-ins for IndexedDB (the worker's stores)
       vm.runInContext(`globalThis.__db = { shares: {}, queue: [], kv: { feeds: [{ id: "f1", url: "https://cal.example/a.ics" }, { id: "f2", url: "http://insecure.example/b.ics" }], badge: { n: 4 } } };
         PWASW.shares.put = async (g, id, v) => { __db.shares[id] = v; return id; }; PWASW.queue.add = async (g, v) => { __db.queue.push(v); return __db.queue.length; };
@@ -351,8 +353,8 @@ function workerRun(fn, n, edges, o) {
       assert.equal(await fire("fetch", { request: new Request("https://app.example/v1/data", { method: "POST", body: "{}" }) }), null, "other POSTs go to the network");
       // notification actions on the page's reminders: queued, open windows told; Web Push's handler leaves them alone
       const note = (action, data) => fire("notificationclick", { action, notification: { data, close() {} } });
-      await note("done", { local: true, taskId: "t1" });
-      assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("__db.queue", ctx).map(q => [q.action, q.taskId]))), [["done", "t1"]]);
+      await note("complete", { local: true, taskId: "t1" });
+      assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("__db.queue", ctx).map(q => [q.action, q.taskId]))), [["complete", "t1"]]);
       const plain = x => JSON.parse(JSON.stringify(x)); // objects made inside the vm
       assert.deepEqual(plain(posted), [{ type: "trellis-pwa", what: "queue" }], "the open window is told, nothing else happens");
       posted.length = 0; await note("", { local: true, taskId: "t1" });
@@ -364,6 +366,21 @@ function workerRun(fn, n, edges, o) {
       assert.deepEqual(fetched, ["https://cal.example/a.ics"]); assert.ok(vm.runInContext("!!__db.kv['ics:f1'] && !__db.kv['ics:f2']", ctx)); assert.deepEqual(badges, [4]);
       wins = [win]; posted.length = 0; await fire("periodicsync", { tag: "trellis-refresh" }); await fire("sync", { tag: "trellis-flush" }); await fire("sync", { tag: "other" });
       assert.deepEqual(posted.map(m => m.what), ["periodic", "flush"], "with a window open it refreshes and flushes itself");
+      // a Web Push reminder still goes to its sync server (the same handler), not the queue
+      fetched.length = 0; await note("complete", { actionUrl: "https://sync.example/a/1", taskId: "t9" });
+      assert.ok(fetched.some(u => u.startsWith("https://sync.example/a/1?a=complete")) && vm.runInContext("__db.queue.length", ctx) === 2, "Web Push Complete posts to the sync server");
+      // Windows widgets: the data answered from kv, Quick add queued as a capture, the widgets refreshed through self.widgets
+      vm.runInContext(`__db.kv["widget-today"] = { title: "Today", items: [{ title: "Pay rent", when: "Today" }] }; __db.kv["widget-labels"] = { add: "Add" };`, ctx);
+      const wd = await fire("fetch", { request: new Request("https://app.example/widgets/today-data.json") });
+      assert.deepEqual(plain(await wd.json()), { title: "Today", empty: "Nothing due today", count: 1, items: [{ title: "Pay rent", when: "Today" }] });
+      vm.runInContext(`__db.kv["widget-today"].locked = true;`, ctx);
+      assert.equal((await (await fire("fetch", { request: new Request("https://app.example/widgets/today-data.json") })).json()).count, 0, "nothing shown while App Lock is on");
+      const updated = []; self.widgets = { getByTag: async tag => ({ definition: { tag, msAcTemplate: "https://app.example/assets/widgets/" + (tag === "today" ? "today" : "quick-add") + ".json" } }), updateByTag: async (tag, x) => { updated.push([tag, JSON.parse(x.data)]); } };
+      posted.length = 0; await fire("widgetclick", { action: "add", data: JSON.stringify({ text: "Buy stamps" }) });
+      assert.ok(vm.runInContext("__db.queue.some(q => q.kind === 'capture' && q.text === 'Buy stamps')", ctx), "Quick add queues a capture");
+      assert.deepEqual(posted.map(m => m.what), ["queue"]); assert.equal(updated[0][0], "quickadd");
+      updated.length = 0; await fire("widgetinstall", { widget: { definition: { tag: "today" } } }); assert.equal(updated[0][0], "today");
+      for (const f of Object.keys(B.WIDGET_TEMPLATES)) { const c = JSON.parse(fs.readFileSync(path.join(pwa, f), "utf8")); assert.equal(c.type, "AdaptiveCard", f); }
     });
     t("share target rules (PWASW.parseShare)", () => {
       const PW = require(path.join(ROOT, "app/js/platform/pwa-sw.js"));

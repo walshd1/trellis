@@ -865,7 +865,7 @@ const TrellisPlatform = (() => {
   function pwaBoot() {
     if (env().kind !== "pwa" || !W.SETTINGS_CATEGORY_OF || PWA.on) return; // the shell (Lazy, Settings) is there
     PWA.on = true; W.TRELLIS_PWA_BOOT_URL = W.location.href; // the launch queue repeats the start-up address: handled here already
-    Lazy.group("pwaplus", { files: ["js/platform/pwa-sw.js", "js/platform/pwa-plus.js"], eager: "idle", kb: 27, area: "platform" });
+    Lazy.group("pwaplus", { files: ["js/platform/pwa-sw.js", "js/platform/pwa-plus.js"], eager: "idle", kb: 35, area: "platform" });
     const use = fn => Lazy.use("pwaplus", () => fn(PWAX)); // eslint-disable-line no-undef
     Lazy.settings("pwaplus", { id: "pwa-installed", title: () => LX("pwa.title", "Installed app"), html: () => PWAX.sectionHTML() }); // eslint-disable-line no-undef
     Lazy.settings("pwaplus", { id: "pwa-storage", title: () => LX("pwa.storeTitle", "Storage on this device"), html: () => PWAX.storageHTML() }); // eslint-disable-line no-undef

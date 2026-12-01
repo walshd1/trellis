@@ -6,7 +6,8 @@ const W10I = (() => {
    * Install push + notificationclick handlers on a service worker global. Payload (JSON, from the sync server):
    * {title, body, tag, taskId, at, actionUrl, openUrl, labels: {complete, snooze}, snoozeMin, private}.
    * Complete / Snooze POST to actionUrl (a per-reminder secret URL on the sync server, no other credentials) with
-   * mode "no-cors", so it works from any origin; a plain click focuses or opens Trellis on the task.
+   * mode "no-cors", so it works from any origin; a plain click focuses or opens Trellis on the task. The installed app's own
+   * reminders (data.local, shown by js/platform/pwa-plus.js without a server) use the same actions, queued for the page.
    */
   // the app lock's flag {locked, text} (web-push-settings.js writes it)
   const lockFlag = (v, g = globalThis) => { const w = v !== undefined, bad = w ? null : { locked: true }; return new Promise(res => { // a failed read: locked
@@ -30,13 +31,15 @@ const W10I = (() => {
     });
     sw.addEventListener("notificationclick", e => {
       const n = e.notification; const d = (n && n.data) || {};
-      if (d.local) return; // a reminder the page showed: js/platform/pwa-sw.js handles its Done / Snooze
       if (n && n.close) n.close();
       if ((e.action === "complete" || e.action === "snooze") && d.actionUrl) {
         const u = `${d.actionUrl}${d.actionUrl.includes("?") ? "&" : "?"}a=${e.action}${e.action === "snooze" ? "&m=" + (d.snoozeMin || 10) : ""}`;
         e.waitUntil(sw.fetch(u, { method: "POST", mode: "no-cors", credentials: "omit", keepalive: true }).catch(() => null));
         return;
       }
+      // the same two actions on a reminder the installed app's page showed (data.local, no sync server): js/platform/pwa-sw.js
+      // queues them for the page (sw.trellisLocalAction, set by PWASW.install)
+      if ((e.action === "complete" || e.action === "snooze") && d.local && sw.trellisLocalAction) { e.waitUntil(Promise.resolve(sw.trellisLocalAction(e.action, d)).catch(() => null)); return; }
       const target = d.openUrl || (d.taskId ? `./#task/${encodeURIComponent(d.taskId)}` : "./");
       e.waitUntil(sw.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
         const c = list && list[0];

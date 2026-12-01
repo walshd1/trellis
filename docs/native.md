@@ -51,6 +51,8 @@ switched on by itself where the browser supports it; nothing changes in a browse
 | Count on the app icon (Settings → App icon badge), also set after a background refresh | Chrome and Edge on Windows and macOS; Safari on macOS and iOS 16.4+ |
 | Backups and an Obsidian vault in a folder you choose | Chrome and Edge on desktop |
 | Pick *Waiting on* / *Assigned to* people from your contacts | Chrome on Android |
+| Float the focus timer or a task's notes in a small always-on-top window | Chrome and Edge on desktop |
+| Widgets: *Today* (what's due) and *Quick add* (type a task into the Inbox); empty while App Lock is on | Edge on Windows 11 (Widgets board, experimental) |
 | Reminders with Trellis closed (Web Push through your Trellis Sync server) | Chrome, Edge, Firefox; Safari 16.4+ (installed on iOS) |
 
 What still needs the desktop or mobile app: reminders scheduled with the system while Trellis is closed

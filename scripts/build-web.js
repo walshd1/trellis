@@ -298,8 +298,26 @@ function manifest() {
     note_taking: { new_note_url: "./?pwa=new-page" },
     edge_side_panel: { preferred_width: 420 },
     screenshots: SCREENSHOTS.map(x => ({ src: x.file, sizes: `${x.w}x${x.h}`, type: "image/png", form_factor: x.form_factor, label: x.label })),
+    // Windows widgets (Edge on Windows 11, experimental): Adaptive Card templates written by the build (WIDGET_TEMPLATES), data
+    // answered by the service worker from what the page keeps (js/platform/pwa-sw.js)
+    widgets: [widget("Today", "today", "assets/widgets/today.json", "widgets/today-data.json", "Tasks due today in Trellis"),
+      widget("Quick add", "quickadd", "assets/widgets/quick-add.json", "widgets/quick-add-data.json", "Add a task to the Trellis Inbox")],
   };
 }
+/** A manifest widget entry (Windows widgets board): its Adaptive Card template, its data and a picture for the picker. */
+const widget = (name, tag, tpl, data, description) => ({ name, short_name: name, description, tag, template: tag, ms_ac_template: tpl, data, type: "application/json", auth: false, update: 900,
+  icons: [{ src: "assets/icons/icon-192.png", sizes: "192x192" }], screenshots: [{ src: SCREENSHOTS[1].file, sizes: `${SCREENSHOTS[1].w}x${SCREENSHOTS[1].h}`, label: name }] });
+/* The widgets' Adaptive Card templates (${...} filled from the data the service worker answers). */
+const WIDGET_TEMPLATES = {
+  "assets/widgets/today.json": { type: "AdaptiveCard", $schema: "http://adaptivecards.io/schemas/adaptive-card.json", version: "1.5", body: [
+    { type: "TextBlock", text: "${title}", weight: "Bolder", size: "Medium" },
+    { type: "TextBlock", text: "${empty}", isSubtle: true, wrap: true, $when: "${count == 0}" },
+    { type: "Container", $data: "${items}", items: [{ type: "ColumnSet", columns: [{ type: "Column", width: "stretch", items: [{ type: "TextBlock", text: "${title}", wrap: true, maxLines: 2 }] }, { type: "Column", width: "auto", items: [{ type: "TextBlock", text: "${when}", isSubtle: true, size: "Small" }] }] }] }],
+    actions: [{ type: "Action.Execute", title: "Trellis", verb: "open" }] },
+  "assets/widgets/quick-add.json": { type: "AdaptiveCard", $schema: "http://adaptivecards.io/schemas/adaptive-card.json", version: "1.5", body: [
+    { type: "Input.Text", id: "text", placeholder: "${placeholder}", maxLength: 500 }],
+    actions: [{ type: "Action.Execute", title: "${add}", verb: "add" }] },
+};
 /**
  * A plain screenshot-style picture of the app for the install dialog (no text): sidebar, header, quick-add bar and task rows
  * in the design tokens' colours, drawn as rectangles and rings with no anti-aliasing.
@@ -639,6 +657,7 @@ async function build(targetArg = "web", opts = {}) {
   if (target === "pwa") {
     fs.writeFileSync(path.join(out, "manifest.webmanifest"), JSON.stringify(manifest(), null, 2) + "\n");
     fs.writeFileSync(path.join(out, "offline.html"), offlineHTML());
+    for (const [f, card] of Object.entries(WIDGET_TEMPLATES)) { fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true }); fs.writeFileSync(path.join(out, f), JSON.stringify(card) + "\n"); }
     for (const x of SCREENSHOTS) { fs.mkdirSync(path.dirname(path.join(out, x.file)), { recursive: true }); fs.writeFileSync(path.join(out, x.file), renderScreenshot(x.w, x.h, x.form_factor === "narrow")); }
     fs.writeFileSync(path.join(out, ".nojekyll"), "");
     const plan = precachePlan(out, html);
@@ -664,7 +683,7 @@ function listFiles(dir, base = dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? listFiles(path.join(dir, e.name), base) : [path.relative(base, path.join(dir, e.name)).split(path.sep).join("/")]);
 }
 
-module.exports = { APP_FILES, SW_IMPORTS, FILE_TYPES, SCREENSHOTS, renderScreenshot, build, buildHTML, stripScripts, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
+module.exports = { APP_FILES, SW_IMPORTS, FILE_TYPES, SCREENSHOTS, WIDGET_TEMPLATES, renderScreenshot, build, buildHTML, stripScripts, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
 
 if (require.main === module) {
   const args = process.argv.slice(2); const oi = args.indexOf("--out"); const out = oi >= 0 ? args.splice(oi, 2)[1] : undefined;
