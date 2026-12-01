@@ -91,9 +91,10 @@ let W13B = null, W13E = null; const lzP = {};
 const lzSrc = src => lzP[src] || (lzP[src] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { delete lzP[src]; rej(Error(src)); }; document.head.appendChild(s); }));
 const lzJS = f => lzSrc("js/" + f + ".js");
 /* Lazy groups (CONTRACT.md section 5 "Lazy groups"; tests: test/lazy.smoke.js LZ-*). Lazy.group(id, {files, key?, def?(s), when?(s),
-   eager?, label?, help?, area?, kb?}) names files loaded in order, once (lzSrc). when(S.settings) (default: the boolean settings
-   key, else def(s), else true) says the feature is on; an on group with eager "boot" loads once the settings are known, "idle"
-   when the browser is next idle; a settings:saved that turns it on loads it at once (off: from the next start). Stubs load on
+   eager?, eagerWhen?(s), label?, help?, area?, kb?}) names files loaded in order, once (lzSrc). when(S.settings) (default: the
+   boolean settings key, else def(s), else true) says the feature is on; an on group with eager "boot" loads once the settings are
+   known, "idle" when the browser is next idle; eagerWhen(S.settings) true (checked at boot and on every settings:saved) loads an
+   on group at boot, false leaves it to first use; a settings:saved that turns it on loads it at once (off: from the next start). Stubs load on
    first use: Lazy.act(id, …names), Lazy.body(id, kind), Lazy.settings(id, section) and Lazy.nav(id, item) (both hidden while
    the group is off). Lazy.load(id) / loadAll() → Promise; use(id, fn) runs fn after the load; on(id), loaded(id), list(). */
 const Lazy = (() => {
@@ -106,14 +107,17 @@ const Lazy = (() => {
   /** Load the group's files in order, once (a failure drops the memo so a later call retries). → Promise */
   const load = id => { try { const g = get(id); return P[id] || (P[id] = g.files.reduce((p, f) => p.then(() => lzSrc(f)), Promise.resolve()).then(() => { g.done = true; }, e => { delete P[id]; throw e; })); } catch (e) { return Promise.reject(e); } };
   const idle = f => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 200));
-  /** Load an on group with eager set: now (boot, or a settings change that turned it on) or when the browser is idle. */
-  const warm = (g, now) => { if (g.eager && on(g.id)) (g.eager === "boot" || now ? f => f() : idle)(() => load(g.id).catch(() => {})); };
+  /** Whether the group's conditional boot load applies now: eagerWhen(S.settings) is true (an error counts as false). */
+  const boot = g => { try { return !!(g.eagerWhen && g.eagerWhen(S.settings || {})); } catch (e) { return false; } };
+  /** Load an on group with eager set or eagerWhen true: now (boot, eagerWhen, or a settings change that turned it on) or when
+   *  the browser is idle. */
+  const warm = (g, now) => { const b = boot(g); if ((g.eager || b) && on(g.id)) (g.eager === "boot" || b || now ? f => f() : idle)(() => load(g.id).catch(() => {})); };
   const start = g => { was[g.id] = on(g.id); warm(g); };
   /** Register a group (see above); one registered after start-up is started at once. A feature's key (a group with a key and
    *  a label) goes into the settings file as a boolean. */
   const group = (id, d) => { const g = Object.assign({ id, files: [] }, d); G.set(id, g); if (g.key && g.label) SettingsFile.allow(g.key, { type: "boolean" }, { label: g.label }); if (S.ready) start(g); return g; };
   whenReady(() => G.forEach(start));
-  Hooks.on("settings:saved", () => G.forEach(g => { const n = on(g.id); if (n && !was[g.id]) warm(g, true); was[g.id] = n; }));
+  Hooks.on("settings:saved", () => G.forEach(g => { const n = on(g.id); if (n && !was[g.id]) warm(g, true); else if (n && !g.done && boot(g)) warm(g); was[g.id] = n; }));
   const loading = () => `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
   /** ACT stubs: load the group, then run the handler it registered under the same name with the same arguments. */
   const act = (id, ...names) => names.forEach(n => { const stub = ACT[n] = (el, e, c) => load(id).then(() => { if (ACT[n] !== stub) ACT[n](el, e, c); }, fail); });
@@ -131,6 +135,16 @@ const Lazy = (() => {
 })();
 /** Whether a registry entry tied to a Lazy group (x.lazy) shows: its group is on. */
 const lazyShown = x => !x || !x.lazy || Lazy.on(x.lazy);
+/** Layers.add(point, …) from an eager stub for a Lazy group, so the group's layer keeps the stub's place in the chain. While the
+ *  group is off it passes through (inner(args)); once loaded it runs fn(args, inner, self). Before that, the group loads and
+ *  then fn runs (→ Promise; for ACT-like points), or, with after (a function; for synchronous points such as BODY), it passes
+ *  through now and calls after() once the load is done (e.g. renderBody). → off() */
+const lazyLayer = (group, point, fn, after) => Layers.add(point, (args, inner, self) => {
+  if (!Lazy.on(group)) return inner(args);
+  if (Lazy.loaded(group)) return fn(args, inner, self);
+  if (after) { Lazy.use(group, after); return inner(args); }
+  return Lazy.use(group, () => fn(args, inner, self));
+});
 const w13b = () => lzJS("projects/project-tools").then(() => W13B);
 const w13h = (f, ...a) => (W13B ? W13B[f](...a) : (w13b().then(() => render(), () => {}), ""));
 const w13eJS = f => (f === "moveGuard" || f === "missingFor" ? lzJS("sync/move-guard") : lzJS("review/contexts-step")); // W13E function → its file

@@ -14,7 +14,7 @@
   const direct = () => apps() || webDirect();
   W.direct = direct;
   const net = () => W.fetch || (typeof fetch === "function" ? fetch.bind(window) : null);
-  const refresh = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
+  const refresh = refreshSettingsPage; // js/core/core.js
   const say = (k, msg, kind = "") => { W.msg[k] = { msg, kind }; refresh(); scheduleRender(); };
   const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} gx-msg" role="status" data-gx-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };
   const when = ms => ms ? new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : IT("never", "never");

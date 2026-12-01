@@ -56,6 +56,9 @@ const settingsCategory = (id, c) => { const m = window.SETTINGS_CATEGORY_OF; if 
 /** Redraw the open Settings page once, after the current task (several calls in a row draw once). */
 let rsT = 0;
 const refreshSettingsSoon = () => { clearTimeout(rsT); rsT = setTimeout(() => { if (window.refreshSettings) window.refreshSettings(); }, 0); };
+/** Redraw the open Settings page now (js/review/flows.js window.refreshSettings; nothing off the Settings page or before flows.js
+ *  has loaded), so callers need no typeof guard. Synchronous: use refreshSettingsSoon to coalesce several calls. */
+const refreshSettingsPage = () => { if (window.refreshSettings) window.refreshSettings(); };
 /** The usual helpers of a Settings module with a state object W ({msg: {}}) and a prefix p (strings, CSS, storage fallback):
  *  {META() (device meta: TrellisStorage.meta, else localStorage under "<p>-"), refresh() (Settings, else the body), say(k, msg,
  *  kind) (a status line under key k, then refresh), msgHTML(k), cat(id, c) (settingsCategory), deviceId()}. */

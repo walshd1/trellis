@@ -556,7 +556,7 @@ load order (empty since batch 7: every wrapper became a named extension point).
 | `ACT` | js/core/ui-base.js | `ACT[name] = (el, event, ctx) → void` | Delegated `data-act`, `data-act-change` and `data-form` (`ACT["form:" + name]`) handlers |
 | `AFTER` | js/core/ui-base.js | `fn(meta)` | Runs after each body render (bind widgets) |
 | `NAV_EXTRA` | js/core/ui-base.js | `{group, route, label, icon, count?, lazy?}` | Sidebar items (`lazy`: a Lazy group id; hidden while that group is off) |
-| `Lazy` | js/core/ui-base.js | `Lazy.group(id, {files, key?, def?, when?, eager?, label?, …})`, stubs `Lazy.act` / `.body` / `.settings` / `.nav` | Feature code loaded on first use, at start-up or when idle as the settings say ("Lazy groups" below) |
+| `Lazy` | js/core/ui-base.js | `Lazy.group(id, {files, key?, def?, when?, eager?, eagerWhen?, label?, …})`, stubs `Lazy.act` / `.body` / `.settings` / `.nav` | Feature code loaded on first use, at start-up or when idle as the settings say ("Lazy groups" below) |
 | `SIDE_AFTER` | js/core/ui-base.js | `fn(side)` | Runs in push order (= load order) at the end of `renderSide`, once `#side` is filled: add, regroup or decorate sidebar entries (pages, slip box, saved searches, tags, nested areas, look-and-feel groups). Replaced 12 `renderSide` wrappers |
 | `ALERT_AFTER` | js/core/ui-base.js | `fn(alertsEl)` | Runs in push order at the end of `renderAlerts` (js/tasks/reminders.js), once `#alerts` is filled: Start / My Day / Tomorrow buttons and countdown cards (js/tasks/time-tracking.js), docking (js/core/ui-layout.js), the break card's message, picture and `${duration}`. js/tasks/sp-vikunja-extras.js notes each alert before it renders (Layers `"renderAlerts"`) |
 | `Pipes "sp:settings"` | js/tasks/time-tracking.js (`spSettingsHTML`) | `html → html` | Rows spliced into the Super Productivity settings (the break reminder section) |
@@ -843,7 +843,7 @@ app/test/helpers.test.js HLP-xx tests each). In js/core/core.js, block "shared h
 undefined through), `lsGetJSON(k, d)` / `lsSetJSON(k, v, keepNull?)` (localStorage JSON through SafeJSON; null removes the
 key unless keepNull), `b64FromBytes(b)` / `bytesFromB64(s)` (base64 and base64url) / `b64FromText(s)` / `textFromB64(s)`,
 `isClaudeHost()`, `isTypingEl(el)` (el itself takes text; `typingIn(el)` in ui-base.js asks about focus inside el),
-`curProject()`, `curTask()` (the keyboard's task, else the open one), `settingsCategory(id, cat)`, `refreshSettingsSoon()`
+`curProject()`, `curTask()` (the keyboard's task, else the open one), `settingsCategory(id, cat)`, `refreshSettingsSoon()`, `refreshSettingsPage()` (the same redraw now, synchronous; no `typeof` guard needed)
 (one redraw for several calls), `settingsKit(W, prefix)` → `{META, refresh, say, msgHTML, cat, deviceId}` (the boilerplate
 of a Settings module whose state object is W) and `saveDownload(filename, data, type)` → Promise<boolean> (CAP.downloads,
 else a download link; the caller says whether it saved). core.js's `pad` and `parseYmd` are js/core/engine.js's
@@ -861,8 +861,10 @@ code only when it is needed, and only what the user's settings ask for.
   **on** when `when(S.settings)` says so; without `when`, when the boolean settings `key` says so; when that key is unset,
   `def(S.settings)` (an existing switch, such as `zk.on`); else on. An on group with `eager: "boot"` loads as soon as the
   settings are known (`whenReady`), with `eager: "idle"` when the browser is next idle; a group without `eager` loads only on
-  first use. A `settings:saved` that turns a group on loads it at once, without a reload; turning it off takes effect at
-  the next start (nothing is unloaded).
+  first use. `eagerWhen(S.settings)` is a conditional boot load: true (at boot, or on a later `settings:saved`) loads an on
+  group at once, false leaves it to first use (for example the obsidian group once a vault is connected on this device). A
+  `settings:saved` that turns a group on loads it at once, without a reload; turning it off takes effect at the next start
+  (nothing is unloaded).
 - Stubs that load the group on first use, then hand over to what it registers: `Lazy.act(id, …names)` (an `ACT` stub
   that re-runs the real handler with the same arguments), `Lazy.body(id, kind)` (a `BODY` stub that shows "Loading…" and
   re-renders), `Lazy.settings(id, {id, title, html})` (a `SETTINGS_SECTIONS` entry whose `html` runs once the group is
@@ -875,7 +877,10 @@ code only when it is needed, and only what the user's settings ask for.
   for it (js/settings/choices.js). Only UI and behaviour code goes in a group: models, migrations, sync and export of the
   feature's data stay eager, so a switched-off feature's data still syncs, exports and backs up.
 - Order: a lazily loaded file's `AFTER`, `SIDE_AFTER`, `ROW_META` and `Layers.add` entries land after every eager one.
-  Where order matters, keep the registration in the eager stub at its old position.
+  Where order matters, keep the registration in the eager stub at its old position. `lazyLayer(group, point, fn, after?)`
+  (js/core/ui-base.js) is that stub for a `Layers` entry: it passes through while the group is off, runs `fn(args, inner,
+  self)` once the group is loaded, and before that loads the group and then runs `fn` (a Promise), or, given `after`, passes
+  through now and calls `after()` once loaded (synchronous points such as `body:*`; LZ-09).
 - CODEMAP.md "Lazy loaders" names each group's files as loaded by `<file> Lazy.group("<id>")`.
 
 ## 6. Features

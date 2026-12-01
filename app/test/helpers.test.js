@@ -13,7 +13,7 @@ const src = fs.readFileSync(path.join(__dirname, "..", "js", "core", "core.js"),
 const a = src.indexOf("/* ---------- shared helpers"), b = src.indexOf("/* ---------- end of shared helpers ---------- */");
 assert.ok(a > 0 && b > a, "core.js holds the shared helpers block");
 const NAMES = ["sleep", "hasOwn", "isPlainObj", "lc", "lcTrim", "hmToMin", "cloneOpt", "lsGetJSON", "lsSetJSON", "b64FromBytes", "bytesFromB64", "b64FromText", "textFromB64",
-  "isClaudeHost", "isTypingEl", "curProject", "curTask", "settingsCategory", "refreshSettingsSoon", "settingsKit", "saveDownload"];
+  "isClaudeHost", "isTypingEl", "curProject", "curTask", "settingsCategory", "refreshSettingsSoon", "refreshSettingsPage", "settingsKit", "saveDownload"];
 function load(extra = {}) {
   const store = new Map();
   const env = Object.assign({
@@ -77,9 +77,11 @@ const ok = async (name, fn) => { await fn(); n++; console.log("  ok - " + name);
     const K = load(); K.env.S.tasks.k = { id: "k" }; K.env.S.tasks.t1 = { id: "t1" }; K.env.S.openId = "t1"; vm.runInContext("var kbTask = () => S.tasks.k;", K.env);
     assert.strictEqual(K.curTask().id, "k", "the keyboard's task (kbTask) wins over the open one");
   });
-  await ok("HLP-07 settingsCategory, refreshSettingsSoon (once), settingsKit", async () => {
+  await ok("HLP-07 settingsCategory, refreshSettingsSoon (once), refreshSettingsPage (now), settingsKit", async () => {
     H.settingsCategory("x", "data"); H.env.window.SETTINGS_CATEGORY_OF = {}; H.settingsCategory("x", "data"); assert.deepStrictEqual(H.env.window.SETTINGS_CATEGORY_OF, { x: "data" });
+    H.refreshSettingsPage(); // no Settings page (window.refreshSettings unset): nothing, and no guard needed
     let r = 0; H.env.window.refreshSettings = () => r++; H.refreshSettingsSoon(); H.refreshSettingsSoon(); H.refreshSettingsSoon(); await H.sleep(10); assert.strictEqual(r, 1, "three calls, one redraw");
+    H.refreshSettingsPage(); assert.strictEqual(r, 2, "refreshSettingsPage redraws at once (synchronous)"); r = 1;
     const W = { msg: {} }; const k = H.settingsKit(W, "zz");
     k.say("a", "Hello <b>", "ok"); assert.strictEqual(JSON.stringify(W.msg.a), '{"msg":"Hello <b>","kind":"ok"}'); assert.strictEqual(r, 2);
     assert.ok(/class="px-msg ok zz-msg" role="status" data-zz-msg="a">Hello &#60;b&#62;</.test(k.msgHTML("a"))); k.say("a", ""); assert.strictEqual(k.msgHTML("a"), "");

@@ -8,7 +8,6 @@
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
   const plural = I7p; // js/i18n/i18n.js
   const MGX = LXP("mg.");
-  const refreshSettingsPage = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
   const curProject = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m ? S.projects[m[1]] : null; };
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { recovery: "data", debuglog: "about", datefmt: "general", schedtime: "calendar" });
   /* ---------- 1. Debug log ---------- */

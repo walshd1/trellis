@@ -5,7 +5,7 @@ const pxT = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k);
 const pxMeta = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : { get: (k, d) => d, set: () => {}, patch: () => {} });
 const PX_MIC = '<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>';
 const pxIc = (svg, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>`;
-const pxRefresh = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
+const pxRefresh = refreshSettingsPage; // js/core/core.js
 
 /* ---------- connector helper (same error-code UX as js/integrations/connectors.js) ---------- */
 async function pxCall(server, tool, args) {

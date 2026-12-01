@@ -13,7 +13,7 @@ const AFA = (() => {
   const $1 = $, $all = $$; // js/core/core.js
   const lsGet = lsGetJSON, lsSet = lsSetJSON; // js/core/core.js
   const cat = settingsCategory; // js/core/core.js
-  const refreshSet = () => { if (typeof W.refreshSettings === "function") W.refreshSettings(); };
+  const refreshSet = refreshSettingsPage; // js/core/core.js
   const T = { prompts: [] }; // test hooks
 
   /* ===

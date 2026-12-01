@@ -103,6 +103,39 @@ const tags = (ev, f) => ev(f => document.querySelectorAll(`script[src="${f}"]`).
     ok(await ev(() => lzJS("review/contexts-step").then(() => lzSrc("js/review/contexts-step.js")).then(() => document.querySelectorAll('script[src="js/review/contexts-step.js"]').length === 1)), "lzJS and Lazy share one memo per file");
   });
 
+  await T("LZ-08", async ({ ok, ev, wait }) => {
+    await ev(f => {
+      Lazy.group("lzw-off", { files: [f[0]], key: "lzWOn", def: () => false, eagerWhen: () => true });
+      Lazy.group("lzw-yes", { files: [f[1]], eagerWhen: s => s.lzW === 1 });
+      Lazy.group("lzw-err", { files: [f[1]], eagerWhen: () => { throw Error("x"); } });
+    }, FIX);
+    await wait(400);
+    ok(!(await ev(() => Lazy.loaded("lzw-off"))) && (await tags(ev, FIX[0])) === 0, "eagerWhen true does not load a group whose feature is off");
+    ok(!(await ev(() => Lazy.loaded("lzw-yes"))) && (await tags(ev, FIX[1])) === 0, "eagerWhen false leaves the group to first use");
+    await ev(() => { S.settings.lzW = 1; saveSettings(); }); await wait(400);
+    ok(await ev(() => Lazy.loaded("lzw-yes")), "once eagerWhen returns true (checked on settings:saved) the group loads");
+    ok(!(await ev(() => Lazy.loaded("lzw-err"))), "an eagerWhen that throws counts as false");
+    await ev(f => Lazy.group("lzw-now", { files: [f[1]], eagerWhen: () => true }), FIX); await wait(300);
+    ok(await ev(() => Lazy.loaded("lzw-now")), "a group whose eagerWhen is true at start loads at once (boot)");
+  });
+
+  await T("LZ-09", async ({ ok, ev, wait }) => {
+    await ev(f => {
+      S.settings.lzLOn = false;
+      Lazy.group("lzl", { files: f, key: "lzLOn" });
+      lazyLayer("lzl", "lz:sync", (args, inner) => inner(args) + "+L", () => { window.__lzAfter = (window.__lzAfter || 0) + 1; });
+    }, FIX);
+    const run = () => ev(() => Layers.run("lz:sync", x => x, ["x"]));
+    ok((await run()) === "x" && !(await ev(() => Lazy.loaded("lzl"))), "off: the layer passes through and loads nothing");
+    await ev(() => { S.settings.lzLOn = true; });
+    ok((await run()) === "x", "on but not loaded: passes through now (synchronous points)");
+    await wait(400);
+    ok((await ev(() => Lazy.loaded("lzl") && window.__lzAfter)) === 1, "the group loads, then after() runs once");
+    ok((await run()) === "x+L", "loaded: the layer's own fn runs at the stub's place");
+    await ev(f => { Lazy.group("lzl2", { files: [f[1]] }); lazyLayer("lzl2", "lz:wait", (args, inner) => "P" + inner(args)); }, FIX);
+    ok((await ev(() => Layers.run("lz:wait", x => x, ["y"]))) === "Py", "without after: the layer loads the group, then runs (a Promise)");
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n${fails.join("\n")}` : `\nAll ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);

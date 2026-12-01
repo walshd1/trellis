@@ -7,7 +7,7 @@
   if (typeof window === "undefined" || typeof ACT === "undefined" || typeof SETTINGS_SECTIONS === "undefined") return;
   const IT = LXP("io.");
   const W = window.IOXUI = { pending: null, last: null, saved: [], list: [], backups: 0, idb: null, msg: "", folder: null }; // state + test hooks
-  const refresh = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
+  const refresh = refreshSettingsPage; // js/core/core.js
   const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const stamp = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`;
   if (typeof Importers !== "undefined") Object.assign(Importers, { vikunja: IOX.vikunja, trello: IOX.trello, wekan: IOX.wekan, planka: IOX.planka, msTodo: IOX.msTodo, ics: IOX.ics, remindersCSV: IOX.remindersCSV, taskpaper: IOX.taskpaper, obsidian: IOX.obsidian, toTaskPaper: IOX.toTaskPaper, toHTML: IOX.toHTML, toTodoistCSV: IOX.toTodoistCSV });

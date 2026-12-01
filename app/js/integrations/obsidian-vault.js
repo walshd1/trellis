@@ -11,6 +11,7 @@
 if (!globalThis.window) module.exports = require("./obsidian-watch.js");
 else {
   Lazy.group("obsidian", { files: ["js/integrations/obsidian-watch.js"], key: "featObsidian", kb: 12, area: "integrations",
+    eagerWhen: () => !!(lsGetJSON("w5b-obs-v1", null) || {}).vault, // a vault connected on this device: watching resumes at boot
     label: () => LX("lzf.obs", "Obsidian vault"), help: () => LX("lzf.obsH", "Watch an Obsidian vault folder and write completions back to its notes.") });
   Lazy.settings("obsidian", { id: "w5b-obs", title: () => LX("w5b.obsTitle", "Obsidian vault (watch and write back)"), html: () => W5BUI.obsSettingsHTML() });
   /** Completing or reopening a task imported from a vault writes it back (W5BUI.writeBack, which does nothing without a
@@ -18,5 +19,4 @@ else {
   const wb = (t, done) => { if (t && t.ext && t.ext.system === "obsidian" && Lazy.on("obsidian")) W5BUI.lastWb = Lazy.use("obsidian", () => W5BUI.writeBack(t, done)); };
   COMPLETE_HOOKS.push(t => wb(t, true));
   Hooks.on("task:reopened", ({ id }) => wb(S.tasks[id], false));
-  whenReady(() => { if (Lazy.on("obsidian") && (lsGetJSON("w5b-obs-v1", null) || {}).vault) Lazy.load("obsidian").catch(() => {}); });
 }
