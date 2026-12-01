@@ -8449,7 +8449,9 @@ const I18n = (() => {
     "lzf.hist": "Page history",
     "lzf.histH": "Browse, compare and restore earlier versions of a page. Versions are still saved while this is off.",
     "lzf.pub": "Publishing",
-    "lzf.pubH": "Share pages, views and forms on the web, or save them as standalone web pages. Items already published keep updating while this is off."
+    "lzf.pubH": "Share pages, views and forms on the web, or save them as standalone web pages. Items already published keep updating while this is off.",
+    "lzf.cmt": "Comments on pages",
+    "lzf.cmtH": "Select text on a page to comment on it, reply and resolve threads. Comments from others still sync and notify you while this is off."
   };
   const LOCALES = { en: EN };
   let lang = "en";

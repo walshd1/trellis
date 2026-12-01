@@ -8430,5 +8430,7 @@
   "lzf.hist": "Seitenverlauf",
   "lzf.histH": "Frühere Versionen einer Seite durchsuchen, vergleichen und wiederherstellen. Versionen werden weiter gespeichert, solange dies aus ist.",
   "lzf.pub": "Veröffentlichen",
-  "lzf.pubH": "Seiten, Ansichten und Formulare im Web teilen oder als eigenständige Webseiten speichern. Bereits Veröffentlichtes wird weiter aktualisiert, solange dies aus ist."
+  "lzf.pubH": "Seiten, Ansichten und Formulare im Web teilen oder als eigenständige Webseiten speichern. Bereits Veröffentlichtes wird weiter aktualisiert, solange dies aus ist.",
+  "lzf.cmt": "Kommentare auf Seiten",
+  "lzf.cmtH": "Text auf einer Seite markieren, um ihn zu kommentieren, zu antworten und Threads zu erledigen. Kommentare anderer werden weiter synchronisiert und melden sich, solange dies aus ist."
 }

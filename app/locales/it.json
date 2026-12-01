@@ -8430,5 +8430,7 @@
   "lzf.hist": "Cronologia della pagina",
   "lzf.histH": "Sfoglia, confronta e ripristina le versioni precedenti di una pagina. Le versioni vengono salvate anche quando questa opzione è disattivata.",
   "lzf.pub": "Pubblicazione",
-  "lzf.pubH": "Condividi pagine, viste e moduli sul web o salvali come pagine web autonome. Gli elementi già pubblicati continuano ad aggiornarsi anche quando questa opzione è disattivata."
+  "lzf.pubH": "Condividi pagine, viste e moduli sul web o salvali come pagine web autonome. Gli elementi già pubblicati continuano ad aggiornarsi anche quando questa opzione è disattivata.",
+  "lzf.cmt": "Commenti sulle pagine",
+  "lzf.cmtH": "Seleziona del testo in una pagina per commentarlo, rispondere e risolvere le discussioni. I commenti degli altri continuano a sincronizzarsi e ad avvisarti anche quando questa opzione è disattivata."
 }

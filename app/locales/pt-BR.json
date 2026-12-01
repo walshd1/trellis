@@ -8430,5 +8430,7 @@
   "lzf.hist": "Histórico da página",
   "lzf.histH": "Navegue, compare e restaure versões anteriores de uma página. As versões continuam sendo salvas enquanto isto estiver desativado.",
   "lzf.pub": "Publicação",
-  "lzf.pubH": "Compartilhe páginas, visualizações e formulários na web ou salve-os como páginas web independentes. Itens já publicados continuam sendo atualizados enquanto isto estiver desativado."
+  "lzf.pubH": "Compartilhe páginas, visualizações e formulários na web ou salve-os como páginas web independentes. Itens já publicados continuam sendo atualizados enquanto isto estiver desativado.",
+  "lzf.cmt": "Comentários em páginas",
+  "lzf.cmtH": "Selecione um texto na página para comentá-lo, responder e resolver conversas. Os comentários de outras pessoas continuam sincronizando e avisando você enquanto isto estiver desativado."
 }

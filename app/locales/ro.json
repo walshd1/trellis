@@ -8430,5 +8430,7 @@
   "lzf.hist": "Istoricul paginii",
   "lzf.histH": "Răsfoiește, compară și restaurează versiuni anterioare ale unei pagini. Versiunile se salvează în continuare cât timp aceasta este oprită.",
   "lzf.pub": "Publicare",
-  "lzf.pubH": "Partajează pagini, vizualizări și formulare pe web sau salvează-le ca pagini web de sine stătătoare. Elementele deja publicate se actualizează în continuare cât timp aceasta este oprită."
+  "lzf.pubH": "Partajează pagini, vizualizări și formulare pe web sau salvează-le ca pagini web de sine stătătoare. Elementele deja publicate se actualizează în continuare cât timp aceasta este oprită.",
+  "lzf.cmt": "Comentarii pe pagini",
+  "lzf.cmtH": "Selectează text pe o pagină pentru a-l comenta, a răspunde și a rezolva firele. Comentariile altora se sincronizează și te anunță în continuare cât timp aceasta este oprită."
 }

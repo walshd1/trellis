@@ -8430,5 +8430,7 @@
   "lzf.hist": "Paginageschiedenis",
   "lzf.histH": "Eerdere versies van een pagina bekijken, vergelijken en terugzetten. Versies worden ook opgeslagen als dit uit staat.",
   "lzf.pub": "Publiceren",
-  "lzf.pubH": "Pagina's, weergaven en formulieren op het web delen, of opslaan als losse webpagina's. Al gepubliceerde items worden ook bijgewerkt als dit uit staat."
+  "lzf.pubH": "Pagina's, weergaven en formulieren op het web delen, of opslaan als losse webpagina's. Al gepubliceerde items worden ook bijgewerkt als dit uit staat.",
+  "lzf.cmt": "Opmerkingen op pagina's",
+  "lzf.cmtH": "Selecteer tekst op een pagina om er een opmerking bij te maken, te antwoorden en draadjes af te ronden. Opmerkingen van anderen worden ook gesynchroniseerd en gemeld als dit uit staat."
 }

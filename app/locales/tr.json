@@ -8430,5 +8430,7 @@
   "lzf.hist": "Sayfa geçmişi",
   "lzf.histH": "Bir sayfanın önceki sürümlerine göz atın, karşılaştırın ve geri yükleyin. Bu kapalıyken de sürümler kaydedilmeye devam eder.",
   "lzf.pub": "Yayımlama",
-  "lzf.pubH": "Sayfaları, görünümleri ve formları web'de paylaşın veya bağımsız web sayfaları olarak kaydedin. Bu kapalıyken de yayımlanmış öğeler güncellenmeye devam eder."
+  "lzf.pubH": "Sayfaları, görünümleri ve formları web'de paylaşın veya bağımsız web sayfaları olarak kaydedin. Bu kapalıyken de yayımlanmış öğeler güncellenmeye devam eder.",
+  "lzf.cmt": "Sayfalarda yorumlar",
+  "lzf.cmtH": "Bir sayfadaki metni seçerek yorum yapın, yanıtlayın ve konuları çözün. Bu kapalıyken de başkalarının yorumları eşitlenir ve size bildirilir."
 }

@@ -2555,7 +2555,8 @@ Long-form text: the block editor (`AFE`), document pages and the page tree (`AFP
 - `js/notes/docs-history-ui.js` (lazy, loaded by `js/notes/docs-history.js Lazy.group("history")`): Version history for document pages, the history browser. ACT: `dxh-open`, `dxh-pick`, `dxh-mode`, `dxh-restore`. Tests: features.smoke.js.
 - `js/notes/docs-publish.js` (start-up; `DocsPublish`): Publish to the web and standalone HTML. Registers: `AFTER`, `SWEEP_HOOKS`, `AFP.moreItems`, `Store.on`, `SETTINGS_CATEGORY_OF: dxp-pubs`. Strings: `i7.*`, `lzf.*`, `plx.*`. Tests: collab.smoke.js*, docs-publish.smoke.js, globals.smoke.js, r10.smoke.js, r2-bugs.smoke.js*, spaces-r3.smoke.js.
 - `js/notes/docs-publish-ui.js` (lazy, loaded by `js/notes/docs-publish.js Lazy.group("publish")`): Publish to the web, the dialogs. ACT: `dxp-open`, `dxp-mode`, `dxp-publish`, `dxp-update`, `dxp-rotate`, `dxp-unpublish`, `dxp-copy`, `dxp-html`, `dxp-html-page`, `dxp-share-view`, `dxp-load`, `dxp-un-id`, `dxp-pull`. Strings: `afp.*`, `dx.*`. Tests: features.smoke.js, globals.smoke.js.
-- `js/notes/docs-comments.js` (start-up; `DocsComments`): Comments on page text. ACT: `dxc-start`, `dxc-toggle`, `dxc-close`, `dxc-tab`, `dxc-go`, `dxc-resolve`, `dxc-edit`, `dxc-save`, `dxc-cancel`, `dxc-cancel-new`, `dxc-del`, `form:dxc-new`, `form:dxc-reply`. Registers: `AFTER`, `Store.on ×2`. Tests: docs-comments.smoke.js.
+- `js/notes/docs-comments.js` (start-up; `DocsComments`): Comments on page text, start-up part (DocsComments / DXC. Registers: `AFTER`, `Store.on ×2`. Strings: `lzf.*`. Tests: docs-comments.smoke.js.
+- `js/notes/docs-comments-ui.js` (lazy, loaded by `js/notes/docs-comments.js Lazy.group("comments")`): Comments on page text, the UI. ACT: `dxc-start`, `dxc-toggle`, `dxc-close`, `dxc-tab`, `dxc-go`, `dxc-resolve`, `dxc-edit`, `dxc-save`, `dxc-cancel`, `dxc-cancel-new`, `dxc-del`, `form:dxc-new`, `form:dxc-reply`. Tests: features.smoke.js.
 - `js/notes/docs-embeds.js` (start-up; `DocsEmbeds`): Embeds, link cards and diagrams. ACT: `dxe-kroki`, `dxe-tool`, `dxe-col`, `dxe-undo`, `dxe-clear`, `dxe-save`, `form:dxe-embed`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `AFE.registerBlock ×2`, `AFE.registerPreview ×4`, `AFE.registerBlockMenu`, `SETTINGS_CATEGORY_OF: dxe-diagrams`. Tests: docs-embeds.smoke.js.
 - `js/notes/docs-editor.js` (start-up; `DocsEditor`): Editor fixes and gaps. ACT: `dxk-pagelink`, `dxk-prop-ins`. Registers: `AFTER ×2`, `AFP.moreItems`, `AFP.pageExtras`, `Store.on`, `AFE.registerBlock`, `AFE.registerKey`, `AFE.registerBlockLink`. Strings: `afd.*`, `afe.*`, `afp.*`. Tests: docs-editor.smoke.js.
 - `js/notes/docs-ai.js` (start-up; `DocsAI`): AI for document pages. ACT: `dxa-copy`, `dxa-ins`, `dxa-deck`, `dxa-deck-md`, `dxa-slides`, `dxa-slides-board`, `dxa-mind`, `dxa-mind-go`, `dxa-open`, `dxa-close`, `dxa-ctx-del`, `dxa-m-ins`, `dxa-m-copy`, `form:dxa-ask`. Registers: `AFTER`, `AFP.moreItems`, `AFE.registerBlockMenu`. Tests: docs-ai.smoke.js.
@@ -2940,8 +2941,10 @@ Clean-room from docs/benchmarks/FULL-AFFINE.md, FULL-ANYTYPE.md and the Plane au
 Scripts load after js/integrations/issue-providers.js: js/notes/docs-core.js, then history, publish, comments, embeds, editor, ai,
 io, org (all classic scripts, one global each: `DX`/`DocsCore`, `DXH`, `DXP`, `DXC`, `DXE`, `DXK`, `DXA`, `DXI`, `DXO`). Their UI
 parts load on first use as Lazy groups (section 5 "Lazy groups"): "history" (js/notes/docs-history-ui.js, Features → Page
-history, featDocsHistory) and "publish" (lib/doc-render.js and js/notes/docs-publish-ui.js, Features → Publishing,
-featPublish). What records or syncs (versions, auto-updates of published items) stays at start-up.
+history, featDocsHistory), "publish" (lib/doc-render.js and js/notes/docs-publish-ui.js, Features → Publishing,
+featPublish) and "comments" (js/notes/docs-comments-ui.js, Features → Comments on pages, featDocComments; loaded with the
+first page view). What records, syncs or notifies (versions, auto-updates of published items, notices of remote comments)
+stays at start-up.
 - **Strings**: `DX.IT(key, fallback, vars)` reads `dx.<key>` (I18n.EN / locales/*.json, ICU plurals). The slash items H4–H6 and
   the dots divider use `afe.slash.h4|h5|h6|dots`.
 - **Page record fields** (pages collection; merge rules in lib/crdt-fields.js, vendored to server/vendor):

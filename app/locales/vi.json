@@ -8430,5 +8430,7 @@
   "lzf.hist": "Lịch sử trang",
   "lzf.histH": "Duyệt, so sánh và khôi phục các phiên bản trước của một trang. Các phiên bản vẫn được lưu khi tùy chọn này tắt.",
   "lzf.pub": "Xuất bản",
-  "lzf.pubH": "Chia sẻ trang, chế độ xem và biểu mẫu lên web, hoặc lưu chúng thành trang web độc lập. Các mục đã xuất bản vẫn được cập nhật khi tùy chọn này tắt."
+  "lzf.pubH": "Chia sẻ trang, chế độ xem và biểu mẫu lên web, hoặc lưu chúng thành trang web độc lập. Các mục đã xuất bản vẫn được cập nhật khi tùy chọn này tắt.",
+  "lzf.cmt": "Bình luận trên trang",
+  "lzf.cmtH": "Chọn văn bản trên trang để bình luận, trả lời và giải quyết chuỗi thảo luận. Bình luận của người khác vẫn được đồng bộ và thông báo cho bạn khi tùy chọn này tắt."
 }

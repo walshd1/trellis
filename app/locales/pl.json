@@ -8430,5 +8430,7 @@
   "lzf.hist": "Historia strony",
   "lzf.histH": "Przeglądaj, porównuj i przywracaj wcześniejsze wersje strony. Wersje są zapisywane także wtedy, gdy ta funkcja jest wyłączona.",
   "lzf.pub": "Publikowanie",
-  "lzf.pubH": "Udostępniaj strony, widoki i formularze w sieci lub zapisuj je jako samodzielne strony internetowe. Już opublikowane elementy są aktualizowane także wtedy, gdy ta funkcja jest wyłączona."
+  "lzf.pubH": "Udostępniaj strony, widoki i formularze w sieci lub zapisuj je jako samodzielne strony internetowe. Już opublikowane elementy są aktualizowane także wtedy, gdy ta funkcja jest wyłączona.",
+  "lzf.cmt": "Komentarze na stronach",
+  "lzf.cmtH": "Zaznacz tekst na stronie, aby go skomentować, odpowiadać i rozwiązywać wątki. Komentarze innych nadal się synchronizują i powiadamiają cię, gdy ta funkcja jest wyłączona."
 }

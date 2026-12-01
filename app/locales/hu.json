@@ -8430,5 +8430,7 @@
   "lzf.hist": "Oldalelőzmények",
   "lzf.histH": "Egy oldal korábbi változatainak böngészése, összehasonlítása és visszaállítása. A változatok kikapcsolt állapotban is mentésre kerülnek.",
   "lzf.pub": "Közzététel",
-  "lzf.pubH": "Oldalak, nézetek és űrlapok megosztása a weben, vagy mentésük önálló weboldalként. A már közzétett elemek kikapcsolt állapotban is frissülnek."
+  "lzf.pubH": "Oldalak, nézetek és űrlapok megosztása a weben, vagy mentésük önálló weboldalként. A már közzétett elemek kikapcsolt állapotban is frissülnek.",
+  "lzf.cmt": "Megjegyzések az oldalakon",
+  "lzf.cmtH": "Jelölj ki szöveget egy oldalon, hogy megjegyzést fűzz hozzá, válaszolj és lezárd a szálakat. Mások megjegyzései kikapcsolt állapotban is szinkronizálódnak és értesítenek."
 }

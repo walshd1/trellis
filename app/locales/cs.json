@@ -8430,5 +8430,7 @@
   "lzf.hist": "Historie stránky",
   "lzf.histH": "Procházejte, porovnávejte a obnovujte starší verze stránky. Verze se ukládají, i když je tato funkce vypnutá.",
   "lzf.pub": "Publikování",
-  "lzf.pubH": "Sdílejte stránky, pohledy a formuláře na webu nebo je uložte jako samostatné webové stránky. Již publikované položky se aktualizují, i když je tato funkce vypnutá."
+  "lzf.pubH": "Sdílejte stránky, pohledy a formuláře na webu nebo je uložte jako samostatné webové stránky. Již publikované položky se aktualizují, i když je tato funkce vypnutá.",
+  "lzf.cmt": "Komentáře na stránkách",
+  "lzf.cmtH": "Označte text na stránce a okomentujte ho, odpovídejte a uzavírejte vlákna. Komentáře ostatních se synchronizují a upozorňují vás, i když je tato funkce vypnutá."
 }

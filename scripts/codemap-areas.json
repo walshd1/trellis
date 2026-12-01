@@ -164,6 +164,11 @@
    "area": "notes",
    "to": "js/notes/docs-comments.js"
   },
+  "js/notes/docs-comments-ui.js": {
+   "area": "notes",
+   "to": "js/notes/docs-comments-ui.js",
+   "note": "The comment panel, highlights and Comment button, the Lazy group \"comments\" of js/notes/docs-comments.js."
+  },
   "js/notes/docs-core.js": {
    "area": "notes",
    "to": "js/notes/docs-core.js"

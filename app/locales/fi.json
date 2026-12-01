@@ -8430,5 +8430,7 @@
   "lzf.hist": "Sivun historia",
   "lzf.histH": "Selaa, vertaa ja palauta sivun aiempia versioita. Versiot tallennetaan edelleen, kun tämä on pois päältä.",
   "lzf.pub": "Julkaiseminen",
-  "lzf.pubH": "Jaa sivuja, näkymiä ja lomakkeita verkossa tai tallenna ne erillisinä verkkosivuina. Jo julkaistut kohteet päivittyvät edelleen, kun tämä on pois päältä."
+  "lzf.pubH": "Jaa sivuja, näkymiä ja lomakkeita verkossa tai tallenna ne erillisinä verkkosivuina. Jo julkaistut kohteet päivittyvät edelleen, kun tämä on pois päältä.",
+  "lzf.cmt": "Kommentit sivuilla",
+  "lzf.cmtH": "Valitse tekstiä sivulta kommentoidaksesi sitä, vastataksesi ja ratkaistaksesi ketjuja. Muiden kommentit synkronoituvat ja ilmoittavat sinulle, vaikka tämä on pois päältä."
 }
