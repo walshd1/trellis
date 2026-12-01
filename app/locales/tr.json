@@ -8428,5 +8428,7 @@
   "lzf.obs": "Obsidian kasası",
   "lzf.obsH": "Bir Obsidian kasa klasörünü izleyin ve tamamlananları notlarına geri yazın.",
   "lzf.hist": "Sayfa geçmişi",
-  "lzf.histH": "Bir sayfanın önceki sürümlerine göz atın, karşılaştırın ve geri yükleyin. Bu kapalıyken de sürümler kaydedilmeye devam eder."
+  "lzf.histH": "Bir sayfanın önceki sürümlerine göz atın, karşılaştırın ve geri yükleyin. Bu kapalıyken de sürümler kaydedilmeye devam eder.",
+  "lzf.pub": "Yayımlama",
+  "lzf.pubH": "Sayfaları, görünümleri ve formları web'de paylaşın veya bağımsız web sayfaları olarak kaydedin. Bu kapalıyken de yayımlanmış öğeler güncellenmeye devam eder."
 }

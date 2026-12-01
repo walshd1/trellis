@@ -8428,5 +8428,7 @@
   "lzf.obs": "Obsidian-vault",
   "lzf.obsH": "Overvåg en Obsidian-vault-mappe, og skriv fuldførelser tilbage i dens noter.",
   "lzf.hist": "Sidehistorik",
-  "lzf.histH": "Gennemse, sammenlign og gendan tidligere versioner af en side. Versioner gemmes stadig, mens dette er slået fra."
+  "lzf.histH": "Gennemse, sammenlign og gendan tidligere versioner af en side. Versioner gemmes stadig, mens dette er slået fra.",
+  "lzf.pub": "Udgivelse",
+  "lzf.pubH": "Del sider, visninger og formularer på nettet, eller gem dem som selvstændige websider. Allerede udgivne elementer opdateres fortsat, mens dette er slået fra."
 }

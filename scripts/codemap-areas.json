@@ -203,6 +203,11 @@
    "area": "notes",
    "to": "js/notes/docs-publish.js"
   },
+  "js/notes/docs-publish-ui.js": {
+   "area": "notes",
+   "to": "js/notes/docs-publish-ui.js",
+   "note": "The Share dialogs, HTML export and Settings list, the Lazy group \"publish\" of js/notes/docs-publish.js (with lib/doc-render.js)."
+  },
   "js/notes/docs-views.js": {
    "area": "notes",
    "to": "js/notes/docs-views.js",

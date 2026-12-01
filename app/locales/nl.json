@@ -8428,5 +8428,7 @@
   "lzf.obs": "Obsidian-kluis",
   "lzf.obsH": "Houd een Obsidian-kluismap in de gaten en schrijf afgeronde taken terug naar de notities.",
   "lzf.hist": "Paginageschiedenis",
-  "lzf.histH": "Eerdere versies van een pagina bekijken, vergelijken en terugzetten. Versies worden ook opgeslagen als dit uit staat."
+  "lzf.histH": "Eerdere versies van een pagina bekijken, vergelijken en terugzetten. Versies worden ook opgeslagen als dit uit staat.",
+  "lzf.pub": "Publiceren",
+  "lzf.pubH": "Pagina's, weergaven en formulieren op het web delen, of opslaan als losse webpagina's. Al gepubliceerde items worden ook bijgewerkt als dit uit staat."
 }

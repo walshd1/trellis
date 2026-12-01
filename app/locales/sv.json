@@ -8428,5 +8428,7 @@
   "lzf.obs": "Obsidian-valv",
   "lzf.obsH": "Bevaka en Obsidian-valvmapp och skriv tillbaka slutförda uppgifter till anteckningarna.",
   "lzf.hist": "Sidhistorik",
-  "lzf.histH": "Bläddra bland, jämför och återställ tidigare versioner av en sida. Versioner sparas även när detta är avstängt."
+  "lzf.histH": "Bläddra bland, jämför och återställ tidigare versioner av en sida. Versioner sparas även när detta är avstängt.",
+  "lzf.pub": "Publicering",
+  "lzf.pubH": "Dela sidor, vyer och formulär på webben, eller spara dem som fristående webbsidor. Redan publicerade objekt uppdateras även när detta är avstängt."
 }

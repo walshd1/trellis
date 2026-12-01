@@ -8447,7 +8447,9 @@ const I18n = (() => {
     "lzf.obs": "Obsidian vault",
     "lzf.obsH": "Watch an Obsidian vault folder and write completions back to its notes.",
     "lzf.hist": "Page history",
-    "lzf.histH": "Browse, compare and restore earlier versions of a page. Versions are still saved while this is off."
+    "lzf.histH": "Browse, compare and restore earlier versions of a page. Versions are still saved while this is off.",
+    "lzf.pub": "Publishing",
+    "lzf.pubH": "Share pages, views and forms on the web, or save them as standalone web pages. Items already published keep updating while this is off."
   };
   const LOCALES = { en: EN };
   let lang = "en";

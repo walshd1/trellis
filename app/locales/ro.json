@@ -8428,5 +8428,7 @@
   "lzf.obs": "Seif Obsidian",
   "lzf.obsH": "Urmărește un dosar seif Obsidian și scrie finalizările înapoi în notițele lui.",
   "lzf.hist": "Istoricul paginii",
-  "lzf.histH": "Răsfoiește, compară și restaurează versiuni anterioare ale unei pagini. Versiunile se salvează în continuare cât timp aceasta este oprită."
+  "lzf.histH": "Răsfoiește, compară și restaurează versiuni anterioare ale unei pagini. Versiunile se salvează în continuare cât timp aceasta este oprită.",
+  "lzf.pub": "Publicare",
+  "lzf.pubH": "Partajează pagini, vizualizări și formulare pe web sau salvează-le ca pagini web de sine stătătoare. Elementele deja publicate se actualizează în continuare cât timp aceasta este oprită."
 }

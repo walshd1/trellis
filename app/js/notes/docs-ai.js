@@ -147,7 +147,7 @@ const DocsAI = (() => {
     const body = parts.map((s, i) => `<section aria-label="${i + 1}">${R.render(s)}<span class="n">${i + 1} / ${parts.length}</span></section>`).join("");
     return `<!doctype html><html lang="${esc(document.documentElement.lang || "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(DX.titleOf(p))}</title><style>${css}</style></head><body>${body}</body></html>`;
   }
-  ACT["dxa-deck"] = (el, e, c) => { closeModal(); const h = deckHTML(c.v); if (h) DX.deliver(DX.safeName(DX.titleOf(DX.page(c.v))) + " (slides).html", h, "text/html"); };
+  ACT["dxa-deck"] = (el, e, c) => { closeModal(); lzSrc("lib/doc-render.js").then(() => { const h = deckHTML(c.v); if (h) DX.deliver(DX.safeName(DX.titleOf(DX.page(c.v))) + " (slides).html", h, "text/html"); }); }; // lib/doc-render.js loads on first use
   ACT["dxa-deck-md"] = (el, e, c) => { closeModal(); const p = DX.page(c.v); if (p) DX.deliver(DX.safeName(DX.titleOf(p)) + " (slides).md", String(p.body || ""), "text/markdown"); };
   ACT["dxa-slides"] = (el, e, c) => { closeModal(); slides(c.v); };
   ACT["dxa-slides-board"] = (el, e, c) => { closeModal(); slides(c.v, "board"); };

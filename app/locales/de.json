@@ -8428,5 +8428,7 @@
   "lzf.obs": "Obsidian-Vault",
   "lzf.obsH": "Einen Obsidian-Vault-Ordner beobachten und Erledigtes in seine Notizen zurückschreiben.",
   "lzf.hist": "Seitenverlauf",
-  "lzf.histH": "Frühere Versionen einer Seite durchsuchen, vergleichen und wiederherstellen. Versionen werden weiter gespeichert, solange dies aus ist."
+  "lzf.histH": "Frühere Versionen einer Seite durchsuchen, vergleichen und wiederherstellen. Versionen werden weiter gespeichert, solange dies aus ist.",
+  "lzf.pub": "Veröffentlichen",
+  "lzf.pubH": "Seiten, Ansichten und Formulare im Web teilen oder als eigenständige Webseiten speichern. Bereits Veröffentlichtes wird weiter aktualisiert, solange dies aus ist."
 }

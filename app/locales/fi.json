@@ -8428,5 +8428,7 @@
   "lzf.obs": "Obsidian-holvi",
   "lzf.obsH": "Seuraa Obsidian-holvin kansiota ja kirjoita valmistumiset takaisin sen muistiinpanoihin.",
   "lzf.hist": "Sivun historia",
-  "lzf.histH": "Selaa, vertaa ja palauta sivun aiempia versioita. Versiot tallennetaan edelleen, kun tämä on pois päältä."
+  "lzf.histH": "Selaa, vertaa ja palauta sivun aiempia versioita. Versiot tallennetaan edelleen, kun tämä on pois päältä.",
+  "lzf.pub": "Julkaiseminen",
+  "lzf.pubH": "Jaa sivuja, näkymiä ja lomakkeita verkossa tai tallenna ne erillisinä verkkosivuina. Jo julkaistut kohteet päivittyvät edelleen, kun tämä on pois päältä."
 }

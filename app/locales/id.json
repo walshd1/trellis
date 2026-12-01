@@ -8428,5 +8428,7 @@
   "lzf.obs": "Vault Obsidian",
   "lzf.obsH": "Pantau folder vault Obsidian dan tulis tugas yang selesai kembali ke catatannya.",
   "lzf.hist": "Riwayat halaman",
-  "lzf.histH": "Telusuri, bandingkan, dan pulihkan versi halaman sebelumnya. Versi tetap disimpan saat ini dimatikan."
+  "lzf.histH": "Telusuri, bandingkan, dan pulihkan versi halaman sebelumnya. Versi tetap disimpan saat ini dimatikan.",
+  "lzf.pub": "Penerbitan",
+  "lzf.pubH": "Bagikan halaman, tampilan, dan formulir di web, atau simpan sebagai halaman web mandiri. Item yang sudah diterbitkan tetap diperbarui saat ini dimatikan."
 }

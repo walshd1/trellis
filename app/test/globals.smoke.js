@@ -56,6 +56,8 @@ const LAZY = {
   TrellisEdgelessGeom: "object",
   // Lazy group "connectors" (js/integrations/connectors.js): Jira, OpenProject, OmniFocus and OmniPlan (js/integrations/jira-omni.js)
   Integrations: "object",
+  // Lazy group "publish" (js/notes/docs-publish.js): the document renderer (lib/doc-render.js) with the Share dialogs (js/notes/docs-publish-ui.js)
+  TrellisDocRender: "object",
 };
 
 (async () => {

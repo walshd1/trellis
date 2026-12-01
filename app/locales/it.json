@@ -8428,5 +8428,7 @@
   "lzf.obs": "Vault di Obsidian",
   "lzf.obsH": "Controlla una cartella vault di Obsidian e riscrivi i completamenti nelle sue note.",
   "lzf.hist": "Cronologia della pagina",
-  "lzf.histH": "Sfoglia, confronta e ripristina le versioni precedenti di una pagina. Le versioni vengono salvate anche quando questa opzione è disattivata."
+  "lzf.histH": "Sfoglia, confronta e ripristina le versioni precedenti di una pagina. Le versioni vengono salvate anche quando questa opzione è disattivata.",
+  "lzf.pub": "Pubblicazione",
+  "lzf.pubH": "Condividi pagine, viste e moduli sul web o salvali come pagine web autonome. Gli elementi già pubblicati continuano ad aggiornarsi anche quando questa opzione è disattivata."
 }

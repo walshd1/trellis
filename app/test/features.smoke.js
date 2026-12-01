@@ -22,6 +22,7 @@ const GROUPS = {
   connectors: { files: ["js/integrations/jira-omni.js"], global: "Integrations", key: "featConnectors" },
   obsidian: { files: ["js/integrations/obsidian-watch.js"], key: "featObsidian" },
   history: { files: ["js/notes/docs-history-ui.js"], key: "featDocsHistory" },
+  publish: { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js"], global: "TrellisDocRender", key: "featPublish" },
 };
 const ALL = Object.values(GROUPS).flatMap(g => g.files);
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */
@@ -97,7 +98,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => !!document.querySelector("#viewBody .vx-metrics"))) && !(await ev(() => !!document.querySelector('#side [data-route="summary"]'))), "Progress shows no metrics charts and the Summary entry is hidden");
     ok(requested(p, GROUPS.reports.files).length === 0, "reports.js is not requested");
     await ev(() => go("inbox"));
-  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featDocsHistory: false } });
+  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featDocsHistory: false, featPublish: false } });
 
   await T("FT-03", async ({ p, ok, ev, wait }) => {
     await wait(800);
@@ -114,7 +115,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
 
   await T("FT-04", async ({ ok, ev }) => {
     const KEYED = [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"], ["obsidian", "featObsidian"],
-      ["history", "featDocsHistory"]];
+      ["history", "featDocsHistory"], ["publish", "featPublish"]];
     const cases = await ev(KEYED => {
       const keep = S.settings; const out = {};
       const at = (s, id) => { S.settings = s; try { return Lazy.on(id); } finally { S.settings = keep; } };
@@ -208,17 +209,31 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     await p.click('#modalWrap [data-act="dxh-open"]'); await p.waitForSelector("#modalWrap .dxh", { timeout: 10000 });
     ok(await ev(() => Lazy.loaded("history") && typeof DXH.diff === "function"), "choosing it loads the history browser and opens it");
     await ev(() => closeModal());
+    ok(/Share and publish/.test(menu) && /Export as standalone HTML/.test(menu), "publishing: the More menu shows Share and publish and the HTML export by default");
+    ok(!(await ev(() => Lazy.loaded("publish"))) && requested(p, GROUPS.publish.files).length === 0, "the Share dialog and lib/doc-render.js are not loaded by a page view");
+    await moreMenu(p, ev, wait); await p.click('#modalWrap [data-act="dxp-open"]'); await p.waitForSelector("#modalWrap .dxp", { timeout: 10000 });
+    ok(await ev(() => Lazy.loaded("publish") && typeof TrellisDocRender === "object" && typeof DXP.htmlOf === "function"), "choosing it loads the group and opens the Share dialog");
+    await ev(() => closeModal());
   }, { settings: {}, pages: DOC });
   await T("FT-12", async ({ p, ok, ev, wait, idle }) => {
     await idle(); await wait(300);
     const menu = await moreMenu(p, ev, wait);
     ok(!/Version history/.test(menu), "page history off: the More menu has no Version history");
+    ok(!/Share and publish|Export as standalone HTML/.test(menu), "publishing off: no Share and publish or HTML export");
     await ev(() => closeModal());
     await ev(() => { AFP.update("pg1", { body: "First line, edited" }); }); await wait(300);
     ok(await ev(() => DXH.list("pg1").then(l => l.length >= 1)), "versions are still recorded");
-    const docFiles = ["history"].flatMap(k => GROUPS[k].files);
+    await ev(() => go("settings/sync")); await wait(500);
+    ok(!(await ev(() => /Published to the web/.test(document.querySelector("#viewBody").textContent))), "Settings has no Published to the web section");
+    await ev(() => go("inbox"));
+    const docFiles = ["history", "publish"].flatMap(k => GROUPS[k].files);
     ok(requested(p, docFiles).length === 0, "none of the docs UI files is requested: " + requested(p, docFiles).join(", "));
-  }, { settings: { featDocsHistory: false }, pages: DOC });
+    /* a page published earlier on this device still updates by itself: the auto-update builds its copy (loading lib/doc-render.js
+       for it) and publishes (here without a server, so the upload itself fails quietly); the dialogs stay unloaded */
+    await ev(() => { DXP.test.autoDelay = 0; DX.sl("dxp-pubs-v1", { "page:pg1": { id: "x1", url: "https://example.invalid/p/x1", auto: true } }); AFP.update("pg1", { body: "First line, edited again" }); });
+    await p.waitForFunction(() => typeof TrellisDocRender === "object", null, { timeout: 10000 });
+    ok(requested(p, ["lib/doc-render.js"]).length === 1 && requested(p, ["js/notes/docs-publish-ui.js"]).length === 0, "publishing off: a published page's change still runs the auto-update (doc-render loads, the dialogs do not)");
+  }, { settings: { featDocsHistory: false, featPublish: false }, pages: DOC });
 
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n${fails.join("\n")}` : `\nAll ${n} checks passed`);

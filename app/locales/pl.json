@@ -8428,5 +8428,7 @@
   "lzf.obs": "Sejf Obsidian",
   "lzf.obsH": "Obserwuj folder sejfu Obsidian i zapisuj ukończenia z powrotem w jego notatkach.",
   "lzf.hist": "Historia strony",
-  "lzf.histH": "Przeglądaj, porównuj i przywracaj wcześniejsze wersje strony. Wersje są zapisywane także wtedy, gdy ta funkcja jest wyłączona."
+  "lzf.histH": "Przeglądaj, porównuj i przywracaj wcześniejsze wersje strony. Wersje są zapisywane także wtedy, gdy ta funkcja jest wyłączona.",
+  "lzf.pub": "Publikowanie",
+  "lzf.pubH": "Udostępniaj strony, widoki i formularze w sieci lub zapisuj je jako samodzielne strony internetowe. Już opublikowane elementy są aktualizowane także wtedy, gdy ta funkcja jest wyłączona."
 }

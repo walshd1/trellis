@@ -8428,5 +8428,7 @@
   "lzf.obs": "Cofre do Obsidian",
   "lzf.obsH": "Acompanhe uma pasta de cofre do Obsidian e grave as conclusões de volta nas notas.",
   "lzf.hist": "Histórico da página",
-  "lzf.histH": "Navegue, compare e restaure versões anteriores de uma página. As versões continuam sendo salvas enquanto isto estiver desativado."
+  "lzf.histH": "Navegue, compare e restaure versões anteriores de uma página. As versões continuam sendo salvas enquanto isto estiver desativado.",
+  "lzf.pub": "Publicação",
+  "lzf.pubH": "Compartilhe páginas, visualizações e formulários na web ou salve-os como páginas web independentes. Itens já publicados continuam sendo atualizados enquanto isto estiver desativado."
 }

@@ -8428,5 +8428,7 @@
   "lzf.obs": "Kho Obsidian",
   "lzf.obsH": "Theo dõi thư mục kho Obsidian và ghi việc đã hoàn thành trở lại ghi chú.",
   "lzf.hist": "Lịch sử trang",
-  "lzf.histH": "Duyệt, so sánh và khôi phục các phiên bản trước của một trang. Các phiên bản vẫn được lưu khi tùy chọn này tắt."
+  "lzf.histH": "Duyệt, so sánh và khôi phục các phiên bản trước của một trang. Các phiên bản vẫn được lưu khi tùy chọn này tắt.",
+  "lzf.pub": "Xuất bản",
+  "lzf.pubH": "Chia sẻ trang, chế độ xem và biểu mẫu lên web, hoặc lưu chúng thành trang web độc lập. Các mục đã xuất bản vẫn được cập nhật khi tùy chọn này tắt."
 }

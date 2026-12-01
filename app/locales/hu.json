@@ -8428,5 +8428,7 @@
   "lzf.obs": "Obsidian-széf",
   "lzf.obsH": "Obsidian-széf mappájának figyelése, és a teljesítések visszaírása a jegyzeteibe.",
   "lzf.hist": "Oldalelőzmények",
-  "lzf.histH": "Egy oldal korábbi változatainak böngészése, összehasonlítása és visszaállítása. A változatok kikapcsolt állapotban is mentésre kerülnek."
+  "lzf.histH": "Egy oldal korábbi változatainak böngészése, összehasonlítása és visszaállítása. A változatok kikapcsolt állapotban is mentésre kerülnek.",
+  "lzf.pub": "Közzététel",
+  "lzf.pubH": "Oldalak, nézetek és űrlapok megosztása a weben, vagy mentésük önálló weboldalként. A már közzétett elemek kikapcsolt állapotban is frissülnek."
 }

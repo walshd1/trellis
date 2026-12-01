@@ -8428,5 +8428,7 @@
   "lzf.obs": "Trezor Obsidian",
   "lzf.obsH": "Sledování složky trezoru Obsidian a zapisování dokončení zpět do jeho poznámek.",
   "lzf.hist": "Historie stránky",
-  "lzf.histH": "Procházejte, porovnávejte a obnovujte starší verze stránky. Verze se ukládají, i když je tato funkce vypnutá."
+  "lzf.histH": "Procházejte, porovnávejte a obnovujte starší verze stránky. Verze se ukládají, i když je tato funkce vypnutá.",
+  "lzf.pub": "Publikování",
+  "lzf.pubH": "Sdílejte stránky, pohledy a formuláře na webu nebo je uložte jako samostatné webové stránky. Již publikované položky se aktualizují, i když je tato funkce vypnutá."
 }
