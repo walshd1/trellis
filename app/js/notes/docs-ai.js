@@ -42,8 +42,8 @@ const DocsAI = (() => {
   });
   AFP.moreItems.push((p, b) => !on() ? "" : b("dxa-mind", "spark", IT("ai.mind", "Mind map (AI)")) + b("dxa-slides", "spark", IT("ai.slides", "Slides (AI)")) + b("dxa-slides-board", "spark", IT("ai.slidesBoardL", "Slides on a whiteboard (AI)")) + (p.slides || /\n\s*---\s*\n/.test(p.body || "") ? b("dxa-deck", "copy", IT("ai.deck", "Export slides (HTML)")) + b("dxa-deck-md", "copy", IT("ai.deckMd", "Export slides (Markdown)")) : ""));
   const pidOf = st => { const d = st.wrap && st.wrap.closest("[data-afp-doc]"); const k = d && d.dataset.afpDoc; return k && !k.startsWith("t:") ? k : null; };
-  AFE.registerSlash({ id: "dxa-mind", label: () => IT("ai.mind", "Mind map (AI)"), keywords: "ai mind map brainstorm mermaid outline", icon: "✦", run: st => { const pid = pidOf(st); if (!pid) return; W.mindSt = st; ACT["dxa-mind"](null, null, { v: pid }); } });
-  AFE.registerSlash({ id: "dxa-slides", label: () => IT("ai.slides", "Slides (AI)"), keywords: "ai slides presentation deck", icon: "✦", run: st => { const pid = pidOf(st); if (pid) slides(pid); } });
+  AFE.registerSlash({ id: "dxa-mind", label: () => IT("ai.mind", "Mind map (AI)"), keywords: "ai mind map brainstorm mermaid outline", icon: "✦", when: on, run: st => { const pid = pidOf(st); if (!pid) return; W.mindSt = st; ACT["dxa-mind"](null, null, { v: pid }); } });
+  AFE.registerSlash({ id: "dxa-slides", label: () => IT("ai.slides", "Slides (AI)"), keywords: "ai slides presentation deck", icon: "✦", when: on, run: st => { const pid = pidOf(st); if (pid) slides(pid); } });
   AFTER.push(m => {
     if (S.ui.dxaOpen && S.ui.dxaOpen !== DX.pageIdNow()) { S.ui.dxaOpen = null; if (W.draw) W.draw(); }
     if (!m || m.kind !== "afp-page" || !on()) return; const tools = $1("#viewBody .afp-tools"); if (!tools || tools.querySelector(".dxa-btn")) return;

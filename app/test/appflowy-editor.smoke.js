@@ -14,7 +14,7 @@ const T = async (id, fn, o = {}) => {
   await p.route(/^https?:\/\//, r => r.abort());
   if (o.init) await p.addInitScript(o.init);
   await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
-  await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof AFE !== "undefined");
+  await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof AFE !== "undefined"); await p.evaluate(() => Lazy.load("editor"));
   await p.addStyleTag({ content: "#alerts .toasts,.toasts{display:none!important}" });
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };

@@ -1,7 +1,8 @@
-/* Block editor: pop-ups survive a pending save; tables get column widths, row / column drag and simple blocks in cells
- * (window.W9UTable; prefix w9u). Works through js/notes/editor.js's registries; the widths live in the table's Markdown
- * (an alignment comment), so they sync with the page.
- * Globals: W9UTable. Registers: TYPING_TARGETS. Loads at start-up. Tests: test/wave9-ui.smoke.js. */
+/* Block editor: pop-ups survive a pending save; tables get column widths and row / column drag (prefix w9u; the cell format,
+ * window.W9UTable, is in js/notes/editor-core.js). Works through the block editor's registries; the widths live in the
+ * table's Markdown (an alignment comment), so they sync with the page.
+ * Globals: W9U.table. Lazy (not at start-up): part of the Lazy group "editor" of
+ * js/notes/editor-core.js, after js/notes/editor.js. Tests: test/wave9-ui.smoke.js. */
 "use strict";
 (() => {
   const IT = LXP("w9u.");
@@ -10,82 +11,13 @@
   /* ======================================================================
      3. EDITOR POP-UPS SURVIVE A PENDING SAVE (AppFlowy bug 5)
      ====================================================================== */
-  // Clicking a non-text control inside the block editor (the callout icon, a table grip, a pop-up button) moves focus off the
-  // contenteditable, so a save landing right after the last keystroke re-rendered the drawer / page and closed the pop-up.
-  // Focus anywhere inside an editable editor (or one of its open pop-ups) now counts as typing.
-  TYPING_TARGETS.push(el => {
-    try { const ae = document.activeElement; if (!ae || !el || !el.contains(ae) || ae === el) return false; const w = ae.closest(".afe-wrap, .ux-rt-wrap"); if (w && !w.classList.contains("afe-ro") && w.querySelector('[contenteditable="true"]')) return true; if (ae.closest(".afe-pop")) return true; } catch (e) {}
-    return false;
-  });
+  // the TYPING_TARGETS entry (focus inside an editable editor or its pop-ups counts as typing) is in js/notes/editor-core.js:
+  // the drawer's rich-text toolbar needs it before this group loads
 
   /* ======================================================================
      6. BLOCK-EDITOR TABLES: COLUMN WIDTHS, DRAG ROWS / COLUMNS, SIMPLE BLOCKS IN CELLS (AppFlowy row 16)
      ====================================================================== */
-  // Storage (plain Markdown; also listed in js/notes/editor.js STORAGE FORMAT):
-  //   <!-- trellis:table widths=160,0,90 -->     line right before a pipe table: column widths in px (0 = automatic).
-  //                                              Other Markdown tools hide the comment and show an ordinary table.
-  //   | - [ ] buy paint<br>- [x] tape |          cell lines are separated by <br>; a line starting "- " is a bullet,
-  //                                              "- [ ] " / "- [x] " a to-do, "1. " a numbered item (GFM keeps <br> in cells).
-  // js/notes/editor.js calls window.W9UTable (meta / cellHTML / cellMd / metaLine) while parsing and saving.
-  const CL_RE = [["todo", /^[-*+] \[( |x|X)\] (.*)$/], ["ul", /^[-*+] (.*)$/], ["ol", /^(\d{1,4})[.)] (.*)$/]];
-  const T9 = window.W9UTable = {
-    meta(str) { const m = /\bwidths=([\d,\s]+)/.exec(String(str || "")); const widths = m ? m[1].split(",").map(x => Math.max(0, Math.min(2000, parseInt(x, 10) || 0))) : []; return widths.some(w => w > 0) ? { widths } : null; },
-    metaLine(table) {
-      const r = table && table.rows && table.rows[0]; if (!r) return "";
-      const w = [...r.cells].map(c => Math.round(parseFloat(c.style.width) || 0)); return w.some(x => x > 0) ? `<!-- trellis:table widths=${w.join(",")} -->` : "";
-    },
-    cellHTML(c, mode, inl) {
-      const lines = String(c || "").split(/<br\s*\/?>/i); const kindOf = ln => { for (const [k, re] of CL_RE) { const m = re.exec(ln); if (m) return [k, m]; } return null; };
-      if (lines.length === 1 && !kindOf(lines[0])) return inl(c, mode);
-      // wave 12 (AppFlowy row 16): a code block inside a cell — cell lines from "```lang" to "```"
-      const out = [];
-      for (let i = 0; i < lines.length; i++) {
-        const f = /^```([\w+#.-]{0,30})\s*$/.exec(lines[i]);
-        if (f) { let j = i + 1; while (j < lines.length && !/^```\s*$/.test(lines[j])) j++; out.push(`<pre class="afe-cl-code" data-k="code"${f[1] ? ` data-lang="${esc(f[1])}"` : ""} spellcheck="false"><code>${esc(lines.slice(i + 1, j).join("\n")) || (mode === "edit" ? "<br>" : "")}</code></pre>`); i = j; continue; }
-        out.push(null, lines[i]);
-      }
-      if (out.some(x => x && x.startsWith && x.startsWith("<pre"))) {
-        let h = ""; let prevBlock = true; const plain = [];
-        for (let i = 0; i < out.length; i++) { if (out[i] === null) { plain.push(out[++i]); continue; } if (plain.length) { h += (prevBlock ? "" : "<br>") + T9.cellHTML(plain.join("<br>"), mode, inl); plain.length = 0; } h += out[i]; prevBlock = true; }
-        if (plain.length) h += T9.cellHTML(plain.join("<br>"), mode, inl);
-        return h;
-      }
-      return lines.map(ln => {
-        const k = kindOf(ln); if (!k) return inl(ln, mode);
-        const [kind, m] = k; const body = inl(kind === "todo" || kind === "ol" ? m[2] : m[1], mode);
-        if (kind === "todo") return `<span class="afe-cl" data-k="todo"><input type="checkbox"${/x/i.test(m[1]) ? " checked" : ""}${mode === "edit" ? "" : " disabled"}>${body}</span>`;
-        return `<span class="afe-cl" data-k="${kind}"${kind === "ol" ? ` data-n="${+m[1]}"` : ""}>${body}</span>`;
-      }).join("<br>");
-    },
-    cellMd(cell, inlOf) {
-      const lines = []; let run = [], afterBlock = false;
-      const md = nodes => inlOf(nodes).replace(/\s*\n\s*/g, " ").trim();
-      const flush = () => { lines.push({ t: md(run) }); run = []; };
-      cell.childNodes.forEach(n => {
-        if (n.nodeType === 1 && n.classList.contains("afe-ui")) return;
-        if (n.nodeType === 1 && n.tagName === "BR") { if (afterBlock && !run.length) afterBlock = false; else flush(); return; }
-        if (n.nodeType === 1 && n.tagName === "PRE") { // a code block in the cell (wave 12)
-          if (run.length && md(run)) flush(); run = []; afterBlock = true;
-          const code = n.innerText.replace(/\u200b/g, "").replace(/\n$/, "");
-          lines.push({ k: "code", t: "```" + (n.dataset.lang || ""), code: code.split("\n").map(x => x.replace(/<br\s*\/?>/gi, "")) });
-          return;
-        }
-        const isCl = n.nodeType === 1 && n.classList.contains("afe-cl"), isDiv = n.nodeType === 1 && /^(DIV|P)$/.test(n.tagName);
-        if (isCl || isDiv) {
-          if (run.length && md(run)) flush(); run = []; afterBlock = true;
-          if (isCl) lines.push({ k: n.dataset.k, t: md([...n.childNodes].filter(x => x.nodeName !== "INPUT")), x: !!(n.querySelector("input") || {}).checked }); else lines.push({ t: md([...n.childNodes]) });
-          return;
-        }
-        if (n.nodeType === 3 && !n.nodeValue.replace(/\u200b/g, "") && !run.length) return;
-        run.push(n); afterBlock = false;
-      });
-      if (run.length) flush();
-      // drop trailing empty lines
-      while (lines.length && !lines[lines.length - 1].t && !lines[lines.length - 1].k) lines.pop();
-      if (lines.length <= 1 && !(lines[0] && lines[0].k)) return lines.length ? lines[0].t : "";
-      let n = 0; return lines.map(l => { if (l.k !== "ol") n = 0; return l.k === "code" ? [l.t].concat(l.code, ["```"]).join("<br>") : l.k === "todo" ? `- [${l.x ? "x" : " "}] ${l.t}` : l.k === "ul" ? `- ${l.t}` : l.k === "ol" ? `${++n}. ${l.t}` : l.t; }).join("<br>");
-    },
-  };
+  // the cell format itself (window.W9UTable: meta / cellHTML / cellMd / metaLine) is in js/notes/editor-core.js: previews use it too
   const AFEok = () => typeof AFE === "object" && AFE && typeof AFE.state === "function";
   const edOf = el => { const ed = el && el.closest && el.closest(".afe-ed[contenteditable=true]"); return ed && AFEok() && AFE.state(ed) ? ed : null; };
   const commitEd = ed => { try { if (AFE.commit) AFE.commit(AFE.state(ed)); else ed.dispatchEvent(new Event("input", { bubbles: true })); } catch (e) { console.error(e); } };
@@ -189,9 +121,6 @@
   /* 4. Phone layout (AppFlowy bug 7): no block-handle gutter at <= 520 px; the + / grip handle sits at the right edge. */
   /* 6. Table extras */
   .afe-ed table.w9u-colres td,.afe-ed table.w9u-colres th,table.w9u-resizing,table.w9u-resizing *{cursor:col-resize}
-  .afe-cl[data-k="ul"]::before{content:"•";margin-inline-end:6px;color:var(--muted)}
-  .afe-cl[data-k="ol"]::before{content:attr(data-n) ".";margin-inline-end:6px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .afe-cl[data-k="todo"] > input{margin:0 6px 0 0;vertical-align:-2px;accent-color:var(--accent)}
   .w9u-tgrip{position:absolute;z-index:3;width:20px;height:20px;padding:0;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--muted);font-size:11px;line-height:1;cursor:grab;opacity:.85}
   .w9u-tgrip:hover{color:var(--fg);opacity:1} .w9u-tgrip[hidden]{display:none}
   .w9u-tdrop{position:absolute;background:var(--accent);z-index:4;pointer-events:none}
