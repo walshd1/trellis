@@ -21,7 +21,7 @@ for (const [file, s] of srcs) for (const m of s.matchAll(/\bLazy\.group\(\s*"([\
 }
 const en = JSON.parse(fs.readFileSync(path.join(APP, "locales", "en.json"), "utf8"));
 
-ok("FTU-01 the groups are found in the sources", () => assert.deepStrictEqual(groups.map(g => g.id).sort(), ["activity", "calsync", "clarify", "comments", "connectors", "docsai", "docsorg", "filterbuilder", "gallery", "history", "importers", "obsidian", "office", "planehome", "publish", "reports", "review", "sweep", "taskwarrior", "timetracking", "whiteboard", "zettelkasten"]));
+ok("FTU-01 the groups are found in the sources", () => assert.deepStrictEqual(groups.map(g => g.id).sort(), ["activity", "calsync", "clarify", "comments", "connectors", "docsai", "docsorg", "filterbuilder", "flowsdata", "gallery", "history", "importers", "obsidian", "office", "planehome", "publish", "reports", "review", "sweep", "taskwarrior", "timetracking", "whiteboard", "zettelkasten"]));
 ok("FTU-02 every group file exists and none is a start-up script", () => {
   const start = new Set(startupScripts());
   groups.forEach(g => g.files.forEach(f => { assert.ok(fs.existsSync(path.join(APP, f)), `${g.id}: ${f} exists`); assert.ok(!start.has(f), `${g.id}: ${f} is not a start-up script`); }));

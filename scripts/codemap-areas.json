@@ -833,6 +833,11 @@
    "area": "review",
    "to": "js/review/flows.js"
   },
+  "js/review/flows-data.js": {
+   "area": "review",
+   "to": "js/review/flows-data.js",
+   "note": "Settings → Data's export, restore and import plans, the Lazy group \"flowsdata\" of js/review/flows.js."
+  },
   "js/review/mind-sweep.js": {
    "area": "review",
    "to": "js/review/mind-sweep.js",

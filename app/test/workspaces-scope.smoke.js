@@ -19,6 +19,7 @@ const T = async (id, fn, o = {}) => {
   await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
   await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof OrgWs !== "undefined");
   await p.waitForFunction(() => typeof IOXUI !== "undefined" && IOXUI.list.length >= 1, null, { timeout: 10000 }).catch(() => {}); // boot backup
+  await p.evaluate(() => Lazy.load("flowsdata")); // export and restore are the "flowsdata" Lazy group of js/review/flows.js
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
   const go = r => ev(r => go(r), r).then(() => wait(250));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
