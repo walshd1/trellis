@@ -40,8 +40,8 @@
     },
     "notes": {
       "pct": 100,
-      "big": 770,
-      "bigDoc": 770
+      "big": 771,
+      "bigDoc": 771
     },
     "objects": {
       "pct": 100,
@@ -60,13 +60,13 @@
     },
     "projects": {
       "pct": 100,
-      "big": 196,
-      "bigDoc": 196
+      "big": 202,
+      "bigDoc": 202
     },
     "review": {
       "pct": 100,
-      "big": 88,
-      "bigDoc": 88
+      "big": 89,
+      "bigDoc": 89
     },
     "security": {
       "pct": 54,
