@@ -929,8 +929,16 @@
   DRAWER_BEFORE.push(() => {
     if (pendingBlock && S.openId && (pendingBlock.task === S.openId || (!pendingBlock.task && S.tasks[S.openId] && new RegExp("\\^" + pendingBlock.bid + "\\b").test(S.tasks[S.openId].notes || "")))) { pendingBlock.task = S.openId; (S.ui.notesMode = S.ui.notesMode || {})[S.openId] = "rich"; }
   });
-  // the task drawer's rich notes (#ux-rich) become a block editor once the editing part is there (loaded now if needed)
-  DRAWER_AFTER.push(() => { if (K.attachDrawer) K.attachDrawer(); else if (document.querySelector("#drawer #ux-rich")) Lazy.use("editor", () => K.attachDrawer && K.attachDrawer()); });
+  /** DRAWER_AFTER: the task drawer's rich notes (#ux-rich) become a block editor (attachDrawer of js/notes/editor.js). Before the
+   *  editing part has loaded, the notes are drawn at once with this renderer (in the same task as the drawer, so remote images
+   *  of imported text stay held as before: RTC.holdHTML) and the editor takes over once the group has loaded. */
+  function drawerNotes() {
+    if (K.attachDrawer) { K.attachDrawer(); return; }
+    const ed = $1("#drawer #ux-rich"), t = ed && S.tasks[S.openId]; if (!t || ed.hasAttribute("data-afe")) return;
+    ed.innerHTML = window.RTC ? RTC.holdHTML(t, mdToHtml(t.notes || "")) : mdToHtml(t.notes || "");
+    Lazy.use("editor", () => K.attachDrawer && K.attachDrawer());
+  }
+  DRAWER_AFTER.push(() => drawerNotes());
   /* Preview: Trellis extensions render in the Markdown preview too; the offline fallback (CDN blocked) uses the full parser. */
   MD_LAYERS.push((src, inner) => previewWrap(inner)(src));
   MD_FALLBACK.set(fallbackRender);
