@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Mallipohjagalleria",
   "lzf.galleryH": "Valmiita projekteja. Käytä sellaisenaan tai tallenna kopio mallipohjiisi ja muokkaa sitä.",
   "lzf.reports": "Yhteenveto",
-  "lzf.reportsH": "Raportti siitä, mitä sait valmiiksi, listoittain tai päivittäin ryhmiteltynä, valmiina kopioitavaksi tai jaettavaksi.",
+  "lzf.reportsH": "Yhteenvetoraportti siitä, mitä sait valmiiksi. Kun se on pois päältä, myös Edistymisen kaaviot ja Päätä päivä -juhlistus piilotetaan.",
   "lzf.wb": "Taulut",
   "lzf.wbH": "Piirrä sivuille: muotoja, muistilappuja, yhdysviivoja, miellekarttoja ja kehyksiä esitettäväksi. Taulusi synkronoituvat edelleen, kun tämä on pois päältä.",
   "lzf.conn": "Jira ja Omni-sovellukset",

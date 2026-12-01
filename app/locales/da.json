@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Skabelongalleri",
   "lzf.galleryH": "Færdige projekter. Brug et som det er, eller gem en kopi i dine skabeloner, og ret den.",
   "lzf.reports": "Oversigt",
-  "lzf.reportsH": "En rapport over, hvad du har fuldført, grupperet efter liste eller dato, klar til at kopiere eller dele.",
+  "lzf.reportsH": "Opsummeringen af, hvad du har fuldført. Slår du den fra, skjules også graferne under Fremskridt og fejringen ved Afslut dagen.",
   "lzf.wb": "Whiteboards",
   "lzf.wbH": "Tegn på sider: figurer, sedler, forbindelser, mindmaps og rammer til præsentation. Dine tavler synkroniseres stadig, mens dette er slået fra.",
   "lzf.conn": "Jira og Omni-apps",

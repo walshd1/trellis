@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Mallgalleri",
   "lzf.galleryH": "Färdiga projekt. Använd ett som det är, eller spara en kopia i dina mallar och ändra den.",
   "lzf.reports": "Sammanfattning",
-  "lzf.reportsH": "En rapport över vad du har slutfört, grupperad per lista eller datum, redo att kopiera eller dela.",
+  "lzf.reportsH": "Sammanfattningsrapporten över vad du har slutfört. Stängs den av döljs även diagrammen under Framsteg och firandet vid Avsluta dagen.",
   "lzf.wb": "Whiteboards",
   "lzf.wbH": "Rita på sidor: former, lappar, kopplingar, tankekartor och ramar att presentera. Dina tavlor synkas fortfarande medan detta är avstängt.",
   "lzf.conn": "Jira och Omni-appar",

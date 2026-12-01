@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Galería de plantillas",
   "lzf.galleryH": "Proyectos listos para usar. Usa uno tal cual o guarda una copia en tus plantillas y cámbiala.",
   "lzf.reports": "Resumen",
-  "lzf.reportsH": "Un informe de lo que completaste, agrupado por lista o por fecha, listo para copiar o compartir.",
+  "lzf.reportsH": "El informe Resumen de lo que completaste. Al desactivarlo también se ocultan los gráficos de Progreso y la celebración de Cerrar el día.",
   "lzf.wb": "Pizarras",
   "lzf.wbH": "Dibuja en páginas: formas, notas adhesivas, conectores, mapas mentales y marcos para presentar. Tus pizarras siguen sincronizándose mientras esto está desactivado.",
   "lzf.conn": "Jira y apps Omni",

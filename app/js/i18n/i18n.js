@@ -8439,7 +8439,7 @@ const I18n = (() => {
     "lzf.gallery": "Template gallery",
     "lzf.galleryH": "Ready-made projects. Use one as it is, or save a copy to your templates and change it.",
     "lzf.reports": "Summary",
-    "lzf.reportsH": "A report of what you completed, grouped by list or by date, ready to copy or share.",
+    "lzf.reportsH": "The Summary report of what you completed. Turning it off also hides the Progress charts and the Finish day celebration.",
     "lzf.wb": "Whiteboards",
     "lzf.wbH": "Draw on pages: shapes, sticky notes, connectors, mind maps and frames to present. Your boards still sync while this is off.",
     "lzf.conn": "Jira and Omni apps",

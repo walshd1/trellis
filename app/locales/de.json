@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Vorlagengalerie",
   "lzf.galleryH": "Fertige Projekte. Nutze eines unverändert oder speichere eine Kopie in deinen Vorlagen und passe sie an.",
   "lzf.reports": "Zusammenfassung",
-  "lzf.reportsH": "Ein Bericht über das, was du erledigt hast, nach Liste oder Datum gruppiert, bereit zum Kopieren oder Teilen.",
+  "lzf.reportsH": "Der Zusammenfassungsbericht über das, was du erledigt hast. Ausgeschaltet blendet er auch die Fortschritt-Diagramme und die Feier bei „Tag abschließen“ aus.",
   "lzf.wb": "Whiteboards",
   "lzf.wbH": "Auf Seiten zeichnen: Formen, Haftnotizen, Verbinder, Mindmaps und Rahmen zum Präsentieren. Deine Whiteboards werden weiter synchronisiert, solange dies aus ist.",
   "lzf.conn": "Jira und Omni-Apps",

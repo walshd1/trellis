@@ -8420,7 +8420,7 @@
   "lzf.gallery": "Galerie de modèles",
   "lzf.galleryH": "Des projets prêts à l’emploi. Utilisez-en un tel quel, ou enregistrez une copie dans vos modèles et modifiez-la.",
   "lzf.reports": "Résumé",
-  "lzf.reportsH": "Un rapport de ce que vous avez terminé, groupé par liste ou par date, prêt à copier ou partager.",
+  "lzf.reportsH": "Le rapport Résumé de ce que vous avez terminé. Le désactiver masque aussi les graphiques de Progression et la célébration de Clôturer la journée.",
   "lzf.wb": "Tableaux blancs",
   "lzf.wbH": "Dessinez sur des pages : formes, notes adhésives, connecteurs, cartes mentales et cadres à présenter. Vos tableaux restent synchronisés quand cette option est désactivée.",
   "lzf.conn": "Jira et apps Omni",
