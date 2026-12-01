@@ -1,11 +1,12 @@
 /* Database calendar view: a real mouse drag moves a chip (pointer-driven, native drag-and-drop fallback; prefix w9u).
- * Loads at start-up (an index.html script).
- * Registers: AFTER.
- * Tests: wave9-ui.smoke.js.
+ * Loads lazily, with js/projects/database-ui.js, as the Lazy group "database" of js/projects/database.js (not at start-up).
+ * database.js keeps this file's AFTER entry and its window click / document pointerdown listeners at start-up and delegates to
+ * the handlers set here (AFDB._ev.calAfter, calClick, calDown), so their order is unchanged. Exposes W9U.dropChip.
+ * Tests: wave9-ui.smoke.js (W9U-xx).
  */
 "use strict";
 (() => {
-  const W = W9U;
+  const W = W9U, EV = AFDB._ev;
   const $all = $$;
 
   /* ======================================================================
@@ -16,9 +17,9 @@
   // js/projects/database.js's own drop handler (synthetic drag events), so the chosen date property is written exactly as before.
   // Touch: hold the chip for 0.35 s, then drag. Keyboard and synthetic drag events keep working.
   const CAL_CHIP = '[data-afd-cal] .afd-cchip, .afd-cchip[data-afd-cal]';
-  if (typeof AFTER !== "undefined") AFTER.push(() => { $all('#viewBody .afd-cchip[data-afd-cal][draggable="true"]').forEach(c => { c.removeAttribute("draggable"); c.dataset.w9uDrag = "1"; }); });
+  EV.calAfter = () => { $all('#viewBody .afd-cchip[data-afd-cal][draggable="true"]').forEach(c => { c.removeAttribute("draggable"); c.dataset.w9uDrag = "1"; }); };
   let chipSwallow = 0;
-  window.addEventListener("click", e => { if (Date.now() < chipSwallow && e.target.closest && e.target.closest(CAL_CHIP)) { e.stopPropagation(); e.preventDefault(); chipSwallow = 0; } }, true);
+  EV.calClick = e => { if (Date.now() < chipSwallow && e.target.closest && e.target.closest(CAL_CHIP)) { e.stopPropagation(); e.preventDefault(); chipSwallow = 0; } }; // the click right after a drag
   const dayAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest("#viewBody [data-afd-day]") : null; };
   /** Move a database calendar chip to day by dispatching the native drag events (dragstart, dragover, drop, dragend) the view already handles. */
   function dropChip(chip, day) {
@@ -27,7 +28,9 @@
     if (chip.isConnected) chip.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer: dt }));
   }
   W.dropChip = dropChip;
-  document.addEventListener("pointerdown", e => {
+  /** Press on a chip: after 5 px (touch: a 0.35 s hold first) a ghost follows the pointer and the day under it lights up; on
+   *  release over another day the chip drops there (dropChip), else the view redraws. */
+  EV.calDown = e => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const chip = e.target.closest && e.target.closest('#viewBody .afd-cchip[data-w9u-drag="1"]'); if (!chip) return;
     const sx = e.clientX, sy = e.clientY, touch = e.pointerType === "touch", t0 = Date.now(); let ghost = null, over = null, dead = false;
@@ -53,7 +56,7 @@
     const up = ev => { const had = !!ghost; const d = had ? dayAt(ev.clientX, ev.clientY) : null; end(); if (!had) return; chipSwallow = Date.now() + 400; if (d && d.dataset.afdDay !== (chip.closest("[data-afd-day]") || {}).dataset?.afdDay) dropChip(chip, d); else if (typeof renderBody === "function") renderBody(); };
     const cancel = () => { end(); if (typeof scheduleRender === "function") scheduleRender(); };
     window.addEventListener("pointermove", mv, { capture: true, passive: false }); window.addEventListener("pointerup", up, true); window.addEventListener("pointercancel", cancel, true);
-  });
+  };
 
   addStyle(`
   .w9u-ghost{position:fixed;z-index:1200;pointer-events:none;opacity:.9;box-shadow:var(--shadow);transform:rotate(-1.5deg)}

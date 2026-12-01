@@ -31,6 +31,7 @@ const GROUPS = {
   docsorg: { files: ["js/notes/docs-org-ui.js"] },
   timetracking: { files: ["js/tasks/time-tracking-ui.js"], key: "featTimeTracking" },
   filterbuilder: { files: ["js/views/filter-builder.js"], always: true }, // no switch: part of the saved filter dialog
+  database: { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js"], always: true }, // no switch: the database views (Tier 2)
 };
 const ALL = Object.values(GROUPS).filter(g => !g.always).flatMap(g => g.files); // the files of the optional features
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */
@@ -85,6 +86,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.loaded("timetracking") && typeof SP._h.settingsHTML === "function"), "Worklog and Finish day load when the browser is idle");
     ok(await ev(() => ["worklog", "finish-day"].every(r => document.querySelector(`#side [data-route="${r}"]`))), "the Worklog and Finish day sidebar entries show by default");
     ok(await ev(() => Lazy.loaded("filterbuilder") && typeof VX.fbParse === "function" && Lazy.on("filterbuilder")), "the filter builder (no switch) loads when the browser is idle");
+    ok(await ev(() => Lazy.loaded("database") && typeof AFDB._ui.view === "function" && Lazy.on("database")), "the database views (no switch) load when the browser is idle");
     await ev(() => go("settings/integrations")); await wait(800);
     ok(await ev(() => Lazy.loaded("connectors") && typeof Integrations === "object" && /OpenProject/.test(document.querySelector("#viewBody").textContent)), "opening Settings loads them and shows their Integrations section");
     await ev(() => go("inbox"));
@@ -142,7 +144,8 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(JSON.stringify(cases.zettelkasten) === "[false,true,false,true]", "zettelkasten: unset follows zk.on; the feature key wins once set");
     ok(await ev(() => Lazy.on("filterbuilder") && !Lazy.list().find(g => g.id === "filterbuilder").key), "filterbuilder: always on (no key)");
     ok(await ev(() => Lazy.on("docsorg") && !Lazy.list().find(g => g.id === "docsorg").key), "docsorg: always on (no switch; loaded on first use)");
-    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder"])), "every group's when is covered above");
+    ok(await ev(() => Lazy.on("database") && !Lazy.list().find(g => g.id === "database").key), "database: always on (no key)");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database"])), "every group's when is covered above");
   });
 
   await T("FT-05", async ({ ok, ev, wait, idle }) => {

@@ -131,6 +131,11 @@
    "area": "projects",
    "to": "js/projects/database.js"
   },
+  "js/projects/database-ui.js": {
+   "area": "projects",
+   "to": "js/projects/database-ui.js",
+   "note": "Grid, grouped board, gallery, feed, form, chart and calendar views, property editors and manager: the Lazy group \"database\" of js/projects/database.js."
+  },
   "js/notes/editor.js": {
    "area": "notes",
    "to": "js/notes/editor.js"
@@ -1635,7 +1640,7 @@
   "js/projects/database-calendar.js": {
    "area": "projects",
    "to": "js/projects/database-calendar.js",
-   "note": "From js/wave9-ui.js (step 3)."
+   "note": "From js/wave9-ui.js (step 3). Lazy since the database split: in the Lazy group \"database\" (js/projects/database.js keeps its listeners and AFTER entry)."
   },
   "js/notes/editor-tables.js": {
    "area": "notes",
