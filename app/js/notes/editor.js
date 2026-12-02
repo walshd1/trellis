@@ -540,6 +540,7 @@
     ["pdf", "PDF", "document embed", "📄", st => openMedia(st, "pdf")],
     ["card", "Link preview", "bookmark link card url embed", "🔗", st => openMedia(st, "card")],
     ["date", "Date or reminder", "today tomorrow reminder alarm @", "📅", st => openDateMenu(st, "")],
+    ["now", "Now (date and time)", "time current clock timestamp", "🕒", st => insertDate(st, todayStr(), nowHM(), false)],
     ["emoji", "Emoji", "smiley icon :", "😀", st => openEmojiMenu(st, "")],
     ["cols2", "2 columns", "columns layout side", "▥", st => insertBlock(st, BLOCK_SNIPPET.cols2(), FOCUS_OF.cols2)],
     ["cols3", "3 columns", "columns layout side", "▥", st => insertBlock(st, BLOCK_SNIPPET.cols3(), FOCUS_OF.cols3)],
@@ -620,7 +621,7 @@
     const atStart = !prevCh || /[\s\u00a0(]/.test(prevCh);
     const start = { node, off: off - 1 };
     if (e.data === "/" && atStart) { openMenu(st, "slash", slashItems(""), { start, label: IT("slashMenu", "Insert a block"), onPick: it => it.run(st) }); return; }
-    if (e.data === "@" && atStart) { StCur = st; openMenu(st, "date", dateItems("", st), { start, label: IT("dateMenu", "Insert a date or reminder"), onPick: it => it.run() }); return; }
+    if (e.data === "@" && atStart) { StCur = st; openMenu(st, "date", dateItems("", st), { start, label: IT("dateMenu", "Insert a date or reminder"), onPick: it => it.run(st) }); return; }
     if (e.data === ":" && atStart) { openMenu(st, "emoji", [], { start, label: IT("slash.emoji", "Emoji"), onPick: it => insertText(st, it.e) }); st.menu.items = []; renderMenu(st); st.menu.el.innerHTML = ""; return; }
   }
   /** Insert plain text at the caret. */
@@ -633,17 +634,19 @@
     const w = parseWhen(q);
     if (w) { add(w.d, w.tm, w.tm ? IT("dateAt", "Date and time") : IT("date", "Date"), false); add(w.d, w.tm || "09:00", IT("remindMe", "Remind me"), true); }
     else if (!String(q || "").trim()) {
-      add(T, "", IT("today", "Today"), false); add(addDays(T, 1), "", IT("tomorrow", "Tomorrow"), false);
+      add(T, "", IT("today", "Today"), false); add(T, nowHM(), IT("now", "Now"), false); add(addDays(T, 1), "", IT("tomorrow", "Tomorrow"), false);
       const wd = new Date(T + "T12:00:00").getDay(); add(addDays(T, ((8 - wd) % 7) || 7), "", IT("nextWeek", "Next week"), false);
       add(addDays(T, 1), "09:00", IT("remindTomorrow", "Remind me tomorrow"), true);
-    } else { [["today", T], ["tomorrow", addDays(T, 1)]].forEach(([w2, d]) => { if (w2.startsWith(String(q).toLowerCase().trim())) { add(d, "", IT(w2, w2[0].toUpperCase() + w2.slice(1)), false); add(d, "09:00", IT("remindMe", "Remind me"), true); } }); }
+    } else { if ("now".startsWith(String(q).toLowerCase().trim())) add(T, nowHM(), IT("now", "Now"), false); [["today", T], ["tomorrow", addDays(T, 1)]].forEach(([w2, d]) => { if (w2.startsWith(String(q).toLowerCase().trim())) { add(d, "", IT(w2, w2[0].toUpperCase() + w2.slice(1)), false); add(d, "09:00", IT("remindMe", "Remind me"), true); } }); }
     items.forEach(it => { it.run = () => insertDate(st || StCur, it.d, it.tm, it.remind); });
     return AT_HOOKS.reduce((l, fn) => fn(q).concat(l), items); // registerAt: people first
   }
+  /** The current local time as HH:MM (the "Now" date chip, AFFiNE row 30). */
+  const nowHM = () => { const d = new Date(); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
   let StCur = null;
   /** Open the date / reminder menu with a date and time picker under the items. */
   function openDateMenu(st, q) {
-    StCur = st; const m = openMenu(st, "date", dateItems(q, st), { label: IT("dateMenu", "Insert a date or reminder"), onPick: it => it.run(), extra: `<div class="afe-date-pick"><label class="afe-small">${E(IT("pickDate", "Pick a date"))} <input type="date" class="afe-date-in" value="${todayStr()}"></label> <input type="time" class="afe-time-in" aria-label="${E(IT("time", "Time"))}"> <label class="afe-small"><input type="checkbox" class="afe-date-rem"> ${E(IT("remind", "Reminder"))}</label> <button type="button" class="btn sm afe-date-ok">${E(IT("insert", "Insert"))}</button></div>` });
+    StCur = st; const m = openMenu(st, "date", dateItems(q, st), { label: IT("dateMenu", "Insert a date or reminder"), onPick: it => it.run(st), extra: `<div class="afe-date-pick"><label class="afe-small">${E(IT("pickDate", "Pick a date"))} <input type="date" class="afe-date-in" value="${todayStr()}"></label> <input type="time" class="afe-time-in" aria-label="${E(IT("time", "Time"))}"> <label class="afe-small"><input type="checkbox" class="afe-date-rem"> ${E(IT("remind", "Reminder"))}</label> <button type="button" class="btn sm afe-date-ok">${E(IT("insert", "Insert"))}</button></div>` });
     st.savedRange = selRange(st.ed) && selRange(st.ed).cloneRange(); return m;
   }
   /** Insert a date or reminder chip (@date(…) / @remind(…)) at the caret. */

@@ -1,6 +1,12 @@
 {
   "_note": "Escape hatch for test/i18n-extra.test.js (IX-U1). EN keys listed here may be missing from the shipped locales for now; they fall back to English. Prefer translating (add the key to every app/locales/<code>.json, then run node scripts/i18n-embed.js). Entries are exact keys or a block prefix ending in \"*\" (e.g. \"wsx.*\"). Remove an entry once it is translated; the test fails if a listed key is already in every locale or no longer exists in EN.",
   "keys": [
-    "pwa.*"
+    "pwa.*",
+    "afe.now",
+    "afe.slash.now",
+    "dx.code.pv",
+    "dx.code.pvTip",
+    "edg.tLasso",
+    "edg.laser"
   ]
 }

@@ -198,6 +198,31 @@
   R.hooks.topbar.push(() => R.btn("edg-grid", "edgGrid", IT("grid", "Grid and snapping to it"), { pressed: !!st().grid, on: !!st().grid }) + R.btn("edg-nav", "edgFrames", IT("frameNav", "Frame navigator"), { pressed: !!st().nav, on: !!st().nav }));
   R.toolbar.splice(R.toolbar.indexOf("image"), 0, "frame");
 
+  /* ---------- lasso selection (AFFiNE row 173): draw a free-form loop; what has its centre inside is selected ---------- */
+  ICONS.edgLasso = '<path d="M12 4c5 0 8 2.2 8 5s-3.6 5-8 5-8-2.2-8-5 3-5 8-5z" stroke-dasharray="3 2"/><path d="M7 13c-1.5 1.5-1 4 1 4s2 2 0 3"/>';
+  /** Whether point (x, y) lies inside the polygon pts (even-odd rule). @param {{x:number,y:number}[]} pts */
+  const inPoly = (pts, x, y) => { let inside = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside; } return inside; };
+  /** The selectable elements whose box centre lies inside the loop pts (frames only when their whole box does). @returns {string[]} */
+  function lassoHits(pts) {
+    const s = st(); const out = []; if (pts.length < 3) return out;
+    s.els.forEach((e, id) => {
+      const t = R.types[e.type]; if (t && t.selectable && !t.selectable(e)) return; const b = R.box(id); if (!b) return;
+      const ok = e.type === "frame" ? [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]].every(([x, y]) => inPoly(pts, x, y)) : inPoly(pts, b.x + b.w / 2, b.y + b.h / 2);
+      if (ok) out.push(id);
+    });
+    return out;
+  }
+  R.tools.lasso = {
+    key: "L", icon: "edgLasso", label: () => IT("tLasso", "Lasso"), cursor: "crosshair", readOnly: true,
+    down(p, ev) { st().drag = { kind: "tool", tool: "lasso", pts: [p], add: !!(ev && ev.shiftKey), prev: new Set(st().sel) }; R.drawUI(); },
+    move(p) { const d = st().drag; const last = d.pts[d.pts.length - 1]; if (Math.hypot(p.x - last.x, p.y - last.y) * st().view.s < 3) return; d.pts.push(p); const hit = new Set(d.add ? d.prev : []); lassoHits(d.pts).forEach(id => hit.add(id)); st().sel = R.withGroups([...hit]); R.drawUI(); },
+    up(p, ev, cancel, d) { const s = st(); if (cancel) s.sel = d.prev; s.drag = null; R.drawUI(); R.onSelect(); },
+  };
+  R.lassoHits = lassoHits;
+  R.toolbar.splice(R.toolbar.indexOf("select") + 1, 0, "lasso");
+  R.hooks.drawUI.push(() => { const d = st().drag; if (!d || d.tool !== "lasso" || d.pts.length < 2) return ""; return `<polygon class="edg-lasso" points="${d.pts.map(q => { const a = R.toScreen(q.x, q.y); return f2(a.x) + "," + f2(a.y); }).join(" ")}"/>`; });
+  addStyle(".edg-lasso{fill:color-mix(in srgb,var(--accent) 8%,transparent);stroke:var(--edg-ui);stroke-width:1;stroke-dasharray:4 3}");
+
   addStyle(`
 .edg-grp{fill:none;stroke:var(--edg-ui);stroke-width:1;stroke-dasharray:3 3}.edg-grpt{fill:var(--edg-ui);font:600 11px var(--f-body)}
 .edg-panel{position:absolute;right:10px;top:60px;bottom:64px;width:min(260px,calc(100% - 20px));overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:8px;z-index:3}

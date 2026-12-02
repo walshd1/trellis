@@ -1,0 +1,182 @@
+/* Round-10 audit, package "notes" (ids R10N-xx): notes, docs, the slip box, AI chat context and the whiteboard
+   (scratchpad audits FULL-AFFINE, FULL-APPFLOWY, FULL-ZETTELKASTEN, FULL-ANYTYPE, FULL-PLANE round 10).
+   R10N-01 a typed [[link]] becomes a chip when the page editor loses focus, no "linkify is not defined" (local mode)
+   R10N-02 the same in a shared space, plus member mentions in a page body: the space before "@" stays, a chip, a notice
+   R10N-03 an embedded doc (![[…]]) is listed under "Links to"
+   R10N-04 "Now" (date and time) in the @ menu and the slash menu
+   R10N-05 HTML preview of an html code block (sandboxed frame, no scripts, no network)
+   R10N-06 whiteboard lasso selection; laser pointer while presenting
+   The server tests (R10N-02) need a copy outside a hidden folder: the sync server does not serve the app from ".claude/…".
+   Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-notes.smoke.js   (ONLY=R10N-01,… runs some) */
+"use strict";
+const { harness, typeIn, body, newPage, ED } = require("./docs-lib");
+const H = harness("r10-notes.smoke.js");
+const { T } = H;
+const TOK2 = "r10-notes-bo-0123456789abcdef01";
+const SPACES = { TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" };
+
+
+/** A second person on the space server: own context and personal token (the harness's dev() shares the first token). */
+async function person(dev, name, token) {
+  const d = await dev(name);
+  if (token) await d.ev(t => { const c = TrellisStorage.meta.get("w5dServer"); TrellisStorage.meta.set("w5dServer", { url: c.url, token: t }); }, token);
+  await d.ev(nm => { S.settings.myName = nm; saveSettings(); TrellisSpaces.test.noTimers = true; TrellisSpaces.test.debounceMs = 60000; }, name);
+  return d;
+}
+const spSync = async (D, ws) => { const r = await D.ev(ws => TrellisSpaces.sync(ws).then(x => x, e => ({ err: String((e && (e.message || e.code)) || e) })), ws); if (r && r.err) throw new Error("space sync failed: " + r.err); };
+/** Owner A invites D (role) by link and D joins. */
+async function invite(A, D, ws, role) {
+  await A.ev(ws => TrellisSpaces.loadUI().then(U => U.open(ws)), ws);
+  await A.waitForSelector('form[data-form="spu-invite"]', { timeout: 10000 });
+  await A.selectOption('form[data-form="spu-invite"] select[name="role"]', role);
+  await A.selectOption('form[data-form="spu-invite"] select[name="mode"]', "link");
+  await A.click('form[data-form="spu-invite"] button.primary');
+  await A.waitForSelector("#spu-link", { timeout: 10000 });
+  const link = await A.inputValue("#spu-link"); await A.ev(() => closeModal());
+  await D.goto(link); await D.waitForSelector("[data-spu-name]", { timeout: 15000 });
+  await D.click('form[data-form="spu-join"] button.primary');
+  await D.waitForFunction(ws => { const s = TrellisSpaces.get(ws); return !!s && s.status === "active"; }, ws, { timeout: 15000 });
+  await D.ev(() => closeModal());
+}
+/** Ada (owner) and Bo (editor) in one space; returns {A, B, ws} with the space open on A. */
+async function team(dev) {
+  const A = await person(dev, "Ada Lovelace"), B = await person(dev, "Bo Brown", TOK2);
+  const ws = await A.ev(() => TrellisSpaces.create({ name: "Garden club" }).then(r => r.wsId));
+  await spSync(A, ws); await invite(A, B, ws, "editor");
+  for (const D of [A, B]) { await D.ev(ws => TrellisSpaces.refresh(ws), ws); await spSync(D, ws); }
+  await A.ev(ws => OrgWs.switchTo(ws), ws);
+  return { A, B, ws };
+}
+/** The texts the mention highlight covers (js/spaces/collab.js markMentions). */
+const chips = D => D.ev(() => { const h = CSS.highlights.get("spc-mention"); return h ? [...h].map(r => r.toString()) : []; });
+const inbox = D => D.ev(() => { try { return JSON.parse(localStorage.getItem("trellis-plx-inbox-v1") || "[]"); } catch (e) { return []; } });
+
+H.run(async () => {
+  /* R10N-01 (FULL-PLANE bug 1, FULL-AFFINE B1, FULL-ANYTYPE bug 1): the focusout handler of the page editor called linkify,
+     which templates-and-daily-ui.js never took from W11N. Typing [[Target]] and leaving the editor (no re-render) threw. */
+  await T("R10N-01", async ({ p, ok, wait, ev }) => {
+    await ev(() => AFP.create({ title: "Target note", body: "x" }));
+    const pid = await newPage(p, "Linker", "Start");
+    await typeIn(p, pid, ["Enter", "see [[Target note]] here"]);
+    await ev(() => { if (window.W9P) W9P.flush(); }); await wait(900);
+    // leave the editor for a control that does not re-render the page
+    await ev(() => { const b = document.createElement("button"); b.id = "r10n-out"; b.textContent = "out"; document.body.appendChild(b); });
+    await p.focus("#r10n-out"); await wait(300);
+    const chip = await ev(pid => { const ed = document.querySelector(`#viewBody .afp-doc[data-afp-page="${pid}"] .afe-ed`); const c = ed && ed.querySelector(".w11n-link, .afp-mention"); return c ? c.textContent : null; }, pid);
+    ok(chip && /Target note/.test(chip), "the typed [[link]] is a chip once focus leaves the editor: " + chip);
+    const b = await body(p, pid);
+    ok(/^Start\n\nsee \[\[Target note\]\] here$/.test(b), "the body keeps the link Markdown: " + JSON.stringify(b));
+    await ev(() => go("inbox")); await wait(300); await ev(pid => go("page-" + pid), pid); await wait(600);
+    await p.focus("#r10n-out"); await wait(300);
+    ok((await body(p, pid)) === b, "opening the page again leaves the body as it was: " + JSON.stringify(await body(p, pid)));
+  });
+
+  /* R10N-02 (FULL-AFFINE B1/B2 row 31, FULL-APPFLOWY row 32): in a shared space, leaving the page editor linkifies without
+     an error; "@Bo" + Enter keeps the space before "@", inserts a member chip, and Bo gets a mention notice for the page. */
+  await T("R10N-02", async ({ ok, dev }) => {
+    const { A, B, ws } = await team(dev);
+    await A.ev(() => AFP.create({ title: "Seed list", body: "x" }));
+    const pid = await A.ev(ws => { const pg = AFP.create({ title: "Meeting", body: "Agenda", workspaceId: ws }); W9P.flush(); go("page-" + pg.id); return pg.id; }, ws);
+    await A.waitForTimeout(800);
+    await typeIn(A, pid, ["Enter", "Ask @Bo"]); await A.waitForTimeout(500);
+    const sug = await A.ev(() => [...document.querySelectorAll(".afe-m-date .afe-mi")].map(e => e.textContent).join(" | "));
+    ok(/Bo Brown/.test(sug), "@ in a space page offers the member: " + sug);
+    await A.keyboard.press("Enter"); await A.waitForTimeout(300); await A.keyboard.type("about [[Seed list]]", { delay: 15 }); await A.waitForTimeout(400);
+    await A.waitForTimeout(200); const c1 = await chips(A);
+    ok(c1.length === 1 && c1[0] === "@Bo Brown", "the mention is drawn as a chip (a CSS highlight over the text): " + JSON.stringify(c1));
+    await A.ev(() => { const b = document.createElement("button"); b.id = "r10n-out"; b.textContent = "out"; document.body.appendChild(b); });
+    await A.focus("#r10n-out"); await A.waitForTimeout(300); // live session on: leaving the editor must not throw
+    const b = await body(A, pid);
+    ok(/Ask @Bo Brown about \[\[Seed list\]\]$/.test(b), "the space before @ stays and the body holds the mention: " + JSON.stringify(b));
+    await A.ev(() => Promise.all([...TrellisCollab.T.pending.values()].map(pd => { clearTimeout(pd.timer); TrellisCollab.T.pending.clear(); return TrellisCollab.flushMentions(pd); })));
+    let got = []; for (let i = 0; i < 20 && !got.some(e => e.pid === pid); i++) { await B.ev(ws => TrellisCollab.pullInbox(ws), ws); await B.waitForTimeout(300); got = await inbox(B); }
+    ok(got.some(e => e.pid === pid && e.k === "mention"), "Bo gets a mention notice for the page: " + JSON.stringify(got).slice(0, 200));
+    // once the live session has ended, leaving the editor turns the typed [[link]] into a chip
+    for (let i = 0; i < 60 && (await A.ev(() => window.TrellisLiveEdit ? TrellisLiveEdit.sessions().length : 0)); i++) await A.waitForTimeout(250);
+    await A.click(ED(pid)); await A.focus("#r10n-out"); await A.waitForTimeout(300);
+    ok(await A.ev(pid => !!document.querySelector(`#viewBody .afp-doc[data-afp-page="${pid}"] .afe-ed .w11n-link`), pid), "leaving the editor in a space turns [[Seed list]] into a chip");
+    ok((await body(A, pid)) === b, "the body is unchanged by the chips");
+    await A.ev(() => go("inbox")); await A.waitForTimeout(300); await A.ev(pid => go("page-" + pid), pid); await A.waitForTimeout(800);
+    ok(JSON.stringify(await chips(A)) === '["@Bo Brown"]', "the mention is drawn as a chip when the page opens again");
+    await A.focus("#r10n-out"); await A.waitForTimeout(300);
+    ok((await body(A, pid)) === b, "opening the page again does not change the body: " + JSON.stringify(await body(A, pid)));
+  }, { server: true, serverEnv: Object.assign({ TRELLIS_SYNC_TOKENS: "docs-wave-token-0123456789abcdef," + TOK2 }, SPACES), noPage: true });
+
+  /* R10N-03 (FULL-AFFINE B3, row 24): an embedded doc (![[…]]) is listed under "Links to" in the Links panel. */
+  await T("R10N-03", async ({ p, ok, wait, ev }) => {
+    const ids = await ev(() => ({ src: AFP.create({ title: "Source doc", body: "Embedded text" }).id, lnk: AFP.create({ title: "Linked doc", body: "y" }).id }));
+    const pid = await newPage(p, "Hub", `Intro\n\n![[Source doc]]\n\nSee [[page:${ids.lnk}|Linked doc]].`); await wait(600);
+    await p.click("#viewBody .dxk-links summary"); await wait(300);
+    const lt = await ev(() => { const s = document.querySelector("#viewBody .dxk-links section"); return s ? s.innerText : ""; });
+    ok(/Source doc/.test(lt) && /Linked doc/.test(lt), "Links to lists the embedded doc and the linked doc: " + lt.replace(/\n/g, " | "));
+    void pid;
+  });
+
+  /* R10N-04 (FULL-AFFINE row 30): "Now" (today and the current time) in the @ menu and as a slash command. */
+  await T("R10N-04", async ({ p, ok, wait, ev }) => {
+    const pid = await newPage(p, "Log", "Start");
+    await typeIn(p, pid, ["Enter", "Met @"]); await wait(300);
+    const items = await ev(() => [...document.querySelectorAll(".afe-m-date .afe-mi")].map(b => b.textContent));
+    ok(items.some(t => /^📅Now/.test(t) && /10:00/.test(t)), "the @ menu offers Now with the current time: " + JSON.stringify(items));
+    await p.keyboard.type("now", { delay: 20 }); await wait(250); await p.keyboard.press("Enter"); await wait(300);
+    await typeIn(p, pid, ["Enter", "/now"]); await wait(300);
+    const sl = await ev(() => [...document.querySelectorAll(".afe-m-slash .afe-mi")].map(b => b.textContent).slice(0, 3));
+    ok(/Now/.test(sl[0] || ""), "the slash menu offers Now first for /now: " + JSON.stringify(sl));
+    await p.keyboard.press("Enter"); await wait(300);
+    const b = await body(p, pid);
+    ok((b.match(/@date\(2026-11-18 10:00\)/g) || []).length === 2, "both insert a date-and-time chip: " + JSON.stringify(b));
+    ok(await ev(() => document.querySelectorAll('#viewBody .afe-ed .afe-date[data-time="10:00"]').length === 2), "shown as chips with the time");
+  });
+
+  /* R10N-05 (FULL-AFFINE row 9): an html code block has a Preview toggle: a sandboxed frame (no scripts, no network) under
+     the code that follows edits; the Markdown is unchanged and other languages get no toggle. */
+  await T("R10N-05", async ({ p, ok, wait, ev }) => {
+    const src = "Intro\n\n```html\n<h1 style=\"color:red\">Hello</h1><script>parent.document.title='RAN'</script><img src=\"https://x.invalid/a.png\">\n```\n\n```js\nlet a = 1\n```";
+    const pid = await newPage(p, "Snippets", src); await wait(700);
+    const btns = await ev(() => [...document.querySelectorAll("#viewBody .afe-code")].map(c => [c.dataset.lang, !!c.querySelector(".dxr-pvbtn")]));
+    ok(JSON.stringify(btns) === '[["html",true],["js",false]]' || JSON.stringify(btns) === '[["html",true],["javascript",false]]', "only the html block has a Preview toggle: " + JSON.stringify(btns));
+    await p.click('#viewBody .afe-code[data-lang="html"] .dxr-pvbtn'); await wait(500);
+    const f =await ev(() => { const fr = document.querySelector('#viewBody .afe-code[data-lang="html"] > iframe.dxr-pv'); return fr && { sb: fr.getAttribute("sandbox"), csp: /default-src 'none'/.test(fr.srcdoc), pressed: document.querySelector(".dxr-pvbtn").getAttribute("aria-pressed") }; });
+    ok(f && f.sb === "" && f.csp && f.pressed === "true", "a sandboxed frame without script permission and with a no-network CSP: " + JSON.stringify(f));
+    const fr = p.frames().find(x => x !== p.mainFrame());
+    const h1 = fr ? await fr.evaluate(() => { const h = document.querySelector("h1"); return h ? h.textContent + "|" + getComputedStyle(h).color : null; }).catch(e => "ERR " + e.message) : null;
+    ok(h1 === "Hello|rgb(255, 0, 0)", "the frame renders the HTML with its inline style: " + h1);
+    ok(await ev(() => document.title !== "RAN"), "the script in the block did not run");
+    ok((await body(p, pid)) === src, "the page Markdown is unchanged");
+    await p.click('#viewBody .afe-code[data-lang="html"] .dxr-pvbtn'); await wait(200);
+    ok(await ev(() => !document.querySelector("#viewBody iframe.dxr-pv")), "the toggle closes the preview");
+  });
+
+  /* R10N-06 (FULL-AFFINE rows 173, 174): the whiteboard's lasso tool (L) selects what a free-form loop encloses; while
+     presenting, the laser pointer (L or the bar button) draws a fading trail and clicks no longer change the slide. */
+  await T("R10N-06", async ({ p, ok, wait, ev }) => {
+    const id = await ev(() => AFP.create({ title: "Board" }).id);
+    await ev(id => go("page-" + id), id); await wait(300);
+    await p.click('#viewBody [data-act="edg-mode"][data-v="edgeless"]'); await p.waitForSelector("#viewBody .edg"); await wait(300);
+    const scr = (x, y) => ev(([x, y]) => { const s = Edgeless.state; const r = s.svg.getBoundingClientRect(); return { x: r.left + x * s.view.s + s.view.tx, y: r.top + y * s.view.s + s.view.ty }; }, [x, y]);
+    const path = async pts => { const s = []; for (const q of pts) s.push(await scr(q[0], q[1])); await p.mouse.move(s[0].x, s[0].y); await p.mouse.down(); for (const q of s.slice(1)) await p.mouse.move(q.x, q.y, { steps: 4 }); await p.mouse.up(); await wait(150); };
+    await p.click("#viewBody .edg svg");
+    await ev(() => { const R = Edgeless._, s = Edgeless.state; [[20, 20], [300, 20], [20, 260]].forEach(([x, y]) => { const e = { id: R.newId(), type: "shape", kind: "rect", x, y, w: 100, h: 80, style: R.defStyle("shape"), z: R.nextZ() }; s.els.set(e.id, e); }); const f = { id: R.newId(), type: "frame", x: 280, y: 0, w: 160, h: 140, title: "Frame 1", z: R.nextZ() }; s.els.set(f.id, f); R.commit("add"); R.draw(); }); await wait(200);
+    const ids = await ev(() => [...Edgeless.state.els.values()].filter(e => e.type === "shape").sort((a, b) => a.x - b.x || a.y - b.y).map(e => e.id));
+    ok(ids.length === 3, "three shapes on the board: " + JSON.stringify(await ev(() => [...Edgeless.state.els.values()].map(e => e.type + "@" + Math.round(e.x) + "," + Math.round(e.y)))));
+    await ev(() => Edgeless.state.host.focus()); await p.keyboard.press("l"); await wait(100);
+    ok(await ev(() => Edgeless.state.tool === "lasso" && !!document.querySelector('.edg-tools [data-v="lasso"]')), "L picks the lasso tool (on the toolbar)");
+    // a loop around the two shapes on the left (x 20–120), not the one at x 300
+    await path([[0, 0], [160, -10], [170, 200], [150, 380], [0, 390], [-20, 200], [0, 0]]);
+    const sel = await ev(() => [...Edgeless.state.sel]);
+    ok(sel.length === 2 && sel.includes(ids[0]) && sel.includes(ids[1]) && !sel.includes(ids[2]), "the lasso selects the two shapes inside the loop: " + JSON.stringify(sel));
+    // presenting: laser pointer
+    await ev(() => Edgeless._.present()); await wait(300); ok(await ev(() => !!document.querySelector(".edg-pres")), "the presentation opens");
+    await p.click(".edg-pres [data-act=edg-pres-laser]"); await wait(100);
+    for (let i = 0; i < 6; i++) await p.mouse.move(300 + i * 30, 300 + i * 10);
+    await wait(50);
+    const on = await ev(() => ({ l: Edgeless._.laser(), cv: !!document.querySelector(".edg-pres canvas.edg-laser"), pressed: document.querySelector(".edg-plaser").getAttribute("aria-pressed") }));
+    ok(on.l.on && on.l.pts > 2 && on.cv && on.pressed === "true", "the laser draws a trail on a canvas over the slide: " + JSON.stringify(on));
+    await wait(1000); await p.mouse.move(301, 301); await p.mouse.move(300, 300); await wait(900);
+    ok((await ev(() => Edgeless._.laser().pts)) <= 2, "the trail fades away");
+    ok(await ev(() => Edgeless.state.els.size > 0 && (AFP.get(Edgeless.state.pid).edgeless || []).every(e => e.type !== "laser")), "nothing is added to the board");
+    await p.keyboard.press("l"); await wait(100);
+    ok(await ev(() => !Edgeless._.laser().on && !document.querySelector(".edg-pres canvas.edg-laser")), "L turns the laser off");
+    await p.keyboard.press("Escape"); await wait(200);
+  });
+});

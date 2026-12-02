@@ -461,8 +461,47 @@
     const ql = String(q || "").toLowerCase().trim();
     const mine = me(w);
     return membersOf(w).filter(m => m.id !== mine && m.name && (!ql || m.name.toLowerCase().startsWith(ql) || m.name.toLowerCase().includes(" " + ql))).slice(0, 6)
-      .map(m => ({ icon: "👤", label: "@" + m.name, hint: X.SP("r." + m.role, m.role), run: () => { try { document.execCommand("insertText", false, "@" + m.name + " "); } catch (e) { /* no editor */ } } }));
+      .map(m => ({ icon: "👤", label: "@" + m.name, hint: X.SP("r." + m.role, m.role), run: st => insertMember(st, m) }));
   });
+  /** Insert "@Name" and a space for a member at the caret (AFFiNE 31, AppFlowy 32), as the editor inserts its chips: the
+   *  space after is a hard one (a plain one at the end of a line would fold away). The space typed before "@" stays: the
+   *  text goes in at the caret itself, not through insertText, which moved it before that space ("Ask@Bo", AFFiNE B2). */
+  function insertMember(st, m) {
+    const s = getSelection(); const r = s && s.rangeCount ? s.getRangeAt(0) : null;
+    if (!st || !st.ed || !r || !st.ed.contains(r.startContainer) || !W.AFE || !AFE.commit) { try { document.execCommand("insertText", false, "@" + m.name + " "); } catch (e) { /* no editor */ } return; }
+    const n = r.startContainer; if (r.collapsed && n.nodeType === 3 && r.startOffset === n.nodeValue.length - 1 && /[ \u00a0]$/.test(n.nodeValue)) r.setStart(n, n.nodeValue.length); // the caret was put before the trailing space
+    const txt = "@" + m.name + "\u00a0"; r.deleteContents(); const tn = document.createTextNode(txt); r.insertNode(tn);
+    const c = document.createRange(); c.setStart(tn, txt.length); c.collapse(true); s.removeAllRanges(); s.addRange(c);
+    AFE.commit(st); markSoon();
+  }
+  /* Mention chips: every "@Name" of a member in an open editor of a space record is drawn as a chip through the CSS Custom
+     Highlight API, without touching the DOM: the Markdown stays "@Name" (what the notice diff above and other devices read),
+     and live co-editing and the per-block merge (js/spaces/live-edit.js, js/sync/edit-merge.js, which patch text nodes) see
+     the same text as before. Browsers without the API show the plain text. */
+  const HL = "spc-mention";
+  /** Re-mark the mentions of every open editor that belongs to a space record. @returns {number} the chips drawn */
+  function markMentions() {
+    if (!W.CSS || !CSS.highlights || !W.Highlight) return 0;
+    const ranges = [];
+    document.querySelectorAll("#viewBody .afp-doc[data-afp-page] .afe-ed, #drawer .afe-ed").forEach(ed => {
+      const host = ed.closest("[data-afp-page]"); const rec = host ? W.AFP && AFP.get(host.dataset.afpPage) : S.tasks[S.openId];
+      if (!rec || !X.isSpaceRec(rec)) return;
+      const ms = membersOf(rec.workspaceId).filter(m => m.name).sort((a, b) => b.name.length - a.name.length); if (!ms.length) return;
+      const re = new RegExp("(^|[^\\p{L}\\p{N}_@])@(?:" + ms.map(m => reEsc(m.name)).join("|") + ")(?![\\p{L}\\p{N}_])", "giu");
+      const tw = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let nd, mm;
+      while ((nd = tw.nextNode())) {
+        const pe = nd.parentElement; if (!pe || pe.closest("code,pre,a,.afe-atom,.afe-ui,.w11n-embed")) continue;
+        re.lastIndex = 0; while ((mm = re.exec(nd.nodeValue))) { const r = document.createRange(); const a = mm.index + mm[1].length; r.setStart(nd, a); r.setEnd(nd, mm.index + mm[0].length); ranges.push(r); }
+      }
+    });
+    if (ranges.length) CSS.highlights.set(HL, new Highlight(...ranges)); else CSS.highlights.delete(HL);
+    return ranges.length;
+  }
+  let markT = 0;
+  const markSoon = () => { clearTimeout(markT); markT = setTimeout(() => { try { markMentions(); } catch (e) { console.error(e); } }, 120); };
+  AFTER.push(markSoon);
+  document.addEventListener("input", e => { if (e.target && e.target.closest && e.target.closest(".afe-ed")) markSoon(); }, true);
+  T.markMentions = markMentions;
 
   /* ---------- the live channel, polling ---------- */
   /** js/spaces/live.js: "chat" (a new operation) or "notify" (a notice for this member) arrived for wsId. */
@@ -483,7 +522,7 @@
 .spc-msgs{display:flex;flex-direction:column;gap:10px;max-height:62vh;overflow:auto;padding:4px 2px}
 .spc-msg{display:flex;gap:8px;align-items:flex-start}.spc-msg .spc-av{width:28px;height:28px;font-size:11px}
 .spc-mb{min-width:0;flex:1}.spc-text{white-space:normal;overflow-wrap:anywhere}
-.spc-mention{color:var(--accent);font-weight:600}
+.spc-mention{color:var(--accent);font-weight:600}::highlight(spc-mention){color:var(--accent);background-color:color-mix(in srgb,var(--accent) 14%,transparent)}
 .spc-quote{border-left:3px solid var(--line);padding-left:8px;font-size:12.5px;margin:2px 0;overflow-wrap:anywhere}
 .spc-acts{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:2px}
 .spc-react.on{border-color:var(--accent);color:var(--accent)}
