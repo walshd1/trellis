@@ -87,8 +87,18 @@ const actLayers = entryLayers(ACT, "act:"), bodyLayers = entryLayers(BODY, "body
 /* Loaded on first use: js/projects/project-tools.js (W13B: projects, areas, review, bulk estimates), js/review/contexts-step.js and
    js/sync/move-guard.js (W13E); w13h / w13eh(fn, …) = its HTML, or "" while it loads; w13e(fn, …) → Promise */
 let W13B = null, W13E = null; const lzP = {};
+/* Download hints (CONTRACT.md section 5 "Lazy groups"; test/e-lazy.smoke.js ELZ-xx): Lazy.load asks for every file of a group (and
+   of the groups it needs) at once with <link rel="preload" as="script" data-lz>, so they download in parallel, while lzSrc
+   still inserts and runs them one after another (the browser hands the preloaded answer to the script). A hint goes once its
+   script has run or failed (lzUnhint), or when the group's load fails before reaching it. Without preload support the files
+   simply download one by one as before. Relative URLs resolve like the script's (file://, http(s), the artifact, the builds). */
+const lzHints = {}, lzPre = (() => { try { return document.createElement("link").relList.supports("preload"); } catch (e) { return false; } })();
+/** Hint each app script of srcs that is neither loading, loaded nor hinted. */
+const lzHint = srcs => { if (lzPre) srcs.forEach(src => { if (lzP[src] || lzHints[src]) return; const l = lzHints[src] = document.createElement("link"); l.rel = "preload"; l.as = "script"; l.href = src; l.dataset.lz = ""; document.head.appendChild(l); }); };
+/** Drop the hint for src, if any. */
+const lzUnhint = src => { const l = lzHints[src]; if (l) { delete lzHints[src]; l.remove(); } };
 /** Load one app script ("js/…" / "lib/…") once: one memo per path, shared by lzJS and Lazy (no script runs twice); a failed load can be retried. */
-const lzSrc = src => lzP[src] || (lzP[src] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { delete lzP[src]; rej(Error(src)); }; document.head.appendChild(s); }));
+const lzSrc = src => lzP[src] || (lzP[src] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = () => { lzUnhint(src); res(); }; s.onerror = () => { lzUnhint(src); delete lzP[src]; rej(Error(src)); }; document.head.appendChild(s); }));
 const lzJS = f => lzSrc("js/" + f + ".js");
 /* Lazy groups (CONTRACT.md section 5 "Lazy groups"; tests: test/lazy.smoke.js LZ-*). Lazy.group(id, {files, key?, def?(s), when?(s),
    eager?, eagerWhen?(s), needs?, label?, help?, area?, kb?}) names files loaded in order, once (lzSrc), after the groups in needs. when(S.settings) (default: the
@@ -104,8 +114,17 @@ const Lazy = (() => {
   const get = id => { const g = G.get(id); if (!g) throw Error("Lazy: no group " + id); return g; };
   /** Whether the group's feature is on now: when(S.settings), else its boolean key, else def(S.settings), else true. */
   const on = id => { const g = get(id), s = S.settings || {}; try { return g.when ? !!g.when(s) : g.key && typeof s[g.key] === "boolean" ? s[g.key] : g.def ? !!g.def(s) : true; } catch (e) { return false; } };
-  /** Load the groups it needs, then its files in order, once (a failure drops the memo so a later call retries). → Promise */
-  const load = id => { try { const g = get(id); return P[id] || (P[id] = g.files.reduce((p, f) => p.then(() => lzSrc(f)), Promise.all((g.needs || []).map(load))).then(() => { g.done = true; }, e => { delete P[id]; throw e; })); } catch (e) { return Promise.reject(e); } };
+  /** Every file of the group, after those of the groups it needs (depth first). */
+  const files = id => { const g = get(id); return (g.needs || []).flatMap(files).concat(g.files); };
+  /** Load the groups it needs, then its files in order, once (a failure drops the memo so a later call retries). All of
+   *  them (needs included) download in parallel up front (lzHint); each still runs only after the one before it. → Promise */
+  const load = id => {
+    try {
+      const g = get(id); if (P[id]) return P[id];
+      const all = files(id); lzHint(all);
+      return (P[id] = g.files.reduce((p, f) => p.then(() => lzSrc(f)), Promise.all((g.needs || []).map(load))).then(() => { g.done = true; }, e => { delete P[id]; all.forEach(lzUnhint); throw e; }));
+    } catch (e) { return Promise.reject(e); }
+  };
   const idle = f => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 200));
   /** Whether the group's conditional boot load applies now: eagerWhen(S.settings) is true (an error counts as false). */
   const boot = g => { try { return !!(g.eagerWhen && g.eagerWhen(S.settings || {})); } catch (e) { return false; } };

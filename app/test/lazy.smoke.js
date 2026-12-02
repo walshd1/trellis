@@ -90,6 +90,7 @@ const tags = (ev, f) => ev(f => document.querySelectorAll(`script[src="${f}"]`).
   await T("LZ-06", async ({ ok, ev, wait }) => {
     await ev(() => { Lazy.group("lzbad", { files: ["test/fixtures/lazy-missing.js"] }); Lazy.act("lzbad", "lz-bad"); });
     ok(await ev(() => Lazy.load("lzbad").then(() => false, () => true)), "a missing file rejects");
+    ok(!(await ev(() => Lazy.loaded("lzbad"))) && (await ev(() => !document.querySelector(`link[data-lz][href="test/fixtures/lazy-missing.js"]`))), "the group is not marked loaded and its download hint is gone");
     await ev(() => ACT["lz-bad"]()); await wait(300);
     ok(/didn't load/.test(await ev(() => document.body.innerText)), "an action stub that fails says so (om.loadFail)");
     await ev(() => { Lazy.list().find(g => g.id === "lzbad").files = ["test/fixtures/lazy-a.js"]; });
@@ -140,6 +141,10 @@ const tags = (ev, f) => ev(f => document.querySelectorAll(`script[src="${f}"]`).
     await ev(f => { Lazy.group("lzdep", { files: [f[0]] }); Lazy.group("lzneed", { files: [f[1]], needs: ["lzdep"] }); }, FIX);
     await ev(() => Lazy.load("lzneed"));
     ok(JSON.stringify(await ev(() => window.__lzOrder)) === '["a","b"]' && (await ev(() => Lazy.loaded("lzdep") && Lazy.loaded("lzneed"))), "a group's needs load first, then its own files");
+    await ev(f => { Lazy.group("lzpar", { files: [f[1], f[0]] }); }, ["test/fixtures/lazy-c.js", "test/fixtures/lazy-d.js"]);
+    const hinted = await ev(() => { const p = Lazy.load("lzpar"); const h = [...document.querySelectorAll(`link[data-lz][href^="test/"]`)].map(l => l.getAttribute("href")); return p.then(() => h); });
+    ok(JSON.stringify(hinted) === '["test/fixtures/lazy-d.js","test/fixtures/lazy-c.js"]', "every file of the group is asked for up front (download hints, in order): " + JSON.stringify(hinted));
+    ok(JSON.stringify(await ev(() => window.__lzOrder)) === '["a","b","d","c"]' && (await ev(() => !document.querySelector(`link[data-lz][href^="test/"]`))), "then they run in the listed order and the hints go");
   });
 
   await browser.close();
