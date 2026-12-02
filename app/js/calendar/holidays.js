@@ -1,6 +1,8 @@
 /* Calendar holidays and lunar dates, with their Settings section (w6u).
- * Loads at start-up (an index.html script).
- * ACT handlers: w6u-set. Registers: AFTER, SETTINGS_SECTIONS.
+ * Loads lazily (lazy, loaded by js/calendar/calendar.js Lazy.group("calendar")), not at start-up: with the calendar page.
+ *   Its Settings section ("w6u-cal") is a Lazy.settings stub in js/calendar/calendar.js; this file gives its html
+ *   (W6U.calSettingsHTML).
+ * ACT handlers: w6u-set. Registers: AFTER.
  * Tests: wave6-ui.smoke.js.
  */
 "use strict";
@@ -8,7 +10,6 @@
   const IT = LXP("w6u.");
   const $all = $$;
   const W = W6U;
-  const cat = settingsCategory;
 
   /* ======================================================================
      5. CALENDAR: HOLIDAYS AND LUNAR DATES (TickTick #116)
@@ -89,16 +90,14 @@
   }
   AFTER.push(meta => { if (!meta || (meta.kind !== "calendar" && !/^calendar/.test(String(S.route || "")))) return; try { calendarExtras(); } catch (e) { console.error(e); } });
 
-  if (typeof SETTINGS_SECTIONS !== "undefined") {
-    SETTINGS_SECTIONS.push({ id: "w6u-cal", title: () => IT("calTitle", "Holidays and lunar dates in the calendar"), html: () => {
-      const cfg = typeof window.holidayConfig === "function" ? window.holidayConfig() : { country: "" };
-      const cn = cfg.country && typeof OrgX !== "undefined" && OrgX.COUNTRIES[cfg.country] ? OrgX.COUNTRIES[cfg.country].name : "";
-      return `<label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="calHolidays" data-def="1" ${holOn() ? "checked" : ""}><span>${esc(IT("calHol", "Show public holidays"))}</span></label>
-        <p class="muted w6u-small">${esc(cn ? IT("calHolFrom", "From the holiday calendar: {name}. Change it under Holidays and workdays.", { name: cn }) : IT("calHolNone", "Pick a holiday calendar under Holidays and workdays to see public holidays."))}</p>
-        <label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="calLunar" ${lunarOn() ? "checked" : ""}><span>${esc(IT("calLunar", "Show Chinese lunar dates"))}</span></label>`;
-    } });
-    cat("w6u-cal", "calendar");
-  }
+  /** The "Holidays and lunar dates in the calendar" Settings section (its Lazy.settings stub is in js/calendar/calendar.js). */
+  W.calSettingsHTML = () => {
+    const cfg = typeof window.holidayConfig === "function" ? window.holidayConfig() : { country: "" };
+    const cn = cfg.country && typeof OrgX !== "undefined" && OrgX.COUNTRIES[cfg.country] ? OrgX.COUNTRIES[cfg.country].name : "";
+    return `<label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="calHolidays" data-def="1" ${holOn() ? "checked" : ""}><span>${esc(IT("calHol", "Show public holidays"))}</span></label>
+      <p class="muted w6u-small">${esc(cn ? IT("calHolFrom", "From the holiday calendar: {name}. Change it under Holidays and workdays.", { name: cn }) : IT("calHolNone", "Pick a holiday calendar under Holidays and workdays to see public holidays."))}</p>
+      <label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="calLunar" ${lunarOn() ? "checked" : ""}><span>${esc(IT("calLunar", "Show Chinese lunar dates"))}</span></label>`;
+  };
   ACT["w6u-set"] = el => { S.settings[el.dataset.k] = !!el.checked; saveSettings(); scheduleRender(); };
 
   addStyle(`

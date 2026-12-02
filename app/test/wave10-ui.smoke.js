@@ -153,6 +153,7 @@ const paste = async (h, sel, text) => { await h.ev(t => navigator.clipboard.writ
 
   /* W10U-08 TickTick #116: lunar dates use numbers in the English UI, Chinese numerals in Chinese */
   await T("W10U-08", async ({ p, ev, ok, go, wait }) => {
+    await ev(() => Lazy.load("calendar")); // lunar labels in the grid: the calendar page's Lazy group
     await ev(() => { S.settings.calLunar = true; S.settings.calHolidays = false; saveSettings(); S.ui.calMode = "month"; S.ui.calDay = "2027-02-10"; }); await go("calendar");
     const cell = d => ev(d => { const c = document.querySelector(`#viewBody .tc-cell[data-v="${d}"] .w6u-lunar`); return c ? [c.textContent, c.title] : null; }, d);
     const plain = await cell("2027-02-10"), first = await cell("2027-03-08"), ny = await cell("2027-02-06");

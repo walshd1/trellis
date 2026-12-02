@@ -1,5 +1,6 @@
 /* Markdown task names in calendar, Gantt, Plan; stripped in notifications and title (w7u).
- * Loads at start-up (an index.html script).
+ * Loads at start-up (an index.html script); makes W7U, the merged w7u test hook (js/calendar/week-numbers.js, which made
+ *   it before, is in the calendar page's Lazy group now).
  * Registers: AFTER, Pipes: notify:text.
  * Tests: wave7-ui.smoke.js.
  */
@@ -7,7 +8,7 @@
 (() => {
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = $$;
-  const W = W7U;
+  const W = window.W7U = { test: {} };
 
   /* ======================================================================
      2. MARKDOWN IN TASK NAMES: CALENDAR, GANTT / TIMELINE, NOTIFICATIONS, WINDOW TITLE (Todoist #145)
