@@ -8,6 +8,7 @@
 const { chromium } = require("playwright");
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
+const { lazyIdle } = require("./wait-lib");
 let n = 0; const fails = []; let browser;
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
 const T = async (id, fn, o = {}) => {
@@ -22,7 +23,7 @@ const T = async (id, fn, o = {}) => {
     if (o.init) await p.addInitScript(o.init);
     await p.goto(APP + "#" + (o.hash || "inbox")); await ready(p);
     const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(250));
-    const openPresets = async () => { await go("settings/choices"); await p.waitForFunction(() => document.querySelectorAll(".pst-card").length > 10 && document.querySelectorAll(".cho-row").length > 40, null, { timeout: 10000 }); };
+    const openPresets = async () => { await go("settings/choices"); await p.waitForFunction(() => document.querySelectorAll(".pst-card").length > 10 && document.querySelectorAll(".cho-row").length > 40, null, { timeout: 10000 }); await lazyIdle(p); }; // (and its lazy redraws are over: PRE-15)
     const load = () => ev(() => lzJS("settings/choices").then(() => lzJS("io/settings-file")).then(() => lzJS("settings/presets")));
     await fn({ p, ctx, ev, wait, ok, go, openPresets, load });
     if (p.errs.length) throw new Error("page errors: " + p.errs.join(" | "));
@@ -304,7 +305,9 @@ const picks = () => [...document.querySelectorAll("#modalWrap [data-pst-pick]")]
         const c = document.querySelector(".pst-card"); return { sw: de.scrollWidth, cw: de.clientWidth, wide, fg: getComputedStyle(c).color, bg: getComputedStyle(c).backgroundColor }; });
       ok(r.sw <= r.cw + 1 && r.wide === 0, `400 px: no horizontal scroll (${r.sw}/${r.cw}), every card fits`);
       ok(r.fg !== r.bg, `${scheme}: text ${r.fg} on ${r.bg}`);
-      await p.focus('.pst-card[data-pst="todoist"] [data-act="pst-preview"]'); await p.keyboard.press("Enter"); await wait(300);
+      await p.focus('.pst-card[data-pst="todoist"] [data-act="pst-preview"]'); await p.keyboard.press("Enter");
+      // the preview step is drawn by a lazily loaded file: wait for it (and for focus to move into it) instead of a fixed 300 ms
+      await p.waitForFunction(() => document.querySelector("#modalWrap .pst-offer") && document.activeElement && document.activeElement.matches("#modalWrap input, #modalWrap button"), null, { timeout: 10000 }).catch(() => {});
       ok(await ev(() => document.querySelector("#modalWrap .pst-offer") && document.activeElement && document.activeElement.matches("#modalWrap input, #modalWrap button")), "Preview opens from the keyboard and focus moves into the step");
       const m = await ev(() => { const de = document.documentElement; return { sw: de.scrollWidth, cw: de.clientWidth }; });
       ok(m.sw <= m.cw + 1, "the step fits at 400 px");

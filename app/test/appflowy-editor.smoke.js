@@ -4,6 +4,7 @@
 const { chromium } = require("playwright");
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
+const { until } = require("./wait-lib"); // AFE-17: wait for the menus
 let n = 0; const fails = [];
 const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
 const T = async (id, fn, o = {}) => {
@@ -376,12 +377,19 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
   /* AFE-17 row 38: ":" emoji picker and the slash emoji grid */
   await T("AFE-17", async ({ p, ok, rich, type, ev, save, wait }) => {
     const id = await rich();
-    await type("nice :smi"); await wait(100);
+    await type("nice :smi"); await until(p, () => !!document.querySelector("#drawer .afe-m-emoji .afe-mi.on"));
     const opts = await ev(() => [...document.querySelectorAll("#drawer .afe-m-emoji .afe-mi")].map(b => b.textContent));
     ok(opts.some(t => /😄|😃|😀/.test(t)), "typing :smi shows matching emoji: " + opts.slice(0, 5).join(" "));
-    await p.keyboard.press("Enter"); await wait(100);
-    await type(" and "); await type(["/emoji", "Enter"]); await wait(100);
+    await p.keyboard.press("Enter");
+    // each Enter goes to an open menu: on a busy machine the slash menu was not filtered to "emoji" yet when Enter came, and
+    // it typed a new line instead (the text then read "nice 😀 and /emoji …"); so wait for the menu, then press Enter
+    await until(p, () => !document.querySelector("#drawer .afe-m-emoji"));
+    await type(" and "); await type("/emoji");
+    await until(p, () => { const on = document.querySelector("#drawer .afe-menu .afe-mi.on"); return !!on && /emoji/i.test(on.textContent); });
+    await p.keyboard.press("Enter");
+    await until(p, () => document.querySelectorAll("#drawer .afe-m-emoji .afe-mi").length >= 40);
     ok(await ev(() => document.querySelectorAll("#drawer .afe-m-emoji .afe-mi").length >= 40), "/emoji opens a grid");
+    await wait(800); // the person looks at the grid for a moment: the typing save of "/emoji" lands meanwhile (it used to come back as a second paragraph)
     await p.click('#drawer .afe-m-emoji .afe-mi:has-text("🚀")'); await wait(100);
     const md = await save(id);
     ok(/^nice (😀|😃|😄) and 🚀/u.test(md) && !/:smi/.test(md), "emoji inserted, :smi removed: " + JSON.stringify(md));

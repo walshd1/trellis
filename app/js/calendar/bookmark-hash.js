@@ -15,13 +15,17 @@
   const bootCal = /^calendar-(month|week|day|schedule|year)-(\d{4}-\d{2}-\d{2})$/.exec(BOOT_HASH);
   W.bootCal = bootCal ? BOOT_HASH : null;
   if (bootCal) {
-    let touched = false; const t0 = Date.now();
+    let touched = false, t0 = 0;
     ["tc-nav", "tc-mode", "tc-day", "tc-today", "tt-yday", "nav"].forEach(n => { if (typeof ACT[n] === "function") Layers.add("act:" + n, (a, inner) => { touched = true; return inner(a); }); });
     document.addEventListener("keydown", () => { touched = true; }, { capture: true });
     window.addEventListener("hashchange", () => { if (location.hash.slice(1) !== BOOT_HASH) touched = true; }); // a link or a typed address
-    /** For the first five seconds after a calendar bookmark opens, unless the person went elsewhere or the address changed: put back the bookmark's mode, day and route. */
+    /** For the first five seconds after a calendar bookmark opens (counted from when the app is ready: a slow device can
+     *  take longer than that to load, and the state that would override the bookmark arrives after it; wave5-data W5D-09),
+     *  unless the person went elsewhere or the address changed: put back the bookmark's mode, day and route. */
     const enforce = () => {
-      if (touched || Date.now() - t0 > 5000 || typeof S === "undefined") return;
+      if (touched || typeof S === "undefined") return;
+      if (!t0 && S.ready) { t0 = Date.now(); [150, 400, 900, 1800].forEach(ms => setTimeout(enforce, ms)); } // checks again in the window
+      if (t0 && Date.now() - t0 > 5000) return;
       const r = String(S.route || "");
       if (r && !/^calendar(-|$)/.test(r)) return; // the person went somewhere else
       if (location.hash.slice(1) !== BOOT_HASH) { touched = true; return; } // the address changed (a link or a typed URL)

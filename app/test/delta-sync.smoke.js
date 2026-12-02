@@ -89,6 +89,9 @@ const T = async (id, fn, opts = {}) => {
     const A = await dev("A"), B = await dev("B");
     await A.ev(() => { const t = createTask({ title: "Shared", status: "next" }); saveTask(t); });
     await sync(A); await sync(B); await sync(A); await sync(B);
+    // B goes away: no live channel. Once connected (within a few seconds, sooner or later depending on the machine), the
+    // server's "changed" nudges made B sync in the background after each of A's syncs, so its vector never fell behind
+    await B.p.route(/\/v1\/events/, r => r.abort()); await B.ev(() => W10D.disconnect());
     for (let i = 0; i < 5; i++) { await A.ev(i => { const t = createTask({ title: "Made while B was away " + i, status: "next" }); saveTask(t); }, i); const r = await sync(A); if (r.delta.mode !== "delta") throw new Error("A did not sync by delta"); }
     const r = await sync(B);
     ok(r.delta.mode === "snapshot" && r.delta.fallback === "truncated", "B's vector needs entries the server dropped: snapshot exchange (" + r.delta.fallback + ")");

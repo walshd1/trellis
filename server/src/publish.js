@@ -211,22 +211,31 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
     if (seg.length === 2 && (M === "GET" || M === "PUT" || M === "DELETE")) {
       const it = await getItem(ns, id);
       if (M === "GET") return send(res, 200, view(it, base));
-      if (M === "DELETE") { await remove(ns, it); return send(res, 200, { ok: true }); }
+      if (M === "DELETE") return store.withLock("publish:" + ns, async () => { await remove(ns, it); return send(res, 200, { ok: true }); }); // (no view count writes the item back after it)
       const b = await readJson(req, maxBytes + 64 * 1024);
       if (personal) await checkPersonal(b, it.ref, spaceRecord);
-      if (b.doc !== undefined) it.doc = cleanDoc(it.kind, b.doc);
-      if (b.title !== undefined) it.title = str(b.title, 300) || "Untitled";
-      if (b.expiresAt !== undefined) it.expiresAt = cleanExpiry(b.expiresAt);
-      it.updatedAt = now(); it.enc = !!encrypted;
-      if (b.alias !== undefined) await store.withLock("publish:" + ns, () => setAlias(ns, it, b.alias === "" ? null : b.alias));
-      await atomicWrite(file(ns, it.id), JSON.stringify(it));
-      return send(res, 200, view(it, base));
+      const doc = b.doc !== undefined ? cleanDoc(it.kind, b.doc) : undefined;
+      // read, change and write the item under the namespace's publish lock, which a visitor's view count also takes: before,
+      // a page view that read the item before this write and wrote its count after put the old copy back, and the update
+      // was lost until the next one (test/publish.test.js PUB-RACE; app/test/docs-publish.smoke.js DXP-06)
+      return store.withLock("publish:" + ns, async () => {
+        const cur = await getItem(ns, id);
+        if (doc !== undefined) cur.doc = doc;
+        if (b.title !== undefined) cur.title = str(b.title, 300) || "Untitled";
+        if (b.expiresAt !== undefined) cur.expiresAt = cleanExpiry(b.expiresAt);
+        cur.updatedAt = now(); cur.enc = !!encrypted;
+        if (b.alias !== undefined) await setAlias(ns, cur, b.alias === "" ? null : b.alias);
+        await atomicWrite(file(ns, cur.id), JSON.stringify(cur));
+        return send(res, 200, view(cur, base));
+      });
     }
     if (seg.length === 3 && seg[2] === "rotate" && M === "POST") {
-      const it = await getItem(ns, id); const old = it.slug; const gone = aliasesOf(it); it.slug = newSlug(); it.updatedAt = now(); it.alias = null; it.oldAliases = [];
-      await atomicWrite(file(ns, it.id), JSON.stringify(it));
-      await editIndex(ix => { delete ix[sha256(old)]; for (const a of gone) delete ix[sha256(a)]; ix[sha256(it.slug)] = { ns, id: it.id }; });
-      return send(res, 200, view(it, base));
+      return store.withLock("publish:" + ns, async () => { // (the same lock as above)
+        const it = await getItem(ns, id); const old = it.slug; const gone = aliasesOf(it); it.slug = newSlug(); it.updatedAt = now(); it.alias = null; it.oldAliases = [];
+        await atomicWrite(file(ns, it.id), JSON.stringify(it));
+        await editIndex(ix => { delete ix[sha256(old)]; for (const a of gone) delete ix[sha256(a)]; ix[sha256(it.slug)] = { ns, id: it.id }; });
+        return send(res, 200, view(it, base));
+      });
     }
     if (seg.length === 3 && seg[2] === "submissions") {
       const it = await getItem(ns, id); if (it.kind !== "form") throw new HttpError(404, "not a form");

@@ -8,6 +8,7 @@ const { chromium } = require("playwright");
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
+const { lazyIdle } = require("./wait-lib");
 let n = 0; const fails = []; let browser;
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
 const T = async (id, fn, o = {}) => {
@@ -21,7 +22,7 @@ const T = async (id, fn, o = {}) => {
     await p.clock.install({ time: new Date("2026-11-17T10:00:00") });
     await p.goto(APP + "#" + (o.hash || "inbox")); await ready(p);
     const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(250));
-    const openChoices = async () => { await go("settings/choices"); await p.waitForFunction(() => document.querySelectorAll(".cho-row").length > 40, null, { timeout: 10000 }); };
+    const openChoices = async () => { await go("settings/choices"); await p.waitForFunction(() => document.querySelectorAll(".cho-row").length > 40, null, { timeout: 10000 }); await lazyIdle(p); }; // (and its lazy redraws are over: CHO-03)
     await fn({ p, ctx, ev, wait, ok, go, openChoices });
     if (p.errs.length) throw new Error("page errors: " + p.errs.join(" | "));
   } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
@@ -65,17 +66,19 @@ const T = async (id, fn, o = {}) => {
     const parse = () => ev(() => { const r = QuickAdd.parse("Call Ana friday", qaOpts()); return [r.due || null, r.planned || null]; });
     const before = await parse();
     ok(before[0] && !before[1], "today: a plain date in the default (Mindwtr) style is the due date");
-    await p.selectOption("#cho-C03", JSON.stringify("planned")); await wait(300);
+    await p.selectOption("#cho-C03", JSON.stringify("planned")); // (the save below is waited for; the row redraws with Reset)
     await p.waitForFunction(() => { const o = JSON.parse(localStorage.getItem("trellis-tasks-v1") || "{}"); return !!(o.settings && o.settings.plainDateMeans === "planned"); }, null, { timeout: 5000 }).catch(() => {}); // the save is debounced
     ok(await ev(() => S.settings.plainDateMeans === "planned" && (JSON.parse(localStorage.getItem("trellis-tasks-v1") || "{}").settings || {}).plainDateMeans === "planned"), "the choice is saved as plainDateMeans");
     const after = await parse(); ok(!after[0] && after[1] === before[0], "behaviour changes: the same text now sets the planned date " + after[1]);
     ok(await ev(() => plainDateField() === "planned" && plainDateField(1) === "planned"), "the drawer's Type a date, voice capture and Suggested days follow it");
+    await p.waitForFunction(() => !!document.querySelector('[data-cho="C03"] .cho-reset'), null, { timeout: 5000 }).catch(() => {});
     ok(await ev(() => !!document.querySelector('[data-cho="C03"] .cho-reset')), "a changed row shows Reset to default");
-    await p.click('[data-cho="C03"] .cho-reset'); await wait(300);
+    await p.click('[data-cho="C03"] .cho-reset');
+    await p.waitForFunction(() => !("plainDateMeans" in S.settings) && !document.querySelector('[data-cho="C03"] .cho-reset'), null, { timeout: 5000 }).catch(() => {}); // the row is drawn again
     ok(await ev(() => !("plainDateMeans" in S.settings) && !document.querySelector('[data-cho="C03"] .cho-reset')), "reset removes the key (the old rule applies again)");
     ok(JSON.stringify(await parse()) === JSON.stringify(before), "and the behaviour is today's again");
     // a switch row
-    await p.click("#cho-C14"); await wait(250);
+    await p.click("#cho-C14"); await p.waitForFunction(() => S.settings.myDayCarryOver === true, null, { timeout: 5000 }).catch(() => {});
     ok(await ev(() => S.settings.myDayCarryOver === true), "a switch row writes its key");
   });
 
