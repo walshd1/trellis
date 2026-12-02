@@ -1,4 +1,7 @@
-/* Things keys in a browser: new heading and Move without browser clashes, in Help and Settings → Keyboard (prefix w9u). */
+/* Things keys in a browser: new heading and Move without browser clashes, in Help and Settings → Keyboard (prefix w9u). Adds
+ * Ctrl+Shift+N (new heading, W6U.insertHeading) and two help rows to the Things key preset (KP.P.things, js/settings/key-presets.js)
+ * and explains the browser-reserved keys. Loads at start-up (index.html). Registers: SETTINGS_SECTIONS w9u-thkeys (Keyboard).
+ * Tests: test/wave9-ui.smoke.js. */
 "use strict";
 (() => {
   const IT = LXP("w9u.");

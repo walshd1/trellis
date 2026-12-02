@@ -1,4 +1,8 @@
-/* Quick tour, with the time tracking and Planner steps (w7u, w9u). */
+/* Quick tour (prefix w7u / w9u; on the W7U hook of js/tasks/task-names-in-views.js): a spotlight walk through the main screen,
+ * opened from Help (?), the command palette or on first run with an empty library (once per device, localStorage), plus the
+ * time tracking and Planner steps (window.tourExtraSteps). Loads at start-up (index.html). Exposes W7U.startTour / endTour /
+ * maybeAutoTour and window.startQuickTour. ACT: w7u-tour. Registers: HELP_SECTIONS, PALETTE_PROVIDERS, keydown (capture),
+ * resize and scroll listeners. Tests: test/wave7-ui.smoke.js, test/wave9-ui.smoke.js. */
 "use strict";
 (() => {
   const IT = LXP("w7u.");
@@ -6,6 +10,7 @@
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
   const W = W7U;
   const lsGet = lsGetJSON, lsSet = lsSetJSON; // js/core/core.js shared helpers
+  /** Whether an element is in the page, has a size, lies at least partly inside the viewport and is not hidden by CSS. */
   const visible = el => { if (!el || !el.isConnected) return false; const r = el.getBoundingClientRect(); if (!r.width || !r.height) return false; if (r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return false; const cs = getComputedStyle(el); return cs.visibility !== "hidden" && cs.display !== "none"; };
 
   /* ======================================================================
@@ -25,6 +30,8 @@
   ].reduce((out, st, i, all) => { out.push(st); (typeof window.tourExtraSteps === "function" ? window.tourExtraSteps(firstVisible, narrow) : []).filter(x => x.after === st.id).forEach(x => out.push(x)); return out; }, []); // wave 9 adds time tracking and Planner after "details" (js/settings/quick-tour.js)
   W.TOUR = TOUR;
   const TS = { on: false, i: 0, back: null };
+  /** Position the spotlight around the current step's target (scrolled into view) and place the card next to it inside
+   * the viewport; without a target the card is centred. */
   function tourPlace() {
     const box = $1("#w7u-tour"); if (!box) return; const steps = TOUR(); const st = steps[TS.i]; if (!st) return;
     const target = st.target(); const spot = $1("#w7u-tour-spot"), card = $1("#w7u-tour-card");
@@ -47,6 +54,7 @@
       box.dataset.target = "";
     }
   }
+  /** Draw the current tour step's card (step n of count, title, text, Skip / Back / Next or Done) and focus Next. */
   function tourRender() {
     const steps = TOUR(); const st = steps[TS.i]; const card = $1("#w7u-tour-card"); if (!card || !st) return;
     const last = TS.i === steps.length - 1;
@@ -55,6 +63,8 @@
     tourPlace();
     const nb = $1("#w7u-tour-card .w7u-tour-next"); if (nb) nb.focus();
   }
+  /** Start the quick tour from step one (from: where it was opened): closes a modal and the phone sidebar, remembers
+   * the focused element, adds the overlay and marks the tour as seen in localStorage. */
   function startTour(from) {
     if (TS.on) endTour(false);
     if (typeof closeModal === "function" && $1("#modalWrap") && !$1("#modalWrap").hidden) closeModal();
@@ -65,6 +75,7 @@
     document.body.appendChild(d); tourRender();
     lsSet(TOUR_KEY, { seen: Date.now() });
   }
+  /** Remove the tour overlay; with restore, give focus back to the element that had it before (or the Help button). */
   function endTour(restore = true) {
     const d = $1("#w7u-tour"); if (d) d.remove(); const was = TS.on; TS.on = false;
     if (was && restore) { const b = TS.back; if (b && b.isConnected && b.focus) b.focus(); else { const h = $1('.top [data-act="help"]'); if (h) h.focus(); } }

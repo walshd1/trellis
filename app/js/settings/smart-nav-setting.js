@@ -1,4 +1,6 @@
-/* Settings → Appearance: which smart lists sit in the Smart lists group (window.smartNavSettingsHTML; prefix fx). */
+/* Settings → Appearance: which smart lists sit in the Smart lists group (window.smartNavSettingsHTML, drawn by the Appearance
+ * category; prefix fx, strings fx.*). The choice is per device (localStorage "smartNav"). Loads at start-up (index.html).
+ * ACT: fx-smart-nav. Tests: test/fixes-ui.smoke.js. */
 "use strict";
 (() => {
   const FX = LXP("fx.");

@@ -1,4 +1,8 @@
-/* List themes and backgrounds per project or list (UX: merged test hook; prefix ux). */
+/* List themes and backgrounds per project or list (prefix ux, strings ux.*): creates window.UX (the merged test hook that
+ * js/settings/key-rebinding.js and js/tasks/editor-layout.js extend; helpers in UX._h). A project keeps its theme on the project,
+ * other lists in S.settings.listThemes; uploaded photos stay on this device in IndexedDB. Loads at start-up (index.html).
+ * ACT: ux-theme, pj-pop, ux-bg-set, ux-bg-upload, ux-img-del. Registers: SETTINGS_SECTIONS ux-look, an input listener (dimming
+ * slider). Tests: test/ui-extra.smoke.js. */
 "use strict";
 (function () {
   if (typeof window === "undefined" || typeof ACT === "undefined") return;
@@ -40,6 +44,8 @@
   const dayNum = d => Math.floor(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5);
   const BG_ROUTE_SKIP = /^(settings|search|trash|history|progress|onboarding)/;
   const themable = route => !!route && !S.search && !BG_ROUTE_SKIP.test(route);
+  /** The theme {bg, dim, credit?} of a route: a project's own theme, else S.settings.listThemes[route]; My Day defaults
+   * to the daily background. null for routes that cannot have a theme. */
   function themeOf(route) {
     if (!themable(route)) return null;
     if (route.startsWith("project-")) { const p = S.projects[route.slice(8)]; return (p && p.theme) || null; }
@@ -47,6 +53,8 @@
     if (lt[route]) return lt[route];
     return route === "myday" ? { bg: "daily" } : null;
   }
+  /** Merge patch into a route's theme and save it (on the project, or in S.settings.listThemes); an empty or "none"
+   * background clears it (My Day keeps {bg: "none"} so its daily default stays off). Applies the theme. */
   function setTheme(route, patch) {
     const cur = themeOf(route) || {}; const th = Object.assign({}, cur, patch);
     const empty = !th.bg || th.bg === "none";
@@ -71,6 +79,8 @@
     if (bg.startsWith("url:")) { const u = bg.slice(4); return /^https:\/\/images\.unsplash\.com\/[A-Za-z0-9\-._~/?=&%:+,]+$/.test(u) ? { css: `url("${u}")`, tile: false } : null; }
     return null;
   }
+  /** Paint the current route's background on #scroll through the --ux-bg, --ux-bgsize and --ux-scrim variables and the
+   * body class ux-themed, or remove them when the route has none. */
   function applyTheme() {
     const sc = $1("#scroll"); if (!sc || !document.body) return;
     const route = String(S.route || ""); const th = themeOf(route); const r = th ? resolveBg(th.bg) : null; const on = !!(r && r.css);
@@ -86,14 +96,21 @@
   /* Photos: IndexedDB on this device (not synced; a project's theme can point at a photo another device does not have). */
   const LOCAL_MAX = 5 * 1024 * 1024; // the same limit as local file attachments (js/views/view-options.js)
   const IDB = "trellis-ux-bg-v1";
+  /** Open the IndexedDB database that keeps uploaded background photos on this device (store "img"). */
   const idb = () => new Promise((res, rej) => { try { const rq = indexedDB.open(IDB, 1); rq.onupgradeneeded = () => rq.result.createObjectStore("img", { keyPath: "id" }); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); } catch (e) { rej(e); } });
+  /** Run fn(store) in one transaction on the photo store with the given mode; resolves with the request's result when
+   * the transaction completes. */
   const idbDo = (mode, fn) => idb().then(db => new Promise((res, rej) => { const tx = db.transaction("img", mode); const rq = fn(tx.objectStore("img")); tx.oncomplete = () => res(rq && rq.result); tx.onerror = () => rej(tx.error); }));
+  /** Put a photo record into the in-memory cache: an object URL for its blob (revoking the old one) or its data URL,
+   * and its name / size / date in W.imgMeta. */
   function addImg(r) {
     const old = W.imgs.get(r.id); if (old && old.startsWith("blob:")) URL.revokeObjectURL(old);
     W.imgs.set(r.id, r.blob ? URL.createObjectURL(r.blob) : r.data);
     W.imgMeta = W.imgMeta.filter(m => m.id !== r.id).concat([{ id: r.id, name: r.name, size: r.size, addedAt: r.addedAt }]);
   }
   W.ready = idbDo("readonly", st => st.getAll()).then(all => { (all || []).forEach(addImg); }).catch(() => {}).then(() => { applyTheme(); refresh(); });
+  /** Scale an uploaded photo down to at most 2400 px on its long side as JPEG when it is bigger than that or over 1.5
+   * MB; keeps the original when that is not smaller, for SVG, or when the browser cannot decode it. */
   async function shrink(file) {
     if (typeof createImageBitmap !== "function" || /svg/.test(file.type || "")) return file;
     try {
@@ -104,6 +121,8 @@
       const b = await new Promise(r => c.toBlob(r, "image/jpeg", 0.86)); return b && b.size < file.size ? b : file;
     } catch (e) { return file; }
   }
+  /** Add an uploaded image as a background photo on this device: checks type and the 5 MB limit, shrinks it, caches it
+   * and stores it in IndexedDB (toasting when that fails). Returns the new photo id or null. */
   async function addPhoto(file) {
     if (!file) return null;
     if (!/^image\//.test(file.type || "")) { toast(UT("imgType", "Choose an image file (JPEG, PNG, WebP or GIF).")); return null; }
@@ -114,6 +133,7 @@
     try { await idbDo("readwrite", st => st.put(rec)); } catch (e) { toast(UT("imgMem", "Couldn't store the image on this device. It shows until you reload.")); }
     return rec.id;
   }
+  /** Remove a background photo from the cache and IndexedDB and repaint the current list. */
   async function delPhoto(id) {
     const u = W.imgs.get(id); if (u && u.startsWith("blob:")) URL.revokeObjectURL(u);
     W.imgs.delete(id); W.imgMeta = W.imgMeta.filter(m => m.id !== id);
@@ -122,14 +142,19 @@
   }
   W.addPhoto = addPhoto; W.delPhoto = delPhoto;
 
+  /** The name shown for a route in the theme modal: the project's name or the route's title. */
   const routeName = route => {
     if (route.startsWith("project-")) { const p = S.projects[route.slice(8)]; return p ? p.name : ""; }
     const m = typeof routeMeta === "function" ? routeMeta(route) : null; return (m && m.title) || route;
   };
+  /** One background swatch (radio button, ACT ux-bg-set) for the theme modal: value v, label, preview CSS and whether
+   * it is tiled and selected. */
   function tileHTML(route, v, label, css, tile, on, extra = "") {
     const style = css ? `background-image:${css};background-size:${tile ? "auto" : "cover"}` : "";
     return `<button type="button" role="radio" aria-checked="${on}" class="ux-sw ${on ? "on" : ""}" data-act="ux-bg-set" data-route="${esc(route)}" data-v="${esc(v)}" title="${esc(label)}" aria-label="${esc(label)}"><span class="ux-sw-img" style="${esc(style)}">${extra}</span><span class="ux-sw-l">${esc(label)}</span></button>`;
   }
+  /** The theme modal for a route: swatches for none, daily, the presets and this device's photos, an upload button, a
+   * note when the chosen photo lives on another device, the dimming slider and the Unsplash panel. */
   function themeModalHTML(route) {
     const th = themeOf(route) || {}; const cur = th.bg || "none"; const dim = dimOf(th);
     const missing = cur.startsWith("img:") && !W.imgs.has(cur.slice(4));
@@ -163,6 +188,8 @@
     const sc = $1("#scroll"); if (sc && document.body.classList.contains("ux-themed")) sc.style.setProperty("--ux-scrim", `color-mix(in srgb, var(--bg) ${v}%, transparent)`);
     clearTimeout(dimT); const route = e.target.dataset.route; dimT = setTimeout(() => setTheme(route, { dim: v }), 250);
   });
+  /** Add the Theme button to the view header (and a Theme item to the project menu) on routes that can have a theme,
+   * once per render. */
   function injectThemeControls() {
     const route = String(S.route || "");
     if (!themable(route)) return;
@@ -174,6 +201,8 @@
       if (sep) sep.insertAdjacentHTML("afterend", html); else menu.insertAdjacentHTML("beforeend", html);
     }
   }
+  /** Settings → Appearance part: the My Day background with a preview and a button to change it, and the list of photos
+   * stored on this device with delete buttons. */
   function lookSettingsHTML() {
     const th = themeOf("myday") || {}; const r = resolveBg(th.bg);
     const label = !th.bg || th.bg === "none" ? UT("bgNone", "None") : th.bg === "daily" ? UT("bgDaily", "Change daily") : th.bg.startsWith("img:") ? UT("bgPhoto", "Photo") : presetName(presetOf(th.bg.slice(7)) || ["", th.bg]);

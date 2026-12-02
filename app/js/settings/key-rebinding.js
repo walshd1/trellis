@@ -1,4 +1,10 @@
-/* Per-key rebinding, To Do key preset; UX's shared AFTER hook (prefix ux). */
+/* Keyboard: per-key rebinding and the Microsoft To Do key preset; UX's shared AFTER hook (prefix ux, strings ux.*). Part of the
+ * UX hook created by js/settings/list-themes.js (does nothing without it); loads at start-up (index.html, after list-themes.js).
+ * S.settings.keyMap {actionId: key} overrides a preset's default keys (KDEF); window.uxKeyHook, called first by
+ * js/settings/key-presets.js for every keydown, records a new key or runs a rebound action. Exposes on UX: effKey, conflicts,
+ * defKey, keyLabel, keyReserved, actions, runAction, addKeyActions (js/tasks/super-productivity-extras.js), dynKeys.
+ * Adds KP.P.mstodo. ACT: ux-rebind, ux-keymap-clear, ux-keymap-reset, ux-keymap-reset-all. Registers: SETTINGS_SECTIONS ux-keys,
+ * HELP_SECTIONS, AFTER (list theme, theme controls, in-row editor, highlights), a focusin listener. Tests: test/ui-extra.smoke.js. */
 "use strict";
 (function () {
   if (!window.UX) return;
@@ -9,6 +15,8 @@
      ====================================================================== */
   const withTask = fn => () => { const t = curTask(); if (!t) return false; fn(t); };
   const focusQA = () => { const q = $1("#qa"); if (q) q.focus(); else if (typeof openCapture === "function") openCapture(); };
+  /** Add the task to My Day (moving an Inbox task to Next) or take it out again when it is already in today's My Day,
+   * with a toast. */
   const myDayToggle = t => { const on = VS(t, "myDay") === today(); updateTask(t.id, on ? { myDay: null } : Object.assign({ myDay: today() }, t.status === "inbox" ? { status: "next" } : {})); toast(on ? UT("mydayOff", "Removed from My Day") : UT("mydayOn", "Added to My Day")); };
   const undo = () => { if (S.lastUndo) { S.lastUndo(); S.lastUndo = null; } };
   const sync = () => { if (typeof manualSync === "function") manualSync(); };
@@ -48,7 +56,9 @@
   const keyMap = () => S.settings.keyMap || {};
   const effKey = id => { const km = keyMap(); return id in km ? km[id] : defKey(id); };
   const RESERVED = /^Ctrl\+(?:Shift\+)?(?:n|t|w|Tab|PageUp|PageDown)$|^Ctrl\+[1-9]$/;
+  /** A key name as shown to the user: "No key", Space, arrows as symbols and the last letter upper-cased. */
   const keyLabel = k => (!k ? UT("noKey", "No key") : k === " " ? "Space" : k.replace(/\bArrow(Up|Down|Left|Right)\b/g, (m, d) => ({ Up: "↑", Down: "↓", Left: "←", Right: "→" }[d])).replace(/\+(.)$/, (m, c) => "+" + (c.length === 1 ? c.toUpperCase() : c)).replace(/^([a-z])$/, (m, c) => c.toUpperCase()).replace(/^([A-Z])$/, (m, c) => (/^[A-Z]$/.test(k) && k === c && k !== k.toLowerCase() ? "Shift+" + c : c)));
+  /** Actions that share their effective key with another action: {actionId: [other action ids]}. */
   function conflicts() {
     const by = {}; ACTIONS.forEach(([id]) => { const k = effKey(id); if (k) (by[k] = by[k] || []).push(id); });
     const out = {}; Object.values(by).forEach(ids => { if (ids.length > 1) ids.forEach(id => { out[id] = ids.filter(x => x !== id); }); });
@@ -57,6 +67,9 @@
   W.effKey = effKey; W.conflicts = conflicts; W.defKey = defKey; W.keyLabel = keyLabel; W.keyReserved = k => RESERVED.test(k); // js/io/io-look.js
    W.actions = skip => ACTIONS.filter(a => !(skip && skip.test(a[0]))).map(a => [a[0], actLabel(a[0])]); W.runAction = id => (ACT_BY[id] ? ACT_BY[id][2]() : null); // js/taskwarrior/shortcuts.js
   const keyNameOf = e => (typeof KP !== "undefined" && KP.keyName ? KP.keyName(e) : e.key);
+  /** Handle the keydown while an action is waiting for its new key (UX.rec): modifiers alone are ignored, Tab passes,
+   * Escape cancels; any other key becomes the action's key (removed from S.settings.keyMap when it equals the preset's
+   * default), is saved and toasted with any clash. Returns true when the key was used. */
   function recordKey(e) {
     if (/^(Shift|Control|Alt|Meta|CapsLock)$/.test(e.key)) return true;
     if (e.key === "Tab") return false;
@@ -93,6 +106,8 @@
     if (!el.dataset.confirm) { el.dataset.confirm = "1"; el.textContent = UT("resetAllConfirm", "Confirm: reset every key"); setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.textContent = UT("resetAll", "Reset all keys"); } }, 3000); return; }
     S.settings.keyMap = {}; saveSettings(); refresh(); toast(UT("resetDone", "All keys are back to the {preset} preset.", { preset: (typeof KEY_PRESET_LABELS !== "undefined" && KEY_PRESET_LABELS[preset()]) || preset() }));
   };
+  /** Settings → Keyboard → Customise shortcuts: one row per rebindable action with its effective key, Record / Clear /
+   * Reset buttons and warnings for clashing or browser-reserved keys, plus Reset all. */
   function keysSettingsHTML() {
     const km = keyMap(); const cf = conflicts(); const pre = preset();
     const rows = ACTIONS.map(([id]) => {

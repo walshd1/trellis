@@ -3,7 +3,11 @@
    over the standard map (and over ui-plane / ui-sp chords); keys a preset doesn't define fall through to the standard
    map, so j/k, Enter, ?, / and the s-chords keep working everywhere. Key choices come from the products' published
    shortcut lists (see docs/BENCH-CLOSED.md, docs/BENCH-SUPERPROD.md, docs/BENCH-VIKUNJA.md); browser-reserved keys
-   (Ctrl+N/T/W/1–9) are replaced by Alt variants and noted in the help sheet. */
+   (Ctrl+N/T/W/1–9) are replaced by Alt variants and noted in the help sheet.
+ * Loads at start-up (index.html); defines the globals KEY_PRESET_IDS, KEY_PRESET_LABELS, KP {P, handle, keyName} and presetHelp
+ * (the Help sheet of these presets, called by js/core/main.js helpModal). The capture listener first runs the edit key and
+ * window.uxKeyHook (js/settings/key-rebinding.js). ACT: form:kp-subtask. Node: requiring it gives {KEY_PRESET_IDS}.
+ * Tests: test/bench-features.smoke.js, test/fixes-data.smoke.js. */
 "use strict";
 const KEY_PRESET_IDS = ["standard", "vim", "emacs", "todoist", "things", "superprod", "vikunja", "plane"];
 const KEY_PRESET_LABELS = { standard: "Standard (Mindwtr)", vim: "Vim", emacs: "Emacs", todoist: "Todoist", things: "Things", superprod: "Super Productivity", vikunja: "Vikunja", plane: "Plane" };
@@ -29,12 +33,15 @@ const KP = (() => {
   }
   const prio = () => $('#drawer [data-act="d-prio"].on') || $('#drawer [data-act="d-prio"]');
   const notes = () => { if (!$("#d-notes")) { const b = $('#drawer [data-act="d-notes-mode"]'); if (b) b.click(); } return $("#d-notes"); };
+  /** Copy text to the clipboard and toast msg, or a "Couldn't copy" message when the clipboard refuses or is missing. */
   const copy = (txt, msg) => { try { Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(txt)).then(() => toast(msg), () => toast(L("keys.copyFail") !== "keys.copyFail" ? L("keys.copyFail") : "Couldn't copy.")); } catch (e) { toast("Couldn't copy."); } };
   const taskUrl = t => location.href.split("#")[0] + "#task-" + t.id;
   const ident = t => { const p = S.projects[t.projectId]; return p && p.identifier && t.num ? `${p.identifier}-${t.num}` : t.num ? `#${t.num}` : t.id; };
   const star = t => t && updateTask(t.id, { starred: !t.starred });
   const del = t => t && trashTask(t.id);
   const done = t => t && toggleDone(t.id);
+  /** Switch the current project or saved filter page to its first view of the given kind (list, table, kanban, gantt)
+   * and save it; toasts when the page has no such view. */
   const viewKind = kind => {
     const r = String(S.route || ""); let o = null, save = null;
     if (r.startsWith("project-")) { o = S.projects[r.slice(8)]; save = () => saveProject(o); }
@@ -43,11 +50,14 @@ const KP = (() => {
     if (v) { o.viewId = v.id; save(); } else toast("This page has no such view.");
   };
   const toggleMenu = () => { if (typeof isPhone === "function" && isPhone()) setNavOpen(!$("#side").classList.contains("open")); else document.body.classList.toggle("zen"); };
+  /** Clear a task's due, start, planned and My Day dates, with an Undo toast that puts them back. */
   const unschedule = t => {
     if (!t) return; const prev = { due: t.due, start: t.start, planned: t.planned || null, myDay: VS(t, "myDay") };
     updateTask(t.id, { due: null, start: null, planned: null, myDay: null });
     toast("Unscheduled", () => updateTask(t.id, prev));
   };
+  /** Open the "Add a subtask" modal for a task; the form (ACT form:kp-subtask) creates the subtask in the parent's
+   * project and section. */
   const addSubtask = t => {
     if (!t) return;
     openModal(`<h2>Add a subtask</h2><p class="sub">Under “${esc(t.title.slice(0, 80))}”.</p><form class="stack" data-form="kp-subtask" data-id="${esc(t.id)}"><input class="ctl" name="title" required placeholder="Subtask" aria-label="Subtask title" autocomplete="off"><div class="row-btns"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary">Add</button></div></form>`);
@@ -60,9 +70,13 @@ const KP = (() => {
   };
   actLayers("form:kp-subtask");
   const rowMenu = t => { if (!t) return; const b = $(`#viewBody .row[data-id="${CSS.escape(String(t.id))}"] .row-acts`); if (b) b.click(); else openDrawer(t.id); };
+  /** Things' type travel: open the command palette with the typed key already in its search box. Returns false when
+   * there is no palette, so the key falls through. */
   const typeTravel = k => { if (typeof openPalette !== "function") return false; openPalette(); const q = $("#pl-pal-q"); if (q) { q.value = k; q.dispatchEvent(new Event("input", { bubbles: true })); } return true; };
   const todayIt = t => t && updateTask(t.id, { myDay: today(), planned: today(), ...(t.status === "inbox" ? { status: "next" } : {}) });
   let dots = 0, dotT = 0;
+  /** Vikunja / Plane "." key: pressed once copies the task's identifier, twice within 700 ms the identifier and title,
+   * three times also its link. */
   const dotCopy = t => {
     if (!t) return; const now = Date.now(); dots = now - dotT < 700 ? dots + 1 : 1; dotT = now;
     const txt = dots === 1 ? ident(t) : dots === 2 ? `${ident(t)} ${t.title}` : `${ident(t)} ${t.title} ${taskUrl(t)}`;

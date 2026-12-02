@@ -16,6 +16,8 @@
   // or another module adds a settings section.
   const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
   const SKIP = "select,option,textarea,input,button,.sub,.fl-ex,.qa-preview,.seg,svg,.st-check,details,label,.fl-field,ul,ol,table,.chip,.muted";
+  /** The visible text of a settings control without its nested controls (SKIP), with spaces collapsed and a trailing
+   * colon removed; for a switch only its label span. */
   function ownText(el) {
     let s = "";
     const walk = n => { for (const c of n.childNodes) { if (c.nodeType === 3) s += c.nodeValue + " "; else if (c.nodeType === 1 && !c.matches(SKIP)) walk(c); } };
@@ -24,6 +26,9 @@
   }
   const CAND = "h3, label, .fl-field, .btn";
   let IDX = null, IDXKey = "", building = false;
+  /** Build (or reuse, while language, section count and CHOICES count are unchanged) the search index of every settings
+   * category: renders each category off screen and records its sections, controls and buttons. Guards against re-entry
+   * and keeps the screen from redrawing meanwhile. */
   function buildIndex(force) {
     if (building) return IDX || []; // re-entry: a section rendered for the index reads the palette, which reads this index
     const key = lang() + "|" + (typeof SETTINGS_SECTIONS !== "undefined" ? SETTINGS_SECTIONS.length : 0) + "|" + CHOICES.length;
@@ -58,6 +63,8 @@
     });
     IDX = out; IDXKey = key; return out;
   }
+  /** Settings entries matching every word of q (in the text, the section / category or the hint), ranked exact > prefix
+   * > contains, sections up and actions down; at most limit results. */
   function searchSettings(q, limit) {
     const n = norm(q); if (!n) return [];
     const words = n.split(" ");
@@ -77,6 +84,8 @@
   SETTINGS_CATEGORY_OF.pst = "choices"; ACT["pst-open"] = () => openSettingsAt("pst");
   let cho = 0; SETTINGS_SECTIONS.push({ id: "cho", title: () => L("cho.sec"), html: () => (cho ? Choices.html() : (lzJS("settings/choices").then(() => { cho = 1; window.refreshSettings(); }, () => {}), "")) });
   const crumb = e => e.kind === "section" || !e.secTitle || norm(e.secTitle) === norm(e.text) ? e.catLabel : e.catLabel + " › " + e.secTitle;
+  /** Find the element on the open Settings page for an index entry: the section itself, or the control whose text
+   * matches (by text, position or substring), else the section. */
   function findLive(e) {
     const sec = $1(`#viewBody [data-sec="${CSS.escape(e.sec)}"]`); if (!sec) return null;
     if (e.kind === "section") return sec;
@@ -84,6 +93,8 @@
     const txt = el => norm(el.matches(".btn") ? el.textContent : ownText(el));
     return cands.find(el => txt(el) === want) || (cands[e.i] && txt(cands[e.i]).startsWith(want.slice(0, 12)) ? cands[e.i] : null) || cands.find(el => txt(el).includes(want)) || sec;
   }
+  /** Highlight the element for an entry for 4 seconds, scroll it to the centre and focus its control. Returns false
+   * when it is not on the page yet. */
   function highlight(e) {
     const el = findLive(e); if (!el) return false;
     $all("#viewBody .w10u-hl").forEach(x => { x.classList.remove("w10u-hl"); x.removeAttribute("data-hl"); });
@@ -94,6 +105,8 @@
     setTimeout(() => { el.classList.remove("w10u-hl"); el.removeAttribute("data-hl"); }, 4000);
     return true;
   }
+  /** Open the settings category of an entry (or redraw it when already open), then retry highlighting it for up to
+   * about 0.6 s while the page draws. */
   function jumpTo(e) {
     if (!e) return;
     S.ui.w10uSq = ""; ssFocus = false;
@@ -105,6 +118,8 @@
   W.jumpTo = jumpTo;
   // the box on the Settings pages
   let SSRES = [], SSSEL = 0;
+  /** Redraw the settings search results list for the text in the search box (at most 12, keeping the selection in range
+   * and the ARIA attributes in step); empty text hides the list. */
   function ssRender() {
     const q = $1("#w10u-ss-q"), list = $1("#w10u-ss-list"); if (!q || !list) return;
     const v = q.value; S.ui.w10uSq = v;

@@ -14,7 +14,9 @@
  * Clean-room: measurements were taken from public documentation, screenshots and (for the open-source tools) by reading
  * their source for values only; see the SPEC-*.md notes. No CSS, icons, fonts, logos or other assets were copied; icons
  * are Trellis's own, fonts are open (Inter, Open Sans, Quicksand, Crimson Pro via Google Fonts) or system stacks.
- */
+ * Loads at start-up (index.html); global LF (MODES, NOTES, mode, setMode, setNotesLook, acceptOffer, applyClasses, regroupSide, settingsHTML …). ACT: lf-fold, lf-set, lf-more,
+ * lf-offer, lf-notes, lf-serif. Registers: SETTINGS_SECTIONS lf-look (Appearance), SIDE_AFTER, ROW_META, AFTER.
+ * Tests: test/lookfeel.smoke.js, test/r10-views.smoke.js. */
 "use strict";
 const LF = (() => {
   const W = typeof window !== "undefined" ? window : globalThis;
@@ -107,6 +109,7 @@ const LF = (() => {
 
   /* ---------- fonts: open fonts only, loaded on demand; offline the system stacks take over ---------- */
   const FONT_URL = "https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&family=Quicksand:wght@500;700&family=Crimson+Pro:wght@400;600&display=swap";
+  /** Load the web fonts stylesheet once, only when the Vikunja mode or the Zettlr notes look with serif text needs it. */
   function needFonts() {
     if (typeof document === "undefined" || document.getElementById("lf-fonts")) return;
     const want = mode() === "vikunja" || (notesLook() === "zettlr" && S.settings.lfNotesSerif); if (!want) return;
@@ -133,6 +136,9 @@ const LF = (() => {
   /* closest shapes among Trellis's own icons (no proprietary icon sets) */
   const ICON_SWAP = { things: { today: "star", someday: "archive", history: "done" }, mstodo: { important: "star", planned: "cal", all: "list" }, omnifocus: { forecast: "cal", important: "star", contexts: "tag" }, todoist: { filters: "tag" } };
   const folded = () => (typeof lpGet === "function" ? lpGet("lfFolded", {}) : {}) || {};
+  /** Regroup the sidebar for the current look-and-feel mode (SIDE_AFTER): removes earlier groups, then moves the
+   * existing nav buttons into the mode's foldable sections and orders the existing nav groups by the mode's sequence.
+   * Trellis mode (no seq) leaves the sidebar as it is. */
   function regroupSide() {
     const side = typeof document !== "undefined" && document.getElementById("side"); if (!side) return;
     const m = mode(); const def = MODES[m];
@@ -223,6 +229,7 @@ const LF = (() => {
     if (k && (what === "both" || what === "keys")) S.settings.keyPreset = k;
     save(); if (typeof toast === "function") toast(IT("applied", "Look and feel updated.")); if (typeof scheduleRender === "function") scheduleRender();
   }
+  /** Set the notes look ("" removes it), save, re-apply the body classes and redraw. Returns false for an unknown look. */
   function setNotesLook(n) { if (!NOTES[n]) return false; if (n) S.settings.notesLook = n; else delete S.settings.notesLook; save(); applyClasses(); if (typeof scheduleRender === "function") scheduleRender(); return true; }
   if (typeof ACT !== "undefined") {
     ACT["lf-set"] = el => setMode(el.value || el.dataset.v, { ask: true });
@@ -305,6 +312,8 @@ const LF = (() => {
     archive: [["#FCFCFB", "#FCFCFB", "#F0F0EE", "#DDDDDA", "#1C1C1C", "#5F5F5F", "#2A62B8", "#FFFFFF", "#E2ECFA", "", "", "", "", "#F5F5F3", "#E8E8E6"],
       ["#1A1A1A", "#1E1E1E", "#262626", "#333333", "#DDDDDD", "#A0A0A0", "#7FAAF0", "#141414", "#1E2A40", "", "", "", "", "#202020", "#262626"]],
   };
+  /** CSS that sets a mode's light and dark tokens t = [light, dark] on selector sel: light by default with dark under
+   * the system dark preference and data-theme=dark, or (darkFirst) dark unless data-theme=light. */
   const themeCSS = (sel, t, darkFirst) => {
     const [l, d] = t;
     if (darkFirst) return `:root:not([data-theme="light"]) ${sel}{${decl(d)}color-scheme:dark}:root[data-theme="light"] ${sel}{${decl(l)}color-scheme:light}`;

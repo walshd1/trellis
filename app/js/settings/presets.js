@@ -9,7 +9,9 @@
  * shape, or SHAPES below) and a value that fails is never written. Applying writes only what the preset lists, through
  * Choices.set, LF.setMode / LF.setNotesLook, saveSettings and lpSet, and offers one Undo for everything it changed.
  * Never: library data, secrets, accounts or sync settings (none of those keys can be named; see resolve()). The Inbox mode is
- * a workspace record, so a preset only says which way its tool works and links to the control. */
+ * a workspace record, so a preset only says which way its tool works and links to the control.
+ * ACT: pst-preview, pst-apply, form:pst-save, pst-ren, form:pst-ren, pst-del, pst-export, pst-import. Tests: test/presets.smoke.js,
+ * test/bench-features.smoke.js, test/fixes-data.smoke.js, test/wave12-ui.smoke.js. */
 "use strict";
 const Presets = (() => {
   const T = (k, fb, v) => LX("pst." + k, fb, v);
@@ -68,6 +70,7 @@ const Presets = (() => {
   ];
   /** "Reset everything to Trellis defaults": every row's default and the defaults of the keys above. */
   const RESET = { id: "trellis", name: "Trellis", about: () => T("resetAbout", "Reset everything to Trellis defaults."), label: () => T("reset", "Trellis defaults"), reset: true };
+  /** The CHOICES values a tool is tagged with: {rowId: value of the first option that names the tool}. */
   const tagged = tool => { const o = {}; if (!tool) return o; CHOICES.forEach(c => { if (c.link) return; const x = c.options.find(y => y.tools.includes(tool)); if (x) o[c.id] = x.value; }); return o; };
 
   /* ---------- keys: where each lives, its shape, how to read and write it ---------- */
@@ -86,19 +89,26 @@ const Presets = (() => {
     const t = (scope === "device" ? DEVICE : SHAPES)[key]; if (!t) return null;
     return { shape: t[0], def: t[1], area: t[2] };
   }
+  /** Whether v is a valid value for a CHOICES row: an integer in range, an HH:MM time or null, or one of its options. */
   const rowOk = (c, v) => (c.type === "int" ? Number.isInteger(v) && v >= c.min && v <= c.max : c.type === "time" ? v === null || (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)) : c.options.some(o => J(o.value) === J(v)));
+  /** Whether v passes a settings shape unchanged (SafeJSON.check gives the same value with no issues) and the shape's
+   * own test, if any. */
   function shapeOk(shape, v) {
     const r = SafeJSON.check(v, shape); if (r.value === undefined || r.issues.length || J(r.value) !== J(v)) return false;
     return !shape.test || v === null || !!shape.test(v);
   }
   /** Is v a valid value for this key? (the test PRE-01 runs over every built-in preset) */
   const valid = (scope, key, v) => { const r = resolve(scope, key); return !!r && v !== undefined && (r.special ? r.special.ok(v) : r.row ? rowOk(r.row, v) : shapeOk(r.shape, v)); };
+  /** The current value of a resolved preset entry e: a special entry's own reader, the CHOICES row's value, or the
+   * device / user setting (its default when unset). */
   function cur(e) {
     if (e.r.special) return e.r.special.cur();
     if (e.r.row) return Choices.get(e.r.row.id);
     const v = e.scope === "device" ? lpGet(e.key, undefined) : S.settings[e.key];
     return v === undefined || (v === null && e.r.def !== null) ? clone(e.r.def) : v;
   }
+  /** Write a resolved preset entry e: through its special writer, Choices.set (the key preset row C64 bypasses the
+   * "work like" notice), lpSet for device keys (the default clears it), or S.settings (null deletes). Does not save. */
   function put(e) {
     const v = clone(e.value);
     if (e.r.special) return e.r.special.put(v);
@@ -155,6 +165,8 @@ const Presets = (() => {
       after(); toast(L("sf.undone"));
     };
   }
+  /** After a preset is applied or undone: save the settings, re-apply the look classes, re-place the editor and redraw
+   * the sidebar, the view and Settings. */
   function after() {
     saveSettings(); LF.applyClasses();
     try { if (window.placeEditor) window.placeEditor(); } catch (x) { console.error(x); }
@@ -177,6 +189,7 @@ const Presets = (() => {
     return out;
   }
   const userMap = () => { const m = S.settings[KEY]; return m && typeof m === "object" && !Array.isArray(m) ? m : {}; };
+  /** The user's own presets from settings (ids u…), each checked by cleanEntry, sorted by name. */
   const userList = () => Object.keys(userMap()).filter(id => /^u[\w-]{1,40}$/.test(id)).map(id => { const x = cleanEntry(userMap()[id], false); return x && Object.assign(x, { id, user: true, about: () => "" }); }).filter(Boolean)
     .sort((a, b) => a.name.localeCompare(b.name));
   const all = () => BUILT.concat([RESET], userList());
@@ -188,11 +201,15 @@ const Presets = (() => {
     entries(RESET).forEach(e => { out[e.scope][e.key] = clone(cur(e)); });
     return out;
   }
+  /** Store (or with x empty, delete) the user preset id in S.settings.userPresets with an updatedAt stamp, removing the
+   * key when no preset is left; saves and redraws Settings. */
   function writeUser(id, x) {
     const m = Object.assign({}, userMap()); if (x) m[id] = Object.assign({}, x, { updatedAt: Date.now() }); else delete m[id];
     if (Object.keys(m).length) S.settings[KEY] = m; else delete S.settings[KEY];
     saveSettings(); if (window.refreshSettings) window.refreshSettings();
   }
+  /** Save a new user preset named name from data (default: a snapshot of the current settings). Refuses an empty name
+   * or more than MAX_USER presets. Returns the new id or null. */
   function save(name, data) {
     name = cleanName(name); if (!name) return null;
     if (Object.keys(userMap()).length >= MAX_USER) { toast(T("full", "You have {n} presets, the most Trellis keeps. Delete one first.", { n: MAX_USER })); return null; }
@@ -200,6 +217,7 @@ const Presets = (() => {
     writeUser(id, Object.assign({ name }, data || snapshot()));
     return id;
   }
+  /** Rename a user preset. Returns false when the preset is missing or the name is empty. */
   function rename(id, name) { const x = userMap()[id]; name = cleanName(name); if (!x || !name) return false; writeUser(id, Object.assign({}, x, { name })); return true; }
   function remove(id) { const x = userMap()[id]; if (!x) return null; writeUser(id, null); return () => writeUser(id, x); }
 
@@ -232,7 +250,10 @@ const Presets = (() => {
       Object.keys(part).forEach(k => { if (valid(s, k, part[k])) x[s][k] = clone(part[k]); else skipped.push(s + ":" + k); }); });
     return { ok: true, preset: x, skipped, newer: f.version > VERSION };
   }
+  /** Show an import error in a modal; returns the read result unchanged. */
   const fail = r => { openModal(`<h2>${esc(T("import", "Import a preset"))}</h2><p class="fl-err" role="alert">${esc(r.error)}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.close"))}</button></div>`); return r; };
+  /** Import a preset file's text: read and check it (readFile), save its valid settings as a new user preset and toast
+   * what was imported and skipped. Returns the read result with the new id (null when nothing was saved). */
   function importText(src) {
     const r = readFile(src); if (!r.ok) return fail(r);
     const n = Object.keys(r.preset.settings).length + Object.keys(r.preset.device).length;
@@ -250,6 +271,8 @@ const Presets = (() => {
     reviewContexts: () => L("w13e.rvCtx"), navHidden: () => E("Sidebar") };
   const labelOf = c => { const r = c.e ? c.e.r : resolve(c.scope, c.key); return r && r.row ? r.row.label() : KEY_LABEL[c.key] ? KEY_LABEL[c.key]() : c.key; };
   const DATES = { iso: "2026-12-31", dmy: "31/12/2026", mdy: "12/31/2026", dmon: "31 Dec 2026" };
+  /** A preset value as text for the preview list: the row option's label, On / Off, the mode, notes look, key preset or
+   * density names, the date format and the review interval, else the raw value. */
   function valueOf(c, v) {
     const r = c.e ? c.e.r : resolve(c.scope, c.key);
     if (r && r.row) { const x = r.row.options.find(o => J(o.value) === J(v)); return x ? x.label() : v == null || v === "" ? "—" : String(v); }
@@ -267,6 +290,8 @@ const Presets = (() => {
 
   /* ---------- the confirm step ---------- */
   let PREVIEW = null;
+  /** For a preset that names an Inbox mode different from the active workspace's: a note with a link to the Inbox mode
+   * control (the mode is a workspace record, so the preset does not change it). */
   function inboxNote(p) {
     if (!p.inbox) return "";
     let now = null; try { now = Engine.liveInbox(Store.all("projects"), wsActive()) ? "project" : "status"; } catch (x) { return ""; }
@@ -313,6 +338,8 @@ const Presets = (() => {
       <span class="pst-n muted">${esc(n ? T("changes", "{count, plural, one {Changes # setting} other {Changes # settings}}", { count: n }) : L("cho.ofNone"))} · ${esc(T("of", "{n} of {total} match", { n: m.n, total: m.total }))}</span>
       <span class="pst-btns"><button type="button" class="btn sm" data-act="pst-preview" data-v="${esc(p.id)}" aria-label="${esc(E("Preview") + ": " + nameOf(p))}">${esc(E("Preview"))}</button>${p.user ? `<button type="button" class="btn sm" data-act="pst-ren" data-v="${esc(p.id)}" aria-label="${esc(E("Rename") + ": " + p.name)}">${esc(E("Rename"))}</button><button type="button" class="btn sm" data-act="pst-export" data-v="${esc(p.id)}" aria-label="${esc(E("Export") + ": " + p.name)}">${esc(E("Export"))}</button><button type="button" class="btn sm" data-act="pst-del" data-v="${esc(p.id)}" aria-label="${esc(E("Delete") + ": " + p.name)}">${esc(E("Delete"))}</button>` : ""}</span></div>`;
   }
+  /** The Presets screen: intro, the closest matching preset, cards for the built-in presets and Reset, the user's own
+   * presets, and the save and import controls. */
   function html() {
     const c = closest(); const mine = userList();
     return `<p class="muted pst-intro">${esc(T("intro", "Work like another app in one step, or keep your own settings as a preset."))}</p>
