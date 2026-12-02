@@ -252,8 +252,10 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
     ok(await ev(() => { const m = document.querySelector("#ux-rich .afe-math math"); return !!m && !!m.querySelector("mfrac") && !!m.querySelector("msup"); }), "math block renders (built-in MathML when KaTeX is blocked)");
     await type("Area is $\\pi r^2$ ok");
     ok(await ev(() => !!document.querySelector("#ux-rich .afe-imath math")), "inline $…$ becomes a formula");
+    await ev(() => { AFE.noCdn = true; }); // the library blocked (app/vendor may hold a copy now: R10N-08)
     await type(["Enter", "```mermaid", "Enter", "graph TD;A-->B"]); await wait(500);
     ok(await ev(() => /could not be loaded/.test(document.querySelector("#ux-rich .afe-mermaid").textContent)), "Mermaid preview degrades to a note when the library is blocked");
+    await ev(() => { AFE.noCdn = false; });
     const md = await save(id);
     ok(/\$\$\n\\frac\{a\}\{b\} \+ x\^2\n\$\$/.test(md) && /Area is \$\\pi r\^2\$ ok/.test(md) && /```mermaid\ngraph TD;A-->B\n```/.test(md), "stored as $$…$$, $…$ and ```mermaid: " + JSON.stringify(md));
     const pv = await ev(md => notesMarkdownHTML(md), md);
