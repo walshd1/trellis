@@ -15,20 +15,28 @@ const TrellisP2PUI = (() => {
   const errText = e => String((e && (e.message || e.code)) || e);
   const isOpen = () => !!document.querySelector("[data-p2p]");
   const show = html => { if (isOpen()) document.querySelector("[data-p2p]").innerHTML = html; else openModal(`<div class="p2p" data-p2p>${html}</div>`); };
+  /** An SVG QR code of text (error correction M, at most version 25); empty when the text does not fit. */
   function qrHTML(text) {
     try { const q = TrellisQR.encode(text, { ecl: "M", maxVersion: 25 }); return `<div class="p2p-qr" data-p2p-qr="${q.version}" aria-hidden="true">${TrellisQR.toSvg(q, { scale: 4 })}</div>`; }
     catch (e) { return ""; }
   }
   const when = t => { if (!t) return T("never", "not seen yet"); try { return new Date(t).toLocaleString(); } catch (e) { return ""; } };
+  /** A "Scan a QR code" button where the browser has BarcodeDetector and a camera API; empty otherwise. */
   const scanBtn = () => ("BarcodeDetector" in window && navigator.mediaDevices ? ` <button type="button" class="btn sm" data-act="p2p-scan">${esc(T("scan", "Scan a QR code"))}</button>` : "");
+  /** A form (data-form form) with a textarea to paste a pairing code, placeholder ph and submit label. */
   const pasteForm = (form, ph, label) => `<form data-form="${form}" class="stack"><textarea class="ctl" name="code" rows="3" maxlength="4096" spellcheck="false" placeholder="${esc(ph)}" aria-label="${esc(ph)}"></textarea><div class="hstack"><button class="btn primary">${esc(label)}</button>${scanBtn()}</div></form>`;
+  /** A read-only textarea with a code to hand to the other device, with a Copy button. */
   const outBox = text => `<textarea class="ctl" id="p2p-out" rows="4" readonly spellcheck="false">${esc(text)}</textarea><div class="hstack"><button type="button" class="btn sm" data-act="p2p-copy">${esc(T("copy", "Copy"))}</button></div>${qrHTML(text)}`;
 
+  /** Re-read the group's devices and whether this device holds the admin key, then redraw. */
   async function refresh() {
     const a = V.app; if (!a) return;
     V.devs = await a.devices().catch(() => []); V.admin = await a.hasAdmin().catch(() => false);
     redraw();
   }
+  /** Draw the direct-sync dialog for the current state: errors and messages, a pending add / join confirmation, the
+   * group's devices, pairing codes (text and QR), recovery code and admin actions, and the automatic-connection status.
+   * Does nothing when the dialog is closed. */
   function redraw() {
     if (!isOpen()) return;
     const a = V.app, st = a.status(), c = a.conf(), ask = a.ask;
@@ -101,6 +109,8 @@ const TrellisP2PUI = (() => {
     h += `<p><button type="button" class="btn sm" data-act="p2p-leave">${esc(V.confirm === "leave" ? T("leaveQ", "Click again to leave: this device stops syncing directly; its data stays.") : T("leave", "Leave the group on this device"))}</button></p>`;
     show(h);
   }
+  /** Run an async UI action once at a time: clears the message, shows a thrown error as text, then refreshes; then(r)
+   * gets the result. */
   const busy = async (fn, then) => {
     if (V.busy) return; V.busy = true; V.err = ""; V.msg = "";
     try { const r = await fn(); if (then) then(r); } catch (e) { V.err = errText(e); } finally { V.busy = false; await refresh(); }

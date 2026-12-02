@@ -63,6 +63,7 @@ const TrellisSpaces = (() => {
   const conf = () => { const m = meta(); const c = m ? m.get("spaces", null) : null; return plain(c) ? c : { on: false, list: {} }; };
   const listMap = () => (plain(conf().list) ? conf().list : {});
   const saveConf = c => { const m = meta(); if (m) m.set("spaces", c); };
+  /** Merge patch into this device's record of space wsId in device meta "spaces" and save. Returns the new record. */
   function patchSpace(wsId, patch) { const c = Object.assign({}, conf()); c.list = Object.assign({}, listMap()); c.list[wsId] = Object.assign({}, c.list[wsId] || {}, patch); saveConf(c); return c.list[wsId]; }
   const get = wsId => (own(listMap(), wsId) ? listMap()[wsId] : null);
   const list = () => Object.keys(listMap()).map(id => Object.assign({ wsId: id }, listMap()[id]));
@@ -125,10 +126,15 @@ const TrellisSpaces = (() => {
     return Object.assign({ host, spaceId: m[1], secret: m[2] }, m[3] ? { genesis: b64uHex(m[3]) } : {}, m[4] ? { kinv: m[4] } : {});
   }
   const hexB64u = h => btoa(String(h).match(/../g).map(x => String.fromCharCode(parseInt(x, 16))).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  /** Hex of a base64url string. */
   function b64uHex(s) { const t = s.replace(/-/g, "+").replace(/_/g, "/"); const b = atob(t + "===".slice((t.length + 3) % 4)); let o = ""; for (let i = 0; i < b.length; i++) o += b.charCodeAt(i).toString(16).padStart(2, "0"); return o; }
   const hostLabel = base => String(base || "").replace(/^https:\/\//, "");
+  /** The invite link for a space: this page's address with #join=<host>/<spaceId>.<secret>[.<genesis>[.<kinv>]]. */
   const linkOf = (base, spaceId, secret, genesis, kinv) => `${location.origin}${location.pathname}#join=${hostLabel(base)}/${spaceId}.${secret}${genesis ? "." + hexB64u(genesis) + (kinv ? "." + kinv : "") : ""}`;
+  /** An Error with status and body from a space server answer. */
   function httpErr(status, body, msg) { const e = new Error(msg || (body && body.error) || "HTTP " + status); e.status = status; e.body = body || null; return e; }
+  /** Call a space server: JSON request with an optional bearer token, answer up to 8 MB parsed with SafeJSON limits.
+   * Throws httpErr (status 0 when unreachable, 413 when too large, else the server's status and body). */
   async function call(base, method, path, { token = null, body } = {}) {
     const h = { Accept: "application/json" }; if (token) h.Authorization = "Bearer " + token; if (body !== undefined) h["Content-Type"] = "application/json";
     let res; try { res = await fetch(base + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store" }); }
@@ -157,6 +163,8 @@ const TrellisSpaces = (() => {
 
   /* ---------- workspace entries ---------- */
   const PALETTE = ["#5b8def", "#c06cf0", "#e2725b", "#2eae7a", "#d6a23a", "#4aa8c8"];
+  /** Make sure settings.workspaces has the Personal entry and an entry for space wsId with its name and {space: {host,
+   * spaceId}} (un-deleting it), and save when it changed. */
   function ensureEntry(wsId, name, host, spaceId) {
     const st = W && S.settings; if (!st) return;
     const listW = Array.isArray(st.workspaces) ? st.workspaces.slice() : [];
@@ -214,6 +222,8 @@ const TrellisSpaces = (() => {
     afterJoin(wsId);
     return Object.assign({ wsId }, get(wsId));
   }
+  /** After joining or creating space wsId: install the hooks, read the space and, once active, sync it, load the live
+   * channel and collaboration; start polling and redraw. */
   function afterJoin(wsId) { install(); refresh(wsId).catch(() => {}).then(() => { if (get(wsId) && get(wsId).status === "active") { sync(wsId).catch(() => {}); loadLive(); autoCollab(); } }); poll(wsId); rerender(); }
   /** Read the space (GET /v1/spaces/:id): name, my role, members, pending; the role takes effect at once. */
   async function refresh(wsId) {
@@ -258,6 +268,7 @@ const TrellisSpaces = (() => {
 
   /* ---------- sync: one engine per space ---------- */
   const SM = () => TrellisSyncMerge;
+  /** The records of workspace wsId as a snapshot-like state {tasks, projects, pages, settings: {}}. */
   function stateOf(wsId) {
     const o = {}; ["tasks", "projects", "pages"].forEach(c => { const m = {}; const all = Store.all(c); Object.keys(all).forEach(id => { const r = all[id]; if (r && r.workspaceId === wsId) m[id] = r; }); o[c] = m; });
     o.settings = {}; return o;
@@ -311,6 +322,8 @@ const TrellisSpaces = (() => {
     if (r && Array.isArray(r.hide)) hideRecords(wsId, r.hide);
     return { delta: (r && r.delta) || null };
   }
+  /** The delta-sync engine of space wsId (read-only for ro), made for its server, member token and node and reused
+   * while those stay the same; null without a token or node, or for an e2e space whose handle is not loaded yet. */
   function engineFor(wsId, ro) {
     const s = get(wsId); const tok = tokenOf(wsId); if (!s || !tok || !s.node) return null;
     const cur = T.engines.get(wsId); if (cur && cur.tok === tok && cur.host === s.host && cur.ro === !!ro) return cur.engine;
@@ -367,6 +380,7 @@ const TrellisSpaces = (() => {
   }
   const syncAll = () => Promise.all(list().filter(s => s.status === "active").map(s => sync(s.wsId).catch(e => ({ error: String(e && e.message || e) }))));
   function stop(wsId) { T.engines.delete(wsId); clearTimeout(T.timers.get("sync:" + wsId)); clearTimeout(T.timers.get("poll:" + wsId)); }
+  /** Sync space wsId after ms, replacing a sync already scheduled for it. */
   function schedule(wsId, ms) {
     if (T.test.noTimers) return;
     clearTimeout(T.timers.get("sync:" + wsId));
@@ -384,6 +398,8 @@ const TrellisSpaces = (() => {
   const VJ = v => JSON.stringify(v == null || v === false ? null : v);
   let vsDue = false;
   const vsSave = () => { if (!vsDue) { vsDue = true; Promise.resolve().then(() => { vsDue = false; saveSettings(); }); } };
+  /** Store this member's own view value k (My Day, Focus, pin or ranks) of space task r in settings.memberView (removed
+   * when empty) with a time stamp; saves on the next microtask when it changed. */
   function vsSet(r, k, v, at) {
     const st = S.settings; if (!st) return; const m = plain(st.memberView) ? st.memberView : (st.memberView = {}); const key = vkey(r, k);
     const none = v == null || v === false || (k === "pos" && !Object.keys(v).length);
@@ -396,8 +412,11 @@ const TrellisSpaces = (() => {
   /* Before an edit (updateTask, completion) the record object carries this member's values, so the edit rules see them;
      vsDivert then compares with these (HYD), moves changes to the overlay and puts the record's own values back. */
   const HYD = new WeakSet();
+  /** Put this member's own view values onto a space task record read from the store (and remember it as hydrated). */
   function vsHydrate(t) { if (!isSpaceRec(t)) return; HYD.add(t); VF.forEach(k => { t[k] = vsGet(t, k); }); t.pos = Object.assign(pick(t.pos, k => !pk(k)), vsGet(t, "pos")); }
   const VSKIP = ["remote", "load", "migrate", "restore", "sandbox"];
+  /** Store interceptor for a local put of a space task: personal view fields that changed go to settings.memberView and
+   * the record keeps its committed values, so they never reach the shared record. */
   function vsDivert(op, os) {
     const r = op.rec;
     if (op.coll !== "tasks" || op.kind !== "put" || !r || r.id == null || T.applying || !isSpaceRec(r) || os.some(o => VSKIP.includes(o))) return;
@@ -424,6 +443,9 @@ const TrellisSpaces = (() => {
   /* ---------- hooks (each returns at once while no space exists) ---------- */
   let installed = false;
   const curJson = (coll, id) => (Store.committed ? Store.committed(coll, id) : undefined);
+  /** Install the hooks that make spaces work, once (each returns at once while no space exists): the Shared with me
+   * route, stamping and logging under the space's node, workspace boundaries for local writes and the personal sync,
+   * view state, syncing soon after a local change, read-only guards for viewers and the space banner. */
   function install() {
     if (installed || !W || !Store) return; installed = true;
     // round 10: "Shared with me" (pages shared with this member or guest, js/spaces/share-ui.js, loaded on first use)
@@ -624,6 +646,8 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     const qa = W.document.getElementById("qa"); if (qa) { qa.disabled = ro; qa.title = ro ? SP("roQa", "This shared space is read-only for you.") : ""; }
     return { ws, s, role, ro };
   }
+  /** Show the banner of the open space above the view: the member's role, or the viewer, pending or removed note, with
+   * a Manage button. */
   function applyMode() {
     const m = applyRole(); if (!m) return;
     const { ws, s, role, ro } = m;
@@ -675,6 +699,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   }
   /** Notes of a space workspace hold remote images until clicked (js/security/client-hardening.js). */
   const holdImages = () => active() && isSpaceWs(openWs());
+  /** Toast msg unless another toast from here went out in the last 1.5 s. */
   function toastOnce(msg) { if (!W || !toast) return; const t = Date.now(); if (t - T.toastAt < 1500) return; T.toastAt = t; try { toast(msg); } catch (e) { /* no view */ } }
   function rerender() { try { if (W && scheduleRender && S.ready) { applyRole(); scheduleRender(); } } catch (e) { /* no view */ } }
 
@@ -682,6 +707,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   let uiP = null, UI = null;
   /** spaces-ui.js registers itself here when it has loaded. */
   const registerUI = u => { UI = u; };
+  /** Load js/spaces/spaces-ui.js once; resolves with its API. */
   function loadUI() {
     if (UI) return Promise.resolve(UI);
     if (!uiP) uiP = new Promise((res, rej) => { const s = W.document.createElement("script"); s.src = "js/spaces/spaces-ui.js"; s.async = true; s.onload = () => (UI ? res(UI) : rej(new Error("spaces-ui"))); s.onerror = () => { uiP = null; rej(new Error("spaces-ui")); }; W.document.head.appendChild(s); });
@@ -716,6 +742,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
      demand once this device holds or creates one: personal use and plain spaces load none of it) ---------- */
   let e2eP = null;
   const E2E_LIBS = [["lib/bytes.js", () => typeof TrellisBytes === "object"], ["lib/roster.js", () => typeof TrellisRoster === "object"], ["js/spaces/identity.js", () => typeof TrellisIdentity === "object"], ["lib/peer-proto.js", () => typeof TrellisPeerProto === "object"], ["lib/gc-mark.js", () => typeof TrellisGcMark === "object"], ["js/spaces/spaces-e2e.js", () => typeof TrellisSpacesE2E === "object"]];
+  /** Load the end-to-end scripts (E2E_LIBS) in order, skipping those present; one shared load, reset after a failure. */
   function loadE2E() {
     if (E2E_LIBS.every(x => x[1]())) return Promise.resolve(true);
     if (!e2eP) e2eP = E2E_LIBS.reduce((p, [src, has]) => p.then(() => (has() ? null : new Promise((res, rej) => { const el = W.document.createElement("script"); el.src = src; el.async = true; el.onload = res; el.onerror = () => rej(new Error(src)); W.document.head.appendChild(el); }))), Promise.resolve())
@@ -723,6 +750,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     return e2eP;
   }
   let E2A = null; // the glue (spaces-e2e.js app()), once loaded
+  /** The end-to-end app object (TrellisSpacesE2E.app with this file's helpers), loading the scripts first; made once. */
   const e2e = () => loadE2E().then(() => E2A || (E2A = TrellisSpacesE2E.app({ meta, plain, own, get, api, call, httpErr, roleOf, rank, RANK, canEdit, patchSpace, stateOf, applySpace, refresh, schedule, sync: w => sync(w), reseal: w => e2eReseal(w), toastOnce, SP, myName, TS, T, Store, DS: TrellisDeltaSync, SM: SM(), Identity: TrellisIdentity, Sync: TrellisSync, Roster: TrellisRoster })));
   const e2eOf = wsId => e2e().then(a => a.handle(wsId));
   const e2eJoin = (wsId, j, node) => e2e().then(a => a.join(wsId, j, node));
@@ -764,6 +792,8 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
       ACT["sp-sync"] = (el, e, c) => { const id = c && c.v; (id ? sync(id) : syncAll()).then(() => { toastOnce(SP("synced", "Shared spaces synced.")); rerender(); }, err => toastOnce(String(err && err.message || err))); };
     }
   }
+  /** Settings → Sync → Shared spaces (Labs): the help, the switch and the spaces on this device with role or state and
+   * the last sync error. */
   function settingsHTML() {
     const c = conf();
     const rows = list().map(s => {

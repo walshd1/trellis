@@ -31,11 +31,15 @@ const TrellisLiveBoard = (() => {
     const st = E.state; if (!st || !st.svg || !st.pid || !LV.RID_RE.test(st.pid) || !st.host.isConnected) return null;
     const h = LV.here(); return h && h.rec && h.rec.coll === "pages" && h.rec.id === st.pid && LV.isLive(h.ws) ? { st, h } : null;
   }
+  /** The cursor message for open board b: the pointer in board coordinates (the view centre without a pointer), up to
+   * 50 selected element ids, and out: true when the pointer is off the board. */
   function message(b) {
     const sel = [...b.st.sel].filter(x => typeof x === "string" && LV.RID_RE.test(x)).slice(0, 50).sort();
     const p = ptr ? G.toWorld(b.st.view, ptr.sx, ptr.sy) : R.viewCentre();
     return Object.assign({ kind: "cursor", rec: { coll: "pages", id: b.st.pid }, canvas: { x: r1(p.x), y: r1(p.y) }, sel }, ptr && ptr.in ? {} : { out: true });
   }
+  /** Send the cursor message when it changed (or for the heartbeat); a closed board sends one last empty message to the
+   * space it was open in, a hidden tab sends nothing. */
   function flush() {
     timer = null;
     // a hidden tab says nothing (js/spaces/live.js has sent presence {on: false}; a cursor now would bring the member back)
@@ -52,6 +56,9 @@ const TrellisLiveBoard = (() => {
   }
   const soon = () => { if (!timer) timer = setTimeout(flush, Math.max(0, lastAt + SEND_MS - Date.now())); };
 
+  /** Draw the other members' cursors on board lay: pointer and name, dashed outlines around their selected elements,
+   * and a disc with initials at the board's edge for a pointer outside the visible part; cursors older than STALE_MS or
+   * for another page are skipped. */
   function draw(lay, list) {
     const st = E.state; if (!st || !st.svg || !st.host.isConnected) return;
     const sr = st.svg.getBoundingClientRect(); if (!sr.width || !sr.height) return;

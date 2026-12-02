@@ -62,6 +62,8 @@ const TrellisP2PApp = (() => {
 
   /* ---------- the recovery code and the sealed admin key ---------- */
   function b32(u) { let out = "", bits = 0, val = 0; for (const b of u) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += B32U[(val >>> (bits - 5)) & 31]; bits -= 5; } val &= (1 << bits) - 1; } if (bits) out += B32U[(val << (5 - bits)) & 31]; return out; }
+  /** A new admin recovery code: 16 random bytes plus one check byte (the first byte of their SHA-256), as base32 in
+   * groups of four; returns {secret, text}. */
   async function newCode() { const r = rand(16); const h = new Uint8Array(await subtle().digest("SHA-256", r)); const t = b32(cat(r, h.subarray(0, 1))); return { secret: r, text: t.match(/.{1,4}/g).join("-") }; }
   /** The 16 secret bytes of a typed recovery code (its check byte must match). */
   async function codeSecret(text) {
@@ -78,15 +80,21 @@ const TrellisP2PApp = (() => {
     return sec;
   }
   const b64u = RTC.b64u, fromB64u = RTC.fromB64u;
+  /** The AES-GCM key that seals the admin key under a recovery code's secret: PBKDF2-SHA256 (ITER iterations) with
+   * salt. */
   async function codeKey(secret, salt) {
     const base = await subtle().importKey("raw", secret, "PBKDF2", false, ["deriveKey"]);
     return subtle().deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations: ITER }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   }
+  /** Seal the admin private key (PKCS#8) under the recovery code: "a1.<salt>.<iv>.<ciphertext>", AES-GCM with the group
+   * id and admin kid as associated data. */
   async function sealAdmin(pkcs8, secret, gid, kid) {
     const salt = rand(16), iv = rand(12); const k = await codeKey(secret, salt);
     const ct = new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: adminAad(gid, kid) }, k, pkcs8));
     return ["a1", b64u(salt), b64u(iv), b64u(ct)].join(".");
   }
+  /** Open a sealed admin key (sealAdmin's format) with the recovery code's secret. Throws no_admin for a missing or
+   * malformed wrap and bad_code when the code does not open it. */
   async function openAdmin(wrap, secret, gid, kid) {
     const p = String(wrap || "").split("."); if (p.length !== 4 || p[0] !== "a1") throw ERR("no_admin", T("noAdminWrap", "This device has no sealed admin key for the group."));
     const k = await codeKey(secret, fromB64u(p[1]));
@@ -112,6 +120,9 @@ const TrellisP2PApp = (() => {
     };
   }
 
+  /** Start (or return) the direct-sync app for this device: opens the group from device meta and IndexedDB and returns
+   * the app handle (status, devices, create / pair / join / remove, ask, nudge, on(listener) …; see the header).
+   * app.ready resolves once the group is open, also after an error (kept as lastErr). */
   function start() {
     if (api.current) return api.current;
     const listeners = new Set();

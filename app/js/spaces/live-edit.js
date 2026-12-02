@@ -60,6 +60,7 @@ const TrellisLiveEdit = (() => {
     for (let x = el; x && x !== ed; x = x.parentElement) { if (x.getAttribute("contenteditable") === "false" || /^(PRE|TABLE|CODE)$/.test(x.tagName)) return false; }
     return true;
   }
+  /** The block's own text nodes, leaving out text inside non-editable atoms (contenteditable=false). */
   function tnodes(ed, el) {
     return LV.textNodes(ed, el).filter(n => { for (let x = n.parentElement; x && x !== el; x = x.parentElement) if (x.getAttribute && x.getAttribute("contenteditable") === "false") return false; return true; });
   }
@@ -118,15 +119,20 @@ const TrellisLiveEdit = (() => {
   /** Of two sessions for one block, the one every device keeps (the other gives way). */
   const first = (a, b) => (a.base + "|" + a.block < b.base + "|" + b.block ? a : b);
   function newSite() { T.siteSeq++; return ("s" + LV.TAB.slice(0, 8) + T.siteSeq.toString(36)).slice(0, 16); }
+  /** Create a live session for block of record c (ws, rec, field, seg) from base, dropping the oldest unbound session
+   * when MAX_SESSIONS are open (null when all are bound). */
   function newSession(c, block, base) {
     if (T.sessions.size >= MAX_SESSIONS) { const old = [...T.sessions.values()].filter(x => !x.el).sort((a, b) => a.at - b.at)[0]; if (!old) return null; drop(old, "full"); }
     const S = { key: keyOf(c.ws, c.rec, c.field, c.seg, block, base), ws: c.ws, rec: c.rec, field: c.field, seg: c.seg, block, base, ord: +block.slice(1), site: newSite(), doc: null, el: null, ed: null, tag: null, out: [], outAt: 0, log: [], q: 0, seen: new Map(), at: now(), askAt: 0, sending: false, retryAt: 0 };
     T.sessions.set(S.key, S); return S;
   }
+  /** Attach session S to block element el of editor ed (and index it by element). */
   function bind(S, ed, el) {
     if (S.el && T.byEl.get(S.el) === S) T.byEl.delete(S.el);
     S.ed = ed; S.el = el; S.tag = el.tagName; S.ord = LV.blocks(ed).indexOf(el); T.byEl.set(el, S);
   }
+  /** End session S (why: full, stale, yield …); when it had a block, ask EditMerge to show a stored change held back
+   * for it. */
   function drop(S, why) {
     if (T.sessions.get(S.key) === S) T.sessions.delete(S.key);
     const had = !!S.el; if (S.el && T.byEl.get(S.el) === S) T.byEl.delete(S.el);
@@ -153,6 +159,7 @@ const TrellisLiveEdit = (() => {
     const a = offsetOf(S.ed, S.el, s.anchorNode, s.anchorOffset); const f = S.el.contains(s.focusNode) ? offsetOf(S.ed, S.el, s.focusNode, s.focusOffset) : -1;
     return a < 0 ? null : { a, f };
   }
+  /** Put the selection at text offsets a (anchor) and f (focus; same as a when negative) inside the session's block. */
   function setCaret(S, a, f) {
     const s = W.getSelection(); const pa = pointAt(S.ed, S.el, a); const pf = f >= 0 ? pointAt(S.ed, S.el, f) : pa;
     try { s.setBaseAndExtent(pa.node, pa.offset, pf.node, pf.offset); } catch (e) { /* the browser keeps its caret */ }
@@ -176,6 +183,8 @@ const TrellisLiveEdit = (() => {
   /** Ops small enough for one 4 KB message whatever the script: inserts of at most 256 characters (UTF-8 up to 4 bytes
       each), deletes of at most 64 ranges. */
   const WIRE_INSERT = 256, WIRE_RANGES = 64;
+  /** Apply a local edit (delete del characters at pos, insert ins) to the session document and return the wire ops,
+   * split into wire-sized pieces; null when the text would pass the size limit. */
   function localEdit(doc, pos, del, ins) {
     if (ins && doc.length() - Math.max(0, del) + ins.length > SQ.LIMITS.MAX_CHARS) return null;
     const out = [];
@@ -251,6 +260,8 @@ const TrellisLiveEdit = (() => {
   const utf8 = s => { let b = 0; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); b += c < 0x80 ? 1 : c < 0x800 ? 2 : c >= 0xd800 && c <= 0xdbff ? 4 : c >= 0xdc00 && c <= 0xdfff ? 0 : 3; } return b; };
   let flushTimer = null;
   const flushSoon = () => { if (!flushTimer) flushTimer = setTimeout(flush, FLUSH_MS); };
+  /** Send each session's pending ops as one batch (size-limited), retrying 300 ms after a failure; stale ops drop the
+   * session instead. Called at most every FLUSH_MS. */
   function flush() {
     flushTimer = null; let more = false;
     for (const S of T.sessions.values()) {
@@ -402,6 +413,8 @@ const TrellisLiveEdit = (() => {
     const snap = SafeJSON.or(a.parts.join(""), undefined, { maxBytes: 8388608, maxDepth: 64 }); if (snap === undefined) return;
     const S = T.sessions.get(key); if (S && S.askAt) onSnapshot(S, snap);
   }
+  /** Answer a late joiner (member to, tab) with the session's snapshot in pieces (up to MAX_PIECES), reconciling with
+   * the block first; each piece is retried up to three times. */
   async function answer(S, to, tab) {
     if (S.answering || !S.doc) return; S.answering = true;
     try {

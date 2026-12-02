@@ -75,12 +75,16 @@
   const V = { pid: null, msg: "", busy: false };
   const targets = () => active().filter(s => X.canEdit(s.wsId));
   const serverSet = () => { const s = meta().get("w5dServer", {}) || {}; return !!(s.url && s.token); };
+  /** A project with its live sub-projects ({ids}) and the live tasks in any of them ({tasks}): what "Share this
+   * project" copies. */
   function treeOf(pid) {
     const ids = [pid].concat(projectDescendants(pid)).filter(id => live(Store.get("projects", id)));
     const set = new Set(ids);
     const tasks = Object.values(Store.all("tasks")).filter(t => live(t) && set.has(t.projectId));
     return { ids, tasks };
   }
+  /** The "Share this project" dialog: how many projects and tasks move, the spaces this member may edit (or a new space
+   * on the sync server, when one is set up), "Keep my personal copy" and the confirm button. */
   function shareHTML() {
     const p = Store.get("projects", V.pid); if (!p) return "";
     const { ids, tasks } = treeOf(V.pid); const ts = targets(); const can = serverSet();
@@ -96,6 +100,7 @@
         <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(X.SP("cancel", "Cancel"))}</button><button class="btn primary" ${V.busy || (!ts.length && !can) ? "disabled" : ""}>${esc(IT("shareGo", "Move into the space"))}</button></div>
       </form></div>`;
   }
+  /** Open the share dialog for project pid; refuses (with a notice) a project already in a space and the Inbox project. */
   function share(pid) {
     const p = Store.get("projects", pid); if (!live(p)) return;
     if (X.isSpaceRec(p)) { toastSafe(IT("already", "This project is already in a shared space.")); return; }
@@ -114,6 +119,9 @@
     for (const it of items) if (refs.has(it.ref)) { try { await P.call("DELETE", "/v1/publish/" + it.id); n++; } catch (e) { /* gone already */ } }
     return n;
   }
+  /** Copy project pid with its sub-projects and tasks into space workspace wsId as new records (new ids, relations and
+   * parents remapped, personal-only fields, Dropbox locations and device names stripped) in one Store batch, without
+   * sending mention notices. Returns the new id of the top project. */
   function copyInto(pid, wsId) {
     const { ids, tasks } = treeOf(pid); const now = Date.now();
     const pmap = {}, tmap = {}; ids.forEach(id => { pmap[id] = newId(); }); tasks.forEach(t => { tmap[t.id] = newId(); });
@@ -221,6 +229,8 @@
     (Array.isArray(r.comments) ? r.comments : []).forEach(c => { if (c && c.id && typeof c.text === "string") o["comment:" + c.id] = c.text; });
     return o;
   }
+  /** About 200 characters of text around the first "@name" (the start of the text when it is not found) for a mention
+   * notice. */
   const excerptOf = (text, name) => { const s = String(text || "").replace(/\s+/g, " "); const i = s.toLowerCase().indexOf("@" + String(name).toLowerCase()); return (i < 0 ? s.slice(0, 200) : s.slice(Math.max(0, i - 60), i + 140)).trim(); };
   const titleOf = (coll, r) => String((r && (coll === "projects" ? r.name : r.title)) || "").slice(0, 120);
   Store.intercept((op, origins) => {
@@ -248,6 +258,8 @@
     }
     return n;
   }
+  /** Send a mention notice o to members to of space wsId (POST notify; in an end-to-end space one sealed box per
+   * recipient, bound to that recipient). Resolves to the server's answer or null (not allowed to post, error). */
   async function sendNotice(wsId, to, o) {
     const s = spaceOf(wsId); if (!s || !to.length || !canPost(wsId)) return null;
     T.sent.push({ wsId, to, where: o.where, e2e: !!s.e2e });
@@ -262,6 +274,8 @@
     const q = (T.inboxQ.get(wsId) || Promise.resolve()).then(() => pullInboxNow(wsId)).catch(() => 0);
     T.inboxQ.set(wsId, q); return q;
   }
+  /** Fetch the member's new notices of space wsId since the last one seen (up to 5 pages; sealed boxes opened with
+   * per-sender replay counters) and deliver those from other members. Resolves to how many were delivered. */
   async function pullInboxNow(wsId) {
     const s = spaceOf(wsId); if (!s) return 0;
     let since = Number(cm(wsId).inbox) || 0, got = 0; const seen = Object.assign({}, plain(cm(wsId).boxSeen) ? cm(wsId).boxSeen : {}); // per-sender counters (replays)
@@ -280,6 +294,8 @@
     return got;
   }
   const COLL = { tasks: 1, projects: 1, pages: 1 };
+  /** Show one received mention notice n: add it to the Notifications inbox (trellis:notify), toast it, send a system
+   * notification when the page is hidden (muted chats excepted) and sync the space when the item is not here yet. */
   function deliver(wsId, n, o) {
     const by = nameOf(o.from); const text = String(o.excerpt || "").slice(0, 200);
     const coll = COLL[o.coll] ? o.coll : null; const id = typeof o.id === "string" ? o.id.slice(0, 80) : null;
@@ -302,6 +318,8 @@
   /* ---------- Web Push: this device's subscription, registered with each space (private previews under the app lock) ---------- */
   const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const lockedNow = () => { try { return !!localStorage.getItem("trellis-lock-v1"); } catch (e) { return false; } };
+  /** Register this device's Web Push subscription with space wsId (with private previews while the app lock is on) when
+   * it subscribed with the same server key; skipped when unchanged within a day. Resolves to whether pushes are set up. */
   async function registerPush(wsId) {
     if (!navigator.serviceWorker || !navigator.serviceWorker.getRegistration) return false;
     const reg = await navigator.serviceWorker.getRegistration().catch(() => null); const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription().catch(() => null) : null;
@@ -330,6 +348,9 @@
     else if (o.op === "del" && (m.by === by || X.rank(((membersOf(wsId).find(x => x.id === by)) || {}).role) >= X.RANK.admin)) { m.deleted = true; m.text = ""; }
     else if (o.op === "react" && EMOJI.concat(Object.keys(m.reacts)).includes(o.emoji)) { const l = new Set(m.reacts[o.emoji] || []); if (o.on === false) l.delete(by); else l.add(by); if (l.size) m.reacts[o.emoji] = [...l]; else delete m.reacts[o.emoji]; }
   }
+  /** Fetch the chat messages of space wsId added since the last one (up to 20 pages; sealed messages opened in an
+   * end-to-end space) and fold them into the chat state; announces new messages from others once the chat is loaded.
+   * One fetch at a time: a call meanwhile asks for one more round. */
   function loadChat(wsId) {
     const c = chatOf(wsId); if (c.busy) { c.again = true; return c.busy; }
     c.busy = (async () => {
@@ -351,19 +372,29 @@
   }
   /** This device's chat notifications for a space: "all" (every message from others), "mentions" (default), "none". */
   const ntfOf = wsId => (/^(all|none)$/.test(cm(wsId).ntf || "") ? cm(wsId).ntf : "mentions");
+  /** Announce a new chat message m (toast, and a system notification when the page is hidden) when the space notifies
+   * every message and the chat is not open on screen. */
   function announce(wsId, m) {
     if (ntfOf(wsId) !== "all" || (onChat() && curWs() === wsId && !document.hidden)) return;
     const msg = nameOf(m.by) + ": " + m.text.slice(0, 140); T.announced = (T.announced || 0) + 1;
     toastSafe(msg); if (document.hidden) { try { sysNotify(IT("chat", "Chat") + " · " + ((X.get(wsId) || {}).name || ""), msg, null); } catch (e) { /* no notifications */ } }
   }
+  /** How many chat messages of space wsId from other members are newer than this device's read mark (deleted ones not
+   * counted). */
   const unread = wsId => { const c = T.chat.get(wsId); if (!c) return 0; const read = Number(cm(wsId).read) || 0; const mine = me(wsId); let k = 0; c.msgs.forEach(m => { if (m.n > read && m.by !== mine && !m.deleted) k++; }); return k; };
   const unreadAll = () => active().reduce((a, s) => a + unread(s.wsId), 0);
+  /** The space whose chat is shown: the open workspace when it is a space, else the last chosen one, else the first
+   * active space. */
   const curWs = () => { const o = X.openWs(); if (spaceOf(o)) return o; if (S.ui.spcWs && spaceOf(S.ui.spcWs)) return S.ui.spcWs; const a = active()[0]; return a ? a.wsId : null; };
   const onChat = () => S.route === "space-chat";
+  /** After a chat load: move the read mark when the chat of that space is on screen, then redraw the view and the
+   * sidebar. */
   function after(wsId) {
     if (onChat() && curWs() === wsId && !document.hidden) { const c = chatOf(wsId); const top = c.order.length ? c.msgs.get(c.order[c.order.length - 1]).n : 0; if (top > (Number(cm(wsId).read) || 0)) cmSet(wsId, { read: Math.max(top, c.since) }); }
     try { if (onChat()) renderBody(); renderSide(); } catch (e) { /* no view */ }
   }
+  /** Post a chat op (message, edit, reaction …) to space wsId, sealed in an end-to-end space, then reload the chat.
+   * Throws for viewers. */
   async function postChat(wsId, op) {
     const s = spaceOf(wsId); if (!s || !canPost(wsId)) throw new Error(IT("viewerNote", "Viewers can only read. An admin can make you a commenter."));
     const body = s.e2e ? { sealed: await X.e2eOf(wsId).then(h => h.sealBox("chat", op)) } : op;
@@ -419,8 +450,12 @@
   }
   /** Files can be attached in plain spaces by editors and up (the attachment store's rule); not in end-to-end spaces. */
   const canAttach = wsId => { const s = spaceOf(wsId); return !!s && !s.e2e && rankOf(wsId) >= X.RANK.editor; };
+  /** A chat message time: hours and minutes today, else a short date. */
   const timeOf = at => { const d = new Date(at || 0); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); };
+  /** The title of a record a chat message links to, "Untitled", or "A deleted item". */
   function refLabel(ref) { const r = Store.get(ref.coll, ref.id); return r && !r.deletedAt ? titleOf(ref.coll, r) || LX("sub.untitled", "Untitled") : LX("plx.deletedItem", "A deleted item"); }
+  /** One chat message: avatar, name, time, edited mark, quoted reply, text (or the edit form while editing, or "Message
+   * deleted"), files, linked item, reactions and the actions this member may use. */
   function msgHTML(wsId, m, c) {
     const mine = m.by === me(wsId); const admin = rankOf(wsId) >= X.RANK.admin; const name = nameOf(m.by);
     const rp = m.reply ? c.msgs.get(m.reply) : null;
@@ -435,6 +470,8 @@
       ${m.deleted ? "" : `<div class="spc-acts">${reacts}${canPost(wsId) ? `<span class="spc-pickwrap"><button type="button" class="icon-btn sm" data-act="spc-react-pick" data-id="${esc(m.id)}" aria-label="${esc(LX("plx.reactions", "Reactions"))}" title="${esc(LX("plx.reactions", "Reactions"))}">☺+</button>${S.ui.spcPick === m.id ? `<span class="spc-pick" role="group" aria-label="${esc(LX("plx.reactions", "Reactions"))}">${EMOJI.map(e => `<button type="button" class="icon-btn sm" data-act="spc-react" data-id="${esc(m.id)}" data-v="${e}" aria-label="${e}">${e}</button>`).join("")}</span>` : ""}</span><button type="button" class="btn sm ghost" data-act="spc-reply" data-id="${esc(m.id)}">${esc(LX("dx.cm.reply", "Reply"))}</button>` : ""}${mine ? `<button type="button" class="btn sm ghost" data-act="spc-edit" data-id="${esc(m.id)}">${esc(LX("i7.s.Edit", "Edit"))}</button>` : ""}${mine || admin ? `<button type="button" class="btn sm ghost danger" data-act="spc-del" data-id="${esc(m.id)}">${esc(S.ui.spcDel === m.id ? IT("delSure", "Delete for everyone?") : LX("tpl.delete", "Delete"))}</button>` : ""}</div>`}
     </div></div>`;
   }
+  /** The space chat view: space and notification pickers, the messages, the reply / linked-item bar and the compose
+   * form; starts loading the chat when it is not loaded. */
   function chatHTML() {
     const wsId = curWs();
     if (!wsId) return emptyHTML("people", X.SP("none", "No shared spaces on this device yet."), X.SP("help", "Work on projects and pages with other people."));
@@ -467,6 +504,8 @@
     if (!onChat()) return; const w0 = curWs(); if (w0) fillThumbs(w0); const box = document.querySelector(".spc-msgs"); if (box && !box.dataset.spcScrolled) { box.scrollTop = box.scrollHeight; box.dataset.spcScrolled = "1"; }
     const w = curWs(); if (w) after0(w);
   });
+  /** Move the read mark of space wsId to its newest chat message while the page is visible (runs after each render of
+   * the chat) and redraw the sidebar's unread count. */
   const after0 = wsId => { const c = T.chat.get(wsId); if (!c || !c.order.length || document.hidden) return; const top = c.msgs.get(c.order[c.order.length - 1]).n; if (top > (Number(cm(wsId).read) || 0)) { cmSet(wsId, { read: top }); setTimeout(() => { try { renderSide(); } catch (e) { /* no sidebar */ } }, 0); } };
   const msgOf = id => { const c = T.chat.get(curWs()); return c ? c.msgs.get(id) : null; };
   const fail = e => { S.ui.spcErr = String((e && e.message) || e); renderBody(); };
@@ -559,6 +598,8 @@
   /* ---------- the live channel, polling ---------- */
   /** js/spaces/live.js: "chat" (a new operation) or "notify" (a notice for this member) arrived for wsId. */
   function nudge(wsId, ev) { if (!spaceOf(wsId)) return; if (ev === "chat") loadChat(wsId); else pullInbox(wsId); }
+  /** Periodic poll while the page is visible: for every active space pull notices, reload a chat that is loaded or on
+   * screen, and keep the push registration up to date. */
   function tick() {
     if (document.hidden && !T.test.always) return;
     active().forEach(s => { pullInbox(s.wsId); if (T.chat.has(s.wsId) || onChat()) loadChat(s.wsId); registerPush(s.wsId).catch(() => {}); });

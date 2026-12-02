@@ -91,7 +91,9 @@ const TrellisPeerRtc = (() => {
   }
   /** @param {Uint8Array} u */
   function kidText(u) { let out = "", bits = 0, val = 0; for (const b of u) { val = (val << 8) | b; bits += 8; while (bits >= 5 && out.length < 26) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } val &= (1 << bits) - 1; } return out; }
+  /** base64url (no padding) of bytes. */
   const b64u = (/** @type {Uint8Array} */ u) => { let s = ""; u.forEach(x => { s += String.fromCharCode(x); }); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+  /** Bytes of a base64url string (padding optional). */
   const fromB64u = (/** @type {string} */ s) => { const t = String(s).replace(/-/g, "+").replace(/_/g, "/"); const bin = atob(t + "===".slice((t.length + 3) % 4)); return Uint8Array.from(bin, c => c.charCodeAt(0)); };
 
   /* ---------- SDP minimiser ---------- */

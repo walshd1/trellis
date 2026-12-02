@@ -67,7 +67,9 @@ const TrellisLive = (() => {
   const openWs = () => (SPX.openWs ? SPX.openWs() : "default");
   const spaceOf = wsId => { const s = SPX.get(wsId); return s && s.status === "active" && s.role !== "guest" ? s : null; }; // (round 10: guests have no live channel)
   const nameOf = (wsId, member, fallback) => { const n = SPX.memberName ? SPX.memberName(member) : null; return clean(n || fallback || "", 40) || L("someone", "Someone"); };
+  /** Load a script by URL (in order, not async); resolves when it has run. */
   const load = src => new Promise((res, rej) => { const s = W.document.createElement("script"); s.src = src; s.async = false; s.onload = res; s.onerror = rej; W.document.head.appendChild(s); });
+  /** One or two upper-case initials of a member's name (first and last word), "?" when there is none. */
   const initials = name => { const w = clean(name, 40).split(/\s+/).map(x => (/[\p{L}\p{N}]/u.exec(x) || [""])[0]).filter(Boolean); return ((w[0] || "?") + (w.length > 1 ? w[w.length - 1] : "")).toUpperCase(); };
 
   /* ======================================================================
@@ -81,6 +83,8 @@ const TrellisLive = (() => {
     for (const s of list) { const n = perHost.get(s.host) || 0; if (n >= MAX_PER_HOST) continue; perHost.set(s.host, n + 1); out.add(s.wsId); }
     return out;
   }
+  /** Periodic upkeep: stop streams of spaces no longer wanted, connect the wanted ones that have no stream or pending
+   * retry, send presence and drop stale peers. */
   function tick() {
     if (!S_() || !S_().ready || SPX.test.noLive) return;
     const want = wanted();
@@ -89,6 +93,7 @@ const TrellisLive = (() => {
     presenceTick();
     sweep();
   }
+  /** Close the live stream of space ws, forget its peers and redraw (state: off, removed, unsupported …). */
   function stop(ws, state) {
     const sub = T.subs.get(ws); if (!sub) return;
     clearTimeout(sub.timer); sub.timer = null;
@@ -96,10 +101,14 @@ const TrellisLive = (() => {
     sub.ctl = null; sub.state = state || "off";
     T.subs.delete(ws); T.peers.delete(ws); render();
   }
+  /** Reconnect space ws after wait ms (unless the subscription was replaced meanwhile). */
   function retry(ws, sub, wait) {
     clearTimeout(sub.timer);
     sub.timer = T.test.noTimers ? null : setTimeout(() => { sub.timer = null; if (T.subs.get(ws) === sub) connect(ws); }, wait);
   }
+  /** Open the live event stream of space ws (GET /v1/live with the member token) and read it until it ends. Afterwards:
+   * a 404 marks the host unsupported for 10 minutes (the periodic sync carries on), 401 / 403 re-reads the space and
+   * retries in 5 minutes, anything else retries with back-off from 2 s doubling to 60 s; an abort ends quietly. */
   async function connect(ws) {
     const s = spaceOf(ws); if (!s) return;
     let sub = T.subs.get(ws); if (!sub) { sub = { state: "connecting", retryMs: 2000, ctl: null, timer: null, connecting: false, buf: "" }; T.subs.set(ws, sub); }
@@ -126,6 +135,8 @@ const TrellisLive = (() => {
       sub.state = "polling"; retry(ws, sub, sub.retryMs + Math.floor(Math.random() * 500)); sub.retryMs = Math.min(60000, sub.retryMs * 2);
     }
   }
+  /** Feed stream text into the subscription's buffer and dispatch each complete event (event: / data: lines; data up to
+   * 16 KB parsed with SafeJSON limits). A buffer past 1 MB is dropped. */
   function parse(ws, sub, chunk) {
     sub.buf += chunk; if (sub.buf.length > 1 << 20) { sub.buf = ""; return; }
     let i;
@@ -155,6 +166,7 @@ const TrellisLive = (() => {
     }
     m.set(k, e);
   }
+  /** A received editor position checked and normalised ({b, n, i, o, pre}); null when it is malformed. */
   const posIn = p => (isObj(p) && BLOCK_RE.test(p.b || "") && Number.isInteger(p.i) && Number.isInteger(p.o) && p.o >= 0 && p.i >= 0 ? { b: p.b, n: Number.isInteger(p.n) && p.n >= 0 ? p.n : 0, i: p.i, o: p.o, pre: clean(p.pre, 16) } : null);
   /** Red team R13-08: whether a space is end-to-end encrypted comes from this device's own record of it (made when it
       joined or created the space), never from the server's hello. */
@@ -198,6 +210,7 @@ const TrellisLive = (() => {
     }, 100 + Math.floor(Math.random() * 200)) };
     T.syncAt.set(ws, o);
   }
+  /** Drop peers of every space not heard from for KEEP_MS and redraw when any went. */
   function sweep() {
     const t = Date.now(); let gone = false;
     for (const [ws, m] of T.peers) for (const [k, e] of m) if (t - e.at > KEEP_MS) { m.delete(k); gone = true; }
@@ -209,6 +222,9 @@ const TrellisLive = (() => {
      ====================================================================== */
   const live = ws => { const sub = T.subs.get(ws); return !!sub && sub.state === "live"; };
   const holdUntil = new Map(), sealQ = new Map(), openQ = new Map();
+  /** POST a live message to space ws while its stream is up; in an end-to-end space it is sealed first, in order, and
+   * never sent in the clear when sealing is impossible. A 429 holds further sends (ops and sync messages on their own
+   * hold) for a second; a 404 marks the host unsupported. Resolves to whether the server took it. */
   function send(ws, msg, opts) {
     // op and sync messages (step S7, js/spaces/live-edit.js) have their own budget on the server, so their own hold after a 429
     const hk = msg && (msg.kind === "op" || msg.kind === "sync") ? ws + "|op" : ws;
@@ -240,6 +256,8 @@ const TrellisLive = (() => {
     return { ws, view, rec };
   }
   let lastPresence = "", lastWs = null, presenceAt = 0;
+  /** Send presence {view, rec} for the open space when it changed or every PRESENCE_MS (force: now), and {on: false} to
+   * the previous space when the view left it or the page is hidden. */
   function presenceTick(force) {
     if (SPX.test.noLive) return;
     const visible = W.document.visibilityState !== "hidden";
@@ -310,8 +328,11 @@ const TrellisLive = (() => {
     if (doc.startsWith("t:")) return RID_RE.test(doc.slice(2)) ? { rec: { coll: "tasks", id: doc.slice(2) }, field: "notes", seg } : null;
     return RID_RE.test(doc) ? { rec: { coll: "pages", id: doc }, field: "body", seg } : null;
   }
+  /** The editable block editor (page editor or the drawer's rich notes) that contains node, or null. */
   const edOf = node => { const el = node && (node.nodeType === 1 ? node : node.parentNode); return el && el.closest ? el.closest(".afe-ed[contenteditable=true], #drawer #ux-rich[contenteditable=true]") : null; };
   let curTimer = null, curPending = null, curLast = "", curWs = null;
+  /** Send this device's caret and selection in the block editor that holds them (positions that survive edits) when
+   * they changed; when the caret left the editors, send one cleared cursor. */
   function cursorTick() {
     curTimer = null;
     const h = here(); if (!h || !live(h.ws)) return;
@@ -331,6 +352,7 @@ const TrellisLive = (() => {
 
   /* ---------- whiteboards (step S9): js/spaces/live-board.js, once a board of a space is open ---------- */
   let boardP = null;
+  /** Load js/spaces/live-board.js once a whiteboard of a page in a shared space is open. */
   function wantBoard() {
     const E = edg(); const st = E && E.state; if (boardP || !st || !st.pid) return;
     const p = Store.get("pages", st.pid); if (!p || !spaceOf(p.workspaceId)) return;
@@ -341,6 +363,7 @@ const TrellisLive = (() => {
      3. ON SCREEN: who is here, their carets and selections
      ====================================================================== */
   let layer = null, strip = null, drawQueued = false;
+  /** The overlay layer for others' cursors (aria-hidden, appended to the body once). */
   function ensureLayer() {
     if (layer && layer.isConnected) return layer;
     layer = W.document.createElement("div"); layer.className = "live-layer"; layer.setAttribute("aria-hidden", "true");
@@ -348,6 +371,8 @@ const TrellisLive = (() => {
   }
   const render = () => { if (drawQueued) return; drawQueued = true; W.requestAnimationFrame(() => { drawQueued = false; try { draw(); } catch (e) { console.error(e); } }); };
   function others(ws) { const m = T.peers.get(ws); return m ? [...m.values()] : []; }
+  /** Redraw the presence strip and the others' carets in the open space's editors, then the board cursors through
+   * TrellisLive.board. */
   function draw() {
     const h = here();
     drawStrip(h);
@@ -359,6 +384,8 @@ const TrellisLive = (() => {
     }
     if (API.board) API.board.draw(lay, others(h.ws));
   }
+  /** The editors on screen that show a cursor's record and segment: the drawer's rich notes for a task's notes and the
+   * page editors of that document segment. */
   function editorsFor(c) {
     const st = S_(); const out = [];
     if (c.rec.coll === "tasks" && c.seg === 0 && st && st.openId === c.rec.id) { const d = W.document.querySelector("#drawer #ux-rich"); if (d) out.push(d); }
@@ -366,14 +393,18 @@ const TrellisLive = (() => {
     W.document.querySelectorAll(`#viewBody .afp-seg[data-afp-doc="${CSS.escape(doc)}"][data-afp-i="${c.seg}"] .afe-ed`).forEach(x => out.push(x));
     return out;
   }
+  /** Add a positioned coloured box (caret, selection, outline) with class cls to the layer at rectangle r. */
   function box(lay, cls, colour, r) {
     const d = W.document.createElement("div"); d.className = cls; d.style.left = Math.round(r.left) + "px"; d.style.top = Math.round(r.top) + "px"; d.style.width = Math.max(2, Math.round(r.width)) + "px"; d.style.height = Math.max(2, Math.round(r.height)) + "px"; d.style.setProperty("--live-c", colour);
     lay.appendChild(d); return d;
   }
+  /** Add a member's name label (textContent only) at x, y in the member's colour. */
   function label(lay, e, x, y, colour) {
     const t = W.document.createElement("div"); t.className = "live-name"; t.textContent = e.name; t.style.left = Math.round(x) + "px"; t.style.top = Math.round(y) + "px"; t.style.setProperty("--live-c", colour); t.dataset.liveMember = e.member;
     lay.appendChild(t);
   }
+  /** Draw one member's caret (with name label) and selection in every editor showing the record; an approximate
+   * position is marked live-approx and points that no longer resolve are skipped. */
   function drawCaret(lay, e) {
     const c = e.cursor; if (!c.h) return;
     const colour = colourOf(e.member);

@@ -36,6 +36,7 @@ const TrellisIdentity = (() => {
   const WRAP_INFO = "trellis-wrap-v1\n", WRAP_V = "w1";
   /** @returns {any} */
   const subtle = () => { const c = /** @type {any} */ (globalThis).crypto; if (!c || !c.subtle) throw { code: "no_crypto", message: "This browser can't make device keys (WebCrypto is unavailable)." }; return c.subtle; };
+  /** Bytes of s: Uint8Array, typed array or ArrayBuffer as a view, anything else as UTF-8 text. */
   const enc = (/** @type {any} */ s) => (s instanceof Uint8Array ? s : ArrayBuffer.isView(s) ? new Uint8Array(s.buffer, s.byteOffset, s.byteLength) : s instanceof ArrayBuffer ? new Uint8Array(s) : new TextEncoder().encode(String(s == null ? "" : s)));
   const toB64u = (/** @type {Uint8Array} */ u) => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const fromB64u = (/** @type {string} */ s) => { const t = String(s).replace(/-/g, "+").replace(/_/g, "/"); return fromB64(t + "===".slice((t.length + 3) % 4)); };
@@ -97,6 +98,8 @@ const TrellisIdentity = (() => {
       del: (/** @type {string} */ k) => req("readwrite", s => s.delete(k)),
     };
   }
+  /** An in-memory key store {get, add (only when the key is free), del} for when IndexedDB is missing (keys last for
+   * the session). */
   function memoryStore() {
     const m = new Map();
     return { get: async (/** @type {string} */ k) => m.get(k), add: async (/** @type {string} */ k, /** @type {any} */ v) => { if (m.has(k)) return false; m.set(k, v); return true; }, del: async (/** @type {string} */ k) => { m.delete(k); }, map: m };
