@@ -1,5 +1,27 @@
 # Trellis benchmark scorecard
 
+**Round 10:** Trellis commit `19884b22` (after the modularise refactor's Tier 2), audited 2026-12-01 by seven independent auditors following [RUBRIC.md](RUBRIC.md) plus a round-10 brief, each on its own frozen copy. Every Present row has a test the auditor wrote or re-ran; integrations needing outside accounts were tested against local fakes only; outside network was blocked, so checklists are from the previous reports, public docs where reachable earlier, and knowledge. New this round: a PWA note on every N/A and Native row (what an installed web app could deliver). The installed-app capabilities wave (share target with files, file handlers, notification actions, background sync, widgets) landed after this audit and is not reflected below.
+
+| Tool | Rows | Coverage | Incl. partial | Round 9 / 3 | Bugs | Report |
+|---|---|---|---|---|---|---|
+| Plane | 132 | **97.7%** | 98.9% | 93.9% | 5 | [FULL-PLANE](FULL-PLANE.md) |
+| Vikunja (single-user) | 151 | **98.0%** | 99.0% | 98.0% | 3 | [FULL-VIKUNJA](FULL-VIKUNJA.md) |
+| Zettelkasten tools | 138 | **97.8%** | 98.5% | 77.6% | 2 | [FULL-ZETTELKASTEN](FULL-ZETTELKASTEN.md) |
+| Super Productivity | 209 | **97.6%** | 97.8% | 98.1% | 1 | [FULL-SUPERPROD](FULL-SUPERPROD.md) |
+| OmniFocus 4 | 82 | **97.4%** | 98.1% | 94.9% | 3 | [FULL-OMNIFOCUS](FULL-OMNIFOCUS.md) |
+| Microsoft To Do | 80 | **97.4%** | 98.7% | 92.4% | 3 | [FULL-MSTODO](FULL-MSTODO.md) |
+| Mindwtr | 367 | **97.2%** | 97.9% | 94.6% | 5 | [FULL-MINDWTR](FULL-MINDWTR.md) |
+| TickTick | 124 | **96.6%** | 98.3% | 96.6% | 3 | [FULL-TICKTICK](FULL-TICKTICK.md) |
+| Anytype | 134 | **96.2%** | 97.7% | 85.6% | 4 | [FULL-ANYTYPE](FULL-ANYTYPE.md) |
+| AppFlowy | 175 | **95.3%** | 97.1% | 94.0% | 2 | [FULL-APPFLOWY](FULL-APPFLOWY.md) |
+| Todoist | 151 | **95.3%** | 96.3% | 95.3% | 4 | [FULL-TODOIST](FULL-TODOIST.md) |
+| AFFiNE | 174 | **93.6%** | 95.6% | 92.9% | 3 | [FULL-AFFINE](FULL-AFFINE.md) |
+| Taskwarrior 3 | 227 | **93.4%** | 94.7% | 96.6% | 8 | [FULL-TASKWARRIOR](FULL-TASKWARRIOR.md) |
+| Things 3 | 70 | **89.4%** | 92.4% | 88.2% | 2 | [FULL-THINGS](FULL-THINGS.md) |
+
+Checklist changes: Taskwarrior +22 CLI rows (a CLI now exists; aliases and rc overrides now count), Mindwtr +13, Zettelkasten +3, AppFlowy +1, AFFiNE +2. Two High bugs: the Repeat mode menu throws (`MODES` undefined in js/tasks/repeat-modes.js) and completing a repeating task keeps the old planned date. Most-reported Medium bug: "linkify is not defined" when leaving a page editor (Plane, Anytype, AppFlowy, AFFiNE). Round-9 regressions (calendar subscriptions lost after reload) and all round-3 Plane/AFFiNE bugs are confirmed fixed. Older rounds below are kept for reference.
+
+## Round 9
 **Round 9:** Trellis commit `b99e899` (wave 11: notes, search, look-and-feel modes, performance at scale; red-team rounds 1–3 hardening), audited 2026-11-18 by six independent auditors following [RUBRIC.md](RUBRIC.md), each on a frozen copy. Every Present row has a test the auditor wrote and ran; integrations needing outside accounts were tested against local fakes only. Auditors also checked whether the security hardening removed anything users rely on.
 
 | Tool | Rows | Coverage | Incl. partial | Round 8 | Round 1 | Report |

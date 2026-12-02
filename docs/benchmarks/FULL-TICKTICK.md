@@ -1,30 +1,26 @@
-# Trellis vs TickTick — full benchmark, round 9
+TickTick: Coverage 96.6% (incl. partial 98.3%), rows 124, Present 115, Partial 4, Missing 0, Different 0, N/A 4, Native 1; bugs 3
 
-- **Tool:** TickTick
-- **Source basis:** knowledge-based (closed-source product; checklist from public documentation and product knowledge as of 2025–2026; rows marked "(uncertain)" are features I am not sure of)
-- **Date:** 2026-11-18
-- **Trellis commit:** `b99e899` (branch feat/sync-and-native; audited as a frozen copy)
-- **Auditor:** independent, round 9. Previous reports: `fullbench/round1/` … `round8/FULL-TICKTICK.md`. Builder claims new since round 8 (wave 11 "Present (fixed)" rows / gap lines at b99e899 in `docs/benchmarks/FULL-TICKTICK.md`) treated as unverified; every status below comes from my own tests.
-- **Tests:** `fullbench/ticktick-things-of/` — single runner `run.js` (Playwright Chromium, locale en-US, 1280×860, clock pinned to 2026-11-16 10:00, fresh page with `ACT.examples()` per test unless noted; later files override earlier tests of the same id: tests-ui → tests-ui2 → tests-server → tests-r2 → tests-r2b → tests-r3 → tests-r4 → tests-r5 → tests-r6 → tests-r7 → tests-r8 → **tests-r9**). App under test: a frozen `git archive` copy of b99e899 (`trellis-r9/`, linked as `frozen/`; vendor libraries copied from the repo's gitignored app/vendor; PWA rebuilt from it). All 289 round-1–8 tests re-run (four chunks, `chunks.js`), plus 14 new round-9 tests (K9-, TH9-, OF9-, G9-; tests-r9.js). Results: `results-r9.json` (full run: 294 pass / 9 fail; the 9 failures are 5 behaviour changes / superseded probes kept from earlier rounds (G-export, TH5-side-reorder, K6-paste-lines, OF6-plugin-model, OF6-default-times; see bugs list) and one new regression shown by 4 tests: TH-ics-events and TH7-cal-choose (round-7/8 tests, passed at f8b0fa1) plus my G9-ics-reload and G9-ics-reload-pwa: calendar subscriptions vanish after reload. Harness change: the page-load timeout was raised from 6 s to 30 s (the first full run timed out loading pages with a cold cache while other audits loaded the machine; no behaviour check changed)). 155 tests cited here: 152 pass, 3 fail. Any page error fails a test.
+# Trellis vs TickTick — full benchmark, round 10
+
+- **Tool:** TickTick (closed source)
+- **Source basis:** knowledge-based. Outside documentation could not be fetched from this container (outbound hosts blocked), so the checklist comes from the round-9 report and my own knowledge of TickTick as of 2025–2026; rows marked "(uncertain)" are features I am not sure the product has.
+- **Date:** 2026-12-01
+- **Trellis commit:** `19884b22` (frozen copy in `fullbench/r10/ticktick-todoist/trellis`, no .git; app/vendor included; PWA built from it with `node scripts/build-web.js pwa`).
+- **Auditor:** independent, round 10. Previous report and builder claims (`docs/benchmarks/FULL-TICKTICK.md`) used only as a starting checklist; every status below comes from my own tests.
+- **Method:** RUBRIC.md + R10-BRIEF.md. Playwright Chromium on the frozen copy (file:// local mode, locale en-US, 1280×860; 400×860 dark for layout rows; clock pinned to 2026-11-16 10:00 except real-time server/sync tests). CDN libraries were served from the copy's app/vendor through request routing (the container blocks the CDNs). TickTick-syntax tests set quickAddMode "ticktick"; look rows choose the look through Settings → Appearance like a user. Server rows ran against the copy's real server (`node src/server.js`, PWA served at /) with my own fakes: SMTP sink, webhook / Slack catch server, an HTTPS Web Push service (self-signed CA; VAPID checked, aes128gcm payload decrypted with my own RFC 8291 code), a Microsoft Graph calendar fake, an iCal feed and an OpenAI-compatible AI fake. Lazy modules were not preloaded except where a test says so (first use loaded them). Any page error fails a test.
+- **Tests:** folder `fullbench/r10/ticktick-todoist/`: single runner `run.js` (`NODE_PATH=/opt/node22/lib/node_modules node run.js [regex]`), shared harness `lib.js`, server fakes `srv.js`, test files `tests-*.js`, mapping `rows.js`, report generator `gen.js`. Results: `results-ticktick.json` (row → status + each test pass/fail + message) and `results-all.json` (every test).
 
 ## Score
 
-| Round | Rows | Present | Partial | Missing | Different by design | N/A (web) | Native — not testable | Denominator | Coverage | Coverage incl. partial |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Round 1 (103e6cb) | 107 | 73 | 21 | 8 | 0 | 4 | 1 | 102 | 71.6% | 81.9% |
-| Round 2 | 111 | 93 | 13 | 0 | 0 | 4 | 1 | 106 | 87.7% | 93.9% |
-| Round 3 (d297ac0) | 114 | 100 | 7 | 2 | 0 | 4 | 1 | 109 | 91.7% | 95.0% |
-| Round 4 (d4d5aea) | 116 | 106 | 4 | 1 | 0 | 4 | 1 | 111 | 95.5% | 97.3% |
-| Round 5 (c5b1d82) | 118 | 108 | 4 | 1 | 0 | 4 | 1 | 113 | 95.6% | 97.3% |
-| Round 6 (307fb75) | 119 | 109 | 5 | 0 | 0 | 4 | 1 | 114 | 95.6% | 97.8% |
-| Round 7 (54a489e) | 119 | 110 | 4 | 0 | 0 | 4 | 1 | 114 | 96.5% | 98.2% |
-| Round 8 (f8b0fa1) | 123 | 113 | 5 | 0 | 0 | 4 | 1 | 118 | 95.8% | 97.9% |
-| **Round 9 (b99e899)** | 124 | 115 | 4 | 0 | 0 | 4 | 1 | 119 | **96.6%** | **98.3%** |
-| Round 9, round-8 rows only | 123 | 114 | 4 | 0 | 0 | 4 | 1 | 118 | 96.6% | 98.3% |
+| Rows | Present | Partial | Missing | Different by design | N/A (web) | Native — not testable | Denominator | Coverage | Coverage incl. partial |
+|---|---|---|---|---|---|---|---|---|---|
+| 124 | 115 | 4 | 0 | 0 | 4 | 1 | 119 | **96.6%** | **98.3%** |
 
-Coverage = Present ÷ (rows − N/A − Native). Coverage incl. partial = (Present + 0.5 × Partial) ÷ same denominator.
+Round 9 (b99e899, other auditor): 124 rows, Present 115, Partial 4, Missing 0, Different 0, N/A 4, Native 1 → 96.6% (98.3% incl. partial).
 
-## Group breakdown (round 9)
+Coverage = Present ÷ (rows − N/A − Native). Incl. partial = (Present + 0.5 × Partial) ÷ same denominator.
+
+## Group breakdown
 
 | Group | Rows | Present | Partial | Missing | Different | N/A | Native | Coverage | Incl. partial |
 |---|---|---|---|---|---|---|---|---|---|
@@ -50,375 +46,186 @@ Coverage = Present ÷ (rows − N/A − Native). Coverage incl. partial = (Prese
 
 ## Checklist completeness
 
-Re-checked against the product's personal-use features.
-
-- **Added in round 9 (1):** #124 TickTick look: compact rows with square priority-coloured boxes, dates on the right, task details docked beside the list (Present). Wave 11 adds look-and-feel modes; TickTick's visual layout (compact list + docked detail pane) was not a checklist row, added as #124 and judged against the "TickTick-style" mode. No other TickTick personal-use features found missing.
-- **Added in rounds 2–8:** #108, #109, #110, #111, #112, #113, #114, #115, #116, #117, #118, #119, #120, #121, #122, #123.
-- **Removed:** none.
-
-## Changed vs round 8
-
-| # | Feature | Round 8 | Round 9 | Reason (round-9 test) |
-|---|---|---|---|---|
-| 123 | Real-time sync: a change on one device shows on the others within seconds | Partial | Present | Wave-11 claim confirmed: with default settings (auto-sync off) a task typed on device A reached the server 1.5 s later and device B 2.0 s later with no Sync now; five edits 200 ms apart made one upload; a completion clicked on A reached B in 2.2 s; idle devices made no uploads; after reopening both pages (no manual sync in that session) the live channel came back and an edit still reached B in 2.0 s. (G8-live-sync, G8-live-upload, G9-live-upload, G9-live-reopen) |
-
-1 rows changed status (1 to Present, 0 to Partial); 1 rows added. No row went down. Status unchanged but evidence or gap changed: #68 (Still Partial, worse: imported calendars vanish after reopening the app (G9-ics-reload, regression).).
-
-## Builder claims (new since round 8)
-
- 1 rows carry a new wave-11 claim in docs/benchmarks/FULL-TICKTICK.md. Confirmed by my own tests: **1**; not confirmed: **0**.
-
-| # | Feature | Builder claim | My status | Test |
-|---|---|---|---|---|
-| 123 | Real-time sync: a change on one device shows on the others within seconds | Present (fixed) — wave 11 | Present | G8-live-sync, G8-live-upload, G9-live-upload, G9-live-reopen |
-
-## Builder claims not confirmed
-
-None.
-
-**Other builder fixes since round 8 (bug fixes, gap lines):**
-
-- Round-8 security bug "webhook / Slack / Web Push targets not DNS-checked" — **fixed, confirmed**: with intranet.example.com resolving to 127.0.0.1 the webhook PATCH, Slack URL and push endpoint are refused (400), no request reaches the private listener (G8-ssrf-hooks now passes); literal private forms ([::ffff:127.0.0.1], 2130706433, 0x7f.0.0.1, 169.254.169.254, [::1], 10.x) are refused too (G9-ssrf-literals). server/src/w10-int.js now uses the resolve-and-pin fetcher on save and on every delivery.
-- Round-8 finding "a web device uploads its edits only on Sync now / after 30 s" — **fixed, confirmed** with the Trellis Sync server (G9-live-upload, G9-live-reopen; G8-live-upload now 1.6 s instead of 30 s).
-- Round-8 note "plain app loads js/i18n/languages.js (7 MB) on every start" — **fixed**: languages load on demand (i18n-extra.js is 31 KB; English only in the page). Side effect: this delay caused the calendar-subscription regression below.
-- Wave-11 security hardening checked against these tools' rows: Markdown notes, attachments (incl. 6 MB blob sync), plug-ins (OmniFocus), push reminders and import/export rows all still pass; no row lost core value, so none is marked Different by design.
-
-## Prioritised remaining gaps
-
-S ≤ 1 day, M ≤ 1 week, L > 1 week. Rows still Partial / Missing first, then caveats on Present rows.
-
-| Priority | Gap | Current status | Effort |
-|---|---|---|---|
-| 1 | REGRESSION (S): calendar subscriptions vanish after reopening the app — register the views-extra overlay and refreshAll() after settings load (on S.ready), not in setTimeout(0) | Partial | S |
-| 2 | Calendar subscriptions: two-way Google Calendar outside claude.ai; verify the Outlook (Graph) flow against the real service; a no-CORS feed in the plain web build still needs a sync server | Partial | L |
-| 3 | Floating sticky-note windows in the desktop shell | Partial | M |
-| 4 | Siri intents / Shortcuts actions in the native apps | Partial | L |
-| 5 | Watch app (and widgets, N/A on the web) | Partial | L |
-| 6 | Real-time sync needs a Trellis Sync server; ~~add a Settings switch for live upload (today console-only)~~ (**wave 12: Settings → Sync → Live upload switch, W12C-04**) and faster uploads for WebDAV / folder / Drive sync | Present | S |
-| 7 | Large attachments reach other devices only with a Trellis Sync server (not in the claude.ai page or with WebDAV / folder sync) | Present | M |
-| 8 | Push notifications with the app closed need a sync server and the installed web app; unverified against the real browser push services | Present | M |
-| 9 | Voice input in Firefox (no Web Speech API; would need a server or native speech path) | Present | M |
-| 10 | Recorded ambient-sound library (today seven generated sounds) | Present | S |
-| 11 | Global quick-add hotkey exists only in the desktop shell (not testable here) | Native — not testable here | S |
-
-## Round-8 bugs, new bugs, regressions and other findings
-
-- **New regression (data appears lost): calendar subscriptions vanish after reopening the app.** Import an .ics file (or subscribe a URL feed) in Settings → Calendar: events show in Today, Upcoming, Forecast and Calendar; reload the page (or open the app the next day) and they are gone everywhere, although the feed and its cached events are still in S.settings.vxIcs and localStorage trellis-vx-ics-v1. Reproduced with a real clock in the plain web page and in the installed web app build served by the sync server (G9-ics-reload, G9-ics-reload-pwa); the same steps at f8b0fa1 keep the events (probe9f.js). Cause: views-extra.js line 433 `setTimeout(() => { syncOverlay(); refreshAll(false); }, 0)` runs before the saved settings are loaded now that core.js waits for I18nX.preload (wave 11) before S.ready, so it sees no feeds: the overlay is never registered and URL feeds are never refreshed. Workaround for users: remove and re-import. Fix: run it on S.ready (S)
-- **Round-8 security bug fixed:** outgoing webhook / Slack / push targets are now DNS-resolved and pinned (G8-ssrf-hooks passes; G9-ssrf-literals: alternative literal spellings of private addresses refused).
-- **Round-8 sync finding fixed:** with a Trellis Sync server, edits upload ~1.5 s after the last change without Sync now and with auto-sync off; five quick edits = one upload; idle devices do not upload (G9-live-upload); works again after reopening both pages (G9-live-reopen). No Settings switch for it (console API only; G9-live-switch).
-- Behaviour changes / superseded probes kept from earlier rounds, not bugs: G-export (backup downloads a file), TH5-side-reorder (quick drop reorders; nesting needs hold / Alt), K6-paste-lines, OF6-plugin-model, OF6-default-times (replaced by K7-/OF7- tests that pass).
-- **No other regressions:** 282 of the 289 round-1–8 tests pass on b99e899; the 7 failures are the 5 kept items above and the 2 calendar tests of the regression.
-- Performance (G9-perf, 10,019 tasks, machine shared with other audits): opening a 3,000-task project 631 ms (light rows after the first 150), Inbox 518 ms, search 235 ms, completing a task 691 ms. Builder benchmark (npm run perf:quick, startup/views/typing/sync): 25 of 27 metrics within budget + 20 % on this shared machine; views 190–370 ms (Inbox 255, Next 369, 2,000-task project list 234, month calendar 255), quick-add typing p50 29 ms / p95 185 ms, search 71 ms; only cold start is over budget (1,820 ms EN / 1,462 ms DE vs 850 ms; likely machine load). A one-edit sync round trip on a 10,000-task library takes 3.6 s, so live upload of large libraries lands in ~4–5 s rather than 2 s (perf-r9.txt)
-- Look-and-feel modes at 400 px in dark mode (TickTick-, Things-, OmniFocus-style): Inbox, Today, Upcoming, Calendar and the detail pane have no horizontal scroll; dark backgrounds; no page errors (G9-look-phone). Wave-11 surfaces (Settings → Appearance / Sync / Integrations / Data, Today, Upcoming, Calendar, Forecast, Review, Tags, Habits, Pomodoro, search) at 400 px dark: no horizontal scroll (G9-sweep).
-- Cosmetic: in Things-style the in-place card opens ~40 px below its row and is the full editor (2,000+ px tall) rather than a compact card.
-- Native sources (desktop/, mobile/) changed since f8b0fa1 (9 files, host approval etc.) but still contain no Watch, Siri / App Intents, Shortcuts, widget, Autofill or floating sticky-window code (G9-native-scan).
-- Audit note: frozen `git archive` copy of b99e899 in `ticktick-things-of/trellis-r9/` (linked as `frozen/`), app/vendor copied from the repo, PWA rebuilt with scripts/build-web.js pwa. Nothing was written under /home/user/trellis.
+Re-checked against TickTick's personal-use features (lists, smart lists, filters, tags, tasks, reminders, repeats, calendar, views, Eisenhower, Pomodoro, habits, countdowns, sticky notes, templates, statistics, look, platform). No rows added or removed: the 124 round-9 rows still cover the product; I found no new personal-use TickTick feature missing from the list. Row wording is my own.
 
 ## Full table
 
-| # | Group | Feature (reference behaviour) | Source | Status (round 9) | Evidence (test id → result; file:test) | Gap note | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Round 6 | Round 7 | Round 8 | New builder claim (wave 11) |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Capture | Quick add recognises dates and times typed in the title ("tomorrow 3pm") and strips them | knowledge-based | Present | K-qa-date pass (tests-ui.js:T['K-qa-date']); parse.js QuickAdd.parse via #qa |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 2 | Capture | Quick-add symbols: #tag, ~list, !priority, ^section set fields while typing | knowledge-based | Present | K-qa-symbols pass (tests-r2.js:T['K-qa-symbols']); parse.js ticktick mode (~List, ^Section, #tag, !high/!medium/!low/!none) + ui-todo-tt.js ~ / # autocomplete |  | Partial | Present | Present | Present | Present | Present | Present | Present |  |
-| 3 | Capture | Natural-language repeat in quick add ("every Monday", "daily") | knowledge-based | Present | K-qa-repeat pass (tests-ui.js:T['K-qa-repeat']); parse.js recurrence phrases |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 4 | Capture | Time range in quick add sets start and end ("3pm-5pm") (uncertain) | knowledge-based | Present | K-qa-range pass (tests-r2.js:T['K-qa-range']); parse.js ticktick mode time range → start/end/estimate | TickTick style only (the default Mindwtr style keeps "3pm-5pm" as text). | Missing | Present | Present | Present | Present | Present | Present | Present |  |
-| 5 | Capture | Voice input: dictate a task | knowledge-based | Present | K4-voice pass (tests-r4.js:T['K4-voice']); K4-voice-none pass (tests-r4.js:T['K4-voice-none']); wave5-ui.js §9 Web Speech API dictation (parity.js DICT buttons in quick add and notes) | Needs a browser with the Web Speech API (Chromium, Safari); Firefox shows no button. Tested with a fake recogniser (headless Chromium has no speech service). | Partial | Partial | Partial | Present | Present | Present | Present | Present |  |
-| 6 | Capture | Email tasks to a personal TickTick address | knowledge-based | Present | S-email-in pass (tests-server.js:T['S-email-in']); server/src/email-in.js; real server run | Needs the self-hosted sync server. | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 7 | Capture | Global quick-add hotkey on desktop | knowledge-based | Native — not testable here | desktop/src-tauri/src/lib.rs DEFAULT_SHORTCUT CommandOrControl+Shift+Space opens capture window |  | Native — not testable here | Native — not testable here | Native — not testable here | Native — not testable here | Native — not testable here | Native — not testable here | Native — not testable here | Native — not testable here |  |
-| 8 | Capture | Add from the share sheet of other apps | knowledge-based | Present | G-share-target pass (tests-ui2.js:T['G-share-target']); PWA manifest share_target + platform.js handleLaunchParams (dist/web-pwa); Android share intent native |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 9 | Lists | Inbox as the default list for new tasks | knowledge-based | Present | G-inbox pass (tests-ui.js:T['G-inbox']); ui-base.js BODY.inbox |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 10 | Lists | Custom task lists | knowledge-based | Present | G-project-create pass (tests-ui.js:T['G-project-create']); core.js createProject; new-project modal |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 11 | Lists | Folders group lists in the sidebar | knowledge-based | Present | G-areas pass (tests-ui.js:T['G-areas']); areas; sidebar groups projects by area |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 12 | Lists | Note lists / note items (lists of notes, not tasks) | knowledge-based | Present | K-note-list pass (tests-r3.js:T['K-note-list']); views-extra.js note lists (project.noteList, Projects → New note list, .vx-note cards) |  | Partial | Partial | Present | Present | Present | Present | Present | Present |  |
-| 13 | Lists | Sections (columns) inside a list | knowledge-based | Present | G-sections pass (tests-ui.js:T['G-sections']); ui-project.js sections |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 14 | Lists | List colour and icon | knowledge-based | Present | G-project-color-icon pass (tests-ui.js:T['G-project-color-icon']); project colour + bench.js emoji icon |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 15 | Lists | Archive a list | knowledge-based | Present | K6-archive pass (tests-r6.js:T['K6-archive']); K7-archive-recent pass (tests-r7.js:T['K7-archive-recent']); G-project-archive pass (tests-ui.js:T['G-project-archive']); core.js archiveProject; appflowy-pages.js routeItem skips archived and sidebar-hidden lists (wave 9 W9U-06) |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 16 | Smart lists | Today: tasks due today plus overdue | knowledge-based | Present | K-today pass (tests-ui.js:T['K-today']); ui-base.js BODY.today |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 17 | Smart lists | Tomorrow smart list | knowledge-based | Present | K-tomorrow pass (tests-r2.js:T['K-tomorrow']); ui-todo-tt.js route tomorrow (BODY["tt-tomorrow"]) | Listed under the collapsed Extras group of the sidebar by default. | Partial | Present | Present | Present | Present | Present | Present | Present |  |
-| 18 | Smart lists | Next 7 Days grouped by day | knowledge-based | Present | K-next7 pass (tests-ui.js:T['K-next7']); ui-base.js BODY.upcoming |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 19 | Smart lists | All: every open task in one list | knowledge-based | Present | K-all pass (tests-r2.js:T['K-all']); ui-todo-tt.js route all (BODY["tt-all"]) |  | Partial | Present | Present | Present | Present | Present | Present | Present |  |
-| 20 | Smart lists | Completed list | knowledge-based | Present | G-logbook pass (tests-ui.js:T['G-logbook']); ui-views.js BODY.history |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 21 | Smart lists | Won't Do: mark a task abandoned and list it separately | knowledge-based | Present | G-cancel pass (tests-ui.js:T['G-cancel']); core.js cancelTask; History |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 22 | Smart lists | Trash with restore | knowledge-based | Present | G-trash pass (tests-ui.js:T['G-trash']); ui-views.js trash |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 23 | Smart lists | Show or hide smart lists in the sidebar | knowledge-based | Present | G-nav-hide pass (tests-ui.js:T['G-nav-hide']); ui-base.js nav-hide |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 24 | Smart lists | Summary: generate a report of completed work for a period | knowledge-based | Present | K-summary pass (tests-r3.js:T['K-summary']); K5-summary-smart pass (tests-r5.js:T['K5-summary-smart']); views-extra.js route summary (#vxSumOut, period / group selects, Copy); wave6-ui.js §6 Summary in SMART_NAV_DEFAULT |  | Partial | Partial | Present | Present | Present | Present | Present | Present |  |
-| 25 | Filters | Custom filters saved as smart lists in the sidebar | knowledge-based | Present | G-saved-filter pass (tests-ui.js:T['G-saved-filter']); ui-project.js filters |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 26 | Filters | Filter conditions: list, tag, date, priority | knowledge-based | Present | K-filter-conds pass (tests-ui.js:T['K-filter-conds']); parse.js compileQuery |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 27 | Filters | Advanced filter logic (AND / OR / NOT) | knowledge-based | Present | G-filter-logic pass (tests-r2.js:T['G-filter-logic']); parse.js Filter; search uses the active quick-add syntax (#tag in the default Mindwtr style) |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 28 | Filters | Point-and-click filter builder | knowledge-based | Present | K-filter-builder pass (tests-r3.js:T['K-filter-builder']); views-extra.js filter builder rows (data-vx-fb) in the New filter dialog |  | Partial | Partial | Present | Present | Present | Present | Present | Present |  |
-| 29 | Tags | Several tags per task | knowledge-based | Present | G-tags pass (tests-r2.js:T['G-tags']); task.tags; drawer #d-newtag | In the TickTick quick-add style a search for "#tag" matches project names, not tags (search sigils follow trellis rules there), although TickTick-style capture uses #tag. | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 30 | Tags | Nested tags (parent/child) | knowledge-based | Present | G-nested-tags pass (tests-r2.js:T['G-nested-tags']); parse.js hier() for tags and contexts |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 31 | Tags | Tag colours | knowledge-based | Present | G-tag-color pass (tests-ui.js:T['G-tag-color']); core.js tagColors |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 32 | Tags | Tags listed in the sidebar, one entry per tag | knowledge-based | Present | K-tags-sidebar pass (tests-r3.js:T['K-tags-sidebar']); org-extra.js sidebar Tags group (ox-tags) + tag-<tag> routes, tagMeta.parent nesting |  | Partial | Partial | Present | Present | Present | Present | Present | Present |  |
-| 33 | Tasks | Priorities none / low / medium / high | knowledge-based | Present | G-priority pass (tests-ui.js:T['G-priority']); priority 0–5, drawer d-prio |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 34 | Tasks | Nested subtasks | knowledge-based | Present | G-subtasks pass (tests-ui.js:T['G-subtasks']); Engine.nestTasks; ui-outline.js |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 35 | Tasks | Checklist items inside a task | knowledge-based | Present | G-checklist pass (tests-ui.js:T['G-checklist']); task.steps; #d-newstep |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 36 | Tasks | Markdown description | knowledge-based | Present | G-markdown pass (tests-ui.js:T['G-markdown']); parity.js markdown preview |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 37 | Tasks | Attachments (images, files, recordings) | knowledge-based | Present | G-attach-local pass (tests-r2.js:T['G-attach-local']); K-record pass (tests-r3.js:T['K-record']); G6-attach-large pass (tests-r6.js:T['G6-attach-large']); G8-blob pass (tests-r8.js:T['G8-blob']); mindwtr-gaps.js localAttach + fixes-data.js recording; wave7-data.js §6 large files in IndexedDB; wave10-data.js §2 + server/src/w10-data.js blob store (PUT/GET /v1/attachments/blobs/<sha256>) | Files up to 5 MB live inside the task and sync everywhere. Bigger files reach other devices only through a Trellis Sync server (blob store, downloaded when the task is opened); without one (or in the claude.ai page) they stay on the device that added them. TickTick uploads every attachment to its cloud. | Partial | Partial | Present | Present | Present | Present | Present | Present |  |
-| 38 | Tasks | Comments on a task | knowledge-based | Present | G-comments pass (tests-ui.js:T['G-comments']); ui-detail.js #d-cmt |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 39 | Tasks | Pin a task to the top of its list | knowledge-based | Present | K-pin pass (tests-r3.js:T['K-pin']); K4-pin pass (tests-r4.js:T['K4-pin']); views-extra.js pin-task + wave5-ui.js §1 "Pinned" group |  | Partial | Partial | Partial | Present | Present | Present | Present | Present |  |
-| 40 | Tasks | Start and end date (duration) | knowledge-based | Present | K-start-end pass (tests-ui.js:T['K-start-end']); task.start/end; drawer fields |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 41 | Tasks | All-day vs timed tasks | knowledge-based | Present | K-allday-timed pass (tests-ui.js:T['K-allday-timed']); date-only vs timed strings; drawer date+time inputs |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 42 | Tasks | Duplicate, move to another list, convert to note | knowledge-based | Present | G-duplicate pass (tests-ui.js:T['G-duplicate']); G-move pass (tests-ui.js:T['G-move']); K-to-note pass (tests-r3.js:T['K-to-note']); d-dup, d-proj; row menu Convert to note (vx-note) / details Convert to task |  | Partial | Partial | Present | Present | Present | Present | Present | Present |  |
-| 43 | Tasks | Estimated pomodoros per task | knowledge-based | Present | K-pomos pass (tests-r2.js:T['K-pomos']); ui-todo-tt.js estimatePomos drawer field + row chip done/estimated |  | Partial | Present | Present | Present | Present | Present | Present | Present |  |
-| 44 | Tasks | Task activity history | knowledge-based | Present | G-activity pass (tests-ui.js:T['G-activity']); core.js logActivity; drawer activity feed |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 45 | Tasks | Multi-select and batch edit | knowledge-based | Present | G-multiselect pass (tests-ui.js:T['G-multiselect']); G7-select pass (tests-r7.js:T['G7-select']); ui-interact.js bulk bar |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 46 | Tasks | Manual drag-and-drop ordering in a list | knowledge-based | Present | G-drag-order pass (tests-ui.js:T['G-drag-order']); project list drag (pos) |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 47 | Tasks | Search across all tasks | knowledge-based | Present | G-search pass (tests-ui.js:T['G-search']); search box / S.search |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 48 | Reminders | Several reminders per task | knowledge-based | Present | G-multi-reminders pass (tests-ui.js:T['G-multi-reminders']); reminders.js; drawer rem-add |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 49 | Reminders | Constant reminder that keeps alerting until handled | knowledge-based | Present | K-nag pass (tests-ui.js:T['K-nag']); ui-detail.js nagMin |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 50 | Reminders | Snooze a reminder | knowledge-based | Present | G-snooze pass (tests-ui.js:T['G-snooze']); K8-push-actions pass (tests-r8.js:T['K8-push-actions']); reminders.js al-snooze |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 51 | Reminders | Location reminders | knowledge-based | N/A (web) | - | Needs geofencing; no native implementation. | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) |  |
-| 52 | Reminders | Daily planning reminder notification | knowledge-based | Present | K-digest pass (tests-ui.js:T['K-digest']); reminders.js digests.morning |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 53 | Recurrence | Repeat daily / weekly / monthly / yearly / custom | knowledge-based | Present | G-repeat-rules pass (tests-ui.js:T['G-repeat-rules']); recur.js; drawer repeat editor |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 54 | Recurrence | Repeat from completion date | knowledge-based | Present | G-repeat-fluid pass (tests-ui.js:T['G-repeat-fluid']); recur.js strategy fluid |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 55 | Recurrence | Ebbinghaus forgetting-curve repeat | knowledge-based | Present | K-ebb pass (tests-r2.js:T['K-ebb']); ui-todo-tt.js special repeat "Forgetting curve" (COMPLETE_HOOKS) | Gaps count from the completion day, so late reviews push later ones back. | Missing | Present | Present | Present | Present | Present | Present | Present |  |
-| 56 | Recurrence | Workdays-only / skip-holidays repeat (uncertain) | knowledge-based | Present | K-weekday-repeat pass (tests-ui.js:T['K-weekday-repeat']); K-holiday pass (tests-r3.js:T['K-holiday']); org-extra.js holiday calendar (holidayCountry auto from locale, holidayDates) + recurrence.skipHolidays | Bundled rules for 8 countries plus own days off. | Partial | Partial | Present | Present | Present | Present | Present | Present |  |
-| 57 | Recurrence | Lunar calendar repeat | knowledge-based | Present | K-lunar pass (tests-r2.js:T['K-lunar']); K4-lunar-month pass (tests-r4.js:T['K4-lunar-month']); K6-lunar-repeat pass (tests-r6.js:T['K6-lunar-repeat']); ui-todo-tt.js special repeats "Every year on this lunar date" + wave5-ui.js §7c "Every month on this lunar day"; wave7-lunar.js embedded 1900–2100 table |  | Missing | Present | Present | Present | Present | Present | Present | Present |  |
-| 58 | Recurrence | End repeat on a date or after N times | knowledge-based | Present | G-repeat-ends pass (tests-ui.js:T['G-repeat-ends']); recur.js ends |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 59 | Calendar | Month view | knowledge-based | Present | K-cal-month pass (tests-ui2.js:T['K-cal-month']); ui-calendar.js |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 60 | Calendar | Week time grid | knowledge-based | Present | K-cal-week pass (tests-ui2.js:T['K-cal-week']); ui-calendar.js |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 61 | Calendar | Day view | knowledge-based | Present | K-cal-day pass (tests-ui2.js:T['K-cal-day']); ui-calendar.js |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 62 | Calendar | Multi-day (N-day) view | knowledge-based | Present | K-cal-ndays pass (tests-ui2.js:T['K-cal-ndays']); ui-calendar.js tc-days |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 63 | Calendar | Agenda / list view | knowledge-based | Present | K-cal-agenda pass (tests-ui2.js:T['K-cal-agenda']); ui-calendar.js schedule mode |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 64 | Calendar | Year view | knowledge-based | Present | K-cal-year pass (tests-ui2.js:T['K-cal-year']); K-cal-year2 pass (tests-r2.js:T['K-cal-year2']); ui-todo-tt.js Calendar Year mode |  | Missing | Present | Present | Present | Present | Present | Present | Present |  |
-| 65 | Calendar | Time blocking: drag a task onto a time slot | knowledge-based | Present | K-cal-block pass (tests-ui2.js:T['K-cal-block']); ui-calendar.js |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 66 | Calendar | Resize a block to change its duration | knowledge-based | Present | K-cal-resize pass (tests-r2.js:T['K-cal-resize']); ui-calendar.js calBindPointer (5-minute snap) |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 67 | Calendar | Arrange-tasks panel of unscheduled tasks beside the calendar | knowledge-based | Present | K-cal-panel pass (tests-ui2.js:T['K-cal-panel']); ui-calendar.js tc-panel |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 68 | Calendar | Subscribe to / sync external calendars (Google, Outlook, iCloud) | knowledge-based | Partial | K-caldav pass (tests-r3.js:T['K-caldav']); TH-ics-events fail (tests-r3.js:T['TH-ics-events']); G4-ics-first pass (tests-r4.js:T['G4-ics-first']); K5-ics-proxy pass (tests-r5.js:T['K5-ics-proxy']); K5-ics-ssrf pass (tests-r5.js:T['K5-ics-ssrf']); G9-ics-reload fail (tests-r9.js:T['G9-ics-reload']); G9-ics-reload-pwa fail (tests-r9.js:T['G9-ics-reload-pwa']); server/src/caldav.js (VTODO collections), views-extra.js iCal subscriptions / .ics import, integrations-extra.js Google (claude.ai) / Outlook (Graph, apps) two-way sync | Regression at b99e899: imported .ics files and calendar URL feeds disappear from Today, Upcoming, Forecast and Calendar after the app is reopened (still stored, but not shown until re-imported; plain web page and installed web app build). Cause: views-extra.js registers the calendar overlay in setTimeout(0) at load, which now runs before settings are loaded (I18nX.preload delays S.ready, wave 11), so it sees no feeds and never registers or refreshes them. Also still: two-way Google Calendar outside claude.ai; the Outlook (Graph) flow is unverified against the real service; a no-CORS feed in the plain web build needs a sync server. | Partial | Partial | Partial | Partial | Partial | Partial | Partial | Partial |  |
-| 69 | Calendar | Show tasks in other calendars (iCal feed) | knowledge-based | Present | S-ics pass (tests-server.js:T['S-ics']); server/src/ics.js; real server run | Needs the self-hosted server. | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 70 | Calendar | Show completed tasks in the calendar | knowledge-based | Present | K-cal-done pass (tests-ui2.js:T['K-cal-done']); ui-calendar.js tc-done |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 71 | Views | Kanban view with columns | knowledge-based | Present | G-kanban pass (tests-r3.js:T['G-kanban']); ui-project.js kanban |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 72 | Views | Timeline (Gantt) view | knowledge-based | Present | G-gantt pass (tests-ui2.js:T['G-gantt']); ui-project.js gantt; Timeline page |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 73 | Views | List view | knowledge-based | Present | G-project-list pass (tests-ui2.js:T['G-project-list']); ui-project.js list |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 74 | Views | Sort and group by date, priority, tag, list | knowledge-based | Present | G-sort-group pass (tests-ui2.js:T['G-sort-group']); ltb-sort / ltb-group |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 75 | Views | Hide completed / show details toggles | knowledge-based | Present | G-show-done pass (tests-ui2.js:T['G-show-done']); doneToggle |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 76 | Eisenhower | Eisenhower matrix with four quadrants | knowledge-based | Present | K-matrix pass (tests-ui2.js:T['K-matrix']); ui-sp.js SP.PRESETS.eisenhower | Quadrants default to urgent/important tags, not priority as in TickTick. | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 77 | Eisenhower | Edit quadrant rules (priority, tags, dates) | knowledge-based | Present | K-matrix-rules pass (tests-ui2.js:T['K-matrix-rules']); ui-sp.js board panel editor |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 78 | Eisenhower | Drag a task to another quadrant to change it | knowledge-based | Present | K-matrix-move pass (tests-ui2.js:T['K-matrix-move']); ui-sp.js board drag and drop (spApplyPanel) + Move… select |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 79 | Pomodoro | Pomodoro timer with breaks and long breaks | knowledge-based | Present | K-pomo pass (tests-ui2.js:T['K-pomo']); ui-views.js POMO |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 80 | Pomodoro | Stopwatch (count-up) focus mode | knowledge-based | Present | K-stopwatch pass (tests-ui2.js:T['K-stopwatch']); ui-views.js flowtime |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 81 | Pomodoro | Link a focus session to a task | knowledge-based | Present | K-pomo pass (tests-ui2.js:T['K-pomo']); pomoStartFor → timeSpent |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 82 | Pomodoro | Pomodoro settings: lengths, long-break interval, auto-start | knowledge-based | Present | K-pomo-settings pass (tests-ui2.js:T['K-pomo-settings']); K-pomo-settings2 pass (tests-r2.js:T['K-pomo-settings2']); K-pomo-noautobreak pass (tests-r2.js:T['K-pomo-noautobreak']); ui-todo-tt.js Settings → Pomodoro breaks and sounds (long, cycles, autoBreak, autoWork) |  | Partial | Present | Present | Present | Present | Present | Present | Present |  |
-| 83 | Pomodoro | White noise / ambient sounds | knowledge-based | Present | K-noise pass (tests-r2.js:T['K-noise']); K4-noise pass (tests-r4.js:T['K4-noise']); ui-todo-tt.js ambient noise + wave5-ui.js §7d (ocean, wind, fireplace, stream) | Seven generated sounds; TickTick has a larger library of recorded sounds. | Missing | Present | Present | Present | Present | Present | Present | Present |  |
-| 84 | Pomodoro | Focus statistics: daily/weekly time, sessions, trend charts | knowledge-based | Present | K-focus-stats pass (tests-r2.js:T['K-focus-stats']); ui-todo-tt.js route focus-stats (bar chart, tiles, by task) |  | Partial | Present | Present | Present | Present | Present | Present | Present |  |
-| 85 | Pomodoro | Note on a focus record | knowledge-based | Present | K-focus-note pass (tests-r2.js:T['K-focus-note']); ui-todo-tt.js tt-fnote |  | Missing | Present | Present | Present | Present | Present | Present | Present |  |
-| 86 | Pomodoro | Strict mode / app blocking | knowledge-based | N/A (web) | - | OS-level. | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) |  |
-| 87 | Pomodoro | Focus timer on watch / widget | knowledge-based | N/A (web) | - | No watch app or widget, native or web. | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) |  |
-| 88 | Habits | Habit tracker with daily check-in | knowledge-based | Present | K-habit pass (tests-ui2.js:T['K-habit']); ui-sp.js counters |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 89 | Habits | Habit goal amount per day with unit | knowledge-based | Present | K-habit-goal pass (tests-ui2.js:T['K-habit-goal']); ui-sp.js streakMin + unit |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 90 | Habits | Habit frequency: specific weekdays or X days per week | knowledge-based | Present | K-habit-sched pass (tests-ui2.js:T['K-habit-sched']); ui-sp.js streakWeekDays / weeklyTarget |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 91 | Habits | Habit reminder at a clock time | knowledge-based | Present | K-habit-remind pass (tests-ui2.js:T['K-habit-remind']); ui-sp.js spHabitReminders |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 92 | Habits | Habit streaks, monthly calendar, completion rate; check in past days | knowledge-based | Present | K-habit-cal pass (tests-r2.js:T['K-habit-cal']); ui-todo-tt.js habit Calendar modal (tt-hcal / tt-hday / tt-hmon) |  | Partial | Present | Present | Present | Present | Present | Present | Present |  |
-| 93 | Habits | Habit log note per check-in | knowledge-based | Present | K-habit-note pass (tests-ui2.js:T['K-habit-note']); ui-sp.js sp-c-note |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 94 | Habits | Habit sections (morning / afternoon / evening) | knowledge-based | Present | K-habit-sections pass (tests-r2.js:T['K-habit-sections']); ui-todo-tt.js habit Section field + grouped Habits page |  | Missing | Present | Present | Present | Present | Present | Present | Present |  |
-| 95 | Countdown | Countdowns: days until / since an event (uncertain) | knowledge-based | Present | K-countdown pass (tests-r2.js:T['K-countdown']); ui-todo-tt.js route countdowns |  | Missing | Present | Present | Present | Present | Present | Present | Present |  |
-| 96 | Sticky notes | Sticky notes floating on the desktop | knowledge-based | Partial | K-stickies pass (tests-ui2.js:T['K-stickies']); ui-plane.js Stickies page | In-app page, not floating desktop windows. | Partial | Partial | Partial | Partial | Partial | Partial | Partial | Partial |  |
-| 97 | Templates | Task templates | knowledge-based | Present | G-task-template pass (tests-ui2.js:T['G-task-template']); templates.js |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 98 | Templates | List (project) templates | knowledge-based | Present | G-project-template pass (tests-ui2.js:T['G-project-template']); templates.js fromProject/applyTemplate (reads section.title) |  | Partial | Present | Present | Present | Present | Present | Present | Present |  |
-| 99 | Statistics | Achievement score and completion statistics | knowledge-based | Present | K-progress pass (tests-ui2.js:T['K-progress']); ui-views.js Progress; ui-plane.js Analytics |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 100 | Customisation | Keyboard shortcuts | knowledge-based | Present | G-keys pass (tests-ui2.js:T['G-keys']); main.js |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 101 | Customisation | Colour themes (incl. dark) | knowledge-based | Present | G-accent pass (tests-ui2.js:T['G-accent']); G-dark pass (tests-ui2.js:T['G-dark']); bench.js accent colours; dark theme | No seasonal / photo themes. | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 102 | Customisation | Hide the sidebar for a focused layout | knowledge-based | Present | G-zen pass (tests-ui2.js:T['G-zen']); main.js Ctrl+\ |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 103 | Customisation | Works on a phone-width screen | knowledge-based | Present | G-phone pass (tests-ui2.js:T['G-phone']); ui-layout.js |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 104 | Platform | Apps on every platform incl. watch | knowledge-based | Partial | docs/native.md (Tauri, Capacitor, PWA) | No watch app. | Partial | Partial | Partial | Partial | Partial | Partial | Partial | Partial |  |
-| 105 | Platform | Home-screen widgets | knowledge-based | N/A (web) | - | Impossible in a web page; native shells have none. | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) | N/A (web) |  |
-| 106 | Platform | Import from TickTick backup; export backup | knowledge-based | Present | K-import pass (tests-ui2.js:T['K-import']); K6-export pass (tests-r6.js:T['K6-export']); importers.js ticktick; export JSON |  | Present | Present | Present | Present | Present | Present | Present | Present |  |
-| 107 | Platform | Siri / Shortcuts automation | knowledge-based | Partial | G-url-add pass (tests-ui2.js:T['G-url-add']); TH-url-update pass (tests-r3.js:T['TH-url-update']); trellis://add, update (token), show, json | URL scheme now has update / show / json (tested), but there are still no Siri intents or Shortcuts actions. | Partial | Partial | Partial | Partial | Partial | Partial | Partial | Partial |  |
-| 108 | Views | Print a list | knowledge-based | Present | OF-print pass (tests-r2b.js:T['OF-print']); ui-todo-tt.js tt-print (list header button + print stylesheet) |  | new | Present | Present | Present | Present | Present | Present | Present |  |
-| 109 | Tags | Rename a tag; renaming onto an existing tag merges them | knowledge-based | Present | K-tag-rename pass (tests-r2b.js:T['K-tag-rename']); ui-flows.js Contexts & Tags DO["tag-rename"] |  | new | Present | Present | Present | Present | Present | Present | Present |  |
-| 110 | Customisation | Completion sound | knowledge-based | Present | K-done-sound pass (tests-r2b.js:T['K-done-sound']); ui-todo-tt.js completeSound (Settings → Smart lists and completion) |  | new | Present | Present | Present | Present | Present | Present | Present |  |
-| 111 | Tasks | Undo the last change (complete, delete) | knowledge-based | Present | G-undo pass (tests-r2b.js:T['G-undo']); main.js Ctrl+Z → S.lastUndo |  | new | Present | Present | Present | Present | Present | Present | Present |  |
-| 112 | Capture | Option to keep the recognised date words in the title | knowledge-based | Present | K4-keep-date pass (tests-r4.js:T['K4-keep-date']); Settings → Quick add → "Clean up date text" (settings.cleanDates) |  | new | new | Partial | Present | Present | Present | Present | Present |  |
-| 113 | Habits | Archive a habit (hide it, keep its history) | knowledge-based | Present | K4-habit-archive pass (tests-r4.js:T['K4-habit-archive']); wave5-ui.js §7a Archive / Unarchive, "Archived habits (n)" |  | new | new | Missing | Present | Present | Present | Present | Present |  |
-| 114 | Pomodoro | Add or edit a focus record by hand (uncertain) | knowledge-based | Present | K4-focus-manual pass (tests-r4.js:T['K4-focus-manual']); wave5-ui.js §7b Add focus record / Edit / Delete |  | new | new | Missing | Present | Present | Present | Present | Present |  |
-| 115 | Habits | Check in a habit for a past day (make up a missed day) | knowledge-based | Present | K4-habit-backfill pass (tests-r4.js:T['K4-habit-backfill']); ui-todo-tt.js habit calendar (tt-hcal / tt-hday) |  | new | new | new | Present | Present | Present | Present | Present |  |
-| 116 | Calendar | Show public holidays and lunar dates in the calendar (uncertain) | knowledge-based | Present | K4-cal-holidays pass (tests-r4.js:T['K4-cal-holidays']); K5-holidays pass (tests-r5.js:T['K5-holidays']); K6-agenda-holiday pass (tests-r6.js:T['K6-agenda-holiday']); K6-lunar-fest pass (tests-r6.js:T['K6-lunar-fest']); K8-lunar-en pass (tests-r8.js:T['K8-lunar-en']); wave6-ui.js §5 holidayNames / calendarExtras (holiday rules from org-extra.js); ui-calendar.js schedule view calHolidayAt (wave7-ui.js); wave7-data.js §8 w7dLunarOf + wave7-lunar.js festivals / solar terms | Festival and solar-term names are translated; outside a Chinese UI the lunar day is a number ("8", the 1st "Month 10") with the Chinese date in the tooltip. | new | new | new | Missing | Present | Present | Present | Present |  |
-| 117 | Tasks | Reorder checklist items by drag (and keyboard) | knowledge-based | Present | TH5-step-reorder pass (tests-r5.js:T['TH5-step-reorder']); wave6-ui.js §1 step grip (pointer drag, Alt+↑/↓ in a step field), W6U.moveStep |  | new | new | new | new | Present | Present | Present | Present |  |
-| 118 | Calendar | Show week numbers in the calendar (uncertain) | knowledge-based | Present | K5-weeknum pass (tests-r5.js:T['K5-weeknum']); K6-weeknum pass (tests-r6.js:T['K6-weeknum']); wave7-ui.js §1 weekNumber / calendarWeekNumbers; Settings → Calendar → Week numbers (ISO / by language and region / off) |  | new | new | new | new | Missing | Present | Present | Present |  |
-| 119 | Capture | Paste several lines into quick add → offered as several tasks | knowledge-based | Present | K7-paste-lines pass (tests-r7.js:T['K7-paste-lines']); G7-paste-edge pass (tests-r7.js:T['G7-paste-edge']); K8-paste-inline pass (tests-r8.js:T['K8-paste-inline']); wave9-ui.js §11 (quick add) + wave10-ui.js §8 inline add fields (W10U-09); checklist field splits lines | Section, board-column and Add-a-subtask fields ask too; a task's own title field does not split. (The Add-a-subtask dialog opens with A in the Super Productivity key set; with the other presets subtasks come from quick-add indentation or Link a task.) | new | new | new | new | new | Partial | Present | Present |  |
-| 120 | Reminders | Default reminder for all-day tasks: remind on the day at a set time | knowledge-based | Present | K8-allday-rem pass (tests-r8.js:T['K8-allday-rem']); wave10-data.js §1 settings.w10dDateRem (Settings → Reminders → "Reminders for dates without a time") | Off by default; applies to start and due dates without a time (TickTick: default reminder for all-day tasks). | new | new | new | new | new | new | new | Present |  |
-| 121 | Customisation | 12- or 24-hour time format, independent of the language | knowledge-based | Present | K8-timefmt pass (tests-r8.js:T['K8-timefmt']); wave10-ui.js §2 settings.timeFormat (Settings → Appearance → Time format) |  | new | new | new | new | new | new | new | Present |  |
-| 122 | Reminders | Complete or snooze a task from the reminder notification, also when the app is closed | knowledge-based | Present | K8-push-actions pass (tests-r8.js:T['K8-push-actions']); wave10-int.js W10I.swInstall (service worker) + Settings → Reminders → Notifications with Trellis closed; server/src/w10-int.js + webpush.js (VAPID, aes128gcm) | Needs a Trellis Sync server and the installed web app (or the native apps); tested against a local fake push service and the app's service-worker code in a VM: the real browser push services (FCM, Mozilla, Apple) are unverified here. | new | new | new | new | new | new | new | Present |  |
-| 123 | Platform | Real-time sync: a change on one device shows on the others within seconds | knowledge-based | Present | G8-live-sync pass (tests-r8.js:T['G8-live-sync']); G8-live-upload pass (tests-r8.js:T['G8-live-upload']); G9-live-upload pass (tests-r9.js:T['G9-live-upload']); G9-live-reopen pass (tests-r9.js:T['G9-live-reopen']); wave11-perf.js §4 (upload ~1.5 s after the last local write while W10D.push.state is live) + wave10-data.js §3 live channel GET /v1/events (SSE) + server/src/w10-data.js | Needs a Trellis Sync server (live channel). With WebDAV / folder / Google Drive sync, uploads still happen on Sync now or 30 s after the last edit with auto-sync on. The per-device off switch exists only as a console API (W11P.setLiveUpload(false)); there is no Settings control. | new | new | new | new | new | new | new | Partial | Present (fixed) |
-| 124 | Customisation | TickTick look: compact rows with square priority-coloured boxes, dates on the right, task details docked beside the list | knowledge-based | Present | K9-look pass (tests-r9.js:T['K9-look']); G9-look-phone pass (tests-r9.js:T['G9-look-phone']); lookfeel.js mode "TickTick-style" (Settings → Appearance → Look and feel; offers the TickTick quick-add syntax) | Rows keep Trellis extras (focus / star / play buttons); colour tokens and spacing are an approximation, not a copy. | new | new | new | new | new | new | new | new |  |
+| # | Group | Feature (reference behaviour) | Source | Status | Evidence (test → result, file:test) | Gap note |
+|---|---|---|---|---|---|---|
+| 1 | Capture | Quick add reads dates and times typed in the title ("tomorrow 3pm") and removes them | knowledge-based | Present | A-tt-date pass (tests-a-capture.js:T['A-tt-date']) |  |
+| 2 | Capture | Quick-add symbols: #tag, ~list, !priority, ^section fill fields while typing | knowledge-based | Present | A-tt-symbols pass (tests-a-capture.js:T['A-tt-symbols']) |  |
+| 3 | Capture | Natural-language repeat in quick add ("every Monday", "daily") | knowledge-based | Present | A-tt-repeat pass (tests-a-capture.js:T['A-tt-repeat']) |  |
+| 4 | Capture | Time range in quick add sets start and end ("3pm-5pm") (uncertain) | knowledge-based | Present | A-tt-range pass (tests-a-capture.js:T['A-tt-range']) | TickTick syntax only. |
+| 5 | Capture | Voice input: dictate a task | knowledge-based | Present | A-voice pass (tests-a-capture.js:T['A-voice']) | Needs the Web Speech API (Chromium, Safari); tested with a fake recogniser. |
+| 6 | Capture | Email tasks to a personal address | knowledge-based | Present | G-email-in pass (tests-g-server.js:T['G-email-in']) | Needs the self-hosted sync server. |
+| 7 | Capture | Global quick-add hotkey on desktop | knowledge-based | Native — not testable here | — | PWA: no (no global-shortcut API for installed web apps). |
+| 8 | Capture | Add from the share sheet of other apps | knowledge-based | Present | G-share-target pass (tests-g-server.js:T['G-share-target']) | Installed web app (manifest share_target, text/URL only, no files) or native shells. |
+| 9 | Lists | Inbox is the default list for new tasks | knowledge-based | Present | B-inbox-default pass (tests-b-lists.js:T['B-inbox-default']) |  |
+| 10 | Lists | Custom task lists | knowledge-based | Present | B-create-project pass (tests-b-lists.js:T['B-create-project']) |  |
+| 11 | Lists | Folders group lists in the sidebar | knowledge-based | Present | B-areas-folders pass (tests-b-lists.js:T['B-areas-folders']) |  |
+| 12 | Lists | Note lists (lists of notes instead of tasks) | knowledge-based | Present | B-note-list pass (tests-b-lists.js:T['B-note-list']) |  |
+| 13 | Lists | Sections inside a list | knowledge-based | Present | B-sections pass (tests-b-lists.js:T['B-sections']) |  |
+| 14 | Lists | List colour and icon | knowledge-based | Present | B-color-icon pass (tests-b-lists.js:T['B-color-icon']) |  |
+| 15 | Lists | Archive a list | knowledge-based | Present | B-archive-list pass (tests-b-lists.js:T['B-archive-list']) |  |
+| 16 | Smart lists | Today: due today plus overdue | knowledge-based | Present | B-today pass (tests-b-lists.js:T['B-today']) |  |
+| 17 | Smart lists | Tomorrow smart list | knowledge-based | Present | B-tomorrow pass (tests-b-lists.js:T['B-tomorrow']) |  |
+| 18 | Smart lists | Next 7 Days grouped by day | knowledge-based | Present | B-next7 pass (tests-b-lists.js:T['B-next7']) |  |
+| 19 | Smart lists | All: every open task in one list | knowledge-based | Present | B-all pass (tests-b-lists.js:T['B-all']) |  |
+| 20 | Smart lists | Completed list | knowledge-based | Present | B-completed pass (tests-b-lists.js:T['B-completed']) |  |
+| 21 | Smart lists | Won't Do: mark a task abandoned and list it separately | knowledge-based | Present | B-wontdo pass (tests-b-lists.js:T['B-wontdo']) | Called "Cancel task"; listed under History → Archived. |
+| 22 | Smart lists | Trash with restore | knowledge-based | Present | B-trash pass (tests-b-lists.js:T['B-trash']) |  |
+| 23 | Smart lists | Show or hide smart lists in the sidebar | knowledge-based | Present | B-navhide pass (tests-b-lists.js:T['B-navhide']) |  |
+| 24 | Smart lists | Summary: a report of completed work for a period | knowledge-based | Present | B-summary pass (tests-b-lists.js:T['B-summary']) |  |
+| 25 | Filters | Custom filters saved as sidebar smart lists | knowledge-based | Present | B-tt-filter-save pass (tests-b-lists.js:T['B-tt-filter-save']) |  |
+| 26 | Filters | Filter conditions: list, tag, date, priority | knowledge-based | Present | B-tt-filter-conds pass (tests-b-lists.js:T['B-tt-filter-conds']) |  |
+| 27 | Filters | Advanced filter logic (AND / OR / NOT) | knowledge-based | Present | B-tt-filter-logic pass (tests-b-lists.js:T['B-tt-filter-logic']) |  |
+| 28 | Filters | Point-and-click filter builder | knowledge-based | Present | B-tt-filter-builder pass (tests-b-lists.js:T['B-tt-filter-builder']) |  |
+| 29 | Tags | Several tags per task | knowledge-based | Present | B-multi-tags pass (tests-b-lists.js:T['B-multi-tags']) |  |
+| 30 | Tags | Nested tags (parent/child) | knowledge-based | Present | B-nested-tags pass (tests-b-lists.js:T['B-nested-tags']) | "#work" matches work/meetings; the Vikunja-style "labels in work" does not. |
+| 31 | Tags | Tag colours | knowledge-based | Present | B-tag-color pass (tests-b-lists.js:T['B-tag-color']) |  |
+| 32 | Tags | Tags listed in the sidebar, one entry per tag | knowledge-based | Present | B-tags-sidebar pass (tests-b-lists.js:T['B-tags-sidebar']) |  |
+| 33 | Tasks | Priorities none / low / medium / high | knowledge-based | Present | C-prio4 pass (tests-c-tasks.js:T['C-prio4']) |  |
+| 34 | Tasks | Nested subtasks | knowledge-based | Present | C-subtasks pass (tests-c-tasks.js:T['C-subtasks']) |  |
+| 35 | Tasks | Checklist items inside a task | knowledge-based | Present | C-checklist pass (tests-c-tasks.js:T['C-checklist']) |  |
+| 36 | Tasks | Markdown description | knowledge-based | Present | C-markdown pass (tests-c-tasks.js:T['C-markdown']) |  |
+| 37 | Tasks | Attachments (images, files, recordings) | knowledge-based | Present | C-attach pass (tests-c-tasks.js:T['C-attach']); K-voice-note-comment pass (tests-k-misc.js:T['K-voice-note-comment']) | Files over 5 MB reach other devices only through a Trellis Sync server. |
+| 38 | Tasks | Comments on a task | knowledge-based | Present | C-comments pass (tests-c-tasks.js:T['C-comments']) |  |
+| 39 | Tasks | Pin a task to the top of its list | knowledge-based | Present | C-pin pass (tests-c-tasks.js:T['C-pin']) |  |
+| 40 | Tasks | Start and end date (duration) | knowledge-based | Present | C-start-end pass (tests-c-tasks.js:T['C-start-end']) |  |
+| 41 | Tasks | All-day vs timed tasks | knowledge-based | Present | C-allday-timed pass (tests-c-tasks.js:T['C-allday-timed']) |  |
+| 42 | Tasks | Duplicate, move to another list, convert to note | knowledge-based | Present | C-dup-move-note pass (tests-c-tasks.js:T['C-dup-move-note']) |  |
+| 43 | Tasks | Estimated pomodoros per task | knowledge-based | Present | C-pomos pass (tests-c-tasks.js:T['C-pomos']) |  |
+| 44 | Tasks | Task activity history | knowledge-based | Present | C-activity pass (tests-c-tasks.js:T['C-activity']) |  |
+| 45 | Tasks | Multi-select and batch edit | knowledge-based | Present | C-multiselect pass (tests-c-tasks.js:T['C-multiselect']) |  |
+| 46 | Tasks | Manual drag-and-drop ordering in a list | knowledge-based | Present | C-drag-order pass (tests-c-tasks.js:T['C-drag-order']) |  |
+| 47 | Tasks | Search across all tasks | knowledge-based | Present | C-search pass (tests-c-tasks.js:T['C-search']) |  |
+| 48 | Reminders | Several reminders per task | knowledge-based | Present | D-multi-rem pass (tests-d-time.js:T['D-multi-rem']) |  |
+| 49 | Reminders | Constant reminder that keeps alerting until handled | knowledge-based | Present | D-nag pass (tests-d-time.js:T['D-nag']) |  |
+| 50 | Reminders | Snooze a reminder | knowledge-based | Present | D-snooze pass (tests-d-time.js:T['D-snooze']) |  |
+| 51 | Reminders | Location reminders | knowledge-based | N/A (web) | — | Needs geofencing; no native implementation. PWA: no (no background geolocation or geofencing for web apps). |
+| 52 | Reminders | Daily planning reminder notification | knowledge-based | Present | D-digest pass (tests-d-time.js:T['D-digest']) |  |
+| 53 | Recurrence | Repeat daily / weekly / monthly / yearly / custom | knowledge-based | Present | D-repeat-basic pass (tests-d-time.js:T['D-repeat-basic']) |  |
+| 54 | Recurrence | Repeat from the completion date | knowledge-based | Present | D-repeat-completion pass (tests-d-time.js:T['D-repeat-completion']) |  |
+| 55 | Recurrence | Ebbinghaus forgetting-curve repeat | knowledge-based | Present | D-ebbinghaus pass (tests-d-time.js:T['D-ebbinghaus']) | Gaps count from the completion day. |
+| 56 | Recurrence | Workdays-only / skip-holidays repeat (uncertain) | knowledge-based | Present | D-workdays-holidays pass (tests-d-time.js:T['D-workdays-holidays']) |  |
+| 57 | Recurrence | Lunar calendar repeat | knowledge-based | Present | D-lunar pass (tests-d-time.js:T['D-lunar']) |  |
+| 58 | Recurrence | End repeat on a date or after N times | knowledge-based | Present | D-end-repeat pass (tests-d-time.js:T['D-end-repeat']) |  |
+| 59 | Calendar | Month view | knowledge-based | Present | D-cal-month pass (tests-d-time.js:T['D-cal-month']) |  |
+| 60 | Calendar | Week time grid | knowledge-based | Present | D-cal-week pass (tests-d-time.js:T['D-cal-week']) |  |
+| 61 | Calendar | Day view | knowledge-based | Present | D-cal-day pass (tests-d-time.js:T['D-cal-day']) |  |
+| 62 | Calendar | Multi-day (N-day) view | knowledge-based | Present | D-cal-nday pass (tests-d-time.js:T['D-cal-nday']) |  |
+| 63 | Calendar | Agenda / list view | knowledge-based | Present | D-cal-agenda pass (tests-d-time.js:T['D-cal-agenda']) |  |
+| 64 | Calendar | Year view | knowledge-based | Present | D-cal-year pass (tests-d-time.js:T['D-cal-year']) |  |
+| 65 | Calendar | Time blocking: drag a task onto a time slot | knowledge-based | Present | D-cal-timeblock pass (tests-d-time.js:T['D-cal-timeblock']) |  |
+| 66 | Calendar | Resize a block to change its duration | knowledge-based | Present | D-cal-resize pass (tests-d-time.js:T['D-cal-resize']) |  |
+| 67 | Calendar | Panel of unscheduled tasks beside the calendar | knowledge-based | Present | D-cal-arrange pass (tests-d-time.js:T['D-cal-arrange']) |  |
+| 68 | Calendar | Subscribe to / sync external calendars (Google, Outlook, iCloud) | knowledge-based | Partial | D-cal-ics pass (tests-d-time.js:T['D-cal-ics']); D-cal-ics-reload pass (tests-d-time.js:T['D-cal-ics-reload']); J-ics-url pass (tests-j-graph.js:T['J-ics-url']); J-outlook-2way pass (tests-j-graph.js:T['J-outlook-2way']) | .ics files and iCal URLs (incl. Google / iCloud secret addresses) show and survive a reload; Outlook two-way through Microsoft Graph. Google two-way only through the claude.ai connector; a no-CORS feed in the plain web page needs the sync server. |
+| 69 | Calendar | Show tasks in other calendars (iCal feed) | knowledge-based | Present | G-ical-feed pass (tests-g-server.js:T['G-ical-feed']) | Needs the self-hosted server. |
+| 70 | Calendar | Show completed tasks in the calendar | knowledge-based | Present | D-cal-completed pass (tests-d-time.js:T['D-cal-completed']) |  |
+| 71 | Views | Kanban view with columns | knowledge-based | Present | F-kanban pass (tests-f-views.js:T['F-kanban']) |  |
+| 72 | Views | Timeline (Gantt) view | knowledge-based | Present | F-timeline pass (tests-f-views.js:T['F-timeline']) |  |
+| 73 | Views | List view | knowledge-based | Present | F-td-switch-layouts pass (tests-f-views.js:T['F-td-switch-layouts']) |  |
+| 74 | Views | Sort and group by date, priority, tag, list | knowledge-based | Present | F-sort-group pass (tests-f-views.js:T['F-sort-group']) |  |
+| 75 | Views | Hide completed / show details toggles | knowledge-based | Present | F-hide-done-details pass (tests-f-views.js:T['F-hide-done-details']) |  |
+| 76 | Eisenhower | Eisenhower matrix with four quadrants | knowledge-based | Present | F-eisenhower pass (tests-f-views.js:T['F-eisenhower']) | Quadrants default to urgent/important tags, not priority as in TickTick. |
+| 77 | Eisenhower | Edit quadrant rules (priority, tags, dates) | knowledge-based | Present | F-eisen-rules pass (tests-f-views.js:T['F-eisen-rules']) |  |
+| 78 | Eisenhower | Drag a task to another quadrant to change it | knowledge-based | Present | F-eisen-drag pass (tests-f-views.js:T['F-eisen-drag']) |  |
+| 79 | Pomodoro | Pomodoro timer with breaks and long breaks | knowledge-based | Present | E-pomo pass (tests-e-focus.js:T['E-pomo']); E-longbreak-run pass (tests-e-focus.js:T['E-longbreak-run']) |  |
+| 80 | Pomodoro | Stopwatch (count-up) focus mode | knowledge-based | Present | E-stopwatch pass (tests-e-focus.js:T['E-stopwatch']) |  |
+| 81 | Pomodoro | Link a focus session to a task | knowledge-based | Present | E-link-task pass (tests-e-focus.js:T['E-link-task']) |  |
+| 82 | Pomodoro | Pomodoro settings: lengths, long-break interval, auto-start | knowledge-based | Present | E-longbreak pass (tests-e-focus.js:T['E-longbreak']); E-longbreak-run pass (tests-e-focus.js:T['E-longbreak-run']) |  |
+| 83 | Pomodoro | White noise / ambient sounds | knowledge-based | Present | E-ambient pass (tests-e-focus.js:T['E-ambient']) | Generated noise only (white / brown); TickTick has a large recorded library. |
+| 84 | Pomodoro | Focus statistics: daily/weekly time, sessions, charts | knowledge-based | Present | E-focus-stats pass (tests-e-focus.js:T['E-focus-stats']); E-pomo pass (tests-e-focus.js:T['E-pomo']) |  |
+| 85 | Pomodoro | Note on a focus record | knowledge-based | Present | E-focus-note pass (tests-e-focus.js:T['E-focus-note']) |  |
+| 86 | Pomodoro | Strict mode / app blocking | knowledge-based | N/A (web) | — | OS-level. PWA: no (no API to block other apps or sites). |
+| 87 | Pomodoro | Focus timer on watch / widget | knowledge-based | N/A (web) | — | No watch app or widget. PWA: partial (Windows 11 Widgets board for PWAs in Edge only, experimental; no watch). |
+| 88 | Habits | Habit tracker with daily check-in | knowledge-based | Present | E-habit-checkin pass (tests-e-focus.js:T['E-habit-checkin']) |  |
+| 89 | Habits | Habit goal amount per day with unit | knowledge-based | Present | E-habit-goal pass (tests-e-focus.js:T['E-habit-goal']) |  |
+| 90 | Habits | Habit frequency: chosen weekdays or X days per week | knowledge-based | Present | E-habit-freq pass (tests-e-focus.js:T['E-habit-freq']) |  |
+| 91 | Habits | Habit reminder at a clock time | knowledge-based | Present | E-habit-reminder pass (tests-e-focus.js:T['E-habit-reminder']) |  |
+| 92 | Habits | Habit streaks, monthly calendar, completion rate | knowledge-based | Present | E-habit-stats pass (tests-e-focus.js:T['E-habit-stats']) |  |
+| 93 | Habits | Habit log note per check-in | knowledge-based | Present | E-habit-note pass (tests-e-focus.js:T['E-habit-note']) |  |
+| 94 | Habits | Habit sections (morning / afternoon / evening) | knowledge-based | Present | E-habit-sections pass (tests-e-focus.js:T['E-habit-sections']) |  |
+| 95 | Countdown | Countdowns: days until / since an event (uncertain) | knowledge-based | Present | E-countdown pass (tests-e-focus.js:T['E-countdown']) |  |
+| 96 | Sticky notes | Sticky notes floating on the desktop | knowledge-based | Partial | E-stickies pass (tests-e-focus.js:T['E-stickies']) | In-app Stickies page, not floating desktop windows. PWA: partial (Document Picture-in-Picture can float one always-on-top window, Chromium only). |
+| 97 | Templates | Task templates | knowledge-based | Present | E-task-template pass (tests-e-focus.js:T['E-task-template']) |  |
+| 98 | Templates | List (project) templates | knowledge-based | Present | E-project-template pass (tests-e-focus.js:T['E-project-template']); E-save-proj-template pass (tests-e-focus.js:T['E-save-proj-template']) |  |
+| 99 | Statistics | Achievement score and completion statistics | knowledge-based | Present | E-stats pass (tests-e-focus.js:T['E-stats']) |  |
+| 100 | Customisation | Keyboard shortcuts | knowledge-based | Present | F-shortcuts pass (tests-f-views.js:T['F-shortcuts']) |  |
+| 101 | Customisation | Colour themes (incl. dark) | knowledge-based | Present | F-themes pass (tests-f-views.js:T['F-themes']); F-dark-system pass (tests-f-views.js:T['F-dark-system']) | No seasonal / photo themes. |
+| 102 | Customisation | Hide the sidebar for a focused layout | knowledge-based | Present | F-hide-sidebar pass (tests-f-views.js:T['F-hide-sidebar']) |  |
+| 103 | Customisation | Works on a phone-width screen | knowledge-based | Present | F-phone pass (tests-f-views.js:T['F-phone']) |  |
+| 104 | Platform | Apps on every platform incl. watch | knowledge-based | Partial | — | Web, installable web app, desktop and mobile shells; no watch app. PWA: partial (installable on desktop and phones; no watch). |
+| 105 | Platform | Home-screen widgets | knowledge-based | N/A (web) | — | Impossible in a web page; native shells have none. PWA: partial (Windows 11 Widgets board, Edge only; no iOS/Android home-screen widgets). |
+| 106 | Platform | Import from a TickTick backup; export a backup | knowledge-based | Present | K-tt-import-export pass (tests-k-misc.js:T['K-tt-import-export']) | TickTick subtasks come in as checklist items. |
+| 107 | Platform | Siri / Shortcuts automation | knowledge-based | Partial | K-url-scheme pass (tests-k-misc.js:T['K-url-scheme']) | URL scheme (add / show / update) works; no Siri intents or Shortcuts actions. PWA: partial (web+trellis protocol handler and URLs that Shortcuts can open; no App Intents). |
+| 108 | Views | Print a list | knowledge-based | Present | F-print pass (tests-f-views.js:T['F-print']) |  |
+| 109 | Tags | Rename a tag; renaming onto an existing tag merges them | knowledge-based | Present | F-tag-rename-merge pass (tests-f-views.js:T['F-tag-rename-merge']) |  |
+| 110 | Customisation | Completion sound | knowledge-based | Present | F-completion-sound pass (tests-f-views.js:T['F-completion-sound']) |  |
+| 111 | Tasks | Undo the last change (complete, delete) | knowledge-based | Present | C-undo pass (tests-c-tasks.js:T['C-undo']) |  |
+| 112 | Capture | Option to keep the recognised date words in the title | knowledge-based | Present | A-tt-keepdate pass (tests-a-capture.js:T['A-tt-keepdate']) |  |
+| 113 | Habits | Archive a habit (hide it, keep its history) | knowledge-based | Present | E-habit-archive pass (tests-e-focus.js:T['E-habit-archive']) |  |
+| 114 | Pomodoro | Add or edit a focus record by hand (uncertain) | knowledge-based | Present | E-focus-stats pass (tests-e-focus.js:T['E-focus-stats']) |  |
+| 115 | Habits | Check in a habit for a past day | knowledge-based | Present | E-habit-stats pass (tests-e-focus.js:T['E-habit-stats']) |  |
+| 116 | Calendar | Public holidays and lunar dates in the calendar (uncertain) | knowledge-based | Present | D-cal-holidays-lunar pass (tests-d-time.js:T['D-cal-holidays-lunar']); D-cal-lunar-on pass (tests-d-time.js:T['D-cal-lunar-on']) |  |
+| 117 | Tasks | Reorder checklist items by drag (and keyboard) | knowledge-based | Present | C-checklist-reorder pass (tests-c-tasks.js:T['C-checklist-reorder']) |  |
+| 118 | Calendar | Week numbers in the calendar (uncertain) | knowledge-based | Present | D-cal-weeknum pass (tests-d-time.js:T['D-cal-weeknum']) |  |
+| 119 | Capture | Paste several lines into quick add → offered as several tasks | knowledge-based | Present | A-paste-lines pass (tests-a-capture.js:T['A-paste-lines']) |  |
+| 120 | Reminders | Default reminder for all-day tasks at a set time | knowledge-based | Present | D-default-allday pass (tests-d-time.js:T['D-default-allday']) | Off by default. |
+| 121 | Customisation | 12- or 24-hour time format, independent of the language | knowledge-based | Present | F-timeformat pass (tests-f-views.js:T['F-timeformat']); F-timeformat-de pass (tests-f-views.js:T['F-timeformat-de']) |  |
+| 122 | Reminders | Complete or snooze from the notification, also with the app closed | knowledge-based | Present | G-push pass (tests-g-server.js:T['G-push']); G-sw-actions pass (tests-g-server.js:T['G-sw-actions']) | Needs a Trellis Sync server and the installed web app; tested against my own push-service fake (VAPID + RFC 8291 decrypted), not real FCM / Mozilla / Apple. |
+| 123 | Platform | Real-time sync: a change on one device shows on the others within seconds | knowledge-based | Present | G-sync-2dev pass (tests-g-server.js:T['G-sync-2dev']) | Needs a Trellis Sync server. |
+| 124 | Customisation | TickTick look: compact rows, square priority boxes, details docked beside the list | knowledge-based | Present | F-tt-look pass (tests-f-views.js:T['F-tt-look']); F-look-phone pass (tests-f-views.js:T['F-look-phone']) | Choosing the look does not offer to switch quick add to TickTick syntax (Todoist look does). |
 
-### Test observations (round 9)
+## Changed vs previous report (round 9)
 
-| Test | File | Result | Observed |
+None.
+
+## Builder claims
+
+No new TickTick row claims since round 9 in docs/benchmarks/FULL-TICKTICK.md. The round-9 gap line "Live upload switch (wave 12, W12C-04)" is confirmed: Settings → Sync shows a checked live-upload switch and a task reached the second device in about 2 s (G-sync-2dev). The round-9 regression (calendar subscriptions vanish after reload) is **fixed** (D-cal-ics-reload, J-ics-url).
+
+## Bugs
+
+| # | Severity | Bug | Steps | Expected | Actual |
+|---|---|---|---|---|---|
+| 1 | Low | TickTick look does not offer TickTick quick-add syntax | Settings → Appearance → TickTick-style, then "Apply all" in the offer card | Quick add switches to TickTick syntax (~list, !priority, ^section), as the Todoist look switches to Todoist syntax | quickAddMode stays "mindwtr" (the TickTick mode spec names no qa); the user has to find Settings → Quick add (F-tt-look) |
+| 2 | Low | TickTick backup subtasks become checklist items | Settings → Data → TickTick CSV or ZIP with a row whose parentId points at another task | A subtask under its parent | The child is imported as a checklist step of the parent ("Buy gloves" in Plant tulips' checklist), losing its own dates/priority (K-tt-import-export) |
+| 3 | Low | Dragging a repeating task in Upcoming to another day does nothing | Todoist style, example data; Upcoming; drag "Water the plants" onto Wed 18 | Its next date moves to 18 Nov (as a one-off task does: F-td-upcoming-drag) | The drop is received (drop event on the Wed group, task id in the data) but the date stays 2026-11-16; the dragged row is the Thu 19 repeat preview (probe25.js) |
+
+## PWA column (rows scored N/A (web) or Native)
+
+- #7 Global quick-add hotkey on desktop — Native — not testable here. PWA: no (no global-shortcut API for installed web apps).
+- #51 Location reminders — N/A (web). PWA: no (no background geolocation or geofencing for web apps).
+- #86 Strict mode / app blocking — N/A (web). PWA: no (no API to block other apps or sites).
+- #87 Focus timer on watch / widget — N/A (web). PWA: partial (Windows 11 Widgets board for PWAs in Edge only, experimental; no watch).
+- #96 Sticky notes floating on the desktop — Partial. PWA: partial (Document Picture-in-Picture can float one always-on-top window, Chromium only).
+- #104 Apps on every platform incl. watch — Partial. PWA: partial (installable on desktop and phones; no watch).
+- #105 Home-screen widgets — N/A (web). PWA: partial (Windows 11 Widgets board, Edge only; no iOS/Android home-screen widgets).
+- #107 Siri / Shortcuts automation — Partial. PWA: partial (web+trellis protocol handler and URLs that Shortcuts can open; no App Intents).
+
+Existing PWA build tested over http://127.0.0.1 (served by the sync server): service worker install and offline reload (G-pwa-offline), share target (G-share-target), Web Push with notification actions (G-push, G-sw-actions), two-device sync (G-sync-2dev).
+
+## Prioritised gap list
+
+S ≤ 1 day, M ≤ 1 week, L > 1 week; most user-visible first.
+
+| Priority | Gap (rows) | Effort | Build hint |
 |---|---|---|---|
-| K-qa-date | tests-ui.js | pass | title=Send invoice due=2026-11-17T15:00 |
-| K-qa-symbols | tests-r2.js | pass | TickTick mode: "~Ref" suggestions="Project ~~"Refresh the kitchen"Home"; a: title="Buy grout" project=true section(^Buy)=true tags=diy prio=3; b (~"quoted" !low #nested): project=true prio=1 tags=home/repairs |
-| K-qa-repeat | tests-ui.js | pass | title=Water plants rec={"freq":"week","interval":1,"byDay":[1],"strategy":"strict","ends":{"type":"never"}} |
-| K-qa-range | tests-r2.js | pass | "Workshop tomorrow 3pm-5pm" → title=Workshop start=2026-11-17T15:00 end=2026-11-17T17:00 due=2026-11-17 est=120; "Standup 11-1pm" → start=2026-11-16T11:00 end=2026-11-16T13:00 |
-| K4-voice | tests-r4.js | pass | fake Web Speech API (local page, no claude.ai): mic button=1; recognition started=true lang=en-US aria-pressed=true; interim shown="buy oat"; final → #qa="buy oat milk tomorrow"; Enter → task "buy oat milk" due=2026-11-17; notes mic=1 → notes="remember the receipt"; not in claude.ai=true |
-| K4-voice-none | tests-r4.js | pass | browser without SpeechRecognition: mic buttons in quick add=0 |
-| S-email-in | tests-server.js | pass | address https://sync.example.com/v1/email-in/tmail_…; JSON mail → task "Renew passport" status=inbox; raw RFC822 mail → 201, found=1 |
-| G-share-target | tests-ui2.js | pass | PWA share-target launch → inbox task "Shared article https://example.com/a"; manifest share_target=true |
-| G-inbox | tests-ui.js | pass | status=inbox shown=1 |
-| G-project-create | tests-ui.js | pass | project created via modal, in sidebar=true, quick add on project page → projectId match=true |
-| G-areas | tests-ui.js | pass | area "Home" holds project "Refresh the kitchen"; sidebar order area<project 226<231; projects page groups by area=true |
-| K-note-list | tests-r3.js | pass | New note list → route project-mwj3e7a6ivkum, noteList=true; quick add there → note=true status=reference; note cards=1; listed in Next=false |
-| G-sections | tests-ui.js | pass | section=["Prep"]; heading + task shown=true |
-| G-project-color-icon | tests-ui.js | pass | project icon in sidebar=true; filter icon=true; colour applied=true; icon picker=true |
-| K6-archive | tests-r6.js | pass | status=archived; in Projects group=false; in Lists group=false; in Recent group=null; sidebar groups naming it: [] |
-| K7-archive-recent | tests-r7.js | pass | Recent before archive=true; after archive status=archived, in Recent=false (null = Recent group gone, nothing left in it), sidebar groups naming it []; "Launch the club newsletter" in Recent=true, after hiding from the sidebar=null |
-| G-project-archive | tests-ui.js | pass | status=archived; gone from sidebar=true |
-| K-today | tests-ui.js | pass | today=true overdue=true future hidden=true |
-| K-tomorrow | tests-r2.js | pass | sidebar entry=true; due/planned tomorrow listed=true; today/later excluded=true; quick add on the list → due=2026-11-17 |
-| K-next7 | tests-ui.js | pass | in-range only; day headings=["Overdue1","Today Mon, Nov 161","Tomorrow Tue, Nov 171","Wednesday Wed, Nov 180","Thursday Thu, Nov 191","Friday Fri, Nov 200","Saturday Sat, Nov 211","Sunday Sun, Nov 221"] |
-| K-all | tests-r2.js | pass | inbox task=true; completed hidden=true; every open kitchen task listed=true; someday listed=true; group heads=["No project11","Launch the club newsletter4","Refresh the kitchen5"] |
-| G-logbook | tests-ui.js | pass | completed item listed under a date group=true |
-| G-cancel | tests-ui.js | pass | cancelled=true status=archived; out of Next=true; History → Archived tab lists it marked Cancelled=true |
-| G-trash | tests-ui.js | pass | listed in trash=1; restored=true |
-| G-nav-hide | tests-ui.js | pass | control=ok; Important hidden from sidebar=true |
-| K-summary | tests-r3.js | pass | by list: "Summary: Today\n2 tasks completed\n\nGarage (1)\n- Fixed the shelf\n\nNo list (1)\n- Paid water bill"; by date: "Summary: Today\n2 tasks completed\n\nToday · Monday (2)\n- Fixed the shelf\n- Paid water bill"; selects=period:today/yesterday/week/lastweek/month/lastmonth/custom group:list/date; copied 88 chars |
-| K5-summary-smart | tests-r5.js | pass | Smart lists group=true open=true text="SMART LISTS Today 2 Tomorrow 1 Upcoming My Day Important Planned 4 All 18 Forecast Projects outline Summary"; Summary entry visible=true → route summary, report shown=true |
-| G-saved-filter | tests-ui.js | pass | created via modal; in sidebar=true; matches only p4=true |
-| K-filter-conds | tests-ui.js | pass | query "project in "Refresh the kitchen" && labels in diy && priority >= 3 && dueDate < now+7d" → only match shown=true; body=You're not signed in here, so tasks are saved in this browser only. Open this page signed in to keep |
-| G-filter-logic | tests-r2.js | pass | saved filter "(labels in a \|\| labels in b) && labels not in c" ok=true; search "(#a \| #b) & !#c" ok=true |
-| K-filter-builder | tests-r3.js | pass | builder rows=2; query written="done = false && priority >= 4"; saved filter lists Urgent=true, Calm=false |
-| G-tags | tests-r2.js | pass | tags=travel,work; default-mode search #travel finds it=true; TickTick-mode search #travel finds it=true (observation) |
-| G-nested-tags | tests-r2.js | pass | #work matches child work/meetings=true; parent=true; other excluded=true |
-| G-tag-color | tests-ui.js | pass | row tag chip carries the tag colour=true |
-| K-tags-sidebar | tests-r3.js | pass | sidebar tag entries: tag-errand=2 tag-post=1 tag-example=18; #errand list shows its own and nested #post task: true/true |
-| G-priority | tests-ui.js | pass | priority=3; label P2; row badge="Prio me P2 Actions" |
-| G-subtasks | tests-ui.js | pass | child listed under parent=true; nesting marker=--depth:1row 1 |
-| G-checklist | tests-ui.js | pass | [["Passport",true],["Charger",false]] |
-| G-markdown | tests-ui.js | pass | preview html=<h1>Plan</h1><ul><li><strong>window</strong> seat</li><li><a href="https://example.com" target="_blank" rel="noopener noreferrer">link</a></li></ul> |
-| G-attach-local | tests-r2.js | pass | local attachments=receipt.png:image/png,memo.m4a:audio/mp4,plan.pdf:application/pdf; drawer image preview=1, audio player=1; kept after reload=3; in-app voice recording control=true |
-| K-record | tests-r3.js | pass | record → recording UI=true; attachments=["Voice note 2026-11-16 10-00.webm:audio/webm"]; audio player in panel=1; page errors=0 |
-| G6-attach-large | tests-r6.js | pass | attachments [{"n":"small.png","local":"","size":70,"data":"data:image"},{"n":"clip.mp4","local":"idb","size":8388731,"data":""}]; drawer note "LARGE FILES clip.mp4 (8.0 MB) is on this device only; it doesn't sync."; after reload the 8 MB file reads back 8388731:HELLO-START; cap input=1; 12 MB with cap 10 MB → attachments 2→2 (msg cap); other device: "LARGE FILES clip.mp4 is stored on Office PC only (over 5 MB, files that size don't sync). Open it on that device." |
-| G8-blob | tests-r8.js | pass | A attached via the drawer file input=true; uploaded=true blob=sha256 match local=idb; server HEAD 200 (6292233 bytes), without token 401; B sees metadata=true; B downloaded on opening=true: {"size":6292233,"sha":"614e0f9495c3f3251035f343ea2855c2907ddb28225ec34fd11737d31bdd8bc3","head":"%PDF-1.4 R8-AUDIT"}; B drawer mentions "0 MB) came from your sync server and is kept on this device" |
-| G-comments | tests-ui.js | pass | comments=["First note"] |
-| K-pin | tests-r3.js | pass | position before=5; after Pin: sectioned project first row=Pinned chore (pinned task first in its own group=true), Next (grouped by context) first=Pinned chore, after reload=Pinned chore; Inbox (ungrouped) first=Inbox pinned; pinned=true |
-| K4-pin | tests-r4.js | pass | project sections=["Plan","Buy","Paint"] (task in the last one): after Pin first group="Pinned 1" rows=["Pinned chore"]; Next (grouped) first group="Pinned 1" rows=["Pinned next"]; after reload first group="Pinned 1"; shown once=true; Unpin → first group="⋮⋮ Plan 2 ↑ ↓" |
-| K-start-end | tests-ui.js | pass | start=2026-11-18 end=2026-11-20 |
-| K-allday-timed | tests-ui.js | pass | all-day=2026-11-18; after time=2026-11-18T14:30 |
-| G-duplicate | tests-ui.js | pass | copies found=2 |
-| G-move | tests-ui.js | pass | projectId set from drawer=true |
-| K-to-note | tests-r3.js | pass | row menu Convert to note → note=true status=reference, still in Next=0; details "Convert to task" button=1 → note=false status=next |
-| K-pomos | tests-r2.js | pass | estimatePomos=3; estimate=75 min; row chip after one finished pomodoro="1/3" |
-| G-activity | tests-ui.js | pass | activity entries=3; drawer shows=true |
-| G-multiselect | tests-ui.js | pass | selected=2; bulk status → ["someday","someday"] |
-| G7-select | tests-r7.js | pass | Select button=1; rows 3; two clicks → selected 2, drawer opened=false; bulk bar "2 selected Status…InboxNext actionWaiting forSomeday / MaybeReferenceArchived Move to…No projectRefresh the kitchenLaunch the club newsletterArea: HomeArea: Wor" |
-| G-drag-order | tests-ui.js | pass | before=["One","Two","Three"] after drag=["Three","One","Two"] |
-| G-search | tests-ui.js | pass | search="cabinet" rows=4 |
-| G-multi-reminders | tests-ui.js | pass | reminders=2; alert fired at 10:05=true |
-| K-nag | tests-ui.js | pass | nagMin=5; keys=["due@2026-11-16T10:02","nag-next@2026-11-16T10:07"]; re-alert after dismiss=true |
-| G-snooze | tests-ui.js | pass | snooze button v=10; hidden after snooze=true; returns later=true; t.snooze=null |
-| K8-push-actions | tests-r8.js | pass | config via settings UI; Settings "Turn on" button=true → "Done. Reminders now reach this device even when Trellis is c", server subscriptions ["Linux web app@127.0.0.1:41437"]; tick 08:59 pushed 0, 09:00 pushed 1, again 0; fake push service got 2 POST(s): VAPID ok, encoding aes128gcm, decrypted {"title":"Take medicine","body":"Reminder 09:00","tag":"trellis-mwkgc2ov3f8th","taskId":"mwkgc2ov3f8th","at":"2026-11-17T09:00","actionUrl":"http://127.0.0.1:36 ; SW notification "Take medicine" actions ["complete:Complete","snooze:Snooze 10 min"]; Snooze → server reminders ["2026-11-17T09:00","2026-11- |
-| K-digest | tests-ui.js | pass | alert at 10:05: Morning briefing1 due today · 1 overdue · 1 in Today's FocusOpen Focus |
-| G-repeat-rules | tests-ui.js | pass | drawer repeat control=["rec-preset",["","day","weekday","week","month","year","custom"]]; next dates={"daily":"2026-11-17","weeklyMonWed":"2026-11-18","monthly2ndTue":"2026-12-08","yearly":"2027-11-16","every3days":"2026-11-19"} |
-| G-repeat-fluid | tests-ui.js | pass | completed 11-16, due 11-01 weekly fluid → 2026-11-23; quick add "after completion" → {"freq":"month","interval":1,"strategy":"fluid","ends":{"type":"never"}} |
-| K-ebb | tests-r2.js | pass | completing on each review day → next reviews ["2026-11-17","2026-11-18","2026-11-20","2026-11-23","2026-12-01","2026-12-16","stop"] (expected day +1,+2,+4,+7,+15,+30 then stop) |
-| K-weekday-repeat | tests-ui.js | pass | Fri → next 2026-11-23 (skips weekend); quick add every weekday → [1,2,3,4,5] |
-| K-holiday | tests-r3.js | pass | en-US automatic holidays: Thu 12-24 → 2026-12-28 (skips Christmas); Wed 11-25 → 2026-11-27 (skips Thanksgiving); own day off 12-29 added in Settings: Mon 12-28 → 2026-12-30 |
-| K-lunar | tests-r2.js | pass | lunar yearly: 2026-09-25 → 2027-09-15 (want 2027-09-15) → 2028-10-03 (want 2028-10-03); observation: 2026-02-17 → 2027-02-06 (published lunar New Year 2027 = Feb 6; ICU gives Feb 7) |
-| K4-lunar-month | tests-r4.js | pass | lunar day of 2026-11-16 = 8; complete → next due 2026-12-16 (Intl: 2026-12-16) → 2027-01-15 (Intl: 2027-01-15); lunar 1st 2026-02-17 → 2026-03-19 (Intl: 2026-03-19; 2nd lunar month 2026 starts Mar 19) |
-| K6-lunar-repeat | tests-r6.js | pass | lunar New Year 2026-02-17 → 2027-02-06 (published 2027-02-06) → 2028-01-26 (2028-01-26); Mid-Autumn 2026-09-25 → 2027-09-15 (2027-09-15) |
-| G-repeat-ends | tests-ui.js | pass | {"after1":["2026-12-20"],"after2":0,"until":0} |
-| K-cal-month | tests-ui2.js | pass | month cells=42; task shown=true |
-| K-cal-week | tests-ui2.js | pass | week cols=7; block= Weekly team sync3:00 PM – 3:30 PM\| Outline the newsletter9:00 AM – 11:0 |
-| K-cal-day | tests-ui2.js | pass | {"cols":1,"blk":2} |
-| K-cal-ndays | tests-ui2.js | pass | 3-day view columns=3 |
-| K-cal-agenda | tests-ui2.js | pass | schedule (agenda) mode lists task=true: ov 17 – Jan 15, 2027 MonthWeekDayScheduleYear Completed Google CalendarTomorrow Tue, Nov 17 W479:00 AM – 11:00 AMOutline the newsl |
-| K-cal-year | tests-ui2.js | pass | modes=["month","week","day","schedule","year"] |
-| K-cal-year2 | tests-r2.js | pass | year view months=12; busy day class="tt-yd lv1"; free="tt-yd lv0"; next-year nav → 2027-11-16; click day → {"mode":"day","day":"2026-12-03"}; day shows task=true |
-| K-cal-block | tests-ui2.js | pass | dragged from the plan panel onto Wed's grid → start=2026-11-18T06:50; block shown=1 |
-| K-cal-resize | tests-r2.js | pass | resize handle dragged +48px (1 h) → estimate=120 (was 60); block dragged +48px → start=2026-11-18T10:00 |
-| K-cal-panel | tests-ui2.js | pass | in plan panel=1; one-click schedule → start=2026-11-17T11:00 |
-| K-caldav | tests-r3.js | pass | PROPFIND home=207; REPORT lists server task=true; PUT VTODO → 201; task via REST: ["From a CalDAV client@2026-11-21"] |
-| TH-ics-events | tests-r3.js | fail | .ics file in Settings → Calendar (local page): Today shows Team call=true (not Dentist=true); Upcoming shows Dentist visit=true; stored as tasks=false; checkable=0; kept after reload=false |
-| G4-ics-first | tests-r4.js | pass | fresh profile without examples: first .ics import → Today shows Team call=true; Upcoming shows Dentist visit=true (no reload) |
-| K5-ics-proxy | tests-r5.js | pass | feed with no CORS → via={"mwj3e6z0y0g1k":"server"}; feed row="Work cal Show in Today and Upcoming http://localhost:40171/… 1 event Refresh Remove"; Upcoming shows Board meeting=true; 127.0.0.1 feed row="Private Show in Today and Upcoming http://127.0.0.1:40171/… Your Trellis Sync server couldn't fetch the calendar: that address is on a private network Refresh Remove"; HTML page row="Html Show in Today and Upcoming http://localhost:40171/… Your Trellis Sync server couldn't fetch the calendar: that address did not return a calendar (.ics) Refresh Remove"; API no token=401, file://=400, 169.254.1 |
-| K5-ics-ssrf | tests-r5.js | pass | [["allowed","OK BEGIN:VCALENDAR"],["dns-private","403 that address is on a private network"],["dns-mixed","403 that address is on a private network"],["redirect-private","403 that address is on a private network"],["ipv6-mapped","403 that address is on a private network"],["port-22","400 that port is not allowed"]] |
-| G9-ics-reload | tests-r9.js | fail | plain web page: before reload {"today":true,"upcoming":true,"forecast":true}; after reload {"today":false,"upcoming":false,"forecast":false}; still stored {"feeds":1,"cache":1,"overlays":[]} |
-| G9-ics-reload-pwa | tests-r9.js | fail | installed web app build served over http: before reload {"today":true,"upcoming":true,"forecast":true}; after reload {"today":false,"upcoming":false,"forecast":false}; still stored {"feeds":1,"cache":1,"overlays":["ics"]} |
-| S-ics | tests-server.js | pass | feed text/calendar; charset=utf-8; events: SUMMARY:Standup, SUMMARY:Pay rent |
-| K-cal-done | tests-ui2.js | pass | completed hidden by default=true; shown after toggle=true |
-| G-kanban | tests-r3.js | pass | columns=["To-Do","Doing","Done"]; card dragged to column 2=true; bucket {"mwj3e6pe3y6o2":"mwj3e6pe37pyg"} → {"mwj3e6pe3y6o2":"mwj3e6pekx9vd"} |
-| G-gantt | tests-ui2.js | pass | gantt {"rows":2,"bars":2}; Timeline page renders=true |
-| G-project-list | tests-ui2.js | pass | list rows=5 |
-| G-sort-group | tests-ui2.js | pass | sorts=["default","due","start","review","priority","estimate","title","created","completed"] groups=["default","none","context","area","project","tag","energy","priority","completed"]; grouped heads=["Refresh the kitchen2","Launch the club newslette","No project2"]; priority order=[3,2,0,0,0,0] |
-| G-show-done | tests-ui2.js | pass | completed hidden=true; shown after "show completed" toggle=true |
-| K-matrix | tests-ui2.js | pass | ["Do1Tax deadline#urgent#important Move…Sc","Schedule1Learn piano#important Move…DoDe","Delegate1Reply ping#urgent Move…DoSchedu","Eliminate19Pay the rentDec 1Nov 30 9:00 "] |
-| K-matrix-rules | tests-ui2.js | pass | edited Do panel to priority=4 → item in Do=true |
-| K-matrix-move | tests-ui2.js | pass | dragged Schedule → Do; tags=important,urgent |
-| K-pomo | tests-ui2.js | pass | start={"running":true,"kind":"pomodoro"}; after 26 min {"mode":"brk","spent":25,"sp":25}; after 4 cycles {"mode":"long","cycle":4,"running":true,"afterBreaks":[{"mode":"work","running":false},{"mode":"work","running":false},{"mode":"work","running":false}]} |
-| K-stopwatch | tests-ui2.js | pass | count-up display after 40 min=40:00; timeSpent=40 |
-| K-pomo-settings | tests-ui2.js | pass | preset 50/10 → work=50 brk=10 long=15 cycles=4; session length=3000s; long-break/cycles controls in Settings=true |
-| K-pomo-settings2 | tests-r2.js | pass | settings → long=20 cycles=2 autoWork=true; phases: after focus brk+, after break work+ (auto-started), after 2nd focus long+ length 1200s |
-| K-pomo-noautobreak | tests-r2.js | pass | auto-start breaks off → after focus {"mode":"brk","running":false} |
-| K-noise | tests-r2.js | pass | noise before start=null; while focusing=rain; after pause=null; AudioContext=true |
-| K4-noise | tests-r4.js | pass | noise options=["white","rain","brown","ocean","wind","fire","stream"]; Ocean selected, focusing → noise=ocean; generated buffers=["ocean:12"] |
-| K-focus-stats | tests-r2.js | pass | 7-day chart bars=7 (non-empty 2); 30-day bars=30; tiles=["25mToday","1Sessions today","1h 15mLast 7 days","11mDaily average","1h 15mAll time"]; by task="No task50mThesis chapter25m" |
-| K-focus-note | tests-r2.js | pass | record notes=["Outlined section 2"]; shown in records list=true |
-| K-habit | tests-ui2.js | pass | check-ins today={"2026-11-16":3} |
-| K-habit-goal | tests-ui2.js | pass | WaWater 8goal met · of 8 glasses today Due today · Mon, Tue, Wed, Thu, Fri1−1CalendarNote2026-11-03: 02026-11-04: 02026- |
-| K-habit-sched | tests-ui2.js | pass | Mon: true; Tue: true |
-| K-habit-remind | tests-ui2.js | pass | remindedOn=2026-11-16 (reminder fired at 10:05) |
-| K-habit-cal | tests-r2.js | pass | tiles after back-filling 14th, 15th and 3rd=["25%This month","4/16Days met","3Current streak","3Best streak","4Total check-ins"]; cleared 3rd=true; future day disabled=true; previous month="October 2026" cells=31 |
-| K-habit-note | tests-ui2.js | pass | {"2026-11-16":"Felt strong"} |
-| K-habit-sections | tests-r2.js | pass | section headings=["Morning 1","Evening 1","Any time 1"]; Morning>Stretch>Evening>Journal>Any time>Water order=true [122,133,399,410,676,688] |
-| K-countdown | tests-r2.js | pass | sidebar=true; cards=["4Mum birthday4 days left · Fri, Nov 20, 2026 · every year","15Trip to Lisbon15 days left · Tue, Dec 1, 2026","15Quit sugar15 days ago · Sun, Nov 1, 2026"] |
-| K-stickies | tests-ui2.js | pass | stickies=Gift ideas |
-| G-task-template | tests-ui2.js | pass | copy from template: {"tags":["work"],"est":30,"steps":["Gather numbers"],"notes":"Use the sheet"} |
-| G-project-template | tests-ui2.js | pass | UI-built project → {"secs":["Prep","Paint"],"n":2,"srcN":2,"srcSecs":["Prep","Paint"],"heads":["⋮⋮Prep0↑↓","⋮⋮Paint0↑↓","No section2"],"ok":true}; example/imported project (sections stored with "title" only) → {"secs":["Plan","Buy","Paint"],"n":5,"srcN":5,"srcSecs":["Plan","Buy","Paint"],"heads":["⋮⋮Plan2↑↓","⋮⋮Buy2↑↓","⋮⋮Paint1↑↓","No section0"],"ok":true} |
-| K-progress | tests-ui2.js | pass | Progress: ay1 / 5 Goal streak0 days All-time completed1 Focus time logged0m Growth levelSeedling5 pts · 245 to next Last 7 days0Tue0Wed0Thu0 |
-| G-keys | tests-ui2.js | pass | j Enter opened=true; ? help=Keyboard shortcutsQuick tourA short walk through capture, lists, the sidebar, de |
-| G-accent | tests-ui2.js | pass | accent #2C6A55 → #8E5BB5 |
-| G-dark | tests-ui2.js | pass | dark scheme body bg=rgb(17, 22, 19) fg=rgb(228, 233, 229) |
-| G-zen | tests-ui2.js | pass | zen class + sidebar display=none |
-| G-phone | tests-ui2.js | pass | scrollWidth at 400px: inbox:400 next:400 calendar:400 today:400; bottom tab bar=true |
-| K-import | tests-ui2.js | pass | {"n":1,"t":{"title":"Fix tap","prio":3,"due":"2026-11-20","tags":["diy"],"rec":"week"}}; TickTick import in Settings=true |
-| K6-export | tests-r6.js | pass | downloaded trellis-backup-2026-11-16.json (34724 bytes): keys ["version","exportedAt","tasks","projects","areas","settings"], tasks 19 of 19 |
-| G-url-add | tests-ui2.js | pass | trellis://add link → task "Buy milk" due=2026-11-17; other actions parsed=[{"action":"update","params":{"id":"1"}},{"action":"open","params":{"id":"x"}}] |
-| TH-url-update | tests-r3.js | pass | token made in Settings=true; update without token → "URL target"; with token → "Renamed" planned=2026-11-17 tags=["errand"]; show?id=upcoming → upcoming; json → {"secs":["Packing"],"tasks":["Pack charger"]} |
-| OF-print | tests-r2b.js | pass | Print list button → window.print called 1×; print stylesheet=true; HTML export actions=["io-export-html"] |
-| K-tag-rename | tests-r2b.js | pass | rename #shop → #shopping (an existing tag, i.e. merge): {"t1":["shopping"],"t2":["shopping","x"],"all":["example","finance","health","learning","shopping","urgent","x"]} |
-| K-done-sound | tests-r2b.js | pass | completion sound switch on; sounds played on completing a task: 1 → 2 |
-| G-undo | tests-r2b.js | pass | complete → done; Ctrl+Z → next; trash then Ctrl+Z → deletedAt=null |
-| K4-keep-date | tests-r4.js | pass | TickTick style, switch on: "Call mom" due=2026-11-17; Settings → "Clean up date text" off (switch=1): "Email Ana tomorrow 3pm" due=2026-11-17T15:00 |
-| K4-habit-archive | tests-r4.js | pass | Archive → card gone=true; toggle "Archived habits (1)"; archived list "St Stretch · archived 11/16/2026 Unarchive"; history kept={"2026-11-16":2}; reminder off=true; Focus chip=0; archived after reload=true; Unarchive → card back=1, history={"2026-11-16":2}, reminder=18:00 |
-| K4-focus-manual | tests-r4.js | pass | added record=[{"start":1794648600000,"minutes":45,"mode":"pomodoro","taskId":"mwj3e6tz8gmck","manual":true,"note":"deep work"}]; page lists it=true; future day refused=true; edit (moved to Nov 15, 50 min) → {"a":0,"b":[50]}; delete (two clicks) → records left on Nov 15=0 |
-| K4-habit-backfill | tests-r4.js | pass | habit calendar: clicked Nov 12 (button=1) → countOnDay={"2026-11-12":1} (future day Nov 20 not set=true) |
-| K4-cal-holidays | tests-r4.js | pass | December month view mentions Christmas=true; holiday/lunar settings=[]; calendar controls=["px-gcal-toggle:"] |
-| K5-holidays | tests-r5.js | pass | month Dec 25="Christmas Day", Dec 22=""; week view headers=["THANKSGIVING"]; schedule=["2026-12-25:Christmas Day","2027-01-01:New Year's Day","2027-01-18:Martin Luther King Jr. Day"]; settings switches=2; holidays off → Dec 25="17"; lunar on → "Lunar date: day 17 of month 11 (冬月 十七) / 17" (Intl says 十一月17日); GB → Dec 26="Boxing Day" |
-| K6-agenda-holiday | tests-r6.js | pass | Dec 25 section={"txt":"Dec 25 Fri, Dec 25 Christmas Day","items":0,"holonly":true}; gaps ["Dec 11 – Dec 13: nothing scheduled","Dec 15 – Dec 16: nothing scheduled","Dec 18 – Dec 20: nothing scheduled","Dec 22 – Dec 23: nothing scheduled"] |
-| K6-lunar-fest | tests-r6.js | pass | Feb 17="Spring Festival \| Lunar date: day 1 of month 1 (正月 初一) · Spring Festival (春节)"; Feb 16="Lunar New Year's Eve \| Lunar date: day 29 of month 12 (腊月 廿九) · Lunar New Year's Eve (除夕)"; Feb 12="25 \| Lunar date: day 25 of month 12 (腊月 廿五)"; Feb 4="Start of Spring \| Lunar date: day 17 of month 12 (腊月 十七) · Solar term: Start of Spring (立春)"; Sep 25="Mid-Autumn Festival \| Lunar date: day 15 of month 8 (八月 十五) · Mid-Autumn Festival (中秋节)"; Sep 23="Autumn Equinox \| Lunar date: day 13 of month 8 (八月 十三) · Solar term: Autumn Equinox (秋分)" |
-| K8-lunar-en | tests-r8.js | pass | English month (42 cells): Nov 16 shows "8" tip "Lunar date: day 8 of month 10 (十月 初八)"; cells with Chinese characters: []; month starts ["2026-11-09 Month 10"]; zh-CN UI: Nov 16 shows "初八" |
-| TH5-step-reorder | tests-r5.js | pass | grips=3; drag Snacks onto Passport → ["Snacks","Passport","Charger"]; Alt+Down on the first step → ["Passport","Snacks","Charger"]; after reload ["Passport","Snacks","Charger"] |
-| K5-weeknum | tests-r5.js | pass | month view shows ISO week numbers=true; a "week number" option in Settings → Calendar=true |
-| K6-weeknum | tests-r6.js | pass | month view (Dec 2026) ["2026-11-30=W49","2026-12-07=W50","2026-12-14=W51","2026-12-21=W52","2026-12-28=W53","2027-01-04=W1"]; week view ["W50"]; schedule ["2026-12-10=W50","2026-12-14=W51","2026-12-21=W52","2026-12-28=W53"]; Settings options ["iso","locale","off"]; off → 0 labels; by language and region (en-US) → ["2026-11-30=W49","2026-12-07=W50","2026-12-14=W51","2026-12-21=W52","2026-12-28=W53","2027-01-04=W1"] |
-| K7-paste-lines | tests-r7.js | pass | [real Ctrl+V] dialog "Add 4 tasks? You pasted 4 lines. Each line can become its own task; quick-add words such as dates and #tags wo" button "Add 4 tasks" → 4 tasks [{"t":"Buy milk","due":null,"tags":[],"pri":null,"sub":null},{"t":"Call Ana","due":"2026-11-17","tags":["errands"],"pri":null,"sub":null},{"t":"Bring the documents","due":null,"tags":[],"pri":null,"sub":"Call Ana"},{"t":"Book dentist","due":null,"tags":[],"pri":3,"sub":null}]; "Add as one task" → 1 ["Paint the fence with two coats"]; "Edit in the box" → field "Line A\nLine B"; single line → dialog="", field "Just one line" |
-| G7-paste-edge | tests-r7.js | pass | [real Ctrl+V] Esc → created 0, dialog closed=true, field ""; with "Typed first" in the box, paste + Enter → dialog "Add 2 tasks? You pasted 2 lines. Each li" → tasks ["Gamma three","Delta four"], box now "Typed first" |
-| K8-paste-inline | tests-r8.js | pass | [real Ctrl+V] section "Cleaning": dialog "Add 4 tasks? You pasted 4 lines. Each line can become its ow" → [{"t":"Hoover the bedroom","sec":"sClean","tags":[],"sub":false},{"t":"Defrost the fridge","sec":"sClean","tags":["kitchen"],"sub":false},{"t":"Empty the freezer","sec":"sClean","tags":[],"sub":true},{"t":"Wipe windows","sec":"sClean","tags":[],"sub":false}] prio(Wipe windows)=3; board column mwj3e7esprcq9: "Add 2 tasks? You pasted 2 line" → 2 cards in that column=true; checklist paste → ["Plates","Glasses","Pans"] (dialog=""); Add-a-subtask dialog asks "Add 2 tasks?" → subtasks ["Bubble w |
-| K8-allday-rem | tests-r8.js | pass | Settings field=true, saved {"time":"10:20","start":true,"due":true}; alerts before 10:20 []; after the clock passed 10:20 ["Water the plants:Due today","Pay the rent:Due today"]; due stays 2026-11-16 / later task 2026-11-18 |
-| K8-timefmt | tests-r8.js | pass | setting=true; default (en-US) row "Call the bank Today 3:30 PM Today 3:30 PM Actions"; 24-hour row "Call the bank Today 15:30 Today 15:30 Actions"; calendar week labels ["13:00","14:00","15:00"]; 12-hour with German UI "Call the bank Heute 3:30 PM Heute 3:30 PM Aktionen" |
-| G8-live-sync | tests-r8.js | pass | config via settings UI; stream live A=true B=true; after A's sync the new task was on B 143 ms later (row shown=true); completion reached B 372 ms after A's sync; B polls 0→0, push-triggered syncs 4 |
-| G8-live-upload | tests-r8.js | pass | auto-sync switch on=true (sync consent this session=true); an edit on A (no manual sync) reached the server after 1570 ms and device B after 1897 ms |
-| G9-live-upload | tests-r9.js | pass | auto-sync off (default)=true; live A=true B=true; a task typed on A (no Sync now) reached the server after 1587 ms and B after 2007 ms; uploads for it 1; five edits 200 ms apart → 1 upload(s), last on B=true; completion clicked on A reached B after 1850 ms; idle 8 s: A uploads 4→4, B 0→0 |
-| G9-live-reopen | tests-r9.js | pass | after reopening both pages: live A=true (925 ms) B=true; a task typed on A reached the server after 1559 ms and B after 1975 ms; A {"state":"live","up":{"runs":2,"lastWhy":"persistTask"}} |
-| K9-look | tests-r9.js | pass | offer "Also switch to the TickTick quick-add syntax? Quick add only Keep my settings" → quickAddMode=ticktick; row height 39px, date at 0.75 of the row width, box radius 3px (16px), priority border rgb(213, 43, 36); clicking the row opens details docked 880–1280 of 1280, list right edge 856 (shrinks, not covered), scrim=false |
-| G9-look-phone | tests-r9.js | pass | ticktick/inbox:0, ticktick/today:0, ticktick/upcoming:0, ticktick/calendar:0, ticktick/drawer:0, ticktick/bg=rgb(28, 28, 28), things/inbox:0, things/today:0, things/upcoming:0, things/calendar:0, things/drawer:0, things/bg=rgb(30, 31, 33), omnifocus/inbox:0, omnifocus/today:0, omnifocus/upcoming:0, omnifocus/calendar:0, omnifocus/drawer:0, omnifocus/bg=rgb(28, 27, 32) |
-| G9-sweep | tests-r9.js | pass | settings/appearance:0, settings/sync:0, settings/integrations:0, settings/data:0, today:0, upcoming:0, calendar:0, inbox:0, forecast:0, review-home:0, contexts:0, habits:0, pomodoro:0, search:0; body rgb(17, 22, 19) / rgb(228, 233, 229) |
-| G9-perf | tests-r9.js | pass | 10019 tasks: open a 3,000-task project 631 ms (3000 rows, light rows after 150), inbox 518 ms, search "invoice" 235 ms (31 hits), complete one 691 ms |
-| G9-ssrf-literals | tests-r9.js | pass | {"http://[::ffff:127.0.0.1]:9/x":400,"http://2130706433:9/x":400,"http://0x7f.0.0.1:9/x":400,"http://169.254.169.254/latest":400,"http://[::1]:9/x":400,"http://10.1.2.3/x":400} |
-| G9-live-switch | tests-r9.js | pass | Settings → Sync control for live upload=false; text mentions "upload"/"live": []; API W11P.setLiveUpload=true |
-| G9-native-scan | tests-r9.js | pass | native sources at b99e899 (changes since f8b0fa1: 9 files changed, 1147 insertions(+), 78 deletions(-)): watch=[] siri/intents=[] shortcuts=[] widgets=[] autofill=[] sticky windows=[] |
-| G8-ssrf-hooks | tests-r8.js | pass | DNS-rebinding style host intranet.example.com → 127.0.0.1: outgoing webhook PATCH 400 (accepted=false); test delivery undefined; private listener received nothing; Slack https URL → 400; push endpoint https → 400; literal 127.0.0.1 webhook → 400; same host via ICS proxy → 403 that address is on a private network |
-| G8-sweep | tests-r8.js | pass | settings/general:0, settings/appearance:0, settings/reminders:0, settings/integrations:0, settings/data:0, settings/sync:0, calendar:0, today:0, inbox:0, settings-search:0, paste-scroll:0; settings search "time format" → Time format / Time format and task rows / Show task age; paste dialog 368px "Add 2 tasks? You pasted 2 line"; body rgb(17, 22, 19) / rgb(228, 233, 229) |
-| G8-native-scan | tests-r8.js | pass | native sources at f8b0fa1 (desktop/, mobile/ unchanged since 54a489e): watch=[] siri/intents=[] shortcuts=[] widgets=[] autofill=[] sticky windows=[]; desktop capture window=true |
-| G7-sweep | tests-r7.js | pass | settings/general:0, settings/calendar:0, settings/keyboard:0, settings/integrations:0, settings/data:0, inbox:0, today:0, upcoming:0, forecast:0, projects:0, select-mode:0, paste-dialog-w:368, paste-scroll:0; paste dialog "Add 3 tasks? You pasted 3 lines. Each li"; body colours rgb(17, 22, 19) / rgb(228, 233, 229) |
-| G6-sweep | tests-r6.js | pass | calendar/month:0, calendar/week:0, calendar/schedule:0, today:0, forecast:0, settings/calendar:0, settings/integrations:0, settings/data:0, settings/general:0, pages:0, inbox:0, drawer:0, quickopen-w:368 |
-| G6-notes-editor | tests-r6.js | pass | AFE loaded=true; round trip "# Plan\n\n- [ ] buy paint\n- [x] measure\n\n**bold** and [link](https://example.com)"; drawer shows ["INPUT:false","H1","INPUT:false","INPUT:true","STRONG","A","INPUT:false","INPUT:true"]; notes kept as Markdown=true |
-| G-export | tests-ui2.js | fail | export JSON length=0 |
-| TH5-side-reorder | tests-r5.js | fail | start ["Alpha side","Omega side","Zeta side"]; Zeta dropped on Alpha's top edge → ["Zeta side","Alpha side","Omega side"] (nested=false); Alpha dropped on Omega's bottom edge → ["Zeta side","Omega side","Alpha side"]; after reload ["Zeta side","Omega side","Alpha side"]; Omega dropped on Zeta's middle → sub-project of Zeta=false |
-| G5-ws-leak | tests-r5.js | pass | Work open=true, sees server {}; after setting Work's own: syncServer()={"base":"https://work.example","token":"tok-work"}; back in Personal: {"url":"https://personal.example","token":"tok-personal"} |
-| G5-sweep | tests-r5.js | pass | horizontal overflow px ["calendar:0","settings/calendar:0","settings/appearance:0","settings/integrations:0","summary:0","today:0","forecast:0","cal-month:0","cal-week:0","cal-schedule:0"]; Quick Open box {"w":324,"right":362,"vw":400}; dark body=true; holiday label colour none |
-| G4-sweep | tests-r4.js | pass | routes with horizontal scroll at 400px dark: []; Add focus record dialog width 400/400; Magic Plus over the quick-add bar on: []; body bg=rgb(17, 22, 19) |
-| TH6-cal-choose | tests-r6.js | pass | feeds ok; Today before: Standup=true, Piano=true; Settings rows ["Work Show in Today and Upcoming Imported file 1 event Remove [w9d-cal-show:true,vx-ics-del]","Family Show in Today and Upcoming Imported file 1 event Remove [w9d-cal-show:true,vx-ics-del]"]; per-calendar toggle: clicked w9d-cal-show; Today after: Standup=true, Piano=false; global events toggle in Today: clicked → Standup=false, Piano=false |
-| K6-paste-lines | tests-r6.js | fail | paste into quick add → dialog "Add 3 tasks? You pasted 3 lines. Each line can become its own task; quick-add words such as dates and #tags work on ever"; field value ""; tasks created 1 ["Buy milk Call Ana Book dentist@2026-11-17"]; "Paste a list" dialog → 3 tasks ["Buy milk Call Ana Book dentist@2026-11-17","Buy milk","Call Ana@2026-11-17","Book dentist"] |
-| OF6-plugin-model | tests-r6.js | fail | plug-in sees task fields ["attachments","completedAt","contexts","createdAt","done","due","estimate","flagged","focused","id","notes","planned","priority","project","projectId","recurrence","reminders","repeat","reviewAt","rrule","starred","start","status","tags","timeSpent","title","updatedAt"]; update(flag off, repeat off, reminder, review) → "err unsupported field: reviewEvery"; task after: starred=true, recurrence=true, reminders=[] |
-| OF6-default-times | tests-r6.js | fail | time settings in General: ["defaultDueTime","defaultStartTime","defaultPlannedTime"]; quick add "tomorrow" with default 17:00 → due 2026-11-17T17:00; drawer date → 2026-11-20T17:00; defer/start default-time settings [] |
+| 1 | Google Calendar two-way sync outside claude.ai (68) | L | Google OAuth (PKCE) in the web / PWA / native builds and a Google adapter beside graphAdapter in js/integrations/sources.js |
+| 2 | Floating sticky notes (96) | M | Document Picture-in-Picture window for a sticky in Chromium; a Tauri always-on-top window in the desktop shell |
+| 3 | Siri / Shortcuts actions (107) | L | App Intents in the iOS shell mapping to the existing URL actions (add / show / update) |
+| 4 | Watch app (104) and widgets (105, N/A) | L | WidgetKit / Glance widgets in the mobile shell reading the local store; Windows 11 PWA widget via manifest "widgets" |
+| 5 | TickTick look should offer TickTick quick-add syntax | S | Add qa: "ticktick" (and keys) to the ticktick entry of LF.MODES in js/settings/look-and-feel.js |
+| 6 | TickTick import keeps subtasks as subtasks | S | In the TickTick importer map parentId to a parenttask relation instead of a checklist step (keep checklist for "Is Check list" items) |
+| 7 | Recorded ambient-sound library (83, Present) | S | Ship a few small recorded loops (rain, café, forest) next to the generated noise |
+| 8 | Repeating-task drag in Upcoming | S | In moveToDay (js/tasks/todoist-ticktick-extras.js) resolve a repeat preview row to its source task |
+| 9 | Global quick-add hotkey (7, Native) | S | Already in the desktop shell; nothing possible for the web build |
+
+## Test observations
+
+- 218 tests in results-all.json: one full run of 215 (213 pass; D-td-duration-block is a real Todoist finding, G-email-reminders failed because my own SMTP sink mixed two parallel connections and my check did not decode the base64 body; both harness faults fixed and the test re-run green), then the three L- filter tests and fixed reruns of A-td-nodetect, G-email-reminders, L-td-filter-colour. Every Present row's tests pass.
+- Phone width (400 px, dark): Inbox, Today, Upcoming, Calendar, Habits, Focus stats, All and the task panel have no horizontal scroll (F-phone); the TickTick and Todoist looks too (F-look-phone).
+- Lazy loading: habits, focus stats, templates gallery, filter builder, activity and importers worked on first use without Lazy.loadAll().
+- Look: TickTick-style gives 3 px square checkboxes, 39 px rows and the task panel docked at the right (x = 880, 400 px wide) with no scrim.
+- Nothing was written outside the audit folder.
