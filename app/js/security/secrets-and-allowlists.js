@@ -160,6 +160,8 @@
     });
     return n;
   }
+  /** Undo CSS escapes (\75 hex and backslash-char) so the CSS allow-list sees what the browser would read (SUP-R2-01:
+   * "\75rl(" was url()). */
   const cssUnescape = s => String(s).replace(/\\([0-9a-f]{1,6})\s?/gi, (m, h) => { const c = parseInt(h, 16); return c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : ""; }).replace(/\\(.)/g, "$1");
   const unq = v => String(v || "").trim().replace(/^(["'])([\s\S]*)\1$/, "$2");
   /**
@@ -248,12 +250,15 @@
   const VKEY = "trellis-vault-v1"; // localStorage {v: 1, items: {name: {iv, data}}} (ciphertext only)
   const lsGet = k => { try { return W.localStorage.getItem(k); } catch (e) { return null; } };
   const lsSet = (k, v) => { try { if (v == null) W.localStorage.removeItem(k); else W.localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+  /** Base64 of an ArrayBuffer, in 32 KB chunks so large buffers do not overflow the argument list. */
   const b64 = buf => { let s = ""; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
   const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const V = { mode: "pending", cache: new Map(), pending: new Map(), ver: new Map(), stats: { migrated: 0, decrypted: 0, failed: 0 } };
   const readStore = () => { try { const o = SafeJSON.or(lsGet(VKEY), null); return o && o.items && typeof o.items === "object" ? o.items : {}; } catch (e) { return {}; } };
   const writeStore = items => lsSet(VKEY, Object.keys(items).length ? JSON.stringify({ v: 1, items }) : null);
   let keyP = null;
+  /** The vault's AES-GCM 256 key: a non-extractable key kept in IndexedDB "trellis-vault" (made on first use). Cached
+   * as a promise; a failure is not cached, so the next call tries again. */
   function deviceKey() {
     if (keyP) return keyP;
     keyP = new Promise((res, rej) => {
@@ -280,7 +285,9 @@
     keyP.catch(() => { keyP = null; });
     return keyP;
   }
+  /** Encrypt a string with the device key: {iv, data} in base64 (12-byte random IV). */
   async function enc(v) { const k = await deviceKey(); const iv = W.crypto.getRandomValues(new Uint8Array(12)); const ct = await subtle().encrypt({ name: "AES-GCM", iv }, k, new TextEncoder().encode(v)); return { iv: b64(iv), data: b64(ct) }; }
+  /** Decrypt an {iv, data} envelope made by enc with the device key. */
   async function dec(env) { const k = await deviceKey(); const pt = await subtle().decrypt({ name: "AES-GCM", iv: unb64(env.iv) }, k, unb64(env.data)); return new TextDecoder().decode(pt); }
   let chain = Promise.resolve();
   /** Write (or delete) one value: memory now, encrypted storage next (serialised). */
@@ -303,6 +310,9 @@
     chain = job.catch(() => {});
     return job;
   }
+  /** Decrypt the stored vault items into memory (onlyMissing: only names not cached yet), skipping names with a pending
+   * write and not overwriting a value written meanwhile; a full pass also drops cached names no longer stored (except
+   * those the apps' keychain holds). */
   async function decryptAll(onlyMissing) {
     const items = readStore(); const v0 = new Map(V.ver);
     const same = name => (V.ver.get(name) || 0) === (v0.get(name) || 0) && !V.pending.has(name);

@@ -8726,6 +8726,9 @@ const I18n = (() => {
 
   /** Split "a {x, plural, one {..} other {..}} b" into top-level tokens, respecting nested braces. */
   function findClose(s, i) { let depth = 0; for (let j = i; j < s.length; j++) { if (s[j] === "{") depth++; else if (s[j] === "}") { depth--; if (!depth) return j; } } return -1; }
+  /** Pick the branch of an ICU plural body (" one {…} other {…}", with optional =N exact branches) for count n: an
+   * exact =n branch first, then the language's plural category (Intl.PluralRules; one/other when that is missing), then
+   * other. */
   function pluralBranch(body, n) {
     // body: " one {…} other {…}" possibly with =0 {…}
     const branches = {}; let i = 0;
@@ -8737,6 +8740,8 @@ const I18n = (() => {
     let cat = "other"; try { cat = new Intl.PluralRules(lang).select(n); } catch (e) { cat = n === 1 ? "one" : "other"; }
     return branches["=" + n] ?? branches[cat] ?? branches.other ?? "";
   }
+  /** Fill a catalogue string: {name} takes vars[name] (an unknown name stays as written) and {n, plural, …} picks a
+   * branch, formats it and replaces # with the count. Braces nest. */
   function format(str, vars = {}) {
     let out = "", i = 0;
     while (i < str.length) {
@@ -8752,6 +8757,7 @@ const I18n = (() => {
     }
     return out;
   }
+  /** Translate key with vars in the current language, falling back to English and then to the key itself. */
   function t(key, vars) {
     const cat = LOCALES[lang] || EN;
     const s = cat[key] !== undefined ? cat[key] : EN[key] !== undefined ? EN[key] : key;
@@ -8768,6 +8774,8 @@ function I7(k, fb, v) { let r = null; try { r = I18n.t("i7." + k, v); } catch (e
 /** Same for a fixed English string whose key is derived from its text ("i7.s." + its letters and digits, at most 48, plus
  * "_" and a hash of the whole text when it has other characters): I7s("Start again") reads "i7.s.Startagain". Handy for constant tables (labels evaluated before a language is chosen). */
 const i7slug = s => { s = String(s); let k = s.replace(/[^A-Za-z0-9]+/g, "").slice(0, 48); if (/[^A-Za-z0-9 ]/.test(s)) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; k += "_" + h.toString(36); } return k; };
+/** Translate an English UI literal s through its slug key "s.<slug>" (I7); when there is no such key and no vars, reuse
+ * the translation of an identical English catalogue value from another key (I18nX.lits). Empty gives "". */
 function I7s(s, v) {
   if (s == null || s === "") return "";
   const r = I7("s." + i7slug(s), s, v); if (r !== s || v) return r;

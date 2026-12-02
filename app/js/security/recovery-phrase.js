@@ -55,6 +55,8 @@ const RecoveryPhrase = (() => {
   /* ---------- the dialog (Settings → Sync → encryption) ---------- */
   const D = { phrase: "", step: "", err: "" };
   const grid = p => `<ol class="rp-grid">${p.split(" ").map(w => `<li><span class="mono">${esc(w)}</span></li>`).join("")}</ol>`;
+  /** Draw the recovery phrase dialog for the current step: the 12 words to write down, or the form to type them back
+   * (confirm) or to restore with them, with the current error; reuses the open dialog when there is one. */
   function draw() {
     let h;
     if (D.step === "show") h = `<h2>${esc(T("title", "Your recovery phrase"))}</h2><p>${esc(T("showHelp", "Write these 12 words down in order and keep them safe. They are shown only once and open your encrypted sync data on any device."))}</p>${grid(D.phrase)}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="rp-next">${esc(T("written", "I've written it down"))}</button></div>`;
@@ -62,6 +64,7 @@ const RecoveryPhrase = (() => {
     const box = document.querySelector("#modalWrap .rp-dlg"); if (box) box.innerHTML = h; else openModal(`<div class="rp-dlg">${h}</div>`);
     const i = document.querySelector("#modalWrap .rp-in"); if (i) i.focus();
   }
+  /** Open the recovery phrase dialog: "new" makes a fresh phrase and shows it, "restore" asks for one. */
   async function open(kind) { D.err = ""; D.phrase = kind === "new" ? await newPhrase() : ""; D.step = kind === "new" ? "show" : "restore"; W.test.phrase = D.phrase; draw(); }
   ACT["rp-next"] = () => { D.step = "confirm"; D.err = ""; draw(); };
   ACT["form:rp-confirm"] = f => {

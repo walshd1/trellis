@@ -115,6 +115,9 @@ const Sanitizer = (function () {
   // The one script URL the app makes on purpose: the "add to Trellis" bookmarklet in Settings (js/tasks/sp-vikunja-extras.js), recognised by
   // its class and its exact prefix for this page's address.
   const ownBookmarklet = el => { try { return el.tagName === "A" && el.classList.contains("spv-bm-link") && String(el.getAttribute("href") || "").startsWith("javascript:(function(){var u=" + JSON.stringify(String(location.href).split(/[?#]/)[0]) + ";"); } catch (e) { return false; } };
+  /** DOM safety net for one element outside the plug-in host: removes frames (unless a registered checker vouches for
+   * the iframe), base, meta refresh, link imports and object / embed with a dangerous URL; strips on* handlers, srcdoc
+   * and dangerous URLs (the app's own bookmarklet link keeps its href). */
   function fix(el) {
     if (inPlugin(el)) return;
     const bm = ownBookmarklet(el);
@@ -132,6 +135,8 @@ const Sanitizer = (function () {
      alone; the rest of the app keeps its inline styles. */
   const RENDERED = "#d-notes-preview, .afa-msg, .afa-ov-t";
   const keepCss = el => !!(el.closest && el.closest(".afe-mermaid"));
+  /** CSS safety net inside rendered areas (RENDERED) under root: drops <style> elements that are not the app's own,
+   * cleans style attributes through TrellisSafe.css (removing them when nothing is left) and quiets media rules. */
   function cssNet(root) {
     const TS = window.TrellisSafe; if (!TS || !TS.css) return;
     const inside = root.closest && root.closest(RENDERED);

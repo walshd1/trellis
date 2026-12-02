@@ -13,6 +13,9 @@
   const SEC = Pipes.claimSecurity("client-hardening"); // first: before any other global is read (js/core/ui-base.js Pipes)
   // the last security file: no SECURITY stage can be added after it (also sealed at DOMContentLoaded)
   try { harden(); } finally { SEC.seal(); }
+  /** Install part 2 of the client fixes once TrellisSafe exists (see the header): click-to-load AI images (ACT
+   * rtc-img-load), no-referrer note images, cleanData at the Store.put seam and the notice styles. Sets window.RTC
+   * (stats). */
   function harden() {
   if (typeof window === "undefined" || !window.TrellisSafe) return;
   const W = window, TS = W.TrellisSafe;
