@@ -2,7 +2,7 @@
  * through I7s). Dictation: a microphone button in quick add and the notes (claude.ai's dictation, or the Web Speech engine that
  * js/ai/dictation.js sets up), live partial text, and DICTATION_TARGETS for other fields (CONTRACT.md section 5). Suggestions:
  * while typing in quick add (Settings → aiSuggest, inside claude.ai: CAP.sample) the model proposes project, contexts, tags and a
- * date as chips. Loads at start-up. Registers: ACT px-dict, px-dict-smart, px-sugg; input / keydown / submit listeners.
+ * date as chips. Loads lazily (the "ai" Lazy group, js/settings/ai-switch.js). Registers: ACT px-dict, px-dict-smart, px-sugg; input / keydown / submit listeners.
  * Tests: test/parity.smoke.js, test/wave5-ui.smoke.js, test/extension-order.smoke.js. */
 "use strict";
 /* ======================================================================

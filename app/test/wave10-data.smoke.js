@@ -120,6 +120,7 @@ const T = async (id, fn, o = {}) => {
   /* W10D-07 Todoist 148: Ramble maps a spoken day to the task's date in Todoist style, to due in Mindwtr style. */
   await T("W10D-07", async ({ ok, local }) => {
     const L = await local({ time: "2026-11-16T10:00:00" });
+    await L.ev(() => Lazy.load("ai")); // Ramble: the "ai" Lazy group (js/ai/, idle-loaded)
     const add = mode => L.ev(mode => {
       S.settings.quickAddMode = mode; const RB = W9A.test.RB; RB.items = [{ title: "Call the plumber", due: "2026-11-20", projectId: null }, { title: "Water plants", due: null, projectId: null }];
       document.querySelectorAll("[data-w9a-rb]").forEach(x => x.remove());

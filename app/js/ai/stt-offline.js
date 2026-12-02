@@ -54,7 +54,7 @@
     return splitSpoken(text);
   }
   const ops = {
-    ramble: () => { if (W.W9A && W9A.openRamble) W9A.openRamble(); },
+    ramble: () => Lazy.use("ai", () => { if (W.W9A && W9A.openRamble) W9A.openRamble(); }), // js/ai/ramble.js, in the "ai" Lazy group
     sttProv: el => { lpSet("sttProvider", el.value === "local" ? "local" : null); refresh(); scheduleRender(); },
     sttModel: el => { lpSet("sttLocalModel", el.value); refresh(); },
     sttSrc: el => { lpSet("sttModelSource", el.value.trim() || null); },

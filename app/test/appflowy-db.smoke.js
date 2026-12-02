@@ -15,6 +15,7 @@ const T = async (id, fn, o = {}) => {
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   try {
     await p.goto(APP + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+    await p.evaluate(() => Lazy.load("ai")); // the AI field types (js/ai/ai-writer.js, the idle-loaded "ai" group) are in before the checks, as at start-up before
     await p.addStyleTag({ content: "#alerts{display:none!important}" });
     const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(250));
     await fn({ p, ev, ok, wait, go });

@@ -357,7 +357,7 @@ const Flows = (() => {
   function settingsPage() {
     const cat = routeCat(); const shown = cat || "general";
     const label = c => L("settings.cat." + c);
-    const nav = SETTINGS_CATS.map(([c, icon]) => `<button type="button" class="nav ${cat ? (c === cat ? "on" : "") : (c === "general" ? "on desk-on" : "")}" data-act="nav" data-route="settings/${c}" ${c === shown ? 'aria-current="page"' : ""}>${ic(icon)}<span class="t">${esc(label(c))}</span></button>`).join("");
+    const nav = SETTINGS_CATS.filter(([c]) => c !== "ai" || aiOn()).map(([c, icon]) => /* AI: hidden while Features → AI is off */ `<button type="button" class="nav ${cat ? (c === cat ? "on" : "") : (c === "general" ? "on desk-on" : "")}" data-act="nav" data-route="settings/${c}" ${c === shown ? 'aria-current="page"' : ""}>${ic(icon)}<span class="t">${esc(label(c))}</span></button>`).join("");
     const secs = settingsSections(shown);
     return `<div class="st-page ${cat ? "has-cat" : ""}"><nav class="st-cats" aria-label="${esc(L("settings.cats"))}">${nav}</nav>
       <div class="st-pane" data-cat="${shown}" ${shown === "sync" ? 'data-flm="settings"' : ""}><button type="button" class="btn sm st-back" data-act="nav" data-route="settings">${ic("back")}${esc(L("settings.allSettings"))}</button><h2>${esc(label(shown))}</h2>${secs || `<p class="muted">${esc(L("settings.empty"))}</p>`}</div></div>`;

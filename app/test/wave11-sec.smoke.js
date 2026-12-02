@@ -80,6 +80,7 @@ const T = async (id, fn, o = {}) => {
 
   await T("W11X-S02", async ({ ev, wait, ok }) => {
     // AI output: the chat answer renders through notesMarkdownHTML (+ citations)
+    await ev(() => Lazy.load("ai")); // the "ai" Lazy group (js/ai/, idle-loaded)
     await ev(P => { AFA.chat.st.msgs.push({ role: "user", content: "hi" }, { role: "assistant", content: P }); go("ai-chat"); }, PAYLOADS);
     await wait(500);
     const bad = await ev(() => __AUDIT(document.querySelector(".afa-chat-log") || document.body));
@@ -172,7 +173,7 @@ const T = async (id, fn, o = {}) => {
     const KEY = "sk-ant-api03-SECRETKEYVALUE0123456789abcdef", PASS = "correct horse battery staple 42";
     const r = await ev(async ({ KEY, PASS }) => {
       if (ACT["dlog-toggle"]) ACT["dlog-toggle"]({ checked: true }); // record the debug log (it keeps console errors)
-      const el = document.createElement("input"); el.value = KEY; await ACT["afa-key"](el);
+      await Lazy.load("ai"); const el = document.createElement("input"); el.value = KEY; await ACT["afa-key"](el); // the "ai" Lazy group (js/ai/)
       await SyncEnc.enable(PASS, { remember: true });
       toast("AI request failed: 401 Incorrect API key provided: " + KEY);
       await new Promise(r => setTimeout(r, 50));

@@ -38,7 +38,7 @@
   /** The plain text of an element for the AI actions (a note's Markdown or linked page body, else its text). */
   const textOf = e => String(e.type === "note" ? (e.doc ? (AFP.get(e.doc) || {}).body : e.md) || "" : e.type === "mmnode" || e.type === "mindmap" ? e.text || "" : e.text || "").trim();
   R.hooks.menu.push(s => {
-    if (R.ro()) return []; const out = [];
+    if (R.ro() || !aiOn()) return []; const out = []; // AI items: hidden while Features → AI is off
     if (s.some(e => textOf(e))) out.push([IT("aiSum", "Ask AI: summarise"), "edg-ai-sum"]);
     if (s.length === 1 && (s[0].type === "mmnode" || s[0].type === "mindmap")) out.push([IT("aiExpand", "Ask AI: expand this idea"), "edg-ai-expand"]);
     if (s.filter(e => e.type === "sticky").length >= 2) out.push([IT("aiList", "Turn stickies into a list"), "edg-ai-list"]);

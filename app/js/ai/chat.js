@@ -1,12 +1,14 @@
-/* AI chat: answer actions (add to page, copy, make tasks, regenerate) and saved chats on this device (W10A: merged test hook; prefix w10a). */
+/* AI chat: answer actions (add to page, copy, make tasks, regenerate) and saved chats on this device (W10A: merged test hook; prefix w10a).
+ * Loads lazily, in the "ai" Lazy group (js/settings/ai-switch.js, which defines W10A); the Starter space palette row keeps this
+ * file's start-up place in js/settings/ai-switch-tail.js. */
 "use strict";
-const W10A = (() => {
-  if (typeof window === "undefined") return {};
+(() => {
+  if (typeof window === "undefined") return;
   const IT = LXP("w10a.");
   const W = window;
   const $1 = $, $all = $$; // js/core/core.js
   const lsGet = lsGetJSON, lsSet = lsSetJSON; // js/core/core.js
-  const T = {}; // test hooks
+  const T = W10A.test; // test hooks
 
   /* ======================================================================
      1. AI CHAT: ANSWER ACTIONS AND SAVED CHATS
@@ -149,17 +151,15 @@ const W10A = (() => {
   ACT["aib-mode"] = el => { H.build = el.checked; };
   Layers.add("act:form:afa-chat", (a, inner) => { if (!H.build) return inner(a); const q = a[0].q.value; a[0].q.value = ""; return run(0, "send", q); });
   ACT["aib-start"] = () => run(0, "starter");
-  PALETTE_PROVIDERS.push(() => [{ group: "Create", label: () => L("st"), run: () => ACT["aib-start"]() }]);
   AFTER.push(m => { const b = m && m.kind === "om-lib" && document.querySelector("#viewBody .om-bar"); if (b && !b.querySelector(".aib-st")) b.insertAdjacentHTML("beforeend", `<button type="button" class="btn aib-st" data-act="aib-start">${ic("spark")}${esc(L("st"))}</button>`); });
-  document.addEventListener("DOMContentLoaded", () => {
+  /** The whiteboard menu, the page block menu and the page chat's extra context (once every start-up script has run). */
+  const lateParts = () => {
     const R = Edgeless._;
     R.hooks.menu.push(s => (R.ro() ? [] : [[L("wbBrain"), "aib-wb"]].concat(s.length ? [[L("wbTasks"), "aib-wb-tasks"], [L("wbReal"), "aib-wb-real"]] : [])));
     ["", "-tasks", "-real"].forEach(k => { ACT["aib-wb" + k] = () => { R.closeMenus(); run("c", "wb" + k); }; });
     AFE.registerBlockMenu((st, b) => (b.closest("#viewBody .afp-seg") && (b.tagName === "FIGURE" || b.querySelector(":scope > img")) ? [{ icon: "✦", label: L("img"), run: (s, x) => run("c", "touchUp", s, x) }] : []));
     DocsAI.ctxMore.push({ id: "aib", opts: () => `<optgroup label="${esc(L("more"))}">${["file", "att", "coll", "ws"].map(k => `<option value="x:aib:${k}">${esc(L("c" + k))}</option>`).join("")}</optgroup>`, pick: (v, add, pid) => run("x", "pick", v, add, pid) });
-  }, { once: true });
-  const api = { test: T, persist, chats: chatsLoad, openChat, newChat }; // the other w10a files add theirs
-  W.W10A = api;
-  return api;
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", lateParts, { once: true }); else lateParts();
+  Object.assign(W10A, { persist, chats: chatsLoad, openChat, newChat }); // the other w10a files add theirs
 })();
-if (typeof module !== "undefined") module.exports = W10A;

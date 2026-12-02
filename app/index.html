@@ -42,7 +42,6 @@
 <link rel="preload" as="script" href="js/tasks/time-tracking.js">
 <link rel="preload" as="script" href="js/sync/sync-settings.js">
 <link rel="preload" as="script" href="js/tasks/markdown-notes.js">
-<link rel="preload" as="script" href="js/ai/speech-and-suggestions.js">
 <link rel="preload" as="script" href="js/integrations/google-connectors.js">
 <link rel="preload" as="script" href="js/core/ui-layout.js">
 <link rel="preload" as="script" href="js/tasks/interact.js">
@@ -118,7 +117,6 @@
 <link rel="preload" as="script" href="js/tasks/super-productivity-extras.js">
 <link rel="preload" as="script" href="js/tasks/habits-and-focus.js">
 <link rel="preload" as="script" href="js/tasks/things-extras.js">
-<link rel="preload" as="script" href="js/ai/dictation.js">
 <link rel="preload" as="script" href="js/review/next-action-context.js">
 <link rel="preload" as="script" href="js/tasks/tracking-switch.js">
 <link rel="preload" as="script" href="js/calendar/bookmark-hash.js">
@@ -161,7 +159,9 @@
 <link rel="preload" as="script" href="js/notes/editor-core.js">
 <link rel="preload" as="script" href="js/notes/pages.js">
 <link rel="preload" as="script" href="js/projects/database.js">
-<link rel="preload" as="script" href="js/ai/ai-writer.js">
+<link rel="preload" as="script" href="js/settings/ai-switch.js">
+<link rel="preload" as="script" href="js/settings/theme-files.js">
+<link rel="preload" as="script" href="js/notes/mentions-page.js">
 <link rel="preload" as="script" href="js/core/render-fixes.js">
 <link rel="preload" as="script" href="js/views/palette-pages.js">
 <link rel="preload" as="script" href="js/projects/project-cover.js">
@@ -182,8 +182,6 @@
 <link rel="preload" as="script" href="js/integrations/microsoft-planner.js">
 <link rel="preload" as="script" href="js/tasks/tracking-presence-sooner.js">
 <link rel="preload" as="script" href="js/i18n/leftovers.js">
-<link rel="preload" as="script" href="js/ai/copilot.js">
-<link rel="preload" as="script" href="js/ai/ramble.js">
 <link rel="preload" as="script" href="js/notes/mentions.js">
 <link rel="preload" as="script" href="js/notes/zettel.js">
 <link rel="preload" as="script" href="js/settings/settings-search.js">
@@ -194,8 +192,7 @@
 <link rel="preload" as="script" href="js/tasks/date-only-reminders.js">
 <link rel="preload" as="script" href="js/tasks/attachments-server.js">
 <link rel="preload" as="script" href="js/sync/live-push.js">
-<link rel="preload" as="script" href="js/ai/chat.js">
-<link rel="preload" as="script" href="js/ai/voice-capture.js">
+<link rel="preload" as="script" href="js/settings/ai-switch-tail.js">
 <link rel="preload" as="script" href="js/io/pdf-unicode.js">
 <link rel="preload" as="script" href="js/notes/app-link-previews.js">
 <link rel="preload" as="script" href="js/platform/web-push.js">
@@ -883,7 +880,6 @@ html[data-lk] body>:not(#appLock){display:none!important}
 <script src="js/tasks/time-tracking.js"></script>
 <script src="js/sync/sync-settings.js"></script>
 <script src="js/tasks/markdown-notes.js"></script>
-<script src="js/ai/speech-and-suggestions.js"></script>
 <script src="js/integrations/google-connectors.js"></script>
 <script src="js/core/ui-layout.js"></script>
 <script src="js/tasks/interact.js"></script>
@@ -959,7 +955,6 @@ html[data-lk] body>:not(#appLock){display:none!important}
 <script src="js/tasks/super-productivity-extras.js"></script>
 <script src="js/tasks/habits-and-focus.js"></script>
 <script src="js/tasks/things-extras.js"></script>
-<script src="js/ai/dictation.js"></script>
 <script src="js/review/next-action-context.js"></script>
 <script src="js/tasks/tracking-switch.js"></script>
 <script src="js/calendar/bookmark-hash.js"></script>
@@ -1002,7 +997,9 @@ html[data-lk] body>:not(#appLock){display:none!important}
 <script src="js/notes/editor-core.js"></script>
 <script src="js/notes/pages.js"></script>
 <script src="js/projects/database.js"></script>
-<script src="js/ai/ai-writer.js"></script>
+<script src="js/settings/ai-switch.js"></script>
+<script src="js/settings/theme-files.js"></script>
+<script src="js/notes/mentions-page.js"></script>
 <script src="js/core/render-fixes.js"></script>
 <script src="js/views/palette-pages.js"></script>
 <script src="js/projects/project-cover.js"></script>
@@ -1023,8 +1020,6 @@ html[data-lk] body>:not(#appLock){display:none!important}
 <script src="js/integrations/microsoft-planner.js"></script>
 <script src="js/tasks/tracking-presence-sooner.js"></script>
 <script src="js/i18n/leftovers.js"></script>
-<script src="js/ai/copilot.js"></script>
-<script src="js/ai/ramble.js"></script>
 <script src="js/notes/mentions.js"></script>
 <script src="js/notes/zettel.js"></script>
 <script src="js/settings/settings-search.js"></script>
@@ -1035,8 +1030,7 @@ html[data-lk] body>:not(#appLock){display:none!important}
 <script src="js/tasks/date-only-reminders.js"></script>
 <script src="js/tasks/attachments-server.js"></script>
 <script src="js/sync/live-push.js"></script>
-<script src="js/ai/chat.js"></script>
-<script src="js/ai/voice-capture.js"></script>
+<script src="js/settings/ai-switch-tail.js"></script>
 <script src="js/io/pdf-unicode.js"></script>
 <script src="js/notes/app-link-previews.js"></script>
 <script src="js/platform/web-push.js"></script>

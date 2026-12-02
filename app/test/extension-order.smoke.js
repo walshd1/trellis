@@ -128,6 +128,7 @@ const T = async (id, fn, opt = {}) => {
   if (opt.libs) for (const [re, f] of [[/cdnjs\.cloudflare\.com\/ajax\/libs\/marked\//, "marked.min.js"], [/cdnjs\.cloudflare\.com\/ajax\/libs\/dompurify\//, "purify.min.js"]]) await p.route(re, r => !require("fs").existsSync(VENDOR(f)) ? r.abort() : r.fulfill({ status: 200, contentType: "application/javascript", headers: { "access-control-allow-origin": "*" }, body: require("fs").readFileSync(VENDOR(f)) }));
   await p.clock.install({ time: new Date("2026-11-17T10:00:00") });
   await p.goto(APP + "#inbox"); await ready(p);
+  await p.evaluate(() => Lazy.load("ai")); // the "ai" Lazy group (js/ai/, idle-loaded; the fake clock holds idle callbacks): AI on as before
   p.ev = (f, a) => p.evaluate(f, a); p.wait = (ms = 150) => p.waitForTimeout(ms);
   try { await fn(p, ok, same); if (p.errs.length) throw new Error("page errors: " + p.errs.join(" | ")); }
   catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message); }

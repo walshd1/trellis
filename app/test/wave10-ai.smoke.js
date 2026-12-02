@@ -32,6 +32,7 @@ const T = async (id, fn, o = {}) => {
   if (o.route) await o.route(p);
   if (o.init) await p.addInitScript(o.init);
   await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof W10A !== "undefined");
+  await p.evaluate(() => Lazy.load("ai")); // the "ai" Lazy group (js/ai/, idle-loaded)
   await p.waitForTimeout(300);
   await p.addStyleTag({ content: "#alerts .toasts,.toasts{display:none!important}" });
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => { S.search = ""; go(r); }, r).then(() => wait(250));

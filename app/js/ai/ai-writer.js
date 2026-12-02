@@ -1,20 +1,22 @@
-/* AppFlowy parity, package D (prefix afa): AI writer, AI fields, AI chat, AI overview in search, meeting transcripts, image
- * generation, theme files, font settings and @person mentions. Clean room from AppFlowy's public docs (no code copied).
+/* AppFlowy parity, package D (prefix afa): AI writer, AI fields, AI chat, AI overview in search, meeting transcripts and image
+ * generation. Clean room from AppFlowy's public docs (no code copied). Loads lazily: the "ai" Lazy group of
+ * js/settings/ai-switch.js (Features → AI, featAI, on by default), which keeps this file's registrations at their start-up
+ * places as slots (AiSwitch.set) and defines AFA; this file adds the AI part to AFA. The theme files and @person mentions that
+ * used to live here stay at start-up: js/settings/theme-files.js and js/notes/mentions-page.js.
  * Providers in order: the claude.ai host model (CAP.sample), the apps' own-key adapter (window.TRELLIS_AI), then a
  * user-configured endpoint whose key is sealed on this device (never synced or backed up). Data model, provider rules and
- * routes: CONTRACT.md "AppFlowy package D". Tests: test/appflowy-ai.smoke.js (AFA-xx). */
+ * routes: CONTRACT.md "AppFlowy package D". Tests: test/appflowy-ai.smoke.js (AFA-xx), test/d-ai.smoke.js. */
 "use strict";
-const AFA = (() => {
+(() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
-  if (typeof window === "undefined") return {};
+  if (typeof window === "undefined") return;
   // English lives in the catalogue (locales/en.json, embedded in js/i18n/i18n.js); fb only for strings not there yet
-  const IT = (k, fb, v) => LX("afa." + k, fb || k, v);
+  const IT = AFA.it; // js/settings/ai-switch.js
   const W = window;
   const $1 = $, $all = $$; // js/core/core.js
   const lsGet = lsGetJSON, lsSet = lsSetJSON; // js/core/core.js
-  const cat = settingsCategory; // js/core/core.js
   const refreshSet = refreshSettingsPage; // js/core/core.js
-  const T = { prompts: [] }; // test hooks
+  const T = AFA.test; // test hooks (prompts: js/settings/ai-switch.js)
 
   /* ===
      PROVIDER LAYER
@@ -132,11 +134,14 @@ const AFA = (() => {
     text: (p, o) => webText(p, o),
   });
   const webOn = () => webAllowed() && cfg().enabled;
-  /** Install the own-key adapter as CAP.sample while it is configured and enabled (and remove it when not), so the rest of the app can use it. */
-  function applyWeb() {
+  /** Install the own-key adapter as CAP.sample while it is configured and enabled (and remove it when not), so the rest of the app can use it.
+   *  boot: this file's own load (the "ai" Lazy group may load after the first render): redraw only when CAP.sample changed. */
+  function applyWeb(boot) {
     if (typeof CAP === "undefined") return;
+    const was = CAP.sample;
     if (webOn()) { if (!CAP.sample) CAP.sample = webAdapter; }
     else if (CAP.sample === webAdapter) CAP.sample = null;
+    if (boot && CAP.sample === was) return;
     try { invalidateHeader(); } catch (e) {}
     if (typeof scheduleRender === "function" && typeof S !== "undefined" && S.ready) scheduleRender();
   }
@@ -441,7 +446,7 @@ const AFA = (() => {
     if (e.target.closest('[data-act="afa-open"]')) snap = notesSelection();
     else if (e.target.closest('[data-act="afa-page-open"]')) { const c = pageCtx(); snap = c ? pageSelection(c) : null; }
   }, true);
-  AFTER.push(meta => {
+  AiSwitch.set("writer:after", meta => {
     if (!meta || (meta.kind !== "afp-page" && meta.kind !== "afp-task")) return;
     const tools = $1("#viewBody .afp-tools"); if (!tools || tools.querySelector(".afa-btn") || $1("#viewBody .afp-locked")) return;
     tools.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm afa-btn" data-act="afa-page-open" title="${esc(IT("aiTip"))}">${ic("spark")}<span>${esc(IT("aiBtn"))}</span></button>`);
@@ -459,7 +464,7 @@ const AFA = (() => {
     const wrap = h.querySelector(".hstack") || h;
     wrap.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm afa-btn" data-act="afa-open" title="${esc(IT("aiTip"))}" aria-label="${esc(IT("aiBtn"))}">${ic("spark")}<span>${esc(IT("aiShort"))}</span></button>`);
   }
-  DRAWER_AFTER.push(() => decorateDrawer());
+  AiSwitch.set("writer:drawer", () => decorateDrawer());
   /* Ctrl/Cmd+J in the notes; "/ai " at the start of a line opens Ask AI. */
   const inPage = el => !!(el && el.closest && el.closest("#viewBody .afp-body"));
   /** Whether el is inside a page body or the open task's notes (where the writer's keyboard shortcut applies). */
@@ -482,11 +487,8 @@ const AFA = (() => {
     const before = n.textContent.slice(0, s.anchorOffset);
     if (/^\/ai[\s ]$/.test(before)) { const r = document.createRange(); r.setStart(n, 0); r.setEnd(n, s.anchorOffset); r.deleteContents(); el.dispatchEvent(new Event("input", { bubbles: true })); snap = null; const pg = inPage(el); setTimeout(() => openForDrawer(undefined, { focusAsk: true, page: pg }), 0); }
   }, true);
-  /* Block editor slash menu (js/notes/editor.js), when it offers a registry. */
-  function registerSlash() {
-    const item = { id: "ask-ai", label: IT("act.ask"), keywords: "ai ask write assistant", icon: "spark", run: () => openForDrawer(undefined, { focusAsk: true, page: !!pageCtx() }) }; // docs wave: on a page the page writer opens
-    try { if (W.AFE && typeof W.AFE.registerSlash === "function") W.AFE.registerSlash(item); else if (W.AFE && Array.isArray(W.AFE.slashItems) && !W.AFE.slashItems.some(x => x.id === item.id)) W.AFE.slashItems.push(item); } catch (e) {}
-  }
+  /** Ask AI from the block editor's slash menu (registered by js/settings/ai-switch.js): on a page the page writer opens. */
+  const slashAsk = () => openForDrawer(undefined, { focusAsk: true, page: !!pageCtx() });
 
   /* ===
      2. AI PROPERTY TYPES (registered into PROP_TYPES from js/projects/database.js)
@@ -547,7 +549,7 @@ const AFA = (() => {
   const CH = { msgs: [], busy: false, error: "" };
   const chatSrc = () => (typeof lpGet === "function" ? lpGet("afaChatSrc", null) : null); // null = everything
   const words = s => String(s || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2);
-  const liveAll = () => Object.values(S.tasks).filter(t => !t.deletedAt);
+  const liveAll = AFA.liveTasks; // js/notes/mentions-page.js
   /** Whether task t is in the chat's chosen sources (projects, "__loose" tasks; none chosen = everything). */
   function inScope(t, src) {
     if (!src || !src.length) return true;
@@ -616,7 +618,6 @@ const AFA = (() => {
   }
   /** Redraw the AI chat page (only while it is open) and scroll to the newest message. */
   function renderChat() { if (S.route === "ai-chat" && !S.search && typeof renderBody === "function") { renderBody(); const l = $1(".afa-chat-log"); if (l) l.scrollTop = l.scrollHeight; } }
-  ROUTES.push(r => r === "ai-chat" ? { kind: "afa-chat", title: IT("chatTitle"), sub: IT("chatSub"), noQuickAdd: true } : null);
   BODY["afa-chat"] = () => {
     const st = status(); const src = chatSrc() || []; const projs = Object.values(S.projects).filter(p => !p.deletedAt && p.status !== "archived").sort((a, b) => a.name.localeCompare(b.name));
     const chk = (v, l) => `<label class="chip btnchip ${src.includes(v) ? "on" : ""}"><input type="checkbox" hidden data-act-change="afa-chat-src" value="${esc(v)}" ${src.includes(v) ? "checked" : ""}>${esc(l)}</label>`;
@@ -631,7 +632,6 @@ const AFA = (() => {
   ACT["afa-chat-all"] = () => { lpSet("afaChatSrc", null); renderChat(); };
   ACT["afa-chat-src"] = el => { const cur = new Set(chatSrc() || []); if (el.checked) cur.add(el.value); else cur.delete(el.value); lpSet("afaChatSrc", cur.size ? [...cur] : null); renderChat(); };
   document.addEventListener("keydown", e => { if (e.target && e.target.id === "afaChatQ" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); const f = e.target.form; if (f) f.requestSubmit ? f.requestSubmit() : ACT["form:afa-chat"](f); } });
-  NAV_EXTRA.push({ group: "extras", route: "ai-chat", label: IT("chatTitle"), icon: "spark" });
 
   /* ===
      4. AI OVERVIEW IN SEARCH
@@ -655,7 +655,7 @@ const AFA = (() => {
   ACT["afa-ov"] = () => overview();
   ACT["afa-ov-x"] = () => { OV.q = ""; OV.text = ""; OV.error = ""; renderBody(); };
   {
-    Layers.add("body:search", (a, inner) => {
+    AiSwitch.set("writer:search", (a, inner) => { // the "body:search" layer of js/settings/ai-switch.js
       const h = inner(a); const q = S.search; if (!q || !String(q).trim()) return h;
       const st = status(); const mine = OV.q === q;
       const box = !st.ok ? `<div class="afa-ov card"><span class="afa-ov-h">${ic("spark")}${esc(IT("ovTitle"))}</span><span class="muted">${esc(IT("unavailable"))} · ${esc(st.why)}</span></div>`
@@ -670,7 +670,7 @@ const AFA = (() => {
      === */
   const TX = () => (S.ui.afaTx = S.ui.afaTx || {});
   const dict = () => (typeof DICT !== "undefined" && DICT.ns && !DICT.hidden ? DICT : null);
-  DRAWER_SECTIONS.push(t => {
+  AiSwitch.set("writer:meet", t => {
     const st = status(); const d = dict(); const auds = (t.attachments || []).filter(a => /^audio\//.test(a.type || ""));
     const open = !!(S.ui.afaTxOpen || {})[t.id] || !!TX()[t.id];
     const listening = d && DICT.target === "afa" && DICT.state !== "idle";
@@ -749,7 +749,7 @@ const AFA = (() => {
     }
     return h;
   }
-  SETTINGS_SECTIONS.push({ id: "afa-ai", title: () => IT("setTitle"), html: aiSettingsHTML }); cat("afa-ai", "ai");
+  AiSwitch.set("writer:settings", aiSettingsHTML); // the Settings section "afa-ai" of js/settings/ai-switch.js
   ACT["afa-cfg"] = el => { const k = el.dataset.k; if (k === "model" && el.tagName === "SELECT" && !el.value) return; if (k === "provider") AIS.models = null; setCfg({ [k]: el.type === "checkbox" ? el.checked : k === "timeout" ? +el.value : el.value.trim() }); AIS.msg = ""; refreshSet(); };
   ACT["w9a-extra"] = el => { const v = el.value.trim(); let o = null; o = v ? SJ.or(v, null, { maxBytes: 1048576, maxDepth: 32 }) : {}; if (!o || typeof o !== "object" || Array.isArray(o)) { AIS.extraErr = LX("w9a.extraBad", "That isn't a JSON object (names and values in curly brackets). Nothing was saved."); refreshSet(); return; } AIS.extraErr = ""; setCfg({ extra: v }); refreshSet(); };
   ACT["w9a-models"] = async () => { AIS.msg = IT("thinking"); const m = $1("#afaTestMsg"); if (m) m.textContent = AIS.msg; try { AIS.models = await listModels(); AIS.msg = AIS.models.length ? "" : LX("w9a.noModels", "The endpoint listed no models. Type the model name."); } catch (e) { AIS.models = null; AIS.msg = errText(e); } refreshSet(); };
@@ -757,147 +757,8 @@ const AFA = (() => {
   ACT["afa-key-clear"] = async () => { await KS.set(""); AIS.msg = ""; refreshSet(); };
   ACT["afa-test"] = async () => { const m = $1("#afaTestMsg"); if (m) m.textContent = IT("thinking"); try { const r = await ask("Reply with the single word OK."); AIS.msg = /ok/i.test(r) ? IT("testOk") : IT("testOdd", 0, { text: r.slice(0, 60) }); } catch (e) { AIS.msg = errText(e); } const m2 = $1("#afaTestMsg"); if (m2) m2.textContent = AIS.msg; };
 
-  /* ===
-     7. THEME FILES, FONT FAMILY, TEXT SIZE (per device)
-     === */
-  const TOKENS = ["bg", "surface", "surface-2", "line", "fg", "muted", "accent", "accent-ink", "accent-soft", "p1", "p2", "p3", "p4", "warn", "ok"];
-  const COLOR_RE = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\(\s*[-\d.%\s,/deg]+\))$/i;
-  const FONTS = { theme: null, system: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', serif: 'Georgia, "Iowan Old Style", "Times New Roman", serif', rounded: '"SF Pro Rounded", "Nunito", "Quicksand", system-ui, sans-serif', mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace', readable: 'Verdana, "Atkinson Hyperlegible", Tahoma, sans-serif' };
-  const SCALES = [85, 90, 100, 110, 120, 135];
-  const lp = (k, d) => (typeof lpGet === "function" ? lpGet(k, d) : d);
-  /** An installed font's family name, safe inside a quoted CSS string: letters, digits, space, - and _, at most 100. */
-  const fontClean = s => String(s || "").replace(/[^\p{L}\p{N} _-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 100);
-  /** Whether font n is installed (its width differs from the generic fallbacks on a canvas). */
-  const fontHere = n => { try { const c = document.createElement("canvas").getContext("2d"); const w = f => ((c.font = "40px " + f), c.measureText("mmmwwwlli10").width); return ["monospace", "serif"].some(g => w(`"${n}", ${g}`) !== w(g)); } catch (e) { return false; } };
-  /** Apply the font, text size and custom theme colours (one style element, #afaLook). */
-  function applyLook() {
-    let el = document.getElementById("afaLook"); if (!el) { el = document.createElement("style"); el.id = "afaLook"; document.head.appendChild(el); }
-    const th = lp("afaTheme", null); let ff = FONTS[lp("afaFont", "theme")] || null; const sc = +lp("afaScale", 100) || 100;
-    const fn = lp("afaFont") === "custom" && fontClean(lp("afaFontName")); // a font on this device (w13a), the theme's font behind it
-    if (fn) { el.textContent = ""; ff = `"${fn}", ${getComputedStyle(document.body).getPropertyValue("--f-body").trim() || "system-ui, sans-serif"}`; }
-    const vars = o => Object.entries(o || {}).filter(([k, v]) => TOKENS.includes(k) && COLOR_RE.test(String(v).trim())).map(([k, v]) => `--${k}:${String(v).trim()}`).join(";");
-    let css = "";
-    if (th && th.colors) {
-      if (th.colors.light) css += `:root{${vars(th.colors.light)}}`;
-      if (th.colors.dark) { const d = vars(th.colors.dark); css += `@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${d}}}:root[data-theme="dark"]{${d}}`; }
-      if (th.colors.light && !th.colors.dark) css += `:root[data-theme="dark"]{${vars(th.colors.light)}}`;
-    }
-    if (ff) css += `:root{--f-body:${ff};--f-display:${ff}}body,input,textarea,select,button{font-family:${ff}}`;
-    if (sc !== 100) css += `html{zoom:${sc / 100}}`;
-    el.textContent = css;
-    document.documentElement.dataset.afaFont = lp("afaFont", "theme");
-  }
-  /** The theme colour tokens as the page now computes them. → {token: colour} */
-  function currentColors() { const cs = getComputedStyle(document.documentElement); const o = {}; TOKENS.forEach(k => { const v = cs.getPropertyValue("--" + k).trim(); if (v && COLOR_RE.test(v)) o[k] = v; }); return o; }
-  /** The current look as a theme file (name, mode, colours, font, size). → JSON text */
-  function themeJSON() {
-    const mode = lp("theme", "system"); const dark = document.documentElement.dataset.theme === "dark" || (mode === "system" && W.matchMedia && W.matchMedia("(prefers-color-scheme: dark)").matches);
-    const th = lp("afaTheme", null);
-    const colors = Object.assign({}, th && th.colors ? th.colors : {}); colors[dark ? "dark" : "light"] = currentColors();
-    return { format: "trellis-theme", version: 1, name: (th && th.name) || "My Trellis theme", mode, palette: lp("palette", "") || "", accent: lp("accent", "green"), listTint: !!lp("listTint", false), font: { family: lp("afaFont", "theme"), scale: +lp("afaScale", 100) || 100, name: lp("afaFont") === "custom" ? fontClean(lp("afaFontName")) || undefined : undefined }, colors };
-  }
-  /** Validate and apply a theme object. Returns {ok, error?, name?}. */
-  function importTheme(o) {
-    if (!o || typeof o !== "object" || o.format !== "trellis-theme") return { ok: false, error: IT("thBad") };
-    const colors = {}; ["light", "dark"].forEach(m => { const c = o.colors && o.colors[m]; if (c && typeof c === "object") { const ok = {}; Object.entries(c).forEach(([k, v]) => { if (TOKENS.includes(k) && COLOR_RE.test(String(v).trim())) ok[k] = String(v).trim(); }); if (Object.keys(ok).length) colors[m] = ok; } });
-    const name = String(o.name || "Imported theme").slice(0, 60);
-    if (["system", "light", "dark"].includes(o.mode) && ACT["set-theme"]) ACT["set-theme"]({ dataset: { v: o.mode }, value: "" });
-    if (typeof o.palette === "string" && ACT["set-palette"] && /^[\w-]{0,20}$/.test(o.palette)) ACT["set-palette"]({ dataset: { v: o.palette } });
-    if (typeof o.accent === "string" && typeof ACCENTS === "object" && o.accent in ACCENTS && typeof lpSet === "function") { lpSet("accent", o.accent === "green" ? null : o.accent); lpSet("listTint", o.listTint ? true : null); if (typeof applyAccent === "function") applyAccent(); }
-    if (o.font && typeof lpSet === "function") { if (o.font.family in FONTS) lpSet("afaFont", o.font.family === "theme" ? null : o.font.family); else if (o.font.family === "custom" && fontClean(o.font.name) && fontHere(fontClean(o.font.name))) { lpSet("afaFont", "custom"); lpSet("afaFontName", fontClean(o.font.name)); } if (SCALES.includes(+o.font.scale)) lpSet("afaScale", +o.font.scale === 100 ? null : +o.font.scale); }
-    lpSet("afaTheme", Object.keys(colors).length ? { name, colors } : null);
-    applyLook(); return { ok: true, name };
-  }
-  /** Save a text file the user asked for (saveDownload: CAP.downloads, else a link) and toast whether it was saved. */
-  function saveFile(name, text, type) { saveDownload(name, text, type).then(ok => toast(ok ? IT("savedF", 0, { name }) : IT("notSaved"))); }
-  T.saveFile = saveFile;
-  /** Settings → Appearance → Font: font, custom font name with suggestions, and text size. */
-  function lookHTML() {
-    const ff = lp("afaFont", "theme"), sc = +lp("afaScale", 100) || 100, th = lp("afaTheme", null);
-    const FL = { theme: IT("fTheme"), system: IT("fSystem"), serif: IT("fSerif"), rounded: IT("fRounded"), mono: IT("fMono"), readable: IT("fReadable") };
-    return `<div class="fl-grid"><label>${esc(IT("font"))}<select class="ctl" data-act-change="afa-font">${Object.keys(FONTS).concat("custom").map(k => `<option value="${k}" ${ff === k ? "selected" : ""}>${esc(FL[k] || L("w13a.font"))}</option>`).join("")}</select></label>
-      <label>${esc(IT("size"))}<select class="ctl" data-act-change="afa-scale">${SCALES.map(s => `<option value="${s}" ${sc === s ? "selected" : ""}>${s}%</option>`).join("")}</select></label></div>
-      ${ff === "custom" ? `<label>${esc(L("w13a.fontName"))}<input class="ctl w13a-fontq" data-act-change="afa-font-name" value="${esc(lp("afaFontName", ""))}" maxlength="100" autocomplete="off"></label><div class="w13a-fonts" role="listbox"></div><p class="muted afa-small">${esc(L("w13a.fontSub"))}</p>` : ""}
-      <p class="muted afa-small">${esc(IT("sizeSub"))}</p>
-      <div class="hstack afa-theme-btns"><button type="button" class="btn sm" data-act="afa-theme-export">${esc(IT("thExport"))}</button><label class="btn sm" style="cursor:pointer">${esc(IT("thImport"))}<input type="file" hidden accept=".json,application/json" data-act-change="afa-theme-import"></label>${th ? `<button type="button" class="btn sm" data-act="afa-theme-clear">${esc(IT("thClear", 0, { name: th.name }))}</button>` : ""}</div>`;
-  }
-  SETTINGS_SECTIONS.push({ id: "afa-look", title: () => IT("lookTitle"), html: lookHTML }); cat("afa-look", "appearance");
-  /* Customise theme: a colour picker per theme token for light and dark (the theme file's colours), live, with a reset. */
-  const hex = v => { v = String(v || "").trim(); if (/^#[0-9a-f]{6}$/i.test(v)) return v; if (/^#[0-9a-f]{3}$/i.test(v)) return "#" + v.slice(1).split("").map(c => c + c).join(""); const m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(v); return m ? "#" + [m[1], m[2], m[3]].map(n => (+n).toString(16).padStart(2, "0")).join("") : "#888888"; };
-  /** Settings → Appearance → Custom theme: colour pickers per token, theme file import and export. */
-  function customHTML() {
-    const th = lp("afaTheme", null) || {}; const cur = currentColors(); const dark = document.documentElement.dataset.theme === "dark" || (lp("theme", "system") === "system" && W.matchMedia && W.matchMedia("(prefers-color-scheme: dark)").matches);
-    const col = m => TOKENS.map(k => { const v = (th.colors && th.colors[m] && th.colors[m][k]) || (m === (dark ? "dark" : "light") ? cur[k] : ""); return `<label class="afa-cc"><input type="color" data-act-change="afa-cc" data-m="${m}" data-k="${esc(k)}" value="${esc(hex(v))}"><code>--${esc(k)}</code></label>`; }).join("");
-    return `<p class="muted">${esc(IT("ccSub"))}</p><h4>${esc(LX("settings.themeLight", "Light"))}</h4><div class="afa-ccs">${col("light")}</div><h4>${esc(LX("settings.themeDark", "Dark"))}</h4><div class="afa-ccs">${col("dark")}</div><div class="row-btns"><button type="button" class="btn sm" data-act="afa-cc-reset">${esc(IT("ccReset"))}</button></div>`;
-  }
-  SETTINGS_SECTIONS.push({ id: "afa-custom", title: () => IT("ccTitle"), html: customHTML }); cat("afa-custom", "appearance");
-  ACT["afa-cc"] = el => { const th = Object.assign({ name: IT("ccName") }, lp("afaTheme", null) || {}); const colors = Object.assign({}, th.colors || {}); colors[el.dataset.m] = Object.assign({}, colors[el.dataset.m] || {}, { [el.dataset.k]: el.value }); lpSet("afaTheme", Object.assign(th, { colors })); applyLook(); };
-  ACT["afa-cc-reset"] = () => { lpSet("afaTheme", null); applyLook(); renderBody(); };
-  ACT["afa-font"] = el => { lpSet("afaFont", el.value === "theme" ? null : el.value); if (el.value === "theme") lpSet("afaFontName", null); applyLook(); if (el.value === "custom") { refreshSet(); W13A.font(); } }; // custom: the installed-font list (js/tasks/inline-rename.js)
-  ACT["afa-font-name"] = el => { lpSet("afaFontName", fontClean(el.value) || null); applyLook(); };
-  ACT["afa-scale"] = el => { lpSet("afaScale", +el.value === 100 ? null : +el.value); applyLook(); };
-  ACT["afa-theme-export"] = () => { const o = themeJSON(); saveFile((o.name.replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "theme") + ".trellis-theme.json", JSON.stringify(o, null, 2), "application/json"); };
-  ACT["afa-theme-import"] = el => {
-    const f = el.files && el.files[0]; el.value = ""; if (!f) return;
-    const r = new FileReader(); r.onload = () => { const o = SJ.or(r.result, null, { maxBytes: 1048576, maxDepth: 16 }); const res = importTheme(o); toast(res.ok ? IT("thDone", 0, { name: res.name }) : res.error); refreshSet(); }; r.readAsText(f);
-  };
-  ACT["afa-theme-clear"] = () => { lpSet("afaTheme", null); applyLook(); refreshSet(); };
-  applyLook();
-
-  /* ===
-     8. @PERSON MENTIONS
-     === */
-  const people = () => [...new Set((S.settings.people || []).map(p => p.name).filter(Boolean).concat(TrellisSpaces.mentionNames()))];
-  /** The people @mentioned in text (W5B.mentionsIn, else a Unicode-aware match on the known names). */
-  const mentionsIn = text => (typeof W5B !== "undefined" && W5B.mentionsIn ? W5B.mentionsIn(text || "", people()) : people().filter(n => new RegExp("(^|[^\\p{L}\\p{N}])@" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}])", "iu").test(text || "")));
-  /** [{task, person, where: "notes"|"comment", at}] newest first. */
-  function allMentions() {
-    const out = [];
-    liveAll().forEach(t => {
-      mentionsIn(t.notes).forEach(p => out.push({ task: t, person: p, where: "notes", at: t.updatedAt || t.createdAt || 0 }));
-      (t.comments || []).forEach(c => (c.mentions || mentionsIn(c.text)).forEach(p => out.push({ task: t, person: p, where: "comment", at: c.at || 0, text: c.text })));
-    });
-    return out.sort((a, b) => b.at - a.at);
-  }
-  ROUTES.push(r => r === "mentions" ? { kind: "afa-mentions", title: IT("menTitle"), sub: IT("menSub"), noQuickAdd: true } : null);
-  BODY["afa-mentions"] = () => {
-    const sel = S.ui.afaMen || ""; const list = allMentions().filter(m => !sel || m.person === sel);
-    const ps = [...new Set(allMentions().map(m => m.person))];
-    return `<div class="filters"><button type="button" class="chip btnchip ${sel ? "" : "on"}" data-act="afa-men" data-v="">${esc(IT("menAll"))}</button>${ps.map(p => `<button type="button" class="chip btnchip ${sel === p ? "on" : ""}" data-act="afa-men" data-v="${esc(p)}">@${esc(p)}</button>`).join("")}</div>
-      ${list.length ? `<div class="list afa-men-list">${list.map(m => `<div class="row" data-act="open" data-id="${esc(m.task.id)}"><span class="chip">@${esc(m.person)}</span><span class="row-title">${esc(m.task.title)}</span><span class="muted afa-small">${esc(m.where === "comment" ? IT("inComment") : IT("inNotes"))} · ${esc(new Date(m.at).toLocaleDateString())}</span></div>`).join("")}</div>` : (typeof emptyHTML === "function" ? emptyHTML("people", IT("menNone"), IT("menNoneSub")) : "")}`;
-  };
-  ACT["afa-men"] = (el, e, c) => { S.ui.afaMen = c.v; renderBody(); };
-  NAV_EXTRA.push({ group: "extras", route: "mentions", label: IT("menTitle"), icon: "people", count: () => "" });
-  /* "@" in the notes suggests known people */
-  const MP = { el: null, q: "", names: [] };
-  const closePick = () => { const p = $1("#afaMenPick"); if (p) p.remove(); MP.names = []; };
-  /** The @name being typed before the caret in a text area, or null. */
-  function mentionQuery(ta) { const m = /(^|[\s(])@([\p{L}\p{N}][\p{L}\p{N} .'-]{0,24})?$/u.exec(ta.value.slice(0, ta.selectionStart)); return m ? (m[2] || "") : null; }
-  document.addEventListener("input", e => {
-    const ta = e.target; if (!ta || ta.id !== "d-notes") return;
-    const q = mentionQuery(ta); if (q == null) return closePick();
-    const names = people().filter(n => n.toLowerCase().startsWith(q.toLowerCase()) && n.toLowerCase() !== q.toLowerCase()).slice(0, 6);
-    if (!names.length) return closePick();
-    MP.el = ta; MP.q = q; MP.names = names; let p = $1("#afaMenPick");
-    if (!p) { p = document.createElement("div"); p.id = "afaMenPick"; p.className = "afa-pick"; p.setAttribute("role", "listbox"); ta.insertAdjacentElement("afterend", p); }
-    p.innerHTML = names.map((n, i) => `<button type="button" role="option" class="${i ? "" : "on"}" data-act="afa-mention" data-v="${esc(n)}">@${esc(n)}</button>`).join("");
-  });
-  /** Complete the @mention being typed with name and close the picker. */
-  function pickMention(name) {
-    const ta = MP.el || $1("#d-notes"); if (!ta) return; const c = ta.selectionStart; const start = c - MP.q.length;
-    ta.value = ta.value.slice(0, start) + name + " " + ta.value.slice(c); ta.selectionStart = ta.selectionEnd = start + name.length + 1; closePick();
-    const t = S.tasks[S.openId]; if (t) { t.notes = ta.value; saveTaskSoon(t); } ta.focus();
-  }
-  ACT["afa-mention"] = (el, e, c) => pickMention(c.v);
-  document.addEventListener("keydown", e => {
-    if (!MP.names.length || !e.target || e.target.id !== "d-notes" || !$1("#afaMenPick")) return;
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePick(); }
-    else if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); pickMention(MP.names[0]); }
-  }, true);
-
   /* -- styles -- */
   addStyle(`
-  .afa-ccs{display:flex;flex-wrap:wrap;gap:6px 12px;margin-bottom:8px}.afa-cc{display:inline-flex;gap:6px;align-items:center;font-size:12px}.afa-cc input[type=color]{width:34px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:none}
 .afa-btn{text-transform:none;letter-spacing:0;gap:4px}
 .afa-writer{max-width:640px}
 .afa-ask{display:flex;gap:6px;margin:6px 0 10px}.afa-ask .ctl{flex:1;min-width:0}
@@ -907,10 +768,8 @@ const AFA = (() => {
 .afa-out{width:100%;min-height:150px;font-family:var(--f-body);font-size:13px;resize:vertical}
 .afa-items{max-height:260px;overflow:auto;margin:6px 0}
 .afa-img{max-width:100%;border-radius:8px;border:1px solid var(--line)}
-.afa-err{color:var(--p1);font-size:13px;margin:8px 0}
 .afa-busy{font-size:13px;margin:8px 0}
 .afa-off{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;border:1px dashed var(--line);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:13px;background:var(--surface-2)}
-.afa-small{font-size:12px;margin:0}
 .afa-st{margin:0;font-size:13px}.afa-st.ok strong{color:var(--ok)}
 .afa-chat{display:flex;flex-direction:column;gap:10px;max-width:820px}
 .afa-src{flex-wrap:wrap}
@@ -928,19 +787,14 @@ const AFA = (() => {
 .afa-tx-btns{flex-wrap:wrap;gap:6px}
 .afa-field{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 .afa-fedit{display:flex;flex-direction:column;gap:6px}.afa-fedit .afa-field{white-space:normal}
-.afa-pick{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.afa-pick button{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:2px 10px;font-size:12px;cursor:pointer}.afa-pick button.on{border-color:var(--accent);color:var(--accent)}
-.afa-men-list .row{gap:8px;flex-wrap:wrap}
-.afa-theme-btns{flex-wrap:wrap;gap:6px}
 `);
 
   /* -- boot -- */
-  applyWeb();
+  applyWeb(true);
   if (isHost()) Promise.resolve(W.claude.use("sample")).then(() => { try { invalidateHeader(); } catch (e) {} if (S.openId && typeof renderDrawer === "function") renderDrawer(); }, () => {});
-  const late = () => { registerProps(); registerSlash(); applyWeb(); };
+  const late = () => { registerProps(); applyWeb(true); };
   late(); setTimeout(late, 0); W.addEventListener("load", late);
 
-  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, importTheme, themeJSON, applyLook, registerProps, mentionsIn, allMentions, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, listModels, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
-  W.AFA = api; entryLayers(api, "afa:")("status", "askJSON"); // Layers "afa:status" / "afa:askJSON"; this file calls the plain functions
-  return api;
+  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, registerProps, slashAsk, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, listModels, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
+  Object.assign(AFA, api); entryLayers(AFA, "afa:")("status", "askJSON"); // Layers "afa:status" / "afa:askJSON"; this file calls the plain functions
 })();
-if (typeof module !== "undefined") module.exports = AFA;
