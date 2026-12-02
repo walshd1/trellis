@@ -17,6 +17,7 @@
   /** The roles role may grant in space s: guests only in a plain space (round 10, server/src/space-share.js). */
   const grantList = (role, s) => (GRANT[role] || []).concat(GRANT[role] && s && !s.e2e ? ["guest"] : []);
   const canManage = (actor, target) => (actor === "owner" ? target !== "owner" : actor === "admin" ? X.rank(target) < X.RANK.admin : false);
+  /** A readable message for a space API error: the translated text for its error code (sp.e.<code>), else its message. */
   const errText = e => { const c = e && e.body && e.body.code; return c && /^[a-z_]{2,40}$/.test(c) ? SP("e." + c, (e.body && e.body.error) || e.message || String(c)) : String((e && e.message) || e); };
   const show = html => openModal(`<div class="spu" data-spu>${html}</div>`);
   const btn = (act, label, extra = "") => `<button type="button" class="btn sm" data-act="${act}" ${extra}>${esc(label)}</button>`;
@@ -28,6 +29,8 @@
   /** Step S8: what an end-to-end encrypted space protects, and what it does not (stated where it is made, joined and managed). */
   const e2eNote = host => `<p class="spu-note" role="note" data-spu-e2e>${ic("lock")}<span><b>${esc(SP("e2eTitle", "End-to-end encrypted."))}</b> ${esc(SP("e2eNote", "Only members' devices hold this space's key; the server {host} stores sealed data it cannot read. A removed member keeps what was already synced to them, but cannot read anything written after the removal.", { host: X.hostLabel(host) }))} ${esc(SP("e2eJsNote", "This holds only as long as the app itself is genuine: a server that also serves you the Trellis app could serve a changed one."))}</span></p>`; // (red team R13: E2E is only as strong as the served code)
   const fpText = kid => String(kid || "").match(/.{1,5}/g) ? String(kid).match(/.{1,5}/g).join(" ") : "";
+  /** The shared spaces screen: the spaces on this device, and the forms to create a space on the sync server and to
+   * join with an invite link. */
   function homeHTML() {
     const rows = X.list().map(s => `<li><button type="button" class="btn sm" data-act="spu-go" data-v="${esc(s.wsId)}">${esc(s.name || s.spaceId)}</button> <span class="muted">${esc(X.hostLabel(s.host))} · ${esc(s.status === "active" ? roleName(s.role) : SP("st." + s.status, s.status))}</span></li>`).join("");
     const srv = (TrellisStorage.meta.get("w5dServer", {}) || {}).url || "";
@@ -52,6 +55,8 @@
     catch (e) { V.joinErr = errText(e); }
     show(joinHTML());
   }
+  /** The join screen for a pending invite link: the error when the link could not be read, else the space's name,
+   * server and role with Join / Cancel. */
   function joinHTML() {
     const j = V.pending; if (!j) return homeHTML();
     if (!j.preview) return `<h2>${esc(SP("joinTitle", "Join with an invite link"))}</h2><p class="spu-host">${esc(SP("host", "Server"))}: <b>${esc(X.hostLabel(j.host))}</b></p><p class="spu-msg" role="alert">${esc(V.joinErr || SP("badLink", "This is not a Trellis invite link."))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(SP("close", "Close"))}</button></div>`;
@@ -84,6 +89,8 @@
     if (admin && ed.auto.length) h += `<h3>${esc(SP("autoT", "Let in by this device through a link"))}</h3><ul class="spu-list" data-spu-auto>${ed.auto.map(a => `<li>${esc(a.name)} <span class="muted">${esc(roleName(a.role))}</span> <span class="mono">${esc(SP("fp", "Fingerprint: {fp}", { fp: fpText(a.kid) }))}</span></li>`).join("")}</ul>`;
     return h;
   }
+  /** One space's screen: name, server and role, waiting and end-to-end notes with fingerprints, members with role
+   * controls for admins, invites, the audit log and leave / delete actions. */
   function spaceHTML(wsId) {
     const s = X.get(wsId); if (!s) return homeHTML();
     const me = s.memberId; const role = s.status === "active" ? s.role : null; const admin = X.rank(role) >= X.RANK.admin;
@@ -133,6 +140,7 @@
     return h;
   }
   const redraw = () => show(V.ws ? spaceHTML(V.ws) : homeHTML());
+  /** Show the screen of space wsId (or the home screen), then refresh the space and its roster and redraw. */
   async function open(wsId) {
     V.ws = wsId && X.get(wsId) ? wsId : null; V.msg = ""; V.confirm = null; V.audit = null; V.invite = null;
     redraw();

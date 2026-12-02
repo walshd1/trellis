@@ -17,7 +17,10 @@ const TrellisP2P = (() => {
     ["lib/p2p-rdv.js", () => TrellisRdv], ["js/spaces/p2p-signal.js", () => TrellisP2PSignal], ["js/spaces/p2p-lan.js", () => TrellisP2PLan], ["js/spaces/p2p-app.js", () => TrellisP2PApp], ["js/spaces/p2p-ui.js", () => TrellisP2PUI]];
   const got = f => { try { return !!f(); } catch (e) { return false; } }; // (an unloaded global throws)
   let loading = null, appP = null;
+  /** Load a script by URL (async); rejects with the URL when it fails. */
   const script = src => new Promise((res, rej) => { const el = W.document.createElement("script"); el.src = src; el.async = true; el.onload = res; el.onerror = () => rej(new Error(src)); W.document.head.appendChild(el); });
+  /** Load the direct-sync scripts (LIBS) in order, skipping those already present; one shared load, reset after a
+   * failure. Resolves true when every global is there. */
   function libs() {
     if (LIBS.every(x => got(x[1]))) return Promise.resolve(true);
     if (!loading) loading = LIBS.reduce((p, [src, has]) => p.then(() => (got(has) ? null : script(src))), Promise.resolve()).then(() => { if (!LIBS.every(x => got(x[1]))) throw new Error("p2p"); return true; }).catch(e => { loading = null; throw e; });
@@ -28,6 +31,8 @@ const TrellisP2P = (() => {
   const failed = () => { try { toast(T("loadFail")); } catch (e) { /* no view */ } };
   const open = () => ui().then(U => U.open(), failed);
   const status = () => (appP && typeof TrellisP2PApp === "object" && TrellisP2PApp.current ? TrellisP2PApp.current.statusLine() : "");
+  /** Settings → Sync → direct sync (Labs): the help text, the Labs switch and, when on, the status line and the button
+   * that opens the direct-sync screen. */
   function settingsHTML() {
     const c = conf();
     return `<p class="muted">${esc(T("help"))}</p>

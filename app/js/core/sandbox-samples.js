@@ -1,4 +1,7 @@
-/* Sandbox samples, localised, with checklists (W6U_SB_FILL; w6u). */
+/* Sandbox samples, localised, with checklists (W6U_SB_FILL; w6u).
+ * Loaded by a classic script tag in index.html after js/core/sandbox.js, which calls window.W6U_SB_FILL after filling the
+ * sandbox: sample tasks get their checklists, and task, project, section and area names are translated. Does nothing
+ * outside the sandbox. No ACT, hooks or settings. Tests: test/wave6-ui.smoke.js. */
 "use strict";
 (() => {
   const IT = LXP("w6u.");
@@ -31,6 +34,8 @@
     "Pick a newsletter tool": [["sb.s6a", "Compare three tools"], ["sb.s6b", "Check the free plan limits"]],
   };
   const sbT = s => { const m = SB_TXT[s]; return m ? IT(m[0], m[1]) : s; };
+  /** In the sandbox only: give the sample tasks their checklists and translate the titles and notes of tasks, projects,
+   * sections and areas into the UI language. */
   function sandboxFill() {
     if (!window.W5B_SANDBOX) return;
     Object.values(S.tasks).forEach(t => {

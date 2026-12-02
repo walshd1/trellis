@@ -12,8 +12,11 @@ const W9A = (() => {
      1. I18N LEFTOVERS
      ====================================================================== */
   const intlLang = () => { const l = lang(); return l === "zh-Hant" ? "zh-TW" : l; };
+  /** The weekday name for day d (0 = Sunday) in the UI language, in the given Intl style; English abbreviations when
+   * Intl fails. */
   const wdName = (d, style) => { try { return new Intl.DateTimeFormat(intlLang(), { weekday: style }).format(new Date(2023, 0, 1 + d)); } catch (e) { return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]; } };
   const listAnd = xs => { try { return new Intl.ListFormat(intlLang(), { type: "conjunction" }).format(xs); } catch (e) { return xs.join(", "); } };
+  /** A YYYY-MM-DD date as a long date in the UI language; anything else is returned unchanged. */
   const longDate = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || "")); if (!m) return String(s); try { return new Intl.DateTimeFormat(intlLang(), { dateStyle: "long" }).format(new Date(+m[1], +m[2] - 1, +m[3])); } catch (e) { return String(s); } };
   const ord = n => IT("r.ord", "{n}.", { n });
   /** Recur.describe in the UI language (English keeps the engine's own wording, which the server shares). */
@@ -53,6 +56,8 @@ const W9A = (() => {
 
   /* Quick-add preview chips: labels built in parse.js (vendored, English) get the UI language here. */
   const CHIP_PREFIX = [["due", /^Deadline (.+)$/, "chipDeadline", "Deadline {when}"], ["planned", /^Planned (.+)$/, "chipPlanned", "Planned {when}"], ["start", /^Start (.+)$/, "chipStart", "Start {when}"], ["review", /^Review (.+)$/, "chipReview", "Review {when}"], ["person", /^Waiting for (.+)$/, "chipWaiting", "Waiting for {when}"]];
+  /** A quick-add preview chip's label in the UI language: the "(new project)" suffix, and outside English the date
+   * chips whose English prefix CHIP_PREFIX knows; other labels unchanged. */
   function chipLabel(ch) {
     const l = String(ch.label || "");
     if (ch.kind === "project") { const m = /^(.*) \(new project\)$/.exec(l); if (m) return IT("chipNewProj", "{name} (new project)", { name: m[1] }); }

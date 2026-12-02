@@ -13,12 +13,17 @@
   const { IT, META, apps, finishSignIn, sourcesHTML, sw, when } = W._h;
   /* ---------------- Auto-sync on the claude.ai page (Mindwtr 228): on open, heartbeat, retry backoff ---------------- */
   const autoCfg = () => META().get("gxAutoSync", {}) || {};
+  /** The automatic-sync part of Settings → Sync: the "Sync when this page opens" switch and, after failed automatic
+   * syncs, how many failed and when the next try is. */
   function autoHTML() {
     const a = autoCfg();
     return `${sw("gx-auto-open", a.onOpen !== false, IT("autoOpen", "Sync when this page opens"), IT("autoOpenSub", "With automatic sync on (above) and after one sync on this device, Trellis also syncs as soon as the page opens, every 15 minutes while it is open, and retries failed syncs after 1, 2, 4, 8 and then every 10 minutes."))}
       ${a.failures ? `<p class="muted gx-note">${esc(IT("autoRetry", "Last automatic sync failed {count} time(s); next try {when}.", { count: a.failures, when: when(a.nextAt) }))}</p>` : ""}`;
   }
   ACT["gx-auto-open"] = el => META().patch("gxAutoSync", { onOpen: !!el.checked });
+  /** Run one automatic sync (reason: open, heartbeat, retry) in the web page when automatic sync is on, a provider is
+   * chosen, no sync is running and encryption is unlocked. Records success, or counts the failure and sets the next try
+   * with GX.backoffMs. Resolves to whether lastSyncAt moved without a newer error. */
   async function autoRun(reason) {
     const sc = META().get("sync", {}) || {};
     if (apps() || !sc.auto || !sc.provider || typeof pxRunSync !== "function" || typeof PX === "undefined" || PX.syncBusy) return false;
@@ -35,6 +40,8 @@
     return ok;
   }
   W.autoRun = autoRun;
+  /** Periodic check (web page, visible, ready): retry after failures once the back-off time has passed, else sync when
+   * the last sync is 15 minutes old and the viewer has consented. */
   function autoTick() {
     const sc = META().get("sync", {}) || {}; const a = autoCfg();
     if (apps() || !sc.auto || !sc.provider || !S.ready || document.hidden) return;
@@ -42,6 +49,8 @@
     if (!a.failures && sc.lastSyncAt && Date.now() - sc.lastSyncAt >= 15 * 60000 && (typeof PX === "undefined" || PX.syncConsent)) autoRun("heartbeat");
   }
   setInterval(autoTick, 30000);
+  /** Sync once when the page opens, if automatic sync and "Sync when this page opens" are on and this device has synced
+   * before. */
   function autoOnOpen() {
     const sc = META().get("sync", {}) || {}; const a = autoCfg();
     if (apps() || a.onOpen === false || !sc.auto || !sc.provider || !sc.lastSyncAt) return;

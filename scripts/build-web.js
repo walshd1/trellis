@@ -39,7 +39,11 @@ function appFile(rel, base = APP) {
   return f;
 }
 function versionSource(v = PKG.version) {
-  return `/* App version for the artifact and the browser build. Kept in sync with package.json by scripts/build-web.js. */\nvar TRELLIS_VERSION = ${JSON.stringify(v)};\nif (typeof module !== "undefined") module.exports = TRELLIS_VERSION;\n`;
+  // The full file header lives here: this template is the file's only source (syncVersionFile rewrites it on every build).
+  return `/* App version for the artifact and the browser build. Kept in sync with package.json by scripts/build-web.js.
+ * Loaded by a classic script tag in index.html before core.js (global TRELLIS_VERSION, shown in About and used for the
+ * update check); Node: module.exports. No ACT, hooks or settings. Tests: test/parity3.smoke.js (About shows the version),
+ * scripts/build-web.test.js. */\nvar TRELLIS_VERSION = ${JSON.stringify(v)};\nif (typeof module !== "undefined") module.exports = TRELLIS_VERSION;\n`;
 }
 /** Rewrite app/js/core/version.js when it no longer matches package.json. Returns true when the file changed. */
 function syncVersionFile() {

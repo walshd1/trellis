@@ -24,6 +24,10 @@
 const TrellisP2PSignal = (() => {
   const RV = TrellisRdv, RTC = TrellisPeerRtc;
   const HELLO_MS = 45000, AGAIN_MS = 2500, REPLY_MS = 20000, TRY_MS = 30000, WAIT_S = 20, TICK_MS = 1000, FWD_MAX = 60;
+  /** Attach automatic connections to the direct-sync app (x: its group, keys, peers, conf …): while "Connect
+   * automatically" is on, exchange sealed and signed offers and answers through the sync server's signalling relay or a
+   * connected group device (forwarding a bounded number for others), with replay and retry limits. Returns {status, …}
+   * controls. */
   function attach(app, x) {
     const st = { state: "off", sent: 0, got: 0, refused: {}, posted: [], polled: [] };
     const seen = RV.replayCache(), tries = new Map(), replied = new Map(), fwd = new Map();

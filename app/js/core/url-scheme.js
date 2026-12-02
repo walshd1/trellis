@@ -1,4 +1,8 @@
-/* URL scheme: update / show / json, Things parameters on add (window.trellisUrlAction / trellisOpenLink; prefix fx). */
+/* URL scheme: update / show / json, Things parameters on add (window.trellisUrlAction / trellisOpenLink; prefix fx).
+ * Loaded by a classic script tag in index.html after core.js. Runs trellis:// and web+trellis: links (from the page
+ * address or the native deep links in js/platform/platform.js): add, add-project, update,
+ * show / search and json. Changing existing items needs the URL token.
+ * ACT: fx-url-new, fx-url-off, fx-url-copy. Settings: Integrations → URL scheme (fx-url). Tests: test/fixes-ui.smoke.js. */
 "use strict";
 (() => {
   const FX = LXP("fx.");
@@ -10,6 +14,7 @@
   const LISTS = { inbox: "inbox", today: "today", tomorrow: "tomorrow", upcoming: "upcoming", anytime: "anytime", someday: "someday", logbook: "history", history: "history", trash: "trash", next: "next", waiting: "waiting", reference: "reference", focus: "focus", calendar: "calendar", projects: "projects", "my day": "myday", myday: "myday", important: "important", all: "all", planned: "planned", forecast: "forecast", review: "review-home" };
   const truthy = v => v === true || /^(1|true|yes)$/i.test(String(v || ""));
   const listArr = v => (Array.isArray(v) ? v : String(v || "").split(",")).map(x => String(x).trim().replace(/^[#@]/, "").toLowerCase()).filter(Boolean);
+  /** A live project by id, else an active project by name (case-insensitive); null when neither matches. */
   const findProject = (id, name) => (id && S.projects[id] && !S.projects[id].deletedAt ? S.projects[id] : null) || (name ? activeProjects().find(p => p.name.toLowerCase() === String(name).trim().toLowerCase()) : null);
   const findArea = (id, name) => visibleAreas().find(a => a.id === id || (name && a.name.toLowerCase() === String(name).trim().toLowerCase())) || null;
   /** Things `when` → patch fields. today | tomorrow | evening | anytime | someday | YYYY-MM-DD[@HH:MM] | empty (clear). */
@@ -28,7 +33,11 @@
     return p;
   }
   function steps(items) { return listArr0(items).map(x => ({ id: newId(), text: x, done: false })); }
+  /** A Things-style list parameter (an array, or text with one item per line; objects give their title) as trimmed
+   * non-empty strings. */
   function listArr0(v) { return (Array.isArray(v) ? v : String(v || "").split(/\r?\n/)).map(x => (x && typeof x === "object" ? (x.attributes || x).title : x)).map(x => String(x || "").trim()).filter(Boolean); }
+  /** The id of project p's section named name (case-insensitive), creating and saving it when make is set; null
+   * otherwise. */
   function sectionIn(p, name, make) {
     if (!p || !name) return null; const n = String(name).trim(); let s = (p.sections || []).find(x => x.title.toLowerCase() === n.toLowerCase());
     if (!s && make) { s = { id: newId(), title: n }; p.sections = (p.sections || []).concat([s]); saveProject(p); }
@@ -55,7 +64,10 @@
     return f;
   }
   const tokenOk = tok => !!(S.settings.urlToken && tok && String(tok) === S.settings.urlToken);
+  /** Toast that this link needs the URL token, and return false. */
   function denyToken() { toast(FX("urlNeedsToken", "This link changes existing items, so it needs your URL token. Find it in Settings → Integrations → URL scheme.")); return false; }
+  /** Apply a link's completed / canceled parameters to task t: cancel, complete, or reopen (completed=false on a done
+   * task). */
   function finishTask(t, a) {
     if (a.completed != null || a.canceled != null) {
       if (truthy(a.canceled)) { if (!t.cancelled && typeof cancelTask === "function") cancelTask(t.id); }
@@ -63,6 +75,8 @@
       else if (a.completed != null && isDoneStatus(t)) reopenTask(t.id);
     }
   }
+  /** add: create a task from the link parameters (title or text plus url; titles adds one per line), then completed /
+   * canceled; toasts and optionally reveals the last one. Returns it, or null without a title. */
   function urlAdd(a, reveal) {
     const title = [a.title || a.text || "", a.url || ""].filter(Boolean).join(" ").trim(); if (!title) return null;
     const titles = a.titles ? String(a.titles).split(/\r?\n/).map(x => x.trim()).filter(Boolean) : [title];
@@ -74,6 +88,8 @@
     if (last) { toast(FX("urlAdded", "Added “{title}”", { title: last.title.slice(0, 40) })); if (truthy(reveal) && typeof openDrawer === "function") openDrawer(last.id); }
     return last;
   }
+  /** update (needs the URL token): change a project's title, notes, deadline, when or completion, or a task's fields
+   * and completion, with a toast; false when the id is unknown. */
   function urlUpdate(a) {
     if (!tokenOk(a["auth-token"])) return denyToken();
     const t = S.tasks[a.id]; const p = !t && S.projects[a.id];
@@ -91,6 +107,8 @@
     if (truthy(a.reveal) && typeof openDrawer === "function") openDrawer(t.id);
     scheduleRender(); return true;
   }
+  /** show: open a task (in its project) or project by id, or go to a built-in list, a project by name, an area (as the
+   * Next filter) or the tags screen by name; a toast when nothing matches. */
   function urlShow(a) {
     const id = String(a.id || "").trim(); const q = String(a.query || "").trim().toLowerCase();
     if (id && S.tasks[id] && !S.tasks[id].deletedAt) { const t = S.tasks[id]; if (t.projectId && S.projects[t.projectId]) go("project-" + t.projectId); if (typeof openDrawer === "function") openDrawer(id); return true; }
@@ -102,6 +120,8 @@
     const tg = key.replace(/^#/, ""); if (tg && (typeof allTags === "function" ? allTags() : []).includes(tg)) { S.search = ""; go("contexts"); return true; }
     toast(FX("urlShowMissing", "Couldn't find “{name}” to show.", { name: id || q })); return false;
   }
+  /** json: create (or with the URL token, update) to-dos and projects from Things-style JSON in data (at most 256 KB;
+   * projects with their headings and items), then toast the counts. */
   function urlJson(a) {
     let data; try { data = SafeJSON.parse(a.data || "[]", { maxBytes: 262144, maxDepth: 16 }); if (!data.ok) throw 0; data = data.value; } catch (e) { toast(FX("urlJsonBad", "The link's JSON couldn't be read.")); return false; }
     if (!Array.isArray(data)) data = [data];
@@ -149,6 +169,7 @@
     } catch (e) { toast(FX("urlFailed", "That link couldn't be run: {msg}", { msg: e.message })); return true; }
     return false;
   };
+  /** Split a trellis:// or web+trellis: link into {action (default add), params}; null when it is not one. */
   function parseLink(raw) {
     const m = String(raw || "").trim().match(/^(?:web\+)?trellis:(?:\/\/)?([a-z-]*)\/?(?:\?(.*))?$/i); if (!m) return null;
     const params = {}; new URLSearchParams(m[2] || "").forEach((v, k) => { params[k] = v; });
@@ -166,6 +187,8 @@
   if (typeof TrellisPlatform === "undefined" && !window.TRELLIS_PLATFORM) {
     let q = null; try { q = new URLSearchParams(location.search).get("link"); } catch (e) {}
     if (q) {
+      /** Open the link from the page address once the app is ready (polling every 100 ms), first removing the query
+       * from the address. */
       const run = () => { if (!(typeof S !== "undefined" && S.ready)) return setTimeout(run, 100); try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {} window.trellisOpenLink(q); };
       setTimeout(run, 0);
     }

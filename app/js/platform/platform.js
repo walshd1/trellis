@@ -6,7 +6,14 @@
 
    Globals it adds:  TrellisPlatform, externalCalendarEvents(rangeStart, rangeEnd),
                      TRELLIS_CALENDAR_OVERLAYS (when registerCalendarOverlay is absent),
-                     TRELLIS_AI (when the user turns on their own AI key). */
+                     TRELLIS_AI (when the user turns on their own AI key).
+   Also: the native Settings section (injected before Data), secrets in the OS keychain, deep links (trellis://), the
+   Google Drive / WebDAV / folder / self-hosted sync providers, the PWA build's Lazy group "pwaplus" (js/platform/pwa-sw.js,
+   pwa-plus.js) and js/platform/native-shell.js on first native use. ACT: pf (data-do: sync-now, folder-pick, gdrive-signin,
+   selfhosted-test, test-notify, ics-refresh …), pf-set, pf-secret, pf-provider, pf-webdav, pf-autostart, pf-shortcut,
+   form:pf-ics. Registers: Lazy.group pwaplus, Store.on change (reschedule reminders, sync after edits).
+   Node: requiring it gives TrellisPlatform. Tests: test/platform.smoke.js, test/redteam-client.smoke.js,
+   test/d-integrations.test.js, test/link-preview-net.test.js, test/wave10-ai.smoke.js. */
 "use strict";
 const TrellisPlatform = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
@@ -129,11 +136,14 @@ const TrellisPlatform = (() => {
 
   /* ---------- ICS (iCalendar) ---------- */
   const tzFmt = {};
+  /** The offset of time zone tz from UTC at instant ms, in milliseconds (formatter cached per zone). */
   function tzOffsetMs(ms, tz) {
     const f = tzFmt[tz] || (tzFmt[tz] = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }));
     const p = {}; f.formatToParts(new Date(ms)).forEach(x => { p[x.type] = +x.value; });
     return Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second) - ms;
   }
+  /** The instant of a wall-clock time in time zone tz (two passes so DST changes land right); the device's local time
+   * when the zone is unknown. */
   function zonedToMs(y, mo, d, h, mi, s, tz) {
     const guess = Date.UTC(y, mo - 1, d, h, mi, s);
     try { const o1 = tzOffsetMs(guess, tz); const r = guess - o1; const o2 = tzOffsetMs(r, tz); return o1 === o2 ? r : guess - o2; }
@@ -151,6 +161,7 @@ const TrellisPlatform = (() => {
     if (tz) return { ms: zonedToMs(y, mo, d, h, mi, s, tz) };
     return { ms: new Date(y, mo - 1, d, h, mi, s).getTime() };
   }
+  /** An iCalendar DURATION ("P1DT2H", "-PT15M", weeks) in milliseconds; 0 when it does not parse. */
   function parseDuration(v) {
     const m = String(v || "").match(/^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i); if (!m) return 0;
     const ms = (((+m[2] || 0) * 7 + (+m[3] || 0)) * 86400 + (+m[4] || 0) * 3600 + (+m[5] || 0) * 60 + (+m[6] || 0)) * 1000;
@@ -193,6 +204,8 @@ const TrellisPlatform = (() => {
   }
   const DAY_CODES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
   const parseYmdLocal = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  /** A calendar range bound (Date, YYYY-MM-DD as local midnight, the next midnight for end, or any date string) in
+   * milliseconds. */
   const toRangeMs = (v, end) => { if (v instanceof Date) return +v; const s = String(v); if (/^\d{4}-\d\d-\d\d$/.test(s)) { const d = parseYmdLocal(s); if (end) d.setDate(d.getDate() + 1); return +d; } return localToMs(s); };
   /** Expand parsed events into instances overlapping [rangeStart, rangeEnd] (dates inclusive). */
   function expandICS(events, rangeStart, rangeEnd, source = "ics", o = {}) {
@@ -304,6 +317,8 @@ const TrellisPlatform = (() => {
   const WS_NS = (() => { try { const t = W.TrellisStorage || (typeof TrellisStorage !== "undefined" ? TrellisStorage : null); return t && t.meta && t.meta.wsPrefix ? t.meta.wsPrefix() : ""; } catch (e) { return ""; } })(); // eslint-disable-line no-undef
   const CFG_KEY = "trellis-platform-v1" + (WS_NS ? ":" + WS_NS : "");
   try { if (WS_NS && !W.localStorage.getItem(CFG_KEY)) { const o = SJ.or(W.localStorage.getItem("trellis-platform-v1"), null); if (o) { delete o.sync; W.localStorage.setItem(CFG_KEY, JSON.stringify(o)); } } } catch (e) {}
+  /** The default platform configuration: a new device id, notifications on, no sync provider, capture off, no calendar
+   * feeds, AI off. */
   const defaults = () => ({
     deviceId: (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).replace(/[^a-z0-9]/g, ""),
     deviceName: "",
@@ -394,6 +409,8 @@ const TrellisPlatform = (() => {
 
   /* ---------- native HTTP (no CORS in the apps) ---------- */
   const lowerKeys = h => Object.fromEntries(Object.entries(h || {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
+  /** An HTTP request that works in every build: the desktop app's http_request command, Capacitor's native HTTP, else
+   * fetch. Resolves {status, headers (lower-case), text, url?}; credentials sent this way are taught to the redaction. */
   async function http(url, o = {}) {
     const method = (o.method || "GET").toUpperCase(), headers = o.headers || {}, body = o.body == null ? null : o.body;
     const e = env();
@@ -421,6 +438,7 @@ const TrellisPlatform = (() => {
      https needs the name for TLS and SNI, and neither platform's stack lets a Host header steer it. The desktop shell pins. */
   const NET_KEY = "trellis-net-hosts-v2", NET_TTL = 30 * 864e5, netNo = new Set(); let netQ = Promise.resolve();
   try { W.localStorage.removeItem("trellis-net-hosts-v1"); } catch (x) {} // the first version kept approvals for ever
+  /** The remembered network failures (localStorage NET_KEY) that are still within NET_TTL, by key. */
   const netMap = () => { try { const v = SJ.or(W.localStorage.getItem(NET_KEY), {}), now = Date.now(), o = {}; for (const k in v) if (now - v[k] < NET_TTL) o[k] = v[k]; return o; } catch (x) { return {}; } };
   const netOk = host => Object.prototype.hasOwnProperty.call(netMap(), host);
   const netForget = () => { netNo.clear(); try { W.localStorage.removeItem(NET_KEY); } catch (x) {} };
@@ -466,6 +484,8 @@ const TrellisPlatform = (() => {
   }
   /** Native builds: ask GitHub for the latest release (native HTTP, no CORS) and compare it with this build's version. */
   const RELEASES_API = "https://api.github.com/repos/walshd1/trellis/releases/latest";
+  /** Ask GitHub for the latest release and compare it with this build's version: {current, latest, newer, url}. A 404
+   * (no releases) gives latest null; other errors throw. */
   async function checkForUpdates() {
     const current = (W.TRELLIS_BUILD && W.TRELLIS_BUILD.version) || (typeof TRELLIS_VERSION !== "undefined" ? TRELLIS_VERSION : "");
     const r = await http(RELEASES_API, { headers: { Accept: "application/vnd.github+json" } });
@@ -485,12 +505,15 @@ const TrellisPlatform = (() => {
   }
   const b64 = s => { const bytes = new TextEncoder().encode(s); let bin = ""; bytes.forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin); };
   const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  /** n random characters from the URL-safe set (crypto.getRandomValues). */
   const randomStr = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"[x % 66]).join(""); };
 
   /* =====================================================================
      Notifications: schedule upcoming reminders with the OS
      ===================================================================== */
   const N = { lastPushed: [], permission: null, inFire: false, timer: null, actionsReady: false };
+  /** Capacitor local notifications: ask for permission once, register the reminder actions (Done, Snooze, Open) and the
+   * Android channel once. Resolves to whether notifications may be shown. */
   async function capNotifyReady(LN) {
     if (N.permission === null) { try { const p = await LN.checkPermissions(); N.permission = p.display; if (p.display !== "granted") N.permission = (await LN.requestPermissions()).display; } catch (e) { N.permission = "denied"; } }
     if (!N.actionsReady) {
@@ -500,6 +523,7 @@ const TrellisPlatform = (() => {
     }
     return N.permission === "granted";
   }
+  /** The reminders of every workspace due soon (computeSchedule), with task text replaced while the app lock is on. */
   function upcoming() {
     if (!hasS() || !S.ready || !has("activeReminderTimes")) return [];
     const tasks = has("allWorkspacesData") ? W.allWorkspacesData().tasks : Object.values(S.tasks || {}); // every workspace (js/projects/workspaces.js)
@@ -508,6 +532,9 @@ const TrellisPlatform = (() => {
   }
   const lockOn = () => { try { return !!localStorage.getItem("trellis-lock-v1"); } catch (e) { return false; } };
   const lockText = () => { try { return I18n.t("lock.notif"); } catch (e) { return "You have a reminder."; } }; // eslint-disable-line no-undef
+  /** Hand the upcoming reminders to the system: the desktop app's set_reminders, or Capacitor local notifications
+   * (cancelling stale ones and scheduling new ones). Does nothing while notifications are off (the desktop app then
+   * gets an empty list). */
   async function reschedule() {
     const e = env(); if (!cfg.notify.enabled && !e.tauri) return;
     const list = cfg.notify.enabled ? upcoming() : [];
@@ -528,6 +555,8 @@ const TrellisPlatform = (() => {
     } catch (err) { log("reschedule failed", err); }
   }
   const rescheduleSoon = () => { clearTimeout(N.timer); N.timer = setTimeout(reschedule, 1500); };
+  /** Run a notification action on its task: done completes, snooze snoozes 10 minutes, anything else opens it; then
+   * reschedules. */
   function onNotificationAction(actionId, extra) {
     const id = extra && extra.taskId; const t = id && hasS() ? S.tasks[id] : null; if (!t) return;
     if (actionId === "done") { if (has("completeTask")) completeTask(id); }
@@ -535,6 +564,7 @@ const TrellisPlatform = (() => {
     else { if (has("openDrawer")) openDrawer(id); }
     rescheduleSoon();
   }
+  /** Show a system notification now in the desktop app or through Capacitor, with no task text while the app is locked. */
   async function nativeNotify(title, body) {
     const e = env();
     if (W.document.documentElement.hasAttribute("data-lk")) { title = "Trellis"; body = lockText(); } // locked: no task text (js/security/applock.js)
@@ -563,11 +593,14 @@ const TrellisPlatform = (() => {
   /** Chosen provider + sync bookkeeping: TrellisStorage.meta("sync") when available (shared with Settings → Sync). */
   const syncCfg = () => (meta() ? meta().get("sync", {}) || {} : cfg.sync);
   const setSyncCfg = patch => { if (meta()) meta().patch("sync", patch); else { Object.assign(cfg.sync, patch); saveCfg(); } };
+  /** The WebDAV settings: address, user and password from device meta, falling back to the old platform config. */
   const webdavCfg = () => { const m = meta() ? meta().get("webdav", {}) || {} : {}; return { url: m.url || cfg.sync.webdav.url || "", username: m.username || cfg.sync.webdav.user || "", password: m.password || "" }; };
   const refreshSettingsUI = () => { if (typeof W.refreshSettings === "function") { try { W.refreshSettings(); } catch (e) {} } refreshSection(); };
 
   const PROVIDERS = [];
   const providerById = id => PROVIDERS.find(p => p.id === id) || ((W.SYNC_PROVIDERS || (typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : [])).find(p => p.id === id)); // eslint-disable-line no-undef
+  /** Merge local with each remote snapshot in turn using sync.js mergeSnapshots (a simple fallback merge when sync.js
+   * is missing). */
   function mergeAll(local, remotes) {
     const fn = syncFn("mergeSnapshots");
     if (!fn) return mergeFallback(local, remotes);
@@ -695,12 +728,16 @@ const TrellisPlatform = (() => {
     C.access = j.access_token; C.exp = Date.now() + (j.expires_in || 3600) * 1000; if (j.refresh_token) await secrets.set(key, j.refresh_token);
     S_SET.add(key); if (key === "gdrive-refresh") { cfg.sync.gdrive.folderId = ""; saveCfg(); }
   }
+  /** A Google Drive API request with a fresh access token: a 401 clears the token and throws needs_reauth; other
+   * failures throw server_unavailable (5xx) or tool_error. */
   async function gApi(method, url, o = {}) {
     const tok = await gToken(); const r = await http(url, { method, headers: Object.assign({ Authorization: `Bearer ${tok}` }, o.headers || {}), body: o.body });
     if (r.status === 401) { G.access = null; throw { code: "needs_reauth", message: "Google Drive needs you to sign in again." }; }
     if (r.status < 200 || r.status >= 300) throw { code: r.status >= 500 ? "server_unavailable" : "tool_error", message: `Google Drive request failed (HTTP ${r.status}).` };
     return r;
   }
+  /** The Google Drive files transport for runFileSync: finds or creates the "Trellis Sync" folder (remembered in the
+   * config) and lists, reads, writes (update in place or multipart create) and deletes trellis-sync-* files in it. */
   async function gdriveStore() {
     const API = "https://www.googleapis.com/drive/v3", UP = "https://www.googleapis.com/upload/drive/v3";
     let folder = cfg.sync.gdrive.folderId;
@@ -775,6 +812,8 @@ const TrellisPlatform = (() => {
     },
   });
 
+  /** Register the platform's sync providers with sync.js (and, in the desktop app, the folder bridge). Returns false
+   * when there is nothing to register with. */
   function registerProviders() {
     if (env().tauri) W.TrellisNative = Object.assign(W.TrellisNative || {}, { folder: folderBridge });
     const reg = typeof W.registerSyncProvider === "function" ? W.registerSyncProvider : (typeof registerSyncProvider === "function" ? registerSyncProvider : null); // eslint-disable-line no-undef
@@ -785,12 +824,16 @@ const TrellisPlatform = (() => {
 
   /* ---------- snapshots + the auto-sync driver ---------- */
   const SY = { busy: false, applying: false, editTimer: null, interval: null, status: "" };
+  /** This device's sync snapshot: sync.js buildSnapshot when present, else one made from the store, with the device id
+   * and name. */
   function buildSnap() {
     const fn = syncFn("buildSnapshot") ? (has("buildSnapshot") ? W.buildSnapshot : null) : null; // the browser glue in sync.js takes no arguments
     let s = fn ? fn() : null;
     if (!s || !s.tasks) s = { format: "trellis-sync", version: 1, tasks: JSON.parse(JSON.stringify(Store.all("tasks"))), projects: JSON.parse(JSON.stringify(Store.all("projects"))), settings: S.settings, tombstones: {} }; // every workspace (js/core/store.js)
     return Object.assign({ format: "trellis-sync", version: 1, deviceName: deviceName(), savedAt: Date.now() }, s, { deviceId: s.deviceId || deviceId() });
   }
+  /** Apply a merged snapshot as a remote change: sync.js applySnapshot when present, else newer tasks and projects and
+   * the tombstones in one Store.applyRemote batch. SY.applying keeps the result from scheduling another sync. */
   function applySnap(snap) {
     SY.applying = true;
     try {
@@ -808,6 +851,9 @@ const TrellisPlatform = (() => {
   }
   const errText = e => (e && (e.message || e.code)) || String(e);
   function setSyncStatus(s) { SY.status = s; const el = document.getElementById("pfSyncStatus"); if (el) el.textContent = s; }
+  /** Run one sync with the chosen provider (reason: start, interval, edit, manual …): through syncNow when sync.js is
+   * there, else the provider directly; records the status or the error (toasts for a manual run) and reschedules
+   * reminders. Resolves to the result, or null. */
   async function runSync(reason = "auto") {
     const id = syncCfg().provider; const p = id && providerById(id);
     if (!p || !hasS() || !S.ready || SY.busy) return null;
@@ -829,23 +875,32 @@ const TrellisPlatform = (() => {
       return null;
     } finally { SY.busy = false; }
   }
+  /** Sync 30 seconds after the last local edit (not for writes a sync applied, nor without a provider or with auto-sync
+   * off). */
   const syncAfterEdit = () => { if (SY.applying || !syncCfg().provider || W.TRELLIS_PLATFORM_AUTOSYNC === false) return; clearTimeout(SY.editTimer); SY.editTimer = setTimeout(() => runSync("edit"), 30000); };
+  /** Sync 1.5 s after start and every 5 minutes while the page is visible (unless TRELLIS_PLATFORM_AUTOSYNC is false). */
   function startAutoSync() {
     if (W.TRELLIS_PLATFORM_AUTOSYNC === false) return;
     clearInterval(SY.interval); SY.interval = setInterval(() => { if (!document.hidden) runSync("interval"); }, 5 * 60000);
     setTimeout(() => runSync("start"), 1500);
   }
+  /** Choose the sync provider; for the desktop folder provider, read the chosen folder and redraw the section. */
   function setSyncProvider(id) { setSyncCfg({ provider: id || null }); if (id === "folder" && env().tauri) invoke("sync_folder_get").then(v => { folderState.path = v; refreshSection(); }, () => {}); }
 
   /* =====================================================================
      Capture: deep links, share targets, quick capture window, local endpoint
      ===================================================================== */
   const DL = { queue: [], seen: new Map() };
+  /** Add text (with optional notes) to the Inbox through quick add and reschedule reminders. Returns the task, or null
+   * for empty text. */
   function addToInbox(text, notes) {
     const t = String(text || "").trim(); if (!t) return null;
     const task = W.quickAdd(t.slice(0, 2000), Object.assign({ status: "inbox" }, notes ? { notes } : {}), { shared: true });
     rescheduleSoon(); return task;
   }
+  /** Handle a trellis:// link (or the OAuth redirect a pending Google sign-in waits for), ignoring a repeat within 3 s
+   * and queueing it until the app is ready: Things-style commands go to js/core/url-scheme.js, capture intents open
+   * voice or quick capture, and add / open / go do what they say. */
   function handleDeepLink(url) {
     const s = String(url || ""); const now = Date.now();
     if (DL.seen.has(s) && now - DL.seen.get(s) < 3000) return; DL.seen.set(s, now);
@@ -901,6 +956,7 @@ const TrellisPlatform = (() => {
   const ICS_KEY = "trellis-ics-cache-v1";
   let icsCache = {}; try { icsCache = SJ.or(W.localStorage.getItem(ICS_KEY), {}); } catch (e) {}
   const saveIcs = () => { try { W.localStorage.setItem(ICS_KEY, JSON.stringify(icsCache)); } catch (e) {} };
+  /** Fetch one calendar feed (webcal:// as https, URL checked), check it is an .ics file, parse and cache its events. */
   async function refreshFeed(feed) {
     const url = String(feed.url).replace(/^webcal:\/\//i, "https://");
     const bad = checkUrl(url); if (bad) throw new Error(bad);
@@ -909,6 +965,8 @@ const TrellisPlatform = (() => {
     if (!/BEGIN:VCALENDAR/i.test(r.text)) throw new Error("That address didn't return a calendar (.ics) file.");
     icsCache[feed.id] = { fetchedAt: Date.now(), events: parseICS(r.text) }; saveIcs();
   }
+  /** Refresh the calendar feeds older than 30 minutes (force: all) in the apps, noting each feed's error, then save and
+   * redraw. */
   async function refreshIcs(force) {
     if (!env().app) return;
     for (const f of cfg.ics.feeds) {
@@ -917,11 +975,15 @@ const TrellisPlatform = (() => {
     }
     saveCfg(); if (has("scheduleRender")) scheduleRender();
   }
+  /** The cached feed events expanded into the range (with their feed id and name), sorted by start: the calendar
+   * overlay. */
   function externalCalendarEvents(rangeStart, rangeEnd) {
     const out = [];
     for (const f of cfg.ics.feeds) { const c = icsCache[f.id]; if (c && c.events) out.push(...expandICS(c.events, rangeStart, rangeEnd, f.name || "Calendar").map(e => Object.assign(e, { feedId: f.id, color: f.color || "" }))); }
     return out.sort((a, b) => a.start.localeCompare(b.start));
   }
+  /** Expose externalCalendarEvents and register it as the "Calendar feeds" overlay (registerCalendarOverlay, else
+   * TRELLIS_CALENDAR_OVERLAYS). */
   function defineOverlay() {
     W.externalCalendarEvents = externalCalendarEvents;
     const ov = (a, b) => externalCalendarEvents(a, b);
@@ -935,6 +997,9 @@ const TrellisPlatform = (() => {
      Bring-your-own AI key (apps only; off by default)
      ===================================================================== */
   const AI_DEFAULTS = { openai: { baseUrl: "https://api.openai.com/v1", model: "" }, anthropic: { baseUrl: "https://api.anthropic.com", model: "claude-opus-5-5" }, gemini: { baseUrl: "https://generativelanguage.googleapis.com", model: "" } };
+  /** Send a prompt to the user's own AI provider (Anthropic messages, Gemini generateContent, or an OpenAI-compatible
+   * chat/completions endpoint) with the key from the secret store; resolves to the reply text. Throws when AI is off,
+   * the model or URL is missing or not allowed, or the request fails. */
   async function aiText(prompt, o = {}) {
     const a = cfg.ai; if (!a.enabled) throw new Error("Turn on your AI provider in Settings first.");
     const key = await secrets.get("ai-key"); const def = AI_DEFAULTS[a.provider] || AI_DEFAULTS.openai;
@@ -959,6 +1024,8 @@ const TrellisPlatform = (() => {
     return (((j.choices || [])[0] || {}).message || {}).content || "";
   }
   const aiAdapter = { _trellisByo: true, json: async (prompt, o = {}) => extractJSON(await aiText(prompt, Object.assign({ system: "Reply with only valid JSON, no prose and no code fences." }, o))), text: aiText };
+  /** Turn the bring-your-own AI adapter on or off (TRELLIS_AI and CAP.sample) to match the settings in the apps, and
+   * redraw. */
   function applyAI() {
     if (typeof CAP === "undefined") return;
     const on = cfg.ai.enabled && env().app;
@@ -973,9 +1040,12 @@ const TrellisPlatform = (() => {
      ===================================================================== */
   const S_SET = new Set(); // which secrets are saved (names only)
   const UI = { open: false, autostart: null, shortcut: "", capture: null, captureToken: null };
+  /** Note which secrets are set (S_SET), without keeping their values, so the settings can show "saved". */
   async function loadSecretFlags() { for (const k of ["webdav-pass", "gdrive-refresh", "gcal-refresh", "gdrive-client-secret", "selfhosted-token", "ai-key", "capture-token"]) { if (await secrets.get(k)) S_SET.add(k); else S_SET.delete(k); } }
   const getPath = (o, k) => k.split(".").reduce((a, p) => a == null ? a : a[p], o);
   const setPath = (o, k, v) => { const ps = k.split("."); const last = ps.pop(); const t = ps.reduce((a, p) => (a[p] = a[p] || {}), o); t[last] = v; };
+  /** The native Settings section: notifications, sync provider and its settings, quick capture, calendar feeds and AI
+   * with your own key. */
   function sectionHTML() {
     const e = env(); const p = providerById(syncCfg().provider);
     const sw = (k, label, sub) => `<label class="switch"><input type="checkbox" ${getPath(cfg, k) ? "checked" : ""} data-act-change="pf-set" data-k="${k}" data-type="bool"><span>${label}${sub ? `<div class="sub">${sub}</div>` : ""}</span></label>`;
@@ -1023,7 +1093,9 @@ const TrellisPlatform = (() => {
     h += `<p class="muted pf-note pf-foot">Trellis ${esc2((W.TRELLIS_BUILD && W.TRELLIS_BUILD.version) || "")} · ${esc2(e.kind)} · device ${esc2(cfg.deviceId)}</p>`;
     return `<details class="fl-sec" data-sec="native" ${UI.open ? "open" : ""}><summary>${e.app ? "App: notifications, capture and more" : "Offline app and sync"}</summary><div class="stack">${h}</div></details>`;
   }
+  /** The Settings container on screen (the settings modal or the Settings page), or null. */
   function settingsRoot() { const mw = document.getElementById("modalWrap"); return (mw && !mw.hidden ? mw.querySelector('[data-flm="settings"]') : null) || document.querySelector('#viewBody [data-flm="settings"]'); }
+  /** Insert the native section into Settings once (before the Data section, else at the end), keeping its open state. */
   function injectSection() {
     const root = settingsRoot(); if (!root || root.querySelector('[data-sec="native"]')) return;
     const anchor = root.querySelector('[data-sec="data"]');
@@ -1032,6 +1104,7 @@ const TrellisPlatform = (() => {
     if (anchor) anchor.parentNode.insertBefore(el, anchor);
     else { const secs = root.querySelectorAll(".fl-sec"); if (secs.length) secs[secs.length - 1].after(el); else root.appendChild(el); }
   }
+  /** Redraw the native section in place, keeping whether it was open. */
   function refreshSection() { const root = settingsRoot(); const cur = root && root.querySelector('[data-sec="native"]'); if (cur) { UI.open = cur.open; cur.remove(); } injectSection(); }
 
   const DO = {
@@ -1047,6 +1120,8 @@ const TrellisPlatform = (() => {
     "net-forget": () => { netForget(); refreshSection(); },
     "ai-test": async () => { const st = document.getElementById("pfAiStatus"); if (st) st.textContent = "Asking…"; try { const r = await aiAdapter.json('Reply with this JSON exactly: {"ok": true}'); if (st) st.textContent = r && r.ok ? "Working" : "Got a reply, but not the expected JSON."; } catch (e) { if (st) st.textContent = e.message; } },
   };
+  /** ACT pf-set: store a setting from its control (dataset.k, bool or text) and apply what it affects (AI,
+   * notifications, the capture server, a Google Drive scope change that needs a new sign-in). */
   async function onSet(el) {
     const k = el.dataset.k; const v = el.dataset.type === "bool" ? el.checked : el.value.trim();
     setPath(cfg, k, v); saveCfg();
@@ -1056,11 +1131,15 @@ const TrellisPlatform = (() => {
     if (k === "sync.gdrive.fullDrive") { await secrets.del("gdrive-refresh"); S_SET.delete("gdrive-refresh"); G.access = null; }
     if (k.startsWith("sync.")) refreshSettingsUI(); else refreshSection();
   }
+  /** ACT pf-secret: store a secret from a password field in the secret store (empty deletes it), clear the field and
+   * drop an old plain WebDAV password from device meta. */
   async function onSecret(el) {
     const k = el.dataset.key; const v = el.value; await secrets.set(k, v); if (v) S_SET.add(k); else S_SET.delete(k); el.value = "";
     if (k === "webdav-pass" && meta()) { const c = Object.assign({}, meta().get("webdav", {})); if (c.password) { delete c.password; meta().set("webdav", c); } }
     if (k === "ai-key") applyAI(); refreshSettingsUI();
   }
+  /** Desktop app: start the local quick-capture HTTP server with a capture token (made on first use) and remember its
+   * port, or stop it, to match the setting. */
   async function applyCaptureServer() {
     if (!env().tauri) return;
     try {
@@ -1152,6 +1231,7 @@ const TrellisPlatform = (() => {
 
   /* ---------- round 10 (wave D): bridges for js/platform/native-shell.js (loaded on first use) ---------- */
   const resumeFns = [];
+  /** Install js/platform/native-shell.js, loading it once when it is not there yet. */
   function loadW13D() {
     if (W.W13D && W.W13D.full) { try { W.W13D.install(); } catch (e) {} return; }
     if (document.querySelector('script[data-w13d]')) return;
@@ -1160,11 +1240,15 @@ const TrellisPlatform = (() => {
   /** Calendar bridge (201): desktop shells through lib.rs cal_* (macOS, Linux); apps through the TrellisCalendar plugin. */
   const tauriCal = () => ({ available: true, requestAccess: () => invoke("cal_access"), targets: () => invoke("cal_targets"), find: a => invoke("cal_find", { calendarId: a.calendarId, marker: a.marker }),
     upsert: ev => invoke("cal_upsert", { ev }), delete: a => invoke("cal_delete", { calendarId: a.calendarId, eventId: a.eventId, marker: a.marker }) });
+  /** Wrap the Capacitor TrellisCalendar plugin as the platform.cal interface (requestAccess, targets, find, upsert,
+   * delete). */
   const capCal = pl => ({ available: true, requestAccess: () => pl.requestAccess().then(r => !!(r && r.granted)), targets: () => pl.targets().then(r => (r && r.calendars) || []), find: a => pl.find(a).then(r => (r && r.eventId) || null),
     upsert: ev => pl.upsert(ev).then(r => ({ eventId: r && r.eventId })), delete: a => pl.delete(a).then(r => ({ deleted: !!(r && r.deleted) })) });
   /** iOS App Group files (27, 246) through the TrellisAppGroup plugin: the capture queue and the read snapshot. */
   const capGroup = pl => ({ list: dir => pl.list({ dir }).then(r => (r && r.names) || []), read: name => pl.read({ name }).then(r => (r && r.text) || ""), readFile: name => pl.readFile({ name }).then(r => (r && r.data) || ""),
     write: (name, text) => pl.write({ name, text }), remove: name => pl.remove({ name }), onChange: fn => { try { pl.addListener("queueChanged", () => fn()); } catch (e) {} } });
+  /** Native start-up: in the desktop app, the device calendar when supported, the native shell and the built-in title
+   * bar for a frameless window; in Capacitor, the calendar and App Group plugins and then the native shell. */
   function nativeBoot() {
     const e = env();
     if (e.tauri) {

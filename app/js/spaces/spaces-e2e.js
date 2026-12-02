@@ -42,7 +42,9 @@ const TrellisSpacesE2E = (() => {
   const lib = (name, path) => (typeof G[name] === "object" && G[name]) || (typeof module === "object" && module ? require(path) : null);
   const subtle = () => G.crypto.subtle;
   const te = new TextEncoder(), td = new TextDecoder();
+  /** Base64 of bytes (btoa in chunks, Buffer in Node). */
   const toB64 = u => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(u.subarray(i, i + 0x8000))); return G.btoa ? G.btoa(s) : G.Buffer.from(s, "binary").toString("base64"); };
+  /** Bytes of a base64 string (atob, Buffer in Node). */
   const fromB64 = s => { const b = G.atob ? G.atob(String(s)) : G.Buffer.from(String(s), "base64").toString("binary"); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
   const b64u = u => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const fromB64u = s => { const t = String(s).replace(/-/g, "+").replace(/_/g, "/"); return fromB64(t + "===".slice((t.length + 3) % 4)); };
@@ -58,6 +60,7 @@ const TrellisSpacesE2E = (() => {
   const LIVE_WINDOW = 30000, CMT_MAX_TEXT = 10000, RV = 2; // RV: the roster protocol (2: checkpoints, red team R16-07)
   const keyAad = (spaceId, epoch, kid) => JSON.stringify(["trellis-space-key", spaceId, epoch, kid]);
   const invAad = (spaceId, epoch) => te.encode(JSON.stringify(["trellis-invite-v1", spaceId, epoch]));
+  /** An AES-GCM 256 key derived from raw key material with HKDF-SHA256 (zero salt) and the info string. */
   async function hkdfKey(raw, info) {
     const base = await subtle().importKey("raw", raw, "HKDF", false, ["deriveKey"]);
     return subtle().deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: te.encode(info) }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
@@ -76,6 +79,8 @@ const TrellisSpacesE2E = (() => {
   const aadS4 = e => te.encode(JSON.stringify([e.format, e.v, "snap", e.ch, e.epoch, e.iv, e.kid]));
   const sigInS4 = async e => cat(aadS4(e), await sha(te.encode(e.data)));
   const UNSAFE = k => k === "__proto__" || k === "constructor" || k === "prototype";
+  /** Check the shape of a v4 encrypted snapshot envelope (only known keys, channel, epoch, IV, kid, signature formats)
+   * and its size against max. Returns null when it is fine, else "bad_file" or "too_large". */
   function shapeSnap4(e, max) {
     if (!plain(e) || e.format !== "trellis-sync-enc" || e.v !== 4 || e.kind !== "snap" || !Object.keys(e).every(k => SNAP4_KEYS.includes(k))) return "bad_file";
     if (typeof e.ch !== "string" || !CH_RE.test(e.ch) || !Number.isSafeInteger(e.epoch) || e.epoch < 1) return "bad_file";
@@ -170,6 +175,9 @@ const TrellisSpacesE2E = (() => {
     return r;
   }
 
+  /** Make the end-to-end handle of one space (env: spaceId, memberId, node, identity, api, meta, role …; see the
+   * header): the signed roster, epoch keys and their rotation, invites, the snapshot / batch codec, sealed comments,
+   * live messages and boxes, and garbage-collection state. Returns that API. */
   function create(env) {
     const TS = env.Sync || lib("TrellisSync", "../sync/sync.js");
     const R = env.Roster || lib("TrellisRoster", "../../lib/roster.js");

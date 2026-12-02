@@ -89,6 +89,8 @@ const TrellisP2PLan = (() => {
     return { bind: await d("bind"), tag: await d("tag"), epoch };
   }
   const hmacKeys = new WeakMap();
+  /** The local-network announcement tag for one day, instance and device kid: HMAC-SHA256 under the epoch's tag key
+   * (cached per key), first 10 bytes as hex. */
   async function tagOf(tagKey, day, inst, kid) {
     let k = hmacKeys.get(tagKey); if (!k) { k = await wc().subtle.importKey("raw", tagKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); hmacKeys.set(tagKey, k); }
     const mac = new Uint8Array(await wc().subtle.sign("HMAC", k, te.encode("trellis-lan-tag-v1\n" + day + "\n" + inst + "\n" + kid)));

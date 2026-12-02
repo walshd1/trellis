@@ -26,6 +26,8 @@
   }
   W.insecureDest = insecureDest;
   const hiddenFor = () => META().get("w6dHttpHidden", {}) || {};
+  /** The warning banner when sync goes to a plain-HTTP address (unless dismissed for that host), with a button to hide
+   * it. */
   function bannerHTML() {
     const d = insecureDest(); if (!d || hiddenFor()[d]) return "";
     return `<div class="banner w6d-http" role="status"><span>${ic("lock")} ${esc(IT("httpBanner", "Sync with {host} uses plain HTTP: your tasks and access token travel unencrypted. Use an https:// address when you can.", { host: d.replace(/^http:\/\//, "") }))}</span><button type="button" class="icon-btn sm" data-act="w6d-http-hide" data-v="${esc(d)}" aria-label="${esc(IT("httpHide", "Dismiss for this server"))}" title="${esc(IT("httpHide", "Dismiss for this server"))}">${ic("x")}</button></div>`;

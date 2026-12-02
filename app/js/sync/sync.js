@@ -29,6 +29,8 @@ const TrellisSync = (() => {
   const fileName = id => `${PREFIX}${id}.json`;
   const isSyncFile = n => typeof n === "string" && /^trellis-sync-[A-Za-z0-9_.-]+\.json$/.test(n);
   const deviceOfFile = n => (isSyncFile(n) ? n.slice(PREFIX.length, -5) : null);
+  /** Parse and check a sync file (text or object): size, depth and record-count limits, prototype keys dropped, format
+   * and version checked; returns the snapshot with empty collections filled in. Throws {code: bad_file | too_large}. */
   function parseSnapshot(text) {
     if (typeof text === "string" && text.length > MAX_SYNC_BYTES) throw tooLarge(text.length); // wave 11 (CRY-03)
     let s; try { s = typeof text === "string" ? SJ.parse(text, { maxBytes: MAX_SYNC_BYTES, maxDepth: 1024 }) : { ok: true, value: dropProtoKeys(text) }; if (!s.ok) throw 0; s = s.value; } catch (e) { throw { code: "bad_file", message: "Not valid JSON" }; }
@@ -71,23 +73,35 @@ const TrellisSync = (() => {
   let MAX_SYNC_BYTES = 50 * 1024 * 1024; const MAX_RECORDS = 200000;
   const maxSyncBytes = () => MAX_SYNC_BYTES;
   const setMaxBytes = n => { if (Number.isFinite(n) && n > 0) MAX_SYNC_BYTES = Math.floor(n); return MAX_SYNC_BYTES; };
+  /** The too_large error for sync data of n bytes (over MAX_SYNC_BYTES). */
   const tooLarge = n => ({ code: "too_large", size: n, limit: MAX_SYNC_BYTES, message: `The sync data is larger than ${Math.round(MAX_SYNC_BYTES / 1048576)} MB, so this device didn't open it.` });
   const iterOf = n => (Number.isInteger(n) && n >= ENC_ITER && n <= ENC_ITER_MAX ? n : null);
   const badKdf = () => ({ code: "bad_file", message: "The encrypted sync data uses key-derivation settings Trellis doesn't accept." });
+  /** WebCrypto's SubtleCrypto, or throw {code: no_crypto} when the browser has none. */
   const subtle = () => { const c = (typeof globalThis !== "undefined" && globalThis.crypto) || null; if (!c || !c.subtle) throw { code: "no_crypto", message: "This browser can't encrypt (WebCrypto is unavailable)." }; return c.subtle; };
   const randBytes = n => { const b = new Uint8Array(n); globalThis.crypto.getRandomValues(b); return b; };
+  /** Base64 of bytes (btoa in chunks, Buffer in Node). */
   const toB64 = bytes => { let bin = ""; const u = new Uint8Array(bytes); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return typeof btoa === "function" ? btoa(bin) : Buffer.from(bin, "binary").toString("base64"); };
+  /** Bytes (Uint8Array) of a base64 string (atob, Buffer in Node). */
   const fromB64 = s => { const bin = typeof atob === "function" ? atob(String(s)) : Buffer.from(String(s), "base64").toString("binary"); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
   const isEnvelope = o => !!o && typeof o === "object" && o.format === ENC_FORMAT;
+  /** The encryption envelope in text (an envelope object, or JSON text containing one), or null when it is not
+   * encrypted. */
   function asEnvelope(text) { if (isEnvelope(text)) return text; if (typeof text !== "string" || text.indexOf(ENC_FORMAT) < 0) return null; const o = SJ.or(text, null, { maxDepth: 16 }); return isEnvelope(o) ? o : null; }
   const newSalt = () => toB64(randBytes(16));
+  /** The AES-GCM 256 key for a passphrase: PBKDF2-SHA-256 with the base64 salt and the iteration count (checked by
+   * iterOf). Throws needs_passphrase without one. */
   async function deriveKey(passphrase, saltB64, iterations = ENC_ITER) {
     if (!passphrase) throw { code: "needs_passphrase", message: "Enter the sync passphrase." };
     const it = iterOf(iterations); if (!it) throw badKdf();
     const base = await subtle().importKey("raw", new TextEncoder().encode(String(passphrase)), "PBKDF2", false, ["deriveKey"]);
     return subtle().deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: fromB64(saltB64), iterations: it }, base, { name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
   }
+  /** Additional authenticated data of a v2 envelope: its format, version, KDF parameters, salt and IV, so none of them
+   * can be changed without failing decryption. */
   const aadOf = env => new TextEncoder().encode(JSON.stringify([env.format, env.v, env.kdf && env.kdf.name, env.kdf && env.kdf.hash, env.kdf && env.kdf.iterations, env.salt, env.iv]));
+  /** Encrypt text (with meta as a JSON header line) into a v2 envelope {format, v, kdf, salt, iv, data} with a fresh
+   * 12-byte IV. */
   async function encryptText(text, key, saltB64, iterations = ENC_ITER, meta = null) {
     const iv = randBytes(12);
     const env = { format: ENC_FORMAT, v: ENC_V, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: iterOf(iterations) || ENC_ITER }, salt: saltB64, iv: toB64(iv) };
@@ -121,7 +135,9 @@ const TrellisSync = (() => {
      another node the server withholds is seen). */
   const PT3 = "TRELLIS-ENC3\n";
   const NODE_RE = /^[0-9a-z]{1,16}$/;
+  /** Additional authenticated data of a v3 batch envelope: as v2 plus the sender node and sequence number. */
   const aad3 = env => new TextEncoder().encode(JSON.stringify([env.format, env.v, env.kdf && env.kdf.name, env.kdf && env.kdf.hash, env.kdf && env.kdf.iterations, env.salt, env.iv, env.node, env.seq]));
+  /** Encrypt a delta batch into a v3 envelope bound to meta.node and meta.seq (meta also travels as the header line). */
   async function encryptBatch(text, key, saltB64, iterations, meta) {
     const iv = randBytes(12);
     const env = { format: ENC_FORMAT, v: 3, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: iterOf(iterations) || ENC_ITER }, salt: saltB64, iv: toB64(iv), node: meta.node, seq: meta.seq };
@@ -158,6 +174,7 @@ const TrellisSync = (() => {
   const aad4 = env => new TextEncoder().encode(JSON.stringify([env.format, env.v, env.ch, env.epoch, env.iv, env.node, env.seq, env.kid]));
   /** SHA-256 of a signature's text, base64 (a batch's identity in a hash chain, R13-06). */
   async function sigHash(sig) { return toB64(new Uint8Array(await subtle().digest("SHA-256", new TextEncoder().encode(String(sig))))); }
+  /** The bytes a v4 envelope signature covers: its AAD followed by the SHA-256 of its data. */
   async function sigInput4(env) {
     const a = aad4(env); const h = new Uint8Array(await subtle().digest("SHA-256", new TextEncoder().encode(env.data)));
     const out = new Uint8Array(a.length + h.length); out.set(a, 0); out.set(h, a.length); return out;
@@ -221,6 +238,8 @@ const TrellisSync = (() => {
      the server's hash check still works but tells it nothing about the file (no known-file oracle). The attachment record
      carries {blob: <sha256 of body>, blobEnc: {v: 1, salt}} inside the sealed snapshot. */
   const BLOB_MAGIC = "TRB1"; const blobKeyCache = new WeakMap();
+  /** Keys for encrypted attachment files derived from the sync key with HKDF (an AES-GCM key and an HMAC key for
+   * deterministic IVs); cached per sync key. */
   async function blobKeys(syncKey) {
     if (blobKeyCache.has(syncKey)) return blobKeyCache.get(syncKey);
     const raw = await subtle().exportKey("raw", syncKey);
@@ -232,6 +251,7 @@ const TrellisSync = (() => {
     };
     blobKeyCache.set(syncKey, out); return out;
   }
+  /** A Uint8Array view of a Uint8Array, ArrayBuffer or typed array; null for anything else. */
   const blobBytes = b => (b instanceof Uint8Array ? b : b instanceof ArrayBuffer ? new Uint8Array(b) : ArrayBuffer.isView(b) ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : null);
   /** Seal a file's bytes with the sync key → Uint8Array body for the blob store. */
   async function sealBlob(bytes, syncKey) {
@@ -585,6 +605,10 @@ const TrellisSync = (() => {
     return kx.every(id => Object.prototype.hasOwnProperty.call(y, id) && JSON.stringify(x[id]) === JSON.stringify(y[id]));
   });
   const b64url = s => toB64(new TextEncoder().encode(s)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  /** One snapshot exchange with a server client through the codec (plain or end-to-end): pull, decode and merge the
+   * remote copy (a plain copy is replaced when plaintext is refused), and push the merged snapshot with the version
+   * vector and If-Match when it differs; a 412 retries up to retries times. Returns {merged, wrote, etag, vector,
+   * partial, claims, stats}. */
   async function runEncSnapshot({ client, local, vector = {}, claim = null, force = false, node = null, key = null, now = Date.now(), since, codec = activeCodec, retries = 2 }) {
     codec = codec || PLAIN;
     for (let attempt = 0; ; attempt++) {
@@ -673,6 +697,8 @@ const TrellisSync = (() => {
       return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch (e) { return null; }
   }
+  /** The snapshot text in a Drive connector download payload: the longest string that is JSON (directly or
+   * base64-decoded), else the payload itself when it is a snapshot, else any decodable or first string. */
   function decodeContent(payload) {
     const strings = [];
     const walk = (v, d) => { if (d > 5 || v == null) return; if (typeof v === "string") strings.push(v); else if (Array.isArray(v)) v.forEach(x => walk(x, d + 1)); else if (typeof v === "object") Object.values(v).forEach(x => walk(x, d + 1)); };
@@ -683,15 +709,20 @@ const TrellisSync = (() => {
     for (const s of strings) { const dec = b64ToText(s); if (dec != null) return dec; }
     return strings[0] || "";
   }
+  /** The file list in a Drive connector payload, normalised to [{id, name, modifiedTime, parentId}]. */
   function extractFiles(payload) {
     if (!payload || typeof payload !== "object") return [];
     const arr = Array.isArray(payload) ? payload : payload.files || payload.items || payload.results || (payload.data && (payload.data.files || payload.data.items)) || [];
     return (Array.isArray(arr) ? arr : []).map(f => ({ id: f.id || f.fileId, name: f.title || f.name || "", modifiedTime: f.modifiedTime || f.modified_time || f.updatedTime || "", parentId: f.parentId || (Array.isArray(f.parents) ? f.parents[0] : null) })).filter(f => f.id);
   }
+  /** The file id in a Drive connector create payload (object fields, or an id found in text), or null. */
   function extractId(payload) {
     if (!payload) return null; if (typeof payload === "string") { const m = /"?id"?\s*[:=]\s*"?([A-Za-z0-9_-]{10,})/.exec(payload); return m ? m[1] : null; }
     return payload.id || payload.fileId || (payload.file && (payload.file.id || payload.file.fileId)) || (Array.isArray(payload.files) && payload.files[0] && payload.files[0].id) || null;
   }
+  /** A files transport over the Google Drive connector in claude.ai (MCP callTool): list / read / write / remove
+   * trellis-sync-* files in the "Trellis Sync" folder (the Drive root when folders are not supported); a write creates
+   * a new file and trashes the previous one. */
   function DriveConnectorTransport(opts = {}) {
     const server = opts.server || "Google Drive"; const getMcp = opts.getMcp; const state = opts.state || {};
     async function call(tool, args) {
@@ -858,6 +889,8 @@ function recordSettingsEdits(cs) {
   if (edits) TS.meta.set("settingsEdits", edits);
 }
 if (typeof window === "object" && typeof Store === "object") Store.on("change", recordSettingsEdits, Store.PRIO.OBSERVE);
+/** A default name for this device: the app platform (Desktop app, Android, iPhone / iPad, Installed web app) or the
+ * browser's operating system. */
 function defaultDeviceName() {
   const p = typeof window !== "undefined" && window.TRELLIS_PLATFORM;
   if (p) return { desktop: "Desktop app", android: "Android", ios: "iPhone / iPad", pwa: "Installed web app" }[p] || p;
@@ -878,6 +911,9 @@ function applySnapshot(snapshot, base) { return RenderPass.write(() => { // oute
   try { c.result = Store.withOrigin("remote", () => applySnapshotNow(c.snapshot, c.base)); Hooks.emit("snapshot:applied", c); c.ok = true; return c.result; }
   finally { for (let i = c.after.length - 1; i >= 0; i--) c.after[i](c); }
 }); }
+/** Apply a merged snapshot to the live state as one batch of remote writes (Store.applyRemote), keeping changes made
+ * after base (planApply), then update the settings tracking and tombstones in meta, migrate and redraw. Returns the
+ * plan. */
 function applySnapshotNow(snapshot, base) {
   const TS0 = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   const plan = TrellisSync.planApply(syncLiveState(), snapshot, { skip: TrellisSync.skippedKeys(TS0 ? TS0.meta.get("syncGroups", null) : null), base: base || null });
@@ -899,6 +935,8 @@ function applySnapshotNow(snapshot, base) {
 
 /* ---------- built-in providers ---------- */
 const SyncEnv = { mcp: null, mcpP: null };
+/** The claude.ai MCP client for sync providers, asked for once (SyncEnv.mcpP) and kept in SyncEnv.mcp; null outside
+ * claude.ai. */
 function syncGetMcp() {
   if (!SyncEnv.mcpP) SyncEnv.mcpP = (typeof window !== "undefined" && window.claude && typeof window.claude.use === "function") ? Promise.resolve(window.claude.use("mcp")).then(m => (SyncEnv.mcp = m || null), () => null) : Promise.resolve(null);
   return SyncEnv.mcpP;
@@ -948,7 +986,10 @@ const SyncEnc = (() => {
     const keys = M() && M().get("syncEncKeys", null);
     if (keys && typeof keys === "object") for (const [salt, raw] of Object.entries(keys)) { try { ring.setKey(salt, await TrellisSync.importKey(raw)); } catch (e) {} }
   })();
+  /** Save the sync encryption state (on, the saved salt, iterations, remember, the keyring's replay state,
+   * remoteSealed) in meta syncEnc, and the remembered keys when remember is on. */
   function persist() { if (M()) M().set("syncEnc", Object.assign({ on: ring.on, salt: ring.savedSalt, iterations: ring.iterations, remember }, ring.state(), !ring.on && saved().remoteSealed ? { remoteSealed: true } : {})); if (remember) storeKeys(); }
+  /** Save every key in the keyring (exported, by salt) in meta syncEncKeys, which the vault keeps encrypted. */
   async function storeKeys() {
     if (!M()) return; const out = {};
     for (const s of ring.salts()) { try { out[s] = await TrellisSync.exportKey(ring.getKey(s)); } catch (e) {} }
@@ -1021,6 +1062,8 @@ let _syncInFlight = null;
     new device raced the apps' start-up sync (js/platform/platform.js, 1.5 s after load): a task created and synced by hand while
     that run was in flight was missing from the uploaded file (FULL-MINDWTR 223 note; app/test/wave10-data.smoke.js W10D-05). */
 let _syncMark = null, _syncQueued = null;
+/** A fingerprint of the local data (per collection the record count and newest change time, plus the settings) used to
+ * tell whether anything changed since a sync started. */
 function _syncLocalMark() {
   try {
     const st = syncLiveState(); const n = v => (typeof v === "number" && isFinite(v) ? v : 0); let out = "";
@@ -1028,6 +1071,7 @@ function _syncLocalMark() {
     return out + JSON.stringify(st.settings || {});
   } catch (e) { return String(Math.random()); }
 }
+/** Start a sync run and keep it as _syncInFlight until it settles. */
 function _syncStart(providerId) {
   const p = _syncNowImpl(providerId).finally(() => { if (_syncInFlight === p) _syncInFlight = null; });
   _syncInFlight = p; return p;
@@ -1049,6 +1093,8 @@ function syncNow(providerId) {
   Hooks.emit("sync:after", c);
   return c.result;
 }
+/** Start a sync, or while one runs queue a single follow-up (shared by every caller) unless nothing changed locally
+ * since the running one started, in which case the running one is returned. */
 function syncNowRun(providerId) {
   if (!_syncInFlight) return _syncStart(providerId);
   if (_syncQueued) return _syncQueued;
@@ -1058,6 +1104,10 @@ function syncNowRun(providerId) {
   _syncInFlight = _syncQueued; // callers polling _syncInFlight wait for the follow-up too
   return _syncQueued;
 }
+/** One sync with providerId (default: the saved one): through the sync channels when they are on, delta sync for a
+ * server that supports it, else build the snapshot, run the provider, apply the merged result as a remote change,
+ * record the run in meta sync and compact the op log. A server holding encrypted data while encryption is off gives
+ * needs_passphrase. */
 async function _syncNowImpl(providerId, viaChannels) {
   if (!viaChannels && syncChannelsOn()) return syncChannelsRun(providerId, pid => _syncNowImpl(pid, true)); // step P3 (below): Labs only
   const TS = TrellisStorage; const cfg = TS.meta.get("sync", {});
@@ -1154,6 +1204,7 @@ async function _deltaSyncRun(p, id, cfg, client) {
    A channel: {cursor() → op-log seq | null, markFull(keys), run() → result, enabled?() → bool}; P4 registers the direct one. */
 const SYNC_CHANNELS = new Map();
 function syncChannelsOn() { const p = TrellisStorage.meta.get("p2p", null); return !!(p && p.on === true) && SYNC_CHANNELS.size > 0; }
+/** The registered sync channels that are on (empty unless sync channels are enabled). */
 function syncEnabledChannels() { if (!syncChannelsOn()) return []; return [...SYNC_CHANNELS].filter(([, c]) => !(c.enabled instanceof Function) || c.enabled()); }
 function syncRegisterChannel(name, ch) { if (ch) SYNC_CHANNELS.set(String(name), ch); else SYNC_CHANNELS.delete(String(name)); syncInstallCursors(); }
 /** Server engines' state keys (device meta deltaSync: "<provider>|<address>", its encrypted twin "…|enc"). */

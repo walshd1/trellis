@@ -18,6 +18,8 @@
     return ["desktop", "android", "ios", "mobile"].includes(w.TRELLIS_PLATFORM);
   };
   const webDirect = () => !apps() && !(window.claude && window.claude.use) && typeof fetch === "function";
+  /** Whether a host name or IP is local or private (localhost, .local / .lan / home.arpa, loopback, RFC 1918,
+   * link-local, CGNAT, IPv6 loopback / ULA / link-local), where plain HTTP may be allowed. */
   function isPrivateHost(host) {
     const h = String(host || "").toLowerCase().replace(/^\[|\]$/g, "");
     if (h === "localhost" || /\.(localhost|local|lan|home\.arpa)$/.test(h)) return true;
@@ -36,6 +38,8 @@
   W.checkSyncUrl = checkSyncUrl;
   const srvCfg = () => META().get("w5dServer", {}) || {};
   const srvSet = patch => META().set("w5dServer", Object.assign({}, srvCfg(), patch));
+  /** The self-hosted sync provider for the web page from the saved server address and token; throws selection_required
+   * when the address, token or HTTPS check fails. */
   function webClient() {
     const c = srvCfg(); const base = String(c.url || "").trim().replace(/\/+$/, "");
     if (!base) throw { code: "selection_required", message: W5("needUrl", "Enter your sync server address first.") };
@@ -44,10 +48,13 @@
     if (typeof TrellisSyncHttp === "undefined") throw { code: "tool_error", message: "sync client missing" };
     return TrellisSyncHttp.createSelfHostedProvider({ baseUrl: base, token: c.token, fetch: W.fetch || undefined });
   }
+  /** The "Allow insecure connections (HTTP)" switch, with a warning while it is on. */
   function insecureHTML(on) {
     return sw("w5d-srv-insecure", on, W5("insecure", "Allow insecure connections (HTTP)"), W5("insecureSub", "Lets this device use a plain http:// sync address on any host, such as a VPN or Tailscale name. Your tasks and access token then travel unencrypted, so use it only on a network you trust. Addresses on your local network work without it."))
       + (on ? `<p class="px-msg err w5d-warn" role="alert">${esc(W5("insecureWarn", "Insecure connections are allowed on this device: anyone on the network path can read your tasks and token."))}</p>` : "");
   }
+  /** The self-hosted server form for the web page: address, access token (never shown back), the insecure switch and
+   * its message. */
   function serverFormHTML() {
     const c = srvCfg();
     return `<p class="muted w5d-note">${esc(W5("srvNote", "Talks to your self-hosted Trellis Sync server directly. The server must allow this page's address (CORS); the web app served by the server itself always can."))}</p>

@@ -1,4 +1,8 @@
-/* Web Push, service-worker side (W10I.swInstall). DOM-free: sw.js loads it by importScripts. */
+/* Web Push, service-worker side (W10I = {swInstall, lockFlag}; js/integrations/tracker-sources.js and plugin-packages.js add
+ * theirs). DOM-free: the service worker loads it by importScripts (scripts/build-web.js SW_IMPORTS, js/platform/pwa-sw.js);
+ * index.html also loads it at start-up so the page shares lockFlag (the app lock's flag in IndexedDB "trellis-lockflag",
+ * written by js/platform/web-push-settings.js). Node: requiring it gives W10I. Tests: test/sw-cache.smoke.js,
+ * test/wave10-int.smoke.js, test/wave10-int.test.js, test/applock.smoke.js. */
 "use strict";
 const W10I = (() => {
   /* ---------------- service worker: pushed reminders ---------------- */
@@ -15,6 +19,8 @@ const W10I = (() => {
     q.onsuccess = () => { const db = q.result, tx = db.transaction("f", w ? "readwrite" : "readonly"), st = tx.objectStore("f"), r = w ? st.put(v, "lock") : st.get("lock");
       tx.oncomplete = () => { db.close(); res(w || r.result || null); }; tx.onerror = tx.onabort = () => { db.close(); res(bad); }; };
   }).catch(() => bad); };
+  /** Install the push and notificationclick handlers described above on service worker global sw; flag reads the app
+   * lock flag (a failed read counts as locked). Returns false when sw cannot take listeners. */
   function swInstall(sw, flag = () => lockFlag(undefined, sw)) {
     if (!sw || typeof sw.addEventListener !== "function") return false;
     sw.addEventListener("push", e => {

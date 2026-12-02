@@ -68,7 +68,11 @@
  *   state: {ch, genesis, kind, name, epoch, members: Map, nodes: Map, order, applied, ignored, orphans, diverged, rounds,
  *           member(kid), role(kid), isActive(kid), nodeOwner(node), cutoffFor(node), wrapFor(kid, epoch?), digest()}
  *   crypto adapter: {sha256(bytes) → Uint8Array, verify(spkiB64, bytes, sigB64) → boolean} (either may return a promise);
- *   the default uses WebCrypto (globalThis.crypto.subtle: browsers, WebViews, Node ≥ 19). */
+ *   the default uses WebCrypto (globalThis.crypto.subtle: browsers, WebViews, Node ≥ 19).
+ *
+ * Loaded on demand by js/spaces/p2p.js (LIBS) and js/spaces/spaces.js (E2E_LIBS). No ACT handlers, hooks or settings.
+ * Tests: test/roster.test.js, test/identity.test.js, test/p2p-converge.test.js, test/spaces-e2e.test.js, test/r14.test.js,
+ * test/r15.test.js, server/test/redteam-r13.test.js. */
 "use strict";
 const TrellisRoster = (() => {
   // @ts-ignore: a page global (lib/bytes.js loads first), required in Node
@@ -139,6 +143,7 @@ const TrellisRoster = (() => {
   /* ---------- op shape ---------- */
   const str = (/** @type {any} */ s, /** @type {number} */ max) => typeof s === "string" && s.length <= max;
   const pub = (/** @type {any} */ s) => str(s, LIMITS.MAX_PUB) && s.length >= 16 && B64_RE.test(s);
+  /** Whether a is a list of distinct valid HLC node ids, at most MAX_NODES long (need: at least one). */
   const nodeList = (/** @type {any} */ a, /** @type {boolean} */ need) => Array.isArray(a) && a.length <= LIMITS.MAX_NODES && (!need || a.length > 0) && a.every(n => typeof n === "string" && NODE_RE.test(n)) && new Set(a).size === a.length;
   const onlyKeys = (/** @type {any} */ o, /** @type {string[]} */ keys) => Object.keys(o).every(k => keys.includes(k));
   const anyRole = (/** @type {any} */ r) => typeof r === "string" && (ROLES.p2p.includes(r) || ROLES.space.includes(r));

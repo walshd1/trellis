@@ -1,4 +1,9 @@
-/* Unsplash list backgrounds with the user's own access key (W7D; prefix w7d). */
+/* Unsplash list backgrounds with the user's own access key (W7D, created by js/io/trello-handoff.js; prefix w7d, strings w7d.*):
+ * search Unsplash (or the sync server's Unsplash proxy, W9P.unsplashServer), use a photo by its Unsplash URL, trigger the
+ * download endpoint and credit the photographer under the list. Draws inside the theme modal of js/settings/list-themes.js
+ * (UX.themeOf). The key is kept on this device (META "w7dUnsplash"). Loads at start-up (index.html). ACT: form:w7d-uns-key,
+ * w7d-uns-forget, form:w7d-uns-q, w7d-uns-use. Registers: AFTER (the credit line). Tests: test/wave7-data.smoke.js,
+ * test/appflowy-pages.smoke.js. */
 "use strict";
 (() => {
   if (!window.W7D) return;
@@ -14,9 +19,14 @@
      ====================================================================== */
   const UNS = () => META().get("w7dUnsplash", {}) || {};
   const UTM = "utm_source=trellis&utm_medium=referral";
+  /** An Unsplash https link with the UTM referral parameters Unsplash's API guidelines ask for; anything that is not an
+   * https URL becomes the Unsplash home page. */
   const withUtm = u => { try { const x = new URL(u); if (!/^https:$/.test(x.protocol)) return "https://unsplash.com/?" + UTM; x.search += (x.search ? "&" : "") + UTM; return x.toString(); } catch (e) { return "https://unsplash.com/?" + UTM; } };
   const IMG_OK = u => /^https:\/\/images\.unsplash\.com\/[A-Za-z0-9\-._~/?=&%:+,]+$/.test(String(u || ""));
   W.uns = { results: [], q: "" };
+  /** Search Unsplash photos for q, with the user's own access key or else the sync server's Unsplash proxy
+   * (W9P.unsplashServer); keeps only results whose photos are images.unsplash.com URLs in W.uns.results and sets the
+   * message shown on errors, a refused key or no results. Redraws the photo panel before and after. */
   async function unsSearch(q) {
     const key = UNS().key; const srv = !key && window.W9P && W9P.unsplashServer ? await W9P.unsplashServer() : null; // wave 9: the sync server's Unsplash proxy (operator key)
     if (!key && !srv) { say("uns", IT("unsNeedKey", "Add your Unsplash access key first."), "err"); return; }
@@ -32,6 +42,9 @@
     } catch (e) { W.uns.results = []; W.msg.uns = { msg: IT("unsErr", "Unsplash search didn't work: {msg}", { msg: (e && e.message) || String(e) }), kind: "err" }; }
     finally { W.busy.uns = false; reUns(); }
   }
+  /** The "Photos from Unsplash" part of the theme modal for a route: the current photo's credit, the search form and
+   * results when a key (own or the server's) is there, else the form to enter an access key; a page that cannot reach
+   * Unsplash gets a note instead. */
   function unsHTML(route) {
     if (!directNet()) return `<div class="w7d-uns"><div class="lbl">${esc(IT("unsTitle", "Photos from Unsplash"))}</div><p class="muted w7d-small">${esc(IT("unsPage", "Unsplash search needs the Trellis apps or the installed web app; this page can't reach Unsplash."))}</p></div>`;
     const ownKey = UNS().key; const key = ownKey || (window.W9P && W9P.unsplashReady && W9P.unsplashReady()); const th = window.UX && UX.themeOf ? UX.themeOf(route) || {} : {}; const cr = th.credit && String(th.bg || "") === "url:" + th.credit.url ? th.credit : null;
@@ -43,9 +56,11 @@
         : `<p class="muted w7d-small">${esc(IT("unsKeyHelp", "Search Unsplash with your own access key (free at unsplash.com/developers → New application → Access Key). It is kept on this device."))}</p><form class="hstack" data-form="w7d-uns-key" autocomplete="off"><input class="ctl" name="key" placeholder="${esc(IT("unsKeyPh", "Unsplash access key"))}" aria-label="${esc(IT("unsKeyPh", "Unsplash access key"))}"><button class="btn sm">${esc(IT("unsSave", "Save"))}</button></form>`}
       ${msgHTML("uns")}</div>`;
   }
+  /** "Photo by <name> on Unsplash" with both links carrying the UTM parameters (cr: {author, authorUrl}). */
   function creditHTML(cr) {
     return IT("unsCredit", "Photo by {name} on {unsplash}", { name: `<a href="${esc(withUtm(cr.authorUrl))}" target="_blank" rel="noopener">${esc(cr.author)}</a>`, unsplash: `<a href="https://unsplash.com/?${UTM}" target="_blank" rel="noopener">Unsplash</a>` });
   }
+  /** Redraw the Unsplash panel inside the open theme modal in place (or insert it when it is missing). */
   function reUns() { const box = $q("#modalWrap .ux-theme-modal"); if (!box) return; const old = box.querySelector(".w7d-uns"); const route = S.ui.uxThemeRoute; if (!route) return; const h = unsHTML(route); if (old) old.outerHTML = h; else { const anchor = box.querySelector(".ux-dimrow"); if (anchor) anchor.insertAdjacentHTML("beforebegin", h); else box.insertAdjacentHTML("beforeend", h); } }
   W.reUns = reUns;
   ["ux-theme", "ux-bg-set", "ux-bg-upload"].forEach(k => { if (ACT[k]) Layers.add("act:" + k, (args, inner) => { const r = inner(args); Promise.resolve(r).then(() => reUns()); reUns(); return r; }); });
@@ -64,6 +79,8 @@
     reUns(); drawCredit();
   };
   actLayers("w7d-uns-use");
+  /** Show, update or remove the photographer credit under the list (#w7dCredit in #scroll) for the current route's
+   * Unsplash background. Runs from AFTER. */
   function drawCredit() {
     const sc = $q("#scroll"); if (!sc) return; let el = $q("#w7dCredit");
     const th = window.UX && UX.themeOf ? UX.themeOf(String(S.route || "")) : null; const cr = th && th.credit && String(th.bg || "") === "url:" + th.credit.url ? th.credit : null;

@@ -9,6 +9,8 @@ const Redaction = (function () {
      3. SECRET REDACTION
      ====================================================================== */
   const SECRETS = new Map(); // value → true (insertion order, capped); in memory only
+  /** Remember a secret value to redact (trimmed; shorter than 8 characters or a bare Bearer / Basic is ignored); keeps
+   * the 64 most recent. */
   function addSecret(v) {
     v = String(v == null ? "" : v).trim();
     if (v.length < 8 || /^(Bearer|Basic)$/i.test(v)) return;
@@ -23,6 +25,8 @@ const Redaction = (function () {
     /\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{12,}/gi,
   ];
   const MARK = "[redacted]";
+  /** Replace every remembered secret and every well-known key shape (PATTERNS) in s with the redaction mark, keeping a
+   * leading Bearer / Basic / Token word. Non-strings pass through. */
   function redact(s) {
     if (typeof s !== "string" || !s) return s;
     let out = s;
@@ -52,6 +56,8 @@ const Redaction = (function () {
     SyncEnc._w11x = true;
   }
   if (typeof ACT !== "undefined") {
+    /** Wrap ACT[name] once so the value pick(el) returns (a key or token typed into that field) is remembered as a
+     * secret before the original handler runs. */
     const wrapAct = (name, pick) => { const f = ACT[name]; if (typeof f !== "function" || f._w11x) return; const g = function (el) { try { const v = pick(el); if (v) addSecret(v); } catch (e) { /* */ } return f.apply(this, arguments); }; g._w11x = true; ACT[name] = g; };
     wrapAct("afa-key", el => el && el.value); // js/ai/ai-writer.js API key field
     wrapAct("pf-secret", el => el && el.value); // js/platform/platform.js secrets (tokens, passwords, AI key in the apps)
@@ -71,6 +77,7 @@ const Redaction = (function () {
   SEC.add("dlog:msg", m => redact(String(m == null ? "" : m)));
   /* status messages, alerts and toasts on screen */
   const MSG_SEL = '[role="status"],[role="alert"],.toast,#toast,.px-msg,.fl-err,.afa-msg,.err';
+  /** Redact the text nodes of message elements (MSG_SEL: toasts, status lines …) inside root, in place. */
   function redactIn(root) {
     if (!SECRETS.size && !root.textContent) return;
     try {

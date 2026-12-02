@@ -16,7 +16,11 @@
  *                                   Taskwarrior user's priority:H context keeps the most urgent tasks. M and L stay exact
  *                                   (2 and 1); the Trellis names stay exact too (priority:high = 3 only, urgent = 4 only);
  *                                   priority.over:M takes 3–5 and priority.under:H takes 0–2.
- *   level(word) -> number | null    the level a word writes (a band's low end) */
+ *   level(word) -> number | null    the level a word writes (a band's low end)
+ *
+ * Loaded by a classic script tag in index.html right before js/core/parse.js (preloaded); vendored to the server as
+ * vendor/tw-prio.js. No ACT handlers, hooks or settings. Tests: test/taskwarrior-r2.test.js, test/taskwarrior-r3.test.js,
+ * test/twb.test.js. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;

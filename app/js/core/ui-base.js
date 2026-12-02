@@ -1,4 +1,12 @@
-/* Trellis UI shell: registries, render loop, sidebar, quick add, task rows, core list views. */
+/* Trellis UI shell: registries, render loop, sidebar, quick add, task rows, core list views.
+ * Loaded by a classic script tag in index.html after core.js. Declares the registries other files add to (Hooks, Pipes
+ * with the sealed SECURITY stages, Layers, Lazy groups, ROUTES, AFTER, SETTINGS_SECTIONS, CHOICES …; CONTRACT.md section
+ * 5) and the render loop (render, scheduleRender, renderSide, renderHead, rowHTML).
+ * Fires render:guard, render:before, render:after, render:end, body:guard; pipes areas:filter, quickadd:chips,
+ * quickadd:fields, row:html, tasks:sort, toolbar:html; layers routeMeta, filterState, areaFiltered, activeFilterCount,
+ * quickAdd. Settings sections: Projects and areas (w13b), App lock. No ACT handlers (those are in main.js).
+ * Tests: test/hooks-pipes.test.js, test/lazy.smoke.js, test/e-lazy.smoke.js, test/features.smoke.js, test/ui-flows.smoke.js,
+ * test/globals.smoke.js, test/redteam-client.smoke.js. */
 "use strict";
 /* ---------- plug-in registries ---------- */
 const ROUTES = [];   // fns(route) → meta | null   (meta: {kind, title, sub, defaults, placeholder, wide, noQuickAdd})
@@ -21,6 +29,8 @@ const DROP_TARGETS = []; // {routes, drop(ts, route)}: sidebar drops (CONTRACT.m
 const NEXT_ACTION_SKIP = []; // fns(project) → true: no next-action prompt
 const CHOICES = []; // rows of Settings → Choose how Trellis works (js/settings/choices.js; CONTRACT.md)
 const filterMode = () => S.settings.filterDialect || S.settings.quickAddMode || "mindwtr";
+/** Which field a plain date typed in quick add sets: the plainDateMeans setting when chosen, else "planned" in the
+ * Todoist style (and, with wide, Super Productivity or the Things keys), else "due". */
 const plainDateField = wide => { const v = S.settings.plainDateMeans, m = S.settings.quickAddMode; return v === "due" || v === "planned" ? v : m === "todoist" || wide && (m === "superprod" || S.settings.keyPreset === "things") ? "planned" : "due"; };
 const URL_ACTIONS = []; // {action, run(params)}: trellis:// actions
 const MODAL_AFTER = []; // fns(html) after openModal shows a dialog (Pipes "modal:html" first)
@@ -37,6 +47,8 @@ const regOrdered = a => a.map((x, i) => [x, i]).sort((p, q) => ((p[0] && p[0].or
 const hookAdd = (m, k, fn, pr, n) => { const o = Object.freeze({ fn, pr, n }); m.set(k, (m.get(k) || []).concat(o).sort((a, b) => a.pr - b.pr || a.n - b.n)); return () => { const l = m.get(k); if (l) m.set(k, l.filter(x => x !== o)); }; };
 const Hooks = (() => {
   const hookM = new Map(); let seq = 0;
+  /** Call the listeners of hook k in order with p (each error logged); with ask, stop and return false as soon as one
+   * returns false. */
   const run = (k, p, ask) => { for (const o of hookM.get(k) || []) { let r; try { r = o.fn(p); } catch (x) { console.error(x); } if (ask && r === false) return false; } return true; };
   return Object.freeze({ on: (k, fn, pr) => hookAdd(hookM, k, fn, +pr || 0, ++seq), emit: (k, p) => { run(k, p, false); }, ask: (k, p) => run(k, p, true) });
 })();
@@ -52,11 +64,15 @@ const Pipes = (() => {
   const ok = k => !EXPECT[k] || (got[k] || []).join() === EXPECT[k];
   const RX = [/\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}/g, /\bAIza[0-9A-Za-z_-]{30,}/g, /\b(?:tapi|tcap|tcal|tmcp|tbrk|tmail|thin|whsec|ghp|gho|ghu|github_pat|glpat|xox[abprs])_[A-Za-z0-9_-]{12,}/g, /\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{12,}/gi];
   const lite = s => RX.reduce((o, re) => o.replace(re, (m, w) => (typeof w === "string" ? w + " " : "") + "[redacted]"), s);
+  /** The md:out fallback: html reduced to its plain text, escaped and wrapped in one paragraph (empty for no text). */
   const text = h => { h = String(h == null ? "" : h); if (doc) { const t = doc.createElement("template"); t.innerHTML = h; h = t.content.textContent; } else h = h.replace(/<[^>]*>/g, ""); return h ? "<p>" + h.replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";") + "</p>" : ""; };
   const fallback = (k, v) => (k === "md:out" ? text(v) : k === "dlog:msg" ? lite(String(v == null ? "" : v)) : typeof v === "string" ? lite(v) : v);
+  /** Show the "security files missing" banner once, in the page's language, naming whether notes or messages fell back. */
   const banner = () => { if (!doc || !doc.body || doc.getElementById("sec-broken")) return; const b = doc.createElement("div"); b.id = "sec-broken"; b.className = "banner"; b.setAttribute("role", "alert");
     // in the page's language (core.js tx); which pipes fell back decides what is said
     b.textContent = [broken.includes("md:out") && tx("sec.brokenNotes"), broken.some(k => k !== "md:out") && tx("sec.brokenMsgs"), tx("sec.brokenFix")].filter(Boolean).join(" "); b.dataset.missing = broken.join(","); doc.body.prepend(b); };
+  /** Seal the security stages (once, at DOMContentLoaded or by a security file): any expected stage still missing marks
+   * its pipe broken (it then always uses the safe fallback) and shows the banner. */
   const seal = () => { if (sealed) return; sealed = true; const bad = Object.keys(EXPECT).filter(k => !ok(k)); if (!bad.length) return; broken = bad; if (doc && doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", banner, { once: true }); else banner(); };
   if (doc && doc.addEventListener) doc.addEventListener("DOMContentLoaded", seal, { once: true });
   const P = Object.freeze({ SECURITY,
@@ -76,7 +92,10 @@ const Pipes = (() => {
    → off(), first added innermost; no try. Also a read-only globalThis.Layers for engine.js, recur.js and SP (Node: none). */
 const Layers = (() => {
   const M = new Map();
+  /** Run layer k around base: the last added layer is called first with (args, inner, self), each inner() going one
+   * layer in, base innermost. */
   const run = (k, base, args, self) => { const l = M.get(k); if (!l) return base.apply(self, args); const step = (i, a) => (i < 0 ? base.apply(self, a) : l[i](a, b => step(i - 1, b), self)); return step(l.length - 1, args); };
+  /** Add layer fn to k, outside the layers added before it; returns the function that removes it. */
   const add = (k, fn) => { M.set(k, (M.get(k) || []).concat(fn)); return () => { const l = (M.get(k) || []).filter(f => f !== fn); if (l.length) M.set(k, l); else M.delete(k); }; };
   return Object.freeze({ run, add });
 })();
@@ -201,6 +220,7 @@ Object.assign(ICONS, {
 const LP_KEY = "trellis-layout-v1";
 const LP = (() => { try { return SafeJSON.or(localStorage.getItem(LP_KEY), {}) || {}; } catch (e) { return {}; } })();
 function lpGet(k, def) { const v = LP[k]; return v === undefined ? def : v; }
+/** Set (or, for null / undefined, remove) a per-device list preference k and save them all in localStorage. */
 function lpSet(k, v) { if (v === undefined || v === null) delete LP[k]; else LP[k] = v; try { localStorage.setItem(LP_KEY, JSON.stringify(LP)); } catch (e) {} }
 /** Mouse or trackpad: rows can be dragged onto sidebar projects and contexts (touch keeps long-press and swipe). */
 const finePointer = () => typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
@@ -217,12 +237,15 @@ const withoutRender = fn => { renderOff++; try { return fn(); } finally { render
    that frame. Small libraries keep the synchronous sidebar. */
 const SIDE_SLOW_MS = 40; let sideMs = 0, sideLater = false;
 function renderSideNow() { const t0 = performance.now(); renderSide(); sideMs = performance.now() - t0; }
+/** Redraw the sidebar now, or, when the last redraw was slow (over SIDE_SLOW_MS), once on the next frame. */
 function renderSideSoon() {
   if (sideMs <= SIDE_SLOW_MS) { renderSideNow(); return; }
   if (sideLater) return; sideLater = true;
   requestAnimationFrame(() => setTimeout(() => { sideLater = false; renderSideNow(); }, 0));
 }
 let renderHolds = 0, renderHeldWant = false;
+/** Render on the next animation frame (once however often it is asked); while renders are held, only note that one is
+ * wanted. */
 function scheduleRender() { if (renderHolds) { renderHeldWant = true; return; } if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; render(); }); }
 /* Bulk writers (js/io/import-ui.js applyPlanAsync, Taskwarrior round-2 bug 11): hold the redraws their writes ask for while
    they work slice by slice; the returned release() draws once if one was asked for meanwhile. */
@@ -235,6 +258,8 @@ const isLocked = () => document.documentElement.hasAttribute("data-lk");
 let lkP = null;
 /* locked: keys, clipboard and drops reach no app listener; runs before key-presets.js (R19-01) */
 ["keydown", "keyup", "keypress", "copy", "cut", "paste", "dragover", "drop"].forEach(n => window.addEventListener(n, e => { if (!isLocked()) return; e.stopImmediatePropagation(); if (n[0] === "d") e.preventDefault(); else if (n === "keydown") try { AppLock.key(e); } catch (x) { /* not loaded yet */ } }, true));
+/** Load lib/applock.js and js/security/applock.js once, in order; resolves to AppLock (a failed load rejects and lets
+ * the next call try again). */
 const appLock = () => lkP || (lkP = ["lib/applock.js", "js/security/applock.js"].reduce((p, src) => p.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { lkP = null; rej(new Error(src)); }; document.head.appendChild(s); })), Promise.resolve()).then(() => AppLock));
 if (isLocked()) appLock();
 window.addEventListener("storage", e => { if (e.key === "trellis-lock-v1" && e.newValue && !lkP) appLock(); }); // a lock set in another tab
@@ -249,6 +274,9 @@ function render() { return RenderPass.pass(() => { // the render pass (js/core/c
   if (Hooks.ask("render:guard", g)) renderNow(); else if (g.error) throw g.error;
   Hooks.emit("render:end");
 }); }
+/** One full render between render:before and render:after: unless the app is locked, density classes, sidebar, sync
+ * label, tab bar, the view body (deferred while dragging or typing in it), the open drawer (unless typing in it),
+ * alerts and the bulk bar. */
 function renderNow() {
   Hooks.emit("render:before");
   if (!isLocked()) {
@@ -266,6 +294,7 @@ function renderNow() {
   }
   Hooks.emit("render:after");
 }
+/** The sync label in the shell: synced or opening (claude.ai db), on this device, local only, or opening. */
 function renderSync() {
   const el = $("#sync"); if (!el) return;
   el.className = "sync " + (S.mode === "db" || S.mode === "device" ? "ok" : S.mode === "local" ? "local" : "");
@@ -275,6 +304,8 @@ function renderSync() {
 /* ---------- area filter (Mindwtr: Selected → Excluded → Off; not applied to Inbox) ---------- */
 function taskAreaId(t) { const p = S.projects[t.projectId]; return (p && p.areaId) || t.areaId || null; }
 function areaFiltered(list) { return Layers.run("areaFiltered", areaFilteredBase, arguments, this); }
+/** Filter tasks by the area chips (included / excluded areas, after the areas:filter pipe) and the OmniFocus-style
+ * Focus; the Inbox is never filtered. */
 function areaFilteredBase(list) {
   if (typeof focusScoped === "function" && S.route !== "inbox") list = focusScoped(list); // OmniFocus "Focus" on projects/areas (js/tasks/planning.js)
   const f = Pipes.run("areas:filter", S.ui.areaFilter || {}); const sel = Object.keys(f).filter(k => f[k] === "in"), exc = Object.keys(f).filter(k => f[k] === "out");
@@ -301,10 +332,14 @@ function counts() { return RenderPass.outer("counts", () => { // js/core/render-
   });
   return r;
 }); }
+/** A sidebar navigation button for route with label, icon and count (hot: highlighted); on overrides whether it is the
+ * current page. */
 function navBtn(route, label, icon, n, hot, on) {
   const active = on !== undefined ? on : S.route === route || (route === "calendar" && /^calendar-/.test(S.route || ""));
   return `<button class="nav ${active ? "on" : ""}" data-act="nav" data-route="${esc(route)}" ${active ? 'aria-current="page"' : ""}>${ic(icon)}<span class="t">${esc(label)}</span>${n ? `<span class="n ${hot ? "hot" : ""}">${esc(n)}</span>` : ""}</button>`;
 }
+/** A project's sidebar entry (draggable, with a twisty when it has sub-projects) followed, when expanded, by its
+ * sub-projects at depth + 1. */
 function projectNav(p, c, depth) {
   const kids = activeProjects().filter(x => x.parentId === p.id).sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.name.localeCompare(b.name));
   const open = S.ui.expanded["p-" + p.id] !== false;
@@ -315,6 +350,8 @@ function projectNav(p, c, depth) {
 const areaColor = id => { const a = areaById(id); return a && a.color; };
 /* Sidebar entries that can be hidden from "Show in sidebar" (Settings → Appearance). Inbox and Projects always stay. */
 const NAV_EXTRAS_ORDER = ["myday", "today", "upcoming", "important", "cycles", "modules", "habits", "worklog", "finish-day", "boards", "analytics", "stickies", "jira", "progress", "history", "trash", "people"];
+/** Every sidebar item (route, label, icon, count, fixed or extra) and their groups: top, lists, smart lists, organize,
+ * work (once a project uses workflow states) and extras. */
 function navCatalog() {
   const c = counts(); const st = S.settings; const T = today();
   const reviewDue = !st.lastReview || diffDays(st.lastReview, T) >= 7;
@@ -357,15 +394,20 @@ const SMART_NAV_DEFAULT = ["today", "tomorrow", "upcoming", "myday", "important"
 const smartNavKeys = () => { const v = lpGet("smartNav", null); return Array.isArray(v) ? SMART_NAV_ALL.filter(k => v.includes(k)) : SMART_NAV_DEFAULT.slice(); };
 const navHidden = () => lpGet("navHidden", []);
 const navFolded = g => { const f = lpGet("navFolded", {}); return f[g] !== undefined ? f[g] : g === "extras"; };
+/** The buttons of the listed sidebar items, leaving out hidden ones (fixed items always show) and the Today-model
+ * alternatives not in use. */
 function navItemsHTML(cat, keys) {
   const hid = navHidden().concat({ focus: ["myday", "today"], myday: ["focus", "today"], today: ["focus", "myday"] }[S.settings.todayModel] || []);
   return keys.filter(k => cat.items[k] && (cat.items[k].fixed || !hid.includes(k))).map(k => { const x = cat.items[k]; let n = x.n; if (x.count) { try { n = x.count(); } catch (e) { n = ""; } } return navBtn(x.route, x.label, x.icon, n, x.hot, x.on); }).join("");
 }
+/** A foldable sidebar group with its label, inner items and optional tool buttons; empty when it has neither. */
 function navGroupHTML(id, label, inner, tools) {
   if (!inner && !tools) return "";
   const folded = navFolded(id);
   return `<div class="nav-group" data-nav-group="${id}"><div class="nav-label"><button class="nav-fold" data-act="nav-fold" data-v="${id}" aria-expanded="${!folded}"><svg class="i mini fold ${folded ? "" : "open"}" viewBox="0 0 24 24" aria-hidden="true">${ICONS.arrowr}</svg><span>${esc(label)}</span></button>${tools ? `<span>${tools}</span>` : ""}</div><div class="nav-items" ${folded ? "hidden" : ""}>${inner}</div></div>`;
 }
+/** Draw the sidebar (in a render pass): brand, Add task, the item groups, favourite and area-grouped projects, context
+ * drop targets, saved filters, extras, the area switcher and Settings; then run the SIDE_AFTER callbacks. */
 function renderSide() { return RenderPass.outer("side", () => RenderPass.pass(() => { // render-perf's sidebar layer, then the pass
   const c = counts(); const st = S.settings; const cat = navCatalog();
   let h = `<div class="brand"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M4 22 22 4M4 13l9 9M13 4l9 9M4 4l18 18M13 22 22 13M4 13 13 4"/><rect x="2.5" y="2.5" width="21" height="21" rx="4"/></svg><b>Trellis</b><button class="icon-btn side-close" data-act="menu" aria-label="${esc(L("nav.close"))}">${ic("x")}</button></div>`;
@@ -398,6 +440,8 @@ function renderSide() { return RenderPass.outer("side", () => RenderPass.pass(()
   SIDE_AFTER.forEach(f => { try { f(side); } catch (e) { console.error(e); } });
 })); }
 function safeCount(q) { try { return all().filter(compileFilter(q).test).length; } catch (e) { return ""; } }
+/** Compile filter query q with Filter.compile against the current projects, visible areas, week start and filter mode;
+ * matches everything when parse.js is missing. */
 function compileFilter(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId, inbox: p.inbox }; });
   const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
@@ -451,6 +495,9 @@ function rowMeta(t, o = {}) {
 /** List "Details" toggle (per view, per device): off → title plus the due date and project only. */
 const curView = () => S.search ? "search" : String(S.route || "");
 const detailsOn = (view = curView()) => lpGet("details:" + view, true) !== false;
+/** A task row (through render-perf's windowing layer and the row:html pipe): pick box, check, title with crumb and meta
+ * (full or compact by the details setting), row menu, Focus and Important toggles. o: depth, details, crumb, later,
+ * actions, twisty, noProject … */
 function rowHTML(t, o = {}) { const o0 = arguments[1]; return RenderPass.outer("row", () => { // render-perf's windowing layer (o0: the opts as passed)
   const full = o.details !== undefined ? o.details : detailsOn();
   const meta = full ? rowMeta(t, o) : compactMeta(t, o); const done = isDoneStatus(t);
@@ -478,6 +525,8 @@ function notesLineHTML(notes) {
   });
   return `<div class="row-desc">${html}</div>`;
 }
+/** The short meta of a compact row: due (overdue / today marked), repeat icon, the person waited on, project (unless
+ * o.noProject) and o.extra. */
 function compactMeta(t, o = {}) {
   const T = today(); const p = S.projects[t.projectId]; const meta = [];
   if (t.due) { const over = isOpen(t) && dateOf(t.due) < T; meta.push(`<span class="m-due ${over ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}">${ic(over ? "clock" : "today")}${fmtWhen(t.due)}</span>`); }
@@ -488,11 +537,14 @@ function compactMeta(t, o = {}) {
   return meta;
 }
 const listHTML = (ts, o) => `<div class="list">${typeof nestedRowsHTML === "function" ? nestedRowsHTML(ts, o) : ts.map(t => rowHTML(t, typeof o === "function" ? o(t) : o)).join("")}</div>`; // nestedRowsHTML: subtasks under parents (js/tasks/outline.js)
+/** A list group with its title and rows (a twisty when it has a key; collapsed by S.ui.expanded or o.collapsed); empty
+ * for no tasks unless o.always. */
 function groupHTML(title, ts, o = {}) {
   if (!ts.length && !o.always) return "";
   const key = o.key; const collapsed = key && S.ui.expanded[key] === false || (key && o.collapsed && S.ui.expanded[key] !== true);
   return `<div class="group"><div class="group-h ${o.cls || ""}">${key ? `<button class="twisty ${collapsed ? "" : "open"}" data-act="twist" data-v="${esc(key)}" data-default="${o.collapsed ? "closed" : "open"}" aria-label="${esc(LX("ix.toggleGroup", "Toggle group"))}">${ic("arrowr")}</button>` : ""}${I7h(title)}<span class="n">${ts.length}</span>${o.right || ""}</div>${collapsed ? "" : ts.length ? listHTML(ts, o.rowOpts || o) : (o.emptyText ? `<p class="muted pad">${I7h(o.emptyText)}</p>` : "")}</div>`;
 }
+/** The Show / Hide completed (count) button for list key; empty when nothing is done. */
 function doneToggle(key, done, o) {
   if (!done.length) return "";
   const on = S.ui.showDone[key];
@@ -502,6 +554,8 @@ function emptyHTML(icon, title, text) { return `<div class="empty">${ic(icon, "a
 
 /* ---------- route meta ---------- */
 function routeMeta(route) { return Layers.run("routeMeta", routeMetaBase, arguments, this); }
+/** The view description of a route (title, sub, quick-add defaults and placeholder, header actions, toolbar, headKey
+ * …): from a registered ROUTES function first, else the built-in lists; null for an unknown route. */
 function routeMetaBase(route) {
   for (const fn of ROUTES) { const m = fn(route); if (m) return m; }
   const T = today();
@@ -533,6 +587,8 @@ function routeMetaBase(route) {
 
 /* ---------- head + quick add ---------- */
 const headKeyOf = m => (S.search ? "search:" : "") + S.route + ":" + (m && m.headKey || "") + ":" + (m && m.toolbar ? toolbarKey(m.toolbar) : "");
+/** Draw the view header for route meta m: title, sub and actions, then the quick-add box with its preview and help
+ * (keeping its text and focus across redraws); empty for noHead. */
 function renderHead(m) {
   const vh = $("#viewHead");
   headKey = headKeyOf(m);
@@ -547,6 +603,8 @@ function renderHead(m) {
     <div class="qa-help" id="qaHelp" ${S.ui.qaHelp ? "" : "hidden"}>${(typeof QuickAdd !== "undefined" ? QuickAdd.help(mode) : []).map(([a, b]) => `<div><code>${esc(a)}</code> ${esc(b)}</div>`).join("")}<div class="muted">${esc(I7("qaStyle", "Style:"))} <b>${esc(mode)}</b>. ${esc(I7("qaHelpKeys", "Change it in Settings. Enter adds the task, Shift+Enter adds it and keeps the destination, Ctrl/Cmd+Enter adds it and opens it. Paste several lines to add one task per line (Shift+Enter then adds a line); indent a line to make it a subtask."))}</div></div>`}`;
   const qa = $("#qa"); if (qa && qaVal) { qa.value = qaVal; if (qaFocus) qa.focus(); }
 }
+/** The quick-add parser options from the current state: token style, now, language, active projects with sections,
+ * areas, people and the date settings. */
 function qaOpts() {
   return { mode: S.settings.quickAddMode || "mindwtr", now: wallNow(), lang: typeof I18n !== "undefined" ? I18n.lang : "en", projects: activeProjects().map(p => ({ id: p.id, name: p.name, parentId: p.parentId || null, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: visibleAreas().map(a => ({ id: a.id, name: a.name })),
     people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: S.settings.weekStart || 1 }, plainDate: S.settings.plainDateMeans, repeatStrategy: S.settings.defaultRepeatStrategy, repeatMode: S.settings.defaultRepeatMode };
@@ -557,11 +615,14 @@ const QA_LAYERS = [];
 function qaLayer(n, text) { return n > 0 ? QA_LAYERS[n - 1](text, s => qaLayer(n - 1, s)) : qaParse(text); }
 function parseQuick(text) { return qaLayer(QA_LAYERS.length, text); }
 const parseQuickBelow = (fn, text) => qaLayer(Math.max(0, QA_LAYERS.indexOf(fn)), text);
+/** Parse quick-add text with QuickAdd (just the title when parse.js is missing); estimates are dropped while time
+ * estimates are off. */
 function qaParse(text) {
   const p = typeof QuickAdd !== "undefined" ? QuickAdd.parse(text, qaOpts()) : { title: text, contexts: [], tags: [], reminders: [], links: [], chips: [], warnings: [] };
   if (S.settings.estimates === false) { delete p.estimate; p.chips = (p.chips || []).filter(c => c.kind !== "estimate"); } // Time estimates feature off (Mindwtr)
   return p;
 }
+/** The chips (after the quickadd:chips pipe) and warnings of a parsed quick-add result as markup. */
 function previewChips(p) {
   p = Pipes.run("quickadd:chips", p); // js/i18n/leftovers.js: chip labels in the UI language
   return (p.chips || []).map(ch => `<span class="chip">${esc(ch.label)}</span>`).join("") + (p.warnings || []).map(w => `<span class="chip warnchip">${esc(w)}</span>`).join("");
@@ -598,6 +659,8 @@ function quickAddBase(text, defaults = {}, opts = {}) {
   if (!opts.silent && globalThis.TW2 && TW2.refuseTag) (p.warnings || []).forEach(w => { const m = /^\+([A-Z]+) is a virtual tag/.exec(w); if (m) TW2.refuseTag(m[1]); });
   return t;
 }
+/** Add several tasks from pasted text, one per line, indented lines as subtasks of the line above; toasts with Undo
+ * unless opts.silent. Returns the first task. */
 function batchAdd(text, defaults, opts = {}) {
   const rows = QuickAdd.parseBatch(text, qaOpts());
   const stack = []; const made = [];
@@ -634,6 +697,7 @@ function renderBody() { return RenderPass.outer("body", () => RenderPass.pass(()
   vb.innerHTML = h;
   AFTER.forEach(f => { try { f(m); } catch (e) { console.error(e); } });
 })); }
+/** The empty-library callout (load examples or open getting started); empty once there are tasks or projects. */
 function onboarding() {
   if (Object.keys(S.tasks).length || Object.keys(S.projects).length) return "";
   return `<div class="callout" style="margin-top:18px"><p><b>${esc(I7("emptyLists", "Your lists are empty."))}</b> ${esc(I7("emptyListsSub", "Type in the box above to capture your first task, or load a few example tasks to see how everything fits together."))}</p><p class="muted">${esc(I7("qaTokens", "Quick add understands tokens, for example"))} <code>Call Sam @phone #errands +Groceries /due:friday</code>: <code>@</code> ${esc(I7("qaTokCtx", "context,"))} <code>#</code> ${esc(I7("qaTokTag", "tag,"))} <code>+</code> ${esc(I7("qaTokProj", "project,"))} <code>!</code> ${esc(I7("qaTokArea", "area,"))} <code>%</code> ${esc(I7("qaTokPerson", "person. Change the style in Settings → Quick add."))}</p><div class="row-btns" style="justify-content:flex-start"><button class="btn primary" data-act="examples">${esc(I7("loadExamples", "Load example tasks"))}</button>${ACT["getting-started"] ? `<button class="btn" data-act="getting-started">${esc(I7("gettingStarted", "Start with a Getting Started project"))}</button>` : ""}</div></div>`;
@@ -642,6 +706,7 @@ function onboarding() {
 /* ---------- list views ---------- */
 /** Drop tasks paused by an on-hold/someday project or an on-hold tag (Engine.isHeld). */
 function heldOut(list) { const c = ctx(); const later = Engine.laterMap(S.projects, all()); return list.filter(t => !Engine.isHeld(t, c, later)); }
+/** The default task order: open before done, higher priority, earlier due (none last), then creation time. */
 const byDefault = (a, b) => isDoneStatus(a) - isDoneStatus(b) || (b.priority || 0) - (a.priority || 0) || (a.due || "9999").localeCompare(b.due || "9999") || (a.createdAt || 0) - (b.createdAt || 0);
 BODY.inbox = m => {
   const created = (a, b) => (a.createdAt || 0) - (b.createdAt || 0);
@@ -655,6 +720,7 @@ BODY.inbox = m => {
   return h + onboarding();
 };
 bodyLayers("inbox");
+/** The Inbox header buttons: Mind sweep, Paste list (AI-assisted when available) and Process. */
 const inboxActions = () => `<button class="btn sm" data-act="mindsweep">${ic("sweep")}Mind sweep</button><button class="btn sm" data-act="braindump">${ic(CAP.sample && aiOn() ? "spark" : "list")}Paste list</button><button class="btn sm primary" data-act="process">${ic("arrowr")}Process inbox</button>`;
 BODY.myday = () => {
   const T = today(); const ts = areaFiltered(all()).filter(t => VS(t, "myDay") === T);
@@ -718,11 +784,15 @@ BODY.important = () => { const ts = areaFiltered(all()).filter(t => t.starred); 
    Mindwtr: filter selections are shared across the task lists (Focus + Next share S.ui.nextFilter); Board keeps its own. */
 function contextMatch(t, sel) { return (t.contexts || []).some(c => c === sel || c.startsWith(sel + "/")); }
 function filterState(scope) { return Layers.run("filterState", filterStateBase, arguments, this); }
+/** The filter state of a scope: search and board get their defaults filled in; others share S.ui.nextFilter (with ctx
+ * and tags lists ensured). */
 function filterStateBase(scope) {
   if (scope === "search") { S.ui.searchFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", due: "", q: "", status: [], scope: "all", loc: "", incDone: false, incArch: false }, S.ui.searchFilter || {}); return S.ui.searchFilter; } // Mindwtr search Filters panel (js/views/view-options.js)
   if (scope === "board") { S.ui.boardFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", due: "", q: "" }, S.ui.boardFilter || {}); return S.ui.boardFilter; }
   const f = S.ui.nextFilter; if (!f.tags) f.tags = []; if (!f.ctx) f.ctx = []; return f;
 }
+/** Apply a filter state to tasks: contexts (any / all, excluded, none), tags in / out, energy, time, project, priority,
+ * due range, area and words in title, notes or assignee. */
 function applyNextFilters(list, f = filterState("next")) {
   const inc = f.ctx.filter(x => x.mode === "in").map(x => x.v), exc = f.ctx.filter(x => x.mode === "out").map(x => x.v);
   const tin = (f.tags || []).filter(x => x.mode === "in").map(x => x.v), tout = (f.tags || []).filter(x => x.mode === "out").map(x => x.v);
@@ -741,13 +811,17 @@ function applyNextFilters(list, f = filterState("next")) {
   return list;
 }
 function activeFilterCount(scope) { return Layers.run("activeFilterCount", activeFilterCountBase, arguments, this); }
+/** How many filters are set in a scope's filter state (for the filter button's badge). */
 function activeFilterCountBase(scope) {
   const f = filterState(scope);
   return f.ctx.length + (f.noContext ? 1 : 0) + (f.tags || []).length + (f.energy ? 1 : 0) + (f.time ? 1 : 0) + (f.project ? 1 : 0) + (f.area ? 1 : 0) + ((f.prio || []).length ? 1 : 0) + (f.due ? 1 : 0) + (scope === "focus" && (S.ui.focusRange || "any") !== "any" ? 1 : 0) + (scope === "search" && typeof searchExtraCount === "function" ? searchExtraCount(f) : 0);
 }
+/** A key of a scope's filter state (without the words) and open popover, for redrawing the header only when it changed. */
 const filterKey = scope => JSON.stringify([Object.assign({}, filterState(scope), { q: undefined }), S.ui.fpop === scope, scope === "focus" ? [S.ui.focusRange, S.ui.focusSaved, (S.settings.focusFilters || []).length] : 0]);
 /** Old inline chip rows (kept for other modules that still call it). */
 function contextChips() { return `<div class="filters" data-fscope="next">${filterBodyHTML("next")}</div>`; }
+/** The filter popover of a scope: context and tag chips (in / out), any / all, energy, time, project, area, priority
+ * and due choices (Focus scopes also its saved filters). */
 function filterBodyHTML(scope) {
   const f = filterState(scope); const used = allContexts(); const tags = allTags();
   const tri = (act, x, label, cur) => `<button type="button" class="chip btnchip ${cur ? (cur.mode === "in" ? "on" : "excl") : ""}" data-act="${act}" data-v="${esc(x)}" title="${esc(L("filters.triHint"))}" aria-pressed="${cur ? (cur.mode === "in" ? "true" : "mixed") : "false"}">${esc(label)}</button>`;
@@ -774,6 +848,8 @@ function filtersPopHTML(scope, extra = {}) {
   return `<span class="pop-wrap" data-fscope="${scope}"><button type="button" class="btn sm ${n ? "on" : ""}" data-act="fpop" data-v="${scope}" aria-expanded="${open}" aria-haspopup="true">${ic("filter")}${esc(L("filters.button"))}${n ? `<span class="badge">${n}</span>` : ""}</button>
     ${open ? `<div class="pop fpop" role="dialog" aria-label="${esc(L("filters.button"))}"><div class="fp-top"><b>${esc(L("filters.button"))}</b><span class="sp"></span>${n ? `<button type="button" class="btn sm" data-act="f-clear">${esc(L("filters.clear"))}</button>` : ""}<button type="button" class="icon-btn" data-act="fpop" data-v="${scope}" aria-label="${esc(L("common.close"))}">${ic("x")}</button></div>${extra.top || ""}${filterBodyHTML(scope)}${extra.bottom || ""}</div>` : ""}</span>`;
 }
+/** Group tasks by context, tag, project, area, energy, priority or completion date (Today, Yesterday, Previous 7 days,
+ * then by month); tasks with none go last. Returns [{key, label, items}]. */
 function groupBy(list, how) {
   const groups = new Map(); const add = (k, label, t) => { if (!groups.has(k)) groups.set(k, { key: k, label, items: [] }); groups.get(k).items.push(t); };
   const T = today();
@@ -794,6 +870,7 @@ function groupBy(list, how) {
   });
   return [...groups.entries()].sort((a, b) => (a[0] === "~") - (b[0] === "~") || a[0].localeCompare(b[0])).map(([, g]) => g);
 }
+/** A Group by select (none, context, project, area, energy, priority) bound to ACT act. */
 function groupSelect(cur, act) { return `<label class="lbl">${esc(I7("groupBy", "Group by"))} <select class="ctl sm" data-act-change="${act}">${["none", "context", "project", "area", "energy", "priority"].map(g => `<option value="${g}" ${cur === g ? "selected" : ""}>${g === "none" ? "Nothing" : g[0].toUpperCase() + g.slice(1)}</option>`).join("")}</select></label>`; }
 
 /* ---------- shared list toolbar: Sort · Group · Details · Density (Mindwtr list control row) ----------
@@ -803,6 +880,8 @@ const GROUPS = [["default", "group.default"], ["none", "group.none"], ["context"
 const SORT_EXTRA = {}; // key → {label: () => string, cmp(a, b)}: extra sort choices (js/taskwarrior/urgency.js urgency, js/taskwarrior/properties.js global properties)
 const viewSort = v => lpGet("sort:" + v, /^(due|priority|urgency)$/.test(S.settings.listOrder) ? S.settings.listOrder : "default");
 const viewGroup = v => lpGet("group:" + v, "default");
+/** Sort tasks by due, start, review, priority, estimate, title, created, completed or a registered SORT_EXTRA (ties:
+ * byDefault), then through the tasks:sort pipe; unknown sorts keep the order. */
 function sortTasks(list, how) {
   const nl = (a, b) => (a || "9999").localeCompare(b || "9999");
   const cmp = {
@@ -823,6 +902,8 @@ function toolbarList(view, list, o = {}) {
   return groupBy(items, g).map(x => groupHTML(esc(x.label), x.items, { key: `tg-${view}-${g}-${x.key}`, rowOpts: o.rowOpts })).join("");
 }
 const toolbarKey = v => [viewSort(v), viewGroup(v), detailsOn(v), S.settings.density, S.ui.ltbOpen === v, lpGet("hideDoneSub", false)].join("|");
+/** A list's View popover (through the toolbar:html pipe): sort, group, details and density, marked when it differs from
+ * the defaults. */
 function listToolbarHTML(view) {
   const s = viewSort(view), g = viewGroup(view), d = detailsOn(view), dn = S.settings.density || "comfortable";
   const dens = typeof DENSITIES !== "undefined" ? DENSITIES : ["comfortable", "compact", "condensed", "spacious"];

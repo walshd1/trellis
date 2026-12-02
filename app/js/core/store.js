@@ -105,6 +105,7 @@ const Store = (() => {
      Taskwarrior-style context, js/taskwarrior/contexts.js) together: a record shows when all of them keep it. */
   /** @type {null | ViewFilter} */ let baseFilter = null;
   /** @type {Map<string, ViewFilter>} */ const extraFilters = new Map();
+  /** Rebuild the record filter: the base filter AND every extra filter added, or just the base one when there are none. */
   function compose() {
     const ex = [...extraFilters.values()];
     filter = !ex.length ? baseFilter : (coll, r) => (!baseFilter || baseFilter(coll, r)) && ex.every(f => f(coll, r));

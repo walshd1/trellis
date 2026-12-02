@@ -1,7 +1,17 @@
-/* Trellis shell: modal, routing, event delegation, keyboard shortcuts, bulk actions, boot. */
+/* Trellis shell: modal, routing, event delegation, keyboard shortcuts, bulk actions, boot.
+ * Loaded by a classic script tag in index.html after core.js, ui-base.js and the main view files (more feature files
+ * follow it); its final lines call initBackend() (js/core/core.js). Fires route:change / route:changed and
+ * quickadd:submit / quickadd:submitted, runs the modal:html pipe and the MODAL_AFTER / BULK_AFTER callbacks. ACT:
+ * f-project, f-area, f-prio, f-due, ref-archived, ltb-sort / ltb-group / ltb-density / ltb-more / ltb-details,
+ * trash-bulk-restore, trash-bulk-purge, bulk-status, bulk-project, bulk-dates, form:bulk-date, bulk-tag, bulk-ctx,
+ * settings, examples, menu-close, nav-fold, banner-hide, tag-cycle and more; the keyboard presets (standard, Vim,
+ * Emacs). Tests: test/extension-order.smoke.js, test/r10-views.smoke.js, test/r12.smoke.js, test/fixes-data.smoke.js,
+ * test/wave10-int.smoke.js, test/redteam-client.smoke.js. */
 "use strict";
 /* ---------- modal ---------- */
 const mw = $("#modalWrap");
+/** Show html (after the modal:html pipe) in the modal dialog, focus its first field or button, then run the MODAL_AFTER
+ * callbacks. */
 function openModal(html) { html = Pipes.run("modal:html", html); mw.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`; mw.hidden = false; const f = mw.querySelector("input:not([type=hidden]),textarea,select,button.choice"); if (f) f.focus(); MODAL_AFTER.forEach(fn => { try { fn(html); } catch (e) { console.error(e); } }); }
 function closeModal() { mw.hidden = true; mw.innerHTML = ""; if (typeof onModalClose === "function") onModalClose(); }
 /* a dialog marked data-modal-lock (an import applying: red team R12-01) is not dismissed by Escape, Ctrl+G or a click
@@ -90,6 +100,7 @@ function togglePick(id) { if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id
 const BULK_EXTRA = [() => w13h("estBulkHTML")]; // time estimate (js/projects/project-tools.js)
 /** fns(el) run in push order once renderBulkBar has filled #bulkbar, whatever it drew (bar, Trash bar, empty): add options and buttons. */
 const BULK_AFTER = [];
+/** Fill the bulk-action bar for the current selection, then run the BULK_AFTER callbacks (each one's error logged). */
 function renderBulkBar() {
   const el = $("#bulkbar"); if (!el) return;
   bulkBarFill(el); BULK_AFTER.forEach(f => { try { f(el); } catch (e) { console.error(e); } });
@@ -124,6 +135,8 @@ ACT["bulk-project"] = el => {
 actLayers("nav", "up-days", "f-clear", "open", "twist", "bulk-clear", "bulk-trash", "bulk-export", "trash-bulk-purge", "bulk-status", "bulk-project");
 /* Bulk organize dates (Mindwtr mobile bulk sheet): set or clear Start, Due or Review on every selected task. */
 const BULK_DATE_FIELDS = [["due", "bulk.due"], ["start", "bulk.start"], ["reviewAt", "bulk.review"]];
+/** Set (or clear, for an empty value) date field on every selected task, keeping each task's time of day (except
+ * reviewAt), with an Undo toast that restores the old dates and statuses. */
 function bulkSetDate(field, value) {
   const ids = [...S.sel].filter(id => S.tasks[id]); const prev = ids.map(id => [id, S.tasks[id][field] ?? null, S.tasks[id].status]);
   ids.forEach(id => {
@@ -169,11 +182,14 @@ document.addEventListener("submit", e => {
 /* Hooks "quickadd:submit" (false: not added) / "quickadd:submitted" (ids made); qaSubmitting > 0 while the text is added
    (app/CONTRACT.md section 5). */
 let qaSubmitting = 0;
+/** Submit the quick-add box unless a quickadd:submit hook refuses, then emit quickadd:submitted with the ids of the
+ * tasks it created. */
 function submitQuickAdd() {
   const before = new Set(Object.keys(S.tasks));
   if (Hooks.ask("quickadd:submit")) { qaSubmitting++; try { qaSubmitNow(); } finally { qaSubmitting--; } }
   Hooks.emit("quickadd:submitted", Object.keys(S.tasks).filter(id => !before.has(id)));
 }
+/** Quick-add the box's text with the current route's defaults (else status inbox) and clear the box and its preview. */
 function qaSubmitNow() {
   const inp = $("#qa"); if (!inp || !inp.value.trim()) return;
   const m = routeMeta(S.route); const defaults = m && m.defaults ? Object.assign({}, m.defaults) : { status: "inbox" };
@@ -237,6 +253,8 @@ function chordStatus(t, st) {
   if (st === "done") completeTask(t.id); else if (st === "archived") archiveTask(t.id); else updateTask(t.id, { status: st });
   toast(L("keys.statusSet", { status: STATUS[st] || st }), () => { if (S.tasks[prev.id]) { Object.assign(S.tasks[prev.id], prev); saveTask(S.tasks[prev.id]); if (typeof remindersChanged === "function") remindersChanged(S.tasks[prev.id]); render(); } });
 }
+/** Sync now (Ctrl+Alt+S): the configured sync provider, else the native platform's sync, else a toast that no sync is
+ * set up. */
 function manualSync() {
   if (typeof pxRunSync === "function" && typeof pxSyncCfg === "function" && pxSyncCfg().provider) pxRunSync(true);
   else if (typeof TrellisPlatform !== "undefined" && typeof TrellisPlatform.runSync === "function") TrellisPlatform.runSync("manual");
@@ -246,6 +264,9 @@ function manualSync() {
    M-n / M-p move, Enter opens, C-d done, C-k delete, M-s Today's Focus, M-a add, C-s search, M-x commands, C-g cancel, C-/ undo,
    C-c then i / n / f goes to Inbox / Next / Focus. Returns true when the key was handled. */
 let emacsPrefix = 0;
+/** Emacs key preset: C-g cancels or closes (even while typing); outside fields and dialogs, C-c then i / n / f goes to
+ * a list, M-n / M-p moves, M-x commands, M-a add, M-s Focus, C-s search, C-d done, C-k trash, C-/ undo. Returns true
+ * when it handled the key. */
 function emacsKey(e, tag) {
   const typing = /INPUT|TEXTAREA|SELECT/.test(tag) || e.target.isContentEditable;
   const code = e.code || ""; const ctrl = e.ctrlKey && !e.metaKey && !e.altKey; const meta = e.altKey && !e.ctrlKey && !e.metaKey;
@@ -270,6 +291,8 @@ function emacsKey(e, tag) {
   return false;
 }
 function helpModal() { helpSheet(); HELP_SECTIONS.forEach(f => { try { f(); } catch (e) { console.error(e); } }); }
+/** Show the keyboard shortcut sheet for the chosen key preset (key-presets.js presets first, then Emacs, Vim or
+ * standard). */
 function helpSheet() {
   const preset = S.settings.keyPreset || "standard";
   if (typeof presetHelp === "function" && presetHelp(preset)) return; // Todoist / Things / Super Productivity / Vikunja (js/settings/key-presets.js)

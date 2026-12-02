@@ -1,4 +1,8 @@
-/* Look presets: the Things look's compact in-place card, the Vikunja look's label pills (LookPresets; prefix w12u). */
+/* Look presets (LookPresets {cardHTML, decorateCard}, copied into the global W12U that js/projects/area-page.js and
+ * js/integrations/issue-providers.js extend; prefix w12u, strings w12u.*): the Things look's compact in-place card in the drawer
+ * (with the in-row editor; added through UX.drawerHooks) and the Vikunja look's label pills (CSS only). Loads at start-up (index.html).
+ * ACT: w12u-c-notes, w12u-c-when, w12u-c-due, w12u-c-step, w12u-c-steptext, w12u-c-stepadd, w12u-c-tag, w12u-c-untag,
+ * w12u-c-full. Node: requiring it gives an empty W12U. Tests: test/wave12-ui.smoke.js. */
 "use strict";
 const LookPresets = (() => {
   if (!globalThis.document) return {};
@@ -9,6 +13,8 @@ const LookPresets = (() => {
      1. THINGS LOOK: COMPACT IN-PLACE CARD
      ====================================================================== */
   const thingsCard = () => S.settings.lookFeel === "things" && ((S.settings.editorLayout || {}).mode === "inrow");
+  /** The Things look's compact editor card for a task: notes, checklist with add field, When and Deadline dates, tags
+   * with add field, and an "All fields" button; its controls go to the ACT w12u-c-* handlers. */
   function cardHTML(t) {
     const tags = (t.tags || []).map(g => `<span class="chip w12u-tag" style="--tc:${esc(tagColor(g))}">#${esc(g)}<button type="button" class="w12u-x" data-act="w12u-c-untag" data-v="${esc(g)}" aria-label="${esc(IT("untag", "Remove tag {tag}", { tag: g }))}">×</button></span>`).join("");
     const steps = (t.steps || []).map(s => `<div class="w12u-step"><input type="checkbox" data-act-change="w12u-c-step" data-v="${esc(s.id)}" ${s.done ? "checked" : ""} aria-label="${esc(IT("stepDone", "Done: {text}", { text: s.text }))}"><input class="ctl sm w12u-steptext ${s.done ? "is-done" : ""}" data-act-change="w12u-c-steptext" data-v="${esc(s.id)}" value="${esc(s.text)}" aria-label="${esc(IT("stepText", "Checklist item"))}"></div>`).join("");
@@ -24,6 +30,8 @@ const LookPresets = (() => {
       <div class="w12u-cfoot"><button type="button" class="btn sm" data-act="w12u-c-full">${esc(IT("allFields", "All fields"))}</button></div>
     </div>`;
   }
+  /** When the Things card applies (Things look, the task not deleted and not switched to all fields), put the compact
+   * card into the open drawer and move the drawer's title row into it, then restore the focus a card edit asked for. */
   function decorateCard() {
     const dr = $1("#drawer"); const t = S.tasks[S.openId];
     if (!dr || !t || dr.hidden) return;

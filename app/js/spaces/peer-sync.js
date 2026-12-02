@@ -61,6 +61,7 @@ const TrellisPeerSync = (() => {
   const plain = o => !!o && typeof o === "object" && !Array.isArray(o);
   const isFn = f => f instanceof Function;
   const KINDS = { patch: 1, rec: 1, purge: 1, full: 1 };
+  /** Whether an op-log entry has a positive integer seq and a list of known ops (settings ops must be "keys"). */
   const okEntry = e => plain(e) && Number.isInteger(e.seq) && e.seq > 0 && Array.isArray(e.ops) && e.ops.every(o => plain(o) && (o.coll === "settings" ? o.kind === "keys" : KINDS[o.kind]));
   const ownKey = (o, k) => plain(o) && Object.prototype.hasOwnProperty.call(o, k);
   const num = (o, k) => (ownKey(o, k) ? Number(o[k]) || 0 : 0);
@@ -93,6 +94,10 @@ const TrellisPeerSync = (() => {
     return api;
   }
 
+  /** Make the peer-sync engine for one group channel (env: ch, gid, node, identity, crypto, batch store, roster, store
+   * / meta access, now …): seals local changes into signed batches, stores and forwards every roster node's batches,
+   * and runs sessions with connected peers. Returns {produce, connect, compactStore, status, batches, snapshot,
+   * markFull, …}. */
   function create(env) {
     const ch = env.ch, gid = env.gid, node = env.node, me = env.identity, crypto = env.crypto || null;
     const now = () => (env.now ? env.now() : Date.now());

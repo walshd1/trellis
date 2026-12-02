@@ -1,4 +1,9 @@
-/* How dates show: 12 / 24-hour time format, task age in rows (with their Settings section), lunar dates in the UI language (prefix w10u). */
+/* How dates show (prefix w10u, strings w10u.*; adds to the W10U hook of js/settings/settings-search.js): the 12 / 24-hour time
+ * format (wraps Date#toLocaleTimeString / toLocaleString / toLocaleDateString to add an hourCycle when S.settings.timeFormat is
+ * set; W10U.hourCycle), task age in rows (S.settings.showTaskAge; ROW_META chip; W10U.ageText) with their Settings section, and
+ * lunar dates in the UI language outside a Chinese UI (Pipes "lunar:label"). Loads at start-up (index.html, after
+ * settings-search.js). Registers: SETTINGS_SECTIONS w10u-display (Appearance), ROW_META, Pipes lunar:label.
+ * Tests: test/wave10-ui.smoke.js. */
 "use strict";
 (() => {
   const IT = LXP("w10u.");
@@ -13,6 +18,8 @@
   // chosen, any call that shows a time gets hourCycle h12 / h23 (unless the caller fixed one itself).
   const hourCycle = () => { const f = S.settings && S.settings.timeFormat; return f === "24" ? "h23" : f === "12" ? "h12" : null; };
   const COMP = ["weekday", "era", "year", "month", "day", "dayPeriod", "hour", "minute", "second", "fractionalSecondDigits", "dateStyle", "timeStyle"];
+  /** Whether a Date#toLocale*String call (method name fn, options opt) shows a time and has no hour12 / hourCycle of
+   * its own, so the chosen 12/24-hour format may be added to it. */
   function showsTime(fn, opt) {
     if (opt && (opt.hour12 !== undefined || opt.hourCycle)) return false;
     if (fn === "toLocaleTimeString") return true;

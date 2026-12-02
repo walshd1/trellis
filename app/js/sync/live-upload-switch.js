@@ -21,6 +21,8 @@ const W12C = (() => {
   W.liveUpload = () => TrellisStorage.meta.get("w11pLiveUpload", null) !== false;
   W.setLiveUpload = on => W11P.setLiveUpload(!!on);
   const channel = () => (window.W10D && W10D.push && W10D.push.state) || "";
+  /** Settings → Sync: the "Upload changes right away" switch and whether the live channel to the sync server is
+   * connected now. */
   function liveHTML() {
     const on = W.liveUpload(); const st = channel();
     const state = st === "live" ? IT("liveConnected", "The live channel to your Trellis Sync server is connected.") : IT("liveIdle", "Works while the live channel to a Trellis Sync server is connected (not connected now).");

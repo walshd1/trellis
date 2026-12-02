@@ -1,7 +1,11 @@
 /* Vendored from the Trellis app (js/core/engine.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
 /* Trellis engine: pure GTD rules (availability, Focus sections, sequential projects,
    lifecycle, relations, review queues, v1 → v2 migration). Clean-room implementation
-   from Mindwtr / Vikunja user documentation. No DOM access. */
+   from Mindwtr / Vikunja user documentation. No DOM access.
+   Loaded by a classic script tag in index.html before core.js (global Engine; core.js, render-perf.js, repeat-modes.js
+   and single-action-lists.js call it); Node: module.exports = Engine (also vendored by the server). No ACT, hooks or
+   settings. Tests: test/engine.test.js, test/plan-engine.test.js, test/bench-engine.test.js, test/helpers.test.js,
+   test/fixes-data.test.js, test/taskwarrior.test.js. */
 const Engine = (() => {
   "use strict";
   const pad = n => String(n).padStart(2, "0");
@@ -33,6 +37,8 @@ const Engine = (() => {
   /* ---------- sequential projects (Mindwtr flow modes) ---------- */
   // project.flow: "parallel" | "seq-all" | "seq-section" | "per-section"; section.flow: "parallel"|"sequential"
   const isStep = t => isLive(t) && (t.status === "next" || t.status === "waiting");
+  /** The open steps (live next / waiting tasks) of a project in order: by section position (tasks outside a section
+   * last), then order, then creation time. */
   function orderedSteps(project, tasks) {
     const secIndex = new Map((project.sections || []).map((s, i) => [s.id, i]));
     return tasks.filter(t => t.projectId === project.id && isStep(t)).sort((a, b) => {
@@ -126,11 +132,14 @@ const Engine = (() => {
   /* ---------- paused containers (OmniFocus on-hold projects and tags; Things/Mindwtr someday projects) ---------- */
   // A project with status someday, waiting (on hold) or archived pauses its tasks, and so does any ancestor project.
   const HELD_PROJECT = new Set(["someday", "waiting", "archived"]);
+  /** Whether project p or any ancestor (via parentId, cycle-safe) is someday, waiting or archived, which holds its
+   * tasks. */
   function projectHeld(p, projects) {
     let x = p; const seen = new Set();
     while (x && !seen.has(x.id)) { seen.add(x.id); if (HELD_PROJECT.has(x.status)) return true; x = x.parentId ? (projects || {})[x.parentId] : null; }
     return false;
   }
+  /** The ids of the tasks whose project is held (projectHeld, memoised per project). */
   function heldByProject(projects, tasks) {
     const held = new Set(); const memo = {};
     (tasks || []).forEach(t => {
@@ -279,6 +288,8 @@ const Engine = (() => {
     const r = (p && p.reviewEvery) || (settings && settings.reviewEvery) || REVIEW_DEFAULT;
     return { n: Math.max(1, Math.floor(+r.n) || 1), unit: ["day", "week", "month"].includes(r.unit) ? r.unit : "week" };
   }
+  /** Add a review interval (reviewEvery {n, unit}, normalised by reviewInterval) to a YYYY-MM-DD day; months clamp to
+   * the target month's last day. */
   function addInterval(day, every) {
     const e = reviewInterval({ reviewEvery: every });
     if (e.unit === "day") return addDays(day, e.n);
@@ -313,6 +324,8 @@ const Engine = (() => {
     if (t.status === "someday" && !t.reviewAt) t.incubated = false;
     return t;
   }
+  /** The start date implied by a relative start rel {amount, unit} before due (positive amounts count as 0): a
+   * date-only shift for whole days on a date-only due, else a time (date-only dues count from 09:00). */
   function computeRelStart(due, rel) {
     const mult = { minute: 1, hour: 60, day: 1440, week: 10080 }[rel.unit] || 1440;
     const mins = Math.min(0, rel.amount || 0) * mult;
@@ -424,6 +437,8 @@ const Engine = (() => {
     const task = Object.assign({}, t, { recurrence: null, detachedFrom: next ? next.id : null, updatedAt: now.getTime() });
     return { task, next };
   }
+  /** A reopened copy of task t: its previous open status (else next), completion, archive and cancelled cleared, 100%
+   * progress reset to 0. */
   function reopen(t, now) {
     return Object.assign({}, t, { status: t.prevStatus && OPEN.has(t.prevStatus) ? t.prevStatus : "next", completedAt: null, archivedAt: null, cancelled: false, percent: t.percent === 100 ? 0 : t.percent, updatedAt: now.getTime() });
   }
@@ -461,6 +476,7 @@ const Engine = (() => {
     const add = (t, k, other) => { const rel = (t.relations || []).filter(r => !(r.taskId === other && r.kind === k)); rel.push({ kind: k, taskId: other }); return Object.assign({}, t, { relations: rel }); };
     return [add(a, kind, b.id), add(b, inv, a.id)];
   }
+  /** Remove the relation of kind from a to b and its inverse from b to a; returns the two updated copies [a, b]. */
   function unrelate(a, b, kind) {
     const inv = RELATIONS[kind] ? RELATIONS[kind].inverse : kind;
     const rm = (t, k, other) => Object.assign({}, t, { relations: (t.relations || []).filter(r => !(r.taskId === other && r.kind === k)) });
@@ -544,6 +560,9 @@ const Engine = (() => {
 
   /* ---------- v1 → v2 migration ---------- */
   const PRIO_V1 = { 1: 4, 2: 3, 3: 2, 4: 0 };
+  /** Migrate a v1 task to schema 2 (a v2 task is returned as is): due time folded into due, labels → tags, priority
+   * mapped, waitingOn → assignee, repeat → recurrence, remindAt → reminders (with fired keys and calendar ids), focus
+   * minutes into timeSpent, plus defaults for the new fields. Returns a copy. */
   function migrateTask(t) {
     if (t.v === 2) return t;
     const n = Object.assign({}, t);
@@ -571,6 +590,8 @@ const Engine = (() => {
     n.focused = !!t.focused;
     return n;
   }
+  /** Migrate a v1 project to schema 2 (v2 returned as is): area name → areaId, done → archived with a completion time,
+   * flow / sections / parent defaults, and the old buckets and view turned into the four default views. Returns a copy. */
   function migrateProject(p, areaIdByName) {
     if (p.v === 2) return p;
     const n = Object.assign({}, p, { v: 2 });
@@ -600,6 +621,9 @@ const Engine = (() => {
     delete n.bucket;
     return n;
   }
+  /** Migrate a whole v1 state {tasks, projects, settings}: areas created for project area names, labels → tagColors,
+   * settings marked schema 2, every project and task migrated (task buckets after projects). newId makes area ids.
+   * Returns the new state. */
   function migrateAll(state, newId) {
     const s = Object.assign({}, state.settings || {});
     const areas = s.areas || [];
@@ -617,6 +641,8 @@ const Engine = (() => {
   // Inbox mode (CONTRACT.md): the live system project of a workspace (project.inbox), else the Inbox is a status
   const wsKey = w => w || "default";
   const inboxId = ws => (wsKey(ws) === "default" ? "inbox" : "inbox-" + ws);
+  /** The live Inbox project of workspace ws: the one at its usual id, else the first (by id) live inbox project of that
+   * workspace; null when there is none. */
   function inboxProject(projects, ws) {
     const k = wsKey(ws), own = p => !!p && p.inbox === true && !p.deletedAt && wsKey(p.workspaceId) === k;
     const p = projects && projects[inboxId(ws)];

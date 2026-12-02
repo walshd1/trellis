@@ -25,6 +25,8 @@
   /* every request of the self-hosted client says which device it is */
   if (typeof TrellisSyncHttp !== "undefined" && TrellisSyncHttp && typeof TrellisSyncHttp.createSelfHostedProvider === "function" && !TrellisSyncHttp.createSelfHostedProvider._w10d) {
     const c0 = TrellisSyncHttp.createSelfHostedProvider;
+    /** Wrapped TrellisSyncHttp.createSelfHostedProvider: requests to this page's origin or the origin of the event
+     * stream carry the X-Trellis-Device header; others go through unchanged. */
     const c1 = function (o) {
       o = Object.assign({}, o); const f0 = o.fetch || (typeof fetch !== "undefined" ? fetch.bind(window) : null);
       // only where the server is known to accept the header (same origin, or it answered the event stream): an older server's
@@ -38,6 +40,8 @@
   /* own syncs: when they end and whether they brought anything */
   let lastOwnEnd = 0, pushSyncQuiet = false, pushTimer = null, pushPending = false, lastPushSync = 0;
   Hooks.on("sync:after", c => { Promise.resolve(c.result).then(res => { lastOwnEnd = Date.now(); P.lastStats = res && res.stats ? res.stats : null; }, () => { lastOwnEnd = Date.now(); }); });
+  /** Run a sync now because the server pushed something (why), or queue exactly one run after the sync in flight;
+   * remembers whether it brought changes so quiet encrypted nudges can be skipped. Returns false without a provider. */
   function runPushSync(why) {
     const prov = syncProvider(); if (!prov || window.W5B_SANDBOX || typeof syncNow !== "function") return false;
     clearTimeout(pushTimer); pushTimer = null;
@@ -51,6 +55,9 @@
     return true;
   }
   W.runPushSync = runPushSync;
+  /** Handle one server event: hello (live, presence list), presence (another device's timer: sync), changed (another
+   * device's upload: sync after a short random wait; encrypted nudges right after our own sync or after a quiet sync
+   * are skipped). */
   function onEvent(ev, data) {
     P.last = { ev, at: Date.now() };
     if (ev === "hello") { P.state = "live"; P.hello = data; try { P.events = new URL(P.base, location.href).origin; } catch (e) { /* keep */ } (data.presence || []).forEach(p => { if (p.device !== wireDevice()) P.presence[p.device] = p; }); refresh(); return; }
@@ -65,6 +72,8 @@
   }
   W.onEvent = onEvent;
   let ctl = null, retryMs = 5000, retryTimer = null, connecting = false;
+  /** Feed Server-Sent Events text into state.buf and dispatch every complete event (event:, data:, retry: lines; data
+   * parsed with SafeJSON limits). */
   function parseStream(text, state) {
     state.buf += text; let i;
     while ((i = state.buf.indexOf("\n\n")) >= 0) {
@@ -75,6 +84,9 @@
     }
   }
   W.parseStream = parseStream;
+  /** Open the event stream to the self-hosted server (/v1/events with the device id and token) and read it until it
+   * ends; unless it was aborted, schedule a reconnect (doubling up to a minute; 5 minutes for an older server or a
+   * refused token). Does nothing without a server, before start-up or in the sandbox. */
   async function connect() {
     if (ctl || connecting || !S.ready || window.W5B_SANDBOX || typeof fetch !== "function") return;
     if (!hasServerCfg()) { P.state = "off"; return; }
@@ -102,9 +114,12 @@
       refresh();
     }
   }
+  /** Close the event stream and cancel a pending reconnect. */
   function disconnect() { clearTimeout(retryTimer); retryTimer = null; if (ctl && ctl.abort) { try { ctl.abort(); } catch (e) { /* closed */ } } ctl = null; P.state = "off"; }
   W.connect = connect; W.disconnect = disconnect;
   let cfgKey = "";
+  /** Keep the event stream in step with the sync settings: reconnect when provider, server address or token changed,
+   * and connect when it should be open but is not. */
   function pushTick() {
     const k = hasServerCfg() ? JSON.stringify([syncProvider(), (META().get("w5dServer", {}) || {}).url || "", !!(META().get("w5dServer", {}) || {}).token]) : "";
     if (k !== cfgKey) { cfgKey = k; srvReset(); disconnect(); }

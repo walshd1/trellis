@@ -31,6 +31,8 @@ const AppLock = (() => {
   const test = { wiped: 0 };
   let locked = false, release = null, obs = null, titleObs = null, parked = [], last = Date.now(), busy = false, mode = "enter", relabel = null;
   const read = () => { try { return C.norm(SafeJSON.or(localStorage.getItem(C.KEY), null)); } catch (e) { return null; } };
+  /** Store the lock record in localStorage (null removes it), then re-send the Web Push preferences so private previews
+   * and the service worker's lock flag follow the lock. */
   const write = r => {
     try { if (r) localStorage.setItem(C.KEY, JSON.stringify(r)); else localStorage.removeItem(C.KEY); } catch (e) { /* storage blocked */ }
     try { W10IUI.pushPrefsSync(); } catch (e) { /* no Web Push here */ } // private push previews and the service worker's lock flag follow the lock
@@ -63,6 +65,8 @@ const AppLock = (() => {
     let sig = T("locked"); relabel = setInterval(() => { const s = T("locked"); if (s !== sig) { sig = s; screen(true); } }, 1000); // the language catalogue arrives after start
     return true;
   }
+  /** Unlock the screen: stop the observers, remove the lock screen, put the parked content back, un-inert the body,
+   * clear <html data-lk>, release held renders and redraw. */
   function open() {
     locked = false;
     if (obs) obs.disconnect(); if (titleObs) titleObs.disconnect(); obs = titleObs = null; clearInterval(relabel);
@@ -77,6 +81,9 @@ const AppLock = (() => {
   /* The record went away while this page was locked: erased ("Forgot it?") or removed in another tab. Never open on that: this
      page still holds the library in memory. Reload instead, which starts from what storage now holds (R19-03). */
   const gone = () => { if (!test.noReload) location.reload(); return "wait"; };
+  /** Try to unlock with secret: "wait" during the back-off, "wrong" for a bad secret, "ok" after opening. The attempt
+   * is counted as failed before the slow check so parallel attempts see the wait (R19-08); success resets the counter.
+   * With no lock record it opens, or reloads when the record vanished while locked (gone()). */
   async function unlock(secret) {
     let r = read(); if (!r) return locked ? gone() : (open(), "ok");
     if (C.waitLeft(r, Date.now()) > 0) return "wait";
@@ -88,6 +95,8 @@ const AppLock = (() => {
   }
   /* "Lock now" locks every open tab of the app (idle and hidden locks stay per tab) */
   let bc = null; try { bc = new BroadcastChannel("trellis-lock"); bc.onmessage = m => { if (m.data === "lock") lock(); }; } catch (e) { /* no BroadcastChannel */ }
+  /** Lock this tab and tell the other tabs (BroadcastChannel). Without a lock set, toasts and opens Settings → General
+   * instead. Returns whether it locked. */
   function lockNow() {
     if (lock()) { try { bc.postMessage("lock"); } catch (e) { /* */ } return true; }
     toast(T("noPin")); try { go("settings/general"); } catch (e) { /* */ }
@@ -98,6 +107,8 @@ const AppLock = (() => {
   const fmtWait = ms => { const s = Math.ceil(ms / 1000); return s < 60 ? s + " s" : Math.ceil(s / 60) + " min"; };
   let tick = null;
   function status(msg, err) { const st = D.getElementById("lkSt"); if (st) { st.textContent = msg || ""; st.classList.toggle("lk-err", !!err); } }
+  /** Show the back-off countdown on the lock screen (status line updated every second, Unlock disabled) while the
+   * wrong-attempt wait lasts. Returns false when there is no wait. */
   function waitStatus() {
     clearInterval(tick); const r = read(); const left = r ? C.waitLeft(r, Date.now()) : 0;
     const btn = D.getElementById("lkGo"); if (btn) btn.disabled = left > 0;
@@ -144,6 +155,8 @@ const AppLock = (() => {
     return W.crypto.subtle.verify(ec ? { name: "ECDSA", hash: "SHA-256" } : { name: "RSASSA-PKCS1-v1_5" }, key, ec ? derToRaw(r.signature) : r.signature, data);
   }
   function bio() { try { const P = W.Capacitor && W.Capacitor.Plugins; return (P && P.NativeBiometric) || null; } catch (e) { return null; } }
+  /** Draw the lock screen dialog (#appLock): the forgotten-PIN wipe warning, or the PIN / passphrase form with Unlock,
+   * passkey and biometric buttons where available and Forgot. keep keeps the typed value across a redraw. */
   function screen(keep) {
     const r = read(); if (!r) return;
     let el = D.getElementById("appLock"); const prev = keep && el && D.getElementById("lkIn") ? D.getElementById("lkIn").value : "";
@@ -229,6 +242,8 @@ const AppLock = (() => {
   let msg = "", msgErr = false;
   const kindOf = f => (f.k && f.k.value === "pass" ? "pass" : "pin");
   const errOf = (kind, a, b) => { const c = C.check(kind, a); return c ? T(c === "pin" ? "errPin" : "errPass") : a !== b ? T("errMatch") : ""; };
+  /** Settings → General → App lock: without a lock, the form to set a PIN or passphrase; with one, idle minutes, lock
+   * when hidden, Lock now, passkey add / remove, change and remove forms, and the current message. */
   function setHTML() {
     const r = read(); const note = msg ? `<p class="lk-note ${msgErr ? "lk-err" : ""}" role="status">${esc(msg)}</p>` : "";
     const pw = (n, label, ac) => `<label>${esc(label)}<input class="ctl" type="password" name="${n}" autocomplete="${ac}" required></label>`;
@@ -249,6 +264,8 @@ const AppLock = (() => {
   function fill(el) { el = el || D.getElementById("lkSet"); if (el) el.innerHTML = setHTML(); }
   pkAvailable().then(v => { if (v !== pkOk) { pkOk = v; fill(); } });
   const say = (m, err) => { msg = m; msgErr = !!err; fill(); setTimeout(() => { msg = ""; }, 0); };
+  /** Check the current PIN typed in a settings form f (field c) with the same back-off and count-first rule as the lock
+   * screen. Returns the reset lock record when it is right, else null (with the message shown). */
   async function checkCur(f) {
     const r = read(); if (!r) return null;
     if (C.waitLeft(r, Date.now()) > 0) { say(T("wait", { time: fmtWait(C.waitLeft(r, Date.now())) }), true); return null; }

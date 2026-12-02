@@ -1,6 +1,9 @@
 /* Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a
  * worker (W11P; no strings of its own). It fills js/core/core.js's RenderPass (the pass, the memo drop and the outermost layers
- * of renderBody, renderSide, rowHTML, counts and kbMove); js/sync/live-upload.js adds W11P.upload. */
+ * of renderBody, renderSide, rowHTML, counts and kbMove); js/sync/live-upload.js adds W11P.upload.
+ * Loaded by a classic script tag in index.html after the view files (it fills RenderPass, which core.js declares); Node:
+ * module.exports = W11P. No ACT handlers or settings. Tests: test/perf-w11p.smoke.js, test/extension-order.smoke.js
+ * (test/perf-app.js measures it). */
 "use strict";
 const W11P = (() => {
   // no strings of its own: light rows reuse an existing translation ("sub.untitled")
@@ -48,6 +51,8 @@ const W11P = (() => {
   const reg = new Map(); let regN = 0;                   // light item id → {render: () => html, kind}
   let rowBudget = Infinity;                              // rowHTML: full rows left in this renderBody
   const isPh = el => el && el.classList && el.classList.contains("w11p-ph");
+  /** The placeholder markup of a light item (a row, board card, table row or page nav entry) with only its title,
+   * marked w11p-ph and aria-busy; extra is the colspan or depth. */
   function lightHTML(kind, t, id, extra) {
     const title = esc((t && (t.title || t.name)) || "") || `<em>${esc(IT("sub.untitled", "Untitled"))}</em>`;
     const tid = esc(t.id);
@@ -56,6 +61,7 @@ const W11P = (() => {
     if (kind === "nav") return `<div class="afp-pnav w11p-ph" style="--depth:${extra || 0}" data-w11p="${id}"><span class="twisty"></span><button class="nav" data-act="nav" data-route="page-${tid}"><span class="t">${title}</span></button></div>`;
     return `<div class="row w11p-ph${S.sel && S.sel.has(t.id) ? " picked" : ""}${S.openId === t.id ? " sel" : ""}" data-act="open" data-id="${tid}" data-w11p="${id}" aria-busy="true"${extra ? ` data-depth="${extra}" style="--depth:${extra}"` : ""}><span class="w11p-ph-c" aria-hidden="true"></span><div class="row-main"><div class="row-title">${title}</div></div></div>`;
   }
+  /** Register a light item's full render function under a new id and return its placeholder markup. */
   function light(kind, t, render, extra) { const id = "w" + (++regN).toString(36); reg.set(id, { render, kind }); W.stats.light++; return lightHTML(kind, t, id, extra); }
   /** items.map(render).join(""), but past `limit` items the rest are light items that become full near the screen.
    *  o: {kind: "row"|"card"|"tr"|"nav", limit, cols (tr), depth (nav), keep: item => true to always render in full}. */
@@ -73,6 +79,7 @@ const W11P = (() => {
     if (rowBudget > 0 || S.openId === t.id) { rowBudget--; return inner(); }
     return light("row", t, inner, o && o.depth);
   };
+  /** Parse html into a fragment to swap in (table rows inside a tbody). */
   const fragFor = (kind, html) => {
     const tpl = document.createElement("template");
     tpl.innerHTML = kind === "tr" ? `<table><tbody>${html}</tbody></table>` : html;
@@ -97,6 +104,8 @@ const W11P = (() => {
   /* One observed light item in 8; when it nears the screen it and its neighbours become full (thousands of observed
      targets would make every scroll frame pay for their intersection checks). */
   let io = null; const near = new WeakMap(); const STEP = 8;
+  /** Watch the placeholders on screen: every STEP-th one and the last are observed, and when one comes into view its
+   * STEP neighbours on each side are made full. Without IntersectionObserver all are made full at once. */
   function observe() {
     const phs = [...document.querySelectorAll("#viewBody .w11p-ph, #side .w11p-ph")]; if (!phs.length) return;
     if (typeof IntersectionObserver !== "function") { phs.forEach(hydrate); return; }
@@ -159,6 +168,8 @@ const W11P = (() => {
   /* Graph layout off the main thread (js/notes/zettel.js computeGraph for graphs over 600 notes): the pure layout function runs in a
      worker made from its own source. Where workers are refused (CSP, file:// pages) it runs on the main thread a moment later. */
   let layoutWorker = null, layoutSeq = 0; const layoutWait = new Map();
+  /** The graph layout worker, made once from the layout function's source (a blob URL). Returns false when workers are
+   * not available or the worker failed (its waiting callers then get null). */
   function workerFor(fn) {
     if (layoutWorker !== null) return layoutWorker;
     try {

@@ -1,4 +1,12 @@
-/* Trellis core: helpers, icons, state, persistence (claude.ai db or browser), mutations. */
+/* Trellis core: helpers, icons, state, persistence (claude.ai db or browser), mutations.
+ * Loaded by a classic script tag in index.html after engine.js, recur.js, parse.js, version.js, storage.js, ids.js and
+ * store.js, before ui-base.js and the feature files; nearly every feature file uses its globals (S, the shared helpers,
+ * createTask / updateTask / completeTask …, saveTask, toast, fmtDate …). initBackend() is called by js/core/main.js at
+ * the end of start-up. Fires hooks task:save / task:saved, task:beforeComplete, task:complete / task:completed,
+ * task:reopened, task:beforeTrash, project:complete / project:completed, settings:saved, toast:show; pipes task:patch,
+ * project:new, contexts:all, tags:all, toast:msg; layer duplicateProject. Registers Store.on("change") for persistence
+ * and re-render. No ACT handlers. Tests: test/helpers.test.js, test/contract.test.js, test/wave12-core.test.js,
+ * test/ids.test.js, test/ui-flows.smoke.js, test/storage-full.smoke.js, test/globals.smoke.js. */
 "use strict";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -14,6 +22,8 @@ const today = () => { const off = sondMin(); const n = wallNow(); return ymd(off
 const nowStr = () => stamp(wallNow());
 const parseYmd = Engine.parseYmd; // "YYYY-MM-DD…" → local midnight Date (js/core/engine.js)
 const diffDays = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
+/** Add n months to a YYYY-MM-DD date, keeping the day but clamping it to the target month's last day (Jan 31 + 1 → Feb
+ * 28/29). */
 const addMonths = (s, n) => { const d = parseYmd(s); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return ymd(d); };
 const norm = s => String(s || "").toLowerCase().replace(/[\s_\-]+/g, "");
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -81,6 +91,8 @@ const saveDownload = (filename, data, type) => {
 /* ---------- end of shared helpers ---------- */
 const ctx = () => Object.assign(Engine.ctxOf(wallNow(), S.settings), { vs: VS });
 
+/** A date for rows: today / tomorrow / yesterday, the weekday within the next week, else the chosen calendar system or
+ * date format, else a short month-day (with the year when it is not this year). */
 function fmtDate(s) {
   if (!s) return "";
   const n = diffDays(today(), s);
@@ -95,6 +107,7 @@ function fmtDate(s) {
 /** Settings → Calendar system, display only (null: Gregorian, or the ISO Date format). o: Intl options; none: the short
  * date, or the dmy/mdy/dmon Date format on that calendar's numbers. */
 const CALF = {};
+/** Format a date in the chosen non-Gregorian calendar system (formatters cached by calendar and options). */
 function fmtDateCal(s, o) {
   const cal = S.settings && S.settings.calendarSystem, f = S.settings.dateFormat; if (!s || !cal || cal === "gregory" || (!o && f === "iso")) return null;
   const n = !o && /^(dmy|mdy|dmon)$/.test(f || ""), k = cal + (o ? JSON.stringify(o) : f);
@@ -107,10 +120,13 @@ function fmtDateCal(s, o) {
 }
 /** A date with Intl options o on the Calendar system (else Gregorian): calendar headers, Upcoming / Forecast day subtitles. */
 const calLong = (d, o) => fmtDateCal(d, o) || parseYmd(d).toLocaleDateString(undefined, o);
+/** An "HH:MM" time in the user's locale (hour and minutes). */
 function fmtTime(t) { if (!t) return ""; const [h, m] = t.split(":").map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); }
 function fmtWhen(s) { if (!s) return ""; return fmtDate(s) + (hasTime(s) ? " " + fmtTime(s.slice(11, 16)) : ""); }
+/** A time estimate in minutes as 25m / 1h / 1h30m; above 4 hours "4h+" unless the estimate style is exact. */
 function fmtEst(m) { if (!m) return ""; if (m > 240 && S.settings.estimateStyle !== "exact") return "4h+"; return m >= 60 ? (m % 60 ? `${Math.floor(m / 60)}h${m % 60}m` : `${m / 60}h`) : `${m}m`; }
 function fmtSize(b) { if (b == null) return ""; return b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`; }
+/** "today", "yesterday" or "N days ago" for a time in ms. */
 function fmtAgo(ms) { const d = Math.floor((Date.now() - ms) / 864e5); return d <= 0 ? tx("ix.agoToday") : d === 1 ? tx("ix.agoYesterday") : tx("ix.agoDays", { count: d }); }
 
 const ICONS = {
@@ -168,10 +184,12 @@ const LEVELS = [[0, "Seedling"], [250, "Sprout"], [1000, "Sapling"], [2500, "Cli
 const levelLabel = name => (typeof I7 === "function" ? I7("lvl" + name, name) : name);
 /** The three default saved filters keep their stored English names; show them in the UI language until renamed. */
 const DEFAULT_FILTER_NAMES = { "f-quick": ["filterQuick", "Quick wins"], "f-week": ["filterWeek", "Due this week"], "f-low": ["filterLow", "Low energy"] };
+/** A saved filter's name; a built-in filter that still has its default name shows it translated. */
 function filterLabel(f) { const d = f && DEFAULT_FILTER_NAMES[f.id]; return d && f.name === d[1] && typeof I7 === "function" ? I7(d[0], d[1]) : (f && f.name) || ""; }
 
 /* Priority: stored on Vikunja's 0–5 scale; displayed in the chosen style */
 const PRIO_NAMES = ["None", "Low", "Medium", "High", "Urgent", "Do now"];
+/** A priority as text in the chosen style: Vikunja "!n Name", Mindwtr name (capped at Urgent), else P1–P4. */
 function prioLabel(p, style = S.settings.priorityStyle) {
   if (!p) return "";
   if (style === "vikunja") return `!${p} ${PRIO_NAMES[p]}`;
@@ -179,6 +197,7 @@ function prioLabel(p, style = S.settings.priorityStyle) {
   return p >= 4 ? "P1" : p === 3 ? "P2" : p === 2 ? "P3" : "P4";
 }
 const prioClass = p => p >= 4 ? "p1" : p === 3 ? "p2" : p === 2 ? "p3" : "p4";
+/** The [value, label] priority choices for the chosen style (Vikunja 0–5, Mindwtr 0–4, else P1–P4 as 4, 3, 2, 0). */
 function prioChoices(style = S.settings.priorityStyle) {
   if (style === "vikunja") return [[0, "Unset"], [1, "1 Low"], [2, "2 Medium"], [3, "3 High"], [4, "4 Urgent"], [5, "5 Do now"]];
   if (style === "mindwtr") return [[0, "None"], [1, "Low"], [2, "Medium"], [3, "High"], [4, "Urgent"]];
@@ -223,6 +242,7 @@ const CAP = { sample: null, assets: null, downloads: null };
 /* all(): the live tasks. During a render pass js/core/render-perf.js sets ALL_MEMO.on, and repeated calls reuse one scan of
    S.tasks (a fresh copy each time, so callers may sort it); saves, deletes and workspace scope changes drop the scan. */
 const ALL_MEMO = { on: 0, list: null, tasks: null };
+/** Every task that is not in Trash (a copy of a memoised list while ALL_MEMO is on and S.tasks is unchanged). */
 const all = () => {
   if (ALL_MEMO.on && ALL_MEMO.list && ALL_MEMO.tasks === S.tasks) return ALL_MEMO.list.slice();
   const l = Object.values(S.tasks).filter(t => !t.deletedAt);
@@ -295,6 +315,8 @@ function persistPage(g, del) { storePut("pages", g, del); }
 /** Place a record in S and write it as it is (no updatedAt): sync apply, migration. */
 function placeRecord(coll, rec) { Store.put(coll, rec, { touch: false, place: true }); }
 
+/** When any record (every workspace) or the settings are not schema 2 yet, migrate them all with Engine.migrateAll
+ * under origin "migrate" (as one write). */
 function migrateIfNeeded() { return RenderPass.write(() => {
   const needs = Store.records("tasks").some(t => t.v !== 2) || Store.records("projects").some(p => p.v !== 2) || S.settings.schema !== 2; // every workspace
   if (!needs) return;
@@ -327,6 +349,10 @@ function migrateQuickAddMode(raw) {
 const READY_Q = [];
 function whenReady(fn) { if (S.ready) setTimeout(fn, 0); else READY_Q.push(fn); }
 
+/** Start-up: pick the storage backend (claude.ai db, IndexedDB or localStorage; TrellisStorage.choose), load the
+ * library into the Store, wait briefly for the saved language's catalogue, apply the start page, mark the app ready,
+ * migrate, sweep and render, run READY_Q, and subscribe to live snapshots from the backend. A load failure or a 10 s db
+ * timeout shows the load error. */
 async function initBackend() {
   const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   const platform = (typeof window !== "undefined" && window.TRELLIS_PLATFORM) || null; // native/PWA builds set "desktop"|"android"|"ios"|"pwa"
@@ -382,6 +408,7 @@ function saveTaskSoon(t) { return RenderPass.write(() => { clearTimeout(debTimer
 function saveProject(p) { Store.put("projects", p); }
 function saveSettings() { Store.put("settings", S.settings); Hooks.emit("settings:saved"); }
 
+/** A new empty task record with every field at its default (schema 2, status inbox, new id, created now). */
 function blankTask() {
   return { v: 2, id: newId(), title: "", notes: "", status: "inbox", cancelled: false, projectId: null, sectionId: null, areaId: null, contexts: [], tags: [], priority: 0, energy: null, assignee: "",
     estimate: null, start: null, due: null, end: null, reviewAt: null, relStart: null, recurrence: null, reminders: [], firedKeys: {}, calEvents: {}, remindMode: "default", nagMin: 0,
@@ -395,6 +422,8 @@ function kanbanViewsFor(t) {
   if (p) (p.views || []).filter(v => v.kind === "kanban" && !v.bucketFilter).forEach(v => out.push(v));
   return out;
 }
+/** Put task t into the right bucket of each kanban view that shows it: the default bucket for a new or reopened task
+ * (unless it already has one), the done bucket on completion. */
 function placeInBuckets(t, mode) { // mode: "new" | "done" | "reopen"
   t.buckets = t.buckets || {};
   kanbanViewsFor(t).forEach(v => {
@@ -406,6 +435,9 @@ function placeInBuckets(t, mode) { // mode: "new" | "done" | "reopen"
   });
 }
 const isDoneStatus = t => t.status === "done" || t.status === "archived";
+/** Create and save a task from fields (activity starts with "created"; edit rules applied; a task created done gets a
+ * completion time unless completedAt: null is passed), place it in buckets and number it in its project. opts: by,
+ * implicitStatus. Returns the task. */
 function createTask(fields, opts = {}) { return RenderPass.write(() => {
   const t = Object.assign(blankTask(), fields);
   t.activity = [{ at: Date.now(), field: "created", from: null, to: null, by: opts.by || "you" }];
@@ -422,14 +454,19 @@ function createTask(fields, opts = {}) { return RenderPass.write(() => {
 }); }
 /* -- activity history (Plane-style field log) -- */
 const TRACKED = ["title", "status", "priority", "due", "planned", "start", "end", "reviewAt", "projectId", "sectionId", "assignee", "tags", "contexts", "estimate", "points", "cycleId", "modules", "recurrence", "percent"];
+/** Append an entry {at, field, from, to, by} to the task's activity log (last 200 kept). */
 function logActivity(t, field, from, to, by = "you") {
   t.activity = (t.activity || []).concat([{ at: Date.now(), field, from: from === undefined ? null : from, to: to === undefined ? null : to, by }]).slice(-200);
 }
+/** Log every tracked field that differs between prev and t (percent excepted). */
 function diffActivity(prev, t, by) {
   TRACKED.forEach(k => { const a = JSON.stringify(prev[k] ?? null), b = JSON.stringify(t[k] ?? null); if (a !== b && k !== "percent") logActivity(t, k, prev[k], t[k], by); });
 }
 /** Generic edit with Mindwtr status rules. */
 function clearBoardPos(t) { if (t.pos && t.pos.board != null) { t.pos = Object.assign({}, t.pos); delete t.pos.board; } }
+/** Apply patch to a task (after the task:patch pipe): a patch to done goes through completeTask; otherwise edit rules,
+ * activity log, board order and bucket changes, saving (soon with opts.soon), reminders, and moving subtasks with a
+ * moved task. Returns the task or null. */
 function updateTask(id, patch, opts = {}) {
   const t = S.tasks[id]; if (!t) return null;
   patch = Pipes.run("task:patch", patch, t, opts); // js/tasks/default-times.js: default times
@@ -455,14 +492,19 @@ function moveSubtasksWith(t) {
   kids.forEach(k => { const p = clone(k); k.projectId = t.projectId || null; k.sectionId = null; if (!t.projectId && t.areaId !== undefined) k.areaId = t.areaId || null; k.buckets = {}; placeInBuckets(k, "new"); diffActivity(p, k); saveTask(k); });
   toast(tx("toast.subtasksMoved", { count: kids.length }), () => before.forEach(b => { const k = S.tasks[b.id]; if (!k) return; Object.assign(k, { projectId: b.projectId, sectionId: b.sectionId, areaId: b.areaId, buckets: b.buckets }); saveTask(k); }));
 }
+/** Add delta to today's completion count in settings.log (never below 0) and save. */
 function logCompletion(delta) { const k = today(); S.settings.log = S.settings.log || {}; S.settings.log[k] = Math.max(0, (S.settings.log[k] || 0) + delta); saveSettings(); }
 /* Hooks "task:beforeComplete" (false: return c.result), then completeTaskNow (below the guards): "task:complete", the completion,
    "task:completed", c.after (CONTRACT.md section 5). */
 function completeTask(id, opts = {}) { const c = { id, opts }; return Hooks.ask("task:beforeComplete", c) ? completeTaskNow(id, opts) : c.result; }
+/** Complete a task between the task:complete and task:completed hooks, then run the c.after callbacks in reverse order. */
 function completeTaskNow(id, opts) {
   const c = { id, opts, after: [] }; Hooks.emit("task:complete", c);
   try { const r = c.result = completeTaskCore(id, opts); Hooks.emit("task:completed", c); return r; } finally { for (let i = c.after.length - 1; i >= 0; i--) c.after[i](); }
 }
+/** Mark a task done (Engine.complete): buckets, activity, save; create the next copy of a repeating task (numbered,
+ * relations copied); log the completion; toast with Undo (which also removes the next copy); run COMPLETE_HOOKS within
+ * the same undo step; advance a sequential project. */
 function completeTaskCore(id, opts = {}) {
   const t = S.tasks[id]; if (!t || isDoneStatus(t)) return;
   const before = clone(t);
@@ -481,6 +523,8 @@ function completeTaskCore(id, opts = {}) {
   afterProjectStepDone(t);
   return t;
 }
+/** Reopen a done task (Engine.reopen), put it back in its buckets, log it, and take back today's completion count if it
+ * was completed today. */
 function reopenTask(id) {
   const t = S.tasks[id]; if (!t) return;
   const wasToday = t.completedAt && ymd(new Date(t.completedAt)) === today();
@@ -499,8 +543,12 @@ function afterProjectStepDone(t) {
   const ok = typeof napInContext === "function" ? napInContext(p, t) : () => true;
   if (typeof nextActionPrompt === "function") setTimeout(() => { if (ok()) nextActionPrompt(p, scopeSection ? t.sectionId : null); }, 350);
 }
+/** Cancel a task (archived with cancelled: true, its previous status kept) with an Undo toast. */
 function cancelTask(id) { const t = S.tasks[id]; if (!t) return; const prev = clone(t); Object.assign(t, { prevStatus: t.status, status: "archived", cancelled: true, archivedAt: Date.now(), focused: false }); saveTask(t); remindersChanged(t); toast(tx("toast.cancelled"), () => { Object.assign(t, prev); saveTask(t); remindersChanged(t); }); }
+/** Archive a task now and update its reminders. */
 function archiveTask(id) { const t = S.tasks[id]; if (!t) return; Object.assign(t, { status: "archived", archivedAt: Date.now(), focused: false }); saveTask(t); remindersChanged(t); }
+/** Move a task to Trash (unless a task:beforeTrash hook refuses), closing it in the drawer; may offer to trash its
+ * subtasks too. opts.silent: no toast. */
 function trashTask(id, opts = {}) { return RenderPass.write(() => {
   if (!Hooks.ask("task:beforeTrash", { id, opts })) return;
   const t = S.tasks[id]; if (!t) return;
@@ -509,6 +557,7 @@ function trashTask(id, opts = {}) { return RenderPass.write(() => {
   if (!opts.silent && typeof trashSubtasksPrompt === "function" && trashSubtasksPrompt(t)) return; // js/tasks/outline.js: inline "also trash subtasks?" toast
   if (!opts.silent) toast(tx("toast.trashed"), () => restoreTask(id));
 }); }
+/** Restore a task from Trash into its buckets; refused (with a toast) while its project is in Trash. */
 function restoreTask(id) { return RenderPass.write(() => {
   const t = S.tasks[id]; if (!t) return;
   const p = S.projects[t.projectId];
@@ -524,6 +573,8 @@ function purgeStamp(r) {
   const n = v => (typeof v === "number" ? v : Date.parse(v) || 0);
   return Math.max(Date.now(), Math.max(n(r && r.updatedAt), n(r && r.createdAt), n(r && r.deletedAt)) + 31000);
 }
+/** Delete a task for good: a tombstone that wins over every copy, its calendar events and stored attachments removed,
+ * and relations to it dropped from other tasks. */
 function purgeTask(id) { return RenderPass.write(() => {
   const t = S.tasks[id]; if (!t) return;
   t.deletedAt = purgeStamp(t); // the tombstone (persistTask(t, true)) must win over every copy this device has seen
@@ -532,6 +583,7 @@ function purgeTask(id) { return RenderPass.write(() => {
   (t.relations || []).forEach(r => { const o = S.tasks[r.taskId]; if (o) { o.relations = (o.relations || []).filter(x => x.taskId !== id); saveTask(o); } });
   delete S.tasks[id]; persistTask(t, true); scheduleRender();
 }); }
+/** Duplicate a task (with its subtasks when it has any or is one), numbered in its project, with an Undo toast. */
 function duplicateTaskAction(id) {
   const t = S.tasks[id]; if (!t) return;
   if (typeof duplicateWithSubtasks === "function" && (Engine.childrenOf(t, S.tasks).length || Engine.parentOf(t, S.tasks))) return duplicateWithSubtasks(id); // js/tasks/outline.js
@@ -541,6 +593,8 @@ function duplicateTaskAction(id) {
   toast(tx("toast.duplicated"), () => purgeTask(copy.id));
   return copy;
 }
+/** Skip the current occurrence of a fixed repeating task (Recur.skip; refused for fluid repeats): moves it to its next
+ * date or creates the next copy, with an Undo toast. */
 function skipOccurrence(id) {
   const t = S.tasks[id]; if (!t || !t.recurrence || typeof Recur === "undefined") return;
   if (t.recurrence.strategy === "fluid") { toast(tx("toast.skipFixedOnly")); return; }
@@ -555,8 +609,11 @@ function skipOccurrence(id) {
     saveTask(nxt); remindersChanged(nxt); toast(nxt.due ? tx("toast.skippedNextDue", { when: fmtWhen(nxt.due).toLowerCase() }) : tx("toast.skippedNext"), undo);
   } else toast(tx("toast.skippedLast"), undo);
 }
+/** End a repeating task's series: the task is cancelled and its recurrence marked cancelledSeries. */
 function cancelSeries(id) { const t = S.tasks[id]; if (!t) return; Object.assign(t, { status: "archived", archivedAt: Date.now(), cancelled: true, focused: false }); t.recurrence = Object.assign({}, t.recurrence, { cancelledSeries: true }); saveTask(t); remindersChanged(t); toast(tx("toast.seriesCancelled")); }
+/** Relate two tasks (Engine.relate with kind) and save both. */
 function relateTasks(aId, bId, kind) { const a = S.tasks[aId], b = S.tasks[bId]; if (!a || !b) return; const [x, y] = Engine.relate(a, b, kind); Object.assign(a, x); Object.assign(b, y); saveTask(a); saveTask(b); }
+/** Remove the relation of kind between two tasks and save them; when b is gone, just drop a's relations to it. */
 function unrelateTasks(aId, bId, kind) { const a = S.tasks[aId], b = S.tasks[bId]; if (!a || !b) { if (a) { a.relations = a.relations.filter(r => r.taskId !== bId); saveTask(a); } return; } const [x, y] = Engine.unrelate(a, b, kind); Object.assign(a, x); Object.assign(b, y); saveTask(a); saveTask(b); }
 
 /* -- projects -- */
@@ -569,6 +626,8 @@ function defaultViews() {
     { id: newId(), kind: "kanban", title: "Kanban", buckets: b, doneBucket: b[2].id, defaultBucket: b[0].id },
   ];
 }
+/** Create and save a project from fields (after the project:new pipe): the first unused palette colour, default views
+ * and the default flow. Returns it. */
 function createProject(fields) {
   fields = Pipes.run("project:new", fields); // js/projects/project-completion.js: autoComplete
   const used = Object.values(S.projects).map(p => p.color);
@@ -579,7 +638,10 @@ function createProject(fields) {
   saveProject(p); return p;
 }
 function projectTasks(pid, includeDone = true) { return all().filter(t => t.projectId === pid && (includeDone || !isDoneStatus(t))); }
+/** The ids of every sub-project below project pid, at any depth. */
 function projectDescendants(pid) { const out = []; const walk = id => Object.values(S.projects).forEach(p => { if (p.parentId === id && !out.includes(p.id)) { out.push(p.id); walk(p.id); } }); walk(pid); return out; }
+/** Complete a project: its open tasks are completed (marked completedBy), the project archived as completed, with an
+ * Undo toast (project:complete hook first). */
 function completeProject(pid) {
   const c = { pid }; Hooks.emit("project:complete", c);
   const p = S.projects[pid];
@@ -590,12 +652,14 @@ function completeProject(pid) {
   }
   Hooks.emit("project:completed", c);
 }
+/** Cancel a project and its open tasks (marked cancelledBy), with an Undo toast that reactivates it. */
 function cancelProject(pid) {
   const p = S.projects[pid]; if (!p) return;
   projectTasks(pid, false).filter(t => t.status !== "reference").forEach(t => { Object.assign(t, { prevStatus: t.status, status: "archived", cancelled: true, archivedAt: Date.now(), cancelledBy: pid, focused: false }); saveTask(t); remindersChanged(t); });
   Object.assign(p, { status: "archived", cancelled: true, completedAt: null, archivedAt: Date.now() }); saveProject(p);
   toast(tx("toast.projectCancelled", { name: p.name }), () => reactivateProject(pid));
 }
+/** Reactivate a completed or cancelled project and reopen the tasks it closed. */
 function reactivateProject(pid) {
   const p = S.projects[pid]; if (!p) return;
   all().filter(t => t.cancelledBy === pid || t.completedBy === pid).forEach(t => { Object.assign(t, Engine.reopen(t, new Date())); delete t.cancelledBy; delete t.completedBy; placeInBuckets(t, "reopen"); saveTask(t); remindersChanged(t); });
@@ -609,6 +673,8 @@ function archiveProject(pid, on) {
 }
 /** Duplicate project: Mindwtr resets tasks (next, dates cleared, checklists unchecked) and keeps sections; Vikunja copies views. */
 function duplicateProject(pid) { return Layers.run("duplicateProject", duplicateProjectBase, arguments, this); }
+/** Copy a project with its views, buckets, sections and open tasks (reset to next, dates and progress cleared, buckets
+ * and sections remapped) as "<name> (Copy)". Returns the new project. */
 function duplicateProjectBase(pid) {
   const src = S.projects[pid]; if (!src) return;
   const vmap = {}, bmap = {}, smap = {};
@@ -635,6 +701,7 @@ function trashProject(pid, withTasks) {
   toast(tx("toast.projectTrashed", { name: S.projects[pid].name }), () => restoreProject(pid));
   return touched.length;
 }
+/** Restore a project from Trash with the sub-projects and tasks trashed with it; refused while its parent is in Trash. */
 function restoreProject(pid) {
   const p = S.projects[pid]; if (!p) return;
   if (p.parentId && S.projects[p.parentId] && S.projects[p.parentId].deletedAt) { toast(tx("toast.restoreParent")); return; }
@@ -642,16 +709,22 @@ function restoreProject(pid) {
   ids.forEach(id => { const x = S.projects[id]; x.deletedAt = null; delete x.trashedWith; saveProject(x); });
   Object.values(S.tasks).filter(t => t.trashedWith === pid).forEach(t => { t.deletedAt = null; delete t.trashedWith; placeInBuckets(t, isDoneStatus(t) ? "done" : "reopen"); saveTask(t); remindersChanged(t); });
 }
+/** Delete a project for good with the tasks and sub-projects trashed with it (tombstones that win over every copy). */
 function purgeProject(pid) {
   Object.values(S.tasks).filter(t => t.trashedWith === pid || (t.projectId === pid && t.deletedAt)).forEach(t => purgeTask(t.id));
   Object.values(S.projects).filter(x => x.id === pid || x.trashedWith === pid).forEach(x => { delete S.projects[x.id]; x.deletedAt = purgeStamp(x); persistProject(x, true); });
   scheduleRender();
 }
+/** Add a context (lower case, without @) to the settings list when new. Returns the normalised context. */
 function ensureContext(c) { c = c.toLowerCase().replace(/^@/, ""); if (!S.settings.contexts.includes(c)) { S.settings.contexts.push(c); saveSettings(); } return c; }
+/** Give a tag (lower case, without # + *) a palette colour in settings when new. Returns the normalised tag. */
 function ensureTag(l) { l = l.toLowerCase().replace(/^[#+*]/, ""); S.settings.tagColors = S.settings.tagColors || {}; if (!S.settings.tagColors[l]) { S.settings.tagColors[l] = PALETTE[Object.keys(S.settings.tagColors).length % PALETTE.length]; saveSettings(); } return l; }
+/** Add a person by name to settings.people when no one has that name yet (case-insensitive). Returns the trimmed name. */
 function ensurePerson(name) { name = (name || "").trim(); if (!name) return ""; S.settings.people = S.settings.people || []; if (!S.settings.people.some(p => p.name.toLowerCase() === name.toLowerCase())) { S.settings.people.push({ id: newId(), name, note: "", link: "" }); saveSettings(); } return name; }
 /** opts → Pipes "tags:all" / "contexts:all" (js/projects/dropped-tags.js leaves dropped ones out unless opts.withDropped). */
 function allTags(opts) { const set = new Set(Object.keys(S.settings.tagColors || {})); all().forEach(t => (t.tags || []).forEach(x => set.add(x))); return Pipes.run("tags:all", [...set].sort(), opts); }
+/** Every context in settings and on tasks, with the parents of nested contexts (a/b gives a), sorted, through the
+ * contexts:all pipe. */
 function allContexts(opts) { const set = new Set(S.settings.contexts || []); all().forEach(t => (t.contexts || []).forEach(x => { set.add(x); const parts = x.split("/"); for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join("/")); })); return Pipes.run("contexts:all", [...set].sort(), opts); }
 
 /* -- lifecycle sweep (auto-archive, trash purge) -- */
@@ -664,6 +737,8 @@ const sweepRunning = () => sweepDepth > 0;
 const spaceRec = r => typeof TrellisSpaces === "object" && TrellisSpaces.isSpaceRec(r);
 /** A task's myDay, focused, focusOrder, pinned or pos as this member sees it: a space record's are the member's own (C68, js/spaces/spaces.js vsGet) */
 const VS = (t, k) => (spaceRec(t) ? TrellisSpaces.vsGet(t, k) : t[k]);
+/** Periodic housekeeping over every workspace: run SWEEP_HOOKS, then Engine.lifecycle archives and purges tasks and
+ * projects past their retention (shared space records with default settings). */
 function sweep() {
   if (!S.ready) return;
   sweepDepth++;

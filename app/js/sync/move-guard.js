@@ -5,6 +5,8 @@
 W13E = W13E || { ops: {} }; // js/review/contexts-step.js merges into it too
 const MoveGuard = (() => {
   const W = {};
+  /** What kind of destination a sync provider id is: "server" (Trellis server or connector providers), "dropbox", or
+   * "files" (folder-style providers), which decides whether an attachment's file can follow. */
   const kindOf = id => { const p = SYNC_PROVIDERS.find(x => x.id === id); return p && p.kind === "server" || /selfhosted|server|connector/.test(id || "") ? "server" : id === "dropbox" ? "dropbox" : "files"; };
   const srvBase = () => String(((TrellisStorage.meta.get("w5dServer", {}) || {}).url) || "").trim().replace(/\/+$/, "");
   /** Is the destination changing at all? */
@@ -17,6 +19,7 @@ const MoveGuard = (() => {
     if (to.server !== undefined) return false; // another server: none of the old server's files are there
     const k = kindOf(to.provider); return k === "dropbox" ? !!a.dbx : k === "server" ? !!a.blob && !a.dbx : false;
   }
+  /** Whether an attachment's file is available on this device (an object URL, or in local file storage). */
   async function here(a) { const F = window.W7D && W7D.files; if (!F) return false; if (F.urls && F.urls.get(a.id)) return true; try { return !!(await F.getFile(a.id)); } catch (e) { return false; } }
   /** → [{kind, o, a}] of attachments that can't come along. */
   async function missingFor(to) {
@@ -28,6 +31,8 @@ const MoveGuard = (() => {
       }
     return out;
   }
+  /** Mark the given attachments (list of {kind, o, a}) as missing because sync moved (missing: "sync-move"), saving
+   * each task or project once. */
   function mark(list) {
     const by = new Map(); list.forEach(x => { const k = x.kind + ":" + x.o.id; if (!by.has(k)) by.set(k, { kind: x.kind, id: x.o.id, ids: new Set() }); by.get(k).ids.add(x.a.id); });
     by.forEach(g => {
@@ -39,6 +44,9 @@ const MoveGuard = (() => {
   let pend = null;
   const mw = document.getElementById("modalWrap"); // the dialog closing (Cancel, Esc, outside click, Continue) answers moveGuard
   new MutationObserver(() => { if (mw.hidden && pend) { const p = pend; pend = null; p.res(p.go); } }).observe(mw, { attributes: true, attributeFilter: ["hidden"] });
+  /** Before sync moves to destination to: when some attachments' files cannot follow, list them in a modal and resolve
+   * to the user's choice (true = move anyway, after ACT op mv-go marked them missing); true at once when nothing is
+   * affected. A newer call cancels a pending one (false). */
   async function moveGuard(to) {
     to = to || {}; if (!moving(to)) return true;
     const list = await missingFor(to); W.last = list; if (!list.length) return true;

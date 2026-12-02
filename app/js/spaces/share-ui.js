@@ -166,6 +166,7 @@ const TrellisShareUI = (() => {
     const ps = projList(wsId); if (!PR.pid || !ps.some(p => p.id === PR.pid)) PR.pid = ps.length ? ps[0].id : null;
     drawProj();
   }
+  /** The live projects of workspace wsId, sorted by name. */
   const projList = wsId => Object.values(Store.all("projects")).filter(p => p && !p.deletedAt && p.workspaceId === wsId).sort((a, b) => String(a.name).localeCompare(String(b.name)));
   /** The project-roles dialog: a project picker and, per member below admin, its role on that project. */
   function projHTML() {

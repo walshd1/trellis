@@ -3,7 +3,9 @@
  * Each server keeps its own copy of the preferences (w10iPush.servers: [{base, ws, prefs}], ws = the workspace prefix the
  * server belongs to), so a lock set in one workspace reaches the server of another one too. A server other than the
  * current one is reached with that workspace's address and token (device meta "<ws>w5dServer", its token in the vault).
- * When the preferences change while a request is out (the lock set or removed meanwhile) the loop sends them again. */
+ * When the preferences change while a request is out (the lock set or removed meanwhile) the loop sends them again.
+ * Loaded lazily through W13C.call (js/tasks/link-titles.js maps pushSync / pushAdd to this file); no ACT or hooks.
+ * Tests: test/applock.smoke.js (the lock reaching every server). */
 "use strict";
 (() => {
   const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);

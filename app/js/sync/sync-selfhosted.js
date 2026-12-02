@@ -7,6 +7,8 @@
   if (typeof registerSyncProvider !== "function" || typeof TrellisSyncHttp === "undefined") return;
   const SERVER = "Trellis Sync";
   let mcpP = null;
+  /** The claude.ai MCP client (window.claude.use("mcp")), asked for once and cached; null outside claude.ai or when
+   * refused. */
   const getMcp = () => mcpP || (mcpP = (window.claude && typeof window.claude.use === "function") ? Promise.resolve(window.claude.use("mcp")).catch(() => null) : Promise.resolve(null));
   registerSyncProvider({
     id: "trellis-connector",

@@ -1,4 +1,7 @@
-/* Save-failure banner with Try again, instead of a passing toast; it stays until a save works again (prefix w10u). */
+/* Save-failure banner with Try again, instead of a passing toast; it stays until a save works again (prefix w10u).
+ * Loaded by a classic script tag in index.html after core.js. A failed or quota-exceeded write shows the banner; Try again
+ * writes every record again and flushes; the next change in the Store retries on its own (Store.on change).
+ * ACT: w10u-save-retry, w10u-save-hide. No settings. Tests: test/wave10-ui.smoke.js, test/extension-order.smoke.js. */
 "use strict";
 (() => {
   const IT = LXP("w10u.");
@@ -12,17 +15,22 @@
   // does the same in the background. The banner closes itself once a full write goes through.
   const SV = { failing: false, quota: false, errAt: 0, busy: false, still: false, auto: null };
   const txk = k => (typeof tx === "function" ? tx(k) : k);
+  /** The save-failure banner: the message (a storage-full one for quota errors, "Still couldn't …" after a failed
+   * retry) and the Try again button (Saving… while busy). */
   function bannerHTML() {
     const head = SV.still ? IT("sbStill", "Still couldn't save your latest changes.") : IT("sbHead", "Your latest changes could not be saved.");
     const body = SV.quota ? IT("sbQuota", "Storage is full. Empty the trash or delete old tasks, then try again.") : IT("sbBody", "They are kept in this window for now. Check your storage or connection, then try again.");
     return `<div class="w10u-sb-t"><b>${esc(head)}</b> <span>${esc(body)}</span></div><div class="w10u-sb-b"><button type="button" class="btn sm primary" data-act="w10u-save-retry" ${SV.busy ? "disabled" : ""}>${esc(SV.busy ? IT("sbBusy", "Saving…") : IT("sbRetry", "Try again"))}</button><button type="button" class="icon-btn" data-act="w10u-save-hide" aria-label="${esc(IT("sbHide", "Hide this message"))}" title="${esc(IT("sbHide", "Hide this message"))}">${typeof ic === "function" ? ic("x") : "×"}</button></div>`;
   }
+  /** Show the save-failure banner (created once, role alert). */
   function showBanner() {
     let el = document.getElementById("w10u-savebar");
     if (!el) { el = document.createElement("div"); el.id = "w10u-savebar"; el.className = "w10u-savebar"; el.setAttribute("role", "alert"); document.body.appendChild(el); }
     el.innerHTML = bannerHTML(); el.hidden = false;
   }
   function hideBanner() { const el = document.getElementById("w10u-savebar"); if (el) el.remove(); }
+  /** Called when a save fails (quota: storage is full): record it and show the banner, unless a retry is running (it
+   * reports the outcome). */
   function saveFailed(quota) {
     SV.errAt = Date.now(); SV.quota = !!quota;
     if (SV.busy) return; // the retry in progress reports the outcome
@@ -35,6 +43,9 @@
     if (hit) { try { saveFailed(msg === txk("toast.saveQuota")); } catch (e) { console.error(e); } return false; }
   });
   const curStore = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.current) || null;
+  /** Try again: write every task, project, page and the settings again and flush the store, then wait 350 ms. Resolves
+   * true (banner hidden, a "saved" toast when it had failed) or false (banner shown again). silent: no banner while it
+   * runs. */
   function retrySave(silent) {
     if (SV.busy) return Promise.resolve(false);
     SV.busy = true; const t0 = Date.now(); SV.errAt = 0; if (!silent) showBanner();

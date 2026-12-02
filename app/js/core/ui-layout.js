@@ -1,7 +1,11 @@
 /* Trellis layout shell: phone tab bar + capture sheet, navigation sheet, theme (System / Light / Dark),
    docked reminder alerts, popover dismissal, and small Focus-strip tweaks.
    Structure follows Mindwtr's documented mobile navigation (bottom tabs: Inbox, Focus, Capture, Review, Menu);
-   behaviour only, Trellis's own look and wording. */
+   behaviour only, Trellis's own look and wording.
+   Loaded by a classic script tag in index.html after ui-base.js (an inline script in the head applies the saved theme
+   before first paint). Fires capture:open / capture:opened. ACT: set-theme, capture, cap-close, form:cap, search-open,
+   al-fold, habits-toggle. Registers AFTER (the Focus strip habit toggle, popover placement) and ALERT_AFTER
+   (dockAlerts). Tests: test/ui-layout.smoke.js. */
 "use strict";
 
 /* ---------- theme (per device) ---------- */
@@ -17,6 +21,8 @@ if (typeof DENSITIES !== "undefined" && !DENSITIES.includes("condensed")) DENSIT
 
 /* ---------- phone tab bar ---------- */
 let tabHTML = "";
+/** Draw the phone tab bar: Inbox (with its count), Focus, Capture, the configurable slot tab and More (the navigation
+ * sheet); redrawn only when its markup changes. */
 function renderTabbar() {
   const el = $("#tabbar"); if (!el) return;
   const r = String(S.route || ""); const navOpen = document.body.classList.contains("nav-open");
@@ -46,6 +52,8 @@ function captureDest(p) {
   if (p.status) return STATUS[p.status] || p.status;
   return L("nav.inbox");
 }
+/** Update the capture sheet's preview: the parsed chips and where the task goes for one line, a count for several lines
+ * (they go to the Inbox). */
 function capturePreview() {
   const ta = $("#capText"); if (!ta) return;
   const v = ta.value; const lines = v.split(/\r?\n/).filter(x => x.trim());
@@ -71,6 +79,7 @@ function openCapture(text = "") {
   const ta = $("#capText"); ta.value = text; capturePreview(); setTimeout(() => ta.focus(), 20);
   Hooks.emit("capture:opened", text);
 }
+/** Close the capture sheet (focus returns to the Capture tab on a phone). Returns false when it was not open. */
 function closeCapture() { const w = $("#capSheet"); if (!w || w.hidden) return false; w.hidden = true; w.innerHTML = ""; document.body.classList.remove("cap-open"); const b = $("#tabbar .tab-cap"); if (b && isPhone()) b.focus(); return true; }
 /** opts.keep: stay open for the next capture (Mindwtr Shift+Enter); opts.open: open the new task in the editor (Ctrl/Cmd+Enter). */
 function saveCapture(opts = {}) {
@@ -115,6 +124,8 @@ function closeSheets() {
 
 /* ---------- reminder alerts: a docked, collapsible stack with a count (never covers content on phones) ---------- */
 ALERT_AFTER.push(() => dockAlerts());
+/** Stack the reminder alerts under a header with their count that folds them (folded by default on a phone); on wider
+ * screens only with two or more alerts. */
 function dockAlerts() {
   const el = $("#alerts"); if (!el) return;
   const old = el.querySelector(".al-head"); if (old) old.remove();

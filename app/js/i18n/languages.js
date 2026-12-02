@@ -1,8 +1,16 @@
 /* Trellis i18n extras (languages.js): interface languages, right-to-left layout, locale-aware dates and numbers,
  * first day of the week from the language, and a time-zone setting.
- * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, i18n chapter, "Module notes kept out of start-up files". */
+ * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, i18n chapter, "Module notes kept out of start-up files".
+ * Loads at start-up (index.html, after js/i18n/i18n.js); global I18nX (LANGS, CODES, preload, ensure, sync, resolve, locale,
+ * weekStartFor, translateLiterals, lits, wallNowTz, pickerHTML, regionHTML …) plus tzWallNow and ixLangPickerHTML; wraps
+ * I18n.setLanguage / languages, Date#toLocale*String (cached formatters), QuickAdd's parsers and ACT fl-change. Other languages'
+ * catalogues load on first use (ensure). ACT: px-lang, ix-tz, ix-ws. Registers: Hooks render:before / render:after,
+ * SETTINGS_SECTIONS ix-region (Appearance), a MutationObserver for the literal fallback. Node: requiring it gives I18nX.
+ * Tests: test/i18n-extra.test.js, test/i18n-extra.smoke.js, test/i18n-extra.build.test.js, test/perf-w11p.smoke.js. */
 "use strict";
 const I18nX = (() => {
+  /** Translate key k with vars v, or fill the English fallback fb (key itself when no fallback) when the catalogue has
+   * no entry or I18n is missing. */
   const IX = (k, fb, v) => { let r = null; try { if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) { /* missing catalogue */ } return r && r !== k ? r : String(fb == null ? k : fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
   /** [code, Intl locale, direction, native name]; the "lang.<code>" keys win when a catalogue has them. */
   const LANGS = [["en", "en", "ltr", "English"], ["es", "es", "ltr", "Español"], ["de", "de", "ltr", "Deutsch"], ["fr", "fr", "ltr", "Français"], ["pt-BR", "pt-BR", "ltr", "Português (Brasil)"], ["ar", "ar", "rtl", "العربية"],
@@ -31,14 +39,20 @@ const I18nX = (() => {
    * Until it arrives (or if it cannot be loaded) strings fall back to English. preload() lets start-up wait for it. */
   const fetching = {};
   const LANG_HINT = "trellis-lang-v1"; let hinted = null;
+  /** Remember the language this device showed (localStorage hint) so the next start can begin loading its catalogue
+   * early. */
   function rememberLang(code) { if (hinted === code) return; hinted = code; try { if (typeof localStorage !== "undefined") localStorage.setItem(LANG_HINT, code); } catch (e) { /* private mode */ } }
   /** Embedded values escape backslashes and line breaks (scripts/i18n-embed.js esc()). */
   const unesc = v => (v.indexOf("\\") < 0 ? v : v.replace(/\\(\\|n)/g, (m, c) => (c === "n" ? "\n" : "\\")));
   const G = typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : {};
+  /** In Node only (tests, scripts): read app/locales/<code>.json synchronously; null in a browser or when the file is
+   * missing. */
   const nodeCat = code => {
     if (typeof window !== "undefined" || typeof require !== "function" || typeof __dirname !== "string") return null;
     try { const fs = require("fs"), p = require("path"); const f = p.join(__dirname, "..", "..", "locales", code + ".json"); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null; } catch (e) { return null; }
   };
+  /** A fetched catalogue arrived: register it, drop the literal map, and when it is the current language re-render
+   * everything. Returns the code. */
   function arrived(code, cat) {
     loaded[code] = true; I18n.register(code, cat); litMap = null;
     if (I18n.lang === code) { applied = null; pendingFull = true; rerender(); }
@@ -54,6 +68,9 @@ const I18nX = (() => {
       (document.head || document.documentElement).appendChild(el);
     });
   }
+  /** Load and register language code's catalogue once (see the comment above): an embedded or preloaded catalogue at
+   * once, in Node from the file, else fetch locales/<code>.json (or a script tag where fetch cannot read it). English
+   * and unknown codes are skipped. */
   function ensure(code) {
     if (loaded[code] || !hasI18n() || code === "en") return;
     if (CATS[code] && CATS.__keys) {
@@ -114,6 +131,9 @@ const I18nX = (() => {
      built-ins apply (ECMA-402 ToDateTimeOptions); unusual options (dateStyle/timeStyle) and invalid dates take the built-in. */
   const DTF = new Map();
   const DATE_F = ["weekday", "year", "month", "day"], TIME_F = ["dayPeriod", "hour", "minute", "second", "fractionalSecondDigits"];
+  /** A cached Intl.DateTimeFormat for a Date#toLocale*String call (fn, locales, options) with the same default fields
+   * the built-in adds; null for dateStyle / timeStyle or options that cannot be keyed, so the built-in is used. The
+   * cache is cleared past 500 entries. */
   function fmtFor(fn, loc, opt) {
     if (opt != null && typeof opt !== "object") return null;
     if (opt && (opt.dateStyle || opt.timeStyle)) return null;
@@ -156,6 +176,9 @@ const I18nX = (() => {
 
   /* ---------- apply the language ---------- */
   let applied = null, pendingFull = false;
+  /** Make I18n's language, the Intl locale, <html lang> and dir and (with automatic week start) S.settings.weekStart
+   * match the settings. Returns true when language or locale changed (the shell and literals are then translated after
+   * the next render). */
   function sync() {
     if (!hasI18n()) return false;
     const code = resolve(pref()); ensure(code);
@@ -198,12 +221,16 @@ const I18nX = (() => {
   /* ---------- quick add: pass the UI language to the parser ---------- */
   if (typeof QuickAdd !== "undefined") {
     const curLang = () => (hasI18n() ? I18n.lang : "en");
+    /** Wrap QuickAdd.parse / parseBatch / parseDate once so the parser gets the UI language unless the caller passes
+     * one. */
     const wrap = name => { const o = QuickAdd[name]; if (typeof o !== "function" || o.__ix) return; const w = name === "parseDate" ? (text, now, settings) => o(text, now, Object.assign({ lang: curLang() }, settings || {})) : (text, opts) => o(text, Object.assign({ lang: curLang() }, opts || {})); w.__ix = true; QuickAdd[name] = w; };
     ["parse", "parseBatch", "parseDate"].forEach(wrap);
   }
 
   /* ---------- sidebar entries registered by other modules: translate their labels ---------- */
   const NAV_KEYS = { duesoon: 1, jira: 0, templates: 1, "review-projects": 1, anytime: 1, forecast: 1, outline: 1, cycles: 1, modules: 1, analytics: 1, stickies: 1, timeline: 1, recurring: 1, "finish-day": 1, worklog: 1, habits: 1, boards: 1, tomorrow: 1, planned: 1, all: 1, countdowns: 1, "focus-stats": 1 };
+  /** Give sidebar entries registered by other modules (NAV_EXTRA, routes in NAV_KEYS) a translated label getter
+   * (ix.nav.<route>), once per entry. */
   function patchNav() {
     if (typeof NAV_EXTRA === "undefined") return;
     NAV_EXTRA.forEach(x => {
@@ -224,6 +251,8 @@ const I18nX = (() => {
     const opts = [["auto", IX("ix.langAuto", "Automatic ({name})", { name: IX("lang." + auto, nativeName(auto)) })]].concat(CODES.map(c => [c, IX("lang." + c, nativeName(c))]));
     return `<label>${esc(IX("ix.language", "Language"))}<select class="ctl" data-act-change="px-lang" data-ix-lang="1">${opts.map(([v, l]) => `<option value="${esc(v)}" lang="${esc(v === "auto" ? "" : v)}" ${(p || "auto") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   }
+  /** Settings → Language and region: the time-zone select (device zone or a chosen one), the first day of the week
+   * (automatic from the language or fixed), and a sample of the current date, time and number formats. */
   function regionHTML() {
     const st = S.settings; const z = st.timeZone && validTz(st.timeZone) ? st.timeZone : ""; const dz = deviceZone();
     const wsAuto = !!st.weekStartAuto; const ws = st.weekStart == null ? 1 : st.weekStart;
@@ -258,7 +287,7 @@ const I18nX = (() => {
     };
     // The calendar's own "Week starts on" select is an explicit choice: stop following the language.
     const fl = ACT["fl-change"];
-    if (typeof fl === "function" && !fl.__ix) { const w = function (el) { try { if (el && el.dataset && el.dataset.k === "weekStart") S.settings.weekStartAuto = false; } catch (e) { /* */ } return fl.apply(this, arguments); }; w.__ix = true; ACT["fl-change"] = w; }
+    if (typeof fl === "function" && !fl.__ix) { const w = function (el) { try { if (el && el.dataset && el.dataset.k === "weekStart") S.settings.weekStartAuto = false; } catch (e) { /* */ } return fl.apply(this, arguments); }; /** ACT fl-change wrapper: choosing the calendar's own week start turns automatic week start off, then runs the original handler. */ w.__ix = true; ACT["fl-change"] = w; }
   }
 
   /* ---------- right-to-left layout ---------- */
@@ -298,6 +327,8 @@ const I18nX = (() => {
    * catches labels in older modules that have not been migrated yet. Off in English. */
   const SKIP = ".row-title,.row-notes,.notes-line,.pnav,.ctx-drop,.area-name,[data-route^='filter-'],[data-route^='project-'],textarea,code,pre,.cmt,[contenteditable],[data-ix-skip],#d-notes-preview,.md,.toast-msg";
   let litMap = null, litLang = null;
+  /** The English-literal → translation map for the current language: every catalogue value without placeholders whose
+   * translation differs (first key wins). Cached per language; empty in English. */
   function lits() {
     const L = hasI18n() ? I18n.lang : "en";
     if (litLang === L && litMap) return litMap;
@@ -308,6 +339,8 @@ const I18nX = (() => {
     return litMap;
   }
   const ATTRS = ["placeholder", "aria-label", "title"];
+  /** Translate one added node with map M: a text node whose trimmed text is an English catalogue value, and the
+   * placeholder / aria-label / title attributes of an element and its descendants, skipping user content (SKIP). */
   function litNode(n, M) {
     if (n.nodeType === 3) {
       const v = n.nodeValue, k = v.trim(); if (!k || k.length > 400) return;
@@ -321,6 +354,8 @@ const I18nX = (() => {
     const list = []; while ((t = w.nextNode())) list.push(t);
     list.forEach(x => litNode(x, M));
   }
+  /** Translate the hard-coded English literals under root (default the whole body) into the current language; does
+   * nothing in English. */
   function translateLiterals(root) {
     if (typeof document === "undefined" || !hasI18n() || I18n.lang === "en") return;
     const M = lits(); if (!M.size) return;
@@ -339,6 +374,7 @@ const I18nX = (() => {
   }
   /** Static shell markup (top bar) that no render() rewrites. */
   const SHELL = [["#search", "placeholder", "ix.searchPh", "Search or filter  ( / )"], [".menu-btn", "aria-label", "ix.openLists", "Open lists"], ['.top [data-act="help"]', "title", "ix.shortcutsTip", "Keyboard shortcuts (?)"], ['.top [data-act="help"]', "aria-label", "ix.shortcuts", "Keyboard shortcuts"]];
+  /** Translate the static top-bar attributes (search placeholder, menu and help labels) that no render() rewrites. */
   function shell() {
     if (typeof document === "undefined") return;
     SHELL.forEach(([sel, attr, k, fb]) => { document.querySelectorAll(sel).forEach(el => { const v = IX(k, fb); if (el.getAttribute(attr) !== v) el.setAttribute(attr, v); }); });

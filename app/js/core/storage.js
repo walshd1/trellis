@@ -22,6 +22,11 @@
  *
  * Device meta (deviceId, device name, sync tombstones, sync settings) is per device and never part of synced settings:
  * it lives in localStorage (mirrored into IndexedDB "kv/meta" on native/PWA builds).
+ *
+ * Loading: a classic script tag in index.html before store.js and core.js (global TrellisStorage: the backends, choose(),
+ * device meta and tombstones); Node: module.exports. No ACT handlers, hooks or settings.
+ * Tests: test/oplog.test.js, test/storage-full.smoke.js, test/sync-merge.test.js, test/crdt-converge.test.js,
+ * test/wave9-pages.test.js, test/wave12-core.smoke.js, test/platform.smoke.js, test/fixes-data.test.js.
  */
 "use strict";
 const TrellisStorage = (() => {
@@ -39,12 +44,15 @@ const TrellisStorage = (() => {
 
   /* ---------- device meta ---------- */
   let metaObj = null, metaMirror = null;
+  /** The device meta object, read once from localStorage (META_KEY; empty when missing or unreadable) and then kept in
+   * memory. */
   function loadMeta() {
     if (metaObj) return metaObj;
     metaObj = {};
     if (hasLS()) { try { metaObj = SJ.or(localStorage.getItem(META_KEY), {}) || {}; } catch (e) { metaObj = {}; } }
     return metaObj;
   }
+  /** Write the device meta to localStorage and hand a copy to the IndexedDB mirror when one is set (errors ignored). */
   function saveMeta() {
     if (hasLS()) { try { localStorage.setItem(META_KEY, JSON.stringify(metaObj)); } catch (e) {} }
     if (metaMirror) { try { metaMirror(clone(metaObj)); } catch (e) {} }
@@ -53,6 +61,8 @@ const TrellisStorage = (() => {
      is open on this device (meta.workspace + meta.wsConf[id].sync === "own"), these sync keys read and write "ws:<id>:<key>",
      so its sync target, credentials, encryption and sync bookkeeping are its own. Other keys are shared. */
   const WS_KEYS = ["sync", "webdav", "syncEnc", "syncEncKeys", "settingsTrack", "settingsTombstones", "tombstones", "settingsEdits", "syncGroups", "syncHistory", "gxDropbox", "gxMs", "gxAutoSync", "w5dServer", "gxSources", "gxSourcesAuto", "gxPkce"];
+  /** The key prefix of the open workspace when it syncs on its own ("ws:<id>:"); empty for the default or a shared
+   * workspace. */
   function wsPrefix() { const o = loadMeta(); const w = o.workspace; const c = w && w !== "default" && o.wsConf && o.wsConf[w]; return c && c.sync === "own" ? "ws:" + w + ":" : ""; }
   const mk = k => (WS_KEYS.includes(k) ? wsPrefix() + k : k);
   /** Tombstones recorded in this task, not yet in the meta: resolved meta key → Map(id → deleted at). @type {Map<string, Map<string, number>> | null} */
@@ -65,6 +75,7 @@ const TrellisStorage = (() => {
     wsPrefix, WS_KEYS,
     _replace(o) { metaObj = o || {}; },
   };
+  /** This device's id from device meta, made and stored on first use. */
   function deviceId() {
     let id = meta.get("deviceId");
     if (!id) { id = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); meta.set("deviceId", id); }
@@ -79,6 +90,8 @@ const TrellisStorage = (() => {
     let m = tbPending.get(k); if (!m) tbPending.set(k, (m = new Map()));
     m.set(id, Math.max(m.get(id) || 0, ts || Date.now()));
   }
+  /** Write the pending sync tombstones into device meta (newest time per id kept) and drop those older than
+   * TOMBSTONE_TTL. */
   function flushTombstones() {
     const p = tbPending; tbPending = null; if (!p) return;
     const now = Date.now(); const o = loadMeta();
@@ -89,6 +102,8 @@ const TrellisStorage = (() => {
     });
     saveMeta();
   }
+  /** Wrap a backend's deleteTask / deleteProject / deletePage so each deletion also records a sync tombstone (ts: its
+   * time). Returns the same object. */
   const withTombstones = store => Object.assign(store, {
     deleteTask: (orig => (id, ts) => { recordTombstone(id, ts); return orig(id); })(store.deleteTask),
     deleteProject: (orig => (id, ts) => { recordTombstone(id, ts); return orig(id); })(store.deleteProject),
@@ -105,6 +120,9 @@ const TrellisStorage = (() => {
   const BACKEND_KEY = "trellis-backend-v1";
   const WEB_IDB = "trellis-web";
   const SHRINK_BELOW = 1024 * 1024; // characters of JSON
+  /** The localStorage backend: the whole library as one JSON blob, written 250 ms after a change (and on flush). On a
+   * quota error it moves the data to IndexedDB "trellis-web" and marks BACKEND_KEY, and moves it back at load when it
+   * has shrunk; the op log lives under its own key until then. opts: getState, indexedDB, idbName, onWriteError. */
   function LocalStorageStorage(opts = {}) {
     const getState = opts.getState || (() => ({ tasks: {}, projects: {}, settings: {} }));
     const idbFactory = opts.indexedDB !== undefined ? opts.indexedDB : (globalThis.indexedDB || null);

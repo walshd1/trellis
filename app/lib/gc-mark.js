@@ -30,7 +30,10 @@
  *   TrellisGcMark.watermark({members: [{kid, status, nodes, addedAt, cut?: {node: seq}}], me, myLow, myLegacyAt, peers: Map(kid → {have, seen}),
  *     now, staleMs}) → {below: Map(node → ms), counted: [kid], stale: [kid], why: "" | "legacy" | "unknown"}
  *   TrellisGcMark.stale(peerGc, myLow) → bool;  raise(prev, next) → the per-node maximum;  toObj(map) / fromObj(obj);
- *   hlcMs(hlc) → ms;  SKEW_MS, STALE_DAYS */
+ *   hlcMs(hlc) → ms;  SKEW_MS, STALE_DAYS
+ *
+ * Loaded on demand by js/spaces/p2p.js (LIBS) and js/spaces/spaces.js (E2E_LIBS). No ACT handlers, hooks or
+ * settings. Tests: test/p2p-gc.test.js, test/r16.test.js. */
 "use strict";
 const TrellisGcMark = (() => {
   const SKEW_MS = 5 * 60 * 1000, STALE_DAYS = 90, DAY = 864e5;

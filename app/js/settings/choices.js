@@ -8,7 +8,9 @@
  * Choices.add(def) registers a row (other modules may push to CHOICES at start-up instead); Choices.shapes() gives
  * {key: {type, options | min/max, scope}} for a settings file allow-list.
  * Features (area "features", rows F-<group>): one switch per optional Lazy group (a group with a key and a label; CONTRACT.md
- * section 5 "Lazy groups"), with its size; the row reads Lazy.on(id), so an unset key shows the group's default. */
+ * section 5 "Lazy groups"), with its size; the row reads Lazy.on(id), so an unset key shows the group's default.
+ * ACT: cho-apply, cho-set, cho-reset, cho-tool, cho-offer, cho-link. Tests: test/choices.smoke.js, test/features.smoke.js,
+ * test/r10-views.smoke.js. */
 "use strict";
 const Choices = (() => {
   const T = (k, fb, v) => LX("cho." + k, fb, v);
@@ -122,6 +124,8 @@ const Choices = (() => {
 
   /* ---------- registry ---------- */
   const byId = id => CHOICES.find(c => c.id === id) || null;
+  /** Register a row (or replace the row with the same id) in CHOICES. Needs an id and a key, lp or link; the type
+   * defaults to "link", "bool" (all option values boolean) or "enum". Returns the stored row. */
   function add(def) {
     if (!def || !def.id || (!def.key && !def.lp && !def.link)) throw new Error("Choices.add: id and key (or lp / link) are required");
     const c = Object.assign({ options: [], type: def.link ? "link" : def.type || (def.options && def.options.length && def.options.every(x => typeof x.value === "boolean") ? "bool" : "enum") }, def);
@@ -130,12 +134,17 @@ const Choices = (() => {
   }
   const path = k => String(k).split(".");
   const readKey = k => path(k).reduce((x, p) => (x == null ? undefined : x[p]), S.settings);
+  /** Write a dotted settings key ("zk.idStyle") into S.settings, copying each nested object on the way so the old
+   * objects are not mutated; undefined deletes the key. Does not save. */
   function writeKey(k, v) {
     const ps = path(k); let x = S.settings;
     for (let i = 0; i < ps.length - 1; i++) { x[ps[i]] = Object.assign({}, x[ps[i]] || {}); x = x[ps[i]]; }
     if (v === undefined) delete x[ps[ps.length - 1]]; else x[ps[ps.length - 1]] = v;
   }
   const raw = c => (c.lp ? lpGet(c.lp, undefined) : readKey(c.key));
+  /** The effective value of a row (row object or id): its own get(), else the stored value, falling back to the row's
+   * def when nothing is stored or the stored value is not one of the row's options (null counts as a value when an
+   * option or the def is null, or for time rows). Link rows give undefined. */
   function get(id) {
     const c = typeof id === "object" ? id : byId(id); if (!c || c.link) return undefined;
     if (c.get) return c.get();
@@ -160,6 +169,8 @@ const Choices = (() => {
     return true;
   }
   const reset = id => { const c = byId(id); return !!c && set(id, c.def); };
+  /** The value shapes of every non-link row for a settings file allow-list: {key or "lp:<key>": {type, scope "user" |
+   * "device", options (enum) | min/max (int)}}. */
   function shapes() {
     const out = {};
     CHOICES.forEach(c => {
@@ -210,6 +221,8 @@ const Choices = (() => {
 
   /* ---------- the screen ---------- */
   const U = () => (S.ui.cho = S.ui.cho || { q: "", tool: "" });
+  /** The small notes under a row: shared per task/project, this device only, yours alone, a workspace can override it,
+   * and for a Features row the group's size and that turning it off applies after a restart. */
   const noteOf = c => {
     const n = [];
     if (c.shared) n.push(T("shared", "Kept on each task or project and shared in a space; this is the default for new ones."));
@@ -219,6 +232,8 @@ const Choices = (() => {
     if (c.lazy) { const g = Lazy.list().find(x => x.id === c.lazy); if (g && g.kb) n.push(LX("lzf.size", "About {kb} KB", { kb: g.kb })); n.push(LX("lzf.later", "Turning a feature off takes effect the next time Trellis starts.")); }
     return n;
   };
+  /** The HTML control for a row by its type: an Open button (link), a checkbox (bool), a number or time field, or a
+   * select of the options; changes go to ACT cho-set. */
   function control(c) {
     const id = "cho-" + c.id, v = get(c);
     if (c.link) return `<button type="button" class="btn sm" id="${id}" data-act="cho-link" data-v="${esc(c.link)}">${esc(E("Open"))}</button>`;
@@ -227,6 +242,8 @@ const Choices = (() => {
     if (c.type === "time") return `<input class="ctl cho-num" type="time" id="${id}" value="${esc(v || "")}" data-act-change="cho-set" data-v="${esc(c.id)}">`;
     return `<select class="ctl" id="${id}" data-act-change="cho-set" data-v="${esc(c.id)}">${c.options.map(x => `<option value="${esc(J(x.value))}" ${J(x.value) === J(v) ? "selected" : ""}>${esc(x.label())}</option>`).join("")}</select>`;
   }
+  /** One row of the screen: label and help, the control, the tools that use each option, the notes and a Reset link
+   * when the value is not the default. data-words holds the lower-cased text the filter box searches. */
   function rowHTML(c) {
     const opts = c.options;
     const tools = opts.filter(x => x.tools.length).map(x => `<li><span>${esc(x.label())}</span>: ${esc(x.tools.map(t => TOOLS[t] || t).join(", "))}</li>`).join("");
@@ -235,6 +252,8 @@ const Choices = (() => {
     return `<div class="cho-row" data-cho="${esc(c.id)}" data-words="${esc(words.toLowerCase())}"><div class="cho-top"><label class="cho-l" for="cho-${esc(c.id)}">${esc(c.label())}${c.help ? `<div class="sub">${esc(c.help())}</div>` : ""}</label><div class="cho-ctl">${control(c)}</div></div>
       ${tools ? `<ul class="cho-tools">${tools}</ul>` : ""}<div class="cho-foot">${noteOf(c).map(n => `<span class="muted">${esc(n)}</span>`).join("")}${def ? "" : `<button type="button" class="linkish cho-reset" data-act="cho-reset" data-v="${esc(c.id)}">${esc(T("reset", "Reset to default"))}</button>`}</div></div>`;
   }
+  /** The whole Choices screen: intro, the "Start from a tool" picker, the filter box and the rows grouped by area
+   * (unknown areas under General). Re-applies the filter after it is drawn. */
   function html() {
     const u = U();
     const groups = AREAS.map(([a, lab]) => { const rs = CHOICES.filter(c => c.area === a); return rs.length ? `<div class="cho-area" data-cho-area="${a}"><h4>${esc(lab())}</h4>${rs.map(rowHTML).join("")}</div>` : ""; }).join("")
@@ -246,6 +265,8 @@ const Choices = (() => {
       <input class="ctl cho-q" id="cho-q" type="search" value="${esc(u.q)}" placeholder="${esc(T("filter", "Filter choices"))}" aria-label="${esc(T("filter", "Filter choices"))}" autocomplete="off">
       <p class="muted cho-none" hidden>${esc(T("none", "No choice matches."))}</p>${groups}`;
   }
+  /** Hide the rows (and empty areas) whose search words do not contain every word typed in the filter box (S.ui.cho.q),
+   * and show "No choice matches" when nothing is left. */
   function filterRows() {
     const q = String(U().q || "").trim().toLowerCase(); const words = q.split(/\s+/).filter(Boolean); let any = false;
     document.querySelectorAll(".cho-area").forEach(a => {
@@ -255,6 +276,8 @@ const Choices = (() => {
     const n = document.querySelector(".cho-none"); if (n) n.hidden = any;
   }
   document.addEventListener("input", e => { if (e.target && e.target.id === "cho-q") { U().q = e.target.value; filterRows(); } });
+  /** The value of a changed control: checked for a checkbox, the raw text for number and time fields, else the option's
+   * JSON (parsed with SafeJSON limits). */
   const val = el => (el.type === "checkbox" ? el.checked : el.type === "number" || el.type === "time" ? el.value : SafeJSON.or(el.value, undefined, { maxBytes: 4096, maxDepth: 4 }));
   ACT["cho-set"] = el => {
     const id = el.dataset.v; const c = byId(id); if (!c) return;
