@@ -229,4 +229,18 @@ H.run(async () => {
     ok(!ext.some(u => /mermaid/.test(u)), "no CDN request for Mermaid: " + JSON.stringify(ext));
     await wait(100);
   });
+
+  /* R10N-09 (FULL-ZETTELKASTEN bug 2): an excluded word matches the raw Markdown: B links A only by its ID ([[<id>]], shown
+     as A's title "Zebra stripes"), so "zebra -stripes" keeps B and drops A; a word B really contains still excludes it. */
+  await T("R10N-09", async ({ p, ok, wait, ev }) => {
+    await ev(() => { ZK.setCfg({ on: true }); const a = ZK.createNote({ title: "Zebra stripes", type: "permanent", body: "Black and white." }); ZK.createNote({ title: "Camouflage", type: "permanent", body: `Animals hide. See [[${a.zk.id}]].` }); ZK.createNote({ title: "Flies", type: "permanent", body: "Zebra flies bite." }); W9P.flush(); });
+    await ev(() => go("zk")); await wait(400);
+    const sq = async q => { await p.fill("#zk-q", q); await wait(400); return ev(() => [...document.querySelectorAll("#zk-results .zk-row .row-title")].map(x => x.textContent.replace(/^\S+\s+/, "")).sort()); };
+    const r1 = await sq("zebra");
+    ok(JSON.stringify(r1) === '["Camouflage","Flies","Zebra stripes"]', "zebra finds the note, its linker (through the link title) and the other: " + JSON.stringify(r1));
+    const r2 = await sq("zebra -stripes");
+    ok(JSON.stringify(r2) === '["Camouflage","Flies"]', "zebra -stripes keeps the note that only links by ID: " + JSON.stringify(r2));
+    const r3 = await sq("zebra -bite");
+    ok(JSON.stringify(r3) === '["Camouflage","Zebra stripes"]', "a word in a note's own text still excludes it: " + JSON.stringify(r3));
+  });
 });

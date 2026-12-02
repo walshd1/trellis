@@ -47,9 +47,9 @@ const W11S = (() => {
   /** The search document of a page (kind note | page, title, id, text, tags, type, dates), cached per page version. */
   function pageDoc(p) {
     const key = p.id + ":" + (p.updatedAt || 0) + ":" + (p.title || "");
-    const c = DOCS.get(p.id); if (c && c.key === key) { delete c.d._h; delete c.d._hp; return c.d; }
+    const c = DOCS.get(p.id); if (c && c.key === key) { delete c.d._h; delete c.d._hp; delete c.d._hn; return c.d; }
     const z = p.zk && !p.zk.box && p.zk.id ? p.zk : null;
-    const d = { kind: z ? "note" : "page", p, title: AFP.titleOf(p), id: z ? String(z.id) : p.id, text: plainText(p.body), tags: tagsOf(p), type: z ? (["fleeting", "literature", "permanent", "structure"].includes(z.type) ? z.type : "permanent") : "page", created: p.createdAt || 0, modified: p.updatedAt || 0, extra: z && z.src ? Object.values(z.src).filter(x => typeof x === "string").join(" ") : "" };
+    const d = { kind: z ? "note" : "page", p, title: AFP.titleOf(p), id: z ? String(z.id) : p.id, text: plainText(p.body), raw: String(p.body || ""), tags: tagsOf(p), type: z ? (["fleeting", "literature", "permanent", "structure"].includes(z.type) ? z.type : "permanent") : "page", created: p.createdAt || 0, modified: p.updatedAt || 0, extra: z && z.src ? Object.values(z.src).filter(x => typeof x === "string").join(" ") : "" };
     DOCS.set(p.id, { key, d }); return d;
   }
   /** Whether search covers every workspace (layout pref oxSearchAllWs, with more than one workspace). */
