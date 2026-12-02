@@ -41,8 +41,8 @@
   const meta = () => TrellisStorage.meta;
   const cm = wsId => { const v = meta().get("ws:" + wsId + ":collab", null); return plain(v) ? v : {}; };
   const cmSet = (wsId, patch) => meta().set("ws:" + wsId + ":collab", Object.assign({}, cm(wsId), patch));
-  const active = () => X.list().filter(s => s.status === "active");
-  const spaceOf = wsId => { const s = X.get(wsId); return s && s.status === "active" ? s : null; };
+  const active = () => X.list().filter(s => s.status === "active" && s.role !== "guest"); // (round 10: guests have no chat or inbox)
+  const spaceOf = wsId => { const s = X.get(wsId); return s && s.status === "active" && s.role !== "guest" ? s : null; };
   const me = wsId => (X.get(wsId) || {}).memberId || null;
   const rankOf = wsId => X.rank(X.roleOf(wsId));
   const canPost = wsId => rankOf(wsId) >= X.RANK.commenter;

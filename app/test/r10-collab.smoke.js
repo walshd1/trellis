@@ -4,6 +4,15 @@
    R10C-01 recovery phrase on a fresh device (Anytype bug 2): A turns encryption on with a generated phrase and syncs; B (a
            new browser, same server) syncs, Settings → Sync shows the location as encrypted with "Use your recovery
            phrase"; typing the 12 words turns encryption on there and restores A's page.
+   R10C-02 per-page sharing with a guest (AppFlowy 128/129, AFFiNE 172, Plane gap 9): the owner's page Share dialog → People
+           with access → "Invite a guest to this page" (Can comment); the guest joins with the link: no workspace for the space,
+           its token reads no data; "Shared with me" lists the page; it opens read-only with a comment box and no Edit; the
+           comment reaches the owner; the owner raises the share to Can edit in the dialog; the guest edits the text and the
+           owner gets it; a second page stays hidden; removing the share removes it from the list.
+   R10C-03 project roles (Plane gap 2): the owner opens Members → Project roles…, makes a viewer an editor on one project
+           (real selects); the viewer's edit of a task there reaches the owner, its edit of another project's task is put
+           back and never reaches the server; an editor made a viewer on a project cannot change its tasks (put back), the
+           server refuses its push anyway (scope_forbidden).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-collab.smoke.js (ONLY=R10C-01,… runs some) */
 "use strict";
 const { chromium } = require("playwright");
@@ -41,6 +50,26 @@ async function device(h, name, token, opts = {}) {
 }
 async function settle(D) { for (let i = 0; i < 600; i++) { if (!(await D.ev(() => !!_syncInFlight))) return; await D.p.waitForTimeout(10); } throw new Error(D.name + ": sync did not finish"); }
 const syncTry = async D => { const r = await D.ev(() => syncNow("selfhosted-web").then(() => ({}), e => ({ err: String((e && (e.code || e.message)) || e) }))); await settle(D); return r; };
+const spSync = async (D, ws) => { const r = await D.ev(ws => TrellisSpaces.sync(ws).then(x => x, e => ({ err: String((e && (e.message || e.code)) || e) })), ws); if (r && r.err) throw new Error(D.name + ": space sync failed: " + r.err); return r; };
+/** An invite link made in the members screen (real form). */
+async function inviteLink(D, ws, role) {
+  await D.ev(ws => TrellisSpaces.loadUI().then(U => U.open(ws)), ws);
+  await D.p.waitForSelector('form[data-form="spu-invite"]', { timeout: 10000 });
+  await D.p.selectOption('form[data-form="spu-invite"] select[name="role"]', role);
+  await D.p.selectOption('form[data-form="spu-invite"] select[name="mode"]', "link");
+  await D.p.click('form[data-form="spu-invite"] button.primary');
+  await D.p.waitForSelector("#spu-link", { timeout: 10000 });
+  const l = await D.p.inputValue("#spu-link"); await D.ev(() => closeModal()); return l;
+}
+/** Open an invite link and confirm the join dialog. */
+async function joinWith(D, link, ws) {
+  await D.p.goto(link);
+  await D.p.waitForSelector("[data-spu-name]", { timeout: 15000 });
+  await D.p.click('form[data-form="spu-join"] button.primary');
+  await D.p.waitForFunction(ws => { const s = TrellisSpaces.get(ws); return !!s && s.status === "active"; }, ws, { timeout: 20000 });
+  await D.ev(() => closeModal());
+}
+const tokenOf = (D, ws) => D.ev(ws => TrellisVault.peek("space:" + ws), ws);
 const T = async (id, fn) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
   const h = await startServer(); const devs = [];
@@ -73,6 +102,98 @@ const T = async (id, fn) => {
     const got = await B.ev(id => ({ body: S.pages[id].body, st: SyncEnc.state() }), pid);
     ok(/hidden treasure/.test(got.body) && got.st.on && got.st.unlocked && !got.st.remoteSealed, "the 12 words (first four letters each) turn encryption on and restore the page: " + JSON.stringify(got.st));
     ok(!(await B.ev(ph => JSON.stringify(localStorage).includes(ph), phrase)), "the phrase is not stored on the device");
+  });
+
+  await T("R10C-02", async ({ h, ok, dev }) => {
+    const A = await dev("Alice Archer", TOKEN_A), G = await dev("Gina Guest", TOKEN_C);
+    const ws = await A.ev(() => TrellisSpaces.create({ name: "Design team" }).then(r => r.wsId));
+    const ids = await A.ev(ws => { OrgWs.switchTo(ws); const a = AFP.create({ title: "Launch brief", body: "Goal: ship in May" }); const b = AFP.create({ title: "Salaries", body: "Confidential numbers" }); return { a: a.id, b: b.id, wsA: a.workspaceId }; }, ws);
+    ok(ids.wsA === ws, "the pages are in the space");
+    await spSync(A, ws);
+    await A.ev(id => DXP.open("page:" + id), ids.a);
+    await A.p.waitForSelector('#modalWrap form[data-form="shr-guest"]', { timeout: 15000 });
+    await A.p.selectOption('#modalWrap form[data-form="shr-guest"] select[name="level"]', "comment");
+    await A.p.click('#modalWrap form[data-form="shr-guest"] button');
+    await A.p.waitForSelector("#shr-link", { timeout: 10000 });
+    const link = await A.p.inputValue("#shr-link"); await A.ev(() => closeModal());
+    ok(/#join=/.test(link), "People with access makes a guest invite link for this page");
+    await joinWith(G, link, ws);
+    const g = await G.ev(ws => ({ role: TrellisSpaces.get(ws).role, wsEntry: (S.settings.workspaces || []).some(w => w.id === ws) }), ws);
+    ok(g.role === "guest" && !g.wsEntry, "the guest joined as a guest, with no workspace for the space: " + JSON.stringify(g));
+    const tok = await tokenOf(G, ws);
+    const raw = await fetch(h.base + "/v1/data", { headers: { Authorization: "Bearer " + tok } });
+    ok(raw.status === 403, "the guest's token reads none of the space's data: " + raw.status);
+    await G.ev(() => go("shared")); await G.p.waitForSelector('[data-shr-list] [data-act="shr-open"]', { timeout: 15000 });
+    const rows = await G.p.$$eval('[data-shr-list] [data-act="shr-open"]', els => els.map(e => e.textContent));
+    ok(rows.length === 1 && /Launch brief/.test(rows[0]) && /Can comment/.test(rows[0]) && !rows.join(" ").includes("Salaries"), "Shared with me lists that page only: " + rows.join(" | "));
+    await G.p.click('[data-shr-list] [data-act="shr-open"]'); await G.p.waitForSelector("#modalWrap .shr-page");
+    ok(/Goal: ship in May/.test(await G.p.textContent("#modalWrap .shr-doc")) && !(await G.p.$('#modalWrap [data-act="shr-edit"]')) && !!(await G.p.$('#modalWrap form[data-form="shr-cmt"]')), "it opens read-only with a comment box and no Edit");
+    await G.p.click("#modalWrap .shr-cin"); await G.p.keyboard.type("Can we add a timeline?"); await G.p.keyboard.press("Enter");
+    await G.p.waitForFunction(() => /Can we add a timeline/.test(document.querySelector("#modalWrap .shr-cmts").textContent), null, { timeout: 10000 });
+    await spSync(A, ws);
+    ok(await A.ev(id => (S.pages[id].comments || []).some(c => /timeline/.test(c.text)), ids.a), "the guest's comment reaches the owner");
+    // the owner raises the share to Can edit in the dialog
+    await A.ev(id => DXP.open("page:" + id), ids.a);
+    await A.p.waitForSelector('#modalWrap select[data-act-change="shr-level"]', { timeout: 15000 });
+    await A.p.selectOption('#modalWrap select[data-act-change="shr-level"]', "edit");
+    await A.p.waitForFunction(() => { const s = document.querySelector('#modalWrap select[data-act-change="shr-level"]'); return s && s.value === "edit"; }, null, { timeout: 10000 });
+    await A.ev(() => closeModal());
+    await G.ev(() => closeModal()); await G.ev(() => TrellisShareUI.refresh(true));
+    await G.p.click('[data-shr-list] [data-act="shr-open"]'); await G.p.waitForSelector('#modalWrap [data-act="shr-edit"]', { timeout: 10000 });
+    await G.p.click('#modalWrap [data-act="shr-edit"]'); await G.p.waitForSelector("#modalWrap textarea.shr-body");
+    await G.p.click("#modalWrap textarea.shr-body"); await G.p.keyboard.press("End"); await G.p.keyboard.type("\n\nTimeline: beta in April");
+    await G.p.click('#modalWrap form[data-form="shr-save"] button.primary');
+    await G.p.waitForFunction(() => /beta in April/.test((document.querySelector("#modalWrap .shr-doc") || {}).textContent || ""), null, { timeout: 10000 });
+    await spSync(A, ws);
+    const body = await A.ev(id => S.pages[id].body, ids.a);
+    ok(/Goal: ship in May/.test(body) && /beta in April/.test(body), "the guest's edit reaches the owner: " + JSON.stringify(body));
+    const other = await fetch(h.base + "/v1/spaces/" + ws.slice(2) + "/shared/" + ids.b, { headers: { Authorization: "Bearer " + tok } });
+    ok(other.status === 404, "the other page stays hidden from the guest: " + other.status);
+    const mid = await G.ev(ws => TrellisSpaces.get(ws).memberId, ws);
+    await A.ev(([ws, id, mid]) => TrellisSpaces.api(ws, "POST", TrellisSpaces.spacePath(ws, "/shares"), { page: id, member: mid, level: null }), [ws, ids.a, mid]);
+    await G.ev(() => { closeModal(); return TrellisShareUI.refresh(true); });
+    ok(/Nothing is shared with you/.test(await G.p.textContent("[data-shr-list]")), "removed: the list is empty");
+  });
+
+  await T("R10C-03", async ({ ok, dev }) => {
+    const A = await dev("Alice Archer", TOKEN_A), B = await dev("Bob Baker", TOKEN_B), C = await dev("Carol Cook", TOKEN_C);
+    const ws = await A.ev(() => TrellisSpaces.create({ name: "Product" }).then(r => r.wsId));
+    const ids = await A.ev(ws => { OrgWs.switchTo(ws); const p1 = createProject({ name: "Website" }); saveProject(p1); const p2 = createProject({ name: "Payroll" }); saveProject(p2); const t1 = createTask({ title: "Hero image", status: "next", projectId: p1.id }); const t2 = createTask({ title: "Pay run", status: "next", projectId: p2.id }); return { p1: p1.id, p2: p2.id, t1: t1.id, t2: t2.id }; }, ws);
+    await spSync(A, ws);
+    await joinWith(B, await inviteLink(A, ws, "viewer"), ws);
+    await joinWith(C, await inviteLink(A, ws, "editor"), ws);
+    await A.ev(ws => TrellisSpaces.refresh(ws), ws);
+    for (const D of [B, C]) { await D.ev(ws => TrellisSpaces.refresh(ws), ws); await spSync(D, ws); }
+    // the owner: Members → Project roles… → Website → Bob: Editor; Carol: Viewer
+    await A.ev(ws => TrellisSpaces.loadUI().then(U => U.open(ws)), ws);
+    await A.p.waitForSelector('#modalWrap [data-act="shr-proj"]', { timeout: 10000 }); await A.p.click('#modalWrap [data-act="shr-proj"]');
+    await A.p.waitForSelector('#modalWrap select[data-act-change="shr-pj"]', { timeout: 10000 });
+    await A.p.selectOption('#modalWrap select[data-act-change="shr-pj"]', ids.p1);
+    const midB = await B.ev(ws => TrellisSpaces.get(ws).memberId, ws), midC = await C.ev(ws => TrellisSpaces.get(ws).memberId, ws);
+    await A.p.selectOption(`#modalWrap tr[data-shr-mid="${midB}"] select`, "editor");
+    await A.p.waitForFunction(m => { const s = document.querySelector(`#modalWrap tr[data-shr-mid="${m}"] select`); return s && s.value === "editor"; }, midB, { timeout: 10000 });
+    await A.p.selectOption(`#modalWrap tr[data-shr-mid="${midC}"] select`, "viewer");
+    await A.p.waitForFunction(m => { const s = document.querySelector(`#modalWrap tr[data-shr-mid="${m}"] select`); return s && s.value === "viewer"; }, midC, { timeout: 10000 });
+    await A.ev(() => closeModal());
+    for (const D of [B, C]) { await D.ev(ws => TrellisSpaces.refresh(ws), ws); await D.ev(ws => OrgWs.switchTo(ws), ws); }
+    ok((await B.ev(ws => TrellisSpaces.get(ws).myProjects, ws))[ids.p1] === "editor", "the viewer's device knows its project role");
+    // Bob (viewer, editor on Website)
+    await B.ev(id => { const t = Store.get("tasks", id); t.title = "Hero image v2"; saveTask(t); }, ids.t1);
+    await B.ev(id => { const t = Store.get("tasks", id); t.title = "Pay run hacked"; saveTask(t); }, ids.t2);
+    ok((await B.ev(id => Store.get("tasks", id).title, ids.t2)) === "Pay run", "an edit outside the project is put back on the viewer's device");
+    await spSync(B, ws); await spSync(A, ws);
+    const a1 = await A.ev(ids => [Store.get("tasks", ids.t1).title, Store.get("tasks", ids.t2).title], ids);
+    ok(a1[0] === "Hero image v2" && a1[1] === "Pay run", "the viewer's edit in its project reaches the owner, nothing else: " + a1.join(" / "));
+    // Carol (editor, viewer on Website)
+    await C.ev(id => { const t = Store.get("tasks", id); t.title = "Hero image (Carol)"; saveTask(t); }, ids.t1);
+    ok((await C.ev(id => Store.get("tasks", id).title, ids.t1)) !== "Hero image (Carol)", "the lowered editor's change in that project is put back");
+    await C.ev(id => { const t = Store.get("tasks", id); t.title = "Pay run checked"; saveTask(t); }, ids.t2);
+    await spSync(C, ws); await spSync(A, ws);
+    const a2 = await A.ev(ids => [Store.get("tasks", ids.t1).title, Store.get("tasks", ids.t2).title], ids);
+    ok(a2[0] === "Hero image v2" && a2[1] === "Pay run checked", "she still edits other projects; Website is unchanged: " + a2.join(" / "));
+    const tokC = await tokenOf(C, ws);
+    const r = await C.ev(([tok, id]) => fetch("/v1/tasks/" + id, { method: "PATCH", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify({ title: "direct" }) }).then(x => x.json().then(j => [x.status, j.code])), [tokC, ids.t1]);
+    ok(r[0] === 403 && r[1] === "scope_forbidden", "the server refuses her write there anyway: " + r.join(" "));
   });
 
   await browser.close();

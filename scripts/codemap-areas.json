@@ -485,6 +485,11 @@
    "area": "settings",
    "to": "js/settings/key-presets.js"
   },
+  "js/spaces/share-ui.js": {
+   "area": "spaces",
+   "to": "js/spaces/share-ui.js",
+   "note": "Lazy, loaded by js/spaces/spaces.js (Shared with me, project roles) and the page Share dialog (People with access): per-page sharing, guests, project roles (round 10)."
+  },
   "js/spaces/collab.js": {
    "area": "spaces",
    "to": "js/spaces/collab.js"

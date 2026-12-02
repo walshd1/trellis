@@ -178,7 +178,7 @@ function createService(store, config, clock = () => new Date()) {
       const cc = content(); const was = cc ? { settings: JSON.parse(JSON.stringify(s.settings || {})), ids: ["tasks", "projects", "pages"].map(k => new Set(Object.keys(s[k] || {}))) } : null;
       // a member with project roles or page shares (round 10, src/space-content.js scope): the copies before, to check
       // every record the write changes
-      const scopeBefore = cc && cc.scoped && !cc.trusted ? Object.fromEntries(["tasks", "projects", "pages"].map(k => [k, new Map(Object.entries(s[k] || {}).map(([id, r]) => [id, JSON.stringify(r)]))])) : null;
+      const scopeBefore = cc && cc.scoped && !cc.trusted ? Object.fromEntries(["tasks", "projects", "pages"].map(k => [k, new Map(Object.entries(s[k] || {}).map(([id, r]) => [id, [JSON.stringify(r), structuredClone(r)]]))])) : null;
       const result = await fn(s, now, cur);
       if (result && result.__noWrite) return { write: false, result: result.value };
       if (beforeTasks) {

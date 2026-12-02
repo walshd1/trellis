@@ -26,9 +26,10 @@
  *     `?delta=<node>:`) → 403 forged_clock;
  *   - no encrypted envelope or sealed batch into a plain space (its content could not be checked) → 403 encrypted_not_allowed;
  *   - scope (round 10, src/space-share.js): for a member with project roles or page shares, or below editor, every record
- *     whose copy changes needs the editor rank on it, in the server's copy and in the pushed one (a task moved out of a
- *     project it may not edit, or into one, is refused), and so does a purge of a record; synced settings need the space's
- *     editor role → 403 scope_forbidden. REST writes (src/service.js mutate) are checked on the records they changed;
+ *     the write changes (its merged copy differs from the server's in anything but clocks and bookkeeping: checked after the
+ *     merge, so an unchanged or stale copy a device sends along passes) needs the editor rank on it, in the server's copy and
+ *     in the result (a task moved out of a project it may not edit, or into one, is refused), and so does a purge of a
+ *     record; synced settings need the space's editor role → 403 scope_forbidden. REST writes (src/service.js mutate) are checked on the records they changed;
  *     server-side writes a route has checked itself (comments, shared pages) set `trusted`.
  * So `_clk`-derived attribution (node → member) is authoritative in plain spaces. Server-side writes (REST, comments, public
  * form answers) are the server's own and need no clock; REST creates by a member get createdBy = that member.
@@ -123,6 +124,9 @@ function createContentCheck({ memberId, nodes, settingsAllow, scope = null }) {
   let pending = []; // records checked again on the merged copy (verify): {coll, id, S, admitted}
   let seen = null; // fingerprints of entries the server held and let go of (src/space-grave.js), for this check
   let refs = []; // purged records whose reference copy is the server's copy from before the purge: {coll, id, r}
+  let scopeQ = []; // round 10: records a scoped member pushed, checked on the merged copy (verify): {coll, id, S}
+  const SCOPE_SKIP = { _clk: 1, updatedAt: 1, workspaceId: 1, modifiedBy: 1, tsdAt: 1 };
+  const scopeView = r => { const o = {}; if (isObj(r)) for (const k of Object.keys(r).sort()) if (!SCOPE_SKIP[k]) o[k] = r[k]; return J(o); };
   function settings(keys) {
     if (scope && !self.trusted && scope.rank < EDITOR && (keys || []).length) throw forbidden("changing the space's settings needs the editor role in the space", "scope_forbidden");
     for (const k of keys || []) if (!allow.has(k)) throw forbidden(`this space does not let members change the setting ${String(k).slice(0, 40)}`, "setting_not_allowed", { key: String(k).slice(0, 40) });
@@ -135,7 +139,7 @@ function createContentCheck({ memberId, nodes, settingsAllow, scope = null }) {
     if (!isObj(b)) return;
     if (isObj(a) && J(a) === J(b)) return; // the server's own copy
     const S = isObj(a) ? a : tomb > 0 && G && isObj(G.r) ? G.r : null; // the reference copy (see above)
-    scopeRecord(coll, id, S || undefined, b);
+    if (scope && !self.trusted) scopeQ.push({ coll, id, S });
     if (S && S !== a) refs.push({ coll, id, r: S });
     // createdBy: the creator's member id, for ever
     if (isObj(S) && S.createdBy !== undefined) { if (b.createdBy !== S.createdBy) throw forbidden(`${coll}/${id}: createdBy cannot change`, "created_by"); }
@@ -191,6 +195,8 @@ function createContentCheck({ memberId, nodes, settingsAllow, scope = null }) {
   /** After the merge (M: {tasks, projects, pages} of the merged copies): every entry of a checked record's merged copy that
       is neither the reference copy's nor one the server let go of (seen) names one of the pusher's nodes. */
   function verify(M) {
+    const q = scopeQ; scopeQ = [];
+    for (const { coll, id, S } of q) { const m = isObj(M && M[coll]) ? M[coll][id] : undefined; if (m === undefined || (isObj(S) && scopeView(S) === scopeView(m))) continue; scopeRecord(coll, id, isObj(S) ? S : undefined, m); }
     const p = pending; pending = [];
     for (const { coll, id, S, admitted } of p) {
       const m = isObj(M && M[coll]) ? M[coll][id] : null; if (!isObj(m) || !isObj(m._clk)) continue; // purged or absent: nothing landed
@@ -238,7 +244,7 @@ function createContentCheck({ memberId, nodes, settingsAllow, scope = null }) {
   }
   function check(A, B, settingsKeys, ctx) {
     settings(settingsKeys);
-    pending = []; refs = [];
+    pending = []; refs = []; scopeQ = [];
     seen = ctx && ctx.grave && ctx.grave.seen instanceof Set ? ctx.grave.seen : null;
     let n = 0;
     const own = (o, k) => (isObj(o) && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
@@ -264,13 +270,14 @@ function createContentCheck({ memberId, nodes, settingsAllow, scope = null }) {
     const t = isObj(incoming && incoming.settingsTombstones) ? incoming.settingsTombstones : {}, ta = isObj(server && server.settingsTombstones) ? server.settingsTombstones : {};
     return [...new Set(Object.keys(b).filter(k => J(a[k]) !== J(b[k])).concat(Object.keys(t).filter(k => J(ta[k]) !== J(t[k]))))];
   }
-  /** REST writes (src/service.js mutate): before = {coll: Map(id → JSON of the copy before)}, s = the changed snapshot. */
+  /** REST writes (src/service.js mutate): before = {coll: Map(id → [JSON of the copy before, a clone of it])}, s = the
+      changed snapshot. */
   function scopeWrites(before, s) {
     if (!scope || self.trusted || !before) return 0; let n = 0;
     for (const c of COLLS) {
       const was = before[c] || new Map(); const now = isObj(s && s[c]) ? s[c] : {};
-      for (const id of Object.keys(now)) { const j = was.get(id); if (j === J(now[id])) continue; scopeRecord(c, id, j === undefined ? undefined : JSON.parse(j), now[id]); n++; }
-      for (const [id, j] of was) if (!Object.prototype.hasOwnProperty.call(now, id)) { scopeRecord(c, id, JSON.parse(j)); n++; }
+      for (const id of Object.keys(now)) { const w = was.get(id); if (w && w[0] === J(now[id])) continue; scopeRecord(c, id, w ? w[1] : undefined, now[id]); n++; }
+      for (const [id, w] of was) if (!Object.prototype.hasOwnProperty.call(now, id)) { scopeRecord(c, id, w[1]); n++; }
     }
     return n;
   }

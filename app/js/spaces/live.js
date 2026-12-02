@@ -64,7 +64,7 @@ const TrellisLive = (() => {
   const colourOf = id => PALETTE[parseInt(fnv(String(id)), 36) % PALETTE.length];
   const S_ = () => (typeof S === "object" ? S : null);
   const openWs = () => (SPX.openWs ? SPX.openWs() : "default");
-  const spaceOf = wsId => { const s = SPX.get(wsId); return s && s.status === "active" ? s : null; };
+  const spaceOf = wsId => { const s = SPX.get(wsId); return s && s.status === "active" && s.role !== "guest" ? s : null; }; // (round 10: guests have no live channel)
   const nameOf = (wsId, member, fallback) => { const n = SPX.memberName ? SPX.memberName(member) : null; return clean(n || fallback || "", 40) || L("someone", "Someone"); };
   const load = src => new Promise((res, rej) => { const s = W.document.createElement("script"); s.src = src; s.async = false; s.onload = res; s.onerror = rej; W.document.head.appendChild(s); });
   const initials = name => { const w = clean(name, 40).split(/\s+/).map(x => (/[\p{L}\p{N}]/u.exec(x) || [""])[0]).filter(Boolean); return ((w[0] || "?") + (w.length > 1 ? w[w.length - 1] : "")).toUpperCase(); };
@@ -74,7 +74,7 @@ const TrellisLive = (() => {
      ====================================================================== */
   function wanted() {
     const ws = openWs();
-    const list = SPX.list().filter(s => s.status === "active" && !(T.unsupported.get(s.host) > Date.now()));
+    const list = SPX.list().filter(s => s.status === "active" && s.role !== "guest" && !(T.unsupported.get(s.host) > Date.now()));
     list.sort((a, b) => (b.wsId === ws) - (a.wsId === ws) || String(a.wsId).localeCompare(String(b.wsId)));
     const perHost = new Map(); const out = new Set();
     for (const s of list) { const n = perHost.get(s.host) || 0; if (n >= MAX_PER_HOST) continue; perHost.set(s.host, n + 1); out.add(s.wsId); }

@@ -357,8 +357,12 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const maxUses = body.maxUses === undefined ? 1 : Number(body.maxUses);
     if (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 100) throw new HttpError(400, "`maxUses` must be 1-100");
     if (body.keyWrap !== undefined && (typeof body.keyWrap !== "string" || !/^[A-Za-z0-9._-]{16,2048}$/.test(body.keyWrap))) throw new HttpError(400, "`keyWrap` must be a wrapped key (base64url)");
+    // round 10: an invite that also shares one page with whoever joins with it ({page, level}; plain spaces only)
+    const shareOf = body.share === undefined ? null : body.share;
+    if (shareOf !== null && (!shareOf || typeof shareOf !== "object" || typeof shareOf.page !== "string" || !/^[A-Za-z0-9_.:-]{1,80}$/.test(shareOf.page) || !["view", "comment", "edit"].includes(shareOf.level))) throw new HttpError(400, "`share` is {page, level: view | comment | edit}");
+    if (shareOf && (await load(auth.ns) || {}).e2e) throw new HttpError(409, "an end-to-end encrypted space has no server-side page shares", { code: "encrypted", encrypted: true });
     const secret = crypto.randomBytes(16).toString("base64url"), id = "i" + crypto.randomBytes(6).toString("hex"), t = now();
-    const inv = Object.assign({ id, role, mode, expiresAt: t + ttl * 1000, maxUses, uses: 0, createdBy: auth.memberId, createdAt: t }, body.keyWrap ? { keyWrap: body.keyWrap } : {});
+    const inv = Object.assign({ id, role, mode, expiresAt: t + ttl * 1000, maxUses, uses: 0, createdBy: auth.memberId, createdAt: t }, body.keyWrap ? { keyWrap: body.keyWrap } : {}, shareOf ? { share: { page: shareOf.page, level: shareOf.level } } : {});
     await update(auth.ns, async sp => {
       if (Object.keys(sp.invites).length >= INVITES_MAX) for (const [h, x] of Object.entries(sp.invites)) if (inviteState(x, t) !== "active") delete sp.invites[h];
       if (Object.keys(sp.invites).length >= INVITES_MAX) throw new HttpError(409, `the space has the most open invites it keeps (${INVITES_MAX}); revoke some`, { code: "invites_max" });
@@ -417,6 +421,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       const r = await addMember(sid, Object.assign({ name, role: c.inv.role, node: body.node, addedBy: c.inv.createdBy, status: c.inv.mode === "link" ? "active" : "pending", inviteId: c.inv.id, event: "join" }, keys, {
         check: s => { const cc = check(s); if (!cc.inv) throw Object.assign(new HttpError(cc.status, cc.msg || "this invite is not valid", { code: cc.code || "invite_invalid" }), { joinFail: true }); cc.inv.uses++; used = cc.inv; },
       }));
+      // round 10: the invite's page share goes to the new member (an admin's or the owner's invite, made under its rules)
+      if (used && used.share && !sp.e2e) await update(ns, async s2 => { s2.shares = s2.shares && typeof s2.shares === "object" ? s2.shares : {}; const m = s2.shares[used.share.page] = s2.shares[used.share.page] || {}; if (Object.keys(m).length < 50) m[r.memberId] = used.share.level; record(s2, ns, "page.share", { by: used.createdBy, member: r.memberId, page: used.share.page, level: used.share.level, invite: used.id }); });
       if (live) live.memberEvent(sid ? spaceNs(sid) : null, r.memberId, r.status === "active" ? "join" : "request"); // members read the roster again at once (names of new members)
       return send(res, 201, Object.assign({ spaceId: sid, name: sp.name, memberId: r.memberId, token: r.token, role: r.role, status: r.status }, r.status === "active" && used && used.keyWrap ? { keyWrap: used.keyWrap } : {}));
     } catch (e) { if (e.joinFail) return fail(e.status, e.message, e.extra && e.extra.code); throw e; }

@@ -6,7 +6,8 @@
  * (DocsPublish / DXP), which loads lib/doc-render.js and this file as the Lazy group "publish" (Features → Publishing,
  * featPublish) on first use. Sets DXP.open, draw, htmlOf, exportHTML and pubsSection.
  * Registers: ACT dxp-open, dxp-mode, dxp-publish, dxp-update, dxp-rotate, dxp-unpublish, dxp-copy, dxp-html, dxp-html-page,
- * dxp-share-view, dxp-load, dxp-un-id, dxp-pull; a style sheet. Lazy (not at start-up).
+ * dxp-share-view, dxp-load, dxp-un-id, dxp-pull, dxp-alias (a custom address, round 10: server/src/publish.js setAlias); a
+ * style sheet. The "People with access" box of a shared space's page (js/spaces/share-ui.js) is filled after each draw. Lazy (not at start-up).
  * Tests: test/docs-publish.smoke.js (DXP-xx), test/r10.smoke.js, test/pages-parity.smoke.js, test/spaces-r3.smoke.js,
  * test/features.smoke.js. */
 "use strict";
@@ -45,6 +46,7 @@
     } else if (cur) {
       h += `<p class="sub">${esc(e2eSpace(UI.ref) ? IT("pub.e2eManual", "Anyone with the link can see this copy. This item is in an end-to-end encrypted space, so changes are not published automatically: use Update now.") : IT("pub.isLive", "Anyone with the link can see this {kind}. Changes you make here are published automatically.", { kind: d.kind === "form" ? IT("pub.kForm", "form") : d.kind === "view" ? IT("pub.kView", "view") : IT("pub.kPage", "page") }))}</p>`
         + `<div class="hstack dxp-link"><input class="ctl dxp-url" readonly value="${esc(cur.url)}" aria-label="${esc(IT("pub.link", "Public link"))}"><button type="button" class="btn sm" data-act="dxp-copy">${ic("copy")}${esc(IT("pub.copy", "Copy link"))}</button><a class="btn sm" href="${esc(cur.url)}" target="_blank" rel="noopener noreferrer">${esc(IT("pub.open", "Open"))}</a></div>`
+        + aliasHTML(cur)
         + `<div class="hstack dxp-acts"><button type="button" class="btn sm" data-act="dxp-update">${esc(IT("pub.update", "Update now"))}</button><button type="button" class="btn sm" data-act="dxp-rotate">${esc(IT("pub.rotate", "New link"))}</button><button type="button" class="btn sm ${UI.confirm ? "danger" : ""}" data-act="dxp-unpublish">${esc(UI.confirm ? IT("pub.confirmUn", "Confirm unpublish") : IT("pub.unpublish", "Unpublish"))}</button></div>`;
     } else {
       h += `<p class="sub">${esc(IT("pub.what", "Publishing puts a read-only copy of this {kind} on your Trellis Sync server at a link nobody can guess. Only this item is shared: not its sub-pages, linked views or other records.", { kind: d.kind === "form" ? IT("pub.kForm", "form") : d.kind === "view" ? IT("pub.kView", "view") : IT("pub.kPage", "page") }))}</p>`
@@ -54,11 +56,21 @@
     }
     if (UI.err) h += `<p class="afa-err" role="alert">${esc(UI.err)}</p>`;
     if (d.kind === "view" && (srv || sws) && mayPublish(UI.ref)) h += `<div class="dxp-talk" data-dxp-talk="${esc(UI.ref)}"></div>`;
+    if (isPage && sws && !e2eSpace(UI.ref)) h += `<div class="dxp-people" data-dxp-people="${esc(rid)}" data-ws="${esc(sws)}"></div>`; // round 10: people with access (js/spaces/share-ui.js)
     if (isPage || d.kind === "view") h += `<div class="dxp-exp"><button type="button" class="btn sm" data-act="dxp-html">${ic("copy")}${esc(IT("pub.html", "Export as standalone HTML"))}</button></div>`;
     return h + `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div></div>`;
   }
+  /** A custom address under the random link (round 10, FULL-APPFLOWY 130): host/p/<alias>, unique on the server. */
+  function aliasHTML(cur) {
+    const host = String(cur.url || "").replace(/\/p\/[^/]*$/, "/p/");
+    return `<div class="hstack dxp-alias"><label class="lbl">${esc(LX("r10c.aliasLbl", "Custom address"))}<span class="hstack"><span class="muted mono">${esc(host)}</span><input class="ctl mono" id="dxp-alias" maxlength="60" value="${esc(cur.alias || "")}" placeholder="team-plan" aria-label="${esc(LX("r10c.aliasLbl", "Custom address"))}" autocapitalize="none" spellcheck="false"></span></label><button type="button" class="btn sm" data-act="dxp-alias">${esc(LX("r10c.aliasSave", "Save address"))}</button>${cur.aliasUrl ? `<a class="btn sm" href="${esc(cur.aliasUrl)}" target="_blank" rel="noopener noreferrer">${esc(IT("pub.open", "Open"))}</a>` : ""}</div><p class="sub">${esc(LX("r10c.aliasHelp", "Lower-case letters, digits and hyphens. Anyone can guess a readable address; the random link keeps working."))}</p>`;
+  }
   /** Redraw the Share dialog (opening it if needed). */
-  async function draw() { const srv = await DX.server(); const box = $1("#modalWrap .dxp"); if (box) box.outerHTML = dialogHTML(srv); else openModal(dialogHTML(srv)); if ($1("#modalWrap [data-dxp-talk]")) lzJS("notes/docs-publish-talk").then(() => W.talk.fill(), () => {}); }
+  async function draw() {
+    const srv = await DX.server(); const box = $1("#modalWrap .dxp"); if (box) box.outerHTML = dialogHTML(srv); else openModal(dialogHTML(srv));
+    if ($1("#modalWrap [data-dxp-talk]")) lzJS("notes/docs-publish-talk").then(() => W.talk.fill(), () => {});
+    if ($1("#modalWrap [data-dxp-people]")) lzJS("spaces/share-ui").then(() => globalThis.TrellisShareUI.fill(), () => {}); // round 10: per-page sharing
+  }
   /** Open the Share dialog for a reference (loading what is already published when a server or space allows it). */
   async function open(ref) {
     UI.ref = ref; UI.err = ""; UI.confirm = false; const ws = spaceOf(ref);
@@ -77,6 +89,10 @@
   ACT["dxp-update"] = () => guard(async () => { await publish(UI.ref); toast(IT("pub.updated", "The published copy is up to date.")); });
   ACT["dxp-rotate"] = () => guard(async () => { await rotate(UI.ref); toast(IT("pub.rotated", "Made a new link. The old one no longer works.")); });
   ACT["dxp-unpublish"] = () => { if (!UI.confirm) { UI.confirm = true; draw(); return; } UI.confirm = false; guard(async () => { await unpublish(UI.ref); toast(IT("pub.unpublished", "Unpublished. The link no longer works.")); }); };
+  ACT["dxp-alias"] = () => {
+    const cur = mine()[UI.ref]; if (!cur) return; const v = String(($1("#dxp-alias") || {}).value || "").trim().toLowerCase();
+    guard(async () => { await call("PUT", "/v1/publish/" + cur.id, { alias: v || null }, cur.ws || null); await list(cur.ws || null); toast(v ? LX("r10c.aliasDone", "The page is now also at its custom address.") : LX("r10c.aliasOff", "Custom address removed.")); });
+  };
   ACT["dxp-copy"] = () => { const cur = mine()[UI.ref]; if (cur) DX.copy(cur.url, IT("pub.copied", "Link copied")); };
   ACT["dxp-html"] = () => { exportHTML(UI.ref); };
   ACT["dxp-html-page"] = (el, e, c) => { closeModal(); exportHTML("page:" + c.v); };

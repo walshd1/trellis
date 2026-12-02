@@ -4999,6 +4999,7 @@ The multi-user networking layer of docs/P2P-MULTIUSER-PLAN.md: device identity a
 
 - `js/spaces/spaces.js` (start-up; `TrellisSpaces`): Trellis shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md Feature 2, steps S3 and S4. ACT: `sp-on`, `sp-open`, `sp-share`, `sp-sync`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `SWEEP_HOOKS`, `PALETTE_PROVIDERS`, `Store.on`, `Store.intercept ×3`, `Store.snapshotHook`, `Hooks: task:complete`, `Pipes: task:patch`, `Layers: filter:compile, filter:search`, `SETTINGS_CATEGORY_OF: sp-spaces`. Strings: `sp.*`. Tests: ai-build.smoke.js*, collab.smoke.js*, crdt-converge.test.js, edgeless-live.smoke.js*, extension-order.smoke.js*, live-edit.smoke.js*, live.smoke.js*, pages-parity.smoke.js*, r10.smoke.js, r11.smoke.js, r12.smoke.js*, r13.smoke.js*, r15.test.js, r16.smoke.js*, space-view-state.smoke.js, spaces-e2e.smoke.js, spaces-r3.smoke.js, spaces.smoke.js, zk-more.smoke.js*.
 - `js/spaces/p2p.js` (start-up; `TrellisP2P`): Direct sync between devices, the start-up stub (docs/P2P-MULTIUSER-PLAN.md P4, P6. ACT: `p2p-on`, `p2p-open`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: p2p-direct`. Stored: `meta p2p`. Strings: `p2p.*`. Tests: p2p-lan.test.js*, p2p-signal.smoke.js*, p2p.smoke.js, r15.smoke.js*.
+- `js/spaces/share-ui.js` (lazy, loaded by `js/spaces/spaces.js` and js/notes/docs-publish-ui.js; `TrellisShareUI`): per-page sharing, guests and project roles, the device side (round 10). ACT: `shr-open`, `shr-reload`, `shr-edit`, `shr-cancel`, `form:shr-save`, `form:shr-cmt`, `shr-level`, `form:shr-add`, `form:shr-guest`, `shr-copy`, `shr-proj`, `shr-pj`, `shr-prole`. Registers: `BODY`. Strings: `r10c.*`. Routes: `shared` (registered by spaces.js). Tests: r10-collab.smoke.js, server/test/space-share.test.js.
 - `js/spaces/collab.js` (lazy, loaded by `js/spaces/spaces.js`): Trellis collaboration inside shared spaces. ACT: `form:spc-share`, `spc-asg`, `spc-asg-me`, `spc-ntf`, `spc-space`, `form:spc-send`, `spc-reply`, `spc-reply-x`, `spc-ref-x`, `spc-react-pick`, `spc-react`, `spc-edit`, `spc-edit-cancel`, `form:spc-edit`, `spc-del`, `spc-open-ref`, `spc-discuss`, `spc-mention`. Registers: `ROUTES`, `AFTER`, `NAV_EXTRA`, `DRAWER_SECTIONS`, `ROW_META`, `QA_LAYERS`, `BODY`, `Store.intercept ×2`. Stored: `localStorage trellis-lock-v1`, `trellis-lock-v1`. Strings: `afa.*`, `afd.*`, `dx.*`, `focus.*`, `i7.*`, `lock.*`, `plx.*`, `spc.*`, `sub.*`, `tpl.*`, `vx.*`, `w6d.*`. Routes: `space-chat`. Tests: collab.smoke.js.
 - `js/spaces/identity.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisIdentity`): Trellis device identity (docs/P2P-MULTIUSER-PLAN.md "F-A". Tests: bytes.test.js, envelope4.test.js, identity.test.js, p2p-lan.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, peer-proto.test.js, r14.test.js, r15.smoke.js*, r15.test.js, r16.test.js, roster.test.js, spaces-e2e.smoke.js*, spaces-e2e.test.js.
 - `js/spaces/live-board.js` (lazy, loaded by `js/spaces/live.js`; `TrellisLiveBoard`): Trellis shared spaces, whiteboard presence (docs/P2P-MULTIUSER-PLAN.md step S9. Tests: edgeless-live.smoke.js.
@@ -5728,6 +5729,27 @@ until this device joins or creates a space: with none, every hook returns at onc
   comments).
 
 #### Collaboration in shared spaces
+
+**Page shares, guests and project roles** (round 10, package "collab"; server/src/space-share.js, js/spaces/share-ui.js;
+FULL-APPFLOWY 128/129, FULL-AFFINE 172, FULL-PLANE gaps 2 and 9). Plain spaces only (an end-to-end encrypted space answers
+409 `encrypted`: the server cannot read its pages). space.json `shares` `{pageId: {memberId: "view" | "comment" | "edit"}}` and
+`projectRoles` `{projectId: {memberId: "viewer" | "commenter" | "editor"}}`, set by admins and the owner (`POST
+/v1/spaces/:id/shares {page, member, level | null}`, `POST …/project-roles {project, member, role | null}`; GET both); a
+member's view (`GET /v1/spaces/:id`) carries `myProjects` `{projectId: role}` and `mySharedCount` (admins: `shares`,
+`projectRoles`). The member role **guest** (invited like any role, plain spaces only; `POST …/invites {role: "guest", share:
+{page, level}}` also shares one page with whoever joins) reaches nothing but `GET /v1/spaces/:id` (its own entry only, no
+member list), `GET …/shared` (its pages: `{pages: [{id, title, level, at}]}`), `GET …/shared/:pid` (`{page: {id, title, body,
+comments, updatedAt}, level, names}`), `PUT …/shared/:pid {title?, body?, base}` (edit level; 409 `page_changed` with the
+current page when `base` ≠ its updatedAt), comments on its pages and leaving (src/space-authz.js `GUEST`). Effective rank on
+a record: the space role, replaced by the project role of the record's project (a task's or page's `projectId`, a project's
+own id), raised by a page share; the server checks it on every write path (403 `scope_forbidden`: delta, PUT /v1/data and
+REST after the merge, comments, live `op`/`sync`, the shared-page PUT); synced settings need the space's editor role. A
+viewer or commenter with an editor grant pushes (its sync is no longer pull-only). Reads are not narrowed for members. The
+device: a guest's space is no workspace (no sync, no live channel, no chat); `TrellisSpaces.recRank(wsId, coll, rec)` drives
+roleGuard and the read-only editors per record; "Shared with me" (route `shared`, Extras) lists every space's shared pages
+and opens them in a dialog (rendered by lib/doc-render.js; comment box at comment level; title and Markdown editor at edit
+level); the page Share dialog's "People with access" box (`[data-dxp-people]`) manages a page's shares and makes guest invite
+links; Members → "Project roles…" sets project roles.
 
 **Collaboration finer than a whole workspace** (round "collab": js/spaces/collab.js `TrellisCollab`, loaded on demand by
 `TrellisSpaces.loadCollab()` (`lzJS("spaces/collab")`) once this device is an active member of a space or when a project is

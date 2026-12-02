@@ -185,6 +185,16 @@ describe("shared spaces: page shares, guests, project roles (round 10)", () => {
     assert.equal((await h.api("POST", "/v1/tasks", { token: vw.token, body: { title: "again", props: { projectId: "pY" } } })).status, 403, "removed: a viewer again");
   });
 
+  test("SH-06 a guest invite can carry a page share", async () => {
+    const inv = await h.api("POST", P("/invites"), { token: s.token, body: { role: "guest", mode: "link", share: { page: "pg1", level: "comment" } } });
+    assert.equal(inv.status, 201, inv.text);
+    const j = await h.api("POST", "/v1/join", { body: { spaceId: s.spaceId, secret: inv.json.secret, name: "Hal Guest", node: "gue2" } });
+    assert.equal(j.status, 201, j.text);
+    const list = (await h.api("GET", P("/shared"), { token: j.json.token })).json.pages;
+    assert.deepEqual(list.map(x => [x.id, x.level]), [["pg1", "comment"]]);
+    assert.equal((await h.api("POST", P("/invites"), { token: s.token, body: { role: "guest", share: { page: "pg1", level: "own" } } })).status, 400);
+  });
+
   test("SH-05 who manages grants; e2e spaces have none; removal drops them", async () => {
     assert.equal((await share("pg1", vw.memberId, "view", ed.token)).status, 403, "an editor cannot share");
     assert.equal((await role("pX", vw.memberId, "editor", ed.token)).status, 403, "nor set project roles");
