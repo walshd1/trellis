@@ -576,17 +576,15 @@ const Importers = (() => {
       if (parentId) pending.push([t, parentId]);
       p.tasks.push(t);
     }
-    // child rows -> checklist items of the parent
-    const drop = new Set();
+    // child rows -> subtasks of the parent (round 10, FULL-TICKTICK bug 2: they keep their own dates, priority and notes;
+    // TickTick's checklist items still come from the Content column above). A parent loop is cut: that child stays top-level.
+    const loops = t => { const seen = new Set(); for (let x = t; x && x.parentKey; x = p.tasks.find(y => y.key === x.parentKey)) { if (seen.has(x.key)) return true; seen.add(x.key); } return false; };
     for (const [child, parentId] of pending) {
       const parent = byTaskId.get(parentId);
-      if (!parent || parent === child || drop.has(parent)) { orphans++; continue; }
-      addStep(parent, child.title, child.status === "done" || child.status === "archived");
-      parent.taskMode = "list";
-      if (child.notes) appendNotes(parent, `${child.title}: ${child.notes}`);
-      drop.add(child);
+      if (!parent || parent === child) { orphans++; continue; }
+      child.parentKey = parent.key; child.projectKey = parent.projectKey; child.sectionKey = parent.sectionKey; if (parent.areaKey !== undefined) child.areaKey = parent.areaKey;
+      if (loops(child)) { delete child.parentKey; orphans++; }
     }
-    p.tasks = p.tasks.filter((t) => !drop.has(t));
     if (badRepeat) p.warnings.push(`${plural(badRepeat, "repeat rule")} could not be mapped; the original text was kept in the description.`);
     if (badDate) p.warnings.push(`${plural(badDate, "date value")} could not be read and ${badDate === 1 ? "was" : "were"} skipped.`);
     if (noTitle) p.warnings.push(`${plural(noTitle, "row")} without a title skipped.`);

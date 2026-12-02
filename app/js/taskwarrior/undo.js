@@ -134,6 +134,22 @@ const TWJ = (() => {
     };
   });
 
+  /** Writes recorded since the last toast (still pending) join the toast's journal entry when it is the latest one: what
+   *  completeTask's COMPLETE_HOOKS write after its notice belongs to the completion (one Ctrl+Z undoes it, round 10). */
+  UNDO_JOIN = () => {
+    const e = pending; if (!e || !toastTie) return; const list = st().entries; const last = list[list.length - 1];
+    if (!last || last.id !== toastTie) return;
+    pending = null;
+    e.ops.forEach(x => {
+      const same = last.ops.find(o => o.coll === x.coll && o.id === x.id);
+      if (!same) { last.ops.push(x); return; }
+      if (same.kind === "add") { same.rec = clone(Store.get(x.coll, x.id) || same.rec); return; }
+      if (same.kind === "mod" && x.kind === "mod") Object.entries(x.fields).forEach(([k, v]) => { if (same.fields[k]) same.fields[k][1] = v[1]; else same.fields[k] = v; });
+      else last.ops.push(x);
+    });
+    persist(); refreshOpen();
+  };
+
   /* ---------------------------------------------------------------- applying an entry backwards or forwards */
   // an entry recorded for one workspace (an import: e.ws) acts only on records still in it (red team R12-02)
   const wsOfRec = r => { try { return window.OrgWs && window.OrgWs.of ? String(window.OrgWs.of(r)) : String((r && r.workspaceId) || "default"); } catch (x) { return "default"; } };

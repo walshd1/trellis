@@ -87,7 +87,7 @@
   });
   ACT["w9d-rmode"] = el => {
     const t = S.tasks[el.dataset.id]; if (!t || !t.recurrence) return;
-    const v = el.value; const rec = Object.assign({}, t.recurrence); if (v === "copy") delete rec.mode; else if (MODES.includes(v)) rec.mode = v; else return;
+    const v = el.value; const rec = Object.assign({}, t.recurrence); if (v === "copy") delete rec.mode; else if (v === "inPlace" || v === "byDate") rec.mode = v; else return;
     if (v === "byDate" && rec.strategy && rec.strategy !== "strict") return;
     updateTask(t.id, { recurrence: rec }); if (v === "byDate") spawnByDate(); if (S.openId && typeof renderDrawer === "function") renderDrawer();
   };

@@ -205,8 +205,8 @@ const GX = (() => {
   }
   const IMPORTANCE = { high: 3, normal: 0, low: 1 };
   /** Microsoft To Do tasks of one list as source items: importance as priority, body text as notes, due date, completion. */
-  function normalizeTodo(list, listName, listId) {
-    return (Array.isArray(list) ? list : []).filter(t => t && t.id).map(t => ({
+  function normalizeTodo(list, listName, listId, isDefault) {
+    return (Array.isArray(list) ? list : []).filter(t => t && t.id).map(t => ({ defaultList: !!isDefault,
       key: t.id, title: t.title || "Task", notes: t.body && t.body.content && t.body.contentType !== "html" ? trimNotes(t.body.content) : t.body && t.body.content ? trimNotes(String(t.body.content).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")) : "",
       url: "", state: t.status === "completed" ? "closed" : "open", updatedAt: msOf(t.lastModifiedDateTime), due: t.dueDateTime ? wall(t.dueDateTime.dateTime, true) : null,
       labels: (t.categories || []).map(String), priority: IMPORTANCE[t.importance] || 0, list: listName || "", ref: { listId, id: t.id },
@@ -307,7 +307,7 @@ const GX = (() => {
         return a.with(async tok => {
           const lists = await pages(o.fetch, `${GRAPH(p)}/me/todo/lists`, bearer(tok), j => (j && j.value) || []);
           const out = [];
-          for (const l of lists) out.push(...normalizeTodo(await pages(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(l.id)}/tasks?$top=100&$expand=checklistItems`, bearer(tok), j => (j && j.value) || []), l.displayName, l.id));
+          for (const l of lists) out.push(...normalizeTodo(await pages(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(l.id)}/tasks?$top=100&$expand=checklistItems`, bearer(tok), j => (j && j.value) || []), l.displayName, l.id, l.wellknownListName === "defaultList" || /^tasks$/i.test(l.displayName || "")));
           return out;
         });
       },
@@ -332,7 +332,7 @@ const GX = (() => {
           }
           const r = await http(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(listId)}/tasks`, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify(todoBody(fields, true)) });
           if (!r.json || !r.json.id) throw { code: "tool_error", message: "To Do didn't return the new task." };
-          return normalizeTodo([r.json], listName, listId)[0];
+          return normalizeTodo([r.json], listName, listId, !hint.listId)[0];
         });
       },
       async remove(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(item.ref.listId)}/tasks/${encodeURIComponent(item.ref.id)}`, { method: "DELETE", headers: bearer(tok), okStatus: [404] })); },
@@ -429,6 +429,9 @@ const GX = (() => {
     if (kind === true ? IMP_OUT(a.priority) !== IMP_OUT(it.priority || 0) : (a.priority >= 3) !== ((it.priority || 0) >= 3)) out.priority = a.priority;
     return out;
   }
+  /** The project name for a source item of its own remote list (Microsoft To Do: each list but the default "Tasks" list,
+   *  when the source names no project of its own); null = the source's project. */
+  const listProjectName = (src, item) => (src && src.type === "mstodo" && !src.projectName && item && item.list && !item.defaultList ? String(item.list) : null);
   /** The sync plan between a source's items and the tasks linked to it (t.ext): create, update, close, reopen or push back, with conflicts counted; opts {system, now, writeBack, push}. → {ops, unchanged, conflicts} */
   function planSource(items, tasks, opts = {}) {
     const system = opts.system; const now = opts.now || Date.now(); const ops = []; let unchanged = 0, conflicts = 0;
@@ -476,11 +479,13 @@ const GX = (() => {
       if (stateOp === "close-remote" || stateOp === "reopen-remote") ops.push({ type: stateOp, id: t.id, item: it, ext: Object.assign({}, ext, { state: stateOp === "close-remote" ? "closed" : "open" }) });
       if (!Object.keys(patch).length && !stateOp && !Object.keys(pushed).length) { unchanged++; if (remoteChanged) ops.push({ type: "update", id: t.id, patch: {}, ext }); }
     }
-    // New open tasks in the source's project (opts.projectId) that aren't linked yet → create them there.
-    if (push === true && opts.projectId) {
-      const hint = (items || []).find(it => it.ref && it.ref.listId) || null;
-      for (const t of tasks || []) if (t && !t.deletedAt && !t.ext && t.projectId === opts.projectId && !isDone(t) && !t.cancelled && String(t.title || "").trim())
-        ops.push({ type: "create-remote", id: t.id, fields: pushFields(t), hint: hint ? { listId: hint.ref.listId, list: hint.list || "" } : {} });
+    // New open tasks in the source's project (opts.projectId) that aren't linked yet → create them there. opts.listProjects
+    // {projectId: {listId, list}}: a project made for one remote list (Microsoft To Do) creates its new tasks in that list.
+    const lp = push === true && opts.listProjects ? opts.listProjects : {};
+    if (push === true && (opts.projectId || Object.keys(lp).length)) {
+      const hint = (items || []).find(it => it.ref && it.ref.listId && it.defaultList) || (items || []).find(it => it.ref && it.ref.listId) || null;
+      for (const t of tasks || []) if (t && !t.deletedAt && !t.ext && (t.projectId === opts.projectId || lp[t.projectId]) && !isDone(t) && !t.cancelled && String(t.title || "").trim())
+        ops.push({ type: "create-remote", id: t.id, fields: pushFields(t), hint: lp[t.projectId] || (hint ? { listId: hint.ref.listId, list: hint.list || "" } : {}) });
     }
     return { ops, unchanged, conflicts };
   }
@@ -728,7 +733,7 @@ const GX = (() => {
 
   return {
     http, OAUTH, pkcePair, authUrl, exchangeCode, refreshToken, makeAuth, dbxArg, DropboxTransport, OneDriveTransport,
-    SOURCES, normalizeGithub, normalizeGitlab, normalizeTodo, normalizeMail, normalizePlanner, planSource, sourceFields, itemSig, pushFields, todoBody,
+    SOURCES, normalizeGithub, normalizeGitlab, normalizeTodo, normalizeMail, normalizePlanner, planSource, listProjectName, sourceFields, itemSig, pushFields, todoBody,
     cal: { MARKER, markerLine, eligible, taskToEvent, eventToPatch, evSig, taskSig, plan: planCal, run: runCal, importFields, gcalAdapter, graphAdapter, normGoogle, eventIdOf },
     feeds: { calendarsOf, keyOf, colorOf, autoColor, inAreas, PALETTE },
     backoffMs, wall, fnv, addDays, addMin,

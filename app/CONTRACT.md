@@ -4793,6 +4793,27 @@ test/taskwarrior-r3.test.js (TW3-xx), test/taskwarrior-r3.smoke.js (TW3S-xx), se
   request may change at most 500 tasks while a hook is set (413, with that advice); task-source pulls commit in writes of
   at most 400 task changes, each checked (server/src/integrations.js SOURCE_CHUNK).
 
+#### Round-10 tasks fixes (r10-tasks; test/r10-tasks.smoke.js R10T-xx)
+
+- **One filter compiler**: the search box (compileSearchQuery), saved filters (Filter.compile) and contexts read a query the
+  same way. The Mindwtr dialect takes parenthesised groups (`(#a OR #b) status:next`, `-(…)` negates one); in the trellis
+  dialect `and` / `or` are operators inside a query with parentheses (`(paint or report)`); the note query language
+  (js/notes/search.js plan) leaves a query whose only advanced part is parentheses to the task filter. In a query with a
+  tag term (+tag / #tag) `-word` means "not tagged word"; otherwise it stays a word. `status:` also takes the Taskwarrior
+  words pending (inbox, next, waiting, someday), completed (done) and recurring (open and repeating).
+- **Quick add**: in every mode `project:Name` (`Home.Garden` = Garden under Home), `due:<date>` (a deadline: due) and
+  `priority:H|M|L` are read; a line with one of them reads `+word` as a tag in every mode (TickTick always). In Todoist and
+  Trellis modes `#Multi word project` takes the longest existing name; Todoist `+Ann` assigns the one person whose first
+  name is Ann. The look-and-feel offer always has "Apply all".
+- **Repeats**: the next occurrence's planned day moves by the series step (Engine.buildNext); completing a task shows its
+  notice before COMPLETE_HOOKS as before; their writes then join the notice's undo step (UNDO_JOIN, set by js/taskwarrior/undo.js), so one Ctrl+Z undoes the completion.
+- **Calendar**: a timed planned date with an estimate and no timed start is a block in the Week / Day grid
+  (calPlannedBlock); moving it moves `planned`.
+- **Imports / sources**: TickTick parentId rows are subtasks; a bare TaskPaper @tag naming an existing context is that
+  context; a Microsoft To Do source without its own project name puts each list but the default one in a project of the
+  list's name (GX.listProjectName; planSource opts.listProjects sends new tasks to that list). The server's source runner
+  still uses one project.
+
 #### Plug-in attributes (UDA) and user shortcuts
 
 *From the old contract, "Plug-in attributes, user shortcuts and more issue trackers (lib/uda.js TrellisUda, js/taskwarrior/shortcuts.js TW4U, lib/bw-sources.js TrellisBwSources; prefix tw4)":*

@@ -5115,6 +5115,8 @@ const I18n = (() => {
     "w9d.modeInPlace": "Move this task's dates forward (Vikunja)",
     "w9d.modeByDate": "Add each repeat on its date, done or not (Super Productivity)",
     "w9d.modeTitle": "Repeat mode",
+    "r10t.copyId": "Copy task ID",
+    "r10t.copiedId": "Task ID copied",
     "w9d.foldFolder": "Show or hide the folders inside",
     "w9d.inside": "Inside",
     "w9d.insideNone": "No folder (top level)",

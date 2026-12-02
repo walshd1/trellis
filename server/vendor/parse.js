@@ -1003,6 +1003,12 @@ const { QuickAdd, Filter } = (() => {
       }
     };
 
+    // Round 10 (Todoist bug 2): "#Launch the club newsletter" names that whole project when it exists (longest name wins),
+    // so its words don't stay in the title; a single word after # still matches a name by its start, below.
+    const hashProject = () => takeGreedy("#", projects.filter(p => /\s/.test(p.name)).map(p => p.name), n => { r.projectId = findBy(projects, n).id; delete r.newProjectName; }, () => false);
+    // Round 10 (Todoist bug 3): "+Ann" assigns "Ann Lee" when exactly one person's first name is Ann.
+    const byFirstName = w => { const hits = people.filter(n => norm(String(n).split(/\s+/)[0]) === norm(w)); return hits.length === 1 ? hits[0] : null; };
+
     // ---- shared helpers for date-valued tokens ----
     // Longest run of up to 6 words right at the start of `after` that reads as a date phrase.
     const readDate = after => {
@@ -1238,6 +1244,26 @@ const { QuickAdd, Filter } = (() => {
       take(/(?<=\s)#([^+#@!\s]+)/g, mm => { if (/^\d+$/.test(mm[1])) return false; addTag(mm[1]); });
     };
 
+    /* Round 10 (Taskwarrior gap 8): Taskwarrior attribute syntax in every quick-add mode, as `trellis add` reads it:
+       project:Name (underscores = spaces; "Home.Garden" = Garden under Home), due:<date> (a deadline: the due date in every
+       mode), priority:H|M|L (pri: too). A line that uses one of them is a Taskwarrior line, so "+word" is a tag there in
+       every mode; without them, + keeps its meaning in the mode (project in Mindwtr, assignee in Todoist …). TickTick has
+       no other use for +, so +word is a tag there always. */
+    const twAttrTokens = () => {
+      let tw = false;
+      take(/(?<=\s)(?:project|proj):("[^"]+"|\S+)(?=\s)/gi, mm => {
+        const v = mm[1].replace(/^"|"$/g, "").replace(/_/g, " ").trim(); if (!v) return false;
+        const segs = v.split("."); const leaf = segs[segs.length - 1];
+        const chain = segs.length > 1 ? projects.find(x => norm(x.name) === norm(leaf) && (!segs[segs.length - 2] || norm((projects.find(y => y.id === x.parentId) || {}).name || "") === norm(segs[segs.length - 2]))) : null;
+        const pj = findBy(projects, v) || chain;
+        if (pj) { r.projectId = pj.id; delete r.newProjectName; } else r.newProjectName = segs.length > 1 ? leaf : v;
+        tw = true;
+      });
+      take(/(?<=\s)due:(\S+)(?=\s)/gi, mm => { const got = readDate(mm[1].replace(/_/g, " ")); if (!got.v) { warn(`Couldn't read the due date "${mm[1]}"`); return false; } deadlineVal = got.v; tw = true; });
+      take(/(?<=\s)(?:priority|pri):(h|m|l|high|medium|med|low|none)?(?=\s)/gi, mm => { r.priority = { h: 3, high: 3, m: 2, med: 2, medium: 2, l: 1, low: 1, none: 0 }[lc(mm[1] || "none")]; tw = true; });
+      if (tw || mode === "ticktick") take(/(?<=\s)\+([\p{L}\p{N}_\-/.]+)/gu, mm => addTag(mm[1]));
+    };
+    twAttrTokens();
     commonTokens();
     if (mode === "mindwtr") {
       mindwtrCommands();
@@ -1260,7 +1286,8 @@ const { QuickAdd, Filter } = (() => {
       trailing();
     } else if (mode === "trellis") {
       mindwtrCommands();
-      take(/(?<=\s)#([^\s#@+]+)/, mm => { const p = findProjectPrefix(mm[1]); if (p) r.projectId = p.id; else r.newProjectName = mm[1].replace(/_/g, " "); });
+      hashProject();
+      if (!r.projectId) take(/(?<=\s)#([^\s#@+]+)/, mm => { const p = findProjectPrefix(mm[1]); if (p) r.projectId = p.id; else r.newProjectName = mm[1].replace(/_/g, " "); });
       take(/(?<=\s)@([\p{L}\p{N}_\-/]+)/gu, mm => addCtx(mm[1]));
       take(/(?<=\s)\+([\p{L}\p{N}_\-/]+)/gu, mm => addTag(mm[1]));
       take(/(?<=\s)[pP]([1-4])(?=\s)/, mm => { r.priority = TODOIST_P[mm[1]]; });
@@ -1315,11 +1342,12 @@ const { QuickAdd, Filter } = (() => {
       repeatModifiers();
       scanDates();
     } else { // todoist
-      take(/(?<=\s)#([^\s#@+]+)/, mm => { const p = findProjectPrefix(mm[1]); if (p) r.projectId = p.id; else r.newProjectName = mm[1].replace(/_/g, " "); });
+      hashProject();
+      if (!r.projectId) take(/(?<=\s)#([^\s#@+]+)/, mm => { const p = findProjectPrefix(mm[1]); if (p) r.projectId = p.id; else r.newProjectName = mm[1].replace(/_/g, " "); });
       // "/Section" after "#Project": only names of that project's sections count (other "/words" stay in the title).
       if (r.projectId) { const pj = projects.find(x => x.id === r.projectId); const secs = (pj && pj.sections) || []; if (secs.length) takeGreedy("/", secs.map(x => x.name), n => { r.sectionId = (secs.find(x => x.name === n) || {}).id; }, () => false); }
       take(/(?<=\s)@([\p{L}\p{N}_\-/]+)/gu, mm => addTag(mm[1]));
-      takeGreedy("+", people, n => { r.assignee = n; }, w => { r.assignee = w.replace(/_/g, " "); });
+      takeGreedy("+", people, n => { r.assignee = n; }, w => { r.assignee = byFirstName(w) || w.replace(/_/g, " "); });
       take(/(?<=\s)[pP]([1-4])(?=\s)/, mm => { r.priority = TODOIST_P[mm[1]]; });
       // Reminders: "!3pm", "!15:30", "!30 min before", "!1h before" (before the task's time)
       take(/(?<=\s)!(\d+)\s*(m|mins?|minutes?|h|hrs?|hours?|d|days?)(\s+before)?(?=[\s,.;]|$)/gi, mm => { pendingRem.push({ kind: "r", val: mm[1] + mm[2][0].toLowerCase(), raw: mm[0], before: true }); });
@@ -2085,9 +2113,26 @@ const { QuickAdd, Filter } = (() => {
     if (cur || quoted) out.push({ v: cur, quoted });
     return out;
   }
+  /** Split the parentheses off Mindwtr-dialect tokens: "(#a" → "(", "#a"; "-(" opens a negated group; "b)" → "b", ")".
+   *  A ")" that closes a "(" inside the same word (a regex, "due:(…)") stays in it. Quoted tokens are left alone. */
+  function mwParens(toks) {
+    const out = [];
+    toks.forEach(tok => {
+      if (tok.quoted) { out.push(tok); return; }
+      let v = tok.v; const trail = [];
+      while (v[0] === "(" || (v[0] === "-" && v[1] === "(")) { const neg = v[0] === "-"; out.push({ v: neg ? "-(" : "(", paren: neg ? "-(" : "(" }); v = v.slice(neg ? 2 : 1); }
+      while (v.endsWith(")") && v.split("(").length < v.split(")").length) { trail.push({ v: ")", paren: ")" }); v = v.slice(0, -1); }
+      if (v) out.push({ v, quoted: false });
+      out.push(...trail);
+    });
+    return out;
+  }
   function compileMindwtr(q, F) {
     const errors = [];
-    const STATUSES = { inbox: "inbox", next: "next", waiting: "waiting", someday: "someday", reference: "reference", ref: "reference", done: "done", archived: "archived" };
+    // Taskwarrior status words too: pending (any open status but reference), completed (done), recurring (open and repeating)
+    const STATUSES = { inbox: "inbox", next: "next", waiting: "waiting", someday: "someday", reference: "reference", ref: "reference", done: "done", archived: "archived", completed: "done", pending: "pending", recurring: "recurring" };
+    const PENDING = ["inbox", "next", "waiting", "someday"];
+    const statusIs = (st, t) => (st === "pending" ? PENDING.includes(t.status) : st === "recurring" ? PENDING.includes(t.status) && !!(t.recurrence || t.repeat) : t.status === st);
     const dayValue = (v, past) => {
       v = lc(v); let m;
       if (v === "today") return F.today;
@@ -2128,8 +2173,8 @@ const { QuickAdd, Filter } = (() => {
         switch (key) {
           case "status": {
             const sts = lv.split(",").map(x => STATUSES[x]);
-            if (sts.some(x => !x)) errors.push(`Unknown status '${val}'. Use inbox, next, waiting, someday, reference, done or archived.`);
-            return t => sts.includes(t.status);
+            if (sts.some(x => !x)) errors.push(`Unknown status '${val}'. Use inbox, next, waiting, someday, reference, done or archived (or pending, completed, recurring).`);
+            return t => sts.some(st => statusIs(st, t));
           }
           case "context": { const c = lv.replace(/^@/, ""); return t => hier(t.contexts, c); }
           case "tag": { const c = lv.replace(/^#/, ""); return t => hier(t.tags, c); }
@@ -2157,26 +2202,44 @@ const { QuickAdd, Filter } = (() => {
       const w = lc(v);
       return t => textOf(t).includes(w);
     };
-    const groups = [[]], ops = []; // ops[k]: the operator before groups[k + 1] ("or" / "xor": round-2 xor, same level as OR)
-    let andOpen = false, andBad = false; // round 3: or / and / xor in any case; "and" is the explicit form of the space
-    mwSplit(q).forEach(tok => {
-      if (/^or$/i.test(tok.v) && !tok.quoted) { if (andOpen) andBad = true; andOpen = false; groups.push([]); ops.push("or"); return; }
-      if (/^xor$/i.test(tok.v) && !tok.quoted) { if (andOpen) andBad = true; andOpen = false; groups.push([]); ops.push("xor"); return; }
-      if (/^and$/i.test(tok.v) && !tok.quoted) { if (andOpen || !groups[groups.length - 1].length) andBad = true; andOpen = true; return; }
-      andOpen = false;
-      let neg = false;
-      if (!tok.quoted && /^-[A-Z]{3,}$/.test(tok.v) && TW_VT.includes(tok.v.slice(1))) { neg = true; tok = { v: "+" + tok.v.slice(1), quoted: false }; } // -OVERDUE
-      else if (tok.v.length > 1 && tok.v[0] === "-" && !tok.quoted) { neg = true; tok = { v: tok.v.slice(1), quoted: tok.quoted }; }
-      else if (tok.v === "-" ) return;
-      const f = atom(tok);
-      groups[groups.length - 1].push(neg ? t => !f(t) : f);
-    });
-    const live = groups.filter(g => g.length);
-    if (groups.length > 1 && live.length < groups.length) errors.push(ops.includes("xor") ? "OR and XOR need a condition on both sides." : "OR needs a condition on both sides.");
-    if (andBad || andOpen) errors.push("AND needs a condition on both sides.");
-    const all = g => t => g.every(f => f(t));
-    const fn = !live.length ? () => true : !ops.includes("xor") ? t => live.some(g => g.every(f => f(t)))
-      : (() => { const fs = groups.map(all); return t => { let v = fs[0](t); for (let k = 0; k < ops.length; k++) { const r = fs[k + 1](t); v = ops[k] === "xor" ? v !== r : v || r; } return v; }; })();
+    /* Terms joined by spaces (AND), or / xor (any case) between groups, as before. Round 10 (Taskwarrior bug 2): a group in
+       parentheses is one term, so "(#a OR #b) status:next" and "( +a or +b )" read the same as in the trellis dialect.
+       Round 10 (bug 3): in a query with a tag term (+tag, #tag), "-word" is "not tagged word" (Taskwarrior -tag); with only
+       other terms ("-paint status:next") it stays a word. */
+    const filterish = /(?:^|[\s(])[+#][^\s"()+#-]/.test(q.replace(/"[^"]*"?/g, " "));
+    const toks = mwParens(mwSplit(q));
+    let i = 0, depth = 0;
+    /** One run of groups up to the matching ")" (or the end of the query) → its predicate. */
+    const seq = () => {
+      const groups = [[]], ops = []; // ops[k]: the operator before groups[k + 1] ("or" / "xor": round-2 xor, same level as OR)
+      let andOpen = false, andBad = false; // round 3: or / and / xor in any case; "and" is the explicit form of the space
+      for (; i < toks.length; i++) {
+        let tok = toks[i];
+        if (tok.paren === ")") { if (depth > 0) break; errors.push("Unexpected closing parenthesis."); continue; }
+        if (tok.paren) { // "(" or "-("
+          i++; depth++; const inner = seq(); depth--;
+          if (!(toks[i] && toks[i].paren === ")") && !errors.includes("Missing closing parenthesis.")) errors.push("Missing closing parenthesis.");
+          andOpen = false; groups[groups.length - 1].push(tok.paren === "-(" ? t => !inner(t) : inner); continue;
+        }
+        if (/^or$/i.test(tok.v) && !tok.quoted) { if (andOpen) andBad = true; andOpen = false; groups.push([]); ops.push("or"); continue; }
+        if (/^xor$/i.test(tok.v) && !tok.quoted) { if (andOpen) andBad = true; andOpen = false; groups.push([]); ops.push("xor"); continue; }
+        if (/^and$/i.test(tok.v) && !tok.quoted) { if (andOpen || !groups[groups.length - 1].length) andBad = true; andOpen = true; continue; }
+        andOpen = false;
+        let neg = false;
+        if (!tok.quoted && /^-[A-Z]{3,}$/.test(tok.v) && TW_VT.includes(tok.v.slice(1))) { neg = true; tok = { v: "+" + tok.v.slice(1), quoted: false }; } // -OVERDUE
+        else if (tok.v.length > 1 && tok.v[0] === "-" && !tok.quoted) { neg = true; tok = { v: (filterish && /^[\p{L}\p{N}_][\p{L}\p{N}_./-]*$/u.test(tok.v.slice(1)) ? "#" : "") + tok.v.slice(1), quoted: tok.quoted }; }
+        else if (tok.v === "-") continue;
+        const f = atom(tok);
+        groups[groups.length - 1].push(neg ? t => !f(t) : f);
+      }
+      const live = groups.filter(g => g.length);
+      if (groups.length > 1 && live.length < groups.length) errors.push(ops.includes("xor") ? "OR and XOR need a condition on both sides." : "OR needs a condition on both sides.");
+      if (andBad || andOpen) errors.push("AND needs a condition on both sides.");
+      const every = g => t => g.every(f => f(t));
+      return !live.length ? () => true : !ops.includes("xor") ? t => live.some(g => g.every(f => f(t)))
+        : (() => { const fs = groups.map(every); return t => { let v = fs[0](t); for (let k = 0; k < ops.length; k++) { const r = fs[k + 1](t); v = ops[k] === "xor" ? v !== r : v || r; } return v; }; })();
+    };
+    const fn = seq();
     return { fn, errors, wantsDone: TW_WANTS_DONE.test(q) };
   }
 
@@ -2286,7 +2349,8 @@ const { QuickAdd, Filter } = (() => {
     const toks = []; let buf = "";
     const XOR = "\uE0F0"; // round 2: the word xor (outside quotes) is an operator at the level of |
     const filterish = isFilterQuery(q);
-    q = opWords(q, filterish, XOR);
+    // round 10 (Taskwarrior bug 2): inside a query with parentheses, and / or are operators too ("(paint or report)")
+    q = opWords(q, filterish || /[()]/.test(q.replace(/"[^"]*"?/g, "")), XOR);
     for (const ch of q) { if ("()&|!".includes(ch) || ch === XOR) { if (buf.trim()) toks.push(buf.trim()); buf = ""; toks.push(ch); } else buf += ch; }
     if (buf.trim()) toks.push(buf.trim());
     let depth = 0;

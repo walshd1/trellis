@@ -418,15 +418,17 @@ const IOX = (() => {
     let m = 0, ok = false; s.replace(/(\d+(?:\.\d+)?)\s*(d|h|m|w)/g, (x, n, u) => { ok = true; m += +n * ({ w: 2400, d: 480, h: 60, m: 1 }[u]); return x; });
     return ok ? Math.round(m) : null;
   }
-  /** TaskPaper / OmniFocus text: projects end with ":", tasks start with "- ", @due / @defer / @flagged / @tags / @estimate / @repeat read. o {now}. → plan */
+  /** TaskPaper / OmniFocus text: projects end with ":", tasks start with "- ", @due / @defer / @flagged / @tags / @estimate / @repeat read;
+   *  a bare @tag that names one of o.contexts becomes that context. o {now, contexts}. → plan */
   function taskpaper(text, o = {}) {
     const raw = String(text || "").replace(/^﻿/, "").split(/\r?\n/);
     const spaceUnit = Math.min(...raw.map(l => (/^( +)\S/.exec(l) || [])[1]).filter(Boolean).map(s => s.length), 99);
     const unit = spaceUnit === 99 ? 4 : spaceUnit;
     const depth = l => { const m = /^[\t ]*/.exec(l)[0]; let d = 0, sp = 0; for (const ch of m) { if (ch === "\t") d++; else sp++; } return d + Math.floor(sp / unit); };
     const p = newPlan("taskpaper");
-    p.mapping = [["Top-level projects (Name:)", "Projects (Inbox: → Inbox)"], ["Nested projects / action groups", "Sections"], ["Indented tasks", "Subtasks"], ["@due / @defer / @planned", "Due / start / planned"], ["@flagged", "Starred"], ["@context / @tags", "Contexts"], ["Other @tags", "Tags"], ["@done / @dropped", "Completed / cancelled"], ["@estimate", "Estimate"], ["@repeat-rule", "Repeat"], ["Note lines", "Notes"]];
+    p.mapping = [["Top-level projects (Name:)", "Projects (Inbox: → Inbox)"], ["Nested projects / action groups", "Sections"], ["Indented tasks", "Subtasks"], ["@due / @defer / @planned", "Due / start / planned"], ["@flagged", "Starred"], ["@context / @tags, @tags naming a context you have", "Contexts"], ["Other @tags", "Tags"], ["@done / @dropped", "Completed / cancelled"], ["@estimate", "Estimate"], ["@repeat-rule", "Repeat"], ["Note lines", "Notes"]];
     const stack = []; let unknown = 0, lineCount = 0;
+    const known = new Set((o.contexts || []).map(x => String(x).toLowerCase().replace(/^@/, ""))); // o.contexts: the contexts the app already has
     const d8 = v => dateOf(String(v || "").trim(), { now: o.now });
     raw.forEach(line => {
       if (!line.trim()) return; lineCount++;
@@ -470,7 +472,7 @@ const IOX = (() => {
         else if (k === "repeat-rule") rr = v; else if (k === "repeat-method") method = String(v || "").toLowerCase();
         else if (k === "waiting") { t.status = "waiting"; if (v) t.assignee = v; } else if (k === "someday") t.status = "someday";
         else if (k === "autodone" || k === "parallel" || k === "search" || k === "id") { /* OmniFocus structure tags */ }
-        else if (v) { t.tags.push(k); unknown++; } else t.tags.push(k);
+        else if (v) { t.tags.push(k); unknown++; } else if (known.has(k)) t.contexts.push(k); else t.tags.push(k); // a bare @tag naming an existing context is that context (OmniFocus tags are contexts)
       });
       if (rr) { t.recurrence = fromRRule(rr, method === "start-after-completion" || method === "defer-another" ? "defer" : method === "due-after-completion" ? "fluid" : "strict"); if (!t.recurrence) addNote(t, "Repeat rule: " + rr); }
       stack.push({ depth: dep, t });

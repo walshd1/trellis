@@ -435,10 +435,19 @@ function rowHTML(t, o = {}) { const o0 = arguments[1]; return RenderPass.outer("
     <button class="tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important" title="Important">${ic("star")}</button></div>`, t, o);
 }, t, o0); }
 /** Mindwtr Details toggle: the first non-empty description line, rendered as inline Markdown (links shown as text). */
+/** The first line of a task's notes for a row with Details on: inline Markdown without web links; [[task:id|label]] /
+ *  [[project:id|label]] show their label as an in-app link (Mindwtr 251; a missing target as plain text). */
 function notesLineHTML(notes) {
   const line = String(notes).split(/\r?\n/).map(x => x.trim()).find(Boolean); if (!line) return "";
-  const txt = line.replace(/^#{1,6}\s+/, "").replace(/^[-*+]\s+(\[[ xX]\]\s+)?/, "").replace(/^\[[ xX]\]\s+/, "").replace(/^\d+[.)]\s+/, "").replace(/^>\s?/, "");
-  const html = typeof mdInline === "function" ? mdInline(txt).replace(/<a\b[^>]*>(.*?)<\/a>/g, "$1") : esc(txt);
+  const links = [];
+  const txt = line.replace(/^#{1,6}\s+/, "").replace(/^[-*+]\s+(\[[ xX]\]\s+)?/, "").replace(/^\[[ xX]\]\s+/, "").replace(/^\d+[.)]\s+/, "").replace(/^>\s?/, "")
+    .replace(/\[\[(task|project):([A-Za-z0-9_-]+)(?:\|([^\]]+))?\]\]/gi, (m, kind, id, label) => { links.push({ kind: kind.toLowerCase(), id, label }); return `\u0002${links.length - 1}\u0002`; });
+  let html = typeof mdInline === "function" ? mdInline(txt).replace(/<a\b[^>]*>(.*?)<\/a>/g, "$1") : esc(txt);
+  html = html.replace(/\u0002(\d+)\u0002/g, (m, i) => {
+    const l = links[+i]; const o = l.kind === "task" ? S.tasks[l.id] : S.projects[l.id]; const label = esc(l.label || (o && (o.title || o.name)) || l.id);
+    if (!o || o.deletedAt) return label;
+    return l.kind === "task" ? `<a href="#" class="md-link" data-act="open" data-id="${esc(l.id)}">${label}</a>` : `<a href="#" class="md-link" data-act="nav" data-route="project-${esc(l.id)}">${label}</a>`;
+  });
   return `<div class="row-desc">${html}</div>`;
 }
 function compactMeta(t, o = {}) {
@@ -511,7 +520,7 @@ function renderHead(m) {
   const qa = $("#qa"); if (qa && qaVal) { qa.value = qaVal; if (qaFocus) qa.focus(); }
 }
 function qaOpts() {
-  return { mode: S.settings.quickAddMode || "mindwtr", now: wallNow(), lang: typeof I18n !== "undefined" ? I18n.lang : "en", projects: activeProjects().map(p => ({ id: p.id, name: p.name, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: visibleAreas().map(a => ({ id: a.id, name: a.name })),
+  return { mode: S.settings.quickAddMode || "mindwtr", now: wallNow(), lang: typeof I18n !== "undefined" ? I18n.lang : "en", projects: activeProjects().map(p => ({ id: p.id, name: p.name, parentId: p.parentId || null, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: visibleAreas().map(a => ({ id: a.id, name: a.name })),
     people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: S.settings.weekStart || 1 }, plainDate: S.settings.plainDateMeans, repeatStrategy: S.settings.defaultRepeatStrategy, repeatMode: S.settings.defaultRepeatMode };
 }
 /* QA_LAYERS: fns(text, inner) → parsed, first pushed innermost; parseQuickBelow(fn, text): the layers pushed before fn

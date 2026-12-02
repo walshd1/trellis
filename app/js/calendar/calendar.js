@@ -65,7 +65,8 @@ function calItems(lo, hi) {
       if (t.status === "reference") return;
       if (t.start && (st || hasTime(t.start))) push(t, "start", t.start);
       if (t.due) push(t, "due", t.due);
-      if (t.planned && (!t.due || dateOf(t.planned) !== dateOf(t.due))) push(t, "planned", t.planned); // planned day: a soft marker, distinct from due
+      if (calPlannedBlock(t)) push(t, "block", t.planned); // a timed planned day with a duration (Todoist "tomorrow 10am for 90 min"): a block in the time grid
+      else if (t.planned && (!t.due || dateOf(t.planned) !== dateOf(t.due))) push(t, "planned", t.planned); // planned day: a soft marker, distinct from due
       if (S.settings.showFutureRecurrence && t.recurrence && typeof Recur !== "undefined") {
         const anchor = t.due || t.start || t.reviewAt; if (!anchor) return;
         let occ = [];
@@ -82,6 +83,8 @@ function calItems(lo, hi) {
   });
   return Pipes.run("cal:items", out, lo, hi);
 }
+/** Whether task t is drawn as a block at its planned time: a timed planned date with an estimate and no timed start (the start would be the block). */
+const calPlannedBlock = t => !!t.planned && hasTime(t.planned) && !!t.estimate && !(t.start && hasTime(t.start));
 function calByDay(items) { const m = {}; items.forEach(i => { (m[i.day] = m[i.day] || []).push(i); }); return m; }
 const calSort = (a, b) => (a.min == null ? -1 : a.min) - (b.min == null ? -1 : b.min) || (b.t.priority || 0) - (a.t.priority || 0) || a.t.title.localeCompare(b.t.title);
 const calKindLabel = i => I7s(i.kind === "due" ? "Due" : i.kind === "planned" ? "Planned" : i.kind === "block" ? "Scheduled" : i.kind === "start" ? "Starts" : "Completed");
@@ -95,10 +98,11 @@ function calShiftTask(id, days) {
   if ((t.reminders || []).some(r => r.type === "abs")) patch.reminders = t.reminders.map(r => r.type === "abs" && r.at ? Object.assign({}, r, { at: addDays(r.at, days) }) : r);
   return updateTask(id, patch);
 }
-/** Move a time block to `day` at `min` minutes after midnight; duration (estimate) unchanged. */
+/** Move a time block to `day` at `min` minutes after midnight (its start, or its planned time when that draws it); duration (estimate) unchanged. */
 function calMoveBlock(id, day, min) {
   const t = S.tasks[id]; if (!t) return null;
   min = Math.max(0, Math.min(1440 - CAL_MIN, calSnap(min)));
+  if (calPlannedBlock(t)) return updateTask(id, { planned: `${day}T${calHHMM(min)}` }); // a block drawn from its planned time moves that time
   return updateTask(id, { start: `${day}T${calHHMM(min)}`, relStart: null });
 }
 /** Change a block's duration by setting its estimate (snapped to 5 min, at least 15 min). */
@@ -332,7 +336,7 @@ function calPlanList() {
   const d = calDay(); const T = today();
   const when = d > T ? new Date(parseYmd(d).getTime() + (23 * 60 + 59) * 60000) : new Date();
   const c = Engine.ctxOf(when, S.settings); const later = Engine.laterMap(S.projects, all());
-  return Engine.sortNext(areaFiltered(all()).filter(t => Engine.isAvailable(t, c, later) && !(t.start && hasTime(t.start))), c, S.settings.priorities);
+  return Engine.sortNext(areaFiltered(all()).filter(t => Engine.isAvailable(t, c, later) && !(t.start && hasTime(t.start)) && !calPlannedBlock(t)), c, S.settings.priorities);
 }
 /** The Plan next actions panel beside the time grid (or its closed button): candidates to drag onto the grid or add to the day. */
 function calPlanHTML() {

@@ -192,7 +192,7 @@
     const pr = projProgress(p), st = pjlStatus(p), na = st === "active" || st === "waiting" ? projNextAction(p) : null, T = today();
     const stLabel = p.status === "archived" ? (p.cancelled ? PT("projects.st.cancelled", "Cancelled") : p.completedAt ? PT("projects.st.completed", "Completed") : PT("projects.st.archived", "Archived")) : PT("projects.st." + st, st[0].toUpperCase() + st.slice(1));
     const meta = [];
-    meta.push(na ? `<span class="pjl-next" title="${esc(PT("projects.nextAction", "Next action"))}">${ic("next")}${esc(na.title)}</span>` : st === "active" ? `<span class="m-over">${ic("next")}${esc(PT("projects.noNext", "No next action"))}</span>` : "");
+    meta.push(na ? `<span class="pjl-next" title="${esc(PT("projects.nextAction", "Next action"))}">${ic("next")}${esc(na.title)}</span>` : st === "active" && !Engine.projectHasNextAction(p, all()) /* a single-action list is never stalled */ ? `<span class="m-over">${ic("next")}${esc(PT("projects.noNext", "No next action"))}</span>` : "");
     if (st !== "active") meta.push(`<span class="chip pj-st st-${esc(p.status === "archived" ? (p.cancelled ? "cancelled" : p.completedAt ? "completed" : "archived") : st)}">${esc(stLabel)}</span>`);
     if (p.reviewAt) meta.push(`<span class="${dateOf(p.reviewAt) <= T ? "m-today" : ""}">${ic("review")}${esc(PT("projects.review", "Review {when}", { when: fmtDate(p.reviewAt) }))}</span>`);
     if (p.due) meta.push(`<span class="${dateOf(p.due) < T && st !== "archived" ? "m-over" : ""}">${ic("today")}${esc(fmtDate(p.due))}</span>`);
@@ -295,7 +295,7 @@
     }
     return `<div class="vh pj-head"><div class="pj-title"><h1><span class="pj-dot" style="background:${esc(p.color || areaColor(p.areaId) || "var(--muted)")}"></span>${esc(p.name)}${p.identifier ? ` <span class="pj-ident mono">${esc(p.identifier)}</span>` : ""}${p.favorite ? ` <span class="pj-fav" title="Favourite">${ic("star")}</span>` : ""}</h1>
       <div class="pj-progrow">${progressBar({ done, total: work.length, pct })}<span class="mono">${esc(PT("projects.progress", "{done} of {total} done", { done, total: work.length }))}</span><button class="btn sm pj-alllink" data-act="nav" data-route="projects">${ic("folder")}${esc(PT("projects.all", "All projects"))}</button></div>
-      <div class="pj-chips">${chips.join("")}</div>${p.notes ? `<div class="pj-notes">${nl2br(p.notes)}</div>` : ""}</div>
+      <div class="pj-chips">${chips.join("")}</div>${p.notes ? `<div class="pj-notes">${notesMarkdownHTML(p.notes)}</div>` : ""}</div>
       <div class="vh-actions pj-actions">${ro ? "" : `<button class="btn" data-act="edit-project" data-id="${esc(p.id)}">${ic("edit")}Edit</button>`}<span class="pj-popwrap"><button class="icon-btn" data-act="pj-pop" data-v="menu" aria-label="${esc(I7("moreProjActs", "More project actions"))}" aria-expanded="${u.pop === "menu"}">${ic("dots")}</button>${popHTML("menu", menu, "right")}</span></div></div>${tabsHTML("project", p)}`;
   }
   /** A saved filter page's header: name, description, query, favourite and home buttons, the edit / delete menu and the views bar. */
@@ -1276,6 +1276,7 @@
   .pj-st.st-waiting,.pj-st.st-someday{background:var(--surface-2);color:var(--muted)}
   .pj-st.st-archived,.pj-st.st-cancelled,.pj-st.st-completed{background:var(--surface-2);color:var(--muted);text-decoration:none}
   .pj-notes{margin-top:10px;color:var(--muted);font-size:13px;max-width:70ch;white-space:normal;overflow-wrap:anywhere}
+  .pj-notes > :first-child{margin-top:0}.pj-notes > :last-child{margin-bottom:0}.pj-notes p{margin:0 0 6px} /* project notes as Markdown (Mindwtr 117) */
   .pj-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   .pj-tabs{margin:12px 0 10px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}
   .pj-tabs .tab{white-space:nowrap}

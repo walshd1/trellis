@@ -477,6 +477,7 @@ function completeTaskCore(id, opts = {}) {
     Object.assign(t, before); saveTask(t); if (nxt) { delete S.tasks[nxt.id]; persistTask(nxt, true); } logCompletion(-1); remindersChanged(t);
   });
   COMPLETE_HOOKS.forEach(fn => { try { fn(t, nxt); } catch (e) { console.error(e); } });
+  if (UNDO_JOIN) UNDO_JOIN(); // the hooks' writes (a reset timer on the next copy, …) join the completion's undo step: one Ctrl+Z undoes it
   afterProjectStepDone(t);
   return t;
 }
@@ -696,6 +697,7 @@ function keepOtherWorkspaces(name, incoming) { return typeof wsCarryOver === "fu
 
 /* -- toasts -- */
 const UNDO_WRAP = []; // fns(undo) → undo: wrap a toast's Undo action (js/taskwarrior/undo.js ties it to its journal entry)
+let UNDO_JOIN = null; // () → void: writes since the last toast join that toast's undo step (js/taskwarrior/undo.js sets it)
 /* Pipes "toast:msg" first (js/security/redaction.js's SECURITY stage: secrets redacted before any "toast:show" listener sees
    the text), then Hooks.ask("toast:show", {msg, undo, keep}): false shows nothing */
 function toast(msg, undo, keep) {
