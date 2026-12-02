@@ -123,6 +123,7 @@ const T = async (id, h, allow, fn) => {
         lpSet("sttProvider", "local"); lpSet("sttEngine", "fake-device");
         const text = await W13C.call("sttTranscribe", new Blob([new Uint8Array(12)]));
         const html = W13CM.sttHTML();
+        await Lazy.load("ai"); // AFA.status lives in the "ai" group (Features → AI), loaded when idle
         return { text, html, status: AFA.status().stt };
       });
       ok(out.text === "heard 12 bytes auto", "sttTranscribe used the registered engine: " + out.text);
