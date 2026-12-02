@@ -106,7 +106,7 @@ H.run(async () => {
   }, { init: MOCK });
 
   /* AIB-04 (AFFiNE 118): page chat context: a text file from the device, a text attachment, the whole workspace (a bounded
-     summary of the open workspace only, after a dialog; an end-to-end encrypted space needs an extra tick); PDFs refused. */
+     summary of the open workspace only, after a dialog; an end-to-end encrypted space needs an extra tick); a PDF without text refused. */
   await T("AIB-04", async ({ p, ev, ok, wait }) => {
     await ev(() => { const w = OrgWs.add("Other"); const t = createTask({ title: "Secret other-workspace task", status: "next" }); OrgWs.move("task", t.id, w.id); createTask({ title: "Visible here task", status: "next" }); const a = createTask({ title: "Has notes file", status: "next" }); a.attachments = [{ id: "att1", name: "minutes.txt", type: "text/plain", data: "data:text/plain;base64," + btoa("ATTACHED MINUTES TEXT") }]; saveTask(a); });
     await newPage(p, "Plan", "Launch plan text"); await wait(300);
@@ -116,7 +116,7 @@ H.run(async () => {
     ok(await ev(() => /📎 notes\.md/.test(document.querySelector("#dxa-panel .dxa-ctx").textContent)), "the file becomes a context chip");
     await p.selectOption("#dxa-panel .dxa-add", "x:aib:file"); await wait(300);
     await p.setInputFiles("#aibFile", { name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }); await wait(300);
-    ok(await ev(() => !/scan\.pdf/.test(document.querySelector("#dxa-panel .dxa-ctx").textContent) && /Only text files/.test(document.getElementById("toasts").textContent)), "a PDF is refused with the reason");
+    ok(await ev(() => !/scan\.pdf/.test(document.querySelector("#dxa-panel .dxa-ctx").textContent) && /No text found in scan\.pdf/.test(document.getElementById("toasts").textContent)), "a PDF without a text layer is refused with the reason (PDF text: R10N-07)");
     await p.selectOption("#dxa-panel .dxa-add", "x:aib:att"); await wait(400);
     await p.click('#modalWrap [data-act="aib-att"]'); await wait(400);
     ok(await ev(() => /📎 minutes\.txt/.test(document.querySelector("#dxa-panel .dxa-ctx").textContent)), "a text attachment of the workspace can be added");

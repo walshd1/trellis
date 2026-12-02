@@ -4,8 +4,8 @@ const W12Csl = (() => {
   const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
   /** Decode XML character references and the named entities a CSL file uses. */
   const ent = s => String(s).replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e] != null ? ENT[e] : m));
-  /** Minimal XML reader for CSL files: elements, attributes, text. Returns the <style> element {name, attrs, kids} or null. */
-  function parseXml(src) {
+  /** Minimal XML reader for CSL files: elements, attributes, text. Returns the <style> element (or the tag asked for, e.g. "locale") {name, attrs, kids} or null. */
+  function parseXml(src, tag) {
     const s = String(src || "").replace(/^﻿/, "").replace(/<\?[\s\S]*?\?>/g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/<!DOCTYPE[^>]*>/gi, "");
     const root = { name: "#root", attrs: {}, kids: [] }; const stack = [root];
     const re = /<(\/?)([A-Za-z_][\w:.-]*)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/g; let m;
@@ -16,7 +16,7 @@ const W12Csl = (() => {
       m[3].replace(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g, (x, k, a, b) => { el.attrs[k] = ent(a != null ? a : b); return x; });
       stack[stack.length - 1].kids.push(el); if (!m[4]) stack.push(el);
     }
-    const find = n => { if (n.name === "style") return n; for (const k of n.kids || []) { const r = k.name !== "#text" && find(k); if (r) return r; } return null; };
+    const want = tag || "style"; const find = n => { if (n.name === want) return n; for (const k of n.kids || []) { const r = k.name !== "#text" && find(k); if (r) return r; } return null; };
     return find(root);
   }
   const kid = (el, n) => (el && el.kids.find(k => k.name === n)) || null;
@@ -44,15 +44,38 @@ const W12Csl = (() => {
   const escH = ((typeof W11Query === "object" && W11Query) || require("./search-query.js").W11Query).escH; // js/notes/search-query.js (required in Node)
   const mdEsc = s => String(s).replace(/([*_`[\]])/g, "\\$1");
 
-  /** Compile a CSL style (XML text) → {id, title, numeric, cluster, entry, bibliography}. Throws on a file that isn't CSL. */
-  function compile(xml, fallbackId) {
+  /** The terms of a <locale> element merged into terms ({name: {form: [singular, plural]}}). */
+  const mergeTerms = (lc, terms) => kids(kid(lc, "terms"), "term").forEach(t => { const f = t.attrs.form || "long"; const sg = kid(t, "single"), mu = kid(t, "multiple"); const one = sg ? textOf(sg) : textOf(t); terms[t.attrs.name] = Object.assign(terms[t.attrs.name] || {}, { [f]: [one, mu ? textOf(mu) : one] }); });
+  /** A CSL locale file (locales-xx-XX.xml) → {lang, el} or null when the text is not one. */
+  const readLocale = xml => { const el = parseXml(xml, "locale"); return el && kid(el, "terms") ? { lang: el.attrs["xml:lang"] || el.attrs.lang || "", el } : null; };
+  /** Compile a CSL style (XML text) → {id, title, numeric, cluster, entry, bibliography}. Throws on a file that isn't CSL.
+   *  o.locale: a CSL locale file's text; its terms (and month names) replace the English ones, the style's own <locale> on top. */
+  function compile(xml, fallbackId, o = {}) {
     const st = parseXml(xml); if (!st) throw new Error("not a CSL style");
     const info = kid(st, "info"); const title = textOf(kid(info, "title")) || fallbackId || "CSL style";
     const idRaw = textOf(kid(info, "id")) || fallbackId || title; const id = "csl:" + String(idRaw).replace(/^https?:\/\/www\.zotero\.org\/styles\//, "").replace(/[^\w.-]+/g, "-").slice(0, 60);
     const macros = {}; kids(st, "macro").forEach(m => { macros[m.attrs.name] = m; });
     const terms = JSON.parse(JSON.stringify(TERMS));
-    kids(st, "locale").forEach(lc => kids(kid(lc, "terms"), "term").forEach(t => { const f = t.attrs.form || "long"; const sg = kid(t, "single"), mu = kid(t, "multiple"); const one = sg ? textOf(sg) : textOf(t); terms[t.attrs.name] = Object.assign(terms[t.attrs.name] || {}, { [f]: [one, mu ? textOf(mu) : one] }); }));
+    const loc = o.locale ? readLocale(o.locale) : null; if (loc) mergeTerms(loc.el, terms);
+    kids(st, "locale").forEach(lc => mergeTerms(lc, terms));
+    /** A month's name in the locale (term month-01 … month-12), else English. */
+    const month = (m, short) => { const t = terms["month-" + String(m).padStart(2, "0")]; const v = t && (short ? t.short || t.long : t.long); return v ? v[0] : (short ? MONTHS_S : MONTHS)[m - 1]; };
     const cit = kid(st, "citation"), bib = kid(st, "bibliography");
+    /* year-suffix disambiguation (2020a, 2020b) when the style asks for it: items with the same authors and year, lettered in
+       bibliography order; the letter goes where the style puts year-suffix, else right after the first year shown */
+    const ysOn = !!cit && cit.attrs["disambiguate-add-year-suffix"] === "true";
+    const ysExplicit = /"year-suffix"/.test(JSON.stringify(st));
+    const YS = new WeakMap();
+    /** key → letter for the cited items of cx (cx.order, cx.lib), cached per library and order. */
+    function suffixes(cx) {
+      if (!ysOn || !cx || !cx.lib || !cx.order) return null; const c = YS.get(cx.lib); const sig = cx.order.join(" ");
+      if (c && c.sig === sig) return c.m;
+      const m = new Map(); const groups = new Map();
+      order(cx.order, cx.lib).forEach(k => { const it = cx.lib[k]; const who = ((it.author && it.author.length ? it.author : it.editor) || []).map(n => n.literal || n.family || "").join("|").toLowerCase(); const d = dateOf(it.issued); const g = who + "#" + (d ? d.y || d.lit || "" : ""); groups.set(g, (groups.get(g) || []).concat([k])); });
+      groups.forEach(ks => { if (ks.length > 1) ks.forEach((k, i) => m.set(k, i < 26 ? String.fromCharCode(97 + i) : "z" + (i - 25))); });
+      YS.set(cx.lib, { sig, m }); return m;
+    }
+    const ysOf = (key, cx) => { const m = suffixes(cx); return (m && m.get(key)) || ""; };
     if (!cit || !kid(cit, "layout")) throw new Error("no citation layout");
     const numeric = /citation-number/.test(JSON.stringify(cit));
     const term = (name, form, pl) => { const t = terms[name]; if (!t) return ""; const v = t[form] || (form === "verb-short" ? t.verb : null) || (form === "symbol" ? t.short : null) || t.short && form === "short" && t.short || t.long; if (!v) return ""; return v[pl ? 1 : 0] || ""; };
@@ -65,7 +88,8 @@ const W12Csl = (() => {
     function varText(it, name, form, cx) {
       if (name === "citation-number") return cx.num ? String(cx.num) : "";
       if (name === "locator") return cx.cite && cx.cite.locator ? String(cx.cite.locator).replace(/^(?:p|pp|page|pages)\.?\s*/i, "").replace(/(\d)-(\d)/g, "$1–$2") : "";
-      if (name === "year-suffix" || name === "first-reference-note-number") return "";
+      if (name === "year-suffix") return cx.ys || "";
+      if (name === "first-reference-note-number") return "";
       let v = form === "short" ? it[name + "-short"] || (name === "title" ? it["title-short"] : "") || it[name] : it[name];
       if (v == null || v === "") return "";
       if (typeof v === "object") return "";
@@ -159,8 +183,8 @@ const W12Csl = (() => {
       const out = [];
       dps.forEach(p => {
         const a = p.attrs; let t = "";
-        if (a.name === "year") t = d.y < 0 ? -d.y + "BC" : String(d.y);
-        else if (a.name === "month" && d.m) t = a.form === "numeric" ? String(d.m) : a.form === "numeric-leading-zeros" ? String(d.m).padStart(2, "0") : a.form === "short" ? MONTHS_S[d.m - 1] : MONTHS[d.m - 1];
+        if (a.name === "year") { t = d.y < 0 ? -d.y + "BC" : String(d.y); if (cx.ys && !ysExplicit && !cx.ysDone) { t += cx.ys; cx.ysDone = true; } }
+        else if (a.name === "month" && d.m) t = a.form === "numeric" ? String(d.m) : a.form === "numeric-leading-zeros" ? String(d.m).padStart(2, "0") : a.form === "short" ? month(d.m, true) : month(d.m, false);
         else if (a.name === "day" && d.d) t = a.form === "numeric-leading-zeros" ? String(d.d).padStart(2, "0") : a.form === "ordinal" ? ord(d.d) : String(d.d);
         if (t) out.push(...fmt(plainRun(t), a));
       });
@@ -224,7 +248,7 @@ const W12Csl = (() => {
       const withK = ks.map((k, i) => ({ k, i, s: sortKeys(bib, lib[k], {}) })); withK.sort((a, b) => cmpKeys(a.s, b.s) || a.i - b.i); return withK.map(x => x.k);
     }
     const numOf = (key, cx) => { const o = cx && cx.order ? order(cx.order, cx.lib || {}) : null; const i = o ? o.indexOf(key) : -1; return i >= 0 ? i + 1 : 0; };
-    function citeRuns(c, it, cx) { const layout = kid(cit, "layout"); return seq(layout.kids, it, newCx({ cite: c, num: numOf(c.key, cx) || cx.fallbackNum || 0, suppressAuthor: !!c.suppress, areaOpts: pickInh(cit) })); }
+    function citeRuns(c, it, cx) { const layout = kid(cit, "layout"); return seq(layout.kids, it, newCx({ cite: c, ys: ysOf(c.key, cx), num: numOf(c.key, cx) || cx.fallbackNum || 0, suppressAuthor: !!c.suppress, areaOpts: pickInh(cit) })); }
     /** Citation cluster → {text, miss, missing}. narrative: "Author (2017)" / "Author [1]". */
     function cluster(items, lib, narrative, cx0) {
       const cx = Object.assign({ lib }, cx0 || {}); if (!cx.order) cx.order = items.map(c => c.key);
@@ -252,7 +276,7 @@ const W12Csl = (() => {
     /** One bibliography entry → {md, html, text}. cx.order: keys in citation order (numbers). */
     function entry(it, cx0) {
       const cx = cx0 || {}; if (!bib) { const r = cluster([{ key: it.id }], { [it.id]: it }, false, cx); return { md: mdEsc(r.text), html: escH(r.text), text: r.text }; }
-      const layout = kid(bib, "layout"); const rs = seq(layout.kids, it, newCx({ num: numOf(it.id, Object.assign({ lib: { [it.id]: it } }, cx, { lib: Object.assign({ [it.id]: it }, cx.lib || {}) })) || 1, areaOpts: pickInh(bib) }));
+      const layout = kid(bib, "layout"); const rs = seq(layout.kids, it, newCx({ ys: ysOf(it.id, cx), num: numOf(it.id, Object.assign({ lib: { [it.id]: it } }, cx, { lib: Object.assign({ [it.id]: it }, cx.lib || {}) })) || 1, areaOpts: pickInh(bib) }));
       return out3(fmt(rs, layout.attrs));
     }
     function bibliography(keys, lib) { const ks = order(keys, lib); return ks.map((k, i) => Object.assign({ key: k }, entry(lib[k], { order: keys, lib, fallbackNum: i + 1 }))); }
@@ -312,7 +336,7 @@ const W12Csl = (() => {
   <macro name="author"><names variable="author"><name name-as-sort-order="all" initialize-with="." and="text" delimiter=", " delimiter-precedes-last="never" sort-separator=", "/><label form="short" prefix=" (" suffix=")"/><substitute><names variable="editor"/><text variable="title" font-style="italic"/></substitute></names></macro>
   <macro name="year"><choose><if variable="issued"><date variable="issued"><date-part name="year"/></date></if><else><text term="no date" form="short"/></else></choose></macro>
   <macro name="eds"><names variable="editor"><name initialize-with="." and="text" delimiter=", " delimiter-precedes-last="never"/><label form="short" prefix=" (" suffix=")"/></names></macro>
-  <citation et-al-min="4" et-al-use-first="1">
+  <citation et-al-min="4" et-al-use-first="1" disambiguate-add-year-suffix="true">
     <sort><key macro="author-short"/><key variable="issued"/></sort>
     <layout prefix="(" suffix=")" delimiter="; "><group delimiter=", "><group delimiter=" "><text macro="author-short"/><text macro="year"/></group><group delimiter=" "><label variable="locator" form="short"/><text variable="locator"/></group></group></layout>
   </citation>
@@ -350,6 +374,6 @@ const W12Csl = (() => {
   </bibliography>
 </style>`;
   const BUILTIN = { ieee: IEEE, harvard: HARVARD };
-  return { parseXml, compile, BUILTIN };
+  return { parseXml, compile, readLocale, BUILTIN };
 })();
 try { module.exports = W12Csl; } catch (e) { /* the page: a global */ }

@@ -89,6 +89,7 @@
     s = s.replace(/(`+)([^`\n]|[^`\n][\s\S]*?[^`\n])\1(?!`)/g, (m, f, c) => K(`<code>${E(c)}</code>`));
     s = s.replace(MATH_INL, (m, p, tex) => p + K(atom("$" + tex + "$", "afe-imath", mathHTML(tex, false))));
     s = s.replace(DATE_RE, (m, kind, d, tm) => K(atom(m, "afe-date" + (kind === "remind" ? " afe-remind" : ""), (kind === "remind" ? "⏰ " : "📅 ") + E(dateLabel(d, tm)), ` data-date="${d}"${tm ? ` data-time="${tm}"` : ""}`)));
+    s = s.replace(/\[\[file:([A-Za-z0-9_-]+)(?:\|([^\]\n]+))?\]\]/gi, (m, id, label) => { const l = "📎 " + E(label || id); return K(mode === "edit" ? atom(m, "afe-tlink", l, ` data-act="nav" data-route="file-${E(id)}"`) : `<a href="#" class="md-link" data-act="nav" data-route="file-${E(id)}">${l}</a>`); }); // a file object (js/objects/files.js)
     s = s.replace(/\[\[(task|project):([A-Za-z0-9_-]+)(?:\|([^\]\n]+))?\]\]/gi, (m, kind, id, label) => {
       const o = typeof S !== "undefined" ? (kind.toLowerCase() === "task" ? S.tasks[id] : S.projects[id]) : null; const lbl = label || (o && (o.title || o.name)) || id;
       if (mode === "edit") return K(atom(m, "afe-tlink", E(lbl)));
@@ -293,7 +294,7 @@
     if (!mmdIO) mmdIO = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; mmdIO.unobserve(en.target); const j = en.target._afeJob; if (j && !j.queued) { j.queued = true; mmdQ.push(j); mmdPump(); } }), { rootMargin: "300px" });
     mmdIO.unobserve(el); mmdIO.observe(el);
   }
-  /** Render a ```mermaid block into el: the Mermaid library from the CDN (sandboxed SVG), a size guard with a Show button, and the source as a fallback on error. */
+  /** Render a ```mermaid block into el: the Mermaid library from vendor/ (scripts/build-web.js vendors it, pinned) or else the CDN (SRI), drawn as sandboxed SVG, a size guard with a Show button, and the source as a fallback on error. */
   function renderMermaid(el, code, force) {
     if (!el) return;
     code = String(code || "");
@@ -306,7 +307,7 @@
       el.dataset.state = "big"; return;
     }
     const job = { el, queued: false };
-    job.run = () => (have() ? Promise.resolve(true) : loadScript("mermaid", CDN.mermaid).then(ok => ok && have())).then(ok => {
+    job.run = () => (have() ? Promise.resolve(true) : loadScript("mermaidLocal", "vendor/mermaid.min.js").then(ok => (ok && have()) || loadScript("mermaid", CDN.mermaid).then(ok2 => ok2 && have()))).then(ok => {
       if (!ok) { fail(); return; }
       if (!mermaidInit) { mermaidInit = true; try { if (typeof window.mermaid.initialize === "function") window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", maxTextSize: MMD_HARD.chars, maxEdges: MMD_HARD.edges, theme: document.body.classList.contains("dark") || matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" }); } catch (e) {} }
       if (el._afeJob !== job) return; // re-rendered meanwhile

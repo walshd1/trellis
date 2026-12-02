@@ -418,7 +418,7 @@ const OM = (() => {
   let foP = null;
   const FU = () => { try { return FilesUI; } catch (e) { return null; } };
   /** Load the file objects (lib/fileobj.js, js/objects/files.js) once. @returns {Promise<object>} */
-  const files = () => foP || (foP = loadJs("lib/fileobj.js").then(() => loadJs("js/objects/files.js")).then(() => FU() || Promise.reject(new Error("files")), e => { foP = null; throw e; }));
+  const files = () => foP || (foP = loadFi().then(() => loadJs("js/objects/files.js")).then(() => FU() || Promise.reject(new Error("files")), e => { foP = null; throw e; }));
   ["om-files", "om-file"].forEach(k => { BODY[k] = m => { if (FU()) return FU().body(m); files().then(() => renderBody(), () => toast(IT("loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted om-loading" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; }; });
   AFTER.push(m => { if (m && (m.kind === "om-files" || m.kind === "om-file")) files().then(U => U.after(m)); });
   AFTER.push(m => { if (UI()) UI().after(m); else if (document.querySelector("[data-om-coll],[data-om-feat]")) ui().then(U => U.after(m)); fillPanels(); });
@@ -623,7 +623,30 @@ const OM = (() => {
   .afp-doc[data-om-layout="bookmark"] .om-props{border-left:3px solid var(--accent);padding-left:8px}
   .afp-doc[data-om-align="center"] .afp-title{text-align:center}.afp-doc[data-om-align="right"] .afp-title{text-align:right}
   `);
-  return Object.assign(W, { types, type, typeIdOf, collOfType, typeRec, createType, updateType, removeType, props, prop, propRec, asField, createProp, updateProp, removeProp, propsOf, val, setVal, objects, row, title, icon, route, patchRec,
+  /* File objects in pickers and search (FULL-ANYTYPE gap 3): the file index (lib/fileobj.js) loads on the first call;
+     until it has loaded fileList() is empty, and an open search is drawn again once it has. */
+  let fiP = null, fiC = null;
+  const FI = () => { try { return FileObj; } catch (e) { return null; } };
+  const loadFi = () => fiP || (fiP = FI() ? Promise.resolve() : loadJs("lib/fileobj.js").catch(e => { fiP = null; throw e; }));
+  if (globalThis.document && globalThis.Store && Store.on) { Store.on("change", () => { fiC = null; }); }
+  /** The open workspace's file objects [{id (attachment id), name, kind, type}], newest first. */
+  function fileList() {
+    const F = FI(); if (!F) { if (!fiP) loadFi().then(() => { if (S.search) try { renderBody(); } catch (e) { /* no view */ } }, () => {}); return []; }
+    if (!fiC) fiC = F.index({ tasks: S.tasks, projects: S.projects, pages: Store.all("pages") });
+    let ws = "default"; try { ws = OrgWs.multi() ? OrgWs.active() || "default" : null; } catch (e) { ws = null; }
+    return fiC.filter(e => !ws || e.ws === ws).slice().sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  }
+  /* the search page lists the file objects whose name has every plain word of the search (fields such as tag: are left to
+     the notes and tasks search) */
+  if (globalThis.Layers && Layers.add) Layers.add("body:search", (a, inner) => {
+    const html = inner(a);
+    try {
+      const ws = String(S.search || "").toLowerCase().split(/\s+/).filter(w => w && !/[:"/()]/.test(w) && !/^-/.test(w) && w !== "or"); if (!ws.length) return html;
+      const hits = fileList().filter(f => ws.every(w => f.name.toLowerCase().includes(w))).slice(0, 20); if (!hits.length) return html;
+      return html + `<div class="group om-fsearch"><div class="group-h">${esc(LX("om.btp.file", "Files"))}</div><div class="list">${hits.map(f => `<button type="button" class="row om-frow" data-act="nav" data-route="file-${esc(f.id)}"><span aria-hidden="true">📎</span><span class="row-title">${esc(f.name)}</span></button>`).join("")}</div></div>`;
+    } catch (e) { return html; }
+  });
+  return Object.assign(W, { fileList, loadFiles: () => files(), types, type, typeIdOf, collOfType, typeRec, createType, updateType, removeType, props, prop, propRec, asField, createProp, updateProp, removeProp, propsOf, val, setVal, objects, row, title, icon, route, patchRec,
     setRows, typeRecPeek, defType, newDefault, descOn, createObject, changeType, layoutOf, useAsTemplate, templatesOf, migrate, ui, loading, live, recsOf, newRec, writeRec, widgetItems, refLabel, addWidget, wlist, saveW, STYLES, setHome, who, okType, curObj });
 })();
 try { module.exports = OM; } catch (e) { /* browser */ }

@@ -148,13 +148,23 @@ const W11Bib = (() => {
   /* More styles (wave 12, js/notes/citation-styles.js): EXT[id] = {label, numeric, cluster(items, lib, narrative, ctx), entry(it, ctx), bibliography(keys, lib)}
      — CSL styles (built-in IEEE / Harvard, or loaded .csl files). ctx.order: the document's cited keys in order (numeric styles). */
   const EXT = {};
+  /** Year suffixes for the built-in author-date styles (Chicago, APA: "2020a", "2020b"): the cited items with the same authors
+   *  and year, lettered in reference-list order. @returns {Map<string, string>} key → letter */
+  function suffixMap(keys, lib) {
+    const m = new Map(); const groups = new Map();
+    [...new Set(keys || [])].map(k => lib[k]).filter(Boolean).sort((a, b) => sortKey(a).localeCompare(sortKey(b)) || String(a.title || "").localeCompare(String(b.title || ""))).forEach(it => {
+      const who = ((it.author && it.author.length ? it.author : it.editor) || []).map(fam).join("|").toLowerCase(); const g = who + "#" + yearOf(it); groups.set(g, (groups.get(g) || []).concat([it.id]));
+    });
+    groups.forEach(ks => { if (ks.length > 1) ks.forEach((k, i) => m.set(k, i < 26 ? String.fromCharCode(97 + i) : "z" + (i - 25))); });
+    return m;
+  }
   /** A citation cluster's in-text form in the style (author-date for Chicago and APA, or an imported CSL style's), narrative or parenthetical, with the keys not found. @returns {{text: string, miss: boolean, missing: string[]}} */
   function cluster(items, lib, style, narrative, ctx) {
     if (EXT[style]) return EXT[style].cluster(items, lib, narrative, ctx);
-    style = style === "apa" ? "apa" : "chicago";
+    style = style === "apa" ? "apa" : "chicago"; const sf = suffixMap(ctx && ctx.order ? ctx.order : items.map(c => c.key), lib);
     const one = c => {
       const it = lib[c.key]; if (!it) return { text: c.key + "?", miss: true };
-      const y = yearOf(it) || "n.d."; const loc = locatorText(c.locator, style);
+      const y = (yearOf(it) || "n.d.") + (sf.get(c.key) || ""); const loc = locatorText(c.locator, style);
       const au = authorShort(it, style, narrative);
       if (narrative) return { text: `${au} (${y}${loc ? ", " + loc : ""})` };
       const core = c.suppress ? y : style === "apa" ? `${au}, ${y}` : `${au} ${y}`;
@@ -169,7 +179,7 @@ const W11Bib = (() => {
     style = style === "apa" ? "apa" : "chicago"; const seg = []; const add = (t, i) => { if (t) seg.push([t, !!i]); };
     const as = it.author && it.author.length ? it.author : [];
     const eds = it.editor && it.editor.length ? it.editor : [];
-    const y = yearOf(it) || "n.d."; const title = it.title || it.id; const cont = it["container-title"] || "";
+    const y = (yearOf(it) || "n.d.") + ((ctx && ctx.order && ctx.lib ? suffixMap(ctx.order, ctx.lib).get(it.id) : "") || ""); const title = it.title || it.id; const cont = it["container-title"] || "";
     const doi = it.DOI ? "https://doi.org/" + it.DOI : it.URL || "";
     const dot = s => (/[.?!]$/.test(s) ? s : s + ".");
     const isArticle = /^article/.test(it.type), isChapter = it.type === "chapter" || it.type === "paper-conference", isBook = /^(book|thesis|report|manuscript|pamphlet)$/.test(it.type);
@@ -210,7 +220,7 @@ const W11Bib = (() => {
   function bibliography(keys, lib, style) {
     if (EXT[style]) return EXT[style].bibliography(keys, lib);
     const ks = [...new Set(keys)].filter(k => lib[k]);
-    return ks.map(k => lib[k]).sort((a, b) => sortKey(a).localeCompare(sortKey(b))).map(it => Object.assign({ key: it.id }, entry(it, style)));
+    return ks.map(k => lib[k]).sort((a, b) => sortKey(a).localeCompare(sortKey(b)) || String(a.title || "").localeCompare(String(b.title || ""))).map(it => Object.assign({ key: it.id }, entry(it, style, { order: ks, lib })));
   }
 
   /* ---------- citations in Markdown (Pandoc syntax) ---------- */

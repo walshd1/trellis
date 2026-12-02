@@ -10,7 +10,7 @@
   const C = W11NCore;
   const IT = LXP("w11n.");
   const W = W11N;
-  const { templates, tplFor, dailyTpl, setDefault, addStarters, tplBox, newFromTemplate, openToday, openCal, dailyBox, linkifyDoc, jump } = W;
+  const { templates, tplFor, dailyTpl, setDefault, addStarters, tplBox, newFromTemplate, openToday, openCal, dailyBox, linkify, linkifyDoc, jump } = W;
   const { $q, zkOn, isNote, titleOf, lang, now, todayYmd, TYPES, ZT, typeLabel, flush, isTpl, dayBarHTML, dayTasksHTML, placeCursor, ctxFor, dayFmt } = W._h;
   const pidOf = ed => { const d = ed.closest(".afp-doc[data-afp-page]"); return d ? d.dataset.afpPage : null; };
 
@@ -55,7 +55,11 @@
     const p = AFP.get(m.pageId); if (p && String(p.body || "").includes(C.CUR)) setTimeout(() => placeCursor(m.pageId), 30);
     if (W.pendJump && W.pendJump.pid === m.pageId) { const j = W.pendJump; W.pendJump = null; setTimeout(() => jump(j.pid, j.h, j.b), 60); }
   });
-  document.addEventListener("focusout", e => { const seg = e.target && e.target.closest && e.target.closest(".afp-seg"); if (!seg) return; setTimeout(() => { const doc = seg.closest(".afp-doc[data-afp-page]"); if (doc && seg.isConnected && !seg.contains(document.activeElement)) { const ed = $q(".afe-ed", seg) || seg; linkify(ed, { pid: doc.dataset.afpPage, chain: [doc.dataset.afpPage + "#^"], depth: 0, editor: true }); } }, 0); });
+  /** Whether a live co-editing session (js/spaces/live-edit.js) holds a block of ed: its text model skips atoms, so turning
+   *  typed "[[…]]" text into a chip there would read as a deletion; the chip comes with the next render instead. */
+  const liveIn = ed => { const L = window.TrellisLiveEdit; if (!L || !L.session) return false; for (const el of ed.querySelectorAll("p,h1,h2,h3,h4,h5,h6,li")) if (L.session(el)) return true; return false; };
+  // leaving a page editor: typed [[links]] become chips (FULL-PLANE bug 1: linkify was not taken from W11N above)
+  document.addEventListener("focusout", e => { const seg = e.target && e.target.closest && e.target.closest(".afp-seg"); if (!seg) return; setTimeout(() => { const doc = seg.closest(".afp-doc[data-afp-page]"); if (doc && seg.isConnected && !seg.contains(document.activeElement)) { const ed = $q(".afe-ed", seg) || seg; if (!liveIn(ed)) linkify(ed, { pid: doc.dataset.afpPage, chain: [doc.dataset.afpPage + "#^"], depth: 0, editor: true }); } }, 0); });
 
   /* ======================================================================
      6. COMMANDS: new from template, insert template, palette, keys, sidebar, settings

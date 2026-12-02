@@ -572,6 +572,23 @@ const Zettel = (() => {
   const gui = () => { const k = G.mode === "all" ? "omG" : "zkG"; S.ui[k] = Object.assign({ color: "type", types: {}, tag: "", depth: 1, center: null, q: "", orphans: true, size: 1, link: 1, arrows: false, rep: 1, dist: 1, titles: true, icons: false, rels: true, files: false, cluster: false }, S.ui[k] || {}); return S.ui[k]; };
   /** A stable colour for a string (tag or cluster) from the palette. */
   const hashCol = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; const P = typeof PALETTE !== "undefined" ? PALETTE : ["#2C6A55", "#3570C6", "#8E5BB5", "#C2477A", "#CF3E33", "#DA7B12"]; return P[h % P.length]; };
+  /* Colour groups by search (FULL-ZETTELKASTEN 50, as Obsidian's graph groups): each group is a slip-box search
+     ("tag:ai", "type:literature", words …) with a colour, kept in settings.zk.gGroups (synced); a note takes the colour of the
+     first group it matches, else grey. */
+  const GREY = "#8A8F98";
+  const gGroups = () => (Array.isArray(cfg().gGroups) ? cfg().gGroups : []).filter(g => g && typeof g.q === "string");
+  /** A note → its colour under the query groups (each group's search runs once per graph build). */
+  function queryColours() {
+    const sets = gGroups().filter(g => g.q.trim()).map(g => { let ids = new Set(); try { ids = new Set(W.search(g.q).map(p => p.id)); } catch (e) { /* a bad query matches nothing */ } return { ids, color: /^#[0-9a-f]{6}$/i.test(g.color || "") ? g.color : hashCol(g.q) }; });
+    return p => { const g = sets.find(x => x.ids.has(p.id)); return g ? g.color : GREY; };
+  }
+  /** The group editor shown under the graph bar when colouring by search. */
+  const groupsHTML = () => `<div class="zk-ggroups" role="group" aria-label="${esc(IW("gGroups", "Colour groups"))}">${gGroups().map((g, i) => `<div class="zk-ggrp"><input type="color" class="zk-gcol" data-act-change="zk-gg-col" data-v="${i}" value="${esc(/^#[0-9a-f]{6}$/i.test(g.color || "") ? g.color : hashCol(g.q))}" aria-label="${esc(IW("gGroupCol", "Group colour"))}"><input type="search" class="ctl sm" data-act-change="zk-gg-q" data-v="${i}" value="${esc(g.q)}" placeholder="${esc(IW("gGroupPh", "Search, e.g. tag:ai or type:literature"))}" aria-label="${esc(IW("gGroupQ", "Group search"))}"><button type="button" class="icon-btn sm" data-act="zk-gg-del" data-v="${i}" aria-label="${esc(IW("gGroupDel", "Remove group"))}">×</button></div>`).join("")}<button type="button" class="btn sm" data-act="zk-gg-add">${esc(IW("gGroupAdd", "Add colour group"))}</button><span class="muted zk-small">${esc(IW("gGroupHelp", "A note takes the colour of the first group it matches."))}</span></div>`;
+  const setGroups = list => { setCfg({ gGroups: list.slice(0, 20) }); renderBody(); };
+  ACT["zk-gg-add"] = () => setGroups(gGroups().concat([{ q: "", color: hashCol(String(gGroups().length + 1)) }]));
+  ACT["zk-gg-del"] = el => setGroups(gGroups().filter((g, i) => i !== +el.dataset.v));
+  ACT["zk-gg-q"] = el => setGroups(gGroups().map((g, i) => (i === +el.dataset.v ? Object.assign({}, g, { q: String(el.value || "").slice(0, 200) }) : g)));
+  ACT["zk-gg-col"] = el => setGroups(gGroups().map((g, i) => (i === +el.dataset.v ? Object.assign({}, g, { color: el.value }) : g)));
   /** Graph data for the current filters: {nodes:[{p, color}], edges:[[a,b]]}; a local graph keeps the centre note and depth 1–2. */
   function graphData() {
     if (G.mode === "all") return W.objGraph ? W.objGraph(gui()) : { nodes: [], edges: [], bi: [], center: null };
@@ -592,7 +609,8 @@ const Zettel = (() => {
     // edges[k] = [from, to] in link direction; bi[k]: the notes link both ways (arrows at both ends)
     const bi = []; nodes.forEach((p, i) => ix.out.get(p.id).forEach(q => { const j = at.get(q); if (j == null) return; const k = i < j ? i + ":" + j : j + ":" + i; if (!seen.has(k)) { seen.set(k, edges.length); edges.push([i, j]); bi.push(false); } else if (edges[seen.get(k)][0] !== i) bi[seen.get(k)] = true; }));
     const deg = new Array(nodes.length).fill(0); edges.forEach(([a, b]) => { deg[a]++; deg[b]++; });
-    return { nodes: nodes.map((p, i) => ({ p, deg: deg[i], color: u.color === "tag" ? ((ix.tags.get(p.id) || [])[0] ? hashCol((ix.tags.get(p.id) || [])[0].split("/")[0]) : "#8A8F98") : TYPE_COL[typeOf(p)] })), edges, bi, center: c ? c.id : null };
+    const qc = u.color === "query" ? queryColours() : null;
+    return { nodes: nodes.map((p, i) => ({ p, deg: deg[i], color: qc ? qc(p) : u.color === "tag" ? ((ix.tags.get(p.id) || [])[0] ? hashCol((ix.tags.get(p.id) || [])[0].split("/")[0]) : "#8A8F98") : TYPE_COL[typeOf(p)] })), edges, bi, center: c ? c.id : null };
   }
   /** Lay out the graph (force-directed, cached per node set and settings) → {nodes, edges, x, y}. */
   function computeGraph() {
@@ -792,12 +810,12 @@ const Zettel = (() => {
     const tagOpts = Object.keys(tagTree()).sort();
     const filt = `<div class="zk-gbar"><div class="zk-gtypes" role="group" aria-label="${esc(IT("type", "Type"))}">${TYPES.map(t => `<label class="zk-gt"><input type="checkbox" data-act-change="zk-g-type" data-v="${t}" ${u.types[t] === false ? "" : "checked"}>${dot(t)}${esc(typeLabel(t))}</label>`).join("")}</div>
       <label class="zk-gl">${esc(IT("tag", "Tag"))}<select class="ctl sm" data-act-change="zk-g-tag"><option value="">${esc(IT("anyTag", "Any tag"))}</option>${tagOpts.map(t => `<option value="${esc(t)}" ${u.tag === t ? "selected" : ""}>#${esc(t)}</option>`).join("")}</select></label>
-      <label class="zk-gl">${esc(IT("colourBy", "Colour by"))}<select class="ctl sm" data-act-change="zk-g-color"><option value="type" ${u.color !== "tag" ? "selected" : ""}>${esc(IT("type", "Type"))}</option><option value="tag" ${u.color === "tag" ? "selected" : ""}>${esc(IT("tag", "Tag"))}</option></select></label>
+      <label class="zk-gl">${esc(IT("colourBy", "Colour by"))}<select class="ctl sm" data-act-change="zk-g-color"><option value="type" ${u.color !== "tag" && u.color !== "query" ? "selected" : ""}>${esc(IT("type", "Type"))}</option><option value="tag" ${u.color === "tag" ? "selected" : ""}>${esc(IT("tag", "Tag"))}</option><option value="query" ${u.color === "query" ? "selected" : ""}>${esc(IW("gBySearch", "Search groups"))}</option></select></label>
       <input type="search" class="ctl sm zk-gq" data-zk-gq value="${esc(u.q || "")}" placeholder="${esc(IW("gFilter", "Filter notes"))}" aria-label="${esc(IW("gFilterAria", "Show only notes whose title, ID or tags contain this text"))}">
       <label class="zk-gt"><input type="checkbox" data-act-change="zk-g-orphans" ${u.orphans === false ? "" : "checked"}>${esc(IW("gOrphans", "Orphans"))}</label>
       ${c ? `<label class="zk-gl">${esc(IT("depth", "Depth"))}<select class="ctl sm" data-act-change="zk-g-depth">${[1, 2, 3, 4, 5].map(d => `<option value="${d}" ${(Math.round(+u.depth) || 1) === d ? "selected" : ""}>${d}</option>`).join("")}</select></label><span class="chip">${esc(IT("localOf", "Local graph of {title}", { title: titleOf(c) }))}</span><button type="button" class="btn sm" data-act="zk-g-global">${esc(IT("global", "Global graph"))}</button>` : ""}
       <span class="zk-gzoom"><button type="button" class="icon-btn sm" data-act="zk-g-zoom" data-v="1.25" aria-label="${esc(IT("zoomIn", "Zoom in"))}">+</button><button type="button" class="icon-btn sm" data-act="zk-g-zoom" data-v="0.8" aria-label="${esc(IT("zoomOut", "Zoom out"))}">−</button><button type="button" class="btn sm" data-act="zk-g-fit">${esc(IT("fit", "Fit"))}</button></span></div>
-      <details class="zk-gset"${S.ui.zkGset ? " open" : ""}><summary data-act="zk-g-setopen">${esc(IW("gDisplay", "Display and forces"))}</summary><div class="zk-gset-g">${[["size", IW("gSize", "Node size"), 0.4, 3, 0.1], ["link", IW("gLink", "Link thickness"), 0.4, 4, 0.1], ["rep", IW("gRep", "Repel force"), 0.2, 4, 0.1], ["dist", IW("gDist", "Link distance"), 0.4, 3, 0.1]].map(([k, l, a, b, st]) => `<label class="zk-gl">${esc(l)}<input type="range" min="${a}" max="${b}" step="${st}" value="${esc(String(+u[k] || 1))}" data-act-change="zk-g-set" data-k="${k}"></label>`).join("")}<label class="zk-gt"><input type="checkbox" data-act-change="zk-g-arrows" ${u.arrows ? "checked" : ""}>${esc(IW("gArrows", "Arrows"))}</label><button type="button" class="btn sm" data-act="zk-g-reset">${esc(IW("gReset", "Reset"))}</button></div></details>`;
+      ${u.color === "query" ? groupsHTML() : ""}<details class="zk-gset"${S.ui.zkGset ? " open" : ""}><summary data-act="zk-g-setopen">${esc(IW("gDisplay", "Display and forces"))}</summary><div class="zk-gset-g">${[["size", IW("gSize", "Node size"), 0.4, 3, 0.1], ["link", IW("gLink", "Link thickness"), 0.4, 4, 0.1], ["rep", IW("gRep", "Repel force"), 0.2, 4, 0.1], ["dist", IW("gDist", "Link distance"), 0.4, 3, 0.1]].map(([k, l, a, b, st]) => `<label class="zk-gl">${esc(l)}<input type="range" min="${a}" max="${b}" step="${st}" value="${esc(String(+u[k] || 1))}" data-act-change="zk-g-set" data-k="${k}"></label>`).join("")}<label class="zk-gt"><input type="checkbox" data-act-change="zk-g-arrows" ${u.arrows ? "checked" : ""}>${esc(IW("gArrows", "Arrows"))}</label><button type="button" class="btn sm" data-act="zk-g-reset">${esc(IW("gReset", "Reset"))}</button></div></details>`;
     const g = graphData();
     const legend = u.color === "tag" ? "" : `<div class="zk-legend">${TYPES.map(t => `<span>${dot(t)}${esc(typeLabel(t))}</span>`).join("")}</div>`;
     return filt + `<div class="zk-gwrap"><canvas id="zk-canvas" class="zk-canvas" tabindex="0" role="img" aria-label="${esc(IT("graphAria", "Graph of {nodes, plural, one {# note} other {# notes}} and {edges, plural, one {# link} other {# links}}. Click a note to open it; drag to pan, scroll or +/− to zoom.", { nodes: g.nodes.length, edges: g.edges.length }))}"></canvas></div>${legend}`;
@@ -1146,6 +1164,7 @@ const Zettel = (() => {
   .zk-proc-acts{display:flex;flex-wrap:wrap;gap:6px}
   .zk-src{display:flex;flex-direction:column;gap:8px}
   .zk-gbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:8px}
+  .zk-ggroups{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:8px}.zk-ggrp{display:inline-flex;align-items:center;gap:4px;min-width:0}.zk-ggrp .ctl{width:min(240px,60vw)}.zk-gcol{width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:none}
   .zk-gtypes{display:flex;flex-wrap:wrap;gap:8px}
   .zk-gt,.zk-gl{display:inline-flex;align-items:center;gap:4px;font-size:13px}
   .zk-gl .ctl{width:auto;max-width:160px}

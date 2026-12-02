@@ -156,7 +156,7 @@ const W10A = (() => {
     R.hooks.menu.push(s => (R.ro() ? [] : [[L("wbBrain"), "aib-wb"]].concat(s.length ? [[L("wbTasks"), "aib-wb-tasks"], [L("wbReal"), "aib-wb-real"]] : [])));
     ["", "-tasks", "-real"].forEach(k => { ACT["aib-wb" + k] = () => { R.closeMenus(); run("c", "wb" + k); }; });
     AFE.registerBlockMenu((st, b) => (b.closest("#viewBody .afp-seg") && (b.tagName === "FIGURE" || b.querySelector(":scope > img")) ? [{ icon: "✦", label: L("img"), run: (s, x) => run("c", "touchUp", s, x) }] : []));
-    DocsAI.ctxMore.push({ id: "aib", opts: () => `<optgroup label="${esc(L("more"))}">${["file", "att", "ws"].map(k => `<option value="x:aib:${k}">${esc(L("c" + k))}</option>`).join("")}</optgroup>`, pick: (v, add, pid) => run("x", "pick", v, add, pid) });
+    DocsAI.ctxMore.push({ id: "aib", opts: () => `<optgroup label="${esc(L("more"))}">${["file", "att", "coll", "ws"].map(k => `<option value="x:aib:${k}">${esc(L("c" + k))}</option>`).join("")}</optgroup>`, pick: (v, add, pid) => run("x", "pick", v, add, pid) });
   }, { once: true });
   const api = { test: T, persist, chats: chatsLoad, openChat, newChat }; // the other w10a files add theirs
   W.W10A = api;

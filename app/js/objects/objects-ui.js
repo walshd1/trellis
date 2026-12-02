@@ -20,7 +20,11 @@ const OMUI = (() => {
   const fdate = ms => (ms ? fmtDate(typeof ms === "number" ? dayOf(ms) : String(ms).slice(0, 10)) : "");
   /** A file chip's link: web links and files the browser can show safely (images, PDF, audio, video) open in a new tab; any
    * other uploaded file (a data: URL the page must not navigate to, e.g. CSV or HTML) downloads through om-file-dl. */
+  /** "An existing file…": a Files property can hold a file object of the workspace (a link to its file page), not only uploads. */
+  const filePickHTML = A => { const fs = OM.fileList().slice(0, 200); return fs.length ? `<select class="ctl sm om-filepick" ${A} data-act-change="om-file-pick" aria-label="${esc(IT("fileExisting", "Add an existing file"))}"><option value="">${esc(IT("fileExisting", "Add an existing file"))}…</option>${fs.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("")}</select>` : ""; };
+  /** The link attributes of a Files property value: its file page, a download for a stored non-viewable file, else its address. */
   const fileLink = (x, A) => {
+    if (x.file) return `href="#" data-act="nav" data-route="file-${esc(x.file)}"`; // an existing file object (FULL-ANYTYPE 10)
     const u = String(x.url || "");
     if (/^data:/i.test(u) && !/^data:(image\/(png|jpe?g|gif|webp|bmp|avif)|application\/pdf|audio\/[\w.+-]+|video\/[\w.+-]+)[;,]/i.test(u)) return `href="#" data-act="om-file-dl" ${A} data-v="${esc(x.id)}" download="${esc(x.name || "file")}"`;
     return `href="${esc(u)}" target="_blank" rel="noopener"`;
@@ -56,7 +60,7 @@ const OMUI = (() => {
       case "select": return `<select class="ctl sm" ${A} data-act-change="om-set" aria-label="${lab}"><option value="">${esc(LX("afd.none", "None"))}</option>${(f.options || []).map(o => `<option value="${esc(o.id)}" ${v === o.id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>${optForm(A)}`;
       case "multi": return `<span class="om-multi" role="group" aria-label="${lab}">${(f.options || []).map(o => `<label class="afd-mopt" style="--oc:${esc(safeColor(o.color, OPT_COLORS[0]))}"><input type="checkbox" ${A} data-v="${esc(o.id)}" data-act-change="om-multi" ${(v || []).includes(o.id) ? "checked" : ""}> ${esc(o.name)}</label>`).join("")}</span>${optForm(A)}`;
       case "object": return objEditorHTML(coll, id, f, rec);
-      case "files": return `<span class="om-files">${(v || []).map(x => `<span class="afd-filechip"><a ${fileLink(x, A)}>${ic("clip")}${esc(x.name || x.url)}</a><button type="button" class="icon-btn sm" data-act="om-file-del" ${A} data-v="${esc(x.id)}" aria-label="${esc(LX("afd.removeItem", "Remove {name}", { name: x.name || "" }))}">${ic("x")}</button></span>`).join("")}</span><form class="om-inline" data-form="om-file-url" ${A}><input class="ctl sm" name="u" placeholder="${esc(LX("afd.fileUrl", "Paste a link to a file"))}" aria-label="${esc(LX("afd.fileUrl", "Paste a link to a file"))}"></form><label class="btn sm om-up">${ic("clip")}${esc(IT("upload", "Upload"))}<input type="file" hidden ${A} data-act-change="om-file-up"></label>`;
+      case "files": return `<span class="om-files">${(v || []).map(x => `<span class="afd-filechip"><a ${fileLink(x, A)}>${ic("clip")}${esc(x.name || x.url)}</a><button type="button" class="icon-btn sm" data-act="om-file-del" ${A} data-v="${esc(x.id)}" aria-label="${esc(LX("afd.removeItem", "Remove {name}", { name: x.name || "" }))}">${ic("x")}</button></span>`).join("")}</span><form class="om-inline" data-form="om-file-url" ${A}><input class="ctl sm" name="u" placeholder="${esc(LX("afd.fileUrl", "Paste a link to a file"))}" aria-label="${esc(LX("afd.fileUrl", "Paste a link to a file"))}"></form><label class="btn sm om-up">${ic("clip")}${esc(IT("upload", "Upload"))}<input type="file" hidden ${A} data-act-change="om-file-up"></label>${filePickHTML(A)}`;
       default: return `<span class="om-ro">${d.render ? d.render(rec, f) : ""}</span>`;
     }
   }
@@ -72,7 +76,11 @@ const OMUI = (() => {
     const f = OM.prop(inp.dataset.p); const q = inp.value.trim().toLowerCase(); const box = inp.parentElement.querySelector(".om-objhits"); if (!box) return;
     const rec = (OM.row(inp.dataset.id) || {}).rec || {}; const have = new Set(((rec.cf || {})[inp.dataset.p]) || []);
     const hits = q ? OM.objects().filter(rw => rw.id !== inp.dataset.id && !have.has(rw.id) && OM.okType(f, rw) && OM.title(rw).toLowerCase().includes(q)).slice(0, 8) : [];
-    box.innerHTML = hits.map(rw => `<button type="button" class="om-objhit" role="option" data-act="om-obj-add" data-coll="${esc(inp.dataset.coll)}" data-id="${esc(inp.dataset.id)}" data-p="${esc(inp.dataset.p)}" data-v="${esc(rw.id)}">${ico(OM.icon(rw))}<span>${esc(OM.title(rw))}</span><span class="muted">${esc((OM.type(OM.typeIdOf(rw.rec, rw.coll)) || {}).name || "")}</span></button>`).join("") || (q ? `<p class="muted om-small">${esc(IT("noHits", "No matching objects."))}</p>` : "");
+    // files that have no file record yet (FULL-ANYTYPE gap 3): offered too, their record is made when one is picked
+    const fileOk = !f || !Array.isArray(f.objTypes) || !f.objTypes.length || f.objTypes.includes("file");
+    const files = q && fileOk ? OM.fileList().filter(x => !x.rec && !have.has("fo-" + x.id) && x.name.toLowerCase().includes(q)).slice(0, Math.max(0, 8 - hits.length)) : [];
+    box.innerHTML = hits.map(rw => `<button type="button" class="om-objhit" role="option" data-act="om-obj-add" data-coll="${esc(inp.dataset.coll)}" data-id="${esc(inp.dataset.id)}" data-p="${esc(inp.dataset.p)}" data-v="${esc(rw.id)}">${ico(OM.icon(rw))}<span>${esc(OM.title(rw))}</span><span class="muted">${esc((OM.type(OM.typeIdOf(rw.rec, rw.coll)) || {}).name || "")}</span></button>`).join("")
+      + files.map(x => `<button type="button" class="om-objhit" role="option" data-act="om-obj-add" data-coll="${esc(inp.dataset.coll)}" data-id="${esc(inp.dataset.id)}" data-p="${esc(inp.dataset.p)}" data-v="fo-${esc(x.id)}" data-file="${esc(x.id)}"><span aria-hidden="true">📎</span><span>${esc(x.name)}</span><span class="muted">${esc(LX("om.bt.file", "File"))}</span></button>`).join("") || (q ? `<p class="muted om-small">${esc(IT("noHits", "No matching objects."))}</p>` : "");
   }
   document.addEventListener("input", e => { const el = e.target; if (el && el.dataset && el.dataset.omObjq) objHits(el); });
   /** Fill a panel element ([data-om-props="coll:id"], optional data-only="propId", data-drawer: leave out project fields). */
@@ -90,7 +98,7 @@ const OMUI = (() => {
     "om-set": el => { const { coll, id, f } = tgt(el); if (!f) return; let v = el.type === "checkbox" ? el.checked : el.value; if (f.type === "number") v = el.value === "" ? null : +el.value; else if (typeof v === "string") v = v.trim() || null; setAndRefresh(coll, id, f.id, v); },
     "om-multi": el => { const { coll, id, f } = tgt(el); const rec = recOf(coll, id); if (!f || !rec) return; let v = ((rec.cf || {})[f.id] || []).filter(x => x !== el.dataset.v); if (el.checked) v.push(el.dataset.v); setAndRefresh(coll, id, f.id, v); },
     "form:om-opt": form => { const { coll, id, f } = tgt(form); const n = form.n.value.trim(); if (!f || !n) return; let o = (f.options || []).find(x => x.name.toLowerCase() === n.toLowerCase()); if (!o) { o = { id: newId(), name: n.slice(0, 60), color: OPT_COLORS[((f.options || []).length + 1) % OPT_COLORS.length] }; OM.updateProp(f.id, { options: (f.options || []).concat([o]) }); } const rec = recOf(coll, id); setAndRefresh(coll, id, f.id, f.type === "multi" ? [...new Set(((rec.cf || {})[f.id] || []).concat([o.id]))] : o.id); },
-    "om-obj-add": el => { const { coll, id, p } = tgt(el); const rec = recOf(coll, id); if (!rec) return; setAndRefresh(coll, id, p, [...new Set(((rec.cf || {})[p] || []).concat([el.dataset.v]))]); },
+    "om-obj-add": el => { const { coll, id, p } = tgt(el); const rec = recOf(coll, id); if (!rec) return; const v = el.dataset.v, fid = el.dataset.file; const put = () => { const r2 = recOf(coll, id) || rec; setAndRefresh(coll, id, p, [...new Set(((r2.cf || {})[p] || []).concat([v]))]); }; if (fid && !OM.row(v)) { OM.loadFiles().then(U => { U.ensureRec(fid); put(); }, () => {}); return; } put(); },
     "om-obj-del": el => { const { coll, id, p } = tgt(el); const rec = recOf(coll, id); if (!rec) return; setAndRefresh(coll, id, p, ((rec.cf || {})[p] || []).filter(x => x !== el.dataset.v)); },
     "form:om-file-url": form => { const { coll, id, p } = tgt(form); const u = form.u.value.trim(); const rec = recOf(coll, id); if (!u || !rec || !/^(https?:|mailto:)/i.test(u) && !/^[\w.-]+\.[a-z]{2,}/i.test(u)) return; const url = /^[a-z]+:/i.test(u) ? u : "https://" + u; setAndRefresh(coll, id, p, ((rec.cf || {})[p] || []).concat([{ id: newId(), name: url.replace(/^.*\//, "") || url, url }])); },
     "om-file-dl": (el, e) => {
@@ -101,6 +109,7 @@ const OMUI = (() => {
       IOXUI.deliver(x.name || "file", bytes, "application/octet-stream"); // saved as a file, never opened as a page
     },
     "om-file-del": el => { const { coll, id, p } = tgt(el); const rec = recOf(coll, id); if (rec) setAndRefresh(coll, id, p, ((rec.cf || {})[p] || []).filter(x => x.id !== el.dataset.v)); },
+    "om-file-pick": el => { const { coll, id, p } = tgt(el); const f = OM.fileList().find(x => x.id === el.value); const rec = recOf(coll, id); if (!f || !rec || ((rec.cf || {})[p] || []).some(x => x.file === f.id)) return; setAndRefresh(coll, id, p, ((rec.cf || {})[p] || []).concat([{ id: newId(), name: f.name.slice(0, 120), file: f.id }])); },
     "om-file-up": el => {
       const { coll, id, p } = tgt(el); const file = el.files && el.files[0]; if (!file) return;
       if (file.size > 256 * 1024) { toast(IT("tooBig", "Files over 256 KB can't be stored in a property.")); return; }

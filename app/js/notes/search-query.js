@@ -169,6 +169,9 @@ const W11Query = (() => {
   const TYPE_ALIAS = { lit: "literature", perm: "permanent", fleet: "fleeting", struct: "structure", hub: "structure" };
   const hay = d => d._h || (d._h = lc([d.title, d.id, d.text, (d.tags || []).map(t => "#" + t).join(" "), d.extra].filter(Boolean).join(" \n ")));
   const hayP = d => d._hp || (d._hp = hay(d).replace(/\s+/g, " "));
+  /** What an excluded word or phrase is matched against: the raw Markdown (d.raw) where the doc has it, so a link that shows
+   *  another note's title does not exclude the note that only links (FULL-ZETTELKASTEN bug 2: "zebra -stripes"). */
+  const hayN = d => (d.raw == null ? hay(d) : d._hn || (d._hn = lc([d.title, d.id, d.raw, (d.tags || []).map(t => "#" + t).join(" "), d.extra].filter(Boolean).join(" \n "))));
   /** q → {ast, errors, test(doc), hl, scope, needsAdvanced, begin(), timedOut}. doc = {kind: "note"|"page"|"task", title, text, id,
    *  tags[], type, created, modified (epoch ms), extra}. o: {now: Date, ext(raw, doc) → bool, budget ms (250), clock()}. */
   function compile(q, o = {}) {
@@ -181,8 +184,8 @@ const W11Query = (() => {
         case "and": { const fs = n.c.map(x => build(x, neg)); return d => fs.every(f => f(d)); }
         case "or": { const fs = n.c.map(x => build(x, neg)); return d => fs.some(f => f(d)); }
         case "not": { const f = build(n.c, !neg); return d => !f(d); }
-        case "word": if (!neg) hl.push({ k: "word", v: n.v }); return d => hay(d).includes(n.v);
-        case "phrase": { const v = lc(n.v).replace(/\s+/g, " ").trim(); if (!v) return () => true; if (!neg) hl.push({ k: "word", v }); return d => hayP(d).includes(v); }
+        case "word": if (!neg) hl.push({ k: "word", v: n.v }); return neg ? d => hayN(d).includes(n.v) : d => hay(d).includes(n.v);
+        case "phrase": { const v = lc(n.v).replace(/\s+/g, " ").trim(); if (!v) return () => true; if (!neg) hl.push({ k: "word", v }); return neg ? d => hayN(d).replace(/\s+/g, " ").includes(v) : d => hayP(d).includes(v); }
         case "regex": case "titleRe": {
           adv = true; const r = safeRegex(n.src, n.flags); if (r.error) { errors.push(r.error); return () => false; }
           if (!neg) hl.push({ k: "re", re: r.re });

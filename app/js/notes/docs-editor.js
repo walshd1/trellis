@@ -285,7 +285,8 @@ const DocsEditor = (() => {
     const add = (route, label, icon) => { if (seen.has(route)) return; seen.add(route); out.push({ route, label, icon }); };
     body.replace(/\[\[page:([A-Za-z0-9_-]+)[^\]]*\]\]/g, (m, id) => { const q = DX.page(id); if (q && q.id !== p.id && !q.deletedAt) add("page-" + q.id, DX.titleOf(q), ic("afpage")); return m; });
     body.replace(/\[\[view:(project|filter):([A-Za-z0-9_-]+):[^\]]*\]\]/g, (m, k, id) => { const o = k === "project" ? S.projects[id] : (S.settings.filters || []).find(f => f.id === id); if (o) add((k === "project" ? "project-" : "filter-") + id, o.name || "", ic(k === "project" ? "folder" : "filter")); return m; });
-    body.replace(/(^|[^!])\[\[([^\]|:#\n][^\]|#\n]*)(?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\]/g, (m, a, t) => { try { const q = window.W11N && W11N.resolve ? W11N.resolve(t.trim(), p.id) : null; if (q && q.id && q.id !== p.id) add("page-" + q.id, DX.titleOf(q), ic("afpage")); } catch (e) { /* no resolver */ } return m; });
+    // [[Title]] links and ![[Title]] embeds alike (AFFiNE counts an embedded doc as a reference: FULL-AFFINE B3)
+    body.replace(/\[\[([^\]|:#\n][^\]|#\n]*)(?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\]/g, (m, t) => { try { const r = window.W11N && W11N.resolve ? W11N.resolve(t.trim(), p.id) : null; const q = r && (r.p !== undefined ? r.p : r); if (q && q.id && q.id !== p.id) add("page-" + q.id, DX.titleOf(q), ic("afpage")); } catch (e) { /* no resolver */ } return m; });
     body.replace(/#task-([A-Za-z0-9_-]+)/g, (m, id) => { const t = S.tasks[id]; if (t) add("taskpage-" + t.id, t.title, ic("done")); return m; });
     const web = [...new Set((body.match(/https?:\/\/[^\s)<>"']+/g) || []).map(u => u.replace(/[.,;:!?]+$/, "")))].slice(0, 50);
     return { objs: out, web };
