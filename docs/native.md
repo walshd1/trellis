@@ -132,7 +132,7 @@ Every time you save a task (and when the app starts) Trellis hands the next 14 d
 |---|---|
 | Anywhere (all apps) | Open a link like `trellis://add?text=Call%20Ana%20fri%203pm%20@phone` |
 | Desktop | **Ctrl+Shift+Space** (Windows/Linux) or **Cmd+Shift+Space** (macOS) opens a small always-on-top capture box; also in the tray menu → *Quick capture*. Change the shortcut in Settings. |
-| Android | Share text or a link from any app → **Trellis** |
+| Android | Share text or a link from any app → **Trellis**; the **Add to Trellis** Quick Settings tile (edit the quick settings panel to add it); touch and hold the app icon → **New task**, **Voice capture** or **Inbox** |
 | iPhone / iPad | Apple Shortcuts (below) |
 | PWA on Android, ChromeOS, Windows | Share → **Trellis** (after installing the PWA); text, links and files |
 | PWA icon | Quick add / Mind sweep shortcuts on the app icon |
@@ -140,7 +140,8 @@ Every time you save a task (and when the app starts) Trellis hands the next 14 d
 
 Captured text goes to the Inbox and uses quick-add syntax, so dates, `@contexts`, `#tags` and priorities
 are recognised. Supported link parameters: `text`, `title`, `url` (appended to the text) and `notes`.
-`trellis://open?id=<task id>` opens a task.
+`trellis://open?id=<task id>` opens a task. `trellis://capture?sheet=1` opens the capture sheet and `trellis://capture?voice=1`
+starts voice capture (Ramble), which is what the Android tile and launcher shortcuts use.
 
 #### Apple Shortcuts: "Add to Trellis"
 
@@ -249,6 +250,20 @@ group, and its temporary folder removed afterwards. Only files shaped like Trell
 parts, a fixed set of part names, no scripts, objects, forms or external references), so a script in the window can't
 hand LibreOffice an arbitrary document. Without the desktop app, a Trellis Sync server can do the same conversion
 (server/README.md "Document conversion").
+
+### Native capture intents and offline transcription: what exists
+
+| Entry point | Status |
+|---|---|
+| Android: share text to Trellis (ACTION_SEND) | Built: becomes `trellis://add?text=…` |
+| Android: Quick Settings tile *Add to Trellis*, launcher shortcuts *New task* / *Voice capture* / *Inbox* | Declared by `mobile/scripts/setup-native.js` (`TrellisCaptureTile.java`, `res/xml/trellis_shortcuts.xml`); the page side (`trellis://capture?sheet=1` / `?voice=1`) is unit-tested. Not yet run on a device. |
+| iOS: Share Extension, App Intents (*Capture in Trellis*, *Add to Trellis Inbox*, *Open list*, *Get tasks*) | Sources in `mobile/native/ios`; the Xcode targets have to be added by hand (see the header of `setup-native.js`). Not yet run on a device. |
+| Offline transcription | `js/ai/stt-local.js` downloads a recogniser runtime and a model you host (checksums verified, kept in Cache Storage) and runs it in a Web Worker; no model is shipped or downloaded by default. Any on-device engine can plug in through `window.TrellisSttEngines` (`{id, label, available(), transcribe(blob, {lang})}`), and Settings → AI → Voice capture then offers it. |
+
+Still to do for offline transcription: a WebAssembly recogniser (for example whisper.cpp) wrapped in a worker that speaks the
+protocol in `stt-local.js`, hosted with its models; and native engines registered through `TrellisSttEngines` (Android
+`SpeechRecognizer` with `EXTRA_PREFER_OFFLINE`, iOS `SFSpeechRecognizer` with `requiresOnDeviceRecognition`), each a small
+Capacitor plugin.
 
 ---
 

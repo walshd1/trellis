@@ -7,6 +7,8 @@ Your Trellis Sync server can talk to other apps in three ways. Set them up in Tr
 | Outgoing webhooks | Trellis → other app, on *task created / changed / completed / deleted* | `PATCH /v1/hooks {"outgoing": [...]}` |
 | Incoming webhook address | other app → new Trellis task | `POST /v1/hooks/incoming` → a private URL |
 | Slack daily digest | Trellis → a Slack channel, once a day | `PATCH /v1/hooks {"slack": {...}}` |
+| Slack reminders and Send to Slack | Trellis → a Slack channel, when a reminder comes due / from the task menu | `PATCH /v1/hooks {"slack": {"reminders": true}}`, `POST /v1/hooks/slack/send` |
+| Capture from Slack | a Slack slash command or message action → new Inbox task | `POST /v1/hooks/slack/capture` → a private request URL |
 
 The examples use `$SYNC` for your server address and `$TOKEN` for your token.
 
@@ -116,6 +118,32 @@ curl -X PATCH "$SYNC/v1/hooks" -H "Authorization: Bearer $TOKEN" -H "Content-Typ
 ```
 
 The digest lists overdue and due-today tasks (the same rules as the e-mail digest) once a day, at or after the chosen time in the server's time zone. The address is stored on the server and never shown again.
+
+### Slack reminders and Send to Slack
+
+With the webhook address saved, Settings → Integrations → *Slack: reminders, capture and sending tasks* has two more options:
+
+- **Post reminders to Slack when they come due**: each reminder (the same times as e-mail reminders: a reminder's own time, or its offset from the start or due time) is posted once, within a minute of its time.
+- **Send to Slack** in a task's menu (right-click or ⋯) posts the selected tasks: title, project, due date, the start of the notes and, when the server knows its public address (`TRELLIS_SYNC_PUBLIC_URL`), an *Open in Trellis* link. Your device writes the message, so this works for end-to-end encrypted accounts too (reminders need the server to read your tasks, so they don't).
+
+```bash
+curl -X PATCH "$SYNC/v1/hooks" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"slack": {"reminders": true}}'
+curl -X POST "$SYNC/v1/hooks/slack/send" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"task": {"title": "Review the budget", "project": "Work", "due": "2026-11-19T15:00", "notes": "Numbers in the sheet"}}'
+```
+
+### Capture from Slack (slash command and message action)
+
+This needs a Slack app of your own (free; nothing is sent to Slack's app directory):
+
+1. <https://api.slack.com/apps> → **Create New App** → *From scratch* → pick your workspace.
+2. **Basic Information → App Credentials**: copy the **Signing Secret**.
+3. In Trellis: Settings → Integrations → *Slack: reminders, capture and sending tasks* → *Add tasks from Slack*: paste the signing secret → **Save and create the request URL**. Copy the URL (`https://sync.example.com/slack/in/tslk_…`); it is shown once. Creating a new one replaces the old; **Turn off capture** revokes it.
+4. Back in the Slack app: **Slash Commands → Create New Command**: command `/trellis`, request URL = that URL, short description *Add a task to Trellis*.
+5. Optional, to turn any message into a task: **Interactivity & Shortcuts** → turn on, request URL = the same URL → **Create New Shortcut** → *On messages*, callback ID `trellis_add`.
+6. **Install to Workspace**.
+
+`/trellis Call Sam tomorrow 3pm #work` adds an Inbox task read like Quick add and answers only you. The message shortcut adds the message with its first line as the title and the rest, the sender and the channel in the notes; using it twice on the same message adds it once. The server refuses every request without Slack's valid signature (HMAC-SHA256 of the request with your signing secret; requests older than five minutes are refused too), and it never contacts Slack's `response_url`. The signing secret stays on the server and is never shown again. The server must be reachable from the internet over `https` for Slack to call it.
 
 ## Notifications with Trellis closed (Web Push)
 

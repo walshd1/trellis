@@ -41,7 +41,14 @@
   /* ---------------- Microsoft and Dropbox accounts (device meta; tokens never sync) ---------------- */
   const acct = k => META().get(k, {}) || {};
   const setAcct = (k, v) => META().set(k, v);
-  const authFor = (k, provider) => GX.makeAuth(acct(k), { fetch: net(), provider, onUpdate: c => setAcct(k, Object.assign(acct(k), c)) });
+  /** Token endpoint of account k: the sync server's /v1/oauth/<provider>/token when the account says so (it adds the client secret). */
+  async function tokenVia(k, provider) {
+    if (!acct(k).viaServer) return {};
+    const s = window.W6D && W6D.syncServer ? await W6D.syncServer().catch(() => null) : null;
+    if (!s) throw { code: "needs_server" };
+    return { tokenUrl: s.base + "/v1/oauth/" + provider + "/token", headers: { Authorization: "Bearer " + s.token } };
+  }
+  const authFor = (k, provider) => GX.makeAuth(acct(k), { fetch: net(), provider, via: () => tokenVia(k, provider), onUpdate: c => setAcct(k, Object.assign(acct(k), c)) });
   const redirectUri = () => location.origin + location.pathname;
   /** Sign in to account k with provider (OAuth with PKCE in a popup, or through the sync server); the tokens stay in device meta. */
   async function signIn(k, provider) {
@@ -50,7 +57,7 @@
     try {
       const p = await GX.pkcePair();
       META().set("gxPkce", { k, provider, verifier: p.verifier, state: p.state, clientId: a.clientId, tenant: a.tenant || "", redirectUri: redirectUri() });
-      const url = GX.authUrl(provider, { clientId: a.clientId, redirectUri: redirectUri(), challenge: p.challenge, state: p.state, tenant: a.tenant });
+      const url = GX.authUrl(provider, { clientId: a.clientId, redirectUri: redirectUri(), challenge: p.challenge, state: p.state, tenant: a.tenant, endpoint: a.authUrl });
       W.lastAuthUrl = url;
       if (!W.noRedirect) location.assign(url);
     } catch (e) { say(k, errText(e, provider === "dropbox" ? "Dropbox" : "Microsoft"), "err"); }
@@ -63,11 +70,11 @@
     META().set("gxPkce", null);
     try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
     try {
-      const tok = await GX.exchangeCode(net(), pend.provider, { clientId: pend.clientId, code, verifier: pend.verifier, redirectUri: pend.redirectUri, tenant: pend.tenant });
+      const tok = await GX.exchangeCode(net(), pend.provider, Object.assign({ clientId: pend.clientId, code, verifier: pend.verifier, redirectUri: pend.redirectUri, tenant: pend.tenant, tokenUrl: acct(pend.k).tokenUrl }, await tokenVia(pend.k, pend.provider)));
       setAcct(pend.k, Object.assign(acct(pend.k), tok));
       toast(IT("signedIn", "Signed in."));
       if (pend.provider === "dropbox") W13C.dbxFirstRun();
-    } catch (e) { toast(errText(e, pend.provider === "dropbox" ? "Dropbox" : "Microsoft")); }
+    } catch (e) { toast(errText(e, ({ dropbox: "Dropbox", google: "Google" })[pend.provider] || "Microsoft")); }
     refresh();
   }
   W.finishSignIn = finishSignIn;
@@ -104,7 +111,7 @@
       sync: (local, ctx) => TrellisSync.runFileSync({ transport: GX.OneDriveTransport(Object.assign({ fetch: net(), auth: authFor("gxMs", "microsoft") }, acct("gxMs").graphBase ? { base: acct("gxMs").graphBase } : {})), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now }),
     });
   }
-  W._h = { IT, accountHTML, acct, apps, authFor, direct, errText, getMcp, liveProjects, msgHTML, net, refresh, say, sw, when, META, areas, finishSignIn };
+  W._h = { IT, accountHTML, acct, setAcct, apps, authFor, direct, errText, getMcp, liveProjects, msgHTML, net, refresh, say, sw, when, META, areas, finishSignIn, signIn };
 
   addStyle(`
 .gx-note{margin:0;font-size:12px}

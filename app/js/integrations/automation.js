@@ -1,6 +1,8 @@
 /* Automation: outgoing webhooks, incoming URLs, Slack digest (prefix w10i). Loads at start-up (index.html). ACT: w10i-hooks-load,
  * form:w10i-hook-add, w10i-hook-del, w10i-hook-test, form:w10i-in-add, w10i-in-del, form:w10i-slack, w10i-slack-now,
- * w10i-slack-off. Registers: SETTINGS_SECTIONS. Tests: test/wave10-int.smoke.js. */
+ * w10i-slack-off. Registers: SETTINGS_SECTIONS, the Lazy group "slack" (js/integrations/slack.js: reminders, capture, Send to
+ * Slack; its Settings section w10i-slack) and a TASK_MENU item (Send to Slack, shown once the server has a Slack webhook).
+ * Tests: test/wave10-int.smoke.js, test/d-integrations.smoke.js. */
 "use strict";
 (function () {
   if (!globalThis.W10IUI) return; // also skips Node (tests, the server vendor)
@@ -9,7 +11,8 @@
   /* ---------------- 3. Automation: webhooks, incoming URLs, Slack digest ---------------- */
   const EV = () => ({ "task.created": IT("evCreated", "Task created"), "task.completed": IT("evCompleted", "Task completed"), "task.updated": IT("evUpdated", "Task changed"), "task.deleted": IT("evDeleted", "Task deleted") });
   /** Load the sync server's outgoing webhooks, incoming URLs and Slack digest settings for Settings → Automation. */
-  async function hooksLoad() { W.busy.hooks = true; refresh(); try { W.hooks = await api("GET", "/v1/hooks"); } catch (e) { W.hooks = null; say("hooks", errMsg(e), "err"); } finally { W.busy.hooks = false; refresh(); } }
+  async function hooksLoad() { W.busy.hooks = true; refresh(); try { W.hooks = await api("GET", "/v1/hooks"); slackFlag(); } catch (e) { W.hooks = null; say("hooks", errMsg(e), "err"); } finally { W.busy.hooks = false; refresh(); } }
+  const slackFlag = () => { try { W._h.META().set("w10iSlack", !!(W.hooks && W.hooks.slack && W.hooks.slack.configured)); } catch (e) { /* no meta */ } }; // the task menu's Send to Slack
   const outBody = list => list.map(h => ({ id: h.id, url: h.url, events: h.events, active: h.active, label: h.label }));
   ACT["w10i-hooks-load"] = () => hooksLoad();
   ACT["form:w10i-hook-add"] = async f => {
@@ -30,10 +33,10 @@
   ACT["w10i-in-del"] = async el => { try { await api("DELETE", "/v1/hooks/incoming/" + encodeURIComponent(el.dataset.v)); W.newIncoming = null; await hooksLoad(); } catch (e) { say("hooks", errMsg(e), "err"); } };
   ACT["form:w10i-slack"] = async f => {
     const body = { slack: { digest: !!f.digest.checked, time: f.time.value || "08:00" } }; const u = f.url.value.trim(); if (u) body.slack.url = u;
-    try { W.hooks = await api("PATCH", "/v1/hooks", body); f.url.value = ""; say("hooks", IT("slackSaved", "Slack digest saved."), "ok"); } catch (e) { say("hooks", errMsg(e), "err"); }
+    try { W.hooks = await api("PATCH", "/v1/hooks", body); slackFlag(); f.url.value = ""; say("hooks", IT("slackSaved", "Slack digest saved."), "ok"); } catch (e) { say("hooks", errMsg(e), "err"); }
   };
   ACT["w10i-slack-now"] = async () => { try { const r = await api("POST", "/v1/hooks/slack/test"); say("hooks", r.ok ? IT("slackSent", "Digest posted to Slack ({overdue} overdue, {today} today).", r) : r.status ? IT("slackFail", "Slack didn't accept the digest (HTTP {status}).", r) : IT("slackUnreach", "The digest wasn't posted: {e}", { e: r.error || "error" }), r.ok ? "ok" : "err"); } catch (e) { say("hooks", errMsg(e), "err"); } };
-  ACT["w10i-slack-off"] = async () => { try { W.hooks = await api("PATCH", "/v1/hooks", { slack: { url: "", digest: false } }); refresh(); } catch (e) { say("hooks", errMsg(e), "err"); } };
+  ACT["w10i-slack-off"] = async () => { try { W.hooks = await api("PATCH", "/v1/hooks", { slack: { url: "", digest: false } }); slackFlag(); refresh(); } catch (e) { say("hooks", errMsg(e), "err"); } };
   SETTINGS_SECTIONS.push({ id: "w10i-hooks", title: () => IT("hooksTitle", "Automation (Zapier, Make, IFTTT, Slack)"), html: () => {
     const intro = `<p class="muted w10i-small">${esc(IT("hooksHelp", "Your Trellis Sync server can tell other apps when tasks are created, changed or completed (signed webhooks, retried when the other side is down), take new tasks from them through a private address, and post a daily digest to a Slack channel. Recipes: docs/automation.md."))}</p>`;
     if (artifact()) return intro + `<p class="callout w10i-note">${esc(IT("hooksArtifact", "Set this up from the installed web app or the Trellis apps, connected to your Trellis Sync server. The claude.ai page can't manage it."))}</p>`;
@@ -58,4 +61,12 @@
       ${msgHTML("hooks")}`;
   } });
   cat("w10i-hooks", "integrations");
+  // Slack beyond the digest: reminders, capture from Slack, Send to Slack (js/integrations/slack.js, loaded on first use)
+  Lazy.group("slack", { files: ["js/integrations/slack.js"], area: "integrations", kb: 6 });
+  Lazy.settings("slack", { id: "w10i-slack", title: () => IT("slkTitle", "Slack: reminders, capture and sending tasks"), html: () => W.slackHTML() });
+  cat("w10i-slack", "integrations");
+  TASK_MENU.push({
+    html: (t, mb) => (!t.deletedAt && W._h.META().get("w10iSlack", false) ? mb("w10i-slack-send", esc(IT("slkSend", "Send to Slack")), "link") : ""),
+    run: (cm, v, ids) => { if (cm !== "w10i-slack-send") return false; Lazy.load("slack").then(() => W.slackSend(ids)); return true; },
+  });
 })();

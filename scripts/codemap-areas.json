@@ -427,6 +427,11 @@
    "to": "js/integrations/accounts.js",
    "note": "From js/integrations-extra.js (step 3), at its slot in section order. Creates window.GXUI (the merged test hook; helpers shared as GXUI._h). The 14-line sync-provider section (the plan's sync/file-providers.js part) is kept with it for the start-up weight."
   },
+  "js/calendar/google-calendar.js": {
+   "area": "calendar",
+   "to": "js/calendar/google-calendar.js",
+   "note": "Deferred-items wave (d-integrations): Google Calendar API v3 transport for the two-way sync engine outside claude.ai; first file of the calsync Lazy group. Pure GCalDirect runs in Node (test/d-integrations.test.js)."
+  },
   "js/calendar/two-way-sync.js": {
    "area": "calendar",
    "to": "js/calendar/two-way-sync.js",
@@ -1064,6 +1069,11 @@
    "area": "integrations",
    "to": "js/integrations/tracker-sources.js",
    "note": "From js/wave10-int.js (step 3), at its slot in section order. Stays at wave10-int.js's slot under its own name (js/integrations/issue-providers.js is wave12-ui's, which builds on these sources). The pure part adds its members to W10I and is module.exports in Node: server/scripts/vendor.js vendors it as vendor/tracker-sources.js for server/src/integrations.js. W10I.installSources now runs after the push settings file, which does not use it."
+  },
+  "js/integrations/slack.js": {
+   "area": "integrations",
+   "to": "js/integrations/slack.js",
+   "note": "Deferred-items wave (d-integrations): Slack reminders, capture setup and Send to Slack; the Lazy group \"slack\" registered by js/integrations/automation.js."
   },
   "js/integrations/automation.js": {
    "area": "integrations",

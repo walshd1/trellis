@@ -40,6 +40,9 @@
     "w12n.cslLocHint",
     "om.fileExisting",
     "r10c.*",
-    "lock.pk*"
+    "lock.pk*",
+    "gx.gc*",
+    "w10i.slk*",
+    "w13c.sttEngine*"
   ]
 }

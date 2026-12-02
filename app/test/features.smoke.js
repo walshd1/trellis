@@ -21,7 +21,7 @@ const GROUPS = {
     "js/whiteboard/edgeless-embeds.js", "js/whiteboard/edgeless-quick-connect.js"], global: "TrellisEdgelessGeom", key: "featWhiteboard" },
   connectors: { files: ["js/integrations/jira-omni.js"], global: "Integrations", key: "featConnectors" },
   obsidian: { files: ["js/integrations/obsidian-watch.js"], key: "featObsidian" },
-  calsync: { files: ["js/calendar/two-way-sync.js"], key: "featCalSync" },
+  calsync: { files: ["js/calendar/google-calendar.js", "js/calendar/two-way-sync.js"], key: "featCalSync" },
   planehome: { files: ["js/plane/home-ui.js", "js/plane/home-widgets.js"], key: "featPlaneHome" },
   importers: { files: ["js/io/importers.js", "js/io/importers-more.js", "js/io/import-preview.js", "js/io/export-formats.js"], global: "IOX", key: "featImporters" },
   history: { files: ["js/notes/docs-history-ui.js"], key: "featDocsHistory" },
@@ -152,7 +152,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.on("filterbuilder") && !Lazy.list().find(g => g.id === "filterbuilder").key), "filterbuilder: always on (no key)");
     ok(await ev(() => Lazy.on("docsorg") && !Lazy.list().find(g => g.id === "docsorg").key), "docsorg: always on (no switch; loaded on first use)");
     ok(await ev(() => Lazy.on("database") && !Lazy.list().find(g => g.id === "database").key), "database: always on (no key)");
-    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata"])), "every group's when is covered above");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "slack"])), "every group's when is covered above");
   });
 
   await T("FT-05", async ({ ok, ev, wait, idle }) => {

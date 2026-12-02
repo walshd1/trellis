@@ -5,7 +5,10 @@
  *     scheduler (src/webpush.js), and secret per-reminder action URLs for the service worker's Complete / Snooze buttons.
  *   - Automation hooks (Todoist #101): outgoing webhooks on task events (created / completed / updated / deleted),
  *     HMAC-SHA-256 signed, retried with back-off; incoming webhook URLs that create tasks (Zapier, IFTTT, Make generic
- *     webhook steps); a Slack incoming-webhook daily digest.
+ *     webhook steps); a Slack incoming-webhook daily digest, reminders posted to Slack at their time, one task sent to Slack
+ *     (POST /v1/hooks/slack/send), and capture from Slack: a slash command or a message action posts to a secret address
+ *     (POST /slack/in/<secret>) whose requests must carry a valid Slack signature (v0 HMAC-SHA256 with the app's signing
+ *     secret, kept here and never returned; 5-minute replay window).
  *   - Plug-in download for the app (SP-D15): POST /v1/plugins/fetch fetches a plug-in ZIP / manifest / catalogue index
  *     with the SSRF-safe fetcher (src/fetch-ics.js), for pages that can't reach other hosts.
  * State: DATA_DIR/<ns>/w10i.json; DATA_DIR/_vapid.json (VAPID key pair); DATA_DIR/_w10i.key (action-URL signing key).
@@ -22,7 +25,8 @@
  *     an error status, a refused address) refuses the whole write (HTTP 503, nothing stored): nothing passes unchecked,
  *     and the account's write lock is never held longer than the deadline. The address passes the same SSRF guard as
  *     webhooks (checkTarget, SSRF-safe fetch on every call).
- * Routes (full tokens only): /v1/push…, /v1/hooks…, /v1/hooks/before, /v1/plugins/fetch. Public: POST /push/action/<token>, POST /hooks/in/<secret>.
+ * Routes (full tokens only): /v1/push…, /v1/hooks…, /v1/hooks/before, /v1/plugins/fetch. Public: POST /push/action/<token>, POST /hooks/in/<secret>,
+ * POST /slack/in/<secret>.
  */
 const fs = require("node:fs");
 const { safeJsonParse } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON)
@@ -46,7 +50,7 @@ const EVENTS = ["task.created", "task.completed", "task.updated", "task.deleted"
 const RETRY_MIN = [1, 5, 30, 120, 720]; // minutes after attempt 1, 2, … (6 attempts in all)
 const isDone = t => t.status === "done" || t.status === "archived";
 const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived", "reference"].includes(t.status);
-const DEFAULT = () => ({ push: { subs: [], sent: {} }, hooks: { out: [], queue: [], index: null, log: [], before: null }, slack: { url: "", digest: false, time: "08:00", lastDigest: null, lastError: null } });
+const DEFAULT = () => ({ push: { subs: [], sent: {} }, hooks: { out: [], queue: [], index: null, log: [], before: null }, slack: { url: "", digest: false, time: "08:00", lastDigest: null, lastError: null, reminders: false, sent: {}, signingSecret: "" } });
 const BEFORE_DEADLINE_MS = 3000; // round 3: every batch of one write must be answered within this, or the write is refused (503)
 const BEFORE_BATCH = 50, BEFORE_MAX = 500; // changes per hook call; changes per client request (more: refused, 413; server producers split, src/integrations.js)
 
@@ -298,7 +302,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
 
   function hooksView(c, incoming, extra = {}) {
     return Object.assign({ events: EVENTS, outgoing: c.hooks.out.map(h => ({ id: h.id, url: h.url, events: h.events || EVENTS, active: h.active !== false, label: h.label || null, lastAt: h.lastAt || null, lastStatus: h.lastStatus || null, lastError: h.lastError || null })),
-      queued: c.hooks.queue.length, incoming, slack: { configured: !!c.slack.url, digest: !!c.slack.digest, time: c.slack.time, lastDigest: c.slack.lastDigest || null, lastError: c.slack.lastError || null }, deliveries: c.hooks.log.slice(0, 20) }, extra);
+      queued: c.hooks.queue.length, incoming, slack: { configured: !!c.slack.url, digest: !!c.slack.digest, time: c.slack.time, lastDigest: c.slack.lastDigest || null, lastError: c.slack.lastError || null, reminders: !!c.slack.reminders, capture: !!c.slack.signingSecret }, deliveries: c.hooks.log.slice(0, 20) }, extra);
   }
   async function patchHooks(ns, body) {
     if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
@@ -329,7 +333,11 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       if (body.slack && typeof body.slack === "object") {
         const s = body.slack;
         if ("url" in s) cc.slack.url = s.url ? await checkTarget(s.url, { httpsOnly: true, what: "Slack webhook" }) : "";
+        if ("url" in s && !s.url) cc.slack.reminders = false;
         if ("digest" in s) cc.slack.digest = !!s.digest;
+        if ("reminders" in s) cc.slack.reminders = !!s.reminders;
+        if ("signingSecret" in s) { const v = String(s.signingSecret || "").trim(); if (v && !/^[A-Za-z0-9]{16,128}$/.test(v)) throw new HttpError(400, "slack.signingSecret must be the app's signing secret (Slack app → Basic Information → App Credentials)"); cc.slack.signingSecret = v; }
+        if (cc.slack.reminders && !cc.slack.url) throw new HttpError(400, "set slack.url before turning on Slack reminders");
         if ("time" in s) { if (!TIME_RE.test(String(s.time))) throw new HttpError(400, "slack.time must be HH:MM"); cc.slack.time = s.time; }
         if (cc.slack.digest && !cc.slack.url) throw new HttpError(400, "set slack.url before turning on the Slack digest");
       }
@@ -467,6 +475,75 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     return { ok, status: r.status, error: ok ? null : r.error || `HTTP ${r.status}`, overdue: d.overdue.length, today: d.today.length };
   }
 
+  /* ---------- Slack: one task, reminders, capture ---------- */
+  const slackEsc = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  /** POST {text} to the account's Slack incoming webhook (SSRF-safe, no redirects). → {ok, status, error} */
+  async function slackPost(url, text) {
+    let r; try { r = await fetchImpl(url, { method: "POST", redirect: "manual", httpsOnly: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(10000) }); await r.text(); } catch (e) { r = failure(e); }
+    const ok = r.status >= 200 && r.status < 300;
+    return { ok, status: r.status, error: ok ? null : r.error || `HTTP ${r.status}` };
+  }
+  /** The Slack message for one task the app sends ({title, project?, due?, notes?, id?}; the device renders it, so an encrypted
+   *  account works too). The link opens the task in the web app (trellis://open through ?link=) when the server knows its address. */
+  function slackTaskText(t, base) {
+    const title = String(t.title || "").trim().slice(0, 500); if (!title) throw new HttpError(400, "send the task's title");
+    const parts = [`*${slackEsc(title)}*` + (t.project ? ` _${slackEsc(String(t.project).slice(0, 120))}_` : "") + (t.due ? ` (due ${slackEsc(String(t.due).slice(0, 16).replace("T", " "))})` : "")];
+    if (t.notes) parts.push(slackEsc(String(t.notes).slice(0, 600)));
+    if (base && typeof t.id === "string" && /^[\w-]{1,80}$/.test(t.id)) parts.push(`<${base}/?link=${encodeURIComponent("trellis://open?id=" + t.id)}|Open in Trellis>`);
+    return parts.join("\n");
+  }
+  async function slackSend(ns, body) {
+    const c = await load(ns); if (!c.slack.url) throw new HttpError(400, "set the Slack webhook address first");
+    const list = Array.isArray(body && body.tasks) ? body.tasks.slice(0, 20) : body && body.task ? [body.task] : [];
+    if (!list.length) throw new HttpError(400, "send {task: {title, project?, due?, notes?, id?}} or {tasks: […]}");
+    const text = list.map(t => slackTaskText(t || {}, config.publicUrl)).join("\n\n");
+    return slackPost(c.slack.url, text);
+  }
+  /** Post the reminders that came due in the last two hours (each once; the same times as the e-mail reminders). → count */
+  async function slackReminders(ns, c, now) {
+    const { snapshot } = await service.getPlain(ns);
+    const nowS = localIso(now), floor = localIso(new Date(now.getTime() - 2 * 3600000)); const due = [];
+    for (const t of Object.values(snapshot.tasks || {})) if (openTask(t)) for (const r of reminderTimes(t)) if (r.at <= nowS && r.at > floor && !c.slack.sent[r.key]) due.push({ t, r });
+    if (!due.length) return 0;
+    due.sort((a, b) => a.r.at.localeCompare(b.r.at));
+    const pn = t => (t.projectId && snapshot.projects && snapshot.projects[t.projectId] ? ` _${slackEsc(snapshot.projects[t.projectId].name)}_` : "");
+    const text = due.slice(0, 25).map(({ t, r }) => `*${r.label} ${r.at.replace("T", " ")}*: ${slackEsc(t.title)}${pn(t)}${t.due ? ` (due ${String(t.due).replace("T", " ")})` : ""}`).join("\n");
+    const res = await slackPost(c.slack.url, text);
+    await update(ns, cc => { const cutoff = now.getTime() - 3 * 864e5; for (const [k, v] of Object.entries(cc.slack.sent || {})) if (v < cutoff) delete cc.slack.sent[k]; if (res.ok) for (const { r } of due) cc.slack.sent[r.key] = now.getTime(); cc.slack.lastError = res.ok ? null : res.error; });
+    return res.ok ? due.length : 0;
+  }
+  /** Whether a Slack request is genuine: X-Slack-Signature = "v0=" + hex HMAC-SHA256(secret, "v0:<timestamp>:<body>"), the
+   *  timestamp within five minutes of now (no replays), compared in constant time. */
+  function slackVerify(secret, headers, raw, now = clock()) {
+    const ts = String(headers["x-slack-request-timestamp"] || ""), sig = String(headers["x-slack-signature"] || "");
+    if (!secret || !/^\d{1,12}$/.test(ts) || Math.abs(now.getTime() / 1000 - Number(ts)) > 300 || !/^v0=[0-9a-f]{64}$/.test(sig)) return false;
+    const want = Buffer.from("v0=" + crypto.createHmac("sha256", secret).update(`v0:${ts}:`).update(raw).digest("hex"));
+    return crypto.timingSafeEqual(want, Buffer.from(sig));
+  }
+  /** Slack's link markup (<https://x|label>, <mailto:…>, <#C1|general>, <@U1>) as plain text. */
+  const slackPlain = s => String(s || "").replace(/<((?:https?|mailto):[^>|]+)\|([^>]+)>/g, "$2 ($1)").replace(/<((?:https?|mailto):[^>|]+)>/g, "$1").replace(/<#[A-Z0-9]+\|([^>]+)>/g, "#$1").replace(/<[@!]([^>|]+)(?:\|([^>]+))?>/g, (m, a, b) => "@" + (b || a)).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  /** One verified Slack request: a slash command ("/trellis Buy milk tomorrow", quick-add rules) or a message action (the
+   *  message becomes an Inbox task, its first line the title; a retry of the same message adds nothing). → Slack's JSON answer */
+  async function slackIn(ns, form) {
+    const eph = text => ({ response_type: "ephemeral", text });
+    if (form.get("payload")) {
+      let p; try { p = safeJsonParse(form.get("payload"), { maxDepth: 16 }); } catch { throw new HttpError(400, "invalid payload"); }
+      if (!p || p.type !== "message_action" || !p.message) return eph("Use the Trellis message action on a message, or the slash command.");
+      const text = slackPlain(p.message.text).trim(); if (!text) return eph("That message has no text to add.");
+      const who = p.user && (p.user.name || p.user.username || p.user.id), where = p.channel && (p.channel.name || p.channel.id);
+      const notes = [text.includes("\n") ? text : "", `From Slack${who ? ` (${who}` : ""}${where ? `${who ? ", " : " ("}#${where}` : ""}${who || where ? ")" : ""}`].filter(Boolean).join("\n\n");
+      const r = await hookIn(ns, { title: text.split("\n")[0].slice(0, 500), notes, raw: true, id: `slack:${(p.channel && p.channel.id) || ""}:${p.message.ts || ""}` });
+      return eph(r.replayed ? "Already in your Trellis Inbox." : `Added to your Trellis Inbox: ${r.task.title}`);
+    }
+    if (form.get("command")) {
+      const text = slackPlain(form.get("text")).trim();
+      if (!text || /^help$/i.test(text)) return eph(`Type ${form.get("command")} followed by a task, for example: ${form.get("command")} Call Sam tomorrow 3pm #work`);
+      const r = await hookIn(ns, { title: text.slice(0, 2000) });
+      return eph(`Added to your Trellis Inbox: ${r.task.title}${r.task.due ? ` (due ${String(r.task.due).replace("T", " ")})` : ""}`);
+    }
+    return eph("Nothing to add.");
+  }
+
   /* ---------- incoming webhooks ---------- */
   const pick = (o, ks) => { for (const k of ks) if (o[k] != null && String(o[k]).trim() !== "") return o[k]; return null; };
   function parseInbound(buf, ctype) {
@@ -545,6 +622,12 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       }
       if (seg[1] === "incoming" && seg.length === 3 && M === "DELETE") return send(res, 200, { ok: true, revoked: await store.revokeSecret(ns, "hookin", seg[2]) });
       if (seg[1] === "slack" && seg[2] === "test" && M === "POST") return send(res, 200, await slackDigest(ns));
+      if (seg[1] === "slack" && seg[2] === "send" && M === "POST") return send(res, 200, await slackSend(ns, await readJson(req, config.maxJsonBody)));
+      if (seg[1] === "slack" && seg[2] === "capture" && seg.length === 3) { // the secret address Slack posts commands and message actions to
+        if (M === "GET") { const l = await store.listSecrets(ns, "slackin"); return send(res, 200, { capture: l.length ? { createdAt: l[0].createdAt } : null }); }
+        if (M === "POST") { const { secret, entry } = await store.createSecret(ns, "slackin", { replace: true, prefix: "tslk_" }); return send(res, 201, { url: `${base}/slack/in/${secret}`, createdAt: entry.createdAt }); }
+        if (M === "DELETE") return send(res, 200, { ok: true, revoked: await store.revokeSecret(ns, "slackin") });
+      }
       if (seg[1] === "flush" && M === "POST") return send(res, 200, { attempted: await flush(ns) });
       throw new HttpError(404, "not found");
     }
@@ -581,6 +664,20 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       send(res, r.replayed ? 200 : 201, r.replayed ? { ok: true, id: r.task.id, replayed: true } : { ok: true, id: r.task.id, title: r.task.title, replayed: false }, cors);
       return true;
     }
+    if ((m = /^\/slack\/in\/([A-Za-z0-9_-]{16,200})\/?$/.exec(p))) {
+      if (throttled()) { send(res, 429, { error: "too many requests" }); return true; }
+      const e = await store.lookupSecret(m[1]);
+      const ns = e && e.kind === "slackin" && nsSet().has(e.ns) ? e.ns : null;
+      if (!ns) { authFailed(); send(res, 404, { error: "not found" }); return true; }
+      if (req.method !== "POST") { send(res, 405, { error: "POST only" }, { Allow: "POST" }); return true; }
+      const raw = await readBody(req, 64 * 1024);
+      const c = await load(ns);
+      if (!slackVerify(c.slack.signingSecret, req.headers, raw)) { authFailed(); send(res, 401, { error: "invalid Slack signature" }); return true; }
+      const form = new URLSearchParams(raw.toString("utf8"));
+      if (form.get("ssl_check")) { send(res, 200, ""); return true; }
+      send(res, 200, await slackIn(ns, form));
+      return true;
+    }
     return false;
   }
 
@@ -596,6 +693,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
           out.pushed += await pushReminders(ns, c, now);
           if (c.hooks.queue.length) out.delivered += await flush(ns, now);
           if (c.slack.url && c.slack.digest && c.slack.lastDigest !== localDay(now) && `${pad(now.getHours())}:${pad(now.getMinutes())}` >= c.slack.time) { await slackDigest(ns, now); out.slack++; }
+          if (c.slack.url && c.slack.reminders) out.slackReminders = (out.slackReminders || 0) + await slackReminders(ns, c, now);
         } catch (e) {
           if (e && e.status === 409) continue;
           if (logger) logger.warn("w10i tick failed", { err: String(e && e.message || e).slice(0, 300) });
@@ -608,7 +706,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, actionToken, pushAction, diffEvents, sign, slackText, EVENTS };
+  return { route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, actionToken, pushAction, diffEvents, sign, slackText, slackVerify, slackPlain, EVENTS };
 }
 
 module.exports = { createW10Int, EVENTS };

@@ -78,6 +78,14 @@ const TrellisPlatform = (() => {
     return { action, params };
   }
 
+  /** What a capture deep link without text asks for: "voice" (trellis://capture?voice=1: the Android quick-settings tile's long
+   *  press and the "Voice capture" launcher shortcut), "sheet" (?sheet=1: the tile and "New task"), else null (add the text). */
+  function captureMode(d) {
+    if (!d || d.action !== "add" || d.text) return null;
+    const on = v => v != null && v !== "" && v !== "0" && v !== "false";
+    return on(d.params && d.params.voice) ? "voice" : on(d.params && d.params.sheet) ? "sheet" : null;
+  }
+
   /** Pull the first JSON value out of a model reply (handles code fences and chatter). */
   function extractJSON(text) {
     const s = String(text || "").trim(); const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i); const body = fence ? fence[1].trim() : s;
@@ -253,7 +261,7 @@ const TrellisPlatform = (() => {
     const n = v => String(v || "").trim().replace(/^v/i, "").split(/[.+-]/).slice(0, 3).map(x => parseInt(x, 10) || 0);
     const x = n(a), y = n(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? 1 : -1; } return 0;
   }
-  const pure = { compareVersions, hashId, localToMs, isPrivateHost, checkUrl, computeSchedule, parseDeepLink, extractJSON, parsePropfind, mergeFallback, parseICS, expandICS, parseICSTime, syncFileName, SYNC_FILE_RE };
+  const pure = { compareVersions, hashId, localToMs, isPrivateHost, checkUrl, computeSchedule, parseDeepLink, captureMode, extractJSON, parsePropfind, mergeFallback, parseICS, expandICS, parseICSTime, syncFileName, SYNC_FILE_RE };
   if (!W || typeof document === "undefined") return pure;
 
   /* =====================================================================
@@ -372,7 +380,7 @@ const TrellisPlatform = (() => {
     V.home = n => (NAT.test(String(n)) ? N : null);
     V.wipeNative = async () => {
       const ws = ["", ...Object.keys((W.TrellisStorage && W.TrellisStorage.meta.get("wsConf", null)) || {}).map(w => "ws:" + w + ":")];
-      const keys = [...idx(), ...list(DEL)].map(n => "vault:" + n).concat(...ws.map(p => ["webdav-pass", "gdrive-refresh", "gdrive-client-secret", "selfhosted-token", "ai-key", "capture-token"].map(k => p + k)));
+      const keys = [...idx(), ...list(DEL)].map(n => "vault:" + n).concat(...ws.map(p => ["webdav-pass", "gdrive-refresh", "gcal-refresh", "gdrive-client-secret", "selfhosted-token", "ai-key", "capture-token"].map(k => p + k)));
       await Promise.all(keys.map(k => Promise.resolve().then(() => K.del(k)).catch(() => null)));
       return keys.length;
     };
@@ -649,23 +657,30 @@ const TrellisPlatform = (() => {
   const gScope = () => cfg.sync.gdrive.fullDrive ? "https://www.googleapis.com/auth/drive" : "https://www.googleapis.com/auth/drive.file";
   // Google requires the package name (Android) / bundle id (iOS) as the custom scheme.
   const gRedirectMobile = () => (W.TRELLIS_BUILD && W.TRELLIS_BUILD.googleRedirect) || "app.trellis.tasks:/oauth2redirect";
-  async function gToken() {
-    if (G.access && Date.now() < G.exp - 60000) return G.access;
-    const refresh = await secrets.get("gdrive-refresh"); if (!refresh) throw new Error("Sign in to Google Drive first.");
+  // Other Google services (two-way calendar sync, js/calendar/google-calendar.js) sign in the same way with their own scope
+  // and refresh-token key: o = {scope, key, clientId, force}; each key keeps its own access token in GK.
+  const GK = new Map();
+  const gCache = o => (o && o.key && o.key !== "gdrive-refresh" ? (GK.get(o.key) || GK.set(o.key, { access: null, exp: 0 }).get(o.key)) : G);
+  /** A current Google access token for o.key (default: Drive), refreshed with the stored refresh token (and the desktop client secret). */
+  async function gToken(o = {}) {
+    const C = gCache(o); const key = o.key || "gdrive-refresh";
+    if (!o.force && C.access && Date.now() < C.exp - 60000) return C.access;
+    const refresh = await secrets.get(key); if (!refresh) throw Object.assign(new Error(key === "gdrive-refresh" ? "Sign in to Google Drive first." : "Sign in to Google first."), { code: "needs_reauth" });
     const secret = await secrets.get("gdrive-client-secret");
-    const body = new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh, client_id: gClientId() }); if (secret) body.set("client_secret", secret);
+    const body = new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh, client_id: o.clientId || gClientId() }); if (secret) body.set("client_secret", secret);
     const r = await http("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body.toString() });
     const j = SJ.or(r.text || "{}", {}, { maxBytes: 1048576, maxDepth: 32 }) || {}; if (r.status !== 200 || !j.access_token) throw new Error(j.error === "invalid_grant" ? "Google sign-in expired. Sign in again." : `Google token refresh failed (HTTP ${r.status}).`);
-    G.access = j.access_token; G.exp = Date.now() + (j.expires_in || 3600) * 1000; return G.access;
+    C.access = j.access_token; C.exp = Date.now() + (j.expires_in || 3600) * 1000; return C.access;
   }
-  async function gSignIn() {
-    const e = env(); const clientId = gClientId(); if (!clientId) throw new Error("Enter your Google OAuth client ID first (see docs/google-oauth.md).");
+  /** Google sign-in (PKCE; loopback redirect on desktop, the app scheme on mobile) for o.scope, keeping the refresh token under o.key. */
+  async function gSignIn(o = {}) {
+    const e = env(); const clientId = (o.clientId || gClientId()).trim(); if (!clientId) throw new Error("Enter your Google OAuth client ID first (see docs/google-oauth.md).");
     const verifier = randomStr(64); const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))); const state = randomStr(24);
     let redirect;
     if (e.tauri) { const port = await invoke("oauth_loopback"); redirect = `http://127.0.0.1:${port}/oauth2redirect`; }
     else if (e.cap) redirect = gRedirectMobile();
     else throw new Error("Google Drive sign-in is available in the desktop and mobile apps.");
-    const url = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: "code", scope: gScope(), code_challenge: challenge, code_challenge_method: "S256", state, access_type: "offline", prompt: "consent" });
+    const url = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: "code", scope: o.scope || gScope(), code_challenge: challenge, code_challenge_method: "S256", state, access_type: "offline", prompt: "consent" });
     const got = new Promise((resolve, reject) => { G.pending = { resolve, reject, redirect }; setTimeout(() => { if (G.pending) { G.pending = null; reject(new Error("Google sign-in timed out.")); } }, 300000); });
     if (e.tauri) await invoke("open_url", { url });
     else { const B = capPlugin("Browser"); if (B) await B.open({ url }); else W.open(url, "_system"); }
@@ -676,8 +691,9 @@ const TrellisPlatform = (() => {
     const body = new URLSearchParams({ grant_type: "authorization_code", code: back.searchParams.get("code") || "", client_id: clientId, redirect_uri: redirect, code_verifier: verifier }); if (secret) body.set("client_secret", secret);
     const r = await http("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body.toString() });
     const j = SJ.or(r.text || "{}", {}, { maxBytes: 1048576, maxDepth: 32 }) || {}; if (r.status !== 200 || !j.access_token) throw new Error(`Google sign-in failed: ${j.error_description || j.error || "HTTP " + r.status}`);
-    G.access = j.access_token; G.exp = Date.now() + (j.expires_in || 3600) * 1000; if (j.refresh_token) await secrets.set("gdrive-refresh", j.refresh_token);
-    S_SET.add("gdrive-refresh"); cfg.sync.gdrive.folderId = ""; saveCfg();
+    const C = gCache(o), key = o.key || "gdrive-refresh";
+    C.access = j.access_token; C.exp = Date.now() + (j.expires_in || 3600) * 1000; if (j.refresh_token) await secrets.set(key, j.refresh_token);
+    S_SET.add(key); if (key === "gdrive-refresh") { cfg.sync.gdrive.folderId = ""; saveCfg(); }
   }
   async function gApi(method, url, o = {}) {
     const tok = await gToken(); const r = await http(url, { method, headers: Object.assign({ Authorization: `Bearer ${tok}` }, o.headers || {}), body: o.body });
@@ -838,6 +854,10 @@ const TrellisPlatform = (() => {
     if (!ready()) { DL.queue.push(s); return; }
     // Things-style commands (update / show / json, and add with when/list/tags…) live in js/core/url-scheme.js.
     if (typeof W.trellisUrlAction === "function" && W.trellisUrlAction(d.action, d.params, s)) return;
+    const cm = captureMode(d); // native capture intents: quick-settings tile, launcher shortcuts (mobile/scripts/setup-native.js)
+    const ramble = cm === "voice" ? (() => { try { return ACT["w9a-ramble"]; } catch (e) { return null; } })() : null; // js/ai/ramble.js
+    if (ramble) { ramble(); return; }
+    if (cm && has("openCapture")) { openCapture(""); return; }
     if (d.action === "add") addToInbox(d.text, d.notes);
     else if (d.action === "open" && d.params.id && has("openDrawer")) openDrawer(d.params.id);
     else if ((d.action === "go" || d.action === "view") && d.params.route && has("go")) go(d.params.route);
@@ -953,7 +973,7 @@ const TrellisPlatform = (() => {
      ===================================================================== */
   const S_SET = new Set(); // which secrets are saved (names only)
   const UI = { open: false, autostart: null, shortcut: "", capture: null, captureToken: null };
-  async function loadSecretFlags() { for (const k of ["webdav-pass", "gdrive-refresh", "gdrive-client-secret", "selfhosted-token", "ai-key", "capture-token"]) { if (await secrets.get(k)) S_SET.add(k); else S_SET.delete(k); } }
+  async function loadSecretFlags() { for (const k of ["webdav-pass", "gdrive-refresh", "gcal-refresh", "gdrive-client-secret", "selfhosted-token", "ai-key", "capture-token"]) { if (await secrets.get(k)) S_SET.add(k); else S_SET.delete(k); } }
   const getPath = (o, k) => k.split(".").reduce((a, p) => a == null ? a : a[p], o);
   const setPath = (o, k, v) => { const ps = k.split("."); const last = ps.pop(); const t = ps.reduce((a, p) => (a[p] = a[p] || {}), o); t[last] = v; };
   function sectionHTML() {
@@ -1168,6 +1188,7 @@ const TrellisPlatform = (() => {
     onResume: fn => { resumeFns.push(fn); }, confirm: async msg => (env().tauri ? !!(await invoke("plugin:dialog|confirm", { message: String(msg), title: "Trellis", kind: "warning" }).catch(() => W.confirm(msg))) : W.confirm(msg)),
     openLocal: path => invoke("attachment_open_path", { path }), loadW13D,
     env, config: () => cfg, saveConfig: saveCfg, secrets, http, httpPublic, netForget, nativeFetch, selfHostedClient, checkForUpdates, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
+    google: { signIn: gSignIn, token: gToken, signedIn: key => S_SET.has(key), signOut: async key => { await secrets.del(key); S_SET.delete(key); GK.delete(key); } }, // other Google services (js/calendar/google-calendar.js)
     handleDeepLink, externalCalendarEvents, refreshIcs, ai: aiAdapter, applyAI, buildSnapshot: buildSnap, applySnapshot: applySnap,
   });
   return pub;
