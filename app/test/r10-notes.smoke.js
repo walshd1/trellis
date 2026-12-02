@@ -243,4 +243,20 @@ H.run(async () => {
     const r3 = await sq("zebra -bite");
     ok(JSON.stringify(r3) === '["Camouflage","Zebra stripes"]', "a word in a note's own text still excludes it: " + JSON.stringify(r3));
   });
+
+  /* R10N-10 (FULL-ZETTELKASTEN 50): graph colour groups defined by a search; a note takes the first matching group's colour,
+     others are grey; the groups are kept in the synced slip-box settings. */
+  await T("R10N-10", async ({ p, ok, wait, ev }) => {
+    await ev(() => { ZK.setCfg({ on: true }); ZK.createNote({ title: "Neural nets", type: "permanent", body: "About #ai" }); ZK.createNote({ title: "Paper on AI", type: "literature", body: "Read it. #ai" }); ZK.createNote({ title: "Some book", type: "literature", body: "Pages." }); ZK.createNote({ title: "Gardening", type: "permanent", body: "Soil." }); W9P.flush(); });
+    await ev(() => go("zk-graph")); await wait(500);
+    await p.selectOption('#viewBody select[data-act-change="zk-g-color"]', "query"); await wait(300);
+    for (const [i, q, col] of [[0, "tag:ai", "#ff0000"], [1, "type:literature", "#0000ff"]]) {
+      await p.click('#viewBody [data-act="zk-gg-add"]'); await wait(250);
+      await p.fill(`#viewBody input[data-act-change="zk-gg-q"][data-v="${i}"]`, q); await p.press(`#viewBody input[data-act-change="zk-gg-q"][data-v="${i}"]`, "Enter"); await p.locator("#viewBody .zk-gbar").click({ position: { x: 2, y: 2 } }); await wait(250);
+      await ev(([i, col]) => { const el = document.querySelector(`#viewBody input[data-act-change="zk-gg-col"][data-v="${i}"]`); el.value = col; el.dispatchEvent(new Event("change", { bubbles: true })); }, [i, col]); await wait(250);
+    }
+    const cols = await ev(() => Object.fromEntries(ZK.graph().cache.nodes.map(n => [n.p.title, n.color])));
+    ok(cols["Neural nets"] === "#ff0000" && cols["Paper on AI"] === "#ff0000" && cols["Some book"] === "#0000ff" && cols["Gardening"] === "#8A8F98", "first matching group wins, the rest grey: " + JSON.stringify(cols));
+    ok(await ev(() => JSON.stringify(S.settings.zk.gGroups.map(g => g.q))) === '["tag:ai","type:literature"]', "the groups are stored in the slip-box settings");
+  });
 });

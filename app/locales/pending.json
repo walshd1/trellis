@@ -11,6 +11,14 @@
     "aib.fileBad2",
     "aib.pdfNone",
     "aib.ccoll",
-    "aib.collN"
+    "aib.collN",
+    "w12n.gBySearch",
+    "w12n.gGroups",
+    "w12n.gGroupCol",
+    "w12n.gGroupPh",
+    "w12n.gGroupQ",
+    "w12n.gGroupDel",
+    "w12n.gGroupAdd",
+    "w12n.gGroupHelp"
   ]
 }
