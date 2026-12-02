@@ -2551,7 +2551,7 @@ Jira, OpenProject, Azure DevOps, Linear sources (pure
 Automation: outgoing webhooks, incoming URLs, Slack digest (prefix w10i). Loads at start-up (index.html). ACT: w10i-hooks-load, form:w10i-hook-add, w10i-hook-del, …
 
 - 72 lines, start-up #196; From js/wave10-int.js (step 3), at its slot in section order. Its SETTINGS_SECTIONS entry keeps its order.
-- Tests: wave10-int.smoke.js
+- Tests: features.smoke.js, wave10-int.smoke.js
 
 <a id="f-js-integrations-plugin-packages-js"></a>
 ### js/integrations/plugin-packages.js
@@ -2601,7 +2601,7 @@ Obsidian vault: watch a vault folder and write completions back (File System Acc
 Slack beyond the daily digest, through the Trellis Sync server
 
 - 52 lines, lazy, loaded by `js/integrations/automation.js Lazy.group("slack")`; Deferred-items wave (d-integrations): Slack reminders, capture setup and Send to Slack; the Lazy group "slack" registered by js/integrations/automation.js.
-- Tests: none found
+- Tests: features.smoke.js
 
 <a id="f-lib-bw-sources-js"></a>
 ### lib/bw-sources.js
