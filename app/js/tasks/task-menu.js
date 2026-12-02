@@ -1,7 +1,8 @@
-/* Task menu: Add task above / below, and the Quick Move picker (prefix fx).
+/* Task menu: Add task above / below, the Quick Move picker (lists, projects, sections, areas) and Someday sections (Move
+ * to section…, New section…, Undo) (prefix fx).
  * Loads at start-up (an index.html script).
- * ACT handlers: form:fx-ins, fx-qm-pick. Registers: TASK_MENU, Layer points: act:form:fx-ins.
- * Tests: fixes-ui.smoke.js.
+ * ACT handlers: form:fx-ins, fx-qm-pick, form:fx-sd-new, fx-sd-pick. Registers: TASK_MENU ×2, Layer points: act:form:fx-ins.
+ * Tests: fixes-ui.smoke.js, r10-views.smoke.js.
  */
 "use strict";
 (() => {
@@ -49,7 +50,7 @@
     if (S.sel && S.sel.size) return [...S.sel].filter(id => S.tasks[id]);
     const t = typeof kbTask === "function" ? kbTask() : (S.openId && S.tasks[S.openId]); return t ? [t.id] : [];
   }
-  /** Quick Move's destinations: the lists (Inbox, Today, Next, Waiting, Someday…), then active projects with their sections and areas. */
+  /** Quick Move's destinations: the lists (Inbox, Today, Next, Waiting, Someday…), then active projects with their sections, then areas. */
   function qmAll() {
     const out = [
       { k: "list:inbox", label: STATUS.inbox || "Inbox", icon: "inbox" }, { k: "list:today", label: FX("qmToday", "Today"), icon: "today" },
@@ -59,6 +60,7 @@
     const ps = activeProjects().slice().sort((a, b) => a.name.localeCompare(b.name));
     ps.forEach(p => out.push({ k: "proj:" + p.id, label: p.name, icon: "folder" }));
     ps.forEach(p => (p.sections || []).forEach(s => out.push({ k: "sec:" + p.id + ":" + s.id, label: p.name + " › " + s.title, icon: "list" })));
+    visibleAreas().forEach(a => out.push({ k: "area:" + a.id, label: a.name, icon: "area" })); // Things: a to-do can move to an area (round 10)
     return out;
   }
   /** Quick Move destinations matching q (label start first, then word start, then substring), in their original order within each rank. */
@@ -90,13 +92,16 @@
   function qmApply(k) {
     const ts = QM.ids.map(id => S.tasks[id]).filter(Boolean); if (!ts.length) return closeModal();
     if (ts.length > 1 && globalThis.TW2 && TW2.needsConfirm && TW2.needsConfirm(ts.length)) { const ids = QM.ids.slice(); closeModal(); TW2.confirmBulk(ids.length, () => { QM.ids = ids; qmApply(k); }); return; } // round 3 (bug 2): the bulk gate
-    const before = ts.map(t => [t.id, { projectId: t.projectId || null, sectionId: t.sectionId || null, status: t.status, planned: t.planned || null }]);
+    const before = ts.map(t => [t.id, { projectId: t.projectId || null, sectionId: t.sectionId || null, areaId: t.areaId || null, status: t.status, planned: t.planned || null }]);
     const [kind, a, b] = k.split(":"); let where = "";
     ts.forEach(t => {
       if (kind === "list") {
         if (a === "today") { const patch = { planned: T0() }; if (t.status === "inbox" || t.status === "someday") patch.status = "next"; updateTask(t.id, patch); }
         else if (isDoneStatus(t)) { reopenTask(t.id); updateTask(t.id, { status: a }); } else updateTask(t.id, { status: a, ...(a === "inbox" ? { projectId: null, sectionId: null } : {}) });
         where = a === "today" ? FX("qmToday", "Today") : STATUS[a] || a;
+      } else if (kind === "area") {
+        const ar = visibleAreas().find(x => x.id === a); if (!ar) return; const patch = { areaId: ar.id, projectId: null, sectionId: null }; if (t.status === "inbox") patch.status = "next";
+        updateTask(t.id, patch); where = ar.name;
       } else {
         const p = S.projects[a]; if (!p) return; const patch = { projectId: p.id, sectionId: kind === "sec" ? b : null }; if (t.status === "inbox") patch.status = "next";
         updateTask(t.id, patch); where = kind === "sec" ? p.name + " › " + ((p.sections || []).find(s => s.id === b) || {}).title : p.name;
@@ -117,7 +122,43 @@
     KP.P.things.keys["Alt+Shift+m"] = () => { if (!qmTargets().length) return false; quickMove(); };
     (KP.P.things.help || []).forEach(h => { if (/Alt\+Shift\+M/i.test(h[0])) h[1] = FX("qmHelp", "Quick Move: type a list or project name (Things uses Shift+Cmd+M)"); });
   }
-  Object.assign(FixesUI, { quickMove });
+  /* ======================================================================
+     10. Someday sections (Mindwtr 54, round 10): "Move to section…" in the task menu, "New section…" from the bulk
+         Move to… picker (js/core/main.js), Undo on the "Moved" notice
+     ====================================================================== */
+  const SD = { ids: [] }; const RV = LXP("r10v.");
+  /** Move tasks ids into Someday section secId ("" = Unsorted), keeping them in Someday; the notice undoes it. */
+  function somedayMove(ids, secId) {
+    const ts = ids.map(id => S.tasks[id]).filter(Boolean); if (!ts.length) return false;
+    const sec = (S.settings.somedaySections || []).find(x => x.id === secId);
+    const before = ts.map(t => [t.id, { status: t.status, somedaySection: t.somedaySection || null }]);
+    ts.forEach(t => updateTask(t.id, { status: "someday", somedaySection: sec ? sec.id : null }));
+    toast(RV("sdMoved", "Moved {count} to {where}", { count: ts.length, where: sec ? sec.name : RV("sdUnsorted", "Unsorted") }), () => before.forEach(([id, b]) => { if (S.tasks[id]) updateTask(id, b); }));
+    scheduleRender(); return true;
+  }
+  /** Ask for a new Someday section's name, then create it and move tasks ids into it. */
+  function somedayNewSection(ids) {
+    SD.ids = ids.slice();
+    openModal(`<h2>${esc(RV("sdNewTitle", "New someday section"))}</h2><form data-form="fx-sd-new" autocomplete="off"><input class="ctl" name="name" placeholder="${esc(RV("sdNewPh", "Section name"))}" aria-label="${esc(RV("sdNewPh", "Section name"))}" required><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(RV("sdCancel", "Cancel"))}</button><button class="btn primary">${esc(RV("sdNewGo", "Create and move"))}</button></div></form>`);
+    setTimeout(() => { const i = $1('#modalWrap [data-form="fx-sd-new"] input'); if (i) i.focus(); }, 0);
+  }
+  ACT["form:fx-sd-new"] = f => {
+    const name = f.name.value.trim(); if (!name) return;
+    const sec = { id: newId(), name }; S.settings.somedaySections = (S.settings.somedaySections || []).concat([sec]); saveSettings();
+    closeModal(); somedayMove(SD.ids, sec.id);
+  };
+  /** The "Move to section…" picker: each Someday section, Unsorted, and New section…. */
+  function somedayPicker(ids) {
+    SD.ids = ids.slice(); const secs = S.settings.somedaySections || []; const one = ids.length === 1 ? S.tasks[ids[0]] : null; const cur = one ? one.somedaySection || "" : null;
+    const item = (v, label, icon) => `<button type="button" class="fx-qm-i ${cur === v ? "on" : ""}" data-act="fx-sd-pick" data-v="${esc(v)}">${ic(icon)}<span>${esc(label)}</span></button>`;
+    openModal(`<h2>${esc(RV("sdPickTitle", "Move to section"))}</h2><div class="fx-qm-list" role="listbox">${secs.map(x => item(x.id, x.name, "someday")).join("")}${item("", RV("sdUnsorted", "Unsorted"), "list")}${item("__new", RV("sdNewItem", "New section…"), "plus")}</div>`);
+  }
+  ACT["fx-sd-pick"] = el => { const v = el.dataset.v; closeModal(); if (v === "__new") somedayNewSection(SD.ids); else somedayMove(SD.ids, v); };
+  TASK_MENU.push({
+    html: (one, mb) => (one && !one.deletedAt && one.status === "someday" ? mb("fx-sd-move", esc(RV("sdMenu", "Move to section…")), "someday") : ""),
+    run: (cm, v, ids) => { if (cm !== "fx-sd-move") return false; setTimeout(() => somedayPicker(ids), 0); return true; },
+  });
+  Object.assign(FixesUI, { quickMove, somedayMove, somedayNewSection, somedayPicker });
 
   addStyle(`
     .fx-qm-q{width:100%} .fx-qm-list{display:flex;flex-direction:column;gap:2px;max-height:50vh;overflow:auto;margin-top:8px}

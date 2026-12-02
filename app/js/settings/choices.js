@@ -33,7 +33,7 @@ const Choices = (() => {
     { id: "C03", area: "capture", key: "plainDateMeans", def: "", label: () => T("pd", "A plain date in quick add sets"), help: () => T("pdH", "Also voice capture, “Type a date” and Suggested days."),
       options: [o("", AUTO), o("due", () => L("sort.due"), ["mindwtr", "vikunja", "ticktick"]), o("planned", () => L("tt.nlPlanned"), ["todoist", "things", "superprod"])] },
     { id: "C06", area: "capture", key: "detectDates", def: true, label: () => E("Detect natural dates"), help: () => E("Words like “tomorrow” or “next fri 3pm” set the date."), options: yes(["todoist", "ticktick", "things"], ["taskwarrior"]) },
-    { id: "C06b", area: "capture", key: "cleanDates", def: true, label: () => E("Clean up date text"), help: () => E("Remove recognised date words from the title."), options: yes(["todoist", "things"], ["ticktick"]) },
+    { id: "C06b", area: "capture", key: "cleanDates", def: true, label: () => E("Clean up date text"), help: () => E("Remove recognised date words from the title."), options: yes(["todoist", "things"], ["ticktick", "mindwtr"]) },
     { id: "C07", area: "capture", key: "spvAddTop", def: false, label: () => L("spv.setTop"), options: yes(["ticktick"], ["todoist", "mindwtr", "things"]) },
     { id: "C08", area: "capture", key: "pasteLinesDirect", def: false, label: () => LX("r10p.pasteDirect", "Pasting several lines adds them at once"), help: () => LX("r10p.pasteDirectH", "One task per line, without asking first."), options: yes(["vikunja"], ["things", "ticktick"]) },
     { id: "C08b", area: "capture", key: "shareLiteral", def: false, label: () => LX("r10p.shareLit", "Store shared text literally"), help: () => LX("r10p.shareLitH", "Text shared from other apps or trellis:// links becomes the title as it is; quick-add words such as dates and #tags stay in it."), options: yes(["superprod"], []) },
@@ -108,6 +108,7 @@ const Choices = (() => {
     // Time and reminders
     { id: "C73", area: "time", key: "keepTrackingOnDone", def: false, label: () => L("w9d.trackTitle"), help: () => L("w9d.trackKeep"), options: yes(["superprod"], ["ticktick"]) },
     { id: "C74", area: "time", key: "rowPlay", def: "track", label: () => L("fd.rowPlay"), options: [o("track", () => L("fd.rowPlayTrack"), ["superprod"]), o("pomodoro", () => L("fd.rowPlayPomo"), ["ticktick", "mindwtr"])] },
+    { id: "C74b", area: "time", key: "pomo.enabled", def: true, label: () => E("Enable the focus timer"), help: () => LX("r10v.pomoH", "The Pomodoro panel behind the Timer button. Mindwtr keeps it off until you turn it on."), options: yes(["ticktick", "superprod"], ["mindwtr"]) },
     { id: "C75", area: "time", key: "remindAtStart", def: true, label: () => E("Remind at a timed start"), options: yes(["mindwtr"], ["todoist"]) },
     { id: "C75b", area: "time", key: "remindAtDue", def: true, label: () => E("Remind at a timed due date"), options: yes(["mindwtr", "todoist"], []) },
     { id: "C75c", area: "time", key: "spvRemOff", def: false, label: () => L("spv.remOff"), options: yes(["superprod"], []) },

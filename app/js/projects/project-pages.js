@@ -7,7 +7,7 @@
      pj-del-ask, pj-cols, pjl-menu, pj-flow, pj-sort, pj-sec-rename, form:pj-sec-name, pj-sec-flow, pj-sec-move,
      pj-sec-del-ask, pj-sec-del, pj-sec-add, form:pj-sec-add, pj-tag-filter, form:pj-add-sec, pj-b-rename,
      form:pj-b-name, form:pj-b-limit, pj-b-done, pj-b-default, pj-b-collapse, pj-b-move, pj-b-del-ask, pj-b-del,
-     form:pj-add-card, form:pj-add-col, pj-tsort, pj-tsort-clear, pj-tcol, form:pj-add-row, pj-grange, pj-gundated,
+     form:pj-add-card, pj-kb-src, form:pj-add-col, pj-tsort, pj-tsort-clear, pj-tcol, form:pj-add-row, pj-grange, pj-gundated,
      form:pj-add-gantt, pj-f-fav, pj-f-home, pj-f-del, pj-views, pj-v-title, pj-v-filter, pj-v-move, pj-v-del,
      pj-v-dup, form:pj-add-view, new-project, edit-project, pj-area-sel, form:pj-project, new-area, edit-area,
      form:pj-area, pj-area-del, new-filter, edit-filter, pj-f-del-m, form:pj-filter. Registers: ROUTES ×3, AFTER ×3,
@@ -428,6 +428,24 @@
   }
 
   /* ---------- kanban (Vikunja buckets) ---------- */
+  /* Todoist board (round 10, Todoist gap 6): a project board can take its columns from the project's sections (view
+     bucketMode "sections"; the status buckets stay the default). Column ids are "sec:<section id>" and "sec:" (No section);
+     moving a card changes its section. */
+  const secCols = (R, v) => R.kind === "project" && v.bucketMode === "sections";
+  /** The section columns of a project board: No section, then each section that is not archived. */
+  const secBuckets = R => [{ id: "sec:", name: LX("r10v.kbNoSec", "No section"), limit: 0 }].concat((R.o.sections || []).filter(x => !x.archived).map(x => ({ id: "sec:" + x.id, name: x.title || x.name || "", limit: 0, sec: x })));
+  /** The board's column source switch (Status columns / Sections) above a project board. */
+  const colSourceHTML = (R, v) => R.kind !== "project" || R.ro ? "" : `<div class="filters pj-kbsrc"><span class="lbl">${esc(LX("r10v.kbCols", "Columns"))}</span><span class="seg sm" role="group" aria-label="${esc(LX("r10v.kbCols", "Columns"))}">${[["", LX("r10v.kbStatus", "Status")], ["sections", LX("r10v.kbSections", "Sections")]].map(([m, l]) => `<button type="button" class="${(v.bucketMode === "sections") === !!m ? "on" : ""}" data-act="pj-kb-src" data-v="${m}" aria-pressed="${(v.bucketMode === "sections") === !!m}">${esc(l)}</button>`).join("")}</span></div>`;
+  /** A section-columns board: one column per section (No section first), its cards, an add-card box each and "+ Add a section". */
+  function secKanbanHTML(R, v, groups, canAdd) {
+    const cols = secBuckets(R).map(b => {
+      const list = groups[b.id] || [];
+      const add = canAdd ? `<form class="kb-add" data-form="pj-add-card" data-v="${esc(b.id)}"><input class="ctl sm" name="t" placeholder="${esc(LX("r10v.kbAddCard", "+ Add a card"))}" aria-label="${esc(LX("r10v.kbAddTo", "Add a card to {name}", { name: b.name }))}"></form>` : "";
+      return `<div class="kb-col" data-bucket="${esc(b.id)}"><div class="kb-h"><span class="kb-name">${esc(b.name)}</span><span class="n kb-count">${list.length}</span></div><div class="kb-body" data-bucket="${esc(b.id)}">${list.map(t => cardHTML(t, R)).join("")}</div>${add}</div>`;
+    }).join("");
+    const addSec = R.ro ? "" : `<div class="kb-col kb-new"><form data-form="pj-add-sec"><input class="ctl sm" name="name" placeholder="${esc(LX("r10v.kbAddSec", "+ Add a section"))}" aria-label="${esc(LX("r10v.kbAddSec", "+ Add a section"))}"></form></div>`;
+    return colSourceHTML(R, v) + `<div class="kanban-wrap"><div class="kb kb-secs" data-vid="${esc(v.id)}">${cols}${addSec}</div></div>`;
+  }
   const defBucket = v => (v.buckets.some(b => b.id === v.defaultBucket) ? v.defaultBucket : v.buckets[0] && v.buckets[0].id);
   /** The kanban bucket of task t in view v: its stored bucket, the done bucket for done tasks (and the default for undone ones in it), else the default bucket. */
   function bucketOf(v, t) {
@@ -440,6 +458,7 @@
   const kanbanTasks = (R, v, tasks) => tasks.filter(fCompile(v.filter, R.o.includeNulls).test).filter(t => t.status !== "archived" || !t.cancelled);
   /** Kanban tasks grouped by bucket id ({bucketId: [tasks]}); filter-based buckets go through kbFilterGroups (js/tasks/sp-vikunja-extras.js). */
   function kanbanGroups(R, v, tasks) {
+    if (secCols(R, v)) { const g = {}; secBuckets(R).forEach(b => { g[b.id] = []; }); kanbanTasks(R, v, tasks).forEach(t => { const k = "sec:" + (t.sectionId && g["sec:" + t.sectionId] ? t.sectionId : ""); g[k].push(t); }); Object.values(g).forEach(list => list.sort(posCmp(v.id))); return g; } // Todoist: sections as columns
     if (v.bucketMode === "filter" && typeof kbFilterGroups === "function") return kbFilterGroups(R, v, kanbanTasks(R, v, tasks), fCompile); // Vikunja filter-based buckets (js/tasks/sp-vikunja-extras.js)
     const g = {}; v.buckets.forEach(b => { g[b.id] = []; });
     kanbanTasks(R, v, tasks).forEach(t => { const b = bucketOf(v, t); if (g[b]) g[b].push(t); });
@@ -467,6 +486,7 @@
     const u = ui(), canAdd = R.kind === "project" && !R.ro;
     if (!v.buckets || !v.buckets.length) v.buckets = [];
     const groups = kanbanGroups(R, v, tasks);
+    if (secCols(R, v)) return secKanbanHTML(R, v, groups, canAdd);
     const def = defBucket(v), always = !!S.settings.alwaysShowBucketCount;
     const cols = v.buckets.map((b, i) => {
       const list = groups[b.id] || [], n = list.length, lim = +b.limit || 0, full = lim > 0 && n >= lim;
@@ -485,13 +505,15 @@
         <div class="kb-body" data-bucket="${esc(b.id)}">${typeof W11P !== "undefined" ? W11P.win(list, t => cardHTML(t, R), { kind: "card" }) : list.map(t => cardHTML(t, R)).join("")}</div>
         ${canAdd ? `<form class="kb-add" data-form="pj-add-card" data-v="${esc(b.id)}"><input class="ctl sm" name="t" placeholder="${full ? `Full (limit ${lim})` : "+ Add a card"}" ${full ? "disabled" : ""} aria-label="Add a card to ${esc(b.name)}"></form>` : ""}</div>`;
     }).join("");
-    return `<div class="kanban-wrap"><div class="kb" data-vid="${esc(v.id)}">${cols}${R.ro ? "" : `<div class="kb-col kb-new"><form data-form="pj-add-col"><input class="ctl sm" name="name" placeholder="+ Add a column" aria-label="Add a column"></form></div>`}</div></div>`;
+    return colSourceHTML(R, v) + `<div class="kanban-wrap"><div class="kb" data-vid="${esc(v.id)}">${cols}${R.ro ? "" : `<div class="kb-col kb-new"><form data-form="pj-add-col"><input class="ctl sm" name="name" placeholder="+ Add a column" aria-label="Add a column"></form></div>`}</div></div>`;
   }
   /** Move a card. Returns true when the move was applied, false when refused (full column, read-only). */
   function kanbanMove(kind, oid, vid, taskId, toBucket, index) {
     const o = realOwner(kind, oid), t = S.tasks[taskId]; if (!o || !t) return false;
     if (kind === "project" && o.status === "archived") return false;
-    const v = (o.views || []).find(x => x.id === vid); if (!v || !v.buckets.some(b => b.id === toBucket)) return false;
+    const v = (o.views || []).find(x => x.id === vid); if (!v) return false;
+    if (secCols({ kind, o }, v)) return secMove(kind, o, v, taskId, toBucket, index);
+    if (!v.buckets.some(b => b.id === toBucket)) return false;
     if (v.bucketMode === "filter") { if (typeof kbNoDragNote === "function") kbNoDragNote(); return false; } // filter-based buckets: no dragging
     const R = { kind, o };
     const groups = kanbanGroups(R, v, ownerTasks(kind, o));
@@ -506,6 +528,14 @@
     const done = v.doneBucket && v.buckets.some(x => x.id === v.doneBucket) ? v.doneBucket : null;
     if (done && toBucket === done && !isDoneStatus(t)) completeTask(t.id);
     else if (done && from === done && toBucket !== done && isDoneStatus(t)) { reopenTask(t.id); t.buckets = Object.assign({}, t.buckets, { [v.id]: toBucket }); saveTask(t); }
+    return true;
+  }
+  /** Move a card on a section-columns board: it joins the section of column toBucket ("sec:<id>", "sec:" = none) at index. → true when moved */
+  function secMove(kind, o, v, taskId, toBucket, index) {
+    const sid = String(toBucket || "").replace(/^sec:/, "") || null; if (sid && !(o.sections || []).some(x => x.id === sid)) return false;
+    const g = kanbanGroups({ kind, o }, v, ownerTasks(kind, o)); const ids = (g["sec:" + (sid || "")] || []).map(x => x.id).filter(id => id !== taskId);
+    ids.splice(Math.max(0, Math.min(index == null ? ids.length : index, ids.length)), 0, taskId);
+    ids.forEach((id, i) => { const x = S.tasks[id]; const moved = id === taskId && (x.sectionId || null) !== sid; if (!moved && (x.pos || {})[v.id] === i) return; x.pos = Object.assign({}, x.pos, { [v.id]: i }); if (id === taskId) x.sectionId = sid; saveTask(x); });
     return true;
   }
   /** Run fn(ctx, bucket) for the bucket named on the element in its view, then save the view; nothing in read-only views. */
@@ -983,13 +1013,21 @@
   ACT["pj-b-del"] = el => { closePop(); bucketAction(el, deleteBucket); };
   ACT["form:pj-add-card"] = form => {
     const c = ctxOf(form); const text = form.t.value; if (!c || c.ro || c.kind !== "project" || !text.trim()) return;
-    const v = c.view, bid = form.dataset.v, b = v.buckets.find(x => x.id === bid); if (!b) return;
+    const v = c.view, bid = form.dataset.v;
+    if (secCols(c, v)) { // section columns: the new task goes into that section
+      const sid = bid.replace(/^sec:/, "") || null; const n = (kanbanGroups(c, v, ownerTasks(c.kind, c.o))[bid] || []).length;
+      const t = quickAdd(text, { projectId: c.o.id, sectionId: sid, status: "next", pos: { [v.id]: n } }, { silent: true });
+      if (t && !Array.isArray(t) && S.tasks[t.id] && (t.sectionId || null) !== sid) updateTask(t.id, { sectionId: sid });
+      form.t.value = ""; focusLater(`[data-form="pj-add-card"][data-v="${bid}"] input`); return;
+    }
+    const b = v.buckets.find(x => x.id === bid); if (!b) return;
     const n = kanbanGroups(c, v, ownerTasks(c.kind, c.o))[bid].length;
     if (b.limit > 0 && n >= b.limit) { toast(I7("t.Thatcolumnisfulllimit", "That column is full (limit {limit}).", { limit: b.limit })); return; }
     const isDone = v.doneBucket === bid;
     quickAdd(text, Object.assign({ projectId: c.o.id, status: isDone ? "done" : "next", buckets: { [v.id]: bid }, pos: { [v.id]: n } }, isDone ? { completedAt: Date.now(), percent: 100 } : {}), { silent: true });
     form.t.value = ""; focusLater(`[data-form="pj-add-card"][data-v="${bid}"] input`);
   };
+  ACT["pj-kb-src"] = el => { const c = ctxOf(el); if (!c || c.ro || c.kind !== "project") return; if (el.dataset.v === "sections") c.view.bucketMode = "sections"; else if (c.view.bucketMode === "sections") delete c.view.bucketMode; c.save(); scheduleRender(); };
   ACT["form:pj-add-col"] = form => {
     const c = ctxOf(form); const name = form.name.value.trim(); if (!c || c.ro || !name) return;
     c.view.buckets = c.view.buckets || []; c.view.buckets.push({ id: newId(), name, limit: 0 });

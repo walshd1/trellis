@@ -15,6 +15,7 @@
     "plx.lDone",
     "r10p.*",
     "lf.r10*",
-    "om.featEdit"
+    "om.featEdit",
+    "r10v.*"
   ]
 }

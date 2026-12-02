@@ -1,7 +1,7 @@
-/* Sidebar drag reorders and nests projects; 400 px quick-add placeholder (w6u).
+/* Sidebar drag reorders and nests projects and reorders areas; 400 px quick-add placeholder (w6u).
  * Loads at start-up (an index.html script).
- * Registers: AFTER ×2, SIDE_AFTER.
- * Tests: wave6-ui.smoke.js.
+ * Registers: AFTER ×3, SIDE_AFTER ×2.
+ * Tests: wave6-ui.smoke.js, r10-views.smoke.js.
  */
 "use strict";
 (() => {
@@ -52,6 +52,34 @@
     sideReorder(id, el.dataset.projDrag, z === "after");
   }, true);
   document.addEventListener("dragend", () => { sdrag = null; clearSide(); }, true);
+
+  /* 7b. Areas reorder by drag too (Things #66, round 10): an area header is draggable; dropping it on the top or bottom half
+     of another area header puts it before or after that area (the order of settings.areas, which the sidebar follows). */
+  let adrag = null;
+  /** Move area id before or after area targetId in settings.areas; saves and re-renders the sidebar. → whether it moved */
+  function areaReorder(id, targetId, after) {
+    const list = (S.settings.areas || []).slice(); const a = list.find(x => x && x.id === id); if (!a || id === targetId || !list.some(x => x && x.id === targetId)) return false;
+    const rest = list.filter(x => x !== a); let i = rest.findIndex(x => x && x.id === targetId); if (after) i++;
+    rest.splice(i, 0, a); S.settings.areas = rest; saveSettings();
+    setTimeout(() => { renderSide(); scheduleRender(); }, 0);
+    return true;
+  }
+  W.areaReorder = areaReorder;
+  const areaHead = t => t && t.closest && t.closest('#side .area-name[data-area-drop]:not([data-area-drop=""])');
+  /** Make every area header in the sidebar draggable (once), with a hint. */
+  const markAreas = () => $all('#side .area-name[data-area-drop]:not([data-area-drop=""])').forEach(el => { if (!el.draggable) { el.draggable = true; el.title = LX("r10v.areaDrag", "Drag to reorder areas"); } });
+  SIDE_AFTER.push(() => { try { markAreas(); } catch (e) {} });
+  AFTER.push(() => { try { markAreas(); } catch (e) {} });
+  document.addEventListener("dragstart", e => { const el = areaHead(e.target); adrag = el && e.target === el ? el.dataset.areaDrop : null; if (adrag) try { e.dataTransfer.setData("text/plain", "area:" + adrag); e.dataTransfer.effectAllowed = "move"; } catch (err) {} }, true);
+  document.addEventListener("dragover", e => {
+    if (!adrag) return; const el = areaHead(e.target); clearSide(); if (!el || el.dataset.areaDrop === adrag) return;
+    e.preventDefault(); e.stopImmediatePropagation(); const r = el.getBoundingClientRect(); el.classList.add(e.clientY > r.top + r.height / 2 ? "w6u-sd-after" : "w6u-sd-before");
+  }, true);
+  document.addEventListener("drop", e => {
+    if (!adrag) return; const el = areaHead(e.target); clearSide(); const id = adrag; adrag = null; if (!el || el.dataset.areaDrop === id) return;
+    e.preventDefault(); e.stopImmediatePropagation(); const r = el.getBoundingClientRect(); areaReorder(id, el.dataset.areaDrop, e.clientY > r.top + r.height / 2);
+  }, true);
+  document.addEventListener("dragend", () => { adrag = null; }, true);
 
   /* 12. 400 px quick-add bar: a placeholder too long for the input becomes a short one (the full text stays as the tooltip). */
   let phCanvas = null;
