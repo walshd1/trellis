@@ -185,10 +185,15 @@ const T = async (id, fn) => {
     const midB = await B.ev(ws => TrellisSpaces.get(ws).memberId, ws), midC = await C.ev(ws => TrellisSpaces.get(ws).memberId, ws);
     await A.p.selectOption(`#modalWrap tr[data-shr-mid="${midB}"] select`, "editor");
     await A.p.waitForFunction(m => { const s = document.querySelector(`#modalWrap tr[data-shr-mid="${m}"] select`); return s && s.value === "editor"; }, midB, { timeout: 10000 });
+    const saved = (mid, role) => A.p.waitForFunction(([ws, pj, mid, role]) => TrellisSpaces.api(ws, "GET", TrellisSpaces.spacePath(ws, "/project-roles")).then(j => ((j.projectRoles || {})[pj] || {})[mid] === role), [ws, ids.p1, mid, role], { timeout: 15000, polling: 300 });
+    await saved(midB, "editor");
     await A.p.selectOption(`#modalWrap tr[data-shr-mid="${midC}"] select`, "viewer");
-    await A.p.waitForFunction(m => { const s = document.querySelector(`#modalWrap tr[data-shr-mid="${m}"] select`); return s && s.value === "viewer"; }, midC, { timeout: 10000 });
+    await saved(midC, "viewer");
     await A.ev(() => closeModal());
-    for (const D of [B, C]) { await D.ev(ws => TrellisSpaces.refresh(ws), ws); await D.ev(ws => OrgWs.switchTo(ws), ws); }
+    for (const D of [B, C]) {
+      for (let i = 0; i < 40; i++) { const m = await D.ev(ws => TrellisSpaces.refresh(ws).then(s => (s && s.myProjects) || {}, () => ({})), ws); if (m[ids.p1]) break; await D.p.waitForTimeout(250); }
+      await D.ev(ws => OrgWs.switchTo(ws), ws);
+    }
     ok((await B.ev(ws => TrellisSpaces.get(ws).myProjects, ws))[ids.p1] === "editor", "the viewer's device knows its project role");
     // Bob (viewer, editor on Website)
     await B.ev(id => { const t = Store.get("tasks", id); t.title = "Hero image v2"; saveTask(t); }, ids.t1);
