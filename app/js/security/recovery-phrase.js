@@ -73,7 +73,10 @@ const RecoveryPhrase = (() => {
   ACT["form:rp-restore"] = async f => {
     const raw = f.words.value; const rem = f.remember.checked; let p;
     try { await wordsToBytes(raw); p = normalise(raw); } catch (e) { D.err = e.message; draw(); return; }
-    closeModal(); pxEncRun(p, derive => SyncEnc.unlock(p, { remember: rem, derive })); W.test.restored = true;
+    // encryption still off on this device (a fresh device: FULL-ANYTYPE bug 2): the phrase turns it on, and the sync that
+    // follows opens the sealed data with it; already on: it unlocks
+    const on = SyncEnc.state().on;
+    closeModal(); pxEncRun(p, derive => (on ? SyncEnc.unlock(p, { remember: rem, derive }) : SyncEnc.enable(p, { remember: rem, derive }))); W.test.restored = true;
   };
   addStyle(`.rp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px 14px;padding-left:28px;margin:10px 0;font-size:16px}.rp-grid li{padding:2px 0}.rp-in{font-size:15px}`);
   return Object.assign(W, { bytesToWords, wordsToBytes, normalise, newPhrase, open });

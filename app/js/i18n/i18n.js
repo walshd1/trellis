@@ -8291,6 +8291,7 @@ const I18n = (() => {
     "dx.ed.moved": "Moved {n, plural, one {# block} other {# blocks}} to {name}.",
     "rp.gen": "Generate a 12-word recovery phrase",
     "rp.restore": "Use your recovery phrase",
+    "r10c.sealedText": "This sync location is end-to-end encrypted. Enter your passphrase or recovery phrase to open it on this device.",
     "rp.badLen": "A recovery phrase has 12 words.",
     "rp.badWord": "“{word}” is not a recovery word.",
     "rp.badSum": "One of the words is wrong or out of order.",
