@@ -22,6 +22,10 @@
            Settings → App lock → "Add a passkey" (current PIN typed); the record holds the public key, no secret; after a
            reload the lock screen's "Use passkey" opens it; with user verification failing it stays locked with a message;
            the PIN still opens it; removing the passkey hides the button.
+   R10C-07 same-position live typing stress (Plane bug 3): live channel on, both people put the caret at the end of the same
+           line and type different words at the same moment, several rounds (some right after a session ended, which used
+           to start two sessions whose words were lined up letter by letter); every round both bodies converge with both words
+           whole. The pure counterpart is test/seq-text.test.js SQ-R10a/b.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-collab.smoke.js (ONLY=R10C-01,… runs some) */
 "use strict";
 const { chromium } = require("playwright");
@@ -54,7 +58,7 @@ async function device(h, name, token, opts = {}) {
   await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
   await p.goto(h.base + "/index.html#next");
   await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 }).catch(e => { throw new Error("app did not start: " + p.errs.join(" | ")); });
-  await p.evaluate(([u, t, nm, spaces]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); S.settings.myName = nm; saveSettings(); if (spaces) { TrellisSpaces.test.noTimers = true; TrellisSpaces.test.noLive = true; TrellisSpaces.test.debounceMs = 60000; } }, [h.base, token, name, opts.spaces !== false]);
+  await p.evaluate(([u, t, nm, spaces]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); S.settings.myName = nm; saveSettings(); if (spaces) { TrellisSpaces.test.noTimers = true; TrellisSpaces.test.noLive = spaces !== "live"; TrellisSpaces.test.debounceMs = 60000; } }, [h.base, token, name, opts.live ? "live" : opts.spaces !== false]);
   return { p, ctx, name, token, ev: (f, a) => p.evaluate(f, a) };
 }
 async function settle(D) { for (let i = 0; i < 600; i++) { if (!(await D.ev(() => !!_syncInFlight))) return; await D.p.waitForTimeout(10); } throw new Error(D.name + ": sync did not finish"); }
@@ -286,6 +290,33 @@ const T = async (id, fn) => {
       ok(!(await p.$("#appLock #lkPk")), "removed: no passkey button");
       if (errs.length) throw new Error("page errors: " + errs.join(" | "));
     } finally { await ctx.close(); }
+  });
+
+  await T("R10C-07", async ({ ok, dev }) => {
+    const A = await dev("Alice Archer", TOKEN_A, { live: true }), B = await dev("Bob Baker", TOKEN_B, { live: true });
+    const ws = await A.ev(() => TrellisSpaces.create({ name: "Writers" }).then(r => r.wsId));
+    const lines = ["Line one", "Line two", "Line three", "Line four"];
+    const pg = await A.ev(([ws, body]) => { OrgWs.switchTo(ws); const p = AFP.create({ title: "Draft", body }); W9P.flush(); return p.id; }, [ws, lines.join("\n\n")]);
+    await spSync(A, ws);
+    await joinWith(B, await inviteLink(A, ws, "editor"), ws);
+    await A.ev(ws => TrellisSpaces.refresh(ws), ws); await B.ev(ws => TrellisSpaces.refresh(ws), ws); await spSync(B, ws);
+    for (const D of [A, B]) { await D.ev(ws => { TrellisSpaces.loadLive(); OrgWs.switchTo(ws); }, ws); await D.p.waitForFunction(ws => typeof TrellisLive === "object" && TrellisLive && TrellisLive.state(ws) === "live", ws, { timeout: 20000 }); }
+    const ED = `#viewBody .afp-seg[data-afp-doc="${pg}"] .afe-ed`;
+    for (const D of [A, B]) { await D.ev(id => go("page-" + id), pg); await D.p.waitForSelector(ED, { timeout: 15000 }); }
+    const clickEnd = async (D, word) => {
+      const box = await D.ev(([sel, word]) => { const ed = document.querySelector(sel); const tw = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let n; while ((n = tw.nextNode())) { const i = n.nodeValue.indexOf(word); if (i >= 0) { const r = document.createRange(); r.setStart(n, i + word.length - 1); r.setEnd(n, i + word.length); const b = r.getBoundingClientRect(); return { x: b.right - 1, y: b.y + b.height / 2 }; } } return null; }, [ED, word]);
+      if (!box) throw new Error(D.name + ": no \"" + word + "\" in the editor"); await D.p.mouse.click(box.x, box.y); await D.p.keyboard.press("End");
+    };
+    const rounds = [["Line one", " alpha", " beta", 0], ["Line two", " gamma", " delta", 7000], ["Line three", " tea", " eat", 0], ["Line four", " aaa", " ab", 7000]];
+    for (const [line, wa, wb, pause] of rounds) {
+      if (pause) await A.p.waitForTimeout(pause); // the previous session ends (6 s idle): the next words start fresh sessions
+      await clickEnd(A, line); await clickEnd(B, line);
+      await Promise.all([A.p.keyboard.type(wa, { delay: 55 }), B.p.keyboard.type(wb, { delay: 60 })]);
+      let got = null, a = "", b = "";
+      for (let i = 0; i < 40 && !got; i++) { await A.p.waitForTimeout(500); a = await A.ev(id => AFP.get(id).body, pg); b = await B.ev(id => AFP.get(id).body, pg); const l = a.split("\n").find(x => x.startsWith(line)) || ""; if (a === b && l.includes(wa) && l.includes(wb)) got = l; }
+      const stat = D => D.ev(() => { const t = TrellisLiveEdit && TrellisLiveEdit.T; return t ? ["sent", "recv", "adopted", "yielded", "snapshots"].map(k => k + ":" + t[k]).join(" ") : "-"; });
+      ok(!!got && got.length === line.length + wa.length + wb.length, `${line}: both words whole on both devices (${JSON.stringify(got || [a, b])}; A ${await stat(A)}; B ${await stat(B)})`);
+    }
   });
 
   await browser.close();
