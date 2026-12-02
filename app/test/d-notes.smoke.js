@@ -1,5 +1,7 @@
 /* Deferred-items wave, package d-notes (ids DN-xx): the notes editor stack moved out of start-up, checked on FIRST USE (no
    Lazy.loadAll, no preloaded group, idle loading held back so nothing arrives on its own), and the block-selection align undo.
+   DN-02 a code block gets its line-number / wrap / HTML preview buttons; Settings → Editor is there at start-up
+   DN-03 docs views: an embedded page gets Edit (synced doc), Info sits in the header, Ctrl+click on a link chip opens the peek
    DN-04 citations on first use: the bibliography page loads them, a pasted reference cites as a chip with References, [@
          autocompletes, the CSL styles (IEEE, Harvard) are registered, the office export finds citedDoc
    DN-05 citations at boot: with references in the bibliography, a page opened by its address draws its chips without a click
@@ -15,6 +17,30 @@ const NOIDLE = () => { Object.defineProperty(window, "requestIdleCallback", { va
 const BIB = "@book{clear2018, author={Clear, James}, title={Atomic Habits}, year={2018}}\n@book{ahrens2017, author={Ahrens, Sönke}, title={How to Take Smart Notes}, publisher={CreateSpace}, year={2017}}";
 
 H.run(async () => {
+  await T("DN-02", async ({ p, ok, ev, wait }) => {
+    ok(await ev(() => SETTINGS_SECTIONS.some(s => s.id === "dxr-editor") && typeof ACT["dxr-set"] === "function" && !Lazy.loaded("editor")), "Settings → Editor and its control are there at start-up");
+    const pid = await newPage(p, "Code", "Intro\n\n```html\n<b>hi</b>\n```");
+    await p.waitForSelector(ED(pid), { timeout: 10000 }); await wait(400);
+    const btns = await ev(() => [...document.querySelectorAll("#viewBody .afe-code .dxr-cbtn")].map(b => b.dataset.v || b.dataset.act));
+    ok(btns.includes("ln") && btns.includes("wrap") && btns.includes("dxr-code-pv"), "the code block has line numbers, wrap and preview: " + JSON.stringify(btns));
+    await p.click("#viewBody .afe-code .dxr-pvbtn"); await wait(300);
+    ok(await ev(() => { const f = document.querySelector("#viewBody .afe-code > iframe.dxr-pv"); return !!f && f.getAttribute("sandbox") === ""; }), "the HTML preview opens in a sandboxed frame");
+    await p.click('#viewBody .afe-code .dxr-cbtn[data-v="ln"]'); await wait(200);
+    ok(await ev(() => !!document.querySelector("#viewBody .afe-code.dxr-ln > .dxr-gut")), "line numbers show");
+  }, { init: NOIDLE });
+
+  await T("DN-03", async ({ p, ok, ev, wait }) => {
+    await ev(() => AFP.create({ title: "Source doc", body: "Embedded text" }));
+    const pid = await newPage(p, "Hub", "Intro\n\n![[Source doc]]\n\nSee [[Source doc]].");
+    await p.waitForSelector(ED(pid), { timeout: 10000 }); await wait(600);
+    ok(await ev(() => !!document.querySelector("#viewBody .w11n-embed .dxr-sync")), "the embedded page has Edit (synced doc)");
+    ok(await ev(() => !!document.querySelector("#viewBody .dxr-info")), "Info sits in the page header");
+    await p.click("#viewBody .w11n-embed .dxr-sync"); await wait(400);
+    ok(await ev(() => !!document.querySelector("#viewBody .dxr-synced .afe-ed")), "Edit mounts an editor of the embedded page");
+    await p.click("#viewBody .afp-seg .w11n-link", { modifiers: ["Control"] }); await wait(500);
+    ok(await ev(() => !!document.querySelector("#modalWrap .dxr-peek") && DocsR2.peeked && AFP.get(DocsR2.peeked).title === "Source doc"), "Ctrl+click on the link opens the peek");
+  }, { init: NOIDLE });
+
   await T("DN-04", async ({ p, ok, ev, wait }) => {
     ok(await ev(() => !Lazy.loaded("cite") && SETTINGS_SECTIONS.some(s => s.id === "w11s") && SETTINGS_SECTIONS.some(s => s.id === "w12n-csl")), "citations not loaded; both Settings sections listed");
     await ev(() => go("w11s-bib")); await p.waitForSelector(".w11s-paste summary", { timeout: 10000 });
