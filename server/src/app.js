@@ -18,6 +18,8 @@ const { createIntegrations } = require("./integrations");
 const { createWebApp } = require("./webapp");
 const { createIcsFetcher } = require("./fetch-ics");
 const { createSafeFetch } = require("./safe-fetch"); // SSRF-safe outgoing requests (audit round 8)
+const { importTaskwarrior } = require("./tw-import"); // POST /v1/import: Taskwarrior JSON through the app's import plan
+const { createWebdavProxy } = require("./webdav-proxy"); // /v1/webdav: the web page's WebDAV folder through this server
 const { createLinkPreview } = require("./link-preview");
 const { createUnsplash } = require("./unsplash");
 const { createConverter } = require("./convert"); // optional LibreOffice conversion (POST /v1/convert), off by default
@@ -87,6 +89,7 @@ function createApp(config, opts = {}) {
   const caldav = createCalDav(service, config, clock);
   const webapp = createWebApp(config.webDir || null);
   const broker = createBroker(service, config, clock);
+  const webdav = createWebdavProxy({ store, config, fetchImpl: opts.webdavFetch || null, lookup: opts.icsLookup || null });
   const prsync = createPrSync({ fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, allowHosts: config.sourceAllowHosts });
   const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
   const nsList = config.tokenHashes || config.tokens.map(sha256); // plain tokens hashed + TRELLIS_SYNC_TOKEN_HASHES
@@ -176,7 +179,7 @@ function createApp(config, opts = {}) {
     if (top === "capture" && M === "POST" && seg.length === 1) { if (!has("capture") && !has("write")) deny("this API token has no capture permission"); return; }
     // delta sync (POST /v1/delta) needs read like the snapshot; pushing entries needs write too (checked by the route)
     if (top === "delta") { if (!has("read")) deny("syncing the library needs the read permission"); return; }
-    const readish = ["tasks", "projects", "areas", "sections", "people", "search", "pages", "attachments", "data", "link-preview", "unsplash", "convert", "publish"]; // publish: listing needs read; publishing, updating, unpublishing need write
+    const readish = ["contexts", "import", "tasks", "projects", "areas", "sections", "people", "search", "pages", "attachments", "data", "link-preview", "unsplash", "convert", "publish"]; // publish: listing needs read; publishing, updating, unpublishing need write
     if (!readish.includes(top)) deny("API tokens can't manage tokens, secret addresses or integrations; use the server's own token");
     const write = !(M === "GET" || M === "HEAD") && !(top === "unsplash" && seg[1] === "download") && top !== "convert"; // converting stores nothing: read is enough
     if (!has("read") && (!write || top === "data")) deny("this API token has no read permission");
@@ -300,6 +303,10 @@ function createApp(config, opts = {}) {
         });
         return send(res, 200, r.task, Object.assign({ ETag: etagOf(JSON.stringify(r.task)) }, r.next ? { "X-Trellis-Next-Task-Id": r.next.id } : {}));
       }
+      if (seg.length === 2 && M === "DELETE" && truthy(q.purge)) { // Taskwarrior purge: a task already in Trash, for good
+        const r = await service.mutate(ns, (s, n) => { if (lim) limTask(s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null); return T.purgeTask(s, id, n); });
+        return send(res, 200, Object.assign({ ok: true }, r));
+      }
       if (seg.length === 2 && M === "DELETE") {
         const t = await service.mutate(ns, (s, n) => { if (lim) limTask(T.getTask(s, id)); return T.deleteTask(s, id, n); });
         return send(res, 200, { ok: true, task: t });
@@ -319,8 +326,8 @@ function createApp(config, opts = {}) {
       if (seg.length === 3 && M === "POST" && seg[2] === "comments") {
         const body = await readJson(req, config.maxJsonBody);
         const ifMatch = req.headers["if-match"];
-        const r = await service.mutate(ns, (s, n) => { T.checkVersion(limTask(T.getTask(s, id)), ifMatch); return T.addComment(s, id, body && body.text, n); });
-        return send(res, 201, r, { ETag: T.taskVersion(r.task) });
+        const r = await service.mutate(ns, (s, n) => { T.checkVersion(limTask(T.getTask(s, id)), ifMatch); const out = T.addComment(s, id, body && body.text, n, body && body.restore != null ? body.restore : null); return out.already ? { __noWrite: true, value: out } : out; });
+        return send(res, r.already ? 200 : 201, r, { ETag: T.taskVersion(r.task) });
       }
       if (seg.length === 4 && M === "DELETE" && seg[2] === "comments") {
         const ifMatch = req.headers["if-match"];
@@ -343,6 +350,31 @@ function createApp(config, opts = {}) {
         return send(res, 200, r.task, Object.assign({ ETag: T.taskVersion(r.task) }, r.already ? { "X-Trellis-Unchanged": "1" } : {}));
       }
       throw new HttpError(404, "not found");
+    }
+
+    // ---- Taskwarrior contexts (settings.twContexts; the command-line client's `context`, the app's contexts) ----
+    if (seg[0] === "contexts" && seg.length <= 2) {
+      if (seg.length === 1 && (M === "GET" || M === "HEAD")) {
+        const { snapshot } = await service.getPlain(ns);
+        return send(res, 200, { contexts: T.listContexts(snapshot) });
+      }
+      if (seg.length === 1 && M === "POST") { const body = await readJson(req, config.maxJsonBody); const c = await service.mutate(ns, (s, n) => T.defineContext(s, body, n)); return send(res, 201, c); }
+      if (seg.length === 2 && M === "DELETE") { const c = await service.mutate(ns, (s, n) => T.removeContext(s, decodeURIComponent(seg[1]), n)); return send(res, 200, { ok: true, context: c }); }
+      throw new HttpError(405, "method not allowed");
+    }
+    // ---- import (Taskwarrior JSON through the app's import plan; src/tw-import.js) ----
+    if (seg[0] === "import" && seg.length === 1) {
+      if (M !== "POST") throw new HttpError(405, "method not allowed");
+      if (lim) throw new HttpError(403, "this API token is limited to some projects and can't import");
+      const body = await readJson(req, config.maxBody);
+      if (!body || body.format !== "taskwarrior" || typeof body.text !== "string") throw new HttpError(400, "send {format: \"taskwarrior\", text: \"<task export JSON>\"}");
+      const r = await service.mutate(ns, (s, n) => importTaskwarrior(s, body.text, n));
+      return send(res, 200, r);
+    }
+    // ---- WebDAV for the plain web page (src/webdav-proxy.js): the user's own WebDAV folder, through this server ----
+    if (seg[0] === "webdav") {
+      if (auth.kind !== "full") throw new HttpError(403, "the WebDAV relay is for the server's own tokens");
+      return webdav.route(req, res, { seg, M, ns, readJson, send });
     }
 
     // ---- projects ----

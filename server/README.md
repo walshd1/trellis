@@ -801,14 +801,33 @@ On the server host, `trellis --data-dir /data …` reads `DATA_DIR/<namespace>/d
 ### Command reference
 
 ```text
-trellis [filter] [next|list|all|completed|waiting|someday|projects|tags|export] [--json]
-trellis <ids> [info|done|delete|start|stop|edit|modify <mods>|annotate <text>|denotate <text>]
-trellis add|log <text> [mods]      trellis undo      trellis tui
-trellis login [URL] | logout | config | key forget | help | --version
+trellis [filter] [next|list|all|completed|waiting|someday|projects|tags|export|count] [--json]
+trellis [filter] calendar [YYYY-MM|YYYY] | summary | burndown[.daily|.weekly|.monthly] | history[.daily|.weekly|.monthly|.annual] | stats
+trellis <ids or filter> [info|done|delete|start|stop|edit|modify <mods>|annotate <text>|denotate <text>|append <text>|prepend <text>|duplicate [mods]|purge]
+trellis add|log <text> [mods]      trellis import <file>|-      trellis undo      trellis tui
+trellis context [list|define <name> <filter>|delete <name>|<name>|none]
+trellis login [URL] | logout | config [<name> [<value>]] | key forget | help | --version
+rc.<name>=<value> on any command line; rc file ~/.config/trellis/trellisrc (or $TRELLISRC): defaultwidth color bulk confirmation default.command context alias.<name>
 options: --json --color --no-color --width N --insecure-http --encrypted --store-key --data-dir DIR --namespace HEX --url URL --yes
 env: TRELLIS_URL TRELLIS_TOKEN TRELLIS_PASSPHRASE TRELLIS_CONFIG_DIR XDG_CONFIG_HOME NO_COLOR VISUAL EDITOR
 exit codes: 0 ok · 1 error or no matches · 2 usage / configuration · 3 wrong passphrase · 130 cancelled
 ```
+
+### Server routes the client uses (round 10)
+
+`DELETE /v1/tasks/:id?purge=1` (a task already in Trash, for good; a tombstone tells other devices), `POST /v1/tasks/:id/comments`
+with `restore: {id, at}` (undo of a denotate), `GET/POST /v1/contexts`, `DELETE /v1/contexts/:idOrName` (settings.twContexts,
+the app's Taskwarrior contexts) and `POST /v1/import` `{format: "taskwarrior", text}` (src/tw-import.js, the app's importer).
+
+## WebDAV relay for the web page (`/v1/webdav`)
+
+The plain web page can sync with a WebDAV folder directly when that server sends CORS headers; otherwise it sends each WebDAV
+request through this server (src/webdav-proxy.js). Server tokens only (not API or member tokens). `PUT /v1/webdav {url}` saves
+the folder address (https; plain http or a private address only for hosts in `TRELLIS_SYNC_WEBDAV_ALLOW_HOSTS` or
+`TRELLIS_SYNC_SOURCE_ALLOW_HOSTS`); `POST /v1/webdav/request {method, url, headers, body}` relays PROPFIND, MKCOL, GET, PUT or
+DELETE to a URL inside that folder only, passing just Authorization (Basic), Depth and Content-Type, through the same SSRF
+protection as every other outgoing request (public addresses, pinned connection, no redirects, time and size limits). The
+WebDAV password is never stored. `TRELLIS_SYNC_WEBDAV_PROXY=0` turns the relay off.
 
 ## Backup and restore
 

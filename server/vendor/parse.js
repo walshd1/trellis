@@ -1629,7 +1629,7 @@ const { QuickAdd, Filter } = (() => {
   function fctx(ctx) {
     ctx = ctx || {};
     const now = ctx.now instanceof Date ? ctx.now : new Date();
-    return { tasksCtx: ctx.tasks ? { byId: ctx.tasks, activeId: ctx.activeId || null, shortIds: ctx.shortIds || null } : null, now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, sections: ctx.sections || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis", vs: ctx.vs || null, plannedOverdue: ctx.plannedOverdue == null ? ctx.mode === "todoist" : !!ctx.plannedOverdue,
+    return { tasksCtx: ctx.tasks ? { byId: ctx.tasks, activeId: ctx.activeId || null, activeIds: ctx.activeIds || null, shortIds: ctx.shortIds || null } : null, now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, sections: ctx.sections || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis", vs: ctx.vs || null, plannedOverdue: ctx.plannedOverdue == null ? ctx.mode === "todoist" : !!ctx.plannedOverdue,
       plane: ctx.plane || (planeContext ? planeContext() : null) || {} };
   }
   /* Plane fields (state, stateGroup, cycle, module, estimate, type, assignees = me): the app installs a context provider with

@@ -257,15 +257,24 @@ function listPeople(s, { deleted = false } = {}) {
 
 /* ---------- comments (Taskwarrior annotations; the command-line client's annotate) ---------- */
 const MAX_COMMENTS = 500, MAX_COMMENT_LEN = 10000;
-/** Add a comment {id, text, at} to a task (the shape the app's detail drawer writes). */
-function addComment(s, id, text, now) {
+/**
+ * Add a comment {id, text, at} to a task (the shape the app's detail drawer writes). restore {id, at}: put back a comment
+ * that was removed (the command-line client's undo of a denotate) with its own id and time; a comment with that id that
+ * is still there is returned unchanged.
+ */
+function addComment(s, id, text, now, restore = null) {
   const t = getTask(s, id);
   const v = typeof text === "string" ? text.trim() : "";
   if (!v) throw new HttpError(400, "send the comment as `text`");
   if (v.length > MAX_COMMENT_LEN) throw new HttpError(400, `a comment holds at most ${MAX_COMMENT_LEN} characters`);
   const list = Array.isArray(t.comments) ? t.comments : [];
+  if (restore != null) {
+    if (typeof restore !== "object" || typeof restore.id !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(restore.id) || !(Number.isFinite(restore.at) && restore.at > 0 && restore.at <= now.getTime() + 86400000)) throw new HttpError(400, "restore needs the comment's id and time");
+    const had = list.find(c => c && c.id === restore.id);
+    if (had) return { task: t, comment: had, already: true };
+  }
   if (list.length >= MAX_COMMENTS) throw new HttpError(409, `a task holds at most ${MAX_COMMENTS} comments`);
-  const c = { id: newId(), text: v, at: now.getTime() };
+  const c = restore ? { id: restore.id, text: v, at: restore.at } : { id: newId(), text: v, at: now.getTime() };
   t.comments = list.concat([c]);
   t.updatedAt = now.getTime();
   return { task: t, comment: c };
@@ -290,6 +299,46 @@ function deleteTask(s, id, now) {
   const t = getTask(s, id);
   Object.assign(t, { deletedAt: now.getTime(), focused: false, updatedAt: now.getTime() });
   return t;
+}
+
+/** Remove a task for good (Taskwarrior purge; the command line only offers it for deleted tasks); a tombstone tells other
+ *  devices to drop it. */
+function purgeTask(s, id, now) {
+  const t = s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null;
+  if (!t) throw new HttpError(404, "task not found");
+  delete s.tasks[id];
+  s.tombstones = Object.assign({}, s.tombstones, { [id]: now.getTime() });
+  return { id, purged: true, title: t.title || "" };
+}
+
+/* ---------- Taskwarrior contexts (settings.twContexts, shared with the app's js/taskwarrior/contexts.js) ---------- */
+/** The live contexts [{id, name, filter}]. */
+const listContexts = s => (s.settings && Array.isArray(s.settings.twContexts) ? s.settings.twContexts : []).filter(c => c && typeof c === "object" && typeof c.id === "string" && typeof c.name === "string");
+const ctxName = v => (typeof v === "string" ? v.trim() : "");
+/** Define a context (a name and a filter); the same name (any case) changes that context's filter. → the context */
+function defineContext(s, body, now) {
+  const name = ctxName(body && body.name), filter = typeof (body && body.filter) === "string" ? body.filter.trim() : "";
+  if (!name || name.length > 60 || /\s/.test(name)) throw new HttpError(400, "a context needs a name (one word, at most 60 characters)");
+  if (!filter || filter.length > 500) throw new HttpError(400, "a context needs a filter (at most 500 characters)");
+  const t = now.getTime(); const list = listContexts(s);
+  if (list.length >= 200 && !list.some(c => c.name.toLowerCase() === name.toLowerCase())) throw new HttpError(409, "at most 200 contexts");
+  s.settings = s.settings || {};
+  const had = list.find(c => c.name.toLowerCase() === name.toLowerCase());
+  const c = had ? Object.assign({}, had, { filter, updatedAt: t }) : { id: "ctx" + newId(), name, filter, updatedAt: t };
+  s.settings.twContexts = had ? list.map(x => (x === had ? c : x)) : list.concat([c]);
+  s.settingsMeta = Object.assign({}, s.settingsMeta, { twContexts: t });
+  return c;
+}
+/** Remove a context by id or name (404 when there is none); a settings tombstone tells other devices. */
+function removeContext(s, idOrName, now) {
+  const v = ctxName(idOrName).toLowerCase(); const list = listContexts(s);
+  const c = list.find(x => x.id === idOrName) || list.find(x => x.name.toLowerCase() === v);
+  if (!c) throw new HttpError(404, "context not found");
+  const t = now.getTime();
+  s.settings.twContexts = list.filter(x => x !== c);
+  s.settingsMeta = Object.assign({}, s.settingsMeta, { twContexts: t });
+  s.settingsTombstones = Object.assign({}, s.settingsTombstones); s.settingsTombstones.twContexts = Object.assign({}, s.settingsTombstones.twContexts, { [c.id]: t });
+  return c;
 }
 
 /* ---------- projects ---------- */
@@ -346,4 +395,5 @@ module.exports = {
   cleanTaskFields, listTasks, listProjects, textMatch, getTask, getProject, fieldsFromQuickAdd, captureFields, quickAddOptions, createTask,
   completeTask, patchTask, archiveTask, deleteTask, createProject, patchProject, deleteProject,
   taskVersion, checkVersion, reopenTask, restoreTask, listPeople, hasLiveSuccessor, REOPEN_STATUSES, addComment, removeComment,
+  purgeTask, listContexts, defineContext, removeContext,
 };

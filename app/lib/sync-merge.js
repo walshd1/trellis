@@ -50,6 +50,9 @@ const TrellisSyncMerge = (() => {
     "w11sSaved", "w11sBib", "w11sStyle",
     // js/taskwarrior/shortcuts.js: user shortcuts 1–9 and their scripts (their keys travel in keyMap)
     "userShortcuts",
+    // js/taskwarrior/contexts.js: Taskwarrior contexts [{id, name, filter}], merged per context id; the command line's
+    // `trellis context` reads and writes the same list on the sync server (server/src/trellis.js defineContext)
+    "twContexts",
     // js/io/io-look.js: the app wallpaper ({bg, dim}; a photo it names travels in bgPhotos)
     "wallpaper",
     // js/plane/dashboards.js: named dashboards and their widget grids (merged per dashboard id)

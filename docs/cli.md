@@ -26,10 +26,84 @@ trellis 2 annotate "asked for a quote"
 trellis 4 start      # … later …   trellis 4 stop          # minutes go to the task's tracked time
 trellis 5 edit                                             # opens $EDITOR
 trellis undo                                               # reverts the client's last change
-trellis completed | waiting | someday | projects | tags | all
+trellis completed | waiting | someday | projects | tags | all | count
 trellis export > tasks.json                                # Taskwarrior's export format
 trellis --json next | jq '.[].title'
 ```
+
+## Filters instead of ids
+
+Like Taskwarrior, a filter before the command and no ids changes every task it matches:
+
+```bash
+trellis +home modify priority:M         # every open task tagged home
+trellis project:Home.Garden done
+trellis +errand annotate "on the way back"
+```
+
+More than 3 tasks ask first ("This command will change 5 tasks. Proceed?"); `--yes` or `rc.confirmation=off` skips the
+question, `rc.bulk=<n>` (or `trellis config bulk <n>`) moves the limit, `bulk=0` never asks. Ids and filter words together
+keep the ids the filter matches. `project:A.B` reuses `A` and creates `B` under it when they don't exist.
+
+## More commands
+
+```bash
+trellis count                     # how many tasks (not deleted) match; trellis +home count
+trellis 3 append today            # "Read book" → "Read book today";  trellis 3 prepend Really
+trellis 3 duplicate due:fri +copy # a copy with changes; undo removes it
+trellis 7 delete && trellis 7 purge --yes   # purge: a deleted task, for good (asks on a terminal; needs --yes otherwise)
+trellis import tasks.json         # Taskwarrior JSON (an array or one task per line), also `trellis import - < file`
+```
+
+`import` uses the web app's own Taskwarrior importer (nested projects, annotations, dependencies, repeating series as one
+task). A task whose uuid was imported or exported before is updated instead of added again.
+
+`undo` also covers append, prepend, duplicate and denotate (the note comes back with its own id and time); undo walks back
+through this client's own changes in order, and still refuses to overwrite a task changed elsewhere meanwhile.
+
+## Contexts
+
+Contexts are the app's Taskwarrior contexts (Settings → Taskwarrior), stored with your library, so the app and the command
+line share them. Which one is active is per machine, as in the app.
+
+```bash
+trellis context define work +work or project:Job
+trellis context list
+trellis context work              # reports, count and filter commands show only matching tasks; add gets +work
+trellis rc.context=none list      # everything, for one command
+trellis context none
+trellis context delete work
+```
+
+## Reports
+
+```bash
+trellis calendar                  # this month and the next two; today >, due *, overdue !  (calendar 2027, calendar 2026-12)
+trellis summary                   # per project (with sub-projects): open, average age, % complete
+trellis burndown.daily            # also .weekly (the default) and .monthly
+trellis history                   # added / completed / deleted per month; also .daily, .weekly, .annual
+trellis stats
+```
+
+Every report takes a filter (`trellis +work summary`) and `--json`.
+
+## Settings and aliases
+
+`rc.<name>=<value>` (or `rc.<name>:<value>`) on any command line sets something for that command only. For good, use
+`trellis config <name> <value>`, which writes the rc file `~/.config/trellis/trellisrc` (or `$TRELLISRC`; `name=value`
+lines, `#` comments, `include <file>`); `trellis config <name>` removes a setting and `trellis config` lists them.
+
+| Setting | Meaning |
+| --- | --- |
+| `defaultwidth=100` | table width when output is piped |
+| `color=off` | colours off (`--color` / `--no-color` win) |
+| `bulk=5` | ask before changing more than 5 tasks (0: never) |
+| `confirmation=off` | never ask |
+| `default.command=list` | what `trellis` alone runs |
+| `context=work` / `none` | the context for this run |
+| `alias.rm=delete`, `alias.od=list +OVERDUE` | your own command names (built-in commands can't be replaced) |
+
+The rc file is refused when other users can change it.
 
 ## What to know
 
