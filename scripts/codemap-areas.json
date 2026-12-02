@@ -222,6 +222,11 @@
    "area": "notes",
    "to": "js/notes/docs-embeds.js"
   },
+  "js/notes/drawing-editor.js": {
+   "area": "notes",
+   "to": "js/notes/drawing-editor.js",
+   "note": "The \"Edit drawing\" canvas, split out of js/notes/docs-embeds.js (f-split); loaded by lzJS on first use, the ```drawing parse / svg stay in docs-embeds.js."
+  },
   "js/notes/docs-history.js": {
    "area": "notes",
    "to": "js/notes/docs-history.js"
@@ -471,6 +476,11 @@
    "area": "calendar",
    "to": "js/calendar/external-calendars.js",
    "note": "From js/integrations-extra.js (step 3), at its slot in section order. Its event filter is a Pipes \"cal:events\" / \"px:events\" stage, the calendar name on event copies a Hooks \"event:toTask\" listener, and it reads calCapDepth (step 5); AFTER entries keep their order."
+  },
+  "js/calendar/external-calendars-ui.js": {
+   "area": "calendar",
+   "to": "js/calendar/external-calendars-ui.js",
+   "note": "The Settings feeds section (gx-feeds) and the project-link picker, split out of js/calendar/external-calendars.js (f-split) into the Lazy group \"calendar\"; the event filter, toggle bar, linked-event card and event → task stay at start-up."
   },
   "js/sync/auto-sync.js": {
    "area": "sync",

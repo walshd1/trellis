@@ -20,9 +20,11 @@
  *   takes the address of the user's own Kroki server, then DOT, PlantUML, D2, BPMN, … are sent there (SVG shown as an image).
  *   ```chart — `type: bar|line|pie`, optional `title: …`, then CSV / TSV / pipe-table rows (header first; first column labels,
  *   other columns series). Block menu on a table: "Chart from table" adds a chart block with the table's data.
- *   ```drawing — a simple drawing (JSON: {v, w, h, items: [{t: path|rect|ellipse|arrow|text, …}]}) shown as SVG; "Edit drawing"
- *   opens a canvas with pen, rectangle, ellipse, arrow, text, eraser, colours, undo and clear.
- * API: DXE = {providerOf(url), frameOk(el), dot: {parse, svg}, chart: {parse, svg}, drawing: {parse, svg, open}, kroki(), test}.
+ *   ```drawing — a simple drawing (JSON: {v, w, h, items: [{t: path|rect|ellipse|arrow|text, …}]}) shown as SVG (parse and svg
+ *   stay here, so pages draw them at once); "Edit drawing" opens a canvas with pen, rectangle, ellipse, arrow, text, eraser,
+ *   colours, undo and clear: js/notes/drawing-editor.js, loaded on first use (lzJS), which gets the helpers as DXE._draw.
+ * API: DXE = {providerOf(url), frameOk(el), dot: {parse, svg}, chart: {parse, svg}, drawing: {parse, svg, md, open (→ Promise: loads
+ *   the editor)}, kroki(), test}.
  * Tests: test/docs-embeds.smoke.js (DXE-xx). */
 "use strict";
 const DocsEmbeds = (() => {
@@ -290,49 +292,11 @@ const DocsEmbeds = (() => {
   const drawSvg = d => `<svg class="dxe-svg dxe-draw" viewBox="0 0 ${d.w} ${d.h}" role="img" aria-label="${esc(IT("em.drawingL", "Drawing"))}"><defs><marker id="dxe-dah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs><rect width="${d.w}" height="${d.h}" class="dxe-draw-bg"/>${d.items.map(itemSvg).join("")}</svg>`;
   const drawMd = d => "```drawing\n" + JSON.stringify(d) + "\n```";
   AFE.registerBlock({ id: "drawing", fence: "drawing", render: (md, mode) => drawSvg(drawParse(md)) + (mode === "edit" ? `<button type="button" class="btn sm dxe-draw-edit">${esc(IT("em.editDrawing", "Edit drawing"))}</button>` : "") });
-  /* the drawing editor (modal canvas) */
-  const DS = { d: null, tool: "pen", c: COLORS[0], undo: [], el: null, st: null, cur: null };
-  /** Open the drawing editor for a ```drawing block: tools, colours, undo, and Save writes the block back. */
-  function openDrawing(blockEl) {
-    const ed = blockEl.closest(".afe-ed"); DS.st = ed ? AFE.state(ed) : null; DS.el = blockEl; DS.d = drawParse(blockEl.dataset.md || ""); DS.undo = []; DS.tool = "pen";
-    openModal(`<div class="dxe-de"><h2>${esc(IT("em.editDrawing", "Edit drawing"))}</h2><div class="dxe-tools" role="toolbar">${[["pen", "✎", IT("em.tPen", "Pen")], ["rect", "▭", IT("em.tRect", "Rectangle")], ["ellipse", "◯", IT("em.tEllipse", "Ellipse")], ["arrow", "➝", IT("em.tArrow", "Arrow")], ["text", "T", IT("em.tText", "Text")], ["erase", "⌫", IT("em.tErase", "Eraser")]].map(([t, i, l]) => `<button type="button" class="btn sm dxe-tool ${t === "pen" ? "on" : ""}" data-act="dxe-tool" data-v="${t}" title="${esc(l)}" aria-label="${esc(l)}">${i}</button>`).join("")}<span class="dxe-sep"></span>${COLORS.map((c, i) => `<button type="button" class="dxe-col ${i ? "" : "on"}" data-act="dxe-col" data-v="${c}" style="background:${c}" aria-label="${esc(IT("em.colour", "Colour {n}", { n: i + 1 }))}"></button>`).join("")}<span class="dxe-sep"></span><button type="button" class="btn sm" data-act="dxe-undo">${esc(IT("em.undo", "Undo"))}</button><button type="button" class="btn sm" data-act="dxe-clear">${esc(IT("em.clear", "Clear"))}</button></div><input class="ctl dxe-text" id="dxe-text" placeholder="${esc(IT("em.textPh", "Text to place (then click the drawing)"))}" hidden><div class="dxe-stage">${drawSvg(DS.d)}</div><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("em.cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="dxe-save">${esc(IT("em.save", "Save drawing"))}</button></div></div>`);
-    const m = $1("#modalWrap .modal"); if (m) m.classList.add("dxe-modal");
-    bindStage();
-  }
+  /* the drawing editor: js/notes/drawing-editor.js, loaded on first "Edit drawing" (lzJS; it gets the helpers through W._draw) */
+  W._draw = { COLORS, num, col, drawParse, itemSvg, drawSvg, drawMd };
+  /** Open the drawing editor for a ```drawing block, loading js/notes/drawing-editor.js first (→ Promise; a failed load toasts). */
+  const openDrawing = blockEl => lzJS("notes/drawing-editor").then(() => W._drawEd.open(blockEl), () => toast(LX("om.loadFail", "That part of Trellis didn't load. Try again.")));
   W.openDrawing = openDrawing;
-  function redraw() { const stage = $1("#modalWrap .dxe-stage"); if (stage) { stage.innerHTML = drawSvg(DS.d); bindStage(); } }
-  /** The drawing-space point of a pointer event on the drawing stage (clamped a little past the edges). */
-  function pt(svg, e) { const r = svg.getBoundingClientRect(); return [num((e.clientX - r.left) / r.width * DS.d.w, -50, DS.d.w + 50), num((e.clientY - r.top) / r.height * DS.d.h, -50, DS.d.h + 50)]; }
-  /** The drawing stage's pointer handling: draw with the current tool (pen, arrow, box, ellipse, text) or erase. */
-  function bindStage() {
-    const svg = $1("#modalWrap .dxe-stage svg"); if (!svg) return;
-    svg.addEventListener("pointerdown", e => {
-      e.preventDefault(); const p = pt(svg, e);
-      if (DS.tool === "erase") { const k = e.target.dataset && e.target.dataset.k; if (k != null) { DS.undo.push(JSON.stringify(DS.d.items)); DS.d.items.splice(+k, 1); redraw(); } return; }
-      if (DS.tool === "text") { const s = ($1("#dxe-text") || {}).value || ""; if (!s.trim()) { toast(IT("em.textFirst", "Type the text above first.")); return; } DS.undo.push(JSON.stringify(DS.d.items)); DS.d.items.push({ t: "text", c: DS.c, x: p[0], y: p[1], s: s.trim().slice(0, 200), fs: 18 }); redraw(); return; }
-      DS.undo.push(JSON.stringify(DS.d.items));
-      DS.cur = DS.tool === "pen" ? { t: "path", c: DS.c, sw: 2.5, d: [p] } : DS.tool === "arrow" ? { t: "arrow", c: DS.c, sw: 2, x1: p[0], y1: p[1], x2: p[0], y2: p[1] } : { t: DS.tool, c: DS.c, sw: 2, x: p[0], y: p[1], w: 0, h: 0, ox: p[0], oy: p[1] };
-      DS.d.items.push(DS.cur); svg.setPointerCapture(e.pointerId);
-    });
-    svg.addEventListener("pointermove", e => {
-      if (!DS.cur) return; const p = pt(svg, e); const c = DS.cur;
-      if (c.t === "path") { const l = c.d[c.d.length - 1]; if (Math.hypot(l[0] - p[0], l[1] - p[1]) > 1.5) c.d.push(p); }
-      else if (c.t === "arrow") { c.x2 = p[0]; c.y2 = p[1]; }
-      else { c.x = Math.min(c.ox, p[0]); c.y = Math.min(c.oy, p[1]); c.w = Math.abs(p[0] - c.ox); c.h = Math.abs(p[1] - c.oy); }
-      const k = DS.d.items.length - 1; const old = svg.querySelector(`[data-k="${k}"]`); const t = document.createElementNS("http://www.w3.org/2000/svg", "g"); t.innerHTML = itemSvg(c, k); const nw = t.firstChild; if (old && nw) old.replaceWith(nw); else if (nw) svg.appendChild(nw);
-    });
-    const end = () => { if (!DS.cur) return; const c = DS.cur; delete c.ox; delete c.oy; DS.cur = null; if ((c.t === "rect" || c.t === "ellipse") && (c.w < 3 || c.h < 3)) DS.d.items.pop(); redraw(); };
-    svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
-  }
-  ACT["dxe-tool"] = (el, e, c) => { DS.tool = c.v; $all("#modalWrap .dxe-tool").forEach(b => b.classList.toggle("on", b.dataset.v === c.v)); const t = $1("#dxe-text"); if (t) { t.hidden = c.v !== "text"; if (!t.hidden) t.focus(); } };
-  ACT["dxe-col"] = (el, e, c) => { DS.c = col(c.v); $all("#modalWrap .dxe-col").forEach(b => b.classList.toggle("on", b.dataset.v === c.v)); };
-  ACT["dxe-undo"] = () => { const u = DS.undo.pop(); if (u) { DS.d.items = JSON.parse(u); redraw(); } };
-  ACT["dxe-clear"] = () => { DS.undo.push(JSON.stringify(DS.d.items)); DS.d.items = []; redraw(); };
-  ACT["dxe-save"] = () => {
-    const md = drawMd(drawParse(JSON.stringify(DS.d)));
-    closeModal();
-    if (DS.el && DS.el.isConnected && DS.st) { AFE.replaceBlock(DS.st, DS.el, md); W.saved = (W.saved || 0) + 1; }
-  };
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest(".dxe-draw-edit"); if (!b) return; e.preventDefault(); e.stopPropagation(); openDrawing(b.closest(".afe-ext")); }, true);
 
   /* ---------- slash items ---------- */
@@ -369,10 +333,6 @@ const DocsEmbeds = (() => {
   .dxe-svg text{fill:currentColor;font:13px var(--f-body,system-ui)}.dxe-el,.dxe-cl{font-size:11px!important;fill:var(--muted)!important}.dxe-ct{font-weight:600;font-size:14px!important}
   .dxe-grid{stroke:var(--line);stroke-width:1}
   .dxe-draw{border:1px solid var(--line);border-radius:8px;background:#fff}.dxe-draw-bg{fill:#fff}.afe-ext-drawing .btn{margin-top:4px}
-  .modal.dxe-modal{max-width:min(900px,96vw);width:96vw}
-  .dxe-tools{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:8px}.dxe-tool.on{background:var(--accent-soft);color:var(--accent)}
-  .dxe-col{width:22px;height:22px;border-radius:50%;border:2px solid transparent}.dxe-col.on{border-color:var(--fg)}.dxe-sep{width:8px}
-  .dxe-stage svg{touch-action:none;cursor:crosshair;width:100%}.dxe-text{margin-bottom:6px}
   .dxe-kroki{max-width:100%;background:#fff;border-radius:6px}
   `);
   return Object.assign(W, { dot: { parse: dotParse, svg: dotSvg }, chart: { parse: chartParse, svg: chartSvg }, drawing: { parse: drawParse, svg: drawSvg, md: drawMd, open: openDrawing }, kroki, load, fillCards });
