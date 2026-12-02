@@ -68,6 +68,8 @@ const T = async (id, fn, o = {}) => {
   /* R10T-04 (TickTick / Todoist bug 4): dragging a repeating task to another day in Upcoming moves its date */
   await T("R10T-04", async ({ p, ev, wait, ok, go, idOf }) => {
     await go("upcoming"); const id = await idOf("Water the plants");
+    // keep the drop target off the window's bottom edge: a scroll between the press and the first move cancels an emulated drag
+    await ev(() => document.querySelector('#viewBody [data-tt-day="2026-11-18"]').scrollIntoView({ block: "center" })); await wait(100);
     await p.dragAndDrop(`#viewBody .row[data-id="${id}"]`, '#viewBody [data-tt-day="2026-11-18"]'); await wait(400);
     ok(await ev(id => String(S.tasks[id].due).slice(0, 10) === "2026-11-18", id), "Water the plants moved to Wed 18");
     ok(await ev(() => (Object.values(S.tasks).find(x => x.title === "Draft the first issue") || {}).due === "2026-11-19T17:00"), "the row under the pointer after the page scrolled stays where it was");
