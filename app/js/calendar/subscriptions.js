@@ -1,9 +1,10 @@
 /* Calendar subscriptions by iCal URL or .ics file (prefix vx).
- * Loads at start-up (an index.html script).
- * ACT handlers: form:vx-ics-add, vx-ics-refresh, vx-ics-del, vx-ics-file. Registers: SETTINGS_SECTIONS, Pipes:
- *   cal:cap, Layer points: settings:vx-ics.html. Settings written: vxIcs (not in SYNC_KEYS). Stored:
- *   trellis-vx-ics-v1. Strings: w13c.*.
- * Tests: views-extra.smoke.js.
+ * Loads at start-up (an index.html script): the feeds' cache, refresh (at start, every 10 minutes, the installed app's
+ *   background fetch) and calendar overlay. The Settings section's list, form and actions are js/calendar/subscriptions-ui.js
+ *   (the "calendar" Lazy group); its Lazy.settings stub stays here, at its place.
+ * Registers: SETTINGS_SECTIONS (a Lazy.settings stub), Pipes: cal:cap, Layer points: settings:vx-ics.html. Settings
+ *   written: vxIcs (not in SYNC_KEYS). Stored: trellis-vx-ics-v1. Strings: w13c.*.
+ * Tests: views-extra.smoke.js, calendar-reload.smoke.js, w13-cal.smoke.js, d-calendar.smoke.js.
  */
 "use strict";
 (function () {
@@ -69,24 +70,10 @@
   W.icsRefreshAll = refreshAll; // the installed app's background refresh (js/platform/pwa-plus.js)
   /** A feed's text fetched at time at by the installed app's service worker (js/platform/pwa-sw.js), used when it is newer than the cache. → true when used */
   W.icsIngest = (id, text, at) => { const f = feeds().find(x => x.id === id), c = icsCache[id]; if (!f || (c && c.fetchedAt >= at && !c.error)) return false; try { addFeedText(f, text); return true; } catch (e) { return false; } };
-  SETTINGS_SECTIONS.push({ id: "vx-ics", title: () => VT("icsTitle", "Calendar subscriptions (iCal URL)"), html: () => {
-    const fs = feeds();
-    return `<p class="muted vx-note">${esc(VT("icsSub", "Subscribe to a calendar by its iCal URL (an .ics URL from Google, Outlook, iCloud, Fastmail…) or import an .ics file. Events show read-only in Calendar, Today, Upcoming and the Planner, and their time counts as busy in capacity and free time. Subscriptions refresh every 30 minutes while Trellis is open."))}</p>
-      ${fs.map(f => { const c = icsCache[f.id] || {}; return `<div class="vx-feed"><b>${esc(f.name || VT("calendar", "Calendar"))}</b><span class="muted mono vx-feed-url">${esc(f.url ? f.url.replace(/^((?:https?|webcal):\/\/[^/]+).*/i, "$1/…") : VT("fromFile", "Imported file"))}</span>${c.error ? `<span class="chip warnchip">${esc(c.error)}</span>` : `<span class="muted">${esc(VT("nEvents", "{count, plural, one {# event} other {# events}}", { count: (c.events || []).length }))}</span>`}${c.warn ? `<span class="chip warnchip">${esc(LX("w13c.badRules", "{count, plural, one {# repeat rule could not be read} other {# repeat rules could not be read}}", { count: c.warn }))}</span>` : ""}${f.url ? `<button type="button" class="btn sm" data-act="vx-ics-refresh" data-v="${esc(f.id)}">${esc(VT("refresh", "Refresh"))}</button>` : ""}<button type="button" class="btn sm danger" data-act="vx-ics-del" data-v="${esc(f.id)}">${esc(VT("remove", "Remove"))}</button></div>`; }).join("")}
-      <form class="hstack vx-feed-add" data-form="vx-ics-add"><input class="ctl" name="name" placeholder="${esc(VT("feedName", "Name"))}" aria-label="${esc(VT("feedName", "Name"))}" style="max-width:140px"><input class="ctl" name="url" placeholder="https://… or webcal://… (.ics URL)" aria-label="${esc(VT("feedUrl", "iCal URL"))}" style="flex:1;min-width:180px"><button class="btn sm" type="submit">${esc(VT("subscribe", "Subscribe"))}</button></form>
-      <div><label class="btn sm" style="cursor:pointer">${ic("cal")}${esc(VT("importIcs", "Import .ics file"))}<input type="file" hidden accept=".ics,text/calendar" data-act-change="vx-ics-file"></label></div>`;
-  } });
-  entryLayers(SETTINGS_SECTIONS.find(x => x.id === "vx-ics"), "settings:vx-ics.")("html");
-  ACT["form:vx-ics-add"] = f => {
-    const url = f.url.value.trim(); if (!/^(https?|webcal):\/\//i.test(url)) { toast(VT("badUrl", "Paste an address that starts with https:// or webcal://")); return; }
-    const feed = { id: newId(), name: f.name.value.trim() || url.replace(/^\w+:\/\/([^/]+).*/, "$1"), url }; feeds().push(feed); saveSettings(); f.reset(); refreshFeed(feed); toast(VT("subscribed", "Subscribed. Loading its events…"));
-  };
-  ACT["vx-ics-refresh"] = (el, e, c) => { const f = feeds().find(x => x.id === c.v); if (f) refreshFeed(f); };
-  ACT["vx-ics-del"] = (el, e, c) => { S.settings.vxIcs = feeds().filter(x => x.id !== c.v); delete icsCache[c.v]; saveSettings(); saveCache(); if (typeof window.refreshSettings === "function") window.refreshSettings(); };
-  ACT["vx-ics-file"] = el => {
-    const file = el.files && el.files[0]; if (!file) return;
-    Promise.all([file.text(), ixLoad().catch(() => null)]).then(([text]) => { const f = { id: newId(), name: file.name.replace(/\.ics$/i, ""), url: "" }; try { feeds().push(f); addFeedText(f, text); saveSettings(); toast(VT("imported", "Imported {count, plural, one {# event} other {# events}}", { count: icsCache[f.id].events.length })); } catch (e) { delete icsCache[f.id]; S.settings.vxIcs = feeds().filter(x => x.id !== f.id); toast(e.message); } if (typeof window.refreshSettings === "function") window.refreshSettings(); });
-  };
+  /* The section's list, form and actions are js/calendar/subscriptions-ui.js (the "calendar" Lazy group); its place among the
+     Settings sections and its "settings:vx-ics.html" layer point (js/calendar/subscription-visibility.js) stay here. */
+  W._ics = { feeds, cache: () => icsCache, refreshFeed, addFeedText, saveCache, ixLoad };
+  entryLayers(Lazy.settings("calendar", { id: "vx-ics", title: () => VT("icsTitle", "Calendar subscriptions (iCal URL)"), html: () => W.icsSettingsHTML() }), "settings:vx-ics.")("html");
   // Calendar capacity chips: events take time away from the day.
   Pipes.add("cal:cap", (own, d, by, flow) => {
     if (own != null) return own;
@@ -100,7 +87,4 @@
   whenReady(() => { syncOverlay(); refreshAll(false); }); // after settings load (start-up may wait for the language file)
   setInterval(() => refreshAll(false), 10 * 60000);
 
-  addStyle(`
-  .vx-feed{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}.vx-feed-url{overflow-wrap:anywhere}.vx-feed-add{flex-wrap:wrap}
-  `);
 })();

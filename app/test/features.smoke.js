@@ -152,6 +152,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.on("filterbuilder") && !Lazy.list().find(g => g.id === "filterbuilder").key), "filterbuilder: always on (no key)");
     ok(await ev(() => Lazy.on("docsorg") && !Lazy.list().find(g => g.id === "docsorg").key), "docsorg: always on (no switch; loaded on first use)");
     ok(await ev(() => Lazy.on("database") && !Lazy.list().find(g => g.id === "database").key), "database: always on (no key)");
+    ok(await ev(() => Lazy.on("calendar") && !Lazy.list().find(g => g.id === "calendar").key), "calendar: always on (no key; the calendar page, loaded on first draw or when idle)");
     ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata"])), "every group's when is covered above");
   });
 

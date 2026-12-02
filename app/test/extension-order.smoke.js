@@ -442,6 +442,7 @@ const sideSig = p => p.ev(() => {
   });
 
   await T("XO-22", async (p, ok, same) => {
+    await p.ev(() => Lazy.load("calendar")); // calTitle and the toolbar: the calendar page (the "calendar" Lazy group, idle-loaded)
     await p.ev(() => { go("calendar"); render(); });
     same(await p.ev(() => ["month", "week", "day", "schedule", "year", "3day"].map(m => { S.ui.calMode = m; S.ui.calDay = "2026-11-17"; let t; try { t = calTitle(); } catch (e) { t = "throws"; } return m + ":" + t; })), ["month:November 2026","week:Nov 16 – Nov 22, 2026","day:Tuesday, November 17, 2026","schedule:Nov 17 – Jan 15, 2027","year:2026","3day:November 2026"], "calendar titles");
     same(await p.ev(() => { S.ui.calMode = "year"; S.ui.calDay = "2027-02-03"; render(); return (document.querySelector("#viewBody .tc-title") || {}).textContent || ""; }), "2027", "year title on screen");
@@ -655,6 +656,7 @@ const sideSig = p => p.ev(() => {
     saveSettings();
   });
   await T("XO-34", async (p, ok, same) => {
+    await p.ev(() => Lazy.load("calendar")); // calCapHTML: the calendar page (the "calendar" Lazy group)
     await norm(p); await calSeed(p);
     const snap = () => p.ev(() => { const D = today(), N = addDays(D, 1); if (typeof calEventsDayHTML === "function") calEventsDayHTML.cache = null; const xoEv = l => (l || []).map(e => [e.id, e.title, e.calKey || "", e.color || "", e.calName || ""].join("/")); return {
       list: xoEv(listCalEvents(D, N)), px: xoEv(pxAllEvents()),
@@ -706,6 +708,7 @@ const sideSig = p => p.ev(() => {
   });
 
   await T("XO-36", async (p, ok, same) => {
+    await p.ev(() => Lazy.load("calendar")); // w7dLunarOf: js/calendar/lunar-festivals.js (the "calendar" Lazy group)
     await norm(p);
     same(await p.ev(() => {
       const r = []; const D = today();
@@ -1542,7 +1545,7 @@ const sideSig = p => p.ev(() => {
 
   // XO-62 calendar actions: the hash follows (view-options), the year mode (todoist-ticktick-extras), the body
   await T("XO-62", async (p, ok, same) => {
-    await PAUSE(p); await norm(p); await xoKit(p);
+    await PAUSE(p); await norm(p); await xoKit(p); await p.ev(() => Lazy.load("calendar")); // BODY.calendar: the calendar page (the "calendar" Lazy group)
     same(await p.ev(() => {
       const out = []; const st = () => " | " + S.route + " " + S.ui.calMode + " " + S.ui.calDay + " " + (S.ui.calAnchor || "");
       const b = v => xoK.el({ v });
@@ -1866,7 +1869,7 @@ const sideSig = p => p.ev(() => {
   // XO-69 list backgrounds and themes (photo sync notes, Unsplash panel), the Jira source form, settings sections' extra
   // rows, plug-in objects and calls, view groupers and property hooks, the desktop folder in an isolated workspace
   await T("XO-69", async (p, ok, same) => {
-    await norm(p); await xoKit(p);
+    await norm(p); await xoKit(p); await p.ev(() => Lazy.load("calendar")); // the vx-ics settings rows: js/calendar/subscriptions-ui.js (the "calendar" Lazy group)
     same(await p.ev(async () => {
       const out = []; const E = xoK.el; const thm = () => JSON.stringify((S.settings.listThemes || {}).inbox || null);
       const sub = () => (document.querySelector("#modalWrap .ux-theme-modal .sub") || {}).textContent || "-";

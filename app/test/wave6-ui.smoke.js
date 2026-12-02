@@ -92,6 +92,7 @@ const T = async (id, fn, o = {}) => {
 
   /* W6U-05 TickTick #116: holidays and lunar dates in the calendar */
   await T("W6U-05", async ({ p, ev, ok, wait, go }) => {
+    await ev(() => Lazy.load("calendar")); // holidays and lunar dates: the calendar page's Lazy group
     await go("calendar"); await ev(() => { S.ui.calMode = "month"; S.ui.calDay = "2026-12-10"; render(); }); await wait(300);
     const t = await ev(() => document.querySelector("#viewBody").innerText);
     ok(/Christmas Day/.test(t), "December month view names Christmas Day");

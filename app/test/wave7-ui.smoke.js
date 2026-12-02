@@ -29,6 +29,7 @@ const calMode = async (ev, wait, m) => { await ev(m => { S.ui.calMode = m; rende
 (async () => {
   /* W7U-01 TickTick: week numbers in the calendar (ISO by default, by locale, or off) */
   await T("W7U-01", async ({ ev, ok, go, wait }) => {
+    await ev(() => Lazy.load("calendar")); // week numbers: the calendar page's Lazy group
     ok(await ev(() => [W7U.weekNumber("2027-01-01"), W7U.weekNumber("2026-12-28"), W7U.weekNumber("2021-01-03"), W7U.weekNumber("2026-11-16")].join()) === "53,53,53,47", "ISO 8601 week numbers (2026 has 53 weeks)");
     ok(await ev(() => W7U.weekNumber("2027-01-01", { first: 0, minDays: 1 }) === 1 && W7U.weekNumber("2026-12-26", { first: 0, minDays: 1 }) === 52), "US-style rule: the week with 1 January is week 1");
     await go("calendar"); await calMode(ev, wait, "month");

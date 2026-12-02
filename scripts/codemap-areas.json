@@ -816,6 +816,16 @@
    "area": "calendar",
    "to": "js/calendar/calendar.js"
   },
+  "js/calendar/subscriptions-ui.js": {
+   "area": "calendar",
+   "to": "js/calendar/subscriptions-ui.js",
+   "note": "The Calendar subscriptions Settings section's list, form and actions, split out of js/calendar/subscriptions.js (deferred-items wave) into the Lazy group \"calendar\"; the section's Lazy.settings stub, refresh and cache (VX._ics) stay at start-up."
+  },
+  "js/calendar/calendar-page.js": {
+   "area": "calendar",
+   "to": "js/calendar/calendar-page.js",
+   "note": "The calendar page split out of js/calendar/calendar.js (deferred-items wave): grids, toolbar, Plan panel, drag on the grid and styles, the Lazy group \"calendar\" (no switch; idle or first draw). State, items, mutations, the route and the tc-mode / tc-day / tc-nav handlers stay at start-up."
+  },
   "js/tasks/drawer.js": {
    "area": "tasks",
    "to": "js/tasks/drawer.js"

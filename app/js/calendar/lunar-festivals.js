@@ -1,5 +1,6 @@
 /* Lunar festivals and solar terms for the calendar (window.w7dLunarOf; prefix w7d).
- * Loads at start-up (an index.html script).
+ * Loads lazily (lazy, loaded by js/calendar/calendar.js Lazy.group("calendar")), not at start-up: with the calendar page
+ *   (js/calendar/holidays.js asks it for the calendar's lunar line; dates in rows use W7Lunar and Pipes "lunar:label").
  * Tests: wave7-data.smoke.js.
  */
 "use strict";

@@ -1,6 +1,9 @@
-/* Calendar week numbers; holidays on empty schedule days (w7u; W7U: merged test hook).
- * Loads at start-up (an index.html script), main global W7U.
- * ACT handlers: w7u-wk. Registers: AFTER, SETTINGS_SECTIONS. Settings written: calWeekNumbers (not in SYNC_KEYS).
+/* Calendar week numbers; holidays on empty schedule days (w7u; adds to W7U, the merged test hook made at start-up by
+ * js/tasks/task-names-in-views.js).
+ * Loads lazily (lazy, loaded by js/calendar/calendar.js Lazy.group("calendar")), not at start-up: with the calendar page.
+ *   Its Settings section ("w7u-wk") is a Lazy.settings stub in js/calendar/calendar.js; this file gives its html
+ *   (W7U.wkSettingsHTML).
+ * ACT handlers: w7u-wk. Registers: AFTER. Settings written: calWeekNumbers (not in SYNC_KEYS).
  * Tests: extension-order.smoke.js, globals.smoke.js, wave6-ui.smoke.js, wave7-ui.smoke.js.
  */
 "use strict";
@@ -8,8 +11,7 @@
   const IT = LXP("w7u.");
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = $$;
-  const W = window.W7U = { test: {} };
-  const cat = settingsCategory;
+  const W = W7U; // made at start-up by js/tasks/task-names-in-views.js
 
   /* ======================================================================
      1. WEEK NUMBERS (TickTick) AND HOLIDAYS ON EMPTY SCHEDULE DAYS
@@ -75,13 +77,11 @@
   AFTER.push(meta => { if (!meta || (meta.kind !== "calendar" && !/^calendar/.test(String(S.route || "")))) return; try { calendarWeekNumbers(); } catch (e) { console.error(e); } });
   W.test.calendarWeekNumbers = calendarWeekNumbers;
 
-  if (typeof SETTINGS_SECTIONS !== "undefined") {
-    SETTINGS_SECTIONS.push({ id: "w7u-wk", title: () => IT("wkTitle", "Week numbers"), html: () => {
-      const cur = wkMode(); const opts = [["iso", IT("wkIso", "ISO 8601 (weeks start on Monday)")], ["locale", IT("wkLocale", "By language and region")], ["off", IT("wkOff", "Don't show week numbers")]];
-      return `<label class="lbl">${esc(IT("wkLabel", "Show week numbers in the calendar"))}<select class="ctl sm" data-act-change="w7u-wk" style="max-width:320px">${opts.map(([v, l]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><p class="muted w7u-small">${esc(IT("wkSub", "Shown beside each row of the month view, in the week and day views and in the schedule."))}</p>`;
-    } });
-    cat("w7u-wk", "calendar");
-  }
+  /** The "Week numbers" Settings section (its Lazy.settings stub is in js/calendar/calendar.js): ISO, by language, or off. */
+  W.wkSettingsHTML = () => {
+    const cur = wkMode(); const opts = [["iso", IT("wkIso", "ISO 8601 (weeks start on Monday)")], ["locale", IT("wkLocale", "By language and region")], ["off", IT("wkOff", "Don't show week numbers")]];
+    return `<label class="lbl">${esc(IT("wkLabel", "Show week numbers in the calendar"))}<select class="ctl sm" data-act-change="w7u-wk" style="max-width:320px">${opts.map(([v, l]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><p class="muted w7u-small">${esc(IT("wkSub", "Shown beside each row of the month view, in the week and day views and in the schedule."))}</p>`;
+  };
   ACT["w7u-wk"] = el => { if (el.value === "iso") delete S.settings.calWeekNumbers; else S.settings.calWeekNumbers = el.value; saveSettings(); scheduleRender(); };
 
   addStyle(`

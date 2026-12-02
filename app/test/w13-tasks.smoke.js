@@ -83,6 +83,7 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
   });
 
   await T("W13A-02", async ({ p, ev, ok, wait, go }) => {
+    await ev(() => Lazy.load("calendar")); // calTitle: the calendar page (the "calendar" Lazy group)
     // weekday names win within the coming week, so the clock sits three weeks before the due date
     const id = await ev(() => createTask({ title: "Persian probe", status: "next", due: "2026-11-21" }).id);
     await go("next");
