@@ -25,7 +25,10 @@
  *   scheduled: ms, created: ms, waiting, blocked, blocking, priority: "H"|"M"|"L", text, props: {name: value}}.
  * API: DEFAULTS, normalize(coef), dueFactor(due, now), countFactor(n), ageFactor(created, now, max), terms(facts, coef, now)
  *   → [{key, factor, coef, value}], score(facts, coef, now), scoreAll(factsById, blocks: {id: [ids it blocks]}, coef, now)
- *   → {id: score}, round(x). */
+ *   → {id: score}, round(x).
+ *
+ * Loaded by a classic script tag in index.html (preloaded); vendored to the server as vendor/urgency.js for its CLI.
+ * No ACT handlers, hooks or settings. Tests: test/urgency.test.js, test/r11.test.js. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;

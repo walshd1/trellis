@@ -41,7 +41,11 @@
  *   opFor(coll, id, prevJson, rec, json?) → op | null, reconstruct(coll, start, ops) → {ok, rec, tomb} | {ok: false, why}
  *   incoming(coll, op, curJson, cur) → {act: "skip" | "put" | "merge" | "delete" | "unresolved", rec?}
  *   checkEntry(e, caps?) → err | null, checkOp(op) → err | null, digest(pairs) / digestAdd(d, coll, id, json)
- *   settingsSig(snap, k), MAX_* caps, NODE_RE, HASH_RE */
+ *   settingsSig(snap, k), MAX_* caps, NODE_RE, HASH_RE
+ *
+ * Loaded by a classic script tag in index.html (global TrellisSyncDelta; preloaded). No ACT handlers, hooks or settings.
+ * Tests: test/sync-delta.test.js, test/sync-delta-client.test.js, test/sync-delta-enc.test.js, test/oplog.test.js,
+ * test/crdt-converge.test.js, test/delta-sync.smoke.js. */
 "use strict";
 const TrellisSyncDelta = (() => {
   // @ts-ignore: TrellisSyncMerge is a global in the page and a module in Node
