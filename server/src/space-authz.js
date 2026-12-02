@@ -16,27 +16,34 @@
  * family no longer exists. Granting a role (rather than {deny}) also needs the test's own expectation table changed.
  *
  * Entry: [methods ("GET HEAD", "*" = any), path pattern below /v1 (segments: a literal, ":x" = any one segment, "**" =
- * any number of segments, also none), rule (a role name: the lowest role allowed; {deny: reason}: nobody)].
+ * any number of segments, also none), rule (a role name: the lowest role allowed; {deny: reason}: nobody; scoped(min):
+ * the role min, or, for a member holding project roles or page shares (src/space-share.js), any member: the route then
+ * checks the member's rank on each record it touches (src/space-content.js scope rules, comments, live editing))].
+ *
+ * Guests (round 10: a member of role "guest", src/space-share.js) are not ranked: GUEST is their whole list, default deny
+ * (the space's name, the pages shared with them, comments, leaving). Nothing of POLICY applies to a guest.
  */
 
-const ROLES = ["viewer", "commenter", "editor", "admin", "owner"];
+const ROLES = ["viewer", "commenter", "editor", "admin", "owner", "guest"]; // ROLES[rank - 1] names a rank (guest: no rank)
 /** pending: joined through an approve-mode invite and not approved yet (may only read its own status). */
 const RANK = Object.freeze({ pending: 0, viewer: 1, commenter: 2, editor: 3, admin: 4, owner: 5 });
 const rankOf = role => (Object.prototype.hasOwnProperty.call(RANK, role) ? RANK[role] : -1);
 
 const deny = reason => ({ deny: reason });
+/** min for everyone; any member (viewer and up) with project roles or page shares, checked per record by the route. */
+const scoped = min => ({ min, scoped: "viewer" });
 const PERSONAL = deny("not available in shared spaces v1: it acts on the server token's personal library (secret addresses, tokens, integrations, outgoing requests)");
 
 const POLICY = [
   // ---- sync (plan 2.3: viewers read and pull; editors push) ----
   ["GET HEAD", "data", "viewer"],
-  ["PUT", "data", "editor"],
+  ["PUT", "data", scoped("editor")], // a member with project roles: the scope rules check every record it changes
   ["POST", "delta", "viewer"], // a pull; pushing entries, records, settings or a sealed batch needs editor (src/app.js canWrite)
   // ---- REST over the space's library ----
   ["GET HEAD", "tasks/**", "viewer"],
-  ["POST PATCH DELETE", "tasks/**", "editor"],
+  ["POST PATCH DELETE", "tasks/**", scoped("editor")],
   ["GET HEAD", "projects/**", "viewer"],
-  ["POST PATCH DELETE", "projects/**", "editor"],
+  ["POST PATCH DELETE", "projects/**", scoped("editor")],
   ["GET HEAD", "areas/**", "viewer"],
   ["POST PATCH DELETE", "areas/**", "editor"],
   ["GET HEAD", "sections/**", "viewer"],
@@ -58,7 +65,12 @@ const POLICY = [
   ["DELETE", "spaces/:id/members/:mid", "viewer"], // leave (yourself); removing others: admin (editors and below) / owner
   ["POST", "spaces/:id/transfer", "owner"],
   ["GET HEAD", "spaces/:id/audit", "admin"],
-  ["POST", "spaces/:id/comments", "commenter"], // S4: add, edit-own, delete-own comments (src/spaces.js); the commenter's only write
+  ["POST", "spaces/:id/comments", scoped("commenter")], // S4: add, edit-own, delete-own comments (src/spaces.js); the commenter's only write
+  // round 10 (src/space-share.js): pages shared with chosen members and guests, project roles; the routes check each page
+  ["GET HEAD", "spaces/:id/shared/**", "viewer"],
+  ["PUT", "spaces/:id/shared/:pid", "viewer"], // editor on that page (a share, a project role or the space role)
+  ["GET HEAD POST", "spaces/:id/shares", "admin"],
+  ["GET HEAD POST", "spaces/:id/project-roles", "admin"],
   // S8 (src/space-e2e.js): end-to-end encrypted spaces. The roster's own signed rules decide what a POST may do (any member
   // may leave or claim a node for itself; admins and the owner manage); members read the roster, their own key wraps and the
   // sealed comment operations
@@ -106,6 +118,15 @@ const POLICY = [
   ["*", "unsplash/**", PERSONAL],
 ].map(([m, p, rule]) => Object.freeze({ methods: m === "*" ? null : new Set(m.split(" ")), pattern: p.split("/"), path: p, rule }));
 
+/** A guest's whole list (default deny): [methods, pattern]. */
+const GUEST = [
+  ["GET HEAD", "spaces/:id"], // the space's name and the guest's own entry (src/spaces.js view)
+  ["GET HEAD", "spaces/:id/shared/**"],
+  ["PUT", "spaces/:id/shared/:pid"],
+  ["POST", "spaces/:id/comments"], // on a page shared with it for comments or edits
+  ["DELETE", "spaces/:id/members/:mid"], // leave (yourself only: src/spaces.js)
+].map(([m, p]) => Object.freeze({ methods: new Set(m.split(" ")), pattern: p.split("/"), path: p }));
+
 function matches(pattern, seg) {
   for (let i = 0; i < pattern.length; i++) {
     if (pattern[i] === "**") return true;
@@ -116,16 +137,24 @@ function matches(pattern, seg) {
   return pattern.length === seg.length;
 }
 
-/** The decision for a member of `role` on method M and path segments seg (below /v1):
-    {allow, min (the lowest role allowed, when an entry allows anyone), reason, entry}. */
-function decide(role, M, seg) {
+/** The decision for a member of `role` on method M and path segments seg (below /v1); hasGrants: the member holds project
+    roles or page shares (a scoped entry then lets it through for the route's per-record check):
+    {allow, min (the lowest role allowed, when an entry allows anyone), scoped?, guest?, reason, entry}. */
+function decide(role, M, seg, hasGrants = false) {
+  if (role === "guest") {
+    const g = GUEST.find(x => x.methods.has(M) && matches(x.pattern, seg));
+    return g ? { allow: true, min: null, guest: true, reason: null, entry: g } : { allow: false, min: null, guest: true, reason: "a guest reaches only the pages shared with it", entry: null };
+  }
   const e = POLICY.find(x => (!x.methods || x.methods.has(M)) && matches(x.pattern, seg));
   if (!e) return { allow: false, min: null, reason: "this route is not available to shared-space members", entry: null };
-  if (typeof e.rule !== "string") return { allow: false, min: null, reason: e.rule.deny, entry: e };
-  return { allow: rankOf(role) >= RANK[e.rule], min: e.rule, reason: rankOf(role) >= RANK[e.rule] ? null : `this needs the ${e.rule} role in the space`, entry: e };
+  if (e.rule.deny) return { allow: false, min: null, reason: e.rule.deny, entry: e };
+  const min = typeof e.rule === "string" ? e.rule : e.rule.min;
+  if (rankOf(role) >= RANK[min]) return { allow: true, min, reason: null, entry: e };
+  if (e.rule.scoped && hasGrants && rankOf(role) >= RANK[e.rule.scoped]) return { allow: true, min: e.rule.scoped, scoped: true, reason: null, entry: e };
+  return { allow: false, min, reason: `this needs the ${min} role in the space`, entry: e };
 }
 
 /** Every route family POLICY names (the first segment of each pattern). */
 const families = () => [...new Set(POLICY.map(e => e.pattern[0]))];
 
-module.exports = { ROLES, RANK, rankOf, POLICY, decide, matches, families };
+module.exports = { ROLES, RANK, rankOf, POLICY, GUEST, decide, matches, families };

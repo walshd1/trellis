@@ -176,6 +176,9 @@ function createService(store, config, clock = () => new Date()) {
       const before = count();
       // a shared space's member: the settings it may change, and createdBy on what it creates (src/space-content.js)
       const cc = content(); const was = cc ? { settings: JSON.parse(JSON.stringify(s.settings || {})), ids: ["tasks", "projects", "pages"].map(k => new Set(Object.keys(s[k] || {}))) } : null;
+      // a member with project roles or page shares (round 10, src/space-content.js scope): the copies before, to check
+      // every record the write changes
+      const scopeBefore = cc && cc.scoped && !cc.trusted ? Object.fromEntries(["tasks", "projects", "pages"].map(k => [k, new Map(Object.entries(s[k] || {}).map(([id, r]) => [id, JSON.stringify(r)]))])) : null;
       const result = await fn(s, now, cur);
       if (result && result.__noWrite) return { write: false, result: result.value };
       if (beforeTasks) {
@@ -185,6 +188,7 @@ function createService(store, config, clock = () => new Date()) {
         if (changes.length) await runHook(ns, s, changes, now); // throws to reject (nothing is written); may change s.tasks
       }
       if (cc) {
+        if (scopeBefore) cc.scopeWrites(scopeBefore, s);
         cc.settings(cc.changedSettings(was.settings, s.settings));
         ["tasks", "projects", "pages"].forEach((k, i) => Object.keys(s[k] || {}).forEach(id => { const r = s[k][id]; if (!was.ids[i].has(id) && r && typeof r === "object" && r.createdBy === undefined) r.createdBy = cc.memberId; }));
       }

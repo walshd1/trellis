@@ -11,7 +11,7 @@
  * e-mail in, incoming webhooks), CalDAV and every other full-token route can never resolve to a space.
  *
  * Space metadata: DATA_DIR/<ns>/space.json (mode 0600, written atomically under the lock "space:<ns>"):
- *   {v: 1, id, name, createdAt, e2e, ownerId, keyEpoch, settingsAllow: [...],
+ *   {v: 1, id, name, createdAt, e2e, ownerId, keyEpoch, settingsAllow: [...], shares?, projectRoles? (src/space-share.js),
  *    members: {memberId: {name, role, nodes: [node], signPub?, dhPub?, addedBy, addedAt, tokenId, removedAt?}},
  *    pending: {memberId: {name, role, nodes, signPub?, dhPub?, inviteId, requestedAt, tokenId}},
  *    invites: {sha256(secret): {id, role, mode, expiresAt, maxUses, uses, createdBy, createdAt, revokedAt?, keyWrap?}},
@@ -38,6 +38,7 @@ const { createContentCheck } = require("./space-content"); // step S4: what an e
 const E2E_PLAIN = new Set(["tasks", "projects", "areas", "sections", "search", "pages"]);
 const { createSpaceE2E } = require("./space-e2e"); // step S8: end-to-end encrypted spaces (signed roster, key wraps, sealed comments)
 const { createSpaceCollab } = require("./space-collab"); // round "collab": the space's chat, members' notices (mentions), push to members
+const { createSpaceShare } = require("./space-share"); // round 10: pages shared with chosen members and guests, project roles
 let PeerProto = null; try { PeerProto = require("../vendor/peer-proto.js"); } catch { PeerProto = null; } // (R17-01: a HAVE's signature; node scripts/vendor.js ../app)
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a space id: 128 random bits, base64url
@@ -116,6 +117,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
 
   // round "collab" (src/space-collab.js): chat, notices and push; the gate allowed the route, these check the rest
   let pushSender = null;
+  // round 10 (src/space-share.js): page shares, guests, project roles
+  const SH = createSpaceShare({ service, update: (ns, fn) => update(ns, fn), lookup: (sp, mid) => lookup(sp, mid), record: (...a) => record(...a), stampField: (...a) => stampField(...a), forbidden });
   const COL = createSpaceCollab({ store, config, now, lookup: (sp, mid) => lookup(sp, mid), recheck: auth => guard(auth, auth.ns), getLive: () => live, getPush: () => pushSender, logger });
 
   /* ---------- the index of spaces by creator ---------- */
@@ -144,6 +147,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
    */
   async function addMember(spaceId, { name, role, node, signPub, dhPub, joinProof = null, addedBy = null, status = "active", inviteId = null, event = "member.add", check = null }) {
     if (!ID_RE.test(spaceId) || !A.ROLES.includes(role) || role === "owner") throw new HttpError(400, "bad member");
+    if (role === "guest" && (await load(spaceNs(spaceId)) || {}).e2e) throw new HttpError(409, "an end-to-end encrypted space has no guests", { code: "encrypted", encrypted: true });
     const ns = spaceNs(spaceId); checkNodeId(node);
     const memberId = newMemberId();
     let issued = null;
@@ -190,20 +194,26 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const sp = await load(auth.ns); const r = sp && lookup(sp, auth.memberId);
     if (!r || r.m.tokenId !== auth.id) throw forbidden("you are no longer a member of this space", "member_removed");
     const role = roleOf(r);
-    const d = A.decide(role, M, seg);
+    const g = SH.grantsOf(sp, auth.memberId); // round 10: project roles and page shares (none in an e2e space)
+    const d = A.decide(role, M, seg, g.any);
     if (!d.allow) throw forbidden(d.reason);
     if (seg[0] === "spaces" && seg.length >= 2 && seg[1] !== auth.spaceId) throw notFound();
     // red team R13-07: an end-to-end encrypted space has no plaintext library: the REST and search routes (which would
     // store or read records in the clear, before or after its first sealed snapshot) are refused outright
     if (sp.e2e && E2E_PLAIN.has(seg[0])) throw new HttpError(409, "this space is end-to-end encrypted: its items are not readable or writable in plain form on the server", { code: "encrypted", encrypted: true });
-    Object.assign(auth, { role, rank: A.rankOf(role), need: A.RANK[d.min], member: r.m });
+    // a guest is not ranked (need -1: its requests pass the guard while it is still a guest, src/space-authz.js GUEST)
+    Object.assign(auth, { role, rank: A.rankOf(role), need: d.guest ? -1 : A.RANK[d.min], member: r.m, grants: g, scoped: !!d.scoped });
+    // live editing messages name their record: with grants, each needs editor on it (src/live.js)
+    if (g.any) auth.editRec = async rec => SH.effRank(A.rankOf(role), SH.grantsOf(cache.get(auth.ns) || sp, auth.memberId), rec.coll, rec.id, await recordOf(auth.ns, rec.coll, rec.id)) >= A.RANK.editor;
     const ctx = requestContext.getStore();
     if (ctx) {
       ctx.member = auth.memberId; // the live channel's "changed" names who wrote (src/w10-data.js, src/live.js)
       ctx.guard = ns => guard(auth, ns);
       // plain spaces: the server checks what a write contains (settings allow-list, createdBy, clock ownership); end-to-end
       // encrypted spaces are checked by the clients (step S8)
-      if (!sp.e2e) ctx.content = createContentCheck({ memberId: auth.memberId, nodes: r.m.nodes, settingsAllow: Array.isArray(sp.settingsAllow) ? sp.settingsAllow : SETTINGS_DEFAULT });
+      // round 10: a member with grants, or below editor, has its writes checked per record (the grants read at check time)
+      const scope = role !== "guest" && (g.any || A.rankOf(role) < A.RANK.editor) ? { rank: A.rankOf(role), get: () => SH.grantsOf(cache.get(auth.ns) || sp, auth.memberId) } : null;
+      if (!sp.e2e) ctx.content = createContentCheck({ memberId: auth.memberId, nodes: r.m.nodes, settingsAllow: Array.isArray(sp.settingsAllow) ? sp.settingsAllow : SETTINGS_DEFAULT, scope });
       else ctx.e2e = { spaceId: sp.id, kid: r.m.kid || null }; // step S8: v4 envelopes of this member only (src/service.js, src/app.js checkSync)
     }
   }
@@ -211,6 +221,9 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   function canWrite(auth) {
     const ok = auth.rank >= A.RANK.editor;
     if (ok) auth.need = Math.max(auth.need, A.RANK.editor);
+    // round 10: a viewer or commenter with an editor grant (project role, page share) pushes; the scope rules check
+    // every record (src/space-content.js), and the guard keeps it a member
+    else if (auth.grants && auth.grants.edit && auth.rank >= A.RANK.viewer) { auth.need = Math.max(auth.need, A.RANK.viewer); return true; }
     return ok;
   }
   /** A member speaks only for its own HLC nodes (registered at create / join): delta requests and ?delta= claims. This
@@ -224,12 +237,16 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   function view(sp, auth) {
     const r = lookup(sp, auth.memberId);
     if (r.status === "pending") return { id: sp.id, name: sp.name, myId: auth.memberId, myRole: null, status: "pending", requestedRole: r.m.role };
+    // a guest sees the space's name and its own entry, never the member list (round 10, src/space-share.js)
+    if (r.m.role === "guest") return { id: sp.id, name: sp.name, e2e: false, myId: auth.memberId, myRole: "guest", status: "active", members: [{ id: auth.memberId, name: r.m.name, role: "guest" }], former: [] };
     // nodes: each member's HLC node ids in the space, so devices can map a clock's node to who wrote it ("edited by")
     const list = Object.entries(sp.members).filter(([, m]) => !m.removedAt).map(([id, m]) => ({ id, name: m.name, role: m.role, addedAt: m.addedAt, nodes: (m.nodes || []).slice(0, MAX_NODES) }));
     // former: removed members' names (kept in space.json with removedAt), so their items and audit entries show a name
     const former = Object.entries(sp.members).filter(([, m]) => m.removedAt).slice(-200).map(([id, m]) => ({ id, name: m.name, removedAt: m.removedAt }));
     const out = { id: sp.id, name: sp.name, e2e: !!sp.e2e, createdAt: sp.createdAt, keyEpoch: sp.keyEpoch || 0, myId: auth.memberId, myRole: r.m.role, status: "active", settingsAllow: sp.settingsAllow, members: list, former };
     if (A.rankOf(r.m.role) >= A.RANK.admin) out.pending = Object.entries(sp.pending).map(([id, p]) => ({ id, name: p.name, role: p.role, requestedAt: p.requestedAt }));
+    // round 10: my project roles and page shares; admins see everyone's
+    if (!sp.e2e) { const g = SH.grantsOf(sp, auth.memberId); out.myProjects = Object.fromEntries(Object.entries(g.projects).map(([k, v]) => [k, A.ROLES[v - 1]])); out.mySharedCount = Object.keys(g.pages).length; if (A.rankOf(r.m.role) >= A.RANK.admin) { out.projectRoles = sp.projectRoles || {}; out.shares = sp.shares || {}; } }
     return E2E.viewKeys(sp, out, A.rankOf(r.m.role) >= A.RANK.admin); // step S8: members' public keys (kid, signPub, dhPub)
   }
 
@@ -293,7 +310,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
 
   /* ---------- S2: membership ---------- */
   /** The roles a member of `role` may hand out (invites, role changes, approvals): admins never grant admin. */
-  const grantable = role => (role === "owner" ? ["admin", "editor", "commenter", "viewer"] : role === "admin" ? ["editor", "commenter", "viewer"] : []);
+  const grantable = role => (role === "owner" ? ["admin", "editor", "commenter", "viewer", "guest"] : role === "admin" ? ["editor", "commenter", "viewer", "guest"] : []);
   /** Who `actor` (a role) may manage: the owner everyone but itself, admins editors / commenters / viewers / pending. */
   const canManage = (actor, target) => (actor === "owner" ? target !== "owner" : actor === "admin" ? A.rankOf(target) < A.RANK.admin : false);
   const inviteState = (inv, t) => (inv.revokedAt ? "revoked" : inv.expiresAt <= t ? "expired" : inv.uses >= inv.maxUses ? "used" : "active");
@@ -330,8 +347,9 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   async function createInvite(req, res, auth, readJson, send) {
     const body = await readJson(req, 16 * 1024);
     const role = body.role === undefined ? "editor" : body.role;
-    if (!A.ROLES.includes(role) || role === "owner") throw new HttpError(400, "`role` must be admin, editor, commenter or viewer");
+    if (!A.ROLES.includes(role) || role === "owner") throw new HttpError(400, "`role` must be admin, editor, commenter, viewer or guest");
     if (!grantable(auth.role).includes(role)) throw forbidden(`a ${auth.role} cannot invite ${role}s`, "role_not_grantable");
+    if (role === "guest" && (await load(auth.ns) || {}).e2e) throw new HttpError(409, "an end-to-end encrypted space has no guests: the server cannot show them single pages", { code: "encrypted", encrypted: true });
     const mode = body.mode === undefined ? "approve" : body.mode;
     if (mode !== "approve" && mode !== "link") throw new HttpError(400, "`mode` must be approve or link");
     const maxTtl = config.inviteMaxTtl || 7 * 86400, ttl = body.expiresIn === undefined ? Math.min(config.inviteDefaultTtl || 48 * 3600, maxTtl) : Number(body.expiresIn);
@@ -427,10 +445,11 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       if (body.role === undefined) throw new HttpError(400, "send {role} or {approve: true}");
       const r = lookup(sp, mid); if (!r || r.status !== "active") throw new HttpError(404, "member not found");
       if (mid === auth.memberId) throw forbidden("you cannot change your own role", "own_role");
-      if (!A.ROLES.includes(body.role) || body.role === "owner") throw new HttpError(400, "`role` must be admin, editor, commenter or viewer (ownership moves with POST …/transfer)");
+      if (!A.ROLES.includes(body.role) || body.role === "owner") throw new HttpError(400, "`role` must be admin, editor, commenter, viewer or guest (ownership moves with POST …/transfer)");
       if (!canManage(role, r.m.role)) throw forbidden(`a ${role} cannot change the role of a ${r.m.role}`, "role_not_manageable");
       if (!grantable(role).includes(body.role)) throw forbidden(`a ${role} cannot grant ${body.role}`, "role_not_grantable");
       const from = r.m.role; r.m.role = body.role;
+      if (body.role === "guest") SH.dropMember(sp, mid, ["projectRoles"]); else if (A.rankOf(body.role) >= A.RANK.admin) SH.dropMember(sp, mid); // round 10: guests hold page shares only; admins need none
       record(sp, auth.ns, "member.role", { by: auth.memberId, member: mid, from, role: body.role });
       return { memberId: mid, role: body.role, status: "active", event: "role" };
     });
@@ -459,6 +478,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       const t = now();
       if (r.status === "pending") { delete sp.pending[mid]; retire(sp, r.m.nodes); }
       else { r.m.removedAt = t; r.m.removedBy = auth.memberId; retire(sp, []); }
+      SH.dropMember(sp, mid); // round 10: its page shares and project roles go with it
       record(sp, auth.ns, self ? "member.leave" : "member.remove", { by: auth.memberId, member: mid, role: roleOf(r) });
       return { m: Object.assign({}, r.m), status: r.status };
     });
@@ -524,10 +544,12 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const text = typeof c.text === "string" ? c.text.replace(/\r\n/g, "\n").trim().slice(0, 10000) : "";
     if ((op === "add" || (op === "edit" && c.text !== undefined)) && !text) throw new HttpError(400, "a comment needs `text`");
     const admin = A.rankOf(auth.role) >= A.RANK.admin; const node = (auth.member.nodes || [])[0];
+    const spNow = await load(auth.ns); const ctx = requestContext.getStore(); if (ctx && ctx.content) ctx.content.trusted = true; // checked here (checkComment)
     const out = await service.mutate(auth.ns, (s, now) => {
       const t = now.getTime();
       const rec = s[coll] && own(s[coll], id) ? s[coll][id] : null;
       if (!rec || typeof rec !== "object" || rec.deletedAt) throw new HttpError(404, "not found");
+      SH.checkComment(auth, cache.get(auth.ns) || spNow, coll, id, rec); // round 10: commenter on this record (project role, page share)
       const prev = Array.isArray(rec.comments) ? rec.comments.filter(x => x && typeof x === "object") : [];
       const list = prev.slice(); let item;
       if (op === "add") {
@@ -572,6 +594,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const sub = seg.slice(2);
     const e2e = E2E.route(req, res, { sub, M, auth, sp, readJson, send, q: query }); if (e2e) return e2e; // step S8
     const col = COL.route(req, res, { sub, M, auth, sp, readJson, send, q: query }); if (col) return col; // chat, notices, push
+    const shr = SH.route(req, res, { sub, M, auth, sp, readJson, send }); if (shr) return shr; // round 10: shared pages, project roles
     if (!sub.length && (M === "GET" || M === "HEAD")) return send(res, 200, view(sp, auth), { "Cache-Control": "no-store" });
     if (!sub.length && M === "DELETE") return destroy(res, auth, send);
     if (!sub.length && M === "PATCH") return patch(req, res, auth, readJson, send);
@@ -613,9 +636,13 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     let snap = null; try { snap = (await store.read(ns)).snapshot; } catch { snap = null; }
     refStats.parses++;
     const ids = {}; for (const c of ["tasks", "projects", "pages"]) { const m = snap && snap[c]; ids[c] = new Set(m && typeof m === "object" ? Object.keys(m).filter(k => m[k] && typeof m[k] === "object" && !m[k].deletedAt) : []); }
+    // round 10: each live record's project, for the live channel's per-record check (recordOf)
+    ids.pj = new Map(); for (const c of ["tasks", "pages"]) { const m = snap && snap[c]; if (m && typeof m === "object") for (const k of Object.keys(m)) if (m[k] && typeof m[k] === "object" && typeof m[k].projectId === "string") ids.pj.set(c + "/" + k, m[k].projectId); }
     refIds.set(ns, { key, ids }); if (refIds.size > 2000) refIds.delete(refIds.keys().next().value);
     return ids;
   }
+  /** {projectId} of a record of the space ns (from the cached index above), or null; what effRank needs. */
+  async function recordOf(ns, coll, id) { const ids = await spaceIds(ns); const pj = ids && ids.pj && ids.pj.get(coll + "/" + id); return pj ? { projectId: pj } : null; }
   async function holdsRecord(coll, id, callerNs) {
     if (!["tasks", "projects", "pages"].includes(coll) || typeof id !== "string" || !id || typeof callerNs !== "string" || !callerNs) return false;
     const idx = await readIndex(); let n = 0;

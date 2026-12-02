@@ -24,7 +24,12 @@
  *     name only the writer in modifiedBy → 403 modified_by. A purge (no body, no clock) of an id the server never held, or
  *     whose last writer is another member, must come from a request naming one of the writer's nodes (delta `node`,
  *     `?delta=<node>:`) → 403 forged_clock;
- *   - no encrypted envelope or sealed batch into a plain space (its content could not be checked) → 403 encrypted_not_allowed.
+ *   - no encrypted envelope or sealed batch into a plain space (its content could not be checked) → 403 encrypted_not_allowed;
+ *   - scope (round 10, src/space-share.js): for a member with project roles or page shares, or below editor, every record
+ *     whose copy changes needs the editor rank on it, in the server's copy and in the pushed one (a task moved out of a
+ *     project it may not edit, or into one, is refused), and so does a purge of a record; synced settings need the space's
+ *     editor role → 403 scope_forbidden. REST writes (src/service.js mutate) are checked on the records they changed;
+ *     server-side writes a route has checked itself (comments, shared pages) set `trusted`.
  * So `_clk`-derived attribution (node → member) is authoritative in plain spaces. Server-side writes (REST, comments, public
  * form answers) are the server's own and need no clock; REST creates by a member get createdBy = that member.
  *
@@ -33,6 +38,7 @@
  */
 const crypto = require("node:crypto");
 const { HttpError } = require("./http-util");
+const { effRank } = require("./space-share");
 let CF = null; try { CF = require("../vendor/sync-merge.js").CF || require("../vendor/crdt-fields.js"); } catch (e) { CF = null; }
 
 const COLLS = ["tasks", "projects", "pages"];
@@ -103,13 +109,22 @@ function newestClock(r) {
  * is taken over only with the pusher's own newest clock. So nothing a foreign clock names wins, lands in the stored copy,
  * revives a purged record or removes an item.
  */
-function createContentCheck({ memberId, nodes, settingsAllow }) {
+function createContentCheck({ memberId, nodes, settingsAllow, scope = null }) {
   const mine = new Set(Array.isArray(nodes) ? nodes : []);
+  const EDITOR = 3; // src/space-authz.js RANK.editor
+  /** scope: {rank (the space role's), get() → the member's current grants (src/space-share.js grantsOf)}: refuse a change to
+      a record this member may not edit (its rank on the record, before and after the change, below editor). */
+  function scopeRecord(coll, id, a, b) {
+    if (!scope || self.trusted) return;
+    const g = scope.get();
+    for (const r of [a, b]) if (r !== undefined && effRank(scope.rank, g, coll, id, isObj(r) ? r : null) < EDITOR) throw forbidden(`${coll}/${String(id).slice(0, 80)}: you may not change ${coll === "projects" ? "this project" : coll === "pages" ? "this page" : "items of this project"} (your role on it is below editor)`, "scope_forbidden", { coll, id: String(id).slice(0, 80) });
+  }
   const allow = new Set(Array.isArray(settingsAllow) ? settingsAllow : []);
   let pending = []; // records checked again on the merged copy (verify): {coll, id, S, admitted}
   let seen = null; // fingerprints of entries the server held and let go of (src/space-grave.js), for this check
   let refs = []; // purged records whose reference copy is the server's copy from before the purge: {coll, id, r}
   function settings(keys) {
+    if (scope && !self.trusted && scope.rank < EDITOR && (keys || []).length) throw forbidden("changing the space's settings needs the editor role in the space", "scope_forbidden");
     for (const k of keys || []) if (!allow.has(k)) throw forbidden(`this space does not let members change the setting ${String(k).slice(0, 40)}`, "setting_not_allowed", { key: String(k).slice(0, 40) });
   }
   const forged = (coll, id, k, h, why) => forbidden(`${coll}/${id}: ${why}`, "forged_clock", { node: nodeOf(h).slice(0, 16), key: String(k).slice(0, 80) });
@@ -120,6 +135,7 @@ function createContentCheck({ memberId, nodes, settingsAllow }) {
     if (!isObj(b)) return;
     if (isObj(a) && J(a) === J(b)) return; // the server's own copy
     const S = isObj(a) ? a : tomb > 0 && G && isObj(G.r) ? G.r : null; // the reference copy (see above)
+    scopeRecord(coll, id, S || undefined, b);
     if (S && S !== a) refs.push({ coll, id, r: S });
     // createdBy: the creator's member id, for ever
     if (isObj(S) && S.createdBy !== undefined) { if (b.createdBy !== S.createdBy) throw forbidden(`${coll}/${id}: createdBy cannot change`, "created_by"); }
@@ -163,6 +179,7 @@ function createContentCheck({ memberId, nodes, settingsAllow }) {
     for (const id of ids) {
       if (!(Number(tb[id]) > (Number(Object.prototype.hasOwnProperty.call(ta, id) && ta[id]) || 0))) continue; // the server's own (or an older) tombstone
       if (COLLS.some(c => isObj(B[c]) && Object.prototype.hasOwnProperty.call(B[c], id))) continue; // a record body travels: checked as a write
+      if (scope) { const hc = COLLS.find(c => isObj(A && A[c]) && Object.prototype.hasOwnProperty.call(A[c], id) && isObj(A[c][id])); scopeRecord(hc || "tasks", id, hc ? A[hc][id] : null); }
       if (node) continue;
       const held = COLLS.find(c => isObj(A && A[c]) && Object.prototype.hasOwnProperty.call(A[c], id) && isObj(A[c][id]));
       const last = held ? newestClock(A[held][id]) : "";
@@ -247,7 +264,18 @@ function createContentCheck({ memberId, nodes, settingsAllow }) {
     const t = isObj(incoming && incoming.settingsTombstones) ? incoming.settingsTombstones : {}, ta = isObj(server && server.settingsTombstones) ? server.settingsTombstones : {};
     return [...new Set(Object.keys(b).filter(k => J(a[k]) !== J(b[k])).concat(Object.keys(t).filter(k => J(ta[k]) !== J(t[k]))))];
   }
-  return { check, verify, reference, settings, changedSettings, pushedSettings, memberId, refuseEncrypted: () => { throw forbidden("a plain shared space takes no encrypted data: its content is checked by the server", "encrypted_not_allowed"); } };
+  /** REST writes (src/service.js mutate): before = {coll: Map(id → JSON of the copy before)}, s = the changed snapshot. */
+  function scopeWrites(before, s) {
+    if (!scope || self.trusted || !before) return 0; let n = 0;
+    for (const c of COLLS) {
+      const was = before[c] || new Map(); const now = isObj(s && s[c]) ? s[c] : {};
+      for (const id of Object.keys(now)) { const j = was.get(id); if (j === J(now[id])) continue; scopeRecord(c, id, j === undefined ? undefined : JSON.parse(j), now[id]); n++; }
+      for (const [id, j] of was) if (!Object.prototype.hasOwnProperty.call(now, id)) { scopeRecord(c, id, JSON.parse(j)); n++; }
+    }
+    return n;
+  }
+  const self = { check, verify, reference, settings, changedSettings, pushedSettings, memberId, scoped: !!scope, scopeWrites, trusted: false, refuseEncrypted: () => { throw forbidden("a plain shared space takes no encrypted data: its content is checked by the server", "encrypted_not_allowed"); } };
+  return self;
 }
 
 module.exports = { createContentCheck, writeClock, current, newestClock, fingerprint };
