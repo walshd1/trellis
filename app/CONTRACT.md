@@ -2405,7 +2405,8 @@ Round "collab": it also lists tasks of every workspace and shared space whose `a
 
 - **Upcoming past the range** (Things #4): after the day groups, `upcomingLaterHTML(ts, end, upDay)` (js/core/ui-base.js) adds up to
   four week groups, then one group per month for a year ("Rest of <month>" when it starts mid-month), then Later. Device-only
-  switch `S.ui.upcoming.later` (the Later chip, on unless false); off while a custom date range is set.
+  switch `S.ui.upcoming.later` (the Later chip; unset = on in the Things look only, other looks keep the plain range); off while a
+  custom date range is set.
 - **Deadline countdown** (Things #26): in the Things look (`settings.lookFeel === "things"`) a row's due chip adds "N days left" /
   "N days ago" (`dueCountdown(t)`).
 - **Areas in the sidebar drag** (Things #66): js/projects/sidebar-drag.js makes area headers draggable; a drop reorders

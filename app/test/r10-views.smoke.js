@@ -35,8 +35,12 @@ const T = async (id, fn, o = {}) => {
 (async () => {
   browser = await chromium.launch();
 
-  /* R10V-01 (Things #4): Upcoming goes on past the day range: week groups, then month groups, then Later; the Later chip hides them. */
+  /* R10V-01 (Things #4): Upcoming goes on past the day range: week groups, then month groups, then Later; on by default in the
+     Things look (other looks keep the plain range and offer the Later chip); the Later chip hides them. */
   await T("R10V-01", async ({ p, ev, ok, go, body }) => {
+    await ev(() => createTask({ title: "Far future", status: "next", planned: "2027-02-10" })); await go("upcoming");
+    ok(!/Far future/.test(await body()) && (await ev(() => !!document.querySelector('input[data-v="later"]'))), "Trellis look: the range only, with a Later chip");
+    await ev(() => { all().filter(t => t.title === "Far future").forEach(t => purgeTask(t.id)); LF.setMode("things", { force: true }); });
     await ev(() => { [["Near week", "2026-12-22"], ["Mid January", "2027-01-20"], ["Far future", "2027-02-10"], ["Next year", "2028-03-01"]].forEach(([title, planned]) => createTask({ title, status: "next", planned })); });
     await go("upcoming"); await p.click('[data-act="up-days"][data-v="30"]'); await p.waitForTimeout(250);
     const heads = await ev(() => [...document.querySelectorAll("#viewBody .up-later .group-h")].map(h => h.innerText.split("\n")[0].trim()));
