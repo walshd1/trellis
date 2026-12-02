@@ -1189,6 +1189,11 @@
    "to": "js/notes/zettel-tools.js",
    "note": "From js/wave12-notes.js (step 3), at its slot in section order. Creates W12N (null without the slip box). Sections 2 to 7: the footnotes / query section stays here (the plan's notes/footnotes-and-queries.js): its AFTER entry also mounts source mode, warms the index and draws the local graph."
   },
+  "js/notes/zettel-note-tools.js": {
+   "area": "notes",
+   "to": "js/notes/zettel-note-tools.js",
+   "note": "Lazy, in the Lazy group \"editor\" (d-notes split): W12N's note tools, out of js/notes/zettel-tools.js, which keeps W12N and the #tag key listener."
+  },
   "js/notes/zettel-more-ui.js": {
    "area": "notes",
    "to": "js/notes/zettel-more-ui.js",

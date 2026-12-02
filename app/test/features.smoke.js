@@ -32,7 +32,7 @@ const GROUPS = {
   timetracking: { files: ["js/tasks/time-tracking-ui.js"], key: "featTimeTracking" },
   filterbuilder: { files: ["js/views/filter-builder.js"], always: true }, // no switch: part of the saved filter dialog
   database: { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js"], always: true }, // no switch: the database views (Tier 2)
-  editor: { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/wikilinks.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js"], always: true }, // no switch: the block editor's editing part, wiki links, docs views and code-block tools
+  editor: { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js"], always: true }, // no switch: the block editor's editing part, wiki links, slip-box note tools, docs views and code-block tools
   cite: { files: ["js/notes/citations.js", "js/notes/csl.js", "js/notes/citation-styles.js"], always: true }, // no switch: citations (js/notes/search.js; at boot once the bibliography has references)
   clarify: { files: ["js/review/clarify.js"], always: true }, // no switch: Clarify (process inbox) (js/review/flows.js)
   review: { files: ["js/review/review-wizard.js"], always: true }, // no switch: Weekly / Daily Review and the review overview (js/review/flows.js)

@@ -5,6 +5,7 @@
    DN-04 citations on first use: the bibliography page loads them, a pasted reference cites as a chip with References, [@
          autocompletes, the CSL styles (IEEE, Harvard) are registered, the office export finds citedDoc
    DN-05 citations at boot: with references in the bibliography, a page opened by its address draws its chips without a click
+   DN-06 slip-box tools on first use: a note's head has Copy ID / Copy link / Change ID, # autocompletes tags
    DN-08 (FULL-ANYTYPE round-10 bug) select two blocks (Esc, Shift+↓), Align centre, Ctrl+Z: the alignment is undone at once;
          Ctrl+Shift+Z puts it back
    Run: NODE_PATH=<repo>/node_modules node app/test/d-notes.smoke.js   (ONLY=DN-01,… runs some) */
@@ -66,6 +67,16 @@ H.run(async () => {
     await p.waitForSelector("#viewBody .w11s-cite", { timeout: 15000 });
     ok(await ev(() => Lazy.loaded("cite") && document.querySelector("#viewBody .w11s-cite").textContent === "(Ahrens 2017)"), "with references the group loads at boot and the page draws its chip");
     ok(await ev(() => /How to Take Smart Notes/.test((document.querySelector("#viewBody .w11s-refs") || {}).textContent || "")), "and its References");
+  }, { init: NOIDLE });
+
+  await T("DN-06", async ({ p, ok, ev, wait }) => {
+    const pid = await ev(() => { ZK.setCfg({ on: true }); ZK.test.popDelay = 0; ZK.createNote({ title: "Tagged", type: "permanent", body: "#gardening is fun" }); const n = ZK.createNote({ title: "Fresh note", type: "permanent", body: "words" }); W9P.flush(); go("page-" + n.id); return n.id; });
+    ok(await ev(() => typeof W12N.changeId === "undefined" || Lazy.loaded("editor")), "the note tools come with the editor group");
+    await p.waitForSelector(ED(pid), { timeout: 10000 }); await wait(500);
+    const acts = await ev(() => [...document.querySelectorAll("#viewBody .w12n-idtools [data-act]")].map(b => b.dataset.act));
+    ok(acts.includes("w12n-copy-id") && acts.includes("w12n-copy-link") && acts.includes("w12n-edit-id"), "the note head has Copy ID, Copy link and Change ID: " + acts);
+    await typeIn(p, pid, ["Enter", "about #gard"]); await wait(300);
+    ok(await ev(() => W12N.tagPop && W12N.tagPop.open), "# autocompletes the slip-box tags: " + JSON.stringify(await ev(() => W12N.tagPop)));
   }, { init: NOIDLE });
 
   await T("DN-08", async ({ p, ok, ev, wait }) => {
