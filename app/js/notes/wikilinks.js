@@ -1,8 +1,11 @@
 /* Wiki links in pages (W11N; prefix w11n): the [[ picker (pages, slip-box notes, headings with #, blocks with ^, create a new
  * page), link chips that follow renames, heading and block links, live ![[embeds]] of a page, heading or block, and aliases
  * (a page answers to its other names). Links stay Markdown ([[page:id|Title]] or [[Title]], CONTRACT.md "Wiki links").
- * Registers: ACT w11n-go, w11n-create, w11n-alias-del (and editor hooks through AFE). Loads at start-up.
- * Tests: test/wave11-notes.smoke.js, test/wave12-notes.smoke.js, test/appflowy-pages.smoke.js, test/wave11-sec.smoke.js. */
+ * Registers: ACT w11n-go, w11n-create, w11n-alias-del (and editor hooks through AFE); adds resolve, linkify, linkifyDoc, jump,
+ * items, onBracket, pickKey, aliasHTML … to W11N. Lazy: in the Lazy group "editor" of js/notes/editor-core.js (every caller is a
+ * page or a page editor, which wait for that group; js/notes/templates-and-daily-ui.js keeps the picker's key listener and the
+ * ACT stubs at this file's old place).
+ * Tests: test/wave11-notes.smoke.js, test/wave12-notes.smoke.js, test/appflowy-pages.smoke.js, test/wave11-sec.smoke.js, test/d-notes.smoke.js. */
 "use strict";
 (() => {
   if (!W11N.test) return; // js/notes/templates-and-daily.js stopped early
@@ -341,7 +344,8 @@
     try { const stC = window.AFE && AFE.state ? AFE.state(ed) : null; if (stC) AFE.commit(stC); } catch (e) { /* saved with the next edit */ }
     W.lastInsert = text;
   }
-  document.addEventListener("keydown", e => {
+  /** The [[ picker's keys (document keydown, capture; the listener stays at start-up in js/notes/templates-and-daily-ui.js). @param {KeyboardEvent} e */
+  W.pickKey = e => {
     if (!PK || e.isComposing) return; const k = e.key;
     if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); const n = PK.items.length; if (!n) return; let i = PK.i; for (let g = 0; g < n; g++) { i = (i + (k === "ArrowDown" ? 1 : -1) + n) % n; if (PK.items[i].kind !== "none") break; } PK.i = i; render(); return; }
     if (k === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); pick(); return; }
@@ -353,7 +357,7 @@
       document.execCommand("insertText", false, base + "#"); return;
     }
     if (k === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); close(); }
-  }, true);
+  };
   document.addEventListener("input", e => { if (PK && e.target && e.target.closest && e.target.closest("[contenteditable=true]") === PK.ed) setTimeout(refresh, 0); });
   document.addEventListener("selectionchange", () => { if (PK) setTimeout(() => { if (PK) refresh(); }, 0); });
   document.addEventListener("focusout", e => { if (PK && e.target === PK.ed) setTimeout(() => { if (PK && document.activeElement !== PK.ed) close(); }, 0); }, true);

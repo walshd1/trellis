@@ -10,7 +10,12 @@
   const C = W11NCore;
   const IT = LXP("w11n.");
   const W = W11N;
-  const { templates, tplFor, dailyTpl, setDefault, addStarters, tplBox, newFromTemplate, openToday, openCal, dailyBox, linkify, linkifyDoc, jump } = W;
+  const { templates, tplFor, dailyTpl, setDefault, addStarters, tplBox, newFromTemplate, openToday, openCal, dailyBox } = W;
+  /* wiki links (js/notes/wikilinks.js) are in the Lazy group "editor": W.linkify / linkifyDoc / jump exist once a page can be
+     shown. Their key listener and ACT stubs keep their start-up place here. */
+  document.addEventListener("keydown", e => { if (W.pickKey) W.pickKey(e); }, true);
+  Lazy.act("editor", "w11n-go", "w11n-create", "w11n-alias-del");
+  const linkify = (root, ctx) => (W.linkify ? W.linkify(root, ctx) : undefined);
   const { $q, zkOn, isNote, titleOf, lang, now, todayYmd, TYPES, ZT, typeLabel, flush, isTpl, dayBarHTML, dayTasksHTML, placeCursor, ctxFor, dayFmt } = W._h;
   const pidOf = ed => { const d = ed.closest(".afp-doc[data-afp-page]"); return d ? d.dataset.afpPage : null; };
 
@@ -44,16 +49,16 @@
       if (p.daily) { top += dayBarHTML(p.daily); bottom += dayTasksHTML(p.daily); }
       if (p.tplBox) top += tplBoxHTML(); else if (isTpl(p)) top += tplPanelHTML(p);
       if (top) h = h.replace(/<div class="afp-tools"/, m0 => top + m0);
-      if (isNote(p) && zkOn() && h.includes('<div class="zk-tools"')) h = h.replace('<div class="zk-tools"', W.aliasHTML(p) + '<div class="zk-tools"');
+      if (isNote(p) && zkOn() && h.includes('<div class="zk-tools"')) h = h.replace('<div class="zk-tools"', (W.aliasHTML ? W.aliasHTML(p) : "") + '<div class="zk-tools"');
       if (bottom) { const k = h.lastIndexOf("</article>"); if (k >= 0) h = h.slice(0, k) + bottom + h.slice(k); }
     } catch (e) { console.error(e); }
     return h;
   });
   AFTER.push(m => {
     if (!m || m.kind !== "afp-page") return; const doc = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(m.pageId)}"]`); if (!doc) return;
-    try { linkifyDoc(doc); } catch (e) { console.error(e); }
+    try { if (W.linkifyDoc) W.linkifyDoc(doc); } catch (e) { console.error(e); }
     const p = AFP.get(m.pageId); if (p && String(p.body || "").includes(C.CUR)) setTimeout(() => placeCursor(m.pageId), 30);
-    if (W.pendJump && W.pendJump.pid === m.pageId) { const j = W.pendJump; W.pendJump = null; setTimeout(() => jump(j.pid, j.h, j.b), 60); }
+    if (W.pendJump && W.pendJump.pid === m.pageId) { const j = W.pendJump; W.pendJump = null; setTimeout(() => W.jump(j.pid, j.h, j.b), 60); }
   });
   /** Whether a live co-editing session (js/spaces/live-edit.js) holds a block of ed: its text model skips atoms, so turning
    *  typed "[[…]]" text into a chip there would read as a deletion; the chip comes with the next render instead. */
