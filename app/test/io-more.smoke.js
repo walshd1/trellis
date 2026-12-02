@@ -13,7 +13,10 @@ const { T } = H;
 const png = Buffer.from(PNG, "base64");
 const enc = s => new TextEncoder().encode(s);
 const zip = files => Buffer.from(Zip.write(files.map(([name, data]) => ({ name, data: typeof data === "string" ? enc(data) : new Uint8Array(data) }))));
-const setFile = async (p, sel, name, buffer, mimeType = "application/octet-stream") => { await p.setInputFiles(sel, { name, mimeType, buffer }); await p.waitForTimeout(1500); };
+const { lazyIdle } = require("./wait-lib"); // IOP-06
+/** Give a file to an input. Settings → Data redraws as its lazy sections arrive, and a file given to an input that a redraw then
+ *  replaced is lost (IOP-06: the CSV dialog never came), so wait until no lazy file is loading first. */
+const setFile = async (p, sel, name, buffer, mimeType = "application/octet-stream") => { await lazyIdle(p); await p.setInputFiles(sel, { name, mimeType, buffer }); await p.waitForTimeout(1500); };
 const unzip = (ev, i = -1) => ev(async i => { const s = DX.saved[i < 0 ? DX.saved.length + i : i]; const ents = await Zip.read(s.bytes); return { name: s.filename, files: Object.fromEntries(ents.map(e => [e.name, /\.(md|json)$/.test(e.name) ? new TextDecoder().decode(e.data) : "<" + e.data.length + " bytes>"])) }; }, i);
 
 H.run(async () => {
@@ -109,6 +112,7 @@ H.run(async () => {
   await T("IOP-06", async ({ p, ev, ok, go, wait }) => {
     await go("settings/data");
     await setFile(p, '#viewBody input[data-act-change="iop-csv"]', "Wide.csv", Buffer.from("Name,Ann,Bob\nAge,31,42\n"), "text/csv");
+    await p.waitForSelector('#modalWrap input[data-act-change="iop-csv-tr"]', { timeout: 10000 });
     await p.click('#modalWrap input[data-act-change="iop-csv-tr"]'); await wait(150);
     ok(await ev(() => IOP.csv.st.cols.map(c => c.name).join(",") === "Name,Age"), "transposed: Name and Age are the columns");
     await p.click('#modalWrap input[data-act-change="iop-csv-hdr"]'); await wait(150);
