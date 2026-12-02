@@ -269,17 +269,19 @@ test("PP-13 red team P2P-01: the deframer joins pieces once per frame (a trickle
     assert.strictEqual(out.length, frames.length, "every frame, whatever the split");
     out.forEach((f, i) => assert.ok(Buffer.from(f).equals(Buffer.from(frames[i])), "frame " + i));
   }
-  // Linear, not quadratic, measured so a busy machine can't fail it: a 64 KB frame and a 16 KB frame, each fed in 1-byte
-  // pieces, timed alternately 5 times (medians). Linear work makes the big one ~4× the small one; joining the buffer at every
-  // piece (the bug) makes it ~16×, and took ~400 ms where linear takes ~30. Load slows both alike, so the ratio holds;
-  // the absolute ceiling still applies, scaled by this process's CPU slowness (test/perf-calib.js).
+  // Linear, not quadratic, measured as work rather than time so a busy machine can't fail it: the bytes the deframer copies
+  // (Uint8Array set / slice, its only copies) while a 64 KB frame arrives in 1-byte pieces. Linear work copies each byte a
+  // couple of times (~2 × 64 KB); joining the buffer at every piece (the bug) copies ~n²/2, about 2 GB. (A time ratio
+  // between a 64 KB and a 16 KB frame, tried first, reached 9.5× under parallel load with the linear code.) The absolute
+  // time ceiling stays too: the median of 5 runs, scaled by this process's CPU slowness (test/perf-calib.js).
   const trickle = n => { const f = P.frame(2, new Uint8Array(n)); const d = P.deframer(); let got = 0; const t0 = process.hrtime.bigint(); for (let i = 0; i < f.length; i++) got += d.push(f.subarray(i, i + 1)).length; return { ms: Number(process.hrtime.bigint() - t0) / 1e6, got, d }; };
-  trickle(4096); trickle(16384); // warm the JIT
-  const slow0 = PC.nodeSlowness(); const bigMs = [], smallMs = []; let last = null;
-  for (let r = 0; r < 5; r++) { last = trickle(P.LIMITS.MAX_FRAME - 1); assert.strictEqual(last.got, 1); bigMs.push(last.ms); smallMs.push(trickle(P.LIMITS.MAX_FRAME / 4).ms); }
-  const slow1 = PC.nodeSlowness(); const slow = slow0.factor >= slow1.factor ? slow0 : slow1;
-  const ms = PC.median(bigMs), ratio = ms / Math.max(0.5, PC.median(smallMs)), cap = PC.budget(200, slow);
-  assert.ok(ratio < 9, `the 64 KB frame cost ${ratio.toFixed(1)}× the 16 KB one (linear ≈ 4×, quadratic ≈ 16×): ${bigMs.map(Math.round)} vs ${smallMs.map(Math.round)} ms`);
+  const copied = fn => { const U = Uint8Array.prototype, set0 = U.set, slice0 = U.slice; let bytes = 0; U.set = function (a, o) { bytes += (a && a.length) || 0; return set0.call(this, a, o); }; U.slice = function (s, e) { const r = slice0.call(this, s, e); bytes += r.length; return r; }; try { fn(); } finally { U.set = set0; U.slice = slice0; } return bytes; };
+  const BIG = P.LIMITS.MAX_FRAME - 1; let last = null;
+  const bytes = copied(() => { last = trickle(BIG); }); assert.strictEqual(last.got, 1);
+  assert.ok(bytes <= 4 * (BIG + 4), `the deframer copied ${bytes} bytes for a ${BIG + 4}-byte frame in 1-byte pieces (linear: a few times the frame; joining at every piece: ~${Math.round((BIG * BIG) / 2 / 1e9)} GB)`);
+  trickle(4096); // warm the JIT
+  const slow0 = PC.nodeSlowness(); const bigMs = []; for (let r = 0; r < 5; r++) bigMs.push(trickle(BIG).ms); const slow1 = PC.nodeSlowness();
+  const ms = PC.median(bigMs), cap = PC.budget(200, slow0.factor >= slow1.factor ? slow0 : slow1);
   assert.ok(ms < cap.ms, "a 64 KB frame in 1-byte pieces took " + ms.toFixed(0) + " ms, median of 5 (budget " + cap.label + "; joining the buffer at every piece took about 400)");
   const d = last.d;
   assert.throws(() => d.push(Uint8Array.from([0, 0, 0, 0])), codeIs("bad_frame"), "a zero length after a good frame");
