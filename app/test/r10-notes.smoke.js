@@ -259,4 +259,32 @@ H.run(async () => {
     ok(cols["Neural nets"] === "#ff0000" && cols["Paper on AI"] === "#ff0000" && cols["Some book"] === "#0000ff" && cols["Gardening"] === "#8A8F98", "first matching group wins, the rest grey: " + JSON.stringify(cols));
     ok(await ev(() => JSON.stringify(S.settings.zk.gGroups.map(g => g.q))) === '["tag:ai","type:literature"]', "the groups are stored in the slip-box settings");
   });
+
+  /* R10N-11 (FULL-ZETTELKASTEN 86): year-suffix disambiguation (2020a / 2020b) in the built-in author-date styles and in CSL
+     styles that ask for it (Harvard), and CSL locale files: terms and month names in another language, loaded in Settings. */
+  await T("R10N-11", async ({ p, ok, wait, ev, go }) => {
+    const { W11Bib } = require("../js/notes/citations-core.js"); const W12Csl = require("../js/notes/csl.js");
+    const lib = { a1: { id: "a1", type: "book", title: "Alpha", author: [{ family: "Luhmann", given: "Niklas" }], issued: { "date-parts": [[1981]] } }, a2: { id: "a2", type: "book", title: "Beta", author: [{ family: "Luhmann", given: "Niklas" }], issued: { "date-parts": [[1981]] } }, b: { id: "b", type: "book", title: "Gamma", author: [{ family: "Ahrens", given: "Sönke" }, { family: "Weber", given: "Max" }], issued: { "date-parts": [[2017, 3, 4]] } } };
+    const keys = ["a2", "b", "a1"]; const ctx = { order: keys, lib };
+    const ch = W11Bib.cluster([{ key: "a1" }, { key: "a2" }, { key: "b" }], lib, "chicago", false, ctx).text;
+    const chb = W11Bib.bibliography(keys, lib, "chicago").map(e => e.text);
+    ok(/Luhmann 1981a/.test(ch) && /Luhmann 1981b/.test(ch) && /Ahrens and Weber 2017(?![a-z])/.test(ch), "Chicago: same author and year get a / b in the citation: " + ch);
+    ok(chb.some(t => /1981a\. Alpha/.test(t)) && chb.some(t => /1981b\. Beta/.test(t)), "… and in the reference list: " + JSON.stringify(chb));
+    const H = W12Csl.compile(W12Csl.BUILTIN.harvard, "harvard");
+    const hc = H.cluster([{ key: "a1" }, { key: "a2" }], lib, false, ctx).text, hb = H.bibliography(keys, lib).map(e => e.text);
+    ok(/1981a/.test(hc) && /1981b/.test(hc), "Harvard (CSL, disambiguate-add-year-suffix): " + hc);
+    ok(hb.some(t => /\(1981a\) Beta/.test(t)) && hb.some(t => /\(1981b\) Alpha/.test(t)) && /^\(Luhmann 1981b; Luhmann 1981a\)$/.test(hc), "… lettered in its bibliography order (ties: citation order), the same in text and list: " + JSON.stringify(hb));
+    const DE = '<?xml version="1.0" encoding="utf-8"?><locale xmlns="http://purl.org/net/xbiblio/csl" version="1.0" xml:lang="de-DE"><terms><term name="and">und</term><term name="no date" form="short">o. J.</term><term name="month-03">März</term></terms></locale>';
+    const HD = W12Csl.compile(W12Csl.BUILTIN.harvard, "harvard", { locale: DE });
+    const hd = HD.cluster([{ key: "b" }], lib, false, ctx).text;
+    ok(/Ahrens und Weber/.test(hd), "a CSL locale file puts the terms in its language: " + hd);
+    const M = '<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0"><info><title>M</title><id>m</id></info><citation><layout><date variable="issued"><date-part name="day" suffix=". "/><date-part name="month"/></date></layout></citation></style>';
+    ok(W12Csl.compile(M, "m", { locale: DE }).cluster([{ key: "b" }], lib, false, ctx).text === "4. März", "… and its month names");
+    // in the app: the Settings button takes a locale file as well as a style
+    await go("settings/general"); await wait(300);
+    const inp = '#viewBody input[data-act-change="w12n-csl-file"]';
+    if (!(await p.$(inp))) { await ev(() => { const s = document.querySelector('[data-settings-cat], [data-act="set-cat"][data-v="general"]'); if (s) s.click(); }); await wait(300); }
+    await p.setInputFiles(inp, { name: "locales-de-DE.xml", mimeType: "application/xml", buffer: Buffer.from(DE) }); await wait(400);
+    ok(await ev(() => S.settings.w12nCslLocale && S.settings.w12nCslLocale.lang === "de-DE" && /Ahrens und Weber/.test(W11Bib.cluster([{ key: "b" }], { b: { id: "b", type: "book", title: "G", author: [{ family: "Ahrens" }, { family: "Weber" }], issued: { "date-parts": [[2017]] } } }, "harvard", false).text)), "loading the locale file in Settings applies it to the CSL styles");
+  });
 });

@@ -19,6 +19,9 @@
     "w12n.gGroupQ",
     "w12n.gGroupDel",
     "w12n.gGroupAdd",
-    "w12n.gGroupHelp"
+    "w12n.gGroupHelp",
+    "w12n.cslLocLoaded",
+    "w12n.cslLoc",
+    "w12n.cslLocHint"
   ]
 }
