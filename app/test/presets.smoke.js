@@ -197,8 +197,9 @@ const picks = () => [...document.querySelectorAll("#modalWrap [data-pst-pick]")]
   /* ---------- PRE-10: your own presets ---------- */
   await T("PRE-10", async ({ p, ev, ok, wait, openPresets }) => {
     await openPresets();
-    await ev(() => Presets.apply("ticktick"));
-    await p.fill("#pst-name", "My TickTick"); await p.press("#pst-name", "Enter"); await wait(300);
+    await ev(() => Presets.apply("ticktick")); await wait(300); // the apply redraws the dialog: type into the new name box
+    await p.fill("#pst-name", "My TickTick"); await p.press("#pst-name", "Enter");
+    await p.waitForFunction(() => Object.keys(S.settings.userPresets || {}).length > 0, null, { timeout: 5000 }); await wait(100);
     const s1 = await ev(() => { const m = S.settings.userPresets; const id = Object.keys(m)[0]; return { id, x: m[id], cards: [...document.querySelectorAll(".pst-card")].filter(c => c.querySelector('[data-act="pst-del"]')).map(c => c.querySelector(".pst-nm").textContent) }; });
     ok(s1.x.name === "My TickTick" && s1.x.settings.quickAddMode === "ticktick" && s1.x.settings.lookFeel === "ticktick" && s1.x.updatedAt > 0 && s1.cards.includes("My TickTick"), "Save current settings keeps every preset key (" + Object.keys(s1.x.settings).length + " settings) under its name");
     await ev(() => Presets.apply("trellis"));
