@@ -61,10 +61,10 @@ try { module.exports = GCalDirect; } catch (e) { /* browser */ }
 (function () {
   if (!globalThis.document || !globalThis.GXUI || !globalThis.GXUI._h) return;
   const W = GXUI;
-  const { IT, acct, setAcct, apps, authFor, direct, msgHTML, net, refresh, say, signIn, sw } = W._h;
+  const { IT, acct, setAcct, authFor, direct, msgHTML, net, refresh, say, signIn, sw } = W._h;
   const K = "gxGoogle", KEY = "gcal-refresh";
   const PF = () => { try { return TrellisPlatform.google ? TrellisPlatform : null; } catch (e) { return null; } }; // apps only (js/platform/platform.js)
-  const native = () => apps() && !!PF();
+  const native = () => !!(PF() && PF().env().app); // desktop / mobile shells; the installed web app (PWA) signs in like the page
   /** The token holder: the apps' keychain-backed Google sign-in, else the page's PKCE account (optionally refreshed by the sync server). */
   function gAuth() {
     if (!native()) return authFor(K, "google");
