@@ -4806,7 +4806,7 @@ test/taskwarrior-r3.test.js (TW3-xx), test/taskwarrior-r3.smoke.js (TW3S-xx), se
   Trellis modes `#Multi word project` takes the longest existing name; Todoist `+Ann` assigns the one person whose first
   name is Ann. The look-and-feel offer always has "Apply all".
 - **Repeats**: the next occurrence's planned day moves by the series step (Engine.buildNext); completing a task shows its
-  notice after COMPLETE_HOOKS, so their writes join the same undo step (one Ctrl+Z).
+  notice before COMPLETE_HOOKS as before; their writes then join the notice's undo step (UNDO_JOIN, set by js/taskwarrior/undo.js), so one Ctrl+Z undoes the completion.
 - **Calendar**: a timed planned date with an estimate and no timed start is a block in the Week / Day grid
   (calPlannedBlock); moving it moves `planned`.
 - **Imports / sources**: TickTick parentId rows are subtasks; a bare TaskPaper @tag naming an existing context is that

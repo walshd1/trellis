@@ -473,12 +473,12 @@ function completeTaskCore(id, opts = {}) {
   remindersChanged(t);
   logCompletion(1);
   S.alerts = S.alerts.filter(x => x !== id);
-  COMPLETE_HOOKS.forEach(fn => { try { fn(t, nxt); } catch (e) { console.error(e); } });
-  afterProjectStepDone(t);
-  // The notice (and its Undo) comes last, so the hooks' writes above (a reset timer on the next copy, …) belong to the same undo step: one Ctrl+Z undoes the completion.
   toast(nxt ? (nxt.due ? tx("toast.doneNextDue", { when: fmtWhen(nxt.due).toLowerCase() }) : nxt.start ? tx("toast.doneNextStarts", { when: fmtWhen(nxt.start).toLowerCase() }) : tx("toast.doneNextReady")) : r.ended ? tx("toast.doneLast") : r.paused ? (typeof LX === "function" ? LX("toast.donePaused", "Completed. The repeat is paused, so no next occurrence was added.") : "Completed. The repeat is paused, so no next occurrence was added.") : tx("toast.completed", { title: t.title.slice(0, 40) }), () => {
     Object.assign(t, before); saveTask(t); if (nxt) { delete S.tasks[nxt.id]; persistTask(nxt, true); } logCompletion(-1); remindersChanged(t);
   });
+  COMPLETE_HOOKS.forEach(fn => { try { fn(t, nxt); } catch (e) { console.error(e); } });
+  if (UNDO_JOIN) UNDO_JOIN(); // the hooks' writes (a reset timer on the next copy, …) join the completion's undo step: one Ctrl+Z undoes it
+  afterProjectStepDone(t);
   return t;
 }
 function reopenTask(id) {
@@ -697,6 +697,7 @@ function keepOtherWorkspaces(name, incoming) { return typeof wsCarryOver === "fu
 
 /* -- toasts -- */
 const UNDO_WRAP = []; // fns(undo) → undo: wrap a toast's Undo action (js/taskwarrior/undo.js ties it to its journal entry)
+let UNDO_JOIN = null; // () → void: writes since the last toast join that toast's undo step (js/taskwarrior/undo.js sets it)
 /* Pipes "toast:msg" first (js/security/redaction.js's SECURITY stage: secrets redacted before any "toast:show" listener sees
    the text), then Hooks.ask("toast:show", {msg, undo, keep}): false shows nothing */
 function toast(msg, undo, keep) {
