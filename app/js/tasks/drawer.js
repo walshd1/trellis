@@ -5,7 +5,7 @@
  *   cmt-edit, cmt-cancel, cmt-save, cmt-order, d-menu, d-dup, d-archive, d-cancel, d-trash, d-restore, d-skip,
  *   d-cancel-series, d-checklist-reset, d-backdate, d-backdate-x, d-backdate-ok, d-to-project, copy-ident,
  *   myday-toggle, ai-steps, ai-steps-apply, del-file, act-filter, act-all, act-open, d-sec, d-qdate, d-copy-title,
- *   d-copy-details, d-copy-link, d-done-edit, d-done-x, d-done-save. Registers: Layer points: act:lp-pick,
+ *   d-copy-details, d-copy-link, d-copy-id, d-done-edit, d-done-x, d-done-save. Registers: Layer points: act:lp-pick,
  *   act:cmt-del. Strings: drawer.*, plx.*, w9a.*.
  * Tests: ui-interact.smoke.js, wave9-ai.smoke.js.
  */
@@ -158,6 +158,7 @@ function drawRender() {
       <button data-act="d-copy-title">${ic("copy")}${esc(DT("drawer.copyTitle"))}</button>
       <button data-act="d-copy-details">${ic("note")}${esc(DT("drawer.copyDetails"))}</button>
       <button data-act="d-copy-link">${ic("link")}${esc(DT("drawer.copyLink"))}</button>
+      <button data-act="d-copy-id">${ic("copy")}${esc(LX("r10t.copyId", "Copy task ID"))}</button>
       <hr>
       <button data-act="d-dup">${ic("copy")}Duplicate</button>
       ${isDoneStatus(t) && t.completedAt ? `<button data-act="d-done-edit">${ic("history")}${esc(DT("drawer.editCompleted"))}</button>` : `<button data-act="d-backdate">${ic("history")}Complete as of an earlier time…</button>`}
@@ -492,6 +493,7 @@ function taskDetailsText(t) {
 }
 ACT["d-copy-title"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(t.title, DT("drawer.copiedTitle")); renderDrawer(); };
 ACT["d-copy-details"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(taskDetailsText(t), DT("drawer.copiedDetails")); renderDrawer(); };
+ACT["d-copy-id"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(t.id, LX("r10t.copiedId", "Task ID copied")); renderDrawer(); }; // Mindwtr: the id for [[task:id]] links, the CLI and the API
 ACT["d-copy-link"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(taskLink(t.id), DT("drawer.copiedLink")); renderDrawer(); };
 ACT["d-done-edit"] = () => { const t = cur(); if (!t || !t.completedAt) return; S.ui.drawerMenu = false; S.ui.doneEdit = t.id; renderDrawer(); const i = $("#d-done-at"); if (i) i.focus(); };
 ACT["d-done-x"] = () => { S.ui.doneEdit = null; renderDrawer(); };

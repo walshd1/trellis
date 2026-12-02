@@ -10,9 +10,9 @@
   const srcList = () => META().get("gxSources", []) || [];
   const srcSave = l => META().set("gxSources", l);
   const SRC_LABEL = () => Object.assign({ github: IT("srcGithub", "GitHub issues assigned to me"), gitlab: IT("srcGitlab", "GitLab issues assigned to me"), mstodo: IT("srcTodo", "Microsoft To Do"), outlookMail: IT("srcMail", "Flagged email (Outlook)"), planner: IT("srcPlanner", "Microsoft Planner") }, ...SOURCE_LABELS.map(f => f())); // + SOURCE_LABELS in push order: Gitea / Redmine (js/integrations/issue-sources.js), trackers
-  /** The project a source's tasks go into (its own name, else the source's label), made on first use. */
-  function srcProject(src, def) {
-    const name = src.projectName || def.label;
+  /** The project a source's tasks go into (its own name, else the source's label; a Microsoft To Do list: the list's name), made on first use. */
+  function srcProject(src, def, item) {
+    const name = GX.listProjectName(src, item) || src.projectName || def.label;
     const ex = liveProjects().find(p => String(p.name).toLowerCase() === name.toLowerCase());
     return (ex || createProject({ name })).id;
   }
@@ -27,11 +27,13 @@
     const dpush = typeof def.pushFor === "function" ? def.pushFor(src) : def.push; // Planner: true once a default plan is set
     const pushOn = !!(src.writeBack && dpush);
     // a shared space's record is matched only when this member made it (red team R11-03: no other member can plant a match)
-    const plan = GX.planSource(items, (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)).filter(t => typeof TrellisSpaces !== "object" || TrellisSpaces.ownRec(t)), { system: def.system, now: Date.now(), writeBack: !!src.writeBack, sourceId: src.id, push: pushOn ? dpush : false, projectId: pushOn && dpush === true ? srcProject(src, def) : null });
+    // Microsoft To Do: each list has its own project; new tasks in one of them are created in that list
+    const listProjects = {}; if (pushOn && dpush === true) items.forEach(it => { if (GX.listProjectName(src, it) && it.ref && it.ref.listId) { const pid = srcProject(src, def, it); if (!listProjects[pid]) listProjects[pid] = { listId: it.ref.listId, list: it.list }; } });
+    const plan = GX.planSource(items, (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)).filter(t => typeof TrellisSpaces !== "object" || TrellisSpaces.ownRec(t)), { system: def.system, now: Date.now(), writeBack: !!src.writeBack, sourceId: src.id, push: pushOn ? dpush : false, projectId: pushOn && dpush === true ? srcProject(src, def) : null, listProjects });
     const r = { created: 0, updated: 0, completed: 0, reopened: 0, closedRemote: 0, reopenedRemote: 0, pushed: 0, createdRemote: 0, deletedRemote: 0, unchanged: plan.unchanged, conflicts: plan.conflicts };
     const stamp = (id, ext) => { const t = S.tasks[id]; if (t) { t.ext = Object.assign({}, t.ext, ext, { syncedAt: Date.now() + 5 }); saveTask(t); } };
     for (const op of plan.ops) {
-      if (op.type === "create") { const f = Object.assign({}, op.fields); const done = f.status === "done"; f.status = "next"; f.projectId = srcProject(src, def); f.ext = op.ext; const t = createTask(f, { by: def.system }); if (done) completeTask(t.id); stamp(t.id, op.ext); r.created++; }
+      if (op.type === "create") { const f = Object.assign({}, op.fields); const done = f.status === "done"; f.status = "next"; f.projectId = srcProject(src, def, op.item); f.ext = op.ext; const t = createTask(f, { by: def.system }); if (done) completeTask(t.id); stamp(t.id, op.ext); r.created++; }
       else if (op.type === "update") { if (Object.keys(op.patch).length) { updateTask(op.id, op.patch, { by: def.system }); r.updated++; } stamp(op.id, op.ext); }
       else if (op.type === "complete") { completeTask(op.id); stamp(op.id, op.ext); r.completed++; }
       else if (op.type === "reopen") { reopenTask(op.id); stamp(op.id, op.ext); r.reopened++; }

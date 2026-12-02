@@ -218,8 +218,8 @@ const LF = (() => {
         if (q) parts.push(IT("offerQa", "the {name} quick-add syntax", { name: QA_NAMES[q] || q }));
         if (k) parts.push(IT("offerKeys", "the {name} keyboard shortcuts", { name: keyName(k) }));
         if (d) parts.push(L("cho.lfDetail", { mode: L(DETAIL[d]) }));
-        const one = parts.length === 1, bt = (v, l, p) => `<button type="button" class="btn sm ${p ? "primary" : ""}" data-act="lf-offer" data-v="${v}">${H(l)}</button>`;
-        offer = `<div class="callout lf-offer" role="status"><p>${H(IT("offer", "Also switch to {what}?", { what: parts.slice(0, -1).join(", ") + (one ? "" : IT("and", " and ")) + parts[parts.length - 1] }))}</p><div class="hstack">${one ? "" : bt("both", q && k && !d ? IT("offerBoth", "Switch both") : L("cho.lfAll"), 1)}${q ? bt("qa", IT("offerQaBtn", "Quick add only"), one) : ""}${k ? bt("keys", IT("offerKeysBtn", "Shortcuts only"), one) : ""}${d ? bt("detail", L("cho.lfDetailBtn"), one) : ""}${bt("no", IT("offerNo", "Keep my settings"))}<button type="button" class="btn sm" data-act="lf-more" data-v="${H(oid)}">${H(L("cho.lfMore", { name: MODES[oid].label() }))}</button></div></div>`;
+        const bt = (v, l, p) => `<button type="button" class="btn sm ${p ? "primary" : ""}" data-act="lf-offer" data-v="${v}">${H(l)}</button>`;
+        offer = `<div class="callout lf-offer" role="status"><p>${H(IT("offer", "Also switch to {what}?", { what: parts.slice(0, -1).join(", ") + (parts.length === 1 ? "" : IT("and", " and ")) + parts[parts.length - 1] }))}</p><div class="hstack">${bt("both", q && k && !d ? IT("offerBoth", "Switch both") : L("cho.lfAll"), 1)}${q ? bt("qa", IT("offerQaBtn", "Quick add only")) : ""}${k ? bt("keys", IT("offerKeysBtn", "Shortcuts only")) : ""}${d ? bt("detail", L("cho.lfDetailBtn")) : ""}${bt("no", IT("offerNo", "Keep my settings"))}<button type="button" class="btn sm" data-act="lf-more" data-v="${H(oid)}">${H(L("cho.lfMore", { name: MODES[oid].label() }))}</button></div></div>`;
       }
     }
     const n = notesLook();

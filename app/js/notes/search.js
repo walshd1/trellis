@@ -103,7 +103,10 @@ const W11S = (() => {
     if (!sc.has("task")) return { tasks: "none", rest: s, notes, c };
     const rest = s.replace(/(^|\s)in:\S+/gi, " ").replace(/\s+/g, " ").trim();
     const restC = rest === s ? c : compileQ(rest, extTask);
-    return { tasks: restC.needsAdvanced ? "w11" : "orig", rest, notes, c, restC };
+    // round 10 (Taskwarrior bug 2): parentheses alone don't need the note query language: "( +a or +b )" and "(paint or report)"
+    // go to the task filter, as a saved filter or a context does (one compiler for all three)
+    const parensOnly = restC.needsAdvanced && /[()]/.test(masked) && !compileQ(rest.replace(/[()]/g, " "), extTask).needsAdvanced;
+    return { tasks: restC.needsAdvanced && !parensOnly ? "w11" : "orig", rest, notes, c, restC };
   }
   W.plan = plan;
   if (origCSQ) {

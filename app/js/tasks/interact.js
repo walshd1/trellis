@@ -338,7 +338,7 @@
       h += sub("labels", IT("interact.labels"), "tag");
       if (one && typeof taskMenuExtrasHTML === "function") h += taskMenuExtrasHTML(one, mb); // js/tasks/outline.js: subtasks + repeat controls
       if (one && one.status === "inbox" && !one.deletedAt && !(one.notes || "").trim() && !(one.steps || []).length && !(one.links || []).length && !(one.attachments || []).length) h += mb("to-checklist", esc(IT("interact.toChecklist")), "steps");
-      h += "<hr>" + (one ? mb("dup", esc(IT("interact.duplicate")), "copy") : "") + mb("copy-title", esc(one ? IT("interact.copyTitle") : IT("interact.copyTitles")), "copy") + (one ? ((one.notes || "").trim() ? mb("copy-desc", esc(L("w13a.copyNotes")), "") : "") + mb("copy-details", esc(L("drawer.copyDetails")), "") + mb("copy-link", esc(IT("interact.copyLink")), "link") : "");
+      h += "<hr>" + (one ? mb("dup", esc(IT("interact.duplicate")), "copy") : "") + mb("copy-title", esc(one ? IT("interact.copyTitle") : IT("interact.copyTitles")), "copy") + (one ? ((one.notes || "").trim() ? mb("copy-desc", esc(L("w13a.copyNotes")), "") : "") + mb("copy-details", esc(L("drawer.copyDetails")), "") + mb("copy-link", esc(IT("interact.copyLink")), "link") + mb("copy-id", esc(LX("r10t.copyId", "Copy task ID")), "") : "");
       h += "<hr>" + mb("archive", esc(IT("interact.archive")), "archive") + mb("cancel", esc(IT("interact.cancel")), "x") + mb("trash", esc(IT("interact.trash")), "trash", `class="danger"`);
     }
     m.innerHTML = h; m.hidden = false;
@@ -353,7 +353,7 @@
   }
   /** Give a task a status from the menu: done completes it, a done task being moved elsewhere is reopened first. */
   function setStatus(t, v) { if (v === "done") completeTask(t.id); else if (isDoneStatus(t) && v !== "archived") { reopenTask(t.id); updateTask(t.id, { status: v }); } else updateTask(t.id, { status: v }); }
-  const CM_SAFE = new Set(["panel", "back", "full-menu", "open", "to-checklist", "dup", "copy-title", "copy-link", "rename", "copy-desc", "copy-details"]); // change no task
+  const CM_SAFE = new Set(["panel", "back", "full-menu", "open", "to-checklist", "dup", "copy-title", "copy-link", "copy-id", "rename", "copy-desc", "copy-details"]); // change no task
   const bulkGate = (n, run) => (globalThis.TW2 && TW2.confirmBulk ? TW2.confirmBulk(n, run) : (run(), true)); // round 3 (bug 2): js/taskwarrior/virtual-tags-and-timers.js
   /** Run a context menu command on its targets (several tasks ask for confirmation first where Taskwarrior's bulk limit says so), then close the menu or redraw it for a submenu. */
   function runMenu(cm, v) {
@@ -394,6 +394,7 @@
       case "dup": { const c = duplicateTaskAction(ids[0]); closeMenu(); if (c && S.openId) openDrawer(c.id); return; }
       case "copy-title": copy(ts.map(t => t.title).join("\n"), ts.length > 1 ? IT("interact.copiedTitles", 0, { count: ts.length }) : IT("drawer.copiedTitle")); break;
       case "copy-link": copy(linkFor(ids[0]), IT("drawer.copiedLink")); break;
+      case "copy-id": copy(ids[0], LX("r10t.copiedId", "Task ID copied")); break; // Mindwtr: the id for [[task:id]] links, the CLI and the API
       case "copy-desc": copy(ts[0].notes, L("w13a.notesCopied")); break; // as stored
       case "copy-details": copy(taskDetailsText(ts[0]), L("drawer.copiedDetails")); break; // the drawer's text (js/tasks/drawer.js)
       case "rename": closeMenu(); W13A.rename(ids[0]); return;
@@ -631,8 +632,15 @@
     if (S.openId && typeof renderDrawer === "function" && S.tasks[S.openId]) renderDrawer();
     scheduleRender(); return true;
   }
+  /* The row the pointer went down on is the one being dragged: when the page scrolls between the press and the drag start
+     (a drag towards a day further down Upcoming), the drag can start on the row that is now under the pointer instead. */
+  const PRESS_ROW_SEL = '#viewBody .row[data-id][draggable="true"]';
+  let downRow = null;
+  document.addEventListener("pointerdown", e => { downRow = e.button === 0 && e.target.closest ? e.target.closest(PRESS_ROW_SEL) : null; }, true);
+  document.addEventListener("pointerup", () => { downRow = null; }, true);
   document.addEventListener("dragstart", e => {
-    const row = e.target.closest && e.target.closest('#viewBody .row[data-id][draggable="true"]'); if (!row || !S.tasks[row.dataset.id]) return;
+    let row = e.target.closest && e.target.closest(PRESS_ROW_SEL); if (row && downRow && downRow !== row && downRow.isConnected) row = downRow;
+    if (!row || !S.tasks[row.dataset.id]) return;
     const id = row.dataset.id; TD.ids = S.sel.has(id) && S.sel.size > 1 ? [...S.sel].filter(x => S.tasks[x]) : [id];
     try { e.dataTransfer.effectAllowed = "move"; if (!e.dataTransfer.getData("text/plain")) e.dataTransfer.setData("text/plain", id); e.dataTransfer.setData("application/x-trellis-task", id); } catch (err) {}
     document.body.classList.add("task-dragging"); if (!S.dragging) { S.dragging = true; TD.mine = true; }

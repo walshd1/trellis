@@ -148,12 +148,12 @@ test("TickTick: preamble skipped, folders->areas, lists->projects, Inbox list no
   assert.ok(!plan.error, plan.error);
   assert.deepStrictEqual(plan.areas.map((a) => a.name), ["Work", "Home"]);
   assert.deepStrictEqual(plan.projects.map((p) => [p.name, p.areaKey]), [["Website", "a1"], ["Chores", "a2"]]);
-  assert.strictEqual(plan.tasks.length, 6); // child row folded into parent
+  assert.strictEqual(plan.tasks.length, 7); // the child row is a subtask (round 10, FULL-TICKTICK bug 2)
   const packing = plan.tasks.find((t) => t.title === "Packing");
   assert.strictEqual(packing.projectKey, undefined);
   assert.deepStrictEqual(plan.projects[0].sections.map((s) => s.title), ["Doing"]);
 });
-test("TickTick: fields — priority, tags, dates in source zone, reminders, child steps", () => {
+test("TickTick: fields — priority, tags, dates in source zone, reminders, child rows as subtasks", () => {
   const plan = I.ticktick(TICKTICK);
   const copy = plan.tasks.find((t) => t.title === "Write copy");
   assert.strictEqual(copy.priority, 3);
@@ -162,8 +162,11 @@ test("TickTick: fields — priority, tags, dates in source zone, reminders, chil
   assert.strictEqual(copy.start, "2026-11-16T09:00");
   assert.strictEqual(copy.due, "2026-11-20T16:30");
   assert.deepStrictEqual(copy.reminders.map((r) => [r.type, r.anchor, r.offsetMin]), [["rel", "due", -15]]);
-  assert.deepStrictEqual(copy.steps.map((s) => [s.text, s.done]), [["Pick fonts", true]]);
-  assert.strictEqual(copy.taskMode, "list");
+  const fonts = plan.tasks.find((t) => t.title === "Pick fonts"); // a subtask with its own fields, not a checklist step
+  assert.strictEqual(fonts.parentKey, copy.key);
+  assert.strictEqual(fonts.projectKey, copy.projectKey);
+  assert.strictEqual(fonts.status, "done");
+  assert.deepStrictEqual(copy.steps, []);
   assert.strictEqual(copy.status, "inbox");
   assert.strictEqual(copy.createdAt, Date.UTC(2026, 10, 1, 9));
   assert.strictEqual(copy.order, -1099511627776);

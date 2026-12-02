@@ -345,7 +345,7 @@ const Engine = (() => {
     return Object.assign({}, nx, { id: t.id, status: OPEN.has(t.status) ? t.status : "next", createdAt: t.createdAt, copiedFrom: t.copiedFrom || undefined,
       relations: t.relations || [], comments: t.comments || [], timeSpent: t.timeSpent || 0, myDay: null, lastDoneAt: at.getTime(), doneCount: (t.doneCount || 0) + 1 });
   }
-  /** The next live instance of a series from a Recur result `r` (dates, occurrence, reset checklist, shifted reminders). */
+  /** The next live instance of a series from a Recur result `r` (dates, occurrence, reset checklist, shifted reminders and planned day). */
   function buildNext(t, r, now, newId) {
     const anchorOld = t.due || t.start || t.reviewAt;
     const anchorNew = r.due || r.start || r.reviewAt;
@@ -361,6 +361,8 @@ const Engine = (() => {
       createdAt: now.getTime(), updatedAt: now.getTime(), copiedFrom: t.id, relations: [], comments: [],
     });
     if (next.relStart && next.due) next.start = computeRelStart(next.due, next.relStart);
+    // The planned day ("I plan to do it on") moves by the same step as the series' anchor (Taskwarrior scheduled moves with due).
+    if (t.planned && delta != null) next.planned = hasTime(anchorOld) ? shiftStr(t.planned, delta) : addDays(t.planned, Math.round(delta / 1440));
     return next;
   }
   /**

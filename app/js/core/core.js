@@ -473,11 +473,12 @@ function completeTaskCore(id, opts = {}) {
   remindersChanged(t);
   logCompletion(1);
   S.alerts = S.alerts.filter(x => x !== id);
+  COMPLETE_HOOKS.forEach(fn => { try { fn(t, nxt); } catch (e) { console.error(e); } });
+  afterProjectStepDone(t);
+  // The notice (and its Undo) comes last, so the hooks' writes above (a reset timer on the next copy, …) belong to the same undo step: one Ctrl+Z undoes the completion.
   toast(nxt ? (nxt.due ? tx("toast.doneNextDue", { when: fmtWhen(nxt.due).toLowerCase() }) : nxt.start ? tx("toast.doneNextStarts", { when: fmtWhen(nxt.start).toLowerCase() }) : tx("toast.doneNextReady")) : r.ended ? tx("toast.doneLast") : r.paused ? (typeof LX === "function" ? LX("toast.donePaused", "Completed. The repeat is paused, so no next occurrence was added.") : "Completed. The repeat is paused, so no next occurrence was added.") : tx("toast.completed", { title: t.title.slice(0, 40) }), () => {
     Object.assign(t, before); saveTask(t); if (nxt) { delete S.tasks[nxt.id]; persistTask(nxt, true); } logCompletion(-1); remindersChanged(t);
   });
-  COMPLETE_HOOKS.forEach(fn => { try { fn(t, nxt); } catch (e) { console.error(e); } });
-  afterProjectStepDone(t);
   return t;
 }
 function reopenTask(id) {
