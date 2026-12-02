@@ -170,8 +170,8 @@ actLayers("tc-mode", "tc-day", "tc-nav"); // Layers "act:tc-…" (CONTRACT.md se
 
 /* -- the page: js/calendar/calendar-page.js (Lazy group "calendar"; CONTRACT.md section 5 "Lazy groups") -- */
 // With it, the page's decorations (lunar festivals, holidays and lunar dates, week numbers: their AFTER entries and styles) and the
-// calendar Settings UI (subscriptions' list and form; the holidays and week-number sections).
-Lazy.group("calendar", { files: ["js/calendar/calendar-page.js", "js/calendar/lunar-festivals.js", "js/calendar/holidays.js", "js/calendar/week-numbers.js", "js/calendar/subscriptions-ui.js"], eager: "idle", kb: 55, area: "calendar" });
+// calendar Settings UI (subscriptions' list and form; the holidays and week-number sections; External calendars and the project-link picker).
+Lazy.group("calendar", { files: ["js/calendar/calendar-page.js", "js/calendar/lunar-festivals.js", "js/calendar/holidays.js", "js/calendar/week-numbers.js", "js/calendar/subscriptions-ui.js", "js/calendar/external-calendars-ui.js"], eager: "idle", kb: 60, area: "calendar" });
 Lazy.body("calendar", "calendar"); // "Loading…" until the page is there, then the page's BODY.calendar (its body:calendar layers)
 // Keeps the grid's binding at this place among the AFTER entries (drag, resize, keys, scroll; calPageAfter is the page's).
 AFTER.push(meta => { if (meta.kind === "calendar" && typeof calPageAfter === "function") calPageAfter(meta); });

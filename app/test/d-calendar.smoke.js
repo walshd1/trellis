@@ -8,8 +8,9 @@
      DCAL-03 first open from the sidebar: the month grid, toolbar, week numbers and a holiday draw; drag-to-move still works
      DCAL-04 a subscribed calendar still shows after a reload (Today and the calendar page), with the page not loaded first
      DCAL-05 Upcoming's calendar-event lines and the planned-time block helpers work while the page is not loaded
-     DCAL-06 Settings → Calendar: the subscriptions, holidays and week-number sections keep their places before the page has
-             loaded, and they draw and work (form, feed switch, week numbers, lunar dates)
+     DCAL-06 Settings → Calendar: the subscriptions, holidays, week-number and External calendars sections keep their places before the page has
+             loaded, and they draw and work (form, feed switch, week numbers, lunar dates, feed colour)
+     DCAL-07 (f-split) the project-link picker loads the "calendar" group on first use through its Lazy.act stub
    Run: NODE_PATH=<repo>/node_modules node app/test/d-calendar.smoke.js   (ONLY=DCAL-02 runs one) */
 "use strict";
 const path = require("path");
@@ -38,14 +39,15 @@ async function T(b, id, fn) {
   try {
     await T(b, "DCAL-01", async ({ ok, ev, open }) => {
       const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-      const files = ["calendar-page", "lunar-festivals", "holidays", "week-numbers", "subscriptions-ui"];
+      const files = ["calendar-page", "lunar-festivals", "holidays", "week-numbers", "subscriptions-ui", "external-calendars-ui"];
       ok(files.every(f => !html.includes(`src="js/calendar/${f}.js"`) && !html.includes(`href="js/calendar/${f}.js"`)), "no script or preload tag for the group's files");
       ok(["calendar.js", "subscriptions.js", "external-calendars.js", "subscription-visibility.js", "ics-fetch.js", "lunar.js"].every(f => html.includes(`src="js/calendar/${f}"`)), "state, subscriptions, feeds and lunar dates stay at start-up");
       await open("inbox");
       const g = await ev(() => { const x = Lazy.list().find(y => y.id === "calendar"); return x && { files: x.files, key: x.key || null, eager: x.eager, on: Lazy.on("calendar"), loaded: Lazy.loaded("calendar") }; });
-      ok(g && g.files.length === 5 && g.files[0] === "js/calendar/calendar-page.js" && g.key === null && g.eager === "idle" && g.on, "Lazy group \"calendar\": five files, no switch, idle");
+      ok(g && g.files.length === 6 && g.files[0] === "js/calendar/calendar-page.js" && g.files[5] === "js/calendar/external-calendars-ui.js" && g.key === null && g.eager === "idle" && g.on, "Lazy group \"calendar\": six files, no switch, idle");
       ok(g && !g.loaded, "not loaded while the browser has not been idle and the page has not been drawn");
       ok(await ev(() => typeof calToolbar === "undefined" && typeof calMode === "function" && typeof calItems === "function" && typeof calScheduleTask === "function" && typeof W7U === "object" && typeof W7Lunar === "object"), "page code absent; state, items, mutations, W7U and W7Lunar present");
+      ok(await ev(() => !GXUI._h.feedsHTML && typeof GXUI.filterEvents === "function" && typeof GXUI.calendarsShown === "function" && typeof GXUI.linkedNow === "function" && typeof ACT["gx-plink-pick"] === "function" && typeof ACT["gx-feed-color"] === "function"), "f-split: the External calendars Settings UI is not loaded yet; the event filter, toggle bar helpers and ACT stubs are");
     });
 
     await T(b, "DCAL-02", async ({ p, ok, ev, open }) => {
@@ -131,6 +133,23 @@ async function T(b, id, fn) {
       ok(await ev(() => S.settings.calWeekNumbers === "off"), "choosing Off saves calWeekNumbers");
       await p.click('input[data-act-change="w6u-set"][data-k="calLunar"]'); await p.waitForTimeout(200);
       ok(await ev(() => S.settings.calLunar === true), "the lunar switch saves calLunar");
+      ok(ids.indexOf("gx-feeds") >= 0 && ids.indexOf("gx-feeds") === ids.indexOf("gx-cal") + 1, "f-split: External calendars keeps its place (right after Two-way calendar sync): " + ids.join(","));
+      ok(await ev(() => !!document.querySelector('.gx-feed[data-gx-feed="f1"] input[data-act-change="gx-feed-color"]')), "f-split: the External calendars section draws the feed (lazy, js/calendar/external-calendars-ui.js)");
+      await p.locator('.gx-feed[data-gx-feed="f1"] input[data-act-change="gx-feed-color"]').evaluate(el => { el.value = "#22aa44"; el.dispatchEvent(new Event("change", { bubbles: true })); }); await p.waitForTimeout(200);
+      ok(await ev(() => (S.settings.gxFeeds || {}).f1 && S.settings.gxFeeds.f1.color === "#22aa44"), "f-split: its colour picker saves gxFeeds");
+    });
+
+    /* DCAL-07 (f-split): before the group has loaded, the project's Link calendar event button (eager AFTER card) loads the
+       picker through its Lazy.act stub and opens it. */
+    await T(b, "DCAL-07", async ({ p, ok, ev, open }) => {
+      await open("inbox");
+      const pid = await ev(() => { const pr = createProject({ name: "Launch" }); go("project-" + pr.id); return pr.id; });
+      await p.waitForSelector('#viewBody .gx-plink [data-act="gx-plink-pick"]', { timeout: 20000 });
+      ok(await ev(() => !Lazy.loaded("calendar")), "the linked-event card draws before the group is loaded");
+      await p.click('#viewBody [data-act="gx-plink-pick"]');
+      await p.waitForSelector("#modalWrap .gx-pick", { timeout: 20000 });
+      ok(await ev(() => Lazy.loaded("calendar") && /Link calendar event/.test(document.querySelector("#modalWrap .gx-pick").innerText)), "the picker loads the group and opens");
+      ok(await ev(p => !S.projects[p].calLink, pid), "nothing is linked until an event is picked");
     });
   } catch (e) { fails++; console.log("FAIL " + e.message); }
   await b.close();

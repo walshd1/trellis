@@ -1,4 +1,4 @@
-/* Embeds, link cards and diagrams (js/notes/docs-embeds.js + the editor registries in js/notes/editor.js), ids DXE-xx, cited in
+/* Embeds, link cards and diagrams (js/notes/docs-embeds.js, js/notes/drawing-editor.js + the editor registries in js/notes/editor.js), ids DXE-xx, cited in
    docs/benchmarks/FULL-AFFINE.md (18, 19, 20) and FULL-ANYTYPE.md (49, 50). Real keyboard (slash menu) and mouse (drawing).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/docs-embeds.smoke.js */
 "use strict";
@@ -61,6 +61,7 @@ H.run(async () => {
      shows the drawing; values are sanitised (colour outside the palette, text escaped). */
   await T("DXE-04", async ({ p, ev, ok, wait }) => {
     const pid = await newPage(p, "Sketch", "Top");
+    ok(await ev(() => !DXE._drawEd && !ACT["dxe-save"] && typeof DXE.drawing.parse === "function" && typeof DXE.drawing.svg === "function"), "f-split: the drawing editor (js/notes/drawing-editor.js) is not loaded before first use; parse / svg are");
     await slash(p, pid, "drawing"); await wait(400);
     ok(await ev(() => !!document.querySelector("#modalWrap .dxe-stage svg")), "the drawing canvas opens");
     await p.click('#modalWrap [data-act="dxe-tool"][data-v="rect"]');
@@ -74,6 +75,8 @@ H.run(async () => {
     ok(await ev(() => document.querySelectorAll("#viewBody .afe-ext-drawing svg rect[data-k], #viewBody .afe-ext-drawing svg polyline").length === 2), "the page shows the drawing");
     const bad = await ev(() => DXE.drawing.svg(DXE.drawing.parse('```drawing\n{"items":[{"t":"text","x":5,"y":5,"s":"<script>x</script>","c":"red;fill:url(javascript:1)"}]}\n```')));
     ok(!/<script/.test(bad) && /&lt;script&gt;/.test(bad) && !/javascript/.test(bad), "drawing values are sanitised");
+    const re = await ev(async () => { const el = document.querySelector("#viewBody .afe-ext-drawing"); await DXE.drawing.open(el); const n = document.querySelectorAll("#modalWrap .dxe-stage svg [data-k]").length; closeModal(); return n; });
+    ok(re === 2, "f-split: DXE.drawing.open (now a Promise) reopens the saved drawing in the editor: " + re);
   });
 
   /* DXE-05: link cards: without a server a plain card; with the sync server its title comes from the server's preview. */
