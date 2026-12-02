@@ -948,7 +948,7 @@ const SyncEnc = (() => {
     const keys = M() && M().get("syncEncKeys", null);
     if (keys && typeof keys === "object") for (const [salt, raw] of Object.entries(keys)) { try { ring.setKey(salt, await TrellisSync.importKey(raw)); } catch (e) {} }
   })();
-  function persist() { if (M()) M().set("syncEnc", Object.assign({ on: ring.on, salt: ring.savedSalt, iterations: ring.iterations, remember }, ring.state())); if (remember) storeKeys(); }
+  function persist() { if (M()) M().set("syncEnc", Object.assign({ on: ring.on, salt: ring.savedSalt, iterations: ring.iterations, remember }, ring.state(), !ring.on && saved().remoteSealed ? { remoteSealed: true } : {})); if (remember) storeKeys(); }
   async function storeKeys() {
     if (!M()) return; const out = {};
     for (const s of ring.salts()) { try { out[s] = await TrellisSync.exportKey(ring.getKey(s)); } catch (e) {} }
@@ -976,7 +976,10 @@ const SyncEnc = (() => {
   }
   return {
     ring, loaded, persist, setRemember, withPassphrase,
-    state: () => ({ on: ring.on, unlocked: ring.on && ring.hasKey(), remember, pending: pending.slice(), salt: ring.salt }),
+    state: () => ({ on: ring.on, unlocked: ring.on && ring.hasKey(), remember, pending: pending.slice(), salt: ring.salt, remoteSealed: !ring.on && !!saved().remoteSealed }),
+    /** A sync found the sync location sealed while encryption is off here (a fresh device): Settings → Sync then asks for the
+        passphrase or the recovery phrase instead of offering to turn encryption on (FULL-ANYTYPE bug 2). Device meta only. */
+    markRemoteSealed(on) { if (!M() || !!saved().remoteSealed === !!on) return; M().set("syncEnc", Object.assign({}, saved(), { remoteSealed: !!on })); },
     /** Turn encryption on (keys derived now; the next sync writes encrypted data). */
     async enable(passphrase, opts = {}) {
       if (!passphrase || String(passphrase).length < 8) throw { code: "weak_passphrase", message: "Use a passphrase of at least 8 characters." };
@@ -1040,6 +1043,8 @@ function syncNow(providerId) {
   if (Hooks.ask("sync:before", c)) {
     SYNC_HOOKS.start.forEach(fn => { try { fn(providerId); } catch (e) { console.error(e); } });
     c.result = Store.withOrigin("sync", () => syncNowRun(providerId));
+    // the sync location holds sealed data and encryption is off here: Settings → Sync asks for the passphrase or phrase
+    if (c.result) Promise.resolve(c.result).then(() => SyncEnc.markRemoteSealed(false), e => { if (e && e.code === "needs_passphrase" && e.encryptedOff) SyncEnc.markRemoteSealed(true); });
   }
   Hooks.emit("sync:after", c);
   return c.result;

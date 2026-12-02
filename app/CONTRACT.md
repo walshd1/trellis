@@ -4064,7 +4064,7 @@ Code whose job is to make other code safe: the sanitiser and DOM safety net, sec
 - `js/security/sanitizer.js` (start-up; `Sanitizer`): One HTML sanitiser for everything rendered from Markdown or HTML (window.TrellisSanitize, notesMarkdownHTML's final scrub) and the DOM safety net (Sanitizer. Registers: `Pipes: md:out`. Tests: redteam-client2.smoke.js, redteam-client3.smoke.js, wave11-sec.smoke.js.
 - `js/security/client-hardening.js` (start-up): Trellis red-team client fixes, part 2. ACT: `rtc-img-load`. Registers: `Store.intercept ×2`, `Pipes: md:out`. Strings: `rtc.*`. Tests: redteam-client.smoke.js, redteam-depth.smoke.js.
 - `js/security/applock.js` (lazy, loaded by `js/core/ui-base.js`; `AppLock`): App lock (prefix lk, strings lock.*; CONTRACT.md "App lock", docs/SECURITY-MODEL.md "App lock"). Clean room from the documented behaviour of Anytype's PIN lock: an … Stored: `trellis-autobackup-v1`. Strings: `common.*`, `ix.*`, `lock.*`, `p2p.*`. Tests: applock.smoke.js.
-- `js/security/recovery-phrase.js` (lazy, loaded by `js/sync/sync-settings.js` and the direct-sync screens; `RecoveryPhrase`): the generated 12-word recovery phrase (BIP-39 English wordlist encoding of 128 random bits + 4-bit SHA-256 checksum). The normalised phrase is the sync encryption passphrase (same PBKDF2 → AES-256-GCM path); shown once, confirmed by re-entry, restores on any device; the P2P recovery code (16 bytes) is also shown and accepted as 12 words. ACT: `rp-next`, `form:rp-confirm`, `form:rp-restore` (`rp-open` stub in sync-settings.js). Strings `rp.*`. Tests: r3-affine.smoke.js PGS-103.
+- `js/security/recovery-phrase.js` (lazy, loaded by `js/sync/sync-settings.js` and the direct-sync screens; `RecoveryPhrase`): the generated 12-word recovery phrase (BIP-39 English wordlist encoding of 128 random bits + 4-bit SHA-256 checksum). The normalised phrase is the sync encryption passphrase (same PBKDF2 → AES-256-GCM path); shown once, confirmed by re-entry, restores on any device; the P2P recovery code (16 bytes) is also shown and accepted as 12 words. ACT: `rp-next`, `form:rp-confirm`, `form:rp-restore` (`rp-open` stub in sync-settings.js). Strings `rp.*`. Round 10 (FULL-ANYTYPE bug 2): "Use your recovery phrase" is offered whenever encryption is off too; a sync that finds the location sealed while encryption is off sets device meta `syncEnc.remoteSealed` (`SyncEnc.markRemoteSealed`, `SyncEnc.state().remoteSealed`; cleared by a plain sync or turning encryption on), and Settings → Sync then shows "Locked" with a passphrase form (`form:px-enc-join`) and the phrase; either turns encryption on (`SyncEnc.enable`) and the sync that follows restores the data. Tests: r3-affine.smoke.js PGS-103, r10-collab.smoke.js R10C-01.
 - `lib/applock.js` (lazy, loaded by `js/core/ui-base.js`; `AppLockCore`): Trellis app lock, pure part (CONTRACT.md "App lock". Stored: `trellis-lock-v1`. Tests: applock.smoke.js, applock.test.js.
 
 **See also:** docs/SECURITY-MODEL.md; [Render guards in shared spaces](#shared-spaces-on-the-device) (spaces).
@@ -4214,6 +4214,11 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
   and on Ctrl+Shift+L (Cmd+Shift+L); without a lock it points to Settings.
 - **Biometrics**: a "Use biometrics" button appears only when a Capacitor `NativeBiometric` plugin is present
   (`verifyIdentity`); none ships today and no native code was added.
+- **Passkey** (round 10): with a user-verifying platform authenticator on a secure page, Settings → App lock offers "Add a
+  passkey" (form `lk-pk-add`, current secret required) and "Remove the passkey" (`lk-pk-off`); the record gains `pk: {id,
+  spki, alg}` (lib/applock.js `norm` keeps only a well-formed one). The lock screen shows "Use passkey" (`#lkPk`); the
+  assertion is verified in the page against `pk` (`AppLock.pkVerify`); success resets the counter like a right PIN. It gates
+  the screen only (docs/SECURITY-MODEL.md "Passkey unlock"). Strings `lock.pk*`.
 - It does not encrypt anything (a privacy screen; the Settings section says so): see docs/SECURITY-MODEL.md "App lock".
 API: `AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), html(), rec(), locked(), wipe()}`;
 `AppLockCore = {KEY, ITER, MIN_ITER, IDLE_CHOICES, check(kind, s), hashSecret(s, salt?, iter?), verify(rec, s), delayFor(n),
@@ -5067,6 +5072,7 @@ The multi-user networking layer of docs/P2P-MULTIUSER-PLAN.md: device identity a
 
 - `js/spaces/spaces.js` (start-up; `TrellisSpaces`): Trellis shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md Feature 2, steps S3 and S4. ACT: `sp-on`, `sp-open`, `sp-share`, `sp-sync`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `SWEEP_HOOKS`, `PALETTE_PROVIDERS`, `Store.on`, `Store.intercept ×3`, `Store.snapshotHook`, `Hooks: task:complete`, `Pipes: task:patch`, `Layers: filter:compile, filter:search`, `SETTINGS_CATEGORY_OF: sp-spaces`. Strings: `sp.*`. Tests: ai-build.smoke.js*, collab.smoke.js*, crdt-converge.test.js, edgeless-live.smoke.js*, extension-order.smoke.js*, live-edit.smoke.js*, live.smoke.js*, pages-parity.smoke.js*, r10.smoke.js, r11.smoke.js, r12.smoke.js*, r13.smoke.js*, r15.test.js, r16.smoke.js*, space-view-state.smoke.js, spaces-e2e.smoke.js, spaces-r3.smoke.js, spaces.smoke.js, zk-more.smoke.js*.
 - `js/spaces/p2p.js` (start-up; `TrellisP2P`): Direct sync between devices, the start-up stub (docs/P2P-MULTIUSER-PLAN.md P4, P6. ACT: `p2p-on`, `p2p-open`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: p2p-direct`. Stored: `meta p2p`. Strings: `p2p.*`. Tests: p2p-lan.test.js*, p2p-signal.smoke.js*, p2p.smoke.js, r15.smoke.js*.
+- `js/spaces/share-ui.js` (lazy, loaded by `js/spaces/spaces.js` and js/notes/docs-publish-ui.js; `TrellisShareUI`): per-page sharing, guests and project roles, the device side (round 10). ACT: `shr-open`, `shr-reload`, `shr-edit`, `shr-cancel`, `form:shr-save`, `form:shr-cmt`, `shr-level`, `form:shr-add`, `form:shr-guest`, `shr-copy`, `shr-proj`, `shr-pj`, `shr-prole`. Registers: `BODY`. Strings: `r10c.*`. Routes: `shared` (registered by spaces.js). Tests: r10-collab.smoke.js, server/test/space-share.test.js.
 - `js/spaces/collab.js` (lazy, loaded by `js/spaces/spaces.js`): Trellis collaboration inside shared spaces. ACT: `form:spc-share`, `spc-asg`, `spc-asg-me`, `spc-ntf`, `spc-space`, `form:spc-send`, `spc-reply`, `spc-reply-x`, `spc-ref-x`, `spc-react-pick`, `spc-react`, `spc-edit`, `spc-edit-cancel`, `form:spc-edit`, `spc-del`, `spc-open-ref`, `spc-discuss`, `spc-mention`. Registers: `ROUTES`, `AFTER`, `NAV_EXTRA`, `DRAWER_SECTIONS`, `ROW_META`, `QA_LAYERS`, `BODY`, `Store.intercept ×2`. Stored: `localStorage trellis-lock-v1`, `trellis-lock-v1`. Strings: `afa.*`, `afd.*`, `dx.*`, `focus.*`, `i7.*`, `lock.*`, `plx.*`, `spc.*`, `sub.*`, `tpl.*`, `vx.*`, `w6d.*`. Routes: `space-chat`. Tests: collab.smoke.js.
 - `js/spaces/identity.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisIdentity`): Trellis device identity (docs/P2P-MULTIUSER-PLAN.md "F-A". Tests: bytes.test.js, envelope4.test.js, identity.test.js, p2p-lan.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, peer-proto.test.js, r14.test.js, r15.smoke.js*, r15.test.js, r16.test.js, roster.test.js, spaces-e2e.smoke.js*, spaces-e2e.test.js.
 - `js/spaces/live-board.js` (lazy, loaded by `js/spaces/live.js`; `TrellisLiveBoard`): Trellis shared spaces, whiteboard presence (docs/P2P-MULTIUSER-PLAN.md step S9. Tests: edgeless-live.smoke.js.
@@ -5797,6 +5803,27 @@ until this device joins or creates a space: with none, every hook returns at onc
 
 #### Collaboration in shared spaces
 
+**Page shares, guests and project roles** (round 10, package "collab"; server/src/space-share.js, js/spaces/share-ui.js;
+FULL-APPFLOWY 128/129, FULL-AFFINE 172, FULL-PLANE gaps 2 and 9). Plain spaces only (an end-to-end encrypted space answers
+409 `encrypted`: the server cannot read its pages). space.json `shares` `{pageId: {memberId: "view" | "comment" | "edit"}}` and
+`projectRoles` `{projectId: {memberId: "viewer" | "commenter" | "editor"}}`, set by admins and the owner (`POST
+/v1/spaces/:id/shares {page, member, level | null}`, `POST …/project-roles {project, member, role | null}`; GET both); a
+member's view (`GET /v1/spaces/:id`) carries `myProjects` `{projectId: role}` and `mySharedCount` (admins: `shares`,
+`projectRoles`). The member role **guest** (invited like any role, plain spaces only; `POST …/invites {role: "guest", share:
+{page, level}}` also shares one page with whoever joins) reaches nothing but `GET /v1/spaces/:id` (its own entry only, no
+member list), `GET …/shared` (its pages: `{pages: [{id, title, level, at}]}`), `GET …/shared/:pid` (`{page: {id, title, body,
+comments, updatedAt}, level, names}`), `PUT …/shared/:pid {title?, body?, base}` (edit level; 409 `page_changed` with the
+current page when `base` ≠ its updatedAt), comments on its pages and leaving (src/space-authz.js `GUEST`). Effective rank on
+a record: the space role, replaced by the project role of the record's project (a task's or page's `projectId`, a project's
+own id), raised by a page share; the server checks it on every write path (403 `scope_forbidden`: delta, PUT /v1/data and
+REST after the merge, comments, live `op`/`sync`, the shared-page PUT); synced settings need the space's editor role. A
+viewer or commenter with an editor grant pushes (its sync is no longer pull-only). Reads are not narrowed for members. The
+device: a guest's space is no workspace (no sync, no live channel, no chat); `TrellisSpaces.recRank(wsId, coll, rec)` drives
+roleGuard and the read-only editors per record; "Shared with me" (route `shared`, Extras) lists every space's shared pages
+and opens them in a dialog (rendered by lib/doc-render.js; comment box at comment level; title and Markdown editor at edit
+level); the page Share dialog's "People with access" box (`[data-dxp-people]`) manages a page's shares and makes guest invite
+links; Members → "Project roles…" sets project roles.
+
 **Collaboration finer than a whole workspace** (round "collab": js/spaces/collab.js `TrellisCollab`, loaded on demand by
 `TrellisSpaces.loadCollab()` (`lzJS("spaces/collab")`) once this device is an active member of a space or when a project is
 shared; server/src/space-collab.js). Personal use loads none of it; until it loads, the start-up delegators
@@ -5855,8 +5882,15 @@ shared; server/src/space-collab.js). Personal use loads none of it; until it loa
   hidden), mentions only (the default) or nothing (mention notices from the chat are dropped too; device meta
   `ws:<id>:collab.ntf`). Viewers read and see why they cannot post; commenters and up post. Operations are an append-only log on the
   server (`GET`/`POST …/chat`), folded on each device (an edit or reaction counts only from the message's author / the
-  reacting member; a deletion from the author or an admin). Everything other members wrote is shown through `esc()` only.
-  Files are not attached to messages (attach them to the item and link it).
+  reacting member; a deletion from the author or an admin). Everything other members wrote is escaped first (`esc()`); round
+  10 (FULL-ANYTYPE gap 7) then renders a small Markdown on the escaped text (`textHTML`: ``` blocks, `code`, **bold**,
+  *italic*, ~~strike~~, `[label](https://…)` and bare http(s) links with `target="_blank" rel="noopener noreferrer nofollow"`,
+  "- " bullets, "> " quotes; no tag ever comes from the text). Attachments (round 10, plain spaces, editors and up: the
+  attachment store's rule): the composer's file input uploads up to 4 files (≤ 25 MB each) to `PUT
+  /v1/attachments/chat/<msgid>-<name>` first, then the `msg` carries `files: [{p, name, size, type}]` (the server checks the
+  shape; a message may have files and no text); members see chips (images also as a thumbnail from a blob URL) and
+  download with their token (ACT `spc-file`); the orphan sweep keeps files the chat names. End-to-end spaces offer no
+  attachments (the files would be stored unsealed).
 - **End-to-end spaces.** Chat operations and notices are sealed boxes (js/spaces/spaces-e2e.js `sealBox` / `openBox`:
   `{format: "trellis-space-box", v: 1, k: "chat" | "note", ch, epoch, kid, ctr, iv, data, sig}`, AES-GCM under
   `HKDF(K_s, "trellis-chat-v1" | "trellis-note-v1")`, signed by the device key; opened only from an active roster member with

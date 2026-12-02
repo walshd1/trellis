@@ -332,13 +332,28 @@ const TrellisLiveEdit = (() => {
     ask(S, false);
     return false;
   }
+  /**
+   * The stretch of text (the block's copy, not in the session yet) that this device typed itself: {from, to} indices of text.
+   * Taken only when the copy is the session's base text (its "0" characters, removed ones included) with one stretch typed
+   * in at one spot (nothing of the base removed) that the session does not already show there; anything else (a copy with
+   * other people's saved edits, several changes) gives an empty span and the plain line-up of joinMerge.
+   */
+  function ownSpan(doc, text) {
+    const none = { from: 0, to: 0 };
+    let base = ""; for (const r of doc.runs()) if (r.s === SQ.BASE) base += r.t;
+    const d = SQ.diff(base, text); if (d.del > 0 || !d.ins) return none;
+    if (doc.text().slice(d.pos, d.pos + d.ins.length) === d.ins) return none; // the session holds it already (a save of it)
+    return { from: d.pos, to: d.pos + d.ins.length };
+  }
   /** This device's session `mine` comes second to `them` for the same block: carry its text over and continue in `them`. */
   function giveWay(mine, them) {
     if (!them.doc) { ask(them, true); return; }
     reconcile(mine); if (!mine.el) return;
     // characters this device typed and the block's base text: the others' typing in `mine` is carried by its authors
     const sites = []; mine.doc.runs().forEach(r => { if (!r.d) for (let k = 0; k < r.n; k++) sites.push(r.s); });
-    const res = SQ.joinMerge(them.doc, mine.doc.text(), { allow: i => sites[i] === mine.site || sites[i] === "0", chunk: WIRE_INSERT });
+    // own: this device's typing is not in `them` (another session): never lined up letter by letter with what the others typed
+    // there (round 10, FULL-PLANE bug 3), so each word arrives whole
+    const res = SQ.joinMerge(them.doc, mine.doc.text(), { allow: i => sites[i] === mine.site || sites[i] === "0", own: i => sites[i] === mine.site, chunk: WIRE_INSERT });
     if (!res.ok) return; // too large to line up: both stay; the block's saves decide (the per-block merge)
     const ed = mine.ed, el = mine.el;
     drop(mine, "yield"); T.yielded++;
@@ -414,7 +429,10 @@ const TrellisLiveEdit = (() => {
       const other = T.byEl.get(el);
       if (other) { if (sameBlock(other, S) && first(S, other) === S) giveWay(other, S); return; }
       if (tryBind(S)) return;
-      const res = SQ.joinMerge(S.doc, textOf(ed, el), { minShare: 0.5, chunk: WIRE_INSERT }); if (!res.ok) return; // a different block: leave it
+      // the block was not in the session yet: text this device typed at one spot of the base (ownSpan) is its own and is never
+      // lined up letter by letter with the others' typing there (round 10, FULL-PLANE bug 3)
+      const txt = textOf(ed, el); const own = ownSpan(S.doc, txt);
+      const res = SQ.joinMerge(S.doc, txt, { minShare: 0.5, chunk: WIRE_INSERT, own: i => i >= own.from && i < own.to }); if (!res.ok) return; // a different block: leave it
       bind(S, ed, el); T.adopted++;
       if (log(S, res.ops)) queue(S, res.ops);
       render(S, S.doc.text());

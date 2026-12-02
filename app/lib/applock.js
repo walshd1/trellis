@@ -9,13 +9,15 @@
  * record holds a PBKDF2-SHA256 hash of it (ITER iterations, 16 random salt bytes, 32-byte output) and the wrong-attempt
  * counter, so a reload neither forgets the back-off nor resets it:
  *   {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF2", hash: "SHA-256", iter}, salt, hash (base64), idle (minutes, 0 = never),
- *    hide (lock when the page is hidden), fails, until (epoch ms before which no attempt is checked)}
+ *    hide (lock when the page is hidden), fails, until (epoch ms before which no attempt is checked),
+ *    pk? (round 10: a passkey that may open the lock too: {id: credential id (base64url), spki: its public key (base64 DER),
+ *    alg: -7 ES256 | -257 RS256}; js/security/applock.js verifies each assertion against it)}
  * What it protects against, and what not: see docs/SECURITY-MODEL.md. In short, a privacy screen: it does not encrypt the
  * data on this device.
  *
  *   KEY, ITER, IDLE_CHOICES, check(kind, secret) → "" | error code, hashSecret(secret, salt?, iter?) → {salt, hash, kdf},
  *   verify(rec, secret) → boolean, delayFor(fails) → ms, norm(rec) → rec | null, afterFail(rec, now), afterOk(rec),
- *   waitLeft(rec, now) → ms */
+ *   waitLeft(rec, now) → ms, b64(u8) / unb64(text) (base64) */
 "use strict";
 const AppLockCore = (() => {
   const KEY = "trellis-lock-v1";
@@ -60,7 +62,12 @@ const AppLockCore = (() => {
     if (!r || typeof r !== "object" || r.v !== 1 || typeof r.salt !== "string" || typeof r.hash !== "string") return null;
     const k = r.kdf || {}; if (k.name !== "PBKDF2" || k.hash !== "SHA-256" || !(k.iter >= MIN_ITER)) return null;
     return { v: 1, kind: r.kind === "pass" ? "pass" : "pin", kdf: { name: "PBKDF2", hash: "SHA-256", iter: Math.floor(k.iter) }, salt: r.salt, hash: r.hash,
-      idle: IDLE_CHOICES.includes(r.idle) ? r.idle : 5, hide: r.hide !== false, fails: Math.max(0, Math.floor(+r.fails || 0)), until: Math.max(0, +r.until || 0) };
+      idle: IDLE_CHOICES.includes(r.idle) ? r.idle : 5, hide: r.hide !== false, fails: Math.max(0, Math.floor(+r.fails || 0)), until: Math.max(0, +r.until || 0), ...normPk(r.pk) };
+  }
+  /** A stored passkey, or nothing (round 10): {pk: {id, spki, alg}} when well formed. @param {any} p */
+  function normPk(p) {
+    if (!p || typeof p !== "object" || typeof p.id !== "string" || !/^[A-Za-z0-9_-]{16,1400}$/.test(p.id) || typeof p.spki !== "string" || !/^[A-Za-z0-9+/]{60,1200}={0,2}$/.test(p.spki) || (p.alg !== -7 && p.alg !== -257)) return {};
+    return { pk: { id: p.id, spki: p.spki, alg: p.alg } };
   }
   /** The record after a wrong attempt at `now`. @param {any} r @param {number} now */
   const afterFail = (r, now) => { const fails = (r.fails || 0) + 1; return Object.assign({}, r, { fails, until: now + delayFor(fails) }); };
@@ -68,6 +75,6 @@ const AppLockCore = (() => {
   const afterOk = r => Object.assign({}, r, { fails: 0, until: 0 });
   /** @param {any} r @param {number} now */
   const waitLeft = (r, now) => Math.max(0, ((r && r.until) || 0) - now);
-  return { KEY, ITER, MIN_ITER, IDLE_CHOICES, FREE, check, hashSecret, verify, delayFor, norm, afterFail, afterOk, waitLeft };
+  return { KEY, ITER, MIN_ITER, IDLE_CHOICES, FREE, check, hashSecret, verify, delayFor, norm, afterFail, afterOk, waitLeft, b64, unb64 };
 })();
 if (typeof module === "object" && module) module.exports = AppLockCore;

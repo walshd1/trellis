@@ -12,8 +12,10 @@
   if (typeof window !== "object" || typeof TrellisSpaces !== "object" || !TrellisSpaces.registerUI) return;
   const X = TrellisSpaces; const SP = X.SP;
   const V = { ws: null, invite: null, audit: null, confirm: null, busy: false, msg: "", pending: null, joinErr: "", e2e: null };
-  const roleName = r => SP("r." + r, r);
+  const roleName = r => (r === "guest" ? LX("r10c.guest", "Guest") : SP("r." + r, r));
   const GRANT = { owner: ["admin", "editor", "commenter", "viewer"], admin: ["editor", "commenter", "viewer"] };
+  /** The roles role may grant in space s: guests only in a plain space (round 10, server/src/space-share.js). */
+  const grantList = (role, s) => (GRANT[role] || []).concat(GRANT[role] && s && !s.e2e ? ["guest"] : []);
   const canManage = (actor, target) => (actor === "owner" ? target !== "owner" : actor === "admin" ? X.rank(target) < X.RANK.admin : false);
   const errText = e => { const c = e && e.body && e.body.code; return c && /^[a-z_]{2,40}$/.test(c) ? SP("e." + c, (e.body && e.body.error) || e.message || String(c)) : String((e && e.message) || e); };
   const show = html => openModal(`<div class="spu" data-spu>${html}</div>`);
@@ -100,7 +102,7 @@
       const members = (s.members || []);
       h += `<h3>${esc(SP("members", "Members"))}</h3><table class="spu-table"><tbody>${members.map(m => {
         const self = m.id === me; const can = !self && canManage(role, m.role);
-        const sel = can ? `<select class="ctl sm" data-act-change="spu-role" data-v="${esc(m.id)}" aria-label="${esc(SP("role", "Role"))}">${(GRANT[role] || []).concat(GRANT[role].includes(m.role) ? [] : [m.role]).map(r => `<option value="${esc(r)}" ${r === m.role ? "selected" : ""}>${esc(roleName(r))}</option>`).join("")}</select>` : esc(roleName(m.role));
+        const sel = can ? `<select class="ctl sm" data-act-change="spu-role" data-v="${esc(m.id)}" aria-label="${esc(SP("role", "Role"))}">${grantList(role, s).concat(grantList(role, s).includes(m.role) ? [] : [m.role]).map(r => `<option value="${esc(r)}" ${r === m.role ? "selected" : ""}>${esc(roleName(r))}</option>`).join("")}</select>` : esc(roleName(m.role));
         const rm = can ? btn("spu-remove", V.confirm === "rm:" + m.id ? SP("sure", "Click again to confirm") : SP("remove", "Remove"), `data-v="${esc(m.id)}"`) : "";
         return `<tr data-mid="${esc(m.id)}"><td>${esc(m.name)}${self ? ` <span class="muted">(${esc(SP("you", "You"))})</span>` : ""}</td><td>${sel}</td><td>${rm}</td></tr>`;
       }).join("")}</tbody></table>`;
@@ -110,13 +112,13 @@
       if (admin && (s.pending || []).length) h += `<h3>${esc(SP("pendingT", "Waiting to join"))}</h3><ul class="spu-list">${s.pending.map(p => `<li data-pid="${esc(p.id)}">${esc(p.name)} <span class="muted">${esc(roleName(p.role))}</span>${s.e2e && typeof p.kid === "string" ? ` <span class="mono" data-spu-pfp>${esc(SP("fp", "Fingerprint: {fp}", { fp: fpText(p.kid) }))}</span>` : ""} ${btn("spu-approve", SP("approve", "Let in"), `data-v="${esc(p.id)}"`)} ${btn("spu-remove", SP("decline", "Decline"), `data-v="${esc(p.id)}"`)}</li>`).join("")}</ul>${s.e2e ? `<p class="muted">${esc(SP("fpHint", "Compare the fingerprint with the one on their device before letting them in."))}</p>` : ""}`;
       if (admin) {
         h += `<h3>${esc(SP("inviteT", "Invite"))}</h3><form data-form="spu-invite" class="spu-inv">
-          <label class="lbl">${esc(SP("role", "Role"))}<select class="ctl" name="role">${(GRANT[role] || []).map(r => `<option value="${r}" ${r === "editor" ? "selected" : ""}>${esc(roleName(r))}</option>`).join("")}</select></label>
+          <label class="lbl">${esc(SP("role", "Role"))}<select class="ctl" name="role">${grantList(role, s).map(r => `<option value="${r}" ${r === "editor" ? "selected" : ""}>${esc(roleName(r))}</option>`).join("")}</select></label>
           <label class="lbl">${esc(SP("expires", "Expires after"))}<select class="ctl" name="ttl"><option value="3600">${esc(SP("h1", "1 hour"))}</option><option value="86400">${esc(SP("d1", "1 day"))}</option><option value="172800" selected>${esc(SP("d2", "2 days"))}</option><option value="604800">${esc(SP("d7", "7 days"))}</option></select></label>
           <label class="lbl">${esc(SP("uses", "Number of uses"))}<input class="ctl" type="number" name="uses" min="1" max="100" value="1"></label>
           <label class="lbl">${esc(SP("mode", "Joining"))}<select class="ctl" name="mode"><option value="approve">${esc(SP("modeApprove", "after I let them in"))}</option><option value="link">${esc(SP("modeLink", "at once"))}</option></select></label>
           <button class="btn primary">${esc(SP("makeLink", "Make an invite link"))}</button></form>`;
         if (V.invite && V.invite.ws === wsId) h += `<div class="spu-link"><input class="ctl mono" id="spu-link" readonly value="${esc(V.invite.link)}" aria-label="${esc(SP("linkLbl", "Invite link"))}">${btn("spu-copy", SP("copy", "Copy link"))}<p class="muted">${esc(V.invite.key ? SP("linkKeyWarn", "Anyone who has this link before it expires or is used up gets the space's key. Send it privately.") : SP("linkWarn", "Anyone with this link can join until it expires or is used up. Send it privately."))}</p></div>`;
-        h += `<div class="row-btns">${btn("spu-audit", SP("audit", "Audit log"), `data-v="${esc(wsId)}"`)}</div>`;
+        h += `<div class="row-btns">${btn("spu-audit", SP("audit", "Audit log"), `data-v="${esc(wsId)}"`)}${s.e2e ? "" : btn("shr-proj", LX("r10c.projRoles", "Project roles…"), `data-v="${esc(wsId)}"`)}</div>`; // round 10: js/spaces/share-ui.js
         if (V.audit && V.audit.ws === wsId) h += `<ol class="spu-audit">${V.audit.list.slice(-50).reverse().map(a => `<li><span class="mono">${esc(String(a.t || "").replace("T", " ").slice(0, 16))}</span> ${esc(a.event)}${a.member ? " · " + esc(who(a.member)) : ""}${a.role ? " · " + esc(roleName(a.role)) : ""}${a.by ? " · " + esc(SP("by", "by {name}", { name: who(a.by) })) : ""}</li>`).join("")}</ol>`;
       }
       if (role === "owner") {

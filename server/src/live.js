@@ -277,8 +277,12 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     const opKind = isObj(body) && (body.kind === "op" || body.kind === "sync" || (body.kind === "sealed" && body.w === true));
     const wait = opKind ? allow(auth.id, opBuckets, opRate) : allow(auth.id, buckets, rate); // malformed and refused messages count too
     if (wait) throw new HttpError(429, "too many live messages; slow down", { code: "live_rate", retryAfterMs: wait });
-    if (isObj(body) && (WRITE_KINDS.has(body.kind) || (body.kind === "sealed" && body.w === true)) && !(auth.rank >= EDITOR)) throw new HttpError(403, "editing messages need the editor role in the space", { code: "live_forbidden" });
+    const writing = isObj(body) && (WRITE_KINDS.has(body.kind) || (body.kind === "sealed" && body.w === true));
+    // round 10: a member with an editor grant (project role, page share; src/space-share.js) may send them too, each
+    // checked on the record it names below
+    if (writing && !(auth.rank >= EDITOR || (auth.grants && auth.grants.edit && body.kind !== "sealed"))) throw new HttpError(403, "editing messages need the editor role in the space", { code: "live_forbidden" });
     const msg = normalize(body);
+    if (writing && auth.editRec && (msg.kind === "op" || msg.kind === "sync") && !(msg.rec && await auth.editRec(msg.rec))) throw new HttpError(403, "editing this item needs the editor role on it", { code: "live_forbidden" });
     const sp = await spaces.load(auth.ns);
     if (sp && sp.e2e && msg.kind !== "changed" && msg.kind !== "sealed") throw new HttpError(403, "an end-to-end encrypted space relays sealed live messages only (step S8)", { code: "live_e2e" });
     if (sp && !sp.e2e && msg.kind === "sealed") throw bad("sealed live messages are for end-to-end encrypted spaces");

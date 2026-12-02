@@ -284,8 +284,12 @@ const TrellisSeqText = (() => {
    * ones stay removed); each stretch of text found nowhere is typed into the document right after the character it
    * follows. Text the document has and the copy lacks stays. Returns {ok, ops (applied to doc), matched}; ok is false,
    * and nothing changes, when the stretch to line up is too large (MAX_CELLS) or, with minShare, when less than that share
-   * of text lines up (a different block). allow(i) → false skips character i of text (default: all).
-   * @param {any} doc @param {string} text @param {{allow?: (i: number) => boolean, minShare?: number, chunk?: number}} [o]
+   * of text lines up (a different block). allow(i) → false skips character i of text (default: all). own(i) → true marks
+   * character i as this member's own typing that the document cannot hold yet (another session's document): it never lines
+   * up with any character there, not in the common prefix or suffix either, so it is typed in whole, after the character it
+   * follows (round 10, FULL-PLANE bug 3: two people's words typed at one spot from two sessions were lined up letter by
+   * letter, "Middle line a betlpha", and a shared letter was lost).
+   * @param {any} doc @param {string} text @param {{allow?: (i: number) => boolean, own?: (i: number) => boolean, minShare?: number, chunk?: number}} [o]
    */
   function joinMerge(doc, text, o) {
     const opts = o || {}; const M = typeof text === "string" ? text : "";
@@ -293,16 +297,18 @@ const TrellisSeqText = (() => {
     for (const r of rs) { F += r.t; ids.push(r); }
     /** The id of character k of F. @param {number} k */
     const idAt = k => { let left = k; for (const r of ids) { if (left < r.n) return [r.s, r.c + left]; left -= r.n; } return null; };
-    let p = 0; while (p < F.length && p < M.length && F.charCodeAt(p) === M.charCodeAt(p)) p++;
-    let s = 0; while (s < F.length - p && s < M.length - p && F.charCodeAt(F.length - 1 - s) === M.charCodeAt(M.length - 1 - s)) s++;
+    const own = opts.own || (() => false);
+    let p = 0; while (p < F.length && p < M.length && !own(p) && F.charCodeAt(p) === M.charCodeAt(p)) p++;
+    let s = 0; while (s < F.length - p && s < M.length - p && !own(M.length - 1 - s) && F.charCodeAt(F.length - 1 - s) === M.charCodeAt(M.length - 1 - s)) s++;
     const fm = F.slice(p, F.length - s), mm = M.slice(p, M.length - s), n = fm.length, m = mm.length;
     if (n * m > MAX_CELLS) return { ok: false, ops: [], matched: 0 };
     /** for each character of mm: the index in fm it lines up with, or -1 */ const at = new Int32Array(m).fill(-1);
     let common = 0;
     if (n && m) {
       const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
-      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = fm.charCodeAt(i) === mm.charCodeAt(j) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
-      for (let i = 0, j = 0; i < n && j < m;) { if (fm.charCodeAt(i) === mm.charCodeAt(j)) { at[j] = i; common++; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+      const same = (i, j) => fm.charCodeAt(i) === mm.charCodeAt(j) && !own(p + j);
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = same(i, j) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+      for (let i = 0, j = 0; i < n && j < m;) { if (same(i, j)) { at[j] = i; common++; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
     }
     const matched = p + s + common;
     if (opts.minShare && M.length > 8 && matched < opts.minShare * M.length) return { ok: false, ops: [], matched };

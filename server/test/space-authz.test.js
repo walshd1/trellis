@@ -54,6 +54,16 @@ const R = A.RANK;
 const READ = M => M === "GET" || M === "HEAD";
 function EXPECT(role, M, s) {
   const r = R[role], top = s[0];
+  // round 10 (src/space-share.js): a guest reaches the space's name, its shared pages, comments and leaving; nothing else
+  if (role === "guest") {
+    if (top !== "spaces" || s.length < 2) return false;
+    const sub = s.slice(2);
+    if (!sub.length) return READ(M);
+    if (sub[0] === "shared") return READ(M) || (M === "PUT" && sub.length === 2);
+    if (sub[0] === "comments" && sub.length === 1) return M === "POST";
+    if (sub[0] === "members" && sub.length === 2) return M === "DELETE";
+    return false;
+  }
   const crud = ["tasks", "projects", "areas", "sections"];
   if (crud.includes(top)) return READ(M) ? r >= R.viewer : ["POST", "PATCH", "DELETE"].includes(M) && r >= R.editor;
   if (top === "data") return s.length === 1 && (READ(M) ? r >= R.viewer : M === "PUT" && r >= R.editor);
@@ -84,13 +94,17 @@ function EXPECT(role, M, s) {
     if (sub[0] === "notify" && sub.length === 1) return M === "POST" && r >= R.commenter;
     if (sub[0] === "inbox" && sub.length === 1) return READ(M) && r >= R.viewer;
     if (sub[0] === "push" && sub.length === 1) return (READ(M) || M === "POST" || M === "DELETE") && r >= R.viewer;
+    // round 10: pages shared with me (any member reads; editing needs editor on the page: the route), share and project-role
+    // management (admins)
+    if (sub[0] === "shared") return (READ(M) || (M === "PUT" && sub.length === 2)) && r >= R.viewer;
+    if ((sub[0] === "shares" || sub[0] === "project-roles") && sub.length === 1) return (READ(M) || M === "POST") && r >= R.admin;
     return false;
   }
   return false;
 }
 const SPACE_S2 = A.POLICY.some(e => e.path === "spaces/:id/invites");
 const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
-const ROLES = ["pending", "viewer", "commenter", "editor", "admin", "owner"];
+const ROLES = ["pending", "guest", "viewer", "commenter", "editor", "admin", "owner"];
 
 /** A raw request that resolves on the response headers (and reads the body only when asked): SSE streams never hang it. */
 function probe(base, method, p, token, { body = false } = {}) {

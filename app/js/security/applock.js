@@ -14,7 +14,12 @@
  *  - forgotten PIN: after a warning, everything Trellis keeps on this device is erased (the apps' keychain entries,
  *    localStorage, sessionStorage, every IndexedDB database, the runtime caches) and the page reloads empty. Synced copies elsewhere are untouched;
  *  - Settings section "lock" (set, change, remove, idle minutes, lock when hidden, Lock now);
- *  - biometrics in the native shells only where a plugin is already installed (Capacitor NativeBiometric); none is today.
+ *  - biometrics in the native shells only where a plugin is already installed (Capacitor NativeBiometric); none is today;
+ *  - a passkey (round 10, FULL-MINDWTR 302): in a browser with a platform authenticator (Touch ID, Windows Hello, Android
+ *    screen lock) Settings can add one next to the PIN or passphrase (after the current one is typed); the lock screen then
+ *    offers "Use passkey". The credential's public key is kept in the lock record and every assertion is checked here
+ *    (challenge, origin, RP id hash, user present and verified flags, the signature over authenticatorData ‖ SHA-256 of the
+ *    client data). It gates the screen only, exactly like the PIN: nothing is encrypted with it (docs/SECURITY-MODEL.md).
  * A PIN-only lock in a web page is a privacy screen, not encryption: see docs/SECURITY-MODEL.md.
  * API: AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), rec(), locked(), wipe(), key(e), test}
  * Tests: test/applock.test.js, test/applock.smoke.js (LK-xx). */
@@ -100,6 +105,44 @@ const AppLock = (() => {
     const show = () => { const l = C.waitLeft(read() || {}, Date.now()); if (l <= 0) { clearInterval(tick); status(""); const b = D.getElementById("lkGo"); if (b) b.disabled = false; return; } status(T("wait", { time: fmtWait(l) }), true); };
     show(); tick = setInterval(show, 1000); return true;
   }
+  /* ---------------------------------------------------------------- passkey (WebAuthn, platform authenticator) */
+  const b64 = u => C.b64(new Uint8Array(u)); // lib/applock.js
+  const b64u = u => b64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const unb64u = s => C.unb64(String(s).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(s).length + 3) % 4));
+  const rnd = n => { const u = new Uint8Array(n); W.crypto.getRandomValues(u); return u; };
+  const sha = async u => new Uint8Array(await W.crypto.subtle.digest("SHA-256", u));
+  /** A platform authenticator that verifies the user is there (a secure page: https or localhost). */
+  async function pkAvailable() {
+    try { return !!(W.isSecureContext && W.PublicKeyCredential && navigator.credentials && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch (e) { return false; }
+  }
+  /** Make a passkey for this device's lock: {id, spki, alg}, or throws (cancelled, unsupported). */
+  async function pkCreate() {
+    const cred = await navigator.credentials.create({ publicKey: { rp: { name: "Trellis" }, user: { id: rnd(16), name: "Trellis app lock", displayName: T("pkUser") }, challenge: rnd(32), pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }], authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" }, timeout: 60000, attestation: "none" } });
+    const res = cred && cred.response; const spki = res && res.getPublicKey ? res.getPublicKey() : null; const alg = res && res.getPublicKeyAlgorithm ? res.getPublicKeyAlgorithm() : 0;
+    if (!spki || (alg !== -7 && alg !== -257)) throw new Error(T("pkNoKey"));
+    return { id: b64u(cred.rawId), spki: b64(spki), alg };
+  }
+  /** An ECDSA signature in DER (what authenticators give) → the raw r ‖ s WebCrypto checks (32 bytes each for P-256). */
+  function derToRaw(der) {
+    const d = new Uint8Array(der); let i = 2; if (d[1] & 0x80) i += d[1] & 0x7f;
+    const part = () => { if (d[i] !== 2) throw new Error("bad sig"); const len = d[i + 1]; let v = d.slice(i + 2, i + 2 + len); i += 2 + len; while (v.length > 32 && v[0] === 0) v = v.slice(1); const o = new Uint8Array(32); o.set(v, 32 - v.length); return o; };
+    const r = part(), s = part(); const out = new Uint8Array(64); out.set(r, 0); out.set(s, 32); return out;
+  }
+  /** Ask for the lock's passkey and check the assertion against its stored public key → true when it opens the lock. */
+  async function pkVerify(pk) {
+    const challenge = rnd(32);
+    const a = await navigator.credentials.get({ publicKey: { challenge, allowCredentials: [{ type: "public-key", id: unb64u(pk.id) }], userVerification: "required", timeout: 60000 } });
+    if (!a || b64u(a.rawId) !== pk.id) return false;
+    const r = a.response; const cdj = new Uint8Array(r.clientDataJSON); const ad = new Uint8Array(r.authenticatorData);
+    const cd = SafeJSON.or(new TextDecoder().decode(cdj), null);
+    if (!cd || cd.type !== "webauthn.get" || cd.challenge !== b64u(challenge) || cd.origin !== location.origin) return false;
+    if (ad.length < 37 || b64(ad.slice(0, 32)) !== b64(await sha(new TextEncoder().encode(location.hostname)))) return false; // the RP id hash
+    if ((ad[32] & 0x05) !== 0x05) return false; // user present (0x01) and verified (0x04)
+    const data = new Uint8Array(ad.length + 32); data.set(ad, 0); data.set(await sha(cdj), ad.length);
+    const ec = pk.alg === -7;
+    const key = await W.crypto.subtle.importKey("spki", C.unb64(pk.spki), ec ? { name: "ECDSA", namedCurve: "P-256" } : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    return W.crypto.subtle.verify(ec ? { name: "ECDSA", hash: "SHA-256" } : { name: "RSASSA-PKCS1-v1_5" }, key, ec ? derToRaw(r.signature) : r.signature, data);
+  }
   function bio() { try { const P = W.Capacitor && W.Capacitor.Plugins; return (P && P.NativeBiometric) || null; } catch (e) { return null; } }
   function screen(keep) {
     const r = read(); if (!r) return;
@@ -120,7 +163,7 @@ const AppLock = (() => {
         <label for="lkIn">${esc(T(pin ? "enterPin" : "enterPass"))}</label>
         <input class="ctl" id="lkIn" type="password" ${pin ? 'inputmode="numeric" pattern="[0-9]*"' : ""} autocomplete="off" spellcheck="false" required aria-describedby="lkSt">
         <p id="lkSt" class="lk-st" role="status" aria-live="polite"></p>
-        <div class="lk-row"><button type="submit" class="btn primary" id="lkGo">${esc(L("p2p.unlock"))}</button>${bio() ? `<button type="button" class="btn" id="lkBio">${esc(T("bio"))}</button>` : ""}</div>
+        <div class="lk-row"><button type="submit" class="btn primary" id="lkGo">${esc(L("p2p.unlock"))}</button>${bio() ? `<button type="button" class="btn" id="lkBio">${esc(T("bio"))}</button>` : ""}${r.pk ? `<button type="button" class="btn" id="lkPk">${esc(T("pkUse"))}</button>` : ""}</div>
         <button type="button" class="btn sm afp-ghost lk-forgot" id="lkForgot">${esc(T("forgot"))}</button></form>`;
       const inp = D.getElementById("lkIn"); inp.value = prev;
       D.getElementById("lkForm").addEventListener("submit", async e => {
@@ -131,6 +174,7 @@ const AppLock = (() => {
         if (!waitStatus()) status(T("wrong", { count: (read() || {}).fails || 0 }), true);
       });
       D.getElementById("lkForgot").onclick = () => { mode = "forgot"; screen(); };
+      const pkb = D.getElementById("lkPk"); if (pkb) pkb.onclick = async () => { const r0 = read(); if (!r0 || !r0.pk || busy) return; busy = true; let ok = false; try { ok = await pkVerify(r0.pk); } catch (e) { ok = false; } busy = false; if (ok) { write(C.afterOk(read() || r0)); open(); } else status(T("pkFail"), true); };
       const b = D.getElementById("lkBio"); if (b) b.onclick = () => { const P = bio(); if (!P) return; Promise.resolve(P.verifyIdentity({ reason: T("locked"), title: "Trellis" })).then(() => { const r = read(); if (r) write(C.afterOk(r)); open(); }, () => {}); };
       waitStatus(); inp.focus();
     }
@@ -195,12 +239,15 @@ const AppLock = (() => {
       <div class="fl-grid"><label>${esc(T("idle"))}<select class="ctl" data-act-change="lk-idle">${C.IDLE_CHOICES.map(opt).join("")}</select></label></div>
       <label class="switch"><input type="checkbox" data-act-change="lk-hide" ${r.hide ? "checked" : ""}><span>${esc(T("hide"))}</span></label>
       <div class="fl-inline"><button type="button" class="btn" data-act="lk-now">${esc(T("now"))} <span class="muted">Ctrl+Shift+L</span></button></div>
+      ${r.pk ? `<div class="lk-pk" data-lk-pk="on"><p>${esc(T("pkOn"))}</p><div class="fl-inline"><button type="button" class="btn sm" data-act="lk-pk-off">${esc(T("pkRemove"))}</button></div></div>` : pkOk ? `<form data-form="lk-pk-add" class="lk-pk" autocomplete="off"><p class="muted">${esc(T("pkIntro"))}</p><div class="fl-grid">${pw("c", T("current"), "current-password")}</div><div class="fl-inline"><button type="submit" class="btn">${esc(T("pkAdd"))}</button></div></form>` : ""}
       <form data-form="lk-chg" autocomplete="off"><div class="fl-grid">${pw("c", T("current"), "current-password")}${pw("a", T("new"), "new-password")}${pw("b", T("repeat"), "new-password")}</div>
       <div class="fl-field" role="radiogroup" aria-label="${esc(T("title"))}"><label class="switch"><input type="radio" name="k" value="pin" ${r.kind === "pin" ? "checked" : ""}><span>${esc(T("kindPin"))}</span></label><label class="switch"><input type="radio" name="k" value="pass" ${r.kind === "pass" ? "checked" : ""}><span>${esc(T("kindPass"))}</span></label></div>
       <div class="fl-inline"><button type="submit" class="btn">${esc(T("change"))}</button></div></form>
       <form data-form="lk-off" autocomplete="off"><div class="fl-grid">${pw("c", T("current"), "current-password")}</div><div class="fl-inline"><button type="submit" class="btn danger">${esc(T("remove"))}</button></div></form>`;
   }
+  let pkOk = false; // a platform authenticator is there (checked once, then the section is drawn again)
   function fill(el) { el = el || D.getElementById("lkSet"); if (el) el.innerHTML = setHTML(); }
+  pkAvailable().then(v => { if (v !== pkOk) { pkOk = v; fill(); } });
   const say = (m, err) => { msg = m; msgErr = !!err; fill(); setTimeout(() => { msg = ""; }, 0); };
   async function checkCur(f) {
     const r = read(); if (!r) return null;
@@ -226,6 +273,13 @@ const AppLock = (() => {
     "lk-idle": el => { const r = read(); if (!r) return; r.idle = +el.value; write(C.norm(r)); },
     "lk-hide": el => { const r = read(); if (!r) return; r.hide = !!el.checked; write(r); },
     "lk-now": () => lockNow(),
+    /* round 10: a passkey next to the PIN or passphrase (the current one first: adding a way in is a change to the lock) */
+    "form:lk-pk-add": async f => {
+      const r = await checkCur(f); if (!r) return;
+      let pk; try { pk = await pkCreate(); } catch (e) { write(r); return say(T("pkErr", { msg: String((e && e.message) || e).slice(0, 120) }), true); }
+      write(Object.assign({}, read() || r, { pk })); say(T("pkDone"));
+    },
+    "lk-pk-off": () => { const r = read(); if (!r) return; delete r.pk; write(r); say(T("pkRemoved")); },
   });
 
   addStyle(`#appLock{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg);color:var(--fg)}
@@ -233,7 +287,7 @@ const AppLock = (() => {
   #appLock h1{font-size:1.3rem;margin:0}#appLock .lk-ic{font-size:2rem}#appLock .ctl{text-align:center;font-size:1.2rem;letter-spacing:.2em}
   #appLock .lk-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}#appLock .lk-st{min-height:1.4em;margin:0}
   .lk-err{color:var(--p1)}#appLock .lk-forgot{align-self:center}#appLock p{margin:0;text-align:start}`);
-  return { lockNow, lock, unlock, fill, html: setHTML, wipe, rec: read, locked: () => locked, key, test };
+  return { lockNow, lock, unlock, fill, html: setHTML, wipe, rec: read, locked: () => locked, key, test, pkVerify, pkAvailable };
 })();
 /* Locked at start: lock once every page script has run, so modules that keep a container they found at load keep the original. */
 if (document.documentElement.hasAttribute("data-lk")) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => AppLock.lock()); else AppLock.lock(); }

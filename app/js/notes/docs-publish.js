@@ -160,7 +160,7 @@ const DocsPublish = (() => {
     if (!ws) W.items = items;
     const m = mine(); const same = v => (v && v.ws ? v.ws : null) === (ws || null);
     Object.keys(m).forEach(ref => { if (same(m[ref]) && !items.some(x => x.id === m[ref].id)) delete m[ref]; });
-    items.forEach(x => { if (x.ref && m[x.ref] !== undefined && same(m[x.ref])) m[x.ref] = Object.assign({}, m[x.ref], { id: x.id, url: x.url }); });
+    items.forEach(x => { if (x.ref && m[x.ref] !== undefined && same(m[x.ref])) m[x.ref] = Object.assign({}, m[x.ref], { id: x.id, url: x.url, aliasUrl: x.aliasUrl || null, alias: x.alias || null }); }); // alias: a custom address (round 10)
     DX.sl(PKEY, m); return items;
   }
   /** Settings → Published to the web: the personal items and those of every space this device administers. */

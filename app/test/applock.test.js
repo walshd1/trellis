@@ -43,5 +43,12 @@ const ok = async (name, fn) => { await fn(); n++; console.log("  ok - " + name);
     assert.strictEqual(back.fails, 5); assert.strictEqual(back.until, t + 30000, "a reload reads the same counter and wait");
     assert.deepStrictEqual([C.afterOk(r).fails, C.afterOk(r).until], [0, 0]);
   });
+  await ok("LKU-05 a passkey in the record (round 10): kept when well formed, dropped otherwise; no secret in it", async () => {
+    const rec = Object.assign({ v: 1, kind: "pin", idle: 5, hide: true, fails: 0, until: 0 }, await C.hashSecret("2468"));
+    const pk = { id: "AbCdEfGhIjKlMnOpQrStUv", spki: "A".repeat(120), alg: -7 };
+    assert.deepStrictEqual(C.norm(Object.assign({}, rec, { pk })).pk, pk);
+    for (const bad of [{ id: "x", spki: pk.spki, alg: -7 }, { id: pk.id, spki: "<script>", alg: -7 }, { id: pk.id, spki: pk.spki, alg: -8 }, "pk"]) assert.strictEqual(C.norm(Object.assign({}, rec, { pk: bad })).pk, undefined, JSON.stringify(bad));
+    assert.strictEqual(await C.verify(Object.assign({}, rec, { pk }), "2468"), true, "the PIN still verifies");
+  });
   console.log(`applock.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

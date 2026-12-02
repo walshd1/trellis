@@ -38,6 +38,8 @@
     "w12n.cslLocLoaded",
     "w12n.cslLoc",
     "w12n.cslLocHint",
-    "om.fileExisting"
+    "om.fileExisting",
+    "r10c.*",
+    "lock.pk*"
   ]
 }

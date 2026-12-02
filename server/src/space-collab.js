@@ -7,7 +7,7 @@
  *
  * Routes (member tokens only; the space is the token's own):
  *   GET  /v1/spaces/:id/chat?since=n        viewer+    the chat's operations after n ({seq, floor, ops, more})
- *   POST /v1/spaces/:id/chat                commenter+ one operation: plain {op: "msg", id, text, reply?, ref?} |
+ *   POST /v1/spaces/:id/chat                commenter+ one operation: plain {op: "msg", id, text, reply?, ref?, files?} |
  *                                                      {op: "edit", id, text} (own) | {op: "del", id} (own; admin+ any) |
  *                                                      {op: "react", id, emoji, on}; end-to-end spaces: {sealed} only
  *   POST /v1/spaces/:id/notify              commenter+ {to: [memberId ≤ 20], kind: "mention", coll?, id?, where?, excerpt?,
@@ -16,6 +16,9 @@
  *   GET  /v1/spaces/:id/push                viewer+    {publicKey, registered}: the server's VAPID key
  *   POST /v1/spaces/:id/push                viewer+    {subscription, private, labels}: this member's push subscription
  *   DELETE /v1/spaces/:id/push              viewer+    removes this member's subscriptions
+ * files (round 10, FULL-ANYTYPE gap 7): up to 4 {p: "chat/<name>", name, size, type} naming files the sender uploaded to the
+ * space's attachment store first (PUT /v1/attachments/chat/<name>: editors and up; the gate), read by members with GET; a
+ * message may then carry no text. The text is Markdown the devices render through their escaping renderer.
  * Viewers read the chat (they never post); commenters and up post, edit and delete their own messages and react; admins
  * and the owner delete anyone's message. A pending member has none of it (the gate). Notices go only to active members
  * other than the sender; a member reads only its own.
@@ -55,6 +58,15 @@ const cleanText = (v, max) => (typeof v === "string" ? v.replace(/\r\n?/g, "\n")
 /** One emoji (or a short symbol): 1-8 characters, no letters, digits, spaces or markup. */
 const cleanEmoji = v => (typeof v === "string" && v.length >= 1 && v.length <= 8 && !/[\p{L}\p{N}\s<>&"'`\\]/u.test(v) ? v : null);
 
+/** Chat attachments (round 10): up to 4 {p: "chat/<file name>", name, size, type}; anything else is a 400. */
+const FILE_P = /^chat\/[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
+function cleanFiles(v) {
+  if (!Array.isArray(v) || v.length > 4) throw new HttpError(400, "`files` lists at most 4 attachments");
+  return v.map(f => {
+    if (!isObj(f) || typeof f.p !== "string" || !FILE_P.test(f.p) || f.p.includes("..") || !Number.isSafeInteger(f.size) || f.size < 0 || f.size > 1e9) throw new HttpError(400, "an attachment is {p: chat/<name>, name, size, type}");
+    return { p: f.p, name: cleanText(f.name, 120) || f.p.slice(5), size: f.size, type: typeof f.type === "string" && /^[a-z]+\/[a-z0-9.+-]{1,80}$/i.test(f.type) ? f.type : "application/octet-stream" };
+  });
+}
 /** A sealed box's shape: {format: "trellis-space-box", v: 1, k, ch, epoch, kid, ctr, iv, data, sig}. */
 function boxShape(env, k) {
   if (!isObj(env) || env.format !== "trellis-space-box" || env.v !== 1 || env.k !== k) return `send {sealed: a signed sealed ${k === "chat" ? "chat operation" : "notice"}}`;
@@ -106,7 +118,8 @@ function createSpaceCollab({ store, config, now, lookup, recheck, getLive, getPu
       if (!["msg", "edit", "del", "react"].includes(kind)) throw new HttpError(400, "`op` must be msg, edit, del or react");
       if (typeof body.id !== "string" || !MSG_RE.test(body.id)) throw new HttpError(400, "`id` is 6-40 letters, digits, _ or -");
       op = { op: kind, id: body.id };
-      if (kind === "msg" || kind === "edit") { op.text = cleanText(body.text, 4000); if (!op.text) throw new HttpError(400, "a message needs `text`"); }
+      if (kind === "msg" && body.files !== undefined) op.files = cleanFiles(body.files);
+      if (kind === "msg" || kind === "edit") { op.text = cleanText(body.text, 4000); if (!op.text && !(op.files && op.files.length)) throw new HttpError(400, "a message needs `text`"); }
       if (kind === "msg" && body.reply !== undefined) { if (typeof body.reply !== "string" || !MSG_RE.test(body.reply)) throw new HttpError(400, "`reply` must be a message id"); op.reply = body.reply; }
       if (kind === "msg" && body.ref !== undefined) { const r = body.ref; if (!isObj(r) || !COLLS.has(r.coll) || typeof r.id !== "string" || !RID_RE.test(r.id)) throw new HttpError(400, "`ref` must be {coll: tasks | projects | pages, id}"); op.ref = { coll: r.coll, id: r.id }; }
       if (kind === "react") { op.emoji = cleanEmoji(body.emoji); if (!op.emoji) throw new HttpError(400, "`emoji` must be one emoji"); op.on = body.on !== false; }

@@ -275,6 +275,51 @@ ok("ST-10 diff: one replacement, surrogate pairs kept whole", () => {
   for (let k = 0; k < 2000; k++) { const r = rng(k); const a = word(r, 8), b = word(r, 8); const x = ST.diff(a, b); assert.strictEqual(a.slice(0, x.pos) + x.ins + a.slice(x.pos + x.del), b); }
 });
 
+/* round 10, FULL-PLANE bug 3: two people typing different words at the very same spot */
+ok("SQ-R10a same-position typing, one session: keystroke by keystroke in any delivery order, both words stay whole on every replica", () => {
+  const WORDS = ["alpha", "beta", "gamma", "delta", "aaa", "ab", "ba", "teeth", "tee"];
+  for (let k = 0; k < 400; k++) {
+    const r = rng(1000 + k); const base = "Middle line"; const A = ST.create("a", base), B = ST.create("b", base);
+    const wa = " " + WORDS[Math.floor(r() * WORDS.length)], wb = " " + WORDS[Math.floor(r() * WORDS.length)];
+    const pos = r() < 0.5 ? base.length : Math.floor(r() * base.length);
+    const qa = [], qb = []; let ia = 0, ib = 0; // ops in flight from A to B and from B to A
+    // each person's caret stays right after their own last letter (a RelPos in the editor): the next key goes there
+    const start = pos > 0 ? ["0", pos - 1] : null; let ca = start, cb = start;
+    const keyA = () => { const op = A.insertAfter(ca, wa[ia]); ca = [op.i[0], op.i[1]]; qa.push(op); ia++; };
+    const keyB = () => { const op = B.insertAfter(cb, wb[ib]); cb = [op.i[0], op.i[1]]; qb.push(op); ib++; };
+    while (ia < wa.length || ib < wb.length || qa.length || qb.length) {
+      const c = r();
+      if (c < 0.3 && ia < wa.length) keyA();
+      else if (c < 0.6 && ib < wb.length) keyB();
+      else if (c < 0.8 && qa.length) B.apply(qa.splice(Math.floor(r() * qa.length), 1)[0]);
+      else if (qb.length) A.apply(qb.splice(Math.floor(r() * qb.length), 1)[0]);
+      else if (qa.length) B.apply(qa.shift());
+      else if (ia < wa.length) keyA();
+      else if (ib < wb.length) keyB();
+    }
+    const ta = A.text(); assert.strictEqual(ta, B.text(), "converged");
+    const mid = ta.slice(pos, pos + wa.length + wb.length);
+    assert.ok(mid === wa + wb || mid === wb + wa, `seed ${k}: ${JSON.stringify(ta)} keeps ${JSON.stringify(wa)} and ${JSON.stringify(wb)} whole`);
+  }
+});
+ok("SQ-R10b same-position typing from two sessions (one gives way, joinMerge own): both words whole, no letter lost", () => {
+  const WORDS = ["alpha", "beta", "gamma", "delta", "aaa", "ab", "ba", "a", "tea", "eat"];
+  for (let k = 0; k < 300; k++) {
+    const r = rng(5000 + k); const base = ["End line", "Middle line", "x"][k % 3];
+    const pos = r() < 0.6 ? base.length : Math.floor(r() * (base.length + 1));
+    const A = ST.create("a", base), B = ST.create("b", base);
+    const wa = " " + WORDS[Math.floor(r() * WORDS.length)], wb = " " + WORDS[Math.floor(r() * WORDS.length)];
+    for (let i = 0; i < wa.length; i++) A.insert(pos + i, wa[i]);
+    for (let i = 0; i < wb.length; i++) B.insert(pos + i, wb[i]);
+    const sites = []; A.runs().forEach(x => { if (!x.d) for (let q = 0; q < x.n; q++) sites.push(x.s); });
+    const res = ST.joinMerge(B, A.text(), { allow: i => sites[i] === "a" || sites[i] === "0", own: i => sites[i] === "a" });
+    assert.ok(res.ok);
+    const t = B.text(); const mid = t.slice(pos, pos + wa.length + wb.length);
+    assert.ok(mid === wa + wb || mid === wb + wa, `seed ${k}: ${JSON.stringify(t)} keeps ${JSON.stringify(wa)} and ${JSON.stringify(wb)} whole`);
+    assert.strictEqual(t.length, base.length + wa.length + wb.length, "no letter lost");
+  }
+});
+
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log("  ok - " + name); }
   console.log(`seq-text.test.js: ${n} checks passed`);

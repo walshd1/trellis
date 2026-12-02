@@ -31,6 +31,10 @@
  * cleanData at the Store seam); remote images in notes of a space workspace are held as "load image" buttons
  * (js/security/client-hardening.js asks holdImages()); member-controlled ids in this module's markup are escaped and CSS.escape'd.
  *
+ * Round 10 (server/src/space-share.js): a guest's space is no workspace (it syncs nothing; its pages are read through
+ * "Shared with me", js/spaces/share-ui.js); a project role from the space's view (myProjects) gives this member another rank
+ * on that project's records (recRank): roleGuard, the read-only editors and the pull-or-push choice follow it.
+ *
  * States, not errors: 403 space_forbidden (a write the role does not allow: the role is read again), 403 member_removed and
  * 401 (removed: the engine stops, the copy stays readable), 404 on /v1/spaces (the server has no spaces), status "pending"
  * (joined through an approve-mode invite: polled every 15 s until an admin approves).
@@ -78,6 +82,16 @@ const TrellisSpaces = (() => {
   const isSpaceRec = r => !!r && typeof r === "object" && isSpaceWs(r.workspaceId);
   const roleOf = wsId => { const s = get(wsId); return s ? (s.status === "active" ? s.role || "viewer" : s.status || "removed") : null; };
   const rank = role => (own(RANK, role) ? RANK[role] : -1);
+  /** This member's rank on one record of space wsId (round 10): the space role, replaced by its project role on the
+      record's project (a project's own id; a task's or page's projectId) when the space's view names one. */
+  function recRank(wsId, coll, rec) {
+    const s = get(wsId); const base = rank(roleOf(wsId)); if (!s || !plain(s.myProjects)) return base;
+    const pid = coll === "projects" ? rec && rec.id : rec && rec.projectId;
+    return pid != null && own(s.myProjects, String(pid)) ? rank(s.myProjects[String(pid)]) : base;
+  }
+  /** May this member write anything in wsId (the space role, or an editor project role)? */
+  const editAny = wsId => rank(roleOf(wsId)) >= RANK.editor || (!!get(wsId) && plain(get(wsId).myProjects) && Object.values(get(wsId).myProjects).some(r => rank(r) >= RANK.editor));
+  const isGuest = wsId => { const s = get(wsId); return !!s && s.status === "active" && s.role === "guest"; };
   const canEdit = wsId => rank(roleOf(wsId)) >= RANK.editor;
   /** Whether a record is this member's own to change from a background sync or import that matches by an external id: not a
       space record, or one this member made (the server keeps createdBy) in a space they may edit (red team R11-03). */
@@ -175,7 +189,7 @@ const TrellisSpaces = (() => {
     const r = await call(j.host, "POST", "/v1/join", { body: Object.assign({ spaceId: j.spaceId, secret: j.secret, name: String(opts.name || myName()).slice(0, 80), node }, extra) });
     await W.TrellisVault.set(vaultKey(wsId), r.token);
     const c = Object.assign({}, conf(), { on: true }); c.list = Object.assign({}, listMap()); c.list[wsId] = Object.assign({ host: j.host, spaceId: j.spaceId, name: r.name || "", memberId: r.memberId, role: r.role, status: r.status, node, joinedAt: Date.now() }, j.genesis ? { e2e: true, genesis: j.genesis } : {}); saveConf(c);
-    ensureEntry(wsId, r.name, j.host, j.spaceId);
+    if (r.role !== "guest") ensureEntry(wsId, r.name, j.host, j.spaceId); // a guest's pages show under "Shared with me" only
     afterJoin(wsId);
     return Object.assign({ wsId }, get(wsId));
   }
@@ -211,9 +225,10 @@ const TrellisSpaces = (() => {
     const members = Array.isArray(v.members) ? v.members.slice(0, 500).map(x => Object.assign({ id: String(x.id || ""), name: String(x.name || "").slice(0, 80), role: String(x.role || ""), nodes: Array.isArray(x.nodes) ? x.nodes.filter(n => typeof n === "string").slice(0, 8) : [] }, keyOf(x))) : [];
     const was = s.status;
     const former = Array.isArray(v.former) ? v.former.slice(0, 200).map(x => ({ id: String((x && x.id) || ""), name: String((x && x.name) || "").slice(0, 80) })).filter(x => /^m[0-9a-f]{16}$/.test(x.id)) : [];
-    const out = patchSpace(wsId, { name: String(v.name || s.name || "").slice(0, 100), role: v.status === "pending" ? null : v.myRole, status: v.status === "pending" ? "pending" : "active", members, former, pending: Array.isArray(v.pending) ? v.pending.slice(0, 200) : undefined, settingsAllow: v.settingsAllow, checkedAt: Date.now() });
+    const out = patchSpace(wsId, { name: String(v.name || s.name || "").slice(0, 100), role: v.status === "pending" ? null : v.myRole, status: v.status === "pending" ? "pending" : "active", members, former, pending: Array.isArray(v.pending) ? v.pending.slice(0, 200) : undefined, settingsAllow: v.settingsAllow, checkedAt: Date.now(),
+      myProjects: plain(v.myProjects) ? v.myProjects : {}, mySharedCount: Number(v.mySharedCount) || 0, projectRoles: plain(v.projectRoles) ? v.projectRoles : undefined, shares: plain(v.shares) ? v.shares : undefined }); // round 10: grants
     if (s.e2e && out.status === "active" && rank(out.role) >= RANK.admin) e2eMaintain(wsId, out).catch(() => {}); // step S8: link members in, rotations after a leave
-    if (v.name && v.name !== s.name) ensureEntry(wsId, v.name, s.host, s.spaceId);
+    if (v.name && v.name !== s.name && out.role !== "guest") ensureEntry(wsId, v.name, s.host, s.spaceId);
     if (was === "pending" && out.status === "active") { toastOnce(SP("approved", "You were let into {name}.", { name: out.name })); sync(wsId).catch(() => {}); loadLive(); }
     rerender();
     return out;
@@ -300,11 +315,12 @@ const TrellisSpaces = (() => {
   async function sync(wsId) {
     const s = get(wsId); if (!s) return { state: "unknown" };
     if (s.status !== "active") return { state: s.status || "removed" };
+    if (s.role === "guest") return { state: "guest" }; // round 10: a guest pulls nothing (its shared pages are read one by one)
     // asked for during a run: one more run after it (shared by every such call), so changes made since it began are sent
     if (T.busy.get(wsId)) { let q = T.again.get(wsId); if (!q) T.again.set(wsId, (q = T.busy.get(wsId).catch(() => {}).then(() => { T.again.delete(wsId); return sync(wsId); }))); return q; }
     const run = (async () => {
       try { if (syncFlushSaves) syncFlushSaves(); } catch (e) { /* no pending saves */ }
-      let pull = rank(roleOf(wsId)) < RANK.editor; // viewers and commenters only read (S4)
+      let pull = !editAny(wsId); // viewers and commenters only read (S4), unless a project role lets them edit there (round 10)
       let ro = false;
       if (s.e2e) { try { ro = await e2ePrepare(wsId); } catch (e) { const st = noteState(wsId, e); patchSpace(wsId, { lastError: String((e && (e.message || e.code)) || e).slice(0, 300) }); if (st) return { state: st, status: e.status }; throw e; } pull = false; } // step S8: sealed engine for every role
       const eng = pull ? null : engineFor(wsId, ro); if (!pull && !eng) return { state: "no_token" };
@@ -388,6 +404,13 @@ const TrellisSpaces = (() => {
   const curJson = (coll, id) => (Store.committed ? Store.committed(coll, id) : undefined);
   function install() {
     if (installed || !W || !Store) return; installed = true;
+    // round 10: "Shared with me" (pages shared with this member or guest, js/spaces/share-ui.js, loaded on first use)
+    if (Array.isArray(ROUTES) && Array.isArray(NAV_EXTRA)) {
+      ROUTES.push(r => (r === "shared" ? { kind: "shr-list", title: LX("r10c.sharedNav", "Shared with me"), sub: LX("r10c.sharedSub", "Pages people in your shared spaces shared with you."), noQuickAdd: true } : null));
+      BODY["shr-list"] = () => { loadShare().then(() => { if (S.route === "shared") renderBody(); }, () => {}); return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; };
+      NAV_EXTRA.push({ group: "extras", route: "shared", label: LX("r10c.sharedNav", "Shared with me"), icon: "people" });
+      ["shr-open", "shr-proj"].forEach(n => { if (!ACT[n]) ACT[n] = (el, e, c) => loadShare().then(() => ACT[n](el, e, c)); });
+    }
     // js/sync/crdt.js: a space record's writes are stamped and logged under the space's node and sequence
     if (TrellisCrdt.setSpaceOf && TrellisCrdt.setSpaceOf) TrellisCrdt.setSpaceOf((coll, rec, prev) => { const w = (rec && rec.workspaceId) || (prev ? wsOfJson(prev) : null); return w && isSpaceWs(w) ? w : null; });
     // applies: a space's records keep its workspace; the personal sync never places a record in a space (nor replaces one)
@@ -470,6 +493,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
       const PJ_FORM = 'form[data-form="pj-project"]'; // the project dialog: its notes and fields (a textarea, not contenteditable)
       const MARK = [["[data-afp-page]", "pages", el => el.dataset.afpPage], [".dxr-peek[data-pid]", "pages", el => el.dataset.pid], [".w11n-embed[data-w11n-src]", "pages", el => el.dataset.w11nSrc], ["[data-afp-task]", "tasks", el => el.dataset.afpTask], [PJ_FORM, "projects", el => el.dataset.id || null], ["#drawer", "tasks", () => S.openId]];
       const MARKS = MARK.map(m => m[0]).join(", ");
+      const m0 = ce => { const el = ce.closest(MARKS); const m = el && MARK.find(x => el.matches(x[0])); return m ? m[1] : "tasks"; }; // the record's collection
       const recOfEd = ce => { const el = ce.closest(MARKS); const m = el && MARK.find(x => el.matches(x[0])); const id = m && m[2](el); return id != null ? Store.get(m[1], String(id)) || null : null; };
       const roEd = t => {
         const b = W.document.body; if (!b || !t || !t.closest) return false;
@@ -477,7 +501,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
         if (!ce && t.matches && t.matches("textarea, input") && t.closest(PJ_FORM)) { ce = t; field = true; }
         if (!ce) return false;
         const r = recOfEd(ce); let role;
-        if (r) { if (!isSpaceWs(r.workspaceId)) return false; role = roleOf(r.workspaceId); if (rank(role) >= RANK.editor) return false; }
+        if (r) { if (!isSpaceWs(r.workspaceId)) return false; const rr = recRank(r.workspaceId, m0(ce), r); if (rr >= RANK.editor) return false; role = rr === RANK.commenter ? "commenter" : "viewer"; }
         else if (field) return false; // a new project: roleGuard files it in Personal
         else if (b.classList.contains("sp-ro")) role = "viewer"; else if (b.classList.contains("sp-co")) role = "commenter"; else return false;
         return !(role === "commenter" && t.closest(COMPOSER));
@@ -523,17 +547,22 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
    * ever logged (a refused push would stop the space's sync).
    */
   function roleGuard(op, s, j) {
-    const wsId = op.rec.workspaceId; if (!s || rank(roleOf(wsId)) >= RANK.editor) return;
+    const wsId = op.rec.workspaceId; if (!s) return;
+    const sp0 = get(wsId); if (rank(roleOf(wsId)) >= RANK.editor && !(sp0 && plain(sp0.myProjects) && Object.keys(sp0.myProjects).length)) return; // (no project roles: the space role decides)
+    // round 10: the rank on this record (a project role may raise or lower the space role), before and after the change
+    let prev0 = null; if (j !== undefined) { try { prev0 = JSON.parse(j); } catch (e) { prev0 = null; } }
+    const rr = Math.min(recRank(wsId, op.coll, op.rec), prev0 ? recRank(wsId, op.coll, prev0) : RANK.owner);
+    if (rr >= RANK.editor) return;
     if (j === undefined) {
       // a record a background sweep makes (occurrences ahead, repeats, …) is refused, not filed in Personal: a copy of the
       // space's data would otherwise land in this member's own workspace and sync (red team R11-02)
       if (sweepRunning()) { op.reject = "read-only space"; return; }
       delete op.rec.workspaceId; toastOnce(SP("roNew", "This space is read-only for you: the new item was added to Personal.")); return;
     }
-    let prev = null; try { prev = JSON.parse(j); } catch (e) { return; }
+    const prev = prev0; if (!prev) return;
     const keys = changedKeys(prev, op.rec);
     if (!keys.length) return;
-    if (roleOf(wsId) === "commenter" && keys.every(k => k === "comments")) { const ops = commentOps(prev.comments, op.rec.comments); if (ops.length) (s.e2e ? sendCommentsE2E : sendComments)(wsId, op.coll, String(op.rec.id), ops, prev.comments); }
+    if (rr === RANK.commenter && keys.every(k => k === "comments")) { const ops = commentOps(prev.comments, op.rec.comments); if (ops.length) (s.e2e ? sendCommentsE2E : sendComments)(wsId, op.coll, String(op.rec.id), ops, prev.comments); }
     else toastOnce(SP("roEdit", "This space is read-only for you: the change was not saved."));
     Object.keys(op.rec).forEach(k => { delete op.rec[k]; }); Object.assign(op.rec, prev);
   }
@@ -653,6 +682,8 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   let COL = null;
   const registerCollab = c => { COL = c; };
   const loadCollab = () => (COL ? Promise.resolve(COL) : lzJS("spaces/collab").then(() => COL));
+  /** js/spaces/share-ui.js: "Shared with me", the page viewer and editor, People with access, project roles (round 10). */
+  const loadShare = () => (W.TrellisShareUI ? Promise.resolve(W.TrellisShareUI) : lzJS("spaces/share-ui").then(() => W.TrellisShareUI));
   const autoCollab = () => { if (!T.test.noCollab && list().some(s => s.status === "active")) loadCollab().catch(() => {}); };
   const col = (f, d) => (...a) => (COL ? COL[f](...a) : d === 1 ? a[0] : d);
 
@@ -679,7 +710,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   const e2eOpen = (wsId, d) => e2e().then(a => a.open(wsId, d));
   /** After a rotation: the next sync seals a fresh snapshot under the new epoch (the server then drops the older batches). */
   function e2eReseal(wsId) { meta().set("ws:" + wsId + ":deltaSnap", true); schedule(wsId, 200); }
-  const API = { vsGet, membersOf: col("membersOf", []), isMe: col("isMe", false), mentionNames: col("mentionNames", []), personLabel: col("personLabel", 1), personValue: col("personValue", 1), loadCollab, registerCollab, collab: () => COL, loadLive, loadE2E, e2eOf, e2eAct, e2eSeal, e2eOpen, e2eReseal, registerLive, authFetch, live: () => LIVE, openWs, readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, ownRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, noteState, T, test: T.test, RANK, SP };
+  const API = { recRank, editAny, isGuest, loadShare, vsGet, membersOf: col("membersOf", []), isMe: col("isMe", false), mentionNames: col("mentionNames", []), personLabel: col("personLabel", 1), personValue: col("personValue", 1), loadCollab, registerCollab, collab: () => COL, loadLive, loadE2E, e2eOf, e2eAct, e2eSeal, e2eOpen, e2eReseal, registerLive, authFetch, live: () => LIVE, openWs, readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, ownRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, noteState, T, test: T.test, RANK, SP };
   if (W) {
     // a #join= link: read and cleared at once (the secret is in the fragment: it never reaches a server log or the history)
     // (the address as the event names it: the app's router may already have replaced an unknown #route by then)
