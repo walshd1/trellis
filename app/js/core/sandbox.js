@@ -1,16 +1,24 @@
-/* Sandbox: sample data in memory, never saved or synced, with Reset and Exit (W5BUI.enterSandbox; window.W5B_SANDBOX; prefix w5b). */
+/* Sandbox: sample data in memory, never saved or synced, with Reset and Exit (W5BUI.enterSandbox; window.W5B_SANDBOX; prefix w5b).
+ * Loaded by a classic script tag in index.html. While open, the Store writes to a no-op backend (Sandbox.useStore), so
+ * nothing reaches the library or sync; backups, live upload / push and page storage check W5B_SANDBOX.
+ * ACT: w5b-sb-open, w5b-sb-go, w5b-sb-reset, w5b-sb-exit. Settings: the "Sandbox (sample data)"
+ * section. Tests: test/wave5-big.smoke.js. */
 "use strict";
 (function () {
   const W = globalThis.W5BUI; if (!W) return; // Node
   const { $1, IT, TS, clone, fixTitle, leaveOwn, pickPrefs } = W._h;
   /* 2. Sandbox (Mindwtr A18): sample data in memory; nothing is saved or synced; Reset and Exit (Exit reloads). */
   const NOOP_STORE = { kind: "sandbox", putTask() {}, deleteTask() {}, putProject() {}, deleteProject() {}, putSettings() {}, flush() {} };
+  /** The sandbox's settings: the defaults with the user's GTD, appearance, calendar, language, quick-add and priority
+   * preferences kept, and no areas, people, filters or workspaces. */
   function sandboxSettings() {
     const real = clone(S.settings) || {}; const base = typeof defaultSettings === "function" ? defaultSettings() : {};
     const keep = pickPrefs(real); ["tagColors", "language", "timeZone", "quickAddMode", "priorityStyle", "dateFormat", "weekStart"].forEach(k => { if (real[k] !== undefined) keep[k] = real[k]; });
     return Object.assign(base, keep, { areas: [], people: [], filters: [], workspaces: [], inboxSections: [], syncedPlugins: [], bgPhotos: real.bgPhotos || [] });
   }
   function fillSandbox() { Store.withOrigin("sandbox", fillSandboxNow); } // js/core/store.js origin
+  /** Fill the in-memory store with the sample library (ACT.examples), three extra tasks and the localised checklists
+   * (W6U_SB_FILL). */
   function fillSandboxNow() {
     Store.replaceAll({ tasks: {}, projects: {}, pages: {}, settings: sandboxSettings() }); // wave 9: document pages are a record collection too
     try { if (typeof ACT.examples === "function") ACT.examples(); } catch (e) { console.error(e); }
@@ -18,6 +26,8 @@
     extra.forEach(([title, status, contexts]) => createTask({ title, status, contexts, tags: ["example"], assignee: status === "waiting" ? "Priya" : "" }));
     try { if (typeof window.W6U_SB_FILL === "function") window.W6U_SB_FILL(); } catch (e) { console.error(e); } // wave 6: localised samples with checklists (js/core/sandbox-samples.js)
   }
+  /** Open the sandbox (refused while a sync runs): save pending edits, flush the real store, switch to a no-op store,
+   * clear the selection and filters, fill the samples, show the banner and go to the Inbox. */
   function enterSandbox() {
     if (W.sandbox) return;
     if (typeof _syncInFlight !== "undefined" && _syncInFlight) { toast(IT("sbWait", "A sync is running. Try again in a moment.")); return; }
@@ -34,6 +44,7 @@
     if (typeof closeModal === "function") closeModal();
     go("inbox"); toast(IT("sbOn", "Sandbox open. Edits here are temporary and never sync."));
   }
+  /** Show (or, outside the sandbox, remove) the sandbox banner with Reset and Exit. */
   function banner() {
     let b = $1("#w5bSandbox");
     if (!W.sandbox) { if (b) b.remove(); return; }

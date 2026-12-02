@@ -47,7 +47,10 @@
  *  - Filter.search: Vikunja scoped prefixes (*label, +project, !3) apply when the quick-add mode is
  *    vikunja, or always when a query starts with * or !1-!5 (in other modes +word keeps its Trellis
  *    meaning, a tag).
- */
+ * Loading: a classic script tag in index.html before core.js (also vendored by the server for its CLI and API).
+ * No ACT handlers, hooks or settings of its own; the app passes its settings in opts / ctx.
+ * Tests: test/parse.test.js, test/taskwarrior.test.js, test/taskwarrior-r2.test.js, test/taskwarrior-r3.test.js,
+ * test/w13-dates.test.js, test/i18n-extra.test.js, test/todo-tt.smoke.js, test/wave11-search.smoke.js. */
 const { QuickAdd, Filter } = (() => {
   "use strict";
 
@@ -58,12 +61,14 @@ const { QuickAdd, Filter } = (() => {
   const sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
   const dim = (y, m) => new Date(y, m + 1, 0).getDate();
+  /** Date d plus n months, keeping the time and clamping the day to the target month's last day. */
   const addM = (d, n) => {
     const t = new Date(d.getFullYear(), d.getMonth() + n, 1, d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
     t.setDate(Math.min(d.getDate(), dim(t.getFullYear(), t.getMonth())));
     return t;
   };
   const mkDate = (y, m, d) => (m < 0 || m > 11 || d < 1 || d > dim(y, m) ? null : new Date(y, m, d));
+  /** A Date from a number (ms), a Date, or "YYYY-MM-DD[ T]HH:MM[:SS]"; null for anything else or an impossible date. */
   const toDate = v => {
     if (v == null || v === "") return null;
     if (typeof v === "number") return new Date(v);
@@ -84,6 +89,7 @@ const { QuickAdd, Filter } = (() => {
   const nextWd = (from, wd, strict) => { let diff = (wd - from.getDay() + 7) % 7; if (diff === 0 && strict) diff = 7; return addD(from, diff); };
   const startOfWeek = (d, ws) => addD(sod(d), -((d.getDay() - ws + 7) % 7));
   const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  /** Levenshtein edit distance between a and b, ignoring case. */
   const lev = (a, b) => {
     a = a.toLowerCase(); b = b.toLowerCase();
     const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
@@ -92,6 +98,8 @@ const { QuickAdd, Filter } = (() => {
       dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
     return dp[a.length][b.length];
   };
+  /** The entry of list closest to word (Levenshtein), if within max(2, a third of the word's length); else null. Used
+   * for "Did you mean …?". */
   const suggest = (word, list) => {
     let best = null, bd = 99;
     list.forEach(c => { const d = lev(word, c); if (d < bd) { bd = d; best = c; } });
@@ -107,6 +115,8 @@ const { QuickAdd, Filter } = (() => {
   const ORD = "(?:st|nd|rd|th)";
   const BOUND = "(?=$|[\\s,;:!?)\\]]|\\.(?:\\s|$))";
   const mon = s => MON3.indexOf(s.slice(0, 3).toLowerCase());
+  /** Day d of month m this year, or next year when that is already past (a Feb 29 that does not exist goes to the next
+   * leap year). */
   const rollYear = (m, d, C) => {
     const y = C.today.getFullYear();
     let t = mkDate(y, m, d);
@@ -119,6 +129,8 @@ const { QuickAdd, Filter } = (() => {
      regions below, day-first everywhere else. Ambiguity rule: the preferred order wins when both readings are valid
      dates; when only one is (11/19/2026, 19/11/2026), that one is used whatever the setting. */
   const MDY_REGION = /^en[-_](?:us|ph|pr|gu|as|um|vi|mp|fm|mh)\b/i;
+  /** Whether a numeric date like 3/4 means month first: the date format setting decides (mdy / dmy), else the locale
+   * (opts, browser, then settings.lang) of a month-first region. */
   const monthFirst = C => {
     const s = (C && C.settings) || {}, f = s.dateFormat;
     if (f === "mdy") return true;
@@ -143,6 +155,8 @@ const { QuickAdd, Filter } = (() => {
   const TW_UNITS = [[/^(?:s|secs?|seconds?)$/, "s"], [/^(?:min|mins|minutes?)$/, "min"], [/^(?:h|hrs?|hours?)$/, "h"], [/^(?:d|da|days?)$/, "d"], [/^(?:w|wks?|weeks?)$/, "w"],
     [/^fortnights?$/, "f"], [/^(?:mo|mos|mths?|months?)$/, "mo"], [/^(?:q|qtrs?|quarters?)$/, "q"], [/^(?:y|yrs?|years?)$/, "y"]];
   const twUnit = u => { u = String(u).toLowerCase(); for (const [re, k] of TW_UNITS) if (re.test(u)) return k; return null; };
+  /** Taskwarrior date arithmetic: value v {d, timed} plus n units k (s, min, h make it timed; d, w, f(ortnight), mo, q,
+   * else years). */
   const twAdd = (v, n, k) => {
     if (k === "s" || k === "min" || k === "h") return { d: new Date(v.d.getTime() + n * (k === "s" ? 1000 : k === "min" ? 60000 : 3600000)), timed: true };
     const d = k === "d" ? addD(v.d, n) : k === "w" ? addD(v.d, 7 * n) : k === "f" ? addD(v.d, 14 * n) : k === "mo" ? addM(v.d, n) : k === "q" ? addM(v.d, 3 * n) : addM(v.d, 12 * n);
@@ -160,12 +174,14 @@ const { QuickAdd, Filter } = (() => {
     const m = /^(\d+)\s*([a-z]+)$/i.exec(s); if (!m) return null;
     const k = twUnit(m[2]); return k ? [[+m[1], k]] : null;
   };
+  /** Easter Sunday of year y (Gregorian). */
   const easterOf = y => { // anonymous Gregorian algorithm (a public calendar rule; js/calendar/holiday-repeats.js uses the same one for holidays)
     const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
     const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
     return new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
   };
   const TW_HOLI = { easter: 0, goodfriday: -2, eastermonday: 1, ascension: 39, pentecost: 49 };
+  /** Midsummer Day (the Saturday from June 20 to 26), or with eve its Friday from June 19; June 20 as a fallback. */
   const midsummer = (y, eve) => { for (let day = eve ? 19 : 20; day < 27; day++) { const d = new Date(y, 5, day); if (d.getDay() === (eve ? 5 : 6)) return d; } return new Date(y, 5, 20); };
   const nextOcc = (C, f) => { const y = C.today.getFullYear(); const d = f(y); return d < C.today ? f(y + 1) : d; };
   const TW_SAFE = /^(?:sow|soww|som|soq|soy|eow|eoww|eom|eoq|eoy|eod|sod|yesterday)$/i;
@@ -292,6 +308,8 @@ const { QuickAdd, Filter } = (() => {
   ];
   const DATE_PREFIX = "due|on|by";
   const TIME_PREFIX = "at";
+  /** Give each date / time pattern a start regex (at the start of the text, with an optional prefix word) and an end
+   * regex (at the end, an optional trailing punctuation mark). */
   const compile = (pats, prefix) => pats.forEach(p => {
     p.start = new RegExp(`^(?:(${prefix})\\s+)?(?:${p.src})${BOUND}`, "i");
     p.end = new RegExp(`(?:^|\\s)((?:(?:${prefix})\\s+)?(?:${p.src}))[.,;!?]?$`, "i");
@@ -538,6 +556,8 @@ const { QuickAdd, Filter } = (() => {
   };
   const locKey = l => { l = String(l || "").toLowerCase(); if (/^zh[-_](?:hant|tw|hk|mo)\b/.test(l)) return "zht"; l = l.slice(0, 2); return LOC_WORDS[l] ? l : null; };
   const LOC_PATS = {};
+  /** The date patterns for language l (cached): the English DATE_PATS plus that language's words from LOC_WORDS (today,
+   * tomorrow, tonight, weekdays, in N days / weeks / months, native digits and number words; CJK without word gaps). */
   const locPats = l => {
     if (LOC_PATS[l]) return LOC_PATS[l];
     // SP: the gap between words (CJK writes none); SFX: optional trailing particle (까지, までに, Turkish -e/-ya).
@@ -616,6 +636,8 @@ const { QuickAdd, Filter } = (() => {
     fi: { pre: "klo|kello", unit: "", pm: "illalla", am: "aamulla" },
   };
   const LOC_TPATS = {};
+  /** The time patterns for language l (cached): TIME_PATS plus the localized time phrases from TIME_WORDS ("um 15 Uhr",
+   * "à 15h30", "下午3点" …); just TIME_PATS for a language without them. */
   const locTimePats = l => {
     if (LOC_TPATS[l]) return LOC_TPATS[l];
     const W = TIME_WORDS[l]; if (!W) return (LOC_TPATS[l] = TIME_PATS);
@@ -721,6 +743,8 @@ const { QuickAdd, Filter } = (() => {
   const TW_BARE_REP = /^(?:annual|hourly|bi-?weekly|fortnightly|fortnight|quarterly|semi-?annual(?:ly)?|bi-?annual(?:ly)?|bi-?yearly|weekdays)$/i;
   const REP_START = new RegExp(`^(?:${REP_SRC})${BOUND}`, "i");
   const REP_END = new RegExp(`(?:^|\\s)(${REP_SRC})$`, "i");
+  /** A list of weekday names ("mon, wed and fri", plurals allowed) as sorted unique day numbers; null when any part is
+   * not a weekday. */
   const parseWdl = s => {
     const parts = s.split(/\s*(?:,|&|\band\b)\s*/i).filter(Boolean);
     const out = [];
@@ -729,6 +753,8 @@ const { QuickAdd, Filter } = (() => {
   };
   const NTH = { first: 1, second: 2, third: 3, fourth: 4, last: -1, "1st": 1, "2nd": 2, "3rd": 3, "4th": 4 };
   const UNIT = { hour: "hour", hr: "hour", day: "day", week: "week", month: "month", year: "year" };
+  /** This file's own repeat phrase parser ("daily", "biweekly", "weekdays", "every 2 weeks on mon, thu", "every
+   * tuesday" …; "after/from …" makes it fluid). Returns a recurrence rule or null. */
   function fallbackRule(phrase) {
     let p = phrase.toLowerCase().replace(/\s+/g, " ").trim();
     let strategy = "strict";
@@ -764,6 +790,8 @@ const { QuickAdd, Filter } = (() => {
     if ((m = p.match(/^every (.+)$/))) { const days = parseWdl(m[1]); if (days) return R("week", 1, { byDay: days }); }
     return null;
   }
+  /** A recurrence rule from a repeat phrase: Recur.fromSimple when it is loaded (its weekly rule gets fallbackRule's
+   * weekdays when it lacks them), else fallbackRule. A Todoist "every!" repeats from completion (fluid). */
   function ruleFromPhrase(phrase) {
     // Todoist "every!" = repeat from the completion date (fluid).
     const bang = /^every!/i.test(String(phrase).trim());
@@ -778,6 +806,8 @@ const { QuickAdd, Filter } = (() => {
     return rule;
   }
   const ordSfx = n => (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+  /** A rule as text: Recur.describe when loaded, else this file's English (Every weekday, Every 2 weeks on Mon, Monthly
+   * on the 15th …). */
   function describeRule(r) {
     if (typeof Recur !== "undefined" && Recur && typeof Recur.describe === "function") {
       try { const s = Recur.describe(r); if (s) return s; } catch (e) { /* fall through */ }
@@ -795,6 +825,8 @@ const { QuickAdd, Filter } = (() => {
     }
     return r.strategy === "fluid" ? s + " after completion" : s;
   }
+  /** Whether date d fits rule r's weekday, month-day (−1 = last; days past the month's end count as its last day),
+   * nth-weekday and last-weekday-of-month limits. */
   function ruleMatches(r, d) {
     if (r.byDay && r.byDay.length && !r.byDay.includes(d.getDay())) return false;
     const last = dim(d.getFullYear(), d.getMonth());
@@ -813,6 +845,8 @@ const { QuickAdd, Filter } = (() => {
 
   /* ================= formatting ================= */
   const fmtTime = t => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${pad(m)} ${h < 12 ? "AM" : "PM"}`; };
+  /** A date string for chips: Today / Tomorrow / Yesterday, a weekday within the week, else "Mon D[, YYYY]", plus the
+   * time when it has one; the input itself when it does not parse. */
   function fmtWhen(str, C) {
     const d = toDate(str); if (!d) return str;
     const diff = Math.round((sod(d) - C.today) / 864e5);
@@ -920,6 +954,8 @@ const { QuickAdd, Filter } = (() => {
   const rid = () => "rm" + Math.random().toString(36).slice(2, 8) + (ridN++).toString(36);
   const TOKCH = "/@#+!%*~^{";
 
+  /** A duration ("1h30m", "1.5 hours", "45 min"; a bare number of minutes with allowBare) in whole minutes; null when
+   * it does not parse or is not positive. */
   function parseDur(s, allowBare) {
     s = String(s).trim().toLowerCase();
     if (allowBare && /^\d+$/.test(s)) return +s || null;
@@ -929,6 +965,8 @@ const { QuickAdd, Filter } = (() => {
     return v > 0 ? v : null;
   }
 
+  /** The parse context from opts: now, today, week start, settings with their defaults, and the date / time patterns of
+   * the chosen language. */
   function makeCtx(opts) {
     opts = opts || {};
     const now = opts.now instanceof Date ? opts.now : new Date();
@@ -944,6 +982,10 @@ const { QuickAdd, Filter } = (() => {
     if (!o.mode && (m === "inPlace" || (m === "byDate" && o.strategy === "strict"))) o.mode = m;
     return o;
   }
+  /** QuickAdd.parse: parse a quick-add line in the token style opts.mode (trellis, mindwtr, vikunja, todoist,
+   * superprod, ticktick; see the header) against opts.projects, areas, people and settings. Returns {title, contexts,
+   * tags, due, start, projectId or newProjectName, sectionId, areaId, priority, status, recurrence, reminders,
+   * estimate, assignee, links, chips, warnings …}; tokens it uses leave the title. */
   function parse(text, opts) {
     opts = opts || {};
     const mode = ["trellis", "mindwtr", "vikunja", "todoist", "superprod", "ticktick"].includes(opts.mode) ? opts.mode : "trellis";
@@ -1498,6 +1540,8 @@ const { QuickAdd, Filter } = (() => {
 
   /* ---------- batch ---------- */
   const MARKER = /^(?:[-*•]\s+|\d+[.)]\s+|\[[ xX]?\]\s+)+/;
+  /** Parse pasted text as several tasks: one per non-empty line (list markers removed), indentation making subtasks
+   * ({line, depth, parent, parsed}). In mindwtr mode text with a blank line is one task. */
   function parseBatch(text, opts) {
     opts = opts || {};
     const raw = String(text || "").replace(/\r\n?/g, "\n");
@@ -1539,6 +1583,7 @@ const { QuickAdd, Filter } = (() => {
     ["{march 30}", "Deadline (due); an ordinary date then becomes the planned date"],
     ["/template:Name", "Create from a saved template"],
   ];
+  /** The quick-add help rows [token, meaning] for a token style (mode); the date and shared rows come last. */
   function help(mode) {
     if (mode === "ticktick") return TICKTICK_HELP.concat(DATE_HELP, COMMON_HELP);
     if (mode === "mindwtr") return [
@@ -1610,6 +1655,8 @@ const { QuickAdd, Filter } = (() => {
     ["3pm-4pm · 15:00-16:30", "Time range: start and end on that day"],
     ["every monday · daily", "Repeat"],
   ];
+  /** Parse a whole date field value (every Taskwarrior form too) to "YYYY-MM-DD[THH:MM]", or null; extra.baseDue for
+   * relative forms like due-3d. */
   const parseDate = (text, now, settings, extra) => { // a whole value (date fields): every Taskwarrior form counts; extra.baseDue for "due-3d"
     const C = makeCtx(Object.assign({ now, settings, whole: true }, extra || {}));
     const v = parseDatePhrase(text, C);
@@ -1626,6 +1673,8 @@ const { QuickAdd, Filter } = (() => {
   // Word searches read the title, the notes and the comment texts (Taskwarrior: descriptions and annotations; gap #8).
   const textOf = t => lc((t.title || "") + " " + (t.notes || "") + ((t.comments || []).length ? " " + t.comments.map(c => (c && c.text) || "").join(" ") : ""));
 
+  /** The filter context from ctx: now, today, projects, areas, sections, week start, mode, includeNulls,
+   * planned-overdue, task lookups for Taskwarrior terms and the Plane context. */
   function fctx(ctx) {
     ctx = ctx || {};
     const now = ctx.now instanceof Date ? ctx.now : new Date();
@@ -1655,6 +1704,9 @@ const { QuickAdd, Filter } = (() => {
   // Todoist phrases ("due before: …", "date: …", "assigned to: …") would otherwise look like Mindwtr key:value terms.
   const TODOIST_PHRASE = /(?:^|[\s(!&|,])(?:(?:date|due|deadline|created)\s+(?:before|after)\s*:|date\s*:|assigned\s+(?:to|by)\s*:)[^&|()!,]*/gi;
   const TODOIST_WORD = /^(?:p[1-4]|search|energy|planned)$/i;
+  /** Pick a query's filter dialect: "vikunja" for && / ||, field comparisons or any other word = value (so an unknown
+   * field is reported), "mindwtr" for key: terms, %person, OR or -negation, Taskwarrior terms joined by spaces count as
+   * mindwtr too; else "trellis". */
   function dialect(q) {
     q = String(q || "");
     if (/&&|\|\|/.test(q)) return "vikunja";
@@ -1743,6 +1795,8 @@ const { QuickAdd, Filter } = (() => {
     return toks;
   }
 
+  /** Compile a Vikunja-dialect query (fields, comparisons, like, in, && / || / xor and their words, parentheses, plus
+   * Taskwarrior / Mindwtr terms) to {fn, errors, wantsDone}; a syntax error gives fn null with the message first. */
   function compileVikunja(q, F) {
     const errors = [];
     const toks = vkTokenize(q);
@@ -1968,6 +2022,8 @@ const { QuickAdd, Filter } = (() => {
    * A bare attr:value keeps the Mindwtr meaning for the keys it has (due:, project:, status: …); for the others it is
    * "is" (has for description), and attr: with no value means none. */
   let taskContext = null; // Filter.setTasks(fn → {byId, activeId}); a ctx.tasks passed to compile() wins (tests)
+  /** The task lookup for Taskwarrior relation terms: ctx.tasks, else the app's taskContext provider, else empty (cached
+   * on F). */
   const tctx = F => {
     if (F._tc) return F._tc;
     let c = F.tasksCtx; if (!c && taskContext) { try { c = taskContext(); } catch (e) { c = null; } }
@@ -1982,6 +2038,8 @@ const { QuickAdd, Filter } = (() => {
   const TW_WANTS_DONE = /\b(done|archived)\b|\+COMPLETED\b|\b(?:end|completed)(?:\.[a-z]+)?:|status(?:\.[a-z]+)?:completed/i;
   const twDay = v => (v ? String(v).slice(0, 10) : null);
   const twAhead = (v, F) => !!v && (String(v).length > 10 ? toDate(v) > F.now : twDay(v) > F.T);
+  /** The test for a Taskwarrior virtual tag (BLOCKED, OVERDUE, TODAY, WEEK, TEMPLATE, ORPHAN …) by name; null for an
+   * unknown one. */
   function virtualTag(name, F) {
     const T = F.T, y = F.today.getFullYear(), mo = F.today.getMonth();
     const inDue = (a, b) => t => { const d = twDay(t.due); return !!d && d >= ymd(a) && d <= ymd(b); };
@@ -2032,11 +2090,15 @@ const { QuickAdd, Filter } = (() => {
   const TW_DATE_ATTR = new Set(["due", "planned", "start", "expires", "createdAt", "updatedAt", "completedAt", "reviewAt"]);
   const TW_MODS = { before: "lt", under: "lt", below: "lt", after: "gt", over: "gt", above: "gt", by: "le", is: "is", equals: "is", not: "not", isnt: "not", has: "has", contains: "has", hasnt: "hasnt", startswith: "sw", left: "sw", endswith: "ew", right: "ew", word: "word", noword: "noword", none: "none", any: "any" };
   const twStamp = v => { if (v == null || v === "") return null; if (typeof v === "number") { const d = new Date(v); return ymd(d) + "T" + hm(d); } return String(v); };
+  /** Task t's project path as dot-joined names from the top project down (cycle-safe). */
   function projPath(t, F) {
     const names = []; let p = F.projects[t.projectId]; const seen = new Set();
     while (p && !seen.has(p)) { seen.add(p); names.unshift(p.name || ""); p = p.parentId ? F.projects[p.parentId] : null; }
     return names.join(".");
   }
+  /** The test for a Taskwarrior attribute term attr[.modifier]:value (project, tags, due, priority …; before, after,
+   * has, startswith, word, none, any …). Null when it is not one, or a Mindwtr / trellis key keeps its own meaning; an
+   * unknown attribute or modifier adds an error and never matches. */
   function twAttrAtom(raw, F, errors) {
     const m = /^([a-z]+)(?:\.([a-z]+))?:(.*)$/i.exec(raw); if (!m) return null;
     const key = m[1].toLowerCase(), attr = TW_ATTR[key];
@@ -2103,6 +2165,8 @@ const { QuickAdd, Filter } = (() => {
     return twAttrAtom(raw, F, errors);
   }
 
+  /** Split a Mindwtr query into words at whitespace outside quotes ({v, quoted}; quotes removed, "" kept as an empty
+   * word). */
   function mwSplit(q) {
     const out = []; let cur = "", inQ = false, quoted = false;
     for (const ch of q) {
@@ -2127,6 +2191,8 @@ const { QuickAdd, Filter } = (() => {
     });
     return out;
   }
+  /** Compile a Mindwtr-dialect query (key:value terms, @context, #tag, +project, %person, -negation, OR / XOR, relative
+   * dates, Taskwarrior terms; words joined by spaces mean AND) to {fn, errors, wantsDone}. */
   function compileMindwtr(q, F) {
     const errors = [];
     // Taskwarrior status words too: pending (any open status but reference), completed (done), recurring (open and repeating)
@@ -2310,6 +2376,8 @@ const { QuickAdd, Filter } = (() => {
      error. A query without one is a plain word search: and / or stay words, and xor is an operator only with a condition
      on both sides ("cipher xor" searches for both words). Documented in app/CONTRACT.md "Taskwarrior round-3 fixes". */
   const DANGLING = "An operator (and, or, xor, &, |, !) needs a condition on both sides.";
+  /** Whether word w is a filter term rather than plain text: +tag, #tag, @context (optionally negated) or a known
+   * attr[.mod]: / Mindwtr key. */
   function isTermWord(w) {
     w = String(w || "");
     if (/^-?[+#@][^\s"]/.test(w)) return true;
@@ -2460,6 +2528,8 @@ const { QuickAdd, Filter } = (() => {
   const LIMIT_RE = /(^|\s)limit:(\d{1,5}|page)(?=\s|$)/i;
   // round 3 (bug 12): limit:0, limit:-1 and limit:abc are errors with a message (they used to show nothing, or search the text)
   const LIMIT_BAD_RE = /(^|\s)limit:(\S*)(?=\s|$)/i;
+  /** Take limit:N or limit:page out of a query: {limit, query[, error]}; limit:0 or a non-number gives an error and is
+   * removed. */
   function limitOf(query) {
     const q = String(query == null ? "" : query); const m = LIMIT_RE.exec(q);
     const strip = re => q.replace(re, " ").replace(/\s+/g, " ").trim();
@@ -2470,6 +2540,8 @@ const { QuickAdd, Filter } = (() => {
     return { limit: null, query: q };
   }
   const withLimitError = (c, lim) => (lim.error ? Object.assign(c, { errors: [lim.error].concat(c.errors || []) }) : c);
+  /** Filter.compile: compile a query in its dialect (limit:N applied; Todoist comma lists give one part per list) to
+   * {dialect, errors, test[, parts, limit]}. test refuses deleted tasks, and done ones unless the query asks for them. */
   function compileQuery(query, ctx) {
     const lim = limitOf(query); if (lim.limit != null) return withLimitError(Object.assign(compileQuery(lim.query, ctx), { limit: lim.limit }), lim);
     if (lim.error) return withLimitError(compileQuery(lim.query, ctx), lim);
@@ -2501,12 +2573,16 @@ const { QuickAdd, Filter } = (() => {
 
   /* ---- Vikunja scoped search prefixes (search box): *label, +project, !3, plus free words ---- */
   const SCOPED_ANY = /(?:^|\s)(?:[*+](?:"[^"]+"|[^\s"])|![1-5](?=\s|$))/;
+  /** Whether a trellis-dialect query uses Vikunja scoped prefixes: in vikunja mode any *label / +project / !n, else
+   * only a query starting with *label or !1–!5. */
   function isScoped(q, mode) {
     q = String(q || "").trim();
     if (!q || dialect(q) !== "trellis") return false;
     if (mode === "vikunja") return SCOPED_ANY.test(q);
     return /^(?:\*(?:"[^"]+"|[^\s"])|![1-5](?=\s|$))/.test(q);
   }
+  /** Compile a Vikunja scoped search (*label, +project with sub-projects or a name prefix, !priority, other words in
+   * title, notes, comments or assignee) to {fn, errors}; an unknown project is an error. */
   function compileScoped(q, F) {
     const labels = [], projs = [], prios = [];
     const rest = String(q).replace(/(^|\s)([*+])(?:"([^"]+)"|(\S+))|(^|\s)!([1-5])(?=\s|$)/g, (m, s1, sig, quoted, word, s2, pr) => {

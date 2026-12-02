@@ -1,5 +1,12 @@
 // @ts-check
-/* Trellis — recurrence engine (pure). Clean-room implementation from public docs. */
+/* Trellis — recurrence engine (pure). Clean-room implementation from public docs.
+ * Global Recur: next, skip, occurrences (through the layer recur:occurrences), describe, fromRRule, toRRule, fromSimple.
+ * A rule is {freq, interval, byDay?, byMonthDay?, nthWeekday?, lastWeekdayOfMonth?, anchorDay?, strategy
+ * (strict | exact | fluid | defer), ends {type: never | on | after}, occurrence}. Dates are "YYYY-MM-DD[THH:MM]".
+ * Loaded by a classic script tag in index.html (preloaded) before parse.js and core.js; Node: module.exports = Recur
+ * (vendored by the server). No DOM, ACT handlers, hooks or settings.
+ * Tests: test/recur.test.js, test/parse.test.js, test/importers.test.js, test/io-extra.test.js, test/plan-engine.test.js,
+ * test/ui-sp.test.js. */
 const Recur = (() => {
   "use strict";
 
@@ -25,6 +32,7 @@ const Recur = (() => {
     if (!m) return null;
     return { day: dayNum(+m[1], +m[2], +m[3]), min: m[4] != null ? +m[4] * 60 + +m[5] : null };
   }
+  /** A point {day, min} back as "YYYY-MM-DD", with "THH:MM" when it has a time. */
   function fmt(p) {
     const { y, m, d } = ymd(p.day);
     let s = `${String(y).padStart(4, "0")}-${pad(m)}-${pad(d)}`;
@@ -166,6 +174,8 @@ const Recur = (() => {
   const FIELDS = ["start", "due", "end", "reviewAt"];
   const ENDED = { start: null, due: null, end: null, reviewAt: null, occurrence: null, ended: true };
 
+  /** The field the series counts from: the first of due, start, reviewAt that holds a date, as {field, p}; null when
+   * none does. */
   function anchorOf(task) {
     for (const f of ["due", "start", "reviewAt"]) {
       const p = parse(task[f]);
@@ -174,6 +184,8 @@ const Recur = (() => {
     return null;
   }
 
+  /** Whether point p (occurrence number nextOcc) lies past the rule's end: after its "on" date, or beyond its "after"
+   * count. */
   function isEnded(rule, p, nextOcc) {
     const e = rule.ends;
     if (!e || e.type === "never") return false;
@@ -185,6 +197,9 @@ const Recur = (() => {
     return false;
   }
 
+  /** The next occurrence's dates: every date field of the task moved by the anchor's shift to np (date-only fields by
+   * days, timed ones by minutes), with the occurrence number and anchorDay for month / year rules; {ended} when np is
+   * past the end. */
   function build(task, rule, anchor, np, occ) {
     if (isEnded(rule, np, occ)) return { ...ENDED };
     const out = { start: null, due: null, end: null, reviewAt: null, occurrence: occ, ended: false };
@@ -204,12 +219,16 @@ const Recur = (() => {
     return out;
   }
 
+  /** The next occurrence of a task with no dates: a start date one interval after completion point c (or ended). */
   function undated(task, rule, c, occ) {
     const np = fluidNext(rule, { day: c.day, min: c.min }, null);
     if (isEnded(rule, np, occ)) return { ...ENDED };
     return { start: fmt(np), due: null, end: null, reviewAt: null, occurrence: occ, ended: false };
   }
 
+  /** Recur.next: the next occurrence of a repeating task ({start, due, end, reviewAt, occurrence, anchorDay?, ended};
+   * null without a rule). strict: the first step after completion (opts.completedAt or now); exact: one step from the
+   * current dates; fluid: one interval after completion; defer: from completion on the start date. */
   function next(task, opts = {}) {
     const rule = task && task.recurrence;
     if (!rule || !rule.freq) return null;
@@ -240,6 +259,8 @@ const Recur = (() => {
     return build(task, rule, ap, np, occ);
   }
 
+  /** Recur.skip: the occurrence after the current one, one step from the anchor whatever the strategy (or from now for
+   * an undated task); null without a rule. */
   function skip(task, opts = {}) {
     const rule = task && task.recurrence;
     if (!rule || !rule.freq) return null;
@@ -249,6 +270,8 @@ const Recur = (() => {
     return build(task, rule, a.p, step(rule, a.p, resolveAnchorDay(rule, a.p)), occ);
   }
 
+  /** The upcoming occurrence dates of a repeating task between two dates (inclusive), at most max (50), stopping at the
+   * rule's end; the current occurrence is not included. */
   function occurrences(task, fromDate_, toDate_, max = 50) {
     const rule = task && task.recurrence;
     const a = task && anchorOf(task);
@@ -274,6 +297,7 @@ const Recur = (() => {
   };
   const joinAnd = (xs) => (xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1]);
   const sortMonFirst = (ds) => [...new Set(ds)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+  /** A date string as "Mon D, YYYY"; the input as text when it does not parse. */
   function fmtLongDate(s) {
     const p = parse(s);
     if (!p) return String(s);
@@ -281,6 +305,8 @@ const Recur = (() => {
     return `${MONTHS[m - 1]} ${d}, ${y}`;
   }
 
+  /** Recur.describe: a rule as English text ("Every 2 weeks on Mon, Thu", "Monthly on the last weekday", "after
+   * completion", "· until …", "· 3 times"). */
   function describe(rule) {
     if (!rule || !rule.freq) return "";
     const k = ivl(rule);
@@ -314,6 +340,9 @@ const Recur = (() => {
 
   // ---------- RRULE (RFC 5545 subset) ----------
   const FREQS = { DAILY: "day", WEEKLY: "week", MONTHLY: "month", YEARLY: "year" };
+  /** Recur.fromRRule: an iCalendar RRULE (FREQ, INTERVAL, BYDAY, BYMONTHDAY, BYSETPOS=-1 for the last weekday, UNTIL or
+   * COUNT, WKST, X-MINDWTR-STRATEGY) as a rule; null for anything it cannot represent exactly (unknown or repeated
+   * parts, bad values). */
   function fromRRule(str) {
     if (typeof str !== "string") return null;
     let t = str.trim().replace(/^RRULE:/i, "");
@@ -381,6 +410,8 @@ const Recur = (() => {
     return rule;
   }
 
+  /** Recur.toRRule: a rule as an RRULE string (the reverse of fromRRule, strategy as X-MINDWTR-STRATEGY); null for
+   * hourly or missing rules. */
   function toRRule(rule) {
     if (!rule) return null;
     const F = { day: "DAILY", week: "WEEKLY", month: "MONTHLY", year: "YEARLY" }[rule.freq];
@@ -406,6 +437,7 @@ const Recur = (() => {
 
   // ---------- simple phrases ----------
   const WD_NAMES = { sun: 0, mon: 1, tue: 2, tues: 2, wed: 3, thu: 4, thur: 4, thurs: 4, fri: 5, sat: 6 };
+  /** The weekday number of a full name (or its plural) or an abbreviation in WD_NAMES; -1 when it is not one. */
   function wdFrom(word) {
     const w = word.toLowerCase().replace(/\.$/, "");
     for (let i = 0; i < 7; i++) if (DAY_LONG[i].toLowerCase() === w || DAY_LONG[i].toLowerCase() + "s" === w) return i;
@@ -414,6 +446,9 @@ const Recur = (() => {
   const NTH = { first: 1, "1st": 1, second: 2, "2nd": 2, third: 3, "3rd": 3, fourth: 4, "4th": 4, last: -1 };
   const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 };
 
+  /** Recur.fromSimple: a rule from an English repeat phrase ("daily", "every other week", "every 3 months", "weekdays",
+   * "every 15th", "every last weekday", "every second tuesday", "every mon and thu"; "after completion" makes it
+   * fluid). Null when the phrase is not one of these. */
   function fromSimple(text) {
     if (typeof text !== "string") return null;
     let t = text.trim().toLowerCase().replace(/\s+/g, " ");

@@ -4,6 +4,8 @@
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return {};
   const W = W9U;
   const $1 = (s, r = document) => r.querySelector(s);
+  /** Whether el is a text field (contenteditable, a textarea or a typing input rather than a checkbox, button, range
+   * …). */
   const isText = el => !!el && (el.isContentEditable || (/^(INPUT|TEXTAREA)$/.test(el.tagName) && !["checkbox", "radio", "file", "button", "submit", "range", "color"].includes(el.type)));
 
   /* ======================================================================
