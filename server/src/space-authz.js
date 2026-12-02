@@ -43,6 +43,9 @@ const POLICY = [
   ["POST PATCH DELETE", "sections/**", "editor"],
   ["GET HEAD", "search", "viewer"],
   ["*", "people", deny("the people list (round 10, N7) is for server and API tokens")],
+  ["*", "contexts/**", deny("Taskwarrior contexts (the command line's context command) are for server and API tokens in v1")],
+  ["*", "import", deny("importing a Taskwarrior file is for server and API tokens in v1")],
+  ["*", "webdav/**", PERSONAL],
   ["GET HEAD", "pages/**", "viewer"],
   // ---- attachments and blobs (the space's own storage budget) ----
   ["POST DELETE", "attachments/orphans", "admin"], // deletes files nobody references

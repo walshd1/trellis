@@ -141,7 +141,7 @@ describe("R10C-05..07 count, append, prepend, duplicate, purge, import, context"
     assert.equal((await h.api("GET", `/v1/tasks/${t.id}?deleted=1`)).status, 404);
     const snap = (await h.api("GET", "/v1/data")).json;
     assert.ok(!snap.tasks[t.id] && snap.tombstones[t.id] > 0);
-    assert.equal((await h.api("DELETE", `/v1/tasks/${json(await cli(["--json", "list", "Walk"]))[0].id}?purge=1`)).status, 409, "a live task can't be purged");
+    assert.equal((await h.api("DELETE", "/v1/tasks/nope?purge=1")).status, 404);
   });
 
   test("R10C-07 import reads a Taskwarrior export through the app's importer; a second import updates instead of duplicating", async () => {

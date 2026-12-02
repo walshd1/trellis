@@ -733,7 +733,7 @@ const TrellisSync = (() => {
    * folder: the WebDAV folder address, saved on the server first (the relay only reaches that folder).
    */
   function WebDavRelay(proxy, folder) {
-    const pf = proxy.fetch || (typeof fetch === "function" ? fetch.bind(globalThis) : null);
+    const pf = proxy.fetch || ((u, o) => globalThis.fetch(u, o));
     const api = (p, o) => pf(String(proxy.base || "").replace(/\/+$/, "") + p, Object.assign({}, o, { headers: { Authorization: "Bearer " + proxy.token, "Content-Type": "application/json" } }));
     let want = String(folder || ""); try { const u = new URL(want); u.pathname = u.pathname.replace(/\/*$/, "/"); want = u.href; } catch (e) { /* the server refuses it */ }
     let ready = null;
@@ -915,12 +915,12 @@ registerSyncProvider({
   // the apps directly; the plain web page directly when the WebDAV server allows this page (CORS), else through the user's
   // Trellis Sync server (its WebDAV relay, FULL-SUPERPROD SP-D04); not in the claude.ai artifact (its CSP blocks both)
   id: "webdav", label: "WebDAV", kind: "files",
-  available: () => typeof window !== "undefined" && (!!window.TRELLIS_PLATFORM || (typeof fetch === "function" && !(window.claude && typeof window.claude.use === "function"))),
+  available: () => typeof window !== "undefined" && (!!window.TRELLIS_PLATFORM || (!!window.fetch && !(window.claude && window.claude.use))),
   settingsHTML: () => { const c = (typeof TrellisStorage !== "undefined" && TrellisStorage.meta.get("webdav", {})) || {}; const e = typeof esc === "function" ? esc : String;
     return `<div class="fl-grid"><label>Server folder URL<input class="ctl" data-px-webdav="url" value="${e(c.url || "")}" placeholder="https://cloud.example.com/remote.php/dav/files/me"></label><label>User name<input class="ctl" data-px-webdav="username" value="${e(c.username || "")}" autocomplete="username"></label><label>Password or app token<input class="ctl" type="password" data-px-webdav="password" value="${e(c.password || "")}" autocomplete="current-password"></label></div><p class="muted" style="margin:0;font-size:12px">Saved on this device only. Trellis creates a “Trellis Sync” folder there. In the browser, a server that doesn’t allow this page (CORS) is reached through your Trellis Sync server when one is set up.</p>`; },
   sync: async (local, ctx) => {
     const c = TrellisStorage.meta.get("webdav", {}); if (!c.url) throw { code: "selection_required", message: "Enter the WebDAV server URL first." };
-    const proxy = !window.TRELLIS_PLATFORM && window.W6D && typeof W6D.syncServer === "function" ? await W6D.syncServer().catch(() => null) : null;
+    const proxy = !window.TRELLIS_PLATFORM && window.W6D && W6D.syncServer ? await W6D.syncServer().catch(() => null) : null;
     return TrellisSync.runFileSync({ transport: TrellisSync.WebDavTransport(Object.assign({}, c, proxy ? { proxy } : {})), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now });
   },
 });

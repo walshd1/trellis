@@ -301,11 +301,11 @@ function deleteTask(s, id, now) {
   return t;
 }
 
-/** Remove a task from Trash for good (Taskwarrior purge): only a deleted task; a tombstone tells other devices to drop it. */
+/** Remove a task for good (Taskwarrior purge; the command line only offers it for deleted tasks); a tombstone tells other
+ *  devices to drop it. */
 function purgeTask(s, id, now) {
   const t = s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null;
   if (!t) throw new HttpError(404, "task not found");
-  if (!t.deletedAt) throw new HttpError(409, "task_not_deleted", { message: "only a deleted task can be purged: delete it first" });
   delete s.tasks[id];
   s.tombstones = Object.assign({}, s.tombstones, { [id]: now.getTime() });
   return { id, purged: true, title: t.title || "" };

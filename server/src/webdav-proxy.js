@@ -22,6 +22,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const { createSafeFetch } = require("./safe-fetch");
 const { HttpError } = require("./http-util");
+const { safeJsonParse } = require("./security");
 
 const METHODS = new Set(["PROPFIND", "MKCOL", "GET", "PUT", "DELETE"]);
 const PASS_HEADERS = { authorization: "Authorization", depth: "Depth", "content-type": "Content-Type" };
@@ -33,7 +34,7 @@ function createWebdavProxy({ store, config, fetchImpl = null, lookup = null }) {
   const sf = createSafeFetch({ redirect: "manual", timeoutMs: 20000, maxBytes: config.maxBody || 50 * 1024 * 1024, agent: "TrellisSync-webdav", allowHosts, httpsOnly: true, allowEnv: "TRELLIS_SYNC_WEBDAV_ALLOW_HOSTS", lookup: lookup || undefined });
   const doFetch = fetchImpl || sf.fetch;
   const file = ns => path.join(store.nsDir(ns), "webdav.json");
-  async function load(ns) { try { const c = JSON.parse(await fsp.readFile(file(ns), "utf8")); return c && typeof c.url === "string" ? c : null; } catch (e) { if (e.code === "ENOENT") return null; throw e; } }
+  async function load(ns) { try { const c = safeJsonParse(await fsp.readFile(file(ns), "utf8"), { maxDepth: 4 }); return c && typeof c.url === "string" ? c : null; } catch (e) { if (e.code === "ENOENT") return null; throw e; } }
   async function save(ns, c) {
     fs.mkdirSync(store.nsDir(ns), { recursive: true });
     if (!c) { await fsp.rm(file(ns), { force: true }); return; }
