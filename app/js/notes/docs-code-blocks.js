@@ -1,7 +1,9 @@
 /* Docs code blocks (prefix dxr): line numbers, wrapping and an HTML preview per code block (toggles on the block, defaults in Settings → Editor,
- * section dxr-editor). Works on the rendered blocks of the page editor after each render (AFTER), so the Markdown is unchanged.
- * Registers: ACT dxr-code, dxr-code-pv, dxr-set; AFTER; SETTINGS_SECTIONS dxr-editor (category). Loads at start-up.
- * Tests: test/r2-affine.smoke.js, test/r10-notes.smoke.js. */
+ * section dxr-editor, which stays at start-up in js/notes/docs-png-export.js with ACT dxr-set). Works on the rendered blocks of
+ * the page editor after each render (AFTER), so the Markdown is unchanged.
+ * Registers: ACT dxr-code, dxr-code-pv; AFTER. Lazy: in the Lazy group "editor" of js/notes/editor-core.js (a page waits for
+ * it; rendered notes with code blocks or embeds load it, see js/notes/docs-png-export.js).
+ * Tests: test/r2-affine.smoke.js, test/r10-notes.smoke.js, test/d-notes.smoke.js. */
 "use strict";
 (() => {
   if (!globalThis.document) return;
@@ -53,12 +55,8 @@
   // embeds and code blocks also appear after the render (live embeds, pasted or typed blocks): decorate them as they come
   let decoQ = false; const vb = document.getElementById("viewBody");
   if (vb) new MutationObserver(ms => { if (decoQ || !ms.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && !n.classList.contains("dxr-gut") && !n.classList.contains("dxr-cbtn") && (n.matches(".w11n-embed, .afe-code") || n.querySelector(".w11n-embed, .afe-code"))))) return; decoQ = true; requestAnimationFrame(() => { decoQ = false; W.decorateEmbeds(); decorateCode(); }); }).observe(vb, { childList: true, subtree: true });
-  const LANGS = ["", "bash", "c", "cpp", "csharp", "css", "go", "html", "java", "javascript", "json", "kotlin", "markdown", "php", "python", "ruby", "rust", "sql", "swift", "typescript", "yaml"];
-  SETTINGS_SECTIONS.push({ id: "dxr-editor", title: () => IT("ed.title", "Editor"), html: () => `<label class="lbl">${esc(IT("ed.lang", "Default code language"))}<select class="ctl" data-act-change="dxr-set" data-k="codeLang">${LANGS.map(l => `<option value="${l}" ${l ? 'lang="zxx"' : ""} ${(S.settings.codeLang || "") === l ? "selected" : ""}>${esc(l || LX("afe.plainText", "Plain text"))}</option>`).join("")}</select></label>`
-    + `<label class="switch"><input type="checkbox" data-act-change="dxr-set" data-k="codeLn" ${S.settings.codeLn ? "checked" : ""}><span>${esc(IT("ed.ln", "Line numbers in code blocks"))}</span></label><label class="switch"><input type="checkbox" data-act-change="dxr-set" data-k="codeWrap" ${S.settings.codeWrap ? "checked" : ""}><span>${esc(IT("ed.wrap", "Wrap long lines in code blocks"))}</span></label>`
-    + `<label class="lbl">${esc(IT("ed.width", "Width of new pages"))}<select class="ctl" data-act-change="dxr-set" data-k="pageFull"><option value="" ${S.settings.pageFull ? "" : "selected"}>${esc(IT("ed.wNormal", "Standard"))}</option><option value="1" ${S.settings.pageFull ? "selected" : ""}>${esc(LX("afp.fullWidth", "Full width"))}</option></select></label>` });
-  try { SETTINGS_CATEGORY_OF["dxr-editor"] = "appearance"; } catch (e) { /* older settings layout */ }
-  ACT["dxr-set"] = el => { const k = el.dataset.k; const v = el.type === "checkbox" ? el.checked : k === "pageFull" ? el.value === "1" : el.value; if (v === false || v === "") delete S.settings[k]; else S.settings[k] = v; saveSettings(); S.ui.dxrCode = {}; };
+  W.decorateCode = decorateCode;
+  setTimeout(() => { decorateCode(); W.decorateEmbeds(); }, 0); // what was drawn before the group loaded
 
   addStyle(`
   .afe-code{position:relative}.afe-code.dxr-ln pre{padding-left:3.2em}.dxr-gut{position:absolute;left:0;width:2.6em;text-align:right;padding-right:.4em;color:var(--muted);font:12.5px/1.5 var(--f-mono);white-space:pre;user-select:none;pointer-events:none;margin-top:10px}

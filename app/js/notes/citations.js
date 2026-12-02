@@ -1,14 +1,15 @@
-/* Citations in notes (W11S, shared with js/notes/search.js; prefix w11s; CONTRACT.md notes chapter, "Citations"): BibTeX / CSL JSON
- * import into the settings bibliography (settings.w11sBib, synced; settings.w11sStyle = chicago | apa | an imported CSL style),
- * literature notes (a slip-box note of type literature when Zettelkasten is on, else a page), [@key] citation chips with a
- * hover card, a References section rendered under the page and insertable / copyable / exportable as Markdown, @ autocomplete
- * in the page editor and the bibliography page (route w11s-bib). Formatting is js/notes/citations-core.js (W11Bib) and
- * js/notes/csl.js (W12Csl).
- * Globals: none of its own; adds to W11S: litNote, findLit, atomize, files (test hook: exported files), test.noDownload.
- * Registers: ACT w11s-refs-insert / -copy / -export, w11s-style, w11s-cite-pop, w11s-lit, w11s-bibfile / -bibpaste / -bibdel;
- * ROUTES w11s-bib + BODY, AFTER (chips and references on a page), SETTINGS_SECTIONS, Layers zk:importFiles, act:zk-import,
- * act:zk-import-files (the slip-box import takes .bib / .json too) and body:afp-page. Loads at start-up, after search.js.
- * Tests: test/wave11-search.smoke.js (W11S-xx), test/wave12-notes.smoke.js, test/office-export.smoke.js (XO-08). */
+/* Citations in notes (W11S, shared with js/notes/search.js; prefix w11s; CONTRACT.md notes chapter, "Citations"): literature
+ * notes (a slip-box note of type literature when Zettelkasten is on, else a page), [@key] citation chips with a hover card, a
+ * References section rendered under the page and insertable / copyable / exportable as Markdown, @ autocomplete in the page
+ * editor and the bibliography page (route w11s-bib). The bibliography model (settings.w11sBib, synced; settings.w11sStyle =
+ * chicago | apa | an imported CSL style), its import, the slip-box import layers, the route, Settings → Citations and the
+ * stubs at this file's old places stay at start-up in js/notes/search.js. Formatting is js/notes/citations-core.js (W11Bib)
+ * and js/notes/csl.js (W12Csl).
+ * Globals: none of its own; adds to W11S: litNote, findLit, atomize, renderMd, refsMd, insertRefs, refsLayer, citeAfter,
+ * acKey, files (test hook: exported files), test.noDownload.
+ * Registers: ACT w11s-refs-insert / -copy / -export, w11s-cite-pop, w11s-lit, w11s-bibfile / -bibpaste / -bibdel; BODY
+ * w11s-bib; ZK.noteMdExt. Lazy: the Lazy group "cite" of js/notes/search.js (idle, at boot with references, on first use).
+ * Tests: test/wave11-search.smoke.js (W11S-xx), test/wave12-notes.smoke.js, test/office-export.smoke.js (XO-08), test/d-notes.smoke.js. */
 "use strict";
 (() => {
   if (!W11S) return;
@@ -17,33 +18,10 @@
   const { $q, $qa, AF, ZKon } = W._h;
 
   /* ======================================================================
-     Citations
+     Citations (the model is in js/notes/search.js)
      ====================================================================== */
-  const lib = () => (S.settings.w11sBib && typeof S.settings.w11sBib === "object" && !Array.isArray(S.settings.w11sBib) ? S.settings.w11sBib : {});
-  const style = () => (S.settings.w11sStyle === "apa" || W11Bib.ext[S.settings.w11sStyle] ? S.settings.w11sStyle : "chicago");
+  const { lib, style, importText, importToast } = W;
   const hasKey = k => !!lib()[k];
-  /** Merge references into the bibliography by id (an unchanged entry is skipped) and save the settings. @param {object[]} items CSL JSON items @returns {{found: number, added: number, updated: number}} */
-  function addItems(items) {
-    const cur = Object.assign({}, lib()); let added = 0, updated = 0; const t = Date.now();
-    items.forEach(it => { if (!it || !it.id) return; const k = String(it.id); const prev = cur[k]; const nx = Object.assign({}, it, { id: k, updatedAt: t }); if (prev) { const a = Object.assign({}, prev), b = Object.assign({}, nx); delete a.updatedAt; delete b.updatedAt; if (JSON.stringify(a) === JSON.stringify(b)) return; updated++; } else added++; cur[k] = nx; });
-    if (added || updated) { S.settings.w11sBib = cur; saveSettings(); }
-    return { added, updated, total: Object.keys(cur).length };
-  }
-  function importText(text) { const items = W11Bib.parseAny(text); const r = addItems(items); r.found = items.length; return r; }
-  const isBibFile = n => /\.(bib|bibtex|biblatex)$/i.test(n) || /\.json$/i.test(n);
-  W.lib = lib; W.style = style; W.importText = importText; W.addItems = addItems;
-  /** Toast the result of an import (how many references, or none found). @param {{found: number}} r */
-  function importToast(r) { toast(r.found ? IT("imported", "{count, plural, one {Imported # reference} other {Imported # references}}.", { count: r.found }) : IT("importNone", "No references found in that file.")); }
-  // ZK.importFiles([{name, text}]) and the slip-box import modal take .bib / CSL JSON files too.
-  if (window.ZK && typeof ZK.importFiles === "function") {
-    Layers.add("zk:importFiles", (args, inner) => { const files = args[0]; const bibs = (files || []).filter(f => f && f.name && f.text != null && isBibFile(f.name)); let r = null; if (bibs.length) { r = { found: 0, added: 0, updated: 0 }; bibs.forEach(f => { const x = importText(f.text); r.found += x.found; r.added += x.added; r.updated += x.updated; }); } W.lastBibImport = r; const rest = (files || []).filter(f => !bibs.includes(f)); return rest.length ? inner([rest]) : []; });
-  }
-  if (ACT["zk-import"]) Layers.add("act:zk-import", (args, inner) => { const r = inner(args); $qa('#modalWrap input[type=file][data-act-change="zk-import-files"]:not([webkitdirectory])').forEach(i => { i.accept = (i.accept ? i.accept + "," : "") + ".bib,.json"; }); return r; });
-  if (ACT["zk-import-files"]) Layers.add("act:zk-import-files", async (args, inner) => {
-      const el = args[0]; const fs = [...((el && el.files) || [])]; const bibs = fs.filter(f => isBibFile(f.name)); if (!bibs.length) return inner(args);
-      const r = { found: 0, added: 0, updated: 0 }; for (const f of bibs) { const x = importText(await f.text()); r.found += x.found; } importToast(r);
-      const rest = fs.filter(f => !bibs.includes(f)); if (rest.length) return inner([{ files: rest, value: "" }]); if (el) el.value = ""; if (typeof closeModal === "function") closeModal();
-  });
 
   /* ---------- literature notes ---------- */
   function findLit(key) { const A = AF(); if (!A) return null; return A.pages().find(p => p && !p.deletedAt && ((p.zk && p.zk.src && p.zk.src.key === key) || (p.w11sKey === key))) || null; }
@@ -115,15 +93,15 @@
     saveDownload(name, text, "text/markdown").then(ok => ok && toast(IT("savedFile", "Saved {name}", { name }))); // a blocked download says nothing
   }
   ACT["w11s-refs-export"] = (el, e, c) => { const p = AF() && AFP.get(c.v); if (!p) return; const name = String(AFP.titleOf(p) || "note").replace(/[\\/:*?"<>|#^[\]]+/g, " ").trim().slice(0, 100) + ".md"; deliver(name, `# ${AFP.titleOf(p)}\n\n` + renderMd(p.body)); };
-  ACT["w11s-style"] = el => { S.settings.w11sStyle = el.value === "apa" || W11Bib.ext[el.value] ? el.value : "chicago"; saveSettings(); if (typeof renderBody === "function") renderBody(); };
-  if (BODY["afp-page"]) Layers.add("body:afp-page", (args, inner) => {
+  /** The page body with its References section (the body:afp-page layer stub of js/notes/search.js calls it). */
+  W.refsLayer = (args, inner) => {
     const m = args[0]; let h = inner(args);
     try { const p = AF() && AFP.get(m.pageId); if (!p || p.deletedAt || !Object.keys(lib()).length) return h; const r = refsHTML(p); if (!r) return h; const k = h.lastIndexOf("</article>"); h = k >= 0 ? h.slice(0, k) + r + h.slice(k) : h + r; } catch (e) { console.error(e); }
     return h;
-  });
+  };
   /** Re-render existing chips (style or library changed while the editor stayed mounted). */
   function refreshChips(root) { $qa(".w11s-cite", root).forEach(el => { const c = W11Bib.findCitations(el.dataset.md || "", () => true)[0]; if (!c) return; const t = document.createElement("template"); t.innerHTML = chipHTML(c, docCtx(el)); const nw = t.content.firstChild; if (nw.textContent !== el.textContent || nw.className !== el.className || nw.title !== el.title) { el.textContent = nw.textContent; el.className = nw.className; el.title = nw.title; } }); }
-  AFTER.push(m => { if (!m || m.kind !== "afp-page" || !Object.keys(lib()).length) return; const vb = $q("#viewBody"); refreshChips(vb); $qa("#viewBody .afp-seg").forEach(citeAtomize); });
+  W.citeAfter = m => { if (!m || m.kind !== "afp-page" || !Object.keys(lib()).length) return; const vb = $q("#viewBody"); refreshChips(vb); $qa("#viewBody .afp-seg").forEach(citeAtomize); }; // AFTER (stub in js/notes/search.js)
   document.addEventListener("focusout", e => { const seg = e.target && e.target.closest && e.target.closest(".afp-seg"); if (seg && Object.keys(lib()).length) setTimeout(() => { if (!seg.contains(document.activeElement)) citeAtomize(seg); }, 0); });
   // zip export (js/notes/zettel.js noteMd): a References section after the body; [@key] stays as written (Pandoc).
   if (window.ZK) {
@@ -202,19 +180,19 @@
     W.lastPick = it.id; acClose();
   }
   document.addEventListener("input", e => { const ed = e.target && e.target.closest && e.target.closest('[contenteditable="true"]'); if (!ed || !ed.closest(".afp-seg, .afe-wrap")) { if (AC.el) acClose(); return; } setTimeout(() => acUpdate(ed), 0); }, true);
-  window.addEventListener("keydown", e => {
+  /** The @ autocomplete's keys (window keydown, capture, registered at start-up by js/notes/search.js). @param {KeyboardEvent} e */
+  W.acKey = e => {
     if (!AC.el) return; const k = e.key;
     if (k === "ArrowDown" || k === "ArrowUp") { AC.i = (AC.i + (k === "ArrowDown" ? 1 : -1) + AC.items.length) % AC.items.length; acRender(); }
     else if (k === "Enter" || k === "Tab") acPick(AC.i);
     else if (k === "Escape") acClose();
     else return;
     e.preventDefault(); e.stopImmediatePropagation();
-  }, true);
+  };
   document.addEventListener("mousedown", e => { if (AC.el && !AC.el.contains(e.target)) acClose(); }, true);
   document.addEventListener("focusout", () => setTimeout(() => { if (AC.el && !(document.activeElement && document.activeElement.isContentEditable)) acClose(); }, 0));
 
   /* ---------- bibliography page and settings ---------- */
-  ROUTES.push(route => (route === "w11s-bib" ? { kind: "w11s-bib", title: IT("bibTitle", "Bibliography"), noQuickAdd: true } : null));
   /** The bibliography page's list, filtered by S.ui.w11sBibQ and sorted by author and year, with Literature note and Remove buttons. */
   function bibListHTML() {
     const L = lib(); const f = String(S.ui.w11sBibQ || "").toLowerCase().trim(); const st = style();
@@ -235,7 +213,6 @@
     if (el && el.dataset.armed !== "1") { el.dataset.armed = "1"; el.classList.add("danger"); const s = el.querySelector("span"); if (s) s.textContent = IT("delConfirm", "Confirm delete"); return; }
     const cur = Object.assign({}, lib()); delete cur[c.v]; S.settings.w11sBib = cur; saveSettings(); if (typeof renderBody === "function") renderBody();
   };
-  if (typeof SETTINGS_SECTIONS !== "undefined") SETTINGS_SECTIONS.push({ id: "w11s", title: () => IT("setTitle", "Citations"), html: () => `<label>${esc(IT("style", "Citation style"))}<select class="ctl" data-act-change="w11s-style"><option value="chicago" ${style() === "chicago" ? "selected" : ""}>${esc(IT("chicago", "Chicago author-date"))}</option><option value="apa" ${style() === "apa" ? "selected" : ""}>${esc(IT("apa", "APA"))}</option></select></label><p class="muted">${esc(IT("count", "{count, plural, one {# reference} other {# references}}", { count: Object.keys(lib()).length }))}</p><div class="row-btns"><button type="button" class="btn sm" data-act="nav" data-route="w11s-bib">${ic("w11sbook")}${esc(IT("open", "Open bibliography"))}</button></div>` });
 
   addStyle(`
   .w11s-cite{color:var(--accent);cursor:pointer;border-bottom:1px dotted var(--accent)}.w11s-cite-miss{color:var(--warn);border-bottom-color:var(--warn)}

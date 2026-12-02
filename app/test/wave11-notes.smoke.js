@@ -16,7 +16,7 @@ const T = async (id, fn, o = {}) => {
     p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
     await p.route(/^https?:\/\//, r => r.abort());
     await p.clock.install({ time: new Date("2026-11-17T10:00:00") });
-    await p.goto(APP + "#inbox"); await ready(p);
+    await p.goto(APP + "#inbox"); await ready(p); await p.evaluate(() => Lazy.load("editor")); // pages, wiki links and the slip-box note tools: the Lazy group "editor"
     await p.addStyleTag({ content: "#alerts{display:none!important}" });
     const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(300));
     if (o.zk) await ev(() => { ZK.setCfg({ on: true }); ZK.test.popDelay = 0; });

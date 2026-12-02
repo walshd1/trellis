@@ -1,14 +1,15 @@
 /* Docs views (DocsViews; prefix dxr, strings dx.*): the peek view (a linked page in a side panel), the editable synced doc (an
  * embedded page edited in place), the linked-doc view switch (card / inline / embed) and the page info with its journal activity.
- * Globals: DocsViews. Registers: ACT dxr-peek-open, dxr-sync, dxr-lv-peek, dxr-lv; AFTER. Loads at start-up.
- * Tests: test/r2-affine.smoke.js, test/pages-parity.smoke.js, test/r10.smoke.js. */
+ * Globals: adds peek, decorateEmbeds, switchView to DocsViews (defined at start-up by js/notes/docs-png-export.js, which also
+ * keeps the journal header placeholder and the Ctrl+click peek). Registers: ACT dxr-peek-open, dxr-sync, dxr-lv-peek, dxr-lv;
+ * AFTER. Lazy: in the Lazy group "editor" of js/notes/editor-core.js (a page waits for that group before it is drawn).
+ * Tests: test/r2-affine.smoke.js, test/pages-parity.smoke.js, test/r10.smoke.js, test/d-notes.smoke.js. */
 "use strict";
-const DocsViews = (() => {
-  if (!globalThis.document) return {};
+(() => {
+  if (!globalThis.document) return;
   const { IT, esc, $1, $all } = DX;
-  const W = { test: {} };
-  /** The page id a page chip or wiki-link chip points at, or null. */
-  const pageOfChip = el => { const r = el && (el.dataset.route || ""); const m = /^page-([A-Za-z0-9_-]+)$/.exec(r); return m ? m[1] : el && el.classList.contains("w11n-link") ? el.dataset.v || null : null; };
+  const W = DocsViews;
+  const pageOfChip = W.pageOfChip; // js/notes/docs-png-export.js
 
   /* ---------- peek view ---------- */
   let peekEd = null;
@@ -24,10 +25,6 @@ const DocsViews = (() => {
   }
   W.peek = peek;
   ACT["dxr-peek-open"] = (el, e, c) => { closeModal(); go("page-" + c.v); };
-  document.addEventListener("click", e => {
-    if (!(e.ctrlKey || e.metaKey)) return; const chip = e.target.closest && e.target.closest(".afp-mention[data-route^='page-'], .w11n-link[data-v]"); if (!chip) return;
-    const pid = pageOfChip(chip); if (!pid || !DX.page(pid)) return; e.preventDefault(); e.stopPropagation(); peek(pid);
-  }, true);
   new MutationObserver(() => { const mw = document.getElementById("modalWrap"); if (mw && mw.hidden) mw.classList.remove("dxr-peekwrap"); }).observe(document.getElementById("modalWrap") || document.body, { attributes: true, attributeFilter: ["hidden"] });
 
   /* ---------- editable synced doc ---------- */
@@ -99,10 +96,6 @@ const DocsViews = (() => {
   const outgoing = p => new Set((String(p.body || "").match(/\[\[page:([A-Za-z0-9_-]+)/g) || []).map(x => x.slice(7))).size;
   /* The header holds stable placeholders (its HTML must not change with every edit, or the page re-renders under the
      caret); the numbers are filled in after each render and when Info opens. */
-  AFP.headExtras.push((rec, coll) => {
-    if (coll !== "pages" || rec.deletedAt || rec.otype) return "";
-    return rec.daily && /^\d{4}-\d{2}-\d{2}$/.test(rec.daily) ? `<div class="dxr-journal" data-dxr-j="${esc(rec.id)}"></div>` : "";
-  });
   /** The page info list: words, characters, created, edited, backlinks and sub-pages. */
   function infoHTML(rec) {
     let back = 0; try { back = AFP.backlinks(rec.id).length; } catch (e) { back = 0; }
@@ -142,6 +135,4 @@ const DocsViews = (() => {
   .dxr-info{position:relative;font-size:13px}.dxr-info summary{cursor:pointer;display:inline-flex;gap:4px;align-items:center;list-style:none}.dxr-info summary::-webkit-details-marker{display:none}.dxr-info dl{position:absolute;top:100%;left:0;z-index:30;display:grid;grid-template-columns:repeat(2,minmax(110px,1fr));gap:4px 12px;margin:4px 0 0;padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);min-width:260px;color:var(--muted)}.dxr-info dt{font-size:11.5px}.dxr-info dd{margin:0;color:var(--fg)}
   .dxr-journal{margin:4px 0 8px;font-size:13px}.dxr-jin{display:flex;flex-direction:column;gap:4px}.dxr-jl{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
   `);
-  return W;
 })();
-const DocsR2 = DocsViews;

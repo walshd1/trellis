@@ -100,7 +100,7 @@ const DXI = DocsIO;
    has it on (featOffice, on by default), and by its first xo-* action either way. Other users of the writers (database
    .xlsx, citation and slip-box .docx, the desktop app's LibreOffice bridge) load it with Lazy.use("office", …). */
 if (globalThis.document) {
-  Lazy.group("office", { files: ["lib/docmodel.js", "lib/odf.js", "lib/ooxml.js", "js/notes/office-export.js"], key: "featOffice", eager: "idle", kb: 128, area: "notes",
+  Lazy.group("office", { files: ["lib/docmodel.js", "lib/odf.js", "lib/ooxml.js", "js/notes/office-export.js"], needs: ["cite"], key: "featOffice", eager: "idle", kb: 128, area: "notes",
     label: () => LX("lzf.office", "Office documents"), help: () => LX("lzf.officeH", "Save pages, tasks and tables as Word, Excel and OpenDocument files.") });
   Lazy.act("office", "xo-export", "xo-open-page", "xo-open-task", "xo-open-project", "xo-open-view", "xo-open-tasks", "xo-cited-odt");
 }

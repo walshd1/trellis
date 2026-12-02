@@ -79,7 +79,7 @@
     ed.setAttribute("data-afe", "1"); ed.classList.add("afe-ed");
     st.wrap.classList.add("afe-wrap");
     if (!opts.readOnly) normalize(st);
-    st.last = { html: ed.innerHTML, sel: null };
+    st.last = { html: curHTML(st), sel: null };
     STATES.set(ed, st);
     // events of an editor nested inside this one (a synced embed edited in place, js/notes/docs-views.js) are that editor's: the outer
     // editor's handlers leave them alone, so Ctrl+End, Enter or a paste there never move the caret into, or write, the host
@@ -135,11 +135,18 @@
   }
 
   /* ---------- history ---------- */
-  function snapshot(st) { return { html: st.ed.innerHTML, sel: selSnap(st.ed) }; }
+  /* The block selection of js/notes/docs-editor.js paints a class (dxk-bsel) on the selected blocks, and taking it off leaves
+     an empty class attribute: neither is an edit. History compares and stores the editor's HTML without them, so the undo
+     step a command records while blocks are selected (align, colour, turn into) is taken back by the first Ctrl+Z
+     (FULL-ANYTYPE round-10 bug: aligning a block selection, then Ctrl+Z did nothing). */
+  const bare = h => h.replace(/ class="(?:dxk-bsel)?"/g, "").replace(/ dxk-bsel(?=[ "])|(?<=class=")dxk-bsel /g, "");
+  /** The editor's HTML as history sees it (block-selection marks left out). */
+  const curHTML = st => bare(st.ed.innerHTML);
+  function snapshot(st) { return { html: curHTML(st), sel: selSnap(st.ed) }; }
   /** Record a change: the state before it goes on the undo stack when a new typing group starts (pause > 500 ms, a
    *  different kind of edit, or a forced boundary for commands). Then save. */
   function commit(st, force, kind) {
-    const now = Date.now(); const html = st.ed.innerHTML;
+    const now = Date.now(); const html = curHTML(st);
     if (st.last && st.last.html !== html) {
       if (force || now - st.lastT > 500 || now - (st.groupT || 0) > 4000 || (kind || "") !== st.lastKind || !st.h.undo.length) { st.h.undo.push(st.last); st.groupT = now; if (st.h.undo.length > 200) st.h.undo.shift(); }
       st.h.redo.length = 0;
@@ -150,16 +157,16 @@
   }
   /** The editor changed: live hooks, Markdown recomputed, the word count and onChange. */
   function change(st) { if (st.hb && !st.dragging) st.hb.hidden = true; LIVE_HOOKS.forEach(h => { try { if (h.change) h.change(st); } catch (e) { console.error(e); } }); const md = htmlToMd(st.ed); st.h.md = md; updateCount(st); if (st.opts.onChange) { try { st.opts.onChange(md); } catch (e) { console.error(e); } } if (st.find) findRun(st, true); }
-  const flush = st => { if (st.last && st.last.html !== st.ed.innerHTML) commit(st, true); };
+  const flush = st => { if (st.last && st.last.html !== curHTML(st)) commit(st, true); };
   /** Undo (or redo) one step of the editor's history, keeping the caret. */
   function undo(st, redo) {
     const from = redo ? st.h.redo : st.h.undo, to = redo ? st.h.undo : st.h.redo;
-    if (st.last && st.last.html !== st.ed.innerHTML) { st.h.undo.push(st.last); st.last = snapshot(st); if (!redo) st.h.redo.length = 0; }
+    if (st.last && st.last.html !== curHTML(st)) { st.h.undo.push(st.last); st.last = snapshot(st); if (!redo) st.h.redo.length = 0; }
     const s = from.pop(); if (!s) return false;
     to.push(snapshot(st)); st.ed.innerHTML = s.html; selRestore(st.ed, s.sel); st.last = { html: s.html, sel: s.sel }; st.lastT = 0; st.lastKind = "";
     afterRender(st); change(st); return true;
   }
-  document.addEventListener("selectionchange", () => { const a = document.activeElement; const st = a && STATES.get(a); if (!st) return; if (st.last && st.last.html === st.ed.innerHTML) st.last.sel = selSnap(st.ed); floatSoon(st); });
+  document.addEventListener("selectionchange", () => { const a = document.activeElement; const st = a && STATES.get(a); if (!st) return; if (st.last && st.last.html === curHTML(st)) st.last.sel = selSnap(st.ed); floatSoon(st); });
 
   /* ---------- keyboard ---------- */
   const mod = e => (e.ctrlKey || e.metaKey) && !e.altKey;
@@ -1148,7 +1155,7 @@
     if (off != null) { const w = document.createTreeWalker(code, NodeFilter.SHOW_TEXT); let n, left = off; while ((n = w.nextNode())) { if (left <= n.length) { const nr = document.createRange(); nr.setStart(n, left); nr.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(nr); break; } left -= n.length; } }
     if (box && lang === "mermaid") { const m = $1(".afe-mermaid", box); if (m) { m.dataset.done = txt; renderMermaid(m, txt); } }
     if (box && PREVIEWS[lang]) { syncPv(box, lang); runPreviews(box, "edit"); } // registered previews (```dot, …) draw live too
-    if (st.last) st.last.html = st.ed.innerHTML;
+    if (st.last) st.last.html = curHTML(st);
   }
 
   /* ---------- toolbar / UI clicks and keys outside the editable area ---------- */

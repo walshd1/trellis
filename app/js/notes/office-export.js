@@ -34,7 +34,7 @@ const OfficeExport = (() => {
     const A = window.AFP; const p = A && A.get ? A.get(id) : null; if (!p) return null;
     const title = A.titleOf ? A.titleOf(p) : String(p.title || "");
     let body = "", refs = [], heading = "";
-    const cited = /\[@[^\]\s]/.test(p.body || "") ? W12N.citedDoc(id) : null; // js/notes/citation-styles.js loads first (index.html)
+    const cited = /\[@[^\]\s]/.test(p.body || "") ? W12N.citedDoc(id) : null; // js/notes/citation-styles.js: the office group needs the "cite" group
     if (cited) { body = cited.body; refs = cited.refs.map(r => r.md); heading = cited.heading; }
     else { const md = A.pageMd ? A.pageMd(p) : "# " + title + "\n\n" + (p.body || ""); body = md.replace(/^# [^\n]*\n\n?/, ""); }
     return { title, kind: "page", record: p, model: D.fromMarkdown(body, { title, created: p.createdAt, modified: p.updatedAt || p.createdAt, language: lang(), refs, refsHeading: heading }) };

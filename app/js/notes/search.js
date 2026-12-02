@@ -286,3 +286,54 @@ const W11S = (() => {
   `);
   return W;
 })();
+
+/* ======================================================================
+   Citations, start-up part (d-notes split). The Lazy group "cite" (js/notes/citations.js, js/notes/csl.js and
+   js/notes/citation-styles.js; a core feature, no switch) loads when the browser is idle, at boot once the bibliography
+   (settings.w11sBib) has references, and on first use. What stays here keeps its place in the registries: the bibliography
+   model (lib, addItems, importText: the slip-box import takes .bib / CSL JSON synchronously), the slip-box import layers, the
+   route and its BODY stub, Settings → Citations with its style picker, and stubs at the places of the group's page layer,
+   AFTER entry and editor key handler (W11S.refsLayer / citeAfter / acKey once loaded).
+   ====================================================================== */
+(() => {
+  if (!W11S) return;
+  const W = W11S, IT = LXP("w11s.");
+  const lib = () => (S.settings.w11sBib && typeof S.settings.w11sBib === "object" && !Array.isArray(S.settings.w11sBib) ? S.settings.w11sBib : {});
+  const style = () => (S.settings.w11sStyle === "apa" || W11Bib.ext[S.settings.w11sStyle] ? S.settings.w11sStyle : "chicago");
+  /** Merge references into the bibliography by id (an unchanged entry is skipped) and save the settings. @param {object[]} items CSL JSON items @returns {{found: number, added: number, updated: number}} */
+  function addItems(items) {
+    const cur = Object.assign({}, lib()); let added = 0, updated = 0; const t = Date.now();
+    items.forEach(it => { if (!it || !it.id) return; const k = String(it.id); const prev = cur[k]; const nx = Object.assign({}, it, { id: k, updatedAt: t }); if (prev) { const a = Object.assign({}, prev), b = Object.assign({}, nx); delete a.updatedAt; delete b.updatedAt; if (JSON.stringify(a) === JSON.stringify(b)) return; updated++; } else added++; cur[k] = nx; });
+    if (added || updated) { S.settings.w11sBib = cur; saveSettings(); }
+    return { added, updated, total: Object.keys(cur).length };
+  }
+  /** Import BibTeX / CSL JSON text into the bibliography. @param {string} text @returns {{found: number, added: number, updated: number}} */
+  function importText(text) { const items = W11Bib.parseAny(text); const r = addItems(items); r.found = items.length; return r; }
+  const isBibFile = n => /\.(bib|bibtex|biblatex)$/i.test(n) || /\.json$/i.test(n);
+  /** Toast the result of an import (how many references, or none found). @param {{found: number}} r */
+  function importToast(r) { toast(r.found ? IT("imported", "{count, plural, one {Imported # reference} other {Imported # references}}.", { count: r.found }) : IT("importNone", "No references found in that file.")); }
+  W.lib = lib; W.style = style; W.importText = importText; W.addItems = addItems; W.importToast = importToast;
+  // ZK.importFiles([{name, text}]) and the slip-box import modal take .bib / CSL JSON files too.
+  if (window.ZK && typeof ZK.importFiles === "function") {
+    Layers.add("zk:importFiles", (args, inner) => { const files = args[0]; const bibs = (files || []).filter(f => f && f.name && f.text != null && isBibFile(f.name)); let r = null; if (bibs.length) { r = { found: 0, added: 0, updated: 0 }; bibs.forEach(f => { const x = importText(f.text); r.found += x.found; r.added += x.added; r.updated += x.updated; }); } W.lastBibImport = r; const rest = (files || []).filter(f => !bibs.includes(f)); return rest.length ? inner([rest]) : []; });
+  }
+  if (ACT["zk-import"]) Layers.add("act:zk-import", (args, inner) => { const r = inner(args); $$('#modalWrap input[type=file][data-act-change="zk-import-files"]:not([webkitdirectory])').forEach(i => { i.accept = (i.accept ? i.accept + "," : "") + ".bib,.json"; }); return r; });
+  if (ACT["zk-import-files"]) Layers.add("act:zk-import-files", async (args, inner) => {
+    const el = args[0]; const fs = [...((el && el.files) || [])]; const bibs = fs.filter(f => isBibFile(f.name)); if (!bibs.length) return inner(args);
+    const r = { found: 0, added: 0, updated: 0 }; for (const f of bibs) { const x = importText(await f.text()); r.found += x.found; } importToast(r);
+    const rest = fs.filter(f => !bibs.includes(f)); if (rest.length) return inner([{ files: rest, value: "" }]); if (el) el.value = ""; if (typeof closeModal === "function") closeModal();
+  });
+  const has = () => Object.keys(lib()).length > 0;
+  Lazy.group("cite", { files: ["js/notes/citations.js", "js/notes/csl.js", "js/notes/citation-styles.js"], eager: "idle", eagerWhen: s => !!(s.w11sBib && Object.keys(s.w11sBib).length), kb: 63, area: "notes" });
+  // with references the group loads at boot: an open page then draws its chips and References section
+  whenReady(() => { if (has()) Lazy.load("cite").then(() => { if (/^page-/.test(S.route || "")) renderBody(); }, () => {}); });
+  Lazy.act("cite", "w11s-refs-insert", "w11s-refs-copy", "w11s-refs-export", "w11s-cite-pop", "w11s-lit", "w11s-bibfile", "w11s-bibpaste", "w11s-bibdel",
+    "w12n-csl-file", "w12n-csl-del", "w12n-csl-loc-del", "w12n-exp-pdf", "w12n-exp-docx");
+  if (BODY["afp-page"]) Layers.add("body:afp-page", (args, inner) => (W.refsLayer && has() ? W.refsLayer(args, inner) : inner(args)));
+  AFTER.push(m => { if (W.citeAfter) W.citeAfter(m); });
+  window.addEventListener("keydown", e => { if (W.acKey) W.acKey(e); }, true);
+  ACT["w11s-style"] = el => { S.settings.w11sStyle = el.value === "apa" || W11Bib.ext[el.value] ? el.value : "chicago"; saveSettings(); if (typeof renderBody === "function") renderBody(); };
+  ROUTES.push(route => (route === "w11s-bib" ? { kind: "w11s-bib", title: IT("bibTitle", "Bibliography"), noQuickAdd: true } : null));
+  Lazy.body("cite", "w11s-bib");
+  if (typeof SETTINGS_SECTIONS !== "undefined") SETTINGS_SECTIONS.push({ id: "w11s", title: () => IT("setTitle", "Citations"), html: () => `<label>${esc(IT("style", "Citation style"))}<select class="ctl" data-act-change="w11s-style"><option value="chicago" ${style() === "chicago" ? "selected" : ""}>${esc(IT("chicago", "Chicago author-date"))}</option><option value="apa" ${style() === "apa" ? "selected" : ""}>${esc(IT("apa", "APA"))}</option></select></label><p class="muted">${esc(IT("count", "{count, plural, one {# reference} other {# references}}", { count: Object.keys(lib()).length }))}</p><div class="row-btns"><button type="button" class="btn sm" data-act="nav" data-route="w11s-bib">${ic("w11sbook")}${esc(IT("open", "Open bibliography"))}</button></div>` });
+})();

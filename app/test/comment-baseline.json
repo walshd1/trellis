@@ -10,8 +10,8 @@
     },
     "calendar": {
       "pct": 100,
-      "big": 79,
-      "bigDoc": 79
+      "big": 81,
+      "bigDoc": 81
     },
     "core": {
       "pct": 46.3,
@@ -40,8 +40,8 @@
     },
     "notes": {
       "pct": 100,
-      "big": 783,
-      "bigDoc": 783
+      "big": 782,
+      "bigDoc": 782
     },
     "objects": {
       "pct": 100,
