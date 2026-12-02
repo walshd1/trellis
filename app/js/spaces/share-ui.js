@@ -104,15 +104,17 @@ const TrellisShareUI = (() => {
 
   /* ---------- People with access (the page Share dialog) ---------- */
   const SH = { wsId: null, pid: null, shares: null, err: "" };
-  /** Fill the dialog's [data-dxp-people] box (called by js/notes/docs-publish-ui.js after each draw). */
-  async function fill() {
+  /** Fill the dialog's [data-dxp-people] box (called by js/notes/docs-publish-ui.js after each draw: the page's shares and the
+      members are read again; reuse: after this box's own change, the answer it already holds). */
+  async function fill(reuse) {
     const box = document.querySelector("#modalWrap [data-dxp-people]"); if (!box) return;
     const wsId = box.dataset.ws, pid = box.dataset.dxpPeople; const s = X.get(wsId);
     if (!s || s.e2e || !RID.test(String(pid))) return;
     const admin = X.rank(s.role) >= X.RANK.admin;
     if (!admin) { box.innerHTML = `<h3>${esc(L("people", "People with access"))}</h3><p class="sub">${esc(L("askAdmin", "Everyone in {space} can open this page. Admins can share it with guests or give someone more access to it.", { space: s.name || "" }))}</p>`; return; }
-    if (SH.wsId !== wsId || SH.pid !== pid || !SH.shares || Date.now() - (SH.at || 0) > 1500) { SH.at = Date.now(); SH.wsId = wsId; SH.pid = pid; SH.err = ""; try { SH.shares = (await X.api(wsId, "GET", X.spacePath(wsId, "/shares"))).shares || {}; await X.refresh(wsId).catch(() => {}); } catch (e) { SH.shares = {}; SH.err = String((e && e.message) || e); } }
-    box.innerHTML = peopleHTML(X.get(wsId), pid);
+    if (reuse !== true || SH.wsId !== wsId || SH.pid !== pid || !SH.shares) { SH.wsId = wsId; SH.pid = pid; SH.err = ""; try { SH.shares = (await X.api(wsId, "GET", X.spacePath(wsId, "/shares"))).shares || {}; await X.refresh(wsId).catch(() => {}); } catch (e) { SH.shares = {}; SH.err = String((e && e.message) || e); } }
+    const now = document.querySelector("#modalWrap [data-dxp-people]"); // the dialog may have been drawn again meanwhile
+    if (now && now.dataset.dxpPeople === pid) now.innerHTML = peopleHTML(X.get(wsId), pid);
   }
   /** People with access (admins): the page's shares with level selects, add a member or guest, invite a guest by link. */
   function peopleHTML(s, pid) {
@@ -135,7 +137,7 @@ const TrellisShareUI = (() => {
     if (!MID.test(member)) return;
     try { const r = await X.api(SH.wsId, "POST", X.spacePath(SH.wsId, "/shares"), { page: SH.pid, member, level: level || null }); SH.shares[SH.pid] = r.shares || {}; if (!Object.keys(SH.shares[SH.pid]).length) delete SH.shares[SH.pid]; SH.err = ""; }
     catch (e) { SH.err = String((e && e.message) || e); }
-    fill();
+    fill(true);
   }
   ACT["shr-level"] = el => { setShare(el.dataset.v, el.value); };
   ACT["form:shr-add"] = f => { setShare(f.member.value, f.level.value); };
@@ -146,7 +148,7 @@ const TrellisShareUI = (() => {
       const r = await X.api(SH.wsId, "POST", X.spacePath(SH.wsId, "/invites"), { role: "guest", mode: "link", maxUses: 1, share: { page: SH.pid, level: LEVELS.includes(f.level.value) ? f.level.value : "view" } });
       W.invite = { pid: SH.pid, link: X.linkOf(s.host, s.spaceId, r.secret) }; SH.err = "";
     } catch (e) { SH.err = String((e && e.message) || e); }
-    fill();
+    fill(true);
   };
   /** Copy the guest invite link. */
   ACT["shr-copy"] = () => { const i = document.getElementById("shr-link"); if (i && navigator.clipboard) navigator.clipboard.writeText(i.value).then(() => toast(L("copied", "Link copied")), () => {}); };
