@@ -8,6 +8,7 @@
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { startSpaces, task } = require("./helpers");
@@ -139,11 +140,24 @@ describe("shared spaces: membership (S2)", () => {
     let holding; const hold = h.app.store.withLock("ns:" + ns, () => { holding = h.app.store.locks.get("ns:" + ns); return held; });
     await new Promise(r => setImmediate(r));
     const inflight = h.api("POST", "/v1/delta", { token: ed.token, body });
-    for (let i = 0; i < 200 && h.app.store.locks.get("ns:" + ns) === holding; i++) await new Promise(r => setTimeout(r, 5));
+    // wait for each step's actual condition (a busy machine took longer than the old 200 × 5 ms polls, which then went on
+    // regardless: the lock was released before the removal was written and the push went through)
+    const until = async (cond, what) => { const end = Date.now() + 20000; while (!cond()) { if (Date.now() > end) assert.fail("timed out waiting: " + what); await new Promise(r => setTimeout(r, 5)); } };
+    await until(() => h.app.store.locks.get("ns:" + ns) !== holding, "the push queues on the namespace lock");
     assert.notEqual(h.app.store.locks.get("ns:" + ns), holding, "the push is queued on the namespace lock");
-    const removal = h.api("DELETE", `/v1/spaces/${s.spaceId}/members/${ed.memberId}`, { token: s.token });
-    for (let i = 0; i < 200; i++) { const sp = JSON.parse(fs.readFileSync(path.join(h.dataDir, ns, "space.json"), "utf8")); if (sp.members[ed.memberId].removedAt) break; await new Promise(r => setTimeout(r, 5)); }
-    release(); await hold;
+    // hold the removal's write of space.json just after the file is replaced (it shows the removal; the write has not
+    // returned yet): the push that takes the namespace lock in that moment must be refused too. It used to pass when the
+    // lock came free in that window, since the guards read a cache only updated after the write (1 run in ~10 when busy).
+    const spFile = path.join(h.dataDir, ns, "space.json"), realRename = fsp.rename; let replaced, letGo; const atRename = new Promise(r => { replaced = r; }), go = new Promise(r => { letGo = r; });
+    fsp.rename = async (a, b) => { await realRename(a, b); if (b === spFile) { replaced(); await go; } };
+    let removal;
+    try {
+      removal = h.api("DELETE", `/v1/spaces/${s.spaceId}/members/${ed.memberId}`, { token: s.token });
+      await atRename;
+      assert.ok(JSON.parse(fs.readFileSync(spFile, "utf8")).members[ed.memberId].removedAt, "the removal is recorded");
+      release(); await hold;
+      await until(() => !h.app.store.locks.get("ns:" + ns), "the in-flight push has run under the namespace lock");
+    } finally { fsp.rename = realRename; letGo(); }
     const r = await inflight;
     assert.equal(r.status, 403, "the in-flight push is refused: " + r.text); assert.equal(r.json.code, "member_removed");
     const rm = await removal; assert.equal(rm.status, 200); assert.equal(rm.json.nodesDropped, 1);

@@ -6,6 +6,7 @@ const { chromium } = require("playwright");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
+const PC = require("./perf-calib"); // load-aware timing budgets (EDG-PERF)
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 }).then(() => p.evaluate(() => Lazy.load("whiteboard"))); // the canvas is a Lazy group
@@ -536,6 +537,7 @@ function helpers(p, ctx, ok) {
   await T("EDG-PERF", async ({ p, ok, ev, wait, board }) => {
     // a 1,000-element board: full draw time, and frame intervals while panning and zooming with the wheel
     await board("Big");
+    const slow0 = await PC.pageSlowness(p); // CPU slowness of this moment (test/perf-calib.js), before the measurements
     const drawMs = await ev(() => {
       const R = Edgeless._; const els = []; const kinds = ["rect", "rounded", "ellipse", "triangle", "diamond"];
       for (let i = 0; i < 1000; i++) {
@@ -555,15 +557,27 @@ function helpers(p, ctx, ok) {
       const so = fr.slice().sort((a, b) => a - b); return { n: fr.length, avg: fr.reduce((a, b) => a + b, 0) / fr.length, p50: so[so.length >> 1], p95: so[Math.floor(so.length * 0.95)] };
     };
     await p.mouse.move(640, 430);
+    // Frame intervals depend on the whole machine (compositor, GPU process, other jobs), not only on the board: a control run
+    // records the same 60-step loop with no input on the same 1,000-element board, right before panning and after zooming.
+    // Its average interval over the ideal 16.7 ms, or the CPU slowness if larger (drawing a frame is CPU work), is the frame
+    // slowness of the moment; the frame budgets scale by it (clamped to 1..6), so an idle machine keeps the nominal 25 / 20 / 40 ms while a busy one is not failed for being busy.
+    // A real regression (a re-render per wheel step) still shows: it slows panning far more than the idle loop, and setView's
+    // script cost below catches it directly.
+    const idleLoop = () => rec(async () => { for (let i = 0; i < 60; i++) await p.waitForTimeout(16); });
+    const ctl0 = await idleLoop();
     const pan = await rec(async () => { for (let i = 0; i < 60; i++) { await p.mouse.wheel(i % 2 ? 7 : -7, 9); await p.waitForTimeout(16); } });
     const zoom = await rec(async () => { await p.keyboard.down("Control"); for (let i = 0; i < 30; i++) { await p.mouse.wheel(0, i < 15 ? -20 : 20); await p.waitForTimeout(16); } await p.keyboard.up("Control"); });
+    const ctl1 = await idleLoop();
     const setViewMs = await ev(() => { const R = Edgeless._; const t = performance.now(); for (let i = 0; i < 100; i++) R.setView({ s: R.st.view.s, tx: R.st.view.tx + 1, ty: R.st.view.ty }); return (performance.now() - t) / 100; });
+    const slow1 = await PC.pageSlowness(p); const cpu = slow0.factor >= slow1.factor ? slow0 : slow1;
+    const frames = { factor: Math.min(PC.MAX_SLOWNESS, Math.max(cpu.factor, Math.max(ctl0.avg, ctl1.avg) / 16.7)) }; // drawing a frame is CPU work too
     const f = x => `avg ${x.avg.toFixed(1)} / p50 ${x.p50.toFixed(1)} / p95 ${x.p95.toFixed(1)} ms over ${x.n} frames`;
-    console.log(`    perf (1,000 elements): full draw ${drawMs.toFixed(1)} ms; wheel pan ${f(pan)}; Ctrl+wheel zoom ${f(zoom)}; setView ${setViewMs.toFixed(3)} ms`);
-    ok(drawMs < 1500, "a full draw of 1,000 elements takes " + drawMs.toFixed(0) + " ms");
-    ok(pan.avg < 25 && pan.p50 < 20, `panning keeps the frame rate: ${f(pan)}`);
-    ok(zoom.avg < 40 && zoom.p50 < 20, `zooming stays smooth: ${f(zoom)}`);
-    ok(setViewMs < 4, "one pan step costs " + setViewMs.toFixed(2) + " ms of script (one transform, no re-render)");
+    console.log(`    perf (1,000 elements): full draw ${drawMs.toFixed(1)} ms; wheel pan ${f(pan)}; Ctrl+wheel zoom ${f(zoom)}; setView ${setViewMs.toFixed(3)} ms; idle loop ${f(ctl0)} / ${f(ctl1)}; CPU slowness ${cpu.factor.toFixed(2)}, frame slowness ${frames.factor.toFixed(2)}`);
+    const B = (ms, s) => PC.budget(ms, s);
+    ok(drawMs < B(1500, cpu).ms, "a full draw of 1,000 elements takes " + drawMs.toFixed(0) + " ms (budget " + B(1500, cpu).label + ")");
+    ok(pan.avg < B(25, frames).ms && pan.p50 < B(20, frames).ms, `panning keeps the frame rate: ${f(pan)} (budgets avg ${B(25, frames).label}, p50 ${B(20, frames).label})`);
+    ok(zoom.avg < B(40, frames).ms && zoom.p50 < B(20, frames).ms, `zooming stays smooth: ${f(zoom)} (budgets avg ${B(40, frames).label}, p50 ${B(20, frames).label})`);
+    ok(setViewMs < B(4, cpu).ms, "one pan step costs " + setViewMs.toFixed(2) + " ms of script (one transform, no re-render; budget " + B(4, cpu).label + ")");
   });
 
   await browser.close();

@@ -6,6 +6,7 @@ const { chromium } = require("playwright");
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
+const { lazyIdle, until } = require("./wait-lib"); // RP-04, RP-06: wait for Settings to finish loading, and for the restore
 let n = 0; const fails = []; let browser;
 const T = async (id, fn) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US", acceptDownloads: true });
@@ -27,11 +28,14 @@ async function exportBackup(h) {
   return fs.readFileSync(await dl.path());
 }
 async function restore(h, buf, mode) {
-  await h.ev(() => go("settings/data")); await h.wait(400);
+  // Settings → Data redraws as its lazy sections arrive (first visit in a fresh profile): an input marked before the last
+  // redraw was gone, and setInputFiles waited 30 s for it. Wait until no lazy file is loading, then pick the input.
+  await h.ev(() => go("settings/data")); await lazyIdle(h.p);
   await h.ev(() => { const lab = [...document.querySelectorAll("#viewBody label")].find(l => /Restore from backup/.test(l.textContent)); lab.querySelector("input[type=file]").setAttribute("data-rp", 1); });
   await h.p.setInputFiles("[data-rp]", { name: "backup.json", mimeType: "application/json", buffer: buf });
   await h.p.waitForSelector('#modalWrap button:has-text("' + mode + '")', { timeout: 8000 });
-  await h.p.click('#modalWrap button:has-text("' + mode + '")'); await h.wait(800);
+  await h.p.click('#modalWrap button:has-text("' + mode + '")');
+  await until(h.p, () => !!document.querySelector('#modalWrap [data-do="restore-undo"]')); // done: the dialog offers Undo restore
 }
 const state = (h, id) => h.ev(id => { const p = AppflowyPages.get(id); return p ? (p.deletedAt ? "trash: " : "live: ") + p.body : "gone"; }, id);
 

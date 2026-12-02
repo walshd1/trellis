@@ -24,6 +24,7 @@ const I = require("../js/spaces/identity.js");
 const R = require("../lib/roster.js");
 const S = require("../js/sync/sync.js");
 const H = require("../lib/hlc.js");
+const PC = require("./perf-calib"); // load-aware timing budgets (PP-13)
 
 const FUZZ = +(process.argv[2] || 3000);
 let passed = 0; const queue = [];
@@ -268,10 +269,19 @@ test("PP-13 red team P2P-01: the deframer joins pieces once per frame (a trickle
     assert.strictEqual(out.length, frames.length, "every frame, whatever the split");
     out.forEach((f, i) => assert.ok(Buffer.from(f).equals(Buffer.from(frames[i])), "frame " + i));
   }
-  const big = P.frame(2, new Uint8Array(P.LIMITS.MAX_FRAME - 1)); const d = P.deframer(); const t0 = Date.now(); let got = 0;
-  for (let i = 0; i < big.length; i++) got += d.push(big.subarray(i, i + 1)).length;
-  const ms = Date.now() - t0;
-  assert.strictEqual(got, 1); assert.ok(ms < 200, "a 64 KB frame in 1-byte pieces took " + ms + " ms (joining the buffer at every piece took about 400)");
+  // Linear, not quadratic, measured so a busy machine can't fail it: a 64 KB frame and a 16 KB frame, each fed in 1-byte
+  // pieces, timed alternately 5 times (medians). Linear work makes the big one ~4× the small one; joining the buffer at every
+  // piece (the bug) makes it ~16×, and took ~400 ms where linear takes ~30. Load slows both alike, so the ratio holds;
+  // the absolute ceiling still applies, scaled by this process's CPU slowness (test/perf-calib.js).
+  const trickle = n => { const f = P.frame(2, new Uint8Array(n)); const d = P.deframer(); let got = 0; const t0 = process.hrtime.bigint(); for (let i = 0; i < f.length; i++) got += d.push(f.subarray(i, i + 1)).length; return { ms: Number(process.hrtime.bigint() - t0) / 1e6, got, d }; };
+  trickle(4096); trickle(16384); // warm the JIT
+  const slow0 = PC.nodeSlowness(); const bigMs = [], smallMs = []; let last = null;
+  for (let r = 0; r < 5; r++) { last = trickle(P.LIMITS.MAX_FRAME - 1); assert.strictEqual(last.got, 1); bigMs.push(last.ms); smallMs.push(trickle(P.LIMITS.MAX_FRAME / 4).ms); }
+  const slow1 = PC.nodeSlowness(); const slow = slow0.factor >= slow1.factor ? slow0 : slow1;
+  const ms = PC.median(bigMs), ratio = ms / Math.max(0.5, PC.median(smallMs)), cap = PC.budget(200, slow);
+  assert.ok(ratio < 9, `the 64 KB frame cost ${ratio.toFixed(1)}× the 16 KB one (linear ≈ 4×, quadratic ≈ 16×): ${bigMs.map(Math.round)} vs ${smallMs.map(Math.round)} ms`);
+  assert.ok(ms < cap.ms, "a 64 KB frame in 1-byte pieces took " + ms.toFixed(0) + " ms, median of 5 (budget " + cap.label + "; joining the buffer at every piece took about 400)");
+  const d = last.d;
   assert.throws(() => d.push(Uint8Array.from([0, 0, 0, 0])), codeIs("bad_frame"), "a zero length after a good frame");
 });
 

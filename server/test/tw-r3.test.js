@@ -50,12 +50,20 @@ describe("TW3H before-write hook limits (round 3)", () => {
     const g = await h.api("GET", "/v1/hooks/before"); assert.equal(g.json.before.lastResult, "timeout");
   });
   test("TW3H-02 one deadline per write: 10 batches that each take 1.4 s finish in about 1.4 s, and a concurrent write waits less than the deadline", async () => {
-    hk.st.delay = 1400; hk.got.length = 0; const t0 = Date.now();
+    // Calibration: the same 500-task write with a hook that answers at once, timed right before, is this machine's cost of
+    // the write without the hook's delay (creating, checking and storing 500 tasks; 10 hook round trips). Batches asked one
+    // after another would take 10 × 1.4 s; even two rounds take base + 2.8 s. The budget is base + 1.5 × the delay, and never
+    // below the nominal 3 s, so a quiet machine keeps the old ceiling and a busy one (parallel suites) is not failed for its
+    // slower writes, while any serialisation of the batches still fails.
+    const tb = Date.now(); assert.equal(await pull(500, 0, "calib-"), null); const base = Date.now() - tb;
+    const DELAY = 1400, budget = Math.max(3000, base + 1.5 * DELAY);
+    hk.st.delay = DELAY; hk.got.length = 0; const t0 = Date.now();
     const p1 = pull(500, 0, "slowok-"); await new Promise(r => setTimeout(r, 100));
     const tR = Date.now(); const r2 = await h.api("POST", "/v1/tasks", { body: { title: "Waiting writer" } }); const waited = Date.now() - tR;
     const e = await p1; const total = Date.now() - t0; hk.st.delay = 0;
     assert.equal(e, null, e && e.message); assert.equal((await stored("slowok-")).length, 500);
-    assert.ok(total < 3000, "the write took " + total + " ms"); assert.ok(waited < 3200, "the other writer waited " + waited + " ms"); assert.equal(r2.status, 201);
+    assert.ok(total < budget, `the write took ${total} ms (budget ${Math.round(budget)} ms: the write alone took ${base} ms)`);
+    assert.ok(waited < budget + 200, `the other writer waited ${waited} ms (budget ${Math.round(budget + 200)} ms)`); assert.equal(r2.status, 201);
     const calls = hk.got.filter(g => g.n === 50); assert.equal(calls.length, 10, "every batch was asked");
   });
   test("TW3H-03 a rejection in any batch still refuses the whole write (409)", async () => {

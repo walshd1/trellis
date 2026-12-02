@@ -4,6 +4,7 @@
 const { chromium } = require("playwright");
 const fs = require("fs"); const os = require("os"); const path = require("path"); const zlib = require("zlib");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
+const { until, lazyIdle } = require("./wait-lib"); // MG-08: wait for Settings, the preview, the import, the task
 const FX = {"todoist": "TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE\nsection,Errands,,,,,,,,\ntask,Pick up parcel @errands,From the post office,4,1,Me (1),,2026-11-20,en,UTC\ntask,Bring ID,,1,2,Me (1),,,en,UTC\nsection,Admin,,,,,,,,\ntask,File taxes,,2,1,Me (1),,,en,UTC\n", "ticktick": "\"Date: 2026-11-15+0000\"\n\"Version: 7.1\"\n\"Folder Name\",\"List Name\",\"Title\",\"Kind\",\"Tags\",\"Content\",\"Is Check list\",\"Start Date\",\"Due Date\",\"Reminder\",\"Repeat\",\"Priority\",\"Status\",\"Created Time\",\"Completed Time\",\"Order\",\"Timezone\",\"Is All Day\",\"Is Floating\",\"Column Name\",\"Column Order\",\"View Mode\",\"taskId\",\"parentId\"\n\"Hobbies\",\"Garden\",\"Plant tulips\",\"TEXT\",\"outdoor\",\"Before frost\",\"N\",\"\",\"2026-11-25T00:00:00+0000\",\"\",\"\",\"3\",\"0\",\"2026-11-01T09:00:00+0000\",\"\",\"1\",\"UTC\",\"true\",\"false\",\"\",\"\",\"list\",\"x1\",\"\"\n", "dgt": "{\"version\":3,\"FOLDER\":[{\"id\":1,\"title\":\"Studio\"}],\"CONTEXT\":[{\"id\":10,\"title\":\"@Desk\"}],\"TAG\":[{\"id\":20,\"title\":\"Art\"}],\n \"TASK\":[{\"id\":100,\"type\":1,\"title\":\"Gallery show\",\"folder\":1,\"status\":2},\n {\"id\":101,\"type\":0,\"title\":\"Frame prints\",\"parent\":100,\"context\":\"10\",\"tag\":\"20\",\"duedate\":\"2026-11-28\",\"status\":1},\n {\"id\":103,\"type\":2,\"title\":\"Supplies\",\"folder\":1},{\"id\":104,\"type\":3,\"title\":\"Wire\",\"parent\":103},{\"id\":105,\"type\":3,\"title\":\"Hooks\",\"parent\":103}]}\n", "omnifocus": "Task ID,Type,Name,Status,Project,Context,Start Date,Due Date,Completion Date,Duration,Flagged,Notes,Tags\n1,Project,Bike tune-up,active,,,,,,,0,,\n1.1,Action,Buy chain oil,active,Bike tune-up,Errands,2026-11-18,2026-11-22,,15m,1,,\n1.2,Action,Clean chain,active,Bike tune-up,Garage,,,,,0,,\n"};
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-mg-"));
 function makeZip(files) {
@@ -20,6 +21,7 @@ function makeZip(files) {
 const zipFile = (name, files) => { const f = path.join(TMP, name); fs.writeFileSync(f, makeZip(files)); return f; };
 let n = 0; const fails = [];
 const T = async (id, fn, o = {}) => {
+  if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return; // ONLY=MG-08 runs one
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: 860 } }); const p = await ctx.newPage(); const errs = [];
   p.on("pageerror", e => errs.push(e.message));
   await p.route(/^https?:\/\//, r => r.abort());
@@ -151,22 +153,26 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
     ok(t && t[0] === "2026-12-25T09:30" && t[1] === 45 && t[2] === "Main St" && /Bring card/.test(t[3]), "Make task copies title, time, location and notes: " + JSON.stringify(t));
   });
   /* MG-08 ZIP imports: Todoist, TickTick, DGT GTD, OmniFocus (rows 213–216) */
-  await T("MG-08", async ({ p, ev, ok, go, wait }) => {
-    const apply = async () => { await ev(() => { const b = document.querySelector('#modalWrap [data-do="imp-apply"]'); if (b) b.click(); }); await wait(300); await ev(() => closeModal()); };
+  await T("MG-08", async ({ p, ev, ok, go: go0 }) => {
+    const go = async r => { await go0(r); await lazyIdle(p); }; // Settings redraws as its lazy sections arrive: a file given to an input replaced by that redraw was lost
+    // each step waits for what it leads to (a busy machine took longer than the old fixed 300 / 500 ms): the preview
+    // (reading and unzipping the file, loading the importers), the import's result dialog, the imported task
+    const previewed = () => until(p, () => !!document.querySelector('#modalWrap [data-do="imp-apply"], #modalWrap [data-act="int-apply"]') || /Can't import/.test(document.querySelector("#modalWrap").textContent));
+    const apply = async () => { await ev(() => { const b = document.querySelector('#modalWrap [data-do="imp-apply"]'); if (b) b.click(); }); await until(p, () => !!document.querySelector('#modalWrap [data-do="imp-undo"]')); await ev(() => closeModal()); };
     await go("settings/data");
-    await p.setInputFiles('#viewBody input[data-do="imp-todoist"]', zipFile("todoist-backup.zip", [{ name: "Errands [123].csv", data: FX.todoist }])); await wait(500);
+    await p.setInputFiles('#viewBody input[data-do="imp-todoist"]', zipFile("todoist-backup.zip", [{ name: "Errands [123].csv", data: FX.todoist }])); await previewed();
     ok(/Import from Todoist/.test(await p.textContent("#modalWrap")), "Todoist backup ZIP previews"); await apply();
     ok(await ev(() => all().some(t => /Pick up parcel/.test(t.title))), "Todoist ZIP imported");
-    await go("settings/data"); await p.setInputFiles('#viewBody input[data-do="imp-ticktick"]', zipFile("ticktick.zip", [{ name: "TickTick-backup.csv", data: FX.ticktick }])); await wait(500); await apply();
+    await go("settings/data"); await p.setInputFiles('#viewBody input[data-do="imp-ticktick"]', zipFile("ticktick.zip", [{ name: "TickTick-backup.csv", data: FX.ticktick }])); await previewed(); await apply();
     ok(await ev(() => { const t = all().find(t => t.title === "Plant tulips"); return t && S.projects[t.projectId].name === "Garden"; }), "TickTick ZIP imported");
-    await go("settings/data"); await p.setInputFiles('#viewBody input[data-do="imp-dgt"]', zipFile("dgt.zip", [{ name: "__MACOSX/._x.json", data: "junk" }, { name: "export/dgt.json", data: FX.dgt }])); await wait(500); await apply();
+    await go("settings/data"); await p.setInputFiles('#viewBody input[data-do="imp-dgt"]', zipFile("dgt.zip", [{ name: "__MACOSX/._x.json", data: "junk" }, { name: "export/dgt.json", data: FX.dgt }])); await previewed(); await apply();
     ok(await ev(() => all().some(t => t.title === "Frame prints")), "DGT GTD ZIP imported");
-    await go("settings/integrations"); await p.setInputFiles('#viewBody input[data-act-change="int-file"][data-kind="omnifocus"]', zipFile("omnifocus.zip", [{ name: "OmniFocus.csv", data: FX.omnifocus }])); await wait(500);
-    await p.click('#modalWrap [data-act="int-apply"]'); await wait(300);
+    await go("settings/integrations"); await p.setInputFiles('#viewBody input[data-act-change="int-file"][data-kind="omnifocus"]', zipFile("omnifocus.zip", [{ name: "OmniFocus.csv", data: FX.omnifocus }])); await previewed();
+    await p.click('#modalWrap [data-act="int-apply"]'); await until(p, () => all().some(t => t.title === "Buy chain oil"));
     ok(await ev(() => { const t = all().find(t => t.title === "Buy chain oil"); return t && (t.start || "").startsWith("2026-11-18"); }), "OmniFocus ZIP imported (defer → start)");
     await ev(() => closeModal()); await go("settings/data");
     fs.writeFileSync(path.join(TMP, "bad.zip"), "PK\u0003\u0004fake");
-    await p.setInputFiles('#viewBody input[data-do="imp-todoist"]', path.join(TMP, "bad.zip")); await wait(400);
+    await p.setInputFiles('#viewBody input[data-do="imp-todoist"]', path.join(TMP, "bad.zip")); await previewed();
     ok(/Can't import from Todoist/.test(await p.textContent("#modalWrap")) && /ZIP/.test(await p.textContent("#modalWrap")), "a damaged ZIP is refused with a reason");
   });
   /* MG-09 Recovery snapshots, archive retention confirmation, debug log (rows 211, 81, 243) */
