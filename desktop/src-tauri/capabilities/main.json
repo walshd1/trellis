@@ -28,6 +28,7 @@
     "dialog:allow-open",
     "opener:allow-open-url",
     "allow-set-reminders",
+    "allow-quit-answer",
     "allow-notify",
     "allow-secret-set",
     "allow-secret-get",

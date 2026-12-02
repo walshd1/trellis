@@ -1,6 +1,7 @@
 /* Round 10 clean-room build, wave D: js/platform/native-shell.js and the files.js preview whitelist (W13N-xx), clock pinned.
    N8 safe links and previews, 26 tray tooltip, 301 window options, 249 local API handler (fake app, the real quick-add
-   parser), 201 calendar push (fake platform.cal), 27 / 246 App Group queue and snapshot.
+   parser), 201 calendar push (fake platform.cal), 27 / 246 App Group queue and snapshot, SP-FD08 desktop close warning
+   (fake Tauri event bridge).
    Run: node app/test/w13-native.test.js */
 "use strict";
 const assert = require("node:assert");
@@ -270,6 +271,31 @@ function api(over = {}, locked = () => false, step = 100) {
     lock = true; w.snap(); await tick(60);
     assert.strictEqual(writes.filter(w => w[0] === "snapshot").length, 1, "App Lock on: no snapshot"); assert.ok(removes.includes("snapshot"), "and the old one is removed");
     assert.deepStrictEqual(writes.slice(1).map(w => w[0]), ["locked"], "only the lock marker (no data) for the Get tasks intent");
+  });
+
+  await ok("W13N-11 SP-FD08 desktop close warning: a finished day quits at once; an unfinished one waits, asks, then quits or stays; stale ids are ignored", async () => {
+    const bridge = {}; const sent = []; let open = false, yes = false, asked = 0;
+    const g = W.createQuitGuard({ listen: (ev, fn) => { bridge[ev] = fn; }, invoke: (cmd, a) => { sent.push([cmd, a.id, a.action]); return Promise.resolve(); }, open: () => open, confirm: async msg => { asked++; assert.ok(/isn't finished/.test(msg), msg); return yes; } });
+    assert.ok(g && typeof bridge["trellis://quit-request"] === "function", "listens for the shell's quit requests");
+    assert.strictEqual(await bridge["trellis://quit-request"]({ id: 1 }), "quit");
+    assert.deepStrictEqual(sent, [["quit_answer", 1, "quit"]], "day finished (or the warning off): quit at once, nothing asked"); assert.strictEqual(asked, 0);
+    open = true; sent.length = 0;
+    assert.strictEqual(await bridge["trellis://quit-request"](2), "stay");
+    assert.deepStrictEqual(sent, [["quit_answer", 2, "wait"], ["quit_answer", 2, "stay"]], "unfinished: wait (the shell shows the window, stops its timer), ask, stay");
+    yes = true; sent.length = 0;
+    assert.strictEqual(await g.handle({ id: 3 }), "quit"); assert.deepStrictEqual(sent, [["quit_answer", 3, "wait"], ["quit_answer", 3, "quit"]]);
+    sent.length = 0; assert.strictEqual(await g.handle({ id: "x" }), null); assert.strictEqual(await g.handle(null), null); assert.deepStrictEqual(sent, [], "a malformed request is not answered");
+    // a second request while the question is on screen only says "wait"
+    let release; const slow = W.createQuitGuard({ listen: () => {}, invoke: (cmd, a) => { sent.push([cmd, a.id, a.action]); return Promise.resolve(); }, open: () => true, confirm: () => new Promise(r => { release = r; }) });
+    const first = slow.handle({ id: 4 }); await tick(5);
+    assert.strictEqual(await slow.handle({ id: 5 }), "wait"); release(true); assert.strictEqual(await first, "quit");
+    assert.deepStrictEqual(sent, [["quit_answer", 4, "wait"], ["quit_answer", 5, "wait"], ["quit_answer", 4, "quit"]]);
+    assert.strictEqual(W.createQuitGuard({ listen: null, invoke: () => {} }), null, "no event bridge: nothing to wire");
+    // the guard is wired with the page's own C72 setting and spDayOpen()
+    const src = fs.readFileSync(path.join(__dirname, "..", "js", "platform", "native-shell.js"), "utf8");
+    assert.ok(src.includes("createQuitGuard({ listen: p.listen, invoke: inv, open: () => { const f = get(() => spDayOpen); return !!S.settings.warnUnfinishedDay"), "install() wires it to warnUnfinishedDay and spDayOpen");
+    const rs = fs.readFileSync(path.join(__dirname, "..", "..", "desktop", "src-tauri", "src", "lib.rs"), "utf8");
+    assert.ok(rs.includes('"trellis://quit-request"') && rs.includes("fn quit_answer("), "lib.rs emits the request and takes the answer");
   });
 
   console.log(`1..${n}`);

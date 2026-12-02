@@ -60,6 +60,8 @@ const COMMANDS: &[&str] = &[
     "p2p_send",
     "p2p_recv",
     "p2p_close",
+    // SP-FD08: the page's answer to a quit request (the unfinished-day warning)
+    "quit_answer",
 ];
 
 fn main() {

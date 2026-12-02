@@ -11,6 +11,11 @@
  *   201  createCalPush({cal, meta, tasks, confirm}): a one-way mirror of dated tasks into one device calendar (platform.cal).
  *   27 / 246  importQueue({appGroup, app}) and snapshotOf(lists): the iOS App Group capture queue and read snapshot.
  *   244  the Email capture (IMAP) card over /v1/integrations/imap on the user's sync server.
+ *   SP-FD08 createQuitGuard({listen, invoke, open, confirm}): the desktop close warning. On a real quit (tray Quit, the close
+ *        button set to quit, "Quit" in the ask-on-close dialog) lib.rs emits "trellis://quit-request" {id} and waits for
+ *        quit_answer {id, action}: "quit" at once while the day is finished (or the warning is off: Settings → Choose how
+ *        Trellis works C72 warnUnfinishedDay); otherwise "wait" (lib.rs shows the window and stops its 2 s timer), a confirm,
+ *        then "quit" or "stay". A page that does not answer in time (not loaded yet, frozen) does not keep Trellis open.
  * Pure parts take their dependencies as arguments (tests: app/test/w13-native.test.js); install() wires the page.
  * CONTRACT.md "Round 10 (clean-room build)"; docs/SECURITY-MODEL.md (local API, IMAP, opening files). */
 "use strict";
@@ -39,6 +44,33 @@ const W13D_NATIVE = (() => {
     if (/^(javascript|vbscript|file):/.test(p)) return null;
     if (/^data:/.test(p)) return o && o.preview && /^data:image\/(png|jpe?g|gif|webp|avif|bmp);/.test(p) ? u : null;
     return u;
+  }
+
+  /* ================================================================ SP-FD08: desktop close warning */
+  /**
+   * Answer the desktop shell's quit requests (lib.rs request_quit): quit_answer {id, action: "quit" | "wait" | "stay"}.
+   * open() → is the day unfinished and the warning on; confirm(msg) → Promise<boolean> (the native dialog). Returns
+   * {handle(payload)} (what the listener runs; tests call it directly), or null without an event bridge.
+   */
+  function createQuitGuard({ listen, invoke, open, confirm }) {
+    if (!isFn(listen) || !isFn(invoke)) return null;
+    let busy = false;
+    const answer = (id, action) => Promise.resolve(invoke("quit_answer", { id, action })).catch(() => {});
+    async function handle(payload) {
+      const id = Number(payload && typeof payload === "object" ? payload.id : payload);
+      if (!Number.isSafeInteger(id) || id < 1) return null;
+      let unfinished = false; try { unfinished = !!open(); } catch (e) { unfinished = false; }
+      if (!unfinished) { await answer(id, "quit"); return "quit"; }
+      if (busy) { await answer(id, "wait"); return "wait"; } // the question is already on screen
+      busy = true;
+      try {
+        await answer(id, "wait");
+        let yes = false; try { yes = !!(await confirm(T("quitDay", "Today's work day isn't finished: time was tracked and Finish day wasn't saved. Quit Trellis anyway?"))); } catch (e) { yes = false; }
+        await answer(id, yes ? "quit" : "stay"); return yes ? "quit" : "stay";
+      } finally { busy = false; }
+    }
+    listen("trellis://quit-request", handle);
+    return { handle };
   }
 
   /* ================================================================ versions (local API ETags) */
@@ -505,6 +537,8 @@ const W13D_NATIVE = (() => {
       const ST = get(() => Store); if (ST) ST.on("change", () => tray.kick());
       try { new MutationObserver(() => tray.run()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-lk"] }); } catch (x) { /* no DOM */ } // App Lock on / off
       whenReady(() => tray.start());
+      // Desktop close warning (SP-FD08): a real quit asks first while the day is unfinished (C72)
+      createQuitGuard({ listen: p.listen, invoke: inv, open: () => { const f = get(() => spDayOpen); return !!S.settings.warnUnfinishedDay && isFn(f) && f(); }, confirm: msg => (p.confirm ? p.confirm(msg) : Promise.resolve(isFn(G.confirm) ? G.confirm(msg) : true)) });
     }
     // Device calendar (201)
     if (p && p.cal) {
@@ -529,7 +563,7 @@ const W13D_NATIVE = (() => {
     sections(); refresh();
   }
 
-  const api = { safeHref, version, traySummary, createTray, windowPrefsHTML, windowPrefsPatch, titlebarHTML, createApi, eventFor, createCalPush, captureFields, importQueue, snapshotOf, writeSnapshot, wireAppGroup, install, full: true, MARK };
+  const api = { safeHref, version, traySummary, createTray, createQuitGuard, windowPrefsHTML, windowPrefsPatch, titlebarHTML, createApi, eventFor, createCalPush, captureFields, importQueue, snapshotOf, writeSnapshot, wireAppGroup, install, full: true, MARK };
   if (PAGE) { G.W13D = Object.assign(G.W13D || {}, api); setTimeout(install, 0); }
   return api;
 })();

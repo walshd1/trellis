@@ -16,7 +16,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -95,6 +95,9 @@ struct AppState {
     config: Mutex<DesktopConfig>,
     capture: Mutex<CaptureServer>,
     quitting: AtomicBool,
+    // SP-FD08: the current quit request (request_quit) and whether the page said it is asking about it
+    quit_req: AtomicU64,
+    quit_wait: AtomicBool,
     net_denied: Mutex<HashSet<String>>,
     net_ask: Mutex<()>,
 }
@@ -1347,6 +1350,62 @@ fn tray_set_summary(app: AppHandle, text: String) -> Result<(), String> {
     Ok(())
 }
 
+/* ---------------------------------------------------------------- SP-FD08: desktop close warning */
+
+/// Quit now.
+fn quit_now(app: &AppHandle) {
+    app.state::<AppState>().quitting.store(true, Ordering::SeqCst);
+    app.exit(0);
+}
+
+/// A real quit (tray Quit, the close button set to quit, "Quit" in the ask-on-close dialog): ask the page first
+/// (js/platform/native-shell.js createQuitGuard), which answers quit_answer: "quit" when the day is finished or the warning
+/// is off (Settings → Choose how Trellis works C72), else "wait" and then "quit" or "stay" after a confirm. Without an
+/// answer within native13::QUIT_ANSWER_MS (the page not loaded yet, or frozen) Trellis quits anyway.
+fn request_quit(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if state.quitting.load(Ordering::SeqCst) || app.get_webview_window("main").is_none() {
+        quit_now(app);
+        return;
+    }
+    let id = state.quit_req.fetch_add(1, Ordering::SeqCst) + 1;
+    state.quit_wait.store(false, Ordering::SeqCst);
+    if app.emit_to("main", "trellis://quit-request", serde_json::json!({ "id": id })).is_err() {
+        quit_now(app);
+        return;
+    }
+    let h = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(native13::QUIT_ANSWER_MS));
+        let st = h.state::<AppState>();
+        if native13::quit_on_timeout(st.quit_req.load(Ordering::SeqCst), id, st.quit_wait.load(Ordering::SeqCst), st.quitting.load(Ordering::SeqCst)) {
+            quit_now(&h);
+        }
+    });
+}
+
+/// The page's answer to quit request `id`; answers to an older request are ignored.
+#[tauri::command]
+fn quit_answer(app: AppHandle, id: u64, action: String) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    if state.quit_req.load(Ordering::SeqCst) != id {
+        return Ok(());
+    }
+    match native13::quit_step(&action) {
+        Some(native13::QuitStep::Wait) => {
+            state.quit_wait.store(true, Ordering::SeqCst);
+            show_main(&app);
+        }
+        Some(native13::QuitStep::Quit) => quit_now(&app),
+        Some(native13::QuitStep::Stay) => {
+            state.quit_req.fetch_add(1, Ordering::SeqCst);
+            state.quit_wait.store(false, Ordering::SeqCst);
+        }
+        None => return Err("unknown action".into()),
+    }
+    Ok(())
+}
+
 /// Close button set to "Ask each time": keep running or quit, then whether to remember the answer.
 #[cfg(desktop)]
 fn ask_on_close(app: AppHandle) {
@@ -1374,8 +1433,7 @@ fn ask_on_close(app: AppHandle) {
                 let _ = w.hide();
             }
         } else {
-            app.state::<AppState>().quitting.store(true, Ordering::SeqCst);
-            app.exit(0);
+            request_quit(&app); // SP-FD08: the page may still warn about an unfinished day
         }
     });
 }
@@ -1498,10 +1556,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     tb.on_menu_event(|app, ev| match ev.id().as_ref() {
         "open" => show_main(app),
         "capture" => open_capture(app),
-        "quit" => {
-            app.state::<AppState>().quitting.store(true, Ordering::SeqCst);
-            app.exit(0);
-        }
+        "quit" => request_quit(app), // SP-FD08: asks the page first (an unfinished day)
         _ => {}
     })
     .on_tray_icon_event(|tray, ev| {
@@ -1611,8 +1666,8 @@ pub fn run() {
                         let _ = window.hide();
                     }
                     native13::CloseAction::Quit => {
-                        state.quitting.store(true, Ordering::SeqCst);
-                        app.exit(0);
+                        api.prevent_close();
+                        request_quit(app); // SP-FD08: asks the page first (an unfinished day)
                     }
                     native13::CloseAction::Ask => {
                         api.prevent_close();
@@ -1631,6 +1686,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             set_reminders,
+            quit_answer,
             notify,
             secret_set,
             secret_get,
