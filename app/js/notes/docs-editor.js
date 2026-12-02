@@ -184,6 +184,7 @@ const DocsEditor = (() => {
     }
     if (mod && (k === "d" || k === "D")) { stop(); const copies = B.sel.map(x => { const c = x.cloneNode(true); c.removeAttribute("data-bid"); c.querySelectorAll("[data-bid]").forEach(y => y.removeAttribute("data-bid")); return c; }); last.after(...copies); AFE.commit(st); select(st, copies); return true; }
     if (k === "Delete" || k === "Backspace") { stop(); const next = last.nextElementSibling || first.previousElementSibling; B.sel.forEach(x => x.remove()); AFE.commit(st); if (next && next.isConnected && !next.classList.contains("afe-ui")) select(st, [next]); else clear(false); return true; }
+    if (mod && !e.altKey && (k === "z" || k === "Z" || k === "y" || k === "Y")) { clear(false); return false; } // undo / redo: the editor's history (js/notes/editor.js), selection ended first
     if (k === "Shift" || k === "Control" || k === "Alt" || k === "Meta" || mod) return true;
     stop(); clear(true); return true; // a typed character ends block selection without replacing anything
   }
