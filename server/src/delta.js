@@ -398,11 +398,34 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     while (q.length) { const k = q.shift(); for (const c of ch.get(k) || []) if (!out.has(c) && pick(c)) { out.add(c); q.push(c); } }
     return out;
   }
-  /** A pull's entries as a member with a view may see them: ops of hidden records out; → {entries, hide: Set, reveal: Set}. */
-  function viewEntries(entries, hid) {
+  /**
+   * The records whose logged ops a member with a view may not get one by one, over every entry the device has not seen (all
+   * pages of the pull, so a later page's move counts): {gone: records the server no longer holds (purged: an earlier op may
+   * carry the content of a record that was hidden; only the purge goes out), moved: records an op may have moved, with what
+   * hangs below them now (an earlier op may date from when they were hidden: they go out whole instead, in `wanted`)}.
+   * Security review e-sec ESEC-01.
+   */
+  function unseenMoves(log, pos, snap) {
+    const gone = new Set(), moved = new Set();
+    for (const e of log.entries) {
+      if ((pos[e.node] || 0) >= e.to) continue;
+      for (const op of e.ops) { const k = op.coll + "/" + op.id; if (!recOf(snap, op.coll, op.id)) gone.add(k); else if (movesRecord(op)) moved.add(k); }
+    }
+    if (moved.size) below(snap, moved, () => true).forEach(k => moved.add(k));
+    return { gone, moved };
+  }
+  /** A pull's entries as a member with a view may see them: ops of hidden records out, of purged records only the purge, of
+      moved records none (they come whole); → {entries, hide: Set, reveal: Set}. */
+  function viewEntries(entries, hid, { gone, moved }) {
     const hide = new Set(), reveal = new Set();
     const out = entries.map(e => {
-      const ops = e.ops.filter(op => { const k = op.coll + "/" + op.id; if (hid.has(k)) { if (movesRecord(op)) hide.add(k); return false; } if (movesRecord(op)) reveal.add(k); return true; });
+      const ops = e.ops.filter(op => {
+        const k = op.coll + "/" + op.id;
+        if (gone.has(k)) return op.kind === "purge";
+        if (hid.has(k)) { if (movesRecord(op) || moved.has(k)) hide.add(k); return false; }
+        if (moved.has(k)) { reveal.add(k); return false; }
+        return true;
+      });
       return ops.length === e.ops.length ? e : Object.assign({}, e, { ops });
     });
     return { entries: out, hide, reveal };
@@ -607,7 +630,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       /** since() as the member's view lets it see (and what to hide or send whole besides) */
       const seen = (p, skip) => {
         const out = since(log, p, skip); if (!hid) return out;
-        const v = viewEntries(out.entries, hid); out.entries = v.entries;
+        const v = viewEntries(out.entries, hid, unseenMoves(log, p, snap)); out.entries = v.entries;
         v.hide.forEach(k => hideOut.add(k));
         if (hideOut.size) below(snap, hideOut, k => hid.has(k)).forEach(k => hideOut.add(k));
         if (v.reveal.size) for (const k of new Set([...v.reveal, ...below(snap, v.reveal, k => !hid.has(k))])) { const i = k.indexOf("/"); if (!again.has(k) && recOf(snap, k.slice(0, i), k.slice(i + 1))) again.set(k, { coll: k.slice(0, i), id: k.slice(i + 1) }); }

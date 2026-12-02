@@ -52,10 +52,13 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     running[pl.id] = { frame: f, commands: [], calls: 0, windowStart: Date.now(), adds: 0, name: pl.name, perms };
   }
   function stopPlugin(id) { const r = running[id]; if (r) { r.frame.remove(); delete running[id]; } }
+  /** Plug-ins may run: allowed on this device and Features → Plug-ins on (turning the feature off stops them at once, not at
+      the next start: security review e-sec, test/e-sec.smoke.js ESEC-P1). */
+  const mayRun = () => !!pstate().enabled && Lazy.on("plugins");
   /** Start the enabled plug-ins (this device's and the shared ones it allowed) and stop the rest; nothing while plug-ins are off or in the sandbox. */
   function syncPlugins() {
     const s = pstate(); const list = s.list.concat(typeof window.OXPLG_EXTRA === "function" ? window.OXPLG_EXTRA() : []); // + plug-ins shared through sync that this device allowed (js/integrations/plugins-api.js)
-    const want = new Set(s.enabled ? list.filter(p => p.on).map(p => p.id) : []);
+    const want = new Set(mayRun() ? list.filter(p => p.on).map(p => p.id) : []);
     Object.keys(running).forEach(id => { if (!want.has(id)) stopPlugin(id); });
     list.forEach(p => { if (want.has(p.id) && !running[p.id]) startPlugin(p); });
   }
@@ -92,7 +95,7 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     const d = e.data; if (!d || typeof d !== "object" || !d.oxCall) return;
     const id = Object.keys(running).find(k => running[k].frame.contentWindow === e.source); if (!id) return;
     const r = running[id]; const reply = o => { try { e.source.postMessage(Object.assign({ oxReply: d.id }, o), "*"); } catch (x) {} };
-    if (!pstate().enabled) return reply({ error: "plugins are turned off" });
+    if (!mayRun()) return reply({ error: "plugins are turned off" });
     const now = Date.now(); if (now - r.windowStart > 1000) { r.windowStart = now; r.calls = 0; } if (++r.calls > 60) return reply({ error: "too many calls" });
     const fn = own(API, d.oxCall) ? API[d.oxCall] : null; if (!fn) return reply({ error: "unknown call " + String(d.oxCall).slice(0, 40) });
     if (r.perms) { const need = PLG_PERM(d.oxCall, d.args); if (need === false) return reply({ error: "package plug-ins can't use " + String(d.oxCall).slice(0, 40) }); const miss = [].concat(need || []).find(p => !r.perms.includes(p)); if (miss) return reply({ error: `this plug-in's manifest doesn't ask for the ${miss} permission` }); }
@@ -127,6 +130,7 @@ trellis.command(id, label, fn) adds a button here · trellis.on("taskCompleted",
   const ready = () => { if (isReady) return; isReady = true; Hooks.emit("plugins:loaded", window.OrgPlugins); syncPlugins(); };
   /** The sync other files call (shared plug-ins changed, a package installed): nothing until ready(), so no plug-in starts with only part of its API. */
   const syncWhenReady = () => { if (isReady) syncPlugins(); };
+  Hooks.on("settings:saved", syncWhenReady); // Features → Plug-ins turned off (or on again): stop or start the plug-ins now
   window.OrgPlugins = { running, sync: syncWhenReady, API, PLG_PERM, state: pstate, save, sections, completed, ready }; // API: js/integrations/plugins-api.js adds projects, tags, perspectives and dialogs
 
   scheduleRender();

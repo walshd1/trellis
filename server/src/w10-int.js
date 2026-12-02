@@ -507,7 +507,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     if (!due.length) return 0;
     due.sort((a, b) => a.r.at.localeCompare(b.r.at));
     const pn = t => (t.projectId && snapshot.projects && snapshot.projects[t.projectId] ? ` _${slackEsc(snapshot.projects[t.projectId].name)}_` : "");
-    const text = due.slice(0, 25).map(({ t, r }) => `*${r.label} ${r.at.replace("T", " ")}*: ${slackEsc(t.title)}${pn(t)}${t.due ? ` (due ${String(t.due).replace("T", " ")})` : ""}`).join("\n");
+    const text = due.slice(0, 25).map(({ t, r }) => `*${r.label} ${r.at.replace("T", " ")}*: ${slackEsc(t.title)}${pn(t)}${t.due ? ` (due ${slackEsc(String(t.due).replace("T", " "))})` : ""}`).join("\n");
     const res = await slackPost(c.slack.url, text);
     await update(ns, cc => { const cutoff = now.getTime() - 3 * 864e5; for (const [k, v] of Object.entries(cc.slack.sent || {})) if (v < cutoff) delete cc.slack.sent[k]; if (res.ok) for (const { r } of due) cc.slack.sent[r.key] = now.getTime(); cc.slack.lastError = res.ok ? null : res.error; });
     return res.ok ? due.length : 0;
@@ -533,13 +533,15 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       const who = p.user && (p.user.name || p.user.username || p.user.id), where = p.channel && (p.channel.name || p.channel.id);
       const notes = [text.includes("\n") ? text : "", `From Slack${who ? ` (${who}` : ""}${where ? `${who ? ", " : " ("}#${where}` : ""}${who || where ? ")" : ""}`].filter(Boolean).join("\n\n");
       const r = await hookIn(ns, { title: text.split("\n")[0].slice(0, 500), notes, raw: true, id: `slack:${(p.channel && p.channel.id) || ""}:${p.message.ts || ""}` });
-      return eph(r.replayed ? "Already in your Trellis Inbox." : `Added to your Trellis Inbox: ${r.task.title}`);
+      return eph(r.replayed ? "Already in your Trellis Inbox." : `Added to your Trellis Inbox: ${slackEsc(r.task.title)}`);
     }
     if (form.get("command")) {
-      const text = slackPlain(form.get("text")).trim();
-      if (!text || /^help$/i.test(text)) return eph(`Type ${form.get("command")} followed by a task, for example: ${form.get("command")} Call Sam tomorrow 3pm #work`);
-      const r = await hookIn(ns, { title: text.slice(0, 2000) });
-      return eph(`Added to your Trellis Inbox: ${r.task.title}${r.task.due ? ` (due ${String(r.task.due).replace("T", " ")})` : ""}`);
+      const text = slackPlain(form.get("text")).trim(); const cmd = slackEsc(String(form.get("command")).slice(0, 40));
+      if (!text || /^help$/i.test(text)) return eph(`Type ${cmd} followed by a task, for example: ${cmd} Call Sam tomorrow 3pm #work`);
+      // a replay of the same signed request inside the 5-minute window (same trigger_id) adds nothing (e-sec ESEC-06)
+      const trig = String(form.get("trigger_id") || ""); const r = await hookIn(ns, Object.assign({ title: text.slice(0, 2000) }, /^[\w.-]{8,100}$/.test(trig) ? { id: "slack-cmd:" + trig } : {}));
+      if (r.replayed) return eph("Already in your Trellis Inbox.");
+      return eph(`Added to your Trellis Inbox: ${slackEsc(r.task.title)}${r.task.due ? ` (due ${slackEsc(String(r.task.due).replace("T", " "))})` : ""}`);
     }
     return eph("Nothing to add.");
   }

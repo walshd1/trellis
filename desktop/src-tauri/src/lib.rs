@@ -95,8 +95,10 @@ struct AppState {
     config: Mutex<DesktopConfig>,
     capture: Mutex<CaptureServer>,
     quitting: AtomicBool,
-    // SP-FD08: the current quit request (request_quit) and whether the page said it is asking about it
+    // SP-FD08: the current quit request (request_quit), whether one is open (asked and not yet answered with stay) and
+    // whether the page said it is asking about it
     quit_req: AtomicU64,
+    quit_open: AtomicBool,
     quit_wait: AtomicBool,
     net_denied: Mutex<HashSet<String>>,
     net_ask: Mutex<()>,
@@ -1368,8 +1370,14 @@ fn request_quit(app: &AppHandle) {
         quit_now(app);
         return;
     }
+    // Quit chosen again while the page is still asking about the last one: the person insists (security review e-sec)
+    if native13::quit_again_now(state.quit_open.load(Ordering::SeqCst), state.quit_wait.load(Ordering::SeqCst)) {
+        quit_now(app);
+        return;
+    }
     let id = state.quit_req.fetch_add(1, Ordering::SeqCst) + 1;
     state.quit_wait.store(false, Ordering::SeqCst);
+    state.quit_open.store(true, Ordering::SeqCst);
     if app.emit_to("main", "trellis://quit-request", serde_json::json!({ "id": id })).is_err() {
         quit_now(app);
         return;
@@ -1384,11 +1392,12 @@ fn request_quit(app: &AppHandle) {
     });
 }
 
-/// The page's answer to quit request `id`; answers to an older request are ignored.
+/// The page's answer to quit request `id`; answers to an older request, or when no request is open (the page can't quit
+/// Trellis on its own: security review e-sec), are ignored.
 #[tauri::command]
 fn quit_answer(app: AppHandle, id: u64, action: String) -> Result<(), String> {
     let state = app.state::<AppState>();
-    if state.quit_req.load(Ordering::SeqCst) != id {
+    if !native13::quit_answer_applies(state.quit_req.load(Ordering::SeqCst), id, state.quit_open.load(Ordering::SeqCst)) {
         return Ok(());
     }
     match native13::quit_step(&action) {
@@ -1399,6 +1408,7 @@ fn quit_answer(app: AppHandle, id: u64, action: String) -> Result<(), String> {
         Some(native13::QuitStep::Quit) => quit_now(&app),
         Some(native13::QuitStep::Stay) => {
             state.quit_req.fetch_add(1, Ordering::SeqCst);
+            state.quit_open.store(false, Ordering::SeqCst);
             state.quit_wait.store(false, Ordering::SeqCst);
         }
         None => return Err("unknown action".into()),

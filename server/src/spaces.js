@@ -204,7 +204,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     // a guest is not ranked (need -1: its requests pass the guard while it is still a guest, src/space-authz.js GUEST)
     Object.assign(auth, { role, rank: A.rankOf(role), need: d.guest ? -1 : A.RANK[d.min], member: r.m, grants: g, scoped: !!d.scoped });
     // live editing messages name their record: with grants, each needs editor on it (src/live.js)
-    if (g.any || g.filtered) auth.editRec = async rec => SH.effRank(A.rankOf(role), SH.grantsOf(cache.get(auth.ns) || sp, auth.memberId), rec.coll, rec.id, await recordOf(auth.ns, rec.coll, rec.id)) >= A.RANK.editor;
+    if (g.any || g.filtered) auth.editRec = async rec => { const spNow = cache.get(auth.ns) || sp; return SH.effRank(A.rankOf(role), SH.grantsOf(spNow, auth.memberId), rec.coll, rec.id, await recordOf(auth.ns, rec.coll, rec.id)) >= A.RANK.editor && (!g.filtered || sp.e2e || await liveVisible(auth.ns, SH.viewOf(spNow, auth.memberId), rec)); };
     const ctx = requestContext.getStore();
     if (ctx) {
       ctx.member = auth.memberId; // the live channel's "changed" names who wrote (src/w10-data.js, src/live.js)
@@ -236,15 +236,26 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   }
   /** Some member of sp may have a view (a restricted project or a "none" role): the cheap test before any per-record work. */
   const anyView = sp => !!sp && !sp.e2e && ((sp.restricted && Object.values(sp.restricted).some(Boolean)) || Object.values(sp.projectRoles || {}).some(m => m && Object.values(m).includes(SH.NONE)));
+  /** Does snap hold record coll/id? A record it does not hold yet (a new page someone types into before it is synced) has no
+      known project, so live messages naming it go to no member with a view until it lands (security review e-sec ESEC-02). */
+  const holds = (snap, k) => { const i = k.indexOf("/"); const m = snap[k.slice(0, i)]; return !!m && typeof m === "object" && Object.prototype.hasOwnProperty.call(m, k.slice(i + 1)); };
   /** The members of space ns who may not see record rec ({coll, id}): a live message naming it is not sent to them. */
   async function blindTo(ns, rec) {
     const out = new Set(); const sp = await load(ns); if (!rec || !anyView(sp)) return out;
-    const snap = await liveSnap(ns); if (!snap) return out; const k = rec.coll + "/" + rec.id;
-    for (const mid of Object.keys(sp.members)) { if (sp.members[mid].removedAt) continue; const v = SH.viewOf(sp, mid); if (v && SH.hiddenKeys(snap, v).has(k)) out.add(mid); }
+    const snap = await liveSnap(ns); const k = rec.coll + "/" + rec.id; const known = !!snap && holds(snap, k);
+    for (const mid of Object.keys(sp.members)) { if (sp.members[mid].removedAt) continue; const v = SH.viewOf(sp, mid); if (v && (!known || SH.hiddenKeys(snap, v).has(k))) out.add(mid); }
     return out;
   }
-  /** The keys hidden from member mid of space ns now (for a live stream's first presence list), or null. */
-  async function hiddenOf(ns, mid) { const sp = await load(ns); if (!anyView(sp)) return null; const v = SH.viewOf(sp, mid); if (!v) return null; const snap = await liveSnap(ns); return snap ? SH.hiddenKeys(snap, v) : null; }
+  /** What member mid of space ns may not see now, for a live stream's first presence list: {has("coll/id")} (hidden keys and
+      records the space does not hold yet), or null. */
+  async function hiddenOf(ns, mid) {
+    const sp = await load(ns); if (!anyView(sp)) return null; const v = SH.viewOf(sp, mid); if (!v) return null;
+    const snap = await liveSnap(ns); const hid = snap ? SH.hiddenKeys(snap, v) : null;
+    return { has: k => !hid || hid.has(k) || !holds(snap, k) };
+  }
+  /** May the member with view v name record rec ({coll, id}) in live editing messages? Not when it is hidden from it (also
+      through a parent: a subtask of a hidden task, a child page of a hidden page; ESEC-03). */
+  async function liveVisible(ns, v, rec) { if (!v) return true; const snap = await liveSnap(ns); return !snap || !SH.hiddenKeys(snap, v).has(rec.coll + "/" + rec.id); }
   /** May member mid of sp see record coll/id (restricted projects)? */
   async function canSee(ns, sp, mid, coll, id) {
     const v = SH.viewOf(sp, mid); if (!v) return true;

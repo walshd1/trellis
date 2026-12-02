@@ -123,11 +123,12 @@ ACT["px-sugg"] = (el, e, c) => {
   inp.dispatchEvent(new Event("input", { bubbles: true, cancelable: true })); inp.focus();
   pxSuggestRender();
 };
-/** On quick-add input: cancel the pending request and, after a pause, ask the model for suggestions for the text (single line, Settings → aiSuggest, claude.ai only). */
+/** On quick-add input: cancel the pending request and, after a pause, ask the model for suggestions for the text (single line,
+    Settings → aiSuggest, claude.ai only); nothing once Features → AI is turned off (security review e-sec, ESEC-P2). */
 function pxCopilotInput(v) {
   clearTimeout(PX.ai.timer); if (PX.ai.ctl) { try { PX.ai.ctl.abort(); } catch (e) {} PX.ai.ctl = null; }
   if (!v.trim()) { PX.ai.sugg = null; PX.ai.used = {}; pxSuggestRender(); return; }
-  if (!S.settings.aiSuggest || !CAP.sample || v.includes("\n") || v.trim().split(/\s+/).length < 3) return;
+  if (!aiOn() || !S.settings.aiSuggest || !CAP.sample || v.includes("\n") || v.trim().split(/\s+/).length < 3) return;
   PX.ai.timer = setTimeout(async () => {
     const ctxs = allContexts(), tags = allTags();
     if (!ctxs.length && !tags.length) return;
