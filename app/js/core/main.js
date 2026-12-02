@@ -94,6 +94,7 @@ function renderBulkBar() {
   const el = $("#bulkbar"); if (!el) return;
   bulkBarFill(el); BULK_AFTER.forEach(f => { try { f(el); } catch (e) { console.error(e); } });
 }
+/** Fill the bulk action bar for the selection: status, Move to… (projects, areas, Someday sections, New section…), tags, contexts, dates and the extras. */
 function bulkBarFill(el) {
   if (!S.sel.size) { el.innerHTML = ""; return; }
   if (S.route === "trash" && typeof trashBulk === "function") {
@@ -102,7 +103,7 @@ function bulkBarFill(el) {
   }
   el.innerHTML = `<div class="bulkbar"><b>${S.sel.size} selected</b>
     <select class="ctl sm" data-act-change="bulk-status" aria-label="Set status"><option value="">Status…</option>${Object.entries(STATUS).filter(([k]) => k !== "done").map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
-    <select class="ctl sm" data-act-change="bulk-project" aria-label="Move to project"><option value="">Move to…</option><option value="__none">No project</option>${activeProjects().map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}${(S.settings.areas || []).map(a => `<option value="area:${a.id}">Area: ${esc(a.name)}</option>`).join("")}${(S.settings.somedaySections || []).map(x => `<option value="sd:${x.id}">${esc(L("bulk.somedaySection", { name: x.name }))}</option>`).join("")}</select>
+    <select class="ctl sm" data-act-change="bulk-project" aria-label="Move to project"><option value="">Move to…</option><option value="__none">No project</option>${activeProjects().map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}${(S.settings.areas || []).map(a => `<option value="area:${a.id}">Area: ${esc(a.name)}</option>`).join("")}${(S.settings.somedaySections || []).map(x => `<option value="sd:${x.id}">${esc(L("bulk.somedaySection", { name: x.name }))}</option>`).join("")}<option value="sd:new">${esc(LX("r10v.sdNewOpt", "Someday: New section…"))}</option></select>
     <select class="ctl sm" data-act-change="bulk-tag" aria-label="Tags"><option value="">Tags…</option>${allTags().map(t => `<option value="+${esc(t)}">Add #${esc(t)}</option><option value="-${esc(t)}">Remove #${esc(t)}</option>`).join("")}</select>
     <select class="ctl sm" data-act-change="bulk-ctx" aria-label="Contexts"><option value="">Contexts…</option>${allContexts().map(t => `<option value="+${esc(t)}">Add @${esc(t)}</option><option value="-${esc(t)}">Remove @${esc(t)}</option>`).join("")}</select>
     <select class="ctl sm" data-act-change="bulk-dates" aria-label="${esc(L("bulk.dates"))}"><option value="">${esc(L("bulk.dates"))}…</option>${BULK_DATE_FIELDS.map(([f, k]) => `<optgroup label="${esc(L(k))}"><option value="${f}:today">${esc(L("date.today"))}</option><option value="${f}:tomorrow">${esc(L("date.tomorrow"))}</option><option value="${f}:week">${esc(L("date.nextWeek"))}</option><option value="${f}:pick">${esc(L("bulk.pickDate"))}</option><option value="${f}:clear">${esc(L("bulk.clearDate"))}</option></optgroup>`).join("")}</select>
@@ -111,7 +112,15 @@ function bulkBarFill(el) {
 ACT["trash-bulk-restore"] = () => trashBulk("restore");
 ACT["trash-bulk-purge"] = el => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = L("trash.deleteSelConfirm", { count: S.sel.size }); setTimeout(() => { if (el.isConnected) delete el.dataset.confirm; }, 3500); return; } trashBulk("purge"); };
 ACT["bulk-status"] = el => { if (!el.value) return; [...S.sel].forEach(id => updateTask(id, { status: el.value })); toast(I7("t.MovedNto", "Moved {n} to {v}", { n: S.sel.size, v: STATUS[el.value] })); };
-ACT["bulk-project"] = el => { const v = el.value; if (!v) return; [...S.sel].forEach(id => updateTask(id, v === "__none" ? { projectId: null, areaId: null } : v.startsWith("area:") ? { projectId: null, areaId: v.slice(5) } : v.startsWith("sd:") ? { status: "someday", somedaySection: v.slice(3) } : { projectId: v })); toast("Moved"); };
+/** Bulk Move to…: a project, No project, an area or a Someday section ("sd:new" asks for a new section first); the "Moved"
+ *  notice undoes it (Mindwtr 54, round 10). */
+ACT["bulk-project"] = el => {
+  const v = el.value; if (!v) return; const ids = [...S.sel].filter(id => S.tasks[id]);
+  if (v.startsWith("sd:")) { el.value = ""; if (v === "sd:new") FixesUI.somedayNewSection(ids); else FixesUI.somedayMove(ids, v.slice(3)); return; } // js/tasks/task-menu.js
+  const before = ids.map(id => [id, { projectId: S.tasks[id].projectId || null, areaId: S.tasks[id].areaId || null, status: S.tasks[id].status, somedaySection: S.tasks[id].somedaySection || null }]);
+  ids.forEach(id => updateTask(id, v === "__none" ? { projectId: null, areaId: null } : v.startsWith("area:") ? { projectId: null, areaId: v.slice(5) } : v.startsWith("sd:") ? { status: "someday", somedaySection: v.slice(3) } : { projectId: v }));
+  toast("Moved", () => before.forEach(([id, b]) => { if (S.tasks[id]) updateTask(id, b); }));
+};
 actLayers("nav", "up-days", "f-clear", "open", "twist", "bulk-clear", "bulk-trash", "bulk-export", "trash-bulk-purge", "bulk-status", "bulk-project");
 /* Bulk organize dates (Mindwtr mobile bulk sheet): set or clear Start, Due or Review on every selected task. */
 const BULK_DATE_FIELDS = [["due", "bulk.due"], ["start", "bulk.start"], ["reviewAt", "bulk.review"]];
@@ -178,9 +187,10 @@ document.addEventListener("input", e => {
     $("#qaPreview").innerHTML = !v.trim() ? "" : lines.length > 1 ? `<span class="chip">${lines.length} tasks will be added${/^\s+/m.test(v) ? " (indented lines become subtasks)" : ""}</span>` : previewChips(parseQuick(v));
   }
   if (t.id === "search") { S.search = t.value.trim(); headKey = null; renderBody(); }
-  if (t.id === "refSearch") { S.ui.refSearch = t.value; }
+  if (t.id === "refSearch") { S.ui.refSearch = t.value; clearTimeout(refTimer); refTimer = setTimeout(() => { if (window.W9U && W9U.forceBody) W9U.forceBody(); else renderBody(); }, 150); } // narrows while typing, keeping the caret (js/core/render-fixes.js)
   if (t.id === "boardSearch") { filterState("board").q = t.value; renderBody(); }
 });
+let refTimer = null;
 document.addEventListener("keydown", e => {
   if (e.target.id === "qa" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitQuickAdd(); }
   if (e.target.id === "refSearch" && e.key === "Enter") { e.preventDefault(); bodyDeferred = false; renderBody(); }
@@ -271,7 +281,7 @@ function helpSheet() {
   const vim = preset === "vim";
   const rows = [["/ or Ctrl+K", "Search"], ["?", "This help"], ["g i / g n / g f", "Go to Inbox / Next / Focus"], ["a, o or q", "Add task"], ["j / k", "Move selection"], ["Enter", "Open task"], [vim ? "e" : "F2", vim ? "Edit" : "Rename"], [vim ? "x" : "e", "Done / not done"], [vim ? "—" : "x", "Select for bulk actions"], ["S", "Toggle Today's Focus"],
     [vim ? "dd" : "#", "Delete"], ["z or Ctrl+Z", "Undo"], ["s i / s n / s w / s s / s d / s a", "Set status: inbox, next, waiting, someday, done, archived"], ["1–9 / 0", "Filter by area / clear"], ["Ctrl+\\", "Focus mode (hide the sidebar)"], ["Esc", "Close / clear"]];
-  if (vim) rows.push(["yy / yi", "Copy title / title and notes"]);
+  if (vim) rows.push(["yy / yi", "Copy title / title and notes"], ["h / l", "Move between the sidebar and the list"]);
   rows.push(["Ctrl+C", "Copy highlighted task titles"], ["Shift+F10", "Task menu"], ["m", "Quick Move: move the highlighted task to a list or project"], ["Ctrl+Alt+S", "Sync now"], ["Shift+A then 1–9", "Area filter (chord)"]);
   openModal(`<h2>${esc(I7s("Keyboard shortcuts"))}</h2><p class="sub">${esc(vim ? I7s("Vim preset. Change it in Settings.") : I7s("Standard preset. Change it in Settings."))}</p><div class="help-grid">${rows.map(([k, d]) => `<div><span class="kbd">${esc(I7s(k))}</span> ${esc(I7s(d))}</div>`).join("")}</div>${qaHelpTable()}<div class="row-btns"><button class="btn primary" data-act="close-modal">Close</button></div>`);
 }

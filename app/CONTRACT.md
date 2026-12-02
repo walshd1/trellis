@@ -921,7 +921,7 @@ Everything else builds on these files: the pure GTD engine, recurrence and quick
 - `js/core/core.js` (start-up): Trellis core: helpers, icons, state, persistence (claude.ai db or browser), mutations. Registers: `Store.on ×2`. Settings written: `contexts`, `defaultsRev (not in SYNC_KEYS)`, `log`, `people`, `quickAddMode`, `quickAddModeMigrated (not in SYNC_KEYS)`, `tagColors`, `trashDays`. Stored: `layout undoToasts`, `trellis-tasks-v1`. Strings: `ix.*`, `toast.*`. Tests: contract.test.js, ids.test.js, sw-cache.smoke.js, ui-calendar.smoke.js, ui-flows.smoke.js, w13-dates.test.js, wave12-core.test.js.
 - `js/core/ui-base.js` (start-up; `Hooks`): Trellis UI shell: registries, render loop, sidebar, quick add, task rows, core list views. Registers: `DRAWER_SECTIONS`, `SETTINGS_SECTIONS ×2`, `PALETTE_PROVIDERS`, `Layer points: areaFiltered, routeMeta, quickAdd, body:inbox, body:today, body:upcoming, filterState, activeFilterCount, body:someday, body:search`. Stored: `layout areaSwitcher`, `layout details:`, `layout group:`, `layout hideDoneSub`, `layout navFolded`, `layout navHidden`, `layout smartNav`, `layout sort:`, `trellis-layout-v1`, `trellis-lock-v1`. Strings: `common.*`, `density.*`, `drawer.*`, `filters.*`, `group.*`, `ix.*`, `lists.*`, `lock.*`, `ltb.*`, `nav.*`, `ref.*`, `route.*`, `row.*`, `sec.*`, `shell.*`, `sort.*`, `today.*`, `up.*`, `w12u.*`, `w13b.*`, `w13e.*`. Tests: codemap.test.js, extension-order.smoke.js*, hooks-pipes.test.js, i18n-extra.build.test.js, mindwtr-gaps.smoke.js*, redteam-client.smoke.js, taskwarrior-b.smoke.js*, ui-calendar.smoke.js, ui-flows.smoke.js, wave5-data.smoke.js.
 - `js/core/ui-layout.js` (start-up): Trellis layout shell: phone tab bar + capture sheet, navigation sheet, theme (System / Light / Dark), docked reminder alerts, popover dismissal, and small Focus-strip … ACT: `set-theme`, `cap-close`, `form:cap`, `search-open`, `al-fold`, `habits-toggle`, `capture`. Registers: `AFTER ×2`, `ALERT_AFTER`. Stored: `layout habits`, `layout tabSlot`, `layout theme`. Strings: `alerts.*`, `capture.*`, `common.*`, `focus.*`, `nav.*`, `tab.*`. Tests: ui-layout.smoke.js.
-- `js/core/main.js` (start-up): Trellis shell: modal, routing, event delegation, keyboard shortcuts, bulk actions, boot. ACT: `f-project`, `f-area`, `f-prio`, `f-due`, `ref-archived`, `ltb-sort`, `ltb-group`, `ltb-density`, `trash-bulk-restore`, `trash-bulk-purge`, `bulk-status`, `bulk-project`, `bulk-dates`, `form:bulk-date`, `bulk-tag`, `bulk-ctx`, `settings`, `examples`. Registers: `Layer points: act:nav, act:up-days, act:f-clear, act:open, act:twist, act:bulk-clear, act:bulk-trash, act:bulk-export, act:trash-bulk-purge, act:bulk-status, act:bulk-project`. Settings written: `density`, `filters`, `somedaySections`. Stored: `layout details:`, `layout group:`, `layout navFolded`, `layout sort:`. Strings: `bulk.*`, `common.*`, `date.*`, `keys.*`, `trash.*`. Tests: extension-order.smoke.js, r12.smoke.js.
+- `js/core/main.js` (start-up): Trellis shell: modal, routing, event delegation, keyboard shortcuts, bulk actions, boot. ACT: `f-project`, `f-area`, `f-prio`, `f-due`, `ref-archived`, `ltb-sort`, `ltb-group`, `ltb-density`, `trash-bulk-restore`, `trash-bulk-purge`, `bulk-status`, `bulk-project`, `bulk-dates`, `form:bulk-date`, `bulk-tag`, `bulk-ctx`, `settings`, `examples`. Registers: `Layer points: act:nav, act:up-days, act:f-clear, act:open, act:twist, act:bulk-clear, act:bulk-trash, act:bulk-export, act:trash-bulk-purge, act:bulk-status, act:bulk-project`. Settings written: `density`, `filters`, `somedaySections`. Stored: `layout details:`, `layout group:`, `layout navFolded`, `layout sort:`. Strings: `bulk.*`, `common.*`, `date.*`, `keys.*`, `trash.*`. Tests: extension-order.smoke.js, r12.smoke.js, r10-views.smoke.js. Round 10: Reference search narrows while typing; bulk Move to… has Undo and Someday: New section…; the Vim help lists h / l.
 - `js/core/flush-pending-writes.js` (start-up; `FDX`): Flush pending writes before the page goes away (window.flushPendingWrites. ACT: `fd-set`, `fd-set-sel`. Tests: fixes-data.smoke.js, globals.smoke.js*.
 - `js/core/url-scheme.js` (start-up): URL scheme: update / show / json, Things parameters on add (window.trellisUrlAction / trellisOpenLink; prefix fx). ACT: `fx-url-new`, `fx-url-off`, `fx-url-copy`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: fx-url`. Settings written: `urlToken (not in SYNC_KEYS)`. Tests: fixes-ui.smoke.js.
 - `js/core/sandbox.js` (start-up): Sandbox: sample data in memory, never saved or synced, with Reset and Exit (W5BUI.enterSandbox; window.W5B_SANDBOX; prefix w5b). ACT: `w5b-sb-open`, `w5b-sb-go`, `w5b-sb-reset`, `w5b-sb-exit`. Registers: `SETTINGS_SECTIONS`, `Hooks: sync:before`. Tests: wave5-big.smoke.js.
@@ -1745,7 +1745,7 @@ The task as a unit of work: rows and the drawer, quick add and capture, checklis
 - `js/tasks/delete-confirm-setting.js` (start-up): Confirm before deleting, a Microsoft To Do switch (Hooks "task:beforeTrash". Registers: `SETTINGS_SECTIONS`, `Hooks: task:beforeTrash`. Tests: fixes-data.smoke.js.
 - `js/tasks/due-soon.js` (start-up): Due soon threshold: row colour, Forecast, the Due soon view (window.isDueSoon; prefix fd). Registers: `ROUTES`, `AFTER ×2`, `NAV_EXTRA`, `SETTINGS_SECTIONS`, `BODY`, `Layers: body:forecast`. Routes: `duesoon`. Tests: fixes-data.smoke.js.
 - `js/tasks/drag-to-lists.js` (start-up): Drop tasks on Today / Tomorrow / Upcoming / Calendar in the sidebar, or on an Upcoming day. ACT: `fx-up-quick`, `form:fx-up-pick`, `fx-hand-slot`, `fx-hand-drop`. Registers: `AFTER`, `DROP_TARGETS`. Tests: fixes-ui.smoke.js.
-- `js/tasks/task-menu.js` (start-up): Task menu: Add task above / below, and the Quick Move picker (prefix fx). ACT: `form:fx-ins`, `fx-qm-pick`. Registers: `TASK_MENU`, `Layer points: act:form:fx-ins`. Tests: fixes-ui.smoke.js.
+- `js/tasks/task-menu.js` (start-up): Task menu: Add task above / below, the Quick Move picker (lists, projects, sections and areas) and Someday sections (Move to section…, New section…, Undo on Moved; `FixesUI.somedayMove(ids, secId)`, `FixesUI.somedayNewSection(ids)`, also used by the bulk Move to… picker) (prefix fx). ACT: `form:fx-ins`, `fx-qm-pick`, `form:fx-sd-new`, `fx-sd-pick`. Registers: `TASK_MENU` ×2, `Layer points: act:form:fx-ins`. Tests: fixes-ui.smoke.js.
 - `js/tasks/row-order.js` (start-up): Drag to reorder rows and Kanban buckets, pin to top, attachment previews. ACT: `pin-task`, `vx-zoom`, `vx-zoom-step`, `vx-pdf`. Registers: `AFTER ×2`, `DRAWER_SECTIONS`, `TASK_MENU`. Tests: views-extra.smoke.js.
 - `js/tasks/rich-text-editor.js` (start-up): Rich-text task notes that round-trip to Markdown. ACT: `ux-notes-mode`, `ux-rt`, `form:ux-rt-link`. Registers: `Hooks: drawer:open`. Tests: ui-extra.smoke.js.
 - `js/tasks/editor-layout.js` (start-up): Task editor layout: side panel, pop-up or in-row; visible fields and order (prefix ux). ACT: `ux-more`, `ux-el-mode`, `ux-el-notes`, `ux-el-show`, `ux-el-move`, `ux-el-reset`. Registers: `SETTINGS_SECTIONS`, `DRAWER_AFTER`, `Hooks: drawer:closed`. Settings written: `editorLayout`. Tests: ui-extra.smoke.js.
@@ -2059,7 +2059,7 @@ How tasks are organised: projects, areas (nested), sections and headings, tags (
 - `js/projects/database-calendar.js` (lazy, in the Lazy group "database"): Database calendar view: chip drag (its AFTER entry and listeners stay at start-up in database.js). Tests: wave9-ui.smoke.js.
 - `js/projects/project-cover.js` (start-up): Project cover banner (colour, gradient or image, like pages), set from the project's ⋯ menu. ACT: `w9u-cover`, `w9u-cover-set`, `w9u-cover-file`, `w9u-cover-pos`, `w9u-cover-pos-ok`. Registers: `AFTER`, `Layers: body:project`. Tests: wave9-ui.smoke.js.
 - `js/projects/nested-areas.js` (start-up): Nested project folders. ACT: `w9d-fold`. Registers: `AFTER`, `SIDE_AFTER`, `Pipes: areas:filter`, `Layers: act:new-area, act:edit-area, act:pj-area-del, act:form:pj-area`. Stored: `layout w9dFold`. Tests: wave9-data.smoke.js.
-- `js/projects/area-page.js` (start-up): Area page ("space": its projects and pages) with Duplicate area, and grid Wrap text per column (prefix w12u). ACT: `w12u-area-page`, `w12u-area-dup`, `w12u-wrap`. Registers: `ROUTES`, `BODY`. Settings written: `areas`. Tests: wave12-ui.smoke.js.
+- `js/projects/area-page.js` (start-up): Area page ("space": its own to-dos — open tasks with the area and no project, the quick add sets the area —, its projects and pages) with Duplicate area, and grid Wrap text per column (prefix w12u). ACT: `w12u-area-page`, `w12u-area-dup`, `w12u-wrap`. Registers: `ROUTES`, `BODY`. Settings written: `areas`. Tests: wave12-ui.smoke.js.
 - `js/projects/project-tools.js` (lazy, loaded by `js/core/ui-base.js`; `W13B`): Wave 13 B (clean-room build from scratchpad SPEC section 2) ACT: `w13b-del`, `w13b-set-del`, `w13b-set-asw`, `w13b-colsel`, `w13b-colmi`, `w13b-asw`, `w13b-asw-cyc`, `w13b-asw-x`, `w13b-est`, `form:w13b-est`, `w13b-rgrp`, `w13b-rview`. Registers: `AFTER`. Settings written: `projectDeleteTasks`. Stored: `layout areaSwitcher`, `layout pjColumns`, `layout rvRecapGroup`. Strings: `bulk.*`, `common.*`, `filters.*`, `ix.*`, `nav.*`, `projects.*`, `w13b.*`. Tests: mindwtr-gaps.smoke.js, ui-project.smoke.js, w13-org.smoke.js.
 
 **See also:** [Project fields](#project-fields) and [Other fields](#other-fields) (section 3); [Project tools (W13B)](#project-tools-w13b) below also holds the weekly review look-back.
@@ -2400,6 +2400,27 @@ Round "collab": it also lists tasks of every workspace and shared space whose `a
 (`TrellisSpaces.isMe`), and its sidebar count covers every workspace ("Collaboration in shared spaces").
 
 <a id="feature-calendar"></a>
+
+#### Round 10 views (package r10-views; test app/test/r10-views.smoke.js, ids R10V-xx)
+
+- **Upcoming past the range** (Things #4): after the day groups, `upcomingLaterHTML(ts, end, upDay)` (js/core/ui-base.js) adds up to
+  four week groups, then one group per month for a year ("Rest of <month>" when it starts mid-month), then Later. Device-only
+  switch `S.ui.upcoming.later` (the Later chip, on unless false); off while a custom date range is set.
+- **Deadline countdown** (Things #26): in the Things look (`settings.lookFeel === "things"`) a row's due chip adds "N days left" /
+  "N days ago" (`dueCountdown(t)`).
+- **Areas in the sidebar drag** (Things #66): js/projects/sidebar-drag.js makes area headers draggable; a drop reorders
+  `settings.areas` (`W6U.areaReorder(id, targetId, after)`).
+- **Board columns from sections** (Todoist gap 6): a project Kanban view with `bucketMode: "sections"` takes its columns from the
+  project's sections (ids `sec:<id>`, `sec:` = No section); moving a card sets `sectionId`, the add box adds to that section and
+  "+ Add a section" adds a column. The Columns switch (Status / Sections) sits above project boards; status buckets stay the default.
+- **Calendar categories** (Mindwtr 200): whether a feed splits into category calendars is decided per event list (a WeakMap
+  cache), not by a cache shared across ranges.
+- **Review** (Mindwtr 181): review-home opens on an All tasks pill whose rows carry status pills.
+- **Mindwtr defaults** (Mindwtr 12, 103, A37): choice C06b (Clean up date text) is off for Mindwtr; new choice C74b
+  (`pomo.enabled`, the focus timer) is off for Mindwtr; the Mindwtr look card (`MODES.mindwtr.detailSet`) switches the editor to
+  In-row when picked from the Trellis look (from another look it is offered, so a chosen pane is kept).
+- **Viewport** (Mindwtr bug 5): the before-first-paint script in index.html adds a viewport meta when the page has none (the plain
+  file:// page); claude.ai's wrapper and the builds bring their own.
 
 ### 6.6 calendar: Calendar surface, holidays, lunar dates, external calendars, subscriptions, two-way sync
 
@@ -6060,6 +6081,7 @@ Id prefixes the chapters above name, with their suite and the chapter that names
 | PR | `test/peer-rtc.test.js` | [spaces](#feature-spaces) |
 | PRS | `server/test/prsync.test.js` | [notes](#feature-notes) |
 | PUB | `server/test/publish.test.js` | [notes](#feature-notes) |
+| R10V | `test/r10-views.smoke.js` | [views](#feature-views) |
 | R12F | `test/r12.smoke.js` | [io](#feature-io) |
 | R12H | `server/test/redteam-r12.test.js` | [io](#feature-io) |
 | R14 | `test/r14.test.js` | [spaces](#feature-spaces) |

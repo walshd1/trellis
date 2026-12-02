@@ -24,12 +24,15 @@
     if (S.settings.gcalOverlay) out.push({ id: "gcal", name: "Google Calendar" });
     return out;
   }
-  let splitCache = { at: 0, map: {} };
-  /** A feed's events split into its calendars (GX.feeds.calendarsOf), cached for two seconds. */
+  const splitCache = new WeakMap(); // event list → {feedId: split?}
+  /** Whether a feed's events in this list split into category calendars (GX.feeds.calendarsOf), cached per list. Round 10
+   *  (Mindwtr 200): a cache shared across lists let a range holding only an uncategorised repeat decide for every range, so
+   *  hiding a category did nothing until it expired. */
   function splitOf(feedId, list) {
-    if (Date.now() - splitCache.at > 2000) splitCache = { at: Date.now(), map: {} };
-    if (!(feedId in splitCache.map)) splitCache.map[feedId] = GX.feeds.calendarsOf((list || []).filter(e => feedIdOf(e) === feedId)).length > 0;
-    return splitCache.map[feedId];
+    if (!Array.isArray(list)) return false;
+    let m = splitCache.get(list); if (!m) { m = {}; splitCache.set(list, m); }
+    if (!(feedId in m)) m[feedId] = GX.feeds.calendarsOf(list.filter(e => feedIdOf(e) === feedId)).length > 0;
+    return m[feedId];
   }
   /** Decorate and filter events: colour, calendar key; hide per-device hidden calendars; apply Show in Areas (not for capacity). */
   function filterEvents(list) {

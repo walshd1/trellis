@@ -391,10 +391,17 @@ function fmtExact(s) {
   const txt = c ? (f ? d.toLocaleDateString(undefined, { weekday: "short" }) + " " : "") + c : typeof fmtDateCustom === "function" && f ? fmtDateCustom(dateOf(s), true) : d.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
   return txt + (String(s).length > 10 ? " " + fmtTime(String(s).slice(11, 16)) : "");
 }
+/** Things deadline countdown (round 10, Things #26): in the Things look a deadline chip also says "4 days left" or "2 days ago". */
+function dueCountdown(t) {
+  if (!t || !t.due || !isOpen(t) || S.settings.lookFeel !== "things") return "";
+  const n = diffDays(today(), dateOf(t.due)); if (!n) return "";
+  return ` <span class="th-left">${esc(n > 0 ? LX("tt.cdLeft", "{count, plural, one {# day left} other {# days left}}", { count: n }) : LX("tt.cdAgo", "{count, plural, one {# day ago} other {# days ago}}", { count: -n }))}</span>`;
+}
+/** A task row's meta chips: due (with the Things countdown), repeat, start, review, project, contexts, tags and the ROW_META extras. */
 function rowMeta(t, o = {}) {
   const T = today(); const p = S.projects[t.projectId]; const meta = [];
   const overdue = isOpen(t) && t.due && dateOf(t.due) < T;
-  if (t.due) meta.push(`<span class="m-due ${overdue ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}" title="${esc(LX("drawer.sum.due", "Due {when}", { when: fmtExact(t.due) }))}">${overdue ? ic("clock") : ic("today")}${fmtWhen(t.due)}</span>`);
+  if (t.due) meta.push(`<span class="m-due ${overdue ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}" title="${esc(LX("drawer.sum.due", "Due {when}", { when: fmtExact(t.due) }))}">${overdue ? ic("clock") : ic("today")}${fmtWhen(t.due)}${dueCountdown(t)}</span>`);
   if (t.recurrence) meta.push(`<span title="${esc(typeof Recur !== "undefined" ? Recur.describe(t.recurrence) : "Repeats")}">${ic("repeat")}</span>`);
   if (t.start && !Engine.startPassed(t, ctx())) meta.push(`<span title="${esc(LX("drawer.sum.start", "Starts {when}", { when: fmtExact(t.start) }))}">${ic("play")}${esc(LX("drawer.sum.start", "Starts {when}", { when: fmtWhen(t.start) }))}</span>`);
   if (t.reviewAt && isOpen(t)) meta.push(`<span class="${dateOf(t.reviewAt) <= T ? "m-today" : ""}">${ic("review")}Review ${fmtDate(t.reviewAt)}</span>`);
@@ -639,18 +646,35 @@ BODY.today = () => {
   if (!over.length && !tod.length && !plan.length && !eve.length) h += emptyHTML("today", I7("nothingToday", "Nothing due today"), I7("nothingTodaySub", "Enjoy the space, or pick something from Next Actions."));
   return h + doneToggle("today", done) + onboarding();
 };
+/** Things Upcoming past the day range (round 10, Things #4): the open tasks whose Upcoming day falls after `end`, grouped
+ *  like Things: up to four week groups ("Week of Dec 14", the first one starting the day after `end`), then one group per
+ *  calendar month ("Rest of January" when it starts mid-month, else "February 2027") for a year, then "Later". */
+function upcomingLaterHTML(ts, end, upDay) {
+  const later = ts.map(t => [t, upDay(t)]).filter(([, d]) => d && d > end).sort((a, b) => a[1].localeCompare(b[1]) || byDefault(a[0], b[0]));
+  if (!later.length) return "";
+  const ws = S.settings.weekStart ?? 1; const groups = []; let from = addDays(end, 1);
+  for (let i = 0; i < 4; i++) { const to = addDays(from, 6 - ((parseYmd(from).getDay() - ws + 7) % 7)); groups.push({ from, to, label: LX("r10v.weekOf", "Week of {date}", { date: calLong(from, { month: "short", day: "numeric" }) }), key: "w" }); from = addDays(to, 1); }
+  for (let i = 0; i < 12; i++) {
+    const d = parseYmd(from); const last = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+    const month = calLong(from, { month: "long" }), my = calLong(from, { month: "long", year: "numeric" });
+    groups.push({ from, to: last, label: d.getDate() === 1 ? my : LX("r10v.restOf", "Rest of {month}", { month }), key: "m" }); from = addDays(last, 1);
+  }
+  groups.push({ from, to: "9999-12-31", label: LX("r10v.later", "Later"), key: "l" });
+  return groups.map(g => { const list = later.filter(([, d]) => d >= g.from && d <= g.to).map(([t]) => t); const h = groupHTML(esc(g.label), list); return h ? h.replace('<div class="group">', `<div class="group up-later up-later-${g.key}" data-up-from="${g.from}">`) : ""; }).join("");
+}
 /* Vikunja Upcoming: date range (default today → +7 days) with "show overdue" and "show tasks without dates" */
 BODY.upcoming = () => {
   const u = S.ui.upcoming; const T = today(); const rs = (typeof upRange === "function" && upRange()) || { from: T, to: addDays(T, u.days) }; const end = rs.to; // custom range: js/tasks/cross-tool-extras.js
   const ts = heldOut(areaFiltered(all()).filter(isOpen).filter(t => t.status !== "reference"));
   const upDay = t => typeof upcomingDay === "function" ? upcomingDay(t, T) : (t.due ? dateOf(t.due) : null); // planned day or due day (js/tasks/outline.js)
   const inRange = ts.filter(t => { const k = upDay(t); return k && k >= rs.from && k <= end; });
-  let h = `<div class="filters"><span class="lbl">${esc(LX("ix.show", "Show"))}</span>${[7, 14, 30].map(d => `<button class="chip btnchip ${u.days === d ? "on" : ""}" data-act="up-days" data-v="${d}">${esc(LX("ix.nextDays", "Next {count} days", { count: d }))}</button>`).join("")}<label class="chip btnchip ${u.overdue ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="overdue" ${u.overdue ? "checked" : ""} hidden>${esc(LX("ix.overdue", "Overdue"))}</label><label class="chip btnchip ${u.undated ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="undated" ${u.undated ? "checked" : ""} hidden>${esc(LX("ix.withoutDates", "Without dates"))}</label>${typeof upRangeHTML === "function" ? upRangeHTML() : ""}</div>`;
+  let h = `<div class="filters"><span class="lbl">${esc(LX("ix.show", "Show"))}</span>${[7, 14, 30].map(d => `<button class="chip btnchip ${u.days === d ? "on" : ""}" data-act="up-days" data-v="${d}">${esc(LX("ix.nextDays", "Next {count} days", { count: d }))}</button>`).join("")}<label class="chip btnchip ${u.overdue ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="overdue" ${u.overdue ? "checked" : ""} hidden>${esc(LX("ix.overdue", "Overdue"))}</label><label class="chip btnchip ${u.undated ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="undated" ${u.undated ? "checked" : ""} hidden>${esc(LX("ix.withoutDates", "Without dates"))}</label>${!(u.from || u.to) ? `<label class="chip btnchip ${u.later !== false ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="later" ${u.later !== false ? "checked" : ""} hidden>${esc(LX("r10v.laterChip", "Later"))}</label>` : ""}${typeof upRangeHTML === "function" ? upRangeHTML() : ""}</div>`;
   if (u.overdue) h += groupHTML(esc(LX("ix.overdue", "Overdue")), ts.filter(t => (t.due && dateOf(t.due) < T) || (typeof isPlannedOverdue === "function" && isPlannedOverdue(t))).sort(byDefault), { cls: "overdue" });
   const reps = typeof upcomingRepeats === "function" ? upcomingRepeats(ts, rs.from, end, upDay) : {}; // future repeats (js/tasks/planning.js)
   for (let d = rs.from; d <= end; d = addDays(d, 1)) { const g = inRange.filter(t => upDay(t) === d).sort((a, b) => (a.due || "").localeCompare(b.due || "")); const ev = typeof calEventsDayHTML === "function" ? calEventsDayHTML(d) : ""; const rp = reps[d] || ""; let gh = groupHTML(`${fmtDate(d)} <span class="n">${calLong(d, { weekday: "short", month: "short", day: "numeric" })}</span>`, g, ev || rp ? { always: true } : d < addDays(rs.from, 14) ? { always: true, emptyText: esc(LX("up.emptyDay", "Nothing planned. Drop a task here.")) } : {}); if (gh) gh = gh.replace('<div class="group">', `<div class="group up-day" data-tt-day="${d}">`); if (rp) gh = gh.replace(/<\/div>$/, rp + "</div>"); h += ev ? gh.replace("</div>", "</div>" + ev) : gh; } // ev: read-only calendar events (js/tasks/cross-tool-extras.js)
+  const laterH = u.later !== false && !(u.from || u.to) ? upcomingLaterHTML(ts, end, upDay) : ""; h += laterH; // weeks, then months
   if (u.undated) h += groupHTML(esc(LX("ix.withoutDue", "Without a due date")), ts.filter(t => !t.due && !t.planned).sort(byDefault), { key: "up-undated" });
-  if (!inRange.length) h += `<p class="muted">${esc(I7("nothingNextDays", "Nothing due in the next {n} days.", { n: u.days }))}</p>`;
+  if (!inRange.length && !laterH) h += `<p class="muted">${esc(I7("nothingNextDays", "Nothing due in the next {n} days.", { n: u.days }))}</p>`;
   return h + onboarding();
 };
 bodyLayers("today", "upcoming");

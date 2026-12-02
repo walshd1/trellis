@@ -815,7 +815,7 @@ body.cap-open{overflow:hidden}
 @media (prefers-reduced-motion: reduce){.nav-fold .fold,.fl-bar i{transition:none}}
 html[data-lk] body>:not(#appLock){display:none!important}
 </style>
-<script>/* before first paint: theme (js/core/ui-layout.js), app lock (js/security/applock.js) */try{var lp=JSON.parse(localStorage.getItem("trellis-layout-v1")||"{}");if(lp.theme==="light"||lp.theme==="dark")document.documentElement.dataset.theme=lp.theme;if(localStorage.getItem("trellis-lock-v1"))document.documentElement.dataset.lk="";}catch(e){}</script>
+<script>/* before first paint: theme (js/core/ui-layout.js), app lock (js/security/applock.js), a viewport meta for the plain file:// page */try{if(!document.querySelector('meta[name="viewport"]')){var vm=document.createElement("meta");vm.name="viewport";vm.content="width=device-width,initial-scale=1,viewport-fit=cover";document.head.appendChild(vm);}}catch(e){}try{var lp=JSON.parse(localStorage.getItem("trellis-layout-v1")||"{}");if(lp.theme==="light"||lp.theme==="dark")document.documentElement.dataset.theme=lp.theme;if(localStorage.getItem("trellis-lock-v1"))document.documentElement.dataset.lk="";}catch(e){}</script>
 <div class="app" id="app">
   <aside class="side" id="side" aria-label="Lists"></aside>
   <div class="main">

@@ -29,7 +29,7 @@ const LF = (() => {
     trellis: { label: () => IT("m.trellis", "Trellis"), desc: () => IT("d.trellis", "Trellis's own look."), sw: ["#2C6A55", "#F3F5F1"] },
     mindwtr: {
       label: () => IT("m.mindwtr", "Mindwtr-style"), desc: () => IT("d.mindwtr", "Clean white sidebar in four sections, bold rows with a priority strip, editing in the row."),
-      sw: ["#0B64F4", "#FFFFFF"], detail: "inrow", qa: "mindwtr", keys: "standard",
+      sw: ["#0B64F4", "#FFFFFF"], detail: "inrow", detailSet: true, qa: "mindwtr", keys: "standard",
       spec: { sideW: 256, rowPad: 12, check: 20, checkRadius: "50%", title: 16, navH: 36 },
       seq: [["lf", "focus", () => IT("s.focus", "Focus"), ["focus", "inbox"]], ["lf", "lists", () => IT("s.lists", "Lists"), ["projects", "someday", "waiting", "next"]],
         ["lf", "organize", () => IT("s.organize", "Organize"), ["calendar", "review-home", "contexts"]], ["lf", "more", () => IT("s.more", "More"), ["reference", "board", "history", "trash"]]],
@@ -170,10 +170,11 @@ const LF = (() => {
     const prev = mode(); if (prev === id && !opts.force) return true;
     const st = S.settings;
     // opts.ask (a card picked): the detail pane is offered, not set
-    if (prev === "trellis" && id !== "trellis" && !opts.ask) st.lookFeelPrev = { editor: (st.editorLayout && st.editorLayout.mode) || "panel" };
+    const setDetail = !opts.ask || (!!MODES[id].detailSet && prev === "trellis"); // detailSet: picked from the Trellis look, the card switches the detail pane too (Mindwtr A37, round 10); from another look it is offered
+    if (prev === "trellis" && id !== "trellis" && setDetail) st.lookFeelPrev = { editor: (st.editorLayout && st.editorLayout.mode) || "panel" };
     st.lookFeel = id === "trellis" ? undefined : id; if (id === "trellis") delete st.lookFeel;
     if (id === "trellis") { const p = st.lookFeelPrev; if (p && p.editor) setEditorMode(p.editor); delete st.lookFeelPrev; }
-    else if (MODES[id].detail && !opts.ask) setEditorMode(MODES[id].detail);
+    else if (MODES[id].detail && setDetail) setEditorMode(MODES[id].detail);
     save(); applyClasses();
     if (typeof S.ui === "object") S.ui.lfOffer = id !== "trellis" && (offerQa(id) || offerKeys(id) || (opts.ask && offerDetail(id))) ? id : null;
     if (typeof renderSide === "function") renderSide();
