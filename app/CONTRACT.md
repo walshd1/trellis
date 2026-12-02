@@ -4398,7 +4398,7 @@ controls overlay. Tests: test/pwa-plus.smoke.js (PWA-xx), scripts/build-web.test
 - **Already there and listed in the table**: Badging (js/views/logbook-and-badge.js), Wake Lock (js/views/views.js), Web Share,
   BarcodeDetector (js/spaces/p2p-ui.js), Web Push (js/platform/web-push*.js), backups to a folder (js/io/backups.js) and the
   Obsidian vault folder (js/integrations/obsidian-watch.js) through the File System Access API.
-- **Strings**: `pwa.*` (76 keys), English only for now (`locales/pending.json`).
+- **Strings**: `pwa.*` (76 keys), translated into every shipped language.
 
 #### Desktop shell commands
 
