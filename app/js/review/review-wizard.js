@@ -147,7 +147,7 @@
     const ts = f.list ? f.list().sort(byDefault) : []; const ps = f.projects ? f.projects() : [];
     h += `<div class="group"><div class="group-h">${esc(f.label())}<span class="n">${ts.length + ps.length}</span>${f.route ? `<button type="button" class="btn sm" style="margin-left:auto" data-act="nav" data-route="${f.route}">${esc(L("review.openList"))}${ic("arrowr")}</button>` : ""}</div>`;
     if (ps.length) h += `<div class="list">${ps.map(p => `<div class="row" data-act="nav" data-route="project-${esc(p.id)}"><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin-top:5px"></span><div class="row-main"><div class="row-title">${esc(p.name)}</div><div class="row-meta"><span>${esc(f.id === "noNext" ? L("review.needsNext") : L("review.noActivity"))}</span></div></div></div>`).join("")}</div>`;
-    if (ts.length) h += listHTML(ts.slice(0, 50), { showStatus: f.id === "stale" || !!f.pills }) + (ts.length > 50 ? `<p class="muted">${esc(L("review.more", { count: ts.length - 50 }))}</p>` : "");
+    if (ts.length) h += listHTML(ts.slice(0, 50), { showStatus: f.pills ? "all" : f.id === "stale" }) + (ts.length > 50 ? `<p class="muted">${esc(L("review.more", { count: ts.length - 50 }))}</p>` : "");
     if (!ts.length && !ps.length) h += `<p class="muted pad">${esc(L("review.empty"))}</p>`;
     return h + "</div>";
   };

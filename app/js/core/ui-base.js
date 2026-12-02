@@ -420,7 +420,7 @@ function rowMeta(t, o = {}) {
   if ((t.comments || []).length) meta.push(`<span>${ic("note")}${t.comments.length}</span>`);
   if ((t.pushCount || 0) >= 3) meta.push(`<span class="m-over" title="Postponed ${t.pushCount} times">${ic("hourglass")}${t.pushCount}</span>`);
   if (Engine.isBlocked(t, S.tasks)) meta.push(`<span class="m-over">${ic("lock")}Blocked</span>`);
-  if (o.showStatus && !["next", "done"].includes(t.status)) meta.push(`<span>${esc(STATUS[t.status])}</span>`);
+  if (o.showStatus && t.status !== "done" && (o.showStatus === "all" || t.status !== "next")) meta.push(`<span>${esc(STATUS[t.status])}</span>`); // "all": Next too (review All tasks)
   if (t.cancelled) meta.push(`<span>Cancelled</span>`);
   if (p && !o.noProject) meta.push(`<span><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}${p.identifier && t.num ? ` <span class="mono">${esc(p.identifier)}-${t.num}</span>` : ""}</span>`);
   ROW_META.forEach(fn => { try { const x = fn(t); if (x) meta.push(x); } catch (e) {} });

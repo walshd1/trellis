@@ -142,6 +142,12 @@ const T = async (id, fn, o = {}) => {
     await item.click(); await wait(250);
     await p.locator("#modalWrap .fx-qm-i").filter({ hasText: "Hobbies" }).click(); await wait(250);
     ok(await ev(a => S.tasks[a.ids[0]].somedaySection === a.sec, { ids, sec }), "picked from the menu");
+    await p.keyboard.press("Escape"); await ev(() => { S.sel.clear(); render(); }); await wait(150);
+    await p.click(`#viewBody .row[data-id="${ids[0]}"]`, { modifiers: ["Control"] }); await p.click(`#viewBody .row[data-id="${ids[1]}"]`, { modifiers: ["Control"] }); await wait(150);
+    await p.click(`#viewBody .row[data-id="${ids[1]}"]`, { button: "right" }); await wait(200);
+    const multi = p.locator("#ctxMenu button").filter({ hasText: "Move to section…" }); ok(await multi.count() === 1, "the menu for a selection of someday tasks has it too");
+    await multi.click(); await wait(250); await p.locator("#modalWrap .fx-qm-i").filter({ hasText: "Unsorted" }).click(); await wait(250);
+    ok(await ev(ids => ids.every(id => !S.tasks[id].somedaySection), ids), "both moved to Unsorted");
     await ev(id => { S.tasks[id].status = "next"; saveTask(S.tasks[id]); S.sel.clear(); S.sel.add(id); render(); }, ids[1]); await wait(200);
     await p.selectOption('#bulkbar [data-act-change="bulk-project"]', "__none"); await wait(200);
     ok(/Undo/.test(await ev(() => document.querySelector("#toasts .toast:last-child").innerText)), "the plain Moved notice has Undo too");
@@ -153,7 +159,7 @@ const T = async (id, fn, o = {}) => {
     await go("review-home");
     const r = await ev(() => ({ on: (document.querySelector("#viewBody .rh-pill.on") || {}).dataset.v, rows: [...document.querySelectorAll("#viewBody .row[data-id]")].map(x => x.innerText.replace(/\s+/g, " ")) }));
     ok(r.on === "all" && r.rows.length === 3, "All tasks first: " + r.on + " " + r.rows.length);
-    ok(r.rows.some(x => /In inbox/.test(x) && /Inbox/.test(x.replace("In inbox", ""))) && r.rows.some(x => /Wait on Sam/.test(x) && /Waiting/.test(x)), "status pills: " + JSON.stringify(r.rows));
+    ok(r.rows.some(x => /In inbox/.test(x) && /Inbox/.test(x.replace("In inbox", ""))) && r.rows.some(x => /Wait on Sam/.test(x) && /Waiting/.test(x)) && r.rows.some(x => /A next one/.test(x) && /Next/.test(x.replace("A next one", ""))), "status pills, Next too: " + JSON.stringify(r.rows));
   });
 
   /* R10V-10 (Mindwtr 57): Reference search narrows while typing and keeps the caret. */

@@ -336,6 +336,7 @@
       h += "<hr>" + sub("status", IT("interact.setStatus"), "next") + sub("project", IT("interact.moveProject"), "folder") + sub("dates", IT("interact.dates"), "cal");
       if (S.settings.priorities !== false) h += sub("prio", IT("interact.setPriority"), "bolt");
       h += sub("labels", IT("interact.labels"), "tag");
+      if (!one && ts.every(t => t.status === "someday")) h += mb("fx-sd-move", esc(LX("r10v.sdMenu", "Move to section…")), "someday"); // Someday sections for a selection (js/tasks/task-menu.js)
       if (one && typeof taskMenuExtrasHTML === "function") h += taskMenuExtrasHTML(one, mb); // js/tasks/outline.js: subtasks + repeat controls
       if (one && one.status === "inbox" && !one.deletedAt && !(one.notes || "").trim() && !(one.steps || []).length && !(one.links || []).length && !(one.attachments || []).length) h += mb("to-checklist", esc(IT("interact.toChecklist")), "steps");
       h += "<hr>" + (one ? mb("dup", esc(IT("interact.duplicate")), "copy") : "") + mb("copy-title", esc(one ? IT("interact.copyTitle") : IT("interact.copyTitles")), "copy") + (one ? ((one.notes || "").trim() ? mb("copy-desc", esc(L("w13a.copyNotes")), "") : "") + mb("copy-details", esc(L("drawer.copyDetails")), "") + mb("copy-link", esc(IT("interact.copyLink")), "link") : "");
