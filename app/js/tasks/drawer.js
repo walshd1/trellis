@@ -493,7 +493,8 @@ function taskDetailsText(t) {
 }
 ACT["d-copy-title"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(t.title, DT("drawer.copiedTitle")); renderDrawer(); };
 ACT["d-copy-details"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(taskDetailsText(t), DT("drawer.copiedDetails")); renderDrawer(); };
-ACT["d-copy-id"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(t.id, LX("r10t.copiedId", "Task ID copied")); renderDrawer(); }; // Mindwtr: the id for [[task:id]] links, the CLI and the API
+/** Copy task ID (Mindwtr): the id for [[task:id]] links, the CLI and the API. */
+ACT["d-copy-id"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(t.id, LX("r10t.copiedId", "Task ID copied")); renderDrawer(); };
 ACT["d-copy-link"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(taskLink(t.id), DT("drawer.copiedLink")); renderDrawer(); };
 ACT["d-done-edit"] = () => { const t = cur(); if (!t || !t.completedAt) return; S.ui.drawerMenu = false; S.ui.doneEdit = t.id; renderDrawer(); const i = $("#d-done-at"); if (i) i.focus(); };
 ACT["d-done-x"] = () => { S.ui.doneEdit = null; renderDrawer(); };

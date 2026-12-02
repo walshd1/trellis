@@ -532,9 +532,9 @@
     const box = $1("#viewHead .vh-actions"); if (!box || box.querySelector(".tt-share")) return;
     box.insertAdjacentHTML("beforeend", `<span class="tt-share hstack"><button type="button" class="icon-btn" data-act="tt-print" aria-label="${esc(TT("print", "Print list"))}" title="${esc(TT("print", "Print list"))}">${ic("note")}</button><button type="button" class="icon-btn" data-act="tt-mail" aria-label="${esc(TT("email", "Email list"))}" title="${esc(TT("email", "Email list"))}">${ic("link")}</button></span>`);
   });
-  /** The open list as plain text (its title, groups and task titles), for copying. */
   /** A heading's own text: its words, without controls, counts or decorative glyphs (drag grips ⋮⋮, move arrows ↑↓ in buttons nested in tool groups). */
   const headText = el => [...el.childNodes].map(n => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 && !n.matches("button,select,input,textarea,.n,[aria-hidden='true'],[draggable='true'],svg") ? headText(n) : "")).join("");
+  /** The open list as plain text (its title, groups and task titles), for copying. */
   function listText() {
     const m = routeMeta(S.search ? "search" : S.route) || {}; const title = m.title || "Trellis";
     const lines = []; let cur = null;

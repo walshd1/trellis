@@ -45,7 +45,7 @@
     if (!files.length) return { error: IT("noFiles", "No readable files were found.") };
     if (kind === "obsidian") { const v = vaultOf(files); return IOX.obsidian(v.files, Object.assign({ vault: v.vault }, o)); }
     if (kind === "outlook") return IOX.outlookTasksCSV(files[0].text, Object.assign({ fileName: files[0].name, legacy: files[0].legacy }, o)); // js/io/outlook-tasks.js
-    if (kind === "taskpaper") return IOX.taskpaper(files.map(f => f.text).join("\n"), Object.assign({ contexts: typeof allContexts === "function" ? allContexts() : [] }, o)); // @home naming an existing context imports as that context
+    if (kind === "taskpaper") return IOX.taskpaper(files.map(f => f.text).join("\n"), Object.assign({ contexts: allContexts() }, o)); // @home naming an existing context imports as that context
     if (kind === "reminders") {
       const icsF = files.filter(f => /\.ics$/i.test(f.name) || /BEGIN:VCALENDAR/.test(f.text.slice(0, 200)));
       if (icsF.length) { let plan = null; for (const f of icsF) { const r = IOX.ics(f.text, Object.assign({}, o, { name: f.name.replace(/\.ics$/i, ""), plan: plan || undefined })); if (r.error) { if (icsF.length === 1) return r; continue; } plan = r; } return plan ? finishPlan(plan) : { error: IT("noTodos", "The calendar files have no reminders.") }; }

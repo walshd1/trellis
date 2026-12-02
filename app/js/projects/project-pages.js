@@ -295,7 +295,7 @@
     }
     return `<div class="vh pj-head"><div class="pj-title"><h1><span class="pj-dot" style="background:${esc(p.color || areaColor(p.areaId) || "var(--muted)")}"></span>${esc(p.name)}${p.identifier ? ` <span class="pj-ident mono">${esc(p.identifier)}</span>` : ""}${p.favorite ? ` <span class="pj-fav" title="Favourite">${ic("star")}</span>` : ""}</h1>
       <div class="pj-progrow">${progressBar({ done, total: work.length, pct })}<span class="mono">${esc(PT("projects.progress", "{done} of {total} done", { done, total: work.length }))}</span><button class="btn sm pj-alllink" data-act="nav" data-route="projects">${ic("folder")}${esc(PT("projects.all", "All projects"))}</button></div>
-      <div class="pj-chips">${chips.join("")}</div>${p.notes ? `<div class="pj-notes">${typeof notesMarkdownHTML === "function" ? notesMarkdownHTML(p.notes) : nl2br(p.notes)}</div>` : ""}</div>
+      <div class="pj-chips">${chips.join("")}</div>${p.notes ? `<div class="pj-notes">${notesMarkdownHTML(p.notes)}</div>` : ""}</div>
       <div class="vh-actions pj-actions">${ro ? "" : `<button class="btn" data-act="edit-project" data-id="${esc(p.id)}">${ic("edit")}Edit</button>`}<span class="pj-popwrap"><button class="icon-btn" data-act="pj-pop" data-v="menu" aria-label="${esc(I7("moreProjActs", "More project actions"))}" aria-expanded="${u.pop === "menu"}">${ic("dots")}</button>${popHTML("menu", menu, "right")}</span></div></div>${tabsHTML("project", p)}`;
   }
   /** A saved filter page's header: name, description, query, favourite and home buttons, the edit / delete menu and the views bar. */

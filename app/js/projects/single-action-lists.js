@@ -45,7 +45,7 @@
   }
   /** Apply the TaskPaper text of a paste link (the importers loaded). */
   function pasteNow(text, a) {
-    const plan = IOX.taskpaper(text, { now: typeof wallNow === "function" ? wallNow() : new Date(), contexts: typeof allContexts === "function" ? allContexts() : [] });
+    const plan = IOX.taskpaper(text, { now: typeof wallNow === "function" ? wallNow() : new Date(), contexts: allContexts() });
     if (!plan || plan.error) { toast((plan && plan.error) || W5("pasteBad", "The TaskPaper text couldn't be read.")); return true; }
     const rec = IOXUI.applyPlan(plan, { src: "TaskPaper", batch: newId() });
     const target = String(a.target || a.project || "").trim();
