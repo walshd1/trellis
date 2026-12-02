@@ -5,8 +5,8 @@
   "folders": {
     "ai": {
       "pct": 100,
-      "big": 168,
-      "bigDoc": 168
+      "big": 156,
+      "bigDoc": 156
     },
     "calendar": {
       "pct": 100,
@@ -40,8 +40,8 @@
     },
     "notes": {
       "pct": 100,
-      "big": 782,
-      "bigDoc": 782
+      "big": 786,
+      "bigDoc": 786
     },
     "objects": {
       "pct": 100,
@@ -74,9 +74,9 @@
       "bigDoc": 31
     },
     "settings": {
-      "pct": 31.2,
-      "big": 109,
-      "bigDoc": 34
+      "pct": 36.4,
+      "big": 118,
+      "bigDoc": 43
     },
     "spaces": {
       "pct": 57.9,

@@ -8581,6 +8581,8 @@ const I18n = (() => {
     "lzf.cmtH": "Select text on a page to comment on it, reply and resolve threads. Comments from others still sync and notify you while this is off.",
     "lzf.ai": "Page AI tools",
     "lzf.aiH": "Ask AI beside a page, describe pictures, explain code, and make mind maps and slides. Made ready in the background once an AI provider is set up.",
+    "lzf.aiAll": "AI",
+    "lzf.aiAllH": "The AI writer, AI chat, copilot, AI fields, the AI overview in search, dictation, Ramble and voice capture. Turning it off hides every AI button and page, and the Page AI tools too.",
     "lzf.tt": "Worklog and Finish day",
     "lzf.ttH": "The Worklog and Finish day pages and the worklog export. Turning it off hides them; the timer, the play buttons and tracked time keep working.",
     "pwa.actDone": "Done",

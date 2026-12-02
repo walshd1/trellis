@@ -1,6 +1,7 @@
 /* Voice capture settings (W10A; prefix w10a, strings w10a.*): the speech model, the audio language, Gemini speech to text, the
- * offline choice (js/ai/stt-offline.js) and keeping the recording as an attachment of the tasks Ramble makes. Loads at start-up.
- * Registers: SETTINGS_SECTIONS (Voice capture), ACT w10a-v, Layers afa:status, afa:askJSON and act:w9a-rb-add.
+ * offline choice (js/ai/stt-offline.js) and keeping the recording as an attachment of the tasks Ramble makes. Loads lazily, the
+ * last file of the "ai" Lazy group (js/settings/ai-switch.js; it calls AiSwitch.ready()).
+ * Registers: the Settings section slot "voice:settings" of js/settings/ai-switch-tail.js (Voice capture), ACT w10a-v, Layers afa:status, afa:askJSON and act:w9a-rb-add.
  * Tests: test/wave10-ai.smoke.js, test/net-sec.smoke.js, test/w13-cal.smoke.js. */
 "use strict";
 (() => {
@@ -9,7 +10,6 @@
   const W = window;
   const $1 = $; // js/core/core.js
   const lsGet = lsGetJSON, lsSet = lsSetJSON; // js/core/core.js
-  const cat = settingsCategory; // js/core/core.js
   const refreshSet = () => { if (typeof W.refreshSettings === "function") W.refreshSettings(); };
   const isHost = isClaudeHost; // js/core/core.js
   const T = W10A.test;
@@ -101,7 +101,7 @@
       ${keep}
       <p class="muted w10a-small">${esc(c.provider === "gemini" ? IT("vGemini", "Gemini receives the audio inside the request (as WAV when the browser records another format).") : IT("vOpenAI", "The audio goes to the endpoint's /audio/transcriptions (Whisper API)."))}</p>`;
   }
-  if (typeof SETTINGS_SECTIONS !== "undefined") { SETTINGS_SECTIONS.push({ id: "w10a-voice", title: () => IT("vTitle", "Voice capture"), html: voiceHTML }); cat("w10a-voice", "ai"); }
+  AiSwitch.set("voice:settings", voiceHTML);
   ACT["w10a-v"] = el => { const k = el.dataset.k; if (k === "keep") lsSet(VC_KEY, Object.assign(vc(), { keep: el.checked })); else W.AFA.setCfg({ [k]: el.value.trim() }); refreshSet(); };
   /* "Keep the recording" in the Ramble review step; the audio goes to every task created */
   function keepInject() {
@@ -122,6 +122,7 @@
   }
   if (ACT["w9a-rb-add"]) Layers.add("act:w9a-rb-add", (args, inner) => { const k = $1("#w10aKeep"); const keep = !!(k && k.checked); const rec = T.lastRec; const made = inner(args); if (keep && rec && Array.isArray(made) && made.length) T.attaching = attachRec(made, rec); return made; });
   Object.assign(W10A, { transcribe, toWav });
+  AiSwitch.ready(); // the group is in: its slots fill in
 
   addStyle(`
 .w10a-keep{margin:6px 0}

@@ -127,6 +127,26 @@
    "area": "ai",
    "to": "js/ai/ai-writer.js"
   },
+  "js/settings/ai-switch.js": {
+   "area": "settings",
+   "to": "js/settings/ai-switch.js",
+   "note": "The AI Features switch and the start-up stubs of the \"ai\" Lazy group (d-ai), at js/ai/ai-writer.js's old slot."
+  },
+  "js/settings/theme-files.js": {
+   "area": "settings",
+   "to": "js/settings/theme-files.js",
+   "note": "Theme files, font and text size, split out of js/ai/ai-writer.js (d-ai) so they stay at start-up."
+  },
+  "js/notes/mentions-page.js": {
+   "area": "notes",
+   "to": "js/notes/mentions-page.js",
+   "note": "The Mentions page and the @ picker, split out of js/ai/ai-writer.js (d-ai) so they stay at start-up."
+  },
+  "js/settings/ai-switch-tail.js": {
+   "area": "settings",
+   "to": "js/settings/ai-switch-tail.js",
+   "note": "Start-up stubs of the \"ai\" Lazy group at js/ai/chat.js's old slot (d-ai)."
+  },
   "js/projects/database.js": {
    "area": "projects",
    "to": "js/projects/database.js"

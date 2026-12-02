@@ -1,6 +1,6 @@
 /* Mentions (W9A; prefix w9a, w12u): @name mentions of the user in tasks, comments and pages, with an unread state per device
  * (localStorage, never synced), the sidebar count, archive / unarchive (one or all) and a notice when a new mention arrives.
- * Globals: W9A (test hook, W9A.test). Registers: ACT w9a-men-open, w9a-men-all, w12u-men-arch / -unarch / -archall; BODY (the
+ * Globals: W9A (test hook, W9A.test). Registers: AFTER (the check for new mentions); ACT w9a-men-open, w9a-men-all, w12u-men-arch / -unarch / -archall; BODY (the
  * Mentions view). Loads at start-up. Tests: test/wave9-ai.smoke.js, test/wave10-data.smoke.js. */
 "use strict";
 (() => {
@@ -73,6 +73,7 @@
   ACT["w12u-men-archall"] = () => { const ar = archKeys(); const sel = S.ui.afaMen || ""; const un = unreadKeys(); setArch(mentionsNow().filter(m => !ar.has(mKey(m)) && (sel === "__unread" ? un.has(mKey(m)) : !sel || m.person === sel)).map(mKey), true); renderBody(); };
   ACT["w9a-men-open"] = (el) => { markRead([el.dataset.k]); openDrawer(el.dataset.id); if (typeof scheduleRender === "function") scheduleRender(); };
   ACT["w9a-men-all"] = () => { markRead([...unreadKeys()]); if (typeof invalidateHeader === "function") invalidateHeader(); renderBody(); if (typeof scheduleRender === "function") scheduleRender(); };
+  AFTER.push(() => { try { menCheck(); } catch (e) { console.error(e); } }); // new mentions after each render (shared js/ai/ramble.js's entry, the file before this one, until AI went lazy)
   Object.assign(W9A, { menCheck, unreadKeys, markRead, archKeys, setArch });
 
   addStyle(`

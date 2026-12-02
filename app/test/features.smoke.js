@@ -31,6 +31,7 @@ const GROUPS = {
   docsorg: { files: ["js/notes/docs-org-ui.js"] },
   timetracking: { files: ["js/tasks/time-tracking-ui.js"], key: "featTimeTracking" },
   plugins: { files: ["js/integrations/plugin-runner.js", "js/integrations/plugins-api.js", "js/integrations/plugin-api-folders.js", "js/integrations/plugin-commands.js", "js/integrations/plugin-objects.js", "js/integrations/plugin-packages.js"], global: "OrgPlugins", key: "featPlugins" }, // test/d-plugins.smoke.js DPL-xx
+  ai: { files: ["js/ai/speech-and-suggestions.js", "js/ai/dictation.js", "js/ai/ai-writer.js", "js/ai/copilot.js", "js/ai/ramble.js", "js/ai/chat.js", "js/ai/voice-capture.js"], key: "featAI" }, // Features → AI (js/settings/ai-switch.js; test/d-ai.smoke.js)
   filterbuilder: { files: ["js/views/filter-builder.js"], always: true }, // no switch: part of the saved filter dialog
   database: { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js"], always: true }, // no switch: the database views (Tier 2)
   editor: { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js"], always: true }, // no switch: the block editor's editing part, wiki links, slip-box note tools, block selection, docs views and code-block tools
@@ -87,6 +88,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     await ev(() => go("inbox"));
     ok(!(await ev(() => Lazy.loaded("zettelkasten"))) && requested(p, GROUPS.zettelkasten.files).length === 0, "slip box tools do not load while Zettelkasten is off");
     ok(await ev(() => /Burndown and history/.test(document.querySelector("#side").textContent)), "the Taskwarrior sidebar entry shows by default");
+    await p.waitForFunction(() => Lazy.loaded("whiteboard"), null, { timeout: 15000 }).catch(() => {}); // 13 files, idle-loaded beside the "ai" group
     ok(await ev(() => Lazy.loaded("whiteboard") && typeof Edgeless.mount === "function" && typeof TrellisEdgelessGeom === "object"), "default profile: the whiteboard loads when the browser is idle");
     ok(await ev(() => /Whiteboards/.test(document.querySelector("#side").textContent)), "the Whiteboards sidebar entry shows by default");
     ok(!(await ev(() => Lazy.loaded("connectors"))) && requested(p, GROUPS.connectors.files).length === 0, "Jira and Omni apps load only on first use");
@@ -99,6 +101,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.loaded("editor") && typeof AFE.mount === "function" && Lazy.on("editor")), "the block editor's editing part (no switch) loads when the browser is idle");
     ok(await ev(() => ["clarify", "review", "sweep", "flowsdata"].every(id => Lazy.on(id) && Lazy.loaded(id)) && typeof Flows.clarifyStart === "function"), "the review flows (no switch) load when the browser is idle");
     await ev(() => go("settings/integrations")); await wait(800);
+    await p.waitForFunction(() => Lazy.loaded("connectors") && /OpenProject/.test(document.querySelector("#viewBody").textContent), null, { timeout: 15000 }).catch(() => {}); // a big group; the idle-loaded "ai" group may load beside it
     ok(await ev(() => Lazy.loaded("connectors") && typeof Integrations === "object" && /OpenProject/.test(document.querySelector("#viewBody").textContent)), "opening Settings loads them and shows their Integrations section");
     await ev(() => go("inbox"));
   });
@@ -125,7 +128,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => !!document.querySelector("#viewBody .vx-metrics"))) && !(await ev(() => !!document.querySelector('#side [data-route="summary"]'))), "Progress shows no metrics charts and the Summary entry is hidden");
     ok(requested(p, GROUPS.reports.files).length === 0, "reports.js is not requested");
     await ev(() => go("inbox"));
-  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featDocsHistory: false, featPublish: false, featDocComments: false, featDocsAI: false, featImporters: false, featCalSync: false, featPlaneHome: false, featTimeTracking: false, featPlugins: false } });
+  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featDocsHistory: false, featPublish: false, featDocComments: false, featDocsAI: false, featImporters: false, featCalSync: false, featPlaneHome: false, featTimeTracking: false, featPlugins: false, featAI: false } });
 
   await T("FT-03", async ({ p, ok, ev, wait }) => {
     await wait(800);
@@ -143,7 +146,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
   await T("FT-04", async ({ ok, ev }) => {
     const KEYED = [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"], ["obsidian", "featObsidian"],
       ["history", "featDocsHistory"], ["publish", "featPublish"], ["comments", "featDocComments"], ["docsai", "featDocsAI"],
-      ["importers", "featImporters"], ["calsync", "featCalSync"], ["planehome", "featPlaneHome"], ["timetracking", "featTimeTracking"], ["plugins", "featPlugins"]];
+      ["importers", "featImporters"], ["calsync", "featCalSync"], ["planehome", "featPlaneHome"], ["timetracking", "featTimeTracking"], ["plugins", "featPlugins"], ["ai", "featAI"]];
     const cases = await ev(KEYED => {
       const keep = S.settings; const out = {};
       const at = (s, id) => { S.settings = s; try { return Lazy.on(id); } finally { S.settings = keep; } };

@@ -1,6 +1,6 @@
 /* Voice dictation through the Web Speech API outside claude.ai (prefix w5u, strings w5u.*): fills DICT (js/ai/speech-and-
  * suggestions.js) with a SpeechRecognition engine so the microphone buttons in quick add and the notes work in browsers
- * that have one; inside claude.ai the host's dictation is used instead. Loads at start-up. Registers: AFTER (sets the engine up
+ * that have one; inside claude.ai the host's dictation is used instead. Loads lazily (the "ai" Lazy group, js/settings/ai-switch.js). Registers: AFTER (sets the engine up
  * once). Tests: test/wave5-ui.smoke.js W5U-14. */
 "use strict";
 (() => {

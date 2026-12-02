@@ -6,7 +6,8 @@
  * button. The tools themselves (the chat beside the page, the result dialogs, mind maps, slides and the HTML deck) are
  * js/notes/docs-ai-ui.js, the Lazy group "docsai" registered here (Features → Page AI tools, featDocsAI, on by default;
  * strings lzf.ai*): it loads on first use, or when the browser is idle at start-up while an AI provider is set up; off, the
- * entries hide and nothing loads.
+ * entries hide and nothing loads. It is also off while Features → AI (featAI, js/settings/ai-switch.js) is off, and it needs
+ * the "ai" group (AFA), so it loads after it.
  * Globals: DocsAI (DXA) {ask, ready, slides, ctxMore, prompts, test}; chat, describeImage, codeAction, mindmap, deckHTML,
  * toMindmap and slidesToBoard once the group is loaded.
  * Registers: AFE.registerBlockMenu, AFP.moreItems, AFE.registerSlash ×2, AFTER (the Ask AI button), ACT stubs dxa-open,
@@ -20,16 +21,16 @@ const DocsAI = (() => {
   const W = { test: {}, prompts: [], ctxMore: [] }; // ctxMore: [{id, opts(pid, chat) → html, pick(v, add, pid)}] (js/ai/ai-context.js)
   const A = () => window.AFA || null;
   const ready = () => { const a = A(); return !!(a && a.status && a.status().ok); };
-  /** Ask the AI (js/ai/ai-writer.js AFA.ask) and return its answer without a surrounding Markdown fence; W.prompts keeps the prompt for the tests. @returns {Promise<string>} */
-  async function ask(prompt, o) { W.prompts.push(typeof prompt === "string" ? prompt : JSON.stringify(prompt)); return String(await A().ask(prompt, o || {})).replace(/^\s*```(?:markdown|md)?\n([\s\S]*?)\n```\s*$/, "$1").trim(); }
+  /** Ask the AI (js/ai/ai-writer.js AFA.ask, after the "ai" Lazy group has loaded) and return its answer without a surrounding Markdown fence; W.prompts keeps the prompt for the tests. @returns {Promise<string>} */
+  async function ask(prompt, o) { W.prompts.push(typeof prompt === "string" ? prompt : JSON.stringify(prompt)); if (!A().ask) await Lazy.load("ai"); return String(await A().ask(prompt, o || {})).replace(/^\s*```(?:markdown|md)?\n([\s\S]*?)\n```\s*$/, "$1").trim(); }
 
   /* ---------- the tools (js/notes/docs-ai-ui.js, the Lazy group "docsai": Features → Page AI tools) ---------- */
-  Lazy.group("docsai", { files: ["js/notes/docs-ai-ui.js"], key: "featDocsAI", kb: 21, area: "notes", tools: ["affine"],
+  Lazy.group("docsai", { files: ["js/notes/docs-ai-ui.js"], key: "featDocsAI", when: s => s.featAI !== false && s.featDocsAI !== false, needs: ["ai"], kb: 21, area: "notes", tools: ["affine"],
     label: () => LX("lzf.ai", "Page AI tools"), help: () => LX("lzf.aiH", "Ask AI beside a page, describe pictures, explain code, and make mind maps and slides. Made ready in the background once an AI provider is set up.") });
   const on = () => Lazy.on("docsai");
   /** Load the tools when the browser is idle while the group is on and an AI provider is set up (at start-up and after a settings change). */
   const warm = () => { if (!on() || !ready() || Lazy.loaded("docsai")) return; const go = () => Lazy.load("docsai").catch(() => {}); if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 }); else setTimeout(go, 200); };
-  whenReady(warm); Hooks.on("settings:saved", warm);
+  whenReady(warm); Hooks.on("settings:saved", warm); AiSwitch.onLoad(warm); // the AI provider is known once the "ai" group has loaded
   /** Run fn(name, …args) of the loaded group: a stub that loads js/notes/docs-ai-ui.js first, which replaces it. */
   const later = name => (...a) => Lazy.use("docsai", () => W[name](...a));
   const slides = later("slides");

@@ -192,9 +192,9 @@ SETTINGS_SECTIONS.push(
       ${typeof ixLangPickerHTML === "function" ? ixLangPickerHTML() : `<label>Language<select class="ctl" data-act-change="px-lang">${(typeof I18n !== "undefined" ? I18n.languages() : [{ code: "en", name: "English" }]).map(l => `<option value="${esc(l.code)}" ${(S.settings.language || "en") === l.code ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>`}</div>
       <p class="muted" style="margin:0;font-size:12px">${esc(I7("densityKeys", "Press {keys} ({mac} on a Mac) to cycle list density.", { keys: "\u0001", mac: "\u0002" })).replace("\u0001", '<span class="kbd">Ctrl+Shift+C</span>').replace("\u0002", '<span class="kbd">⌘⇧C</span>')}</p>`;
   } },
-  { id: "ai", title: () => pxT("settings.ai"), html: () => `${CAP.sample ? "" : `<p class="muted" style="margin:0;font-size:12px">${esc(I7s("AI features appear when this page can ask Claude (open it in claude.ai)."))}</p>`}
+  { id: "ai", lazy: "ai", title: () => pxT("settings.ai"), html: () => `${CAP.sample ? "" : `<p class="muted" style="margin:0;font-size:12px">${esc(I7s("AI features appear when this page can ask Claude (open it in claude.ai)."))}</p>`}
     <label class="switch"><input type="checkbox" data-act-change="px-ai-suggest" ${S.settings.aiSuggest ? "checked" : ""} ${CAP.sample ? "" : "disabled"}><span>${esc(I7s("Suggest while typing"))}<div class="sub">${esc(I7s("After you pause in quick add, suggest contexts, tags and a time estimate from the ones you already use. Nothing is applied until you click a suggestion."))}</div></span></label>
-    ${DICT.ns && !DICT.hidden ? `<label class="switch"><input type="checkbox" data-act-change="px-dict-smart" ${S.settings.dictSmart ? "checked" : ""}><span>${esc(I7s("Smart parse dictation"))}<div class="sub">${esc(I7s("When you stop dictating into quick add, add the task straight away, reading dates, projects and priority from what you said."))}</div></span></label>` : ""}` },
+    ${Lazy.loaded("ai") && DICT.ns && !DICT.hidden ? `<label class="switch"><input type="checkbox" data-act-change="px-dict-smart" ${S.settings.dictSmart ? "checked" : ""}><span>${esc(I7s("Smart parse dictation"))}<div class="sub">${esc(I7s("When you stop dictating into quick add, add the task straight away, reading dates, projects and priority from what you said."))}</div></span></label>` : ""}` },
   { id: "email", title: () => pxT("settings.email"), html: pxEmailHTML },
   { id: "gcal", title: () => pxT("settings.gcal"), html: pxGcalSettingsHTML },
 );
@@ -204,7 +204,7 @@ ACT["px-lang"] = el => { S.settings.language = el.value; saveSettings(); if (typ
 /* language + quick-add mic after each render */
 AFTER.push(() => {
   if (typeof I18n !== "undefined" && S.settings.language && I18n.lang !== S.settings.language) { I18n.setLanguage(S.settings.language); }
-  pxDictInject(); pxSuggestRender();
+  if (Lazy.loaded("ai")) { pxDictInject(); pxSuggestRender(); } // js/ai/speech-and-suggestions.js, in the "ai" Lazy group
 });
 
 addStyle(`

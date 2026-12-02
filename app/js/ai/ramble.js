@@ -1,6 +1,7 @@
 /* Ramble (W9A; prefix w9a, strings w9a.rb*): speak several tasks at once outside claude.ai; the recording is transcribed by the
  * AI provider's speech model and split by the model into tasks (with project, dates and tags) to check before they go to the
- * Inbox. Needs an AI provider with speech to text and a microphone (rambleOK). Loads at start-up.
+ * Inbox. Needs an AI provider with speech to text and a microphone (rambleOK). Loads lazily, in the "ai" Lazy group
+ * (js/settings/ai-switch.js).
  * Registers: ACT w9a-ramble, w9a-rb-start / -stop / -cancel / -reset / -extract / -add; AFTER (the Ramble button).
  * Tests: test/wave9-ai.smoke.js, test/wave10-ai.smoke.js. */
 "use strict";
@@ -112,8 +113,8 @@
     f.insertBefore(tmp.firstChild, help || null);
   }
 
-  AFTER.push(() => { try { rambleInject(); } catch (e) { console.error(e); } try { W9A.menCheck(); } catch (e) { console.error(e); } });
-  Object.assign(W9A, { openRamble, rbAdd });
+  AFTER.push(() => { try { rambleInject(); } catch (e) { console.error(e); } }); // the mentions check that shared this entry: js/notes/mentions.js
+  Object.assign(W9A, { openRamble, rbAdd, rambleInject }); // rambleInject: js/settings/ai-switch.js, once the group is in
 
   addStyle(`
 .w9a-rb-live{display:flex;align-items:center;gap:8px;font-weight:600}

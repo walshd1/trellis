@@ -1,7 +1,7 @@
 /* Copilot in the task editor (W9A; prefix w9a, strings w9a.*): while the open task's title is typed, the model suggests contexts,
  * tags and a time estimate, shown as chips under the title in the drawer; a chip adds its value. Only with an AI provider set up
- * and the copilot switched on. Loads at start-up (index.html), after js/ai/ai-writer.js.
- * Registers: ACT w9a-cop, w9a-cop-go; DRAWER_AFTER (the chips); an input listener on the title. Tests: test/wave9-ai.smoke.js. */
+ * and the copilot switched on. Loads lazily, in the "ai" Lazy group (js/settings/ai-switch.js), after js/ai/ai-writer.js.
+ * Registers: ACT w9a-cop, w9a-cop-go; the DRAWER_AFTER slot "copilot:drawer" of js/settings/ai-switch.js (the chips); an input listener on the title. Tests: test/wave9-ai.smoke.js. */
 "use strict";
 (() => {
   if (!W9A.test) return;
@@ -52,7 +52,7 @@ Tags: ${tags.join(", ") || "none"}`;
     if (!box) { box = document.createElement("div"); box.id = "w9aCop"; box.className = "w9a-cop"; box.setAttribute("aria-live", "polite"); anchor.insertAdjacentElement("afterend", box); }
     box.innerHTML = copHTML(t);
   }
-  DRAWER_AFTER.push(() => { if (COP.id && COP.id !== S.openId) { COP.id = null; COP.sugg = null; COP.seq++; } copPaint(); });
+  AiSwitch.set("copilot:drawer", () => { if (COP.id && COP.id !== S.openId) { COP.id = null; COP.sugg = null; COP.seq++; } copPaint(); });
   document.addEventListener("input", e => {
     if (!e.target || e.target.id !== "d-title" || !copOn()) return;
     const id = S.openId; clearTimeout(COP.timer);

@@ -136,6 +136,8 @@ const Lazy = (() => {
 })();
 /** Whether a registry entry tied to a Lazy group (x.lazy) shows: its group is on. */
 const lazyShown = x => !x || !x.lazy || Lazy.on(x.lazy);
+/** Whether Features → AI is on (featAI; the "ai" Lazy group of js/settings/ai-switch.js, which registers later): safe in any render. */
+const aiOn = () => (S.settings || {}).featAI !== false;
 /** Layers.add(point, …) from an eager stub for a Lazy group, so the group's layer keeps the stub's place in the chain. While the
  *  group is off it passes through (inner(args)); once loaded it runs fn(args, inner, self). Before that, the group loads and
  *  then fn runs (→ Promise; for ACT-like points), or, with after (a function; for synchronous points such as BODY), it passes
@@ -634,7 +636,7 @@ BODY.inbox = m => {
   return h + onboarding();
 };
 bodyLayers("inbox");
-const inboxActions = () => `<button class="btn sm" data-act="mindsweep">${ic("sweep")}Mind sweep</button><button class="btn sm" data-act="braindump">${ic(CAP.sample ? "spark" : "list")}Paste list</button><button class="btn sm primary" data-act="process">${ic("arrowr")}Process inbox</button>`;
+const inboxActions = () => `<button class="btn sm" data-act="mindsweep">${ic("sweep")}Mind sweep</button><button class="btn sm" data-act="braindump">${ic(CAP.sample && aiOn() ? "spark" : "list")}Paste list</button><button class="btn sm primary" data-act="process">${ic("arrowr")}Process inbox</button>`;
 BODY.myday = () => {
   const T = today(); const ts = areaFiltered(all()).filter(t => VS(t, "myDay") === T);
   const open = ts.filter(isOpen).sort(byDefault), done = ts.filter(t => !isOpen(t));

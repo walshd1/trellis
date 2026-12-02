@@ -75,7 +75,7 @@
       <div class="stack"><textarea class="ctl" id="flBdText" style="min-height:170px;font:inherit" aria-label="${esc(I7s("List to add"))}" placeholder="${esc(I7("bdPh", "Call plumber about the leak tomorrow\nBuy a birthday gift for Ana\nMaybe learn Spanish"))}"></textarea>
       <div class="fl-hint" id="flBdHint">${esc(I7s("Nothing to add yet."))}</div>
       <div id="flBdOut"></div>
-      <div class="row-btns" id="flBdBtns" style="margin-top:0"><label class="btn" style="margin-right:auto;cursor:pointer">${ic("note")}${esc(I7s("Import .txt file"))}<input type="file" accept=".txt,text/plain" hidden data-act-change="fl-change" data-do="bd-file"></label><button type="button" class="btn" data-act="close-modal">Cancel</button>${b("bd-lines", "Add each line", { id: "x", attrs: ' id="flBdAdd"' })}${CAP.sample ? b("bd-ai", "Sort it out with AI", { cls: "primary", icon: "spark" }) : ""}</div></div>`);
+      <div class="row-btns" id="flBdBtns" style="margin-top:0"><label class="btn" style="margin-right:auto;cursor:pointer">${ic("note")}${esc(I7s("Import .txt file"))}<input type="file" accept=".txt,text/plain" hidden data-act-change="fl-change" data-do="bd-file"></label><button type="button" class="btn" data-act="close-modal">Cancel</button>${b("bd-lines", "Add each line", { id: "x", attrs: ' id="flBdAdd"' })}${CAP.sample && aiOn() ? b("bd-ai", "Sort it out with AI", { cls: "primary", icon: "spark" }) : ""}</div></div>`);
     const ta = $("#flBdText");
     if (ta) { ta.focus(); ta.addEventListener("input", bdHint); }
   }
