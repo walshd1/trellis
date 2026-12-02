@@ -125,7 +125,9 @@ trellis.command(id, label, fn) adds a button here · trellis.on("taskCompleted",
   let isReady = false;
   /** The whole group is loaded (js/integrations/plugin-packages.js calls this last): Hooks "plugins:loaded", then start the enabled plug-ins. */
   const ready = () => { if (isReady) return; isReady = true; Hooks.emit("plugins:loaded", window.OrgPlugins); syncPlugins(); };
-  window.OrgPlugins = { running, sync: syncPlugins, API, PLG_PERM, state: pstate, save, sections, completed, ready }; // API: js/integrations/plugins-api.js adds projects, tags, perspectives and dialogs
+  /** The sync other files call (shared plug-ins changed, a package installed): nothing until ready(), so no plug-in starts with only part of its API. */
+  const syncWhenReady = () => { if (isReady) syncPlugins(); };
+  window.OrgPlugins = { running, sync: syncWhenReady, API, PLG_PERM, state: pstate, save, sections, completed, ready }; // API: js/integrations/plugins-api.js adds projects, tags, perspectives and dialogs
 
   scheduleRender();
 
