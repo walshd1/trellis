@@ -158,7 +158,7 @@
   window.trellisOpenLink = raw => {
     const d = parseLink(raw); if (!d) return false;
     if (window.trellisUrlAction(d.action, d.params)) return true;
-    if (d.action === "add") { const tx = [d.params.text || d.params.title || "", d.params.url || ""].filter(Boolean).join(" ").trim(); if (tx) quickAdd(tx, Object.assign({ status: "inbox" }, d.params.notes ? { notes: d.params.notes } : {})); return !!tx; }
+    if (d.action === "add") { const tx = [d.params.text || d.params.title || "", d.params.url || ""].filter(Boolean).join(" ").trim(); if (tx) quickAdd(tx, Object.assign({ status: "inbox" }, d.params.notes ? { notes: d.params.notes } : {}), { shared: true }); return !!tx; }
     if (d.action === "open" && d.params.id && S.tasks[d.params.id]) { openDrawer(d.params.id); return true; }
     if ((d.action === "go" || d.action === "view") && d.params.route) { go(d.params.route); return true; }
     return false;

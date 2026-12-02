@@ -1,6 +1,6 @@
 /* Focus page notes and sounds, time tracking switch, Domina mode (prefix vx).
  * Loads at start-up (an index.html script).
- * ACT handlers: vx-snd, vx-snd-play, vx-fnotes, vx-set, vx-domina. Registers: AFTER, SETTINGS_SECTIONS, DRAWER_AFTER,
+ * ACT handlers: vx-snd, vx-snd-open, vx-snd-play, vx-fnotes, vx-set, vx-domina. Registers: AFTER, SETTINGS_SECTIONS, DRAWER_AFTER,
  *   Hooks: tracking:start, Layers: body:focus. Settings written: dominaMode (not in SYNC_KEYS), vxSound (not in
  *   SYNC_KEYS).
  * Tests: views-extra.smoke.js.
@@ -40,6 +40,7 @@
   let notesTimer = null;
   document.addEventListener("input", e => { const el = e.target; if (!el || el.id !== "vxFocusNotes") return; clearTimeout(notesTimer); const id = el.dataset.id; notesTimer = setTimeout(() => { if (S.tasks[id]) updateTask(id, { notes: el.value }); }, 600); });
   ACT["vx-fnotes"] = el => { clearTimeout(notesTimer); if (S.tasks[el.dataset.id] && S.tasks[el.dataset.id].notes !== el.value) updateTask(el.dataset.id, { notes: el.value }); };
+  addStyle(".vx-snd-open{display:flex;justify-content:flex-end;margin:0 0 6px}");
   /** The focus page's companion panel: the focus sound (kind, volume, play during sessions, play / stop) and notes for the task in focus. */
   function focusCompanionHTML() {
     const t = S.tasks[S.ui.focusTask]; const c = sndCfg();
@@ -50,7 +51,11 @@
     const notes = t ? `<label class="lbl vx-fn-l">${esc(VT("focusNotes", "Notes for “{title}”", { title: t.title.slice(0, 60) }))}<textarea class="notes vx-fnotes" id="vxFocusNotes" data-id="${esc(t.id)}" data-act-change="vx-fnotes" placeholder="${esc(VT("focusNotesPh", "Jot down notes while you work. They save to the task."))}">${esc(t.notes || "")}</textarea></label>` : "";
     return `<div class="card vx-focus">${notes}${snd}</div>`;
   }
-  Layers.add("body:focus", (args, inner) => { const h = inner(args); const show = S.tasks[S.ui.focusTask] || (typeof timerShown === "function" && timerShown()) || SND.kind; return show ? focusCompanionHTML() + h : h; }); // js/views/views.js
+  // The sound controls are always reachable (SP-F07): the full card with a task in focus, a timer, a sound playing, the Super
+  // Productivity look or after "Focus sound" is pressed; otherwise that one small button above the list.
+  const sndBtn = () => `<div class="vx-snd-open"><button type="button" class="btn sm" data-act="vx-snd-open" aria-expanded="false">${icn("sound", "bell")}${esc(VT("focusSound", "Focus sound"))}</button></div>`;
+  Layers.add("body:focus", (args, inner) => { const h = inner(args); const show = S.tasks[S.ui.focusTask] || (typeof timerShown === "function" && timerShown()) || SND.kind || S.ui.vxSndOpen || S.settings.lookFeel === "superprod"; return (show ? focusCompanionHTML() : sndBtn()) + h; }); // js/views/views.js
+  ACT["vx-snd-open"] = () => { S.ui.vxSndOpen = true; renderBody(); setTimeout(() => { const el = document.querySelector('#viewBody select[data-k="kind"]'); if (el) el.focus(); }, 0); };
   // Time tracking switch: when off, row/drawer play buttons go away and tracking can't start.
   const trackingOn = () => S.settings.timeTracking !== false;
   AFTER.push(() => { if (!trackingOn()) $all('#viewBody [data-act="sp-play"]').forEach(b => b.remove()); });

@@ -53,7 +53,7 @@ const Presets = (() => {
     P("superprod", "Time tracking first: estimates, a Today list and a detail panel.",
       { lookFeel: "superprod", keyPreset: "superprod", quickAddMode: "superprod", inbox: "project", settings: { density: "compact", estimates: true, homeRoute: "today" } }),
     P("vikunja", "Projects as boards, *labels, priorities 1–5, tasks in a window.",
-      { lookFeel: "vikunja", keyPreset: "vikunja", quickAddMode: "vikunja", inbox: "project", settings: { density: "comfortable", priorities: true } }),
+      { lookFeel: "vikunja", keyPreset: "vikunja", quickAddMode: "vikunja", inbox: "project", choices: { C29: 30 }, settings: { density: "comfortable", priorities: true } }), // Vikunja empties its trash after 30 days
     P("omnifocus", "Sequential projects, deferred repeats, reviews and an inspector.",
       { lookFeel: "omnifocus", quickAddMode: "trellis", inbox: "status", settings: { density: "comfortable", priorities: false, reviewEvery: { n: 1, unit: "week" } } }),
     P("taskwarrior", "Keyboard first: vim keys, urgency order and attribute filters.",
@@ -289,7 +289,15 @@ const Presets = (() => {
     closeModal(); if (!ids.length) return;
     const n = plan(pv.id, ids).length; const undo = apply(pv.id, ids);
     if (undo) toast(T("applied", "{count, plural, one {Changed # setting} other {Changed # settings}}", { count: n }), undo, true);
+    askInbox(get(pv.id));
   };
+  /** After applying a tool preset whose Inbox works the other way (Super Productivity, Vikunja: a project), offer the switch
+   *  (js/projects/inbox-project.js asks with the counts; Cancel keeps the Inbox as it is). */
+  function askInbox(p) {
+    if (!p || !p.inbox) return;
+    try { if ((Engine.liveInbox(Store.all("projects"), wsActive()) ? "project" : "status") === p.inbox) return; } catch (x) { return; }
+    lzJS("projects/inbox-project").then(() => TrellisInbox.ask(p.inbox), () => {});
+  }
   ACT["form:pst-save"] = f => { const id = save(f.name.value); if (id) toast(T("saved", "Saved “{name}”", { name: cleanName(f.name.value) })); };
   ACT["pst-ren"] = el => { const p = get(el.dataset.v); if (!p) return;
     openModal(`<h2>${esc(E("Rename"))}</h2><form class="stack" data-form="pst-ren" data-id="${esc(p.id)}"><label class="lbl">${esc(E("Name"))}<input class="ctl" name="name" maxlength="60" required value="${esc(p.name)}" autocomplete="off"></label><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.cancel"))}</button><button class="btn primary">${esc(E("Save"))}</button></div></form>`); };

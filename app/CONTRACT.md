@@ -3453,7 +3453,9 @@ The Anytype-style object layer over the existing records: types, the property li
 **Featured properties** (FULL-ANYTYPE 131): `record.featured` (pages and tasks: [propIds]) or, when absent, the type
 record's `featured` lists the properties shown under the title as "name value" (`OM.featOf`; objects.js draws an empty
 `[data-om-feat]` list, objects-ui.js `fillFeat` fills it and `featModal` picks them for the object or the type; ★ by the
-type chip and on the type page). Per-field last-writer-wins like the other record fields.
+type chip and on the type page). Per-field last-writer-wins like the other record fields. Each value is a button
+(`om-feat-ed`) that turns into the property's own editor in place (`editorHTML`, as in the property panel); links, files,
+computed values and locked objects stay plain text, and the line is drawn again once focus leaves it.
 
 *From the old contract, "Object model (lib/objmodel.js ObjModel, js/objects/objects.js OM, js/objects/objects-ui.js, objects-views.js, objects-graph.js and objects-dates.js OMUI; prefix om, strings om.*)":*
 
@@ -3973,7 +3975,7 @@ first use). Clean room from the audit rows (FULL-PLANE 128, FULL-AFFINE 118, 124
 - **AI chat "Make changes"** (`aib-mode`, a per-session switch above the chat box): the question, the chat's sources
   (`afaChatSrc`), `AFA.contextBlock` (cited `[t:id]` / `[p:id]`) and the project ids (`[pr:id]`) go to `AFA.askJSON`; the answer
   is `{summary, changes: [{do: create_task | update_task | complete_task | create_project | update_project | create_page |
-  update_page, …}]}`; the summary becomes the assistant message (saved with the chat, js/ai/chat.js) and the plan shows under it.
+  update_page, …}]}` (a task's `priority` takes the app's whole scale, 0–5 or a word such as "urgent"); the summary becomes the assistant message (saved with the chat, js/ai/chat.js) and the plan shows under it.
 - **Starter space** (`aib-start`: Library → Types, Ctrl+K "Starter space (AI)"): a description → `{name, summary, props, types,
   objects, projects: [{name, notes, tasks}], pages}` → ops (at most 8 properties, 5 types, 20 objects, 4 projects with 8 tasks
   each, 5 pages); a home page named after the space holds the sample objects and pages. Create (`aib-apply`) / Undo as above.
@@ -4458,14 +4460,26 @@ How the app looks and is configured: Settings search, appearance and look-and-fe
 #### Choose how Trellis works
 
 A Settings category (`#settings/choices`, section `cho`) for the behaviours where the tools Trellis follows disagree (the
-conflict catalogue C01–C78). Each row shows the choice, a line of help where there is one, which tools work each way, notes
+conflict catalogue C01–C78, with round-10 additions C08, C08b, C29b, C45, C72). Each row shows the choice, a line of help where there is one, which tools work each way, notes
 ("Kept on each task or project and shared in a space…", "This device only", "A workspace's own settings can change it") and
 Reset to default; rows are grouped by area and filtered by the box at the top (label, help, options, tool names). "Start from
 a tool" lists what working like that tool would change, with a box per change, and applies the ticked ones. The same step
 replaces the silent behaviour changes of the presets: a look-and-feel card picked in Settings offers its detail pane next to
 its quick-add syntax and keys (`LF.setMode(id, {ask: true})`; programmatic `LF.setMode(id)` still sets the pane), with "All
-<tool> choices…"; the To Do and Things key presets offer Confirm before deleting / a plain date = planned and checklist →
+<tool> choices…"; the To Do and Things key presets offer Confirm before deleting and the completion sound / a plain date = planned and checklist →
 tasks (`Choices.offerKeys`: a notice whose button opens the step, so the keyboard stays free). Nothing moved: every key keeps its name and its old control, which still works.
+The look's offer also lists its tool's defaults ("Defaults only"; js/settings/look-and-feel.js BEH): Microsoft To Do the completion
+sound and Confirm before deleting (C76, C28); Super Productivity the close warning (C72) and the Inbox as a project; Vikunja trash
+kept 30 days (C29), new saved filters including tasks without a value (C45), pasted lines added at once (C08) and the Inbox as a
+project. The Inbox mode is a workspace record: accepting opens js/projects/inbox-project.js's confirm (`TrellisInbox.ask`), as
+applying a tool preset whose Inbox works the other way does (js/settings/presets.js askInbox).
+Round 10 rows (keys sync in the "choices" group and go into the settings file): C08 `pasteLinesDirect` (pasting several lines
+into quick add adds one task per line without asking; Vikunja), C08b `shareLiteral` (text shared from other apps or a
+trellis://add link becomes the title unparsed: `quickAdd(text, defaults, {shared: true})`; Super Productivity), C29b `searchTrash`
+(deleted tasks matching every word show under the search results with Restore; Super Productivity), C45 `filterIncludeEmpty` (a
+new saved filter starts with "Include tasks that don't have a value set" on; Vikunja on, Plane off), C72 `warnUnfinishedDay`
+(beforeunload asks when time was tracked on the logical day and Finish day wasn't saved, `spDayOpen()` in js/tasks/time-tracking.js;
+the browser words the prompt; the desktop app's close button keeps Trellis in the tray; Super Productivity).
 
 **Features** (the first area, rows `F-<group>`): a switch per optional Lazy group (section 5 "Lazy groups": a group with a
 `key` and a `label`), with its help line, its approximate size ("About {kb} KB", strings `lzf.*`) and "Turning a feature off
@@ -4932,6 +4946,11 @@ h, …}]}]` (SYNC_KEYS "dashboards", merged per dashboard id); `kind` is a Home 
 home-widgets.js kind (links, dash, updates), whose controls find dashboard widgets too (`wOf`). Routes `dashboards`,
 `dash-<id>`, `your-work` (js/plane/dashboards.js, lazy). Your work reads "me" through `PlaneDash.mine(t)` / `byMe(v)`:
 `settings.myName`, "me" / "you" and every shared-space `memberId` this device holds, so assignees may be names or member ids.
+Round 10: the page adds charts (open items by priority, items by state group, completions in the last 12 weeks) and "Work of"
+(`pld-who`, `S.ui.pld.who`), which opens the same page for a shared-space member or an assignee name (`PlaneDash.people()`,
+`keysFor(who)`: a member id also matches the member's name). The chart widget (`dash`) also draws "line" (items created and
+completed per week, last 8 weeks) and "table" (one row per axis value: items, open, done), bound to all open items, a project
+or a saved filter like the others.
 
 Folder `app/js/plane` ([code map](../docs/CODEMAP.md#area-plane)). One benchmark family with its own prefix.
 

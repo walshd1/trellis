@@ -165,6 +165,8 @@ const LF = (() => {
     const el = Object.assign({}, S.settings.editorLayout || {}); el.mode = m || "panel"; S.settings.editorLayout = el;
     try { if (typeof W.placeEditor === "function") W.placeEditor(); } catch (e) { console.error(e); }
   }
+  /** Switch the look to id (opts.force: even when it is current; opts.ask: a card picked, so the detail pane is offered, not
+   *  set); then offer what goes with it (quick-add syntax, keys, detail pane, the tool's defaults). → false for an unknown id */
   function setMode(id, opts = {}) {
     if (!MODES[id]) return false;
     const prev = mode(); if (prev === id && !opts.force) return true;
@@ -175,7 +177,7 @@ const LF = (() => {
     if (id === "trellis") { const p = st.lookFeelPrev; if (p && p.editor) setEditorMode(p.editor); delete st.lookFeelPrev; }
     else if (MODES[id].detail && !opts.ask) setEditorMode(MODES[id].detail);
     save(); applyClasses();
-    if (typeof S.ui === "object") S.ui.lfOffer = id !== "trellis" && (offerQa(id) || offerKeys(id) || (opts.ask && offerDetail(id))) ? id : null;
+    if (typeof S.ui === "object") S.ui.lfOffer = id !== "trellis" && (offerQa(id) || offerKeys(id) || (opts.ask && offerDetail(id)) || offerBeh(id).length) ? id : null;
     if (typeof renderSide === "function") renderSide();
     if (S.openId && typeof renderDrawer === "function") { try { renderDrawer(); } catch (e) {} }
     if (typeof scheduleRender === "function") scheduleRender();
@@ -186,9 +188,35 @@ const LF = (() => {
   const offerKeys = id => { const k = MODES[id] && MODES[id].keys; return k && keyOk(k) && (S.settings.keyPreset || "standard") !== k ? k : null; };
   const offerDetail = id => { const d = MODES[id] && MODES[id].detail; return d && ((S.settings.editorLayout || {}).mode || "panel") !== d ? d : null; };
   const DETAIL = { panel: "ux.modePanel", popup: "ux.modePopup", inrow: "ux.modeInrow" };
+  /* What a look's tool does by default besides its syntax, keys and detail pane (rows of Settings → Choose how Trellis works,
+     applied through Choices.set), and the way its Inbox works ("inbox": asked by js/projects/inbox-project.js). Each entry:
+     choice id → [settings key, the tool's value, the default when unset, short label]. */
+  const RX = (k, fb) => v => IT(k, fb, v);
+  const BEH = {
+    mstodo: { C76: ["completeSound", true, false, RX("r10Sound", "a completion sound")], C28: ["confirmDelete", true, false, RX("r10Confirm", "confirm before deleting")] },
+    superprod: { C72: ["warnUnfinishedDay", true, false, RX("r10Warn", "a warning before closing with the day unfinished")], inbox: "project" },
+    vikunja: { C29: ["trashDays", 30, 90, RX("r10Trash", "trash emptied after 30 days")], C45: ["filterIncludeEmpty", true, false, RX("r10Nulls", "saved filters that include tasks without a value")], C08: ["pasteLinesDirect", true, false, RX("r10Paste", "pasted lines added at once")], inbox: "project" },
+  };
+  /** Does the open workspace's Inbox work as a project? (null when that can't be read yet) */
+  const inboxNow = () => { try { return Engine.liveInbox(Store.all("projects"), wsActive()) ? "project" : "status"; } catch (e) { return null; } };
+  /** The look's default behaviours that differ from the current settings: [{id, value, label}] (id "inbox" for the Inbox mode). */
+  function offerBeh(id) {
+    const b = BEH[id]; if (!b) return [];
+    const out = Object.keys(b).filter(c => c !== "inbox").filter(c => { const [k, v, def] = b[c]; const cur = S.settings[k]; return (cur === undefined || cur === null ? def : cur) !== v; }).map(c => ({ id: c, value: b[c][1], label: b[c][3]() }));
+    const ib = inboxNow(); if (b.inbox && ib && ib !== b.inbox) out.push({ id: "inbox", value: b.inbox, label: RX("r10Inbox", "the Inbox as a project")() });
+    return out;
+  }
+  /** Apply the offered default behaviours: the choice rows (Choices loads on demand), then ask about the Inbox mode. */
+  function acceptBeh(list) {
+    const rows = list.filter(x => x.id !== "inbox"), ib = list.find(x => x.id === "inbox");
+    const chain = rows.length ? lzJS("settings/choices").then(() => rows.forEach(x => Choices.set(x.id, x.value))) : Promise.resolve();
+    return chain.then(() => (ib ? lzJS("projects/inbox-project").then(() => TrellisInbox.ask(ib.value)) : null)).catch(e => console.error(e));
+  }
+  /** Take the look's offer: what = "both" (everything offered), "qa", "keys", "detail", "beh" (the tool's defaults) or "no". */
   function acceptOffer(what) {
     const id = S.ui.lfOffer; S.ui.lfOffer = null; if (!id || what === "no") { if (typeof scheduleRender === "function") scheduleRender(); return; }
-    const q = offerQa(id), k = offerKeys(id), d = offerDetail(id);
+    const q = offerQa(id), k = offerKeys(id), d = offerDetail(id), b = offerBeh(id);
+    if (b.length && (what === "both" || what === "beh")) acceptBeh(b);
     if (d && (what === "both" || what === "detail")) { if (!S.settings.lookFeelPrev) S.settings.lookFeelPrev = { editor: (S.settings.editorLayout || {}).mode || "panel" }; setEditorMode(d); }
     if (q && (what === "both" || what === "qa")) { S.settings.quickAddMode = q; S.settings.quickAddModeChosen = true; }
     if (k && (what === "both" || what === "keys")) S.settings.keyPreset = k;
@@ -204,22 +232,24 @@ const LF = (() => {
   }
 
   /* ---------- Settings → Appearance → Look and feel ---------- */
-  const QA_NAMES = { mindwtr: "Mindwtr", todoist: "Todoist", ticktick: "TickTick", superprod: "Super Productivity", vikunja: "Vikunja", trellis: "Trellis" };
+  const QA_NAMES = { mindwtr: "Mindwtr", todoist: "Todoist", ticktick: "TickTick", superprod: "Super Productivity", vikunja: "Vikunja", trellis: "Trellis", mstodo: "Microsoft To Do" };
   const keyName = k => (typeof KEY_PRESET_LABELS !== "undefined" && KEY_PRESET_LABELS[k]) || k;
+  /** Settings → Appearance → Look and feel: the look cards, the offer after picking one, and the slip-box notes look. */
   function settingsHTML() {
     const cur = mode();
     const cards = ORDER.map(id => { const m = MODES[id]; return `<label class="lf-card ${cur === id ? "on" : ""}"><input type="radio" name="lfMode" value="${id}" ${cur === id ? "checked" : ""} data-act-change="lf-set"><span class="lf-swatch" style="--lf-a:${m.sw[0]};--lf-b:${m.sw[1]}" aria-hidden="true"></span><span class="lf-ct"><b>${H(m.label())}</b><span class="sub">${H(m.desc())}</span></span></label>`; }).join("");
     let offer = "";
     const oid = S.ui && S.ui.lfOffer;
     if (oid && MODES[oid]) {
-      const q = offerQa(oid), k = offerKeys(oid), d = offerDetail(oid);
-      if (q || k || d) {
+      const q = offerQa(oid), k = offerKeys(oid), d = offerDetail(oid), b = offerBeh(oid);
+      if (q || k || d || b.length) {
         const parts = [];
         if (q) parts.push(IT("offerQa", "the {name} quick-add syntax", { name: QA_NAMES[q] || q }));
         if (k) parts.push(IT("offerKeys", "the {name} keyboard shortcuts", { name: keyName(k) }));
         if (d) parts.push(L("cho.lfDetail", { mode: L(DETAIL[d]) }));
+        if (b.length) parts.push(RX("r10Beh", "{name}'s defaults ({list})")({ name: QA_NAMES[oid] || MODES[oid].label(), list: b.map(x => x.label).join(", ") }));
         const one = parts.length === 1, bt = (v, l, p) => `<button type="button" class="btn sm ${p ? "primary" : ""}" data-act="lf-offer" data-v="${v}">${H(l)}</button>`;
-        offer = `<div class="callout lf-offer" role="status"><p>${H(IT("offer", "Also switch to {what}?", { what: parts.slice(0, -1).join(", ") + (one ? "" : IT("and", " and ")) + parts[parts.length - 1] }))}</p><div class="hstack">${one ? "" : bt("both", q && k && !d ? IT("offerBoth", "Switch both") : L("cho.lfAll"), 1)}${q ? bt("qa", IT("offerQaBtn", "Quick add only"), one) : ""}${k ? bt("keys", IT("offerKeysBtn", "Shortcuts only"), one) : ""}${d ? bt("detail", L("cho.lfDetailBtn"), one) : ""}${bt("no", IT("offerNo", "Keep my settings"))}<button type="button" class="btn sm" data-act="lf-more" data-v="${H(oid)}">${H(L("cho.lfMore", { name: MODES[oid].label() }))}</button></div></div>`;
+        offer = `<div class="callout lf-offer" role="status"><p>${H(IT("offer", "Also switch to {what}?", { what: parts.slice(0, -1).join(", ") + (one ? "" : IT("and", " and ")) + parts[parts.length - 1] }))}</p><div class="hstack">${one ? "" : bt("both", q && k && !d && !b.length ? IT("offerBoth", "Switch both") : L("cho.lfAll"), 1)}${q ? bt("qa", IT("offerQaBtn", "Quick add only"), one) : ""}${k ? bt("keys", IT("offerKeysBtn", "Shortcuts only"), one) : ""}${d ? bt("detail", L("cho.lfDetailBtn"), one) : ""}${b.length ? bt("beh", RX("r10BehBtn", "Defaults only")(), one) : ""}${bt("no", IT("offerNo", "Keep my settings"))}<button type="button" class="btn sm" data-act="lf-more" data-v="${H(oid)}">${H(L("cho.lfMore", { name: MODES[oid].label() }))}</button></div></div>`;
       }
     }
     const n = notesLook();

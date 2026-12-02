@@ -23,6 +23,7 @@ const KP = (() => {
         if (el) break;
         const h = $(`#drawer .dsec[data-dsec="${key}"]:not(.open) .dsec-h`); if (h) { h.click(); el = find(); }
       }
+      if (el && el.type === "file") { const lab = el.closest("label") || el; lab.scrollIntoView({ block: "center" }); el.click(); return; } // Vikunja f: the file picker (VK-T13)
       if (el) { el.scrollIntoView({ block: "center" }); el.focus(); }
     }, 40);
   }
@@ -114,7 +115,7 @@ const KP = (() => {
       chords: { o: () => go(S.settings.homeRoute || "focus"), u: () => go("upcoming"), p: () => go("projects"), a: () => go("contexts"), l: () => viewKind("list"), t: () => viewKind("table"), k: () => viewKind("kanban"), g: () => viewKind("gantt") },
       keys: {
         "Ctrl+e": toggleMenu, t: () => done(cur()), T: () => { const t = cur(); if (!t) return false; done(t); closeDrawer(); }, a: () => field(cur(), "#d-assignee"), l: () => field(cur(), "#d-newtag"), d: () => field(cur(), "#d-due"),
-        "Alt+r": () => field(cur(), "#d-rem-custom"), R: () => field(cur(), "#d-rem-custom"), e: () => field(cur(), notes), p: () => field(cur(), prio), c: () => field(cur(), '#drawer [data-act="d-color"]'), f: () => field(cur(), "#d-file-l", "#d-linkurl"),
+        "Alt+r": () => field(cur(), "#d-rem-custom"), R: () => field(cur(), "#d-rem-custom"), e: () => field(cur(), notes), p: () => field(cur(), prio), c: () => field(cur(), '#drawer [data-act="d-color"]'), f: () => field(cur(), "#d-file", "#d-linkurl"),
         r: () => field(cur(), "#d-relq"), m: () => field(cur(), "#d-proj"), s: () => star(cur()), u: () => { const t = cur(); if (t && t.projectId) go("project-" + t.projectId); else return false; },
         Delete: () => del(cur()), Backspace: () => del(cur()), ".": () => dotCopy(cur()), "Ctrl+.": () => { const t = cur(); if (t) copy(taskUrl(t), "Task link copied"); },
       },

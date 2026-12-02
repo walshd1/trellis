@@ -7,7 +7,8 @@
  *   resize with the keyboard (Wider / Narrower / Taller / Shorter, or the arrow keys on the corner handle) or by dragging
  *   the corner handle (snaps to cells), remove. At phone width the grid is one column.
  *   Your work: a profile page of the items assigned to you, created by you and subscribed to, with counts (open, overdue,
- *   done in 30 days, by state group) and your recent activity. "Me" is read through mine(t) / byMe(v): free-text names
+ *   done in 30 days, by state group), charts (open items by priority, items by state group, completions in the last 12
+ *   weeks) and your recent activity; "Work of" opens the same page for a shared-space member or an assignee (S.ui.pld.who). "Me" is read through mine(t) / byMe(v): free-text names
  *   (settings.myName, "me") and shared-space member ids (TrellisSpaces memberId) both count, so assignees stay whatever the
  *   assignee model holds.
  * API: PlaneDash = {body(meta), mine(t), byMe(v), test}. Tests: test/plane-b.smoke.js (PGS-91, PGS-99). */
@@ -32,8 +33,21 @@ const PlaneDash = (() => {
   const keyOf = a => lc(a && typeof a === "object" ? a.id || a.name : a);
   /** An item's assignees as plain keys: names or member ids, whatever the item holds. */
   const assigneeKeys = t => [].concat(Array.isArray(t.assignees) ? t.assignees : [], t.assignee ? [t.assignee] : []).map(keyOf).filter(Boolean);
-  const mine = t => { const k = myKeys(); return assigneeKeys(t).some(a => k.has(a)); };
-  const byMe = v => myKeys().has(keyOf(v));
+  const mine = (t, k = myKeys()) => assigneeKeys(t).some(a => k.has(a));
+  const byMe = (v, k = myKeys()) => k.has(keyOf(v));
+  /** Everyone whose work page can open: shared-space members (by id, with their name) and the assignee names items hold. → [{key, name}] */
+  function people() {
+    const out = new Map(); const mk = myKeys();
+    try { TrellisSpaces.list().forEach(s => (s.members || []).forEach(m => { if (m && m.id && m.id !== s.memberId && !out.has(lc(m.id))) out.set(lc(m.id), { key: m.id, name: m.name || m.id }); })); } catch (e) { /* no shared spaces */ }
+    const named = new Set([...out.values()].map(x => lc(x.name)));
+    all().filter(t => !t.deletedAt).forEach(t => assigneeKeys(t).forEach(a => { if (!mk.has(a) && !out.has(a) && !named.has(a)) out.set(a, { key: a, name: [].concat(t.assignees || [], t.assignee || []).map(x => (x && typeof x === "object" ? x.name || x.id : x)).find(x => lc(x) === a) || a }); }));
+    return [...out.values()].sort((x, y) => String(x.name).localeCompare(String(y.name)));
+  }
+  /** The keys that stand for a person on their work page: "" is you; a member id also matches their name. */
+  function keysFor(who) {
+    if (!who) return myKeys();
+    const p = people().find(x => lc(x.key) === lc(who)); return new Set([lc(who)].concat(p ? [lc(p.name)] : []).filter(Boolean));
+  }
 
   /* ---------- dashboards ---------- */
   const BUILTIN = ["assigned", "created", "cycles", "recent", "stickies", "work"];
@@ -104,22 +118,37 @@ const PlaneDash = (() => {
 
   /* ---------- Your work ---------- */
   const isOpenT = t => !t.deletedAt && isOpen(t);
-  /** The Your work page: assigned, created and subscribed items, and recent activity, with tabs. */
+  /** Horizontal bars of [label, count] rows in the given order (the work page's charts). */
+  const bars = (rows, label) => `<div class="plr-bars pld-chart" role="img" aria-label="${esc(label + ": " + rows.map(([l, n]) => l + " " + n).join(", "))}">${rows.map(([l, n]) => `<div class="plr-bar"><span class="plr-bl">${esc(l)}</span><span class="plr-bt"><i style="width:${(n / Math.max(1, ...rows.map(r => r[1])) * 100).toFixed(1)}%"></i></span><b>${n}</b></div>`).join("")}</div>`;
+  /** Items completed in each of the last 12 weeks (oldest first) as columns. */
+  function weeksChart(ts) {
+    const wk = 7 * 864e5; const end = new Date(today() + "T00:00:00").getTime() + 864e5; const n = Array(12).fill(0);
+    ts.forEach(t => { const c = t.completedAt; if (!c || c >= end || c < end - 12 * wk) return; n[11 - Math.floor((end - 1 - c) / wk)]++; });
+    const max = Math.max(1, ...n); const label = T("weeks", "Completed in the last 12 weeks");
+    return `<figure class="pld-wk"><figcaption class="muted pl-small">${esc(label)}</figcaption><svg viewBox="0 0 240 64" role="img" aria-label="${esc(label + ": " + n.join(", "))}">${n.map((v, i) => `<rect x="${i * 20 + 2}" y="${(60 - v / max * 56).toFixed(1)}" width="16" height="${(v / max * 56).toFixed(1)}" rx="2" fill="var(--accent)"><title>${v}</title></rect>`).join("")}<line x1="0" y1="60.5" x2="240" y2="60.5" stroke="var(--line)"/></svg></figure>`;
+  }
+  /** The Your work page (yours, or a member's through "Work of"): assigned, created and subscribed items, counts, charts and recent activity, with tabs. */
   function workBody() {
-    const u = ui(); const ts = all().filter(t => !t.deletedAt);
-    const sets = { assigned: ts.filter(t => mine(t)), created: ts.filter(t => byMe(t.createdBy)), subscribed: ts.filter(t => t.subscribed === true) };
-    const mineAll = ts.filter(t => mine(t) || byMe(t.createdBy)); const open = mineAll.filter(isOpenT); const td = today();
+    const u = ui(); const ts = all().filter(t => !t.deletedAt); const K = keysFor(u.who); const who = u.who ? people().find(x => lc(x.key) === lc(u.who)) : null;
+    const sets = { assigned: ts.filter(t => mine(t, K)), created: ts.filter(t => byMe(t.createdBy, K)), subscribed: who ? [] : ts.filter(t => t.subscribed === true) };
+    const mineAll = ts.filter(t => mine(t, K) || byMe(t.createdBy, K)); const open = mineAll.filter(isOpenT); const td = today();
     const overdue = open.filter(t => t.due && String(t.due).slice(0, 10) < td).length; const since = Date.now() - 30 * 864e5;
     const done30 = mineAll.filter(t => t.completedAt && t.completedAt >= since).length; const pr = Plane.progress(mineAll, planeGroupOf);
-    const name = String(S.settings.myName || "").trim() || X("me", "Me");
+    const name = who ? String(who.name) : String(S.settings.myName || "").trim() || X("me", "Me");
     const stat = (n, l) => `<div class="pld-stat"><b class="mono">${n}</b><span class="muted">${esc(l)}</span></div>`;
-    let h = `<div class="pld-me"><span class="pld-av" aria-hidden="true">${esc(name.slice(0, 1).toUpperCase())}</span><div><h2 class="pld-name">${esc(name)}</h2>${S.settings.myName ? "" : `<p class="muted pl-small">${esc(X("w.assignedEmpty", "Nothing is assigned to you. Set your name in a Filters menu (My items) or Settings."))}</p>`}</div></div>`;
+    const ppl = people();
+    const pick = ppl.length ? `<label class="lbl pld-who">${esc(T("whose", "Work of"))} <select class="ctl sm" data-act-change="pld-who" aria-label="${esc(T("whose", "Work of"))}"><option value="">${esc(X("me", "Me"))}</option>${ppl.map(x => `<option value="${esc(x.key)}" ${who && who.key === x.key ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : "";
+    let h = `<div class="pld-me"><span class="pld-av" aria-hidden="true">${esc(name.slice(0, 1).toUpperCase())}</span><div><h2 class="pld-name">${esc(name)}</h2>${S.settings.myName || who ? "" : `<p class="muted pl-small">${esc(X("w.assignedEmpty", "Nothing is assigned to you. Set your name in a Filters menu (My items) or Settings."))}</p>`}</div>${pick}</div>`;
     h += `<div class="pld-stats" role="group" aria-label="${esc(X("w.work", "Your work"))}">${stat(sets.assigned.filter(isOpenT).length, X("w.assigned", "Assigned to me"))}${stat(sets.created.length, X("w.created", "Created by me"))}${stat(sets.subscribed.length, X("subscribed", "Subscribed"))}${stat(overdue, T("overdue", "Overdue"))}${stat(done30, T("done30", "Done in 30 days"))}</div>`;
     h += `<div class="plh-work pld-groups">${Plane.GROUPS.map(g => `<span class="plh-wk">${PLV.stateIcon(g.key, g.color)}<b class="mono">${pr.byGroup[g.key]}</b><span class="muted">${esc(X("sg." + g.key, g.label))}</span></span>`).join("")}</div>`;
+    // charts (FULL-PLANE 99): open items by priority and by state group, and the last 12 weeks of completions
+    const byPrio = new Map(); open.forEach(t => { const l = t.priority ? prioLabel(t.priority) : LX("plx.noPriority", "No priority"); byPrio.set(l, (byPrio.get(l) || 0) + 1); });
+    h += `<div class="pld-charts"><section class="card"><b>${esc(T("byPrio", "Open items by priority"))}</b>${byPrio.size ? bars([...byPrio.entries()].sort((a, b) => b[1] - a[1]), T("byPrio", "Open items by priority")) : `<p class="muted">${esc(X("noItems", "No work items yet."))}</p>`}</section>`
+      + `<section class="card"><b>${esc(T("byState", "Items by state"))}</b>${bars(Plane.GROUPS.map(g => [X("sg." + g.key, g.label), pr.byGroup[g.key] || 0]), T("byState", "Items by state"))}</section><section class="card">${weeksChart(mineAll)}</section></div>`;
     const tabs = [["assigned", X("w.assigned", "Assigned to me")], ["created", X("w.created", "Created by me")], ["subscribed", X("subscribed", "Subscribed")], ["activity", T("activity", "Recent activity")]];
     h += `<nav class="zk-tabs pld-tabs" role="tablist" aria-label="${esc(X("w.work", "Your work"))}">${tabs.map(([k, l]) => `<button type="button" role="tab" class="zk-tab ${u.tab === k ? "on" : ""}" aria-selected="${u.tab === k}" data-act="pld-tab" data-v="${k}">${esc(l)}${k !== "activity" ? ` <span class="n">${sets[k].filter(isOpenT).length}</span>` : ""}</button>`).join("")}</nav>`;
     if (u.tab === "activity") {
-      const feed = OrgX.activityFeed(ts.filter(t => mine(t) || byMe(t.createdBy) || (t.activity || []).some(a => byMe(a.by))), [], { limit: 30 }).filter(e => byMe(e.by));
+      const feed = OrgX.activityFeed(ts.filter(t => mine(t, K) || byMe(t.createdBy, K) || (t.activity || []).some(a => byMe(a.by, K))), [], { limit: 30 }).filter(e => byMe(e.by, K));
       h += feed.length ? `<div class="list pld-act">${feed.map(e => `<div class="row" data-act="open" data-id="${esc(e.taskId)}" role="button" tabindex="0"><div class="row-main"><div class="row-title">${esc(e.title || "")}</div><div class="row-meta"><span>${esc(actLine(e))}</span><span>${esc(new Date(e.at).toLocaleString())}</span></div></div></div>`).join("")}</div>` : `<p class="muted">${esc(LX("ox.actEmpty", "No activity yet"))}</p>`;
     } else {
       const rows = sets[u.tab].filter(isOpenT).sort(byDefault);
@@ -130,6 +159,7 @@ const PlaneDash = (() => {
   /** One activity entry's label (added, completed, deleted, changed). */
   const actLine = e => (e.kind === "added" ? LX("ox.actLineAdded", "Added") : e.kind === "completed" ? LX("ox.actLineDone", "Completed") : e.kind === "deleted" ? LX("ox.actLineDeleted", "Deleted") : e.kind === "reopened" ? LX("ox.actLineReopened", "Reopened") : LX("ox.actLineChanged", "Changed {field}: {from} → {to}", { field: e.field, from: String(e.from == null ? "—" : e.from).slice(0, 40), to: String(e.to == null ? "—" : e.to).slice(0, 40) }));
   ACT["pld-tab"] = (el, e, c) => { ui().tab = c.v; renderBody(); };
+  ACT["pld-who"] = el => { ui().who = el.value || ""; renderBody(); }; // a member's profile: the same page for them
 
   /** BODY pld: the Your work page, the Dashboards list or one dashboard by route. */
   function body(m) {
@@ -147,9 +177,10 @@ const PlaneDash = (() => {
   .pld-rz{position:absolute;right:2px;bottom:2px;width:18px;height:18px;border:0;padding:0;cursor:nwse-resize;background:linear-gradient(135deg,transparent 50%,var(--muted) 50%);border-radius:0 0 6px 0;opacity:.7}.pld-rz:focus-visible{outline:2px solid var(--accent);opacity:1}
   .pld-me{display:flex;gap:12px;align-items:center;margin-bottom:12px}.pld-av{width:48px;height:48px;border-radius:50%;background:var(--accent);color:var(--bg);display:grid;place-items:center;font-size:22px;font-weight:700;flex:0 0 auto}.pld-name{margin:0}
   .pld-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:10px}.pld-stat{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column}.pld-stat b{font-size:24px}
+  .pld-who{margin-inline-start:auto}.pld-me{flex-wrap:wrap}.pld-charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:8px;margin-bottom:10px}.pld-charts .card{display:flex;flex-direction:column;gap:6px;min-width:0}.pld-wk{margin:0}.pld-wk svg{width:100%;height:64px}
   .pld-groups{margin-bottom:10px}.pld-tabs{margin-bottom:8px;flex-wrap:wrap}
   @media (max-width:600px){.pld-grid{grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(150px,auto)}.pld-w{grid-column:auto!important;grid-row:auto!important}}
   `);
-  return Object.assign(W, { body, mine, byMe, myKeys, assigneeKeys, list });
+  return Object.assign(W, { body, mine, byMe, myKeys, assigneeKeys, list, people, keysFor });
 })();
 globalThis.PlaneDash = PlaneDash; // read as globalThis.PlaneDash by the start-up stub that loads this file

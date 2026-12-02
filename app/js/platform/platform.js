@@ -827,7 +827,7 @@ const TrellisPlatform = (() => {
   const DL = { queue: [], seen: new Map() };
   function addToInbox(text, notes) {
     const t = String(text || "").trim(); if (!t) return null;
-    const task = W.quickAdd(t.slice(0, 2000), Object.assign({ status: "inbox" }, notes ? { notes } : {}));
+    const task = W.quickAdd(t.slice(0, 2000), Object.assign({ status: "inbox" }, notes ? { notes } : {}), { shared: true });
     rescheduleSoon(); return task;
   }
   function handleDeepLink(url) {

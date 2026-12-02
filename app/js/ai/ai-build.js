@@ -25,6 +25,10 @@ const AIB = (() => {
   const idOf = v => String(v == null ? "" : v).trim().replace(/^\[?(?:t|p|pr):/, "").replace(/\]$/, "");
   const tags = v => arr(v).map(x => line(x, 40).toLowerCase().replace(/^[#+]/, "").replace(/\s+/g, "-")).filter(Boolean).slice(0, 8);
   const STS = ["inbox", "next", "waiting", "someday", "reference"];
+  /* the app's whole priority scale (core.js PRIO_NAMES: 0 none … 4 urgent, 5 do now), as a number or a word (FULL-PLANE bug 5) */
+  const PRIO_WORDS = { none: 0, low: 1, medium: 2, normal: 2, high: 3, urgent: 4, "do now": 5, p1: 4, p2: 3, p3: 2, p4: 1 };
+  /** A proposed priority (0–5, a digit string or a word such as "urgent") → the app's number, or null when it isn't one. */
+  const prio = v => { const n = typeof v === "string" && /^\d$/.test(v.trim()) ? +v : typeof v === "string" ? PRIO_WORDS[v.trim().toLowerCase()] : v; return Number.isInteger(n) && n >= 0 && n <= 5 ? n : null; };
   const liveTask = id => { const t = S.tasks[idOf(id)]; return t && !t.deletedAt ? t : null; };
   const liveProj = id => { const p = S.projects[idOf(id)]; return p && !p.deletedAt ? p : null; };
   const livePage = id => { const p = W.AFP && AFP.get(idOf(id)); return p && !p.deletedAt && !p.locked && !p.otype ? p : null; };
@@ -44,7 +48,7 @@ const AIB = (() => {
       const f = {}; const t = line(c.title, 300); if (t) f.title = t;
       if (typeof c.notes === "string" && c.notes.trim()) f.notes = str(c.notes, 4000);
       if (date(c.due)) f.due = c.due; if (STS.includes(c.status)) f.status = c.status;
-      if (Array.isArray(c.tags) && c.tags.length) f.tags = tags(c.tags); if ([0, 1, 2, 3].includes(c.priority)) f.priority = c.priority;
+      if (Array.isArray(c.tags) && c.tags.length) f.tags = tags(c.tags); const pr = prio(c.priority); if (pr != null) f.priority = pr;
       return f;
     };
     arr(list).slice(0, 60).forEach(c => {
@@ -178,7 +182,7 @@ const AIB = (() => {
 
   /* ---------- AI chat: "Make changes" ---------- */
   const BUILD = `You help the user change their Trellis (a GTD task manager) by proposing changes; the user reviews them before anything is saved. Use only the ids given below (the part after "t:", "p:" or "pr:"). Reply with only JSON: {"summary": string (one or two sentences in the user's language), "changes": [change]}. A change is one of:
-{"do":"create_task","ref":string,"title":string,"notes":string?,"due":"YYYY-MM-DD"?,"status":"inbox"|"next"|"waiting"|"someday"|"reference"?,"project":project id or the ref of a project created here?,"tags":[string]?,"priority":0|1|2|3?}
+{"do":"create_task","ref":string,"title":string,"notes":string?,"due":"YYYY-MM-DD"?,"status":"inbox"|"next"|"waiting"|"someday"|"reference"?,"project":project id or the ref of a project created here?,"tags":[string]?,"priority":0|1|2|3|4|5? (0 none, 1 low, 2 medium, 3 high, 4 urgent, 5 do now)}
 {"do":"update_task","id":task id, and only the fields of create_task to change}
 {"do":"complete_task","id":task id}
 {"do":"create_project","ref":string,"name":string,"notes":string?,"due":"YYYY-MM-DD"?}
