@@ -727,9 +727,48 @@ const TrellisSync = (() => {
       async remove(id) { await call("trash_file", { fileId: id }); },
     };
   }
-  /* WebDAV for native/PWA builds (the artifact's CSP blocks it). id = absolute file URL. */
+  /**
+   * The sync server's WebDAV relay (server/src/webdav-proxy.js) as a fetch for WebDavTransport: the plain web page reaches a
+   * WebDAV folder that sends no CORS headers through the user's own Trellis Sync server. proxy {base, token, fetch?};
+   * folder: the WebDAV folder address, saved on the server first (the relay only reaches that folder).
+   */
+  function WebDavRelay(proxy, folder) {
+    const pf = proxy.fetch || (typeof fetch === "function" ? fetch.bind(globalThis) : null);
+    const api = (p, o) => pf(String(proxy.base || "").replace(/\/+$/, "") + p, Object.assign({}, o, { headers: { Authorization: "Bearer " + proxy.token, "Content-Type": "application/json" } }));
+    let want = String(folder || ""); try { const u = new URL(want); u.pathname = u.pathname.replace(/\/*$/, "/"); want = u.href; } catch (e) { /* the server refuses it */ }
+    let ready = null;
+    const ensure = () => ready || (ready = (async () => {
+      const r = await api("/v1/webdav", { method: "GET" });
+      if (!r.ok) throw { code: r.status === 401 || r.status === 403 ? "needs_reauth" : "server_unavailable", message: r.status === 404 ? "Your sync server can't relay WebDAV (update it, or ask its admin to allow it)." : `The sync server's WebDAV relay answered HTTP ${r.status}.` };
+      const j = await r.json().catch(() => null);
+      if (!j || j.url !== want) {
+        const put = await api("/v1/webdav", { method: "PUT", body: JSON.stringify({ url: want }) });
+        if (!put.ok) { const e = await put.json().catch(() => null); throw { code: "tool_error", message: "The sync server won't relay to this WebDAV address: " + ((e && (e.message || e.error)) || "HTTP " + put.status) }; }
+      }
+    })().catch(e => { ready = null; throw e; }));
+    return async (url, init = {}) => {
+      await ensure();
+      const r = await api("/v1/webdav/request", { method: "POST", body: JSON.stringify({ method: init.method || "GET", url, headers: init.headers || {}, body: init.body == null ? undefined : String(init.body) }) });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j) return { ok: false, status: r.status === 403 ? 403 : 502, headers: { get: () => null }, text: async () => String((j && (j.message || j.error)) || "") };
+      const h = j.headers || {};
+      return { ok: j.status >= 200 && j.status < 300, status: j.status, headers: { get: k => h[String(k).toLowerCase()] || null }, text: async () => String(j.body || "") };
+    };
+  }
+  /* WebDAV: native/PWA builds directly; the plain web page directly when the server sends CORS headers, else through the sync
+     server's relay (opts.proxy {base, token}: WebDavRelay; opts.via "auto" | "direct" | "proxy"). id = absolute file URL. */
   function WebDavTransport(opts = {}) {
-    const f = opts.fetch || (typeof fetch === "function" ? fetch.bind(globalThis) : null);
+    const direct = opts.fetch || (typeof fetch === "function" ? fetch.bind(globalThis) : null);
+    const relay = opts.proxy && opts.proxy.base && opts.proxy.token ? WebDavRelay(opts.proxy, opts.url) : null;
+    let via = relay ? opts.via || "auto" : "direct";
+    // a browser refusing a cross-origin answer (no CORS headers) throws a TypeError, like a network failure: then the relay
+    const f = async (url, init) => {
+      if (via !== "proxy") {
+        try { return await direct(url, init); }
+        catch (e) { if (!relay || via === "direct" || !(e instanceof TypeError)) throw e; via = "proxy"; }
+      }
+      return relay(url, init);
+    };
     let base = String(opts.url || "").replace(/\/+$/, "") + "/" + encodeURIComponent(opts.folder || FOLDER) + "/";
     const headers = extra => Object.assign({}, opts.username || opts.password ? { Authorization: "Basic " + (typeof btoa === "function" ? btoa(unescape(encodeURIComponent(`${opts.username || ""}:${opts.password || ""}`))) : Buffer.from(`${opts.username || ""}:${opts.password || ""}`).toString("base64")) } : {}, extra || {});
     const fail = r => { throw { code: r.status === 401 || r.status === 403 ? "needs_reauth" : r.status >= 500 ? "server_unavailable" : "tool_error", message: `WebDAV ${r.status}` }; };
@@ -737,6 +776,8 @@ const TrellisSync = (() => {
     async function ensure() { if (ready) return; const r = await f(base, { method: "MKCOL", headers: headers() }); if (!(r.ok || r.status === 405 || r.status === 301)) { if (r.status === 401 || r.status === 403) fail(r); } ready = true; }
     return {
       kind: "webdav",
+      /** "direct" or "proxy": how this transport reaches the folder now. */
+      get via() { return via; },
       async list() {
         await ensure();
         const r = await f(base, { method: "PROPFIND", headers: headers({ Depth: "1", "Content-Type": "application/xml" }), body: `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:getlastmodified/></d:prop></d:propfind>` });
@@ -781,7 +822,7 @@ const TrellisSync = (() => {
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
     pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
     runFileSync, runServerSync, runProvider, MemoryTransport,
-    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_MAX, ENC_V, encryptBatch, openBatch, encryptBatch4, decryptBatch4, verifySig, sigHash, runEncSnapshot, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
+    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_MAX, ENC_V, encryptBatch, openBatch, encryptBatch4, decryptBatch4, verifySig, sigHash, runEncSnapshot, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, WebDavRelay, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
     providers, registerSyncProvider };
 })();
 const SYNC_PROVIDERS = TrellisSync.providers;
@@ -871,11 +912,17 @@ registerSyncProvider({
   },
 });
 registerSyncProvider({
-  id: "webdav", label: "WebDAV (apps only)", kind: "files", appsOnly: true,
-  available: () => typeof window !== "undefined" && !!window.TRELLIS_PLATFORM,
+  // the apps directly; the plain web page directly when the WebDAV server allows this page (CORS), else through the user's
+  // Trellis Sync server (its WebDAV relay, FULL-SUPERPROD SP-D04); not in the claude.ai artifact (its CSP blocks both)
+  id: "webdav", label: "WebDAV", kind: "files",
+  available: () => typeof window !== "undefined" && (!!window.TRELLIS_PLATFORM || (typeof fetch === "function" && !(window.claude && typeof window.claude.use === "function"))),
   settingsHTML: () => { const c = (typeof TrellisStorage !== "undefined" && TrellisStorage.meta.get("webdav", {})) || {}; const e = typeof esc === "function" ? esc : String;
-    return `<div class="fl-grid"><label>Server folder URL<input class="ctl" data-px-webdav="url" value="${e(c.url || "")}" placeholder="https://cloud.example.com/remote.php/dav/files/me"></label><label>User name<input class="ctl" data-px-webdav="username" value="${e(c.username || "")}" autocomplete="username"></label><label>Password or app token<input class="ctl" type="password" data-px-webdav="password" value="${e(c.password || "")}" autocomplete="current-password"></label></div><p class="muted" style="margin:0;font-size:12px">Saved on this device only. Trellis creates a “Trellis Sync” folder there.</p>`; },
-  sync: (local, ctx) => { const c = TrellisStorage.meta.get("webdav", {}); if (!c.url) throw { code: "selection_required", message: "Enter the WebDAV server URL first." }; return TrellisSync.runFileSync({ transport: TrellisSync.WebDavTransport(c), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now }); },
+    return `<div class="fl-grid"><label>Server folder URL<input class="ctl" data-px-webdav="url" value="${e(c.url || "")}" placeholder="https://cloud.example.com/remote.php/dav/files/me"></label><label>User name<input class="ctl" data-px-webdav="username" value="${e(c.username || "")}" autocomplete="username"></label><label>Password or app token<input class="ctl" type="password" data-px-webdav="password" value="${e(c.password || "")}" autocomplete="current-password"></label></div><p class="muted" style="margin:0;font-size:12px">Saved on this device only. Trellis creates a “Trellis Sync” folder there. In the browser, a server that doesn’t allow this page (CORS) is reached through your Trellis Sync server when one is set up.</p>`; },
+  sync: async (local, ctx) => {
+    const c = TrellisStorage.meta.get("webdav", {}); if (!c.url) throw { code: "selection_required", message: "Enter the WebDAV server URL first." };
+    const proxy = !window.TRELLIS_PLATFORM && window.W6D && typeof W6D.syncServer === "function" ? await W6D.syncServer().catch(() => null) : null;
+    return TrellisSync.runFileSync({ transport: TrellisSync.WebDavTransport(Object.assign({}, c, proxy ? { proxy } : {})), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now });
+  },
 });
 registerSyncProvider({
   id: "folder", label: "Folder on this device (apps only)", kind: "files", appsOnly: true,

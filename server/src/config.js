@@ -141,6 +141,10 @@ function loadConfig(env = process.env) {
     hookAllowHosts: list(env.TRELLIS_SYNC_HOOK_ALLOW_HOSTS),
     // task-source base URLs (Jira, GitLab, Gitea … on the LAN) that may be private; every other address must be public
     sourceAllowHosts: list(env.TRELLIS_SYNC_SOURCE_ALLOW_HOSTS),
+    // the web page's WebDAV relay (src/webdav-proxy.js, /v1/webdav): on unless TRELLIS_SYNC_WEBDAV_PROXY=0; WebDAV hosts that may
+    // be private or plain http (a NAS on the LAN); every other address must be public https
+    webdavProxy: env.TRELLIS_SYNC_WEBDAV_PROXY === undefined || env.TRELLIS_SYNC_WEBDAV_PROXY === "" ? true : bool(env.TRELLIS_SYNC_WEBDAV_PROXY),
+    webdavAllowHosts: list(env.TRELLIS_SYNC_WEBDAV_ALLOW_HOSTS),
     vapidSubject: (env.TRELLIS_SYNC_VAPID_SUBJECT || "").trim(),
     vapidPublicKey: (env.TRELLIS_SYNC_VAPID_PUBLIC_KEY || "").trim(),
     vapidPrivateKey: (env.TRELLIS_SYNC_VAPID_PRIVATE_KEY || "").trim(),

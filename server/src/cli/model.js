@@ -8,7 +8,8 @@
  *                       due.before:fri, priority:H, virtual tags +OVERDUE …) and QuickAdd.twDate (Taskwarrior date words);
  *   vendor/urgency.js   the urgency formula and Taskwarrior's default coefficients (app/lib/urgency.js);
  *   vendor/tw-prio.js   the shared H / M / L priority table (app/lib/tw-prio.js);
- *   vendor/tw-export.js the app's Taskwarrior export mapping (app/js/taskwarrior/taskwarrior.js TWA.toExport).
+ *   vendor/tw-export.js the app's Taskwarrior export mapping (app/js/taskwarrior/taskwarrior.js TWA.toExport);
+ *   vendor/twb.js       impliedDefaults: the tags, contexts, project and priority a context's filter gives a new task.
  */
 const { QuickAdd, Filter } = require("../../vendor/parse.js");
 const U = require("../../vendor/urgency.js");
@@ -19,6 +20,7 @@ const { CliError } = require("./config");
 globalThis.TrellisSyncMerge = globalThis.TrellisSyncMerge || require("../../vendor/sync-merge.js");
 globalThis.TwPrio = globalThis.TwPrio || TP;
 const TWA = require("../../vendor/tw-export.js");
+const TWB = require("../../vendor/twb.js"); // app/lib/twb.js: a context's write defaults (impliedDefaults)
 
 const DAY = 86400000;
 const pad2 = n => String(n).padStart(2, "0");
@@ -90,15 +92,24 @@ function compileFilter(words, { projects = {}, tasks = [], active = {}, now = ne
   const src = words.join(" ").trim();
   const lim = Filter.limitOf(src);
   if (lim.error) throw new CliError(lim.error, 2);
-  const rest = lim.query;
+  // project:Home.Garden (Taskwarrior's dotted path) names the project by its path: the filter language takes its id
+  const rest = lim.query.replace(/(^|\s)((?:project|proj|pro)(?:\.[a-z]+)?):("[^"]+"|[^\s"()]+)/gi, (all, sp, key, v) => {
+    const name = v.replace(/^"(.*)"$/, "$1");
+    if (!name.includes(".")) return all;
+    const p = projectByName(projects, name);
+    return p ? `${sp}${key}:${p.id}` : all;
+  });
   const byId = Object.fromEntries(tasks.map(t => [t.id, t]));
-  const ctx = { projects, now, weekStart: 1, tasks: byId, activeId: Object.keys(active)[0] || null };
+  const ids = Object.keys(active);
+  const ctx = { projects, now, weekStart: 1, tasks: byId, activeId: ids[0] || null, activeIds: ids }; // every started task is +ACTIVE
   const tests = []; let wantsDone = false, wantsDeleted = false;
   const tokens = GROUPING.test(rest) ? [] : (rest.match(/(?:[^\s"]+(?:"[^"]*")?|"[^"]*")+/g) || []);
   if (GROUPING.test(rest)) {
     const c = Filter.compile(rest, ctx);
     if (c.errors && c.errors.length) throw new CliError(c.errors.join(" "), 2);
-    tests.push(t => c.test(asOpen(t)));
+    const real = /[+-](?:COMPLETED|PENDING)\b/.test(rest); // a status virtual tag inside a group: test the real record
+    if (/\+COMPLETED\b/.test(rest)) wantsDone = true;
+    tests.push(real ? t => c.test(t) : t => c.test(asOpen(t)));
   }
   for (const tok of tokens) {
     let m;
@@ -116,6 +127,14 @@ function compileFilter(words, { projects = {}, tasks = [], active = {}, now = ne
       const has = t => (t.tags || []).some(x => { const s = String(x).toLowerCase(); return s === v || s.startsWith(v + "/"); });
       tests.push(neg ? t => !has(t) : has); continue;
     }
+    // +PENDING / +COMPLETED / +DELETED / +WAITING (and -…): Taskwarrior's status virtual tags, tested on the real record
+    // (the open-looking copy below would never be completed or deleted)
+    if ((m = /^([+-])(PENDING|COMPLETED|DELETED|WAITING)$/.exec(tok))) {
+      const k = m[2].toLowerCase(), neg = m[1] === "-";
+      if (!neg && k === "completed") wantsDone = true;
+      if (!neg && k === "deleted") wantsDeleted = true;
+      tests.push(neg ? t => !STATUS_WORDS[k](t, now) : t => STATUS_WORDS[k](t, now)); continue;
+    }
     if ((m = /^-([A-Z]{2,})$/.exec(tok))) { const c = Filter.compile("+" + m[1], ctx); if (c.errors && c.errors.length) throw new CliError(`filter term '${tok}': ${c.errors.join(" ")}`, 2); tests.push(t => !c.test(asOpen(t))); continue; }
     const c = Filter.compile(tok, ctx);
     if (c.errors && c.errors.length) throw new CliError(`filter term '${tok}': ${c.errors.join(" ")}`, 2);
@@ -126,14 +145,14 @@ function compileFilter(words, { projects = {}, tasks = [], active = {}, now = ne
 /** Filter.compile leaves done and deleted tasks out of every match; a report that shows them tests an open-looking copy. */
 const asOpen = t => (isDone(t) || t.deletedAt ? Object.assign({}, t, { status: isDone(t) ? "next" : t.status, deletedAt: null }) : t);
 
-/** Run a report: base set ∩ filter, sorted. Returns the tasks with their urgency. */
-function runReport(name, data, words, { active = {}, now = new Date() } = {}) {
+/** Run a report: base set ∩ filter (∩ also, the active context), sorted. Returns the tasks with their urgency. */
+function runReport(name, data, words, { active = {}, now = new Date(), also = null } = {}) {
   const R = REPORTS[name]; if (!R) throw new CliError(`unknown report '${name}'`, 2);
   const f = compileFilter(words, { projects: data.projects, tasks: data.tasks, active, now });
   const urg = urgencies(data.tasks, { projects: data.projects, active, settings: data.settings || {}, now });
   // an explicit status: term widens the report's base (`trellis list status:completed`)
   const base = f.wantsDone || f.wantsDeleted ? t => (f.wantsDeleted || !t.deletedAt) : t => R.base(t, now);
-  let rows = data.tasks.filter(t => base(t) && f.test(t));
+  let rows = data.tasks.filter(t => base(t) && f.test(t) && (!also || also(t))); // also: the active context's filter
   const by = {
     urgency: (a, b) => (urg[b.id] || 0) - (urg[a.id] || 0) || (a.createdAt || 0) - (b.createdAt || 0),
     entry: (a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)),
@@ -255,5 +274,5 @@ const twExport = (tasks, projects) => TWA.toExport(tasks, projects);
 
 module.exports = {
   REPORTS, REPORT_NAMES, STATUS_WORDS, isDone, isOpen, deferred, twStatus, toMs, ymd, projPath, urgencies, urgencyTerms, compileFilter, runReport, buildWorkingSet,
-  parseIdWords, resolveIds, parseMods, patchFor, projectByName, ago, relDate, overdue, dueToday, fmtUrg, twExport, uuidFor: TWA.uuidFor, QuickAdd, TP,
+  parseIdWords, resolveIds, parseMods, patchFor, projectByName, ago, relDate, overdue, dueToday, fmtUrg, twExport, uuidFor: TWA.uuidFor, QuickAdd, TP, impliedDefaults: TWB.impliedDefaults,
 };

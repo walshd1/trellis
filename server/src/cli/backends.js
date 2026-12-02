@@ -3,7 +3,9 @@
  * Where the `trellis` command-line client reads and writes tasks. Every backend offers:
  *   load() → {tasks: [every task, done and deleted too], projects: {id: project}, settings, versions: {taskId: version}}
  *   add(input, props), patch(id, fields, version), complete(id, version), remove(id), reopen(id, status, version),
- *   restore(id), addComment(id, text, version), removeComment(id, commentId, version), createProject(name)
+ *   restore(id), addComment(id, text, version, restore?), removeComment(id, commentId, version), createProject(name, parentId?),
+ *   addRaw(title, props) (a title taken as typed: duplicate), purge(id) (a deleted task, for good), contexts() → {contexts},
+ *   defineContext(name, filter), removeContext(idOrName), importTw(text) → {added, updated, …}
  *   writable, describe, key (names the library for the working set and undo journal; a hash, never the token)
  *
  * rest       the sync server's REST API (/v1/tasks …, If-Match with the task versions GET /v1/tasks sends).
@@ -57,12 +59,18 @@ function restBackend(client, { token }) {
     async remove(id) { return (await R("DELETE", `/v1/tasks/${enc(id)}`)).json.task; },
     async reopen(id, status, version) { return (await R("POST", `/v1/tasks/${enc(id)}/reopen`, { body: { status }, ifMatch: version })).json; },
     async restore(id) { return (await R("POST", `/v1/tasks/${enc(id)}/restore`)).json; },
-    async addComment(id, text, version) {
-      try { return (await R("POST", `/v1/tasks/${enc(id)}/comments`, { body: { text }, ifMatch: version })).json; }
+    async addRaw(title, props) { return (await R("POST", "/v1/tasks", { body: { title, props } })).json; },
+    async purge(id) { return (await R("DELETE", `/v1/tasks/${enc(id)}?purge=1`)).json; },
+    async contexts() { return (await R("GET", "/v1/contexts")).json; },
+    async defineContext(name, filter) { return (await R("POST", "/v1/contexts", { body: { name, filter } })).json; },
+    async removeContext(idOrName) { return (await R("DELETE", `/v1/contexts/${enc(idOrName)}`)).json.context; },
+    async importTw(text) { return (await R("POST", "/v1/import", { body: { format: "taskwarrior", text } })).json; },
+    async addComment(id, text, version, restore) {
+      try { return (await R("POST", `/v1/tasks/${enc(id)}/comments`, { body: restore ? { text, restore } : { text }, ifMatch: version })).json; }
       catch (e) { if (e instanceof ApiError && e.status === 404 && e.message === "not found") throw new CliError("this sync server is too old for annotations (POST /v1/tasks/:id/comments); update it"); throw e; }
     },
     async removeComment(id, cid, version) { return (await R("DELETE", `/v1/tasks/${enc(id)}/comments/${enc(cid)}`, { ifMatch: version })).json; },
-    async createProject(name) { return (await R("POST", "/v1/projects", { body: { name } })).json; },
+    async createProject(name, parentId) { return (await R("POST", "/v1/projects", { body: parentId ? { name, parentId } : { name } })).json; },
   };
 }
 
@@ -85,9 +93,15 @@ function snapshotOps(getSnap, mutate) {
     remove: id => mutate((s, now) => clone(T.deleteTask(s, id, now))),
     reopen: (id, status, version) => mutate((s, now) => { const t = s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null; if (t) T.checkVersion(t, version); return clone(T.reopenTask(s, id, status, now).task); }),
     restore: id => mutate((s, now) => clone(T.restoreTask(s, id, now).task)),
-    addComment: (id, text, version) => mutate((s, now) => { T.checkVersion(T.getTask(s, id), version); return clone(T.addComment(s, id, text, now)); }),
+    addRaw: (title, props) => mutate((s, now) => clone(T.createTask(s, Object.assign(T.cleanTaskFields(props || {}, { allowTitle: false }), { title }), now, { explicitStatus: true, by: "cli" }))),
+    purge: id => mutate((s, now) => T.purgeTask(s, id, now)),
+    contexts: async () => ({ contexts: T.listContexts(await getSnap()) }),
+    defineContext: (name, filter) => mutate((s, now) => clone(T.defineContext(s, { name, filter }, now))),
+    removeContext: idOrName => mutate((s, now) => clone(T.removeContext(s, idOrName, now))),
+    importTw: text => mutate((s, now) => require("../tw-import").importTaskwarrior(s, text, now)),
+    addComment: (id, text, version, restore) => mutate((s, now) => { T.checkVersion(T.getTask(s, id), version); return clone(T.addComment(s, id, text, now, restore || null)); }),
     removeComment: (id, cid, version) => mutate((s, now) => { T.checkVersion(T.getTask(s, id), version); return clone(T.removeComment(s, id, cid, now)); }),
-    createProject: name => mutate((s, now) => clone(T.createProject(s, { name }, now))),
+    createProject: (name, parentId) => mutate((s, now) => clone(T.createProject(s, parentId ? { name, parentId } : { name }, now))),
   };
 }
 /** Opens an encrypted envelope: a stored derived key (config encKey) or the passphrase (TRELLIS_PASSPHRASE or a prompt). */

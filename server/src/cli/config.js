@@ -5,7 +5,9 @@
  * Directory: $TRELLIS_CONFIG_DIR, else $XDG_CONFIG_HOME/trellis, else ~/.config/trellis (created with mode 0700).
  *   config.json        {url, token, insecureHttp?, deviceId, encKey?: {salt, iterations, key}}  — mode 0600, enforced:
  *                      a file other users can read (any group / other permission bit) is refused, never read.
- *   state.json         working set (short ids), undo journal, started tasks, the encrypted-mode replay counters — mode 0600.
+ *   state.json         working set (short ids), undo journal, started tasks, the active context, the encrypted-mode replay
+ *                      counters — mode 0600.
+ *   trellisrc          settings and aliases (src/cli/rc.js), Taskwarrior style — mode 0600 when the client writes it.
  * Every write goes to a temporary file (mode 0600) that is renamed over the target.
  * The token and passphrase never come from argv: login reads the token from a no-echo prompt on the terminal (or one line of
  * standard input when it is not a terminal); the passphrase comes from a no-echo prompt or TRELLIS_PASSPHRASE.
@@ -40,14 +42,16 @@ function readPrivate(file, { what = "file" } = {}) {
   try { const v = safeJsonParse(fs.readFileSync(file, "utf8"), { maxDepth: 32 }); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
   catch { throw new CliError(`${file} is not valid JSON`); }
 }
-function writePrivate(file, value) {
+/** Write text to a file of the config dir: a 0600 temporary file renamed over the target (the rc file, JSON files). */
+function writeText(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
   const fd = fs.openSync(tmp, "wx", 0o600);
-  try { fs.writeFileSync(fd, JSON.stringify(value, null, 2) + "\n"); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  try { fs.writeFileSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   if (checkPerms) fs.chmodSync(tmp, 0o600);
   fs.renameSync(tmp, file);
 }
+const writePrivate = (file, value) => writeText(file, JSON.stringify(value, null, 2) + "\n");
 
 function createConfig(env) {
   const dir = configDir(env);
@@ -109,4 +113,4 @@ function promptSecret(question, { input = process.stdin, output = process.stderr
   });
 }
 
-module.exports = { CliError, configDir, readPrivate, writePrivate, createConfig, promptSecret };
+module.exports = { CliError, configDir, readPrivate, writePrivate, writeText, createConfig, promptSecret };
