@@ -1484,7 +1484,7 @@ const sideSig = p => p.ev(() => {
       out.push("focus task " + sig(BODY.focus(m)));
       S.ui.focusTask = "gone"; out.push("gone task " + sig(BODY.focus(m)));
       return out;
-    }), ["plain div.focus-sec div.empty div.callout","focus task div.card.vx-focus div.focus-sec div.group","gone task div.focus-sec div.group"], "Focus: the companion card before the page while a task is focused");
+    }), ["plain div.vx-snd-open div.focus-sec div.empty div.callout","focus task div.card.vx-focus div.focus-sec div.group","gone task div.vx-snd-open div.focus-sec div.group"], "Focus: the companion card before the page while a task is focused");
   });
 
   await T("XO-61", async (p, ok, same) => {
