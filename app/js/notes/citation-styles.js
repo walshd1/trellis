@@ -2,8 +2,10 @@
  * in Settings → Citation styles (settings.w12nCsl, this device only; formatted by js/notes/csl.js W12Csl), IEEE and Harvard
  * built in, the picker writing settings.w11sStyle; and a page exported with its citations rendered as PDF (js/io/pdf-export.js)
  * or .docx (lib/ooxml.js through the Lazy group "office", Lazy.use).
- * CSL locale files (terms, month names) load with the same button. Registers: ACT w12n-csl-file, w12n-csl-del, w12n-csl-loc-del, w12n-exp-pdf, w12n-exp-docx; SETTINGS_SECTIONS w12n-csl (category). Loads at start-up.
- * Tests: test/wave12-notes.smoke.js, test/ooxml.test.js (the citation .docx). */
+ * CSL locale files (terms, month names) load with the same button. Registers: ACT w12n-csl-file, w12n-csl-del, w12n-csl-loc-del,
+ * w12n-exp-pdf, w12n-exp-docx; W12N.cslSettingsHTML (Settings → Citation styles, a Lazy.settings entry of js/notes/zettel-tools.js).
+ * Lazy: the Lazy group "cite" of js/notes/search.js, after js/notes/csl.js (the office and zettelkasten groups need it).
+ * Tests: test/wave12-notes.smoke.js, test/ooxml.test.js (the citation .docx), test/d-notes.smoke.js. */
 "use strict";
 (() => {
   if (!W12N) return;
@@ -58,17 +60,15 @@
     catch (e) { toast(IT("cslBad", "That file isn't a CSL citation style Trellis can read.")); }
   };
   ACT["w12n-csl-del"] = (el, e, c) => { const all = Object.assign({}, userStyles()); delete all[c.v]; S.settings.w12nCsl = all; if (S.settings.w11sStyle === c.v) S.settings.w11sStyle = "chicago"; saveSettings(); registerAll(); renderBody(); };
-  {
-    SETTINGS_SECTIONS.push({ id: "w12n-csl", title: () => IT("cslTitle", "Citation styles"), html: () => {
+  /** Settings → Citation styles: the style picker, the CSL locale line, the file button and the loaded styles. */
+  W.cslSettingsHTML = () => {
       const b = B(); const cur = S.settings.w11sStyle || "chicago"; const us = userStyles();
       const opts = [["chicago", IT("chicago", "Chicago author-date")], ["apa", IT("apa", "APA")]].concat(b && b.ext ? Object.keys(b.ext).map(k => [k, b.ext[k].label]) : []);
       return `<p class="muted w12n-small">${esc(IT("cslSub", "How citations like [@ahrens2017] look in notes and in exports (Markdown, PDF, Word). APA, Chicago, IEEE and Harvard are built in; load any CSL style file (.csl) for others."))}</p>
         <label class="lbl">${esc(IT("cslStyle", "Citation style"))}<select class="ctl" data-act-change="w11s-style" style="max-width:320px">${opts.map(([k, l]) => `<option value="${esc(k)}" ${cur === k ? "selected" : ""}${k === "chicago" || k === "apa" ? "" : " data-ix-skip"}>${esc(l)}</option>`).join("")}</select></label>
         ${localeRow()}<label class="btn sm">${esc(IT("cslLoad", "Load a CSL style file"))}<input type="file" accept=".csl,.xml,application/xml,text/xml" hidden data-act-change="w12n-csl-file"></label>
         ${Object.keys(us).length ? `<ul class="w12n-csl-list">${Object.entries(us).map(([k, v]) => `<li><span>${esc(v.title || k)}</span><button type="button" class="btn sm" data-act="w12n-csl-del" data-v="${esc(k)}">${esc(IT("remove", "Remove"))}</button></li>`).join("")}</ul>` : ""}`;
-    } });
-    if (window.SETTINGS_CATEGORY_OF && typeof window.SETTINGS_CATEGORY_OF === "object") window.SETTINGS_CATEGORY_OF["w12n-csl"] = "general";
-  }
+  };
 
   /* ---------- export with citations ---------- */
   const REFS_RE = /(^|\n)#{2,3} (References|Bibliography)\n[\s\S]*?(?=\n#{1,3} |$)/;

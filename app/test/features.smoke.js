@@ -33,6 +33,7 @@ const GROUPS = {
   filterbuilder: { files: ["js/views/filter-builder.js"], always: true }, // no switch: part of the saved filter dialog
   database: { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js"], always: true }, // no switch: the database views (Tier 2)
   editor: { files: ["js/notes/editor.js", "js/notes/editor-tables.js"], always: true }, // no switch: the block editor's editing part
+  cite: { files: ["js/notes/citations.js", "js/notes/csl.js", "js/notes/citation-styles.js"], always: true }, // no switch: citations (js/notes/search.js; at boot once the bibliography has references)
   clarify: { files: ["js/review/clarify.js"], always: true }, // no switch: Clarify (process inbox) (js/review/flows.js)
   review: { files: ["js/review/review-wizard.js"], always: true }, // no switch: Weekly / Daily Review and the review overview (js/review/flows.js)
   sweep: { files: ["js/review/mind-sweep.js"], always: true }, // no switch: Mind Sweep and Paste list (js/review/flows.js)
@@ -152,7 +153,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.on("filterbuilder") && !Lazy.list().find(g => g.id === "filterbuilder").key), "filterbuilder: always on (no key)");
     ok(await ev(() => Lazy.on("docsorg") && !Lazy.list().find(g => g.id === "docsorg").key), "docsorg: always on (no switch; loaded on first use)");
     ok(await ev(() => Lazy.on("database") && !Lazy.list().find(g => g.id === "database").key), "database: always on (no key)");
-    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata"])), "every group's when is covered above");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "cite"])), "every group's when is covered above");
   });
 
   await T("FT-05", async ({ ok, ev, wait, idle }) => {

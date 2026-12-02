@@ -1,5 +1,8 @@
 /* Deferred-items wave, package d-notes (ids DN-xx): the notes editor stack moved out of start-up, checked on FIRST USE (no
    Lazy.loadAll, no preloaded group, idle loading held back so nothing arrives on its own), and the block-selection align undo.
+   DN-04 citations on first use: the bibliography page loads them, a pasted reference cites as a chip with References, [@
+         autocompletes, the CSL styles (IEEE, Harvard) are registered, the office export finds citedDoc
+   DN-05 citations at boot: with references in the bibliography, a page opened by its address draws its chips without a click
    DN-08 (FULL-ANYTYPE round-10 bug) select two blocks (Esc, Shift+↓), Align centre, Ctrl+Z: the alignment is undone at once;
          Ctrl+Shift+Z puts it back
    Run: NODE_PATH=<repo>/node_modules node app/test/d-notes.smoke.js   (ONLY=DN-01,… runs some) */
@@ -12,6 +15,33 @@ const NOIDLE = () => { Object.defineProperty(window, "requestIdleCallback", { va
 const BIB = "@book{clear2018, author={Clear, James}, title={Atomic Habits}, year={2018}}\n@book{ahrens2017, author={Ahrens, Sönke}, title={How to Take Smart Notes}, publisher={CreateSpace}, year={2017}}";
 
 H.run(async () => {
+  await T("DN-04", async ({ p, ok, ev, wait }) => {
+    ok(await ev(() => !Lazy.loaded("cite") && SETTINGS_SECTIONS.some(s => s.id === "w11s") && SETTINGS_SECTIONS.some(s => s.id === "w12n-csl")), "citations not loaded; both Settings sections listed");
+    await ev(() => go("w11s-bib")); await p.waitForSelector(".w11s-paste summary", { timeout: 10000 });
+    await p.click(".w11s-paste summary"); await p.fill("#w11s-bibtext", BIB); await p.click('[data-act="w11s-bibpaste"]'); await wait(400);
+    ok(await ev(() => Object.keys(S.settings.w11sBib || {}).sort().join() === "ahrens2017,clear2018"), "the bibliography page loads citations and imports the references");
+    ok(await ev(() => !!(W11Bib.ext.ieee && W11Bib.ext.harvard) && typeof W12N.citedDoc === "function"), "IEEE and Harvard are registered, the export helpers are there");
+    const pid = await newPage(p, "Cites", "Habits compound [@clear2018].");
+    await p.waitForSelector(ED(pid), { timeout: 10000 }); await wait(600);
+    ok(await ev(() => (document.querySelector("#viewBody .w11s-cite") || {}).textContent === "(Clear 2018)"), "the citation is a chip: " + await ev(() => (document.querySelector("#viewBody .w11s-cite") || {}).textContent));
+    ok(await ev(() => /Atomic Habits/.test((document.querySelector("#viewBody .w11s-refs") || {}).textContent || "")), "the References section is under the page");
+    await typeIn(p, pid, ["Enter", "See [@ahr"]); await wait(300);
+    ok(await ev(() => !!document.querySelector(".w11s-ac") && /ahrens2017/.test(document.querySelector(".w11s-ac").textContent)), "[@ autocompletes the reference");
+    await p.keyboard.press("Enter"); await wait(300);
+    ok(/\[@ahrens2017\]/.test(await body(p, pid)), "Enter inserts it");
+    ok(await ev(() => Lazy.list().find(g => g.id === "office").needs.includes("cite") && Lazy.list().find(g => g.id === "zettelkasten").needs.includes("cite")), "the office and slip-box groups need citations (W12N.citedDoc)");
+  }, { init: NOIDLE });
+
+  await T("DN-05", async ({ p, ok, ev, wait }) => {
+    const pid = await ev(bib => { W11S.importText(bib); const pg = AFP.create({ title: "Boot cites", body: "Read [@ahrens2017]." }); W9P.flush(); return pg.id; }, BIB);
+    ok(await ev(() => !Lazy.loaded("cite") && Object.keys(S.settings.w11sBib).length === 2), "the import works at start-up (the model stays eager), citations not loaded");
+    await wait(600); await ev(pid => { location.hash = "page-" + pid; }, pid); await wait(300);
+    await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 25000 });
+    await p.waitForSelector("#viewBody .w11s-cite", { timeout: 15000 });
+    ok(await ev(() => Lazy.loaded("cite") && document.querySelector("#viewBody .w11s-cite").textContent === "(Ahrens 2017)"), "with references the group loads at boot and the page draws its chip");
+    ok(await ev(() => /How to Take Smart Notes/.test((document.querySelector("#viewBody .w11s-refs") || {}).textContent || "")), "and its References");
+  }, { init: NOIDLE });
+
   await T("DN-08", async ({ p, ok, ev, wait }) => {
     const pid = await newPage(p, "Blocks", "Alpha\n\nBeta\n\nGamma");
     await p.waitForSelector(ED(pid), { timeout: 10000 }); await wait(300);

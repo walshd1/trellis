@@ -13,7 +13,7 @@
 "use strict";
 const W12N = (() => {
   if (!globalThis.document || !globalThis.ZK || !ZK.createNote || !globalThis.AFP) return null;
-  const W = { csl: W12Csl, perf: {}, test: {}, files: [], lastCopy: "" };
+  const W = { get csl() { try { return W12Csl; } catch (e) { return undefined; } }, perf: {}, test: {}, files: [], lastCopy: "" }; // csl: the Lazy group "cite"
   const IT = LXP("w12n.");
   const $q = $; // core.js
   const $qa = $$;
@@ -364,7 +364,7 @@ const ZKX = (() => {
   /* The slip box's extra views and tools as a Lazy group (CONTRACT.md section 5 "Lazy groups"): loaded when the browser is idle
      while Settings → Choose how Trellis works → Features → Slip box tools is on (featZettelkasten; unset, it follows the
      Zettelkasten switch zk.on), and on first use as before. */
-  Lazy.group("zettelkasten", { files: ["js/notes/zettel-more-ui.js"], key: "featZettelkasten", def: s => !!(s.zk && s.zk.on), eager: "idle", kb: 61, area: "notes", tools: ["zettlr"],
+  Lazy.group("zettelkasten", { files: ["js/notes/zettel-more-ui.js"], needs: ["cite"], key: "featZettelkasten", def: s => !!(s.zk && s.zk.on), eager: "idle", kb: 61, area: "notes", tools: ["zettlr"],
     label: () => LX("lzf.zk", "Slip box tools"), help: () => LX("lzf.zkH", "Extra slip box views and tools, made ready in the background. Until you set it, it follows the Zettelkasten switch.") });
   const again = () => load().then(() => renderBody(), () => {});
   "focus xh board".split(" ").forEach(a => { const n = "zkx-" + a, f = (el, e, c) => load().then(() => ACT[n] !== f && ACT[n](el, e, c)); ACT[n] = f; });
@@ -386,3 +386,9 @@ const ZKX = (() => {
   if (TrellisStorage.meta.get("zkxFolder", null)) setTimeout(() => load().then(() => lzJS("notes/zettel-folder")).then(() => ZKF.boot()).catch(() => {}), 1500); // live folder (row 102)
   return X;
 })();
+/* Settings → Citation styles keeps its place here; the section is js/notes/citation-styles.js (the Lazy group "cite" of
+   js/notes/search.js), filled once the group is loaded. */
+if (W12N) {
+  Lazy.settings("cite", { id: "w12n-csl", title: () => LX("w12n.cslTitle", "Citation styles"), html: () => (W12N && W12N.cslSettingsHTML ? W12N.cslSettingsHTML() : "") });
+  if (window.SETTINGS_CATEGORY_OF && typeof window.SETTINGS_CATEGORY_OF === "object") window.SETTINGS_CATEGORY_OF["w12n-csl"] = "general";
+}
