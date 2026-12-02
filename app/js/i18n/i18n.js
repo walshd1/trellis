@@ -7134,6 +7134,7 @@ const I18n = (() => {
     "om.k.createdBy": "Created by",
     "om.k.modifiedBy": "Last edited by",
     "om.upload": "Upload",
+    "om.fileExisting": "Add an existing file",
     "om.addOption": "+ Option",
     "om.unlink": "Remove link to {name}",
     "om.linkObj": "Link an object…",

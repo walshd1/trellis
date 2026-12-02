@@ -287,4 +287,41 @@ H.run(async () => {
     await p.setInputFiles(inp, { name: "locales-de-DE.xml", mimeType: "application/xml", buffer: Buffer.from(DE) }); await wait(400);
     ok(await ev(() => S.settings.w12nCslLocale && S.settings.w12nCslLocale.lang === "de-DE" && /Ahrens und Weber/.test(W11Bib.cluster([{ key: "b" }], { b: { id: "b", type: "book", title: "G", author: [{ family: "Ahrens" }, { family: "Weber" }], issued: { "date-parts": [[2017]] } } }, "harvard", false).text)), "loading the locale file in Settings applies it to the CSL styles");
   });
+
+  /* R10N-12 (FULL-ANYTYPE gap 3, rows 1 and 10): file objects can be linked from the [[ picker (a chip that opens the file
+     page), are found by the search box, and are offered by Object and Files property pickers. */
+  await T("R10N-12", async ({ p, ok, wait, ev }) => {
+    const att = await ev(() => { const t = createTask({ title: "Budget task", status: "next" }); updateTask(t.id, { attachments: [{ id: "attbud1", name: "budget-sheet.png", type: "image/png", size: 70, data: "data:image/png;base64,iVBORw0KGgo=", addedAt: Date.now() }] }); return "attbud1"; });
+    await p.waitForFunction(() => OM.fileList().some(f => f.name === "budget-sheet.png"), null, { timeout: 15000 });
+    const pid = await newPage(p, "Notes", "Start"); await wait(300);
+    await typeIn(p, pid, [" [[budg"]); await wait(300);
+    const pick = await ev(() => W11N.picker && W11N.picker.items ? W11N.picker.items.map(x => x.kind + ":" + x.label) : []);
+    ok(pick.includes("file:budget-sheet.png"), "the [[ picker offers the file: " + JSON.stringify(pick));
+    await ev(() => { const i = W11N.picker.items.findIndex(x => x.kind === "file"); const b = document.querySelector(`#w11n-lp [data-i="${i}"]`); b.click(); }); await wait(400);
+    const b = await body(p, pid);
+    ok(b.includes(`[[file:${att}|budget-sheet.png]]`), "the link is stored as [[file:id|name]]: " + JSON.stringify(b));
+    const chip = await ev(() => { const c = document.querySelector('#viewBody .afe-ed .afe-tlink[data-route^="file-"]'); return c ? c.dataset.route + "|" + c.textContent : null; });
+    ok(chip === `file-${att}|📎 budget-sheet.png`, "a chip that opens the file page: " + chip);
+    await ev(() => go("inbox")); await wait(200); await ev(pid => go("page-" + pid), pid); await wait(500);
+    ok(await ev(att => !!document.querySelector(`#viewBody .afe-ed .afe-tlink[data-route="file-${att}"]`), att), "the chip is drawn again when the page opens");
+    await p.click(`#viewBody .afe-ed .afe-tlink[data-route="file-${att}"]`); await wait(600);
+    ok(await ev(att => S.route === "file-" + att, att), "clicking it opens the file page");
+    // the search box
+    await p.fill("#search", "budget-sheet"); await wait(700);
+    ok(await ev(() => /budget-sheet\.png/.test((document.querySelector("#viewBody .om-fsearch") || {}).textContent || "")), "the search lists the file");
+    await ev(() => { document.getElementById("search").value = ""; S.search = ""; });
+    // an Object property and a Files property on a page
+    const ids = await ev(() => { const pg = AFP.create({ title: "Report" }); const po = OM.createProp({ name: "Source", ptype: "object" }); const pf = OM.createProp({ name: "Scans", ptype: "files" }); OM.patchRec("pages", pg.id, { lprops: [po.id, pf.id] }); return { pg: pg.id, po: po.id, pf: pf.id }; });
+    await ev(id => go("page-" + id), ids.pg); await wait(600);
+    await p.fill(`#viewBody input[data-om-objq][data-p="${ids.po}"]`, "budget"); await wait(300);
+    const hit = await ev(() => [...document.querySelectorAll("#viewBody .om-objhit")].map(b => b.textContent));
+    ok(hit.some(t => /budget-sheet\.png/.test(t)), "the Object property's search offers the file: " + JSON.stringify(hit));
+    await p.click('#viewBody .om-objhit[data-file]'); await wait(600);
+    const v = await ev(([pg, po]) => (AFP.get(pg).cf || {})[po], [ids.pg, ids.po]);
+    ok(JSON.stringify(v) === JSON.stringify(["fo-" + att]) && await ev(att => !!OM.row("fo-" + att), att), "picking it stores the file object (its record made on the way): " + JSON.stringify(v));
+    await p.selectOption(`#viewBody select[data-act-change="om-file-pick"][data-p="${ids.pf}"]`, att); await wait(400);
+    const fv = await ev(([pg, pf]) => (AFP.get(pg).cf || {})[pf], [ids.pg, ids.pf]);
+    ok(Array.isArray(fv) && fv.length === 1 && fv[0].file === att && fv[0].name === "budget-sheet.png", "the Files property takes an existing file: " + JSON.stringify(fv));
+    ok(await ev(att => !!document.querySelector(`#viewBody [data-om-props] a[data-route="file-${att}"]`), att), "shown as a link to the file page");
+  });
 });

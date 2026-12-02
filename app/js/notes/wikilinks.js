@@ -33,7 +33,7 @@
   }
   function resolve(inner, fromPid) { const t = C.splitTarget(inner); return Object.assign(t, { p: resolveBase(t.base, fromPid) }); }
   W.resolve = resolve; W.resolveBase = resolveBase;
-  const SKIP = /^(view:|task:|project:|toc$)/i;
+  const SKIP = /^(view:|task:|project:|file:|toc$)/i;
   const FILE_RE = /\.(png|jpe?g|gif|webp|svg|bmp|avif|ico|pdf|mp3|wav|ogg|m4a|flac|mp4|webm|mov|ogv|zip|docx?|xlsx?|pptx?|csv|txt|canvas)$/i;
   /** The label a resolved [[link]] shows: its alias, the page title, or the heading / block it points at. */
   const labelOf = (r, inner, bang) => {
@@ -199,6 +199,7 @@
     }
     rankPages(q, fromPid).slice(0, 12).forEach(x => out.push({ kind: "page", p: x.p, label: titleOf(x.p), sub: [typeName("pages", x.p), x.sub].filter(Boolean).join(" · ") }));
     objHits(q, fromPid).forEach(x => out.push(x));
+    fileHits(q).forEach(x => out.push(x));
     const qt = q.trim();
     if (qt && !pageIndex().byTitle.get(qt.toLowerCase())) out.push({ kind: "create", title: qt, label: zkOn() ? IT("createNote", "Create note “{title}”", { title: qt }) : IT("createPage", "Create page “{title}”", { title: qt }) });
     return out;
@@ -212,6 +213,14 @@
     return rows.filter(rw => rw.id !== fromPid && (rw.coll === "tasks" || rw.coll === "projects" || /^(set|collection)$/.test(rw.rec.otype || "")))
       .map(rw => ({ rw, s: C.fuzzy(qt, OM.title(rw)) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 8)
       .map(({ rw }) => ({ kind: "obj", rw, label: OM.title(rw), sub: typeName(rw.coll, rw.rec) || (rw.coll === "projects" ? LX("nav.projects", "Projects") : "") }));
+  }
+  /** File objects whose name matches (FULL-ANYTYPE gap 3): linked as [[file:<attachment id>|name]], a chip that opens the
+   *  file's page. The file index (lib/fileobj.js) is loaded when the browser is idle (js/objects/objects.js OM.fileList). */
+  function fileHits(q) {
+    const qt = String(q || "").trim(); if (!qt) return [];
+    let fs = []; try { fs = OM.fileList(); } catch (e) { return []; }
+    return fs.map(f => ({ f, s: C.fuzzy(qt, f.name) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 6)
+      .map(({ f }) => ({ kind: "file", f, label: f.name, sub: LX("om.bt.file", "File") }));
   }
   /** Pages ranked for the [[ picker's query (title and alias matches first, then recent), the page itself and template / daily boxes left out. */
   function rankPages(q, fromPid) {
@@ -288,6 +297,7 @@
     if (it.kind === "page") text = linkFor(it.p, "", st.pid);
     else if (it.kind === "heading") text = linkFor(it.p, it.heading, st.pid);
     else if (it.kind === "block") text = linkFor(it.p, "^" + ensureBid(it.p, it), st.pid);
+    else if (it.kind === "file") { close(); insertTok(st, `[[file:${it.f.id}|${String(it.f.name).replace(/[\]|\n]/g, "").trim()}]]`); return; }
     else if (it.kind === "obj") { const rw = it.rw; const lbl = String(OM.title(rw)).replace(/[\]|\n]/g, "").trim(); text = rw.coll === "tasks" ? `[[task:${rw.id}|${lbl}]]` : rw.coll === "projects" ? `[[project:${rw.id}|${lbl}]]` : `[[page:${rw.id}|${lbl}]]`; if (rw.coll !== "pages") { close(); insertTok(st, text); return; } }
     else if (it.kind === "create") { const p = createFromLink(it.title, { open: false }); if (!p) return; text = linkFor(p, "", st.pid); toast(IT("created", "Created “{title}”.", { title: it.title })); }
     close(); insertLink(st, text);
@@ -299,7 +309,7 @@
     if (!r) { const c = caretCtx(); if (!c || c.ed !== ed) return; r = rangeBack(c.blk, c.r, c.q.length + 2); } if (!r) return;
     const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("insertText", false, " ");
     const s2 = getSelection(); const cr = s2.rangeCount ? s2.getRangeAt(0) : null; if (!cr) return;
-    const lab = /\|([^\]]*)\]\]$/.exec(text); const chip = document.createElement("span"); chip.className = "afe-atom afe-tlink"; chip.contentEditable = "false"; chip.dataset.md = text; chip.textContent = lab ? lab[1] : text;
+    const lab = /\|([^\]]*)\]\]$/.exec(text); const chip = document.createElement("span"); chip.className = "afe-atom afe-tlink"; chip.contentEditable = "false"; chip.dataset.md = text; chip.textContent = lab ? lab[1] : text; const fm = /^\[\[file:([A-Za-z0-9_-]+)/.exec(text); if (fm) { chip.dataset.act = "nav"; chip.dataset.route = "file-" + fm[1]; chip.textContent = "📎 " + chip.textContent; }
     const at = cr.cloneRange(); at.setStart(cr.startContainer, Math.max(0, cr.startOffset - 1)); at.collapse(true); at.insertNode(chip);
     const st2 = window.AFE && AFE.state ? AFE.state(ed) : null; if (st2) AFE.commit(st2); else ed.dispatchEvent(new Event("input", { bubbles: true }));
   }

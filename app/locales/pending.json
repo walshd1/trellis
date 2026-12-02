@@ -22,6 +22,7 @@
     "w12n.gGroupHelp",
     "w12n.cslLocLoaded",
     "w12n.cslLoc",
-    "w12n.cslLocHint"
+    "w12n.cslLocHint",
+    "om.fileExisting"
   ]
 }
