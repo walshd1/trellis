@@ -849,7 +849,7 @@ const sideSig = p => p.ev(() => {
       const out = cases.map(([k, a]) => "src " + k + " => " + short(attSrc(a)));
       W6D.syncServer = async () => ({ base: "https://srv.test", token: "t" }); W10D._h.srvReset(); await W10D._h.server();
       out.push(...cases.map(([k, a]) => "src+server " + k + " => " + short(attSrc(a))));
-      await tick(30); out.push("download: " + JSON.stringify(W10D.blob.err) + " " + log.splice(0).join(","));
+      await Promise.allSettled(Object.values(W10D.blob.busy)); await tick(30); /* the downloads attSrc started, however slow (XO-40 used to give them 30 ms) */ out.push("download: " + JSON.stringify(W10D.blob.err) + " " + log.splice(0).join(","));
       // where new files go
       const t = createTask({ title: "Files", status: "next" }); const pj = createProject({ name: "Docs" }); S.openId = t.id; renderDrawer(); log.length = 0;
       const F = (n, size, type = "text/plain") => new File([new Uint8Array(size)], n, { type });

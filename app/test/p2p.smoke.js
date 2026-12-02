@@ -169,12 +169,18 @@ const T = async (id, fn) => {
       await B.p.fill('form[data-form="p2p-unlock"] input[name="code"]', code.toLowerCase().replace(/-/g, " "));
       await B.p.click('form[data-form="p2p-unlock"] button'); await B.p.waitForSelector("[data-p2p-admin]", { timeout: 20000 });
       ok(true, "B unlocks the group's admin key with the recovery code");
+      // B pushes roster changes to A within a second or two: "A does not know C yet" was a race on a busy machine. B holds
+      // its roster pushes to A (a test hook) until A's ignorance is checked, then lets them go.
+      const nodeA = await nodeOf(A), kidA = await kidOf(A);
+      await B.ev(k => { TrellisP2PApp.current.test.hooks.holdRoster = x => x === k; }, kidA);
       await pair(B, C, ok);
-      const nodeA = await nodeOf(A), kidA = await kidOf(A), kidC = await kidOf(C);
+      const kidC = await kidOf(C);
       ok(await A.ev(() => TrellisP2PApp.current.sessions().length) === 1 && await C.ev(() => TrellisP2PApp.current.sessions().length) === 1 && await B.ev(() => TrellisP2PApp.current.sessions().length) === 2, "links: A–B and B–C only");
       ok(await C.ev(k => TrellisP2PApp.current.roster().build().then(s => s.isActive(k)), kidA) && await A.ev(k => TrellisP2PApp.current.roster().build().then(s => s.isActive(k)).catch(() => false), kidC) === false, "C knows A from the roster; A does not know C yet");
+      await B.ev(() => { delete TrellisP2PApp.current.test.hooks.holdRoster; });
       await addTask(A, "From the laptop"); await waitTitle(C, "From the laptop");
       ok(await C.ev(n => TrellisP2PApp.current.peerSync().status().vector[n] >= 1, nodeA), "A's edit reaches C through B (A's origin-signed batch, forwarded)");
+      await A.p.waitForFunction(k => TrellisP2PApp.current.roster().build().then(s => s.isActive(k)), kidC, { timeout: 20000 }).catch(() => {}); // B's next push
       ok(await A.ev(k => TrellisP2PApp.current.roster().build().then(s => s.isActive(k)), kidC), "A learned C's roster entry from B");
       // B withholds A's batches from C (and sends no snapshot), but forwards its own
       await B.ev(n => Object.assign(TrellisP2PApp.current.test.hooks, { withhold: x => x === n, noSnap: true }), nodeA);

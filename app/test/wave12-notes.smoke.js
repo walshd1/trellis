@@ -6,6 +6,7 @@ const { chromium } = require("playwright");
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const DATA = path.join(__dirname, "perf-data.js");
+const PC = require("./perf-calib"); // load-aware timing budgets (W12N-PERF)
 let n = 0; const fails = []; let browser;
 const ready = (p, t) => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: t || 20000 });
 const T = async (id, fn, o = {}) => {
@@ -332,16 +333,27 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
     await ev(async () => { const d = PerfData.generate({ now: new Date(2026, 10, 16, 9, 0), tasks: 500, projects: 5, bigProject: 50, notes: 5000, links: 15000, pages: 100 }); const st = TrellisStorage.current; Object.values(d.projects).forEach(x => st.putProject(x)); Object.values(d.tasks).forEach(x => st.putTask(x)); Object.values(d.pages).forEach(x => st.putPage(x)); st.putSettings(Object.assign({}, S.settings, d.settings, { zk: { on: true, idStyle: "time", wordLimit: 500 } })); await st.flush(); await st.flush(); });
     await p.reload(); await ready(p, 120000); await p.addStyleTag({ content: "#alerts{display:none!important}" }); await wait(300);
     const now = () => ev(() => performance.now());
+    // Budgets scale with the CPU slowness measured in this page right before and after the timings (test/perf-calib.js):
+    // nominal on a quiet machine, so a real slowdown still fails, but a busy machine (parallel shards) is not failed for it.
+    const slow0 = await PC.pageSlowness(p);
     const t0 = await ev(async () => { go("trash"); await new Promise(x => requestAnimationFrame(() => setTimeout(x, 0))); const t = performance.now(); go("zk"); await new Promise(x => requestAnimationFrame(() => setTimeout(x, 0))); return Math.round(performance.now() - t); });
     const sortT = await ev(async () => { const t = performance.now(); ZK.setCfg({ sort: "title" }); renderBody(); await new Promise(x => requestAnimationFrame(() => setTimeout(x, 0))); const ms = Math.round(performance.now() - t); ZK.setCfg({ sort: "" }); return ms; });
-    ok(t0 < 1000 && sortT < 1500, `slip-box list ${t0} ms, re-sorted by title in ${sortT} ms`);
+    const slowA = await PC.pageSlowness(p); const s1 = slow0.factor >= slowA.factor ? slow0 : slowA;
+    ok(t0 < PC.budget(1000, s1).ms && sortT < PC.budget(1500, s1).ms, `slip-box list ${t0} ms, re-sorted by title in ${sortT} ms (budgets ${PC.budget(1000, s1).label}, ${PC.budget(1500, s1).label})`);
     const hub = await ev(() => { const ix = ZK.index(); let best = null, bn = -1; ix.inn.forEach((s, id) => { if (s.size > bn) { bn = s.size; best = id; } }); return best; });
     await ev(h => go("page-" + h), hub); await wait(600);
     const els = await p.$$(ED(hub)); await els[els.length - 1].click(); await p.keyboard.press("Control+End");
     const a0 = await now(); await p.keyboard.type(" [[", { delay: 40 }); await p.waitForSelector("#w11n-lp", { timeout: 5000 }); const open = Math.round((await now()) - a0) - 80;
-    const lat = []; for (const ch of "habit") { const a = await now(); await p.keyboard.type(ch); await ev(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)))); lat.push(Math.round((await now()) - a)); }
-    const items = await ev(() => document.querySelectorAll("#w11n-lp .w11n-lp-i").length);
-    ok(open < 400 && Math.max(...lat) < 300 && items > 1, `first [[ in a 5,000-note box opens in ${open} ms; per key ${lat.join(", ")} ms; ${items} items`);
+    // per key: the best of two passes over the same five keys (type, erase, type again). Noise (a GC pause, another job
+    // taking the CPU) only ever adds time, so one spike no longer fails the check, while a key that is slow every time
+    // (the regression this guards) still does.
+    const pass = async () => { const l = []; for (const ch of "habit") { const a = await now(); await p.keyboard.type(ch); await ev(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)))); l.push(Math.round((await now()) - a)); } return l; };
+    const lat1 = await pass(); const items = await ev(() => document.querySelectorAll("#w11n-lp .w11n-lp-i").length);
+    for (let i = 0; i < 5; i++) await p.keyboard.press("Backspace");
+    await p.waitForFunction(() => !!document.querySelector("#w11n-lp"), null, { timeout: 5000 });
+    const lat2 = await pass(); const lat = lat1.map((x, i) => Math.min(x, lat2[i]));
+    const slowB = await PC.pageSlowness(p); const s2 = slowA.factor >= slowB.factor ? slowA : slowB;
+    ok(open < PC.budget(400, s2).ms && Math.max(...lat) < PC.budget(300, s2).ms && items > 1, `first [[ in a 5,000-note box opens in ${open} ms; per key ${lat.join(", ")} ms (best of ${lat1.join(", ")} / ${lat2.join(", ")}); ${items} items (budgets ${PC.budget(400, s2).label}, ${PC.budget(300, s2).label})`);
     ok(await ev(() => document.querySelectorAll("#side .afp-pnav").length < 200), "the sidebar page tree doesn't list the 5,000 notes: " + await ev(() => document.querySelectorAll("#side .afp-pnav").length));
   }, { pwa: true, zk: false });
 

@@ -31,6 +31,23 @@ async function key(noDh) {
 }
 const sign = (k, f) => R.signOp(Object.assign({ by: k.kid }, f), k.signer, CRYPTO);
 const addOp = (k, role, extra = {}) => Object.assign({ type: "add", kid: k.kid, signPub: k.signPub, dhPub: k.dhPub, role }, extra);
+/** A fixed device key (i = 0, 1, ...): P-256 signing and ECDH key pairs whose private scalars come from SHA-256 of a label,
+    imported into WebCrypto. The property tests (RO-12, RO-16, RO-18) are seeded, but their outcome also depends on the
+    keys: kids order members and op ids hash them. With fresh random keys per run a seed did not replay, and the
+    generator's coverage check ("makes revoked ops", RO-16) passed or failed by chance; fixed keys make every run identical. */
+async function fixedKey(i) {
+  const nc = require("node:crypto"), subtle = globalThis.crypto.subtle; const b64u = b => Buffer.from(b).toString("base64url");
+  const pair = async (use, alg, priv) => {
+    const d = nc.createHash("sha256").update(`roster.test fixed key ${i} ${use}`).digest(); // a valid P-256 scalar (all but ~2^-32 of values are)
+    const ecdh = nc.createECDH("prime256v1"); ecdh.setPrivateKey(d); const pub = ecdh.getPublicKey();
+    const jwk = { kty: "EC", crv: "P-256", x: b64u(pub.subarray(1, 33)), y: b64u(pub.subarray(33)) };
+    const spki = Buffer.from(await subtle.exportKey("spki", await subtle.importKey("jwk", jwk, alg, true, use === "sign" ? ["verify"] : []))).toString("base64");
+    return { spki, key: await subtle.importKey("jwk", Object.assign({ d: b64u(d) }, jwk), alg, false, priv) };
+  };
+  const s = await pair("sign", { name: "ECDSA", namedCurve: "P-256" }, ["sign"]), dh = await pair("dh", { name: "ECDH", namedCurve: "P-256" }, ["deriveBits"]);
+  const kid = await R.fingerprint(s.spki, dh.spki);
+  return { kid, signPub: s.spki, dhPub: dh.spki, signer: { kid, sign: async b => new Uint8Array(await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, s.key, b)) } };
+}
 let POOL = [];
 
 test("RO-01 a P2P roster: genesis, add, nodes, role, remove with cutoff, rotate; queries", async () => {
@@ -500,7 +517,7 @@ test("RO-15 the server's vendored copy is the lib (run `cd server && node script
 });
 
 (async () => {
-  POOL = await Promise.all(Array.from({ length: 10 }, () => key()));
+  POOL = await Promise.all(Array.from({ length: 10 }, (_, i) => fixedKey(i)));
   for (const [name, fn] of queue) {
     const t = Date.now();
     try { await fn(); passed++; console.log("  ok  ", name, `(${Date.now() - t} ms)`); }

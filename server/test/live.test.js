@@ -357,7 +357,10 @@ describe("live channel of shared spaces", () => {
   });
 
   test("LV-12 S7: op and sync messages have their own per-member budget; size caps stay", async () => {
-    const h4 = await startSpaces({ TRELLIS_SYNC_LIVE_RATE: "5", TRELLIS_SYNC_LIVE_OP_RATE: "10" });
+    // The budgets refill with time: on the server's real clock a busy machine (the 24 requests taking long enough to earn a
+    // few tokens back) let extra messages through. The server's clock is pinned here and only moves when the test says so.
+    let at = Date.now(); const tick = ms => { at += ms; };
+    const h4 = await startSpaces({ TRELLIS_SYNC_LIVE_RATE: "5", TRELLIS_SYNC_LIVE_OP_RATE: "10" }, { clock: () => new Date(at) });
     try {
       const s4 = await h4.mkSpace("Budget"); const e4 = await h4.member(s4.spaceId, "editor");
       const codes = [];
@@ -371,10 +374,10 @@ describe("live channel of shared spaces", () => {
       assert.equal(r.status, 429); assert.equal(r.json.code, "live_rate"); assert.ok(r.json.retryAfterMs > 0);
       assert.equal((await say(h4, e4.token, SYNC({ want: true }))).status, 429, "sync counts against the op budget");
       assert.equal((await say(h4, e4.token, cursor("p1", 1))).status, 429, "over both budgets: refused before the body is read");
-      await sleep(250);
+      tick(250);
       assert.equal((await say(h4, e4.token, OP([{ i: ["s1", 200], o: null, x: "a" }]))).status, 202, "the op budget refills");
       const big = OP([{ i: ["s1", 300], o: null, x: "y".repeat(1000) }, { i: ["s1", 1400], o: null, x: "y".repeat(1000) }, { i: ["s1", 2500], o: null, x: "y".repeat(1000) }, { i: ["s1", 3600], o: null, x: "y".repeat(1000) }]);
-      await sleep(150);
+      tick(150);
       assert.equal((await say(h4, e4.token, big)).status, 413, "the 4 KB body cap applies to ops");
     } finally { await h4.close(); }
   });

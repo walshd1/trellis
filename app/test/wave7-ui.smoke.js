@@ -4,6 +4,7 @@
 const { chromium } = require("playwright");
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
+const { lazyIdle, until } = require("./wait-lib"); // W7U-11: wait for Settings to finish loading, the sidebar to redraw
 let n = 0; const fails = [];
 const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
 const T = async (id, fn, o = {}) => {
@@ -229,24 +230,41 @@ const calMode = async (ev, wait, m) => { await ev(m => { S.ui.calMode = m; rende
   await T("W7U-11", async ({ p, ev, ok, wait }) => {
     const r = await ev(() => { const a = S.settings.areas[0]; const x = createProject({ name: "Alpha side", areaId: a.id }); const y = createProject({ name: "Omega side", areaId: a.id }); const z = createProject({ name: "Zeta side", areaId: a.id }); render(); return { x: x.id, y: y.id, z: z.id }; }); await wait(300);
     const order = () => ev(() => [...document.querySelectorAll("#side [data-proj-drag]")].map(e => e.innerText.trim().split("\n")[0]).filter(x => /side$/.test(x)));
+    // The 600 ms hover delay runs on the page clock (Date.now and a timer). On a busy machine a "quick" drag took longer than
+    // that in real time, and the hold hint's moment passed before it was checked: the clock is paused during the drags and
+    // moved on only by the test (runFor), so "quick" and "held for 700 ms" mean the same however slow the machine is.
+    const pause = async () => p.clock.pauseAt(await ev(() => Date.now() + 1000));
     const box = await p.locator(`#side [data-proj-drag="${r.z}"]`).boundingBox();
-    await p.locator(`#side [data-proj-drag="${r.x}"]`).dragTo(p.locator(`#side [data-proj-drag="${r.z}"]`), { targetPosition: { x: 20, y: box.height * 0.6 } }); await wait(400);
+    await pause();
+    await p.locator(`#side [data-proj-drag="${r.x}"]`).dragTo(p.locator(`#side [data-proj-drag="${r.z}"]`), { targetPosition: { x: 20, y: box.height * 0.6 } });
+    await p.clock.resume();
+    await until(p, () => [...document.querySelectorAll("#side [data-proj-drag]")].map(e => e.innerText.trim().split("\n")[0]).filter(x => /side$/.test(x)).join() === "Omega side,Zeta side,Alpha side"); // the sidebar redrawn
     ok(await ev(r => !S.projects[r.x].parentId, r) && (await order()).join() === "Omega side,Zeta side,Alpha side", "a quick drop on the middle reorders instead of nesting " + (await order()).join());
     // slow: hover on the middle of Zeta for longer than the delay, then drop → sub-project
-    const src = await p.locator(`#side [data-proj-drag="${r.y}"]`).boundingBox(); const dst = await p.locator(`#side [data-proj-drag="${r.z}"]`).boundingBox();
+    // (the sidebar may redraw while a box is read: a detached row has none, so read until there is one; the layout is the same)
+    const boxOf = async id => { for (let i = 0; i < 50; i++) { const b = await p.locator(`#side [data-proj-drag="${id}"]`).boundingBox().catch(() => null); if (b) return b; await wait(50); } return null; };
+    const src = await boxOf(r.y), dst = await boxOf(r.z);
+    await pause();
     await p.mouse.move(src.x + 20, src.y + src.height / 2); await p.mouse.down(); await p.mouse.move(src.x + 24, src.y + src.height / 2 + 6, { steps: 3 });
-    await p.mouse.move(dst.x + 20, dst.y + dst.height / 2, { steps: 5 }); await wait(250);
+    await p.mouse.move(dst.x + 20, dst.y + dst.height / 2, { steps: 5 });
+    await until(p, z => { const el = document.querySelector(`#side [data-proj-drag="${z}"]`); return !!el && el.classList.contains("w7u-sd-wait") && /Hold/.test(el.getAttribute("data-w7u-hold")); }, r.z, 5000);
     ok(await ev(z => { const el = document.querySelector(`#side [data-proj-drag="${z}"]`); return el.classList.contains("w7u-sd-wait") && /Hold/.test(el.getAttribute("data-w7u-hold")); }, r.z), "while waiting the row shows the reorder line and a hold hint");
-    await wait(600); await p.mouse.move(dst.x + 22, dst.y + dst.height / 2, { steps: 2 }); await wait(100);
+    await p.clock.runFor(700); await p.mouse.move(dst.x + 22, dst.y + dst.height / 2, { steps: 2 });
+    await until(p, z => { const el = document.querySelector(`#side [data-proj-drag="${z}"]`); return !!el && el.classList.contains("w6u-sd-in"); }, r.z, 5000);
     ok(await ev(z => document.querySelector(`#side [data-proj-drag="${z}"]`).classList.contains("w6u-sd-in"), r.z), "after the delay the nest outline appears");
-    await p.mouse.up(); await wait(400);
+    await p.mouse.up(); await p.clock.resume(); await wait(400);
     ok(await ev(r => S.projects[r.y].parentId === r.z, r), "drop after hovering nests it");
     // Convert to project: default follows the keys preset and says so
     const tid = await ev(() => createTask({ title: "Pack list", status: "next", steps: [{ id: "a", text: "Socks", done: false }] }).id);
     await ev(tid => { S.settings.keyPreset = "things"; saveSettings(); openDrawer(tid); ACT["d-to-project"](); }, tid); await wait(200);
     ok(await ev(() => document.querySelector('#modalWrap input[name="expand"]').checked && /Things keys/.test(document.querySelector("#modalWrap .w7u-tpdef").textContent)), "Things keys: on, with the reason shown");
-    await p.click('#modalWrap [data-act="w7u-tp-set"]'); await wait(400);
-    ok(await ev(() => S.route === "settings/general" && document.activeElement && document.activeElement.dataset.k === "toProjExpand"), "Change the default jumps to the setting");
+    await p.click('#modalWrap [data-act="w7u-tp-set"]');
+    // the link focuses the setting from a timer; then lazy Settings sections arriving redraw the page (each must keep that focus)
+    const jumped = () => S.route === "settings/general" && document.activeElement && document.activeElement.dataset.k === "toProjExpand";
+    await p.waitForFunction(jumped, null, { timeout: 5000 }).catch(() => {});
+    await lazyIdle(p); // every lazy file the page asked for has loaded and redrawn
+    await ev(() => window.refreshSettings()); // one more async redraw, as a lazy section arriving late makes
+    ok(await ev(jumped), "Change the default jumps to the setting (and keeps it while the page's lazy sections arrive)");
     await ev(tid => { S.settings.keyPreset = "standard"; saveSettings(); openDrawer(tid); ACT["d-to-project"](); }, tid); await wait(200);
     ok(await ev(() => !document.querySelector('#modalWrap input[name="expand"]').checked && /Mindwtr/.test(document.querySelector("#modalWrap .w7u-tpdef").textContent)), "other keys: off, with the reason shown");
   }, { height: 1600 });

@@ -60,9 +60,12 @@ describe("CLI-T full-screen terminal UI", () => {
     t.type("x"); await settle(); assert.doesNotMatch(t.screenText(), /─ Keys/);
     // report switcher: r, then 6 = someday
     t.type("r"); await until(() => /Reports/.test(t.screenText()));
-    t.type("6"); await until(() => /trellis · Someday/.test(t.output.screen()[0]));
+    const mark = t.output.raw().length;
+    t.type("6"); await until(() => /trellis · Someday · \d+ tasks?/.test(t.output.screen()[0])); // loaded: the count is back
     assert.match(t.screenText(), /Someday dream/);
-    t.type("r"); await settle(); t.type("1"); await until(() => /trellis · Next/.test(t.output.screen()[0]));
+    const frames = t.output.raw().slice(mark).split("\x1b[1;1H").slice(1);
+    assert.ok(frames.length && !frames.some(f => /Someday/.test(f) && /Alpha task/.test(f)), "no frame shows the Someday title over the Next report's rows while it loads");
+    t.type("r"); await settle(); t.type("1"); await until(() => /trellis · Next · \d+ tasks?/.test(t.output.screen()[0]));
     // resize
     t.output.columns = 50; t.output.emit("resize"); await settle();
     assert.ok(t.output.screen().every(l => term.width(l) <= 50), "redrawn for the new width");

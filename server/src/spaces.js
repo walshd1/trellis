@@ -64,18 +64,29 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   let live = null; // the live channel (src/live.js, step S6), when on: setLive()
 
   /* ---------- space.json ---------- */
+  let gen = 0; // bumped before and after every write of a space.json: a load that read the file across a write doesn't cache it
   async function load(ns) {
     if (cache.has(ns)) return cache.get(ns);
-    let text;
+    const g = gen; let text;
     try { text = await fsp.readFile(file(ns), "utf8"); } catch (e) { if (e.code === "ENOENT") return null; throw e; }
     let sp = null; try { sp = safeJsonParse(text); } catch { sp = null; }
     if (!sp || sp.v !== 1 || typeof sp.id !== "string" || spaceNs(sp.id) !== ns) { if (logger) logger.warn("space.json unreadable", { ns: ns.slice(0, 8) }); return null; }
     for (const k of ["members", "pending", "invites"]) if (!sp[k] || typeof sp[k] !== "object" || Array.isArray(sp[k])) sp[k] = {};
     if (!Array.isArray(sp.audit)) sp.audit = [];
-    remember(ns, sp);
+    if (g === gen) remember(ns, sp);
     return sp;
   }
   function remember(ns, sp) { cache.delete(ns); cache.set(ns, sp); if (sp && sp.id) wsOf.set(ns, "sp" + sp.id); while (cache.size > 500) cache.delete(cache.keys().next().value); }
+  /** Write space.json and cache it, so that no reader ever sees an older state than the file shows. The cache entry goes
+      first: while the file is being replaced, loads read the file itself (the old or the new version, as the rename has or
+      hasn't happened yet) and don't cache it. Before, the file could already show a change (a member removed) while the
+      cache, which the gate and the namespace-lock guards read, still held the old state, and a push that took the
+      namespace lock in that moment was let through (server/test/spaces-members.test.js SM-05). Call under the space lock. */
+  async function persist(ns, sp) {
+    cache.delete(ns); gen++;
+    try { await atomicWrite(file(ns), JSON.stringify(sp)); } finally { gen++; }
+    remember(ns, sp);
+  }
   if (service && service.setNsWorkspace) service.setNsWorkspace(ns => wsOf.get(ns) || null);
   const lock = (ns, fn) => store.withLock("space:" + ns, fn);
   /** read → fn(copy) → write, under the space lock. fn returns the answer; the copy is written when fn does not throw. */
@@ -84,8 +95,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       const cur = await load(ns); if (!cur) throw notFound();
       const sp = structuredClone(cur);
       const out = await fn(sp);
-      await atomicWrite(file(ns), JSON.stringify(sp));
-      remember(ns, sp);
+      await persist(ns, sp);
       return out;
     });
   }
@@ -319,7 +329,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       const sp = { v: 1, id, name, createdAt: t, e2e: body.e2e === true, ownerId: memberId, keyEpoch: body.e2e === true ? 1 : 0, settingsAllow: SETTINGS_DEFAULT.slice(),
         members: { [memberId]: Object.assign({ name: memberName, role: "owner", nodes: [node] }, keys, ek, { addedBy: null, addedAt: t, tokenId }) }, pending: {}, invites: {}, audit: [] };
       record(sp, ns, "create", { by: memberId, e2e: sp.e2e });
-      try { await lock(ns, async () => { await atomicWrite(file(ns), JSON.stringify(sp)); remember(ns, sp); }); }
+      try { await lock(ns, () => persist(ns, sp)); }
       catch (e) { await store.revokeSecret(ns, "member", tokenId).catch(() => {}); throw e; }
       idx.spaces[id] = { creator: auth.ns, createdAt: t };
       await atomicWrite(indexFile(), JSON.stringify(idx));

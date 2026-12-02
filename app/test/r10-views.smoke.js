@@ -10,6 +10,7 @@
 const { chromium } = require("playwright");
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
+const { lazyIdle, until } = require("./wait-lib"); // R10V-07
 let n = 0; const fails = []; let browser;
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
 /** Run one check group in a fresh browser context (clock fixed at 2026-11-17 10:00, network off unless o.route). */
@@ -119,11 +120,15 @@ const T = async (id, fn, o = {}) => {
   /* R10V-07 (Mindwtr 200, bug 1): hiding a category calendar works when the feed also has an uncategorised repeating event. */
   const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:e1@test\r\nDTSTART:20261117T130000\r\nDTEND:20261117T140000\r\nSUMMARY:Dentist visit\r\nCATEGORIES:Work\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:e2@test\r\nDTSTART;VALUE=DATE:20261118\r\nDTEND;VALUE=DATE:20261119\r\nSUMMARY:Kid birthday\r\nCATEGORIES:Family\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:e3@test\r\nDTSTART:20261102T090000\r\nDTEND:20261102T093000\r\nRRULE:FREQ=MONTHLY;BYDAY=3MO\r\nSUMMARY:No category event\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
   await T("R10V-07", async ({ p, ok, go, body, wait }) => {
-    await go("settings/calendar"); await p.fill('#viewBody input[name="name"]', "F"); await p.fill('#viewBody input[name="url"]', "https://feed.example.org/c.ics");
-    await p.locator("#viewBody button").filter({ hasText: /^Subscribe$/ }).click(); await wait(1500);
-    await go("calendar"); await p.click('[data-act="tc-mode"][data-v="week"]'); await wait(400);
+    // Settings → Calendar redraws as its lazy sections arrive: a form filled before that was emptied under the test (and
+    // nothing was subscribed). Wait for them, then for the feed to be stored, then for the week to show it.
+    await go("settings/calendar"); await lazyIdle(p); await p.fill('#viewBody input[name="name"]', "F"); await p.fill('#viewBody input[name="url"]', "https://feed.example.org/c.ics");
+    await p.locator("#viewBody button").filter({ hasText: /^Subscribe$/ }).click();
+    await until(p, () => /Kid birthday/.test(String(localStorage.getItem("trellis-vx-ics-v1"))));
+    const shownBoth = () => /Kid birthday/.test(document.querySelector("#viewBody").innerText) && /No category event/.test(document.querySelector("#viewBody").innerText);
+    await go("calendar"); await p.click('[data-act="tc-mode"][data-v="week"]'); await until(p, shownBoth);
     ok(/Kid birthday/.test(await body()) && /No category event/.test(await body()), "Family event and the repeat shown");
-    await p.locator('[data-act="gx-cal-toggle"]').filter({ hasText: "Family" }).click(); await wait(400);
+    await p.locator('[data-act="gx-cal-toggle"]').filter({ hasText: "Family" }).click(); await until(p, () => !/Kid birthday/.test(document.querySelector("#viewBody").innerText));
     ok(!/Kid birthday/.test(await body()) && /Dentist visit/.test(await body()), "hiding Family hides only its events at once");
   }, { route: p => p.route(/^https?:\/\//, r => /feed\.example/.test(r.request().url()) ? r.fulfill({ status: 200, contentType: "text/calendar", headers: { "access-control-allow-origin": "*" }, body: ICS }) : r.abort()) });
 

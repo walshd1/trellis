@@ -200,10 +200,14 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
     const a = await ctx.newPage(); await a.route(/^https?:\/\//, r => r.abort()); await a.goto(APP + "#calendar-month-2026-12-01"); await a.waitForFunction(() => typeof S !== "undefined" && S.ready);
     const b = await ctx.newPage(); await b.route(/^https?:\/\//, r => r.abort());
     await b.goto(APP + "#calendar-week-2027-01-11"); await b.waitForFunction(() => typeof S !== "undefined" && S.ready);
-    await b.evaluate(() => { S.ui.calMode = "month"; S.ui.calDay = "2026-12-01"; }); // state arriving from elsewhere right after opening
-    await b.waitForTimeout(1000);
-    ok(await b.evaluate(() => calMode() === "week" && calDay() === "2027-01-11" && /calendar-week-2027-01-11/.test(location.hash)), "the bookmark's own window wins");
-    await b.click('[data-act="tc-mode"][data-v="month"]'); await b.waitForTimeout(400);
+    // state arriving from elsewhere right after opening (another window, a sync: drawn as it comes, like every arrival; without
+    // the draw, the page's timed checks alone had to catch it, and on a busy machine they had all run before it came)
+    await b.evaluate(() => { S.ui.calMode = "month"; S.ui.calDay = "2026-12-01"; render(); });
+    const own = () => calMode() === "week" && calDay() === "2027-01-11" && /calendar-week-2027-01-11/.test(location.hash);
+    await b.waitForFunction(own, null, { timeout: 5000 }).catch(() => {}); // put back by the page's own checks in its first seconds
+    ok(await b.evaluate(own), "the bookmark's own window wins");
+    await b.click('[data-act="tc-mode"][data-v="month"]'); await b.waitForFunction(() => calMode() === "month", null, { timeout: 5000 }).catch(() => {});
+    await b.waitForTimeout(2000); // past the page's remaining checks: the person's choice must not be put back
     ok(await b.evaluate(() => calMode() === "month"), "after the person changes view, their choice stays");
     await a.close(); await b.close();
   });

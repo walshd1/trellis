@@ -13,6 +13,7 @@
 "use strict";
 const { harness } = require("./docs-lib");
 const H = harness("r10-presets.smoke.js");
+const { lazyIdle, until } = require("./wait-lib"); // R10P-14
 const { T } = H;
 const loadPresets = ev => ev(() => lzJS("settings/choices").then(() => lzJS("io/settings-file")).then(() => lzJS("settings/presets")));
 const planKeys = (ev, id) => ev(id => Presets.plan(id).map(c => c.key + "=" + JSON.stringify(c.to)), id);
@@ -179,9 +180,13 @@ H.run(async () => {
   });
 
   await T("R10P-14", async ({ p, ev, ok, wait, go }) => {
-    await go("settings/data"); await p.waitForSelector('#viewBody input[data-act-change="iop-csv"]', { state: "attached", timeout: 10000 });
-    await p.setInputFiles('#viewBody input[data-act-change="iop-csv"]', { name: "Fruit.csv", mimeType: "text/csv", buffer: Buffer.from("Name,Price\nApple,1.5\nBanana,2\n") }); await wait(1200);
-    await p.click('#modalWrap [data-act="iop-csv-go"]'); await wait(1200);
+    // Settings → Data redraws as its lazy sections arrive: a file given to an input that a redraw then replaced was lost (the
+    // dialog never came; 30 s timeout under load). Wait until no lazy file is loading, then for the dialog, then for the grid.
+    await go("settings/data"); await p.waitForSelector('#viewBody input[data-act-change="iop-csv"]', { state: "attached", timeout: 10000 }); await lazyIdle(p);
+    await p.setInputFiles('#viewBody input[data-act-change="iop-csv"]', { name: "Fruit.csv", mimeType: "text/csv", buffer: Buffer.from("Name,Price\nApple,1.5\nBanana,2\n") });
+    await p.waitForSelector('#modalWrap [data-act="iop-csv-go"]', { timeout: 10000 });
+    await p.click('#modalWrap [data-act="iop-csv-go"]');
+    await until(p, () => /^coll-/.test(S.route) && /1\.5/.test(document.querySelector("#viewBody").innerText));
     const txt = await ev(() => document.querySelector("#viewBody").innerText);
     ok(/^coll-/.test(await ev(() => S.route)) && /Price/.test(txt) && /1\.5/.test(txt), "the new collection opens on its grid of imported columns (Anytype bug 3)");
   });

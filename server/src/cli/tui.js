@@ -31,7 +31,8 @@ function renderFrame(st, { cols = 80, rows = 24, paint = term.painter(false) } =
   cols = Math.max(20, cols); rows = Math.max(6, rows);
   const lines = [];
   const R = M.REPORTS[st.report] || M.REPORTS.next;
-  const head = ` trellis · ${R.title}${st.filter ? " · " + term.clean(st.filter) : ""} · ${st.rows.length} task${st.rows.length === 1 ? "" : "s"}${st.readOnly ? " · read-only" : ""}`;
+  const count = st.loading && !st.rows.length ? "loading…" : `${st.rows.length} task${st.rows.length === 1 ? "" : "s"}`;
+  const head = ` trellis · ${R.title}${st.filter ? " · " + term.clean(st.filter) : ""} · ${count}${st.readOnly ? " · read-only" : ""}`;
   lines.push(SEL(term.pad(term.truncate(head, cols), cols)));
   const footer = 2; // status line + key / input line
   let bodyRows = rows - 1 - footer;
@@ -132,7 +133,10 @@ function runTui({ backend, ctx, input, output, env = process.env, signals = true
     write(lines.map((l, i) => `\x1b[${i + 1};1H${l}\x1b[K`).join("") + `\x1b[${lines.length + 1};1H\x1b[J`);
   }
   const say = (m, isErr = false) => { st.msg = m; st.msgErr = isErr; };
+  /** Fetch and run the report. A new report or filter (keepSel false) clears the rows first: drawing the new title over the
+      old report's rows and count ("Someday · 3 tasks" listing the Next tasks) until the data came was wrong (CLI-T-01). */
   async function load(keepSel) {
+    if (!keepSel) { st.rows = []; st.sel = 0; st.top = 0; }
     st.loading = true; draw();
     try {
       if (backend.refresh) backend.refresh();

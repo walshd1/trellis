@@ -42,6 +42,7 @@
  *     → {produce(), connect(end, {role, mode, psk?, bind? (step P7a), sasLimiter?, hooks?}) → conn, markFull(keys), cursor(), status(),
  *        digest(), compactStore(), rosterState(), batches}
  *   opts.hooks (tests only): order(list) → the batches to send (shuffle, duplicate, forge), withhold(node), noSnap, haves(list) (the HAVEs forwarded),
+ *   holdRoster(peerKid) (roster changes not pushed to that peer yet: p2p.smoke.js P2P-02),
  *   onFail(error), onSnapAsk(info)
  *   conn: {started, done: Promise<result>, session, close(code), confirmSas(ok), sync(), sig(to, blob)}; result {ok, code?, peer, sent, got, applied, snap, failures, withheld: {node: seq} still lacking}
  *   TrellisPeerSync.memoryBatches({perNode?, bytes?, onPut?(env), onDel?(node, seq)}) → the batch store {put, get, has, del,
@@ -455,7 +456,7 @@ const TrellisPeerSync = (() => {
       /** Step P4: an open session that went quiet carries this device's later changes (and roster ops made since it began). */
       conn.sync = () => (chain = chain.then(async () => {
         if (conn.closed || !conn.helloSent || !conn.peerHave) return;
-        const head = rosterHead(); if (head !== conn.myHead) { conn.myHead = head; await send({ t: "ROSTER", ops: env.roster.ops() }); }
+        const head = rosterHead(); if (head !== conn.myHead && !(hooks.holdRoster && hooks.holdRoster(s.peer && s.peer.kid))) { conn.myHead = head; await send({ t: "ROSTER", ops: env.roster.ops() }); } // hooks.holdRoster: tests
         await sendHave(false);
       }).catch(e => finish((e && e.code) || "error", false)));
       conn.sig = (to, blob) => (chain = chain.then(() => send({ t: "SIG", to, blob })).catch(() => {}));

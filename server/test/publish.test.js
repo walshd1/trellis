@@ -48,6 +48,26 @@ describe("PUB-S01 a published page shows its own copy only", () => {
     const r = await h.api("PUT", "/v1/publish/" + item.id, { body: { doc: { md: "Second version" } } }); assert.equal(r.status, 200);
     const g = await get(h, item.path); assert.match(g.text, /Second version/); assert.doesNotMatch(g.text, /Published body text/);
   });
+  test("PUB-RACE a page view counted while the copy is updated never puts the old copy back", async () => {
+    // A visitor's view count reads the item and writes it back with views + 1. Hold that write just before it lands, send
+    // an update meanwhile, then let the count go on: the update must survive (it used to be overwritten, the published
+    // copy staying old until the next update: app/test/docs-publish.smoke.js DXP-06).
+    const fsp = require("node:fs/promises"), path = require("node:path"), realRename = fsp.rename;
+    let counting, letGo; const atCount = new Promise(r => { counting = r; }), go = new Promise(r => { letGo = r; });
+    fsp.rename = async (a, b) => {
+      if (path.basename(b) === item.id + ".json") { try { if (/Second version/.test(await fsp.readFile(a, "utf8"))) { counting(); await go; } } catch (e) { /* not ours */ } }
+      return realRename(a, b);
+    };
+    let upd;
+    try {
+      const view = get(h, item.path); await atCount; // the count read "Second version" and is about to write it back
+      upd = h.api("PUT", "/v1/publish/" + item.id, { body: { doc: { md: "Third version" } } });
+      await Promise.race([upd, new Promise(r => setTimeout(r, 300))]); // (the fixed server waits for the count's lock here)
+      fsp.rename = realRename; letGo(); await view;
+    } finally { fsp.rename = realRename; letGo(); }
+    assert.equal((await upd).status, 200);
+    const g = await get(h, item.path); assert.match(g.text, /Third version/, "the update survived the view count"); assert.doesNotMatch(g.text, /Second version/);
+  });
   test("views and their rows", async () => {
     const r = await pub(h, { kind: "view", ref: "project:x:v1", title: "Roadmap", doc: { columns: ["Task", "Status"], rows: [["Ship <b>it</b>", "Next"], ["Write docs", "Done"]] } });
     assert.equal(r.status, 201); const g = await get(h, r.json.path);

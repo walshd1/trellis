@@ -599,10 +599,15 @@
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(st); return true; }
     return false;
   }
-  /** Delete the trigger text ("/que", ":smi", "@tom") typed since the menu opened. */
+  /** Delete the trigger text ("/que", ":smi", "@tom") typed since the menu opened, and save that at once (no undo step: the
+   *  command that follows records one). Some picks change nothing more right away (the emoji grid, the date picker), and
+   *  the typing save of the trigger, written ~400 ms later, then no longer matched the editor's text: js/sync/edit-merge.js
+   *  took it for someone else's edit and merged it back in, so the paragraph showed twice ("nice /emoji" above
+   *  "nice 🚀", appflowy-editor AFE-17). */
   function eatTrigger(st) {
     const m = st.menu; if (!m || !m.start) return; const r = selRange(st.ed); if (!r) return;
     try { const del = document.createRange(); del.setStart(m.start.node, m.start.off); del.setEnd(r.startContainer, r.startOffset); del.deleteContents(); const line = lineEl(st.ed, m.start.node); if (line && !line.textContent && !line.querySelector("br,img,.afe-atom,input")) { line.appendChild(document.createElement("br")); placeCaret(line); } } catch (e) {}
+    change(st);
   }
   function pickMenu(st, k) { const m = st.menu; if (!m) return; const it = m.items[k]; if (!it) return; eatTrigger(st); closeMenu(st); m.onPick(it); }
   /** Open or update the menu a typed trigger asks for: / commands, @ mentions and dates, :emoji:, [[ links; closes it when the trigger is gone. */

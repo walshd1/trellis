@@ -19,6 +19,7 @@ const { chromium } = require("playwright");
 const path = require("path");
 const http = require("http");
 const crypto = require("crypto");
+const { lazyIdle } = require("./wait-lib");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -48,7 +49,8 @@ const T = async (id, fn, o = {}) => {
     await p.route(/^https?:\/\//, r => { const u = r.request().url(); if (o.pages && o.pages(u, r)) return; return allow.some(a => u.startsWith(a)) ? r.continue() : r.abort(); });
     if (o.clock !== false) await p.clock.install({ time: new Date("2026-11-17T10:00:00") });
     await p.goto(APP + hash); await ready(p);
-    p.ev = (f, a) => p.evaluate(f, a); p.wait = (ms = 150) => p.waitForTimeout(ms); p.go = r => p.ev(r => go(r), r).then(() => p.wait(250));
+    // go: then wait until no lazy file is loading (Settings pages redraw as their lazy sections arrive: W13C-03, W13C-05)
+    p.ev = (f, a) => p.evaluate(f, a); p.wait = (ms = 150) => p.waitForTimeout(ms); p.go = r => p.ev(r => go(r), r).then(() => p.wait(250)).then(() => lazyIdle(p));
     return p;
   };
   try { await fn({ ctx, ok, open }); }
@@ -159,10 +161,13 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     await p.fill('form[data-form="vx-ics-add"] input[name="url"]', feedSrv.base + "/team.ics"); await p.click('form[data-form="vx-ics-add"] button[type="submit"]');
     await p.waitForFunction(() => /Standup/.test(JSON.stringify(localStorage.getItem("trellis-vx-ics-v1"))), null, { timeout: 5000 });
     ok(feedSrv.hits.length === 1, "subscribing fetched the feed once");
-    await p.reload(); await ready(p); await p.go("today"); await p.wait(500);
+    await p.reload(); await ready(p); await p.go("today");
+    await p.waitForFunction(() => /Standup meeting/.test(document.getElementById("viewBody").innerText), null, { timeout: 10000 }).catch(() => {});
     ok(/Standup meeting/.test(await p.ev(() => document.getElementById("viewBody").innerText)), "after a reload the URL feed's events show in Today");
     ok(feedSrv.hits.length === 1, "… without fetching it again (fresher than 30 minutes)");
-    await p.clock.fastForward(31 * 60000); await p.wait(800);
+    await p.clock.fastForward(31 * 60000);
+    for (let i = 0; i < 100 && feedSrv.hits.length < 2; i++) await p.wait(100); // the refetch is a network request: wait for it to arrive
+    await p.wait(300); // (and for a third one, which must not come)
     ok(feedSrv.hits.length === 2, "31 minutes later it is fetched again (" + feedSrv.hits.length + " fetches)");
   });
   await T("W13C-04", async ({ ok, open }) => {
@@ -187,8 +192,8 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     const pick = async (name, text, enc) => {
       await p.go("settings/data");
       const buf = enc === "utf16" ? Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]) : Buffer.from(text);
-      await p.setInputFiles('input[data-act-change="io-import-outlook"]', { name, mimeType: "text/csv", buffer: buf }); await p.wait(600);
-      // the importers are a Lazy group: under load the preview can take longer than the fixed wait
+      await p.setInputFiles('input[data-act-change="io-import-outlook"]', { name, mimeType: "text/csv", buffer: buf });
+      // the importers are a Lazy group: wait for the preview (p.go waited for Settings' own lazy redraws, which used to replace the input)
       await p.waitForFunction(() => { const m = document.querySelector("#modalWrap:not([hidden]) .modal"); return m && /new tasks|rows skipped|nothing/i.test(m.innerText); }, null, { timeout: 15000 }).catch(() => {});
       return p.ev(() => document.querySelector("#modalWrap:not([hidden]) .modal").innerText);
     };
