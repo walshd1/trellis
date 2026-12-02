@@ -4034,7 +4034,7 @@ Code whose job is to make other code safe: the sanitiser and DOM safety net, sec
 - `js/security/sanitizer.js` (start-up; `Sanitizer`): One HTML sanitiser for everything rendered from Markdown or HTML (window.TrellisSanitize, notesMarkdownHTML's final scrub) and the DOM safety net (Sanitizer. Registers: `Pipes: md:out`. Tests: redteam-client2.smoke.js, redteam-client3.smoke.js, wave11-sec.smoke.js.
 - `js/security/client-hardening.js` (start-up): Trellis red-team client fixes, part 2. ACT: `rtc-img-load`. Registers: `Store.intercept ×2`, `Pipes: md:out`. Strings: `rtc.*`. Tests: redteam-client.smoke.js, redteam-depth.smoke.js.
 - `js/security/applock.js` (lazy, loaded by `js/core/ui-base.js`; `AppLock`): App lock (prefix lk, strings lock.*; CONTRACT.md "App lock", docs/SECURITY-MODEL.md "App lock"). Clean room from the documented behaviour of Anytype's PIN lock: an … Stored: `trellis-autobackup-v1`. Strings: `common.*`, `ix.*`, `lock.*`, `p2p.*`. Tests: applock.smoke.js.
-- `js/security/recovery-phrase.js` (lazy, loaded by `js/sync/sync-settings.js` and the direct-sync screens; `RecoveryPhrase`): the generated 12-word recovery phrase (BIP-39 English wordlist encoding of 128 random bits + 4-bit SHA-256 checksum). The normalised phrase is the sync encryption passphrase (same PBKDF2 → AES-256-GCM path); shown once, confirmed by re-entry, restores on any device; the P2P recovery code (16 bytes) is also shown and accepted as 12 words. ACT: `rp-next`, `form:rp-confirm`, `form:rp-restore` (`rp-open` stub in sync-settings.js). Strings `rp.*`. Tests: r3-affine.smoke.js PGS-103.
+- `js/security/recovery-phrase.js` (lazy, loaded by `js/sync/sync-settings.js` and the direct-sync screens; `RecoveryPhrase`): the generated 12-word recovery phrase (BIP-39 English wordlist encoding of 128 random bits + 4-bit SHA-256 checksum). The normalised phrase is the sync encryption passphrase (same PBKDF2 → AES-256-GCM path); shown once, confirmed by re-entry, restores on any device; the P2P recovery code (16 bytes) is also shown and accepted as 12 words. ACT: `rp-next`, `form:rp-confirm`, `form:rp-restore` (`rp-open` stub in sync-settings.js). Strings `rp.*`. Round 10 (FULL-ANYTYPE bug 2): "Use your recovery phrase" is offered whenever encryption is off too; a sync that finds the location sealed while encryption is off sets device meta `syncEnc.remoteSealed` (`SyncEnc.markRemoteSealed`, `SyncEnc.state().remoteSealed`; cleared by a plain sync or turning encryption on), and Settings → Sync then shows "Locked" with a passphrase form (`form:px-enc-join`) and the phrase; either turns encryption on (`SyncEnc.enable`) and the sync that follows restores the data. Tests: r3-affine.smoke.js PGS-103, r10-collab.smoke.js R10C-01.
 - `lib/applock.js` (lazy, loaded by `js/core/ui-base.js`; `AppLockCore`): Trellis app lock, pure part (CONTRACT.md "App lock". Stored: `trellis-lock-v1`. Tests: applock.smoke.js, applock.test.js.
 
 **See also:** docs/SECURITY-MODEL.md; [Render guards in shared spaces](#shared-spaces-on-the-device) (spaces).
@@ -5811,8 +5811,15 @@ shared; server/src/space-collab.js). Personal use loads none of it; until it loa
   hidden), mentions only (the default) or nothing (mention notices from the chat are dropped too; device meta
   `ws:<id>:collab.ntf`). Viewers read and see why they cannot post; commenters and up post. Operations are an append-only log on the
   server (`GET`/`POST …/chat`), folded on each device (an edit or reaction counts only from the message's author / the
-  reacting member; a deletion from the author or an admin). Everything other members wrote is shown through `esc()` only.
-  Files are not attached to messages (attach them to the item and link it).
+  reacting member; a deletion from the author or an admin). Everything other members wrote is escaped first (`esc()`); round
+  10 (FULL-ANYTYPE gap 7) then renders a small Markdown on the escaped text (`textHTML`: ``` blocks, `code`, **bold**,
+  *italic*, ~~strike~~, `[label](https://…)` and bare http(s) links with `target="_blank" rel="noopener noreferrer nofollow"`,
+  "- " bullets, "> " quotes; no tag ever comes from the text). Attachments (round 10, plain spaces, editors and up: the
+  attachment store's rule): the composer's file input uploads up to 4 files (≤ 25 MB each) to `PUT
+  /v1/attachments/chat/<msgid>-<name>` first, then the `msg` carries `files: [{p, name, size, type}]` (the server checks the
+  shape; a message may have files and no text); members see chips (images also as a thumbnail from a blob URL) and
+  download with their token (ACT `spc-file`); the orphan sweep keeps files the chat names. End-to-end spaces offer no
+  attachments (the files would be stored unsealed).
 - **End-to-end spaces.** Chat operations and notices are sealed boxes (js/spaces/spaces-e2e.js `sealBox` / `openBox`:
   `{format: "trellis-space-box", v: 1, k: "chat" | "note", ch, epoch, kid, ctr, iv, data, sig}`, AES-GCM under
   `HKDF(K_s, "trellis-chat-v1" | "trellis-note-v1")`, signed by the device key; opened only from an active roster member with
