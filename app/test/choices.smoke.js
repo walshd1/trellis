@@ -103,7 +103,7 @@ const T = async (id, fn, o = {}) => {
     ok(await ev(() => document.getElementById("modalWrap").hidden && /Work like Microsoft To Do/.test(document.getElementById("toasts").textContent)), "a key preset shows a notice (the keyboard stays free) …");
     await ev(() => [...document.querySelectorAll("#toasts .ol-toast button")].pop().click()); await wait(300);
     const kp = await ev(() => ({ ids: [...document.querySelectorAll("[data-cho-pick]")].map(x => x.dataset.choPick), del: S.settings.confirmDelete }));
-    ok(kp.ids.join() === "C28" && kp.del !== true, "… whose button opens the confirm step with Confirm before deleting, still off");
+    ok(kp.ids.join() === "C28,C76" && kp.del !== true, "… whose button opens the confirm step with Confirm before deleting and the completion sound (R10P), still off");
     await p.click('[data-act="cho-apply"]'); await wait(250);
     ok(await ev(() => S.settings.confirmDelete === true), "applied once confirmed");
   });
