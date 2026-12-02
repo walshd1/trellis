@@ -327,6 +327,14 @@ function trashBulk(kind) {
   S.sel.clear(); toast(L(kind === "restore" ? "trash.restoredN" : "trash.deletedN", { count: n })); render();
 }
 ACT["trash-restore"] = (el, e, c) => { e.stopPropagation(); restoreTask(c.id); };
+/* Deleted tasks in search (SP-A22; Settings → Choose how Trellis works → Show deleted tasks in search, C29b, on in the Super
+   Productivity preset): trashed tasks whose title or notes hold every word of the search, below the results, with Restore. */
+Layers.add("body:search", (a, inner) => {
+  const h = inner(a); const q = String(S.search || "").toLowerCase().split(/\s+/).filter(Boolean); if (!S.settings.searchTrash || !q.length) return h;
+  const hits = Object.values(S.tasks).filter(t => t.deletedAt && q.every(w => (t.title + " " + (t.notes || "")).toLowerCase().includes(w))).sort((x, y) => y.deletedAt - x.deletedAt).slice(0, 30);
+  if (!hits.length) return h;
+  return h + `<section class="search-trash" aria-label="${esc(LX("r10p.inTrash", "In the Trash"))}"><h3 class="group-h">${ic("trash")} ${esc(LX("r10p.inTrash", "In the Trash"))} <span class="n">${hits.length}</span></h3><div class="list">${hits.map(t => `<div class="row is-done" data-id="${esc(t.id)}"><div class="row-main"><div class="row-title" style="text-decoration:none">${esc(t.title)}</div><div class="row-meta"><span>${esc(I7("deletedAgo", "Deleted {ago}", { ago: fmtAgo(t.deletedAt) }))}</span></div></div><button type="button" class="btn sm" data-act="trash-restore" data-id="${esc(t.id)}">${esc(LX("r10p.restore", "Restore"))}</button></div>`).join("")}</div></section>`;
+});
 ACT["trash-purge"] = (el, e, c) => { e.stopPropagation(); twoClick(el, "Confirm", () => purgeTask(c.id)); };
 ACT["trash-prestore"] = (el, e, c) => restoreProject(c.id);
 ACT["trash-ppurge"] = (el, e, c) => twoClick(el, "Confirm", () => purgeProject(c.id));

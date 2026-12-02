@@ -295,6 +295,7 @@ const IOP = (() => {
     const coll = OM.createObject("collection", { title: s.coll || s.name });
     AFP.update(coll.id, { members: objects.slice(), views: [{ id: "v" + hash(coll.id), kind: "grid", title: LX("om.v.grid", "Grid"), cols: ["title"].concat(props.map(x => "cf:" + x.f.id)) }] });
     try { W9P.flush(); } catch (e) { /* later */ }
+    S.ui.dxoObjView = "views"; // the new collection opens on its grid of imported columns (FULL-ANYTYPE bug 3), not the plain list
     W.test.lastCsv = { coll: coll.id, objects, props: props.map(x => x.f.id) };
     return { coll: coll.id, objects, props };
   }

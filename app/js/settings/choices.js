@@ -35,6 +35,8 @@ const Choices = (() => {
     { id: "C06", area: "capture", key: "detectDates", def: true, label: () => E("Detect natural dates"), help: () => E("Words like “tomorrow” or “next fri 3pm” set the date."), options: yes(["todoist", "ticktick", "things"], ["taskwarrior"]) },
     { id: "C06b", area: "capture", key: "cleanDates", def: true, label: () => E("Clean up date text"), help: () => E("Remove recognised date words from the title."), options: yes(["todoist", "things"], ["ticktick"]) },
     { id: "C07", area: "capture", key: "spvAddTop", def: false, label: () => L("spv.setTop"), options: yes(["ticktick"], ["todoist", "mindwtr", "things"]) },
+    { id: "C08", area: "capture", key: "pasteLinesDirect", def: false, label: () => LX("r10p.pasteDirect", "Pasting several lines adds them at once"), help: () => LX("r10p.pasteDirectH", "One task per line, without asking first."), options: yes(["vikunja"], ["things", "ticktick"]) },
+    { id: "C08b", area: "capture", key: "shareLiteral", def: false, label: () => LX("r10p.shareLit", "Store shared text literally"), help: () => LX("r10p.shareLitH", "Text shared from other apps or trellis:// links becomes the title as it is; quick-add words such as dates and #tags stay in it."), options: yes(["superprod"], []) },
     { id: "C09", area: "capture", key: "defaultDueTime", def: null, type: "time", label: () => E("Default due time (leave empty for date-only)") },
     // Inbox and today
     { id: "C10", area: "today", link: "ibx-mode", shared: true, label: () => T("ibx", "The Inbox: a status or a list") },
@@ -59,6 +61,7 @@ const Choices = (() => {
     { id: "C27", area: "tasks", key: "toProjExpand", def: "", label: () => L("w5u.setToProj"), options: [o("", () => L("w5u.tpAuto")), o("on", () => L("w5u.tpOn"), ["things"]), o("off", () => L("w5u.tpOff"), ["mindwtr"])] },
     { id: "C28", area: "tasks", key: "confirmDelete", def: false, label: () => L("fd.confirmDel"), help: () => L("fd.confirmDelSub"), options: yes(["mstodo"], ["things", "mindwtr", "todoist"]) },
     { id: "C29", area: "tasks", key: "trashDays", def: 90, type: "int", min: 1, max: 365, label: () => E("Keep trash for (days)"), apply: () => { S.settings.trashDaysSet = true; sweepNow(); } },
+    { id: "C29b", area: "tasks", key: "searchTrash", def: false, label: () => LX("r10p.searchTrash", "Show deleted tasks in search"), help: () => LX("r10p.searchTrashH", "Matches from the Trash appear below the results, each with Restore."), options: yes(["superprod"], []) },
     { id: "C30", area: "tasks", key: "projectDeleteTasks", def: "ask", label: () => L("w13b.setDel"), options: [o("ask", () => L("w13b.setAsk"), ["mindwtr"]), o("keep", () => L("w13b.setKeep"), ["things"]), o("trash", () => L("w13b.setTrash"), ["todoist"])] },
     { id: "C31", area: "tasks", key: "editorLayout.mode", def: "panel", label: () => L("ux.elMode"), options: [o("panel", () => L("ux.modePanel"), ["mstodo", "ticktick"]), o("popup", () => L("ux.modePopup"), ["todoist", "vikunja"]), o("inrow", () => L("ux.modeInrow"), ["mindwtr", "things"])],
       apply: v => ACT["ux-el-mode"](null, null, { v }) }, // js/tasks/editor-layout.js moves an open editor
@@ -76,6 +79,7 @@ const Choices = (() => {
     { id: "C42", area: "projects", key: "projectAutoComplete", def: false, shared: true, label: () => L("fd.projSet"), options: yes(["omnifocus"], ["mindwtr", "todoist"]) },
     { id: "C43", area: "projects", key: "defaultProjectFlow", def: "parallel", shared: true, label: () => T("fl", "New projects are"), options: [o("parallel", () => E("Parallel"), ["todoist", "things"]), o("seq-all", () => E("Sequential"), ["omnifocus", "mindwtr"])] },
     { id: "C44", area: "projects", key: "defaultView", def: "", label: () => L("bench.defView"), options: [o("", () => L("bench.defLast"), ["mindwtr"]), o("list", "List", ["todoist", "things"]), o("kanban", "Kanban", ["vikunja", "plane"]), o("table", "Table"), o("gantt", "Gantt")] },
+    { id: "C45", area: "projects", key: "filterIncludeEmpty", def: false, label: () => LX("r10p.nulls", "New saved filters include tasks without a value"), help: () => LX("plx.nullsHint", "When on, priority >= 3 also matches tasks with no priority, and a date condition also matches tasks without that date."), options: yes(["vikunja"], ["plane"]) },
     { id: "C46", area: "projects", key: "cycleAutoRollover", def: false, label: () => E("Move unfinished tasks to the next cycle automatically"), options: yes(["plane"], []) },
     // Lists and sorting
     { id: "C48", area: "views", key: "listOrder", def: "", own: true, label: () => T("lo", "Default list order"),
@@ -107,12 +111,13 @@ const Choices = (() => {
     { id: "C75", area: "time", key: "remindAtStart", def: true, label: () => E("Remind at a timed start"), options: yes(["mindwtr"], ["todoist"]) },
     { id: "C75b", area: "time", key: "remindAtDue", def: true, label: () => E("Remind at a timed due date"), options: yes(["mindwtr", "todoist"], []) },
     { id: "C75c", area: "time", key: "spvRemOff", def: false, label: () => L("spv.remOff"), options: yes(["superprod"], []) },
+    { id: "C72", area: "time", key: "warnUnfinishedDay", def: false, label: () => LX("r10p.warnDay", "Warn before closing with the day unfinished"), help: () => LX("r10p.warnDayH", "When time was tracked today and Finish day wasn't saved, closing or leaving the page asks first."), options: yes(["superprod"], []) },
     { id: "C76", area: "time", key: "completeSound", def: false, label: () => L("tt.setSound"), options: yes(["things", "ticktick", "mstodo"], ["mindwtr"]) },
     { id: "C77", area: "time", key: "magicPlus", def: true, label: () => L("w5u.setMagic"), options: yes(["things"], []) },
     { id: "C77b", area: "time", key: "suggestDays", def: true, label: () => L("w5u.setSugg"), options: yes(["todoist"], []) },
   ];
   /* What a key preset used to switch on by itself: offered with a confirm step instead (C65) */
-  const KEY_IMPLIES = { mstodo: ["C28"], things: ["C03", "C27"] };
+  const KEY_IMPLIES = { mstodo: ["C28", "C76"], things: ["C03", "C27"] }; // To Do asks before deleting and plays its completion sound by default
 
   /* ---------- registry ---------- */
   const byId = id => CHOICES.find(c => c.id === id) || null;

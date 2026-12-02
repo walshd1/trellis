@@ -3,7 +3,7 @@
  * platform layer is present, and js/platform/platform.js adds it when a native feature needs it.
  *
  *   N8   W13D.safeHref(url, {preview}) → the URL, or null for javascript:, vbscript:, file: and data: (images in previews only).
- *   26   traySummary(focusTasks) and createTray({invoke, focus, locked}): the tray tooltip (tray_set_summary), within 2 s and at midnight; "Trellis" while locked.
+ *   26   traySummary(focusTasks, timer) and createTray({invoke, focus, locked, tracking}): the tray tooltip (tray_set_summary) with the running timer, within 2 s, each minute while tracking and at midnight; "Trellis" while locked.
  *   301  windowPrefs: the Desktop window card (close button, tray icon, window frame) over window_prefs_get / window_prefs_set,
  *        and the built-in title bar for a frameless window.
  *   249  createApi({cfg, locked, app}).handle(req): the desktop local API (lib.rs forwards each request; this answers it with
@@ -52,19 +52,22 @@ const W13D_NATIVE = (() => {
 
   /* ================================================================ 26: tray tooltip */
   const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
-  /** "Trellis · 3 in Today's Focus" and up to four titles; 5 lines and 120 characters at most. */
-  function traySummary(focus) {
+  /** "Trellis · 3 in Today's Focus", the running timer ("⏱ 0:25 · Title", SP-X03) and up to four titles; 5 lines and 120
+   *  characters at most. timer: {title, sec} while a task is tracked, else null. */
+  function traySummary(focus, timer) {
     const list = (focus || []).filter(t => t && t.title);
     const lines = [cut("Trellis · " + T("trayFocus", "{count} in Today's Focus", { count: list.length }), 60)];
-    list.slice(0, 4).forEach(t => lines.push("• " + cut(String(t.title).replace(/\s+/g, " ").trim(), 36)));
-    if (list.length > 4) lines[4] = lines[4] + " …";
+    if (timer && timer.title) { const m = Math.max(0, Math.floor((+timer.sec || 0) / 60)); lines.push(cut("⏱ " + Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0") + " · " + String(timer.title).replace(/\s+/g, " ").trim(), 44)); }
+    const top = 5 - lines.length;
+    list.slice(0, top).forEach(t => lines.push("• " + cut(String(t.title).replace(/\s+/g, " ").trim(), 36)));
+    if (list.length > top) lines[4] = lines[4] + " …";
     return cut(lines.join("\n"), 120);
   }
   /** Debounced caller: kick() after any change; one call when the text changed; again at local midnight. While locked()
    * (App Lock) the text is "Trellis" only: the tooltip and the tray menu are outside the lock screen. */
-  function createTray({ invoke, focus, locked, debounceMs = 1000, timers = G }) {
+  function createTray({ invoke, focus, locked, tracking, debounceMs = 1000, timers = G }) {
     let last = null, timer = null, night = null;
-    const run = () => { timer = null; let text; try { text = locked && locked() ? "Trellis" : traySummary(focus()); } catch (e) { return; } if (text === last) return; last = text; Promise.resolve(invoke("tray_set_summary", { text })).catch(() => {}); };
+    const run = () => { timer = null; let text; try { text = locked && locked() ? "Trellis" : traySummary(focus(), tracking ? tracking() : null); } catch (e) { return; } if (text === last) return; last = text; Promise.resolve(invoke("tray_set_summary", { text })).catch(() => {}); };
     const kick = () => { if (timer) timers.clearTimeout(timer); timer = timers.setTimeout(run, debounceMs); };
     const atMidnight = () => { const n = new Date(); const next = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 5); night = timers.setTimeout(() => { last = null; kick(); atMidnight(); }, next - n); };
     return { kick, run, start() { kick(); atMidnight(); }, stop() { if (timer) timers.clearTimeout(timer); if (night) timers.clearTimeout(night); } };
@@ -468,6 +471,7 @@ const W13D_NATIVE = (() => {
     };
   }
   let installed = false;
+  /** Wire the native shell once (desktop or mobile app): window options, local API, tray tooltip with the running timer, device calendar, iOS App Group. */
   function install() {
     if (installed || !PAGE || !get(() => ACT)) return; installed = true;
     const p = P(); const e = p && p.env ? p.env() : {};
@@ -495,7 +499,9 @@ const W13D_NATIVE = (() => {
       });
       inv("local_api_ready").catch(() => {});
       // Tray tooltip (26)
-      const tray = createTray({ invoke: inv, focus: liveFocus, locked: lockedNow });
+      const tracked = () => { const tr = S.settings.tracking; const t = tr && S.tasks[tr.taskId]; return t ? { title: t.title, sec: (Date.now() - (tr.since || Date.now())) / 1000 } : null; };
+      const tray = createTray({ invoke: inv, focus: liveFocus, locked: lockedNow, tracking: tracked });
+      G.setInterval(() => { if (S.settings.tracking) tray.kick(); }, 20000); // the timer line moves once a minute
       const ST = get(() => Store); if (ST) ST.on("change", () => tray.kick());
       try { new MutationObserver(() => tray.run()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-lk"] }); } catch (x) { /* no DOM */ } // App Lock on / off
       whenReady(() => tray.start());

@@ -554,11 +554,14 @@ function fieldsFromParsed(p, defaults = {}) {
   return Pipes.run("quickadd:fields", f, p, defaults); // time spent today, Todoist "* " titles, default times
 }
 function quickAdd(text, defaults = {}, opts = {}) { return Layers.run("quickAdd", quickAddBase, arguments, this); }
+/** Add a task from quick-add text with its syntax (dates, #tags, several lines → several tasks). opts: silent (no toast),
+ *  shared (text from a share or a trellis:// link: kept as the title, unparsed, while "Store shared text literally" is on, C08b). */
 function quickAddBase(text, defaults = {}, opts = {}) {
   if (!text.trim()) return null;
+  const literal = !!(opts.shared && S.settings.shareLiteral);
   const lines = text.split(/\r?\n/).filter(l => l.trim());
-  if (lines.length > 1 && typeof QuickAdd !== "undefined") return batchAdd(text, defaults, opts);
-  const p = parseQuick(text.trim());
+  if (!literal && lines.length > 1 && typeof QuickAdd !== "undefined") return batchAdd(text, defaults, opts);
+  const p = literal ? { title: lines.join(" ").trim() } : parseQuick(text.trim());
   if ((p.templateId || p.templateName) && typeof applyQuickTemplate === "function") return applyQuickTemplate(p, defaults, opts); // /template:Name (js/tasks/templates.js)
   if (!p.title) p.title = text.trim();
   const t = createTask(fieldsFromParsed(p, defaults), { implicitStatus: !p.status });

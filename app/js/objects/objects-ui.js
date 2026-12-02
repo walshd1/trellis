@@ -85,7 +85,7 @@ const OMUI = (() => {
   const refreshPanels = () => document.querySelectorAll("[data-om-props]").forEach(fillPanel);
   const tgt = el => ({ coll: el.dataset.coll, id: el.dataset.id, p: el.dataset.p, f: OM.prop(el.dataset.p) });
   const recOf = (coll, id) => (coll === "tasks" ? S.tasks[id] : OM.live(id) || (S.projects[id] || null));
-  function setAndRefresh(coll, id, p, v) { OM.setVal(coll, id, p, v); setTimeout(refreshPanels, 0); }
+  function setAndRefresh(coll, id, p, v) { OM.setVal(coll, id, p, v); setTimeout(() => { refreshPanels(); fillFeat(); }, 0); } // the featured line and the panel show the same value
   Object.assign(ACT, {
     "om-set": el => { const { coll, id, f } = tgt(el); if (!f) return; let v = el.type === "checkbox" ? el.checked : el.value; if (f.type === "number") v = el.value === "" ? null : +el.value; else if (typeof v === "string") v = v.trim() || null; setAndRefresh(coll, id, f.id, v); },
     "om-multi": el => { const { coll, id, f } = tgt(el); const rec = recOf(coll, id); if (!f || !rec) return; let v = ((rec.cf || {})[f.id] || []).filter(x => x !== el.dataset.v); if (el.checked) v.push(el.dataset.v); setAndRefresh(coll, id, f.id, v); },
@@ -229,14 +229,27 @@ const OMUI = (() => {
     if (v == null || v === "" || (Array.isArray(v) && !v.length)) return "";
     try { if (f.type === "object" || f.type === "relation") return [].concat(v).map(id => { const r = OM.row(id); return r ? OM.title(r) : ""; }).filter(Boolean).join(", "); const d = PROP_TYPES[f.type]; return String((d && d.text ? d.text(v, f) : Array.isArray(v) ? v.join(", ") : v) ?? ""); } catch (e) { return String(v); }
   }
-  /** Fill the featured-property lines under titles ([data-om-feat], drawn by objects.js): "name value" per property. */
+  /** Fill the featured-property lines under titles ([data-om-feat], drawn by objects.js): "name value" per property; a value is
+   *  a button that turns into the property's editor in place, the same one the property panel shows (FULL-ANYTYPE 131).
+   *  Plain text for a locked object and for links and files; a line being edited (focus inside) is left alone. */
   function fillFeat() {
     document.querySelectorAll("[data-om-feat]").forEach(el => {
+      if (el.contains(document.activeElement)) return;
       const [coll, id] = el.dataset.omFeat.split(":"); const rw = OM.row(id) || (coll === "pages" && OM.live(id) ? { coll, id, rec: OM.live(id) } : null); if (!rw) return;
       el.setAttribute("aria-label", IT("feat", "Featured properties"));
-      el.innerHTML = OM.featOf(rw.rec, coll).map(p => { const f = OM.prop(p); const t = ptxt(f, OM.val(rw, "cf:" + p).value); return `<li class="om-featp"><span class="muted">${esc(f.name)}</span> ${t ? esc(t) : '<span class="muted">—</span>'}</li>`; }).join("");
+      const ro = !!rw.rec.locked;
+      el.innerHTML = OM.featOf(rw.rec, coll).map(p => { const f = OM.prop(p); if (!f) return ""; const t = ptxt(f, OM.val(rw, "cf:" + p).value); const shown = t ? esc(t) : '<span class="muted">—</span>';
+        const edit = !ro && !["object", "relation", "files"].includes(f.type) && !(PROP_TYPES[f.type] || {}).computed;
+        return `<li class="om-featp"><span class="muted">${esc(f.name)}</span> ${edit ? `<button type="button" class="om-featv" data-act="om-feat-ed" data-coll="${esc(coll)}" data-id="${esc(id)}" data-p="${esc(p)}" aria-label="${esc(IT("featEdit", "Edit {name}", { name: f.name }))}">${shown}</button>` : shown}</li>`; }).join("");
     });
   }
+  /* a featured value clicked: its editor in place, focused; leaving the line draws the values again */
+  ACT["om-feat-ed"] = el => {
+    const { coll, id, p } = el.dataset; const f = OM.prop(p); const rec = recOf(coll, id); if (!f || !rec) return;
+    const box = document.createElement("span"); box.className = "om-featv on"; box.innerHTML = editorHTML(coll, id, f, rec); el.replaceWith(box);
+    const c = box.querySelector("input:not([type=hidden]),select,textarea"); if (c) c.focus();
+  };
+  document.addEventListener("focusout", e => { const li = e.target && e.target.closest && e.target.closest("[data-om-feat]"); if (li) setTimeout(() => { if (!li.contains(document.activeElement)) fillFeat(); }, 0); });
   U.ptxt = ptxt; U.fillFeat = fillFeat;
   ACT["form:om-feat"] = f => {
     const coll = f.dataset.coll, id = f.dataset.id; const ids = [...f.querySelectorAll("input[name=p]:checked")].map(x => x.value); closeModal();
@@ -298,7 +311,7 @@ const OMUI = (() => {
   U.after = m => U.afters.forEach(f => { try { f(m); } catch (e) { console.error(e); } });
   U.afters.push(fillFeat);
   Object.assign(U, { fillPanel, refreshPanels, typePicker, addPropModal, newTypeModal, newObjectModal, widgetModal, propModal, layoutModal, relatedModal, featModal });
-  addStyle(`.om-feat{display:flex;flex-wrap:wrap;gap:4px 14px;list-style:none;margin:2px 0 4px;padding:0;font-size:13px}.om-featp{min-width:0;overflow-wrap:anywhere}
+  addStyle(`.om-feat{display:flex;flex-wrap:wrap;gap:4px 14px;list-style:none;margin:2px 0 4px;padding:0;font-size:13px}.om-featp{min-width:0;overflow-wrap:anywhere}.om-featv{border:0;background:none;padding:0 2px;font:inherit;color:inherit;cursor:text;border-radius:4px}button.om-featv:hover,button.om-featv:focus-visible{background:var(--surface-2)}.om-featv.on .ctl{max-width:200px}
   .om-bar{margin:0 0 10px;flex-wrap:wrap;gap:6px}.om-bar .ctl{width:auto;flex:1 1 160px;min-width:0}
   .om-tfilter,.om-shown{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
   .om-views{margin-top:6px}.om-vbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.om-vbar .sp{flex:1}.om-vtabs{display:flex;flex-wrap:wrap;gap:2px}

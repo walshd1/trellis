@@ -1,12 +1,12 @@
 {
   "note": "Ratchet for app/test/comments.test.js: per folder, the documented share of module-level functions of at least 160 bytes may not fall, and the count of files without a full header may not rise. Regenerate with `node scripts/comment-metrics.js --write-baseline` after improving them.",
-  "total": 85.9,
+  "total": 86.2,
   "thin": 36,
   "folders": {
     "ai": {
       "pct": 100,
-      "big": 154,
-      "bigDoc": 154
+      "big": 155,
+      "bigDoc": 155
     },
     "calendar": {
       "pct": 100,
@@ -14,9 +14,9 @@
       "bigDoc": 79
     },
     "core": {
-      "pct": 45.1,
-      "big": 366,
-      "bigDoc": 165
+      "pct": 45.5,
+      "big": 367,
+      "bigDoc": 167
     },
     "i18n": {
       "pct": 46.3,
@@ -50,13 +50,13 @@
     },
     "plane": {
       "pct": 100,
-      "big": 112,
-      "bigDoc": 112
+      "big": 117,
+      "bigDoc": 117
     },
     "platform": {
-      "pct": 46.6,
-      "big": 116,
-      "bigDoc": 54
+      "pct": 61.8,
+      "big": 157,
+      "bigDoc": 97
     },
     "projects": {
       "pct": 100,
@@ -74,9 +74,9 @@
       "bigDoc": 27
     },
     "settings": {
-      "pct": 26.4,
-      "big": 106,
-      "bigDoc": 28
+      "pct": 31.2,
+      "big": 109,
+      "bigDoc": 34
     },
     "spaces": {
       "pct": 54.1,
@@ -84,14 +84,14 @@
       "bigDoc": 125
     },
     "sync": {
-      "pct": 48,
-      "big": 150,
-      "bigDoc": 72
+      "pct": 48.3,
+      "big": 151,
+      "bigDoc": 73
     },
     "tasks": {
       "pct": 100,
-      "big": 496,
-      "bigDoc": 496
+      "big": 498,
+      "bigDoc": 498
     },
     "taskwarrior": {
       "pct": 100,
@@ -100,8 +100,8 @@
     },
     "views": {
       "pct": 100,
-      "big": 89,
-      "bigDoc": 89
+      "big": 90,
+      "bigDoc": 90
     },
     "whiteboard": {
       "pct": 99.2,

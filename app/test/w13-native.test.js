@@ -111,6 +111,16 @@ function api(over = {}, locked = () => false, step = 100) {
     tray.stop();
   });
 
+  await ok("W13N-03c 26 tray (SP-X03): a running timer shows as a line with the elapsed time and the task; the tooltip stays within 5 lines", async () => {
+    const calls = []; let timer = { title: "Write  report", sec: 25 * 60 + 40 }; const focus = Array.from({ length: 6 }, (x, i) => ({ title: "Task " + i }));
+    const tray = W.createTray({ invoke: (cmd, a) => { calls.push(a.text); return Promise.resolve(); }, focus: () => focus, tracking: () => timer, debounceMs: 10 });
+    tray.run();
+    const lines = calls[0].split("\n");
+    assert.strictEqual(lines[1], "⏱ 0:25 · Write report", calls[0]); assert.ok(lines.length <= 5 && calls[0].length <= 120 && lines[4].endsWith("…"), calls[0]);
+    timer = null; tray.run(); assert.ok(!calls[1].includes("⏱"), "no timer line once tracking stops");
+    tray.stop();
+  });
+
   await ok("W13N-04 301 window options: Quit sends window_prefs_set({close:\"quit\"}); the card shows the stored values after a reload", async () => {
     const sent = []; const stored = { close: "tray", tray: true, frame: "system" };
     const invoke = (cmd, a) => { sent.push([cmd, a]); if (cmd === "window_prefs_set") Object.assign(stored, a); return Promise.resolve(Object.assign({}, stored)); };

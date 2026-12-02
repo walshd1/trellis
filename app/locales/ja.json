@@ -6968,7 +6968,6 @@
   "dx.pub.menu": "共有と公開…",
   "dx.pub.share": "共有",
   "dx.pub.shareWhat": "何を共有しますか？",
-  "dx.pub.shareView": "このビューを読み取り専用の表として",
   "dx.pub.shareForm": "受付フォーム: 回答は受信箱に届きます",
   "dx.pub.setTitle": "ウェブに公開中",
   "dx.pub.setSub": "Trellis Sync サーバーに公開したページ、ビュー、フォーム。公開を停止するとリンクはすぐに使えなくなります。",

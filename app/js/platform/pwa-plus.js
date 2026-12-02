@@ -93,7 +93,7 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     const q = u.searchParams, g = k => q.get(k);
     if (g("pwa") || g("shared") || g("share-error")) return params({ pwa: g("pwa"), shared: g("shared"), "share-error": g("share-error") });
     if (g("link") && G.TrellisPlatform) { TrellisPlatform.handleDeepLink(g("link")); return "link"; }
-    if (g("share-target") != null) { const text = [...new Set([g("title"), g("text"), g("url")].filter(Boolean))].join(" "); if (text) quickAdd(text.slice(0, 2000), { status: "inbox" }); return "share"; }
+    if (g("share-target") != null) { const text = [...new Set([g("title"), g("text"), g("url")].filter(Boolean))].join(" "); if (text) quickAdd(text.slice(0, 2000), { status: "inbox" }, { shared: true }); return "share"; }
     const r = u.hash.slice(1); if (r) { go(decodeURIComponent(r)); return "route"; }
     return null;
   }
@@ -118,7 +118,7 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     const files = (s.files || []).map(f => (f instanceof File ? f : new File([f], (f && f.name) || "shared", { type: (f && f.type) || "" })));
     const lines = [...new Set([s.title, s.text, s.url].map(x => String(x || "").trim()).filter(Boolean))].join("\n").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const title = (lines[0] || (files[0] && files[0].name) || IT("sharedTitle", "Shared item")).slice(0, 500), notes = lines.slice(1).join("\n");
-    const t = quickAdd(title, Object.assign({ status: "inbox" }, notes ? { notes } : {}), { silent: true }); if (!t) return null;
+    const t = quickAdd(title, Object.assign({ status: "inbox" }, notes ? { notes } : {}), { silent: true, shared: true }); if (!t) return null;
     if (files.length) await uploadFiles(t, files);
     W.shared.push({ id: t.id, files: files.length, skipped: s.skipped || 0 });
     const msg = files.length ? IT("sharedFiles", "Added to Inbox with {count, plural, one {# attachment} other {# attachments}}", { count: files.length }) : IT("shared", "Added to Inbox");

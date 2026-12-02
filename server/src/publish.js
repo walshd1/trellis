@@ -34,7 +34,7 @@
  *   5000 votes per view. The vote / comment token is bound to the visitor's address and lasts two hours. Talk files count
  *   against the namespace's storage budget (src/quota.js). Row keys are kept only while votes or comments are on (security
  *   review v80). With "approve" new comments wait hidden
- *   until the owner shows them. The owner moderates with GET /v1/publish/<id>/talk and POST /v1/publish/<id>/talk
+ *   until the owner shows them; the visitor lands on /p/<slug>?sent=held, which thanks them and says so. The owner moderates with GET /v1/publish/<id>/talk and POST /v1/publish/<id>/talk
  *   {op: "hide"|"show"|"delete", ids} (write scope; space admins). Stored in DATA_DIR/<ns>/published/<id>.talk.json,
  *   removed on unpublish. Rows are addressed by doc.keys (the device's item ids), so votes and comments follow an item
  *   across updates and leave with it.
@@ -288,10 +288,10 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
     await new Promise((resolve, reject) => { req.on("data", c => { size += c.length; if (size > FORM_MAX_BODY) { big = true; req.resume(); } else raw += c.toString("utf8"); }); req.on("end", resolve); req.on("error", reject); });
     if (big) return answer(413, "Too long", "That is too long.");
     const q = new URLSearchParams(raw); const a = q.get("a"); const k = String(q.get("k") || ""); const ia = it.doc.interact;
-    const back = () => { res.writeHead(303, { Location: `/p/${slugv}#r-${k}`, "Cache-Control": "no-store", "Content-Length": "0" }); res.end(); return true; };
+    const back = sent => { res.writeHead(303, { Location: `/p/${slugv}${sent ? "?sent=" + sent : ""}#r-${k}`, "Cache-Control": "no-store", "Content-Length": "0" }); res.end(); return true; };
     const again = async (status, msg) => { const body = Buffer.from(htmlOf(it, nonce, slugv, msg, await loadTalk(ent.ns, it.id), ip)); res.writeHead(status, Object.assign(headers(nonce, true), { "Content-Length": String(body.length) })); res.end(body); return true; };
     if (!KEY_RE.test(k) || !(it.doc.keys || []).includes(k)) return answer(400, "Not found", "That item is not on this page.");
-    if (q.get("website")) return back(); // honeypot: pretend it worked, keep nothing
+    if (q.get("website")) return back(ia.approve && a === "comment" ? "held" : ""); // honeypot: pretend it worked, keep nothing
     const why = tokenOk(q.get("t"), slugv, ip);
     const full507 = (e, what) => { if (e && e.status === 507) return answer(507, "Full", `This page can't take more ${what} right now.`); throw e; };
     if (a === "vote") {
@@ -319,7 +319,7 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
     }); } catch (e) { return full507(e, "comments"); }
     if (full === "held") return answer(507, "Waiting for the owner", "Many comments are already waiting for the owner's approval. Please try again later.");
     if (full) return answer(507, "Full", "This page can't take more comments right now.");
-    return back();
+    return back(ia.approve ? "held" : ""); // the page then thanks the visitor and says the comment waits for approval (FULL-PLANE bug 3)
   }
   /** GET|HEAD|POST /p/<slug>. Returns false when the path is not a publication path. */
   async function publicRoute(req, res, p, { ip, throttled, authFailed }) {
@@ -337,7 +337,8 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
     if (!it || it.slug !== slugv) { authFailed(); return answer(404, "Not found", "There is nothing here."); }
     if (it.expiresAt && it.expiresAt <= now()) { await remove(ent.ns, it); return answer(410, "Link expired", "This link has expired."); }
     if (req.method === "GET" || req.method === "HEAD") {
-      const body = Buffer.from(htmlOf(it, nonce, slugv, "", talkOn(it) ? await loadTalk(ent.ns, it.id) : null, ip));
+      const held = talkOn(it) && it.doc.interact.approve && /[?&]sent=held(&|$)/.test(String(req.url || "")); // back from a comment that waits for approval
+      const body = Buffer.from(htmlOf(it, nonce, slugv, held ? "Thanks, your comment was sent. It appears once the owner approves it." : "", talkOn(it) ? await loadTalk(ent.ns, it.id) : null, ip));
       // count the view before answering, so the owner's list never trails a view that has already been served
       await store.withLock("publish:" + ent.ns, async () => { const cur = await readJsonFile(file(ent.ns, it.id), null); if (cur && cur.slug === slugv) { cur.views = (cur.views || 0) + 1; await atomicWrite(file(ent.ns, it.id), JSON.stringify(cur)); } }).catch(() => {});
       res.writeHead(200, Object.assign(headers(nonce, it.kind === "form" || talkOn(it)), { "Content-Length": String(body.length) })); res.end(req.method === "HEAD" ? undefined : body);

@@ -271,8 +271,10 @@ describe("PUB-S08 published views: list / kanban layouts, visitor votes and comm
   });
   test("approve first: a new comment waits hidden until the owner shows it", async () => {
     await h.api("PUT", "/v1/publish/" + v.id, { body: { doc: doc({ comments: true, votes: true, approve: true }) } });
-    const t = tokenOf(await pg()); await send({ a: "comment", k: "t3", c: "Held comment", t });
-    assert.doesNotMatch(await pg(), /Held comment/); const tk = await talk(); assert.equal(tk.comments[0].st, "held");
+    const t = tokenOf(await pg()); const r = await send({ a: "comment", k: "t3", c: "Held comment", t });
+    assert.equal(r.status, 303); assert.match(r.headers.get("location"), /\?sent=held#r-t3$/, "R10P-PL3: the visitor comes back to a thank-you");
+    assert.match((await get(h, v.path + "?sent=held")).text, /your comment was sent\. It appears once the owner approves it/, "R10P-PL3: the page says the comment waits for approval");
+    assert.doesNotMatch(await pg(), /Held comment|your comment was sent/); const tk = await talk(); assert.equal(tk.comments[0].st, "held");
     assert.equal((await h.api("GET", "/v1/publish")).json.items.find(x => x.id === v.id).held, 1);
     await h.api("POST", `/v1/publish/${v.id}/talk`, { body: { op: "show", ids: [tk.comments[0].id] } }); assert.match(await pg(), /Held comment/);
   });

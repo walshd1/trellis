@@ -988,8 +988,18 @@ addStyle(`
 
 /* ---------- boot ---------- */
 setInterval(() => { try { spTick(); } catch (e) { console.error(e); } }, 1000);
-window.addEventListener("beforeunload", () => { try { if (S.settings.tracking) { spTick(true); } } catch (e) {} });
+/** Is today's work day open: time tracked on the logical day d and Finish day not saved for it? (the close warning, SP-FD08) */
+function spDayOpen(d = spDay()) {
+  if (!S.ready || (S.settings.metrics && S.settings.metrics[d] && S.settings.metrics[d].finished)) return false;
+  return !!S.settings.tracking || Object.values(S.tasks).some(t => !t.deletedAt && (spTsd(t)[d] || 0) > 0);
+}
+window.addEventListener("beforeunload", e => {
+  try { if (S.settings.tracking) { spTick(true); } } catch (x) {}
+  // Settings → Choose how Trellis works → Warn before closing with the day unfinished (C72; on in the Super Productivity preset):
+  // the browser's own "Leave site?" prompt (a page can't word it); the desktop app's close button keeps Trellis in the tray
+  try { if (S.settings.warnUnfinishedDay && spDayOpen()) { e.preventDefault(); e.returnValue = "unfinished"; } } catch (x) {}
+});
 SP._h = { spDay, spTsd, spWorkDay, spMetrics, spAddSec, spCounterVal, spOwnSec, spSubIds, spParentId, spStop, spIsFriday, H }; // for js/tasks/time-tracking-ui.js
-Object.assign(window, { SPX, spStart: spStartHooked, spStop: spStopHooked, spToggle, spTick, spDay, spTotalSec, spDaySec, spAddSec, spSettingsHTML, spDurDialog, spSweep, spOpenIdle, spApplyPanel, spCounterTick, spWorkDay, spMetrics });
+Object.assign(window, { SPX, spDayOpen, spStart: spStartHooked, spStop: spStopHooked, spToggle, spTick, spDay, spTotalSec, spDaySec, spAddSec, spSettingsHTML, spDurDialog, spSweep, spOpenIdle, spApplyPanel, spCounterTick, spWorkDay, spMetrics });
 
 }
