@@ -216,4 +216,17 @@ H.run(async () => {
     ok(cc && /ALPHA SPEC BODY/.test(cc.text) && /BETA SPEC BODY/.test(cc.text) && !/OUTSIDE BODY/.test(cc.text), "the collection's docs (only) become a context chip");
     void colId;
   });
+
+  /* R10N-08 (FULL-ZETTELKASTEN 136, bug 1): a ```mermaid block draws its diagram with every outside host blocked: Mermaid
+     comes from vendor/ (scripts/build-web.js ensureVendor pins it). Skipped when app/vendor has no copy yet. */
+  await T("R10N-08", async ({ p, ok, wait, ev }) => {
+    if (!require("fs").existsSync(require("path").join(__dirname, "..", "vendor", "mermaid.min.js"))) { console.log("  skip - R10N-08: no app/vendor/mermaid.min.js (run node scripts/build-web.js, or ensureVendor)"); return; }
+    const ext = []; p.on("request", r => { if (/^https?:/.test(r.url())) ext.push(r.url()); });
+    await newPage(p, "Diagram", "Flow\n\n```mermaid\ngraph TD\n  Start --> Finish\n```");
+    await p.waitForFunction(() => { const m = document.querySelector("#viewBody .afe-mermaid"); return m && /ok|off|err/.test(m.dataset.state || ""); }, null, { timeout: 20000 }).catch(() => {});
+    const r = await ev(() => { const m = document.querySelector("#viewBody .afe-mermaid"); return m ? { st: m.dataset.state, svg: !!m.querySelector("svg"), txt: [...m.querySelectorAll("svg .nodeLabel, svg text, svg foreignObject")].map(x => x.textContent).join(" ").slice(0, 80) } : null; });
+    ok(r && r.st === "ok" && r.svg && /Start/.test(r.txt) && /Finish/.test(r.txt), "the diagram is drawn offline: " + JSON.stringify(r));
+    ok(!ext.some(u => /mermaid/.test(u)), "no CDN request for Mermaid: " + JSON.stringify(ext));
+    await wait(100);
+  });
 });

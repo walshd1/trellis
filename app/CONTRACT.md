@@ -106,7 +106,8 @@ App root: `app/` in the repository (`app/index.html` is the page: the claude.ai 
   file of the build is cached on first use, and since SW_REV 4 the lazily loaded js/ and lib/ modules are also warmed into
   the runtime cache in the background once the worker is active or the page is idle, outside the precache count and
   budget, so Lazy groups work offline after the first online visit) from it and vendors the CDN libraries into `app/vendor/`
-  (gitignored) for the PWA, desktop and mobile builds. Every build target ships js/ and lib/ without comments
+  (gitignored) for the PWA, desktop and mobile builds (Mermaid too, optional: loaded on first use from `vendor/` by
+  js/notes/editor-core.js before its CDN copy, so diagrams draw offline; cached on first use, not precached). Every build target ships js/ and lib/ without comments
   (scripts/strip-comments.js: token-safe, strings, templates and regular expressions untouched, nothing renamed, so code
   made from `fn.toString()` such as js/core/render-perf.js's layout worker still runs; scripts/build-web.test.js checks
   every shipped file parses to the source's tokens). The sources, the claude.ai artifact and file:// keep their comments. Each pure module is ONE IIFE exposing ONE global const, and also exports for Node tests:
