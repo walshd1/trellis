@@ -30,7 +30,10 @@ t("W12C-N01", "DOMPurify ≥ 3.4.17 with one version and one SHA-384 everywhere"
 });
 t("W12C-N02", "marked and Sortable pins agree between index.html and build-web.js", () => {
   const B = require(path.join(ROOT, "scripts", "build-web.js"));
-  for (const v of B.VENDOR.filter(x => x.pkg !== "dompurify")) {
+  // Mermaid is not in index.html (loaded on first use): its pin must agree with js/notes/editor-core.js's CDN URL and SRI (R10N-08)
+  const core = fs.readFileSync(path.join(ROOT, "app", "js", "notes", "editor-core.js"), "utf8");
+  B.VENDOR.filter(x => x.pkg === "mermaid").forEach(v => assert.ok(core.includes(`mermaid/${v.version}/mermaid.min.js`) && core.includes(`mermaid: "${v.integrity}"`), "mermaid " + v.version + " pinned in editor-core.js"));
+  for (const v of B.VENDOR.filter(x => x.pkg !== "dompurify" && x.pkg !== "mermaid")) {
     const re = new RegExp(`<script src="https://[^"]*${v.pkg === "sortablejs" ? "sortablejs@" : "marked/"}${v.version.replace(/\./g, "\\.")}[^"]*" integrity="${v.integrity.replace(/[+/]/g, m => "\\" + m)}"`);
     assert.ok(re.test(html), v.pkg + " " + v.version);
   }
