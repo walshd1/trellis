@@ -7,6 +7,10 @@
     "dx.code.pv",
     "dx.code.pvTip",
     "edg.tLasso",
-    "edg.laser"
+    "edg.laser",
+    "aib.fileBad2",
+    "aib.pdfNone",
+    "aib.ccoll",
+    "aib.collN"
   ]
 }

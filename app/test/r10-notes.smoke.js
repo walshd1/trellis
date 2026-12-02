@@ -49,6 +49,18 @@ async function team(dev) {
 }
 /** The texts the mention highlight covers (js/spaces/collab.js markMentions). */
 const chips = D => D.ev(() => { const h = CSS.highlights.get("spc-mention"); return h ? [...h].map(r => r.toString()) : []; });
+/** A small PDF: a FlateDecode content stream with Tj and a TJ array, and a second font whose 2-byte codes go through a
+    ToUnicode map (0001 → Z, 0002 → ü, 0003 → r, 0004 → i, 0005 → c, 0006 → h). */
+function pdf() {
+  const zlib = require("zlib");
+  const content = "BT /F1 12 Tf 72 720 Td (Hello PDF world) Tj 0 -14 Td [(Sec) 20 (ond) -400 (line)] TJ /F2 12 Tf 0 -14 Td <000100020003000400050006> Tj ET";
+  const cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 2 beginbfchar <0001> <005A> <0002> <00FC> endbfchar 1 beginbfrange <0003> <0006> [<0072> <0069> <0063> <0068>] endbfrange endcmap end end";
+  const z = zlib.deflateSync(Buffer.from(content, "latin1"));
+  const parts = [Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /Contents 4 0 R >> endobj\n"),
+    Buffer.from(`4 0 obj << /Length ${z.length} /Filter /FlateDecode >>\nstream\n`), z, Buffer.from("\nendstream\nendobj\n"),
+    Buffer.from(`5 0 obj << /Length ${cmap.length} >>\nstream\n${cmap}\nendstream\nendobj\ntrailer << /Root 1 0 R >>\n%%EOF\n`)];
+  return Buffer.concat(parts);
+}
 const inbox = D => D.ev(() => { try { return JSON.parse(localStorage.getItem("trellis-plx-inbox-v1") || "[]"); } catch (e) { return []; } });
 
 H.run(async () => {
@@ -178,5 +190,30 @@ H.run(async () => {
     await p.keyboard.press("l"); await wait(100);
     ok(await ev(() => !Edgeless._.laser().on && !document.querySelector(".edg-pres canvas.edg-laser")), "L turns the laser off");
     await p.keyboard.press("Escape"); await wait(200);
+  });
+
+  /* R10N-07 (FULL-APPFLOWY 175, FULL-AFFINE 118): the page's AI chat takes a PDF (its text layer, read on the device: a
+     compressed content stream, a TJ array, a font with a ToUnicode map) and a collection's docs as context; a PDF without
+     text is refused with the reason. */
+  await T("R10N-07", async ({ p, ok, wait, ev }) => {
+    await ev(() => Lazy.load("docsai"));
+    const colId = await ev(() => { const a = AFP.create({ title: "Spec A", body: "ALPHA SPEC BODY" }), b = AFP.create({ title: "Spec B", body: "BETA SPEC BODY" }); AFP.create({ title: "Outside", body: "OUTSIDE BODY" }); const c = DocsOrg.create("collection", "Launch docs"); DocsOrg.add(c.id, a.id); DocsOrg.add(c.id, b.id); return c.id; });
+    const pid = await newPage(p, "Plan", "Plan text"); await wait(300);
+    await p.click('#viewBody [data-act="dxa-open"]'); await wait(300);
+    await p.selectOption("#dxa-panel .dxa-add", "x:aib:file"); await wait(600);
+    await p.setInputFiles("#aibFile", { name: "report.pdf", mimeType: "application/pdf", buffer: pdf() }); await wait(600);
+    const ctx = () => ev(pid => DXA.chat.state(pid).ctx.map(c => ({ label: c.label, text: c.text })), pid);
+    let c = await ctx(); const pc = c.find(x => /report\.pdf/.test(x.label));
+    ok(pc && /Hello PDF world/.test(pc.text) && /Second line/.test(pc.text) && /Zürich/.test(pc.text), "the PDF's text becomes a context chip: " + JSON.stringify(pc && pc.text));
+    await p.selectOption("#dxa-panel .dxa-add", "x:aib:file"); await wait(300);
+    await p.setInputFiles("#aibFile", { name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj << >> endobj\n%%EOF") }); await wait(400);
+    ok(await ev(() => /No text found in scan\.pdf/.test(document.getElementById("toasts").textContent)), "a PDF without a text layer is refused with the reason");
+    await p.selectOption("#dxa-panel .dxa-add", "x:aib:coll"); await wait(300);
+    const mt = await ev(() => document.querySelector("#modalWrap").textContent);
+    ok(/Launch docs/.test(mt) && /2 items/.test(mt), "the collection picker lists the collection with its size: " + mt);
+    await p.click('#modalWrap [data-act="aib-coll"]'); await wait(300);
+    c = await ctx(); const cc = c.find(x => /Launch docs/.test(x.label));
+    ok(cc && /ALPHA SPEC BODY/.test(cc.text) && /BETA SPEC BODY/.test(cc.text) && !/OUTSIDE BODY/.test(cc.text), "the collection's docs (only) become a context chip");
+    void colId;
   });
 });
