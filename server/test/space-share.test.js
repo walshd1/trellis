@@ -11,6 +11,9 @@
          task into it; other tasks pass; comments on it need commenter; live ops on it are refused; settings still pass
    SH-04 a project role raises a viewer: REST and delta writes to that project pass, everything else is refused; settings
          are refused
+   SH-06 a guest invite carries a page share
+   SH-07 chat attachments (FULL-ANYTYPE gap 7): an editor uploads to chat/…, posts a message with files and no text; malformed
+         or too many files are refused; members read them; the orphan sweep keeps files the chat names
    SH-05 only admins set shares and project roles; admins/owner need none; an end-to-end space has no guests, shares or
          project roles (409 encrypted); removing a member drops its grants */
 const { test, describe, before, after } = require("node:test");
@@ -193,6 +196,25 @@ describe("shared spaces: page shares, guests, project roles (round 10)", () => {
     const list = (await h.api("GET", P("/shared"), { token: j.json.token })).json.pages;
     assert.deepEqual(list.map(x => [x.id, x.level]), [["pg1", "comment"]]);
     assert.equal((await h.api("POST", P("/invites"), { token: s.token, body: { role: "guest", share: { page: "pg1", level: "own" } } })).status, 400);
+  });
+
+  test("SH-07 chat messages carry attachments", async () => {
+    const up = await h.api("PUT", "/v1/attachments/chat/msg123456-plan.txt", { token: ed.token, raw: "the plan", headers: { "Content-Type": "text/plain" } });
+    assert.ok(up.status === 200 || up.status === 201, up.text);
+    const f = { p: "chat/msg123456-plan.txt", name: "plan.txt", size: 8, type: "text/plain" };
+    const m = await h.api("POST", P("/chat"), { token: ed.token, body: { op: "msg", id: "msg123456", text: "", files: [f] } });
+    assert.equal(m.status, 201, m.text);
+    for (const bad of [[{ p: "../x", name: "x", size: 1 }], [{ p: "chat/../../data.json", name: "x", size: 1 }], [f, f, f, f, f], "nope"]) {
+      const r = await h.api("POST", P("/chat"), { token: ed.token, body: { op: "msg", id: "msg" + Math.random().toString(36).slice(2, 10), text: "x", files: bad } });
+      assert.equal(r.status, 400, JSON.stringify(bad).slice(0, 60) + ": " + r.text);
+    }
+    const c = (await h.api("GET", P("/chat"), { token: vw.token })).json;
+    const got = c.ops.find(o => o.id === "msg123456");
+    assert.deepEqual(got.files, [f], "the viewer reads the message with its file");
+    assert.equal((await h.api("GET", "/v1/attachments/chat/msg123456-plan.txt", { token: vw.token })).status, 200, "and the file");
+    assert.equal((await h.api("PUT", "/v1/attachments/chat/x-y.txt", { token: vw.token, raw: "x", headers: { "Content-Type": "text/plain" } })).status, 403, "a viewer uploads nothing");
+    const orph = await h.api("POST", "/v1/attachments/orphans", { token: s.token });
+    assert.ok(!(orph.json.orphans || []).includes("chat/msg123456-plan.txt"), "the sweep keeps it: " + orph.text);
   });
 
   test("SH-05 who manages grants; e2e spaces have none; removal drops them", async () => {

@@ -13,6 +13,11 @@
            (real selects); the viewer's edit of a task there reaches the owner, its edit of another project's task is put
            back and never reaches the server; an editor made a viewer on a project cannot change its tasks (put back), the
            server refuses its push anyway (scope_forbidden).
+   R10C-04 custom address for a published page (AppFlowy 130): publish, type an address in the Share dialog, Save; the page
+           opens at /p/<address> (and at its random link); a taken address is refused with a message; a bad one too.
+   R10C-05 chat Markdown and attachments (Anytype gap 7): Alice writes **bold**, `code`, a link and a list and attaches a file
+           (real file input); Bob sees the formatting (no raw markup, no HTML from the text), the file chip and downloads it;
+           a <script> typed in a message stays text.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-collab.smoke.js (ONLY=R10C-01,… runs some) */
 "use strict";
 const { chromium } = require("playwright");
@@ -194,6 +199,54 @@ const T = async (id, fn) => {
     const tokC = await tokenOf(C, ws);
     const r = await C.ev(([tok, id]) => fetch("/v1/tasks/" + id, { method: "PATCH", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify({ title: "direct" }) }).then(x => x.json().then(j => [x.status, j.code])), [tokC, ids.t1]);
     ok(r[0] === 403 && r[1] === "scope_forbidden", "the server refuses her write there anyway: " + r.join(" "));
+  });
+
+  await T("R10C-04", async ({ h, ok, dev }) => {
+    const A = await dev("Alice", TOKEN_A, { spaces: false }), B = await dev("Bob", TOKEN_B, { spaces: false });
+    const pid = await A.ev(() => AFP.create({ title: "Team handbook", body: "Welcome aboard" }).id);
+    await A.ev(id => DXP.open("page:" + id), pid); await A.p.waitForSelector('#modalWrap [data-act="dxp-publish"]', { timeout: 15000 });
+    await A.p.click('#modalWrap [data-act="dxp-publish"]'); await A.p.waitForSelector("#modalWrap #dxp-alias", { timeout: 15000 });
+    await A.p.fill("#modalWrap #dxp-alias", "team-handbook"); await A.p.click('#modalWrap [data-act="dxp-alias"]');
+    await A.p.waitForFunction(() => { const a = document.querySelector('#modalWrap .dxp-alias a'); return a && /\/p\/team-handbook$/.test(a.href); }, null, { timeout: 10000 });
+    const g = await fetch(h.base + "/p/team-handbook"); const txt = await g.text();
+    ok(g.status === 200 && /Welcome aboard/.test(txt), "the page opens at its custom address");
+    const rnd = await A.ev(id => JSON.parse(localStorage.getItem("dxp-pubs-v1") || "{}")["page:" + id].url, pid);
+    ok((await fetch(rnd)).status === 200, "the random link keeps working");
+    const pid2 = await B.ev(() => AFP.create({ title: "Other", body: "x" }).id);
+    await B.ev(id => DXP.open("page:" + id), pid2); await B.p.waitForSelector('#modalWrap [data-act="dxp-publish"]', { timeout: 15000 });
+    await B.p.click('#modalWrap [data-act="dxp-publish"]'); await B.p.waitForSelector("#modalWrap #dxp-alias", { timeout: 15000 });
+    await B.p.fill("#modalWrap #dxp-alias", "team-handbook"); await B.p.click('#modalWrap [data-act="dxp-alias"]');
+    await B.p.waitForSelector("#modalWrap .afa-err", { timeout: 10000 });
+    ok(/taken/.test(await B.p.textContent("#modalWrap .afa-err")), "a taken address is refused with a message");
+    await B.p.fill("#modalWrap #dxp-alias", "Bad Name!"); await B.p.click('#modalWrap [data-act="dxp-alias"]');
+    await B.p.waitForFunction(() => /lower-case/.test((document.querySelector("#modalWrap .afa-err") || {}).textContent || ""), null, { timeout: 10000 });
+    ok(true, "a malformed address is refused");
+  });
+
+  await T("R10C-05", async ({ ok, dev }) => {
+    const A = await dev("Alice Archer", TOKEN_A), B = await dev("Bob Baker", TOKEN_B);
+    const ws = await A.ev(() => TrellisSpaces.create({ name: "Chatters" }).then(r => r.wsId));
+    await spSync(A, ws);
+    await joinWith(B, await inviteLink(A, ws, "editor"), ws);
+    await A.ev(ws => TrellisSpaces.refresh(ws), ws);
+    for (const D of [A, B]) await D.ev(() => TrellisSpaces.loadCollab());
+    await A.ev(ws => { S.ui.spcWs = ws; go("space-chat"); }, ws);
+    await A.p.waitForSelector('form[data-form="spc-send"] input[type=file]', { state: "attached", timeout: 15000 });
+    await A.p.setInputFiles('form[data-form="spc-send"] input[type=file]', { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("meeting notes body") });
+    await A.p.click("#spc-text");
+    await A.p.keyboard.type("Plan: **ship it** with `npm ci`, see [docs](https://example.com/d) <script>alert(1)</script>");
+    await A.p.keyboard.press("Shift+Enter"); await A.p.keyboard.type("- first");
+    await A.p.click('form[data-form="spc-send"] button.primary');
+    await A.p.waitForSelector(".spc-msg .spc-file", { timeout: 15000 });
+    await B.ev(ws => { S.ui.spcWs = ws; go("space-chat"); }, ws);
+    await B.p.waitForSelector(".spc-msg .spc-text strong", { timeout: 20000 });
+    const html = await B.p.$eval(".spc-msg .spc-text", e => e.innerHTML);
+    ok(/<strong>ship it<\/strong>/.test(html) && /<code>npm ci<\/code>/.test(html) && /<a href="https:\/\/example.com\/d" target="_blank" rel="noopener noreferrer nofollow">docs<\/a>/.test(html) && /• first/.test(html), "Bob sees the Markdown rendered: " + html.slice(0, 200));
+    ok(!(await B.p.$(".spc-msg .spc-text script")) && /&lt;script&gt;/.test(html), "the typed <script> stays text");
+    ok(/notes\.txt/.test(await B.p.textContent(".spc-msg .spc-file")), "Bob sees the attachment chip");
+    const [dl] = await Promise.all([B.p.waitForEvent("download", { timeout: 15000 }), B.p.click(".spc-msg .spc-file")]);
+    const fs2 = require("fs"); const f = await dl.path();
+    ok(dl.suggestedFilename() === "notes.txt" && fs2.readFileSync(f, "utf8") === "meeting notes body", "and downloads it");
   });
 
   await browser.close();

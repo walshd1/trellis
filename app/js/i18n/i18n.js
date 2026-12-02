@@ -8292,6 +8292,8 @@ const I18n = (() => {
     "rp.gen": "Generate a 12-word recovery phrase",
     "rp.restore": "Use your recovery phrase",
     "r10c.sealedText": "This sync location is end-to-end encrypted. Enter your passphrase or recovery phrase to open it on this device.",
+    "r10c.attach": "Attach files",
+    "r10c.mdHelp": "**bold**, *italic*, `code`, [link](https://…), - list",
     "r10c.add": "Share",
     "r10c.aliasDone": "The page is now also at its custom address.",
     "r10c.aliasHelp": "Lower-case letters, digits and hyphens. Anyone can guess a readable address; the random link keeps working.",

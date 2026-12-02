@@ -324,7 +324,7 @@
   function fold(wsId, c, o, by, n, at) {
     if (!plain(o) || !MSGID.test(String(o.id)) || !MID.test(String(by))) return;
     const m = c.msgs.get(o.id);
-    if (o.op === "msg") { if (m) return; c.msgs.set(o.id, { id: o.id, by, n, at, text: String(o.text || "").slice(0, 4000), reply: MSGID.test(String(o.reply)) ? o.reply : null, ref: plain(o.ref) && COLL[o.ref.coll] && typeof o.ref.id === "string" ? { coll: o.ref.coll, id: o.ref.id.slice(0, 80) } : null, reacts: {} }); c.order.push(o.id); return; }
+    if (o.op === "msg") { if (m) return; c.msgs.set(o.id, { id: o.id, by, n, at, text: String(o.text || "").slice(0, 4000), reply: MSGID.test(String(o.reply)) ? o.reply : null, ref: plain(o.ref) && COLL[o.ref.coll] && typeof o.ref.id === "string" ? { coll: o.ref.coll, id: o.ref.id.slice(0, 80) } : null, files: filesOf(o.files), reacts: {} }); c.order.push(o.id); return; }
     if (!m) return;
     if (o.op === "edit" && m.by === by && typeof o.text === "string" && !m.deleted) { m.text = o.text.slice(0, 4000); m.edited = at; }
     else if (o.op === "del" && (m.by === by || X.rank(((membersOf(wsId).find(x => x.id === by)) || {}).role) >= X.RANK.admin)) { m.deleted = true; m.text = ""; }
@@ -370,11 +370,55 @@
     const r = await X.api(wsId, "POST", path(wsId, "chat"), body);
     await loadChat(wsId); return r;
   }
+  /**
+   * A message's text as HTML: escaped first, then @mentions and a small Markdown (round 10, FULL-ANYTYPE gap 7): ``` code
+   * blocks ```, `code`, **bold**, *italic* / _italic_, ~~strike~~, [label](https://…) and bare http(s) links (new tab, no
+   * referrer), "- " / "* " bullets and "> " quotes. Only tags written here come out: the text itself never makes markup.
+   */
   function textHTML(text, wsId) {
-    let h = esc(text);
-    membersOf(wsId).map(m => m.name).filter(Boolean).sort((a, b) => b.length - a.length).forEach(n => { h = h.replace(new RegExp("(^|[^\\p{L}\\p{N}_@&])@(" + reEsc(esc(n)) + ")(?![\\p{L}\\p{N}_])", "giu"), (x, a, b) => `${a}<span class="spc-mention">@${b}</span>`); });
-    return h.replace(/\n/g, "<br>");
+    const parts = String(text).split(/```/);
+    return parts.map((seg, i) => (i % 2 ? `<pre class="spc-code"><code>${esc(seg.replace(/^[a-z0-9]*\n/i, ""))}</code></pre>` : inlineMd(seg, wsId))).join("");
   }
+  /** One non-code stretch of a message: inline Markdown on the escaped text, line by line. */
+  function inlineMd(seg, wsId) {
+    let h = esc(seg); const keep = [];
+    const hold = x => { keep.push(x); return "\u0000" + (keep.length - 1) + "\u0000"; };
+    h = h.replace(/`([^`\n]+)`/g, (x, c) => hold(`<code>${c}</code>`));
+    const link = (u, label) => hold(`<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${label}</a>`);
+    h = h.replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)"<>]{1,2000})\)/g, (x, l, u) => link(u, l));
+    h = h.replace(/(^|[\s(])(https?:\/\/[^\s<>"]{2,2000}[^\s<>".,;:!?)])/g, (x, a, u) => a + link(u, u));
+    membersOf(wsId).map(m => m.name).filter(Boolean).sort((a, b) => b.length - a.length).forEach(n => { h = h.replace(new RegExp("(^|[^\\p{L}\\p{N}_@&])@(" + reEsc(esc(n)) + ")(?![\\p{L}\\p{N}_])", "giu"), (x, a, b) => `${a}<span class="spc-mention">@${b}</span>`); });
+    h = h.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>").replace(/~~([^~\n]+)~~/g, "<del>$1</del>").replace(/(^|[^\w*])\*([^*\n]+)\*(?!\w)/g, "$1<em>$2</em>").replace(/(^|[^\w])_([^_\n]+)_(?!\w)/g, "$1<em>$2</em>");
+    h = h.split("\n").map(l => (/^\s*[-*] /.test(l) ? `<span class="spc-li">• ${l.replace(/^\s*[-*] /, "")}</span>` : /^&gt; /.test(l) ? `<span class="spc-bq">${l.slice(5)}</span>` : l)).join("<br>");
+    return h.replace(/\u0000(\d+)\u0000/g, (x, i) => keep[+i]);
+  }
+  /** Attachments of a message, as sent (round 10): at most 4 {p: "chat/<name>", name, size, type}. */
+  const filesOf = v => (Array.isArray(v) ? v.slice(0, 4).filter(f => plain(f) && /^chat\/[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(String(f.p)) && !String(f.p).includes("..")).map(f => ({ p: f.p, name: String(f.name || f.p.slice(5)).slice(0, 120), size: Number(f.size) || 0, type: String(f.type || "") })) : []);
+  const kb = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+  /** The attachment chips of a message (images also as a thumbnail, filled after the render by fillThumbs). */
+  const filesHTML = (wsId, m) => (m.files && m.files.length ? `<div class="spc-files">${m.files.map(f => `<button type="button" class="chip btnchip spc-file" data-act="spc-file" data-p="${esc(f.p)}" data-name="${esc(f.name)}">${/^image\/(png|jpeg|gif|webp)$/.test(f.type) ? `<img class="spc-thumb" data-spc-img="${esc(f.p)}" alt="">` : ""}${ic("clip")}${esc(f.name)} <span class="muted">${esc(kb(f.size))}</span></button>`).join("")}</div>` : "");
+  /** Load image attachments' thumbnails (the space's token goes in a header, so not a plain src): blob URLs, cached. */
+  function fillThumbs(wsId) {
+    document.querySelectorAll("img[data-spc-img]:not([src])").forEach(img => {
+      const p = img.dataset.spcImg; const hit = T.thumbs.get(wsId + "|" + p); if (hit) { img.src = hit; return; }
+      X.authFetch(wsId, "/v1/attachments/" + p.split("/").map(encodeURIComponent).join("/")).then(r => (r.ok ? r.blob() : null)).then(b => { if (!b || !/^image\//.test(b.type)) return; const u = URL.createObjectURL(b); T.thumbs.set(wsId + "|" + p, u); img.src = u; }).catch(() => {});
+    });
+  }
+  /** Upload the composer's files to the space's attachment store: [{p, name, size, type}] for the message. */
+  async function uploadFiles(wsId, files, msgId) {
+    const out = [];
+    for (const f of [...files].slice(0, 4)) {
+      if (f.size > 25 * 1048576) throw new Error(IT("fileBig", "{name} is larger than 25 MB.", { name: f.name }));
+      const safe = (msgId + "-" + String(f.name || "file").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._-]+/, "")).slice(0, 180) || msgId;
+      const p = "chat/" + safe;
+      const r = await X.authFetch(wsId, "/v1/attachments/" + p.split("/").map(encodeURIComponent).join("/"), { method: "PUT", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f });
+      if (!r.ok) throw new Error(IT("fileFail", "{name} could not be uploaded ({status}).", { name: f.name, status: r.status }));
+      out.push({ p, name: String(f.name || safe).slice(0, 120), size: f.size, type: f.type || "application/octet-stream" });
+    }
+    return out;
+  }
+  /** Files can be attached in plain spaces by editors and up (the attachment store's rule); not in end-to-end spaces. */
+  const canAttach = wsId => { const s = spaceOf(wsId); return !!s && !s.e2e && rankOf(wsId) >= X.RANK.editor; };
   const timeOf = at => { const d = new Date(at || 0); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); };
   function refLabel(ref) { const r = Store.get(ref.coll, ref.id); return r && !r.deletedAt ? titleOf(ref.coll, r) || LX("sub.untitled", "Untitled") : LX("plx.deletedItem", "A deleted item"); }
   function msgHTML(wsId, m, c) {
@@ -386,6 +430,7 @@
       <div class="spc-mh"><b>${esc(name)}</b> <time class="muted">${esc(timeOf(m.at))}</time>${m.edited ? ` <span class="muted">${esc(IT("edited", "(edited)"))}</span>` : ""}</div>
       ${rp ? `<div class="spc-quote muted">${esc(IT("replyTo", "Reply to {name}", { name: nameOf(rp.by) }))}: ${esc(rp.deleted ? IT("deleted", "Message deleted") : rp.text.slice(0, 120))}</div>` : ""}
       ${m.deleted ? `<div class="spc-text muted">${esc(IT("deleted", "Message deleted"))}</div>` : editing ? `<form data-form="spc-edit" data-id="${esc(m.id)}" class="spc-editf"><textarea class="ctl" name="text" rows="2" aria-label="${esc(LX("i7.s.Edit", "Edit"))}">${esc(m.text)}</textarea><div class="row-btns"><button type="button" class="btn sm" data-act="spc-edit-cancel">${esc(X.SP("cancel", "Cancel"))}</button><button class="btn sm primary">${esc(LX("focus.savedSave", "Save"))}</button></div></form>` : `<div class="spc-text">${textHTML(m.text, wsId)}</div>`}
+      ${m.deleted ? "" : filesHTML(wsId, m)}
       ${m.ref && !m.deleted ? `<button type="button" class="chip btnchip spc-ref" data-act="spc-open-ref" data-coll="${esc(m.ref.coll)}" data-id="${esc(m.ref.id)}">${ic(m.ref.coll === "pages" ? "note" : m.ref.coll === "projects" ? "folder" : "done")}${esc(refLabel(m.ref))}</button>` : ""}
       ${m.deleted ? "" : `<div class="spc-acts">${reacts}${canPost(wsId) ? `<span class="spc-pickwrap"><button type="button" class="icon-btn sm" data-act="spc-react-pick" data-id="${esc(m.id)}" aria-label="${esc(LX("plx.reactions", "Reactions"))}" title="${esc(LX("plx.reactions", "Reactions"))}">☺+</button>${S.ui.spcPick === m.id ? `<span class="spc-pick" role="group" aria-label="${esc(LX("plx.reactions", "Reactions"))}">${EMOJI.map(e => `<button type="button" class="icon-btn sm" data-act="spc-react" data-id="${esc(m.id)}" data-v="${e}" aria-label="${e}">${e}</button>`).join("")}</span>` : ""}</span><button type="button" class="btn sm ghost" data-act="spc-reply" data-id="${esc(m.id)}">${esc(LX("dx.cm.reply", "Reply"))}</button>` : ""}${mine ? `<button type="button" class="btn sm ghost" data-act="spc-edit" data-id="${esc(m.id)}">${esc(LX("i7.s.Edit", "Edit"))}</button>` : ""}${mine || admin ? `<button type="button" class="btn sm ghost danger" data-act="spc-del" data-id="${esc(m.id)}">${esc(S.ui.spcDel === m.id ? IT("delSure", "Delete for everyone?") : LX("tpl.delete", "Delete"))}</button>` : ""}</div>`}
     </div></div>`;
@@ -404,7 +449,8 @@
         ${rp ? `<div class="spc-quote muted">${esc(IT("replyTo", "Reply to {name}", { name: nameOf(rp.by) }))}: ${esc(rp.text.slice(0, 120))} <button type="button" class="icon-btn sm" data-act="spc-reply-x" aria-label="${esc(X.SP("cancel", "Cancel"))}">${ic("x")}</button></div>` : ""}
         ${ref ? `<div class="spc-quote muted">${ic("link")}${esc(refLabel(ref))} <button type="button" class="icon-btn sm" data-act="spc-ref-x" aria-label="${esc(X.SP("cancel", "Cancel"))}">${ic("x")}</button></div>` : ""}
         <div class="spc-msug" id="spcMsug" role="listbox" aria-label="${esc(LX("plx.members", "Members"))}" hidden></div>
-        <div class="hstack"><textarea class="ctl" id="spc-text" name="text" rows="2" maxlength="4000" placeholder="${esc(IT("ph", "Write a message. @ mentions a member."))}" aria-label="${esc(IT("ph", "Write a message. @ mentions a member."))}"></textarea><button class="btn primary">${esc(LX("afa.send", "Send"))}</button></div>
+        <div class="hstack"><textarea class="ctl" id="spc-text" name="text" rows="2" maxlength="4000" placeholder="${esc(IT("ph", "Write a message. @ mentions a member."))}" aria-label="${esc(IT("ph", "Write a message. @ mentions a member."))}"></textarea>${canAttach(wsId) ? `<label class="btn sm spc-attach">${ic("clip")}${esc(LX("r10c.attach", "Attach files"))}<input type="file" name="files" multiple hidden></label>` : ""}<button class="btn primary">${esc(LX("afa.send", "Send"))}</button></div>
+        <p class="muted spc-mdhelp">${esc(LX("r10c.mdHelp", "**bold**, *italic*, `code`, [link](https://…), - list"))}</p>
         ${S.ui.spcErr ? `<p class="spu-msg" role="alert">${esc(S.ui.spcErr)}</p>` : ""}</form>`
       : `<p class="muted spc-ro" role="note">${esc(IT("viewerNote", "Viewers can only read. An admin can make you a commenter."))}</p>`;
     return `<div class="spc-chat" data-spc-chat="${esc(wsId)}"><div class="hstack spc-head">${pick}${ntf}</div><div class="spc-msgs" role="log" aria-live="polite" aria-label="${esc(IT("chat", "Chat"))}">${list.length ? list.map(m => msgHTML(wsId, m, c)).join("") : `<p class="muted">${esc(c.loaded ? IT("empty", "No messages yet.") : LX("w6d.plLoading", "Loading…"))}</p>`}</div>${composer}</div>`;
@@ -412,8 +458,13 @@
   NAV_EXTRA.push({ group: "more", route: "space-chat", get label() { return IT("chat", "Chat"); }, icon: "people", count: () => unreadAll() || "" });
   ROUTES.push(r => (r === "space-chat" ? { kind: "spc-chat", title: IT("chat", "Chat"), sub: IT("chatSub", "Messages with a shared space's members."), noQuickAdd: true } : null));
   BODY["spc-chat"] = () => chatHTML();
+  T.thumbs = new Map();
+  ACT["spc-file"] = el => {
+    const wsId = curWs(); const p = el.dataset.p; if (!wsId || !/^chat\//.test(String(p))) return;
+    X.authFetch(wsId, "/v1/attachments/" + p.split("/").map(encodeURIComponent).join("/")).then(r => (r.ok ? r.blob() : Promise.reject(new Error("HTTP " + r.status)))).then(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = el.dataset.name || "file"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }, fail);
+  };
   AFTER.push(() => {
-    if (!onChat()) return; const box = document.querySelector(".spc-msgs"); if (box && !box.dataset.spcScrolled) { box.scrollTop = box.scrollHeight; box.dataset.spcScrolled = "1"; }
+    if (!onChat()) return; const w0 = curWs(); if (w0) fillThumbs(w0); const box = document.querySelector(".spc-msgs"); if (box && !box.dataset.spcScrolled) { box.scrollTop = box.scrollHeight; box.dataset.spcScrolled = "1"; }
     const w = curWs(); if (w) after0(w);
   });
   const after0 = wsId => { const c = T.chat.get(wsId); if (!c || !c.order.length || document.hidden) return; const top = c.msgs.get(c.order[c.order.length - 1]).n; if (top > (Number(cm(wsId).read) || 0)) { cmSet(wsId, { read: top }); setTimeout(() => { try { renderSide(); } catch (e) { /* no sidebar */ } }, 0); } };
@@ -421,9 +472,11 @@
   const fail = e => { S.ui.spcErr = String((e && e.message) || e); renderBody(); };
   ACT["spc-ntf"] = el => { const w = curWs(); if (w) cmSet(w, { ntf: el.value }); renderBody(); };
   ACT["spc-space"] = el => { S.ui.spcWs = el.value; S.ui.spcReply = null; renderBody(); };
-  ACT["form:spc-send"] = f => {
-    const wsId = curWs(); const text = String(f.text.value || "").trim(); if (!wsId || !text) return;
+  ACT["form:spc-send"] = async f => {
+    const wsId = curWs(); const text = String(f.text.value || "").trim(); const picked = f.files && f.files.files ? [...f.files.files] : [];
+    if (!wsId || (!text && !picked.length)) return;
     const op = { op: "msg", id: rid(), text: text.slice(0, 4000) };
+    if (picked.length) { try { op.files = await uploadFiles(wsId, picked, op.id); } catch (e) { fail(e); return; } } // round 10: attachments first
     if (S.ui.spcReply && msgOf(S.ui.spcReply)) op.reply = S.ui.spcReply;
     if (S.ui.spcRef && S.ui.spcRef.ws === wsId) op.ref = { coll: S.ui.spcRef.coll, id: S.ui.spcRef.id };
     S.ui.spcErr = ""; f.text.value = "";
@@ -474,6 +527,7 @@
   if (!X.test.noTimers) { setInterval(tick, T.test.pollMs); setTimeout(tick, 500); }
 
   addStyle(`
+.spc-files{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.spc-file{display:inline-flex;align-items:center;gap:4px}.spc-thumb{max-width:160px;max-height:120px;border-radius:6px;display:block}.spc-code{background:var(--soft,#f4f4f4);padding:6px 8px;border-radius:6px;overflow:auto;margin:4px 0;white-space:pre-wrap}.spc-bq{border-inline-start:3px solid var(--line,#ccc);padding-inline-start:6px;display:inline-block}.spc-mdhelp{font-size:11px;margin:2px 0 0}.spc-attach{cursor:pointer}
 .spc-share .spc-to{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
 .spc-opt{display:flex;gap:8px;align-items:flex-start}.spc-opt input[type=radio]{margin-top:4px}
 .spc-av{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--av);color:#fff;font-size:10.5px;font-weight:650;flex:none}

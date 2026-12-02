@@ -619,7 +619,8 @@ function createApp(config, opts = {}) {
     const M = req.method;
     if (segs.length === 1 && segs[0] === "orphans" && (M === "POST" || M === "DELETE")) {
       const { snapshot } = await service.getPlain(ns);
-      const ref = JSON.stringify(snapshot);
+      let chat = ""; try { chat = await fsp.readFile(path.join(store.nsDir(ns), "chat.json"), "utf8"); } catch (e) { chat = ""; } // round 10: a shared space's chat attachments are referenced from its chat
+      const ref = JSON.stringify(snapshot) + chat;
       const files = await walk(path.resolve(store.attachmentsDir(ns)));
       const orphans = [], deleted = []; let skippedRecent = 0;
       const t0 = Date.now();
