@@ -193,6 +193,11 @@
    "area": "notes",
    "to": "js/notes/docs-editor.js"
   },
+  "js/notes/docs-blocksel.js": {
+   "area": "notes",
+   "to": "js/notes/docs-blocksel.js",
+   "note": "Lazy, in the Lazy group \"editor\" (d-notes split): block selection, out of js/notes/docs-editor.js, which keeps its AFE.registerKey stub."
+  },
   "js/notes/docs-embeds.js": {
    "area": "notes",
    "to": "js/notes/docs-embeds.js"

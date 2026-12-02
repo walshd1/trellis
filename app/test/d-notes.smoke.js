@@ -1,11 +1,13 @@
 /* Deferred-items wave, package d-notes (ids DN-xx): the notes editor stack moved out of start-up, checked on FIRST USE (no
    Lazy.loadAll, no preloaded group, idle loading held back so nothing arrives on its own), and the block-selection align undo.
+   DN-01 nothing moved is loaded at start-up; opening a page loads the editor group; [[ opens the wiki-link picker and links
    DN-02 a code block gets its line-number / wrap / HTML preview buttons; Settings → Editor is there at start-up
    DN-03 docs views: an embedded page gets Edit (synced doc), Info sits in the header, Ctrl+click on a link chip opens the peek
    DN-04 citations on first use: the bibliography page loads them, a pasted reference cites as a chip with References, [@
          autocompletes, the CSL styles (IEEE, Harvard) are registered, the office export finds citedDoc
    DN-05 citations at boot: with references in the bibliography, a page opened by its address draws its chips without a click
    DN-06 slip-box tools on first use: a note's head has Copy ID / Copy link / Change ID, # autocompletes tags
+   DN-07 the slash menu keeps its moved items in their old order (Property after the start-up items before it)
    DN-08 (FULL-ANYTYPE round-10 bug) select two blocks (Esc, Shift+↓), Align centre, Ctrl+Z: the alignment is undone at once;
          Ctrl+Shift+Z puts it back
    Run: NODE_PATH=<repo>/node_modules node app/test/d-notes.smoke.js   (ONLY=DN-01,… runs some) */
@@ -18,6 +20,21 @@ const NOIDLE = () => { Object.defineProperty(window, "requestIdleCallback", { va
 const BIB = "@book{clear2018, author={Clear, James}, title={Atomic Habits}, year={2018}}\n@book{ahrens2017, author={Ahrens, Sönke}, title={How to Take Smart Notes}, publisher={CreateSpace}, year={2017}}";
 
 H.run(async () => {
+  await T("DN-01", async ({ p, ok, ev, wait }) => {
+    const st = await ev(() => ({ ed: Lazy.loaded("editor"), cite: Lazy.loaded("cite"), wl: typeof W11N.linkify, sel: typeof DXK.selKey, dv: typeof DocsViews.peek, zt: typeof W12N.changeId, csl: typeof W12N.csl, cs: typeof W11S.refsLayer }));
+    ok(!st.ed && !st.cite && st.wl === "undefined" && st.sel === "undefined" && st.dv === "undefined" && st.zt === "undefined" && st.csl === "undefined" && st.cs === "undefined", "nothing moved is loaded at start-up: " + JSON.stringify(st));
+    ok(await ev(() => ["js/notes/wikilinks.js", "js/notes/citations.js", "js/notes/csl.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js"].every(f => !document.querySelector(`script[src="${f}"]`))), "and none of their scripts is on the page");
+    await ev(() => AFP.create({ title: "Target note", body: "x" }));
+    const pid = await newPage(p, "Linker", "Start");
+    await p.waitForSelector(ED(pid), { timeout: 10000 });
+    ok(await ev(() => Lazy.loaded("editor") && typeof W11N.linkify === "function"), "opening a page loaded the editor group (wiki links included)");
+    await typeIn(p, pid, ["Enter", "see [[Targ"]);
+    ok(await ev(() => !!document.querySelector("#w11n-lp") && W11N.picker.open), "typing [[ opens the picker: " + JSON.stringify(await ev(() => W11N.picker)));
+    await p.keyboard.press("Enter"); await wait(400);
+    const b = await body(p, pid);
+    ok(/\[\[(Target note|page:[A-Za-z0-9_-]+\|Target note)\]\]/.test(b), "Enter inserts the link: " + JSON.stringify(b));
+  }, { init: NOIDLE });
+
   await T("DN-02", async ({ p, ok, ev, wait }) => {
     ok(await ev(() => SETTINGS_SECTIONS.some(s => s.id === "dxr-editor") && typeof ACT["dxr-set"] === "function" && !Lazy.loaded("editor")), "Settings → Editor and its control are there at start-up");
     const pid = await newPage(p, "Code", "Intro\n\n```html\n<b>hi</b>\n```");
@@ -77,6 +94,16 @@ H.run(async () => {
     ok(acts.includes("w12n-copy-id") && acts.includes("w12n-copy-link") && acts.includes("w12n-edit-id"), "the note head has Copy ID, Copy link and Change ID: " + acts);
     await typeIn(p, pid, ["Enter", "about #gard"]); await wait(300);
     ok(await ev(() => W12N.tagPop && W12N.tagPop.open), "# autocompletes the slip-box tags: " + JSON.stringify(await ev(() => W12N.tagPop)));
+  }, { init: NOIDLE });
+
+  await T("DN-07", async ({ p, ok, ev, wait }) => {
+    const pid = await newPage(p, "Slash", "Start");
+    await typeIn(p, pid, ["Enter", "/"]); await wait(300);
+    const items = await ev(() => [...document.querySelectorAll(".afe-m-slash .afe-mi")].map(b => b.textContent.trim()));
+    const iP = items.findIndex(t => /Property/.test(t)), iC = items.findIndex(t => /Chart/.test(t));
+    ok(iP >= 0 && iC >= 0 && iC < iP, "the slash menu lists Property (registered at start-up) after the start-up items before it: " + JSON.stringify([iC, iP]));
+    await p.keyboard.type("code", { delay: 20 }); await wait(200); await p.keyboard.press("Enter"); await wait(300);
+    ok(await ev(() => !!document.querySelector("#viewBody .afp-seg .afe-code")), "a code block is inserted from the slash menu");
   }, { init: NOIDLE });
 
   await T("DN-08", async ({ p, ok, ev, wait }) => {
