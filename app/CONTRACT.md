@@ -4352,8 +4352,16 @@ is present; `js/platform/platform.js` adds it when a native feature needs it. Th
 `w13d-win`, `w13d-api`, `w13d-api-regen`, `w13d-api-copy`, `w13d-cal-on`, `w13d-cal-target`, `w13d-cal-refresh`).
 Pure parts (tests: `test/w13-native.test.js`, `test/w13-native.smoke.js`): `safeHref`, `version(rec)` (64-bit FNV-1a ETag),
 `traySummary`, `createTray`, `windowPrefsHTML`, `windowPrefsPatch`, `titlebarHTML`, `createApi`, `eventFor`, `createCalPush`,
-`captureFields`, `importQueue`, `snapshotOf`, `writeSnapshot`, `wireAppGroup`.
+`captureFields`, `importQueue`, `snapshotOf`, `writeSnapshot`, `wireAppGroup`, `createQuitGuard`.
 
+- **Desktop close warning (SP-FD08, desktop part).** A real quit (the tray's "Quit Trellis", the close button set to quit or
+  with the tray icon off, "Quit" in the ask-on-close dialog) goes through lib.rs `request_quit`: it emits
+  `trellis://quit-request {id}` to the main window and waits up to 2 s (native13 `QUIT_ANSWER_MS`) for the command
+  `quit_answer({id, action})`. The page (`createQuitGuard({listen, invoke, open, confirm})`, wired by install() with
+  `S.settings.warnUnfinishedDay && spDayOpen()`) answers `"quit"` at once when the day is finished or the warning (C72) is off;
+  otherwise `"wait"` (the shell shows the window and stops its timer), the native confirm, then `"quit"` or `"stay"`. Answers to
+  an older request are ignored; without an answer in time (page not loaded yet, frozen) Trellis quits anyway. Hiding to the tray
+  never asks.
 - **Tray tooltip (26).** `tray_set_summary({text})`: "Trellis · N in Today's Focus" and up to four titles (5 lines, 120
   characters); debounced 1 s after a Store change and again at local midnight. Linux has no tray tooltips: the tray menu's
   first, disabled item shows the first line.
@@ -4512,7 +4520,8 @@ trellis://add link becomes the title unparsed: `quickAdd(text, defaults, {shared
 (deleted tasks matching every word show under the search results with Restore; Super Productivity), C45 `filterIncludeEmpty` (a
 new saved filter starts with "Include tasks that don't have a value set" on; Vikunja on, Plane off), C72 `warnUnfinishedDay`
 (beforeunload asks when time was tracked on the logical day and Finish day wasn't saved, `spDayOpen()` in js/tasks/time-tracking.js;
-the browser words the prompt; the desktop app's close button keeps Trellis in the tray; Super Productivity).
+the browser words the prompt; in the desktop app a real quit asks first, a close to the tray does not: `createQuitGuard`
+below; Super Productivity).
 
 **Features** (the first area, rows `F-<group>`): a switch per optional Lazy group (section 5 "Lazy groups": a group with a
 `key` and a `label`), with its help line, its approximate size ("About {kb} KB", strings `lzf.*`) and "Turning a feature off
@@ -5072,7 +5081,7 @@ The multi-user networking layer of docs/P2P-MULTIUSER-PLAN.md: device identity a
 
 - `js/spaces/spaces.js` (start-up; `TrellisSpaces`): Trellis shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md Feature 2, steps S3 and S4. ACT: `sp-on`, `sp-open`, `sp-share`, `sp-sync`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `SWEEP_HOOKS`, `PALETTE_PROVIDERS`, `Store.on`, `Store.intercept ×3`, `Store.snapshotHook`, `Hooks: task:complete`, `Pipes: task:patch`, `Layers: filter:compile, filter:search`, `SETTINGS_CATEGORY_OF: sp-spaces`. Strings: `sp.*`. Tests: ai-build.smoke.js*, collab.smoke.js*, crdt-converge.test.js, edgeless-live.smoke.js*, extension-order.smoke.js*, live-edit.smoke.js*, live.smoke.js*, pages-parity.smoke.js*, r10.smoke.js, r11.smoke.js, r12.smoke.js*, r13.smoke.js*, r15.test.js, r16.smoke.js*, space-view-state.smoke.js, spaces-e2e.smoke.js, spaces-r3.smoke.js, spaces.smoke.js, zk-more.smoke.js*.
 - `js/spaces/p2p.js` (start-up; `TrellisP2P`): Direct sync between devices, the start-up stub (docs/P2P-MULTIUSER-PLAN.md P4, P6. ACT: `p2p-on`, `p2p-open`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: p2p-direct`. Stored: `meta p2p`. Strings: `p2p.*`. Tests: p2p-lan.test.js*, p2p-signal.smoke.js*, p2p.smoke.js, r15.smoke.js*.
-- `js/spaces/share-ui.js` (lazy, loaded by `js/spaces/spaces.js` and js/notes/docs-publish-ui.js; `TrellisShareUI`): per-page sharing, guests and project roles, the device side (round 10). ACT: `shr-open`, `shr-reload`, `shr-edit`, `shr-cancel`, `form:shr-save`, `form:shr-cmt`, `shr-level`, `form:shr-add`, `form:shr-guest`, `shr-copy`, `shr-proj`, `shr-pj`, `shr-prole`. Registers: `BODY`. Strings: `r10c.*`. Routes: `shared` (registered by spaces.js). Tests: r10-collab.smoke.js, server/test/space-share.test.js.
+- `js/spaces/share-ui.js` (lazy, loaded by `js/spaces/spaces.js` and js/notes/docs-publish-ui.js; `TrellisShareUI`): per-page sharing, guests and project roles (with "No access" and restricted projects), the device side (round 10; d-collab). ACT: `shr-open`, `shr-reload`, `shr-edit`, `shr-cancel`, `form:shr-save`, `form:shr-cmt`, `shr-level`, `form:shr-add`, `form:shr-guest`, `shr-copy`, `shr-proj`, `shr-pj`, `shr-prole`, `shr-prestrict`. Registers: `BODY`. Strings: `r10c.*`. Routes: `shared` (registered by spaces.js). Tests: r10-collab.smoke.js, server/test/space-share.test.js.
 - `js/spaces/collab.js` (lazy, loaded by `js/spaces/spaces.js`): Trellis collaboration inside shared spaces. ACT: `form:spc-share`, `spc-asg`, `spc-asg-me`, `spc-ntf`, `spc-space`, `form:spc-send`, `spc-reply`, `spc-reply-x`, `spc-ref-x`, `spc-react-pick`, `spc-react`, `spc-edit`, `spc-edit-cancel`, `form:spc-edit`, `spc-del`, `spc-open-ref`, `spc-discuss`, `spc-mention`. Registers: `ROUTES`, `AFTER`, `NAV_EXTRA`, `DRAWER_SECTIONS`, `ROW_META`, `QA_LAYERS`, `BODY`, `Store.intercept ×2`. Stored: `localStorage trellis-lock-v1`, `trellis-lock-v1`. Strings: `afa.*`, `afd.*`, `dx.*`, `focus.*`, `i7.*`, `lock.*`, `plx.*`, `spc.*`, `sub.*`, `tpl.*`, `vx.*`, `w6d.*`. Routes: `space-chat`. Tests: collab.smoke.js.
 - `js/spaces/identity.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisIdentity`): Trellis device identity (docs/P2P-MULTIUSER-PLAN.md "F-A". Tests: bytes.test.js, envelope4.test.js, identity.test.js, p2p-lan.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, peer-proto.test.js, r14.test.js, r15.smoke.js*, r15.test.js, r16.test.js, roster.test.js, spaces-e2e.smoke.js*, spaces-e2e.test.js.
 - `js/spaces/live-board.js` (lazy, loaded by `js/spaces/live.js`; `TrellisLiveBoard`): Trellis shared spaces, whiteboard presence (docs/P2P-MULTIUSER-PLAN.md step S9. Tests: edgeless-live.smoke.js.
@@ -5817,12 +5826,42 @@ current page when `base` ≠ its updatedAt), comments on its pages and leaving (
 a record: the space role, replaced by the project role of the record's project (a task's or page's `projectId`, a project's
 own id), raised by a page share; the server checks it on every write path (403 `scope_forbidden`: delta, PUT /v1/data and
 REST after the merge, comments, live `op`/`sync`, the shared-page PUT); synced settings need the space's editor role. A
-viewer or commenter with an editor grant pushes (its sync is no longer pull-only). Reads are not narrowed for members. The
-device: a guest's space is no workspace (no sync, no live channel, no chat); `TrellisSpaces.recRank(wsId, coll, rec)` drives
+viewer or commenter with an editor grant pushes (its sync is no longer pull-only). Reads are narrowed only by restricted
+projects (below). The device: a guest's space is no workspace (no sync, no live channel, no chat); `TrellisSpaces.recRank(wsId, coll, rec)` drives
 roleGuard and the read-only editors per record; "Shared with me" (route `shared`, Extras) lists every space's shared pages
 and opens them in a dialog (rendered by lib/doc-render.js; comment box at comment level; title and Markdown editor at edit
 level); the page Share dialog's "People with access" box (`[data-dxp-people]`) manages a page's shares and makes guest invite
 links; Members → "Project roles…" sets project roles.
+
+**Restricted projects** (deferred-items wave, package "d-collab": the read side of project roles; server/src/space-share.js
+`viewOf` / `hiddenKeys`, docs/SECURITY-MODEL.md 5b‴). A project is **hidden** from a member when its project role is `"none"`
+(no access: `POST …/project-roles {project, member, role: "none"}`), or when the project is **restricted** (space.json
+`restricted: {projectId: true}`, `POST …/project-roles {project, restricted: true | false}`, admins and the owner; `GET
+…/project-roles` → `{projectRoles, restricted}`) and the member holds no role on it. Default: nothing restricted, nobody at
+`"none"`, so members read the whole space as before. Admins and the owner see everything (they cannot be given `"none"`);
+guests are unaffected (they reach their shares only). A hidden project hides its tasks and pages (`projectId`; a page shared
+with the member stays), the subtasks of hidden tasks (relation `parenttask`, transitively, whatever their own project) and the
+child pages of hidden pages (`parentId`); effective rank -1 on all of them. The member's **view** (src/spaces.js authorize puts it
+on the request context) filters every read path: `GET /v1/data` (marked `scoped: true`; its ETag carries the view's signature,
+so a change of access is a change of copy), REST reads and search (404 for one record), REST writes and comments (404, the
+record does not exist for it; a write works on the library without the hidden records), delta pulls (no op of a hidden record;
+an op that may have moved one out of sight, one setting `projectId` / `relations` / `parentId` or a whole record over an
+earlier version, names it in the answer's **`hide: [{coll, id}]`** with the hidden records below it; a visible record such an op
+touched comes back whole in `wanted` with the visible records below it; no `digest`; the epoch it is told is derived from the
+log's and the view's signature, so a change of its access sends its devices to the snapshot exchange), delta pushes and
+`PUT /v1/data` (records whose stored copy is hidden, new records landing hidden and tombstones of hidden records are taken
+out unmerged and named in `hide`; moving a visible task into a hidden project is refused like a missing project),
+attachments named only by hidden records (404 for GET, PUT, DELETE), the chat (a message's `ref` to a hidden item is left
+out), notices (not delivered to a member who may not see the item; its inbox leaves such notices out), the live channel
+(presence, cursor, op and sync naming a hidden record reach only members who may see it, also in a stream's hello; a role or
+restriction change sends `member {event: "access"}` and the devices sync at once). The device drops hidden records with
+`TrellisSpaces.hideRecords(wsId, [{coll, id}])` (spaces.js): a remote apply with no op-log entry and no tombstone (so nothing is
+pushed and the record comes back whole if access returns); called for a delta answer's `hide` (sync-delta.js applyAnswer
+`env.hide`, which also skips those records in the answer and drops them from the records to push or fetch), a snapshot
+exchange's `hide` (snapshotX) and, for members that only read (pullOnly), for every record a `scoped` copy leaves out.
+Members → "Project roles…" offers "No access (hidden)" per member and a "Restricted" checkbox per project. End-to-end
+encrypted spaces keep refusing project roles and restrictions (409 `encrypted`): the server cannot filter sealed data. Tests:
+server/test/space-restricted.test.js RP-01…07, app/test/d-collab.smoke.js DCOL-01.
 
 **Collaboration finer than a whole workspace** (round "collab": js/spaces/collab.js `TrellisCollab`, loaded on demand by
 `TrellisSpaces.loadCollab()` (`lzJS("spaces/collab")`) once this device is an active member of a space or when a project is

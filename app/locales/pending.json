@@ -40,6 +40,11 @@
     "w12n.cslLocHint",
     "om.fileExisting",
     "r10c.*",
-    "lock.pk*"
+    "lock.pk*",
+    "r10c.restricted",
+    "r10c.noAccessDef",
+    "r10c.prNone",
+    "r10c.hiddenHelp",
+    "w13d.quitDay"
   ]
 }

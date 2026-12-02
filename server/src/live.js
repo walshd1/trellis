@@ -44,6 +44,10 @@
  * streams, and checks that the member is still in the space (a removal also closes its streams at once:
  * src/spaces.js memberDelete / destroy call closeMember / closeSpace).
  *
+ * Restricted projects (src/space-share.js viewOf; src/spaces.js blindTo): presence, cursor, op and sync messages naming a
+ * record are delivered only to members who may see it (also in the first presence list a stream gets); "changed" names no
+ * record (a member with a view pulls and gets nothing it may not see).
+ *
  * One process only: streams, rate counters and the 30 s memory are per process. A deployment with several server processes
  * behind one address needs a shared bus (Redis pub/sub or similar) for this channel; that is out of scope (server/README.md).
  */
@@ -188,10 +192,11 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     if (ephemeral && r.writableLength > SLOW_SKIP) { dropped++; return false; }
     try { r.write(`id: ${++seq}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`); sent++; return true; } catch (e) { return false; }
   }
-  /** Send to the space's streams; never to the member in `except` (its own messages). */
-  function fan(ns, event, data, except, ephemeral = true) {
+  /** Send to the space's streams; never to the member in `except` (its own messages), nor to the members in `blind` (the
+      message names a record hidden from them: restricted projects). */
+  function fan(ns, event, data, except, ephemeral = true, blind = null) {
     const set = streams.get(ns); if (!set) return 0; let n = 0;
-    for (const s of [...set]) { if (except && s.member === except) continue; if (write(s, event, data, ephemeral)) n++; }
+    for (const s of [...set]) { if ((except && s.member === except) || (blind && blind.has(s.member))) continue; if (write(s, event, data, ephemeral)) n++; }
     return n;
   }
   function end(sub, bye) {
@@ -212,7 +217,7 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     if (!m.size) state.delete(ns);
     return out;
   }
-  function open(req, res, auth, q) {
+  function open(req, res, auth, q, hidden = null) {
     const ns = auth.ns, set = streams.get(ns) || new Set();
     if (total >= maxSubs || set.size >= PER_SPACE) throw new HttpError(503, "too many open live streams", { retryAfterMs: 30000 });
     // R9-01: opening a stream has its own per-member rate (on top of the per-IP and per-token request limits), so stream churn
@@ -231,7 +236,9 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     set.add(sub); streams.set(ns, set); total++;
     res.write(`retry: 5000\n\n`);
     // R9-03: an e2e space relays only `changed` and `member`, so who is online (peers, cursors, leave) is not shared either
-    const others = e2e ? [] : fresh(ns).filter(v => v.member !== auth.memberId);
+    // restricted projects: presence and cursors on records hidden from this member are left out (hidden: their keys)
+    const out = (x, rec) => !!hidden && !!rec && hidden.has(rec.coll + "/" + rec.id);
+    const others = e2e ? [] : fresh(ns).filter(v => v.member !== auth.memberId).map(v => Object.assign({}, v, { presence: v.presence && out(v, v.presence.rec) ? undefined : v.presence, cursor: v.cursor && out(v, v.cursor.rec) ? undefined : v.cursor }));
     write(sub, "hello", { me: auth.memberId, tab, e2e: !!(auth.space && auth.space.e2e), peers: others.filter(v => v.presence).map(v => v.presence), cursors: others.filter(v => v.cursor).map(v => v.cursor), at: now() }, false);
     sub.ping = setInterval(() => {
       // a member no longer in the space (or a token replaced) loses its stream even if no hook ran
@@ -304,11 +311,13 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
         if (m.size > STATE_MAX) m.delete(m.keys().next().value);
         if (m.size) state.set(auth.ns, m); else state.delete(auth.ns);
       }
+      // restricted projects: a message naming a record goes only to the members who may see it
+      const blind = out.rec && spaces.blindTo ? await spaces.blindTo(auth.ns, out.rec) : null;
       if ((msg.kind === "sync" || msg.kind === "sealed") && out.to) {
         // a sync answer reaches only the member (and tab) that asked; never the sender itself
         const set = streams.get(auth.ns);
-        if (out.to !== auth.memberId && set) for (const s of [...set]) if (s.member === out.to && (!out.toTab || s.tab === out.toTab) && write(s, msg.kind, out, true)) n++;
-      } else n = fan(auth.ns, msg.kind, out, auth.memberId, true);
+        if (out.to !== auth.memberId && set && !(blind && blind.has(out.to))) for (const s of [...set]) if (s.member === out.to && (!out.toTab || s.tab === out.toTab) && write(s, msg.kind, out, true)) n++;
+      } else n = fan(auth.ns, msg.kind, out, auth.memberId, true, blind);
     }
     return send(res, 202, { ok: true, delivered: n }, { "Cache-Control": "no-store" });
   }
@@ -316,7 +325,7 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
   /** GET / POST /v1/live (src/app.js, after the role gate: viewers and up). */
   async function route(req, res, { M, auth, q, send }) {
     if (auth.kind !== "member") throw new HttpError(404, "the live channel is for shared-space members (personal libraries use /v1/events)");
-    if (M === "GET") { auth.space = await spaces.load(auth.ns); return open(req, res, auth, q || {}); }
+    if (M === "GET") { auth.space = await spaces.load(auth.ns); return open(req, res, auth, q || {}, spaces.hiddenOf ? await spaces.hiddenOf(auth.ns, auth.memberId) : null); }
     if (M === "POST") return post(req, res, auth, send);
     throw new HttpError(405, "method not allowed");
   }

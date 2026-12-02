@@ -118,8 +118,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   // round "collab" (src/space-collab.js): chat, notices and push; the gate allowed the route, these check the rest
   let pushSender = null;
   // round 10 (src/space-share.js): page shares, guests, project roles
-  const SH = createSpaceShare({ service, update: (ns, fn) => update(ns, fn), lookup: (sp, mid) => lookup(sp, mid), record: (...a) => record(...a), stampField: (...a) => stampField(...a), forbidden });
-  const COL = createSpaceCollab({ store, config, now, lookup: (sp, mid) => lookup(sp, mid), recheck: auth => guard(auth, auth.ns), getLive: () => live, getPush: () => pushSender, logger });
+  const SH = createSpaceShare({ service, update: (ns, fn) => update(ns, fn), lookup: (sp, mid) => lookup(sp, mid), record: (...a) => record(...a), stampField: (...a) => stampField(...a), forbidden, onAccess: (ns, mid) => { if (live) live.memberEvent(ns, mid || null, "access"); } });
+  const COL = createSpaceCollab({ store, config, now, lookup: (sp, mid) => lookup(sp, mid), recheck: auth => guard(auth, auth.ns), getLive: () => live, getPush: () => pushSender, logger, hiddenFor, canSee });
 
   /* ---------- the index of spaces by creator ---------- */
   async function readIndex() {
@@ -204,7 +204,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     // a guest is not ranked (need -1: its requests pass the guard while it is still a guest, src/space-authz.js GUEST)
     Object.assign(auth, { role, rank: A.rankOf(role), need: d.guest ? -1 : A.RANK[d.min], member: r.m, grants: g, scoped: !!d.scoped });
     // live editing messages name their record: with grants, each needs editor on it (src/live.js)
-    if (g.any) auth.editRec = async rec => SH.effRank(A.rankOf(role), SH.grantsOf(cache.get(auth.ns) || sp, auth.memberId), rec.coll, rec.id, await recordOf(auth.ns, rec.coll, rec.id)) >= A.RANK.editor;
+    if (g.any || g.filtered) auth.editRec = async rec => SH.effRank(A.rankOf(role), SH.grantsOf(cache.get(auth.ns) || sp, auth.memberId), rec.coll, rec.id, await recordOf(auth.ns, rec.coll, rec.id)) >= A.RANK.editor;
     const ctx = requestContext.getStore();
     if (ctx) {
       ctx.member = auth.memberId; // the live channel's "changed" names who wrote (src/w10-data.js, src/live.js)
@@ -212,11 +212,48 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       // plain spaces: the server checks what a write contains (settings allow-list, createdBy, clock ownership); end-to-end
       // encrypted spaces are checked by the clients (step S8)
       // round 10: a member with grants, or below editor, has its writes checked per record (the grants read at check time)
-      const scope = role !== "guest" && (g.any || A.rankOf(role) < A.RANK.editor) ? { rank: A.rankOf(role), get: () => SH.grantsOf(cache.get(auth.ns) || sp, auth.memberId) } : null;
+      const scope = role !== "guest" && (g.any || g.filtered || A.rankOf(role) < A.RANK.editor) ? { rank: A.rankOf(role), get: () => SH.grantsOf(cache.get(auth.ns) || sp, auth.memberId) } : null;
       if (!sp.e2e) ctx.content = createContentCheck({ memberId: auth.memberId, nodes: r.m.nodes, settingsAllow: Array.isArray(sp.settingsAllow) ? sp.settingsAllow : SETTINGS_DEFAULT, scope });
       else ctx.e2e = { spaceId: sp.id, kid: r.m.kid || null }; // step S8: v4 envelopes of this member only (src/service.js, src/app.js checkSync)
+      // read side (restricted projects, src/space-share.js viewOf): every read path of the request leaves out what this
+      // member may not see (src/service.js, src/delta.js, attachments, comments, chat, notices)
+      const v = !sp.e2e && role !== "guest" ? SH.viewOf(sp, auth.memberId) : null;
+      if (v) { ctx.view = viewApi(v); auth.view = ctx.view; }
     }
   }
+  /** The keys ("coll/id") hidden from the requesting member (restricted projects), or null when it sees everything. */
+  async function hiddenFor(auth) { if (!auth.view) return null; const r = await store.read(auth.ns).catch(() => null); return r && r.snapshot && r.snapshot.format === "trellis-sync" ? auth.view.hidden(r.snapshot) : null; }
+  /* the live channel's per-message check (restricted projects): the space's snapshot, parsed again only after data.json
+     changed (size, mtime, inode), for at most 8 spaces */
+  const liveSnaps = new Map(); // ns -> {key, snap}
+  async function liveSnap(ns) {
+    let st; try { st = await fsp.stat(store.dataFile(ns)); } catch { liveSnaps.delete(ns); return null; }
+    const key = st.size + ":" + st.mtimeMs + ":" + st.ino; const hit = liveSnaps.get(ns);
+    if (hit && hit.key === key) return hit.snap;
+    const r = await store.read(ns).catch(() => null); const snap = r && r.snapshot && r.snapshot.format === "trellis-sync" ? r.snapshot : null;
+    liveSnaps.delete(ns); liveSnaps.set(ns, { key, snap }); while (liveSnaps.size > 8) liveSnaps.delete(liveSnaps.keys().next().value);
+    return snap;
+  }
+  /** Some member of sp may have a view (a restricted project or a "none" role): the cheap test before any per-record work. */
+  const anyView = sp => !!sp && !sp.e2e && ((sp.restricted && Object.values(sp.restricted).some(Boolean)) || Object.values(sp.projectRoles || {}).some(m => m && Object.values(m).includes(SH.NONE)));
+  /** The members of space ns who may not see record rec ({coll, id}): a live message naming it is not sent to them. */
+  async function blindTo(ns, rec) {
+    const out = new Set(); const sp = await load(ns); if (!rec || !anyView(sp)) return out;
+    const snap = await liveSnap(ns); if (!snap) return out; const k = rec.coll + "/" + rec.id;
+    for (const mid of Object.keys(sp.members)) { if (sp.members[mid].removedAt) continue; const v = SH.viewOf(sp, mid); if (v && SH.hiddenKeys(snap, v).has(k)) out.add(mid); }
+    return out;
+  }
+  /** The keys hidden from member mid of space ns now (for a live stream's first presence list), or null. */
+  async function hiddenOf(ns, mid) { const sp = await load(ns); if (!anyView(sp)) return null; const v = SH.viewOf(sp, mid); if (!v) return null; const snap = await liveSnap(ns); return snap ? SH.hiddenKeys(snap, v) : null; }
+  /** May member mid of sp see record coll/id (restricted projects)? */
+  async function canSee(ns, sp, mid, coll, id) {
+    const v = SH.viewOf(sp, mid); if (!v) return true;
+    const r = await store.read(ns).catch(() => null); if (!r || !r.snapshot || r.snapshot.format !== "trellis-sync") return true;
+    return !SH.hiddenKeys(r.snapshot, v).has(coll + "/" + id);
+  }
+  /** The request-context face of a member's view (src/space-share.js viewOf): {sig, hidden(snap) → Set of "coll/id",
+      filter(snap) → a copy without them, recHidden(coll, id, rec, hid)}. */
+  const viewApi = v => ({ sig: v.sig, hidden: snap => SH.hiddenKeys(snap, v), filter: snap => SH.filterSnapshot(snap, v), recHidden: (coll, id, rec, hid) => SH.recHidden(coll, id, rec, v, hid) });
   /** May this member push (delta entries, records, settings, sealed batches)? Raises the rank the guard checks. */
   function canWrite(auth) {
     const ok = auth.rank >= A.RANK.editor;
@@ -246,7 +283,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const out = { id: sp.id, name: sp.name, e2e: !!sp.e2e, createdAt: sp.createdAt, keyEpoch: sp.keyEpoch || 0, myId: auth.memberId, myRole: r.m.role, status: "active", settingsAllow: sp.settingsAllow, members: list, former };
     if (A.rankOf(r.m.role) >= A.RANK.admin) out.pending = Object.entries(sp.pending).map(([id, p]) => ({ id, name: p.name, role: p.role, requestedAt: p.requestedAt }));
     // round 10: my project roles and page shares; admins see everyone's
-    if (!sp.e2e) { const g = SH.grantsOf(sp, auth.memberId); out.myProjects = Object.fromEntries(Object.entries(g.projects).map(([k, v]) => [k, A.ROLES[v - 1]])); out.mySharedCount = Object.keys(g.pages).length; if (A.rankOf(r.m.role) >= A.RANK.admin) { out.projectRoles = sp.projectRoles || {}; out.shares = sp.shares || {}; } }
+    if (!sp.e2e) { const g = SH.grantsOf(sp, auth.memberId); out.myProjects = Object.fromEntries(Object.entries(g.projects).filter(([, v]) => v > 0).map(([k, v]) => [k, A.ROLES[v - 1]])); out.mySharedCount = Object.keys(g.pages).length; if (A.rankOf(r.m.role) >= A.RANK.admin) { out.projectRoles = sp.projectRoles || {}; out.shares = sp.shares || {}; out.restricted = sp.restricted || {}; } }
     return E2E.viewKeys(sp, out, A.rankOf(r.m.role) >= A.RANK.admin); // step S8: members' public keys (kid, signPub, dhPub)
   }
 
@@ -555,6 +592,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       const t = now.getTime();
       const rec = s[coll] && own(s[coll], id) ? s[coll][id] : null;
       if (!rec || typeof rec !== "object" || rec.deletedAt) throw new HttpError(404, "not found");
+      if (auth.view && auth.view.hidden(s).has(coll + "/" + id)) throw new HttpError(404, "not found"); // a restricted project's
       SH.checkComment(auth, cache.get(auth.ns) || spNow, coll, id, rec); // round 10: commenter on this record (project role, page share)
       const prev = Array.isArray(rec.comments) ? rec.comments.filter(x => x && typeof x === "object") : [];
       const list = prev.slice(); let item;
@@ -671,7 +709,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (m && !m.removedAt && h.rv > (Number(m.rv) || 0) && PeerProto && typeof m.signPub === "string" && await PeerProto.verifyHave(h, m.signPub, crypto.webcrypto))
       await update(auth.ns, async s2 => { const x = s2.members[auth.memberId]; if (x && !x.removedAt && h.rv > (Number(x.rv) || 0)) x.rv = h.rv; return { ok: true }; });
   }
-  return { enabled: true, setLive, setPush, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
+  return { enabled: true, blindTo, hiddenOf, setLive, setPush, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
 }
 
 module.exports = { createSpaces, spaceNs, ID_RE, MID_RE, NODE_RE };

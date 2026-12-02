@@ -8,7 +8,8 @@
  * allow six HTTP/1.1 connections per host):
  *   - "changed" from another member runs TrellisSpaces.sync(wsId) at once (100–300 ms jitter, coalesced; one more run when
  *     a sync was already running), so an edit reaches the others in about a second instead of the 30 s poll;
- *   - "member" (the roster changed) and "bye" (this member was removed or the space deleted) read the space again
+ *   - "member" (the roster changed) and "bye" (this member was removed or the space deleted) read the space again; "member"
+ *     with event "access" (a project role or restriction changed: what this member may see) also syncs at once
  *     (TrellisSpaces.refresh: a removal becomes the "removed" state);
  *   - presence and cursors of the other members are kept in memory (30 s without news drops them) and shown only for the
  *     open workspace (TrellisSpaces.openWs()).
@@ -174,7 +175,7 @@ const TrellisLive = (() => {
     if (ev === "changed") { if (s && d.by && d.by === s.memberId) return; pull(ws); return; }
     if (ev === "presence" || ev === "cursor") { keep(ws, ev, d); render(); return; }
     if (ev === "leave") { const m = T.peers.get(ws); if (m && MID_RE.test(d.member || "")) [...m.keys()].forEach(k => { if (k.startsWith(d.member + "|") && (!d.tab || k === d.member + "|" + d.tab)) m.delete(k); }); render(); return; }
-    if (ev === "member") { SPX.refresh(ws).catch(() => {}); if (s && d.member && d.member !== s.memberId) { const m = T.peers.get(ws); if (m && d.event !== "role" && d.event !== "approved" && d.event !== "transfer") [...m.keys()].forEach(k => { if (k.startsWith(d.member + "|")) m.delete(k); }); render(); } return; }
+    if (ev === "member") { SPX.refresh(ws).catch(() => {}); if (d.event === "access") SPX.sync(ws).catch(() => {}); if (s && d.member && d.member !== s.memberId) { const m = T.peers.get(ws); if (m && d.event !== "role" && d.event !== "approved" && d.event !== "transfer" && d.event !== "access") [...m.keys()].forEach(k => { if (k.startsWith(d.member + "|")) m.delete(k); }); render(); } return; }
     if (ev === "bye") { sub.state = "removed"; SPX.refresh(ws).catch(() => {}).then(() => tick()); return; }
     if (ev === "op" || ev === "sync") { (ev === "op" ? T.ops : T.syncs).forEach(f => { try { f(ws, d); } catch (e) { console.error(e); } }); return; }
     // round "collab": a chat operation or a notice for this member (only its number travels): js/spaces/collab.js reads them

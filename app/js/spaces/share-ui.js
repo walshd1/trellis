@@ -11,7 +11,10 @@
  *    the owner see who the page is shared with and at which level, change or remove it, add a member or guest, and make a
  *    guest invite link that shares this page with whoever joins (POST …/invites {role: "guest", share}). Others see a note.
  *  - Project roles (the members screen's "Project roles…", ACT shr-proj): per project, each editor / commenter / viewer
- *    member's role on that project's items (POST …/project-roles), "Space role" to clear.
+ *    member's role on that project's items (POST …/project-roles), "No access" (the project is hidden from that member),
+ *    "Space role" to clear; and "Restricted" (POST …/project-roles {project, restricted}): the project is hidden from every
+ *    member below admin who has no role on it. The server leaves hidden projects out of everything it serves the member
+ *    (server/src/space-share.js viewOf); its devices drop their copies (js/spaces/spaces.js hideRecords).
  * Member text (names, titles, comments) is escaped; ids are checked against the server's own lists before they are sent.
  * API: TrellisShareUI = {fill(), refresh(), open(wsId, pid), projects(wsId), test}. Lazy (loaded on first use). */
 "use strict";
@@ -154,12 +157,12 @@ const TrellisShareUI = (() => {
   ACT["shr-copy"] = () => { const i = document.getElementById("shr-link"); if (i && navigator.clipboard) navigator.clipboard.writeText(i.value).then(() => toast(L("copied", "Link copied")), () => {}); };
 
   /* ---------- project roles (members screen) ---------- */
-  const PR = { wsId: null, pid: null, roles: {}, err: "" };
+  const PR = { wsId: null, pid: null, roles: {}, restricted: {}, err: "" };
   /** Open the project-roles dialog of space wsId (admins and the owner). */
   async function projects(wsId) {
     const s = X.get(wsId); if (!s || s.e2e) return;
     PR.wsId = wsId; PR.err = "";
-    try { PR.roles = (await X.api(wsId, "GET", X.spacePath(wsId, "/project-roles"))).projectRoles || {}; } catch (e) { PR.roles = {}; PR.err = String((e && e.message) || e); }
+    try { const r = await X.api(wsId, "GET", X.spacePath(wsId, "/project-roles")); PR.roles = r.projectRoles || {}; PR.restricted = r.restricted || {}; } catch (e) { PR.roles = {}; PR.restricted = {}; PR.err = String((e && e.message) || e); }
     const ps = projList(wsId); if (!PR.pid || !ps.some(p => p.id === PR.pid)) PR.pid = ps.length ? ps[0].id : null;
     drawProj();
   }
@@ -173,7 +176,11 @@ const TrellisShareUI = (() => {
     if (!ps.length) h += `<p class="muted">${esc(L("noProj", "This space has no projects yet."))}</p>`;
     else {
       h += `<label class="lbl">${esc(L("project", "Project"))}<select class="ctl" data-act-change="shr-pj" aria-label="${esc(L("project", "Project"))}">${ps.map(p => `<option value="${esc(p.id)}" ${p.id === PR.pid ? "selected" : ""}>${esc(p.name || "")}</option>`).join("")}</select></label>`;
-      h += `<table class="spu-table"><tbody>${members.map(m => `<tr data-shr-mid="${esc(m.id)}"><td>${esc(m.name)}</td><td><select class="ctl sm" data-act-change="shr-prole" data-v="${esc(m.id)}" aria-label="${esc(L("roleOn", "Role on this project"))}"><option value="">${esc(L("spaceRole", "Space role ({role})", { role: SP2("r." + m.role) }))}</option>${["viewer", "commenter", "editor"].map(r => `<option value="${r}" ${cur[m.id] === r ? "selected" : ""}>${esc(SP2("r." + r))}</option>`).join("")}</select></td></tr>`).join("") || `<tr><td class="muted">${esc(L("noMembers", "No members below admin."))}</td></tr>`}</tbody></table>`;
+      const rs = !!(PR.pid && PR.restricted[PR.pid]);
+      h += `<label class="chk"><input type="checkbox" data-act-change="shr-prestrict" ${rs ? "checked" : ""}> ${esc(L("restricted", "Restricted: only admins and the members given a role below see this project"))}</label>`;
+      const base = m => (rs ? L("noAccessDef", "No access (restricted)") : L("spaceRole", "Space role ({role})", { role: SP2("r." + m.role) }));
+      h += `<table class="spu-table"><tbody>${members.map(m => `<tr data-shr-mid="${esc(m.id)}"><td>${esc(m.name)}</td><td><select class="ctl sm" data-act-change="shr-prole" data-v="${esc(m.id)}" aria-label="${esc(L("roleOn", "Role on this project"))}"><option value="">${esc(base(m))}</option>${["viewer", "commenter", "editor"].map(r => `<option value="${r}" ${cur[m.id] === r ? "selected" : ""}>${esc(SP2("r." + r))}</option>`).join("")}${rs ? "" : `<option value="none" ${cur[m.id] === "none" ? "selected" : ""}>${esc(L("prNone", "No access (hidden)"))}</option>`}</select></td></tr>`).join("") || `<tr><td class="muted">${esc(L("noMembers", "No members below admin."))}</td></tr>`}</tbody></table>`;
+      h += `<p class="sub">${esc(L("hiddenHelp", "A hidden project, its tasks, subtasks and pages are left out of everything the server sends that member; their devices drop their copies. Not available in end-to-end encrypted spaces."))}</p>`;
     }
     if (PR.err) h += `<p class="afa-err" role="alert">${esc(PR.err)}</p>`;
     return h + `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("close", "Close"))}</button></div></div>`;
@@ -190,8 +197,16 @@ const TrellisShareUI = (() => {
     drawProj();
   };
 
+  /** Restrict the picked project (hidden from members below admin without a role on it), or open it again. */
+  ACT["shr-prestrict"] = async el => {
+    if (!PR.pid) return;
+    try { const r = await X.api(PR.wsId, "POST", X.spacePath(PR.wsId, "/project-roles"), { project: PR.pid, restricted: !!el.checked }); if (r.restricted) PR.restricted[PR.pid] = true; else delete PR.restricted[PR.pid]; PR.roles[PR.pid] = r.roles || {}; PR.err = ""; toast(L("roleSaved", "Project role saved.")); }
+    catch (e2) { PR.err = String((e2 && e2.message) || e2); }
+    drawProj();
+  };
+
   BODY["shr-list"] = () => listHTML();
   addStyle(`.shr-list .shr-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:start}.shr-doc{max-height:50vh;overflow:auto;border:1px solid var(--line,#ddd);border-radius:8px;padding:8px 12px;margin:8px 0}.shr-cmts{list-style:none;padding:0;margin:4px 0 8px}.shr-cmts li{padding:4px 0;border-bottom:1px solid var(--line,#eee)}.shr-people{list-style:none;padding:0;margin:4px 0}.shr-people li{padding:3px 0}.shr-body{min-height:240px}`);
-  return Object.assign(W, { fill, refresh, open, projects });
+  return Object.assign(W, { fill, refresh, open, projects, PR });
 })();
 globalThis.TrellisShareUI = TrellisShareUI;

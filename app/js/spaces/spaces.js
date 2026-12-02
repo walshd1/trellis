@@ -270,8 +270,28 @@ const TrellisSpaces = (() => {
     try { Store.withOrigin("remote", () => Store.applyRemote(ok)); } finally { T.applying = null; }
     rerender(); return ok.length;
   }
+  /**
+   * Restricted projects (server/src/space-share.js viewOf; CONTRACT.md "Restricted projects"): drop this device's copies of
+   * records the space's server no longer shows this member ({coll, id} list): removed as a remote apply (nothing logged or
+   * pushed), with no tombstone kept anywhere (so the record comes back whole if access returns, and no delete ever reaches
+   * the space), and its personal view state goes. A record of another workspace with the same id is not touched.
+   * Returns the number dropped.
+   */
+  function hideRecords(wsId, list) {
+    const ops = (Array.isArray(list) ? list : []).filter(x => x && REC[x.coll] && typeof x.id === "string").filter(x => { const r = Store.get(x.coll, x.id); return !!r && r.workspaceId === wsId; }).map(x => ({ coll: x.coll, kind: "delete", rec: { id: x.id, deletedAt: Date.now() } }));
+    if (!ops.length) return 0;
+    const ids = new Set(ops.map(o => o.rec.id));
+    T.hiding = true; T.applying = wsId;
+    try { Store.withOrigin("remote", () => Store.applyRemote(ops)); } finally { T.applying = null; T.hiding = false; }
+    vsDrop(wsId, ids);
+    // the storage backend notes every purge as a tombstone (js/core/storage.js, flushed in a microtask): not for a hide
+    const untomb = () => { const m = meta(); if (!m) return; [ "ws:" + wsId + ":tombstones", "tombstones"].forEach(k => { const tb = m.get(k, null); if (tb && [...ids].some(id => own(tb, id))) { const o = Object.assign({}, tb); ids.forEach(id => { delete o[id]; }); m.set(k, o); } }); };
+    untomb(); Promise.resolve().then(() => setTimeout(untomb, 0));
+    rerender(); return ops.length;
+  }
   /** The space's snapshot exchange: read the server's copy, merge it with this space's records here, apply, upload the
-      result with ?delta=<node>:<seq> (the server then knows this device's position). */
+      result with ?delta=<node>:<seq> (the server then knows this device's position); records the server answers in `hide`
+      (restricted projects) are dropped here. */
   async function snapshotX(wsId, client, seq, node, key) {
     const m = meta(); const vm = TrellisDeltaSync.wsMeta(m, wsId); const now = Date.now();
     const local = SM().buildSnapshotFrom(stateOf(wsId), Object.assign(vm.all(), { deviceId: TS().deviceId(), deviceName: myName(), syncGroups: { off: SM().SYNC_KEYS.slice() } }), now);
@@ -288,6 +308,7 @@ const TrellisSpaces = (() => {
     const up = Object.assign({}, merged, { settings: {}, settingsMeta: {}, settingsTombstones: {}, deviceId: snap.deviceId, deviceName: snap.deviceName, savedAt: now });
     const q = seq != null ? "delta=" + node + ":" + seq + "&dk=" + TrellisDeltaSync.nodeKey(vm, node) : null;
     const r = await client.push(up, { query: q });
+    if (r && Array.isArray(r.hide)) hideRecords(wsId, r.hide);
     return { delta: (r && r.delta) || null };
   }
   function engineFor(wsId, ro) {
@@ -300,6 +321,7 @@ const TrellisSpaces = (() => {
       ws: wsId, store: Store, oplog: TrellisCrdt.oplog, meta: meta(), node: s.node, key, device: TS().deviceId(),
       request: body => client.delta(body),
       applyRemote: ops => applySpace(wsId, ops),
+      hide: list => hideRecords(wsId, list), // restricted projects: records the server no longer shows this member
       snapshot: seq => snapshotX(wsId, client, seq, s.node, key),
       settings: () => ({}), skip: () => SM().SYNC_KEYS.slice(), // a space syncs records only: none of its settings are applied here
       enabled: () => TrellisCrdt.enabled(),
@@ -454,7 +476,7 @@ const TrellisSpaces = (() => {
         if (!REC[op.coll]) return;
         // (during a space's apply every write is that space's: a purge of a record this device never held names no workspace)
         const w = T.applying || (op.rec && op.rec.workspaceId) || wsOfJson(op.prev); if (!w || !get(w)) return;
-        if (op.kind === "delete") {
+        if (op.kind === "delete" && !T.hiding) { // (a hide keeps no tombstone: hideRecords)
           vsDrop(w, new Set([String(op.id)]));
           const m = meta(); const k = "ws:" + w + ":tombstones"; const tb = Object.assign({}, m.get(k, {}) || {}); tb[op.id] = Math.max(tb[op.id] || 0, (op.rec && op.rec.deletedAt) || Date.now()); m.set(k, tb);
           const pt = m.get("tombstones", {}) || {}; if (own(pt, op.id)) { const o = Object.assign({}, pt); delete o[op.id]; m.set("tombstones", o); } // js/core/storage.js recorded it for the personal library: not its id
@@ -579,6 +601,9 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     const text = await res.text(); const json = text ? SJ.or(text, null, { maxDepth: 1024 }) : null;
     if (!res.ok) { const e = httpErr(res.status, json); noteState(wsId, e); throw e; }
     if (!plain(json) || json.format !== "trellis-sync") return { mode: "pull", applied: 0 };
+    // restricted projects: a copy the server filtered for this member (scoped) is all it may see: records here it leaves
+    // out (a member that only reads creates none) are dropped without a tombstone
+    if (json.scoped === true) { const gone = []; ["tasks", "projects", "pages"].forEach(c => { const srv = plain(json[c]) ? json[c] : {}; const tb = plain(json.tombstones) ? json.tombstones : {}; Object.keys(stateOf(wsId)[c]).forEach(id => { if (!own(srv, id) && !own(tb, id)) gone.push({ coll: c, id }); }); }); hideRecords(wsId, gone); }
     const plan = SM().planApply(stateOf(wsId), json, { skip: SM().SYNC_KEYS.slice() });
     const ops = [];
     [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => { plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } })); });
@@ -710,7 +735,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   const e2eOpen = (wsId, d) => e2e().then(a => a.open(wsId, d));
   /** After a rotation: the next sync seals a fresh snapshot under the new epoch (the server then drops the older batches). */
   function e2eReseal(wsId) { meta().set("ws:" + wsId + ":deltaSnap", true); schedule(wsId, 200); }
-  const API = { recRank, editAny, isGuest, loadShare, vsGet, membersOf: col("membersOf", []), isMe: col("isMe", false), mentionNames: col("mentionNames", []), personLabel: col("personLabel", 1), personValue: col("personValue", 1), loadCollab, registerCollab, collab: () => COL, loadLive, loadE2E, e2eOf, e2eAct, e2eSeal, e2eOpen, e2eReseal, registerLive, authFetch, live: () => LIVE, openWs, readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, ownRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, noteState, T, test: T.test, RANK, SP };
+  const API = { recRank, editAny, isGuest, loadShare, vsGet, membersOf: col("membersOf", []), isMe: col("isMe", false), mentionNames: col("mentionNames", []), personLabel: col("personLabel", 1), personValue: col("personValue", 1), loadCollab, registerCollab, collab: () => COL, loadLive, loadE2E, e2eOf, e2eAct, e2eSeal, e2eOpen, e2eReseal, registerLive, authFetch, live: () => LIVE, openWs, readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, ownRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, hideRecords, noteState, T, test: T.test, RANK, SP };
   if (W) {
     // a #join= link: read and cleared at once (the secret is in the fragment: it never reaches a server log or the history)
     // (the address as the event names it: the app's router may already have replaced an unknown #route by then)

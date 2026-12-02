@@ -123,6 +123,9 @@ const TrellisDeltaSync = (() => {
       const cur = k => (view.has(k) ? view.get(k) : committed(k));
       const writes = new Map(); const later = new Set(), unresolved = new Set(); const patch = {}; let nset = 0;
       const set = (k, rec, del) => { view.set(k, del ? undefined : J(rec)); writes.set(k, del ? { del } : { rec }); };
+      // restricted projects (a shared space's member, server/src/space-share.js viewOf): records the server no longer shows this
+      // member go from here without a tombstone (env.hide), and nothing of this answer touches them
+      const hidden = new Set((Array.isArray(res.hide) ? res.hide : []).filter(x => plain(x) && COLLS.includes(x.coll) && typeof x.id === "string").map(x => keyOf(x.coll, x.id)));
       const take = (k, coll, rec, merge) => {
         const cj = cur(k); const L = cj === undefined ? undefined : JSON.parse(cj);
         let m = merge && L ? SM.pickRecord(L, rec, coll) : rec;
@@ -136,7 +139,7 @@ const TrellisDeltaSync = (() => {
       for (const e of res.entries || []) {
         if (e.st) Object.entries(e.st).forEach(([k, p]) => { if (takeSetting(k, p, patch, pushedSettings)) nset++; });
         for (const op of e.ops || []) {
-          const k = keyOf(op.coll, op.id); const cj = cur(k);
+          const k = keyOf(op.coll, op.id); if (hidden.has(k)) continue; const cj = cur(k);
           const d = D.incoming(op.coll, op, cj);
           if (d.act === "put") take(k, op.coll, d.rec, false);
           else if (d.act === "merge") take(k, op.coll, d.rec, true);
@@ -145,7 +148,7 @@ const TrellisDeltaSync = (() => {
         }
       }
       for (const m of (res.merged || []).concat(res.wanted || [])) {
-        const k = keyOf(m.coll, m.id); unresolved.delete(k);
+        const k = keyOf(m.coll, m.id); unresolved.delete(k); if (hidden.has(k)) continue;
         if (plain(m.rec)) {
           const cj = cur(k);
           if (cj === undefined || cj === J(m.rec)) { if (cj === undefined) set(k, m.rec); continue; }
@@ -161,9 +164,11 @@ const TrellisDeltaSync = (() => {
       writes.forEach((w, k) => { const [coll] = split(k); ops.push(w.del ? { coll, kind: "delete", rec: w.del } : { coll, rec: w.rec }); });
       if (Object.keys(patch).length) ops.push({ coll: "settings", patch });
       if (ops.length) env.applyRemote(ops);
+      if (hidden.size && env.hide) env.hide([...hidden].map(k => { const [coll, id] = split(k); return { coll, id }; }));
       // a record an interceptor changed on apply differs from the server's: push it whole
       writes.forEach((w, k) => { if (!w.del && committed(k) !== J(w.rec)) later.add(k); });
-      return { later, unresolved, applied: writes.size, settings: nset };
+      hidden.forEach(k => { unresolved.delete(k); later.delete(k); });
+      return { later, unresolved, applied: writes.size, settings: nset, hidden };
     }
     /** The digest of every record here (lib/sync-delta.js digest), and the bytes a snapshot of them would take. */
     function localDigest() {
@@ -471,7 +476,7 @@ const TrellisDeltaSync = (() => {
         whole.forEach(w => full.delete(keyOf(w.coll, w.id)));
         const got = applyAnswer(res, settings);
         out.applied += got.applied; out.settings += got.settings;
-        got.later.forEach(k => full.add(k)); want = got.unresolved; more = !!res.more;
+        got.later.forEach(k => full.add(k)); got.hidden.forEach(k => full.delete(k)); want = got.unresolved; more = !!res.more;
         st = load(); st.epoch = res.epoch; st.vector = Object.assign({}, res.vector);
         if (!got.unresolved.size && !got.later.size && !full.size && !res.more) st.safe = Object.assign({}, res.vector);
         Object.keys(settings).forEach(k => { if (!res.mergedSettings || !res.mergedSettings[k]) st.set[k] = D.settingsSig(settings[k]); });

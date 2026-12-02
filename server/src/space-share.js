@@ -21,8 +21,17 @@
  *   - comments: POST /v1/spaces/:id/comments needs commenter on the record (src/spaces.js comments → checkComment);
  *   - live editing messages: op / sync messages name their record and need editor on it (src/live.js editRec);
  *   - the shared-page routes below.
- * Reads are not narrowed for members (a member of the space reads the whole space, as before; hiding a project from some
- * members needs filtered pulls and is a later step: docs/P2P-MULTIUSER-PLAN.md 2.11). Guests read only their shares.
+ * Read side (round "d-collab": restricted projects, docs/P2P-MULTIUSER-PLAN.md 2.11, docs/SECURITY-MODEL.md 5b‴): a project
+ * is hidden from a member when its project role is "none" (no access), or when the project is marked restricted
+ * (space.json `restricted: {projectId: true}`) and the member holds no role on it; admins and the owner see every project
+ * (they cannot be given "none"). Default: no project is restricted and nobody holds "none", so members read the whole space
+ * as before. A hidden project hides its tasks (projectId), its pages (projectId) unless a page is shared with the member,
+ * the subtasks of hidden tasks (relations "parenttask", transitively) and the child pages of hidden pages (parentId). The
+ * member's effective rank on a hidden record is -1 (no read, no write). viewOf(sp, mid) is the member's view (null: nothing
+ * hidden), hiddenKeys(snapshot, view) the hidden "coll/id" keys; src/spaces.js puts the view on the request context and
+ * every read path filters by it (src/service.js getData / getPlain, src/delta.js pulls, pushes and answers, attachments,
+ * comments, the chat's references, notices, the live channel).
+ * Guests read only their shares.
  *
  * Routes (member tokens; the space is the token's own):
  *   GET  /v1/spaces/:id/shared              any member, guests  the pages shared with me: {pages: [{id, title, level, at, by}]}
@@ -32,8 +41,9 @@
  *                                                                (409 page_changed with the current page when it moved)
  *   GET  /v1/spaces/:id/shares              admin+              {shares}
  *   POST /v1/spaces/:id/shares              admin+              {page, member, level | null}
- *   GET  /v1/spaces/:id/project-roles       admin+              {projectRoles}
- *   POST /v1/spaces/:id/project-roles       admin+              {project, member, role | null}
+ *   GET  /v1/spaces/:id/project-roles       admin+              {projectRoles, restricted}
+ *   POST /v1/spaces/:id/project-roles       admin+              {project, member, role: viewer | commenter | editor | none
+ *                                                                | null} or {project, restricted: true | false}
  * Limits: 2,000 shared pages and 2,000 projects with roles per space, 50 entries each.
  */
 const { HttpError } = require("./http-util");
@@ -44,17 +54,91 @@ let SM = null; try { SM = require("../vendor/sync-merge.js"); } catch { SM = nul
 const LEVELS = Object.freeze({ view: A.RANK.viewer, comment: A.RANK.commenter, edit: A.RANK.editor });
 const LEVEL_NAME = { [A.RANK.viewer]: "view", [A.RANK.commenter]: "comment", [A.RANK.editor]: "edit" };
 const PROJECT_ROLES = ["viewer", "commenter", "editor"];
+const NONE = "none"; // a project role: no access (the project and everything in it is hidden from the member)
 const MID_RE = /^m[0-9a-f]{16}$/, RID_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
 const SHARED_MAX = 2000, PER_ITEM = 50, TITLE_MAX = 500, BODY_MAX = 900 * 1024;
 const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
 const own = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);
 
-/** A member's grants in sp: {projects: {projectId: rank}, pages: {pageId: rank}, any, edit (some grant reaches editor)}. */
+/**
+ * A member's grants in sp: {projects: {projectId: rank (-1: hidden)}, pages: {pageId: rank}, hidden: [projectId], any (a
+ * role or share), filtered (some project is hidden from it), edit (some grant reaches editor)}. Hidden: role "none", or a
+ * restricted project without a role on it (members below admin; guests are left out: they reach their shares only).
+ */
 function grantsOf(sp, mid) {
-  const out = { projects: {}, pages: {}, any: false, edit: false };
+  const out = { projects: {}, pages: {}, hidden: [], any: false, filtered: false, edit: false };
   if (!sp || sp.e2e) return out;
-  for (const [pid, m] of Object.entries(isObj(sp.projectRoles) ? sp.projectRoles : {})) if (own(m, mid) && PROJECT_ROLES.includes(m[mid])) { out.projects[pid] = A.RANK[m[mid]]; out.any = true; if (A.RANK[m[mid]] >= A.RANK.editor) out.edit = true; }
+  for (const [pid, m] of Object.entries(isObj(sp.projectRoles) ? sp.projectRoles : {})) {
+    if (!own(m, mid)) continue;
+    if (m[mid] === NONE) { out.projects[pid] = -1; out.hidden.push(pid); continue; }
+    if (PROJECT_ROLES.includes(m[mid])) { out.projects[pid] = A.RANK[m[mid]]; out.any = true; if (A.RANK[m[mid]] >= A.RANK.editor) out.edit = true; }
+  }
+  const me = isObj(sp.members) && own(sp.members, mid) ? sp.members[mid] : null;
+  if (me && me.role !== "guest" && A.rankOf(me.role) < A.RANK.admin) for (const pid of Object.keys(isObj(sp.restricted) ? sp.restricted : {})) if (sp.restricted[pid] === true && !own(out.projects, pid)) { out.projects[pid] = -1; out.hidden.push(pid); }
+  out.filtered = out.hidden.length > 0;
   for (const [pid, m] of Object.entries(isObj(sp.shares) ? sp.shares : {})) if (own(m, mid) && own(LEVELS, m[mid])) { out.pages[pid] = LEVELS[m[mid]]; out.any = true; if (LEVELS[m[mid]] >= A.RANK.editor) out.edit = true; }
+  return out;
+}
+
+/* ---------- the read side: what a member may see ---------- */
+const sigOf = parts => require("node:crypto").createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 16);
+/**
+ * The member's view of sp: null when it sees everything (admins, the owner, guests, end-to-end spaces, a member with no
+ * hidden project), else {hide: Set(projectId), shared: Set(pageId shared with it), sig}: sig names this view (it changes
+ * whenever the set of hidden projects or of shared pages changes), so filtered pulls and ETags move with it.
+ */
+function viewOf(sp, mid) {
+  const g = grantsOf(sp, mid); if (!g.filtered) return null;
+  const hide = new Set(g.hidden), shared = new Set(Object.keys(g.pages));
+  return { hide, shared, sig: sigOf([[...hide].sort(), [...shared].sort()]) };
+}
+const parentTask = t => { const r = isObj(t) && Array.isArray(t.relations) ? t.relations.find(x => isObj(x) && x.kind === "parenttask" && typeof x.taskId === "string") : null; return r ? r.taskId : null; };
+const memo = new WeakMap(); // snapshot -> Map(sig -> Set of hidden keys)
+/**
+ * The keys ("coll/id") of snap's records hidden by view (an empty set for view null): projects in view.hide, tasks and
+ * pages whose projectId is one (a page shared with the member stays), and, transitively, the subtasks of hidden tasks and
+ * the child pages of hidden pages. Cached per snapshot object and view.
+ */
+function hiddenKeys(snap, view) {
+  const out = new Set(); if (!view || !isObj(snap)) return out;
+  let m = memo.get(snap); if (m && m.has(view.sig)) return m.get(view.sig);
+  const T = isObj(snap.tasks) ? snap.tasks : {}, P = isObj(snap.pages) ? snap.pages : {};
+  for (const id of Object.keys(isObj(snap.projects) ? snap.projects : {})) if (view.hide.has(id)) out.add("projects/" + id);
+  /** walk up a chain (parent of id by up(id)) and decide: hidden when a record on it is in a hidden project */
+  const decide = (coll, map, up, keep) => {
+    const done = new Map();
+    for (const id0 of Object.keys(map)) {
+      const path = []; let id = id0, hid = false; const seen = new Set();
+      while (id && own(map, id) && !seen.has(id)) {
+        if (done.has(id)) { hid = done.get(id); break; }
+        seen.add(id); path.push(id);
+        if (keep(id)) break; // a page shared with the member: visible, and so is what hangs below it
+        const r = map[id]; if (isObj(r) && typeof r.projectId === "string" && view.hide.has(r.projectId)) { hid = true; break; }
+        id = up(r);
+      }
+      for (const p of path) { done.set(p, hid); if (hid) out.add(coll + "/" + p); }
+    }
+  };
+  decide("tasks", T, parentTask, () => false);
+  decide("pages", P, r => (isObj(r) && typeof r.parentId === "string" ? r.parentId : null), id => view.shared.has(id));
+  if (!m) memo.set(snap, (m = new Map())); m.set(view.sig, out); if (m.size > 8) m.delete(m.keys().next().value);
+  return out;
+}
+/** Is a record (not necessarily in snap: a new one a member pushes) hidden by view, given snap's hidden keys hid? */
+function recHidden(coll, id, rec, view, hid) {
+  if (!view) return false;
+  if (hid.has(coll + "/" + id)) return true;
+  if (coll === "projects") return view.hide.has(id);
+  if (coll === "pages" && view.shared.has(id)) return false;
+  if (isObj(rec) && typeof rec.projectId === "string" && view.hide.has(rec.projectId)) return true;
+  const up = coll === "tasks" ? parentTask(rec) : isObj(rec) && typeof rec.parentId === "string" ? rec.parentId : null;
+  return !!up && hid.has(coll + "/" + up);
+}
+/** A copy of snap without the records view hides (top level and the three record maps copied, records shared). */
+function filterSnapshot(snap, view) {
+  if (!view || !isObj(snap) || snap.format !== "trellis-sync") return snap;
+  const hid = hiddenKeys(snap, view); const out = Object.assign({}, snap);
+  for (const c of ["tasks", "projects", "pages"]) { if (!isObj(snap[c])) continue; const o = {}; for (const id of Object.keys(snap[c])) if (!hid.has(c + "/" + id)) o[id] = snap[c][id]; out[c] = o; }
   return out;
 }
 /** The project a record belongs to (a project's own id; a task's or page's projectId), or null. */
@@ -69,10 +153,11 @@ function effRank(base, g, coll, id, rec) {
 }
 
 /**
- * The share routes. deps: {service, update(ns, fn), lookup(sp, mid), record(sp, ns, event, fields), stampField, forbidden}.
+ * The share routes. deps: {service, update(ns, fn), lookup(sp, mid), record(sp, ns, event, fields), stampField, forbidden,
+ * onAccess(ns, member?) (a project role or restriction changed: the live channel tells the members)}.
  * Returns {route, grantsOf, effRank, checkComment, dropMember}.
  */
-function createSpaceShare({ service, update, lookup, record, stampField, forbidden }) {
+function createSpaceShare({ service, update, lookup, record, stampField, forbidden, onAccess = () => {} }) {
   const refuseE2E = sp => { if (sp.e2e) throw new HttpError(409, "an end-to-end encrypted space has no server-side page shares or project roles: the server cannot read its pages", { code: "encrypted", encrypted: true }); };
   const baseRank = auth => (auth.role === "guest" ? -1 : A.rankOf(auth.role));
   async function snapshot(ns) { if (!service) throw new HttpError(404, "not found"); return (await service.getPlain(ns)).snapshot || {}; }
@@ -80,7 +165,9 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
 
   /** Comments need commenter on the record (src/spaces.js comments, before it writes). */
   function checkComment(auth, sp, coll, id, rec) {
-    if (effRank(baseRank(auth), grantsOf(sp, auth.memberId), coll, id, rec) < A.RANK.commenter) throw forbidden(auth.role === "guest" ? "this page is not shared with you for comments" : "commenting on this item needs the commenter role on it", "scope_forbidden");
+    const r = effRank(baseRank(auth), grantsOf(sp, auth.memberId), coll, id, rec);
+    if (r < 0 && auth.role !== "guest") throw new HttpError(404, "record not found"); // hidden from this member (a restricted project)
+    if (r < A.RANK.commenter) throw forbidden(auth.role === "guest" ? "this page is not shared with you for comments" : "commenting on this item needs the commenter role on it", "scope_forbidden");
   }
   /** A member who leaves or is removed loses every grant (called under the space lock, in the same write). */
   function dropMember(sp, mid, kinds = ["shares", "projectRoles"]) {
@@ -156,13 +243,28 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
     });
     return send(res, 200, out);
   }
-  /** POST /project-roles (admin+): {project, member, role | null}: the member's role on that project's items. */
+  /** POST /project-roles (admin+): {project, member, role | null}: the member's role on that project's items ("none": no
+      access, the project is hidden from it); or {project, restricted: true | false}: a restricted project is hidden from
+      every member below admin who holds no role on it. */
   async function setProjectRole(req, res, auth, readJson, send) {
     const b = await readJson(req, 16 * 1024);
-    if (typeof b.project !== "string" || !RID_RE.test(b.project) || typeof b.member !== "string" || !MID_RE.test(b.member)) throw new HttpError(400, "send {project, member, role: viewer | commenter | editor | null}");
-    if (b.role !== null && !PROJECT_ROLES.includes(b.role)) throw new HttpError(400, "`role` must be viewer, commenter, editor or null (the space role)");
+    const restrict = b.member === undefined && typeof b.restricted === "boolean";
+    if (typeof b.project !== "string" || !RID_RE.test(b.project) || (!restrict && (typeof b.member !== "string" || !MID_RE.test(b.member)))) throw new HttpError(400, "send {project, member, role: viewer | commenter | editor | none | null} or {project, restricted: true | false}");
+    if (!restrict && b.role !== null && !PROJECT_ROLES.includes(b.role) && b.role !== NONE) throw new HttpError(400, "`role` must be viewer, commenter, editor, none (no access) or null (the space role)");
     const s = await snapshot(auth.ns);
     if (!isObj(s.projects) || !own(s.projects, b.project) || !isObj(s.projects[b.project]) || s.projects[b.project].deletedAt) throw new HttpError(404, "project not found");
+    if (restrict) {
+      const out = await update(auth.ns, async sp => {
+        refuseE2E(sp);
+        sp.restricted = isObj(sp.restricted) ? sp.restricted : {};
+        if (b.restricted) { if (!own(sp.restricted, b.project) && Object.keys(sp.restricted).length >= SHARED_MAX) throw new HttpError(409, `the space has the most restricted projects it keeps (${SHARED_MAX})`, { code: "roles_max" }); sp.restricted[b.project] = true; }
+        else delete sp.restricted[b.project];
+        record(sp, auth.ns, "project.restricted", { by: auth.memberId, project: b.project, restricted: b.restricted });
+        return { project: b.project, restricted: b.restricted, roles: Object.assign({}, (isObj(sp.projectRoles) && sp.projectRoles[b.project]) || {}) };
+      });
+      onAccess(auth.ns);
+      return send(res, 200, out);
+    }
     const out = await update(auth.ns, async sp => {
       refuseE2E(sp);
       const r = lookup(sp, b.member); if (!r || r.status !== "active") throw new HttpError(404, "member not found");
@@ -179,6 +281,7 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
       record(sp, auth.ns, "project.role", { by: auth.memberId, member: b.member, project: b.project, role: b.role });
       return { project: b.project, roles: Object.assign({}, sp.projectRoles[b.project] || {}) };
     });
+    onAccess(auth.ns, b.member); // members read the roster again and sync (what they may see may have changed)
     return send(res, 200, out);
   }
 
@@ -195,10 +298,10 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
     if (sp.e2e && (sub[0] === "shares" || sub[0] === "project-roles") && M === "POST") return Promise.reject(new HttpError(409, "an end-to-end encrypted space has no server-side page shares or project roles: the server cannot read its pages", { code: "encrypted", encrypted: true }));
     const answer = body => (async () => send(res, 200, body, { "Cache-Control": "no-store" }))();
     if (sub[0] === "shares" && sub.length === 1) { if (read) return answer({ shares: sp.e2e ? {} : sp.shares || {} }); if (M === "POST") return setShare(req, res, auth, readJson, send); }
-    if (sub[0] === "project-roles" && sub.length === 1) { if (read) return answer({ projectRoles: sp.e2e ? {} : sp.projectRoles || {} }); if (M === "POST") return setProjectRole(req, res, auth, readJson, send); }
+    if (sub[0] === "project-roles" && sub.length === 1) { if (read) return answer({ projectRoles: sp.e2e ? {} : sp.projectRoles || {}, restricted: sp.e2e ? {} : sp.restricted || {} }); if (M === "POST") return setProjectRole(req, res, auth, readJson, send); }
     return null;
   }
-  return { route, grantsOf, effRank, checkComment, dropMember };
+  return { route, grantsOf, effRank, checkComment, dropMember, viewOf, hiddenKeys, recHidden, filterSnapshot, NONE };
 }
 
-module.exports = { createSpaceShare, grantsOf, effRank, projectOf, LEVELS, PROJECT_ROLES };
+module.exports = { createSpaceShare, grantsOf, effRank, projectOf, viewOf, hiddenKeys, recHidden, filterSnapshot, LEVELS, PROJECT_ROLES, NONE };

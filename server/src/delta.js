@@ -369,6 +369,44 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     }
     return { entries: out, more, vector: more ? at : Object.assign({}, log.seq, at) };
   }
+  /* ---------- restricted projects (a shared space's member with a view: src/space-share.js viewOf, src/service.js) ----------
+     A member's pull leaves out the ops of records its view hides (by the server's current copy); an op that may have moved a
+     record out of its sight (it sets projectId, relations or parentId, or carries the whole record over an earlier version)
+     names the record in the answer's `hide`, with the hidden records below it (subtasks, child pages), so the device drops
+     its copies; a visible record such an op touched comes back whole in `wanted` with the visible records below it (they
+     may just have come into sight). What the member's push names of hidden records is taken out unmerged (and named in
+     `hide`). The epoch it is told carries the view's signature (view.epoch), so a change of its view (a project role, a
+     restriction) sends its devices to the snapshot exchange, whose answers are filtered the same way (src/service.js). */
+  const MOVE_FIELDS = new Set(["projectId", "relations", "parentId"]);
+  /** May op have moved its record (into or out of a project, under another parent)? */
+  function movesRecord(op) {
+    if (op.kind === "rec") return !!op.b;
+    if (op.kind !== "patch" || !isObj(op.p)) return false;
+    const p = op.p;
+    return (Array.isArray(p.s) && p.s.some(x => Array.isArray(x) && MOVE_FIELDS.has(x[0]))) || (Array.isArray(p.u) && p.u.some(f => MOVE_FIELDS.has(f))) || (Array.isArray(p.a) && p.a.some(x => Array.isArray(x) && MOVE_FIELDS.has(x[0])));
+  }
+  /** "coll/id" → the keys of the records directly below it in snap (subtasks by their "parenttask" relation, child pages). */
+  function childrenOf(snap) {
+    const m = new Map(); const add = (p, k) => { if (!m.has(p)) m.set(p, []); m.get(p).push(k); };
+    for (const [id, t] of Object.entries(isObj(snap.tasks) ? snap.tasks : {})) { const r = isObj(t) && Array.isArray(t.relations) ? t.relations.find(x => isObj(x) && x.kind === "parenttask" && typeof x.taskId === "string") : null; if (r) add("tasks/" + r.taskId, "tasks/" + id); }
+    for (const [id, pg] of Object.entries(isObj(snap.pages) ? snap.pages : {})) if (isObj(pg) && typeof pg.parentId === "string") add("pages/" + pg.parentId, "pages/" + id);
+    return m;
+  }
+  /** keys and everything below them in snap that pick(key) accepts (breadth first, cycle-safe). */
+  function below(snap, keys, pick) {
+    const ch = childrenOf(snap); const out = new Set(); const q = [...keys];
+    while (q.length) { const k = q.shift(); for (const c of ch.get(k) || []) if (!out.has(c) && pick(c)) { out.add(c); q.push(c); } }
+    return out;
+  }
+  /** A pull's entries as a member with a view may see them: ops of hidden records out; → {entries, hide: Set, reveal: Set}. */
+  function viewEntries(entries, hid) {
+    const hide = new Set(), reveal = new Set();
+    const out = entries.map(e => {
+      const ops = e.ops.filter(op => { const k = op.coll + "/" + op.id; if (hid.has(k)) { if (movesRecord(op)) hide.add(k); return false; } if (movesRecord(op)) reveal.add(k); return true; });
+      return ops.length === e.ops.length ? e : Object.assign({}, e, { ops });
+    });
+    return { entries: out, hide, reveal };
+  }
   /** The device's ops per record; records it sends whole replace its ops for them. */
   function perRecord(entries, full) {
     const per = new Map();
@@ -508,10 +546,11 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
   }
 
   /** POST /v1/delta (see the header). opts.canWrite: the token may write (API tokens without the write scope may pull). */
-  async function handle(ns, body, { canWrite = true, check = null, haves = false } = {}) {
+  async function handle(ns, body, { canWrite = true, check = null, haves = false, view = null } = {}) {
     if (!enabled) throw new HttpError(404, "not found");
     if (isObj(body) && body.enc === true) return handleEnc(ns, body, { canWrite, haves: haves === true });
     const req = validate(body);
+    const asked = req.epoch; // a member with a view names the epoch it was told (view.epoch of the log's)
     const pushing = req.entries.length > 0 || req.full.length > 0 || Object.keys(req.settings).length > 0;
     if (pushing && !canWrite) throw new HttpError(403, "this API token has no write permission", { code: "forbidden" });
     const r = await store.update(ns, async cur => {
@@ -524,6 +563,8 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
         return { write: false, deltaWrite: log, result: { fallback: "epoch", epoch: log.epoch } };
       }
       const pruned = prune(log, now);
+      if (view) req.epoch = asked && asked === view.epoch(log.epoch) ? log.epoch : null;
+      const hid = view ? view.hidden(snap) : null; const hideOut = new Set();
       // a device becomes a known node through the snapshot exchange (PUT /v1/data?delta=...), never by a request here: one
       // the log does not know (dropped as stale, evicted from the bounded node table, or never seen) takes the snapshot
       // exchange (R6-02: a pull cannot add nodes). A token that cannot write is never a known node: it only pulls, so it
@@ -547,6 +588,9 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       const fresh = req.entries.filter(e => e.seq > base);
       if (fresh.length && fresh[0].seq !== base + 1) return Object.assign({ write: false, result: { fallback: "gap", epoch: log.epoch, have: base } }, dirty ? { deltaWrite: log } : {});
       const per = perRecord(fresh, req.full);
+      // restricted projects: what the member pushes of records hidden from it (by the server's copy) is taken out unmerged
+      let stripped = false;
+      if (hid) for (const [k, x] of [...per]) if (hid.has(k)) { per.delete(k); hideOut.add(x.coll + "/" + x.id); stripped = true; }
       // ack: what the device confirms it has applied with nothing left to merge (it sends the vector of its last clean round),
       // never the vector of an answer it may not have received or fully applied: tombstone collection goes by it
       // (a read-only token: a scratch node the log never keeps)
@@ -558,13 +602,25 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       // server's merged copies may never have reached it), whole
       const again = new Map(); req.entries.filter(e => e.seq <= base).forEach(e => e.ops.forEach(op => again.set(op.coll + "/" + op.id, { coll: op.coll, id: op.id })));
       req.want.forEach(w => again.set(w.coll + "/" + w.id, { coll: w.coll, id: w.id }));
+      if (hid) for (const k of [...again.keys()]) if (hid.has(k)) { again.delete(k); hideOut.add(k); }
       const wanted = () => [...again.values()].map(w => ({ coll: w.coll, id: w.id, rec: recOf(snap, w.coll, w.id) || null, tomb: (isObj(snap.tombstones) && snap.tombstones[w.id]) || 0 }));
-      if (!per.size && !Object.keys(req.settings).length) {
+      /** since() as the member's view lets it see (and what to hide or send whole besides) */
+      const seen = (p, skip) => {
+        const out = since(log, p, skip); if (!hid) return out;
+        const v = viewEntries(out.entries, hid); out.entries = v.entries;
+        v.hide.forEach(k => hideOut.add(k));
+        if (hideOut.size) below(snap, hideOut, k => hid.has(k)).forEach(k => hideOut.add(k));
+        if (v.reveal.size) for (const k of new Set([...v.reveal, ...below(snap, v.reveal, k => !hid.has(k))])) { const i = k.indexOf("/"); if (!again.has(k) && recOf(snap, k.slice(0, i), k.slice(i + 1))) again.set(k, { coll: k.slice(0, i), id: k.slice(i + 1) }); }
+        return out;
+      };
+      /** the answer's view parts: hide (restricted projects), and no digest (the member's copy is not the library) */
+      const viewed = res => { if (!hid) return res; delete res.digest; if (hideOut.size) res.hide = [...hideOut].map(k => { const i = k.indexOf("/"); return { coll: k.slice(0, i), id: k.slice(i + 1) }; }); return res; };
+      if (!per.size && !Object.keys(req.settings).length && !stripped) {
         // a pull (or a resend of what was applied): data.json is not written; the log notes the device's position now and then
-        const out = since(log, pos, null);
+        const out = seen(pos, null);
         const fit = !!known && fitNodes(log, now, req.node);
         const write = !!known && (fit || ackMoved || !node.wrote || now - node.wrote > 3600000); if (write) node.wrote = now;
-        return Object.assign({ write: false, result: Object.assign({ ok: true, epoch: log.epoch, applied: 0, merged: [], mergedSettings: {}, wanted: wanted() }, out, req.digest && !out.more ? { digest: log.digest } : {}) }, write || dirty ? { deltaWrite: log } : {});
+        return Object.assign({ write: false, result: viewed(Object.assign({ ok: true, epoch: log.epoch, applied: 0, merged: [], mergedSettings: {}, wanted: wanted() }, out, req.digest && !out.more ? { digest: log.digest } : {})) }, write || dirty ? { deltaWrite: log } : {});
       }
       // rebuild each record the device wrote from the server's copy
       const need = [], built = new Map();
@@ -574,6 +630,8 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
         if (!rr.ok) { need.push({ coll: x.coll, id: x.id, why: rr.why }); continue; }
         built.set(k, { coll: x.coll, id: x.id, rec: rr.rec, tomb: rr.tomb });
       }
+      // a new record (no server copy) the member pushes into a project hidden from it is taken out too
+      if (hid) for (const [k, b] of [...built]) if (!recOf(snap, b.coll, b.id) && b.rec && view.recHidden(b.coll, b.id, b.rec, hid)) { built.delete(k); hideOut.add(k); }
       if (need.length) return Object.assign({ write: false, result: { ok: true, epoch: log.epoch, need, applied: 0 } }, dirty ? { deltaWrite: log } : {});
       // the same checks as a snapshot upload: shape, clocks, depth (R4-01), merge work (R5-02), record ceiling (below)
       const A = empty(now), B = empty(now);
@@ -646,10 +704,11 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       // the bounds may have dropped entries this device had not seen yet (this push made the log longer): it was applied, but the
       // device must now take the snapshot exchange (silently skipping them would lose them)
       if (Object.entries(log.floor || {}).some(([n, f]) => (pos[n] || 0) < f)) { node.wrote = now; return { snapshot: snap, deltaLog: log, deltaRecs: ch.recs, result: { fallback: "truncated", epoch: log.epoch, changed: true } }; }
-      const out = since(log, pos, new Set(merged.map(m => m.coll + "/" + m.id)));
+      const out = seen(pos, new Set(merged.map(m => m.coll + "/" + m.id)));
       node.wrote = now;
-      return { snapshot: snap, deltaLog: log, deltaRecs: ch.recs, result: Object.assign({ ok: true, changed: true, epoch: log.epoch, applied: fresh.length, merged, mergedSettings, wanted: wanted() }, out, req.digest && !out.more ? { digest: log.digest } : {}) };
+      return { snapshot: snap, deltaLog: log, deltaRecs: ch.recs, result: viewed(Object.assign({ ok: true, changed: true, epoch: log.epoch, applied: fresh.length, merged, mergedSettings, wanted: wanted() }, out, req.digest && !out.more ? { digest: log.digest } : {})) };
     });
+    if (view && r.result && typeof r.result.epoch === "string") r.result.epoch = view.epoch(r.result.epoch);
     return r.result;
   }
 
