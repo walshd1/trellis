@@ -764,6 +764,15 @@ const AppflowyPages = (() => {
     if (!el || el.dataset.afpDrag === id) return; e.preventDefault(); e.stopPropagation();
     W.dropOn(id, el.dataset.afpDrag, zoneOf(el, e));
   }, true);
+  /* a long page tree: while a page is dragged near the top or bottom edge of the sidebar, the sidebar scrolls, so a page
+     below the fold can be reached (FULL-APPFLOWY gap 9) */
+  const scroller = el => { for (let x = el; x && x !== document.body; x = x.parentElement) { const oy = getComputedStyle(x).overflowY; if ((oy === "auto" || oy === "scroll") && x.scrollHeight > x.clientHeight + 2) return x; } return null; };
+  document.addEventListener("dragover", e => {
+    if (!dragId) return; const side = document.getElementById("side"); const t = e.target && e.target.closest ? e.target.closest("#side") : null; if (!side || !t) return;
+    const sc = scroller(e.target.nodeType === 1 ? e.target : e.target.parentElement) || document.scrollingElement || document.documentElement;
+    const r = sc === document.scrollingElement || sc === document.documentElement ? { top: 0, bottom: window.innerHeight, height: window.innerHeight } : sc.getBoundingClientRect(); const edge = Math.min(48, r.height / 4);
+    if (e.clientY < r.top + edge) sc.scrollTop -= 12; else if (e.clientY > r.bottom - edge) sc.scrollTop += 12;
+  }, true);
   document.addEventListener("dragend", () => { dragId = null; $qa(".afp-drop-before,.afp-drop-after,.afp-drop-inside").forEach(x => x.classList.remove("afp-drop-before", "afp-drop-after", "afp-drop-inside")); }, true);
   W.dropOn = (id, targetId, zone) => {
     const t = get(targetId); if (!t) return false;

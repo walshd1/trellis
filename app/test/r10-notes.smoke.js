@@ -324,4 +324,31 @@ H.run(async () => {
     ok(Array.isArray(fv) && fv.length === 1 && fv[0].file === att && fv[0].name === "budget-sheet.png", "the Files property takes an existing file: " + JSON.stringify(fv));
     ok(await ev(att => !!document.querySelector(`#viewBody [data-om-props] a[data-route="file-${att}"]`), att), "shown as a link to the file page");
   });
+
+  /* R10N-13 (FULL-APPFLOWY gap 9): dragging a page with the mouse onto another page in the sidebar nests it (the auditor's
+     own gesture: press on the page, move, release over the middle of the other page). */
+  await T("R10N-13", async ({ p, ok, wait, ev }) => {
+    const ids = await ev(() => { const a = AFP.create({ title: "Parent doc", body: "p" }), b = AFP.create({ title: "Child doc", body: "c" }); AFP.create({ title: "Third doc", body: "t" }); W9P.flush(); render(); return { a: a.id, b: b.id }; });
+    await wait(500);
+    const src = p.locator(`#side [data-nav-group="afp-pages"] [data-route="page-${ids.b}"]`).first(), dst = p.locator(`#side [data-nav-group="afp-pages"] [data-route="page-${ids.a}"]`).first();
+    await src.scrollIntoViewIfNeeded(); await dst.scrollIntoViewIfNeeded(); await wait(100);
+    const sb = await src.boundingBox(), db = await dst.boundingBox();
+    await p.mouse.move(sb.x + 20, sb.y + sb.height / 2); await p.mouse.down(); await p.mouse.move(sb.x + 30, sb.y + 5, { steps: 3 }); await p.mouse.move(db.x + 40, db.y + db.height / 2, { steps: 10 }); await wait(150);
+    const hint = await ev(id => { const el = document.querySelector(`#side [data-afp-drag="${id}"]`); return el ? el.className : ""; }, ids.a);
+    await p.mouse.up(); await wait(600);
+    ok(await ev(id => AFP.get(id).parentId, ids.b) === ids.a, "the dragged page is now inside the other one");
+    ok(/afp-drop-inside/.test(hint), "the target showed the drop-inside highlight while dragging: " + hint);
+    ok(await ev(id => !!document.querySelector(`#side [data-nav-group="afp-pages"] [data-route="page-${id}"]`), ids.b), "the sidebar shows it under its new parent (opened)");
+    // a long tree: holding a dragged page at the bottom edge scrolls the sidebar so a page below the fold can be reached
+    const far = await ev(() => { for (let i = 0; i < 40; i++) AFP.create({ title: "Filler " + String(i).padStart(2, "0"), body: "x" }); const z = AFP.create({ title: "Zeta target", body: "z" }); W9P.flush(); render(); return z.id; }); await wait(500);
+    const s2 = p.locator(`#side [data-nav-group="afp-pages"] [data-route="page-${ids.a}"]`).first(); await s2.scrollIntoViewIfNeeded(); const b2 = await s2.boundingBox();
+    const pos0 = await ev(() => { const s = document.scrollingElement; const side = document.getElementById("side"); return [s.scrollTop, side.scrollTop, [...side.querySelectorAll("*")].reduce((m, x) => m + x.scrollTop, 0)]; });
+    await p.mouse.move(b2.x + 20, b2.y + b2.height / 2); await p.mouse.down(); await p.mouse.move(b2.x + 30, b2.y + 5, { steps: 3 });
+    const vh = await ev(() => { const side = document.getElementById("side"); let x = side; for (let el of side.querySelectorAll("*")) if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 2) { x = el; break; } const r = x.getBoundingClientRect(); return Math.min(r.bottom, innerHeight); });
+    for (let i = 0; i < 40; i++) await p.mouse.move(b2.x + 40, vh - 8 - (i % 2), { steps: 1 });
+    const pos1 = await ev(() => { const s = document.scrollingElement; const side = document.getElementById("side"); return [s.scrollTop, side.scrollTop, [...side.querySelectorAll("*")].reduce((m, x) => m + x.scrollTop, 0)]; });
+    await p.keyboard.press("Escape"); await p.mouse.up(); await wait(200);
+    ok(pos1.some((v, i) => v > pos0[i] + 20), "dragging at the sidebar's bottom edge scrolls it: " + JSON.stringify([pos0, pos1]));
+    void far;
+  });
 });
