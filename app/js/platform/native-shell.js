@@ -107,6 +107,8 @@ const W13D_NATIVE = (() => {
 
   /* ================================================================ 301: desktop window options */
   const CLOSE = [["tray", "closeTray", "Keep running in the tray"], ["quit", "closeQuit", "Quit"], ["ask", "closeAsk", "Ask each time"]];
+  /** The Desktop window card (301): close button behaviour, tray icon and window frame, from prefs p (defaults: close
+   * to tray, tray on, system frame). */
   function windowPrefsHTML(p) {
     p = Object.assign({ close: "tray", tray: true, frame: "system" }, p || {});
     return `<label class="fl-field">${esc(T("close", "Close button"))}<select class="ctl" data-act-change="w13d-win" data-k="close">${CLOSE.map(([v, k, fb]) => `<option value="${v}" ${p.close === v ? "selected" : ""}>${esc(T(k, fb))}</option>`).join("")}</select></label>
@@ -143,6 +145,9 @@ const W13D_NATIVE = (() => {
   const PROJECT_FIELDS = { name: v => typeof v === "string" && v.trim().length > 0 && v.length <= 300, notes: v => typeof v === "string" && v.length <= 100000, status: v => ["active", "someday", "waiting", "archived", "completed"].includes(v),
     color: v => v === null || (typeof v === "string" && v.length <= 32), areaId: v => v === null || typeof v === "string", due: dOrNull, start: dOrNull, reviewAt: dOrNull, focused: v => typeof v === "boolean", favorite: v => typeof v === "boolean" };
   class ApiError extends Error { constructor(status, code, msg) { super(msg || code); this.status = status; this.code = code; } }
+  /** Local API: keep only the fields of input that table lists (title optional), each checked by its validator;
+   * contexts and tags are lower-cased without their @ # + prefix. Throws ApiError 400 for a non-object or an invalid
+   * value. */
   function clean(input, table, { allowTitle = true } = {}) {
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new ApiError(400, "bad_request", "send a JSON object");
     const out = {};
@@ -153,8 +158,11 @@ const W13D_NATIVE = (() => {
     }
     return out;
   }
+  /** Whether task t matches every word of q in its title, notes, assignee, location, tags or contexts
+   * (case-insensitive; a leading @ or # is ignored). No q matches everything. */
   const textMatch = (t, q) => { if (!q) return true; const hay = [t.title, t.notes, t.assignee, t.location, ...(t.tags || []), ...(t.contexts || [])].filter(Boolean).join(" ").toLowerCase(); return q.toLowerCase().split(/\s+/).filter(Boolean).every(w => hay.includes(w.replace(/^[@#]/, ""))); };
   const truthy = v => v === "1" || v === "true" || v === "yes";
+  /** Compare two strings in constant time (for the local API token). */
   const ctEq = (a, b) => { a = String(a || ""); b = String(b || ""); let d = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i % (a.length || 1)) || 0) ^ (b.charCodeAt(i % (b.length || 1)) || 0); return d === 0 && a.length > 0; };
 
   /**
@@ -289,6 +297,7 @@ const W13D_NATIVE = (() => {
 
   /* ================================================================ 201: push tasks to a device calendar */
   const MARK = id => "trellis:task/" + id;
+  /** Add min minutes to a local "YYYY-MM-DDTHH:MM" time and return it in the same format. */
   const addMin = (s, min) => { const [d, t] = s.split("T"); const [y, mo, da] = d.split("-").map(Number); const [h, mi] = t.split(":").map(Number); const x = new Date(y, mo - 1, da, h, mi + min); const p = n => String(n).padStart(2, "0"); return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}T${p(x.getHours())}:${p(x.getMinutes())}`; };
   /** The event a task should have, or null: live, open, not reference, with a start or a due date. */
   function eventFor(t) {
@@ -420,6 +429,8 @@ const W13D_NATIVE = (() => {
 
   /* ================================================================ 244: Email capture (IMAP) card */
   const IM = { cfg: null, msg: "", busy: false, loaded: false, server: null };
+  /** Call the Email capture (IMAP) API on the user's sync server with its token; resolves to the JSON answer or throws
+   * with the server's error. */
   async function imapApi(method, path, body) {
     const s = IM.server; if (!s) throw new Error(T("needServer", "Needs your Trellis Sync server (Settings → Sync)."));
     const r = await fetch(s.base + "/v1/integrations/imap" + path, { method, headers: Object.assign({ Authorization: "Bearer " + s.token }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
@@ -427,6 +438,9 @@ const W13D_NATIVE = (() => {
     if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
     return j;
   }
+  /** Settings → Integrations → Email capture (IMAP): loads the server's settings first; without a sync server a note;
+   * else the mail server, account, app password, folder and enable fields, the last check's status and Check now / turn
+   * off. */
   function imapHTML() {
     if (!IM.loaded) { setTimeout(imapLoad, 0); return `<p class="muted">…</p>`; }
     if (!IM.server) return `<p class="muted">${esc(T("needServer", "Needs your Trellis Sync server (Settings → Sync)."))}</p>`;
@@ -448,15 +462,19 @@ const W13D_NATIVE = (() => {
       ${IM.msg ? `<p class="muted" role="alert" style="margin:0;font-size:12px">${esc(IM.msg)}</p>` : ""}`;
   }
   const refresh = () => { if (isFn(G.refreshSettings)) G.refreshSettings(); };
+  /** Find the sync server and read its IMAP settings, then redraw (an error becomes the card's message). */
   async function imapLoad() {
     try { IM.server = G.W6D && G.W6D.syncServer ? await G.W6D.syncServer() : null; IM.cfg = IM.server ? await imapApi("GET", "") : null; } catch (e) { IM.msg = String(e.message || e); }
     IM.loaded = true; refresh();
   }
+  /** Run an IMAP card action with the busy state and its error shown, redrawing before and after. */
   async function imapRun(fn) { IM.busy = true; IM.msg = ""; refresh(); try { await fn(); } catch (e) { IM.msg = String(e.message || e); } IM.busy = false; refresh(); }
 
   /* ================================================================ wiring (browser) */
   const P = () => get(() => TrellisPlatform) || null;
   const UI = { win: null, api: null };
+  /** Register the native shell's Settings sections once: Email capture always; the Window and Local API cards in the
+   * desktop app; the device calendar card where platform.cal exists (or a not-available note on desktop). */
   function sections() {
     const SECS = get(() => SETTINGS_SECTIONS); if (!SECS) return;
     const add = (id, cat, title, html) => { if (SECS.some(x => x.id === id)) return; SECS.push({ id, title, html }); try { G.SETTINGS_CATEGORY_OF[id] = cat; } catch (e) { /* older settings */ } };
@@ -469,6 +487,8 @@ const W13D_NATIVE = (() => {
     if (p && p.cal) add("w13d-cal", "calendar", () => T("calTitle", "Push tasks to a device calendar"), calHTML);
     else if (e.tauri) add("w13d-cal", "calendar", () => T("calTitle", "Push tasks to a device calendar"), () => `<p class="muted" style="margin:0;font-size:12px">${esc(T("calNone", "Not available on this device. Use the calendar feed or Google / Outlook sync instead."))}</p>`);
   }
+  /** Settings → Integrations → Local API (desktop): the switch, port, token with Copy and Regenerate, what scripts may
+   * change (edits, archiving, Trash) and an optional allowed web origin. */
   function apiHTML() {
     const a = UI.api; if (!a) return "…";
     const sw = (k, label) => `<label class="switch"><input type="checkbox" data-act-change="w13d-api" data-k="${k}" ${a[k] ? "checked" : ""}><span>${esc(label)}</span></label>`;
@@ -481,6 +501,8 @@ const W13D_NATIVE = (() => {
       <label class="fl-field">${esc(T("origin", "Allowed web origin (optional)"))}<input class="ctl mono" value="${esc(a.origin || "")}" placeholder="http://localhost:3000" data-act-change="w13d-api" data-k="origin"></label>`;
   }
   let CP = null; const CAL = { targets: null };
+  /** Settings → Calendar → Push tasks to a device calendar: the switch, the target calendar and a button to reload the
+   * device's calendars. */
   function calHTML() {
     if (!CP) return "…"; const s = CP.state();
     const opts = (CAL.targets || (s.targetId ? [{ id: s.targetId, title: s.targetName || s.targetId }] : [])).map(c => `<option value="${esc(c.id)}" ${c.id === s.targetId ? "selected" : ""}>${esc(c.title + (c.account ? " · " + c.account : ""))}</option>`).join("");
@@ -488,6 +510,8 @@ const W13D_NATIVE = (() => {
       <div class="fl-inline"><label class="fl-field">${esc(Lk("nav.calendar", "Calendar"))}<select class="ctl" data-act-change="w13d-cal-target"><option value=""></option>${opts}</select></label><button type="button" class="btn sm" data-act="w13d-cal-refresh">${esc(T("calRefresh", "Refresh calendars"))}</button></div>`;
   }
   function liveFocus() { try { return Engine.focusSections(all().filter(t => !t.deletedAt), S.projects, ctx()).focus; } catch (e) { return []; } }
+  /** The app functions the desktop local API uses (tasks, projects, settings, quickAdd, create, complete, archive,
+   * trash, restore, reopen, update …), so API edits go through the same paths as edits made by hand. */
   function appAdapter() {
     return {
       tasks: () => Object.values(S.tasks), task: id => (Object.prototype.hasOwnProperty.call(S.tasks, id) ? S.tasks[id] : null), projects: () => Object.values(S.projects), project: id => (Object.prototype.hasOwnProperty.call(S.projects, id) && !S.projects[id].deletedAt ? S.projects[id] : null),
