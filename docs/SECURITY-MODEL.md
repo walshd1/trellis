@@ -173,6 +173,19 @@ Decisions:
   titles while locked.
 - A real at-rest encryption of the local library (the PIN or passphrase deriving the key that opens the stores) would change the
   storage format and every backend; it is not part of this feature.
+- **Passkey unlock** (round 10, FULL-MINDWTR 302; tests R10C-06, LKU-05). Where the browser has a user-verifying platform
+  authenticator (Touch ID / Face ID, Windows Hello, an Android screen lock; a secure page: https or localhost), Settings can add a
+  WebAuthn passkey next to the PIN or passphrase, after the current one is typed (adding a way in is a change to the lock). The
+  lock record keeps the credential id and its public key (SPKI, ES256 or RS256), never a secret. "Use passkey" on the lock screen
+  asks the authenticator with `userVerification: "required"` and a fresh 32-byte challenge, and the page checks the assertion
+  itself: client data type, challenge and origin, the RP id hash, the user-present and user-verified flags, and the signature over
+  authenticatorData ‖ SHA-256(clientDataJSON) with the stored key. **The passkey only gates the screen**, exactly as the PIN does:
+  there is no at-rest key for it to unwrap (see the first decision above), so no PRF-extension key wrap is used; if the local
+  library is ever encrypted, a passkey may only open it through a PRF-derived key that wraps the data key, never by skipping the
+  derivation. The PIN or passphrase keeps working (a lost device authenticator does not lock anyone out); "Forgot it?" is
+  unchanged; removing the lock removes the passkey. Same residual as the PIN: anything that can run script on the origin or edit
+  its storage can delete the record, and a passkey adds no protection against that; the authenticator's own attempt limits apply
+  to it instead of the PIN back-off.
 
 ## 5. End-to-end sync encryption
 
@@ -313,6 +326,29 @@ device key ("box"), so the server keeps only who wrote to whom and when, which a
 show; pushes to such members carry generic words only, and so do pushes to a device with an app lock (private previews).
 Member text is rendered through `esc()` only. Sharing a project copies it into the space as new records (no record ever
 changes workspace in place), so the isolation of 5b and of plain spaces is unchanged.
+
+### 5b″. Page shares, guests and project roles (round 10, package "collab")
+
+Code: `server/src/space-share.js`, the scope rules in `server/src/space-content.js`, the `GUEST` list and `scoped` entries in
+`server/src/space-authz.js`, the per-record check of live editing messages in `server/src/live.js`; the device side
+`app/js/spaces/share-ui.js` and `recRank` in `app/js/spaces/spaces.js`. Tests: `server/test/space-share.test.js` (SH-01…07),
+`server/test/space-authz.test.js` (SA-02 now covers the guest role), `app/test/r10-collab.smoke.js` R10C-02/03. Plain spaces only:
+an end-to-end encrypted space refuses shares, project roles and guest invites with 409 (the server cannot read its pages or
+projects, so it could not enforce them).
+
+| Threat | Control |
+| --- | --- |
+| A guest reads the rest of the space | The guest role is not ranked: the gate's `GUEST` list is its whole surface (the space's name and its own entry, `…/shared`, `…/shared/:pid`, comments, leaving), default deny; no `/v1/data`, delta, REST, search, attachments, live channel, chat, inbox or member list. `…/shared/:pid` answers 404 for a page not shared with it (no oracle between "missing" and "not yours"); the answer carries only the page's title, body, comments and the names of the comments' authors |
+| A guest or member writes beyond its level | Every write path checks the effective rank on the record (space role, replaced by the project role, raised by a page share): delta pushes, PUT /v1/data and REST after the merge (only what changes counts, before and after: moving a task into or out of a project is checked on both sides; purges too), comments (commenter), live `op` / `sync` messages (editor on the record they name), the shared-page PUT (edit); synced settings need the space's editor role; 403 `scope_forbidden`. Grants are read from space.json at check time (under the namespace lock), so a removed grant applies to requests in flight |
+| A lowered editor relays edits through others | Live editing messages on a record it may not edit are refused by the server, so other members' open editors never take them in and push them under their own clocks |
+| Privilege escalation through grants | Only admins and the owner set shares and project roles (the gate), never for admins or the owner; a project role is at most editor, so it never grants member management, invites, publishing or space settings (those keep their space-role entries); guests get page shares only; removal, leaving and a change to guest drop the grants in the same write |
+| Shared-page writes forging attribution | The server writes the page itself with the member's own node (field clocks, body blocks, `modifiedBy`), like a comment; the `base` check refuses a write over a newer version (409 with the current page) |
+| Limits | 2,000 shared pages and 2,000 projects with roles per space, 50 entries each; guest invites follow the invite limits (one use by default from the page dialog) |
+
+Residual: reads are not narrowed for members (a member, even one with a viewer project role, reads the whole space; hiding a
+project from some members needs filtered pulls and filtered live events: docs/P2P-MULTIUSER-PLAN.md 2.11); a guest's comment
+author names include members' names; chat attachments (round 10) live in the space's attachment store readable by every member,
+are uploaded only by editors and up, and are not offered in end-to-end spaces (they would be stored unsealed).
 
 ### 5c. Direct sync between devices (steps P4–P7a)
 

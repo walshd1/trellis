@@ -688,6 +688,21 @@ The block editor (`js/notes/editor.js`) needs hooks: `onBlockInput(blockId, befo
 - Server: vendored lib, `validateSnapshot` caps, counted in `mergeWork`.
 - Migration: none. Absent means last writer wins. Older clients carry `_seq` as data, and their edits make `_clk` stale, which gives the whole-record rule.
 
+## 2.11 Per-page shares, guests and project roles (round 10: built), and private projects (plan)
+
+Built (server/src/space-share.js; docs/SECURITY-MODEL.md 5b″): page shares `{page: {member: view|comment|edit}}`, the guest role
+(its own default-deny gate list), project roles `{project: {member: viewer|commenter|editor}}` as an override of the space role,
+enforced on every write path; "Shared with me", People with access and Project roles on the device. Plain spaces only.
+
+Not built: **private projects** (members without a role on a project do not see it). Plan: (1) a project-level `visibility:
+"members"` flag in space.json; (2) the server filters what it serves: `GET /v1/data` and REST reads leave out the project, its
+tasks and pages for members outside it; delta pulls filter entries by record (the delta log keeps per-entry record ids, so a
+filtered pull answers a member-specific HAVE; a member's vector then no longer equals the log position, so the server keeps a
+per-member watermark); live `changed` / `op` / `presence` / `cursor` events for those records go only to members who may read
+them; search and attachments by record; (3) a member losing access gets tombstone-like "hide" entries so its copy drops the
+records; (4) end-to-end spaces would need a per-project key (a sub-roster), out of scope. Size L; the scope rules of 2.11 stay
+the write side.
+
 ## 2.9 Compatibility and migration
 - Single-user installs: nothing changes until the Labs flag is set. Snapshot, delta and envelope v1–v3 formats are unchanged. Spaces use v4 only when E2E.
 - Server without spaces: `/v1/spaces` returns 404 and the client hides the feature (the same pattern as delta's 404 memory).

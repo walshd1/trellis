@@ -18,6 +18,10 @@
    R10C-05 chat Markdown and attachments (Anytype gap 7): Alice writes **bold**, `code`, a link and a list and attaches a file
            (real file input); Bob sees the formatting (no raw markup, no HTML from the text), the file chip and downloads it;
            a <script> typed in a message stays text.
+   R10C-06 app lock with a passkey (Mindwtr 302; a Chromium virtual platform authenticator over http://localhost): after a PIN,
+           Settings → App lock → "Add a passkey" (current PIN typed); the record holds the public key, no secret; after a
+           reload the lock screen's "Use passkey" opens it; with user verification failing it stays locked with a message;
+           the PIN still opens it; removing the passkey hides the button.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-collab.smoke.js (ONLY=R10C-01,… runs some) */
 "use strict";
 const { chromium } = require("playwright");
@@ -247,6 +251,41 @@ const T = async (id, fn) => {
     const [dl] = await Promise.all([B.p.waitForEvent("download", { timeout: 15000 }), B.p.click(".spc-msg .spc-file")]);
     const fs2 = require("fs"); const f = await dl.path();
     ok(dl.suggestedFilename() === "notes.txt" && fs2.readFileSync(f, "utf8") === "meeting notes body", "and downloads it");
+  });
+
+  await T("R10C-06", async ({ h, ok }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 }, locale: "en-US" }); const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
+    try {
+      const base = h.base.replace("127.0.0.1", "localhost");
+      await p.route(/^https?:\/\//, r => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+      const cdp = await ctx.newCDPSession(p); await cdp.send("WebAuthn.enable");
+      const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+      await p.goto(base + "/index.html#next"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+      await p.evaluate(() => createTask({ title: "Private plan", status: "next" }));
+      await p.evaluate(() => go("settings/general")); await p.waitForSelector('#lkSet form[data-form="lk-on"]', { timeout: 15000 });
+      await p.fill('#lkSet input[name="a"]', "2468"); await p.fill('#lkSet input[name="b"]', "2468"); await p.click('#lkSet form[data-form="lk-on"] button[type="submit"]');
+      await p.waitForSelector('#lkSet form[data-form="lk-pk-add"]', { timeout: 15000 });
+      await p.fill('#lkSet form[data-form="lk-pk-add"] input[name="c"]', "2468"); await p.click('#lkSet form[data-form="lk-pk-add"] button[type="submit"]');
+      await p.waitForSelector('#lkSet [data-lk-pk="on"]', { timeout: 15000 });
+      const rec = await p.evaluate(() => localStorage.getItem("trellis-lock-v1"));
+      ok(/"pk":\{"id":"[A-Za-z0-9_-]+","spki":"[A-Za-z0-9+/=]+","alg":-7\}/.test(rec) && !rec.includes("2468"), "Settings adds a passkey after the current PIN: the record keeps its public key only");
+      await p.reload(); await p.waitForSelector("#appLock #lkPk", { timeout: 20000 });
+      ok(!(await p.evaluate(() => document.body.innerText.includes("Private plan"))), "after a reload the lock screen offers Use passkey");
+      await p.click("#lkPk"); await p.waitForFunction(() => !document.getElementById("appLock"), null, { timeout: 15000 });
+      await p.evaluate(() => go("next")); await p.waitForTimeout(300);
+      ok(await p.evaluate(() => document.body.innerText.includes("Private plan")), "the passkey opens the lock");
+      await p.keyboard.press("Control+Shift+L"); await p.waitForSelector("#appLock #lkPk", { timeout: 10000 });
+      await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
+      await p.click("#lkPk"); await p.waitForFunction(() => /didn't open/.test((document.getElementById("lkSt") || {}).textContent || ""), null, { timeout: 15000 });
+      ok(!!(await p.$("#appLock")), "a passkey without user verification leaves it locked, with a message");
+      await p.fill("#lkIn", "2468"); await p.press("#lkIn", "Enter"); await p.waitForFunction(() => !document.getElementById("appLock"), null, { timeout: 15000 });
+      ok(true, "the PIN still opens it");
+      await p.evaluate(() => go("settings/general")); await p.waitForSelector('#lkSet [data-act="lk-pk-off"]', { timeout: 15000 }); await p.click('#lkSet [data-act="lk-pk-off"]');
+      await p.waitForFunction(() => !/"pk"/.test(localStorage.getItem("trellis-lock-v1") || ""), null, { timeout: 5000 });
+      await p.keyboard.press("Control+Shift+L"); await p.waitForSelector("#appLock #lkIn", { timeout: 10000 });
+      ok(!(await p.$("#appLock #lkPk")), "removed: no passkey button");
+      if (errs.length) throw new Error("page errors: " + errs.join(" | "));
+    } finally { await ctx.close(); }
   });
 
   await browser.close();

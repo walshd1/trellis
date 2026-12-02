@@ -4184,6 +4184,11 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
   and on Ctrl+Shift+L (Cmd+Shift+L); without a lock it points to Settings.
 - **Biometrics**: a "Use biometrics" button appears only when a Capacitor `NativeBiometric` plugin is present
   (`verifyIdentity`); none ships today and no native code was added.
+- **Passkey** (round 10): with a user-verifying platform authenticator on a secure page, Settings → App lock offers "Add a
+  passkey" (form `lk-pk-add`, current secret required) and "Remove the passkey" (`lk-pk-off`); the record gains `pk: {id,
+  spki, alg}` (lib/applock.js `norm` keeps only a well-formed one). The lock screen shows "Use passkey" (`#lkPk`); the
+  assertion is verified in the page against `pk` (`AppLock.pkVerify`); success resets the counter like a right PIN. It gates
+  the screen only (docs/SECURITY-MODEL.md "Passkey unlock"). Strings `lock.pk*`.
 - It does not encrypt anything (a privacy screen; the Settings section says so): see docs/SECURITY-MODEL.md "App lock".
 API: `AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), html(), rec(), locked(), wipe()}`;
 `AppLockCore = {KEY, ITER, MIN_ITER, IDLE_CHOICES, check(kind, s), hashSecret(s, salt?, iter?), verify(rec, s), delayFor(n),
