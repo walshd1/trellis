@@ -470,14 +470,14 @@
   /** Whether el is inside a page body or the open task's notes (where the writer's keyboard shortcut applies). */
   const inNotes = el => inPage(el) || !!(el && el.closest && el.closest("#drawer") && (el.id === "d-notes" || el.closest("#ux-rich,.afe-root,[data-afe],[contenteditable=true]")));
   document.addEventListener("keydown", e => {
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "j" && inNotes(e.target)) {
+    if (aiOn() && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "j" && inNotes(e.target)) {
       e.preventDefault(); e.stopPropagation();
       if (inPage(e.target)) { const c = pageCtx(); snap = c ? pageSelection(c) : null; openForDrawer(undefined, { focusAsk: true, page: true }); }
       else { snap = notesSelection(); openForDrawer(undefined, { focusAsk: true }); }
     }
   }, true);
   document.addEventListener("input", e => {
-    const el = e.target; if (!inNotes(el)) return;
+    const el = e.target; if (!aiOn() || !inNotes(el)) return; // Features → AI turned off after the group loaded: the shortcuts stop too
     if (el.tagName === "TEXTAREA") {
       const v = el.value, c = el.selectionStart; const m = /(^|\n)\/ai $/.exec(v.slice(0, c));
       if (m) { el.value = v.slice(0, c - 4) + v.slice(c); el.selectionStart = el.selectionEnd = c - 4; el.dispatchEvent(new Event("input", { bubbles: true })); if (el.id === "d-notes") { const t = S.tasks[S.openId]; if (t) { t.notes = el.value; saveTaskSoon(t); } } snap = null; openForDrawer(undefined, { focusAsk: true, page: inPage(el) }); }

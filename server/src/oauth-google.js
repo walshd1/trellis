@@ -54,7 +54,9 @@ function createOAuthGoogle({ config, fetchImpl = null }) {
     catch { throw new HttpError(502, "Google's token endpoint couldn't be reached"); }
     let j = null; try { j = safeJsonParse(text || "{}", { maxDepth: 8 }); } catch { j = null; }
     if (!j || typeof j !== "object") throw new HttpError(502, "Google's token endpoint gave an unreadable answer");
-    if (!r.ok) return send(res, r.status >= 400 && r.status < 500 ? r.status : 502, { error: String(j.error || "token_error").slice(0, 100), error_description: String(j.error_description || "").slice(0, 300) }, { "Cache-Control": "no-store" });
+    // an error text that quotes the request (a proxy, a misconfigured token URL) never carries the secret back (e-sec ESEC-05)
+    const clean = (v, n) => String(v || "").split(config.googleClientSecret).join("[secret]").slice(0, n);
+    if (!r.ok) return send(res, r.status >= 400 && r.status < 500 ? r.status : 502, { error: clean(j.error || "token_error", 100), error_description: clean(j.error_description, 300) }, { "Cache-Control": "no-store" });
     const keep = {}; for (const k of KEEP) if (j[k] != null) keep[k] = j[k];
     if (!keep.access_token) throw new HttpError(502, "Google's token endpoint returned no access token");
     return send(res, 200, keep, { "Cache-Control": "no-store", Pragma: "no-cache" });

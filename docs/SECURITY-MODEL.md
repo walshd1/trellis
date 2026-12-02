@@ -369,17 +369,20 @@ child pages of hidden pages.
 | Threat | Control |
 | --- | --- |
 | A member reads a hidden project's content through a full pull, REST, search or the shared-page route | The member's view filters the snapshot every read uses (`getData` / `getPlain`): the records are absent, single reads answer 404 as for a missing record, search finds nothing; the copy is marked `scoped` and its ETag carries the view's signature (no 304 serves a copy from another view) |
-| ...through a delta pull | Ops of hidden records are left out (no patch, no whole record, no `wanted` copy); the answer carries no digest of the full library; a record that moved out of sight is named in `hide` (its id only, never its content; with its hidden subtasks / child pages); the epoch a member is told is derived from its view, so after a change of access its devices take the snapshot exchange, which is filtered the same way |
+| ...through a delta pull | Ops of hidden records are left out (no patch, no whole record, no `wanted` copy); the answer carries no digest of the full library; a record that moved out of sight is named in `hide` (its id only, never its content; with its hidden subtasks / child pages); the epoch a member is told is derived from its view, so after a change of access its devices take the snapshot exchange, which is filtered the same way; over every entry the device has not seen, a record the server no longer holds (purged) goes out as its purge only, and a record an op may have moved (with what hangs below it) goes out whole in `wanted` instead of op by op, so an op logged while it was hidden never reaches the member (e-sec ESEC-01, ESEC-07) |
 | ...through writes that answer with the record | REST, MCP-style and comment writes run on the library without the hidden records (`hideAside`; put back unchanged after), so they cannot find, change, return or delete one: 404 / "unknown project"; a record created with a hidden record's id is refused (409) |
 | A stale device copy brings hidden data back or deletes it | Pushes and snapshot uploads lose what the member may not touch before the merge: records whose stored copy is hidden, new records that would land hidden, tombstones of hidden records; they are named in `hide` and the device drops them (no tombstone, nothing logged); the scope rules (5b″) still refuse moving a visible record into a hidden project |
 | Attachments of hidden records | GET / PUT / DELETE of a file that only hidden records name answers 404; a file a visible record or the chat names stays readable |
-| Live channel, chat and notices leak titles or activity on hidden records | Presence, cursor, op and sync messages naming a hidden record are not delivered to members who may not see it (nor listed in a new stream's hello); a chat message's link to a hidden item is removed for them (the message text, written in the chat, stays); a mention about it is not delivered to them, and their inbox leaves out notices about items now hidden |
+| Live channel, chat and notices leak titles or activity on hidden records | Presence, cursor, op and sync messages naming a hidden record, or a record the server does not hold yet (a new page typed into before it is synced: its project is unknown), are not delivered to members who may not see it (nor listed in a new stream's hello); a member cannot send editing messages for a record hidden from it, also through a parent (e-sec ESEC-02, ESEC-03); a chat message's link to a hidden item is removed for them (the message text, written in the chat, stays); a mention about it is not delivered to them, and their inbox leaves out notices about items now hidden |
 | Privilege escalation | Only admins and the owner restrict projects or give "none" (the gate); admins and the owner cannot be given "none"; a restriction or role change is audited and applies to the next request (the view is read from space.json for every request) |
 
 Residual: ids of hidden records can appear in a `hide` list when they moved out of the member's sight (no content); the
 "changed" live event names no record, so a member learns that something changed when a hidden record does; a task's relations
 and other fields that name record ids (dependencies, tombstone ids) can carry the id of a hidden record; a member who saw a
-project before it was restricted keeps what it copied elsewhere (the server can only stop sending). End-to-end encrypted spaces:
+project before it was restricted keeps what it copied elsewhere (the server can only stop sending). Write paths tell a
+hidden id from a missing one to a member that already knows the id (ids are random): a delta push or upload of it is named in
+`hide` where a missing one is merged, a REST create with it answers 409, a live editing message 403 where an unknown record
+passes; the delta log and the ETag change when a hidden record does (no content). End-to-end encrypted spaces:
 the server holds sealed data it cannot read or filter, so project roles and restrictions are refused there (409 `encrypted`);
 hiding a project there would need a per-project key (a sub-roster), out of scope.
 
@@ -796,3 +799,40 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   replay). Old boxes without the recipient stay readable, flagged legacy, and are never applied as chat edits, deletes or
   reactions. `app/js/spaces/spaces-e2e.js` `sealBox` / `openBox`, `app/js/spaces/collab.js`, COLL-06b.
 
+### Security review of the deferred-items wave (package e-sec)
+
+An adversarial review of restricted projects, the Google token exchange, Slack capture, the desktop close warning and the
+plug-in / AI switches. Fixed (tests `server/test/e-sec.test.js` ESEC-01…07, `app/test/e-sec.smoke.js` ESEC-P1, P2,
+`desktop/src-tauri/src/native13.rs` `quit_steps`):
+
+- **Delta log history of hidden records.** A restricted member's pull sent the logged ops of a hidden record once the record
+  was purged (it was no longer in the server's copy, so the filter did not know it), and the ops logged while a record was
+  hidden once it moved into sight. Over every entry the device has not seen, a purged record now goes out as its purge only
+  and a moved record (with what hangs below it) whole in `wanted`. `server/src/delta.js` `unseenMoves`, `viewEntries`.
+- **Live messages about records the server does not hold yet** (a new page typed into before its first sync) reached members
+  with a view; they now reach no member with a view until the record lands, and a member may not send editing messages for
+  a record hidden from it through a parent. `server/src/spaces.js` `blindTo`, `hiddenOf`, `liveVisible`.
+- **Plug-ins after Features → Plug-ins is turned off** kept running (frames and the API answering) until the next start; they
+  now stop at once and calls are refused. **AI after Features → AI is turned off**: "Suggest while typing" kept sending quick-add
+  text to the AI provider and Ctrl+J / "/ai " kept opening the writer until the next start; both stop at once.
+  `app/js/integrations/plugin-runner.js` `mayRun`, `app/js/ai/speech-and-suggestions.js`, `app/js/ai/ai-writer.js`.
+- **Desktop close warning.** `quit_answer` counted an answer with the current id even when no quit request was open (id 0 at
+  start, or after "stay"), so code in the page could quit Trellis on its own; it now needs an open request. A second Quit
+  while the page is asking quits at once, so a page that answers "wait" and never asks can't keep Trellis open.
+  `desktop/src-tauri/src/lib.rs`, `native13.rs` `quit_answer_applies`, `quit_again_now`.
+- **Small ones.** Request logs redact `/slack/in/`, `/hooks/in/` and `/push/action/` secrets (`server/src/log.js`); a replayed
+  slash command (same `trigger_id`, inside Slack's five-minute window) adds one task, and the ephemeral reply escapes Slack
+  markup of the title; the token exchange removes the client secret from an error text that quotes the request.
+
+Checked and found sound: the token exchange takes full sync tokens only (member, API and capture tokens: 403), contacts only the
+configured token URL through the SSRF-safe fetcher with redirects refused, passes only the grant's own fields and returns only
+the token fields; the page checks the PKCE `state` and keeps tokens in the vault; Slack signatures are v0 HMAC-SHA256 over the
+raw body, compared in constant time, with a five-minute window, failed tries counted per address, and the signing secret is
+never returned; the send route takes the webhook saved on the server (SSRF-checked, no redirects); plug-ins start only after
+the whole group, with its permission checks, has loaded.
+
+Residual: anyone in the Slack workspace where the app is installed can use its slash command and message shortcut, so they can
+add Inbox tasks (docs/automation.md says so); the desktop's `quit_answer` is reachable from any code in the main page
+(the capability is the main window's, like every other Trellis command; whether a sandboxed plug-in frame inside it can reach
+the bridge was not tested on a desktop build in this review), so such code can still answer "stay" to a real quit request once
+(the next Quit quits).

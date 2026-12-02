@@ -14,11 +14,13 @@ function createLogger(level = "info", sink = line => process.stdout.write(line +
   };
 }
 
-/** Redact path secrets (/mcp/<s>, /broker/<s>, /calendar/<s>.ics) before logging a URL. */
+/** Redact path secrets (/mcp/<s>, /broker/<s>, /calendar/<s>.ics, /v1/email-in/<s>, /slack/in/<s>, /hooks/in/<s>,
+    /push/action/<s>) before logging a URL. */
 function redactPath(p) {
   return String(p || "").split("?")[0]
     .replace(/^\/(mcp|broker)\/[^/]+/, "/$1/<secret>")
     .replace(/^\/v1\/email-in\/[^/]+/, "/v1/email-in/<secret>")
+    .replace(/^\/(slack\/in|hooks\/in|push\/action)\/[^/]+/, "/$1/<secret>") // Slack capture, incoming webhooks, push actions (e-sec ESEC-06)
     .replace(/^\/calendar\/[^/]+$/, "/calendar/<secret>.ics");
 }
 

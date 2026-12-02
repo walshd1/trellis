@@ -120,6 +120,18 @@ pub fn quit_on_timeout(current: u64, id: u64, waiting: bool, quitting: bool) -> 
     current == id && !waiting && !quitting
 }
 
+/// Whether the page's answer to request `id` counts: only for the current request while it is open, so the page (or
+/// anything running in it) can't quit Trellis, or hold it open, without a quit request from the shell (security review e-sec).
+pub fn quit_answer_applies(current: u64, id: u64, open: bool) -> bool {
+    open && id != 0 && current == id
+}
+
+/// A new quit request while the page is still asking about the open one: the person chose Quit again, so Trellis quits now
+/// (a page that answers "wait" and never asks can't keep Trellis open).
+pub fn quit_again_now(open: bool, waiting: bool) -> bool {
+    open && waiting
+}
+
 /// Launch at login (`--hidden`) starts in the tray only while the tray icon is shown.
 pub fn start_hidden(launched_hidden: bool, p: &WindowPrefs) -> bool {
     launched_hidden && p.tray
@@ -536,6 +548,13 @@ mod tests {
         assert!(!quit_on_timeout(4, 3, false, false), "a stay (or a newer request) moved the id on");
         assert!(!quit_on_timeout(3, 3, true, false), "the page is asking");
         assert!(!quit_on_timeout(3, 3, false, true), "already quitting");
+        // e-sec: answers count only for an open request; a second Quit while the page asks quits
+        assert!(quit_answer_applies(3, 3, true));
+        assert!(!quit_answer_applies(0, 0, false), "no request yet: the page can't quit Trellis");
+        assert!(!quit_answer_applies(4, 4, false), "after a stay: no open request");
+        assert!(!quit_answer_applies(4, 3, true), "an older request");
+        assert!(quit_again_now(true, true));
+        assert!(!quit_again_now(true, false) && !quit_again_now(false, false));
     }
 
     #[test]
