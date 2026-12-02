@@ -9,7 +9,7 @@ const { spawnSync } = require("node:child_process");
 const ROOT = path.join(__dirname, "..", "..");
 const NATIVE = path.join(ROOT, "mobile", "native");
 const EXPECTED = [
-  "android/TrellisCalendarPlugin.java", "android/TrellisNetPlugin.java",
+  "android/TrellisCalendarPlugin.java", "android/TrellisNetPlugin.java", "android/TrellisCaptureTile.java",
   "ios/App/TrellisAppGroupPlugin.swift", "ios/App/TrellisCalendarPlugin.swift", "ios/App/TrellisNetPlugin.swift", "ios/App/TrellisBridgeViewController.swift",
   "ios/Shared/TrellisQueue.swift", "ios/ShareExtension/ShareViewController.swift", "ios/ShareExtension/Info.plist",
   "ios/Intents/TrellisIntents.swift",

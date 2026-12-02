@@ -25,6 +25,7 @@ const { createUnsplash } = require("./unsplash");
 const { createConverter } = require("./convert"); // optional LibreOffice conversion (POST /v1/convert), off by default
 const { createPrSync } = require("./prsync"); // work items: pull / merge requests through the SSRF-safe fetcher
 const { createW10Int } = require("./w10-int"); // wave 10: Web Push, webhooks, plug-in download
+const { createOAuthGoogle } = require("./oauth-google"); // Google sign-in for the web page's two-way calendar sync (client secret kept here)
 const { createW10Data } = require("./w10-data"); // wave 10: SSE push channel + presence, large-attachment blob store
 const Pages = require("./pages");
 const { createImapWatch } = require("./imap-watch"); // round 10 (244): e-mail capture by watching an IMAP folder
@@ -92,6 +93,7 @@ function createApp(config, opts = {}) {
   const webdav = createWebdavProxy({ store, config, fetchImpl: opts.webdavFetch || null, lookup: opts.icsLookup || null });
   const prsync = createPrSync({ fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, allowHosts: config.sourceAllowHosts });
   const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
+  const oauthGoogle = createOAuthGoogle({ config });
   const nsList = config.tokenHashes || config.tokens.map(sha256); // plain tokens hashed + TRELLIS_SYNC_TOKEN_HASHES
   const tokenHashes = nsList.map(h => Buffer.from(h, "hex"));
   const nsSet = new Set(nsList);
@@ -205,6 +207,7 @@ function createApp(config, opts = {}) {
     if (auth.kind === "capture" && !(seg[0] === "capture" && seg.length === 1 && M === "POST")) throw new HttpError(403, "capture-only token: accepted on POST /v1/capture only");
     if (auth.kind === "member") await spaces.authorize(auth, M, seg); // default-deny role gate of shared spaces (src/space-authz.js)
     checkScope(auth, M, seg);
+    if (seg[0] === "oauth") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return oauthGoogle.route(req, res, { seg, M }); } // src/oauth-google.js
     const lim = auth.kind === "api" && auth.projects.length ? new Set(auth.projects) : null; // project-limited API token
     const limTask = t => { if (lim && !(t && lim.has(t.projectId))) throw new HttpError(404, "task not found"); return t; };
     const limProject = id => { if (lim && !lim.has(id)) throw new HttpError(404, "project not found"); };
@@ -752,7 +755,7 @@ function createApp(config, opts = {}) {
     const authFailed = () => { authFails.hit(ip); };
     const throttled = () => authFails.over(ip);
 
-    if ((p.startsWith("/push/action/") || p.startsWith("/hooks/in/")) && await w10i.publicRoute(req, res, p, { throttled, authFailed })) return; // wave 10: push actions, incoming webhooks
+    if ((p.startsWith("/push/action/") || p.startsWith("/hooks/in/") || p.startsWith("/slack/in/")) && await w10i.publicRoute(req, res, p, { throttled, authFailed })) return; // wave 10: push actions, incoming webhooks, Slack capture
 
     if (p.startsWith("/p/") && await publish.publicRoute(req, res, p, { ip, throttled, authFailed })) return; // docs wave: published pages and forms
 

@@ -52,7 +52,7 @@ const W13C = (() => {
   /* 29: offline Ramble without an AI provider (with one, js/ai/ramble.js adds its own button) */
   AFTER.push(() => {
     const f = document.getElementById("qaForm"); const b = document.getElementById("w13cMic");
-    const want = f && localStt() && lpGet("sttLocalReady", "") && !document.getElementById("w9aRambleBtn");
+    const want = f && localStt() && (lpGet("sttLocalReady", "") || lpGet("sttEngine", "")) && !document.getElementById("w9aRambleBtn");
     if (!want) { if (b) b.remove(); return; } if (b) return;
     f.insertAdjacentHTML("beforeend", `<button type="button" class="icon-btn" id="w13cMic" data-act="w13c" data-op="ramble" aria-label="${esc(T("mic", "Speak tasks (offline)"))}" title="${esc(T("mic", "Speak tasks (offline)"))}">${ic("spark")}</button>`);
   });

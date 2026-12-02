@@ -145,6 +145,11 @@ function loadConfig(env = process.env) {
     // be private or plain http (a NAS on the LAN); every other address must be public https
     webdavProxy: env.TRELLIS_SYNC_WEBDAV_PROXY === undefined || env.TRELLIS_SYNC_WEBDAV_PROXY === "" ? true : bool(env.TRELLIS_SYNC_WEBDAV_PROXY),
     webdavAllowHosts: list(env.TRELLIS_SYNC_WEBDAV_ALLOW_HOSTS),
+    // Google sign-in for the web page's two-way calendar sync (src/oauth-google.js, POST /v1/oauth/google/token): this server keeps
+    // the OAuth client's secret and does the code exchange and refreshes; the token URL is overridable for local fakes in tests
+    googleClientId: (env.TRELLIS_SYNC_GOOGLE_CLIENT_ID || "").trim(),
+    googleClientSecret: (env.TRELLIS_SYNC_GOOGLE_CLIENT_SECRET || "").trim(),
+    googleTokenUrl: (env.TRELLIS_SYNC_GOOGLE_TOKEN_URL || "https://oauth2.googleapis.com/token").trim(),
     vapidSubject: (env.TRELLIS_SYNC_VAPID_SUBJECT || "").trim(),
     vapidPublicKey: (env.TRELLIS_SYNC_VAPID_PUBLIC_KEY || "").trim(),
     vapidPrivateKey: (env.TRELLIS_SYNC_VAPID_PRIVATE_KEY || "").trim(),

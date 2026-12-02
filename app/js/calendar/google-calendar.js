@@ -1,0 +1,92 @@
+/* Two-way calendar sync with Google Calendar outside claude.ai (prefix gx, global GCalDirect; pure part runs in Node).
+ * Loads lazily with js/calendar/two-way-sync.js (Lazy group "calsync", js/sync/auto-sync.js). The sync engine is GX.cal.run
+ * (js/integrations/sources.js); this file only adds the transport: Google Calendar API v3 over HTTPS with an OAuth 2.0 token.
+ *   Plain web page / PWA / self-hosted web app: authorization code with PKCE in a redirect (js/integrations/accounts.js signIn /
+ *     finishSignIn, account "gxGoogle" in device meta; tokens in the vault, js/security/secrets-and-allowlists.js). Google's
+ *     token endpoint wants a client secret for Web clients, so the account can exchange and refresh through the sync server
+ *     ("viaServer": POST /v1/oauth/google/token, server/src/oauth-google.js, which holds the secret in an environment variable).
+ *   Desktop / mobile apps: TrellisPlatform.google (js/platform/platform.js: loopback or app-scheme redirect, OS keychain,
+ *     refresh token "gcal-refresh"), native HTTP.
+ * ACT handlers: gx-gcal-signin, gx-gcal-signout, gx-gcal-via. Strings: gx.gc*. Setup: docs/google-calendar.md.
+ * Tests: test/d-integrations.test.js (adapter and PKCE against test/fixtures/fake-google.js), test/d-integrations.smoke.js (page).
+ */
+"use strict";
+const GCalDirect = (() => {
+  const G = (() => { try { return GX; } catch (e) { return require("../integrations/sources.js"); } })(); // the page's GX, else Node
+  const API = "https://www.googleapis.com/calendar/v3";
+  const SCOPE = G.OAUTH.google.scope;
+  const bearer = G.bearer;
+  const msOf = v => { const n = Date.parse(v || ""); return Number.isFinite(n) ? n : 0; };
+  /** Wall-clock day "YYYY-MM-DD" (start of day in this device's zone) → RFC 3339 with offset, as timeMin / timeMax want. */
+  const dayIso = (d, end) => new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), end ? 23 : 0, end ? 59 : 0, end ? 59 : 0).toISOString();
+  /**
+   * The Google Calendar API v3 adapter for GX.cal.run: {list(lo, hi), create(body), update(id, body), remove(id)} with events
+   * normalised by GX.cal.normGoogle. opts: {fetch, auth ({with(fn(token))}), base, calendarId ("" = primary), timeZone}.
+   * Writes send sendUpdates=none (no e-mails to guests) and all-day events are free time, as the connector path does.
+   */
+  function restAdapter({ fetch: f, auth, base = API, calendarId = "", timeZone } = {}) {
+    const tz = timeZone || (globalThis.Intl ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC") || "UTC";
+    const root = `${String(base || API).replace(/\/+$/, "")}/calendars/${encodeURIComponent(calendarId || "primary")}/events`;
+    const J = tok => Object.assign({ "Content-Type": "application/json" }, bearer(tok));
+    const when = (d, allDay) => (allDay ? { date: d.slice(0, 10) } : { dateTime: `${d}:00`, timeZone: tz });
+    const payload = b => {
+      const o = {};
+      if (b.title != null) o.summary = b.title;
+      if (b.description != null) o.description = b.description;
+      if (b.start) { o.start = when(b.start, b.allDay); o.end = when(b.end || (b.allDay ? G.addDays(b.start, 1) : G.addMin(b.start, 30)), b.allDay); o.transparency = b.allDay ? "transparent" : "opaque"; }
+      return o;
+    };
+    const one = j => ({ id: j && j.id, updated: msOf(j && j.updated) });
+    return {
+      async list(lo, hi) {
+        return auth.with(async tok => {
+          const out = []; let page = null, n = 0;
+          do {
+            const q = new URLSearchParams({ timeMin: dayIso(lo), timeMax: dayIso(hi, true), singleEvents: "true", maxResults: "250", orderBy: "startTime" }); if (page) q.set("pageToken", page);
+            const r = await G.http(f, `${root}?${q}`, { headers: bearer(tok) });
+            out.push(...((r.json && r.json.items) || []).map(G.cal.normGoogle).filter(Boolean)); page = r.json && r.json.nextPageToken; n++;
+          } while (page && n < 20);
+          return out;
+        });
+      },
+      async create(b) { return auth.with(async tok => one((await G.http(f, `${root}?sendUpdates=none`, { method: "POST", headers: J(tok), body: JSON.stringify(payload(b)) })).json)); },
+      async update(id, b) { return auth.with(async tok => Object.assign(one((await G.http(f, `${root}/${encodeURIComponent(id)}?sendUpdates=none`, { method: "PATCH", headers: J(tok), body: JSON.stringify(payload(b)) })).json), { id })); },
+      async remove(id) { return auth.with(async tok => { await G.http(f, `${root}/${encodeURIComponent(id)}?sendUpdates=none`, { method: "DELETE", headers: bearer(tok), okStatus: [404, 410] }); }); },
+    };
+  }
+  return { API, SCOPE, restAdapter, dayIso };
+})();
+try { module.exports = GCalDirect; } catch (e) { /* browser */ }
+
+(function () {
+  if (!globalThis.document || !globalThis.GXUI || !globalThis.GXUI._h) return;
+  const W = GXUI;
+  const { IT, acct, setAcct, authFor, direct, msgHTML, net, refresh, say, signIn, sw } = W._h;
+  const K = "gxGoogle", KEY = "gcal-refresh";
+  const PF = () => { try { return TrellisPlatform.google ? TrellisPlatform : null; } catch (e) { return null; } }; // apps only (js/platform/platform.js)
+  const native = () => !!(PF() && PF().env().app); // desktop / mobile shells; the installed web app (PWA) signs in like the page
+  /** The token holder: the apps' keychain-backed Google sign-in, else the page's PKCE account (optionally refreshed by the sync server). */
+  function gAuth() {
+    if (!native()) return authFor(K, "google");
+    const o = { key: KEY, clientId: acct(K).clientId || undefined };
+    return { async with(fn) { try { return await fn(await PF().google.token(o)); } catch (e) { if (e && e.code === "needs_reauth") return fn(await PF().google.token(Object.assign({ force: true }, o))); throw e; } } };
+  }
+  /** The Google Calendar adapter for the two-way sync settings c (js/calendar/two-way-sync.js calAdapter). */
+  W.gcalDirect = c => GCalDirect.restAdapter({ fetch: native() ? PF().nativeFetch : net(), auth: gAuth(), base: acct(K).calBase || undefined, calendarId: c.calendarId || "", timeZone: (S.settings && S.settings.timeZone) || undefined });
+  const signedIn = () => (native() ? PF().google.signedIn(KEY) : !!(acct(K).accessToken || acct(K).refreshToken));
+  /** Settings rows of the Google account used for two-way sync (client ID, token exchange through the server, sign in / out). */
+  W.gcalDirectHTML = () => {
+    const a = acct(K); const on = signedIn(); const ok = direct();
+    return `<div class="gx-acct" data-gx-acct="${K}"><div class="fl-grid"><label>${esc(IT("gcClient", "Google OAuth client ID"))}<input class="ctl" data-gx-acct-f="${K}:clientId" value="${esc(a.clientId || "")}" placeholder="1234-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label></div>
+      ${native() || !ok ? "" : sw("gx-gcal-via", !!a.viaServer, IT("gcVia", "Exchange sign-in codes through my Trellis Sync server"), IT("gcViaSub", "Google wants a client secret for web clients. Your server keeps it (TRELLIS_SYNC_GOOGLE_CLIENT_SECRET); this page never sees it."))}
+      <div class="fl-inline"><button type="button" class="btn sm" data-act="gx-gcal-signin" ${ok ? "" : "disabled"}>${esc(IT("signIn", "Sign in with {name}", { name: "Google" }))}</button>${on ? `<span class="chip on">${esc(IT("connected", "Connected"))}</span><button type="button" class="btn sm" data-act="gx-gcal-signout">${esc(IT("signOut", "Sign out"))}</button>` : ""}</div>
+      <p class="muted gx-note">${esc(!ok ? IT("gcPage", "On claude.ai, choose the Google Calendar connector instead.") : native() ? IT("gcApps", "Uses your Google OAuth client with the Calendar API turned on (docs/google-calendar.md). The sign-in stays in this device's keychain.") : IT("gcWeb", "Saved on this device only. Add this page's address as an authorized redirect URI of your OAuth client (docs/google-calendar.md)."))}</p>${msgHTML(K)}</div>`;
+  };
+  ACT["gx-gcal-via"] = el => { setAcct(K, Object.assign(acct(K), { viaServer: !!el.checked })); refresh(); };
+  ACT["gx-gcal-signin"] = async () => {
+    if (!native()) { signIn(K, "google"); return; }
+    try { await PF().google.signIn({ scope: GCalDirect.SCOPE, key: KEY, clientId: acct(K).clientId || undefined }); say(K, IT("signedIn", "Signed in."), "ok"); }
+    catch (e) { say(K, String((e && e.message) || e).slice(0, 200), "err"); }
+  };
+  ACT["gx-gcal-signout"] = async () => { const a = acct(K); if (native()) await PF().google.signOut(KEY); setAcct(K, { clientId: a.clientId, viaServer: a.viaServer, authUrl: a.authUrl, tokenUrl: a.tokenUrl, calBase: a.calBase }); refresh(); };
+})();

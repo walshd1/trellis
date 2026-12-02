@@ -45,6 +45,7 @@ const GX = (() => {
     dropbox: { auth: () => "https://www.dropbox.com/oauth2/authorize", token: () => "https://api.dropboxapi.com/oauth2/token", scope: "", extra: { token_access_type: "offline" } },
     microsoft: { auth: t => `https://login.microsoftonline.com/${encodeURIComponent(t || "common")}/oauth2/v2.0/authorize`, token: t => `https://login.microsoftonline.com/${encodeURIComponent(t || "common")}/oauth2/v2.0/token`,
       scope: "offline_access User.Read Files.ReadWrite.AppFolder Tasks.ReadWrite Mail.ReadWrite Calendars.ReadWrite", extra: {} },
+    google: { auth: () => "https://accounts.google.com/o/oauth2/v2/auth", token: () => "https://oauth2.googleapis.com/token", scope: "https://www.googleapis.com/auth/calendar.events", extra: { access_type: "offline", prompt: "consent" } }, // two-way calendar sync outside claude.ai (js/calendar/google-calendar.js)
   };
   /** Base64url (no padding) of bytes: PKCE challenges and state values. */
   const b64url = bytes => { let s = ""; const a = new Uint8Array(bytes); for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return (typeof btoa === "function" ? btoa(s) : Buffer.from(s, "binary").toString("base64")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
@@ -57,32 +58,33 @@ const GX = (() => {
     const challenge = b64url(await c.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
     return { verifier, challenge, state: rnd(16) };
   }
-  /** The OAuth authorize URL of a provider (google, microsoft, …) with PKCE challenge, state, scope and tenant. */
-  function authUrl(provider, { clientId, redirectUri, challenge, state, scope, tenant }) {
+  /** The OAuth authorize URL of a provider (google, microsoft, …) with PKCE challenge, state, scope and tenant (endpoint: another authorize URL, such as a local fake). */
+  function authUrl(provider, { clientId, redirectUri, challenge, state, scope, tenant, endpoint }) {
     const P = OAUTH[provider]; if (!P) throw new Error("unknown provider " + provider);
     const q = Object.assign({ client_id: clientId, response_type: "code", redirect_uri: redirectUri, code_challenge: challenge, code_challenge_method: "S256", state }, P.extra, (scope || P.scope) ? { scope: scope || P.scope } : {});
-    return P.auth(tenant) + "?" + Object.entries(q).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+    return (endpoint || P.auth(tenant)) + "?" + Object.entries(q).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
   }
   const form = o => Object.entries(o).filter(([, v]) => v != null && v !== "").map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
   /** A token response as the stored account fields {accessToken, refreshToken (kept from prev when absent), expiresAt, …}. */
   const tokenOut = (j, now, prev) => ({ accessToken: j.access_token, refreshToken: j.refresh_token || (prev && prev.refreshToken) || null, expiresAt: j.expires_in ? now + j.expires_in * 1000 : null, tokenType: j.token_type || "bearer" });
   /** Trade an OAuth authorization code (with the PKCE verifier) for tokens at the provider's token URL. → account fields */
-  async function exchangeCode(f, provider, { clientId, code, verifier, redirectUri, tenant, tokenUrl, now = Date.now() }) {
-    const r = await http(f, tokenUrl || OAUTH[provider].token(tenant), { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form({ grant_type: "authorization_code", code, client_id: clientId, code_verifier: verifier, redirect_uri: redirectUri }) });
+  async function exchangeCode(f, provider, { clientId, code, verifier, redirectUri, tenant, tokenUrl, headers, now = Date.now() }) {
+    const r = await http(f, tokenUrl || OAUTH[provider].token(tenant), { method: "POST", headers: Object.assign({ "Content-Type": "application/x-www-form-urlencoded" }, headers), body: form({ grant_type: "authorization_code", code, client_id: clientId, code_verifier: verifier, redirect_uri: redirectUri }) });
     if (!r.json || !r.json.access_token) throw { code: "tool_error", message: "The sign-in didn't return an access token." };
     return tokenOut(r.json, now);
   }
   /** Get a fresh access token with the refresh token (a new refresh token replaces the old one when sent). → account fields */
-  async function refreshToken(f, provider, { clientId, refreshToken: rt, tenant, tokenUrl, scope, now = Date.now() }) {
-    const r = await http(f, tokenUrl || OAUTH[provider].token(tenant), { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form({ grant_type: "refresh_token", refresh_token: rt, client_id: clientId, scope: provider === "microsoft" ? (scope || OAUTH.microsoft.scope) : null }) });
+  async function refreshToken(f, provider, { clientId, refreshToken: rt, tenant, tokenUrl, headers, scope, now = Date.now() }) {
+    let r; try { r = await http(f, tokenUrl || OAUTH[provider].token(tenant), { method: "POST", headers: Object.assign({ "Content-Type": "application/x-www-form-urlencoded" }, headers), body: form({ grant_type: "refresh_token", refresh_token: rt, client_id: clientId, scope: provider === "microsoft" ? (scope || OAUTH.microsoft.scope) : null }) }); } catch (e) { throw e && e.json && e.json.error === "invalid_grant" ? { code: "needs_reauth", message: "Sign in again." } : e; } // revoked or expired refresh token
     if (!r.json || !r.json.access_token) throw { code: "needs_reauth", message: "Sign in again." };
     return tokenOut(r.json, now, { refreshToken: rt });
   }
-  /** Token holder: cred {accessToken, refreshToken, expiresAt, clientId, tenant}; refreshes before expiry and once on 401. */
-  function makeAuth(cred, { fetch: f, provider, onUpdate, clock = () => Date.now() } = {}) {
+  /** Token holder: cred {accessToken, refreshToken, expiresAt, clientId, tenant}; refreshes before expiry and once on 401.
+   *  via: optional async () → {tokenUrl, headers} (refresh through the sync server, which adds the client secret). */
+  function makeAuth(cred, { fetch: f, provider, onUpdate, via, clock = () => Date.now() } = {}) {
     const c = Object.assign({}, cred || {});
     const canRefresh = () => !!(c.refreshToken && c.clientId);
-    async function refresh() { const t = await refreshToken(f, provider, { clientId: c.clientId, refreshToken: c.refreshToken, tenant: c.tenant, tokenUrl: c.tokenUrl, now: clock() }); Object.assign(c, t); if (onUpdate) onUpdate(Object.assign({}, c)); return c.accessToken; }
+    async function refresh() { const t = await refreshToken(f, provider, Object.assign({ clientId: c.clientId, refreshToken: c.refreshToken, tenant: c.tenant, tokenUrl: c.tokenUrl, now: clock() }, via ? await via() : {})); Object.assign(c, t); if (onUpdate) onUpdate(Object.assign({}, c)); return c.accessToken; }
     return {
       cred: c,
       async token() { if (!c.accessToken && !canRefresh()) throw { code: "needs_reauth", message: "Sign in first." }; if ((!c.accessToken || (c.expiresAt && c.expiresAt - clock() < 60000)) && canRefresh()) await refresh(); return c.accessToken; },
@@ -737,7 +739,7 @@ const GX = (() => {
     SOURCES, normalizeGithub, normalizeGitlab, normalizeTodo, normalizeMail, normalizePlanner, planSource, listProjectName, sourceFields, itemSig, pushFields, todoBody,
     cal: { MARKER, markerLine, eligible, taskToEvent, eventToPatch, evSig, taskSig, plan: planCal, run: runCal, importFields, gcalAdapter, graphAdapter, normGoogle, eventIdOf },
     feeds: { calendarsOf, keyOf, colorOf, autoColor, inAreas, PALETTE },
-    backoffMs, wall, fnv, addDays, addMin,
+    backoffMs, wall, fnv, addDays, addMin, bearer,
   };
 })();
 if (typeof module !== "undefined") module.exports = GX;

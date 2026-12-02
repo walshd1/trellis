@@ -45,6 +45,9 @@
     "r10c.noAccessDef",
     "r10c.prNone",
     "r10c.hiddenHelp",
-    "w13d.quitDay"
+    "w13d.quitDay",
+    "gx.gc*",
+    "w10i.slk*",
+    "w13c.sttEngine*"
   ]
 }

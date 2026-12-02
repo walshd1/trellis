@@ -6,7 +6,9 @@
  * 1. Builds the web bundle (../dist/web-mobile) if missing.
  * 2. `npx cap add <platform>` when android/ or ios/ doesn't exist yet.
  * 3. Patches the generated projects:
- *    Android: trellis:// deep links, OAuth redirect scheme, "Share to Trellis" (ACTION_SEND text),
+ *    Android: trellis:// deep links, OAuth redirect scheme, "Share to Trellis" (ACTION_SEND text), the "Add to Trellis"
+ *             Quick Settings tile (TrellisCaptureTile.java) and launcher shortcuts New task / Voice capture / Inbox
+ *             (res/xml/trellis_shortcuts.xml; androidCaptureXml below, exported for test/d-integrations.test.js),
  *             notification permissions, launcher + notification icons, optional release signing
  *             from ANDROID_KEYSTORE_PATH / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD.
  *    iOS:     URL schemes (trellis, com.trellis.app, optional Google reversed client id from
@@ -22,7 +24,7 @@
  *             TrellisIntents.swift to the App target), and give App, extension and intents the App Group
  *             group.app.trellis.tasks. Shared/TrellisQueue.swift belongs to all three.
  * 4. `npx cap sync <platform>`.
- * Pass --no-sync to skip step 4 (used by tests).
+ * Pass --no-sync to skip step 4 (used by tests). Required as a module (tests), it only exports androidCaptureXml.
  */
 "use strict";
 const fs = require("node:fs");
@@ -50,6 +52,37 @@ function ensureWeb() {
 }
 
 /* ---------------- Android ---------------- */
+/** The Android capture entry points for appId: the Quick Settings tile <service>, the launcher-shortcuts <meta-data> for
+ *  MainActivity, res/xml/trellis_shortcuts.xml and its labels. Each opens a trellis:// deep link that js/platform/platform.js
+ *  handles (captureMode: ?sheet=1 opens the capture sheet, ?voice=1 starts voice capture). → {service, meta, shortcuts, strings} */
+function androidCaptureXml(appId) {
+  const sc = (id, data) => `    <shortcut android:shortcutId="${id}" android:enabled="true" android:icon="@drawable/ic_stat_trellis" android:shortcutShortLabel="@string/trellis_sc_${id}">
+        <intent android:action="android.intent.action.VIEW" android:data="${data}" android:targetPackage="${appId}" android:targetClass="${appId}.MainActivity" />
+    </shortcut>`;
+  return {
+    service: `        <!-- trellis:tile -->
+        <service android:name=".TrellisCaptureTile" android:exported="true" android:label="@string/trellis_tile" android:icon="@drawable/ic_stat_trellis" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>`,
+    meta: `            <!-- trellis:shortcuts -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/trellis_shortcuts" />`,
+    shortcuts: `<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+${[sc("new", "trellis://capture?sheet=1"), sc("voice", "trellis://capture?voice=1"), sc("inbox", "trellis://go?route=inbox")].join("\n")}
+</shortcuts>
+`,
+    strings: `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trellis_tile">Add to Trellis</string>
+    <string name="trellis_sc_new">New task</string>
+    <string name="trellis_sc_voice">Voice capture</string>
+    <string name="trellis_sc_inbox">Inbox</string>
+</resources>
+`,
+  };
+}
+if (require.main !== module) { module.exports = { androidCaptureXml }; return; }
+
 function patchAndroid() {
   const A = path.join(MOBILE, "android", "app", "src", "main");
   const manifestFile = path.join(A, "AndroidManifest.xml");
@@ -75,7 +108,12 @@ ${OAUTH_SCHEMES.map(s => `                <data android:scheme="${s}" />`).join(
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>`));
+  const cap = androidCaptureXml(readAppId()); // Quick Settings tile and launcher shortcuts
+  m = once(m, "<!-- trellis:shortcuts -->", s => s.replace(/(<!-- trellis:intents -->)/, `${cap.meta.trim()}\n            $1`));
+  m = once(m, "<!-- trellis:tile -->", s => s.replace(/(\s*<\/application>)/, `\n${cap.service}$1`));
   write(manifestFile, m);
+  write(path.join(A, "res", "xml", "trellis_shortcuts.xml"), cap.shortcuts);
+  write(path.join(A, "res", "values", "trellis_capture.xml"), cap.strings);
 
   // MainActivity: turn "Share to Trellis" (ACTION_SEND) into a trellis://add deep link that the
   // Capacitor App plugin delivers to platform.js (appUrlOpen / getLaunchUrl).
@@ -123,6 +161,8 @@ public class MainActivity extends BridgeActivity {
   write(path.join(javaDir, "TrellisCalendarPlugin.java"), read(path.join(NATIVE, "android", "TrellisCalendarPlugin.java")).replace("package __APP_ID__;", `package ${readAppId()};`));
   // Link previews: name resolution for platform.js httpPublic (refuses a public name that points into the local network)
   write(path.join(javaDir, "TrellisNetPlugin.java"), read(path.join(NATIVE, "android", "TrellisNetPlugin.java")).replace("package __APP_ID__;", `package ${readAppId()};`));
+  // The "Add to Trellis" Quick Settings tile (declared above)
+  write(path.join(javaDir, "TrellisCaptureTile.java"), read(path.join(NATIVE, "android", "TrellisCaptureTile.java")).replace("package __APP_ID__;", `package ${readAppId()};`));
 
   // Icons: adaptive launcher icon (foreground + background colour), legacy PNGs, notification icon.
   const B = require(path.join(ROOT, "scripts", "build-web.js"));

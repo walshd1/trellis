@@ -77,7 +77,7 @@
     return String(j.text || "");
   }
   if (W.AFA && W.AFA.status) {
-    Layers.add("afa:status", (args, inner) => { const s = inner(args); if (s && ((s.ok && s.kind === "web" && W.AFA.cfg().provider === "gemini") || (W13C.localStt() && lpGet("sttLocalReady", "")))) s.stt = true; return s; });
+    Layers.add("afa:status", (args, inner) => { const s = inner(args); if (s && ((s.ok && s.kind === "web" && W.AFA.cfg().provider === "gemini") || (W13C.localStt() && (lpGet("sttLocalReady", "") || lpGet("sttEngine", ""))))) s.stt = true; return s; });
     W.AFA.transcribe = transcribe;
     const rb = () => (W.W9A && W9A.test && W9A.test.RB) || {};
     Layers.add("afa:askJSON", (args, inner) => (W13C.localStt() && rb().state === "extracting" ? W13C.call("rambleSplit", rb().transcript).then(r => r || inner(args)) : inner(args))); // offline Ramble: quick-add rules
