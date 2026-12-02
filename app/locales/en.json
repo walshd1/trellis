@@ -8546,9 +8546,9 @@
   "lf.r10Inbox": "the Inbox as a project",
   "lf.r10Beh": "{name}'s defaults ({list})",
   "lf.r10BehBtn": "Defaults only",
+  "om.featEdit": "Edit {name}",
   "r10p.inTrash": "In the Trash",
   "r10p.restore": "Restore",
   "r10p.cLine": "Line (over time)",
-  "r10p.cTable": "Table",
-  "om.featEdit": "Edit {name}"
+  "r10p.cTable": "Table"
 }
