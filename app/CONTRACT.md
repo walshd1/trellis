@@ -859,7 +859,15 @@ code only when it is needed, and only what the user's settings ask for.
 
 - `Lazy.group(id, {files, key?, def?(s), when?(s), eager?, eagerWhen?(s), needs?, label?(), help?(), area?, kb?, tools?})`:
   `files` ("js/…" / "lib/…") load in order, once, through `lzSrc` (so a file is never run twice, whichever loader asks
-  first), after the groups named in `needs` (the connectors group needs the importers). The group is
+  first), after the groups named in `needs` (the connectors group needs the importers). They download in parallel:
+  `Lazy.load` first asks for every file of the group and of the groups it needs, not yet loading or loaded, with
+  `<link rel="preload" as="script" data-lz>` (`lzHint`), then runs them one after another as before, so the order, the
+  once-only rule and the failure handling are unchanged (a file that fails rejects the load, files after it do not run,
+  the group is not marked loaded, and the hints it did not reach are removed; app/test/e-lazy.smoke.js ELZ-xx). Each hint
+  is removed once its script ran. The browser hands the preloaded answer to the script (one download per file); without
+  preload support the files download one by one. Relative URLs resolve like the scripts' own, so file://, http(s), the
+  claude.ai artifact, the service worker (same URL, same runtime cache) and the desktop / mobile builds behave the same;
+  the page's CSP allows them through `script-src 'self'` (the sync server's nonce applies only to inline scripts). The group is
   **on** when `when(S.settings)` says so; without `when`, when the boolean settings `key` says so; when that key is unset,
   `def(S.settings)` (an existing switch, such as `zk.on`); else on. An on group with `eager: "boot"` loads as soon as the
   settings are known (`whenReady`), with `eager: "idle"` when the browser is next idle; a group without `eager` loads only on
