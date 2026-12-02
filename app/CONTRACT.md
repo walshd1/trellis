@@ -3554,6 +3554,11 @@ lists it).
   `OM.route` → `"file-<attachment id>"`; `AppflowyPages.pages()` leaves it out (it has an `otype`).
 - **Uses (backlinks)**: the records holding the attachment (`how: "attached"`) and every live record whose notes, body, property
   values or whiteboard elements reference it (`attachment:<id>`, `att:<id>`, `data-att="<id>"`, `{att: <id>}`; `how: "linked"`).
+- **Linkable everywhere (round 10, FULL-ANYTYPE gap 3).** `OM.fileList()` (js/objects/objects.js) is the open workspace's
+  file index (lib/fileobj.js loads when the browser is idle; empty until then). The page editor's [[ picker offers files and
+  stores `[[file:<attachment id>|name]]`, drawn as a 📎 chip (js/notes/editor-core.js) that opens `file-<id>`; the search page
+  lists files whose name has every plain word; an Object property offers files (picking one makes its file record); a Files
+  property value may be `{id, name, file: <attachment id>}`, a link to an existing file instead of an upload.
 - **Library** (route `files`, sidebar Objects → Files, palette "Library: files"): name with thumbnail and tags, kind (image, PDF,
   audio, video, text, other), size, date added, users; search by name, filter by kind and tag, sortable columns (`aria-sort`),
   Upload. **File page** (route `file-<attachment id>`): preview (image `<img>`; PDF `<object>` on a `blob:` URL; `<audio>` /
@@ -5766,6 +5771,9 @@ shared; server/src/space-collab.js). Personal use loads none of it; until it loa
   name stays text.
 - **@mentions** (AppFlowy 32, AFFiNE 31). The open space's other members are offered after "@" in page and task-page
   editors (`AFE.registerAt`, before the dates, with each member's role), task notes, task and page comments and the chat (`TrellisSpaces.mentionNames`).
+  Picking a member in an editor inserts the text "@Name" and a hard space at the caret (the space typed before "@" stays);
+  every "@Name" of a member in an open editor of a space record is drawn as a chip through the CSS Custom Highlight API
+  (highlight `spc-mention`, no DOM change, so live co-editing and the per-block merge see the same text; round 10).
   A local write to a space record whose title, notes, body or a comment gains "@Name" of a member (longest names first, whole
   words) sends that member a notice 2.5 s after the typing stops (`TrellisCollab.test.mentionMs`), one per field kind:
   `POST /v1/spaces/:id/notify {to, kind: "mention", coll, id, where, excerpt}`; in an end-to-end space a sealed box
