@@ -364,6 +364,7 @@ trellis.command("flag", "Flag this task", async t => { if (t) await trellis.task
 
   /* W7D-09 TickTick lunar: embedded table (Lunar New Year 2027 = Feb 6), festivals and solar terms in the calendar, lunar repeats. */
   await T("W7D-09", async ({ p, ev, ok, go, wait }) => {
+    await ev(() => Lazy.load("calendar")); // lunar labels in the grid: the calendar page's Lazy group (lunar-festivals.js, holidays.js)
     await ev(() => { S.settings.calLunar = true; S.settings.calHolidays = false; saveSettings(); S.ui.calMode = "month"; S.ui.calDay = "2027-02-10"; go("calendar"); }); await wait(400);
     const cell = d => ev(d => { const c = document.querySelector(`#viewBody .tc-cell[data-v="${d}"] .w6u-lunar`); return c ? [c.textContent, c.title] : null; }, d);
     const ny = await cell("2027-02-06"); const eve = await cell("2027-02-05"); const plain = await cell("2027-02-10");
