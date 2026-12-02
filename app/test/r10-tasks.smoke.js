@@ -137,7 +137,7 @@ const T = async (id, fn, o = {}) => {
     ok(r.hashOne.title === "Prep" && r.hashOne.project === "Launch the club newsletter", "one word still matches a project by its start");
     ok(r.ann.assignee === "Ann Lee" && r.ann.title === "Proofread", "+Ann assigns the only Ann (Ann Lee)");
     ok(r.bob.assignee === "Bob", "+Bob with two Bobs stays as typed");
-    ok(r.annM.assignee === "Ann Lee", "Mindwtr %Ann too");
+    ok(r.annM.assignee === "Ann", "Mindwtr %Ann stays as typed (its own documented behaviour)");
     ok(r.plusM.project === "Home" && !r.plusM.tags.length, "without Taskwarrior terms + keeps its meaning (Mindwtr: project)");
     r.tw.forEach((x, i) => ok(x.title === "Prune roses" && x.project === "Garden" && x.due === "2026-11-17" && x.priority === 3 && x.tags.join() === "garden", `Taskwarrior attributes in ${["mindwtr", "todoist", "ticktick", "superprod", "vikunja", "trellis"][i]} mode: ` + JSON.stringify(x)));
     // TickTick look → "Apply all" switches quick add to TickTick syntax

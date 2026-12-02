@@ -1279,7 +1279,7 @@ const { QuickAdd, Filter } = (() => {
       // A +Name that matches no project names a new one (Mindwtr capture creates it on save); a single word unless quoted.
       takeGreedy("+", projects.map(p => p.name), n => { r.projectId = findBy(projects, n).id; delete r.newProjectName; }, w => { if (!/^\p{L}/u.test(w) || r.projectId || r.newProjectName) return false; r.newProjectName = w; });
       takeGreedy("!", areas.map(a => a.name), n => { r.areaId = findBy(areas, n).id; }, w => { if (!/^\p{L}/u.test(w)) return false; warn(`Unknown area "${w}"`); return false; });
-      takeGreedy("%", people, n => { r.assignee = n; }, w => { r.assignee = byFirstName(w) || w; });
+      takeGreedy("%", people, n => { r.assignee = n; }, w => { r.assignee = w; });
       take(/(?<=\s)@([\p{L}\p{N}_\-/.]+)/gu, mm => addCtx(mm[1]));
       take(/(?<=\s)#([\p{L}\p{N}_\-/.]+)/gu, mm => addTag(mm[1]));
       trailing();
@@ -2203,8 +2203,9 @@ const { QuickAdd, Filter } = (() => {
     };
     /* Terms joined by spaces (AND), or / xor (any case) between groups, as before. Round 10 (Taskwarrior bug 2): a group in
        parentheses is one term, so "(#a OR #b) status:next" and "( +a or +b )" read the same as in the trellis dialect.
-       Round 10 (bug 3): in a query with filter terms, "-word" is "not tagged word" (Taskwarrior -tag). */
-    const filterish = isFilterQuery(q);
+       Round 10 (bug 3): in a query with a tag term (+tag, #tag), "-word" is "not tagged word" (Taskwarrior -tag); with only
+       other terms ("-paint status:next") it stays a word. */
+    const filterish = /(?:^|[\s(])[+#][^\s"()+#-]/.test(q.replace(/"[^"]*"?/g, " "));
     const toks = mwParens(mwSplit(q));
     let i = 0, depth = 0;
     /** One run of groups up to the matching ")" (or the end of the query) → its predicate. */
