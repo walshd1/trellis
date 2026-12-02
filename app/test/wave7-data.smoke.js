@@ -9,7 +9,7 @@ const os = require("os");
 const APP_DIR = path.resolve(__dirname, "..");
 const APP = "file://" + path.join(APP_DIR, "index.html");
 let n = 0; const fails = []; let browser;
-const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 }).then(() => p.evaluate(() => Lazy.load("plugins"))); // + the "plugins" Lazy group (start-up scripts before d-plugins)
 async function page(ctx, o = {}) {
   const p = await ctx.newPage(); p.errs = [];
   p.on("pageerror", e => p.errs.push(e.message));

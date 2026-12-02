@@ -226,10 +226,12 @@ if (typeof module !== "undefined") module.exports = W5B;
     return isIso(a) ? `<p class="callout w5b-iso">${esc(IT("wsSyncIso", "{name} has its own sync target: the choices above apply to it only, and only its tasks sync while it is open.", { name: OrgWs.name(a) }))}</p>`
       : `<p class="muted w5b-small">${esc(IT("wsSyncShared2", "The open workspace ({name}) syncs with the shared target above, together with every workspace that is not isolated.", { name: OrgWs.name(a) }))}${isoIds().size ? " " + esc(IT("wsSyncSkip", "Isolated workspaces ({names}) are left out.", { names: [...isoIds()].map(id => OrgWs.name(id)).join(", ") })) : ""}</p>`;
   } });
-  W._h = { $1, IT, TS, clone, fixTitle, leaveOwn, pickPrefs, $all, everyTask, J, META, refresh, route, tauri, directNet, msgHTML, net, say, apps, wsWatch };
+  const ui = () => (S.ui.w5b = S.ui.w5b || {}); // the w5b files' view state (rich-notes.js, sign-in-import.js, plugins-api.js)
+  W._h = { $1, IT, TS, clone, fixTitle, leaveOwn, pickPrefs, $all, everyTask, J, META, refresh, route, tauri, directNet, msgHTML, net, say, apps, wsWatch, ui };
 
   addStyle(`
     .w5b-small{font-size:12px}
+    .w5b-code{max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word}
     .w5b-wsrow{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;padding:8px 0;border-bottom:1px solid var(--line)}
     .w5b-wsrow .lbl{min-width:0;flex:1 1 200px}
   `);

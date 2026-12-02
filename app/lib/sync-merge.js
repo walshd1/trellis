@@ -31,7 +31,7 @@ const TrellisSyncMerge = (() => {
     "featOffice", "featTaskwarrior", "featZettelkasten",
     "featActivity", "featGallery", "featReports", "featWhiteboard", "featConnectors", "featObsidian",
     "featImporters", "featCalSync", "featPlaneHome",
-    "featDocsHistory", "featPublish", "featDocComments", "featDocsAI", "featTimeTracking"];
+    "featDocsHistory", "featPublish", "featDocComments", "featDocsAI", "featTimeTracking", "featPlugins"];
   const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns",
     // js/projects/workspaces.js, js/projects/tags.js, js/projects/inbox-sections.js, js/calendar/holiday-repeats.js: workspaces, label/tag details, tag order, Inbox sections, Forecast tag, holiday calendar
     "workspaces", "tagMeta", "tagOrder", "inboxSections", "forecastTag", "holidayCountry", "holidayDates",

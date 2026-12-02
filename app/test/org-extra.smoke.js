@@ -13,12 +13,12 @@ const T = async (id, fn, o = {}) => {
   p.on("pageerror", e => errs.push(e.message));
   await p.route(/^https?:\/\//, r => r.abort());
   await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
-  await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof OrgWs !== "undefined");
+  await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof OrgWs !== "undefined"); await p.evaluate(() => Lazy.load("plugins"));
   await p.addStyleTag({ content: "#alerts{display:none!important}" });
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
   const go = r => ev(r => go(r), r).then(() => wait(250));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  const reload = async () => { await ev(() => { try { TrellisStorage.current && TrellisStorage.current.flush && TrellisStorage.current.flush(); } catch (e) {} }); await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof OrgWs !== "undefined"); await wait(300); };
+  const reload = async () => { await ev(() => { try { TrellisStorage.current && TrellisStorage.current.flush && TrellisStorage.current.flush(); } catch (e) {} }); await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof OrgWs !== "undefined"); await p.evaluate(() => Lazy.load("plugins")); await wait(300); };
   try { await fn({ p, ev, wait, ok, go, reload }); if (errs.length) throw new Error("page errors: " + errs.join(" | ")); }
   catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
   finally { await b.close(); }

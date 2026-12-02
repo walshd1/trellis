@@ -43,7 +43,7 @@ async function device(h, name, token) {
   const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
   await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
   await p.goto(h.base + "/index.html#next");
-  await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+  await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 }); await p.evaluate(() => Lazy.load("plugins")); // + the "plugins" Lazy group (start-up scripts before d-plugins)
   await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); S.settings.myName = nm; saveSettings(); TrellisSpaces.test.noTimers = true; TrellisSpaces.test.noLive = true; TrellisSpaces.test.debounceMs = 60000; }, [h.base, token, name]);
   return { p, ctx, name, token, ev: (f, a) => p.evaluate(f, a) };
 }

@@ -1,14 +1,29 @@
-/* Default times for due, defer and planned dates (W9D; prefix w9d).
- * Loads at start-up (an index.html script).
+/* Default times for due, defer and planned dates; the W9D hub (window.W9D and W9D._h: META, refresh, say, msgHTML, deviceId,
+ * deviceName, sec, swHTML …, shared with the other w9d files; prefix w9d). Loads at start-up (an index.html script).
  * ACT handlers: w9d-time. Registers: Pipes: task:patch, quickadd:fields.
  * Tests: wave9-data.smoke.js.
  */
 "use strict";
 (() => {
-  if (!window.W9D) return;
-  const W = W9D;
+  if (!globalThis.window) return; // Node
+  /* The W9D hub (the merged test hook and the Settings helpers the other w9d files share through W9D._h; moved here from
+     js/integrations/plugin-objects.js, which loads lazily with the plug-ins) */
+  const W = window.W9D = { msg: {}, busy: {}, polls: 0 };
+  const { META, msgHTML, cat, deviceId } = settingsKit(W, "w9d"); // js/core/core.js (refresh and say stay: Settings, else the body)
+  /** Redraw after a change: Settings while a Settings page is open, else the body. */
+  const refresh = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); else if (typeof renderBody === "function") renderBody(); };
+  const say = (k, msg, kind = "") => { W.msg[k] = msg ? { msg, kind } : null; refresh(); };
+  const $q = $; // js/core/core.js
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, TIME_RE = /^\d{2}:\d{2}$/;
+  const deviceName = () => META().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : "") || "";
+  const live = t => !!(t && !t.deletedAt);
+  const sec = (id, title, html, c) => { SETTINGS_SECTIONS.push({ id, title, html }); cat(id, c); };
+  /** A switch row (checkbox with label and optional sub-line) bound to ACT act. */
+  const swHTML = (act, on, label, sub) => `<label class="switch"><input type="checkbox" data-act-change="${act}" ${on ? "checked" : ""}><span>${esc(label)}${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span></label>`;
+
+  W._h = { META, refresh, say, msgHTML, $q, DATE_RE, TIME_RE, deviceId, deviceName, live, sec, swHTML }; // shared with the other w9d files
+  addStyle(`.w9d-small{font-size:12px}.w9d-msg{margin-top:6px}`);
   const IT = LXP("w9d.");
-  const { DATE_RE, TIME_RE, sec } = W._h;
 
   /* ======================================================================
      2. DEFAULT TIMES FOR DUE, DEFER AND PLANNED DATES (OmniFocus 80)

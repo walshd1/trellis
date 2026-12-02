@@ -36,8 +36,9 @@
   } });
   ACT["edg-fpic"] = el => { const t = (R.framePicks || [])[+el.dataset.v]; const est = R.framePickSt; closeModal(); if (!t || !est) return; AFE.insertHTML(est, AFE.mdToHtml(`[[frame:${t.p.id}~${t.f.id}]]`)); setTimeout(() => fillFrames(), 30); };
 
-  // Share and publish a whiteboard (js/notes/docs-publish.js, mode Edgeless: the board as a sanitised picture)
-  R.hooks.topbar.push(() => (st() ? R.btn("dxp-open", "link", LX("dx.pub.menu", "Share and publish…"), { v: "board:" + st().pid, text: LX("dx.pub.share", "Share") }) : ""));
+  // Share and publish a whiteboard (js/notes/docs-publish.js, mode Edgeless: the board as a sanitised picture); hidden while
+  // the Publishing feature (featPublish, Lazy group "publish") is off (test/d-plugins.smoke.js DPL-04)
+  R.hooks.topbar.push(() => (st() && Lazy.on("publish") ? R.btn("dxp-open", "link", LX("dx.pub.menu", "Share and publish…"), { v: "board:" + st().pid, text: LX("dx.pub.share", "Share") }) : ""));
 
   // "Slides on a whiteboard (AI)" (js/notes/docs-ai.js): registered here, after "Link to whiteboard frame", so /whiteboard still picks the link first
   if (AFE.registerSlash) AFE.registerSlash({ id: "dxa-slides-board", label: () => LX("dx.ai.slidesBoardL", "Slides on a whiteboard (AI)"), keywords: "ai slides presentation deck whiteboard edgeless frames", icon: "✦", when: () => Lazy.on("docsai"), run: est => { const d = est.wrap && est.wrap.closest("[data-afp-doc]"); const k = d && d.dataset.afpDoc; if (k && !k.startsWith("t:")) DocsAI.slides(k, "board"); } });

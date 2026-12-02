@@ -129,6 +129,7 @@ const T = async (id, fn, opt = {}) => {
   await p.clock.install({ time: new Date("2026-11-17T10:00:00") });
   await p.goto(APP + "#inbox"); await ready(p);
   p.ev = (f, a) => p.evaluate(f, a); p.wait = (ms = 150) => p.waitForTimeout(ms);
+  await p.ev(() => Lazy.load("plugins")); // the plug-in files were start-up scripts when these pins were recorded (Lazy group "plugins" since d-plugins)
   try { await fn(p, ok, same); if (p.errs.length) throw new Error("page errors: " + p.errs.join(" | ")); }
   catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message); }
   finally { await ctx.close(); }

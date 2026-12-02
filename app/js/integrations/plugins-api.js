@@ -1,11 +1,11 @@
 /* Plug-ins: the wider API (projects, tags, perspectives, dialogs) and plug-ins shared through sync, allowed per device by SHA-256
- * (prefix w5b). Loads at start-up (index.html). ACT: w5b-plg-dlg, form:w5b-plg-form, w5b-plg-share, w5b-plg-unshare,
- * w5b-plg-allow, w5b-plg-block. Registers: SETTINGS_SECTIONS, PLUGIN_BOOT, Layer points: plugin:projects.update. Tests:
+ * (prefix w5b). Loads lazily (lazy, loaded by js/integrations/plugins.js Lazy.group("plugins")), not at start-up. ACT: w5b-plg-dlg, form:w5b-plg-form, w5b-plg-share, w5b-plg-unshare,
+ * w5b-plg-allow, w5b-plg-block. Registers: OrgPlugins.sections w5b-plg, W5BUI._h.plgWatch, PLUGIN_BOOT, Layer points: plugin:projects.update. Tests:
  * test/wave5-big.smoke.js. */
 "use strict";
 (function () {
   const W = globalThis.W5BUI; if (!W) return; // Node
-  const { IT, J, META, refresh } = W._h;
+  const { IT, J, META, refresh, ui } = W._h;
   /* 5. Plug-ins (OmniFocus 60): wider API and shared plug-ins (js/integrations/plugins.js runs and checks them)
      Shared plug-ins live in settings.syncedPlugins [{id, name, code, hash, by, updatedAt}]; a device runs one only after
      someone allows it there; changed code needs a new approval.
@@ -57,7 +57,6 @@ t.tags={list:function(){return c("tags.list",[])},rename:function(a,b){return c(
 t.perspectives={list:function(){return c("perspectives.list",[])},add:function(f){return c("perspectives.add",[f])},open:function(id){return c("perspectives.open",[id])},tasks:function(id){return c("perspectives.tasks",[id])}};
 t.ui={alert:function(a,b){return c("ui.alert",[a,b])},confirm:function(a,b){return c("ui.confirm",[a,b])},prompt:function(a,b,d){return c("ui.prompt",[a,b,d])},form:function(s){return c("ui.form",[s])}};})();`;
   PLUGIN_BOOT.push(BOOTX);
-  const ui = () => (S.ui.w5b = S.ui.w5b || {});
   const PSTAT = ["active", "waiting", "someday", "archived"];
   const colorOk = c => typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c);
   const dlg = { cur: null, queue: [] };
@@ -145,7 +144,7 @@ t.ui={alert:function(a,b){return c("ui.alert",[a,b])},confirm:function(a,b){retu
     plgSig = null; plgWatch(); refresh(); toast(IT("plgAllowed", "{name} allowed on this device", { name: p.name }));
   };
   ACT["w5b-plg-block"] = el => { const m = ok2Map(); delete m[el.dataset.v]; ok2Save(m); const legacy = okMap(); delete legacy[el.dataset.v]; okSave(legacy); plgSig = null; plgWatch(); refresh(); };
-  SETTINGS_SECTIONS.push({ id: "w5b-plg", title: () => IT("plgTitle", "Plug-in sharing and API"), html: () => {
+  OrgPlugins.sections["w5b-plg"] = () => {
     const mine = localPlugins(); const sh = shared(); const ok = okMap(); const ok2 = ok2Map(); const u = ui(); const mineIds = new Set(mine.map(p => p.id));
     const incoming = sh.filter(p => !mineIds.has(p.id));
     return `<p class="muted w5b-small">${esc(IT("plgShareHelp", "Share a plug-in to send its code to your other devices through sync. Nothing runs there until someone allows it on that device after reading the code, and changed code needs a new approval. Plug-ins still need “Allow plugins on this device”."))}</p>
@@ -165,11 +164,10 @@ trellis.perspectives.list() · .add({name, query}) · .open(id) · .tasks(id)
 await trellis.ui.alert(title, message) · await trellis.ui.confirm(title, message) → true/false
 await trellis.ui.prompt(title, label, value) → text or null
 await trellis.ui.form({title, submit, fields: [{key, label, type: text|textarea|number|date|select|checkbox, options, value, required}]}) → values or null</pre></details>`;
-  } });
-  Object.assign(W._h, { ui, plgWatch });
+  };
+  W._h.plgWatch = plgWatch; // js/io/sign-in-import.js calls it on every render once this is loaded
 
   addStyle(`
-    .w5b-code{max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word}
     .w5b-plg-in{padding:8px;margin:6px 0}.w5b-plg-row{flex-wrap:wrap}
     .w5b-plg-from{display:flex;gap:6px;align-items:center}
   `);

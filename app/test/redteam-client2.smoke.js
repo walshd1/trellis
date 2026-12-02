@@ -18,7 +18,7 @@ const crypto = require("crypto");
 const ROOT = path.resolve(__dirname, "..");
 const APP = "file://" + path.join(ROOT, "index.html");
 let n = 0; const fails = []; let browser;
-const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 }).then(() => p.evaluate(() => Lazy.load("plugins"))); // + the "plugins" Lazy group (start-up scripts before d-plugins)
 const T = async (id, fn, o = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").some(x => id.startsWith(x))) return;
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });

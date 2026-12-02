@@ -19,9 +19,6 @@
     "projects/workspace-isolation.js": {
       "patches": 1
     },
-    "integrations/plugin-commands.js": {
-      "patches": 1
-    },
     "integrations/tracker-sources.js": {
       "patches": 3
     },
@@ -30,6 +27,9 @@
     },
     "integrations/issue-providers.js": {
       "patches": 4
+    },
+    "integrations/plugin-commands.js": {
+      "patches": 1
     },
     "platform/platform.js": {
       "patches": 1

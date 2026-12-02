@@ -1,4 +1,5 @@
-/* OmniFocus plug-in API: folders, tag hierarchy, perspective rules (PLUGIN_BOOT; prefix w6d). Loads at start-up (index.html).
+/* OmniFocus plug-in API: folders, tag hierarchy, perspective rules (PLUGIN_BOOT; prefix w6d). Loads lazily (lazy, loaded by
+ * js/integrations/plugins.js Lazy.group("plugins")), not at start-up.
  * Registers: PLUGIN_BOOT. Tests: test/wave6-data.smoke.js. */
 "use strict";
 (() => {

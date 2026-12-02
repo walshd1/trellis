@@ -1,6 +1,7 @@
-/* Plug-in packages (pure: W10I; Node) and their install UI (prefix w10i). Loads at start-up (index.html). ACT: w10i-plg-file,
+/* Plug-in packages (pure: W10I; Node) and their install UI (prefix w10i). Loads lazily (lazy, loaded by js/integrations/plugins.js
+ * Lazy.group("plugins"), the group's last file: it calls OrgPlugins.ready()), not at start-up. ACT: w10i-plg-file,
  * form:w10i-plg-url, w10i-plg-cancel, w10i-plg-install, form:w10i-idx, w10i-idx-load, w10i-idx-reset, w10i-cat-pick. Registers:
- * SETTINGS_SECTIONS. Tests: test/redteam-client2.smoke.js, test/wave10-int.smoke.js, test/wave10-int.test.js. */
+ * OrgPlugins.sections w10i-plg. Tests: test/redteam-client2.smoke.js, test/wave10-int.smoke.js, test/wave10-int.test.js. */
 "use strict";
 (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
@@ -99,9 +100,7 @@
   const W = W10IUI;
   const { IT, META, PF, api, apps, artifact, cat, errMsg, msgHTML, refresh, say, server } = W._h;
   /* ---------------- 4. Plug-in install: ZIP, URL, catalogue ---------------- */
-  const PKEY = "trellis-plugins-v1";
-  const pstate = () => window.OrgPlugins.state(); // js/integrations/plugins.js
-  const psave = s => { try { localStorage.setItem(PKEY, JSON.stringify(s)); return true; } catch (e) { return false; } };
+  const pstate = () => OrgPlugins.state(), psave = s => OrgPlugins.save(s); // js/integrations/plugin-runner.js
   const appVersion = () => (typeof TRELLIS_VERSION !== "undefined" ? TRELLIS_VERSION : "0.0.0");
   const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   /** Download for plug-ins: the apps' native HTTP, else the user's sync server (pages can't reach other hosts). → {bytes, contentType, url} */
@@ -190,7 +189,7 @@
       else { say("plg", IT("dlWorking", "Downloading…")); const d = await download(e.url); await review(await packageFrom(d.bytes, d.url), { kind: "catalog", url: d.url, index: W.plg.index.from }, e.sha256 || null, d.bytes); }
     } catch (err) { W.plg.review = null; say("plg", errMsg(err), "err"); }
   };
-  SETTINGS_SECTIONS.push({ id: "w10i-plg", title: () => IT("plgTitle", "Install plug-ins"), html: () => {
+  OrgPlugins.sections["w10i-plg"] = () => {
     const p = W.plg.review; const s = pstate(); const pk = s.list.filter(x => x.pkg);
     const idx = W.plg.index;
     const rev = p ? `<div class="card w10i-review" data-w10i-review="${esc(p.id)}"><div class="hstack"><b data-ix-skip>${esc(p.name)}</b> <span class="muted">${esc(p.version)}</span><span class="w10i-grow"></span><span class="muted mono w10i-small">${esc(p.id)}</span></div>
@@ -209,11 +208,10 @@
       <h4 class="w10i-h">${esc(IT("catTitle", "Curated catalogue"))}${idx && idx.name ? ` <span class="muted w10i-small" data-ix-skip>${esc(idx.name)}</span>` : ""}</h4>
       ${idx ? `<div class="stack w10i-cat">${idx.plugins.map(e => { const inst = s.list.find(x => x.id === "pkg-" + e.id); const upd = inst && W10I.cmpVer(e.version, inst.v || "0.0.0") > 0; return `<div class="hstack w10i-row" data-w10i-cat="${esc(e.id)}"><span class="w10i-grow" data-ix-skip><b>${esc(e.name)}</b> <span class="muted">${esc(e.version)}</span><br><span class="muted w10i-small">${esc(e.description)}</span></span>${inst && !upd ? `<span class="chip on">${esc(IT("isInst", "installed"))}</span>` : `<button type="button" class="btn sm" data-act="w10i-cat-pick" data-v="${esc(e.id)}">${esc(upd ? IT("catUpdate", "Review update") : IT("catReview", "Review"))}</button>`}</div>`; }).join("") || `<p class="muted w10i-small">${esc(IT("catEmpty", "This catalogue lists no plug-ins."))}</p>`}</div>` : `<div class="fl-inline"><button type="button" class="btn sm" data-act="w10i-idx-load" ${W.busy.idx ? "disabled" : ""}>${esc(W.busy.idx ? IT("catLoading", "Loading the catalogue…") : IT("idxUse", "Use this catalogue"))}</button></div>`}
       <form class="fl-inline w10i-form" data-form="w10i-idx" autocomplete="off"><input class="ctl sm w10i-grow" name="url" type="url" value="${esc(indexUrl())}" placeholder="${esc(IT("idxPh", "Catalogue address (JSON index); empty: the built-in one"))}" aria-label="${esc(IT("idxLbl", "Catalogue address"))}" spellcheck="false"><button class="btn sm">${esc(IT("idxUse", "Use this catalogue"))}</button>${indexUrl() ? `<button type="button" class="btn sm" data-act="w10i-idx-reset">${esc(IT("idxReset", "Built-in catalogue"))}</button>` : ""}</form>${msgHTML("cat")}`;
-  } });
+  };
   cat("w10i-plg", "integrations");
 
-  addStyle(`.w10i-small{font-size:12px}.w10i-grow{flex:1;min-width:0}.w10i-wrap{overflow-wrap:anywhere;word-break:break-word}.w10i-row{gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
-    .w10i-list,.w10i-cat{gap:6px}.w10i-h{margin:12px 0 4px;font-size:13px}.w10i-evs{flex-wrap:wrap;gap:10px}.w10i-ev{font-size:12px;display:inline-flex;gap:4px;align-items:center}
-    .w10i-secret{display:block;overflow-wrap:anywhere}.w10i-code{max-height:240px;overflow:auto;font-size:11px;white-space:pre-wrap}.w10i-review{display:flex;flex-direction:column;gap:6px;border-color:var(--accent)}
-    .w10i-hidden{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}.w10i-file{position:relative;cursor:pointer}.w10i-note{font-size:12px}`);
+  addStyle(`.w10i-cat{gap:6px}.w10i-code{max-height:240px;overflow:auto;font-size:11px;white-space:pre-wrap}.w10i-review{display:flex;flex-direction:column;gap:6px;border-color:var(--accent)}
+    .w10i-hidden{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}.w10i-file{position:relative;cursor:pointer}`); // the shared w10i styles: js/platform/web-push-settings.js
 })();
+if (globalThis.window && window.OrgPlugins) OrgPlugins.ready(); // the group's last file: plug-ins start now, with the whole API
