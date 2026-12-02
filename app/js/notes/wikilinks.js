@@ -215,7 +215,7 @@
       .map(({ rw }) => ({ kind: "obj", rw, label: OM.title(rw), sub: typeName(rw.coll, rw.rec) || (rw.coll === "projects" ? LX("nav.projects", "Projects") : "") }));
   }
   /** File objects whose name matches (FULL-ANYTYPE gap 3): linked as [[file:<attachment id>|name]], a chip that opens the
-   *  file's page. The file index (lib/fileobj.js) is loaded when the browser is idle (js/objects/objects.js OM.fileList). */
+   *  file's page. The file index (lib/fileobj.js) loads on first use (js/objects/objects.js OM.fileList), so the files show from the next keystroke. */
   function fileHits(q) {
     const qt = String(q || "").trim(); if (!qt) return [];
     let fs = []; try { fs = OM.fileList(); } catch (e) { return []; }

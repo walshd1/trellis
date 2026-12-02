@@ -623,15 +623,15 @@ const OM = (() => {
   .afp-doc[data-om-layout="bookmark"] .om-props{border-left:3px solid var(--accent);padding-left:8px}
   .afp-doc[data-om-align="center"] .afp-title{text-align:center}.afp-doc[data-om-align="right"] .afp-title{text-align:right}
   `);
-  /* File objects in pickers and search (FULL-ANYTYPE gap 3): the file index (lib/fileobj.js) loads when the browser is idle;
-     until then fileList() is empty (and starts the load). */
+  /* File objects in pickers and search (FULL-ANYTYPE gap 3): the file index (lib/fileobj.js) loads on the first call;
+     until it has loaded fileList() is empty, and an open search is drawn again once it has. */
   let fiP = null, fiC = null;
   const FI = () => { try { return FileObj; } catch (e) { return null; } };
   const loadFi = () => fiP || (fiP = FI() ? Promise.resolve() : loadJs("lib/fileobj.js").catch(e => { fiP = null; throw e; }));
-  if (globalThis.document && globalThis.Store && Store.on) { Store.on("change", () => { fiC = null; }); (globalThis.requestIdleCallback || (f => setTimeout(f, 2000)))(() => loadFi().catch(() => {})); }
+  if (globalThis.document && globalThis.Store && Store.on) { Store.on("change", () => { fiC = null; }); }
   /** The open workspace's file objects [{id (attachment id), name, kind, type}], newest first. */
   function fileList() {
-    const F = FI(); if (!F) { loadFi().catch(() => {}); return []; }
+    const F = FI(); if (!F) { if (!fiP) loadFi().then(() => { if (S.search) try { renderBody(); } catch (e) { /* no view */ } }, () => {}); return []; }
     if (!fiC) fiC = F.index({ tasks: S.tasks, projects: S.projects, pages: Store.all("pages") });
     let ws = "default"; try { ws = OrgWs.multi() ? OrgWs.active() || "default" : null; } catch (e) { ws = null; }
     return fiC.filter(e => !ws || e.ws === ws).slice().sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));

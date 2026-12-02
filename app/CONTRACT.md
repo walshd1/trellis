@@ -3555,7 +3555,7 @@ lists it).
 - **Uses (backlinks)**: the records holding the attachment (`how: "attached"`) and every live record whose notes, body, property
   values or whiteboard elements reference it (`attachment:<id>`, `att:<id>`, `data-att="<id>"`, `{att: <id>}`; `how: "linked"`).
 - **Linkable everywhere (round 10, FULL-ANYTYPE gap 3).** `OM.fileList()` (js/objects/objects.js) is the open workspace's
-  file index (lib/fileobj.js loads when the browser is idle; empty until then). The page editor's [[ picker offers files and
+  file index (lib/fileobj.js loads on the first call; empty until then). The page editor's [[ picker offers files and
   stores `[[file:<attachment id>|name]]`, drawn as a 📎 chip (js/notes/editor-core.js) that opens `file-<id>`; the search page
   lists files whose name has every plain word; an Object property offers files (picking one makes its file record); a Files
   property value may be `{id, name, file: <attachment id>}`, a link to an existing file instead of an upload.
