@@ -87,6 +87,39 @@ pub fn close_action(p: &WindowPrefs) -> CloseAction {
     }
 }
 
+/* ---------------------------------------------------------------- SP-FD08 desktop close warning */
+
+/// How long a quit waits for the page's first answer (`quit_answer`) before it goes ahead anyway: a page that is not loaded
+/// yet, or frozen, never keeps Trellis from quitting.
+pub const QUIT_ANSWER_MS: u64 = 2000;
+
+/// The page's answer to a quit request (js/platform/native-shell.js createQuitGuard).
+#[derive(Debug, PartialEq, Eq)]
+pub enum QuitStep {
+    /// The day is unfinished: the page asks; show the window and stop the timer.
+    Wait,
+    /// Quit now (nothing to warn about, or the person said yes).
+    Quit,
+    /// The person chose to keep Trellis open.
+    Stay,
+}
+
+/// Parse the page's answer; None for anything else (ignored).
+pub fn quit_step(action: &str) -> Option<QuitStep> {
+    match action {
+        "wait" => Some(QuitStep::Wait),
+        "quit" => Some(QuitStep::Quit),
+        "stay" => Some(QuitStep::Stay),
+        _ => None,
+    }
+}
+
+/// When the timer of request `id` runs out: quit only while that request is still the current one, the page has not said
+/// it is asking, and nothing ended it (a "stay" moves the current id on, a "quit" already quit).
+pub fn quit_on_timeout(current: u64, id: u64, waiting: bool, quitting: bool) -> bool {
+    current == id && !waiting && !quitting
+}
+
 /// Launch at login (`--hidden`) starts in the tray only while the tray icon is shown.
 pub fn start_hidden(launched_hidden: bool, p: &WindowPrefs) -> bool {
     launched_hidden && p.tray
@@ -490,6 +523,20 @@ pub fn vevent(ev: &PushEvent, dtstamp_utc: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quit_steps() {
+        assert_eq!(quit_step("wait"), Some(QuitStep::Wait));
+        assert_eq!(quit_step("quit"), Some(QuitStep::Quit));
+        assert_eq!(quit_step("stay"), Some(QuitStep::Stay));
+        assert_eq!(quit_step("QUIT"), None);
+        assert_eq!(quit_step(""), None);
+        // the timer quits only for the current, unanswered request
+        assert!(quit_on_timeout(3, 3, false, false));
+        assert!(!quit_on_timeout(4, 3, false, false), "a stay (or a newer request) moved the id on");
+        assert!(!quit_on_timeout(3, 3, true, false), "the page is asking");
+        assert!(!quit_on_timeout(3, 3, false, true), "already quitting");
+    }
 
     #[test]
     fn window_prefs_parse() {

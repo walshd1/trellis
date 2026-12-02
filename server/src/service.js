@@ -47,9 +47,19 @@ function createService(store, config, clock = () => new Date()) {
   // delta sync (src/delta.js): POST /v1/delta, and the change log every write of data.json feeds (src/store.js deltaHook)
   const delta = createDelta({ store, config, clock, merge: { mergeSnapshots, validateSnapshot, mergeWork, claim, content, grave: ns => !!(nsWorkspace && nsWorkspace(ns)) } });
   if (delta.enabled) store.deltaHook = delta;
+  /* restricted projects (src/space-share.js viewOf, put on the request context by src/spaces.js authorize): the member's
+     view, or null. Every read through getData / getPlain leaves out what it hides; its ETag carries the view's signature
+     (viewTag), so a change of what the member may see is a change of its copy (no 304 for a stale view). */
+  const view = () => { const c = requestContext.getStore(); return (c && c.view) || null; };
+  const viewTag = (etag, v) => (v && typeof etag === "string" ? etag.replace(/"?$/, m => "~" + v.sig + m) : etag);
+  /** A plain snapshot as the request's member may see it: {snapshot, etag} (unchanged without a view). */
+  function seen(r) {
+    const v = view(); if (!v || isEncrypted(r.snapshot)) return r;
+    return Object.assign({}, r, { snapshot: Object.assign(v.filter(r.snapshot), { scoped: true }), etag: viewTag(r.etag, v) });
+  }
   /** GET /v1/data */
   async function getData(ns) {
-    const { snapshot, etag, exists } = await store.read(ns);
+    const { snapshot, etag, exists } = seen(await store.read(ns));
     return { snapshot, etag, exists };
   }
 
@@ -57,8 +67,31 @@ function createService(store, config, clock = () => new Date()) {
   async function getPlain(ns) {
     const r = await store.read(ns);
     if (isEncrypted(r.snapshot)) throw encryptedError();
-    return r;
+    return seen(r);
   }
+  /**
+   * A member's upload without the records its view hides (restricted projects): those whose stored copy is hidden, and
+   * new ones (no stored copy) that would land hidden; their tombstones too. Changes incoming in place; returns the keys
+   * taken out ({coll, id}), which the answer names in `hide` so the device drops its copies (nothing of them is merged, so
+   * a stale copy of a project the member lost cannot bring anything back or reveal anything). Null without a view.
+   */
+  function stripHidden(cur, incoming) {
+    const v = view(); if (!v || !incoming || typeof incoming !== "object") return null;
+    const hid = v.hidden(cur); const out = [];
+    for (const c of ["tasks", "projects", "pages"]) {
+      const m = incoming[c]; if (!m || typeof m !== "object") continue;
+      for (const id of Object.keys(m)) {
+        const stored = cur[c] && Object.hasOwn(cur[c], id) ? cur[c][id] : undefined;
+        if (hid.has(c + "/" + id) || (stored === undefined && v.recHidden(c, id, m[id], hid))) { delete m[id]; out.push({ coll: c, id }); }
+      }
+    }
+    const tb = incoming.tombstones;
+    if (tb && typeof tb === "object") for (const id of Object.keys(tb)) { const c = ["tasks", "projects", "pages"].find(k => hid.has(k + "/" + id)); if (c) { delete tb[id]; if (!out.some(x => x.id === id)) out.push({ coll: c, id }); } }
+    return out;
+  }
+  /** The delta epoch a member with a view is told (16 hex: the log's epoch and the view's signature), so a change of its
+      view sends its devices to the snapshot exchange. */
+  const viewEpoch = (e, v = view()) => (v && typeof e === "string" ? require("node:crypto").createHash("sha256").update(e + ":" + v.sig).digest("hex").slice(0, 16) : e);
 
   /** PUT /v1/data: validate, merge into the stored copy, write atomically.
       An encrypted envelope (or a plain snapshot replacing an encrypted one) is stored as-is, never merged:
@@ -70,12 +103,14 @@ function createService(store, config, clock = () => new Date()) {
     const enc = isEncrypted(incoming);
     const err = enc ? (incoming && typeof incoming === "object" ? validateEnvelope(incoming, config.maxBody ? config.maxBody * 2 : undefined, isE2E()) : "snapshot must be a JSON object") : validateSnapshot(incoming, { maxItems: config.maxItems });
     if (err) throw new HttpError(400, err);
+    const v = view(); let hide = null;
     return store.update(ns, async cur => {
-      const matches = ifMatch && (ifMatch === "*" || ifMatch.split(",").map(s => s.trim().replace(/^W\//, "")).includes(cur.etag));
+      const matches = ifMatch && (ifMatch === "*" || ifMatch.split(",").map(s => s.trim().replace(/^W\//, "")).some(t => t === cur.etag || (v && t === viewTag(cur.etag, v))));
       if (ifMatch && !matches) {
         throw new HttpError(412, "snapshot changed since it was read (If-Match mismatch)", { etag: cur.etag });
       }
       const cc = content(); // a shared space's member: settings allow-list, createdBy, clock ownership (src/space-content.js)
+      if (v && !enc && !isEncrypted(cur.snapshot)) hide = stripHidden(cur.snapshot, incoming); // restricted projects
       if (cc) {
         if (enc || isEncrypted(cur.snapshot)) cc.refuseEncrypted();
         // the space's memory of what it purged and collected (src/space-grave.js), and the upload's writing node (?delta=)
@@ -120,7 +155,7 @@ function createService(store, config, clock = () => new Date()) {
       }
       snapshot.lastWriter = { deviceId: incoming.deviceId ?? null, deviceName: incoming.deviceName ?? null, at: now };
       return Object.assign({ snapshot, result: { ok: true, stats, clockSkewWarning, upToDate: upToDate === true && !claimed } }, ack(false) || { legacyUpload: true }); // upToDate: the uploader already has all of it; legacyUpload: a client without delta sync (src/delta.js)
-    }).then(r => Object.assign({}, r.result, { etag: r.etag }, r.delta ? { delta: r.delta } : {})); // delta: {epoch, vector} to continue a delta sync from
+    }).then(r => Object.assign({}, r.result, { etag: viewTag(r.etag, v) }, r.delta ? { delta: v ? Object.assign({}, r.delta, { epoch: viewEpoch(r.delta.epoch, v) }) : r.delta } : {}, hide && hide.length ? { hide } : {})); // delta: {epoch, vector} to continue a delta sync from; hide: records this member's device drops (restricted projects)
   }
 
   /* Before-write hook (Taskwarrior on-add / on-modify, wave B item 7; src/w10-int.js beforeWrite): when the account has
@@ -164,11 +199,23 @@ function createService(store, config, clock = () => new Date()) {
     return beforeWrite.run(ns, s, changes, now, { prior });
   }
   const withHookBudget = fn => hookBudget.run({ used: 0 }, fn);
+  /** Take the records the request's view hides out of s (in place); → {restore()} that puts them back, or null. A record
+      the write created with a hidden record's id is refused (409): ids are random, so this is a forged one. */
+  function hideAside(s) {
+    const v = view(); if (!v) return null;
+    const hid = v.hidden(s); if (!hid.size) return null;
+    const kept = [];
+    for (const k of hid) { const i = k.indexOf("/"); const c = k.slice(0, i), id = k.slice(i + 1); if (s[c] && Object.hasOwn(s[c], id)) { kept.push([c, id, s[c][id]]); delete s[c][id]; } }
+    return { restore() { for (const [c, id, r] of kept) { if (!s[c] || typeof s[c] !== "object") s[c] = {}; if (Object.hasOwn(s[c], id)) throw new HttpError(409, "an item with that id exists", { code: "id_taken" }); s[c][id] = r; } } };
+  }
   /** Mutate the namespace snapshot with a Trellis operation under the write lock. */
   async function mutate(ns, fn) {
     const r = await store.update(ns, async cur => {
       const s = cur.snapshot;
       if (isEncrypted(s)) throw encryptedError();
+      // restricted projects: a member's write works on the library it may see (hidden records are set aside: a REST, MCP or
+      // comment write cannot find, change, return or delete them; 404 like a missing record) and they go back unchanged
+      const aside = hideAside(s);
       const hook = beforeWrite ? await beforeWrite.wants(ns) : false;
       const beforeTasks = hook ? new Map(Object.entries(s.tasks || {}).map(([id, t]) => [id, JSON.stringify(t)])) : null;
       const now = clock();
@@ -192,6 +239,7 @@ function createService(store, config, clock = () => new Date()) {
         cc.settings(cc.changedSettings(was.settings, s.settings));
         ["tasks", "projects", "pages"].forEach((k, i) => Object.keys(s[k] || {}).forEach(id => { const r = s[k][id]; if (!was.ids[i].has(id) && r && typeof r === "object" && r.createdBy === undefined) r.createdBy = cc.memberId; }));
       }
+      if (aside) aside.restore();
       claim(ns, s); // a shared space's records carry its workspace (REST, capture: every server-side write)
       // the same record ceiling as a snapshot upload (TRELLIS_SYNC_MAX_ITEMS) for every server-side create: REST, capture,
       // e-mail in, incoming webhooks, CalDAV, MCP (wave 11, red team SRV residual); nothing is written past it
@@ -268,7 +316,9 @@ function createService(store, config, clock = () => new Date()) {
     if (tooDeep(body, MAX_DEPTH + 8)) throw new HttpError(400, `delta request is nested more than ${MAX_DEPTH} levels deep`, { code: "too_deep" });
     const cc = content(); if (cc && body && typeof body === "object" && body.enc === true) cc.refuseEncrypted(); // a plain space's content is checked
     // opts.hook: an API token's (or MCP's) push runs the before-write hook over the records it adds or changes (R11-04)
-    return delta.handle(ns, body, Object.assign({}, opts, { check: opts.hook ? (stored, merged, now) => checkWrite(ns, stored.tasks, merged, now) : null }));
+    // restricted projects: the member's view filters what the pull sends and what the push may touch (src/delta.js)
+    const v = view();
+    return delta.handle(ns, body, Object.assign({}, opts, { view: v ? { hidden: v.hidden, recHidden: v.recHidden, epoch: e => viewEpoch(e, v) } : null, check: opts.hook ? (stored, merged, now) => checkWrite(ns, stored.tasks, merged, now) : null }));
   }
 
   return { getData, getPlain, putData, mutate, withHookBudget, capture, emailIn, formIn, search, delta: deltaSync, deltaLog: delta, setNsWorkspace: fn => { nsWorkspace = fn || null; }, setBeforeWrite: h => { beforeWrite = h || null; } };

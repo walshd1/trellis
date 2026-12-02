@@ -573,6 +573,12 @@
           "markdownDescription": "Enables the path_open_kind command without any pre-configured scope."
         },
         {
+          "description": "Enables the quit_answer command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-quit-answer",
+          "markdownDescription": "Enables the quit_answer command without any pre-configured scope."
+        },
+        {
           "description": "Enables the secret_delete command without any pre-configured scope.",
           "type": "string",
           "const": "allow-secret-delete",
@@ -913,6 +919,12 @@
           "type": "string",
           "const": "deny-path-open-kind",
           "markdownDescription": "Denies the path_open_kind command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the quit_answer command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-quit-answer",
+          "markdownDescription": "Denies the quit_answer command without any pre-configured scope."
         },
         {
           "description": "Denies the secret_delete command without any pre-configured scope.",

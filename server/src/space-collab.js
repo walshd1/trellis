@@ -38,6 +38,9 @@
  * last CHAT_MAX]}, inbox.json {v: 1, seq, items: [the last INBOX_MAX; at most INBOX_PER per recipient]}, push.json
  * {v: 1, subs: {memberId: [sub]}}; subscriptions of members who left or were removed are never used (notices go to
  * active members only) and are dropped at the next registration.
+ * Restricted projects (src/space-share.js viewOf): a member does not get the link (ref) of a chat message to an item hidden
+ * from it, notices about such an item are not delivered to it (nor pushed), and its inbox leaves out notices about items
+ * hidden from it now.
  * Rate limits per member token: chat operations TRELLIS_SYNC_CHAT_RATE a minute (default 30), notices
  * TRELLIS_SYNC_NOTIFY_RATE a minute (default 60, each recipient counts); 429 {code: "collab_rate", retryAfterMs}.
  */
@@ -79,7 +82,7 @@ function boxShape(env, k) {
   return null;
 }
 
-function createSpaceCollab({ store, config, now, lookup, recheck, getLive, getPush = () => null, logger = null }) {
+function createSpaceCollab({ store, config, now, lookup, recheck, getLive, getPush = () => null, logger = null, hiddenFor = async () => null, canSee = async () => true }) {
   const file = (ns, f) => path.join(store.nsDir(ns), f);
   const chatRate = createLimiter(60000, config.chatRate == null ? 30 : config.chatRate, now);
   const noteRate = createLimiter(60000, config.notifyRate == null ? 60 : config.notifyRate, now);
@@ -147,7 +150,10 @@ function createSpaceCollab({ store, config, now, lookup, recheck, getLive, getPu
   }
   async function chatGet(res, auth, q, send) {
     const c = await read(auth.ns, "chat.json", emptyChat); const s = since(q);
-    const ops = c.ops.filter(o => o.n > s).slice(0, 500);
+    let ops = c.ops.filter(o => o.n > s).slice(0, 500);
+    // restricted projects: a message's link to an item hidden from this member goes (its text stays: it is the chat's)
+    const hid = ops.some(o => o.ref) ? await hiddenFor(auth) : null;
+    if (hid && hid.size) ops = ops.map(o => (o.ref && hid.has(o.ref.coll + "/" + o.ref.id) ? Object.assign({}, o, { ref: undefined }) : o));
     return send(res, 200, { seq: c.seq, floor: c.floor, ops, more: ops.length === 500 }, { "Cache-Control": "no-store" });
   }
 
@@ -171,6 +177,9 @@ function createSpaceCollab({ store, config, now, lookup, recheck, getLive, getPu
       const ex = cleanText(body.excerpt, 200); if (ex) item.excerpt = ex;
     }
     limit(noteRate, auth.id, to.length);
+    // restricted projects: a notice about an item goes only to the recipients who may see it (the others get nothing)
+    const reach = []; for (const m of to) if (!item.id || await canSee(auth.ns, sp, m, item.coll, item.id)) reach.push(m);
+    to.length = 0; to.push(...reach);
     const ns = await lock(auth.ns, async () => {
       await recheck(auth);
       const box = await read(auth.ns, "inbox.json", emptyInbox);
@@ -191,7 +200,9 @@ function createSpaceCollab({ store, config, now, lookup, recheck, getLive, getPu
   }
   async function inbox(res, auth, q, send) {
     const box = await read(auth.ns, "inbox.json", emptyInbox); const s = since(q);
-    const items = box.items.filter(x => x.to === auth.memberId && x.n > s).slice(0, 300);
+    let items = box.items.filter(x => x.to === auth.memberId && x.n > s).slice(0, 300);
+    const hid = items.some(x => x.id) ? await hiddenFor(auth) : null; // restricted projects: notices about items now hidden from me go
+    if (hid && hid.size) items = items.filter(x => !(x.id && hid.has(x.coll + "/" + x.id)));
     return send(res, 200, { seq: box.seq, items, more: items.length === 300 }, { "Cache-Control": "no-store" });
   }
 

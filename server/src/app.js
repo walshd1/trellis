@@ -647,6 +647,20 @@ function createApp(config, opts = {}) {
     }
     return out;
   }
+  /** Restricted projects (src/space-share.js viewOf): a member with a view does not read, replace or delete a file only
+      records hidden from it name (404 as for a missing file); a file a visible record or the space's chat names, or none names (an upload not yet
+      referenced), stays readable. */
+  async function attachmentSeen(ns, rel) {
+    const c = requestContext.getStore(); const v = c && c.view; if (!v) return;
+    const { snapshot } = await store.read(ns); if (isEncrypted(snapshot)) return;
+    const hid = v.hidden(snapshot); if (!hid.size) return;
+    const hidden = []; for (const k of hid) { const i = k.indexOf("/"); const m = snapshot[k.slice(0, i)]; if (m && typeof m === "object") hidden.push(m[k.slice(i + 1)]); }
+    const names = [rel, path.basename(rel)];
+    const hit = text => names.some(n => text.includes(n));
+    if (!hit(JSON.stringify(hidden))) return;
+    let chat = ""; try { chat = await fsp.readFile(path.join(store.nsDir(ns), "chat.json"), "utf8"); } catch (e) { chat = ""; }
+    if (!hit(JSON.stringify(v.filter(snapshot)) + chat)) throw new HttpError(404, "attachment not found");
+  }
   async function attachments(req, res, ns, segs, p) {
     const M = req.method;
     if (segs.length === 1 && segs[0] === "orphans" && (M === "POST" || M === "DELETE")) {
@@ -666,6 +680,7 @@ function createApp(config, opts = {}) {
       return send(res, 200, M === "DELETE" ? { deleted, skippedRecent } : { orphans, skippedRecent, dryRun: true });
     }
     const { full, rel } = attachmentPath(ns, segs);
+    try { await attachmentSeen(ns, rel); } catch (e) { if (M === "PUT") req.resume(); throw e; } // read, replace or delete: not a file only hidden records name
     if (M === "GET" || M === "HEAD") {
       let st;
       try { st = await fsp.stat(full); } catch { throw new HttpError(404, "attachment not found"); }

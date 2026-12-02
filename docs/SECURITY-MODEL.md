@@ -345,10 +345,43 @@ projects, so it could not enforce them).
 | Shared-page writes forging attribution | The server writes the page itself with the member's own node (field clocks, body blocks, `modifiedBy`), like a comment; the `base` check refuses a write over a newer version (409 with the current page) |
 | Limits | 2,000 shared pages and 2,000 projects with roles per space, 50 entries each; guest invites follow the invite limits (one use by default from the page dialog) |
 
-Residual: reads are not narrowed for members (a member, even one with a viewer project role, reads the whole space; hiding a
-project from some members needs filtered pulls and filtered live events: docs/P2P-MULTIUSER-PLAN.md 2.11); a guest's comment
+Residual: reads are narrowed only by restricted projects (5b‴ below; a member with a viewer project role reads the project);
+a guest's comment
 author names include members' names; chat attachments (round 10) live in the space's attachment store readable by every member,
 are uploaded only by editors and up, and are not offered in end-to-end spaces (they would be stored unsealed).
+
+### 5b‴. Restricted projects: the read side of project roles (deferred-items wave, package "d-collab")
+
+Code: `viewOf`, `hiddenKeys`, `recHidden`, `filterSnapshot` in `server/src/space-share.js`; the view on the request context
+(`server/src/spaces.js` authorize, `hiddenFor`, `canSee`, `blindTo`, `hiddenOf`); the filters in `server/src/service.js`
+(getData, getPlain, putData `stripHidden`, mutate `hideAside`, the member's epoch and ETag), `server/src/delta.js` (pulls, pushes,
+`wanted`, `hide`), `server/src/app.js` (`attachmentSeen`), `server/src/space-collab.js` (chat references, notices, inbox),
+`server/src/live.js` (per-record fan-out) and the 404 of `server/src/space-content.js` scopeRecord; the device side
+`hideRecords` in `app/js/spaces/spaces.js`, `env.hide` in `app/js/sync/sync-delta.js`, the dialog in `app/js/spaces/share-ui.js`.
+Tests: `server/test/space-restricted.test.js` RP-01…07 (every read path), `app/test/d-collab.smoke.js` DCOL-01 (three people on a
+real server). Plain spaces only.
+
+Who sees what: a project is hidden from a member with the project role "none", and from every member below admin without a role
+on it when the project is restricted. Admins and the owner see everything; guests keep seeing only their shared pages. Hidden with
+the project: its tasks and pages (a page explicitly shared with the member stays visible), subtasks of hidden tasks in any project,
+child pages of hidden pages.
+
+| Threat | Control |
+| --- | --- |
+| A member reads a hidden project's content through a full pull, REST, search or the shared-page route | The member's view filters the snapshot every read uses (`getData` / `getPlain`): the records are absent, single reads answer 404 as for a missing record, search finds nothing; the copy is marked `scoped` and its ETag carries the view's signature (no 304 serves a copy from another view) |
+| ...through a delta pull | Ops of hidden records are left out (no patch, no whole record, no `wanted` copy); the answer carries no digest of the full library; a record that moved out of sight is named in `hide` (its id only, never its content; with its hidden subtasks / child pages); the epoch a member is told is derived from its view, so after a change of access its devices take the snapshot exchange, which is filtered the same way |
+| ...through writes that answer with the record | REST, MCP-style and comment writes run on the library without the hidden records (`hideAside`; put back unchanged after), so they cannot find, change, return or delete one: 404 / "unknown project"; a record created with a hidden record's id is refused (409) |
+| A stale device copy brings hidden data back or deletes it | Pushes and snapshot uploads lose what the member may not touch before the merge: records whose stored copy is hidden, new records that would land hidden, tombstones of hidden records; they are named in `hide` and the device drops them (no tombstone, nothing logged); the scope rules (5b″) still refuse moving a visible record into a hidden project |
+| Attachments of hidden records | GET / PUT / DELETE of a file that only hidden records name answers 404; a file a visible record or the chat names stays readable |
+| Live channel, chat and notices leak titles or activity on hidden records | Presence, cursor, op and sync messages naming a hidden record are not delivered to members who may not see it (nor listed in a new stream's hello); a chat message's link to a hidden item is removed for them (the message text, written in the chat, stays); a mention about it is not delivered to them, and their inbox leaves out notices about items now hidden |
+| Privilege escalation | Only admins and the owner restrict projects or give "none" (the gate); admins and the owner cannot be given "none"; a restriction or role change is audited and applies to the next request (the view is read from space.json for every request) |
+
+Residual: ids of hidden records can appear in a `hide` list when they moved out of the member's sight (no content); the
+"changed" live event names no record, so a member learns that something changed when a hidden record does; a task's relations
+and other fields that name record ids (dependencies, tombstone ids) can carry the id of a hidden record; a member who saw a
+project before it was restricted keeps what it copied elsewhere (the server can only stop sending). End-to-end encrypted spaces:
+the server holds sealed data it cannot read or filter, so project roles and restrictions are refused there (409 `encrypted`);
+hiding a project there would need a per-project key (a sub-roster), out of scope.
 
 ### 5c. Direct sync between devices (steps P4–P7a)
 

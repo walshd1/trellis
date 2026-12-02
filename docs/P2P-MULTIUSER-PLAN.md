@@ -688,13 +688,19 @@ The block editor (`js/notes/editor.js`) needs hooks: `onBlockInput(blockId, befo
 - Server: vendored lib, `validateSnapshot` caps, counted in `mergeWork`.
 - Migration: none. Absent means last writer wins. Older clients carry `_seq` as data, and their edits make `_clk` stale, which gives the whole-record rule.
 
-## 2.11 Per-page shares, guests and project roles (round 10: built), and private projects (plan)
+## 2.11 Per-page shares, guests and project roles (round 10: built), and restricted projects (built)
 
 Built (server/src/space-share.js; docs/SECURITY-MODEL.md 5b″): page shares `{page: {member: view|comment|edit}}`, the guest role
 (its own default-deny gate list), project roles `{project: {member: viewer|commenter|editor}}` as an override of the space role,
 enforced on every write path; "Shared with me", People with access and Project roles on the device. Plain spaces only.
 
-Not built: **private projects** (members without a role on a project do not see it). Plan: (1) a project-level `visibility:
+Built in the deferred-items wave (package "d-collab"; app/CONTRACT.md "Restricted projects", docs/SECURITY-MODEL.md 5b‴): a
+project role "none" and a project-level `restricted` flag (space.json `restricted: {projectId: true}`): a restricted project is
+seen only by admins, the owner and members given a role on it. Every read path filters by the member's view; a delta pull
+filters the ops of the shared log by the server's current copy instead of keeping a per-member watermark: an op that may have
+moved a record out of sight names it in `hide`, one that moved it into sight brings it back whole in `wanted`, and a change of
+access changes the member's epoch (its devices take the filtered snapshot exchange). End-to-end spaces still refuse it.
+The round-10 plan, for reference: (1) a project-level `visibility:
 "members"` flag in space.json; (2) the server filters what it serves: `GET /v1/data` and REST reads leave out the project, its
 tasks and pages for members outside it; delta pulls filter entries by record (the delta log keeps per-entry record ids, so a
 filtered pull answers a member-specific HAVE; a member's vector then no longer equals the log position, so the server keeps a

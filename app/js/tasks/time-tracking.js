@@ -996,7 +996,8 @@ function spDayOpen(d = spDay()) {
 window.addEventListener("beforeunload", e => {
   try { if (S.settings.tracking) { spTick(true); } } catch (x) {}
   // Settings → Choose how Trellis works → Warn before closing with the day unfinished (C72; on in the Super Productivity preset):
-  // the browser's own "Leave site?" prompt (a page can't word it); the desktop app's close button keeps Trellis in the tray
+  // the browser's own "Leave site?" prompt (a page can't word it); the desktop app asks on a real quit (js/platform/native-shell.js
+  // createQuitGuard: the tray's Quit, a close button set to quit), its close button otherwise keeps Trellis in the tray
   try { if (S.settings.warnUnfinishedDay && spDayOpen()) { e.preventDefault(); e.returnValue = "unfinished"; } } catch (x) {}
 });
 SP._h = { spDay, spTsd, spWorkDay, spMetrics, spAddSec, spCounterVal, spOwnSec, spSubIds, spParentId, spStop, spIsFriday, H }; // for js/tasks/time-tracking-ui.js

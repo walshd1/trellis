@@ -30,7 +30,9 @@
  *     merge, so an unchanged or stale copy a device sends along passes) needs the editor rank on it, in the server's copy and
  *     in the result (a task moved out of a project it may not edit, or into one, is refused), and so does a purge of a
  *     record; synced settings need the space's editor role → 403 scope_forbidden. REST writes (src/service.js mutate) are checked on the records they changed;
- *     server-side writes a route has checked itself (comments, shared pages) set `trusted`.
+ *     server-side writes a route has checked itself (comments, shared pages) set `trusted`. A record in a project hidden
+     from the member (effective rank -1: role "none" or a restricted project, src/space-share.js) answers 404 not_found
+     instead, so a write cannot tell a hidden record from a missing one;
  * So `_clk`-derived attribution (node → member) is authoritative in plain spaces. Server-side writes (REST, comments, public
  * form answers) are the server's own and need no clock; REST creates by a member get createdBy = that member.
  *
@@ -118,6 +120,7 @@ function createContentCheck({ memberId, nodes, settingsAllow, scope = null }) {
   function scopeRecord(coll, id, a, b) {
     if (!scope || self.trusted) return;
     const g = scope.get();
+    for (const r of [a, b]) if (r !== undefined && effRank(scope.rank, g, coll, id, isObj(r) ? r : null) < 0) throw new HttpError(404, `${coll}/${String(id).slice(0, 80)}: not found`, { code: "not_found" }); // hidden from this member (a restricted project): it does not exist for it
     for (const r of [a, b]) if (r !== undefined && effRank(scope.rank, g, coll, id, isObj(r) ? r : null) < EDITOR) throw forbidden(`${coll}/${String(id).slice(0, 80)}: you may not change ${coll === "projects" ? "this project" : coll === "pages" ? "this page" : "items of this project"} (your role on it is below editor)`, "scope_forbidden", { coll, id: String(id).slice(0, 80) });
   }
   const allow = new Set(Array.isArray(settingsAllow) ? settingsAllow : []);
