@@ -10,9 +10,9 @@
  *   Authenticated (bearer token; API tokens: GET needs `read`, the rest `write`; project-limited and capture tokens refused):
  *   GET    /v1/publish                     → {items: [{id, kind, ref, title, url, createdAt, updatedAt, expiresAt, views, pending}]}
  *   POST   /v1/publish                     {kind: "page"|"view"|"form", ref, title, doc, expiresAt?} → 201 {id, url, path, …}
- *   PUT    /v1/publish/<id>                {title?, doc?, expiresAt?} → the item (same link)
+ *   PUT    /v1/publish/<id>                {title?, doc?, expiresAt?, alias?} → the item (same link)
  *   DELETE /v1/publish/<id>                unpublish (the link answers 404 at once; queued form answers go too)
- *   POST   /v1/publish/<id>/rotate         a new link; the old one stops working
+ *   POST   /v1/publish/<id>/rotate         a new link; the old one stops working (and the custom address goes too)
  *   GET    /v1/publish/<id>/submissions    queued form answers (encrypted libraries) → {items: [{id, at, fields: [{label, value}]}]}
  *   DELETE /v1/publish/<id>/submissions?ids=a,b   drop answers the device has turned into tasks
  *   Public (no token; the link is the credential):
@@ -42,6 +42,12 @@
  *   DATA_DIR/_published.json = {sha256(slug): {ns, id}} (lookup without keeping slugs in the index), DATA_DIR/_publish.key (the
  *   form-token key, made once). Slugs: 24 random bytes, base64url (192 bits). Limits: 100 items per namespace, each doc at most
  *   publishMaxBytes (default 6 MB, images included). Expired items answer 410 and are removed.
+ * Custom addresses (round 10, FULL-APPFLOWY 130): POST / PUT {alias: "team-plan" | null} gives an item a readable address
+ *   /p/<alias> next to its random link (which keeps working): 3-60 characters, lower-case letters, digits and single inner
+ *   hyphens (ALIAS_RE), unique on the server (the same index: 409 alias_taken when another item holds it, or held it within its
+ *   last five addresses). A changed alias keeps the item's last five as redirects (301 to the current one) for as long as the
+ *   item lives; unpublishing frees all of them; "New link" (rotate) drops the alias and its redirects too, so every old
+ *   address stops working. An alias is public by choice: anyone can guess a readable name, unlike the random link.
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
@@ -55,6 +61,7 @@ let R; try { R = require("../vendor/doc-render.js"); } catch (e) { R = require("
 const KINDS = ["page", "view", "form"];
 const ID_RE = /^[a-f0-9]{32}$/;
 const SLUG_RE = /^[A-Za-z0-9_-]{24,64}$/;
+const ALIAS_RE = /^[a-z0-9](?:[a-z0-9]|-(?!-)){1,58}[a-z0-9]$/, ALIAS_OLD_MAX = 5; // a custom address (round 10)
 const MAX_ITEMS = 100, MAX_SUBS = 500, FORM_MAX_BODY = 32 * 1024, TOKEN_TTL = 24 * 3600e3;
 const MAX_TALK = 1000, MAX_TALK_ROW = 100, MAX_HELD = 200, MAX_VOTES = 5000, TALK_TTL = 2 * 3600e3, KEY_RE = /^[A-Za-z0-9_-]{1,64}$/, LAYOUTS = ["table", "list", "kanban"];
 const str = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, n);
@@ -138,10 +145,31 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
   const cleanExpiry = v => { if (v == null || v === "") return null; const t = typeof v === "number" ? v : Date.parse(v); if (!Number.isFinite(t)) throw new HttpError(400, "expiresAt must be a date"); if (t <= now()) throw new HttpError(400, "expiresAt must be in the future"); return t; };
   const newSlug = () => crypto.randomBytes(24).toString("base64url");
   const urlOf = (base, slugv) => `${base}/p/${slugv}`;
-  const view = (it, base) => ({ id: it.id, kind: it.kind, ref: it.ref, title: it.title, url: urlOf(base, it.slug), path: "/p/" + it.slug, createdAt: it.createdAt, updatedAt: it.updatedAt, expiresAt: it.expiresAt || null, views: it.views || 0 });
+  const view = (it, base) => ({ id: it.id, kind: it.kind, ref: it.ref, title: it.title, url: urlOf(base, it.slug), path: "/p/" + it.slug, alias: it.alias || null, aliasUrl: it.alias ? urlOf(base, it.alias) : null, createdAt: it.createdAt, updatedAt: it.updatedAt, expiresAt: it.expiresAt || null, views: it.views || 0 });
+  /** Every address of an item but its random slug: the alias and the redirects kept for old aliases. */
+  const aliasesOf = it => [it.alias].concat(Array.isArray(it.oldAliases) ? it.oldAliases : []).filter(a => typeof a === "string" && a);
+  /**
+   * Give item `it` (of namespace ns) the custom address `alias` (null: none) in the index, under its lock: unique on the
+   * server (409 alias_taken), the previous alias kept as a redirect (at most ALIAS_OLD_MAX, the oldest freed). Changes `it`;
+   * the caller writes it.
+   */
+  async function setAlias(ns, it, alias) {
+    if (alias !== null && (typeof alias !== "string" || !ALIAS_RE.test(alias))) throw new HttpError(400, "a custom address is 3-60 lower-case letters, digits and single hyphens (not at the start or end)", { code: "alias_invalid" });
+    if ((alias || null) === (it.alias || null)) return;
+    await editIndex(ix => {
+      if (alias) { const e = ix[sha256(alias)]; if (e && (e.ns !== ns || e.id !== it.id)) throw new HttpError(409, "that address is taken on this server; pick another", { code: "alias_taken" }); }
+      const old = (Array.isArray(it.oldAliases) ? it.oldAliases : []).filter(a => a !== alias);
+      if (it.alias) old.unshift(it.alias);
+      for (const a of old.slice(ALIAS_OLD_MAX)) delete ix[sha256(a)];
+      it.oldAliases = old.slice(0, ALIAS_OLD_MAX);
+      for (const a of it.oldAliases) ix[sha256(a)] = { ns, id: it.id, moved: true };
+      if (alias) ix[sha256(alias)] = { ns, id: it.id, alias: true };
+      it.alias = alias || null;
+    });
+  }
 
   async function remove(ns, it) {
-    await editIndex(ix => { delete ix[sha256(it.slug)]; });
+    await editIndex(ix => { delete ix[sha256(it.slug)]; for (const a of aliasesOf(it)) delete ix[sha256(a)]; });
     let talkBytes = 0; try { talkBytes = (await fsp.stat(talkFile(ns, it.id))).size; } catch (e) { /* none */ }
     await fsp.rm(file(ns, it.id), { force: true }); await fsp.rm(subsFile(ns, it.id), { force: true }); await fsp.rm(talkFile(ns, it.id), { force: true });
     if (quota && talkBytes) await quota.freed(ns, talkBytes);
@@ -172,8 +200,10 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
       return store.withLock("publish:" + ns, async () => {
         if ((await list(ns)).length >= MAX_ITEMS) throw new HttpError(409, `this server keeps at most ${MAX_ITEMS} published items per sync space; unpublish one first`);
         const it = { id: crypto.randomBytes(16).toString("hex"), slug: newSlug(), kind: b.kind, ref: str(b.ref, 200), title: str(b.title, 300) || "Untitled", doc, createdAt: now(), updatedAt: now(), expiresAt, views: 0, enc: !!encrypted };
-        await atomicWrite(file(ns, it.id), JSON.stringify(it));
+        if (b.alias !== undefined && b.alias !== null && (typeof b.alias !== "string" || !ALIAS_RE.test(b.alias))) throw new HttpError(400, "a custom address is 3-60 lower-case letters, digits and single hyphens (not at the start or end)", { code: "alias_invalid" });
         await editIndex(ix => { ix[sha256(it.slug)] = { ns, id: it.id }; });
+        if (b.alias) { try { await setAlias(ns, it, b.alias); } catch (e) { await editIndex(ix => { delete ix[sha256(it.slug)]; }); throw e; } }
+        await atomicWrite(file(ns, it.id), JSON.stringify(it));
         return send(res, 201, view(it, base));
       });
     }
@@ -188,13 +218,14 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
       if (b.title !== undefined) it.title = str(b.title, 300) || "Untitled";
       if (b.expiresAt !== undefined) it.expiresAt = cleanExpiry(b.expiresAt);
       it.updatedAt = now(); it.enc = !!encrypted;
+      if (b.alias !== undefined) await store.withLock("publish:" + ns, () => setAlias(ns, it, b.alias === "" ? null : b.alias));
       await atomicWrite(file(ns, it.id), JSON.stringify(it));
       return send(res, 200, view(it, base));
     }
     if (seg.length === 3 && seg[2] === "rotate" && M === "POST") {
-      const it = await getItem(ns, id); const old = it.slug; it.slug = newSlug(); it.updatedAt = now();
+      const it = await getItem(ns, id); const old = it.slug; const gone = aliasesOf(it); it.slug = newSlug(); it.updatedAt = now(); it.alias = null; it.oldAliases = [];
       await atomicWrite(file(ns, it.id), JSON.stringify(it));
-      await editIndex(ix => { delete ix[sha256(old)]; ix[sha256(it.slug)] = { ns, id: it.id }; });
+      await editIndex(ix => { delete ix[sha256(old)]; for (const a of gone) delete ix[sha256(a)]; ix[sha256(it.slug)] = { ns, id: it.id }; });
       return send(res, 200, view(it, base));
     }
     if (seg.length === 3 && seg[2] === "submissions") {
@@ -330,16 +361,18 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
     if (throttled()) return answer(429, "Too many requests", "Too many requests. Try again later.", { "Retry-After": "600" });
     if (viewsPerIp.exceeded(ip)) return answer(429, "Too many requests", "Too many requests. Try again later.", { "Retry-After": "60" });
     const slugv = m[1];
-    if (!SLUG_RE.test(slugv)) { authFailed(); return answer(404, "Not found", "There is nothing here."); }
+    if (!SLUG_RE.test(slugv) && !ALIAS_RE.test(slugv)) { authFailed(); return answer(404, "Not found", "There is nothing here."); }
     const ent = (await loadIndex())[sha256(slugv)];
     if (!ent || !/^[a-f0-9]{64}$/.test(ent.ns) || !ID_RE.test(ent.id)) { authFailed(); return answer(404, "Not found", "There is nothing here."); }
     const it = await readJsonFile(file(ent.ns, ent.id), null);
-    if (!it || it.slug !== slugv) { authFailed(); return answer(404, "Not found", "There is nothing here."); }
+    // an old custom address of a live item: a permanent redirect to its current one (round 10)
+    if (it && it.alias && it.slug !== slugv && it.alias !== slugv && Array.isArray(it.oldAliases) && it.oldAliases.includes(slugv) && (req.method === "GET" || req.method === "HEAD")) { res.writeHead(301, { Location: "/p/" + it.alias, "Cache-Control": "no-store", "Content-Length": "0", "Referrer-Policy": "no-referrer" }); res.end(); return true; }
+    if (!it || (it.slug !== slugv && !(it.alias && it.alias === slugv))) { authFailed(); return answer(404, "Not found", "There is nothing here."); }
     if (it.expiresAt && it.expiresAt <= now()) { await remove(ent.ns, it); return answer(410, "Link expired", "This link has expired."); }
     if (req.method === "GET" || req.method === "HEAD") {
       const body = Buffer.from(htmlOf(it, nonce, slugv, "", talkOn(it) ? await loadTalk(ent.ns, it.id) : null, ip));
       // count the view before answering, so the owner's list never trails a view that has already been served
-      await store.withLock("publish:" + ent.ns, async () => { const cur = await readJsonFile(file(ent.ns, it.id), null); if (cur && cur.slug === slugv) { cur.views = (cur.views || 0) + 1; await atomicWrite(file(ent.ns, it.id), JSON.stringify(cur)); } }).catch(() => {});
+      await store.withLock("publish:" + ent.ns, async () => { const cur = await readJsonFile(file(ent.ns, it.id), null); if (cur && (cur.slug === slugv || cur.alias === slugv)) { cur.views = (cur.views || 0) + 1; await atomicWrite(file(ent.ns, it.id), JSON.stringify(cur)); } }).catch(() => {});
       res.writeHead(200, Object.assign(headers(nonce, it.kind === "form" || talkOn(it)), { "Content-Length": String(body.length) })); res.end(req.method === "HEAD" ? undefined : body);
       return true;
     }
