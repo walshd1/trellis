@@ -40,6 +40,8 @@
     "w12n.cslLocHint",
     "om.fileExisting",
     "r10c.*",
-    "lock.pk*"
+    "lock.pk*",
+    "lzf.plg",
+    "lzf.plgH"
   ]
 }

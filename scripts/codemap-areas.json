@@ -606,7 +606,12 @@
   "js/integrations/plugins.js": {
    "area": "integrations",
    "to": "js/integrations/plugins.js",
-   "note": "From js/org-extra.js (step 3), at its slot in section order. Ends with the ox files' closing scheduleRender(), last at the slot as before."
+   "note": "From js/org-extra.js (step 3), at its slot in section order. Since the d-plugins package: the start-up part (OrgX.pluginTask / pluginFields) and the \"plugins\" Lazy group's stubs (Features → Plug-ins); the runner moved to plugin-runner.js."
+  },
+  "js/integrations/plugin-runner.js": {
+   "area": "integrations",
+   "to": "js/integrations/plugin-runner.js",
+   "note": "Was the second half of js/integrations/plugins.js: the plug-in runner (window.OrgPlugins), first file of the \"plugins\" Lazy group."
   },
   "js/spaces/p2p-app.js": {
    "area": "spaces",
@@ -1591,7 +1596,7 @@
   "js/integrations/plugin-objects.js": {
    "area": "integrations",
    "to": "js/integrations/plugin-objects.js",
-   "note": "From js/wave9-data.js (step 3), at its slot in section order. Creates window.W9D (the merged test hook)."
+   "note": "From js/wave9-data.js (step 3). Part of the \"plugins\" Lazy group since the d-plugins package; the W9D hub it created moved to js/tasks/default-times.js."
   },
   "js/tasks/default-times.js": {
    "area": "tasks",

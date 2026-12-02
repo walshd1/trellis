@@ -61,15 +61,19 @@ const TWH = (() => {
   }, Store.PRIO.INTERCEPT + 5);
 
   /* ---------------------------------------------------------------- sandboxed plug-ins: answers applied right after the write */
-  const PLG = window.OrgPlugins; // js/integrations/plugins.js
+  /* The plug-in runner loads with the "plugins" Lazy group (js/integrations/plugins.js; Features → Plug-ins). Once the whole group
+     is loaded (Hooks "plugins:loaded", before any plug-in starts) the hook boot code goes last into PLUGIN_BOOT, as when every
+     plug-in file loaded at start-up, and the hook calls join the API; while the group is off there are no plug-ins to call. */
+  let PLG = null;
   const plgHooks = new Map(); // plug-in id → Set of events
   const waiting = new Map(); // request id → {id, ev, plugin, at, timer}
   let seqN = 0;
-  PLUGIN_BOOT.push(`(function(){var T=window.trellis;if(!T)return;var H={};function reg(ev,f){(H[ev]=H[ev]||[]).push(f);parent.postMessage({oxCall:"hooks.register",id:0,args:[ev]},"*");}
+  Hooks.on("plugins:loaded", P => {
+    PLG = P;
+    PLUGIN_BOOT.push(`(function(){var T=window.trellis;if(!T)return;var H={};function reg(ev,f){(H[ev]=H[ev]||[]).push(f);parent.postMessage({oxCall:"hooks.register",id:0,args:[ev]},"*");}
 T.on("hook:call",function(d){var out=null;(H[d.ev]||[]).forEach(function(f){if(out&&(out===false||out.reject))return;try{var r=d.ev==="beforeAdd"?f(out&&typeof out==="object"?out:d.task):f(d.old,out&&typeof out==="object"?out:d.task);if(r===false||(r&&typeof r==="object"))out=r;}catch(e){}});parent.postMessage({oxCall:"hooks.answer",id:0,args:[d.req,out]},"*");});
 T.on("hook:event",function(d){(H[d.ev]||[]).forEach(function(f){try{f()}catch(e){}});});
 T.hooks={beforeAdd:function(f){reg("beforeAdd",f)},beforeModify:function(f){reg("beforeModify",f)},onLaunch:function(f){reg("launch",f)},onExit:function(f){reg("exit",f)}};})();`);
-  if (PLG && PLG.API) {
     const pluginOf = r => Object.keys(PLG.running).find(k => PLG.running[k] === r);
     Object.assign(PLG.API, {
       "hooks.register": ([ev], r) => { if (!EVENTS.includes(ev)) throw new Error("unknown hook " + String(ev).slice(0, 20)); const id = pluginOf(r); if (!id) return false; if (!plgHooks.has(id)) plgHooks.set(id, new Set()); plgHooks.get(id).add(ev); if (ev === "launch" && S.ready) post(id, "hook:event", { ev: "launch" }); return true; },
@@ -77,7 +81,7 @@ T.hooks={beforeAdd:function(f){reg("beforeAdd",f)},beforeModify:function(f){reg(
         if (ms > BUDGET) { note({ hook: w.ev, name: r.name, kind: "slow", ms }); return false; }
         answer(w, out, r.name); return true; },
     });
-  }
+  });
   /** Send an event to a running plug-in's frame (ignored when the frame is gone). */
   function post(id, event, data) { const r = PLG && PLG.running[id]; if (!r) return; try { r.frame.contentWindow.postMessage({ oxEvent: event, data }, "*"); } catch (e) { /* frame gone */ } }
   /** Act on a plug-in hook's answer: a refusal undoes the change (noted, with a toast), changes are applied as a system write. */

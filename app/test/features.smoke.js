@@ -30,6 +30,7 @@ const GROUPS = {
   docsai: { files: ["js/notes/docs-ai-ui.js"], key: "featDocsAI" },
   docsorg: { files: ["js/notes/docs-org-ui.js"] },
   timetracking: { files: ["js/tasks/time-tracking-ui.js"], key: "featTimeTracking" },
+  plugins: { files: ["js/integrations/plugin-runner.js", "js/integrations/plugins-api.js", "js/integrations/plugin-api-folders.js", "js/integrations/plugin-commands.js", "js/integrations/plugin-objects.js", "js/integrations/plugin-packages.js"], global: "OrgPlugins", key: "featPlugins" }, // test/d-plugins.smoke.js DPL-xx
   filterbuilder: { files: ["js/views/filter-builder.js"], always: true }, // no switch: part of the saved filter dialog
   database: { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js"], always: true }, // no switch: the database views (Tier 2)
   editor: { files: ["js/notes/editor.js", "js/notes/editor-tables.js"], always: true }, // no switch: the block editor's editing part
@@ -121,7 +122,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => !!document.querySelector("#viewBody .vx-metrics"))) && !(await ev(() => !!document.querySelector('#side [data-route="summary"]'))), "Progress shows no metrics charts and the Summary entry is hidden");
     ok(requested(p, GROUPS.reports.files).length === 0, "reports.js is not requested");
     await ev(() => go("inbox"));
-  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featDocsHistory: false, featPublish: false, featDocComments: false, featDocsAI: false, featImporters: false, featCalSync: false, featPlaneHome: false, featTimeTracking: false } });
+  }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featDocsHistory: false, featPublish: false, featDocComments: false, featDocsAI: false, featImporters: false, featCalSync: false, featPlaneHome: false, featTimeTracking: false, featPlugins: false } });
 
   await T("FT-03", async ({ p, ok, ev, wait }) => {
     await wait(800);
@@ -139,7 +140,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
   await T("FT-04", async ({ ok, ev }) => {
     const KEYED = [["office", "featOffice"], ["taskwarrior", "featTaskwarrior"], ["activity", "featActivity"], ["gallery", "featGallery"], ["reports", "featReports"], ["whiteboard", "featWhiteboard"], ["connectors", "featConnectors"], ["obsidian", "featObsidian"],
       ["history", "featDocsHistory"], ["publish", "featPublish"], ["comments", "featDocComments"], ["docsai", "featDocsAI"],
-      ["importers", "featImporters"], ["calsync", "featCalSync"], ["planehome", "featPlaneHome"], ["timetracking", "featTimeTracking"]];
+      ["importers", "featImporters"], ["calsync", "featCalSync"], ["planehome", "featPlaneHome"], ["timetracking", "featTimeTracking"], ["plugins", "featPlugins"]];
     const cases = await ev(KEYED => {
       const keep = S.settings; const out = {};
       const at = (s, id) => { S.settings = s; try { return Lazy.on(id); } finally { S.settings = keep; } };

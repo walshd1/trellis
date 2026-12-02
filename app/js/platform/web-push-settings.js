@@ -122,4 +122,8 @@
   try { if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) navigator.serviceWorker.addEventListener("message", e => { const d = e && e.data; if (d && d.type === "trellis-open-task" && d.id && S.tasks[d.id] && typeof openDrawer === "function") openDrawer(d.id); }); } catch (e) { /* */ }
   (function openFromHash() { const m = /^#task\/([^/?#]+)/.exec(location.hash || ""); if (m && typeof openDrawer === "function") setTimeout(() => { const id = decodeURIComponent(m[1]); if (S.tasks[id]) openDrawer(id); }, 400); })();
   W._h = { $1, IT, META, api, apps, artifact, refresh, server, cat, errMsg, msgHTML, say, PF, env };
+  // the w10i files' shared styles (here since js/integrations/plugin-packages.js, which had them, loads with the plug-ins)
+  addStyle(`.w10i-small{font-size:12px}.w10i-grow{flex:1;min-width:0}.w10i-wrap{overflow-wrap:anywhere;word-break:break-word}.w10i-row{gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
+    .w10i-list{gap:6px}.w10i-h{margin:12px 0 4px;font-size:13px}.w10i-evs{flex-wrap:wrap;gap:10px}.w10i-ev{font-size:12px;display:inline-flex;gap:4px;align-items:center}
+    .w10i-secret{display:block;overflow-wrap:anywhere}.w10i-note{font-size:12px}`);
 })();

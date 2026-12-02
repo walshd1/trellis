@@ -19,7 +19,7 @@ const T = async (id, fn, o = {}) => {
     return r.fulfill({ status: out.status || 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "content-type": "application/json" }, body: typeof out.body === "string" ? out.body : JSON.stringify(out.body === undefined ? {} : out.body) });
   });
   await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
-  const ready = () => p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof W5BUI !== "undefined");
+  const ready = () => p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof W5BUI !== "undefined").then(() => p.evaluate(() => Lazy.load("plugins"))); // + the "plugins" Lazy group (start-up scripts before d-plugins)
   await p.goto(APP + "#" + (o.hash || "inbox")); await ready();
   await p.addStyleTag({ content: "#alerts{display:none!important}" });
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);

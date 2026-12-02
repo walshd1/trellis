@@ -7,7 +7,7 @@ const { chromium } = require("playwright");
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
-const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 }).then(() => p.evaluate(() => Lazy.load("plugins"))); // + the "plugins" Lazy group (start-up scripts before d-plugins)
 const PAYLOADS = [
   `<img src=x onerror="window.__xss=(window.__xss||0)+1">`,
   `<svg onload="window.__xss=(window.__xss||0)+1"><circle r=1></svg>`,

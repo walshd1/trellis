@@ -17,7 +17,7 @@ const T = async (id, fn, o = {}) => {
   if (o.routes) await o.routes(p);
   if (o.init) await p.addInitScript(o.init);
   if (o.clock !== false) await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
-  await p.goto((o.url || APP) + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
+  await p.goto((o.url || APP) + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await p.evaluate(() => Lazy.load("plugins"));
   await p.addStyleTag({ content: "#alerts{display:none!important}" });
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(200));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
@@ -276,7 +276,7 @@ const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:w6d-1\r\nDTST
     ok(/nas\.tail1234\.ts\.net:8787/.test(await b()) && /plain HTTP/.test(await b()), "banner on the main views: " + await b());
     await go("next"); ok(!!(await b()), "also on other lists");
     await p.click('#viewBody [data-act="w6d-http-hide"]'); await wait(150); ok(!(await b()), "dismissed");
-    await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await wait(300); await go("inbox");
+    await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await p.evaluate(() => Lazy.load("plugins")); await wait(300); await go("inbox");
     ok(!(await b()), "stays dismissed for this server after reload");
     await ev(() => TrellisStorage.meta.set("w5dServer", { url: "http://192.168.1.20:8787", token: "x" })); await go("focus");
     ok(/192\.168\.1\.20/.test(await b()), "a different server shows it again (LAN http is unencrypted too)");

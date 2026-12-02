@@ -1,26 +1,16 @@
-/* Plug-in object model and limits (W9D: the merged test hook and the shared Settings helpers W9D._h; prefix w9d, strings w9d.*).
+/* Plug-in object model and limits (W9D; prefix w9d, strings w9d.*). Loads lazily (lazy, loaded by js/integrations/plugins.js
+ * Lazy.group("plugins")), not at start-up; the W9D hub the other w9d files use (W9D._h) is js/tasks/default-times.js's.
  * What plug-ins may write: reminders, attachments, recurrence, UDAs and the other task fields, each checked and capped (W9D.LIMITS,
  * W9D.modelFields), a per-plug-in quota of new tasks, and the PLUGIN_BOOT additions that give plug-ins the wider API.
- * Also the W9D hub other w9d files use (W9D._h: META, refresh, say, msgHTML, deviceId, deviceName, sec, swHTML …), so it loads
- * at start-up. Registers: Layers "orgx:pluginTask" and "plugin:projects.update"; PLUGIN_BOOT. Tests: test/org-extra.smoke.js,
+ * Registers: Layers "orgx:pluginTask" and "plugin:projects.update"; PLUGIN_BOOT. Tests: test/org-extra.smoke.js,
  * test/wave7-data.smoke.js, test/wave9-data.smoke.js. */
 "use strict";
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
-  const W = window.W9D = { msg: {}, busy: {}, polls: 0 };
-  const { META, msgHTML, cat, deviceId } = settingsKit(W, "w9d"); // js/core/core.js (refresh and say stay: Settings, else the body)
-  /** Redraw after a change: Settings while a Settings page is open, else the body. */
-  const refresh = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); else if (typeof renderBody === "function") renderBody(); };
-  const say = (k, msg, kind = "") => { W.msg[k] = msg ? { msg, kind } : null; refresh(); };
-  const $q = $; // js/core/core.js
-  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, DT_RE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/, TIME_RE = /^\d{2}:\d{2}$/;
-  const deviceName = () => META().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : "") || "";
+  const W = window.W9D; if (!W) return;
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, DT_RE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
   const J = JSON.stringify;
-  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-  const live = t => !!(t && !t.deletedAt);
-  const sec = (id, title, html, c) => { SETTINGS_SECTIONS.push({ id, title, html }); cat(id, c); };
-  /** A switch row (checkbox with label and optional sub-line) bound to ACT act. */
-  const swHTML = (act, on, label, sub) => `<label class="switch"><input type="checkbox" data-act-change="${act}" ${on ? "checked" : ""}><span>${esc(label)}${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span></label>`;
+  const { live } = W._h; // js/tasks/default-times.js
 
   /* ======================================================================
      1. PLUG-IN OBJECT MODEL (OmniFocus 60) AND LIMITS (OmniFocus gap 10)
@@ -206,7 +196,7 @@
     API["tasks.update"] = ([id, f], r) => { const fields = checkUpdate(id, f); updateTask(id, fields, { by: pluginBy(r) }); return OrgX.pluginTask(S.tasks[id], S.projects); };
     API["tasks.addMany"] = ([list], r) => { const all = items(list).map((x, i) => checkAdd(x, i)); quota(r, all.length); return all.map(f => OrgX.pluginTask(createTask(Object.assign({ status: "inbox" }, f), { by: pluginBy(r) }), S.projects)); };
     API["tasks.updateMany"] = ([list], r) => { const all = items(list).map((x, i) => { if (!x || typeof x !== "object") throw new Error(`item ${i}: expected {id, fields}`); return [x.id, checkUpdate(x.id, x.fields, i)]; }); return all.map(([id, f]) => { updateTask(id, f, { by: pluginBy(r) }); return OrgX.pluginTask(S.tasks[id], S.projects); }); };
-    const hasU = x => !!x && typeof x === "object" && own(x, "uda");
+    const hasU = x => !!x && typeof x === "object" && hasOwn(x, "uda");
     ["tasks.add", "tasks.update", "tasks.addMany", "tasks.updateMany"].forEach(k => {
       const f0 = API[k], many = /Many$/.test(k), upd = /update/.test(k);
       API[k] = (a, r) => {
@@ -261,7 +251,4 @@
   const BOOT9 = `(function(){var n=0,p={};addEventListener("message",function(e){if(e.source!==parent)return;var d=e.data||{};if(d.oxReply&&p[d.oxReply]){var q=p[d.oxReply];delete p[d.oxReply];d.error?q.j(new Error(d.error)):q.r(d.result);}});function c(m,a){return new Promise(function(r,j){var id="w9"+(++n);p[id]={r:r,j:j};parent.postMessage({oxCall:m,id:id,args:a},"*");});}
 var t=window.trellis;t.tasks.addMany=function(l){return c("tasks.addMany",[l])};t.tasks.updateMany=function(l){return c("tasks.updateMany",[l])};t.tasks.page=function(q,o){return c("tasks.page",[q||"",o||{}])};t.limits=function(){return c("limits",[])};})();`;
   PLUGIN_BOOT.push(BOOT9);
-  W._h = { META, refresh, say, msgHTML, $q, DATE_RE, TIME_RE, deviceId, deviceName, live, sec, swHTML }; // shared with the other w9d files
-
-  addStyle(`.w9d-small{font-size:12px}.w9d-msg{margin-top:6px}`);
 })();
