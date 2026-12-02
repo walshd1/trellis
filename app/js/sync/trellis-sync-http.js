@@ -25,6 +25,8 @@ const TrellisSyncHttp = (() => {
   /* Answers larger than maxBytes are refused (declared Content-Length first, then while reading), so a hostile server can't
      exhaust the device's memory (wave 11, red team CRY-03). Default 50 MB, like the server's own upload limit. */
   const DEFAULT_MAX = 50 * 1024 * 1024;
+  /** Read a response body as text but at most max bytes: a larger Content-Length or a body that grows past max is
+   * cancelled and throws a too_large HTTP error (413). */
   async function readText(res, max) {
     const declared = Number(res.headers && typeof res.headers.get === "function" ? res.headers.get("content-length") : NaN);
     const big = n => httpError(`The Trellis Sync server's answer is larger than ${Math.round(max / 1048576)} MB, so it was not read.`, 413, { code: "too_large", size: n, limit: max });
@@ -37,6 +39,9 @@ const TrellisSyncHttp = (() => {
     const t = await res.text(); if (t.length > max) throw big(t.length); return t;
   }
 
+  /** A client for a Trellis Sync server at baseUrl with a bearer token: {pull, push, health, capture, delta, request}.
+   * Requests time out after timeoutMs and answers are capped at maxBytes; errors carry the HTTP status. Throws without
+   * baseUrl or a fetch. */
   function createSelfHostedProvider({ baseUrl, token, fetch: fetchImpl, timeoutMs = 30000, maxBytes = DEFAULT_MAX } = {}) {
     if (!baseUrl) throw new Error("baseUrl is required");
     const base = String(baseUrl).replace(/\/+$/, "").replace(/\/v1$/, "");

@@ -15,6 +15,9 @@ async function pxCall(server, tool, args) {
   const r = await m.callTool(server, tool, args);
   return r && typeof r === "object" && "payload" in r ? r.payload : r;
 }
+/** A readable message for a sync or connector error e (by e.code: connector missing or not allowed, passphrase
+ * problems, sign-in expired, policy, approval, tool errors, timeouts …) naming the server and what was attempted; an
+ * unknown code gives "Couldn't reach <server> (<code>)". */
 function pxErr(e, server, what) {
   const c = e && e.code;
   switch (c) {
@@ -42,6 +45,8 @@ const pxWhen = ms => ms ? new Date(ms).toLocaleString(undefined, { month: "short
    1. SYNC (Settings → Sync)
    ====================================================================== */
 const pxSyncCfg = () => pxMeta().get("sync", {}) || {};
+/** Settings → Sync: provider select, this device's name, the provider's own settings, the encryption part, Sync now
+ * with its result, the last sync's stats, the devices seen and the history. */
 function pxSyncHTML() {
   const cfg = pxSyncCfg(); const provs = typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : [];
   const cur = provs.find(p => p.id === cfg.provider);
@@ -95,6 +100,9 @@ function pxEncHTML(cur) {
   }
   return h + pxMsg(PX.encMsg, PX.encKind) + `</div>`;
 }
+/** Run an encryption change (prep: enable, unlock, rotate …) for passphrase pass; with a provider set, the keys are
+ * derived inside SyncEnc.withPassphrase around a sync, so a wrong passphrase leaves nothing behind. Shows the result or
+ * the error in the encryption part. */
 async function pxEncRun(pass, prep) {
   const cfg = pxSyncCfg(); PX.encBusy = true; PX.encMsg = ""; pxRefresh();
   try {
@@ -135,6 +143,8 @@ ACT["px-sync-provider"] = el => { const v = el.value || null; syncMove({ provide
 ACT["px-sync-devname"] = el => { pxMeta().set("deviceName", el.value.trim().slice(0, 40)); };
 ACT["px-sync-auto"] = el => { pxMeta().patch("sync", { auto: !!el.checked }); };
 document.addEventListener("change", e => { const k = e.target && e.target.dataset && e.target.dataset.pxWebdav; if (!k) return; const c = Object.assign({}, pxMeta().get("webdav", {})); c[k] = e.target.value.trim(); pxMeta().set("webdav", c); });
+/** Run a sync with the chosen provider (manual: from the Sync now button, which also toasts), show its result or error,
+ * and add it to the sync history. Does nothing while a sync runs. */
 async function pxRunSync(manual) {
   if (PX.syncBusy || typeof syncNow !== "function") return;
   const cfg = pxSyncCfg(); const prov = (typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : []).find(p => p.id === cfg.provider);
@@ -160,6 +170,7 @@ ACT["px-sync-now"] = () => pxRunSync(true);
 ACT["md-restore"] = (el, e, c) => { e.stopPropagation(); const [kind, id] = String(c.v || "").split(":"); if (kind === "task" && S.tasks[id] && S.tasks[id].deletedAt) restoreTask(id); else if (kind === "project" && S.projects[id] && S.projects[id].deletedAt) restoreProject(id); if (S.openId && typeof renderDrawer === "function") renderDrawer(); scheduleRender(); };
 /* Sync history (Mindwtr Settings → Sync): the last 10 runs on this device. */
 function pxSyncLog(entry) { const h = (pxMeta().get("syncHistory", []) || []).slice(-9); h.push(entry); pxMeta().set("syncHistory", h); }
+/** The sync history list (newest first, from device meta syncHistory) as a <details> block; empty when there is none. */
 function pxSyncHistoryHTML() {
   const h = (pxMeta().get("syncHistory", []) || []).slice().reverse(); if (!h.length) return "";
   return `<details class="px-hist"><summary>${esc(pxT("sync.history", { count: h.length }))}</summary><ul>${h.map(x => `<li><span class="mono">${esc(pxWhen(x.at))}</span> ${x.ok ? esc(pxT("sync.result", { added: x.added, updated: x.updated, removed: x.removed })) + (x.conflicts ? " · " + esc(pxT("sync.conflicts", { count: x.conflicts })) : "") : `<span class="m-over">${esc(pxT("sync.failed", { code: x.code }))}</span>`}${x.manual ? "" : ` <span class="muted">(${esc(pxT("sync.auto"))})</span>`}</li>`).join("")}</ul></details>`;
@@ -168,6 +179,8 @@ function pxSyncHistoryHTML() {
 const pxAutoOk = () => { const cfg = pxSyncCfg(); return cfg.auto && cfg.provider && PX.syncConsent && !PX.syncBusy && S.ready && !(typeof SyncEnc !== "undefined" && SyncEnc.state().on && !SyncEnc.state().unlocked); };
 document.addEventListener("visibilitychange", () => { if (!document.hidden && pxAutoOk() && Date.now() - (pxSyncCfg().lastSyncAt || 0) >= 30000) pxRunSync(false); });
 let pxEditTimer = null;
+/** After a local edit in the web page (not the apps): when automatic sync may run, sync 3 seconds after the last edit
+ * if the page is visible. */
 function pxEdited() { if (!pxAutoOk() || (typeof window !== "undefined" && window.TRELLIS_PLATFORM)) return; clearTimeout(pxEditTimer); pxEditTimer = setTimeout(() => { if (pxAutoOk() && !document.hidden) pxRunSync(false); }, 30000); }
 Hooks.on("task:saved", () => { try { pxEdited(); } catch (e) {} });
 /* Diagnostics (Mindwtr Settings → About → logs): a plain-text summary to paste into a bug report. No task content. */

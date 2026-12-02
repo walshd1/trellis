@@ -18,6 +18,8 @@
      (spTick: "timer", tracked time every 10 s) wait up to a minute; starting / stopping it is an ordinary edit. */
   const WHY = { tasks: "persistTask", projects: "persistProject", pages: "persistPage", settings: "persistSettings" };
   Store.on("change", cs => { cs.ops.forEach(op => { if (op.kind === "replace") return; try { edited(WHY[op.coll] || op.coll, cs); } catch (e) { /* */ } }); });
+  /** Store change listener: a local edit (not from sync) schedules an upload after U.delay while live upload is on and
+   * the live channel is up; timer-only changes upload at most once a minute. */
   function edited(why, cs) {
     if (Store.from(cs, "remote", "sync") || !S.ready || window.W5B_SANDBOX) return;
     if (!liveOn() || !provider() || !live()) return;
@@ -25,6 +27,8 @@
     U.edits++; U.pending = true; U.lastWhy = why;
     clearTimeout(timer); timer = setTimeout(flushUpload, U.delay);
   }
+  /** Upload pending edits with syncNow: at least minGap (and twice the last sync's duration) apart, paused while
+   * encryption is locked; edits made during the upload schedule one more. */
   function flushUpload() {
     timer = null; if (!U.pending) return;
     if (!live() || !provider() || typeof syncNow !== "function") { U.pending = false; return; }

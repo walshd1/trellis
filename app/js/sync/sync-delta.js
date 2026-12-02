@@ -12,6 +12,7 @@ const TrellisDeltaSync = (() => {
   const J = v => JSON.stringify(v === undefined ? null : v);
   const plain = o => !!o && typeof o === "object" && !Array.isArray(o);
   const KINDS = { patch: 1, rec: 1, purge: 1, full: 1 };
+  /** Whether an op-log entry has a positive integer seq and a list of known ops (settings ops must be "keys"). */
   const okEntry = e => plain(e) && Number.isInteger(e.seq) && e.seq > 0 && Array.isArray(e.ops) && e.ops.every(o => plain(o) && (o.coll === "settings" ? o.kind === "keys" : KINDS[o.kind]));
   /** This device's node key for node (made once per node id, kept in device meta "deltaNodeKey"). */
   function nodeKey(meta, node) {
@@ -53,6 +54,10 @@ const TrellisDeltaSync = (() => {
     };
   }
 
+  /** Make one delta-sync engine for env (meta, store, oplog, key, node, request, codec for end-to-end encryption, ws /
+   * keep to limit it to a workspace, snapshot fallbacks, hooks): returns {sync, localDigest, state, kit}. sync() sends
+   * only what changed since the server's last acknowledged vector and falls back to the snapshot exchange whenever it
+   * must (CONTRACT.md "Delta sync"); its state lives in device meta "deltaSync"[key]. */
   function create(env0) {
     const ws = env0.ws || null;
     const keep = env0.keep || (ws ? (c, id) => { const r = env0.store.get ? env0.store.get(c, id) : null; return !!r && r.workspaceId === ws; } : null);

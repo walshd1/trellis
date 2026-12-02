@@ -66,12 +66,17 @@ const EditMerge = (() => {
   const CONFLICT = "This text was changed elsewhere at the same place you edited. Both versions were kept: yours follows the other.";
   function conflict() { try { toast(LX("em.conflict", CONFLICT)); } catch (e) { /* no view (unit tests) */ } }
   const safe = (f, d) => { try { return f(); } catch (e) { return d; } };
+  /** The stored (committed) text of one field of a record, from Store.committed, or undefined when nothing is
+   * committed. */
   function committedField(coll, id, field) { const j = Store.committed(coll, id); if (j === undefined) return undefined; const r = safe(() => JSON.parse(j), null); return r && typeof r === "object" ? str(r[field]) : undefined; }
   function defaultWrite(h, text) {
     const rec = Store.get(h.coll, h.id); if (!rec) return;
     rec[h.field] = text;
     Store.put(h.coll, rec);
   }
+  /** Register an open editor on coll/id/field (options: value, get, set, write, alive) and return its handle with
+   * close(); its base is the committed text when there is one, so an unwritten local change is not taken for a remote
+   * one. */
   function track(coll, id, field, o = {}) {
     const k = coll + "|" + id;
     const h = { coll, id: String(id), field, base: str(o.value), get: o.get || (() => h.base), set: o.set || (() => {}), write: o.write || (t => defaultWrite(h, t)), alive: o.alive || null, closed: false };
