@@ -37,6 +37,7 @@ const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy,
 const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, requestGuard, safeJsonParse, forwardedIp, ipKey } = require("./security");
 const { createSpaces } = require("./spaces");
 const { createSignal } = require("./signal"); // direct sync's signalling relay (/v1/signal, step P6): off unless TRELLIS_SYNC_SIGNAL[_ONLY]=1
+const { createDevices } = require("./devices"); // per-device credentials, removal, pairing, the setup key (package j-devices)
 const { createLive } = require("./live"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
 
 const VERSION = require("../package.json").version;
@@ -67,17 +68,22 @@ function parseIfNoneMatch(h) {
   return parts.map(x => x.replace(/^W\//, ""));
 }
 /** Capability flags GET /v1/health lists for an authenticated caller (round 10, N7). */
-const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, areaFindOrCreate: true, imapCapture: true, comments: true, recovery: true }; // recovery: PUT /v1/recovery (phrase sign-in, wave G)
+const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, areaFindOrCreate: true, imapCapture: true, comments: true, recovery: true, devices: true }; // devices: /v1/devices (per-device credentials, j-devices) // recovery: PUT /v1/recovery (phrase sign-in, wave G)
 
 /** Wrap store.createSecret so a secret created by a request that signed in with the recovery phrase's token (API and
  * capture tokens, secret addresses, webhooks, shared-space member tokens …) carries viaRecovery = that library's ns, and
  * DELETE /v1/recovery (or replacing the sign-in) revokes it too (store.revokeViaRecovery): a device that signed in with
- * the words keeps nothing once the phrase sign-in is off. The request is read from requestContext (set in route). */
+ * the words keeps nothing once the phrase sign-in is off. Likewise a secret created with a device credential carries
+ * viaDevice = "<ns>:<device id>" and goes when that device is removed (src/devices.js; the phrase sign-in a device
+ * registered included). Device entries themselves are never tagged. The request is read from requestContext (set in route). */
 function tagRecoverySecrets(store) {
   const c0 = store.createSecret.bind(store);
   store.createSecret = function (ns, kind, opts = {}) {
-    const c = requestContext.getStore(); const via = c && c.viaRecovery;
-    return c0(ns, kind, via && kind !== "recovery" ? Object.assign({}, opts, { extra: Object.assign({}, opts.extra || {}, { viaRecovery: via }) }) : opts);
+    const c = requestContext.getStore(); const via = c && c.viaRecovery; const dev = c && c.viaDevice;
+    const tag = {};
+    if (via && kind !== "recovery" && kind !== "device") tag.viaRecovery = via;
+    if (dev && kind !== "device") tag.viaDevice = dev;
+    return c0(ns, kind, Object.keys(tag).length ? Object.assign({}, opts, { extra: Object.assign({}, opts.extra || {}, tag) }) : opts);
   };
   return store;
 }
@@ -120,6 +126,7 @@ function createApp(config, opts = {}) {
   if (spaces) spaces.setPush(w10i); // pushes to members (mentions; src/space-collab.js)
   const signal = config.signal ? createSignal({ config, clock }) : null;
   const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
+  const devices = createDevices({ store, config, clock, audit, w10d, w10i, logger, nsSet, authFails }); // src/devices.js
   const requests = createLimiter(config.rateWindowMs, config.rateMax);
   const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax);
   const convertRate = createLimiter(config.convertRateWindowMs || 60000, config.convertRateMax == null ? 10 : config.convertRateMax); // per token, POST /v1/convert
@@ -159,9 +166,23 @@ function createApp(config, opts = {}) {
     const dec = Buffer.from(m[1], "base64").toString("utf8"); const i = dec.indexOf(":");
     const user = i < 0 ? dec : dec.slice(0, i), pass = i < 0 ? "" : dec.slice(i + 1);
     const presented = [pass, user].filter(Boolean);
-    for (const tok of presented) { const h = Buffer.from(sha256(tok), "hex"); let ok = false; tokenHashes.forEach(x => { if (crypto.timingSafeEqual(x, h)) ok = true; }); if (ok) return h.toString("hex"); }
+    for (const tok of presented) { const h = Buffer.from(sha256(tok), "hex"); let ok = false; tokenHashes.forEach(x => { if (crypto.timingSafeEqual(x, h)) ok = true; }); if (ok && !devices.retired(h.toString("hex"))) return h.toString("hex"); }
     return null;
   }
+  /** CalDAV with HTTP Basic: a device credential or the setup key as the password also works (looked up by hash). */
+  async function basicSecret(req) {
+    const m = /^Basic\s+([A-Za-z0-9+/=]+)\s*$/i.exec(req.headers.authorization || "");
+    if (!m) return null;
+    const dec = Buffer.from(m[1], "base64").toString("utf8"); const i = dec.indexOf(":");
+    for (const tok of [i < 0 ? "" : dec.slice(i + 1), i < 0 ? dec : dec.slice(0, i)].filter(Boolean)) {
+      const e = await store.lookupSecret(tok);
+      if (e && e.kind === "setup" && nsSet.has(e.ns)) return e.ns;
+      const a = e && (e.kind === "device" || e.kind === "device-removed") ? devices.auth(e, clientIpOf()) : null;
+      if (a && a.ns) return a.ns;
+    }
+    return null;
+  }
+  const clientIpOf = () => { const c = requestContext.getStore(); return c ? c.ip : null; };
   /** Bearer auth: full tokens (constant-time over every configured token) or capture-only tokens. */
   async function authenticate(req) {
     const m = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || "");
@@ -169,8 +190,11 @@ function createApp(config, opts = {}) {
     const presented = Buffer.from(sha256(m[1]), "hex");
     let match = -1;
     tokenHashes.forEach((h, i) => { if (crypto.timingSafeEqual(h, presented) && match < 0) match = i; });
-    if (match >= 0) return { ns: presented.toString("hex"), kind: "full" };
+    if (match >= 0 && !devices.retired(presented.toString("hex"))) return { ns: presented.toString("hex"), kind: "full" }; // a retired configured token (a setup-key rotation) no longer signs in
     const e = await store.lookupSecret(m[1]);
+    // per-device credentials (src/devices.js): a live device acts as the library's own token, a removed one gets device_removed
+    if (e && (e.kind === "device" || e.kind === "device-removed")) return devices.auth(e, clientIpOf());
+    if (e && e.kind === "setup" && nsSet.has(e.ns)) return { ns: e.ns, kind: "full", via: "setup" }; // the rotated setup key (admin)
     if (e && e.kind === "capture" && nsSet.has(e.ns)) return { ns: e.ns, kind: "capture", id: e.id };
     // wave 9: in-app API tokens with scopes (read / write / capture), optional project limits and an expiry
     if (e && e.kind === "api" && nsSet.has(e.ns)) {
@@ -226,13 +250,14 @@ function createApp(config, opts = {}) {
     if (auth.kind === "member") await spaces.authorize(auth, M, seg); // default-deny role gate of shared spaces (src/space-authz.js)
     checkScope(auth, M, seg);
     if (seg[0] === "models") return models.route(req, res, { seg, M }); // speech models (src/models.js): members are refused by the gate, capture tokens above
+    if (seg[0] === "devices" || seg[0] === "setup-key") return devices.route(req, res, { seg, M, ns, auth, q, readJson, send, ip: clientIp(req) }); // src/devices.js (API tokens: refused by checkScope)
     if (seg[0] === "oauth") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return oauthGoogle.route(req, res, { seg, M }); } // src/oauth-google.js
     const lim = auth.kind === "api" && auth.projects.length ? new Set(auth.projects) : null; // project-limited API token
     const limTask = t => { if (lim && !(t && lim.has(t.projectId))) throw new HttpError(404, "task not found"); return t; };
     const limProject = id => { if (lim && !lim.has(id)) throw new HttpError(404, "project not found"); };
 
     // ---- snapshot sync ----
-    if (w10d.handles(seg, M)) return w10d.route(req, res, { seg, M, ns, q, readJson, send, via: auth.via || null }); // wave 10: /v1/events, /v1/presence, blob PUT (src/w10-data.js)
+    if (w10d.handles(seg, M)) return w10d.route(req, res, { seg, M, ns, q, readJson, send, via: auth.via === "device" ? "device:" + auth.deviceId : auth.via || null }); // wave 10: /v1/events, /v1/presence, blob PUT (src/w10-data.js)
     if (seg[0] === "data" && seg.length === 1) {
       if (M === "PUT" && auth.kind === "api" && !auth.scopes.includes("read")) throw new HttpError(403, "syncing the whole library needs the read and write permissions");
       if (M === "GET" || M === "HEAD") {
@@ -788,7 +813,7 @@ function createApp(config, opts = {}) {
     if (p === "/health" || p === "/v1/health") {
       const out = { ok: true, service: "trellis-sync", version: VERSION, time: clock().toISOString() };
       // an authenticated caller also learns what this server supports (round 10, N7); a bad token just gets the public answer
-      if (p === "/v1/health" && req.headers.authorization && !authFails.over(ip)) { const a = await authenticate(req).catch(() => null); if (a) out.capabilities = CAPABILITIES; }
+      if (p === "/v1/health" && req.headers.authorization && !authFails.over(ip)) { const a = await authenticate(req).catch(() => null); if (a && a.ns) out.capabilities = CAPABILITIES; }
       return send(res, 200, out);
     }
     // TRELLIS_SYNC_SIGNAL_ONLY: nothing but the signalling relay (and the web app's files, if any)
@@ -820,12 +845,18 @@ function createApp(config, opts = {}) {
 
     // shared spaces: joining with an invite secret (public, rate-limited; off: an ordinary unauthenticated /v1 request)
     if (spaces && (p === "/v1/join" || p === "/v1/join/")) return spaces.join(req, res, { ip, throttled, authFailed, readJson, send });
+    // a new device's pairing request (src/devices.js): it holds no credential yet; the pairing secret and the approval guard it
+    if (p.startsWith("/v1/devices/pair-request") && await devices.publicRoute(req, res, p, { ip: clientIp(req), throttled, authFailed, readJson, send })) return;
 
     if (p === "/v1" || p.startsWith("/v1/")) {
       if (throttled()) return send(res, 429, { error: "too many failed authentication attempts; try again later" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
       const auth = await authenticate(req);
       if (!auth) { authFailed(); return send(res, 401, { error: "missing or invalid bearer token" }, { "WWW-Authenticate": 'Bearer realm="trellis-sync"' }); }
+      // a removed device (src/devices.js): 401 naming its own id, and whether it should erase its local data (the library's
+      // setting when it was removed); the app erases only on exactly this answer for its own id
+      if (auth.removed) return send(res, 401, { error: "this device was removed from the library", code: "device_removed", device: auth.removed.device, wipe: auth.removed.wipe, reason: auth.removed.reason }, { "WWW-Authenticate": 'Bearer realm="trellis-sync"', "Cache-Control": "no-store" });
       if (auth.via === "recovery") { const c = requestContext.getStore(); if (c) c.viaRecovery = auth.ns; } // tagRecoverySecrets
+      if (auth.via === "device") { const c = requestContext.getStore(); if (c) { c.viaDevice = auth.ns + ":" + auth.deviceId; c.deviceId = auth.deviceId; } } // tagRecoverySecrets, push subscriptions
       if (liveMsg && auth.kind !== "member" && requests.exceeded(ip)) return tooMany(res);
       if (!(liveMsg && auth.kind === "member") && perToken.exceeded(tokenKey(auth))) return tooMany(res, "too many requests for this token; try again later");
       return v1(req, res, url, auth);
@@ -836,7 +867,7 @@ function createApp(config, opts = {}) {
     if (p === "/dav" || p.startsWith("/dav/")) {
       if (throttled()) return send(res, 429, { error: "too many failed authentication attempts; try again later" });
       const bm = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || "");
-      let ns = basicToken(req);
+      let ns = basicToken(req) || await basicSecret(req);
       if (!ns && bm) { const a = await authenticate(req); if (a && a.kind === "full") ns = a.ns; }
       if (!ns) {
         if (req.method === "OPTIONS") return send(res, 200, "", { DAV: "1, 2, 3, calendar-access" });
@@ -904,7 +935,7 @@ function createApp(config, opts = {}) {
   if (live) { const c1 = server.close.bind(server); server.close = function (cb) { live.closeAll(); return c1(cb); }; } // and live streams
   if (signal) { const c2 = server.close.bind(server); server.close = function (cb) { signal.close(); return c2(cb); }; } // and waiting signalling reads
   { const c3 = server.close.bind(server); server.close = function (cb) { imap.stop(); return c3(cb); }; } // IMAP watchers end with the server
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap };
+  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices };
 }
 
 module.exports = { createApp, VERSION };

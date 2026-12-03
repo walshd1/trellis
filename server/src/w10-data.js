@@ -200,13 +200,16 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   /** End ns's open event streams that were opened with a sign-in of kind via ("recovery": the phrase sign-in was turned
    * off or replaced, so a device signed in with the old words stops hearing about changes at once). */
   function endVia(ns, via) { const set = subs.get(ns); if (set) for (const s of [...set]) if (s.via === via) { try { s.res.end(); } catch (e) { /* closed */ } } }
+  /** Send event to ns's open streams except those opened by the device sign-in exceptVia ("device:<id>": a removed device
+   * hears nothing more). → the number of streams written. */
+  function notify(ns, event, data, exceptVia = null) { const set = subs.get(ns); if (!set) return 0; let n = 0; for (const s of set) { if (exceptVia && s.via === exceptVia) continue; write(s, event, data); n++; } return n; }
   function closeAll() { for (const set of subs.values()) for (const s of [...set]) { try { s.res.end(); } catch (e) { /* ignore */ } } }
   const stats = () => ({ streams: total, namespaces: subs.size });
 
   /** Another channel that wants the same "changed" nudges (after the same content-hash check): src/live.js. */
   const watch = w => { if (w && typeof w.has === "function" && typeof w.changed === "function") watchers.push(w); };
 
-  return { route, handles, attach, closeAll, endVia, stats, dataTouched, contentHash, watch };
+  return { route, handles, attach, closeAll, endVia, notify, stats, dataTouched, contentHash, watch };
 }
 
 module.exports = { createW10Data, contentHash };

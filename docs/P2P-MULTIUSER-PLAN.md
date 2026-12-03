@@ -17,6 +17,12 @@ Design only. Nothing in the repository was changed. This plan is grounded in `fe
 | Workspaces plus isolation (`js/projects/workspaces.js`, `js/projects/workspace-isolation.js`, `meta.wsConf.sync="own"`) | A separate provider, credentials, encryption, tombstones and snapshot shape per workspace | Delta sync turns off whenever isolation is used ("with isolation the engine falls back to the provider's snapshot path every time"). |
 | Native: Tauri (reqwest, a loopback `TcpStream` capture server, keyring); Capacitor 6 (no network plugin) | Secure secret storage, guarded HTTP (SUP-04/NAT-01 hardened) | No mDNS, no LAN listener, no socket plugin on mobile. |
 
+Later (package j-devices, docs/SECURITY-MODEL.md "5d. Devices"): on the sync server each device of a namespace now signs
+in with a credential of its own (`tdv_`, derived from the sync key and a secret device id), can be removed remotely (its
+streams close, its tokens go, it erases itself when it next connects) and is added by an approved pairing (ECDH, a
+committed 6-digit comparison code, the key sealed end to end) or the recovery words. That is server-side access control for
+one user's devices; it does not change the P2P roster below, whose revocation stays admin-key-gated and signed.
+
 Two conclusions drive the whole plan:
 
 1. **The encrypted relay is already a peer-to-peer protocol in disguise.** It stores and forwards opaque, signed-to-be batches by `(node, seq)`. It needs no server merge. It detects replay, gap, fork and withholding on the receiver. Feature 1 replaces "the server holds the batches" with "every peer holds and forwards batches", and adds per-device signatures.

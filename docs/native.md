@@ -293,6 +293,28 @@ Downloading also checks the built-in engine's two files against the SHA-384 pins
 so transcribing makes no network request at all. Ramble shows the progress and a Cancel button. The desktop app's content
 policy only lets it fetch from the addresses it already allows, so host the model on your sync server there.
 
+### Per-device sync credentials in the apps (deferred; package j-devices)
+
+The web page (provider "Trellis Sync Server (direct)") signs in with a credential of its own per device, can be removed
+remotely and erases itself when removed (docs/SECURITY-MODEL.md "5d. Devices"). The apps' own provider `selfhosted` still
+keeps the library token in the keychain (secret `selfhosted-token`, `TrellisVault`); a native device that uses the web
+provider gets everything, and the erase already covers the keychain (`TrellisVault.wipeNative`). What is left for the apps,
+to do on real devices:
+
+- [ ] Migrate provider `selfhosted`: at its next sync, register with `POST /v1/devices` (as `app/js/sync/devices-ui.js`
+      `migrate` does), then replace `selfhosted-token` in the keychain with the device credential and keep the secret device
+      id (`devGuid`) in the keychain too (the platform `secrets.set`, as for `selfhosted-token`), never in plain storage.
+- [ ] Removal: the provider's 401 with `code: "device_removed"` naming this device's id (and only that) runs
+      `AppLock.wipe` (which calls `TrellisVault.wipeNative`) when `wipe` is true; check on Android, iOS, Windows, macOS and
+      Linux that the keychain entries are gone afterwards and that the app restarts to the notice.
+- [ ] Re-registration after a key rotation (`PUT /v1/devices/:id/credential`), with the new credential written to the
+      keychain before the old one is dropped.
+- [ ] Pairing from the apps: the same dialog; check that the code and the comparison code are readable on a phone and
+      that the approval's PIN / passkey prompt works in the WebView (passkeys: Android and iOS WebViews may not offer
+      WebAuthn; the PIN and the recovery words remain).
+- [ ] Biometric approval (Capacitor NativeBiometric or Tauri) once a plugin is installed: none is today, so the apps use
+      the app lock's PIN or the words.
+
 ### Manual device checklist: on-device speech (TrellisSpeech)
 
 Run `node mobile/scripts/setup-native.js` after `npx cap add android` / `ios`, build, and check on a real device:

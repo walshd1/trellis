@@ -21,7 +21,8 @@
  *    (challenge, origin, RP id hash, user present and verified flags, the signature over authenticatorData ‖ SHA-256 of the
  *    client data). It gates the screen only, exactly like the PIN: nothing is encrypted with it (docs/SECURITY-MODEL.md).
  * A PIN-only lock in a web page is a privacy screen, not encryption: see docs/SECURITY-MODEL.md.
- * API: AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), rec(), locked(), wipe(), key(e), test}
+ * API: AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), rec(), locked(), wipe({hash}), key(e),
+ *   confirm(secret) / confirmPasskey() / factors() (the second factor for approving a new device, js/sync/devices-ui.js), test}
  * Tests: test/applock.test.js, test/applock.smoke.js (LK-xx). */
 "use strict";
 const AppLock = (() => {
@@ -93,6 +94,22 @@ const AppLock = (() => {
     if (!good) return "wrong";
     write(C.afterOk(read() || r)); open(); return "ok";
   }
+  /** Approving a new device (js/sync/devices-ui.js): check secret against the lock at that moment, without opening or
+   * locking anything. The same counter and back-off as the lock screen: "wait" during a back-off, "wrong" (counted),
+   * "ok" (resets it), "none" when this device has no lock. An earlier unlock counts for nothing. */
+  async function confirm(secret) {
+    const r = read(); if (!r) return "none";
+    if (C.waitLeft(r, Date.now()) > 0) return "wait";
+    write(C.afterFail(r, Date.now()));
+    const good = await C.verify(r, secret).catch(() => false);
+    if (!good) return "wrong";
+    write(C.afterOk(read() || r)); return "ok";
+  }
+  /** Approving a new device with the lock's passkey: a fresh assertion (new challenge, user verification required) checked
+   * against the stored key (pkVerify) → true; false when there is no passkey, it was cancelled or it does not verify. */
+  async function confirmPasskey() { const r = read(); if (!r || !r.pk) return false; try { return (await pkVerify(r.pk)) === true; } catch (e) { return false; } }
+  /** What this device can approve with: {pin: lock set ("pin" | "pass"), passkey: a passkey registered}. */
+  const factors = () => { const r = read(); return { pin: r ? r.kind : null, passkey: !!(r && r.pk) }; };
   /* "Lock now" locks every open tab of the app (idle and hidden locks stay per tab) */
   let bc = null; try { bc = new BroadcastChannel("trellis-lock"); bc.onmessage = m => { if (m.data === "lock") lock(); }; } catch (e) { /* no BroadcastChannel */ }
   /** Lock this tab and tell the other tabs (BroadcastChannel). Without a lock set, toasts and opens Settings → General
@@ -206,7 +223,7 @@ const AppLock = (() => {
   D.addEventListener("focusin", e => { if (!locked) return; const el = D.getElementById("appLock"); if (el && !el.contains(e.target)) { const i = D.getElementById("lkIn") || el.querySelector("button"); if (i) i.focus(); } }, true);
 
   /* ---------------------------------------------------------------- forgotten PIN: erase this device */
-  async function wipe() {
+  async function wipe(o = {}) {
     test.wiped++;
     const names = new Set(["trellis-web", "trellis-vault", "trellis-w7d-files", "trellis-afa", "trellis-dochist", "trellis-autobackup-v1", "w5b-obs", "trellis-lockflag"]);
     try { (await indexedDB.databases()).forEach(d => d && d.name && names.add(d.name)); } catch (e) { /* older browsers: the known names */ }
@@ -216,6 +233,7 @@ const AppLock = (() => {
     try { sessionStorage.clear(); } catch (e) { /* */ }
     await Promise.all([...names].map(n => new Promise(res => { try { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = q.onblocked = () => res(); } catch (e) { res(); } })));
     try { for (const k of await caches.keys()) if (/^trellis-rt/.test(k)) await caches.delete(k); } catch (e) { /* no Cache API */ }
+    if (o.hash) { try { history.replaceState(null, "", location.pathname + location.search + "#" + o.hash); } catch (e) { /* keep the address */ } } // a removed device's notice after the reload (js/sync/devices.js)
     if (!test.noReload) location.reload();
   }
   /* this page must not write anything back while it unloads (pagehide flushes, open IndexedDB connections) */
@@ -304,7 +322,7 @@ const AppLock = (() => {
   #appLock h1{font-size:1.3rem;margin:0}#appLock .lk-ic{font-size:2rem}#appLock .ctl{text-align:center;font-size:1.2rem;letter-spacing:.2em}
   #appLock .lk-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}#appLock .lk-st{min-height:1.4em;margin:0}
   .lk-err{color:var(--p1)}#appLock .lk-forgot{align-self:center}#appLock p{margin:0;text-align:start}`);
-  return { lockNow, lock, unlock, fill, html: setHTML, wipe, rec: read, locked: () => locked, key, test, pkVerify, pkAvailable };
+  return { lockNow, lock, unlock, fill, html: setHTML, wipe, rec: read, locked: () => locked, key, test, pkVerify, pkAvailable, confirm, confirmPasskey, factors };
 })();
 /* Locked at start: lock once every page script has run, so modules that keep a container they found at load keep the original. */
 if (document.documentElement.hasAttribute("data-lk")) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => AppLock.lock()); else AppLock.lock(); }

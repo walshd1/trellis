@@ -34,7 +34,7 @@ const VERSION = require("../package.json").version;
 const TEXT_REPORTS = ["count", "calendar", "summary", "stats", "burndown", "burndown.daily", "burndown.weekly", "burndown.monthly", "history", "history.daily", "history.weekly", "history.monthly", "history.annual"];
 const READ_CMDS = new Set([...M.REPORT_NAMES, "projects", "tags", "export", "info", "_projects", "_tags", ...TEXT_REPORTS]);
 const ID_CMDS = new Set(["done", "delete", "start", "stop", "modify", "annotate", "denotate", "edit", "info", "append", "prepend", "duplicate", "purge", "track", "untrack"]);
-const OTHER_CMDS = new Set(["add", "log", "undo", "tui", "login", "logout", "help", "version", "key", "config", "import", "context", "completion", "_commands", "_projects", "_tags"]);
+const OTHER_CMDS = new Set(["add", "log", "undo", "tui", "login", "logout", "devices", "setup-key", "help", "version", "key", "config", "import", "context", "completion", "_commands", "_projects", "_tags"]);
 const ALL_CMDS = new Set([...READ_CMDS, ...ID_CMDS, ...OTHER_CMDS]);
 const ALIASES = { ls: "list", rm: "delete", del: "delete", mod: "modify", ann: "annotate", show: "info", complete: "done", dup: "duplicate", cal: "calendar", "?": "help" };
 /** Commands that ask before changing more than `bulk` tasks at once (Taskwarrior's rc.bulk, default 3). */
@@ -131,6 +131,8 @@ Settings: rc.<name>=<value> for one command; the rc file (trellis config shows w
 Setup: trellis login [https://sync.example.com]   (token from a no-echo prompt; config ~/.config/trellis, mode 0600)
   env: TRELLIS_URL, TRELLIS_TOKEN, TRELLIS_PASSPHRASE (encrypted sync), TRELLIS_CONFIG_DIR, TRELLISRC, NO_COLOR
   logout | key forget (drop a stored encryption key)
+Devices: trellis devices (list this library's devices) | trellis setup-key rotate (a new setup key, shown once; the server's
+  configured token then stops working for this library: log in again with the new key)
 Options: --json --color --no-color --insecure-http --encrypted --store-key --data-dir DIR [--namespace HEX] --url URL --yes
 `;
 
@@ -163,6 +165,7 @@ async function main(argv, io = {}) {
     if (cmd === "config") return configCmd(ctx, args, file.values);
     if (cmd === "completion") { const sc = COMP.script(args[0]); if (!sc) throw new CliError("usage: trellis completion bash|zsh|fish", 2); io.stdout.write(sc); return 0; }
     if (cmd === "_commands") { out(COMP.commands(ALL_CMDS, ALIASES, rc).join("\n")); return 0; }
+    if (cmd === "devices" || cmd === "setup-key") return await devicesCmd(ctx, cmd, args);
     ctx.backend = backendFor(ctx);
     if (cmd === "tui") return await require("./cli/tui").runTui({ backend: ctx.backend, ctx, input: io.stdin, output: io.stdout, env: io.env, signals: io.stdin === process.stdin });
     return await runCommand(ctx, cmd, filter, args);
@@ -229,6 +232,33 @@ function backendFor(ctx) {
   }
   auto.refresh = () => { if (cur.refresh) cur.refresh(); };
   return auto;
+}
+
+/** `trellis devices` lists the library's devices (GET /v1/devices); `trellis setup-key rotate` makes a new setup key
+ * (POST /v1/setup-key: the configured token stops working for this library), prints it once and saves it as this
+ * client's token. Server text is cleaned of terminal escapes before printing. */
+async function devicesCmd(ctx, cmd, args) {
+  const { flags, io, config, out } = ctx;
+  const c = config.load(); const url = flags.url || io.env.TRELLIS_URL || c.url; const token = io.env.TRELLIS_TOKEN || c.token;
+  if (!url || !token) throw new CliError("no server: run `trellis login https://your-sync-server` first", 2);
+  const client = createClient({ url, token, insecureHttp: !!(flags.insecureHttp || c.insecureHttp), fetchImpl: io.fetchImpl, warn: ctx.err });
+  if (cmd === "devices") {
+    const j = (await client.request("GET", "/v1/devices")).json || {};
+    if (flags.json) { out(JSON.stringify(j)); return 0; }
+    for (const d of j.devices || []) out(`${term.clean(d.name || "(unnamed)")}${d.current ? " (this)" : ""}  ${term.clean(d.platform || "")}  added ${term.clean(String(d.createdAt || "").slice(0, 10))} (${term.clean(d.how || "")})  last seen ${term.clean(String(d.lastSeenAt || "never").slice(0, 16))}  id ${term.clean(d.id)}`);
+    if (!(j.devices || []).length) out("No devices yet.");
+    return 0;
+  }
+  if (args[0] !== "rotate") throw new CliError("usage: trellis setup-key rotate", 2);
+  if (!flags.yes && io.stdin.isTTY) {
+    const ans = await promptLine("The server's configured token will stop working for this library. Type yes to go on: ", io);
+    if (ans.toLowerCase() !== "yes") { out("Nothing changed."); return 1; }
+  }
+  const j = (await client.request("POST", "/v1/setup-key", {})).json || {};
+  if (!j.key) throw new CliError("the server gave no key", 1);
+  if (!(io.env.TRELLIS_TOKEN && !c.token)) config.save(Object.assign({}, c, { token: j.key }));
+  out(`New setup key (shown once; keep it safe):\n${j.key}\nThe configured token no longer works for this library.${io.env.TRELLIS_TOKEN && !c.token ? "" : " Saved as this client's token in " + config.file + "."}`);
+  return 0;
 }
 
 /* ---------- login ---------- */

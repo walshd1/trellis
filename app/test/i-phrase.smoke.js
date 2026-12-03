@@ -7,9 +7,10 @@
  *   IPH-02 Turn on…: other words are refused (they don't open the key); the right words register; the server says on and
  *          Settings shows "On since <date>"; a second device signs in with the words
  *   IPH-03 Change recovery phrase…: new words shown and typed back; the key rotates and the sign-in token is replaced: the
- *          old words (and the device signed in with them) get 401, the server copy no longer opens with the old words but
+ *          old words get 401 (and the key change signs the device added with them out, j-devices), the server copy no longer opens with the old words but
  *          does with the new ones; a third device signs in with the new words and its data decrypts
- *   IPH-04 Turn off (after a confirmation naming the loss of access): the device signed in with the words gets 401 at once
+ *   IPH-04 Turn off (after a confirmation naming the loss of access): the words' sign-in token gets 401 at once (a device
+ *          that signed in with them has since registered its own credential, j-devices, and keeps it until it is removed)
  *   IPH-05 the sign-in update after a phrase change fails (503): the dialog says the key already rotated and the old words
  *          still sign in; Try again replaces the token (old 401, new 200)
  *   IPH-06 a typed passphrase rotation elsewhere: Settings warns the words may be out of date (Update… / Turn off), and
@@ -99,8 +100,9 @@ async function startServer() {
     await A.p.fill("#modalWrap .rp-in", words2); await A.p.click('#modalWrap form[data-form="rp-confirm"] button.primary');
     await A.p.waitForFunction(() => RecoveryPhrase.test.changed >= 1 && !PX.syncBusy, null, { timeout: 30000 });
     const oldTok = await A.ev(w => RecoveryPhrase.signInToken(w), words); const newTok = await A.ev(w => RecoveryPhrase.signInToken(w), words2);
-    ok(oldTok === bTok, "(the second device holds the old words' token)");
-    ok((await get("/v1/data", oldTok)).status === 401 && (await get("/v1/recovery", oldTok)).status === 401, "the old words no longer sign in (401), so the device signed in with them is out");
+    ok(/^tdv_/.test(bTok) && bTok !== oldTok, "(the second device signed in with the old words, then registered its own credential: j-devices)");
+    ok((await get("/v1/data", oldTok)).status === 401 && (await get("/v1/recovery", oldTok)).status === 401, "the old words no longer sign in (401)");
+    ok((await get("/v1/data", bTok)).status === 401, "and the key change signed the second device out (its credential belongs to the old key)");
     ok((await get("/v1/recovery", newTok)).status === 200, "the new words sign in");
     const raw = await (await get("/v1/data", TOKEN)).text();
     const opens = await A.ev(async ([raw, w1, w2]) => {
@@ -124,7 +126,8 @@ async function startServer() {
     await A.p.waitForSelector('#modalWrap [data-act="rp-off-go"]');
     ok(/lose access at once/.test(await A.p.textContent("#modalWrap .rp-dlg")) && (await get("/v1/data", cTok)).status === 200, "Turn off asks first, saying signed-in devices lose access; nothing changed yet");
     await A.p.click('#modalWrap [data-act="rp-off-go"]'); await A.p.waitForFunction(() => RecoveryPhrase.test.unregistered === 200, null, { timeout: 10000 });
-    ok((await get("/v1/data", cTok)).status === 401 && (await get("/v1/events", cTok)).status === 401, "the device signed in with the words gets 401 at once");
+    ok((await get("/v1/data", newTok)).status === 401 && (await get("/v1/events", newTok)).status === 401, "the words' sign-in token gets 401 at once");
+    ok((await get("/v1/data", cTok)).status === 200, "a device already added keeps its own credential until it is removed (Settings → Sync → Devices; j-devices)");
     await A.ev(() => go("settings/sync")); await A.p.waitForFunction(() => { const e = document.querySelector(".px-rp-signin"); return e && e.dataset.rpState === "off"; }, null, { timeout: 10000 });
     ok(true, "Settings shows Off again");
 

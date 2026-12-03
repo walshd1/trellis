@@ -1041,10 +1041,32 @@ const SyncEnc = (() => {
       if (M()) M().set("syncEncKeys", null); persist();
     },
     lock() { ring.forget(); if (M()) M().set("syncEncKeys", null); remember = false; persist(); },
+    /** A paired device (js/sync/devices-ui.js): take the library's keys the approving device sealed to this one ({salt,
+        iterations, keys: {salt: raw key base64}, phrase}). Encryption turns on with them and they are remembered on this
+        device (there is no passphrase here to derive them again); nothing plain is read from the server afterwards. */
+    async adopt(o) {
+      if (!o || typeof o.salt !== "string" || !o.keys || typeof o.keys !== "object") throw { code: "bad_keys", message: "The keys from the other device are incomplete." };
+      for (const [salt, raw] of Object.entries(o.keys)) ring.setKey(salt, await TrellisSync.importKey(raw));
+      if (!ring.hasKey(o.salt)) throw { code: "bad_keys", message: "The keys from the other device are incomplete." };
+      ring.configure({ on: true, writePlain: false, migrate: false, salt: o.salt, iterations: TrellisSync.ENC_ITER, fresh: false, adopted: false, prevSalt: null });
+      if (Number(o.iterations) > 0) ring.configure({ iterations: Number(o.iterations) });
+      remember = true; phrase = !!o.phrase; pending = []; persist(); await storeKeys();
+      return true;
+    },
+    /** This device's keys to hand to a device being paired: {salt, iterations, keys, phrase}, or null while locked or off. */
+    async exportFor() {
+      if (!ring.on || !ring.hasKey()) return null; const keys = {};
+      for (const s of ring.salts()) { try { keys[s] = await TrellisSync.exportKey(ring.getKey(s)); } catch (e) { /* not extractable */ } }
+      return { salt: ring.salt, iterations: ring.iterations, keys, phrase: !!phrase };
+    },
     /** Key rotation (wave 11): a new salt and a key from the new passphrase; the next sync writes with it. Keys for older
         salts stay (in memory, or remembered) so data not yet rewritten still opens; other devices are asked for the new
-        passphrase once they meet the new salt. opts.phrase: the new passphrase is a recovery phrase (Change recovery phrase). */
-    async rotate(newPassphrase, opts = {}) {
+        passphrase once they meet the new salt. opts.phrase: the new passphrase is a recovery phrase (Change recovery phrase).
+        Layers "syncEnc.rotate" run around it (CONTRACT.md section 5): js/sync/devices.js re-registers this device's
+        credential under the new key, removing the other devices, before it returns. */
+    rotate() { const L = globalThis.Layers; return L ? L.run("syncEnc.rotate", this.rotateBase, arguments, this) : this.rotateBase.apply(this, arguments); },
+    /** rotate() without its layers. */
+    async rotateBase(newPassphrase, opts = {}) {
       if (!ring.on || !ring.hasKey()) throw { code: "needs_passphrase", message: "Unlock sync encryption first." };
       if (!newPassphrase || String(newPassphrase).length < 8) throw { code: "weak_passphrase", message: "Use a passphrase of at least 8 characters." };
       const salt = TrellisSync.newSalt();
@@ -1117,6 +1139,9 @@ async function _syncNowImpl(providerId, viaChannels) {
   const TS = TrellisStorage; const cfg = TS.meta.get("sync", {});
   const id = providerId || cfg.provider; const p = SYNC_PROVIDERS.find(x => x.id === id);
   if (!p) throw { code: "selection_required", message: "Choose where to sync first." };
+  // Layers "sync:prepare" (provider, id): async work before a provider runs (js/sync/devices.js: a device registers its own
+  // credential, or re-registers it after a key rotation)
+  if (globalThis.Layers) await globalThis.Layers.run("sync:prepare", () => null, [p, id], null);
   // delta sync (sync-delta.js, CONTRACT.md "Delta sync"): a provider that talks to the Trellis server (deltaClient) sends
   // only what changed; the engine falls back to the snapshot exchange below whenever it must
   if (p.deltaClient && typeof TrellisDeltaSync === "object" && typeof TrellisCrdt === "object" && TrellisCrdt && TrellisCrdt.oplog.ready()) {
