@@ -76,9 +76,9 @@ const OMUI = (() => {
     const f = OM.prop(inp.dataset.p); const q = inp.value.trim().toLowerCase(); const box = inp.parentElement.querySelector(".om-objhits"); if (!box) return;
     const rec = (OM.row(inp.dataset.id) || {}).rec || {}; const have = new Set(((rec.cf || {})[inp.dataset.p]) || []);
     const hits = q ? OM.objects().filter(rw => rw.id !== inp.dataset.id && !have.has(rw.id) && OM.okType(f, rw) && OM.title(rw).toLowerCase().includes(q)).slice(0, 8) : [];
-    // files that have no file record yet (FULL-ANYTYPE gap 3): offered too, their record is made when one is picked
+    // files (FULL-ANYTYPE gap 3): with no file record yet (made when one is picked) or with one, as files added in the Files library have (round-11 bug, test/g-notes.smoke.js GN-02)
     const fileOk = !f || !Array.isArray(f.objTypes) || !f.objTypes.length || f.objTypes.includes("file");
-    const files = q && fileOk ? OM.fileList().filter(x => !x.rec && !have.has("fo-" + x.id) && x.name.toLowerCase().includes(q)).slice(0, Math.max(0, 8 - hits.length)) : [];
+    const files = q && fileOk ? OM.fileList().filter(x => !have.has("fo-" + x.id) && !hits.some(h => h.id === "fo-" + x.id) && x.name.toLowerCase().includes(q)).slice(0, Math.max(0, 8 - hits.length)) : [];
     box.innerHTML = hits.map(rw => `<button type="button" class="om-objhit" role="option" data-act="om-obj-add" data-coll="${esc(inp.dataset.coll)}" data-id="${esc(inp.dataset.id)}" data-p="${esc(inp.dataset.p)}" data-v="${esc(rw.id)}">${ico(OM.icon(rw))}<span>${esc(OM.title(rw))}</span><span class="muted">${esc((OM.type(OM.typeIdOf(rw.rec, rw.coll)) || {}).name || "")}</span></button>`).join("")
       + files.map(x => `<button type="button" class="om-objhit" role="option" data-act="om-obj-add" data-coll="${esc(inp.dataset.coll)}" data-id="${esc(inp.dataset.id)}" data-p="${esc(inp.dataset.p)}" data-v="fo-${esc(x.id)}" data-file="${esc(x.id)}"><span aria-hidden="true">📎</span><span>${esc(x.name)}</span><span class="muted">${esc(LX("om.bt.file", "File"))}</span></button>`).join("") || (q ? `<p class="muted om-small">${esc(IT("noHits", "No matching objects."))}</p>` : "");
   }

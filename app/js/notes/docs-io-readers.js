@@ -88,7 +88,7 @@
     for (const e of md) {
       const rel = e.name.slice(root.length); let text = utf8(e.data); let title = rel.split("/").pop().replace(/\.md$/i, ""); const tags = [];
       const fm = /^---\n([\s\S]*?)\n---\n?/.exec(text);
-      if (fm) { text = text.slice(fm[0].length); const tm = /^title:\s*["']?(.+?)["']?\s*$/m.exec(fm[1]); if (tm) title = tm[1].trim(); const tg = /^tags:\s*(?:\[(.*)\]|(.+))$/m.exec(fm[1]); if (tg) (tg[1] || tg[2]).split(/[,\s]+/).map(x => x.replace(/^["'#]+|["']+$/g, "")).filter(Boolean).forEach(x => tags.push(x)); const list = /^tags:\s*\n((?:\s*-\s*.+\n?)+)/m.exec(fm[1] + "\n"); if (list) list[1].split("\n").map(x => x.replace(/^\s*-\s*/, "").replace(/^["'#]+|["']+$/g, "").trim()).filter(Boolean).forEach(x => tags.push(x)); }
+      if (fm) { text = text.slice(fm[0].length); const tm = /^title:\s*["']?(.+?)["']?\s*$/m.exec(fm[1]); if (tm) title = tm[1].trim(); const tg = /^tags?:[ \t]*(?:\[(.*)\]|(\S.*))$/m.exec(fm[1]); if (tg) (tg[1] || tg[2]).split(/[,\s]+/).map(x => x.replace(/^["'#]+|["']+$/g, "")).filter(Boolean).forEach(x => tags.push(x)); const list = /^tags?:[ \t]*\n((?:[ \t]*-[ \t]*.+\n?)+)/m.exec(fm[1] + "\n"); if (list) list[1].split("\n").map(x => x.replace(/^\s*-\s*/, "").replace(/^["'#]+|["']+$/g, "").trim()).filter(Boolean).forEach(x => tags.push(x)); }
       const pg = AFP.create({ title, body: "", parentId: folderPage(dirOf(rel)), soon: true }); made.push(pg);
       notes.push({ pg, text, tags, dir: dirOf(e.name), key: title.toLowerCase(), file: rel.replace(/\.md$/i, "").toLowerCase() });
     }
@@ -99,7 +99,7 @@
       for (const m of [...t.matchAll(/!\[\[([^\]|#\n]+\.(?:png|jpe?g|gif|webp))(?:\|([^\]\n]*))?\]\]/gi)]) { const u = await imgUrl(m[1], x.dir); t = t.split(m[0]).join(u ? `![${(m[2] || "").replace(/^\d+$/, "")}](${u})` : `*${m[1]}*`); }
       for (const m of [...t.matchAll(/!\[([^\]\n]*)\]\(<?([^)\s>]+\.(?:png|jpe?g|gif|webp))>?\)/gi)]) { if (/^[a-z]+:/i.test(m[2])) continue; const u = await imgUrl(m[2], x.dir); if (u) t = t.split(m[0]).join(`![${m[1]}](${u})`); }
       t = t.replace(/(^|[^!])\[\[([^\]|#\n]+)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/g, (m, a, name, frag, alias) => { const q = find(name); if (!q) return m; return `${a}[[page:${q.pg.id}${frag || ""}|${String(alias || q.pg.title).replace(/[\]|\n]/g, "")}]]`; });
-      if (x.tags.length) t = IT("io.tags", "Tags") + ": " + [...new Set(x.tags)].map(s => "#" + s).join(" ") + "\n\n" + t.replace(/^\n+/, "");
+      if (x.tags.length) x.pg.tags = [...new Set(x.tags)]; // front-matter tags (tags: [a, b] / a YAML list / tag:) are doc tags (docs-org.js page.tags; FULL-AFFINE N2, test/g-notes.smoke.js GN-06)
       x.pg.body = t.trim();
     }
     try { W9P.flush(); } catch (e) { /* pages saved later */ }

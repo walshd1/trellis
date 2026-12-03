@@ -222,9 +222,9 @@ describe("shared spaces: restricted projects (the read side of project roles)", 
     assert.equal(ce.text, "look at this"); assert.equal(ce.ref, undefined);
     assert.deepEqual((await h.api("GET", P("/chat"), { token: ad.token })).json.ops.find(o => o.id === "msg001").ref, { coll: "tasks", id: "tR1" });
     // a mention about the hidden task reaches the admin only
-    const n = await h.api("POST", P("/notify"), { token: s.token, body: { to: [ed.memberId, ad.memberId], kind: "mention", coll: "tasks", id: "tR1", excerpt: "Secret stuff" } });
+    const n = await h.api("POST", P("/notify"), { token: s.token, body: { to: [ed.memberId, ad.memberId], kind: "mention", coll: "tasks", id: "tR1", title: "Hidden plan title", excerpt: "Secret stuff" } });
     assert.equal(n.status, 201, n.text);
-    assert.ok(!JSON.stringify((await h.api("GET", P("/inbox"), { token: ed.token })).json).includes("tR1"));
+    assert.ok(!/tR1|Hidden plan title/.test(JSON.stringify((await h.api("GET", P("/inbox"), { token: ed.token })).json)), "nor its title (round-11 FULL-APPFLOWY N2)");
     assert.ok(JSON.stringify((await h.api("GET", P("/inbox"), { token: ad.token })).json).includes("tR1"));
   });
 

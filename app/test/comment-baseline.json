@@ -40,8 +40,8 @@
     },
     "notes": {
       "pct": 100,
-      "big": 786,
-      "bigDoc": 786
+      "big": 787,
+      "bigDoc": 787
     },
     "objects": {
       "pct": 100,
@@ -65,8 +65,8 @@
     },
     "review": {
       "pct": 100,
-      "big": 90,
-      "bigDoc": 90
+      "big": 91,
+      "bigDoc": 91
     },
     "security": {
       "pct": 100,
@@ -100,8 +100,8 @@
     },
     "views": {
       "pct": 100,
-      "big": 90,
-      "bigDoc": 90
+      "big": 96,
+      "bigDoc": 96
     },
     "whiteboard": {
       "pct": 99.2,

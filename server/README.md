@@ -482,7 +482,7 @@ with its reason). test/space-authz.test.js finds route families in every src/*.j
 |---|---|---|
 | `GET /v1/spaces/:id/chat?since=n` | viewer+ | The space's chat operations after `n` (`{seq, floor, ops, more}`, at most 500 a page; the last 5,000 are kept). |
 | `POST /v1/spaces/:id/chat` | commenter+ | One operation: `{op: "msg", id, text, reply?, ref?: {coll, id}}`, `{op: "edit", id, text}` (own messages, `403 own_message`), `{op: "del", id}` (own; admins and the owner any), `{op: "react", id, emoji, on}`. |
-| `POST /v1/spaces/:id/notify` | commenter+ | A mention notice `{to: [memberId ≤ 20], kind: "mention", coll?, id?, chat?, where?, excerpt?}` to active members other than the sender (`404 not_member`). |
+| `POST /v1/spaces/:id/notify` | commenter+ | A mention notice `{to: [memberId ≤ 20], kind: "mention", coll?, id?, title?, chat?, where?, excerpt?}` to active members other than the sender (`404 not_member`); a notice about an item (with its title, ≤ 120 characters) reaches only the recipients who may see that item. |
 | `GET /v1/spaces/:id/inbox?since=n` | viewer+ | The caller's own notices after `n` (300 kept per member). |
 | `GET` / `POST` / `DELETE /v1/spaces/:id/push` | viewer+ | The server's VAPID key; register (`{subscription, private, labels}`, https push services only, 4 per member) or remove the caller's own push subscriptions. A notice is pushed with the sender's name and excerpt, or with generic words when the device asked for private previews (app lock) and always in an end-to-end space. |
 

@@ -37,6 +37,7 @@
     "rp.signinOff",
     "spc.filePlain",
     "tw2iv.*",
-    "ux.elDock"
+    "ux.elDock",
+    "vx.fbBuild"
   ]
 }

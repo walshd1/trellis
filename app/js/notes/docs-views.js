@@ -21,6 +21,7 @@
     const host = $1("#modalWrap .dxr-peek-b"); const mw = document.getElementById("modalWrap"); if (mw) mw.classList.add("dxr-peekwrap");
     const mountPeek = () => { if (host && host.isConnected && window.AFE && AFE.mount) peekEd = AFE.mount(host, { value: String(p.body || ""), readOnly: !!p.locked, track: { coll: "pages", id: pid, field: "body" }, onChange: md => { if ((DX.page(pid) || {}).body !== md) AFP.update(pid, { body: md }); } }); };
     if (window.AFE && AFE.mount) mountPeek(); else Lazy.use("editor", mountPeek); // the editing part loads on first use
+    const pk = $1("#modalWrap .dxr-peek"); if (pk) { pk.tabIndex = -1; pk.focus({ preventScroll: true }); } // focus leaves the page editor, so Esc closes the peek at once (FULL-AFFINE N1, test/g-notes.smoke.js GN-05)
     W.peeked = pid; return true;
   }
   W.peek = peek;
@@ -129,7 +130,7 @@
   }
 
   addStyle(`
-  #modalWrap.dxr-peekwrap .modal{width:min(860px,calc(100vw - 32px));max-width:none}.dxr-peek-h{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.dxr-peek-t{font-size:18px}.dxr-peek-b{max-height:70vh;overflow-y:auto}
+  #modalWrap.dxr-peekwrap .modal{width:min(860px,calc(100vw - 32px));max-width:none}.dxr-peek-h{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.dxr-peek-t{font-size:18px}.dxr-peek-b{max-height:70vh;overflow-y:auto}.dxr-peek:focus{outline:none}
   .dxr-sync,.dxr-lvb{margin-inline-start:6px}.w11n-embed.dxr-editing{border-inline-start-color:var(--warn,#c80)}.dxr-synced .afe-ed{min-height:80px;padding-left:8px}
   .dxr-lvs{position:fixed;z-index:61;display:flex;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:4px}.dxr-lvs[hidden]{display:none}
   .dxr-info{position:relative;font-size:13px}.dxr-info summary{cursor:pointer;display:inline-flex;gap:4px;align-items:center;list-style:none}.dxr-info summary::-webkit-details-marker{display:none}.dxr-info dl{position:absolute;top:100%;left:0;z-index:30;display:grid;grid-template-columns:repeat(2,minmax(110px,1fr));gap:4px 12px;margin:4px 0 0;padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);min-width:260px;color:var(--muted)}.dxr-info dt{font-size:11.5px}.dxr-info dd{margin:0;color:var(--fg)}

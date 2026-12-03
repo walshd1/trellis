@@ -2074,6 +2074,7 @@ const I18n = (() => {
     "vx.fbMatch": "Match",
     "vx.fbAll": "all conditions",
     "vx.fbAny": "any condition",
+    "vx.fbBuild": "Build filter",
     "vx.fbUnparsed": "This query is too complex for the builder. Changing a condition here replaces it.",
     "vx.lingerDaily": "Completed today · moves to the Logbook tonight",
     "vx.lingerManual": "Completed · stays until you move it to the Logbook",

@@ -20,6 +20,7 @@
            notifications per space on this device (every message / mentions only / nothing).
    COLL-06 end-to-end space: chat messages and mention notices are sealed boxes on the server (no text, no item id, no
            excerpt in chat.json / inbox.json), and the members' devices open them.
+   COLL-08 (round-11 FULL-APPFLOWY N2) a page-mention notice carries the page title: Notifications read it before the page syncs.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/collab.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -401,6 +402,26 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     const bad = Buffer.from(body); bad[bad.length - 1] ^= 1; fs.writeFileSync(path.join(dir, "attachments", "chat", files[0]), bad);
     const err = await B.ev(([ws, p]) => TrellisCollab.fileBlob(ws, p).then(() => "opened", e => String(e && (e.code || e.message))), [ws, p]);
     ok(err === "file_tampered", "a body changed on the server is refused: " + err);
+  });
+
+  /* COLL-08 (round-11 FULL-APPFLOWY N2): a page-mention notice carries the page's title, so it reads right before the page has
+     synced to the member's device (the server keeps it only for members who may see the item: server/test/space-restricted). */
+  await T("COLL-08", async ({ h, ok, dev }) => {
+    const A = await dev("Alice Archer", TOKEN_A), B = await dev("Bob Baker", TOKEN_B);
+    const ws = await team(A, [[B, "editor"]], "Notes team");
+    for (const D of [A, B]) await collab(D);
+    const pid = await A.ev(ws => { OrgWs.switchTo(ws); const p = AFP.create({ title: "Meeting", body: "Agenda" }); W9P.flush(); return p.id; }, ws);
+    await A.p.waitForTimeout(300);
+    await A.ev(pid => { AFP.update(pid, { body: "Agenda for @Bob Baker" }); W9P.flush(); }, pid);
+    await A.p.waitForTimeout(500);
+    await B.ev(() => { TrellisSpaces.sync = () => Promise.resolve(null); }); // Bob's device does not sync the space before he reads the notice
+    await B.ev(ws => TrellisCollab.pullInbox(ws), ws);
+    const bb = await waitInbox(B, e => e.pid === pid && e.k === "mention");
+    const hit = bb.find(e => e.pid === pid);
+    ok(hit && hit.ttl === "Meeting" && await B.ev(pid => !Store.get("pages", pid), pid), "the notice has the title while the page is not on Bob's device yet: " + JSON.stringify(hit));
+    await B.ev(() => go("inbox-notifications")); await B.p.waitForSelector(".plw-n-main", { timeout: 5000 });
+    const line = await B.p.textContent(`.plw-n-main[data-v="${hit.id}"]`);
+    ok(/Meeting/.test(line) && !/deleted item/i.test(line), "Notifications show the page title: " + line);
   });
 
   await browser.close();

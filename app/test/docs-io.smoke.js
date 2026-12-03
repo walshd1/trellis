@@ -76,7 +76,7 @@ H.run(async () => {
     const r = await ev(() => { const a = AFP.pages().find(x => x.title === "Project Alpha"), b = AFP.pages().find(x => x.title === "Beta"); const f = a && AFP.get(a.parentId); return { a: a && a.body, b: b && b.body, bid: b && b.id, aid: a && a.id, folder: f && f.title, zk: !!(a && a.zk) }; });
     ok(r.folder === "Projects" && !r.zk, "the note sits under a Projects page (an ordinary page, not a slip-box note)");
     ok(r.a.includes(`[[page:${r.bid}|the beta]]`) && r.a.includes(`[[page:${r.bid}#Plan|Beta]]`) && r.b.includes(`[[page:${r.aid}|Project Alpha]]`), "wikilinks became page links: " + JSON.stringify(r.a));
-    ok(/^Tags: #work #q4/.test(r.a) && /!\[\]\(data:image\/png;base64,/.test(r.a), "front matter tags kept and the embedded image inlined");
+    ok(!/Tags:/.test(r.a) && await ev(id => (AFP.get(id).tags || []).join() === "work,q4", r.aid) && /!\[\]\(data:image\/png;base64,/.test(r.a), "front matter tags became doc tags (round-11 FULL-AFFINE N2) and the embedded image inlined");
   });
 
   /* DXI-05: More → Copy as Markdown. */

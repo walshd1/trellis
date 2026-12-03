@@ -280,7 +280,7 @@
     T.sent.push({ wsId, to, where: o.where, e2e: !!s.e2e });
     // end-to-end: one sealed box per recipient, the recipient bound in its AAD (security review v80)
     if (s.e2e) { let r = null; for (const m of to) { try { r = await X.api(wsId, "POST", path(wsId, "notify"), { to: [m], sealed: await X.e2eOf(wsId).then(h => h.sealBox("note", Object.assign({ kind: "mention" }, o), m)) }); } catch (e) { /* next */ } } return r; }
-    const body = Object.assign({ to, kind: "mention", where: o.where, excerpt: o.excerpt }, o.coll ? { coll: o.coll, id: o.id } : {}, o.chat ? { chat: o.chat } : {});
+    const body = Object.assign({ to, kind: "mention", where: o.where, excerpt: o.excerpt }, o.coll ? { coll: o.coll, id: o.id } : {}, o.coll && o.title ? { title: o.title } : {}, o.chat ? { chat: o.chat } : {}); // the title too (FULL-APPFLOWY N2): the server keeps the notice only for recipients who may see the item
     try { return await X.api(wsId, "POST", path(wsId, "notify"), body); } catch (e) { return null; }
   }
 
