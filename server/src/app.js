@@ -69,11 +69,25 @@ function parseIfNoneMatch(h) {
 /** Capability flags GET /v1/health lists for an authenticated caller (round 10, N7). */
 const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, areaFindOrCreate: true, imapCapture: true, comments: true, recovery: true }; // recovery: PUT /v1/recovery (phrase sign-in, wave G)
 
+/** Wrap store.createSecret so a secret created by a request that signed in with the recovery phrase's token (API and
+ * capture tokens, secret addresses, webhooks, shared-space member tokens …) carries viaRecovery = that library's ns, and
+ * DELETE /v1/recovery (or replacing the sign-in) revokes it too (store.revokeViaRecovery): a device that signed in with
+ * the words keeps nothing once the phrase sign-in is off. The request is read from requestContext (set in route). */
+function tagRecoverySecrets(store) {
+  const c0 = store.createSecret.bind(store);
+  store.createSecret = function (ns, kind, opts = {}) {
+    const c = requestContext.getStore(); const via = c && c.viaRecovery;
+    return c0(ns, kind, via && kind !== "recovery" ? Object.assign({}, opts, { extra: Object.assign({}, opts.extra || {}, { viaRecovery: via }) }) : opts);
+  };
+  return store;
+}
+
 function createApp(config, opts = {}) {
   const { logger = createLogger(config.logLevel), clock = () => new Date() } = opts;
   const store = new Store(config.dataDir, { maxDataBytes: config.maxDataBytes });
   const audit = createAudit(config, logger);
   auditSecrets(store, audit); // every token / secret address created or revoked lands in DATA_DIR/_audit.log
+  tagRecoverySecrets(store); // secrets made through a phrase sign-in go when it is turned off or replaced
   const service = createService(store, config, clock);
   const quota = createQuota({ store, config });
   const publish = createPublish({ store, service, config, clock, quota }); // visitor talk files count against the storage budget
@@ -218,7 +232,7 @@ function createApp(config, opts = {}) {
     const limProject = id => { if (lim && !lim.has(id)) throw new HttpError(404, "project not found"); };
 
     // ---- snapshot sync ----
-    if (w10d.handles(seg, M)) return w10d.route(req, res, { seg, M, ns, q, readJson, send }); // wave 10: /v1/events, /v1/presence, blob PUT (src/w10-data.js)
+    if (w10d.handles(seg, M)) return w10d.route(req, res, { seg, M, ns, q, readJson, send, via: auth.via || null }); // wave 10: /v1/events, /v1/presence, blob PUT (src/w10-data.js)
     if (seg[0] === "data" && seg.length === 1) {
       if (M === "PUT" && auth.kind === "api" && !auth.scopes.includes("read")) throw new HttpError(403, "syncing the whole library needs the read and write permissions");
       if (M === "GET" || M === "HEAD") {
@@ -538,18 +552,27 @@ function createApp(config, opts = {}) {
     // ---- recovery-phrase sign-in (wave G, FULL-ANYTYPE 103; docs/SECURITY-MODEL.md "Recovery phrase as the account"): the
     //      device registers the token its 12 words derive (HKDF, never the words or the sync key); a new device that types
     //      the words derives it again and signs in with it. One per library; the library's own token (or that sign-in) only.
+    //      Revoke semantics: DELETE (the library's token, or a device signed in with the words revoking itself) removes the
+    //      sign-in, every secret created through it (tagRecoverySecrets) and its open event streams at once; a device
+    //      signed in with the words may NOT register or replace a sign-in token (403): only the library's own token can,
+    //      so a revoked device can't re-register itself. Replacing the token (a changed phrase) drops the same things.
     if (seg[0] === "recovery" && seg.length === 1) {
       if (auth.kind !== "full") throw new HttpError(403, "only the library's own token manages phrase sign-in");
+      /** Drop what the old sign-in left: secrets made through it and event streams it opened. Returns how many secrets. */
+      const dropOld = async () => { w10d.endVia(ns, "recovery"); return store.revokeViaRecovery(ns); };
       if (M === "GET") { const l = await store.listSecrets(ns, "recovery"); return send(res, 200, { set: l.length > 0, createdAt: l.length ? l[0].createdAt : null, via: auth.via || "token" }, { "Cache-Control": "no-store" }); }
       if (M === "PUT") {
+        if (auth.via === "recovery") throw new HttpError(403, "a device signed in with the recovery phrase can't register a sign-in token; use the library's own token", { code: "recovery_self" });
         const body = await readJson(req, 4096); const tok = body && body.token;
         if (typeof tok !== "string" || !/^trp_[A-Za-z0-9_-]{43}$/.test(tok)) throw new HttpError(400, "`token` must be the sign-in token a recovery phrase derives (trp_ + 43 characters)");
         if (nsSet.has(sha256(tok))) throw new HttpError(409, "that token is in use");
         const mine = (await store.lookupSecret(tok)); if (mine && mine.ns === ns && mine.kind === "recovery") return send(res, 200, { ok: true, createdAt: mine.createdAt }); // already registered
+        const had = (await store.listSecrets(ns, "recovery")).length;
         const { entry } = await store.createSecret(ns, "recovery", { replace: true, secret: tok, label: "Recovery phrase sign-in" });
-        return send(res, 201, { ok: true, createdAt: entry.createdAt });
+        const dropped = had ? await dropOld() : 0;
+        return send(res, 201, { ok: true, createdAt: entry.createdAt, replaced: had > 0, dropped });
       }
-      if (M === "DELETE") return send(res, 200, { ok: true, removed: await store.revokeSecret(ns, "recovery") });
+      if (M === "DELETE") { const removed = await store.revokeSecret(ns, "recovery"); const dropped = await dropOld(); return send(res, 200, { ok: true, removed, dropped }); }
       throw new HttpError(405, "method not allowed");
     }
 
@@ -802,6 +825,7 @@ function createApp(config, opts = {}) {
       if (throttled()) return send(res, 429, { error: "too many failed authentication attempts; try again later" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
       const auth = await authenticate(req);
       if (!auth) { authFailed(); return send(res, 401, { error: "missing or invalid bearer token" }, { "WWW-Authenticate": 'Bearer realm="trellis-sync"' }); }
+      if (auth.via === "recovery") { const c = requestContext.getStore(); if (c) c.viaRecovery = auth.ns; } // tagRecoverySecrets
       if (liveMsg && auth.kind !== "member" && requests.exceeded(ip)) return tooMany(res);
       if (!(liveMsg && auth.kind === "member") && perToken.exceeded(tokenKey(auth))) return tooMany(res, "too many requests for this token; try again later");
       return v1(req, res, url, auth);

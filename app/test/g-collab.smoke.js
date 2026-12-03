@@ -9,9 +9,10 @@
           task's own); a label typed in the drawer joins the project's labels; off, every label is offered again; the labels
           travel in the project record (JSON backup, settings file shape, sync keys).
    GCO-04 Anytype 103 (needs the sync server serving the page, so run from a folder outside .claude/): device A turns
-          encryption on with a generated recovery phrase and phrase sign-in; a fresh device B signs in with only the words
+          encryption on with a generated recovery phrase and phrase sign-in (its switch starts off: A turns it on); a fresh
+          device B signs in with only the words
           (the server address is this page's own) and gets the library; wrong words are refused with a message; the device
-          stores the derived token, never the words; A turns phrase sign-in off and the token stops working.
+          stores the derived token, never the words; A turns phrase sign-in off (after a confirmation) and the token stops working.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/g-collab.smoke.js   (ONLY=GCO-03 runs one) */
 "use strict";
 const { chromium } = require("playwright");
@@ -126,8 +127,8 @@ async function startServer() {
       ok(await A.ev(u => document.querySelector("#modalWrap .rp-dlg").textContent.includes(u), h.base), "the phrase screen names this server's address for a new device");
       const words = await A.ev(() => RecoveryPhrase.test.phrase);
       await A.p.click('#modalWrap [data-act="rp-next"]'); await A.p.waitForSelector('#modalWrap form[data-form="rp-confirm"]');
-      ok(await A.ev(() => !!document.querySelector('#modalWrap input[name="signin"]:checked')), "the confirm step offers phrase sign-in, on");
-      await A.p.fill("#modalWrap .rp-in", words); await A.p.click('#modalWrap form[data-form="rp-confirm"] button.primary');
+      ok(await A.ev(() => { const c = document.querySelector('#modalWrap input[name="signin"]'); return !!c && !c.checked; }), "the confirm step offers phrase sign-in, off by default");
+      await A.p.check('#modalWrap input[name="signin"]'); await A.p.fill("#modalWrap .rp-in", words); await A.p.click('#modalWrap form[data-form="rp-confirm"] button.primary');
       await A.p.waitForFunction(() => RecoveryPhrase.test.registered === 201 && SyncEnc.state().on && SyncEnc.state().unlocked && !PX.encBusy, null, { timeout: 30000 });
       const raw = await (await fetch(h.base + "/v1/data", { headers: { Authorization: "Bearer " + TOKEN } })).text();
       ok(!raw.includes("Sealed secret task"), "the library on the server is sealed");
@@ -149,7 +150,9 @@ async function startServer() {
       const kept = await B.ev(() => ({ w: TrellisStorage.meta.get("w5dServer", {}), meta: JSON.stringify(localStorage) }));
       ok(/^trp_/.test(kept.w.token) && kept.w.url === h.base && !kept.meta.includes(words.split(" ").slice(0, 3).join(" ")), "B stores the address and the derived token, not the words");
       // A turns phrase sign-in off
-      await A.ev(() => go("settings/sync")); await A.p.waitForSelector('[data-act="px-rp-off"]', { timeout: 10000 }); await A.p.click('[data-act="px-rp-off"]'); await A.p.waitForTimeout(800);
+      await A.ev(() => go("settings/sync")); await A.p.waitForSelector('[data-act="px-rp-off"]', { timeout: 10000 }); await A.p.click('[data-act="px-rp-off"]');
+      await A.p.waitForSelector('#modalWrap [data-act="rp-off-go"]'); ok(/lose access at once/.test(await A.p.textContent("#modalWrap .rp-dlg")), "turning it off asks first and says signed-in devices lose access");
+      await A.p.click('#modalWrap [data-act="rp-off-go"]'); await A.p.waitForFunction(() => RecoveryPhrase.test.unregistered === 200, null, { timeout: 10000 });
       const st = await fetch(h.base + "/v1/recovery", { headers: { Authorization: "Bearer " + kept.w.token } });
       ok(st.status === 401, "after Turn off phrase sign-in the token no longer signs in: " + st.status);
       const errs = [A, B].flatMap(D => D.p.errs); if (errs.length) throw new Error("page errors: " + errs.join(" | "));

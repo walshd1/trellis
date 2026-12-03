@@ -137,6 +137,17 @@ class Store {
     const all = await this.loadSecrets();
     return Object.values(all).filter(e => e.ns === ns && e.kind === kind).map(({ id, label, createdAt, scopes, projects, expiresAt }) => Object.assign({ id, label, createdAt }, scopes ? { scopes, projects: projects || [], expiresAt: expiresAt || null } : {}));
   }
+  /** Revoke every secret created through ns's recovery-phrase sign-in (entries tagged viaRecovery = ns by app.js
+   * tagRecoverySecrets, whatever their kind or namespace). Returns the number removed. */
+  revokeViaRecovery(ns) {
+    return this.withLock("secrets", async () => {
+      const all = await this.loadSecrets();
+      let n = 0;
+      for (const [h, e] of Object.entries(all)) if (e.viaRecovery === ns) { delete all[h]; n++; }
+      if (n) await atomicWrite(this.secretsFile(), JSON.stringify(all));
+      return n;
+    });
+  }
   /** Revoke by id, or every secret of the kind when id is null. Returns the number removed. */
   revokeSecret(ns, kind, id = null) {
     return this.withLock("secrets", async () => {

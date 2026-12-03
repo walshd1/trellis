@@ -969,7 +969,7 @@ registerSyncProvider({
 });
 
 /* ---------- sync encryption state on this device ----------
-   Device meta "syncEnc" {on, salt, iterations, remember} (no secrets); "syncEncKeys" {salt: raw key, base64} only when the
+   Device meta "syncEnc" {on, salt, iterations, remember, phrase} (no secrets; phrase: the passphrase is a recovery phrase); "syncEncKeys" {salt: raw key, base64} only when the
    user chose "Remember on this device". The passphrase itself is never stored: it lives in local variables while keys are derived. */
 const SyncEnc = (() => {
   const M = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : null);
@@ -980,15 +980,15 @@ const SyncEnc = (() => {
   const ring = TrellisSync.Keyring({ on: !!saved().on, salt: saved().salt || null, iterations: saved().iterations || TrellisSync.ENC_ITER, ctr: saved().ctr || 0, seen: saved().seen || {}, seenIv: saved().seenIv || {}, seenV2: !!saved().seenV2, migrate: !!saved().migrate, fresh: !!saved().fresh,
     bseq: saved().bseq || 0, bprev: saved().bprev || "", bpend: saved().bpend || null, bseen: saved().bseen || {}, bseenIv: saved().bseenIv || {}, ch: saved().ch || {}, onState: () => persist() });
   TrellisSync.setCodec(ring);
-  let remember = !!saved().remember; let pending = [];
+  let remember = !!saved().remember; let pending = []; let phrase = !!saved().phrase; // phrase: keys come from a recovery phrase (js/security/recovery-phrase.js)
   const loaded = (async () => {
     if (typeof TrellisVault !== "undefined" && TrellisVault.ready) { try { await TrellisVault.ready; } catch (e) { /* none */ } } // rtc (WEB-03): remembered keys live in the vault (js/security/secrets-and-allowlists.js)
     const keys = M() && M().get("syncEncKeys", null);
     if (keys && typeof keys === "object") for (const [salt, raw] of Object.entries(keys)) { try { ring.setKey(salt, await TrellisSync.importKey(raw)); } catch (e) {} }
   })();
-  /** Save the sync encryption state (on, the saved salt, iterations, remember, the keyring's replay state,
+  /** Save the sync encryption state (on, the saved salt, iterations, remember, phrase, the keyring's replay state,
    * remoteSealed) in meta syncEnc, and the remembered keys when remember is on. */
-  function persist() { if (M()) M().set("syncEnc", Object.assign({ on: ring.on, salt: ring.savedSalt, iterations: ring.iterations, remember }, ring.state(), !ring.on && saved().remoteSealed ? { remoteSealed: true } : {})); if (remember) storeKeys(); }
+  function persist() { if (M()) M().set("syncEnc", Object.assign({ on: ring.on, salt: ring.savedSalt, iterations: ring.iterations, remember }, ring.on && phrase ? { phrase: true } : {}, ring.state(), !ring.on && saved().remoteSealed ? { remoteSealed: true } : {})); if (remember) storeKeys(); }
   /** Save every key in the keyring (exported, by salt) in meta syncEncKeys, which the vault keeps encrypted. */
   async function storeKeys() {
     if (!M()) return; const out = {};
@@ -1017,7 +1017,7 @@ const SyncEnc = (() => {
   }
   return {
     ring, loaded, persist, setRemember, withPassphrase,
-    state: () => ({ on: ring.on, unlocked: ring.on && ring.hasKey(), remember, pending: pending.slice(), salt: ring.salt, remoteSealed: !ring.on && !!saved().remoteSealed }),
+    state: () => ({ on: ring.on, unlocked: ring.on && ring.hasKey(), remember, pending: pending.slice(), salt: ring.salt, phrase: ring.on && phrase, remoteSealed: !ring.on && !!saved().remoteSealed }),
     /** A sync found the sync location sealed while encryption is off here (a fresh device): Settings → Sync then asks for the
         passphrase or the recovery phrase instead of offering to turn encryption on (FULL-ANYTYPE bug 2). Device meta only. */
     markRemoteSealed(on) { if (!M() || !!saved().remoteSealed === !!on) return; M().set("syncEnc", Object.assign({}, saved(), { remoteSealed: !!on })); },
@@ -1026,30 +1026,34 @@ const SyncEnc = (() => {
       if (!passphrase || String(passphrase).length < 8) throw { code: "weak_passphrase", message: "Use a passphrase of at least 8 characters." };
       // turning it on (not re-entering it): the next sync uploads this device's data sealed and replaces a plain server copy
       // without a warning; plain data from the server is never read (CRY-R2-01)
-      ring.configure({ on: true, writePlain: false, migrate: !ring.on || !!ring.state().migrate }); remember = !!opts.remember;
+      ring.configure({ on: true, writePlain: false, migrate: !ring.on || !!ring.state().migrate }); remember = !!opts.remember; phrase = !!opts.phrase;
       if (opts.derive !== false) await ring.unlock(passphrase, pending);
       persist(); return true;
     },
     /** Unlock an encrypted sync location on this device. */
-    async unlock(passphrase, opts = {}) { if (opts.remember !== undefined) remember = !!opts.remember; if (opts.derive !== false) await ring.unlock(passphrase, pending); persist(); },
+    async unlock(passphrase, opts = {}) { if (opts.remember !== undefined) remember = !!opts.remember; if (opts.phrase !== undefined) phrase = !!opts.phrase; if (opts.derive !== false) await ring.unlock(passphrase, pending); persist(); },
     /** Turn encryption off. With `rewrite` (a function running one sync) the data is read with the key and written back plain first. */
     async disable(rewrite) {
       if (rewrite && ring.on) { ring.configure({ writePlain: true }); try { await rewrite(); } finally { ring.configure({ writePlain: false }); } }
       // the salt and the replay state stay (CRY-R2-01): turning encryption on again with the same passphrase gives the same
       // key, and an old sealed copy from before can't be replayed then; only the keys are dropped
-      ring.configure({ on: false, salt: ring.savedSalt, adopted: false, prevSalt: null, migrate: false }); ring.forget(); remember = false; pending = [];
+      ring.configure({ on: false, salt: ring.savedSalt, adopted: false, prevSalt: null, migrate: false }); ring.forget(); remember = false; pending = []; phrase = false;
       if (M()) M().set("syncEncKeys", null); persist();
     },
     lock() { ring.forget(); if (M()) M().set("syncEncKeys", null); remember = false; persist(); },
     /** Key rotation (wave 11): a new salt and a key from the new passphrase; the next sync writes with it. Keys for older
         salts stay (in memory, or remembered) so data not yet rewritten still opens; other devices are asked for the new
-        passphrase once they meet the new salt. */
-    async rotate(newPassphrase) {
+        passphrase once they meet the new salt. opts.phrase: the new passphrase is a recovery phrase (Change recovery phrase). */
+    async rotate(newPassphrase, opts = {}) {
       if (!ring.on || !ring.hasKey()) throw { code: "needs_passphrase", message: "Unlock sync encryption first." };
       if (!newPassphrase || String(newPassphrase).length < 8) throw { code: "weak_passphrase", message: "Use a passphrase of at least 8 characters." };
       const salt = TrellisSync.newSalt();
       ring.setKey(salt, await TrellisSync.deriveKey(newPassphrase, salt, ring.iterations));
-      ring.configure({ salt, fresh: false, adopted: false, prevSalt: null }); persist(); return salt;
+      ring.configure({ salt, fresh: false, adopted: false, prevSalt: null }); phrase = !!opts.phrase; persist();
+      // the next sync rewrites the whole sealed copy under the new key (a delta sync would otherwise send only what changed,
+      // leaving the server's snapshot under the old key, still open to the old passphrase and closed to the new one)
+      if (M()) M().set("deltaSnap", true);
+      return salt;
     },
   };
 })();

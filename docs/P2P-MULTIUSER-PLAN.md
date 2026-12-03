@@ -760,7 +760,13 @@ Anytype's model is "the 12 words are the account". Built (docs/SECURITY-MODEL.md
 the sync key (as before, PBKDF2 with the library's salt) and, independently, a server sign-in token (HKDF, info
 `trellis-recovery-signin-v1`) that the first device registers with its Trellis Sync server (`PUT /v1/recovery`, stored as a
 hash, revocable); a new web or PWA device signs in with the server address (prefilled with the page's own origin when the
-server serves the app) and the words. Deferred, in order:
+server serves the app) and the words. Follow-up (package i-phrase): phrase sign-in is **off by default** (only an explicit
+switch or "Turn on phrase sign-in…" registers it); Settings → Sync shows the server's state (On since <date> / Off) and
+turns it off after a confirmation; a revoke (or a replaced token) takes effect on the next request everywhere and also
+revokes every secret created through the sign-in and closes its event streams; a request signed in with the recovery token
+may revoke but never register (`403 recovery_self`); "Change recovery phrase…" rotates the sync key to new words and replaces
+the sign-in token, so the old words neither open new data nor sign in (a failed replace is reported with Try again); a key
+changed another way since registering is flagged in Settings. Deferred, in order:
 1. **Native apps.** The desktop and mobile "selfhosted" provider keeps its token in the platform keychain
    (js/platform/platform.js secrets): add the same "Sign in with a recovery phrase" form there, writing `selfhosted-token`
    through `secrets.set` and `cfg.sync.selfhosted.url`, and the register / turn-off calls through `nativeFetch`. No server
