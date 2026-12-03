@@ -45,7 +45,7 @@ const GX = (() => {
     dropbox: { auth: () => "https://www.dropbox.com/oauth2/authorize", token: () => "https://api.dropboxapi.com/oauth2/token", scope: "", extra: { token_access_type: "offline" } },
     microsoft: { auth: t => `https://login.microsoftonline.com/${encodeURIComponent(t || "common")}/oauth2/v2.0/authorize`, token: t => `https://login.microsoftonline.com/${encodeURIComponent(t || "common")}/oauth2/v2.0/token`,
       scope: "offline_access User.Read Files.ReadWrite.AppFolder Tasks.ReadWrite Mail.ReadWrite Calendars.ReadWrite", extra: {} },
-    google: { auth: () => "https://accounts.google.com/o/oauth2/v2/auth", token: () => "https://oauth2.googleapis.com/token", scope: "https://www.googleapis.com/auth/calendar.events", extra: { access_type: "offline", prompt: "consent" } }, // two-way calendar sync outside claude.ai (js/calendar/google-calendar.js)
+    google: { auth: () => "https://accounts.google.com/o/oauth2/v2/auth", token: () => "https://oauth2.googleapis.com/token", scope: "https://www.googleapis.com/auth/calendar.events", extra: { access_type: "offline", prompt: "consent", include_granted_scopes: "true" } }, // two-way calendar sync and Google Tasks sync outside claude.ai (js/calendar/google-calendar.js, js/integrations/google-tasks.js): a sign-in keeps the scopes granted before
   };
   /** Base64url (no padding) of bytes: PKCE challenges and state values. */
   const b64url = bytes => { let s = ""; const a = new Uint8Array(bytes); for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return (typeof btoa === "function" ? btoa(s) : Buffer.from(s, "binary").toString("base64")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
@@ -65,8 +65,9 @@ const GX = (() => {
     return (endpoint || P.auth(tenant)) + "?" + Object.entries(q).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
   }
   const form = o => Object.entries(o).filter(([, v]) => v != null && v !== "").map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
-  /** A token response as the stored account fields {accessToken, refreshToken (kept from prev when absent), expiresAt, …}. */
-  const tokenOut = (j, now, prev) => ({ accessToken: j.access_token, refreshToken: j.refresh_token || (prev && prev.refreshToken) || null, expiresAt: j.expires_in ? now + j.expires_in * 1000 : null, tokenType: j.token_type || "bearer" });
+  /** A token response as the stored account fields {accessToken, refreshToken (kept from prev when absent), expiresAt,
+   *  tokenType, scope (the granted scopes, when the provider says)}. */
+  const tokenOut = (j, now, prev) => Object.assign({ accessToken: j.access_token, refreshToken: j.refresh_token || (prev && prev.refreshToken) || null, expiresAt: j.expires_in ? now + j.expires_in * 1000 : null, tokenType: j.token_type || "bearer" }, typeof j.scope === "string" && j.scope ? { scope: j.scope.slice(0, 2000) } : {});
   /** Trade an OAuth authorization code (with the PKCE verifier) for tokens at the provider's token URL. → account fields */
   async function exchangeCode(f, provider, { clientId, code, verifier, redirectUri, tenant, tokenUrl, headers, now = Date.now() }) {
     const r = await http(f, tokenUrl || OAUTH[provider].token(tenant), { method: "POST", headers: Object.assign({ "Content-Type": "application/x-www-form-urlencoded" }, headers), body: form({ grant_type: "authorization_code", code, client_id: clientId, code_verifier: verifier, redirect_uri: redirectUri }) });
@@ -739,7 +740,7 @@ const GX = (() => {
     SOURCES, normalizeGithub, normalizeGitlab, normalizeTodo, normalizeMail, normalizePlanner, planSource, listProjectName, sourceFields, itemSig, pushFields, todoBody,
     cal: { MARKER, markerLine, eligible, taskToEvent, eventToPatch, evSig, taskSig, plan: planCal, run: runCal, importFields, gcalAdapter, graphAdapter, normGoogle, eventIdOf },
     feeds: { calendarsOf, keyOf, colorOf, autoColor, inAreas, PALETTE },
-    backoffMs, wall, fnv, addDays, addMin, bearer,
+    backoffMs, wall, fnv, addDays, addMin, bearer, isDone,
   };
 })();
 if (typeof module !== "undefined") module.exports = GX;

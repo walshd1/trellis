@@ -462,6 +462,16 @@
    "to": "js/calendar/google-calendar.js",
    "note": "Deferred-items wave (d-integrations): Google Calendar API v3 transport for the two-way sync engine outside claude.ai; first file of the calsync Lazy group. Pure GCalDirect runs in Node (test/d-integrations.test.js)."
   },
+  "js/integrations/google-tasks.js": {
+   "area": "integrations",
+   "to": "js/integrations/google-tasks.js",
+   "note": "Wave H (h-gtasks): Google Tasks API v1 adapter and two-way sync engine (incremental pulls, subtasks, order, conflicts); first file of the gtasks Lazy group. Pure GTasks runs in Node (test/h-gtasks.test.js)."
+  },
+  "js/integrations/google-tasks-ui.js": {
+   "area": "integrations",
+   "to": "js/integrations/google-tasks-ui.js",
+   "note": "Wave H (h-gtasks): Settings → Google Tasks sync, Sync now, automatic runs and the Trellis side of GTasks.run; second file of the gtasks Lazy group, which needs calsync for the shared Google account."
+  },
   "js/calendar/two-way-sync.js": {
    "area": "calendar",
    "to": "js/calendar/two-way-sync.js",

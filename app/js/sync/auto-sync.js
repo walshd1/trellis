@@ -3,7 +3,10 @@
  * featCalSync, on by default): once sync is switched on in its section (settings gxCal.on) the group loads at start-up
  * (eagerWhen), so its task:saved hook and 15-minute run work from boot; otherwise its Settings section (gx-cal, a Lazy.settings
  * stub at its old place) loads it. gx-feeds is a Lazy.settings stub of the "calendar" group (js/calendar/external-calendars-ui.js).
- * Registers: SETTINGS_SECTIONS gx-cal, gx-feeds, gx-sources, gx-auto; ACT gx-auto-open; Pipes gcal:raw
+ * And the Lazy group "gtasks" (js/integrations/google-tasks.js, js/integrations/google-tasks-ui.js: Google Tasks two-way sync;
+ * no switch of its own, on while featCalSync is; needs "calsync" for the shared Google account; loads at start-up once
+ * settings gxTasks.on, else from its Settings section gx-gtasks, a Lazy.settings stub filed under Integrations).
+ * Registers: SETTINGS_SECTIONS gx-cal, gx-gtasks, gx-feeds, gx-sources, gx-auto; ACT gx-auto-open; Pipes gcal:raw
  * (the two-way sync's own events stay out of the Google Calendar overlay).
  * Tests: test/integrations-extra.smoke.js, test/wave9-data.smoke.js, test/features.smoke.js. */
 "use strict";
@@ -61,9 +64,12 @@
   /* ---------------- Settings sections ---------------- */
   // Trellis's own synced events stay out of the read-only Google Calendar overlay (also while js/calendar/two-way-sync.js isn't loaded).
   Pipes.add("gcal:raw", list => { const mine = new Set((typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)).map(t => t.gxCal && t.gxCal.id).filter(Boolean)); return (list || []).filter(e => e && !mine.has(e.id) && !GX.cal.MARKER.test(String(e.description || ""))); });
-  Lazy.group("calsync", { files: ["js/calendar/google-calendar.js", "js/calendar/two-way-sync.js"], key: "featCalSync", kb: 12, area: "calendar", eagerWhen: s => !!(s.gxCal && s.gxCal.on),
+  Lazy.group("calsync", { files: ["js/calendar/google-calendar.js", "js/calendar/two-way-sync.js"], key: "featCalSync", kb: 15, area: "calendar", eagerWhen: s => !!(s.gxCal && s.gxCal.on),
     label: () => LX("lzf.cals", "Two-way calendar sync"), help: () => LX("lzf.calsH", "Keep tasks with dates in step with a Google or Outlook calendar. Tasks already linked keep their events while this is off.") });
   Lazy.settings("calsync", { id: "gx-cal", title: () => IT("calTitle", "Two-way calendar sync"), html: () => W._h.calHTML() }); // js/calendar/two-way-sync.js
+  // Google Tasks sync: behind the same Features switch, sharing calsync's Google account; loads at boot once switched on.
+  Lazy.group("gtasks", { files: ["js/integrations/google-tasks.js", "js/integrations/google-tasks-ui.js"], needs: ["calsync"], when: s => s.featCalSync !== false, kb: 21, area: "integrations", eagerWhen: s => !!(s.gxTasks && s.gxTasks.on) });
+  Lazy.settings("gtasks", { id: "gx-gtasks", title: () => LX("gt.title", "Google Tasks sync"), html: () => W._h.gtHTML() }); // js/integrations/google-tasks-ui.js
   Lazy.settings("calendar", { id: "gx-feeds", title: () => IT("feedsTitle", "External calendars: areas, categories and colours"), html: () => W._h.feedsHTML() }); // js/calendar/external-calendars-ui.js
   SETTINGS_SECTIONS.push(
     { id: "gx-sources", title: () => IT("srcTitle", "Issues and Microsoft 365 tasks"), html: sourcesHTML },

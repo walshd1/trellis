@@ -24,7 +24,7 @@
   const areas = () => visibleAreas().filter(a => a && !a.deleted && !a.deletedAt);
   /** The viewer's MCP client (js/sync/sync-settings.js syncGetMcp, else claude.ai's), or null. */
   const getMcp = () => (typeof syncGetMcp === "function" ? syncGetMcp() : (window.claude && window.claude.use ? Promise.resolve(window.claude.use("mcp")).catch(() => null) : Promise.resolve(null)));
-  if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "gx-cal": "calendar", "gx-feeds": "calendar", "gx-ms": "integrations", "gx-sources": "integrations", "gx-auto": "sync" });
+  if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "gx-cal": "calendar", "gx-feeds": "calendar", "gx-ms": "integrations", "gx-sources": "integrations", "gx-gtasks": "integrations", "gx-auto": "sync" });
   /** A readable message for an account or provider error of service (needs a sync server, sign-in expired, refused …). */
   function errText(e, service) {
     const c = e && e.code;
@@ -50,14 +50,15 @@
   }
   const authFor = (k, provider) => GX.makeAuth(acct(k), { fetch: net(), provider, via: () => tokenVia(k, provider), onUpdate: c => setAcct(k, Object.assign(acct(k), c)) });
   const redirectUri = () => location.origin + location.pathname;
-  /** Sign in to account k with provider (OAuth with PKCE in a popup, or through the sync server); the tokens stay in device meta. */
-  async function signIn(k, provider) {
+  /** Sign in to account k with provider (OAuth with PKCE in a redirect, or through the sync server); the tokens stay in
+   *  device meta. scope: the scopes to ask for (default: the provider's; Google keeps those granted before). */
+  async function signIn(k, provider, scope) {
     const a = acct(k);
     if (!a.clientId) { say(k, IT("needClientId", "Enter the app's client ID (app key) first."), "err"); return; }
     try {
       const p = await GX.pkcePair();
       META().set("gxPkce", { k, provider, verifier: p.verifier, state: p.state, clientId: a.clientId, tenant: a.tenant || "", redirectUri: redirectUri() });
-      const url = GX.authUrl(provider, { clientId: a.clientId, redirectUri: redirectUri(), challenge: p.challenge, state: p.state, tenant: a.tenant, endpoint: a.authUrl });
+      const url = GX.authUrl(provider, { clientId: a.clientId, redirectUri: redirectUri(), challenge: p.challenge, state: p.state, tenant: a.tenant, endpoint: a.authUrl, scope });
       W.lastAuthUrl = url;
       if (!W.noRedirect) location.assign(url);
     } catch (e) { say(k, errText(e, provider === "dropbox" ? "Dropbox" : "Microsoft"), "err"); }
