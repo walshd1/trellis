@@ -269,12 +269,14 @@ task,Buy milk,,2,1,,,every week,en,
   await ev(() => go("settings/data")); await page.waitForSelector('[data-sec="import"]');
   await page.setInputFiles('input[data-do="imp-todoist"]', { name: "Groceries.csv", mimeType: "text/csv", buffer: Buffer.from(TODOIST) });
   await page.waitForSelector('[data-flm="import"]');
-  check(await page.locator(".fl-kpi", { hasText: "tasks" }).first().textContent().then(s => s.includes("2")), "preview counts 2 tasks");
+  // Updated (wave G, round-11 Todoist N3): INDENT 2 is a sub-task, not a checklist step, so "Buy pears" counts as a task.
+  check(await page.locator(".fl-kpi", { hasText: "tasks" }).first().textContent().then(s => s.includes("3")), "preview counts 3 tasks");
   // Updated (wave 5, Todoist 95 / W5D-04): "every week" now imports as a weekly repeat instead of a "kept as text" warning.
   check(await page.locator(".fl-warn", { hasText: "recurring" }).count() === 0, "recurring Todoist dates import without a warning");
   await clickDo("imp-apply");
-  const imp = await ev(() => { const p = Object.values(S.projects).find(x => x.name === "Groceries"); const a = Object.values(S.tasks).find(t => t.title === "Buy apples"); return { p: !!p && p.sections.length === 2, a: a && a.projectId === p.id && a.sectionId === p.sections[0].id && a.priority === 4 && a.steps.length === 1 && a.tags.includes("shop") }; });
-  check(imp.p && imp.a, "apply creates project, sections, task fields, checklist");
+  const imp = await ev(() => { const p = Object.values(S.projects).find(x => x.name === "Groceries"); const a = Object.values(S.tasks).find(t => t.title === "Buy apples"); return { p: !!p && p.sections.length === 2, a: a && a.projectId === p.id && a.sectionId === p.sections[0].id && a.priority === 4 && a.tags.includes("shop"), sub: (() => { const s = Object.values(S.tasks).find(t => t.title === "Buy pears"); return !!(s && a && (a.relations || []).some(r => r.taskId === s.id && r.kind === "subtask")); })() }; });
+  check(imp.p && imp.a, "apply creates project, sections, task fields");
+  check(imp.sub, "the indented row becomes a sub-task of the row above");
   check(await ev(() => { const m = Object.values(S.tasks).find(t => t.title === "Buy milk"); return !!(m && m.recurrence && m.recurrence.freq === "week"); }), "the recurring Todoist task keeps its weekly repeat");
   await clickDo("imp-undo");
   check(await ev(() => !Object.values(S.projects).some(x => x.name === "Groceries") && !Object.values(S.tasks).some(t => t.title === "Buy apples")), "undo import removes everything");
