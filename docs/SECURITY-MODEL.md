@@ -836,3 +836,28 @@ add Inbox tasks (docs/automation.md says so); the desktop's `quit_answer` is rea
 (the capability is the main window's, like every other Trellis command; whether a sandboxed plug-in frame inside it can reach
 the bridge was not tested on a desktop build in this review), so such code can still answer "stay" to a real quit request once
 (the next Quit quits).
+
+### Shared spaces red team (round S11)
+
+A red-team round of the spaces server, the live channel and the end-to-end space paths at `e00e7ca3`, with real local
+servers and a proof script per claim. No Critical, High or Medium finding. Fixed (tests `server/test/space-share.test.js`
+SH-01, SH-08):
+
+- **Comment-route existence check for guests (Low).** A guest commenting on a known id got 403 when the record existed but was
+  not shared with it and 404 when it did not exist, so it could confirm hidden ids it had learned (from a link in a shared
+  page, say). Anything not visible to the member, guest or restricted member alike, now answers the same 404 as a missing
+  record, text included. `server/src/space-share.js` `checkComment`.
+- **Ownership transfer to a guest (Low).** The owner could transfer the space straight to a guest, an outsider with page shares
+  only. A guest must first be given a member role; the transfer answers 409 `guest_owner`. `server/src/spaces.js` `transfer`.
+
+Checked and held: every admin-only route refuses viewers, commenters and editors; members reach no personal route; admins
+cannot grant admin; another space's id with this space's token is 404; prototype pollution through ids does nothing; a
+viewer's live edits are refused; the live channel delivers no cursor or op on a hidden record to a restricted member and
+stamps the sender on every message; the fixes of the e-sec review could not be re-broken; e2e sync takes only v4 envelopes
+with the member's own key id, channel and a current epoch (no downgrade or replay); invite use counts and member resource
+caps hold under the lock; shared-page UI escapes member text.
+
+Residual (below Low): a member who already knows a hidden attachment's path can reference it from a visible record (it can't
+discover one); a mention may name a record that is not on the server yet; editing or deleting a comment id answers 404 or
+403 `own_comment`, which tells comment ids apart inside a page the member can already read. Not covered: client-side merge
+logic of e2e spaces and live editing, deep fuzzing of the roster's signature order, and multi-process server deployments.

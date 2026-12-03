@@ -1551,7 +1551,7 @@ Trellis calendar page
 External calendars, the on-demand UI
 
 - 56 lines, lazy, loaded by `js/calendar/calendar.js Lazy.group("calendar")`; The Settings feeds section (gx-feeds) and the project-link picker, split out of js/calendar/external-calendars.js (f-split) into the Lazy group "calendar"; the event filter, toggle bar, linked-event card and event → task stay at start-up.
-- Tests: d-calendar.smoke.js
+- Tests: d-calendar.smoke.js, features.smoke.js
 
 <a id="f-js-calendar-google-calendar-js"></a>
 ### js/calendar/google-calendar.js

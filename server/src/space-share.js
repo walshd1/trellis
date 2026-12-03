@@ -166,7 +166,9 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
   /** Comments need commenter on the record (src/spaces.js comments, before it writes). */
   function checkComment(auth, sp, coll, id, rec) {
     const r = effRank(baseRank(auth), grantsOf(sp, auth.memberId), coll, id, rec);
-    if (r < 0 && auth.role !== "guest") throw new HttpError(404, "record not found"); // hidden from this member (a restricted project)
+    // Not visible to this member (a restricted project, or for a guest anything not shared with it): 404, the same answer as a
+    // missing record, so the reply never confirms that an id exists (S11-01; readShared answers the same way).
+    if (r < 0) throw new HttpError(404, "not found");
     if (r < A.RANK.commenter) throw forbidden(auth.role === "guest" ? "this page is not shared with you for comments" : "commenting on this item needs the commenter role on it", "scope_forbidden");
   }
   /** A member who leaves or is removed loses every grant (called under the space lock, in the same write). */

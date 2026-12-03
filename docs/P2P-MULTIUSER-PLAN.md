@@ -731,7 +731,7 @@ the write side.
 | **S10** (optional) | Persistent `_seq` (option B), server vendoring, GC squash | property and convergence tests with old-format devices; perf budget for a 500-block page | ~1,400 LOC, 10–12 d | S7 |
 | **S11** | Docs (CONTRACT "Shared spaces", SECURITY-MODEL actors and sections), red-team round | — | 3 d | — |
 
-**S11 status: partly done** (with P8; see "P8 / S11 status" under Feature 1): the docs are current and the code spaces share with direct sync was reviewed; a full red-team round of the spaces server, live channel and e2e paths remains.
+**S11 status: done.** The docs are current, the code spaces share with direct sync was reviewed with P8 (see "P8 / S11 status" under Feature 1), and the full red-team round of the spaces server, live channel and e2e paths found two Low issues, both fixed (docs/SECURITY-MODEL.md, "Shared spaces red team (round S11)").
 
 Total for Feature 2 without S10: about 8,000 LOC, 55–65 engineer-days. S1–S6 give working plain shared spaces with live presence.
 

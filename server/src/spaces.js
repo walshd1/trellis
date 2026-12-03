@@ -552,7 +552,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     return send(res, 200, { ok: true, removed: mid, nodesDropped: dropped });
   }
 
-  /** POST /v1/spaces/:id/transfer (owner): {to: an active member} becomes the owner, the owner becomes an admin. */
+  /** POST /v1/spaces/:id/transfer (owner): {to: an active member, not a guest} becomes the owner, the owner becomes an admin. */
   async function transfer(req, res, auth, readJson, send) {
     const body = await readJson(req, 16 * 1024);
     const to = body.to;
@@ -561,6 +561,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       E2E.refusePlain(sp, "transferring the space");
       const me = lookup(sp, auth.memberId); if (!me || me.m.role !== "owner") throw forbidden("only the owner can transfer the space");
       const r = lookup(sp, to); if (!r || r.status !== "active") throw new HttpError(404, "member not found");
+      // A guest is an outsider with page shares only; it must become a member first, never jump straight to owner (S11-02).
+      if (r.m.role === "guest") throw new HttpError(409, "a guest can't become the owner: give them a member role first", { code: "guest_owner" });
       const from = r.m.role; r.m.role = "owner"; me.m.role = "admin"; sp.ownerId = to;
       record(sp, auth.ns, "transfer", { by: auth.memberId, member: to, from });
       return { ownerId: to, myRole: "admin" };

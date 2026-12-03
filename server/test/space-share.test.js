@@ -6,12 +6,13 @@
          edit; edit → PUT writes the page (the owner sees it, stamped with the guest's node); unshared pages are 404; a
          guest cannot share or set roles; removing the share removes the access
    SH-02 a page share raises a viewer on that page only: it edits that page (PUT, and by delta), nothing else (403
-         scope_forbidden); stale base → 409 page_changed
+         scope_forbidden); stale base → 409 page_changed; anything not shared with the guest answers 404, like a missing id (S11-01)
    SH-03 a project role lowers an editor: tasks of that project are refused on delta, PUT /v1/data and REST, also moving a
          task into it; other tasks pass; comments on it need commenter; live ops on it are refused; settings still pass
    SH-04 a project role raises a viewer: REST and delta writes to that project pass, everything else is refused; settings
          are refused
    SH-06 a guest invite carries a page share
+   SH-08 ownership can't be transferred to a guest (S11-02)
    SH-07 chat attachments (FULL-ANYTYPE gap 7): an editor uploads to chat/…, posts a message with files and no text; malformed
          or too many files are refused; members read them; the orphan sweep keeps files the chat names
    SH-05 only admins set shares and project roles; admins/owner need none; an end-to-end space has no guests, shares or
@@ -99,8 +100,14 @@ describe("shared spaces: page shares, guests, project roles (round 10)", () => {
     await share("pg1", gu.memberId, "comment");
     const c = await h.api("POST", P("/comments"), { token: gu.token, body: { coll: "pages", id: "pg1", op: "add", comment: { text: "Looks good" } } });
     assert.equal(c.status, 201, c.text); assert.equal(c.json.comment.by, gu.memberId);
-    assert.equal((await h.api("POST", P("/comments"), { token: gu.token, body: { coll: "pages", id: "pg2", op: "add", comment: { text: "x" } } })).status, 403, "not on another page");
-    assert.equal((await h.api("POST", P("/comments"), { token: gu.token, body: { coll: "tasks", id: "tX", op: "add", comment: { text: "x" } } })).status, 403, "not on a task");
+    // S11-01: anything not shared with the guest answers 404, exactly like an id that doesn't exist (no existence oracle)
+    const gc = (coll, id) => h.api("POST", P("/comments"), { token: gu.token, body: { coll, id, op: "add", comment: { text: "x" } } });
+    const missing = await gc("tasks", "no-such-task");
+    assert.equal(missing.status, 404, missing.text);
+    for (const [coll, id, what] of [["pages", "pg2", "another page"], ["tasks", "tX", "a task"], ["projects", "pX", "a project"]]) {
+      const r = await gc(coll, id);
+      assert.equal(r.status, 404, `not on ${what}: ${r.text}`); assert.deepEqual(r.json, missing.json, `${what}: the same answer as a missing id`);
+    }
     const rd2 = (await h.api("GET", P("/shared/pg1"), { token: gu.token })).json;
     assert.equal(rd2.page.comments.length, 1); assert.equal(rd2.names[gu.memberId], "Gina Guest");
     assert.equal((await h.api("PUT", P("/shared/pg1"), { token: gu.token, body: { body: "hacked", base: rd2.page.updatedAt } })).status, 403, "comment: no edit");
@@ -196,6 +203,14 @@ describe("shared spaces: page shares, guests, project roles (round 10)", () => {
     const list = (await h.api("GET", P("/shared"), { token: j.json.token })).json.pages;
     assert.deepEqual(list.map(x => [x.id, x.level]), [["pg1", "comment"]]);
     assert.equal((await h.api("POST", P("/invites"), { token: s.token, body: { role: "guest", share: { page: "pg1", level: "own" } } })).status, 400);
+  });
+
+  test("SH-08 a guest can't be made the owner (S11-02)", async () => {
+    const tr = await h.api("POST", P("/transfer"), { token: s.token, body: { to: gu.memberId } });
+    assert.equal(tr.status, 409, tr.text); assert.equal(tr.json.code, "guest_owner");
+    const v = (await h.api("GET", P(""), { token: s.token })).json;
+    assert.equal(v.myRole, "owner", "the owner keeps the space");
+    assert.equal((await h.api("GET", P(""), { token: gu.token })).json.myRole, "guest", "the guest stays a guest");
   });
 
   test("SH-07 chat messages carry attachments", async () => {
