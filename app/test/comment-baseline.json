@@ -70,8 +70,8 @@
     },
     "security": {
       "pct": 100,
-      "big": 61,
-      "bigDoc": 61
+      "big": 70,
+      "bigDoc": 70
     },
     "settings": {
       "pct": 100,
@@ -85,8 +85,8 @@
     },
     "sync": {
       "pct": 100,
-      "big": 151,
-      "bigDoc": 151
+      "big": 152,
+      "bigDoc": 152
     },
     "tasks": {
       "pct": 100,
