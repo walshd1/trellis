@@ -62,7 +62,7 @@
   }
   const files = () => (W.W7D && W7D.files) || null; const deviceId = () => TrellisStorage.deviceId();
   /** Every attachment on tasks, projects and pages as {kind, o: owner record, a: attachment}. */
-  const recs = () => { const out = []; [["task", S.tasks], ["project", S.projects], ["page", (W.Store && Store.all("pages")) || {}]].forEach(([kind, coll]) => Object.values(coll || {}).forEach(o => { if (o) (o.attachments || []).forEach(a => { if (a) out.push({ kind, o, a }); }); })); return out; };
+  const recs = () => { const out = []; [["task", S.tasks], ["project", S.projects], ["page", (typeof Store === "object" && Store && Store.all("pages")) || {}]].forEach(([kind, coll]) => Object.values(coll || {}).forEach(o => { if (o) (o.attachments || []).forEach(a => { if (a) out.push({ kind, o, a }); }); })); return out; };
   /** After an upload: record on the owner's attachment that its file is in Dropbox (blob hash, dbx flag, blobEnc when
    * encrypted) and save the task or project. */
   function mark(kind, id, attId, up) {

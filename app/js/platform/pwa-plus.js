@@ -32,6 +32,8 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
   const IT = LXP("pwa.");
   const P = PWASW, G = window, nav = navigator, W = PWAX;
   const ready = () => new Promise(r => whenReady(r));
+  /** js/platform/platform.js (a top-level const in the shared script scope, never on window: round 11). */
+  const TP = () => (typeof TrellisPlatform === "object" ? TrellisPlatform : null);
   const has = (o, k) => { try { return !!o && k in o; } catch (e) { return false; } };
   const swOn = () => !!(nav.serviceWorker && nav.serviceWorker.controller);
   const swReg = () => (swOn() ? nav.serviceWorker.ready : Promise.resolve(null));
@@ -92,7 +94,7 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     if (G.TRELLIS_PWA_BOOT_URL === u.href) { G.TRELLIS_PWA_BOOT_URL = null; return "boot"; }
     const q = u.searchParams, g = k => q.get(k);
     if (g("pwa") || g("shared") || g("share-error")) return params({ pwa: g("pwa"), shared: g("shared"), "share-error": g("share-error") });
-    if (g("link") && G.TrellisPlatform) { TrellisPlatform.handleDeepLink(g("link")); return "link"; }
+    if (g("link") && TP()) { TrellisPlatform.handleDeepLink(g("link")); return "link"; }
     if (g("share-target") != null) { const text = [...new Set([g("title"), g("text"), g("url")].filter(Boolean))].join(" "); if (text) quickAdd(text.slice(0, 2000), { status: "inbox" }, { shared: true }); return "share"; }
     const r = u.hash.slice(1); if (r) { go(decodeURIComponent(r)); return "route"; }
     return null;
@@ -179,7 +181,7 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     for (const [k, v] of await P.kv.list(G, "ics:").catch(() => [])) { if (v && VX.icsIngest(String(k).slice(4), v.text, v.at)) n++; await P.kv.del(G, k).catch(() => {}); }
     return n;
   }
-  const runSync = why => { try { return G.TrellisPlatform && TrellisPlatform.runSync ? TrellisPlatform.runSync(why) : null; } catch (e) { return null; } };
+  const runSync = why => { try { return TP() && TrellisPlatform.runSync ? TrellisPlatform.runSync(why) : null; } catch (e) { return null; } };
   /** A periodic refresh with this window open: a sync round, the calendar subscriptions, what the worker fetched, the badge. */
   async function periodic() {
     await ready(); W.ran.push("periodic"); runSync("periodic");
@@ -188,7 +190,7 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
   }
   /** Back online (the online event or Background Sync "trellis-flush"): send the queued changes with a sync round. */
   const flush = () => { W.ran.push("flush"); W.flushQueued = false; return runSync("online"); };
-  const hasSync = () => { try { return !!(G.TrellisPlatform && TrellisPlatform.syncConfig && TrellisPlatform.syncConfig().provider); } catch (e) { return false; } };
+  const hasSync = () => { try { return !!(TP() && TrellisPlatform.syncConfig && TrellisPlatform.syncConfig().provider); } catch (e) { return false; } };
   /** A change made offline with sync on: ask for Background Sync so it goes out once the connection is back, even if this
    *  window is in the background by then. → true when registered */
   async function queueFlush() {

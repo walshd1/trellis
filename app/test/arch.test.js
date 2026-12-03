@@ -60,4 +60,45 @@ ok("ARCH-5 raw JSON.parse( calls stay inside app/test/json-parse-allow.json (unt
   assert.ok(total <= 134, "at most 134 raw JSON.parse( calls in app/js, app/lib and server/src (" + total + ")");
 });
 
+/** Reads of window.X / globalThis.X (or a local alias of either) where X is a script's top-level const / let / class:
+ *  those bindings live in the shared script scope, never on the global object, so the read is always undefined (round 11:
+ *  the installed app's background sync never ran because pwa-plus.js read window.TrellisPlatform). X counts as on the
+ *  global object when some script assigns it there (window.X = …, Object.assign(window, {X …}), defineProperty). */
+function globalBindingReads(srcs) {
+  const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, " ")).replace(/^\s*\/\/.*$/gm, "");
+  const code = {}; Object.keys(srcs).forEach(f => { code[f] = strip(srcs[f]); });
+  const aliases = s => {
+    const a = new Set(["window", "globalThis", "self"]);
+    for (const m of s.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*(?:\/\*\*[^*]*\*\/\s*)?\(?\s*(?:window|globalThis|self)\s*\)?\s*[,;)]/g)) a.add(m[1]);
+    for (const m of s.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*\(\(\)\s*=>\s*\{\s*try\s*\{\s*return\s+(?:window|globalThis)\b/g)) a.add(m[1]);
+    return a;
+  };
+  const decl = new Set(), onGlobal = new Set(), alias = {};
+  for (const [f, s] of Object.entries(code)) {
+    alias[f] = aliases(s);
+    for (const m of s.matchAll(/^(?:const|let|class)\s+([A-Za-z_$][\w$]*)/gm)) decl.add(m[1]);
+    for (const m of s.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)\s*=(?!=)/g)) if (alias[f].has(m[1])) onGlobal.add(m[2]);
+    for (const m of s.matchAll(/Object\.assign\(\s*(?:window|globalThis),\s*\{([^}]*)\}/g)) m[1].split(",").forEach(p => onGlobal.add(p.split(":")[0].trim()));
+    for (const m of s.matchAll(/defineProperty\(\s*globalThis,\s*["']([\w$]+)["']/g)) onGlobal.add(m[1]);
+  }
+  const out = [];
+  for (const [f, s] of Object.entries(code)) {
+    s.split("\n").forEach((l, i) => {
+      for (const m of l.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)\b(?!\s*=[^=])/g)) {
+        if (alias[f].has(m[1]) && decl.has(m[2]) && !onGlobal.has(m[2])) out.push(`${f}:${i + 1} ${m[1]}.${m[2]}`);
+      }
+    });
+  }
+  return out;
+}
+
+ok("ARCH-6 no window.X / globalThis.X read of a top-level const / let / class (never on the global object; use typeof X === \"object\")", () => {
+  const JS = path.join(__dirname, "..", "js"), srcs = {};
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js")) srcs[path.relative(JS, p).split(path.sep).join("/")] = fs.readFileSync(p, "utf8"); } };
+  walk(JS);
+  assert.deepStrictEqual(globalBindingReads({ "a.js": "const Foo = {};\n", "b.js": "const G = window;\nif (G.Foo) G.Foo.x();\nwindow.Bar = 1;\n", "c.js": "const Bar = 2;\nwindow.Bar.y;\n" }), ["b.js:2 G.Foo", "b.js:2 G.Foo"], "the check finds an aliased read and skips a binding assigned to window");
+  const found = globalBindingReads(srcs);
+  assert.deepStrictEqual(found, [], "reads of script-scope bindings through the global object (always undefined):\n  " + found.join("\n  "));
+});
+
 console.log(`arch.test.js: ${n} checks passed (overrides ${r.totals.overrides}, wrapGlobal ${r.totals.wrapGlobal}, typeof guards ${r.totals.typeofGuards})`);

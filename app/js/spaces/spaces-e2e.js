@@ -1020,7 +1020,7 @@ const TrellisSpacesE2E = (() => {
         localRec: (coll, id) => { const r = Store.get(coll, id); return r && r.workspaceId === wsId ? r : null; },
         memberOfKid: kid => { const m = ((get(wsId) || {}).members || []).find(x => x.kid === kid); return m ? m.id : null; }, // R13-04: this device's copy of a comment item that does not verify
         floor: ms => { // red team R16-06: the space's HLC clock never stamps below a coverage this device stated (lib/hlc.js create floor)
-          const h = ms.toString(36).padStart(9, "0") + "0000" + s.node, k = "ws:" + wsId + ":hlcFloor"; const clk = G.TrellisCrdt && isFn(G.TrellisCrdt.clockOf) ? G.TrellisCrdt.clockOf(wsId) : null;
+          const h = ms.toString(36).padStart(9, "0") + "0000" + s.node, k = "ws:" + wsId + ":hlcFloor"; const C = typeof TrellisCrdt === "object" ? TrellisCrdt : null, clk = C && isFn(C.clockOf) ? C.clockOf(wsId) : null;
           if (clk) clk.recv(h, ms); if (String(meta().get(k, "") || "") < h) meta().set(k, h);
         } });
       e2eH.set(wsId, { h, memberId: s.memberId }); return h;

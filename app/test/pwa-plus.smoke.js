@@ -11,7 +11,8 @@
  *          (the Web Push handler's local branch, self.trellisLocalAction, called directly) queues Complete and the open window
  *          completes the task; Snooze adds a snooze reminder; the Quick add widget's action becomes an Inbox task; a queued action with no
  *          window open is applied on the next start
- *   PWA-06 periodic refresh and flush messages reach the open window; the badge is kept for the worker
+ *   PWA-06 periodic refresh and flush messages reach the open window and start a sync round (TrellisPlatform.runSync); the
+ *          badge is kept for the worker
  *   PWA-07 Settings → About → Installed app lists the capabilities; Settings → Data shows the storage line
  *   PWA-08 Contact Picker (stubbed) fills Waiting on in the task drawer
  *   PWA-11 Float (Document Picture-in-Picture, stubbed): the timer and a task's notes in a floating window
@@ -159,10 +160,13 @@ async function main() {
 
     /* PWA-06 */
     await loadGroup(page);
+    await page.evaluate(() => { window.__syncWhy = []; const orig = TrellisPlatform.runSync; TrellisPlatform.runSync = why => { window.__syncWhy.push(why); return orig(why); }; });
     const per = await sw.evaluate(() => PWASW.periodic(self));
     const fl = await sw.evaluate(() => PWASW.flush(self));
     await page.waitForFunction(() => PWAX.ran.includes("periodic") && PWAX.ran.includes("flush"), null, { timeout: 5000 }).catch(() => {});
     ok("PWA-06", per === "clients" && fl >= 1 && (await page.evaluate(() => PWAX.ran.includes("periodic") && PWAX.ran.includes("flush"))), "periodic refresh and flush reach the open window");
+    const why = await page.evaluate(() => window.__syncWhy);
+    ok("PWA-06", why.includes("periodic") && why.includes("online"), "round 11: periodic sync and the flush start a real sync round (TrellisPlatform is script scope, not window): " + JSON.stringify(why));
     await page.evaluate(() => { VX.updateBadge(true); PWAX.saveBadge(true); }); await page.waitForTimeout(200);
     const badge = await page.evaluate(() => PWASW.kv.get(window, "badge"));
     ok("PWA-06", badge && typeof badge.n === "number", "the badge count is kept for the worker: " + JSON.stringify(badge));

@@ -628,7 +628,7 @@ const OM = (() => {
   let fiP = null, fiC = null;
   const FI = () => { try { return FileObj; } catch (e) { return null; } };
   const loadFi = () => fiP || (fiP = FI() ? Promise.resolve() : loadJs("lib/fileobj.js").catch(e => { fiP = null; throw e; }));
-  if (globalThis.document && globalThis.Store && Store.on) { Store.on("change", () => { fiC = null; }); }
+  if (globalThis.document && typeof Store === "object" && Store && Store.on) { Store.on("change", () => { fiC = null; }); }
   /** The open workspace's file objects [{id (attachment id), name, kind, type}], newest first. */
   function fileList() {
     const F = FI(); if (!F) { if (!fiP) loadFi().then(() => { if (S.search) try { renderBody(); } catch (e) { /* no view */ } }, () => {}); return []; }
