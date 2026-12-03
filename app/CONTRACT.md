@@ -2555,6 +2555,20 @@ Tests: test/w13-ics.test.js (W13I-xx), test/w13-import.test.js (W13M-xx), test/w
 Start-up weight: wave C adds one script line and pays it back by loading the feed expander and the template gallery data
 (js/tasks/template-gallery-data.js, called through `W10A.setGallery`) on first use.
 
+- **Offline speech engine (wave H).** The built-in engine is js/ai/stt-whisper-worker.js, a module worker started from the
+  app's address (a blob worker would inherit the page's CSP, which blocks WebAssembly compilation), with the whisper.cpp
+  runtime from vendor/ (`whisper-node.js`, `whisper-node.wasm`; pinned by SHA-384 in `TrellisSttLocal.BUILTIN` and in
+  scripts/build-web.js; not precached, fetched on the first model download and kept in Cache Storage `trellis-stt-v1` under
+  `builtin/<name>`). Models are never shipped: Settings → Voice capture → "Model address" points at a folder with a
+  `manifest.json` (`{models: {tiny|base: {url, sha256, bytes?, language?: "en"|"multi"}}}`, URLs relative to it, `runtime` absent or
+  `"builtin"`), or, left empty, at the sync server's `/v1/models` (its token is sent to that server only). Every file is
+  checked against its sha256 before it is cached; a mismatch caches nothing. `TrellisSttLocal.transcribe(blob, {model, lang,
+  signal, onProgress})` reports `done` 0…1 and rejects with `AbortError` "Transcription cancelled." when the signal fires (the
+  worker is terminated). Ramble shows the progress and a Cancel button (`sttTxCancel`) in `[data-w13c-tx]`. In the phone app
+  js/ai/stt-native.js adds the on-device engine (`device`; offered only when the plugin answers `{available, onDevice}`).
+  Settings and Ramble say the audio never leaves the device (`w13c.sttPrivate`). Features → AI off: none of these files load and
+  nothing downloads. A page opened from file:// can't use the built-in engine (`w13c.sttHttp`).
+
 - **Calendar feeds (N2).** `VX.parseICS(text)` → master events (array) with `.overrides` `{uid: [event]}` and `.warnings`
   (`"rrule"` per unreadable rule); `VX.expandICS(events, lo, hi, source, feedId, overrides?)` → the same instance shape as
   before. Both come from lib/ics-expand.js once loaded (`VX.icsReady()` loads it; before that they return `[]` and the
@@ -4064,6 +4078,8 @@ Every model call and speech feature: the AI writer and provider order (`AFA`), t
 - `js/ai/voice-capture.js` (lazy, Lazy group "ai" of `js/settings/ai-switch.js`, its last file): Voice capture settings (W10A. ACT: `w10a-v`. Registers: `SETTINGS_SECTIONS`, `Layers: afa:status, afa:askJSON, act:w9a-rb-add`. Stored: `layout sttLocalReady`. Strings: `afa.*`, `w13c.*`, `w9a.*`. Tests: wave10-ai.smoke.js.
 - `js/ai/stt-local.js` (lazy, loaded by `js/ai/stt-offline.js`): Wave 13 C, FULL-MINDWTR row 29. Stored: `trellis-stt-v1`. Strings: `w13c.*`. Tests: w13-cal.smoke.js.
 - `js/ai/stt-offline.js` (lazy, loaded by `js/tasks/link-titles.js`): Offline transcription for Ramble with js/ai/stt-local.js. Stored: `layout sttLocalModel`, `layout sttLocalReady`, `layout sttModelSource`, `layout sttProvider`. Strings: `common.*`, `vx.*`, `w13c.*`.
+- `js/ai/stt-whisper-worker.js` (lazy, a module worker started by `js/ai/stt-local.js` from the app's own address): the built-in offline recogniser (whisper.cpp WebAssembly from vendor/, single thread). Speaks stt-local.js's worker protocol (`init` / `run` → `progress`, `text`, `error`); never fetches anything. Tests: h-speech.smoke.js.
+- `js/ai/stt-native.js` (lazy, loaded by `js/ai/stt-offline.js` in the Android / iOS app only; `TrellisSttNative`): the phone's on-device recogniser through the `TrellisSpeech` Capacitor plugin, registered in `TrellisSttEngines` as `device`. Strings: `w13c.*`. Tests: h-speech.test.js, h-speech.smoke.js.
 - `js/ai/ai-build.js` (lazy, loaded by `js/ai/chat.js`; `AIB`): AI builder: chat "Make changes", starter space, the review list and undo; loaded on first use by js/ai/chat.js (prefix aib; CONTRACT.md "AI builder"; FULL-PLANE 128, … ACT: `aib-pick`, `aib-apply`, `aib-undo`, `aib-drop`, `form:aib-st`. Registers: `AFTER`. Stored: `layout afaChatSrc`. Strings: `afa.*`, `afd.*`, `aib.*`, `bulk.*`, `common.*`, `dx.*`, `edg.*`, `filters.*`, `ix.*`, `mg.*`, `nav.*`, `om.*`, `plx.*`, `projects.*`, `sort.*`, `toast.*`, `vx.*`. Tests: ai-build.smoke.js*.
 - `js/ai/ai-canvas.js` (lazy, loaded by `js/ai/chat.js`): AI on the whiteboard and on pictures. ACT: `form:aib-wb`, `aib-real-dl`, `aib-real-note`, `aib-tu-ai`, `aib-tu-ok`. Strings: `afa.*`, `aib.*`, `common.*`, `dx.*`, `edg.*`, `ix.*`, `ux.*`, `vx.*`.
 - `js/ai/ai-context.js` (lazy, loaded by `js/ai/chat.js`): More context for the chat beside a page. ACT: `aib-att`, `aib-ws-ok`. Strings: `aib.*`, `capture.*`, `common.*`, `plx.*`, `ux.*`.

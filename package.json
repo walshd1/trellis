@@ -25,6 +25,7 @@
     "node": ">=22"
   },
   "devDependencies": {
+    "@fugood/node-whisper-wasm": "1.1.3",
     "dompurify": "3.4.18",
     "marked": "12.0.2",
     "playwright": "1.63.0",

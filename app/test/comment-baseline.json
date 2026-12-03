@@ -5,13 +5,13 @@
   "folders": {
     "ai": {
       "pct": 100,
-      "big": 156,
-      "bigDoc": 156
+      "big": 168,
+      "bigDoc": 168
     },
     "calendar": {
       "pct": 100,
-      "big": 83,
-      "bigDoc": 83
+      "big": 84,
+      "bigDoc": 84
     },
     "core": {
       "pct": 100,
@@ -25,8 +25,8 @@
     },
     "integrations": {
       "pct": 100,
-      "big": 234,
-      "bigDoc": 234
+      "big": 242,
+      "bigDoc": 242
     },
     "io": {
       "pct": 100,

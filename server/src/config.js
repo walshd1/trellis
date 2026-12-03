@@ -100,6 +100,8 @@ function loadConfig(env = process.env) {
     logRequests: bool(env.TRELLIS_SYNC_LOG_REQUESTS),
     smtp: smtpFromEnv(env),
     webDir: findWebDir(env),
+    // wave H (src/models.js): speech models served at /v1/models; "off" (or 0) turns the routes off
+    modelsDir: (v => (v === "off" || v === "0" ? null : path.resolve(v || path.join(path.resolve(env.TRELLIS_SYNC_DATA_DIR || "./data"), "models"))))(String(env.TRELLIS_SYNC_MODELS_DIR || "").trim()),
     icsFetch: env.TRELLIS_SYNC_ICS_FETCH !== "off" && env.TRELLIS_SYNC_ICS_FETCH !== "0", // GET /v1/fetch-ics (src/fetch-ics.js)
     icsFetchAllowHosts: list(env.TRELLIS_SYNC_ICS_FETCH_ALLOW_HOSTS),
     icsFetchMaxBytes: int(env.TRELLIS_SYNC_ICS_FETCH_MAX_BYTES, 5 * MB),

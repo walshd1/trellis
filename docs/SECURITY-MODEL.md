@@ -925,3 +925,26 @@ account of two-way calendar sync, so it adds no new token store and no new serve
   Anyone with the Tasks scope on the user's Google account (another app the user authorised) can change synced tasks within
   those fields, the same trust the user already gives Google Tasks. Tests: `app/test/h-gtasks.test.js` HGT-U01…05,
   `app/test/h-gtasks.smoke.js` HGT-S01…06.
+
+### Wave H: the offline speech engine
+
+- Built-in engine: whisper.cpp for WebAssembly (`app/vendor/whisper-node.js` and `.wasm`, pinned by SHA-384 in
+  `app/js/ai/stt-local.js` `BUILTIN` and `scripts/build-web.js`) runs in `app/js/ai/stt-whisper-worker.js`, a module worker
+  loaded from the app's own origin rather than a `blob:` URL (a `blob:` worker inherits the page CSP, which has no
+  `wasm-unsafe-eval`; the page CSP is unchanged). The runtime files are re-checked against their pins every time they are read
+  from Cache Storage; a mismatch is refused. The model is handed to the worker in memory, so transcribing makes no network
+  request: the audio never leaves the device, and Settings and Ramble say so (`w13c.sttPrivate`). A page opened from
+  `file://` cannot start the built-in engine. Unlike the custom-runtime path above, the code that runs is the app's own; the
+  model address only chooses data (a ggml file, checked against the manifest's SHA-256).
+- Sync server source: with "Model address" empty the app reads `<server>/v1/models`, sending the sync token as a bearer token
+  to that origin only (any other model address gets no token). `server/src/models.js` serves one folder chosen by the operator
+  (`TRELLIS_SYNC_MODELS_DIR`, default `<data>/models`, `off` disables it): regular files only, no dot files, sub-paths,
+  traversal or symbolic links; GET and HEAD only. Readable with a full token or an API token with read permission;
+  capture-only tokens and shared-space members get 403 (`server/src/space-authz.js` denies `models/**`). The generated
+  manifest lists only `ggml-tiny*` / `ggml-base*` files; an operator's own `manifest.json` is capped at 64 KB.
+- Phone engines: the `TrellisSpeech` plugin offers only on-device recognition (Android 13+ `createOnDeviceSpeechRecognizer`
+  with `EXTRA_PREFER_OFFLINE`; iOS `requiresOnDeviceRecognition = true`), and the bridge offers the engine only when the plugin
+  reports `onDevice`. The audio goes to the plugin as 16-bit PCM over the Capacitor bridge; iOS writes it to a temporary WAV
+  file that is deleted after recognition.
+- Features → AI off: none of these files load, and nothing is downloaded. Tests: `app/test/h-speech.smoke.js` HSP-01…07,
+  `app/test/h-speech.test.js` HS-01…05, `server/test/h-speech-models.test.js` HSM-01…06.
