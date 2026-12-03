@@ -1672,6 +1672,17 @@ const { QuickAdd, Filter } = (() => {
   // Word searches read the title, the notes and the comment texts (Taskwarrior: descriptions and annotations; gap #8).
   const textOf = t => lc((t.title || "") + " " + (t.notes || "") + ((t.comments || []).length ? " " + t.comments.map(c => (c && c.text) || "").join(" ") : ""));
 
+  /** Round 11 (Taskwarrior bug 5): the ids of the project a dotted path names ("home.garden" = Garden under Home), as
+   * Taskwarrior and the CLI read it: the first name from the top level (else any level), each next name a child of the
+   * one before. Empty when nothing matches. */
+  function projectPath(F, path) {
+    const segs = path.split(".").map(x => x.trim()).filter(Boolean); if (segs.length < 2) return [];
+    const ids = Object.keys(F.projects), named = (id, n) => { const p = F.projects[id]; return !!p && (lc(p.name) === n || norm(p.name) === norm(n)); };
+    let cur = ids.filter(id => named(id, segs[0]) && !(F.projects[id].parentId && F.projects[F.projects[id].parentId]));
+    if (!cur.length) cur = ids.filter(id => named(id, segs[0]));
+    for (const n of segs.slice(1)) cur = ids.filter(id => named(id, n) && cur.includes(F.projects[id].parentId));
+    return cur;
+  }
   /** The filter context from ctx: now, today, projects, areas, sections, week start, mode, includeNulls,
    * planned-overdue, task lookups for Taskwarrior terms and the Plane context. */
   function fctx(ctx) {
@@ -1688,6 +1699,7 @@ const { QuickAdd, Filter } = (() => {
   function projectIds(F, v) {
     const val = lc(v).trim(), ids = new Set();
     Object.keys(F.projects).forEach(id => { const p = F.projects[id]; if (lc(id) === val || lc(p.name) === val || norm(p.name) === norm(val)) ids.add(id); });
+    if (!ids.size && val.includes(".")) projectPath(F, val).forEach(id => ids.add(id));
     let grew = true;
     while (grew) { grew = false; Object.keys(F.projects).forEach(id => { const p = F.projects[id]; if (!ids.has(id) && p.parentId && ids.has(p.parentId)) { ids.add(id); grew = true; } }); }
     return ids;
@@ -2011,13 +2023,13 @@ const { QuickAdd, Filter } = (() => {
    *   passed, no later planned day) · UNTIL (has an expiry date) · ANNOTATED (has comments) · TAGGED · PARENT (has
    *   subtasks) · CHILD (is a subtask) · PROJECT · PRIORITY (any priority) · LATEST (the newest task) · PENDING (open) ·
    *   COMPLETED · RECURRING (repeats) · UDA (has a property value) · TEMPLATE (holds a repeat rule) · INSTANCE (made by a
-   *   repeating series: the rule's task or an occurrence ahead) · ORPHAN (a value of a property no longer defined).
+   *   repeating series: the rule's task or an occurrence ahead) · ORPHAN (a value of a property no longer defined) · DELETED (in the Trash).
    * Words: blocked, unblocked, blocking, annotated (and has:comments) mean the same as the tags above.
    * Attribute modifiers attr.mod:value — attributes description (title), notes, project, tags, priority (H/M/L or 0–5),
    * status, uuid / id, and the dates due, scheduled (planned), wait (start), until / expires, entry (created), modified,
    * end (completed), review; modifiers before / under / below, after / over / above, by (<=), is / equals, not / isnt,
    * has / contains, hasnt, startswith / left, endswith / right, word, noword, none, any. Dates take every Taskwarrior
-   * date form (eom, now+2d, fri, 2026-11-20). project.is is exact; project.not leaves out the project and its sub-projects.
+   * date form (eom, now+2d, fri, 2026-11-20). project.is is exact and project.isnt its negation; project.not leaves out the project and its sub-projects.
    * A bare attr:value keeps the Mindwtr meaning for the keys it has (due:, project:, status: …); for the others it is
    * "is" (has for description), and attr: with no value means none. */
   let taskContext = null; // Filter.setTasks(fn → {byId, activeId}); a ctx.tasks passed to compile() wins (tests)
@@ -2032,9 +2044,11 @@ const { QuickAdd, Filter } = (() => {
   const twOpen = t => !!t && !t.deletedAt && TW_OPEN.has(t.status);
   const twBlocked = (t, F) => { const by = tctx(F).byId; return twOpen(t) && (t.relations || []).some(r => r.kind === "blocked" && twOpen(by[r.taskId])); };
   const twBlocking = (t, F) => { const by = tctx(F).byId; return twOpen(t) && (t.relations || []).some(r => r.kind === "blocking" && twOpen(by[r.taskId])); };
-  const TW_VT = ["BLOCKED", "UNBLOCKED", "BLOCKING", "OVERDUE", "DUETODAY", "TODAY", "TOMORROW", "YESTERDAY", "DUE", "WEEK", "MONTH", "QUARTER", "YEAR", "ACTIVE", "SCHEDULED", "WAITING", "READY", "UNTIL", "ANNOTATED", "TAGGED", "PARENT", "CHILD", "PROJECT", "PRIORITY", "LATEST", "PENDING", "COMPLETED", "RECURRING", "UDA", "TEMPLATE", "INSTANCE", "ORPHAN"];
+  const TW_VT = ["BLOCKED", "UNBLOCKED", "BLOCKING", "OVERDUE", "DUETODAY", "TODAY", "TOMORROW", "YESTERDAY", "DUE", "WEEK", "MONTH", "QUARTER", "YEAR", "ACTIVE", "SCHEDULED", "WAITING", "READY", "UNTIL", "ANNOTATED", "TAGGED", "PARENT", "CHILD", "PROJECT", "PRIORITY", "LATEST", "PENDING", "COMPLETED", "RECURRING", "UDA", "TEMPLATE", "INSTANCE", "ORPHAN", "DELETED"];
   const TW_WORDS = { blocked: "BLOCKED", unblocked: "UNBLOCKED", blocking: "BLOCKING", annotated: "ANNOTATED", "has:comments": "ANNOTATED", "has:comment": "ANNOTATED" };
   const TW_WANTS_DONE = /\b(done|archived)\b|\+COMPLETED\b|\b(?:end|completed)(?:\.[a-z]+)?:|status(?:\.[a-z]+)?:completed/i;
+  // round 11 (Taskwarrior bug 1): status:deleted / +DELETED search the Trash (compileQuery lets trashed tasks through)
+  const TW_WANTS_DEL = /\+DELETED\b|\bstatus(?:\.(?:is|equals))?:(?:[a-z]+,)*deleted\b/i;
   const twDay = v => (v ? String(v).slice(0, 10) : null);
   const twAhead = (v, F) => !!v && (String(v).length > 10 ? toDate(v) > F.now : twDay(v) > F.T);
   /** The test for a Taskwarrior virtual tag (BLOCKED, OVERDUE, TODAY, WEEK, TEMPLATE, ORPHAN …) by name; null for an
@@ -2081,13 +2095,14 @@ const { QuickAdd, Filter } = (() => {
       case "TEMPLATE": return t => !!t.recurrence;
       case "INSTANCE": return t => !!(t.recurrence || t.twaSeries);
       case "ORPHAN": return t => { const c = tctx(F); return !!c.isOrphan && !!t.cf && c.isOrphan(t); };
+      case "DELETED": return t => !!t.deletedAt;
       default: return null;
     }
   }
   const TW_ATTR = { description: "title", desc: "title", title: "title", notes: "notes", project: "project", proj: "project", tags: "tags", tag: "tags", priority: "priority", pri: "priority", status: "status", uuid: "id", id: "id",
     due: "due", scheduled: "planned", sched: "planned", planned: "planned", wait: "start", start: "start", until: "expires", expires: "expires", entry: "createdAt", created: "createdAt", modified: "updatedAt", updated: "updatedAt", end: "completedAt", completed: "completedAt", review: "reviewAt" };
   const TW_DATE_ATTR = new Set(["due", "planned", "start", "expires", "createdAt", "updatedAt", "completedAt", "reviewAt"]);
-  const TW_MODS = { before: "lt", under: "lt", below: "lt", after: "gt", over: "gt", above: "gt", by: "le", is: "is", equals: "is", not: "not", isnt: "not", has: "has", contains: "has", hasnt: "hasnt", startswith: "sw", left: "sw", endswith: "ew", right: "ew", word: "word", noword: "noword", none: "none", any: "any" };
+  const TW_MODS = { before: "lt", under: "lt", below: "lt", after: "gt", over: "gt", above: "gt", by: "le", is: "is", equals: "is", not: "not", isnt: "isnt", has: "has", contains: "has", hasnt: "hasnt", startswith: "sw", left: "sw", endswith: "ew", right: "ew", word: "word", noword: "noword", none: "none", any: "any" };
   const twStamp = v => { if (v == null || v === "") return null; if (typeof v === "number") { const d = new Date(v); return ymd(d) + "T" + hm(d); } return String(v); };
   /** Task t's project path as dot-joined names from the top project down (cycle-safe). */
   function projPath(t, F) {
@@ -2108,6 +2123,7 @@ const { QuickAdd, Filter } = (() => {
     if (modName && !mod) { errors.push(`Unknown modifier '.${modName}'. Use before, after, by, is, not, has, hasnt, startswith, endswith, word, noword, none or any.`); return () => false; }
     const val = m[3].trim().replace(/^"(.*)"$/, "$1"), lv = lc(val);
     if (!mod) mod = val === "" ? "none" : attr === "title" || attr === "notes" ? "has" : "is";
+    if (mod === "isnt" && attr !== "project") mod = "not"; // round 11 (bug 2): isnt is the exact negation of is; only projects tell them apart
     const get = t => (attr === "project" ? (t.projectId ? projPath(t, F) : "") : attr === "tags" ? t.tags || [] : attr === "priority" ? t.priority || 0 : t[attr]);
     const empty = v => v == null || v === "" || v === 0 || (Array.isArray(v) && !v.length);
     if (mod === "none") return t => empty(get(t));
@@ -2131,10 +2147,10 @@ const { QuickAdd, Filter } = (() => {
       const f = ST[lv] || (t => t.status === lv);
       if (mod === "is") return f; if (mod === "not") return t => !f(t);
     }
-    if (attr === "project" && (mod === "is" || mod === "not")) {
-      const ids = projectIds(F, val.split(".").pop());
+    if (attr === "project" && (mod === "is" || mod === "not" || mod === "isnt")) {
+      const ids = projectIds(F, val);
       const exact = t => { const pth = lc(projPath(t, F)); return !!t.projectId && (pth === lv || lc((F.projects[t.projectId] || {}).name) === lv); };
-      return mod === "is" ? exact : t => !(t.projectId && ids.has(t.projectId));
+      return mod === "is" ? exact : mod === "isnt" ? t => !exact(t) : t => !(t.projectId && ids.has(t.projectId));
     }
     const vals = t => { const g = get(t); return (Array.isArray(g) ? g : [g]).map(lc); };
     const wre = new RegExp(`(^|[^\\p{L}\\p{N}_])${escRe(lv)}($|[^\\p{L}\\p{N}_])`, "u");
@@ -2190,14 +2206,29 @@ const { QuickAdd, Filter } = (() => {
     });
     return out;
   }
+  /** Round 11 (Todoist bug N2): Todoist allows a space after the colon of a date filter ("created: today", "due: <=7d").
+   * Join a bare date key (due:, planned:, start:, created:, updated:, review:) with the next word when that word reads as a
+   * date (or none / any); otherwise leave the words alone (a bare "due:" stays Taskwarrior's "no due date"). */
+  function mwDateGap(toks, dayValue) {
+    const out = [];
+    for (let k = 0; k < toks.length; k++) {
+      const a = toks[k], b = toks[k + 1];
+      if (a && !a.quoted && !a.paren && /^(due|planned|start|created|updated|review):$/i.test(a.v) && b && !b.quoted && !b.paren && !/:/.test(b.v)) {
+        const v = b.v.replace(/^(<=|>=|<|>|=)/, "");
+        if (/^(none|any)$/i.test(v) || dayValue(v, false)) { out.push({ v: a.v + b.v, quoted: false }); k++; continue; }
+      }
+      out.push(a);
+    }
+    return out;
+  }
   /** Compile a Mindwtr-dialect query (key:value terms, @context, #tag, +project, %person, -negation, OR / XOR, relative
    * dates, Taskwarrior terms; words joined by spaces mean AND) to {fn, errors, wantsDone}. */
   function compileMindwtr(q, F) {
     const errors = [];
     // Taskwarrior status words too: pending (any open status but reference), completed (done), recurring (open and repeating)
-    const STATUSES = { inbox: "inbox", next: "next", waiting: "waiting", someday: "someday", reference: "reference", ref: "reference", done: "done", archived: "archived", completed: "done", pending: "pending", recurring: "recurring" };
+    const STATUSES = { inbox: "inbox", next: "next", waiting: "waiting", someday: "someday", reference: "reference", ref: "reference", done: "done", archived: "archived", completed: "done", pending: "pending", recurring: "recurring", deleted: "deleted" };
     const PENDING = ["inbox", "next", "waiting", "someday"];
-    const statusIs = (st, t) => (st === "pending" ? PENDING.includes(t.status) : st === "recurring" ? PENDING.includes(t.status) && !!(t.recurrence || t.repeat) : t.status === st);
+    const statusIs = (st, t) => (st === "deleted" ? !!t.deletedAt : t.deletedAt ? false : st === "pending" ? PENDING.includes(t.status) : st === "recurring" ? PENDING.includes(t.status) && !!(t.recurrence || t.repeat) : t.status === st);
     const dayValue = (v, past) => {
       v = lc(v); let m;
       if (v === "today") return F.today;
@@ -2238,7 +2269,7 @@ const { QuickAdd, Filter } = (() => {
         switch (key) {
           case "status": {
             const sts = lv.split(",").map(x => STATUSES[x]);
-            if (sts.some(x => !x)) errors.push(`Unknown status '${val}'. Use inbox, next, waiting, someday, reference, done or archived (or pending, completed, recurring).`);
+            if (sts.some(x => !x)) errors.push(`Unknown status '${val}'. Use inbox, next, waiting, someday, reference, done or archived (or pending, completed, recurring, deleted).`);
             return t => sts.some(st => statusIs(st, t));
           }
           case "context": { const c = lv.replace(/^@/, ""); return t => hier(t.contexts, c); }
@@ -2272,7 +2303,7 @@ const { QuickAdd, Filter } = (() => {
        Round 10 (bug 3): in a query with a tag term (+tag, #tag), "-word" is "not tagged word" (Taskwarrior -tag); with only
        other terms ("-paint status:next") it stays a word. */
     const filterish = /(?:^|[\s(])[+#][^\s"()+#-]/.test(q.replace(/"[^"]*"?/g, " "));
-    const toks = mwParens(mwSplit(q));
+    const toks = mwDateGap(mwParens(mwSplit(q)), dayValue);
     let i = 0, depth = 0;
     /** One run of groups up to the matching ")" (or the end of the query) → its predicate. */
     const seq = () => {
@@ -2480,7 +2511,8 @@ const { QuickAdd, Filter } = (() => {
       }
       if ((m = a.match(/^time\s*(<=|>=|<|>|=)\s*(\d+)$/))) {
         const v = +m[2], op = m[1];
-        return t => { const e = t.estimate; if (!e) return false; return op === "<=" ? e <= v : op === ">=" ? e >= v : op === "<" ? e < v : op === ">" ? e > v : e === v; };
+        // round 11 (MS To Do bug 1): "Include tasks that don't have a value set" keeps tasks without an estimate
+        return t => { const e = t.estimate; if (!e) return F.includeNulls; return op === "<=" ? e <= v : op === ">=" ? e >= v : op === "<" ? e < v : op === ">" ? e > v : e === v; };
       }
       if (/^time\s*[:=]\s*none$/.test(a)) return t => !t.estimate; // no estimate yet
       if (/^time\b/.test(a)) errors.push(`Couldn't read '${raw.trim()}'. Use time<=30, time>60 or time=15.`);
@@ -2552,18 +2584,19 @@ const { QuickAdd, Filter } = (() => {
       const parts = splitLists(q);
       if (parts.length > 1 && parts.every(Boolean) && (d === "trellis" || /,\s/.test(q))) {
         const cs = parts.map(p => Object.assign(compileQuery(p, ctx), { query: p }));
-        return { dialect: d, errors: [].concat(...cs.map(c => c.errors)), parts: cs.map(c => ({ query: c.query, test: c.test })), test: task => cs.some(c => c.test(task)) };
+        return { dialect: d, errors: [].concat(...cs.map(c => c.errors)), wantsDeleted: cs.some(c => c.wantsDeleted), parts: cs.map(c => ({ query: c.query, test: c.test })), test: task => cs.some(c => c.test(task)) };
       }
     }
     const c = d === "vikunja" ? compileVikunja(q, F) : d === "mindwtr" ? compileMindwtr(q, F) : compileTrellis(q, F);
-    const fn = c.fn;
+    const fn = c.fn, del = TW_WANTS_DEL.test(q);
     return {
       dialect: d,
       errors: c.errors,
+      wantsDeleted: del, // callers that list tasks include the Trash when this is set
       test: task => {
-        if (!task || task.deletedAt) return false;
+        if (!task || (task.deletedAt && !del)) return false;
         if (!fn) return false;
-        if (!c.wantsDone && isDone(task)) return false;
+        if (!c.wantsDone && !del && isDone(task)) return false;
         return !!fn(task);
       },
     };

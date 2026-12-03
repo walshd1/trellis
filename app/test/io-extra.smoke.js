@@ -164,7 +164,7 @@ const count = (ev, sys) => ev(s => Object.values(S.tasks).filter(t => !t.deleted
     const z = await ev(async () => { const s = IOXUI.saved[IOXUI.saved.length - 1]; const files = await Zip.textFiles(s.bytes); return { name: s.filename, files: files.map(f => f.name), plan: Importers.todoist(files, { now: new Date() }) }; });
     ok(/trellis-todoist-.*\.zip$/.test(z.name) && z.files.includes("Moving.csv") && z.files.includes("Inbox.csv"), "ZIP with one CSV per project: " + z.files.join(", "));
     const bt = z.plan.tasks.find(t => t.title === "Buy boxes"); const pb = z.plan.tasks.find(t => t.title === "Pack books");
-    ok(bt.priority === 4 && bt.due === "2026-11-20" && bt.tags.join() === "shop" && pb.steps.length === 1, "Todoist importer reads the export back");
+    ok(bt.priority === 4 && bt.due === "2026-11-20" && bt.tags.join() === "shop" && z.plan.tasks.some(t => t.title === "Shelf 1" && t.parentKey === pb.key), "Todoist importer reads the export back (the step as a sub-task)");
     await p.selectOption("#viewBody [data-io-tpl]", { label: "Moving" });
     await p.click('#viewBody [data-act="io-export-template"]'); await wait(150);
     const tpl = await ev(() => IOXUI.saved[IOXUI.saved.length - 1]);

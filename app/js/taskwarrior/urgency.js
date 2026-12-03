@@ -6,7 +6,7 @@
  *   - Settings → General → Urgency edits every coefficient (defaults = Taskwarrior's), turns inheritance through
  *     blocking chains on, and shows the score on rows;
  *   - "Urgency" in every sort menu (list toolbar, the Display menu's Order by, table columns), an Urgency column for
- *     table views, the filter terms `urgency > N` / `urgency < N` (also >=, <=, =), and the Urgent view.
+ *     table views, the filter terms `urgency > N` / `urgency < N` (also >=, <=, =, and urgency.over:N / .below:N), and the Urgent view.
  * Trellis → Taskwarrior mapping (lib/tw-prio.js, shared with import / export / filters / contexts): priority High, Urgent and
  * Do now = H, Medium = M, Low = L; scheduled = the
  * planned date; waiting = a start date still ahead; active = the task being timed; annotations = comments.
@@ -70,9 +70,17 @@ const TWU = (() => {
   ROW_META.push(t => ((S.settings.urgencyBadge || S.route === "urgent") && isOpen(t) ? badge(t) : ""));
 
   /* ---------------------------------------------------------------- filter terms: urgency > N … (and other registered terms) */
-  H.TERMS.push({ re: /(?<![\w.])urgency\s*(>=|<=|!=|=|>|<)\s*(-?\d+(?:\.\d+)?)(?![\w.])/gi, make: m => {
+  const URG_TERM = { re: /(?<![\w.])urgency\s*(>=|<=|!=|=|>|<)\s*(-?\d+(?:\.\d+)?)(?![\w.])/gi, make: m => {
     const op = m[1], n = +m[2];
     return { fn: t => { const v = of(t); return op === ">" ? v > n : op === "<" ? v < n : op === ">=" ? v >= n : op === "<=" ? v <= n : op === "=" ? Math.abs(v - n) < 0.05 : Math.abs(v - n) >= 0.05; } };
+  } };
+  H.TERMS.push(URG_TERM);
+  // round 11 (Taskwarrior bug 4): the modifier form urgency.over:8 / urgency.below:1 (also above, after, under, before, by,
+  // is / equals, not / isnt) reads the same as urgency > 8 / urgency < 1
+  const UMOD = { over: ">", above: ">", after: ">", under: "<", below: "<", before: "<", by: "<=", is: "=", equals: "=", not: "!=", isnt: "!=" };
+  H.TERMS.push({ re: /(?<![\w.])urgency\.([a-z]+):(-?\d+(?:\.\d+)?)(?![\w.])/gi, make: m => {
+    const op = UMOD[m[1].toLowerCase()]; if (!op) return null;
+    return URG_TERM.make([m[0], op, m[2]]);
   } });
   /** Replace each registered term with a tag placeholder the inner compiler understands, then tag the task with the
    *  placeholders whose condition holds (the same technique as js/projects/database.js's property conditions). */

@@ -976,7 +976,7 @@ BODY.reference = () => {
 BODY.search = () => {
   const q = S.search; let list = [];
   let errs = [];
-  try { const f = typeof compileSearchQuery === "function" ? compileSearchQuery(q) : compileFilter(q); errs = f.errors || []; list = Object.values(S.tasks).filter(t => !t.deletedAt).filter(f.test); } catch (e) { errs = [String(e.message || e)]; }
+  try { const f = typeof compileSearchQuery === "function" ? compileSearchQuery(q) : compileFilter(q); errs = f.errors || []; list = Object.values(S.tasks).filter(t => !t.deletedAt || f.wantsDeleted).filter(f.test); } catch (e) { errs = [String(e.message || e)]; }
   if (!list.length && !errs.length) { const w = q.toLowerCase(); list = all().filter(t => (t.title + " " + (t.notes || "") + " " + (t.assignee || "")).toLowerCase().includes(w)); }
   if (typeof searchFilterList === "function") list = searchFilterList(list, q); // Filters panel (js/views/view-options.js)
   list = sortedFor("search", list, byDefault);
