@@ -10,7 +10,7 @@
  *     (lib/tw-r2.js udaUsage).
  * Loads lazily (lazy, loaded by js/taskwarrior/reports.js Lazy.group("taskwarrior"),
  *   js/taskwarrior/virtual-tags-and-timers.js), not at start-up.
- * ACT handlers: nav-search. Strings: date.*, dx.*, fd.*, filters.*, focus.*, i7.*, ix.*, lf.*, nav.*, ox.*,
+ * ACT handlers: nav-search, form:tw2-iv, tw2-ivdel (intervals by clock time, row 200). Strings: date.*, dx.*, fd.*, filters.*, focus.*, i7.*, ix.*, lf.*, nav.*, ox.*,
  *   projects.*, tt.*, tw2.*, twb.*, vx.*, w7d.*.
  * Tests: features.smoke.js.
  */
@@ -87,10 +87,52 @@ globalThis.TW2UI = (() => {
     if (tags.some(x => TW2.refuseTag(x))) return;
     TW2.startTimer(null, { note, tags });
   }
+  /* ---------------------------------------------------------------- intervals by clock time (round 11, row 200) */
+  /* Timewarrior's "track 9:00 - 10:00" and "modify start / end": a task's finished interval is entered or corrected by
+     its day and clock times; the tracked time per day (tsd, js/tasks/time-tracking.js spAddSec) moves with it. */
+  const hhmm = ms => clock(ms);
+  /** The stored interval of task t that key "s-e" names, or null. */
+  const ivOf = (t, key) => { const [s, e] = String(key || "").split("-").map(Number); return (Array.isArray(t.intervals) ? t.intervals : []).find(x => x && x.s === s && x.e === e) || null; };
+  /** Take interval iv off task t (its per-day seconds too) or, with sign 1, put it on. */
+  function bookIv(t, iv, sign) {
+    L2.splitByDay(iv.s, iv.e, sondMin()).forEach(p => spAddSec(t, p.day, sign * p.sec));
+    if (sign < 0) t.intervals = (t.intervals || []).filter(x => !(x && x.s === iv.s && x.e === iv.e));
+    else t.intervals = L2.addInterval(t.intervals, iv).sort((a, b) => a.s - b.s);
+  }
+  /** The interval dialog of task tid: key "s-e" edits that interval, "" adds one (today, the last hour). */
+  function ivDialog(tid, key) {
+    const t = S.tasks[tid]; if (!t || t.deletedAt) return;
+    const iv = key ? ivOf(t, key) : null; if (key && !iv) return;
+    const now = Date.now(), s = iv ? iv.s : now - 3600e3, e = iv ? iv.e : now;
+    openModal(`<form data-form="tw2-iv" data-id="${esc(tid)}" data-v="${esc(key || "")}" autocomplete="off"><h2>${esc(iv ? LX("tw2iv.edit", "Change this interval") : LX("tw2iv.add", "Add an interval"))}</h2>
+      <p class="sub">${esc(String(t.title || "").slice(0, 80))} · ${esc(LX("tw2iv.sub", "Clock times; an end before the start runs past midnight."))}</p>
+      <div class="hstack" style="flex-wrap:wrap;gap:8px"><label class="lbl">${esc(LX("tw2iv.day", "Day"))}<input class="ctl" type="date" name="day" required value="${ymd(new Date(s))}"></label>
+      <label class="lbl">${esc(LX("vx.from", "From"))}<input class="ctl" type="time" name="from" required value="${hhmm(s)}"></label><label class="lbl">${esc(LX("vx.to", "To"))}<input class="ctl" type="time" name="to" required value="${hhmm(e)}"></label></div>
+      <div class="row-btns">${iv ? `<button type="button" class="btn" data-act="tw2-ivdel" data-id="${esc(tid)}" data-v="${esc(key)}">${ic("trash")}${esc(LX("tw2iv.del", "Delete interval"))}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(LX("tw2iv.save", "Save interval"))}</button></div></form>`);
+  }
+  /** The interval [s, e] (ms) a day and two clock times give; an end at or before the start is the next day. Null when unreadable. */
+  function ivFrom(day, from, to) {
+    const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day || ""), a = /^(\d{1,2}):(\d{2})$/.exec(from || ""), b = /^(\d{1,2}):(\d{2})$/.exec(to || "");
+    if (!d || !a || !b) return null;
+    const s = new Date(+d[1], +d[2] - 1, +d[3], +a[1], +a[2]).getTime(); let e = new Date(+d[1], +d[2] - 1, +d[3], +b[1], +b[2]).getTime();
+    if (e <= s) e += 864e5;
+    return { s, e };
+  }
+  ACT["form:tw2-iv"] = f => {
+    const t = S.tasks[f.dataset.id]; if (!t || t.deletedAt) return closeModal();
+    const nu = ivFrom(f.day.value, f.from.value, f.to.value); if (!nu) { toast(LX("tw2iv.bad", "Pick a day and both times.")); return; }
+    const old = f.dataset.v ? ivOf(t, f.dataset.v) : null;
+    if (old) { bookIv(t, old, -1); if (old.k) nu.k = old.k; }
+    bookIv(t, nu, 1); saveTask(t); closeModal(); toast(LX("tw2iv.saved", "Interval saved")); if (S.openId === t.id) renderDrawer();
+  };
+  ACT["tw2-ivdel"] = el => {
+    const t = S.tasks[el.dataset.id]; const iv = t && ivOf(t, el.dataset.v); if (!iv) return closeModal();
+    bookIv(t, iv, -1); saveTask(t); closeModal(); toast(LX("tw2iv.deleted", "Interval deleted")); if (S.openId === t.id) renderDrawer();
+  };
   ACT["nav-search"] = ACT["nav-search"] || (el => { const i = document.getElementById("search"); if (!i) return; i.value = el.dataset.q || ""; i.dispatchEvent(new Event("input", { bubbles: true })); });
 
   const css = document.createElement("style"); css.id = "tw2-css";
   css.textContent = `.tw2-sec{margin:0 0 18px}.tw2-sec h3{font-size:14px;margin:12px 0 6px}.tw2-tw{overflow-x:auto}.tw2-t{border-collapse:collapse;width:100%;font-size:13px}.tw2-t th,.tw2-t td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}.tw2-kv th{font-weight:500;color:var(--muted)}.tw2-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}.tw2-free{margin-top:10px;flex-wrap:wrap;gap:6px}.linkish{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;text-align:left}`;
   document.head.appendChild(css);
-  return { active, stats, udas, act, form };
+  return { active, stats, udas, act, form, ivDialog, ivFrom };
 })();

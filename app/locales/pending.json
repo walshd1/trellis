@@ -35,6 +35,8 @@
     "rp.signinHelp",
     "rp.signinNo",
     "rp.signinOff",
-    "spc.filePlain"
+    "spc.filePlain",
+    "tw2iv.*",
+    "ux.elDock"
   ]
 }

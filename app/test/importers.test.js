@@ -74,29 +74,34 @@ test("Todoist: project per file, sections, next status, priorities", () => {
   assert.strictEqual(plan.projects.length, 1);
   assert.strictEqual(plan.projects[0].name, "Personal");
   assert.deepStrictEqual(plan.projects[0].sections.map((s) => s.title), ["Groceries", "Health"]);
-  assert.strictEqual(plan.tasks.length, 6);
+  assert.strictEqual(plan.tasks.length, 8);
   assert.ok(plan.tasks.every((t) => t.status === "next" && t.projectKey === plan.projects[0].key));
-  const [triage, milk, vit, dentist, trip, email] = plan.tasks;
+  const [triage, milk, , , vit, dentist, trip, email] = plan.tasks;
   assert.strictEqual(triage.sectionKey, undefined);
   assert.strictEqual(milk.sectionKey, plan.projects[0].sections[0].key);
   assert.strictEqual(vit.sectionKey, plan.projects[0].sections[1].key);
   assert.deepStrictEqual([triage.priority, milk.priority, vit.priority, dentist.priority], [0, 4, 3, 2]);
   assert.strictEqual(email.title, "Email ann@example.com");
-  assert.deepStrictEqual(plan.counts, { projects: 1, tasks: 6, areas: 0, sections: 2, steps: 2 });
+  assert.deepStrictEqual(plan.counts, { projects: 1, tasks: 8, areas: 0, sections: 2, steps: 0 });
 });
-test("Todoist: labels, subtasks as steps, notes appended", () => {
+test("Todoist: labels, indented rows as sub-tasks (round 11, Todoist bug N3), notes on the task above", () => {
   const plan = I.todoist([{ name: "Personal.csv", text: TODOIST }], { now: NOW });
-  const milk = plan.tasks[1];
+  const [, milk, expiry, oat, vit] = plan.tasks;
   assert.strictEqual(milk.title, "Buy milk");
-  assert.deepStrictEqual(milk.tags, ["errands", "home", "shop"]);
-  assert.deepStrictEqual(milk.steps.map((s) => [s.text, s.done]), [["Check expiry date", false], ['Ask about "oat" milk', false]]);
-  assert.strictEqual(milk.notes, "Semi-skimmed\n\nRemember the loyalty card");
+  assert.deepStrictEqual(milk.tags, ["errands", "home"]);
+  assert.deepStrictEqual(milk.steps, []);
+  assert.strictEqual(milk.notes, "Semi-skimmed");
+  assert.strictEqual(expiry.title, "Check expiry date"); assert.strictEqual(expiry.parentKey, milk.key);
+  assert.strictEqual(oat.title, 'Ask about "oat" milk'); assert.strictEqual(oat.parentKey, expiry.key); assert.deepStrictEqual(oat.tags, ["shop"]);
+  assert.strictEqual(oat.notes, "Remember the loyalty card");
+  assert.strictEqual(oat.sectionKey, milk.sectionKey);
+  assert.strictEqual(vit.parentKey, undefined);
   assert.deepStrictEqual(plan.tasks[0].tags, ["admin"]);
   assert.strictEqual(plan.tasks[0].title, "Inbox triage");
 });
 test("Todoist: dates, recurrence kept as text, duration, assignee", () => {
   const plan = I.todoist([{ name: "Personal.csv", text: TODOIST }], { now: NOW });
-  const [, milk, vit, dentist, trip, email] = plan.tasks;
+  const [, milk, , , vit, dentist, trip, email] = plan.tasks;
   assert.strictEqual(milk.due, "2026-11-20");
   assert.strictEqual(vit.due, null);
   assert.strictEqual(vit.recurrence, null);

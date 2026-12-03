@@ -125,6 +125,7 @@ const LF = (() => {
       if (m !== "trellis") { b.classList.add(want, "lf-on"); if (MODES[m].dock) b.classList.add("lf-dock"); }
       b.dataset.lf = m;
     }
+    b.classList.toggle("lf-dock", (m !== "trellis" && !!MODES[m].dock) || !!(S.settings && S.settings.editorLayout && S.settings.editorLayout.dock)); // editorLayout.dock: any look (round 11, row 192)
     const n = notesLook(); NOTES_ORDER.forEach(k => { if (k) b.classList.toggle("lfz-" + k, k === n); });
     b.classList.toggle("lfz-serif", n === "zettlr" && !!(S.settings && S.settings.lfNotesSerif));
     const scope = !!n && zkOn() && (String(S.route || "").startsWith("zk") || !!document.querySelector("#viewBody .zk-head"));

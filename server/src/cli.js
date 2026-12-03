@@ -11,8 +11,9 @@
  *   trellis [filter] calendar|summary|burndown[.daily|.weekly|.monthly]|history[.daily|.weekly|.monthly|.annual]|stats
  *   trellis add <text and modifications> | import <file>
  *   trellis <ids or filter> done|delete|start|stop|info|edit|modify <mods>|annotate <text>|denotate <text>
- *                           append <text>|prepend <text>|duplicate [mods]|purge
+ *                           append <text>|prepend <text>|duplicate [mods]|purge|track [@n] [day] HH:MM - HH:MM|untrack @n
  *   trellis context [list|define|delete|<name>|none] | undo | tui | config [name [value]]
+ *   trellis completion bash|zsh|fish | _commands | _projects | _tags   shell completion (src/cli/completion.js)
  *   rc.<name>=<value> on any command line; settings and aliases in the rc file (src/cli/rc.js)
  */
 const os = require("node:os");
@@ -25,13 +26,15 @@ const { createClient, ApiError, checkUrl } = require("./cli/http");
 const M = require("./cli/model");
 const B = require("./cli/backends");
 const RC = require("./cli/rc");
+const COMP = require("./cli/completion");
+const TRK = require("./cli/track");
 const { safeJsonParse } = require("./security");
 
 const VERSION = require("../package.json").version;
 const TEXT_REPORTS = ["count", "calendar", "summary", "stats", "burndown", "burndown.daily", "burndown.weekly", "burndown.monthly", "history", "history.daily", "history.weekly", "history.monthly", "history.annual"];
-const READ_CMDS = new Set([...M.REPORT_NAMES, "projects", "tags", "export", "info", ...TEXT_REPORTS]);
-const ID_CMDS = new Set(["done", "delete", "start", "stop", "modify", "annotate", "denotate", "edit", "info", "append", "prepend", "duplicate", "purge"]);
-const OTHER_CMDS = new Set(["add", "log", "undo", "tui", "login", "logout", "help", "version", "key", "config", "import", "context"]);
+const READ_CMDS = new Set([...M.REPORT_NAMES, "projects", "tags", "export", "info", "_projects", "_tags", ...TEXT_REPORTS]);
+const ID_CMDS = new Set(["done", "delete", "start", "stop", "modify", "annotate", "denotate", "edit", "info", "append", "prepend", "duplicate", "purge", "track", "untrack"]);
+const OTHER_CMDS = new Set(["add", "log", "undo", "tui", "login", "logout", "help", "version", "key", "config", "import", "context", "completion", "_commands", "_projects", "_tags"]);
 const ALL_CMDS = new Set([...READ_CMDS, ...ID_CMDS, ...OTHER_CMDS]);
 const ALIASES = { ls: "list", rm: "delete", del: "delete", mod: "modify", ann: "annotate", show: "info", complete: "done", dup: "duplicate", cal: "calendar", "?": "help" };
 /** Commands that ask before changing more than `bulk` tasks at once (Taskwarrior's rc.bulk, default 3). */
@@ -106,9 +109,13 @@ Changes (ids, or a filter: every task it matches; more than 3 tasks ask first):
   <ids> append <text>     add words to the end of the description     <ids> prepend <text>   … to the start
   <ids> annotate <text>   add a comment              <ids> denotate <text>   remove a matching comment
   <ids> edit              edit in $EDITOR (YAML-style; --json for JSON)
+  <id> track [YYYY-MM-DD] 9:00 - 10:30   add a time interval by clock time (Timewarrior's track; past midnight: 23:30 - 0:30)
+  <id> track @2 9:00 - 10:30             correct interval 2      <id> untrack @2   remove it (info lists the intervals)
   import <file>|-         Taskwarrior JSON (task export), through the app's importer; known uuids are updated
   undo                    revert the last change this client made (repeatable)
   tui                     full-screen view (press ? inside for keys)
+  completion bash|zsh|fish  print a shell completion script: eval "$(trellis completion bash)" in ~/.bashrc,
+                          source <(trellis completion zsh) in ~/.zshrc; it lists _commands, _projects and _tags
 
 Contexts (shared with the app's Taskwarrior contexts):
   context list | context define <name> <filter> | context <name> | context none | context delete <name>
@@ -154,6 +161,8 @@ async function main(argv, io = {}) {
     if (cmd === "logout") { const c = config.load(); delete c.token; delete c.encKey; config.save(c); out("Logged out: the token (and any stored encryption key) was removed from " + config.file); return 0; }
     if (cmd === "key") { if (args[0] !== "forget") throw new CliError("usage: trellis key forget", 2); const c = config.load(); delete c.encKey; config.save(c); out("The stored encryption key was removed."); return 0; }
     if (cmd === "config") return configCmd(ctx, args, file.values);
+    if (cmd === "completion") { const sc = COMP.script(args[0]); if (!sc) throw new CliError("usage: trellis completion bash|zsh|fish", 2); io.stdout.write(sc); return 0; }
+    if (cmd === "_commands") { out(COMP.commands(ALL_CMDS, ALIASES, rc).join("\n")); return 0; }
     ctx.backend = backendFor(ctx);
     if (cmd === "tui") return await require("./cli/tui").runTui({ backend: ctx.backend, ctx, input: io.stdin, output: io.stdout, env: io.env, signals: io.stdin === process.stdin });
     return await runCommand(ctx, cmd, filter, args);
@@ -322,6 +331,8 @@ async function runCommand(ctx, cmd, filter, args, picked = null) {
   if (M.REPORTS[cmd]) return report(ctx, cmd, data, words, await contextFilter(ctx, data));
   if (TEXT_REPORTS.includes(cmd)) return textReport(ctx, cmd, data, words, await contextFilter(ctx, data));
   if (cmd === "projects") return projects(ctx, data, words);
+  if (cmd === "_projects") { const l = COMP.projectNames(data, M.projPath); if (l.length) out(l.map(x => term.clean(x)).join("\n")); return 0; }
+  if (cmd === "_tags") { const l = COMP.tagNames(data, M.isOpen); if (l.length) out(l.map(x => term.clean(x)).join("\n")); return 0; }
   if (cmd === "tags") return tags(ctx, data, words);
   if (cmd === "export") {
     const f = M.compileFilter(words, { projects: data.projects, tasks: data.tasks, active: lib.active, now: ctx.now });
@@ -392,9 +403,15 @@ async function runCommand(ctx, cmd, filter, args, picked = null) {
         if (!since) { out(`Task ${num(t)} ${title(t)} is not started.`); continue; }
         const min = Math.round((ctx.now.getTime() - since) / 60000);
         let after = null;
-        if (min > 0) after = (await backend.patch(t.id, { timeSpent: (Number(t.timeSpent) || 0) + min }, ver)).updatedAt;
+        // round 11 (row 200): the stop records the interval and the time per day, as the app's timer does (src/cli/track.js)
+        let before = Number(t.timeSpent) || 0;
+        if (min > 0) {
+          const r = TRK.trackPatch(t, { s: since, e: ctx.now.getTime() }, null, ctx.now);
+          before = Object.fromEntries(Object.keys(r.patch).map(k => [k, t[k] === undefined ? null : t[k]]));
+          const res = await backend.patch(t.id, r.patch, ver); after = (res.task || res).updatedAt;
+        }
         delete lib.active[t.id];
-        ops.push({ op: "stop", id: t.id, title: t.title, since, min, before: Number(t.timeSpent) || 0, base: t.updatedAt, after });
+        ops.push({ op: "stop", id: t.id, title: t.title, since, min, before, base: t.updatedAt, after });
         out(`Stopped task ${num(t)} ${title(t)}${min > 0 ? ` (${min} min added to its tracked time)` : ""}.`);
       } else if (cmd === "modify" || cmd === "append" || cmd === "prepend") {
         let patch;
@@ -434,6 +451,15 @@ async function runCommand(ctx, cmd, filter, args, picked = null) {
         // journalled with the comment itself, so `undo` puts it back (with its id and time) before older entries are undone
         ops.push({ op: "denotate", id: t.id, title: t.title, comment: { id: c.id, text: c.text, at: Number(c.at) || ctx.now.getTime() }, base: t.updatedAt, after: (r && (r.task || r).updatedAt) || null });
         out(`Removed the annotation '${term.clean(c.text).slice(0, 60)}' from task ${num(t)}.`);
+      } else if (cmd === "track" || cmd === "untrack") {
+        let r;
+        if (cmd === "track") { const iv = TRK.parseTrack(rest, ctx.now); if (iv.error) throw new CliError(iv.error, 2); r = TRK.trackPatch(t, iv, iv.n, ctx.now); }
+        else r = TRK.untrackPatch(t, Number(String(rest[0] || "").replace(/^@/, "")), ctx.now);
+        if (r.error) throw new CliError(r.error, 2);
+        const before = Object.fromEntries(Object.keys(r.patch).map(k => [k, t[k] === undefined ? null : t[k]]));
+        const res = await backend.patch(t.id, r.patch, ver); const task = res.task || res;
+        ops.push({ op: "modify", id: t.id, title: t.title, before, base: t.updatedAt, after: task.updatedAt });
+        out(`${cmd === "untrack" ? "Removed an interval from" : r.old ? "Corrected an interval of" : "Tracked an interval on"} task ${num(t)} ${title(t)}; ${Math.round(Number(task.timeSpent) || 0)} min tracked in all.`);
       } else if (cmd === "edit") {
         const r = await edit(ctx, data, t, ver);
         if (r) ops.push(r);
@@ -644,7 +670,7 @@ async function undo(ctx) {
       }
       else if (op.op === "start") { delete lib.active[op.id]; lines.push(`Task ${name} is no longer started.`); }
       else if (op.op === "stop") {
-        if (op.min > 0) { if (changed(op)) throw new CliError(`task ${name} changed after it was stopped; not undone`); relink(op, await backend.patch(op.id, { timeSpent: op.before }, ver)); }
+        if (op.min > 0) { if (changed(op)) throw new CliError(`task ${name} changed after it was stopped; not undone`); relink(op, await backend.patch(op.id, op.before && typeof op.before === "object" ? op.before : { timeSpent: op.before }, ver)); }
         lib.active[op.id] = op.since; lines.push(`Task ${name} is started again.`);
       } else if (op.op === "edit") {
         if (changed(op)) throw new CliError(`task ${name} changed after it was edited; not undone`);
@@ -773,6 +799,12 @@ function tags(ctx, data, filter) {
   return 0;
 }
 
+/** An interval as "YYYY-MM-DD HH:MM–HH:MM (N min)" in local time. */
+function ivText(iv) {
+  const f = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  const d = new Date(iv.s); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return `${day} ${f(iv.s)}–${f(iv.e)} (${Math.round((iv.e - iv.s) / 60000)} min)`;
+}
 /** The info lines of one task (also the TUI's detail pane). */
 function infoLines(t, { data, ws, active, now, width = 80, paint = term.painter(false) }) {
   const C = term.clean; const i = ws.indexOf(t.id);
@@ -786,7 +818,7 @@ function infoLines(t, { data, ws, active, now, width = 80, paint = term.painter(
     ["Project", C(M.projPath(data.projects, t.projectId).reverse().join("."))], ["Tags", C((t.tags || []).join(" "))], ["Contexts", C((t.contexts || []).map(x => "@" + x).join(" "))],
     ["Priority", t.priority ? `${t.priority}${M.TP.letter(t.priority) ? " (" + M.TP.letter(t.priority) + ")" : ""}` : ""], ["Due", date(t.due)], ["Scheduled", date(t.planned)], ["Wait (start)", date(t.start)],
     ["Recurrence", t.recurrence ? C(safeDescribe(t.recurrence)) : ""], ["Energy", C(t.energy || "")], ["Estimate", t.estimate ? `${t.estimate} min` : ""],
-    ["Tracked", t.timeSpent ? `${Math.round(t.timeSpent)} min` : ""], ["Started", Object.hasOwn(active, t.id) ? stamp(active[t.id]) + " (on this machine)" : ""],
+    ["Tracked", t.timeSpent ? `${Math.round(t.timeSpent)} min` : ""], ...TRK.intervals(t).map((iv, k) => [`Interval @${k + 1}`, ivText(iv)]), ["Started", Object.hasOwn(active, t.id) ? stamp(active[t.id]) + " (on this machine)" : ""],
     ["Entered", stamp(t.createdAt)], ["Modified", stamp(t.updatedAt)], ["Completed", stamp(t.completedAt)], ["Deleted", stamp(t.deletedAt)],
     ["Urgency", M.isOpen(t) ? M.fmtUrg(urg) : ""],
   ].filter(r => r[1] !== "");

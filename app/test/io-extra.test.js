@@ -204,13 +204,14 @@ function planToData(p) {
     eq(back.projects[0].name, "Launch", "project from the file name");
     eq(back.projects[0].sections.map(s => s.title), ["Prep"], "section row");
     const w = back.tasks.find(t => t.title === "Write brief");
-    eq([w.priority, w.tags, w.due, w.notes, w.steps.map(s => s.text)], [4, ["writing"], "2026-11-20", "One page", ["Outline"]], "priority, label, date, description, open steps as sub-tasks");
+    eq([w.priority, w.tags, w.due, w.notes], [4, ["writing"], "2026-11-20", "One page"], "priority, label, date, description");
+    eq(back.tasks.filter(t => t.parentKey === w.key).map(t => t.title), ["Outline"], "open steps come back as sub-tasks (Todoist's indent; round 11 bug N3)");
     const r = back.tasks.find(t => t.title === "Book room");
     eq([r.tags, r.due, back.projects[0].sections[0].key === r.sectionKey], [["phone"], "2026-11-18", true], "contexts as labels, planned date as the Todoist date, in its section");
     ok(!back.tasks.some(t => t.title === "Finished"), "completed tasks left out");
     const tpl = IOX.toTodoistCSV(proj, tasks, { template: true });
     const tb = Importers.todoist([{ name: "Launch.csv", text: tpl }], { now });
-    ok(tb.tasks.every(t => !t.due) && tb.tasks.length === 3, "template drops dates");
+    ok(tb.tasks.every(t => !t.due) && tb.tasks.length === 4, "template drops dates");
   });
 
   await T("IO-U13 HTML export: grouping, escaping, completed filter, print styles", async () => {

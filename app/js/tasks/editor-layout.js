@@ -1,6 +1,6 @@
 /* Task editor layout: side panel, pop-up or in-row; visible fields and order (prefix ux).
  * Loads at start-up (an index.html script).
- * ACT handlers: ux-more, ux-el-mode, ux-el-notes, ux-el-show, ux-el-move, ux-el-reset. Registers: SETTINGS_SECTIONS,
+ * ACT handlers: ux-more, ux-el-mode, ux-el-notes, ux-el-dock, ux-el-show, ux-el-move, ux-el-reset. Registers: SETTINGS_SECTIONS,
  *   DRAWER_AFTER, Hooks: drawer:closed. Settings written: editorLayout. Strings: sec.*.
  * Tests: ui-extra.smoke.js.
  */
@@ -153,6 +153,7 @@
   const setEL = patch => { S.settings.editorLayout = Object.assign({}, EL(), patch); saveSettings(); placeEditor(); if (S.openId && typeof renderDrawer === "function" && !$1("#drawer").hidden) renderDrawer(); refresh(); };
   ACT["ux-el-mode"] = (el, e, c) => setEL({ mode: c.v });
   ACT["ux-el-notes"] = (el, e, c) => setEL({ notes: c.v });
+  ACT["ux-el-dock"] = el => { setEL({ dock: !!el.checked || undefined }); LF.applyClasses(); }; // round 11 (Taskwarrior row 192): details beside the list
   ACT["ux-el-show"] = el => { const hid = Object.assign({}, EL().hidden || {}); if (el.checked) delete hid[el.dataset.v]; else hid[el.dataset.v] = true; setEL({ hidden: hid }); };
   ACT["ux-el-move"] = (el, e, c) => {
     const [kind, key, d] = String(c.v).split(":"); const list = kind === "sec" ? sectionOrder() : fieldOrder();
@@ -172,6 +173,7 @@
     const fieldRows = ["basic"].concat(so).map(sec => { const ks = bySec(sec); return `<div class="ux-elsec"><div class="lbl">${esc(sec === "basic" ? UT("sec.basic", "Basic") : secLabel(sec))}</div>${ks.map((k, i) => { const f = FIELDS.find(x => x[0] === k); return `<div class="ux-elrow"><label class="switch"><input type="checkbox" data-act-change="ux-el-show" data-v="${k}" ${(el.hidden || {})[k] ? "" : "checked"}><span>${esc(fieldLabel(f))}</span></label><span class="hstack">${mv("field", k, i, ks.length)}</span></div>`; }).join("")}</div>`; }).join("");
     return `<p class="muted ux-small">${esc(UT("elSub", "Task editor layout: how the task editor opens and which fields it shows."))}</p>
       <div class="fl-field">${esc(UT("elMode", "Open the editor"))}${seg("ux-el-mode", el.mode, [["panel", UT("modePanel", "Side panel")], ["popup", UT("modePopup", "Pop-up")], ["inrow", UT("modeInrow", "In-row")]])}<div class="sub">${esc(UT("elModeSub", "Pop-up opens a centred editor without shifting the list (details on the left, properties on the right in wide windows). In-row opens the editor right under the task's row."))}</div></div>
+      <label class="switch"><input type="checkbox" data-act-change="ux-el-dock" ${el.dock ? "checked" : ""}><span>${esc(UT("elDock", "Side panel beside the list on wide screens (the list stays usable)"))}</span></label>
       <div class="fl-field">${esc(UT("elNotes", "Notes open in"))}${seg("ux-el-notes", el.notes, [["preview", UT("notesPreview", "Preview")], ["edit", UT("markdown", "Markdown")], ["rich", UT("rich", "Rich text")]])}</div>
       <div class="lbl">${esc(UT("elSecs", "Section order"))}</div><div class="ux-elsec">${so.map((k, i) => `<div class="ux-elrow"><span>${esc(secLabel(k))}</span><span class="hstack">${mv("sec", k, i, so.length)}</span></div>`).join("")}</div>
       <div class="lbl">${esc(UT("elFields", "Visible fields"))}</div><p class="muted ux-small">${esc(UT("elFieldsSub", "Hidden fields still show when a task has a value in them, and under “Show more fields” in the editor."))}</p>${fieldRows}

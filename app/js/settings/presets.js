@@ -24,7 +24,7 @@ const Presets = (() => {
   /* ---------- the keys a preset may set (besides every CHOICES row) ---------- */
   const B = { type: "boolean" };
   const SHAPES = { // key → [shape (as in the settings file, js/io/settings-file.js KEYS), default, area]
-    priorities: [B, true, "tasks"], estimates: [B, true, "tasks"], urgencyBadge: [B, false, "tasks"],
+    priorities: [B, true, "tasks"], estimates: [B, true, "tasks"], urgencyBadge: [B, false, "tasks"], minPriorityBadge: [{ type: "integer", min: 1, max: 4 }, 1, "tasks"],
     density: [{ type: "string", enum: ["comfortable", "compact", "spacious"] }, "comfortable", "look"],
     dateFormat: [{ type: "string", nullable: true, enum: ["iso", "dmy", "mdy", "dmon"] }, null, "look"], focusLimit: [{ type: "integer", min: 1, max: 20 }, 5, "review"], reviewContexts: [B, false, "review"],
     reviewEvery: [{ type: "object", nullable: true, keys: { n: { type: "integer", min: 1, max: 365 }, unit: { type: "string", enum: ["day", "week", "month"] } } }, { n: 1, unit: "week" }, "review"],
@@ -55,7 +55,7 @@ const Presets = (() => {
     P("superprod", "Time tracking first: estimates, a Today list and a detail panel.",
       { lookFeel: "superprod", keyPreset: "superprod", quickAddMode: "superprod", inbox: "project", settings: { density: "compact", estimates: true, homeRoute: "today" } }),
     P("vikunja", "Projects as boards, *labels, priorities 1–5, tasks in a window.",
-      { lookFeel: "vikunja", keyPreset: "vikunja", quickAddMode: "vikunja", inbox: "project", choices: { C29: 30 }, settings: { density: "comfortable", priorities: true } }), // Vikunja empties its trash after 30 days
+      { lookFeel: "vikunja", keyPreset: "vikunja", quickAddMode: "vikunja", inbox: "project", choices: { C29: 30 }, settings: { density: "comfortable", priorities: true, minPriorityBadge: 3 } }), // Vikunja empties its trash after 30 days and labels priorities from High up (round 11, Vikunja bug 3)
     P("omnifocus", "Sequential projects, deferred repeats, reviews and an inspector.",
       { lookFeel: "omnifocus", quickAddMode: "trellis", inbox: "status", settings: { density: "comfortable", priorities: false, reviewEvery: { n: 1, unit: "week" } } }),
     P("taskwarrior", "Keyboard first: vim keys, urgency order and attribute filters.",

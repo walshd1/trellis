@@ -2,7 +2,7 @@
  * Clean-room from task(1), taskrc(5) and Timewarrior's documented behaviour; no Taskwarrior code was read or copied.
  * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, taskwarrior chapter, "Module notes kept out of start-up files".
  * Loads at start-up (an index.html script).
- * ACT handlers: tw2-more, tw2-ctx, form:tw2-bulk, tw2-set, tw2-along, tw2-stop, form:tw2-free, tw2, tw4u. Registers:
+ * ACT handlers: tw2-more, tw2-ctx, form:tw2-bulk, tw2-set, tw2-along, tw2-stop, tw2-iv, form:tw2-free, tw2, tw4u. Registers:
  *   ROUTES, AFTER ×3, NAV_EXTRA, DRAWER_SECTIONS, SETTINGS_SECTIONS ×2, BODY, Store.on ×2, Store.intercept,
  *   SETTINGS_CATEGORY_OF: tw4-usc. Settings written: filters, twBulkConfirm (not in SYNC_KEYS), twTimeLog (not in
  *   SYNC_KEYS), twTimers (not in SYNC_KEYS). Strings: common.*, dx.*, om.*, ox.*, tw2.*, tw4.*. Routes: twactive.
@@ -205,7 +205,8 @@ globalThis.TW2 = (() => {
   /* ---------------------------------------------------------------- the drawer: intervals, track alongside */
   const clock = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
   const day = ms => fmtDate(ymd(new Date(ms)));
-  H.ivLine = iv => `<li><span class="mono">${esc(day(iv.s))} ${clock(iv.s)}–${iv.e ? clock(iv.e) : esc(LX("ox.plgRunning", "running"))}</span> <span class="muted">${esc(SP.fmtHM(Math.round(((iv.e || Date.now()) - iv.s) / 1000)))}${iv.k === "alongside" ? " · " + esc(T("alongside", "alongside")) : ""}</span></li>`;
+  // round 11 (row 200): a finished interval has a change button (start / end by clock time, js/taskwarrior/timers-and-stats-ui.js)
+  H.ivLine = (iv, tid) => `<li><span class="mono">${esc(day(iv.s))} ${clock(iv.s)}–${iv.e ? clock(iv.e) : esc(LX("ox.plgRunning", "running"))}</span> <span class="muted">${esc(SP.fmtHM(Math.round(((iv.e || Date.now()) - iv.s) / 1000)))}${iv.k === "alongside" ? " · " + esc(T("alongside", "alongside")) : ""}</span>${iv.e && tid ? ` <button type="button" class="icon-btn sm" data-act="tw2-iv" data-id="${esc(tid)}" data-v="${iv.s}-${iv.e}" aria-label="${esc(LX("tw2iv.edit", "Change this interval"))}">${ic("edit")}</button>` : ""}</li>`;
   DRAWER_SECTIONS.push(t => {
     if (!t || t.deletedAt) return "";
     const ivs = intervalsOf(t); const other = mainId() && mainId() !== t.id && !timers().some(x => x.taskId === t.id);
@@ -213,8 +214,9 @@ globalThis.TW2 = (() => {
     if (!ivs.length && !other && !own) return "";
     const btn = own ? `<button type="button" class="btn sm" data-act="tw2-stop" data-v="${esc(own.id)}">${ic("pause")}${esc(T("stopAlong", "Stop the extra timer"))}</button>`
       : other ? `<button type="button" class="btn sm" data-act="tw2-along" data-id="${esc(t.id)}">${ic("play")}${esc(T("along", "Track alongside"))}</button>` : "";
-    return `<div class="tw2-iv"><div class="section-t">${esc(T("ivTitle", "Time intervals"))}</div>${btn}${ivs.length ? `<ul class="tw2-ivl">${ivs.slice(0, 10).map(H.ivLine).join("")}</ul>` : ""}</div>`;
+    return `<div class="tw2-iv"><div class="section-t">${esc(T("ivTitle", "Time intervals"))}</div>${btn}${ivs.length ? `<ul class="tw2-ivl">${ivs.slice(0, 10).map(iv => H.ivLine(iv, t.id)).join("")}</ul>` : ""}<button type="button" class="btn sm" data-act="tw2-iv" data-id="${esc(t.id)}">${ic("plus")}${esc(LX("tw2iv.add", "Add an interval"))}</button></div>`;
   });
+  ACT["tw2-iv"] = el => { load().then(u => u.ivDialog(el.dataset.id, el.dataset.v || ""), () => toast(LX("om.loadFail", "That part of Trellis didn't load. Try again."))); };
   ACT["tw2-along"] = el => { startTimer(el.dataset.id); renderDrawer(); };
   ACT["tw2-stop"] = el => { stopTimer(el.dataset.v); renderDrawer(); };
 

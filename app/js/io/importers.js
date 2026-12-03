@@ -389,7 +389,9 @@ const Importers = (() => {
       if (!("type" in idx) || !("content" in idx)) { p.warnings.push(`"${name}" is not a Todoist CSV export (no TYPE/CONTENT columns); skipped.`); return; }
       const col = (r, k) => (k in idx ? String(r[idx[k]] == null ? "" : r[idx[k]]).trim() : "");
       const proj = addProject(p, todoistProjectName(name));
-      let section = null, top = null;
+      // round 11 (Todoist bug N3): INDENT n > 1 is a sub-task of the task above at level n - 1 (with its own dates, labels
+      // and notes), as in Todoist; byLevel[n] = the last task at level n, top = the last task (TYPE note rows attach to it)
+      let section = null, top = null, byLevel = [];
       for (let ri = hi + 1; ri < rows.length; ri++) {
         const r = rows[ri];
         if (isBlankRow(r)) continue;
@@ -399,7 +401,7 @@ const Importers = (() => {
           if (!content) { malformed++; continue; }
           section = { key: `${proj.key}-s${proj.sections.length + 1}`, title: content };
           proj.sections.push(section);
-          top = null;
+          top = null; byLevel = [];
           continue;
         }
         if (type === "note") {
@@ -412,15 +414,11 @@ const Importers = (() => {
         const { title, labels } = extractLabels(content);
         const labelCol = col(r, "labels");
         const allLabels = labels.concat(labelCol ? labelCol.split(/[,;]/) : []).map((x) => x.replace(/^@/, ""));
-        const indent = parseInt(col(r, "indent"), 10) || 1;
+        const indent = Math.max(1, Math.min(9, parseInt(col(r, "indent"), 10) || 1));
         const desc = col(r, "description");
-        if (indent > 1 && top) {
-          addStep(top, title, false);
-          top.tags = uniqLower(top.tags.concat(allLabels));
-          if (desc) appendNotes(top, `${title}: ${desc}`);
-          continue;
-        }
+        let parent = null; for (let lv = indent - 1; lv >= 1 && !parent; lv--) parent = byLevel[lv] || null;
         const t = baseTask(p, title);
+        if (parent) t.parentKey = parent.key;
         t.projectKey = proj.key;
         if (section) t.sectionKey = section.key;
         t.status = "next";
@@ -449,7 +447,7 @@ const Importers = (() => {
           }
         }
         p.tasks.push(t);
-        top = t;
+        top = t; byLevel[indent] = t; byLevel.length = indent + 1;
       }
     });
     if (recurring) p.warnings.push(`${plural(recurring, "recurring task")} imported once; the original Todoist recurrence text was kept in the description.`);
@@ -917,8 +915,12 @@ const Importers = (() => {
     return delimiter === "," ? "MDY" : "DMY";
   }
 
-  /** -> {delimiter, headers, rows (first 200 raw rows incl. header), allRows, suggestedMap, dateFormat} */
-  function csvDetect(text) {
+  /** -> {delimiter, headers, rows (first 200 raw rows incl. header), allRows, suggestedMap, dateFormat}. opts.skipRows drops
+   * that many non-blank lines first (a title or export note above the header), so the delimiter, columns and date order are
+   * detected on the rest (round 11, Vikunja bug 2). */
+  function csvDetect(text, opts) {
+    const skip = Math.max(0, Math.min(50, (opts && opts.skipRows) | 0));
+    if (skip) { const lines = String(text || "").split(/\r\n|\n|\r/); let n = 0, k = 0; while (k < lines.length && n < skip) { if (lines[k].trim()) n++; k++; } text = lines.slice(k).join("\n"); }
     const delimiter = detectDelimiter(text);
     const all = parseCSV(text, delimiter).filter((r) => !isBlankRow(r));
     const headers = (all[0] || []).map((h) => String(h).trim());

@@ -272,14 +272,14 @@
     await Lazy.use("importers");
     const det = Importers.csvDetect(f.text);
     if (!det.headers.length) return planError("CSV", I7s("The file is empty."));
-    FL.csv = { det, name: f.name, map: Object.assign({}, det.suggestedMap), skip: 0, fmt: det.dateFormat };
+    FL.csv = { det, text: f.text, name: f.name, map: Object.assign({}, det.suggestedMap), skip: 0, fmt: det.dateFormat };
     renderCsv();
   };
-  /** The import plan of the CSV being mapped (column map, date format, rows after the skipped ones). */
-  function csvPlan() { const c = FL.csv; const rows = c.det.allRows.slice(c.skip); return Importers.csvBuild(rows, { map: c.map, dateFormat: c.fmt, hasHeader: true, now: new Date() }); }
+  /** The import plan of the CSV being mapped (column map, date format; det was detected after the skipped rows). */
+  function csvPlan() { const c = FL.csv; const rows = c.det.allRows; return Importers.csvBuild(rows, { map: c.map, dateFormat: c.fmt, hasHeader: true, now: new Date() }); }
   /** Draw the CSV import mapper: a field select per column with a sample value, the date format, rows to skip, and the plan's preview. */
   function renderCsv() {
-    const c = FL.csv; const rows = c.det.allRows.slice(c.skip); const head = rows[0] || [];
+    const c = FL.csv; const rows = c.det.allRows; const head = rows[0] || [];
     const plan = csvPlan(); const pname = {}; (plan.projects || []).forEach(p => { pname[p.key] = p.name; });
     const sampleVal = i => { const r = rows.slice(1).find(x => String(x[i] || "").trim()); return r ? String(r[i]).trim() : ""; };
     mShow("csv", `<h2>${esc(I7s("Import a CSV file"))}</h2><p class="sub">${esc(c.name)} · ${plural(Math.max(0, rows.length - 1), "row")}. Match each column to a task field.</p>
@@ -292,7 +292,12 @@
       <div class="row-btns">${b("back-settings", "Cancel")}${b("csv-next", "Continue", { cls: "primary", disabled: !!plan.error })}</div>`, { wide: true, keepScroll: true });
   }
   DO["csv-map"] = (el) => { FL.csv.map[el.dataset.i] = el.value; renderCsv(); };
-  DO["csv-skip"] = (el) => { FL.csv.skip = Math.max(0, Math.min(50, +el.value || 0)); renderCsv(); };
+  /** Skip rows before the header: detect the delimiter, columns, mapping and date order again on the rows left (round 11,
+   * Vikunja bug 2: a title line above the header). */
+  DO["csv-skip"] = (el) => {
+    const c = FL.csv; c.skip = Math.max(0, Math.min(50, +el.value || 0));
+    c.det = Importers.csvDetect(c.text, { skipRows: c.skip }); c.map = Object.assign({}, c.det.suggestedMap); c.fmt = c.det.dateFormat; renderCsv();
+  };
   DO["csv-fmt"] = (el) => { FL.csv.fmt = el.value; renderCsv(); };
   DO["csv-next"] = () => { const plan = csvPlan(); if (plan.error) return; showPlan(plan, "CSV"); };
 })();

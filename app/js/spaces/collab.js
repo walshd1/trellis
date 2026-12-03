@@ -198,15 +198,30 @@
   ACT["spc-asg"] = el => { const t = Store.get("tasks", el.dataset.id); if (!t) return; const m = membersOf(t.workspaceId).find(x => x.id === el.value); updateTask(t.id, m ? { assignee: m.name, assigneeId: m.id } : { assignee: "", assigneeId: null }); renderDrawer(); };
   ACT["spc-asg-me"] = el => { const t = Store.get("tasks", el.dataset.id); if (!t) return; const m = membersOf(t.workspaceId).find(x => x.id === me(t.workspaceId)); if (m) updateTask(t.id, { assignee: m.name, assigneeId: m.id }); renderDrawer(); };
   ROW_META.push(t => (t && t.assigneeId && MID.test(t.assigneeId) && X.isSpaceRec(t) ? `<span class="spc-asg-chip" title="${esc(IT("assignedTo", "Assigned to {name}", { name: nameOf(t.assigneeId) }))}" aria-label="${esc(IT("assignedTo", "Assigned to {name}", { name: nameOf(t.assigneeId) }))}">${avatar(t.assigneeId, X.memberName(t.assigneeId) || t.assignee)}</span>` : ""));
-  /* "+Full Name": a member whose name has spaces (the parser takes one word after "+" unless the name is a known person) */
+  /** The quick-add parse with member n as the assignee: the "+…" text matched by re leaves the title. */
+  const asMember = (text, re, n, inner) => { const p = inner(text.replace(re, "$1").replace(/\s{2,}/g, " ").trim()); p.assignee = n; p.chips = (p.chips || []).filter(c => c.kind !== "person").concat([{ kind: "person", label: n }]); return p; };
+  /* "+Full Name": a member whose name has spaces (the parser takes one word after "+" unless the name is a known person).
+     Round 11 (Todoist bug 3), Todoist syntax: "+Ann" is the member whose first name is Ann (else whose name starts with Ann),
+     case-insensitive, when only one member fits; with no single member, "+Ann" stays in the title. */
   QA_LAYERS.push((text, inner) => {
     const w = X.openWs(); if (!X.isSpaceWs(w)) return inner(text);
-    const names = membersOf(w).map(m => m.name).filter(n => /\s/.test(n)).sort((a, b) => b.length - a.length);
+    const all = membersOf(w).map(m => m.name).filter(Boolean);
+    const names = all.filter(n => /\s/.test(n)).sort((a, b) => b.length - a.length);
     for (const n of names) {
-      const re = new RegExp("(^|\\s)\\+" + reEsc(n) + "(?=\\s|$)", "i"); if (!re.test(text)) continue;
-      const p = inner(text.replace(re, "$1").replace(/\s{2,}/g, " ").trim()); p.assignee = n; p.chips = (p.chips || []).filter(c => c.kind !== "person").concat([{ kind: "person", label: n }]); return p;
+      const re = new RegExp("(^|\\s)\\+" + reEsc(n) + "(?=\\s|$)", "i"); if (re.test(text)) return asMember(text, re, n, inner);
     }
-    return inner(text);
+    if ((S.settings.quickAddMode || "mindwtr") !== "todoist") return inner(text);
+    const KEEP = "\u2063"; let kept = false;
+    const re = /(^|\s)\+([\p{L}\p{N}_.'-]+)(?=[\s,;:!?]|$)/u; const m = re.exec(text);
+    if (m) {
+      const word = m[2].toLowerCase(), first = all.filter(n => n.split(/\s+/)[0].toLowerCase() === word), pre = all.filter(n => n.toLowerCase().startsWith(word));
+      const hit = first.length === 1 ? first[0] : !first.length && pre.length === 1 ? pre[0] : null;
+      if (hit) return asMember(text, re, hit, inner);
+      text = text.replace(re, "$1" + KEEP + "$2"); kept = true; // not a member: the parser leaves it as text
+    }
+    const p = inner(text);
+    if (kept) ["title", "notes"].forEach(k => { if (typeof p[k] === "string") p[k] = p[k].split(KEEP).join("+"); });
+    return p;
   });
 
   /* ======================================================================
