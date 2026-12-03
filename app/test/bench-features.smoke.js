@@ -136,7 +136,7 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   await p.click('#viewBody [data-act="ei-revoke"]'); await wait(50); await p.click('#viewBody [data-act="ei-revoke"]'); await wait(300);
   ok(await ev(() => window.__calls.some(c => c[0] === "DELETE") && !$("#viewBody .ei-url")), "Turn off (confirmed) revokes the URL");
   await ev(() => { delete window.TrellisPlatform; go("settings/integrations"); }); await wait();
-  ok(await ev(() => /needs a self-hosted Trellis Sync Server/.test($("#viewBody [data-sec='emailin']").textContent)), "without a server the section explains what is needed");
+  ok(await ev(() => /need a Trellis Sync Server/.test($("#viewBody [data-sec='emailin']").textContent)), "without a server the section explains what is needed");
 
   /* ---------- 5. Keyboard presets ---------- */
   await ev(() => go("settings/keyboard")); await wait();

@@ -47,7 +47,7 @@ globalThis.W13AX = (() => {
   async function font() {
     if (!fams) {
       try {
-        const P = globalThis.TrellisPlatform;
+        const P = typeof TrellisPlatform === "object" ? TrellisPlatform : null;
         const src = window.queryLocalFonts ? await window.queryLocalFonts() : P && P.fontsList ? await P.fontsList() : null;
         if (Array.isArray(src)) fams = [...new Set(src.map(f => (typeof f === "string" ? f : f && f.family)).filter(f => typeof f === "string" && f.trim()))].sort((a, b) => a.localeCompare(b));
       } catch (e) { fams = null; } // permission refused or no API: the "Font name" field alone

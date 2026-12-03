@@ -11,10 +11,13 @@
  *          (the Web Push handler's local branch, self.trellisLocalAction, called directly) queues Complete and the open window
  *          completes the task; Snooze adds a snooze reminder; the Quick add widget's action becomes an Inbox task; a queued action with no
  *          window open is applied on the next start
- *   PWA-06 periodic refresh and flush messages reach the open window; the badge is kept for the worker
+ *   PWA-06 periodic refresh and flush messages reach the open window and start a sync round (TrellisPlatform.runSync); the
+ *          badge is kept for the worker
  *   PWA-07 Settings → About → Installed app lists the capabilities; Settings → Data shows the storage line
  *   PWA-08 Contact Picker (stubbed) fills Waiting on in the task drawer
  *   PWA-11 Float (Document Picture-in-Picture, stubbed): the timer and a task's notes in a floating window
+ *   PWA-12 a floating sticky note (stubbed Picture-in-Picture; a small ordinary window without it)
+ *   PWA-13 Quick Entry with Autofill: ?pwa=quick-entry fills the add dialog from its title and link, else from a copied link
  *   PWA-09 file:// pages: the PWA build and the plain page start without errors and without a worker; the plain page has no
  *          "pwaplus" group
  * Run: node app/test/pwa-plus.smoke.js (Playwright from the repository's node_modules or NODE_PATH). */
@@ -159,10 +162,13 @@ async function main() {
 
     /* PWA-06 */
     await loadGroup(page);
+    await page.evaluate(() => { window.__syncWhy = []; const orig = TrellisPlatform.runSync; TrellisPlatform.runSync = why => { window.__syncWhy.push(why); return orig(why); }; });
     const per = await sw.evaluate(() => PWASW.periodic(self));
     const fl = await sw.evaluate(() => PWASW.flush(self));
     await page.waitForFunction(() => PWAX.ran.includes("periodic") && PWAX.ran.includes("flush"), null, { timeout: 5000 }).catch(() => {});
     ok("PWA-06", per === "clients" && fl >= 1 && (await page.evaluate(() => PWAX.ran.includes("periodic") && PWAX.ran.includes("flush"))), "periodic refresh and flush reach the open window");
+    const why = await page.evaluate(() => window.__syncWhy);
+    ok("PWA-06", why.includes("periodic") && why.includes("online"), "round 11: periodic sync and the flush start a real sync round (TrellisPlatform is script scope, not window): " + JSON.stringify(why));
     await page.evaluate(() => { VX.updateBadge(true); PWAX.saveBadge(true); }); await page.waitForTimeout(200);
     const badge = await page.evaluate(() => PWASW.kv.get(window, "badge"));
     ok("PWA-06", badge && typeof badge.n === "number", "the badge count is kept for the worker: " + JSON.stringify(badge));
@@ -210,7 +216,31 @@ async function main() {
     ok("PWA-11", pip.first === "Outline" && pip.saved === "Outline\nIntro and three points", "floating notes save through the store");
     await pp.evaluate(id => { go("next"); openDrawer(id); }, nid); await pp.waitForTimeout(300);
     ok("PWA-11", await pp.evaluate(() => !!document.querySelector("#drawer .pwa-float, .pwa-float[data-act='pwa-float-notes']")), "a Float button on the drawer's notes");
+    /* PWA-12: a floating sticky note (TickTick row 96): the Float button on a sticky, its window edits the sticky and follows it */
+    const stid = await pp.evaluate(() => { const s = { id: newId(), title: "Groceries", body: "Milk", color: "#7CB7F5", order: 0 }; S.settings.stickies = [s]; saveSettings(); go("stickies"); return s.id; });
+    await pp.waitForSelector(`.pl-sticky[data-sticky="${stid}"] .pwa-float[data-act="pwa-float-sticky"]`, { timeout: 5000 }).catch(() => {});
+    ok("PWA-12", !!(await pp.$(`.pl-sticky[data-sticky="${stid}"] .pwa-float[data-act="pwa-float-sticky"]`)), "each sticky has a Float button");
+    const fs1 = await pp.evaluate(async id => {
+      const w = await PWAX.floatSticky(id); const d = w.document; const ti = d.getElementById("pipStTitle"), ta = d.getElementById("pipStBody"); const first = [ti.value, ta.value, d.body.style.background];
+      ta.value = "Milk\nBread"; ta.dispatchEvent(new Event("input")); await new Promise(r => setTimeout(r, 700));
+      const saved = S.settings.stickies[0].body; S.settings.stickies[0].title = "Shopping"; saveSettings();
+      return { first, saved, followed: ti.value };
+    }, stid);
+    ok("PWA-12", fs1.first[0] === "Groceries" && fs1.first[1] === "Milk" && /rgb\(124, 183, 245\)|#7cb7f5/i.test(fs1.first[2]) && fs1.saved === "Milk\nBread" && fs1.followed === "Shopping", "the floating sticky shows it in its colour, saves edits and follows changes: " + JSON.stringify(fs1));
     await pctx.close();
+    /* PWA-12b: no Document Picture-in-Picture: the sticky floats in a small ordinary window instead */
+    const nctx = await browser.newContext({ serviceWorkers: "block" });
+    const np = await nctx.newPage(); watch(np, "nopip");
+    await np.goto(base); await waitReady(np); await loadGroup(np);
+    const fb = await np.evaluate(async () => { const s = { id: newId(), title: "Call", body: "Ana", color: "#F5C443", order: 0 }; S.settings.stickies = [s]; saveSettings(); const w = await PWAX.floatSticky(s.id); const r = { opened: !!w, title: w && w.document.getElementById("pipStTitle").value }; if (w) w.close(); return r; });
+    ok("PWA-12", fb.opened && fb.title === "Call", "without Picture-in-Picture the sticky opens in a small window: " + JSON.stringify(fb));
+    /* PWA-13: Quick Entry with Autofill (Things #40): ?pwa=quick-entry with a title and link, then from a copied link */
+    const qe = await np.evaluate(async () => { const a = await PWAX.params({ pwa: "quick-entry", title: "Read: Deep work", url: "https://example.com/deep" }); const m = document.querySelector('#modalWrap form[data-form="spv-bm"]'); const r = { a, title: m && m.title.value, url: m && m.url && m.url.value }; closeModal(); return r; });
+    ok("PWA-13", qe.a === "quick-entry" && qe.title === "Read: Deep work" && qe.url === "https://example.com/deep", "the Quick entry shortcut opens the add dialog filled from the launch's title and link: " + JSON.stringify(qe));
+    await nctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base.replace(/\/$/, "") });
+    const qc = await np.evaluate(async () => { await navigator.clipboard.writeText("https://example.com/copied"); const from = await PWAX.quickEntry({}); const m = document.querySelector('#modalWrap form[data-form="spv-bm"]'); const r = { from, title: m && m.title.value, url: m && m.url && m.url.value }; m.querySelector("button.primary, button[type=submit]").click(); await new Promise(z => setTimeout(z, 200)); r.task = Object.values(S.tasks).some(t => (t.links || []).some(l => l.url === "https://example.com/copied")); return r; });
+    ok("PWA-13", qc.from === "clipboard" && qc.url === "https://example.com/copied" && qc.task, "with nothing passed it autofills the copied link, and Add makes the task with it: " + JSON.stringify(qc));
+    await nctx.close();
 
     /* PWA-09: file:// pages */
     const fctx = await browser.newContext();

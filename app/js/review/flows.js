@@ -287,7 +287,7 @@ const Flows = (() => {
       ${numc("trashDays", "Keep trash for (days)", 1, 365, 90)}
       ${selc("archiveRetentionDays", "Delete archived tasks after", [["", "Never"], [30, "30 days"], [90, "90 days"], [180, "180 days"], [365, "1 year"]], "numnull", null)}</div>`, o("life"));
     const dg = st.digests || {};
-    h += sec("rem", esc(L("settings.rem")), `${swc("remindAtStart", "Remind at a timed start", "", true)}${swc("remindAtDue", "Remind at a timed due date", "", true)}${swc("sound", "Play a chime", "", true)}
+    h += sec("rem", esc(L("settings.rem")), `${swc("remindAtStart", "Remind at a timed start", "", true)}${swc("remindAtDue", "Remind at a timed due date", "", true)}${swc("remindAtPlanned", "Remind at a timed planned date", "", false)}${swc("sound", "Play a chime", "", true)}
       ${swc("gcal", "Add reminders to Google Calendar", "New and changed reminders create calendar events.", false)}
       ${st.gcal && typeof gcalSyncAll === "function" ? `<div>${b("gcal-sync", "Sync existing reminders", { cls: "sm", icon: "cal" })}</div>` : ""}
       <div class="fl-grid">${timec("digests.morning", "Morning briefing")}${timec("digests.evening", "Evening review")}

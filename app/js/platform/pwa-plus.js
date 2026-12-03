@@ -7,7 +7,8 @@
  *     (TaskPaper), .ics (Apple Reminders / calendar to-dos), .csv (the CSV mapper), .json (settings file, backup, or another
  *     app's export) open the importers' own preview; nothing is imported until the user confirms there;
  *   - launches into the open window (launch_handler navigate-existing, or a browser that only focuses) and ?pwa=<action> shortcuts: quick-add, mind-sweep,
- *     search, new-page; hash routes (#review, #calendar) just go there;
+ *     search, new-page, quick-entry (Quick Entry with Autofill: the web-page add dialog filled from ?title=&url=&text= or the
+ *     clipboard's link); hash routes (#review, #calendar) just go there;
  *   - shares the service worker kept (?shared=<id>): one Inbox task, the shared files as its attachments (uploadFiles);
  *   - reminder notifications through the service worker with Done and Snooze 10 min (Hooks "notify:show"); the actions
  *     the worker queued are applied through the alert handlers (al-done, al-snooze) at start, on its message, and when the
@@ -19,12 +20,12 @@
  *     (Settings → Data → Storage on this device);
  *   - the title bar in the window controls overlay (the app's name and a search box);
  *   - the Contact Picker next to the task drawer's Assigned to / Waiting on field (Android Chrome);
- *   - Float (Document Picture-in-Picture): the focus timer and a task's notes in an always-on-top window, edits saved through
- *     updateTask;
+ *   - Float (Document Picture-in-Picture): the focus timer, a task's notes and a sticky note in an always-on-top window, edits
+ *     saved through updateTask / saveSettings (a sticky gets a small ordinary window where the browser has no Picture-in-Picture);
  *   - the Windows widgets' data (kv "widget-today", "widget-labels") and the Quick add widget's captures (queued by the worker);
  *   - Settings → About → Installed app: each capability, whether this browser has it and where it works.
  * Registers: Hooks notify:show, task:saved, settings:saved, render:end; DRAWER_AFTER; AFTER; ACT pwa-persist, pwa-contact,
- * pwa-float-timer, pwa-float-notes.
+ * pwa-float-timer, pwa-float-notes, pwa-float-sticky.
  * Stored: trellis-pwa-persist-v1, IndexedDB trellis-pwa-v1. Tests: test/pwa-plus.smoke.js (PWA-xx). */
 "use strict";
 const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], persist: null, periodic: null, est: null, badgeSaved: null, flushQueued: false };
@@ -32,6 +33,8 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
   const IT = LXP("pwa.");
   const P = PWASW, G = window, nav = navigator, W = PWAX;
   const ready = () => new Promise(r => whenReady(r));
+  /** js/platform/platform.js (a top-level const in the shared script scope, never on window: round 11). */
+  const TP = () => (typeof TrellisPlatform === "object" ? TrellisPlatform : null);
   const has = (o, k) => { try { return !!o && k in o; } catch (e) { return false; } };
   const swOn = () => !!(nav.serviceWorker && nav.serviceWorker.controller);
   const swReg = () => (swOn() ? nav.serviceWorker.ready : Promise.resolve(null));
@@ -74,7 +77,21 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     "mind-sweep": () => ACT.mindsweep && ACT.mindsweep(),
     search: () => ACT["search-open"] && ACT["search-open"](),
     "new-page": () => { if (G.AFP && AFP.create) { const p = AFP.create({ title: "" }); go("page-" + p.id); } },
+    "quick-entry": q => quickEntry(q || {}),
   };
+  /** Quick Entry with Autofill (Things): the add dialog of a web page (js/tasks/sp-vikunja-extras.js spvOpenBookmark), filled
+   *  from the launch's title / url / text (the manifest shortcut, a share or a bookmarklet), else from a link or text on the
+   *  clipboard (where the browser lets the page read it). → what it was filled from: "params", "clipboard" or "" */
+  async function quickEntry(q) {
+    let v = { title: String(q.title || "").slice(0, 500), url: String(q.url || "").slice(0, 2000), description: String(q.text || "").slice(0, 4000) }, from = "params";
+    if (!v.title && !v.url && !v.description) {
+      from = ""; let c = ""; try { c = nav.clipboard && nav.clipboard.readText ? String(await nav.clipboard.readText()).trim() : ""; } catch (e) { c = ""; } // refused or not focused: an empty dialog
+      if (c) { from = "clipboard"; if (/^https?:\/\/\S+$/i.test(c) && c.length <= 2000) v = { title: "", url: c, description: "" }; else v = { title: c.split(/\r?\n/)[0].slice(0, 500), url: "", description: c.split(/\r?\n/).slice(1).join("\n").trim().slice(0, 4000) }; }
+    }
+    if (v.url && !/^https?:\/\//i.test(v.url)) { v.description = [v.url, v.description].filter(Boolean).join("\n"); v.url = ""; }
+    if (G.spvOpenBookmark instanceof Function) G.spvOpenBookmark(v); else if (G.openCapture) openCapture([v.title, v.url].filter(Boolean).join(" "));
+    W.entries = (W.entries || []).concat([from]); return from;
+  }
   /** Launch parameters from the start-up address (js/platform/platform.js) or a later launch: ?shared=<id>, ?share-error,
    *  ?pwa=<action>. → what was done */
   async function params(q) {
@@ -82,7 +99,7 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     if (q.shared) return takeShare(q.shared);
     if (q["share-error"]) { toast(IT("shareFail", "The shared items could not be saved. Share them again.")); return "share-error"; }
     const f = ACTIONS[q.pwa]; if (!f) return null;
-    f(); return q.pwa;
+    await f(q); return q.pwa;
   }
   /** A launch into this window (a browser that focuses the window instead of navigating it): its address's parameters, deep link, shared text or route.
    *  The start-up address itself was handled at start-up and is skipped once. → what was done */
@@ -91,8 +108,8 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     if (u.origin !== location.origin) return null;
     if (G.TRELLIS_PWA_BOOT_URL === u.href) { G.TRELLIS_PWA_BOOT_URL = null; return "boot"; }
     const q = u.searchParams, g = k => q.get(k);
-    if (g("pwa") || g("shared") || g("share-error")) return params({ pwa: g("pwa"), shared: g("shared"), "share-error": g("share-error") });
-    if (g("link") && G.TrellisPlatform) { TrellisPlatform.handleDeepLink(g("link")); return "link"; }
+    if (g("pwa") || g("shared") || g("share-error")) return params({ pwa: g("pwa"), shared: g("shared"), "share-error": g("share-error"), title: g("title"), url: g("url"), text: g("text") });
+    if (g("link") && TP()) { TrellisPlatform.handleDeepLink(g("link")); return "link"; }
     if (g("share-target") != null) { const text = [...new Set([g("title"), g("text"), g("url")].filter(Boolean))].join(" "); if (text) quickAdd(text.slice(0, 2000), { status: "inbox" }, { shared: true }); return "share"; }
     const r = u.hash.slice(1); if (r) { go(decodeURIComponent(r)); return "route"; }
     return null;
@@ -179,7 +196,7 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     for (const [k, v] of await P.kv.list(G, "ics:").catch(() => [])) { if (v && VX.icsIngest(String(k).slice(4), v.text, v.at)) n++; await P.kv.del(G, k).catch(() => {}); }
     return n;
   }
-  const runSync = why => { try { return G.TrellisPlatform && TrellisPlatform.runSync ? TrellisPlatform.runSync(why) : null; } catch (e) { return null; } };
+  const runSync = why => { try { return TP() && TrellisPlatform.runSync ? TrellisPlatform.runSync(why) : null; } catch (e) { return null; } };
   /** A periodic refresh with this window open: a sync round, the calendar subscriptions, what the worker fetched, the badge. */
   async function periodic() {
     await ready(); W.ran.push("periodic"); runSync("periodic");
@@ -188,7 +205,7 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
   }
   /** Back online (the online event or Background Sync "trellis-flush"): send the queued changes with a sync round. */
   const flush = () => { W.ran.push("flush"); W.flushQueued = false; return runSync("online"); };
-  const hasSync = () => { try { return !!(G.TrellisPlatform && TrellisPlatform.syncConfig && TrellisPlatform.syncConfig().provider); } catch (e) { return false; } };
+  const hasSync = () => { try { return !!(TP() && TrellisPlatform.syncConfig && TrellisPlatform.syncConfig().provider); } catch (e) { return false; } };
   /** A change made offline with sync on: ask for Background Sync so it goes out once the connection is back, even if this
    *  window is in the background by then. → true when registered */
   async function queueFlush() {
@@ -286,10 +303,13 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
   const pipOk = () => has(G, "documentPictureInPicture") && !!G.documentPictureInPicture.requestWindow;
   /** Open an always-on-top window (one at a time) with the page's styles and theme; fill(win) draws into it and returns a
    *  clean-up run when it closes. → the window, or null where the browser has no Document Picture-in-Picture */
-  async function float(w, h, fill) {
-    if (!pipOk()) return null;
+  async function float(w, h, fill, o) {
+    const popup = !pipOk() && !!(o && o.popup); if (!pipOk() && !popup) return null;
     if (W.pip) { try { W.pip.close(); } catch (e) { /* already closed */ } }
-    const win = await G.documentPictureInPicture.requestWindow({ width: w, height: h });
+    // no Document Picture-in-Picture (Firefox, Safari): a small ordinary window where the caller allows it (not kept on top)
+    const win = popup ? G.open("", "trellis-float", `popup,width=${w},height=${h}`) : await G.documentPictureInPicture.requestWindow({ width: w, height: h });
+    if (!win) return null;
+    if (popup) { win.document.title = (o && o.title) || "Trellis"; win.document.head.replaceChildren(); win.document.body.replaceChildren(); }
     W.pip = win;
     document.querySelectorAll('style, link[rel="stylesheet"]').forEach(n => win.document.head.appendChild(n.cloneNode(true)));
     win.document.documentElement.className = document.documentElement.className;
@@ -297,6 +317,7 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     win.document.body.className = "pwa-pip";
     const done = fill(win);
     win.addEventListener("pagehide", () => { if (done) done(); if (W.pip === win) W.pip = null; });
+    if (popup) G.addEventListener("pagehide", () => { try { win.close(); } catch (e) { /* gone */ } }, { once: true });
     return win;
   }
   /** Float the focus timer: its phase, time and Start / Pause, kept in step with the timer (the buttons run its own handlers). */
@@ -316,6 +337,22 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     const off = Store.on("change", () => { const x = S.tasks[id]; if (x && d.activeElement !== ta && (x.notes || "") !== ta.value) ta.value = x.notes || ""; });
     return () => { clearTimeout(tm); if (S.tasks[id] && ta.value !== (S.tasks[id].notes || "")) updateTask(id, { notes: ta.value }); off(); };
   });
+  const stickyOf = id => (S.settings.stickies || []).find(x => x && x.id === id) || null;
+  /** Float a sticky note (TickTick's floating sticky notes; the Stickies page, S.settings.stickies): its title and text in a
+   *  small window on top, in the sticky's colour, saved as you type and following edits made elsewhere. Browsers without
+   *  Document Picture-in-Picture get a small ordinary window instead. */
+  const floatSticky = id => float(300, 260, win => {
+    const d = win.document, st = stickyOf(id); if (!st) return null;
+    d.body.innerHTML = `<div class="pwa-pip-notes pwa-pip-sticky"><input class="ctl" id="pipStTitle" maxlength="100" aria-label="${esc(IT("fStTitle", "Sticky title"))}"><textarea class="ctl" id="pipStBody" aria-label="${esc(IT("fStBody", "Sticky note"))}"></textarea></div>`;
+    d.body.style.background = st.color || "#F5C443"; d.body.style.color = "#17201B";
+    const ti = d.getElementById("pipStTitle"), ta = d.getElementById("pipStBody"); ti.value = st.title || ""; ta.value = st.body || "";
+    let tm = null; const save = () => { const x = stickyOf(id); if (!x || (x.title === ti.value.slice(0, 100) && x.body === ta.value)) return; x.title = ti.value.slice(0, 100); x.body = ta.value; saveSettings(); };
+    const later = () => { clearTimeout(tm); tm = setTimeout(save, 400); };
+    ti.addEventListener("input", later); ta.addEventListener("input", later);
+    const follow = () => { const x = stickyOf(id); if (!x) { try { win.close(); } catch (e) { /* gone */ } return; } if (d.activeElement !== ti && ti.value !== (x.title || "")) ti.value = x.title || ""; if (d.activeElement !== ta && ta.value !== (x.body || "")) ta.value = x.body || ""; d.body.style.background = x.color || "#F5C443"; };
+    const off = Hooks.on("settings:saved", follow);
+    return () => { clearTimeout(tm); save(); if (typeof off === "function") off(); };
+  }, { popup: true, title: (stickyOf(id) || {}).title || IT("fStTitle", "Sticky title") });
   /** The Float button (an icon button running act, for task id when given). */
   const floatBtn = (act, id, label) => `<button type="button" class="icon-btn sm pwa-float" data-act="${act}"${id ? ` data-id="${esc(id)}"` : ""} title="${esc(label)}" aria-label="${esc(label)}">${ic("arrowr")}</button>`;
   AFTER.push(() => { // a Float button on the focus timer card
@@ -327,6 +364,11 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     const h = [...d.querySelectorAll(".section-t > span:first-child")].find(x => x.textContent.trim() === "Notes");
     if (h && !h.parentNode.querySelector(".pwa-float")) h.insertAdjacentHTML("afterend", floatBtn("pwa-float-notes", t.id, IT("fNotesBtn", "Float these notes in a small window on top")));
   });
+  AFTER.push(m => { // and on each sticky (Stickies page): kept on top where the browser can, a small window elsewhere
+    if (!m || m.kind !== "pl-stickies" || !G.open) return;
+    document.querySelectorAll("#viewBody .pl-sticky[data-sticky] .pl-st-foot .hstack").forEach(h => { if (!h.querySelector(".pwa-float")) h.insertAdjacentHTML("afterbegin", floatBtn("pwa-float-sticky", h.closest(".pl-sticky").dataset.sticky, IT("fStickyBtn", "Float this sticky in a small window on top"))); });
+  });
+  ACT["pwa-float-sticky"] = (el, e, c) => floatSticky(c.id).then(w => { if (!w) toast(IT("fFail", "The floating window could not open.")); }, () => toast(IT("fFail", "The floating window could not open.")));
   ACT["pwa-float-timer"] = () => floatTimer().catch(() => toast(IT("fFail", "The floating window could not open.")));
   ACT["pwa-float-notes"] = (el, e, c) => floatNotes(c.id).catch(() => toast(IT("fFail", "The floating window could not open.")));
 
@@ -384,5 +426,5 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
   whenReady(() => { drain(); ingest(); saveFeeds(); setupPeriodic(); maybePersist(false); titlebar(); saveBadge(true); saveWidgets(true); refreshStore(); });
   Hooks.on("settings:saved", () => { saveFeeds(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) drain(); });
-  Object.assign(W, { launch, launchURL, params, openFiles, takeShare, drain, onMessage, sectionHTML, storageHTML, caps, installed, showReminder, maybePersist, saveBadge, saveWidgets, saveFeeds, ingest, periodic, flush, queueFlush, setupPeriodic, titlebar, kindOf, floatTimer, floatNotes });
+  Object.assign(W, { quickEntry, floatSticky, launch, launchURL, params, openFiles, takeShare, drain, onMessage, sectionHTML, storageHTML, caps, installed, showReminder, maybePersist, saveBadge, saveWidgets, saveFeeds, ingest, periodic, flush, queueFlush, setupPeriodic, titlebar, kindOf, floatTimer, floatNotes });
 })();

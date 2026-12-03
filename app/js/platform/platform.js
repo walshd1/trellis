@@ -925,6 +925,7 @@ const TrellisPlatform = (() => {
   function handleLaunchParams() {
     const q = new URLSearchParams(W.location.search); let used = false; const pq = {};
     ["pwa", "shared", "share-error"].forEach(k => { if (q.get(k) != null) { pq[k] = q.get(k); used = true; } });
+    if (pq.pwa === "quick-entry") ["title", "url", "text"].forEach(k => { if (q.get(k)) pq[k] = q.get(k); }); // Quick Entry with Autofill (pwa-plus.js)
     if (q.get("share-target") != null && !pq.shared && !pq["share-error"]) { used = true; const text = [q.get("title"), q.get("text"), q.get("url")].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" "); if (text) DL.queue.push("trellis://add?text=" + encodeURIComponent(text)); }
     if (q.get("link")) { used = true; DL.queue.push(q.get("link")); }
     if (q.get("file-handler") != null || q.get("share-target") != null) used = true;

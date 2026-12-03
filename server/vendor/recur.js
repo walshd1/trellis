@@ -3,7 +3,8 @@
 /* Trellis — recurrence engine (pure). Clean-room implementation from public docs.
  * Global Recur: next, skip, occurrences (through the layer recur:occurrences), describe, fromRRule, toRRule, fromSimple.
  * A rule is {freq, interval, byDay?, byMonthDay?, nthWeekday?, lastWeekdayOfMonth?, anchorDay?, strategy
- * (strict | exact | fluid | defer), ends {type: never | on | after}, occurrence}. Dates are "YYYY-MM-DD[THH:MM]".
+ * (strict | exact | fluid | defer), ends {type: never | on | after}, occurrence, skipDays? ["YYYY-MM-DD"]: occurrences left out of
+ * the series, as EXDATE: they still count towards an "after" end}. Dates are "YYYY-MM-DD[THH:MM]".
  * Loaded by a classic script tag in index.html (preloaded) before parse.js and core.js; Node: module.exports = Recur
  * (vendored by the server). No DOM, ACT handlers, hooks or settings.
  * Tests: test/recur.test.js, test/parse.test.js, test/importers.test.js, test/io-extra.test.js, test/plan-engine.test.js,
@@ -185,6 +186,14 @@ const Recur = (() => {
     return null;
   }
 
+  /** Step past the occurrences the rule leaves out (rule.skipDays: one occurrence moved off the series in Upcoming) from
+   * point p with occurrence number occ. → [point, occ] (each skipped step still counts, like EXDATE). */
+  function pastSkips(rule, p, aDay, occ) {
+    if (!Array.isArray(rule.skipDays) || !rule.skipDays.length) return [p, occ];
+    const skip = new Set(rule.skipDays.map(toDay));
+    for (let i = 0; i < 500 && skip.has(p.day); i++) { p = step(rule, p, aDay); occ++; }
+    return [p, occ];
+  }
   /** Whether point p (occurrence number nextOcc) lies past the rule's end: after its "on" date, or beyond its "after"
    * count. */
   function isEnded(rule, p, nextOcc) {
@@ -235,7 +244,7 @@ const Recur = (() => {
     if (!rule || !rule.freq) return null;
     const now = opts.now || new Date();
     const c = fromDate(opts.completedAt || now);
-    const occ = (rule.occurrence || 1) + 1;
+    let occ = (rule.occurrence || 1) + 1;
     const a = anchorOf(task);
     if (!a) return undated(task, rule, c, occ);
     const ap = a.p;
@@ -257,6 +266,7 @@ const Recur = (() => {
       np = step(rule, ap, aDay);
       for (let i = 0; i < 100000 && !ok(np); i++) np = step(rule, np, aDay);
     }
+    if (strategy === "strict" || strategy === "exact") [np, occ] = pastSkips(rule, np, aDay, occ);
     return build(task, rule, ap, np, occ);
   }
 
@@ -268,11 +278,12 @@ const Recur = (() => {
     const occ = (rule.occurrence || 1) + 1;
     const a = anchorOf(task);
     if (!a) return undated(task, rule, fromDate(opts.now || new Date()), occ);
-    return build(task, rule, a.p, step(rule, a.p, resolveAnchorDay(rule, a.p)), occ);
+    const aDay = resolveAnchorDay(rule, a.p), [np, o] = pastSkips(rule, step(rule, a.p, aDay), aDay, occ);
+    return build(task, rule, a.p, np, o);
   }
 
   /** The upcoming occurrence dates of a repeating task between two dates (inclusive), at most max (50), stopping at the
-   * rule's end; the current occurrence is not included. */
+   * rule's end; the current occurrence and the rule's skipDays are not included. */
   function occurrences(task, fromDate_, toDate_, max = 50) {
     const rule = task && task.recurrence;
     const a = task && anchorOf(task);
@@ -280,13 +291,13 @@ const Recur = (() => {
     const lo = toDay(fromDate_), hi = toDay(toDate_);
     if (lo == null || hi == null) return [];
     const aDay = resolveAnchorDay(rule, a.p);
-    const out = [];
+    const out = [], skip = new Set((Array.isArray(rule.skipDays) ? rule.skipDays : []).map(toDay));
     let p = a.p, occ = rule.occurrence || 1;
     for (let i = 0; i < 20000 && out.length < max; i++) {
       p = step(rule, p, aDay);
       occ++;
       if (p.day > hi || isEnded(rule, p, occ)) break;
-      if (p.day >= lo) out.push(fmt(p));
+      if (p.day >= lo && !skip.has(p.day)) out.push(fmt(p));
     }
     return out;
   }

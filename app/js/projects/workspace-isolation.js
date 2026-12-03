@@ -52,7 +52,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   const PREF_KEYS = (() => {
     const g = typeof TrellisSync !== "undefined" ? TrellisSync.SYNC_GROUPS || [] : [];
     const keys = g.filter(x => ["gtd", "appearance", "calendar"].includes(x.id)).flatMap(x => x.keys);
-    return [...new Set(keys.concat(["timeZone", "quickAddMode", "keyMap", "listThemes", "editorLayout", "qaTokens", "weekStartAuto", "remindAtStart", "remindAtDue"]))];
+    return [...new Set(keys.concat(["timeZone", "quickAddMode", "keyMap", "listThemes", "editorLayout", "qaTokens", "weekStartAuto", "remindAtStart", "remindAtDue", "remindAtPlanned"]))];
   })();
   W.PREF_KEYS = PREF_KEYS;
   const pickPrefs = o => { const r = {}; PREF_KEYS.forEach(k => { if (o && o[k] !== undefined) r[k] = clone(o[k]); }); return r; };

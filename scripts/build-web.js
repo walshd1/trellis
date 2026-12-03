@@ -302,7 +302,7 @@ function manifest() {
     shortcuts: [shortcut("Inbox", "Inbox", "./#inbox", "Open the Inbox"), shortcut("Today's Focus", "Focus", "./#focus", "Open Today's Focus"),
       shortcut("Quick add", "Add", "./?pwa=quick-add", "Add a task to the Inbox"), shortcut("Mind sweep", "Sweep", "./?pwa=mind-sweep", "Empty your head into the Inbox"),
       shortcut("Weekly review", "Review", "./#review", "Start the weekly review"), shortcut("Calendar", "Calendar", "./#calendar", "Open the calendar"),
-      shortcut("Search", "Search", "./?pwa=search", "Search tasks and pages")],
+      shortcut("Search", "Search", "./?pwa=search", "Search tasks and pages"), shortcut("Quick entry", "Entry", "./?pwa=quick-entry", "Add a task filled in from the link you copied")],
     note_taking: { new_note_url: "./?pwa=new-page" },
     edge_side_panel: { preferred_width: 420 },
     screenshots: SCREENSHOTS.map(x => ({ src: x.file, sizes: `${x.w}x${x.h}`, type: "image/png", form_factor: x.form_factor, label: x.label })),
@@ -544,6 +544,8 @@ self.addEventListener("fetch", e => {
 });
 `;
 }
+/** The desktop app's quick capture window (capture.html, opened by the global shortcut): one field that sends its text to the
+ *  main window, filled with a link copied to the clipboard (Quick Entry with Autofill). */
 function captureHTML() {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quick capture</title>
 <style>:root{--bg:${TOKENS.bg};--fg:#17201B;--line:#D7DDD3;--accent:${TOKENS.accent};color-scheme:light dark}
@@ -552,7 +554,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:15px/1.
 form{display:flex;flex-direction:column;gap:8px;padding:14px}label{font-size:12px;opacity:.75}
 input{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none}input:focus{border-color:var(--accent)}
 .hint{font-size:12px;opacity:.7;display:flex;justify-content:space-between}</style></head>
-<body><form id="f" autocomplete="off"><label for="t">Add to Trellis inbox</label><input id="t" autofocus placeholder="Call Ana fri 3pm @phone #work"><div class="hint"><span>Enter to add</span><span>Esc to close</span></div></form>
+<body><form id="f" autocomplete="off"><label for="t">Add to Trellis inbox</label><input id="t" autofocus placeholder="Call Ana fri 3pm @phone #work"><div class="hint"><span id="h">Enter to add</span><span>Esc to close</span></div></form>
 <script>
 "use strict";
 const T = window.__TAURI__;
@@ -563,7 +565,17 @@ document.getElementById("f").addEventListener("submit", async ev => {
   i.value = ""; hide();
 });
 addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
-addEventListener("focus", () => document.getElementById("t").focus());
+// Quick Entry with Autofill (Things): a link on the clipboard fills the field when the window opens, once per link; a
+// webview that won't let the page read the clipboard leaves the field empty. Native autofill from the frontmost app: deferred.
+let lastClip = "";
+async function autofill() {
+  const i = document.getElementById("t"); if (i.value) return;
+  let c = ""; try { c = String(await navigator.clipboard.readText() || "").trim(); } catch (e) { return; }
+  if (!/^https?:\\/\\/\\S+$/i.test(c) || c.length > 2000 || c === lastClip) return;
+  lastClip = c; i.value = " " + c; i.setSelectionRange(0, 0); document.getElementById("h").textContent = "Link from the clipboard: type a title before it";
+}
+addEventListener("focus", () => { document.getElementById("t").focus(); autofill(); });
+autofill();
 </script></body></html>\n`;
 }
 

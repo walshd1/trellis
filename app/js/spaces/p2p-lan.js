@@ -58,7 +58,7 @@ const TrellisP2PLan = (() => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const ERR = (code, message) => ({ code, message });
   const isFn = f => f instanceof Function;
-  const T = (k, fb, v) => { const lx = globalThis.LX; return isFn(lx) ? lx("p2p." + k, fb, v) : fb; };
+  const T = (k, fb, v) => { try { return LX("p2p." + k, fb, v); } catch (e) { return fb; } }; // LX: the shared script scope (none in Node)
   const wc = () => globalThis.crypto;
   const hex = u => Array.from(u, x => x.toString(16).padStart(2, "0")).join("");
   const rand = n => wc().getRandomValues(new Uint8Array(n));
