@@ -9,7 +9,8 @@
  *   GET  /v1/spaces/:id/chat?since=n        viewer+    the chat's operations after n ({seq, floor, ops, more})
  *   POST /v1/spaces/:id/chat                commenter+ one operation: plain {op: "msg", id, text, reply?, ref?, files?} |
  *                                                      {op: "edit", id, text} (own) | {op: "del", id} (own; admin+ any) |
- *                                                      {op: "react", id, emoji, on}; end-to-end spaces: {sealed} only
+ *                                                      {op: "react", id, emoji, on}; end-to-end spaces: {sealed, files?}
+ *                                                      (files: up to 4 opaque paths chat/<name> of sealed attachments)
  *   POST /v1/spaces/:id/notify              commenter+ {to: [memberId ≤ 20], kind: "mention", coll?, id?, where?, excerpt?,
  *                                                      chat?} or (end-to-end) {to, sealed}: one notice per recipient
  *   GET  /v1/spaces/:id/inbox?since=n       viewer+    this member's own notices after n
@@ -114,7 +115,11 @@ function createSpaceCollab({ store, config, now, lookup, recheck, getLive, getPu
   async function chatPost(req, res, auth, sp, readJson, send) {
     const body = await readJson(req, 32 * 1024);
     let op;
-    if (sp.e2e) { checkBox(sp, auth, body && body.sealed, "chat"); op = { sealed: body.sealed }; }
+    if (sp.e2e) {
+      checkBox(sp, auth, body && body.sealed, "chat"); op = { sealed: body.sealed };
+      // wave G: the opaque store paths of the sealed attachments, in clear, so the orphan sweep (src/app.js) keeps them
+      if (body.files !== undefined) { if (!Array.isArray(body.files) || body.files.length > 4 || !body.files.every(f => typeof f === "string" && FILE_P.test(f) && !f.includes(".."))) throw new HttpError(400, "`files` lists at most 4 attachment paths chat/<name>"); if (body.files.length) op.att = [...new Set(body.files)]; }
+    }
     else {
       if (body && body.sealed !== undefined) throw new HttpError(400, "sealed chat operations are for end-to-end encrypted spaces", { code: "e2e_only" });
       const kind = body && body.op;

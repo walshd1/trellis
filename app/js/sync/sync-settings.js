@@ -58,6 +58,9 @@ function pxSyncHTML() {
     <div class="fl-grid"><label>Sync with<select class="ctl" data-act-change="px-sync-provider" aria-label="Sync with">${opts}</select></label>
     <label>This device's name<input class="ctl" data-act-change="px-sync-devname" value="${esc(devName)}" maxlength="40"></label></div>`;
   if (cur && cur.settingsHTML) { try { h += cur.settingsHTML(); } catch (e) {} }
+  // a new device (wave G, FULL-ANYTYPE 103): the 12 words and the server address set up the web sync server and open the library
+  const web = provs.find(p => p.id === "selfhosted-web" && (!p.available || p.available()));
+  if (web && (!cfg.provider || (cfg.provider === "selfhosted-web" && !(pxMeta().get("w5dServer", {}) || {}).token))) h += `<div class="fl-inline"><button type="button" class="btn sm" data-act="rp-open" data-v="signin">${ic("lock")}${esc(LX("rp.signin", "Sign in with a recovery phrase"))}</button></div>`;
   if (cur && cur.id === "gdrive") h += `<p class="muted" style="margin:0;font-size:12px">${esc(I7s("Uses your Google Drive connector in claude.ai. Trellis only reads and writes files named"))} <span class="mono">trellis-sync-…json</span>.</p>`;
   h += pxEncHTML(cur);
   h += `<div class="fl-inline"><button type="button" class="btn primary" data-act="px-sync-now" ${dis}>${ic("review")}${PX.syncBusy ? "Syncing…" : "Sync now"}</button>
@@ -96,6 +99,7 @@ function pxEncHTML(cur) {
   } else {
     h += `<p class="muted px-note">${esc(pxT("enc.onText"))}${server ? " " + esc(pxT("enc.serverNote")) : ""}</p>
       <label class="switch"><input type="checkbox" data-act-change="px-enc-remember" ${st.remember ? "checked" : ""}><span>${esc(pxT("enc.remember"))}<div class="sub">${esc(pxT("enc.rememberWarn"))}</div></span></label>
+      ${cur.id === "selfhosted-web" ? `<div class="fl-inline px-rp-signin"><button type="button" class="btn sm" data-act="rp-open" data-v="restore">${esc(LX("rp.regSet", "Phrase sign-in…"))}</button><button type="button" class="btn sm" data-act="px-rp-off">${esc(LX("rp.regStop", "Turn off phrase sign-in"))}</button></div>` : ""}
       <div class="fl-inline"><button type="button" class="btn sm" data-act="px-enc-lock">${esc(pxT("enc.lock"))}</button><button type="button" class="btn sm ${PX.encOffArm ? "danger" : ""}" data-act="px-enc-off" ${PX.encBusy ? "disabled" : ""}>${esc(PX.encOffArm ? pxT("enc.offConfirm") : pxT("enc.turnOff"))}</button></div>`;
   }
   return h + pxMsg(PX.encMsg, PX.encKind) + `</div>`;
@@ -127,6 +131,7 @@ ACT["form:px-enc-on"] = f => {
 ACT["form:px-enc-join"] = f => { const pass = f.pass.value, rem = f.remember.checked; f.reset(); if (!pass) return; pxEncRun(pass, derive => SyncEnc.enable(pass, { remember: rem, derive })); };
 ACT["form:px-enc-unlock"] = f => { const pass = f.pass.value, rem = f.remember.checked; f.reset(); if (!pass) return; pxEncRun(pass, derive => SyncEnc.unlock(pass, { remember: rem, derive })); };
 ACT["px-enc-remember"] = el => { SyncEnc.setRemember(el.checked); };
+ACT["px-rp-off"] = () => { lzJS("security/recovery-phrase").then(() => ACT["rp-signin-off"]()); }; // phrase sign-in off on the server (wave G)
 ACT["rp-open"] = el => { lzJS("security/recovery-phrase").then(() => RecoveryPhrase.open(el.dataset.v)); }; // a generated 12-word phrase (FULL-ANYTYPE 103)
 ACT["px-enc-lock"] = () => { SyncEnc.lock(); PX.encMsg = pxT("enc.locked"); PX.encKind = ""; pxRefresh(); };
 ACT["px-enc-off"] = async () => {

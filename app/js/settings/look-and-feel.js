@@ -202,7 +202,9 @@ const LF = (() => {
   const BEH = {
     mstodo: { C76: ["completeSound", true, false, RX("r10Sound", "a completion sound")], C28: ["confirmDelete", true, false, RX("r10Confirm", "confirm before deleting")] },
     superprod: { C72: ["warnUnfinishedDay", true, false, RX("r10Warn", "a warning before closing with the day unfinished")], inbox: "project" },
-    vikunja: { C29: ["trashDays", 30, 90, RX("r10Trash", "trash emptied after 30 days")], C45: ["filterIncludeEmpty", true, false, RX("r10Nulls", "saved filters that include tasks without a value")], C08: ["pasteLinesDirect", true, false, RX("r10Paste", "pasted lines added at once")], inbox: "project" },
+    vikunja: { C29: ["trashDays", 30, 90, RX("r10Trash", "trash emptied after 30 days")], C45: ["filterIncludeEmpty", true, false, RX("r10Nulls", "saved filters that include tasks without a value")], C08: ["pasteLinesDirect", true, false, RX("r10Paste", "pasted lines added at once")],
+      C26: ["defaultRelation", "related", "related", () => LX("gco.bRel", "“Related” as the default relation type")], C47: ["alwaysShowBucketCount", false, false, () => LX("gco.bCountOff", "kanban counts only on columns with a limit")], inbox: "project" }, // Vikunja T18 / V26
+    plane: { C41: ["projectLabels", true, false, () => LX("gco.bPjLabels", "labels per project")], C47: ["alwaysShowBucketCount", true, false, () => LX("gco.bCount", "a task count on every kanban column")] }, // Plane 104
   };
   /** Does the open workspace's Inbox work as a project? (null when that can't be read yet) */
   const inboxNow = () => { try { return Engine.liveInbox(Store.all("projects"), wsActive()) ? "project" : "status"; } catch (e) { return null; } };

@@ -24,7 +24,7 @@
  *     the space (private previews while the app lock is set).
  *   - Chat (Anytype 100): route space-chat, one chat per space: messages, replies, reactions, @mentions, a link to an item
  *     of the space ("Discuss in chat" in the task drawer), edit and delete own (admins delete any), unread counts.
- *     Viewers read; commenters and up post. End-to-end spaces seal every operation (spaces-e2e.js box "chat").
+ *     Viewers read; commenters and up post. End-to-end spaces seal every operation (spaces-e2e.js box "chat") and every attachment (sealFile, wave G).
  * Everything other members send is shown with textContent-safe esc() only (no markup of theirs is rendered).
  * Loaded lazily (loaded by js/spaces/spaces.js). ACT: form:spc-share, spc-asg, spc-asg-me, spc-ntf, spc-space, form:spc-send,
  * spc-reply, spc-reply-x, spc-ref-x, spc-react-pick …. Registers: ROUTES, AFTER, NAV_EXTRA, DRAWER_SECTIONS, ROW_META,
@@ -398,6 +398,7 @@
   async function postChat(wsId, op) {
     const s = spaceOf(wsId); if (!s || !canPost(wsId)) throw new Error(IT("viewerNote", "Viewers can only read. An admin can make you a commenter."));
     const body = s.e2e ? { sealed: await X.e2eOf(wsId).then(h => h.sealBox("chat", op)) } : op;
+    if (s.e2e && op.op === "msg" && Array.isArray(op.files) && op.files.length) body.files = op.files.map(f => f.p); // the opaque paths in clear: the server's orphan sweep keeps them (wave G)
     const r = await X.api(wsId, "POST", path(wsId, "chat"), body);
     await loadChat(wsId); return r;
   }
@@ -423,33 +424,53 @@
     h = h.split("\n").map(l => (/^\s*[-*] /.test(l) ? `<span class="spc-li">• ${l.replace(/^\s*[-*] /, "")}</span>` : /^&gt; /.test(l) ? `<span class="spc-bq">${l.slice(5)}</span>` : l)).join("<br>");
     return h.replace(/\u0000(\d+)\u0000/g, (x, i) => keep[+i]);
   }
-  /** Attachments of a message, as sent (round 10): at most 4 {p: "chat/<name>", name, size, type}. */
-  const filesOf = v => (Array.isArray(v) ? v.slice(0, 4).filter(f => plain(f) && /^chat\/[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(String(f.p)) && !String(f.p).includes("..")).map(f => ({ p: f.p, name: String(f.name || f.p.slice(5)).slice(0, 120), size: Number(f.size) || 0, type: String(f.type || "") })) : []);
+  /** A sealed attachment's {ep, h} as sent (key epoch, SHA-256 of the body), or null. */
+  const encOf = e => (plain(e) && Number.isSafeInteger(e.ep) && e.ep > 0 && /^[0-9a-f]{64}$/.test(String(e.h)) ? { ep: e.ep, h: e.h } : null);
+  /** Attachments of a message, as sent (round 10): at most 4 {p: "chat/<name>", name, size, type}, in an end-to-end space
+   * with enc {ep, h} (wave G). */
+  const filesOf = v => (Array.isArray(v) ? v.slice(0, 4).filter(f => plain(f) && /^chat\/[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(String(f.p)) && !String(f.p).includes("..")).map(f => Object.assign({ p: f.p, name: String(f.name || f.p.slice(5)).slice(0, 120), size: Number(f.size) || 0, type: String(f.type || "") }, encOf(f.enc) ? { enc: encOf(f.enc) } : {})) : []);
   const kb = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
   /** The attachment chips of a message (images also as a thumbnail, filled after the render by fillThumbs). */
   const filesHTML = (wsId, m) => (m.files && m.files.length ? `<div class="spc-files">${m.files.map(f => `<button type="button" class="chip btnchip spc-file" data-act="spc-file" data-p="${esc(f.p)}" data-name="${esc(f.name)}">${/^image\/(png|jpeg|gif|webp)$/.test(f.type) ? `<img class="spc-thumb" data-spc-img="${esc(f.p)}" alt="">` : ""}${ic("clip")}${esc(f.name)} <span class="muted">${esc(kb(f.size))}</span></button>`).join("")}</div>` : "");
+  /** The attachment entry of space wsId's chat stored at path p (the newest message naming it), or null. */
+  function fileEntry(wsId, p) { const c = T.chat.get(wsId); let hit = null; if (c) c.msgs.forEach(m => (m.files || []).forEach(f => { if (f.p === p) hit = f; })); return hit; }
+  /** A chat attachment as a Blob: fetched with the space's token; in an end-to-end space the sealed body is checked
+   * against the hash its signed message carries and opened with the space key (wave G), typed as the message says. */
+  async function fileBlob(wsId, p) {
+    const r = await X.authFetch(wsId, "/v1/attachments/" + p.split("/").map(encodeURIComponent).join("/"));
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const f = fileEntry(wsId, p); const s = spaceOf(wsId);
+    if (!(f && f.enc)) { if (s && s.e2e) throw new Error(IT("filePlain", "This attachment is not sealed, so it is not shown in an end-to-end encrypted space.")); return r.blob(); }
+    const bytes = await X.e2eOf(wsId).then(async h => h.openFile(new Uint8Array(await r.arrayBuffer()), p, f.enc));
+    return new Blob([bytes], { type: f.type || "application/octet-stream" });
+  }
   /** Load image attachments' thumbnails (the space's token goes in a header, so not a plain src): blob URLs, cached. */
   function fillThumbs(wsId) {
     document.querySelectorAll("img[data-spc-img]:not([src])").forEach(img => {
       const p = img.dataset.spcImg; const hit = T.thumbs.get(wsId + "|" + p); if (hit) { img.src = hit; return; }
-      X.authFetch(wsId, "/v1/attachments/" + p.split("/").map(encodeURIComponent).join("/")).then(r => (r.ok ? r.blob() : null)).then(b => { if (!b || !/^image\//.test(b.type)) return; const u = URL.createObjectURL(b); T.thumbs.set(wsId + "|" + p, u); img.src = u; }).catch(() => {});
+      fileBlob(wsId, p).then(b => { if (!b || !/^image\/(png|jpeg|gif|webp)$/.test(b.type)) return; const u = URL.createObjectURL(b); T.thumbs.set(wsId + "|" + p, u); img.src = u; }).catch(() => {});
     });
   }
-  /** Upload the composer's files to the space's attachment store: [{p, name, size, type}] for the message. */
+  /** n random bytes as hex (opaque attachment names in end-to-end spaces). */
+  const hexId = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, "0")).join("");
+  /** Upload the composer's files to the space's attachment store: [{p, name, size, type}] for the message. In an
+   * end-to-end space (wave G) each file is sealed with the space key first (js/spaces/spaces-e2e.js sealFile) and stored
+   * under an opaque random name, so the server holds neither its name, type nor content; the entry adds enc {ep, h}. */
   async function uploadFiles(wsId, files, msgId) {
-    const out = [];
+    const out = []; const e2e = !!(spaceOf(wsId) || {}).e2e;
     for (const f of [...files].slice(0, 4)) {
       if (f.size > 25 * 1048576) throw new Error(IT("fileBig", "{name} is larger than 25 MB.", { name: f.name }));
       const safe = (msgId + "-" + String(f.name || "file").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._-]+/, "")).slice(0, 180) || msgId;
-      const p = "chat/" + safe;
-      const r = await X.authFetch(wsId, "/v1/attachments/" + p.split("/").map(encodeURIComponent).join("/"), { method: "PUT", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f });
+      const p = e2e ? "chat/" + hexId(16) + ".bin" : "chat/" + safe;
+      const sealed = e2e ? await X.e2eOf(wsId).then(async h => h.sealFile(new Uint8Array(await f.arrayBuffer()), p)) : null;
+      const r = await X.authFetch(wsId, "/v1/attachments/" + p.split("/").map(encodeURIComponent).join("/"), { method: "PUT", headers: { "Content-Type": sealed ? "application/octet-stream" : f.type || "application/octet-stream" }, body: sealed ? sealed.body : f });
       if (!r.ok) throw new Error(IT("fileFail", "{name} could not be uploaded ({status}).", { name: f.name, status: r.status }));
-      out.push({ p, name: String(f.name || safe).slice(0, 120), size: f.size, type: f.type || "application/octet-stream" });
+      out.push(Object.assign({ p, name: String(f.name || safe).slice(0, 120), size: f.size, type: f.type || "application/octet-stream" }, sealed ? { enc: { ep: sealed.ep, h: sealed.h } } : {}));
     }
     return out;
   }
-  /** Files can be attached in plain spaces by editors and up (the attachment store's rule); not in end-to-end spaces. */
-  const canAttach = wsId => { const s = spaceOf(wsId); return !!s && !s.e2e && rankOf(wsId) >= X.RANK.editor; };
+  /** Files can be attached by editors and up (the attachment store's rule); in end-to-end spaces they are sealed. */
+  const canAttach = wsId => { const s = spaceOf(wsId); return !!s && rankOf(wsId) >= X.RANK.editor; };
   /** A chat message time: hours and minutes today, else a short date. */
   const timeOf = at => { const d = new Date(at || 0); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); };
   /** The title of a record a chat message links to, "Untitled", or "A deleted item". */
@@ -498,7 +519,7 @@
   T.thumbs = new Map();
   ACT["spc-file"] = el => {
     const wsId = curWs(); const p = el.dataset.p; if (!wsId || !/^chat\//.test(String(p))) return;
-    X.authFetch(wsId, "/v1/attachments/" + p.split("/").map(encodeURIComponent).join("/")).then(r => (r.ok ? r.blob() : Promise.reject(new Error("HTTP " + r.status)))).then(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = el.dataset.name || "file"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }, fail);
+    fileBlob(wsId, p).then(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = el.dataset.name || "file"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }, fail);
   };
   AFTER.push(() => {
     if (!onChat()) return; const w0 = curWs(); if (w0) fillThumbs(w0); const box = document.querySelector(".spc-msgs"); if (box && !box.dataset.spcScrolled) { box.scrollTop = box.scrollHeight; box.dataset.spcScrolled = "1"; }
@@ -627,7 +648,7 @@
 @media (max-width:480px){.spc-msgs{max-height:none}.spc-compose .hstack{flex-direction:column;align-items:stretch}}
 `);
 
-  const API = { membersOf, isMe, mentionNames, personLabel, personValue, share, copyInto, nudge, loadChat, pullInbox, sendNotice, flushMentions, mentionCounts, registerPush, unread, chatOf, T, test: T.test };
+  const API = { membersOf, isMe, mentionNames, personLabel, personValue, share, copyInto, nudge, loadChat, fileBlob, pullInbox, sendNotice, flushMentions, mentionCounts, registerPush, unread, chatOf, T, test: T.test };
   W.TrellisCollab = API;
   X.registerCollab(API);
   try { renderSide(); } catch (e) { /* no sidebar yet */ }

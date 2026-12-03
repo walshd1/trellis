@@ -373,6 +373,36 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     ok(await B.ev(ws => { const c = TrellisCollab.T.chat.get(ws); return [...c.msgs.values()].some(m => m.text === "Original words") && ![...c.msgs.values()].some(m => /Rewritten/.test(m.text)); }, ws), "an old-AAD box is never applied as an edit");
   });
 
+  /* COLL-06c (wave G, FULL-ANYTYPE 100 / 102): attachments in an end-to-end space's chat are sealed with the space key on the
+     sender's device: the server stores an opaque "chat/<random>.bin" holding neither the name nor the content, the other
+     member's device opens it, and a body changed on the server is refused (the signed message carries its hash). */
+  await T("COLL-06c", async ({ h, ok, dev }) => {
+    const A = await dev("Alice Archer", TOKEN_A), B = await dev("Bob Baker", TOKEN_B);
+    const ws = await team(A, [[B, "editor"]], "Sealed files", true);
+    for (const D of [A, B]) await collab(D);
+    const sid = ws.slice(2);
+    await A.ev(ws => { OrgWs.switchTo(ws); go("space-chat"); }, ws); await A.p.waitForSelector('form[data-form="spc-send"] input[type=file]', { state: "attached", timeout: 20000 });
+    await A.p.setInputFiles('form[data-form="spc-send"] input[type=file]', { name: "secret-plan.txt", mimeType: "text/plain", buffer: Buffer.from("TOP SECRET CONTENT 42") });
+    await A.p.fill("#spc-text", "The plan is attached"); await A.p.click('form[data-form="spc-send"] button.primary');
+    await A.p.waitForSelector(".spc-msg .spc-file", { timeout: 20000 });
+    const dir = fs.readdirSync(h.dataDir).map(d => path.join(h.dataDir, d)).filter(d => fs.statSync(d).isDirectory() && fs.existsSync(path.join(d, "space.json")) && JSON.parse(fs.readFileSync(path.join(d, "space.json"), "utf8")).id === sid)[0];
+    const chat = fs.readFileSync(path.join(dir, "chat.json"), "utf8");
+    const files = fs.readdirSync(path.join(dir, "attachments", "chat"));
+    ok(files.length === 1 && /^[0-9a-f]{32}\.bin$/.test(files[0]), "the server stores one opaque file: " + files.join(","));
+    const body = fs.readFileSync(path.join(dir, "attachments", "chat", files[0]));
+    ok(body.slice(0, 4).toString() === "TRF1" && !body.includes(Buffer.from("TOP SECRET")), "its body is sealed");
+    ok(!/secret-plan|TOP SECRET|plan is attached/.test(chat) && chat.includes("chat/" + files[0]), "the chat log names only the opaque path");
+    await B.ev(ws => TrellisCollab.loadChat(ws), ws);
+    const p = "chat/" + files[0];
+    const got = await B.ev(([ws, p]) => TrellisCollab.fileBlob(ws, p).then(b => b.text().then(t => ({ t, type: b.type }))), [ws, p]);
+    ok(got.t === "TOP SECRET CONTENT 42" && got.type === "text/plain", "Bob's device opens it: " + JSON.stringify(got));
+    await B.ev(ws => { OrgWs.switchTo(ws); go("space-chat"); }, ws); await B.p.waitForSelector(".spc-msg .spc-file", { timeout: 10000 });
+    ok(/secret-plan\.txt/.test(await B.p.textContent(".spc-msg .spc-file")), "and sees the chip with the real name");
+    const bad = Buffer.from(body); bad[bad.length - 1] ^= 1; fs.writeFileSync(path.join(dir, "attachments", "chat", files[0]), bad);
+    const err = await B.ev(([ws, p]) => TrellisCollab.fileBlob(ws, p).then(() => "opened", e => String(e && (e.code || e.message))), [ws, p]);
+    ok(err === "file_tampered", "a body changed on the server is refused: " + err);
+  });
+
   await browser.close();
   console.log(`${n} checks, ${fails.length} failed`);
   process.exit(fails.length ? 1 : 0);

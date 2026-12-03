@@ -9,6 +9,8 @@
            the recipient alone
    COL-04  end-to-end spaces: plain chat and notices refused, a box of another kid or a future epoch refused, sealed boxes
            stored as they are; a plain space refuses sealed ones
+   COL-04b end-to-end chat attachments (wave G): a sealed post names its opaque attachment paths in clear (validated, stored as
+           att), viewers read the sealed body, the orphan sweep keeps it
    COL-05  rate limits like the neighbours: chat operations and notices per member token per minute (429 collab_rate)
    COL-06  push: a member registers its device; a notice pushes the excerpt, but only generic words when the device asked
            for private previews (app lock) or the space is end-to-end encrypted; removed members get nothing
@@ -144,6 +146,28 @@ describe("collaboration in shared spaces (src/space-collab.js)", () => {
     const g = await E("chat", v.token); assert.equal(g.json.ops[0].sealed.data, "c2VhbGVk"); assert.equal(g.json.ops[0].text, undefined);
     const ib = await E("inbox", v.token); assert.equal(ib.json.items[0].sealed.k, "note"); assert.equal(ib.json.items[0].excerpt, undefined);
     assert.equal((await E("notify", v.token, "POST", { to: [c.memberId], sealed: box(e, v.kid, "note") })).status, 403, "viewers send no notices");
+  });
+
+  test("COL-04b end-to-end chat attachments (wave G): sealed bodies under opaque paths, named in clear only by path, kept by the orphan sweep", async () => {
+    const e = await h.mkSpace("Sealed files", { e2e: true });
+    const ed = await h.member(e.spaceId, "editor"); const v = await h.member(e.spaceId, "viewer");
+    const E = (sub, t, method = "GET", body) => h.api(method, `/v1/spaces/${e.spaceId}/${sub}`, { token: t, body });
+    const p = "chat/" + "ab".repeat(16) + ".bin";
+    assert.equal((await h.api("PUT", "/v1/attachments/" + p, { token: ed.token, raw: Buffer.from("TRF1sealed-bytes"), headers: { "Content-Type": "application/octet-stream" } })).status, 201, "an editor uploads the sealed body");
+    for (const bad of ["chat/x.bin", ["../x"], ["chat/../data.json"], [p, p, p, p, p], [7]]) {
+      const r = await E("chat", ed.token, "POST", { sealed: box(e, ed.kid, "chat"), files: bad });
+      assert.equal(r.status, 400, JSON.stringify(bad).slice(0, 60) + ": " + r.text);
+    }
+    assert.equal((await E("chat", ed.token, "POST", { sealed: box(e, ed.kid, "chat"), files: [p] })).status, 201);
+    const g = await E("chat", v.token); const op = g.json.ops[g.json.ops.length - 1];
+    assert.deepEqual(op.att, [p], "the path is stored next to the sealed box"); assert.equal(op.files, undefined);
+    assert.equal((await h.api("GET", "/v1/attachments/" + p, { token: v.token })).status, 200, "a viewer reads the sealed body");
+    const fs = require("node:fs"), path = require("node:path");
+    const dir = fs.readdirSync(h.dataDir).map(d => path.join(h.dataDir, d)).find(d => fs.existsSync(path.join(d, "attachments", p)));
+    const old = (Date.now() - 10 * 60000) / 1000; fs.utimesSync(path.join(dir, "attachments", p), old, old);
+    const orph = await h.api("POST", "/v1/attachments/orphans", { token: e.token });
+    assert.equal(orph.status, 200, orph.text);
+    assert.ok(!(orph.json.orphans || []).includes(p), "the sweep keeps it: " + orph.text);
   });
 
   test("COL-05 rate limits per member token (429 collab_rate)", async () => {
