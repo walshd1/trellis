@@ -917,7 +917,7 @@ const Zettel = (() => {
   AFTER.push(m => { if (m && m.kind === "zk" && m.zk === "zk") watchMore(); });
   AFTER.push(m => {
     if (!m || m.kind !== "zk" || (m.zk !== "zk-graph" && m.zk !== "graph")) return; const cv = $q("#zk-canvas"); if (!cv) return;
-    computeGraph(); bindCanvas(cv); drawGraph(cv);
+    computeGraph(); bindCanvas(cv); fitRoom(cv); drawGraph(cv);
   });
   document.addEventListener("focusout", e => { const seg = e.target && e.target.closest && e.target.closest(".afp-seg"); if (seg && on() && $q("#viewBody .zk-head")) setTimeout(() => atomize(seg), 0); });
   // live word count
@@ -1016,7 +1016,14 @@ const Zettel = (() => {
   document.addEventListener("input", e => { const el = e.target; if (!el || !el.matches || !el.matches("[data-zk-gq]")) return; gui().q = el.value; clearTimeout(gqT); gqT = setTimeout(() => { const cv = $q("#zk-canvas"); if (!cv) return; computeGraph(); G.viewKey = ""; drawGraph(cv); const g = G.cache; cv.setAttribute("aria-label", IT("graphAria", "Graph of {nodes, plural, one {# note} other {# notes}} and {edges, plural, one {# link} other {# links}}. Click a note to open it; drag to pan, scroll or +/− to zoom.", { nodes: g.nodes.length, edges: g.edges.length })); }, W.test.gqDelay != null ? W.test.gqDelay : 120); });
   ACT["zk-g-global"] = () => { gui().center = null; renderBody(); };
   ACT["zk-g-zoom"] = (el, e, c) => zoomAt($q("#zk-canvas"), +c.v);
-  ACT["zk-g-fit"] = () => { G.viewKey = ""; drawGraph($q("#zk-canvas")); };
+  /** Fit the canvas to the window (FULL-ZETTELKASTEN round-11 bug 2): its height becomes the room left below its top
+   *  (320–640 px) and it is scrolled into view, so a fitted graph is wholly on screen (test/g-notes.smoke.js GN-05). */
+  function fitRoom(cv) {
+    if (!cv) return; const top = cv.getBoundingClientRect().top, vh = window.innerHeight;
+    cv.style.height = Math.max(320, Math.min(640, Math.floor(vh - Math.max(0, top) - 12))) + "px";
+    const r = cv.getBoundingClientRect(); if (r.top < 0 || r.bottom > vh) cv.scrollIntoView({ block: "nearest" });
+  }
+  ACT["zk-g-fit"] = () => { const cv = $q("#zk-canvas"); fitRoom(cv); G.viewKey = ""; drawGraph(cv); };
   ACT["zk-split"] = (el, e, c) => {
     const p = AFP.get(c.v); if (!isNote(p)) return; const r = liveRange(p.id);
     if (!r) { toastT("selectFirst", "Select some text in the note first."); return; }

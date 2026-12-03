@@ -479,7 +479,7 @@
     if (t.assignee) meta.push(`<span>${ic("person")}${esc(t.assignee)}</span>`);
     if (R.kind === "filter" && p) meta.push(`<span><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}</span>`);
     const ref = p && p.identifier && t.num ? `<span class="mono kb-ref">${esc(p.identifier)}-${t.num}</span>` : "";
-    return `<div class="kb-card ${done ? "is-done" : ""} ${t.color ? "has-color" : ""}" data-act="open" data-id="${t.id}" data-kb-card="${t.id}" ${R.ro || window.Sortable ? "" : `draggable="true"`} ${t.color ? `style="--tc:${esc(t.color)}"` : ""}>${cover ? `<img class="kb-cover" src="/_blob/${esc(cover.id)}" alt="">` : ""}<div class="kb-title">${ref}${done ? ic("check", "i kb-done") : ""}${esc(t.title) || "<em>Untitled</em>"}</div>${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>`;
+    return `<div class="kb-card ${done ? "is-done" : ""} ${t.color ? "has-color" : ""}" data-act="open" data-id="${t.id}" data-kb-card="${t.id}" ${R.ro || window.Sortable ? "" : `draggable="true"`} ${t.color ? `style="--tc:${esc(t.color)}"` : ""}>${cover ? `<img class="kb-cover" src="${esc(attSrc(cover))}" alt="">` : ""}<div class="kb-title">${ref}${done ? ic("check", "i kb-done") : ""}${esc(t.title) || "<em>Untitled</em>"}</div>${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>`;
   }
   /** The kanban view: bucket columns with counts and limits (full columns marked), cards, the column menus, add-card and add-column inputs, done / default bucket marks. */
   function kanbanHTML(R, v, tasks) {

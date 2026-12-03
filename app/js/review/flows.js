@@ -382,6 +382,24 @@ const Flows = (() => {
   const byUser = () => { const e = window.event; return !!(e && /^(click|dbl|submit|reset|input|change|key|pointer|mouse|touch|drop|paste|cut|hash|pop)/.test(e.type)); }; // not a script's load
   const held = () => !byUser() && isSettingsRoute() && S.route === heldOn && ((picked && picked.isConnected) || (picking && picking.isConnected));
   Hooks.on("body:guard", () => { if (!held()) return; bodyDeferred = true; return false; });
+  /* A redraw keeps the Settings page's empty file inputs (FULL-MINDWTR round-11 observation 5; test/g-notes.smoke.js GN-01):
+     lazy sections redraw the page as they arrive, and a file given to an input that a redraw had replaced (a picker opened
+     before it, a dropped file) went nowhere. The old node takes the place of the new one with the same key, with the new
+     attributes, so the pick still reaches its change handler (main.js data-act-change). */
+  let keepFiles = null;
+  const fileKey = el => ["data-act-change", "data-do", "data-v", "id", "name"].map(n => el.getAttribute(n) || "").join("|");
+  Hooks.on("body:guard", () => { const vb = $("#viewBody"); keepFiles = isSettingsRoute() && vb ? { route: S.route, list: [...vb.querySelectorAll("input[type=file]")].filter(el => !el.files || !el.files.length) } : null; });
+  /** After a Settings redraw: put the kept file inputs back in place of their new twins (see keepFiles above). */
+  function restoreFileInputs() {
+    const k = keepFiles; keepFiles = null; if (!k || !k.list.length || k.route !== S.route || !isSettingsRoute()) return;
+    const byKey = new Map(); k.list.forEach(el => { const key = fileKey(el); byKey.set(key, (byKey.get(key) || []).concat([el])); });
+    $("#viewBody").querySelectorAll("input[type=file]").forEach(nu => {
+      const old = (byKey.get(fileKey(nu)) || []).shift(); if (!old || old.isConnected) return;
+      [...old.attributes].forEach(a => { if (!nu.hasAttribute(a.name)) old.removeAttribute(a.name); }); [...nu.attributes].forEach(a => old.setAttribute(a.name, a.value));
+      nu.replaceWith(old);
+    });
+  }
+  AFTER.push(restoreFileInputs);
   /** The control that has keyboard focus in the Settings page, as a selector that finds it again after a redraw (id, else
       its data-k / name / data-act / data-act-change / data-v attributes), or null when focus is elsewhere. */
   const focusSel = () => {

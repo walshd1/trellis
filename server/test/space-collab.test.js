@@ -116,11 +116,11 @@ describe("collaboration in shared spaces (src/space-collab.js)", () => {
     assert.equal((await P("notify", tok.owner, "POST", { to: ["m0000000000000000"], kind: "mention", coll: "tasks", id: "t1" })).status, 404);
     assert.equal((await P("notify", tok.owner, "POST", { to: [mem.editor], kind: "mention" })).status, 400, "a notice names an item or a message");
     assert.equal((await P("notify", tok.owner, "POST", { to: Array(21).fill(mem.editor), kind: "mention", coll: "tasks", id: "t1" })).status, 201, "duplicates collapse");
-    const r = await P("notify", tok.commenter, "POST", { to: [mem.editor], kind: "mention", coll: "pages", id: "p1", where: "comment", excerpt: "@editor look\u0007 here" });
+    const r = await P("notify", tok.commenter, "POST", { to: [mem.editor], kind: "mention", coll: "pages", id: "p1", title: "Meeting\u0007 notes", where: "comment", excerpt: "@editor look\u0007 here" });
     assert.equal(r.status, 201);
     const mine = await P("inbox", tok.editor); const theirs = await P("inbox", tok.commenter);
     const it = mine.json.items.find(x => x.n === r.json.n[0]);
-    assert.deepEqual([it.from, it.to, it.coll, it.id, it.where, it.excerpt], [mem.commenter, mem.editor, "pages", "p1", "comment", "@editor look here"]);
+    assert.deepEqual([it.from, it.to, it.coll, it.id, it.title, it.where, it.excerpt], [mem.commenter, mem.editor, "pages", "p1", "Meeting notes", "comment", "@editor look here"]); // the title too (round-11 FULL-APPFLOWY N2)
     assert.ok(!theirs.json.items.some(x => x.to !== mem.commenter), "nobody reads another member's notices");
     assert.equal((await P("inbox?since=" + it.n, tok.editor)).json.items.length, 0);
     await sleep(60);

@@ -10,7 +10,7 @@
  *   POST /v1/spaces/:id/chat                commenter+ one operation: plain {op: "msg", id, text, reply?, ref?, files?} |
  *                                                      {op: "edit", id, text} (own) | {op: "del", id} (own; admin+ any) |
  *                                                      {op: "react", id, emoji, on}; end-to-end spaces: {sealed} only
- *   POST /v1/spaces/:id/notify              commenter+ {to: [memberId ≤ 20], kind: "mention", coll?, id?, where?, excerpt?,
+ *   POST /v1/spaces/:id/notify              commenter+ {to: [memberId ≤ 20], kind: "mention", coll?, id?, title?, where?, excerpt?,
  *                                                      chat?} or (end-to-end) {to, sealed}: one notice per recipient
  *   GET  /v1/spaces/:id/inbox?since=n       viewer+    this member's own notices after n
  *   GET  /v1/spaces/:id/push                viewer+    {publicKey, registered}: the server's VAPID key
@@ -175,6 +175,7 @@ function createSpaceCollab({ store, config, now, lookup, recheck, getLive, getPu
       if (!item.id && !item.chat) throw new HttpError(400, "a notice names an item (coll, id) or a chat message");
       if (body.where !== undefined) { if (!WHERE.has(body.where)) throw new HttpError(400, "`where` must be notes, comment, body, title or chat"); item.where = body.where; }
       const ex = cleanText(body.excerpt, 200); if (ex) item.excerpt = ex;
+      const tt = item.id ? cleanText(body.title, 120) : ""; if (tt) item.title = tt; // the item's title, so the notice reads right before the item has synced (FULL-APPFLOWY N2); kept only for recipients who may see the item (below)
     }
     limit(noteRate, auth.id, to.length);
     // restricted projects: a notice about an item goes only to the recipients who may see it (the others get nothing)

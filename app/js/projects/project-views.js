@@ -89,9 +89,12 @@
   Pipes.add("modal:html", html => (typeof html === "string" && /pj-addview/.test(html) && !/value="calendar"/.test(html) ? html.replace(/(<select class="ctl" name="kind"[^>]*>[\s\S]*?)(<\/select>)/, `$1<option value="calendar">${esc(VT("calendar", "Calendar"))}</option>$2`) : html));
   /* The saved filter dialog's point-and-click builder: js/views/filter-builder.js, the "filterbuilder" Lazy group (no switch:
      part of the dialog; loaded when the browser is idle, or when the dialog first opens). Mounted at once once it is loaded. */
-  Lazy.group("filterbuilder", { files: ["js/views/filter-builder.js"], eager: "idle", kb: 7, area: "views" });
+  Lazy.group("filterbuilder", { files: ["js/views/filter-builder.js"], eager: "idle", kb: 13, area: "views" });
   const mountFb = () => { try { W._h.mountBuilder(); } catch (e) { console.error(e); } };
   MODAL_AFTER.push(html => { if (typeof html === "string" && /data-form="pj-filter"/.test(html)) { if (Lazy.loaded("filterbuilder")) mountFb(); else Lazy.use("filterbuilder", mountFb); } });
+  // Manage views: a Build filter button on each view filter, with the database's own properties (FULL-AFFINE row 77)
+  const mountVb = () => { try { W._h.mountViewBuilders(); } catch (e) { console.error(e); } };
+  MODAL_AFTER.push(html => { if (typeof html === "string" && /data-act-change="pj-v-filter"/.test(html)) { if (Lazy.loaded("filterbuilder")) mountVb(); else Lazy.use("filterbuilder", mountVb); } });
   Object.assign(W._h, { toNote, toTask });
 
   addStyle(`

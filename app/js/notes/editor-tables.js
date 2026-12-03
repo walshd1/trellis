@@ -36,6 +36,22 @@
     const kind = m[1] ? "todo" : m[2] ? "ul" : "ol"; const rest = t.nodeValue.slice(r.startOffset);
     const { sp, t: tn } = newLine(kind, m[3]); tn.nodeValue = rest || "\u200b"; t.replaceWith(sp); putCaret(tn, rest ? 0 : 1);
   }, true);
+  /** Tab / Shift+Tab in a page table cell (FULL-APPFLOWY round-11 N1, test/g-notes.smoke.js GN-07): move the caret to the end of
+   *  the next / previous cell; Tab in the last cell adds an empty row and goes to its first cell (AppFlowy). Capture phase, before
+   *  the editor's own Tab (which indents blocks). */
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Tab" || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    const cell = caretCell(); if (!cell) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const ed = edOf(cell); const table = cell.closest("table"); const all = [...table.querySelectorAll("th, td")]; let nx = all[all.indexOf(cell) + (e.shiftKey ? -1 : 1)];
+    if (!nx && !e.shiftKey) {
+      const last = table.rows[table.rows.length - 1]; const tr = document.createElement("tr");
+      [...last.cells].forEach(() => { const td = document.createElement("td"); td.appendChild(document.createElement("br")); tr.appendChild(td); });
+      (table.tBodies[0] || table).appendChild(tr); nx = tr.cells[0]; commitEd(ed); // (the commit saves; it does not redraw the editor)
+    }
+    if (!nx) return;
+    const r = document.createRange(); r.selectNodeContents(nx); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  }, true);
   document.addEventListener("keydown", e => {
     if (e.isComposing) return;
     const cell = (e.key === "Enter" || (e.altKey && e.shiftKey && /^Arrow/.test(e.key))) ? caretCell() : null; if (!cell) return;

@@ -193,7 +193,7 @@
     if (mod(e) && e.altKey) { /* fallthrough */ }
     if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && /^[0-9]$/.test(e.key)) { stop(); const k = DIGIT_TURN[+e.key]; if (k === "callout") { const b = curBlock(st); if (b && b.classList && b.classList.contains("afe-callout")) return; turnInto(st, "callout"); } else turnInto(st, k); return; }
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (e.defaultPrevented) { e.stopPropagation(); return; } // table cells: js/tasks/rich-notes.js moves between cells
+      if (e.defaultPrevented) { e.stopPropagation(); return; } // table cells: js/notes/editor-tables.js (pages) and js/tasks/rich-notes.js (task notes) move between cells
       stop(); tab(st, e.shiftKey); return;
     }
     if (e.key === "Enter" && !e.isComposing) { if (enter(st, e)) stop(); return; }
