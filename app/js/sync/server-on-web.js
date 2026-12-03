@@ -83,7 +83,7 @@
         } catch (e) {
           if (e && (e.code === "needs_passphrase" || e.code === "bad_passphrase" || e.code === "no_crypto")) throw e;
           if (e && e.status === 409 && e.body && e.body.encrypted) throw e;
-          throw { code: e && (e.status === 401 || e.status === 403) ? "needs_reauth" : e && e.status === 0 ? "server_unavailable" : "tool_error", message: String((e && e.message) || "The Trellis Sync server didn't respond.") };
+          throw { code: e && (e.status === 401 || e.status === 403) ? "needs_reauth" : e && e.status === 0 ? "server_unavailable" : "tool_error", message: String((e && e.message) || "The Trellis Sync server didn't respond."), status: e && e.status, body: e && e.body }; // status, body: js/sync/devices.js reads a removal from them
         }
       },
     });

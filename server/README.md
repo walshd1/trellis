@@ -155,6 +155,8 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_LIVE_MAX_SUBS` / `TRELLIS_SYNC_LIVE_RATE` | 200 / 20 | Open live streams per server process (`503` beyond); live messages per second per member token (a burst of twice that; `429 live_rate` beyond). |
 | `TRELLIS_SYNC_CHAT_RATE` / `TRELLIS_SYNC_NOTIFY_RATE` | 30 / 60 | Chat operations / mention notices (each recipient counts) per member token per minute in a shared space (`429 collab_rate` beyond; "Collaboration in shared spaces" below). |
 | `TRELLIS_SYNC_LIVE_OP_RATE` | 30 | Live co-editing messages (`op`, `sync`; step S7) per second per member token, a budget of their own next to `TRELLIS_SYNC_LIVE_RATE` (a burst of twice that; `429 live_rate` beyond). The app sends at most one op batch per 50 ms while someone types. |
+| `TRELLIS_SYNC_MAX_DEVICES` | 100 | Devices per library ([Devices](#devices); `409` beyond). |
+| `TRELLIS_SYNC_PAIR_RATE_MAX` / `TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX` / `TRELLIS_SYNC_PAIR_TTL_MS` | 10 / 10 / 600000 | Pairing requests per client IP, and wrong pairing codes per library, in each `TRELLIS_SYNC_RATE_WINDOW_MS` (`429` beyond; wrong codes also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`); how long a pairing request lives (10 minutes). |
 | `TRELLIS_SYNC_LOG_LEVEL` / `TRELLIS_SYNC_LOG_REQUESTS` | `info` / off | Structured JSON logs. By default only failed and slow requests are logged. Logs never contain tokens, path secrets or task content. |
 | `TRELLIS_SYNC_SIGNAL` / `TRELLIS_SYNC_SIGNAL_ONLY` / `TRELLIS_SYNC_SIGNAL_RATE` | off / off / 30 | The [signalling relay](#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). `TRELLIS_SYNC_SIGNAL_ONLY=1` turns it on and every other route off (a small relay that holds no data). Posts per minute per token. |
 | `TRELLIS_SYNC_MODELS_DIR` | `DATA_DIR/models` | Folder of speech models served at `/v1/models` to this server's own users (put whisper.cpp `ggml-tiny*.bin` / `ggml-base*.bin` files, or a `manifest.json`, there). `off` (or `0`) turns the route off (`404`). |
@@ -402,6 +404,56 @@ server has not acknowledged and gets back the changes it has not seen; nothing e
 - **Tokens**: the server's own tokens and API tokens with the read scope may pull; pushing needs write too. Capture-only and
   project-limited API tokens are refused (`403`), as for `/v1/data`, so a narrow token cannot read or write other data
   through deltas.
+
+## Devices
+
+Each device of a library signs in with a credential of its own, so a lost device can be removed from another one
+(src/devices.js; threat model in docs/SECURITY-MODEL.md "5d. Devices"; capability `devices: true` in `/v1/health`).
+
+**Token roles.**
+
+| Token | What it is | Devices routes |
+|---|---|---|
+| configured token (`TRELLIS_SYNC_TOKENS` / `_HASHES`) | the library's anchor and admin key: setup, the command line, the first device | everything; retired by `POST /v1/setup-key` |
+| setup key `tsk_…` | replaces the configured token once rotated (admin) | everything |
+| device credential `tdv_…` | one device (the app derives it from the sync key and a secret device id; random without encryption) | list, rename, remove, settings, activity, approve pairings, change its own credential |
+| phrase sign-in `trp_…` | the recovery words ("Recovery phrase as the account") | as a device, plus `POST /v1/devices` |
+| API, capture, member and other tokens | unchanged | `403 devices_forbidden` |
+
+A device credential opens the library's namespace like the configured token (sync, REST, events, CalDAV Basic, MCP): nothing
+else changes for API tokens, capture tokens, webhooks, shared-space member tokens, publishing or the CLI. The apps migrate
+themselves at their next sync: a device holding the configured token or a phrase sign-in token registers a credential and
+forgets the old token.
+
+**Routes.**
+
+- `GET /v1/devices` → `{devices: [{id, name, platform, how: "token" | "paired" | "recovery", createdAt, lastSeenAt, lastIp
+  (coarse: /24 or /48), current}], removed: [last 20], settings: {wipe}, you, via}`.
+- `POST /v1/devices` `{id (22 base64url), credential (tdv_ + 43), name, platform}` (configured token, setup key or phrase
+  sign-in): registers a device; the same id and credential again is a no-op (`200`), a removed id or credential `409 removed`,
+  at most `TRELLIS_SYNC_MAX_DEVICES` devices.
+- `PATCH /v1/devices/:id` `{name}`: rename. `DELETE /v1/devices/:id`: remove (its own id: sign out, never erased). The old
+  credential then gets `401 {error, code: "device_removed", device, wipe, reason}`, its event streams close and the secrets it
+  created are revoked.
+- `PUT /v1/devices/:id/credential` `{credential, others: "remove"?}` (that device only): a new credential after a key rotation;
+  `others: "remove"` removes every other device (reason `rotated`, never erased).
+- `GET`/`PATCH /v1/devices/settings` `{wipe}`: "Erase removed devices" (default `true`): a removed device erases its local
+  data the next time it connects.
+- `GET /v1/devices/activity?since=<ISO>` → `{activity: [{id, at, kind: added | readded | removed | signed-out | renamed |
+  rekeyed, device, name, by, byName, wipe, text}]}` (the last 100). Each entry also goes to the library's `/v1/events`
+  streams (event `devices`; not to a removed device's) and, for additions and removals, as a Web Push notice (no names with
+  private previews; not to the removed device's subscriptions).
+- Pairing, new device (no token; the request's one-time secret in `X-Pair-Secret`): `POST /v1/devices/pair-request`
+  `{pub, name, platform, prev?}` → `{id, secret, code (8 digits), expiresAt}`; `GET /v1/devices/pair-request/:id`;
+  `POST …/:id` `{step: "commit" | "reveal" | "complete"}`. Approving device (a device or admin token): `POST
+  /v1/devices/pair/claim` `{code, pub}`, `GET /v1/devices/pair/:id`, `POST /v1/devices/pair/:id` `{step: "nonce" | "approve"
+  (box: {iv, ct}, sealed end to end) | "deny"}`. Requests live in memory for `TRELLIS_SYNC_PAIR_TTL_MS`.
+- `GET /v1/setup-key` → `{set, retired}` (admin only); `POST /v1/setup-key` (admin only) → `201 {key, retired: true}`, the
+  key shown once: a new `tsk_` setup key, which replaces an earlier one and retires the configured token for this library
+  (DATA_DIR/_setup.json).
+
+**Command line.** `trellis devices [--json]` lists the devices. `trellis setup-key rotate [--yes]` makes a new setup key,
+prints it once and saves it as the client's token (not when the token came from `TRELLIS_TOKEN`).
 
 ## Shared spaces
 
@@ -812,6 +864,7 @@ trellis <id> track [YYYY-MM-DD] HH:MM - HH:MM | track @n HH:MM - HH:MM | untrack
 trellis add|log <text> [mods]      trellis import <file>|-      trellis undo      trellis tui
 trellis context [list|define <name> <filter>|delete <name>|<name>|none]
 trellis login [URL] | logout | config [<name> [<value>]] | key forget | help | --version
+trellis devices [--json] | setup-key rotate [--yes]   (this library's devices; a new setup key, shown once)
 trellis completion bash|zsh|fish | _commands | _projects | _tags   (shell completion; the script calls the three helpers)
 rc.<name>=<value> on any command line; rc file ~/.config/trellis/trellisrc (or $TRELLISRC): defaultwidth color bulk confirmation default.command context alias.<name>
 options: --json --color --no-color --width N --insecure-http --encrypted --store-key --data-dir DIR --namespace HEX --url URL --yes

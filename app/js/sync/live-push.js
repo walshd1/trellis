@@ -61,6 +61,7 @@
   function onEvent(ev, data) {
     P.last = { ev, at: Date.now() };
     if (ev === "hello") { P.state = "live"; P.hello = data; try { P.events = new URL(P.base, location.href).origin; } catch (e) { /* keep */ } (data.presence || []).forEach(p => { if (p.device !== wireDevice()) P.presence[p.device] = p; }); refresh(); return; }
+    if (ev === "devices") { Hooks.emit("devices:event", data); return; } // a device added, removed, renamed … (js/sync/devices.js)
     if (ev === "presence") { if (data.device === wireDevice()) return; P.presence[data.device] = data; P.nudges++; runPushSync("presence"); return; }
     if (ev === "changed") {
       if (data.by && data.by === wireDevice()) return;
@@ -121,7 +122,7 @@
   /** Keep the event stream in step with the sync settings: reconnect when provider, server address or token changed,
    * and connect when it should be open but is not. */
   function pushTick() {
-    const k = hasServerCfg() ? JSON.stringify([syncProvider(), (META().get("w5dServer", {}) || {}).url || "", !!(META().get("w5dServer", {}) || {}).token]) : "";
+    const k = hasServerCfg() ? JSON.stringify([syncProvider(), (META().get("w5dServer", {}) || {}).url || "", (META().get("w5dServer", {}) || {}).token || ""]) : ""; // a new token (a device's own credential, js/sync/devices.js) reopens the stream with it
     if (k !== cfgKey) { cfgKey = k; srvReset(); disconnect(); }
     if (k && !ctl && !retryTimer && !connecting) connect();
   }

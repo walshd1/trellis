@@ -359,7 +359,7 @@
   /* ---------- device meta: credential fields live in the vault, not in "trellis-device-v1" ---------- */
   const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   /** meta key → the fields that are secrets ("*" = the whole value). */
-  const SECRET_META = { w5dServer: ["token"], webdav: ["password"], w5bTrello: ["token"], gxMs: ["accessToken", "refreshToken", "token"], gxDropbox: ["accessToken", "refreshToken", "token"], gxGoogle: ["accessToken", "refreshToken", "token"], syncEncKeys: "*", gxSources: "*" };
+  const SECRET_META = { w5dServer: ["token", "devGuid", "devCred"], webdav: ["password"], w5bTrello: ["token"], gxMs: ["accessToken", "refreshToken", "token"], gxDropbox: ["accessToken", "refreshToken", "token"], gxGoogle: ["accessToken", "refreshToken", "token"], syncEncKeys: "*", gxSources: "*" };
   Vault.SECRET_META = SECRET_META;
   if (TS && TS.meta && !TS.meta._rtc) {
     const M = TS.meta; const g0 = M.get.bind(M), s0 = M.set.bind(M), p0 = M.patch.bind(M);

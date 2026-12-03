@@ -60,7 +60,7 @@ function pxSyncHTML() {
   if (cur && cur.settingsHTML) { try { h += cur.settingsHTML(); } catch (e) {} }
   // a new device (wave G, FULL-ANYTYPE 103): the 12 words and the server address set up the web sync server and open the library
   const web = provs.find(p => p.id === "selfhosted-web" && (!p.available || p.available()));
-  if (web && (!cfg.provider || (cfg.provider === "selfhosted-web" && !(pxMeta().get("w5dServer", {}) || {}).token))) h += `<div class="fl-inline"><button type="button" class="btn sm" data-act="rp-open" data-v="signin">${ic("lock")}${esc(LX("rp.signin", "Sign in with a recovery phrase"))}</button></div>`;
+  if (web && (!cfg.provider || (cfg.provider === "selfhosted-web" && !(pxMeta().get("w5dServer", {}) || {}).token))) h += `<div class="fl-inline"><button type="button" class="btn sm" data-act="rp-open" data-v="signin">${ic("lock")}${esc(LX("rp.signin", "Sign in with a recovery phrase"))}</button><button type="button" class="btn sm" data-act="dv-pair-start">${esc(LX("dev.pairStart", "Add this device with another device…"))}</button></div>`;
   if (cur && cur.id === "gdrive") h += `<p class="muted" style="margin:0;font-size:12px">${esc(I7s("Uses your Google Drive connector in claude.ai. Trellis only reads and writes files named"))} <span class="mono">trellis-sync-…json</span>.</p>`;
   h += pxEncHTML(cur);
   h += `<div class="fl-inline"><button type="button" class="btn primary" data-act="px-sync-now" ${dis}>${ic("review")}${PX.syncBusy ? "Syncing…" : "Sync now"}</button>

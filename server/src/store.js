@@ -148,6 +148,66 @@ class Store {
       return n;
     });
   }
+  /** Revoke every secret whose field `field` equals value (viaDevice = "<ns>:<device id>": what a removed device created,
+   * src/devices.js). Returns the number removed. */
+  revokeVia(field, value) {
+    return this.withLock("secrets", async () => {
+      const all = await this.loadSecrets();
+      let n = 0;
+      for (const [h, e] of Object.entries(all)) if (e[field] === value) { delete all[h]; n++; }
+      if (n) await atomicWrite(this.secretsFile(), JSON.stringify(all));
+      return n;
+    });
+  }
+  /** Merge patch into ns's secret of kind and id (the hash stays) → the updated entry, or null when there is none. */
+  updateSecret(ns, kind, id, patch) {
+    return this.withLock("secrets", async () => {
+      const all = await this.loadSecrets();
+      const h = Object.keys(all).find(k => all[k].ns === ns && all[k].kind === kind && all[k].id === id);
+      if (!h) return null;
+      Object.assign(all[h], patch, { ns, kind, id });
+      await atomicWrite(this.secretsFile(), JSON.stringify(all));
+      return Object.assign({}, all[h]);
+    });
+  }
+  /** Turn ns's secret of kind and id into kind newKind under the same hash, with patch merged in (a removed device's
+   * tombstone: its credential keeps answering "removed", never authenticates) → the old entry, or null. */
+  retireSecret(ns, kind, id, newKind, patch = {}) {
+    return this.withLock("secrets", async () => {
+      const all = await this.loadSecrets();
+      const h = Object.keys(all).find(k => all[k].ns === ns && all[k].kind === kind && all[k].id === id);
+      if (!h) return null;
+      const old = Object.assign({}, all[h]);
+      all[h] = Object.assign({ id, ns, kind: newKind, label: old.label || null, createdAt: old.createdAt }, patch);
+      await atomicWrite(this.secretsFile(), JSON.stringify(all));
+      return old;
+    });
+  }
+  /** Move ns's secret of kind and id to the hash of a new secret (a device's new credential after a key rotation); the old
+   * hash stops working at once. → true, or false when there is no such entry or the new secret is taken. */
+  rekeySecret(ns, kind, id, secret) {
+    return this.withLock("secrets", async () => {
+      const all = await this.loadSecrets();
+      const h = Object.keys(all).find(k => all[k].ns === ns && all[k].kind === kind && all[k].id === id);
+      const nh = sha256(secret);
+      if (!h || (all[nh] && nh !== h)) return false;
+      const e = all[h]; delete all[h]; all[nh] = Object.assign({}, e, { rekeyedAt: new Date().toISOString() });
+      await atomicWrite(this.secretsFile(), JSON.stringify(all));
+      return true;
+    });
+  }
+  /** Drop ns's secrets of kind made (removedAt, else createdAt) before beforeMs, and all but the newest max. → removed. */
+  pruneKind(ns, kind, beforeMs, max) {
+    return this.withLock("secrets", async () => {
+      const all = await this.loadSecrets();
+      const t = e => Date.parse(e.removedAt || e.createdAt || "") || 0;
+      const mine = Object.entries(all).filter(([, e]) => e.ns === ns && e.kind === kind).sort((a, b) => t(b[1]) - t(a[1]));
+      let n = 0;
+      mine.forEach(([h, e], i) => { if (i >= max || t(e) < beforeMs) { delete all[h]; n++; } });
+      if (n) await atomicWrite(this.secretsFile(), JSON.stringify(all));
+      return n;
+    });
+  }
   /** Revoke by id, or every secret of the kind when id is null. Returns the number removed. */
   revokeSecret(ns, kind, id = null) {
     return this.withLock("secrets", async () => {

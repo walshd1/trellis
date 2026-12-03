@@ -29,7 +29,7 @@
  * POST /slack/in/<secret>.
  */
 const fs = require("node:fs");
-const { safeJsonParse } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON)
+const { safeJsonParse, requestContext } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON); the request context (the subscribing device)
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -147,6 +147,22 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       for (const { id, r } of out) { const s = c.push.subs.find(x => x.id === id); if (s) { if (r.ok) { s.lastOk = now.getTime(); s.lastError = null; } else s.lastError = r.error || `HTTP ${r.status}`; } }
     });
     return res;
+  }
+  /** A device-activity notice (src/devices.js: a device added, re-added or removed) to every push subscription of ns
+   * except those a removed device made (dev = except, which are dropped). A subscription that asked for private previews
+   * (an app lock) gets generic words, without device names. → {sent, failed, removed} or null without push. */
+  async function pushNotice(ns, notice, { except = null } = {}) {
+    if (!fetchImpl) return null;
+    if (except) await update(ns, cc => { cc.push.subs = cc.push.subs.filter(s => s.dev !== except); });
+    const c = await load(ns); if (!c.push.subs.length) return null;
+    const groups = new Map();
+    for (const s of c.push.subs) { const priv = !!(s.prefs && s.prefs.private); const k = priv ? "p" : "o"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
+    const out = { sent: 0, failed: 0, removed: 0 };
+    for (const [k, subs] of groups) {
+      const payload = k === "p" ? { title: "Trellis", body: "A device change in your library. Open Trellis to see it.", private: true, tag: "trellis-devices" } : { title: "Trellis", body: String(notice.text || "").slice(0, 200), tag: "trellis-devices" };
+      const r = await pushTo(ns, subs, payload, clock()); out.sent += r.sent; out.failed += r.failed; out.removed += r.removed;
+    }
+    return out;
   }
   /** One push to one subscription with the server's VAPID keys, nothing stored (src/space-collab.js: pushes to space
       members, whose subscriptions live with the space): {ok, status, gone?, error?}. */
@@ -592,7 +608,8 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
         const sub = await cleanSub(await readJson(req, config.maxJsonBody), base);
         const c = await update(ns, cc => {
           const ex = cc.push.subs.find(s => s.endpoint === sub.endpoint);
-          if (ex) Object.assign(ex, sub); else { if (cc.push.subs.length >= 20) throw new HttpError(409, "at most 20 devices"); cc.push.subs.push(Object.assign({ id: crypto.randomUUID(), createdAt: clock().toISOString() }, sub)); }
+          const rc = requestContext.getStore(); const dev = rc && rc.deviceId ? rc.deviceId : null; // the device credential that subscribed (src/devices.js): its pushes end with it
+          if (ex) Object.assign(ex, sub, dev ? { dev } : {}); else { if (cc.push.subs.length >= 20) throw new HttpError(409, "at most 20 devices"); cc.push.subs.push(Object.assign({ id: crypto.randomUUID(), createdAt: clock().toISOString() }, sub, dev ? { dev } : {})); }
         });
         return send(res, 201, Object.assign(pushView(c), { id: c.push.subs.find(s => s.endpoint === sub.endpoint).id }));
       }
@@ -708,7 +725,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, actionToken, pushAction, diffEvents, sign, slackText, slackVerify, slackPlain, EVENTS };
+  return { route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, pushNotice, actionToken, pushAction, diffEvents, sign, slackText, slackVerify, slackPlain, EVENTS };
 }
 
 module.exports = { createW10Int, EVENTS };

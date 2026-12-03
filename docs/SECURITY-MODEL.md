@@ -464,6 +464,112 @@ changed, and when several pairs of the two parts meet before any decision has sp
 falls to the kids); a HAVE names its group (R16 info). A device's last statement before it went quiet holds collection back for up to
 `staleDays`; with a plain sync server and a direct channel on, the server still collects nothing (`holdAck`).
 
+### 5d. Devices: per-device credentials, remote removal and pairing (package j-devices)
+
+**Goal.** If a device is lost, the owner removes it from another device and it stops syncing at once. Before this package
+every device of a library held the server's library token, so the only way to cut one off was to change the token on the
+server and type it again everywhere.
+
+**Credentials.** Each device makes a secret device id once (`crypto.getRandomValues`, 16 bytes; never a hardware id), kept
+in the vault with the other secrets (`SECRET_META.w5dServer`: `token`, `devGuid`, `devCred`). Its credential is
+`"tdv_" + base64url(HMAC-SHA256(K_auth, deviceId))`, `K_auth = HKDF-SHA256(raw sync key of the current salt, salt = 32 zero
+bytes, info = "trellis-device-auth-v1")` (`app/lib/device-auth.js`), so it can be derived again from the key and the id, and a
+new key gives a new credential. A library without end-to-end encryption has no key to derive from: its devices use 32 random
+bytes, equally strong (a shared per-library secret would let any holder mint every device's credential). The server lists a
+device under a public id, the first 16 bytes of `SHA-256("trellis-device-id-v1|" ‖ deviceId)`, never the secret id: a device
+that reads the list (any device may) learns no other device's secret id, so even holding the sync key it cannot derive
+another device's credential. The server stores only the credential's SHA-256 (kind `device` in `_secrets.json`, the hashed
+lookup API tokens use), with the name, platform, how it was added, created-at and a coarse last-seen (time, and the /24 or
+/48 network, written at most every five minutes). A device credential is the library's namespace with full rights (kind
+`full`, via `device`): sync, REST, events, CalDAV (Basic) and everything else the library token opens, nothing outside it.
+
+**Migration.** At its next sync with the page's Trellis server a device that holds the library token (or a phrase sign-in
+token) registers itself (`POST /v1/devices` with that token: public id, credential, name, platform), then overwrites the old
+token in device meta with its own credential and shows a one-time notice. The id and credential are saved before the
+request, so a lost answer is retried with the same values (registering the same id and credential again changes nothing).
+With encryption on but locked it waits. A server without the route (404) or a token that may not register (a space
+member's, an API token: 403) leaves the device as it was; it tries again after six hours. The configured token keeps working
+for the command line and setup until it is rotated (below), so nothing that held it breaks.
+
+**Who may do what.** Listing, renaming and removing devices, the erase switch and the activity log: the library token or
+setup key (admin), the phrase sign-in token, or any device of the library (a device can remove another; that is the point
+of the feature, and the notices below make it visible). Registering a device directly (`POST /v1/devices`) needs the admin
+key or the phrase sign-in token; a device credential adds a device only by approving a pairing. API, capture, member and
+other narrow tokens get `403 devices_forbidden`. A device may change only its own credential.
+
+**Removal.** `DELETE /v1/devices/:id` turns the entry into a tombstone (kind `device-removed`, same hash, kept 400 days, at
+most 500 per library): from then on the old credential gets `401 {code: "device_removed", device: <its public id>, wipe,
+reason}`, its event streams end at once (`w10d.endVia`), and every secret it created is revoked (API, capture and member
+tokens, secret calendar and e-mail addresses, a phrase sign-in it registered: tagged `viaDevice` at creation). A removed id
+or credential is never accepted again (`409 removed`); a removed device comes back only as a new device, through approval or
+the words. *Removal does not* take back data the device already holds (only the erase below can), revoke the sync key it
+knows (rotate the key for that, below), or stop it working offline.
+
+**Erase on removal (on by default).** The library setting "Erase removed devices" (Settings → Sync → Devices; on unless
+turned off) makes a removed device erase everything Trellis keeps on it the next time it connects: the same erase as a
+forgotten app-lock PIN (`AppLock.wipe`: localStorage, sessionStorage, every IndexedDB database, the vault, the runtime caches
+and, in the apps, the keychain via `TrellisVault.wipeNative`), then it reloads to a notice. The Remove confirmation says so
+plainly. The erase runs only on the server's explicit answer for this device: a `401` whose JSON body says
+`code: "device_removed"`, `wipe: true` and names this device's own public id (`TrellisDevices.removal`, `js/sync/devices.js`).
+Offline, a `5xx`, a wrong address (`404`, another server), an expired or unknown token (`401` without that code) or a removal
+naming another id never erase or stop anything. With erase off, the removed device forgets its credential, stops syncing and
+says so; its data stays. A device that signs itself out, and devices removed by a key rotation, are never erased. Honest
+limit: the erase needs the device to run Trellis and reach the server; a thief who keeps it offline keeps the data (the app
+lock and the operating system's disk encryption are the protection there). A server operator (or anyone holding the admin
+key) can make any device of the library erase itself; that is no more than what deleting the library on the server does.
+
+**Pairing (adding a device).** The new device posts a pairing request with an ECDH P-256 public key and shows an 8-digit
+lookup code; on a device already set up the owner types it (claim, with the approver's own public key). The new device then
+commits to a random nonce (`SHA-256("trellis-pair-commit-v1|pubN|pubA|nonceN")`), the approver sends its nonce, the new
+device reveals its own (the server checks the commitment too), and both screens show a 6-digit code from
+`SHA-256("trellis-pair-sas-v1|pubN|pubA|nonceN|nonceA")`. Because the new device committed before it saw the approver's
+nonce, a server or relay that swaps either public key cannot choose keys that make the two codes match (one chance in a
+million per attempt, and a mismatch cancels). Once the codes match and the second factor passes, the approver seals the
+library key (and the server address) under AES-256-GCM with a key from `HKDF(ECDH secret, salt = SHA-256(request id), info =
+"trellis-pair-box-v1|pubN|pubA|nonceN|nonceA")`, request id as AAD; the server relays only that ciphertext. The new device
+registers its own credential with the request's one-time secret. Requests live in memory for 10 minutes, each step is taken
+once and in order, only the device that claimed a request can follow it, at most 10 requests per IP per minute and 500 in
+all, and wrong codes count per library (10 per minute) and toward the IP's sign-in failure budget. The phrase sign-in
+("Recovery phrase as the account" below) is the other way in: a device that signs in with the words registers itself.
+A removed device asks again ("Ask to be added again"): a normal request with a new id, key pair and credential; the name it
+had is sent as a hint ("previously removed: <name>" on the approver's screen) and grants nothing.
+
+**Second factor for approving.** Approving (and re-adding) asks, at that moment and every time, for the app lock's PIN or
+passphrase (`AppLock.confirm`: the lock's own PBKDF2 check, wrong-attempt counter and back-off, stored with the lock record)
+or its passkey (`AppLock.confirmPasskey`: a fresh WebAuthn assertion with a new challenge and `userVerification:
+"required"`, verified against the stored public key; round 10). An earlier unlock counts for nothing. A wrong PIN, a back-off,
+a cancelled or unverified passkey send nothing: the key is sealed and posted only after the local check returned success.
+Without a lock the dialog offers to set one up (Settings → General) or to type the recovery words, which must open this
+library's key or sign in to the server. Honest scope: this protects against someone holding an unlocked device who does not
+know the PIN (or cannot pass the passkey). It does not protect against a fully compromised device (malware there can read the
+key without any dialog), and the check runs on the device, not on the server.
+
+**Notices.** The server records each change in a per-library activity log (`devices.json`, last 100: added, re-added,
+removed, signed out, renamed, key changed; by whom, when, and whether erase was on) and sends it to the library's open event
+streams (`/v1/events`, event `devices`) except the removed device's own, and as a Web Push notice for additions and removals
+to every subscription except those the removed device made (with private previews: "A device change in your library", no
+names). Devices that were offline read the log at their next sync. The app shows a notice (an addition with "Not you? Remove
+it") and Settings → Sync → Devices → Recent activity. The quiet migration of an existing device is logged but not announced.
+
+**Setup key.** The configured token stays the namespace's anchor (its hash names the data folder) and the admin key.
+`POST /v1/setup-key` (admin only; `trellis setup-key rotate`) makes a `tsk_` setup key shown once and retires the configured
+token for that namespace (`DATA_DIR/_setup.json`), so a token copied around before devices had their own credentials stops
+working without moving data. Rotating again replaces the setup key.
+
+**Key rotation.** A new sync passphrase or recovery phrase changes the derived credential: the rotating device re-registers
+(`PUT /v1/devices/:id/credential` with `others: "remove"`) and every other device is removed (reason `rotated`, never erased)
+because it lacks the new key; it shows why and is added again by pairing. The rotation dialogs say this first. This is also
+the answer to a lost device that knew the key: remove it, then rotate.
+
+**Trade-offs and residual risks.** Any device of the library can remove any other (so a stolen unlocked device can remove the
+owner's other devices); the notices make that visible and the owner adds them back with the words. A device that signed in
+with the recovery words and registered itself keeps its own credential when phrase sign-in is turned off (remove it in the
+list); a phrase sign-in a device registered goes when that device is removed. The last-seen network is coarse but is still
+metadata the server keeps. The erase needs the device online. Pairing codes are short-lived lookup values, not secrets: the
+6-digit comparison is what authenticates. The native apps (provider `selfhosted`, keychain entry `selfhosted-token`) still
+hold the library token; their migration is deferred (docs/native.md). Tests: `server/test/devices.test.js` DV-01–DV-12,
+`app/test/j-devices.test.js` JDV-01–06, `app/test/j-devices.smoke.js` JDS-01–10.
+
 ## 6. Plug-in sandbox
 
 A plug-in runs in `<iframe sandbox="allow-scripts">` without `allow-same-origin`, so it has an opaque origin: no access to the
@@ -905,7 +1011,11 @@ reach the library on the server (write, delete), not only decrypt a copy; before
 the token gets 401 on the very next request on every route (snapshot and delta sync, REST, CalDAV, events, token
 management: authentication looks the hash up per request), the event streams opened with it are closed, and every secret
 created through the phrase sign-in (API and capture tokens, secret addresses, webhook URLs, shared-space member tokens: the
-server tags them `viaRecovery` when they are made) is revoked with it, so a signed-in device keeps no back door. Replacing
+server tags them `viaRecovery` when they are made) is revoked with it, so a signed-in device keeps no back door. Since
+package j-devices (section 5d) a device that signed in with the words registers a device credential of its own at its first
+sync and keeps only that: device credentials are not tagged `viaRecovery`, so turning phrase sign-in off does not remove a
+listed device (remove it in Settings → Sync → Devices; the dialog says so), while a changed phrase rotates the key and so
+signs every other device out. Replacing
 the token (a changed phrase) drops the same things for the old one. Removing the server token from the configuration also
 ends it. "Change recovery phrase…" (Settings → Sync → encryption, when the encryption uses a phrase) shows a new 12-word
 phrase, has it typed back, rotates the sync key to it (`SyncEnc.rotate`: a new salt; the next sync rewrites the whole sealed

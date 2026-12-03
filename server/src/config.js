@@ -86,6 +86,10 @@ function loadConfig(env = process.env) {
     rateWindowMs: int(env.TRELLIS_SYNC_RATE_WINDOW_MS, 60000),
     rateMax: int(env.TRELLIS_SYNC_RATE_MAX, 600), // per client IP, API routes only (the web app's static files are exempt)
     tokenRateMax: int(env.TRELLIS_SYNC_TOKEN_RATE_MAX, 1200), // per token (several devices share one), same window; 0 = off
+    // devices (src/devices.js, package j-devices): pairing requests per IP and wrong pairing codes per library in each rate window,
+    // how long a pairing request lasts, devices per library
+    pairRateMax: int(env.TRELLIS_SYNC_PAIR_RATE_MAX, 10), pairClaimFailMax: int(env.TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX, 10),
+    pairTtlMs: int(env.TRELLIS_SYNC_PAIR_TTL_MS, 10 * 60 * 1000), maxDevices: int(env.TRELLIS_SYNC_MAX_DEVICES, 100),
     maxMcpBody: int(env.TRELLIS_SYNC_MAX_MCP_BODY, 4 * MB), // MCP connector and broker requests
     hsts: bool(env.TRELLIS_SYNC_HSTS),
     // per-namespace storage budget over all attachments, capture audio and blobs (src/quota.js); unset = 2 GB (or the older

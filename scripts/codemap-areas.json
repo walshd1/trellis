@@ -1434,6 +1434,16 @@
    "to": "js/sync/server-on-web.js",
    "note": "From js/wave5-data.js (step 3), at its slot in section order. The style element also holds the e-mail form rules (tasks/email-reminders.js, next file)."
   },
+  "js/sync/devices.js": {
+   "area": "sync",
+   "to": "js/sync/devices.js",
+   "note": "j-devices: per-device credentials, removal and pairing (start-up stub; the rest is the devices Lazy group)."
+  },
+  "js/sync/devices-ui.js": {
+   "area": "sync",
+   "to": "js/sync/devices-ui.js",
+   "note": "j-devices: the devices Lazy group's UI (Settings → Sync → Devices, pairing, removal notices)."
+  },
   "js/tasks/email-reminders.js": {
    "area": "tasks",
    "to": "js/tasks/email-reminders.js",
@@ -1875,6 +1885,9 @@
    "area": "sync"
   },
   "lib/sync-merge.js": {
+   "area": "sync"
+  },
+  "lib/device-auth.js": {
    "area": "sync"
   },
   "lib/tw-prio.js": {

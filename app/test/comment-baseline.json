@@ -34,9 +34,9 @@
       "bigDoc": 216
     },
     "lib": {
-      "pct": 94.9,
-      "big": 333,
-      "bigDoc": 316
+      "pct": 95,
+      "big": 341,
+      "bigDoc": 324
     },
     "notes": {
       "pct": 100,
@@ -70,8 +70,8 @@
     },
     "security": {
       "pct": 100,
-      "big": 70,
-      "bigDoc": 70
+      "big": 72,
+      "bigDoc": 72
     },
     "settings": {
       "pct": 100,
@@ -85,8 +85,8 @@
     },
     "sync": {
       "pct": 100,
-      "big": 152,
-      "bigDoc": 152
+      "big": 179,
+      "bigDoc": 179
     },
     "tasks": {
       "pct": 100,

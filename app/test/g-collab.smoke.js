@@ -12,7 +12,9 @@
           encryption on with a generated recovery phrase and phrase sign-in (its switch starts off: A turns it on); a fresh
           device B signs in with only the words
           (the server address is this page's own) and gets the library; wrong words are refused with a message; the device
-          stores the derived token, never the words; A turns phrase sign-in off (after a confirmation) and the token stops working.
+          stores the derived token, never the words (then, at its first sync, its own device credential instead: j-devices);
+          A turns phrase sign-in off (after a confirmation) and the token stops working; B's device credential stays until it
+          is removed in Settings → Sync → Devices.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/g-collab.smoke.js   (ONLY=GCO-03 runs one) */
 "use strict";
 const { chromium } = require("playwright");
@@ -148,13 +150,16 @@ async function startServer() {
       await B.p.waitForFunction(() => Object.values(S.tasks).some(t => t.title === "Sealed secret task"), null, { timeout: 30000 });
       ok(true, "device B gets the library with only the 12 words");
       const kept = await B.ev(() => ({ w: TrellisStorage.meta.get("w5dServer", {}), meta: JSON.stringify(localStorage) }));
-      ok(/^trp_/.test(kept.w.token) && kept.w.url === h.base && !kept.meta.includes(words.split(" ").slice(0, 3).join(" ")), "B stores the address and the derived token, not the words");
+      // j-devices: at its first sync B registers a credential of its own (tdv_) with the phrase token and keeps only that
+      const trp = await B.ev(w => RecoveryPhrase.signInToken(w), words);
+      ok(/^tdv_/.test(kept.w.token) && !!kept.w.deviceId && kept.w.url === h.base && !kept.meta.includes(words.split(" ").slice(0, 3).join(" ")) && !kept.meta.includes(trp), "B stores the address and its own device credential, not the words or the phrase token");
       // A turns phrase sign-in off
       await A.ev(() => go("settings/sync")); await A.p.waitForSelector('[data-act="px-rp-off"]', { timeout: 10000 }); await A.p.click('[data-act="px-rp-off"]');
       await A.p.waitForSelector('#modalWrap [data-act="rp-off-go"]'); ok(/lose access at once/.test(await A.p.textContent("#modalWrap .rp-dlg")), "turning it off asks first and says signed-in devices lose access");
       await A.p.click('#modalWrap [data-act="rp-off-go"]'); await A.p.waitForFunction(() => RecoveryPhrase.test.unregistered === 200, null, { timeout: 10000 });
-      const st = await fetch(h.base + "/v1/recovery", { headers: { Authorization: "Bearer " + kept.w.token } });
+      const st = await fetch(h.base + "/v1/recovery", { headers: { Authorization: "Bearer " + trp } });
       ok(st.status === 401, "after Turn off phrase sign-in the token no longer signs in: " + st.status);
+      ok((await fetch(h.base + "/v1/data", { headers: { Authorization: "Bearer " + kept.w.token } })).status === 200, "a device already added keeps its own credential (remove it in Settings → Sync → Devices)");
       const errs = [A, B].flatMap(D => D.p.errs); if (errs.length) throw new Error("page errors: " + errs.join(" | "));
     } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
     finally { for (const c of ctxs) await c.close().catch(() => {}); if (h) h.close(); }
