@@ -30,6 +30,9 @@ function blankTask(now) {
 
 /* ---------- validation of client-writable task fields ---------- */
 const strArr = v => Array.isArray(v) && v.every(x => typeof x === "string");
+// round 11 (Taskwarrior row 200): time intervals {s, e[, k]} (ms) and tracked seconds per day, as the app keeps them
+const okInterval = x => !!x && typeof x === "object" && !Array.isArray(x) && Number.isSafeInteger(x.s) && Number.isSafeInteger(x.e) && x.e > x.s && x.e - x.s <= 7 * 864e5 && (x.k === undefined || x.k === "" || x.k === "alongside") && Object.keys(x).every(k => k === "s" || k === "e" || k === "k");
+const okTsd = v => !!v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length <= 5000 && Object.entries(v).every(([d, n]) => /^\d{4}-\d{2}-\d{2}$/.test(d) && typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 86400);
 const dateOrNull = v => v === null || (typeof v === "string" && DATE_RE.test(v));
 const TASK_FIELDS = {
   title: v => typeof v === "string" && v.trim().length > 0 && v.length <= 500,
@@ -54,6 +57,7 @@ const TASK_FIELDS = {
   location: v => typeof v === "string", color: v => v === null || typeof v === "string",
   percent: v => typeof v === "number" && v >= 0 && v <= 100,
   pushCount: v => Number.isInteger(v) && v >= 0, timeSpent: v => typeof v === "number" && v >= 0,
+  intervals: v => v === null || (Array.isArray(v) && v.length <= 100 && v.every(okInterval)), tsd: v => v === null || okTsd(v), tsdAt: v => v === null || Number.isSafeInteger(v),
   order: v => typeof v === "number", focusOrder: v => typeof v === "number",
   workspaceId: v => v === null || (typeof v === "string" && v.length <= 80), // app workspaces (js/projects/workspaces.js); absent = default
 };

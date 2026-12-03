@@ -87,6 +87,21 @@ trellis stats
 
 Every report takes a filter (`trellis +work summary`) and `--json`.
 
+## Time intervals
+
+`start` / `stop` record a time interval (with the time per day, as the app's timer does). Enter or correct one by clock
+time afterwards, Timewarrior style:
+
+```bash
+trellis 3 track 9:00 - 10:30               # today
+trellis 3 track 2026-11-15 23:30 - 0:30    # an end before the start runs past midnight
+trellis 3 info                             # lists Interval @1, @2 …
+trellis 3 track @2 9:15 - 10:00            # correct interval 2
+trellis 3 untrack @1                       # remove interval 1 (undo brings it back)
+```
+
+The app shows the same intervals in a task's details (Time intervals), where each one can be changed or deleted too.
+
 ## Shell completion
 
 ```bash

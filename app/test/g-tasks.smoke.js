@@ -5,6 +5,8 @@
    GTS-04 Todoist bug 3: "+Ann" in a shared space assigns the member Ann Lee; "+Zed" (no member) stays in the title.
    GTS-05 Vikunja bugs 2–3: CSV "Skip rows" re-detects the delimiter after a preamble line; the Vikunja preset shows the
           priority badge from High up.
+   GTS-06 Taskwarrior row 200: a time interval corrected and added by clock time in the drawer (past midnight too), deleted;
+          the tracked time per day follows; the Time dialog offers the same.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/g-tasks.smoke.js   (ONLY=GTS-01 runs one). */
 "use strict";
 const { chromium } = require("playwright");
@@ -111,6 +113,31 @@ const searchTitles = (ev, q) => ev(q => { go("search"); S.search = q; render(); 
     await ev(() => closeModal());
     const badge = await ev(() => { Presets.apply("vikunja"); const t = createTask({ title: "Medium one", status: "next", priority: 2 }); const u = createTask({ title: "High one", status: "next", priority: 3 }); return { min: S.settings.minPriorityBadge, med: rowMeta(t).some(x => /class="prio/.test(x)), high: rowMeta(u).some(x => /class="prio/.test(x)) }; });
     ok(badge.min === 3 && !badge.med && badge.high, "Vikunja preset: the priority badge from High up: " + JSON.stringify(badge));
+  });
+
+  await T("GTS-06", async ({ p, ev, ok, wait }) => {
+    const at = (h, m, d = 16) => new Date(2026, 10, d, h, m).getTime();
+    const id = await ev(([s, e]) => { const t = createTask({ title: "Write report", status: "next" }); t.intervals = [{ s, e }]; spAddSec(t, "2026-11-16", 1800); saveTask(t); openDrawer(t.id); return t.id; }, [at(10, 0), at(10, 30)]);
+    await p.waitForSelector('#drawer [data-act="tw2-iv"][data-v]', { timeout: 5000 });
+    await p.click('#drawer [data-act="tw2-iv"][data-v]');
+    await p.waitForSelector('form[data-form="tw2-iv"]', { timeout: 5000 });
+    ok(await ev(() => { const f = document.querySelector('form[data-form="tw2-iv"]'); return f.day.value === "2026-11-16" && f.from.value === "10:00" && f.to.value === "10:30"; }), "the dialog shows the interval's day and clock times");
+    await p.fill('form[data-form="tw2-iv"] input[name="from"]', "09:00"); await p.fill('form[data-form="tw2-iv"] input[name="to"]', "10:15");
+    await p.click('form[data-form="tw2-iv"] button.primary'); await wait(300);
+    const a = await ev(id => { const t = S.tasks[id]; return { iv: t.intervals, tsd: t.tsd, spent: t.timeSpent }; }, id);
+    ok(a.iv.length === 1 && a.iv[0].s === at(9, 0) && a.iv[0].e === at(10, 15) && a.tsd["2026-11-16"] === 4500 && a.spent === 75, "corrected to 09:00–10:15; tracked time follows: " + JSON.stringify(a));
+    await p.click('#drawer .tw2-iv > button[data-act="tw2-iv"]:not([data-v])');
+    await p.waitForSelector('form[data-form="tw2-iv"]', { timeout: 5000 });
+    await p.fill('form[data-form="tw2-iv"] input[name="day"]', "2026-11-15"); await p.fill('form[data-form="tw2-iv"] input[name="from"]', "23:30"); await p.fill('form[data-form="tw2-iv"] input[name="to"]', "00:30");
+    await p.click('form[data-form="tw2-iv"] button.primary'); await wait(300);
+    const b = await ev(id => { const t = S.tasks[id]; return { n: t.intervals.length, tsd: t.tsd, list: document.querySelectorAll("#drawer .tw2-ivl li").length }; }, id);
+    ok(b.n === 2 && b.tsd["2026-11-15"] === 1800 && b.tsd["2026-11-16"] === 6300 && b.list === 2, "an interval past midnight added by clock time, split over both days: " + JSON.stringify(b));
+    await p.click(`#drawer [data-act="tw2-iv"][data-v="${at(9, 0)}-${at(10, 15)}"]`);
+    await p.waitForSelector('[data-act="tw2-ivdel"]', { timeout: 5000 }); await p.click('[data-act="tw2-ivdel"]'); await wait(300);
+    const c = await ev(id => { const t = S.tasks[id]; return { n: t.intervals.length, tsd: t.tsd }; }, id);
+    ok(c.n === 1 && c.tsd["2026-11-16"] === 1800 && c.tsd["2026-11-15"] === 1800, "deleting an interval takes its time off: " + JSON.stringify(c));
+    await ev(id => { closeDrawer(); spDurDialog(id); }, id);
+    ok(await ev(() => !!document.querySelector('#modalWrap [data-act="tw2-iv"]')), "the Time dialog offers Add an interval by clock time");
   });
 
   await browser.close();

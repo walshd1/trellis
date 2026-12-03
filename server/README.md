@@ -805,6 +805,7 @@ On the server host, `trellis --data-dir /data …` reads `DATA_DIR/<namespace>/d
 trellis [filter] [next|list|all|completed|waiting|someday|projects|tags|export|count] [--json]
 trellis [filter] calendar [YYYY-MM|YYYY] | summary | burndown[.daily|.weekly|.monthly] | history[.daily|.weekly|.monthly|.annual] | stats
 trellis <ids or filter> [info|done|delete|start|stop|edit|modify <mods>|annotate <text>|denotate <text>|append <text>|prepend <text>|duplicate [mods]|purge]
+trellis <id> track [YYYY-MM-DD] HH:MM - HH:MM | track @n HH:MM - HH:MM | untrack @n   (time intervals by clock time; stop records one too)
 trellis add|log <text> [mods]      trellis import <file>|-      trellis undo      trellis tui
 trellis context [list|define <name> <filter>|delete <name>|<name>|none]
 trellis login [URL] | logout | config [<name> [<value>]] | key forget | help | --version
