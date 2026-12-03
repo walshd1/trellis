@@ -141,6 +141,7 @@ const timed = (ev, id) => ev(id => { const t0 = performance.now(); return Lazy.l
       const files = await ev(g => Lazy.list().find(x => x.id === g).files, g);
       const deps = await ev(g => (Lazy.list().find(x => x.id === g).needs || []), g);
       ok(!(await ev(g => Lazy.loaded(g), g)), `"${g}" is not loaded before first use`);
+      await ev(() => performance.setResourceTimingBufferSize(5000)); // 240+ start-up scripts fill the default 250-entry buffer
       await ctl("delay=150&match=" + encodeURIComponent("^(" + files.map(f => f.replace(/[.]/g, "\\.")).join("|") + ")$"));
       const r = await timed(ev, g); await ctl("delay=0&match=");
       timings[g] = r.ms;

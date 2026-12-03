@@ -42,6 +42,7 @@ const GROUPS = {
   flowsdata: { files: ["js/review/flows-data.js"], always: true }, // no switch: Settings → Data's export, restore and import plans (js/review/flows.js)
   calendar: { files: ["js/calendar/calendar-page.js", "js/calendar/lunar-festivals.js", "js/calendar/holidays.js", "js/calendar/week-numbers.js", "js/calendar/subscriptions-ui.js", "js/calendar/external-calendars-ui.js"], always: true }, // no switch: the calendar page, its decorations and Settings UI (js/calendar/calendar.js)
   slack: { files: ["js/integrations/slack.js"], always: true }, // no switch: Slack reminders, capture and Send to Slack (js/integrations/automation.js)
+  devices: { files: ["lib/device-auth.js", "js/sync/devices-ui.js"] }, // core, no switch: the Devices section, pairing, removal notices (js/sync/devices.js)
   gtasks: { files: ["js/integrations/google-tasks.js", "js/integrations/google-tasks-ui.js"] }, // no switch of its own: on while featCalSync is (Google Tasks sync, js/sync/auto-sync.js)
 };
 const ALL = Object.values(GROUPS).filter(g => !g.always).flatMap(g => g.files); // the files of the optional features
@@ -161,7 +162,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.on("docsorg") && !Lazy.list().find(g => g.id === "docsorg").key), "docsorg: always on (no switch; loaded on first use)");
     ok(await ev(() => Lazy.on("database") && !Lazy.list().find(g => g.id === "database").key), "database: always on (no key)");
     ok(await ev(() => Lazy.on("calendar") && !Lazy.list().find(g => g.id === "calendar").key), "calendar: always on (no key; the calendar page, loaded on first draw or when idle)");
-    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "calendar", "cite", "slack", "gtasks"])), "every group's when is covered above");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "calendar", "cite", "slack", "gtasks", "devices"])), "every group's when is covered above");
     ok(await ev(() => { const keep = S.settings; const at = s => { S.settings = s; try { return Lazy.on("gtasks"); } finally { S.settings = keep; } }; return [at({}), at({ featCalSync: false }), at({ featCalSync: true })].join(); }) === "true,false,true" && await ev(() => !Lazy.list().find(g => g.id === "gtasks").key), "gtasks: no switch of its own, on unless featCalSync is false");
   });
 
