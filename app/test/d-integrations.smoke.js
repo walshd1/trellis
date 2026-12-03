@@ -78,7 +78,11 @@ const T = async (id, h, allow, fn) => {
       const url = new URL(await ev(() => GXUI.lastAuthUrl));
       ok(url.origin === g.base && url.searchParams.get("code_challenge_method") === "S256" && url.searchParams.get("redirect_uri") === h.base + "/index.html" && !url.searchParams.has("client_secret"), "PKCE authorize URL back to this page, no secret");
       const back = new URL((await fetch(url.href, { redirect: "manual" })).headers.get("location"));
-      await ev(q => { history.replaceState(null, "", location.pathname + q + location.hash); return GXUI.finishSignIn(); }, back.search); await wait(400);
+      // The real hand-off: Google sends the browser back to a freshly loaded page, which finishes the sign-in while it starts
+      // (round-11 TickTick K1: it ran before the sync-server client existed, said "Google can't be reached" and threw the
+      // one-time code away). Load the redirect address itself, as the browser does.
+      await p.goto(back.href); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+      await p.waitForFunction(() => { const a = TrellisStorage.meta.get("gxGoogle"); return !!(a && a.accessToken) || !location.search; }, null, { timeout: 10000 }).catch(() => {}); await wait(400);
       ok(await ev(() => { const a = TrellisStorage.meta.get("gxGoogle"); return /^at-/.test(a.accessToken) && /^rt-/.test(a.refreshToken) && !location.search; }), "signed in: tokens kept on this device, URL cleaned");
       const tokenCall = g.state.calls.filter(c => c.path === "/token").pop();
       ok(tokenCall && new URLSearchParams(tokenCall.body).get("client_secret") === SECRET, "the sync server added the client secret it keeps");

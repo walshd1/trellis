@@ -72,7 +72,11 @@
 
   /* boot */
   setTimeout(() => {
-    finishSignIn();
+    // Finish an OAuth sign-in only once the app is ready: every start-up script has run by then, among them
+    // js/calendar/ics-fetch.js, which gives W6D.syncServer to the token exchange through the sync server. Earlier, a sign-in
+    // that came back to a freshly loaded page found no sync server, said "can't be reached" and lost the one-time code.
+    const finish = () => { if (S.ready) finishSignIn(); else setTimeout(finish, 50); };
+    finish();
     const go = () => { if (S.ready) autoOnOpen(); else setTimeout(go, 300); };
     setTimeout(go, W.bootDelayMs || 1200);
   }, 0);
