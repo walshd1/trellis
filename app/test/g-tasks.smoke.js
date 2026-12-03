@@ -7,6 +7,8 @@
           priority badge from High up.
    GTS-06 Taskwarrior row 200: a time interval corrected and added by clock time in the drawer (past midnight too), deleted;
           the tracked time per day follows; the Time dialog offers the same.
+   GTS-07 Taskwarrior row 192: Settings → Task editor layout → "Side panel beside the list" docks the details beside the list
+          in the Trellis look (the list shrinks, no scrim, rows stay clickable); off again restores the overlay.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/g-tasks.smoke.js   (ONLY=GTS-01 runs one). */
 "use strict";
 const { chromium } = require("playwright");
@@ -138,6 +140,24 @@ const searchTitles = (ev, q) => ev(q => { go("search"); S.search = q; render(); 
     ok(c.n === 1 && c.tsd["2026-11-16"] === 1800 && c.tsd["2026-11-15"] === 1800, "deleting an interval takes its time off: " + JSON.stringify(c));
     await ev(id => { closeDrawer(); spDurDialog(id); }, id);
     ok(await ev(() => !!document.querySelector('#modalWrap [data-act="tw2-iv"]')), "the Time dialog offers Add an interval by clock time");
+  });
+
+  await T("GTS-07", async ({ p, ev, ok, go, wait }) => {
+    await go("settings/focus");
+    await p.waitForSelector('[data-act-change="ux-el-dock"]', { state: "attached", timeout: 5000 });
+    await ev(() => { const c = document.querySelector('[data-act-change="ux-el-dock"]'); c.checked = true; c.dispatchEvent(new Event("change", { bubbles: true })); }); await wait(200);
+    ok(await ev(() => S.settings.editorLayout.dock === true && document.body.classList.contains("lf-dock") && document.body.dataset.uxEditor === "panel"), "the switch is saved and docks the panel (Trellis look)");
+    await go("inbox");
+    const ids = await ev(() => [createTask({ title: "First" }).id, createTask({ title: "Second" }).id]);
+    await ev(id => { render(); openDrawer(id); }, ids[0]); await wait(300);
+    const m = await ev(() => { const app = document.querySelector(".app"), sc = document.querySelector("#scrim"), dr = document.querySelector("#drawer"); return { mr: parseFloat(getComputedStyle(app).marginInlineEnd), scrim: !sc || getComputedStyle(sc).display === "none", appR: app.getBoundingClientRect().right, drL: dr.getBoundingClientRect().left }; });
+    ok(m.mr > 200 && m.scrim && m.appR <= m.drL + 1, "the list shrinks beside the open details, without a scrim: " + JSON.stringify(m));
+    await p.click(`#viewBody .row[data-id="${ids[1]}"]`, { position: { x: 120, y: 12 } });
+    await wait(300);
+    ok(await ev(id => S.openId === id, ids[1]), "another row stays clickable and opens in the panel");
+    await go("settings/focus");
+    await ev(() => { const c = document.querySelector('[data-act-change="ux-el-dock"]'); c.checked = false; c.dispatchEvent(new Event("change", { bubbles: true })); }); await wait(200);
+    ok(await ev(() => !S.settings.editorLayout.dock && !document.body.classList.contains("lf-dock")), "off again: the details overlay the list as before");
   });
 
   await browser.close();
