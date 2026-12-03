@@ -104,13 +104,13 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     };
   }
 
-  function openStream(req, res, ns, q) {
+  function openStream(req, res, ns, q, via = null) {
     const set = subs.get(ns) || new Set();
     if (set.size >= MAX_PER_NS || total >= MAX_TOTAL) throw new HttpError(503, "too many open event streams", { retryAfterMs: 30000 });
     const device = cleanDev(q.device) || cleanDev(req.headers["x-trellis-device"]);
     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no", Connection: "keep-alive" });
     if (res.socket && res.socket.setNoDelay) res.socket.setNoDelay(true);
-    const sub = { res, device };
+    const sub = { res, device, via };
     set.add(sub); subs.set(ns, set); total++;
     res.write(`retry: 5000\n\n`);
     write(sub, "hello", { device, presence: livePresence(ns), at: now() });
@@ -176,10 +176,10 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   }
 
   /** v1 routes: events, presence, PUT attachments/blobs/<hash>. */
-  async function route(req, res, { seg, M, ns, q, readJson, send }) {
+  async function route(req, res, { seg, M, ns, q, readJson, send, via = null }) {
     if (seg[0] === "events" && seg.length === 1) {
       if (M !== "GET") throw new HttpError(405, "method not allowed");
-      return openStream(req, res, ns, q || {});
+      return openStream(req, res, ns, q || {}, via);
     }
     if (seg[0] === "presence" && seg.length === 1) {
       if (M === "GET") return send(res, 200, { presence: livePresence(ns) });
@@ -197,13 +197,16 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     server.close = function (cb) { closeAll(); return c0(cb); };
     return server;
   }
+  /** End ns's open event streams that were opened with a sign-in of kind via ("recovery": the phrase sign-in was turned
+   * off or replaced, so a device signed in with the old words stops hearing about changes at once). */
+  function endVia(ns, via) { const set = subs.get(ns); if (set) for (const s of [...set]) if (s.via === via) { try { s.res.end(); } catch (e) { /* closed */ } } }
   function closeAll() { for (const set of subs.values()) for (const s of [...set]) { try { s.res.end(); } catch (e) { /* ignore */ } } }
   const stats = () => ({ streams: total, namespaces: subs.size });
 
   /** Another channel that wants the same "changed" nudges (after the same content-hash check): src/live.js. */
   const watch = w => { if (w && typeof w.has === "function" && typeof w.changed === "function") watchers.push(w); };
 
-  return { route, handles, attach, closeAll, stats, dataTouched, contentHash, watch };
+  return { route, handles, attach, closeAll, endVia, stats, dataTouched, contentHash, watch };
 }
 
 module.exports = { createW10Data, contentHash };

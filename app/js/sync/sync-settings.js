@@ -99,10 +99,16 @@ function pxEncHTML(cur) {
   } else {
     h += `<p class="muted px-note">${esc(pxT("enc.onText"))}${server ? " " + esc(pxT("enc.serverNote")) : ""}</p>
       <label class="switch"><input type="checkbox" data-act-change="px-enc-remember" ${st.remember ? "checked" : ""}><span>${esc(pxT("enc.remember"))}<div class="sub">${esc(pxT("enc.rememberWarn"))}</div></span></label>
-      ${cur.id === "selfhosted-web" ? `<div class="fl-inline px-rp-signin"><button type="button" class="btn sm" data-act="rp-open" data-v="restore">${esc(LX("rp.regSet", "Phrase sign-in…"))}</button><button type="button" class="btn sm" data-act="px-rp-off">${esc(LX("rp.regStop", "Turn off phrase sign-in"))}</button></div>` : ""}
-      <div class="fl-inline"><button type="button" class="btn sm" data-act="px-enc-lock">${esc(pxT("enc.lock"))}</button><button type="button" class="btn sm ${PX.encOffArm ? "danger" : ""}" data-act="px-enc-off" ${PX.encBusy ? "disabled" : ""}>${esc(PX.encOffArm ? pxT("enc.offConfirm") : pxT("enc.turnOff"))}</button></div>`;
+      <div class="fl-inline">${st.phrase ? `<button type="button" class="btn sm" data-act="rp-open" data-v="change" ${PX.encBusy ? "disabled" : ""}>${esc(LX("rp.change", "Change recovery phrase…"))}</button>` : ""}<button type="button" class="btn sm" data-act="px-enc-lock">${esc(pxT("enc.lock"))}</button><button type="button" class="btn sm ${PX.encOffArm ? "danger" : ""}" data-act="px-enc-off" ${PX.encBusy ? "disabled" : ""}>${esc(PX.encOffArm ? pxT("enc.offConfirm") : pxT("enc.turnOff"))}</button></div>`;
   }
-  return h + pxMsg(PX.encMsg, PX.encKind) + `</div>`;
+  return h + pxMsg(PX.encMsg, PX.encKind) + pxRpHTML(cur) + `</div>`;
+}
+/** Phrase sign-in on the web page's sync server (wave G): drawn by js/security/recovery-phrase.js (loaded here on first
+ * need, then Settings redraws) once that server is set up with a token. */
+function pxRpHTML(cur) {
+  if (cur.id !== "selfhosted-web" || !(pxMeta().get("w5dServer", {}) || {}).token) return "";
+  if (globalThis.RecoveryPhrase) return RecoveryPhrase.settingsHTML();
+  lzJS("security/recovery-phrase").then(() => pxRefresh()); return `<div class="px-rp-signin" data-rp-state="checking"></div>`;
 }
 /** Run an encryption change (prep: enable, unlock, rotate …) for passphrase pass; with a provider set, the keys are
  * derived inside SyncEnc.withPassphrase around a sync, so a wrong passphrase leaves nothing behind. Shows the result or
@@ -131,7 +137,7 @@ ACT["form:px-enc-on"] = f => {
 ACT["form:px-enc-join"] = f => { const pass = f.pass.value, rem = f.remember.checked; f.reset(); if (!pass) return; pxEncRun(pass, derive => SyncEnc.enable(pass, { remember: rem, derive })); };
 ACT["form:px-enc-unlock"] = f => { const pass = f.pass.value, rem = f.remember.checked; f.reset(); if (!pass) return; pxEncRun(pass, derive => SyncEnc.unlock(pass, { remember: rem, derive })); };
 ACT["px-enc-remember"] = el => { SyncEnc.setRemember(el.checked); };
-ACT["px-rp-off"] = () => { lzJS("security/recovery-phrase").then(() => ACT["rp-signin-off"]()); }; // phrase sign-in off on the server (wave G)
+ACT["px-rp-off"] = () => { lzJS("security/recovery-phrase").then(() => RecoveryPhrase.open("off")); }; // phrase sign-in off on the server, after a confirmation (wave G)
 ACT["rp-open"] = el => { lzJS("security/recovery-phrase").then(() => RecoveryPhrase.open(el.dataset.v)); }; // a generated 12-word phrase (FULL-ANYTYPE 103)
 ACT["px-enc-lock"] = () => { SyncEnc.lock(); PX.encMsg = pxT("enc.locked"); PX.encKind = ""; pxRefresh(); };
 ACT["px-enc-off"] = async () => {

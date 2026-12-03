@@ -882,11 +882,15 @@ COLL-06c, `server/test/space-collab.test.js` COL-04b.
 **Recovery phrase as the account (FULL-ANYTYPE 103), safest useful slice.** The 12 words still are the sync passphrase
 (PBKDF2 with the library's salt → the sync key, unchanged). New: with the Trellis Sync server on the web page, the device can
 also register a *sign-in token* derived from the words, `trp_` + base64url(HKDF-SHA256(the phrase's 128 bits, zero salt,
-info `trellis-recovery-signin-v1`)) (`PUT /v1/recovery`, a switch on the phrase screens, on by default, with the warning that
-the words then open and change the library). The server stores only its SHA-256 (like every secret), one per library, and
-accepts it as the library's own token while the server-config token it was registered under stays configured; only that
-token (or the sign-in itself) can register, replace or revoke it (`DELETE /v1/recovery`, "Turn off phrase sign-in" in
-Settings → Sync); API and space member tokens get 403. A new device needs only the server address and the words ("Sign in
+info `trellis-recovery-signin-v1`)) (`PUT /v1/recovery`). **Off by default** (package i-phrase): nothing registers a
+sign-in token unless the person turns it on, with the "Let these words sign in…" switch on the phrase screens (unchecked) or
+Settings → Sync → "Turn on phrase sign-in…" (the words typed again and checked to open this device's sync key), both with the
+warning that the words then open and change the library. The server stores only its SHA-256 (like every secret), one per
+library, and accepts it as the library's own token while the server-config token it was registered under stays configured.
+Who may manage it: only that server-config token can register or replace it (`PUT`); a request signed in with the
+recovery token itself may `GET` and `DELETE` (revoke itself) but gets 403 `recovery_self` on `PUT`, so a device that signed
+in with the words can never re-register itself (after a revoke it holds nothing that authenticates; before, it cannot swap in
+words of its own choosing). API and space member tokens get 403. A new device needs only the server address and the words ("Sign in
 with a recovery phrase"; the address is prefilled with the page's own origin, which is the server when it serves the app, or
 comes from a pasted line holding both): it derives the token, checks it, saves the address and token as an ordinary web
 provider, turns encryption on with the words and syncs. Properties kept: the token and the sync key come from the words by
@@ -895,11 +899,27 @@ cannot derive the key or read the library; the token has 256 bits from a 128-bit
 failed sign-ins meet the existing per-IP limit); the words are never sent or stored (the new device keeps the derived
 token, as it would a typed one). What changes, and is the point: anyone holding the words and the address can now also
 reach the library on the server (write, delete), not only decrypt a copy; before, that needed the separate server token.
-Turning sign-in off, or removing the server token from the configuration, ends it. Deferred, with the plan in
+
+**Revoking and changing it.** Settings → Sync shows the server's state (`GET /v1/recovery`: "On since <date>" / "Off").
+"Turn off phrase sign-in" asks first ("devices that signed in with the words lose access at once") and sends `DELETE`:
+the token gets 401 on the very next request on every route (snapshot and delta sync, REST, CalDAV, events, token
+management: authentication looks the hash up per request), the event streams opened with it are closed, and every secret
+created through the phrase sign-in (API and capture tokens, secret addresses, webhook URLs, shared-space member tokens: the
+server tags them `viaRecovery` when they are made) is revoked with it, so a signed-in device keeps no back door. Replacing
+the token (a changed phrase) drops the same things for the old one. Removing the server token from the configuration also
+ends it. "Change recovery phrase…" (Settings → Sync → encryption, when the encryption uses a phrase) shows a new 12-word
+phrase, has it typed back, rotates the sync key to it (`SyncEnc.rotate`: a new salt; the next sync rewrites the whole sealed
+copy under the new key, also on a delta-sync server) and, when phrase sign-in is on, `PUT`s the new words' token (replace):
+the old words then neither open newly written data nor sign in. If that `PUT` fails, the dialog says so (the key already
+rotated; the old words still sign in until it is retried or phrase sign-in is turned off) and offers Try again / Turn off;
+the new phrase stays only in the open dialog's memory. When the key changed some other way after the words were registered
+(a typed "Change sync passphrase", device meta `rpSignin.salt` differs), Settings warns and offers "Update phrase sign-in…"
+or Turn off. Residual: older sealed copies written under the old key (a backup, a device's own file on a folder provider)
+still open with the old words, as with any passphrase rotation. Deferred, with the plan in
 docs/P2P-MULTIUSER-PLAN.md "Recovery phrase as the account": the native desktop and mobile providers (their token lives in the
 platform keychain), finding the server from the words alone (it would need a directory service), and restoring shared-space
-memberships and settings that do not sync. Tests: `server/test/recovery-signin.test.js` RS-01…04, `app/test/g-collab.smoke.js`
-GCO-04.
+memberships and settings that do not sync. Tests: `server/test/recovery-signin.test.js` RS-01…08, `app/test/g-collab.smoke.js`
+GCO-04, `app/test/i-phrase.smoke.js` IPH-01…06.
 
 ### Wave H: Google Tasks two-way sync (package h-gtasks)
 
