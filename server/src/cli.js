@@ -13,6 +13,7 @@
  *   trellis <ids or filter> done|delete|start|stop|info|edit|modify <mods>|annotate <text>|denotate <text>
  *                           append <text>|prepend <text>|duplicate [mods]|purge
  *   trellis context [list|define|delete|<name>|none] | undo | tui | config [name [value]]
+ *   trellis completion bash|zsh|fish | _commands | _projects | _tags   shell completion (src/cli/completion.js)
  *   rc.<name>=<value> on any command line; settings and aliases in the rc file (src/cli/rc.js)
  */
 const os = require("node:os");
@@ -25,13 +26,14 @@ const { createClient, ApiError, checkUrl } = require("./cli/http");
 const M = require("./cli/model");
 const B = require("./cli/backends");
 const RC = require("./cli/rc");
+const COMP = require("./cli/completion");
 const { safeJsonParse } = require("./security");
 
 const VERSION = require("../package.json").version;
 const TEXT_REPORTS = ["count", "calendar", "summary", "stats", "burndown", "burndown.daily", "burndown.weekly", "burndown.monthly", "history", "history.daily", "history.weekly", "history.monthly", "history.annual"];
-const READ_CMDS = new Set([...M.REPORT_NAMES, "projects", "tags", "export", "info", ...TEXT_REPORTS]);
+const READ_CMDS = new Set([...M.REPORT_NAMES, "projects", "tags", "export", "info", "_projects", "_tags", ...TEXT_REPORTS]);
 const ID_CMDS = new Set(["done", "delete", "start", "stop", "modify", "annotate", "denotate", "edit", "info", "append", "prepend", "duplicate", "purge"]);
-const OTHER_CMDS = new Set(["add", "log", "undo", "tui", "login", "logout", "help", "version", "key", "config", "import", "context"]);
+const OTHER_CMDS = new Set(["add", "log", "undo", "tui", "login", "logout", "help", "version", "key", "config", "import", "context", "completion", "_commands", "_projects", "_tags"]);
 const ALL_CMDS = new Set([...READ_CMDS, ...ID_CMDS, ...OTHER_CMDS]);
 const ALIASES = { ls: "list", rm: "delete", del: "delete", mod: "modify", ann: "annotate", show: "info", complete: "done", dup: "duplicate", cal: "calendar", "?": "help" };
 /** Commands that ask before changing more than `bulk` tasks at once (Taskwarrior's rc.bulk, default 3). */
@@ -109,6 +111,8 @@ Changes (ids, or a filter: every task it matches; more than 3 tasks ask first):
   import <file>|-         Taskwarrior JSON (task export), through the app's importer; known uuids are updated
   undo                    revert the last change this client made (repeatable)
   tui                     full-screen view (press ? inside for keys)
+  completion bash|zsh|fish  print a shell completion script: eval "$(trellis completion bash)" in ~/.bashrc,
+                          source <(trellis completion zsh) in ~/.zshrc; it lists _commands, _projects and _tags
 
 Contexts (shared with the app's Taskwarrior contexts):
   context list | context define <name> <filter> | context <name> | context none | context delete <name>
@@ -154,6 +158,8 @@ async function main(argv, io = {}) {
     if (cmd === "logout") { const c = config.load(); delete c.token; delete c.encKey; config.save(c); out("Logged out: the token (and any stored encryption key) was removed from " + config.file); return 0; }
     if (cmd === "key") { if (args[0] !== "forget") throw new CliError("usage: trellis key forget", 2); const c = config.load(); delete c.encKey; config.save(c); out("The stored encryption key was removed."); return 0; }
     if (cmd === "config") return configCmd(ctx, args, file.values);
+    if (cmd === "completion") { const sc = COMP.script(args[0]); if (!sc) throw new CliError("usage: trellis completion bash|zsh|fish", 2); io.stdout.write(sc); return 0; }
+    if (cmd === "_commands") { out(COMP.commands(ALL_CMDS, ALIASES, rc).join("\n")); return 0; }
     ctx.backend = backendFor(ctx);
     if (cmd === "tui") return await require("./cli/tui").runTui({ backend: ctx.backend, ctx, input: io.stdin, output: io.stdout, env: io.env, signals: io.stdin === process.stdin });
     return await runCommand(ctx, cmd, filter, args);
@@ -322,6 +328,8 @@ async function runCommand(ctx, cmd, filter, args, picked = null) {
   if (M.REPORTS[cmd]) return report(ctx, cmd, data, words, await contextFilter(ctx, data));
   if (TEXT_REPORTS.includes(cmd)) return textReport(ctx, cmd, data, words, await contextFilter(ctx, data));
   if (cmd === "projects") return projects(ctx, data, words);
+  if (cmd === "_projects") { const l = COMP.projectNames(data, M.projPath); if (l.length) out(l.map(x => term.clean(x)).join("\n")); return 0; }
+  if (cmd === "_tags") { const l = COMP.tagNames(data, M.isOpen); if (l.length) out(l.map(x => term.clean(x)).join("\n")); return 0; }
   if (cmd === "tags") return tags(ctx, data, words);
   if (cmd === "export") {
     const f = M.compileFilter(words, { projects: data.projects, tasks: data.tasks, active: lib.active, now: ctx.now });

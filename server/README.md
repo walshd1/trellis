@@ -808,6 +808,7 @@ trellis <ids or filter> [info|done|delete|start|stop|edit|modify <mods>|annotate
 trellis add|log <text> [mods]      trellis import <file>|-      trellis undo      trellis tui
 trellis context [list|define <name> <filter>|delete <name>|<name>|none]
 trellis login [URL] | logout | config [<name> [<value>]] | key forget | help | --version
+trellis completion bash|zsh|fish | _commands | _projects | _tags   (shell completion; the script calls the three helpers)
 rc.<name>=<value> on any command line; rc file ~/.config/trellis/trellisrc (or $TRELLISRC): defaultwidth color bulk confirmation default.command context alias.<name>
 options: --json --color --no-color --width N --insecure-http --encrypted --store-key --data-dir DIR --namespace HEX --url URL --yes
 env: TRELLIS_URL TRELLIS_TOKEN TRELLIS_PASSPHRASE TRELLIS_CONFIG_DIR XDG_CONFIG_HOME NO_COLOR VISUAL EDITOR

@@ -87,6 +87,17 @@ trellis stats
 
 Every report takes a filter (`trellis +work summary`) and `--json`.
 
+## Shell completion
+
+```bash
+eval "$(trellis completion bash)"                               # in ~/.bashrc
+source <(trellis completion zsh)                                # in ~/.zshrc, after compinit
+trellis completion fish > ~/.config/fish/completions/trellis.fish
+```
+
+Tab completes command words (and your aliases), `project:<path>` (dotted paths such as `Home.Garden`) and `+tag` / `-tag`
+from your data; the scripts call `trellis _commands`, `trellis _projects` and `trellis _tags`, which you can use yourself.
+
 ## Settings and aliases
 
 `rc.<name>=<value>` (or `rc.<name>:<value>`) on any command line sets something for that command only. For good, use
