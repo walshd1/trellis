@@ -1,37 +1,50 @@
-Todoist: Coverage 95.3% (incl. partial 96.3%), rows 151, Present 141, Partial 3, Missing 2, Different 2, N/A 1, Native 2; bugs 4
+# Todoist — full benchmark, Round 11
 
-# Trellis vs Todoist — full benchmark, round 10
+| | |
+|---|---|
+| Tool | Todoist |
+| Source basis | knowledge-based (Todoist help-centre behaviour from memory; network blocked) + Trellis code at e00e7ca3 |
+| Date | 2026-12-03 |
+| Trellis commit | e00e7ca3 (branch feat/sync-and-native), frozen copy |
+| Round | Round 11 (auditor a11-e) |
+| Previous report | docs/benchmarks/FULL-TODOIST.md (round 10: 151 rows, Present 141, Partial 3, Missing 2, Different 2, N/A 1, Native 2 → 95.3% (96.3% incl. partial), 4 bugs) |
 
-- **Tool:** Todoist (closed source)
-- **Source basis:** knowledge-based. Outside documentation could not be fetched from this container (outbound hosts blocked), so the checklist comes from the round-9 report and my own knowledge of Todoist as of 2025–2026; rows marked "(uncertain)" are features I am not sure the product has.
-- **Date:** 2026-12-01
-- **Trellis commit:** `19884b22` (frozen copy in `fullbench/r10/ticktick-todoist/trellis`, no .git; app/vendor included; PWA built from it with `node scripts/build-web.js pwa`).
-- **Auditor:** independent, round 10. Previous report and builder claims (`docs/benchmarks/FULL-TODOIST.md`) used only as a starting checklist; every status below comes from my own tests.
-- **Method:** RUBRIC.md + R10-BRIEF.md. Playwright Chromium on the frozen copy (file:// local mode, locale en-US, 1280×860; 400×860 dark for layout rows; clock pinned to 2026-11-16 10:00 except real-time server/sync tests). CDN libraries were served from the copy's app/vendor through request routing (the container blocks the CDNs). Todoist-syntax tests set quickAddMode "todoist"; look rows choose the look through Settings → Appearance like a user. Server rows ran against the copy's real server (`node src/server.js`, PWA served at /) with my own fakes: SMTP sink, webhook / Slack catch server, an HTTPS Web Push service (self-signed CA; VAPID checked, aes128gcm payload decrypted with my own RFC 8291 code), a Microsoft Graph calendar fake, an iCal feed and an OpenAI-compatible AI fake. Lazy modules were not preloaded except where a test says so (first use loaded them). Any page error fails a test.
-- **Tests:** folder `fullbench/r10/ticktick-todoist/`: single runner `run.js` (`NODE_PATH=/opt/node22/lib/node_modules node run.js [regex]`), shared harness `lib.js`, server fakes `srv.js`, test files `tests-*.js`, mapping `rows.js`, report generator `gen.js`. Results: `results-todoist.json` (row → status + each test pass/fail + message) and `results-all.json` (every test).
+Auditor a11-e re-tested every row on a frozen copy of e00e7ca3 (`git archive`, app/vendor copied, node_modules linked), Missing/Partial rows first, then the rest. Nothing under /home/user/trellis was changed.
+
+- Browser: Playwright Chromium, one browser at a time, a fresh context per test, 1280×860 (phone rows also at 400×860, dark where relevant), clock pinned to 2026-11-16 10:00 unless the test needs real time. Any page error fails the test.
+- The page's three CDN libraries (Sortable, marked, DOMPurify) are answered from the app's own vendored copies (tree/app/vendor) and KaTeX 0.16.9 from the npm package copy whose SRI hash matches; every other outside request is aborted.
+- Server rows ran against the copy's real Trellis Sync server (server/src/server.js) as a child process. Accounts are local fakes written for this audit (t/fakes.js): an SMTP sink, a webhook receiver, a Google OAuth + Calendar v3 fake (PKCE, token refresh, events), a Microsoft Graph fake, a Web Push service that decrypts RFC 8291 payloads with the server's own key, and an OpenAI-compatible AI endpoint (chat + transcription).
+- Installed-app rows ran against the PWA build dist/web-pwa served over http by the frozen copy's sync server with the service worker on (offline reload, share target, file handler via launchQueue, shortcuts, notification actions, Background Sync, Document Picture-in-Picture).
+- Single runner: `NODE_PATH=/opt/node22/lib/node_modules node t/run.js [id-regex]` → t/results.json (test id → rows, pass, message); `node t/gen.js` writes this report and t/results-rows.json (row id → status, pass/fail, messages).
 
 ## Score
 
-| Rows | Present | Partial | Missing | Different by design | N/A (web) | Native — not testable | Denominator | Coverage | Coverage incl. partial |
-|---|---|---|---|---|---|---|---|---|---|
-| 151 | 141 | 3 | 2 | 2 | 1 | 2 | 148 | **95.3%** | **96.3%** |
+| Status | Rows |
+|---|---|
+| Present | 142 |
+| Partial | 5 |
+| Missing | 1 |
+| Different by design | 1 |
+| N/A (web) | 1 |
+| Native — not testable here | 1 |
+| **Total rows** | **151** |
 
-Round 9 (b99e899, other auditor): 151 rows, Present 141, Partial 2, Missing 3, Different 2, N/A 1, Native 2 → 95.3% (95.9% incl. partial).
-
-Coverage = Present ÷ (rows − N/A − Native). Incl. partial = (Present + 0.5 × Partial) ÷ same denominator.
+**Coverage = Present ÷ (rows − N/A − Native) = 142 ÷ 149 = 95.3%**  
+**Coverage incl. partial = (Present + 0.5 × Partial) ÷ 149 = (142 + 0.5 × 5) ÷ 149 = 97.0%**  
+Round 10: 151 rows, Present 141, Partial 3, Missing 2, Different 2, N/A 1, Native 2 → 95.3% (96.3% incl. partial), 4 bugs.
 
 ## Group breakdown
 
-| Group | Rows | Present | Partial | Missing | Different | N/A | Native | Coverage | Incl. partial |
+| Group | Rows | Present | Partial | Missing | Diff. by design | N/A (web) | Native | Coverage | incl. partial |
 |---|---|---|---|---|---|---|---|---|---|
-| Quick add | 20 | 20 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
-| Dates | 7 | 6 | 1 | 0 | 0 | 0 | 0 | 85.7% | 92.9% |
+| Quick add | 20 | 19 | 1 | 0 | 0 | 0 | 0 | 95.0% | 97.5% |
+| Dates | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Recurring | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
-| Reminders | 7 | 6 | 0 | 0 | 0 | 1 | 0 | 100.0% | 100.0% |
+| Reminders | 7 | 5 | 1 | 0 | 0 | 1 | 0 | 83.3% | 91.7% |
 | Views | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Projects | 11 | 11 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Collaboration | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
-| Sections | 7 | 6 | 0 | 0 | 1 | 0 | 0 | 85.7% | 85.7% |
+| Sections | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Sub-tasks | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Priorities | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Labels | 4 | 4 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
@@ -40,226 +53,244 @@ Coverage = Present ÷ (rows − N/A − Native). Incl. partial = (Present + 0.5 
 | History | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Productivity | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Templates | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
-| Integrations | 11 | 7 | 2 | 1 | 1 | 0 | 0 | 63.6% | 72.7% |
+| Integrations | 11 | 8 | 1 | 1 | 1 | 0 | 0 | 72.7% | 77.3% |
 | Keyboard | 6 | 5 | 0 | 0 | 0 | 0 | 1 | 100.0% | 100.0% |
-| Platform | 6 | 4 | 0 | 1 | 0 | 0 | 1 | 80.0% | 80.0% |
+| Platform | 6 | 4 | 2 | 0 | 0 | 0 | 0 | 66.7% | 83.3% |
 | Customisation | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tasks | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 
-## Checklist completeness
-
-Re-checked against Todoist's personal-use features. No rows added or removed: the 151 round-9 rows cover quick add, dates, recurring, reminders, views, projects, collaboration, sections, sub-tasks, labels, filters, comments, history, productivity, templates, integrations, keyboard, platform and look. Row wording is my own.
-
 ## Full table
 
-| # | Group | Feature (reference behaviour) | Source | Status | Evidence (test → result, file:test) | Gap note |
+Evidence: test id, ✓ passed / ✗ failed in the final run, and where it lives (file:test). All scripts are in this folder's t/ (runner t/run.js, results t/results.json, per row t/results-rows.json).
+
+| # | Group | Feature | Source | Status | Evidence | Gap note |
 |---|---|---|---|---|---|---|
-| 1 | Quick add | Quick Add composer reachable from any view (q / + button) | knowledge-based | Present | A-td-composer pass (tests-a-capture.js:T['A-td-composer']) |  |
-| 2 | Quick add | Natural-language dates ("tomorrow", "in 3 days", "next fri") | knowledge-based | Present | A-td-dates pass (tests-a-capture.js:T['A-td-dates']) |  |
-| 3 | Quick add | Natural-language times ("at 5pm", "17:00") | knowledge-based | Present | A-td-times pass (tests-a-capture.js:T['A-td-times']) |  |
-| 4 | Quick add | Recognised tokens highlighted inline while typing | knowledge-based | Present | A-td-highlight pass (tests-a-capture.js:T['A-td-highlight']) |  |
-| 5 | Quick add | #Project files the task in an existing project | knowledge-based | Present | A-td-project pass (tests-a-capture.js:T['A-td-project']) | A full multi-word name typed after # ("#Launch the club newsletter") picks the project but leaves the rest of the name in the title (bug, Low). |
-| 6 | Quick add | Unknown #Name creates that project (uncertain) | knowledge-based | Present | A-td-newproj pass (tests-a-capture.js:T['A-td-newproj']) |  |
-| 7 | Quick add | "#Project /Section" puts the task in that section | knowledge-based | Present | A-td-section pass (tests-a-capture.js:T['A-td-section']) |  |
-| 8 | Quick add | @label adds labels | knowledge-based | Present | A-td-label pass (tests-a-capture.js:T['A-td-label']) |  |
-| 9 | Quick add | p1–p4 set priority | knowledge-based | Present | A-td-prio pass (tests-a-capture.js:T['A-td-prio']) |  |
-| 10 | Quick add | +name assigns the task to a collaborator | knowledge-based | Present | A-td-assign pass (tests-a-capture.js:T['A-td-assign']); I-share-assign pass (tests-i-collab.js:T['I-share-assign']) | Real members only in a shared space (Labs, sync server); "+Ann" alone stays free text when the member is "Ann Lee". |
-| 11 | Quick add | "!" token adds a reminder (!3pm, !30 min before) | knowledge-based | Present | A-td-reminder pass (tests-a-capture.js:T['A-td-reminder']) |  |
-| 12 | Quick add | {date} sets a deadline separate from the date | knowledge-based | Present | A-td-deadline pass (tests-a-capture.js:T['A-td-deadline']) |  |
-| 13 | Quick add | "for 45 min" / "for 1h 30m" sets a duration | knowledge-based | Present | A-td-duration pass (tests-a-capture.js:T['A-td-duration']) |  |
-| 14 | Quick add | Description line in the composer | knowledge-based | Present | A-td-desc pass (tests-a-capture.js:T['A-td-desc']) | A note field under the composer (Alt+2), not a second line in the box. |
-| 15 | Quick add | Pasting several lines offers one task per line | knowledge-based | Present | A-paste-lines pass (tests-a-capture.js:T['A-paste-lines']) |  |
-| 16 | Quick add | Click a highlighted token to keep it as plain text | knowledge-based | Present | A-td-literal pass (tests-a-capture.js:T['A-td-literal']) |  |
-| 17 | Quick add | Setting to turn off smart date recognition | knowledge-based | Present | A-td-nodetect pass (tests-a-capture.js:T['A-td-nodetect']) |  |
-| 18 | Quick add | Typing # or @ suggests projects / labels | knowledge-based | Present | A-td-suggest pass (tests-a-capture.js:T['A-td-suggest']) |  |
-| 19 | Dates | Date picker with Today / Tomorrow / Next week / No date and a calendar | knowledge-based | Present | D-td-datepicker pass (tests-d-time.js:T['D-td-datepicker']) |  |
-| 20 | Dates | Time zone per task (floating or fixed) | knowledge-based | Present | D-td-tz pass (tests-d-time.js:T['D-td-tz']) |  |
-| 21 | Dates | Separate date and deadline, both shown | knowledge-based | Present | D-td-date-deadline pass (tests-d-time.js:T['D-td-date-deadline']) |  |
-| 22 | Dates | Timed tasks with a duration shown as a block in calendar layouts | knowledge-based | Partial | D-td-duration-block FAIL (tests-d-time.js:T['D-td-duration-block']) | A task with a Todoist date and time ("tomorrow 10am for 90 min", stored as planned) is not on the Week / Day time grid: it sits in "Plan next actions" as unscheduled; only start-dated tasks become blocks (bug, Medium). (supporting test failed: D-td-duration-block) |
-| 23 | Dates | One-click Reschedule of all overdue tasks in Today | knowledge-based | Present | D-td-resched-overdue pass (tests-d-time.js:T['D-td-resched-overdue']) |  |
-| 24 | Dates | Smart reschedule suggestions (days by load) | knowledge-based | Present | D-td-suggested pass (tests-d-time.js:T['D-td-suggested']) |  |
-| 25 | Recurring | Recurring phrases in Quick Add | knowledge-based | Present | A-tt-repeat pass (tests-a-capture.js:T['A-tt-repeat']); D-td-timeofday pass (tests-d-time.js:T['D-td-timeofday']) |  |
-| 26 | Recurring | Complex patterns: every 2nd tue, last day, weekday, every 3 months | knowledge-based | Present | D-td-complex pass (tests-d-time.js:T['D-td-complex']) |  |
-| 27 | Recurring | "every!" schedules from completion | knowledge-based | Present | D-td-everybang pass (tests-d-time.js:T['D-td-everybang']) |  |
-| 28 | Recurring | "starting", "until", "for N times" bound the series | knowledge-based | Present | D-td-bounds pass (tests-d-time.js:T['D-td-bounds']) |  |
-| 29 | Recurring | Completing a recurring task moves it to the next date | knowledge-based | Present | D-td-advance pass (tests-d-time.js:T['D-td-advance']) |  |
-| 30 | Recurring | Skip one occurrence / complete forever | knowledge-based | Present | D-td-skip-forever pass (tests-d-time.js:T['D-td-skip-forever']) |  |
-| 31 | Reminders | Reminder at a date and time, shown when due | knowledge-based | Present | D-multi-rem pass (tests-d-time.js:T['D-multi-rem']) |  |
-| 32 | Reminders | Relative reminder ("15 min before") that fires | knowledge-based | Present | D-multi-rem pass (tests-d-time.js:T['D-multi-rem']) |  |
-| 33 | Reminders | Automatic default reminder for timed tasks | knowledge-based | Present | D-default-timed pass (tests-d-time.js:T['D-default-timed']) |  |
+| 1 | Quick add | Quick Add composer reachable from any view (q / + button) | knowledge-based | Present | TDA-01 ✓ (t/td-a.js:T("TDA-01")) |  |
+| 2 | Quick add | Natural-language dates ("tomorrow", "in 3 days", "next fri") | knowledge-based | Present | TDA-02 ✓ (t/td-a.js:T("TDA-02")) |  |
+| 3 | Quick add | Natural-language times ("at 5pm", "17:00") | knowledge-based | Present | TDA-02 ✓ (t/td-a.js:T("TDA-02")) |  |
+| 4 | Quick add | Recognised tokens highlighted inline while typing | knowledge-based | Present | TDA-05 ✓ (t/td-a.js:T("TDA-05")) |  |
+| 5 | Quick add | #Project files the task in an existing project | knowledge-based | Present | TDA-03 ✓ (t/td-a.js:T("TDA-03")), TDA-04 ✓ (t/td-a.js:T("TDA-04")) |  |
+| 6 | Quick add | Unknown #Name creates that project (uncertain) | knowledge-based | Present | TDA-03 ✓ (t/td-a.js:T("TDA-03")) |  |
+| 7 | Quick add | "#Project /Section" puts the task in that section | knowledge-based | Present | TDA-03 ✓ (t/td-a.js:T("TDA-03")) |  |
+| 8 | Quick add | @label adds labels | knowledge-based | Present | TDA-02 ✓ (t/td-a.js:T("TDA-02")) |  |
+| 9 | Quick add | p1–p4 set priority | knowledge-based | Present | TDA-02 ✓ (t/td-a.js:T("TDA-02")) |  |
+| 10 | Quick add | +name assigns the task to a collaborator | knowledge-based | Partial | TDA-07 ✓ (t/td-a.js:T("TDA-07")), TDG-06 ✓ (t/td-g.js:T("TDG-06")) | Full names work ("+Ann Lee" assigns the space member, Ann's device lists it under Assigned to me). "+Ann" for member "Ann Lee" still assigns nobody and drops the name from the title (round-10 bug 3, still there); Todoist suggests collaborators after +. |
+| 11 | Quick add | "!" token adds a reminder (!3pm, !30 min before) | knowledge-based | Present | TDA-06 ✓ (t/td-a.js:T("TDA-06")) |  |
+| 12 | Quick add | {date} sets a deadline separate from the date | knowledge-based | Present | TDA-02 ✓ (t/td-a.js:T("TDA-02")) |  |
+| 13 | Quick add | "for 45 min" / "for 1h 30m" sets a duration | knowledge-based | Present | TDA-02 ✓ (t/td-a.js:T("TDA-02")) |  |
+| 14 | Quick add | Description line in the composer | knowledge-based | Present | TDA-06 ✓ (t/td-a.js:T("TDA-06")) |  |
+| 15 | Quick add | Pasting several lines offers one task per line | knowledge-based | Present | TDA-06 ✓ (t/td-a.js:T("TDA-06")) |  |
+| 16 | Quick add | Click a highlighted token to keep it as plain text | knowledge-based | Present | TDA-05 ✓ (t/td-a.js:T("TDA-05")) |  |
+| 17 | Quick add | Setting to turn off smart date recognition | knowledge-based | Present | TDA-05 ✓ (t/td-a.js:T("TDA-05")) |  |
+| 18 | Quick add | Typing # or @ suggests projects / labels | knowledge-based | Present | TDA-03 ✓ (t/td-a.js:T("TDA-03")) |  |
+| 19 | Dates | Date picker with Today / Tomorrow / Next week / No date and a calendar | knowledge-based | Present | TDB-01 ✓ (t/td-b.js:T("TDB-01")) |  |
+| 20 | Dates | Time zone per task (floating or fixed) | knowledge-based | Present | TDB-02 ✓ (t/td-b.js:T("TDB-02")) |  |
+| 21 | Dates | Separate date and deadline, both shown | knowledge-based | Present | TDB-01 ✓ (t/td-b.js:T("TDB-01")) |  |
+| 22 | Dates | Timed tasks with a duration shown as a block in calendar layouts | knowledge-based | Present | TDB-03 ✓ (t/td-b.js:T("TDB-03")) |  |
+| 23 | Dates | One-click Reschedule of all overdue tasks in Today | knowledge-based | Present | TDB-04 ✓ (t/td-b.js:T("TDB-04")) |  |
+| 24 | Dates | Smart reschedule suggestions (days by load) | knowledge-based | Present | TDB-04 ✓ (t/td-b.js:T("TDB-04")) |  |
+| 25 | Recurring | Recurring phrases in Quick Add | knowledge-based | Present | TDB-05 ✓ (t/td-b.js:T("TDB-05")) |  |
+| 26 | Recurring | Complex patterns: every 2nd tue, last day, weekday, every 3 months | knowledge-based | Present | TDB-05 ✓ (t/td-b.js:T("TDB-05")) |  |
+| 27 | Recurring | "every!" schedules from completion | knowledge-based | Present | TDB-05 ✓ (t/td-b.js:T("TDB-05")), TDB-06 ✓ (t/td-b.js:T("TDB-06")) |  |
+| 28 | Recurring | "starting", "until", "for N times" bound the series | knowledge-based | Present | TDB-05 ✓ (t/td-b.js:T("TDB-05")) |  |
+| 29 | Recurring | Completing a recurring task moves it to the next date | knowledge-based | Present | TDB-06 ✓ (t/td-b.js:T("TDB-06")) |  |
+| 30 | Recurring | Skip one occurrence / complete forever | knowledge-based | Present | TDB-06 ✓ (t/td-b.js:T("TDB-06")) |  |
+| 31 | Reminders | Reminder at a date and time, shown when due | knowledge-based | Present | TDB-08 ✓ (t/td-b.js:T("TDB-08")), TDP-05 ✓ (t/td-p.js:T("TDP-05")) |  |
+| 32 | Reminders | Relative reminder ("15 min before") that fires | knowledge-based | Present | TDB-08 ✓ (t/td-b.js:T("TDB-08")) |  |
+| 33 | Reminders | Automatic default reminder for timed tasks | knowledge-based | Partial | TDB-09 ✓ (t/td-b.js:T("TDB-09")) | "Remind at a timed due date" is on by default, but Todoist-style quick add stores "tomorrow 3pm" as a timed planned date, and that gets no automatic reminder; only a timed deadline (due) does (TDB-09). A timed due alone is pushed but not e-mailed or posted to Slack. |
 | 34 | Reminders | Location reminders | knowledge-based | N/A (web) | — | PWA: no (no background geofencing). |
-| 35 | Reminders | Push notifications on every device, app closed | knowledge-based | Present | G-push pass (tests-g-server.js:T['G-push']); G-sw-actions pass (tests-g-server.js:T['G-sw-actions']) | Sync server + installed web app (or native); my own push fake, not real push services. |
-| 36 | Reminders | E-mail reminders / daily digest | knowledge-based | Present | G-email-reminders pass (tests-g-server.js:T['G-email-reminders']) | Sync server with SMTP. |
-| 37 | Views | Inbox as the default capture list | knowledge-based | Present | B-inbox-default pass (tests-b-lists.js:T['B-inbox-default']) |  |
-| 38 | Views | Today: overdue first, then today | knowledge-based | Present | B-today pass (tests-b-lists.js:T['B-today']) |  |
-| 39 | Views | Upcoming: tasks day by day | knowledge-based | Present | B-next7 pass (tests-b-lists.js:T['B-next7']) |  |
-| 40 | Views | Calendar layout (month / week) for scheduled tasks | knowledge-based | Present | F-td-calendar-layout pass (tests-f-views.js:T['F-td-calendar-layout']); D-cal-month pass (tests-d-time.js:T['D-cal-month']); D-cal-week pass (tests-d-time.js:T['D-cal-week']) |  |
-| 41 | Views | Drag tasks between days in Upcoming | knowledge-based | Present | F-td-upcoming-drag pass (tests-f-views.js:T['F-td-upcoming-drag']) |  |
-| 42 | Views | Group by and sort by in a view | knowledge-based | Present | F-sort-group pass (tests-f-views.js:T['F-sort-group']) |  |
-| 43 | Views | Per-view filter by priority / label / assignee / date | knowledge-based | Present | F-td-view-filter pass (tests-f-views.js:T['F-td-view-filter']) |  |
-| 44 | Views | Show / hide completed tasks in a project | knowledge-based | Present | F-show-completed-project pass (tests-f-views.js:T['F-show-completed-project']) |  |
-| 45 | Views | Search by name and description | knowledge-based | Present | C-search pass (tests-c-tasks.js:T['C-search']) |  |
-| 46 | Views | Command menu (Ctrl/Cmd+K) | knowledge-based | Present | F-td-cmdk pass (tests-f-views.js:T['F-td-cmdk']) |  |
-| 47 | Projects | Create projects | knowledge-based | Present | B-create-project pass (tests-b-lists.js:T['B-create-project']) |  |
-| 48 | Projects | Sub-projects nested in the sidebar | knowledge-based | Present | F-td-subprojects pass (tests-f-views.js:T['F-td-subprojects']) |  |
-| 49 | Projects | Colour per project | knowledge-based | Present | B-color-icon pass (tests-b-lists.js:T['B-color-icon']) |  |
-| 50 | Projects | Favourites for projects, labels and filters | knowledge-based | Present | F-td-favourites pass (tests-f-views.js:T['F-td-favourites']) |  |
-| 51 | Projects | Archive and unarchive a project | knowledge-based | Present | B-archive-list pass (tests-b-lists.js:T['B-archive-list']) |  |
-| 52 | Projects | Project description | knowledge-based | Present | F-td-description-comments pass (tests-f-views.js:T['F-td-description-comments']) |  |
-| 53 | Projects | Comments on a project | knowledge-based | Present | F-td-description-comments pass (tests-f-views.js:T['F-td-description-comments']) |  |
-| 54 | Projects | Switch a project between list, board and calendar layouts | knowledge-based | Present | F-td-switch-layouts pass (tests-f-views.js:T['F-td-switch-layouts']); F-td-calendar-layout pass (tests-f-views.js:T['F-td-calendar-layout']) |  |
-| 55 | Projects | Duplicate a project with its tasks | knowledge-based | Present | F-td-dup-project pass (tests-f-views.js:T['F-td-dup-project']) |  |
-| 56 | Collaboration | Share projects, invite people, roles | knowledge-based | Present | I-share-assign pass (tests-i-collab.js:T['I-share-assign']) | Needs a Trellis Sync server with shared spaces on (Labs, experimental): share moves the project into a space, invite links with roles, join, member assignment. |
-| 57 | Sections | Sections inside a project | knowledge-based | Present | B-sections pass (tests-b-lists.js:T['B-sections']) |  |
-| 58 | Sections | Add a task directly in a section | knowledge-based | Present | F-td-add-in-section pass (tests-f-views.js:T['F-td-add-in-section']) |  |
-| 59 | Sections | Collapse a section | knowledge-based | Present | F-td-section-ops pass (tests-f-views.js:T['F-td-section-ops']) |  |
-| 60 | Sections | Reorder sections | knowledge-based | Present | F-td-section-ops pass (tests-f-views.js:T['F-td-section-ops']) |  |
-| 61 | Sections | Archive a finished section | knowledge-based | Present | F-td-section-ops pass (tests-f-views.js:T['F-td-section-ops']) |  |
-| 62 | Sections | In board layout, sections are the columns | knowledge-based | Different by design | F-kanban-sections pass (tests-f-views.js:T['F-kanban-sections']) | Board columns are status buckets (To-Do / Doing / Done) chosen per board, not the list sections. |
-| 63 | Sub-tasks | Sub-tasks indented under the parent | knowledge-based | Present | C-subtasks pass (tests-c-tasks.js:T['C-subtasks']) |  |
-| 64 | Sub-tasks | Indent / outdent to make a sub-task | knowledge-based | Present | C-indent-keys pass (tests-c-tasks.js:T['C-indent-keys']) |  |
-| 65 | Sub-tasks | Parent shows done/total count | knowledge-based | Present | C-subcount pass (tests-c-tasks.js:T['C-subcount']) |  |
-| 66 | Sub-tasks | Collapse a parent's sub-tasks | knowledge-based | Present | C-subcollapse pass (tests-c-tasks.js:T['C-subcollapse']) |  |
-| 67 | Priorities | Four priorities with distinct colours | knowledge-based | Present | C-prio4 pass (tests-c-tasks.js:T['C-prio4']); A-td-prio pass (tests-a-capture.js:T['A-td-prio']) |  |
-| 68 | Labels | Labels on tasks | knowledge-based | Present | A-td-label pass (tests-a-capture.js:T['A-td-label']); B-multi-tags pass (tests-b-lists.js:T['B-multi-tags']) |  |
-| 69 | Labels | Colour per label | knowledge-based | Present | B-tag-color pass (tests-b-lists.js:T['B-tag-color']) |  |
-| 70 | Labels | Open a label to see its tasks | knowledge-based | Present | B-tags-sidebar pass (tests-b-lists.js:T['B-tags-sidebar']) |  |
-| 71 | Labels | Rename and delete labels | knowledge-based | Present | F-tag-rename-merge pass (tests-f-views.js:T['F-tag-rename-merge']); F-td-label-colour-rename-delete pass (tests-f-views.js:T['F-td-label-colour-rename-delete']) |  |
-| 72 | Filters | Saved custom filters with a query | knowledge-based | Present | B-tt-filter-save pass (tests-b-lists.js:T['B-tt-filter-save']); L-td-filters pass (tests-l-filters.js:T['L-td-filters']) |  |
-| 73 | Filters | Query words today / overdue / tomorrow / no date | knowledge-based | Present | L-td-filters pass (tests-l-filters.js:T['L-td-filters']) |  |
-| 74 | Filters | Query "7 days" / next N days | knowledge-based | Present | L-td-filters pass (tests-l-filters.js:T['L-td-filters']) |  |
-| 75 | Filters | Query "due before:" / "due after:" | knowledge-based | Present | L-td-filters pass (tests-l-filters.js:T['L-td-filters']) |  |
-| 76 | Filters | Query atoms p1, #project, @label | knowledge-based | Present | L-td-filters pass (tests-l-filters.js:T['L-td-filters']) |  |
-| 77 | Filters | ##project includes sub-projects | knowledge-based | Present | L-td-filters pass (tests-l-filters.js:T['L-td-filters']) |  |
-| 78 | Filters | Query /section | knowledge-based | Present | L-td-filters pass (tests-l-filters.js:T['L-td-filters']) |  |
-| 79 | Filters | Boolean AND (&), OR, NOT (!) and parentheses | knowledge-based | Present | L-td-filters pass (tests-l-filters.js:T['L-td-filters']) |  |
-| 80 | Filters | Comma shows several lists in one filter | knowledge-based | Present | L-td-comma pass (tests-l-filters.js:T['L-td-comma']) |  |
-| 81 | Filters | Extra atoms: search:, assigned to:, created:, recurring, subtask, no labels | knowledge-based | Present | L-td-filters pass (tests-l-filters.js:T['L-td-filters']) |  |
-| 82 | Filters | Filter colours and favourites | knowledge-based | Present | L-td-filter-colour pass (tests-l-filters.js:T['L-td-filter-colour']) |  |
-| 83 | Comments | Comment thread on a task | knowledge-based | Present | C-comments pass (tests-c-tasks.js:T['C-comments']) |  |
-| 84 | Comments | File attachments on comments/tasks | knowledge-based | Present | C-attach pass (tests-c-tasks.js:T['C-attach']) | Files attach to the task (not to a single comment). |
-| 85 | Comments | Voice notes, emoji reactions, @mentions | knowledge-based | Present | K-comment-extras pass (tests-k-misc.js:T['K-comment-extras']); K-voice-note-comment pass (tests-k-misc.js:T['K-voice-note-comment']) |  |
-| 86 | History | Browse completed tasks | knowledge-based | Present | B-completed pass (tests-b-lists.js:T['B-completed']); C-reopen pass (tests-c-tasks.js:T['C-reopen']) |  |
-| 87 | History | Activity log across projects | knowledge-based | Present | F-td-history-activity pass (tests-f-views.js:T['F-td-history-activity']) |  |
-| 88 | History | Undo from the toast after complete/delete | knowledge-based | Present | C-undo pass (tests-c-tasks.js:T['C-undo']); C-delete-undo pass (tests-c-tasks.js:T['C-delete-undo']) |  |
-| 89 | Productivity | Karma points and levels | knowledge-based | Present | E-karma pass (tests-e-focus.js:T['E-karma']) |  |
-| 90 | Productivity | Daily goal with streak | knowledge-based | Present | E-daily-goal-streak pass (tests-e-focus.js:T['E-daily-goal-streak']) |  |
-| 91 | Productivity | Weekly goal | knowledge-based | Present | E-weekly-goal pass (tests-e-focus.js:T['E-weekly-goal']) |  |
-| 92 | Productivity | Days off / vacation protect the streak | knowledge-based | Present | E-days-off pass (tests-e-focus.js:T['E-days-off']) |  |
-| 93 | Productivity | Completed-per-day chart | knowledge-based | Present | E-chart pass (tests-e-focus.js:T['E-chart']) |  |
-| 94 | Templates | Save a project as a template and start new projects from it | knowledge-based | Present | E-save-proj-template pass (tests-e-focus.js:T['E-save-proj-template']) |  |
-| 95 | Templates | Export / import a project as a CSV template | knowledge-based | Present | E-csv-template pass (tests-e-focus.js:T['E-csv-template']) |  |
-| 96 | Integrations | Two-way Google Calendar sync | knowledge-based | Partial | — | Only through the claude.ai Google Calendar connector; the web page, installed web app and native apps have no Google two-way path (read-only iCal URL instead). Not run here (no connector). |
-| 97 | Integrations | Outlook calendar sync | knowledge-based | Present | J-outlook-2way pass (tests-j-graph.js:T['J-outlook-2way']) | Tested against my own Microsoft Graph fake with a pasted access token. |
-| 98 | Integrations | Calendar feed (ICS) of your tasks (uncertain) | knowledge-based | Present | G-ical-feed pass (tests-g-server.js:T['G-ical-feed']) |  |
-| 99 | Integrations | Forward an email to create a task | knowledge-based | Present | G-email-in pass (tests-g-server.js:T['G-email-in']) |  |
-| 100 | Integrations | Gmail / Outlook add-ins | knowledge-based | Missing | — | No mail add-in; e-mail-in address and Gmail capture inside claude.ai only. PWA: no (mail add-ins are separate Office / Workspace add-on packages). |
-| 101 | Integrations | Slack, Zapier, IFTTT and similar apps | knowledge-based | Present | G-webhooks pass (tests-g-server.js:T['G-webhooks']) | Through signed webhooks, incoming URLs and a Slack digest on the sync server; no listed Zapier / Slack apps. |
-| 102 | Integrations | Browser extension to add the current page | knowledge-based | Different by design | K-bookmarklet pass (tests-k-misc.js:T['K-bookmarklet']); G-share-target pass (tests-g-server.js:T['G-share-target']) | A bookmarklet and the installed web app's share target instead of an extension. |
-| 103 | Integrations | Voice assistants (Siri / Google / Alexa) | knowledge-based | Partial | K-url-scheme pass (tests-k-misc.js:T['K-url-scheme']) | URL scheme a Shortcut can call; no Siri, Google Assistant or Alexa integration. PWA: partial (URLs / protocol handler from Shortcuts; no assistant integration). |
-| 104 | Integrations | Public REST API | knowledge-based | Present | G-rest pass (tests-g-server.js:T['G-rest']) |  |
-| 105 | Integrations | AI assistant (task breakdown, voice-to-tasks) (uncertain) | knowledge-based | Present | H-ai-breakdown pass (tests-h-ai.js:T['H-ai-breakdown']); H-ramble pass (tests-h-ai.js:T['H-ramble']) | User's own API key; tested with my own OpenAI-compatible fake. |
-| 106 | Keyboard | Shortcut cheat sheet (?) | knowledge-based | Present | F-td-cheatsheet pass (tests-f-views.js:T['F-td-cheatsheet']) |  |
-| 107 | Keyboard | Go-to sequences (g t, g u, g i) | knowledge-based | Present | F-td-goto pass (tests-f-views.js:T['F-td-goto']) |  |
-| 108 | Keyboard | Keys act on the selected task | knowledge-based | Present | F-td-keys-selected pass (tests-f-views.js:T['F-td-keys-selected']) |  |
-| 109 | Keyboard | System-wide Quick Add hotkey | knowledge-based | Native — not testable here | — | PWA: no (no global shortcuts for web apps). |
-| 110 | Platform | Apps for desktop, mobile, watch | knowledge-based | Native — not testable here | — | Desktop and mobile shells exist; no watch app. PWA: partial (installable on desktop and phones; no watch). |
-| 111 | Platform | Home-screen widgets | knowledge-based | Missing | — | PWA: partial (Windows 11 Widgets board, Edge only). |
-| 112 | Platform | Works offline | knowledge-based | Present | G-pwa-offline pass (tests-g-server.js:T['G-pwa-offline']) |  |
-| 113 | Platform | Sync across devices | knowledge-based | Present | G-sync-2dev pass (tests-g-server.js:T['G-sync-2dev']) |  |
-| 114 | Platform | Automatic backups | knowledge-based | Present | K-backups pass (tests-k-misc.js:T['K-backups']) |  |
-| 115 | Platform | Import from CSV / other apps | knowledge-based | Present | E-csv-template pass (tests-e-focus.js:T['E-csv-template']); K-tt-import-export pass (tests-k-misc.js:T['K-tt-import-export']) |  |
-| 116 | Customisation | Colour themes | knowledge-based | Present | F-themes pass (tests-f-views.js:T['F-themes']) |  |
-| 117 | Customisation | Follow system dark mode | knowledge-based | Present | F-dark-system pass (tests-f-views.js:T['F-dark-system']) |  |
-| 118 | Customisation | Hide / show sidebar views | knowledge-based | Present | F-td-hide-views-start pass (tests-f-views.js:T['F-td-hide-views-start']); B-navhide pass (tests-b-lists.js:T['B-navhide']) |  |
-| 119 | Customisation | Choose the start view | knowledge-based | Present | F-td-hide-views-start pass (tests-f-views.js:T['F-td-hide-views-start']) |  |
-| 120 | Tasks | Markdown in the task description | knowledge-based | Present | C-markdown pass (tests-c-tasks.js:T['C-markdown']) |  |
-| 121 | Tasks | Duplicate a task | knowledge-based | Present | C-dup-move-note pass (tests-c-tasks.js:T['C-dup-move-note']) |  |
-| 122 | Tasks | Move a task to another project | knowledge-based | Present | C-dup-move-note pass (tests-c-tasks.js:T['C-dup-move-note']); A-td-reparse pass (tests-a-capture.js:T['A-td-reparse']) |  |
-| 123 | Tasks | Copy a link that opens the task | knowledge-based | Present | C-copy-link pass (tests-c-tasks.js:T['C-copy-link']) |  |
-| 124 | Tasks | Multi-select and bulk edit | knowledge-based | Present | C-multiselect pass (tests-c-tasks.js:T['C-multiselect']) |  |
-| 125 | Tasks | Drag to reorder tasks by hand | knowledge-based | Present | C-drag-order pass (tests-c-tasks.js:T['C-drag-order']) |  |
-| 126 | Tasks | Delete tasks (with undo) | knowledge-based | Present | C-delete-undo pass (tests-c-tasks.js:T['C-delete-undo']) |  |
-| 127 | Tasks | Print a project (uncertain) | knowledge-based | Present | F-td-print pass (tests-f-views.js:T['F-td-print']) |  |
-| 128 | Views | Board layout for Today, Upcoming and filters too (uncertain) | knowledge-based | Present | F-td-board-today pass (tests-f-views.js:T['F-td-board-today']) |  |
-| 129 | Views | Calendar events shown in Today and Upcoming | knowledge-based | Present | D-cal-ics pass (tests-d-time.js:T['D-cal-ics']) |  |
-| 130 | Sub-tasks | Completing a parent completes its sub-tasks | knowledge-based | Present | C-parent-completes pass (tests-c-tasks.js:T['C-parent-completes']) | By default a toast asks ("Complete them"); automatic with the setting on. |
-| 131 | Tasks | Reopen a completed task | knowledge-based | Present | C-reopen pass (tests-c-tasks.js:T['C-reopen']) |  |
-| 132 | Sections | Sections in the Inbox (uncertain) | knowledge-based | Present | F-td-inbox-sections pass (tests-f-views.js:T['F-td-inbox-sections']) |  |
-| 133 | Dates | Type natural language in the task's date field | knowledge-based | Present | D-td-nl-field pass (tests-d-time.js:T['D-td-nl-field']) |  |
-| 134 | Views | Task counts next to projects and views | knowledge-based | Present | F-td-counts pass (tests-f-views.js:T['F-td-counts']) |  |
-| 135 | Projects | Reorder projects in the sidebar by drag | knowledge-based | Present | F-td-project-reorder pass (tests-f-views.js:T['F-td-project-reorder']) |  |
-| 136 | Tasks | Add a task directly above or below another | knowledge-based | Present | C-add-above-below pass (tests-c-tasks.js:T['C-add-above-below']) |  |
-| 137 | Quick add | Editing a task name re-reads tokens | knowledge-based | Present | A-td-reparse pass (tests-a-capture.js:T['A-td-reparse']) |  |
-| 138 | Projects | Delete a project | knowledge-based | Present | F-td-delete-project pass (tests-f-views.js:T['F-td-delete-project']) |  |
-| 139 | Customisation | Start-of-week setting used by dates and calendars | knowledge-based | Present | F-td-weekstart pass (tests-f-views.js:T['F-td-weekstart']) |  |
-| 140 | Recurring | Recurring with a time of day | knowledge-based | Present | D-td-timeofday pass (tests-d-time.js:T['D-td-timeofday']) |  |
-| 141 | Keyboard | "t" on the selected task opens its date | knowledge-based | Present | F-td-keys-selected pass (tests-f-views.js:T['F-td-keys-selected']) |  |
-| 142 | Tasks | "* " prefix makes an uncompletable task | knowledge-based | Present | A-td-uncompletable pass (tests-a-capture.js:T['A-td-uncompletable']) |  |
-| 143 | Reminders | Snooze a reminder from the notification | knowledge-based | Present | G-push pass (tests-g-server.js:T['G-push']); D-snooze pass (tests-d-time.js:T['D-snooze']) |  |
-| 144 | Views | Add a task on a day picked in the calendar layout | knowledge-based | Present | F-td-cal-add-day pass (tests-f-views.js:T['F-td-cal-add-day']) |  |
-| 145 | Tasks | Markdown formatting in task names shown in lists | knowledge-based | Present | C-md-names pass (tests-c-tasks.js:T['C-md-names']) |  |
-| 146 | Quick add | Quick Add reads dates in the app language | knowledge-based | Present | A-td-lang pass (tests-a-capture.js:T['A-td-lang']) |  |
-| 147 | Templates | Template gallery of ready-made projects | knowledge-based | Present | E-project-template pass (tests-e-focus.js:T['E-project-template']) |  |
-| 148 | Integrations | Ramble: speak freely, AI makes separate tasks (uncertain) | knowledge-based | Present | H-ramble pass (tests-h-ai.js:T['H-ramble']) |  |
-| 149 | Keyboard | z / Ctrl+Z undoes the last action | knowledge-based | Present | C-z-undo pass (tests-c-tasks.js:T['C-z-undo']); C-undo pass (tests-c-tasks.js:T['C-undo']) |  |
-| 150 | Customisation | Time format setting (12 / 24 h) | knowledge-based | Present | F-timeformat pass (tests-f-views.js:T['F-timeformat']); F-timeformat-de pass (tests-f-views.js:T['F-timeformat-de']) |  |
-| 151 | Customisation | Todoist look: warm sidebar, flat rows with priority circles, task opens in a centred window | knowledge-based | Present | F-td-look pass (tests-f-views.js:T['F-td-look']); F-look-phone pass (tests-f-views.js:T['F-look-phone']) |  |
+| 35 | Reminders | Push notifications on every device, app closed | knowledge-based | Present | TDG-03 ✓ (t/td-g.js:T("TDG-03")) |  |
+| 36 | Reminders | E-mail reminders / daily digest | knowledge-based | Present | TDG-03 ✓ (t/td-g.js:T("TDG-03")) |  |
+| 37 | Views | Inbox as the default capture list | knowledge-based | Present | TDC-01 ✓ (t/td-c.js:T("TDC-01")) |  |
+| 38 | Views | Today: overdue first, then today | knowledge-based | Present | TDC-01 ✓ (t/td-c.js:T("TDC-01")) |  |
+| 39 | Views | Upcoming: tasks day by day | knowledge-based | Present | TDC-01 ✓ (t/td-c.js:T("TDC-01")) |  |
+| 40 | Views | Calendar layout (month / week) for scheduled tasks | knowledge-based | Present | TDC-02 ✓ (t/td-c.js:T("TDC-02")) |  |
+| 41 | Views | Drag tasks between days in Upcoming | knowledge-based | Present | TDB-07 ✓ (t/td-b.js:T("TDB-07")) |  |
+| 42 | Views | Group by and sort by in a view | knowledge-based | Present | TDC-03 ✓ (t/td-c.js:T("TDC-03")) |  |
+| 43 | Views | Per-view filter by priority / label / assignee / date | knowledge-based | Present | TDC-03 ✓ (t/td-c.js:T("TDC-03")) |  |
+| 44 | Views | Show / hide completed tasks in a project | knowledge-based | Present | TDC-03 ✓ (t/td-c.js:T("TDC-03")) |  |
+| 45 | Views | Search by name and description | knowledge-based | Present | TDC-04 ✓ (t/td-c.js:T("TDC-04")) |  |
+| 46 | Views | Command menu (Ctrl/Cmd+K) | knowledge-based | Present | TDC-04 ✓ (t/td-c.js:T("TDC-04")) |  |
+| 47 | Projects | Create projects | knowledge-based | Present | TDC-05 ✓ (t/td-c.js:T("TDC-05")) |  |
+| 48 | Projects | Sub-projects nested in the sidebar | knowledge-based | Present | TDC-05 ✓ (t/td-c.js:T("TDC-05")) |  |
+| 49 | Projects | Colour per project | knowledge-based | Present | TDC-05 ✓ (t/td-c.js:T("TDC-05")) |  |
+| 50 | Projects | Favourites for projects, labels and filters | knowledge-based | Present | TDC-06 ✓ (t/td-c.js:T("TDC-06")) |  |
+| 51 | Projects | Archive and unarchive a project | knowledge-based | Present | TDC-06 ✓ (t/td-c.js:T("TDC-06")) |  |
+| 52 | Projects | Project description | knowledge-based | Present | TDC-05 ✓ (t/td-c.js:T("TDC-05")) |  |
+| 53 | Projects | Comments on a project | knowledge-based | Present | TDC-05 ✓ (t/td-c.js:T("TDC-05")) |  |
+| 54 | Projects | Switch a project between list, board and calendar layouts | knowledge-based | Present | TDC-02 ✓ (t/td-c.js:T("TDC-02")) |  |
+| 55 | Projects | Duplicate a project with its tasks | knowledge-based | Present | TDC-06 ✓ (t/td-c.js:T("TDC-06")) |  |
+| 56 | Collaboration | Share projects, invite people, roles | knowledge-based | Present | TDG-06 ✓ (t/td-g.js:T("TDG-06")) |  |
+| 57 | Sections | Sections inside a project | knowledge-based | Present | TDC-07 ✓ (t/td-c.js:T("TDC-07")) |  |
+| 58 | Sections | Add a task directly in a section | knowledge-based | Present | TDC-07 ✓ (t/td-c.js:T("TDC-07")) |  |
+| 59 | Sections | Collapse a section | knowledge-based | Present | TDC-07 ✓ (t/td-c.js:T("TDC-07")) |  |
+| 60 | Sections | Reorder sections | knowledge-based | Present | TDC-07 ✓ (t/td-c.js:T("TDC-07")) |  |
+| 61 | Sections | Archive a finished section | knowledge-based | Present | TDC-07 ✓ (t/td-c.js:T("TDC-07")) |  |
+| 62 | Sections | In board layout, sections are the columns | knowledge-based | Present | TDC-08 ✓ (t/td-c.js:T("TDC-08")) |  |
+| 63 | Sub-tasks | Sub-tasks indented under the parent | knowledge-based | Present | TDD-01 ✓ (t/td-d.js:T("TDD-01")) |  |
+| 64 | Sub-tasks | Indent / outdent to make a sub-task | knowledge-based | Present | TDD-01 ✓ (t/td-d.js:T("TDD-01")) |  |
+| 65 | Sub-tasks | Parent shows done/total count | knowledge-based | Present | TDD-01 ✓ (t/td-d.js:T("TDD-01")) |  |
+| 66 | Sub-tasks | Collapse a parent's sub-tasks | knowledge-based | Present | TDD-01 ✓ (t/td-d.js:T("TDD-01")) |  |
+| 67 | Priorities | Four priorities with distinct colours | knowledge-based | Present | TDD-02 ✓ (t/td-d.js:T("TDD-02")) |  |
+| 68 | Labels | Labels on tasks | knowledge-based | Present | TDD-02 ✓ (t/td-d.js:T("TDD-02")) |  |
+| 69 | Labels | Colour per label | knowledge-based | Present | TDD-02 ✓ (t/td-d.js:T("TDD-02")) |  |
+| 70 | Labels | Open a label to see its tasks | knowledge-based | Present | TDD-02 ✓ (t/td-d.js:T("TDD-02")) |  |
+| 71 | Labels | Rename and delete labels | knowledge-based | Present | TDD-02 ✓ (t/td-d.js:T("TDD-02")) |  |
+| 72 | Filters | Saved custom filters with a query | knowledge-based | Present | TDD-04 ✓ (t/td-d.js:T("TDD-04")) |  |
+| 73 | Filters | Query words today / overdue / tomorrow / no date | knowledge-based | Present | TDD-04 ✓ (t/td-d.js:T("TDD-04")) |  |
+| 74 | Filters | Query "7 days" / next N days | knowledge-based | Present | TDD-04 ✓ (t/td-d.js:T("TDD-04")) |  |
+| 75 | Filters | Query "due before:" / "due after:" | knowledge-based | Present | TDD-04 ✓ (t/td-d.js:T("TDD-04")) |  |
+| 76 | Filters | Query atoms p1, #project, @label | knowledge-based | Present | TDD-04 ✓ (t/td-d.js:T("TDD-04")) |  |
+| 77 | Filters | ##project includes sub-projects | knowledge-based | Present | TDD-04 ✓ (t/td-d.js:T("TDD-04")) |  |
+| 78 | Filters | Query /section | knowledge-based | Present | TDD-04 ✓ (t/td-d.js:T("TDD-04")) |  |
+| 79 | Filters | Boolean AND (&), OR, NOT (!) and parentheses | knowledge-based | Present | TDD-04 ✓ (t/td-d.js:T("TDD-04")) |  |
+| 80 | Filters | Comma shows several lists in one filter | knowledge-based | Present | TDD-05 ✓ (t/td-d.js:T("TDD-05")) |  |
+| 81 | Filters | Extra atoms: search:, assigned to:, created:, recurring, subtask, no labels | knowledge-based | Present | TDD-04 ✓ (t/td-d.js:T("TDD-04")) |  |
+| 82 | Filters | Filter colours and favourites | knowledge-based | Present | TDD-05 ✓ (t/td-d.js:T("TDD-05")) |  |
+| 83 | Comments | Comment thread on a task | knowledge-based | Present | TDD-06 ✓ (t/td-d.js:T("TDD-06")) |  |
+| 84 | Comments | File attachments on comments/tasks | knowledge-based | Present | TDD-06 ✓ (t/td-d.js:T("TDD-06")) |  |
+| 85 | Comments | Voice notes, emoji reactions, @mentions | knowledge-based | Present | TDD-06 ✓ (t/td-d.js:T("TDD-06")) |  |
+| 86 | History | Browse completed tasks | knowledge-based | Present | TDD-07 ✓ (t/td-d.js:T("TDD-07")) |  |
+| 87 | History | Activity log across projects | knowledge-based | Present | TDD-07 ✓ (t/td-d.js:T("TDD-07")) |  |
+| 88 | History | Undo from the toast after complete/delete | knowledge-based | Present | TDD-07 ✓ (t/td-d.js:T("TDD-07")) |  |
+| 89 | Productivity | Karma points and levels | knowledge-based | Present | TDE-01 ✓ (t/td-e.js:T("TDE-01")) |  |
+| 90 | Productivity | Daily goal with streak | knowledge-based | Present | TDE-01 ✓ (t/td-e.js:T("TDE-01")) |  |
+| 91 | Productivity | Weekly goal | knowledge-based | Present | TDE-01 ✓ (t/td-e.js:T("TDE-01")) |  |
+| 92 | Productivity | Days off / vacation protect the streak | knowledge-based | Present | TDE-01 ✓ (t/td-e.js:T("TDE-01")) |  |
+| 93 | Productivity | Completed-per-day chart | knowledge-based | Present | TDE-01 ✓ (t/td-e.js:T("TDE-01")) |  |
+| 94 | Templates | Save a project as a template and start new projects from it | knowledge-based | Present | TDE-02 ✓ (t/td-e.js:T("TDE-02")) |  |
+| 95 | Templates | Export / import a project as a CSV template | knowledge-based | Present | TDE-02 ✓ (t/td-e.js:T("TDE-02")) |  |
+| 96 | Integrations | Two-way Google Calendar sync | knowledge-based | Present | TDG-05 ✓ (t/td-g.js:T("TDG-05")) |  |
+| 97 | Integrations | Outlook calendar sync | knowledge-based | Present | TDH-01 ✓ (t/td-h.js:T("TDH-01")) |  |
+| 98 | Integrations | Calendar feed (ICS) of your tasks (uncertain) | knowledge-based | Present | TDG-01 ✓ (t/td-g.js:T("TDG-01")) |  |
+| 99 | Integrations | Forward an email to create a task | knowledge-based | Present | TDG-01 ✓ (t/td-g.js:T("TDG-01")) |  |
+| 100 | Integrations | Gmail / Outlook add-ins | knowledge-based | Missing | — (nothing to test: no add-in in the code) | No Gmail or Outlook add-in. E-mail-in address (tested in TDG-01) is the way in. PWA: no (add-ins are separate Office / Workspace packages). |
+| 101 | Integrations | Slack, Zapier, IFTTT and similar apps | knowledge-based | Present | TDG-02 ✓ (t/td-g.js:T("TDG-02")), TDG-03 ✓ (t/td-g.js:T("TDG-03")), TDG-04 ✓ (t/td-g.js:T("TDG-04")) |  |
+| 102 | Integrations | Browser extension to add the current page | knowledge-based | Different by design | TDH-02 ✓ (t/td-h.js:T("TDH-02")), TDP-02 ✓ (t/td-p.js:T("TDP-02")) | No browser extension; a bookmarklet (page title, address and selection become a task) and the installed app's share target (text, link and files) reach the same goal (TDH-02, TDP-02). |
+| 103 | Integrations | Voice assistants (Siri / Google / Alexa) | knowledge-based | Partial | TDH-02 ✓ (t/td-h.js:T("TDH-02")) | The trellis://add?… link (and web+trellis in the PWA) can be called from Siri Shortcuts or similar (TDH-02); no Siri intents, Google Assistant or Alexa integration. |
+| 104 | Integrations | Public REST API | knowledge-based | Present | TDG-01 ✓ (t/td-g.js:T("TDG-01")) |  |
+| 105 | Integrations | AI assistant (task breakdown, voice-to-tasks) (uncertain) | knowledge-based | Present | TDH-03 ✓ (t/td-h.js:T("TDH-03")) |  |
+| 106 | Keyboard | Shortcut cheat sheet (?) | knowledge-based | Present | TDE-03 ✓ (t/td-e.js:T("TDE-03")) |  |
+| 107 | Keyboard | Go-to sequences (g t, g u, g i) | knowledge-based | Present | TDE-03 ✓ (t/td-e.js:T("TDE-03")), TDP-04 ✓ (t/td-p.js:T("TDP-04")) |  |
+| 108 | Keyboard | Keys act on the selected task | knowledge-based | Present | TDE-03 ✓ (t/td-e.js:T("TDE-03")) |  |
+| 109 | Keyboard | System-wide Quick Add hotkey | knowledge-based | Native — not testable here | — | Desktop shell only (desktop/). PWA: no — web apps get no system-wide hotkey (Document PiP float and app shortcuts exist, TDP-04/07, but nothing global). |
+| 110 | Platform | Apps for desktop, mobile, watch | knowledge-based | Partial | TDP-01 ✓ (t/td-p.js:T("TDP-01")) | Re-scored with the PWA: installable (standalone, icons, shortcuts, file and protocol handlers) on desktop and phones, works offline (TDP-01, TDP-04); native desktop/mobile shells exist but cannot run here; no watch app. |
+| 111 | Platform | Home-screen widgets | knowledge-based | Partial | TDP-01 ✓ (t/td-p.js:T("TDP-01")) | Re-scored with the PWA: the manifest declares Windows 11 Widgets (Today and Quick add) and the service worker answers widgets/today-data.json with today's tasks (TDP-01). Windows/Edge only; no iOS or Android home-screen widgets (would need the native shells). |
+| 112 | Platform | Works offline | knowledge-based | Present | TDP-01 ✓ (t/td-p.js:T("TDP-01")) |  |
+| 113 | Platform | Sync across devices | knowledge-based | Present | TDG-01 ✓ (t/td-g.js:T("TDG-01")) |  |
+| 114 | Platform | Automatic backups | knowledge-based | Present | TDH-04 ✓ (t/td-h.js:T("TDH-04")) |  |
+| 115 | Platform | Import from CSV / other apps | knowledge-based | Present | TDH-05 ✓ (t/td-h.js:T("TDH-05")), TDP-03 ✓ (t/td-p.js:T("TDP-03")) |  |
+| 116 | Customisation | Colour themes | knowledge-based | Present | TDE-04 ✓ (t/td-e.js:T("TDE-04")) |  |
+| 117 | Customisation | Follow system dark mode | knowledge-based | Present | TDE-04 ✓ (t/td-e.js:T("TDE-04")), TDE-05 ✓ (t/td-e.js:T("TDE-05")) |  |
+| 118 | Customisation | Hide / show sidebar views | knowledge-based | Present | TDE-06 ✓ (t/td-e.js:T("TDE-06")) |  |
+| 119 | Customisation | Choose the start view | knowledge-based | Present | TDE-06 ✓ (t/td-e.js:T("TDE-06")) |  |
+| 120 | Tasks | Markdown in the task description | knowledge-based | Present | TDD-08 ✓ (t/td-d.js:T("TDD-08")) |  |
+| 121 | Tasks | Duplicate a task | knowledge-based | Present | TDD-08 ✓ (t/td-d.js:T("TDD-08")) |  |
+| 122 | Tasks | Move a task to another project | knowledge-based | Present | TDD-08 ✓ (t/td-d.js:T("TDD-08")) |  |
+| 123 | Tasks | Copy a link that opens the task | knowledge-based | Present | TDD-08 ✓ (t/td-d.js:T("TDD-08")) |  |
+| 124 | Tasks | Multi-select and bulk edit | knowledge-based | Present | TDD-09 ✓ (t/td-d.js:T("TDD-09")) |  |
+| 125 | Tasks | Drag to reorder tasks by hand | knowledge-based | Present | TDD-09 ✓ (t/td-d.js:T("TDD-09")) |  |
+| 126 | Tasks | Delete tasks (with undo) | knowledge-based | Present | TDD-07 ✓ (t/td-d.js:T("TDD-07")) |  |
+| 127 | Tasks | Print a project (uncertain) | knowledge-based | Present | TDE-07 ✓ (t/td-e.js:T("TDE-07")) |  |
+| 128 | Views | Board layout for Today, Upcoming and filters too (uncertain) | knowledge-based | Present | TDC-08 ✓ (t/td-c.js:T("TDC-08")) |  |
+| 129 | Views | Calendar events shown in Today and Upcoming | knowledge-based | Present | TDE-07 ✓ (t/td-e.js:T("TDE-07")) |  |
+| 130 | Sub-tasks | Completing a parent completes its sub-tasks | knowledge-based | Present | TDD-01 ✓ (t/td-d.js:T("TDD-01")) |  |
+| 131 | Tasks | Reopen a completed task | knowledge-based | Present | TDD-07 ✓ (t/td-d.js:T("TDD-07")) |  |
+| 132 | Sections | Sections in the Inbox (uncertain) | knowledge-based | Present | TDC-09 ✓ (t/td-c.js:T("TDC-09")) |  |
+| 133 | Dates | Type natural language in the task's date field | knowledge-based | Present | TDB-01 ✓ (t/td-b.js:T("TDB-01")) |  |
+| 134 | Views | Task counts next to projects and views | knowledge-based | Present | TDC-01 ✓ (t/td-c.js:T("TDC-01")) |  |
+| 135 | Projects | Reorder projects in the sidebar by drag | knowledge-based | Present | TDC-06 ✓ (t/td-c.js:T("TDC-06")) |  |
+| 136 | Tasks | Add a task directly above or below another | knowledge-based | Present | TDD-09 ✓ (t/td-d.js:T("TDD-09")) |  |
+| 137 | Quick add | Editing a task name re-reads tokens | knowledge-based | Present | TDA-08 ✓ (t/td-a.js:T("TDA-08")) |  |
+| 138 | Projects | Delete a project | knowledge-based | Present | TDC-05 ✓ (t/td-c.js:T("TDC-05")) |  |
+| 139 | Customisation | Start-of-week setting used by dates and calendars | knowledge-based | Present | TDE-06 ✓ (t/td-e.js:T("TDE-06")) |  |
+| 140 | Recurring | Recurring with a time of day | knowledge-based | Present | TDB-05 ✓ (t/td-b.js:T("TDB-05")) |  |
+| 141 | Keyboard | "t" on the selected task opens its date | knowledge-based | Present | TDE-03 ✓ (t/td-e.js:T("TDE-03")) |  |
+| 142 | Tasks | "* " prefix makes an uncompletable task | knowledge-based | Present | TDA-08 ✓ (t/td-a.js:T("TDA-08")) |  |
+| 143 | Reminders | Snooze a reminder from the notification | knowledge-based | Present | TDB-08 ✓ (t/td-b.js:T("TDB-08")) |  |
+| 144 | Views | Add a task on a day picked in the calendar layout | knowledge-based | Present | TDC-02 ✓ (t/td-c.js:T("TDC-02")) |  |
+| 145 | Tasks | Markdown formatting in task names shown in lists | knowledge-based | Present | TDD-08 ✓ (t/td-d.js:T("TDD-08")) |  |
+| 146 | Quick add | Quick Add reads dates in the app language | knowledge-based | Present | TDA-08 ✓ (t/td-a.js:T("TDA-08")) |  |
+| 147 | Templates | Template gallery of ready-made projects | knowledge-based | Present | TDE-02 ✓ (t/td-e.js:T("TDE-02")) |  |
+| 148 | Integrations | Ramble: speak freely, AI makes separate tasks (uncertain) | knowledge-based | Present | TDH-03 ✓ (t/td-h.js:T("TDH-03")) |  |
+| 149 | Keyboard | z / Ctrl+Z undoes the last action | knowledge-based | Present | TDD-07 ✓ (t/td-d.js:T("TDD-07")) |  |
+| 150 | Customisation | Time format setting (12 / 24 h) | knowledge-based | Present | TDE-06 ✓ (t/td-e.js:T("TDE-06")) |  |
+| 151 | Customisation | Todoist look: warm sidebar, flat rows with priority circles, task opens in a centred window | knowledge-based | Present | TDE-04 ✓ (t/td-e.js:T("TDE-04")), TDE-05 ✓ (t/td-e.js:T("TDE-05")) |  |
 
-## Changed vs previous report (round 9)
+## Changed vs previous report
 
-| # | Feature | Round 9 | Round 10 | Reason |
+7 rows changed status.
+
+| # | Feature | Round 10 | Round 11 | Reason |
 |---|---|---|---|---|
-| 10 | +name assigns the task to a collaborator | Partial | Present | Builder claim (round "collab", COLL-02) confirmed: in a shared space on the sync server, "+Ann Lee" in quick add set assigneeId to the member, and the member's own device listed it under Assigned to me (I-share-assign). |
-| 22 | Timed tasks with a duration shown as a block in calendar layouts | Present | Partial | New finding: a Todoist-dated timed task with a duration is not drawn on the Week / Day time grid (D-td-duration-block). Round 9 tested a start-dated block. |
-| 56 | Share projects, invite people, roles | Missing | Present | Builder claim COLL-01 confirmed end to end on the real server: "Share this project…" (Ctrl+K) moved the project into a new shared space (personal copy to Trash), an invite link (role Editor, join at once) let a second device join as "Ann Lee", and that device saw the project (I-share-assign). |
-| 96 | Two-way Google Calendar sync | Present | Partial | Strict reading: the Google two-way path exists only through the claude.ai connector; I could not exercise it (no connector, no Google fake for MCP), and the web page, installed web app and native apps have no Google two-way path. Round 9 accepted the builders' connector fake. |
-
-## Builder claims
-
-New claims since round 9 in docs/benchmarks/FULL-TODOIST.md: #10 (COLL-02) and #56 (COLL-01) — **both confirmed** (I-share-assign, run against the copy's real server with TRELLIS_SYNC_SPACES=1). Gap-line claims: W12C-01/02 (storage quota → IndexedDB) and W12U-10 (faster completion in big projects) are not rows and were not re-measured this round.
-
-## Bugs
-
-| # | Severity | Bug | Steps | Expected | Actual |
-|---|---|---|---|---|---|
-| 1 | Medium | Todoist-dated timed tasks are missing from the calendar time grid | Todoist quick-add style; type "Deep work tomorrow 10am for 90 min"; open Calendar → Week (or Day for tomorrow) | A 10:00–11:30 block on Tuesday, like a start-dated task | The task (stored as planned 2026-11-17T10:00, estimate 90) is not on the grid; it is listed in "Plan next actions" as unscheduled. Month and Schedule show it as a chip (D-td-duration-block, probe29.js) |
-| 2 | Low | Full multi-word project name after # leaves words in the title | Todoist style; type "Prep #Launch the club newsletter" and press Enter without picking the suggestion | Task "Prep" in project "Launch the club newsletter" | Project is set, but the title becomes "Prep the club newsletter" (probe6.js) |
-| 3 | Low | "+First name" does not match a space member with a full name | Shared space with member "Ann Lee"; type "Proofread +Ann" in quick add | Assigned to Ann Lee (Todoist suggests collaborators after +) | assignee "Ann" as free text, no member id; "+Ann Lee" works (I-share-assign first run) |
-| 4 | Low | Dragging a repeating task in Upcoming to another day does nothing | Todoist style, example data; Upcoming; drag "Water the plants" onto Wed 18 | Its next date moves to 18 Nov (as a one-off task does: F-td-upcoming-drag) | The drop is received (drop event on the Wed group, task id in the data) but the date stays 2026-11-16; the dragged row is the Thu 19 repeat preview (probe25.js) |
-
-## PWA column (rows scored N/A (web) or Native)
-
-- #34 Location reminders — N/A (web). PWA: no (no background geofencing).
-- #100 Gmail / Outlook add-ins — Missing. PWA: no (mail add-ins are separate Office / Workspace add-on packages).
-- #103 Voice assistants (Siri / Google / Alexa) — Partial. PWA: partial (URLs / protocol handler from Shortcuts; no assistant integration).
-- #109 System-wide Quick Add hotkey — Native — not testable here. PWA: no (no global shortcuts for web apps).
-- #110 Apps for desktop, mobile, watch — Native — not testable here. PWA: partial (installable on desktop and phones; no watch).
-- #111 Home-screen widgets — Missing. PWA: partial (Windows 11 Widgets board, Edge only).
-
-Existing PWA build tested over http://127.0.0.1 (served by the sync server): service worker install and offline reload (G-pwa-offline), share target (G-share-target), Web Push with notification actions (G-push, G-sw-actions), two-device sync (G-sync-2dev).
+| 10 | +name assigns the task to a collaborator | Present | **Partial** | Round-10 bug 3 is still there in a shared space: "+FirstName" loses the assignee and the name (TDG-06). |
+| 22 | Timed tasks with a duration shown as a block in calendar layouts | Partial | **Present** | Round-10 bug 1 fixed: "Deep work tomorrow 10am for 90 min" is a 10:00–11:30 block on the Week grid and dragging it moves the planned time (TDB-03). |
+| 33 | Automatic default reminder for timed tasks | Present | **Partial** | My test shows the default reminder applies to a timed deadline only, not to the timed (planned) date Todoist quick add produces. |
+| 62 | In board layout, sections are the columns | Different by design | **Present** | The project board now has a Columns switch Status / Sections; with Sections the columns are the list sections and dragging a card moves it to that section (TDC-08). |
+| 96 | Two-way Google Calendar sync | Partial | **Present** | Google two-way sync now works outside claude.ai with your own client ID (Settings field), PKCE sign-in, the sync server adding the client secret: a task became a Google event, an edit in Google came back after a token refresh, and a new Google event was imported (TDG-05, against a local Google fake; not run against Google itself). |
+| 110 | Apps for desktop, mobile, watch | Native — not testable here | **Partial** | Was Native. The installed web app now delivers desktop and phone apps (TDP-01/04); still no watch. |
+| 111 | Home-screen widgets | Missing | **Partial** | Was Missing. The PWA's Windows widgets (Today list, Quick add) exist and serve live data (TDP-01). |
 
 ## Prioritised gap list
 
-S ≤ 1 day, M ≤ 1 week, L > 1 week; most user-visible first.
+Sizes: S ≤ 1 day, M ≤ 1 week, L > 1 week. Most user-visible first.
 
-| Priority | Gap (rows) | Effort | Build hint |
+| Pri | Rows | Gap | Size | Build hint |
+|---|---|---|---|---|
+| 1 | 33 | Automatic reminder for the timed (planned) dates Todoist-style quick add creates | S | In the default-reminder rule (Settings → Reminders) treat a timed planned date like a timed due when the task has no reminder; also feed it to the server's reminder times (e-mail / Slack), which today use reminders + planned but skip a lone timed due. |
+| 2 | 10 | +FirstName should find the space member (round-10 bug 3) | S | js/core/parse.js:1391 byFirstName / js/spaces/collab.js:180-190: when the typed name is a unique prefix of one member's name, set assignee + assigneeId; never drop the token from the title when nothing matches. |
+| 3 | (PWA) | Background Sync, periodic sync and back-online flush never start a sync round (new bug N1) | S | js/platform/pwa-plus.js:182 reads G.TrellisPlatform (window), but js/platform/platform.js:18 declares a lexical const: use the lexical binding (typeof TrellisPlatform) or export it on window. |
+| 4 | 111 | Home-screen widgets on iOS / Android | L | WidgetKit / Glance widgets in the mobile shell reading the same today-data JSON the PWA widget uses. |
+| 5 | 103 | Voice assistants | L | App Intents (iOS) and Android shortcuts in the native shells calling the existing URL actions; an Alexa skill over the REST API. |
+| 6 | 100 | Gmail / Outlook add-ins | L | An Outlook add-in (manifest + task pane) and a Workspace add-on posting to the e-mail-in / REST endpoint. |
+| 7 | 110 | Watch app | L | watchOS / Wear OS companion showing Today with complete, via the REST API. |
+| 8 | 79 (filters) | "created: today" with a space after the colon is refused (new bug N2) | S | js/core/parse.js:2222: trim the value after key: before reading the date, as the other keys do. |
+| 9 | 101 | Listed Slack / Zapier apps | M | The signed webhooks, Slack reminders, Send to Slack and capture work against the own server; a listed Zapier app / Slack app would make them discoverable. |
+
+## Checklist completeness
+
+No rows added or removed (151 rows, as in round 10). I went through Todoist's personal-use areas again (quick add and its parser, dates and repeats, reminders, projects / sections / sub-tasks, labels and filters, views and layouts, collaboration, productivity and karma, templates, integrations, keyboard, look, platform) and found every user-facing feature I know of already covered by a row; the round-11 additions (Google two-way, Slack, PWA wave) map onto existing rows 96, 101, 102 and 109-112.
+
+## Round-10 bugs
+
+| Bug | Round 10 | Now | My test |
 |---|---|---|---|
-| 1 | Todoist-dated timed tasks on the calendar time grid (22) | S | In js/calendar/calendar.js treat a timed planned date (plus estimate) like start when there is no start, for the grid and drag/resize |
-| 2 | Google Calendar two-way outside claude.ai (96) | L | Google OAuth (PKCE) + a REST adapter beside graphAdapter in js/integrations/sources.js |
-| 3 | Gmail / Outlook add-ins (100) | L | An Outlook add-in (manifest + task pane) and a Workspace add-on posting to the e-mail-in / capture endpoint |
-| 4 | Voice assistants (103) | L | App Intents / Android shortcuts in the native shells calling the URL actions; Alexa skill via the REST API |
-| 5 | Home-screen widgets (111) | L | WidgetKit / Glance widgets in the mobile shell; manifest "widgets" for Windows 11 PWAs |
-| 6 | Board columns from sections (62, Different) | M | Offer "Group by section" as the board column source in project Kanban |
-| 7 | +First-name assignment | S | In the collab QA layer match a member when the typed name is a unique prefix of one member name |
-| 8 | Multi-word #Project typed in full | S | In parse.js prefer the longest project name that matches the words after # before cutting the title |
-| 9 | Repeating-task drag in Upcoming | S | Resolve the preview row to its source task in moveToDay |
-| 10 | Listed Slack / Zapier apps (101, Present) | M | Publish a Zapier app and a Slack slash command on top of the existing webhooks |
+| 1 (Medium) Todoist-dated timed tasks missing from the calendar time grid | "Deep work tomorrow 10am for 90 min" not on the Week grid | **Fixed** | TDB-03 (t/td-b.js): a 10:00–11:30 block on the week grid; dragging moves the planned time |
+| 2 (Low) Full multi-word project after # leaves words in the title | "Prep #Launch the club newsletter" → title "Prep the club newsletter" | **Fixed** | TDA-04 (t/td-a.js): title "Prep", project set |
+| 3 (Low) "+First name" does not match a space member with a full name | "+Ann" with member Ann Lee → free text | **Still there** | TDG-06 (t/td-g.js): "Order badges +Ann" gives title "Order badges", no assignee, no member id (the name is now dropped entirely) |
+| 4 (Low) Dragging a repeating task in Upcoming to another day does nothing | date stays | **Fixed** | TDB-07 (t/td-b.js): the repeating task's next date moves to the dropped day |
 
-## Test observations
+## New bugs
 
-- 218 tests in results-all.json (one full run plus fixed reruns, see the TickTick report); the only failing test is D-td-duration-block (row 22).
-- Server rows ran against the copy's real server: e-mail in (JSON and raw RFC 822), calendar feed, REST (ETag / If-Match, 412 on stale), outgoing webhook with HMAC check, incoming webhook, Slack digest, e-mail reminder over SMTP, Web Push decrypted with my own RFC 8291 code with Complete / Snooze callbacks and a forged token refused (404), two PWA devices syncing in about 2 s.
-- AI rows used my own OpenAI-compatible fake (chat completions and audio transcriptions); Ramble recorded from Chromium's fake microphone.
-- Phone width (400 px, dark) for the Todoist look: no horizontal scroll (F-look-phone).
-- Nothing was written outside the audit folder.
+| # | Severity | Bug | Steps | Expected / actual | Where |
+|---|---|---|---|---|---|
+| N1 | Medium | Installed app: Background Sync ("trellis-flush"), periodic sync and the back-online flush never run a sync round | PWA served over http with the sync server; connect Settings → Sync; go offline, make a change, fire the service worker's sync event (or the online event). | Expected a sync round. The page receives it (PWAX.ran = ["flush"]) but runSync() finds no TrellisPlatform and returns null; nothing is sent until the next foreground autosync (TDP-06 ✗). | js/platform/pwa-plus.js:182 (G.TrellisPlatform is undefined: js/platform/platform.js:18 declares `const TrellisPlatform`, which is not a window property); the same pattern at pwa-plus.js:95 (link launch) |
+| N2 | Low | Filter "created: today" (space after the colon) is refused | Filters → new filter "created: today". | Expected the same as "created:today". Error "Couldn't read the date '' in created:" (TDD-04). | js/core/parse.js:2222 |
+| N3 | Low | Template / CSV import turns indented rows into checklist steps, not sub-tasks | Import a Todoist template CSV with INDENT 2 rows. | Todoist makes them sub-tasks; Trellis adds them as steps of the parent (they cannot get their own dates or labels) (TDE-02 note). | js/io/importers.js:417 |
+
+## Round-11 claims checked
+
+| Claim (brief) | Result | Tests |
+|---|---|---|
+| Installed-app wave: share target with files, file handlers, shortcuts, notification actions, background sync, Windows widgets, floating notes | All work except Background Sync / periodic / back-online flush (bug N1). Share target with 2 files → one Inbox task with both attachments; .md / .ics opened through the file handler import after a confirm; ?pwa=quick-add / search / new-page shortcuts and web+trellis links; notification Complete action from the service worker completes the task; widgets/today-data.json; Float notes in Document PiP. | TDP-01…07 (t/td-p.js) |
+| Google Calendar two-way sync with your own client ID | Works against a local Google fake (PKCE, server-held secret, push, edit back after refresh, import). | TDG-05 |
+| Slack: reminders, Send to Slack, capture via the sync server | Works: reminder posted to the Slack webhook fake, task menu Send to Slack, signed capture request creates a task (bad signature refused). | TDG-03, TDG-04 |
+| Lazy-loaded AI / plug-ins / calendar sync, parallel lazy loading | Not loaded at start; first use loads them; a 12-file group's requests go out together. | AFD-04 (FULL-APPFLOWY) |
+| Wave E: hidden-record leaks, plug-in and AI switch-off | Restricted project hidden from a viewer by the server and the device; Features → AI off loads no AI file and sends nothing to a configured provider; Features → Plug-ins off stops a running plug-in at once and loads nothing after a reload. | AFC-05, AFD-02, AFD-03 (FULL-APPFLOWY) |
+| Translations in all 29 languages | Every one of the 8,702 English catalogue keys exists in all 29 locale files; a German sweep of 10 pages showed no common English words. | AFD-05 (FULL-APPFLOWY) |
+
+## PWA column (rows scored N/A or Native in round 10, and Missing rows an installed app could deliver)
+
+| # | Feature | Round 10 | Round 11 | PWA evidence |
+|---|---|---|---|---|
+| 34 | Location reminders | N/A (web) | N/A (web) | No background geofencing for web apps. |
+| 109 | System-wide Quick Add hotkey | Native | Native | No global shortcuts for web apps; app shortcuts and Document PiP exist (TDP-04, TDP-07). |
+| 110 | Apps for desktop, mobile, watch | Native | Partial | Installable on desktop and phone, offline (TDP-01, TDP-04); no watch. |
+| 111 | Home-screen widgets | Missing | Partial | Windows 11 widgets with live data (TDP-01); none on iOS / Android. |
+| 100 | Gmail / Outlook add-ins | Missing | Missing | Not something a PWA can provide. |
+
+## Observations (not scored as bugs)
+
+- A timed due date alone produces a "Due now" Web Push but no e-mail or Slack reminder (the server's reminder times use the task's reminders plus a timed planned date). Listed under row 33.
+- Space members must switch to the space's workspace to see its tasks in the normal lists (Assigned to me shows them across workspaces). This is the documented model, not a defect.
+- Cleanup: after the final run the PWA build and the frozen copy (tree/, 86 MB) were deleted to save disk space; to re-run, recreate tree/ as the brief describes and run `node scripts/build-web.js pwa` in it.

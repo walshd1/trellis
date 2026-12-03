@@ -1,5 +1,28 @@
 # Trellis benchmark scorecard
 
+**Round 11:** Trellis commit `e00e7ca3` (installed-app wave, round-10 gaps, deferred items, wave E security review and flaky-test fixes, translations, wave F), audited 2026-12-03 by seven independent auditors following [RUBRIC.md](RUBRIC.md) plus a round-11 brief, each on its own frozen copy. Every Present row has a test the auditor wrote or re-ran; integrations needing outside accounts were tested against local fakes only. N/A (web) and Native rows were re-scored against the installed web app (PWA build served over http).
+
+| Tool | Rows | Coverage | Incl. partial | Round 10 | New bugs | Report |
+|---|---|---|---|---|---|---|
+| Plane | 132 | **100%** | 100% | 97.7% | 0 | [FULL-PLANE](FULL-PLANE.md) |
+| Super Productivity | 209 | **99.5%** | 99.5% | 97.6% | 0 | [FULL-SUPERPROD](FULL-SUPERPROD.md) |
+| Mindwtr | 367 | **97.8%** | 98.3% | 97.2% | 0 | [FULL-MINDWTR](FULL-MINDWTR.md) |
+| Zettelkasten tools | 138 | **97.8%** | 98.6% | 97.8% | 2 | [FULL-ZETTELKASTEN](FULL-ZETTELKASTEN.md) |
+| Vikunja (single-user) | 151 | **97.3%** | 98.7% | 98.0% | 3 | [FULL-VIKUNJA](FULL-VIKUNJA.md) |
+| AppFlowy | 175 | **97.1%** | 98.3% | 95.3% | 3 | [FULL-APPFLOWY](FULL-APPFLOWY.md) |
+| Taskwarrior 3 | 230 | **97.0%** | 97.4% | 93.4% | 6 | [FULL-TASKWARRIOR](FULL-TASKWARRIOR.md) |
+| Anytype | 134 | **96.3%** | 97.8% | 96.2% | 2 | [FULL-ANYTYPE](FULL-ANYTYPE.md) |
+| Microsoft To Do | 81 | **96.2%** | 98.1% | 97.4% | 1 | [FULL-MSTODO](FULL-MSTODO.md) |
+| AFFiNE | 174 | **95.4%** | 97.4% | 93.6% | 2 | [FULL-AFFINE](FULL-AFFINE.md) |
+| Todoist | 151 | **95.3%** | 97.0% | 95.3% | 3 | [FULL-TODOIST](FULL-TODOIST.md) |
+| TickTick | 124 | **95.0%** | 97.5% | 96.6% | 2 | [FULL-TICKTICK](FULL-TICKTICK.md) |
+| OmniFocus 4 | 82 | **94.9%** | 96.8% | 97.4% | 0 | [FULL-OMNIFOCUS](FULL-OMNIFOCUS.md) |
+| Things 3 | 71 | **92.5%** | 94.0% | 89.4% | 0 | [FULL-THINGS](FULL-THINGS.md) |
+
+Checklist changes: Taskwarrior +3 (shell completion, `calc`, Bugwarrior per-service templates), Microsoft To Do +1, Things +1 (Reminders Inbox). Every round-10 bug the auditors' tools listed is fixed, including both High repeat bugs and "linkify is not defined", except Todoist's "+Ann" for a member named "Ann Lee". One new High bug: Google Calendar sign-in from the web app never completed (fixed after the audit in `606ce46f`). Most-shared new Medium bug: in the installed app, background sync, periodic sync and the back-online flush never start a sync round. Each report's "Changed vs previous report" section explains its drops.
+
+## Round 10
+
 **Round 10:** Trellis commit `19884b22` (after the modularise refactor's Tier 2), audited 2026-12-01 by seven independent auditors following [RUBRIC.md](RUBRIC.md) plus a round-10 brief, each on its own frozen copy. Every Present row has a test the auditor wrote or re-ran; integrations needing outside accounts were tested against local fakes only; outside network was blocked, so checklists are from the previous reports, public docs where reachable earlier, and knowledge. New this round: a PWA note on every N/A and Native row (what an installed web app could deliver). The installed-app capabilities wave (share target with files, file handlers, notification actions, background sync, widgets) landed after this audit and is not reflected below.
 
 | Tool | Rows | Coverage | Incl. partial | Round 9 / 3 | Bugs | Report |
