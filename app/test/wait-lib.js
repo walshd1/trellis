@@ -1,5 +1,5 @@
 /* Condition waits shared by the smoke suites, in place of fixed sleeps that were too short on a busy machine.
- * Used by: wave7-ui (W7U-11), restore-pages (RP-04, RP-06), mindwtr-gaps (MG-08), w13-cal (W13C-03, W13C-05), presets
+ * Used by: wave7-ui (W7U-11), restore-pages (RP-04, RP-06), mindwtr-gaps (MG-08, MG-09), w13-cal (W13C-03, W13C-05), presets
  * (PRE-15), choices (CHO-03), r10-views (R10V-07), r10-presets (R10P-14), io-more (IOP-06), appflowy-editor (AFE-17) smoke suites.
  *
  * lazyIdle(page): resolves once every lazy file the page has asked for (lzSrc / lzJS memo `lzP`, js/core/ui-base.js) has

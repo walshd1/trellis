@@ -177,8 +177,11 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
   });
   /* MG-09 Recovery snapshots, archive retention confirmation, debug log (rows 211, 81, 243) */
   await T("MG-09", async ({ p, ev, ok, go, wait }) => {
-    await go("settings/data");
-    await p.setInputFiles('#viewBody input[data-do="imp-todoist"]', zipFile("t.zip", [{ name: "a.csv", data: FX.todoist }])); await wait(500);
+    // Settings → Data redraws as its lazy sections arrive; a file given to an input a redraw then replaced was lost (MG-09:
+    // no import dialog). Wait until no lazy file is loading, then for the dialog.
+    await go("settings/data"); await lazyIdle(p);
+    await p.setInputFiles('#viewBody input[data-do="imp-todoist"]', zipFile("t.zip", [{ name: "a.csv", data: FX.todoist }]));
+    await p.waitForSelector('#modalWrap [data-do="imp-apply"]', { timeout: 10000 });
     await ev(() => { document.querySelector('#modalWrap [data-do="imp-apply"]').click(); }); await wait(300); await ev(() => closeModal());
     ok(await ev(() => recoverySnapshots().some(s => s.label === "Before import")), "a snapshot is taken before an import");
     await go("settings/data"); ok(/Recovery snapshots/.test(await p.textContent("#viewBody")) && await p.locator('#viewBody [data-act="rec-restore"]').count() >= 1, "Settings → Data lists snapshots");
