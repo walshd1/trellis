@@ -258,12 +258,54 @@ hand LibreOffice an arbitrary document. Without the desktop app, a Trellis Sync 
 | Android: share text to Trellis (ACTION_SEND) | Built: becomes `trellis://add?text=…` |
 | Android: Quick Settings tile *Add to Trellis*, launcher shortcuts *New task* / *Voice capture* / *Inbox* | Declared by `mobile/scripts/setup-native.js` (`TrellisCaptureTile.java`, `res/xml/trellis_shortcuts.xml`); the page side (`trellis://capture?sheet=1` / `?voice=1`) is unit-tested. Not yet run on a device. |
 | iOS: Share Extension, App Intents (*Capture in Trellis*, *Add to Trellis Inbox*, *Open list*, *Get tasks*) | Sources in `mobile/native/ios`; the Xcode targets have to be added by hand (see the header of `setup-native.js`). Not yet run on a device. |
-| Offline transcription | `js/ai/stt-local.js` downloads a recogniser runtime and a model you host (checksums verified, kept in Cache Storage) and runs it in a Web Worker; no model is shipped or downloaded by default. Any on-device engine can plug in through `window.TrellisSttEngines` (`{id, label, available(), transcribe(blob, {lang})}`), and Settings → AI → Voice capture then offers it. |
+| Offline transcription (web, desktop) | Built in: whisper.cpp compiled to WebAssembly (`vendor/whisper-node.*`, single thread) runs in a module worker (`js/ai/stt-whisper-worker.js`). `js/ai/stt-local.js` downloads a model you host (checksum verified, kept in Cache Storage); no model is shipped or downloaded by default. Needs the app opened from a web address (the hosted web app, the sync server, the desktop and phone apps), not a file on disk. Tested end to end in Chromium with a small test model. |
+| Offline transcription (phone) | The phone's own recogniser through the `TrellisSpeech` plugin (`mobile/native/android/TrellisSpeechPlugin.java`, `mobile/native/ios/App/TrellisSpeechPlugin.swift`, bridge `js/ai/stt-native.js`), offered only when it can run on the device. The JS bridge is unit-tested with a stub; the plugins have not yet run on a device (see the checklist below). |
 
-Still to do for offline transcription: a WebAssembly recogniser (for example whisper.cpp) wrapped in a worker that speaks the
-protocol in `stt-local.js`, hosted with its models; and native engines registered through `TrellisSttEngines` (Android
-`SpeechRecognizer` with `EXTRA_PREFER_OFFLINE`, iOS `SFSpeechRecognizer` with `requiresOnDeviceRecognition`), each a small
-Capacitor plugin.
+Any other on-device engine can plug in through `window.TrellisSttEngines` (`{id, label, available(), transcribe(blob,
+{lang, signal, onProgress})}`), and Settings → AI → Voice capture then offers it.
+
+### Offline speech: hosting a model
+
+Trellis ships the speech engine but no model. To use "On this device (offline)" for Ramble:
+
+1. Download a whisper.cpp model in ggml format, for example `ggml-tiny.en.bin` (about 75 MB, English only) or
+   `ggml-base.bin` (about 145 MB, many languages), from the whisper.cpp project's model page.
+2. Either put it in your Trellis Sync server's models folder (`<data folder>/models`, or `TRELLIS_SYNC_MODELS_DIR`): the
+   server lists `ggml-tiny*.bin` and `ggml-base*.bin` files by itself and serves them at `/v1/models` to its own users only.
+   Leave Settings → AI → Voice capture → "Model address" empty and the app uses it, sending your sync token to that server
+   only.
+3. Or host a folder on any web server that allows the app's address (CORS) and put a `manifest.json` next to the model:
+
+```json
+{
+  "models": {
+    "tiny": { "url": "ggml-tiny.en.bin", "sha256": "<sha256sum of the file>", "language": "en" },
+    "base": { "url": "ggml-base.bin", "sha256": "<sha256sum of the file>", "language": "multi" }
+  }
+}
+```
+
+   URLs are relative to the manifest. `sha256` is the output of `sha256sum ggml-tiny.en.bin`; a file that doesn't match is
+   refused and nothing is kept. `language` is `en` (the app then always asks for English) or `multi`. Enter the folder's
+   address (or the manifest's own address) under "Model address" and press Download.
+
+Downloading also checks the built-in engine's two files against the SHA-384 pins in the app and keeps them with the model,
+so transcribing makes no network request at all. Ramble shows the progress and a Cancel button. The desktop app's content
+policy only lets it fetch from the addresses it already allows, so host the model on your sync server there.
+
+### Manual device checklist: on-device speech (TrellisSpeech)
+
+Run `node mobile/scripts/setup-native.js` after `npx cap add android` / `ios`, build, and check on a real device:
+
+- Android 13 or later: Settings → AI → Voice capture shows "Speech engine" with "This phone's own recogniser (on-device)".
+  On Android 12 or a phone without an on-device recognition pack it is not offered.
+- Android: record a Ramble in airplane mode; the text arrives, the microphone permission is asked once, and nothing appears
+  in the network log. Cancel while it transcribes stops it without an error toast.
+- iOS 13 or later: the speech-recognition and microphone permission texts appear once; with Siri's on-device dictation
+  language installed the engine is offered, and transcription works in airplane mode.
+- iOS: deny speech recognition in Settings → Privacy; the engine is no longer offered and Ramble falls back to the other
+  choices.
+- Both: Features → AI off; reopen the app; no speech file is loaded (`TrellisSttNative` is undefined in the web inspector).
 
 ---
 
@@ -278,6 +320,8 @@ Capacitor plugin.
 - Page titles and link previews: the apps check where a web address points before fetching it and refuse addresses on your
   local network (the phone apps through their `TrellisNet` plugin; an older phone app without it asks once per site).
 - AI requests go directly from your device to the provider you chose, only when you click.
+- Offline transcription keeps the audio on the device: the built-in engine and the phone's on-device recogniser make no
+  network request while transcribing. Only the model download goes out, to the address you entered or your sync server.
 - The desktop capture endpoint is off by default and bound to 127.0.0.1 with a token.
 - Office conversion via LibreOffice runs on this computer (desktop) or on your own Trellis Sync server; nothing goes to a
   third party.

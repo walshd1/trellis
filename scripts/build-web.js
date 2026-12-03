@@ -75,6 +75,13 @@ const VENDOR = [
   // never at start-up, so it is cached on first use, not precached. optional: a build that cannot fetch it still succeeds
   // and the app falls back to the CDN copy (same pin); a copy that doesn't match the pin is still refused.
   { pkg: "mermaid", version: "10.9.1", file: "mermaid.min.js", from: "dist/mermaid.min.js", integrity: "sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr", optional: true },
+  // Offline speech (wave H): whisper.cpp for WebAssembly, the single-thread build of @fugood/node-whisper-wasm (MIT, 4.1 MB +
+  // 130 kB). Never loaded at start-up or precached: js/ai/stt-local.js fetches both after the user downloads a speech model
+  // (Settings → AI → Voice capture), checks the same SHA-384s (its BUILTIN table) and keeps them in Cache Storage;
+  // js/ai/stt-whisper-worker.js runs them. optional: a build without them still succeeds; the built-in engine then says
+  // it isn't included (a model manifest may still name its own runtime).
+  { pkg: "@fugood/node-whisper-wasm", version: "1.1.3", file: "whisper-node.js", from: "wasm/whisper-node.js", integrity: "sha384-4Iz0U8DEMBL6VLa7e5ERJmTb6irmAiVTJ0prl9S6jV5Y/kFzNDxFMWuzVEZe8js0", optional: true },
+  { pkg: "@fugood/node-whisper-wasm", version: "1.1.3", file: "whisper-node.wasm", from: "wasm/whisper-node.wasm", integrity: "sha384-AmuUOHn1trScWnNak7XEPkGFocH5NYJoH/C4Uwumcvc280fhuq4I+hAOaXW6UQTb", optional: true },
 ];
 /** SRI string ("sha384-…") of a buffer. */
 const sri = buf => "sha384-" + crypto.createHash("sha384").update(buf).digest("base64");

@@ -15,6 +15,9 @@
  *             TRELLIS_GOOGLE_IOS_SCHEME), app icon and splash.
  *    Link previews: the TrellisNet plugin (name resolution for js/platform/platform.js httpPublic) on both platforms, in
  *             the app's package / App target, registered in MainActivity / TrellisBridgeViewController.
+ *    Offline speech (wave H): the TrellisSpeech plugin (on-device SpeechRecognizer / SFSpeechRecognizer for
+ *             js/ai/stt-native.js), registered the same way; Android gets RECORD_AUDIO, iOS the speech recognition and
+ *             microphone usage texts.
  *    Round 10 (wave D): the sources in mobile/native/ are copied in. Android: the calendar provider plugin (201) with its
  *             permissions, registered in MainActivity. iOS: the App Group and EventKit plugins (27, 246, 201) in the App
  *             target, registered by TrellisBridgeViewController (Main.storyboard points at it), the App Group entitlement and
@@ -88,6 +91,7 @@ function patchAndroid() {
   const manifestFile = path.join(A, "AndroidManifest.xml");
   let m = read(manifestFile);
   m = once(m, "android.permission.POST_NOTIFICATIONS", s => s.replace(/(<manifest[^>]*>)/, `$1\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />`));
+  m = once(m, "android.permission.RECORD_AUDIO", s => s.replace(/(<manifest[^>]*>)/, `$1\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />`)); // voice capture and the on-device recogniser (TrellisSpeechPlugin)
   m = once(m, "android.permission.WRITE_CALENDAR", s => s.replace(/(<manifest[^>]*>)/, `$1\n    <uses-permission android:name="android.permission.READ_CALENDAR" />\n    <uses-permission android:name="android.permission.WRITE_CALENDAR" />`));
   m = once(m, "<!-- trellis:intents -->", s => s.replace(/(<activity[\s\S]*?android:name="\.MainActivity"[\s\S]*?>)/, `$1
             <!-- trellis:intents -->
@@ -130,6 +134,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(TrellisCalendarPlugin.class); // round 10 (201): push tasks to a device calendar
         registerPlugin(TrellisNetPlugin.class); // link previews: resolve a name so the web app can refuse local-network addresses
+        registerPlugin(TrellisSpeechPlugin.class); // offline speech: the on-device recogniser (js/ai/stt-native.js)
         setIntent(toDeepLink(getIntent()));
         super.onCreate(savedInstanceState);
     }
@@ -161,6 +166,8 @@ public class MainActivity extends BridgeActivity {
   write(path.join(javaDir, "TrellisCalendarPlugin.java"), read(path.join(NATIVE, "android", "TrellisCalendarPlugin.java")).replace("package __APP_ID__;", `package ${readAppId()};`));
   // Link previews: name resolution for platform.js httpPublic (refuses a public name that points into the local network)
   write(path.join(javaDir, "TrellisNetPlugin.java"), read(path.join(NATIVE, "android", "TrellisNetPlugin.java")).replace("package __APP_ID__;", `package ${readAppId()};`));
+  // Offline speech: the on-device recogniser for js/ai/stt-native.js
+  write(path.join(javaDir, "TrellisSpeechPlugin.java"), read(path.join(NATIVE, "android", "TrellisSpeechPlugin.java")).replace("package __APP_ID__;", `package ${readAppId()};`));
   // The "Add to Trellis" Quick Settings tile (declared above)
   write(path.join(javaDir, "TrellisCaptureTile.java"), read(path.join(NATIVE, "android", "TrellisCaptureTile.java")).replace("package __APP_ID__;", `package ${readAppId()};`));
 
@@ -215,12 +222,13 @@ function patchIOS() {
   write(plistFile, p);
   // Round 10 (201, 27, 246): calendar usage text, App Group entitlement, plugins and extension sources
   p = read(plistFile);
-  for (const [k, v] of [["NSCalendarsUsageDescription", "Trellis adds your dated tasks to the calendar you choose, and removes the events it made."], ["NSCalendarsFullAccessUsageDescription", "Trellis adds your dated tasks to the calendar you choose, and removes the events it made."], ["NSCalendarsWriteOnlyAccessUsageDescription", "Trellis adds your dated tasks to the calendar you choose."]])
+  for (const [k, v] of [["NSCalendarsUsageDescription", "Trellis adds your dated tasks to the calendar you choose, and removes the events it made."], ["NSCalendarsFullAccessUsageDescription", "Trellis adds your dated tasks to the calendar you choose, and removes the events it made."], ["NSCalendarsWriteOnlyAccessUsageDescription", "Trellis adds your dated tasks to the calendar you choose."],
+    ["NSSpeechRecognitionUsageDescription", "Trellis turns your voice recordings into text on this iPhone or iPad; the audio is not sent anywhere."], ["NSMicrophoneUsageDescription", "Trellis records your voice when you capture tasks by speaking."]])
     if (!p.includes(k)) p = p.replace(/<dict>\n/, `<dict>\n\t<key>${k}</key>\n\t<string>${v}</string>\n`);
   write(plistFile, p);
   const ent = path.join(appDir, "App.entitlements");
   if (!fs.existsSync(ent) || !read(ent).includes("group.app.trellis.tasks")) write(ent, `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n\t<key>com.apple.security.application-groups</key>\n\t<array>\n\t\t<string>group.app.trellis.tasks</string>\n\t</array>\n</dict>\n</plist>\n`);
-  for (const f of ["TrellisAppGroupPlugin.swift", "TrellisCalendarPlugin.swift", "TrellisNetPlugin.swift", "TrellisBridgeViewController.swift"]) write(path.join(appDir, f), read(path.join(NATIVE, "ios", "App", f)));
+  for (const f of ["TrellisAppGroupPlugin.swift", "TrellisCalendarPlugin.swift", "TrellisNetPlugin.swift", "TrellisSpeechPlugin.swift", "TrellisBridgeViewController.swift"]) write(path.join(appDir, f), read(path.join(NATIVE, "ios", "App", f)));
   write(path.join(appDir, "TrellisQueue.swift"), read(path.join(NATIVE, "ios", "Shared", "TrellisQueue.swift")));
   for (const [from, to] of [["ShareExtension/ShareViewController.swift", "ShareExtension/ShareViewController.swift"], ["ShareExtension/Info.plist", "ShareExtension/Info.plist"], ["Shared/TrellisQueue.swift", "ShareExtension/TrellisQueue.swift"], ["Intents/TrellisIntents.swift", "TrellisIntents/TrellisIntents.swift"]])
     write(path.join(MOBILE, "ios", "App", to), read(path.join(NATIVE, "ios", from)));

@@ -1030,6 +1030,16 @@
    "to": "js/ai/stt-local.js",
    "note": "lazy (js/ai/stt-offline.js sttLoad)"
   },
+  "js/ai/stt-whisper-worker.js": {
+   "area": "ai",
+   "to": "js/ai/stt-whisper-worker.js",
+   "note": "module Web Worker (wave H), started by js/ai/stt-local.js engine() for the built-in whisper.cpp runtime"
+  },
+  "js/ai/stt-native.js": {
+   "area": "ai",
+   "to": "js/ai/stt-native.js",
+   "note": "lazy (wave H), loaded by js/ai/stt-offline.js inside the Android / iOS app only: the TrellisSpeech plugin as a TrellisSttEngines engine"
+  },
   "js/ai/ai-build.js": {
    "area": "ai",
    "to": "js/ai/ai-build.js",

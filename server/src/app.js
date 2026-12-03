@@ -30,6 +30,7 @@ const { createW10Data } = require("./w10-data"); // wave 10: SSE push channel + 
 const Pages = require("./pages");
 const { createImapWatch } = require("./imap-watch"); // round 10 (244): e-mail capture by watching an IMAP folder
 const { createQuota } = require("./quota"); // wave 11 (SRV-01): one storage budget per namespace over all of attachments/
+const { createModels } = require("./models"); // wave H: speech models for the app's offline transcription (/v1/models)
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
@@ -79,6 +80,7 @@ function createApp(config, opts = {}) {
   /** A published item's ref ("page:<id>", "board:<id>", "view:project:<id>", "form:<id>") → the record it copies. */
   const refRecord = ref => { const m = /^(?:(page|board):([A-Za-z0-9_-]{1,80})|view:project:([A-Za-z0-9_-]{1,80})|form:([A-Za-z0-9_-]{1,80}))$/.exec(String(ref || "")); return !m ? null : m[2] ? { coll: "pages", id: m[2] } : { coll: "projects", id: m[3] || m[4] }; };
   const w10d = createW10Data({ service, store, config, clock, logger, quota }); // wraps the service's write paths to send "changed" nudges
+  const models = createModels({ config, send }); // GET /v1/models/… from TRELLIS_SYNC_MODELS_DIR
   const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
   // Outgoing requests to user-supplied addresses use the SSRF-safe fetcher (src/safe-fetch.js); opts.fetch is a test seam.
   const integrations = createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
@@ -183,7 +185,7 @@ function createApp(config, opts = {}) {
     if (top === "capture" && M === "POST" && seg.length === 1) { if (!has("capture") && !has("write")) deny("this API token has no capture permission"); return; }
     // delta sync (POST /v1/delta) needs read like the snapshot; pushing entries needs write too (checked by the route)
     if (top === "delta") { if (!has("read")) deny("syncing the library needs the read permission"); return; }
-    const readish = ["contexts", "import", "tasks", "projects", "areas", "sections", "people", "search", "pages", "attachments", "data", "link-preview", "unsplash", "convert", "publish"]; // publish: listing needs read; publishing, updating, unpublishing need write
+    const readish = ["contexts", "import", "tasks", "projects", "areas", "sections", "people", "search", "pages", "attachments", "data", "link-preview", "unsplash", "convert", "publish", "models"]; // publish: listing needs read; publishing, updating, unpublishing need write
     if (!readish.includes(top)) deny("API tokens can't manage tokens, secret addresses or integrations; use the server's own token");
     const write = !(M === "GET" || M === "HEAD") && !(top === "unsplash" && seg[1] === "download") && top !== "convert"; // converting stores nothing: read is enough
     if (!has("read") && (!write || top === "data")) deny("this API token has no read permission");
@@ -209,6 +211,7 @@ function createApp(config, opts = {}) {
     if (auth.kind === "capture" && !(seg[0] === "capture" && seg.length === 1 && M === "POST")) throw new HttpError(403, "capture-only token: accepted on POST /v1/capture only");
     if (auth.kind === "member") await spaces.authorize(auth, M, seg); // default-deny role gate of shared spaces (src/space-authz.js)
     checkScope(auth, M, seg);
+    if (seg[0] === "models") return models.route(req, res, { seg, M }); // speech models (src/models.js): members are refused by the gate, capture tokens above
     if (seg[0] === "oauth") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return oauthGoogle.route(req, res, { seg, M }); } // src/oauth-google.js
     const lim = auth.kind === "api" && auth.projects.length ? new Set(auth.projects) : null; // project-limited API token
     const limTask = t => { if (lim && !(t && lim.has(t.projectId))) throw new HttpError(404, "task not found"); return t; };

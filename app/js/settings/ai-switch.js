@@ -1,7 +1,8 @@
 /* The AI Features switch (Settings → Choose how Trellis works → Features → AI, featAI, on by default) and the start-up stubs
  * of the "ai" Lazy group (CONTRACT.md section 5 "Lazy groups"). The group is the whole js/ai/ folder that used to load at
  * start-up: js/ai/speech-and-suggestions.js, dictation.js, ai-writer.js, copilot.js, ramble.js, chat.js and voice-capture.js
- * (ai-build.js, ai-canvas.js, ai-context.js, stt-offline.js and stt-local.js stay loaded on first use by those files). It loads
+ * (ai-build.js, ai-canvas.js, ai-context.js, stt-offline.js, stt-local.js, stt-native.js and the stt-whisper-worker.js worker stay
+ * loaded on first use by those files). It loads
  * when the browser is idle while the switch is on (at once when an own AI provider is set up or inside claude.ai, so the
  * provider is there from the start), on first use (the AI chat page, its Settings sections, Ask AI in the slash menu), and not
  * at all while the switch is off.

@@ -11,7 +11,7 @@ const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
 const APP = "file://" + path.join(ROOT, "index.html");
 const AI_FILES = ["js/ai/speech-and-suggestions.js", "js/ai/dictation.js", "js/ai/ai-writer.js", "js/ai/copilot.js", "js/ai/ramble.js", "js/ai/chat.js", "js/ai/voice-capture.js",
-  "js/ai/ai-build.js", "js/ai/ai-canvas.js", "js/ai/ai-context.js", "js/ai/stt-offline.js", "js/ai/stt-local.js"];
+  "js/ai/ai-build.js", "js/ai/ai-canvas.js", "js/ai/ai-context.js", "js/ai/stt-offline.js", "js/ai/stt-local.js", "js/ai/stt-native.js", "js/ai/stt-whisper-worker.js"];
 let n = 0; const fails = []; let browser;
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */

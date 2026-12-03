@@ -25,6 +25,7 @@ of the newline-joined list `2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3
 | marked | MIT | Markdown rendering in task notes |
 | DOMPurify | Apache-2.0 / MPL-2.0 | Sanitising rendered Markdown |
 | DejaVu Sans 2.37 (`dejavu-fonts-ttf@2.37.3`, jsDelivr) | Bitstream Vera / DejaVu font licence (free, embedding allowed) | Subset into exported PDFs for non-Latin text (`app/js/wave10-ai.js`); fetched only when a page needs it |
+| whisper.cpp for WebAssembly (`@fugood/node-whisper-wasm` 1.1.3: `whisper-node.js`, `whisper-node.wasm`; whisper.cpp by Georgi Gerganov and contributors) | MIT | Offline transcription (`app/js/ai/stt-whisper-worker.js`); vendored by `scripts/build-web.js`, loaded only when a speech model is downloaded and used. No model is shipped. |
 
 ## Clean-room reimplementations (no code copied)
 
