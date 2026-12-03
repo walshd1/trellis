@@ -36,7 +36,7 @@
     autoArchiveDays: { type: "integer", nullable: true, enum: [1, 3, 7, 14, 30] }, trashDays: INT(1, 365),
     archiveRetentionDays: { type: "integer", nullable: true, enum: [30, 90, 180, 365] },
     clarifyMode: ONE("guided", "quick"), clarifySteps: { type: "object", keys: { twoMin: B, projectEarly: B, contexts: B, schedule: B, reference: B } },
-    remindAtStart: B, remindAtDue: B, sound: B,
+    remindAtStart: B, remindAtDue: B, remindAtPlanned: B, sound: B,
     digests: { type: "object", keys: { morning: STR(5, HHMM), evening: STR(5, HHMM), weeklyDay: { type: ["string", "integer"], enum: ["", 0, 1, 2, 3, 4, 5, 6, "0", "1", "2", "3", "4", "5", "6"] }, weeklyTime: STR(5, HHMM) } },
     dailyGoal: INT(1, 100),
     pomo: { type: "object", keys: { enabled: B, link: B, alert: B, work: INT(1, 180), brk: INT(1, 60), preset: ONE("15/3", "25/5", "50/10", "custom"), custom: { type: "object", keys: { work: INT(5, 180), brk: INT(1, 60) } } } },

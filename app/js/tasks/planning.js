@@ -7,7 +7,7 @@
               (available / remaining / first available), and a Projects outline (projects → action groups → actions).
    Loaded after js/tasks/cross-tool-extras.js and before main.js.
    Loads at start-up (an index.html script).
-   ACT handlers: pn-when, pn-when-date, pn-seq, up-ghost, tb-tag, tj-open, tj-pick, tk-set, pn-set, pn-avail,
+   ACT handlers: pn-when, pn-when-date, pn-seq, up-ghost, pn-ghost-move, tb-tag, tj-open, tj-pick, tk-set, pn-set, pn-avail,
      form:pf-pick, pf-open, pf-clear, pf-project, fc-day. Registers: ROUTES ×3, AFTER ×2, NAV_EXTRA ×3,
      DRAWER_SECTIONS, ROW_META, SETTINGS_SECTIONS, Hooks: project:complete, project:completed, Layers:
      act:new-project, act:edit-project, act:form:pj-project, Layer points: body:forecast. Settings written: tagKeys
@@ -120,8 +120,59 @@ function upcomingRepeats(ts, from, to, upDay) {
 /** A greyed future repeat row (occurrence of t on day d), not a real task until the current one is done. */
 function ghostRowHTML(t, d) {
   const p = S.projects[t.projectId];
-  return `<div class="list pn-ghosts"><div class="row up-ghost" data-act="up-ghost" data-v="${esc(t.id)}" data-ghost="${esc(t.id)}" title="${esc(PN("plan.repeatHint", "A future repeat. It becomes a real task when the current one is done."))}"><span class="check ghost-check" aria-hidden="true">${ic("repeat")}</span><div class="row-main"><div class="row-title">${esc(t.title)}</div><div class="row-meta"><span>${ic("repeat")}${esc(PN("plan.repeatOn", "Repeats {day}", { day: fmtDate(d) }))}</span>${p ? `<span>${esc(p.name)}</span>` : ""}${(t.tags || []).map(g => `<span class="m-label">#${esc(g)}</span>`).join("")}</div></div></div></div>`;
+  return `<div class="list pn-ghosts"><div class="row up-ghost" data-act="up-ghost" data-v="${esc(t.id)}" data-ghost="${esc(t.id)}" data-ghost-day="${esc(d)}" draggable="true" title="${esc(PN("plan.repeatHint", "A future repeat. It becomes a real task when the current one is done."))}"><span class="check ghost-check" aria-hidden="true">${ic("repeat")}</span><div class="row-main"><div class="row-title">${esc(t.title)}</div><div class="row-meta"><span>${ic("repeat")}${esc(PN("plan.repeatOn", "Repeats {day}", { day: fmtDate(d) }))}</span>${p ? `<span>${esc(p.name)}</span>` : ""}${(t.tags || []).map(g => `<span class="m-label">#${esc(g)}</span>`).join("")}</div></div></div></div>`;
 }
+
+/* Drag a future repeat to another Upcoming day (TickTick, round-10 bug 3): ask whether to move only that occurrence (a
+   one-off copy on the new day, left out of the series through recurrence.skipDays) or the whole series (every date moved
+   by the same days; offered for plain "every N days / weeks / months" rules, where that keeps the pattern). */
+const GHOST_MIME = "application/x-trellis-occurrence";
+let downGhost = null; // the preview the pointer went down on: the page can scroll before the drag starts (js/tasks/interact.js does the same for rows)
+document.addEventListener("pointerdown", e => { downGhost = e.button === 0 && e.target.closest ? e.target.closest("#viewBody .up-ghost[data-ghost-day]") : null; }, true);
+document.addEventListener("dragstart", e => {
+  let g = e.target.closest && e.target.closest("#viewBody .up-ghost[data-ghost-day]"); if (!g) return;
+  if (downGhost && downGhost !== g && downGhost.isConnected) g = downGhost;
+  try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData(GHOST_MIME, g.dataset.ghost + "|" + g.dataset.ghostDay); } catch (err) { /* no drag data: nothing moves */ }
+});
+document.addEventListener("drop", e => {
+  let v = ""; try { v = e.dataTransfer.getData(GHOST_MIME); } catch (err) { v = ""; }
+  const grp = v && e.target.closest && e.target.closest("#viewBody .group[data-tt-day]"); if (!grp) return;
+  e.preventDefault(); e.stopImmediatePropagation(); grp.classList.remove("tt-over");
+  const [id, from] = v.split("|"); ghostMoveAsk(id, from, grp.dataset.ttDay);
+}, true);
+/** Whether moving every date of t's series by whole days keeps its pattern (no weekday / month-day rule). */
+const ghostSeriesOk = t => { const r = t.recurrence || {}; return !(r.byDay && r.byDay.length) && !(r.byMonthDay && r.byMonthDay.length) && !r.nthWeekday && !r.lastWeekdayOfMonth && r.strategy !== "fluid" && r.strategy !== "defer"; };
+const GHOST_FIELDS = ["start", "due", "end", "reviewAt", "planned"];
+/** t's date fields moved by n days (times kept). */
+const ghostShift = (t, n) => { const o = {}; GHOST_FIELDS.forEach(f => { if (t[f]) o[f] = addDays(dateOf(t[f]), n) + String(t[f]).slice(10); }); return o; };
+/** The dialog after a future repeat of task id (on day from) was dropped on day to. */
+function ghostMoveAsk(id, from, to) {
+  const t = S.tasks[id]; if (!t || !t.recurrence || !from || !to || from === to) return;
+  const series = ghostSeriesOk(t);
+  openModal(`<div class="stack pn-ghostmove" data-id="${esc(id)}" data-from="${esc(from)}" data-to="${esc(to)}"><h2>${esc(PN("plan.ghostMoveTitle", "Move the repeat of {day}", { day: fmtDate(from) }))}</h2><p class="sub">${esc(PN("plan.ghostMoveSub", "“{title}” repeats. Move it to {day}:", { title: (t.title || "").slice(0, 60), day: fmtDate(to) }))}</p>
+    <div class="choice-grid"><button type="button" class="btn primary" data-act="pn-ghost-move" data-v="one">${esc(PN("plan.ghostOne", "Only this occurrence"))}</button>${series ? `<button type="button" class="btn" data-act="pn-ghost-move" data-v="series">${esc(PN("plan.ghostSeries", "This and all later ones"))}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${esc(PN("plan.cancel", "Cancel"))}</button></div></div>`);
+}
+/** Move the occurrence of task id on day from to day to: "one" makes a one-off copy there and leaves the day out of the
+ *  series; "series" moves every date of the series by the same number of days. With Undo. → the copy (one) or the task */
+function ghostMove(id, from, to, how) {
+  const t = S.tasks[id]; if (!t || !t.recurrence) return null;
+  const before = { recurrence: clone(t.recurrence) }; GHOST_FIELDS.forEach(f => { before[f] = t[f] || null; });
+  if (how === "series" && ghostSeriesOk(t)) {
+    updateTask(id, ghostShift(t, diffDays(from, to))); remindersChanged(S.tasks[id]);
+    toast(PN("plan.ghostSeriesDone", "The series moved by {count} days", { count: diffDays(from, to) }), () => { if (S.tasks[id]) { updateTask(id, before); remindersChanged(S.tasks[id]); } });
+    scheduleRender(); return S.tasks[id];
+  }
+  const anchor = dateOf(t.due || t.start || t.reviewAt || t.planned || from);
+  const { copy, source } = Engine.duplicateTask(t, new Date(), newId);
+  Object.assign(copy, ghostShift(t, diffDays(anchor, to)), { recurrence: null, title: t.title, evening: null });
+  const pj = S.projects[copy.projectId]; if (pj) { copy.num = pj.nextNum || 1; pj.nextNum = copy.num + 1; saveProject(pj); }
+  saveTask(copy); Object.assign(t, source);
+  t.recurrence = Object.assign({}, t.recurrence, { skipDays: [...new Set((t.recurrence.skipDays || []).concat(from))].filter(d => d >= anchor).sort().slice(-50) });
+  saveTask(t); remindersChanged(copy);
+  toast(PN("plan.ghostOneDone", "Moved the {from} repeat to {to}", { from: fmtDate(from), to: fmtDate(to) }), () => { if (S.tasks[copy.id]) purgeTask(copy.id); if (S.tasks[id]) updateTask(id, before); });
+  scheduleRender(); return copy;
+}
+ACT["pn-ghost-move"] = (el, e, c) => { const box = el.closest(".pn-ghostmove"); if (!box) return; closeModal(); ghostMove(box.dataset.id, box.dataset.from, box.dataset.to, c.v); };
 
 /* ---------- Things: paste several lines into a checklist ---------- */
 document.addEventListener("paste", e => {
@@ -431,7 +482,7 @@ addStyle(`
   .pn-hint{font-size:12px;margin:6px 0 0}
   .pn-seq{margin:4px 0 10px}
   .group-h.evening{color:var(--accent-ink)}
-  .up-ghost{opacity:.62;cursor:pointer}
+  .up-ghost{opacity:.62;cursor:grab}
   .up-ghost .ghost-check{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border:1.5px dashed var(--line);border-radius:50%;flex:0 0 20px;color:var(--muted)}
   .up-ghost .ghost-check .i{width:12px;height:12px}
   .pn-ghosts{margin-top:0}

@@ -113,6 +113,7 @@ const Choices = (() => {
     { id: "C74b", area: "time", key: "pomo.enabled", def: true, label: () => E("Enable the focus timer"), help: () => LX("r10v.pomoH", "The Pomodoro panel behind the Timer button. Mindwtr keeps it off until you turn it on."), options: yes(["ticktick", "superprod"], ["mindwtr"]) },
     { id: "C75", area: "time", key: "remindAtStart", def: true, label: () => E("Remind at a timed start"), options: yes(["mindwtr"], ["todoist"]) },
     { id: "C75b", area: "time", key: "remindAtDue", def: true, label: () => E("Remind at a timed due date"), options: yes(["mindwtr", "todoist"], []) },
+    { id: "C75d", area: "time", key: "remindAtPlanned", def: false, label: () => E("Remind at a timed planned date"), help: () => T("rapH", "Todoist's dated tasks and OmniFocus' planned dates notify at their time."), options: yes(["omnifocus", "todoist"], ["mindwtr", "things"]) },
     { id: "C75c", area: "time", key: "spvRemOff", def: false, label: () => L("spv.remOff"), options: yes(["superprod"], []) },
     { id: "C72", area: "time", key: "warnUnfinishedDay", def: false, label: () => LX("r10p.warnDay", "Warn before closing with the day unfinished"), help: () => LX("r10p.warnDayH", "When time was tracked today and Finish day wasn't saved, closing or leaving the page asks first."), options: yes(["superprod"], []) },
     { id: "C76", area: "time", key: "completeSound", def: false, label: () => L("tt.setSound"), options: yes(["things", "ticktick", "mstodo"], ["mindwtr"]) },

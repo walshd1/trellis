@@ -1,5 +1,5 @@
 /* Trellis reminders: multiple absolute/relative reminders (Vikunja), automatic start/due
-   reminders with per-task mode and repeat-after-due (Mindwtr), digests, in-page alerts,
+   reminders with per-task mode and repeat-after-due (Mindwtr), timed planned dates (settings.remindAtPlanned), digests, in-page alerts,
    optional Google Calendar mirroring through the viewer's connector.
    Loads at start-up (an index.html script).
    ACT handlers: al-done, al-snooze, al-open, al-dismiss, al-go. Registers: Layer points: renderAlerts. Settings
@@ -13,7 +13,7 @@ function activeReminderTimes(t) {
   const own = Pipes.run("reminders:claim", null, t);
   return Pipes.run("reminders:times", own != null ? own : remTimes(t), t);
 }
-/** Every reminder time of an open task, as [{key, at, label, nag?}]: its absolute and relative reminders, then the default start / due reminders its mode and the settings ask for. Empty for a closed or deleted task, or mode "skip". */
+/** Every reminder time of an open task, as [{key, at, label, nag?}]: its absolute and relative reminders, then the default start / due / planned reminders its mode and the settings ask for (planned only with settings.remindAtPlanned on and no other reminder at that minute). Empty for a closed or deleted task, or mode "skip". */
 function remTimes(t) {
   if (!t || t.deletedAt || !isOpen(t)) return [];
   const mode = t.remindMode || "default"; const st = S.settings; const out = [];
@@ -29,6 +29,9 @@ function remTimes(t) {
   const wantDue = mode === "send" || mode === "due" || (mode === "default" && st.remindAtDue !== false);
   if (wantStart && hasTime(t.start)) out.push({ key: "start", at: t.start, label: "Starts now" });
   if (wantDue && hasTime(t.due)) out.push({ key: "due", at: t.due, label: "Due now" });
+  // a timed planned date (Todoist's date, OmniFocus' planned date): settings.remindAtPlanned, on in those tools' presets (C75d)
+  const wantPlanned = (mode === "default" || mode === "send") && st.remindAtPlanned === true;
+  if (wantPlanned && hasTime(t.planned) && !out.some(x => x.at === t.planned)) out.push({ key: "planned", at: t.planned, label: "Planned now" });
   if (t.nagMin && hasTime(t.due) && t.due <= nowStr()) {
     const step = t.nagMin * 60000; const dueMs = remDate(t.due).getTime();
     const k = Math.floor((wallNow().getTime() - dueMs) / step);

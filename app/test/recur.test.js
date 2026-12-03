@@ -283,6 +283,13 @@ test("defer round-trips through RRULE and describe", () => {
   eq(Recur.fromRRule("FREQ=WEEKLY;X-MINDWTR-STRATEGY=DEFER").strategy, "defer");
   eq(Recur.describe(rule), "Every week · defer from completion");
 });
+test("skipDays: an occurrence moved off the series (Upcoming drag, this occurrence only) is left out of previews, next and skip; it still counts towards an end", () => {
+  const t = T({ due: "2026-11-16" }, R("day", { skipDays: ["2026-11-18"] }));
+  eq(Recur.occurrences(t, "2026-11-16", "2026-11-20"), ["2026-11-17", "2026-11-19", "2026-11-20"]);
+  eq(Recur.next(T({ due: "2026-11-17" }, R("day", { strategy: "exact", skipDays: ["2026-11-18"] })), { now: NOW }).due, "2026-11-19");
+  eq(Recur.skip(T({ due: "2026-11-17" }, R("day", { skipDays: ["2026-11-18"] })), { now: NOW }).due, "2026-11-19");
+  eq(Recur.next(T({ due: "2026-11-17" }, R("day", { strategy: "exact", occurrence: 1, skipDays: ["2026-11-18"], ends: { type: "after", count: 2 } })), { now: NOW }).ended, true);
+});
 
 console.log(`${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

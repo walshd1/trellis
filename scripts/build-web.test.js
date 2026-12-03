@@ -218,6 +218,7 @@ function workerRun(fn, n, edges, o) {
       assert.ok(fh.action.startsWith("./"), "file handler action inside the scope");
       assert.deepEqual(m.launch_handler.client_mode, ["navigate-existing", "auto"]);
       const urls = m.shortcuts.map(s => s.url);
+      assert.ok(urls.includes("./?pwa=quick-entry"), "the Quick entry shortcut (Quick Entry with Autofill)");
       for (const u of ["./#inbox", "./#focus", "./?pwa=quick-add", "./?pwa=mind-sweep", "./#review", "./#calendar", "./?pwa=search"]) assert.ok(urls.includes(u), u);
       for (const s of m.shortcuts) { assert.ok(s.name && s.short_name && s.url.startsWith("./"), s.name); for (const i of s.icons) assert.ok(files(i.src), i.src); }
       assert.equal(m.note_taking.new_note_url, "./?pwa=new-page");
@@ -399,6 +400,13 @@ function workerRun(fn, n, edges, o) {
       assert.ok(!fs.existsSync(path.join(desk, "sw.js")) && !fs.existsSync(path.join(desk, "manifest.webmanifest")));
       assert.ok(fs.readFileSync(path.join(desk, "capture.html"), "utf8").includes('emitTo("main", "trellis://capture"'));
     });
+    { // Quick Entry with Autofill: the capture window fills in a copied link once when it opens (the script run in a stub)
+      const capScript = fs.readFileSync(path.join(desk, "capture.html"), "utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
+      const el = { value: "", textContent: "", focus() {}, setSelectionRange() {}, addEventListener() {} };
+      const capCtx = { window: {}, document: { getElementById: () => el }, navigator: { clipboard: { readText: async () => "https://example.com/article" } }, addEventListener() {} };
+      vm.createContext(capCtx); vm.runInContext(capScript, capCtx); await new Promise(r => setTimeout(r, 20));
+      t("desktop quick capture: a copied link fills the field (Quick Entry with Autofill)", () => assert.strictEqual(el.value, " https://example.com/article"));
+    }
     const web = await B.build("web", { out: path.join(tmp, "web"), quiet: true });
     t("web build", () => assert.ok(!fs.existsSync(path.join(web, "js", "platform", "platform.js"))));
     t("version file matches package.json and ships", () => {

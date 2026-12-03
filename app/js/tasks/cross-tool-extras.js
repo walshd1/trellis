@@ -1,6 +1,7 @@
 /* Trellis cross-tool features from the benchmarks (docs/BENCH-CLOSED.md, BENCH-SUPERPROD.md, BENCH-VIKUNJA.md):
    1. Calendar events (Google Calendar overlay + native ICS overlays) as read-only rows in Today and Upcoming
-   2. Email-in capture address in Settings → Integrations (self-hosted Trellis Sync Server)
+   2. Email-in capture address and the iCal feed address in Settings → Integrations (the Trellis Sync Server: the apps'
+      self-hosted provider, or the web page's server from Settings → Sync)
    3. Themes: accent colour and list background tint (per device); emoji icons for projects and saved filters
    4. Weekly goal, days off and vacation (pause the goal streak) on Progress
    5. Per-project backlog (Super Productivity): hidden from Today, Focus and Next; own collapsed section in the project
@@ -9,7 +10,7 @@
    Everything plugs in through hooks (BODY wrappers, AFTER, ROW_META, DRAWER_SECTIONS, SETTINGS_SECTIONS) or wraps a
    global function, so the files it touches only carry one-line call sites.
    Loads at start-up (an index.html script).
-   ACT handlers: ev-toggle, up-range, up-range-clear, ei-create, ei-revoke, acc-set, acc-tint, icon-open, icon-set,
+   ACT handlers: ev-toggle, up-range, up-range-clear, ei-create, ei-revoke, ical-create, ical-revoke, acc-set, acc-tint, icon-open, icon-set,
      form:icon-set, pg-weekly, pg-off, pg-vacmode, pg-vac, bl-toggle, bl-view, def-set. Registers: AFTER ×2,
      DRAWER_SECTIONS, ROW_META, SETTINGS_SECTIONS ×3, SIDE_AFTER, Hooks: route:change, Layers: body:today,
      body:upcoming, act:up-days, quickAdd. Settings written: daysOff (not in SYNC_KEYS), listEvents (not in
@@ -92,23 +93,35 @@ afterAllScripts(() => Layers.add("act:up-days", (a, inner) => { S.ui.upcoming.fr
    2. Email-in capture (Settings → Integrations)
    ====================================================================== */
 const EMAILIN = { busy: false, url: "", msg: "", kind: "", exists: null };
-/** The self-hosted sync server set up in the app's config ({P, url}); null without one. */
+const ICALFEED = { busy: false, url: "", msg: "", kind: "" };
+/** The sync server this device is connected to ({P, url} in the apps: the self-hosted provider of TrellisPlatform's config;
+ *  {url, token} on the web page and in the installed web app: device meta "w5dServer" from Settings → Sync); null without one
+ *  (round 11, TickTick K2: the web build said a server was needed while connected to one). */
 function emailInServer() {
-  const P = typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null;
+  const P = typeof TrellisPlatform === "object" ? TrellisPlatform : null;
   const cfg = P && P.config ? P.config() : null;
   const url = cfg && cfg.sync && cfg.sync.selfhosted && (cfg.sync.selfhosted.url || "").trim().replace(/\/+$/, "");
-  return url ? { P, url } : null;
+  if (url) return { P, url };
+  let w = null; try { w = TrellisStorage.meta.get("w5dServer", {}) || {}; } catch (e) { w = null; }
+  const base = w && String(w.url || "").trim().replace(/\/+$/, "");
+  return base && w.token && /^https?:\/\//i.test(base) ? { url: base, token: String(w.token) } : null;
 }
-/** A client for the sync server's e-mail-in endpoints, signed with the stored server token; throws without a server. */
+/** A client for the sync server's secret-URL endpoints (/v1/email-in, /v1/calendar-feed), signed with the stored server
+ *  token; throws without a server. */
 async function emailInClient() {
   const s = emailInServer(); if (!s) throw new Error(BX("emailNoServer", "Set up a self-hosted Trellis Sync Server first."));
-  const token = s.P.secrets && s.P.secrets.get ? await s.P.secrets.get("selfhosted-token") : null;
-  const env = s.P.env ? s.P.env() : {};
+  const token = s.P ? (s.P.secrets && s.P.secrets.get ? await s.P.secrets.get("selfhosted-token") : null) : s.token;
+  const env = s.P && s.P.env ? s.P.env() : {};
   const NS = typeof TrellisSyncHttp !== "undefined" ? TrellisSyncHttp : null;
   if (!NS || !NS.createSelfHostedProvider) throw new Error("The sync client isn't loaded.");
   return NS.createSelfHostedProvider({ baseUrl: s.url, token, fetch: env.app && s.P.nativeFetch ? s.P.nativeFetch : undefined });
 }
-/** Settings → E-mail to Trellis: the address from the server, how to connect a mail service, and the processed / failed counts. */
+/** The create (copy) / turn off buttons, the URL shown once and the status line of one secret-URL section. */
+const secretUrlCtl = (st, act, copyLabel, urlLabel) => `<div class="fl-inline"><button type="button" class="btn primary" data-act="${act}-create" ${st.busy ? "disabled" : ""}>${ic("copy")}${esc(st.busy ? BX("emailBusy", "Working…") : copyLabel)}</button><button type="button" class="btn" data-act="${act}-revoke" ${st.busy ? "disabled" : ""}>${ic("x")}${esc(BX("emailRevoke", "Turn off"))}</button></div>
+    ${st.url ? `<label class="lbl">${esc(urlLabel)}<input class="ctl mono ${act}-url" readonly value="${esc(st.url)}" aria-label="${esc(urlLabel)}"></label>` : ""}
+    ${st.msg ? `<p class="px-msg ${st.kind || ""}" role="status">${esc(st.msg)}</p>` : ""}`;
+/** Settings → E-mail to Trellis: the capture address and the calendar (iCal) feed address from the sync server, and how to
+ *  connect a mail service. */
 function emailInHTML() {
   const srv = emailInServer(); const e = EMAILIN;
   const how = `<details class="ei-how"><summary>${esc(BX("emailHow", "Connect a mail service"))}</summary><ul class="ei-list">
@@ -117,32 +130,40 @@ function emailInHTML() {
     <li><b>Cloudflare Email Workers</b>: ${esc(BX("emailCloudflare", "route an address to a worker that POSTs message.raw to the URL with Content-Type message/rfc822."))}</li>
     <li><b>SendGrid Inbound Parse</b>: ${esc(BX("emailSendgrid", "use the URL as the destination."))}</li></ul>
     <p class="muted" style="margin:0;font-size:12px">${esc(BX("emailMap", "Each email becomes an Inbox task: the subject is the title, the text body goes into the notes, and the sender is added as a “From:” line. Forwarded and reply prefixes (Fwd:, Re:) are removed. Attachments are ignored."))}</p></details>`;
-  if (!srv) return `<p class="muted" style="margin:0;font-size:13px">${esc(BX("emailNeeds", "Email to Trellis needs a self-hosted Trellis Sync Server. In the Trellis apps, add it in Settings → Sync (Trellis Sync Server). Without the apps, create the address on the server with POST /v1/email-in (see the server README)."))}</p>${how}`;
-  return `<p class="muted" style="margin:0;font-size:13px">${esc(BX("emailIntro", "Forward emails to your own address and they land in the Inbox. Your server {host} gives you a secret capture URL; an inbound-mail service posts each email to it.", { host: srv.url.replace(/^https?:\/\//, "") }))}</p>
-    <div class="fl-inline"><button type="button" class="btn primary" data-act="ei-create" ${e.busy ? "disabled" : ""}>${ic("copy")}${esc(e.busy ? BX("emailBusy", "Working…") : BX("emailCopy", "Copy my capture URL"))}</button><button type="button" class="btn" data-act="ei-revoke" ${e.busy ? "disabled" : ""}>${ic("x")}${esc(BX("emailRevoke", "Turn off"))}</button></div>
-    ${e.url ? `<label class="lbl">${esc(BX("emailUrl", "Your capture URL (shown once; creating a new one turns the old one off)"))}<input class="ctl mono ei-url" readonly value="${esc(e.url)}" aria-label="${esc(BX("emailUrlAria", "Capture URL"))}"></label>` : ""}
-    ${e.msg ? `<p class="px-msg ${e.kind || ""}" role="status">${esc(e.msg)}</p>` : ""}${how}`;
+  if (!srv) return `<p class="muted ei-needs" style="margin:0;font-size:13px">${esc(BX("emailNeedsAny", "Email to Trellis and the calendar feed need a Trellis Sync Server. Connect one in Settings → Sync (Trellis Sync Server), then come back here."))}</p>${how}`;
+  const host = srv.url.replace(/^https?:\/\//, "");
+  return `<p class="muted" style="margin:0;font-size:13px">${esc(BX("emailIntro", "Forward emails to your own address and they land in the Inbox. Your server {host} gives you a secret capture URL; an inbound-mail service posts each email to it.", { host }))}</p>
+    ${secretUrlCtl(e, "ei", BX("emailCopy", "Copy my capture URL"), BX("emailUrl", "Your capture URL (shown once; creating a new one turns the old one off)"))}${how}
+    <h4 class="ei-feed-h" style="margin:14px 0 4px">${esc(BX("feedTitle", "Calendar feed (iCal)"))}</h4>
+    <p class="muted" style="margin:0;font-size:13px">${esc(BX("feedIntro", "Subscribe to this address in Google Calendar, Outlook or Apple Calendar to see your dated tasks there. {host} builds it from what this device syncs.", { host }))}</p>
+    ${secretUrlCtl(ICALFEED, "ical", BX("feedCopy", "Copy my feed address"), BX("feedUrl", "Your feed address (shown once; creating a new one turns the old one off)"))}`;
 }
 const eiRefresh = () => refreshSettings();
-ACT["ei-create"] = async () => {
-  if (EMAILIN.busy) return; EMAILIN.busy = true; EMAILIN.msg = ""; eiRefresh();
-  try {
-    const c = await emailInClient();
-    const r = await c.request("POST", "/v1/email-in");
-    EMAILIN.url = r.json && r.json.email && r.json.email.url || "";
-    if (!EMAILIN.url) throw new Error("The server didn't return a URL.");
-    let copied = false; try { await navigator.clipboard.writeText(EMAILIN.url); copied = true; } catch (e) { /* shown in the field */ }
-    EMAILIN.msg = copied ? BX("emailCopied", "Copied. Paste it into your mail service.") : BX("emailShown", "Copy the URL from the field below."); EMAILIN.kind = "ok";
-  } catch (e) { EMAILIN.msg = BX("emailFail", "Couldn't create the capture URL: {msg}", { msg: (e && e.message) || String(e) }); EMAILIN.kind = "err"; }
-  finally { EMAILIN.busy = false; eiRefresh(); }
-};
-ACT["ei-revoke"] = async el => {
-  if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = BX("emailRevokeConfirm", "Confirm: turn off the address"); setTimeout(() => { if (el.isConnected) delete el.dataset.confirm; }, 3500); return; }
-  EMAILIN.busy = true; eiRefresh();
-  try { const c = await emailInClient(); await c.request("DELETE", "/v1/email-in"); EMAILIN.url = ""; EMAILIN.msg = BX("emailOff", "The capture URL is off. Emails sent to it are refused."); EMAILIN.kind = "ok"; }
-  catch (e) { EMAILIN.msg = BX("emailFail", "Couldn't create the capture URL: {msg}", { msg: (e && e.message) || String(e) }); EMAILIN.kind = "err"; }
-  finally { EMAILIN.busy = false; eiRefresh(); }
-};
+/** The create / turn off actions of one secret URL on the sync server (path: /v1/email-in, /v1/calendar-feed; key: the
+ *  answer's field). Create copies the new URL (also shown once in the field); turn off asks for a second click. */
+function secretUrlActs(act, st, path, key, t) {
+  ACT[act + "-create"] = async () => {
+    if (st.busy) return; st.busy = true; st.msg = ""; eiRefresh();
+    try {
+      const c = await emailInClient();
+      const r = await c.request("POST", path);
+      st.url = r.json && r.json[key] && r.json[key].url || "";
+      if (!st.url) throw new Error("The server didn't return a URL.");
+      let copied = false; try { await navigator.clipboard.writeText(st.url); copied = true; } catch (e) { /* shown in the field */ }
+      st.msg = copied ? t.copied : BX("emailShown", "Copy the URL from the field below."); st.kind = "ok";
+    } catch (e) { st.msg = t.fail((e && e.message) || String(e)); st.kind = "err"; }
+    finally { st.busy = false; eiRefresh(); }
+  };
+  ACT[act + "-revoke"] = async el => {
+    if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = BX("emailRevokeConfirm", "Confirm: turn off the address"); setTimeout(() => { if (el.isConnected) delete el.dataset.confirm; }, 3500); return; }
+    st.busy = true; eiRefresh();
+    try { const c = await emailInClient(); await c.request("DELETE", path); st.url = ""; st.msg = t.off; st.kind = "ok"; }
+    catch (e) { st.msg = t.fail((e && e.message) || String(e)); st.kind = "err"; }
+    finally { st.busy = false; eiRefresh(); }
+  };
+}
+secretUrlActs("ei", EMAILIN, "/v1/email-in", "email", { copied: BX("emailCopied", "Copied. Paste it into your mail service."), fail: msg => BX("emailFail", "Couldn't create the capture URL: {msg}", { msg }), off: BX("emailOff", "The capture URL is off. Emails sent to it are refused.") });
+secretUrlActs("ical", ICALFEED, "/v1/calendar-feed", "calendar", { copied: BX("feedCopied", "Copied. Paste it into your calendar app as a subscription."), fail: msg => BX("feedFail", "Couldn't create the feed address: {msg}", { msg }), off: BX("feedOff", "The feed address is off. Calendars subscribed to it stop updating.") });
 SETTINGS_SECTIONS.push({ id: "emailin", title: () => BX("emailTitle", "Email to Trellis"), html: emailInHTML });
 
 /* ======================================================================

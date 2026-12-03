@@ -298,7 +298,18 @@ const TrellisSpaces = (() => {
     // the storage backend notes every purge as a tombstone (js/core/storage.js, flushed in a microtask): not for a hide
     const untomb = () => { const m = meta(); if (!m) return; [ "ws:" + wsId + ":tombstones", "tombstones"].forEach(k => { const tb = m.get(k, null); if (tb && [...ids].some(id => own(tb, id))) { const o = Object.assign({}, tb); ids.forEach(id => { delete o[id]; }); m.set(k, o); } }); };
     untomb(); Promise.resolve().then(() => setTimeout(untomb, 0));
-    rerender(); return ops.length;
+    redrawHidden(ids); rerender(); return ops.length;
+  }
+  /** After a hide: when a hidden record is on screen (its row in the open list or the sidebar, or the open drawer), close the
+   *  drawer, empty it, and redraw now instead of on the next frame (round 11 observation: the task of a newly restricted
+   *  project stayed drawn in the open list until the next navigation). */
+  function redrawHidden(ids) {
+    const d = W && W.document; if (!d || !d.body || !S.ready) return;
+    const shown = [...ids].some(id => d.querySelector(`#viewBody [data-id="${CSS.escape(id)}"], #side [data-id="${CSS.escape(id)}"]`));
+    const dr = d.getElementById("drawer");
+    if (S.openId && ids.has(S.openId)) { try { closeDrawer(); } catch (e) { /* no drawer */ } }
+    if (dr && dr.hidden && [...ids].some(id => dr.innerHTML.includes(id))) dr.replaceChildren();
+    if (shown) { try { render(); } catch (e) { console.error(e); } }
   }
   /** The space's snapshot exchange: read the server's copy, merge it with this space's records here, apply, upload the
       result with ?delta=<node>:<seq> (the server then knows this device's position); records the server answers in `hide`
