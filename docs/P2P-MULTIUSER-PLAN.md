@@ -753,6 +753,26 @@ Total for Feature 2 without S10: about 8,000 LOC, 55–65 engineer-days. S1–S6
 
 ---
 
+
+## 2.12 Recovery phrase as the account (wave G: first slice built)
+
+Anytype's model is "the 12 words are the account". Built (docs/SECURITY-MODEL.md "Wave G, package collab"): the words derive
+the sync key (as before, PBKDF2 with the library's salt) and, independently, a server sign-in token (HKDF, info
+`trellis-recovery-signin-v1`) that the first device registers with its Trellis Sync server (`PUT /v1/recovery`, stored as a
+hash, revocable); a new web or PWA device signs in with the server address (prefilled with the page's own origin when the
+server serves the app) and the words. Deferred, in order:
+1. **Native apps.** The desktop and mobile "selfhosted" provider keeps its token in the platform keychain
+   (js/platform/platform.js secrets): add the same "Sign in with a recovery phrase" form there, writing `selfhosted-token`
+   through `secrets.set` and `cfg.sync.selfhosted.url`, and the register / turn-off calls through `nativeFetch`. No server
+   change.
+2. **Spaces and device-only settings.** Shared-space memberships are member tokens kept in the device vault, so a restored
+   device is not a member of anything. Plan: keep a sealed "account record" in the personal library (a settings key that
+   syncs only while E2E sync is on, holding {spaceId, server, member token} per space, sealed like the rest of the snapshot);
+   a device restored by the phrase re-adds those spaces from it. The member token then lives in two places (vault and the
+   sealed library), which needs a SECURITY-MODEL entry; e2e spaces would still need the new device's key added by an admin
+   (keys are per device by design), so restore would list them as "waiting for an admin".
+3. **Finding the server from the words.** Would need a directory (words → hashed id → address) that a self-hosted setup does
+   not have; out of scope. The prefilled origin and the pasted address line cover the common cases.
 ## 3. Security controls mapped to red-team lessons (both features)
 
 | Lesson | Control in this plan |
@@ -805,7 +825,7 @@ Total for Feature 2 without S10: about 8,000 LOC, 55–65 engineer-days. S1–S6
 - Real-time cursors over P2P.
 - User accounts with passwords, email invites, SSO/LDAP; per-project permissions inside a space (Plane-style project members); guests with per-record ACLs.
 - Public web publishing, which belongs to the docs/sharing builder; it should reuse `authorizeMember`'s read path rather than add a second permission system.
-- In-space chat.
+- In-space chat (since built in round "collab", with sealed attachments in e2e spaces since wave G).
 - Per-field signatures and verifiable attribution in E2E spaces.
 - CalDAV, MCP, capture, e-mail-in, webhooks and integrations for spaces.
 - A WebSocket transport (SSE first). Multi-process live fan-out.

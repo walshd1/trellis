@@ -369,8 +369,17 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     const sel = (k, label) => `<label class="pl-auto">${label}<select class="ctl sm" data-act-change="pl-ps-auto" data-pid="${p.id}" data-k="${k}">${P.MONTH_CHOICES.map(n => `<option value="${n}" ${(a[k] || 0) === n ? "selected" : ""}>${n ? plural(n, "month") : "Never"}</option>`).join("")}</select></label>`;
     return `${sel("archiveMonths", I7s("Archive done tasks not updated for"))}${sel("closeMonths", I7s("Close open tasks not updated for"))}<p class="muted pl-small">${esc(I7s("Closing cancels the task. Tasks in a current cycle, or in a module whose target date is still ahead, are left alone. Changes are logged as made by automation."))}</p>`;
   }
+  /** Project settings → Labels (Plane 104; wave G): the project's own labels (project.labels, tag names; colours stay the
+   * workspace's tagColors), each with its colour and Remove, an add box, and "Add the labels its tasks use". The task's
+   * label picker shows them when "Labels belong to a project" (projectLabels, on in the Plane look) is on. */
+  function labelsHTML(p) {
+    const own = projectLabelList(p); const used = [...new Set(projectTasks(p.id).flatMap(t => t.tags || []))].filter(x => !own.includes(x));
+    const note = S.settings.projectLabels ? "" : `<p class="muted pl-small">${esc(LX("gco.pjLabelsOff", "Every label is shared by all projects now. Turn on “Labels belong to a project” in Settings → Choose how Trellis works to pick only these."))}</p>`;
+    const rows = own.map(l => `<div class="pl-st-row pl-lb-row" data-pid="${p.id}"><input type="color" class="pl-color" value="${esc(/^#[0-9a-f]{6}$/i.test(tagColor(l)) ? tagColor(l) : "#888888")}" data-act-change="pl-ps-lb-color" data-pid="${p.id}" data-v="${esc(l)}" aria-label="${esc(LX("gco.lbColor", "Colour of {name}", { name: l }))}"><span class="pl-lb-name">#${esc(l)}</span><button class="btn sm" data-act="pl-ps-lb-del" data-pid="${p.id}" data-v="${esc(l)}" aria-label="${esc(LX("gco.lbDel", "Remove the label {name} from this project", { name: l }))}">${ic("trash")}</button></div>`).join("");
+    return `${note}${rows || `<p class="muted">${esc(LX("gco.lbNone", "No labels for this project yet."))}</p>`}<form class="pl-st-add" data-form="pl-ps-lb-add"><input type="hidden" name="pid" value="${p.id}"><input class="ctl sm" name="name" maxlength="60" placeholder="${esc(LX("gco.lbAdd", "+ Add a label"))}" aria-label="${esc(LX("gco.lbNew", "New label"))}"></form>${used.length ? `<button class="btn sm" data-act="pl-ps-lb-used" data-pid="${p.id}">${esc(LX("gco.lbUsed", "Add the labels its tasks use ({count})", { count: used.length }))}</button>` : ""}`;
+  }
   function psHTML(p) {
-    return `<div class="pl-ps" data-pid="${p.id}"><section><h3>${esc(I7s("States"))}</h3>${statesHTML(p)}</section><section><h3>${esc(I7s("Estimates"))}</h3>${estimatesHTML(p)}</section><section><h3>${esc(I7s("Automations"))}</h3>${automationHTML(p)}</section>${(P.psSections || []).map(f => f(p)).join("")}</div>`; // types.js, home-analytics.js
+    return `<div class="pl-ps" data-pid="${p.id}"><section><h3>${esc(I7s("States"))}</h3>${statesHTML(p)}</section><section><h3>${esc(I7s("Estimates"))}</h3>${estimatesHTML(p)}</section><section class="pl-ps-labels"><h3>${esc(LX("gco.labels", "Labels"))}</h3>${labelsHTML(p)}</section><section><h3>${esc(I7s("Automations"))}</h3>${automationHTML(p)}</section>${(P.psSections || []).map(f => f(p)).join("")}</div>`; // types.js, home-analytics.js
   }
   function planeProjectSettings(pid) {
     const p = S.projects[pid]; if (!p) return;
@@ -426,6 +435,10 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     },
     "pl-ps-est-edit": el => { const p = psProject(el); const est = p.estimate; ui().estDraft[p.id] = est ? { type: est.type, values: est.values.join(", ") } : { type: "points", values: P.EST_TEMPLATES.points[0].values.join(", ") }; psRefresh(); renderBody(); },
     "pl-ps-est-cancel": el => { delete ui().estDraft[psProject(el).id]; psRefresh(); renderBody(); },
+    "pl-ps-lb-color": (el, e, c) => { S.settings.tagColors = Object.assign({}, S.settings.tagColors || {}, { [c.v]: el.value }); saveSettings(); psRefresh(); },
+    "pl-ps-lb-del": (el, e, c) => { const p = psProject(el); if (!p) return; p.labels = projectLabelList(p).filter(x => x !== c.v); psSave(p); },
+    "pl-ps-lb-used": el => { const p = psProject(el); if (!p) return; p.labels = [...new Set(projectLabelList(p).concat(projectTasks(p.id).flatMap(t => t.tags || [])))]; psSave(p); },
+    "form:pl-ps-lb-add": f => { const p = S.projects[f.pid.value]; const v = f.name.value.trim(); if (!p || !v) return; addProjectLabel(p, ensureTag(v.replace(/\s+/g, "-"))); psSave(p); },
     "pl-ps-est-off": el => { const p = psProject(el); p.estimate = null; psSave(p); },
     "pl-ps-est-type": (el, e, c) => { const p = psProject(el); ui().estDraft[p.id] = { type: c.v, values: P.EST_TEMPLATES[c.v][0].values.join(", ") }; psRefresh(); renderBody(); },
     "pl-ps-est-tpl": (el, e, c) => { const p = psProject(el); const d = ui().estDraft[p.id]; const tp = P.EST_TEMPLATES[d.type].find(x => x.key === c.v); d.values = tp.values.join(", "); d.err = ""; psRefresh(); renderBody(); if (!tp.values.length) setTimeout(() => { const i = document.querySelector('.pl-est input[name="values"]'); if (i) i.focus(); }, 0); },

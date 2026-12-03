@@ -27,6 +27,7 @@ const TrellisSyncMerge = (() => {
   const CHOICE_KEYS = ["filterDialect", "plainDateMeans", "defaultRepeatStrategy", "defaultRepeatMode", "nextActionPrompt", "todayModel", "myDayCarryOver", "parentComplete", "defaultProjectFlow", "listOrder", "floatToTop", "staleDays", "linkStyle", "undoModel",
     "keyPreset", "confirmDelete", "plannedOverdue", "completeSubtasks", "keepTrackingOnDone", "logbookMove", "lookFeel", "autoMyDay", "toProjExpand", "starredTop", "spvAddTop", "detectDates", "cleanDates", "hideEmptySmart", "defaultView", "rowPlay", "mdTitles", "completeSound", "magicPlus", "suggestDays", "cycleAutoRollover", "spvRemOff", "includeFocusStep", "badgeCount", "defaultDueTime", "userPresets",
     "pasteLinesDirect", "shareLiteral", "searchTrash", "filterIncludeEmpty", "warnUnfinishedDay", // round 10 tool defaults (C08, C08b, C29b, C45, C72)
+    "defaultRelation", "alwaysShowBucketCount", "projectLabels", // wave G: Vikunja T18 / V26, Plane 104 (C26, C47, C41)
     // Settings → Choose how Trellis works → Features: which optional Lazy groups load (js/core/ui-base.js Lazy; CONTRACT.md section 5 "Lazy groups")
     "featOffice", "featTaskwarrior", "featZettelkasten",
     "featActivity", "featGallery", "featReports", "featWhiteboard", "featConnectors", "featObsidian",

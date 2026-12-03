@@ -108,6 +108,7 @@ const POLICY = [
   ["*", "publish/**", "admin"],
   ["*", "capture", deny("capture is not available to member tokens (SRV2-04: a capture replay could read records)")],
   ["*", "api-tokens/**", PERSONAL],
+  ["*", "recovery", PERSONAL], // wave G: recovery-phrase sign-in (a library's own token only)
   ["*", "capture-tokens/**", PERSONAL],
   ["*", "calendar-feed", PERSONAL],
   ["*", "mcp-url", PERSONAL],

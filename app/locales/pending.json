@@ -10,6 +10,7 @@
     "bench.feedTitle",
     "bench.feedUrl",
     "cho.rapH",
+    "gco.*",
     "ix.lit.remindAtPlanned",
     "plan.ghostMoveSub",
     "plan.ghostMoveTitle",
@@ -19,6 +20,21 @@
     "plan.ghostSeriesDone",
     "pwa.fStBody",
     "pwa.fStTitle",
-    "pwa.fStickyBtn"
+    "pwa.fStickyBtn",
+    "rp.joinHelp",
+    "rp.regFail",
+    "rp.regOff",
+    "rp.regOffFail",
+    "rp.regOn",
+    "rp.regOnSub",
+    "rp.regSet",
+    "rp.regStop",
+    "rp.signin",
+    "rp.signinErr",
+    "rp.signinGo",
+    "rp.signinHelp",
+    "rp.signinNo",
+    "rp.signinOff",
+    "spc.filePlain"
   ]
 }

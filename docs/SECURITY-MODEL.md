@@ -307,7 +307,7 @@ snapshot is not read, so what only it held is lost unless another member synced 
 watermark over signed HAVEs relayed through the server (5c "Tombstone collection"; the relay stores them opaquely, takes
 only a member's own for its space, and members verify each against the roster; R16-04: in a file of their own, written
 only when a statement moves, never by rewriting the relay log), and a member stale for 90 days can bring
-back what it held (no snapshot-first rule in spaces); large attachments go to the uploader's own server's blob store, not under the space key; channel keys
+back what it held (no snapshot-first rule in spaces); large task attachments go to the uploader's own server's blob store, not under the space key (chat attachments are sealed under it since wave G, below); channel keys
 are kept in memory and re-derived from the signed wraps at each start.
 
 Residual (P1): a P2P group admin or a space owner can do anything the roster allows (add keys, remove, rotate), and a key
@@ -323,7 +323,7 @@ route sits behind the default-deny gate (viewers read the chat and their own inb
 nobody reads another member's notices or registers another member's push device), is re-checked under the space lock and is
 rate limited per member token. In an end-to-end space chat operations and notices are sealed and signed by the member's
 device key ("box"), so the server keeps only who wrote to whom and when, which addressed sealed live messages already
-show; pushes to such members carry generic words only, and so do pushes to a device with an app lock (private previews).
+show (chat attachments are sealed with the space key and stored under opaque names since wave G: section "Wave G, package collab" below); pushes to such members carry generic words only, and so do pushes to a device with an app lock (private previews).
 Member text is rendered through `esc()` only. Sharing a project copies it into the space as new records (no record ever
 changes workspace in place), so the isolation of 5b and of plain spaces is unchanged.
 
@@ -861,3 +861,42 @@ Residual (below Low): a member who already knows a hidden attachment's path can 
 discover one); a mention may name a record that is not on the server yet; editing or deleting a comment id answers 404 or
 403 `own_comment`, which tells comment ids apart inside a page the member can already read. Not covered: client-side merge
 logic of e2e spaces and live editing, deep fuzzing of the roster's signature order, and multi-process server deployments.
+
+### Wave G, package collab: sealed chat attachments and the recovery phrase as the account
+
+**Attachments in end-to-end encrypted chats (FULL-ANYTYPE 100 / 102).** A file attached to a chat message of an e2e space is
+sealed on the sender's device before upload (`app/js/spaces/spaces-e2e.js` `sealFile` / `openFile`, `app/js/spaces/collab.js`
+`uploadFiles` / `fileBlob`): AES-256-GCM under `HKDF(K_s[epoch], "trellis-chat-file-v1")` (the space key, a key of its own
+like the live, chat, note and comment keys), a random 96-bit IV, AAD `["trellis-chat-file", 1, channel, epoch, path]`, body
+`TRF1` ‖ IV ‖ ciphertext, stored under an opaque random name `chat/<32 hex>.bin`. The file's real name, type, size, key epoch
+and the SHA-256 of the sealed body travel inside the message's signed sealed box, so the server learns neither the name nor
+the content, and neither the server nor another member holding `K_s` can swap the body under a message (the reader checks
+the hash, then the AES-GCM tag; `file_tampered` otherwise); a plain (unsealed) attachment is not shown in an e2e space. What
+still shows: the sealed body's size, when it was uploaded and by whose token, how many files a message has, and their
+opaque paths, which the sealed post names in clear (`files`, stored as `att` next to the box) so the server's orphan sweep
+keeps them. The 25 MB per-file limit, the server's attachment size limit, storage quota and the editor-and-up upload rule
+are unchanged. Like other old-epoch content, a removed member who kept the old key can open files sealed before the
+rotation if it obtains their bodies (its token is revoked, so not from the server). Tests: `app/test/collab.smoke.js`
+COLL-06c, `server/test/space-collab.test.js` COL-04b.
+
+**Recovery phrase as the account (FULL-ANYTYPE 103), safest useful slice.** The 12 words still are the sync passphrase
+(PBKDF2 with the library's salt → the sync key, unchanged). New: with the Trellis Sync server on the web page, the device can
+also register a *sign-in token* derived from the words, `trp_` + base64url(HKDF-SHA256(the phrase's 128 bits, zero salt,
+info `trellis-recovery-signin-v1`)) (`PUT /v1/recovery`, a switch on the phrase screens, on by default, with the warning that
+the words then open and change the library). The server stores only its SHA-256 (like every secret), one per library, and
+accepts it as the library's own token while the server-config token it was registered under stays configured; only that
+token (or the sign-in itself) can register, replace or revoke it (`DELETE /v1/recovery`, "Turn off phrase sign-in" in
+Settings → Sync); API and space member tokens get 403. A new device needs only the server address and the words ("Sign in
+with a recovery phrase"; the address is prefilled with the page's own origin, which is the server when it serves the app, or
+comes from a pasted line holding both): it derives the token, checks it, saves the address and token as an ordinary web
+provider, turns encryption on with the words and syncs. Properties kept: the token and the sync key come from the words by
+independent one-way derivations (HKDF vs PBKDF2 with a salt), so the server, which sees the token on every request, still
+cannot derive the key or read the library; the token has 256 bits from a 128-bit phrase, so it cannot be guessed (and
+failed sign-ins meet the existing per-IP limit); the words are never sent or stored (the new device keeps the derived
+token, as it would a typed one). What changes, and is the point: anyone holding the words and the address can now also
+reach the library on the server (write, delete), not only decrypt a copy; before, that needed the separate server token.
+Turning sign-in off, or removing the server token from the configuration, ends it. Deferred, with the plan in
+docs/P2P-MULTIUSER-PLAN.md "Recovery phrase as the account": the native desktop and mobile providers (their token lives in the
+platform keychain), finding the server from the words alone (it would need a directory service), and restoring shared-space
+memberships and settings that do not sync. Tests: `server/test/recovery-signin.test.js` RS-01…04, `app/test/g-collab.smoke.js`
+GCO-04.

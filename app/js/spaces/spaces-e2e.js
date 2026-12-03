@@ -266,7 +266,7 @@ const TrellisSpacesE2E = (() => {
     async function derive(kind, epoch) {
       const k = kind + "|" + epoch; if (derived.has(k)) return derived.get(k);
       const raw = raws.get(epoch); if (!raw) throw ERR("needs_key", "This device doesn't hold the space key for that epoch.", { epoch });
-      const key = await hkdfKey(raw, kind === "live" ? "trellis-live-v1" : kind === "chat" ? "trellis-chat-v1" : kind === "note" ? "trellis-note-v1" : "trellis-comment-v1"); derived.set(k, key); return key;
+      const key = await hkdfKey(raw, kind === "live" ? "trellis-live-v1" : kind === "chat" ? "trellis-chat-v1" : kind === "note" ? "trellis-note-v1" : kind === "file" ? "trellis-chat-file-v1" : "trellis-comment-v1"); derived.set(k, key); return key;
     }
     const maxEpoch = () => Math.max(0, ...raws.keys());
 
@@ -963,6 +963,31 @@ const TrellisSpacesE2E = (() => {
       return { kid: e.kid, ctr: e.ctr, by: p.by, at: Number(p.at) || 0, p: p.p, legacy };
     }
 
+    /* ---------- sealed chat attachments (wave G, FULL-ANYTYPE 100 / 102) ----------
+       A file attached to a chat message of an e2e space is sealed before upload: AES-256-GCM under
+       HKDF(K_s[epoch], "trellis-chat-file-v1"), a random 96-bit IV, AAD = JSON ["trellis-chat-file", 1, ch, epoch, p] (p: the
+       opaque store path "chat/<random>.bin", so a body moved to another path, space or epoch does not open), body
+       "TRF1" ‖ IV ‖ ciphertext. The message's sealed, signed box carries {p, name, size, type, enc: {ep, h}}, h = SHA-256 of
+       the body (hex): another member who holds K_s, or the server, cannot swap the file under a message. */
+    const FILE_MAGIC = te.encode("TRF1");
+    const fileAad = (p, ep) => te.encode(JSON.stringify(["trellis-chat-file", 1, ch, ep, String(p)]));
+    const hex = u => Array.from(u, b => b.toString(16).padStart(2, "0")).join("");
+    /** Seal the bytes of a chat attachment for store path p → {body: Uint8Array, ep, h}. */
+    async function sealFile(bytes, p) {
+      await refresh(); const ep = maxEpoch(); const key = await derive("file", ep); const iv = rand(12);
+      const ct = new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: fileAad(p, ep) }, key, bytes));
+      const body = new Uint8Array(4 + 12 + ct.length); body.set(FILE_MAGIC, 0); body.set(iv, 4); body.set(ct, 16);
+      return { body, ep, h: hex(await sha(body)) };
+    }
+    /** Open a sealed chat attachment body fetched from store path p, with the {ep, h} its message carried → the plain
+        bytes; throws {code: "file_tampered"} when the hash, the magic or the authentication fails. */
+    async function openFile(body, p, enc) {
+      const b = body instanceof Uint8Array ? body : new Uint8Array(body);
+      if (!plain(enc) || !Number.isSafeInteger(enc.ep) || !/^[0-9a-f]{64}$/.test(String(enc.h)) || b.length < 32 || hex(await sha(b)) !== enc.h || td.decode(b.subarray(0, 4)) !== "TRF1") throw ERR("file_tampered", "This attachment was changed or is not the one the message names.");
+      const key = await derive("file", enc.ep);
+      try { return new Uint8Array(await subtle().decrypt({ name: "AES-GCM", iv: b.subarray(4, 16), additionalData: fileAad(p, enc.ep) }, key, b.subarray(16))); } catch (e) { throw ERR("file_tampered", "This attachment could not be opened."); }
+    }
+
     /* ---------- sealed live messages (js/spaces/live.js) ---------- */
     const liveAad = d => te.encode(JSON.stringify(["trellis-live-v1", ch, d.epoch, d.kid, d.ctr, d.tab, !!d.w, d.to || ""]));
     /** A live message {kind, …} → the sealed message to POST ({kind: "sealed", tab, w, epoch, kid, ctr, iv, data, sig?, to?, toTab?}). */
@@ -995,7 +1020,7 @@ const TrellisSpacesE2E = (() => {
     return {
       gcOpts: () => gcCache, gcState: () => gcSt(),
       spaceId, ch, refresh, genesis, add, setRole, transfer, remove, rotate, checkpoint, maintain, linkWrap, linkMade, invites, autoAdded: () => (M("autoAdded", []) || []).slice(), takeInvite, codec,
-      sealComment, postComment, openComment, applyComment, pullComments, sealLive, openLive, sealBox, openBox,
+      sealComment, postComment, openComment, applyComment, pullComments, sealLive, openLive, sealBox, openBox, sealFile, openFile,
       roster: () => roster, epoch: () => epochNow(), flags: () => Object.assign({}, flags()), clearStale: () => setFlags({ stale: [] }), hasKey: ep => raws.has(ep == null ? epochNow() : ep), channel: chan, me: ident,
       test: T,
     };

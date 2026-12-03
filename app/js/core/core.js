@@ -723,6 +723,17 @@ function ensureTag(l) { l = l.toLowerCase().replace(/^[#+*]/, ""); S.settings.ta
 function ensurePerson(name) { name = (name || "").trim(); if (!name) return ""; S.settings.people = S.settings.people || []; if (!S.settings.people.some(p => p.name.toLowerCase() === name.toLowerCase())) { S.settings.people.push({ id: newId(), name, note: "", link: "" }); saveSettings(); } return name; }
 /** opts → Pipes "tags:all" / "contexts:all" (js/projects/dropped-tags.js leaves dropped ones out unless opts.withDropped). */
 function allTags(opts) { const set = new Set(Object.keys(S.settings.tagColors || {})); all().forEach(t => (t.tags || []).forEach(x => set.add(x))); return Pipes.run("tags:all", [...set].sort(), opts); }
+/** A project's own labels (Plane 104: project.labels, tag names; [] when it has none). */
+const projectLabelList = p => (p && Array.isArray(p.labels) ? p.labels.filter(x => typeof x === "string" && x) : []);
+/** Add tag l to project p's own labels (does not save). */
+function addProjectLabel(p, l) { if (p && l && !projectLabelList(p).includes(l)) p.labels = projectLabelList(p).concat([l]); }
+/** The labels a task's picker offers: every tag, or with "Labels belong to a project" (settings.projectLabels, C41) and a
+ * project that has labels, that project's labels plus the task's own tags, sorted. */
+function taskLabelChoices(t) {
+  const p = t && t.projectId ? S.projects[t.projectId] : null; const own = projectLabelList(p);
+  if (!S.settings.projectLabels || !own.length) return allTags();
+  return [...new Set(own.concat((t && t.tags) || []))].sort();
+}
 /** Every context in settings and on tasks, with the parents of nested contexts (a/b gives a), sorted, through the
  * contexts:all pipe. */
 function allContexts(opts) { const set = new Set(S.settings.contexts || []); all().forEach(t => (t.contexts || []).forEach(x => { set.add(x); const parts = x.split("/"); for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join("/")); })); return Pipes.run("contexts:all", [...set].sort(), opts); }

@@ -66,7 +66,7 @@ function parseIfNoneMatch(h) {
   return parts.map(x => x.replace(/^W\//, ""));
 }
 /** Capability flags GET /v1/health lists for an authenticated caller (round 10, N7). */
-const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, areaFindOrCreate: true, imapCapture: true, comments: true };
+const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, areaFindOrCreate: true, imapCapture: true, comments: true, recovery: true }; // recovery: PUT /v1/recovery (phrase sign-in, wave G)
 
 function createApp(config, opts = {}) {
   const { logger = createLogger(config.logLevel), clock = () => new Date() } = opts;
@@ -161,6 +161,8 @@ function createApp(config, opts = {}) {
       if (e.expiresAt && Date.parse(e.expiresAt) <= clock().getTime()) return null;
       return { ns: e.ns, kind: "api", id: e.id, scopes: Array.isArray(e.scopes) ? e.scopes : [], projects: Array.isArray(e.projects) ? e.projects : [] };
     }
+    // wave G (FULL-ANYTYPE 103): the sign-in token a recovery phrase derives acts as the library's own token while that token is configured
+    if (e && e.kind === "recovery" && nsSet.has(e.ns)) return { ns: e.ns, kind: "full", via: "recovery" };
     if (e && e.kind === "member" && spaces) return spaces.authMember(e); // a shared space's member (src/spaces.js); never in nsSet
     return null;
   }
@@ -528,6 +530,24 @@ function createApp(config, opts = {}) {
         return send(res, 200, { ok: true });
       }
       throw new HttpError(404, "not found");
+    }
+
+    // ---- recovery-phrase sign-in (wave G, FULL-ANYTYPE 103; docs/SECURITY-MODEL.md "Recovery phrase as the account"): the
+    //      device registers the token its 12 words derive (HKDF, never the words or the sync key); a new device that types
+    //      the words derives it again and signs in with it. One per library; the library's own token (or that sign-in) only.
+    if (seg[0] === "recovery" && seg.length === 1) {
+      if (auth.kind !== "full") throw new HttpError(403, "only the library's own token manages phrase sign-in");
+      if (M === "GET") { const l = await store.listSecrets(ns, "recovery"); return send(res, 200, { set: l.length > 0, createdAt: l.length ? l[0].createdAt : null, via: auth.via || "token" }, { "Cache-Control": "no-store" }); }
+      if (M === "PUT") {
+        const body = await readJson(req, 4096); const tok = body && body.token;
+        if (typeof tok !== "string" || !/^trp_[A-Za-z0-9_-]{43}$/.test(tok)) throw new HttpError(400, "`token` must be the sign-in token a recovery phrase derives (trp_ + 43 characters)");
+        if (nsSet.has(sha256(tok))) throw new HttpError(409, "that token is in use");
+        const mine = (await store.lookupSecret(tok)); if (mine && mine.ns === ns && mine.kind === "recovery") return send(res, 200, { ok: true, createdAt: mine.createdAt }); // already registered
+        const { entry } = await store.createSecret(ns, "recovery", { replace: true, secret: tok, label: "Recovery phrase sign-in" });
+        return send(res, 201, { ok: true, createdAt: entry.createdAt });
+      }
+      if (M === "DELETE") return send(res, 200, { ok: true, removed: await store.revokeSecret(ns, "recovery") });
+      throw new HttpError(405, "method not allowed");
     }
 
     // ---- link previews for the app's link cards (wave 9; SSRF-safe like fetch-ics) ----
