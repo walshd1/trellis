@@ -900,3 +900,28 @@ docs/P2P-MULTIUSER-PLAN.md "Recovery phrase as the account": the native desktop 
 platform keychain), finding the server from the words alone (it would need a directory service), and restoring shared-space
 memberships and settings that do not sync. Tests: `server/test/recovery-signin.test.js` RS-01…04, `app/test/g-collab.smoke.js`
 GCO-04.
+
+### Wave H: Google Tasks two-way sync (package h-gtasks)
+
+Google Tasks sync (`app/js/integrations/google-tasks.js`, `google-tasks-ui.js`; docs/google-tasks.md) reuses the Google
+account of two-way calendar sync, so it adds no new token store and no new server endpoint.
+
+- **New scope, opt-in.** `https://www.googleapis.com/auth/tasks` (read and write all of the user's tasks) is requested only
+  from the Google Tasks section or while Tasks sync is on (`scopesFor` in `app/js/calendar/google-calendar.js`); a
+  calendar-only sign-in is never widened by a calendar sign-in, and keeps working when the user declines Tasks. Every Google
+  authorize URL now carries `include_granted_scopes=true` (incremental authorization), so one refresh token covers what the
+  user granted; the granted `scope` from Google's token response is stored next to the tokens (device meta, the vault) and
+  decides whether the Tasks section asks for consent. Granular consent (the user unticks Tasks) shows up as a missing scope,
+  and the Tasks API's 403 stops the run with "can't do that" rather than looping.
+- **Tokens.** Unchanged: device-only (the page's encrypted vault or the apps' keychain entry `gcal-refresh`), never synced or
+  exported; the sync server's `POST /v1/oauth/google/token` stays a stateless relay that adds the client secret and passes
+  the scopes the page asked for. Tests run against the local fake only (`app/test/fixtures/fake-google.js`, which enforces
+  scopes per API): no real credentials or network.
+- **What Google can write here.** Only title, notes, done, due date, the subtask relation and order, through the normal task
+  helpers (activity "by Google Tasks"); deletes go to Trash, never a purge. Every response is parsed by `GX.http` (SafeJSON,
+  size and depth limits); titles and notes are rendered by the usual escaping renderers. The losing side of a conflict is
+  kept in the task's activity, so a remote overwrite is recoverable. Import-only mode never writes to Google.
+- **Residual.** The link `t.gxTasks` (Google ids, signatures) syncs with the task, as `t.gxCal` does; it holds no secret.
+  Anyone with the Tasks scope on the user's Google account (another app the user authorised) can change synced tasks within
+  those fields, the same trust the user already gives Google Tasks. Tests: `app/test/h-gtasks.test.js` HGT-U01…05,
+  `app/test/h-gtasks.smoke.js` HGT-S01…06.

@@ -11,6 +11,7 @@
     "bench.feedUrl",
     "cho.rapH",
     "gco.*",
+    "gt.*",
     "ix.lit.remindAtPlanned",
     "plan.ghostMoveSub",
     "plan.ghostMoveTitle",

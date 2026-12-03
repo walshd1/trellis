@@ -6,7 +6,8 @@ newest change wins. On claude.ai it runs through your Google Calendar connector.
 installed web app, the self-hosted web app, the desktop and mobile apps) choose **Calendar: Google Calendar (sign in with
 Google)** and sign in with a Google OAuth client of your own. The same sync engine runs either way.
 
-Trellis asks for one scope, `https://www.googleapis.com/auth/calendar.events` (*view and edit events on all your calendars*).
+Trellis asks for one scope, `https://www.googleapis.com/auth/calendar.events` (*view and edit events on all your calendars*),
+plus `https://www.googleapis.com/auth/tasks` only once you turn on Google Tasks sync (see the end of this page).
 It writes with `sendUpdates=none`, so guests are never e-mailed. Tokens stay on the device: in the page's encrypted vault
 (browsers) or the system keychain (apps). They never sync.
 
@@ -64,4 +65,10 @@ Without a server, use the desktop or mobile app, or a client type Google lets ex
 | "Google Calendar refused the sign-in" after a week | The consent screen is in *Testing*; sign in again or publish the app. |
 | Sign-in works but nothing syncs | Enable the Google Calendar API in the same project, and pick at least one project (or *Tasks without a project*). |
 
-Google Tasks is not part of this: the claude.ai connector path doesn't cover Tasks either.
+## Google Tasks
+
+Google Tasks two-way sync uses this same sign-in and OAuth client: see [google-tasks.md](google-tasks.md). It adds the scope
+`https://www.googleapis.com/auth/tasks` only when you turn it on (Settings → Integrations → *Google Tasks sync* → **Allow
+Google Tasks**); a calendar-only sign-in keeps working and is never asked for it otherwise. Every Google sign-in asks with
+`include_granted_scopes=true`, so signing in again from the calendar keeps a Tasks permission granted before. The claude.ai
+connector path doesn't cover Tasks.
