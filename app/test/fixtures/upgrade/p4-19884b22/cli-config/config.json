@@ -1,0 +1,10 @@
+{
+  "url": "http://127.0.0.1:33511",
+  "token": "upgrade-fixture-library-token-0123456789",
+  "deviceId": "cli-0470dd0c74",
+  "encKey": {
+    "salt": "Q0n7GnocTNVE6FpT6aBb/A==",
+    "iterations": 310000,
+    "key": "BSXIP5O6s6cAO3PXgxuqCJwUBb6YaB8jEqBhOr+x5xM="
+  }
+}
