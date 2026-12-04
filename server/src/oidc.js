@@ -15,15 +15,24 @@
  * The subject must then be on the allowed list (TRELLIS_SYNC_OIDC_ALLOWED: subjects, or e-mail addresses whose
  * email_verified is true). Endpoints must be https, except on a loopback host (a local provider, the tests' fake one).
  *
- * Config (src/config.js): oidcIssuer, oidcClientId, oidcClientSecret, oidcRedirectUrl, oidcAllowed, oidcScopes.
+ * How the person signed in at the provider (package m-webauthn): callback() also answers the ID token's `amr` (RFC 8176
+ * method references, e.g. pwd, otp, hwk, swk, phr) and `acr`; amrCheck() compares them with TRELLIS_SYNC_OIDC_REQUIRE_AMR
+ * (any one of the listed values must be in amr) and TRELLIS_SYNC_OIDC_REQUIRE_ACR (acr must be one of them). When neither is
+ * set and the server requires phishing-resistant MFA, amr must include one of PR_AMR (hwk, swk, phr, phrh). A configured ACR
+ * list is sent as acr_values in the authorization request.
+ *
+ * Config (src/config.js): oidcIssuer, oidcClientId, oidcClientSecret, oidcRedirectUrl, oidcAllowed, oidcScopes,
+ * oidcRequireAmr, oidcRequireAcr.
  * API: createOidc({config, clock, fetchImpl}) → {enabled, start({redirectUri}) → {url, state, bind}, callback({state, code,
- * bind, redirectUri}) → {iss, sub, email}; errors are OidcError {code}}. Tests: test/l-oidc.test.js (a fake provider).
+ * bind, redirectUri}) → {iss, sub, email, amr, acr}; errors are OidcError {code}}; amrCheck(who, config, phishingResistant)
+ * → null or a reason. Tests: test/l-oidc.test.js (a fake provider), test/m-webauthn.test.js (amr / acr).
  */
 const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security");
 
 const STATE_TTL_MS = 10 * 60 * 1000, DISCOVERY_TTL_MS = 60 * 60 * 1000, SKEW_S = 60, MAX_PENDING = 1000;
 const ALGS = { RS256: { kty: "RSA" }, ES256: { kty: "EC", crv: "P-256" } };
+const PR_AMR = ["hwk", "swk", "phr", "phrh"]; // phishing-resistant method references (RFC 8176 hwk / swk; phr / phrh as IdPs emit them)
 
 class OidcError extends Error { constructor(code, msg) { super(msg || code); this.code = code; } }
 const b64u = buf => Buffer.from(buf).toString("base64url");
@@ -104,6 +113,7 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     pending.set(state, { nonce, verifier, bindHash: crypto.createHash("sha256").update(bind).digest("hex"), at: clock().getTime(), redirectUri });
     const u = new URL(d.authorization_endpoint);
     const q = { response_type: "code", client_id: config.oidcClientId, redirect_uri: redirectUri, scope: config.oidcScopes || "openid email profile", state, nonce, code_challenge: b64u(crypto.createHash("sha256").update(verifier).digest()), code_challenge_method: "S256" };
+    if ((config.oidcRequireAcr || []).length) q.acr_values = config.oidcRequireAcr.join(" ");
     for (const [k, v] of Object.entries(q)) u.searchParams.set(k, v);
     return { url: u.toString(), state, bind };
   }
@@ -126,9 +136,25 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     const email = typeof c.email === "string" ? c.email.toLowerCase() : null;
     const okSub = allowed.includes(c.sub), okMail = !!email && c.email_verified === true && allowed.map(s => s.toLowerCase()).includes(email);
     if (!okSub && !okMail) throw new OidcError("not_allowed", "this account is not on the server's list of administrators (TRELLIS_SYNC_OIDC_ALLOWED)");
-    return { iss: issuer, sub: c.sub, email, emailVerified: c.email_verified === true, name: typeof c.name === "string" ? c.name.slice(0, 80) : null };
+    const amr = Array.isArray(c.amr) ? c.amr.filter(x => typeof x === "string").slice(0, 20).map(x => x.slice(0, 40)) : [];
+    const acr = typeof c.acr === "string" ? c.acr.slice(0, 200) : null;
+    return { iss: issuer, sub: c.sub, email, emailVerified: c.email_verified === true, name: typeof c.name === "string" ? c.name.slice(0, 80) : null, amr, acr };
   }
   return { enabled, issuer, start, callback, verifyIdToken, _pending: pending };
 }
 
-module.exports = { createOidc, OidcError, okUrl };
+/**
+ * Whether a verified sign-in {amr, acr} meets the configured requirements → null when it does, else "amr" or "acr".
+ * config: {oidcRequireAmr, oidcRequireAcr}; phishingResistant: the server requires phishing-resistant MFA from this sign-in
+ * (then, with neither list set, amr must include one of PR_AMR).
+ */
+function amrCheck(who, config, phishingResistant) {
+  const amr = (who && who.amr) || [], acr = who && who.acr;
+  const needAmr = (config.oidcRequireAmr || []).map(s => s.toLowerCase()), needAcr = config.oidcRequireAcr || [];
+  const want = needAmr.length ? needAmr : !needAcr.length && phishingResistant ? PR_AMR : [];
+  if (want.length && !amr.some(x => want.includes(String(x).toLowerCase()))) return "amr";
+  if (needAcr.length && !needAcr.includes(acr)) return "acr";
+  return null;
+}
+
+module.exports = { createOidc, OidcError, okUrl, amrCheck, PR_AMR };

@@ -100,6 +100,12 @@ First public beta of Trellis 2. It merges the long-running `feat/sync-and-native
   every start.
 - Optional single sign-on for administrators with OpenID Connect (PKCE, state, nonce, RS256 / ES256 ID tokens, an
   allowed-subject list), set with `TRELLIS_SYNC_OIDC_*`.
+- Passkeys and security keys (WebAuthn) for server administrators, checked by the server itself (origin, RP id,
+  single-use challenge, user verification, signature, signature counter). A "require phishing-resistant MFA" policy
+  (`TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT`, or a switch on the admin page) refuses TOTP once a passkey exists;
+  recovery codes stay a break-glass path that opens only the Account tab and is audited. Single sign-on can require the
+  provider's `amr` / `acr` (`TRELLIS_SYNC_OIDC_REQUIRE_AMR`, `TRELLIS_SYNC_OIDC_REQUIRE_ACR`). `trellis-sync-server admin
+  passkeys` / `remove-passkey` recover a lost key on the host.
 - The audit log is hash-chained across rotated files, records coarse client addresses (/24, /48) and covers sign-ins,
   administration and settings changes; `trellis-sync-server audit verify`, the admin page and `backup verify` find edited,
   deleted or inserted lines.

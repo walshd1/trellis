@@ -8,15 +8,22 @@
  *                                                               prompt or one line of standard input (never argv). They
  *                                                               enrol TOTP at their first sign-in at /admin.
  *   trellis-sync-server admin list [--data-dir DIR]              administrators and whether they have a second factor
- *   trellis-sync-server admin reset-mfa <name> [--data-dir DIR]  emergency: drop the authenticator and recovery codes and
- *                                                               sign the administrator out; they enrol again at sign-in
+ *   trellis-sync-server admin reset-mfa <name> [--data-dir DIR]  emergency: drop the authenticator, the passkeys and the
+ *                                                               recovery codes and sign the administrator out; they
+ *                                                               enrol again at sign-in
+ *   trellis-sync-server admin passkeys <name> [--data-dir DIR]   list an administrator's passkeys / security keys (package
+ *                                                               m-webauthn): id, name, kind, added, last used
+ *   trellis-sync-server admin remove-passkey <name> <id|name|all> [--data-dir DIR]
+ *                                                               lost-key recovery on the host: remove one passkey (by id
+ *                                                               or a unique id prefix of 6+ characters, or its name) or
+ *                                                               all of them, and sign the administrator out
  *   trellis-sync-server admin password <name> [--data-dir DIR]   a new password (prompted), every session signed out
  *   trellis-sync-server admin delete <name> [--data-dir DIR]     remove an administrator and their sessions
  *   trellis-sync-server admin sign-out-all [--data-dir DIR]      end every admin session
  *   trellis-sync-server audit verify [--data-dir DIR]            check the audit log's hash chain (src/audit-log.js)
  *
  * Each change is written to the audit log with actor "cli". API: main(argv, io) → exit code (io: {env, out, err, readSecret}
- * for tests). Tests: test/l-admin.test.js.
+ * for tests). Tests: test/l-admin.test.js, test/m-webauthn.test.js (passkeys, remove-passkey).
  */
 const path = require("node:path");
 const A = require("./admin");
@@ -45,17 +52,18 @@ async function main(argv, io = {}) {
   const [cmd, name] = args;
   const audit = AuditLog.createAudit({ dataDir, auditMaxBytes: env.TRELLIS_SYNC_AUDIT_MAX_BYTES ? Number(env.TRELLIS_SYNC_AUDIT_MAX_BYTES) : undefined, auditKeep: env.TRELLIS_SYNC_AUDIT_KEEP ? Number(env.TRELLIS_SYNC_AUDIT_KEEP) : undefined }, null);
   const log = (event, f) => audit(event, Object.assign({ actor: "cli" }, f));
-  const usage = () => { err("usage: trellis-sync-server admin create|list|reset-mfa|password|delete <name> | sign-out-all [--data-dir DIR]"); return 2; };
+  const usage = () => { err("usage: trellis-sync-server admin create|list|reset-mfa|password|delete|passkeys <name> | remove-passkey <name> <id|name|all> | sign-out-all [--data-dir DIR]"); return 2; };
   const j = A.loadDb(dataDir);
   if (cmd === "list") {
     const list = Object.values(j.admins);
     if (!list.length) out("no administrators yet (create one with: trellis-sync-server admin create <name>)");
-    for (const a of list) out(`${a.name}\t${A.hasMfa(a) ? (a.totp && a.totp.confirmedAt ? "TOTP" : "single sign-on") : "no second factor yet"}\t${(a.recovery || []).filter(x => !x.usedAt).length} recovery codes\tsince ${String(a.createdAt).slice(0, 10)}`);
+    const factors = a => [A.totpOn(a) ? "TOTP" : "", A.passkeysOf(a).length ? `${A.passkeysOf(a).length} passkey(s)` : "", a.oidcMfaAt ? "single sign-on" : ""].filter(Boolean).join(" + ") || "no second factor yet";
+    for (const a of list) out(`${a.name}\t${factors(a)}\t${(a.recovery || []).filter(x => !x.usedAt).length} recovery codes\tsince ${String(a.createdAt).slice(0, 10)}`);
     out(A.enrolledIn(j) ? "The setup key is bootstrap-only (an administrator has a second factor)." : "No administrator has a second factor yet: the setup key still administers this server.");
     return 0;
   }
   if (cmd === "sign-out-all") { const n = Object.keys(j.sessions).length; j.sessions = {}; A.saveDb(dataDir, j); log("admin.session-revoke", { target: "all", count: n }); out(`${n} session(s) ended`); return 0; }
-  if (!["create", "reset-mfa", "password", "delete"].includes(cmd) || !name) return usage();
+  if (!["create", "reset-mfa", "password", "delete", "passkeys", "remove-passkey"].includes(cmd) || !name) return usage();
   const a = A.byName(j, name);
   if (cmd === "create") {
     if (!A.NAME_RE.test(name)) { err("the name may use letters, digits and . _ @ + - (1 to 64)"); return 1; }
@@ -70,8 +78,15 @@ async function main(argv, io = {}) {
   if (!a) { err(`no administrator called ${name}`); return 1; }
   const k = A.loadDb(dataDir); const x = k.admins[a.id];
   const dropSessions = () => { for (const [h, s] of Object.entries(k.sessions)) if (s.adminId === a.id) delete k.sessions[h]; };
+  if (cmd === "passkeys") {
+    const list = A.passkeysOf(x);
+    if (!list.length) out(`${a.name} has no passkeys or security keys.`);
+    for (const pk of list) out(`${pk.id}\t${pk.name}\t${pk.be ? "synced passkey" : "device-bound key"}\tadded ${String(pk.createdAt).slice(0, 10)}\tlast used ${pk.lastUsedAt ? String(pk.lastUsedAt).slice(0, 10) : "never"}`);
+    return 0;
+  }
+  if (cmd === "remove-passkey") return removePasskey(k, x, args[2], { dataDir, out, err, log, dropSessions });
   if (cmd === "reset-mfa") {
-    x.totp = null; x.totpPending = null; x.recovery = []; delete x.oidcMfaAt; dropSessions(); A.saveDb(dataDir, k);
+    x.totp = null; x.totpPending = null; x.recovery = []; x.passkeys = []; delete x.oidcMfaAt; dropSessions(); A.saveDb(dataDir, k);
     log("admin.mfa-reset", { target: "admin:" + a.id, via: "cli" });
     out(`The second factor of ${a.name} was removed and their sessions ended. They set up a new authenticator at their next sign-in.${A.enrolledIn(k) ? "" : " No administrator has a second factor now: the setup key administers this server again until one enrols."}`);
     return 0;
@@ -84,6 +99,22 @@ async function main(argv, io = {}) {
   }
   delete k.admins[a.id]; dropSessions(); A.saveDb(dataDir, k);
   log("admin.delete", { target: "admin:" + a.id, name: a.name, via: "cli" }); out(`Administrator ${a.name} removed.`); return 0;
+}
+
+/**
+ * `admin remove-passkey <name> <which>`: drop the passkey whose id (or unique id prefix of 6+ characters) or name is which,
+ * or every passkey for "all", from x in the account file k; sign the administrator out; audit it → exit code.
+ */
+function removePasskey(k, x, which, { dataDir, out, err, log, dropSessions }) {
+  const list = A.passkeysOf(x); const w = String(which || "");
+  if (!w) { err("say which passkey: its id (see `admin passkeys <name>`), its name, or all"); return 2; }
+  const hit = w === "all" ? list.slice() : (list.filter(pk => pk.id === w).length ? list.filter(pk => pk.id === w) : list.filter(pk => (w.length >= 6 && pk.id.startsWith(w)) || pk.name === w));
+  if (!hit.length) { err(`${x.name} has no passkey ${w}`); return 1; }
+  if (hit.length > 1 && w !== "all") { err(`${w} matches ${hit.length} passkeys; use the id`); return 1; }
+  x.passkeys = list.filter(pk => !hit.includes(pk)); dropSessions(); A.saveDb(dataDir, k);
+  for (const pk of hit) log("admin.passkey-remove", { target: "admin:" + x.id, credential: pk.id.slice(0, 16), name: pk.name, via: "cli" });
+  out(`${hit.length} passkey(s) of ${x.name} removed and their sessions ended.${A.hasMfa(x) ? "" : " They have no second factor now and enrol one at their next sign-in."}${A.enrolledIn(k) ? "" : " No administrator has a second factor now: the setup key administers this server again until one enrols."}`);
+  return 0;
 }
 
 module.exports = { main, readSecret };

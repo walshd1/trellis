@@ -141,7 +141,11 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_CONVERT_SANDBOX_BIND` | (none) | Extra read-only paths soffice may see, separated by `:` (absolute only): a LibreOffice installed outside `/usr` and `/opt/…/program` is added by itself; extra fonts under `/srv/fonts`, say. Never `/`, `/tmp` or anything inside the data directory. |
 | `TRELLIS_SYNC_AUDIT_MAX_BYTES` / `TRELLIS_SYNC_AUDIT_KEEP` | 10 MB / 5 | `DATA_DIR/_audit.log` is rotated past this size (`_audit.log.1` … `.N`, the oldest dropped); `KEEP` older files are kept (`0` = none). `MAX_BYTES` `0` = no cap. The hash chain goes on across files (see [Audit log](#audit-log)). |
 | `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` | off | `1` allows administrator sign-in at `/admin` over plain http to a host that is not loopback (a trusted network without TLS). Off: such sign-ins are refused with `https_required`. |
-| `TRELLIS_SYNC_ADMIN_ISSUER` | `Trellis sync` | The name authenticator apps show for this server's TOTP entry. |
+| `TRELLIS_SYNC_ADMIN_ISSUER` | `Trellis sync` | The name authenticator apps show for this server's TOTP entry (also the WebAuthn relying-party name for passkeys). |
+| `TRELLIS_SYNC_ADMIN_RP_ID` | the request's host name | The WebAuthn RP id of administrator passkeys: a domain name, never an IP address (open `/admin` by name, or `localhost`). Set it when the page is reached under several names; a passkey works only under its RP id and its subdomains. |
+| `TRELLIS_SYNC_ADMIN_ORIGIN` | the request's own origin and the public URL's | Page origins accepted for passkey ceremonies, comma-separated (e.g. `https://sync.example.org`). |
+| `TRELLIS_SYNC_ADMIN_PASSKEY_UV` | `required` | `preferred` also accepts security keys without a PIN or biometrics (user verification missing is recorded); default `required`. |
+| `TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT` | off | `1`: administrators must use a passkey or security key: TOTP is refused once they have one, and without one TOTP only opens passkey enrolment. Recovery codes stay a break-glass path (Account tab only, audited). The admin page can also switch this on as a server setting. |
 | `TRELLIS_SYNC_OIDC_ISSUER` | none | Single sign-on for administrators: the identity provider's issuer URL (https; discovery at `<issuer>/.well-known/openid-configuration`). Off while unset. |
 | `TRELLIS_SYNC_OIDC_CLIENT_ID` | none | The client id registered with the identity provider (required with the issuer). |
 | `TRELLIS_SYNC_OIDC_CLIENT_SECRET` | none | The client secret, sent as `client_secret_post`; leave unset for a public client (PKCE protects the code either way). |
@@ -149,6 +153,8 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_OIDC_ALLOWED` | none | Subjects (`sub`) or verified e-mail addresses allowed to administer, comma-separated. Empty: nobody can sign in with single sign-on. |
 | `TRELLIS_SYNC_OIDC_SCOPES` | `openid email profile` | The scopes asked for. |
 | `TRELLIS_SYNC_OIDC_TRUST_MFA` | off | `1`: a single sign-on counts as both factors (your provider enforces MFA). Off: TOTP is still set up and asked after the provider signs you in. |
+| `TRELLIS_SYNC_OIDC_REQUIRE_AMR` | none | Authentication methods (`amr`, RFC 8176) the ID token must include one of, comma-separated (e.g. `hwk,swk,phr,phrh`). Unset and `TRELLIS_SYNC_OIDC_REQUIRE_ACR` unset: no check, except that with `TRELLIS_SYNC_OIDC_TRUST_MFA=1` and phishing-resistant MFA required, `amr` must include `hwk`, `swk`, `phr` or `phrh`. |
+| `TRELLIS_SYNC_OIDC_REQUIRE_ACR` | none | Accepted `acr` values, comma-separated; also sent to the provider as `acr_values`. |
 | `TRELLIS_SYNC_HOOK_ALLOW_HOSTS` | (none) | Host names or addresses that outgoing webhooks, the Slack digest and Web Push endpoints may use even when private or plain `http://` (a receiver on your LAN). Every other address must resolve only to public addresses: the server resolves the name when the address is saved and again on every delivery, connects only to the address it checked, and never follows redirects. See [docs/automation.md](../docs/automation.md). |
 | `TRELLIS_SYNC_GOOGLE_CLIENT_ID`, `TRELLIS_SYNC_GOOGLE_CLIENT_SECRET` | (none) | A Google OAuth *Web application* client for the web page's Google Calendar and Google Tasks two-way sync. With both set, `POST /v1/oauth/google/token` (full sync tokens only) exchanges the page's authorization code + PKCE verifier, and later its refresh token, adding the secret, which never leaves the server; the server stores no Google token. `TRELLIS_SYNC_GOOGLE_TOKEN_URL` overrides Google's token endpoint (tests). See [docs/google-calendar.md](../docs/google-calendar.md) and [docs/google-tasks.md](../docs/google-tasks.md); the relay passes whatever scopes the page's sign-in asked for (Calendar, and Tasks once the user allows it) and keeps no token. |
 | `TRELLIS_SYNC_SOURCE_ALLOW_HOSTS` | (none) | Host names or addresses that task-source base URLs (a self-hosted Jira, GitLab, Gitea, Redmine, OpenProject …) may use even when they are on a private network. Every other base URL must resolve only to public addresses; it is checked when saved, on every request and on every redirect hop. |
@@ -484,14 +490,15 @@ administration"). Administrators are server operators, apart from the libraries'
 - rotate a library's setup key (shown once; the configured token is retired);
 - see every device of every library, the shared spaces (read-only: members are managed by each space's owner and admins);
 - read the audit log with filters and check its hash chain;
-- list and revoke admin sessions, add administrators, make new recovery codes, replace their authenticator.
+- list and revoke admin sessions (each shows how it was signed in), add administrators, make new recovery codes, replace
+  their authenticator, add, rename and remove passkeys and security keys, and require phishing-resistant MFA.
 
 Library tokens, device credentials, API, capture and member tokens keep working for sync exactly as before; they never
 reach `/admin/api` (`401`).
 
-**Sign-in.** Two steps. Step one: name and password (scrypt, N = 2^15), or single sign-on. Step two: a 6-digit TOTP code
-(RFC 6238: HMAC-SHA1, 30-second steps, the code of the step before or after also accepted, each step used once) or one of
-10 single-use recovery codes (stored as SHA-256). Wrong passwords count per IP (`TRELLIS_SYNC_AUTH_FAILURE_MAX`) and per
+**Sign-in.** Two steps. Step one: name and password (scrypt, N = 2^15), or single sign-on. Step two: a passkey or
+security key (WebAuthn, below), a 6-digit TOTP code (RFC 6238: HMAC-SHA1, 30-second steps, the code of the step before or
+after also accepted, each step used once) or one of 10 single-use recovery codes (stored as SHA-256). Wrong passwords count per IP (`TRELLIS_SYNC_AUTH_FAILURE_MAX`) and per
 name (10 per 15 minutes); wrong codes count per administrator (5 per 15 minutes, then the code step is locked: `429
 mfa_locked` with `Retry-After`) and per IP. The step-one session lasts 5 minutes (15 for enrolment); a full session ends
 after 12 hours unused or 7 days after sign-in.
@@ -514,7 +521,9 @@ works as before and the server logs a warning at start (`admin_not_enrolled`).
 ```bash
 trellis-sync-server admin create <name>      # a new administrator (enrols TOTP at the first sign-in)
 trellis-sync-server admin list
-trellis-sync-server admin reset-mfa <name>   # emergency: lost authenticator and recovery codes
+trellis-sync-server admin reset-mfa <name>   # emergency: lost authenticator, passkeys and recovery codes
+trellis-sync-server admin passkeys <name>    # list an administrator's passkeys and security keys
+trellis-sync-server admin remove-passkey <name> <id|name|all>   # lost key: remove it (sessions ended)
 trellis-sync-server admin password <name>    # new password, sessions ended
 trellis-sync-server admin delete <name>
 trellis-sync-server admin sign-out-all
@@ -542,12 +551,37 @@ totp/confirm` `{code}` → `{recoveryCodes}`; `POST recovery-codes` `{code}`; `G
 `DELETE libraries/:ns/tokens/:kind/:id`, `DELETE libraries/:ns/devices/:id[?wipe=0|1]` (`:ns`: the full namespace or a
 unique prefix of 8+ characters). `GET /admin/oidc/start`, `/admin/oidc/callback`.
 
-Passkeys (WebAuthn) as a second factor are not built yet (planned: see docs/SECURITY-MODEL.md §7).
+**Passkeys and security keys** (src/webauthn.js, package m-webauthn). At first enrolment ("Use a passkey or security key
+instead") or on the Account tab, an administrator registers WebAuthn credentials: ES256 (P-256) or RS256 keys, user
+verification required (`TRELLIS_SYNC_ADMIN_PASSKEY_UV=preferred` relaxes it), resident key preferred, attestation
+"none" (other formats are accepted but their statement is not checked: recorded as "unverified"). The server checks
+everything itself with node:crypto: the attestation object (a small CBOR decoder), clientDataJSON's type, challenge (32
+random bytes, single use, 3 minutes, bound to the session) and origin, the RP id hash, the user-present and
+user-verified flags, and at sign-in the signature over the authenticator data and the client data hash and the signature
+counter (a counter that does not go up is refused and audited `admin.passkey-clone-suspected`). The RP id is the host
+name the page is opened under (`TRELLIS_SYNC_ADMIN_RP_ID`), so open `/admin` by name, not by IP address. A full session
+confirms a new passkey with a current one (or a TOTP code); removing the last second factor is refused. The session
+records how step two was done (`amr`: `pwd`/`oidc`, then `otp`, `hwk` (device-bound key), `swk` (synced passkey) or `rec`).
+
+**Requiring phishing-resistant MFA.** `TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT=1`, the Account tab's switch (a
+server setting in `_admin.json`, audited `admin.policy`), or the per-administrator box. Then TOTP is refused (`403
+phishing_resistant_required`) for an administrator who has a passkey; one without a passkey gets, after password and
+TOTP, a 15-minute session that can only add a passkey. Recovery codes stay a break-glass path: allowed, audited as
+`admin.recovery-used` with `bypass: "phishing-resistant"`, and the session (30 minutes) is limited to the Account tab
+(add a passkey, rename or remove the lost one) under a warning banner; signing in with the new passkey opens the console.
+With single sign-on trusted for MFA, the provider must report a phishing-resistant method in `amr` (or what
+`TRELLIS_SYNC_OIDC_REQUIRE_AMR` / `_ACR` say); many providers need configuration to send `amr`.
+
+**Passkey routes:** `POST webauthn/register/options` (`{code}` or `{assertion}` from a full session) → `{publicKey}`;
+`POST webauthn/register/verify` `{name, credential}`; `POST webauthn/auth/options` → `{publicKey}`; `POST login/passkey`
+`{credential}`; `GET passkeys`, `PATCH passkeys/:id` `{name}`, `DELETE passkeys/:id`; `GET`/`PUT settings`
+`{requirePhishingResistant}`; `POST admins/:id/policy` `{requirePhishingResistant}`. Byte fields are base64url.
 
 ## Audit log
 
 `DATA_DIR/_audit.log` (src/audit-log.js) records security events as JSON lines, mode 0600: administrator sign-in
-(success and failure), MFA enrolment and reset, recovery-code use, lock-outs, sessions revoked, administrators created or
+(success and failure, with how it was done), MFA enrolment and reset, passkeys added, renamed or removed, suspected key
+clones, the phishing-resistant policy, recovery-code use, lock-outs, sessions revoked, administrators created or
 removed; setup-key use and rotation; token and secret-address creation and revocation; devices added, removed (with or
 without erase), renamed settings, key rotations and pairing locks; shared-space creation, deletion and membership changes;
 configuration changes through the API (`config.change`, the area only). Each line has `seq`, `t`, `event`, `actor`

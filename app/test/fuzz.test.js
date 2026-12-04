@@ -1,7 +1,7 @@
 /* Fuzzing, CI mode (docs/testing-fuzz.md): runs `node scripts/fuzz/run.js --ci` — every regression fixture in
    scripts/fuzz/corpus (minimised inputs that once crashed, hung or broke a property, each fixed) and a short seeded run of
-   every Node target (importers, parsers, ICS, ZIP, ODF, sync merge, CRDT fields, delta sync, roster, device auth, the sync
-   server). Deterministic: seed 1, fixed iteration counts; the browser targets (sanitizer, settings-file) run in
+   every Node target (importers, parsers, ICS, ZIP, ODF, sync merge, CRDT fields, delta sync, roster, device auth, admin passkeys,
+   the sync server). Deterministic: seed 1, fixed iteration counts; the browser targets (sanitizer, settings-file) run in
    app/test/fuzz-sanitizer.smoke.js. Under 60 s. Run: node app/test/fuzz.test.js */
 "use strict";
 const assert = require("node:assert");
