@@ -187,8 +187,9 @@ const paste = async (h, sel, text) => { await h.ev(t => navigator.clipboard.writ
     ok(await ev(pid => all().some(t => t.projectId === pid && t.title === "Line A Line B"), s.pid), "Add as one task makes one task");
     await paste({ p, ev, wait }, fsel, "Esc A\nEsc B"); await p.keyboard.press("Escape"); await wait(200);
     ok(await ev(pid => !all().some(t => t.projectId === pid && /^Esc/.test(t.title)), s.pid), "Esc creates nothing");
-    // a board column's "+ Add a card"
-    await ev(pid => { const p = S.projects[pid]; const v = ProjectUI.makeView("Board", "kanban", ""); p.views.push(v); p.viewId = v.id; saveProject(p); }, s.pid); await wait(300);
+    // a board column's "+ Add a card" (k-a11y: Esc put focus back in the section's add field, and the body is not
+    // redrawn while typing in it, so leave the field first, as a click elsewhere would)
+    await ev(pid => { if (document.activeElement) document.activeElement.blur(); const p = S.projects[pid]; const v = ProjectUI.makeView("Board", "kanban", ""); p.views.push(v); p.viewId = v.id; saveProject(p); }, s.pid); await wait(300);
     const csel = '#viewBody form[data-form="pj-add-card"] input';
     ok(await p.locator(csel).count() > 0, "board has add-card fields");
     const col = await ev(() => document.querySelector('#viewBody form[data-form="pj-add-card"]').dataset.v);

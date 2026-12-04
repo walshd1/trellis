@@ -246,7 +246,8 @@ async function boot(b, opts = {}) {
   await ev(k => ACT['edit-project']({ dataset: { id: k } }), kitchen); await wait();
   await p.fill('#modalWrap [name="tags"]', 'home improvement, q3'); await p.click('#modalWrap button.primary'); await wait(200);
   ok(await ev(k => S.projects[k].tags.join() === 'home-improvement,q3', kitchen), 'project tags saved from the project modal');
-  await ev(() => go('projects')); await wait(200);
+  // k-a11y: closing the dialog puts focus back where it was (#pjlSearch), and the list is not redrawn while typing in it
+  await ev(() => { if (document.activeElement) document.activeElement.blur(); go('projects'); }); await wait(200);
   await p.click('.pjl-tags [data-act="pjl-tag"][data-v="q3"]'); await wait();
   ok(await p.$$eval('.pjl-row', e => e.length) === 1, 'tag filter on the projects page');
   await p.click('.pjl-tags [data-act="pjl-tag"][data-v=""]'); await wait();
