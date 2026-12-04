@@ -357,7 +357,7 @@ Sync settings and runner, sync encryption, connector helper (PX)
 
 - 260 lines, start-up #35; From js/parity.js (step 3), at its slot in section order: a top-level script, so every name stays global. Defines PX and the connector helper (pxCall / pxErr, used by the Google connectors file). The sync encryption section (the plan's sync/encryption.js) is kept with it for the start-up weight.
 - Defines: `pxCall`, `pxErr`, `pxSyncHTML`, `pxDeltaHTML`, `pxEncHTML`, `pxRpHTML`, `pxEncRun`, `pxPwExtras`, `pxPwBlock`, `pxOldKeysHTML`, `pxRunSync`, `pxOlderHTML`, `pxSyncLog`, `pxSyncHistoryHTML`, `pxEdited`, `pxDiagnostics`, `PX`, `pxT`, `pxMeta`, `PX_MIC`, `pxIc`, `pxRefresh`, `pxMsg`, `pxWhen`, `pxSyncCfg`, `pxAutoOk`, `pxEditTimer`, `pxDiagOpen`, `cls`
-- Tests: i-phrase.smoke.js, l-crypto.smoke.js, w13-wave-e.smoke.js
+- Tests: features.smoke.js, i-phrase.smoke.js, l-crypto.smoke.js, w13-wave-e.smoke.js
 
 <a id="f-js-sync-settings-sync-groups-js"></a>
 ### js/sync/settings-sync-groups.js
@@ -492,7 +492,7 @@ Argon2id passphrase stretching for end-to-end sync encryption (package l-crypto
 
 - 92 lines, lazy, loaded by `js/sync/sync.js`; Lazy: Argon2id for sync keys through the vendored hash-wasm build; parameters and strict limits (package l-crypto).
 - Defines (main: `TrellisKdf`): `TrellisKdf`
-- Tests: l-crypto.smoke.js, l-crypto.test.js
+- Tests: l-crypto.smoke.js, l-crypto.test.js, wave12-core.test.js
 
 <a id="area-tasks"></a>
 ## tasks: Task rows, drawer, quick add and capture, subtasks, reminders, dates, attachments, time tracking, templates
@@ -3193,7 +3193,7 @@ Passphrase strength meter, checks and "Generate a passphrase" for the forms that
 
 - 69 lines, lazy, loaded by `js/sync/sync-settings.js Lazy.group("passcheck")`; Lazy (group passcheck): strength meter, checks and Generate a passphrase for new sync and app-lock passphrases (package l-crypto).
 - Defines (main: `PassUI`): `PassUI`
-- Tests: l-crypto.smoke.js
+- Tests: features.smoke.js, l-crypto.smoke.js
 
 <a id="f-js-security-recovery-phrase-js"></a>
 ### js/security/recovery-phrase.js
@@ -3229,7 +3229,7 @@ The 10,000 most common passwords, most frequent first (package l-crypto)
 
 - 9 lines, lazy, loaded by `js/sync/sync-settings.js Lazy.group("passcheck")`; Lazy (group passcheck): the 10,000 most common passwords (zxcvbn list, MIT), generated.
 - Defines: `TRELLIS_COMMON_PW`
-- Tests: none found
+- Tests: features.smoke.js
 
 <a id="f-lib-pass-strength-js"></a>
 ### lib/pass-strength.js
@@ -3238,7 +3238,7 @@ Passphrase strength rules for NEW sync and app-lock passphrases (package l-crypt
 
 - 91 lines, lazy, loaded by `js/sync/sync-settings.js Lazy.group("passcheck")`; Lazy (group passcheck): rules for new passphrases (12 characters, blocklist, names, e-mail), estimate and generator (package l-crypto).
 - Defines (main: `TrellisPassStrength`): `TrellisPassStrength`
-- Tests: l-crypto.test.js
+- Tests: features.smoke.js, l-crypto.test.js
 
 <a id="area-platform"></a>
 ## platform: Native and PWA glue: platform layer, native shells, Web Push service-worker side

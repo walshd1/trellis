@@ -33,7 +33,10 @@ t("W12C-N02", "marked and Sortable pins agree between index.html and build-web.j
   // Mermaid is not in index.html (loaded on first use): its pin must agree with js/notes/editor-core.js's CDN URL and SRI (R10N-08)
   const core = fs.readFileSync(path.join(ROOT, "app", "js", "notes", "editor-core.js"), "utf8");
   B.VENDOR.filter(x => x.pkg === "mermaid").forEach(v => assert.ok(core.includes(`mermaid/${v.version}/mermaid.min.js`) && core.includes(`mermaid: "${v.integrity}"`), "mermaid " + v.version + " pinned in editor-core.js"));
-  for (const v of B.VENDOR.filter(x => x.pkg !== "dompurify" && x.pkg !== "mermaid" && x.pkg !== "@fugood/node-whisper-wasm")) { // the speech runtime is no script tag (js/ai/stt-local.js BUILTIN, test/h-speech.test.js)
+  // hash-wasm (Argon2id) is no script tag either: loaded on first key derivation, its pin must agree with lib/kdf.js (LCR)
+  const kdf = fs.readFileSync(path.join(ROOT, "app", "lib", "kdf.js"), "utf8");
+  B.VENDOR.filter(x => x.pkg === "hash-wasm").forEach(v => assert.ok(kdf.includes(`hash-wasm@${v.version}/dist/${v.file}`) && kdf.includes(`"${v.integrity}"`), "hash-wasm " + v.version + " pinned in lib/kdf.js"));
+  for (const v of B.VENDOR.filter(x => x.pkg !== "dompurify" && x.pkg !== "mermaid" && x.pkg !== "@fugood/node-whisper-wasm" && x.pkg !== "hash-wasm")) { // the speech runtime is no script tag (js/ai/stt-local.js BUILTIN, test/h-speech.test.js)
     const re = new RegExp(`<script src="https://[^"]*${v.pkg === "sortablejs" ? "sortablejs@" : "marked/"}${v.version.replace(/\./g, "\\.")}[^"]*" integrity="${v.integrity.replace(/[+/]/g, m => "\\" + m)}"`);
     assert.ok(re.test(html), v.pkg + " " + v.version);
   }

@@ -44,6 +44,7 @@ const GROUPS = {
   slack: { files: ["js/integrations/slack.js"], always: true }, // no switch: Slack reminders, capture and Send to Slack (js/integrations/automation.js)
   devices: { files: ["lib/device-auth.js", "js/sync/devices-ui.js"] }, // core, no switch: the Devices section, pairing, removal notices (js/sync/devices.js)
   a11y: { files: ["js/core/a11y.js"], always: true }, // no switch: dialog names and focus, row focus, the sync live region (js/core/ui-layout.js; loaded when idle)
+  passcheck: { files: ["lib/common-passwords.js", "lib/pass-strength.js", "js/security/pass-ui.js"], always: true }, // no switch: the passphrase rules and meter (js/sync/sync-settings.js; loaded on the first keystroke in a new-passphrase field)
   gtasks: { files: ["js/integrations/google-tasks.js", "js/integrations/google-tasks-ui.js"] }, // no switch of its own: on while featCalSync is (Google Tasks sync, js/sync/auto-sync.js)
 };
 const ALL = Object.values(GROUPS).filter(g => !g.always).flatMap(g => g.files); // the files of the optional features
@@ -163,7 +164,8 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.on("docsorg") && !Lazy.list().find(g => g.id === "docsorg").key), "docsorg: always on (no switch; loaded on first use)");
     ok(await ev(() => Lazy.on("database") && !Lazy.list().find(g => g.id === "database").key), "database: always on (no key)");
     ok(await ev(() => Lazy.on("calendar") && !Lazy.list().find(g => g.id === "calendar").key), "calendar: always on (no key; the calendar page, loaded on first draw or when idle)");
-    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "calendar", "cite", "slack", "gtasks", "devices", "a11y"])), "every group's when is covered above");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "calendar", "cite", "slack", "gtasks", "devices", "a11y", "passcheck"])), "every group's when is covered above");
+    ok(await ev(() => Lazy.on("passcheck") && !Lazy.list().find(g => g.id === "passcheck").key), "passcheck: always on (no key; the passphrase rules and meter, loaded on the first keystroke)");
     ok(await ev(() => Lazy.on("a11y") && !Lazy.list().find(g => g.id === "a11y").key), "a11y: always on (no key; dialog focus, row focus and the live region, loaded when idle)");
     ok(await ev(() => { const keep = S.settings; const at = s => { S.settings = s; try { return Lazy.on("gtasks"); } finally { S.settings = keep; } }; return [at({}), at({ featCalSync: false }), at({ featCalSync: true })].join(); }) === "true,false,true" && await ev(() => !Lazy.list().find(g => g.id === "gtasks").key), "gtasks: no switch of its own, on unless featCalSync is false");
   });

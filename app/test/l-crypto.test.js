@@ -132,7 +132,9 @@ test("LCR-04 migration from the upgrade fixtures (p3, p4): two devices, the next
 });
 
 test("LCR-05 the previous version refuses an Argon2id envelope clearly and pushes nothing over it", async () => {
-  const src = execFileSync("git", ["show", "419661ca:app/js/sync/sync.js"], { cwd: path.join(__dirname, ".."), encoding: "utf8", maxBuffer: 64 << 20 });
+  let src; // the pre-Argon2id sync.js comes from git history; a source copy without .git (git archive) skips this check
+  try { src = execFileSync("git", ["show", "419661ca:app/js/sync/sync.js"], { cwd: path.join(__dirname, ".."), encoding: "utf8", maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "ignore"] }); }
+  catch { console.log("# skip LCR-05: no git history here"); return; }
   const file = path.join(__dirname, "..", "js", "sync", "sync-base-419661ca.js");
   const m = new Module(file, module); m.filename = file; m.paths = Module._nodeModulePaths(path.dirname(file)); m._compile(src, file);
   const OLD = m.exports; assert.ok(OLD.Keyring && OLD.runServerSync, "base sync.js loaded");

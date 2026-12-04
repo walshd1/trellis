@@ -68,7 +68,7 @@ async function startServer() {
     id = "LAS-03"; ok = ok0(id);
     await p.click('[data-tab="account"]'); await p.waitForSelector("text=Sign out");
     await p.click("button:has-text('Sign out')");
-    await p.waitForSelector('input[name="name"]');
+    await p.waitForSelector('h2:has-text("Sign in")'); // not input[name=name]: the Account tab's "Add an administrator" form has one too
     ok(!(await p.isVisible('input[name="setupKey"]')), "after enrolment the sign-in form shows, not the bootstrap one");
     await p.fill('input[name="name"]', "alice"); await p.fill('input[name="password"]', PW); await p.click('button[type="submit"]');
     await p.waitForSelector("text=Two-step verification");
