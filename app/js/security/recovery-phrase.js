@@ -26,7 +26,8 @@
  *    address + words pasted as one text fills both): it derives the token, checks it with GET /v1/recovery, saves the
  *    address and token as the web provider's, turns encryption on with the phrase and syncs.
  *    Settings → Sync shows the server's state (On since <date> / Off). "Turn off phrase sign-in" asks first, then DELETEs:
- *    devices signed in with the words get 401 at once (the server also drops what they made). "Turn on…" needs the words
+ *    devices signed in with the words get 401 at once (the server also drops what they made), and the devices the words
+ *    added (listed in the confirmation) are removed too; devices added by approval stay (k-data). "Turn on…" needs the words
  *    typed and checks they open this device's key (matches). A device signed in with the words may turn it off
  *    (itself included) but not register words (the server answers 403 recovery_self).
  *  - Change recovery phrase (Settings → Sync, encryption from a phrase): a new phrase is shown and typed back, the sync key
@@ -122,8 +123,9 @@ const RecoveryPhrase = (() => {
     const srv = webServer(); if (!srv) return;
     const r = await call(srv.url, srv.token, "DELETE", "/v1/recovery"); W.test.unregistered = r.status;
     if (r.status === 200) meta().set("rpSignin", null);
-    toast(r.status === 200 ? T("regOff", "Phrase sign-in is off on this server.") : T("regOffFail", "Could not turn phrase sign-in off ({status}).", { status: r.status || "offline" }));
-    refreshStatus();
+    const gone = r.status === 200 && r.json && Array.isArray(r.json.devices) ? r.json.devices.length : 0; W.test.removedDevices = gone;
+    toast(r.status === 200 ? T("regOff", "Phrase sign-in is off on this server.") + (gone ? " " + LX("dev.rpOffRemoved", "Devices removed: {n}.", { n: gone }) : "") : T("regOffFail", "Could not turn phrase sign-in off ({status}).", { status: r.status || "offline" }));
+    refreshStatus(); if (gone && ACT["dv-refresh"]) ACT["dv-refresh"](); // Settings → Sync → Devices lists them as removed
   }
   /** The "let these words sign in" switch of the confirm and restore forms (only with the web page's sync server set up).
    * Off by default: nothing registers a sign-in token unless the person turns it on. */
@@ -175,7 +177,7 @@ const RecoveryPhrase = (() => {
     if (D.step === "signin") h = `<form class="stack" data-form="rp-signin" autocomplete="off"><h2>${esc(T("signin", "Sign in with a recovery phrase"))}</h2><p class="muted">${esc(T("signinHelp", "Type your sync server's address and your 12 words, or paste the line with both."))}</p><label>${esc(LX("w5d.srvUrl", "Server address"))}<input class="ctl" type="url" name="url" value="${esc(D.url || "")}" placeholder="https://sync.example.com" spellcheck="false"></label>${wordsIn()}${rememberBox()}${errP()}${btns(`<button class="btn primary">${esc(T("signinGo", "Sign in"))}</button>`)}</form>`;
     else if (D.step === "show") h = `<h2>${esc(ch ? T("changeTitle", "Your new recovery phrase") : T("title", "Your recovery phrase"))}</h2><p>${esc(ch ? T("changeHelp", "Write these 12 new words down in order. Once you confirm them, your sync data is encrypted with them and the old words stop opening new data and stop signing in.") : T("showHelp", "Write these 12 words down in order and keep them safe. They are shown only once and open your encrypted sync data on any device."))}</p>${ch && typeof TrellisDevices === "object" && TrellisDevices.active() ? `<p class="muted" data-dv-rotwarn>${esc(LX("dev.rotWarn", "Your other devices will be signed out of the sync server and need to be added again (Settings → Sync → Devices). This device stays signed in."))}</p>` : ""}${grid(D.phrase)}${srv && !ch ? `<p class="muted">${esc(T("joinHelp", "On a new device: Settings → Sync → Sign in with a recovery phrase, with this server's address:"))} <span class="mono">${esc(srv.url)}</span></p>` : ""}${btns(`<button type="button" class="btn primary" data-act="rp-next">${esc(T("written", "I've written it down"))}</button>`)}`;
     else if (D.step === "regon") h = `<form class="stack" data-form="rp-regon" autocomplete="off"><h2>${esc(T("regStartTitle", "Turn on phrase sign-in"))}</h2><p class="muted">${esc(T("regStartHelp", "Type the recovery phrase your sync encryption uses. Anyone with these 12 words and this server's address can then open and change this library from a new device. You can turn it off here at any time."))}</p>${wordsIn()}${errP()}${btns(`<button class="btn primary">${esc(T("regStartGo", "Turn on phrase sign-in"))}</button>`)}</form>`;
-    else if (D.step === "off") h = `<h2>${esc(T("offTitle", "Turn off phrase sign-in?"))}</h2><p>${esc(T("offConfirm", "Your 12 words will no longer sign in to this server. Devices that signed in with the words lose access at once, with any tokens or links they made. Your encryption and your recovery phrase stay as they are."))}</p><p class="muted">${esc(LX("dev.rpOffNote", "Devices already added (Settings → Sync → Devices) sign in with their own keys and keep them: remove them there."))}</p>${R.st && R.st.via === "recovery" ? `<p class="afa-err">${esc(T("offSelf", "This device signed in with the words, so it loses access too."))}</p>` : ""}${btns(`<button type="button" class="btn danger" data-act="rp-off-go">${esc(T("regStop", "Turn off phrase sign-in"))}</button>`)}`;
+    else if (D.step === "off") h = `<h2>${esc(T("offTitle", "Turn off phrase sign-in?"))}</h2><p>${esc(T("offConfirm", "Your 12 words will no longer sign in to this server. Devices that signed in with the words lose access at once, with any tokens or links they made. Your encryption and your recovery phrase stay as they are."))}</p>${offDevices()}${R.st && R.st.via === "recovery" ? `<p class="afa-err">${esc(T("offSelf", "This device signed in with the words, so it loses access too."))}</p>` : ""}${btns(`<button type="button" class="btn danger" data-act="rp-off-go">${esc(T("regStop", "Turn off phrase sign-in"))}</button>`)}`;
     else if (D.step === "working") h = `<h2>${esc(T("changeTitle", "Your new recovery phrase"))}</h2><p role="status">${esc(T("changeWorking", "Changing your recovery phrase…"))}</p>`;
     else if (D.step === "change-fail") h = `<h2>${esc(T("changeFailTitle", "Phrase sign-in not updated"))}</h2><p class="afa-err" role="alert">${esc(D.err)}</p><p>${esc(T("changeFailHelp", "Your sync encryption already uses the new phrase, so the old words can't open new data. Until phrase sign-in is updated, the old words still sign in to the server: try again, or turn phrase sign-in off."))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button><button type="button" class="btn danger" data-act="rp-off-go">${esc(T("regStop", "Turn off phrase sign-in"))}</button><button type="button" class="btn primary" data-act="rp-retry">${esc(T("retry", "Try again"))}</button></div>`;
     else h = `<form class="stack" data-form="rp-${D.step}" autocomplete="off"><h2>${esc(ch ? T("changeTitle", "Your new recovery phrase") : D.step === "confirm" ? T("title", "Your recovery phrase") : T("restore", "Use your recovery phrase"))}</h2><p class="muted">${esc(T("restoreHelp", "Type your 12 words. The first four letters of each are enough."))}</p>${wordsIn()}${ch ? "" : rememberBox() + regBox()}${errP()}${btns(`<button class="btn primary">${esc(ch ? T("changeGo", "Change recovery phrase") : D.step === "confirm" ? pxT("enc.turnOn") : pxT("enc.unlock"))}</button>`)}</form>`;
@@ -185,12 +187,20 @@ const RecoveryPhrase = (() => {
   /** The address the sign-in form starts with: the saved web server's, else this page's own when it is served over http(s)
    * (the sync server serving the app), else empty. */
   const defaultUrl = () => { const w = meta().get("w5dServer", {}) || {}; return w.url || (/^https?:$/.test(location.protocol) ? location.origin : ""); };
+  /** The turn-off confirmation's device paragraphs: the devices the words added (GET /v1/recovery devices; the server
+   * removes them with the sign-in, k-data), listed by name, and that devices added by approval keep their own keys. */
+  function offDevices() {
+    const list = (R.st && Array.isArray(R.st.devices) ? R.st.devices : []).map(d => String(d.name || LX("dev.unnamed", "Device")));
+    const words = list.length ? `<p data-rp-off-devices="${list.length}">${esc(LX("dev.rpOffRemoves", "These devices were added with the recovery words and will be removed too:"))}</p><ul class="rp-off-list">${list.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : "";
+    return words + `<p class="muted">${esc(LX("dev.rpOffKeeps", "Devices added by approval on another device keep their own keys (Settings → Sync → Devices)."))}</p>`;
+  }
   /** Open the recovery phrase dialog: "new" makes a fresh phrase and shows it, "restore" asks for one, "signin" asks for a
    * server address and the words (a new device), "regon" turns phrase sign-in on (or updates it) with the current words,
    * "off" confirms turning it off, "change" makes a new phrase to replace the current one. */
   async function open(kind) {
     D.err = ""; D.mode = kind === "change" ? "change" : ""; D.phrase = kind === "new" || kind === "change" ? await newPhrase() : "";
     D.step = kind === "new" || kind === "change" ? "show" : ["signin", "regon", "off"].includes(kind) ? kind : "restore"; D.url = kind === "signin" ? defaultUrl() : "";
+    if (D.step === "off") await refreshStatus(); // the devices the words added, for the confirmation's list
     W.test.phrase = D.phrase; draw();
   }
   ACT["rp-next"] = () => { D.step = "confirm"; D.err = ""; draw(); };

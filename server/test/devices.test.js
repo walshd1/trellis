@@ -18,7 +18,8 @@
           wipe false, reason rotated
    DV-09  setup key: POST /v1/setup-key retires the configured token (401) for that library only; the new key works; devices,
           API and capture tokens and secret addresses keep working; only the admin key may rotate it
-   DV-10  who may do what: API and capture tokens 403, member tokens 403, the recovery words may register a device, a device
+   DV-10  who may do what: API and capture tokens 403, member tokens 403, the recovery words may register a device (and
+          turning phrase sign-in off removes it, not the others nor the device asking: k-data), a device
           replaces only its own credential, "Erase removed devices" off → wipe false; signing out → wipe false, "signed-out"
    DV-11  notices: a removal reaches the other devices' event streams at once (not the removed one's), the activity log
           (an offline device reads it later), and Web Push (names hidden for private previews)
@@ -272,8 +273,28 @@ describe("devices (/v1/devices)", () => {
     assert.equal((await h.api("PUT", "/v1/recovery", { body: { token: rec } })).status, 201);
     const viaWords = { id: newId(), credential: newCred(), name: "Words" };
     const r = await h.api("POST", "/v1/devices", { token: rec, body: viaWords }); assert.equal(r.status, 201); assert.equal(r.json.device.how, "recovery", "the recovery words add a device");
-    assert.equal((await h.api("DELETE", "/v1/recovery", {})).status, 200);
-    assert.equal((await h.api("GET", "/v1/data", { token: viaWords.credential })).status, 200, "turning phrase sign-in off doesn't silently drop a listed device");
+    const approved = await addDevice(h, "Approved");
+    const st = await h.api("GET", "/v1/recovery", {});
+    assert.deepEqual(st.json.devices.map(d => d.name), ["Words"], "GET /v1/recovery lists the devices the words added (for the confirmation)");
+    const off = await h.api("DELETE", "/v1/recovery", {}); assert.equal(off.status, 200);
+    assert.deepEqual(off.json.devices.map(d => d.id), [viaWords.id], "turning phrase sign-in off removes the devices the words added (k-data)");
+    const gone = await h.api("GET", "/v1/data", { token: viaWords.credential });
+    assert.equal(gone.status, 401); assert.equal(gone.json.code, "device_removed"); assert.equal(gone.json.reason, "phrase-off");
+    assert.equal(gone.json.wipe, true, "the removal follows Erase removed devices (on)");
+    assert.equal((await h.api("GET", "/v1/data", { token: approved.credential })).status, 200, "a device added otherwise keeps its credential");
+    const act = await h.api("GET", "/v1/devices/activity", { token: approved.credential });
+    assert.ok(act.json.activity.some(e => e.kind === "removed" && e.device === viaWords.id), "the removal is in the activity log");
+    // a device that itself signed in with the words and turns phrase sign-in off keeps its own credential (it is the one acting)
+    const rec2 = "trp_" + crypto.randomBytes(32).toString("base64url");
+    assert.equal((await h.api("PUT", "/v1/recovery", { body: { token: rec2 } })).status, 201);
+    const me = { id: newId(), credential: newCred(), name: "Me" }; const other = { id: newId(), credential: newCred(), name: "Other" };
+    assert.equal((await h.api("POST", "/v1/devices", { token: rec2, body: me })).status, 201);
+    assert.equal((await h.api("POST", "/v1/devices", { token: rec2, body: other })).status, 201);
+    assert.deepEqual((await h.api("GET", "/v1/recovery", { token: me.credential })).json.devices.map(d => d.name), ["Other"], "the asking device is not listed");
+    assert.equal((await h.api("DELETE", "/v1/recovery", { token: me.credential })).status, 200);
+    assert.equal((await h.api("GET", "/v1/data", { token: me.credential })).status, 200, "the asking device stays");
+    assert.equal((await h.api("GET", "/v1/data", { token: other.credential })).status, 401, "the other device the words added is removed");
+    await h.api("DELETE", "/v1/devices/" + approved.id, { token: me.credential }); await h.api("DELETE", "/v1/devices/" + me.id, { token: me.credential });
     const a = await addDevice(h, "Keeper");
     assert.equal((await h.api("PATCH", "/v1/devices/settings", { token: a.credential, body: { wipe: false } })).status, 200);
     const x = await addDevice(h, "No erase"); await h.api("DELETE", "/v1/devices/" + x.id, { token: a.credential });

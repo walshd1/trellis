@@ -71,6 +71,7 @@ function loadStub(server) {
     const me = "AAAAAAAAAAAAAAAAAAAAAA", other = "BBBBBBBBBBBBBBBBBBBBBB";
     assert.deepStrictEqual(D.removal({ status: 401, body: { code: "device_removed", device: me, wipe: true, reason: "removed" } }), { wipe: true, reason: "removed" });
     assert.deepStrictEqual(D.removal({ status: 401, body: { code: "device_removed", device: me, wipe: false } }), { wipe: false, reason: "removed" });
+    assert.deepStrictEqual(D.removal({ status: 401, body: { code: "device_removed", device: me, wipe: true, reason: "phrase-off" } }), { wipe: true, reason: "phrase-off" }, "phrase sign-in turned off removes a device the words added (k-data)");
     assert.deepStrictEqual(D.removal({ status: 401, body: { code: "device_removed", device: me, wipe: "true" } }).wipe, false, "only the boolean true erases");
     const never = [
       null, undefined, {}, { status: 0 }, { code: "offline" }, // offline

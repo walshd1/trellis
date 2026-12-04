@@ -195,7 +195,7 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `POST /v1/capture` | JSON `{text}` (`transcription` and `title` also work), `text/plain`, or multipart with a `text` field. Creates an Inbox task: the first line becomes the title and the full text the notes. Optional `captureId` (a retry returns `200 {replayed:true}`; with the full token or an API token that may read that task the body also holds the task, otherwise only `{replayed:true, id}`) and `recordedAt`. A multipart `audio` part (m4a, mp4, aac, mp3, wav, ogg or webm, up to the attachment limit) is stored under `/v1/attachments/capture/…` and attached to the new task (no transcription; with no text the title is “Voice note”). Other audio types return `415`. |
 | `POST/GET /v1/capture-tokens`, `DELETE /v1/capture-tokens/:id` | Capture-only tokens (`tcap_…`, shown once, at most 20). They work only on `POST /v1/capture` and get `403` everywhere else. |
 | `POST/GET /v1/api-tokens`, `DELETE /v1/api-tokens/:id` | Named API tokens (`tapi_…`, shown once, at most 50; the app's Settings → Sync → API tokens). `POST {label, scopes:["read"\|"write"\|"capture"…], projects?:[projectId…], expiresAt? \| expiresInDays?}`. **read**: `GET`/`HEAD` on tasks, projects, areas, sections, search, pages, attachments, `/v1/data`, link previews and Unsplash search; **write**: the other methods on those (`PUT /v1/data` also needs read); **capture**: `POST /v1/capture` (write includes it). A token with `projects` sees and changes only those projects and their tasks (`/v1/tasks`, `/v1/projects`, `/v1/search`, `/v1/capture` only; new tasks default to its first project). Expired or revoked tokens get `401`; tokens, secret URLs, capture tokens, integrations and `fetch-ics` stay with the server-config tokens (`403`). `GET` lists API and capture tokens (without secrets); `DELETE` revokes either kind. |
-| `GET/PUT/DELETE /v1/recovery` | Recovery-phrase sign-in (wave G; docs/SECURITY-MODEL.md "Recovery phrase as the account"). `PUT {token}` registers the sign-in token the app derives from the 12-word recovery phrase (`trp_` + 43 base64url characters, HKDF of the phrase's 128 bits; stored only as its SHA-256, one per library, replacing an older one); that token then acts as the library's own token while the server-config token it was registered under stays configured. `GET` → `{set, createdAt, via}` (`via`: `token` or `recovery`); `PUT` → `201 {ok, createdAt, replaced, dropped}` (or `200` when that token is already registered); `DELETE` → `{ok, removed, dropped}`. Revoking or replacing takes effect on the next request on every route (401), closes the `/v1/events` streams opened with the old token and revokes every secret created through it (API and capture tokens, secret addresses, webhook URLs, member tokens: tagged `viaRecovery` when made; `dropped` counts them). Who: server-config tokens manage it; a request signed in with the recovery token may `GET` and `DELETE` (revoke itself) but gets `403 {code: "recovery_self"}` on `PUT`, so it can't register or re-register words; API and member tokens get `403`. The app never registers one unless the person turns phrase sign-in on. |
+| `GET/PUT/DELETE /v1/recovery` | Recovery-phrase sign-in (wave G; docs/SECURITY-MODEL.md "Recovery phrase as the account"). `PUT {token}` registers the sign-in token the app derives from the 12-word recovery phrase (`trp_` + 43 base64url characters, HKDF of the phrase's 128 bits; stored only as its SHA-256, one per library, replacing an older one); that token then acts as the library's own token while the server-config token it was registered under stays configured. `GET` → `{set, createdAt, via, devices}` (`via`: `token` or `recovery`; `devices`: `[{id, name}]`, the devices the words added, other than the asking one); `PUT` → `201 {ok, createdAt, replaced, dropped}` (or `200` when that token is already registered); `DELETE` → `{ok, removed, dropped, devices}`: turning phrase sign-in off also removes the devices the words added (`how: "recovery"`, reason `phrase-off`, erased per "Erase removed devices"), not the asking device nor devices added by approval or the setup key. Revoking or replacing takes effect on the next request on every route (401), closes the `/v1/events` streams opened with the old token and revokes every secret created through it (API and capture tokens, secret addresses, webhook URLs, member tokens: tagged `viaRecovery` when made; `dropped` counts them). Who: server-config tokens manage it; a request signed in with the recovery token may `GET` and `DELETE` (revoke itself) but gets `403 {code: "recovery_self"}` on `PUT`, so it can't register or re-register words; API and member tokens get `403`. The app never registers one unless the person turns phrase sign-in on. |
 | `GET /v1/pages`, `GET /v1/pages/:id` | Document pages (read-only). The list takes `workspace`, `query`, `deleted=1`, `body=1` (include the Markdown), `limit`, `offset`; pages saved by older apps in `settings.pages` are included. |
 | `GET /v1/link-preview?url=` (limit) | At most 60 previews a minute per token (`TRELLIS_SYNC_PREVIEW_RATE_MAX`, 0 = off): `429` with `Retry-After` past it. |
 | `GET /v1/link-preview?url=` | `{url, title, description, image, siteName}` from a web page's Open Graph / Twitter / `<title>` tags, for the app's link cards. Same SSRF protection as `fetch-ics` (public addresses only, pinned connection, checked redirects, time limit); reads at most 512 KB of an HTML page; `422` when the address isn't a web page. Cached for an hour. |
@@ -896,13 +896,63 @@ WebDAV password is never stored. `TRELLIS_SYNC_WEBDAV_PROXY=0` turns the relay o
 
 ## Backup and restore
 
-The whole state is in `TRELLIS_SYNC_DATA_DIR`: one `data.json`, `integrations.json` (e-mail settings, source tokens) and `attachments/` per namespace, and `_secrets.json`, which holds only sha256 hashes of capture tokens and calendar, MCP, broker and email-in URLs. Writes are atomic (temp file, fsync, rename), so a plain file copy is consistent:
+### Backups
+
+The whole state is in `TRELLIS_SYNC_DATA_DIR`:
+
+- per library or shared space (a folder named by the token's hash): `data.json` (the copy, sealed when the library is
+  encrypted), `delta.json` (the delta log or encrypted relay), `integrations.json` (e-mail settings, source tokens) and
+  `attachments/` (sealed blobs for encrypted libraries);
+- `_secrets.json`: the device registry (each device's credential as a SHA-256 hash, removed devices, how each was added)
+  and the hashes of API, capture and member tokens and of calendar, MCP, broker and e-mail-in addresses; `_setup.json`
+  (setup keys); `_spaces.json` (shared spaces and their members);
+- the server's own keys (`_w10i.key`, `_imap.key`, `_publish.key`, `_vapid.json`) and `_audit.log`; `models/` holds
+  downloaded models only and can be fetched again.
+
+Back it up with the built-in tool, which may run while the server is serving:
 
 ```bash
-docker run --rm -v trellis-data:/data -v "$PWD":/backup alpine tar czf /backup/trellis-$(date +%F).tgz -C /data .
+trellis-sync-server backup /backups --data-dir /data        # writes /backups/trellis-backup-<UTC time>/
+trellis-sync-server verify /backups/trellis-backup-20261204T031500Z
+# Docker (mount a host folder for the backups):
+docker compose run --rm -v "$PWD/backups":/backups trellis-sync node src/server.js backup /backups
 ```
 
-To restore, stop the server, unpack the archive into the volume and start it again. A device can also restore by pushing its own snapshot, which merges into the server copy.
+It copies every file into `<folder>/data/` (files 0600, folders 0700; `--models` adds `models/`) and writes `backup.json`
+with each file's size and SHA-256. Every server write is a temporary file renamed over the target, so each copied file is
+whole; to make the files agree with each other the tool hashes the sources again and copies whatever changed meanwhile,
+until a pass finds nothing new (it warns if the server kept writing for 6 passes: the copy still restores safely, see
+below, but for an exact one stop the server or run it again). Keep backups as private as the data directory: they hold
+the server keys and the token hashes; encrypted libraries and their attachments stay sealed.
+
+A plain copy of a stopped server's folder (`tar czf … -C /data .`) is a valid backup too; it just has no checksums.
+
+### Restore
+
+1. Stop the server (restore refuses while `DATA_DIR/_server.lock` names a running process).
+2. `trellis-sync-server restore /backups/trellis-backup-… --data-dir /data` checks every file against `backup.json` first
+   (a damaged backup changes nothing). A data directory that holds anything is refused unless `--replace`, which moves the
+   old contents aside (`/data.before-restore-<time>`, or `/data/_before-restore-<time>/` on a mount point such as a
+   Docker volume) instead of deleting them. Docker: `docker compose stop trellis-sync`, then
+   `docker compose run --rm -v "$PWD/backups":/backups trellis-sync node src/server.js restore /backups/trellis-backup-… --replace`.
+3. Start the server. Each delta log or encrypted relay starts a new epoch, so devices that synced after the backup was
+   taken run the snapshot exchange: it merges the restored copy with what they hold and uploads what the backup lacked.
+   Nothing is lost as long as one device still holds each change, and nothing is duplicated (records keep their ids).
+
+What to expect afterwards:
+
+- **Encrypted libraries.** A device that read a sealed copy written after the backup refuses the restored one as older
+  than what it saw (the replay protection, docs/SECURITY-MODEL.md). After "Sync now", Settings → Sync shows "The server
+  was restored: use its copy…"; confirmed on one device, it merges and uploads, and the other devices continue by
+  themselves (they read that newer copy). Do this only when you did restore the server.
+- **Devices.** Devices, tokens and setup keys are as they were at the backup: a device added after it must be added
+  again, a device removed after it must be removed again, and a token or setup key rotated after it is back to the old
+  one.
+- **Shared spaces** come back with their members as of the backup; members' devices resync like any other.
+
+The drill is tested end to end: `test/backup.test.js` (round trip, refusals, new epochs) and
+`app/test/k-backup.smoke.js` (two browsers with an encrypted library, a 6 MB attachment, a single-device library: back
+up while serving, change things, destroy the folder, restore, resync, compare).
 
 ## Security notes
 

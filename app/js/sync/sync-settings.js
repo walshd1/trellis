@@ -65,7 +65,7 @@ function pxSyncHTML() {
   h += pxEncHTML(cur);
   h += `<div class="fl-inline"><button type="button" class="btn primary" data-act="px-sync-now" ${dis}>${ic("review")}${PX.syncBusy ? "Syncing…" : "Sync now"}</button>
     <label class="switch"><input type="checkbox" data-act-change="px-sync-auto" ${cfg.auto ? "checked" : ""}><span>Sync automatically while open<div class="sub">Every 5 minutes while this page is visible, after you've synced once since opening it.</div></span></label></div>`;
-  h += pxMsg(PX.syncMsg, PX.syncKind);
+  h += pxMsg(PX.syncMsg, PX.syncKind) + pxOlderHTML(cfg);
   h += `<div class="px-kv"><span>Last synced</span><b>${cfg.lastSyncAt ? esc(pxWhen(cfg.lastSyncAt)) : esc(pxT("sync.never"))}</b>`;
   if (st) h += `<span>${esc(I7s("Last result"))}</span><b>${esc(pxT("sync.result", { added: st.added || 0, updated: st.updated || 0, removed: st.removed || 0 }))} · ${esc(pxT("sync.conflicts", { count: st.conflicts || 0 }))}${pxDeltaHTML(st)}</b>`;
   h += `</div>`;
@@ -177,6 +177,14 @@ async function pxRunSync(manual) {
   } finally { PX.syncBusy = false; pxRefresh(); scheduleRender(); }
 }
 ACT["px-sync-now"] = () => pxRunSync(true);
+/** After a sync refused the sealed server copy as older than one this device saw (code rollback, js/sync/sync.js): what to
+ * do when the server was restored from a backup (k-data; server/README.md "Backup and restore"). Empty otherwise. */
+function pxOlderHTML(cfg) {
+  if (PX.syncBusy || !cfg.lastError || cfg.lastError.code !== "rollback" || typeof SyncEnc !== "object" || !SyncEnc.state().on) return "";
+  return `<div class="px-older" data-px-older="1"><p class="muted px-note">${esc(LX("px.olderHelp", "If the sync server was restored from a backup, its copy is older than the one this device last saw. You can use it anyway: this device merges it with its own data and uploads the result."))}</p><div class="fl-inline"><button type="button" class="btn sm" data-act="px-enc-older">${esc(LX("px.olderUse", "The server was restored: use its copy…"))}</button></div></div>`;
+}
+ACT["px-enc-older"] = () => openModal(`<div class="px-older-dlg"><h2>${esc(LX("px.olderTitle", "Use the older server copy?"))}</h2><p>${esc(LX("px.olderConfirm", "Only do this if you restored the sync server from a backup. Otherwise someone may be replaying an old copy of your library: keep syncing from a device that has your latest data instead. Your changes on this device are kept and uploaded."))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="px-enc-older-go">${esc(LX("px.olderGo", "Use it and sync"))}</button></div></div>`);
+ACT["px-enc-older-go"] = () => { closeModal(); SyncEnc.acceptOlder(); pxRunSync(true); };
 /* Restore a linked task/project straight from the struck-through link (Mindwtr: tombstone-aware links with Restore). */
 ACT["md-restore"] = (el, e, c) => { e.stopPropagation(); const [kind, id] = String(c.v || "").split(":"); if (kind === "task" && S.tasks[id] && S.tasks[id].deletedAt) restoreTask(id); else if (kind === "project" && S.projects[id] && S.projects[id].deletedAt) restoreProject(id); if (S.openId && typeof renderDrawer === "function") renderDrawer(); scheduleRender(); };
 /* Sync history (Mindwtr Settings → Sync): the last 10 runs on this device. */

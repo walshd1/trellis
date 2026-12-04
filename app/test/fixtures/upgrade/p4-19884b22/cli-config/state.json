@@ -1,0 +1,38 @@
+{
+  "enc": {
+    "key": "lib:3951ae6234d23a4b44392234",
+    "ctr": 1796373943577,
+    "seen": {
+      "dmx8qnu20ellluf": 1796373941502,
+      "cli-0470dd0c74": 1796373943577
+    }
+  },
+  "lib": {
+    "key": "lib:3951ae6234d23a4b44392234",
+    "ws": [
+      "f17bwrq4ojjph2hu",
+      "aslrn5tr4k4bn3jd",
+      "nl0awi3ys5intcij",
+      "rwsytipgktrfcoxn",
+      "pe4lhlchuizdk9et",
+      "gtmhnjqxmoybv4yt",
+      "v1c1s2w14f4nwawb",
+      "ulxbsrffblrdbs0w",
+      "mx8qnxt2790850b0"
+    ],
+    "undo": [
+      {
+        "at": 1796373943163,
+        "cmd": "add",
+        "ops": [
+          {
+            "op": "add",
+            "id": "mx8qnxt2790850b0",
+            "title": "Upgrade: added by the old CLI"
+          }
+        ]
+      }
+    ],
+    "active": {}
+  }
+}

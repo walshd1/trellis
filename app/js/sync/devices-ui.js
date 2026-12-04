@@ -91,12 +91,18 @@ const DevicesUI = (() => {
     if (r.status === 409 && r.json && r.json.code === "removed") save({ devGuid: null, devCred: null, devTryAt: Date.now() }); // never reuse a removed id
     else if (r.status) save({ devTryAt: Date.now() }); // an older server (404), or a token that may not register (403): try again later
   }
-  /** After a key rotation: the credential the new key derives replaces the old one, and the other devices are removed. */
+  /** After a key rotation: the credential the new key derives replaces the old one, and the other devices are removed.
+   * Survives a lost answer (k-data, test/k-interrupt.smoke.js KIN-07): the secret id is kept before the request, so a retry
+   * derives the same credential, and when the server already took it (the old one then gets a plain 401) the request is
+   * repeated with the new credential, which the server accepts again, instead of signing in with the old one forever. */
   async function rekey() {
     const c = cfg(); const guid = c.devGuid || DA.newGuid(); const cred = await credFor(guid);
     if (!cred) return;
-    const r = await api("/v1/devices/" + encodeURIComponent(c.deviceId) + "/credential", { method: "PUT", body: { credential: cred, others: "remove" } });
-    if (r.status === 200) { save({ token: cred, devGuid: guid, rekey: null }); if (r.json && r.json.removed) toast(T("rekeyed", "The encryption key changed: your other devices were signed out. Add them again in Settings → Sync → Devices.")); return; }
+    if (guid !== c.devGuid) save({ devGuid: guid });
+    const put = token => api("/v1/devices/" + encodeURIComponent(c.deviceId) + "/credential", { method: "PUT", token, body: { credential: cred, others: "remove" } });
+    let r = await put(c.token); const again = r.status === 401 && !TrellisDevices.removal({ status: r.status, body: r.json });
+    if (again) r = await put(cred);
+    if (r.status === 200) { save({ token: cred, devGuid: guid, rekey: null }); if (r.json && (r.json.removed || again)) toast(T("rekeyed", "The encryption key changed: your other devices were signed out. Add them again in Settings → Sync → Devices.")); return; }
     const rm = TrellisDevices.removal({ status: r.status, body: r.json }); if (rm) removed(rm);
   }
 
@@ -124,7 +130,7 @@ const DevicesUI = (() => {
   }
   /** The "this device was removed" dialog with "Ask to be added again". */
   function notice(o) {
-    const why = o.reason === "rotated" ? T("whyRotated", "The encryption key was changed on another device, so this device was signed out.") : o.reason === "signed-out" ? T("whySelf", "This device signed out of the library.") : T("whyRemoved", "It was removed from your library on another device and no longer syncs.");
+    const why = o.reason === "rotated" ? T("whyRotated", "The encryption key was changed on another device, so this device was signed out.") : o.reason === "signed-out" ? T("whySelf", "This device signed out of the library.") : o.reason === "phrase-off" ? T("whyPhraseOff", "This device was added with the recovery words, and phrase sign-in was turned off on another device, so it was removed.") : T("whyRemoved", "It was removed from your library on another device and no longer syncs.");
     openModal(`<div class="dv-dlg" data-dv-notice="${o.wiped ? "wiped" : "removed"}"><h2>${esc(T("removedTitle", "This device was removed"))}</h2><p>${esc(why)}</p>${o.wiped ? `<p>${esc(T("wiped", "Its Trellis data, keys and caches were erased from this device."))}</p>` : `<p class="muted">${esc(T("kept", "Its data stays on this device until you remove it."))}</p>`}
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button><button type="button" class="btn primary" data-act="dv-again">${esc(T("again", "Ask to be added again"))}</button></div></div>`);
   }

@@ -585,7 +585,8 @@ function createApp(config, opts = {}) {
       if (auth.kind !== "full") throw new HttpError(403, "only the library's own token manages phrase sign-in");
       /** Drop what the old sign-in left: secrets made through it and event streams it opened. Returns how many secrets. */
       const dropOld = async () => { w10d.endVia(ns, "recovery"); return store.revokeViaRecovery(ns); };
-      if (M === "GET") { const l = await store.listSecrets(ns, "recovery"); return send(res, 200, { set: l.length > 0, createdAt: l.length ? l[0].createdAt : null, via: auth.via || "token" }, { "Cache-Control": "no-store" }); }
+      // devices: the devices the words added (src/devices.js addedByWords), which turning phrase sign-in off removes too
+      if (M === "GET") { const l = await store.listSecrets(ns, "recovery"); return send(res, 200, { set: l.length > 0, createdAt: l.length ? l[0].createdAt : null, via: auth.via || "token", devices: await devices.addedByWords(ns, auth) }, { "Cache-Control": "no-store" }); }
       if (M === "PUT") {
         if (auth.via === "recovery") throw new HttpError(403, "a device signed in with the recovery phrase can't register a sign-in token; use the library's own token", { code: "recovery_self" });
         const body = await readJson(req, 4096); const tok = body && body.token;
@@ -597,7 +598,7 @@ function createApp(config, opts = {}) {
         const dropped = had ? await dropOld() : 0;
         return send(res, 201, { ok: true, createdAt: entry.createdAt, replaced: had > 0, dropped });
       }
-      if (M === "DELETE") { const removed = await store.revokeSecret(ns, "recovery"); const dropped = await dropOld(); return send(res, 200, { ok: true, removed, dropped }); }
+      if (M === "DELETE") { const removed = await store.revokeSecret(ns, "recovery"); const dropped = await dropOld(); const gone = await devices.removeAddedByWords(ns, auth); return send(res, 200, { ok: true, removed, dropped, devices: gone }); }
       throw new HttpError(405, "method not allowed");
     }
 

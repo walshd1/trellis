@@ -168,6 +168,21 @@ test("W11X-U07 ZIP bombs and entry floods are capped (js/io/zip.js read options;
   assert.strictEqual((await Zip.read(build([entry("blank.txt", tiny, 8, 512 * 1024)])))[0].data.length, 512 * 1024);
 });
 
+test("W11X-U08 a device asked for the new passphrase after a key rotation keeps the working key of its own salt (k-data)", async () => {
+  const OLD = "the first passphrase 2026", NEW = "the rotated passphrase 2026";
+  const c = await unlocked(OLD), d = S.Keyring({ on: true, salt: c.salt }); await d.unlock(OLD); // two devices on one salt
+  const oldSalt = c.salt, oldKey = d.getKey(oldSalt);
+  const newSalt = S.newSalt(); c.setKey(newSalt, await S.deriveKey(NEW, newSalt, S.ENC_ITER)); c.configure({ salt: newSalt }); // C rotates
+  await d.unlock(NEW, [newSalt]); // D meets the new salt and is given the new passphrase
+  assert.strictEqual(d.getKey(oldSalt), oldKey, "the key of D's own salt is the one it had");
+  assert.ok(d.hasKey(newSalt), "the new salt's key is derived");
+  const sealed = await d.encode(JSON.stringify(snap("d", { t: { id: "t", title: "from D", updatedAt: 5 } })), { deviceId: "d" });
+  assert.strictEqual(JSON.parse(sealed).salt, oldSalt, "D still writes under its own salt");
+  assert.strictEqual(JSON.parse(await c.decode(sealed)).tasks.t.title, "from D", "and C opens it (it failed with bad_passphrase)");
+  const e = S.Keyring({ on: true, salt: oldSalt }); await e.unlock("a wrong passphrase 2026"); // a locked device: derived as before
+  assert.notStrictEqual(e.getKey(oldSalt), null);
+});
+
 (async () => {
   for (const [name, fn] of queue) {
     try { await fn(); passed++; console.log("  ok   " + name); }

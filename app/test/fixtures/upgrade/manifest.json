@@ -1,0 +1,51 @@
+{
+ "generatedAt": "2026-12-04T08:45:22.814Z",
+ "token": "upgrade-fixture-library-token-0123456789",
+ "passphrase": "upgrade fixture passphrase 2026",
+ "ns": "2fced5bd70179d0ae390ffc64355dd07e8396edd386117e37b8be5123a6b25eb",
+ "points": [
+  {
+   "id": "v1",
+   "commit": null,
+   "label": "Trellis 1 format (hand-built)",
+   "server": false,
+   "enc": false
+  },
+  {
+   "id": "p1-da257f08",
+   "commit": "da257f08",
+   "label": "first commit (Trellis 2.0, 2026-11-15)",
+   "server": false,
+   "enc": false
+  },
+  {
+   "id": "p2-736c8834",
+   "commit": "736c8834",
+   "label": "round 6 (2026-11-17: pages in settings.pages, plain sync)",
+   "server": true,
+   "enc": false
+  },
+  {
+   "id": "p3-a1d46dca",
+   "commit": "a1d46dca",
+   "label": "mid-history (2026-11-22: pages collection, op log, encrypted sync)",
+   "server": true,
+   "enc": true
+  },
+  {
+   "id": "p4-19884b22",
+   "commit": "19884b22",
+   "label": "round 10 (2026-12-01: restructured folders, vault, encrypted sync, command line)",
+   "server": true,
+   "enc": true
+  },
+  {
+   "id": "s0-8c5db0bf",
+   "commit": "8c5db0bf",
+   "label": "first sync server (2026-11-15), the first app's library uploaded as a snapshot",
+   "server": true,
+   "enc": false,
+   "serverOnly": true
+  }
+ ]
+}

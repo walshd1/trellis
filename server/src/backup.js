@@ -1,0 +1,167 @@
+"use strict";
+/**
+ * Backup and restore of the sync server's data directory (package k-data; server/README.md "Backup and restore").
+ *
+ *   trellis-sync-server backup <dest folder> [--data-dir DIR]     (DIR: --data-dir, else TRELLIS_SYNC_DATA_DIR, else ./data)
+ *   trellis-sync-server restore <backup folder> [--data-dir DIR] [--replace]
+ *   trellis-sync-server verify <backup folder>
+ *
+ * Backup copies every file of the data directory (namespaces: data.json, delta.json, integrations.json, attachments/; the
+ * device registry, hashed tokens and secret addresses in _secrets.json; shared spaces in _spaces.json and their namespaces;
+ * the server's own keys _w10i.key, _imap.key, _publish.key, _vapid.json; the audit log; downloaded models/ only with
+ * --models) into <dest>/trellis-backup-<UTC time>/data/ and writes backup.json (format "trellis-backup", v 1, the server
+ * version, every file with its size and SHA-256). It may run while the server is serving: every server write is a temporary
+ * file renamed over the target, so each file copied is whole; to make the files agree with each other it hashes the
+ * sources again after copying and copies the ones that changed meanwhile, until a pass finds none (at most 6 passes; a
+ * busier server is reported, and the copy is still safe to restore, see below). Files and folders are written 0600 / 0700.
+ *
+ * Restore verifies every file against backup.json first (a damaged backup is refused before anything changes), refuses
+ * while a server runs on the data directory (DATA_DIR/_server.lock names a live process; server.js writes it), and refuses a
+ * data directory that holds anything unless --replace, which moves what is there aside (a sibling folder
+ * <dir>.before-restore-<time>, or DATA_DIR/_before-restore-<time>/ when the folder is a mount point) instead of deleting it.
+ * It then copies the files back and marks every delta log (DATA_DIR/<ns>/delta.json) as describing another data.json, so
+ * the next request starts a new epoch: devices that synced after the backup was taken hold version vectors past the
+ * restored log, and a new epoch makes each of them run the snapshot exchange (which merges, and re-uploads what the backup
+ * lacks) instead of skipping changes. The node-key bindings of the log are carried into the new epoch (src/delta.js).
+ *
+ * API (also for tests): {backup(dataDir, dest, opts) → {dir, files, passes, settled}, restore(backupDir, dataDir, opts) →
+ * {files, movedAside, logsReset}, verify(backupDir) → {files}, main(argv, env) → exit code, LOCK_FILE}.
+ */
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { safeJsonParse } = require("./security"); // prototype keys dropped, size and depth bounded
+
+const LOCK_FILE = "_server.lock";
+const FORMAT = "trellis-backup";
+const MAX_PASSES = 6;
+const sha256File = f => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
+const stamp = () => new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+
+/** Every file under dir as a path relative to it ("/"-separated), skipping temporary files, the lock file and (unless
+ * models) the models/ folder. */
+function listFiles(dir, opts = {}, rel = "", out = []) {
+  let entries = [];
+  try { entries = fs.readdirSync(path.join(dir, rel), { withFileTypes: true }); } catch (e) { if (e.code === "ENOENT") return out; throw e; }
+  for (const e of entries) {
+    const r = rel ? rel + "/" + e.name : e.name;
+    if (e.isDirectory()) { if (!rel && (e.name === "models" && !opts.models || e.name.startsWith("_before-restore-"))) continue; listFiles(dir, opts, r, out); }
+    else if (e.isFile() && !e.name.endsWith(".tmp") && r !== LOCK_FILE) out.push(r);
+  }
+  return out;
+}
+/** Copy one file to a 0600 file (folders made 0700), through a temporary file renamed over the target. */
+function copyPrivate(from, to) {
+  fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
+  const tmp = to + "." + process.pid + ".tmp";
+  fs.copyFileSync(from, tmp); fs.chmodSync(tmp, 0o600); fs.renameSync(tmp, to);
+}
+/** The live server process named by DATA_DIR/_server.lock ({pid, port, startedAt}), or null. */
+function liveServer(dataDir) {
+  let lock; try { lock = safeJsonParse(fs.readFileSync(path.join(dataDir, LOCK_FILE), "utf8")); } catch (e) { return null; }
+  // our own pid is a stale lock (a server stopped by kill -9 in a container, where both get pid 1), not a server
+  if (!lock || !Number.isInteger(lock.pid) || lock.pid === process.pid) return null;
+  try { process.kill(lock.pid, 0); return lock; } catch (e) { return e.code === "EPERM" ? lock : null; }
+}
+
+/**
+ * Back up dataDir into a new folder under dest → {dir, files, passes, settled}. opts.models: include models/;
+ * opts.name: the folder name (default trellis-backup-<UTC time>).
+ */
+function backup(dataDir, dest, opts = {}) {
+  if (!fs.existsSync(dataDir)) throw new Error(`no data directory at ${dataDir}`);
+  const dir = path.join(dest, opts.name || "trellis-backup-" + stamp());
+  if (fs.existsSync(dir)) throw new Error(`${dir} already exists`);
+  const data = path.join(dir, "data");
+  fs.mkdirSync(data, { recursive: true, mode: 0o700 });
+  const hashes = new Map();
+  let todo = listFiles(dataDir, opts), passes = 0;
+  // copy, then hash the sources again: files written meanwhile (or new / removed ones) are copied again, until a pass is quiet
+  while (todo.length && passes < MAX_PASSES) {
+    passes++;
+    for (const r of todo) {
+      const src = path.join(dataDir, r), dst = path.join(data, r);
+      try { copyPrivate(src, dst); hashes.set(r, sha256File(dst)); }
+      catch (e) { if (e.code !== "ENOENT") throw e; hashes.delete(r); fs.rmSync(dst, { force: true }); }
+    }
+    const now = listFiles(dataDir, opts); const nowSet = new Set(now);
+    for (const r of [...hashes.keys()]) if (!nowSet.has(r)) { hashes.delete(r); fs.rmSync(path.join(data, r), { force: true }); }
+    todo = now.filter(r => { try { return !hashes.has(r) || sha256File(path.join(dataDir, r)) !== hashes.get(r); } catch (e) { return false; } });
+  }
+  const files = [...hashes.keys()].sort().map(r => ({ path: r, size: fs.statSync(path.join(data, r)).size, sha256: hashes.get(r) }));
+  let version = null; try { version = require("../package.json").version; } catch (e) { /* not packaged */ }
+  const manifest = { format: FORMAT, v: 1, createdAt: new Date().toISOString(), server: version, source: path.resolve(dataDir), settled: !todo.length, passes, files };
+  fs.writeFileSync(path.join(dir, "backup.json"), JSON.stringify(manifest, null, 1) + "\n", { mode: 0o600 });
+  return { dir, files: files.length, passes, settled: !todo.length };
+}
+
+/** Check a backup folder against its backup.json → {manifest, files}; throws naming the first missing or changed file. */
+function verify(backupDir) {
+  let m; try { m = safeJsonParse(fs.readFileSync(path.join(backupDir, "backup.json"), "utf8")); } catch (e) { throw new Error(`${backupDir} is not a Trellis backup (no readable backup.json)`); }
+  if (!m || m.format !== FORMAT || m.v !== 1 || !Array.isArray(m.files)) throw new Error(`${backupDir}/backup.json is not a Trellis backup (format ${m && m.format}, v ${m && m.v})`);
+  for (const f of m.files) {
+    if (typeof f.path !== "string" || f.path.split("/").some(s => !s || s === "." || s === "..") || path.isAbsolute(f.path)) throw new Error(`backup.json names an unsafe path: ${f.path}`);
+    const p = path.join(backupDir, "data", f.path);
+    if (!fs.existsSync(p)) throw new Error(`the backup is incomplete: ${f.path} is missing`);
+    if (sha256File(p) !== f.sha256) throw new Error(`the backup is damaged: ${f.path} does not match its checksum`);
+  }
+  return { manifest: m, files: m.files.length };
+}
+
+/**
+ * Restore backupDir into dataDir → {files, movedAside, logsReset}. Refuses (throws, nothing changed) a damaged backup, a
+ * running server, or a data directory with files in it unless opts.replace.
+ */
+function restore(backupDir, dataDir, opts = {}) {
+  const { manifest } = verify(backupDir);
+  const live = liveServer(dataDir);
+  if (live) throw new Error(`a sync server (process ${live.pid}) is running on ${dataDir}; stop it first`);
+  let movedAside = null;
+  const present = fs.existsSync(dataDir) ? fs.readdirSync(dataDir).filter(n => n !== LOCK_FILE && !n.startsWith("_before-restore-")) : [];
+  if (present.length) {
+    if (!opts.replace) throw new Error(`${dataDir} is not empty; pass --replace to move what is there aside and restore`);
+    const side = path.resolve(dataDir) + ".before-restore-" + stamp();
+    try { fs.renameSync(dataDir, side); movedAside = side; }
+    catch (e) { // a mount point (a Docker volume) can't be renamed: move its contents into a folder inside it instead
+      const inner = path.join(dataDir, "_before-restore-" + stamp()); fs.mkdirSync(inner, { mode: 0o700 });
+      for (const n of present) fs.renameSync(path.join(dataDir, n), path.join(inner, n));
+      movedAside = inner;
+    }
+  }
+  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  fs.rmSync(path.join(dataDir, LOCK_FILE), { force: true });
+  for (const f of manifest.files) copyPrivate(path.join(backupDir, "data", f.path), path.join(dataDir, f.path));
+  // a new epoch for every delta log (see the header): the log's etag no longer names its data.json, keys are kept
+  let logsReset = 0;
+  for (const f of manifest.files) {
+    if (!/(^|\/)delta\.json$/.test(f.path)) continue;
+    const p = path.join(dataDir, f.path);
+    try { const log = safeJsonParse(fs.readFileSync(p, "utf8")); if (log && typeof log === "object") { log.etag = "restored:" + String(log.etag || ""); fs.writeFileSync(p, JSON.stringify(log), { mode: 0o600 }); logsReset++; } }
+    catch (e) { fs.rmSync(p, { force: true }); logsReset++; } // unreadable: without a log the first delta device starts a new one
+  }
+  return { files: manifest.files.length, movedAside, logsReset };
+}
+
+/** Command line: backup | restore | verify (argv after the command name) → exit code; messages on stdout / stderr. */
+function main(argv, env = process.env, out = console) {
+  const [cmd, target, ...rest] = argv;
+  const flag = n => rest.includes(n);
+  const opt = n => { const i = rest.indexOf(n); return i >= 0 ? rest[i + 1] : null; };
+  const dataDir = path.resolve(opt("--data-dir") || env.TRELLIS_SYNC_DATA_DIR || "./data");
+  if (!target || !["backup", "restore", "verify"].includes(cmd)) { out.error("usage: trellis-sync-server backup <dest folder> | restore <backup folder> [--replace] | verify <backup folder>   [--data-dir DIR] [--models]"); return 2; }
+  try {
+    if (cmd === "backup") {
+      const r = backup(dataDir, path.resolve(target), { models: flag("--models") });
+      out.log(`backup written to ${r.dir} (${r.files} files${r.passes > 1 ? `, ${r.passes} passes` : ""})`);
+      if (!r.settled) out.error("warning: the server kept writing during the backup; it restores safely (devices resync), but for an exact copy run it again or stop the server first");
+    } else if (cmd === "verify") {
+      const r = verify(path.resolve(target)); out.log(`backup OK: ${r.files} files match their checksums`);
+    } else {
+      const r = restore(path.resolve(target), dataDir, { replace: flag("--replace") });
+      out.log(`restored ${r.files} files into ${dataDir}` + (r.movedAside ? `; what was there is in ${r.movedAside}` : "") + (r.logsReset ? `; ${r.logsReset} delta log(s) start a new epoch, so devices resync` : ""));
+    }
+    return 0;
+  } catch (e) { out.error(`trellis-sync: ${e.message}`); return 1; }
+}
+
+module.exports = { backup, restore, verify, main, liveServer, LOCK_FILE };

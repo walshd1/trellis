@@ -1,0 +1,13 @@
+{
+ "point": {
+  "id": "v1",
+  "commit": null,
+  "label": "Trellis 1 format (hand-built, as the first commit's test seeds it)",
+  "server": false,
+  "enc": false
+ },
+ "localStorage": {
+  "trellis-tasks-v1": "{\"tasks\":{\"a\":{\"id\":\"a\",\"title\":\"Old weekly task\",\"status\":\"next\",\"due\":\"2026-11-20\",\"dueTime\":\"17:00\",\"priority\":1,\"labels\":[\"finance\"],\"repeat\":{\"every\":1,\"unit\":\"week\"},\"remindAt\":\"2026-11-20T16:30\",\"remindFired\":true,\"calEventId\":\"ev1\",\"focusMin\":25,\"energy\":\"med\",\"contexts\":[\"@desk\"],\"steps\":[{\"id\":\"s1\",\"title\":\"Gather receipts\",\"done\":true}],\"bucket\":\"Doing\",\"projectId\":\"p\",\"createdAt\":1,\"notes\":\"v1 notes\"},\"b\":{\"id\":\"b\",\"title\":\"Old waiting\",\"status\":\"waiting\",\"waitingOn\":\"Sam\",\"priority\":4,\"labels\":[],\"contexts\":[],\"steps\":[],\"createdAt\":2},\"c\":{\"id\":\"c\",\"title\":\"Old weekdays\",\"status\":\"next\",\"repeat\":{\"every\":1,\"unit\":\"weekday\"},\"priority\":2,\"labels\":[\"work\"],\"createdAt\":3}},\"projects\":{\"p\":{\"id\":\"p\",\"name\":\"Kitchen refresh\",\"area\":\"Home\",\"color\":\"#2C6A55\",\"buckets\":[\"To do\",\"Doing\",\"Done\"],\"view\":\"kanban\",\"status\":\"active\",\"createdAt\":1},\"q\":{\"id\":\"q\",\"name\":\"Old finished project\",\"area\":\"Work\",\"status\":\"done\",\"updatedAt\":1700000000000,\"createdAt\":2}},\"settings\":{\"labels\":[{\"name\":\"finance\",\"color\":\"#A8901A\"},{\"name\":\"work\",\"color\":\"#3366AA\"}],\"dailyGoal\":5,\"log\":{\"2026-11-01\":3}}}"
+ },
+ "indexedDB": {}
+}
