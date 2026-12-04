@@ -130,6 +130,7 @@ const T = async (id, fn, opt = {}) => {
   await p.goto(APP + "#inbox"); await ready(p);
   await p.evaluate(() => Lazy.load("ai")); // the "ai" Lazy group (js/ai/, idle-loaded; the fake clock holds idle callbacks): AI on as before
   p.ev = (f, a) => p.evaluate(f, a); p.wait = (ms = 150) => p.waitForTimeout(ms);
+  await p.ev(() => Lazy.load("a11y")); // dialog names (aria-labelledby) are in the pins; the group loads when idle, which raced the first dialog (XO-69)
   await p.ev(() => Lazy.load("plugins")); // the plug-in files were start-up scripts when these pins were recorded (Lazy group "plugins" since d-plugins)
   try { await fn(p, ok, same); if (p.errs.length) throw new Error("page errors: " + p.errs.join(" | ")); }
   catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message); }

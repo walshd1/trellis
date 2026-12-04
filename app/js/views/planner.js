@@ -310,7 +310,7 @@
   .vx-card:focus-visible,.kb-card:focus-visible,[data-sp-card]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
   .vx-card .row-title{font-size:13px}.vx-card .row-meta{font-size:11px}.vx-tm{color:var(--accent);font-size:12px}
   .vx-cap{font-size:12px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;color:var(--muted);margin:0}
-  .vx-cap.over .vx-free{color:var(--p1);font-weight:600}
+  .vx-cap.over .vx-free{color:oklch(from var(--p1) clamp(var(--ink-min, 0), l, var(--ink-max, 1)) c h);font-weight:600} /* inkColor: AA on every theme (KA11Y) */
   .vx-bar{position:relative}.vx-bar i.vx-bar,.vx-cap .vx-bar{display:block;width:100%;height:4px;border-radius:4px;background:var(--line);overflow:hidden}
   .vx-cap .vx-bar b{display:block;height:100%;background:var(--accent);border-radius:4px}.vx-cap.over .vx-bar b{background:var(--p1)}
   .vx-evs{display:flex;flex-direction:column;gap:4px}
