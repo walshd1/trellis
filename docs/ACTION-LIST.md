@@ -106,11 +106,12 @@ your testers use to spend 30 minutes in the app. Fixes go in `app/locales/<code>
 - After upgrading, enrol a server administrator at `https://<your-server>/admin` with an authenticator app, and keep the
   10 recovery codes with your password manager. Until you do, the server warns at every start and the setup key keeps its
   old powers. See [OPERATIONS.md](OPERATIONS.md) "First devices", step 5.
+- Then enrol two security keys or passkeys per administrator (Account tab at `/admin`), and turn on "Require a passkey or
+  security key for every administrator" (or `TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT=1`). Open `/admin` by its host
+  name, not an IP address. See [OPERATIONS.md](OPERATIONS.md) "Admin passkeys and security keys".
 
 ## Known gaps that are not blocking
 
-- **Passkeys for server administrators are not built.** TOTP and recovery codes are the second factor; the plan is in
-  SECURITY-MODEL.md §7.
 - **Passkey unlock of encrypted device data is not built.** With encryption at rest on, unlock with the lock passphrase;
   the plan is in SECURITY-MODEL.md (App lock).
 - **Accessibility:**

@@ -160,6 +160,14 @@ function loadConfig(env = process.env) {
     // refused unless this is set (a trusted LAN without TLS); the issuer name authenticator apps show
     adminAllowHttp: bool(env.TRELLIS_SYNC_ADMIN_ALLOW_HTTP),
     adminIssuer: (env.TRELLIS_SYNC_ADMIN_ISSUER || "Trellis sync").trim().slice(0, 60),
+    // admin passkeys / security keys (src/webauthn.js; package m-webauthn): the WebAuthn RP id (default: the request's host
+    // name; must be a domain name, not an IP address), the page origins accepted (comma-separated; default: this server's
+    // public URL and the request's own origin), whether user verification is required (default) or only preferred, and the
+    // server-wide "phishing-resistant MFA required" policy (TOTP refused once an administrator has a passkey)
+    adminRpId: (env.TRELLIS_SYNC_ADMIN_RP_ID || "").trim().toLowerCase(),
+    adminOrigins: list(env.TRELLIS_SYNC_ADMIN_ORIGIN).map(s => s.replace(/\/+$/, "")),
+    adminPasskeyUv: /^preferred$/i.test(String(env.TRELLIS_SYNC_ADMIN_PASSKEY_UV || "").trim()) ? "preferred" : "required",
+    adminRequirePhishingResistant: bool(env.TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT),
     // optional single sign-on for administrators (src/oidc.js): the provider's issuer URL (https; discovery at
     // <issuer>/.well-known/openid-configuration), the client id and secret (no secret: a public client with PKCE), the
     // redirect URL registered with the provider (default <public URL>/admin/oidc/callback), the subjects or verified e-mail
@@ -172,6 +180,11 @@ function loadConfig(env = process.env) {
     oidcAllowed: list(env.TRELLIS_SYNC_OIDC_ALLOWED),
     oidcScopes: (env.TRELLIS_SYNC_OIDC_SCOPES || "openid email profile").trim(),
     oidcTrustMfa: bool(env.TRELLIS_SYNC_OIDC_TRUST_MFA),
+    // how the administrator must have signed in at the provider (RFC 8176 amr values / acr values, comma-separated; empty =
+    // no check, except that a server requiring phishing-resistant MFA with TRELLIS_SYNC_OIDC_TRUST_MFA=1 then needs amr to
+    // include hwk, swk, phr or phrh); a configured ACR list is also sent as acr_values
+    oidcRequireAmr: list(env.TRELLIS_SYNC_OIDC_REQUIRE_AMR),
+    oidcRequireAcr: list(env.TRELLIS_SYNC_OIDC_REQUIRE_ACR),
     // wave 10 (src/w10-int.js): hosts webhooks / push endpoints may use even when private or plain http; VAPID keys (else generated)
     hookAllowHosts: list(env.TRELLIS_SYNC_HOOK_ALLOW_HOSTS),
     // task-source base URLs (Jira, GitLab, Gitea … on the LAN) that may be private; every other address must be public

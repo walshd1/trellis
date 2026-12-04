@@ -11,9 +11,13 @@
  * app's Settings → Sync links to it.
  *
  * Views: bootstrap (the first administrator, with a library's setup key), sign-in (name and password, or single sign-on),
- * the code step (TOTP or a recovery code), TOTP enrolment (QR code, the secret as text, confirm, the 10 recovery codes),
- * and the console: Audit log (filters, chain check), Libraries (devices, tokens: revoke, remove, rotate the setup key),
- * Devices, Spaces, Sessions (revoke), Account (administrators, new recovery codes, a new authenticator, sign out).
+ * the second step (a passkey or security key, a TOTP code, or a recovery code), enrolment (TOTP: QR code, the secret as
+ * text, confirm, the 10 recovery codes; or a passkey / security key), passkey enrolment required by the phishing-resistant
+ * policy, and the console: Audit log (filters, chain check), Libraries (devices, tokens: revoke, remove, rotate the setup
+ * key), Devices, Spaces, Sessions (how each was signed in, revoke), Account (administrators and their policy, passkeys:
+ * add / rename / remove, the server-wide "require phishing-resistant MFA" switch, new recovery codes, a new
+ * authenticator, sign out). A session opened with a recovery code under that policy shows only the Account tab, under a
+ * warning banner (package m-webauthn). Passkeys use navigator.credentials with byte fields sent as base64url.
  */
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
@@ -40,6 +44,7 @@ nav button[aria-selected=true]{outline:2px solid var(--fg)}table{border-collapse
 th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top;word-break:break-word}
 code,.codes{font-family:ui-monospace,monospace}.codes{display:grid;grid-template-columns:repeat(2,max-content);gap:4px 24px;padding:10px;border:1px dashed var(--line);border-radius:6px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.qr{background:#fff;padding:8px;display:inline-block;border-radius:6px}
+.banner{border:2px solid var(--bad);color:var(--bad);border-radius:6px;padding:10px 12px;margin-bottom:12px;font-weight:600}
 `;
 
 const JS = `"use strict";
@@ -77,15 +82,65 @@ const JS = `"use strict";
       el("div", { class: "codes", "data-test": "recovery-codes" }, codes.map(c => el("code", {}, c))));
   }
 
+  /* ---------- passkeys (WebAuthn): the server sends options with base64url bytes; answers go back the same way ---------- */
+  const fromB64u = s => { const b = atob(String(s).replace(/-/g, "+").replace(/_/g, "/")); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
+  const toB64u = buf => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, ""); };
+  const pkSupported = () => !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
+  const credList = l => (l || []).map(c => Object.assign({}, c, { id: fromB64u(c.id) }));
+  /** Make a passkey with the server's creation options → the credential as JSON. */
+  async function pkCreate(o) {
+    const c = await navigator.credentials.create({ publicKey: Object.assign({}, o, { challenge: fromB64u(o.challenge), user: Object.assign({}, o.user, { id: fromB64u(o.user.id) }), excludeCredentials: credList(o.excludeCredentials) }) });
+    const r = c.response;
+    return { id: c.id, rawId: toB64u(c.rawId), type: c.type, response: { clientDataJSON: toB64u(r.clientDataJSON), attestationObject: toB64u(r.attestationObject), transports: r.getTransports ? r.getTransports() : [] } };
+  }
+  /** Sign the server's challenge with one of this administrator's passkeys → the assertion as JSON. */
+  async function pkGet(o) {
+    const c = await navigator.credentials.get({ publicKey: Object.assign({}, o, { challenge: fromB64u(o.challenge), allowCredentials: credList(o.allowCredentials) }) });
+    const r = c.response;
+    return { id: c.id, rawId: toB64u(c.rawId), type: c.type, response: { clientDataJSON: toB64u(r.clientDataJSON), authenticatorData: toB64u(r.authenticatorData), signature: toB64u(r.signature), userHandle: r.userHandle ? toB64u(r.userHandle) : null } };
+  }
+  /** Register a new passkey named name (body: a step-up {code} / {assertion} for a full session) → the server's answer. */
+  async function pkRegister(name, body) {
+    const o = await api("POST", "webauthn/register/options", body || {});
+    return api("POST", "webauthn/register/verify", { name, credential: await pkCreate(o.publicKey) });
+  }
+  /** Step two with a passkey (also leaves a recovery session) → the server's answer. */
+  async function pkSignIn() { const o = await api("POST", "webauthn/auth/options", {}); return api("POST", "login/passkey", { credential: await pkGet(o.publicKey) }); }
+  /** A full session confirms a change with a current second factor: a passkey when there is one, else a TOTP code. */
+  async function stepUp(s) {
+    if (s.session.passkeys) { const o = await api("POST", "webauthn/auth/options", {}); return { assertion: await pkGet(o.publicKey) }; }
+    if (!s.session.totp) return {};
+    const code = prompt("Type a current code from your authenticator app"); if (!code) throw new Error("Cancelled.");
+    return { code };
+  }
+  const AMR = { pwd: "password", oidc: "single sign-on", otp: "authenticator code", hwk: "security key", swk: "passkey", rec: "recovery code", mfa: "provider MFA" };
+  const amrText = a => (a || []).map(x => AMR[x] || x).join(" + ");
+
   async function start() {
     let s; try { s = await api("GET", "state"); } catch (e) { return show(el("p", { class: "err" }, e.message)); }
     if (s.session && s.session.csrf) csrf = s.session.csrf;
-    who.textContent = s.session ? s.session.name : "";
-    if (s.session && s.session.stage === "full") return consoleView(s);
-    if (s.session && s.session.stage === "mfa") return mfaView();
+    who.textContent = s.session ? s.session.name + (s.session.amr && s.session.amr.length ? " (" + amrText(s.session.amr) + ")" : "") : "";
+    if (s.session && (s.session.stage === "full" || s.session.stage === "recovery")) return consoleView(s);
+    if (s.session && s.session.stage === "mfa") return mfaView(s);
     if (s.session && s.session.stage === "enrol") return enrolView();
+    if (s.session && s.session.stage === "pkenrol") return pkEnrolView(s, true);
     if (s.bootstrap) return bootstrapView();
     return loginView(s);
+  }
+  /** Add a passkey: required by the policy (required: after password + code), or chosen at first enrolment. */
+  function pkEnrolView(s, required) {
+    const err = errBox();
+    const name = el("input", { name: "pkname", "aria-label": "Name for this key", value: "Security key", autocomplete: "off" });
+    show(el("h2", {}, required ? "Add a passkey or security key" : "Use a passkey or security key"),
+      el("p", {}, required ? "This server requires a phishing-resistant second factor for administrators. Add a passkey (this device's screen lock, a phone) or a security key now; you will use it to sign in from now on." : "Sign in with a passkey or security key instead of codes: it cannot be phished. Add a second key later under Account, so losing one does not lock you out."),
+      pkSupported() ? null : el("p", { class: "err" }, "This browser cannot use passkeys here (it needs a secure page: https, or localhost)."),
+      el("label", {}, "Name for this key", name),
+      el("p", {}, el("button", { type: "button", "data-test": "pk-enrol", onclick: async () => {
+        err.textContent = "";
+        try { const r = await pkRegister(name.value); if (r.recoveryCodes) return show(el("p", { class: "ok" }, "Your passkey is set up."), recoveryList(r.recoveryCodes), el("p", {}, el("button", { type: "button", onclick: start }, "I have saved them, continue"))); start(); }
+        catch (e) { err.textContent = e.message; }
+      } }, "Add passkey")), err,
+      el("p", {}, el("button", { type: "button", class: "ghost", onclick: required ? signOut : () => enrolView() }, required ? "Cancel" : "Use an authenticator app instead")));
   }
   function bootstrapView() {
     show(el("h2", {}, "Create the first administrator"),
@@ -98,21 +153,27 @@ const JS = `"use strict";
       form([{ name: "name", label: "Name", ac: "username" }, { name: "password", label: "Password", type: "password", ac: "current-password" }], "Next", async v => { await api("POST", "login", v); start(); },
         s.oidc ? el("p", {}, el("a", { href: "/admin/oidc/start" }, "Sign in with single sign-on")) : null));
   }
-  function mfaView() {
-    let useRec = false;
-    const toggle = el("button", { type: "button", class: "ghost", onclick: () => { useRec = !useRec; draw(); } });
+  function mfaView(s) {
+    const S = (s && s.session) || {};
+    let mode = S.passkeys ? "passkey" : S.totp ? "code" : "recovery"; // "passkey" | "code" | "recovery"
+    const modes = [S.passkeys ? ["passkey", "Use a passkey or security key"] : null, S.totp && S.totpAllowed !== false ? ["code", "Use the authenticator app instead"] : null, ["recovery", "Use a recovery code instead"]].filter(Boolean);
+    const verified = r => { if (r.recoveryLeft != null) alert(r.recoveryLeft + " recovery codes left. Make new ones under Account soon."); start(); };
     function draw() {
-      toggle.textContent = useRec ? "Use the authenticator app instead" : "Use a recovery code instead";
-      show(el("h2", {}, "Two-step verification"), el("p", {}, useRec ? "Type one of your recovery codes. It works only once." : "Type the 6-digit code from your authenticator app."),
-        form([useRec ? { name: "recovery", label: "Recovery code" } : { name: "code", label: "Code", mode: "numeric", ac: "one-time-code" }], "Verify", async v => { const r = await api("POST", "login/mfa", v); if (r.recoveryLeft != null) alert(r.recoveryLeft + " recovery codes left. Make new ones under Account soon."); start(); }, toggle),
-        el("p", {}, el("button", { type: "button", class: "ghost", onclick: signOut }, "Cancel")));
+      const others = modes.filter(m => m[0] !== mode).map(m => el("button", { type: "button", class: "ghost", onclick: () => { mode = m[0]; draw(); } }, m[1]));
+      const err = errBox();
+      const what = mode === "passkey"
+        ? el("div", {}, el("p", {}, "Use your passkey or security key."), el("p", {}, el("button", { type: "button", "data-test": "pk-signin", onclick: async () => { err.textContent = ""; try { verified(await pkSignIn()); } catch (e) { err.textContent = e.message; } } }, "Use passkey")), err, el("div", { class: "row" }, others))
+        : form([mode === "recovery" ? { name: "recovery", label: "Recovery code" } : { name: "code", label: "Code", mode: "numeric", ac: "one-time-code" }], "Verify", async v => verified(await api("POST", "login/mfa", v)), el("div", { class: "row" }, others));
+      const note = mode === "recovery" ? (S.phishingResistant ? "Type one of your recovery codes. It works only once. Because this server requires a passkey, a recovery code opens only your Account settings: add a new passkey or remove the lost one there." : "Type one of your recovery codes. It works only once.") : mode === "code" ? "Type the 6-digit code from your authenticator app." : "";
+      show(el("h2", {}, "Two-step verification"), note ? el("p", {}, note) : null,
+        S.totp && S.totpAllowed === false && mode !== "recovery" ? el("p", { class: "mute" }, "Authenticator app codes are turned off for you: this server requires a passkey or security key.") : null,
+        what, el("p", {}, el("button", { type: "button", class: "ghost", onclick: signOut }, "Cancel")));
     }
     draw();
   }
+  /** TOTP enrolment: the first one (replacing unset), or a new authenticator from the Account tab (replacing: the state). */
   async function enrolView(replacing) {
-    let code = null;
-    if (replacing) { code = prompt("Type a current code from your authenticator app to replace it"); if (!code) return; }
-    let t; try { t = await api("POST", "totp/new", code ? { code } : {}); } catch (e) { return show(el("p", { class: "err" }, e.message)); }
+    let t; try { t = await api("POST", "totp/new", replacing ? await stepUp(replacing) : {}); } catch (e) { return show(el("p", { class: "err" }, e.message)); }
     const qr = t.qr ? el("img", { class: "qr", alt: "QR code for the authenticator app", src: "data:image/svg+xml;base64," + btoa(t.qr) }) : null;
     show(el("h2", {}, "Set up your authenticator app"),
       el("p", {}, "Scan the QR code with an authenticator app (any app for time-based codes), or type the key by hand. Then type the code it shows."),
@@ -120,7 +181,8 @@ const JS = `"use strict";
       form([{ name: "code", label: "Code from the app", mode: "numeric", ac: "one-time-code" }], "Confirm", async v => {
         const r = await api("POST", "totp/confirm", v);
         show(el("p", { class: "ok" }, "Your authenticator app is set up."), recoveryList(r.recoveryCodes), el("p", {}, el("button", { type: "button", onclick: start }, "I have saved them, continue")));
-      }), el("p", {}, el("button", { type: "button", class: "ghost", onclick: replacing ? start : signOut }, "Cancel")));
+      }), replacing ? null : el("p", {}, el("button", { type: "button", class: "ghost", "data-test": "use-passkey", onclick: () => pkEnrolView(null, false) }, "Use a passkey or security key instead")),
+      el("p", {}, el("button", { type: "button", class: "ghost", onclick: replacing ? start : signOut }, "Cancel")));
   }
   async function signOut() { try { await api("POST", "logout", {}); } catch (e) { /* signed out anyway */ } csrf = ""; tab = "audit"; start(); }
 
@@ -128,8 +190,11 @@ const JS = `"use strict";
   const TABS = [["audit", "Audit log"], ["libraries", "Libraries"], ["devices", "Devices"], ["spaces", "Spaces"], ["sessions", "Sessions"], ["account", "Account"]];
   function consoleView(s) {
     const body = el("div", { id: "tab" });
-    const nav = el("nav", { role: "tablist" }, TABS.map(([k, label]) => el("button", { type: "button", class: "ghost", role: "tab", "aria-selected": String(k === tab), "data-tab": k, onclick: () => { tab = k; consoleView(s); } }, label)));
-    show(nav, body);
+    const limited = s.session.stage === "recovery"; // break-glass: a recovery code under the phishing-resistant policy
+    if (limited) tab = "account";
+    const nav = el("nav", { role: "tablist" }, TABS.filter(([k]) => !limited || k === "account").map(([k, label]) => el("button", { type: "button", class: "ghost", role: "tab", "aria-selected": String(k === tab), "data-tab": k, onclick: () => { tab = k; consoleView(s); } }, label)));
+    const banner = limited ? el("div", { class: "banner", role: "alert", "data-test": "recovery-banner" }, "You signed in with a recovery code, bypassing the passkey this server requires. This was recorded in the audit log. Only your Account settings work now: add a new passkey or security key (or remove the lost one), then sign in with it to open the console.") : null;
+    show(banner, nav, body);
     const run = { audit: auditTab, libraries: librariesTab, devices: devicesTab, spaces: spacesTab, sessions: sessionsTab, account: accountTab }[tab];
     run(body, s).catch(e => { if (e.status === 401 || e.code === "mfa_required" || e.code === "enrol_required") return start(); body.replaceChildren(el("p", { class: "err" }, e.message)); });
   }
@@ -178,17 +243,35 @@ const JS = `"use strict";
   }
   async function sessionsTab(body) {
     const r = await api("GET", "sessions");
-    body.replaceChildren(table(["Administrator", "Signed in", "Last used", "Ends", "Network", "Browser", ""], r.sessions.map(x => el("tr", {}, el("td", {}, x.admin || ""), el("td", {}, when(x.createdAt)), el("td", {}, when(x.lastSeenAt)), el("td", {}, when(x.expiresAt)), el("td", {}, x.ip || ""), el("td", {}, x.ua || ""),
+    body.replaceChildren(table(["Administrator", "Signed in", "How", "Last used", "Ends", "Network", "Browser", ""], r.sessions.map(x => el("tr", {}, el("td", {}, x.admin || ""), el("td", {}, when(x.createdAt)), el("td", { "data-test": "session-amr" }, amrText(x.amr) + (x.stage !== "full" ? " (" + x.stage + ")" : "")), el("td", {}, when(x.lastSeenAt)), el("td", {}, when(x.expiresAt)), el("td", {}, x.ip || ""), el("td", {}, x.ua || ""),
       el("td", {}, x.current ? "this session" : el("button", { type: "button", class: "danger", onclick: async () => { await api("DELETE", "sessions/" + x.id); sessionsTab(body); } }, "Revoke"))))));
   }
+  /** The Account tab: administrators (and their policy), passkeys, the server-wide policy, recovery codes, sign out. A
+   * break-glass recovery session sees the administrators and passkeys only. */
   async function accountTab(body, s) {
-    const a = await api("GET", "admins");
-    const codesOut = el("div");
-    body.replaceChildren(el("h2", {}, "Administrators"), table(["Name", "Second factor", "Recovery codes left", "Added"], a.admins.map(x => el("tr", {}, el("td", {}, x.name + (x.you ? " (you)" : "")), el("td", {}, x.totp ? "authenticator app" : x.oidc ? "single sign-on" : "none yet"), el("td", {}, x.recoveryLeft), el("td", {}, when(x.createdAt))))),
+    const limited = s.session.stage === "recovery";
+    const a = await api("GET", "admins"), pk = await api("GET", "passkeys");
+    const codesOut = el("div"), pkErr = errBox();
+    const factor = x => [x.passkeys ? x.passkeys + " passkey" + (x.passkeys > 1 ? "s" : "") : "", x.totp ? "authenticator app" : "", x.oidc && !x.totp && !x.passkeys ? "single sign-on" : ""].filter(Boolean).join(", ") || "none yet";
+    const policyBox = x => limited ? (x.requirePhishingResistant ? "required" : "") : el("input", { type: "checkbox", "aria-label": "Require a passkey for " + x.name, checked: x.requirePhishingResistant || null, onchange: async ev => { try { await api("POST", "admins/" + x.id + "/policy", { requirePhishingResistant: ev.target.checked }); } catch (e) { pkErr.textContent = e.message; } } });
+    const admins = table(["Name", "Second factor", "Passkey required", "Recovery codes left", "Added"], a.admins.map(x => el("tr", {}, el("td", {}, x.name + (x.you ? " (you)" : "")), el("td", {}, factor(x)), el("td", {}, policyBox(x)), el("td", {}, x.recoveryLeft), el("td", {}, when(x.createdAt)))));
+    const reload = async () => { const st = await api("GET", "state"); if (st.session && st.session.stage !== s.session.stage) return start(); s.session = st.session; accountTab(body, s); };
+    const name = el("input", { name: "pkname", "aria-label": "Name for the new key", value: "Security key", autocomplete: "off" });
+    const keys = el("div", {}, table(["Name", "Kind", "Added", "Last used", ""], pk.passkeys.map(k => el("tr", { "data-test": "passkey-row" }, el("td", {}, k.name), el("td", {}, (k.kind === "swk" ? "synced passkey" : "device-bound key") + (k.uv ? "" : " (no user verification)")), el("td", {}, when(k.createdAt)), el("td", {}, k.lastUsedAt ? when(k.lastUsedAt) : "never"),
+      el("td", {}, el("button", { type: "button", class: "ghost", onclick: async () => { const n = prompt("New name for " + k.name, k.name); if (!n) return; try { await api("PATCH", "passkeys/" + k.id, { name: n }); reload(); } catch (e) { pkErr.textContent = e.message; } } }, "Rename"), " ",
+        el("button", { type: "button", class: "danger", onclick: async () => { if (!confirm("Remove " + k.name + "? It can no longer sign you in.")) return; try { await api("DELETE", "passkeys/" + k.id); reload(); } catch (e) { pkErr.textContent = e.message; } } }, "Remove"))))),
+      el("div", { class: "row" }, el("label", {}, "Name for the new key", name), el("button", { type: "button", "data-test": "pk-add", onclick: async () => { pkErr.textContent = ""; try { await pkRegister(name.value, limited ? {} : await stepUp(s)); reload(); } catch (e) { pkErr.textContent = e.message; } } }, "Add a passkey or security key")),
+      limited ? el("p", {}, el("button", { type: "button", "data-test": "pk-leave-recovery", onclick: async () => { pkErr.textContent = ""; try { await pkSignIn(); start(); } catch (e) { pkErr.textContent = e.message; } } }, "Sign in with a passkey to open the console")) : null, pkErr);
+    const pol = a.policy || {};
+    const serverPolicy = el("label", {}, el("input", { type: "checkbox", "data-test": "policy-switch", disabled: pol.env || null, checked: pol.effective || null, onchange: async ev => { try { await api("PUT", "settings", { requirePhishingResistant: ev.target.checked }); reload(); } catch (e) { pkErr.textContent = e.message; } } }), " Require a passkey or security key for every administrator (authenticator app codes are then refused once someone has one)");
+    if (limited) return body.replaceChildren(el("h2", {}, "Administrators"), admins, el("h2", {}, "Passkeys and security keys"), keys, el("h2", {}, "Session"), el("button", { type: "button", onclick: signOut }, "Sign out"));
+    body.replaceChildren(el("h2", {}, "Administrators"), admins,
       el("h2", {}, "Add an administrator"), form([{ name: "name", label: "Name" }, { name: "password", label: "Password (10 characters or more)", type: "password", ac: "new-password" }], "Add", async v => { await api("POST", "admins", v); accountTab(body, s); }),
+      el("h2", {}, "Passkeys and security keys"), el("p", { class: "mute" }, "Passkeys and security keys cannot be phished. Register two (for example a security key kept somewhere safe), so losing one does not lock you out."), keys,
+      el("h2", {}, "Policy"), serverPolicy, pol.env ? el("p", { class: "mute" }, "Set on the host (TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT); change it there.") : null,
       el("h2", {}, "Recovery codes"), el("p", {}, "You have " + s.session.recoveryLeft + " unused recovery codes."),
-      form([{ name: "code", label: "Current code from your authenticator", mode: "numeric", ac: "one-time-code" }], "Make new recovery codes", async v => { const r = await api("POST", "recovery-codes", v); codesOut.replaceChildren(recoveryList(r.recoveryCodes)); }), codesOut,
-      el("h2", {}, "Authenticator"), el("button", { type: "button", class: "ghost", onclick: () => enrolView(true) }, "Set up a new authenticator app"),
+      el("button", { type: "button", class: "ghost", onclick: async () => { try { const r = await api("POST", "recovery-codes", await stepUp(s)); codesOut.replaceChildren(recoveryList(r.recoveryCodes)); } catch (e) { codesOut.replaceChildren(el("p", { class: "err" }, e.message)); } } }, "Make new recovery codes"), codesOut,
+      el("h2", {}, "Authenticator"), el("button", { type: "button", class: "ghost", onclick: () => enrolView(s) }, s.session.totp ? "Set up a new authenticator app" : "Set up an authenticator app"),
       el("h2", {}, "Session"), el("button", { type: "button", onclick: signOut }, "Sign out"));
   }
   start();

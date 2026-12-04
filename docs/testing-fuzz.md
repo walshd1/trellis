@@ -84,6 +84,7 @@ any failure can be reproduced) and is meant for an hour on a spare machine. Add 
 | `sync-delta` | lib/sync-delta.js | diff / patch exact; mutated ops and patches only raise `DeltaError` |
 | `roster` | lib/roster.js signatures | a forged or tampered op never changes the roster, alone or next to the genuine op |
 | `device-auth` | lib/device-auth.js | a tampered box, context, key or id is refused with a plain `Error`, never opened |
+| `webauthn` | server/src/webauthn.js (admin passkeys) | tampered CBOR, attestation objects, authenticator data, client data or signatures only raise `WebAuthnError` with a known code; an accepted assertion has the genuine signed data; an accepted registration names the key its data carries |
 | `server` | server/src (in-process, temp data dir) | no 5xx; no stack traces or paths in bodies; no file outside its directory; another namespace's data never leaks; no write without auth (library digest unchanged) — over REST, sync, CalDAV, MCP, capture, publish, models, devices and recovery routes |
 | `sanitizer` | Sanitizer.html and notesMarkdownHTML, in Chromium | nothing that runs (scripts, frames, on* handlers, javascript: / data: URLs, dangerous CSS) survives, also after a second parse; finishes in time |
 | `settings-file` | Settings → Import settings, in Chromium | plan refuses with a message or lists changes that fit their shapes; apply never touches secrets or unlisted keys; the export reads back; undo restores |
