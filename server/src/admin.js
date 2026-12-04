@@ -542,6 +542,8 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
       }
       if (part.length === 2 && M === "DELETE") {
         checkWrite(req, sess);
+        // a full session proves a current factor first (a left-open console can't strip the owner's keys); a recovery session already did, with a code
+        if (stage === "full") await stepUp(req, sess, await body(), "admin.passkey-remove");
         const out = await edit(j => {
           const a = j.admins[me.id], list = passkeysOf(a), i = list.findIndex(x => x.id === part[1]);
           if (i < 0) return { err: "none" };

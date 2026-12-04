@@ -671,8 +671,8 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   remains) and add their own: anyone holding the password and a recovery code can take the account over. Keep recovery
   codes offline; every use is audited with `bypass`. Attestation is not verified (no trust store): the server cannot tell
   a hardware key from a software one, so `hwk` / `swk` follow the backup-eligible flag the authenticator reports, not a
-  proof. A synced passkey (or one with a counter of 0) cannot reveal a copy through its counter. Removing a passkey from a
-  full session needs no fresh factor (only adding one does). Single sign-on `amr` / `acr` are whatever the provider
+  proof. A synced passkey (or one with a counter of 0) cannot reveal a copy through its counter. Adding or removing a passkey
+  from a full session needs a fresh factor first (a passkey when the policy is on). Single sign-on `amr` / `acr` are whatever the provider
   asserts, and many providers need configuration to send `amr`. Passkeys need the page opened under a host name (the RP
   id), not an IP address. (2) The TOTP secrets sit in `DATA_DIR/_admin.json` (mode 0600) in the clear, like the server's other keys: the
   server must compute codes, and a key next to the file would not help against someone who can read the data directory.

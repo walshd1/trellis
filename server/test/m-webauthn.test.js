@@ -311,7 +311,9 @@ test("MW-07 break-glass recovery codes under the policy", async () => {
     const b = await h.adm("POST", "admins", { session: F2, body: { name: "bob", password: "bob's long password" } }); assert.equal(b.status, 201);
     const bl = await h.login("bob", "bob's long password"); assert.equal(bl.stage, "enrol");
     const bk = softKey(); const bv = await h.register(bl.token, bk); assert.equal(bv.status, 200); assert.equal(bv.json.recoveryCodes.length, 10);
-    const del = await h.adm("DELETE", "passkeys/" + bv.json.passkey.id, { session: bv.json.token }); assert.equal(del.status, 409); assert.equal(del.json.code, "last_factor");
+    // from a full session, removing a passkey needs a fresh factor first (a console left open can't strip the keys)
+    const bare = await h.adm("DELETE", "passkeys/" + bv.json.passkey.id, { session: bv.json.token, body: {} }); assert.equal(bare.status, 403); assert.equal(bare.json.code, "phishing_resistant_required", "under the policy the fresh factor must be a passkey");
+    const del = await h.adm("DELETE", "passkeys/" + bv.json.passkey.id, { session: bv.json.token, body: { assertion: await h.assert(bv.json.token, bk, {}, true) } }); assert.equal(del.status, 409); assert.equal(del.json.code, "last_factor");
     const log = h.log();
     assert.ok(log.some(x => x.event === "admin.passkey-remove" && x.name === "Lost key")); assert.ok(log.some(x => x.event === "admin.passkey-remove" && x.reason === "last_factor" && x.result === "fail"));
     assert.ok(log.some(x => x.event === "admin.passkey-rename" && x.name === "Spare key"));
