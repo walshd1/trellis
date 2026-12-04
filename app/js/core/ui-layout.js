@@ -5,7 +5,7 @@
    Loaded by a classic script tag in index.html after ui-base.js (an inline script in the head applies the saved theme
    before first paint). Fires capture:open / capture:opened. ACT: set-theme, capture, cap-close, form:cap, search-open,
    al-fold, habits-toggle. Registers AFTER (the Focus strip habit toggle, popover placement) and ALERT_AFTER
-   (dockAlerts). Tests: test/ui-layout.smoke.js. */
+   (dockAlerts) and the Lazy group "a11y" (js/core/a11y.js). Tests: test/ui-layout.smoke.js. */
 "use strict";
 
 /* ---------- theme (per device) ---------- */
@@ -154,3 +154,7 @@ AFTER.push(() => {
   if (isPhone()) return;
   $$(".pop").forEach(pop => { const r = pop.getBoundingClientRect(); const sc = $("#scroll"); const m = sc ? sc.getBoundingClientRect() : { left: 0 }; if (r.left < m.left + 8) pop.classList.add("pop-left"); });
 });
+
+/* Accessibility glue (package k-a11y; docs/ACCESSIBILITY.md): js/core/a11y.js, the Lazy group "a11y" (core behaviour, no
+   switch), loaded when the browser is first idle after start-up. */
+Lazy.group("a11y", { files: ["js/core/a11y.js"], eager: "idle", area: "core" });

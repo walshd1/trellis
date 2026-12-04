@@ -34,7 +34,7 @@
     title: { label: "Title", val: t => (t.title || "").toLowerCase(), html: t => `<span class="tb-title">${t.color ? `<span class="tdot" style="--tc:${esc(t.color)}"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}</span>` },
     status: { label: "Status", val: t => t.status, html: t => esc(t.cancelled ? "Cancelled" : STATUS[t.status] || t.status) },
     priority: { label: "Priority", val: t => t.priority || null, html: t => (t.priority ? `<span class="prio ${prioClass(t.priority)}">${esc(prioLabel(t.priority))}</span>` : "") },
-    tags: { label: "Tags", val: t => (t.tags || []).join(",") || null, html: t => (t.tags || []).map(l => `<span class="m-label" style="color:${esc(tagColor(l))}">#${esc(l)}</span>`).join(" ") },
+    tags: { label: "Tags", val: t => (t.tags || []).join(",") || null, html: t => (t.tags || []).map(l => `<span class="m-label" style="color:${esc(tagInk(l))}">#${esc(l)}</span>`).join(" ") },
     contexts: { label: "Contexts", val: t => (t.contexts || []).join(",") || null, html: t => (t.contexts || []).map(c => `@${esc(c)}`).join(" ") },
     assignee: { label: "Assignee", val: t => (t.assignee || "").toLowerCase() || null, html: t => esc(t.assignee || "") },
     due: { label: "Due", val: t => t.due, html: t => `<span class="${isOpen(t) && t.due && dateOf(t.due) < today() ? "m-over" : ""}">${esc(fmtWhen(t.due))}</span>` },
@@ -196,7 +196,7 @@
     if (st !== "active") meta.push(`<span class="chip pj-st st-${esc(p.status === "archived" ? (p.cancelled ? "cancelled" : p.completedAt ? "completed" : "archived") : st)}">${esc(stLabel)}</span>`);
     if (p.reviewAt) meta.push(`<span class="${dateOf(p.reviewAt) <= T ? "m-today" : ""}">${ic("review")}${esc(PT("projects.review", "Review {when}", { when: fmtDate(p.reviewAt) }))}</span>`);
     if (p.due) meta.push(`<span class="${dateOf(p.due) < T && st !== "archived" ? "m-over" : ""}">${ic("today")}${esc(fmtDate(p.due))}</span>`);
-    projTags(p).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagColor(l))}">#${esc(l)}</span>`));
+    projTags(p).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagInk(l))}">#${esc(l)}</span>`));
     const q = [p.name, ...projTags(p).map(x => "#" + x), (na && na.title) || ""].join(" ").toLowerCase();
     return `<div class="row pjl-row" data-act="nav" data-route="project-${esc(p.id)}" data-pjl="${esc(p.id)}" data-q="${esc(q)}" ${canDrag ? `draggable="true" data-pjl-drag="${esc(p.id)}"` : ""}>
       ${canDrag ? `<span class="pjl-grip" aria-hidden="true" title="${esc(PT("projects.drag", "Drag to reorder"))}">⋮⋮</span>` : ""}<span class="dot pjl-dot" style="background:${esc(p.color || areaColor(p.areaId) || "var(--muted)")}"></span>
@@ -214,7 +214,7 @@
     const shown = live.filter(p => pjlStatus(p) === f.status && (!f.tag || projTags(p).includes(f.tag)));
     let h = `<div class="filters pjl-bar"><span class="seg sm" role="group" aria-label="${esc(PT("projects.filterStatus", "Project status"))}">${PJL_STATUSES.map(([k, key, fb]) => `<button class="${f.status === k ? "on" : ""}" data-act="pjl-status" data-v="${k}" aria-pressed="${f.status === k}">${esc(PT(key, fb))} <span class="n">${counts[k]}</span></button>`).join("")}</span>
       <input class="ctl sm pjl-search" id="pjlSearch" type="search" placeholder="${esc(PT("projects.search", "Search projects"))}" value="${esc(f.q)}" aria-label="${esc(PT("projects.search", "Search projects"))}"></div>`;
-    if (tags.length) h += `<div class="filters pjl-tags"><span class="lbl">${esc(PT("projects.tags", "Tags"))}</span><button class="chip btnchip ${!f.tag ? "on" : ""}" data-act="pjl-tag" data-v="">${esc(PT("projects.allTags", "All"))}</button>${tags.map(l => `<button class="chip btnchip ${f.tag === l ? "on" : ""}" data-act="pjl-tag" data-v="${esc(l)}" style="color:${esc(tagColor(l))}">#${esc(l)}</button>`).join("")}</div>`;
+    if (tags.length) h += `<div class="filters pjl-tags"><span class="lbl">${esc(PT("projects.tags", "Tags"))}</span><button class="chip btnchip ${!f.tag ? "on" : ""}" data-act="pjl-tag" data-v="">${esc(PT("projects.allTags", "All"))}</button>${tags.map(l => `<button class="chip btnchip ${f.tag === l ? "on" : ""}" data-act="pjl-tag" data-v="${esc(l)}" style="color:${esc(tagInk(l))}">#${esc(l)}</button>`).join("")}</div>`;
     const areas = visibleAreas();
     const groups = areas.map(a => ({ id: a.id, name: a.name, color: a.color, items: shown.filter(p => p.areaId === a.id) }));
     groups.push({ id: "", name: PT("projects.noArea", "No area"), color: null, items: shown.filter(p => !p.areaId || !areaById(p.areaId)) });
@@ -260,7 +260,7 @@
 
   /* ---------- header (rendered into #viewHead above quick add) ---------- */
   function tabsHTML(kind, o) {
-    return `<div class="tabs pj-tabs" role="tablist">${o.views.map(v => `<button class="tab ${v.id === o.viewId ? "on" : ""}" role="tab" aria-selected="${v.id === o.viewId}" data-act="pj-view" data-v="${esc(v.id)}">${ic(v.kind)}${esc(v.title || v.kind)}</button>`).join("")}<button class="tab pj-tab-manage" data-act="pj-views" title="${esc(I7("viewsTip", "Add, rename, filter or reorder views"))}">${ic("edit")}${esc(I7("viewsTab", "Views"))}</button></div>`;
+    return `<div class="tabs pj-tabs"><div class="pj-tablist" role="tablist" aria-label="${esc(I7("viewsTab", "Views"))}">${o.views.map(v => `<button class="tab ${v.id === o.viewId ? "on" : ""}" role="tab" aria-selected="${v.id === o.viewId}" data-act="pj-view" data-v="${esc(v.id)}">${ic(v.kind)}${esc(v.title || v.kind)}</button>`).join("")}</div><button class="tab pj-tab-manage" data-act="pj-views" title="${esc(I7("viewsTip", "Add, rename, filter or reorder views"))}">${ic("edit")}${esc(I7("viewsTab", "Views"))}</button></div>`;
   }
   function popHTML(name, inner, cls = "") { return ui().pop === name ? `<div class="pj-pop ${cls}" role="menu">${inner}</div>` : ""; }
   const mi = (act, label, icon, extra = "") => `<button class="pj-mi" data-act="${act}" ${extra}>${icon ? ic(icon) : ""}<span>${label}</span></button>`;
@@ -277,7 +277,7 @@
     if (parent) chips.push(`<button class="chip btnchip" data-act="nav" data-route="project-${esc(parent.id)}">${ic("folder")}${esc(parent.name)}</button>`);
     chips.push(`<span class="chip pj-st st-${st}">${esc(st[0].toUpperCase() + st.slice(1))}</span>`);
     chips.push(`<span class="chip">${esc(I7("openPct", "{open} open · {pct}% done", { open, pct }))}</span>`);
-    projTags(p).forEach(l => chips.push(`<button class="chip btnchip pj-tagchip" data-act="pj-tag-filter" data-v="${esc(l)}" style="color:${esc(tagColor(l))}" title="${esc(PT("projects.showTagged", "Show projects tagged #{tag}", { tag: l }))}">#${esc(l)}</button>`));
+    projTags(p).forEach(l => chips.push(`<button class="chip btnchip pj-tagchip" data-act="pj-tag-filter" data-v="${esc(l)}" style="color:${esc(tagInk(l))}" title="${esc(PT("projects.showTagged", "Show projects tagged #{tag}", { tag: l }))}">#${esc(l)}</button>`));
     if (p.status === "active" && !Engine.projectHasNextAction(p, all())) chips.push(`<span class="chip warnchip" title="Add a next action so this project keeps moving">${ic("next")}No next action</span>`);
     if (typeof projectReviewChipHTML === "function") chips.push(projectReviewChipHTML(p, ro)); // js/tasks/outline.js: review interval + Mark reviewed
     else if (p.reviewAt) chips.push(`<span class="chip ${dateOf(p.reviewAt) <= T ? "warnchip" : ""}">${ic("review")}Review ${esc(fmtDate(p.reviewAt))}</span>`);
@@ -472,7 +472,7 @@
     const p = S.projects[t.projectId], meta = [];
     if (t.due) meta.push(`<span class="${over ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}">${over ? ic("clock") : ic("today")}${esc(fmtWhen(t.due))}</span>`);
     if (t.priority && S.settings.priorities !== false && t.priority >= 2) meta.push(`<span class="prio ${prioClass(t.priority)}">${esc(prioLabel(t.priority))}</span>`);
-    (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagColor(l))};--tc:${esc(tagColor(l))}">#${esc(l)}</span>`));
+    (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagInk(l))};--tc:${esc(tagColor(l))}">#${esc(l)}</span>`));
     if ((t.steps || []).length) { const d = t.steps.filter(s => s.done).length; meta.push(`<span class="${d === t.steps.length ? "m-today" : ""}">${ic("steps")}${d}/${t.steps.length}</span>`); }
     if (t.percent && !done) meta.push(`<span>${t.percent}%</span>`);
     if ((t.comments || []).length) meta.push(`<span title="Comments">${ic("note")}${t.comments.length}</span>`);
@@ -1318,6 +1318,7 @@
   .pj-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   .pj-tabs{margin:12px 0 10px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}
   .pj-tabs .tab{white-space:nowrap}
+  .pj-tablist{display:flex;gap:inherit;flex:none}
   .pj-tab-manage{margin-left:auto;color:var(--muted)}
   .pj-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .pj-banner .i{width:16px;height:16px}
@@ -1352,7 +1353,6 @@
   .row.pj-over-before{box-shadow:inset 0 2px 0 var(--accent)}
   .row.pj-over-after{box-shadow:inset 0 -2px 0 var(--accent)}
   .pj-dragging{opacity:.45}
-  .row.is-later{opacity:.6}
   .pj-refs{margin-top:16px}
   /* kanban */
   .kanban-wrap{overflow-x:auto;padding-bottom:10px;-webkit-overflow-scrolling:touch}

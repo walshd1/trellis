@@ -296,8 +296,8 @@ const LF = (() => {
       ["#1A202C", "#232B38", "#2C3544", "#3A4556", "#E0E0E0", "#A0A8B8", "#33C4FF", "#0B1220", "#163246", "#FF7A80", "#FFB347", "#33C4FF", "#8A93A3", "#232B38", "#2C3544"]],
     ticktick: [["#FFFFFF", "#FFFFFF", "#F2F2F2", "#E8E8E8", "#191919", "#6B6B6B", "#3D66E8", "#FFFFFF", "#E7EDFF", "#D52B24", "#E09400", "#3D66E8", "#9B9B9B", "#F7F7F7", "#EFEFEF"],
       ["#1C1C1C", "#242424", "#2E2E2E", "#363636", "#E8E8E8", "#A0A0A0", "#7B98FF", "#141414", "#232C47", "#FF6B63", "#FFB23F", "#7B98FF", "#8A8A8A", "#202020", "#2A2A2A"]],
-    things: [["#FFFFFF", "#FFFFFF", "#F3F4F6", "#E6E6E8", "#1D1D1F", "#6E6E73", "#1660E8", "#FFFFFF", "#DCE8FD", "#E5484D", "#D97706", "#1660E8", "#8E8E93", "#F3F4F6", "#FFFFFF"],
-      ["#1E1F21", "#26282B", "#303236", "#3A3C40", "#ECECED", "#A1A1A6", "#5B9BFF", "#0E1830", "#233A5E", "#FF6B6E", "#F5A524", "#5B9BFF", "#8E8E93", "#26272A", "#1E1F21"]],
+    things: [["#FFFFFF", "#FFFFFF", "#F3F4F6", "#E6E6E8", "#1D1D1F", "#636368", "#1660E8", "#FFFFFF", "#DCE8FD", "#E5484D", "#D97706", "#1660E8", "#8E8E93", "#F3F4F6", "#FFFFFF"],
+      ["#1E1F21", "#26282B", "#303236", "#3A3C40", "#ECECED", "#ABABB0", "#5B9BFF", "#0E1830", "#233A5E", "#FF6B6E", "#F5A524", "#5B9BFF", "#8E8E93", "#26272A", "#1E1F21"]],
     omnifocus: [["#FFFFFF", "#FFFFFF", "#EFEDF3", "#E4E1EA", "#1F1D24", "#66626E", "#7046C9", "#FFFFFF", "#EFE8FB", "#C62828", "#B45309", "#7046C9", "#8C8794", "#F6F5F8", "#ECEAF0"],
       ["#1C1B20", "#26252B", "#312F37", "#3D3A44", "#ECEBEF", "#A7A3B0", "#B096F2", "#1C1B20", "#2E2640", "#FF7A7A", "#F5A524", "#B096F2", "#8C8794", "#242329", "#2A2930"]],
     superprod: [["#F8F8F7", "#FFFFFF", "#EBEBEB", "#D0D0D0", "#2C2C2C", "#636363", "#3A64C2", "#FFFFFF", "#E3EBFB", "#E11826", "#E65100", "#3A64C2", "#8A8A8A", "#F8F8F7", "#E6E6E6"],
@@ -341,7 +341,7 @@ const LF = (() => {
 .lf-offer p{margin:0}
 .lf-notes{margin-top:12px;display:flex;flex-direction:column;gap:6px}
 .lf-notes .sub{font-size:12px;color:var(--muted)}
-.lf-vprio{color:var(--p1);font-weight:700}
+.lf-vprio{color:oklch(from var(--p1) clamp(var(--ink-min),l,var(--ink-max)) c h);font-weight:700}
 body.lf-on #side > *{order:50}
 body.lf-on #side > .brand{order:-3}
 body.lf-on #side > .side-add{order:-2}

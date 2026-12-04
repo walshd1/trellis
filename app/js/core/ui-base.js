@@ -475,7 +475,7 @@ function rowMeta(t, o = {}) {
   if (VS(t, "myDay") === T && S.route !== "myday") meta.push(`<span>${ic("sun")}My Day</span>`);
   if (t.assignee && !o.noPerson) meta.push(`<span>${ic("person")}${esc(t.assignee)}</span>`);
   (t.contexts || []).forEach(c => meta.push(`<span>@${esc(c)}</span>`));
-  (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagColor(l))};--tc:${esc(tagColor(l))}">#${esc(l)}</span>`)); // --tc: label pills (Vikunja look, js/settings/look-presets.js)
+  (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagInk(l))};--tc:${esc(tagColor(l))}">#${esc(l)}</span>`)); // --tc: label pills (Vikunja look, js/settings/look-presets.js)
   if (t.priority && S.settings.priorities && t.priority >= (S.settings.minPriorityBadge || 1)) meta.push(`<span class="prio ${prioClass(t.priority)}">${esc(prioLabel(t.priority))}</span>`);
   if (t.estimate && S.settings.estimates !== false) meta.push(`<span>${ic("clock")}${fmtEst(t.estimate)}</span>`);
   if (t.energy) meta.push(`<span>${ic("bolt")}${esc(t.energy)}</span>`);

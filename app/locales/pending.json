@@ -87,6 +87,7 @@
     "rp.changeDoneSignin",
     "rp.changeDone",
     "rp.change",
-    "dev.*"
+    "dev.*",
+    "dgr.*"
   ]
 }

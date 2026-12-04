@@ -269,6 +269,10 @@ const areaById = id => visibleAreas().find(a => a.id === id);
  *  (CONTRACT.md "Workspaces"); lists, pickers and lookups that show areas use this. Inside inAllWorkspaces: every area. */
 function visibleAreas() { const a = S.settings && S.settings.areas; return Array.isArray(a) ? a.filter(x => x && Store.visible("areas", x)) : []; }
 const tagColor = n => (S.settings.tagColors || {})[n] || "var(--muted)";
+/** Colour c as text that stays readable on the theme: the same hue, its lightness kept between the theme's --ink-min and
+ *  --ink-max (index.html), so tag and priority colours meet WCAG AA contrast in light, dark and every look (k-a11y). */
+const inkColor = c => `oklch(from ${c} clamp(var(--ink-min, 0), l, var(--ink-max, 1)) c h)`;
+const tagInk = n => inkColor(tagColor(n)); // tag n's colour for text (inkColor)
 
 /* -- persistence (storage seam: storage.js) -- */
 const tx = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // i18n lookup; see js/i18n/i18n.js for how to migrate strings

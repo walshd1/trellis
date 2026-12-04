@@ -81,7 +81,7 @@ html body.lf-vikunja .row-meta .prio,html body.lf-vikunja .kb-card .prio{display
 .w12u-crow{display:flex;flex-wrap:wrap;gap:8px 14px;padding-left:26px}
 .w12u-f{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
 .w12u-tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-left:26px}
-.w12u-tag{color:var(--tc,var(--muted))}
+.w12u-tag{color:var(--muted);color:oklch(from var(--tc,var(--muted)) clamp(var(--ink-min),l,var(--ink-max)) c h)}
 .w12u-x{border:0;background:none;color:inherit;cursor:pointer;padding:0 0 0 4px;font-size:13px}
 .w12u-tagadd{width:120px}
 .w12u-cfoot{display:flex;justify-content:flex-end}

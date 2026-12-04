@@ -78,7 +78,7 @@
     const newBtn = v.kind === "graph" ? "" : `<button type="button" class="btn sm primary" data-act="om-v-new" data-o="${ok}">${ic("plus")}${esc(IT("new", "New"))}</button>`;
     let body;
     try { body = ({ grid: gridHTML, list: listHTML, gallery: galleryHTML, kanban: kanbanHTML, calendar: calHTML, timeline: timelineHTML, graph: graphViewHTML }[v.kind] || gridHTML)(o, v, rows); } catch (e) { console.error(e); body = ""; }
-    return `<div class="om-views" data-om-views="${ok}"><div class="om-vbar"><div class="om-vtabs" role="tablist">${tabs}</div>${add}<span class="sp"></span><span class="muted om-count">${esc(IT("countN", "{count, plural, one {# object} other {# objects}}", { count: rows.length }))}</span>${newBtn}</div>${settingsHTML(o, v)}<div class="om-vbody om-v-${esc(v.kind)}">${body}</div></div>`;
+    return `<div class="om-views" data-om-views="${ok}"><div class="om-vbar"><div class="om-vtabs" role="group">${tabs}</div>${add}<span class="sp"></span><span class="muted om-count">${esc(IT("countN", "{count, plural, one {# object} other {# objects}}", { count: rows.length }))}</span>${newBtn}</div>${settingsHTML(o, v)}<div class="om-vbody om-v-${esc(v.kind)}">${body}</div></div>`;
   }
   /** A view's settings: kind, conditions, sorts, visible properties, group / date / start / end property and default template. */
   function settingsHTML(o, v) {
