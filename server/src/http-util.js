@@ -26,7 +26,10 @@ function readBody(req, limit) {
 async function readJson(req, limit) {
   const buf = await readBody(req, limit);
   if (!buf.length) return {};
-  try { return safeJsonParse(buf.toString("utf8")); } catch { throw new HttpError(400, "invalid JSON body"); }
+  let v; try { v = safeJsonParse(buf.toString("utf8")); } catch { throw new HttpError(400, "invalid JSON body"); }
+  // a body is an object or a list: "null", 5 or "x" reached handlers that read body.label (fuzzing: 500s on capture tokens, join)
+  if (!v || typeof v !== "object") throw new HttpError(400, "send a JSON object");
+  return v;
 }
 
 function send(res, status, body, headers = {}) {

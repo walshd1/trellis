@@ -35,6 +35,20 @@ const Sanitizer = (function () {
     return /^(javascript|vbscript|livescript|mocha):/.test(s) || /^data:(?!image\/(png|jpe?g|gif|webp|bmp|avif)[;,]|application\/pdf[;,]|audio\/|video\/)/.test(s);
   }
   W.safeLink = safeLink; W.safeImg = safeImg; W.dangerousUrl = dangerousUrl;
+  /* Unclosed tags past the parser's depth limit (512) make the browser's own HTML parser quadratic: 200,000 "<b>" in a
+     synced note took 90 s in innerHTML and froze the tab (scripts/fuzz/corpus/sanitizer). A linear scan counts the tags
+     left open; markup with more than MAX_OPEN of them is shown as text instead (8,000 parse in about 0.1 s). */
+  const MAX_OPEN = 8000;
+  const VOID = new Set("AREA BASE BR COL EMBED HR IMG INPUT LINK META PARAM SOURCE TRACK WBR".split(" "));
+  /** True when html leaves more than MAX_OPEN non-void tags open (too costly for the browser to parse). */
+  function tooDeep(html) {
+    if (html.length < MAX_OPEN * 3) return false;
+    let open = 0;
+    for (const m of html.matchAll(/<(\/?)([a-zA-Z][a-zA-Z0-9-]*)/g)) { if (m[1]) open--; else if (!VOID.has(m[2].toUpperCase())) open++; }
+    return open > MAX_OPEN;
+  }
+  /** html as inert text. */
+  const asText = html => html.replace(/[&<>]/g, c => "&#" + c.charCodeAt(0) + ";");
 
   /**
    * html(str, {data: {name: RegExp}}) → sanitised HTML. data lists the data-* attributes a caller's own markup uses, with
@@ -46,6 +60,7 @@ const Sanitizer = (function () {
       try { src = String(window.DOMPurify.sanitize(src, { USE_PROFILES: { html: true }, ALLOW_DATA_ATTR: true, FORBID_TAGS: ["style", "form", "svg", "math"], FORBID_ATTR: ["style", "srcset", "formaction"] })); } catch (e) { /* the walker below still runs */ }
     }
     if (typeof document === "undefined") return src.replace(/[<>]/g, c => (c === "<" ? "&lt;" : "&gt;"));
+    if (tooDeep(src)) return asText(src);
     const tpl = document.createElement("template"); tpl.innerHTML = src;
     const allowData = opts.data || {};
     const walk = el => {
@@ -86,6 +101,7 @@ const Sanitizer = (function () {
      event handlers, script URLs, srcdoc, <base> / <meta> / <link>. */
   function scrubHTML(html) {
     if (typeof document === "undefined") return String(html == null ? "" : html);
+    if (tooDeep(String(html == null ? "" : html))) return asText(String(html));
     const tpl = document.createElement("template"); tpl.innerHTML = String(html == null ? "" : html);
     tpl.content.querySelectorAll("script, noscript, link, style, meta, base, iframe, frame, frameset").forEach(el => el.remove());
     tpl.content.querySelectorAll(SEL).forEach(fix);

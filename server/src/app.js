@@ -784,23 +784,29 @@ function createApp(config, opts = {}) {
         });
         try { await requestGuard(ns); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } // a member removed meanwhile
         await fsp.rename(tmp, full);
-      } catch (e) { await held.release(); throw e; }
+      } catch (e) { await held.release(); req.resume(); throw pathClash(e); }
       const st = await fsp.stat(full);
       await held.commit(st.size, oldSize);
       return send(res, 201, { ok: true, path: rel, size: st.size });
     }
     if (M === "DELETE") {
       let gone = 0; try { gone = (await fsp.stat(full)).size; } catch (e) { /* missing: 404 below */ }
-      try { await fsp.unlink(full); } catch (e) { if (e.code === "ENOENT") throw new HttpError(404, "attachment not found"); throw e; }
+      try { await fsp.unlink(full); } catch (e) { if (e.code === "ENOENT" || e.code === "ENOTDIR") throw new HttpError(404, "attachment not found"); throw pathClash(e); }
       await quota.freed(ns, gone);
       return send(res, 200, { ok: true });
     }
     throw new HttpError(405, "method not allowed");
   }
 
+  /** An attachment path that runs through a file or names a folder (fuzzing: "a1.txt/x" after "a1.txt" was a 500,
+   *  ENOTDIR) → 409; any other error as it is. @param {any} e */
+  function pathClash(e) { return e && ["ENOTDIR", "EISDIR", "EEXIST", "EPERM"].includes(e.code) ? new HttpError(409, "that attachment path clashes with another attachment") : e; }
+
   /* ---------------- request entry ---------------- */
   async function route(req, res) {
-    const url = new URL(req.url, "http://local");
+    // the base prepended, not passed as the base: a path starting "//" (or "/\\") would be read as a protocol-relative URL,
+    // "Invalid URL", a 500 on every such request (fuzzing)
+    const url = new URL("http://local" + (String(req.url).startsWith("/") ? req.url : "/" + req.url));
     const p = url.pathname;
     const ip = ipKey(clientIp(req)); // the rate-limit key (IPv6: its /64); the audit trail keeps the address itself
     const cors = corsHeaders(req);

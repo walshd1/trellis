@@ -123,7 +123,8 @@ const { QuickAdd, Filter } = (() => {
     if (!t || t < C.today) t = mkDate(y + 1, m, d) || mkDate(y + 4 - (y % 4), m, d);
     return t;
   };
-  const D = (date, time) => (date ? { date: sod(date), time: time || null } : null);
+  /** A date phrase's value, or null for no date or one outside the years 1000-9999 (fuzzing: "in 390071992547409930 minutes" gave "NaN-NaN-NaN"). */
+  const D = (date, time) => (date && date.getFullYear() >= 1000 && date.getFullYear() <= 9999 ? { date: sod(date), time: time || null } : null);
   /* Numeric a/b/yyyy dates (Taskwarrior bug 3). Order: Settings → Date format first ("mdy" month-first; "dmy" / "dmon"
      day-first), then the locale (opts.locale, the browser's language, settings.lang): month-first for the US-style
      regions below, day-first everywhere else. Ambiguity rule: the preferred order wins when both readings are valid
@@ -1215,15 +1216,15 @@ const { QuickAdd, Filter } = (() => {
     // Mindwtr: only a phrase at the very end of the text counts.
     const trailing = () => {
       if (!C.settings.detectDates || explicitDue) return;
-      let work = s.replace(/\s+$/, "");
+      let work = s.trimEnd();
       let date = null, time = null, rep = null, cut = work.length;
       for (let k = 0; k < 4; k++) {
         if (!rep) {
           const m = REP_END.exec(work);
-          if (m) { const rule = ruleFromPhrase(m[1]); if (rule) { rep = rule; work = work.slice(0, m.index + m[0].length - m[1].length).replace(/\s+$/, ""); cut = work.length; continue; } }
+          if (m) { const rule = ruleFromPhrase(m[1]); if (rule) { rep = rule; work = work.slice(0, m.index + m[0].length - m[1].length).trimEnd(); cut = work.length; continue; } }
         }
-        if (!time) { const t = matchEnd(TPof(C), work, C); if (t) { time = t.val; work = work.slice(0, t.start).replace(/\s+$/, ""); cut = work.length; continue; } }
-        if (!date) { const d = matchEnd(DPof(C), work, C); if (d && !(d.val.time && time)) { date = d.val; work = work.slice(0, d.start).replace(/\s+$/, ""); cut = work.length; continue; } }
+        if (!time) { const t = matchEnd(TPof(C), work, C); if (t) { time = t.val; work = work.slice(0, t.start).trimEnd(); cut = work.length; continue; } }
+        if (!date) { const d = matchEnd(DPof(C), work, C); if (d && !(d.val.time && time)) { date = d.val; work = work.slice(0, d.start).trimEnd(); cut = work.length; continue; } }
         break;
       }
       if (!date && !time && !rep) return;
@@ -1254,7 +1255,7 @@ const { QuickAdd, Filter } = (() => {
       const timeOnly = c => { const t = c.trim(); const h = SP_HTIME.exec(t); if (h && h[0].length === t.length) return `${pad(+h[1])}:${pad(+(h[2] || 0))}`; const lt = spLeadTime(t, C); return lt && lt.len === t.length ? lt.time : null; };
       while ((dm = dueRe.exec(s))) {
         const at = dm.index, content = dm[1];
-        const got = spDue(content.replace(/\s+$/, ""), C);
+        const got = spDue(content.trimEnd(), C);
         if (!got) { dueRe.lastIndex = at + 1; continue; }
         if (r.due) {
           // Second @ token (SP wiki: "@tomorrow @14:00"): merge a time into a date-only due date, or a date into a time-only one.
@@ -1270,9 +1271,9 @@ const { QuickAdd, Filter } = (() => {
         dueRe.lastIndex = at;
       }
       // +Project: existing projects only, at least 3 characters, shortest matching title wins
-      const pm = /(?<=\s)\+(?!\s)((?:(?!\s+(?:#|@|t?\d+[mh]\b)).)+)/.exec(s);
+      const pm = /(?<=\s)\+(?!\s)((?:(?!(?<!\s)\s+(?:#|@|t?\d+[mh]\b)).)+)/.exec(s); // (?<!\s): the run of spaces is looked at once, from its start (fuzzing: seconds on long runs)
       if (pm) {
-        const typed = pm[1].replace(/\s+$/, "");
+        const typed = pm[1].trimEnd();
         const list = projects.map(p => ({ p, words: p.name.trim().toLowerCase().split(/\s+/), sq: p.name.replace(/\s+/g, "").toLowerCase() })).sort((a, b) => a.p.name.length - b.p.name.length);
         const ends = [...typed.matchAll(/\S+/g)].map(x => x.index + x[0].length);
         const maxW = list.reduce((m, x) => Math.max(m, x.words.length), 0);
@@ -1724,7 +1725,7 @@ const { QuickAdd, Filter } = (() => {
     if (/&&|\|\|/.test(q)) return "vikunja";
     q = q.replace(TODOIST_PHRASE, " ");
     const fields = Object.keys(VK_ALIAS).join("|");
-    if (new RegExp(`(?:^|[\\s(])(?:${fields})\\s*(?:!=|>=|<=|=|>|<|\\s+(?:like|in|not\\s+in)\\s)`, "i").test(q)) return "vikunja";
+    if (new RegExp(`(?:^|[\\s(])(?:${fields})\\s*(?:!=|>=|<=|=|>|<|(?<=\\s)(?:like|in|not\\s+in)\\s)`, "i").test(q)) return "vikunja";
     // near-miss field names still pick the dialect so validate() can say "Did you mean …?"
     const cmp = /(?:^|[\s(])([a-zA-Z_]+)\s*(?:!=|>=|<=|=|>|<)/g; let m;
     while ((m = cmp.exec(q))) if (!/^time$/i.test(m[1]) && suggest(m[1], VK_FIELDS)) return "vikunja";
@@ -2010,7 +2011,7 @@ const { QuickAdd, Filter } = (() => {
         if (i < toks.length) fail(toks[i].t === ")" ? "Unexpected closing parenthesis." : `Unexpected '${toks[i].v || toks[i].t}' — join conditions with && or ||.`);
       }
     } catch (e) { errors.unshift(e.message); fn = null; }
-    const wantsDone = /\+COMPLETED\b|(?:^|\s)(?:end|completed)(?:\.[a-z]+)?:|(?:^|\s)status(?:\.[a-z]+)?:(?:completed|done|archived)/i.test(q) || /\bdone(?:at|_at)?\b|\bstate(?:_?group)?\s*(?:!=|=|\s+(?:in|not\s+in|like)\s)|\bgroup\s*(?:!=|=|\s+in\s)/i.test(q); // a state condition can ask for completed or cancelled items
+    const wantsDone = /\+COMPLETED\b|(?:^|\s)(?:end|completed)(?:\.[a-z]+)?:|(?:^|\s)status(?:\.[a-z]+)?:(?:completed|done|archived)/i.test(q) || /\bdone(?:at|_at)?\b|\bstate(?:_?group)?\s*(?:!=|=|(?<=\s)(?:in|not\s+in|like)\s)|\bgroup\s*(?:!=|=|(?<=\s)in\s)/i.test(q); // a state condition can ask for completed or cancelled items
     return { fn, errors, wantsDone };
   }
 

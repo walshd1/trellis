@@ -31,10 +31,11 @@ const TWA = (() => {
   /** Whether y-mo-d (and h:mi:s) name a real moment: an impossible date ("2026-99-99", "2026-02-30") is refused, never
       rolled over into another date. */
   const realDate = (y, mo, d, h = 0, mi = 0, s = 0) => mo >= 1 && mo <= 12 && d >= 1 && d <= new Date(Date.UTC(y, mo, 0)).getUTCDate() && h >= 0 && h <= 23 && mi >= 0 && mi <= 59 && s >= 0 && s <= 59;
+  const MIN_MS = Date.UTC(1000, 0, 1), MAX_MS = Date.UTC(9999, 11, 31, 23, 59, 59);
   /** A Taskwarrior date (compact form, ISO, or epoch seconds or milliseconds) as milliseconds, or null. */
   function parseDate(s) {
     if (s == null || s === "") return null;
-    if (typeof s === "number") { const ms = s < 1e11 ? s * 1000 : s; return Number.isFinite(ms) && !isNaN(new Date(ms).getTime()) ? ms : null; }
+    if (typeof s === "number") { const ms = s < 1e11 ? s * 1000 : s; return ms >= MIN_MS && ms <= MAX_MS ? ms : null; } // years 1000-9999 (fuzzing: 8.64e15 gave "275760-09-13")
     const v = String(s).trim(); let m;
     if ((m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/i.exec(v))) return realDate(+m[1], +m[2], +m[3], +m[4], +m[5], +m[6]) ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
     if ((m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})$/i.exec(v))) { const off = m[3].toUpperCase() === "Z" ? "Z" : m[3].replace(/^([+-]\d{2})(\d{2})$/, "$1:$2"); const [y, mo, d] = m[1].split("-").map(Number), [h, mi, sec] = m[2].split(":").map(x => Math.floor(+x)); if (!realDate(y, mo, d, h, mi, sec || 0)) return null; const t = Date.parse(`${m[1]}T${m[2]}${off}`); return isFinite(t) ? t : null; }

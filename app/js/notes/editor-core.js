@@ -348,7 +348,7 @@
   function stripMeta(text) { // trailing block id, trailing alignment comment and leading direction mark
     const o = { text: String(text || ""), bid: "", dir: "", align: "" };
     const m = /\s\^([a-z0-9]{4,12})\s*$/.exec(o.text); if (m) { o.bid = m[1]; o.text = o.text.slice(0, m.index); }
-    const al = /\s*<!-- align:(left|center|right) -->\s*$/.exec(o.text); if (al) { o.align = al[1]; o.text = o.text.slice(0, al.index); }
+    const al = /(?<!\s)\s*<!-- align:(left|center|right) -->\s*$/.exec(o.text); if (al) { o.align = al[1]; o.text = o.text.slice(0, al.index); }
     if (o.text[0] === "\u200f") { o.dir = "rtl"; o.text = o.text.slice(1); } else if (o.text[0] === "\u200e") { o.dir = "ltr"; o.text = o.text.slice(1); }
     return o;
   }

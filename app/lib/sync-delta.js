@@ -300,15 +300,17 @@ const TrellisSyncDelta = (() => {
     return { act: "unresolved" };
   }
   const isTime = (/** @type {any} */ v) => typeof v === "number" && isFinite(v) && v >= 0;
+  // strings only: RegExp.test(v) converts v first, and {"toString": 1} from a hostile peer's JSON throws there
+  const isHash = (/** @type {any} */ v) => typeof v === "string" && HASH_RE.test(v);
   const okId = (/** @type {any} */ id) => typeof id === "string" && id.length > 0 && id.length <= MAX_ID && !/[\u0000-\u001f]/.test(id) && !UNSAFE(id);
   /** Shape check of one untrusted op. @param {any} op @returns {string | null} */
   function checkOp(op) {
     if (!plain(op)) return "an op must be an object";
     if (!COLLS.includes(op.coll)) return "op.coll must be tasks, projects or pages";
     if (!okId(op.id)) return "op.id must be a record id";
-    if (!own(KINDS, op.kind)) return "op.kind must be patch, rec, purge or full";
-    if (op.kind === "patch") { if (!HASH_RE.test(op.b) || !HASH_RE.test(op.h)) return "a patch needs its b and h hashes"; return checkPatch(op.p); }
-    if (op.kind === "rec") { if ((op.b !== "" && !HASH_RE.test(op.b)) || !HASH_RE.test(op.h)) return "a record op needs its h hash"; if (!plain(op.rec) || op.rec.id !== op.id) return "op.rec must be the record with that id"; }
+    if (typeof op.kind !== "string" || !own(KINDS, op.kind)) return "op.kind must be patch, rec, purge or full";
+    if (op.kind === "patch") { if (!isHash(op.b) || !isHash(op.h)) return "a patch needs its b and h hashes"; return checkPatch(op.p); }
+    if (op.kind === "rec") { if ((op.b !== "" && !isHash(op.b)) || !isHash(op.h)) return "a record op needs its h hash"; if (!plain(op.rec) || op.rec.id !== op.id) return "op.rec must be the record with that id"; }
     if (op.kind === "purge" && !isTime(op.at)) return "a purge needs its time";
     return null;
   }
@@ -319,7 +321,7 @@ const TrellisSyncDelta = (() => {
   function checkEntry(e, caps) {
     if (!plain(e)) return "an entry must be an object";
     if (!SM.validClock(e.id)) return "entry.id must be an HLC";
-    if (!NODE_RE.test(String(e.node))) return "entry.node must be a node id";
+    if (typeof e.node !== "string" || !NODE_RE.test(e.node)) return "entry.node must be a node id";
     if (!Number.isInteger(e.seq) || e.seq < 1) return "entry.seq must be a positive integer";
     if (e.at !== undefined && !isTime(e.at)) return "entry.at must be epoch ms";
     const max = (caps && caps.maxOps) || MAX_ENTRY_OPS;

@@ -23,7 +23,9 @@ const TrellisDeviceAuth = (() => {
   /** Bytes → base64url without padding. */
   function b64u(u) { const a = u instanceof Uint8Array ? u : new Uint8Array(u); let s = ""; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
   /** base64url → bytes (throws on characters outside the alphabet). */
-  function unb64u(s) { s = String(s); if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new Error("not base64url"); const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function unb64u(s) {
+    s = String(s); if (!/^[A-Za-z0-9_-]*$/.test(s) || s.length % 4 === 1) throw new Error("not base64url"); // 4n+1 characters: atob's DOMException (fuzzing)
+    const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
   const rnd = n => { const u = new Uint8Array(n); C.getRandomValues(u); return u; };
   const sha = async u => new Uint8Array(await S().digest("SHA-256", u));
   const cat = (...a) => { const n = a.reduce((x, y) => x + y.length, 0); const o = new Uint8Array(n); let i = 0; a.forEach(x => { o.set(x, i); i += x.length; }); return o; };
@@ -60,8 +62,14 @@ const TrellisDeviceAuth = (() => {
     const iv = rnd(12); const k = await boxKey(priv, otherPub, ctx);
     return { iv: b64u(iv), ct: b64u(await S().encrypt({ name: "AES-GCM", iv, additionalData: enc(ctx.id) }, k, enc(JSON.stringify(obj)))) };
   }
-  /** Open a box from the other side → the object (throws when it does not authenticate). */
+  /** Open a box from the other side → the object; throws Error("bad box") when it does not authenticate or is malformed
+   * (fuzzing: WebCrypto's DOMExceptions and TypeErrors on a tampered box, key or context reached the pairing screen as
+   * "The operation failed for an operation-specific reason"). */
   async function open(priv, otherPub, ctx, box) {
+    try { return await openBox(priv, otherPub, ctx, box); } catch (e) { throw new Error("bad box"); }
+  }
+  /** open() without the error mapping. */
+  async function openBox(priv, otherPub, ctx, box) {
     const k = await boxKey(priv, otherPub, ctx);
     const pt = await S().decrypt({ name: "AES-GCM", iv: unb64u(box.iv), additionalData: enc(ctx.id) }, k, unb64u(box.ct));
     const txt = new TextDecoder().decode(pt);

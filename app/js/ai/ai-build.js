@@ -18,7 +18,7 @@ const AIB = (() => {
   const W = window, L = (k, f, v) => LX("aib." + k, f, v), T = { prompts: [] };
   const A = () => W.AFA;
   const $all = $$; // js/core/core.js
-  const arr = v => (Array.isArray(v) ? v : []);
+  const arr = SafeJSON.list; // lib/sync-merge.js
   const str = (v, n) => (typeof v === "string" || typeof v === "number" ? String(v) : "").trim().slice(0, n);
   const line = (v, n) => str(v, n * 2).replace(/\s+/g, " ").slice(0, n);
   const date = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : null);

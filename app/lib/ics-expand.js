@@ -37,6 +37,7 @@
 
   function parseTime(v, params) {
     const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?/.exec(String(v || "").trim()); if (!m) return null;
+    if (+m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > new Date(Date.UTC(+m[1], +m[2], 0)).getUTCDate() || (m[4] && (+m[4] > 23 || +m[5] > 59 || +(m[6] || 0) > 60))) return null; // fuzzing: "T99:99" passed through
     if (!m[4] || (params && String(params.VALUE || "").toUpperCase() === "DATE")) return `${m[1]}-${m[2]}-${m[3]}`;
     if (m[7]) { const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0))); return ymd(d.getFullYear(), d.getMonth() + 1, d.getDate()) + `T${p2(d.getHours())}:${p2(d.getMinutes())}`; }
     return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
@@ -98,7 +99,7 @@
         case "SUMMARY": cur.title = unesc(val); break;
         case "DTSTART": cur.start = parseTime(val, params); break;
         case "DTEND": cur.end = parseTime(val, params); break;
-        case "DURATION": { const d = /P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?/.exec(val); if (d) cur.durMin = (+(d[1] || 0)) * 10080 + (+(d[2] || 0)) * 1440 + (+(d[3] || 0)) * 60 + (+(d[4] || 0)); break; }
+        case "DURATION": { const d = /P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?/.exec(val); if (d) { const n = (+(d[1] || 0)) * 10080 + (+(d[2] || 0)) * 1440 + (+(d[3] || 0)) * 60 + (+(d[4] || 0)); if (n <= 5270400) cur.durMin = n; } break; } // at most ten years (fuzzing: P9999999D ended in year 10007)
         case "RRULE": cur.rrule = val.trim(); break;
         case "RECURRENCE-ID": cur.recurrenceId = parseTime(val, params); break;
         case "EXDATE": val.split(",").forEach(v => { const t = parseTime(v, params); if (t) cur.exdates.push(t); }); break;
