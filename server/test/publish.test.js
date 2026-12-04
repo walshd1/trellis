@@ -144,9 +144,9 @@ describe("PUB-S04 unpublish, rotate, expiry", () => {
   });
   test("expiry: past dates are refused; an expired link answers 410 and leaves the list", async () => {
     assert.equal((await pub(h, { kind: "page", ref: "c", title: "C", doc: { md: "c" }, expiresAt: Date.now() - 1000 })).status, 400);
-    const r = await pub(h, { kind: "page", ref: "c", title: "C", doc: { md: "c" }, expiresAt: Date.now() + 700 }); assert.equal(r.status, 201);
+    const r = await pub(h, { kind: "page", ref: "c", title: "C", doc: { md: "c" }, expiresAt: Date.now() + 3000 }); assert.equal(r.status, 201); // wide enough for a loaded machine (0.7 s flaked in wave K)
     assert.equal((await get(h, r.json.path)).status, 200);
-    await new Promise(res => setTimeout(res, 800));
+    await new Promise(res => setTimeout(res, 3100));
     assert.equal((await get(h, r.json.path)).status, 410);
     assert.ok(!(await h.api("GET", "/v1/publish")).json.items.some(x => x.id === r.json.id));
   });
