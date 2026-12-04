@@ -38,6 +38,8 @@ const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestConte
 const { createSpaces } = require("./spaces");
 const { createSignal } = require("./signal"); // direct sync's signalling relay (/v1/signal, step P6): off unless TRELLIS_SYNC_SIGNAL[_ONLY]=1
 const { createDevices } = require("./devices"); // per-device credentials, removal, pairing, the setup key (package j-devices)
+const { createAdmin } = require("./admin"); // server administration with a second factor, /admin (package l-auth)
+const { createOidc } = require("./oidc"); // optional single sign-on for administrators (TRELLIS_SYNC_OIDC_*)
 const { createLive } = require("./live"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
 
 const VERSION = require("../package.json").version;
@@ -57,7 +59,7 @@ const CLAUDE_ORIGINS = [/^https:\/\/claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*cla
 /* createLimiter: src/security.js (fixed window per key). */
 /** Routes the per-IP API limit applies to; everything else is the web app's static files (exempt: several devices installing
     the PWA behind one NAT must not hit 429), counted only when no file answered. */
-const API_PATH = /^\/(v1|dav|mcp|broker|calendar|push|hooks|\.well-known)(\/|$)/;
+const API_PATH = /^\/(v1|dav|mcp|broker|calendar|push|hooks|admin|\.well-known)(\/|$)/;
 /** If-None-Match (round 10, N7): null when absent, ["*"], or the listed tags without W/; a malformed header is a 400. */
 function parseIfNoneMatch(h) {
   if (h === undefined || h === null || h === "") return null;
@@ -126,7 +128,8 @@ function createApp(config, opts = {}) {
   if (spaces) spaces.setPush(w10i); // pushes to members (mentions; src/space-collab.js)
   const signal = config.signal ? createSignal({ config, clock }) : null;
   const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
-  const devices = createDevices({ store, config, clock, audit, w10d, w10i, logger, nsSet, authFails }); // src/devices.js
+  let admin = null; // set below (it needs devices; devices asks it whether an administrator is enrolled)
+  const devices = createDevices({ store, config, clock, audit, w10d, w10i, logger, nsSet, authFails, adminEnrolled: () => !!admin && admin.enrolled() }); // src/devices.js
   const requests = createLimiter(config.rateWindowMs, config.rateMax);
   const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax);
   const convertRate = createLimiter(config.convertRateWindowMs || 60000, config.convertRateMax == null ? 10 : config.convertRateMax); // per token, POST /v1/convert
@@ -145,6 +148,10 @@ function createApp(config, opts = {}) {
     const host = (config.trustProxy && req.headers["x-forwarded-host"]) || req.headers.host || `localhost:${config.port}`;
     return `${proto}://${host}`;
   };
+  // server administration (src/admin.js): admin accounts with TOTP, sessions, the audit log viewer; single sign-on when configured
+  const oidc = createOidc({ config, clock, fetchImpl: opts.oidcFetch || null });
+  admin = createAdmin({ config, store, devices, spaces, audit, logger, clock, authFails, nsSet, publicBase, clientIp, oidc });
+  admin.startupCheck(); // a warning while the setup key still administers the server (no administrator with a second factor)
   const originAllowed = o => !!o && (config.corsOrigins.includes("*") || config.corsOrigins.includes(o));
 
   function corsHeaders(req) {
@@ -228,6 +235,14 @@ function createApp(config, opts = {}) {
     const write = !(M === "GET" || M === "HEAD") && !(top === "unsplash" && seg[1] === "download") && top !== "convert"; // converting stores nothing: read is enough
     if (!has("read") && (!write || top === "data")) deny("this API token has no read permission");
     if (write && !has("write")) deny("this API token has no write permission");
+  }
+  /** The audit log's actor for an authenticated request: a device id, a token id or a namespace prefix, never a secret. */
+  function actorOf(auth) {
+    const n = String(auth.ns || "").slice(0, 12);
+    if (auth.via === "device") return "device:" + auth.deviceId;
+    if (auth.kind === "full") return (auth.via === "setup" ? "setup:" : auth.via === "recovery" ? "recovery:" : "token:") + n;
+    if (auth.kind === "member") return "member:" + (auth.memberId || "?");
+    return auth.kind + ":" + (auth.id || n);
   }
   /** Path-secret auth (calendar, MCP, broker). The owning token must still be configured. */
   async function secretNs(secret, kind) {
@@ -688,7 +703,11 @@ function createApp(config, opts = {}) {
     // ---- integrations: e-mail reminders / digest, server-side task sources ----
     if (seg[0] === "integrations" && seg[1] === "prs" && seg.length === 2) return prsync.route(req, res, { M, readJson, send, maxBody: config.maxJsonBody }); // work items: pull requests (src/prsync.js)
     if (seg[0] === "integrations" && seg[1] === "imap") return imap.route(req, res, { seg, M, ns, readJson, send }); // round 10 (244): src/imap-watch.js
-    if (seg[0] === "integrations") return integrations.route(req, res, { seg, M, ns, readJson, send });
+    if (seg[0] === "integrations") {
+      // l-auth: configuration changes made through the API go to the audit log (the area and result, never the values)
+      if (M !== "GET" && M !== "HEAD") res.on("finish", () => audit("config.change", { ns, area: "integrations" + (seg[1] ? "/" + String(seg[1]).slice(0, 40) : ""), method: M, result: res.statusCode < 400 ? "ok" : "fail", status: res.statusCode }));
+      return integrations.route(req, res, { seg, M, ns, readJson, send });
+    }
     if (seg[0] === "push" || seg[0] === "hooks" || (seg[0] === "plugins" && seg[1] === "fetch")) return w10i.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); // wave 10 (src/w10-int.js)
     // Calendar feeds whose hosts block browser CORS (app js/calendar/ics-fetch.js): SSRF-safe fetch, src/fetch-ics.js.
     if (seg[0] === "fetch-ics" && seg.length === 1) {
@@ -810,6 +829,12 @@ function createApp(config, opts = {}) {
     const url = new URL("http://local" + (String(req.url).startsWith("/") ? req.url : "/" + req.url));
     const p = url.pathname;
     const ip = ipKey(clientIp(req)); // the rate-limit key (IPv6: its /64); the audit trail keeps the address itself
+    // server administration (src/admin.js): same-origin only, never CORS headers; counted in the per-IP API limit
+    if (p === "/admin" || p.startsWith("/admin/")) {
+      applyBaseHeaders(req, res, config);
+      if (requests.exceeded(ip)) return tooMany(res);
+      if (await admin.route(req, res, url, { readJson, send })) return;
+    }
     const cors = corsHeaders(req);
     for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
     applyBaseHeaders(req, res, config); // nosniff, no-referrer, no framing, API CSP, HSTS over TLS (src/security.js)
@@ -863,6 +888,7 @@ function createApp(config, opts = {}) {
       // a removed device (src/devices.js): 401 naming its own id, and whether it should erase its local data (the library's
       // setting when it was removed); the app erases only on exactly this answer for its own id
       if (auth.removed) return send(res, 401, { error: "this device was removed from the library", code: "device_removed", device: auth.removed.device, wipe: auth.removed.wipe, reason: auth.removed.reason }, { "WWW-Authenticate": 'Bearer realm="trellis-sync"', "Cache-Control": "no-store" });
+      { const c = requestContext.getStore(); if (c) c.actor = actorOf(auth); } // who the audit log names (src/audit-log.js)
       if (auth.via === "recovery") { const c = requestContext.getStore(); if (c) c.viaRecovery = auth.ns; } // tagRecoverySecrets
       if (auth.via === "device") { const c = requestContext.getStore(); if (c) { c.viaDevice = auth.ns + ":" + auth.deviceId; c.deviceId = auth.deviceId; } } // tagRecoverySecrets, push subscriptions
       if (liveMsg && auth.kind !== "member" && requests.exceeded(ip)) return tooMany(res);
@@ -943,7 +969,7 @@ function createApp(config, opts = {}) {
   if (live) { const c1 = server.close.bind(server); server.close = function (cb) { live.closeAll(); return c1(cb); }; } // and live streams
   if (signal) { const c2 = server.close.bind(server); server.close = function (cb) { signal.close(); return c2(cb); }; } // and waiting signalling reads
   { const c3 = server.close.bind(server); server.close = function (cb) { imap.stop(); return c3(cb); }; } // IMAP watchers end with the server
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices };
+  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc };
 }
 
 module.exports = { createApp, VERSION };

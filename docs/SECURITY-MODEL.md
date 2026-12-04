@@ -80,7 +80,12 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | Capture tokens doing more than capture (SRV-02, SRV2-04) | Capture-only tokens (and API tokens without `write`) add the text as typed: Inbox, no project, no quick-add (no new projects, tags, contexts, priority or dates). An idempotency replay (`captureId`, e-mail Message-ID, incoming-webhook `id`) answers `{replayed, id}` only, never the stored task, unless the caller may read that task (full token, or an API token with `read` on its project) | `src/service.js` `capture({restricted})` / `emailIn`, `src/app.js`, `src/w10-int.js` `hookIn` |
 | Timing attacks on tokens | Server tokens: `crypto.timingSafeEqual` over sha256 digests of every configured token; CalDAV basic auth the same; broker signatures and push action URLs `timingSafeEqual`; API / capture / path secrets are looked up by their sha256 (no comparison of the secret itself) | `src/app.js` `authenticate` / `basicToken`, `src/broker.js`, `src/w10-int.js`, `src/store.js` `lookupSecret` |
 | Token theft from disk | API, capture and path-secret tokens are stored as sha256 only and shown once. Server tokens may be configured as hashes (`TRELLIS_SYNC_TOKEN_HASHES`), so no plaintext token needs to sit in the server's configuration | `src/store.js`, `src/config.js` |
-| Unaccountable token changes | Every token and secret-address creation and revocation (API, capture, calendar, MCP, broker, e-mail in, incoming webhooks) is written to `DATA_DIR/_audit.log` (JSON lines, mode 0600; rotated past `TRELLIS_SYNC_AUDIT_MAX_BYTES`, default 10 MB, keeping `TRELLIS_SYNC_AUDIT_KEEP` older files, default 5, so it cannot fill the disk) and the structured log: event, kind, id, label, scopes, expiry, a 12-character namespace prefix, client IP and user agent; never a secret | `src/security.js` `createAudit` / `auditSecrets` |
+| Unaccountable token changes | Every token and secret-address creation and revocation (API, capture, calendar, MCP, broker, e-mail in, incoming webhooks), and every other security event (below), is written to `DATA_DIR/_audit.log` (JSON lines, mode 0600; rotated past `TRELLIS_SYNC_AUDIT_MAX_BYTES`, default 10 MB, keeping `TRELLIS_SYNC_AUDIT_KEEP` older files, default 5, so it cannot fill the disk) and the structured log: seq, time, event, actor (admin / device / token id or a 12-character namespace prefix), coarse client address (/24, /48), user agent, result, target, kind, id, label, scopes, expiry; never a secret (strings also pass the log scrubber) | `src/audit-log.js`, `src/security.js` `auditSecrets` |
+| Admin power held by a long-lived shared key (l-auth) | Server administration (every library's devices and tokens, revoking, setup-key rotation, the audit log, spaces) is a separate administrator account at `/admin`: password (scrypt N=2^15, 16-byte salt) **and** a second factor, TOTP (RFC 6238, HMAC-SHA1, 30 s, ±1 step, each step used once) or one of 10 single-use recovery codes (SHA-256); optional OpenID Connect sign-in (below). Once an administrator has a second factor the setup key is bootstrap-only: bootstrap closed (`409`), `POST /v1/setup-key` `403 admin_required`; the host's CLI (`trellis-sync-server admin reset-mfa / create`) is the emergency path. Until then the setup key works as before and the server warns at every start | `src/admin.js`, `src/totp.js`, `src/admin-cli.js`, `src/devices.js`, `test/l-admin.test.js` |
+| Guessing admin passwords and codes | Wrong passwords: the per-IP failed-authentication limit plus 10 per name per 15 minutes (`429 locked`); unknown names cost the same scrypt work; wrong codes: 5 per administrator per 15 minutes, then the code step is locked (`429 mfa_locked`, Retry-After) even for the right code, and per IP; a code step lasts 5 minutes; failures and lock-outs audited (the typed name is never logged) | `src/admin.js` |
+| Stolen or forged admin sessions | Random 256-bit tokens stored as SHA-256; `HttpOnly; SameSite=Strict` cookie (`__Host-` + `Secure` over https), or a bearer token for scripts; 12 h idle, 7 d absolute, listed and revocable; a step-one session only reaches the code step; cookie writes need `X-Trellis-CSRF` (per-session random value), a JSON body and this server's `Origin`; `/admin` never answers CORS; sign-in over plain http refused except on loopback or with `TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1`; the page has a CSP without inline script or style and builds its DOM with `textContent` | `src/admin.js`, `src/admin-page.js`, `test/l-admin.test.js` LA-09 / LA-10, `app/test/l-auth.smoke.js` |
+| Single sign-on abuse (OIDC) | Authorization Code + PKCE (S256), 256-bit state (one use, 10 minutes, bound to the browser by a `SameSite=Lax` cookie) and nonce; discovery `issuer` must match; ID token RS256 / ES256 only (never `none` / HMAC), key by `kid` from the JWKS, signature, `iss`, `aud` / `azp`, `exp` / `iat` / `nbf` (60 s skew), `nonce`; subject or verified e-mail on `TRELLIS_SYNC_OIDC_ALLOWED`; provider https only (loopback http allowed); TOTP still asked after SSO unless `TRELLIS_SYNC_OIDC_TRUST_MFA=1` | `src/oidc.js`, `test/l-oidc.test.js` (a local fake provider) |
+| Audit log tampering | Each line carries the previous line's SHA-256 (`prev`) and its own (`h`), across rotated files; `_audit.head` holds the newest `{seq, h}`; `trellis-sync-server audit verify`, the admin page and the backup tool's `verify` find edited, deleted, inserted, moved and cut lines | `src/audit-log.js`, `src/backup.js`, `test/l-audit.test.js` |
 | Path traversal | Attachment paths: at most 8 segments matching `[A-Za-z0-9][A-Za-z0-9._-]*`, no `..`, resolved under the namespace root; blobs: 64 hex characters; web-app files: resolved under the web root, no dot-segments or NUL; page, task and project ids looked up as own properties only | `src/app.js` `attachmentPath`, `src/w10-data.js`, `src/webapp.js`, `src/pages.js`, `src/trellis.js`, `src/areas-sections.js`, `src/caldav.js` |
 | Prototype pollution | JSON bodies parsed without `__proto__` / `constructor` / `prototype` keys and within size, depth and value-count limits (the app's `safeJSON`, vendored from app/lib/sync-merge.js; webhook, e-mail-in, broker, push-action, signed-token and safe-fetch bodies too); uploaded snapshots and MCP arguments stripped in place; the merge (app engine and fallback) skips those keys and reads own properties only | `src/security.js` `safeJsonParse` / `stripProtoKeys`, `src/http-util.js`, `src/service.js`, `src/merge.js`, `src/mcp.js` |
 | MCP abuse | Batches of at most 50 messages; capture text ≤ 20 000 characters; search query ≤ 1000; snapshot strings parsed prototype-safe; path secret + Origin check (claude.ai / claude.com or `TRELLIS_SYNC_CORS_ORIGINS`) | `src/mcp.js`, `src/app.js` |
@@ -565,10 +570,14 @@ to every subscription except those the removed device made (with private preview
 names). Devices that were offline read the log at their next sync. The app shows a notice (an addition with "Not you? Remove
 it") and Settings → Sync → Devices → Recent activity. The quiet migration of an existing device is logged but not announced.
 
-**Setup key.** The configured token stays the namespace's anchor (its hash names the data folder) and the admin key.
-`POST /v1/setup-key` (admin only; `trellis setup-key rotate`) makes a `tsk_` setup key shown once and retires the configured
+**Setup key.** The configured token stays the namespace's anchor (its hash names the data folder) and the setup key.
+`POST /v1/setup-key` (`trellis setup-key rotate`) makes a `tsk_` setup key shown once and retires the configured
 token for that namespace (`DATA_DIR/_setup.json`), so a token copied around before devices had their own credentials stops
-working without moving data. Rotating again replaces the setup key.
+working without moving data. Rotating again replaces the setup key. Package l-auth: once a server administrator with a
+second factor exists (§4 "Admin power held by a long-lived shared key"), the setup key is bootstrap-only: it still syncs and
+registers a device directly (holding it already reads and writes the whole library, so that grants nothing more), but the
+rotation answers `403 admin_required` and is done by an administrator at `/admin`; bootstrap of a new administrator with it
+is closed.
 
 **Key rotation.** A new sync passphrase or recovery phrase changes the derived credential: the rotating device re-registers
 (`PUT /v1/devices/:id/credential` with `others: "remove"`) and every other device is removed (reason `rotated`, never erased)
@@ -613,6 +622,20 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 (`app/js/integrations/plugins-api.js`; SHA-256 pinning of that approval is being added by the app red-team fixes).
 
 ## 7. Known residual risks
+
+- **Server administration (package l-auth).** (1) Passkeys (WebAuthn) as a second factor are not built: verifying them
+  server-side without dependencies (COSE / ES256 key parsing, attestation "none", origin and rpId, signCount) is planned as
+  a follow-up, tested with Chromium's virtual authenticator over CDP; TOTP and recovery codes are the second factor until
+  then. (2) The TOTP secrets sit in `DATA_DIR/_admin.json` (mode 0600) in the clear, like the server's other keys: the
+  server must compute codes, and a key next to the file would not help against someone who can read the data directory.
+  (3) Anyone with write access to the data directory can rewrite the whole audit log and `_audit.head` consistently, or add
+  an administrator: the chain shows edits, not a full rewrite. Keep a copy of `_audit.head` off the server. (4) The
+  library token and setup key still register devices and manage their own library's tokens (that is day-to-day use, and the
+  token already reads everything); only server-wide powers moved behind an administrator. There is no route that deletes a
+  library. (5) Space membership is managed by each space's owner and admins in the app; the server administrator sees spaces
+  read-only. (6) Admin sign-in over plain http is possible with `TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1` (cookie without
+  `Secure`): only on a network you trust. (7) The admin page is English only (the app's Settings → Sync → Devices links to
+  it with translated text).
 
 - **App lock is not encryption.** A PIN lock hides the app's screens; the local library stays readable to anyone with access to the
   browser profile, and a short PIN can be guessed offline from its hash. See "App lock" in section 4.

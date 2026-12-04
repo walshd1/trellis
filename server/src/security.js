@@ -11,8 +11,8 @@
  *  - JSON without prototype keys (safeJsonParse / stripProtoKeys): "__proto__", "constructor" and "prototype" never reach
  *    a merge or an Object.assign.
  *  - Per-key fixed-window limiter (per IP, per token, per library …), its map bounded with eviction.
- *  - An audit trail of token and secret-address creation / revocation (DATA_DIR/_audit.log, JSON lines, mode 0600), rotated
- *    past TRELLIS_SYNC_AUDIT_MAX_BYTES (default 10 MB) with TRELLIS_SYNC_AUDIT_KEEP older files kept (default 5).
+ *  - An audit trail of token and secret-address creation / revocation and every other security event (DATA_DIR/_audit.log:
+ *    hash-chained JSON lines, mode 0600, rotated by size; written by src/audit-log.js), with coarse client addresses (coarseIp).
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -152,48 +152,26 @@ const requestContext = new AsyncLocalStorage(); // {ip, ua, guard?} of the reque
     member was removed or lost the role the request needs. Store.update calls it under the namespace lock, so a request that
     passed the role gate before a removal and waits for the lock (an in-flight delta) is refused, not applied. */
 async function requestGuard(ns) { const c = requestContext.getStore(); if (c && typeof c.guard === "function") await c.guard(ns); }
-/**
- * audit(event, fields): one JSON line in DATA_DIR/_audit.log and an "audit" log line. Never pass secrets: callers give
- * ids, labels, scopes and a short namespace prefix only.
- */
-function createAudit(config, logger) {
-  const file = path.join(config.dataDir, "_audit.log");
-  // size cap with rotation: past auditMaxBytes (0 = no cap) the file becomes _audit.log.1, .1 becomes .2 … and only
-  // auditKeep older files are kept (0 = none: the full log is simply started afresh)
-  const maxBytes = config.auditMaxBytes == null ? 10 * 1024 * 1024 : config.auditMaxBytes, keep = config.auditKeep == null ? 5 : config.auditKeep;
-  function rotate() {
-    try { fs.rmSync(`${file}.${keep}`, { force: true }); } catch (e) { /* ignore */ }
-    for (let i = keep - 1; i >= 1; i--) { try { fs.renameSync(`${file}.${i}`, `${file}.${i + 1}`); } catch (e) { /* no such file */ } }
-    try { if (keep > 0) fs.renameSync(file, `${file}.1`); else fs.rmSync(file, { force: true }); } catch (e) { /* nothing to rotate */ }
-    for (let i = keep + 1; i <= keep + 20; i++) { try { fs.rmSync(`${file}.${i}`, { force: true }); } catch (e) { /* none */ } } // a lowered keep
-  }
-  return function audit(event, fields = {}) {
-    const ctx = requestContext.getStore() || {};
-    const line = Object.assign({ t: new Date().toISOString(), event }, fields, ctx.ip ? { ip: ctx.ip } : {}, ctx.ua ? { ua: String(ctx.ua).slice(0, 120) } : {});
-    if (line.ns) line.ns = String(line.ns).slice(0, 12); // a namespace is sha256(token): log a prefix only
-    const text = JSON.stringify(line) + "\n";
-    try {
-      if (maxBytes > 0) { // audit events are rare (token changes): a stat per line is cheap and right with several writers
-        let size = 0; try { size = fs.statSync(file).size; } catch (e) { size = 0; }
-        if (size > 0 && size + Buffer.byteLength(text) > maxBytes) rotate();
-      }
-      fs.appendFileSync(file, text, { mode: 0o600 });
-    } catch (e) { /* the log line below still records it */ }
-    try { if (logger) logger.info("audit", line); } catch (e) { /* never fail the request */ }
-    return line;
-  };
+/** The hash-chained audit writer (src/audit-log.js; required lazily: it needs this module's requestContext). */
+function createAudit(config, logger) { return require("./audit-log").createAudit(config, logger); }
+/** The address kept in device lists and the audit log: IPv4 to its /24, IPv6 to its /48 (no geolocation, no full address). */
+function coarseIp(ip) {
+  const s = String(ip || "").replace(/^::ffff:/, "");
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(s)) return s.split(".").slice(0, 3).join(".") + ".0/24";
+  if (s.includes(":")) return s.split(":").slice(0, 3).join(":") + "::/48";
+  return null;
 }
 /** Wrap store.createSecret / revokeSecret so every token and secret address change is audited, whoever makes it. */
 function auditSecrets(store, audit) {
   const create = store.createSecret.bind(store), revoke = store.revokeSecret.bind(store);
   store.createSecret = async function (ns, kind, opts = {}) {
     const r = await create(ns, kind, opts);
-    audit("secret.create", { ns, kind, id: r.entry.id, label: r.entry.label || null, scopes: r.entry.scopes, projects: r.entry.projects && r.entry.projects.length ? r.entry.projects.length : undefined, expiresAt: r.entry.expiresAt || undefined, replaced: opts.replace ? true : undefined });
+    audit("secret.create", { ns, kind, target: kind + ":" + r.entry.id, id: r.entry.id, label: r.entry.label || null, scopes: r.entry.scopes, projects: r.entry.projects && r.entry.projects.length ? r.entry.projects.length : undefined, expiresAt: r.entry.expiresAt || undefined, replaced: opts.replace ? true : undefined });
     return r;
   };
   store.revokeSecret = async function (ns, kind, id = null) {
     const n = await revoke(ns, kind, id);
-    if (n) audit("secret.revoke", { ns, kind, id: id || "all", count: n });
+    if (n) audit("secret.revoke", { ns, kind, id: id || "all", count: n, target: kind + ":" + (id || "all") });
     return n;
   };
   return store;
@@ -205,4 +183,4 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(x, y) && String(a).length === String(b).length;
 }
 
-module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS };
+module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS };

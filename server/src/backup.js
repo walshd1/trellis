@@ -8,7 +8,8 @@
  *
  * Backup copies every file of the data directory (namespaces: data.json, delta.json, integrations.json, attachments/; the
  * device registry, hashed tokens and secret addresses in _secrets.json; shared spaces in _spaces.json and their namespaces;
- * the server's own keys _w10i.key, _imap.key, _publish.key, _vapid.json; the audit log; downloaded models/ only with
+ * the server's own keys _w10i.key, _imap.key, _publish.key, _vapid.json; the audit log (_audit.log*, _audit.head: verify also
+ * checks its hash chain, src/audit-log.js) and the admin accounts (_admin.json); downloaded models/ only with
  * --models) into <dest>/trellis-backup-<UTC time>/data/ and writes backup.json (format "trellis-backup", v 1, the server
  * version, every file with its size and SHA-256). It may run while the server is serving: every server write is a temporary
  * file renamed over the target, so each file copied is whole; to make the files agree with each other it hashes the
@@ -105,7 +106,10 @@ function verify(backupDir) {
     if (!fs.existsSync(p)) throw new Error(`the backup is incomplete: ${f.path} is missing`);
     if (sha256File(p) !== f.sha256) throw new Error(`the backup is damaged: ${f.path} does not match its checksum`);
   }
-  return { manifest: m, files: m.files.length };
+  // l-auth: the audit log's hash chain is checked on the backup's own copy (src/audit-log.js): a broken chain is reported
+  // (verify exits 1, restore warns) but does not stop a restore, so a damaged log never blocks getting the data back
+  const audit = require("./audit-log").verify(path.join(backupDir, "data"));
+  return { manifest: m, files: m.files.length, audit };
 }
 
 /**
@@ -113,7 +117,7 @@ function verify(backupDir) {
  * running server, or a data directory with files in it unless opts.replace.
  */
 function restore(backupDir, dataDir, opts = {}) {
-  const { manifest } = verify(backupDir);
+  const { manifest, audit } = verify(backupDir);
   const live = liveServer(dataDir);
   if (live) throw new Error(`a sync server (process ${live.pid}) is running on ${dataDir}; stop it first`);
   let movedAside = null;
@@ -139,7 +143,7 @@ function restore(backupDir, dataDir, opts = {}) {
     try { const log = safeJsonParse(fs.readFileSync(p, "utf8")); if (log && typeof log === "object") { log.etag = "restored:" + String(log.etag || ""); fs.writeFileSync(p, JSON.stringify(log), { mode: 0o600 }); logsReset++; } }
     catch (e) { fs.rmSync(p, { force: true }); logsReset++; } // unreadable: without a log the first delta device starts a new one
   }
-  return { files: manifest.files.length, movedAside, logsReset };
+  return { files: manifest.files.length, movedAside, logsReset, audit };
 }
 
 /** Command line: backup | restore | verify (argv after the command name) → exit code; messages on stdout / stderr. */
@@ -155,9 +159,12 @@ function main(argv, env = process.env, out = console) {
       out.log(`backup written to ${r.dir} (${r.files} files${r.passes > 1 ? `, ${r.passes} passes` : ""})`);
       if (!r.settled) out.error("warning: the server kept writing during the backup; it restores safely (devices resync), but for an exact copy run it again or stop the server first");
     } else if (cmd === "verify") {
-      const r = verify(path.resolve(target)); out.log(`backup OK: ${r.files} files match their checksums`);
+      const r = verify(path.resolve(target));
+      if (!r.audit.ok) { out.error(`trellis-sync: the backup's files match their checksums, but its audit log chain is broken: ${r.audit.errors.slice(0, 5).map(e => `${e.file}:${e.line} ${e.problem}`).join("; ")}`); return 1; }
+      out.log(`backup OK: ${r.files} files match their checksums; audit log chain intact (${r.audit.entries} entries)`);
     } else {
       const r = restore(path.resolve(target), dataDir, { replace: flag("--replace") });
+      if (!r.audit.ok) out.error("warning: the restored audit log's hash chain is broken (trellis-sync-server audit verify shows where)");
       out.log(`restored ${r.files} files into ${dataDir}` + (r.movedAside ? `; what was there is in ${r.movedAside}` : "") + (r.logsReset ? `; ${r.logsReset} delta log(s) start a new epoch, so devices resync` : ""));
     }
     return 0;

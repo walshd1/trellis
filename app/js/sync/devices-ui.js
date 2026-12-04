@@ -213,7 +213,14 @@ const DevicesUI = (() => {
       <label class="switch"><input type="checkbox" data-act-change="dv-wipe" ${D.settings.wipe !== false ? "checked" : ""}><span>${esc(T("wipeSw", "Erase removed devices"))}<div class="sub">${esc(T("wipeSub", "A removed device erases its Trellis data, keys and caches the next time it connects. Turn off to let it keep its data and only stop syncing."))}</div></span></label>
       <div class="fl-inline"><button type="button" class="btn sm primary" data-act="dv-add">${esc(T("add", "Add a device…"))}</button><button type="button" class="btn sm" data-act="dv-refresh">${esc(T("refresh", "Refresh"))}</button></div>
       ${acts ? `<div class="lbl">${esc(T("recent", "Recent activity"))}</div><ul class="dv-act">${acts}</ul>` : ""}
-      <p class="muted dv-small">${esc(T("setupNote", "The server's own token is now only a setup key. Once your devices are added, make a new one with “trellis setup-key rotate” so an old copy of it stops working."))}</p>`;
+      <p class="muted dv-small">${esc(T("setupNote", "The server's own token is now only a setup key. Once your devices are added, make a new one with “trellis setup-key rotate” so an old copy of it stops working."))}</p>${adminHTML()}`;
+  }
+  /** The link to the server's own administration page (server/src/admin.js, /admin; package l-auth): sign-in with two-step
+   * verification for the server's operator, apart from this library's devices. Only for an http(s) server address. */
+  function adminHTML() {
+    const b = base(); if (!/^https?:\/\//i.test(b)) return "";
+    return `<div class="lbl">${esc(T("adminTitle", "Server administration"))}</div><p class="muted dv-small">${esc(T("adminNote", "The person who runs the sync server signs in there with two-step verification to see every device, revoke tokens, rotate the setup key and read the audit log. Once an administrator is set up, the setup key is rotated there."))}</p>
+      <div class="fl-inline"><a class="btn sm" data-dv-admin href="${esc(b + "/admin")}" target="_blank" rel="noopener noreferrer">${esc(T("adminOpen", "Open server administration"))}</a></div>`;
   }
   ACT["dv-refresh"] = () => loadList(true);
   ACT["dv-wipe"] = async el => { const r = await api("/v1/devices/settings", { method: "PATCH", body: { wipe: !!el.checked } }); if (r.status === 200) { D.settings.wipe = !!el.checked; toast(el.checked ? T("wipeOn", "Removed devices will erase their Trellis data.") : T("wipeOff", "Removed devices will keep their data and only stop syncing.")); } else { el.checked = !el.checked; toast(T("saveErr", "Not saved ({status}).", { status: r.status || "offline" })); } };

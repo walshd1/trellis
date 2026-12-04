@@ -132,7 +132,7 @@ test("SEC-I05 audit trail: token and secret-address creation and revocation are 
     for (const k of ["secret.create:api", "secret.create:capture", "secret.create:calendar", "secret.create:hookin", "secret.revoke:api", "secret.revoke:capture", "secret.revoke:calendar"]) assert.ok(kinds.includes(k), k + " in " + kinds.join(","));
     const c = ev.find(e => e.event === "secret.create" && e.kind === "api");
     assert.equal(c.id, api.json.id); assert.equal(c.label, "deploy bot"); assert.deepEqual(c.scopes, ["read", "write"]); assert.ok(c.expiresAt);
-    assert.equal(c.ip, "127.0.0.1"); assert.equal(c.ua, "sec-test"); assert.equal(c.ns, sha(TOKEN_A).slice(0, 12));
+    assert.equal(c.ip, "127.0.0.0/24", "a coarse address (l-auth)"); assert.equal(c.ua, "sec-test"); assert.equal(c.ns, sha(TOKEN_A).slice(0, 12));
     for (const secret of [api.json.token, cap.json.token, hook.json.url.split("/").pop(), TOKEN_A, sha(TOKEN_A)]) assert.ok(!file.includes(secret), "the audit log holds no secret");
     assert.ok(lines.some(l => l.msg === "audit" && l.event === "secret.revoke" && l.kind === "api"), "and the structured log has it");
     if (process.platform !== "win32") assert.equal(fs.statSync(path.join(h.dataDir, "_audit.log")).mode & 0o077, 0, "mode 0600");
@@ -148,7 +148,7 @@ test("SEC-I06 audit log: rotated past TRELLIS_SYNC_AUDIT_MAX_BYTES, keeping TREL
     assert.equal(loadConfig({ TRELLIS_SYNC_TOKENS: TOKEN_A }).auditMaxBytes, 10 * 1024 * 1024, "10 MB by default"); assert.equal(loadConfig({ TRELLIS_SYNC_TOKENS: TOKEN_A }).auditKeep, 5);
     const audit = createAudit(cfg, null);
     for (let i = 0; i < 40; i++) audit("secret.create", { id: "id" + i, label: "x".repeat(40) });
-    const names = fs.readdirSync(dir).sort();
+    const names = fs.readdirSync(dir).filter(n => n !== "_audit.head").sort(); // _audit.head: the hash chain's newest entry (l-auth)
     assert.deepEqual(names, ["_audit.log", "_audit.log.1", "_audit.log.2"], "two older files kept, the rest dropped");
     for (const n of names) assert.ok(fs.statSync(path.join(dir, n)).size <= 600, n + " stays under the cap");
     if (process.platform !== "win32") assert.equal(fs.statSync(path.join(dir, "_audit.log")).mode & 0o077, 0, "a fresh file is mode 0600 too");
@@ -158,6 +158,6 @@ test("SEC-I06 audit log: rotated past TRELLIS_SYNC_AUDIT_MAX_BYTES, keeping TREL
     assert.equal(Number(older[older.length - 1].id.slice(2)) + 1, Number(last[0].id.slice(2)), "no line lost at the boundary");
     const none = createAudit(loadConfig({ TRELLIS_SYNC_TOKENS: TOKEN_A, TRELLIS_SYNC_DATA_DIR: dir, TRELLIS_SYNC_AUDIT_MAX_BYTES: "600", TRELLIS_SYNC_AUDIT_KEEP: "0" }), null);
     for (let i = 0; i < 20; i++) none("secret.revoke", { id: "z" + i, label: "y".repeat(40) });
-    assert.deepEqual(fs.readdirSync(dir).sort(), ["_audit.log"], "keep 0: no older files at all (a lowered keep removes the extra ones)");
+    assert.deepEqual(fs.readdirSync(dir).filter(n => n !== "_audit.head").sort(), ["_audit.log"], "keep 0: no older files at all (a lowered keep removes the extra ones)");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

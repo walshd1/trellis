@@ -91,6 +91,18 @@ First public beta of Trellis 2. It merges the long-running `feat/sync-and-native
   (for example a member removal); deeply nested HTML could freeze the tab; huge repeat intervals hung the app; record ids
   such as `toString` broke sync merging; several quadratic-time regular expressions in quick add and importers.
 - DOMPurify 3.5.0 (GHSA-hrxw-jjj6-2g2j; Trellis does not use the affected option).
+- Sync server administration at `/admin`: an administrator account with a password and two-step verification (TOTP
+  authenticator codes, each used once, with lock-out after wrong codes, and 10 single-use recovery codes), sessions that
+  expire (12 hours idle, 7 days at most) and can be signed out, and CSRF protection. Create the first administrator with
+  a library's setup key or `trellis-sync-server admin create` on the host.
+- Once an administrator has two-step verification, the setup key is only for adding a library's first device: rotating
+  it, seeing every device, revoking tokens and reading the audit log need an administrator. Until then the server warns at
+  every start.
+- Optional single sign-on for administrators with OpenID Connect (PKCE, state, nonce, RS256 / ES256 ID tokens, an
+  allowed-subject list), set with `TRELLIS_SYNC_OIDC_*`.
+- The audit log is hash-chained across rotated files, records coarse client addresses (/24, /48) and covers sign-ins,
+  administration and settings changes; `trellis-sync-server audit verify`, the admin page and `backup verify` find edited,
+  deleted or inserted lines.
 
 ### Fixed
 - Shared-space sync no longer drops items made during a sync, and deleted items no longer come back.

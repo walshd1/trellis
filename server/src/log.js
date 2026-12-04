@@ -6,8 +6,8 @@
 const LEVELS = { debug: 10, info: 20, warn: 30, error: 40, silent: 99 };
 
 /* Trellis-issued secrets carry a prefix (store.js / devices.js: tapi_ API tokens, tcap_ capture, tcal_ calendar, tmcp_ MCP,
-   tbrk_ broker, tmail_ email-in, thin_ incoming hooks, tslk_ Slack, tmem_ space members, tdv_ devices, tsk_ setup keys, trp_ phrase sign-in). */
-const PREFIXED = /\bt(?:api|cap|cal|mcp|brk|mail|hin|hk|slk|mem|dv|sk|rp)_[A-Za-z0-9_-]{8,}/g;
+   tbrk_ broker, tmail_ email-in, thin_ incoming hooks, tslk_ Slack, tmem_ space members, tdv_ devices, tsk_ setup keys, trp_ phrase sign-in, tads_ admin sessions). */
+const PREFIXED = /\bt(?:api|cap|cal|mcp|brk|mail|hin|hk|slk|mem|dv|sk|rp|ads)_[A-Za-z0-9_-]{8,}/g;
 const AUTH_SCHEME = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 const CRED_PARAM = /([?&;](?:access_token|refresh_token|id_token|token|key|api_key|apikey|secret|client_secret|password|pass|sig|signature|code|auth)=)[^&\s"'#]+/gi;
 const URL_USERINFO = /(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s:@"']+:[^/\s@"']+@/gi;

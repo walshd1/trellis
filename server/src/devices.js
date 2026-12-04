@@ -35,7 +35,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { sha256, atomicWrite } = require("./store");
 const { HttpError } = require("./trellis");
-const { createLimiter, ipKey, safeJsonParse } = require("./security");
+const { createLimiter, ipKey, safeJsonParse, coarseIp } = require("./security"); // coarseIp: IPv4 /24, IPv6 /48
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a device's public id: 16 bytes, base64url
 const CRED_RE = /^tdv_[A-Za-z0-9_-]{43}$/; // a device credential: 32 bytes, base64url
@@ -70,13 +70,6 @@ function pairLimits(c) {
 
 /** A display string: control and bidi characters dropped, trimmed, at most max characters. */
 const clean = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, "").trim().slice(0, max);
-/** The address kept as "last seen from": IPv4 to its /24, IPv6 to its /48 (no geolocation, no full address). */
-function coarseIp(ip) {
-  const s = String(ip || "").replace(/^::ffff:/, "");
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(s)) return s.split(".").slice(0, 3).join(".") + ".0/24";
-  if (s.includes(":")) return s.split(":").slice(0, 3).join(":") + "::/48";
-  return null;
-}
 /** The pairing commitment the new device sends (app/lib/device-auth.js commit): base64url SHA-256 of the two public keys
  * and its nonce. Checked here as well as on the approving device. */
 const commitOf = (pubN, pubA, nonceN) => crypto.createHash("sha256").update(`trellis-pair-commit-v1|${pubN}|${pubA}|${nonceN}`).digest("base64url");
@@ -85,7 +78,7 @@ const commitOf = (pubN, pubA, nonceN) => crypto.createHash("sha256").update(`tre
  * The device registry. opts: {store, config, clock, audit, w10d (event streams), w10i (Web Push), logger, nsSet, authFails}. Returns {auth(entry, ip),
  * route(req, res, ctx), publicRoute(req, res, p, ctx), retired(ns), wipe(ns)}.
  */
-function createDevices({ store, config, clock = () => new Date(), audit = () => {}, w10d = null, w10i = null, logger = null, nsSet, authFails = null }) {
+function createDevices({ store, config, clock = () => new Date(), audit = () => {}, w10d = null, w10i = null, logger = null, nsSet, authFails = null, adminEnrolled = () => false }) {
   const now = () => clock().getTime();
   const ttl = config.pairTtlMs || 10 * 60 * 1000;
   const maxDevices = config.maxDevices || 100;
@@ -209,7 +202,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     const { live } = await entries(ns);
     if (live.length >= maxDevices) throw new HttpError(409, `a library may have at most ${maxDevices} devices; remove one first`);
     const { entry } = await store.createSecret(ns, "device", { secret: d.credential, label: clean(d.name, 80) || "Device", extra: { id: d.id, platform: clean(d.platform, 40), how: d.how, by: d.by || null } });
-    audit("device.add", { ns, id: d.id, how: d.how });
+    audit("device.add", { ns, id: d.id, how: d.how, target: "device:" + d.id });
     await activity(ns, { kind: d.prev ? "readded" : "added", device: d.id, name: entry.label, by: d.by || null, byName: d.byName || null, prev: d.prev || null, how: d.how });
     return { entry, created: true };
   }
@@ -222,7 +215,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     seen.delete(ns + ":" + id);
     const n = await store.revokeVia("viaDevice", ns + ":" + id);
     await store.pruneKind(ns, "device-removed", now() - TOMB_KEEP_MS, TOMB_MAX);
-    audit("device.remove", { ns, id, reason, wipe: !!wipe, revoked: n });
+    audit("device.remove", { ns, id, reason, wipe: !!wipe, revoked: n, target: "device:" + id });
     if (reason !== "rotated") await activity(ns, { kind: reason === "signed-out" ? "signed-out" : "removed", device: id, name: e.label || "", by, byName, wipe: !!wipe });
     return n;
   }
@@ -400,6 +393,22 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     return send(res, 200, forApprover(r), { "Cache-Control": "no-store" });
   }
 
+  /** Make a new setup key for ns (`tsk_…`, returned once) and retire its configured token (DATA_DIR/_setup.json). */
+  async function rotateSetupKey(ns) {
+    const { secret } = await store.createSecret(ns, "setup", { replace: true, prefix: "tsk_", bytes: 32, label: "Setup key" });
+    setup[ns] = { retiredAt: new Date(now()).toISOString() };
+    await atomicWrite(setupFile, JSON.stringify(setup));
+    audit("setup-key.rotate", { ns, target: "setup:" + String(ns).slice(0, 12) });
+    return secret;
+  }
+  /** Every live device of every library (server administration, src/admin.js) → [{ns, ...view}]. */
+  async function listAll() {
+    const all = await store.loadSecrets();
+    return Object.values(all).filter(e => e.kind === "device" && nsSet.has(e.ns)).map(e => Object.assign({ ns: e.ns }, view(e, null)));
+  }
+  /** A removal by the server administrator (src/admin.js): like DELETE /v1/devices/:id from elsewhere. → secrets revoked, or -1. */
+  const removeByAdmin = (ns, id, wipe) => remove(ns, id, { wipe: wipe == null ? settings(ns).wipe : !!wipe, reason: "removed", byName: "the server administrator" });
+
   /** /v1/devices… and /v1/setup-key for an authenticated request (ctx from app.js v1). */
   async function route(req, res, ctx) {
     const { seg, M, ns, auth, readJson, send } = ctx;
@@ -408,11 +417,10 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
       if (role(auth) !== "admin") throw new HttpError(403, "only the setup key (or the server's configured token) can make a new setup key", { code: "devices_forbidden" });
       if (M === "GET") return send(res, 200, { set: (await store.listSecrets(ns, "setup")).length > 0, retired: retired(ns) }, { "Cache-Control": "no-store" });
       if (M !== "POST") throw new HttpError(405, "method not allowed");
-      const { secret } = await store.createSecret(ns, "setup", { replace: true, prefix: "tsk_", bytes: 32, label: "Setup key" });
-      setup[ns] = { retiredAt: new Date(now()).toISOString() };
-      await atomicWrite(setupFile, JSON.stringify(setup));
-      audit("setup-key.rotate", { ns });
-      return send(res, 201, { key: secret, retired: true }, { "Cache-Control": "no-store" });
+      // l-auth: once a server administrator with two-factor sign-in exists, the setup key is bootstrap-only: rotating it
+      // (which signs out every device still using the configured token) needs an admin session (src/admin.js)
+      if (adminEnrolled()) { audit("setup-key.rotate", { ns, result: "fail", reason: "admin_required" }); throw new HttpError(403, "this server has an administrator with two-factor sign-in: rotate the setup key on the server administration page (/admin)", { code: "admin_required" }); }
+      return send(res, 201, { key: await rotateSetupKey(ns), retired: true }, { "Cache-Control": "no-store" });
     }
     if (seg[1] === "pair") return pairRoute(req, res, ctx);
     if (seg.length === 1) {
@@ -513,7 +521,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
 
   /** The pairing 429 for a client the server-wide failed-authentication limit stopped (app.js, before authentication). */
   const throttledAnswer = (res, send) => tooMany(res, send, win);
-  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, commitOf, addedByWords, removeAddedByWords, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
+  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, entries, commitOf, addedByWords, removeAddedByWords, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
 }
 
 module.exports = { createDevices, pairLimits, commitOf, coarseIp, ID_RE, CRED_RE };
