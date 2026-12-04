@@ -1,7 +1,7 @@
 {
   "name": "trellis-mobile",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.0.0-beta.1",
   "description": "Trellis mobile app (Capacitor 6) for Android and iOS/iPadOS",
   "license": "MIT",
   "scripts": {

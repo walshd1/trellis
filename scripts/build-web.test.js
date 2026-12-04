@@ -415,6 +415,60 @@ function workerRun(fn, n, edges, o) {
       assert.ok(fs.existsSync(path.join(web, "js", "core", "version.js")) && /src="js\/core\/version\.js"/.test(fs.readFileSync(path.join(web, "index.html"), "utf8")));
       assert.equal(B.syncVersionFile(), false, "already in sync after a build");
     });
+    const V = require("./version.js");
+    t("all versions agree (scripts/version.js --check: packages, lockfiles, server, Tauri, Cargo, version.js)", () => {
+      assert.deepStrictEqual(V.check(), [], "run node scripts/version.js sync");
+      assert.equal(require(path.join(ROOT, "server", "package.json")).version, V.rootVersion(), "the server reports the app version at /health");
+    });
+    t("version codes order pre-releases before the release", () => {
+      const seq = ["1.9.9", "2.0.0-alpha.1", "2.0.0-beta.1", "2.0.0-beta.2", "2.0.0-rc.1", "2.0.0", "2.0.1", "2.1.0"];
+      const codes = seq.map(v => V.androidVersion(v).versionCode);
+      assert.deepStrictEqual(codes.slice().sort((a, b) => a - b), codes, codes.join(" < "));
+      assert.deepStrictEqual(V.appleVersion("2.0.0-beta.1"), { marketingVersion: "2.0.0", buildNumber: "2000031" });
+      assert.equal(V.wixVersion("2.0.0-beta.1"), "2.0.0.31"); assert.equal(V.wixVersion("2.0.0"), "2.0.0.99");
+      for (const bad of ["2.0", "2.0.0-beta", "2.0.0-dev.1", "2.0.0-beta.30", "v2.0.0"]) assert.throws(() => V.parse(bad), /2\.0|v2|must/, bad);
+      const P = require(path.join(ROOT, "app", "js", "platform", "platform.js"));
+      for (let i = 1; i < seq.length; i++) { assert.equal(P.compareVersions(seq[i], seq[i - 1]), 1, `${seq[i]} > ${seq[i - 1]}`); assert.equal(P.compareVersions(seq[i - 1], seq[i]), -1); }
+      assert.equal(P.compareVersions("v2.0.0-beta.1", "2.0.0-beta.1+build.7"), 0);
+    });
+    t("SBOM: CycloneDX 1.5 with every vendored library (SRI hashes), npm, Cargo, and a dependency-free server", () => {
+      const SB = require("./sbom.js"); const doc = SB.build();
+      assert.equal(doc.bomFormat, "CycloneDX"); assert.equal(doc.specVersion, "1.5"); assert.match(doc.serialNumber, /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      assert.equal(doc.metadata.component.version, V.rootVersion());
+      const refs = new Set(["trellis"]); for (const c of doc.components) { assert.ok(!refs.has(c["bom-ref"]), "unique bom-ref " + c["bom-ref"]); refs.add(c["bom-ref"]); for (const s of c.components || []) refs.add(s["bom-ref"]); }
+      for (const d of doc.dependencies) for (const r of [d.ref, ...d.dependsOn]) assert.ok(refs.has(r), "dependency graph names a listed component: " + r);
+      const files = doc.components.filter(c => c["bom-ref"].startsWith("web:")).flatMap(c => c.components || [c]);
+      for (const v of B.VENDOR) {
+        const f = files.find(x => x.name === `vendor/${v.file}`); assert.ok(f, "SBOM lists vendor/" + v.file);
+        assert.equal(f.hashes[0].alg, "SHA-384"); assert.equal(Buffer.from(f.hashes[0].content, "hex").toString("base64"), v.integrity.slice(7), v.file + " hash = its SRI pin");
+      }
+      assert.ok(doc.components.some(c => c.name === "katex") && doc.components.some(c => c.name === "Inter"), "CDN-only libraries and fonts are listed");
+      assert.ok(doc.components.some(c => c["bom-ref"].startsWith("cargo:tauri@")) && doc.components.some(c => c["bom-ref"].startsWith("npm:mobile:@capacitor/core")), "Cargo and mobile npm packages");
+      const srv = doc.components.find(c => c["bom-ref"] === "trellis-sync-server");
+      assert.equal(srv.properties[0].value, "none (Node.js built-ins only)"); assert.deepStrictEqual(doc.dependencies.find(d => d.ref === "trellis-sync-server").dependsOn, []);
+      assert.deepStrictEqual(SB.parseCargoLock('version = 3\n\n[[package]]\nname = "a"\nversion = "1.0.0"\nsource = "registry+x"\ndependencies = [\n "b 2.0.0",\n]\n'), [{ name: "a", version: "1.0.0", source: "registry+x", checksum: undefined, dependencies: ["b 2.0.0"] }]);
+      assert.equal(JSON.stringify(SB.build()), JSON.stringify(doc), "deterministic");
+    });
+    t("THIRD_PARTY_NOTICES.md names every vendored and CDN-loaded library with its pinned version", () => {
+      const notes = fs.readFileSync(path.join(ROOT, "THIRD_PARTY_NOTICES.md"), "utf8");
+      for (const v of B.VENDOR) assert.ok(notes.includes(`\`${v.pkg}\``) && notes.includes(v.version), `THIRD_PARTY_NOTICES.md: ${v.pkg} ${v.version}`);
+      for (const c of require("./sbom.js").webComponents()) assert.ok(notes.includes(c.name) && (!c.version || notes.includes(c.version)), `THIRD_PARTY_NOTICES.md: ${c.name} ${c.version || ""}`);
+    });
+    t("OPERATIONS.md environment reference is current and lists every variable the server reads", () => {
+      const E = require("./env-reference.js");
+      assert.equal(fs.readFileSync(E.DOC, "utf8"), E.updated(), "run node scripts/env-reference.js");
+      const block = E.render();
+      for (const n of E.variables().keys()) assert.ok(block.includes("`" + n + "`"), n);
+      assert.ok(E.variables().has("TRELLIS_SYNC_TRUST_PROXY") && !block.includes("Read by `server/src/"), "every variable has a default and a purpose");
+      assert.equal(E.firstSentence("Listen address. More text (e.g. this)."), "Listen address.");
+    });
+    t("mobile native projects take the root version (setup-native.js)", () => {
+      const S = require(path.join(ROOT, "mobile", "scripts", "setup-native.js"));
+      const g = S.gradleWithVersion(`android {\n    defaultConfig {\n        applicationId "app.trellis.tasks"\n        versionCode 1\n        versionName "1.0"\n    }\n}\n`, "2.0.0-beta.1");
+      assert.match(g, /versionCode 2000031\n/); assert.match(g, /versionName "2\.0\.0-beta\.1"/);
+      const pbx = S.pbxprojWithVersion("\t\t\t\tCURRENT_PROJECT_VERSION = 1;\n\t\t\t\tMARKETING_VERSION = 1.0;\n\t\t\t\tMARKETING_VERSION = 1.0;\n", "2.0.0-beta.1");
+      assert.equal(pbx, "\t\t\t\tCURRENT_PROJECT_VERSION = 2000031;\n\t\t\t\tMARKETING_VERSION = 2.0.0;\n\t\t\t\tMARKETING_VERSION = 2.0.0;\n");
+    });
     console.log(`ok ${n} build checks`);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 })().catch(e => { console.error(e); process.exit(1); });

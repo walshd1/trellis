@@ -6,7 +6,8 @@ const { createLogger } = require("./log");
 
 let config;
 try { config = loadConfig(); } catch (e) { console.error(`trellis-sync: ${e.message}`); process.exit(1); }
-const logger = createLogger(config.logLevel);
+// the configured tokens are masked wherever they would appear in a log line (src/log.js scrub); the dev token is public
+const logger = createLogger(config.logLevel, undefined, { secrets: config.allowInsecureDev ? [] : config.tokens });
 if (config.allowInsecureDev && !process.env.TRELLIS_SYNC_TOKENS && !process.env.TRELLIS_SYNC_TOKENS_FILE) {
   logger.warn("INSECURE DEV MODE: no tokens configured; accepting the fixed dev token 'dev-insecure-token-change-me-0000'. Never expose this server.");
 }
