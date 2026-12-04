@@ -1,0 +1,13 @@
+{
+ "target": "importers",
+ "sig": "TypeError: Cannot read properties of null (reading _) @ app/js/io/importers.js",
+ "found": {
+  "seed": "1",
+  "iter": 54
+ },
+ "note": "Low-medium: hostile import files crashed the importer or produced non-finite numbers / invalid dates. Fixed in js/io/importers.js.",
+ "input": {
+  "fmt": "dgt",
+  "text": "{\"vion\":3,\"FOLDER\":[0,1,2,{\"id\":\"34\"},null,126]}"
+ }
+}

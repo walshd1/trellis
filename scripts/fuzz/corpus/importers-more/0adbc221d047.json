@@ -1,0 +1,13 @@
+{
+ "target": "importers-more",
+ "sig": "TypeError: Cannot convert object to primitive value @ app/js/io/importers-more.js",
+ "found": {
+  "seed": "6",
+  "iter": 1173
+ },
+ "note": "Low: a Planka / Wekan / Vikunja id that is not text or a number (an object or list) crashed the import in String(id). Fixed in js/io/importers-more.js (txt).",
+ "input": {
+  "fmt": "planka",
+  "text": "{\"item\":{\"id\":\"900\",\"named\":\"800\"},\"included\":{\"projects\":[{\"id\":\"800\",\"name\":\"Operations\"}],\"lists\":[{\"id\":\"l1\",\"name\":\"Planned\",\"type\":\"d\",\"typype\":\"trash\",\"position\":3}],\"cards\":[{\"id\":[0,1,{\"d\":\"13\"},14,{\"id\":\"1\"},37,{\"id\":\"81\"},90,{\"id\":\"191\"},192,{\"id\":\"193\"},{\"id\":\"194\"},{\"id\":\"195\",\"toString\":{\"__proto__\":null}},196,197,198,{\"id\":\"199\"},{\"id\":\"200\"},{\"id\":\"201\"},202,203,{\"id\":\"204\"},{\"id\":\"995\"},{\"id\":\"996\"},{\"id\":\"997\"},{\"id\":\"998\"},999],\"listId\":\"l1\",\"name\":\"Book\",\"position\":2},{\"id\":\"c3\",\"lisardId\":\"c1\",\"userId\":\"us1\"}],\"comments\":[{\"cardId\":\"c1\",\"userId\":\"us1\",\"text\":\"Prefer mornings\"}]}}"
+ }
+}

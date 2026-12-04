@@ -1,0 +1,13 @@
+{
+ "target": "plane",
+ "sig": "PropertyError: plan.tasks[N].tags[N] is a function @ ",
+ "found": {
+  "seed": "3",
+  "iter": 1275
+ },
+ "note": "Low-medium: wrong types and prototype names (labels called \"constructor\") crashed the Plane-style import or leaked built-ins into tags. Fixed in js/plane/importers.js.",
+ "input": {
+  "fmt": "any",
+  "text": "Summary,y,,e,s,y,ee,Labels\nOlw,0,1,Task,Wo,Low,Sam,__defineGetter__"
+ }
+}

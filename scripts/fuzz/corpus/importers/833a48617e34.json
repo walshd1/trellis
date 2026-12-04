@@ -1,0 +1,13 @@
+{
+ "target": "importers",
+ "sig": "PropertyError: backup.summary.version is Infinity (not a finite number) @ ",
+ "found": {
+  "seed": "2",
+  "iter": 1265
+ },
+ "note": "Low-medium: hostile import files crashed the importer or produced non-finite numbers / invalid dates. Fixed in js/io/importers.js.",
+ "input": {
+  "fmt": "backup",
+  "text": "{\"\":\"ts\",\"version\":1e309,\"tasks\":[{\"id\":\"t0\",\"title\":\"A\"}],\"\":{\"\":{\"a\":{\"id\":\"a\"}}}}"
+ }
+}

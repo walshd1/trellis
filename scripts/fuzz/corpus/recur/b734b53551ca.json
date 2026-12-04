@@ -1,0 +1,20 @@
+{
+ "target": "recur",
+ "sig": "PropertyError: next due is a date: _ @ ",
+ "found": {
+  "seed": "1",
+  "iter": 171
+ },
+ "note": "Medium: hostile recurrence rules (huge INTERVAL from ICS / CalDAV, non-numeric parts) hung forever or gave Invalid / far-future dates. Fixed in js/core/recur.js clean() and range limits.",
+ "input": {
+  "task": {
+   "recurrence": {
+    "freq": "month",
+    "nthWeekday": {
+     "n": -1
+    }
+   },
+   "due": "2026-11-15"
+  }
+ }
+}

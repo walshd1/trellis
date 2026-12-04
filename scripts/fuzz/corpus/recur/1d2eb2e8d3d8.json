@@ -1,0 +1,48 @@
+{
+ "target": "recur",
+ "sig": "PropertyError: next reviewAt is a date: _ @ (was a hang with 20 000 entries; cut to 10)",
+ "found": {
+  "seed": "1",
+  "iter": 1466
+ },
+ "note": "Medium: hostile recurrence rules (huge INTERVAL from ICS / CalDAV, non-numeric parts) hung forever or gave Invalid / far-future dates. Fixed in js/core/recur.js clean() and range limits.",
+ "input": {
+  "rrule": "FREQ=MONTHLY;BYMONTHDAY=-1",
+  "simple": "daily",
+  "task": {
+   "recurrence": {
+    "freq": "month",
+    "interval": 1,
+    "strategy": "strict",
+    "ends": {
+     "type": "never"
+    },
+    "byMonthDay": [
+     {
+      "id": "0"
+     },
+     {
+      "id": "1"
+     },
+     2,
+     3,
+     {
+      "id": "4"
+     },
+     {
+      "id": "5"
+     },
+     6,
+     7,
+     {
+      "id": "8"
+     },
+     {
+      "id": "9"
+     }
+    ]
+   },
+   "reviewAt": "2026-01-31"
+  }
+ }
+}

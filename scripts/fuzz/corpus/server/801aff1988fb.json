@@ -1,0 +1,24 @@
+{
+ "target": "server",
+ "sig": "PropertyError: N on POST /\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\]\\\\\\\\\\\\: handler error {_:_,_:\"TypeEr @ server/src/app.js:927:90\\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_hooks:91:14)\\n    at Server.<anonymous> (/home/user/trellis/.claude/worktrees/agent-a79e2e61d40c253",
+ "found": {
+  "seed": "1",
+  "iter": 783
+ },
+ "note": "Medium: a request path starting \"//\" or \"/\\\\\" gave 500 Invalid URL and stalled the keep-alive connection. Fixed in server/src/app.js (route URL).",
+ "input": {
+  "route": 44,
+  "method": "POST",
+  "path": "/\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\]\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\/v1/del",
+  "auth": "A",
+  "ctype": "application/json",
+  "body": {
+   "v": 1,
+   "node": "fz1",
+   "have": {}
+  },
+  "headers": {
+   "If-None-Match": "*"
+  }
+ }
+}

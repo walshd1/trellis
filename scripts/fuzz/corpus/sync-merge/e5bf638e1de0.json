@@ -1,0 +1,18 @@
+{
+ "target": "sync-merge",
+ "sig": "SyntaxError: _ is not valid JSON @ app/lib/sync-merge.js",
+ "found": {
+  "seed": "1",
+  "iter": 400
+ },
+ "note": "Medium: a record id such as \"toString\" or a non-object record crashed the snapshot merge or made it asymmetric, blocking sync. Fixed in lib/sync-merge.js (own-key lookups, dropBadRecords).",
+ "input": {
+  "snaps": [
+   {
+    "pages": {
+     "toString": {}
+    }
+   }
+  ]
+ }
+}

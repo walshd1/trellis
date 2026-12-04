@@ -1,0 +1,49 @@
+{
+ "target": "sync-merge",
+ "sig": "PropertyError: merge(a, b) = merge(b, a) for hostile records @ ",
+ "found": {
+  "seed": "1",
+  "iter": 351
+ },
+ "note": "Medium: a record id such as \"toString\" or a non-object record crashed the snapshot merge or made it asymmetric, blocking sync. Fixed in lib/sync-merge.js (own-key lookups, dropBadRecords).",
+ "input": {
+  "snaps": [
+   {
+    "format": "trellis-sync",
+    "version": 1,
+    "tasks": [
+     0
+    ]
+   },
+   {
+    "format": "trellis-sync",
+    "version": 1,
+    "tasks": {
+     "tn2": {
+      "id": "tn2",
+      "createdAt": 1795003199000,
+      "updatedAt": 1795003199001,
+      "_clk": {
+       "@": 1795003199001
+      }
+     },
+     "tn1": {
+      "id": "tn1",
+      "createdAt": 1795003199000,
+      "tags": [
+       "gamma delta"
+      ],
+      "updatedAt": 1795003199001,
+      "_clk": {
+       "tags": "0mwm2k4k90000d2mw",
+       "tags.v07922cafba86bc6ebc21e2d5771ecd88": "0mwm2k4k90000d2mw",
+       "tags$": "ad86f04526a1ca5c09f927e98e6f97994",
+       "@": 1795003199001
+      }
+     }
+    }
+   }
+  ],
+  "hostile": true
+ }
+}

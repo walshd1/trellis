@@ -1,0 +1,13 @@
+{
+ "target": "jira-omni",
+ "sig": "PropertyError: an issue's priorityName is a string @ ",
+ "found": {
+  "seed": "1",
+  "iter": 59
+ },
+ "note": "Low-medium: wrong types in Jira / OmniFocus / OmniPlan data crashed the import or gave non-string fields. Fixed in js/integrations/jira-omni.js.",
+ "input": {
+  "fmt": "jira",
+  "text": "{\"is\":[{\"id\":\"10001\",\"key\":\"ABu\",\"fields\":{\"sus\":{\"y\":{\"key\":\"iate\"}},\"du\":{\"\":{\"key\":\"done\"}},\"priority\":{\"name\":[{},[]]},\"updated\":\"u2\"}}]}"
+ }
+}

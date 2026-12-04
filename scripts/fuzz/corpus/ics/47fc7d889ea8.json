@@ -1,0 +1,10 @@
+{
+ "target": "ics",
+ "sig": "PropertyError: an instance start is a date: _ @ ",
+ "found": {
+  "seed": "1",
+  "iter": 209
+ },
+ "note": "Low: a calendar feed with out-of-range dates produced Invalid Date instances. Fixed in lib/ics-expand.js.",
+ "input": "BEGIN:VEVENT\nDTSTART:20269999\nEND:VEVENT"
+}

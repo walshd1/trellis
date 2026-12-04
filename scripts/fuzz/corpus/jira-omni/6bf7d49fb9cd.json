@@ -1,0 +1,13 @@
+{
+ "target": "jira-omni",
+ "sig": "TypeError: Cannot read properties of undefined (reading _) @ app/js/integrations/jira-omni.js",
+ "found": {
+  "seed": "2",
+  "iter": 1903
+ },
+ "note": "Low-medium: wrong types in Jira / OmniFocus / OmniPlan data crashed the import or gave non-string fields. Fixed in js/integrations/jira-omni.js.",
+ "input": {
+  "fmt": "ofjson",
+  "text": "{\"metadata\":{\"folders\":[{\"id\":\"fWork\"}],\"projects\":[\"﻿\",{\"id\":\"\"}]},\"tasks\":[{\"idldren\":[{\"id\":\"t2a\",\"name\":\"Outline\"},{\"id\":\"t2b\",\"nleted\":true}]},{\"iDate\":\"2026:00:00Z\"},{\"id\":{\"a\":[{\"a\":{\"a\":{\"a\":[[[[{\"a\":[{\"a\":[{\"a\":{\"a\":[[[[[\"x\"]]]]]}}]}]}]]]]}}}]},\"name\":\"Child of notes\"}]}"
+ }
+}

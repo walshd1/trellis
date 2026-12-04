@@ -1,0 +1,21 @@
+{
+ "target": "recur",
+ "sig": "TypeError: Cannot convert object to primitive value @ app/js/core/recur.js",
+ "found": {
+  "seed": "2",
+  "iter": 1743
+ },
+ "note": "Medium: hostile recurrence rules (huge INTERVAL from ICS / CalDAV, non-numeric parts) hung forever or gave Invalid / far-future dates. Fixed in js/core/recur.js clean() and range limits.",
+ "input": {
+  "task": {
+   "recurrence": {
+    "freq": "y",
+    "interval": [
+     {
+      "toString": {}
+     }
+    ]
+   }
+  }
+ }
+}

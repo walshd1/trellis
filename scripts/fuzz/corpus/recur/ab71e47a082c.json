@@ -1,0 +1,17 @@
+{
+ "target": "recur",
+ "sig": "PropertyError: next start is a date: _ @ ",
+ "found": {
+  "seed": "1",
+  "iter": 639
+ },
+ "note": "Medium: hostile recurrence rules (huge INTERVAL from ICS / CalDAV, non-numeric parts) hung forever or gave Invalid / far-future dates. Fixed in js/core/recur.js clean() and range limits.",
+ "input": {
+  "task": {
+   "recurrence": {
+    "freq": "year",
+    "interval": 1000000
+   }
+  }
+ }
+}

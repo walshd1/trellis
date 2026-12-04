@@ -1,0 +1,35 @@
+{
+ "target": "sync-delta",
+ "sig": "TypeError: Cannot convert object to primitive value @ app/lib/sync-delta.js",
+ "found": {
+  "seed": "4",
+  "iter": 711
+ },
+ "note": "Low-medium: a delta op field like {\"toString\": 1} made checkOp throw instead of refusing (500 on POST /v1/delta). Fixed in lib/sync-delta.js (strings only).",
+ "input": {
+  "coll": "tasks",
+  "base": {
+   "id": "2",
+   "title": "Paint",
+   "notes": "",
+   "tags": [],
+   "steps": [],
+   "due": "2026-11-20",
+   "updatedAt": 1795002300000
+  },
+  "next": {
+   "title": "Paint",
+   "notes": "",
+   "tags": [],
+   "steps": [],
+   "due": "2026-11-20",
+   "createdAt": 1794999600000,
+   "_clk": {
+    "@": 1795002873165,
+    "deletedAt": "0mwm2d5590000n1"
+   }
+  },
+  "mutateOp": true,
+  "seed": 711
+ }
+}

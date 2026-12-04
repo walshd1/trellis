@@ -1,0 +1,31 @@
+{
+ "target": "odf",
+ "sig": "PropertyError: clean() output meta.xml is not well-formed: no root element @ ",
+ "found": {
+  "seed": "1",
+  "iter": 252
+ },
+ "note": "Medium: TrellisOdf.clean (run by the server before LibreOffice) passed through XML that is not well-formed (illegal characters, text after the root, undeclared entities), a parser differential. Fixed in lib/odf.js.",
+ "input": {
+  "pkg": [
+   {
+    "name": "mimetype",
+    "data": {
+     "$b64": "YXBwbGljYXRpb24vdm5kLm9hc2lzLm9wZW5kb2N1bWVudC50ZXh0"
+    }
+   },
+   {
+    "name": "content.xml",
+    "data": {
+     "$b64": "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPG9mZmljZTpkb2N1bWVudC1jb250ZW50IHhtbG5zOm9mZmljZT0idXJuOm9hc2lzOm5hbWVzOnRjOm9wZW5kb2N1bWVudDp4bWxuczpvZmZpY2U6MS4wIiB4bWxuczpzdHlsZT0idXJuOm9hc2lzOm5hbWVzOnRjOm9wZW5kb2N1bWVudDp4bWxuczpzdHlsZToxLjAiIHhtbG5zOnRleHQ9InVybjpvYXNpczpuYW1lczp0YzpvcGVuZG9jdW1lbnQ6eG1sbnM6dGV4dDoxLjAiIHhtbG5zOnRhYmxlPSJ1cm46b2FzaXM6bmFtZXM6dGM6b3BlbmRvY3VtZW50OnhtbG5zOnRhYmxlOjEuMCIgeG1sbnM6ZHJhdz0idXJuOm9hc2lzOm5hbWVzOnRjOm9wZW5kb2N1bWVudDp4bWxuczpkcmF3aW5nOjEuMCIgeG1sbnM6Zm89InVybjpvYXNpczpuYW1lczp0YzpvcGVuZG9jdW1lbnQ6eG1sbnM6eHNsLWZvLWNvbXBhdGlibGU6MS4wIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayIgeG1sbnM6ZGM9Imh0dHA6Ly9wdXJsLm9yZy9kYy9lbGVtZW50cy8xLjEvIiB4bWxuczptZXRhPSJ1cm46b2FzaXM6bmFtZXM6dGM6b3BlbmRvY3VtZW50OnhtbG5zOm1ldGE6MS4wIiB4bWxuczpudW1iZXI9InVybjpvYXNpczpuYW1lczp0YzpvcGVuZG9jdW1lbnQ6eG1sbnM6ZGF0YXN0eWxlOjEuMCIgeG1sbnM6c3ZnPSJ1cm46b2FzaXM6bmFtZXM6dGM6b3BlbmRvY3VtZW50OnhtbG5zOnN2Zy1jb21wYXRpYmxlOjEuMCIgeG1sbnM6cHJlc2VudGF0aW9uPSJ1cm46b2FzaXM6bmFtZXM6dGM6b3BlbmRvY3VtZW50OnhtbG5zOnByZXNlbnRhdGlvbjoxLjAiIG9mZmljZTp2ZXJzaW9uPSIxLjMiPjxvZmZpY2U6Zm9udC1mYWNlLWRlY2xzPjxzdHlsZTpmb250LWZhY2Ugcz0idmFyaWFibGUiLz48c3R5bGU6Zm9udC1mYWNlIHN0eWxlOm5hbWU9IkxpYmVyYXRpb24gU2VyaWYiIHBpdGNoPSJmaXhlZCIvPjwvb2ZmaWNlOmZvbnQtZmFjZS1kZWNscz48b2ZmaWNlOmF1dG9tYXRpYy1zdHlsZXM+PHN0eWxlOnN0eWxlIHN0eWxlOm5hbWU9IlQxIiBzdHlsZTpmYW1pbHk9InRleHQiPjxzdHlsZTp0ZXh0LXByb3BlcnRpZXMgZm86Zm9udC13ZWlnaHQ9ImJvbGQiIHN0eWxlOmZvbnQtd2VpZ2h0LWFzaWFuPSJib2xkIiBzdHlsZTpmb250LXdlaWdodC1jb21wbGV4PSJib2xkIi8+PC9zdHlsZTpzdHlsZT48L29mZmljZTphdXRvbWF0aWMtc3R5bGVzPjxvZmZpY2U6Ym9keT48b2ZmaWNlOnRleHQ+PHRleHQ6cCB0ZXh0OnN0eWxlLW5hbWU9IlRpdGxlIj5UPC90ZXh0OnA+PHRleHQ6aCB0ZXh0OnN0eWxlLW5hbWU9IkhlYWRpbmdfMjBfMiIgdGV4dDpvdXRsaW5lLWxldmVsPSIyIj5IZWFkaW5nIDx0ZXh0OnNwYW4gdGV4dDpzdHlsZS1uYW1lPSJUMSI+JmFtcDthbWA7PC90ZXh0OnNwYW4+PC90ZXh0Omg+PHRleHQ6cCB0ZXh0OnN0eWxlLW5hbWU9Im9keSI+W2ltZ108L3RleHQ6cD48dGV4dDpwIHRleHQ6c3R5bGUtbmFtZT0iQ2FsbG91dCI+8J+SoSA8dGV4dDpzcGFuIHRleHQ6c3R5bGUtbmFtZT0iVDEiPkNhbGxvdXQ8L3RleHQ6c3Bhbj48L3RleHQ6cD48dGV4dDpwIHRleHQ6c3R5bGUtbmFtZT0iQ2FsbG91dCI+Ym9keTwvdGV4dDpwPjwvb2ZmaWNlOnRleHQ+PC9vZmZpY2U6Ym9keT48L29mZmljZTpkb2N1bWVudC1jb250ZW50Pg=="
+    }
+   },
+   {
+    "name": "meta.xml",
+    "data": {
+     "$b64": ""
+    }
+   }
+  ]
+ }
+}

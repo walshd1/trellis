@@ -1,0 +1,13 @@
+{
+ "target": "importers-more",
+ "sig": "PropertyError: plan.tasks[N].estimate is Infinity (not a finite number) @ ",
+ "found": {
+  "seed": "1",
+  "iter": 20
+ },
+ "note": "Low-medium: hostile import files (wrong types, null, malformed URI escapes) crashed the importer or gave invalid plans. Fixed in js/io/importers-more.js.",
+ "input": {
+  "fmt": "obsidian",
+  "text": "---\ntags:\n  - task\n  ort\nstatus: in]]\"\ntimeEstimate: 1e309\n---"
+ }
+}

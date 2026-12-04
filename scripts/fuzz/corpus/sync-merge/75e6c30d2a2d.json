@@ -1,0 +1,115 @@
+{
+ "target": "sync-merge",
+ "sig": "PropertyError: merge(a, b) = merge(b, a) @ ",
+ "found": {
+  "seed": "1",
+  "iter": 1516
+ },
+ "note": "Medium: a record id such as \"toString\" or a non-object record crashed the snapshot merge or made it asymmetric, blocking sync. Fixed in lib/sync-merge.js (own-key lookups, dropBadRecords).",
+ "input": {
+  "snaps": [
+   {
+    "pages": {
+     "g1": {
+      "body": "# Head\n\n\n\n- item\n- item2\n\nünï",
+      "updatedAt": 1795002959020,
+      "_clk": {
+       "body$": "t6499e4b23c793b8f1d4a0daf3e65d906",
+       "@": 1795002959020
+      }
+     }
+    }
+   },
+   {
+    "version": 1,
+    "tasks": {
+     "t1": {
+      "id": "t1",
+      "title": "Call",
+      "notes": "one\n\ntwo\n\nthree",
+      "tags": [
+       "a",
+       "b",
+       "89"
+      ],
+      "contexts": [
+       "home"
+      ],
+      "steps": [
+       {
+        "id": "s1",
+        "text": "a"
+       },
+       {
+        "id": "s2",
+        "text": "b",
+        "done": true
+       }
+      ],
+      "priority": 2,
+      "status": "next",
+      "createdAt": 1794999600000,
+      "updatedAt": 1795002786936,
+      "_clk": {
+       "tags": "0mwm2bam00000d1bu",
+       "tags.vcd70bea023f752a0564abb6ed08d42c1": "0mwm2bam00000d1bu",
+       "tags$": "a7a472bb8aa158cf118bd497bf7c525b6",
+       "@": 1795002786936
+      }
+     },
+     "t2": {
+      "id": "t2",
+      "title": "Paint",
+      "notes": "",
+      "tags": [],
+      "steps": [],
+      "due": "2026-11-20",
+      "createdAt": 1794999600000,
+      "updatedAt": 1794999600000
+     }
+    },
+    "projects": {
+     "p1": {
+      "id": "p1",
+      "name": "Home",
+      "sections": [],
+      "tags": [
+       "h"
+      ],
+      "createdAt": 1794999600000,
+      "updatedAt": 1795002950665,
+      "_clk": {
+       "sections": "0mwm2esy10000d1bu",
+       "sections.x1": "~0mwm2b5100000d1bu",
+       "sections$": "a4f53cda18c2baa0c0354bb5f9a3ecbe5",
+       "@": 1795002950665,
+       "sections.x2": "~0mwm2esy10000d1bu"
+      }
+     }
+    },
+    "pages": {
+     "g1": {
+      "id": "g1",
+      "title": "gamma delta72",
+      "body": "# Head\n\npara one\n\n- item\n- item2\n\nend ^blk1\n\n<b>x</b>55",
+      "createdAt": 1794999600000,
+      "updatedAt": 1795002927822,
+      "_clk": {
+       "title": "0mwm2ebbh0000d1bu",
+       "@": 1795002927822,
+       "body": "0mwm2ebbi0000d1bu",
+       "body#hydbpa86rnyqr-0": "0:ydbpa86rnyqr",
+       "body#hd6ssqjyea8nu-0": "0:d6ssqjyea8nu",
+       "body#h78yed3yym2g8-0": "0:78yed3yym2g8",
+       "body#hade2u7qz5o0y-0": "0:ade2u7qz5o0y",
+       "body#d1bujvwu4": "0mwm2ebbi0000d1bu:1rwi0qy8235nn",
+       "body$": "t1917e416df4f292f443cf8981bd325a1"
+      }
+     }
+    },
+    "settings": {},
+    "tombstones": {}
+   }
+  ]
+ }
+}

@@ -1,0 +1,37 @@
+{
+ "target": "crdt-fields",
+ "sig": "PropertyError: pickRecord is symmetric for hostile copies @ ",
+ "found": {
+  "seed": "1",
+  "iter": 239
+ },
+ "note": "Medium: page bodies differing only in blank lines merged differently by direction (merge(x,y) != merge(y,x)), so devices never converged. Fixed in lib/crdt-fields.js mergeText (symmetric choice and separator).",
+ "input": {
+  "coll": "pages",
+  "x": {
+   "body": "para one\n\n- item\n- item2\n\nend ^blk1\n\n",
+   "updatedAt": 1795003061945,
+   "_clk": {
+    "body$": "taf2f35862115706cfa16870f5862d1fa",
+    "@": 1795003061945
+   }
+  },
+  "y": {
+   "id": "g1",
+   "title": "Doc",
+   "body": "para one\n\n- item\n- item2\n\nend ^blk1",
+   "createdAt": 1794999600000,
+   "updatedAt": 1795002921897,
+   "_clk": {
+    "body": "0mwm2e6qx0000y2",
+    "body#hd6ssqjyea8nu-0": "0:d6ssqjyea8nu",
+    "body#h78yed3yym2g8-0": "0:78yed3yym2g8",
+    "body#hade2u7qz5o0y-0": "0:ade2u7qz5o0y",
+    "body#hydbpa86rnyqr-0": "~0mwm2e6qx0000y2",
+    "body$": "t9fdeb73cfa3dc7151cb695ee6d33ea73",
+    "@": 1795002921897
+   }
+  },
+  "hostile": true
+ }
+}

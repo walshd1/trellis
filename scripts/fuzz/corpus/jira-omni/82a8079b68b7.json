@@ -1,0 +1,13 @@
+{
+ "target": "jira-omni",
+ "sig": "RangeError: Invalid time value @ app/js/integrations/jira-omni.js",
+ "found": {
+  "seed": "3",
+  "iter": 1099
+ },
+ "note": "Low-medium: wrong types in Jira / OmniFocus / OmniPlan data crashed the import or gave non-string fields. Fixed in js/integrations/jira-omni.js.",
+ "input": {
+  "fmt": "ofjson",
+  "text": "{\"metadata\":{\"\":[{\"id\":\"fon hold\"}]},\"tasks\":[{\"s\":45,\"plannedDate\":9007199254740994,\"rroject\":\"p1\",\"children\":[{\"id\":\"t2a\",\"nameted\":true}]},{\"id\":\"p1\",\"repetitionRule\":{\"ruleString\":\"FREQ=MONTHL\"}},{\"idmpleted\":true,\"completionDate\":\"es\"}]}"
+ }
+}

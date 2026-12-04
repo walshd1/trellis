@@ -1,0 +1,12 @@
+{
+ "target": "safejson",
+ "sig": "PropertyError: safejson[N].id is Infinity (not a finite number) @ ",
+ "found": {
+  "seed": "2",
+  "iter": 298
+ },
+ "note": "Medium: SafeJSON accepted numbers that overflow to Infinity (1e999) as Infinity. Fixed in SafeJSON (lib/sync-merge.js: refused with code \"number\").",
+ "input": {
+  "text": "[{\"\":2},{\"id\":1e309,\"\":9}]"
+ }
+}
