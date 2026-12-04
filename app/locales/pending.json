@@ -88,6 +88,9 @@
     "rp.changeDone",
     "rp.change",
     "dev.*",
-    "dgr.*"
+    "dgr.*",
+    "px.*",
+    "spc.fileBig",
+    "spc.fileFail"
   ]
 }
