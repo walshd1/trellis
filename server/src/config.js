@@ -89,6 +89,19 @@ function loadConfig(env = process.env) {
     // devices (src/devices.js, package j-devices): pairing requests per IP and wrong pairing codes per library in each rate window,
     // how long a pairing request lasts, devices per library
     pairRateMax: int(env.TRELLIS_SYNC_PAIR_RATE_MAX, 10), pairClaimFailMax: int(env.TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX, 10),
+    // the other pairing limits (src/devices.js pairLimits; 0 = off): "add me again" requests per IP per hour; open requests per
+    // IP and server-wide; status reads (one every 2 s) and protocol steps per request and side per minute; wrong pairing secrets
+    // that cancel a request; claims per library per rate window, claimed requests in progress per library, claims per library
+    // per hour; the escalating lock after TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX wrong codes (seconds, comma-separated); keys per
+    // limiter map (the oldest go past it)
+    pairReaddMax: int(env.TRELLIS_SYNC_PAIR_READD_MAX, 5),
+    pairPendingIpMax: int(env.TRELLIS_SYNC_PAIR_PENDING_PER_IP, 5), pairMax: int(env.TRELLIS_SYNC_PAIR_MAX_PENDING, 500) || 500,
+    pairPollMax: int(env.TRELLIS_SYNC_PAIR_POLL_MAX, 30), pairStepMax: int(env.TRELLIS_SYNC_PAIR_STEP_MAX, 10),
+    pairSecretFailMax: int(env.TRELLIS_SYNC_PAIR_SECRET_FAIL_MAX, 5),
+    pairClaimMax: int(env.TRELLIS_SYNC_PAIR_CLAIM_MAX, 20), pairLibraryPendingMax: int(env.TRELLIS_SYNC_PAIR_PENDING_PER_LIBRARY, 3),
+    pairLibraryHourlyMax: int(env.TRELLIS_SYNC_PAIR_LIBRARY_HOURLY, 20),
+    pairLockSteps: list(env.TRELLIS_SYNC_PAIR_LOCK_STEPS).map(Number).filter(n => Number.isFinite(n) && n > 0).concat(env.TRELLIS_SYNC_PAIR_LOCK_STEPS ? [] : [60, 300, 900, 3600]),
+    pairLimiterKeys: int(env.TRELLIS_SYNC_PAIR_LIMITER_KEYS, 10000) || 10000,
     pairTtlMs: int(env.TRELLIS_SYNC_PAIR_TTL_MS, 10 * 60 * 1000), maxDevices: int(env.TRELLIS_SYNC_MAX_DEVICES, 100),
     maxMcpBody: int(env.TRELLIS_SYNC_MAX_MCP_BODY, 4 * MB), // MCP connector and broker requests
     hsts: bool(env.TRELLIS_SYNC_HSTS),

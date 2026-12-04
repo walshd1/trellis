@@ -849,6 +849,7 @@ function createApp(config, opts = {}) {
     if (p.startsWith("/v1/devices/pair-request") && await devices.publicRoute(req, res, p, { ip: clientIp(req), throttled, authFailed, readJson, send })) return;
 
     if (p === "/v1" || p.startsWith("/v1/")) {
+      if (throttled() && p.startsWith("/v1/devices/pair")) return devices.throttledAnswer(res, send); // one pairing 429 for everyone
       if (throttled()) return send(res, 429, { error: "too many failed authentication attempts; try again later" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
       const auth = await authenticate(req);
       if (!auth) { authFailed(); return send(res, 401, { error: "missing or invalid bearer token" }, { "WWW-Authenticate": 'Bearer realm="trellis-sync"' }); }

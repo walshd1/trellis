@@ -156,7 +156,11 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_CHAT_RATE` / `TRELLIS_SYNC_NOTIFY_RATE` | 30 / 60 | Chat operations / mention notices (each recipient counts) per member token per minute in a shared space (`429 collab_rate` beyond; "Collaboration in shared spaces" below). |
 | `TRELLIS_SYNC_LIVE_OP_RATE` | 30 | Live co-editing messages (`op`, `sync`; step S7) per second per member token, a budget of their own next to `TRELLIS_SYNC_LIVE_RATE` (a burst of twice that; `429 live_rate` beyond). The app sends at most one op batch per 50 ms while someone types. |
 | `TRELLIS_SYNC_MAX_DEVICES` | 100 | Devices per library ([Devices](#devices); `409` beyond). |
-| `TRELLIS_SYNC_PAIR_RATE_MAX` / `TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX` / `TRELLIS_SYNC_PAIR_TTL_MS` | 10 / 10 / 600000 | Pairing requests per client IP, and wrong pairing codes per library, in each `TRELLIS_SYNC_RATE_WINDOW_MS` (`429` beyond; wrong codes also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`); how long a pairing request lives (10 minutes). |
+| `TRELLIS_SYNC_PAIR_RATE_MAX` / `TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX` / `TRELLIS_SYNC_PAIR_TTL_MS` | 10 / 10 / 600000 | New pairing requests per client IP, and wrong pairing codes per library, in each `TRELLIS_SYNC_RATE_WINDOW_MS` (`429` beyond; reaching the wrong-code limit locks the library's pairing, see `TRELLIS_SYNC_PAIR_LOCK_STEPS`; wrong codes also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`); how long a pairing request lives (10 minutes). |
+| `TRELLIS_SYNC_PAIR_READD_MAX` / `TRELLIS_SYNC_PAIR_PENDING_PER_IP` / `TRELLIS_SYNC_PAIR_MAX_PENDING` | 5 / 5 / 500 | "Add me again" pairing requests (with `prev`) per client IP per hour; open pairing requests per client IP; open pairing requests on the whole server (`503` with `Retry-After` past it). |
+| `TRELLIS_SYNC_PAIR_POLL_MAX` / `TRELLIS_SYNC_PAIR_STEP_MAX` / `TRELLIS_SYNC_PAIR_SECRET_FAIL_MAX` | 30 / 10 / 5 | Status reads (one every 2 s) and protocol steps per pairing request and side per minute; wrong `X-Pair-Secret` values that cancel a request. |
+| `TRELLIS_SYNC_PAIR_CLAIM_MAX` / `TRELLIS_SYNC_PAIR_PENDING_PER_LIBRARY` / `TRELLIS_SYNC_PAIR_LIBRARY_HOURLY` | 20 / 3 / 20 | Claims (right or wrong codes) per library in each rate window; claimed pairing requests in progress per library; claims per library per hour. |
+| `TRELLIS_SYNC_PAIR_LOCK_STEPS` / `TRELLIS_SYNC_PAIR_LIMITER_KEYS` | 60,300,900,3600 / 10000 | How long (seconds) the library's pairing stays locked after the wrong-code limit, escalating with each lock (the last step repeats; back to the first after a day without a lock; the library's devices get a "Several wrong pairing codes were entered" notice); keys kept per pairing limiter (the oldest go past it). Every pairing refusal is `429` with `Retry-After` and one body, `{error, code: "rate_limited", retryAfter}`; `0` turns a count limit off. |
 | `TRELLIS_SYNC_LOG_LEVEL` / `TRELLIS_SYNC_LOG_REQUESTS` | `info` / off | Structured JSON logs. By default only failed and slow requests are logged. Logs never contain tokens, path secrets or task content. |
 | `TRELLIS_SYNC_SIGNAL` / `TRELLIS_SYNC_SIGNAL_ONLY` / `TRELLIS_SYNC_SIGNAL_RATE` | off / off / 30 | The [signalling relay](#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). `TRELLIS_SYNC_SIGNAL_ONLY=1` turns it on and every other route off (a small relay that holds no data). Posts per minute per token. |
 | `TRELLIS_SYNC_MODELS_DIR` | `DATA_DIR/models` | Folder of speech models served at `/v1/models` to this server's own users (put whisper.cpp `ggml-tiny*.bin` / `ggml-base*.bin` files, or a `manifest.json`, there). `off` (or `0`) turns the route off (`404`). |
@@ -440,14 +444,16 @@ forgets the old token.
 - `GET`/`PATCH /v1/devices/settings` `{wipe}`: "Erase removed devices" (default `true`): a removed device erases its local
   data the next time it connects.
 - `GET /v1/devices/activity?since=<ISO>` → `{activity: [{id, at, kind: added | readded | removed | signed-out | renamed |
-  rekeyed, device, name, by, byName, wipe, text}]}` (the last 100). Each entry also goes to the library's `/v1/events`
+  rekeyed | pair-locked, device, name, by, byName, wipe, minutes, text}]}` (the last 100; `pair-locked`: wrong pairing codes
+  paused pairing for `minutes`). Each entry also goes to the library's `/v1/events`
   streams (event `devices`; not to a removed device's) and, for additions and removals, as a Web Push notice (no names with
   private previews; not to the removed device's subscriptions).
 - Pairing, new device (no token; the request's one-time secret in `X-Pair-Secret`): `POST /v1/devices/pair-request`
   `{pub, name, platform, prev?}` → `{id, secret, code (8 digits), expiresAt}`; `GET /v1/devices/pair-request/:id`;
   `POST …/:id` `{step: "commit" | "reveal" | "complete"}`. Approving device (a device or admin token): `POST
   /v1/devices/pair/claim` `{code, pub}`, `GET /v1/devices/pair/:id`, `POST /v1/devices/pair/:id` `{step: "nonce" | "approve"
-  (box: {iv, ct}, sealed end to end) | "deny"}`. Requests live in memory for `TRELLIS_SYNC_PAIR_TTL_MS`.
+  (box: {iv, ct}, sealed end to end) | "deny"}`. Requests live in memory for `TRELLIS_SYNC_PAIR_TTL_MS`. Every one of these
+  routes is rate limited (the `TRELLIS_SYNC_PAIR_*` settings above; docs/SECURITY-MODEL.md 5d "Pairing limits").
 - `GET /v1/setup-key` → `{set, retired}` (admin only); `POST /v1/setup-key` (admin only) → `201 {key, retired: true}`, the
   key shown once: a new `tsk_` setup key, which replaces an earlier one and retires the configured token for this library
   (DATA_DIR/_setup.json).
