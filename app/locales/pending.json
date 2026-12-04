@@ -3,6 +3,7 @@
   "keys": [
     "dev.adminTitle",
     "dev.adminNote",
-    "dev.adminOpen"
+    "dev.adminOpen",
+    "pwq.*"
   ]
 }

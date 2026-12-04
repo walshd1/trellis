@@ -67,16 +67,51 @@ const TrellisSync = (() => {
        proves the salt came from a device that knows the passphrase (the server can't make one); then, if it has not written
        yet, it joins that salt so the library keeps one salt and one key. The joined salt is only saved on the device once
        a write under it succeeded (committed()); a salt the server merely names is only used to try to read.
-     Size (CRY-03): sync texts over maxSyncBytes() (50 MB; TrellisSync.setMaxBytes) are refused before parsing ({code:"too_large"}). */
+     Size (CRY-03): sync texts over maxSyncBytes() (50 MB; TrellisSync.setMaxBytes) are refused before parsing ({code:"too_large"}).
+     Argon2id (package l-crypto, docs/SECURITY-MODEL.md section 5): a new salt gets kdf {name:"argon2id", m, t, p} (lib/kdf.js,
+       loaded on the first derivation; m 64 MiB, t 3, p 1), bound into the associated data as [format, v, "argon2id", m, t, p,
+       salt, iv] (v3 adds node, seq); parameters outside lib/kdf.js LIMITS are refused. Where WebAssembly can't run, a new salt
+       gets PBKDF2 with ENC_ITER_NEW (600,000) iterations instead. PBKDF2 envelopes (310,000 and up) keep opening. Older
+       versions refuse an Argon2id envelope ("key-derivation settings Trellis doesn't accept"): they merge and write nothing.
+     Key generations (l-crypto, closes the wave-K rotation limit): the sealed meta of every envelope this version writes names
+       gen (the generation of the key that sealed it: 0 at first, +1 per rotation or KDF upgrade) and retired (salts that key
+       replaced). A device that opens an envelope under another salt naming a higher generation (ties: the greater salt) writes
+       only under that key from then on and never under a retired salt again, so neither a server nor a holder of an old key
+       can move it back (Keyring learn / switchTo). A device holding a PBKDF2 write key that is given the passphrase prepares
+       an Argon2id key under a new salt and switches to it at its next write, once the passphrase has opened data (upgrade). */
   const PLAIN_REJECTED = "Sync encryption is on, but this sync data was not encrypted, so it was not used: it may have been written by a device without encryption, or replaced by someone with access to the server or folder. This device writes its own encrypted copy instead. Turn encryption on with the same passphrase on every device.";
-  const ENC_FORMAT = "trellis-sync-enc", ENC_ITER = 310000, ENC_ITER_MAX = 10000000, ENC_V = 2, PT2 = "TRELLIS-ENC2\n";
+  const ENC_FORMAT = "trellis-sync-enc", ENC_ITER = 310000, ENC_ITER_NEW = 600000, ENC_ITER_MAX = 10000000, ENC_V = 2, PT2 = "TRELLIS-ENC2\n";
   let MAX_SYNC_BYTES = 50 * 1024 * 1024; const MAX_RECORDS = 200000;
   const maxSyncBytes = () => MAX_SYNC_BYTES;
   const setMaxBytes = n => { if (Number.isFinite(n) && n > 0) MAX_SYNC_BYTES = Math.floor(n); return MAX_SYNC_BYTES; };
   /** The too_large error for sync data of n bytes (over MAX_SYNC_BYTES). */
   const tooLarge = n => ({ code: "too_large", size: n, limit: MAX_SYNC_BYTES, message: `The sync data is larger than ${Math.round(MAX_SYNC_BYTES / 1048576)} MB, so this device didn't open it.` });
   const iterOf = n => (Number.isInteger(n) && n >= ENC_ITER && n <= ENC_ITER_MAX ? n : null);
-  const badKdf = () => ({ code: "bad_file", message: "The encrypted sync data uses key-derivation settings Trellis doesn't accept." });
+  /** The refusal for key-derivation settings outside what this version accepts (also what older versions say for Argon2id). */
+  const badKdf = () => ({ code: "bad_file", message: "The encrypted sync data uses key-derivation settings Trellis doesn't accept (it may come from a newer version of Trellis, or be damaged)." });
+  /* ---------- key derivation settings (PBKDF2 or Argon2id) ---------- */
+  const pbk = it => ({ name: "PBKDF2", hash: "SHA-256", iterations: it });
+  const isArgon = k => !!k && typeof k === "object" && k.name === "argon2id";
+  /** lib/kdf.js (TrellisKdf), loaded on the first Argon2id derivation or envelope: lzSrc in the page, require in Node. */
+  async function kdfLib() {
+    if (typeof TrellisKdf === "object" && TrellisKdf) return TrellisKdf;
+    if (typeof lzSrc === "function") { try { await lzSrc("lib/kdf.js"); } catch (e) { throw { code: "kdf_unavailable", message: "Trellis couldn't load its key-derivation code. Check the connection and try again." }; } return globalThis.TrellisKdf; }
+    return require("../../lib/kdf.js");
+  }
+  /** The checked key-derivation settings of an envelope (v1: PBKDF2, 310,000 iterations unless it names others; v2 / v3:
+   * PBKDF2-SHA-256 with iterOf iterations, or Argon2id inside lib/kdf.js LIMITS) → {name, hash, iterations} | {name, m, t, p}.
+   * Throws badKdf otherwise (an older version throws the same for Argon2id). */
+  async function kdfOf(env) {
+    const k = env && env.kdf;
+    if (env && env.v === 1) { const it = k && k.iterations != null ? iterOf(k.iterations) : ENC_ITER; if (!it) throw badKdf(); return pbk(it); }
+    if (k && k.name === "PBKDF2" && k.hash === "SHA-256" && iterOf(k.iterations)) return pbk(k.iterations);
+    if (isArgon(k)) { const a = (await kdfLib()).argonOf(k); if (a) return a; }
+    throw badKdf();
+  }
+  /** A kdf argument (an iteration count or a settings object) → the settings written into an envelope. */
+  const kdfField = k => (isArgon(k) ? { name: "argon2id", m: k.m, t: k.t, p: k.p } : pbk(iterOf(k && typeof k === "object" ? k.iterations : k) || ENC_ITER));
+  /** The KDF part of the associated data: PBKDF2 [name, hash, iterations] (as wave 11), Argon2id [name, m, t, p]. */
+  const kdfAad = k => (isArgon(k) ? [k.name, k.m, k.t, k.p] : [k && k.name, k && k.hash, k && k.iterations]);
   /** WebCrypto's SubtleCrypto, or throw {code: no_crypto} when the browser has none. */
   const subtle = () => { const c = (typeof globalThis !== "undefined" && globalThis.crypto) || null; if (!c || !c.subtle) throw { code: "no_crypto", message: "This browser can't encrypt (WebCrypto is unavailable)." }; return c.subtle; };
   const randBytes = n => { const b = new Uint8Array(n); globalThis.crypto.getRandomValues(b); return b; };
@@ -89,22 +124,24 @@ const TrellisSync = (() => {
    * encrypted. */
   function asEnvelope(text) { if (isEnvelope(text)) return text; if (typeof text !== "string" || text.indexOf(ENC_FORMAT) < 0) return null; const o = SJ.or(text, null, { maxDepth: 16 }); return isEnvelope(o) ? o : null; }
   const newSalt = () => toB64(randBytes(16));
-  /** The AES-GCM 256 key for a passphrase: PBKDF2-SHA-256 with the base64 salt and the iteration count (checked by
-   * iterOf). Throws needs_passphrase without one. */
+  /** The AES-GCM 256 key (extractable) for a passphrase and base64 salt: kdf an iteration count or {name: "PBKDF2",
+   * iterations} (PBKDF2-SHA-256, checked by iterOf), or {name: "argon2id", m, t, p} (lib/kdf.js; kdf_unavailable where
+   * WebAssembly can't run). Throws needs_passphrase without one. */
   async function deriveKey(passphrase, saltB64, iterations = ENC_ITER) {
     if (!passphrase) throw { code: "needs_passphrase", message: "Enter the sync passphrase." };
-    const it = iterOf(iterations); if (!it) throw badKdf();
+    if (isArgon(iterations)) return subtle().importKey("raw", await (await kdfLib()).derive(passphrase, fromB64(saltB64), iterations), { name: "AES-GCM" }, true, ["encrypt", "decrypt"]);
+    const it = iterOf(iterations && typeof iterations === "object" ? iterations.iterations : iterations); if (!it) throw badKdf();
     const base = await subtle().importKey("raw", new TextEncoder().encode(String(passphrase)), "PBKDF2", false, ["deriveKey"]);
     return subtle().deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: fromB64(saltB64), iterations: it }, base, { name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
   }
   /** Additional authenticated data of a v2 envelope: its format, version, KDF parameters, salt and IV, so none of them
    * can be changed without failing decryption. */
-  const aadOf = env => new TextEncoder().encode(JSON.stringify([env.format, env.v, env.kdf && env.kdf.name, env.kdf && env.kdf.hash, env.kdf && env.kdf.iterations, env.salt, env.iv]));
+  const aadOf = env => new TextEncoder().encode(JSON.stringify([env.format, env.v, ...kdfAad(env.kdf), env.salt, env.iv]));
   /** Encrypt text (with meta as a JSON header line) into a v2 envelope {format, v, kdf, salt, iv, data} with a fresh
-   * 12-byte IV. */
+   * 12-byte IV; iterations: an iteration count or the key's settings (kdfField). */
   async function encryptText(text, key, saltB64, iterations = ENC_ITER, meta = null) {
     const iv = randBytes(12);
-    const env = { format: ENC_FORMAT, v: ENC_V, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: iterOf(iterations) || ENC_ITER }, salt: saltB64, iv: toB64(iv) };
+    const env = { format: ENC_FORMAT, v: ENC_V, kdf: kdfField(iterations), salt: saltB64, iv: toB64(iv) };
     const pt = PT2 + JSON.stringify(meta || {}) + "\n" + text;
     env.data = toB64(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: aadOf(env) }, key, new TextEncoder().encode(pt)));
     return env;
@@ -113,7 +150,7 @@ const TrellisSync = (() => {
   async function openEnvelope(env, key) {
     if (!isEnvelope(env) || (env.v !== 1 && env.v !== 2)) throw { code: "bad_file", message: "Made by a newer version of Trellis" };
     if (typeof env.iv !== "string" || typeof env.data !== "string") throw { code: "bad_file", message: "The encrypted sync data is damaged." };
-    if (env.v === 2 && (!env.kdf || env.kdf.name !== "PBKDF2" || env.kdf.hash !== "SHA-256" || !iterOf(env.kdf.iterations))) throw badKdf();
+    if (env.v === 2) await kdfOf(env);
     if (typeof env.data === "string" && env.data.length > MAX_SYNC_BYTES * 1.4) throw tooLarge(env.data.length);
     let pt;
     try { pt = await subtle().decrypt(env.v === 2 ? { name: "AES-GCM", iv: fromB64(env.iv), additionalData: aadOf(env) } : { name: "AES-GCM", iv: fromB64(env.iv) }, key, fromB64(env.data)); }
@@ -136,11 +173,11 @@ const TrellisSync = (() => {
   const PT3 = "TRELLIS-ENC3\n";
   const NODE_RE = /^[0-9a-z]{1,16}$/;
   /** Additional authenticated data of a v3 batch envelope: as v2 plus the sender node and sequence number. */
-  const aad3 = env => new TextEncoder().encode(JSON.stringify([env.format, env.v, env.kdf && env.kdf.name, env.kdf && env.kdf.hash, env.kdf && env.kdf.iterations, env.salt, env.iv, env.node, env.seq]));
+  const aad3 = env => new TextEncoder().encode(JSON.stringify([env.format, env.v, ...kdfAad(env.kdf), env.salt, env.iv, env.node, env.seq]));
   /** Encrypt a delta batch into a v3 envelope bound to meta.node and meta.seq (meta also travels as the header line). */
   async function encryptBatch(text, key, saltB64, iterations, meta) {
     const iv = randBytes(12);
-    const env = { format: ENC_FORMAT, v: 3, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: iterOf(iterations) || ENC_ITER }, salt: saltB64, iv: toB64(iv), node: meta.node, seq: meta.seq };
+    const env = { format: ENC_FORMAT, v: 3, kdf: kdfField(iterations), salt: saltB64, iv: toB64(iv), node: meta.node, seq: meta.seq };
     env.data = toB64(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: aad3(env) }, key, new TextEncoder().encode(PT3 + JSON.stringify(meta) + "\n" + text)));
     return env;
   }
@@ -148,8 +185,9 @@ const TrellisSync = (() => {
       seq, changed), or its sealed node / seq differ from the clear ones. */
   async function openBatch(env, key) {
     if (!isEnvelope(env) || env.v !== 3 || typeof env.iv !== "string" || typeof env.data !== "string" || !NODE_RE.test(String(env.node)) || !Number.isInteger(env.seq)) throw { code: "bad_file", message: "Not a sealed Trellis sync batch." };
-    if (!env.kdf || env.kdf.name !== "PBKDF2" || env.kdf.hash !== "SHA-256" || !iterOf(env.kdf.iterations)) throw badKdf();
+    await kdfOf(env);
     if (env.data.length > MAX_SYNC_BYTES * 1.4) throw tooLarge(env.data.length);
+
     let pt; try { pt = await subtle().decrypt({ name: "AES-GCM", iv: fromB64(env.iv), additionalData: aad3(env) }, key, fromB64(env.data)); }
     catch (e) { throw { code: "tampered", node: env.node, seq: env.seq, message: "A sync batch from the server did not authenticate (it was changed, or moved to another device or position), so it was not used." }; }
     const text = new TextDecoder().decode(pt); const a = text.indexOf("\n", PT3.length);
@@ -281,33 +319,104 @@ const TrellisSync = (() => {
       const env = asEnvelope(text); if (env) throw { code: "needs_passphrase", salts: [env.salt], encryptedOff: true, message: "The sync data is encrypted. Turn on sync encryption and enter the passphrase." }; return text;
     },
   };
-  /** Keyring codec: cfg {on, salt, iterations, ctr, seen, seenIv, seenV2, migrate, fresh, writePlain, onState}. Keys are CryptoKeys per key
-      id (salt, or "salt#iterations" for another iteration count); the passphrase only passes through unlock(). */
+  /** Keyring codec: cfg {on, salt, iterations, kdf, gen, retired, ctr, seen, seenIv, seenV2, migrate, fresh, writePlain, onState,
+      onSwitch}. Keys are CryptoKeys per key id: the salt (PBKDF2 with cfg.iterations, the wave-11 form, so remembered keys keep
+      their ids), "salt#iterations" for another iteration count, "salt#argon2id:m:t:p" for Argon2id. cfg.kdf is the write key's
+      settings (absent: PBKDF2 with cfg.iterations); gen its generation, retired the salts it replaced (never written again).
+      The passphrase only passes through unlock(). */
   function Keyring(cfg = {}) {
     const keys = new Map();
     const ownIter = () => iterOf(cfg.iterations) || ENC_ITER;
-    const keyId = (salt, it) => (!it || it === ownIter() ? salt : salt + "#" + it);
-    const splitId = id => { const s = String(id); const i = s.indexOf("#"); return i < 0 ? [s, null] : [s.slice(0, i), iterOf(Number(s.slice(i + 1)))]; };
+    const keyId = (salt, k) => (isArgon(k) ? `${salt}#argon2id:${k.m}:${k.t}:${k.p}` : (() => { const it = k && typeof k === "object" ? k.iterations : k; return !it || it === ownIter() ? salt : salt + "#" + it; })());
+    const splitId = id => {
+      const s = String(id); const i = s.indexOf("#"); if (i < 0) return [s, pbk(ownIter())];
+      const rest = s.slice(i + 1), a = /^argon2id:(\d+):(\d+):(\d+)$/.exec(rest);
+      return [s.slice(0, i), a ? { name: "argon2id", m: +a[1], t: +a[2], p: +a[3] } : pbk(iterOf(Number(rest)) || ownIter())];
+    };
+    const writeKdf = () => (isArgon(cfg.kdf) ? cfg.kdf : cfg.kdf && iterOf(cfg.kdf.iterations) ? pbk(cfg.kdf.iterations) : pbk(ownIter()));
+    const writeId = () => (cfg.salt ? keyId(cfg.salt, writeKdf()) : null);
     const changed = () => { try { if (typeof cfg.onState === "function") cfg.onState(kr.state()); } catch (e) { /* never fail a sync */ } };
     /* CRY-R2-03: join the salt of an envelope that opened (only a passphrase holder can make one) while nothing was written
-       under ours yet; saved once a write under it succeeds (committed). */
-    const joinable = (env, id) => cfg.fresh && !cfg.adopted && env.salt && env.salt !== cfg.salt && id === env.salt;
-    const adopt = salt => { cfg.prevSalt = cfg.salt; cfg.salt = salt; cfg.adopted = true; };
+       under ours yet; saved once a write under it succeeds (committed). Any KDF: the joined key's settings become ours. */
+    const joinable = env => cfg.fresh && !cfg.adopted && env.salt && env.salt !== cfg.salt && !retiredHas(env.salt);
+    const adopt = (salt, k) => { cfg.prevSalt = cfg.salt; cfg.prevKdf = cfg.kdf || null; cfg.salt = salt; cfg.kdf = k; cfg.adopted = true; };
+    /* ---------- key generations (l-crypto; see the header) ---------- */
+    const retiredHas = s => Array.isArray(cfg.retired) && cfg.retired.includes(s);
+    const ownGen = () => (Number.isSafeInteger(cfg.gen) && cfg.gen >= 0 ? cfg.gen : -1);
+    const SALT_RE = /^[A-Za-z0-9+/=]{8,64}$/;
+    /** Never write under salt s again (kept: the newest 32). */
+    const retire = s => { if (!s || retiredHas(s) || !SALT_RE.test(s)) return; cfg.retired = [...(Array.isArray(cfg.retired) ? cfg.retired : []), s].slice(-32); };
+    /** Write under salt s with settings k as generation n from now on; the old write salt is retired. via: "follow" | "upgrade"
+        (cfg.onSwitch runs: re-register this device, re-seal the snapshot) | "rotate" (the caller does that itself). */
+    function switchTo(s, k, n, via) {
+      if (cfg.salt && cfg.salt !== s) retire(cfg.salt);
+      if (cfg.adopted && cfg.prevSalt && cfg.prevSalt !== s) retire(cfg.prevSalt);
+      cfg.salt = s; cfg.kdf = k; cfg.gen = n; cfg.adopted = false; cfg.prevSalt = null; cfg.prevKdf = null; cfg.fresh = false; cfg.upgrade = null;
+      if (Array.isArray(cfg.retired) && cfg.retired.includes(s)) cfg.retired = cfg.retired.filter(x => x !== s);
+      changed();
+      if (via !== "rotate" && cfg.onSwitch) { try { cfg.onSwitch({ salt: s, gen: n, via }); } catch (e) { /* never fail a sync */ } }
+    }
+    /** After an envelope (v2) or batch (v3) under key id opened with sealed meta: join or follow a newer key generation, and
+        take the retired list sealed under the key this device writes with (an old key's holder can't seal under it). */
+    function learn(env, k, meta, id) {
+      if (cfg.upgrade && !cfg.upgrade.ok && (cfg.upgrade.with || []).includes(id)) cfg.upgrade.ok = true; // the passphrase opened data
+      const n = meta && Number.isSafeInteger(meta.gen) && meta.gen >= 0 && meta.gen <= 1e6 ? meta.gen : null;
+      let ch = false;
+      if (joinable(env)) { adopt(env.salt, k); if (n != null) cfg.gen = n; ch = true; }
+      else if (n != null && env.salt !== cfg.salt && !retiredHas(env.salt) && (n > ownGen() || (n === ownGen() && String(env.salt) > String(cfg.salt)))) { switchTo(env.salt, k, n, "follow"); ch = true; }
+      if (env.salt === cfg.salt && meta && Array.isArray(meta.retired)) meta.retired.slice(0, 32).forEach(s => { if (typeof s === "string" && s !== cfg.salt && !retiredHas(s)) { retire(s); ch = true; } });
+      if (env.salt !== cfg.salt) { cfg.oldAt = Date.now(); ch = true; }
+      return ch;
+    }
+    /** Before a write: a prepared Argon2id key (unlock) replaces a PBKDF2 write key once the passphrase opened data; it is
+        dropped when the write key is already Argon2id (another device upgraded first and this one followed). */
+    function maybeUpgrade() {
+      const u = cfg.upgrade; if (!u) return;
+      const id = keyId(u.salt, u.kdf);
+      if (isArgon(writeKdf()) || !keys.has(id)) { if (u.salt !== cfg.salt && u.salt !== cfg.prevSalt) keys.delete(id); cfg.upgrade = null; return; }
+      if (u.ok) switchTo(u.salt, u.kdf, Math.max(0, ownGen()) + 1, "upgrade");
+    }
+    /** This key's generation and the salts it replaced, sealed in the meta of every envelope written. */
+    const genMeta = () => Object.assign({ gen: Math.max(0, ownGen()) }, Array.isArray(cfg.retired) && cfg.retired.length ? { retired: cfg.retired.slice(-32) } : {});
+    const oldKeyGone = () => ({ code: "bad_file", old: true, message: "This sync data is sealed with an older key that this device has forgotten, so it was not used. Sync the device that wrote it with the current passphrase." });
+    /** The settings for a new salt → {kdf, key}: with cfg.auto (the app's SyncEnc) Argon2id (lib/kdf.js DEFAULT), or PBKDF2 at
+        ENC_ITER_NEW where it can't run; without it (a bare Keyring, as before) PBKDF2 with cfg.iterations. */
+    async function freshKey(passphrase, s) {
+      if (!cfg.auto) { const k = pbk(ownIter()); return { kdf: null, key: await deriveKey(passphrase, s, k) }; }
+      try { const k = (await kdfLib()).DEFAULT; return { kdf: kdfField(k), key: await deriveKey(passphrase, s, k) }; }
+      catch (e) { if (!(e && e.code === "kdf_unavailable")) throw e; cfg.noArgon = true; return { kdf: pbk(ENC_ITER_NEW), key: await deriveKey(passphrase, s, ENC_ITER_NEW) }; }
+    }
     const rollback = (dev, v1) => ({ code: "rollback", device: dev || null, message: v1 ? "The sync data is an older, unprotected copy (or a Trellis version too old to sync with this one): it was not used. Update Trellis on every device, then sync again." : "The sync data is older than data this device has already seen, so it may have been rolled back or replayed: it was not used. Sync from a device that has your latest data." });
     const chKeys = new Map(); // channel id → Map(epoch → AES-GCM CryptoKey), memory only
     const kr = {
       get on() { return !!cfg.on; }, get salt() { return cfg.salt || null; }, get iterations() { return ownIter(); },
+      /** The write key's settings ({name: "PBKDF2", hash, iterations} | {name: "argon2id", m, t, p}), its generation and key id. */
+      get kdf() { return writeKdf(); }, get gen() { return ownGen(); }, get writeId() { return writeId(); },
       /** The salt to save on this device: a joined salt (CRY-R2-03) only once a write under it succeeded. */
       get savedSalt() { return (cfg.adopted ? cfg.prevSalt : cfg.salt) || null; },
       configure(c) { cfg = Object.assign({}, cfg, c); return kr; },
-      hasKey(salt = cfg.salt) { return !!salt && keys.has(salt); },
+      /** Whether the key of id is held; the current salt alone means the write key, whatever its settings. */
+      hasKey(salt = cfg.salt) { return !!salt && (keys.has(salt) || (salt === cfg.salt && keys.has(writeId()))); },
       salts() { return [...keys.keys()]; },
       setKey(salt, key) { keys.set(salt, key); },
-      getKey(salt) { return keys.get(salt) || null; },
+      /** The key of id (the current salt alone: the write key). */
+      getKey(salt) { return keys.get(salt) || (salt && salt === cfg.salt ? keys.get(writeId()) : null) || null; },
       forget(salt) { if (salt) keys.delete(salt); else keys.clear(); },
+      /** Make this device write under key (settings k) of a new salt from now on (SyncEnc.rotate): the next generation, the old
+          write salt retired. Keys of older salts stay, read-only, until forgetOld(). */
+      rotateTo(s, k, key) { keys.set(keyId(s, k), key); switchTo(s, k, Math.max(0, ownGen()) + 1, "rotate"); },
+      /** rotateTo a new salt and the key passphrase gives it (freshKey: Argon2id with cfg.auto) → the salt. */
+      async rotateWith(passphrase) { const s = newSalt(); const f = await freshKey(passphrase, s); kr.rotateTo(s, f.kdf, f.key); return s; },
+      /** Drop every key but the write key (and a prepared upgrade): "Forget old keys" once the data was sealed again. → count. */
+      forgetOld() { const keep = new Set([writeId(), cfg.upgrade && keyId(cfg.upgrade.salt, cfg.upgrade.kdf)]); let n = 0; for (const id of [...keys.keys()]) if (!keep.has(id)) { keys.delete(id); n++; } cfg.oldAt = 0; changed(); return n; },
+      /** Older keys held (read-only) and when one last opened data: {count, at}. */
+      oldKeys() { const w = writeId(); return { count: [...keys.keys()].filter(id => id !== w && !(cfg.upgrade && id === keyId(cfg.upgrade.salt, cfg.upgrade.kdf))).length, at: Number(cfg.oldAt) || 0 }; },
       /** Replay-protection state to persist on this device: {ctr, seen: {deviceId: ctr}, seenIv: {deviceId: iv}, seenV2,
           migrate, fresh} (fresh: nothing written under the saved salt yet, so it may still join the library's salt). */
       state() { return { ctr: cfg.ctr || 0, seen: Object.assign({}, cfg.seen || {}), seenIv: Object.assign({}, cfg.seenIv || {}), seenV2: !!cfg.seenV2, migrate: !!cfg.migrate, fresh: !!(cfg.adopted || cfg.fresh),
+        // l-crypto: the saved write key's settings (a joined key's only once committed, like its salt), generation, retired salts
+        ...((cfg.adopted ? cfg.prevKdf : cfg.kdf) ? { kdf: cfg.adopted ? cfg.prevKdf : cfg.kdf } : {}), ...(ownGen() >= 0 && !cfg.adopted ? { gen: ownGen() } : {}),
+        ...(Array.isArray(cfg.retired) && cfg.retired.length ? { retired: cfg.retired.slice() } : {}), ...(cfg.oldAt ? { oldAt: cfg.oldAt } : {}),
         // sealed delta batches: this device's last accepted batch (seq, IV), a sealed batch not yet acknowledged, and per node the
         // last batch applied (seq, IV): replay protection extended to per-node sequence numbers (CONTRACT.md "Encrypted relay")
         bseq: cfg.bseq || 0, bprev: cfg.bprev || "", bpend: cfg.bpend || null, bseen: Object.assign({}, cfg.bseen || {}), bseenIv: Object.assign({}, cfg.bseenIv || {}),
@@ -319,9 +428,24 @@ const TrellisSync = (() => {
           the working key of its own (older) salt with one derived from the new passphrase, or it would seal its next copy
           under a key no other device has (they then fail with bad_passphrase; k-data, test/wave11-sec.test.js W11X-U08). */
       async unlock(passphrase, salts = []) {
-        if (!cfg.salt) { cfg.salt = newSalt(); cfg.fresh = true; cfg.adopted = false; cfg.prevSalt = null; changed(); }
-        const want = [...new Set([cfg.salt, ...salts])].filter(id => !keys.has(id));
-        for (const id of want) { const [s, it] = splitId(id); keys.set(id, await deriveKey(passphrase, s, it || ownIter())); }
+        const derived = [];
+        if (!cfg.salt) { // a new salt: Argon2id (PBKDF2 600k where it can't run); it may still join the library's (CRY-R2-03)
+          const s = newSalt(), f = await freshKey(passphrase, s);
+          cfg.salt = s; cfg.kdf = f.kdf; cfg.fresh = true; cfg.adopted = false; cfg.prevSalt = null; keys.set(keyId(s, f.kdf), f.key); derived.push(keyId(s, f.kdf));
+          if (isArgon(f.kdf)) cfg.upgrade = { salt: s, kdf: f.kdf, ok: true, with: [] }; // joining a PBKDF2 library: back to it at the next write
+          changed();
+        }
+        const want = [...new Set([writeId(), ...salts])].filter(id => !keys.has(id));
+        for (const id of want) { const [s, k] = splitId(id); keys.set(id, await deriveKey(passphrase, s, k)); derived.push(id); }
+        // l-crypto: a PBKDF2 write key gets an Argon2id successor under a new salt, used from the next write once this
+        // passphrase has opened data (a key held already is compared now: a wrong passphrase prepares nothing)
+        if (cfg.auto && cfg.on && !isArgon(writeKdf()) && !cfg.noArgon && !(cfg.upgrade && keys.has(keyId(cfg.upgrade.salt, cfg.upgrade.kdf)))) {
+          let ok = false;
+          if (!derived.includes(writeId())) { try { ok = (await exportKey(await deriveKey(passphrase, cfg.salt, writeKdf()))) === (await exportKey(keys.get(writeId()))); } catch (e) { ok = false; } if (!ok) return cfg.salt; }
+          const s = newSalt(); let f = null;
+          try { f = await freshKey(passphrase, s); } catch (e) { f = null; }
+          if (f && isArgon(f.kdf)) { keys.set(keyId(s, f.kdf), f.key); cfg.upgrade = { salt: s, kdf: f.kdf, ok, with: derived.slice() }; }
+        } else if (cfg.upgrade && !cfg.upgrade.ok) cfg.upgrade.with = [...new Set([...(cfg.upgrade.with || []), ...derived])];
         return cfg.salt;
       },
       /** The first pull after turning encryption on is over (a plain server copy was expected then; later it is warned about). */
@@ -331,20 +455,22 @@ const TrellisSync = (() => {
         if (!cfg.on || cfg.writePlain) return;
         let ch = false;
         if (cfg.migrate) { cfg.migrate = false; ch = true; }
-        if (cfg.adopted) { if (cfg.prevSalt && cfg.prevSalt !== cfg.salt) keys.delete(cfg.prevSalt); cfg.adopted = false; cfg.prevSalt = null; ch = true; }
+        if (cfg.adopted) { if (cfg.prevSalt && cfg.prevSalt !== cfg.salt) { keys.delete(cfg.prevSalt); keys.delete(keyId(cfg.prevSalt, cfg.prevKdf || pbk(ownIter()))); } cfg.adopted = false; cfg.prevSalt = null; cfg.prevKdf = null; ch = true; }
         if (ch) changed();
       },
       /** meta: {deviceId, savedAt} of the snapshot being written (sealed inside the envelope with a fresh counter). */
       async encode(text, meta = {}) {
         if (!cfg.on) return text;
-        const key = cfg.salt && keys.get(cfg.salt);
-        if (!key) throw { code: "needs_passphrase", salts: cfg.salt ? [cfg.salt] : [], message: "Enter the sync passphrase to sync." };
+        if (!cfg.writePlain) maybeUpgrade();
+        const key = cfg.salt && keys.get(writeId());
+        if (!key) throw { code: "needs_passphrase", salts: cfg.salt ? [writeId()] : [], message: "Enter the sync passphrase to sync." };
         if (cfg.writePlain) return text; // turning encryption off: read with the key, write plain
-        cfg.fresh = false;
+        cfg.fresh = false; if (ownGen() < 0 && !cfg.adopted) cfg.gen = 0;
         const ctr = Math.max((Number(cfg.ctr) || 0) + 1, Date.now()); const dev = meta && typeof meta.deviceId === "string" ? meta.deviceId : null;
         cfg.ctr = ctr; cfg.seenV2 = true; // cfg.migrate ends in committed(), once the encrypted copy was written
-        // vector (delta sync): the batches of each node this snapshot carries, sealed with it so the server cannot claim more
-        const env = await encryptText(text, key, cfg.salt, ownIter(), Object.assign({ deviceId: dev, savedAt: meta && meta.savedAt != null ? meta.savedAt : null, ctr }, meta && meta.vector && typeof meta.vector === "object" ? { vector: meta.vector } : {}, meta && meta.partial === true ? { partial: true } : {}));
+        // vector (delta sync): the batches of each node this snapshot carries, sealed with it so the server cannot claim more;
+        // gen / retired (l-crypto): this key's generation and the salts it replaced
+        const env = await encryptText(text, key, cfg.salt, writeKdf(), Object.assign({ deviceId: dev, savedAt: meta && meta.savedAt != null ? meta.savedAt : null, ctr }, meta && meta.vector && typeof meta.vector === "object" ? { vector: meta.vector } : {}, meta && meta.partial === true ? { partial: true } : {}, genMeta()));
         if (dev) { cfg.seen = Object.assign({}, cfg.seen, { [dev]: ctr }); cfg.seenIv = Object.assign({}, cfg.seenIv, { [dev]: env.iv }); }
         changed();
         return JSON.stringify(env);
@@ -358,14 +484,13 @@ const TrellisSync = (() => {
           return text; // encryption off, or turning it off (writePlain: read with the key, write plain)
         }
         if (!cfg.on) return PLAIN.decode(text);
-        const it = env.v === 1 ? (env.kdf && env.kdf.iterations != null ? iterOf(env.kdf.iterations) : ENC_ITER) : iterOf(env.kdf && env.kdf.iterations);
-        if (!it) throw badKdf();
-        const id = keyId(env.salt, it);
+        const k = await kdfOf(env);
+        const id = keyId(env.salt, k);
         const key = keys.get(id);
-        if (!key) throw { code: "needs_passphrase", salts: [id], message: "Enter the sync passphrase to open the encrypted sync data." };
+        if (!key) throw retiredHas(env.salt) ? oldKeyGone() : { code: "needs_passphrase", salts: [id], message: "Enter the sync passphrase to open the encrypted sync data." };
         const o = await openEnvelope(env, key);
         kr.lastMeta = o.meta || null; // the sealed meta of the envelope just opened (its vector: sync-delta.js)
-        if (o.v === 1) { if (cfg.seenV2) throw rollback(null, true); if (joinable(env, id)) { adopt(env.salt); changed(); } return o.text; }
+        if (o.v === 1) { if (cfg.seenV2) throw rollback(null, true); if (joinable(env)) { adopt(env.salt, k); changed(); } return o.text; }
         const dev = typeof o.meta.deviceId === "string" ? o.meta.deviceId : ""; const c = Number(o.meta.ctr) || 0;
         const seen = cfg.seen || {}, seenIv = cfg.seenIv || {}; const prev = Number(seen[dev]) || 0;
         if (dev && prev > c) throw rollback(dev, false);
@@ -374,7 +499,7 @@ const TrellisSync = (() => {
         let ch = false;
         if (!cfg.seenV2) { cfg.seenV2 = true; ch = true; }
         if (dev && c && (c > prev || !seenIv[dev])) { cfg.seen = Object.assign({}, seen, { [dev]: c }); cfg.seenIv = Object.assign({}, seenIv, { [dev]: env.iv }); ch = true; }
-        if (joinable(env, id)) { adopt(env.salt); ch = true; }
+        if (learn(env, k, o.meta, id)) ch = true;
         if (ch) changed();
         return o.text;
       },
@@ -383,11 +508,12 @@ const TrellisSync = (() => {
           pending until the server acknowledges it (batchAccepted), so a lost answer resends the same envelope. */
       async sealBatch(text, m) {
         if (!cfg.on || cfg.writePlain) throw { code: "plaintext_rejected", message: PLAIN_REJECTED };
-        const key = cfg.salt && keys.get(cfg.salt);
-        if (!key) throw { code: "needs_passphrase", salts: cfg.salt ? [cfg.salt] : [], message: "Enter the sync passphrase to sync." };
+        maybeUpgrade();
+        const key = cfg.salt && keys.get(writeId());
+        if (!key) throw { code: "needs_passphrase", salts: cfg.salt ? [writeId()] : [], message: "Enter the sync passphrase to sync." };
         if (!NODE_RE.test(String(m && m.node))) throw { code: "bad_file", message: "No node id for the sync batch." };
-        cfg.fresh = false;
-        const env = await encryptBatch(text, key, cfg.salt, ownIter(), { node: m.node, seq: (Number(cfg.bseq) || 0) + 1, prev: cfg.bprev || "", vector: m.vector || {} });
+        cfg.fresh = false; if (ownGen() < 0 && !cfg.adopted) cfg.gen = 0;
+        const env = await encryptBatch(text, key, cfg.salt, writeKdf(), Object.assign({ node: m.node, seq: (Number(cfg.bseq) || 0) + 1, prev: cfg.bprev || "", vector: m.vector || {} }, genMeta()));
         cfg.bpend = env; changed(); return env;
       },
       /** The server stored this device's batch (its vector names the seq): the next one follows it. */
@@ -404,9 +530,9 @@ const TrellisSync = (() => {
           applied). */
       async openBatch(env, expect, upTo) {
         if (!isEnvelope(env)) { if (cfg.on && !cfg.writePlain) throw { code: "plaintext_rejected", message: PLAIN_REJECTED }; throw { code: "bad_file", message: "Not a sealed Trellis sync batch." }; }
-        const it = iterOf(env.kdf && env.kdf.iterations); if (!it) throw badKdf();
-        const id = keyId(env.salt, it); const key = keys.get(id);
-        if (!key) throw { code: "needs_passphrase", salts: [id], message: "Enter the sync passphrase to open the encrypted sync data." };
+        const k = await kdfOf(Object.assign({}, env, { v: 3 }));
+        const id = keyId(env.salt, k); const key = keys.get(id);
+        if (!key) throw retiredHas(env.salt) ? oldKeyGone() : { code: "needs_passphrase", salts: [id], message: "Enter the sync passphrase to open the encrypted sync data." };
         const node = String(env.node), seq = Number(env.seq) || 0;
         const prev = Number((cfg.bseen || {})[node]) || 0, prevIv = (cfg.bseenIv || {})[node] || "";
         const have = Math.max(prev, Number(expect) || 0); // applied from batches, or carried by an authenticated snapshot
@@ -415,8 +541,10 @@ const TrellisSync = (() => {
         if (seq !== next && !(Number(upTo) > 0 && seq > have && seq <= Number(upTo))) throw { code: "gap", node, seq, expected: next, message: "The sync server left out a batch of changes from another device, so the later ones were not used. Sync again; if it keeps happening, the server is dropping data." };
         const o = await openBatch(env, key);
         if (prev && prev === seq - 1 && prevIv && o.meta.prev !== prevIv) throw { code: "fork", node, seq, message: "A batch of changes from another device does not follow the one before it: it was not used." };
+        if (learn(env, k, o.meta, id)) changed();
         return o;
       },
+
       commitBatch(env) { cfg.bseen = Object.assign({}, cfg.bseen, { [env.node]: env.seq }); cfg.bseenIv = Object.assign({}, cfg.bseenIv, { [env.node]: env.iv }); changed(); },
       /* ---------- channels and envelope v4 (see encryptBatch4 above; CONTRACT.md "Envelope v4") ----------
          A channel ("p2p:<gid>" | "space:<id>") has its own state {bseq, bprev, bpend, bseen, bseenIv}, persisted in the
@@ -856,7 +984,7 @@ const TrellisSync = (() => {
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
     pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
     runFileSync, runServerSync, runProvider, MemoryTransport,
-    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_MAX, ENC_V, encryptBatch, openBatch, encryptBatch4, decryptBatch4, verifySig, sigHash, runEncSnapshot, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, WebDavRelay, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
+    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_NEW, ENC_ITER_MAX, ENC_V, kdfOf, encryptBatch, openBatch, encryptBatch4, decryptBatch4, verifySig, sigHash, runEncSnapshot, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, WebDavRelay, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
     providers, registerSyncProvider };
 })();
 const SYNC_PROVIDERS = TrellisSync.providers;
@@ -981,7 +1109,17 @@ const SyncEnc = (() => {
   // saved whenever it changes. The salt saved is ring.savedSalt: a salt joined from the sync data only once a write under it
   // succeeded (CRY-R2-03). Turning encryption off keeps the salt and the replay state (CRY-R2-01).
   const ring = TrellisSync.Keyring({ on: !!saved().on, salt: saved().salt || null, iterations: saved().iterations || TrellisSync.ENC_ITER, ctr: saved().ctr || 0, seen: saved().seen || {}, seenIv: saved().seenIv || {}, seenV2: !!saved().seenV2, migrate: !!saved().migrate, fresh: !!saved().fresh,
-    bseq: saved().bseq || 0, bprev: saved().bprev || "", bpend: saved().bpend || null, bseen: saved().bseen || {}, bseenIv: saved().bseenIv || {}, ch: saved().ch || {}, onState: () => persist() });
+    bseq: saved().bseq || 0, bprev: saved().bprev || "", bpend: saved().bpend || null, bseen: saved().bseen || {}, bseenIv: saved().bseenIv || {}, ch: saved().ch || {}, onState: () => persist(),
+    // l-crypto: Argon2id for new salts and the upgrade of a PBKDF2 key; the write key's settings, generation and retired salts
+    auto: true, kdf: saved().kdf || null, gen: saved().gen, retired: saved().retired || [], oldAt: saved().oldAt || 0, onSwitch: sw => switched(sw) });
+  /** The write key changed without a rotation here (it followed a newer key generation, or upgraded to Argon2id): the next
+   * sync seals the whole snapshot again, and js/sync/devices.js re-registers this device's credential, keeping the others.
+   * An upgrade here keeps the passphrase, so registered recovery words still open the key: their noted salt (device meta
+   * rpSignin, js/security/recovery-phrase.js) follows, and Settings does not warn they may be out of date. */
+  function switched(sw) {
+    if (M()) { M().set("deltaSnap", true); const rs = M().get("rpSignin", null); if (sw && sw.via === "upgrade" && rs && rs.salt) M().set("rpSignin", Object.assign({}, rs, { salt: sw.salt })); }
+    try { Hooks.emit("syncEnc:switched", sw); } catch (e) { /* UI only (no Hooks in Node) */ }
+  }
   TrellisSync.setCodec(ring);
   let remember = !!saved().remember; let pending = []; let phrase = !!saved().phrase; // phrase: keys come from a recovery phrase (js/security/recovery-phrase.js)
   const loaded = (async () => {
@@ -1020,7 +1158,10 @@ const SyncEnc = (() => {
   }
   return {
     ring, loaded, persist, setRemember, withPassphrase,
-    state: () => ({ on: ring.on, unlocked: ring.on && ring.hasKey(), remember, pending: pending.slice(), salt: ring.salt, phrase: ring.on && phrase, remoteSealed: !ring.on && !!saved().remoteSealed }),
+    state: () => ({ on: ring.on, unlocked: ring.on && ring.hasKey(), remember, pending: pending.slice(), salt: ring.salt, phrase: ring.on && phrase, remoteSealed: !ring.on && !!saved().remoteSealed, kdf: ring.kdf.name, gen: ring.gen, old: ring.oldKeys() }),
+    /** "Forget old keys" (Settings → Sync, after a passphrase change once every device synced): drop the read-only keys of
+        older salts on this device (remembered ones too). Data still sealed under them no longer opens here. → count. */
+    forgetOld() { const n = ring.forgetOld(); persist(); return n; },
     /** A sync found the sync location sealed while encryption is off here (a fresh device): Settings → Sync then asks for the
         passphrase or the recovery phrase instead of offering to turn encryption on (FULL-ANYTYPE bug 2). Device meta only. */
     markRemoteSealed(on) { if (!M() || !!saved().remoteSealed === !!on) return; M().set("syncEnc", Object.assign({}, saved(), { remoteSealed: !!on })); },
@@ -1053,10 +1194,12 @@ const SyncEnc = (() => {
         device (there is no passphrase here to derive them again); nothing plain is read from the server afterwards. */
     async adopt(o) {
       if (!o || typeof o.salt !== "string" || !o.keys || typeof o.keys !== "object") throw { code: "bad_keys", message: "The keys from the other device are incomplete." };
+      const kdf = o.kdf ? await TrellisSync.kdfOf({ v: 2, kdf: o.kdf }) : null; // the write key's settings (l-crypto), checked
+      if (!Object.keys(o.keys).some(id => id === o.salt || id.startsWith(o.salt + "#"))) throw { code: "bad_keys", message: "The keys from the other device are incomplete." };
       for (const [salt, raw] of Object.entries(o.keys)) ring.setKey(salt, await TrellisSync.importKey(raw));
-      if (!ring.hasKey(o.salt)) throw { code: "bad_keys", message: "The keys from the other device are incomplete." };
-      ring.configure({ on: true, writePlain: false, migrate: false, salt: o.salt, iterations: TrellisSync.ENC_ITER, fresh: false, adopted: false, prevSalt: null });
+      ring.configure({ on: true, writePlain: false, migrate: false, salt: o.salt, iterations: TrellisSync.ENC_ITER, kdf, gen: Number.isSafeInteger(o.gen) ? o.gen : undefined, retired: Array.isArray(o.retired) ? o.retired.filter(s => typeof s === "string").slice(-32) : [], fresh: false, adopted: false, prevSalt: null });
       if (Number(o.iterations) > 0) ring.configure({ iterations: Number(o.iterations) });
+      if (!ring.hasKey()) throw { code: "bad_keys", message: "The keys from the other device are incomplete." };
       remember = true; phrase = !!o.phrase; pending = []; persist(); await storeKeys();
       return true;
     },
@@ -1064,21 +1207,23 @@ const SyncEnc = (() => {
     async exportFor() {
       if (!ring.on || !ring.hasKey()) return null; const keys = {};
       for (const s of ring.salts()) { try { keys[s] = await TrellisSync.exportKey(ring.getKey(s)); } catch (e) { /* not extractable */ } }
-      return { salt: ring.salt, iterations: ring.iterations, keys, phrase: !!phrase };
+      return { salt: ring.salt, iterations: ring.iterations, kdf: ring.kdf, gen: Math.max(0, ring.gen), retired: ring.state().retired || [], keys, phrase: !!phrase };
     },
-    /** Key rotation (wave 11): a new salt and a key from the new passphrase; the next sync writes with it. Keys for older
-        salts stay (in memory, or remembered) so data not yet rewritten still opens; other devices are asked for the new
-        passphrase once they meet the new salt. opts.phrase: the new passphrase is a recovery phrase (Change recovery phrase).
+    /** Key rotation (wave 11): a new salt and a key from the new passphrase (Argon2id; PBKDF2 600k where it can't run), the next
+        key generation; the next sync writes with it and seals the whole snapshot again. Keys for older salts stay (in memory,
+        or remembered), read-only, so data not yet rewritten still opens, until "Forget old keys"; other devices are asked
+        for the new passphrase once they meet the new salt, and then write only under it (l-crypto: key generations).
+        A new passphrase has at least 12 characters (the strength rules are the dialog's, lib/pass-strength.js).
+        opts.phrase: the new passphrase is a recovery phrase (Change recovery phrase).
         Layers "syncEnc.rotate" run around it (CONTRACT.md section 5): js/sync/devices.js re-registers this device's
         credential under the new key, removing the other devices, before it returns. */
     rotate() { const L = globalThis.Layers; return L ? L.run("syncEnc.rotate", this.rotateBase, arguments, this) : this.rotateBase.apply(this, arguments); },
     /** rotate() without its layers. */
     async rotateBase(newPassphrase, opts = {}) {
       if (!ring.on || !ring.hasKey()) throw { code: "needs_passphrase", message: "Unlock sync encryption first." };
-      if (!newPassphrase || String(newPassphrase).length < 8) throw { code: "weak_passphrase", message: "Use a passphrase of at least 8 characters." };
-      const salt = TrellisSync.newSalt();
-      ring.setKey(salt, await TrellisSync.deriveKey(newPassphrase, salt, ring.iterations));
-      ring.configure({ salt, fresh: false, adopted: false, prevSalt: null }); phrase = !!opts.phrase; persist();
+      if (!newPassphrase || String(newPassphrase).length < 12) throw { code: "weak_passphrase", message: "Use a passphrase of at least 12 characters." };
+      const salt = await ring.rotateWith(newPassphrase); phrase = !!opts.phrase; persist();
+
       // the next sync rewrites the whole sealed copy under the new key (a delta sync would otherwise send only what changed,
       // leaving the server's snapshot under the old key, still open to the old passphrase and closed to the new one)
       if (M()) M().set("deltaSnap", true);

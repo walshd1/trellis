@@ -92,14 +92,14 @@ function pxEncHTML(cur) {
     h += `<p class="muted px-note">${esc(LX("r10c.sealedText", "This sync location is end-to-end encrypted. Enter your passphrase or recovery phrase to open it on this device."))}</p><form class="px-enc-form" data-form="px-enc-join" autocomplete="off"><div class="fl-grid"><label>${esc(pxT("enc.passphrase"))}<input class="ctl" type="password" name="pass" autocomplete="current-password" required></label></div>${remember(false)}<div class="fl-inline"><button type="submit" class="btn primary" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("enc.unlock"))}</button><button type="button" class="btn sm" data-act="rp-open" data-v="restore" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("rp.restore"))}</button></div></form>`;
   } else if (!st.on) {
     h += `<p class="muted px-note">${esc(pxT("enc.intro"))}${server ? " " + esc(pxT("enc.serverNote")) : ""}</p>
-      <form class="px-enc-form" data-form="px-enc-on" autocomplete="off"><div class="fl-grid"><label>${esc(pxT("enc.passphrase"))}<input class="ctl" type="password" name="pass" minlength="8" autocomplete="new-password" required></label><label>${esc(pxT("enc.confirm"))}<input class="ctl" type="password" name="pass2" minlength="8" autocomplete="new-password" required></label></div>
-      ${remember(false)}<p class="muted px-note">${esc(pxT("enc.lostWarn"))}</p><div class="fl-inline"><button type="submit" class="btn" ${PX.encBusy ? "disabled" : ""}>${ic("lock")}${esc(pxT("enc.turnOn"))}</button><button type="button" class="btn sm" data-act="rp-open" data-v="new" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("rp.gen"))}</button><button type="button" class="btn sm" data-act="rp-open" data-v="restore" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("rp.restore"))}</button></div></form>`;
+      <form class="px-enc-form" data-form="px-enc-on" autocomplete="off"><div class="fl-grid"><label>${esc(pxT("enc.passphrase"))}<input class="ctl" type="password" name="pass" minlength="12" autocomplete="new-password" data-pw required></label><label>${esc(pxT("enc.confirm"))}<input class="ctl" type="password" name="pass2" minlength="12" autocomplete="new-password" data-pw2 required></label></div>
+      ${pxPwExtras()}${remember(false)}<p class="muted px-note">${esc(pxT("enc.lostWarn"))}</p><div class="fl-inline"><button type="submit" class="btn" ${PX.encBusy ? "disabled" : ""}>${ic("lock")}${esc(pxT("enc.turnOn"))}</button><button type="button" class="btn sm" data-act="rp-open" data-v="new" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("rp.gen"))}</button><button type="button" class="btn sm" data-act="rp-open" data-v="restore" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("rp.restore"))}</button></div></form>`;
   } else if (!st.unlocked) {
     h += `<p class="muted px-note">${esc(pxT("enc.lockedText"))}</p><form class="px-enc-form" data-form="px-enc-unlock" autocomplete="off"><div class="fl-grid"><label>${esc(pxT("enc.passphrase"))}<input class="ctl" type="password" name="pass" autocomplete="current-password" required></label></div>${remember(st.remember)}<div class="fl-inline"><button type="submit" class="btn primary" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("enc.unlock"))}</button><button type="button" class="btn sm" data-act="rp-open" data-v="restore">${esc(pxT("rp.restore"))}</button><button type="button" class="btn sm" data-act="px-enc-off">${esc(PX.encOffArm ? pxT("enc.offConfirm") : pxT("enc.turnOff"))}</button></div></form>`;
   } else {
     h += `<p class="muted px-note">${esc(pxT("enc.onText"))}${server ? " " + esc(pxT("enc.serverNote")) : ""}</p>
       <label class="switch"><input type="checkbox" data-act-change="px-enc-remember" ${st.remember ? "checked" : ""}><span>${esc(pxT("enc.remember"))}<div class="sub">${esc(pxT("enc.rememberWarn"))}</div></span></label>
-      <div class="fl-inline">${st.phrase ? `<button type="button" class="btn sm" data-act="rp-open" data-v="change" ${PX.encBusy ? "disabled" : ""}>${esc(LX("rp.change", "Change recovery phrase…"))}</button>` : ""}<button type="button" class="btn sm" data-act="px-enc-lock">${esc(pxT("enc.lock"))}</button><button type="button" class="btn sm ${PX.encOffArm ? "danger" : ""}" data-act="px-enc-off" ${PX.encBusy ? "disabled" : ""}>${esc(PX.encOffArm ? pxT("enc.offConfirm") : pxT("enc.turnOff"))}</button></div>`;
+      <div class="fl-inline">${st.phrase ? `<button type="button" class="btn sm" data-act="rp-open" data-v="change" ${PX.encBusy ? "disabled" : ""}>${esc(LX("rp.change", "Change recovery phrase…"))}</button>` : ""}<button type="button" class="btn sm" data-act="px-enc-lock">${esc(pxT("enc.lock"))}</button><button type="button" class="btn sm ${PX.encOffArm ? "danger" : ""}" data-act="px-enc-off" ${PX.encBusy ? "disabled" : ""}>${esc(PX.encOffArm ? pxT("enc.offConfirm") : pxT("enc.turnOff"))}</button></div>${pxOldKeysHTML(st)}`;
   }
   return h + pxMsg(PX.encMsg, PX.encKind) + pxRpHTML(cur) + `</div>`;
 }
@@ -114,7 +114,7 @@ function pxRpHTML(cur) {
  * derived inside SyncEnc.withPassphrase around a sync, so a wrong passphrase leaves nothing behind. Shows the result or
  * the error in the encryption part. */
 async function pxEncRun(pass, prep) {
-  const cfg = pxSyncCfg(); PX.encBusy = true; PX.encMsg = ""; pxRefresh();
+  const cfg = pxSyncCfg(); PX.encBusy = true; PX.encMsg = LX("pwq.deriving", "Deriving the encryption key from the passphrase (this takes a moment)…"); PX.encKind = ""; pxRefresh();
   try {
     const syncing = !!(cfg.provider && typeof syncNow === "function");
     await prep(!syncing); // with a provider, keys are derived inside withPassphrase so a wrong passphrase leaves nothing behind
@@ -128,12 +128,34 @@ async function pxEncRun(pass, prep) {
     PX.encMsg = pxErr(e, "the sync service", "Sync"); PX.encKind = "err";
   } finally { PX.encBusy = false; PX.syncBusy = false; pxRefresh(); scheduleRender(); }
 }
-ACT["form:px-enc-on"] = f => {
+ACT["form:px-enc-on"] = async f => {
   const pass = f.pass.value, pass2 = f.pass2.value, rem = f.remember.checked;
-  if (pass.length < 8) { PX.encMsg = pxT("enc.short"); PX.encKind = "err"; pxRefresh(); return; }
   if (pass !== pass2) { PX.encMsg = pxT("enc.mismatch"); PX.encKind = "err"; pxRefresh(); return; }
+  const weak = await pxPwBlock(pass); // a new passphrase: 12+ characters, not common, no known names (lib/pass-strength.js)
+  if (weak) { PX.encMsg = weak; PX.encKind = "err"; pxRefresh(); return; }
   f.reset(); pxEncRun(pass, derive => SyncEnc.enable(pass, { remember: rem, derive }));
 };
+/* ---------- new passphrases (package l-crypto): strength meter, checks, generator; key generations ---------- */
+// Lazy group "passcheck": the common-password list, the rules and the meter UI load on the first keystroke in a new-passphrase
+// field (data-pw), on "Generate a passphrase" or on a submit check; never at start-up. Used here, by js/sync/sync-safety.js
+// (Change sync passphrase) and js/security/applock.js (the lock's passphrase).
+Lazy.group("passcheck", { files: ["lib/common-passwords.js", "lib/pass-strength.js", "js/security/pass-ui.js"], area: "sync", kb: 100 });
+Lazy.act("passcheck", "pw-gen");
+document.addEventListener("input", e => { const el = e.target; if (el && el.matches && el.matches("input[data-pw]")) Lazy.load("passcheck").then(() => PassUI.meter(el), () => {}); });
+/** The strength meter (filled by js/security/pass-ui.js) and the Generate button of a new-passphrase form. */
+function pxPwExtras() { return `<div class="pw-meter" data-pw-meter aria-live="polite"></div><div class="fl-inline"><button type="button" class="btn sm" data-act="pw-gen">${esc(LX("pwq.gen", "Generate a passphrase"))}</button></div>`; }
+/** Why pass may not be a new passphrase ("" when it may), with the rules loaded; offline without them, the length rule alone. */
+function pxPwBlock(pass) { return Lazy.load("passcheck").then(() => PassUI.block(pass), () => (String(pass).length < 12 ? LX("pwq.short", "Use at least {n} characters.", { n: 12 }) : "")); }
+/** Settings → Sync, encryption on: the older keys this device keeps read-only after a passphrase change, and "Forget old keys". */
+function pxOldKeysHTML(st) {
+  const o = st.old || { count: 0 }; if (!o.count) return "";
+  return `<p class="muted px-note" data-px-oldkeys="${o.count}">${esc(LX("pwq.oldKeys", "This device keeps {n} older key(s), read-only, for data sealed before a passphrase change.", { n: o.count }))}${o.at ? " " + esc(LX("pwq.oldUsed", "Last used {date}.", { date: pxWhen(o.at) })) : ""} ${esc(LX("pwq.oldHelp", "Once every device has synced since the change, you can forget them."))}</p><div class="fl-inline"><button type="button" class="btn sm ${PX.forgetArm ? "danger" : ""}" data-act="px-enc-forget">${esc(PX.forgetArm ? LX("pwq.forgetConfirm", "Forget them: data sealed with them won't open here") : LX("pwq.forget", "Forget old keys"))}</button></div>`;
+}
+ACT["px-enc-forget"] = () => {
+  if (!PX.forgetArm) { PX.forgetArm = true; pxRefresh(); setTimeout(() => { PX.forgetArm = false; pxRefresh(); }, 5000); return; }
+  PX.forgetArm = false; const n = SyncEnc.forgetOld(); PX.encMsg = LX("pwq.forgot", "Forgot {n} older key(s) on this device.", { n }); PX.encKind = "ok"; pxRefresh();
+};
+
 ACT["form:px-enc-join"] = f => { const pass = f.pass.value, rem = f.remember.checked; f.reset(); if (!pass) return; pxEncRun(pass, derive => SyncEnc.enable(pass, { remember: rem, derive })); };
 ACT["form:px-enc-unlock"] = f => { const pass = f.pass.value, rem = f.remember.checked; f.reset(); if (!pass) return; pxEncRun(pass, derive => SyncEnc.unlock(pass, { remember: rem, derive })); };
 ACT["px-enc-remember"] = el => { SyncEnc.setRemember(el.checked); };

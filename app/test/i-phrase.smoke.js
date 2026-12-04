@@ -108,7 +108,7 @@ async function startServer() {
     const raw = await (await get("/v1/data", TOKEN)).text();
     const opens = await A.ev(async ([raw, w1, w2]) => {
       const env = TrellisSync.asEnvelope(raw); if (!env) return "no envelope";
-      const tryKey = async w => { try { await TrellisSync.openEnvelope(env, await TrellisSync.deriveKey(w, env.salt, env.kdf ? env.kdf.iterations : TrellisSync.ENC_ITER)); return true; } catch (e) { return false; } };
+      const tryKey = async w => { try { await TrellisSync.openEnvelope(env, await TrellisSync.deriveKey(w, env.salt, env.kdf || TrellisSync.ENC_ITER)); return true; } catch (e) { return false; } };
       return { old: await tryKey(w1), now: await tryKey(w2) };
     }, [raw, words, words2]);
     ok(opens.old === false && opens.now === true, "the server copy opens with the new words, not the old: " + JSON.stringify(opens));

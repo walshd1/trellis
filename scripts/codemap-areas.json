@@ -1934,6 +1934,28 @@
    "area": "security",
    "to": "js/security/recovery-phrase.js",
    "note": "Lazy: the 12-word recovery phrase (BIP-39 English wordlist encoding) for sync encryption and the direct-sync recovery code (FULL-ANYTYPE 103)."
+  },
+  "js/security/pass-ui.js": {
+   "area": "security",
+   "to": "js/security/pass-ui.js",
+   "note": "Lazy (group passcheck): strength meter, checks and Generate a passphrase for new sync and app-lock passphrases (package l-crypto)."
+  },
+  "js/sync/kdf-worker.js": {
+   "area": "sync",
+   "to": "js/sync/kdf-worker.js",
+   "note": "Worker started by lib/kdf.js for one Argon2id derivation, off the main thread and outside the page's CSP (package l-crypto)."
+  },
+  "lib/common-passwords.js": {
+   "area": "security",
+   "note": "Lazy (group passcheck): the 10,000 most common passwords (zxcvbn list, MIT), generated."
+  },
+  "lib/kdf.js": {
+   "area": "sync",
+   "note": "Lazy: Argon2id for sync keys through the vendored hash-wasm build; parameters and strict limits (package l-crypto)."
+  },
+  "lib/pass-strength.js": {
+   "area": "security",
+   "note": "Lazy (group passcheck): rules for new passphrases (12 characters, blocklist, names, e-mail), estimate and generator (package l-crypto)."
   }
  },
  "split": {}

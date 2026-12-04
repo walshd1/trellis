@@ -75,6 +75,10 @@ const VENDOR = [
   // never at start-up, so it is cached on first use, not precached. optional: a build that cannot fetch it still succeeds
   // and the app falls back to the CDN copy (same pin); a copy that doesn't match the pin is still refused.
   { pkg: "mermaid", version: "10.9.1", file: "mermaid.min.js", from: "dist/mermaid.min.js", integrity: "sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr", optional: true },
+  // Argon2id for sync passphrases (package l-crypto): hash-wasm's argon2 build (MIT, 29 kB, WebAssembly embedded). Never at
+  // start-up: lib/kdf.js runs it in js/sync/kdf-worker.js on the first key derivation (main thread / CDN pin as fallback).
+  // server/scripts/vendor.js copies the same pinned file for the `trellis` client.
+  { pkg: "hash-wasm", version: "4.12.0", file: "argon2.umd.min.js", from: "dist/argon2.umd.min.js", integrity: "sha384-tP0Wy54CKmng7i9EoTlPySD0hBx6Octj0VS6MfwlnUu111MPa+JLm0CCbep6XJ1W" },
   // Offline speech (wave H): whisper.cpp for WebAssembly, the single-thread build of @fugood/node-whisper-wasm (MIT, 4.1 MB +
   // 130 kB). Never loaded at start-up or precached: js/ai/stt-local.js fetches both after the user downloads a speech model
   // (Settings → AI → Voice capture), checks the same SHA-384s (its BUILTIN table) and keeps them in Cache Storage;

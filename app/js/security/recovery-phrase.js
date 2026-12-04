@@ -101,7 +101,7 @@ const RecoveryPhrase = (() => {
    * sign-in registers must be the ones the encryption uses. False while locked or off. */
   async function matches(p) {
     const ring = SyncEnc.ring; if (!ring.on || !ring.hasKey()) return false;
-    try { return (await TrellisSync.exportKey(await TrellisSync.deriveKey(p, ring.salt, ring.iterations))) === (await TrellisSync.exportKey(ring.getKey(ring.salt))); } catch (e) { return false; }
+    try { return (await TrellisSync.exportKey(await TrellisSync.deriveKey(p, ring.salt, ring.kdf))) === (await TrellisSync.exportKey(ring.getKey(ring.salt))); } catch (e) { return false; }
   }
   /** Remember (device meta rpSignin) the encryption salt the registered words open, so a later key change can be noticed. */
   const markSignin = () => { const s = SyncEnc.state(); meta().set("rpSignin", { salt: s.salt || null, at: Date.now() }); };

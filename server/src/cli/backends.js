@@ -108,12 +108,21 @@ function snapshotOps(getSnap, mutate) {
 function keyring({ config, env, ask, storeKey = false }) {
   const keys = new Map(); let pending = null;
   async function keyFor(envelope) {
-    const k = E.kdfOf(envelope); const id = `${k.salt}#${k.iterations}`;
+    const k = E.kdfOf(envelope); const id = k.id;
     if (keys.has(id)) return keys.get(id);
     const c = config.load(); let key = null;
-    const stored = c.encKey && c.encKey.salt === k.salt && c.encKey.iterations === k.iterations && typeof c.encKey.key === "string";
+    // a stored key names its salt and settings: iterations (PBKDF2, as before) or kdf (Argon2id, package l-crypto)
+    const sameKdf = e => (k.kdf ? !!e.kdf && e.kdf.name === "argon2id" && e.kdf.m === k.kdf.m && e.kdf.t === k.kdf.t && e.kdf.p === k.kdf.p : !e.kdf && e.iterations === k.iterations);
+    const stored = c.encKey && c.encKey.salt === k.salt && sameKdf(c.encKey) && typeof c.encKey.key === "string";
     if (stored) key = await E.importKey(c.encKey.key);
-    else key = await E.deriveKey(env.TRELLIS_PASSPHRASE || (await ask("Sync passphrase: ")), k.salt, k.iterations);
+    else {
+      // a stored key for another salt or settings: a device moved the library to a new key (passphrase change, or Argon2id,
+      // package l-crypto). Say so rather than only asking for the passphrase.
+      const stale = !!(c.encKey && typeof c.encKey.key === "string");
+      let pass = env.TRELLIS_PASSPHRASE;
+      if (!pass) { try { pass = await ask("Sync passphrase: "); } catch (e) { if (stale && e instanceof CliError) throw new CliError("the sync data is now sealed with a newer key than the one stored for this client (a device changed the passphrase or moved to Argon2id): set TRELLIS_PASSPHRASE once, with --store-key to keep the new key", e.exitCode || 2); throw e; } }
+      key = await E.deriveKey(pass, k.salt, k.kdf || k.iterations);
+    }
     keys.set(id, key);
     if (storeKey && !stored) pending = { key, kdf: k };
     return key;
@@ -149,7 +158,7 @@ function encryptedBackend(client, { token, config, env, ask, storeKey = false })
     if (dev && c) { s.seen[dev] = Math.max(Number(s.seen[dev]) || 0, c); config.saveState(); }
     cur = { snap: parseSnap(o.text), etag: r.etag, meta, kdf: E.kdfOf(envl), key: k };
     const p = takePending(); // --store-key: the derived key (never the passphrase) goes into the 0600 config
-    if (p) config.save(Object.assign({}, config.load(), { encKey: { salt: p.kdf.salt, iterations: p.kdf.iterations, key: await E.exportKey(p.key) } }));
+    if (p) config.save(Object.assign({}, config.load(), { encKey: Object.assign({ salt: p.kdf.salt }, p.kdf.kdf ? { kdf: p.kdf.kdf } : { iterations: p.kdf.iterations }, { key: await E.exportKey(p.key) }) }));
     return cur;
   }
   async function push(snap, base) {
@@ -157,7 +166,10 @@ function encryptedBackend(client, { token, config, env, ask, storeKey = false })
     const ctr = Math.max((Number(s.ctr) || 0) + 1, now); s.ctr = ctr;
     const vector = base.meta && base.meta.vector && typeof base.meta.vector === "object" ? base.meta.vector : {};
     const body = Object.assign({}, snap, { deviceId, deviceName: `trellis CLI (${os.hostname().slice(0, 40)})`, savedAt: now });
-    const meta = Object.assign({ deviceId, savedAt: now, ctr, vector }, base.meta && base.meta.partial === true ? { partial: true } : {});
+    // gen / retired: the key generation sealed in the copy read (package l-crypto), kept since this writes under the same key
+    const bm = base.meta || {};
+    const meta = Object.assign({ deviceId, savedAt: now, ctr, vector }, bm.partial === true ? { partial: true } : {}, Number.isSafeInteger(bm.gen) ? { gen: bm.gen } : {}, Array.isArray(bm.retired) ? { retired: bm.retired.slice(0, 32) } : {});
+
     const envl = await E.seal(JSON.stringify(body), base.key, base.kdf, meta);
     s.seen[deviceId] = ctr; config.saveState();
     const q = "?vector=" + Buffer.from(JSON.stringify(vector)).toString("base64url");

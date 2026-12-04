@@ -99,10 +99,14 @@ const DevicesUI = (() => {
     const c = cfg(); const guid = c.devGuid || DA.newGuid(); const cred = await credFor(guid);
     if (!cred) return;
     if (guid !== c.devGuid) save({ devGuid: guid });
-    const put = token => api("/v1/devices/" + encodeURIComponent(c.deviceId) + "/credential", { method: "PUT", token, body: { credential: cred, others: "remove" } });
+    // rekeyKeep (js/sync/devices.js, package l-crypto): this device followed a newer key generation or moved to Argon2id;
+    // only its own credential changes and the other devices stay signed in. A passphrase change removes them.
+    const keep = !!c.rekeyKeep; const body = keep ? { credential: cred } : { credential: cred, others: "remove" };
+    const put = token => api("/v1/devices/" + encodeURIComponent(c.deviceId) + "/credential", { method: "PUT", token, body });
     let r = await put(c.token); const again = r.status === 401 && !TrellisDevices.removal({ status: r.status, body: r.json });
     if (again) r = await put(cred);
-    if (r.status === 200) { save({ token: cred, devGuid: guid, rekey: null }); if (r.json && (r.json.removed || again)) toast(T("rekeyed", "The encryption key changed: your other devices were signed out. Add them again in Settings → Sync → Devices.")); return; }
+    if (r.status === 200) { save({ token: cred, devGuid: guid, rekey: null, rekeyKeep: null }); if (!keep && r.json && (r.json.removed || again)) toast(
+T("rekeyed", "The encryption key changed: your other devices were signed out. Add them again in Settings → Sync → Devices.")); return; }
     const rm = TrellisDevices.removal({ status: r.status, body: r.json }); if (rm) removed(rm);
   }
 
@@ -386,7 +390,7 @@ const DevicesUI = (() => {
     try {
       await lzJS("security/recovery-phrase"); const RP = globalThis.RecoveryPhrase; const p = RP.normalise(text); await RP.wordsToBytes(p);
       const st = SyncEnc.state(); const ring = SyncEnc.ring;
-      if (st.on && st.unlocked && (await TrellisSync.exportKey(await TrellisSync.deriveKey(p, ring.salt, ring.iterations))) === (await TrellisSync.exportKey(ring.getKey(ring.salt)))) return true;
+      if (st.on && st.unlocked && (await TrellisSync.exportKey(await TrellisSync.deriveKey(p, ring.salt, ring.kdf))) === (await TrellisSync.exportKey(ring.getKey(ring.salt)))) return true;
       return (await api("/v1/recovery", { token: await RP.signInToken(p) })).status === 200;
     } catch (e) { return false; }
   }

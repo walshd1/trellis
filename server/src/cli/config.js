@@ -3,7 +3,7 @@
  * Configuration and local state of the `trellis` command-line client.
  *
  * Directory: $TRELLIS_CONFIG_DIR, else $XDG_CONFIG_HOME/trellis, else ~/.config/trellis (created with mode 0700).
- *   config.json        {url, token, insecureHttp?, deviceId, encKey?: {salt, iterations, key}}  — mode 0600, enforced:
+ *   config.json        {url, token, insecureHttp?, deviceId, encKey?: {salt, iterations | kdf, key}}  — mode 0600, enforced:
  *                      a file other users can read (any group / other permission bit) is refused, never read.
  *   state.json         working set (short ids), undo journal, started tasks, the active context, the encrypted-mode replay
  *                      counters — mode 0600.

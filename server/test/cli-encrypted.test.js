@@ -118,3 +118,51 @@ describe("CLI-E encrypted sync spaces", { skip: haveApp ? false : "the app (app/
     assert.equal(r.code, 1); assert.match(r.err, /rolled back or replayed/);
   });
 });
+
+// Package l-crypto: Argon2id sync keys (app/lib/kdf.js, vendored as server/vendor/kdf.js with the hash-wasm build). The client
+// reads and writes both PBKDF2 (above) and Argon2id data under the key it was sealed with, keeps the sealed key generation,
+// and its stored key (--store-key) names the key-derivation settings.
+describe("CLI-E Argon2id sync keys (l-crypto)", { skip: haveApp ? false : "the app (app/js/sync/sync.js) is not next to the server" }, () => {
+  let h, S, ring, cfg;
+  const now = Date.now();
+  const task = (id, title) => ({ v: 2, id, title, notes: "", status: "next", contexts: [], tags: [], priority: 0, createdAt: now - 1000, updatedAt: now - 1000, deletedAt: null });
+  const snap = tasks => ({ format: "trellis-sync", version: 1, deviceId: "app-2", deviceName: "Laptop", savedAt: Date.now(), tasks, projects: {}, pages: {}, settings: {}, settingsMeta: {}, settingsTombstones: {}, tombstones: {} });
+  const cli = (argv, o = {}) => runCli(h, argv, Object.assign({ config: cfg, env: { TRELLIS_PASSPHRASE: PASS } }, o));
+  before(async () => {
+    h = await startApp(); cfg = tmpConfig();
+    S = require(APP_SYNC);
+    ring = S.Keyring({ on: true, auto: true }); await ring.unlock(PASS); // as the app's SyncEnc: a new salt is Argon2id
+    const env = JSON.parse(await ring.encode(JSON.stringify(snap({ g1: task("g1", "Argon sealed") })), { deviceId: "app-2", savedAt: Date.now() }));
+    assert.equal(env.kdf.name, "argon2id");
+    assert.equal((await h.api("PUT", "/v1/data", { body: env })).status, 200);
+  });
+  after(() => h.close());
+
+  test("CLI-E-06 reads and writes Argon2id data; the app opens the result, same salt, settings and generation", async () => {
+    let r = await cli(["--json", "list"]); assert.equal(r.code, 0, r.err);
+    assert.deepEqual(JSON.parse(r.out).map(t => t.title), ["Argon sealed"]);
+    r = await cli(["add", "Argon", "from", "the", "terminal"]); assert.equal(r.code, 0, r.err);
+    const env = (await h.api("GET", "/v1/data")).json;
+    assert.deepEqual(env.kdf, { name: "argon2id", m: 65536, t: 3, p: 1 }); assert.equal(env.salt, ring.salt);
+    const s = S.parseSnapshot(await ring.decode(JSON.stringify(env)));
+    assert.deepEqual(Object.values(s.tasks).map(t => t.title).sort(), ["Argon from the terminal", "Argon sealed"]);
+    assert.equal(ring.lastMeta.gen, 0, "the sealed generation is kept");
+  });
+
+  test("CLI-E-07 --store-key keeps the Argon2id settings with the derived key; a wrong passphrase is refused", async () => {
+    let r = await cli(["list"], { env: { TRELLIS_PASSPHRASE: "wrong passphrase" } });
+    assert.equal(r.code, 3); assert.match(r.err, /passphrase is wrong/);
+    r = await cli(["--store-key", "list"]); assert.equal(r.code, 0, r.err);
+    const k = fs.readFileSync(path.join(cfg, "config.json"), "utf8");
+    assert.ok(!k.includes(PASS)); assert.match(k, /"argon2id"/);
+    r = await cli(["--json", "list"], { env: { TRELLIS_PASSPHRASE: undefined } }); assert.equal(r.code, 0, r.err);
+    assert.equal((await cli(["key", "forget"])).code, 0);
+  });
+
+  test("CLI-E-08 settings outside the accepted range are refused before any derivation", async () => {
+    const cur = await h.api("GET", "/v1/data");
+    const bad = Object.assign({}, cur.json, { kdf: { name: "argon2id", m: 4194304, t: 3, p: 1 } });
+    assert.equal((await h.api("PUT", "/v1/data", { body: bad, headers: { "If-Match": cur.headers.get("etag") } })).status, 200);
+    const r = await cli(["list"]); assert.notEqual(r.code, 0); assert.match(r.err, /key-derivation settings/);
+  });
+});

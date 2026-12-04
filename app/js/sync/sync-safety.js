@@ -28,13 +28,17 @@
     SETTINGS_SECTIONS.push({ id: "w11x-rot", title: () => L("rotTitle", "Change sync passphrase"), html: () => {
       const st = SyncEnc.state(); if (!st.on || !st.unlocked) return "";
       return `<p class="muted">${escH(L("rotHelp", "Encrypts your sync data with a new passphrase from the next sync on. Other devices then ask for the new passphrase."))}</p>${typeof TrellisDevices === "object" && TrellisDevices.active() ? `<p class="muted" data-dv-rotwarn>${escH(LX("dev.rotWarn", "Your other devices will be signed out of the sync server and need to be added again (Settings → Sync → Devices). This device stays signed in."))}</p>` : ""}
-        <form class="fl-inline" data-form="w11x-rot" autocomplete="off"><label class="lbl">${escH(L("rotNew", "New passphrase"))}<input class="ctl" type="password" name="pass" minlength="8" autocomplete="new-password"></label><button class="btn">${escH(L("rotBtn", "Change passphrase"))}</button></form>
+        <form class="fl-inline" data-form="w11x-rot" autocomplete="off"><label class="lbl">${escH(L("rotNew", "New passphrase"))}<input class="ctl" type="password" name="pass" minlength="12" autocomplete="new-password" data-pw></label><button class="btn">${escH(L("rotBtn", "Change passphrase"))}</button>${pxPwExtras()}</form>
         ${R.msg ? `<p class="px-msg ${R.kind}" role="status" data-w11x-msg>${escH(R.msg)}</p>` : ""}`;
     } });
     if (typeof ACT !== "undefined") ACT["form:w11x-rot"] = async f => {
-      const pass = f.pass.value; f.reset();
-      if (!pass || pass.length < 8) { R.msg = L("rotWeak", "Use a passphrase of at least 8 characters."); R.kind = "err"; }
-      else { try { await SyncEnc.rotate(pass); R.msg = L("rotDone", "Passphrase changed. Sync now, then enter the new passphrase on your other devices."); R.kind = "ok"; } catch (e) { R.msg = Redaction.redact(String((e && e.message) || e)); R.kind = "err"; } }
+      const pass = f.pass.value;
+      // a new passphrase (package l-crypto): 12+ characters, not common, no names Trellis knows (lib/pass-strength.js)
+      const weak = await pxPwBlock(pass); // js/sync/sync-settings.js, which loads first
+      if (!weak) f.reset();
+      if (weak) { R.msg = weak; R.kind = "err"; }
+      else { try {
+ await SyncEnc.rotate(pass); R.msg = L("rotDone", "Passphrase changed. Sync now, then enter the new passphrase on your other devices."); R.kind = "ok"; } catch (e) { R.msg = Redaction.redact(String((e && e.message) || e)); R.kind = "err"; } }
       if (typeof window.refreshSettings === "function") window.refreshSettings();
     };
   }
