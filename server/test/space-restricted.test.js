@@ -145,7 +145,10 @@ describe("shared spaces: restricted projects (the read side of project roles)", 
     assert.equal((await h.api("GET", "/v1/tasks/tR1", { token: ed.token })).status, 404);
     assert.equal((await h.api("GET", "/v1/tasks/tR1", { token: ad.token })).status, 200);
     assert.equal((await h.api("GET", "/v1/projects/pR", { token: ed.token })).status, 404);
-    const projs = (await h.api("GET", "/v1/projects", { token: ed.token })).json; assert.ok(!JSON.stringify(projs).includes("pR"));
+    const projs = (await h.api("GET", "/v1/projects", { token: ed.token })).json;
+    // compare ids, not the JSON text: a random id or timestamp elsewhere in the answer can contain "pR" (flaked once in wave K)
+    const projIds = (Array.isArray(projs) ? projs : (projs.items || projs.projects || projs.data || [])).map(p => p && p.id);
+    assert.ok(projIds.length > 0 && !projIds.includes("pR"), JSON.stringify(projs));
     const pages = (await h.api("GET", "/v1/pages", { token: ed.token })).json.pages.map(p => p.id).sort();
     assert.deepEqual(pages, ["gO", "gS"]);
     assert.equal((await h.api("GET", "/v1/pages/gR2", { token: ed.token })).status, 404);
