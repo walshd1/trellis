@@ -39,6 +39,19 @@ Trellis runs in four places from one codebase:
 npm test
 ```
 
+[CONTRIBUTING.md](CONTRIBUTING.md) lists the faster suites and the checks CI runs.
+
+## More documentation
+
+| Document | For |
+|---|---|
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release, and known issues |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Running the sync server: deployment, HTTPS, backups, updates, monitoring, hardening |
+| [docs/native.md](docs/native.md) | Installing and building the desktop and mobile apps |
+| [docs/RELEASING.md](docs/RELEASING.md) | Cutting a release, signing secrets, verifying downloads, SBOM |
+| [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md) and [SECURITY.md](SECURITY.md) | Threat model; reporting a vulnerability |
+| [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Working on Trellis |
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

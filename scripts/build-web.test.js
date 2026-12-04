@@ -454,6 +454,14 @@ function workerRun(fn, n, edges, o) {
       for (const v of B.VENDOR) assert.ok(notes.includes(`\`${v.pkg}\``) && notes.includes(v.version), `THIRD_PARTY_NOTICES.md: ${v.pkg} ${v.version}`);
       for (const c of require("./sbom.js").webComponents()) assert.ok(notes.includes(c.name) && (!c.version || notes.includes(c.version)), `THIRD_PARTY_NOTICES.md: ${c.name} ${c.version || ""}`);
     });
+    t("OPERATIONS.md environment reference is current and lists every variable the server reads", () => {
+      const E = require("./env-reference.js");
+      assert.equal(fs.readFileSync(E.DOC, "utf8"), E.updated(), "run node scripts/env-reference.js");
+      const block = E.render();
+      for (const n of E.variables().keys()) assert.ok(block.includes("`" + n + "`"), n);
+      assert.ok(E.variables().has("TRELLIS_SYNC_TRUST_PROXY") && !block.includes("Read by `server/src/"), "every variable has a default and a purpose");
+      assert.equal(E.firstSentence("Listen address. More text (e.g. this)."), "Listen address.");
+    });
     t("mobile native projects take the root version (setup-native.js)", () => {
       const S = require(path.join(ROOT, "mobile", "scripts", "setup-native.js"));
       const g = S.gradleWithVersion(`android {\n    defaultConfig {\n        applicationId "app.trellis.tasks"\n        versionCode 1\n        versionName "1.0"\n    }\n}\n`, "2.0.0-beta.1");

@@ -1,0 +1,32 @@
+name: Security issue
+description: Do not use this form to report a vulnerability. It explains where to send it instead.
+labels: ["security"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Please report vulnerabilities privately
+
+        Public issues are visible to everyone, so **do not describe a vulnerability here**. Instead:
+
+        1. Open **Security → Advisories → Report a vulnerability** on this repository
+           (https://github.com/walshd1/trellis/security/advisories/new), or
+        2. e-mail the maintainers as described in [SECURITY.md](https://github.com/walshd1/trellis/blob/main/SECURITY.md).
+
+        SECURITY.md lists what to include, the scope and how quickly we answer.
+
+        Use this form only for **public, non-sensitive** security topics, such as a hardening idea or a question about
+        [docs/SECURITY-MODEL.md](https://github.com/walshd1/trellis/blob/main/docs/SECURITY-MODEL.md).
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmation
+      options:
+        - label: This is not a vulnerability report; it contains nothing that would help someone attack a Trellis user or server.
+          required: true
+  - type: textarea
+    id: topic
+    attributes:
+      label: Topic
+    validations:
+      required: true

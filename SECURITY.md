@@ -2,15 +2,23 @@
 
 ## Supported versions
 
-Security fixes go into the latest release of the Trellis app (web, PWA, desktop, mobile) and of the Trellis Sync server
-(`server/`). Older releases are not patched; update to the latest one.
+The app (web, PWA, desktop, mobile), the Trellis Sync server (`server/`) and the `trellis` CLI share one version number.
+
+| Version | Supported |
+| --- | --- |
+| 2.0.x pre-releases (2.0.0-beta.N, 2.0.0-rc.N) | Yes: fixes go into the next pre-release; update to the newest one |
+| 2.0.0 and later 2.x releases | Yes, once released: the latest minor release gets security fixes |
+| 1.x (the earlier web-only app and sync server 1.0.0) | No |
+
+Older releases are not patched; update to the latest one. The sync server reports its version at `GET /health`.
 
 ## Reporting a vulnerability
 
 Please report vulnerabilities privately, not in a public issue:
 
-- use GitHub's **"Report a vulnerability"** (Security → Advisories → New draft advisory) on this repository, or
-- e-mail the maintainers at the address listed on the repository's profile, with "Trellis security" in the subject.
+- use GitHub's private vulnerability reporting: **Security → Advisories → Report a vulnerability** on this repository
+  (<https://github.com/walshd1/trellis/security/advisories/new>), or
+- e-mail the maintainers at the address listed on the repository owner's GitHub profile, with "Trellis security" in the subject.
 
 Include what you found, the version or commit, the steps or a proof of concept, and the impact you expect. If the report
 involves data you obtained, include only what is needed to show the problem.
@@ -42,7 +50,13 @@ withholds data; self-XSS that needs the victim to paste code into the developer 
 
 ## Running the server safely
 
-See `server/README.md` (configuration) and `docs/SECURITY-MODEL.md` (threat model, residual risks). In short: serve it over
+See [docs/OPERATIONS.md](docs/OPERATIONS.md) (deployment, HTTPS, hardening checklist), `server/README.md` (configuration)
+and `docs/SECURITY-MODEL.md` (threat model, residual risks). In short: serve it over
 HTTPS (set `TRELLIS_SYNC_TRUST_PROXY=1` only behind your own proxy), use long random tokens or `TRELLIS_SYNC_TOKEN_HASHES`, give
 each person their own token, set `TRELLIS_SYNC_STORAGE_QUOTA_BYTES` on shared servers, and keep `DATA_DIR` private
 (it holds `_secrets.json`, `_audit.log` and the Web Push keys).
+
+## Verifying a release
+
+Each GitHub Release carries `SHA256SUMS`, a CycloneDX software bill of materials and build-provenance attestations; see
+[docs/RELEASING.md](docs/RELEASING.md#verifying-a-download).

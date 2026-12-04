@@ -1,0 +1,86 @@
+# Contributing to Trellis
+
+Thanks for helping. This page covers how to set up, test and send a change. By taking part you agree to the
+[Code of Conduct](CODE_OF_CONDUCT.md). Security problems go to the private channel in [SECURITY.md](SECURITY.md), never to a
+public issue.
+
+## Set up
+
+- Node.js 22 or newer. `npm ci` at the repository root installs the test and build tooling (Playwright, TypeScript) and the
+  browser libraries the builds vendor.
+- The web app in `app/` has no build step: open `app/index.html`, or serve the folder.
+- The sync server in `server/` uses Node.js built-ins only: `cd server && npm start` (no install). It must stay
+  dependency-free; CI fails if `server/package.json` gains a dependency.
+- Desktop (`desktop/`, Tauri v2) needs Rust; mobile (`mobile/`, Capacitor) needs Android Studio or Xcode. See
+  [docs/native.md](docs/native.md).
+
+## Run the tests
+
+| What | Command |
+|---|---|
+| Everything (unit + Playwright smoke suites, slow) | `npm test` |
+| Unit tests only (fast) | `npm run test:unit` |
+| One suite | `node app/test/<name>.test.js` or `node app/test/<name>.smoke.js` |
+| Suites matching a pattern | `node scripts/run-tests.js --match='^docs-'` |
+| Build scripts, version, SBOM, notices | `node scripts/build-web.test.js` |
+| Sync server | `cd server && node --test test/*.test.js` |
+| Type check | `npm run typecheck` |
+| Desktop Rust code | `cd desktop/src-tauri && cargo test --lib` |
+
+The smoke suites need Chromium: `npx playwright install chromium` once. Suites that serve the page through the sync server
+refuse a checkout inside a hidden folder (a path containing `/.something/`); run them from a normal path.
+
+Before you open a pull request, also run the generated-file and ratchet checks that CI runs:
+
+```bash
+node scripts/codemap.js --check        # docs/CODEMAP.md is current (run without --check to regenerate)
+node scripts/i18n-embed.js --check     # locale fallback scripts are current
+node scripts/preload-sync.js --check
+node scripts/version.js --check        # every file carries the same version
+node app/test/arch.test.js && node app/test/dups.test.js && node app/test/comments.test.js
+```
+
+If you change a file under `app/lib/` that the server uses, refresh the server's copy: `cd server && node scripts/vendor.js ../app`
+and commit the `server/vendor` diff.
+
+## How the code is organised
+
+- [app/CONTRACT.md](app/CONTRACT.md) and [app/UI-CONTRACT.md](app/UI-CONTRACT.md): extension points (`Hooks`, `Pipes`,
+  `Layers`, registries), lazy groups and shared helpers. Use an extension point; never reassign another file's functions
+  (the architecture ratchet counts wrappers and only lets the number fall).
+- [docs/CODEMAP.md](docs/CODEMAP.md): every script, its feature folder and its tests.
+- [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md): the guarantees a change must keep.
+- New interface strings go through i18n (English in `app/js/i18n`, new keys listed in `app/locales/pending.json`).
+- Every function of 160 bytes or more gets a doc comment; every new file gets a header saying what it is, what loads it and
+  which tests cover it.
+
+## The clean-room rule
+
+Trellis reimplements *behaviour* that other tools document; it contains no code from them. When you work on a feature that
+another product has:
+
+- **Do** read that product's user documentation, help pages, screenshots and public behaviour, and describe the behaviour in
+  your own words in the test and the commit.
+- **Do not** read, copy or translate the source code of Plane, Mindwtr, Vikunja, AppFlowy, AFFiNE, Anytype or Zettlr (all
+  under copyleft licences), or of any other tool whose licence is incompatible with MIT. If you have read such code for the
+  feature you are building, say so in the pull request and let someone else write it.
+- Code adapted from permissively licensed projects (for example Super Productivity, MIT) is allowed only with a marked block
+  in the source naming the original path, and an entry in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- A new runtime library needs a licence compatible with MIT, an exact version pin with a SHA-384 in `scripts/build-web.js`
+  `VENDOR`, and a row in THIRD_PARTY_NOTICES.md (`node scripts/build-web.test.js` checks both).
+
+## Commits and pull requests
+
+- **Small pull requests.** One fix or one feature per pull request; split refactors from behaviour changes. A reviewer should
+  be able to read the diff in one sitting.
+- **Every bug fix comes with a regression test** that fails without the fix, in the existing suite of that area.
+- **Commit messages:** a short summary line in the imperative or as a noun phrase (`Fix reminder at planned time`,
+  `build: one version for every deliverable`), an optional `area:` prefix (`build:`, `server:`, `docs:`, `ci:`, `deps:`),
+  a blank line, then what changed and why, and the tests that cover it.
+- Don't commit generated or local files: `node_modules`, `dist/`, `app/vendor/`, screenshots, logs or `.env` files.
+- Fill in the pull request template; CI must pass (see [.github/workflows/ci.yml](.github/workflows/ci.yml)).
+
+## Releases
+
+Maintainers cut releases as described in [docs/RELEASING.md](docs/RELEASING.md); user-visible changes go into
+[CHANGELOG.md](CHANGELOG.md) under "Unreleased" in the pull request that makes them.

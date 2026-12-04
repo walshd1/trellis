@@ -378,7 +378,8 @@ Tests: `npm test` (includes `app/test/platform.smoke.js`, which builds and serve
 ## Release builds and signing
 
 Push a tag `v*` (or run *Release* manually) to build everything into a draft GitHub Release. Signing is
-optional; each step runs only if its secrets exist.
+optional; each step runs only if its secrets exist. The full release process (version bump, checksums, SBOM,
+attestations) is in [RELEASING.md](RELEASING.md).
 
 | Secret / variable | Used for |
 |---|---|
@@ -386,6 +387,7 @@ optional; each step runs only if its secrets exist.
 | `APPLE_CERT_P12_BASE64`, `APPLE_CERT_PASSWORD`, `APPLE_PROVISIONING_PROFILE_BASE64`, `APPLE_TEAM_ID` | Signed iOS IPA (an unsigned `.xcarchive` is always built) |
 | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` | macOS code signing (Developer ID Application certificate, base64 .p12) |
 | `APPLE_ID`, `APPLE_PASSWORD` (app-specific password), `APPLE_TEAM_ID` | macOS notarization |
+| `WINDOWS_CERTIFICATE` (base64 .pfx), `WINDOWS_CERTIFICATE_PASSWORD`; variable `WINDOWS_TIMESTAMP_URL` (optional) | Windows code signing of the .exe, NSIS setup and MSI |
 | Variable `TRELLIS_GOOGLE_CLIENT_ID` | Default Google OAuth client ID baked into builds |
 | Variable `TRELLIS_GOOGLE_IOS_SCHEME` | iOS reversed client ID URL scheme for Google sign-in |
 

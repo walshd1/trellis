@@ -1,0 +1,107 @@
+# Changelog
+
+All notable changes to Trellis are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). One version covers every deliverable (web app,
+PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js --check` keeps them in step.
+
+## [Unreleased]
+
+## [2.0.0-beta.1] - unreleased
+
+First public beta of Trellis 2. It merges the long-running `feat/sync-and-native` branch (966 commits since the 2.0 web app on
+`main`); see pull request #1 for the full description and the per-round `Tested:` commits for test results.
+
+### Added
+
+**Sync and collaboration**
+- Self-hosted Trellis Sync Server (`server/`, Node.js built-ins only): snapshot and delta sync with CRDT merge, end-to-end
+  encryption, REST API, capture webhook, attachments, calendar feed, CalDAV tasks, e-mail reminders and digests, an MCP
+  connector, an OmniProject broker binding, and the web app served at `/`.
+- Shared spaces with roles, a signed roster, end-to-end encrypted spaces, live presence and character-level co-editing;
+  per-member overlays and restricted projects (filtered on every read path, sync and live channel).
+- Per-device sign-in and remote removal (Settings → Sync → Devices): per-device credentials, approval by PIN, passkey or
+  recovery words, erase on removal, device notices; the library token becomes a setup key (`trellis setup-key rotate`).
+- Recovery-phrase sign-in for new web devices (off by default, revocable, follows a changed phrase).
+- Optional peer-to-peer sync between your own devices (WebRTC) and desktop LAN sync (mDNS), both off by default.
+
+**Native shells and the installed web app**
+- Tauri desktop app (Windows, macOS, Linux) and Capacitor mobile app (Android, iOS/iPadOS): native notifications, capture
+  endpoint, local REST API, folder sync; Android quick-settings capture tile and launcher shortcuts.
+- Installed web app (PWA): share target, file handlers, shortcuts (Quick entry with autofill), notification actions,
+  background sync, widgets, floating timer, notes and sticky notes.
+- `trellis` command-line client and terminal UI with bash/zsh/fish completion.
+
+**Features**
+- Block editor and pages, edgeless whiteboard, an object model with files as objects, database views with a filter builder,
+  document export (ODF, DOCX, XLSX, PDF).
+- Behaviour-parity waves for 14 reference tools (clean-room: behaviour only, no code copied). Round 11 audit
+  (`docs/benchmarks/SCORECARD.md`): from 92.5% (Things 3) to 100% (Plane) coverage.
+- Importers and integrations: Google Tasks two-way sync, Google Calendar two-way sync with your own client ID, Slack
+  reminders and capture through the sync server, GitHub / GitLab / Microsoft 365 task sources.
+- "Choose how Trellis works": per-user settings screen, presets modelled on other tools, a portable settings file.
+- Offline voice transcription with a whisper.cpp WebAssembly engine and a model you host; audio stays on the device.
+- 30 interface languages and an app lock.
+
+**Release engineering**
+- One version for every deliverable: `node scripts/version.js set <version>` / `--check` (package files, lockfiles, Tauri,
+  Cargo, Android versionName/versionCode, iOS marketing version and build number, the sync server's `/health`).
+- Software bill of materials: `node scripts/sbom.js` writes `dist/sbom.cdx.json` (CycloneDX 1.5); each release carries it.
+- Releases carry `SHA256SUMS` and build-provenance attestations; optional Windows code signing next to the existing macOS,
+  iOS and Android signing (`docs/RELEASING.md`).
+- Dependabot for npm, Cargo, GitHub Actions and the server's Docker base image.
+- `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, issue and pull request templates, `docs/OPERATIONS.md` (running the sync server).
+
+### Changed
+- Files grouped into feature folders with a generated code map (`docs/CODEMAP.md`); grab-bag files split.
+- All 179 function overrides replaced by named extension points (`Hooks`, `Pipes`, `Layers`, registries, `RenderPass`),
+  with order pins proving the order is unchanged; architecture, duplicate and comment-coverage ratchets.
+- Optional features load lazily and can be switched off under Features (AI, plug-ins, two-way calendar sync, time
+  tracking and others); start-up is about 240 scripts and 4.4 MB of code.
+- The sync server now reports the same version as the apps (it reported 1.0.0).
+- The in-app update check orders pre-releases before their release (2.0.0-beta.1 < 2.0.0).
+- CI and release workflows: actions pinned by commit SHA, least-privilege permissions, timeouts.
+
+### Security
+- Markdown sanitiser, client hardening and redaction filters cannot be removed or reordered once loaded, and fail closed.
+- Fixes from red-team rounds R10–R19, the app-lock and Files review, the network features review, desktop LAN sync
+  (mdns-sd 0.21.7 after a one-packet crash in 0.13), wave E and the shared-spaces review S11, each with a regression test.
+- Nine security design decisions built and documented in `docs/SECURITY-MODEL.md` (lock wording, private push previews,
+  ask-once link previews, refresh tokens in the OS keychain, the LAN own-segment rule and others).
+- Desktop dependencies: `cookie` 0.18.3 (RUSTSEC-2026-0594) and `url` 2.5.9 (RUSTSEC-2026-0592).
+- The server's Docker image now installs the vendored browser libraries at their pinned versions (it installed an older
+  DOMPurify that the build refused, then fetched from the CDN).
+
+### Fixed
+- Shared-space sync no longer drops items made during a sync, and deleted items no longer come back.
+- Changing the sync passphrase on a delta-sync server rewrites the whole sealed copy.
+- Seven places read a script-scope value through `window` and always got undefined (installed-app background sync, the
+  CRDT clock floor in encrypted spaces, the file index and others); architecture check ARCH-6 now catches the pattern.
+- Google Calendar sign-in from the web app completes after Google's redirect; page links inside callouts, toggles and
+  columns render; Settings keeps a choice made just after it opens; practice mode sends no reminders; installed plug-ins
+  get their whole API after a reload; Ctrl+Z undoes a block alignment; a file picked while the page loads is kept.
+- About 30 flaky tests fixed, six of them real race bugs.
+
+### Known issues / not verified
+- **Native code has never been compiled or run on a device in this project's test environment.** The desktop shell's
+  Rust code is checked by CI (`cargo check`, unit tests) only when GitHub Actions runs; the Android and iOS projects,
+  the native plug-ins (calendar, speech, share extension, App Intents) and the Android tile were written but not built.
+  The installers in this release come from the release workflow and have not been smoke-tested by hand. `docs/native.md`
+  has the manual checklist.
+- **Integrations were tested only against local fakes**: Google (Calendar, Tasks, Drive, OAuth), Microsoft 365, GitHub,
+  GitLab, Slack, Dropbox, AI providers and e-mail delivery. Real accounts may behave differently.
+- **Translations are machine-made** and have not been reviewed by native speakers; strings added after wave F are
+  English-only in the other languages until the next pass (`app/locales/pending.json`).
+- Offline speech was exercised with a synthetic model, not a real Whisper model; the phone recognisers never ran.
+- Real mDNS discovery between two machines, Google sign-in in the native shells and mobile LAN sync (not built, P7b)
+  are untested or missing.
+- The desktop and mobile apps' own self-hosted provider still keeps the library token in the keychain instead of a
+  per-device credential (planned in `docs/native.md`).
+- Releases are unsigned unless the signing secrets are configured; unsigned builds trigger OS warnings.
+- `npm audit` reports a high-severity DOMPurify advisory (GHSA-hrxw-jjj6-2g2j, `SAFE_FOR_TEMPLATES` bypass, fixed in
+  3.5.0). Trellis does not use `SAFE_FOR_TEMPLATES`, but the vendored copy should move to 3.5.x before 2.0.0.
+- The Capacitor CLI used to build the mobile app (6.x) depends on `tar` versions with path-traversal advisories; it runs
+  only on the build machine, and the fix needs Capacitor 8 (`@capacitor/cli` 8.x).
+- `cargo audit` lists unmaintained crates in the Tauri / GTK stack (warnings, no fixed versions available).
+
+[Unreleased]: https://github.com/walshd1/trellis/compare/v2.0.0-beta.1...HEAD
+[2.0.0-beta.1]: https://github.com/walshd1/trellis/compare/main...v2.0.0-beta.1
