@@ -314,10 +314,13 @@ const TrellisSync = (() => {
         // envelope v4 channels (channel()): their own seq streams, only once a channel was used
         ...(cfg.ch && typeof cfg.ch === "object" && Object.keys(cfg.ch).length ? { ch: JSON.parse(JSON.stringify(cfg.ch)) } : {}) }; },
       /** Derive keys for our salt and for the other key ids the sync data names. Without a salt of our own we make a random
-          one; salts named by the sync data are only read with (a salt is joined after an envelope opened with it, CRY-R2-03). */
+          one; salts named by the sync data are only read with (a salt is joined after an envelope opened with it, CRY-R2-03).
+          A key already held is kept: after a key rotation elsewhere a device asked for the new passphrase must not replace
+          the working key of its own (older) salt with one derived from the new passphrase, or it would seal its next copy
+          under a key no other device has (they then fail with bad_passphrase; k-data, test/wave11-sec.test.js W11X-U08). */
       async unlock(passphrase, salts = []) {
         if (!cfg.salt) { cfg.salt = newSalt(); cfg.fresh = true; cfg.adopted = false; cfg.prevSalt = null; changed(); }
-        const want = [...new Set([cfg.salt, ...salts])];
+        const want = [...new Set([cfg.salt, ...salts])].filter(id => !keys.has(id));
         for (const id of want) { const [s, it] = splitId(id); keys.set(id, await deriveKey(passphrase, s, it || ownIter())); }
         return cfg.salt;
       },
@@ -1041,6 +1044,10 @@ const SyncEnc = (() => {
       if (M()) M().set("syncEncKeys", null); persist();
     },
     lock() { ring.forget(); if (M()) M().set("syncEncKeys", null); remember = false; persist(); },
+    /** The person confirmed that the sync server was restored from a backup (Settings → Sync after a rollback error, k-data):
+        forget the highest counter seen per writer, so the next sync reads the older sealed copy and merges it with this
+        device's data (its newer changes and deletions win, as in any merge) and uploads the result, instead of refusing it. */
+    acceptOlder() { ring.configure({ seen: {}, seenIv: {} }); persist(); return true; },
     /** A paired device (js/sync/devices-ui.js): take the library's keys the approving device sealed to this one ({salt,
         iterations, keys: {salt: raw key base64}, phrase}). Encryption turns on with them and they are remembered on this
         device (there is no passphrase here to derive them again); nothing plain is read from the server afterwards. */

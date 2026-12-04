@@ -653,6 +653,18 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   still never loses data a device holds; a hidden batch returns with its sender's next snapshot or batch.
 - Per-writer rollback detection can't tell an old copy written by a device it has not heard from before; the merge's
   newest-edit-wins rules limit what a replayed older snapshot can do (it can't undo newer local edits or deletes).
+- A sync server restored from a backup serves sealed copies older than the ones its devices saw, which the rollback rule
+  refuses; nothing tells a restore from a replay. After a `rollback` error from "Sync now", Settings → Sync offers "The
+  server was restored: use its copy…" with a warning that it may otherwise be a replay; confirmed, the device forgets the
+  per-writer counters (`SyncEnc.acceptOlder`, `app/js/sync/sync.js`) and merges the older copy (newest edit wins, so its
+  own newer edits and deletes stay) and uploads the result. Someone who can trick the person into confirming can replay
+  an old copy once, with the same limits as above (k-data; app/test/k-backup.smoke.js KBK-03).
+- After a key rotation a device that already held the old key keeps writing under its own (older) salt once it is given
+  the new passphrase (it reads the new salt; it joins a salt only while nothing was written under its own, CRY-R2-03), so
+  its later copies still open with the old passphrase until it turns encryption off and on with the new one. With
+  per-device credentials the rotation removes the other devices, but one added again keeps its old salt the same way.
+  Asking for the new passphrase no longer replaces the key of that salt (which made its copies unreadable to the other
+  devices: k-data, app/test/wave11-sec.test.js W11X-U08, app/test/k-interrupt.smoke.js KIN-07).
 - The DOM safety net covers elements added after load; the event-attribute list is long but finite.
 - With DOMPurify loaded, `notesMarkdownHTML` keeps `data-*` attributes from raw HTML in a note (DOMPurify's default), so a note can contain a button carrying an app `data-act` (a click runs that in-app action, no script). Fix: `ALLOW_DATA_ATTR: false` in its DOMPurify call (`app/js/tasks/markdown-notes.js`, owned by the app red-team fixes; the app's own links are added after DOMPurify, so they are unaffected).
 - Document conversion runs LibreOffice, a large C++ parser, on files users upload. The server removes macros, scripts, objects

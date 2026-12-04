@@ -37,8 +37,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const readFix = (pid, f) => JSON.parse(fs.readFileSync(path.join(FIX, pid, f), "utf8"));
 /** Copy a folder recursively. */
 function copyDir(from, to) { fs.mkdirSync(to, { recursive: true }); for (const e of fs.readdirSync(from, { withFileTypes: true })) { const a = path.join(from, e.name), b = path.join(to, e.name); if (e.isDirectory()) copyDir(a, b); else fs.copyFileSync(a, b); } }
-/** Every file under dir → {relative path: contents}. */
-function filesOf(dir, base = dir, out = {}) { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) filesOf(f, base, out); else out[path.relative(base, f)] = fs.readFileSync(f, "utf8"); } return out; }
+/** Every file under dir → {relative path: contents}, without the running server's lock file (_server.lock, src/backup.js). */
+function filesOf(dir, base = dir, out = {}) { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) filesOf(f, base, out); else if (path.relative(base, f) !== "_server.lock") out[path.relative(base, f)] = fs.readFileSync(f, "utf8"); } return out; }
 /** This version's sync server on dataDir, serving this app/ → {base, stop}. */
 async function startServer(dataDir) {
   const port = await freePort();

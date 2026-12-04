@@ -890,13 +890,63 @@ WebDAV password is never stored. `TRELLIS_SYNC_WEBDAV_PROXY=0` turns the relay o
 
 ## Backup and restore
 
-The whole state is in `TRELLIS_SYNC_DATA_DIR`: one `data.json`, `integrations.json` (e-mail settings, source tokens) and `attachments/` per namespace, and `_secrets.json`, which holds only sha256 hashes of capture tokens and calendar, MCP, broker and email-in URLs. Writes are atomic (temp file, fsync, rename), so a plain file copy is consistent:
+### Backups
+
+The whole state is in `TRELLIS_SYNC_DATA_DIR`:
+
+- per library or shared space (a folder named by the token's hash): `data.json` (the copy, sealed when the library is
+  encrypted), `delta.json` (the delta log or encrypted relay), `integrations.json` (e-mail settings, source tokens) and
+  `attachments/` (sealed blobs for encrypted libraries);
+- `_secrets.json`: the device registry (each device's credential as a SHA-256 hash, removed devices, how each was added)
+  and the hashes of API, capture and member tokens and of calendar, MCP, broker and e-mail-in addresses; `_setup.json`
+  (setup keys); `_spaces.json` (shared spaces and their members);
+- the server's own keys (`_w10i.key`, `_imap.key`, `_publish.key`, `_vapid.json`) and `_audit.log`; `models/` holds
+  downloaded models only and can be fetched again.
+
+Back it up with the built-in tool, which may run while the server is serving:
 
 ```bash
-docker run --rm -v trellis-data:/data -v "$PWD":/backup alpine tar czf /backup/trellis-$(date +%F).tgz -C /data .
+trellis-sync-server backup /backups --data-dir /data        # writes /backups/trellis-backup-<UTC time>/
+trellis-sync-server verify /backups/trellis-backup-20261204T031500Z
+# Docker (mount a host folder for the backups):
+docker compose run --rm -v "$PWD/backups":/backups trellis-sync node src/server.js backup /backups
 ```
 
-To restore, stop the server, unpack the archive into the volume and start it again. A device can also restore by pushing its own snapshot, which merges into the server copy.
+It copies every file into `<folder>/data/` (files 0600, folders 0700; `--models` adds `models/`) and writes `backup.json`
+with each file's size and SHA-256. Every server write is a temporary file renamed over the target, so each copied file is
+whole; to make the files agree with each other the tool hashes the sources again and copies whatever changed meanwhile,
+until a pass finds nothing new (it warns if the server kept writing for 6 passes: the copy still restores safely, see
+below, but for an exact one stop the server or run it again). Keep backups as private as the data directory: they hold
+the server keys and the token hashes; encrypted libraries and their attachments stay sealed.
+
+A plain copy of a stopped server's folder (`tar czf … -C /data .`) is a valid backup too; it just has no checksums.
+
+### Restore
+
+1. Stop the server (restore refuses while `DATA_DIR/_server.lock` names a running process).
+2. `trellis-sync-server restore /backups/trellis-backup-… --data-dir /data` checks every file against `backup.json` first
+   (a damaged backup changes nothing). A data directory that holds anything is refused unless `--replace`, which moves the
+   old contents aside (`/data.before-restore-<time>`, or `/data/_before-restore-<time>/` on a mount point such as a
+   Docker volume) instead of deleting them. Docker: `docker compose stop trellis-sync`, then
+   `docker compose run --rm -v "$PWD/backups":/backups trellis-sync node src/server.js restore /backups/trellis-backup-… --replace`.
+3. Start the server. Each delta log or encrypted relay starts a new epoch, so devices that synced after the backup was
+   taken run the snapshot exchange: it merges the restored copy with what they hold and uploads what the backup lacked.
+   Nothing is lost as long as one device still holds each change, and nothing is duplicated (records keep their ids).
+
+What to expect afterwards:
+
+- **Encrypted libraries.** A device that read a sealed copy written after the backup refuses the restored one as older
+  than what it saw (the replay protection, docs/SECURITY-MODEL.md). After "Sync now", Settings → Sync shows "The server
+  was restored: use its copy…"; confirmed on one device, it merges and uploads, and the other devices continue by
+  themselves (they read that newer copy). Do this only when you did restore the server.
+- **Devices.** Devices, tokens and setup keys are as they were at the backup: a device added after it must be added
+  again, a device removed after it must be removed again, and a token or setup key rotated after it is back to the old
+  one.
+- **Shared spaces** come back with their members as of the backup; members' devices resync like any other.
+
+The drill is tested end to end: `test/backup.test.js` (round trip, refusals, new epochs) and
+`app/test/k-backup.smoke.js` (two browsers with an encrypted library, a 6 MB attachment, a single-device library: back
+up while serving, change things, destroy the folder, restore, resync, compare).
 
 ## Security notes
 

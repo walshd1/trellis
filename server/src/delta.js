@@ -259,7 +259,9 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     if (!log && !out.deltaInit && !out.deltaVector) { cache.delete(ns); return null; }
     if (enc) { // encrypted data: no plain change feed; the sealed snapshot is the encrypted relay's compaction base
       cache.delete(ns);
-      if (!log || log.mode !== "enc" || tooManyNodes(log)) log = newRelay(etag, log);
+      // a relay whose etag is not data.json's (a crash between the two writes, an edit by hand, a restored backup: k-data)
+      // starts a new epoch, as the plain log does, so devices past it run the snapshot exchange instead of continuing
+      if (!log || log.mode !== "enc" || (!out.deltaLog && log.etag !== cur.etag) || tooManyNodes(log)) log = newRelay(etag, log);
       // a compaction (PUT ?vector=): the snapshot carries every batch up to that vector (never past what the relay holds), so
       // those batches go; a device whose vector needs one reads the snapshot (fallback "truncated")
       if (out.deltaVector) {
