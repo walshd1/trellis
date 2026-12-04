@@ -89,7 +89,7 @@ function tagRecoverySecrets(store) {
 }
 
 function createApp(config, opts = {}) {
-  const { logger = createLogger(config.logLevel), clock = () => new Date() } = opts;
+  const { logger = createLogger(config.logLevel, undefined, { secrets: config.allowInsecureDev ? [] : config.tokens }), clock = () => new Date() } = opts;
   const store = new Store(config.dataDir, { maxDataBytes: config.maxDataBytes });
   const audit = createAudit(config, logger);
   auditSecrets(store, audit); // every token / secret address created or revoked lands in DATA_DIR/_audit.log
