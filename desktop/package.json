@@ -1,7 +1,7 @@
 {
   "name": "trellis-desktop",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.0.0-beta.1",
   "description": "Trellis desktop app (Tauri v2)",
   "license": "MIT",
   "scripts": {

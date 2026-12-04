@@ -26,6 +26,8 @@
  *             create a Share Extension target from ios/App/ShareExtension (Info.plist there) and an App Intents extension (or add
  *             TrellisIntents.swift to the App target), and give App, extension and intents the App Group
  *             group.app.trellis.tasks. Shared/TrellisQueue.swift belongs to all three.
+ *    Version: Android versionName / versionCode and iOS MARKETING_VERSION / CURRENT_PROJECT_VERSION from the root
+ *             package.json (scripts/version.js androidVersion / appleVersion).
  * 4. `npx cap sync <platform>`.
  * Pass --no-sync to skip step 4 (used by tests). Required as a module (tests), it only exports androidCaptureXml.
  */
@@ -84,7 +86,19 @@ ${[sc("new", "trellis://capture?sheet=1"), sc("voice", "trellis://capture?voice=
 `,
   };
 }
-if (require.main !== module) { module.exports = { androidCaptureXml }; return; }
+/* App version (scripts/version.js: the root package.json is the single source of truth). */
+const V = require(path.join(ROOT, "scripts", "version.js"));
+/** Set versionName / versionCode in the generated android/app/build.gradle text to version v (default: the root version). */
+function gradleWithVersion(gradle, v = V.rootVersion()) {
+  const { versionName, versionCode } = V.androidVersion(v);
+  return gradle.replace(/(\n\s*versionCode\s+)\d+/, `$1${versionCode}`).replace(/(\n\s*versionName\s+)"[^"]*"/, `$1"${versionName}"`);
+}
+/** Set MARKETING_VERSION (numeric) and CURRENT_PROJECT_VERSION (build number) in the generated App.xcodeproj/project.pbxproj text. */
+function pbxprojWithVersion(pbx, v = V.rootVersion()) {
+  const { marketingVersion, buildNumber } = V.appleVersion(v);
+  return pbx.replace(/(MARKETING_VERSION = )[^;]+;/g, `$1${marketingVersion};`).replace(/(CURRENT_PROJECT_VERSION = )[^;]+;/g, `$1${buildNumber};`);
+}
+if (require.main !== module) { module.exports = { androidCaptureXml, gradleWithVersion, pbxprojWithVersion }; return; }
 
 function patchAndroid() {
   const A = path.join(MOBILE, "android", "app", "src", "main");
@@ -205,7 +219,7 @@ public class MainActivity extends BridgeActivity {
             }
         }
     }`).replace(/(buildTypes\s*\{\s*release\s*\{)/, `$1\n            if (System.getenv("ANDROID_KEYSTORE_PATH")) { signingConfig signingConfigs.release }`));
-  write(gradleFile, g);
+  write(gradleFile, gradleWithVersion(g));
   console.log("patched android/");
 }
 
@@ -239,6 +253,8 @@ function patchIOS() {
   if (fs.existsSync(icon)) for (const f of fs.readdirSync(icon)) if (f.endsWith(".png")) fs.copyFileSync(path.join(RES, "icon-only.png"), path.join(icon, f));
   const splash = path.join(appDir, "Assets.xcassets", "Splash.imageset");
   if (fs.existsSync(splash)) for (const f of fs.readdirSync(splash)) if (f.endsWith(".png")) fs.copyFileSync(path.join(RES, "splash.png"), path.join(splash, f));
+  const pbx = path.join(MOBILE, "ios", "App", "App.xcodeproj", "project.pbxproj");
+  if (fs.existsSync(pbx)) write(pbx, pbxprojWithVersion(read(pbx)));
   console.log("patched ios/");
 }
 

@@ -415,6 +415,29 @@ function workerRun(fn, n, edges, o) {
       assert.ok(fs.existsSync(path.join(web, "js", "core", "version.js")) && /src="js\/core\/version\.js"/.test(fs.readFileSync(path.join(web, "index.html"), "utf8")));
       assert.equal(B.syncVersionFile(), false, "already in sync after a build");
     });
+    const V = require("./version.js");
+    t("all versions agree (scripts/version.js --check: packages, lockfiles, server, Tauri, Cargo, version.js)", () => {
+      assert.deepStrictEqual(V.check(), [], "run node scripts/version.js sync");
+      assert.equal(require(path.join(ROOT, "server", "package.json")).version, V.rootVersion(), "the server reports the app version at /health");
+    });
+    t("version codes order pre-releases before the release", () => {
+      const seq = ["1.9.9", "2.0.0-alpha.1", "2.0.0-beta.1", "2.0.0-beta.2", "2.0.0-rc.1", "2.0.0", "2.0.1", "2.1.0"];
+      const codes = seq.map(v => V.androidVersion(v).versionCode);
+      assert.deepStrictEqual(codes.slice().sort((a, b) => a - b), codes, codes.join(" < "));
+      assert.deepStrictEqual(V.appleVersion("2.0.0-beta.1"), { marketingVersion: "2.0.0", buildNumber: "2000031" });
+      assert.equal(V.wixVersion("2.0.0-beta.1"), "2.0.0.31"); assert.equal(V.wixVersion("2.0.0"), "2.0.0.99");
+      for (const bad of ["2.0", "2.0.0-beta", "2.0.0-dev.1", "2.0.0-beta.30", "v2.0.0"]) assert.throws(() => V.parse(bad), /2\.0|v2|must/, bad);
+      const P = require(path.join(ROOT, "app", "js", "platform", "platform.js"));
+      for (let i = 1; i < seq.length; i++) { assert.equal(P.compareVersions(seq[i], seq[i - 1]), 1, `${seq[i]} > ${seq[i - 1]}`); assert.equal(P.compareVersions(seq[i - 1], seq[i]), -1); }
+      assert.equal(P.compareVersions("v2.0.0-beta.1", "2.0.0-beta.1+build.7"), 0);
+    });
+    t("mobile native projects take the root version (setup-native.js)", () => {
+      const S = require(path.join(ROOT, "mobile", "scripts", "setup-native.js"));
+      const g = S.gradleWithVersion(`android {\n    defaultConfig {\n        applicationId "app.trellis.tasks"\n        versionCode 1\n        versionName "1.0"\n    }\n}\n`, "2.0.0-beta.1");
+      assert.match(g, /versionCode 2000031\n/); assert.match(g, /versionName "2\.0\.0-beta\.1"/);
+      const pbx = S.pbxprojWithVersion("\t\t\t\tCURRENT_PROJECT_VERSION = 1;\n\t\t\t\tMARKETING_VERSION = 1.0;\n\t\t\t\tMARKETING_VERSION = 1.0;\n", "2.0.0-beta.1");
+      assert.equal(pbx, "\t\t\t\tCURRENT_PROJECT_VERSION = 2000031;\n\t\t\t\tMARKETING_VERSION = 2.0.0;\n\t\t\t\tMARKETING_VERSION = 2.0.0;\n");
+    });
     console.log(`ok ${n} build checks`);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 })().catch(e => { console.error(e); process.exit(1); });

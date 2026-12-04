@@ -1,7 +1,7 @@
 {
   "name": "trellis",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.0.0-beta.1",
   "description": "GTD task manager for claude.ai, web, desktop and mobile",
   "license": "MIT",
   "scripts": {
@@ -13,7 +13,7 @@
     "typecheck": "tsc -p app/tsconfig.check.json",
     "arch": "node scripts/arch-metrics.js",
     "codemap": "node scripts/codemap.js",
-    "perf": "node scripts/perf.js",
+    "version:check": "node scripts/version.js --check",    "perf": "node scripts/perf.js",
     "perf:quick": "node scripts/perf.js --quick",
     "build:web": "node scripts/build-web.js web",
     "build:pwa": "node scripts/build-web.js pwa",

@@ -269,10 +269,20 @@ const TrellisPlatform = (() => {
     return out.sort((a, b) => a.start.localeCompare(b.start));
   }
 
-  /** Compare dotted versions ("v2.1.0" vs "2.0.9"): 1 when a is newer, -1 when older, 0 when equal. */
+  /** Compare dotted versions ("v2.1.0" vs "2.0.9"): 1 when a is newer, -1 when older, 0 when equal. A pre-release is
+   *  older than its release and pre-releases order by their identifiers (2.0.0-beta.1 < 2.0.0-beta.2 < 2.0.0-rc.1 < 2.0.0);
+   *  build metadata (+…) is ignored. */
   function compareVersions(a, b) {
-    const n = v => String(v || "").trim().replace(/^v/i, "").split(/[.+-]/).slice(0, 3).map(x => parseInt(x, 10) || 0);
-    const x = n(a), y = n(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? 1 : -1; } return 0;
+    const parts = v => { const s = String(v || "").trim().replace(/^v/i, "").split("+")[0]; const i = s.indexOf("-"); return [(i < 0 ? s : s.slice(0, i)).split(".").slice(0, 3).map(x => parseInt(x, 10) || 0), i < 0 ? null : s.slice(i + 1).split(".")]; };
+    const [x, xp] = parts(a), [y, yp] = parts(b);
+    for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? 1 : -1; }
+    if (!xp || !yp) return xp === yp ? 0 : xp ? -1 : 1;
+    for (let i = 0; i < Math.max(xp.length, yp.length); i++) {
+      const p = xp[i], q = yp[i]; if (p === q) continue; if (p == null) return -1; if (q == null) return 1;
+      const pn = /^\d+$/.test(p), qn = /^\d+$/.test(q);
+      if (pn && qn) return +p > +q ? 1 : -1; if (pn !== qn) return pn ? -1 : 1; return p > q ? 1 : -1;
+    }
+    return 0;
   }
   const pure = { compareVersions, hashId, localToMs, isPrivateHost, checkUrl, computeSchedule, parseDeepLink, captureMode, extractJSON, parsePropfind, mergeFallback, parseICS, expandICS, parseICSTime, syncFileName, SYNC_FILE_RE };
   if (!W || typeof document === "undefined") return pure;
