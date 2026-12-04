@@ -113,7 +113,7 @@ const DevicesUI = (() => {
   }
   /** The "this device was removed" dialog with "Ask to be added again". */
   function notice(o) {
-    const why = o.reason === "rotated" ? T("whyRotated", "The encryption key was changed on another device, so this device was signed out.") : o.reason === "signed-out" ? T("whySelf", "This device signed out of the library.") : T("whyRemoved", "It was removed from your library on another device and no longer syncs.");
+    const why = o.reason === "rotated" ? T("whyRotated", "The encryption key was changed on another device, so this device was signed out.") : o.reason === "signed-out" ? T("whySelf", "This device signed out of the library.") : o.reason === "phrase-off" ? T("whyPhraseOff", "This device was added with the recovery words, and phrase sign-in was turned off on another device, so it was removed.") : T("whyRemoved", "It was removed from your library on another device and no longer syncs.");
     openModal(`<div class="dv-dlg" data-dv-notice="${o.wiped ? "wiped" : "removed"}"><h2>${esc(T("removedTitle", "This device was removed"))}</h2><p>${esc(why)}</p>${o.wiped ? `<p>${esc(T("wiped", "Its Trellis data, keys and caches were erased from this device."))}</p>` : `<p class="muted">${esc(T("kept", "Its data stays on this device until you remove it."))}</p>`}
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button><button type="button" class="btn primary" data-act="dv-again">${esc(T("again", "Ask to be added again"))}</button></div></div>`);
   }

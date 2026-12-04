@@ -9,8 +9,9 @@
  *   IPH-03 Change recovery phrase…: new words shown and typed back; the key rotates and the sign-in token is replaced: the
  *          old words get 401 (and the key change signs the device added with them out, j-devices), the server copy no longer opens with the old words but
  *          does with the new ones; a third device signs in with the new words and its data decrypts
- *   IPH-04 Turn off (after a confirmation naming the loss of access): the words' sign-in token gets 401 at once (a device
- *          that signed in with them has since registered its own credential, j-devices, and keeps it until it is removed)
+ *   IPH-04 Turn off (after a confirmation naming the loss of access and listing the devices the words added): the words'
+ *          sign-in token gets 401 at once, and the device that signed in with them (it has since registered its own
+ *          credential, j-devices) is removed too, reason phrase-off (k-data); its next sync says why
  *   IPH-05 the sign-in update after a phrase change fails (503): the dialog says the key already rotated and the old words
  *          still sign in; Try again replaces the token (old 401, new 200)
  *   IPH-06 a typed passphrase rotation elsewhere: Settings warns the words may be out of date (Update… / Turn off), and
@@ -124,10 +125,20 @@ async function startServer() {
     ok((await get("/v1/data", cTok)).status === 200, "(the third device is signed in)");
     await A.ev(() => go("settings/sync")); await A.p.waitForSelector('.px-rp-signin [data-act="px-rp-off"]', { timeout: 10000 }); await A.p.click('.px-rp-signin [data-act="px-rp-off"]');
     await A.p.waitForSelector('#modalWrap [data-act="rp-off-go"]');
-    ok(/lose access at once/.test(await A.p.textContent("#modalWrap .rp-dlg")) && (await get("/v1/data", cTok)).status === 200, "Turn off asks first, saying signed-in devices lose access; nothing changed yet");
+    const cDev = ((await (await get("/v1/devices", TOKEN)).json()).devices || []).find(d => d.how === "recovery");
+    ok(!!cDev, "(the third device is listed as added with the recovery words)");
+    await A.p.waitForSelector('#modalWrap [data-rp-off-devices="1"]', { timeout: 10000 });
+    const offText = await A.p.textContent("#modalWrap .rp-dlg");
+    ok(/lose access at once/.test(offText) && (await get("/v1/data", cTok)).status === 200, "Turn off asks first, saying signed-in devices lose access; nothing changed yet");
+    ok(offText.includes(cDev.name) && /will be removed too/.test(offText) && /added by approval/.test(offText), "the confirmation lists the device the words added (" + cDev.name + ") and says approved devices stay");
     await A.p.click('#modalWrap [data-act="rp-off-go"]'); await A.p.waitForFunction(() => RecoveryPhrase.test.unregistered === 200, null, { timeout: 10000 });
     ok((await get("/v1/data", newTok)).status === 401 && (await get("/v1/events", newTok)).status === 401, "the words' sign-in token gets 401 at once");
-    ok((await get("/v1/data", cTok)).status === 200, "a device already added keeps its own credential until it is removed (Settings → Sync → Devices; j-devices)");
+    const cGone = await get("/v1/data", cTok); const cBody = await cGone.json().catch(() => ({}));
+    ok(cGone.status === 401 && cBody.code === "device_removed" && cBody.reason === "phrase-off", "the device the words added is removed with them (k-data): " + cGone.status + " " + cBody.reason);
+    ok(await A.ev(() => RecoveryPhrase.test.removedDevices === 1) && (await A.ev(() => syncNow("selfhosted-web").then(() => "ok", e => "err:" + e))) === "ok", "the turning-off device says one device was removed and keeps syncing");
+    await C.ev(() => syncNow("selfhosted-web").catch(() => 0));
+    await C.p.waitForSelector("#modalWrap [data-dv-notice]", { timeout: 20000 });
+    ok(/phrase sign-in was turned off/.test(await C.p.textContent("#modalWrap [data-dv-notice]")), "the removed device says why at its next sync");
     await A.ev(() => go("settings/sync")); await A.p.waitForFunction(() => { const e = document.querySelector(".px-rp-signin"); return e && e.dataset.rpState === "off"; }, null, { timeout: 10000 });
     ok(true, "Settings shows Off again");
 

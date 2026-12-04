@@ -387,7 +387,25 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     throw new HttpError(405, "method not allowed");
   }
 
-  return { auth, route, publicRoute, retired, settings, coarseIp, commitOf, _pairs: pairs };
+  /** The live devices of ns that were added with the recovery words (how "recovery": they signed in with the phrase
+   * sign-in token and registered, or a phrase sign-in approved their pairing), except the device making the request →
+   * [{id, name}]. */
+  async function addedByWords(ns, a) {
+    const { live } = await entries(ns);
+    return live.filter(e => e.how === "recovery" && e.id !== (a && a.deviceId)).map(e => ({ id: e.id, name: e.label || "" }));
+  }
+  /** Phrase sign-in turned off (DELETE /v1/recovery; package k-data): the devices the words added are removed too, since
+   * the words that authorised them are revoked. Devices added by approval or with the setup key stay; so does the device
+   * asking (it is the one acting). Each removal follows the library's "Erase removed devices" setting, reason
+   * "phrase-off". → the removed devices [{id, name}]. */
+  async function removeAddedByWords(ns, a) {
+    const list = await addedByWords(ns, a); const wipe = settings(ns).wipe; const out = [];
+    const byName = await actorName(ns, a);
+    for (const d of list) if ((await remove(ns, d.id, { wipe, reason: "phrase-off", by: who(a), byName })) >= 0) out.push(d);
+    return out;
+  }
+
+  return { auth, route, publicRoute, retired, settings, coarseIp, commitOf, addedByWords, removeAddedByWords, _pairs: pairs };
 }
 
 module.exports = { createDevices, commitOf, coarseIp, ID_RE, CRED_RE };

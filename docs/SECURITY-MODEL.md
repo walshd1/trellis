@@ -562,9 +562,12 @@ because it lacks the new key; it shows why and is added again by pairing. The ro
 the answer to a lost device that knew the key: remove it, then rotate.
 
 **Trade-offs and residual risks.** Any device of the library can remove any other (so a stolen unlocked device can remove the
-owner's other devices); the notices make that visible and the owner adds them back with the words. A device that signed in
-with the recovery words and registered itself keeps its own credential when phrase sign-in is turned off (remove it in the
-list); a phrase sign-in a device registered goes when that device is removed. The last-seen network is coarse but is still
+owner's other devices); the notices make that visible and the owner adds them back with the words. Turning phrase sign-in off
+removes the devices the words added (`how: "recovery"`: they registered with the phrase sign-in token, or a phrase sign-in
+approved their pairing), since the words that authorised them are revoked (package k-data; the confirmation lists them by
+name; reason `phrase-off`, erased per "Erase removed devices"); devices added by approval or with the setup key stay, and
+so does the device turning it off even when the words added it (it is the one acting; remove it in the list if wanted). A
+phrase sign-in a device registered goes when that device is removed. The last-seen network is coarse but is still
 metadata the server keeps. The erase needs the device online. Pairing codes are short-lived lookup values, not secrets: the
 6-digit comparison is what authenticates. The native apps (provider `selfhosted`, keychain entry `selfhosted-token`) still
 hold the library token; their migration is deferred (docs/native.md). Tests: `server/test/devices.test.js` DV-01–DV-12,
@@ -1007,15 +1010,19 @@ token, as it would a typed one). What changes, and is the point: anyone holding 
 reach the library on the server (write, delete), not only decrypt a copy; before, that needed the separate server token.
 
 **Revoking and changing it.** Settings → Sync shows the server's state (`GET /v1/recovery`: "On since <date>" / "Off").
-"Turn off phrase sign-in" asks first ("devices that signed in with the words lose access at once") and sends `DELETE`:
+"Turn off phrase sign-in" asks first ("devices that signed in with the words lose access at once", plus the list of devices
+the words added) and sends `DELETE`:
 the token gets 401 on the very next request on every route (snapshot and delta sync, REST, CalDAV, events, token
 management: authentication looks the hash up per request), the event streams opened with it are closed, and every secret
 created through the phrase sign-in (API and capture tokens, secret addresses, webhook URLs, shared-space member tokens: the
 server tags them `viaRecovery` when they are made) is revoked with it, so a signed-in device keeps no back door. Since
 package j-devices (section 5d) a device that signed in with the words registers a device credential of its own at its first
-sync and keeps only that: device credentials are not tagged `viaRecovery`, so turning phrase sign-in off does not remove a
-listed device (remove it in Settings → Sync → Devices; the dialog says so), while a changed phrase rotates the key and so
-signs every other device out. Replacing
+sync and keeps only that. Its device entry records that the words added it (`how: "recovery"`), and since package k-data
+turning phrase sign-in off removes those devices too (`GET /v1/recovery` lists them in `devices`, the confirmation names
+them, `DELETE` answers the removed ones in `devices`; each gets 401 `device_removed` with reason `phrase-off` and erases
+itself per "Erase removed devices"). Devices added by approval (pairing approved with a PIN, passkey or the words checked
+locally on a listed device) or with the setup key keep their credentials, as does the device that turns it off. A changed
+phrase rotates the key and so signs every other device out. Replacing
 the token (a changed phrase) drops the same things for the old one. Removing the server token from the configuration also
 ends it. "Change recovery phrase…" (Settings → Sync → encryption, when the encryption uses a phrase) shows a new 12-word
 phrase, has it typed back, rotates the sync key to it (`SyncEnc.rotate`: a new salt; the next sync rewrites the whole sealed
