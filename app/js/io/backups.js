@@ -46,6 +46,11 @@
   async function loadList() { const rows = await bkAll(); W.list = rows.map(r => ({ id: r.id, at: r.at, label: r.label, counts: r.counts, size: r.size })); return W.list; }
   const payload = () => { const d = spx(everyWs()); return JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }); }; // every workspace
   let busy = null;
+  /* Encryption at rest (js/security/atrest.js): while it is on, a stored backup's data is sealed under the data key
+     ("bk|<id>"); the folder copy and downloads are the plain JSON. */
+  const atRest = TrellisStorage.atRest; // the open encryption at rest, or null (js/core/storage.js)
+  /** A stored backup's JSON text (opened when it was sealed). → Promise<string> */
+  const plainData = r => (window.TrellisAtRest ? TrellisAtRest.openText("bk|" + r.id, r.data) : Promise.resolve(r.data));
   /** Make a backup now unless nothing changed since the last one (one run at a time), rotate old ones out and copy it to the folder. → the row or null */
   async function runBackup(reason) {
     if (busy) return busy;
@@ -55,7 +60,7 @@
       if (reason !== "manual" && rows[0] && rows[0].hash === hash) { if (lpOk) lpSet("ioBackupAt", Date.now()); return null; }
       const r = { id: newId(), at: Date.now(), label: reason === "manual" ? "manual" : "auto", hash, size: data.length, data,
         counts: (d => ({ tasks: d.tasks.filter(t => !t.deletedAt).length, projects: d.projects.filter(p => !p.deletedAt).length }))(everyWs()) };
-      await bkPut(r);
+      await bkPut(atRest() ? Object.assign({}, r, { data: await atRest().sealText("bk|" + r.id, data) }) : r);
       const { drop } = rotate(rows.concat(r), c.keep); for (const x of drop) await bkDel(x.id);
       if (lpOk) lpSet("ioBackupAt", r.at); W.backups++;
       await toFolder(r, c).catch(e => { W.folderMsg = String((e && e.message) || e); });
@@ -93,12 +98,12 @@
   ACT["io-bk-set"] = el => { const k = el.dataset.k; bkSet({ [k]: k === "on" ? el.checked : k === "keep" ? +el.value : el.value }); if (k === "keep") prune().catch(() => {}); refresh(); };
   async function prune() { const { drop } = rotate(await bkAll(), bkCfg().keep); for (const x of drop) await bkDel(x.id); await loadList(); refresh(); }
   ACT["io-bk-now"] = async () => { await runBackup("manual"); toast(IT("bkMade", "Backup saved on this device")); };
-  ACT["io-bk-dl"] = async el => { const r = (await bkAll()).find(x => x.id === el.dataset.v); if (r) deliver(`trellis-backup-${stamp(new Date(r.at))}.json`, r.data, "application/json"); };
+  ACT["io-bk-dl"] = async el => { const r = (await bkAll()).find(x => x.id === el.dataset.v); if (r) deliver(`trellis-backup-${stamp(new Date(r.at))}.json`, await plainData(r), "application/json"); };
   ACT["io-bk-del"] = async el => { await bkDel(el.dataset.v); await loadList(); refresh(); };
   ACT["io-bk-restore"] = el => twoClick(el, IT("bkConfirm", "Confirm: replace current data"), async () => {
     const r = (await bkAll()).find(x => x.id === el.dataset.v); if (!r) return;
     await Lazy.use("importers"); // Importers.backup (js/io/importers.js), loaded with the feature off too
-    const v = Importers.backup(r.data); if (!v.ok) return toast(v.error);
+    const v = Importers.backup(await plainData(r)); if (!v.ok) return toast(v.error);
     if (typeof recoverySnapshot === "function") recoverySnapshot("Before restoring a backup");
     const prev = JSON.parse(JSON.stringify((d => ({ tasks: d.tasks, projects: d.projects, settings: d.settings }))(everyWs())));
     replaceAll(v.data);

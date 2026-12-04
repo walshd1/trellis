@@ -100,8 +100,6 @@ your testers use to spend 30 minutes in the app. Fixes go in `app/locales/<code>
 
 ## Known gaps that are not blocking
 
-- **Device credentials are in browser storage.** On native apps they are not yet in the system keychain; moving them
-  there is planned.
 - **Accessibility:**
   - task rows lack list semantics;
   - the calendar month grid is not an ARIA grid;

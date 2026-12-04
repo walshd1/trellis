@@ -984,11 +984,18 @@ const SyncEnc = (() => {
     bseq: saved().bseq || 0, bprev: saved().bprev || "", bpend: saved().bpend || null, bseen: saved().bseen || {}, bseenIv: saved().bseenIv || {}, ch: saved().ch || {}, onState: () => persist() });
   TrellisSync.setCodec(ring);
   let remember = !!saved().remember; let pending = []; let phrase = !!saved().phrase; // phrase: keys come from a recovery phrase (js/security/recovery-phrase.js)
+  /** Put the remembered keys (meta syncEncKeys, sealed in the vault or, in the apps, kept in the OS keychain) into the
+   * keyring; keys already there stay. */
+  async function importRemembered() {
+    const keys = M() && M().get("syncEncKeys", null);
+    if (keys && typeof keys === "object") for (const [salt, raw] of Object.entries(keys)) { if (ring.hasKey(salt)) continue; try { ring.setKey(salt, await TrellisSync.importKey(raw)); } catch (e) {} }
+  }
   const loaded = (async () => {
     if (typeof TrellisVault !== "undefined" && TrellisVault.ready) { try { await TrellisVault.ready; } catch (e) { /* none */ } } // rtc (WEB-03): remembered keys live in the vault (js/security/secrets-and-allowlists.js)
-    const keys = M() && M().get("syncEncKeys", null);
-    if (keys && typeof keys === "object") for (const [salt, raw] of Object.entries(keys)) { try { ring.setKey(salt, await TrellisSync.importKey(raw)); } catch (e) {} }
+    await importRemembered();
   })();
+  // the apps read the keychain after this file ran (js/platform/platform.js vaultHome): read the remembered keys again then
+  if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("trellis-vault-change", () => { if (remember) importRemembered(); });
   /** Save the sync encryption state (on, the saved salt, iterations, remember, phrase, the keyring's replay state,
    * remoteSealed) in meta syncEnc, and the remembered keys when remember is on. */
   function persist() { if (M()) M().set("syncEnc", Object.assign({ on: ring.on, salt: ring.savedSalt, iterations: ring.iterations, remember }, ring.on && phrase ? { phrase: true } : {}, ring.state(), !ring.on && saved().remoteSealed ? { remoteSealed: true } : {})); if (remember) storeKeys(); }

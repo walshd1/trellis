@@ -76,6 +76,7 @@
   /** Keep the snapshot list: localStorage while it fits, else IndexedDB (and memory). */
   function recSave(list, newest) {
     list = list.slice(-REC_MAX);
+    if (window.TrellisAtRest && TrellisAtRest.on()) { recMem = list; try { localStorage.removeItem(REC_KEY); } catch (e) { /* */ } return false; } // encryption at rest (js/security/atrest.js): this session only
     if (newest > recLsMax()) { recMem = list; try { localStorage.removeItem(REC_KEY); } catch (e) { /* */ } recIdbPut(list); return false; }
     while (list.length) { try { localStorage.setItem(REC_KEY, JSON.stringify(list)); if (recMem) recIdbPut(null); recMem = null; return true; } catch (e) { if (list.length <= 1) break; list.shift(); } }
     recMem = list; try { localStorage.removeItem(REC_KEY); } catch (e) { /* */ } recIdbPut(list); return false; // too big for local storage: IndexedDB

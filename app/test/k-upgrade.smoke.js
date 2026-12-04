@@ -90,7 +90,7 @@ async function stateOf() {
   await new Promise(r => setTimeout(r, 600));
   const enc = typeof SyncEnc === "object" && SyncEnc ? SyncEnc.state() : null;
   const settings = JSON.parse(JSON.stringify(S.settings)); if (settings.digestFired && !Object.keys(settings.digestFired).length) delete settings.digestFired; // in-memory only (reminders.js checkDigests)
-  return { tasks: Store.all("tasks"), projects: Store.all("projects"), pages: Store.all("pages"), settings, meta: TrellisStorage.meta.all(), enc, blob: localStorage.getItem("trellis-tasks-v1"), metaRaw: localStorage.getItem("trellis-device-v1"), token: (TrellisStorage.meta.get("w5dServer", {}) || {}).token || null };
+  return { tasks: Store.all("tasks"), projects: Store.all("projects"), pages: Store.all("pages"), settings, meta: TrellisStorage.meta.all(), enc, blob: localStorage.getItem("trellis-tasks-v1"), metaRaw: localStorage.getItem("trellis-device-v1"), token: (TrellisStorage.meta.get("w5dServer", {}) || {}).token || null, nodeKey: (TrellisStorage.meta.get("deltaNodeKey", {}) || {}).key || null };
 }
 
 /* Settings keys this version changes on purpose at the first open (core.js migrateDefaults / migrateQuickAddMode,
@@ -175,8 +175,9 @@ const META_VOLATILE = new Set([]);
         ok(!sbad.length, pt.id + ": every settings key kept" + (sbad.length ? ": " + sbad.slice(0, 8).join("; ") : ""));
         if (fx.localStorage["trellis-device-v1"]) {
           const om = JSON.parse(fx.localStorage["trellis-device-v1"]); if (om.w5dServer) om.w5dServer.url = srv.base;
-          // the sync token moves from plain device meta into the vault (js/security/secrets-and-allowlists.js): kept if it still reads back
-          const mbad = lost(om, JSON.parse(A.metaRaw)).filter(x => !META_VOLATILE.has(x.split(/[.=]/)[0]) && !(x.startsWith("w5dServer.token=") && A.token === om.w5dServer.token));
+          // the sync token and (wave L) the delta node key move from plain device meta into the vault
+          // (js/security/secrets-and-allowlists.js SECRET_META): kept if they still read back
+          const mbad = lost(om, JSON.parse(A.metaRaw)).filter(x => !META_VOLATILE.has(x.split(/[.=]/)[0]) && !(x.startsWith("w5dServer.token=") && A.token === om.w5dServer.token) && !(x.startsWith("deltaNodeKey.key=") && A.nodeKey === om.deltaNodeKey.key));
           ok(!mbad.length, pt.id + ": the device meta (sync provider, server address, encryption state, op-log and delta bookkeeping) is kept" + (mbad.length ? ": " + mbad.slice(0, 6).join("; ") : ""));
           ok(A.meta.sync && A.meta.sync.provider === "selfhosted-web" && A.token === TOKEN, pt.id + ": the sync server and its token (" + (fx.localStorage["trellis-vault-v1"] ? "from the old vault" : "plain device meta") + ")");
           if (pt.enc) ok(A.enc && A.enc.on && A.enc.unlocked && A.enc.salt === om.syncEnc.salt, pt.id + ": encryption on, same salt, and unlocked by the remembered key");

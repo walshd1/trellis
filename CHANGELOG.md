@@ -91,6 +91,13 @@ First public beta of Trellis 2. It merges the long-running `feat/sync-and-native
   (for example a member removal); deeply nested HTML could freeze the tab; huge repeat intervals hung the app; record ids
   such as `toString` broke sync merging; several quadratic-time regular expressions in quick add and importers.
 - DOMPurify 3.5.0 (GHSA-hrxw-jjj6-2g2j; Trellis does not use the affected option).
+- Optional encryption at rest: with a passphrase app lock, Settings → App lock can encrypt this device's tasks, projects,
+  pages, settings, backups, page history and large attachments (AES-256-GCM; the key is unwrapped by the passphrase through
+  PBKDF2-SHA256 with 600,000 iterations). Sync waits while the app is locked. Turning it on or off survives a crash halfway.
+  A forgotten passphrase means erasing the device.
+- Remembered sync keys, the sync-server token, this device's credential and the delta node key go to the OS keychain in the
+  desktop and mobile apps; on the web they stay sealed under the non-extractable device key. Plane pull-request tokens move
+  from plain browser storage into the same vault.
 
 ### Fixed
 - Shared-space sync no longer drops items made during a sync, and deleted items no longer come back.
