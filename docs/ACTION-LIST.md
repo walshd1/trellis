@@ -90,7 +90,7 @@ signs automatically when they are present.
 - **Decide who hosts the sync server for testers,** and turn on backups there ([OPERATIONS.md](OPERATIONS.md#backups)).
 
 ### 7. Translation review
-The 59 non-English languages were translated without a native-speaker review. Ask a native speaker of each language
+The 29 non-English languages were translated without a native-speaker review. Ask a native speaker of each language
 your testers use to spend 30 minutes in the app. Fixes go in `app/locales/<code>.json`; then run
 `node scripts/i18n-embed.js`.
 
