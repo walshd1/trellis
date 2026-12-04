@@ -50,6 +50,14 @@ First public beta of Trellis 2. It merges the long-running `feat/sync-and-native
   iOS and Android signing (`docs/RELEASING.md`).
 - Dependabot for npm, Cargo, GitHub Actions and the server's Docker base image.
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, issue and pull request templates, `docs/OPERATIONS.md` (running the sync server).
+- Test tooling: a seeded fuzzer for every parser, importer and server input (`node scripts/fuzz/run.js`, 85 regression
+  fixtures, a 17-second CI mode), an axe-core accessibility audit (WCAG 2.2 AA, every page in light and dark at desktop
+  and phone width), upgrade fixtures from four older versions and the first sync server, a backup and restore drill and
+  interrupted-sync tests.
+- `trellis-sync-server backup | verify | restore`: a consistent backup while serving, checksums, and a restore that
+  refuses to run under a live server.
+- Settings → About → Copy diagnostic report: shown for review first, never sent; task text, names, addresses and secrets
+  are removed.
 
 ### Changed
 - Files grouped into feature folders with a generated code map (`docs/CODEMAP.md`); grab-bag files split.
@@ -60,6 +68,11 @@ First public beta of Trellis 2. It merges the long-running `feat/sync-and-native
 - The sync server now reports the same version as the apps (it reported 1.0.0).
 - The in-app update check orders pre-releases before their release (2.0.0-beta.1 < 2.0.0).
 - CI and release workflows: actions pinned by commit SHA, least-privilege permissions, timeouts.
+- Accessibility: 3,602 serious or critical axe findings fixed (target size, contrast of user and preset colours, dialog
+  names, labels, roles); dialogs, the capture sheet and the drawer trap Tab, close on Esc and return focus; j/k move real
+  focus. Gaps are listed in `docs/ACCESSIBILITY.md`.
+- Turning phrase sign-in off also removes the devices the recovery words added.
+- The 271 strings that were English only are translated into all 29 languages (not yet reviewed by native speakers).
 
 ### Security
 - Markdown sanitiser, client hardening and redaction filters cannot be removed or reordered once loaded, and fail closed.
@@ -70,6 +83,14 @@ First public beta of Trellis 2. It merges the long-running `feat/sync-and-native
 - Desktop dependencies: `cookie` 0.18.3 (RUSTSEC-2026-0594) and `url` 2.5.9 (RUSTSEC-2026-0592).
 - The server's Docker image now installs the vendored browser libraries at their pinned versions (it installed an older
   DOMPurify that the build refused, then fetched from the CDN).
+- Every device-pairing route is rate limited: per IP (IPv6 by /64), per request and per library, with caps on open
+  requests, a server-wide ceiling, an escalating lock after wrong codes (1, 5, 15, 60 minutes) that your devices are told
+  about, and the same answer whether or not a library exists. Limits are set with `TRELLIS_SYNC_PAIR_*`.
+- Server logs scrub every credential and token, and no longer record unlisted page addresses.
+- 22 bugs found by fuzzing, among them: a forged copy of a shared-space roster change could suppress the genuine one
+  (for example a member removal); deeply nested HTML could freeze the tab; huge repeat intervals hung the app; record ids
+  such as `toString` broke sync merging; several quadratic-time regular expressions in quick add and importers.
+- DOMPurify 3.5.0 (GHSA-hrxw-jjj6-2g2j; Trellis does not use the affected option).
 
 ### Fixed
 - Shared-space sync no longer drops items made during a sync, and deleted items no longer come back.
@@ -80,6 +101,10 @@ First public beta of Trellis 2. It merges the long-running `feat/sync-and-native
   columns render; Settings keeps a choice made just after it opens; practice mode sends no reminders; installed plug-ins
   get their whole API after a reload; Ctrl+Z undoes a block alignment; a file picked while the page loads is kept.
 - About 30 flaky tests fixed, six of them real race bugs.
+- Sync safety (found by the new tests): an encrypted library now accepts a sync server restored from backup after a
+  warning, instead of refusing it as a rollback forever; a device is no longer locked out when the answer to a key
+  rotation is lost; entering a new passphrase no longer breaks the other devices; the encrypted relay starts a new epoch
+  after a restore.
 
 ### Known issues / not verified
 - **Native code has never been compiled or run on a device in this project's test environment.** The desktop shell's
