@@ -299,6 +299,8 @@ async function startServer() {
       await A.p.fill('#modalWrap form[data-form="dv-claim"] input[name="code"]', "9999000" + i); await A.p.click('#modalWrap form[data-form="dv-claim"] button.primary');
       await A.p.waitForSelector("#modalWrap .dv-a .afa-err", { timeout: 10000 });
     }
+    // the error box from the previous wrong code stays up until the answer to this one arrives: wait for the new text
+    await A.p.waitForFunction(() => /Too many attempts/.test((document.querySelector("#modalWrap .dv-a .afa-err") || {}).textContent || ""), null, { timeout: 10000 }).catch(() => {});
     const lockMsg = await A.p.textContent("#modalWrap .dv-a .afa-err");
     ok(/^Too many attempts\. Try again in \d+ seconds\.$/.test(lockMsg.trim()), "the claim dialog says how long to wait: " + lockMsg);
     await A.p.waitForFunction(() => [...document.querySelectorAll("#dvNotices .dv-notice")].some(e => e.dataset.kind === "pair-locked"), null, { timeout: 15000 });
