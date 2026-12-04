@@ -172,6 +172,13 @@ from another address (for example your PWA's origin), never `*` in production.
    history or a backup of `/etc` can no longer open it. Keep the setup key for adding devices without pairing, the CLI and
    recovery; rotating again replaces it.
 4. Lost a device? Remove it from another one (Settings → Sync → Devices); it is cut off on its next request.
+5. **Enrol a server administrator with two-step verification:** open `https://sync.example.com/admin`, give a library's
+   setup key (the configured token or the `tsk_…` key), choose a name and a password, and scan the QR code with an
+   authenticator app; keep the 10 recovery codes with your password manager. Or on the host:
+   `trellis-sync-server admin create <name>`, then sign in at `/admin` to set up the authenticator. From then on the setup
+   key is only for adding a library's first device: rotating it, seeing every device, revoking tokens and reading the audit
+   log need an administrator sign-in ([server/README.md "Server administration"](../server/README.md#server-administration)).
+   Lost the authenticator and the recovery codes? On the host: `trellis-sync-server admin reset-mfa <name>`.
 
 ## Configuration
 
@@ -240,6 +247,16 @@ read by the previous one (unknown fields are kept), but if the release notes say
 restore the backup from step 1 as well. Apps that already updated keep working against an older server; features the
 server lacks are reported as unavailable (`/v1/health` capabilities).
 
+**Upgrading to 2.0.0-beta.1 (server administration and the audit log).** Nothing changes for sync: library tokens,
+device credentials, API, capture and member tokens work as before, and the setup key keeps every power it had until you
+enrol an administrator. The server logs a warning at every start until then (`admin_not_enrolled`). After the upgrade:
+enrol an administrator at `/admin` (step 5 of [First devices](#first-devices-and-the-setup-key)); from then on
+`trellis setup-key rotate` and `POST /v1/setup-key` answer `403 admin_required` and the rotation is done on the admin page.
+The audit log gains a hash chain and coarse addresses (`/24`, `/48`) from the first new entry; older lines stay as they are
+and `trellis-sync-server audit verify` counts them as unchecked. Behind a plain-http LAN address (no TLS, not localhost) the
+admin sign-in is refused unless you set `TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1`. Rolling back to an earlier version ignores
+`_admin.json` and `_audit.head` (and the setup key administers again).
+
 Pin what you deploy: build from a release tag rather than `main`, and verify release downloads with `SHA256SUMS` and
 `gh attestation verify` ([RELEASING.md](RELEASING.md#verifying-a-download)).
 
@@ -304,6 +321,11 @@ if the server is exposed to the internet (for example Caddy's `rate_limit` modul
 - [ ] One long random token per person (32 random bytes), stored as a file (`_TOKENS_FILE`) or hashes (`_TOKEN_HASHES`),
       never committed; `TRELLIS_SYNC_ALLOW_INSECURE_DEV` unset.
 - [ ] `trellis setup-key rotate` run after the devices are set up, so the configured token is retired.
+- [ ] A server administrator enrolled at `/admin` with an authenticator app (the start-up warning `admin_not_enrolled` is
+      gone), recovery codes stored offline; the setup key is then bootstrap-only. With an identity provider:
+      `TRELLIS_SYNC_OIDC_*` set, `TRELLIS_SYNC_OIDC_ALLOWED` listing only you, `TRELLIS_SYNC_OIDC_TRUST_MFA` only if the
+      provider enforces MFA.
+- [ ] `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` unset (admin sign-in only over https or on localhost).
 - [ ] Runs as an unprivileged user (Docker image: `node`; systemd: a dedicated `trellis` user with the sandboxing above).
 - [ ] Data directory `0700`, owned by the service user, on an encrypted disk; backups encrypted, off-site and test-restored.
 - [ ] `TRELLIS_SYNC_CORS_ORIGINS` lists exact origins only.
@@ -311,7 +333,9 @@ if the server is exposed to the internet (for example Caddy's `rate_limit` modul
 - [ ] Features you don't use turned off (link previews, calendar fetching, publishing, WebDAV relay, shared spaces,
       signalling, document conversion); outgoing allow-lists (`*_ALLOW_HOSTS`) empty unless you need a LAN host.
 - [ ] Shared spaces on only if needed, with `TRELLIS_SYNC_SPACE_CREATORS` limited to the people who may create them.
-- [ ] Logs at `info`, rotated, and watched for errors and bursts of `429`; `_audit.log` reviewed now and then.
+- [ ] Logs at `info`, rotated, and watched for errors and bursts of `429`; the audit log reviewed now and then on the admin
+      page (filter `result: fail`), `trellis-sync-server audit verify` run from cron, and a copy of `_audit.head` (or the
+      whole log) kept off the server so a rewrite of the log is noticed.
 - [ ] Health check monitored; disk-space alert on the data volume.
 - [ ] Deployed from a release tag with verified checksums; updates applied promptly ([SECURITY.md](../SECURITY.md) says
       which versions get fixes); Dependabot alerts on the base image followed.
@@ -325,7 +349,7 @@ in full.
 
 <!-- env-reference:start (generated by node scripts/env-reference.js; do not edit by hand) -->
 
-### Sync server (130 variables)
+### Sync server (139 variables)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -333,6 +357,8 @@ in full.
 | `TRELLIS_IMAP_ALLOW_PORTS` | none | Extra IMAP ports (comma-separated) besides the standard 993 / 143. |
 | `TRELLIS_IMAP_ALLOW_PRIVATE` | off | `1` lets IMAP folder capture reach a mail server on a private network. |
 | `TRELLIS_IMAP_CA_FILE` | none | PEM file with your own CA for a private mail server (added to the system roots). |
+| `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` | off | `1` allows administrator sign-in at `/admin` over plain http to a host that is not loopback (a trusted network without TLS). |
+| `TRELLIS_SYNC_ADMIN_ISSUER` | `Trellis sync` | The name authenticator apps show for this server's TOTP entry. |
 | `TRELLIS_SYNC_ALLOW_INSECURE_DEV` | off | Allows starting with no tokens, using a fixed dev token. |
 | `TRELLIS_SYNC_AUDIT_KEEP` | 5 | `DATA_DIR/_audit.log` is rotated past this size (`_audit.log.1` … `.N`, the oldest dropped); `KEEP` older files are kept (`0` = none). |
 | `TRELLIS_SYNC_AUDIT_MAX_BYTES` | 10 MB | `DATA_DIR/_audit.log` is rotated past this size (`_audit.log.1` … `.N`, the oldest dropped); `KEEP` older files are kept (`0` = none). |
@@ -400,6 +426,13 @@ in full.
 | `TRELLIS_SYNC_MAX_MERGE_ITEMS` | 300000 | Per-item merge work one snapshot upload may need: the items and text lines of nested fields merged item by item (checklists, tags, notes, page bodies …), counted in the records both the stored and the uploaded copy hold. |
 | `TRELLIS_SYNC_MODELS_DIR` | `DATA_DIR/models` | Folder of speech models served at `/v1/models` to this server's own users (put whisper.cpp `ggml-tiny*.bin` / `ggml-base*.bin` files, or a `manifest.json`, there). |
 | `TRELLIS_SYNC_NOTIFY_RATE` | 60 | Chat operations / mention notices (each recipient counts) per member token per minute in a shared space (`429 collab_rate` beyond; "Collaboration in shared spaces" below). |
+| `TRELLIS_SYNC_OIDC_ALLOWED` | none | Subjects (`sub`) or verified e-mail addresses allowed to administer, comma-separated. |
+| `TRELLIS_SYNC_OIDC_CLIENT_ID` | none | The client id registered with the identity provider (required with the issuer). |
+| `TRELLIS_SYNC_OIDC_CLIENT_SECRET` | none | The client secret, sent as `client_secret_post`; leave unset for a public client (PKCE protects the code either way). |
+| `TRELLIS_SYNC_OIDC_ISSUER` | none | Single sign-on for administrators: the identity provider's issuer URL (https; discovery at `<issuer>/.well-known/openid-configuration`). |
+| `TRELLIS_SYNC_OIDC_REDIRECT_URL` | `<public URL>/admin/oidc/callback` | The redirect URL registered with the provider. |
+| `TRELLIS_SYNC_OIDC_SCOPES` | `openid email profile` | The scopes asked for. |
+| `TRELLIS_SYNC_OIDC_TRUST_MFA` | off | `1`: a single sign-on counts as both factors (your provider enforces MFA). |
 | `TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX` | 10 | New pairing requests per client IP, and wrong pairing codes per library, in each `TRELLIS_SYNC_RATE_WINDOW_MS` (`429` beyond; reaching the wrong-code limit locks the library's pairing, see `TRELLIS_SYNC_PAIR_LOCK_STEPS`; wrong codes also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`); how long a pairing request lives (10 minutes). |
 | `TRELLIS_SYNC_PAIR_CLAIM_MAX` | 20 | Claims (right or wrong codes) per library in each rate window; claimed pairing requests in progress per library; claims per library per hour. |
 | `TRELLIS_SYNC_PAIR_LIBRARY_HOURLY` | 20 | Claims (right or wrong codes) per library in each rate window; claimed pairing requests in progress per library; claims per library per hour. |

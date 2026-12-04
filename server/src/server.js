@@ -2,6 +2,11 @@
 "use strict";
 // trellis-sync-server backup | restore | verify …: the data directory's backup tool (src/backup.js), no server started
 if (["backup", "restore", "verify"].includes(process.argv[2])) process.exit(require("./backup").main(process.argv.slice(2)));
+// trellis-sync-server admin … | audit verify: the host's admin accounts and the audit chain check (src/admin-cli.js), no server started
+if (["admin", "audit"].includes(process.argv[2])) {
+  require("./admin-cli").main(process.argv.slice(2)).then(code => process.exit(code), e => { console.error(`trellis-sync: ${e.message}`); process.exit(1); });
+  return;
+}
 const fs = require("node:fs");
 const path = require("node:path");
 const { loadConfig } = require("./config");

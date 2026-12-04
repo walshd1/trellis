@@ -139,7 +139,16 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_CONVERT_SANDBOX` | `auto` | The filesystem / network sandbox soffice runs in (see [Document conversion](#document-conversion-libreoffice)): `auto` (bubblewrap, else `unshare`, whichever runs at start-up), `bwrap`, `unshare` or `off`. Linux only. |
 | `TRELLIS_SYNC_CONVERT_SANDBOX_REQUIRED` | (off) | `1`: when no sandbox works, conversion stays off (an error at start-up) instead of running soffice unsandboxed with a warning. |
 | `TRELLIS_SYNC_CONVERT_SANDBOX_BIND` | (none) | Extra read-only paths soffice may see, separated by `:` (absolute only): a LibreOffice installed outside `/usr` and `/opt/…/program` is added by itself; extra fonts under `/srv/fonts`, say. Never `/`, `/tmp` or anything inside the data directory. |
-| `TRELLIS_SYNC_AUDIT_MAX_BYTES` / `TRELLIS_SYNC_AUDIT_KEEP` | 10 MB / 5 | `DATA_DIR/_audit.log` is rotated past this size (`_audit.log.1` … `.N`, the oldest dropped); `KEEP` older files are kept (`0` = none). `MAX_BYTES` `0` = no cap. |
+| `TRELLIS_SYNC_AUDIT_MAX_BYTES` / `TRELLIS_SYNC_AUDIT_KEEP` | 10 MB / 5 | `DATA_DIR/_audit.log` is rotated past this size (`_audit.log.1` … `.N`, the oldest dropped); `KEEP` older files are kept (`0` = none). `MAX_BYTES` `0` = no cap. The hash chain goes on across files (see [Audit log](#audit-log)). |
+| `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` | off | `1` allows administrator sign-in at `/admin` over plain http to a host that is not loopback (a trusted network without TLS). Off: such sign-ins are refused with `https_required`. |
+| `TRELLIS_SYNC_ADMIN_ISSUER` | `Trellis sync` | The name authenticator apps show for this server's TOTP entry. |
+| `TRELLIS_SYNC_OIDC_ISSUER` | none | Single sign-on for administrators: the identity provider's issuer URL (https; discovery at `<issuer>/.well-known/openid-configuration`). Off while unset. |
+| `TRELLIS_SYNC_OIDC_CLIENT_ID` | none | The client id registered with the identity provider (required with the issuer). |
+| `TRELLIS_SYNC_OIDC_CLIENT_SECRET` | none | The client secret, sent as `client_secret_post`; leave unset for a public client (PKCE protects the code either way). |
+| `TRELLIS_SYNC_OIDC_REDIRECT_URL` | `<public URL>/admin/oidc/callback` | The redirect URL registered with the provider. |
+| `TRELLIS_SYNC_OIDC_ALLOWED` | none | Subjects (`sub`) or verified e-mail addresses allowed to administer, comma-separated. Empty: nobody can sign in with single sign-on. |
+| `TRELLIS_SYNC_OIDC_SCOPES` | `openid email profile` | The scopes asked for. |
+| `TRELLIS_SYNC_OIDC_TRUST_MFA` | off | `1`: a single sign-on counts as both factors (your provider enforces MFA). Off: TOTP is still set up and asked after the provider signs you in. |
 | `TRELLIS_SYNC_HOOK_ALLOW_HOSTS` | (none) | Host names or addresses that outgoing webhooks, the Slack digest and Web Push endpoints may use even when private or plain `http://` (a receiver on your LAN). Every other address must resolve only to public addresses: the server resolves the name when the address is saved and again on every delivery, connects only to the address it checked, and never follows redirects. See [docs/automation.md](../docs/automation.md). |
 | `TRELLIS_SYNC_GOOGLE_CLIENT_ID`, `TRELLIS_SYNC_GOOGLE_CLIENT_SECRET` | (none) | A Google OAuth *Web application* client for the web page's Google Calendar and Google Tasks two-way sync. With both set, `POST /v1/oauth/google/token` (full sync tokens only) exchanges the page's authorization code + PKCE verifier, and later its refresh token, adding the secret, which never leaves the server; the server stores no Google token. `TRELLIS_SYNC_GOOGLE_TOKEN_URL` overrides Google's token endpoint (tests). See [docs/google-calendar.md](../docs/google-calendar.md) and [docs/google-tasks.md](../docs/google-tasks.md); the relay passes whatever scopes the page's sign-in asked for (Calendar, and Tasks once the user allows it) and keeps no token. |
 | `TRELLIS_SYNC_SOURCE_ALLOW_HOSTS` | (none) | Host names or addresses that task-source base URLs (a self-hosted Jira, GitLab, Gitea, Redmine, OpenProject …) may use even when they are on a private network. Every other base URL must resolve only to public addresses; it is checked when saved, on every request and on every redirect hop. |
@@ -418,8 +427,8 @@ Each device of a library signs in with a credential of its own, so a lost device
 
 | Token | What it is | Devices routes |
 |---|---|---|
-| configured token (`TRELLIS_SYNC_TOKENS` / `_HASHES`) | the library's anchor and admin key: setup, the command line, the first device | everything; retired by `POST /v1/setup-key` |
-| setup key `tsk_…` | replaces the configured token once rotated (admin) | everything |
+| configured token (`TRELLIS_SYNC_TOKENS` / `_HASHES`) | the library's anchor and setup key: setup, the command line, the first device | everything; retired by a setup-key rotation |
+| setup key `tsk_…` | replaces the configured token once rotated | everything |
 | device credential `tdv_…` | one device (the app derives it from the sync key and a secret device id; random without encryption) | list, rename, remove, settings, activity, approve pairings, change its own credential |
 | phrase sign-in `trp_…` | the recovery words ("Recovery phrase as the account") | as a device, plus `POST /v1/devices` |
 | API, capture, member and other tokens | unchanged | `403 devices_forbidden` |
@@ -454,12 +463,108 @@ forgets the old token.
   /v1/devices/pair/claim` `{code, pub}`, `GET /v1/devices/pair/:id`, `POST /v1/devices/pair/:id` `{step: "nonce" | "approve"
   (box: {iv, ct}, sealed end to end) | "deny"}`. Requests live in memory for `TRELLIS_SYNC_PAIR_TTL_MS`. Every one of these
   routes is rate limited (the `TRELLIS_SYNC_PAIR_*` settings above; docs/SECURITY-MODEL.md 5d "Pairing limits").
-- `GET /v1/setup-key` → `{set, retired}` (admin only); `POST /v1/setup-key` (admin only) → `201 {key, retired: true}`, the
-  key shown once: a new `tsk_` setup key, which replaces an earlier one and retires the configured token for this library
-  (DATA_DIR/_setup.json).
+- `GET /v1/setup-key` → `{set, retired}` (configured token or setup key); `POST /v1/setup-key` (configured token or setup key,
+  **only while no server administrator has a second factor**) → `201 {key, retired: true}`, the key shown once: a new `tsk_`
+  setup key, which replaces an earlier one and retires the configured token for this library (DATA_DIR/_setup.json). Once an
+  administrator is enrolled it answers `403 {code: "admin_required"}`: rotate on the administration page instead
+  ([Server administration](#server-administration)).
 
 **Command line.** `trellis devices [--json]` lists the devices. `trellis setup-key rotate [--yes]` makes a new setup key,
 prints it once and saves it as the client's token (not when the token came from `TRELLIS_TOKEN`).
+
+## Server administration
+
+`/admin` is a small page the server serves itself (no web-app folder needed) for the person who runs the server
+(src/admin.js, src/admin-page.js, src/totp.js, src/oidc.js; threat model in docs/SECURITY-MODEL.md §4 "Server
+administration"). Administrators are server operators, apart from the libraries' tokens and devices. They can:
+
+- see every library (by a 12-character id), its devices and its tokens and secret addresses (never a secret);
+- revoke an API, capture, calendar, MCP, broker, e-mail-in, incoming-webhook or Slack token, or a phrase sign-in;
+- remove a device (it is signed out at once; erase follows the library's setting, or `?wipe=0|1`);
+- rotate a library's setup key (shown once; the configured token is retired);
+- see every device of every library, the shared spaces (read-only: members are managed by each space's owner and admins);
+- read the audit log with filters and check its hash chain;
+- list and revoke admin sessions, add administrators, make new recovery codes, replace their authenticator.
+
+Library tokens, device credentials, API, capture and member tokens keep working for sync exactly as before; they never
+reach `/admin/api` (`401`).
+
+**Sign-in.** Two steps. Step one: name and password (scrypt, N = 2^15), or single sign-on. Step two: a 6-digit TOTP code
+(RFC 6238: HMAC-SHA1, 30-second steps, the code of the step before or after also accepted, each step used once) or one of
+10 single-use recovery codes (stored as SHA-256). Wrong passwords count per IP (`TRELLIS_SYNC_AUTH_FAILURE_MAX`) and per
+name (10 per 15 minutes); wrong codes count per administrator (5 per 15 minutes, then the code step is locked: `429
+mfa_locked` with `Retry-After`) and per IP. The step-one session lasts 5 minutes (15 for enrolment); a full session ends
+after 12 hours unused or 7 days after sign-in.
+
+**Sessions.** A random 256-bit token (`tads_…`, kept as SHA-256 in `DATA_DIR/_admin.json`), in an `HttpOnly;
+SameSite=Strict` cookie (`__Host-trellis-admin; Secure` over https), or `Authorization: Bearer tads_…` for scripts (sign
+in with `{"bearer": true}`). Writes with the cookie need the `X-Trellis-CSRF` header (the session's value, in every
+session answer), JSON bodies, and this server's `Origin` when the browser sends one. `/admin` never answers CORS. Sign-in
+over plain http is refused except on a loopback host or with `TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1`.
+
+**Bootstrap and the setup key.** While no administrator exists, the page asks for a library's setup key (the configured
+token, or a rotated `tsk_` key), a name and a password, and then for TOTP enrolment (QR code and the key as text, a code
+to confirm, the 10 recovery codes once). Or on the host: `trellis-sync-server admin create <name>` (the password from a
+no-echo prompt or standard input). As soon as one administrator has a second factor, the setup key is **bootstrap-only**:
+bootstrap is closed (`409 admin_exists`) and `POST /v1/setup-key` answers `403 admin_required`. Until then everything
+works as before and the server logs a warning at start (`admin_not_enrolled`).
+
+**Host command line** (works on the data directory, no network; each change is in the audit log as actor `cli`):
+
+```bash
+trellis-sync-server admin create <name>      # a new administrator (enrols TOTP at the first sign-in)
+trellis-sync-server admin list
+trellis-sync-server admin reset-mfa <name>   # emergency: lost authenticator and recovery codes
+trellis-sync-server admin password <name>    # new password, sessions ended
+trellis-sync-server admin delete <name>
+trellis-sync-server admin sign-out-all
+trellis-sync-server audit verify             # check the audit log's hash chain (exit 1 on a problem)
+```
+
+All take `--data-dir DIR` (else `TRELLIS_SYNC_DATA_DIR`, else `./data`).
+
+**Single sign-on (OpenID Connect).** For Authelia, Authentik, Keycloak, Google and other providers: set
+`TRELLIS_SYNC_OIDC_ISSUER`, `_CLIENT_ID` (and `_CLIENT_SECRET` for a confidential client), register
+`<public URL>/admin/oidc/callback` as the redirect URL, and list who may administer in `TRELLIS_SYNC_OIDC_ALLOWED`
+(subjects, or e-mail addresses the provider marks verified). Authorization Code flow with PKCE (S256), state and nonce;
+the state is bound to the browser with a short `SameSite=Lax` cookie; the ID token must be RS256 or ES256, signed by a key
+from the provider's JWKS, with the right `iss`, `aud` (and `azp`), `exp`, `iat` and `nonce`. The provider must be https
+(loopback http is allowed for a provider on the same machine). The first sign-in of an allowed subject creates its
+administrator account. By default TOTP is still enrolled and asked after the provider; `TRELLIS_SYNC_OIDC_TRUST_MFA=1`
+lets the provider's own sign-in count as both factors (use it only when the provider enforces MFA).
+
+**Routes** (`/admin/api/…`, JSON): `GET state` (public: bootstrap needed, enrolled, SSO on, the current session);
+`POST bootstrap` `{setupKey, name, password, bearer?}`; `POST login` `{name, password, bearer?}`; `POST login/mfa`
+`{code}` or `{recovery}`; `POST logout`; `POST totp/new` (`{code}` when replacing) → `{secret, uri, qr}`; `POST
+totp/confirm` `{code}` → `{recoveryCodes}`; `POST recovery-codes` `{code}`; `GET sessions`, `DELETE sessions/:id`;
+`GET`/`POST admins`, `DELETE admins/:id`; `GET audit?action=&actor=&result=&q=&since=&limit=`, `GET audit/verify`;
+`GET devices`; `GET spaces`; `GET libraries`, `GET libraries/:ns`, `POST libraries/:ns/setup-key` `{confirm: true}`,
+`DELETE libraries/:ns/tokens/:kind/:id`, `DELETE libraries/:ns/devices/:id[?wipe=0|1]` (`:ns`: the full namespace or a
+unique prefix of 8+ characters). `GET /admin/oidc/start`, `/admin/oidc/callback`.
+
+Passkeys (WebAuthn) as a second factor are not built yet (planned: see docs/SECURITY-MODEL.md §7).
+
+## Audit log
+
+`DATA_DIR/_audit.log` (src/audit-log.js) records security events as JSON lines, mode 0600: administrator sign-in
+(success and failure), MFA enrolment and reset, recovery-code use, lock-outs, sessions revoked, administrators created or
+removed; setup-key use and rotation; token and secret-address creation and revocation; devices added, removed (with or
+without erase), renamed settings, key rotations and pairing locks; shared-space creation, deletion and membership changes;
+configuration changes through the API (`config.change`, the area only). Each line has `seq`, `t`, `event`, `actor`
+(`admin:<id>`, `device:<id>`, `token:<ns prefix>`, `setup:<ns prefix>`, `api:<id>`, `cli` …, never a secret), `ip`
+(coarse: IPv4 /24, IPv6 /48), `ua`, `result` (`ok` / `fail`), `target` and the event's fields. Strings pass the log
+scrubber (src/log.js), so a secret passed by mistake is masked.
+
+**Tamper evidence.** Each line carries `prev` (the previous line's hash) and `h` = SHA-256 of `prev` and the line;
+`DATA_DIR/_audit.head` keeps the newest `{seq, h}`. `trellis-sync-server audit verify` (and the admin page's "Check the
+chain", `GET /admin/api/audit/verify`) recomputes the chain and reports edited, deleted, inserted or moved lines and lines
+cut from the end. Rotation (`TRELLIS_SYNC_AUDIT_MAX_BYTES`, `TRELLIS_SYNC_AUDIT_KEEP`) carries the chain into the next file;
+once old files are rotated away the chain is checked from the oldest file kept. Lines written by servers before 2.0.0-beta.1
+(no hash) are counted, not checked. Someone with write access to the data directory can still rewrite the whole log and its
+head consistently: for stronger evidence copy the log (or just `_audit.head`) somewhere else regularly.
+
+The backup tool copies the audit files and `_admin.json`; `trellis-sync-server verify <backup>` also checks the backup's
+audit chain (exit 1 when broken; a restore warns but still restores).
 
 ## Shared spaces
 
@@ -977,4 +1082,4 @@ up while serving, change things, destroy the folder, restore, resync, compare).
 
 ## Security
 
-The threat model, every mitigation with its file and the known residual risks are in [docs/SECURITY-MODEL.md](../docs/SECURITY-MODEL.md); how to report a vulnerability is in [SECURITY.md](../SECURITY.md). Token and secret-address creation and revocation are logged to `DATA_DIR/_audit.log` (JSON lines, ids and labels only, never a secret; rotated past `TRELLIS_SYNC_AUDIT_MAX_BYTES`, keeping `TRELLIS_SYNC_AUDIT_KEEP` older files). Capture-only tokens add plain Inbox tasks: their text is not read as quick-add, so they can't create projects or set tags, contexts, priority or dates.
+The threat model, every mitigation with its file and the known residual risks are in [docs/SECURITY-MODEL.md](../docs/SECURITY-MODEL.md); how to report a vulnerability is in [SECURITY.md](../SECURITY.md). Security events (administrator sign-ins, setup-key use, token, device and membership changes) are logged to `DATA_DIR/_audit.log` (hash-chained JSON lines, ids and labels only, never a secret; rotated past `TRELLIS_SYNC_AUDIT_MAX_BYTES`, keeping `TRELLIS_SYNC_AUDIT_KEEP` older files; see [Audit log](#audit-log)). Server administration needs a second factor ([Server administration](#server-administration)). Capture-only tokens add plain Inbox tasks: their text is not read as quick-add, so they can't create projects or set tags, contexts, priority or dates.

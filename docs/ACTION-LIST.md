@@ -97,9 +97,14 @@ your testers use to spend 30 minutes in the app. Fixes go in `app/locales/<code>
 ### 8. Housekeeping on your server
 - If the setup key was ever shared or used in testing, run `trellis setup-key rotate`.
 - After upgrading an existing sync server, take a backup first (`trellis-sync-server backup <dir>`).
+- After upgrading, enrol a server administrator at `https://<your-server>/admin` with an authenticator app, and keep the
+  10 recovery codes with your password manager. Until you do, the server warns at every start and the setup key keeps its
+  old powers. See [OPERATIONS.md](OPERATIONS.md) "First devices", step 5.
 
 ## Known gaps that are not blocking
 
+- **Passkeys for server administrators are not built.** TOTP and recovery codes are the second factor; the plan is in
+  SECURITY-MODEL.md §7.
 - **Device credentials are in browser storage.** On native apps they are not yet in the system keychain; moving them
   there is planned.
 - **Accessibility:**

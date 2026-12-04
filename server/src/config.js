@@ -156,6 +156,22 @@ function loadConfig(env = process.env) {
     // DATA_DIR/_audit.log (src/security.js): rotated past this size, keeping this many older files (_audit.log.1 … .N)
     auditMaxBytes: int(env.TRELLIS_SYNC_AUDIT_MAX_BYTES, 10 * MB),
     auditKeep: int(env.TRELLIS_SYNC_AUDIT_KEEP, 5),
+    // server administration (src/admin.js, /admin; package l-auth): admin sign-in over plain http to a non-loopback host is
+    // refused unless this is set (a trusted LAN without TLS); the issuer name authenticator apps show
+    adminAllowHttp: bool(env.TRELLIS_SYNC_ADMIN_ALLOW_HTTP),
+    adminIssuer: (env.TRELLIS_SYNC_ADMIN_ISSUER || "Trellis sync").trim().slice(0, 60),
+    // optional single sign-on for administrators (src/oidc.js): the provider's issuer URL (https; discovery at
+    // <issuer>/.well-known/openid-configuration), the client id and secret (no secret: a public client with PKCE), the
+    // redirect URL registered with the provider (default <public URL>/admin/oidc/callback), the subjects or verified e-mail
+    // addresses allowed to administer (comma-separated; empty = nobody), the scopes, and whether the provider's own
+    // multi-factor sign-in replaces the TOTP step (1) or TOTP is still asked after it (default)
+    oidcIssuer: (env.TRELLIS_SYNC_OIDC_ISSUER || "").trim(),
+    oidcClientId: (env.TRELLIS_SYNC_OIDC_CLIENT_ID || "").trim(),
+    oidcClientSecret: (env.TRELLIS_SYNC_OIDC_CLIENT_SECRET || "").trim(),
+    oidcRedirectUrl: (env.TRELLIS_SYNC_OIDC_REDIRECT_URL || "").trim(),
+    oidcAllowed: list(env.TRELLIS_SYNC_OIDC_ALLOWED),
+    oidcScopes: (env.TRELLIS_SYNC_OIDC_SCOPES || "openid email profile").trim(),
+    oidcTrustMfa: bool(env.TRELLIS_SYNC_OIDC_TRUST_MFA),
     // wave 10 (src/w10-int.js): hosts webhooks / push endpoints may use even when private or plain http; VAPID keys (else generated)
     hookAllowHosts: list(env.TRELLIS_SYNC_HOOK_ALLOW_HOSTS),
     // task-source base URLs (Jira, GitLab, Gitea … on the LAN) that may be private; every other address must be public
