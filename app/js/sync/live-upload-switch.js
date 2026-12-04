@@ -1,6 +1,6 @@
 /* Trellis wave 12, builder A: hardening + platform (prefix w12c). Tests: test/wave12-core.smoke.js (W12C-xx) and
  * test/wave12-core.test.js. Most of this wave's fixes live in the files they fix:
- *   - DOMPurify 3.4.18 (npm audit), SRI pins in index.html / scripts/build-web.js;
+ *   - DOMPurify 3.5.0 (npm audit), SRI pins in index.html / scripts/build-web.js;
  *   - the plain page moves its data from localStorage to IndexedDB when the blob outgrows the quota (js/core/storage.js);
  *   - the one-time API token is shown in a read-only field the redactor leaves alone (js/notes/pages-store.js, VK-S15);
  *   - cold start: <link rel="preload"> for every script, because the meta CSP turns off Chromium's preload scanner

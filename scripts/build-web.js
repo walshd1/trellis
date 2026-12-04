@@ -70,7 +70,7 @@ const ALIASES = { android: "mobile", ios: "mobile" };
 const VENDOR = [
   { pkg: "sortablejs", version: "1.15.2", file: "Sortable.min.js", from: "Sortable.min.js", integrity: "sha384-BSxuMLxX+FCbTdYec3TbXlnMGEEM2QXTFdtDaveen71o+jswm2J36+xFqp8k4VHM" },
   { pkg: "marked", version: "12.0.2", file: "marked.min.js", from: "marked.min.js", integrity: "sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" },
-  { pkg: "dompurify", version: "3.4.18", file: "purify.min.js", from: "dist/purify.min.js", integrity: "sha384-lkArbWjiZKuE+bzKbj1vOEF7DKYBDNvgwZMCt5OH8bdRB92zpzyNska9Q/XKPHQD" },
+  { pkg: "dompurify", version: "3.5.0", file: "purify.min.js", from: "dist/purify.min.js", integrity: "sha384-DOUwTXbuiiQxlONuue5N42674XXDfjIJ/LTPtJMZ2ZV1Ir4NRQ3OnM/yM505YQAc" },
   // Mermaid (diagrams in notes, FULL-ZETTELKASTEN 136): loaded on first use from vendor/ (js/notes/editor-core.js renderMermaid),
   // never at start-up, so it is cached on first use, not precached. optional: a build that cannot fetch it still succeeds
   // and the app falls back to the CDN copy (same pin); a copy that doesn't match the pin is still refused.

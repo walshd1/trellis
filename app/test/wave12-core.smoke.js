@@ -154,7 +154,7 @@ const SEEN = () => { window.__seen = []; const o = window.toast; window.toast = 
   const PUR = path.join(ROOT, "..", "node_modules", "dompurify", "dist", "purify.min.js");
   if (fs.existsSync(PUR)) await T("W12C-06", async ({ ev, ok }) => {
     const r = await ev(() => { const h = notesMarkdownHTML('**b** <img src="x" onerror="window.__x=1"> <a href="javascript:alert(1)">j</a> <button data-act="open">s</button>'); const d = document.createElement("div"); d.innerHTML = h; return { v: window.DOMPurify && DOMPurify.version, bold: !!d.querySelector("strong"), on: !!d.querySelector("[onerror]"), js: !!d.querySelector('a[href^="javascript"]'), act: !!d.querySelector("button[data-act]") }; });
-    ok(r.v === "3.4.18", "DOMPurify " + r.v + " matches its SRI and loads");
+    ok(r.v === "3.5.0", "DOMPurify " + r.v + " matches its SRI and loads");
     ok(r.bold && !r.on && !r.js && !r.act, "notes keep formatting and drop handlers, script URLs and app data-act " + JSON.stringify(r));
   }, { route: async p => { await p.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/dompurify\//, r => r.fulfill({ status: 200, contentType: "application/javascript", headers: { "access-control-allow-origin": "*" }, body: fs.readFileSync(PUR) })); await p.route(/^https?:\/\/(?!cdnjs\.cloudflare\.com\/ajax\/libs\/dompurify\/)/, r => r.abort()); } });
 
