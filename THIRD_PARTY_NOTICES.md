@@ -19,13 +19,24 @@ of the newline-joined list `2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3
 
 ## Libraries loaded at runtime
 
+Versions and SHA-384 pins live in `scripts/build-web.js` (`VENDOR`) and `app/js/notes/editor-core.js`; `node scripts/sbom.js`
+lists every one of them (and every npm package and Rust crate of the desktop and mobile shells) in `dist/sbom.cdx.json`, which
+each release carries. `scripts/build-web.test.js` fails when a vendored library is missing from this table.
+
 | Library | Licence | Use |
 |---|---|---|
-| SortableJS 1.15.2 | MIT | Touch-friendly drag and drop (Kanban, boards) |
-| marked | MIT | Markdown rendering in task notes |
-| DOMPurify | Apache-2.0 / MPL-2.0 | Sanitising rendered Markdown |
-| DejaVu Sans 2.37 (`dejavu-fonts-ttf@2.37.3`, jsDelivr) | Bitstream Vera / DejaVu font licence (free, embedding allowed) | Subset into exported PDFs for non-Latin text (`app/js/wave10-ai.js`); fetched only when a page needs it |
+| SortableJS 1.15.2 (`sortablejs`) | MIT | Touch-friendly drag and drop (Kanban, boards); vendored |
+| marked 12.0.2 (`marked`) | MIT | Markdown rendering in task notes; vendored |
+| DOMPurify 3.4.18 (`dompurify`) | Apache-2.0 / MPL-2.0 | Sanitising rendered Markdown; vendored |
+| Mermaid 10.9.1 (`mermaid`) | MIT | Diagrams in notes (`app/js/notes/editor-core.js`); vendored when the build can fetch it, else loaded from the CDN on first use with the same SRI pin |
+| KaTeX 0.16.9 (`katex`) | MIT | Maths in notes (`app/js/notes/editor-core.js`); loaded from the CDN on first use with an SRI pin, not vendored (the built-in MathML fallback is used offline) |
+| DejaVu Sans 2.37 (`dejavu-fonts-ttf@2.37.3`, jsDelivr) | Bitstream Vera / DejaVu font licence (free, embedding allowed) | Subset into exported PDFs for non-Latin text (`app/js/io/pdf-unicode-writer.js`); fetched only when a page needs it |
 | whisper.cpp for WebAssembly (`@fugood/node-whisper-wasm` 1.1.3: `whisper-node.js`, `whisper-node.wasm`; whisper.cpp by Georgi Gerganov and contributors) | MIT | Offline transcription (`app/js/ai/stt-whisper-worker.js`); vendored by `scripts/build-web.js`, loaded only when a speech model is downloaded and used. No model is shipped. |
+| Google Fonts: Bricolage Grotesque, Inter, JetBrains Mono (`app/index.html`); Open Sans, Quicksand, Crimson Pro (look-and-feel presets) | SIL Open Font License 1.1 | Interface type, loaded from fonts.googleapis.com; not vendored (system fonts are used offline) |
+
+The desktop shell (Tauri, `desktop/src-tauri/Cargo.lock`) and the mobile shell (Capacitor, `mobile/package-lock.json`) link
+open-source libraries under MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0, MPL-2.0 and similar permissive licences; the SBOM
+lists each with its exact version. Their licence texts ship inside the respective packages and crates.
 
 ## Clean-room reimplementations (no code copied)
 

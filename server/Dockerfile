@@ -5,12 +5,13 @@
 
 # ---- stage 1: build the web app (dist/web-pwa) with the repo's own no-bundler build script ----
 FROM node:22-alpine AS web
-WORKDIR /deps
-# Only the three browser libraries the build vendors (exact versions from scripts/build-web.js); no app dependencies.
-RUN npm install --no-audit --no-fund --ignore-scripts --loglevel=error sortablejs@1.15.2 marked@12.0.2 dompurify@3.1.6
 WORKDIR /src
 COPY package.json ./
 COPY scripts ./scripts
+# Only the browser libraries the build vendors, at the exact versions scripts/build-web.js VENDOR pins (it checks each file
+# against its SHA-384, so a drifting version here would make the build fetch from the CDN instead); no app dependencies.
+RUN mkdir /deps && cd /deps && npm install --no-audit --no-fund --ignore-scripts --loglevel=error \
+      $(node -p 'require("/src/scripts/build-web.js").VENDOR.filter(v => !v.optional).map(v => v.pkg + "@" + v.version).join(" ")')
 COPY app ./app
 COPY server/client ./server/client
 RUN cp -r /deps/node_modules ./node_modules && node scripts/build-web.js pwa --out /web

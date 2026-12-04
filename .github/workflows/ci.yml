@@ -1,7 +1,8 @@
 name: CI
 
-# Wave 11 (security pass): fast jobs on every push (server tests, app unit tests, build-web, secrets scan, dependency
-# audit), and the slow Playwright smoke suites split over parallel shards so no single job runs the ~40-minute suite.
+# Fast jobs on every push (server tests, app unit tests, build-web, secrets scan, dependency audit), and the slow
+# Playwright smoke suites split over parallel shards so no single job runs the ~40-minute suite.
+# Actions are pinned by commit SHA (the comment names the release); Dependabot (.github/dependabot.yml) keeps them current.
 
 on:
   push:
@@ -12,15 +13,19 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to a pull request supersedes the old run; runs on main and tags always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   server:
     name: Server tests (Node built-ins only)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       # The sync server has no runtime or dev dependencies (Node built-ins only), so there is nothing to install or audit.
@@ -41,13 +46,18 @@ jobs:
   app-unit:
     name: App unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: One version everywhere (scripts/version.js --check)
+        run: node scripts/version.js --check
       - name: Type check (files opted in with // @ts-check, app/tsconfig.check.json)
         run: npm run typecheck
       - name: Code map is current (docs/CODEMAP.md, scripts/codemap-areas.json)
@@ -58,9 +68,12 @@ jobs:
   build:
     name: build-web
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -75,10 +88,14 @@ jobs:
         run: node scripts/build-web.js pwa
       - name: Platform smoke against the built PWA
         run: node app/test/platform.smoke.js
-      - uses: actions/upload-artifact@v4
+      - name: Software bill of materials (CycloneDX)
+        run: node scripts/sbom.js
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: web-pwa
-          path: dist/web-pwa
+          path: |
+            dist/web-pwa
+            dist/sbom.cdx.json
           retention-days: 7
 
   smoke:
@@ -90,8 +107,10 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -104,12 +123,14 @@ jobs:
   secrets-scan:
     name: Secrets scan
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: gitleaks
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: false
@@ -123,28 +144,59 @@ jobs:
           fi
 
   audit:
-    name: Dependency audit
+    name: Dependency audit (npm)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       # Root devDependencies: Playwright for tests, and marked / DOMPurify / SortableJS, which build-web vendors into the
       # PWA, desktop and mobile builds (so their advisories matter at runtime). The server has no dependencies (see the
       # server job). Fails on high or critical advisories.
-      - name: npm audit (root)
+      - name: npm audit (root, all dependencies)
         run: npm audit --audit-level=high
+      # The desktop and mobile shells: only what ships in the app (the Capacitor runtime plugins); build tooling such as
+      # the Capacitor and Tauri CLIs runs on the build machine only and is covered by Dependabot.
+      - name: npm audit (desktop and mobile, shipped dependencies)
+        run: |
+          npm audit --prefix desktop --omit=dev --audit-level=high
+          npm audit --prefix mobile --omit=dev --audit-level=high
+
+  cargo-audit:
+    name: Dependency audit (Cargo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: cargo-audit
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      # Fails on vulnerabilities in desktop/src-tauri/Cargo.lock; "unmaintained" / "unsound" notices are warnings.
+      - name: cargo audit
+        run: cargo audit --file desktop/src-tauri/Cargo.lock
 
   desktop-check:
+    name: Desktop (cargo check + unit tests)
     runs-on: ubuntu-22.04
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: swatinem/rust-cache@v2
+          cache: npm
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: desktop/src-tauri -> target
       - name: Linux build dependencies

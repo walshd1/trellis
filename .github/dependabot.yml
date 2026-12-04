@@ -1,0 +1,63 @@
+# Dependency updates. Grouped weekly PRs keep the noise down; security updates are opened as soon as an advisory lands
+# (enable "Dependabot security updates" in the repository settings). The sync server has no dependencies (CI enforces it).
+# When a vendored web library changes (sortablejs, marked, dompurify), also update its pin and SHA-384 in
+# scripts/build-web.js VENDOR and the CDN <script> tags in app/index.html; build-web refuses a file that doesn't match.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      tooling:
+        patterns: ["playwright", "typescript"]
+    commit-message:
+      prefix: "deps"
+
+  - package-ecosystem: npm
+    directory: /desktop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps(desktop)"
+
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      capacitor:
+        patterns: ["@capacitor/*"]
+    commit-message:
+      prefix: "deps(mobile)"
+
+  - package-ecosystem: cargo
+    directory: /desktop/src-tauri
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      tauri:
+        patterns: ["tauri", "tauri-*"]
+    commit-message:
+      prefix: "deps(desktop)"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
+
+  - package-ecosystem: docker
+    directory: /server
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "deps(server)"
