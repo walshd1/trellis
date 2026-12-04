@@ -10,7 +10,7 @@
  *    talks to whatever sync server, CalDAV / WebDAV folder or AI endpoint its user configures.
  *  - JSON without prototype keys (safeJsonParse / stripProtoKeys): "__proto__", "constructor" and "prototype" never reach
  *    a merge or an Object.assign.
- *  - Per-key fixed-window limiter (per IP, per token).
+ *  - Per-key fixed-window limiter (per IP, per token, per library …), its map bounded with eviction.
  *  - An audit trail of token and secret-address creation / revocation (DATA_DIR/_audit.log, JSON lines, mode 0600), rotated
  *    past TRELLIS_SYNC_AUDIT_MAX_BYTES (default 10 MB) with TRELLIS_SYNC_AUDIT_KEEP older files kept (default 5).
  */
@@ -90,21 +90,39 @@ function injectNonce(html, nonce) {
 }
 
 /* ---------- rate limits ---------- */
-/** Fixed-window counter keyed by string (IP, token id). max 0 = off. */
-function createLimiter(windowMs, max, clock = Date.now) {
+const LIMITER_MAX_KEYS = 50000; // default bound of one limiter's map (about 100 bytes a key)
+/**
+ * Fixed-window counter keyed by string (IP, token id, library, pairing request). max 0 = off. clock: () → ms (a clock that
+ * goes back counts as a new window). opts.maxKeys bounds the map: past it the expired windows go first, then the oldest
+ * (so flooding it with fresh keys costs memory no more than maxKeys entries, and only ever resets the flooder's own oldest
+ * counters). Returns {count, hit, over, exceeded, reset, retryAfterMs, size, max, windowMs}.
+ */
+function createLimiter(windowMs, max, clock = Date.now, opts = {}) {
   const hits = new Map();
+  const maxKeys = opts.maxKeys > 0 ? opts.maxKeys : LIMITER_MAX_KEYS;
+  const live = (e, t) => !!e && t >= e.start && t - e.start < windowMs;
+  /** Keep the map within maxKeys: expired windows first, then the oldest (Map order is window-start order). */
+  function bound(t) {
+    if (hits.size <= maxKeys) return;
+    for (const [k, v] of hits) if (!live(v, t)) hits.delete(k);
+    for (const k of hits.keys()) { if (hits.size <= maxKeys) break; hits.delete(k); }
+  }
   return {
-    count(key) { const e = hits.get(key); return e && clock() - e.start < windowMs ? e.n : 0; },
+    count(key) { const e = hits.get(key); return live(e, clock()) ? e.n : 0; },
     hit(key) {
       const t = clock(); let e = hits.get(key);
-      if (!e || t - e.start >= windowMs) { e = { start: t, n: 0 }; hits.set(key, e); }
+      if (!live(e, t)) { hits.delete(key); e = { start: t, n: 0 }; hits.set(key, e); bound(t); }
       e.n++;
-      if (hits.size > 10000) for (const [k, v] of hits) if (t - v.start >= windowMs) hits.delete(k);
       return e.n;
     },
     over(key) { return max > 0 && this.count(key) >= max; },
     exceeded(key) { return max > 0 && this.hit(key) > max; },
-    max, windowMs,
+    /** Forget key's window (a lock took over, or the request it counted is gone). */
+    reset(key) { hits.delete(key); },
+    /** Milliseconds until key's window ends (0 when it has none): the Retry-After of a refusal. */
+    retryAfterMs(key) { const e = hits.get(key), t = clock(); return live(e, t) ? windowMs - (t - e.start) : 0; },
+    get size() { return hits.size; },
+    max, windowMs, maxKeys,
   };
 }
 

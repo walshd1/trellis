@@ -21,7 +21,9 @@
  *    TrellisVault.wipeNative, caches) and reloads to a notice; without, it forgets its credential, stops syncing and says so.
  *    Both notices offer "Ask to be added again" (a fresh pairing with a new id; "previously removed: <name>" is a hint only).
  *  - Notices of device activity (live events, the activity log, push): added / re-added ("Not you? Remove it"), removed,
- *    renamed, key changed.
+ *    renamed, key changed, pairing paused after wrong codes.
+ *  - Pairing limits (server/src/devices.js pairLimits): status reads every 2 s per side, longer when a 429 says so; a
+ *    refusal says how long to wait ("Try again in N minutes", from Retry-After).
  * API: DevicesUI = {ensure(), removed(r), afterWipe(hash), notices(list, live), settingsHTML(), test}. */
 "use strict";
 const DevicesUI = (() => {
@@ -31,16 +33,25 @@ const DevicesUI = (() => {
   const test = { migrated: 0, approved: 0, sent: [], factor: null };
   const base = () => String(cfg().url || "").trim().replace(/\/+$/, "");
   const redraw = () => { try { if (window.refreshSettings) refreshSettings(); } catch (e) { /* no settings page */ } };
-  /** One request to the sync server at url (default: this device's) with token (default: its credential) → {status, json};
-   * status 0 when it could not be reached. */
+  /** One request to the sync server at url (default: this device's) with token (default: its credential) → {status, json,
+   * wait}; status 0 when it could not be reached; wait: the seconds a 429 / 503 asks to wait (Retry-After), else 0. */
   async function api(path, o = {}) {
     const url = (o.url || base()).replace(/\/+$/, ""); const tok = o.token === undefined ? cfg().token : o.token;
     const h = Object.assign({}, tok ? { Authorization: "Bearer " + tok } : {}, o.body ? { "Content-Type": "application/json" } : {}, o.headers || {});
     try {
       const r = await fetch(url + path, { method: o.method || "GET", headers: h, body: o.body ? JSON.stringify(o.body) : undefined, cache: "no-store" });
-      return { status: r.status, json: SafeJSON.or(await r.text(), null, { maxBytes: 1048576, maxDepth: 16 }) };
+      return { status: r.status, json: SafeJSON.or(await r.text(), null, { maxBytes: 1048576, maxDepth: 16 }), wait: Math.min(86400, Math.max(0, parseInt(r.headers.get("Retry-After") || "0", 10) || 0)) };
     } catch (e) { return { status: 0, json: null }; }
   }
+  /** The message for a refused pairing step: how long to wait when the server said (429 / 503 with Retry-After). */
+  function tooMany(r) {
+    const s = r.wait || 0;
+    if (s >= 90) return T("tooManyMin", "Too many attempts. Try again in {n} minutes.", { n: Math.ceil(s / 60) });
+    if (s > 0) return T("tooManySec", "Too many attempts. Try again in {n} seconds.", { n: s });
+    return T("tooMany", "Too many tries. Wait a minute and try again.");
+  }
+  /** The delay before the next status read: the poll interval, or longer when the server asked to wait. */
+  const nextPoll = (r, ms) => Math.max(ms, r && (r.status === 429 || r.status === 503) ? (r.wait || 2) * 1000 : 0);
   /** This device's name (Settings → Sync "This device's name", else a default from the browser). */
   const devName = () => String(M().get("deviceName", "") || defaultDeviceName() || "Device").slice(0, 80);
   /** A short platform label from the browser ("Android", "Windows" …). */
@@ -130,6 +141,7 @@ const DevicesUI = (() => {
       case "readded": return T("evReadded", "{name} was added to your library again by {by} (previously removed: {prev}).", v);
       case "renamed": return T("evRenamed", "A device was renamed to {name} by {by}.", v);
       case "rekeyed": return T("evRekeyed", "{name} changed the encryption key; the other devices were signed out.", v);
+      case "pair-locked": return (e.minutes || 1) === 1 ? T("evPairLocked1", "Several wrong pairing codes were entered. Adding devices is paused for 1 minute.") : T("evPairLocked", "Several wrong pairing codes were entered. Adding devices is paused for {n} minutes.", { n: e.minutes });
       default: return v.name;
     }
   }
@@ -142,7 +154,7 @@ const DevicesUI = (() => {
       if (!e || typeof e !== "object" || D.act.some(x => x.id === e.id)) continue;
       D.act.unshift(e); if (D.act.length > 50) D.act.length = 50;
       if (e.by === "device:" + me || (e.device === me && e.kind !== "readded") || (e.kind === "added" && e.how === "token") || e.kind === "renamed") continue;
-      if (!["removed", "signed-out", "added", "readded", "rekeyed"].includes(e.kind)) continue;
+      if (!["removed", "signed-out", "added", "readded", "rekeyed", "pair-locked"].includes(e.kind)) continue;
       showNotice(e);
     }
     test.notices = (test.notices || 0) + list.length; test.live = live;
@@ -242,7 +254,7 @@ const DevicesUI = (() => {
     if (bad) { P.err = bad; drawP(); return; }
     P.kp = await DA.keyPair();
     const r = await api("/v1/devices/pair-request", { url, token: null, method: "POST", body: Object.assign({ pub: P.kp.pub, name: P.name, platform: platform() }, P.prev ? { prev: P.prev } : {}) });
-    if (r.status !== 201 || !r.json) { P.err = r.status === 0 ? T("offline", "The sync server can't be reached.") : r.status === 429 ? T("tooMany", "Too many tries. Wait a minute and try again.") : r.status === 404 ? T("oldServer", "This sync server doesn't support adding devices yet. Update it.") : T("srvErr", "The server answered {status}.", { status: r.status }); drawP(); return; }
+    if (r.status !== 201 || !r.json) { P.err = r.status === 0 ? T("offline", "The sync server can't be reached.") : r.status === 429 || r.status === 503 ? tooMany(r) : r.status === 404 ? T("oldServer", "This sync server doesn't support adding devices yet. Update it.") : T("srvErr", "The server answered {status}.", { status: r.status }); drawP(); return; }
     Object.assign(P, { step: "code", id: r.json.id, secret: r.json.secret, code: r.json.code, nonceN: DA.nonce(), committed: false, revealed: false });
     drawP(); pollP();
   };
@@ -261,7 +273,7 @@ const DevicesUI = (() => {
       else if (j.state === "approved" && j.box && P.revealed) { await finishP(j.box); return; }
       else if (j.state === "denied") { P.step = "err"; P.err = T("denied", "The other device declined."); drawP(); return; }
     }
-    P.timer = setTimeout(pollP, P.pollMs || 1000);
+    P.timer = setTimeout(pollP, nextPoll(r, P.pollMs || 2000)); // the server allows one status read every 2 s per request
   }
   /** Approved: open the sealed box (the library key with encryption on), register this device's own credential, save the
    * server address, id and credential, and sync. */
@@ -312,7 +324,7 @@ const DevicesUI = (() => {
     if (code.length !== 8) { A.err = T("code8", "The code has 8 digits."); drawA(); return; }
     A.kp = await DA.keyPair();
     const r = await api("/v1/devices/pair/claim", { method: "POST", body: { code, pub: A.kp.pub } });
-    if (r.status !== 200 || !r.json) { A.err = r.status === 404 ? T("noCode", "No new device is waiting with that code. Check it, or start again on the new device.") : r.status === 429 ? T("tooMany", "Too many tries. Wait a minute and try again.") : T("srvErr", "The server answered {status}.", { status: r.status || "offline" }); drawA(); return; }
+    if (r.status !== 200 || !r.json) { A.err = r.status === 404 ? T("noCode", "No new device is waiting with that code. Check it, or start again on the new device.") : r.status === 429 ? tooMany(r) : T("srvErr", "The server answered {status}.", { status: r.status || "offline" }); drawA(); return; }
     Object.assign(A, { step: "wait", err: "", id: r.json.id, pubN: r.json.pub, name: r.json.name, platform: r.json.platform, prev: r.json.prev, nonceA: null, factorOk: false });
     drawA(); pollA();
   };
@@ -330,7 +342,7 @@ const DevicesUI = (() => {
         A.nonceN = j.nonceN; A.sas = await DA.sas(A.pubN, A.kp.pub, A.nonceN, A.nonceA); A.step = "confirm"; drawA(); return;
       } else if (j.state === "denied") { A.step = "err"; A.err = T("cancelled", "The request was cancelled."); drawA(); return; }
     }
-    A.timer = setTimeout(pollA, A.pollMs || 1000);
+    A.timer = setTimeout(pollA, nextPoll(r, A.pollMs || 2000));
   }
   /** Decline the request on the server. */
   const deny = () => (A.id ? api("/v1/devices/pair/" + A.id, { method: "POST", body: { step: "deny" } }) : null);

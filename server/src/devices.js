@@ -23,6 +23,8 @@
  * the approver's, so a relay that swaps keys cannot steer the two codes to match); the approver's device checks the
  * code with its user and the PIN or passkey, then posts the library key sealed to the new device's key, which the server
  * only relays. The new device then registers its own credential (complete). Every step is accepted once, in order.
+ * Every pairing route is rate limited (pairLimits: per IP, per request, per library, server-wide, with an escalating
+ * per-library lock after wrong codes that the library's devices are told about); every refusal is the same 429 + Retry-After.
  *
  * Setup key: the server-config token (TRELLIS_SYNC_TOKENS / _HASHES) stays the namespace's anchor and the admin key for
  * setup, the command line and the first device. POST /v1/setup-key (admin only) makes a new setup key (`tsk_…`, shown once)
@@ -42,6 +44,29 @@ const B64_32 = /^[A-Za-z0-9_-]{43}$/; // 32 bytes, base64url (commitments, nonce
 const SEEN_FLUSH_MS = 5 * 60 * 1000; // last-seen time and network are written at most this often per device
 const TOMB_KEEP_MS = 400 * 24 * 3600 * 1000; // removed devices are remembered this long (their credential stays refused)
 const TOMB_MAX = 500; // and at most this many per library (the oldest go first)
+const MINUTE = 60 * 1000, HOUR = 60 * MINUTE;
+const LOCK_RESET_MS = 24 * HOUR; // a library whose pairing was not locked for this long starts again at the first lock step
+const DUMMY_HASH = "0".repeat(64); // compared against when a request id is unknown, so both cases take the same work
+
+/**
+ * The pairing limits (config.js TRELLIS_SYNC_PAIR_*; server/README.md "Devices"; docs/SECURITY-MODEL.md 5d), with their
+ * defaults: rate 10 new requests per IP per rate window; readd 5 "add me again" requests per IP per hour; pendingIp 5 open
+ * requests per IP; pending 500 open requests server-wide; poll 30 status reads per request and side per minute (one every
+ * 2 s); step 10 protocol steps per request and side per minute; secretFail 5 wrong pairing secrets cancel a request; claim
+ * 20 claims per library per window; claimFail 10 wrong codes per library per window lock its pairing for lockSteps (1, 5,
+ * 15, 60 minutes, escalating); libPending 3 claimed requests in progress per library; libHourly 20 claims per library per
+ * hour; limiterKeys 10000 keys per limiter map. 0 turns a count limit off.
+ */
+function pairLimits(c) {
+  const d = (v, def) => (v == null || !Number.isFinite(Number(v)) ? def : Number(v));
+  const steps = (Array.isArray(c.pairLockSteps) ? c.pairLockSteps : [60, 300, 900, 3600]).map(Number).filter(n => n > 0);
+  return {
+    rate: d(c.pairRateMax, 10), readd: d(c.pairReaddMax, 5), pendingIp: d(c.pairPendingIpMax, 5), pending: d(c.pairMax, 500) || 500,
+    poll: d(c.pairPollMax, 30), step: d(c.pairStepMax, 10), secretFail: d(c.pairSecretFailMax, 5),
+    claim: d(c.pairClaimMax, 20), claimFail: d(c.pairClaimFailMax, 10), libPending: d(c.pairLibraryPendingMax, 3), libHourly: d(c.pairLibraryHourlyMax, 20),
+    lockSteps: (steps.length ? steps : [60]).map(s => s * 1000), limiterKeys: d(c.pairLimiterKeys, 10000) || 10000,
+  };
+}
 
 /** A display string: control and bidi characters dropped, trimmed, at most max characters. */
 const clean = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, "").trim().slice(0, max);
@@ -64,8 +89,17 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
   const now = () => clock().getTime();
   const ttl = config.pairTtlMs || 10 * 60 * 1000;
   const maxDevices = config.maxDevices || 100;
-  const pairRate = createLimiter(config.rateWindowMs || 60000, config.pairRateMax == null ? 10 : config.pairRateMax); // pairing requests per IP
-  const claimFails = createLimiter(config.rateWindowMs || 60000, config.pairClaimFailMax == null ? 10 : config.pairClaimFailMax); // wrong codes per library
+  const L = pairLimits(config);
+  const lim = (ms, max) => createLimiter(ms, max, now, { maxKeys: L.limiterKeys });
+  const win = config.rateWindowMs || 60000;
+  const pairRate = lim(win, L.rate); // new pairing requests per IP
+  const readdRate = lim(HOUR, L.readd); // requests that ask to be added again (prev), per IP
+  const pollRate = lim(MINUTE, L.poll); // status reads per request and side ("n:id" new device, "a:id" approver)
+  const stepRate = lim(MINUTE, L.step); // commit / reveal / complete and nonce / approve / deny per request and side
+  const claimRate = lim(win, L.claim); // claims (right or wrong) per library
+  const claimFails = lim(win, L.claimFail); // wrong codes per library: reaching it locks the library's pairing
+  const libHourly = lim(HOUR, L.libHourly); // successful claims per library per hour
+  const locks = new Map(); // ns → {level, until, at}: the library's pairing lock, escalating (L.lockSteps)
   const pairs = new Map(); // id → request (memory only)
   const seen = new Map(); // "ns:id" → {at, ip, flushed}
 
@@ -94,6 +128,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     if (ev.kind === "renamed") return `A device was renamed to ${n}${b}.`;
     if (ev.kind === "rekeyed") return `${n} changed the encryption key; other devices were signed out.`;
     if (ev.kind === "signed-out") return `${n} signed out of your library.`;
+    if (ev.kind === "pair-locked") return `Several wrong pairing codes were entered. Adding devices is paused for ${ev.minutes} minute${ev.minutes === 1 ? "" : "s"}.`;
     return `${n}: ${ev.kind}`;
   }
   /** Record a device event in ns's activity log and tell the other devices: the live event stream ("devices"), and Web
@@ -193,8 +228,12 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
   }
 
   /* ---------- pairing (memory only) ---------- */
-  /** Drop expired and finished requests. */
-  function sweep() { const t = now(); for (const [id, p] of pairs) if (p.expiresAt <= t || p.state === "done") pairs.delete(id); }
+  /** Drop expired and finished requests, and library locks that ended LOCK_RESET_MS ago. */
+  function sweep() {
+    const t = now();
+    for (const [id, p] of pairs) if (p.expiresAt <= t || p.state === "done") pairs.delete(id);
+    for (const [ns, k] of locks) if (k.until + LOCK_RESET_MS <= t) locks.delete(ns);
+  }
   /** An 8-digit lookup code not used by another open request. */
   function newCode() { for (;;) { const c = String(crypto.randomInt(0, 1e8)).padStart(8, "0"); if (![...pairs.values()].some(p => p.code === c)) return c; } }
   /** What the new device sees of its request. */
@@ -203,34 +242,84 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
   const forApprover = p => ({ id: p.id, state: p.state, expiresAt: new Date(p.expiresAt).toISOString(), name: p.name, platform: p.platform, prev: p.prev, pub: p.pubN, commit: p.commit, nonceN: p.nonceN });
   /** The approver identity of an authenticated request (the device id, or the kind of admin access). */
   const who = a => (a.via === "device" ? "device:" + a.deviceId : a.via === "recovery" ? "recovery" : "admin");
+  /** A request still in progress (not denied, cancelled or finished). */
+  const pending = p => p.state !== "denied" && p.state !== "done";
+  /** The requests in progress that match fn. */
+  const pendingOf = fn => [...pairs.values()].filter(p => pending(p) && fn(p));
+  /** ms until the soonest of these requests expires (the Retry-After of a cap on requests in progress). */
+  const soonest = list => Math.min(...list.map(p => p.expiresAt - now()));
+  /**
+   * Every pairing refusal for too many attempts: 429 (503 for the server-wide cap), Retry-After in seconds (at least 1) and
+   * one body, whichever limit it was and whether or not the request or library exists, so an answer tells nothing but when
+   * to come back. Returns true.
+   */
+  function tooMany(res, send, ms, status = 429) {
+    const secs = Math.max(1, Math.ceil(ms / 1000));
+    const body = status === 429 ? { error: "too many attempts; try again later", code: "rate_limited", retryAfter: secs } : { error: "too many pairing requests are waiting; try again later", code: "busy", retryAfter: secs };
+    send(res, status, body, { "Retry-After": String(secs), "Cache-Control": "no-store" });
+    return true;
+  }
+  /** ms until ns's pairing lock ends (0: not locked). */
+  const lockedFor = ns => { const k = locks.get(ns); return k ? Math.max(0, k.until - now()) : 0; };
+  /** Too many wrong codes for ns: lock its pairing for the next step of L.lockSteps (back to the first after a day without a
+   * lock), forget the wrong-code count and tell the library's devices (activity log and live events; the codes typed are
+   * never recorded). → the lock's length in ms. */
+  function lock(ns) {
+    const t = now(); const prev = locks.get(ns);
+    const level = prev && t - prev.until < LOCK_RESET_MS ? Math.min(prev.level + 1, L.lockSteps.length - 1) : 0;
+    const ms = L.lockSteps[level];
+    locks.set(ns, { level, until: t + ms, at: t });
+    claimFails.reset("ns:" + ns);
+    audit("device.pair.locked", { ns, level, seconds: ms / 1000 });
+    activity(ns, { kind: "pair-locked", minutes: Math.ceil(ms / MINUTE), level }).catch(err => logger && logger.warn("pairing lock notice failed", { err: String(err) }));
+    return ms;
+  }
 
   /**
    * The new device's side, before it holds any credential: POST /v1/devices/pair-request {pub, name, platform, prev?} →
    * {id, secret, code, expiresAt}; GET /v1/devices/pair-request/:id and POST …/:id {step: commit | reveal | complete}
-   * with header X-Pair-Secret. Returns true when it answered.
+   * with header X-Pair-Secret. Limits: L.rate and L.pendingIp per IP, L.readd per IP for "add me again", L.pending in all
+   * (503), and per request L.poll reads and L.step steps; L.secretFail wrong secrets cancel the request. Returns true when
+   * it answered.
    */
   async function publicRoute(req, res, p, { ip, throttled, authFailed, readJson, send }) {
     const m = /^\/v1\/devices\/pair-request(?:\/([A-Za-z0-9_-]{22}))?\/?$/.exec(p);
     if (!m) return false;
-    if (throttled()) { send(res, 429, { error: "too many failed attempts; try again later" }); return true; }
+    if (throttled()) return tooMany(res, send, win);
     sweep();
+    const ik = ipKey(ip);
     if (!m[1]) {
       if (req.method !== "POST") throw new HttpError(405, "method not allowed");
-      if (pairRate.exceeded(ipKey(ip))) { send(res, 429, { error: "too many pairing requests from this address; try again later" }, { "Retry-After": String(Math.ceil((config.rateWindowMs || 60000) / 1000)) }); return true; }
-      if (pairs.size >= (config.pairMax || 500)) throw new HttpError(503, "too many pairing requests are waiting; try again in a few minutes");
+      if (pairRate.exceeded(ik)) return tooMany(res, send, pairRate.retryAfterMs(ik));
+      const mine = L.pendingIp > 0 ? pendingOf(x => x.ik === ik) : [];
+      if (L.pendingIp > 0 && mine.length >= L.pendingIp) return tooMany(res, send, soonest(mine));
+      if (pendingOf(() => true).length >= L.pending) return tooMany(res, send, MINUTE, 503);
       const b = await readJson(req, 4096) || {};
       if (!PUB_RE.test(String(b.pub || ""))) throw new HttpError(400, "`pub` must be a P-256 public key (raw, base64url)");
-      const id = crypto.randomBytes(16).toString("base64url"); const secret = crypto.randomBytes(32).toString("base64url");
       // prev: the name this device had before it was removed, a hint the approver sees ("previously removed: …"); it grants nothing
-      const r = { id, secretHash: sha256(secret), code: newCode(), createdAt: now(), expiresAt: now() + ttl, state: "open", pubN: b.pub, name: clean(b.name, 80) || "New device", platform: clean(b.platform, 40), prev: clean(b.prev, 80) || null, ns: null, approver: null, pubA: null, commit: null, nonceA: null, nonceN: null, box: null };
+      const prev = clean(b.prev, 80) || null;
+      if (prev && readdRate.exceeded(ik)) return tooMany(res, send, readdRate.retryAfterMs(ik));
+      const id = crypto.randomBytes(16).toString("base64url"); const secret = crypto.randomBytes(32).toString("base64url");
+      const r = { id, secretHash: sha256(secret), code: newCode(), createdAt: now(), expiresAt: now() + ttl, state: "open", pubN: b.pub, name: clean(b.name, 80) || "New device", platform: clean(b.platform, 40), prev, ik, secretFails: 0, ns: null, approver: null, pubA: null, commit: null, nonceA: null, nonceN: null, box: null };
       pairs.set(id, r);
       send(res, 201, { id, secret, code: r.code, expiresAt: new Date(r.expiresAt).toISOString() }, { "Cache-Control": "no-store" });
       return true;
     }
+    // the same work whether or not the id exists (a hash and a constant-time compare), and the same 404
     const r = pairs.get(m[1]); const sec = String(req.headers["x-pair-secret"] || "");
-    if (!r || !sec || sha256(sec) !== r.secretHash) { authFailed(); throw new HttpError(404, "no such pairing request (it may have expired)"); }
-    if (req.method === "GET" || req.method === "HEAD") { send(res, 200, forNew(r), { "Cache-Control": "no-store" }); return true; }
+    const match = crypto.timingSafeEqual(Buffer.from(sha256(sec), "hex"), Buffer.from(r ? r.secretHash : DUMMY_HASH, "hex"));
+    if (!match || !r || !sec) {
+      authFailed();
+      if (r && L.secretFail > 0 && ++r.secretFails >= L.secretFail) { pairs.delete(r.id); audit("device.pair.cancelled", { id: r.id, reason: "wrong-secret" }); }
+      throw new HttpError(404, "no such pairing request (it may have expired)");
+    }
+    const rk = "n:" + r.id;
+    if (req.method === "GET" || req.method === "HEAD") {
+      if (pollRate.exceeded(rk)) return tooMany(res, send, pollRate.retryAfterMs(rk));
+      send(res, 200, forNew(r), { "Cache-Control": "no-store" }); return true;
+    }
     if (req.method !== "POST") throw new HttpError(405, "method not allowed");
+    if (stepRate.exceeded(rk)) return tooMany(res, send, stepRate.retryAfterMs(rk));
     const b = await readJson(req, 4096) || {};
     const wrong = () => { throw new HttpError(409, `this step is not expected now (the request is ${r.state})`, { code: "pair_state", state: r.state }); };
     if (b.step === "commit") {
@@ -256,25 +345,42 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     return true;
   }
 
-  /** The approving device's side: claim, poll, nonce, approve, deny (seg after "devices", "pair"). */
+  /** The approving device's side: claim, poll, nonce, approve, deny (seg after "devices", "pair"). Claims: the library's
+   * lock first, then L.claim per library, L.claimFail wrong codes (which lock it, escalating), L.libPending requests in
+   * progress and L.libHourly per hour; then per request L.poll reads and L.step steps. */
   async function pairRoute(req, res, { seg, M, ns, auth, readJson, send, ip }) {
     need(auth, "admin", "device", "recovery");
     sweep();
     if (seg[2] === "claim" && seg.length === 3) {
       if (M !== "POST") throw new HttpError(405, "method not allowed");
-      if (claimFails.over("ns:" + ns)) throw new HttpError(429, "too many wrong pairing codes for this library; try again later");
+      const lk = "ns:" + ns;
+      const locked = lockedFor(ns); if (locked > 0) return tooMany(res, send, locked);
+      if (claimRate.exceeded(lk)) return tooMany(res, send, claimRate.retryAfterMs(lk));
       const b = await readJson(req, 4096) || {};
       const code = String(b.code || "").replace(/\D/g, "");
       if (!PUB_RE.test(String(b.pub || ""))) throw new HttpError(400, "`pub` must be a P-256 public key (raw, base64url)");
       const r = code.length === 8 ? [...pairs.values()].find(x => x.code === code && x.state === "open") : null;
-      if (!r) { claimFails.hit("ns:" + ns); if (authFails) authFails.hit(ipKey(ip)); throw new HttpError(404, "no pairing request with that code (check the code on the new device; it lasts 10 minutes)", { code: "pair_code" }); }
+      if (!r) {
+        if (authFails) authFails.hit(ipKey(ip));
+        if (L.claimFail > 0 && claimFails.hit(lk) >= L.claimFail) lock(ns); // this answer stays 404; the next claim gets the lock's 429
+        throw new HttpError(404, "no pairing request with that code (check the code on the new device; it lasts 10 minutes)", { code: "pair_code" });
+      }
+      const inLib = L.libPending > 0 ? pendingOf(x => x.ns === ns) : [];
+      if (L.libPending > 0 && inLib.length >= L.libPending) return tooMany(res, send, soonest(inLib));
+      if (libHourly.over(lk)) return tooMany(res, send, libHourly.retryAfterMs(lk));
+      libHourly.hit(lk);
       Object.assign(r, { ns, approver: who(auth), approverName: await actorName(ns, auth), via: auth.via || null, pubA: b.pub, state: "claimed" });
       return send(res, 200, forApprover(r), { "Cache-Control": "no-store" });
     }
     const r = seg.length === 3 ? pairs.get(seg[2]) : null;
     if (!r || r.ns !== ns || r.approver !== who(auth)) throw new HttpError(404, "no such pairing request");
-    if (M === "GET" || M === "HEAD") return send(res, 200, forApprover(r), { "Cache-Control": "no-store" });
+    const rk = "a:" + r.id;
+    if (M === "GET" || M === "HEAD") {
+      if (pollRate.exceeded(rk)) return tooMany(res, send, pollRate.retryAfterMs(rk));
+      return send(res, 200, forApprover(r), { "Cache-Control": "no-store" });
+    }
     if (M !== "POST") throw new HttpError(405, "method not allowed");
+    if (stepRate.exceeded(rk)) return tooMany(res, send, stepRate.retryAfterMs(rk));
     const b = await readJson(req, 64 * 1024) || {};
     const wrong = () => { throw new HttpError(409, `this step is not expected now (the request is ${r.state})`, { code: "pair_state", state: r.state }); };
     if (b.step === "nonce") {
@@ -387,7 +493,9 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     throw new HttpError(405, "method not allowed");
   }
 
-  return { auth, route, publicRoute, retired, settings, coarseIp, commitOf, _pairs: pairs };
+  /** The pairing 429 for a client the server-wide failed-authentication limit stopped (app.js, before authentication). */
+  const throttledAnswer = (res, send) => tooMany(res, send, win);
+  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, commitOf, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
 }
 
-module.exports = { createDevices, commitOf, coarseIp, ID_RE, CRED_RE };
+module.exports = { createDevices, pairLimits, commitOf, coarseIp, ID_RE, CRED_RE };

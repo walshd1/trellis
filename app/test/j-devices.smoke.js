@@ -23,6 +23,9 @@
    JDS-09 erase off: a removed device keeps its data, stops syncing and says so.
    JDS-10 key rotation: the dialog says the other devices will be signed out; afterwards they are (reason rotated, never
           erased) and the rotating device keeps syncing.
+   JDS-11 pairing limits (package k-pairrate): wrong codes lock the library's pairing; the claim dialog says how long to
+          wait ("Try again in N seconds", from Retry-After) and the open device shows "Several wrong pairing codes were
+          entered" (the server here locks after 3 wrong codes).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/j-devices.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -40,7 +43,7 @@ const PIN = "2468";
 /** The sync server serving this app/ on a free port with a fresh data folder → {base, close}. */
 async function startServer() {
   const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "jdv-smoke-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAIL_MAX: "0", TRELLIS_SYNC_PAIR_RATE_MAX: "100" });
+  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAIL_MAX: "0", TRELLIS_SYNC_PAIR_RATE_MAX: "100", TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX: "3" });
   const ch = spawn(process.execPath, [path.resolve(APP_DIR, "../server/src/server.js")], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
   const base = `http://localhost:${port}`; let up = false;
   for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(`http://127.0.0.1:${port}/index.html`).catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
@@ -286,6 +289,22 @@ async function startServer() {
     await sync(C); await C.p.waitForSelector('#modalWrap [data-dv-notice="removed"]', { timeout: 15000 });
     ok(/encryption key was changed/.test(await C.p.textContent("#modalWrap [data-dv-notice]")) && await hasTask(C, "Sealed devices task"), "C says why and keeps its data");
     ok(await sync(A) === "ok", "A keeps syncing");
+
+    // ---------------------------------------------------------------- JDS-11 pairing limits
+    id = "JDS-11";
+    await A.ev(() => document.querySelectorAll("#dvNotices .dv-notice").forEach(e => e.remove()));
+    await devicesSection(A); await A.p.click('[data-act="dv-add"]');
+    for (let i = 0; i < 4; i++) {
+      await A.p.waitForSelector('#modalWrap form[data-form="dv-claim"] input[name="code"]', { timeout: 10000 });
+      await A.p.fill('#modalWrap form[data-form="dv-claim"] input[name="code"]', "9999000" + i); await A.p.click('#modalWrap form[data-form="dv-claim"] button.primary');
+      await A.p.waitForSelector("#modalWrap .dv-a .afa-err", { timeout: 10000 });
+    }
+    const lockMsg = await A.p.textContent("#modalWrap .dv-a .afa-err");
+    ok(/^Too many attempts\. Try again in \d+ seconds\.$/.test(lockMsg.trim()), "the claim dialog says how long to wait: " + lockMsg);
+    await A.p.waitForFunction(() => [...document.querySelectorAll("#dvNotices .dv-notice")].some(e => e.dataset.kind === "pair-locked"), null, { timeout: 15000 });
+    const nL = (await notices(A)).find(x => x.kind === "pair-locked");
+    ok(/Several wrong pairing codes were entered\. Adding devices is paused for 1 minute\./.test(nL.text) && !/9999000/.test(nL.text), "the device is told, without the codes");
+    await A.ev(() => closeModal());
 
     const errs = all.flatMap(d => d.errs); if (errs.length) throw new Error("page errors: " + errs.join(" | "));
   } catch (e) {

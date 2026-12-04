@@ -528,11 +528,25 @@ million per attempt, and a mismatch cancels). Once the codes match and the secon
 library key (and the server address) under AES-256-GCM with a key from `HKDF(ECDH secret, salt = SHA-256(request id), info =
 "trellis-pair-box-v1|pubN|pubA|nonceN|nonceA")`, request id as AAD; the server relays only that ciphertext. The new device
 registers its own credential with the request's one-time secret. Requests live in memory for 10 minutes, each step is taken
-once and in order, only the device that claimed a request can follow it, at most 10 requests per IP per minute and 500 in
-all, and wrong codes count per library (10 per minute) and toward the IP's sign-in failure budget. The phrase sign-in
+once and in order, and only the device that claimed a request can follow it. The phrase sign-in
 ("Recovery phrase as the account" below) is the other way in: a device that signs in with the words registers itself.
 A removed device asks again ("Ask to be added again"): a normal request with a new id, key pair and credential; the name it
 had is sent as a hint ("previously removed: <name>" on the approver's screen) and grants nothing.
+
+**Pairing limits (package k-pairrate; src/devices.js `pairLimits`, `TRELLIS_SYNC_PAIR_*` in server/README.md).** Every
+pairing route has its own limit, counted in memory with bounded maps (10,000 keys per limiter by default, the oldest dropped
+past it; every other limiter of the server is bounded at 50,000). New requests: 10 per IP per minute, 5 "add me again"
+requests (`prev`) per IP per hour, 5 open at once per IP and 500 open on the whole server (`503` past it). Status reads: 30
+per request and side per minute (the app reads every 2 s and backs off on a `429`); protocol steps: 10 per request and side
+per minute; 5 wrong pairing secrets for a request cancel it. Claims: 20 per library per minute; 10 wrong codes in a minute
+lock the library's pairing for 1, then 5, 15 and 60 minutes (back to 1 minute after a day without a lock), and the library's
+devices are told through the activity log and live events ("Several wrong pairing codes were entered"; the codes typed are
+never recorded); at most 3 claimed requests in progress per library and 20 claims per library per hour. A request names no
+library until a device of that library claims it, so an outsider cannot raise approval prompts on a library's devices or
+learn whether a library exists. Wrong codes and wrong secrets also count toward the IP's sign-in failure budget. IP limits
+count IPv6 by its /64 (`ipKey`) and use `X-Forwarded-For` only behind `TRELLIS_SYNC_TRUST_PROXY`. Every refusal is the same
+`429` with `Retry-After` and one body (`{code: "rate_limited", retryAfter}`) whichever limit or request it was, an unknown
+request id takes the same work and gets the same `404` as a known one with a wrong secret, and errors carry no stack traces.
 
 **Second factor for approving.** Approving (and re-adding) asks, at that moment and every time, for the app lock's PIN or
 passphrase (`AppLock.confirm`: the lock's own PBKDF2 check, wrong-attempt counter and back-off, stored with the lock record)
