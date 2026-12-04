@@ -77,7 +77,7 @@
     const tag = m.tag; const ts = areaFiltered(all()).filter(t => tagHas(t, tag));
     const open = ts.filter(t => !isDoneStatus(t)).sort(byDefault), done = ts.filter(isDoneStatus);
     const fav = !!tm(tag).fav;
-    let h = `<div class="filters ox-tag-tools"><button type="button" class="btn sm ${fav ? "on" : ""}" data-act="ox-tag-fav" data-v="${esc(tag)}" aria-pressed="${fav}" aria-label="${esc(IT("tagFavLabel", "Favourite #{tag}", { tag }))}">${ic("star")}${esc(fav ? IT("tagUnfav", "Remove from favourites") : IT("tagFav", "Add to favourites"))}</button><button type="button" class="btn sm" data-act="ox-tag-details" data-v="${esc(tag)}">${ic("edit")}${esc(IT("tagDetails", "Details"))}</button></div>`;
+    let h = `<div class="filters ox-tag-tools"><button type="button" class="btn sm ${fav ? "on" : ""}" data-act="ox-tag-fav" data-v="${esc(tag)}" aria-pressed="${fav}" aria-label="${esc((fav ? IT("tagUnfav", "Remove from favourites") : IT("tagFav", "Add to favourites")) + " #" + tag)}">${ic("star")}${esc(fav ? IT("tagUnfav", "Remove from favourites") : IT("tagFav", "Add to favourites"))}</button><button type="button" class="btn sm" data-act="ox-tag-details" data-v="${esc(tag)}">${ic("edit")}${esc(IT("tagDetails", "Details"))}</button></div>`;
     h += open.length ? listHTML(open) : emptyHTML("tag", esc(IT("tagEmpty", "Nothing tagged #{tag}", { tag })), esc(IT("tagEmptyText", "Add a task above, or tag tasks from their details.")));
     return h + doneToggle("ox-tag-" + tag, done);
   };
@@ -112,7 +112,7 @@
       if (nm && depth) nm.textContent = "#" + tag;
       r.insertAdjacentHTML("afterbegin", `<span class="ox-grip" draggable="true" data-ox-drag="tag:${esc(tag)}" title="${esc(IT("tagDrag", "Drag to reorder tags"))}" aria-hidden="true">⋮⋮</span>`);
       const edit = r.querySelector('[data-do="tag-edit"]');
-      edit.insertAdjacentHTML("beforebegin", `<button type="button" class="icon-btn sm ox-fav ${meta.fav ? "on" : ""}" data-act="ox-tag-fav" data-v="${esc(tag)}" aria-pressed="${!!meta.fav}" aria-label="${esc(IT("tagFavLabel", "Favourite #{tag}", { tag }))}" title="${esc(IT("tagFavLabel", "Favourite #{tag}", { tag }))}">${ic("star")}</button><button type="button" class="icon-btn sm" data-act="ox-tag-move" data-v="${esc(tag)}" data-d="-1" aria-label="${esc(IT("tagUp", "Move #{tag} up", { tag }))}">↑</button><button type="button" class="icon-btn sm" data-act="ox-tag-move" data-v="${esc(tag)}" data-d="1" aria-label="${esc(IT("tagDown", "Move #{tag} down", { tag }))}">↓</button><button type="button" class="btn sm" data-act="ox-tag-details" data-v="${esc(tag)}" aria-label="${esc(IT("tagDescEdit", "Edit description and nesting of #{tag}", { tag }))}">${esc(IT("tagDetails", "Details"))}</button>`);
+      edit.insertAdjacentHTML("beforebegin", `<button type="button" class="icon-btn sm ox-fav ${meta.fav ? "on" : ""}" data-act="ox-tag-fav" data-v="${esc(tag)}" aria-pressed="${!!meta.fav}" aria-label="${esc(IT("tagFavLabel", "Favourite #{tag}", { tag }))}" title="${esc(IT("tagFavLabel", "Favourite #{tag}", { tag }))}">${ic("star")}</button><button type="button" class="icon-btn sm" data-act="ox-tag-move" data-v="${esc(tag)}" data-d="-1" aria-label="${esc(IT("tagUp", "Move #{tag} up", { tag }))}">↑</button><button type="button" class="icon-btn sm" data-act="ox-tag-move" data-v="${esc(tag)}" data-d="1" aria-label="${esc(IT("tagDown", "Move #{tag} down", { tag }))}">↓</button><button type="button" class="btn sm" data-act="ox-tag-details" data-v="${esc(tag)}" aria-label="${esc(IT("tagDetails", "Details") + ": " + IT("tagDescEdit", "Edit description and nesting of #{tag}", { tag }))}">${esc(IT("tagDetails", "Details"))}</button>`);
     });
     if (!$("#viewBody .ox-tagopts")) {
       const ft = S.settings.forecastTag || "";
@@ -173,7 +173,7 @@
   });
   ROW_META.push(t => { // inherited tags show as faint chips
     const own0 = new Set(t.tags || []); const inh = [...effectiveTags(t)].filter(x => !own0.has(x)); if (!inh.length) return "";
-    return inh.map(x => `<span class="m-label ox-inh" title="${esc(IT("tagInherited", "From the project or area"))}" style="color:${esc(tagColor(x))}">#${esc(x)}</span>`).join("");
+    return inh.map(x => `<span class="m-label ox-inh" title="${esc(IT("tagInherited", "From the project or area"))}" style="color:${esc(tagInk(x))}">#${esc(x)}</span>`).join("");
   });
 
   /* 4. Forecast tag (OmniFocus): tasks with the tag show in Forecast today */

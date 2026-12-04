@@ -325,7 +325,7 @@
         const cs = allContexts(), tg = allTags();
         h += cs.map(c => mb("ctx", "@" + esc(c), ts.every(t => (t.contexts || []).includes(c)) ? "check" : "", `data-v="${esc(c)}"`)).join("");
         if (cs.length && tg.length) h += "<hr>";
-        h += tg.map(l => mb("tag", `<span style="color:${esc(tagColor(l))}">#${esc(l)}</span>`, ts.every(t => (t.tags || []).includes(l)) ? "check" : "", `data-v="${esc(l)}"`)).join("");
+        h += tg.map(l => mb("tag", `<span style="color:${esc(tagInk(l))}">#${esc(l)}</span>`, ts.every(t => (t.tags || []).includes(l)) ? "check" : "", `data-v="${esc(l)}"`)).join("");
         if (!cs.length && !tg.length) h += `<p class="cm-empty">${esc(IT("interact.noLabels"))}</p>`;
       }
     } else {

@@ -664,7 +664,7 @@ AFTER.push(m => {
   if (!["focus", "myday", "today"].includes(m.kind)) return;
   const vh = $("#viewHead"); if (!vh) return;
   let el = $("#spStrip", vh);
-  if (!el) { el = document.createElement("div"); el.id = "spStrip"; el.className = "sp-strip"; const vhd = $(".vh", vh); if (vhd) vhd.after(el); else vh.prepend(el); }
+  if (!el) { el = document.createElement("div"); el.id = "spStrip"; el.className = "sp-strip"; el.tabIndex = 0; el.setAttribute("role", "region"); el.setAttribute("aria-label", I7s("Time tracking")); /* scrolls sideways on a phone: reachable by keyboard (k-a11y) */ const vhd = $(".vh", vh); if (vhd) vhd.after(el); else vh.prepend(el); }
   el.innerHTML = spStripHTML(m.kind);
 });
 

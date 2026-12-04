@@ -962,6 +962,16 @@ code only when it is needed, and only what the user's settings ask for.
   (`DocsAI.ask`, the offline Ramble op of js/ai/stt-offline.js). The AFTER entries of dictation, ramble and chat land after
   the eager ones once loaded (their DOM effects do not depend on order); ramble's `W9A.menCheck()` moved to
   js/notes/mentions.js's own AFTER entry, at the next slot. Tests: test/d-ai.smoke.js (DAI-xx), features FT-xx.
+- "a11y" (js/core/ui-layout.js, its last line; no switch, `eager: "idle"`; package k-a11y, docs/ACCESSIBILITY.md):
+  js/core/a11y.js (`A11y`), the keyboard and screen-reader glue. A MODAL_AFTER step names the open dialog after its first
+  heading (`aria-labelledby`, else `aria-label`) and moves focus into it; a `modal:html` Pipes step and the capture:open /
+  drawer:open Hooks remember the control that opened the dialog, the capture sheet or the task drawer, and focus goes back
+  to it (or to its re-rendered twin, by id or data-act / data-v / data-id) when they close; Tab and Shift+Tab stay inside the
+  open modal or capture sheet; the drawer takes focus when the keyboard opened it; j / k and the arrow keys make the keyboard
+  task row (`.row.kb`, tabindex -1) the real focus and render:end keeps it there, Esc on a row leaves the list (`S.kb = -1`,
+  focus on #view); arrow keys, Home and End move between the tabs of a `[role=tablist]`; `#a11yLive` (role status, polite)
+  says sync status changes, and `A11y.announce(msg)` says others. Until the browser is idle after start-up none of this is
+  there (dialogs still work, with the browser's own focus handling). Tests: test/k-a11y.smoke.js (KA11Y-xx).
 
 ## 6. Features
 
@@ -1000,6 +1010,7 @@ Everything else builds on these files: the pure GTD engine, recurrence and quick
 - `js/core/render-fixes.js` (start-up): Render fixes: the body re-renders at once after a Feed post or a view setting change while a field keeps focus; go() blurs a page editor (prefix w9u; W9U is the merged … Registers: `Hooks: route:change`. Tests: wave9-ui.smoke.js.
 - `js/core/save-safety.js` (start-up): Save-failure banner with Try again, instead of a passing toast. ACT: `w10u-save-retry`, `w10u-save-hide`. Registers: `Store.on`, `Hooks: toast:show`. Strings: `toast.*`. Tests: extension-order.smoke.js, wave10-ui.smoke.js.
 - `js/core/render-perf.js` (start-up; `W11P`): Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a worker (W11P. Fills: `RenderPass` (`enter`, `leave`, `drop`; layers `body`, `side`, `row`, `counts`, `kb`). Registers: `Layers: engine:laterMap, zk:index, afp:write, zk:write`. Strings: `sub.*`. Tests: extension-order.smoke.js, globals.smoke.js*, perf-app.js, perf-w11p.smoke.js, wave12-core.smoke.js*.
+- `js/core/a11y.js` (lazy, loaded by `js/core/ui-layout.js Lazy.group("a11y")`; `A11y`): Keyboard and screen-reader glue for WCAG 2.2 AA, with dialog names, focus trap and return, keyboard row focus, tab arrows and a sync live region. Registers: `MODAL_AFTER`, `Hooks: capture:open, capture:opened, drawer:open, drawer:closed, render:end`, `Pipes: modal:html`. Tests: k-a11y.smoke.js.
 
 **See also:** [Store contract](#4-store-contract) (section 4), [Data model](#3-data-model) (section 3), [Extension points](#5-extension-points) (section 5).
 
@@ -1087,7 +1098,7 @@ Moves records between this device, other devices and servers: the snapshot merge
 - `js/sync/sync-delta.js` (start-up; `TrellisDeltaSync`): Trellis delta sync, the device side (CONTRACT.md "Delta sync". Stored: `meta deltaNodeKey`, `meta deltaSnap`, `meta deltaSync`, `meta oplogSeq`, `meta oplogTrunc`, `meta settingsTombstones`, `meta settingsTrack`, `meta syncGroups`, `meta tombstones`. Tests: crdt-converge.test.js, delta-sync.smoke.js, perf-app.js, perf-w11p.smoke.js, spaces-e2e.test.js, sw-cache.smoke.js, sync-channels.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, wave10-data.smoke.js.
 - `js/sync/trellis-sync-http.js` (start-up; `TrellisSyncHttp`): Trellis Sync client providers (browser + Node 18+, no dependencies) Tests: wave11-sec.test.js.
 - `js/sync/sync-selfhosted.js` (start-up): Trellis Sync Server provider for the claude.ai page.
-- `js/sync/sync-settings.js` (start-up): Sync settings and runner, sync encryption, connector helper (PX) ACT: `form:px-enc-on`, `form:px-enc-join`, `form:px-enc-unlock`, `px-enc-remember`, `px-rp-off`, `rp-open`, `px-enc-lock`, `px-enc-off`, `px-sync-provider`, `px-sync-devname`, `px-sync-auto`, `px-sync-now`, `md-restore`, `px-diag`. Registers: `Hooks: task:saved`. Strings: `dev.*`, `diag.*`, `enc.*`, `r10c.*`, `rp.*`, `sync.*`. Tests: i-phrase.smoke.js, w13-wave-e.smoke.js.
+- `js/sync/sync-settings.js` (start-up): Sync settings and runner, sync encryption, connector helper (PX) ACT: `form:px-enc-on`, `form:px-enc-join`, `form:px-enc-unlock`, `px-enc-remember`, `px-rp-off`, `rp-open`, `px-enc-lock`, `px-enc-off`, `px-sync-provider`, `px-sync-devname`, `px-sync-auto`, `px-sync-now`, `md-restore`, `px-diag`, `px-diag-save`. Registers: `Hooks: task:saved`. Strings: `dev.*`, `diag.*`, `enc.*`, `r10c.*`, `rp.*`, `sync.*`. Tests: i-phrase.smoke.js, w13-wave-e.smoke.js.
 - `js/sync/settings-sync-groups.js` (start-up): Settings → Sync: choose which settings groups this device sends and receives (meta syncGroups; prefix ox). Loads at start-up (index.html). Registers: SETTINGS_SECTIONS … ACT: `ox-sync-group`. Registers: `SETTINGS_SECTIONS`. Stored: `meta syncGroups`. Strings: `cho.*`. Tests: org-extra.smoke.js.
 - `js/sync/auto-sync.js` (start-up): Auto-sync on the claude.ai page. ACT: `gx-auto-open`. Registers: `SETTINGS_SECTIONS`, `Pipes: gcal:raw`. Strings: `gt.*`, `lzf.*`. Tests: features.smoke.js, integrations-extra.smoke.js, wave9-data.smoke.js.
 - `js/sync/server-on-web.js` (start-up): The Trellis Sync server on the plain web page, with "Allow insecure connections" (W5D. ACT: `w5d-srv`, `w5d-srv-insecure`. Tests: w13-wave-e.smoke.js, wave11-sec.smoke.js, wave5-data.smoke.js.
@@ -3923,6 +3934,7 @@ Files in and out: importers (Node-testable `Importers`, `IOX` / `IOXUI`), export
 - `js/io/export-zip.js` (start-up; `IOPS`): Export everything as one ZIP and restore it. ACT: `w9d-zip`, `w9d-zip-restore`, `w9d-trash`, `w9d-keep`. Registers: `AFTER`, `SETTINGS_SECTIONS`. Settings written: `keepTrackingOnDone`, `trashDays`, `trashDaysSet (not in SYNC_KEYS)`. Strings: `afp.*`, `iop.*`, `vx.*`. Tests: io-more.smoke.js, wave9-data.smoke.js.
 - `js/io/pdf-unicode.js` (start-up): PDF export with an embedded Unicode font (W10A. ACT: `w9p-pdf`. Tests: wave10-ai.smoke.js.
 - `js/io/export-formats.js` (lazy, loaded by `js/io/import-ui.js Lazy.group("importers")`): Settings → Data → Export formats. ACT: `io-export-taskpaper`, `io-export-html`, `io-exp-done`, `io-exp-ws`, `io-export-todoist`, `io-export-template`. Stored: `layout ioExpDone`, `layout ioExpWsOnly`. Tests: features.smoke.js, io-extra.smoke.js, io-extra.test.js, workspaces-scope.smoke.js.
+- `js/io/diagnostics.js` (lazy, loaded by `js/sync/sync-settings.js`; `Diagnostics`): Opt-in diagnostic report for beta testers, built only when asked, shown for review and never sent. ACT: `dgr-copy`, `dgr-save`. Tests: k-diag.smoke.js.
 - `js/io/export-zip-core.js` (lazy, loaded by `js/io/export-zip.js`, `js/io/io-more-core.js`): Export everything as one ZIP and restore it, the part loaded on first use (W9D.
 - `js/io/import-preview.js` (lazy, loaded by `js/io/import-ui.js Lazy.group("importers")`): Settings → Data → More importers, the part loaded on first use (Lazy group "importers", registered by js/io/import-ui.js, after js/io/importers.js and … ACT: `io-file`, `io-obs-opt`, `io-dupes`, `io-apply`, `io-cancel`, `io-undo`, `form:io-planka`. Strings: `w13c.*`. Tests: features.smoke.js.
 - `js/io/importers-more.js` (lazy, loaded by `js/io/import-ui.js Lazy.group("importers")`; `IOX`): More importers and export formats (IOX. Tests: extension-order.smoke.js*, features.smoke.js, globals.smoke.js*, io-extra.smoke.js, io-extra.test.js, taskwarrior.test.js, wave6-data.smoke.js*.

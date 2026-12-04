@@ -27,8 +27,13 @@
   function dlog(level, msg) { if (dlogOn()) dlogWrite(level, Pipes.run("dlog:msg", msg)); }
   // window.dlog runs the pipe even while the log is off (as before). Read-only and fixed: it can't be swapped for one that skips the pipe
   Object.defineProperty(window, "dlog", { value: function (level, msg) { return dlogWrite.call(this, level, Pipes.run("dlog:msg", msg)); }, enumerable: true, writable: false, configurable: false });
-  window.addEventListener("error", e => { try { dlog("error", (e.message || "Script error") + (e.filename ? ` (${String(e.filename).split("/").pop()}:${e.lineno})` : "")); } catch (x) { /* not recorded */ } });
-  window.addEventListener("unhandledrejection", e => { try { dlog("error", "Unhandled promise rejection: " + ((e.reason && (e.reason.message || e.reason.code)) || e.reason)); } catch (x) { /* not recorded */ } });
+  /* recent errors for the diagnostic report (js/io/diagnostics.js, Settings → About): the last ERR_MAX window errors and
+     unhandled rejections, in memory only (never stored or sent), each redacted through Pipes "dlog:msg" as it is kept */
+  const ERR_RING = [], ERR_MAX = 20;
+  /** Keep an error line (redacted, 300 characters at most) in the in-memory ring; the oldest drops out. */
+  const errKeep = msg => { try { ERR_RING.push({ at: Date.now(), msg: String(Pipes.run("dlog:msg", msg)).slice(0, 300) }); if (ERR_RING.length > ERR_MAX) ERR_RING.shift(); } catch (x) { /* not kept */ } };
+  window.addEventListener("error", e => { const m = (e.message || "Script error") + (e.filename ? ` (${String(e.filename).split("/").pop()}:${e.lineno})` : ""); errKeep(m); try { dlog("error", m); } catch (x) { /* not recorded */ } });
+  window.addEventListener("unhandledrejection", e => { const m = "Unhandled promise rejection: " + ((e.reason && (e.reason.message || e.reason.code)) || e.reason); errKeep(m); try { dlog("error", m); } catch (x) { /* not recorded */ } });
   ["error", "warn"].forEach(k => {
     const orig = console[k];
     console[k] = function (...a) { try { dlog(k, a.map(x => x && x.message ? x.message : typeof x === "string" ? x : (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })()).join(" ")); } catch (e) {} return orig.apply(console, a); };
@@ -88,6 +93,7 @@
   }
   window.recoverySnapshot = label => recoverySnapshot(label);
   window.recoverySnapshots = () => recList().map(s => ({ id: s.id, at: s.at, label: s.label, counts: s.counts }));
+  window.recoverySnapshots.errors = () => ERR_RING.map(x => Object.assign({}, x)); // the recent-errors ring (js/io/diagnostics.js)
   window.recoverySnapshots.ready = recReady; // (tests: the IndexedDB copy has been read)
   window.recoverySnapshots.saved = () => recIdbChain; // (tests: the IndexedDB copy has been written)
   window.recoverySnapshots.take = recoverySnapshot; // js/views/view-options.js's copy

@@ -51,8 +51,8 @@ function calChip(i, opts = {}) {
   const drag = !i.ghost && !done;
   const time = i.min != null ? `<span class="tc-ct">${esc(calShort(i.min))}</span>` : "";
   const icon = i.kind === "due" ? (i.min == null ? ic("today", "i mini") : "") : i.kind === "start" || i.kind === "block" ? ic("play", "i mini") : "";
-  const label = `${t.title || I7s("Untitled")}, ${i.ghost ? I7("futureRepeat", "future repeat") + ", " : ""}${calKindLabel(i).toLowerCase()}${i.min != null ? " " + calTime(i.min) : ""}`;
-  return `<button type="button" class="tc-chip ${calPrio(t)} ${i.ghost ? "ghost" : ""} ${i.kind === "planned" ? "planned" : ""} ${done ? "done" : ""} ${S.openId === t.id ? "sel" : ""}" data-act="open" data-id="${t.id}" ${drag ? `draggable="true" data-cal-drag="${t.id}" data-from="${i.day}"` : ""} aria-label="${esc(label)}" title="${esc(label)}">${icon}${time}<span class="tc-cn">${esc(t.title) || "Untitled"}</span></button>`;
+  const label = `${i.min != null ? calShort(i.min) + " " : ""}${t.title || I7s("Untitled")}, ${i.ghost ? I7("futureRepeat", "future repeat") + ", " : ""}${calKindLabel(i).toLowerCase()}${i.min != null ? " " + calTime(i.min) : ""}`; // starts with the visible text (WCAG 2.5.3)
+  return `<button type="button" class="tc-chip ${calPrio(t)} ${i.ghost ? "ghost" : ""} ${i.kind === "planned" ? "planned" : ""} ${done ? "done" : ""} ${S.openId === t.id ? "sel" : ""}" data-act="open" data-id="${t.id}" ${drag ? `draggable="true" data-cal-drag="${t.id}" data-from="${i.day}"` : ""} aria-label="${esc(label)}" title="${esc(label)}">${icon}${time}${time ? " " : ""}<span class="tc-cn">${esc(t.title) || "Untitled"}</span></button>`;
 }
 /** Calendar items with each task once (a ghost repeat counts separately), its due marker kept over other kinds. */
 function calUniq(list) {
@@ -383,17 +383,18 @@ addStyle(`
 .tc-dn{align-self:flex-start;font-size:12px;font-weight:600;width:24px;height:24px;border-radius:999px;display:grid;place-items:center;text-align:center}
 .tc-cell.today .tc-dn{background:var(--accent);color:var(--accent-ink)}
 .tc-chips{display:flex;flex-direction:column;gap:2px;min-width:0}
-.tc-chip{display:flex;align-items:center;gap:4px;width:100%;min-width:0;font-size:12px;line-height:1.3;padding:2px 5px;border-radius:5px;background:var(--surface-2);border-left:3px solid var(--tc-c,var(--accent))}
+.tc-chip{display:flex;align-items:center;gap:4px;width:100%;min-width:0;min-height:24px;font-size:12px;line-height:1.3;padding:2px 5px;border-radius:5px;background:var(--surface-2);border-left:3px solid var(--tc-c,var(--accent))}
 .tc-chip.planned{border-left-style:dashed;background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
 .tc-chip .tc-cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .tc-chip .tc-ct{font-family:var(--f-mono);font-size:10.5px;color:var(--muted);flex:none}
 .tc-chip.sel{outline:2px solid var(--accent);outline-offset:-1px}
 .tc-chip[draggable="true"]{cursor:grab}
 .tcal .p0{--tc-c:var(--accent)} .tcal .p1{--tc-c:var(--p1)} .tcal .p2{--tc-c:var(--p2)} .tcal .p3{--tc-c:var(--p3)} .tcal .p4{--tc-c:var(--p4)}
-.tcal .ghost{opacity:.62;border-style:dashed!important;background:transparent!important}
+.tcal .ghost{border-style:dashed!important;background:transparent!important}
+.tcal .ghost .tc-cn{font-style:italic}
 .tc-chip.ghost{border:1px dashed var(--tc-c);border-left-width:3px}
 .tcal .done .tc-cn,.tcal .done .tc-ag-n{text-decoration:line-through;color:var(--muted)}
-.tc-chip.done{border-left-color:var(--ok);opacity:.75}
+.tc-chip.done{border-left-color:var(--ok)}
 .tc-more{font-size:11px;color:var(--muted);padding:1px 5px;border-radius:5px}
 .tc-more:hover{color:var(--fg);background:var(--surface-2)}
 .tc-daylist{margin-top:16px}

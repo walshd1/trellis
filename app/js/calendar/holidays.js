@@ -103,7 +103,7 @@
   addStyle(`
   .w6u-calx{display:flex;flex-direction:column;gap:1px;min-width:0;font-size:10.5px;line-height:1.2}
   .tc-dh .w6u-calx{align-items:center}
-  .w6u-hol{color:var(--p1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+  .w6u-hol{color:oklch(from var(--p1) clamp(var(--ink-min),l,var(--ink-max)) c h);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
   .w6u-lunar{color:var(--muted)}
   .tc-ag-day h3 .w6u-calx{display:inline-flex;flex-direction:row;gap:6px;vertical-align:middle}
   .tc-cell.w6u-holday .tc-dn{color:var(--p1)}

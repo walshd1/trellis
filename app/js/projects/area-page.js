@@ -68,7 +68,7 @@
 .afd-grid td.afd-nowrap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .afd-grid td.afd-nowrap .afd-tcell{white-space:nowrap}
 .afd-wrapsw{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--muted);margin-left:6px}
-.w12u-alink{border:0;background:none;color:inherit;font:inherit;padding:0;margin:0;cursor:pointer;text-align:start;letter-spacing:inherit;text-transform:inherit}
+.w12u-alink{border:0;background:none;color:inherit;font:inherit;padding:0;margin:0;min-height:24px;cursor:pointer;text-align:start;letter-spacing:inherit;text-transform:inherit}
 .w12u-alink:hover{text-decoration:underline}
 `);
   Object.assign(W12U, { dupArea, areaPages });

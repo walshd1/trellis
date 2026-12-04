@@ -204,7 +204,11 @@ function pxDiagnostics() {
     `Sync: ${cfg.provider || "off"}${cfg.auto ? " (auto)" : ""} · last ${cfg.lastSyncAt ? new Date(cfg.lastSyncAt).toISOString() : "never"}${cfg.lastError ? ` · last error ${cfg.lastError.code}` : ""} · encryption ${enc.on ? (enc.unlocked ? "on" : "locked") : "off"}`,
     ...(pxMeta().get("syncHistory", []) || []).slice(-5).map(x => `  ${new Date(x.at).toISOString()} ${x.ok ? `ok +${x.added} ~${x.updated} -${x.removed}` : "failed " + x.code}`)].join("\n");
 }
-ACT["px-diag"] = () => { const txt = pxDiagnostics(); if (typeof copyText === "function") copyText(txt, pxT("diag.copied")); else Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(txt)).then(() => toast(pxT("diag.copied")), () => toast(pxT("diag.failed"))); };
+// Settings → About → Copy diagnostic report / Save as file: the full report (js/io/diagnostics.js, loaded now) is shown for
+// review first; only its own Copy or Save buttons let it leave the device (k-a11y; nothing is sent)
+const pxDiagOpen = focus => lzJS("io/diagnostics").then(() => Diagnostics.open(focus)).catch(() => toast(pxT("diag.failed")));
+ACT["px-diag"] = () => pxDiagOpen("copy");
+ACT["px-diag-save"] = () => pxDiagOpen("save");
 setInterval(() => {
   const cfg = pxSyncCfg();
   if (!cfg.auto || !cfg.provider || !PX.syncConsent || PX.syncBusy || document.hidden || !S.ready) return;

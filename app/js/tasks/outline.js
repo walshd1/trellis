@@ -115,11 +115,14 @@ document.addEventListener("keydown", e => {
   if (/INPUT|TEXTAREA|SELECT/.test(tag) || tg.isContentEditable) return;
   const mw = $("#modalWrap"); if (mw && !mw.hidden) return;
   if (tg.closest && tg.closest("#drawer, #side, .cm, .pop, #tabbar")) return;
+  // only the keyboard row itself (focused by j / k, js/core/a11y.js) or no focus at all (the page, the view): from any other
+  // control Tab moves the focus as usual, and a row that can't move lets it through (no keyboard trap, WCAG 2.1.2; k-a11y)
   const rows = viewRows();
-  const row = (tg.closest && tg.closest("#viewBody .row[data-id]")) || (S.kb >= 0 ? rows[S.kb] : null);
+  const onRow = tg.matches && tg.matches("#viewBody .row[data-id]");
+  if (!onRow && tg !== document.body && !(tg.matches && tg.matches("#view, #scroll, #viewBody"))) return;
+  const row = onRow ? tg : S.kb >= 0 ? rows[S.kb] : null;
   if (!row) return;
-  e.preventDefault();
-  if (e.shiftKey) outdentTask(row.dataset.id); else indentTask(row.dataset.id);
+  if (e.shiftKey ? outdentTask(row.dataset.id) : indentTask(row.dataset.id)) e.preventDefault();
 });
 AFTER.push(() => { // keep the keyboard selection on the same task after a re-render
   const rows = viewRows();
