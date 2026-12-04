@@ -16,7 +16,9 @@
  *          made meanwhile by the old command line arrive, a second sync changes nothing; a fresh device then gets the same
  *          library (decrypting the old sealed copy with the passphrase)
  *   KUP-05 the old command line's config (token, stored derived key, working set) works with this command line, against
- *          the server and in local mode (--data-dir) on the old directory
+ *          the server and in local mode (--data-dir) on the old directory; once a device with the passphrase moved the
+ *          library to Argon2id (package l-crypto), the stored PBKDF2 key is refused with a clear message and the passphrase
+ *          given once with --store-key stores the new key
  * Run: NODE_PATH=/opt/node22/lib/node_modules node test/k-upgrade.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -228,8 +230,18 @@ const META_VOLATILE = new Set([]);
         const c = JSON.parse(fs.readFileSync(path.join(cfg, "config.json"), "utf8")); c.url = srv.base; fs.writeFileSync(path.join(cfg, "config.json"), JSON.stringify(c, null, 2)); // the server moved
         const env = Object.assign({}, process.env, { TRELLIS_CONFIG_DIR: cfg, NO_COLOR: "1" }); delete env.TRELLIS_PASSPHRASE; delete env.TRELLIS_URL; delete env.TRELLIS_TOKEN;
         const cli = (args, e = env) => { try { return { code: 0, out: execFileSync(process.execPath, [path.join(SERVER_DIR, "src", "cli.js"), ...args], { env: e, encoding: "utf8", input: "" }) }; } catch (x) { return { code: x.status, out: String(x.stdout || "") + String(x.stderr || "") }; } };
+        // package l-crypto: the fresh device of KUP-04 gave the passphrase, so its first write moved the library to an Argon2id
+        // key under a new salt. The stored PBKDF2 key no longer fits: the client says so, and the passphrase given once
+        // (--store-key) stores the new key, after which it lists without it again.
+        const moved = (() => { try { return JSON.parse(fs.readFileSync(path.join(dataDir, MAN.ns, "data.json"), "utf8")).kdf.name === "argon2id"; } catch (e) { return false; } })();
+        if (moved) {
+          const s0 = cli(["list", "--json"]);
+          ok(s0.code === 2 && /newer key than the one stored/.test(s0.out), pt.id + ": the library moved to Argon2id: the stored PBKDF2 key's config says to give the passphrase once (" + s0.code + ")");
+          const s1 = cli(["--store-key", "list", "--json"], Object.assign({}, env, { TRELLIS_PASSPHRASE: PASS }));
+          ok(s1.code === 0 && /"argon2id"/.test(fs.readFileSync(path.join(cfg, "config.json"), "utf8")), pt.id + ": with it (and --store-key) the new key is stored (" + s1.code + ")");
+        }
         const l = cli(["list", "--json"]); let rows = []; try { rows = JSON.parse(l.out); } catch (e) { /* not json */ }
-        ok(l.code === 0 && rows.some(x => x.title === "Upgrade: added by the old CLI") && rows.some(x => x.title === "Upgrade: plain next action"), pt.id + ": the old config (token, stored key) lists the encrypted library with no passphrase: " + l.code + " " + rows.length);
+        ok(l.code === 0 && rows.some(x => x.title === "Upgrade: added by the old CLI") && rows.some(x => x.title === "Upgrade: plain next action"), pt.id + ": the " + (moved ? "updated" : "old") + " config (token, stored key) lists the encrypted library with no passphrase: " + l.code + " " + rows.length);
         const one = cli(["1", "info", "--json"]); ok(one.code === 0, pt.id + ": the old working set's short ids still resolve (" + one.code + ")");
         const local = cli(["--data-dir", dataDir, "list", "--json"], Object.assign({}, env, { TRELLIS_PASSPHRASE: PASS, TRELLIS_CONFIG_DIR: path.join(tmp, pt.id + "-cli-empty") }));
         let lrows = []; try { lrows = JSON.parse(local.out); } catch (e) { /* not json */ }

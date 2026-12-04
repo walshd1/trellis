@@ -264,9 +264,11 @@ const AppLock = (() => {
    * when hidden, Lock now, passkey add / remove, change and remove forms, and the current message. */
   function setHTML() {
     const r = read(); const note = msg ? `<p class="lk-note ${msgErr ? "lk-err" : ""}" role="status">${esc(msg)}</p>` : "";
-    const pw = (n, label, ac) => `<label>${esc(label)}<input class="ctl" type="password" name="${n}" autocomplete="${ac}" required></label>`;
+    // a/b: the new secret and its repeat (data-pw / data-pw2: the strength meter for a passphrase, package l-crypto)
+    const pw = (n, label, ac) => `<label>${esc(label)}<input class="ctl" type="password" name="${n}" autocomplete="${ac}"${n === "a" ? " data-pw" : n === "b" ? " data-pw2" : ""} required></label>`;
+    const meter = `<div class="pw-meter" data-pw-meter aria-live="polite"></div>`;
     if (!r) return `<p class="muted">${esc(T("intro"))}</p><p class="muted lk-privacy">${esc(T("privacy"))}</p>${note}<form data-form="lk-on" autocomplete="off"><div class="fl-field" role="radiogroup" aria-label="${esc(T("title"))}"><label class="switch"><input type="radio" name="k" value="pin" checked><span>${esc(T("kindPin"))}</span></label><label class="switch"><input type="radio" name="k" value="pass"><span>${esc(T("kindPass"))}</span></label></div>
-      <div class="fl-grid">${pw("a", T("new"), "new-password")}${pw("b", T("repeat"), "new-password")}</div><div class="fl-inline"><button type="submit" class="btn primary">${esc(T("turnOn"))}</button></div></form>`;
+      <div class="fl-grid">${pw("a", T("new"), "new-password")}${pw("b", T("repeat"), "new-password")}</div>${meter}<div class="fl-inline"><button type="submit" class="btn primary">${esc(T("turnOn"))}</button></div></form>`;
     const opt = m => `<option value="${m}" ${r.idle === m ? "selected" : ""}>${esc(m ? T("min", { count: m }) : L("ix.lit.never"))}</option>`;
     return `<p class="muted">${esc(T("intro"))}</p><p class="muted lk-privacy">${esc(T("privacy"))}</p><p>${esc(T("on"))}</p>${note}
       <div class="fl-grid"><label>${esc(T("idle"))}<select class="ctl" data-act-change="lk-idle">${C.IDLE_CHOICES.map(opt).join("")}</select></label></div>
@@ -275,7 +277,7 @@ const AppLock = (() => {
       ${r.pk ? `<div class="lk-pk" data-lk-pk="on"><p>${esc(T("pkOn"))}</p><div class="fl-inline"><button type="button" class="btn sm" data-act="lk-pk-off">${esc(T("pkRemove"))}</button></div></div>` : pkOk ? `<form data-form="lk-pk-add" class="lk-pk" autocomplete="off"><p class="muted">${esc(T("pkIntro"))}</p><div class="fl-grid">${pw("c", T("current"), "current-password")}</div><div class="fl-inline"><button type="submit" class="btn">${esc(T("pkAdd"))}</button></div></form>` : ""}
       <form data-form="lk-chg" autocomplete="off"><div class="fl-grid">${pw("c", T("current"), "current-password")}${pw("a", T("new"), "new-password")}${pw("b", T("repeat"), "new-password")}</div>
       <div class="fl-field" role="radiogroup" aria-label="${esc(T("title"))}"><label class="switch"><input type="radio" name="k" value="pin" ${r.kind === "pin" ? "checked" : ""}><span>${esc(T("kindPin"))}</span></label><label class="switch"><input type="radio" name="k" value="pass" ${r.kind === "pass" ? "checked" : ""}><span>${esc(T("kindPass"))}</span></label></div>
-      <div class="fl-inline"><button type="submit" class="btn">${esc(T("change"))}</button></div></form>
+      ${meter}<div class="fl-inline"><button type="submit" class="btn">${esc(T("change"))}</button></div></form>
       <form data-form="lk-off" autocomplete="off"><div class="fl-grid">${pw("c", T("current"), "current-password")}</div><div class="fl-inline"><button type="submit" class="btn danger">${esc(T("remove"))}</button></div></form>`;
   }
   let pkOk = false; // a platform authenticator is there (checked once, then the section is drawn again)
@@ -291,17 +293,23 @@ const AppLock = (() => {
     if (!(await C.verify(r, f.c.value))) { say(T("errWrong"), true); return null; }
     return C.afterOk(read() || r);
   }
+  /** A new passphrase (not a PIN) must pass the sync passphrase rules (lib/pass-strength.js through js/security/pass-ui.js,
+   * Lazy group "passcheck"): 12+ characters, not common, no names Trellis knows. → message or "". */
+  const weakPass = (kind, v) => (kind !== "pass" ? Promise.resolve("") : Lazy.load("passcheck").then(() => PassUI.block(v), () => (String(v).length < 12 ? LX("pwq.short", "Use at least {n} characters.", { n: 12 }) : "")));
   Object.assign(ACT, {
     "form:lk-on": async f => {
       if (read()) return fill(); // a lock set meanwhile (another tab): replacing it needs the current secret (lk-chg)
       const kind = kindOf(f); const e = errOf(kind, f.a.value, f.b.value); if (e) return say(e, true);
+      const w = await weakPass(kind, f.a.value); if (w) return say(w, true);
       const h = await C.hashSecret(f.a.value);
       if (read()) return fill();
       write(Object.assign({ v: 1, kind, idle: 5, hide: true, fails: 0, until: 0 }, h)); last = Date.now(); say(T("changed"));
     },
     "form:lk-chg": async f => {
       const kind = kindOf(f); const e = errOf(kind, f.a.value, f.b.value); if (e) return say(e, true);
+      const w = await weakPass(kind, f.a.value); if (w) return say(w, true);
       const r = await checkCur(f); if (!r) return;
+
       write(Object.assign(r, { kind }, await C.hashSecret(f.a.value))); say(T("changed"));
     },
     "form:lk-off": async f => { const r = await checkCur(f); if (!r) return; write(null); say(T("removed")); },

@@ -54,11 +54,17 @@ shared spaces and the publishing routes were designed and tested here, including
 None of it has had an outside review.
 - **Before testers store real data, have a security firm or experienced reviewer look at:**
   - [SECURITY-MODEL.md](SECURITY-MODEL.md)
-  - `app/js/sync/sync.js`, `app/lib/device-auth.js`, `app/js/sync/devices*.js`
+  - `app/js/sync/sync.js`, `app/lib/kdf.js`, `app/lib/device-auth.js`, `app/js/sync/devices*.js`
   - `server/src/devices.js`, `server/src/security.js`
   - the recovery and spaces code
-- **Known design limit to raise with them:** after a passphrase change, a device that already held the old key keeps
-  sealing under its old salt until encryption is turned off and on again. This is documented in SECURITY-MODEL.md.
+- **Raise with them:**
+  - the Argon2id migration (64 MiB, 3 passes) and its PBKDF2 600,000 fallback where WebAssembly is blocked;
+  - the key generations that complete a passphrase change, and their remaining limits. A device that was offline during
+    the change can still be shown data sealed with the old passphrase. Old keys stay on each device, read-only, until
+    "Forget old keys".
+  - Both are described in SECURITY-MODEL.md section 5 and section 7.
+- **Before the Argon2id release reaches testers:** update every device. Earlier versions can't open the migrated library.
+  They say so and don't overwrite it.
 
 ### 4. Real devices and real accounts
 Work through [REAL-WORLD-CHECKLIST.md](REAL-WORLD-CHECKLIST.md). These things cannot be tested in this container:

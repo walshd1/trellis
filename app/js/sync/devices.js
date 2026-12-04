@@ -61,7 +61,12 @@ const TrellisDevices = (() => {
   }
   // a key rotation changes the derived credential: re-register it (and remove the other devices) before the next sync
   // (js/sync/sync.js Layers "syncEnc.rotate")
-  Layers.add("syncEnc.rotate", async (args, inner) => { const salt = await inner(args); if (active()) { M().set("w5dServer", Object.assign({}, cfg(), { rekey: String(salt || 1) })); await ensure(); } return salt; });
+  Layers.add("syncEnc.rotate", async (args, inner) => { const salt = await inner(args); if (active()) { M().set("w5dServer", Object.assign({}, cfg(), { rekey: String(salt || 1), rekeyKeep: null })); await ensure(); } return salt; });
+  // the write key changed WITHOUT a passphrase change on this device (package l-crypto: it followed a newer key generation,
+  // or moved to an Argon2id key): re-register this device's credential at the next sync but keep the other devices signed
+  // in (rekeyKeep; js/sync/sync.js Hooks "syncEnc:switched"). A pending full rekey (rotation) is never downgraded.
+  Hooks.on("syncEnc:switched", sw => { const c = cfg(); if (active() && !(c.rekey && !c.rekeyKeep)) M().set("w5dServer", Object.assign({}, c, { rekey: String((sw && sw.salt) || 1), rekeyKeep: true })); });
+
   Lazy.group("devices", { files: ["lib/device-auth.js", "js/sync/devices-ui.js"], area: "sync", kb: 38 });
   Lazy.act("devices", "dv-pair-start", "form:dv-pair-start", "dv-add", "form:dv-claim", "dv-approve", "form:dv-approve", "dv-deny", "dv-words", "form:dv-words", "dv-lockset", "dv-rename", "form:dv-rename", "dv-remove", "dv-remove-go", "dv-wipe", "dv-notice-x", "dv-again", "dv-refresh", "dv-pk");
   /** Settings → Sync → Devices: the group's list once it is loaded (loaded on first view). */

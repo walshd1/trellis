@@ -91,6 +91,17 @@ First public beta of Trellis 2. It merges the long-running `feat/sync-and-native
   (for example a member removal); deeply nested HTML could freeze the tab; huge repeat intervals hung the app; record ids
   such as `toString` broke sync merging; several quadratic-time regular expressions in quick add and importers.
 - DOMPurify 3.5.0 (GHSA-hrxw-jjj6-2g2j; Trellis does not use the affected option).
+- Sync encryption keys come from the passphrase through Argon2id (64 MiB, 3 passes; hash-wasm 4.12.0, MIT, pinned with
+  SRI). It runs in a worker, so the page doesn't freeze. Existing libraries keep opening, and move to Argon2id the next
+  time a device with the passphrase syncs. Where WebAssembly is blocked, new keys use PBKDF2 at 600,000 iterations
+  (310,000 before). Update every device first: earlier versions refuse Argon2id data with a clear message and never
+  overwrite it. The `trellis` command line reads and writes both.
+- New sync and app-lock passphrases need at least 12 characters and are checked against the 10,000 most common
+  passwords, your server, device and workspace names and e-mail addresses. A strength meter and "Generate a passphrase"
+  help. Existing passphrases still unlock.
+- Changing the sync passphrase now completes on every device. Each key has a generation sealed in the data, and devices
+  move to the newest one and stop writing under the old key. A server can't roll that back. Devices that follow stay
+  signed in. Older keys stay read-only until you choose "Forget old keys".
 
 ### Fixed
 - Shared-space sync no longer drops items made during a sync, and deleted items no longer come back.
