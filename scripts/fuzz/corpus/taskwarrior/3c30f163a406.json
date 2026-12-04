@@ -1,0 +1,13 @@
+{
+ "target": "taskwarrior",
+ "sig": "PropertyError: plan.tasks[N].due is not a date: _ @ ",
+ "found": {
+  "seed": "1",
+  "iter": 44
+ },
+ "note": "Low: an invalid due date in a Taskwarrior export reached the plan. Fixed in js/taskwarrior/taskwarrior.js.",
+ "input": {
+  "fmt": "tw",
+  "text": "[{\"id\":1,\"description\":\"\",\"status\":\"\",\"due\":8640000000000000,\"uuid\":\"d04\",\"y\":8.2}]"
+ }
+}

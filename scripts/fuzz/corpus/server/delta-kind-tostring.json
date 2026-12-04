@@ -1,0 +1,37 @@
+{
+ "target": "server",
+ "sig": "PropertyError: N on POST /v1/delta: handler error",
+ "found": {
+  "seed": "hand",
+  "iter": -1
+ },
+ "note": "Low-medium: a delta op whose kind is {\"toString\": 1} made checkOp throw: 500 on POST /v1/delta. Fixed in lib/sync-delta.js (vendored).",
+ "input": {
+  "route": 0,
+  "method": "POST",
+  "path": "/v1/delta",
+  "auth": "A",
+  "ctype": "application/json",
+  "body": {
+   "v": 1,
+   "node": "n1",
+   "entries": [
+    {
+     "id": "0mwm2d5590000n1",
+     "node": "n1",
+     "seq": 1,
+     "ops": [
+      {
+       "coll": "tasks",
+       "id": "a",
+       "kind": {
+        "toString": 1
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "headers": {}
+ }
+}

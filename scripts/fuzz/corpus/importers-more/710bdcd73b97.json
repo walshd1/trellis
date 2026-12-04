@@ -1,0 +1,13 @@
+{
+ "target": "importers-more",
+ "sig": "TypeError: Cannot use _ operator to search for _ in _ @ app/js/io/importers-more.js",
+ "found": {
+  "seed": "2",
+  "iter": 156
+ },
+ "note": "Low-medium: hostile import files (wrong types, null, malformed URI escapes) crashed the importer or gave invalid plans. Fixed in js/io/importers-more.js.",
+ "input": {
+  "fmt": "mstodo",
+  "text": "{\"value\":[\"İ\",{\"sks\":[{\"e\":{\"pn\":{\"typeeek\":[\"say\"]}},\"cheme\":{\"dae\":\"UTC\"}}]}]}"
+ }
+}

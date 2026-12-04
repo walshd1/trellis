@@ -31,7 +31,7 @@ const Recur = (() => {
   function parse(s) {
     if (typeof s !== "string") return null;
     const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(s);
-    if (!m) return null;
+    if (!m || !(+m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31) || (m[4] != null && !(+m[4] <= 23 && +m[5] <= 59))) return null; // "T37:00" (fuzzing)
     return { day: dayNum(+m[1], +m[2], +m[3]), min: m[4] != null ? +m[4] * 60 + +m[5] : null };
   }
   /** A point {day, min} back as "YYYY-MM-DD", with "THH:MM" when it has a time. */
@@ -52,7 +52,9 @@ const Recur = (() => {
     return { y: Math.floor(t / 12), m: (t % 12 + 12) % 12 + 1 };
   }
 
-  const ivl = (rule) => Math.max(1, Math.floor(rule.interval) || 1);
+  // At most 1e6: past 2^53 a day loop's n++ stops moving (fuzzing: a hang on interval 9007199254740994); any interval this
+  // long leaves the 1000–9999 range anyway, which ends the series (inRange).
+  const ivl = (rule) => Math.min(1e6, Math.max(1, Math.floor(rule.interval) || 1));
   const hasByDay = (r) => Array.isArray(r.byDay) && r.byDay.length > 0;
   const hasByMonthDay = (r) => Array.isArray(r.byMonthDay) && r.byMonthDay.length > 0;
   const monthByRule = (r) => hasByMonthDay(r) || !!r.nthWeekday || !!r.lastWeekdayOfMonth;
@@ -174,6 +176,28 @@ const Recur = (() => {
   }
 
   const FIELDS = ["start", "due", "end", "reviewAt"];
+  // Day numbers of 1000-01-01 and 9999-12-31: a step that lands outside them (a huge interval) ends the series instead of
+  // writing "85360-02-24" or "0NaN-NaN-NaN" into the task (fuzzing).
+  const inRange = (p) => p.day >= -354285 && p.day <= 2932896;
+  const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  /** A rule as next / skip / occurrences / describe / toRRule read it: null without an object with a freq; otherwise a copy
+   * whose byDay, byMonthDay, nthWeekday, anchorDay, occurrence, ends and skipDays are dropped or filtered to the values the
+   * engine understands. Rules arrive from imports, sync, CalDAV and the API, so any shape can reach here (fuzzing: a
+   * non-number weekday gave NaN dates, a 5000-entry byMonthDay hung the strict loop, occurrence "5" counted as "51"). */
+  function clean(rule) {
+    if (!rule || !rule.freq || typeof rule.freq !== "string") return null;
+    const r = { ...rule }, ints = (a, ok) => (Array.isArray(a) ? [...new Set(a.filter(ok))] : undefined);
+    if (r.byDay != null) r.byDay = ints(r.byDay, (d) => intIn(d, 0, 6));
+    if (r.byMonthDay != null) r.byMonthDay = ints(r.byMonthDay, (d) => d === -1 || intIn(d, 1, 31));
+    const nw = r.nthWeekday;
+    if (nw != null && !(typeof nw === "object" && [1, 2, 3, 4, -1].includes(nw.n) && intIn(nw.wd, 0, 6))) delete r.nthWeekday;
+    if (r.anchorDay != null && !intIn(r.anchorDay, 1, 31)) delete r.anchorDay;
+    if (r.occurrence != null && !intIn(r.occurrence, 1, Number.MAX_SAFE_INTEGER)) delete r.occurrence;
+    if (r.interval != null && typeof r.interval !== "number") r.interval = typeof r.interval === "string" ? +r.interval : 1;
+    if (r.ends != null) r.ends = r.ends && typeof r.ends === "object" ? Object.assign({}, r.ends, { count: Number.isFinite(r.ends.count) ? r.ends.count : 0, date: typeof r.ends.date === "string" ? r.ends.date : undefined }) : undefined;
+    if (r.skipDays != null) r.skipDays = Array.isArray(r.skipDays) ? r.skipDays.slice(0, 1000) : undefined;
+    return r;
+  }
   const ENDED = { start: null, due: null, end: null, reviewAt: null, occurrence: null, ended: true };
 
   /** The field the series counts from: the first of due, start, reviewAt that holds a date, as {field, p}; null when
@@ -191,7 +215,7 @@ const Recur = (() => {
   function pastSkips(rule, p, aDay, occ) {
     if (!Array.isArray(rule.skipDays) || !rule.skipDays.length) return [p, occ];
     const skip = new Set(rule.skipDays.map(toDay));
-    for (let i = 0; i < 500 && skip.has(p.day); i++) { p = step(rule, p, aDay); occ++; }
+    for (let i = 0; i < 500 && skip.has(p.day) && inRange(p); i++) { p = step(rule, p, aDay); occ++; }
     return [p, occ];
   }
   /** Whether point p (occurrence number nextOcc) lies past the rule's end: after its "on" date, or beyond its "after"
@@ -211,18 +235,16 @@ const Recur = (() => {
    * days, timed ones by minutes), with the occurrence number and anchorDay for month / year rules; {ended} when np is
    * past the end. */
   function build(task, rule, anchor, np, occ) {
-    if (isEnded(rule, np, occ)) return { ...ENDED };
+    if (!inRange(np) || isEnded(rule, np, occ)) return { ...ENDED };
     const out = { start: null, due: null, end: null, reviewAt: null, occurrence: occ, ended: false };
     const dayDelta = np.day - anchor.day;
     const minDelta = abs(np) - abs(anchor);
     for (const f of FIELDS) {
       const p = parse(task[f]);
       if (!p) continue;
-      if (p.min == null) out[f] = fmt({ day: p.day + dayDelta, min: null });
-      else {
-        const t = abs(p) + minDelta;
-        out[f] = fmt({ day: Math.floor(t / 1440), min: ((t % 1440) + 1440) % 1440 });
-      }
+      const q = p.min == null ? { day: p.day + dayDelta, min: null } : { day: Math.floor((abs(p) + minDelta) / 1440), min: (((abs(p) + minDelta) % 1440) + 1440) % 1440 };
+      if (!inRange(q)) return { ...ENDED };
+      out[f] = fmt(q);
     }
     if (rule.freq === "month" && !monthByRule(rule)) out.anchorDay = resolveAnchorDay(rule, anchor);
     if (rule.freq === "year") out.anchorDay = resolveAnchorDay(rule, anchor);
@@ -232,7 +254,7 @@ const Recur = (() => {
   /** The next occurrence of a task with no dates: a start date one interval after completion point c (or ended). */
   function undated(task, rule, c, occ) {
     const np = fluidNext(rule, { day: c.day, min: c.min }, null);
-    if (isEnded(rule, np, occ)) return { ...ENDED };
+    if (!inRange(np) || isEnded(rule, np, occ)) return { ...ENDED };
     return { start: fmt(np), due: null, end: null, reviewAt: null, occurrence: occ, ended: false };
   }
 
@@ -240,7 +262,7 @@ const Recur = (() => {
    * null without a rule). strict: the first step after completion (opts.completedAt or now); exact: one step from the
    * current dates; fluid: one interval after completion; defer: from completion on the start date. */
   function next(task, opts = {}) {
-    const rule = task && task.recurrence;
+    const rule = task && clean(task.recurrence);
     if (!rule || !rule.freq) return null;
     const now = opts.now || new Date();
     const c = fromDate(opts.completedAt || now);
@@ -264,7 +286,7 @@ const Recur = (() => {
     } else {
       const ok = (p) => (p.min == null ? p.day >= c.day : abs(p) > abs(c));
       np = step(rule, ap, aDay);
-      for (let i = 0; i < 100000 && !ok(np); i++) np = step(rule, np, aDay);
+      for (let i = 0; i < 100000 && !ok(np) && inRange(np); i++) np = step(rule, np, aDay);
     }
     if (strategy === "strict" || strategy === "exact") [np, occ] = pastSkips(rule, np, aDay, occ);
     return build(task, rule, ap, np, occ);
@@ -273,7 +295,7 @@ const Recur = (() => {
   /** Recur.skip: the occurrence after the current one, one step from the anchor whatever the strategy (or from now for
    * an undated task); null without a rule. */
   function skip(task, opts = {}) {
-    const rule = task && task.recurrence;
+    const rule = task && clean(task.recurrence);
     if (!rule || !rule.freq) return null;
     const occ = (rule.occurrence || 1) + 1;
     const a = anchorOf(task);
@@ -285,7 +307,7 @@ const Recur = (() => {
   /** The upcoming occurrence dates of a repeating task between two dates (inclusive), at most max (50), stopping at the
    * rule's end; the current occurrence and the rule's skipDays are not included. */
   function occurrences(task, fromDate_, toDate_, max = 50) {
-    const rule = task && task.recurrence;
+    const rule = task && clean(task.recurrence);
     const a = task && anchorOf(task);
     if (!rule || !rule.freq || !a) return [];
     const lo = toDay(fromDate_), hi = toDay(toDate_);
@@ -296,7 +318,7 @@ const Recur = (() => {
     for (let i = 0; i < 20000 && out.length < max; i++) {
       p = step(rule, p, aDay);
       occ++;
-      if (p.day > hi || isEnded(rule, p, occ)) break;
+      if (!(p.day <= hi) || isEnded(rule, p, occ)) break;
       if (p.day >= lo && !skip.has(p.day)) out.push(fmt(p));
     }
     return out;
@@ -320,7 +342,8 @@ const Recur = (() => {
   /** Recur.describe: a rule as English text ("Every 2 weeks on Mon, Thu", "Monthly on the last weekday", "after
    * completion", "· until …", "· 3 times"). */
   function describe(rule) {
-    if (!rule || !rule.freq) return "";
+    rule = clean(rule);
+    if (!rule) return "";
     const k = ivl(rule);
     const unit = { hour: "hour", day: "day", week: "week", month: "month", year: "year" }[rule.freq] || "day";
     let s = k === 1 ? `Every ${unit}` : `Every ${k} ${unit}s`;
@@ -425,6 +448,7 @@ const Recur = (() => {
   /** Recur.toRRule: a rule as an RRULE string (the reverse of fromRRule, strategy as X-MINDWTR-STRATEGY); null for
    * hourly or missing rules. */
   function toRRule(rule) {
+    rule = clean(rule);
     if (!rule) return null;
     const F = { day: "DAILY", week: "WEEKLY", month: "MONTHLY", year: "YEARLY" }[rule.freq];
     if (!F) return null;

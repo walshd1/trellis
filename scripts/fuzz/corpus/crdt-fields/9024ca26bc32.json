@@ -1,0 +1,39 @@
+{
+ "target": "crdt-fields",
+ "sig": "PropertyError: pickRecord(x, y) = pickRecord(y, x) @ ",
+ "found": {
+  "seed": "1",
+  "iter": 196
+ },
+ "note": "Medium: page bodies differing only in blank lines merged differently by direction (merge(x,y) != merge(y,x)), so devices never converged. Fixed in lib/crdt-fields.js mergeText (symmetric choice and separator).",
+ "input": {
+  "coll": "pages",
+  "x": {
+   "body": "\n\npara one\n\n- item\n- item2\n\nend ^blk1\n\nbeta",
+   "updatedAt": 1795002925711,
+   "_clk": {
+    "body#z06fhc4": "0mwm20uw00000z0:1cp3efb1yy7y1q",
+    "body$": "t499de6a4a8ec2548be1add9f887aa6a4",
+    "@": 1795002925711
+   }
+  },
+  "y": {
+   "id": "g1",
+   "title": "beta84",
+   "body": "para one\n\n- item\n- item2\n\nend ^blk1\n\nbeta",
+   "createdAt": 1794999600000,
+   "updatedAt": 1795002894734,
+   "_clk": {
+    "body": "0mwm2dlsd0000y2",
+    "body#hydbpa86rnyqr-0": "~0mwm2dlsd0000y2",
+    "body#hd6ssqjyea8nu-0": "0:d6ssqjyea8nu",
+    "body#h78yed3yym2g8-0": "0:78yed3yym2g8",
+    "body#hade2u7qz5o0y-0": "0:ade2u7qz5o0y",
+    "body#z06fhc4": "0mwm20uw00000z0:1cp3efb1yy7y1q",
+    "body$": "t005fbf7210db066bac6c7b572000bb9b",
+    "@": 1795002894734,
+    "title": "0mwm2dlse0000y2"
+   }
+  }
+ }
+}

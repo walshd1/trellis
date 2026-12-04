@@ -1,0 +1,20 @@
+{
+ "target": "server",
+ "sig": "PropertyError: N on PUT /vN/attachments/aN.txt/vN/attachments/aN.txt: handler error {_:_,_:_} @ server/src/app.js:774:9)\"}",
+ "found": {
+  "seed": "3",
+  "iter": 716
+ },
+ "note": "Low: an attachment path through an existing file gave 500 ENOTDIR. Fixed in server/src/app.js pathClash (409 / 404).",
+ "input": {
+  "route": 20,
+  "method": "PUT",
+  "path": "/v1/attachments/a1.txt/v1/attachments/a1.txt",
+  "auth": "A",
+  "ctype": "text/plain",
+  "body": "hello",
+  "headers": {
+   "Depth": "infinity"
+  }
+ }
+}

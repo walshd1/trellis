@@ -677,6 +677,16 @@ const TrellisRoster = (() => {
     const crypto = opts.crypto || WEBCRYPTO;
     /** @type {Map<string, any>} */ const ops = new Map(); // id → op, verified
     /** @type {Map<string, any>} */ const pool = new Map(); // id → op whose signer is not known yet (R15-01)
+    /* Other signatures seen for an op id (the body is the same: the id is its hash). Fuzzing: a copy of a genuine op with a
+       bad signature, sent in the same add() after it or pooled before it, made the genuine op be skipped and the copy
+       refused, so anyone relaying ops could hold back a removal. Every signature seen is tried, at most MAX_ALT_SIGS per op. */
+    /** @type {Map<string, string[]>} */ const altSigs = new Map();
+    const MAX_ALT_SIGS = 4;
+    const addAlt = (/** @type {any} */ op, /** @type {any} */ held) => {
+      if (op.sig === held.sig) return;
+      const l = altSigs.get(op.id) || []; if (l.length >= MAX_ALT_SIGS || l.includes(op.sig)) return;
+      l.push(op.sig); altSigs.set(op.id, l); while (altSigs.size > LIMITS.MAX_POOL + 64) altSigs.delete(/** @type {string} */ (altSigs.keys().next().value));
+    };
     /** @type {Map<string, string>} */ const keys = new Map(); // kid → signPub of the keys known (above)
     /** @type {Set<string>} */ const mgr = new Set(); // keys a manager made admin or owner (and the genesis admin, a checkpoint's owner and admins)
     /** @type {Map<string, number>} */ const count = new Map(); // signer → stored ops
@@ -789,16 +799,22 @@ const TrellisRoster = (() => {
       /** Add ops (texts or objects): verified and stored (R15-01); an op whose signer is not known yet is pooled.
           → {added: [id], rejected: [{id, code}], pooled: [id]} */
       async add(/** @type {any[]} */ list) {
-        const added = [], rejected = [], pooled = [], fresh = [];
+        const added = [], rejected = [], pooled = [], fresh = [], freshBy = new Map();
         for (const raw of Array.isArray(list) ? list : [list]) {
           let op; try { op = parseOp(raw); } catch (e) { rejected.push({ id: raw && typeof raw === "object" && typeof raw.id === "string" ? raw.id.slice(0, 64) : null, code: (e && e.code) || "bad_op" }); continue; }
-          if (ops.has(op.id) || pool.has(op.id)) continue;
+          if (ops.has(op.id)) continue;
           if (op.ch !== ch) { rejected.push({ id: op.id, code: "wrong_channel" }); continue; }
           if (await opId(bodyOf(op), crypto) !== op.id) { rejected.push({ id: op.id, code: "bad_id" }); continue; }
-          fresh.push(op);
+          if (pool.has(op.id)) { addAlt(op, pool.get(op.id)); continue; } // the same body (the id matches): another signature
+          const dup = freshBy.get(op.id); if (dup) { addAlt(op, dup); continue; }
+          fresh.push(op); freshBy.set(op.id, op);
         }
         batch = new Map(fresh.map(o => [o.id, o])); if (sigOk.size > 4 * LIMITS.MAX_OPS) sigOk.clear();
-        const take = async (/** @type {any} */ op) => { const c = await check(op); if (c === "pool") return c; pool.delete(op.id); const k = c || await keep(op); if (k) rejected.push({ id: op.id, code: k }); else added.push(op.id); return k; };
+        const take = async (/** @type {any} */ op) => {
+          let c = await check(op); if (c === "pool") return c;
+          if (c === "bad_signature") for (const sig of altSigs.get(op.id) || []) { const o2 = Object.assign({}, op, { sig }); if (!(await check(o2))) { op = o2; c = null; break; } }
+          pool.delete(op.id); altSigs.delete(op.id); const k = c || await keep(op); if (k) rejected.push({ id: op.id, code: k }); else added.push(op.id); return k;
+        };
         for (const op of topoOrder(fresh)) if ((await take(op)) === "pool") { pool.set(op.id, op); pooled.push(op.id); while (pool.size > LIMITS.MAX_POOL) pool.delete(/** @type {string} */ (pool.keys().next().value)); }
         // pooled ops whose signer a stored op has let in since
         for (let more = true; more && pool.size;) { more = false; for (const op of topoOrder([...pool.values()])) if (keys.has(op.by) || op.op.type === "checkpoint") { if ((await take(op)) !== "pool") more = true; } }

@@ -491,7 +491,8 @@ const TrellisOdf = (() => {
   const PIC_RE = /^Pictures\/[A-Za-z0-9._-]{1,120}\.(png|jpe?g|gif|webp|bmp)$/i;
   const TOK = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!([^>]*)>|<(\/?)([A-Za-z_][\w.:-]*)((?:\s+[A-Za-z_][\w.:-]*\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>|[^<]+/g;
   const ATTR = /([A-Za-z_][\w.:-]*)\s*=\s*("([^"]*)"|'([^']*)')/g;
-  const XML_DECL = /^<\?xml\s+version\s*=\s*(["'])1\.[01]\1(\s+encoding\s*=\s*(["'])utf-8\3)?(\s+standalone\s*=\s*(["'])(yes|no)\5)?\s*\?>$/i;
+  // case-sensitive (XML is: "<?XML" or "Version=" is not a declaration, fuzzing); only the encoding name is not
+  const XML_DECL = /^<\?xml\s+version\s*=\s*(["'])1\.[01]\1(\s+encoding\s*=\s*(["'])[uU][tT][fF]-8\3)?(\s+standalone\s*=\s*(["'])(yes|no)\5)?\s*\?>$/;
   function invalid(msg, code = "odf_invalid") { return Object.assign(new Error(msg), { code }); }
   /** An attribute value as the XML parser sees it: literal whitespace normalised, the five entities and character references
       decoded; anything else (an undeclared entity, a bare &, a character XML forbids) is refused. */
@@ -528,7 +529,10 @@ const TrellisOdf = (() => {
   }
   /** An ODF XML part with the elements and attributes outside the kept namespaces removed and URI attributes limited to kept pictures and web, mail or # links; namespace tricks throw (a token scanner that tracks namespace scopes, see declare and safeUri). @param {string} text @param {Set<string>} kept the package files kept @returns {{xml: string, stripped: number}} */
   function filterXml(text, kept) {
-    let out = "", pos = 0, skipAt = -1, stripped = 0; const open = []; const scopes = [Object.assign(Object.create(null), { xml: XML_NS })]; TOK.lastIndex = 0; let m;
+    // what LibreOffice's strict parser would refuse or read differently is refused here too (fuzzing: characters XML forbids,
+    // a second root or text after the root passed through to the converter)
+    if (/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u.test(text)) throw invalid("malformed XML in the document (a character XML forbids)");
+    let out = "", pos = 0, skipAt = -1, stripped = 0, roots = 0; const open = []; const scopes = [Object.assign(Object.create(null), { xml: XML_NS })]; TOK.lastIndex = 0; let m;
     while ((m = TOK.exec(text))) {
       if (m.index !== pos) throw invalid("malformed XML in the document");
       pos = TOK.lastIndex;
@@ -543,8 +547,9 @@ const TrellisOdf = (() => {
         }
         stripped++; continue; // any other processing instruction (xml-stylesheet …)
       }
-      if (!m[3]) { if (skipAt < 0) out += tok; continue; }
+      if (!m[3]) { if (!open.length && !tok.startsWith("<!--") && /\S/.test(tok)) throw invalid("malformed XML in the document (text outside the root element)"); if (tok.includes("&") && !tok.startsWith("<")) attrValue(tok); /* refuses an undeclared entity or a bare & in text too (fuzzing) */ if (skipAt < 0) out += tok; continue; }
       const close = m[2] === "/", self = m[5] === "/", name = m[3];
+      if (!close && !open.length && ++roots > 1) throw invalid("malformed XML in the document (a second root element)");
       if (close) {
         if (open.pop() !== name) throw invalid("malformed XML in the document");
         scopes.pop();
@@ -603,7 +608,7 @@ const TrellisOdf = (() => {
       if (drop) { startSkip(); continue; }
       out += `<${name}${kept_}${self ? "/" : ""}>`;
     }
-    if (pos !== text.length || open.length) throw invalid("malformed XML in the document");
+    if (pos !== text.length || open.length || roots !== 1) throw invalid("malformed XML in the document");
     return { xml: out, stripped };
   }
   const dec = b => (typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8", { fatal: true }).decode(b) : Buffer.from(b).toString("utf8"));

@@ -608,6 +608,19 @@ const TrellisSyncMerge = (() => {
     }
     return n;
   }
+  /** In place, before a merge: a collection that is not a map becomes {}, a record that is not an object goes, and so does a
+   *  tombstone that is not a finite time. Fuzzing: {"tasks": {"x": 0}} on one side made pick() answer undefined on the other
+   *  (a TypeError in the merge, and merge(a, b) ≠ merge(b, a)); a sync file, peer or server can send any shape. */
+  function dropBadRecords(/** @type {any} */ s) {
+    const ok = (/** @type {any} */ v) => !!isMapKey("", v);
+    if (!ok(s)) return;
+    for (const col of ["tasks", "projects", "pages"]) {
+      const c = s[col]; if (c == null) continue;
+      if (!ok(c)) { s[col] = {}; continue; }
+      for (const k of Object.keys(c)) if (!ok(c[k])) delete c[k];
+    }
+    if (s.tombstones != null) { if (!ok(s.tombstones)) s.tombstones = {}; else for (const k of Object.keys(s.tombstones)) if (!Number.isFinite(s.tombstones[k])) delete s.tombstones[k]; }
+  }
   function dropProtoKeys(v, d = 0) { if (!v || typeof v !== "object" || d > 64) return v; if (Array.isArray(v)) { v.forEach(x => dropProtoKeys(x, d + 1)); return v; } Object.keys(v).forEach(k => { if (UNSAFE_KEY(k)) delete v[k]; else dropProtoKeys(v[k], d + 1); }); return v; }
   /* Safe JSON (CONTRACT.md "Safe JSON"): the one parser for JSON text from outside (files, paste, network, peers, URL
      parameters, plug-ins, localStorage another tab or version wrote). parse(text, opts) never throws and never evals:
@@ -626,10 +639,13 @@ const TrellisSyncMerge = (() => {
     if (typeof text !== "string") return sjFail("type", "Not JSON text.");
     if (text.length > o.maxBytes) return sjFail("size", "The JSON text is too large.");
     if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-    let d = 0, n = 0, str = false, esc = false, u = false;
+    let d = 0, n = 0, str = false, esc = false, u = false, big = false, run = 0;
     for (let i = 0; i < text.length; i++) {
       const c = text.charCodeAt(i);
       if (str) { if (esc) { esc = false; if (c === 117) u = true; } else if (c === 92) esc = true; else if (c === 34) str = false; continue; }
+      if (c >= 48 && c <= 57) { if (++run > 300) big = true; continue; } // a number that may overflow (fuzzing: "1e309" parsed as Infinity)
+      if ((c === 101 || c === 69) && run) big = true; // an exponent (not the e of true / false)
+      run = 0;
       if (c === 34) str = true;
       else if (c === 123 || c === 91) { if (++d > o.maxDepth) return sjFail("depth", "The JSON text is nested too deeply."); if (++n > o.maxNodes) return sjFail("nodes", "The JSON text has too many values."); }
       else if (c === 125 || c === 93) d--;
@@ -638,7 +654,9 @@ const TrellisSyncMerge = (() => {
     const risky = u || text.indexOf("__proto__") >= 0 || text.indexOf("constructor") >= 0 || text.indexOf("prototype") >= 0;
     /** @type {string[]} */
     const dropped = [];
-    let v; try { v = risky ? JSON.parse(text, (k, x) => { if (!UNSAFE_KEY(k)) return x; if (dropped.indexOf(k) < 0) dropped.push(k); return undefined; }) : JSON.parse(text); } catch (e) { return sjFail("syntax", "The text is not valid JSON."); }
+    let inf = false;
+    let v; try { v = risky || big ? JSON.parse(text, (k, x) => { if (typeof x === "number" && !isFinite(x)) inf = true; if (!UNSAFE_KEY(k)) return x; if (dropped.indexOf(k) < 0) dropped.push(k); return undefined; }) : JSON.parse(text); } catch (e) { return sjFail("syntax", "The text is not valid JSON."); }
+    if (inf) return sjFail("number", "The JSON has a number too large to read."); // JSON.stringify never writes one: a crafted file
     const plainObj = !!v && typeof v === "object" && !Array.isArray(v);
     if ((o.want === "object" && !plainObj) || (o.want === "array" && !Array.isArray(v))) return sjFail("schema", "The JSON is not " + (o.want === "object" ? "an object." : "a list."));
     if (!o.schema) return { ok: true, value: v, error: null, issues: [], dropped };
@@ -680,7 +698,10 @@ const TrellisSyncMerge = (() => {
     };
     return { value: walk(v, shape, path, 0), issues };
   }
-  const safeJSON = Object.freeze({ parse: sjParse, check: sjCheck, or: (/** @type {any} */ text, /** @type {any} */ fallback, /** @type {any} */ opts) => { const r = sjParse(text, opts); return r.ok ? r.value : fallback; }, LIMITS: Object.freeze(Object.assign({}, SJ_DEF)) });
+  // list / text: one field of untrusted JSON read as an array ([] for anything else) or as text (numbers and booleans as text,
+  // anything else ""): the importers' readers (fuzzing: a string or object where a list belongs crashed them)
+  const safeJSON = Object.freeze({ parse: sjParse, check: sjCheck, list: (/** @type {any} */ v) => (Array.isArray(v) ? v : []),
+    text: (/** @type {any} */ v) => (typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : ""), or: (/** @type {any} */ text, /** @type {any} */ fallback, /** @type {any} */ opts) => { const r = sjParse(text, opts); return r.ok ? r.value : fallback; }, LIMITS: Object.freeze(Object.assign({}, SJ_DEF)) });
   /** Merge snapshot b into a. opts {now, since, gc?}: since = last successful sync on this device (counts true conflicts);
       gc = step P5's watermark (gcClk: tombstones below it go from both sides first). Stats are relative to a. */
   function mergeSnapshots(a, b, opts = {}) {
@@ -691,6 +712,7 @@ const TrellisSyncMerge = (() => {
     const now = opts.now || Date.now(); const since = opts.since;
     pruneDeep(a); pruneDeep(b); // R4-01: before anything below recurses into the data
     dropProtoKeys(a); dropProtoKeys(b);
+    dropBadRecords(a); dropBadRecords(b);
     // no time more than SKEW_MS ahead wins (see clampFuture); opts.gc: step P5 (gcClk), b's own tombstones kept (R16-06)
     const gb = opts.gc && opts.gc.below instanceof Map && opts.gc.below.size ? { below: opts.gc.below, only: tombsOf(a) } : opts.gc;
     a = clampFuture(a, now, opts.gc); b = clampFuture(b, now, gb);
@@ -699,14 +721,16 @@ const TrellisSyncMerge = (() => {
     const out = { format: FORMAT, version: VERSION, deviceId: a.deviceId || b.deviceId, deviceName: a.deviceName || "", savedAt: Math.max(num(a.savedAt), num(b.savedAt)),
       tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} };
     const stats = { added: 0, updated: 0, removed: 0, conflicts: 0, conflictIds: [] };
-    [a.tombstones, b.tombstones].forEach(tb => Object.entries(tb || {}).forEach(([id, ts]) => { if (now - ts <= TTL) out.tombstones[id] = Math.max(out.tombstones[id] || 0, ts); }));
+    // own(): a record id such as "toString" must not read Object.prototype's (fuzzing: a function picked as the record)
+    const own = (/** @type {any} */ o, /** @type {string} */ k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
+    [a.tombstones, b.tombstones].forEach(tb => Object.entries(tb || {}).forEach(([id, ts]) => { if (now - ts <= TTL) out.tombstones[id] = Math.max(own(out.tombstones, id) || 0, ts); }));
     ["tasks", "projects", "pages"].forEach(col => {
       const A = a[col] || {}, B = b[col] || {};
       new Set([...Object.keys(A), ...Object.keys(B)]).forEach(id => {
-        const x = A[id], y = B[id]; const pw = pickRecord(x, y, col);
+        const x = own(A, id), y = own(B, id); const pw = pickRecord(x, y, col);
         // tracked time merges on its own stamp (withTime); a per-field merge took it from the whole-record winner
         const w = col !== "tasks" || !x || !y ? pw : pw === x ? withTime(x, y) : pw === y ? withTime(y, x) : withTime(withTime(pw, x), y);
-        const tomb = out.tombstones[id];
+        const tomb = own(out.tombstones, id);
         const keep = !tomb || (w.deletedAt ? opTime(w) > tomb : liveSurvives(w, tomb, null));
         if (x && y && since != null && (pw === x || pw === y) && num(x.updatedAt) > since && num(y.updatedAt) > since && J(x) !== J(y)) { stats.conflicts++; stats.conflictIds.push(id); }
         if (keep) {
@@ -725,7 +749,7 @@ const TrellisSyncMerge = (() => {
       if (DATE_KEYS[k]) { out.settings[k] = mergeMax(va, vb, sb > sa); return; }
       // plain values (numbers, strings, booleans, null): the side whose setting changed last wins; on a tie, a's value
       if (va === null || vb === null || typeof va !== "object" || typeof vb !== "object") { out.settings[k] = clone(sb > sa ? vb : va); return; }
-      const tombs = {}; [a.settingsTombstones[k], b.settingsTombstones[k]].forEach(t => Object.entries(t || {}).forEach(([id, ts]) => { tombs[id] = Math.max(tombs[id] || 0, ts); }));
+      const tombs = Object.create(null); [a.settingsTombstones[k], b.settingsTombstones[k]].forEach(t => Object.entries(t || {}).forEach(([id, ts]) => { tombs[id] = Math.max(tombs[id] || 0, ts); }));
       const ia = itemsOf(k, va), ib = itemsOf(k, vb); const bFirst = sb > sa;
       const order = bFirst ? [...ib.keys(), ...[...ia.keys()].filter(id => !ib.has(id))] : [...ia.keys(), ...[...ib.keys()].filter(id => !ia.has(id))];
       const res = [];

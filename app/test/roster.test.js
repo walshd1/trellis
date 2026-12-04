@@ -516,6 +516,24 @@ test("RO-15 the server's vendored copy is the lib (run `cd server && node script
   const V = require(vend); assert.deepStrictEqual(Object.keys(V).sort(), Object.keys(R).sort());
 });
 
+test("RO-19 (fuzzing) a copy of a genuine op with a bad signature never holds the genuine op back: after it in one add(), or pooled before it", async () => {
+  const [adm, d1, d2] = POOL; const ch = "p2p:g19";
+  const g = await sign(adm, { ch, at: hlc(0), op: { type: "genesis", admin: adm.kid, signPub: adm.signPub, dhPub: adm.dhPub, name: "G", kind: "p2p" } });
+  const a1 = await sign(adm, { ch, parents: [g.id], at: hlc(1), op: addOp(d1, "admin", { nodes: ["n1"] }) });
+  const a2 = await sign(d1, { ch, parents: [a1.id], at: hlc(2), op: addOp(d2, "device", { nodes: ["n2"] }) });
+  const rm = await sign(d1, { ch, parents: [a2.id], at: hlc(3), op: { type: "remove", kid: d2.kid, cutoff: { n2: 1 } } });
+  const fake = Object.assign({}, rm, { sig: a1.sig }); // the removal's body, someone else's signature
+  const r1 = R.create(ch, { genesis: g.id, crypto: CRYPTO });
+  const res = await r1.add([g, a1, a2, rm, fake]);
+  assert.ok(res.added.includes(rm.id), "the genuine removal is stored: " + JSON.stringify(res));
+  assert.strictEqual((await r1.build()).isActive(d2.kid), false, "and applies");
+  const r2 = R.create(ch, { genesis: g.id, crypto: CRYPTO });
+  await r2.add([fake]); // pooled: its signer is not known yet
+  await r2.add([g, a1, a2, rm]);
+  assert.ok(r2.has(rm.id), "the genuine removal arriving after a pooled forgery is stored");
+  assert.strictEqual((await r2.build()).isActive(d2.kid), false, "and applies");
+});
+
 (async () => {
   POOL = await Promise.all(Array.from({ length: 10 }, (_, i) => fixedKey(i)));
   for (const [name, fn] of queue) {

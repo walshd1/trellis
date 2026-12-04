@@ -1,0 +1,13 @@
+{
+ "target": "jira-omni",
+ "sig": "TypeError: (t.tags || t.tagNames || t.tagIDs || t.contexts || []).map is not a function @ app/js/integrations/jira-omni.js",
+ "found": {
+  "seed": "1",
+  "iter": 652
+ },
+ "note": "Low-medium: wrong types in Jira / OmniFocus / OmniPlan data crashed the import or gave non-string fields. Fixed in js/integrations/jira-omni.js.",
+ "input": {
+  "fmt": "ofjson",
+  "text": "{\"ata\":{\"folders\":[{\"id\":\"fd\"}]},\"tasks\":[{\"id\":\"ttion\",\"tags\":{\"___\":{\"pd\":1}}},{\"id\":\"\"}]}"
+ }
+}

@@ -1,0 +1,13 @@
+{
+ "target": "jira-omni",
+ "sig": "TypeError: Cannot read properties of null (reading _) @ app/js/integrations/jira-omni.js",
+ "found": {
+  "seed": "1",
+  "iter": 167
+ },
+ "note": "Low-medium: wrong types in Jira / OmniFocus / OmniPlan data crashed the import or gave non-string fields. Fixed in js/integrations/jira-omni.js.",
+ "input": {
+  "fmt": "ofjson",
+  "text": "{\"meta\":{\"folders\":[{\"idname\":\"Work\"}]},\"tasks\":[{\"idid\":\"t4on\",\"tags\":[null,1,\"a\",{},[]]},{\"idcome\":\"202\"}]}"
+ }
+}

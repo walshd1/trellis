@@ -87,7 +87,7 @@ const TrellisDocRender = (() => {
   // dup-ok: lib/ module vendored to the server, self-contained; js/notes/editor.js splitRow is the page's copy
   const cells = r => { let x = r.trim(); if (x.startsWith("|")) x = x.slice(1); if (x.endsWith("|") && !x.endsWith("\\|")) x = x.slice(0, -1); return x.split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|")); };
   /** A block's text without its trailing block id and alignment comment (and a leading direction mark). @returns {{t: string, id: string}} */
-  const stripMeta = t => { const m = /\s\^([a-z0-9]{4,12})\s*$/.exec(t); const id = m ? m[1] : ""; if (m) t = t.slice(0, m.index); return { t: t.replace(/\s*<!-- align:(left|center|right) -->\s*$/, "").replace(/^[‎‏]/, ""), id }; };
+  const stripMeta = t => { const m = /\s\^([a-z0-9]{4,12})\s*$/.exec(t); const id = m ? m[1] : ""; if (m) t = t.slice(0, m.index); return { t: t.replace(/(?<!\s)\s*<!-- align:(left|center|right) -->\s*$/, "").replace(/^[‎‏]/, ""), id }; };
   const idAttr = id => (id ? ` id="b-${esc(id.replace(/[^a-z0-9]/g, ""))}"` : "");
   /** Whether line i of L starts a new block (fence, math, heading, rule, quote, list, details, callout, table), ending a paragraph. */
   function isStart(L, i) { const l = L[i]; return /^\s*(`{3,}|~{3,})/.test(l) || /^\s*\$\$/.test(l) || /^#{1,6}\s/.test(l) || HR.test(l) || /^\s{0,3}>/.test(l) || LIST.test(l) || /^\s*<\/?details\b/i.test(l) || /^:{3,}/.test(l) || (l.includes("|") && i + 1 < L.length && SEP.test(L[i + 1])); }

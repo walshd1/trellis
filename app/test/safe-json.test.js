@@ -134,8 +134,12 @@ ok("SJ-12 in a page: a classic script that defines the global SafeJSON (the same
   const box = {}; vm.createContext(box); const lib = path.join(__dirname, "..", "lib");
   vm.runInContext(fs.readFileSync(path.join(lib, "crdt-fields.js"), "utf8") + "\n" + fs.readFileSync(path.join(lib, "sync-merge.js"), "utf8") + "\n;this.__S = SafeJSON; this.__M = TrellisSyncMerge;", box);
   assert.strictEqual(box.__S, box.__M.safeJSON); assert.ok(Object.isFrozen(box.__S));
-  assert.deepStrictEqual(Object.keys(box.__S).sort(), ["LIMITS", "check", "or", "parse"]);
+  assert.deepStrictEqual(Object.keys(box.__S).sort(), ["LIMITS", "check", "list", "or", "parse", "text"]);
   assert.ok(box.__S.parse('{"a":1}').ok);
+  // the importers' field readers (fuzzing): a list or [], text (numbers and booleans as text) or ""
+  const L = box.__S.list, T = box.__S.text, a1 = [1];
+  assert.strictEqual(L(a1), a1); assert.strictEqual(L("x").length, 0); assert.strictEqual(L({ length: 2 }).length, 0); assert.strictEqual(L(null).length, 0);
+  assert.deepStrictEqual([T("a"), T(3), T(false), T(null), T({ toString: 1 }), T(["a"])], ["a", "3", "false", "", "", ""]);
 });
 
 console.log(`safe-json.test.js: ${n} checks passed`);

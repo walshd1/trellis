@@ -12,9 +12,13 @@ const IOX = (() => {
   const fmt = (d, withTime) => ymd(d) + (withTime ? `T${pad2(d.getHours())}:${pad2(d.getMinutes())}` : "");
   // dup-ok: Node-required, runs without i18n.js
   const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : many || one + "s"}`);
-  const lower = list => [...new Set((list || []).map(x => String(x || "").trim().replace(/^[#@]/, "").toLowerCase()).filter(Boolean))];
+  const lower = list => [...new Set(LST(list).map(x => String(x || "").trim().replace(/^[#@]/, "").toLowerCase()).filter(Boolean))];
   const nowMs = o => ((o && o.now) || new Date()).getTime();
-  function parseJSON(x) { if (x && typeof x === "object") return x; return SJ.or(String(x || ""), undefined); }
+  const { list: LST, text: txt } = SJ; // a list / text field of an export (anything else as [] / "")
+  /** Text with lone UTF-16 surrogates replaced by U+FFFD, so encodeURIComponent cannot throw (fuzzing: URIError). */
+  const wellFormed = s => String(s).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
+  /** Export JSON (text, or an already parsed value, copied) through SafeJSON with null list items dropped; undefined when unreadable. */
+  function parseJSON(x) { const v = x && typeof x === "object" ? SJ.or(JSON.stringify(x), undefined) : SJ.or(String(x || ""), undefined); return IMP.tidy(v); }
   const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" };
   /** Plain text of an HTML fragment (tags dropped, entities and line breaks kept), for card descriptions. */
   function htmlText(s) {
@@ -99,39 +103,39 @@ const IOX = (() => {
     list.forEach(vp => { const par = byId.get(vp.parent_project_id); if (par && par !== byId.get(vp.id)) byId.get(vp.id).parentKey = par.key; });
     list.forEach(vp => {
       const pr = byId.get(vp.id);
-      const buckets = new Map(); (vp.buckets || []).concat(...(vp.views || []).map(v => v.buckets || [])).forEach(b => b && buckets.set(b.id, b));
-      const doneBucket = vp.done_bucket_id || ((vp.views || []).find(v => v.done_bucket_id) || {}).done_bucket_id;
-      (vp.tasks || []).forEach(vt => {
-        const t = task(p, vt.title, { projectKey: pr.key, ext: { system: "vikunja", id: String(vt.id) } });
+      const buckets = new Map(); LST(vp.buckets).concat(...LST(vp.views).map(v => v.buckets || [])).forEach(b => b && buckets.set(b.id, b));
+      const doneBucket = vp.done_bucket_id || (LST(vp.views).find(v => v.done_bucket_id) || {}).done_bucket_id;
+      LST(vp.tasks).forEach(vt => {
+        const t = task(p, vt.title, { projectKey: pr.key, ext: { system: "vikunja", id: txt(vt.id) } });
         t.notes = htmlText(vt.description);
         const d = k => dateOf(vt[k], { midnightIsDate: true, now: o.now });
         t.due = d("due_date"); t.start = d("start_date"); t.end = d("end_date");
         t.priority = Math.max(0, Math.min(5, +vt.priority || 0));
-        t.tags = (vt.labels || []).map(l => l.title);
+        t.tags = LST(vt.labels).map(l => l.title);
         t.starred = !!vt.is_favorite;
         if (vt.percent_done > 0) t.percent = Math.round(vt.percent_done * (vt.percent_done <= 1 ? 100 : 1));
         if (vt.hex_color) t.color = "#" + String(vt.hex_color).replace(/^#/, "");
-        const as = (vt.assignees || [])[0]; if (as) t.assignee = as.name || as.username || "";
+        const as = LST(vt.assignees)[0]; if (as) t.assignee = txt(as.name || as.username);
         t.createdAt = msOf(vt.created);
         if (vt.done) done(t, vt.done_at, o);
         const b = buckets.get(vt.bucket_id); if (b && b.id !== doneBucket && !DONE_LIST.test(b.title || "")) { const s = section(pr, b.title); if (s) t.sectionKey = s.key; }
-        (vt.reminders || []).forEach((r, i) => {
+        LST(vt.reminders).forEach((r, i) => {
           if (r.relative_to) t.reminders.push({ id: `${t.key}-r${i + 1}`, type: "rel", anchor: /start/.test(r.relative_to) ? "start" : /end/.test(r.relative_to) ? "end" : "due", offsetMin: Math.round((+r.relative_period || 0) / 60) });
           else { const at = dateOf(r.reminder, { now: o.now }); if (at && at.length > 10) t.reminders.push({ id: `${t.key}-r${i + 1}`, type: "abs", at }); }
         });
-        (vt.reminder_dates || []).forEach((r, i) => { const at = dateOf(r, { now: o.now }); if (at && at.length > 10) t.reminders.push({ id: `${t.key}-rd${i + 1}`, type: "abs", at }); });
+        LST(vt.reminder_dates).forEach((r, i) => { const at = dateOf(r, { now: o.now }); if (at && at.length > 10) t.reminders.push({ id: `${t.key}-rd${i + 1}`, type: "abs", at }); });
         const ra = +vt.repeat_after || 0, mode = +vt.repeat_mode || 0;
         if (mode === 1) t.recurrence = rule("month", 1, "exact");
         else if (ra > 0) {
           const strat = mode === 2 ? "fluid" : "exact";
           t.recurrence = ra % 604800 === 0 ? rule("week", ra / 604800, strat) : ra % 86400 === 0 ? rule("day", ra / 86400, strat) : ra % 3600 === 0 ? rule("hour", ra / 3600, strat) : rule("day", Math.max(1, Math.round(ra / 86400)), strat);
         }
-        (vt.comments || []).forEach(c => addNote(t, `${(c.author && (c.author.name || c.author.username)) || "Comment"}: ${htmlText(c.comment)}`));
-        attachments += (vt.attachments || []).length;
-        (vt.attachments || []).forEach(a => { const fl = (a && a.file) || {}; if (fl.id != null) p.attachments.push({ taskKey: t.key, fileId: String(fl.id), name: String(fl.name || "attachment-" + fl.id).slice(0, 200), type: fl.mime || "", size: +fl.size || 0 }); });
+        LST(vt.comments).forEach(c => addNote(t, `${(c.author && (c.author.name || c.author.username)) || "Comment"}: ${htmlText(c.comment)}`));
+        attachments += LST(vt.attachments).length;
+        LST(vt.attachments).forEach(a => { const fl = (a && a.file) || {}; if (fl.id != null) p.attachments.push({ taskKey: t.key, fileId: String(fl.id), name: String(fl.name || "attachment-" + fl.id).slice(0, 200), type: fl.mime || "", size: +fl.size || 0 }); });
         const rel = vt.related_tasks || {};
-        const par = (rel.parenttask || [])[0]; if (par) parents.push([t, String(par.id)]);
-        Object.keys(rel).forEach(k => { if (k !== "parenttask" && k !== "subtask") otherRel += (rel[k] || []).length; });
+        const par = LST(rel.parenttask)[0]; if (par) parents.push([t, String(par.id)]);
+        Object.keys(rel).forEach(k => { if (k !== "parenttask" && k !== "subtask") otherRel += LST(rel[k]).length; });
         tKey.set(String(vt.id), t.key);
       });
     });
@@ -154,25 +158,25 @@ const IOX = (() => {
     if (!d || !Array.isArray(d.cards) || !Array.isArray(d.lists)) return err("This is not a Trello board export. In Trello open the board menu → Print, export and share → Export as JSON.");
     const p = newPlan("trello");
     p.mapping = [["Board", "Project"], ["Lists", "Sections"], ["Cards", "Tasks"], ["Labels", "Tags"], ["Checklists", "Checklist items"], ["Members", "Assigned to"], ["Due complete / Done list", "Completed"], ["Comments", "Notes"]];
-    const pr = project(p, d.name || "Trello board", { notes: d.desc || "" });
-    const lists = new Map(d.lists.map(l => [l.id, l])); const members = new Map((d.members || []).map(m => [m.id, m.fullName || m.username]));
-    const checklists = new Map((d.checklists || []).map(c => [c.id, c]));
-    const comments = new Map(); (d.actions || []).filter(a => a.type === "commentCard" && a.data && a.data.card).reverse().forEach(a => { const k = a.data.card.id; if (!comments.has(k)) comments.set(k, []); comments.get(k).push(`${(a.memberCreator && a.memberCreator.fullName) || "Comment"}: ${a.data.text || ""}`); });
+    const pr = project(p, d.name || "Trello board", { notes: txt(d.desc) });
+    const lists = new Map(d.lists.map(l => [l.id, l])); const members = new Map(LST(d.members).map(m => [m.id, m.fullName || m.username]));
+    const checklists = new Map(LST(d.checklists).map(c => [c.id, c]));
+    const comments = new Map(); LST(d.actions).filter(a => a.type === "commentCard" && a.data && a.data.card).reverse().forEach(a => { const k = a.data.card.id; if (!comments.has(k)) comments.set(k, []); comments.get(k).push(`${(a.memberCreator && a.memberCreator.fullName) || "Comment"}: ${a.data.text || ""}`); });
     let archived = 0;
     d.lists.slice().sort((a, b) => (a.pos || 0) - (b.pos || 0)).forEach(l => { if (!l.closed && !DONE_LIST.test(l.name || "") && d.cards.some(c => c.idList === l.id && !c.closed)) section(pr, l.name); });
     d.cards.slice().sort((a, b) => (a.pos || 0) - (b.pos || 0)).forEach(c => {
       const l = lists.get(c.idList) || {};
       if (c.closed || l.closed) { if (!o.includeArchived) { archived++; return; } }
-      const t = task(p, c.name, { projectKey: pr.key, ext: { system: "trello", id: String(c.id) }, notes: c.desc || "" });
+      const t = task(p, c.name, { projectKey: pr.key, ext: { system: "trello", id: txt(c.id) }, notes: txt(c.desc) });
       if (l.name && !DONE_LIST.test(l.name)) { const s = section(pr, l.name); if (s) t.sectionKey = s.key; }
-      t.tags = (c.labels || []).map(x => x.name || x.color).filter(Boolean);
+      t.tags = LST(c.labels).map(x => x.name || x.color).filter(Boolean);
       t.due = dateOf(c.due, { now: o.now }); t.start = dateOf(c.start, { now: o.now, midnightIsDate: true });
-      const m = (c.idMembers || []).map(id => members.get(id)).filter(Boolean)[0]; if (m) t.assignee = m;
-      const cls = (c.idChecklists || []).map(id => checklists.get(id)).filter(Boolean).concat((d.checklists || []).filter(x => x.idCard === c.id && !(c.idChecklists || []).includes(x.id)));
-      cls.forEach(cl => (cl.checkItems || []).slice().sort((a, b) => (a.pos || 0) - (b.pos || 0)).forEach(it => step(t, (cls.length > 1 ? cl.name + ": " : "") + it.name, it.state === "complete")));
+      const m = LST(c.idMembers).map(id => members.get(id)).filter(Boolean)[0]; if (m) t.assignee = txt(m);
+      const cls = LST(c.idChecklists).map(id => checklists.get(id)).filter(Boolean).concat(LST(d.checklists).filter(x => x.idCard === c.id && !LST(c.idChecklists).includes(x.id)));
+      cls.forEach(cl => LST(cl.checkItems).slice().sort((a, b) => (a.pos || 0) - (b.pos || 0)).forEach(it => step(t, (cls.length > 1 ? cl.name + ": " : "") + it.name, it.state === "complete")));
       (comments.get(c.id) || []).forEach(x => addNote(t, x));
       if (c.shortUrl || c.url) t.links.push({ title: "Trello card", url: c.shortUrl || c.url });
-      (c.attachments || []).filter(a => a.url && !a.isUpload).forEach(a => t.links.push({ title: a.name || a.url, url: a.url }));
+      LST(c.attachments).filter(a => a.url && !a.isUpload).forEach(a => t.links.push({ title: a.name || a.url, url: a.url }));
       if (/^[0-9a-f]{24}$/i.test(c.id)) t.createdAt = parseInt(c.id.slice(0, 8), 16) * 1000;
       if (c.dueComplete || DONE_LIST.test(l.name || "") || ((c.closed || l.closed) && o.includeArchived)) done(t, c.dateLastActivity, o);
     });
@@ -187,22 +191,22 @@ const IOX = (() => {
     const p = newPlan("wekan");
     p.mapping = [["Board", "Project"], ["Lists", "Sections"], ["Cards", "Tasks"], ["Labels", "Tags"], ["Checklists", "Checklist items"], ["Due / start / end dates", "Due / start / end"], ["Comments", "Notes"]];
     const id = x => x._id || x.id;
-    const pr = project(p, d.title || "WeKan board", { notes: d.description || "" });
-    const lists = new Map(d.lists.map(l => [id(l), l])); const labels = new Map((d.labels || []).map(l => [id(l), l.name || l.color]));
-    const users = new Map((d.users || []).map(u => [id(u), (u.profile && u.profile.fullname) || u.username]));
-    const items = d.checklistItems || []; let archived = 0;
+    const pr = project(p, d.title || "WeKan board", { notes: txt(d.description) });
+    const lists = new Map(d.lists.map(l => [id(l), l])); const labels = new Map(LST(d.labels).map(l => [id(l), l.name || l.color]));
+    const users = new Map(LST(d.users).map(u => [id(u), (u.profile && u.profile.fullname) || u.username]));
+    const items = LST(d.checklistItems); let archived = 0;
     d.lists.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)).forEach(l => { if (!l.archived && !DONE_LIST.test(l.title || "") && d.cards.some(c => c.listId === id(l) && !c.archived)) section(pr, l.title); });
     d.cards.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)).forEach(c => {
       const l = lists.get(c.listId) || {};
       if (c.archived || l.archived) { archived++; return; }
-      const t = task(p, c.title, { projectKey: pr.key, ext: { system: "wekan", id: String(id(c)) }, notes: c.description || "" });
+      const t = task(p, c.title, { projectKey: pr.key, ext: { system: "wekan", id: String(id(c)) }, notes: txt(c.description) });
       if (l.title && !DONE_LIST.test(l.title)) { const s = section(pr, l.title); if (s) t.sectionKey = s.key; }
-      t.tags = (c.labelIds || []).map(x => labels.get(x)).filter(Boolean);
+      t.tags = LST(c.labelIds).map(x => labels.get(x)).filter(Boolean);
       t.due = dateOf(c.dueAt, { now: o.now }); t.start = dateOf(c.startAt, { now: o.now, midnightIsDate: true }); t.end = dateOf(c.endAt, { now: o.now });
-      const u = (c.assignees || c.members || []).map(x => users.get(x)).filter(Boolean)[0]; if (u) t.assignee = u;
-      const cls = (d.checklists || []).filter(x => x.cardId === id(c)).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+      const u = LST(c.assignees || c.members).map(x => users.get(x)).filter(Boolean)[0]; if (u) t.assignee = txt(u);
+      const cls = LST(d.checklists).filter(x => x.cardId === id(c)).sort((a, b) => (a.sort || 0) - (b.sort || 0));
       cls.forEach(cl => items.filter(it => it.checklistId === id(cl)).sort((a, b) => (a.sort || 0) - (b.sort || 0)).forEach(it => step(t, (cls.length > 1 ? cl.title + ": " : "") + it.title, it.isFinished)));
-      (d.comments || []).filter(x => x.cardId === id(c)).forEach(x => addNote(t, `${users.get(x.userId) || "Comment"}: ${x.text || ""}`));
+      LST(d.comments).filter(x => x.cardId === id(c)).forEach(x => addNote(t, `${users.get(x.userId) || "Comment"}: ${x.text || ""}`));
       t.createdAt = msOf(c.createdAt);
       if (DONE_LIST.test(l.title || "")) done(t, c.modifiedAt || c.dateLastActivity, o);
     });
@@ -217,30 +221,30 @@ const IOX = (() => {
     if (!boards.length || !boards.every(b => Array.isArray(b.cards) && Array.isArray(b.lists))) return err("This is not a Planka board. Use the board JSON from Planka's API (GET /api/boards/<id>), or import straight from your Planka server.");
     const p = newPlan("planka");
     p.mapping = [["Board", "Project"], ["Lists", "Sections"], ["Closed / archive lists", "Completed"], ["Trash list", "Skipped"], ["Labels", "Tags"], ["Task lists", "Checklist items"], ["Comments", "Notes"]];
-    const projNames = new Map(); boards.forEach(b => (b.projects || []).forEach(pj => projNames.set(pj.id, pj.name)));
+    const projNames = new Map(); boards.forEach(b => LST(b.projects).forEach(pj => projNames.set(pj.id, pj.name)));
     let trash = 0;
     boards.forEach(b => {
       const parentName = projNames.get(b.board.projectId);
       const parent = parentName && boards.filter(x => x.board.projectId === b.board.projectId).length > 1 ? projectNamed(p, parentName) : null;
       const pr = project(p, b.board.name || parentName || "Planka board", parent ? { parentKey: parent.key } : {});
-      const lists = new Map(b.lists.map(l => [l.id, l])); const labels = new Map((b.labels || []).map(l => [l.id, l.name || l.color]));
-      const users = new Map((b.users || []).map(u => [u.id, u.name || u.username]));
-      const taskLists = new Map((b.taskLists || []).map(x => [x.id, x]));
+      const lists = new Map(b.lists.map(l => [l.id, l])); const labels = new Map(LST(b.labels).map(l => [l.id, l.name || l.color]));
+      const users = new Map(LST(b.users).map(u => [u.id, u.name || u.username]));
+      const taskLists = new Map(LST(b.taskLists).map(x => [x.id, x]));
       const isDoneList = l => /^(closed|archive)$/.test(l.type || "") || DONE_LIST.test(l.name || "");
       b.lists.slice().sort((a, c) => (a.position || 0) - (c.position || 0)).forEach(l => { if (l.type !== "trash" && !isDoneList(l) && l.name && b.cards.some(c => c.listId === l.id)) section(pr, l.name); });
       b.cards.slice().sort((a, c) => (a.position || 0) - (c.position || 0)).forEach(c => {
         const l = lists.get(c.listId) || {};
         if (l.type === "trash") { trash++; return; }
-        const t = task(p, c.name, { projectKey: pr.key, ext: { system: "planka", id: String(c.id) }, notes: c.description || "" });
+        const t = task(p, c.name, { projectKey: pr.key, ext: { system: "planka", id: txt(c.id) }, notes: txt(c.description) });
         if (l.name && !isDoneList(l)) { const s = section(pr, l.name); if (s) t.sectionKey = s.key; }
-        t.tags = (b.cardLabels || []).filter(x => x.cardId === c.id).map(x => labels.get(x.labelId)).filter(Boolean);
+        t.tags = LST(b.cardLabels).filter(x => x.cardId === c.id).map(x => labels.get(x.labelId)).filter(Boolean);
         t.due = dateOf(c.dueDate, { now: o.now });
-        const u = (b.cardMemberships || []).filter(x => x.cardId === c.id).map(x => users.get(x.userId)).filter(Boolean)[0]; if (u) t.assignee = u;
-        const tl = (b.tasks || []).filter(x => x.cardId === c.id || (taskLists.get(x.taskListId) || {}).cardId === c.id).sort((a, x) => (a.position || 0) - (x.position || 0));
+        const u = LST(b.cardMemberships).filter(x => x.cardId === c.id).map(x => users.get(x.userId)).filter(Boolean)[0]; if (u) t.assignee = txt(u);
+        const tl = LST(b.tasks).filter(x => x.cardId === c.id || (taskLists.get(x.taskListId) || {}).cardId === c.id).sort((a, x) => (a.position || 0) - (x.position || 0));
         const multi = new Set(tl.map(x => x.taskListId).filter(Boolean)).size > 1;
         tl.forEach(x => step(t, (multi ? ((taskLists.get(x.taskListId) || {}).name || "") + ": " : "") + x.name, x.isCompleted));
-        (b.comments || b.commentCards || []).filter(x => x.cardId === c.id).forEach(x => addNote(t, `${users.get(x.userId) || "Comment"}: ${x.text || (x.data && x.data.text) || ""}`));
-        (b.actions || []).filter(x => x.cardId === c.id && /comment/i.test(x.type || "")).forEach(x => addNote(t, `${users.get(x.userId) || "Comment"}: ${(x.data && x.data.text) || ""}`));
+        LST(b.comments || b.commentCards).filter(x => x.cardId === c.id).forEach(x => addNote(t, `${users.get(x.userId) || "Comment"}: ${x.text || (x.data && x.data.text) || ""}`));
+        LST(b.actions).filter(x => x.cardId === c.id && /comment/i.test(x.type || "")).forEach(x => addNote(t, `${users.get(x.userId) || "Comment"}: ${(x.data && x.data.text) || ""}`));
         t.createdAt = msOf(c.createdAt);
         if (isDoneList(l) || c.isDueDateCompleted || c.isDueCompleted) done(t, c.updatedAt, o);
       });
@@ -253,11 +257,11 @@ const IOX = (() => {
   function msTodo(input, o = {}) {
     const d = parseJSON(input);
     let lists = Array.isArray(d) ? d : d && (d.lists || d.value || (d.displayName && d.tasks ? [d] : null));
-    if (Array.isArray(lists) && lists.length && lists.every(x => x && "title" in x && !("tasks" in x))) lists = [{ displayName: "Microsoft To Do", tasks: lists }];
+    if (Array.isArray(lists) && lists.length && lists.every(x => x && typeof x === "object" && "title" in x && !("tasks" in x))) lists = [{ displayName: "Microsoft To Do", tasks: lists }];
     if (!Array.isArray(lists) || !lists.length || !lists.every(l => l && (l.displayName || l.name) && Array.isArray(l.tasks || (l.tasks && l.tasks.value)))) return err("This is not a Microsoft To Do export. Use the JSON of your To Do lists with their tasks (Microsoft Graph: me/todo/lists and each list's tasks).");
     const p = newPlan("mstodo");
     p.mapping = [["Lists", "Projects (Tasks list → Inbox)"], ["Important", "Starred"], ["Steps", "Checklist items"], ["Categories", "Tags"], ["Due date", "Due"], ["Reminder", "Reminder"], ["Repeat", "Repeat"], ["Notes", "Notes"]];
-    const gdt = (v, dateOnly) => { if (!v) return null; if (typeof v === "string") return dateOf(v, { dateOnly, now: o.now }); const s = String(v.dateTime || ""); if (!s) return null; if (dateOnly) return s.slice(0, 10); return dateOf(/^utc$/i.test(v.timeZone || "") && !/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s.replace(/\.\d+$/, "") + "Z" : s.replace(/\.\d+$/, ""), { now: o.now }); };
+    const gdt = (v, dateOnly) => { if (!v) return null; if (typeof v === "string") return dateOf(v, { dateOnly, now: o.now }); const s = String(v.dateTime || ""); if (!s) return null; if (dateOnly) return dateOf(s.slice(0, 10), { dateOnly, now: o.now }); return dateOf(/^utc$/i.test(v.timeZone || "") && !/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s.replace(/\.\d+$/, "") + "Z" : s.replace(/\.\d+$/, ""), { now: o.now }); };
     const IDX = { first: 1, second: 2, third: 3, fourth: 4, last: -1 };
     lists.forEach(l => {
       const inbox = l.wellknownListName === "defaultList" || /^tasks$/i.test(l.displayName || "");
@@ -269,9 +273,9 @@ const IOX = (() => {
         t.starred = /^high$/i.test(mt.importance || "");
         t.due = gdt(mt.dueDateTime, true); t.start = gdt(mt.startDateTime, true);
         if (mt.isReminderOn !== false && mt.reminderDateTime) { const at = gdt(mt.reminderDateTime); if (at && at.length > 10) t.reminders.push({ id: `${t.key}-r1`, type: "abs", at }); }
-        (mt.checklistItems || []).forEach(c => step(t, c.displayName, c.isChecked));
-        t.tags = mt.categories || [];
-        (mt.linkedResources || []).filter(x => x.webUrl).forEach(x => t.links.push({ title: x.displayName || x.applicationName || x.webUrl, url: x.webUrl }));
+        LST(mt.checklistItems).forEach(c => step(t, c.displayName, c.isChecked));
+        t.tags = LST(mt.categories).map(String);
+        LST(mt.linkedResources).filter(x => x.webUrl).forEach(x => t.links.push({ title: x.displayName || x.applicationName || x.webUrl, url: x.webUrl }));
         t.createdAt = msOf(mt.createdDateTime);
         const st = String(mt.status || "");
         const cdt = mt.completedDateTime;
@@ -279,7 +283,7 @@ const IOX = (() => {
         else if (/waiting/i.test(st)) t.status = "waiting"; else if (/deferred/i.test(st)) t.status = "someday";
         const pat = mt.recurrence && mt.recurrence.pattern;
         if (pat) {
-          const n = +pat.interval || 1, days = (pat.daysOfWeek || []).map(x => WD.indexOf(String(x).toLowerCase())).filter(x => x >= 0);
+          const n = +pat.interval || 1, days = LST(pat.daysOfWeek).map(x => WD.indexOf(String(x).toLowerCase())).filter(x => x >= 0);
           const ty = String(pat.type || "");
           if (ty === "daily") t.recurrence = rule("day", n);
           else if (ty === "weekly") t.recurrence = rule("week", n, "strict", days.length ? { byDay: days } : {});
@@ -414,9 +418,9 @@ const IOX = (() => {
   const TAG_RE = /(^|\s)@([A-Za-z0-9_.\-À-￿]+)(?:\(([^)]*)\))?/g;
   /** A TaskPaper / OmniFocus estimate ("30m", "1h30m", "2d" = 8 h, "1w" = 40 h, or plain minutes) in minutes, or null. */
   function estimateMin(v) {
-    const s = String(v || "").trim().toLowerCase(); if (!s) return null; if (/^\d+$/.test(s)) return +s;
+    const s = String(v || "").trim().toLowerCase(); if (!s) return null; if (/^\d+$/.test(s)) return Number.isFinite(+s) ? +s : null; // fuzzing: 400 digits are Infinity
     let m = 0, ok = false; s.replace(/(\d+(?:\.\d+)?)\s*(d|h|m|w)/g, (x, n, u) => { ok = true; m += +n * ({ w: 2400, d: 480, h: 60, m: 1 }[u]); return x; });
-    return ok ? Math.round(m) : null;
+    return ok && Number.isFinite(m) ? Math.round(m) : null;
   }
   /** TaskPaper / OmniFocus text: projects end with ":", tasks start with "- ", @due / @defer / @flagged / @tags / @estimate / @repeat read;
    *  a bare @tag that names one of o.contexts becomes that context. o {now, contexts}. → plan */
@@ -428,7 +432,7 @@ const IOX = (() => {
     const p = newPlan("taskpaper");
     p.mapping = [["Top-level projects (Name:)", "Projects (Inbox: → Inbox)"], ["Nested projects / action groups", "Sections"], ["Indented tasks", "Subtasks"], ["@due / @defer / @planned", "Due / start / planned"], ["@flagged", "Starred"], ["@context / @tags, @tags naming a context you have", "Contexts"], ["Other @tags", "Tags"], ["@done / @dropped", "Completed / cancelled"], ["@estimate", "Estimate"], ["@repeat-rule", "Repeat"], ["Note lines", "Notes"]];
     const stack = []; let unknown = 0, lineCount = 0;
-    const known = new Set((o.contexts || []).map(x => String(x).toLowerCase().replace(/^@/, ""))); // o.contexts: the contexts the app already has
+    const known = new Set(LST(o.contexts).map(x => String(x).toLowerCase().replace(/^@/, ""))); // o.contexts: the contexts the app already has
     const d8 = v => dateOf(String(v || "").trim(), { now: o.now });
     raw.forEach(line => {
       if (!line.trim()) return; lineCount++;
@@ -486,36 +490,36 @@ const IOX = (() => {
   const tpDate = v => String(v || "").replace("T", " ");
   /** Trellis data → TaskPaper text. data: {tasks, projects}; opts.includeDone. Steps become nested items, subtasks nest. */
   function toTaskPaper(data, opts = {}) {
-    const all = (data.tasks || []).filter(t => !t.deletedAt && (opts.includeDone || (t.status !== "done" && t.status !== "archived")));
+    const all = LST(data.tasks).filter(t => !t.deletedAt && (opts.includeDone || (t.status !== "done" && t.status !== "archived")));
     const ids = new Set(all.map(t => t.id)); const R = REC();
-    const kids = id => all.filter(t => (t.relations || []).some(r => r.kind === "parenttask" && r.taskId === id));
-    const isTop = t => !(t.relations || []).some(r => r.kind === "parenttask" && ids.has(r.taskId));
+    const kids = id => all.filter(t => LST(t.relations).some(r => r.kind === "parenttask" && r.taskId === id));
+    const isTop = t => !LST(t.relations).some(r => r.kind === "parenttask" && ids.has(r.taskId));
     const line = (t, d) => {
       const tags = [];
       if (t.due) tags.push(`@due(${tpDate(t.due)})`); if (t.start) tags.push(`@defer(${tpDate(t.start)})`); if (t.planned) tags.push(`@planned(${tpDate(t.planned)})`);
       if (t.starred) tags.push("@flagged"); if (t.priority) tags.push(`@priority(${t.priority})`); if (t.estimate) tags.push(`@estimate(${t.estimate}m)`);
-      if ((t.contexts || []).length) tags.push(`@tags(${t.contexts.map(tpVal).join(", ")})`);
-      (t.tags || []).forEach(x => { const s = tpTag(x); if (s) tags.push("@" + s); });
+      if (LST(t.contexts).length) tags.push(`@tags(${t.contexts.map(tpVal).join(", ")})`);
+      LST(t.tags).forEach(x => { const s = tpTag(x); if (s) tags.push("@" + s); });
       if (t.status === "waiting") tags.push(t.assignee ? `@waiting(${tpVal(t.assignee)})` : "@waiting"); if (t.status === "someday") tags.push("@someday");
       if (t.recurrence && R) { try { tags.push(`@repeat-method(${t.recurrence.strategy === "defer" ? "start-after-completion" : t.recurrence.strategy === "fluid" ? "due-after-completion" : "fixed"})`, `@repeat-rule(${R.toRRule(t.recurrence)})`); } catch (e) {} }
       if (t.status === "done" || t.status === "archived") tags.push(t.cancelled ? `@dropped(${t.completedAt ? ymd(new Date(t.completedAt)) : ""})` : `@done(${t.completedAt ? ymd(new Date(t.completedAt)) : ""})`);
       const ind = "\t".repeat(d);
       let s = `${ind}- ${String(t.title || "Untitled").replace(/\s+/g, " ").trim()}${tags.length ? " " + tags.join(" ") : ""}\n`;
       String(t.notes || "").split(/\r?\n/).filter(x => x.trim()).forEach(n => { s += `${ind}\t${n.replace(/^\s*[-*]\s/, "").replace(/:\s*$/, ":\u200b")}\n`; });
-      (t.steps || []).forEach(x => { s += `${ind}\t- ${String(x.text).replace(/\s+/g, " ")}${x.done ? " @done" : ""}\n`; });
+      LST(t.steps).forEach(x => { s += `${ind}\t- ${String(x.text).replace(/\s+/g, " ")}${x.done ? " @done" : ""}\n`; });
       kids(t.id).forEach(k => { s += line(k, d + 1); });
       return s;
     };
     let out = "";
     const inbox = all.filter(t => !t.projectId && isTop(t));
     if (inbox.length) out += "Inbox:\n" + inbox.map(t => line(t, 1)).join("");
-    (data.projects || []).filter(p => !p.deletedAt && (opts.includeDone || p.status !== "archived")).forEach(p => {
+    LST(data.projects).filter(p => !p.deletedAt && (opts.includeDone || p.status !== "archived")).forEach(p => {
       const pts = all.filter(t => t.projectId === p.id && isTop(t)); if (!pts.length && opts.skipEmpty) return;
       const ptags = []; if (p.due) ptags.push(`@due(${tpDate(p.due)})`); if (p.start) ptags.push(`@defer(${tpDate(p.start)})`); if (p.flow === "sequential") ptags.push("@parallel(false)"); if (p.status === "archived") ptags.push("@done");
       out += `${String(p.name || "Project").replace(/:\s*$/, "")}:${ptags.length ? " " + ptags.join(" ") : ""}\n`;
       String(p.notes || "").split(/\r?\n/).filter(x => x.trim()).forEach(n => { out += `\t${n.replace(/^\s*[-*]\s/, "").replace(/:\s*$/, ":\u200b")}\n`; });
-      pts.filter(t => !t.sectionId || !(p.sections || []).some(s => s.id === t.sectionId)).forEach(t => { out += line(t, 1); });
-      (p.sections || []).forEach(s => { const st = pts.filter(t => t.sectionId === s.id); if (!st.length) return; out += `\t${String(s.title || s.name || "Section").replace(/:\s*$/, "")}:\n` + st.map(t => line(t, 2)).join(""); });
+      pts.filter(t => !t.sectionId || !LST(p.sections).some(s => s.id === t.sectionId)).forEach(t => { out += line(t, 1); });
+      LST(p.sections).forEach(s => { const st = pts.filter(t => t.sectionId === s.id); if (!st.length) return; out += `\t${String(s.title || s.name || "Section").replace(/:\s*$/, "")}:\n` + st.map(t => line(t, 2)).join(""); });
     });
     return out;
   }
@@ -523,7 +527,7 @@ const IOX = (() => {
   /* ================================================================ OBSIDIAN VAULT (folder or ZIP of Markdown notes) */
   function frontmatter(text) {
     const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text); if (!m) return { fm: null, body: text };
-    const fm = {}; let key = null;
+    const fm = Object.create(null); let key = null; // no prototype: a "__proto__:" line is an ordinary key (fuzzing)
     const unq = s => { s = s.trim(); return /^(["']).*\1$/.test(s) ? s.slice(1, -1).replace(/\\"/g, '"') : s; };
     m[1].split(/\r?\n/).forEach(l => {
       const li = /^\s*-\s+(.*)$/.exec(l);
@@ -554,13 +558,13 @@ const IOX = (() => {
   function obsidian(files, o = {}) {
     const vault = o.vault || "Vault"; const group = o.group || "note"; const req = String(o.requiredTag || "").trim().replace(/^#/, "");
     const skip = path => /(^|\/)(\.obsidian|\.trash|node_modules|__MACOSX)(\/|$)/.test(path) || /(^|\/)\.[^/]/.test(path) || !/\.md$/i.test(path);
-    const md = (files || []).map(f => ({ path: String(f.path || f.name || "").replace(/\\/g, "/").replace(/^\/+/, ""), text: String(f.text || "") })).filter(f => !skip(f.path) && f.text.length < 2e6);
+    const md = LST(files).map(f => ({ path: String(f.path || f.name || "").replace(/\\/g, "/").replace(/^\/+/, ""), text: String(f.text || "") })).filter(f => !skip(f.path) && f.text.length < 2e6);
     if (!md.length) return err("No Markdown notes found. Choose your vault folder (or a ZIP of it).");
     const parsed = md.map(f => Object.assign(f, frontmatter(f.text)));
     const isTN = f => f.fm && f.fm.status != null && (arr(f.fm.tags).map(x => String(x).toLowerCase()).includes("task") || f.fm.title != null) && !/(^|\/)(views?|templates?)\//i.test(f.path);
     const tnFiles = parsed.filter(isTN);
     const p = newPlan("obsidian");
-    const uri = path => `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(path.replace(/\.md$/i, ""))}`;
+    const uri = path => `obsidian://open?vault=${encodeURIComponent(wellFormed(vault))}&file=${encodeURIComponent(wellFormed(path.replace(/\.md$/i, "")))}`;
     const base = path => path.split("/").pop().replace(/\.md$/i, "");
     const projFor = path => group === "inbox" ? null : group === "folder" ? projectNamed(p, path.includes("/") ? path.split("/").slice(-2, -1)[0] : vault) : projectNamed(p, base(path));
     let filtered = 0;
@@ -581,13 +585,13 @@ const IOX = (() => {
         t.due = dateOf(fm.due, { now: o.now }); t.start = dateOf(fm.scheduled, { now: o.now });
         t.contexts = arr(fm.contexts).map(x => String(x).replace(/^@/, ""));
         t.tags = arr(fm.tags).filter(x => String(x).toLowerCase() !== "task");
-        if (+fm.timeEstimate > 0) t.estimate = +fm.timeEstimate;
+        if (Number.isFinite(+fm.timeEstimate) && +fm.timeEstimate > 0) t.estimate = Math.round(+fm.timeEstimate);
         if (fm.dateCreated) t.createdAt = msOf(fm.dateCreated);
         const notes = [];
         f.body.split(/\r?\n/).forEach(l => { const c = /^\s*[-*+]\s+\[(.)\]\s+(.*)$/.exec(l); if (c) step(t, c[2], /[xX]/.test(c[1])); else notes.push(l); });
         t.notes = notes.join("\n").replace(/^\s*## Notes\s*\n/, "").trim();
       });
-      const inline = parsed.filter(f => !isTN(f)).reduce((n, f) => n + (f.body.match(/^\s*[-*+]\s+\[.\]\s+/gm) || []).length, 0);
+      const inline = parsed.filter(f => !isTN(f)).reduce((n, f) => n + (f.body.match(/^[ \t]*[-*+][ \t]+\[.\][ \t]+/gm) || []).length, 0);
       if (inline) p.warnings.push(`TaskNotes files were found, so ${plural(inline, "checkbox", "checkboxes")} in other notes ${inline === 1 ? "was" : "were"} not imported (like Mindwtr).`);
     } else {
       p.mapping = [["Checkboxes - [ ] / - [x]", "Tasks (open / completed)"], [group === "inbox" ? "All notes" : group === "folder" ? "Folders" : "Notes", group === "inbox" ? "Inbox" : "Projects"], ["Indented checkboxes", "Subtasks"], ["#tags (and frontmatter tags)", "Tags"], ["📅 / ⏳ / 🛫 dates (Tasks plugin), [due:: ]", "Due / planned / start"], ["⏫ 🔼 🔽 priority", "Priority"], ["🔁 repeat", "Repeat"], ["Source note + line", "Notes and an Open in Obsidian link"]];
@@ -639,11 +643,14 @@ const IOX = (() => {
   }
 
   /* ================================================================ detection */
+  /** Whether o is an object with the key k (fuzzing: `in` threw on strings and numbers in record lists). */
+  const has = (o, k) => !!o && typeof o === "object" && k in o;
+  /** The export format of parsed JSON: vikunja, planka, wekan, trello, mstodo, taskwarrior or null. */
   function detectJSON(d) {
     if (!d || typeof d !== "object") return null;
-    if (Array.isArray(d)) { if (d.length && d[0] && "title" in d[0] && ("tasks" in d[0]) && ("identifier" in d[0] || "hex_color" in d[0] || "parent_project_id" in d[0] || "is_archived" in d[0])) return "vikunja"; if (d.length && d[0] && d[0].included) return "planka"; if (d.length && d[0] && d[0].displayName) return "mstodo"; const tw = TWQ(); return tw && tw.isTw(d) ? "taskwarrior" : null; }
+    if (Array.isArray(d)) { if (d.length && d[0] && has(d[0], "title") && (has(d[0], "tasks")) && (has(d[0], "identifier") || has(d[0], "hex_color") || has(d[0], "parent_project_id") || has(d[0], "is_archived"))) return "vikunja"; if (d.length && d[0] && d[0].included) return "planka"; if (d.length && d[0] && d[0].displayName) return "mstodo"; const tw = TWQ(); return tw && tw.isTw(d) ? "taskwarrior" : null; }
     if (d.included && (d.included.cards || d.included.lists)) return "planka";
-    if (Array.isArray(d.cards) && Array.isArray(d.lists)) { if (d.cards.some(c => "_id" in c) || Array.isArray(d.swimlanes)) return "wekan"; if (d.cards.some(c => "idList" in c)) return "trello"; if (d.cards.some(c => "listId" in c)) return "planka"; }
+    if (Array.isArray(d.cards) && Array.isArray(d.lists)) { if (d.cards.some(c => has(c, "_id")) || Array.isArray(d.swimlanes)) return "wekan"; if (d.cards.some(c => has(c, "idList"))) return "trello"; if (d.cards.some(c => has(c, "listId"))) return "planka"; }
     if (Array.isArray(d.value) || Array.isArray(d.lists) || (d.displayName && d.tasks)) return "mstodo";
     const tw = TWQ(); if (tw && tw.isTw([d])) return "taskwarrior"; // `task export` (js/taskwarrior/taskwarrior.js): an array or one task
     return null;
@@ -657,8 +664,8 @@ const IOX = (() => {
     const ev = r.strategy === "fluid" || r.strategy === "defer" ? "every!" : "every";
     const n = r.interval > 1 ? r.interval + " " : "";
     const unit = { hour: "hour", day: "day", week: "week", month: "month", year: "year" }[r.freq] + (r.interval > 1 ? "s" : "");
-    if (r.freq === "week" && (r.byDay || []).length) return `${ev} ${r.interval > 1 ? r.interval + " weeks on " : ""}${r.byDay.map(d => WD[d]).join(", ")}`;
-    if (r.freq === "month" && (r.byMonthDay || []).length) return `${ev} ${n ? n + "months on the " : ""}${r.byMonthDay.map(d => d === -1 ? "last day" : d + (d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th")).join(", ")}`;
+    if (r.freq === "week" && LST(r.byDay).length) return `${ev} ${r.interval > 1 ? r.interval + " weeks on " : ""}${r.byDay.map(d => WD[d]).join(", ")}`;
+    if (r.freq === "month" && LST(r.byMonthDay).length) return `${ev} ${n ? n + "months on the " : ""}${r.byMonthDay.map(d => d === -1 ? "last day" : d + (d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th")).join(", ")}`;
     if (r.freq === "month" && r.nthWeekday) return `${ev} ${r.nthWeekday.n === -1 ? "last" : ["", "1st", "2nd", "3rd", "4th"][r.nthWeekday.n]} ${WD[r.nthWeekday.wd]}`;
     return `${ev} ${n}${unit}`;
   }
@@ -666,21 +673,21 @@ const IOX = (() => {
   /** One Todoist CSV (Todoist "Export as a template" / "Import from template" format) for a project.
    *  opts.template: drop dates and assignees (a reusable template). Completed tasks are left out, as in Todoist. */
   function toTodoistCSV(project, tasks, opts = {}) {
-    const open = (tasks || []).filter(t => !t.deletedAt && t.status !== "done" && t.status !== "archived");
+    const open = LST(tasks).filter(t => !t.deletedAt && t.status !== "done" && t.status !== "archived");
     const ids = new Set(open.map(t => t.id));
-    const kids = id => open.filter(t => (t.relations || []).some(r => r.kind === "parenttask" && r.taskId === id));
+    const kids = id => open.filter(t => LST(t.relations).some(r => r.kind === "parenttask" && r.taskId === id));
     const rows = [TD_HEAD];
     const dt = v => String(v || "").replace("T", " ");
     const row = (t, indent) => {
-      const labels = (t.tags || []).concat(t.contexts || []).map(x => " @" + String(x).replace(/\s+/g, "_")).join("");
+      const labels = LST(t.tags).concat(LST(t.contexts)).map(x => " @" + String(x).replace(/\s+/g, "_")).join("");
       const date = opts.template ? "" : t.recurrence ? ruleText(t.recurrence) + (String(t.planned || t.due || "").length > 10 ? " at " + String(t.planned || t.due).slice(11, 16) : "") + (t.planned || t.due ? " starting " + dt(t.planned || t.due).slice(0, 10) : "") : dt(t.planned || t.due);
       const deadline = opts.template || !t.planned || !t.due ? "" : dt(t.due).slice(0, 10);
       const pr = t.priority >= 4 ? 4 : t.priority === 3 ? 3 : t.priority === 2 ? 2 : 1;
       rows.push(["task", String(t.title || "").replace(/\s+/g, " ").trim() + labels, String(t.notes || ""), String(pr), String(indent), "", opts.template ? "" : t.assignee || "", date, date ? "en" : "", "", t.estimate ? String(t.estimate) : "", t.estimate ? "minute" : "", deadline, deadline ? "en" : ""]);
-      (t.steps || []).filter(s => !s.done).forEach(s => rows.push(["task", String(s.text).replace(/\s+/g, " "), "", "1", String(Math.min(5, indent + 1)), "", "", "", "", "", "", "", "", ""]));
+      LST(t.steps).filter(s => !s.done).forEach(s => rows.push(["task", String(s.text).replace(/\s+/g, " "), "", "1", String(Math.min(5, indent + 1)), "", "", "", "", "", "", "", "", ""]));
       kids(t.id).forEach(k => row(k, Math.min(4, indent + 1)));
     };
-    const top = open.filter(t => !(t.relations || []).some(r => r.kind === "parenttask" && ids.has(r.taskId)));
+    const top = open.filter(t => !LST(t.relations).some(r => r.kind === "parenttask" && ids.has(r.taskId)));
     const secs = (project && project.sections) || [];
     top.filter(t => !t.sectionId || !secs.some(s => s.id === t.sectionId)).forEach(t => row(t, 1));
     secs.forEach(s => { const st = top.filter(t => t.sectionId === s.id); rows.push(new Array(TD_HEAD.length).fill("")); rows.push(["section", s.title || s.name || "Section"].concat(new Array(TD_HEAD.length - 2).fill(""))); st.forEach(t => row(t, 1)); });
@@ -691,22 +698,22 @@ const IOX = (() => {
   const nice = v => { if (!v) return ""; const [d, tm] = String(v).split("T"); const [y, m, dd] = d.split("-").map(Number); return `${MON[m].slice(0, 3)} ${dd}, ${y}${tm ? " " + tm : ""}`; };
   /** Standalone printable HTML of the task list (areas → projects → sections → tasks with subtasks and checklists). */
   function toHTML(data, opts = {}) {
-    const all = (data.tasks || []).filter(t => !t.deletedAt && (opts.includeDone || (t.status !== "done" && t.status !== "archived")));
+    const all = LST(data.tasks).filter(t => !t.deletedAt && (opts.includeDone || (t.status !== "done" && t.status !== "archived")));
     const ids = new Set(all.map(t => t.id));
-    const kids = id => all.filter(t => (t.relations || []).some(r => r.kind === "parenttask" && r.taskId === id));
-    const top = list => list.filter(t => !(t.relations || []).some(r => r.kind === "parenttask" && ids.has(r.taskId)));
+    const kids = id => all.filter(t => LST(t.relations).some(r => r.kind === "parenttask" && r.taskId === id));
+    const top = list => list.filter(t => !LST(t.relations).some(r => r.kind === "parenttask" && ids.has(r.taskId)));
     const PRI = ["", "Low", "Medium", "High", "Urgent", "Do now"];
     const li = t => {
       const isDone = t.status === "done" || t.status === "archived";
       const meta = [t.due && `Due ${nice(t.due)}`, t.planned && `Planned ${nice(t.planned)}`, t.start && `Starts ${nice(t.start)}`, t.priority && PRI[t.priority], t.starred && "★", t.status === "waiting" && `Waiting${t.assignee ? " for " + t.assignee : ""}`, t.status === "someday" && "Someday", t.estimate && `${t.estimate} min`]
-        .filter(Boolean).map(H).concat((t.contexts || []).map(c => `<span class="ctx">@${H(c)}</span>`), (t.tags || []).map(x => `<span class="tag">#${H(x)}</span>`));
-      return `<li class="${isDone ? "done" : ""}"><span class="box">${isDone ? "☑" : "☐"}</span> <span class="t">${H(t.title)}</span>${meta.length ? ` <span class="meta">${meta.join(" · ")}</span>` : ""}${t.notes ? `<div class="notes">${H(t.notes).replace(/\r?\n/g, "<br>")}</div>` : ""}${(t.steps || []).length ? `<ul class="steps">${t.steps.map(s => `<li class="${s.done ? "done" : ""}"><span class="box">${s.done ? "☑" : "☐"}</span> ${H(s.text)}</li>`).join("")}</ul>` : ""}${kids(t.id).length ? `<ul>${kids(t.id).map(li).join("")}</ul>` : ""}</li>`;
+        .filter(Boolean).map(H).concat(LST(t.contexts).map(c => `<span class="ctx">@${H(c)}</span>`), LST(t.tags).map(x => `<span class="tag">#${H(x)}</span>`));
+      return `<li class="${isDone ? "done" : ""}"><span class="box">${isDone ? "☑" : "☐"}</span> <span class="t">${H(t.title)}</span>${meta.length ? ` <span class="meta">${meta.join(" · ")}</span>` : ""}${t.notes ? `<div class="notes">${H(t.notes).replace(/\r?\n/g, "<br>")}</div>` : ""}${LST(t.steps).length ? `<ul class="steps">${t.steps.map(s => `<li class="${s.done ? "done" : ""}"><span class="box">${s.done ? "☑" : "☐"}</span> ${H(s.text)}</li>`).join("")}</ul>` : ""}${kids(t.id).length ? `<ul>${kids(t.id).map(li).join("")}</ul>` : ""}</li>`;
     };
     const ul = list => `<ul class="tasks">${top(list).map(li).join("")}</ul>`;
     let body = "";
     const inbox = all.filter(t => !t.projectId && t.status === "inbox"); if (inbox.length) body += `<section><h2>Inbox</h2>${ul(inbox)}</section>`;
-    const projects = (data.projects || []).filter(p => !p.deletedAt && (opts.includeDone || p.status !== "archived"));
-    const areas = (data.areas || []).filter(a => !a.deletedAt);
+    const projects = LST(data.projects).filter(p => !p.deletedAt && (opts.includeDone || p.status !== "archived"));
+    const areas = LST(data.areas).filter(a => !a.deletedAt);
     const projHTML = p => {
       const pts = all.filter(t => t.projectId === p.id); if (!pts.length && !opts.includeEmpty) return "";
       const secs = p.sections || []; let h = `<section class="proj"><h3>${H(p.name)}${p.status && p.status !== "active" ? ` <span class="meta">(${H(p.status === "waiting" ? "on hold" : p.status)})</span>` : ""}</h3>${p.notes ? `<div class="notes">${H(p.notes).replace(/\r?\n/g, "<br>")}</div>` : ""}`;

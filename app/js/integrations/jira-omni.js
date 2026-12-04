@@ -11,13 +11,16 @@ const Integrations = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const IMP = typeof Importers !== "undefined" ? Importers : (typeof require === "function" ? require("../io/importers.js") : null);
   const ATLASSIAN = "Atlassian";
+  const { list: LST, text: txt } = SJ; // a list / text field of untrusted JSON (anything else as [] / "")
   const JIRA_TOOLS = ["getAccessibleAtlassianResources", "getVisibleJiraProjects", "searchJiraIssuesUsingJql", "getJiraIssue", "createJiraIssue", "editJiraIssue", "getTransitionsForJiraIssue", "transitionJiraIssue", "addCommentToJiraIssue"];
   const JQL_DEFAULT = "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC";
 
   /* ================================================================ pure helpers */
   const nk = s => String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9%#]+/g, "");
   const hn = s => String(s == null ? "" : s).trim().toLowerCase().replace(/\s+/g, " ");
-  const tagify = s => String(s || "").trim().toLowerCase().replace(/^[#@]/, "").replace(/\s*:\s*/g, "/").replace(/\s+/g, "-");
+  // split + trim, not /\s*:\s*/: that regex is quadratic on a long run of spaces without a colon (fuzzing: 70 000 spaces, 5 s)
+  const colons = s => s.split(":").map(x => x.trim()).join("/");
+  const tagify = s => colons(String(s || "").trim().toLowerCase().replace(/^[#@]/, "")).replace(/\s+/g, "-");
   const uniq = a => [...new Set(a.filter(Boolean))];
   /** FNV-1a hash of a string as 8 hex digits (stable external ids for imported rows; not lib/sync-merge.js's base-36 form). */
   function fnv(str) { let h = 0x811c9dc5; str = String(str || ""); for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); }
@@ -135,7 +138,7 @@ const Integrations = (() => {
         case "heading": return ["#".repeat(Math.min(6, (n.attrs && n.attrs.level) || 1)) + " " + inline(n.content)];
         case "bulletList": case "orderedList": case "taskList": {
           const out = []; let i = (n.attrs && n.attrs.order) || 1;
-          (n.content || []).forEach(li => {
+          LST(n.content).forEach(li => {
             const mark = n.type === "orderedList" ? `${i++}. ` : n.type === "taskList" ? (li.attrs && li.attrs.state === "DONE" ? "- [x] " : "- [ ] ") : "- ";
             if (li.type === "taskItem") { out.push(pad + mark + inline(li.content)); return; }
             const kids = li.content || []; let first = true;
@@ -149,13 +152,13 @@ const Integrations = (() => {
         case "codeBlock": return ["```\n" + inline(n.content) + "\n```"];
         case "blockquote": return [blocks(n.content, 0, "\n").join("\n").split("\n").map(l => "> " + l).join("\n")];
         case "rule": return ["---"];
-        case "table": return [(n.content || []).map(row => (row.content || []).map(c => blocks(c.content, 0, " ").join(" ").trim()).join(" | ")).join("\n")];
+        case "table": return [LST(n.content).map(row => LST(row.content).map(c => blocks(c.content, 0, " ").join(" ").trim()).join(" | ")).join("\n")];
         case "panel": case "expand": case "nestedExpand": case "layoutSection": case "layoutColumn": case "mediaSingle": case "mediaGroup": return blocks(n.content, depth, "\n\n");
         case "media": return [];
         default: return n.content ? blocks(n.content, depth, "\n") : [inline(n)];
       }
     };
-    const blocks = (arr, depth, sep) => { const out = (arr || []).map(k => block(k, depth).join("\n")).filter(x => x !== ""); return sep === "\n\n" ? [out.join("\n\n")] : out; };
+    const blocks = (arr, depth, sep) => { const out = LST(arr).map(k => block(k, depth).join("\n")).filter(x => x !== ""); return sep === "\n\n" ? [out.join("\n\n")] : out; };
     return block(node.type ? node : { type: "doc", content: Array.isArray(node) ? node : [] }, 0).join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }
 
@@ -180,7 +183,7 @@ const Integrations = (() => {
   /** JQL: restrict to the chosen projects, keep the user's clauses and ORDER BY. */
   function buildJql(jql, projectKeys) {
     let q = String(jql || "").trim() || JQL_DEFAULT;
-    const keys = (projectKeys || []).filter(Boolean);
+    const keys = LST(projectKeys).filter(Boolean);
     if (!keys.length) return q;
     const m = /\s*\border\s+by\b[\s\S]*$/i.exec(q);
     const order = m ? m[0].trim() : ""; const where = (m ? q.slice(0, m.index) : q).trim();
@@ -217,7 +220,7 @@ const Integrations = (() => {
     const used = new Set(); const names = Object.keys(props);
     for (const [sem, val] of Object.entries(wanted)) {
       if (val === undefined) continue;
-      const cands = [sem, ...(SYN[sem] || [])].map(nk);
+      const cands = [sem, ...LST(SYN[sem])].map(nk);
       let prop = null;
       for (const c of cands) { prop = names.find(p => !used.has(p) && nk(p) === c); if (prop) break; }
       if (!prop) { if (essential.includes(sem)) missing.push(sem); continue; }
@@ -260,25 +263,25 @@ const Integrations = (() => {
     const f = raw.fields && typeof raw.fields === "object" ? raw.fields : raw;
     const key = raw.key || f.key || raw.issueKey; if (!key) return null;
     const st = f.status || raw.status;
-    const statusName = st ? (typeof st === "string" ? st : st.name || "") : "";
+    const statusName = st ? (typeof st === "string" ? st : txt(st.name)) : "";
     const cat = typeof raw.statusCategory === "string" ? statusCategoryOf({ statusCategory: raw.statusCategory, name: statusName }) : statusCategoryOf(typeof st === "string" ? { name: st } : st);
     const dueRaw = f.duedate || f.dueDate || raw.duedate || null;
     const due = dueRaw && /^\d{4}-\d{2}-\d{2}/.test(String(dueRaw)) ? String(dueRaw).slice(0, 10) : null;
-    const pr = f.priority || raw.priority; const priorityName = pr ? (typeof pr === "string" ? pr : pr.name || "") : "";
+    const pr = f.priority || raw.priority; const priorityName = pr ? (typeof pr === "string" ? pr : txt(pr.name)) : "";
     const proj = f.project || raw.project;
     const projectKey = (proj && (proj.key || (typeof proj === "string" ? proj : ""))) || String(key).split("-")[0];
     const base = String(siteUrl || "").replace(/\/+$/, "") || originOf(raw.self);
     const url = raw.url || raw.browseUrl || raw.webUrl || (base ? `${base}/browse/${key}` : "");
     const it = f.issuetype || f.issueType;
     return { key: String(key), id: raw.id ? String(raw.id) : "", summary: String(f.summary || raw.summary || raw.title || key), status: statusName, statusCategory: cat, due, priorityName, priority: jiraPriority(priorityName),
-      description: flattenADF(f.description != null ? f.description : raw.description), updated: String(f.updated || raw.updated || ""), projectKey: String(projectKey), projectName: (proj && proj.name) || "", issueType: it ? (it.name || String(it)) : "", url };
+      description: flattenADF(f.description != null ? f.description : raw.description), updated: String(f.updated || raw.updated || ""), projectKey: String(projectKey), projectName: txt(proj && proj.name), issueType: it ? txt(typeof it === "object" ? it.name : it) : "", url: txt(url) };
   }
   const normalizeIssues = (payload, siteUrl) => extractList(payload).map(r => normalizeIssue(r, siteUrl)).filter(Boolean);
   /** The accessible Atlassian sites → [{id, name, url}]. */
   const normalizeSites = payload => extractList(payload).map(r => ({ id: String(r.id || r.cloudId || ""), name: String(r.name || r.url || r.id || "Jira site"), url: String(r.url || r.siteUrl || "") })).filter(s => s.id);
   /** The visible Jira projects → [{key, name, id, issueTypes}]. */
   const normalizeProjects = payload => extractList(payload).map(r => ({ key: String(r.key || r.projectKey || ""), name: String(r.name || r.key || ""), id: r.id ? String(r.id) : "",
-    issueTypes: uniq((r.issueTypes || r.issuetypes || []).filter(t => !t.subtask).map(t => typeof t === "string" ? t : t.name)) })).filter(p => p.key);
+    issueTypes: uniq(LST(r.issueTypes || r.issuetypes).filter(t => !t.subtask).map(t => typeof t === "string" ? t : t.name)) })).filter(p => p.key);
   /** An issue's transitions → [{id, name, toName, toCategory}]. */
   const normalizeTransitions = payload => extractList(payload, ["transitions", "values", "data"]).map(t => {
     const to = t.to || {}; return { id: String(t.id || ""), name: String(t.name || to.name || t.id || ""), toName: String(to.name || t.name || ""), toCategory: to.statusCategory || to.name ? statusCategoryOf(to) : statusCategoryOf({ name: t.name }) };
@@ -297,7 +300,7 @@ const Integrations = (() => {
   function planJiraSync(issues, tasks, opts = {}) {
     const tol = opts.tolerance == null ? 2000 : opts.tolerance;
     const ops = [], conflicts = []; let unchanged = 0;
-    const byKey = new Map(); (tasks || []).forEach(t => { if (t && !t.deletedAt && t.ext && t.ext.system === "jira" && t.ext.key) byKey.set(t.ext.key, t); });
+    const byKey = new Map(); LST(tasks).forEach(t => { if (t && !t.deletedAt && t.ext && t.ext.system === "jira" && t.ext.key) byKey.set(t.ext.key, t); });
     for (const is of issues) {
       const ext = { system: "jira", key: is.key, url: is.url, status: is.status, statusCategory: is.statusCategory, updated: is.updated, projectKey: is.projectKey };
       const cur = byKey.get(is.key);
@@ -442,7 +445,7 @@ const Integrations = (() => {
   function openProjectExportCSV(tasks, byId = {}) {
     const rows = [["Subject", "Description", "Status", "Priority", "Start date", "Finish date", "Estimated time", "Assignee", "Parent"]];
     for (const t of tasks) {
-      const pr = (t.relations || []).find(r => r.kind === "parenttask"); const par = pr && byId[pr.taskId];
+      const pr = LST(t.relations).find(r => r.kind === "parenttask"); const par = pr && byId[pr.taskId];
       const parent = par ? (par.ext && par.ext.system === "openproject" && par.ext.id ? "#" + par.ext.id : par.title) : "";
       const est = t.estimate ? String(Math.round(t.estimate / 60 * 100) / 100) : "";
       rows.push([t.title || "", t.notes || "", OP_STATUS_OUT(t), OP_PRIO_OUT[t.priority || 0] || "Normal", t.start ? String(t.start).slice(0, 10) : "", (t.due || t.end) ? String(t.due || t.end).slice(0, 10) : "", est, t.assignee || "", parent]);
@@ -525,8 +528,8 @@ const Integrations = (() => {
         continue;
       }
       const contexts = [];
-      const c = cell(r, idx, "context"); if (c) { contexts.push(c.replace(/\s*:\s*/g, "/")); ctxFound++; }
-      cell(r, idx, "tags").split(/\s*,\s*/).filter(Boolean).forEach(x => contexts.push(x));
+      const c = cell(r, idx, "context"); if (c) { contexts.push(colons(c)); ctxFound++; }
+      cell(r, idx, "tags").split(",").map(x => x.trim()).filter(Boolean).forEach(x => contexts.push(x));
       const compVal = cell(r, idx, "completed");
       const completed = /complete|done/.test(status) || (!!compVal && !/^(0|false|no)$/i.test(compVal));
       const compDate = compVal ? pdate(compVal, order) : null;
@@ -550,9 +553,10 @@ const Integrations = (() => {
   }
   /** OmniFocus JSON (Omni Automation / Shortcuts export, metadata merged or alongside) → plan. */
   function omnifocusJSON(input) {
-    let data = input;
+    let data = input && typeof input === "object" ? SJ.or(JSON.stringify(input), null) : input; // a copy: tidy() edits it
     if (typeof input === "string") { const r = SJ.parse(input); if (!r.ok) return { error: "The file is not valid JSON." }; data = r.value; }
     if (!data || typeof data !== "object") return { error: "The JSON file has no OmniFocus data." };
+    IMP.tidy(data); // null records dropped (fuzzing)
     const md = (data.metadata && typeof data.metadata === "object") ? data.metadata : {};
     const arr = k => Array.isArray(data[k]) ? data[k] : Array.isArray(md[k]) ? md[k] : [];
     let tasks = Array.isArray(data) ? data : arr("tasks").length ? arr("tasks") : arr("actions").length ? arr("actions") : arr("items");
@@ -561,23 +565,25 @@ const Integrations = (() => {
     const folders = new Map(); arr("folders").forEach(f => folders.set(id(f), f));
     const tagNames = new Map(); arr("tags").concat(arr("contexts")).forEach(t => tagNames.set(id(t), t.name || id(t)));
     const folderPath = f => { const out = []; let cur = f, guard = 0; while (cur && guard++ < 20) { out.unshift(cur.name || id(cur)); cur = folders.get(id(cur.parent || cur.parentID || cur.parentFolder)); } return out.join(" / "); };
-    const projects = new Map(); const projName = {};
+    const projects = new Map(), byKey = new Map(); const projName = {};
     const projStatus = s => { s = String(s || "").toLowerCase(); return /hold|paused/.test(s) ? "someday" : /done|complete|dropped/.test(s) ? "archived" : "active"; };
     const addProj = pr => {
       const pid = id(pr); if (!pid || projects.has(pid)) return projects.get(pid);
       const fRef = pr.folder || pr.folderID || pr.parentFolder || pr.parentFolderID;
       const f = folders.get(id(fRef)) || (pr.folderName ? { name: pr.folderName } : typeof fRef === "string" && !folders.size ? { name: fRef } : null);
       const area = f ? ensureArea(p, folderPath(f)) : null;
-      const key = ensureProject(p, pr.name || pid, area, { status: projStatus(pr.status || pr.taskStatus) });
-      const plp = p.projects.find(x => x.key === key);
+      const key = ensureProject(p, hn(pr.name) ? pr.name : pid, area, { status: projStatus(pr.status || pr.taskStatus) });
+      const last = p.projects[p.projects.length - 1]; // the one just made, or a known one: no scan per project (fuzzing: 10 000 projects took seconds)
+      const plp = byKey.get(key) || (last && last.key === key ? last : p.projects.find(x => x.key === key)); if (!plp) return undefined; // a blank name and id (fuzzing)
+      byKey.set(key, plp);
       if (pr.note || pr.notes) plp.notes = String(pr.note || pr.notes);
       const info = { key, status: plp.status }; projects.set(pid, info); if (pr.name) projects.set("name:" + hn(pr.name), info); projName[key] = pr.name || pid; return info;
     };
     arr("projects").forEach(addProj);
-    const dt = v => { if (!v) return null; if (typeof v === "number") { const x = new Date(v); return IMP.parseDate(x.toISOString()).value; } return pdate(v, "MDY"); };
+    const dt = v => { if (!v) return null; if (typeof v === "number") { const x = new Date(v); if (isNaN(x)) return null; const r = IMP.parseDate(x.toISOString()); return r ? r.value : null; } return pdate(v, "MDY"); }; // fuzzing: out-of-range ms threw
     let repeatsOk = 0;
     const toNode = t => {
-      const tagList = (t.tags || t.tagNames || t.tagIDs || t.contexts || []).map(x => typeof x === "object" ? (x.name || tagNames.get(id(x)) || "") : (tagNames.get(String(x)) || String(x)));
+      const tagList = LST(t.tags || t.tagNames || t.tagIDs || t.contexts).map(x => x && typeof x === "object" ? String(x.name || tagNames.get(id(x)) || "") : (tagNames.get(String(x)) || String(x)));
       if (t.context) tagList.push(typeof t.context === "object" ? t.context.name : tagNames.get(String(t.context)) || String(t.context));
       const st = String(t.taskStatus || t.status || "").toLowerCase();
       const rr = t.repetitionRule || t.repeatRule || t.repeat || t.repetition;
@@ -624,6 +630,15 @@ const Integrations = (() => {
     effort: ["effort", "work", "planned effort"], percent: ["completed", "completion", "% complete", "complete", "percent complete", "completed %", "% completed", "progress"],
     assigned: ["assigned", "resources", "assigned resources", "resource", "assignee", "assigned to"], notes: ["notes", "note"],
   };
+  /** An OmniPlan resource name without its share ("Bo (50%)", "Bo 50%" → "Bo"). Word by word, not with \s* regexes: those took
+   *  seconds on a long run of spaces (fuzzing). */
+  function noShare(x) {
+    const w = String(x).trim().split(/\s+/);
+    const last = w[w.length - 1] || "";
+    if (/\(\d+%\)$/.test(last)) { const cut = last.replace(/\(\d+%\)$/, ""); if (cut) w[w.length - 1] = cut; else w.pop(); }
+    else if (w.length > 1 && /^\d+%$/.test(last)) w.pop();
+    return w.join(" ");
+  }
   /** OmniPlan CSV export → plan: one project (file name), WBS depth → subtask relations. */
   function omniplanCSV(text, opts = {}) {
     const p = newPlan("omniplan");
@@ -655,7 +670,7 @@ const Integrations = (() => {
       const pc = parsePercent(cell(r, idx, "percent")); if (pc != null) t.percent = pc;
       if (pc === 100) { t.status = "done"; t.percent = 100; }
       const as = cell(r, idx, "assigned");
-      if (as) { const ppl = as.split(/\s*[,;]\s*/).map(x => x.replace(/\s*\(\d+%\)$/, "").replace(/\s+\d+%$/, "").trim()).filter(Boolean); t.assignee = ppl[0] || ""; if (ppl.length > 1) { multi++; appendNotes(t, `Assigned in OmniPlan: ${ppl.join(", ")}`); } }
+      if (as) { const ppl = as.split(/[,;]/).map(noShare).filter(Boolean); t.assignee = ppl[0] || ""; if (ppl.length > 1) { multi++; appendNotes(t, `Assigned in OmniPlan: ${ppl.join(", ")}`); } }
       appendNotes(t, cell(r, idx, "notes"));
       if (wbs) t.notes = t.notes ? `WBS ${wbs}\n\n${t.notes}` : `WBS ${wbs}`;
       p.tasks.push(t);
@@ -774,7 +789,7 @@ const Integrations = (() => {
   }
   /** Use a Jira site (resets the project choice when it changes) and load its projects. */
   async function chooseSite(id) {
-    const u = UI(); const site = (u.sites || []).find(s => s.id === id); if (!site) return;
+    const u = UI(); const site = LST(u.sites).find(s => s.id === id); if (!site) return;
     const c = cfgW(); if (c.cloudId !== site.id) c.projects = [];
     Object.assign(c, { cloudId: site.id, siteUrl: site.url, siteName: site.name }); saveSettings(); u.sites = null;
     await loadProjects();
@@ -825,7 +840,7 @@ const Integrations = (() => {
   /** Pull the issues the search finds for the chosen projects and apply them; conflicts keep the Trellis version. */
   async function syncNow() {
     await busy("sync", async () => {
-      const c = cfg(); const keys = (c.projects || []).map(p => p.key);
+      const c = cfg(); const keys = LST(c.projects).map(p => p.key);
       const jql = buildJql(c.jql || JQL_DEFAULT, keys);
       const issues = normalizeIssues(await callJira("searchJiraIssuesUsingJql", { cloudId: c.cloudId, jql, maxResults: 100, searchFields: ["summary", "status", "duedate", "priority", "description", "updated", "project", "issuetype"] }, { read: true, essential: ["jql"] }), c.siteUrl)
         .filter(is => !keys.length || keys.includes(is.projectKey));
@@ -838,7 +853,7 @@ const Integrations = (() => {
   }
   /** Resolve a conflict with Jira's version of the issue. */
   function useJiraVersion(id) {
-    const u = UI(); const cf = u.result && (u.result.conflicts || []).find(x => x.id === id); const t = S.tasks[id]; if (!cf || !t) return;
+    const u = UI(); const cf = u.result && LST(u.result.conflicts).find(x => x.id === id); const t = S.tasks[id]; if (!cf || !t) return;
     const ext = { system: "jira", key: cf.issue.key, url: cf.issue.url, status: cf.issue.status, statusCategory: cf.issue.statusCategory, updated: cf.issue.updated, projectKey: cf.issue.projectKey };
     const forced = Object.assign({}, t, { ext: Object.assign({}, t.ext, { notesHash: fnv(t.notes || "") }) });
     applyOps(issueUpdateOps(forced, cf.issue, ext).map(o => o.type === "update" ? Object.assign(o, { changed: true }) : o));
@@ -880,7 +895,7 @@ const Integrations = (() => {
       const key = r.key || (typeof payload === "string" ? (/[A-Z][A-Z0-9_]+-\d+/.exec(payload) || [])[0] : null);
       if (!key) { UI().dmsg[id] = { msg: I7s("Jira created the issue but didn't return its key. Check Jira and run Sync now to link it."), kind: "err" }; return; }
       const base = (c.siteUrl || originOf(r.self)).replace(/\/+$/, "");
-      if (!S.projects[t.projectId] && !(c.projects || []).some(p => p.key === projectKey)) { /* keep unmapped */ }
+      if (!S.projects[t.projectId] && !LST(c.projects).some(p => p.key === projectKey)) { /* keep unmapped */ }
       stampExt(S.tasks[id], { system: "jira", key, url: r.url || (base ? `${base}/browse/${key}` : ""), status: "", statusCategory: "new", updated: "", projectKey });
       closeModal(); UI().dmsg[id] = { msg: `Created ${key}.`, kind: "ok" }; toast(I7("t.CreatedinJira", "Created {key} in Jira", { key: key }));
     }, id);
@@ -888,7 +903,7 @@ const Integrations = (() => {
   /** Send the task's newest comment to its Jira issue. */
   async function commentToJira(id) {
     const t = jiraTask(id); if (!t) return;
-    const cm = (t.comments || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+    const cm = LST(t.comments).slice().sort((a, b) => (b.at || 0) - (a.at || 0))[0];
     if (!cm) { UI().dmsg[id] = { msg: I7s("Add a comment to this task first; the latest one is posted to Jira."), kind: "err" }; renderDrawer(); return; }
     await busy("comment", async () => {
       await callJira("addCommentToJiraIssue", { cloudId: cfg().cloudId, issueIdOrKey: t.ext.key, commentBody: cm.text }, { essential: ["issueIdOrKey", "commentBody"] });
@@ -973,7 +988,7 @@ const Integrations = (() => {
     if (u.sites && u.sites.length) h += `<div class="int-pick"><div class="lbl">Jira site</div><div class="choice-grid">${u.sites.map(s => `<button class="choice" data-act="jira-site" data-v="${esc(s.id)}"><b>${esc(s.name)}</b><span>${esc(s.url.replace(/^https?:\/\//, ""))}</span></button>`).join("")}</div></div>`;
     if (u.projects && u.projects.length) {
       const opts = sel => `<option value="">New project</option>${activeProjects().map(p => `<option value="${esc(p.id)}" ${sel === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}`;
-      h += `<form class="int-pick" data-form="jira-projects"><div class="lbl">${esc(I7s("Projects to sync, and the Trellis project each goes to"))}</div><div class="int-plist">${u.projects.map(p => { const m = (c.projects || []).find(x => x.key === p.key); return `<div class="int-prow"><label class="int-chk"><input type="checkbox" name="p" value="${esc(p.key)}" ${m ? "checked" : ""}><span><b>${esc(p.name)}</b> <span class="mono muted">${esc(p.key)}</span></span></label><select class="ctl sm" name="map-${esc(p.key)}" aria-label="Trellis project for ${esc(p.key)}">${opts(m && m.trellisProjectId)}</select></div>`; }).join("")}</div><div class="int-btns"><button class="btn primary sm" type="submit">${esc(I7s("Save projects"))}</button><button class="btn sm" type="button" data-act="jira-cancel-pick">Cancel</button></div></form>`;
+      h += `<form class="int-pick" data-form="jira-projects"><div class="lbl">${esc(I7s("Projects to sync, and the Trellis project each goes to"))}</div><div class="int-plist">${u.projects.map(p => { const m = LST(c.projects).find(x => x.key === p.key); return `<div class="int-prow"><label class="int-chk"><input type="checkbox" name="p" value="${esc(p.key)}" ${m ? "checked" : ""}><span><b>${esc(p.name)}</b> <span class="mono muted">${esc(p.key)}</span></span></label><select class="ctl sm" name="map-${esc(p.key)}" aria-label="Trellis project for ${esc(p.key)}">${opts(m && m.trellisProjectId)}</select></div>`; }).join("")}</div><div class="int-btns"><button class="btn primary sm" type="submit">${esc(I7s("Save projects"))}</button><button class="btn sm" type="button" data-act="jira-cancel-pick">Cancel</button></div></form>`;
     }
     return h;
   }
@@ -997,7 +1012,7 @@ const Integrations = (() => {
     const r = u.result;
     if (r) {
       h += `<div class="card int-card"><h3>${esc(I7s("Last sync"))}</h3><div class="int-stats">${[["Created", r.created], ["Updated", r.updated], ["Completed", r.completed], ["Unchanged", r.unchanged]].map(([k, v]) => `<div><b>${v || 0}</b><span>${esc(I7s(k))}</span></div>`).join("")}</div>
-        ${(r.conflicts || []).length ? `<div class="lbl" style="margin-top:12px">${esc(I7s("Changed in both places (your Trellis version was kept)"))}</div><div class="int-conf">${r.conflicts.map(cf => `<div class="int-prow"><span><span class="mono">${esc(cf.key)}</span> ${esc((S.tasks[cf.id] || {}).title || cf.title)}</span><span class="int-btns"><button class="btn sm" data-act="open" data-id="${esc(cf.id)}">Open</button><button class="btn sm" data-act="jira-use-remote" data-id="${esc(cf.id)}">${esc(I7s("Use Jira version"))}</button></span></div>`).join("")}</div>` : ""}</div>`;
+        ${LST(r.conflicts).length ? `<div class="lbl" style="margin-top:12px">${esc(I7s("Changed in both places (your Trellis version was kept)"))}</div><div class="int-conf">${r.conflicts.map(cf => `<div class="int-prow"><span><span class="mono">${esc(cf.key)}</span> ${esc((S.tasks[cf.id] || {}).title || cf.title)}</span><span class="int-btns"><button class="btn sm" data-act="open" data-id="${esc(cf.id)}">Open</button><button class="btn sm" data-act="jira-use-remote" data-id="${esc(cf.id)}">${esc(I7s("Use Jira version"))}</button></span></div>`).join("")}</div>` : ""}</div>`;
     }
     const linked = all().filter(t => t.ext && t.ext.system === "jira");
     if (linked.length) h += groupHTML("Linked to Jira", linked.filter(isOpen).sort(byDefault), { always: true, emptyText: "Every linked task is done." }) + doneToggle("jira", linked.filter(t => !isOpen(t)));
@@ -1053,9 +1068,9 @@ const Integrations = (() => {
     pl.tasks.forEach(pt => {
       const f = {}; Object.keys(pt).forEach(k => { if (!["key", "projectKey", "areaKey", "sectionKey", "parentKey"].includes(k)) f[k] = pt[k]; });
       f.projectId = pMap[pt.projectKey] || null; f.areaId = f.projectId ? null : (aMap[pt.areaKey] || null);
-      f.contexts = (pt.contexts || []).map(ensureContext); f.tags = (pt.tags || []).map(ensureTag);
+      f.contexts = LST(pt.contexts).map(ensureContext); f.tags = LST(pt.tags).map(ensureTag);
       f.assignee = pt.assignee ? ensurePerson(pt.assignee) : "";
-      f.steps = (pt.steps || []).map(s => ({ id: newId(), text: s.text, done: !!s.done }));
+      f.steps = LST(pt.steps).map(s => ({ id: newId(), text: s.text, done: !!s.done }));
       if (f.createdAt == null) delete f.createdAt;
       const isDone = f.status === "done" || f.status === "archived";
       if (isDone) { f.completedAt = f.completedAt || Date.now(); if (f.status === "done") f.percent = 100; if (f.status === "archived") f.archivedAt = f.archivedAt || Date.now(); } else f.completedAt = null;
@@ -1064,14 +1079,14 @@ const Integrations = (() => {
         rec.updated.push(clone(ex));
         if (isDoneStatus(ex) && !isDone) { f.completedAt = null; }
         if (isDoneStatus(ex) && isDone) { delete f.completedAt; }
-        if (!(pt.steps || []).length) delete f.steps;
+        if (!LST(pt.steps).length) delete f.steps;
         Object.assign(ex, f); placeInBuckets(ex, isDone ? "done" : "reopen"); saveTask(ex); tMap[pt.key] = ex.id;
       } else { const t = createTask(f); tMap[pt.key] = t.id; rec.tasks.push(t.id); }
     });
     pl.tasks.forEach(pt => {
       if (!pt.parentKey || !tMap[pt.parentKey] || !tMap[pt.key]) return;
       const child = S.tasks[tMap[pt.key]];
-      if ((child.relations || []).some(r => r.kind === "parenttask" && r.taskId === tMap[pt.parentKey])) return;
+      if (LST(child.relations).some(r => r.kind === "parenttask" && r.taskId === tMap[pt.parentKey])) return;
       relateTasks(tMap[pt.parentKey], tMap[pt.key], "subtask");
     });
     return rec;
@@ -1082,7 +1097,7 @@ const Integrations = (() => {
     rec.tasks.forEach(id => { if (S.tasks[id]) purgeTask(id); });
     rec.updated.forEach(old => { if (S.tasks[old.id]) { Store.place("tasks", old); saveTask(old); } });
     rec.projects.forEach(id => { const p = S.projects[id]; if (p) { delete S.projects[id]; persistProject(p, true); } });
-    if (rec.areas.length) { S.settings.areas = (S.settings.areas || []).filter(a => !rec.areas.includes(a.id)); saveSettings(); }
+    if (rec.areas.length) { S.settings.areas = LST(S.settings.areas).filter(a => !rec.areas.includes(a.id)); saveSettings(); }
     scheduleRender();
   }
   /** A picked file's text (UTF-8 or UTF-16 by BOM). → Promise<string> */
@@ -1134,7 +1149,7 @@ const Integrations = (() => {
     "form:jira-projects": f => {
       const u = UI(); const checked = $$("input[name=p]:checked", f).map(x => x.value);
       const c = cfgW();
-      c.projects = checked.map(k => { const p = (u.projects || []).find(x => x.key === k) || { key: k, name: k, issueTypes: [] }; const sel = f.querySelector(`[name="map-${CSS.escape(k)}"]`); return { key: k, name: p.name, trellisProjectId: (sel && sel.value) || null, issueTypes: p.issueTypes || [] }; });
+      c.projects = checked.map(k => { const p = LST(u.projects).find(x => x.key === k) || { key: k, name: k, issueTypes: [] }; const sel = f.querySelector(`[name="map-${CSS.escape(k)}"]`); return { key: k, name: p.name, trellisProjectId: (sel && sel.value) || null, issueTypes: p.issueTypes || [] }; });
       saveSettings(); u.projects = null; say(checked.length ? `Saved. ${plural(checked.length, "project")} will sync.` : I7s("Saved. With no projects chosen, every issue your search finds will sync."), "ok");
     },
     "jira-use-remote": (el, e, c) => { e.stopPropagation(); useJiraVersion(c.id); },

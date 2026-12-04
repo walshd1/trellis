@@ -14,12 +14,13 @@
 const PLI = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const H = {};
+  const { list: LST, text: txt } = SJ; // a list / text field of untrusted JSON (anything else as [] / "")
   // dup-ok: Node-required (test/plane-import.test.js), the pure part runs without core.js
   const lc = s => String(s == null ? "" : s).trim().toLowerCase();
   /** A date value (ISO text or anything Date reads) as "YYYY-MM-DD", or null. */
   const day = v => { if (!v) return null; const s = String(v).trim(); const m = s.match(/^(\d{4}-\d{2}-\d{2})/); if (m) return m[1]; const d = new Date(s); return isNaN(d) ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   /** Plain text of a Jira description (Atlassian Document Format nodes, or a string); paragraphs and headings end lines. */
-  const adf = n => (!n ? "" : typeof n === "string" ? n : Array.isArray(n) ? n.map(adf).join("") : n.type === "text" ? n.text || "" : (n.content ? adf(n.content) : "") + (n.type === "paragraph" || n.type === "heading" ? "\n" : ""));
+  const adf = (n, d = 0) => (!n || d > 100 ? "" : typeof n === "string" ? n : typeof n !== "object" ? "" : Array.isArray(n) ? n.map(k => adf(k, d + 1)).join("") : n.type === "text" ? txt(n.text) : (n.content ? adf(n.content, d + 1) : "") + (n.type === "paragraph" || n.type === "heading" ? "\n" : "")); // fuzzing: text that was not a string
   /** A status name → the state group it most likely belongs to. */
   function guessGroup(name, category) {
     const c = lc(category), n = lc(name);
@@ -30,9 +31,10 @@ const PLI = (() => {
     return "unstarted";
   }
   const PRIO = { highest: 4, blocker: 5, critical: 5, urgent: 4, high: 3, medium: 2, normal: 2, low: 1, lowest: 1, minor: 1, trivial: 1, "no priority": 0, none: 0, "": 0 };
-  const guessPrio = v => (v == null ? 0 : typeof v === "number" ? v : lc(v) in PRIO ? PRIO[lc(v)] : /^p?[0-5]$/i.test(String(v).trim()) ? +String(v).trim().replace(/^p/i, "") : 0);
+  /** A priority as a number: numbers as they are, names from PRIO (own keys only), "p0"…"p5" / "0"…"5", anything else 0. */
+  const guessPrio = v => (v == null ? 0 : typeof v === "number" ? v : Object.prototype.hasOwnProperty.call(PRIO, lc(v)) ? PRIO[lc(v)] : /^p?[0-5]$/i.test(String(v).trim()) ? +String(v).trim().replace(/^p/i, "") : 0);
   /** A CSV export as {head, data} (header trimmed, empty rows dropped), parsed with parse (Importers.parseCSV). */
-  const csvRows = (text, parse) => { const rows = parse(text); const head = (rows[0] || []).map(h => String(h).trim()); return { head, data: rows.slice(1).filter(r => r.some(x => String(x || "").trim())) }; };
+  const csvRows = (text, parse) => { const rows = parse(text); const head = LST(rows[0]).map(h => String(h).trim()); return { head, data: rows.slice(1).filter(r => r.some(x => String(x || "").trim())) }; };
   const col = (head, ...names) => { for (const n of names) { const i = head.findIndex(h => lc(h) === lc(n)); if (i >= 0) return i; } return -1; };
   const cols = (head, name) => head.map((h, i) => (lc(h) === lc(name) ? i : -1)).filter(i => i >= 0);
   const cell = (r, i) => (i >= 0 ? String(r[i] == null ? "" : r[i]).trim() : "");
@@ -43,7 +45,7 @@ const PLI = (() => {
     if (t[0] === "{" || t[0] === "[") {
       const j = SJ.or(t, undefined); if (j === undefined) return null;
       const arr = Array.isArray(j) ? j : j.issues || (j.data && (j.data.issues ? j.data.issues.nodes : Array.isArray(j.data) ? j.data : null)) || j.nodes || null;
-      const x = Array.isArray(arr) ? arr[0] : null; if (!x) return null;
+      const x = Array.isArray(arr) ? arr[0] : null; if (!x || typeof x !== "object") return null;
       if (x.fields && (x.key || x.fields.summary)) return "jira";
       if (x.identifier || (x.state && x.state.type)) return "linear";
       if (x.gid || "completed" in x || x.resource_type === "task") return "asana";
@@ -55,6 +57,16 @@ const PLI = (() => {
     if (/task id/.test(head) && /name/.test(head)) return "asana";
     return null;
   }
+  /** A JSON value as an object ({} for anything else: null, text, lists). */
+  const obj = v => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  /** A list of records: only the objects of an array (fuzzing: null and text items crashed the readers). */
+  const recs = v => LST(v).filter(x => x && typeof x === "object" && !Array.isArray(x));
+  /** A parsed JSON item with every field of the type the later steps expect (strings, a list of label strings, a priority
+   *  that is text or a number). */
+  const item = x => {
+    for (const k of ["key", "title", "status", "category", "assignee", "parent", "type", "project"]) x[k] = txt(x[k]);
+    return Object.assign(x, { notes: txt(x.notes).trim(), priority: typeof x.priority === "number" && isFinite(x.priority) ? x.priority : txt(x.priority), labels: LST(x.labels).map(txt).filter(Boolean), created: Number.isFinite(x.created) ? x.created : null });
+  };
   /** Normalized items: {key, title, notes, status, category, priority, labels, assignee, due, start, created, done, parent, type, url}. */
   function parse(text, kind, csvParse) {
     const t = String(text || "").replace(/^﻿/, "").trim();
@@ -62,10 +74,10 @@ const PLI = (() => {
     const out = [];
     if (isJson) {
       const pr = SJ.parse(t); if (!pr.ok) throw new Error(pr.error.message); const j = pr.value;
-      if (kind === "jira") (Array.isArray(j) ? j : j.issues || []).forEach(x => { const f = x.fields || {}; out.push({ key: x.key || x.id, title: f.summary || "", notes: adf(f.description).trim(), status: (f.status || {}).name || "", category: ((f.status || {}).statusCategory || {}).key || "", priority: (f.priority || {}).name || "", labels: f.labels || [], assignee: (f.assignee || {}).displayName || "", due: day(f.duedate), start: day(f.customfield_start || f.startdate), created: f.created ? Date.parse(f.created) : null, done: ((f.status || {}).statusCategory || {}).key === "done", parent: (f.parent || {}).key || "", type: (f.issuetype || {}).name || "", project: (f.project || {}).name || "" }); });
-      if (kind === "linear") { const arr = Array.isArray(j) ? j : j.nodes || (j.data && (j.data.issues || (j.data.viewer && j.data.viewer.assignedIssues) || {}).nodes) || j.issues || []; arr.forEach(x => out.push({ key: x.identifier || x.id, title: x.title || "", notes: x.description || "", status: (x.state || {}).name || x.status || "", category: (x.state || {}).type || "", priority: typeof x.priority === "number" ? [0, 4, 3, 2, 1][x.priority] || 0 : x.priorityLabel || x.priority || "", labels: ((x.labels || {}).nodes || x.labels || []).map(l => (typeof l === "string" ? l : l.name)), assignee: (x.assignee || {}).name || (x.assignee || {}).displayName || "", due: day(x.dueDate), start: null, created: x.createdAt ? Date.parse(x.createdAt) : null, done: (x.state || {}).type === "completed", parent: (x.parent || {}).identifier || "", type: "", project: (x.team || {}).name || (x.project || {}).name || "" })); }
-      if (kind === "asana") (Array.isArray(j) ? j : j.data || []).forEach(x => out.push({ key: x.gid, title: x.name || "", notes: x.notes || "", status: ((x.memberships || [])[0] || {}).section ? x.memberships[0].section.name : x.completed ? "Completed" : "Open", category: x.completed ? "done" : "", priority: ((x.custom_fields || []).find(c => /priority/i.test(c.name || "")) || {}).display_value || "", labels: (x.tags || []).map(g => g.name || g), assignee: (x.assignee || {}).name || "", due: day(x.due_on || x.due_at), start: day(x.start_on), created: x.created_at ? Date.parse(x.created_at) : null, done: !!x.completed, parent: (x.parent || {}).gid || "", type: "", project: ((x.projects || [])[0] || {}).name || "" }));
-      return out;
+      if (kind === "jira") recs(Array.isArray(j) ? j : j.issues).forEach(x => { const f = x.fields || {}; out.push({ key: x.key || x.id, title: f.summary || "", notes: adf(f.description).trim(), status: obj(f.status).name || "", category: (obj(f.status).statusCategory || {}).key || "", priority: obj(f.priority).name || "", labels: LST(f.labels), assignee: obj(f.assignee).displayName || "", due: day(f.duedate), start: day(f.customfield_start || f.startdate), created: f.created ? Date.parse(f.created) : null, done: (obj(f.status).statusCategory || {}).key === "done", parent: obj(f.parent).key || "", type: obj(f.issuetype).name || "", project: obj(f.project).name || "" }); });
+      if (kind === "linear") { const arr = recs(Array.isArray(j) ? j : j.nodes || (j.data && obj(j.data.issues || (j.data.viewer && j.data.viewer.assignedIssues)).nodes) || j.issues); arr.forEach(x => out.push({ key: x.identifier || x.id, title: x.title || "", notes: x.description || "", status: obj(x.state).name || x.status || "", category: obj(x.state).type || "", priority: typeof x.priority === "number" ? [0, 4, 3, 2, 1][x.priority] || 0 : x.priorityLabel || x.priority || "", labels: LST(obj(x.labels).nodes || x.labels).map(l => (typeof l === "string" ? l : obj(l).name)), assignee: obj(x.assignee).name || obj(x.assignee).displayName || "", due: day(x.dueDate), start: null, created: x.createdAt ? Date.parse(x.createdAt) : null, done: obj(x.state).type === "completed", parent: obj(x.parent).identifier || "", type: "", project: obj(x.team).name || obj(x.project).name || "" })); }
+      if (kind === "asana") recs(Array.isArray(j) ? j : j.data).forEach(x => out.push({ key: x.gid, title: x.name || "", notes: x.notes || "", status: obj(LST(x.memberships)[0]).section ? obj(x.memberships[0].section).name : x.completed ? "Completed" : "Open", category: x.completed ? "done" : "", priority: obj(recs(x.custom_fields).find(c => /priority/i.test(c.name || ""))).display_value || "", labels: LST(x.tags).map(g => obj(g).name || g), assignee: obj(x.assignee).name || "", due: day(x.due_on || x.due_at), start: day(x.start_on), created: x.created_at ? Date.parse(x.created_at) : null, done: !!x.completed, parent: obj(x.parent).gid || "", type: "", project: obj(LST(x.projects)[0]).name || "" }));
+      return out.map(item);
     }
     const { head, data } = csvRows(t, csvParse);
     if (kind === "jira") {
@@ -83,7 +95,7 @@ const PLI = (() => {
   }
   /** Default mapping for the steps: {states: {status: {group, name}}, priorities: {source: 0..5}, labels: {label: name | ""}, users: {user: person | ""}}. */
   function defaultMapping(items) {
-    const m = { states: {}, priorities: {}, labels: {}, users: {} };
+    const m = { states: Object.create(null), priorities: Object.create(null), labels: Object.create(null), users: Object.create(null) }; // no prototype: a status or label named "constructor" is an ordinary key (fuzzing)
     items.forEach(x => {
       if (x.status && !m.states[x.status]) m.states[x.status] = { group: x.done && !/cancel/i.test(x.status) ? "completed" : guessGroup(x.status, x.category), name: x.status };
       const pk = String(x.priority == null ? "" : x.priority); if (!(pk in m.priorities)) m.priorities[pk] = guessPrio(x.priority);
@@ -158,7 +170,7 @@ const PLI = (() => {
       ${sec(2, T("stepStates", "States"), `<table class="tb pli-tb"><thead><tr><th>${esc(T("srcStatus", "{tool} status", { tool: KIND[w.kind] }))}</th><th>${esc(T("stateGroup", "State group"))}</th><th>${esc(T("stateName", "State"))}</th></tr></thead><tbody>${Object.entries(m.states).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${sel("stateGroup", k, v.group, GROUP_NAMES())}</td><td><input class="ctl sm" data-act-change="pli-map" data-k="stateName" data-v="${esc(k)}" value="${esc(v.name)}" aria-label="${esc(T("stateName", "State"))}"></td></tr>`).join("")}</tbody></table>`)}
       ${sec(3, T("stepPriorities", "Priorities"), `<table class="tb pli-tb"><tbody>${Object.entries(m.priorities).map(([k, v]) => `<tr><td>${esc(k || T("noPriority", "No priority"))}</td><td>${sel("prio", k, v, prioChoices().map(([n, l]) => [n, n ? l : T("noPriority", "No priority")]))}</td></tr>`).join("")}</tbody></table>`)}
       ${sec(4, T("stepLabels", "Labels"), Object.keys(m.labels).length ? `<table class="tb pli-tb"><tbody>${Object.entries(m.labels).map(([k, v]) => `<tr><td>${esc(k)}</td><td><input class="ctl sm" data-act-change="pli-map" data-k="label" data-v="${esc(k)}" value="${esc(v)}" placeholder="${esc(T("dropLabel", "Leave empty to drop it"))}" aria-label="${esc(k)}"></td></tr>`).join("")}</tbody></table>` : `<p class="muted">${esc(T("noLabels", "No labels in this file."))}</p>`)}
-      ${sec(5, T("stepUsers", "People"), Object.keys(m.users).length ? `<table class="tb pli-tb"><tbody>${Object.entries(m.users).map(([k, v]) => `<tr><td>${esc(k)}</td><td><input class="ctl sm" list="pli-people" data-act-change="pli-map" data-k="user" data-v="${esc(k)}" value="${esc(v)}" placeholder="${esc(T("unassigned", "Leave empty: unassigned"))}" aria-label="${esc(k)}"></td></tr>`).join("")}</tbody></table><datalist id="pli-people">${(S.settings.people || []).map(p => `<option value="${esc(p.name)}">`).join("")}</datalist>` : `<p class="muted">${esc(T("noUsers", "No assignees in this file."))}</p>`)}
+      ${sec(5, T("stepUsers", "People"), Object.keys(m.users).length ? `<table class="tb pli-tb"><tbody>${Object.entries(m.users).map(([k, v]) => `<tr><td>${esc(k)}</td><td><input class="ctl sm" list="pli-people" data-act-change="pli-map" data-k="user" data-v="${esc(k)}" value="${esc(v)}" placeholder="${esc(T("unassigned", "Leave empty: unassigned"))}" aria-label="${esc(k)}"></td></tr>`).join("")}</tbody></table><datalist id="pli-people">${LST(S.settings.people).map(p => `<option value="${esc(p.name)}">`).join("")}</datalist>` : `<p class="muted">${esc(T("noUsers", "No assignees in this file."))}</p>`)}
       <div class="row-btns"><button class="btn" data-act="pli-cancel">${esc(T("cancel", "Cancel"))}</button><button class="btn primary" data-act="pli-go">${esc(T("importN", "Import {count, plural, one {# item} other {# items}}", { count: w.items.length }))}</button></div></div>`;
   }
   const show = () => { openModal(wizardHTML()); };
@@ -236,10 +248,10 @@ const PLI = (() => {
     const links = planLinks(prs, all().filter(t => t.projectId === pid), S.projects);
     let linked = 0, moved = 0;
     Store.batch(() => links.forEach(({ taskId, pr }) => {
-      const t = S.tasks[taskId]; if (!t) return; const prev = (t.prs || []).find(x => x.id === pr.id);
+      const t = S.tasks[taskId]; if (!t) return; const prev = LST(t.prs).find(x => x.id === pr.id);
       const rec = { id: pr.id, provider: pr.provider, number: pr.number, title: pr.title, state: pr.state, url: pr.url };
-      const prsNew = (t.prs || []).filter(x => x.id !== pr.id).concat([rec]);
-      const linksNew = (t.links || []).some(l => l.url === pr.url) ? t.links : (t.links || []).concat([{ id: newId(), title: `${pr.provider === "gitlab" ? "!" : "#"}${pr.number} ${pr.title}`, url: pr.url }]);
+      const prsNew = LST(t.prs).filter(x => x.id !== pr.id).concat([rec]);
+      const linksNew = LST(t.links).some(l => l.url === pr.url) ? t.links : LST(t.links).concat([{ id: newId(), title: `${pr.provider === "gitlab" ? "!" : "#"}${pr.number} ${pr.title}`, url: pr.url }]);
       if (!prev) linked++;
       updateTask(t.id, { prs: prsNew, links: linksNew });
       const target = (p.prLink.map || {})[pr.state];
@@ -270,7 +282,7 @@ const PLI = (() => {
     "pli-tok": el => { try { if (el.value) localStorage.setItem(tokKey(el.dataset.pid), el.value); else localStorage.removeItem(tokKey(el.dataset.pid)); } catch (e) { toast(T("noStorage", "This device can't keep the token.")); } },
     "pli-pr-run": async el => { try { const r = await runLinks(el.dataset.pid); toast(T("linkedN", "Checked {prs} pull requests: {linked} newly linked, {moved} items moved.", r)); render(); } catch (e) { toast(String(e.message || e)); } },
   });
-  DRAWER_SECTIONS.push(t => ((t.prs || []).length ? `<div class="pli-dr"><div class="section-t">${esc(T("pullRequests", "Pull requests"))}</div><div class="hstack pl-wrap">${t.prs.map(pr => `<a class="chip pli-prc pli-${esc(pr.state)}" href="${esc(/^https?:\/\//.test(pr.url) ? pr.url : "#")}" target="_blank" rel="noopener">${pr.provider === "gitlab" ? "!" : "#"}${esc(pr.number)} ${esc(pr.title.slice(0, 60))} · ${esc({ open: T("pr.open", "Opened"), merged: T("pr.merged", "Merged"), closed: T("pr.closed", "Closed") }[pr.state] || pr.state)}</a>`).join("")}</div></div>` : ""));
+  DRAWER_SECTIONS.push(t => (LST(t.prs).length ? `<div class="pli-dr"><div class="section-t">${esc(T("pullRequests", "Pull requests"))}</div><div class="hstack pl-wrap">${t.prs.map(pr => `<a class="chip pli-prc pli-${esc(pr.state)}" href="${esc(/^https?:\/\//.test(pr.url) ? pr.url : "#")}" target="_blank" rel="noopener">${pr.provider === "gitlab" ? "!" : "#"}${esc(pr.number)} ${esc(pr.title.slice(0, 60))} · ${esc({ open: T("pr.open", "Opened"), merged: T("pr.merged", "Merged"), closed: T("pr.closed", "Closed") }[pr.state] || pr.state)}</a>`).join("")}</div></div>` : ""));
 
   addStyle(`
   .pli-wiz{display:flex;flex-direction:column;gap:10px}

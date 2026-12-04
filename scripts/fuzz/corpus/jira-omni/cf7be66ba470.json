@@ -1,0 +1,13 @@
+{
+ "target": "jira-omni",
+ "sig": "TypeError: _ is not a function @ app/js/integrations/jira-omni.js",
+ "found": {
+  "seed": "1",
+  "iter": 891
+ },
+ "note": "Low-medium: wrong types in Jira / OmniFocus / OmniPlan data crashed the import or gave non-string fields. Fixed in js/integrations/jira-omni.js.",
+ "input": {
+  "fmt": "jira",
+  "text": "{\"issues\":[{\"id\":\"10001\",\"key\":\"1\",\"fields\":{\"summary\":\"Fix login\",\"status\":{\"statusCatege\":\"Alpha\"},\"description\":{\"type\":\"doc\",\"content\":\"<b><b><>\"}}},{\"key\":\"ABC-2\",\"fields\":{\"summars\":{\"usCategoname\":\"Lowest\"},\"updated\":\"u2\"}}]}"
+ }
+}

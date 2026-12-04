@@ -435,15 +435,27 @@ const TrellisCrdtFields = (() => {
     // the result is one copy's text when it has that copy's blocks (ids and Markdown) in that copy's order: kept verbatim
     const same = (/** @type {State} */ s) => s.keys.length === units.length && units.every(({ u }, i) => s.keys[i] === u.id && s.vals.get(u.id) === u.md);
     let text;
-    if (same(sx)) text = vx;
+    // both: the copies differ only in blank lines between blocks: the larger text, so merge(x, y) = merge(y, x) (fuzzing: each
+    // device kept its own spacing and two devices never converged)
+    if (same(sx) && same(sy)) text = vx >= vy ? vx : vy;
+    else if (same(sx)) text = vx;
     else if (same(sy)) text = vy;
     else {
       // a block placed after a different block than in its copy is separated by a blank line, so it stays a block
       /** @type {Map<string, number>} */ const px = new Map(), py = new Map(); sx.keys.forEach((k, i) => px.set(k, i)); sy.keys.forEach((k, i) => py.set(k, i));
-      const out = units.map(({ w, u }, i) => {
+      // the separator before a block both copies hold alike comes from either copy by the same rule (the larger one), not from
+      // the copy that happened to be x: blank lines carry no clock (fuzzing: merge(x, y) ≠ merge(y, x) on a page body)
+      const sepOf = (/** @type {State} */ src, /** @type {Map<string, number>} */ pos, /** @type {any} */ u, /** @type {number} */ i) => {
+        const v = src.items.get(u.id); if (!v || v.md !== u.md) return null;
+        const j = /** @type {number} */ (pos.get(u.id));
+        return j > 0 && src.keys[j - 1] === r.keys[i - 1] && v.sep ? { sep: v.sep, kept: true } : { sep: v.sep && v.sep.length >= 2 ? v.sep : "\n\n", kept: false };
+      };
+      const out = units.map(({ u }, i) => {
         if (i === 0) return Object.assign({}, u, { sep: "" });
-        const src = w.from === "x" ? sx : sy; const j = /** @type {number} */ ((w.from === "x" ? px : py).get(u.id));
-        return j > 0 && src.keys[j - 1] === r.keys[i - 1] && u.sep ? u : Object.assign({}, u, { sep: u.sep && u.sep.length >= 2 ? u.sep : "\n\n" });
+        const c = [sepOf(sx, px, u, i), sepOf(sy, py, u, i)].filter(Boolean);
+        const best = c.filter(x => x && x.kept).length ? c.filter(x => x && x.kept) : c;
+        const sep = best.map(x => /** @type {any} */ (x).sep).reduce((a, b) => (b > a ? b : a), "");
+        return sep === u.sep ? u : Object.assign({}, u, { sep });
       });
       text = U.joinUnits(out);
       const back = U.pageUnits(text); if (back.length !== out.length || back.some((b, i) => b.md !== out[i].md)) return null; // cannot be written block for block

@@ -127,7 +127,7 @@ const TrellisDocModel = (() => {
     if (!m) return null;
     const s = m[2].replace(/\s+/g, "");
     let bytes;
-    if (typeof atob === "function") { const bin = atob(s); bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); }
+    if (typeof atob === "function") { let bin; try { bin = atob(s); } catch (e) { return null; } bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); } // "a=b" is not base64: no picture (fuzzing: InvalidCharacterError broke the export)
     else bytes = Uint8Array.from(Buffer.from(s, "base64"));
     return { type: m[1].toLowerCase().replace("jpg", "jpeg"), bytes };
   }
@@ -170,6 +170,10 @@ const TrellisDocModel = (() => {
     const flush = () => { if (buf) { out.push(Object.assign({}, f, { text: decodeEnt(buf) })); buf = ""; } };
     const add = (inner, extra) => { flush(); if (depth > 12) { out.push(Object.assign({}, f, extra, { text: inner })); return; } out.push(...inline(inner, Object.assign({}, f, extra), depth + 1)); };
     let i = 0;
+    // Is there a closing pattern (re, global) at or after i? Remembered per key: i only grows, so the first match found stays the
+    // first one after i until i passes it. Without this every unclosed "<b>" or "<!--" scanned to the end (fuzzing: quadratic).
+    const after = {};
+    const ahead = (key, re) => { const a = after[key]; if (a !== undefined && (a < 0 || a >= i)) return a >= 0; re.lastIndex = i; const r = re.exec(s); after[key] = r ? r.index : -1; return !!r; };
     while (i < s.length) {
       const c = s[i], rest = s.slice(i);
       let m;
@@ -194,10 +198,11 @@ const TrellisDocModel = (() => {
         i += m[0].length; continue;
       }
       if (c === "<") {
-        if ((m = /^<!--[\s\S]*?-->/.exec(rest))) { i += m[0].length; continue; }
+        if (ahead("-->", /-->/g) && (m = /^<!--[\s\S]*?-->/.exec(rest))) { i += m[0].length; continue; }
         if ((m = /^<br\s*\/?>/i.exec(rest))) { flush(); out.push({ br: true }); i += m[0].length; continue; }
         if ((m = /^<(https?:\/\/[^\s<>"]+|mailto:[^\s<>"]+)>/i.exec(rest))) { add(m[1], { href: safeHref(m[1]) }); i += m[0].length; continue; }
-        if ((m = /^<(b|strong|i|em|u|s|del|strike|sup|sub|mark|code|span)(?:\s[^<>]*)?>([\s\S]*?)<\/\1\s*>/i.exec(rest))) { const k = HTML_MARK[m[1].toLowerCase()]; add(m[2], k ? { [k]: true } : {}); i += m[0].length; continue; }
+        const tag = /^<(b|strong|i|em|u|s|del|strike|sup|sub|mark|code|span)[\s>]/i.exec(rest.slice(0, 9));
+        if (tag && ahead("/" + tag[1].toLowerCase(), new RegExp("</" + tag[1] + "\\s*>", "gi")) && (m = /^<(b|strong|i|em|u|s|del|strike|sup|sub|mark|code|span)(?:\s[^<>]*)?>([\s\S]*?)<\/\1\s*>/i.exec(rest))) { const k = HTML_MARK[m[1].toLowerCase()]; add(m[2], k ? { [k]: true } : {}); i += m[0].length; continue; }
         if ((m = /^<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/i.exec(rest))) { i += m[0].length; continue; } // other HTML tags: dropped, text kept
       }
       if (c === "@" && (m = /^@(?:date|remind)\((\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?\)/.exec(rest))) { buf += m[1] + (m[2] ? " " + m[2] : ""); i += m[0].length; continue; }
@@ -214,10 +219,18 @@ const TrellisDocModel = (() => {
   const plain = runs => (runs || []).map(r => (r.br ? "\n" : r.text || "")).join("");
 
   /* ---------------- block Markdown ---------------- */
+  /** A heading's text without trailing spaces or tabs and an optional closing run of #s (" ##"), in linear time. */
+  function headText(t) {
+    let e = t.length; while (e && (t[e - 1] === " " || t[e - 1] === "\t")) e--;
+    t = t.slice(0, e);
+    let h = e; while (h && t[h - 1] === "#") h--;
+    if (h < e && h > 0 && (t[h - 1] === " " || t[h - 1] === "\t")) { e = h; while (e && (t[e - 1] === " " || t[e - 1] === "\t")) e--; t = t.slice(0, e); }
+    return t;
+  }
   const CALLOUT_ICON = { note: "💡", tip: "🌱", important: "📌", warning: "⚠️", caution: "🛑" };
   const RE = {
     fence: /^(\s*)(`{3,}|~{3,})\s*([\w+#.-]*)[^`]*$/,
-    heading: /^(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/,
+    heading: /^(#{1,6})[ \t]+(.*)$/, // the closing #s and trailing blanks: headText (a lazy .*? here was quadratic on long runs of spaces)
     hr: /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/,
     item: /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(?:\[([ xX])\][ \t]+)?(.*)$/,
     itemEmpty: /^([ \t]*)([-*+]|\d{1,9}[.)])(?:[ \t]+\[([ xX])\])?[ \t]*$/,
@@ -238,9 +251,10 @@ const TrellisDocModel = (() => {
   function blockText(s) {
     let align = "";
     s = String(s).replace(/^[\u200e\u200f]/, "");
-    s = s.replace(/\s+\^[A-Za-z0-9_-]{3,32}\s*$/, "");
-    s = s.replace(/\s*<!--\s*align:(left|center|right)\s*-->\s*$/i, (m, a) => { align = a.toLowerCase(); return ""; });
-    s = s.replace(/\s+\^[A-Za-z0-9_-]{3,32}\s*$/, "");
+    // trimEnd and (?<!\s): a run of spaces is scanned once, from its start (fuzzing: seconds on long runs of spaces)
+    s = s.trimEnd().replace(/(?<!\s)\s+\^[A-Za-z0-9_-]{3,32}$/, "");
+    s = s.replace(/(?<!\s)\s*<!--\s*align:(left|center|right)\s*-->$/i, (m, a) => { align = a.toLowerCase(); return ""; }).trimEnd();
+    s = s.replace(/(?<!\s)\s+\^[A-Za-z0-9_-]{3,32}$/, "");
     return { text: s, align };
   }
   const isBlank = s => !s || !s.trim();
@@ -279,8 +293,8 @@ const TrellisDocModel = (() => {
       if (!para.length) return;
       const runs = [];
       para.forEach((ln, k) => {
-        const hard = /( {2,}|\\)$/.test(ln) && k < para.length - 1;
-        const t = ln.replace(/( {2,}|\\)$/, "").trim();
+        const hard = (ln.endsWith("  ") || ln.endsWith("\\")) && k < para.length - 1; // not / {2,}$/: quadratic on long runs (fuzzing)
+        const t = (ln.endsWith("\\") ? ln.slice(0, -1) : ln).trim();
         if (k && !(runs.length && runs[runs.length - 1].br)) runs.push({ text: " " });
         runs.push(...inline(t));
         if (hard) runs.push({ br: true });
@@ -351,7 +365,7 @@ const TrellisDocModel = (() => {
         continue;
       }
       // heading
-      if ((m = RE.heading.exec(raw))) { flushPara(); const bt = blockText(m[2]); out.push({ t: "heading", level: m[1].length, runs: inline(bt.text), align: bt.align }); i++; continue; }
+      if ((m = RE.heading.exec(raw))) { flushPara(); const bt = blockText(headText(m[2])); out.push({ t: "heading", level: m[1].length, runs: inline(bt.text), align: bt.align }); i++; continue; }
       // rule
       if (RE.hr.test(raw)) { flushPara(); out.push({ t: "hr" }); i++; continue; }
       // image / file blocks on their own line

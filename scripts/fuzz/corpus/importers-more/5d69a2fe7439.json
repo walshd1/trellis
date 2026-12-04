@@ -1,0 +1,13 @@
+{
+ "target": "importers-more",
+ "sig": "TypeError: _ is not a function @ app/js/io/importers-more.js",
+ "found": {
+  "seed": "1",
+  "iter": 106
+ },
+ "note": "Low-medium: hostile import files (wrong types, null, malformed URI escapes) crashed the importer or gave invalid plans. Fixed in js/io/importers-more.js.",
+ "input": {
+  "fmt": "trello",
+  "text": "{\"id\":\"5f0/b/EXAMPLE1\",\"prefs\":{\"background\":\"blue\"},\"lists\":[{\"id\":\"L1\",\"name\":\"Backlog\",\"cl\":false}],\"members\":1.5,\"labels\":[{\"id\":\"B1\",\"n\":\"green\"}],\"cards\":[{\"id\":\"t home1T17:00:00.000\",\"data\":{\"card\":{\"id\":\"64b0f0a0aaaaaaaaaaaaaaaa\"},\"text\":\"Use the new tagline\"},\"memberCreator\":{\"fullName\":\"Alex Sample\"}}]}"
+ }
+}

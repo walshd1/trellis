@@ -1,0 +1,20 @@
+{
+ "target": "server",
+ "sig": "PropertyError: N on OPTIONS //%zz/capture-tokens: handler error {_:_,_:\"TypeError: Invalid URL\\n    at new URL (node:internal/url:N:N)\\ @ server/src/app.js:927:20)\\n    at Server.emit (node:events:519:28)\\n    at parserOnIncoming (node:_http_server:11",
+ "found": {
+  "seed": "1",
+  "iter": 1221
+ },
+ "note": "Medium: a request path starting \"//\" or \"/\\\\\" gave 500 Invalid URL and stalled the keep-alive connection. Fixed in server/src/app.js (route URL).",
+ "input": {
+  "route": 26,
+  "method": "OPTIONS",
+  "path": "//%zz/capture-tokens",
+  "auth": "A",
+  "ctype": "application/json",
+  "body": {
+   "label": "fz"
+  },
+  "headers": {}
+ }
+}

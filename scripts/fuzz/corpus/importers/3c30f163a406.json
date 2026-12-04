@@ -1,0 +1,13 @@
+{
+ "target": "importers",
+ "sig": "PropertyError: plan.tasks[N].due is not a date: _ @ ",
+ "found": {
+  "seed": "4",
+  "iter": 268
+ },
+ "note": "Low-medium: hostile import files crashed the importer or produced non-finite numbers / invalid dates. Fixed in js/io/importers.js.",
+ "input": {
+  "fmt": "dgt",
+  "text": "{\"v\":[{\"ititle\":\"P\"}],\"TASK\":[{\"e\":0,\"title\":\"Wpy\",\"parety\":3,\"duedate\":9007199254740994,\"notew\":2},{}]}"
+ }
+}

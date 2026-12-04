@@ -31,6 +31,14 @@ const Importers = (() => {
     return h.toString(16).padStart(8, "0");
   }
 
+  /** Drop null and undefined items from every array of parsed JSON, in place, and return it (importers-more.js, jira-omni.js:
+   *  fuzzing found readers that crashed on a null record in a list). */
+  function tidy(v, depth = 0) {
+    if (!v || typeof v !== "object" || depth > 64) return v;
+    if (Array.isArray(v)) { for (let i = v.length - 1; i >= 0; i--) { if (v[i] == null) v.splice(i, 1); else tidy(v[i], depth + 1); } }
+    else for (const k of Object.keys(v)) tidy(v[k], depth + 1);
+    return v;
+  }
   /** The strings trimmed and lower-cased, without empties or duplicates. */
   function uniqLower(list) {
     const out = [];
@@ -429,7 +437,7 @@ const Importers = (() => {
         const resp = col(r, "responsible");
         if (resp) t.assignee = resp;
         const dur = parseFloat(col(r, "duration"));
-        if (dur > 0) {
+        if (dur > 0 && dur < 1e9) { // fuzzing: "1e309" made an Infinity estimate
           const unit = col(r, "duration_unit").toLowerCase();
           t.estimate = Math.round(unit.startsWith("day") ? dur * 1440 : unit.startsWith("hour") ? dur * 60 : dur);
         }
@@ -599,7 +607,7 @@ const Importers = (() => {
   const DGT_STATUS_WORD = { none: "inbox", "next action": "next", next: "next", active: "next", planning: "someday", delegated: "waiting", waiting: "waiting", hold: "someday", postponed: "someday", someday: "someday", cancelled: "cancelled", canceled: "cancelled", reference: "reference" };
   /** The first array among the named members of a DGT GTD export (case-insensitive). */
   function dgtCollection(o, names) {
-    for (const k of Object.keys(o || {})) { if (names.includes(k.toLowerCase()) && Array.isArray(o[k])) return o[k]; }
+    for (const k of Object.keys(o || {})) { if (names.includes(k.toLowerCase()) && Array.isArray(o[k])) return o[k].filter((x) => x && typeof x === "object"); } // fuzzing: null records crashed
     if (o && o.data && typeof o.data === "object") return dgtCollection(o.data, names);
     return [];
   }
@@ -611,7 +619,8 @@ const Importers = (() => {
     if (v == null || v === "" || v === 0 || v === "0") return null;
     if (typeof v === "number" || /^\d{10,13}$/.test(String(v))) {
       let ms = Number(v); if (ms < 1e11) ms *= 1000;
-      const d = new Date(ms); const timed = d.getHours() || d.getMinutes();
+      const d = new Date(ms); if (!(d.getFullYear() >= 1000 && d.getFullYear() <= 9999)) { badDate(); return null; } // fuzzing: out of range gave "NaN-NaN-Na"
+      const timed = d.getHours() || d.getMinutes();
       return fmtLocal(d, !!timed).slice(0, timed ? 16 : 10);
     }
     const r = parseDate(String(v), "YMD");
@@ -1099,7 +1108,7 @@ const Importers = (() => {
   return {
     parseCSV, detectDelimiter, detectDateFormat, toCSVText, parseDate,
     todoist, ticktick, mindwtrCSV, toMindwtrCSV, dgtGTD,
-    csvDetect, csvBuild, backup, mergeBackup, mergeBackupWithStats,
+    csvDetect, csvBuild, backup, mergeBackup, mergeBackupWithStats, tidy,
   };
 })();
 if (typeof module !== "undefined") module.exports = Importers;
