@@ -619,7 +619,7 @@ const TrellisSyncMerge = (() => {
       if (!ok(c)) { s[col] = {}; continue; }
       for (const k of Object.keys(c)) if (!ok(c[k])) delete c[k];
     }
-    if (s.tombstones != null) { if (!ok(s.tombstones)) s.tombstones = {}; else for (const k of Object.keys(s.tombstones)) if (!Number.isFinite(s.tombstones[k])) delete s.tombstones[k]; }
+    if (s.tombstones != null) s.tombstones = ok(s.tombstones) ? tombMs(s.tombstones) : {}; // ISO strings become ms (tombMs), not dropped: a dropped purge brought the record back (SYNC-03)
   }
   function dropProtoKeys(v, d = 0) { if (!v || typeof v !== "object" || d > 64) return v; if (Array.isArray(v)) { v.forEach(x => dropProtoKeys(x, d + 1)); return v; } Object.keys(v).forEach(k => { if (UNSAFE_KEY(k)) delete v[k]; else dropProtoKeys(v[k], d + 1); }); return v; }
   /* Safe JSON (CONTRACT.md "Safe JSON"): the one parser for JSON text from outside (files, paste, network, peers, URL
