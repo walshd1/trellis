@@ -1,0 +1,117 @@
+# Action list before beta testing
+
+What is already done in the repository, and what only you (the owner) can do. Work from the top: the first three
+items block a trustworthy beta; the rest can run alongside it.
+
+## Already in place
+
+- **Tests:** unit, browser smoke and server suites (`npm test`, `cd server && npm test`), run in two shards in CI,
+  plus:
+  - fuzzing of every parser and the server's input routes (`scripts/fuzz`);
+  - accessibility checks (axe-core over every page, light and dark, desktop and phone width);
+  - upgrade fixtures from four older versions;
+  - a backup and restore drill;
+  - interrupted-sync tests.
+- **One version for every deliverable:** 2.0.0-beta.1. `node scripts/version.js set <v>` changes it everywhere, and
+  CI checks they agree.
+- **Supply chain:**
+  - a CycloneDX SBOM (`scripts/sbom.js`) in CI and on every release;
+  - Dependabot for npm, cargo, Actions and Docker;
+  - `npm audit` and `cargo audit` jobs;
+  - every Action pinned by commit;
+  - checksums and build provenance on releases.
+- **Security:**
+  - [SECURITY-MODEL.md](SECURITY-MODEL.md) and [SECURITY.md](../SECURITY.md) (private reporting);
+  - per-device credentials with remote removal and erase;
+  - rate limits on every pairing route;
+  - log scrubbing of every credential.
+- **Operations:** [OPERATIONS.md](OPERATIONS.md) covers hosting, proxies, backups, updates, monitoring and hardening.
+  Running `trellis-sync-server backup | verify | restore` handles backups.
+- **Project hygiene:** [CHANGELOG.md](../CHANGELOG.md), CONTRIBUTING, Code of Conduct, issue and PR templates, and an
+  opt-in diagnostic report (Settings → About) that shows its contents before anything leaves the device.
+
+## What you need to do
+
+### 1. Get CI running (blocks everything else)
+GitHub refuses every job on this repository: *"recent account payments have failed or your spending limit needs to be
+increased"*. Until that is fixed, nothing in CI has run on GitHub. Every test result so far is from this container.
+- **Fix the account's billing:** GitHub → Settings → Billing and plans. Alternatively, make the repository public
+  (Actions are free for public repositories), or add a self-hosted runner.
+- **Then protect `main`:** Settings → Branches → add a rule for `main` requiring the `CI` checks and a pull request.
+- **Check the first CI run.** The new `npm audit` / `cargo audit` jobs may report advisories published since
+  2026-12-04; Dependabot will also open its first PRs.
+
+### 2. Merge and tag the baseline
+PR #1 (`feat/sync-and-native`) is very large. Reviewing it line by line is not realistic, so:
+1. Once CI is green on PR #1, merge it as the baseline.
+2. Tag it: `git tag v2.0.0-beta.1 && git push origin v2.0.0-beta.1`. The release workflow checks that the tag matches
+   the version and marks it as a pre-release.
+3. From then on, use small pull requests: one feature or fix each, with CI required.
+
+### 3. Independent security review
+The sync encryption, device pairing (ECDH plus a committed 6-digit code), recovery phrase, PIN and passkey lock,
+shared spaces and the publishing routes were designed and tested here, including several internal red-team rounds.
+None of it has had an outside review.
+- **Before testers store real data, have a security firm or experienced reviewer look at:**
+  - [SECURITY-MODEL.md](SECURITY-MODEL.md)
+  - `app/js/sync/sync.js`, `app/lib/device-auth.js`, `app/js/sync/devices*.js`
+  - `server/src/devices.js`, `server/src/security.js`
+  - the recovery and spaces code
+- **Known design limit to raise with them:** after a passphrase change, a device that already held the old key keeps
+  sealing under its old salt until encryption is turned off and on again. This is documented in SECURITY-MODEL.md.
+
+### 4. Real devices and real accounts
+Work through [REAL-WORLD-CHECKLIST.md](REAL-WORLD-CHECKLIST.md). These things cannot be tested in this container:
+- the installed app on Windows, macOS, Linux, Android and iOS;
+- notifications, the share sheet, home-screen widgets and offline speech;
+- Google Calendar and Google Tasks with a real Google account (needs your own OAuth client IDs; see
+  [google-oauth.md](google-oauth.md));
+- pairing two real phones;
+- the restore prompt after a real server restore.
+
+To let me help with any of these, share a folder from your computer with this session (Claude desktop app → Settings →
+Claude Code → Remote Control).
+
+### 5. Code-signing keys
+Unsigned builds still work, but Windows and macOS warn users, and iOS cannot install them at all. Get:
+- an Apple Developer account, with a Developer ID certificate (macOS) and a distribution certificate and profile (iOS);
+- a Windows code-signing certificate;
+- an Android release keystore. Back it up: losing it means the Android app can never be updated.
+
+Add them as repository secrets under the names in [RELEASING.md](RELEASING.md#signing-secrets). The release workflow
+signs automatically when they are present.
+
+### 6. Beta programme
+- **Choose testers and a channel:** for example a GitHub Discussions category, an email address or TestFlight / Play
+  internal testing groups.
+- **Write a short privacy note for testers.** Say what the sync server stores (sealed data only when encryption is on),
+  that there is no telemetry, and that the diagnostic report is never sent unless they share it.
+- **Ask testers to attach the diagnostic report** (Settings → About) to bug reports. The bug template asks for it.
+- **Decide who hosts the sync server for testers,** and turn on backups there ([OPERATIONS.md](OPERATIONS.md#backups)).
+
+### 7. Translation review
+The 59 non-English languages were translated without a native-speaker review. Ask a native speaker of each language
+your testers use to spend 30 minutes in the app. Fixes go in `app/locales/<code>.json`; then run
+`node scripts/i18n-embed.js`.
+
+### 8. Housekeeping on your server
+- If the setup key was ever shared or used in testing, run `trellis setup-key rotate`.
+- After upgrading an existing sync server, take a backup first (`trellis-sync-server backup <dir>`).
+
+## Known gaps that are not blocking
+
+- **Device credentials are in browser storage.** On native apps they are not yet in the system keychain; moving them
+  there is planned.
+- **Accessibility:**
+  - task rows lack list semantics;
+  - the calendar month grid is not an ARIA grid;
+  - whiteboard shapes need dragging;
+  - only Chromium is tested automatically.
+
+  See [ACCESSIBILITY.md](ACCESSIBILITY.md) for the manual screen-reader checklist.
+- **The restored-server prompt shows after "Sync now".** A device that only syncs automatically just shows a failing
+  sync until then.
+- **The mobile build tool chain has one build-time advisory** (`tar`, through the Capacitor CLI). Fixing it needs
+  Capacitor 8; nothing affected ships in the app.
+- **Docker image:** the Dockerfile was corrected to use the pinned library versions, but the image has not been built
+  here (there is no Docker in this container). Build it once: `docker build -f server/Dockerfile .`.
