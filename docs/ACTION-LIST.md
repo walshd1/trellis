@@ -111,8 +111,8 @@ your testers use to spend 30 minutes in the app. Fixes go in `app/locales/<code>
 
 - **Passkeys for server administrators are not built.** TOTP and recovery codes are the second factor; the plan is in
   SECURITY-MODEL.md §7.
-- **Device credentials are in browser storage.** On native apps they are not yet in the system keychain; moving them
-  there is planned.
+- **Passkey unlock of encrypted device data is not built.** With encryption at rest on, unlock with the lock passphrase;
+  the plan is in SECURITY-MODEL.md (App lock).
 - **Accessibility:**
   - task rows lack list semantics;
   - the calendar month grid is not an ARIA grid;

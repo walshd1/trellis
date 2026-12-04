@@ -25,10 +25,15 @@
   /** Run fn(tx, out) in one transaction over stores; resolves with the value given to out once it completes (the database closed either way). */
   const fdo = (stores, mode, fn) => fdb().then(db => new Promise((res, rej) => { const tx = db.transaction(stores, mode); let out; Promise.resolve(fn(tx, v => { out = v; })).catch(rej); tx.oncomplete = () => { db.close(); res(out); }; tx.onerror = () => { db.close(); rej(tx.error); }; tx.onabort = () => { db.close(); rej(tx.error || new Error("aborted")); }; }));
   const urls = new Map(); // attachment id → blob: URL
-  /** Store a file in chunks of CHUNK bytes under id, with its name, type, size and chunk count. */
+  /* Encryption at rest (js/security/atrest.js): while it is on, each chunk is sealed under the data key ("file|<id>|<n>")
+     and the file record says enc: 1; js/security/atrest.js seals or opens the files already stored when it is turned on or off. */
+  const atRest = TrellisStorage.atRest; // the open encryption at rest, or null (js/core/storage.js)
+  /** Store a file in chunks of CHUNK bytes under id, with its name, type, size and chunk count (each chunk sealed while
+   * encryption at rest is on). */
   async function putFile(id, file) {
-    const n = Math.max(1, Math.ceil(file.size / CHUNK));
-    await fdo(["chunks", "files"], "readwrite", tx => { const ch = tx.objectStore("chunks"); for (let i = 0; i < n; i++) ch.put(file.slice(i * CHUNK, (i + 1) * CHUNK), id + ":" + i); tx.objectStore("files").put({ id, n, size: file.size, type: attMime(file.type), addedAt: Date.now() }); });
+    const n = Math.max(1, Math.ceil(file.size / CHUNK)); const A = atRest(); const parts = [];
+    for (let i = 0; i < n; i++) { const b = file.slice(i * CHUNK, (i + 1) * CHUNK); parts.push(A ? new Blob([await A.sealBytes("file|" + id + "|" + i, new Uint8Array(await b.arrayBuffer()))]) : b); }
+    await fdo(["chunks", "files"], "readwrite", tx => { const ch = tx.objectStore("chunks"); parts.forEach((b, i) => ch.put(b, id + ":" + i)); tx.objectStore("files").put(Object.assign({ id, n, size: file.size, type: attMime(file.type), addedAt: Date.now() }, A ? { enc: 1 } : {})); });
   }
   /** A stored file back as a Blob of its type (chunks joined in order); null when id isn't stored. */
   async function getFile(id) {
@@ -36,6 +41,7 @@
     if (!meta) return null;
     const parts = await fdo(["chunks"], "readonly", (tx, out) => { const st = tx.objectStore("chunks"); const arr = new Array(meta.n); let left = meta.n; for (let i = 0; i < meta.n; i++) { const rq = st.get(id + ":" + i); rq.onsuccess = () => { arr[i] = rq.result; if (--left === 0) out(arr); }; } });
     if (!parts || parts.some(p => !p)) return null;
+    if (meta.enc) { const A = atRest(); if (!A) return null; for (let i = 0; i < parts.length; i++) parts[i] = await A.openBytes("file|" + id + "|" + i, new Uint8Array(await parts[i].arrayBuffer())); } // sealed (encryption at rest)
     return new Blob(parts, { type: attMime(meta.type) }); // R19-05
   }
   /** Delete a stored file and its chunks (a missing one is fine). */

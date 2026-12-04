@@ -114,6 +114,13 @@ First public beta of Trellis 2. It merges the long-running `feat/sync-and-native
 - Changing the sync passphrase now completes on every device. Each key has a generation sealed in the data, and devices
   move to the newest one and stop writing under the old key. A server can't roll that back. Devices that follow stay
   signed in. Older keys stay read-only until you choose "Forget old keys".
+- Optional encryption at rest: with a passphrase app lock, Settings → App lock can encrypt this device's tasks, projects,
+  pages, settings, backups, page history and large attachments (AES-256-GCM; the key is unwrapped by the passphrase through
+  PBKDF2-SHA256 with 600,000 iterations). Sync waits while the app is locked. Turning it on or off survives a crash halfway.
+  A forgotten passphrase means erasing the device.
+- Remembered sync keys, the sync-server token, this device's credential and the delta node key go to the OS keychain in the
+  desktop and mobile apps; on the web they stay sealed under the non-extractable device key. Plane pull-request tokens move
+  from plain browser storage into the same vault.
 
 ### Fixed
 - Shared-space sync no longer drops items made during a sync, and deleted items no longer come back.

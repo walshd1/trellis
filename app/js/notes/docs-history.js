@@ -31,18 +31,29 @@ const DocsHistory = (() => {
   }
   /** Run fn(store) in a transaction of the version store and resolve with its result once the transaction completes. */
   const tx = (d, mode, fn) => new Promise((res, rej) => { const t = d.transaction("v", mode); const st = t.objectStore("v"); let out; Promise.resolve(fn(st)).then(v => { out = v; }); t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
-  const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-  async function put(v) { const d = await db(); if (!d) { mem.set(v.id, v); return; } await tx(d, "readwrite", st => { st.put(v); }); }
+  const req = TrellisStorage.idbReq; // js/core/storage.js
+  /* Encryption at rest (js/security/atrest.js): while it is on, a stored version's title and body are sealed under the
+     data key ("hist|<id>", field s); js/security/atrest.js seals or opens the stored ones when it is turned on or off. */
+  /** The row to store for version v (title and body sealed while encryption at rest is on). */
+  async function sealV(v) { const A = window.TrellisAtRest && TrellisAtRest.active() ? TrellisAtRest : null; if (!A) return v; return Object.assign({}, v, { title: "", body: "", s: await A.sealText("hist|" + v.id, JSON.stringify({ title: v.title, body: v.body })) }); }
+  /** A stored row back as a version (opened when sealed; a row that can't be opened stays as it is). */
+  async function openV(v) {
+    if (!v || typeof v.s !== "string" || !window.TrellisAtRest) return v;
+    try { const x = SafeJSON.or(await TrellisAtRest.openText("hist|" + v.id, v.s), null) || {}; const o = Object.assign({}, v, { title: String(x.title || ""), body: String(x.body || "") }); delete o.s; return o; } catch (e) { return v; }
+  }
+  /** Store a version (sealed while encryption at rest is open), in memory without IndexedDB. */
+  async function put(v) { const d = await db(); if (!d) { mem.set(v.id, v); return; } const row = await sealV(v); await tx(d, "readwrite", st => { st.put(row); }); }
   /** Delete versions by id (from memory without IndexedDB). */
   async function del(ids) { const d = await db(); if (!d) { ids.forEach(i => mem.delete(i)); return; } await tx(d, "readwrite", st => { ids.forEach(i => st.delete(i)); }); }
   /** A page's versions, newest first. @param {string} pid */
   async function byPage(pid) {
     const d = await db(); let rows;
     if (!d) rows = [...mem.values()].filter(v => v.page === pid);
-    else rows = await tx(d, "readonly", st => req(st.index("page").getAll(pid)));
+    else rows = await Promise.all(((await tx(d, "readonly", st => req(st.index("page").getAll(pid)))) || []).map(openV));
     return (rows || []).sort((a, b) => b.at - a.at);
   }
-  async function getV(id) { const d = await db(); if (!d) return mem.get(id) || null; return (await tx(d, "readonly", st => req(st.get(id)))) || null; }
+  /** One version by id, opened when sealed; null when missing. @param {string} id */
+  async function getV(id) { const d = await db(); if (!d) return mem.get(id) || null; return (await openV(await tx(d, "readonly", st => req(st.get(id))))) || null; }
   async function allMeta() { const d = await db(); if (!d) return [...mem.values()]; return (await tx(d, "readonly", st => req(st.getAll()))) || []; }
 
   /* ---------- recording ---------- */

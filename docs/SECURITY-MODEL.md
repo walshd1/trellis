@@ -133,9 +133,10 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 ### App lock (PIN or passphrase)
 
 `app/js/security/applock.js`, `app/lib/applock.js`; formats in app/CONTRACT.md "App lock"; tests LK-01…13, LKU-01…04, W13N-03b,
-W10I-U01b, server PRE-03.
+W10I-U01b, server PRE-03. Opt-in encryption at rest: `app/js/security/atrest.js`, `app/lib/atrest.js`; app/CONTRACT.md "Encryption
+at rest"; tests AR5-01…10, ARU-01…06 (below, "Encrypted at rest").
 
-What it is: a **privacy screen**, by owner decision (no encryption at rest). While the page is locked nothing of the library is
+What it is: a **privacy screen** by default (owner decision). While the page is locked nothing of the library is
 drawn or left in the DOM, the window title is neutral, notifications carry no task text, and the app's shortcuts do nothing; it
 opens locked, locks after the chosen idle time and (by default) when the page is hidden. The App lock section in Settings says
 so in one line: the lock hides Trellis on this device but doesn't encrypt data on disk, and sync and backups keep running while
@@ -147,6 +148,7 @@ it is locked.
 | Shoulder-surfing of the window title, the screen or a notification while the app is locked | Developer tools, extensions or other scripts on the same origin: they can read the data or simply delete the lock record from localStorage |
 | Guessing the PIN through the lock screen: three free attempts, then 15 s doubling per attempt up to one hour, and the counter survives a reload | Offline guessing: a 4–6 digit PIN is a tiny search space; the PBKDF2-SHA256 hash (600,000 iterations, 16-byte salt) only slows each guess. A passphrase is much stronger |
 | Notification previews: in-page notifications, reminders the native shells schedule, and Web Push from the sync server (private previews, and the service worker's own check of the lock) | OS reminders scheduled before the lock was set until they are rescheduled; a push sent by a sync server that ignores the private-previews preference to a browser whose service worker could not read the lock flag (no IndexedDB in the worker) |
+| **Encrypted at rest** (opt-in, passphrase locks only): a copy of the browser profile or disk, a stolen powered-off device, a backup of the profile folder: tasks, projects, pages, settings, the op log, automatic backups, page history and large attachments are AES-256-GCM ciphertext under a data key that only the passphrase unwraps | Script running in the unlocked page (it sees the plaintext); a weak passphrase (offline guessing costs one PBKDF2-SHA256 run of 600,000 iterations per guess); what stays plain (record ids and counts, sizes, device meta outside the vault, the AI chat history, folder backups; see below); a device taken while unlocked |
 
 Decisions:
 - **The PIN does not gate decryption.** The existing at-rest encryption protects other things: the sync passphrase (section 5)
@@ -176,8 +178,31 @@ Decisions:
   the keyboard presets' own window listener); a locked tab never opens because its lock record vanished (erased or removed in
   another tab: it reloads, writing nothing back after an erase); Lock now locks every tab; the desktop tray tooltip shows no task
   titles while locked.
-- A real at-rest encryption of the local library (the PIN or passphrase deriving the key that opens the stores) would change the
-  storage format and every backend; it is not part of this feature.
+- **Encrypted at rest** (wave L, opt-in: Settings → App lock → "Encrypt this device's data with the lock passphrase"). Only a
+  passphrase lock can turn it on: a PIN of 4–12 digits has at most 10^12 values and an attacker holding the disk tries each
+  offline at the cost of one PBKDF2 run, so the section explains that and refuses. A random 256-bit AES-GCM data key is wrapped
+  by a key derived from the passphrase (PBKDF2-SHA256, 600,000 iterations, 16-byte salt; the record names its KDF, so a
+  memory-hard KDF such as Argon2id can be added as `AtRestCore.KDFS.argon2id` without a format change). The library moves to
+  the IndexedDB database `trellis-atrest` as sealed records bound to their collection and id (AES-GCM associated data), the
+  plain copies are erased, and the side stores are sealed (automatic backups, page history, large attachment chunks) or kept
+  in memory only (recovery snapshots, the Taskwarrior undo journal). The storage seam is the backend choice
+  (`TrellisStorage.choose`): nothing loads before unlock, so before unlock sync is refused (`locked`), no reminder fires from
+  the page and no backup runs; OS-scheduled reminders and Web Push already carry generic text while a lock is set, and push
+  needs no plaintext on the device. Locking reloads the page so the key and the plaintext leave memory. Turning it on and off
+  is crash-safe: a state field in the wrap record says which copy is authoritative, the other is written and read back
+  before one record write commits, and a start after a crash keeps the whole copy (AR5-04). A forgotten passphrase means
+  "Forgot it? → Erase": there is no recovery key. Changing the passphrase re-wraps the same data key; turning it off writes
+  the plain stores back and deletes `trellis-atrest`. Unlock of 10,000 tasks in headless Chromium: about 1.5 s to ready (85 ms
+  derivation, 0.75 s opening records); turning it on for 10,000 tasks about 2 s.
+  **What stays plain, and why:** record ids, record counts and sizes (IndexedDB keys; hiding them would need padding and an
+  index of its own); device meta (sync settings, op-log and delta bookkeeping, tombstones: read synchronously at start, before
+  unlock; its credentials are sealed by the secrets vault); the lock record's hash and the wrap record (they must be read to
+  unlock); the AI chat history, slip-box and Obsidian-watch databases (not yet routed through the seam); a folder backup and
+  downloaded backups or exports (the user chose where they go); a live Markdown folder; the names (never values) in
+  `trellis-vault-native`. In the desktop and mobile apps the same applies to their local IndexedDB backend.
+  **Passkey or biometrics with encryption at rest (deferred):** while the data is sealed, passkey and biometric unlock are
+  hidden. Plan: a WebAuthn PRF output (HKDF to a KEK) wraps a second copy of the data key in the wrap record (`wraps: [...]`);
+  unlocking with the passkey then unwraps it, never skipping the derivation; the passphrase wrap stays as the fallback.
 - **Passkey unlock** (round 10, FULL-MINDWTR 302; tests R10C-06, LKU-05). Where the browser has a user-verifying platform
   authenticator (Touch ID / Face ID, Windows Hello, an Android screen lock; a secure page: https or localhost), Settings can add a
   WebAuthn passkey next to the PIN or passphrase, after the current one is typed (adding a way in is a change to the lock). The
@@ -185,9 +210,9 @@ Decisions:
   asks the authenticator with `userVerification: "required"` and a fresh 32-byte challenge, and the page checks the assertion
   itself: client data type, challenge and origin, the RP id hash, the user-present and user-verified flags, and the signature over
   authenticatorData ‖ SHA-256(clientDataJSON) with the stored key. **The passkey only gates the screen**, exactly as the PIN does:
-  there is no at-rest key for it to unwrap (see the first decision above), so no PRF-extension key wrap is used; if the local
-  library is ever encrypted, a passkey may only open it through a PRF-derived key that wraps the data key, never by skipping the
-  derivation. The PIN or passphrase keeps working (a lost device authenticator does not lock anyone out); "Forgot it?" is
+  there is no at-rest key for it to unwrap (see the first decision above), so no PRF-extension key wrap is used; with
+  encryption at rest on, passkey unlock is hidden until a PRF-derived key wrapping the data key is built (plan above), never by
+  skipping the derivation. The PIN or passphrase keeps working (a lost device authenticator does not lock anyone out); "Forgot it?" is
   unchanged; removing the lock removes the passkey. Same residual as the PIN: anything that can run script on the origin or edit
   its storage can delete the record, and a passkey adds no protection against that; the authenticator's own attempt limits apply
   to it instead of the PIN back-off.
@@ -232,8 +257,18 @@ not a server that keeps serving the latest copy it chose to keep (freeze), nor a
 has never seen (first contact has nothing to compare with), so a deletion made on an isolated device can be hidden until
 that device's own copy arrives; a compromised device; a weak passphrase (new passphrases need 12 characters and pass a
 blocklist and strength estimate since package l-crypto, but passphrases set before keep working, and a person can still
-choose a guessable one that passes); keys
-remembered on the device ("Remember on this device" stores raw keys in device storage).
+choose a guessable one that passes).
+
+**Keys remembered on the device** ("Remember on this device", wave L). The remembered sync keys (device meta `syncEncKeys`)
+are never stored raw: on the web they are sealed in the secrets vault (AES-GCM under a non-extractable key kept in the
+IndexedDB database `trellis-vault`; localStorage holds only ciphertext), and in the desktop and mobile apps they live in the OS
+keychain / secure storage (Tauri `secret_*`, Capacitor `SecureStoragePlugin`, entry `vault:meta:[ws:<id>:]syncEncKeys`). The
+same holds for this device's sync-server token and device credential (`w5dServer` `token`, `devCred`, `devGuid`), the delta
+node key (`deltaNodeKey.key`) and Plane pull-request tokens (vault `plx:<project>`, moved from plain localStorage at the first
+start). A copy of the profile without the IndexedDB key cannot open them (AR4-02); "Forget" removes the sealed copy and the
+keychain entry (AR4-04, AR4-05); backups, exports, recovery snapshots and sync snapshots never carry them. Residual: script running in
+the page can use the keys (non-extractable stops copying them out, not using them); a browser without IndexedDB / WebCrypto
+keeps them in memory only, so they are not remembered there.
 
 ### 5a. Device identity, signed batches and the signed roster (foundation for P2P sync and E2E spaces)
 
@@ -478,7 +513,8 @@ every device of a library held the server's library token, so the only way to cu
 server and type it again everywhere.
 
 **Credentials.** Each device makes a secret device id once (`crypto.getRandomValues`, 16 bytes; never a hardware id), kept
-in the vault with the other secrets (`SECRET_META.w5dServer`: `token`, `devGuid`, `devCred`). Its credential is
+in the vault with the other secrets (`SECRET_META.w5dServer`: `token`, `devGuid`, `devCred`; in the desktop and mobile apps in
+the OS keychain since wave L, section 5 "Keys remembered on the device"). Its credential is
 `"tdv_" + base64url(HMAC-SHA256(K_auth, deviceId))`, `K_auth = HKDF-SHA256(raw sync key of the current salt, salt = 32 zero
 bytes, info = "trellis-device-auth-v1")` (`app/lib/device-auth.js`), so it can be derived again from the key and the id, and a
 new key gives a new credential. A library without end-to-end encryption has no key to derive from: its devices use 32 random
@@ -641,8 +677,11 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   `Secure`): only on a network you trust. (7) The admin page is English only (the app's Settings → Sync → Devices links to
   it with translated text).
 
-- **App lock is not encryption.** A PIN lock hides the app's screens; the local library stays readable to anyone with access to the
-  browser profile, and a short PIN can be guessed offline from its hash. See "App lock" in section 4.
+- **App lock is not encryption unless encryption at rest is on.** By default a lock hides the app's screens; the local library
+  stays readable to anyone with access to the browser profile, and a short PIN can be guessed offline from its hash. With the
+  opt-in encryption at rest (passphrase locks only) the library, backups, page history and large attachments are sealed, but
+  ids, counts, sizes, device meta outside the vault and the AI chat history stay plain, and a weak passphrase can be guessed
+  offline (one PBKDF2-SHA256 run of 600,000 iterations per guess; Argon2id is a planned hook). See "App lock" in section 4.
 - **Remote images in imported text are held until clicked** (owner decision, round 20). Outlook flagged-mail previews, issue
   tracker bodies and other text from an external source (a task with `ext`, `importId`, `importBatch` or `formSource`, or made
   by a webhook, capture or mail on the server) render with remote
@@ -671,9 +710,9 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 - Task-source tokens, webhook signing secrets and the Slack URL are stored in plain text on the server (file mode 0600): the
   server needs them to call those services. Server tokens in `TRELLIS_SYNC_TOKENS` are plain text in the environment (use
   `TRELLIS_SYNC_TOKEN_HASHES`).
-- Client secrets in the browser (sync server token, WebDAV password) live in localStorage; moving them to encrypted IndexedDB is
-  being done by the app red-team fixes. The AI key is already encrypted under a non-extractable device key, which protects
-  against copying storage, not against script running in the page.
+- Client secrets in the browser (sync server token and device credential, WebDAV password, remembered sync keys, the AI key,
+  pull-request tokens) are sealed in the secrets vault under a non-extractable IndexedDB device key (in the apps the sync
+  secrets are in the OS keychain), which protects against copying storage, not against script running in the page.
 - Rate limits and running totals are in memory: a restart resets them; several server processes don't share them.
 - Delta node ownership (R6-01) is trust on first use: a node without a bound key (an older client that sends none, or a log
   whose binding table is full) can still be pushed as by any write-capable token of the sync space, and a peer that binds an

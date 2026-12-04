@@ -170,6 +170,10 @@
    "area": "notes",
    "to": "js/notes/pages.js"
   },
+  "js/security/atrest.js": {
+   "area": "security",
+   "to": "js/security/atrest.js"
+  },
   "js/security/applock.js": {
    "area": "security",
    "to": "js/security/applock.js"
@@ -1830,6 +1834,9 @@
   "js/io/zip.js": {
    "area": "io",
    "to": "js/io/zip.js"
+  },
+  "lib/atrest.js": {
+   "area": "security"
   },
   "lib/applock.js": {
    "area": "security"

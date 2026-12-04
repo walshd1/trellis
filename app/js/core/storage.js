@@ -150,6 +150,7 @@ const TrellisStorage = (() => {
     }
     // flush() writes only when a save is pending (pagehide calls it; data written by someone else is left alone otherwise)
     function flush() {
+      if (frozen) return;
       if (opsTimer) opsFlush(); // the op log (below)
       if (mode !== "ls") return moving || inner().flush();
       clearTimeout(timer); timer = null; if (!dirty || !hasLS()) return; dirty = false;
@@ -174,7 +175,7 @@ const TrellisStorage = (() => {
        Best effort: a full localStorage drops the log write silently, it never reports a failed save. */
     /** @type {any[] | null} */ let opsMem = null; let opsTimer = null;
     const lsOps = () => { if (opsMem) return opsMem; let l = []; if (hasLS()) { try { l = validOps(SJ.or(localStorage.getItem(OPLOG_KEY), [])); } catch (e) { l = []; } } return (opsMem = l); };
-    const opsFlush = () => { clearTimeout(opsTimer); opsTimer = null; if (!opsMem || !hasLS()) return; try { if (opsMem.length) localStorage.setItem(OPLOG_KEY, JSON.stringify(opsMem)); else localStorage.removeItem(OPLOG_KEY); } catch (e) { /* best effort */ } };
+    const opsFlush = () => { clearTimeout(opsTimer); opsTimer = null; if (!opsMem || !hasLS() || frozen) return; try { if (opsMem.length) localStorage.setItem(OPLOG_KEY, JSON.stringify(opsMem)); else localStorage.removeItem(OPLOG_KEY); } catch (e) { /* best effort */ } };
     const lsOpsWrite = list => { opsMem = list; clearTimeout(opsTimer); opsTimer = setTimeout(opsFlush, 250); };
     return withTombstones({
       kind: "local",
@@ -220,7 +221,7 @@ const TrellisStorage = (() => {
     const name = opts.name || "trellis";
     const idb = opts.indexedDB || (typeof indexedDB !== "undefined" ? indexedDB : null);
     let dbp = null;
-    const req2p = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const req2p = idbReq;
     function open() {
       if (dbp) return dbp;
       dbp = new Promise((res, rej) => {
@@ -237,7 +238,7 @@ const TrellisStorage = (() => {
        it (Taskwarrior round-2 bug 11); queued, each copy falls in the write that made it. */
     const queue = []; let flushing = null;
     const queued = op => (op[1] === "put" ? [op[0], op[1], clone(op[2]), op[3]] : op);
-    function enqueue(op) { queue.push(queued(op)); if (!flushing) flushing = Promise.resolve().then(drain); return flushing; }
+    function enqueue(op) { if (frozen) return Promise.resolve(); queue.push(queued(op)); if (!flushing) flushing = Promise.resolve().then(drain); return flushing; }
     async function drain() {
       let d; try { d = await open(); } catch (e) { queue.length = 0; flushing = null; if (opts.onWriteError) opts.onWriteError(e); return; }
       while (queue.length) {
@@ -285,6 +286,8 @@ const TrellisStorage = (() => {
       },
       flush: () => flushing || Promise.resolve(),
       _open: open,
+      /** Close the connection once queued writes are done (a database that is being deleted). */
+      _close: () => Promise.resolve(flushing).then(() => dbp && dbp.then(d => { d.close(); dbp = null; }, () => {})),
       /** Replace every record (tasks, projects, pages, settings) in one queued transaction; resolves when written. */
       _replaceAll(d) {
         ["tasks", "projects", "pages"].forEach(st => { queue.push([st, "clear"]); Object.values(d[st] || {}).forEach(r => queue.push(queued([st, "put", r]))); });
@@ -397,13 +400,51 @@ const TrellisStorage = (() => {
     });
   }
 
-  /** Pick a backend. platform: window.TRELLIS_PLATFORM ("desktop"|"android"|"ios"|"pwa") → IndexedDB; else claude db; else localStorage. */
+  /* ---------- encryption at rest (js/security/atrest.js, lib/atrest.js; CONTRACT.md "Encryption at rest") ----------
+     While localStorage holds the wrap record (ATREST_KEY) the library is sealed in IndexedDB "trellis-atrest": choose()
+     returns a stand-in whose init() loads the at-rest code, waits for the lock passphrase and resolves with the opened
+     library; writes made before that wait in order. Another tab turning it on or off freezes this tab's writes and
+     reloads it. */
+  const ATREST_KEY = "trellis-atrest-v1";
+  /** An IndexedDB request as a promise of its result. @param {IDBRequest} r */
+  const idbReq = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const atRestOn = () => { try { return hasLS() && !!localStorage.getItem(ATREST_KEY); } catch (e) { return false; } };
+  /** TrellisAtRest (js/security/atrest.js) while it holds the data key, else null: side stores seal and open through it. */
+  const atRest = () => { const A = globalThis.TrellisAtRest; return A && A.active() ? A : null; };
+  /** @type {Promise<any> | null} */ let atRestP = null;
+  /** Load lib/atrest.js and js/security/atrest.js once, in order → window.TrellisAtRest (a failed load lets the next call
+   * try again). */
+  function loadAtRest() {
+    const g = /** @type {any} */ (globalThis);
+    if (g.TrellisAtRest) return Promise.resolve(g.TrellisAtRest);
+    return atRestP || (atRestP = ["lib/atrest.js", "js/security/atrest.js"].reduce((p, src) => p.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = () => res(undefined); s.onerror = () => { atRestP = null; rej(new Error(src)); }; document.head.appendChild(s); })), Promise.resolve()).then(() => g.TrellisAtRest));
+  }
+  /** The stand-in backend while the library is sealed (see above): writes queue until the sealed store is open. */
+  function AtRestBoot(o) {
+    /** @type {any} */ let real = null; /** @type {any[][] | null} */ let q = [];
+    /** @type {any} */
+    const px = { kind: o.platform ? "indexeddb" : "local", sealed: true, where: () => "sealed",
+      async init() { const A = await loadAtRest(); real = await A.boot(o); const d = await real.init(); const w = q || []; q = null; w.forEach(([k, a]) => real[k](...a)); return d; },
+      readOps: () => (real ? real.readOps() : Promise.resolve([])), flush: () => (real && real.flush ? real.flush() : Promise.resolve()), clear: () => (real && real.clear ? real.clear() : Promise.resolve()), close: () => (real && real.close ? real.close() : Promise.resolve()) };
+    ["putTask", "deleteTask", "putProject", "deleteProject", "putPage", "deletePage", "putSettings", "putOps", "delOps"].forEach(k => { px[k] = (/** @type {any[]} */ ...a) => { if (real && !q) return real[k](...a); if (q) q.push([k, a]); }; });
+    return withTombstones(px);
+  }
+  let frozen = false;
+  /** Stop every library write of this page (another tab changed where the library lives; this page reloads). */
+  const freeze = () => { frozen = true; };
+  if (globalThis.addEventListener) globalThis.addEventListener("storage", e => { if (e.key !== ATREST_KEY) return; freeze(); if (!api.noReload) location.reload(); });
+
+  /** Pick a backend. platform: window.TRELLIS_PLATFORM ("desktop"|"android"|"ios"|"pwa") → IndexedDB; else claude db; else
+   * localStorage. With the at-rest wrap record present (and o.atrest !== false) the sealed stand-in (AtRestBoot). */
   function choose(o = {}) {
+    if (o.atrest !== false) api.opts = o;
+    if (!(o.db && o.uid) && o.atrest !== false && atRestOn()) return AtRestBoot(o);
     if (o.platform) return IndexedDbStorage(o);
     if (o.db && o.uid) return ClaudeDbStorage(o);
     return LocalStorageStorage(o);
   }
-  const api = { LocalStorageStorage, IndexedDbStorage, ClaudeDbStorage, choose, meta, deviceId, recordTombstone, LS_KEY, META_KEY, OPLOG_KEY, IDB_VERSION, BACKEND_KEY, WEB_IDB, TOMBSTONE_TTL, current: null };
+  /** @type {any} */
+  const api = { LocalStorageStorage, IndexedDbStorage, ClaudeDbStorage, choose, meta, deviceId, recordTombstone, withTombstones, loadAtRest, freeze, frozen: () => frozen, atRestOn, atRest, idbReq, LS_KEY, META_KEY, OPLOG_KEY, IDB_VERSION, BACKEND_KEY, WEB_IDB, ATREST_KEY, TOMBSTONE_TTL, current: null, opts: null, noReload: false };
   return api;
 })();
 if (typeof window !== "undefined") window.TrellisStorage = TrellisStorage;

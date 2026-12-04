@@ -4,6 +4,7 @@
     "dev.adminTitle",
     "dev.adminNote",
     "dev.adminOpen",
-    "pwq.*"
+    "pwq.*",
+    "atrest.*"
   ]
 }

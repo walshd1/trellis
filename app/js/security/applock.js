@@ -31,7 +31,11 @@ const AppLock = (() => {
   const T = (k, v) => L("lock." + k, v);
   const test = { wiped: 0 };
   let locked = false, release = null, obs = null, titleObs = null, parked = [], last = Date.now(), busy = false, mode = "enter", relabel = null;
-  const read = () => { try { return C.norm(SafeJSON.or(localStorage.getItem(C.KEY), null)); } catch (e) { return null; } };
+  const AR = () => W.TrellisAtRest || null; // js/security/atrest.js (encryption at rest), loaded with this file
+  /* The lock record; while the library is sealed (encryption at rest) and the record is missing, a passphrase lock stands in
+     for it, so the start still asks for the passphrase that opens the data key. */
+  const read = () => { let r = null; try { r = C.norm(SafeJSON.or(localStorage.getItem(C.KEY), null)); } catch (e) { r = null; } return r || (AR() && AR().on() ? { v: 1, kind: "pass", kdf: { name: "PBKDF2", hash: "SHA-256", iter: C.ITER }, salt: "", hash: "", idle: 5, hide: true, fails: 0, until: 0 } : null); };
+  const sealedNow = () => !!(AR() && AR().waiting()); // the library is sealed and not open yet: only the passphrase opens it
   /** Store the lock record in localStorage (null removes it), then re-send the Web Push preferences so private previews
    * and the service worker's lock flag follow the lock. */
   const write = r => {
@@ -63,6 +67,7 @@ const AppLock = (() => {
     parked.forEach(([, ph]) => obs.observe(ph, { childList: true, subtree: true, characterData: true }));
     const tEl = D.querySelector("title"); if (tEl) { titleObs = new MutationObserver(() => { if (locked) neutral(); }); titleObs.observe(tEl, { childList: true, characterData: true, subtree: true }); }
     screen();
+    try { if (AR() && AR().active()) AR().drop(); } catch (e) { /* encryption at rest: flush, then reload without the key */ }
     let sig = T("locked"); relabel = setInterval(() => { const s = T("locked"); if (s !== sig) { sig = s; screen(true); } }, 1000); // the language catalogue arrives after start
     return true;
   }
@@ -90,9 +95,12 @@ const AppLock = (() => {
     if (C.waitLeft(r, Date.now()) > 0) return "wait";
     /* counted as wrong before the slow check, so attempts made meanwhile (other tabs, parallel calls) see the wait (R19-08) */
     write(C.afterFail(r, Date.now()));
-    const good = await C.verify(r, secret).catch(() => false);
+    const sealed = sealedNow(); // encryption at rest: the passphrase must open the data key (no other check)
+    const good = sealed ? await AR().unlock(secret).then(() => true, () => false) : await C.verify(r, secret).catch(() => false);
     if (!good) return "wrong";
-    write(C.afterOk(read() || r)); open(); return "ok";
+    let ok = C.afterOk(read() || r);
+    if (sealed && !ok.hash) ok = Object.assign(ok, await C.hashSecret(secret)); // the lock record had gone: made again
+    write(ok); open(); return "ok";
   }
   /** Approving a new device (js/sync/devices-ui.js): check secret against the lock at that moment, without opening or
    * locking anything. The same counter and back-off as the lock screen: "wait" during a back-off, "wrong" (counted),
@@ -193,7 +201,7 @@ const AppLock = (() => {
         <label for="lkIn">${esc(T(pin ? "enterPin" : "enterPass"))}</label>
         <input class="ctl" id="lkIn" type="password" ${pin ? 'inputmode="numeric" pattern="[0-9]*"' : ""} autocomplete="off" spellcheck="false" required aria-describedby="lkSt">
         <p id="lkSt" class="lk-st" role="status" aria-live="polite"></p>
-        <div class="lk-row"><button type="submit" class="btn primary" id="lkGo">${esc(L("p2p.unlock"))}</button>${bio() ? `<button type="button" class="btn" id="lkBio">${esc(T("bio"))}</button>` : ""}${r.pk ? `<button type="button" class="btn" id="lkPk">${esc(T("pkUse"))}</button>` : ""}</div>
+        <div class="lk-row"><button type="submit" class="btn primary" id="lkGo">${esc(L("p2p.unlock"))}</button>${bio() && !sealedNow() ? `<button type="button" class="btn" id="lkBio">${esc(T("bio"))}</button>` : ""}${r.pk && !sealedNow() ? `<button type="button" class="btn" id="lkPk">${esc(T("pkUse"))}</button>` : ""}</div>
         <button type="button" class="btn sm afp-ghost lk-forgot" id="lkForgot">${esc(T("forgot"))}</button></form>`;
       const inp = D.getElementById("lkIn"); inp.value = prev;
       D.getElementById("lkForm").addEventListener("submit", async e => {
@@ -225,7 +233,7 @@ const AppLock = (() => {
   /* ---------------------------------------------------------------- forgotten PIN: erase this device */
   async function wipe(o = {}) {
     test.wiped++;
-    const names = new Set(["trellis-web", "trellis-vault", "trellis-w7d-files", "trellis-afa", "trellis-dochist", "trellis-autobackup-v1", "w5b-obs", "trellis-lockflag"]);
+    const names = new Set(["trellis-web", "trellis-atrest", "trellis-vault", "trellis-w7d-files", "trellis-afa", "trellis-dochist", "trellis-autobackup-v1", "w5b-obs", "trellis-lockflag"]);
     try { (await indexedDB.databases()).forEach(d => d && d.name && names.add(d.name)); } catch (e) { /* older browsers: the known names */ }
     try { await W.TrellisVault.wipeNative(); } catch (e) { /* the browser: no keychain (js/platform/platform.js in the apps) */ }
     neuter();
@@ -267,10 +275,11 @@ const AppLock = (() => {
     // a/b: the new secret and its repeat (data-pw / data-pw2: the strength meter for a passphrase, package l-crypto)
     const pw = (n, label, ac) => `<label>${esc(label)}<input class="ctl" type="password" name="${n}" autocomplete="${ac}"${n === "a" ? " data-pw" : n === "b" ? " data-pw2" : ""} required></label>`;
     const meter = `<div class="pw-meter" data-pw-meter aria-live="polite"></div>`;
+    const atr = AR() && AR().on(); const priv = `<p class="muted lk-privacy">${esc(atr ? L("atrest.privacyOn") : T("privacy"))}</p>`;
     if (!r) return `<p class="muted">${esc(T("intro"))}</p><p class="muted lk-privacy">${esc(T("privacy"))}</p>${note}<form data-form="lk-on" autocomplete="off"><div class="fl-field" role="radiogroup" aria-label="${esc(T("title"))}"><label class="switch"><input type="radio" name="k" value="pin" checked><span>${esc(T("kindPin"))}</span></label><label class="switch"><input type="radio" name="k" value="pass"><span>${esc(T("kindPass"))}</span></label></div>
       <div class="fl-grid">${pw("a", T("new"), "new-password")}${pw("b", T("repeat"), "new-password")}</div>${meter}<div class="fl-inline"><button type="submit" class="btn primary">${esc(T("turnOn"))}</button></div></form>`;
     const opt = m => `<option value="${m}" ${r.idle === m ? "selected" : ""}>${esc(m ? T("min", { count: m }) : L("ix.lit.never"))}</option>`;
-    return `<p class="muted">${esc(T("intro"))}</p><p class="muted lk-privacy">${esc(T("privacy"))}</p><p>${esc(T("on"))}</p>${note}
+    return `<p class="muted">${esc(T("intro"))}</p>${priv}<p>${esc(T("on"))}</p>${note}
       <div class="fl-grid"><label>${esc(T("idle"))}<select class="ctl" data-act-change="lk-idle">${C.IDLE_CHOICES.map(opt).join("")}</select></label></div>
       <label class="switch"><input type="checkbox" data-act-change="lk-hide" ${r.hide ? "checked" : ""}><span>${esc(T("hide"))}</span></label>
       <div class="fl-inline"><button type="button" class="btn" data-act="lk-now">${esc(T("now"))} <span class="muted">Ctrl+Shift+L</span></button></div>
@@ -278,7 +287,7 @@ const AppLock = (() => {
       <form data-form="lk-chg" autocomplete="off"><div class="fl-grid">${pw("c", T("current"), "current-password")}${pw("a", T("new"), "new-password")}${pw("b", T("repeat"), "new-password")}</div>
       <div class="fl-field" role="radiogroup" aria-label="${esc(T("title"))}"><label class="switch"><input type="radio" name="k" value="pin" ${r.kind === "pin" ? "checked" : ""}><span>${esc(T("kindPin"))}</span></label><label class="switch"><input type="radio" name="k" value="pass" ${r.kind === "pass" ? "checked" : ""}><span>${esc(T("kindPass"))}</span></label></div>
       ${meter}<div class="fl-inline"><button type="submit" class="btn">${esc(T("change"))}</button></div></form>
-      <form data-form="lk-off" autocomplete="off"><div class="fl-grid">${pw("c", T("current"), "current-password")}</div><div class="fl-inline"><button type="submit" class="btn danger">${esc(T("remove"))}</button></div></form>`;
+      <form data-form="lk-off" autocomplete="off"><div class="fl-grid">${pw("c", T("current"), "current-password")}</div><div class="fl-inline"><button type="submit" class="btn danger">${esc(T("remove"))}</button></div></form>${AR() ? AR().html(r) : ""}`;
   }
   let pkOk = false; // a platform authenticator is there (checked once, then the section is drawn again)
   function fill(el) { el = el || D.getElementById("lkSet"); if (el) el.innerHTML = setHTML(); }
@@ -308,11 +317,12 @@ const AppLock = (() => {
     "form:lk-chg": async f => {
       const kind = kindOf(f); const e = errOf(kind, f.a.value, f.b.value); if (e) return say(e, true);
       const w = await weakPass(kind, f.a.value); if (w) return say(w, true);
+      if (AR() && AR().on() && kind !== "pass") return say(L("atrest.keepPass"), true); // the data key needs a passphrase
       const r = await checkCur(f); if (!r) return;
-
+      if (AR() && AR().on()) { try { await AR().rewrap(f.c.value, f.a.value); } catch (x) { write(r); return say(T("errWrong"), true); } } // the same data key, wrapped for the new passphrase
       write(Object.assign(r, { kind }, await C.hashSecret(f.a.value))); say(T("changed"));
     },
-    "form:lk-off": async f => { const r = await checkCur(f); if (!r) return; write(null); say(T("removed")); },
+    "form:lk-off": async f => { if (AR() && AR().on()) return say(L("atrest.offFirst"), true); const r = await checkCur(f); if (!r) return; write(null); say(T("removed")); },
     "lk-idle": el => { const r = read(); if (!r) return; r.idle = +el.value; write(C.norm(r)); },
     "lk-hide": el => { const r = read(); if (!r) return; r.hide = !!el.checked; write(r); },
     "lk-now": () => lockNow(),

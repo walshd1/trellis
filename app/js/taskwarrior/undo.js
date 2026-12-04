@@ -40,7 +40,7 @@ const TWJ = (() => {
   };
   let saveT = null;
   /** Save the changed journals to storage (an empty one is removed; an oversized one drops its oldest entries until it fits). */
-  const writeOut = () => { dirty.forEach(k => { const s = states.get(k); if (!s) return; try { if (!s.entries.length && !s.redo.length) { localStorage.removeItem(PREFIX + k); return; } let j = JSON.stringify(s); while (j.length > 1500000 && s.entries.length > 1) { s.entries.shift(); j = JSON.stringify(s); } localStorage.setItem(PREFIX + k, j); } catch (e) { /* storage full: the journal stays in memory */ } }); dirty.clear(); };
+  const writeOut = () => { if (window.TrellisAtRest && TrellisAtRest.on()) { dirty.forEach(k => { try { localStorage.removeItem(PREFIX + k); } catch (e) { /* */ } }); dirty.clear(); return; } /* encryption at rest (js/security/atrest.js): the journal stays in memory */ dirty.forEach(k => { const s = states.get(k); if (!s) return; try { if (!s.entries.length && !s.redo.length) { localStorage.removeItem(PREFIX + k); return; } let j = JSON.stringify(s); while (j.length > 1500000 && s.entries.length > 1) { s.entries.shift(); j = JSON.stringify(s); } localStorage.setItem(PREFIX + k, j); } catch (e) { /* storage full: the journal stays in memory */ } }); dirty.clear(); };
   const persist = (k = wsKey()) => { dirty.add(k); clearTimeout(saveT); saveT = setTimeout(writeOut, 300); };
   /** Every journal key on this device (loaded or stored). */
   const allKeys = () => { const ks = new Set(states.keys()); try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(PREFIX)) ks.add(k.slice(PREFIX.length)); } } catch (e) { /* no storage */ } return ks; };

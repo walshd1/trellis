@@ -4244,9 +4244,11 @@ Code whose job is to make other code safe: the sanitiser and DOM safety net, sec
 - `js/security/sanitizer.js` (start-up; `Sanitizer`): One HTML sanitiser for everything rendered from Markdown or HTML (window.TrellisSanitize, notesMarkdownHTML's final scrub) and the DOM safety net (Sanitizer. Registers: `Pipes: md:out`. Tests: redteam-client2.smoke.js, redteam-client3.smoke.js, wave11-sec.smoke.js.
 - `js/security/client-hardening.js` (start-up): Trellis red-team client fixes, part 2. ACT: `rtc-img-load`. Registers: `Store.intercept ×2`, `Pipes: md:out`. Strings: `rtc.*`. Tests: redteam-client.smoke.js, redteam-depth.smoke.js.
 - `js/security/applock.js` (lazy, loaded by `js/core/ui-base.js`; `AppLock`): App lock (prefix lk, strings lock.*; CONTRACT.md "App lock", docs/SECURITY-MODEL.md "App lock"). Clean room from the documented behaviour of Anytype's PIN lock: an … Stored: `trellis-autobackup-v1`. Strings: `common.*`, `ix.*`, `lock.*`, `p2p.*`. Tests: applock.smoke.js.
+- `js/security/atrest.js` (lazy, loaded by `js/core/storage.js`; `TrellisAtRest`): Encryption at rest behind the app lock (CONTRACT.md "Encryption at rest"). ACT: `form:atrest-on`, `form:atrest-off`. Registers: `Hooks: sync:before`. Stored: `trellis-atrest-v1`, `IndexedDB trellis-atrest`. Strings: `atrest.*`. Tests: l-atrest.smoke.js.
 - `js/security/pass-ui.js` (lazy, loaded by `js/sync/sync-settings.js Lazy.group("passcheck")`; `PassUI`): Passphrase strength meter, checks and "Generate a passphrase" for the forms that set a NEW passphrase (package l-crypto, prefix pw, strings pwq.*) ACT: `pw-gen`. Stored: `meta deviceName`, `meta w5dServer`, `meta webdav`. Tests: l-crypto.smoke.js.
 - `js/security/recovery-phrase.js` (lazy, loaded by `js/sync/sync-settings.js` and the direct-sync screens; `RecoveryPhrase`): the generated 12-word recovery phrase (BIP-39 English wordlist encoding of 128 random bits + 4-bit SHA-256 checksum). The normalised phrase is the sync encryption passphrase (same PBKDF2 → AES-256-GCM path); shown once, confirmed by re-entry, restores on any device; the P2P recovery code (16 bytes) is also shown and accepted as 12 words. ACT: `rp-next`, `form:rp-confirm`, `form:rp-restore`, `form:rp-signin`, `form:rp-regon`, `rp-off-go`, `rp-retry`, `rp-status` (`rp-open`, `px-rp-off` stubs in sync-settings.js). Wave G (FULL-ANYTYPE 103, phrase sign-in): `RecoveryPhrase.signInToken(words)` = `trp_` + base64url(HKDF-SHA256(the 16 bytes, info `trellis-recovery-signin-v1`)); with the web sync server as the provider (`selfhosted-web`, meta `w5dServer`), the confirm and restore forms carry a "Let these words sign in…" switch, **off by default** (package i-phrase: nothing registers a token unless the person turns it on), that registers it (`PUT /v1/recovery`); Settings → Sync offers "Sign in with a recovery phrase" (`open("signin")`: server address, prefilled with the saved one or the page's origin, and the words, or a pasted line with both, `splitJoin`) while no provider or no web token is set. Package i-phrase: once the web server has a token, `pxRpHTML` (sync-settings.js) draws `RecoveryPhrase.settingsHTML()` (`.px-rp-signin[data-rp-state=checking|on|off|error]`): the server's state from `GET /v1/recovery` (`refreshStatus`, cached a minute) as "On since <date>" / "Off", with "Turn on phrase sign-in…" (`open("regon")`: the words typed and checked against this device's key with `SyncEnc.ring`), "Update phrase sign-in…" and "Turn off phrase sign-in" (`px-rp-off` → `open("off")`, a confirmation saying signed-in devices lose access at once, then `DELETE`); a warning when device meta `rpSignin.salt` (the salt when the words were registered) differs from the current one. "Change recovery phrase…" (encryption section, when `SyncEnc.state().phrase`; `open("change")`): a new phrase shown and typed back, then `SyncEnc.rotate(words, {phrase: true})` (which also sets meta `deltaSnap` so the next sync rewrites the whole sealed copy), `pxRunSync`, and when sign-in is on `PUT` of the new token; a failure keeps the dialog with Try again (`rp-retry`) / Turn off. `SyncEnc` keeps `phrase` (encryption from a recovery phrase) in meta `syncEnc` (`enable`/`unlock`/`rotate` take `{phrase}`). Tests: g-collab.smoke.js GCO-04, i-phrase.smoke.js IPH-01…06. Strings `rp.*`. Round 10 (FULL-ANYTYPE bug 2): "Use your recovery phrase" is offered whenever encryption is off too; a sync that finds the location sealed while encryption is off sets device meta `syncEnc.remoteSealed` (`SyncEnc.markRemoteSealed`, `SyncEnc.state().remoteSealed`; cleared by a plain sync or turning encryption on), and Settings → Sync then shows "Locked" with a passphrase form (`form:px-enc-join`) and the phrase; either turns encryption on (`SyncEnc.enable`) and the sync that follows restores the data. Tests: r3-affine.smoke.js PGS-103, r10-collab.smoke.js R10C-01.
 - `lib/applock.js` (lazy, loaded by `js/core/ui-base.js`; `AppLockCore`): Trellis app lock, pure part (CONTRACT.md "App lock". Stored: `trellis-lock-v1`. Tests: applock.smoke.js, applock.test.js.
+- `lib/atrest.js` (lazy, loaded by `js/core/storage.js`; `AtRestCore`): Trellis encryption at rest, pure part (CONTRACT.md "Encryption at rest"). Stored: `trellis-atrest-v1`. Tests: l-atrest.test.js.
 - `lib/common-passwords.js` (lazy, loaded by `js/sync/sync-settings.js Lazy.group("passcheck")`): The 10,000 most common passwords, most frequent first (package l-crypto)
 - `lib/pass-strength.js` (lazy, loaded by `js/sync/sync-settings.js Lazy.group("passcheck")`; `TrellisPassStrength`): Passphrase strength rules for NEW sync and app-lock passphrases (package l-crypto. Tests: l-crypto.test.js.
 
@@ -4393,7 +4395,8 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
 - **Settings → General → App lock** (section id `lock`): turn on (PIN or passphrase, entered twice), idle minutes, lock when
   hidden, Lock now, change (current secret required), remove (current secret required). Under the intro, in both states,
   `lock.privacy` (`.lk-privacy`) says the lock hides Trellis on this device but doesn't encrypt data on disk, and that sync
-  and backups keep running while locked. "Lock now" is also in the Ctrl+K palette
+  and backups keep running while locked; with encryption at rest on it reads `atrest.privacyOn` instead. The section ends
+  with the "Encrypt this device's data" sub-section (`TrellisAtRest.html`, below). "Lock now" is also in the Ctrl+K palette
   and on Ctrl+Shift+L (Cmd+Shift+L); without a lock it points to Settings.
 - **Biometrics**: a "Use biometrics" button appears only when a Capacitor `NativeBiometric` plugin is present
   (`verifyIdentity`); none ships today and no native code was added.
@@ -4402,11 +4405,63 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
   spki, alg}` (lib/applock.js `norm` keeps only a well-formed one). The lock screen shows "Use passkey" (`#lkPk`); the
   assertion is verified in the page against `pk` (`AppLock.pkVerify`); success resets the counter like a right PIN. It gates
   the screen only (docs/SECURITY-MODEL.md "Passkey unlock"). Strings `lock.pk*`.
-- It does not encrypt anything (a privacy screen; the Settings section says so): see docs/SECURITY-MODEL.md "App lock".
+- On its own it does not encrypt anything (a privacy screen; the Settings section says so): see docs/SECURITY-MODEL.md
+  "App lock". The opt-in "Encryption at rest" below does, for passphrase locks.
 API: `AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), html(), rec(), locked(), wipe()}`;
 `AppLockCore = {KEY, ITER, MIN_ITER, IDLE_CHOICES, check(kind, s), hashSecret(s, salt?, iter?), verify(rec, s), delayFor(n),
 norm(rec), afterFail(rec, now), afterOk(rec), waitLeft(rec, now)}`. Tests: test/applock.test.js (LKU-xx), test/applock.smoke.js (LK-xx).
 `AppLock.key(e)`: the lock screen's keydown handler, called by js/core/ui-base.js's guard.
+
+#### Encryption at rest
+
+Opt-in (Settings → App lock → "Encrypt this device's data with the lock passphrase"); passphrase locks only: a 4–12 digit PIN
+has at most 10^12 values and an offline guess of each costs one PBKDF2 run, so the section explains why it is refused
+(`atrest.pin`). Web, PWA and the desktop / mobile apps' local backends; not the claude.ai host database (`kind "db"`) or the
+sandbox.
+
+- **Keys.** A random 256-bit AES-GCM data key, wrapped (`wrapKey`, AAD `trellis-atrest-v1|data-key`) by a KEK from
+  `PBKDF2-SHA256(passphrase, 16-byte salt, 600,000)`. localStorage `"trellis-atrest-v1"` = `{v: 1, kdf: {name: "PBKDF2", hash:
+  "SHA-256", iter, salt}, wrap: {iv, ct}, state: "enabling" | "on" | "disabling", at}` (lib/atrest.js `norm` refuses fewer than
+  310,000 iterations or another hash). The opened data key is non-extractable and lives only in the page's memory. `kdf.name` picks
+  the derivation from `AtRestCore.KDFS`; a build without that name refuses the record (`kdf_unavailable`). Hook for Argon2id:
+  register `AtRestCore.KDFS.argon2id = async (passphrase, kdf) => CryptoKey` (AES-GCM, usages wrapKey + unwrapKey); nothing else changes.
+- **Seam.** js/core/storage.js `choose(o)`: when the record exists and the backend is local, it returns a proxy backend
+  (`AtRestBoot`) that loads lib/atrest.js + js/security/atrest.js and hands over to `TrellisAtRest.boot(o)`. The sealed backend is
+  an IndexedDbStorage over database `"trellis-atrest"` whose records are `{id, s: "tra1." + base64(iv ‖ ciphertext)}` (AAD
+  `trellis-atrest-v1|<collection>|<id>`; settings `settings|s`; op-log entries `{id, ops: [], s}` with AAD `oplog|<id>`). Its
+  `init()` waits for the key, so `S.ready` stays false until unlock: nothing renders, syncs, reminds or backs up before.
+- **Unlock.** The lock screen's passphrase derives the KEK, opens the data key (`TrellisAtRest.unlock`; a wrong passphrase is a
+  wrong attempt with the lock's back-off), then the records open in slices of 1000. Records that fail to open are dropped
+  (counted in `stats.dropped`). Passkey and biometrics are hidden while the data is sealed (they cannot give the passphrase).
+- **Lock.** `AppLock.lock()` with the key in memory flushes every write (store and vault) and reloads: the key and plaintext leave
+  memory. Lock when hidden therefore reloads on every hide.
+- **Sync, reminders, push.** Before unlock, sync is refused (`Hooks "sync:before"` → `{code: "locked"}`, `atrest.syncLocked`) and
+  nothing is loaded, so no in-page reminder fires. Notifications the OS already holds carry the lock's generic text (a lock is
+  set). Web Push needs no plaintext: the server's payload is already generic while a lock is set (App lock above).
+- **Other stores.** Sealed while on: automatic backups' `data` (AAD `bk|<id>`), document-page history title and body
+  (`hist|<id>`, js/notes/docs-history.js), large attachments' chunks (`file|<id>|<i>`, `enc: 1`, js/tasks/attachments-large.js).
+  Kept in memory only: recovery snapshots (js/io/recovery-snapshots.js) and the Taskwarrior undo journal (js/taskwarrior/undo.js).
+  Downloads and restores open them; a folder backup stays plain (the user chose that folder).
+- **Turning it on** (`enable`, current passphrase required, plus an acknowledgement that a forgotten passphrase means erasing the
+  device): record `state: "enabling"`; writes go to both copies (`tee`); the whole library and op log are written sealed and read
+  back; then one record write `state: "on"` commits; the plain copies are erased (`erasePlain`: localStorage library and op-log
+  keys, the plain stores of `trellis-web` / `trellis`, `trellis-recovery`) and the side stores are sealed. A start that finds
+  `"enabling"` drops `trellis-atrest` and keeps the plain copy (toast `atrest.interrupted`).
+- **Turning it off** (`disable`, passphrase required; also required before the lock can be removed or changed to a PIN): record
+  `state: "disabling"`; the sealed copy stays authoritative while the plain copy is written and read back; removing the record
+  commits; then `trellis-atrest` is deleted and side stores are opened. A start that finds `"disabling"` uses the sealed copy and
+  moves the record back to `"on"`.
+- **Change passphrase** re-wraps the same data key (`rewrap`); records are not rewritten.
+- **Forgot it?** erases the device as before (`trellis-atrest` is in the wipe list): there is no recovery.
+- **Several tabs.** Turning it on or off reloads every other tab (BroadcastChannel `trellis-atrest` and the `storage` event on
+  the record); their storage is frozen first (`TrellisStorage.freeze`) so they write nothing back.
+
+API: `TrellisAtRest = {boot(o), unlock(pass), waiting(), on(), active(), enable(pass), disable(pass), rewrap(old, new), drop(),
+sealText(aad, s), openText(aad, s), sealBytes(aad, u8), openBytes(aad, u8), html(lockRec), available(), erasePlain(key), stats}`;
+`AtRestCore = {KEY, DB, ITER, MIN_ITER, PREFIX, KDFS, create(pass, {iter}), unlock(rec, pass), rewrap(rec, old, new), norm(rec),
+seal(key, aad, text), open(key, aad, s), sealBytes, openBytes, isSealed(s)}`. Tests: test/l-atrest.test.js (ARU-xx),
+test/l-atrest.smoke.js (AR4-xx keys remembered on the device, AR5-xx encryption at rest). Unlock timing (10,000 tasks, headless
+Chromium): passphrase derivation about 85 ms, opening the records about 0.75 s, unlock to ready about 1.5 s.
 
 #### Safe links
 
@@ -6368,6 +6423,9 @@ Id prefixes the chapters above name, with their suite and the chapter that names
 
 | Prefix | Suite | Chapter |
 |---|---|---|
+| AR4 | `test/l-atrest.smoke.js` | [security](#feature-security) |
+| AR5 | `test/l-atrest.smoke.js` | [security](#feature-security) |
+| ARU | `test/l-atrest.test.js` | [security](#feature-security) |
 | BWS | `server/test/bw-sources.test.js` | [taskwarrior](#feature-taskwarrior) |
 | CC | `test/crdt-converge.test.js` | [spaces](#feature-spaces) |
 | CF | `test/crdt-fields.test.js` | [sync](#feature-sync), [whiteboard](#feature-whiteboard) |

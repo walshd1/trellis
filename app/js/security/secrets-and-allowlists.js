@@ -322,12 +322,17 @@
     }
     if (!onlyMissing && V.mode !== "memory") { const now = readStore(); for (const name of [...V.cache.keys()]) if (!(name in now) && !(Vault.home && Vault.home(name)) && same(name)) V.cache.delete(name); }
   }
-  /* plain "trellis-secret:<name>" values (js/platform/platform.js web fallback, before this fix) → vault "pf:<name>" */
+  /* plain "trellis-secret:<name>" values (js/platform/platform.js web fallback, before this fix) → vault "pf:<name>"; plain
+     "trellis-plx-pr-token:<project>" pull-request tokens (js/plane/importers.js, before wave L) → vault "plx:<project>" */
+  const PLAIN_PREFIX = { "trellis-secret:": "pf:", "trellis-plx-pr-token:": "plx:" };
+  /** Move every plain localStorage secret with a PLAIN_PREFIX name into the vault and remove the plain copy; resolves to
+   * the number moved (0 while the vault runs in memory only). */
   async function migratePlainSecrets() {
     if (V.mode === "memory") return 0;
     let n = 0; const keys = [];
-    try { for (let i = 0; i < W.localStorage.length; i++) { const k = W.localStorage.key(i); if (k && k.startsWith("trellis-secret:")) keys.push(k); } } catch (e) { return 0; }
-    for (const k of keys) { const v = lsGet(k); if (v != null && v !== "") { if (await vset("pf:" + k.slice(15), v)) { lsSet(k, null); n++; } } else lsSet(k, null); }
+    const pre = k => Object.keys(PLAIN_PREFIX).find(x => k.startsWith(x));
+    try { for (let i = 0; i < W.localStorage.length; i++) { const k = W.localStorage.key(i); if (k && pre(k)) keys.push(k); } } catch (e) { return 0; }
+    for (const k of keys) { const v = lsGet(k), x = pre(k); if (v != null && v !== "") { if (await vset(PLAIN_PREFIX[x] + k.slice(x.length), v)) { lsSet(k, null); n++; } } else lsSet(k, null); }
     V.stats.migrated += n; return n;
   }
   const Vault = {
@@ -359,14 +364,16 @@
   /* ---------- device meta: credential fields live in the vault, not in "trellis-device-v1" ---------- */
   const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   /** meta key → the fields that are secrets ("*" = the whole value). */
-  const SECRET_META = { w5dServer: ["token", "devGuid", "devCred"], webdav: ["password"], w5bTrello: ["token"], gxMs: ["accessToken", "refreshToken", "token"], gxDropbox: ["accessToken", "refreshToken", "token"], gxGoogle: ["accessToken", "refreshToken", "token"], syncEncKeys: "*", gxSources: "*" };
+  const SECRET_META = { w5dServer: ["token", "devGuid", "devCred"], webdav: ["password"], w5bTrello: ["token"], gxMs: ["accessToken", "refreshToken", "token"], gxDropbox: ["accessToken", "refreshToken", "token"], gxGoogle: ["accessToken", "refreshToken", "token"], syncEncKeys: "*", gxSources: "*", deltaNodeKey: ["key"] };
   Vault.SECRET_META = SECRET_META;
+  /** The secret fields of meta key k, also when k names a workspace's copy itself ("ws:<id>:deltaNodeKey", js/sync/sync-delta.js wsMeta). */
+  const specOf = k => { const m = /^(ws:[^:]+:)?([\w-]+)$/.exec(String(k)); return m ? SECRET_META[m[2]] : undefined; };
   if (TS && TS.meta && !TS.meta._rtc) {
     const M = TS.meta; const g0 = M.get.bind(M), s0 = M.set.bind(M), p0 = M.patch.bind(M);
     const full = k => ((M.WS_KEYS || []).includes(k) && typeof M.wsPrefix === "function" ? M.wsPrefix() : "") + k;
     const vname = (k, f) => "meta:" + full(k) + (f ? "#" + f : "");
     M.get = function (k, def) {
-      const spec = SECRET_META[k]; if (!spec) return g0(k, def);
+      const spec = specOf(k); if (!spec) return g0(k, def);
       if (spec === "*") { const s = Vault.peek(vname(k)); if (s == null) return g0(k, def); return SafeJSON.or(s, def); }
       const v = g0(k, undefined); const add = {}; let any = false;
       for (const f of spec) { const s = Vault.peek(vname(k, f)); if (s != null) { add[f] = s; any = true; } }
@@ -374,7 +381,7 @@
       return Object.assign({}, v && typeof v === "object" ? v : {}, add);
     };
     M.set = function (k, v) {
-      const spec = SECRET_META[k]; if (!spec) return s0(k, v);
+      const spec = specOf(k); if (!spec) return s0(k, v);
       if (spec === "*") { vset(vname(k), v == null ? null : JSON.stringify(v)); s0(k, undefined); return v; }
       if (v == null || typeof v !== "object") { spec.forEach(f => vset(vname(k, f), null)); return s0(k, v); }
       const copy = Object.assign({}, v);
@@ -383,7 +390,7 @@
       spec.forEach(f => { if (f in copy) { const x = copy[f]; vset(vname(k, f), x == null || x === "" ? null : typeof x === "string" ? x : JSON.stringify(x)); delete copy[f]; } else if (V.loaded && Vault.has(vname(k, f))) vset(vname(k, f), null); });
       s0(k, copy); return v;
     };
-    M.patch = function (k, obj) { if (SECRET_META[k]) return M.set(k, Object.assign({}, M.get(k, {}) || {}, obj)); return p0(k, obj); };
+    M.patch = function (k, obj) { if (specOf(k)) return M.set(k, Object.assign({}, M.get(k, {}) || {}, obj)); return p0(k, obj); };
     M._rtc = true;
     /* move plain credential fields of every workspace's meta into the vault (first load after the fix, and after the
        IndexedDB mirror restored an older copy) */

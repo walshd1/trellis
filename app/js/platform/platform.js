@@ -394,7 +394,8 @@ const TrellisPlatform = (() => {
     // a refused remove of a key that isn't there counts as done
     else if (SS) K = { get: k => SS.get({ key: k }).then(r => r && r.value, () => null), set: (k, v) => SS.set({ key: k, value: v }), del: k => SS.remove({ key: k }).catch(e => SS.get({ key: k }).then(r => { if (r && r.value) throw e; }, () => null)) };
     if (!V || !K || V.home) return;
-    const NAT = /^meta:(ws:[^:]+:)?(gxDropbox|gxMs)#refreshToken$/, IDX = "trellis-vault-native", DEL = IDX + "-del";
+    // wave L: the remembered sync keys and this device's sync-server credential go to the keychain too
+    const NAT = /^meta:(ws:[^:]+:)?(?:(?:gxDropbox|gxMs)#refreshToken|syncEncKeys|w5dServer#(?:token|devCred|devGuid))$/, IDX = "trellis-vault-native", DEL = IDX + "-del";
     const list = key => { try { const a = SJ.or(W.localStorage.getItem(key), []); return Array.isArray(a) ? a.filter(n => NAT.test(n)) : []; } catch (e) { return []; } };
     const put = (key, n, on) => { const a = list(key).filter(x => x !== n); if (on) a.push(n); try { if (a.length) W.localStorage.setItem(key, JSON.stringify(a)); else W.localStorage.removeItem(key); } catch (e) { /* */ } };
     const idx = () => list(IDX);
@@ -413,6 +414,7 @@ const TrellisPlatform = (() => {
       for (const n of list(DEL)) await N.del(n).catch(() => null);
       for (const n of idx()) { try { const v = await K.get("vault:" + n); if (v) V.adopt(n, v); } catch (e) { /* not there */ } }
       const known = idx(); for (const n of V.names()) if (NAT.test(n) && !known.includes(n)) await V.set(n, V.peek(n));
+      try { W.dispatchEvent(new CustomEvent("trellis-vault-change")); } catch (e) { /* readers that started earlier (js/sync/sync.js SyncEnc) read again */ }
       return mode;
     });
   })();

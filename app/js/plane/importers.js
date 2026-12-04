@@ -224,8 +224,14 @@ const PLI = (() => {
   });
 
   /* ---------------------------------------------------------------- pull requests: project settings, linking, panel */
-  const tokKey = pid => "trellis-plx-pr-token:" + pid;
-  const getTok = pid => { try { return localStorage.getItem(tokKey(pid)) || ""; } catch (e) { return ""; } };
+  /* the token is sealed in the vault (js/security/secrets-and-allowlists.js, "plx:<project>"), never plain localStorage */
+  const tokKey = pid => "plx:" + pid;
+  /** The project's pull-request token: from the vault, or a plain copy an older version left (moved into the vault on read). */
+  const getTok = pid => {
+    const V = window.TrellisVault; const v = V && V.peek(tokKey(pid)); if (v) return v;
+    let old = ""; try { old = localStorage.getItem("trellis-plx-pr-token:" + pid) || ""; if (old && V) { V.set(tokKey(pid), old); localStorage.removeItem("trellis-plx-pr-token:" + pid); } } catch (e) { /* no storage */ }
+    return old;
+  };
   P.psSections = P.psSections || [];
   P.psSections.push(p => {
     const c = p.prLink || { provider: "github", repo: "", base: "", map: {} }; const stl = P.projectStates(p.id);
@@ -279,7 +285,7 @@ const PLI = (() => {
   Object.assign(ACT, {
     "pli-pr": el => { const p = S.projects[el.dataset.pid]; if (!p) return; prCfg(p)[el.dataset.k] = el.value.trim(); saveProject(p); },
     "pli-pr-map": el => { const p = S.projects[el.dataset.pid]; if (!p) return; const c = prCfg(p); c.map = Object.assign({}, c.map, { [el.dataset.k]: el.value || undefined }); saveProject(p); },
-    "pli-tok": el => { try { if (el.value) localStorage.setItem(tokKey(el.dataset.pid), el.value); else localStorage.removeItem(tokKey(el.dataset.pid)); } catch (e) { toast(T("noStorage", "This device can't keep the token.")); } },
+    "pli-tok": el => { if (!window.TrellisVault) return toast(T("noStorage", "This device can't keep the token.")); TrellisVault.set(tokKey(el.dataset.pid), el.value || null); },
     "pli-pr-run": async el => { try { const r = await runLinks(el.dataset.pid); toast(T("linkedN", "Checked {prs} pull requests: {linked} newly linked, {moved} items moved.", r)); render(); } catch (e) { toast(String(e.message || e)); } },
   });
   DRAWER_SECTIONS.push(t => (LST(t.prs).length ? `<div class="pli-dr"><div class="section-t">${esc(T("pullRequests", "Pull requests"))}</div><div class="hstack pl-wrap">${t.prs.map(pr => `<a class="chip pli-prc pli-${esc(pr.state)}" href="${esc(/^https?:\/\//.test(pr.url) ? pr.url : "#")}" target="_blank" rel="noopener">${pr.provider === "gitlab" ? "!" : "#"}${esc(pr.number)} ${esc(pr.title.slice(0, 60))} · ${esc({ open: T("pr.open", "Opened"), merged: T("pr.merged", "Merged"), closed: T("pr.closed", "Closed") }[pr.state] || pr.state)}</a>`).join("")}</div></div>` : ""));
