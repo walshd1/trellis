@@ -13,8 +13,8 @@
           device B signs in with only the words
           (the server address is this page's own) and gets the library; wrong words are refused with a message; the device
           stores the derived token, never the words (then, at its first sync, its own device credential instead: j-devices);
-          A turns phrase sign-in off (after a confirmation) and the token stops working; B's device credential stays until it
-          is removed in Settings → Sync → Devices.
+          A turns phrase sign-in off (after a confirmation) and the token stops working; B, which the words added, is removed
+          with them (k-data), so its device credential stops working too.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/g-collab.smoke.js   (ONLY=GCO-03 runs one) */
 "use strict";
 const { chromium } = require("playwright");
@@ -159,7 +159,10 @@ async function startServer() {
       await A.p.click('#modalWrap [data-act="rp-off-go"]'); await A.p.waitForFunction(() => RecoveryPhrase.test.unregistered === 200, null, { timeout: 10000 });
       const st = await fetch(h.base + "/v1/recovery", { headers: { Authorization: "Bearer " + trp } });
       ok(st.status === 401, "after Turn off phrase sign-in the token no longer signs in: " + st.status);
-      ok((await fetch(h.base + "/v1/data", { headers: { Authorization: "Bearer " + kept.w.token } })).status === 200, "a device already added keeps its own credential (remove it in Settings → Sync → Devices)");
+      // k-data: turning phrase sign-in off also removes the devices the words added (B signed in with them), so B's own
+      // credential stops working too; devices added by approval or the setup key keep theirs (server DV-10, IPH-04)
+      const bAfter = (await fetch(h.base + "/v1/data", { headers: { Authorization: "Bearer " + kept.w.token } })).status;
+      ok(bAfter === 401 || bAfter === 403 || bAfter === 410, "a device the words added is removed with them: " + bAfter);
       const errs = [A, B].flatMap(D => D.p.errs); if (errs.length) throw new Error("page errors: " + errs.join(" | "));
     } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
     finally { for (const c of ctxs) await c.close().catch(() => {}); if (h) h.close(); }

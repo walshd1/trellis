@@ -162,7 +162,8 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.on("docsorg") && !Lazy.list().find(g => g.id === "docsorg").key), "docsorg: always on (no switch; loaded on first use)");
     ok(await ev(() => Lazy.on("database") && !Lazy.list().find(g => g.id === "database").key), "database: always on (no key)");
     ok(await ev(() => Lazy.on("calendar") && !Lazy.list().find(g => g.id === "calendar").key), "calendar: always on (no key; the calendar page, loaded on first draw or when idle)");
-    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "calendar", "cite", "slack", "gtasks", "devices"])), "every group's when is covered above");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "calendar", "cite", "slack", "gtasks", "devices", "a11y"])), "every group's when is covered above");
+    ok(await ev(() => Lazy.on("a11y") && !Lazy.list().find(g => g.id === "a11y").key), "a11y: always on (no key; dialog focus, row focus and the live region, loaded when idle)");
     ok(await ev(() => { const keep = S.settings; const at = s => { S.settings = s; try { return Lazy.on("gtasks"); } finally { S.settings = keep; } }; return [at({}), at({ featCalSync: false }), at({ featCalSync: true })].join(); }) === "true,false,true" && await ev(() => !Lazy.list().find(g => g.id === "gtasks").key), "gtasks: no switch of its own, on unless featCalSync is false");
   });
 
