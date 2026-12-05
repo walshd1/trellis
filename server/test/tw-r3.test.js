@@ -57,13 +57,21 @@ describe("TW3H before-write hook limits (round 3)", () => {
     // slower writes, while any serialisation of the batches still fails.
     const tb = Date.now(); assert.equal(await pull(500, 0, "calib-"), null); const base = Date.now() - tb;
     const DELAY = 1400, budget = Math.max(3000, base + 1.5 * DELAY);
+    // The write's own time ends when it resolves (not after the other writer, whose own single-task hook call takes the
+    // delay again). The other writer starts once all 10 batches are out (the write holds the lock: no fixed sleep that a
+    // loaded machine could outrun), and its wait for the lock ends when its own hook call arrives.
     hk.st.delay = DELAY; hk.got.length = 0; const t0 = Date.now();
-    const p1 = pull(500, 0, "slowok-"); await new Promise(r => setTimeout(r, 100));
-    const tR = Date.now(); const r2 = await h.api("POST", "/v1/tasks", { body: { title: "Waiting writer" } }); const waited = Date.now() - tR;
-    const e = await p1; const total = Date.now() - t0; hk.st.delay = 0;
+    let total = null; const p1 = pull(500, 0, "slowok-").then(e => { total = Date.now() - t0; return e; });
+    for (const end = Date.now() + 10000; hk.got.filter(g => g.n === 50).length < 10 && total === null && Date.now() < end;) await new Promise(r => setTimeout(r, 5));
+    assert.equal(total, null, "the write was still waiting for its batches when the other writer started");
+    const tR = Date.now(); const r2 = await h.api("POST", "/v1/tasks", { body: { title: "Waiting writer" } });
+    const e = await p1; hk.st.delay = 0;
     assert.equal(e, null, e && e.message); assert.equal((await stored("slowok-")).length, 500);
     assert.ok(total < budget, `the write took ${total} ms (budget ${Math.round(budget)} ms: the write alone took ${base} ms)`);
-    assert.ok(waited < budget + 200, `the other writer waited ${waited} ms (budget ${Math.round(budget + 200)} ms)`); assert.equal(r2.status, 201);
+    assert.equal(r2.status, 201, r2.text);
+    const own = hk.got.find(g => g.n === 1); assert.ok(own, "the other writer's task went past the hook");
+    const waited = own.at - tR;
+    assert.ok(waited < budget + 200, `the other writer waited ${waited} ms for the lock (budget ${Math.round(budget + 200)} ms)`);
     const calls = hk.got.filter(g => g.n === 50); assert.equal(calls.length, 10, "every batch was asked");
   });
   test("TW3H-03 a rejection in any batch still refuses the whole write (409)", async () => {
