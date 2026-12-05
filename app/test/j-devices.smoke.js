@@ -43,7 +43,11 @@ const PIN = "2468";
 /** The sync server serving this app/ on a free port with a fresh data folder → {base, close}. */
 async function startServer() {
   const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "jdv-smoke-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAIL_MAX: "0", TRELLIS_SYNC_PAIR_RATE_MAX: "100", TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX: "3" });
+  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAIL_MAX: "0", TRELLIS_SYNC_PAIR_RATE_MAX: "100", TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX: "3",
+    // JDS-11: the wrong codes are counted in a fixed window from the first one (60 s by default); on a starved machine the
+    // three wrong codes could straddle its end, the count started again and the fourth code got "no device waiting" instead
+    // of the lock. A 10-minute window keeps the three in one (the lock itself still lasts 1 minute)
+    TRELLIS_SYNC_RATE_WINDOW_MS: "600000" });
   const ch = spawn(process.execPath, [path.resolve(APP_DIR, "../server/src/server.js")], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
   const base = `http://localhost:${port}`; let up = false;
   for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(`http://127.0.0.1:${port}/index.html`).catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
