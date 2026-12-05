@@ -1,0 +1,273 @@
+# Trellis alerts (package o-ops). Every alert has severity (critical = page, warning = ticket, info), a summary, a
+# description and a runbook_url into docs/RUNBOOKS.md (what it means, how to check, how to fix).
+# Scrape jobs these rules expect (deploy/observability/prometheus/prometheus.yml, the Helm ServiceMonitor):
+#   trellis-node (every node and standby), trellis-proxy, trellis-control, trellis-blackbox (TLS / HTTPS probe).
+# The label trellis_pair groups a node with its standby (set by the scrape config); single and ha setups have one pair.
+# Metric names: server/src/node-metrics.js, server/src/metrics.js (STATS_SPECS: proxy and control). Checked by
+# deploy/test/observability.test.js.
+groups:
+  - name: trellis-availability
+    rules:
+      - alert: TrellisNodeDown
+        expr: up{job="trellis-node"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: A Trellis node (or standby) does not answer metrics scrapes
+          description: "{{ $labels.instance }} has been unreachable for 2 minutes."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisnodedown
+      - alert: TrellisProxyDown
+        expr: up{job="trellis-proxy"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: A Trellis routing proxy does not answer metrics scrapes
+          description: "{{ $labels.instance }} has been unreachable for 2 minutes."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisproxydown
+      - alert: TrellisNotReady
+        expr: (trellis_ready == 0) and on (instance) (trellis_ha_role{role="primary"} == 1)
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: A Trellis primary answers /ready with 503
+          description: "{{ $labels.instance }} is the primary but not ready (lost its data-directory lock, cannot write to disk, or is draining)."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisnotready
+      - alert: TrellisNoReadyPrimary
+        expr: sum by (trellis_pair) (trellis_ready{job="trellis-node"}) == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: No server of a Trellis pair is ready
+          description: "Pair {{ $labels.trellis_pair }} has no server answering /ready with 200: its libraries cannot sync."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisnoreadyprimary
+      - alert: TrellisReadyFlapping
+        expr: changes(trellis_ready[15m]) > 4
+        labels:
+          severity: warning
+        annotations:
+          summary: Readiness of a Trellis server keeps changing
+          description: "{{ $labels.instance }} changed its /ready answer {{ $value }} times in 15 minutes."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisreadyflapping
+      - alert: TrellisErrorRateHigh
+        expr: |
+          sum by (instance) (rate(trellis_http_requests_total{code_class="5xx"}[5m]))
+            / clamp_min(sum by (instance) (rate(trellis_http_requests_total[5m])), 1e-9) > 0.05
+          and sum by (instance) (rate(trellis_http_requests_total[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 5 % of a Trellis server's answers are server errors
+          description: "{{ $labels.instance }}: {{ $value | humanizePercentage }} of answers are 5xx."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trelliserrorratehigh
+      - alert: TrellisEventLoopLag
+        expr: nodejs_eventloop_lag_p99_seconds{job=~"trellis-.*"} > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The Node.js event loop of a Trellis process is lagging
+          description: "{{ $labels.instance }}: 99th percentile event-loop delay {{ $value | humanizeDuration }}."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trelliseventlooplag
+
+  - name: trellis-ha
+    rules:
+      - alert: TrellisStandbyLagHigh
+        expr: (trellis_ha_replication_lag_seconds > 60) and on (instance) (trellis_ha_role{role="standby"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: A Trellis standby is more than a minute behind its primary
+          description: "{{ $labels.instance }} last caught up {{ $value | humanizeDuration }} ago; a failover now would lose that much."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisstandbylaghigh
+      - alert: TrellisFenced
+        expr: trellis_ha_fenced == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: A Trellis server fenced itself (another primary has a higher epoch)
+          description: "{{ $labels.instance }} stopped serving: rebuild it as a standby or promote it on purpose."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisfenced
+      - alert: TrellisTwoPrimaries
+        expr: (count by (trellis_pair) (trellis_ha_role{role="primary"} == 1) > 1) or (max by (trellis_pair) (trellis_ha_alert{code="two_primaries"}) == 1)
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Two Trellis servers of one pair both act as primary
+          description: "Pair {{ $labels.trellis_pair }} has two primaries: split brain. Cut one off now."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellistwoprimaries
+      - alert: TrellisReplicationAlert
+        expr: max by (instance, code) (trellis_ha_alert{code=~"primary_epoch_lower|primary_unavailable|not_configured"}) == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: A Trellis standby raised a replication alert
+          description: "{{ $labels.instance }}: replication alert {{ $labels.code }}."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisreplicationalert
+
+  - name: trellis-cluster
+    rules:
+      - alert: TrellisControlNoLeader
+        expr: max(trellis_control_is_leader) < 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: No Trellis control replica holds the leadership lock
+          description: Administrator sign-in, sessions and node-map changes are unavailable until a control replica becomes leader.
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trelliscontrolnoleader
+      - alert: TrellisControlLeaseRenewFailures
+        expr: increase(trellis_control_lease_renew_failures_total[10m]) > 3
+        labels:
+          severity: warning
+        annotations:
+          summary: The Trellis control node keeps failing to renew its leadership lock
+          description: "{{ $labels.instance }}: {{ $value }} failed renewals in 10 minutes."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trelliscontrolleaserenewfailures
+      - alert: TrellisProxyNodeNotReady
+        expr: min by (node) (trellis_proxy_node_ready) == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The routing proxies see a Trellis node that is not ready
+          description: "Node {{ $labels.node }} answers /ready with an error: its libraries cannot sync."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisproxynodenotready
+      - alert: TrellisProxyUpstreamErrors
+        expr: sum by (node) (rate(trellis_proxy_upstream_errors_total[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: The routing proxies fail to reach a Trellis node
+          description: "Node {{ $labels.node }}: {{ $value }} failed forwards per second."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisproxyupstreamerrors
+      - alert: TrellisLibraryMoveStuck
+        expr: max by (namespace_hash_prefix) (trellis_proxy_move_lag_seconds) > 300
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: A library move between Trellis nodes is not catching up
+          description: "The move of library {{ $labels.namespace_hash_prefix }}… has lagged more than 5 minutes for 15 minutes."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellislibrarymovestuck
+
+  - name: trellis-capacity
+    rules:
+      - alert: TrellisDiskUsageHigh
+        expr: 1 - trellis_data_disk_available_bytes / trellis_data_disk_total_bytes > 0.8
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The data volume of a Trellis server is more than 80 % full
+          description: "{{ $labels.instance }}: {{ $value | humanizePercentage }} used."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisdiskusagehigh
+      - alert: TrellisDiskUsageCritical
+        expr: 1 - trellis_data_disk_available_bytes / trellis_data_disk_total_bytes > 0.9
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The data volume of a Trellis server is more than 90 % full
+          description: "{{ $labels.instance }}: {{ $value | humanizePercentage }} used; writes fail when it is full."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisdiskusagecritical
+      - alert: TrellisQuotaNearLimit
+        expr: trellis_quota_libraries_near_limit > 0
+        for: 30m
+        labels:
+          severity: info
+        annotations:
+          summary: A library uses 90 % or more of its storage budget
+          description: "{{ $labels.instance }}: {{ $value }} libraries near TRELLIS_SYNC_STORAGE_QUOTA_BYTES; uploads will be refused with 507."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisquotanearlimit
+
+  - name: trellis-security
+    rules:
+      - alert: TrellisAuthFailureSpike
+        expr: sum by (instance) (rate(trellis_auth_failures_total[5m])) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Many failed authentications on a Trellis server
+          description: "{{ $labels.instance }}: {{ $value }} failed sign-ins per second (someone guessing tokens, or a device with an old token)."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisauthfailurespike
+      - alert: TrellisLockoutSpike
+        expr: sum by (instance) (increase(trellis_auth_lockouts_total[15m])) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: Many client addresses were locked out
+          description: "{{ $labels.instance }}: {{ $value }} lock-outs in 15 minutes."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellislockoutspike
+      - alert: TrellisAdminSignInFailures
+        expr: sum by (instance) (increase(trellis_admin_auth_failures_total[15m])) > 5 or sum by (instance) (increase(trellis_admin_lockouts_total[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Failed administrator sign-ins (or an administrator lock-out)
+          description: "{{ $labels.instance }}: check the audit log (result: fail) on the admin page."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisadminsigninfailures
+      - alert: TrellisAuditChainBroken
+        expr: trellis_audit_chain_ok == 0
+        labels:
+          severity: critical
+        annotations:
+          summary: The audit log's hash chain does not verify
+          description: "{{ $labels.instance }}: a line of _audit.log was edited, removed or inserted. Treat it as a possible intrusion."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisauditchainbroken
+      - alert: TrellisTLSCertExpiringSoon
+        expr: probe_ssl_earliest_cert_expiry{job="trellis-blackbox"} - time() < 14 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: The HTTPS certificate of the Trellis address expires within 14 days
+          description: "{{ $labels.instance }}: expires in {{ $value | humanizeDuration }}; automatic renewal is not working."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellistlscertexpiringsoon
+      - alert: TrellisTLSProbeFailing
+        expr: probe_success{job="trellis-blackbox"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The public Trellis address does not answer over HTTPS
+          description: "{{ $labels.instance }}: the HTTPS probe of /health fails (DNS, certificate, proxy or server)."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellistlsprobefailing
+
+  - name: trellis-operations
+    rules:
+      - alert: TrellisBackupTooOld
+        expr: (time() - trellis_backup_last_success_timestamp_seconds > 26 * 3600) and on (instance) (trellis_ha_role{role="primary"} == 1)
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: No successful backup of a Trellis primary in the last 26 hours
+          description: "{{ $labels.instance }}: the last recorded backup is {{ $value | humanizeDuration }} old (never, if it is decades)."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisbackuptooold
+      - alert: TrellisJobFailing
+        expr: sum by (instance, task) (increase(trellis_job_failures_total[1h])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: A background job of a Trellis server keeps failing
+          description: "{{ $labels.instance }}: job {{ $labels.task }} failed {{ $value }} times in the last hour."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisjobfailing
+      - alert: TrellisMetricsSeriesDropped
+        expr: increase(trellis_metrics_series_dropped_total[1h]) > 0
+        labels:
+          severity: info
+        annotations:
+          summary: A Trellis metric hit its cardinality cap
+          description: "{{ $labels.instance }}: metric {{ $labels.metric }} dropped new series; some breakdowns are incomplete."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellismetricsseriesdropped

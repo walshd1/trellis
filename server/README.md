@@ -151,6 +151,16 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_REPLICA_SCAN_MS` | 60000 | How often the primary scans the data directory for changes no writer reported (`0` = never). |
 | `TRELLIS_SYNC_REPLICA_RECONCILE_MS` | 1800000 | How often a standby compares its whole copy with the primary's manifest (`0` = only at start). |
 | `TRELLIS_SYNC_READY_TIMEOUT_MS` | 2000 | Time the `/ready` probe write may take before the answer is `503 disk`. |
+| `TRELLIS_SHUTDOWN_GRACE_MS` | 20000 | How long a `SIGTERM` / `SIGINT` drain waits for open requests before cutting them (at most 600000). `/ready` answers `503 draining` at once, live-update streams get a reconnect hint, background jobs stop; the process exits 0. A second signal exits at once. Keep the orchestrator's grace (Compose `stop_grace_period`, Kubernetes `terminationGracePeriodSeconds`) longer. |
+| `TRELLIS_METRICS` | off | `1` starts a Prometheus metrics listener (`GET /metrics`, text format 0.0.4) on its own address, never on the API port. Metric names and labels: [docs/OPERATIONS.md "Metrics"](../docs/OPERATIONS.md#metrics). |
+| `TRELLIS_METRICS_ADDR` | `127.0.0.1:9464` | Address of the metrics listener (`host:port`). Anything but loopback needs a metrics token, or the server refuses to start. |
+| `TRELLIS_METRICS_TOKEN` | (none) | Bearer token Prometheus must send (at least 16 characters); compared in constant time. Prefer `TRELLIS_METRICS_TOKEN_FILE`. |
+| `TRELLIS_METRICS_TOKEN_FILE` | (none) | File holding the metrics token (a Docker / Kubernetes secret). |
+| `TRELLIS_METRICS_AUDIT_VERIFY_MS` | 900000 | How often the metrics module verifies the audit log's hash chain (`trellis_audit_chain_ok`). |
+| `TRELLIS_OTLP_TRACES_URL` | (none: tracing off) | OTLP/HTTP JSON endpoint for request traces (e.g. `http://otel-collector:4318/v1/traces`); http or https, no credentials in the URL. Spans carry only the method, the route group and the status. |
+| `TRELLIS_OTLP_TRACES_SAMPLE` | 0.1 | Share of requests traced (0 to 1). A trusted proxy's `traceparent` keeps its sampling decision. |
+| `TRELLIS_OTLP_TRACES_AUTH_FILE` | (none) | File whose content is sent as the `Authorization` header to the trace endpoint. |
+| `TRELLIS_HEALTHCHECK_PORT` / `TRELLIS_HEALTHCHECK_PATH` | `PORT` / `/ready` | What the image's health check (`src/healthcheck.js`) asks on 127.0.0.1: 200 is healthy, and so is a standby's `503 standby`. |
 | `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` | off | `1` allows administrator sign-in at `/admin` over plain http to a host that is not loopback (a trusted network without TLS). Off: such sign-ins are refused with `https_required`. |
 | `TRELLIS_SYNC_ADMIN_ISSUER` | `Trellis sync` | The name authenticator apps show for this server's TOTP entry (also the WebAuthn relying-party name for passkeys). |
 | `TRELLIS_SYNC_ADMIN_RP_ID` | the request's host name | The WebAuthn RP id of administrator passkeys: a domain name, never an IP address (open `/admin` by name, or `localhost`). Set it when the page is reached under several names; a passkey works only under its RP id and its subdomains. |

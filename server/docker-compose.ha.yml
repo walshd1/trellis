@@ -1,0 +1,119 @@
+# Trellis Sync Server with a warm standby (package n-ha) on one Docker host, behind Caddy, hardened (package o-ops).
+#   1. cp .env.example .env; fill in TRELLIS_SYNC_DOMAIN, TRELLIS_SYNC_TOKENS and TRELLIS_SYNC_REPLICA_TOKEN
+#      (32+ random characters: openssl rand -hex 32)
+#   2. docker compose -f docker-compose.ha.yml up -d
+# Caddy sends traffic to whichever server answers /ready with 200 (exactly one: the primary), so a promotion needs no DNS
+# change:  docker compose -f docker-compose.ha.yml exec trellis-standby /usr/local/bin/node /app/src/server.js promote --data /data
+# Two containers on ONE host protect against a crashed process or a bad data directory, not against losing the host: for
+# that, run the standby on a second machine (docs/OPERATIONS.md "High availability") or use the Helm chart's ha mode.
+# The two talk plain http on the private Compose network (TRELLIS_SYNC_REPLICA_ALLOW_HTTP=1); never expose it.
+
+x-trellis-hardening: &trellis-hardening
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 256
+  mem_limit: 1g
+  init: true
+  user: "1000:1000"
+  restart: unless-stopped
+  stop_grace_period: 30s
+  healthcheck:
+    test: ["CMD", "/usr/local/bin/node", "/app/src/healthcheck.js"]
+    interval: 30s
+    timeout: 5s
+    start_period: 20s
+    retries: 3
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+x-trellis-image: &trellis-image
+  build:
+    context: ..
+    dockerfile: server/Dockerfile
+    args:
+      NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694}
+  image: ${TRELLIS_IMAGE:-trellis-sync-server:local}
+  env_file: .env
+
+services:
+  trellis-primary:
+    <<: [*trellis-hardening, *trellis-image]
+    environment:
+      TRELLIS_SYNC_DATA_DIR: /data
+      TRELLIS_SYNC_PUBLIC_URL: https://${TRELLIS_SYNC_DOMAIN}
+      TRELLIS_SYNC_TRUST_PROXY: "1"
+      TRELLIS_SYNC_ROLE: primary
+      # the peer check fences this server if the standby was promoted meanwhile (higher epoch)
+      TRELLIS_SYNC_PEER: http://trellis-standby:8787
+      TRELLIS_SYNC_REPLICA_ALLOW_HTTP: "1"
+      TRELLIS_SHUTDOWN_GRACE_MS: "20000"
+      # metrics: off unless .env sets TRELLIS_METRICS=1 (and TRELLIS_METRICS_TOKEN: required off loopback)
+      TRELLIS_METRICS_ADDR: 0.0.0.0:9464
+    volumes:
+      - trellis-primary-data:/data
+    expose:
+      - "8787"
+
+  trellis-standby:
+    <<: [*trellis-hardening, *trellis-image]
+    environment:
+      TRELLIS_SYNC_DATA_DIR: /data
+      TRELLIS_SYNC_PUBLIC_URL: https://${TRELLIS_SYNC_DOMAIN}
+      TRELLIS_SYNC_TRUST_PROXY: "1"
+      TRELLIS_SYNC_ROLE: standby
+      TRELLIS_SYNC_REPLICA_FROM: http://trellis-primary:8787
+      TRELLIS_SYNC_PEER: http://trellis-primary:8787
+      TRELLIS_SYNC_REPLICA_ALLOW_HTTP: "1"
+      TRELLIS_SHUTDOWN_GRACE_MS: "20000"
+      # metrics: off unless .env sets TRELLIS_METRICS=1 (and TRELLIS_METRICS_TOKEN: required off loopback)
+      TRELLIS_METRICS_ADDR: 0.0.0.0:9464
+    volumes:
+      - trellis-standby-data:/data
+    expose:
+      - "8787"
+    depends_on:
+      - trellis-primary
+
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      - trellis-primary
+      - trellis-standby
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      TRELLIS_SYNC_DOMAIN: ${TRELLIS_SYNC_DOMAIN}
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,nosuid,nodev
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    volumes:
+      - ./Caddyfile.ha:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  trellis-primary-data:
+  trellis-standby-data:
+  caddy-data:
+  caddy-config:

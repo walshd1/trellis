@@ -1,36 +1,99 @@
-# Example: Trellis Sync Server behind Caddy (automatic HTTPS via Let's Encrypt).
+# Trellis Sync Server behind Caddy (automatic HTTPS via Let's Encrypt), hardened (package o-ops).
 #   1. cp .env.example .env   and fill in TRELLIS_SYNC_DOMAIN + TRELLIS_SYNC_TOKENS
 #   2. point the domain's DNS A/AAAA record at this host (ports 80 and 443 open)
 #   3. docker compose up -d
+# Other layouts: docker-compose.ha.yml (primary + warm standby), docker-compose.cluster.yml (proxy + control + 2 nodes),
+# and the observability profile (Prometheus, Alertmanager, Grafana):
+#   docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile observability up -d
+# docs/OPERATIONS.md "Docker hardening" explains each setting; deploy/test/docker-static.test.js and container.test.js check them.
+
+# Settings every Trellis container gets: read-only root, a small tmpfs for /tmp, no capabilities, no privilege gain,
+# process and memory limits, an init process, the image's health check, a restart policy, a drain-sized stop grace and
+# rotated logs. Raise mem_limit for large libraries or many attachments.
+x-trellis-hardening: &trellis-hardening
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 256
+  mem_limit: 1g
+  init: true
+  user: "1000:1000"
+  restart: unless-stopped
+  # the node drains for up to TRELLIS_SHUTDOWN_GRACE_MS (20 s by default) before it exits; Docker waits this long
+  stop_grace_period: 30s
+  healthcheck:
+    test: ["CMD", "/usr/local/bin/node", "/app/src/healthcheck.js"]
+    interval: 30s
+    timeout: 5s
+    start_period: 20s
+    retries: 3
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
 services:
   trellis-sync:
+    <<: *trellis-hardening
     # The image also contains the Trellis web app (served at /), so it is built from the repository root.
+    # Released images: ghcr.io/walshd1/trellis-sync-server:<version> (signed; docs/OPERATIONS.md "Verify the image").
     build:
       context: ..
       dockerfile: server/Dockerfile
-    image: trellis-sync-server:latest
-    restart: unless-stopped
+      args:
+        # behind a Docker Hub rate limit: NODE_IMAGE=mirror.gcr.io/library/node:22-alpine@sha256:<same digest>
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694}
+    image: ${TRELLIS_IMAGE:-trellis-sync-server:local}
     env_file: .env
     environment:
       TRELLIS_SYNC_DATA_DIR: /data
       TRELLIS_SYNC_PUBLIC_URL: https://${TRELLIS_SYNC_DOMAIN}
-      # Caddy is the only peer, so forwarded client IPs can be trusted for rate limiting.
+      # Caddy is the only peer, so forwarded client IPs (and X-Request-Id) can be trusted.
       TRELLIS_SYNC_TRUST_PROXY: "1"
+      TRELLIS_SHUTDOWN_GRACE_MS: "20000"
+      # metrics: off unless .env sets TRELLIS_METRICS=1 (and TRELLIS_METRICS_TOKEN: required off loopback)
+      TRELLIS_METRICS_ADDR: 0.0.0.0:9464
     volumes:
       - trellis-data:/data
     expose:
       - "8787"
 
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     depends_on:
       - trellis-sync
     ports:
       - "80:80"
       - "443:443"
+      - "443:443/udp"
     environment:
       TRELLIS_SYNC_DOMAIN: ${TRELLIS_SYNC_DOMAIN}
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,nosuid,nodev
+    cap_drop: [ALL]
+    # Caddy binds ports 80 and 443 inside the container
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

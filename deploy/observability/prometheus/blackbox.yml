@@ -1,0 +1,14 @@
+# Blackbox exporter modules for Trellis (package o-ops): an HTTPS GET of /health that must answer 200 over TLS with a
+# valid certificate. probe_ssl_earliest_cert_expiry feeds the TrellisTLSCertExpiringSoon alert.
+modules:
+  https_health:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      fail_if_not_ssl: true
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true
+      headers:
+        User-Agent: trellis-blackbox-probe

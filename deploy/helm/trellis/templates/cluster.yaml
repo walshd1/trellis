@@ -1,0 +1,275 @@
+{{- if eq .Values.mode "cluster" }}
+{{- $fn := include "trellis.fullname" . -}}
+# ---------- routing proxies (stateless; several replicas) ----------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fn }}-proxy
+  labels:
+    {{- include "trellis.labels" . | nindent 4 }}
+    app.kubernetes.io/component: proxy
+spec:
+  {{- if not .Values.proxy.autoscaling.enabled }}
+  replicas: {{ .Values.proxy.replicas }}
+  {{- end }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels:
+      {{- include "trellis.selector" (dict "ctx" . "component" "proxy") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "trellis.labels" . | nindent 8 }}
+        app.kubernetes.io/component: proxy
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- include "trellis.podCommon" . | nindent 6 }}
+      automountServiceAccountToken: false
+      {{- include "trellis.spread" (dict "ctx" . "component" "proxy") | nindent 6 }}
+      containers:
+        - name: trellis
+          image: {{ include "trellis.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["proxy"]
+          ports:
+            - { name: http, containerPort: 8787, protocol: TCP }
+            {{- if .Values.metrics.enabled }}
+            - { name: metrics, containerPort: {{ .Values.metrics.port }}, protocol: TCP }
+            {{- end }}
+          env:
+            - name: PORT
+              value: "8787"
+            - name: TRELLIS_PROXY_MAP
+              value: control
+            - name: TRELLIS_PROXY_CONTROL_URL
+              value: {{ printf "http://%s-control:8788" $fn | quote }}
+            - name: TRELLIS_PROXY_TRUSTED_HOPS
+              value: {{ .Values.proxy.trustedHops | quote }}
+            - name: TRELLIS_PROXY_NODE_TOKEN
+              valueFrom:
+                secretKeyRef: { name: {{ include "trellis.secretName" . }}, key: node-token }
+            - name: TRELLIS_SHUTDOWN_GRACE_MS
+              value: {{ include "trellis.graceMs" . | quote }}
+            {{- include "trellis.metricsEnv" . | nindent 12 }}
+            {{- with .Values.proxy.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- include "trellis.probes" . | nindent 10 }}
+          resources:
+            {{- toYaml .Values.proxy.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: secrets, mountPath: /run/secrets/trellis, readOnly: true }
+      volumes:
+        {{- include "trellis.secretVolume" (dict "ctx" . "tokens" false) | nindent 8 }}
+{{- if .Values.proxy.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $fn }}-proxy
+  labels:
+    {{- include "trellis.labels" . | nindent 4 }}
+    app.kubernetes.io/component: proxy
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $fn }}-proxy
+  minReplicas: {{ .Values.proxy.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.proxy.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.proxy.autoscaling.targetCPUUtilizationPercentage }}
+  behavior:
+    scaleDown:
+      # proxies hold long-lived streams: scale down slowly
+      stabilizationWindowSeconds: 300
+      policies:
+        - { type: Pods, value: 1, periodSeconds: 120 }
+{{- end }}
+---
+# ---------- control node (one active replica, held by a Lease) ----------
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $fn }}-control
+  labels:
+    {{- include "trellis.labels" . | nindent 4 }}
+    app.kubernetes.io/component: control
+automountServiceAccountToken: false
+---
+# leadership: read and renew its own Lease; "create" cannot be limited to a name, everything else is
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fn }}-control-lease
+  labels:
+    {{- include "trellis.labels" . | nindent 4 }}
+    app.kubernetes.io/component: control
+rules:
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["create"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    resourceNames: [{{ .Values.control.leaseName | quote }}]
+    verbs: ["get", "watch", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fn }}-control-lease
+  labels:
+    {{- include "trellis.labels" . | nindent 4 }}
+    app.kubernetes.io/component: control
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fn }}-control-lease
+subjects:
+  - kind: ServiceAccount
+    name: {{ $fn }}-control
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $fn }}-control-data
+  labels:
+    {{- include "trellis.labels" . | nindent 4 }}
+    app.kubernetes.io/component: control
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    {{- toYaml .Values.control.persistence.accessModes | nindent 4 }}
+  {{- with .Values.control.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.control.persistence.size }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fn }}-control
+  labels:
+    {{- include "trellis.labels" . | nindent 4 }}
+    app.kubernetes.io/component: control
+spec:
+  replicas: {{ .Values.control.replicas }}
+  {{- if has "ReadWriteMany" .Values.control.persistence.accessModes }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  {{- else }}
+  {{- if gt (int .Values.control.replicas) 1 }}{{ fail "control.replicas > 1 needs control.persistence.accessModes [ReadWriteMany]" }}{{ end }}
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "trellis.selector" (dict "ctx" . "component" "control") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "trellis.labels" . | nindent 8 }}
+        app.kubernetes.io/component: control
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "trellis.podCommon" . | nindent 6 }}
+      serviceAccountName: {{ $fn }}-control
+      # the Lease API needs the in-cluster token (only this pod gets one)
+      automountServiceAccountToken: true
+      {{- include "trellis.spread" (dict "ctx" . "component" "control") | nindent 6 }}
+      containers:
+        - name: trellis
+          image: {{ include "trellis.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["control"]
+          ports:
+            - { name: http, containerPort: 8788, protocol: TCP }
+            {{- if .Values.metrics.enabled }}
+            - { name: metrics, containerPort: {{ .Values.metrics.port }}, protocol: TCP }
+            {{- end }}
+          env:
+            - name: PORT
+              value: "8788"
+            - name: TRELLIS_CONTROL_DATA_DIR
+              value: /data
+            - name: TRELLIS_CONTROL_LOCK
+              value: k8s-lease
+            - name: TRELLIS_CONTROL_LEASE_NAME
+              value: {{ .Values.control.leaseName | quote }}
+            - name: TRELLIS_PROXY_NODE_TOKEN
+              valueFrom:
+                secretKeyRef: { name: {{ include "trellis.secretName" . }}, key: node-token }
+            - name: TRELLIS_SHUTDOWN_GRACE_MS
+              value: {{ include "trellis.graceMs" . | quote }}
+            - name: TRELLIS_HEALTHCHECK_PORT
+              value: "8788"
+            {{- include "trellis.metricsEnv" . | nindent 12 }}
+            {{- with .Values.control.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- include "trellis.probes" . | nindent 10 }}
+          resources:
+            {{- toYaml .Values.control.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+            - { name: secrets, mountPath: /run/secrets/trellis, readOnly: true }
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $fn }}-control-data
+        {{- include "trellis.secretVolume" (dict "ctx" . "tokens" false) | nindent 8 }}
+{{- if .Values.pdb.enabled }}
+{{- range $c := list "proxy" "control" }}
+{{- $replicas := ternary (int $.Values.proxy.autoscaling.minReplicas) (int $.Values.proxy.replicas) $.Values.proxy.autoscaling.enabled }}
+{{- if eq $c "control" }}{{ $replicas = int $.Values.control.replicas }}{{ end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $fn }}-{{ $c }}
+  labels:
+    {{- include "trellis.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $c }}
+spec:
+  {{- if gt $replicas 1 }}
+  minAvailable: 1
+  {{- else }}
+  maxUnavailable: 1
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "trellis.selector" (dict "ctx" $ "component" $c) | nindent 6 }}
+{{- end }}
+{{- end }}
+{{- end }}

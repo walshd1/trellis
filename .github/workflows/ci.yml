@@ -43,6 +43,30 @@ jobs:
         working-directory: server
         run: node --test test/*.test.js
 
+  deploy:
+    # Helm chart and rendered manifests (Kubernetes v1.31.4 schemas + policy), Compose / Dockerfile hardening, alert rules,
+    # runbooks and dashboards; promtool, amtool and caddy validate from their pinned images. The image itself is built,
+    # run and scanned by .github/workflows/container.yml. deploy/test/README.md.
+    name: Deploy configuration (Helm, Compose, alerts)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Generated files are current (rendered manifests, schemas, dashboards)
+        run: |
+          node scripts/k8s-render.js --check
+          node scripts/k8s-schemas.js --check
+          node scripts/grafana-dashboards.js --check
+      - name: Deploy tests
+        run: node --test deploy/test/k8s.test.js deploy/test/observability.test.js deploy/test/docker-static.test.js deploy/test/tools.test.js
+
   app-unit:
     name: App unit tests
     runs-on: ubuntu-latest

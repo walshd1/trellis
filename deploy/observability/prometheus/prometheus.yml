@@ -1,0 +1,77 @@
+# Prometheus for the Trellis Docker Compose layouts (server/docker-compose.observability.yml; package o-ops).
+# It finds the Trellis containers by their Compose service names (names that do not exist in your layout simply give no
+# targets), scrapes their separate metrics listener (port 9464) with the bearer token in /run/secrets/metrics_token, and
+# loads the alert and SLO rules. On Kubernetes use the Helm chart's ServiceMonitor and PrometheusRule instead.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+  external_labels:
+    trellis_setup: compose
+
+rule_files:
+  - /etc/prometheus/rules/*.rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # every node and standby: single (trellis-sync), ha (trellis-primary, trellis-standby), cluster (trellis-node-N)
+  - job_name: trellis-node
+    authorization:
+      credentials_file: /run/secrets/metrics_token
+    dns_sd_configs:
+      - names: [trellis-sync, trellis-primary, trellis-standby, trellis-node-1, trellis-node-2]
+        type: A
+        port: 9464
+        refresh_interval: 30s
+    relabel_configs:
+      - source_labels: [__meta_dns_name]
+        target_label: instance
+      # trellis_pair: a node and its standby share one; single and ha setups have one pair, "main"
+      - source_labels: [__meta_dns_name]
+        regex: trellis-(node-[0-9]+)
+        target_label: trellis_pair
+        replacement: $1
+      - source_labels: [__meta_dns_name]
+        regex: trellis-(sync|primary|standby)
+        target_label: trellis_pair
+        replacement: main
+
+  - job_name: trellis-proxy
+    authorization:
+      credentials_file: /run/secrets/metrics_token
+    dns_sd_configs:
+      - names: [trellis-proxy]
+        type: A
+        port: 9464
+        refresh_interval: 30s
+
+  - job_name: trellis-control
+    authorization:
+      credentials_file: /run/secrets/metrics_token
+    dns_sd_configs:
+      - names: [trellis-control]
+        type: A
+        port: 9464
+        refresh_interval: 30s
+
+  # HTTPS probe of the public address (certificate expiry, reachability): edit targets/blackbox.yml
+  - job_name: trellis-blackbox
+    metrics_path: /probe
+    params:
+      module: [https_health]
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/blackbox.yml]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9090"]

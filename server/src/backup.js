@@ -34,6 +34,10 @@ const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security"); // prototype keys dropped, size and depth bounded
 
 const LOCK_FILE = "_server.lock";
+/* DATA_DIR/_backup-status.json: {at, files, settled} of the last successful backup (package o-ops). The metrics read it
+   (trellis_backup_last_success_timestamp_seconds; alert TrellisBackupTooOld). Another backup tool can write the same
+   file ({"at": "<ISO time>"}). Never copied into a backup itself. */
+const STATUS_FILE = "_backup-status.json";
 const FORMAT = "trellis-backup";
 const MAX_PASSES = 6;
 const sha256File = f => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
@@ -47,7 +51,7 @@ function listFiles(dir, opts = {}, rel = "", out = []) {
   for (const e of entries) {
     const r = rel ? rel + "/" + e.name : e.name;
     if (e.isDirectory()) { if (!rel && (e.name === "models" && !opts.models || e.name.startsWith("_before-restore-"))) continue; listFiles(dir, opts, r, out); }
-    else if (e.isFile() && !e.name.endsWith(".tmp") && r !== LOCK_FILE) out.push(r);
+    else if (e.isFile() && !e.name.endsWith(".tmp") && r !== LOCK_FILE && r !== STATUS_FILE) out.push(r);
   }
   return out;
 }
@@ -93,7 +97,19 @@ function backup(dataDir, dest, opts = {}) {
   let version = null; try { version = require("../package.json").version; } catch (e) { /* not packaged */ }
   const manifest = { format: FORMAT, v: 1, createdAt: new Date().toISOString(), server: version, source: path.resolve(dataDir), settled: !todo.length, passes, files };
   fs.writeFileSync(path.join(dir, "backup.json"), JSON.stringify(manifest, null, 1) + "\n", { mode: 0o600 });
+  writeStatus(dataDir, { at: manifest.createdAt, files: files.length, settled: manifest.settled });
   return { dir, files: files.length, passes, settled: !todo.length };
+}
+
+/** Record a successful backup in DATA_DIR/_backup-status.json (best effort: a read-only data directory only loses the
+ *  metric, never the backup). */
+function writeStatus(dataDir, st) {
+  const f = path.join(dataDir, STATUS_FILE);
+  try { fs.writeFileSync(f + ".tmp", JSON.stringify(st) + "\n", { mode: 0o600 }); fs.renameSync(f + ".tmp", f); } catch (e) { /* see above */ }
+}
+/** The last successful backup's time in ms since the epoch, or null (no status file, or no valid "at" in it). */
+function lastBackupAt(dataDir) {
+  try { const j = safeJsonParse(fs.readFileSync(path.join(dataDir, STATUS_FILE), "utf8")); const t = Date.parse(j && j.at); return Number.isFinite(t) ? t : null; } catch (e) { return null; }
 }
 
 /** Check a backup folder against its backup.json → {manifest, files}; throws naming the first missing or changed file. */
@@ -171,4 +187,4 @@ function main(argv, env = process.env, out = console) {
   } catch (e) { out.error(`trellis-sync: ${e.message}`); return 1; }
 }
 
-module.exports = { backup, restore, verify, main, liveServer, LOCK_FILE };
+module.exports = { backup, restore, verify, main, liveServer, lastBackupAt, LOCK_FILE, STATUS_FILE };

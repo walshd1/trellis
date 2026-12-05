@@ -1,0 +1,59 @@
+{{- if and .Values.metrics.enabled .Values.metrics.serviceMonitor.enabled }}
+# Prometheus Operator: scrape every metrics Service of this release with the metrics token; job names come from the
+# Service label trellis.dev/job (trellis-node, trellis-proxy, trellis-control), which the alert rules expect.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "trellis.fullname" . }}
+  labels:
+    {{- include "trellis.labels" . | nindent 4 }}
+    {{- with .Values.metrics.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  jobLabel: trellis.dev/job
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "trellis.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      trellis.dev/metrics: "true"
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ .Values.metrics.serviceMonitor.interval }}
+      scheme: http
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ include "trellis.secretName" . }}
+          key: metrics-token
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: instance
+        # trellis_pair: a node and its standby share one ("main" in single / ha, node-<index> in cluster)
+        - sourceLabels: [__meta_kubernetes_pod_label_trellis_dev_pair]
+          regex: (.+)
+          targetLabel: trellis_pair
+        - sourceLabels: [__meta_kubernetes_pod_label_trellis_dev_pair, __meta_kubernetes_pod_label_apps_kubernetes_io_pod_index]
+          regex: ;(.+)
+          targetLabel: trellis_pair
+          replacement: node-$1
+{{- end }}
+{{- if .Values.metrics.prometheusRule.enabled }}
+---
+# The alert and SLO rules of deploy/observability/rules (copied into the chart's files/rules; a test keeps them equal).
+{{- $slo := .Files.Get "files/rules/trellis-slo.rules.yml" | fromYaml }}
+{{- $alerts := .Files.Get "files/rules/trellis-alerts.rules.yml" | fromYaml }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "trellis.fullname" . }}
+  labels:
+    {{- include "trellis.labels" . | nindent 4 }}
+    {{- with .Values.metrics.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    {{- concat $slo.groups $alerts.groups | toYaml | nindent 4 }}
+{{- end }}

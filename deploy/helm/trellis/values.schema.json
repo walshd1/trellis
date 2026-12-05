@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Trellis Helm chart values (package o-ops; every value is documented in values.yaml)",
+  "type": "object",
+  "required": ["mode", "image", "secrets", "securityContext", "podSecurityContext"],
+  "properties": {
+    "mode": { "enum": ["single", "ha", "cluster"] },
+    "image": {
+      "type": "object",
+      "required": ["repository"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "not": { "const": "latest" } },
+        "digest": { "type": "string", "pattern": "^(|sha256:[0-9a-f]{64})$" },
+        "pullPolicy": { "enum": ["IfNotPresent", "Always", "Never"] }
+      }
+    },
+    "existingSecret": { "type": "string" },
+    "secrets": {
+      "type": "object",
+      "properties": {
+        "create": { "type": "boolean" },
+        "tokens": { "type": "string" },
+        "replicaToken": { "type": "string" },
+        "nodeToken": { "type": "string" },
+        "metricsToken": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "config": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$" },
+      "additionalProperties": { "type": ["string", "number", "boolean"] }
+    },
+    "shutdownGraceSeconds": { "type": "integer", "minimum": 1, "maximum": 600 },
+    "preStopSleepSeconds": { "type": "integer", "minimum": 0, "maximum": 120 },
+    "node": { "type": "object" },
+    "standby": { "type": "object", "properties": { "enabled": { "type": "boolean" } } },
+    "proxy": {
+      "type": "object",
+      "properties": {
+        "replicas": { "type": "integer", "minimum": 1 },
+        "trustedHops": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "control": { "type": "object", "properties": { "replicas": { "type": "integer", "minimum": 1 } } },
+    "cluster": { "type": "object", "properties": { "nodes": { "type": "integer", "minimum": 1 } } },
+    "podSecurityContext": {
+      "type": "object",
+      "required": ["runAsNonRoot"],
+      "properties": { "runAsNonRoot": { "const": true }, "runAsUser": { "type": "integer", "minimum": 1 } }
+    },
+    "securityContext": {
+      "type": "object",
+      "required": ["allowPrivilegeEscalation", "readOnlyRootFilesystem", "capabilities"],
+      "properties": {
+        "allowPrivilegeEscalation": { "const": false },
+        "readOnlyRootFilesystem": { "const": true },
+        "privileged": { "const": false },
+        "runAsNonRoot": { "const": true },
+        "capabilities": {
+          "type": "object",
+          "required": ["drop"],
+          "properties": { "drop": { "type": "array", "contains": { "const": "ALL" } }, "add": { "type": "array", "maxItems": 0 } }
+        }
+      }
+    },
+    "service": { "type": "object", "properties": { "port": { "type": "integer", "minimum": 1, "maximum": 65535 } } },
+    "ingress": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "host": { "type": "string" } } },
+    "metrics": {
+      "type": "object",
+      "properties": { "enabled": { "type": "boolean" }, "port": { "type": "integer", "minimum": 1, "maximum": 65535 } }
+    },
+    "networkPolicy": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "clientFrom": { "type": "array" } } }
+  }
+}

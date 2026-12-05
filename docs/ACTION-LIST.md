@@ -137,6 +137,22 @@ set it up. The full runbook is in [OPERATIONS.md](OPERATIONS.md#high-availabilit
   device, then rebuild the old primary with `trellis-sync-server standby --from https://<new-primary>`.
 - Monitor `/ready` on both servers (exactly one answers 200) and the standby's lag.
 
+### 10. Containers, Kubernetes and monitoring (when you deploy that way)
+The image, Compose files, Helm chart, metrics, alerts and runbooks are built and were tested here (Docker and a real k3s).
+What only you can do:
+- **First image release:** push a `v*` tag so `.github/workflows/container.yml` builds, scans (Trivy), signs (cosign) and
+  publishes the amd64 + arm64 image to GHCR. Make the GHCR package public (or give clusters an image pull secret), and
+  deploy by digest after `cosign verify` ([OPERATIONS.md](OPERATIONS.md) "Verify the image").
+- **Kubernetes:** 1.30 or newer, a network plugin that enforces NetworkPolicies, a default ReadWriteOnce storage class,
+  an ingress controller with cert-manager, and the Prometheus Operator if you want the bundled ServiceMonitor and alert
+  rules. Create the Secret `trellis-secrets` (keys `tokens`, `metrics-token`, `replica-token`, `node-token`), set the
+  Ingress host and `TRELLIS_SYNC_PUBLIC_URL`, and label your monitoring namespace
+  `kubernetes.io/metadata.name: monitoring`. In ha mode don't use `helm --wait` (the standby is never "Ready" by design).
+- **Monitoring:** point Alertmanager at real receivers (e-mail, chat, paging), put your public address in the blackbox
+  (TLS and uptime) targets, and turn metrics on with `TRELLIS_METRICS` and a `TRELLIS_METRICS_TOKEN`.
+- **Backups:** schedule `trellis-sync-server backup` (for example nightly); otherwise the "backup too old" alert fires.
+- **Ongoing:** review `.trivyignore` entries when they expire.
+
 ## Known gaps that are not blocking
 
 - **Passkey unlock of encrypted device data is not built.** With encryption at rest on, unlock with the lock passphrase;
@@ -154,8 +170,10 @@ set it up. The full runbook is in [OPERATIONS.md](OPERATIONS.md#high-availabilit
   Capacitor 8; nothing affected ships in the app.
 - **The sync server scales up, not out, for now.** One server (plus an optional warm standby) serves every library. The
   plan for running many servers, each owning some libraries, is in [SCALING-PLAN.md](SCALING-PLAN.md).
-- **Docker image:** Docker turned out to run in this container (through registry mirrors), so the image is being built,
-  hardened and tested here as part of step 2. Until that lands, build it once yourself: `docker build -f server/Dockerfile .`.
+- **The published container image is not live yet.** The image is now built, run and tested here (Compose single and
+  ha, a SIGTERM drain, k3s; `deploy/test/`), and `.github/workflows/container.yml` publishes a signed multi-arch image on
+  the next `v*` tag; until that first run, `ghcr.io/walshd1/trellis-sync-server` does not exist and the Helm chart needs a
+  locally built image (`image.repository`).
 - **Two tests depend on load:** the Upcoming drag test (GPL-02) and one replication test can fail when the machine is
   very busy; both pass when run alone. They are timing problems in the tests, not in the app.
 
@@ -164,11 +182,10 @@ set it up. The full runbook is in [OPERATIONS.md](OPERATIONS.md#high-availabilit
 These are in progress in this order. Each will add its own owner steps here when it lands; the ones already known are
 listed so you can plan.
 
-1. **Scaling out, Kubernetes, Docker, observability:** a routing proxy and control node so many servers each own some
-   libraries ([SCALING-PLAN.md](SCALING-PLAN.md)), a Helm chart, a hardened and signed multi-architecture image on GHCR,
-   Prometheus metrics, alerts with runbooks and Grafana dashboards, and a capacity model for one million users.
-   *You will need to:* deploy to a real cluster once, and run the load test from several machines before claiming the
-   one-million figure publicly.
+1. **Scaling out:** a routing proxy and control node so many servers each own some libraries
+   ([SCALING-PLAN.md](SCALING-PLAN.md)), and a load-test tool and capacity model for one million users. (The Docker,
+   Kubernetes and monitoring half of this step has landed: item 10 above.) *You will need to:* deploy a cluster once, and
+   run the load test from several machines before claiming the one-million figure publicly.
 2. **A full test suite and Terraform:** one command for every test tier (unit to Kubernetes and chaos), and Terraform for
    AWS, Google Cloud, Azure, Hetzner, OVHcloud, DigitalOcean, Scaleway, STACKIT, IONOS, Open Telekom Cloud, OpenStack /
    Sovereign Cloud Stack, Proxmox, XCP-ng, vSphere and bare metal. *You will need to:* apply at least one example against a

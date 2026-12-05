@@ -1,0 +1,29 @@
+# Test override for server/docker-compose.ha.yml (deploy/test/container.test.js): primary and standby from a local
+# image with test secrets, both published on 127.0.0.1 (random host ports), a fast peer check so the old primary fences
+# itself within seconds of a promotion, health every 2 s, Caddy left out. The hardening settings stay as they are.
+x-test: &test
+  image: ${TRELLIS_TEST_IMAGE:?set TRELLIS_TEST_IMAGE}
+  pull_policy: never
+  build: !reset null
+  env_file: !reset []
+  ports:
+    - "127.0.0.1::8787"
+  healthcheck:
+    interval: 2s
+    start_period: 10s
+
+services:
+  trellis-primary:
+    <<: *test
+    environment:
+      TRELLIS_SYNC_TOKENS: ${TRELLIS_TEST_TOKEN:?}
+      TRELLIS_SYNC_REPLICA_TOKEN: ${TRELLIS_TEST_REPLICA_TOKEN:?}
+      TRELLIS_SYNC_PEER_CHECK_MS: "2000"
+  trellis-standby:
+    <<: *test
+    environment:
+      TRELLIS_SYNC_TOKENS: ${TRELLIS_TEST_TOKEN:?}
+      TRELLIS_SYNC_REPLICA_TOKEN: ${TRELLIS_TEST_REPLICA_TOKEN:?}
+      TRELLIS_SYNC_PEER_CHECK_MS: "2000"
+  caddy:
+    profiles: [not-in-tests]

@@ -77,7 +77,14 @@ function createQuota({ store, config, env = process.env }) {
   /** Forget the running total (the next reservation measures the disk again). */
   const reset = ns => { if (ns) totals.delete(ns); else totals.clear(); };
   async function usage(ns) { return lock(ns, async () => { const e = await entry(ns); return { used: e.used, reserved: e.reserved, quota: budget() }; }); }
-  return { reserve, freed, reset, usage, budget };
+  /** For metrics (src/node-metrics.js): over the libraries measured since start, how many there are, the largest share of
+   *  the budget one uses (0–1+) and how many use 90 % or more. No namespace leaves this function. */
+  function stats() {
+    const b = budget(); let max = 0, near = 0;
+    for (const e of totals.values()) { const r = (e.used + e.reserved) / b; if (r > max) max = r; if (r >= 0.9) near++; }
+    return { libraries: totals.size, maxUsedRatio: max, nearLimit: near };
+  }
+  return { reserve, freed, reset, usage, budget, stats };
 }
 
 module.exports = { createQuota };

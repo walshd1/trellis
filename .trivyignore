@@ -1,0 +1,8 @@
+# Allow-list for the container scan (.github/workflows/container.yml, Trivy): HIGH / CRITICAL vulnerabilities with a fix
+# fail the build unless listed here. Every entry needs a reason and an expiry date, and a review when it expires:
+#
+#   # <package>: <why it does not apply to this image, or what is waiting on whom>; review by YYYY-MM-DD
+#   CVE-YYYY-NNNNN exp:YYYY-MM-DD
+#
+# (Trivy drops an entry after its exp: date, so a forgotten one fails the build again.) The image contains only the node
+# binary, musl, libstdc++, libgcc, the CA bundle and the server, so most base-image findings do not reach it at all.

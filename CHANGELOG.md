@@ -16,6 +16,29 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   or is a standby, show "Synced through the backup server", and go back with "Use the main server again" once the main
   server is the primary again. Devices remember the highest server epoch and refuse an older server.
 - docs/SCALING-PLAN.md: the plan for step 2, one library per node.
+- Operations (package o-ops):
+  - Prometheus metrics on a separate, token-protected listener (`TRELLIS_METRICS`, `TRELLIS_METRICS_ADDR`,
+    `TRELLIS_METRICS_TOKEN[_FILE]`); fixed-list labels with series caps.
+  - Request ids (`X-Request-Id`, `rid` in log lines; trusted only from the proxy) and optional OTLP traces
+    (`TRELLIS_OTLP_TRACES_URL`, `_SAMPLE`, `_AUTH_FILE`).
+  - A graceful SIGTERM drain (`TRELLIS_SHUTDOWN_GRACE_MS`, default 20 s; `/ready` answers `503 draining`; live streams
+    get a reconnect hint). `server.js backup` records `_backup-status.json` for the backup-age alert.
+  - SLOs (99.9 % sync availability, p99 < 300 ms) with multi-window burn-rate alerts, 32 alerts with runbooks
+    (docs/RUNBOOKS.md), Alertmanager routes, five Grafana dashboards and a Compose observability profile
+    (`deploy/observability/`, `server/docker-compose.observability.yml`).
+  - Helm chart `deploy/helm/trellis` (modes single, ha, cluster) and rendered manifests `deploy/k8s/`, validated against
+    the Kubernetes 1.31 schemas and run on k3s.
+  - Compose files for ha (`docker-compose.ha.yml`) and cluster (`docker-compose.cluster.yml`).
+  - A container release workflow: multi-arch image on GHCR, Trivy gate, cosign keyless signature, SBOM and provenance
+    attestations (docs/OPERATIONS.md "Verify the image").
+
+### Changed
+- The server image is hardened: `FROM scratch` with only node and its C/C++ runtime (no shell), the base pinned by digest
+  (`NODE_IMAGE` build argument for mirrors), UID 1000, an `ENTRYPOINT`, a Node health check on `/ready` that counts a
+  standby as healthy. Compose runs it read-only with no capabilities, `no-new-privileges`, limits and an init.
+  **Upgrade note:** a Compose `command:` override is now passed to the server as arguments (drop a leading
+  `node src/server.js`); `docker exec … sh` no longer works (docs/OPERATIONS.md "Docker hardening").
+- The image's health check asks `/ready` instead of `/health`, and a stop drains for up to 20 s instead of 5.
 
 ## [2.0.0-beta.1] - unreleased
 

@@ -203,7 +203,9 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   /** Send event to ns's open streams except those opened by the device sign-in exceptVia ("device:<id>": a removed device
    * hears nothing more). → the number of streams written. */
   function notify(ns, event, data, exceptVia = null) { const set = subs.get(ns); if (!set) return 0; let n = 0; for (const s of set) { if (exceptVia && s.via === exceptVia) continue; write(s, event, data); n++; } return n; }
-  function closeAll() { for (const set of subs.values()) for (const s of [...set]) { try { s.res.end(); } catch (e) { /* ignore */ } } }
+  /** End every open stream (the server closes or drains, src/drain.js): each first gets a short retry hint and a
+   *  `bye` event, so devices reconnect soon (to this server's successor, a standby or another proxy replica). */
+  function closeAll() { for (const set of subs.values()) for (const s of [...set]) { try { s.res.write(`retry: 1000\n\n`); write(s, "bye", { reason: "shutdown", at: now() }); s.res.end(); } catch (e) { /* ignore */ } } }
   const stats = () => ({ streams: total, namespaces: subs.size });
 
   /** Another channel that wants the same "changed" nudges (after the same content-hash check): src/live.js. */
