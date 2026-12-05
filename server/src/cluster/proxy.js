@@ -162,6 +162,8 @@ function createIndex({ nodes, base, token, logger, intern, follow: following = t
     },
     /** The namespace of h32 (any node's entry), or null. */
     lookup(h32) { for (const st of per.values()) { const ns = st.map.get(h32); if (ns) return ns; } return null; },
+    /** The node whose index holds h32, or null. */
+    nodeOf(h32) { for (const [id, st] of per) if (st.map.has(h32)) return id; return null; },
     /** Add an answer from a node's lookup (until that node's own feed says otherwise). */
     learn(id, h32, ns) { const st = per.get(id); if (st) st.map.set(h32, intern(ns)); },
     size() { let n = 0; for (const st of per.values()) n += st.map.size; return n; },
@@ -206,25 +208,31 @@ function createProxy({ cfg, logger = null }) {
 
   /* ---------- resolving ---------- */
   const lookupSlots = { busy: 0, max: 64 };
-  /** Ask the nodes about a hash (the ring's home first) → {ns, node} | {library: [nodes with it], here} | null. */
+  /**
+   * Ask the nodes about a hash (the ring's home first) → {ns, node} | {library: [nodes with it], here} | {unavailable} |
+   * null. null (unknown everywhere) only when every node that is not down answered: a node not yet ready or failing makes
+   * it {unavailable: true} (a 503 to retry, never a cached "unknown" that would sign the device out).
+   */
   async function askNodes(h) {
-    const list = mapc.map.nodes().filter(n => n.state !== "down" && health.base(n.id));
+    const live = mapc.map.nodes().filter(n => n.state !== "down");
+    const list = live.filter(n => health.base(n.id));
+    let missing = live.length - list.length;
     const home = mapc.map.placeHome(h);
     list.sort((a, b) => (a.id === home ? -1 : b.id === home ? 1 : 0));
     const lib = []; let here = null;
     const ask = async n => {
       try {
         const r = await net.request(health.base(n.id) + "/_cluster/lookup?h=" + h, { token: cfg.nodeToken, timeoutMs: 3000 });
-        if (r.status !== 200 || !r.json) return null;
-        if (r.json.kind === "secret" && NS_RE.test(String(r.json.ns))) { index.learn(n.id, h.slice(0, 32), r.json.ns); return { ns: r.json.ns, node: n.id }; }
+        if (r.status !== 200 || !r.json) { missing++; return null; }
+        if (r.json.kind === "secret" && NS_RE.test(String(r.json.ns))) { index.learn(n.id, h.slice(0, 32), r.json.ns); return { ns: r.json.ns, node: n.id, here: r.json.here !== false }; }
         if (r.json.kind === "library") { lib.push(n.id); if (r.json.here) here = n.id; }
-      } catch (e) { bump(counters.upstreamErrors, n.id); }
+      } catch (e) { bump(counters.upstreamErrors, n.id); missing++; }
       return null;
     };
     if (list.length) { const first = await ask(list[0]); if (first) return first; }
     const rest = await Promise.all(list.slice(1).map(ask));
     const hit = rest.find(Boolean); if (hit) return hit;
-    return lib.length ? { library: lib, here } : null;
+    return lib.length ? { library: lib, here } : missing ? { unavailable: true } : null;
   }
   /** The node for a namespace: the map, a refreshed map, then a placement (see the header). */
   async function nodeOfNs(ns, candidates = null) {
@@ -241,8 +249,10 @@ function createProxy({ cfg, logger = null }) {
   async function resolveSecret(secret) {
     const h = sha(secret);
     if (mapc.map.lookup(h)) return { ns: h, node: mapc.map.lookup(h) };
+    // a library not in the map yet (configured on a node, its first data still being written) goes to the node that
+    // knows the secret, never to the ring's guess (smoke OCL-01: a device credential minted a moment before)
     const ns0 = index.lookup(h.slice(0, 32));
-    if (ns0) return { ns: ns0, node: await nodeOfNs(ns0) };
+    if (ns0) { const at = index.nodeOf(h.slice(0, 32)); return { ns: ns0, node: await nodeOfNs(ns0, at ? [at] : null) }; }
     if (negative.get(h)) return { unknown: true };
     counters.misses++;
     if (lookupSlots.busy >= lookupSlots.max) return { busy: true };
@@ -250,7 +260,8 @@ function createProxy({ cfg, logger = null }) {
     try {
       const a = await askNodes(h);
       if (!a) { negative.set(h, true); return { unknown: true }; }
-      if (a.ns) return { ns: a.ns, node: await nodeOfNs(a.ns) };
+      if (a.unavailable) return { busy: true };
+      if (a.ns) return { ns: a.ns, node: await nodeOfNs(a.ns, a.here ? [a.node] : null) };
       return { ns: h, node: a.here || await nodeOfNs(h, a.library) };
     } finally { lookupSlots.busy--; }
   }
@@ -296,6 +307,12 @@ function createProxy({ cfg, logger = null }) {
     out[net.NODE_HEADER] = cfg.nodeToken;
     return out;
   }
+  /** Whether a request stays open (event streams, the live channel, signalling long polls): it gets the uncapped agent. */
+  function longLived(req) {
+    if (req.method !== "GET") return false;
+    const p = String(req.url || "").split("?")[0];
+    return p === "/v1/events" || p === "/v1/live" || p === "/v1/signal" || /text\/event-stream/i.test(String(req.headers.accept || ""));
+  }
   /** Answer headers from a node, cleaned (hop-by-hop, the epoch, the replay flag). */
   function downstreamHeaders(h, rid) {
     const out = {}; const conn = String(h.connection || "").toLowerCase().split(",").map(s => s.trim());
@@ -315,7 +332,7 @@ function createProxy({ cfg, logger = null }) {
       if (body) { headers["content-length"] = String(body.length); delete headers["transfer-encoding"]; }
       const mod = u.protocol === "https:" ? https : http;
       let settled = false; const done = () => { if (!settled) { settled = true; resolve(); } };
-      const up = mod.request(u, { method: req.method, headers, agent: net.agentFor(u.origin, { maxSockets: cfg.maxSockets }), ca: u.protocol === "https:" ? net.clusterCa() : undefined }, ures => {
+      const up = mod.request(u, { method: req.method, headers, agent: net.agentFor(u.origin, longLived(req) ? { stream: true } : { maxSockets: cfg.maxSockets }), ca: u.protocol === "https:" ? net.clusterCa() : undefined }, ures => {
         clearTimeout(timer);
         const code = ures.statusCode;
         if (code === 421 && ures.headers["x-trellis-replayable"] === "1" && body && !ctx.replayed) { ures.resume(); ctx.replayed = true; ctx.replay().then(done, done); return; }

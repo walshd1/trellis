@@ -207,3 +207,48 @@ test("o-cluster-ops C: failover to a node's standby behind the proxy; SIGTERM dr
     await assert.rejects(fetch(P + "/health"), "no longer listening");
   });
 });
+
+test("o-cluster-ops D: O-OP-11 open event streams never fill the proxy's pooled connections to a node", { timeout: 120000 }, async t => {
+  const c = await H.startCluster({ nodes: 1, tokens: [[H.libToken(1), H.libToken(2)]], envProxy: { TRELLIS_PROXY_MAX_SOCKETS: "2" } });
+  t.after(() => c.stop());
+  const P = c.proxy.base;
+  const streams = [];
+  t.after(() => streams.forEach(s => s.close()));
+  for (let i = 0; i < 5; i++) { const s = await openStream(P, H.libToken(1 + (i % 2))); assert.equal(s.status, 200); streams.push(s); }
+  // five streams are open through a pool of two sockets; ordinary requests still go through at once
+  const t0 = Date.now();
+  const rs = await Promise.all([1, 2, 1, 2].map(i => api(P, "GET", "/v1/tasks", { token: H.libToken(i) })));
+  for (const r of rs) assert.equal(r.status, 200, r.text);
+  assert.ok(Date.now() - t0 < 5000, "not queued behind the streams");
+});
+
+test("o-cluster-ops F: O-OP-13 a device credential minted for a library not in the map yet routes to its node at once", { timeout: 120000 }, async t => {
+  // eight libraries configured on node 1 only, none written yet: the ring would send about half of them to node 2
+  const libs = Array.from({ length: 8 }, (_, i) => H.libToken(20 + i));
+  const c = await H.startCluster({ nodes: 2, tokens: [libs, [H.libToken(99)]] });
+  t.after(() => c.stop());
+  const P = c.proxy.base;
+  for (const lib of libs) {
+    const d = { id: crypto.randomBytes(16).toString("base64url"), credential: "tdv_" + crypto.randomBytes(32).toString("base64url"), name: "Phone", platform: "test" };
+    const reg = await api(P, "POST", "/v1/devices", { token: lib, body: d });
+    assert.equal(reg.status, 201, reg.text);
+    const r = await api(P, "PUT", "/v1/data", { token: d.credential, body: snapWith("t", "first sync") });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.headers.get("x-trellis-node"), "n1", "served by the node that holds the library");
+  }
+});
+
+test("o-cluster-ops E: O-OP-12 a token is called unknown only when every node answered (a node down: 503, not 401)", { timeout: 120000 }, async t => {
+  const c = await H.startCluster({ nodes: 2 });
+  t.after(() => c.stop());
+  const P = c.proxy.base; const L2 = "o-op-12-a-token-no-node-has-0123456789"; // node 2 could have minted it
+  await c.nodes[1].stop("SIGKILL");
+  await waitUntil(async () => (await fetch(P + "/ready")).status === 200 && (await api(P, "GET", "/v1/tasks", { token: L2 })).status === 503, 15000, "the proxy notices node 2 is gone");
+  const r = await api(P, "GET", "/v1/tasks", { token: L2 });
+  assert.equal(r.status, 503, "node 2 might hold it: retry later, never 401 (that signs the device out)");
+  assert.ok(r.headers.get("retry-after"));
+  // once node 2 is marked down, nobody else can hold it: the token is unknown
+  assert.equal((await c.ctl("POST", "/cluster/nodes/n2", { state: "down" })).status, 200);
+  await waitUntil(async () => (await api(P, "GET", "/v1/tasks", { token: L2 })).status === 401, 15000, "unknown once every live node answered");
+  assert.equal((await api(P, "GET", "/v1/tasks", { token: H.libToken(1) })).status, 200, "node 1's library is unaffected");
+});

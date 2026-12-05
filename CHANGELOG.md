@@ -16,6 +16,23 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   or is a standby, show "Synced through the backup server", and go back with "Use the main server again" once the main
   server is the primary again. Devices remember the highest server epoch and refuse an older server.
 - docs/SCALING-PLAN.md: the plan for step 2, one library per node.
+- Sync server cluster (scaling step 2): `trellis-sync-server proxy` (a routing proxy that sends each request to the node
+  holding its library: tokens and secrets through a hash index the nodes publish, publish links, space joins, pairing,
+  CalDAV / WebDAV; health checks of each node and its standby), `trellis-sync-server control` (the node map, library moves
+  with a short write pause and no data loss, drain, rebalance, the admin page and single sign-on across nodes, leadership
+  by a file lock or a Kubernetes Lease) and `trellis-sync-server cluster …` (init, add-node, move, drain, rebalance,
+  status, history). A server becomes a node with `TRELLIS_NODE_ID`; nothing changes without it. See docs/OPERATIONS.md
+  "Cluster" and docs/SECURITY-MODEL.md §5e.
+- `scripts/loadtest/`: a dependency-free load tester (steady sync, burst after an outage, pairing, attachments, event
+  stream soak; open-loop arrivals; several worker machines with one aggregator) and docs/CAPACITY.md, the capacity model
+  with this machine's measurements.
+
+### Changed
+- Sync server: libuv's thread pool defaults to 16 threads (`UV_THREADPOOL_SIZE`; was Node's 4), which cut the p99 of a
+  delta pull under load from 1.4 s to tens of milliseconds in the benchmarks; one shared keep-alive timer for all event
+  streams instead of one per stream; `TRELLIS_SYNC_EVENTS_MAX` sets the open event streams per process (default 1000, as
+  before); `_secrets.json` changes go to an append-only journal once a server holds 5000 secrets or more
+  (`TRELLIS_SYNC_SECRETS_JOURNAL_MIN`); a data directory from an earlier version reads unchanged.
 
 ## [2.0.0-beta.1] - unreleased
 

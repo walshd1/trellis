@@ -138,7 +138,10 @@ set it up. The full runbook is in [OPERATIONS.md](OPERATIONS.md#high-availabilit
   sync until then.
 - **The mobile build tool chain has one build-time advisory** (`tar`, through the Capacitor CLI). Fixing it needs
   Capacitor 8; nothing affected ships in the app.
-- **The sync server scales up, not out, for now.** One server (plus an optional warm standby) serves every library. The
-  plan for running many servers, each owning some libraries, is in [SCALING-PLAN.md](SCALING-PLAN.md).
+- **The sync server cluster is measured on one machine only.** Many nodes behind a routing proxy are built
+  ([SCALING-PLAN.md](SCALING-PLAN.md), [OPERATIONS.md](OPERATIONS.md#cluster-many-nodes-behind-a-routing-proxy)); the
+  capacity model's per-node and per-proxy numbers come from a 4-core test machine and must be checked on real
+  infrastructure with scripts/loadtest before a large deployment ([CAPACITY.md](CAPACITY.md)). The admin page has no
+  cluster tab yet (the API and CLI do).
 - **Docker image:** the Dockerfile was corrected to use the pinned library versions, but the image has not been built
   here (there is no Docker in this container). Build it once: `docker build -f server/Dockerfile .`.

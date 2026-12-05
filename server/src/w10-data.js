@@ -32,7 +32,7 @@ const ENC_FORMAT = "trellis-sync-enc";
 const HASH_RE = /^[0-9a-f]{64}$/;
 const DEV_RE = /^[A-Za-z0-9._:-]{1,80}$/;
 const PRESENCE_TTL_MS = 18 * 3600e3;
-const MAX_PER_NS = 32, MAX_TOTAL = 1000, PING_MS = 25000;
+const MAX_PER_NS = 32, MAX_TOTAL = 1000, PING_MS = 25000; // MAX_TOTAL: the default of TRELLIS_SYNC_EVENTS_MAX
 const GB = 1024 * 1024 * 1024;
 
 function contentHash(snap) {
@@ -45,7 +45,10 @@ const cleanDev = v => (typeof v === "string" && DEV_RE.test(v) ? v : null);
 
 function createW10Data({ service, store, config, clock = () => new Date(), logger = null, env = process.env, quota = null }) {
   const blobQuota = () => { const v = Number(config.blobQuotaBytes != null ? config.blobQuotaBytes : env.TRELLIS_SYNC_BLOB_QUOTA_BYTES); return Number.isFinite(v) && v > 0 ? v : 2 * GB; };
-  const subs = new Map(); // ns -> Set<{res, device, ping}>
+  const subs = new Map(); // ns -> Set<{res, device, via}>
+  // open event streams per process (TRELLIS_SYNC_EVENTS_MAX; docs/CAPACITY.md sizes a cluster node for 10 000 or more)
+  const maxTotal = (() => { const v = Number(config.eventsMax != null ? config.eventsMax : env.TRELLIS_SYNC_EVENTS_MAX); return Number.isInteger(v) && v > 0 ? v : MAX_TOTAL; })();
+  let pinger = null; // one keep-alive timer for every open stream (o-scale: a timer per stream cost memory and wake-ups at 10k streams)
   const presence = new Map(); // ns -> Map(device -> entry)
   const hashes = new Map(); // ns -> last content hash
   const pending = new Map(); // ns -> {timer, by:Set}
@@ -104,9 +107,15 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     };
   }
 
+  /** Start the shared keep-alive timer: every PING_MS, a comment line on every open stream (stopped when none is open). */
+  function startPinger() {
+    if (pinger) return;
+    pinger = setInterval(() => { for (const set of subs.values()) for (const sub of set) { try { sub.res.write(`: ping\n\n`); } catch (e) { /* closed */ } } }, PING_MS);
+    if (pinger.unref) pinger.unref();
+  }
   function openStream(req, res, ns, q, via = null) {
     const set = subs.get(ns) || new Set();
-    if (set.size >= MAX_PER_NS || total >= MAX_TOTAL) throw new HttpError(503, "too many open event streams", { retryAfterMs: 30000 });
+    if (set.size >= MAX_PER_NS || total >= maxTotal) throw new HttpError(503, "too many open event streams", { retryAfterMs: 30000 });
     const device = cleanDev(q.device) || cleanDev(req.headers["x-trellis-device"]);
     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no", Connection: "keep-alive" });
     if (res.socket && res.socket.setNoDelay) res.socket.setNoDelay(true);
@@ -115,10 +124,9 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     res.write(`retry: 5000\n\n`);
     write(sub, "hello", { device, presence: livePresence(ns), at: now() });
     if (!hashes.has(ns)) currentHash(ns).then(h => { if (h !== undefined && h !== null && !hashes.has(ns)) hashes.set(ns, h); });
-    sub.ping = setInterval(() => { try { res.write(`: ping\n\n`); } catch (e) { /* closed */ } }, PING_MS);
-    if (sub.ping.unref) sub.ping.unref();
+    startPinger();
     let done = false;
-    const end = () => { if (done) return; done = true; clearInterval(sub.ping); set.delete(sub); total--; if (!set.size) subs.delete(ns); };
+    const end = () => { if (done) return; done = true; set.delete(sub); total--; if (!set.size) subs.delete(ns); if (!total && pinger) { clearInterval(pinger); pinger = null; } };
     req.on("close", end); res.on("close", end); res.on("error", end);
   }
 

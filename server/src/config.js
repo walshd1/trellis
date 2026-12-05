@@ -47,6 +47,7 @@ function loadConfig(env = process.env) {
     maxBody: int(env.TRELLIS_SYNC_MAX_BODY, 50 * MB),
     maxJsonBody: int(env.TRELLIS_SYNC_MAX_JSON_BODY, 2 * MB),
     maxAttachment: int(env.TRELLIS_SYNC_MAX_ATTACHMENT_BYTES, 50 * MB),
+    eventsMax: int(env.TRELLIS_SYNC_EVENTS_MAX, 1000) || 1000, // open event streams (GET /v1/events) per process; docs/CAPACITY.md
     maxItems: int(env.TRELLIS_SYNC_MAX_ITEMS, 50000),
     // red team R5-02: per-item merge work one upload may need (src/merge.js mergeWork: items and text lines of the nested
     // fields merged per item, in records both copies hold); past it the upload is refused with 413; 0 = no budget. The

@@ -166,3 +166,10 @@ test("O-UN-08 stats(): the contract's names on the proxy and the control node (i
     assert.equal(s.control_is_leader, 1); assert.deepEqual(s.control_nodes, { active: 0, draining: 0, down: 0 });
   } finally { await c.stop(0); }
 });
+
+test("O-UN-09 the entry point sizes libuv's thread pool (16; an operator's UV_THREADPOOL_SIZE wins) before any require", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "src", "server.js"), "utf8");
+  const at = src.indexOf('if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = "16";');
+  assert.ok(at > 0, "the default is set in src/server.js");
+  assert.ok(at < src.indexOf("require("), "before the first require (nothing has used the pool yet)");
+});

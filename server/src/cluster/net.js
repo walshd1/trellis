@@ -30,10 +30,12 @@ function clusterCa() {
 }
 /** A keep-alive agent for an origin (one per origin and purpose; opts: {maxSockets}). */
 function agentFor(origin, opts = {}) {
-  const key = origin + "|" + (opts.maxSockets || 0);
+  const key = origin + "|" + (opts.stream ? "stream" : opts.maxSockets || 0);
   let a = agents.get(key);
   if (!a) {
-    const o = { keepAlive: true, keepAliveMsecs: 1000, maxSockets: opts.maxSockets || 256, maxFreeSockets: Math.min(64, opts.maxSockets || 256), scheduling: "lifo", timeout: 120000 };
+    // opts.stream: long-lived requests (event streams, long polls) get their own agent without a socket cap or reuse, so
+    // they can never fill the pooled agent and stall ordinary requests behind them (o-scale benchmark: 5,000 streams)
+    const o = opts.stream ? { keepAlive: false, maxSockets: Infinity } : { keepAlive: true, keepAliveMsecs: 1000, maxSockets: opts.maxSockets || 256, maxFreeSockets: Math.min(64, opts.maxSockets || 256), scheduling: "lifo", timeout: 120000 };
     a = /^https:/.test(origin) ? new https.Agent(Object.assign({ ca: clusterCa() }, o)) : new http.Agent(o);
     agents.set(key, a);
   }

@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 "use strict";
+// libuv's file and crypto thread pool, sized before anything uses it (docs/CAPACITY.md): every library read, fsync and
+// rename shares it, and the default of 4 let a few fsyncs stall every other request's file read (o-scale benchmarks:
+// pull p99 1.4 s at 250 req/s with 4 threads, 76 ms with 16). UV_THREADPOOL_SIZE set by the operator wins.
+if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = "16";
 // trellis-sync-server backup | restore | verify …: the data directory's backup tool (src/backup.js), no server started
 if (["backup", "restore", "verify"].includes(process.argv[2])) process.exit(require("./backup").main(process.argv.slice(2)));
 // trellis-sync-server admin … | audit verify: the host's admin accounts and the audit chain check (src/admin-cli.js), no server started
