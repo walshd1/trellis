@@ -92,6 +92,7 @@ const POLICY = [
   // ---- public routes: the bearer token is not read, so a member token adds nothing ----
   ["*", "join/**", deny("public route (the invite secret is the credential; answered before authentication)")],
   ["*", "health", deny("public route (answered before authentication)")],
+  ["*", "abuse/**", deny("public route (proof-of-work challenges of the abuse controls, package p-edge src/edge.js; answered before authentication)")],
   ["*", "replica/**", deny("the primary's replica API (package n-ha, src/ha.js): its own replica token, answered before authentication")],
   ["*", "email-in/**", deny("public route (a path secret of a personal library is the credential)")],
   // ---- not in spaces v1 (plan 2.3, last row) ----

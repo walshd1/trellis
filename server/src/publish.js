@@ -382,7 +382,9 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
     if (it.expiresAt && it.expiresAt <= now()) { await remove(ent.ns, it); return answer(410, "Link expired", "This link has expired."); }
     if (req.method === "GET" || req.method === "HEAD") {
       const held = talkOn(it) && it.doc.interact.approve && /[?&]sent=held(&|$)/.test(String(req.url || "")); // back from a comment that waits for approval
-      const body = Buffer.from(htmlOf(it, nonce, slugv, held ? "Thanks, your comment was sent. It appears once the owner approves it." : "", talkOn(it) ? await loadTalk(ent.ns, it.id) : null, ip));
+      let html = htmlOf(it, nonce, slugv, held ? "Thanks, your comment was sent. It appears once the owner approves it." : "", talkOn(it) ? await loadTalk(ent.ns, it.id) : null, ip);
+      if (config.abuseReports) html = html.replace("</footer>", ` · <a href="/p/${R.esc(slugv)}/report" rel="nofollow">Report abuse</a></footer>`); // package p-edge: src/edge-reports.js
+      const body = Buffer.from(html);
       // count the view before answering, so the owner's list never trails a view that has already been served
       await store.withLock("publish:" + ent.ns, async () => { const cur = await readJsonFile(file(ent.ns, it.id), null); if (cur && (cur.slug === slugv || cur.alias === slugv)) { cur.views = (cur.views || 0) + 1; await atomicWrite(file(ent.ns, it.id), JSON.stringify(cur)); } }).catch(() => {});
       res.writeHead(200, Object.assign(headers(nonce, it.kind === "form" || talkOn(it)), { "Content-Length": String(body.length) })); res.end(req.method === "HEAD" ? undefined : body);
@@ -417,7 +419,24 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
     return done();
   }
 
-  return { route, publicRoute, list, formToken, tokenOk, cleanDoc, render: htmlOf };
+  /* ---------- package p-edge (src/edge-reports.js): abuse reports name an item by its link; an administrator unpublishes ---------- */
+  /** A live item's {ns, id, kind, title, slug} by its link or custom address, or null (unknown, moved or expired). */
+  async function lookup(slugv) {
+    if (!SLUG_RE.test(String(slugv || "")) && !ALIAS_RE.test(String(slugv || ""))) return null;
+    const ent = (await loadIndex())[sha256(slugv)];
+    if (!ent || ent.moved || !/^[a-f0-9]{64}$/.test(ent.ns) || !ID_RE.test(ent.id)) return null;
+    const it = await readJsonFile(file(ent.ns, ent.id), null);
+    if (!it || (it.slug !== slugv && it.alias !== slugv) || (it.expiresAt && it.expiresAt <= now())) return null;
+    return { ns: ent.ns, id: it.id, kind: it.kind, title: String(it.title || "").slice(0, 200), slug: it.slug };
+  }
+  /** Unpublish ns's item id (an administrator acting on a report) → whether it was published. */
+  async function adminUnpublish(ns, id) {
+    if (!/^[a-f0-9]{64}$/.test(String(ns)) || !ID_RE.test(String(id))) return false;
+    const it = await readJsonFile(file(ns, id), null); if (!it) return false;
+    await remove(ns, it); return true;
+  }
+
+  return { route, publicRoute, list, formToken, tokenOk, cleanDoc, render: htmlOf, lookup, adminUnpublish };
 }
 
 /** A form answer → the fields of an Inbox task (title from the field marked as title, or the first text field). */
