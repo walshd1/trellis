@@ -884,7 +884,7 @@ const { QuickAdd, Filter } = (() => {
 
   /* ================= Super Productivity short syntax helpers ================= */
   // Adapted from Super Productivity (MIT, © Johannes Millan): src/app/features/tasks/short-syntax.ts
-  const SP_TIME_RE = /(?:\s|^)t?((?:\d+(?:\.\d+)?[mh]\s*)+)(?:\s*\/((?:\s*\d+(?:\.\d+)?[mh])+)?)?(?=\s|$)/;
+  const SP_TIME_RE = /(?:\s|^)t?((?:\d+(?:\.\d+)?[mh]\s*)+)(?:\/((?:\s*\d+(?:\.\d+)?[mh])+)?)?(?=\s|$)/;
   const SP_WD = "mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun";
   const SP_REPEAT = new RegExp("^(?:(daily|weekly|monthly|yearly|annually)|every\\s+(days?|weeks?|months?|years?|weekdays?|workdays?|" + SP_WD + "|\\d{1,2}(?:st|nd|rd|th))|every\\s+([1-9]\\d{0,2})\\s+(days?|weeks?|months?|years?|" + SP_WD + "))(?=[\\s.,;:!?]|$)", "i");
   const SP_NTH = new RegExp("^(\\d{1,2})(\\s*)(" + SP_WD + ")(?![\\w])", "i");
@@ -1392,8 +1392,8 @@ const { QuickAdd, Filter } = (() => {
       }
       take(/(?<=\s)!(high|medium|med|low|none)(?=\s)/gi, mm => { r.priority = { high: 3, medium: 2, med: 2, low: 1, none: 0 }[mm[1].toLowerCase()]; });
       take(/(?<=\s)#([\p{L}\p{N}_\-/.]+)/gu, mm => addTag(mm[1]));
-      const TM = "(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|a|p)?";
-      take(new RegExp(`(?<=\\s)(?:from\\s+)?${TM}\\s*(?:-|–|to|until)\\s*${TM}(?=[\\s,.;]|$)`, "gi"), mm => {
+      const TM = "(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|a|p)?", TM1 = "(\\d{1,2})(?:[:.](\\d{2}))?(?:\\s*(am|pm|a|p))?";
+      take(new RegExp(`(?<=\\s)(?:from\\s+)?${TM1}\\s*(?:-|–|to|until)\\s*${TM}(?=[\\s,.;]|$)`, "gi"), mm => {
         const [, h1, m1, a1, h2, m2, a2] = mm;
         if (!a1 && !a2 && !m1 && !m2) return false; // "2-3" stays text
         const to24 = (h, ap) => { h = +h; if (!ap) return h; ap = ap[0].toLowerCase(); return ap === "p" ? (h % 12) + 12 : h % 12; };
@@ -2391,7 +2391,7 @@ const { QuickAdd, Filter } = (() => {
       return ymd(p.date || resolveTimeOnly(p.time, C)) + (p.time ? "T" + p.time : "");
     };
     const cmp = (val, op, b) => { if (!val) return false; val = String(val); const timed = b.length > 10 && val.length > 10; const x = timed ? val.slice(0, 16) : dayOf(val), y = timed ? b : b.slice(0, 10); return op === "before" ? x < y : op === "after" ? x > y : x === y; };
-    if ((m = /^(date|due|deadline|created)\s*(before|after)?\s*:\s*(.+)$/.exec(a))) {
+    if ((m = /^(date|due|deadline|created)\s*(?:(before|after)\s*)?:(?:\s*(?!\s)|\s*(?=\s$))(.+)$/.exec(a))) {
       const field = m[1], op = m[2] || "on", b = bound(m[3]);
       if (field === "due" && op === "on") return null; // "due:" belongs to the Mindwtr dialect
       if (!b) { errors.push(`Couldn't read the date '${m[3].trim()}' in ${field} ${m[2] ? m[2] + ":" : ":"}. Try today, next monday, Nov 20 or -7 days.`); return () => false; }
@@ -2399,7 +2399,7 @@ const { QuickAdd, Filter } = (() => {
       if (field === "deadline") return t => cmp(t.due, op, b);
       return t => cmp(t.due, op, b) || cmp(t.planned, op, b);
     }
-    if ((m = /^assigned\s+to\s*:\s*(.+)$/.exec(a))) {
+    if ((m = /^assigned\s+to\s*:(?:\s*(?!\s)|\s*(?=\s$))(.+)$/.exec(a))) {
       const who = m[1].trim();
       if (who === "me") return t => !t.assignee || lc(t.assignee) === "me";
       if (who === "others" || who === "anyone") return t => !!t.assignee && lc(t.assignee) !== "me";

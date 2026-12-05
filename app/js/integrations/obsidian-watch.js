@@ -11,7 +11,7 @@
 (() => {
   /** A checkbox title without tags, Tasks-plugin dates and fields, recurrence and priority marks: how a task is matched to its line. */
   const normTitle = s => String(s || "").replace(/(^|\s)#[^\s#]+/g, " ").replace(/(📅|🗓️?|⏳|🛫|✅|➕|❌)️?\s*\d{4}-\d{2}-\d{2}/gu, " ").replace(/[[(]\s*[a-zA-Z]+::[^\])]*[\])]/g, " ").replace(/🔁️?[^📅🗓⏳🛫✅➕❌🔺⏫🔼🔽⏬#\n]*/gu, " ").replace(/(🔺|⏫|🔼|🔽|⏬)/gu, " ").replace(/(🆔|⛔)️?\s*\S+/gu, " ").replace(/\s+/g, " ").trim().toLowerCase();
-  const BOX = /^(\s*(?:[-*+]|\d+[.)])\s+\[)(.)(\]\s+)(.*)$/;
+  const BOX = /^(\s*(?:[-*+]|\d+[.)])\s+\[)(.)(\]\s+)(?!\s)(.*)$/;
   /** Toggle one inline checkbox. hint {line (1-based), title}. Only the marker changes. → {text, line} | {error}. */
   function toggleCheckbox(text, hint, done) {
     const lines = String(text).split("\n"); const want = normTitle(hint.title);

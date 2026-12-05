@@ -70,20 +70,20 @@ const Wave9Pages = (() => {
           out.push({ k: "code", lines: body, lang: m[2] }); i = j; continue;
         }
         if (/^\s*\$\$/.test(ln)) { flush(); const body = [ln.replace(/\$\$/g, "")]; let j = i; if (!/\$\$.*\$\$/.test(ln)) { for (j = i + 1; j < L.length && !/\$\$/.test(L[j]); j++) body.push(L[j]); } out.push({ k: "code", lines: body.filter(x => x.trim()) }); i = j; continue; }
-        if (/^\s*<!--.*-->\s*$/.test(ln) || /^\s*<\/?details[^>]*>\s*$/i.test(ln) || /^:{3,}\s*[a-z]*\s*$/i.test(ln)) { flush(); continue; }
+        if (/^\s*<!--.*-->\s*$/.test(ln) || /^\s*<\/?details[^>]*>\s*$/i.test(ln) || /^:{3,}\s*(?!\s)[a-z]*\s*$/i.test(ln)) { flush(); continue; }
         if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(ln)) { flush(); out.push({ k: "hr" }); continue; }
-        if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { flush(); out.push({ k: "h", level: Math.min(3, m[1].length), runs: runs(m[2].replace(/\s+#+\s*$/, ""), "B") }); continue; }
+        if ((m = /^(#{1,6})\s+(\S.*|)$/.exec(ln))) { flush(); out.push({ k: "h", level: Math.min(3, m[1].length), runs: runs(m[2].replace(/\s+#+\s*$/, ""), "B") }); continue; }
         if ((m = /^\s*<summary>(?:<h([1-3])>)?([\s\S]*?)(?:<\/h\d>)?<\/summary>\s*$/i.exec(ln))) { flush(); out.push(m[1] ? { k: "h", level: +m[1], runs: runs(m[2], "B") } : { k: "p", runs: runs("> " + m[2], "B") }); continue; }
-        if ((m = /^(\s*)([-*+]|\d{1,9}[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/.exec(ln))) {
+        if ((m = /^(\s*)([-*+]|\d{1,9}[.)])\s+(?:\[([ xX])\]\s+)?(\S.*|)$/.exec(ln))) {
           flush(); const lvl = Math.min(6, Math.floor(m[1].replace(/\t/g, "    ").length / 2));
           out.push({ k: "li", level: lvl, mark: m[3] !== undefined ? (m[3] === " " ? "[ ]" : "[x]") : /\d/.test(m[2]) ? m[2].replace(")", ".") : "•", runs: runs(m[4]) }); continue;
         }
         if (/^\s{0,3}>/.test(ln)) {
           flush(); const body = []; let j = i; while (j < L.length && /^\s{0,3}>/.test(L[j])) body.push(L[j++].replace(/^\s{0,3}> ?/, "")); i = j - 1;
-          const first = body[0] || ""; const cm = /^\[!(\w+)\][+-]?\s*(.*)$/.exec(first); if (cm) body[0] = cm[2];
+          const first = body[0] || ""; const cm = /^\[!(\w+)\][+-]?\s*(\S.*|)$/.exec(first); if (cm) body[0] = cm[2];
           out.push({ k: "quote", runs: runs(body.filter(x => x.trim()).join(" ")) }); continue;
         }
-        if (ln.includes("|") && i + 1 < L.length && /^\s*\|?\s*:?-{3,}/.test(L[i + 1])) {
+        if (ln.includes("|") && i + 1 < L.length && /^\s*(?:\|\s*)?:?-{3,}/.test(L[i + 1])) {
           flush(); const rows = [ln]; let j = i + 2; while (j < L.length && L[j].includes("|") && L[j].trim()) rows.push(L[j++]); i = j - 1;
           rows.forEach((r, k) => out.push({ k: "p", runs: runs(r.replace(/^\s*\||\|\s*$/g, "").split("|").map(c => c.trim().replace(/<br>/g, " ")).join("   |   "), k === 0 ? "B" : "R"), table: true }));
           continue;

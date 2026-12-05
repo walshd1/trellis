@@ -16,7 +16,7 @@
   /** Sanitise a note's rendered HTML (AFE.renderHTML) with DOMPurify when it is there: no styles, forms, frames, inputs or buttons. */
   const purify = h => (window.DOMPurify && DOMPurify.sanitize ? DOMPurify.sanitize(h, { FORBID_TAGS: ["style", "form", "iframe", "object", "embed", "input", "button"], FORBID_ATTR: ["style", "srcset"] }) : h);
   const mdHTML = md => { try { return purify(AFE.renderHTML(String(md || ""))); } catch (e) { return `<p>${E(md)}</p>`; } };
-  const plain = md => String(md || "").replace(/\[\[(?:page|edgeless):[^|\]]+\|?([^\]]*)\]\]/g, "$1").replace(/[#>*_`~=[\]()!|-]+/g, " ").replace(/\s+/g, " ").trim();
+  const plain = md => String(md || "").replace(/\[\[(?:page|edgeless):[^|\]]+(?:\|([^\]]*))?\]\]/g, "$1").replace(/[#>*_`~=[\]()!|-]+/g, " ").replace(/\s+/g, " ").trim();
   /** The Markdown a note shows: its own, or its page's body. */
   const noteMd = e => { if (e.doc) { const p = AFP.get(e.doc); return p && !p.deletedAt ? p.body || "" : ""; } return e.md || ""; };
   const noteDocGone = e => !!e.doc && !(AFP.get(e.doc) && !AFP.get(e.doc).deletedAt);

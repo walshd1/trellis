@@ -237,7 +237,7 @@
     const txt = line.textContent.replace(ZW, "").replace(/\u00a0/g, " ");
     if (line.tagName === "P" && /^\s*-{3,}\s*$/.test(txt)) { const hr = document.createElement("hr"); const p = document.createElement("p"); p.dir = "auto"; p.innerHTML = "<br>"; line.replaceWith(hr); hr.after(p); placeCaret(p); commit(st, true); return true; }
     let m;
-    if (line.tagName === "P" && (m = /^\s*```\s*([\w+#.-]*)\s*$/.exec(txt))) { insertCode(st, m[1], line); return true; }
+    if (line.tagName === "P" && (m = /^\s*```\s*(?!\s)([\w+#.-]*)\s*$/.exec(txt))) { insertCode(st, m[1], line); return true; }
     if (line.tagName === "P" && (m = /^\s*\$\$\s*$/.exec(txt))) { line.innerHTML = "<br>"; placeCaret(line); insertMath(st); return true; }
     if (line.tagName === "LI") {
       const li = line;
@@ -692,7 +692,7 @@
     const m = openMenu(st, "emoji", items, { label: IT("slash.emoji", "Emoji"), onPick: it => insertText(st, it.e) }); m.el.classList.add("afe-emoji-grid"); renderMenu(st);
   }
 
-  const looksMd = t => /^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```|\$\$|:::|<details)|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:|^\s*\|?[^\n]*\|[^\n]*\n\s*\|?\s*:?-{3,}/m.test(t);
+  const looksMd = t => /^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```|\$\$|:::|<details)|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:|^[^\n|]*\|[^\n]*\n\s*(?:\|\s*)?:?-{3,}/m.test(t);
   /** Paste: files and images become attachments, a bare link offers link / mention / card / embed, HTML and Markdown become blocks; plain text otherwise. */
   function onPaste(st, e) {
     if (st.opts.readOnly || !e.clipboardData) return;

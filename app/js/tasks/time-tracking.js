@@ -42,7 +42,7 @@ const SP = (() => {
   function strToMs(strValue) {
     if (!strValue) return 0;
     strValue = String(strValue).replace(",", ".");
-    const simple = strValue.trim().match(/^(\d*\.?\d+)([smh]?)$/i);
+    const simple = strValue.trim().match(/^((?:\d*\.)?\d+)([smh]?)$/i);
     if (simple) {
       const amount = parseFloat(simple[1]); const unit = simple[2].toLowerCase();
       if (unit === "s") return amount * 1000;

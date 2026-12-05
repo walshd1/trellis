@@ -18,7 +18,7 @@
      7. THEME FILES, FONT FAMILY, TEXT SIZE (per device)
      === */
   const TOKENS = ["bg", "surface", "surface-2", "line", "fg", "muted", "accent", "accent-ink", "accent-soft", "p1", "p2", "p3", "p4", "warn", "ok"];
-  const COLOR_RE = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\(\s*[-\d.%\s,/deg]+\))$/i;
+  const COLOR_RE = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([-\d.%\s,/deg]+\))$/i;
   const FONTS = { theme: null, system: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', serif: 'Georgia, "Iowan Old Style", "Times New Roman", serif', rounded: '"SF Pro Rounded", "Nunito", "Quicksand", system-ui, sans-serif', mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace', readable: 'Verdana, "Atkinson Hyperlegible", Tahoma, sans-serif' };
   const SCALES = [85, 90, 100, 110, 120, 135];
   const lp = (k, d) => (typeof lpGet === "function" ? lpGet(k, d) : d);

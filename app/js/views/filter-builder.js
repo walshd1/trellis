@@ -79,7 +79,7 @@
   function fbQuery(st) {
     return st.rows.map(r => (propOf(st, r.f) ? propTerm(st, r) : r.v !== "" && r.v != null ? (r.f === "title" ? `title like ${fbQuote("%" + r.v + "%")}` : `${r.f} ${r.op} ${["labels", "project", "assignees"].includes(r.f) ? fbQuote(r.v) : r.v}`) : "")).filter(Boolean).join(st.join === "||" ? " || " : " && ");
   }
-  const PROP_RE = /^\s*(?:prop|cf)\.(?:"([^"]+)"|([\p{L}\p{N}_-]+))\s*(!=|>=|<=|=|>|<|like|is\s+not|is)\s*(.*?)\s*$/iu;
+  const PROP_RE = /^\s*(?:prop|cf)\.(?:"([^"]+)"|([\p{L}\p{N}_-]+))\s*(!=|>=|<=|=|>|<|like|is\s+not|is)\s*(?!\s)((?:.*\S)?)\s*$/iu;
   /** The builder rows of a query, or null when the builder can't show it (parentheses, && and || mixed, a property it doesn't
    *  offer). props: the properties offered ([{name, type, options}]). → {join, rows, props} */
   function fbParse(q, props) {
@@ -95,7 +95,7 @@
         if (!propOps(p).some(([o]) => o === op)) return null;
         st.rows.push({ f: "cf:" + p.name, op, v }); continue;
       }
-      const m = /^\s*(\w+)\s*(not in|in|like|>=|<=|!=|=|>|<)\s*(.+?)\s*$/i.exec(part); if (!m || !FB_OPS[m[1]]) return null; let v = m[3].replace(/^"|"$/g, ""); if (m[1] === "title") v = v.replace(/^%|%$/g, ""); st.rows.push({ f: m[1], op: m[2].toLowerCase(), v });
+      const m = /^\s*(\w+)\s*(not in|in|like|>=|<=|!=|=|>|<)(?:\s*(?!\s)|\s*(?=(?=.)\s(?:(?!.)\s)*$))(.*\S|.)\s*$/i.exec(part); if (!m || !FB_OPS[m[1]]) return null; let v = m[3].replace(/^"|"$/g, ""); if (m[1] === "title") v = v.replace(/^%|%$/g, ""); st.rows.push({ f: m[1], op: m[2].toLowerCase(), v });
     }
     return st;
   }
