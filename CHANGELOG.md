@@ -153,6 +153,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     leading `'`, so a title can't run as a spreadsheet formula; plain numbers are unchanged.
 
 ### Fixed
+- Sync server warm standby: a primary shutting down answers the standby's waiting change-feed request at once; it used to
+  wait the request out and take the whole 20-second shutdown grace to stop.
 - Sync server cluster: attachment deletes (one file, or an orphan clean-up) now wait for a library move's write pause
   like every other write; one could land after the final copy and be undone on the new node. Drain and node removal
   first place libraries the node holds but hasn't reported yet, so a node can't be removed with a new library on it; an
