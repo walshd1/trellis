@@ -20,7 +20,7 @@
  *   TRELLIS_SYNC_ABUSE_REPORTS=1        "Report abuse" on published pages (on with TRELLIS_SYNC_ABUSE=1 unless set to 0)
  */
 
-const RESERVED = new Set(["v1", "api", "dav", "mcp", "broker", "calendar", "push", "hooks", "admin", "p", "ready", "health", ".well-known", "slack", "omni", "oauth", "_cluster", "metrics", "js", "lib", "css", "assets", "locales", "vendor"]);
+const RESERVED = new Set(["v1", "billing", "account", "api", "dav", "mcp", "broker", "calendar", "push", "hooks", "admin", "p", "ready", "health", ".well-known", "slack", "omni", "oauth", "_cluster", "metrics", "js", "lib", "css", "assets", "locales", "vendor"]);
 const SEG_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const KINDS = ["signup", "signin", "reset", "invite", "publish", "webhook", "report"];
 const bool = v => v === "1" || v === "true" || v === "yes";

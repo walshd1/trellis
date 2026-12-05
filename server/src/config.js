@@ -279,6 +279,7 @@ function loadConfig(env = process.env) {
     secretsJournalMin: int(env.TRELLIS_SYNC_SECRETS_JOURNAL_MIN, 5000),
     ...require("./int-gov-api-config").govApiConfig(env), // wave Q: government sign-in presets, GOV.UK Notify, the public API /api/v1
     ...require("./edge-config").edgeConfig(env), // package p-edge: status page, abuse controls, abuse reports (src/edge.js)
+    ...require("./billing-config").billingConfig(env), // package p-billing: plans and Stripe (src/billing.js); off unless TRELLIS_SYNC_BILLING=stripe
   });
 }
 
