@@ -702,6 +702,8 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
         return send(res, 200, { ok: true, epoch: r.epoch, role: "primary" }), true;
       }
     }
+    // which optional consoles the page shows (src/admin-page.js): hosted accounts, billing, abuse controls and reports, status page
+    if (part[0] === "features" && part.length === 1 && M === "GET") return send(res, 200, { accounts: !!accounts, billing: !!(accounts && config.billing), abuse: !!config.abuse, reports: !!(config.abuseReports && config.publish !== false), status: !!config.statusPage, statusPath: config.statusPage ? config.statusPath : null }), true;
     if (part[0] === "devices" && part.length === 1 && M === "GET") return send(res, 200, { devices: (await devices.listAll()).map(d => Object.assign(d, { library: d.ns.slice(0, 12) })) }), true;
     if (part[0] === "spaces" && part.length === 1 && M === "GET") return send(res, 200, { enabled: !!spaces, spaces: await spaceList() }), true;
     // hosted accounts (src/accounts.js, TRELLIS_SYNC_SAAS=1): list, plan, schedule or cancel a deletion; 404 when off
