@@ -6,6 +6,17 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ## [Unreleased]
 
+### Added
+- Sync server warm standby (high availability, step 1): `GET /ready` (and `ready`, `role`, `epoch` in `/v1/health`); a
+  second server with `TRELLIS_SYNC_ROLE=standby` (or `trellis-sync-server standby --from URL`) copies the primary through a
+  token-protected replication API (`TRELLIS_SYNC_REPLICA_TOKEN`) and reports its lag; `trellis-sync-server promote` or the
+  admin page's Availability tab promotes it; epoch fencing (`TRELLIS_SYNC_PEER`, `X-Trellis-Epoch`,
+  `X-Trellis-Min-Epoch`). See docs/OPERATIONS.md "High availability (warm standby)".
+- Apps: an optional backup server address in Settings → Sync; syncs fail over to it when the main server stops answering
+  or is a standby, show "Synced through the backup server", and go back with "Use the main server again" once the main
+  server is the primary again. Devices remember the highest server epoch and refuse an older server.
+- docs/SCALING-PLAN.md: the plan for step 2, one library per node.
+
 ## [2.0.0-beta.1] - unreleased
 
 First public beta of Trellis 2. It merges the long-running `feat/sync-and-native` branch (966 commits since the 2.0 web app on

@@ -110,6 +110,19 @@ your testers use to spend 30 minutes in the app. Fixes go in `app/locales/<code>
   security key for every administrator" (or `TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT=1`). Open `/admin` by its host
   name, not an IP address. See [OPERATIONS.md](OPERATIONS.md) "Admin passkeys and security keys".
 
+### 9. Optional: a warm standby for the sync server
+Only if you want a second server that can take over when the first fails (high availability). Nothing changes until you
+set it up. The full runbook is in [OPERATIONS.md](OPERATIONS.md#high-availability-warm-standby).
+- Make a replica token (`openssl rand -base64 48`) and set it as `TRELLIS_SYNC_REPLICA_TOKEN` on the primary.
+- On a second host, start the server with its own data directory, the same tokens and settings, the same replica token,
+  `TRELLIS_SYNC_ROLE=standby` and `TRELLIS_SYNC_REPLICA_FROM=https://<your-server>`. Check `/v1/health` (with the replica
+  token) shows `ha.replica.following: true`.
+- Optionally set `TRELLIS_SYNC_PEER` on each server to the other one, so an old primary that comes back fences itself.
+- On each device: Settings → Sync → Backup server address.
+- Practise the promote runbook once: stop the primary, run `trellis-sync-server promote --data <dir>` on the standby, sync a
+  device, then rebuild the old primary with `trellis-sync-server standby --from https://<new-primary>`.
+- Monitor `/ready` on both servers (exactly one answers 200) and the standby's lag.
+
 ## Known gaps that are not blocking
 
 - **Passkey unlock of encrypted device data is not built.** With encryption at rest on, unlock with the lock passphrase;
@@ -125,5 +138,7 @@ your testers use to spend 30 minutes in the app. Fixes go in `app/locales/<code>
   sync until then.
 - **The mobile build tool chain has one build-time advisory** (`tar`, through the Capacitor CLI). Fixing it needs
   Capacitor 8; nothing affected ships in the app.
+- **The sync server scales up, not out, for now.** One server (plus an optional warm standby) serves every library. The
+  plan for running many servers, each owning some libraries, is in [SCALING-PLAN.md](SCALING-PLAN.md).
 - **Docker image:** the Dockerfile was corrected to use the pinned library versions, but the image has not been built
   here (there is no Docker in this container). Build it once: `docker build -f server/Dockerfile .`.

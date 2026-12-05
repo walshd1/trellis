@@ -140,6 +140,17 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_CONVERT_SANDBOX_REQUIRED` | (off) | `1`: when no sandbox works, conversion stays off (an error at start-up) instead of running soffice unsandboxed with a warning. |
 | `TRELLIS_SYNC_CONVERT_SANDBOX_BIND` | (none) | Extra read-only paths soffice may see, separated by `:` (absolute only): a LibreOffice installed outside `/usr` and `/opt/…/program` is added by itself; extra fonts under `/srv/fonts`, say. Never `/`, `/tmp` or anything inside the data directory. |
 | `TRELLIS_SYNC_AUDIT_MAX_BYTES` / `TRELLIS_SYNC_AUDIT_KEEP` | 10 MB / 5 | `DATA_DIR/_audit.log` is rotated past this size (`_audit.log.1` … `.N`, the oldest dropped); `KEEP` older files are kept (`0` = none). `MAX_BYTES` `0` = no cap. The hash chain goes on across files (see [Audit log](#audit-log)). |
+| `TRELLIS_SYNC_ROLE` | `primary` | `standby` runs this process as a warm standby of `TRELLIS_SYNC_REPLICA_FROM`: it copies the primary's data directory, answers clients `503 standby` and runs no background jobs ([Warm standby](#warm-standby)). Unset or `primary`: today's behaviour. |
+| `TRELLIS_SYNC_REPLICA_TOKEN` | (none: replication off) | The shared secret of the replication API (`/v1/replica/*`), at least 32 characters, the same on the primary and the standby. Unset on a primary: the API answers 404. |
+| `TRELLIS_SYNC_REPLICA_FROM` | (none) | On a standby: the primary's base URL (`https://…`; plain http only to loopback or with `TRELLIS_SYNC_REPLICA_ALLOW_HTTP`). |
+| `TRELLIS_SYNC_REPLICA_ALLOW_HTTP` | off | `1` allows the replication API and `TRELLIS_SYNC_REPLICA_FROM` / `TRELLIS_SYNC_PEER` over plain http to a host that is not loopback (a private network without TLS). |
+| `TRELLIS_SYNC_PRIMARY_URL` | (none) | On a standby: the public URL of the primary, named in its `503 standby` answers so clients and operators know where to go. |
+| `TRELLIS_SYNC_PEER` | (none) | The other server of the pair. A primary checks it at start and every `TRELLIS_SYNC_PEER_CHECK_MS`; when the peer is a primary with a higher epoch, this one fences itself (`503 fenced`). |
+| `TRELLIS_SYNC_PEER_CHECK_MS` | 15000 | How often a primary asks its peer's `/v1/health`. |
+| `TRELLIS_SYNC_REPLICA_RING` | 10000 | Changes the primary keeps in memory for standbys; a standby further behind does a full resync. |
+| `TRELLIS_SYNC_REPLICA_SCAN_MS` | 60000 | How often the primary scans the data directory for changes no writer reported (`0` = never). |
+| `TRELLIS_SYNC_REPLICA_RECONCILE_MS` | 1800000 | How often a standby compares its whole copy with the primary's manifest (`0` = only at start). |
+| `TRELLIS_SYNC_READY_TIMEOUT_MS` | 2000 | Time the `/ready` probe write may take before the answer is `503 disk`. |
 | `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` | off | `1` allows administrator sign-in at `/admin` over plain http to a host that is not loopback (a trusted network without TLS). Off: such sign-ins are refused with `https_required`. |
 | `TRELLIS_SYNC_ADMIN_ISSUER` | `Trellis sync` | The name authenticator apps show for this server's TOTP entry (also the WebAuthn relying-party name for passkeys). |
 | `TRELLIS_SYNC_ADMIN_RP_ID` | the request's host name | The WebAuthn RP id of administrator passkeys: a domain name, never an IP address (open `/admin` by name, or `localhost`). Set it when the page is reached under several names; a passkey works only under its RP id and its subdomains. |
@@ -1032,6 +1043,31 @@ the folder address (https; plain http or a private address only for hosts in `TR
 DELETE to a URL inside that folder only, passing just Authorization (Basic), Depth and Content-Type, through the same SSRF
 protection as every other outgoing request (public addresses, pinned connection, no redirects, time and size limits). The
 WebDAV password is never stored. `TRELLIS_SYNC_WEBDAV_PROXY=0` turns the relay off.
+
+## Warm standby
+
+A second server can follow the first as a warm standby and take over when it fails (step 1 of
+[docs/SCALING-PLAN.md](../docs/SCALING-PLAN.md)); the runbook is in
+[docs/OPERATIONS.md](../docs/OPERATIONS.md#high-availability-warm-standby).
+
+- **Readiness:** `GET /ready` answers `200 {"ready": true, "role": "primary"}` only on the primary that holds `_server.lock` and can write a
+  probe file; otherwise `503 {"ready": false, "role", "reason": "standby" | "lock" | "disk" | "fenced"}`. `/v1/health` adds `role`,
+  `epoch` and `ready`; with the replica token or an administrator's full session it adds `ha` (the replication position and
+  lag on a standby). `/health` stays the liveness check.
+- **Replication (pull):** with `TRELLIS_SYNC_REPLICA_TOKEN` set the primary serves `GET /v1/replica/changes?since=&instance=`
+  (long poll, up to 25 s), `GET /v1/replica/manifest` (NDJSON) and `GET /v1/replica/file?path=` (the bytes and their
+  sha256). Paths are strict (relative, inside the data directory, no symlink followed); `_server.lock`, temp files and the
+  standby's own state are never served. The token is compared in constant time, has its own lock-out, needs HTTPS off
+  loopback and is audited (`replica.connect`, `replica.fail`).
+- **Standby:** `trellis-sync-server standby --from https://primary` (or `TRELLIS_SYNC_ROLE=standby` with
+  `TRELLIS_SYNC_REPLICA_FROM`) copies everything, then follows the change feed; each file is checked against its sha256 and
+  written atomically; its position is in `DATA_DIR/_replica.json`. It answers clients `503 standby` with `Retry-After` and
+  runs no reminders, IMAP or fetchers. Administrator sessions on a standby are kept in `DATA_DIR/_admin-local.json`.
+- **Promotion:** `trellis-sync-server promote [--data DIR]` (or Promote on the admin page's Availability tab) raises the
+  epoch in `DATA_DIR/_epoch.json`; a running standby becomes the primary in place. Audited `ha.promote`.
+- **Fencing:** every answer carries `X-Trellis-Epoch`; a standby refuses a primary with a lower epoch; a primary with
+  `TRELLIS_SYNC_PEER` fences itself when the peer is a primary with a higher epoch; a device sending `X-Trellis-Min-Epoch`
+  above the server's epoch gets `409 stale_epoch`. Best effort, without an arbiter: see the split-brain notes in OPERATIONS.
 
 ## Backup and restore
 

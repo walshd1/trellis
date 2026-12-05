@@ -98,7 +98,9 @@ you turn on document conversion (`TRELLIS_SYNC_LIBREOFFICE`), its sandbox needs 
 `RestrictAddressFamilies`/`CapabilityBoundingSet` lines only if conversion fails, and read "Document conversion" in the
 server README.
 
-Run one process per data directory: locks and rate limits live in memory, so replicas must not share a data directory.
+Run one process per data directory: locks and rate limits live in memory, so two processes must never share a data
+directory (the second one is refused by `DATA_DIR/_server.lock`). For a second server that can take over, give it its own
+data directory and run it as a warm standby ([High availability](#high-availability-warm-standby)).
 
 ## HTTPS through a reverse proxy
 
@@ -300,12 +302,97 @@ admin sign-in is refused unless you set `TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1`. Rolli
 Pin what you deploy: build from a release tag rather than `main`, and verify release downloads with `SHA256SUMS` and
 `gh attestation verify` ([RELEASING.md](RELEASING.md#verifying-a-download)).
 
+## High availability (warm standby)
+
+One server per library is still the model: a second server follows the first as a **warm standby** (active–passive) and
+is promoted by you when the first fails. Devices that know both addresses switch by themselves. Nothing changes until you
+set the variables below; a data directory from an older version starts as a primary unchanged.
+
+### Setup
+
+1. Pick a replica token: `openssl rand -base64 48` (at least 32 characters). Set it on **both** servers as
+   `TRELLIS_SYNC_REPLICA_TOKEN`; keep it out of the repository like the other secrets. On the primary it switches on the
+   replication API (`/v1/replica/*`); every use is audited (`replica.connect`, `replica.fail`), it has its own lock-out (10
+   failures in 15 minutes per address) and it needs HTTPS unless the standby connects over loopback
+   (`TRELLIS_SYNC_REPLICA_ALLOW_HTTP=1` for a private network without TLS).
+2. Start the standby on its own host and data directory with the same tokens and settings as the primary plus
+   `TRELLIS_SYNC_ROLE=standby` and `TRELLIS_SYNC_REPLICA_FROM=https://sync.example.org` (or run
+   `trellis-sync-server standby --from https://sync.example.org`). It copies the whole data directory (checking every
+   file's sha256, writing each atomically), then follows the change feed. If its data directory was not empty, the old
+   files are moved to `_before-standby-<time>/` first.
+3. Optional: `TRELLIS_SYNC_PEER` on each server naming the other, so an old primary that comes back fences itself
+   (below), and `TRELLIS_SYNC_PRIMARY_URL` on the standby so its `503 standby` answers name the primary.
+4. On each device: Settings → Sync → **Backup server address** (the same HTTPS rules as the server address). The token and
+   device credentials are the same on both servers, because they are in the replicated data.
+5. If the web page is served by the primary and should keep syncing through the standby, add the primary's origin to
+   the standby's `TRELLIS_SYNC_CORS_ORIGINS`.
+
+The standby answers clients `503 {"code": "standby"}` with `Retry-After`, runs no reminders, IMAP watchers, fetchers or
+other jobs, and refuses administrator account changes (`409 standby`). Administrators can sign in to its admin page: the
+**Availability** tab shows the role, epoch and lag and has the Promote button. Its own sign-in sessions are kept in
+`_admin-local.json`, which is never replicated.
+
+### Monitoring
+
+- `/ready` on each server: exactly one should answer `200`.
+- Lag: `/v1/health` with the replica token (`Authorization: Bearer <replica token>`) or an administrator's session shows
+  `ha.replica` on the standby: `lagChanges`, `lagSeconds`, `lastOk`, `following` and any `alert` (for example
+  `primary_epoch_lower` when it was pointed at an old primary, or `primary_unavailable`), `lastError` and `refused` (files
+  whose sha256 did not match and were not written). Alert when `lagSeconds` grows past a
+  minute or `lastOk` is old.
+- Log lines with `"level":"error"` mentioning `replica`, `fenced` or `epoch`.
+
+### Promote runbook
+
+1. Make sure the old primary is really down, or cut it off (stop the service, power it off, or move the floating IP /
+   DNS away). This is the step that prevents split brain; see below.
+2. On the standby: `trellis-sync-server promote --data /data` (it signals the running server, or promotes the data
+   directory offline), or press Promote on the admin page (a signed-in administrator with a full session). The epoch in
+   `_epoch.json` goes up by one; the server becomes the primary in place, starts its jobs and answers `/ready` 200.
+   Audited `ha.promote`.
+3. Move the traffic: point DNS or the floating IP at the new primary. Devices with the backup address already switched
+   when the old one stopped answering and the new one answered as primary.
+4. Later, rebuild the old primary as the new standby: `trellis-sync-server standby --from https://new-primary`. Its own
+   files (including any writes it took after the split) are kept in `_before-standby-<time>/` for a manual look.
+
+### Fencing and split brain
+
+There is no shared arbiter, so fencing is best effort:
+
+- Every answer carries `X-Trellis-Epoch`. A standby refuses to follow a primary with a lower epoch than its own and
+  raises an alert.
+- A primary with `TRELLIS_SYNC_PEER` asks the peer's `/v1/health` at start and every `TRELLIS_SYNC_PEER_CHECK_MS`; if the
+  peer is a primary with a higher epoch, it **fences itself**: writes and sync stop with `503 {"code": "fenced"}`, `/ready`
+  answers `503 fenced`, and the fence is logged, audited (`ha.fenced`) and kept in `_epoch.json` across restarts.
+- Devices remember the highest epoch they have seen per library and send it as `X-Trellis-Min-Epoch`; a server with a
+  lower epoch answers `409 stale_epoch` and the device won't sync with it.
+- Residual risk: if the two servers cannot see each other and devices can reach both (a network partition), both can take
+  writes for a while. Client-side merging and the restored-server flow limit the damage (devices keep their own changes and
+  re-push them), and the fenced side's files are kept aside when it is rebuilt, but a change made only on the losing side
+  needs a manual look. Prevent it with STONITH (power off or firewall the old primary before promoting), a single floating
+  IP or a DNS switch that only ever points at one server.
+
+### Consistency, RPO and RTO
+
+Files are copied whole and atomically, but an operation that writes several files (an upload and its record, an
+administrator change and the audit line) can be seen half applied on the standby for a moment. Devices re-push on failover,
+so the library converges; the encrypted-library prompt for a restored server may appear when the standby was a little
+behind (confirm it on one device).
+
+- **RPO** (data you can lose): the lag at the moment of failure, usually under a second on a healthy network (the change
+  feed long-polls); devices still hold their own unsynced changes and push them to the new primary.
+- **RTO** (time to recover): the time to notice and run `promote`, plus the DNS TTL when you move DNS. Devices with the
+  backup address switch on their next sync once the standby is promoted.
+
 ## Health checks and monitoring
 
 - **`GET /health`** (and `/v1/health`) needs no token and answers `200 {"ok": true, "service": "trellis-sync", "version",
   "time"}`; with a valid bearer token `/v1/health` also lists the server's capabilities. Use it for load balancers, uptime
   monitors, the Docker `HEALTHCHECK` (built in) and post-deploy checks. It reveals the version, so block it at the proxy
   if you don't want that public.
+- **`GET /ready`** needs no token: `200` only on the primary that holds the data-directory lock and can write to its disk;
+  `503 {"reason": "standby" | "lock" | "disk" | "fenced"}` otherwise. Point the load balancer or floating-IP check at
+  `/ready`, not `/health`, when you run a standby ([High availability](#high-availability-warm-standby)).
 - **Process:** the service manager restarts the process on failure (`restart: unless-stopped` in Compose,
   `Restart=on-failure` in systemd). It stops cleanly on `SIGTERM`/`SIGINT` (open requests get 5 seconds).
 - **What to watch:** the health check; disk space of the data directory (writes fail when the disk is full); log lines with
@@ -391,7 +478,7 @@ in full.
 
 <!-- env-reference:start (generated by node scripts/env-reference.js; do not edit by hand) -->
 
-### Sync server (145 variables)
+### Sync server (156 variables)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -495,8 +582,11 @@ in full.
 | `TRELLIS_SYNC_PAIR_SECRET_FAIL_MAX` | 5 | Status reads (one every 2 s) and protocol steps per pairing request and side per minute; wrong `X-Pair-Secret` values that cancel a request. |
 | `TRELLIS_SYNC_PAIR_STEP_MAX` | 10 | Status reads (one every 2 s) and protocol steps per pairing request and side per minute; wrong `X-Pair-Secret` values that cancel a request. |
 | `TRELLIS_SYNC_PAIR_TTL_MS` | 600000 | New pairing requests per client IP, and wrong pairing codes per library, in each `TRELLIS_SYNC_RATE_WINDOW_MS` (`429` beyond; reaching the wrong-code limit locks the library's pairing, see `TRELLIS_SYNC_PAIR_LOCK_STEPS`; wrong codes also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`); how long a pairing request lives (10 minutes). |
+| `TRELLIS_SYNC_PEER` | (none) | The other server of the pair. |
+| `TRELLIS_SYNC_PEER_CHECK_MS` | 15000 | How often a primary asks its peer's `/v1/health`. |
 | `TRELLIS_SYNC_PORT` | 8787 | Alias of `PORT`. |
 | `TRELLIS_SYNC_PREVIEW_RATE_MAX` | 60 | Link previews per token per minute (`0` = no limit). |
+| `TRELLIS_SYNC_PRIMARY_URL` | (none) | On a standby: the public URL of the primary, named in its `503 standby` answers so clients and operators know where to go. |
 | `TRELLIS_SYNC_PUBLIC_URL` | derived from the request | Base for generated calendar, MCP and broker URLs, e.g. `https://sync.example.com`. |
 | `TRELLIS_SYNC_PUBLISH` | on | `off` turns off publishing to the web (`/v1/publish`, `/p/<slug>`). |
 | `TRELLIS_SYNC_PUBLISH_MAX_BYTES` | 6 MB | Largest published copy (a page with its inlined images, a view, a form). |
@@ -504,8 +594,16 @@ in full.
 | `TRELLIS_SYNC_PUBLISH_VIEW_MAX` | 300 | Public page views per client IP per minute. |
 | `TRELLIS_SYNC_RATE_MAX` | 600 | Request limit per IP for the API routes (`/v1`, `/dav`, `/mcp`, `/broker`, `/calendar`, `/push`, `/hooks`; `0` disables it). |
 | `TRELLIS_SYNC_RATE_WINDOW_MS` | 60000 | Request limit per IP for the API routes (`/v1`, `/dav`, `/mcp`, `/broker`, `/calendar`, `/push`, `/hooks`; `0` disables it). |
+| `TRELLIS_SYNC_READY_TIMEOUT_MS` | 2000 | Time the `/ready` probe write may take before the answer is `503 disk`. |
 | `TRELLIS_SYNC_RELAY_MAX_BATCHES` | 2000 | Sealed batches the encrypted relay of an end-to-end encrypted sync space keeps. |
 | `TRELLIS_SYNC_RELAY_MAX_BYTES` | 32 MB | The same bound in bytes. |
+| `TRELLIS_SYNC_REPLICA_ALLOW_HTTP` | off | `1` allows the replication API and `TRELLIS_SYNC_REPLICA_FROM` / `TRELLIS_SYNC_PEER` over plain http to a host that is not loopback (a private network without TLS). |
+| `TRELLIS_SYNC_REPLICA_FROM` | (none) | On a standby: the primary's base URL (`https://…`; plain http only to loopback or with `TRELLIS_SYNC_REPLICA_ALLOW_HTTP`). |
+| `TRELLIS_SYNC_REPLICA_RECONCILE_MS` | 1800000 | How often a standby compares its whole copy with the primary's manifest (`0` = only at start). |
+| `TRELLIS_SYNC_REPLICA_RING` | 10000 | Changes the primary keeps in memory for standbys; a standby further behind does a full resync. |
+| `TRELLIS_SYNC_REPLICA_SCAN_MS` | 60000 | How often the primary scans the data directory for changes no writer reported (`0` = never). |
+| `TRELLIS_SYNC_REPLICA_TOKEN` | (none: replication off) | The shared secret of the replication API (`/v1/replica/*`), at least 32 characters, the same on the primary and the standby. |
+| `TRELLIS_SYNC_ROLE` | `primary` | `standby` runs this process as a warm standby of `TRELLIS_SYNC_REPLICA_FROM`: it copies the primary's data directory, answers clients `503 standby` and runs no background jobs ([Warm standby](../server/README.md#warm-standby)). |
 | `TRELLIS_SYNC_SIGNAL` | off | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |
 | `TRELLIS_SYNC_SIGNAL_ONLY` | off | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |
 | `TRELLIS_SYNC_SIGNAL_RATE` | 30 | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |
