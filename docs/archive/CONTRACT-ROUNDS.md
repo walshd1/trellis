@@ -67,8 +67,8 @@ below; `node scripts/contract-check.js` checks that every name in it is still in
 # Trellis v2 — shared module contract
 
 Trellis is a single-page task manager published as a claude.ai Artifact. It reimplements, clean-room, the user-facing behaviour of Mindwtr (GTD app) and Vikunja (task manager), plus Microsoft To Do and Todoist features. **Mindwtr and Vikunja are AGPL-3.0: never copy their source code. Work from their documentation only (behaviour), in your own words and code.** Their English docs are cloned read-only at:
-- Mindwtr: `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/ref/src/mindwtr-web/docs/` (skip localized dirs like `zh-Hans/`)
-- Vikunja: `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/ref/src/website/src/content/` (`help/*.mdx`, `docs/integrations/filters.mdx`)
+- Mindwtr: `scratchpad/ref/src/mindwtr-web/docs/` (skip localized dirs like `zh-Hans/`)
+- Vikunja: `scratchpad/ref/src/website/src/content/` (`help/*.mdx`, `docs/integrations/filters.mdx`)
 
 ## Code layout
 App root: `app/` in the repository (`app/index.html` is the page: the claude.ai artifact and file:// run it as is).

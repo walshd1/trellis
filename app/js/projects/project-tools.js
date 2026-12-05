@@ -1,4 +1,4 @@
-/* Wave 13 B (clean-room build from scratchpad SPEC section 2): projects, areas, review, bulk editing. Prefix w13b, strings
+/* Wave 13 B (clean-room build): projects, areas, review, bulk editing. Prefix w13b, strings
  * w13b.*. Loaded on first use by the w13b() / w13h() stubs in js/core/ui-base.js (nothing here at start-up).
  *   129 Deleting a project: one chooser behind every delete entry (project menu, Projects list ⋯ / right-click, sidebar menu
  *       and Delete key, History) — keep its tasks without a project, or move them to Trash too. Setting

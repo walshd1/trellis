@@ -9,7 +9,7 @@
 | Round | Round 11 (auditor a11-e) |
 | Previous report | docs/benchmarks/FULL-APPFLOWY.md (round 10: 175 rows, Present 164, Partial 6, Different 2, Native 3 → 95.3% (97.1% incl. partial), 2 bugs) |
 
-Auditor a11-e re-tested every row on a frozen copy of e00e7ca3 (`git archive`, app/vendor copied, node_modules linked), Missing/Partial rows first, then the rest. Nothing under /home/user/trellis was changed.
+Auditor a11-e re-tested every row on a frozen copy of e00e7ca3 (`git archive`, app/vendor copied, node_modules linked), Missing/Partial rows first, then the rest. Nothing under the repository root was changed.
 
 - Browser: Playwright Chromium, one browser at a time, a fresh context per test, 1280×860 (phone rows also at 400×860, dark where relevant), clock pinned to 2026-11-16 10:00 unless the test needs real time. Any page error fails the test.
 - The page's three CDN libraries (Sortable, marked, DOMPurify) are answered from the app's own vendored copies (tree/app/vendor) and KaTeX 0.16.9 from the npm package copy whose SRI hash matches; every other outside request is aborted.

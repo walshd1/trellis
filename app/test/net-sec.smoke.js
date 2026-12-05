@@ -8,7 +8,7 @@
      NS-03 NET-02  a task made from an e-mail (server/src/email-in.js, imap-watch.js) renders its sender's images as text:
                    opening it loads nothing from the sender's server (the same text unescaped would)
    No network: every http(s) request is aborted, and marked + DOMPurify come from node_modules.
-   Run: NODE_PATH=/home/user/trellis/node_modules node app/test/net-sec.smoke.js   (ONLY=NS-02 runs one) */
+   Run: NODE_PATH=node_modules node app/test/net-sec.smoke.js   (ONLY=NS-02 runs one) */
 "use strict";
 const { chromium } = require("playwright");
 const path = require("path");

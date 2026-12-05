@@ -1,6 +1,6 @@
 # Trellis vs Vikunja (personal use): feature benchmark
 
-Audit date: 2026-11-15 (browser clock pinned to Mon 2026-11-16 10:00). Reference: Vikunja help docs only (AGPL, behaviour read, nothing copied): `scratchpad/ref/src/website/src/content/help/*.mdx` and `docs/integrations/filters.mdx`. **Personal, single-user features only**: sharing, teams, link shares, user assignees, webhooks, CalDAV server, bot users and Pro features are out of scope (one summary row at the end). Trellis: `/home/user/trellis/app` (mainly `js/projects/project-pages.js` views, `js/core/parse.js` vikunja quick add and filter dialect, `js/core/core.js`, `js/tasks/drawer.js`, `js/core/ui-base.js`, `js/review/flows.js`). I changed no app code. One run hit a transient `ReferenceError` caused by another agent's concurrent edit; the re-run against the current code passed.
+Audit date: 2026-11-15 (browser clock pinned to Mon 2026-11-16 10:00). Reference: Vikunja help docs only (AGPL, behaviour read, nothing copied): `scratchpad/ref/src/website/src/content/help/*.mdx` and `docs/integrations/filters.mdx`. **Personal, single-user features only**: sharing, teams, link shares, user assignees, webhooks, CalDAV server, bot users and Pro features are out of scope (one summary row at the end). Trellis: `app` (mainly `js/projects/project-pages.js` views, `js/core/parse.js` vikunja quick add and filter dialect, `js/core/core.js`, `js/tasks/drawer.js`, `js/core/ui-base.js`, `js/review/flows.js`). I changed no app code. One run hit a transient `ReferenceError` caused by another agent's concurrent edit; the re-run against the current code passed.
 
 ## Summary
 
@@ -65,7 +65,7 @@ Effort: **S** = under half a day, **M** = one to three days, **L** = more than t
 
 ## Feature checklist
 
-Status rules: **Present** only when the code does what the tool does for a single user. **Verified** means a Playwright check exercised it in Chromium against `file:///home/user/trellis/app/index.html` (local mode, `ACT.examples()` data, pinned or installed clock). Bench IDs in the Evidence column point to the verification log below. **Partial** means a user would notice a difference; the Gap column says what.
+Status rules: **Present** only when the code does what the tool does for a single user. **Verified** means a Playwright check exercised it in Chromium against `file:///<checkout>/app/index.html` (local mode, `ACT.examples()` data, pinned or installed clock). Bench IDs in the Evidence column point to the verification log below. **Partial** means a user would notice a difference; the Gap column says what.
 
 ### Quick Add Magic
 

@@ -4,7 +4,7 @@ Microsoft To Do: Coverage 96.2% (incl. partial 98.1%), rows 81, Present 77, Part
 
 - **Tool:** Microsoft To Do (Windows, macOS, iOS, Android, web), with its Outlook / Planner / Teams integration.
 - **Source basis:** knowledge-based (Microsoft's support pages as remembered; the network is blocked). Checklist and round-10 statuses from docs/benchmarks/FULL-MSTODO.md (round 10).
-- **Date:** 2026-12-03. **Round 11.** **Trellis commit:** `e00e7ca3` (branch feat/sync-and-native), frozen copy `/tmp/claude-0/-home-user-trellis/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/fullbench11/a11-b/tree`.
+- **Date:** 2026-12-03. **Round 11.** **Trellis commit:** `e00e7ca3` (branch feat/sync-and-native), frozen copy `scratchpad/fullbench11/a11-b/tree`.
 - **Previous report:** round 10 (`19884b22`): 97.4% / 98.7% on 80 rows (Present 75, Partial 2, N/A 2, Native 1), 3 bugs.
 - **Auditor:** a11-b. Every row re-tested; the round-10 harness (OmniFocus / Things / To Do tests) was re-pointed at the frozen copy, and new PWA tests were added.
 - **How the tests ran (single runner `./run-all.sh`, results in `results-all.json`, `out/cli-results.json`, `out/server-results.json`; `gen.py` builds the row files and stops if a Present row cites a test that did not run or failed):**
@@ -170,4 +170,4 @@ Tested on `tree/dist/web-pwa` over http with its service worker: offline reload 
 
 ## Files
 
-All in `/tmp/claude-0/-home-user-trellis/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/fullbench11/a11-b`: `run-all.sh`, `run.js`, `lib.js`, `srv.js`, `tests/*.js` (10-lists … 57-misc for To Do / shared rows, 64-pwa.js), `gen.py`, `report.py`, `results-mstodo.json` (row → status, tests → pass/fail + message), `results-all.json`, logs in `out/`.
+All in `scratchpad/fullbench11/a11-b`: `run-all.sh`, `run.js`, `lib.js`, `srv.js`, `tests/*.js` (10-lists … 57-misc for To Do / shared rows, 64-pwa.js), `gen.py`, `report.py`, `results-mstodo.json` (row → status, tests → pass/fail + message), `results-all.json`, logs in `out/`.

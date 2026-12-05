@@ -1,6 +1,6 @@
 # Trellis ↔ Mindwtr parity: independent re-audit
 
-Re-audit date: 2026-11-15. I treated `docs/PARITY-REPORT.md` as unverified claims. I read the cited Mindwtr docs (English, read-only), read the Trellis code, and exercised each row in Chromium with Playwright against `file:///home/user/trellis/app/index.html` in local mode with the example data loaded. I used 1280×860 for most checks and 400×860 with touch for the mobile and layout rows, and pinned the clock (2026-11-16 10:00) wherever dates mattered. I changed no app code. Scripts and raw results are in `scratchpad/reaudit/` (`a-capture.js` … `o-126.js`, `k-sync.js`, `k2-browser.js`, `l-server.js`, `res-*.json`).
+Re-audit date: 2026-11-15. I treated `docs/PARITY-REPORT.md` as unverified claims. I read the cited Mindwtr docs (English, read-only), read the Trellis code, and exercised each row in Chromium with Playwright against `file:///<checkout>/app/index.html` in local mode with the example data loaded. I used 1280×860 for most checks and 400×860 with touch for the mobile and layout rows, and pinned the clock (2026-11-16 10:00) wherever dates mattered. I changed no app code. Scripts and raw results are in `scratchpad/reaudit/` (`a-capture.js` … `o-126.js`, `k-sync.js`, `k2-browser.js`, `l-server.js`, `res-*.json`).
 
 ## Recomputed summary (320 rows)
 
