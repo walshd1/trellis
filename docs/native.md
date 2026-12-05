@@ -8,7 +8,7 @@ The other three are built by `scripts/build-web.js`, which adds offline copies o
 |---|---|---|---|
 | Installable web app (PWA) | `node scripts/build-web.js pwa` | `dist/web-pwa` | Browser + service worker |
 | Desktop | `node scripts/build-web.js desktop` | `dist/web-desktop` | Tauri v2 (`desktop/`) |
-| Android, iOS, iPadOS | `node scripts/build-web.js mobile` | `dist/web-mobile` | Capacitor 6 (`mobile/`) |
+| Android, iOS, iPadOS | `node scripts/build-web.js mobile` | `dist/web-mobile` | Capacitor 9 (`mobile/`, Node 24+) |
 | Plain web copy | `node scripts/build-web.js web` | `dist/web` | Any static host |
 
 Data stays on your device unless you turn on a sync option. Nothing is sent anywhere by default.
