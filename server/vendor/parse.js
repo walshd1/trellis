@@ -89,6 +89,28 @@ const { QuickAdd, Filter } = (() => {
   const nextWd = (from, wd, strict) => { let diff = (wd - from.getDay() + 7) % 7; if (diff === 0 && strict) diff = 7; return addD(from, diff); };
   const startOfWeek = (d, ws) => addD(sod(d), -((d.getDay() - ws + 7) % 7));
   const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  /**
+   * Whole-string wildcard match without building a regular expression: `any` stands for any run of characters, `one` for
+   * one character, case-insensitive. A user's pattern can't change its meaning, and it runs in O(pattern × text) time at
+   * worst (a regex like ^.*a.*a.*a$ backtracks polynomially, a slow-filter denial of service on shared filters).
+   * → {test(text)}, so it drops in where a RegExp was used.
+   * @param {string} pat @param {string} any @param {string} [one]
+   */
+  const wildcard = (pat, any, one) => {
+    const p = String(pat).toLowerCase();
+    return { test(str) {
+      const s = String(str).toLowerCase();
+      let i = 0, j = 0, star = -1, mark = 0;
+      while (j < s.length) {
+        if (i < p.length && p[i] !== any && (p[i] === s[j] || (one && p[i] === one))) { i++; j++; }
+        else if (i < p.length && p[i] === any) { star = i++; mark = j; }
+        else if (star >= 0) { i = star + 1; j = ++mark; }
+        else return false;
+      }
+      while (i < p.length && p[i] === any) i++;
+      return i === p.length;
+    } };
+  };
   /** Levenshtein edit distance between a and b, ignoring case. */
   const lev = (a, b) => {
     a = a.toLowerCase(); b = b.toLowerCase();
@@ -1890,7 +1912,7 @@ const { QuickAdd, Filter } = (() => {
       }
       return makeCmp(field, op, values);
     };
-    const likeRe = v => new RegExp("^" + escRe(v).replace(/%/g, ".*").replace(/_/g, ".") + "$", "i");
+    const likeRe = v => wildcard(v, "%", "_"); // SQL LIKE: % any run, _ one character (no RegExp from user text)
     const cmpNum = (a, op, b) => op === "=" ? a === b : op === "!=" ? a !== b : op === ">" ? a > b : op === ">=" ? a >= b : op === "<" ? a < b : a <= b;
     const makeCmp = (field, op, values) => {
       const nulls = F.includeNulls;
@@ -2348,7 +2370,7 @@ const { QuickAdd, Filter } = (() => {
   function todoistAtom(a, F, errors) {
     let m;
     const dayOf = v => (v ? String(v).slice(0, 10) : null);
-    const pat = v => { const n = norm(v); if (!n.includes("*")) return x => { const y = norm(x); return y === n || y.startsWith(n); }; const re = new RegExp("^" + n.split("*").map(escRe).join(".*") + "$"); return x => re.test(norm(x)); };
+    const pat = v => { const n = norm(v); if (!n.includes("*")) return x => { const y = norm(x); return y === n || y.startsWith(n); }; const re = wildcard(n, "*"); return x => re.test(norm(x)); };
     if (a.startsWith("##") && a.length > 2) {
       const v = a.slice(2).trim(), test = pat(v), ids = new Set();
       Object.keys(F.projects).forEach(id => { if (test(F.projects[id].name)) projectIds(F, id).forEach(x => ids.add(x)); });
@@ -2650,7 +2672,7 @@ const { QuickAdd, Filter } = (() => {
 
   // Layers "filter:compile" / "filter:search" (CONTRACT.md section 5; none in Node); calls in this file use the plain functions
   const viaLayers = (n, f) => function () { const L = globalThis.Layers; return L ? L.run(n, f, arguments, this) : f.apply(this, arguments); };
-  const FilterApi = { compile: viaLayers("filter:compile", compileQuery), search: viaLayers("filter:search", compileSearch), isScoped, validate, dialect, normalizeNot, limitOf, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })), setContext: fn => { planeContext = fn || null; }, setTasks: fn => { taskContext = fn || null; }, virtualTags: TW_VT.slice() };
+  const FilterApi = { compile: viaLayers("filter:compile", compileQuery), search: viaLayers("filter:search", compileSearch), isScoped, validate, dialect, normalizeNot, limitOf, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })), wildcard, setContext: fn => { planeContext = fn || null; }, setTasks: fn => { taskContext = fn || null; }, virtualTags: TW_VT.slice() };
   return { QuickAdd: QuickAddApi, Filter: FilterApi };
 })();
 if (typeof module !== "undefined") module.exports = { QuickAdd, Filter };

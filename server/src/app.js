@@ -34,6 +34,8 @@ const { createQuota } = require("./quota"); // wave 11 (SRV-01): one storage bud
 const { createModels } = require("./models"); // wave H: speech models for the app's offline transcription (/v1/models)
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
+/** A path segment, percent-decoded; malformed encoding is a 400, not a URIError (500). */
+const decodeSeg = x => { try { return decodeURIComponent(x); } catch { throw new HttpError(400, "invalid percent-encoding in the path"); } };
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
 const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, requestGuard, safeJsonParse, forwardedIp, ipKey, safeEqual } = require("./security");
 const { createSpaces } = require("./spaces");
@@ -433,7 +435,7 @@ function createApp(config, opts = {}) {
         return send(res, 200, { contexts: T.listContexts(snapshot) });
       }
       if (seg.length === 1 && M === "POST") { const body = await readJson(req, config.maxJsonBody); const c = await service.mutate(ns, (s, n) => T.defineContext(s, body, n)); return send(res, 201, c); }
-      if (seg.length === 2 && M === "DELETE") { const c = await service.mutate(ns, (s, n) => T.removeContext(s, decodeURIComponent(seg[1]), n)); return send(res, 200, { ok: true, context: c }); }
+      if (seg.length === 2 && M === "DELETE") { const c = await service.mutate(ns, (s, n) => T.removeContext(s, decodeSeg(seg[1]), n)); return send(res, 200, { ok: true, context: c }); }
       throw new HttpError(405, "method not allowed");
     }
     // ---- import (Taskwarrior JSON through the app's import plan; src/tw-import.js) ----
@@ -568,7 +570,7 @@ function createApp(config, opts = {}) {
         const list = Pages.listPages(snapshot, { workspace: q.workspace, query: q.query || "", deleted: truthy(q.deleted), body: truthy(q.body) });
         return send(res, 200, { pages: list.slice(offset, offset + limit), total: list.length, limit, offset });
       }
-      if (seg.length === 2) { const pg = Pages.getPage(snapshot, decodeURIComponent(seg[1]), { includeDeleted: truthy(q.deleted) }); return send(res, 200, pg, { ETag: etagOf(JSON.stringify(pg)) }); }
+      if (seg.length === 2) { const pg = Pages.getPage(snapshot, decodeSeg(seg[1]), { includeDeleted: truthy(q.deleted) }); return send(res, 200, pg, { ETag: etagOf(JSON.stringify(pg)) }); }
       throw new HttpError(404, "not found");
     }
 

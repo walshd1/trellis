@@ -36,6 +36,10 @@ const T = require("./trellis");
 const { HttpError } = T;
 
 const MAX_MESSAGE = 5 * 1024 * 1024;
+// Everything one command's answer may hold in memory (its untagged responses and their literals): a server that keeps streaming
+// literals or untagged lines (IDLE runs 4 minutes) is cut off here instead of growing the process until it runs out of memory.
+const MAX_HELD = 2 * MAX_MESSAGE + 512 * 1024;
+const MAX_LITERALS = 1000; // literals in one response
 const MAX_PER_CHECK = 50;
 const SOCKET_TIMEOUT = 30000;
 const POLL_MS = 5 * 60000;
@@ -55,7 +59,7 @@ function mailToTask(raw) {
   const firstLine = (body.split("\n").find(l => l.trim()) || "").trim();
   const title = (subject || firstLine.slice(0, 120) || "(no subject)").slice(0, 500);
   const from = String(m.from || "").replace(/\s+/g, " ").trim().slice(0, 300);
-  let notes = inertImages((from ? `From: ${from}\n\n` : "") + body); // NET-02: a sender's images stay text (email-in.js)
+  let notes = inertImages((from ? `From: ${from}\n\n` : "") + body.slice(0, MAX_NOTES + 1)); // cut first: the regexes never see the whole message // NET-02: a sender's images stay text (email-in.js)
   if (notes.length > MAX_NOTES) notes = notes.slice(0, MAX_NOTES) + "…(truncated)";
   return { title, notes, messageId: String(m.messageId || "").trim() };
 }
@@ -78,7 +82,7 @@ const mailbox = s => (/^[A-Za-z0-9._\/-]+$/.test(s) && !/^(nil)$/i.test(s) ? s :
 class Conn {
   constructor(socket, { logger = null, maxLiteral = 64 * 1024 } = {}) {
     this.logger = logger; this.maxLiteral = maxLiteral; this.n = 0; this.caps = new Set();
-    this.buf = Buffer.alloc(0); this.cur = null; this.waiters = []; this.untagged = []; this.failed = null; this.onUntagged = null;
+    this.buf = Buffer.alloc(0); this.cur = null; this.waiters = []; this.untagged = []; this.held = 0; this.failed = null; this.onUntagged = null;
     this.attach(socket);
   }
   attach(socket) {
@@ -106,11 +110,14 @@ class Conn {
       if (i < 0) { if (this.buf.length > MAX_LINE) throw new ImapError("protocol", "the mail server sent a line that is too long"); return; }
       if (i > MAX_LINE) throw new ImapError("protocol", "the mail server sent a line that is too long");
       const line = this.buf.subarray(0, i).toString("latin1"); this.buf = this.buf.subarray(i + 2);
-      if (!this.cur) this.cur = { text: "", lits: [], need: 0 };
+      if (!this.cur) this.cur = { text: "", lits: [], need: 0, bytes: 0 };
+      this.hold(line.length + 2);
       const lm = /\{(\d{1,12})\}$/.exec(line);
       if (lm) {
         const n = Number(lm[1]);
         if (n > this.maxLiteral) throw new ImapError("protocol", `the mail server sent ${n} bytes where at most ${this.maxLiteral} were expected`);
+        if (this.cur.lits.length >= MAX_LITERALS) throw new ImapError("protocol", "the mail server sent too many parts in one response");
+        this.hold(n); // counted before any of it arrives
         this.cur.text += line.slice(0, lm.index) + `\u0000${this.cur.lits.length}\u0000`; this.cur.need = n;
         if (this.cur.text.length > MAX_LINE) throw new ImapError("protocol", "the mail server sent a response that is too long");
         continue;
@@ -118,6 +125,11 @@ class Conn {
       this.cur.text += line; const r = this.cur; this.cur = null;
       this.dispatch(r);
     }
+  }
+  /** Count n more bytes held for the current command; past MAX_HELD the connection fails. */
+  hold(n) {
+    this.held += n; if (this.cur) this.cur.bytes += n;
+    if (this.held > MAX_HELD) throw new ImapError("protocol", "the mail server sent more than Trellis keeps for one command");
   }
   dispatch(r) {
     const t = r.text;
@@ -140,7 +152,7 @@ class Conn {
     if (this.failed) throw this.failed;
     const tag = "T" + (++this.n).toString().padStart(3, "0");
     if (maxLiteral) this.maxLiteral = maxLiteral;
-    this.untagged = [];
+    this.untagged = []; this.held = this.cur ? this.cur.bytes : 0;
     const list = Array.isArray(parts) ? parts : [parts];
     let line = tag + " ";
     for (const p of list) {

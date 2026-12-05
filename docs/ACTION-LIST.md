@@ -28,7 +28,10 @@ items block a trustworthy beta; the rest can run alongside it.
   - sync keys from Argon2id, 12-character passphrase rules, remembered keys in the OS keychain, optional encryption at
     rest, and passphrase changes that complete on every device;
   - server administration with phishing-resistant sign-in (passkeys and security keys, an optional requirement for them,
-    TOTP and recovery codes as fallbacks, single sign-on checks) and a hash-chained audit log.
+    TOTP and recovery codes as fallbacks, single sign-on checks) and a hash-chained audit log;
+  - an input-sanitisation audit of the server's request routes, the data it takes in (e-mail, calendars, link previews,
+    task sources, backups) and the app's renderers and exports: the confirmed findings are fixed with regression tests
+    (`input-safety` in both test folders; see CHANGELOG, Security).
 - **Availability:** an optional warm standby with replication, promotion, fencing and automatic device failover
   (step 9 below), and a `/ready` check for load balancers and monitoring.
 - **Operations:** [OPERATIONS.md](OPERATIONS.md) covers hosting, proxies, backups, updates, monitoring and hardening.
@@ -38,18 +41,19 @@ items block a trustworthy beta; the rest can run alongside it.
 
 ## What you need to do
 
-### 1. Get CI running (blocks everything else)
-GitHub refuses every job on this repository: *"recent account payments have failed or your spending limit needs to be
-increased"*. Until that is fixed, nothing in CI has run on GitHub. Every test result so far is from this container.
-- **Fix the account's billing:** GitHub → Settings → Billing and plans. Alternatively, make the repository public
-  (Actions are free for public repositories), or add a self-hosted runner.
-- **Then protect `main`:** Settings → Branches → add a rule for `main` requiring the `CI` checks and a pull request.
-- **Check the first CI run.** The new `npm audit` / `cargo audit` jobs may report advisories published since
-  2026-12-04; Dependabot will also open its first PRs.
+### 1. Keep CI green and protect `main`
+The repository is public, so GitHub Actions now run (CI, container image, desktop and mobile releases).
+- **Protect `main`:** Settings → Branches → add a rule for `main` requiring the `CI` checks and a pull request.
+- **Watch the timing-sensitive tests:** a few browser checks (JDS-11, W10D-05, W5B-S09, a k-backup check) and one
+  replication test have failed once on GitHub's slower machines and passed on re-run and locally. Re-run a failed job
+  once before treating it as a regression; a test that fails twice is a real failure.
+- **Dependabot:** DOMPurify, hash-wasm, marked and SortableJS are pinned by version and SHA-384 in the app, and
+  TypeScript 7 has no API the web build can use yet, so Dependabot ignores their major (or all) updates
+  (`.github/dependabot.yml`). Upgrade them by hand together with their pins.
 
-### 2. Merge and tag the baseline
-PR #1 (`feat/sync-and-native`) is very large. Reviewing it line by line is not realistic, so:
-1. Once CI is green on PR #1, merge it as the baseline.
+### 2. Merge the follow-up and tag the baseline
+PR #1 (`feat/sync-and-native`) is merged. The work since then is in PR #23.
+1. Once CI is green on PR #23, merge it.
 2. Tag it: `git tag v2.0.0-beta.1 && git push origin v2.0.0-beta.1`. The release workflow checks that the tag matches
    the version and marks it as a pre-release.
 3. From then on, use small pull requests: one feature or fix each, with CI required.
@@ -175,6 +179,10 @@ What only you can do:
   ha, a SIGTERM drain, k3s; `deploy/test/`), and `.github/workflows/container.yml` publishes a signed multi-arch image on
   the next `v*` tag; until that first run, `ghcr.io/walshd1/trellis-sync-server` does not exist and the Helm chart needs a
   locally built image (`image.repository`).
+- **Images in two-way Microsoft To Do / Planner notes stay live:** one-way sources make a remote note's images and
+  embeds plain text (so a shared list can't plant a tracking pixel), but a two-way source keeps the text exactly as it is,
+  because Trellis writes its notes back and would otherwise change your To Do notes. The risk is a pixel planted by
+  someone you share a To Do list with; fixing it needs the write-back to compare against the remote text.
 - **Two tests depend on load:** the Upcoming drag test (GPL-02) and one replication test can fail when the machine is
   very busy; both pass when run alone. They are timing problems in the tests, not in the app.
 

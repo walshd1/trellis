@@ -181,7 +181,10 @@ const GX = (() => {
       const list = pick(r.json); out.push(...list);
       const link = r.headers && typeof r.headers.get === "function" ? r.headers.get("link") : null;
       const next = (r.json && r.json["@odata.nextLink"]) || (link && (/<([^>]+)>;\s*rel="next"/.exec(link) || [])[1]) || null;
-      url = next || (list.length >= 100 && /[?&]page=\d+/.test(url) ? url.replace(/([?&]page=)(\d+)/, (m, a, n) => a + (+n + 1)) : null);
+      // a next link is followed only on the same origin: the token goes with it (a hostile or compromised self-hosted server
+      // could otherwise send it to any host it names)
+      const sameOrigin = u => { try { return new URL(u, url).origin === new URL(url).origin; } catch (e) { return false; } };
+      url = (next && sameOrigin(next) ? new URL(next, url).href : null) || (!next && list.length >= 100 && /[?&]page=\d+/.test(url) ? url.replace(/([?&]page=)(\d+)/, (m, a, n) => a + (+n + 1)) : null);
     }
     return out;
   }

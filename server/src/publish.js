@@ -243,7 +243,7 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
       const it = await getItem(ns, id); if (it.kind !== "form") throw new HttpError(404, "not a form");
       if (M === "GET") return send(res, 200, { items: await readJsonFile(subsFile(ns, it.id), []) }, { "Cache-Control": "no-store" });
       if (M === "DELETE") {
-        const ids = new Set(String((req.url.split("?")[1] || "").split("&").map(kv => kv.split("=")).find(([k]) => k === "ids")?.[1] || "").split(",").map(decodeURIComponent).filter(Boolean));
+        const ids = new Set(String((req.url.split("?")[1] || "").split("&").map(kv => kv.split("=")).find(([k]) => k === "ids")?.[1] || "").split(",").map(x => { try { return decodeURIComponent(x); } catch { throw new HttpError(400, "invalid ids"); } }).filter(Boolean));
         const n = await store.withLock("subs:" + it.id, async () => { const cur = await readJsonFile(subsFile(ns, it.id), []); const keep = cur.filter(s => !ids.has(s.id)); await atomicWrite(subsFile(ns, it.id), JSON.stringify(keep)); return cur.length - keep.length; });
         return send(res, 200, { ok: true, removed: n });
       }

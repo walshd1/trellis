@@ -49,6 +49,22 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - No regular expression is built from user text any more: LIKE (`%`, `_`) and `*` filters use a linear wildcard matcher
   (`Filter.wildcard`) instead of `.*` regexes that backtracked polynomially on crafted filters; citation-style locator
   terms, page ids in backlinks and block ids from links are escaped or compared as text (test regex-safety).
+- Input-sanitisation audit (tests `server/test/input-safety.test.js` ISF-01…09, `app/test/input-safety.test.js` ISA-01…03):
+  - Inbound e-mail (forwarding services and the IMAP watcher), link previews and CalDAV request bodies no longer stall the
+    server: tag-stripping and embed-title patterns that took seconds to hours on a body of repeated `<`, `](`, `<meta `,
+    `<!--` or `<prop-filter ` are linear now, and the text is cut to its kept length before any of them run.
+  - The IMAP client caps what one command's answer may hold in memory (literals and untagged lines), so a mail server that
+    keeps streaming is disconnected instead of running the process out of memory.
+  - The static web app's folder redirect is built from the resolved folder, so `//other.site/..%2Fjs` can't become an
+    off-site redirect.
+  - A malformed `%` escape in a page, context or CalDAV path is a 400, not a server error.
+  - Backup restore refuses a backup whose files (or folders) are symbolic links.
+  - Task sources follow a "next page" link only on the same address as the source, so a hostile self-hosted server can't
+    send your token to another host.
+  - A task title or comment such as `[x](https://a/(https://b/style=…)` no longer nests a link inside another link's address
+    (a shared-space member could cover the screen with an invisible link).
+  - CSV exports (database grid, Mindwtr, Todoist-style, OpenProject) write a cell that starts with `=`, `+`, `-` or `@` with a
+    leading `'`, so a title can't run as a spreadsheet formula; plain numbers are unchanged.
 
 ### Fixed
 - Sync server cluster: attachment deletes (one file, or an orphan clean-up) now wait for a library move's write pause

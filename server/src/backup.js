@@ -120,6 +120,15 @@ function verify(backupDir) {
     if (typeof f.path !== "string" || f.path.split("/").some(s => !s || s === "." || s === "..") || path.isAbsolute(f.path)) throw new Error(`backup.json names an unsafe path: ${f.path}`);
     const p = path.join(backupDir, "data", f.path);
     if (!fs.existsSync(p)) throw new Error(`the backup is incomplete: ${f.path} is missing`);
+    // no symbolic links anywhere on the way (data/ itself included): a crafted backup could otherwise pull in any file the
+    // restoring user can read (a checksum in backup.json can be made to match it)
+    let at = path.join(backupDir, "data");
+    const segs = f.path.split("/");
+    for (let i = -1; i < segs.length; i++) {
+      if (i >= 0) at = path.join(at, segs[i]);
+      const st = fs.lstatSync(at);
+      if (st.isSymbolicLink() || (i === segs.length - 1 && !st.isFile())) throw new Error(`backup.json names a link or a non-file: ${f.path}`);
+    }
     if (sha256File(p) !== f.sha256) throw new Error(`the backup is damaged: ${f.path} does not match its checksum`);
   }
   // l-auth: the audit log's hash chain is checked on the backup's own copy (src/audit-log.js): a broken chain is reported

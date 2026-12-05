@@ -107,9 +107,12 @@ const Importers = (() => {
     return rows;
   }
 
-  /** A value as a CSV cell: quoted when it holds the delimiter, a quote or a line break. */
+  /** A value as a CSV cell: quoted when it holds the delimiter, a quote or a line break. A cell a spreadsheet would read as a
+   *  formula (= + - @, tab or CR first; not a plain number) gets a leading ' so a synced or imported title can't run as one.
+   *  A plain list of @contexts (Mindwtr's own column format) is left as it is: it calls nothing (at worst a #NAME? cell). */
   function csvCell(v, d) {
-    const s = v == null ? "" : String(v);
+    let s = v == null ? "" : String(v);
+    if (/^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(?:\.\d+)?$/.test(s) && !/^@[\w./-]+(?:, ?@[\w./-]+)*$/.test(s)) s = "'" + s;
     return /["\r\n]/.test(s) || s.includes(d) || /^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   const toCSVText = (rows, d = ",") => rows.map((r) => r.map((c) => csvCell(c, d)).join(d)).join("\r\n") + "\r\n";
