@@ -1,7 +1,8 @@
 /* Regular expressions and user text (CodeQL js/regex-injection, js/polynomial-redos): a user's pattern never becomes a
    RegExp. LIKE (% _) and Todoist "*" filters go through Filter.wildcard (js/core/parse.js), which matches like the old
    regexes but in O(pattern × text) time; and a static scan keeps every `new RegExp(` in the app from turning % or * into .*.
-   Ids: RXS-01 … RXS-05. Run: node test/regex-safety.test.js */
+   RXS-06: the document parser is linear on runs of "[", "[[", "![" and nested link text (it was quadratic: 12 s on 100 KB).
+   Ids: RXS-01 … RXS-06. Run: node test/regex-safety.test.js */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -38,4 +39,11 @@ DM.inline("[" + "[".repeat(5000)); DM.inline("[a](" + " ".repeat(20000) + "<<");
 NT.headingsOf("# a" + " ".repeat(20000) + "b\n# x" + " #".repeat(10000) + "y");
 ok(Date.now() - t1 < 2000, `RXS-05 crafted links, code spans and headings parse in ${Date.now() - t1} ms`);
 ok(DM.inline("[a [b] c](https://x.org)")[0].href === "https://x.org" && DM.inline("``a`b``")[0].text === "a`b" && NT.headingsOf("## T ##")[0].text === "T", "RXS-05 normal input unchanged");
+// RXS-06 each of these took seconds (100 KB of "[" took 12 s); linear code takes milliseconds
+for (const [what, src] of [["[", "[".repeat(100000)], ["[[", "[[".repeat(50000)], ["[…](x)", "[".repeat(50000) + "](x)"], ["![", "![".repeat(50000)],
+  ["![a](", "![a](".repeat(20000)], ["[…[a]", "[".repeat(20000) + "[a]".repeat(20000) + "(x"], ["[a](x[](y)", "[a](x" + "[](y)".repeat(20000)]]) {
+  const t = Date.now(); DM.inline(src); ok(Date.now() - t < 1500, `RXS-06 ${what} × many parses in ${Date.now() - t} ms`);
+}
+const r6 = DM.inline('see [docs [v2]](https://a.example/x "T") and ![alt|w](https://e.x/i.png) [[Page|shown]] \\[n](https://o.x)');
+ok(r6[1].href === "https://a.example/x" && r6[1].text === "docs [v2]" && r6[3].img === "https://e.x/i.png" && r6[3].alt === "alt" && r6[4].text === " shown [n](" && r6[5].href === "https://o.x", "RXS-06 links, images, wiki links and escapes unchanged: " + JSON.stringify(r6));
 console.log(`regex-safety: ${n} checks passed`);

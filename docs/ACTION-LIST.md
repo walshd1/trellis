@@ -32,6 +32,9 @@ items block a trustworthy beta; the rest can run alongside it.
   - an input-sanitisation audit of the server's request routes, the data it takes in (e-mail, calendars, link previews,
     task sources, backups) and the app's renderers and exports: the confirmed findings are fixed with regression tests
     (`input-safety` in both test folders; see CHANGELOG, Security).
+  - regular expressions over untrusted text run in linear time: the 215 super-linear patterns in the app, its libraries
+    and the server are rewritten, the document parser's link and image scans are linear (they were quadratic: 12 s on
+    100 KB of `[` during a server-side conversion), and CI's `npm run lint:regex` (eslint-plugin-regexp) stops new ones.
 - **Availability:** an optional warm standby with replication, promotion, fencing and automatic device failover
   (step 9 below), and a `/ready` check for load balancers and monitoring.
 - **Operations:** [OPERATIONS.md](OPERATIONS.md) covers hosting, proxies, backups, updates, monitoring and hardening.
@@ -183,8 +186,8 @@ What only you can do:
   embeds plain text (so a shared list can't plant a tracking pixel), but a two-way source keeps the text exactly as it is,
   because Trellis writes its notes back and would otherwise change your To Do notes. The risk is a pixel planted by
   someone you share a To Do list with; fixing it needs the write-back to compare against the remote text.
-- **Two tests depend on load:** the Upcoming drag test (GPL-02) and one replication test can fail when the machine is
-  very busy; both pass when run alone. They are timing problems in the tests, not in the app.
+- **One test depends on load:** the Upcoming drag test (GPL-02) can fail when the machine is very busy and passes when
+  run alone. It is a timing problem in the test, not in the app. (The two replication tests that raced are fixed.)
 
 ## Coming next (being built now)
 

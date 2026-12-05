@@ -296,6 +296,8 @@ async function startServer() {
     await devicesSection(A); await A.p.click('[data-act="dv-add"]');
     for (let i = 0; i < 4; i++) {
       await A.p.waitForSelector('#modalWrap form[data-form="dv-claim"] input[name="code"]', { timeout: 10000 });
+      // drop the previous answer first, so the wait below is for this code's answer (the text is the same each time)
+      await A.p.evaluate(() => document.querySelectorAll("#modalWrap .dv-a .afa-err").forEach(e => e.remove()));
       await A.p.fill('#modalWrap form[data-form="dv-claim"] input[name="code"]', "9999000" + i); await A.p.click('#modalWrap form[data-form="dv-claim"] button.primary');
       await A.p.waitForSelector("#modalWrap .dv-a .afa-err", { timeout: 10000 });
     }

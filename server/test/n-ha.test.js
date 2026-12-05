@@ -132,9 +132,12 @@ describe("the replica API: token, lock-out, https, paths", () => {
     const waiting = rep(p.base, `changes?since=${st.seq}&instance=${st.instance}&wait=10`);
     await new Promise(r => setTimeout(r, 200));
     await api(p.base, "PUT", "/v1/data", { body: snapWith("a2", "two") });
-    const c = RP.parseChanges((await waiting).json);
-    const d = c.changes.find(x => x.path === NS + "/data.json");
-    assert.ok(d, "data.json in the feed: " + JSON.stringify(c.changes));
+    // the long poll wakes on the first change, which can be the audit head the PUT writes first: read on until data.json shows
+    let c = RP.parseChanges((await waiting).json), seen = c.changes.slice(), d;
+    for (let i = 0; i < 20 && !(d = seen.find(x => x.path === NS + "/data.json")); i++) {
+      c = RP.parseChanges((await rep(p.base, `changes?since=${c.seq}&instance=${st.instance}&wait=2`)).json); seen = seen.concat(c.changes);
+    }
+    assert.ok(d, "data.json in the feed: " + JSON.stringify(seen));
     assert.match(d.sha256, /^[a-f0-9]{64}$/);
   });
 });
@@ -196,7 +199,8 @@ describe("replication to a standby, promotion", () => {
     p = await spawnServer({ TRELLIS_SYNC_REPLICA_TOKEN: REPLICA }, { dataDir: p.dataDir, port: p.port }); cleanup.push(() => p.stop());
     await api(p.base, "PUT", "/v1/data", { body: snapWith("r3", "after restart") });
     await waitUntil(() => same(NS + "/data.json"), 15000, "after primary restart");
-    const v = (await api(s.base, "GET", "/v1/health", { token: REPLICA })).json.ha.replica;
+    // the resync count is updated when the resync finishes, which can be just after its files land
+    const v = await waitUntil(async () => { const r = (await api(s.base, "GET", "/v1/health", { token: REPLICA })).json.ha.replica; return r && r.resyncs >= 2 && r; }, 10000, "resync counted").catch(async () => (await api(s.base, "GET", "/v1/health", { token: REPLICA })).json.ha.replica);
     assert.ok(v.resyncs >= 2, "resynced again: " + v.resyncs);
   });
   test("promote on the command line: the running standby becomes the primary (epoch 1), serves sync, devices re-push", async () => {
