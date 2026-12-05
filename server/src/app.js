@@ -781,7 +781,13 @@ function createApp(config, opts = {}) {
         const st = await fsp.stat(f.full);
         if (t0 - st.mtimeMs < ORPHAN_GRACE_MS) { skippedRecent++; continue; }
         orphans.push(f.rel);
-        if (M === "DELETE") { await fsp.unlink(f.full); HAF.noteDelete(f.full); deleted.push(f.rel); await quota.freed(ns, st.size); }
+        if (M === "DELETE") {
+          // each unlink passes the move guard under the namespace lock (cluster mode), as the single DELETE below: a long
+          // clean-up must not change a library a move has paused (its final copy taken) or that moved away meanwhile
+          const unlink = async () => { await fsp.unlink(f.full); HAF.noteDelete(f.full); };
+          if (store.clusterGuard) await store._guarded(ns, "write", () => store.withLock("ns:" + ns, unlink)); else await unlink();
+          markWrote(); deleted.push(f.rel); await quota.freed(ns, st.size);
+        }
       }
       return send(res, 200, M === "DELETE" ? { deleted, skippedRecent } : { orphans, skippedRecent, dryRun: true });
     }
@@ -825,10 +831,15 @@ function createApp(config, opts = {}) {
       return send(res, 201, { ok: true, path: rel, size: st.size });
     }
     if (M === "DELETE") {
-      if (store.clusterGuard) await store._guarded(ns, "write", () => null); // a move's write pause (cluster mode)
-      let gone = 0; try { gone = (await fsp.stat(full)).size; } catch (e) { /* missing: 404 below */ }
-      try { await fsp.unlink(full); } catch (e) { if (e.code === "ENOENT" || e.code === "ENOTDIR") throw new HttpError(404, "attachment not found"); throw pathClash(e); }
-      HAF.noteDelete(full);
+      let gone = 0;
+      const unlink = async () => {
+        try { gone = (await fsp.stat(full)).size; } catch (e) { /* missing: 404 below */ }
+        try { await fsp.unlink(full); } catch (e) { if (e.code === "ENOENT" || e.code === "ENOTDIR") throw new HttpError(404, "attachment not found"); throw pathClash(e); }
+        HAF.noteDelete(full);
+      };
+      // a cluster node: the unlink passes the move guard under the namespace lock, so a freeze waits for it (src/store.js
+      // _guarded; a guard passed before the pause with the unlink after the final copy would lose the delete)
+      if (store.clusterGuard) await store._guarded(ns, "write", () => store.withLock("ns:" + ns, unlink)); else await unlink();
       await quota.freed(ns, gone);
       return send(res, 200, { ok: true });
     }

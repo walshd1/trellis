@@ -74,6 +74,8 @@ test("o-cluster: routing, index, moves, pause and streams through the proxy", { 
       }
     })();
     await new Promise(r => setTimeout(r, 300));
+    // more than one default page of tasks (200) before the move: the read-back below must page (see there)
+    await waitUntil(async () => written.length > 210, 60000, "the writer got 210 writes through");
     const mv = await c.ctl("POST", "/cluster/moves", { prefix: sha(L1).slice(0, 16), to: "n2" });
     assert.equal(mv.status, 200, mv.text);
     const done = await H.waitMoves(c, 60000);
@@ -83,8 +85,16 @@ test("o-cluster: routing, index, moves, pause and streams through the proxy", { 
     assert.equal(failures, 0, "no request failed other than with 503 + Retry-After");
     const st = (await c.ctl("GET", "/cluster/status")).json;
     assert.ok(st.version > v0, "the map version moved on");
-    const tasks = (await api(P, "GET", "/v1/tasks", { token: L1 })).json;
-    const list = Array.isArray(tasks) ? tasks : tasks.tasks;
+    // every task, page by page: GET /v1/tasks answers at most `limit` (default 200) tasks, and a fast runner writes
+    // more than 200 during the move (CI: "write w199 survived the move" was w199 cut off as the 201st task, after a1)
+    const list = [];
+    for (let total = Infinity; list.length < total;) {
+      const pg = await api(P, "GET", "/v1/tasks?limit=1000&offset=" + list.length, { token: L1 });
+      assert.equal(pg.status, 200, pg.text);
+      total = pg.json.total; list.push(...pg.json.tasks);
+      if (!pg.json.tasks.length) break;
+    }
+    assert.ok(written.length > 0, "the writer got writes through");
     const titles = list.map(x => x.title).filter(x => /^w\d+$/.test(x));
     for (const id of written) assert.ok(titles.includes(id), "write " + id + " survived the move");
     assert.equal(new Set(titles).size, titles.length, "no write applied twice");

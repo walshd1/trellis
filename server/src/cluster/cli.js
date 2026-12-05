@@ -11,7 +11,7 @@
  *     init --node ID --url URL [--standby URL]    build the map from one existing server (migration step 1)
  *     add-node ID URL [--standby URL] [--weight N] [--dedicated]
  *     set-node ID [--state active|draining|down] [--weight N] [--url URL] [--standby URL] [--dedicated true|false]
- *     remove-node ID                              only an empty node
+ *     remove-node ID [--force]                    only an empty node (--force: one that can't be reached)
  *     status | moves | history [--n N]
  *     move <namespace-prefix> <node> [--max N]    queue moves of every placed namespace starting with the prefix
  *     drain <node>                                draining, then every library moved off it
@@ -30,7 +30,7 @@ const USAGE = `usage: trellis-sync-server cluster <init|add-node|set-node|remove
   init --node ID --url URL [--standby URL]
   add-node ID URL [--standby URL] [--weight N] [--dedicated]
   set-node ID [--state active|draining|down] [--weight N] [--url URL] [--standby URL] [--dedicated true|false]
-  remove-node ID
+  remove-node ID [--force]
   status | moves | history [--n N]
   move <namespace-prefix> <node> [--max N]
   drain <node>
@@ -75,7 +75,7 @@ async function main(argv, env = process.env, out = s => console.log(s), err = s 
         const set = {}; if (opt.state) set.state = opt.state; if (opt.weight !== undefined) set.weight = num(opt.weight); if (opt.url) set.url = opt.url; if (opt.standby) set.standby = opt.standby === "none" ? null : opt.standby; if (opt.dedicated !== undefined) set.dedicated = opt.dedicated === true || opt.dedicated === "true";
         r = await call("POST", "/cluster/nodes/" + encodeURIComponent(pos[0]), set); break;
       }
-      case "remove-node": if (pos.length < 1) { err(USAGE); return 2; } r = await call("DELETE", "/cluster/nodes/" + encodeURIComponent(pos[0])); break;
+      case "remove-node": if (pos.length < 1) { err(USAGE); return 2; } r = await call("DELETE", "/cluster/nodes/" + encodeURIComponent(pos[0]) + (opt.force ? "?force=1" : "")); break;
       case "status": r = await call("GET", "/cluster/status"); for (const n of r.nodes) out(`${n.id.padEnd(16)} ${n.state.padEnd(9)} w=${n.weight} libraries=${n.libraries} load=${n.load} ready=${n.health ? n.health.ready : "?"} ${n.health && n.health.member ? "(" + n.health.member + ")" : ""}`); break;
       case "moves": r = await call("GET", "/cluster/moves"); break;
       case "history": r = await call("GET", "/cluster/history?n=" + (num(opt.n) || 50)); break;

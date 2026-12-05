@@ -325,8 +325,20 @@ function createControl({ cfg, logger = null, app = null }) {
   }
 
   /* ---------- drain, rebalance, init ---------- */
-  function drain(node, actor) {
+  /** Place every namespace folder node id holds that the map doesn't know yet (a library created moments ago whose
+   *  placement report is still in flight) → how many were placed. Throws when the node can't be asked. */
+  async function placeHeld(id) {
+    let after = "", n = 0;
+    for (;;) {
+      const r = await nodeCall(id, "/_cluster/libraries?limit=5000&after=" + after);
+      for (const x of r.libraries || []) { if (NS_RE.test(x.ns) && store.commit({ op: "ns.place", ns: x.ns, node: id })) n++; after = x.ns; }
+      if (!r.more) break;
+    }
+    return n;
+  }
+  async function drain(node, actor) {
     const n = map().node(node); if (!n) throw Object.assign(new Error("no node " + node), { status: 404 });
+    try { const k = await placeHeld(node); if (k) audit("cluster.place", { node, libraries: k, reason: "drain", actor }); } catch (e) { /* unreachable: drain what the map knows */ }
     if (n.state !== "draining") commit({ op: "node.set", node, set: { state: "draining" } }, actor);
     const queued = [];
     const targets = new Map(); // spread by a running estimate of load
@@ -373,12 +385,7 @@ function createControl({ cfg, logger = null, app = null }) {
     const id = String(b.node || ""); if (!NODE_RE.test(id)) throw Object.assign(new Error("node must be a node id (a-z, 0-9, -)"), { status: 400 });
     commit({ op: "node.add", node: id, set: { url: b.url, standby: b.standby || null, weight: b.weight === undefined ? 1 : b.weight } }, actor);
     await health.check();
-    let after = "", n = 0;
-    for (;;) {
-      const r = await nodeCall(id, "/_cluster/libraries?limit=5000&after=" + after);
-      for (const x of r.libraries || []) { if (NS_RE.test(x.ns) && store.commit({ op: "ns.place", ns: x.ns, node: id })) n++; after = x.ns; }
-      if (!r.more) break;
-    }
+    const n = await placeHeld(id);
     store.compact();
     audit("cluster.init", { node: id, libraries: n, actor });
     return { node: id, placed: n, version: map().version };
@@ -515,7 +522,15 @@ function createControl({ cfg, logger = null, app = null }) {
       const o = commit({ op: "node.set", node: nm[1], set }, actor); health.check().catch(() => {});
       return send(res, 200, { ok: true, version: o ? o.version : map().version, node: map().node(nm[1]) });
     }
-    if (nm && M === "DELETE") { const o = commit({ op: "node.remove", node: nm[1] }, actor); return send(res, 200, { ok: true, version: o ? o.version : map().version }); }
+    if (nm && M === "DELETE") {
+      // libraries the node holds but hasn't reported yet are placed first, so the map's "still holds libraries" rule sees
+      // them; a node that can't be asked is removed only with ?force=1 (it is gone, its libraries come from backups)
+      if (map().node(nm[1])) {
+        try { const k = await placeHeld(nm[1]); if (k) audit("cluster.place", { node: nm[1], libraries: k, reason: "remove", actor }); }
+        catch (e) { if (!/[?&]force=1(&|$)/.test(req.url || "")) return send(res, 409, { error: "node " + nm[1] + " can't be asked which libraries it holds; drain it, or remove it with ?force=1 if it is gone for good", code: "node_unreachable" }); }
+      }
+      const o = commit({ op: "node.remove", node: nm[1] }, actor); return send(res, 200, { ok: true, version: o ? o.version : map().version });
+    }
     if (p === "/cluster/weight" && M === "POST") {
       const b = await readBody(req); const o = commit({ op: "ns.weight", ns: String(b.ns || ""), weight: b.weight === null ? null : Number(b.weight) }, actor);
       return send(res, 200, { ok: true, version: o ? o.version : map().version });
@@ -539,7 +554,7 @@ function createControl({ cfg, logger = null, app = null }) {
       if (mv.phase !== "queued") return send(res, 409, { error: "the move is running; it finishes or fails on its own", code: "running" });
       finish(mv, "cancelled", "cancelled by " + actor); return send(res, 200, { ok: true });
     }
-    if (p === "/cluster/drain" && M === "POST") { const b = await readBody(req); return send(res, 200, drain(String(b.node || ""), actor)); }
+    if (p === "/cluster/drain" && M === "POST") { const b = await readBody(req); return send(res, 200, await drain(String(b.node || ""), actor)); }
     if (p === "/cluster/rebalance" && M === "POST") {
       const b = await readBody(req); const max = Math.min(1000, Math.max(1, Number(b.maxMoves) || 10));
       return send(res, 200, rebalance(max, actor));

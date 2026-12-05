@@ -51,6 +51,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   terms, page ids in backlinks and block ids from links are escaped or compared as text (test regex-safety).
 
 ### Fixed
+- Sync server cluster: attachment deletes (one file, or an orphan clean-up) now wait for a library move's write pause
+  like every other write; one could land after the final copy and be undone on the new node. Drain and node removal
+  first place libraries the node holds but hasn't reported yet, so a node can't be removed with a new library on it; an
+  unreachable node needs `cluster remove-node ID --force`.
 - Windows desktop builds: a `.gitattributes` keeps LF line endings on checkout (the build matches markers and hashes files
   byte for byte); Linux release builds skip `.rpm` while the version is a pre-release.
 - Desktop: ported to rand 0.10; zbus stays on 5 (6 removed the blocking API the Evolution calendar uses).

@@ -534,8 +534,10 @@ node keeps a read-only copy for `TRELLIS_CLUSTER_GRACE_MS` (a day) before deleti
 
 1. `trellis-sync-server cluster drain n2`: the node goes to `draining` (no new libraries) and every library is queued to
    the least loaded active node.
-2. Watch `cluster status` until n2 holds nothing, then `cluster remove-node n2` (refused while it holds a library) and
-   stop it after the grace period, or `cluster set-node n2 --state active` to bring it back.
+2. Watch `cluster status` until n2 holds nothing, then `cluster remove-node n2` (refused while it holds a library;
+   drain and remove first ask the node for libraries it holds but hasn't reported yet) and stop it after the grace
+   period, or `cluster set-node n2 --state active` to bring it back. A node that is gone for good and can't be asked is
+   removed with `cluster remove-node n2 --force`; restore its libraries from backups.
 
 ### Runbook: rebalance
 

@@ -38,6 +38,10 @@ test("o-cluster-ops A: write pause, streams across a move, rebalance, drain, map
   t.after(() => c.stop());
   const P = c.proxy.base; const L1 = H.libToken(1);
   for (const i of [1, 3, 4, 2]) assert.equal((await api(P, "PUT", "/v1/data", { token: H.libToken(i), body: snapWith("t" + i, "lib " + i) })).status, 200);
+  // a node reports a new library's placement to the control node after its first write, asynchronously (src/cluster/node.js
+  // reportPlacement: a 50 ms batch, then the request): a move or a drain only sees placed libraries, so wait for all four
+  // (CI: four fast PUTs, then O-OP-01's move of an unplaced L1 answered 404, and O-OP-03's drain found n2 "empty")
+  await waitUntil(async () => { const m = (await c.ctl("GET", "/cluster/map")).json.map; return [1, 2, 3, 4].every(i => m.ns[sha(H.libToken(i))] === (i === 2 ? "n2" : "n1")); }, 10000, "the four libraries are placed");
 
   await t.test("O-OP-01 the write pause ends in 503 + Retry-After within the pause; event streams end with a retry hint and reconnect on the new node", async () => {
     const s1 = await openStream(P, L1);
