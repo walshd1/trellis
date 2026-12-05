@@ -1,5 +1,9 @@
-/* The Trellis Sync server on the plain web page, with "Allow insecure connections" (W5D; prefix w5d).
- * Loads at start-up (index.html). ACT w5d-srv, w5d-srv-insecure …. Tests: test/w13-wave-e.smoke.js, test/wave11-sec.smoke.js, test/wave5-data.smoke.js. */
+/* The Trellis Sync server on the plain web page, with "Allow insecure connections" (W5D; prefix w5d) and an optional backup
+ * server address (package n-ha; strings ha.*): syncs fail over to it through TrellisSyncHttp.createFailoverProvider (state in
+ * META syncHa: the active address and the highest server epoch seen), Settings → Sync and the shell's sync label say
+ * "Synced through the backup server", and "Use the main server again" goes back once the main address is the primary.
+ * Loads at start-up (index.html). ACT w5d-srv, w5d-srv-insecure, w5d-ha-main …. Tests: test/w13-wave-e.smoke.js,
+ * test/wave11-sec.smoke.js, test/wave5-data.smoke.js, test/n-ha.smoke.js. */
 "use strict";
 (() => {
   if (!window.W5D) return;
@@ -46,8 +50,42 @@
     const bad = checkSyncUrl(base, !!c.allowInsecure); if (bad) throw { code: "selection_required", message: bad };
     if (!c.token) throw { code: "selection_required", message: W5("needToken", "Enter the access token first.") };
     if (typeof TrellisSyncHttp === "undefined") throw { code: "tool_error", message: "sync client missing" };
-    return TrellisSyncHttp.createSelfHostedProvider({ baseUrl: base, token: c.token, fetch: W.fetch || undefined });
+    const backup = String(c.backupUrl || "").trim().replace(/\/+$/, "");
+    const badB = backup ? checkSyncUrl(backup, !!c.allowInsecure) : "";
+    if (badB) throw { code: "selection_required", message: badB };
+    return TrellisSyncHttp.createFailoverProvider({ mainUrl: base, backupUrl: backup, token: c.token, fetch: W.fetch || undefined, state: haState(base), onSwitch: () => { refresh(); scheduleRender(); } });
   }
+  /* ---------- the backup server (package n-ha) ---------- */
+  /** The failover state of the main address base ({get, set}, META syncHa; a new main address starts over). */
+  function haState(base) {
+    const get = () => { const h = META().get("syncHa", null); return h && h.lib === base ? h : { lib: base, active: "main", epoch: 0 }; };
+    return { get, set: p => META().set("syncHa", Object.assign({}, get(), p, { lib: base })) };
+  }
+  /** Whether syncs currently go through the backup address. */
+  const viaBackup = () => { const c = srvCfg(); const h = META().get("syncHa", null); return !!(c.backupUrl && h && h.active === "backup" && h.lib === String(c.url || "").trim().replace(/\/+$/, "")); };
+  /** The server address requests should use now: the backup while syncs fail over to it, else the main address. */
+  W.activeBase = base => (viaBackup() ? String(srvCfg().backupUrl).trim().replace(/\/+$/, "") : base);
+  W.viaBackup = viaBackup;
+  /** Settings → Sync: the backup address field and, while it is in use, the notice with "Use the main server again". */
+  function backupHTML() {
+    const c = srvCfg(); const HA = LXP("ha.");
+    const note = viaBackup() ? `<div class="px-msg w5d-ha" role="status" data-w5d-ha="backup"><b>${esc(HA("via", "Synced through the backup server"))}</b> ${esc(HA("viaSub", "The main server address isn't answering as the main server, so Trellis uses the backup. It goes back on its own once the main server answers again."))} <button type="button" class="btn sm" data-act="w5d-ha-main">${esc(HA("goMain", "Use the main server again"))}</button></div>` : "";
+    return `<label class="w5d-ha-f">${esc(HA("backupUrl", "Backup server address (optional)"))}<input class="ctl" type="url" data-act-change="w5d-srv" data-k="backupUrl" value="${esc(c.backupUrl || "")}" placeholder="https://sync2.example.com" spellcheck="false"><span class="muted w5d-note">${esc(HA("backupSub", "A warm standby of your sync server. If the server address stops answering or says it is a standby, Trellis switches to the backup once it answers as the main server. The same token works on both."))}</span></label>${note}${msgHTML("ha")}`;
+  }
+  ACT["w5d-ha-main"] = async () => {
+    const HA = LXP("ha.");
+    try { const r = await webClient().failover.goMain(); W.msg.ha = { msg: r.ok ? HA("goMainOk", "Back on the main server.") : HA("goMainNo", "The main server address isn't answering as the main server yet, so Trellis stays on the backup."), kind: r.ok ? "ok" : "err" }; }
+    catch (e) { W.msg.ha = { msg: String((e && e.message) || e), kind: "err" }; }
+    refresh(); scheduleRender();
+  };
+  /* the shell's sync label (watched by the sync live region, js/core/a11y.js) says when syncs go through the backup */
+  Hooks.on("render:after", () => {
+    const el = document.getElementById("sync"); if (!el) return;
+    let tag = el.querySelector(".w5d-ha-via"); const on = viaBackup();
+    if (!on) { if (tag) tag.remove(); return; }
+    if (!tag) { tag = document.createElement("span"); tag.className = "w5d-ha-via"; el.appendChild(tag); }
+    const t = " · " + LXP("ha.")("via", "Synced through the backup server"); if (tag.textContent !== t) tag.textContent = t;
+  });
   /** The "Allow insecure connections (HTTP)" switch, with a warning while it is on. */
   function insecureHTML(on) {
     return sw("w5d-srv-insecure", on, W5("insecure", "Allow insecure connections (HTTP)"), W5("insecureSub", "Lets this device use a plain http:// sync address on any host, such as a VPN or Tailscale name. Your tasks and access token then travel unencrypted, so use it only on a network you trust. Addresses on your local network work without it."))
@@ -60,9 +98,9 @@
     return `<p class="muted w5d-note">${esc(W5("srvNote", "Talks to your self-hosted Trellis Sync server directly. The server must allow this page's address (CORS); the web app served by the server itself always can."))}</p>
       <div class="fl-grid"><label>${esc(W5("srvUrl", "Server address"))}<input class="ctl" type="url" data-act-change="w5d-srv" data-k="url" value="${esc(c.url || "")}" placeholder="https://sync.example.com" spellcheck="false"></label>
       <label>${esc(W5("srvToken", "Access token"))}<input class="ctl" type="password" data-act-change="w5d-srv" data-k="token" value="" placeholder="${c.token ? esc(W5("tokenSaved", "Saved. Type to replace")) : ""}" autocomplete="off"></label></div>
-      ${insecureHTML(!!c.allowInsecure)}${msgHTML("srv")}`;
+      ${backupHTML()}${insecureHTML(!!c.allowInsecure)}${msgHTML("srv")}`;
   }
-  ACT["w5d-srv"] = el => { const k = el.dataset.k; const v = el.value.trim(); if (k === "token") { if (!v) return; el.value = ""; } const go = () => { srvSet({ [k]: v }); if (k === "url") { const bad = v ? checkSyncUrl(v, !!srvCfg().allowInsecure) : ""; W.msg.srv = bad ? { msg: bad, kind: "err" } : null; } refresh(); }; if (k === "url") syncMove({ server: v }, go, refresh); else go(); };
+  ACT["w5d-srv"] = el => { const k = el.dataset.k; const v = el.value.trim(); if (k === "token") { if (!v) return; el.value = ""; } const go = () => { srvSet({ [k]: v }); if (k === "url" || k === "backupUrl") { const bad = v ? checkSyncUrl(v, !!srvCfg().allowInsecure) : ""; W.msg[k === "url" ? "srv" : "ha"] = bad ? { msg: bad, kind: "err" } : null; } refresh(); }; if (k === "url") syncMove({ server: v }, go, refresh); else go(); };
   ACT["w5d-srv-insecure"] = el => { srvSet({ allowInsecure: !!el.checked }); const u = srvCfg().url; W.msg.srv = u && checkSyncUrl(u, !!el.checked) ? { msg: checkSyncUrl(u, !!el.checked), kind: "err" } : null; refresh(); };
   if (typeof registerSyncProvider === "function") {
     registerSyncProvider({
@@ -91,6 +129,6 @@
   Object.assign(W._h, { srvCfg, webClient }); // for js/tasks/email-reminders.js
 
   const st = document.createElement("style");
-  st.textContent = `.w5d-note{margin:0;font-size:12px}.w5d-warn{margin:4px 0 0}.w5d-mail .fl-grid{margin:0}`;
+  st.textContent = `.w5d-ha-f{display:flex;flex-direction:column;gap:2px;margin:6px 0}.w5d-ha{margin:6px 0}.w5d-note{margin:0;font-size:12px}.w5d-warn{margin:4px 0 0}.w5d-mail .fl-grid{margin:0}`;
   document.head.appendChild(st);
 })();

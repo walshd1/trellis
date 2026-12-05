@@ -333,7 +333,7 @@ const TrellisPlatform = (() => {
     deviceId: (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).replace(/[^a-z0-9]/g, ""),
     deviceName: "",
     notify: { enabled: true },
-    sync: { provider: "", webdav: { url: "", user: "" }, gdrive: { clientId: "", clientSecretSet: false, fullDrive: false, folderId: "", email: "" }, selfhosted: { url: "" }, lastSync: 0, lastError: "" },
+    sync: { provider: "", webdav: { url: "", user: "" }, gdrive: { clientId: "", clientSecretSet: false, fullDrive: false, folderId: "", email: "" }, selfhosted: { url: "", backupUrl: "", ha: null }, lastSync: 0, lastError: "" },
     capture: { http: false, port: 0 },
     ics: { feeds: [] },
     ai: { enabled: false, provider: "anthropic", baseUrl: "", model: "" },
@@ -794,12 +794,25 @@ const TrellisPlatform = (() => {
     const baseUrl = (cfg.sync.selfhosted.url || "").trim().replace(/\/+$/, ""); const token = await secrets.get("selfhosted-token");
     if (!baseUrl) throw { code: "selection_required", message: "Enter your sync server address first." };
     const bad = checkUrl(baseUrl, !!cfg.sync.allowInsecure); if (bad) throw { code: "selection_required", message: bad };
-    const factory = typeof W.createSelfHostedProvider === "function" ? W.createSelfHostedProvider : (typeof TrellisSyncHttp !== "undefined" && TrellisSyncHttp.createSelfHostedProvider) || null; // eslint-disable-line no-undef
+    const NSH = typeof TrellisSyncHttp !== "undefined" ? TrellisSyncHttp : null; // eslint-disable-line no-undef
+    // package n-ha: the optional backup server address (same checks), failover with the highest server epoch remembered
+    const backupUrl = (cfg.sync.selfhosted.backupUrl || "").trim().replace(/\/+$/, "");
+    const badB = backupUrl ? checkUrl(backupUrl, !!cfg.sync.allowInsecure) : ""; if (badB) throw { code: "selection_required", message: badB };
+    if (NSH && NSH.createFailoverProvider && !W.createSelfHostedProvider) return NSH.createFailoverProvider({ mainUrl: baseUrl, backupUrl, token, fetch: env().app ? nativeFetch : undefined, state: haState(baseUrl), onSwitch: () => refreshSettingsUI() });
+    const factory = typeof W.createSelfHostedProvider === "function" ? W.createSelfHostedProvider : (NSH && NSH.createSelfHostedProvider) || null;
     if (factory) return factory({ baseUrl, token, fetch: env().app ? nativeFetch : undefined });
     const H = { Authorization: `Bearer ${token || ""}`, "Content-Type": "application/json" };
     const call = async (method, body) => { const r = await http(`${baseUrl}/v1/data`, { method, headers: H, body: body ? JSON.stringify(body) : null }); if (r.status === 401 || r.status === 403) throw { code: "needs_reauth", message: "The sync server rejected the token." }; if (r.status === 404) return null; if (r.status < 200 || r.status >= 300) throw { code: "server_unavailable", message: `Sync server error (HTTP ${r.status}).` }; return r.text ? gj(r.text, { maxDepth: 1024 }) : null; };
     return { pull: async () => ({ snapshot: await call("GET"), etag: null }), push: s => call("PUT", s), health: async () => ({ ok: true }) };
   }
+  /** The failover state for the main address base (cfg.sync.selfhosted.ha; a new main address starts over): {get, set}. */
+  function haState(base) {
+    const get = () => { const h = cfg.sync.selfhosted.ha; return h && h.lib === base ? h : { lib: base, active: "main", epoch: 0 }; };
+    return { get, set: p => { cfg.sync.selfhosted.ha = Object.assign({}, get(), p, { lib: base }); saveCfg(); } };
+  }
+  /** Whether syncs go through the backup server now (package n-ha). */
+  const viaBackupNative = () => { const h = cfg.sync.selfhosted.ha; return !!(cfg.sync.selfhosted.backupUrl && h && h.active === "backup" && h.lib === (cfg.sync.selfhosted.url || "").trim().replace(/\/+$/, "")); };
+  const HAT = (k, f) => LX("ha." + k, f); // eslint-disable-line no-undef
   /** Mindwtr "Allow insecure connections (HTTP)": per device, off by default, with a warning while on. */
   const insecureHTML = () => `<label class="switch"><input type="checkbox" ${cfg.sync.allowInsecure ? "checked" : ""} data-act-change="pf-set" data-k="sync.allowInsecure" data-type="bool"><span>Allow insecure connections (HTTP)<div class="sub">Lets this device use a plain http:// sync address on any host, such as a VPN or Tailscale name. Your tasks and access token then travel unencrypted: use it only on a network you trust. Local addresses work without it.</div></span></label>${cfg.sync.allowInsecure ? `<p class="px-msg err pf-note" role="alert">Insecure connections are allowed: anyone on the network path can read your tasks and token.</p>` : ""}`;
   const unwrapSnap = r => r && (r.format === "trellis-sync" ? r : (r.snapshot || r.merged || null));
@@ -808,7 +821,9 @@ const TrellisPlatform = (() => {
     available: () => true,
     settingsHTML: () => `<p class="muted pf-note">Run the Trellis Sync Server from the server/ folder on your own machine or VPS. Use https, or plain http only on your local network.${env().app ? "" : " In the browser the server must allow this site (CORS)."}</p>
       <div class="fl-grid pf-grid"><label class="fl-field">Server address<input class="ctl" type="url" placeholder="https://sync.example.com" value="${esc2(cfg.sync.selfhosted.url)}" data-act-change="pf-set" data-k="sync.selfhosted.url"></label>
-      <label class="fl-field">Access token<input class="ctl" type="password" placeholder="${S_SET.has("selfhosted-token") ? "Saved. Type to replace" : ""}" data-act-change="pf-secret" data-key="selfhosted-token"></label></div>${insecureHTML()}
+      <label class="fl-field">Access token<input class="ctl" type="password" placeholder="${S_SET.has("selfhosted-token") ? "Saved. Type to replace" : ""}" data-act-change="pf-secret" data-key="selfhosted-token"></label>
+      <label class="fl-field">${esc2(HAT("backupUrl", "Backup server address (optional)"))}<input class="ctl" type="url" placeholder="https://sync2.example.com" value="${esc2(cfg.sync.selfhosted.backupUrl || "")}" data-act-change="pf-set" data-k="sync.selfhosted.backupUrl"></label></div>
+      ${viaBackupNative() ? `<div class="px-msg pf-note" role="status" data-pf-ha="backup"><b>${esc2(HAT("via", "Synced through the backup server"))}</b> <button type="button" class="btn sm" data-act="pf" data-do="selfhosted-main">${esc2(HAT("goMain", "Use the main server again"))}</button></div>` : ""}${insecureHTML()}
       <div class="pf-inline"><button type="button" class="btn sm" data-act="pf" data-do="selfhosted-test">Test connection</button></div>`,
     deltaClient: () => selfHostedClient(), // delta sync (js/sync/sync-delta.js) when the client has delta() (TrellisSyncHttp)
     sync: async (local, ctx = {}) => {
@@ -876,7 +891,7 @@ const TrellisPlatform = (() => {
       if (has("syncNow")) { SY.applying = true; try { res = await W.syncNow(id); } finally { setTimeout(() => { SY.applying = false; }, 0); } }
       else { res = await p.sync(buildSnap(), { since: syncCfg().lastSyncAt || null, now: Date.now() }); const merged = res && (res.merged || res.remoteSnapshot); if (merged) applySnap(merged); setSyncCfg({ lastSyncAt: Date.now() }); }
       setSyncCfg({ lastError: null }); cfg.sync.lastError = ""; saveCfg();
-      setSyncStatus(`Last synced ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
+      setSyncStatus(`${viaBackupNative() ? HAT("via", "Synced through the backup server") + " · " : ""}Last synced ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
       if (reason === "manual") toastSafe("Synced");
       rescheduleSoon(); if (reason !== "auto" && reason !== "interval") refreshSettingsUI();
       return res;
@@ -1125,6 +1140,7 @@ const TrellisPlatform = (() => {
     "folder-pick": () => { const pick = async () => { const pth = await invoke("sync_folder_pick"); if (pth) { folderState.path = pth; refreshSettingsUI(); runSync("manual"); } }; return folderState.path ? syncMove({ provider: "folder:" + folderState.path }, pick) : pick(); }, // Wave 13 E4: a new folder holds none of the files
     "gdrive-signin": async () => { try { await gSignIn(); toastSafe("Signed in to Google Drive"); refreshSettingsUI(); runSync("manual"); } catch (e) { toastSafe(errText(e)); } },
     "gdrive-signout": async () => { await secrets.del("gdrive-refresh"); S_SET.delete("gdrive-refresh"); G.access = null; cfg.sync.gdrive.folderId = ""; saveCfg(); refreshSettingsUI(); },
+    "selfhosted-main": async () => { try { const r = await (await selfHostedClient()).failover.goMain(); toastSafe(r.ok ? HAT("goMainOk", "Back on the main server.") : HAT("goMainNo", "The main server address isn't answering as the main server yet, so Trellis stays on the backup.")); } catch (e) { toastSafe(errText(e)); } refreshSettingsUI(); }, // package n-ha
     "selfhosted-test": async () => { try { const c = await selfHostedClient(); if (c.health) await c.health(); await c.pull(); toastSafe("Connected to the sync server"); } catch (e) { toastSafe(errText(e)); } },
     "test-notify": () => nativeNotify("Trellis notifications are on", "Reminders will appear like this."),
     "open-capture": () => invoke("open_capture_window"),

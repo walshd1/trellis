@@ -33,7 +33,7 @@
     if (Date.now() - srvAt < 5000) return srvCache;
     srvAt = Date.now();
     try { srvCache = window.W6D && W6D.syncServer ? await W6D.syncServer() : null; } catch (e) { srvCache = null; }
-    if (!srvCache) { try { const c = META().get("w5dServer", {}) || {}; const base = String(c.url || "").trim().replace(/\/+$/, ""); if (base && c.token) srvCache = { base, token: c.token }; } catch (e) { /* none */ } }
+    if (!srvCache) { try { const c = META().get("w5dServer", {}) || {}; const base = String(c.url || "").trim().replace(/\/+$/, ""); if (base && c.token) srvCache = { base: window.W5D && W5D.activeBase ? W5D.activeBase(base) : base, token: c.token }; /* the backup address while syncs fail over to it (package n-ha) */ } catch (e) { /* none */ } }
     return srvCache;
   }
   W.server = server;

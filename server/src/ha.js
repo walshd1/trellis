@@ -144,6 +144,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
   const seen = new Map(); // standby address → last request time (replica.connect once per 10 minutes of silence)
   let hooks = {};
   let puller = null;
+  let promoting = null; // a promotion's result while the app restarts
   let peerTimer = null;
   const peerState = { url: config.peer || null, lastCheck: null, role: null, epoch: null, error: null };
   const alerts = [];
@@ -151,11 +152,14 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
   let auditRaw = audit;
 
   /** Audit only on a primary or a fenced node (a standby's replicated audit log is the primary's): the log line always. */
+  /** Whether audit events go into the chained log: not on a standby (its log is the primary's copy), but already once a
+   * promotion has written the new epoch (while the app restarts). */
+  const chained = () => role !== "standby" || epochState.role === "primary";
   function wrapAudit(a) {
     auditRaw = a;
-    return function haAudit(event, fields) { if (role === "standby") { log("info", "audit (standby, not chained)", Object.assign({ event }, fields || {})); return null; } return a(event, fields); };
+    return function haAudit(event, fields) { if (!chained()) { log("info", "audit (standby, not chained)", Object.assign({ event }, fields || {})); return null; } return a(event, fields); };
   }
-  const auditNow = (event, fields) => { try { if (auditRaw && role !== "standby") auditRaw(event, fields); else log("info", "audit (standby)", Object.assign({ event }, fields)); } catch (e) { /* never fail */ } };
+  const auditNow = (event, fields) => { try { if (auditRaw && chained()) auditRaw(event, fields); else log("info", "audit (standby)", Object.assign({ event }, fields)); } catch (e) { /* never fail */ } };
 
   /* ---------- readiness ---------- */
   let probe = null, probeAt = 0, probeOk = false;
@@ -308,12 +312,16 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
   }
 
   /* ---------- promotion ---------- */
-  /** Promote this node (standby or fenced) now → {epoch, …}. Calls hooks.onPromoted (server.js restarts the app). */
+  /** Promote this node (standby or fenced) now → {epoch, …}. Calls hooks.onPromoted (server.js restarts the app): until the
+   * fresh app listens, this one keeps answering as it did (standby / fenced), so no device or check takes it for the primary
+   * while its listener is about to close; a second call meanwhile returns the same result. */
   async function promote(actor = "admin") {
     if (role === "primary") return { epoch: epochState.epoch, already: true };
-    if (puller) { await puller.stop(); puller = null; }
-    const r = promoteDir(dir, { now: clock() });
-    epochState = readEpochFile(dir); role = "primary";
+    if (promoting) return promoting;
+    let r;
+    promoting = (async () => { if (puller) { await puller.stop(); puller = null; } return promoteDir(dir, { now: clock() }); })();
+    try { r = await promoting; } catch (e) { promoting = null; throw e; }
+    epochState = readEpochFile(dir); if (!hooks.onPromoted) { role = "primary"; promoting = null; }
     auditNow("ha.promote", { epoch: r.epoch, fromEpoch: r.from, logsReset: r.logsReset, actor: actor === "cli" ? "cli" : undefined });
     log("warn", "promoted to primary", { epoch: r.epoch });
     if (store) store.secrets = null; // read the replicated secrets afresh
