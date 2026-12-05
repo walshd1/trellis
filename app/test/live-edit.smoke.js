@@ -71,9 +71,13 @@ async function converged(devs, pid, bi, ms = 8000) {
   throw new Error("block " + bi + " did not converge: " + JSON.stringify(last));
 }
 const storedBody = (D, pid) => D.ev(pid => { const p = Store.get("pages", pid); return p ? p.body : null; }, pid);
-/** Let the live sessions end and the saves land, then sync every device twice. */
+/** Let the live sessions end and the saves land, then sync every device twice. A session ends 6 s after its last edit
+ * (js/spaces/live-edit.js IDLE_MS, checked every second, and only once its ops are sent): on a busy machine that was later
+ * than a fixed 7 s wait, and its text was saved after the syncs, so wait for every device's sessions to be gone. */
 async function settle(devs, ws) {
-  await devs[0].p.waitForTimeout(7000);
+  await devs[0].p.waitForTimeout(6500);
+  const t0 = Date.now();
+  for (const D of devs) while (Date.now() - t0 < 60000 && (await D.ev(() => TrellisLiveEdit.sessions().length)) > 0) await D.p.waitForTimeout(250);
   for (let k = 0; k < 2; k++) for (const D of devs) { await D.ev(() => { if (typeof W9P === "object" && W9P.flush) W9P.flush(); }); await spSync(D, ws); }
 }
 
