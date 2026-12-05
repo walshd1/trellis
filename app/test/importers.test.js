@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("node:assert");
-try { global.Recur = require("../js/recur.js"); } catch (e) { /* recur module not available: skip RRULE asserts */ }
-const I = require("../js/importers.js");
+global.Recur = require("../js/core/recur.js"); // a wrong path fails the suite (it used to skip the RRULE asserts)
+const I = require("../js/io/importers.js");
 const HAS_RECUR = typeof global.Recur !== "undefined";
 
 let passed = 0, failed = 0, skipped = 0;
@@ -74,29 +74,34 @@ test("Todoist: project per file, sections, next status, priorities", () => {
   assert.strictEqual(plan.projects.length, 1);
   assert.strictEqual(plan.projects[0].name, "Personal");
   assert.deepStrictEqual(plan.projects[0].sections.map((s) => s.title), ["Groceries", "Health"]);
-  assert.strictEqual(plan.tasks.length, 6);
+  assert.strictEqual(plan.tasks.length, 8);
   assert.ok(plan.tasks.every((t) => t.status === "next" && t.projectKey === plan.projects[0].key));
-  const [triage, milk, vit, dentist, trip, email] = plan.tasks;
+  const [triage, milk, , , vit, dentist, trip, email] = plan.tasks;
   assert.strictEqual(triage.sectionKey, undefined);
   assert.strictEqual(milk.sectionKey, plan.projects[0].sections[0].key);
   assert.strictEqual(vit.sectionKey, plan.projects[0].sections[1].key);
   assert.deepStrictEqual([triage.priority, milk.priority, vit.priority, dentist.priority], [0, 4, 3, 2]);
   assert.strictEqual(email.title, "Email ann@example.com");
-  assert.deepStrictEqual(plan.counts, { projects: 1, tasks: 6, areas: 0, sections: 2, steps: 2 });
+  assert.deepStrictEqual(plan.counts, { projects: 1, tasks: 8, areas: 0, sections: 2, steps: 0 });
 });
-test("Todoist: labels, subtasks as steps, notes appended", () => {
+test("Todoist: labels, indented rows as sub-tasks (round 11, Todoist bug N3), notes on the task above", () => {
   const plan = I.todoist([{ name: "Personal.csv", text: TODOIST }], { now: NOW });
-  const milk = plan.tasks[1];
+  const [, milk, expiry, oat, vit] = plan.tasks;
   assert.strictEqual(milk.title, "Buy milk");
-  assert.deepStrictEqual(milk.tags, ["errands", "home", "shop"]);
-  assert.deepStrictEqual(milk.steps.map((s) => [s.text, s.done]), [["Check expiry date", false], ['Ask about "oat" milk', false]]);
-  assert.strictEqual(milk.notes, "Semi-skimmed\n\nRemember the loyalty card");
+  assert.deepStrictEqual(milk.tags, ["errands", "home"]);
+  assert.deepStrictEqual(milk.steps, []);
+  assert.strictEqual(milk.notes, "Semi-skimmed");
+  assert.strictEqual(expiry.title, "Check expiry date"); assert.strictEqual(expiry.parentKey, milk.key);
+  assert.strictEqual(oat.title, 'Ask about "oat" milk'); assert.strictEqual(oat.parentKey, expiry.key); assert.deepStrictEqual(oat.tags, ["shop"]);
+  assert.strictEqual(oat.notes, "Remember the loyalty card");
+  assert.strictEqual(oat.sectionKey, milk.sectionKey);
+  assert.strictEqual(vit.parentKey, undefined);
   assert.deepStrictEqual(plan.tasks[0].tags, ["admin"]);
   assert.strictEqual(plan.tasks[0].title, "Inbox triage");
 });
 test("Todoist: dates, recurrence kept as text, duration, assignee", () => {
   const plan = I.todoist([{ name: "Personal.csv", text: TODOIST }], { now: NOW });
-  const [, milk, vit, dentist, trip, email] = plan.tasks;
+  const [, milk, , , vit, dentist, trip, email] = plan.tasks;
   assert.strictEqual(milk.due, "2026-11-20");
   assert.strictEqual(vit.due, null);
   assert.strictEqual(vit.recurrence, null);
@@ -148,12 +153,12 @@ test("TickTick: preamble skipped, folders->areas, lists->projects, Inbox list no
   assert.ok(!plan.error, plan.error);
   assert.deepStrictEqual(plan.areas.map((a) => a.name), ["Work", "Home"]);
   assert.deepStrictEqual(plan.projects.map((p) => [p.name, p.areaKey]), [["Website", "a1"], ["Chores", "a2"]]);
-  assert.strictEqual(plan.tasks.length, 6); // child row folded into parent
+  assert.strictEqual(plan.tasks.length, 7); // the child row is a subtask (round 10, FULL-TICKTICK bug 2)
   const packing = plan.tasks.find((t) => t.title === "Packing");
   assert.strictEqual(packing.projectKey, undefined);
   assert.deepStrictEqual(plan.projects[0].sections.map((s) => s.title), ["Doing"]);
 });
-test("TickTick: fields — priority, tags, dates in source zone, reminders, child steps", () => {
+test("TickTick: fields — priority, tags, dates in source zone, reminders, child rows as subtasks", () => {
   const plan = I.ticktick(TICKTICK);
   const copy = plan.tasks.find((t) => t.title === "Write copy");
   assert.strictEqual(copy.priority, 3);
@@ -162,8 +167,11 @@ test("TickTick: fields — priority, tags, dates in source zone, reminders, chil
   assert.strictEqual(copy.start, "2026-11-16T09:00");
   assert.strictEqual(copy.due, "2026-11-20T16:30");
   assert.deepStrictEqual(copy.reminders.map((r) => [r.type, r.anchor, r.offsetMin]), [["rel", "due", -15]]);
-  assert.deepStrictEqual(copy.steps.map((s) => [s.text, s.done]), [["Pick fonts", true]]);
-  assert.strictEqual(copy.taskMode, "list");
+  const fonts = plan.tasks.find((t) => t.title === "Pick fonts"); // a subtask with its own fields, not a checklist step
+  assert.strictEqual(fonts.parentKey, copy.key);
+  assert.strictEqual(fonts.projectKey, copy.projectKey);
+  assert.strictEqual(fonts.status, "done");
+  assert.deepStrictEqual(copy.steps, []);
   assert.strictEqual(copy.status, "inbox");
   assert.strictEqual(copy.createdAt, Date.UTC(2026, 10, 1, 9));
   assert.strictEqual(copy.order, -1099511627776);
@@ -457,6 +465,83 @@ test("mergeBackup: newer wins, local deletions stick, adds both ways", () => {
   assert.deepStrictEqual([stats.added, stats.updated], [1, 1]);
   assert.deepStrictEqual(I.mergeBackup(local, incoming), data);
   assert.strictEqual(local.tasks[1].title, "local older"); // input not mutated
+});
+
+// ------------------------------------------------------------ DGT GTD
+console.log("DGT GTD JSON");
+const DGT = {
+  version: 3,
+  FOLDER: [{ id: 1, title: "Work" }, { id: 2, title: "Personal" }],
+  CONTEXT: [{ id: 10, title: "@Phone" }, { id: 11, title: "Office" }],
+  TAG: [{ id: 20, title: "Urgent" }],
+  TASK: [
+    { id: 100, type: 1, title: "Launch site", folder: 1, status: 2 },
+    { id: 101, type: 0, title: "Write copy", parent: 100, context: "10,11", tag: "20", priority: 3, duedate: "2026-11-20", note: "Hero + pricing", status: 1 },
+    { id: 102, type: 0, title: "Old done task", parent: 100, completed: 1762000000000, status: 1 },
+    { id: 103, type: 2, title: "Packing list", folder: 2 },
+    { id: 104, type: 3, title: "Passport", parent: 103, completed: 1762000000 },
+    { id: 105, type: 3, title: "Charger", parent: 103 },
+    { id: 106, type: 0, title: "Water plants", duedate: "2026-11-16", repeat_new: "Every 2 weeks" },
+    { id: 107, type: 0, title: "Odd repeat", duedate: "2026-11-16", repeat_new: "Every last weekday of Q" },
+    { id: 108, type: 0, title: "Wait for Ana", status: 5 },
+    { id: 109, type: 0, title: "Ideas", status: 8, folder: 2 },
+    { id: 110, type: 0, title: "Dropped", status: 9 },
+    { id: 111, type: 0, title: "" },
+  ],
+};
+test("dgtGTD maps folders→areas, projects, checklists, contexts, tags, statuses", () => {
+  const p = I.dgtGTD(JSON.stringify(DGT));
+  assert.ok(!p.error, p.error);
+  assert.deepStrictEqual(p.areas.map((a) => a.name), ["Work", "Personal"]);
+  assert.deepStrictEqual(p.projects.map((x) => [x.name, x.areaKey]), [["Launch site", p.areas[0].key]]);
+  const by = Object.fromEntries(p.tasks.map((t) => [t.title, t]));
+  assert.strictEqual(by["Write copy"].projectKey, p.projects[0].key);
+  assert.deepStrictEqual(by["Write copy"].contexts, ["phone", "office"]);
+  assert.deepStrictEqual(by["Write copy"].tags, ["urgent"]);
+  assert.strictEqual(by["Write copy"].priority, 3);
+  assert.strictEqual(by["Write copy"].due, "2026-11-20");
+  assert.strictEqual(by["Write copy"].status, "next");
+  assert.strictEqual(by["Write copy"].notes, "Hero + pricing");
+  assert.strictEqual(by["Old done task"].status, "done");
+  assert.strictEqual(by["Old done task"].completedAt, 1762000000000);
+  assert.strictEqual(by["Packing list"].taskMode, "list");
+  assert.strictEqual(by["Packing list"].areaKey, p.areas[1].key);
+  assert.deepStrictEqual(by["Packing list"].steps.map((s) => [s.text, s.done]), [["Passport", true], ["Charger", false]]);
+  assert.strictEqual(by["Water plants"].recurrence.freq, "week");
+  assert.strictEqual(by["Water plants"].recurrence.interval, 2);
+  assert.strictEqual(by["Odd repeat"].recurrence, null);
+  assert.ok(/DGT repeat: Every last weekday of Q/.test(by["Odd repeat"].notes));
+  assert.strictEqual(by["Wait for Ana"].status, "waiting");
+  assert.strictEqual(by["Ideas"].status, "someday");
+  assert.strictEqual(by["Dropped"].status, "archived"); assert.strictEqual(by["Dropped"].cancelled, true);
+  assert.ok(!by[""]);
+  assert.strictEqual(p.counts.tasks, 8); assert.strictEqual(p.counts.steps, 2);
+  assert.ok(p.warnings.some((w) => /repeat rule/.test(w)) && p.warnings.some((w) => /without a title/.test(w)));
+});
+test("dgtGTD accepts lowercase/plural collections, epoch-second dates and rejects non-DGT JSON", () => {
+  const p = I.dgtGTD({ tasks: [{ id: "a", title: "Timed", duedate: Math.floor(new Date(2026, 10, 20, 15, 30).getTime() / 1000) }, { id: "b", title: "Dated", due_date: new Date(2026, 10, 21).getTime() }] });
+  assert.strictEqual(p.tasks[0].due, "2026-11-20T15:30");
+  assert.strictEqual(p.tasks[1].due, "2026-11-21");
+  assert.strictEqual(p.tasks[0].status, "inbox");
+  assert.ok(I.dgtGTD("{nope").error);
+  assert.ok(I.dgtGTD(JSON.stringify({ hello: 1 })).error);
+  const again = I.dgtGTD(DGT, { existingIds: new Set(["dgt:101"]) });
+  assert.ok(!again.tasks.some((t) => t.title === "Write copy"));
+});
+
+test("PLB-04 Asana CSV export: Name is the title, Assignee and Completed At are mapped (Plane audit bug 4)", () => {
+  const csv = "Task ID,Created At,Completed At,Last Modified,Name,Section/Column,Assignee,Assignee Email,Start Date,Due Date,Tags,Notes,Projects,Parent task\n" +
+    "1201,2026-11-01,,2026-11-02,Write launch email,To do,Priya Shah,priya@example.com,2026-11-18,2026-11-20,marketing,Draft it,Launch,\n" +
+    "1202,2026-11-01,2026-11-10,2026-11-10,Book venue,Done,Sam,sam@example.com,,2026-11-12,,,Launch,\n";
+  const det = I.csvDetect(csv);
+  const m = h => det.suggestedMap[det.headers.indexOf(h)];
+  assert.strictEqual(m("Name"), "title"); assert.strictEqual(m("Task ID"), "ignore"); assert.strictEqual(m("Assignee"), "assignee");
+  assert.strictEqual(m("Assignee Email"), "ignore"); assert.strictEqual(m("Completed At"), "done"); assert.strictEqual(m("Created At"), "ignore");
+  const p = I.csvBuild(det.allRows, { map: det.suggestedMap, dateFormat: det.dateFormat, hasHeader: true, now: new Date(2026, 10, 16) });
+  const a = p.tasks.find(t => t.title === "Write launch email"), b = p.tasks.find(t => t.title === "Book venue");
+  assert.ok(a && b, "titles from Name");
+  assert.strictEqual(a.assignee, "Priya Shah"); assert.strictEqual(a.status, "next"); assert.strictEqual(a.due, "2026-11-20");
+  assert.strictEqual(b.status, "done"); assert.strictEqual(new Date(b.completedAt).getDate(), 10);
 });
 
 console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`);

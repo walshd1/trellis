@@ -1,0 +1,13 @@
+{
+ "target": "jira-omni",
+ "sig": "PropertyError: an issue's projectName is a string @ ",
+ "found": {
+  "seed": "1",
+  "iter": 394
+ },
+ "note": "Low-medium: wrong types in Jira / OmniFocus / OmniPlan data crashed the import or gave non-string fields. Fixed in js/integrations/jira-omni.js.",
+ "input": {
+  "fmt": "jira",
+  "text": "{\"is\":[{\"id\":\"10001\",\"key\":\"ABsue/10001\",\"fields\":{\"summatus\":{\"nameCategory\":{\"key\":\"nate\"}},\"duedate\":\"20000\",\"project\":{\"name\":{\"v\":\"Alpha\"}},\"description\":{\"tt\":[{\"tent\":[{\"type\":\"text\",\"text\":\"Steps\"}]}]}}},{\"key\":\"ABC-2\",\"fields\":{\"summ\":{\"ame\":\"Lowest\"},\"updated\":\"u2\"}}]}"
+ }
+}

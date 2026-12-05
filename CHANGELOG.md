@@ -1,0 +1,202 @@
+# Changelog
+
+All notable changes to Trellis are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). One version covers every deliverable (web app,
+PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js --check` keeps them in step.
+
+## [Unreleased]
+
+### Added
+- Sync server warm standby (high availability, step 1): `GET /ready` (and `ready`, `role`, `epoch` in `/v1/health`); a
+  second server with `TRELLIS_SYNC_ROLE=standby` (or `trellis-sync-server standby --from URL`) copies the primary through a
+  token-protected replication API (`TRELLIS_SYNC_REPLICA_TOKEN`) and reports its lag; `trellis-sync-server promote` or the
+  admin page's Availability tab promotes it; epoch fencing (`TRELLIS_SYNC_PEER`, `X-Trellis-Epoch`,
+  `X-Trellis-Min-Epoch`). See docs/OPERATIONS.md "High availability (warm standby)".
+- Apps: an optional backup server address in Settings → Sync; syncs fail over to it when the main server stops answering
+  or is a standby, show "Synced through the backup server", and go back with "Use the main server again" once the main
+  server is the primary again. Devices remember the highest server epoch and refuse an older server.
+- docs/SCALING-PLAN.md: the plan for step 2, one library per node.
+- Operations (package o-ops):
+  - Prometheus metrics on a separate, token-protected listener (`TRELLIS_METRICS`, `TRELLIS_METRICS_ADDR`,
+    `TRELLIS_METRICS_TOKEN[_FILE]`); fixed-list labels with series caps.
+  - Request ids (`X-Request-Id`, `rid` in log lines; trusted only from the proxy) and optional OTLP traces
+    (`TRELLIS_OTLP_TRACES_URL`, `_SAMPLE`, `_AUTH_FILE`).
+  - A graceful SIGTERM drain (`TRELLIS_SHUTDOWN_GRACE_MS`, default 20 s; `/ready` answers `503 draining`; live streams
+    get a reconnect hint). `server.js backup` records `_backup-status.json` for the backup-age alert.
+  - SLOs (99.9 % sync availability, p99 < 300 ms) with multi-window burn-rate alerts, 32 alerts with runbooks
+    (docs/RUNBOOKS.md), Alertmanager routes, five Grafana dashboards and a Compose observability profile
+    (`deploy/observability/`, `server/docker-compose.observability.yml`).
+  - Helm chart `deploy/helm/trellis` (modes single, ha, cluster) and rendered manifests `deploy/k8s/`, validated against
+    the Kubernetes 1.31 schemas and run on k3s.
+  - Compose files for ha (`docker-compose.ha.yml`) and cluster (`docker-compose.cluster.yml`).
+  - A container release workflow: multi-arch image on GHCR, Trivy gate, cosign keyless signature, SBOM and provenance
+    attestations (docs/OPERATIONS.md "Verify the image").
+
+### Changed
+- The server image is hardened: `FROM scratch` with only node and its C/C++ runtime (no shell), the base pinned by digest
+  (`NODE_IMAGE` build argument for mirrors), UID 1000, an `ENTRYPOINT`, a Node health check on `/ready` that counts a
+  standby as healthy. Compose runs it read-only with no capabilities, `no-new-privileges`, limits and an init.
+  **Upgrade note:** a Compose `command:` override is now passed to the server as arguments (drop a leading
+  `node src/server.js`); `docker exec … sh` no longer works (docs/OPERATIONS.md "Docker hardening").
+- The image's health check asks `/ready` instead of `/health`, and a stop drains for up to 20 s instead of 5.
+
+## [2.0.0-beta.1] - unreleased
+
+First public beta of Trellis 2. It merges the long-running `feat/sync-and-native` branch (966 commits since the 2.0 web app on
+`main`); see pull request #1 for the full description and the per-round `Tested:` commits for test results.
+
+### Added
+
+**Sync and collaboration**
+- Self-hosted Trellis Sync Server (`server/`, Node.js built-ins only): snapshot and delta sync with CRDT merge, end-to-end
+  encryption, REST API, capture webhook, attachments, calendar feed, CalDAV tasks, e-mail reminders and digests, an MCP
+  connector, an OmniProject broker binding, and the web app served at `/`.
+- Shared spaces with roles, a signed roster, end-to-end encrypted spaces, live presence and character-level co-editing;
+  per-member overlays and restricted projects (filtered on every read path, sync and live channel).
+- Per-device sign-in and remote removal (Settings → Sync → Devices): per-device credentials, approval by PIN, passkey or
+  recovery words, erase on removal, device notices; the library token becomes a setup key (`trellis setup-key rotate`).
+- Recovery-phrase sign-in for new web devices (off by default, revocable, follows a changed phrase).
+- Optional peer-to-peer sync between your own devices (WebRTC) and desktop LAN sync (mDNS), both off by default.
+
+**Native shells and the installed web app**
+- Tauri desktop app (Windows, macOS, Linux) and Capacitor mobile app (Android, iOS/iPadOS): native notifications, capture
+  endpoint, local REST API, folder sync; Android quick-settings capture tile and launcher shortcuts.
+- Installed web app (PWA): share target, file handlers, shortcuts (Quick entry with autofill), notification actions,
+  background sync, widgets, floating timer, notes and sticky notes.
+- `trellis` command-line client and terminal UI with bash/zsh/fish completion.
+
+**Features**
+- Block editor and pages, edgeless whiteboard, an object model with files as objects, database views with a filter builder,
+  document export (ODF, DOCX, XLSX, PDF).
+- Behaviour-parity waves for 14 reference tools (clean-room: behaviour only, no code copied). Round 11 audit
+  (`docs/benchmarks/SCORECARD.md`): from 92.5% (Things 3) to 100% (Plane) coverage.
+- Importers and integrations: Google Tasks two-way sync, Google Calendar two-way sync with your own client ID, Slack
+  reminders and capture through the sync server, GitHub / GitLab / Microsoft 365 task sources.
+- "Choose how Trellis works": per-user settings screen, presets modelled on other tools, a portable settings file.
+- Offline voice transcription with a whisper.cpp WebAssembly engine and a model you host; audio stays on the device.
+- 30 interface languages and an app lock.
+
+**Release engineering**
+- One version for every deliverable: `node scripts/version.js set <version>` / `--check` (package files, lockfiles, Tauri,
+  Cargo, Android versionName/versionCode, iOS marketing version and build number, the sync server's `/health`).
+- Software bill of materials: `node scripts/sbom.js` writes `dist/sbom.cdx.json` (CycloneDX 1.5); each release carries it.
+- Releases carry `SHA256SUMS` and build-provenance attestations; optional Windows code signing next to the existing macOS,
+  iOS and Android signing (`docs/RELEASING.md`).
+- Dependabot for npm, Cargo, GitHub Actions and the server's Docker base image.
+- `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, issue and pull request templates, `docs/OPERATIONS.md` (running the sync server).
+- Test tooling: a seeded fuzzer for every parser, importer and server input (`node scripts/fuzz/run.js`, 85 regression
+  fixtures, a 17-second CI mode), an axe-core accessibility audit (WCAG 2.2 AA, every page in light and dark at desktop
+  and phone width), upgrade fixtures from four older versions and the first sync server, a backup and restore drill and
+  interrupted-sync tests.
+- `trellis-sync-server backup | verify | restore`: a consistent backup while serving, checksums, and a restore that
+  refuses to run under a live server.
+- Settings → About → Copy diagnostic report: shown for review first, never sent; task text, names, addresses and secrets
+  are removed.
+
+### Changed
+- Files grouped into feature folders with a generated code map (`docs/CODEMAP.md`); grab-bag files split.
+- All 179 function overrides replaced by named extension points (`Hooks`, `Pipes`, `Layers`, registries, `RenderPass`),
+  with order pins proving the order is unchanged; architecture, duplicate and comment-coverage ratchets.
+- Optional features load lazily and can be switched off under Features (AI, plug-ins, two-way calendar sync, time
+  tracking and others); start-up is about 240 scripts and 4.4 MB of code.
+- The sync server now reports the same version as the apps (it reported 1.0.0).
+- The in-app update check orders pre-releases before their release (2.0.0-beta.1 < 2.0.0).
+- CI and release workflows: actions pinned by commit SHA, least-privilege permissions, timeouts.
+- Accessibility: 3,602 serious or critical axe findings fixed (target size, contrast of user and preset colours, dialog
+  names, labels, roles); dialogs, the capture sheet and the drawer trap Tab, close on Esc and return focus; j/k move real
+  focus. Gaps are listed in `docs/ACCESSIBILITY.md`.
+- Turning phrase sign-in off also removes the devices the recovery words added.
+- The 271 strings that were English only are translated into all 29 languages (not yet reviewed by native speakers).
+
+### Security
+- Markdown sanitiser, client hardening and redaction filters cannot be removed or reordered once loaded, and fail closed.
+- Fixes from red-team rounds R10–R19, the app-lock and Files review, the network features review, desktop LAN sync
+  (mdns-sd 0.21.7 after a one-packet crash in 0.13), wave E and the shared-spaces review S11, each with a regression test.
+- Nine security design decisions built and documented in `docs/SECURITY-MODEL.md` (lock wording, private push previews,
+  ask-once link previews, refresh tokens in the OS keychain, the LAN own-segment rule and others).
+- Desktop dependencies: `cookie` 0.18.3 (RUSTSEC-2026-0594) and `url` 2.5.9 (RUSTSEC-2026-0592).
+- The server's Docker image now installs the vendored browser libraries at their pinned versions (it installed an older
+  DOMPurify that the build refused, then fetched from the CDN).
+- Every device-pairing route is rate limited: per IP (IPv6 by /64), per request and per library, with caps on open
+  requests, a server-wide ceiling, an escalating lock after wrong codes (1, 5, 15, 60 minutes) that your devices are told
+  about, and the same answer whether or not a library exists. Limits are set with `TRELLIS_SYNC_PAIR_*`.
+- Server logs scrub every credential and token, and no longer record unlisted page addresses.
+- 22 bugs found by fuzzing, among them: a forged copy of a shared-space roster change could suppress the genuine one
+  (for example a member removal); deeply nested HTML could freeze the tab; huge repeat intervals hung the app; record ids
+  such as `toString` broke sync merging; several quadratic-time regular expressions in quick add and importers.
+- DOMPurify 3.5.0 (GHSA-hrxw-jjj6-2g2j; Trellis does not use the affected option).
+- Sync server administration at `/admin`: an administrator account with a password and two-step verification (TOTP
+  authenticator codes, each used once, with lock-out after wrong codes, and 10 single-use recovery codes), sessions that
+  expire (12 hours idle, 7 days at most) and can be signed out, and CSRF protection. Create the first administrator with
+  a library's setup key or `trellis-sync-server admin create` on the host.
+- Once an administrator has two-step verification, the setup key is only for adding a library's first device: rotating
+  it, seeing every device, revoking tokens and reading the audit log need an administrator. Until then the server warns at
+  every start.
+- Optional single sign-on for administrators with OpenID Connect (PKCE, state, nonce, RS256 / ES256 ID tokens, an
+  allowed-subject list), set with `TRELLIS_SYNC_OIDC_*`.
+- Passkeys and security keys (WebAuthn) for server administrators, checked by the server itself (origin, RP id,
+  single-use challenge, user verification, signature, signature counter). A "require phishing-resistant MFA" policy
+  (`TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT`, or a switch on the admin page) refuses TOTP once a passkey exists;
+  recovery codes stay a break-glass path that opens only the Account tab and is audited. Single sign-on can require the
+  provider's `amr` / `acr` (`TRELLIS_SYNC_OIDC_REQUIRE_AMR`, `TRELLIS_SYNC_OIDC_REQUIRE_ACR`). `trellis-sync-server admin
+  passkeys` / `remove-passkey` recover a lost key on the host.
+- The audit log is hash-chained across rotated files, records coarse client addresses (/24, /48) and covers sign-ins,
+  administration and settings changes; `trellis-sync-server audit verify`, the admin page and `backup verify` find edited,
+  deleted or inserted lines.
+- Sync encryption keys come from the passphrase through Argon2id (64 MiB, 3 passes; hash-wasm 4.12.0, MIT, pinned with
+  SRI). It runs in a worker, so the page doesn't freeze. Existing libraries keep opening, and move to Argon2id the next
+  time a device with the passphrase syncs. Where WebAssembly is blocked, new keys use PBKDF2 at 600,000 iterations
+  (310,000 before). Update every device first: earlier versions refuse Argon2id data with a clear message and never
+  overwrite it. The `trellis` command line reads and writes both.
+- New sync and app-lock passphrases need at least 12 characters and are checked against the 10,000 most common
+  passwords, your server, device and workspace names and e-mail addresses. A strength meter and "Generate a passphrase"
+  help. Existing passphrases still unlock.
+- Changing the sync passphrase now completes on every device. Each key has a generation sealed in the data, and devices
+  move to the newest one and stop writing under the old key. A server can't roll that back. Devices that follow stay
+  signed in. Older keys stay read-only until you choose "Forget old keys".
+- Optional encryption at rest: with a passphrase app lock, Settings → App lock can encrypt this device's tasks, projects,
+  pages, settings, backups, page history and large attachments (AES-256-GCM; the key is unwrapped by the passphrase through
+  PBKDF2-SHA256 with 600,000 iterations). Sync waits while the app is locked. Turning it on or off survives a crash halfway.
+  A forgotten passphrase means erasing the device.
+- Remembered sync keys, the sync-server token, this device's credential and the delta node key go to the OS keychain in the
+  desktop and mobile apps; on the web they stay sealed under the non-extractable device key. Plane pull-request tokens move
+  from plain browser storage into the same vault.
+
+### Fixed
+- Shared-space sync no longer drops items made during a sync, and deleted items no longer come back.
+- Changing the sync passphrase on a delta-sync server rewrites the whole sealed copy.
+- Seven places read a script-scope value through `window` and always got undefined (installed-app background sync, the
+  CRDT clock floor in encrypted spaces, the file index and others); architecture check ARCH-6 now catches the pattern.
+- Google Calendar sign-in from the web app completes after Google's redirect; page links inside callouts, toggles and
+  columns render; Settings keeps a choice made just after it opens; practice mode sends no reminders; installed plug-ins
+  get their whole API after a reload; Ctrl+Z undoes a block alignment; a file picked while the page loads is kept.
+- About 30 flaky tests fixed, six of them real race bugs.
+- Sync safety (found by the new tests): an encrypted library now accepts a sync server restored from backup after a
+  warning, instead of refusing it as a rollback forever; a device is no longer locked out when the answer to a key
+  rotation is lost; entering a new passphrase no longer breaks the other devices; the encrypted relay starts a new epoch
+  after a restore.
+
+### Known issues / not verified
+- **Native code has never been compiled or run on a device in this project's test environment.** The desktop shell's
+  Rust code is checked by CI (`cargo check`, unit tests) only when GitHub Actions runs; the Android and iOS projects,
+  the native plug-ins (calendar, speech, share extension, App Intents) and the Android tile were written but not built.
+  The installers in this release come from the release workflow and have not been smoke-tested by hand. `docs/native.md`
+  has the manual checklist.
+- **Integrations were tested only against local fakes**: Google (Calendar, Tasks, Drive, OAuth), Microsoft 365, GitHub,
+  GitLab, Slack, Dropbox, AI providers and e-mail delivery. Real accounts may behave differently.
+- **Translations are machine-made** and have not been reviewed by native speakers; strings added after wave F are
+  English-only in the other languages until the next pass (`app/locales/pending.json`).
+- Offline speech was exercised with a synthetic model, not a real Whisper model; the phone recognisers never ran.
+- Real mDNS discovery between two machines, Google sign-in in the native shells and mobile LAN sync (not built, P7b)
+  are untested or missing.
+- The desktop and mobile apps' own self-hosted provider still keeps the library token in the keychain instead of a
+  per-device credential (planned in `docs/native.md`).
+- Releases are unsigned unless the signing secrets are configured; unsigned builds trigger OS warnings.
+- `npm audit` reports a high-severity DOMPurify advisory (GHSA-hrxw-jjj6-2g2j, `SAFE_FOR_TEMPLATES` bypass, fixed in
+  3.5.0). Trellis does not use `SAFE_FOR_TEMPLATES`, but the vendored copy should move to 3.5.x before 2.0.0.
+- The Capacitor CLI used to build the mobile app (6.x) depends on `tar` versions with path-traversal advisories; it runs
+  only on the build machine, and the fix needs Capacitor 8 (`@capacitor/cli` 8.x).
+- `cargo audit` lists unmaintained crates in the Tauri / GTK stack (warnings, no fixed versions available).
+
+[Unreleased]: https://github.com/walshd1/trellis/compare/v2.0.0-beta.1...HEAD
+[2.0.0-beta.1]: https://github.com/walshd1/trellis/compare/main...v2.0.0-beta.1

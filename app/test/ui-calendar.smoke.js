@@ -1,4 +1,4 @@
-/* Smoke test for js/ui-calendar.js — run: node test/ui-calendar.smoke.js [--shots] */
+/* Smoke test for js/calendar/calendar.js — run: node test/ui-calendar.smoke.js [--shots] */
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
@@ -11,17 +11,20 @@ function buildHarness() {
   const index = path.join(ROOT, "index.html");
   if (fs.existsSync(index)) {
     const srcs = [...fs.readFileSync(index, "utf8").matchAll(/<script src="(js\/[^"]+)"/g)].map(m => m[1]);
-    if (srcs.length && srcs.every(s => fs.existsSync(path.join(ROOT, s)))) return index; // full shell assembled
+    const gone = srcs.filter(s => !fs.existsSync(path.join(ROOT, s)));
+    if (gone.length) throw new Error("index.html names missing scripts: " + gone.join(", "));
+    if (srcs.length) return index; // full shell assembled
   }
   // Throwaway harness: v1 stylesheet + shell markup, the v2 modules, and stubs for other UI files.
   let css = ":root{--bg:#F3F5F1;--surface:#fff;--surface-2:#E9EDE6;--line:#D7DDD3;--fg:#17201B;--muted:#5B6860;--accent:#2C6A55;--accent-ink:#fff;--accent-soft:#DCEBE3;--p1:#CF3E33;--p2:#DA7B12;--p3:#3570C6;--p4:#8B948F;--ok:#2E7D4F;--warn:#B4532A}";
   const v1 = path.join(ROOT, "trellis.html");
   if (fs.existsSync(v1)) { const s = fs.readFileSync(v1, "utf8"); const m = /<style>([\s\S]*?)<\/style>/.exec(s); if (m) css = m[1]; }
-  const mods = ["engine", "recur", "parse", "importers", "core", "ui-base"].filter(f => fs.existsSync(path.join(ROOT, "js", f + ".js")));
+  const mods = ["js/core/engine.js", "js/core/recur.js", "js/core/parse.js", "js/io/importers.js", "js/core/ids.js", "js/core/store.js", "js/core/core.js", "js/core/ui-base.js"];
+  for (const f of mods) if (!fs.existsSync(path.join(ROOT, f))) throw new Error("calendar harness: " + f + " is missing");
   const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Calendar harness</title><style>${css}</style>
 <div class="app" id="app"><aside class="side" id="side"></aside><div class="main"><div class="scroll" id="scroll"><div class="view" id="view"><div id="viewHead"></div><div id="viewBody"></div></div></div></div></div>
 <aside class="drawer" id="drawer" hidden></aside><div class="modal-wrap" id="modalWrap" hidden></div><div class="toasts" id="toasts"></div><div class="alerts" id="alerts"></div>
-${mods.map(f => `<script src="../js/${f}.js"></script>`).join("\n")}
+${mods.map(f => `<script src="../${f}"></script>`).join("\n")}
 <script>
 window.__opened = [];
 function openModal(h){ const w=$("#modalWrap"); w.innerHTML='<div class="modal">'+h+'</div>'; w.hidden=false; }
@@ -37,7 +40,7 @@ const ctxOf = el => ({ id: el.dataset.id, v: el.dataset.v, task: S.tasks[el.data
 document.addEventListener("click", e => { const el = e.target.closest("[data-act]"); if (el && ACT[el.dataset.act]) ACT[el.dataset.act](el, e, ctxOf(el)); });
 document.addEventListener("change", e => { const el = e.target.closest("[data-act-change]"); if (el && ACT[el.dataset.actChange]) ACT[el.dataset.actChange](el, e, ctxOf(el)); });
 </script>
-<script src="../js/ui-calendar.js"></script>
+<script src="../js/calendar/calendar.js"></script>
 <script>S.mode = "db-test"; S.ready = true; S.route = "calendar"; render();</script>`;
   const out = path.join(__dirname, "ui-calendar.harness.html");
   fs.writeFileSync(out, html);
@@ -74,7 +77,9 @@ const seed = () => {
   const settle = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 
   /* ---------- wide, light ---------- */
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  // tall enough for the whole month grid: a drag whose source or target sits in the bottom row must not scroll the page
+  // mid-drag (on a month whose tomorrow fell in the last row the drop picked up the chip below "Pay rent")
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1400 } });
   page.on("pageerror", e => errors.push("pageerror: " + e.message));
   page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::ERR_/.test(m.text())) errors.push("console: " + m.text()); });
   await page.goto("file://" + file);
@@ -94,6 +99,7 @@ const seed = () => {
   let rent = await page.evaluate(() => S.tasks[ids.rent].due);
   if (rent !== T3) { await page.evaluate(n => calShiftTask(ids.rent, n), 2); rent = await page.evaluate(() => S.tasks[ids.rent].due); }
   ok("month drag moves due", rent === T3, rent);
+  ok("month drag moves only the dragged item", await page.evaluate(T1 => S.tasks[ids.standup].start.slice(0, 10) === T1, T1));
   // shift keeps time and shifts absolute reminders
   await page.evaluate(() => calShiftTask(ids.form, 1));
   const form = await page.evaluate(() => S.tasks[ids.form]);
@@ -142,7 +148,7 @@ const seed = () => {
   // handler functions
   const T2 = await page.evaluate(() => addDays(today(), 2));
   await page.evaluate(d => calMoveBlock(ids.standup, d, 14 * 60 + 7), T2);
-  ok("calMoveBlock snaps & moves day", await page.evaluate(() => S.tasks[ids.standup].start) === T2 + "T14:00");
+  ok("calMoveBlock snaps to 5 minutes (Mindwtr) & moves day", await page.evaluate(() => S.tasks[ids.standup].start) === T2 + "T14:05");
   await page.evaluate(() => calResizeBlock(ids.report, 92));
   ok("calResizeBlock sets estimate", await page.evaluate(() => S.tasks[ids.report].estimate) === 90);
   // click opens drawer

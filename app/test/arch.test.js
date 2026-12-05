@@ -1,0 +1,104 @@
+/* Architecture ratchet (docs/REFACTOR-PLAN.md step 0.1): the counts of scripts/arch-metrics.js (overrides of global
+ * functions, wrapGlobal calls, direct S writes, typeof guards, window.X assignments) may not rise above
+ * test/arch-baseline.json. When a count falls, lower the baseline: node scripts/arch-metrics.js --write-baseline
+ * Run: node app/test/arch.test.js */
+"use strict";
+const assert = require("node:assert");
+const fs = require("node:fs");
+const path = require("node:path");
+const AM = require("../../scripts/arch-metrics.js");
+
+let n = 0;
+const ok = (name, fn) => { fn(); n++; console.log("  ok - " + name); };
+
+const base = JSON.parse(fs.readFileSync(AM.BASELINE, "utf8"));
+const r = AM.analyse();
+
+ok("ARCH-1 the analysis covers every app script", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const srcs = [...html.matchAll(/<script\b[^>]*\bsrc="js\/([^"]+)"/g)].map(m => m[1]);
+  assert.ok(srcs.length > 50, "index.html script list");
+  srcs.forEach(s => assert.ok(r.files[s], "metrics for js/" + s));
+  AM.METRICS.forEach(k => assert.strictEqual(typeof r.totals[k], "number", k));
+});
+
+ok("ARCH-2 the metrics find known patterns", () => {
+  assert.ok(r.totals.overrides >= r.totals.wrapGlobal / 2, "overrides include wrapGlobal sites");
+  assert.ok(r.totals.typeofGuards > 0 && r.totals.windowAssign > 0);
+});
+
+ok("ARCH-3 no count rose above the baseline", () => {
+  const { rose, fell } = AM.compare(r, base);
+  if (fell.length) console.log("  note: counts fell; lower the baseline with `node scripts/arch-metrics.js --write-baseline`:\n    " + fell.join("\n    "));
+  assert.deepStrictEqual(rose, [], "architecture counts rose (route new code through registries / Store / hooks instead):\n  " + rose.join("\n  "));
+});
+
+ok("ARCH-4 patches: a method wrapped on a shared object counts; on an object the same function just made it does not", () => {
+  const wrap = (decl, extra = "") => `${extra}(function () {\n  ${decl}\n  const m0 = o.m; o.m = function () { return m0.apply(this, arguments); };\n})();\n`;
+  const count = srcs => AM.analyse({ srcs }).patchSites.map(x => x.file + " " + x.target);
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = getSingleton();"), "b.js": "function getSingleton() { return SINGLETON; }\n" }), ["a.js o.m"], "a singleton getter's object");
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = REG.find(x => x.id === 1);") }), ["a.js o.m"], "a registry lookup");
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = REG.SOURCES[k];") }), ["a.js o.m"], "a registry entry");
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = orig.apply(this, arguments);") }), ["a.js o.m"], "what the wrapped original returned");
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = { m() {} };") }), [], "an object literal");
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = new Thing();") }), [], "new");
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = make(1);", "function make(n) { const h = { n, m() {} }; return h; }\n") }), [], "a factory in the same file returning a fresh object");
+  assert.deepStrictEqual(count({ "a.js": wrap("const o = Lib.track(1);"), "lib.js": "const Lib = { track: (n) => ({ n, m() {} }) };\nfunction track(n) { return { n, m() {} }; }\n" }), [], "a factory in another file returning a fresh object");
+});
+
+ok("ARCH-5 raw JSON.parse( calls stay inside app/test/json-parse-allow.json (untrusted JSON goes through SafeJSON; counts may only fall)", () => {
+  const ROOT = path.join(__dirname, "..", "..");
+  const allow = JSON.parse(fs.readFileSync(path.join(__dirname, "json-parse-allow.json"), "utf8")).files;
+  const RE = /(?<![\w.$])JSON\.parse\(/g; const found = {};
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js")) { const k = path.relative(ROOT, p).split(path.sep).join("/"); const c = (fs.readFileSync(p, "utf8").match(RE) || []).length; if (c) found[k] = c; } } };
+  ["app/js", "app/lib", "server/src"].forEach(d => walk(path.join(ROOT, d)));
+  const over = Object.keys(found).filter(k => found[k] > (allow[k] || 0)).map(k => `${k}: ${found[k]} raw JSON.parse( (allowed ${allow[k] || 0}); use SafeJSON.parse / SafeJSON.or (server: safeJsonParse)`);
+  const fell = Object.keys(allow).filter(k => (found[k] || 0) < allow[k]);
+  if (fell.length) console.log("  note: raw JSON.parse counts fell; lower them in app/test/json-parse-allow.json: " + fell.join(", "));
+  assert.deepStrictEqual(over, [], "raw JSON.parse calls rose:\n  " + over.join("\n  "));
+  const total = Object.values(found).reduce((a, b) => a + b, 0);
+  assert.ok(total <= 134, "at most 134 raw JSON.parse( calls in app/js, app/lib and server/src (" + total + ")");
+});
+
+/** Reads of window.X / globalThis.X (or a local alias of either) where X is a script's top-level const / let / class:
+ *  those bindings live in the shared script scope, never on the global object, so the read is always undefined (round 11:
+ *  the installed app's background sync never ran because pwa-plus.js read window.TrellisPlatform). X counts as on the
+ *  global object when some script assigns it there (window.X = …, Object.assign(window, {X …}), defineProperty). */
+function globalBindingReads(srcs) {
+  const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, " ")).replace(/^\s*\/\/.*$/gm, "");
+  const code = {}; Object.keys(srcs).forEach(f => { code[f] = strip(srcs[f]); });
+  const aliases = s => {
+    const a = new Set(["window", "globalThis", "self"]);
+    for (const m of s.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*(?:\/\*\*[^*]*\*\/\s*)?\(?\s*(?:window|globalThis|self)\s*\)?\s*[,;)]/g)) a.add(m[1]);
+    for (const m of s.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*\(\(\)\s*=>\s*\{\s*try\s*\{\s*return\s+(?:window|globalThis)\b/g)) a.add(m[1]);
+    return a;
+  };
+  const decl = new Set(), onGlobal = new Set(), alias = {};
+  for (const [f, s] of Object.entries(code)) {
+    alias[f] = aliases(s);
+    for (const m of s.matchAll(/^(?:const|let|class)\s+([A-Za-z_$][\w$]*)/gm)) decl.add(m[1]);
+    for (const m of s.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)\s*=(?!=)/g)) if (alias[f].has(m[1])) onGlobal.add(m[2]);
+    for (const m of s.matchAll(/Object\.assign\(\s*(?:window|globalThis),\s*\{([^}]*)\}/g)) m[1].split(",").forEach(p => onGlobal.add(p.split(":")[0].trim()));
+    for (const m of s.matchAll(/defineProperty\(\s*globalThis,\s*["']([\w$]+)["']/g)) onGlobal.add(m[1]);
+  }
+  const out = [];
+  for (const [f, s] of Object.entries(code)) {
+    s.split("\n").forEach((l, i) => {
+      for (const m of l.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)\b(?!\s*=[^=])/g)) {
+        if (alias[f].has(m[1]) && decl.has(m[2]) && !onGlobal.has(m[2])) out.push(`${f}:${i + 1} ${m[1]}.${m[2]}`);
+      }
+    });
+  }
+  return out;
+}
+
+ok("ARCH-6 no window.X / globalThis.X read of a top-level const / let / class (never on the global object; use typeof X === \"object\")", () => {
+  const JS = path.join(__dirname, "..", "js"), srcs = {};
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js")) srcs[path.relative(JS, p).split(path.sep).join("/")] = fs.readFileSync(p, "utf8"); } };
+  walk(JS);
+  assert.deepStrictEqual(globalBindingReads({ "a.js": "const Foo = {};\n", "b.js": "const G = window;\nif (G.Foo) G.Foo.x();\nwindow.Bar = 1;\n", "c.js": "const Bar = 2;\nwindow.Bar.y;\n" }), ["b.js:2 G.Foo", "b.js:2 G.Foo"], "the check finds an aliased read and skips a binding assigned to window");
+  const found = globalBindingReads(srcs);
+  assert.deepStrictEqual(found, [], "reads of script-scope bindings through the global object (always undefined):\n  " + found.join("\n  "));
+});
+
+console.log(`arch.test.js: ${n} checks passed (overrides ${r.totals.overrides}, wrapGlobal ${r.totals.wrapGlobal}, typeof guards ${r.totals.typeofGuards})`);

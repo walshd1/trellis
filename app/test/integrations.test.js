@@ -1,9 +1,9 @@
-/* node test/integrations.test.js — pure parts of js/integrations.js */
+/* node test/integrations.test.js — pure parts of js/integrations/connectors.js */
 process.env.TZ = "UTC";
 const assert = require("node:assert");
-try { global.Recur = require("../js/recur.js"); } catch (e) { /* optional */ }
-global.Importers = require("../js/importers.js");
-const I = require("../js/integrations.js");
+global.Recur = require("../js/core/recur.js");
+global.Importers = require("../js/io/importers.js");
+const I = require("../js/integrations/connectors.js");
 const P = I.pure;
 let n = 0;
 const test = (name, fn) => { try { fn(); n++; } catch (e) { console.error("FAIL", name); throw e; } };

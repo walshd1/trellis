@@ -1,0 +1,187 @@
+# Trellis Helm chart (package o-ops). Every value is documented here; values.schema.json checks the types and refuses a
+# weakened securityContext (privileged, writable root, added capabilities, root user).
+# Install (docs/OPERATIONS.md "Kubernetes"):
+#   kubectl create namespace trellis
+#   kubectl -n trellis create secret generic trellis-secrets --from-file=tokens=./tokens.txt \
+#       --from-literal=metrics-token="$(openssl rand -hex 32)"          # + replica-token (ha) / node-token (cluster)
+#   helm install trellis deploy/helm/trellis -n trellis --set mode=single --set existingSecret=trellis-secrets
+# No secret ever has a default here: the chart refuses to render without existingSecret (or the secrets.* values).
+
+# -- single: one node (StatefulSet, one volume). ha: a node and a warm standby (two StatefulSets; the client Service
+# routes to whichever answers /ready, i.e. the primary). cluster: routing proxies (Deployment + HPA + PDB), a control
+# node (Deployment, one active replica holding a Lease) and N nodes (StatefulSet, a volume each), optionally each with
+# a standby.
+mode: single
+
+image:
+  # -- released, signed images (docs/OPERATIONS.md "Verify the image")
+  repository: ghcr.io/walshd1/trellis-sync-server
+  # -- defaults to the chart's appVersion; never "latest"
+  tag: ""
+  # -- sha256:… pins the exact image (recommended); when set it is used instead of the tag
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# -- name of an existing Secret holding the keys below (create it yourself, or with your secret manager):
+#   tokens         library tokens, one per line (mounted as a file: TRELLIS_SYNC_TOKENS_FILE). Use tokenHashes instead
+#                  of plain tokens if you prefer (config.TRELLIS_SYNC_TOKEN_HASHES).
+#   replica-token  mode ha (and cluster with standbys): the replication token, 32+ characters
+#   node-token     mode cluster: shared secret between proxies, nodes and control, 32+ characters
+#   metrics-token  when metrics.enabled: bearer token Prometheus sends to the metrics listener, 16+ characters
+existingSecret: ""
+
+# -- only when you cannot pre-create a Secret: the chart then creates one from these values. Pass them with --set-file /
+# --set from your secret store at install time, never commit them. Empty by default on purpose.
+secrets:
+  create: false
+  tokens: ""
+  replicaToken: ""
+  nodeToken: ""
+  metricsToken: ""
+
+# -- plain (non-secret) environment for every node, as a ConfigMap. Any TRELLIS_SYNC_* variable from
+# docs/OPERATIONS.md "Environment variable reference" can go here.
+config:
+  TRELLIS_SYNC_PUBLIC_URL: "https://sync.example.com"
+  # the ingress controller (or the proxies) is the only peer: trust one X-Forwarded-For hop and X-Request-Id
+  TRELLIS_SYNC_TRUST_PROXY: "1"
+  TRELLIS_SYNC_LOG_LEVEL: info
+
+# -- graceful drain on SIGTERM: in-flight requests get this long (TRELLIS_SHUTDOWN_GRACE_MS). The pod's
+# terminationGracePeriodSeconds is set above it: grace + preStop sleep + 15 s.
+shutdownGraceSeconds: 20
+
+# -- preStop pause so endpoints drop the pod before it stops accepting (needs Kubernetes 1.30+ for the sleep action)
+preStopSleepSeconds: 5
+
+node:
+  # -- resources of each node / standby (requests and limits are always set)
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: "2", memory: 1Gi }
+  persistence:
+    size: 10Gi
+    # -- "" uses the cluster's default StorageClass
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+  # -- extra environment (name/value list) for nodes and standbys
+  extraEnv: []
+  nodeSelector: {}
+  tolerations: []
+
+standby:
+  # -- mode cluster: give every node a warm standby (mode ha always has one)
+  enabled: false
+
+proxy:
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+  # -- how many proxies in front set X-Forwarded-For (the ingress controller: 1)
+  trustedHops: 1
+  extraEnv: []
+
+control:
+  # -- one replica is active: it holds the Lease (coordination.k8s.io). More than one replica needs a ReadWriteMany
+  # volume (persistence.accessModes) so a second one can take over with the same data; with ReadWriteOnce keep 1
+  # (the Deployment then uses the Recreate strategy, and the Lease still stops two from being active during a rollout)
+  replicas: 1
+  leaseName: trellis-control
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }
+  persistence:
+    size: 1Gi
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+  extraEnv: []
+
+cluster:
+  # -- number of nodes (each a pod of the node StatefulSet with its own volume)
+  nodes: 2
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile: { type: RuntimeDefault }
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  privileged: false
+  runAsNonRoot: true
+  capabilities: { drop: [ALL] }
+  seccompProfile: { type: RuntimeDefault }
+
+# -- size of the in-memory /tmp of every pod (the root file system is read-only)
+tmpSizeLimit: 64Mi
+
+# -- PodDisruptionBudgets of the proxies and control: minAvailable 1 when a component runs 2+ replicas, else
+# maxUnavailable 1 (a budget that blocks every drain of a single pod helps nobody)
+pdb:
+  enabled: true
+
+# -- spread pods over nodes (and keep a standby away from its primary)
+topologySpread:
+  enabled: true
+  topologyKey: kubernetes.io/hostname
+  # -- ScheduleAnyway (soft) or DoNotSchedule (hard)
+  whenUnsatisfiable: ScheduleAnyway
+
+podAnnotations: {}
+podLabels: {}
+
+service:
+  type: ClusterIP
+  port: 8787
+
+ingress:
+  # -- an example Ingress for ingress-nginx: TLS, long timeouts for live-update streams, a body size for attachments
+  enabled: false
+  className: nginx
+  host: sync.example.com
+  # -- Secret with the TLS certificate (e.g. made by cert-manager: add its annotation below)
+  tlsSecretName: trellis-tls
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 60m
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+
+metrics:
+  # -- the separate metrics listener on 9464 (bearer token: the Secret's metrics-token)
+  enabled: true
+  port: 9464
+  serviceMonitor:
+    # -- needs the Prometheus Operator CRDs
+    enabled: false
+    interval: 30s
+    labels: {}
+  prometheusRule:
+    # -- the alert and SLO rules of deploy/observability/rules (needs the Prometheus Operator CRDs)
+    enabled: false
+    labels: {}
+
+networkPolicy:
+  # -- restrict ingress: clients reach only the entry point (nodes in single / ha, proxies in cluster), nodes and
+  # control take traffic only from the proxies (and each other where needed), metrics only from the monitoring namespace
+  enabled: true
+  # -- who may reach the entry point on 8787 (NetworkPolicy peers); empty = anyone (an ingress controller anywhere)
+  clientFrom: []
+  # -- namespaces allowed to scrape metrics: matched by this label
+  metricsNamespaceSelector:
+    kubernetes.io/metadata.name: monitoring

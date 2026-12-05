@@ -1,0 +1,189 @@
+/* Live co-editing of one block in shared spaces (docs/P2P-MULTIUSER-PLAN.md 2.8 option A, step S7; CONTRACT.md "Open
+   editors"; js/spaces/live-edit.js, lib/seq-text.js; the real Trellis Sync server as a child process with TRELLIS_SYNC_SPACES=1
+   serving the app). Each check failed before S7: the same paragraph edited at once kept one person's text (last writer wins
+   per block, AFFiNE round-3 bug B6).
+   LE-01 three members (owner and two editors), three browsers, all typing into the same paragraph of a shared page at the
+         same moment (two at the same place, one at the end): within seconds all three show the identical paragraph with
+         every word whole; after the saves and a sync every device stores the identical body with all three words; a reload
+         shows it
+   LE-02 two members, one typing at the start and the other at the end of the same paragraph at once: both words land where
+         they were typed, identical on both screens and in both stores
+   LE-03 a member who opens the page while the others are typing (a late joiner) gets the session's text (sync request and
+         answer), types into it too, and everyone converges; a viewer's token cannot send ops
+   LE-04 two sessions for one block (one member typed from an older copy of the paragraph): one device gives way, carrying
+         its typing and its copy's text over; both converge with nothing dropped and keep typing in the one session
+   Run: node app/test/live-edit.smoke.js */
+"use strict";
+const { chromium } = require("playwright");
+const path = require("path");
+const fs = require("fs");
+const os = require("os");
+const net = require("net");
+const { spawn } = require("child_process");
+const APP_DIR = path.resolve(__dirname, "..");
+const SERVER = path.resolve(__dirname, "../../server/src/server.js");
+const TOKEN_A = "le-smoke-alice-0123456789abcdef", TOKEN_B = "le-smoke-bob-0123456789abcdef", TOKEN_C = "le-smoke-carol-0123456789abcdef";
+let n = 0; const fails = []; let browser;
+const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+
+async function startServer(extra = {}) {
+  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "le-smoke-"));
+  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: [TOKEN_A, TOKEN_B, TOKEN_C].join(","), TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
+    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" }, extra);
+  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
+  const base = `http://127.0.0.1:${port}`; let up = false;
+  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/index.html").catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
+  if (!up) throw new Error("sync server did not start: " + log);
+  return { base, dataDir, log: () => log, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+}
+async function device(h, name, token) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
+  const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
+  await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
+  await p.goto(h.base + "/index.html#next");
+  await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+  await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); S.settings.myName = nm; saveSettings(); TrellisSpaces.test.debounceMs = 300; }, [h.base, token, name]);
+  return { p, ctx, name, token, ev: (f, a) => p.evaluate(f, a) };
+}
+const spSync = async (D, ws) => { const r = await D.ev(ws => TrellisSpaces.sync(ws).then(x => x, e => ({ err: String((e && (e.message || e.code)) || e) })), ws); if (r && r.err) throw new Error(D.name + ": space sync failed: " + r.err); return r; };
+const inviteLink = (D, ws, role) => D.ev(([ws, role]) => TrellisSpaces.api(ws, "POST", TrellisSpaces.spacePath(ws, "/invites"), { role, mode: "link", expiresIn: 3600, maxUses: 1 }).then(x => TrellisSpaces.linkOf(TrellisSpaces.get(ws).host, TrellisSpaces.get(ws).spaceId, x.secret)), [ws, role]);
+async function join(D, link, ws) {
+  await D.ev(link => TrellisSpaces.join(link, {}), link);
+  await D.p.waitForFunction(ws => { const s = TrellisSpaces.get(ws); return !!s && s.status === "active"; }, ws, { timeout: 15000 });
+  await spSync(D, ws);
+}
+const ready = (D, ws) => D.p.waitForFunction(ws => typeof TrellisLive === "object" && TrellisLive && TrellisLive.state(ws) === "live" && typeof TrellisLiveEdit === "object" && !!TrellisLiveEdit, ws, { timeout: 15000 });
+const openPage = async (D, ws, pid) => { await D.ev(([ws, pid]) => { OrgWs.switchTo(ws); go("page-" + pid); }, [ws, pid]); await D.p.waitForSelector(`#viewBody .afp-seg[data-afp-doc="${pid}"] .afe-ed[contenteditable=true]`, { timeout: 10000 }); };
+/** The text of block bi of the page editor. */
+const blockText = (D, pid, bi) => D.ev(([pid, bi]) => { const ed = document.querySelector(`#viewBody .afp-seg[data-afp-doc="${pid}"] .afe-ed`); const b = ed && TrellisLive.blocks(ed)[bi]; return b ? b.textContent.replace(/​/g, "") : null; }, [pid, bi]);
+/** Put D's caret in block bi at offset o (-1: the end) and focus the editor. */
+const caret = (D, pid, bi, o) => D.ev(([pid, bi, o]) => {
+  const ed = document.querySelector(`#viewBody .afp-seg[data-afp-doc="${pid}"] .afe-ed`); const blk = TrellisLive.blocks(ed)[bi];
+  const t = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT).nextNode();
+  ed.focus(); const r = document.createRange(); r.setStart(t, o < 0 ? t.nodeValue.length : o); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  document.dispatchEvent(new Event("selectionchange"));
+}, [pid, bi, o]);
+const type = (D, text, delay = 35) => D.p.keyboard.type(text, { delay });
+/** Wait until every device shows the same text in block bi, and return it. */
+async function converged(devs, pid, bi, ms = 8000) {
+  const t0 = Date.now(); let last = [];
+  while (Date.now() - t0 < ms) { last = await Promise.all(devs.map(D => blockText(D, pid, bi))); if (last.every(x => x !== null && x === last[0])) return { text: last[0], ms: Date.now() - t0 }; await new Promise(r => setTimeout(r, 100)); }
+  throw new Error("block " + bi + " did not converge: " + JSON.stringify(last));
+}
+const storedBody = (D, pid) => D.ev(pid => { const p = Store.get("pages", pid); return p ? p.body : null; }, pid);
+/** Let the live sessions end and the saves land, then sync every device twice. */
+async function settle(devs, ws) {
+  await devs[0].p.waitForTimeout(7000);
+  for (let k = 0; k < 2; k++) for (const D of devs) { await D.ev(() => { if (typeof W9P === "object" && W9P.flush) W9P.flush(); }); await spSync(D, ws); }
+}
+
+const T = async (id, fn, opts = {}) => {
+  if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
+  const h = await startServer(opts.env || {}); const devs = [];
+  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
+  try {
+    await fn({ h, ok, dev: async (name, token) => { const D = await device(h, name, token); devs.push(D); return D; } });
+    const errs = [].concat(...devs.map(D => D.p.errs)); if (errs.length) throw new Error("page errors: " + errs.join(" | "));
+  } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
+  finally { for (const D of devs) await D.ctx.close().catch(() => {}); h.close(); }
+};
+/** Owner A with a space; the others join with the given roles; a page "Plan" in the space; everyone synced. */
+async function team(dev, roles) {
+  const names = ["Alice", "Bob", "Carol"], toks = [TOKEN_A, TOKEN_B, TOKEN_C];
+  const A = await dev(names[0], toks[0]);
+  const ws = await A.ev(() => TrellisSpaces.create({ name: "Writers" }).then(r => r.wsId));
+  const pid = await A.ev(ws => { OrgWs.switchTo(ws); return AFP.create({ title: "Plan", body: "First paragraph here\n\nThe quick brown fox jumps\n\nThird one", workspaceId: ws }).id; }, ws);
+  await spSync(A, ws);
+  const out = [A];
+  for (let i = 0; i < roles.length; i++) { const D = await dev(names[i + 1], toks[i + 1]); await join(D, await inviteLink(A, ws, roles[i]), ws); out.push(D); }
+  return { devs: out, ws, pid };
+}
+
+(async () => {
+  browser = await chromium.launch();
+  await T("LE-01", async ({ ok, dev }) => {
+    const { devs, ws, pid } = await team(dev, ["editor", "editor"]); const [A, B, C] = devs;
+    for (const D of devs) { await ready(D, ws); await openPage(D, ws, pid); }
+    ok(true, "three members have the page open with the live channel and js/spaces/live-edit.js loaded");
+    await caret(A, pid, 1, 4); await caret(B, pid, 1, 4); await caret(C, pid, 1, -1);
+    await Promise.all([type(A, "[alice was here] "), type(B, "[bob too] "), type(C, " [and carol]")]);
+    const r = await converged(devs, pid, 1);
+    ok(true, `all three screens show the same paragraph ${r.ms} ms after the typing ended: ${JSON.stringify(r.text)}`);
+    ok(r.text.includes("[alice was here] ") && r.text.includes("[bob too] ") && r.text.endsWith(" [and carol]"), "every word is there, whole (none interleaved, none lost)");
+    ok(/^The (\[alice was here\] \[bob too\] |\[bob too\] \[alice was here\] )quick brown fox jumps \[and carol\]$/.test(r.text), "each one where it was typed");
+    const st = await A.ev(() => TrellisLiveEdit.T.sent);
+    ok(st > 0 && (await B.ev(() => TrellisLiveEdit.T.recv)) > 0, `ops went over the live channel (Alice sent ${st} batches)`);
+    await settle(devs, ws);
+    const bodies = await Promise.all(devs.map(D => storedBody(D, pid)));
+    ok(bodies.every(b => b === bodies[0]), "after the saves and a sync every device stores the identical body");
+    ok(bodies[0].includes(r.text) && /First paragraph here/.test(bodies[0]) && /Third one/.test(bodies[0]), "with the merged paragraph and the other blocks: " + JSON.stringify(bodies[0]));
+    for (const D of devs) ok((await blockText(D, pid, 1)) === r.text, D.name + "'s screen still shows it");
+    await A.p.reload(); await A.p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+    await openPage(A, ws, pid);
+    ok((await blockText(A, pid, 1)) === r.text, "a reload shows the merged paragraph");
+  });
+
+  await T("LE-02", async ({ ok, dev }) => {
+    const { devs, ws, pid } = await team(dev, ["editor"]); const [A, B] = devs;
+    for (const D of devs) { await ready(D, ws); await openPage(D, ws, pid); }
+    await caret(A, pid, 1, 0); await caret(B, pid, 1, -1);
+    await Promise.all([type(A, "Start: ", 40), type(B, " :end", 40)]);
+    const r = await converged(devs, pid, 1);
+    ok(r.text === "Start: The quick brown fox jumps :end", "the start and the end of one paragraph typed at once both land: " + JSON.stringify(r.text));
+    // a second burst from the same carets: each one's caret stayed with its own text
+    await Promise.all([type(A, "A", 40), type(B, "B", 40)]);
+    const r2 = await converged(devs, pid, 1);
+    ok(r2.text === "Start: AThe quick brown fox jumps :endB", "each caret stayed after its own text while the other typed: " + JSON.stringify(r2.text));
+    await settle(devs, ws);
+    const bodies = await Promise.all(devs.map(D => storedBody(D, pid)));
+    ok(bodies[0] === bodies[1] && bodies[0].includes(r2.text), "both stores hold it after the saves and a sync");
+  });
+
+  await T("LE-03", async ({ ok, dev, h }) => {
+    const { devs, ws, pid } = await team(dev, ["editor", "editor"]); const [A, B, C] = devs;
+    for (const D of [A, B]) { await ready(D, ws); await openPage(D, ws, pid); }
+    await caret(A, pid, 1, -1); await caret(B, pid, 1, 0);
+    const typing = Promise.all([type(A, " and keeps on running far away", 60), type(B, "Now ", 60)]);
+    await A.p.waitForTimeout(700);
+    await ready(C, ws); await openPage(C, ws, pid); // C opens the page in the middle of it
+    await typing;
+    let r = await converged([A, B, C], pid, 1);
+    ok(r.text === "Now The quick brown fox jumps and keeps on running far away", "a member who opened the page mid-session shows the session's text: " + JSON.stringify(r.text));
+    ok((await C.ev(() => TrellisLiveEdit.T.snapshots)) > 0, "it asked the others for the session's state and merged their answer");
+    await caret(C, pid, 1, 4);
+    await Promise.all([type(C, "(late) ", 40), type(A, "!", 40)]);
+    r = await converged([A, B, C], pid, 1);
+    ok(r.text === "Now (late) The quick brown fox jumps and keeps on running far away!", "and types into it with the others: " + JSON.stringify(r.text));
+    await settle([A, B, C], ws);
+    const bodies = await Promise.all([A, B, C].map(D => storedBody(D, pid)));
+    ok(bodies.every(b => b === bodies[0]) && bodies[0].includes(r.text), "every store holds it");
+    // a viewer's token cannot send ops (the server refuses; the role gate)
+    const vt = await A.ev(([ws]) => TrellisSpaces.api(ws, "POST", TrellisSpaces.spacePath(ws, "/invites"), { role: "viewer", mode: "link", expiresIn: 3600, maxUses: 1 }).then(x => ({ spaceId: TrellisSpaces.get(ws).spaceId, secret: x.secret })), [ws]);
+    const jr = await fetch(h.base + "/v1/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ spaceId: vt.spaceId, secret: vt.secret, name: "Vic", node: "vicnode1" }) }).then(x => x.json());
+    const post = await fetch(h.base + "/v1/live", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + jr.token }, body: JSON.stringify({ kind: "op", rec: { coll: "pages", id: pid }, field: "body", seg: 0, block: "o1", base: "abc", q: 1, ops: [{ i: ["vic1", 99], o: null, x: "sneaky" }] }) });
+    ok(post.status === 403, "a viewer's op is refused by the server (" + post.status + ")");
+  });
+
+  await T("LE-04", async ({ ok, dev }) => {
+    const { devs, ws, pid } = await team(dev, ["editor"]); const [A, B] = devs;
+    for (const D of devs) { await ready(D, ws); await openPage(D, ws, pid); }
+    // Bob's screen holds an older copy of the paragraph (as if a save had not reached him): his session starts from other
+    // text than Alice's, so the two devices hold two sessions for one block
+    await B.ev(pid => { const ed = document.querySelector(`#viewBody .afp-seg[data-afp-doc="${pid}"] .afe-ed`); const t = document.createTreeWalker(TrellisLive.blocks(ed)[1], NodeFilter.SHOW_TEXT).nextNode(); t.nodeValue += " (his copy)"; }, pid);
+    await caret(A, pid, 1, 0); await caret(B, pid, 1, 4);
+    await Promise.all([type(A, "[a] ", 50), type(B, "[b] ", 50)]);
+    const r = await converged(devs, pid, 1);
+    ok(r.text.includes("[a] ") && r.text.includes("[b] ") && r.text.includes("(his copy)"), "the two sessions became one and nothing was dropped: " + JSON.stringify(r.text));
+    ok((await A.ev(() => TrellisLiveEdit.T.yielded)) + (await B.ev(() => TrellisLiveEdit.T.yielded)) === 1, "exactly one device gave way to the other's session");
+    await Promise.all([type(A, "x", 40), type(B, "y", 40)]);
+    const r2 = await converged(devs, pid, 1);
+    ok(r2.text.includes("[a] x") && r2.text.includes("[b] y"), "and both keep typing in the one session: " + JSON.stringify(r2.text));
+    await settle(devs, ws);
+    const bodies = await Promise.all(devs.map(D => storedBody(D, pid)));
+    ok(bodies[0] === bodies[1] && bodies[0].includes(r2.text), "both stores hold it");
+  });
+
+  await browser.close();
+  console.log(`${n} checks, ${fails.length} failed`);
+  process.exit(fails.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

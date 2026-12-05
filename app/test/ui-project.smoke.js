@@ -1,4 +1,4 @@
-/* Smoke test for js/ui-project.js — run: node test/ui-project.smoke.js */
+/* Smoke test for js/projects/project-pages.js — run: node test/ui-project.smoke.js */
 const { chromium } = require('playwright');
 const path = require('path');
 const assert = require('node:assert');
@@ -208,6 +208,7 @@ const assert = require('node:assert');
   // 11. saved filter page
   await p.click('[data-act="new-filter"]'); await wait();
   await p.fill('#modalWrap [name="name"]', 'Hot');
+  await p.uncheck('#modalWrap [name="includeNulls"]'); // new filters start with "include tasks without a value" on (Vikunja); this check counts without them
   await p.fill('#modalWrap [name="query"]', 'priority >= 3 && done = false'); await wait();
   ok(await p.$eval('#modalWrap [data-pj-fq-out]', e => /2 matching tasks/.test(e.textContent)), 'live match count in filter modal');
   await p.click('#modalWrap button.primary'); await wait(250);
@@ -230,8 +231,8 @@ const assert = require('node:assert');
   // 12. delete project, keep tasks
   await p.evaluate(pid => go('project-' + pid), pid); await wait(200);
   await p.click('#projHead [data-act="pj-pop"][data-v="menu"]'); await wait();
-  await p.click('.pj-pop [data-act="pj-del-ask"]'); await wait();
-  await p.click('.pj-pop [data-act="pj-del"][data-v="0"]'); await wait(200);
+  await p.click('.pj-pop [data-act="pj-del-ask"]'); await p.waitForSelector('#modalWrap [data-act="w13b-del"]'); // the shared chooser (js/projects/project-tools.js)
+  await p.click('#modalWrap [data-act="w13b-del"][data-v="keep"]'); await wait(200);
   ok(await p.evaluate(([pid, id]) => S.projects[pid].deletedAt && !S.tasks[id].deletedAt && !S.tasks[id].projectId, [pid, ids[0]]), 'delete with "Keep tasks" detaches tasks');
 
   // 13. narrow layout: no page-level horizontal scroll on kanban

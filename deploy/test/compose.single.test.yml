@@ -1,0 +1,22 @@
+# Test override for server/docker-compose.yml (deploy/test/container.test.js): run the hardened service from a local
+# image with test secrets, publish its ports on 127.0.0.1 (random host ports), check health every 2 s, leave Caddy out.
+# Every hardening setting of the base file stays as it is; that is what the test inspects.
+services:
+  trellis-sync:
+    image: ${TRELLIS_TEST_IMAGE:?set TRELLIS_TEST_IMAGE}
+    pull_policy: never
+    build: !reset null
+    env_file: !reset []
+    environment:
+      TRELLIS_SYNC_TOKENS: ${TRELLIS_TEST_TOKEN:?}
+      TRELLIS_METRICS: "1"
+      TRELLIS_METRICS_TOKEN: ${TRELLIS_TEST_METRICS_TOKEN:?}
+      TRELLIS_SYNC_LOG_REQUESTS: "1"
+    ports:
+      - "127.0.0.1::8787"
+      - "127.0.0.1::9464"
+    healthcheck:
+      interval: 2s
+      start_period: 10s
+  caddy:
+    profiles: [not-in-tests]

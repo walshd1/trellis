@@ -1,0 +1,13 @@
+{
+ "target": "importers",
+ "sig": "PropertyError: plan.tasks[N].estimate is Infinity (not a finite number) @ ",
+ "found": {
+  "seed": "1",
+  "iter": 187
+ },
+ "note": "Low-medium: hostile import files crashed the importer or produced non-finite numbers / invalid dates. Fixed in js/io/importers.js.",
+ "input": {
+  "fmt": "todoist",
+  "text": "TYPE,CONTENT,DETION,PRIORITY,INDENT,AUTHOR,RE,DATE,DATE_LANG,TIMEZONE,DURATION,DU,\r\ntask,Book dentist,,2,1,Ann (-1),Bob,Nov 25,en,En,1e309"
+ }
+}

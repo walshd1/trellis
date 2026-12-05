@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/walshd1/trellis/security/advisories/new
+    about: Please don't open a public issue for security problems. Use GitHub's private vulnerability reporting, as SECURITY.md describes.
+  - name: Running the sync server
+    url: https://github.com/walshd1/trellis/blob/main/docs/OPERATIONS.md
+    about: Deployment, HTTPS, backups, updates and hardening for the self-hosted sync server.

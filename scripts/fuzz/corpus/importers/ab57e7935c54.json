@@ -1,0 +1,13 @@
+{
+ "target": "importers",
+ "sig": "PropertyError: backup.data.tasks[N].updatedAt is Infinity (not a finite number) @ ",
+ "found": {
+  "seed": "1",
+  "iter": 1810
+ },
+ "note": "Low-medium: hostile import files crashed the importer or produced non-finite numbers / invalid dates. Fixed in js/io/importers.js.",
+ "input": {
+  "fmt": "backup",
+  "text": "{\"rmat\":\"t\",\"on\":2,\"tasks\":[{\"v\":2,\"id\":\"t1\",\"title\":\"next\",\"tags\":[\"x\"],\"updatedAt\":1e309}],\"pts\":[{\"id\":\"p-1\",\"name\":\"P\"}],\"ses\":{\"\":{\"a\":{\"ile\":\"\"}}}}"
+ }
+}

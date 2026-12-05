@@ -1,0 +1,847 @@
+# Running the Trellis Sync Server
+
+An operations guide for people who host `server/` for themselves, a household or a small team. The server is one Node.js
+process with no dependencies beyond Node.js 22; it keeps everything in one data directory. For what each route does and
+every option in detail, see [server/README.md](../server/README.md); for the threat model, [SECURITY-MODEL.md](SECURITY-MODEL.md).
+
+**Contents:** [Deploy](#deploy) · [HTTPS](#https-through-a-reverse-proxy) · [First devices and the setup key](#first-devices-and-the-setup-key) ·
+[Configuration](#configuration) · [Data directory](#data-directory-and-permissions) · [Backups](#backups) ·
+[Updates and rollbacks](#updates-and-rollbacks) · [Health and monitoring](#health-checks-and-monitoring) · [Logs](#logs) ·
+[Docker hardening](#docker-hardening) · [Kubernetes](#kubernetes-helm-chart) · [Metrics](#metrics) · [Alerts](#alerts-slos-and-dashboards) ·
+[Rate limits](#rate-limits) · [Hardening checklist](#hardening-checklist) · [Environment variables](#environment-variable-reference)
+
+## Deploy
+
+Pick one. In every case the server speaks plain HTTP on port 8787 and must sit behind a TLS-terminating reverse proxy.
+
+Generate tokens first (one per person; each token is its own library):
+
+```bash
+node -e 'console.log(require("crypto").randomBytes(32).toString("base64url"))'
+```
+
+### Docker Compose with Caddy (recommended)
+
+`server/docker-compose.yml` runs the server and Caddy, which fetches a Let's Encrypt certificate automatically.
+
+```bash
+cd server
+cp .env.example .env        # set TRELLIS_SYNC_DOMAIN and TRELLIS_SYNC_TOKENS (or TRELLIS_SYNC_TOKEN_HASHES)
+docker compose up -d --build
+docker compose ps           # the trellis-sync service turns "healthy" once GET /health answers
+```
+
+The image (`server/Dockerfile`, built from the repository root because it also serves the web app) runs as the unprivileged
+user 1000, keeps its state in the `/data` volume and has a `HEALTHCHECK` on `/ready`. Build it on its own with
+`docker build -f server/Dockerfile -t trellis-sync .` from the repository root, or pull a release:
+`ghcr.io/walshd1/trellis-sync-server:<version>` ([Verify the image](#verify-the-image)).
+
+Prefer Docker secrets over environment variables for tokens: mount a file and set `TRELLIS_SYNC_TOKENS_FILE=/run/secrets/trellis_tokens`
+(one token per line), or store only hashes in `TRELLIS_SYNC_TOKEN_HASHES` (`sha256` hex of each token).
+
+Other layouts in `server/`: `docker-compose.ha.yml` (a primary and a warm standby behind Caddy, which follows `/ready`),
+`docker-compose.cluster.yml` (routing proxies, a control node and two nodes; needs the cluster code of the scaling work,
+[SCALING-PLAN.md](SCALING-PLAN.md)) and the observability profile ([Alerts and dashboards](#alerts-slos-and-dashboards)).
+
+### Docker hardening
+
+The image and the Compose files are locked down by default (package o-ops). What each setting does:
+
+| Setting | Where | Effect |
+| --- | --- | --- |
+| `FROM scratch` runtime | Dockerfile | Only the `node` binary, musl, libstdc++, libgcc, the CA bundle, the server and the web app. No shell, package manager or `wget`: `docker exec … sh` does not work; run the server's own commands as `docker compose exec trellis-sync /usr/local/bin/node /app/src/server.js <command>`. |
+| Base pinned by digest | Dockerfile `ARG NODE_IMAGE` | The build is reproducible; Dependabot proposes digest bumps. Behind a Docker Hub rate limit pass the same digest through a mirror: `--build-arg NODE_IMAGE=mirror.gcr.io/library/node:22-alpine@sha256:<digest>` (Compose reads `NODE_IMAGE` from `.env`). |
+| `USER 1000:1000` | Dockerfile, `user:` | Never root. 1000 is the id of the old image's `node` user, so existing volumes work without a `chown`. |
+| `read_only: true`, `tmpfs: /tmp` | Compose | The root file system cannot be changed; the server writes only to `/data` and a 64 MB `/tmp` (`noexec`). |
+| `cap_drop: [ALL]`, `no-new-privileges` | Compose | No Linux capabilities (the server listens on 8787, not a privileged port), no setuid escalation. |
+| `pids_limit: 256`, `mem_limit: 1g` | Compose | A runaway process cannot exhaust the host. Raise `mem_limit` for large libraries. |
+| `init: true` | Compose | A tiny init reaps child processes (document conversion spawns `soffice`). |
+| `HEALTHCHECK` | Dockerfile | `src/healthcheck.js` asks `/ready`: healthy on a ready primary and on a standby; Compose and Swarm restart an unhealthy container. |
+| `stop_grace_period: 30s` | Compose | Longer than the server's drain (`TRELLIS_SHUTDOWN_GRACE_MS`, 20 s): see [Graceful shutdown](#graceful-shutdown). |
+| `json-file` with `max-size` | Compose | Logs rotate (5 × 10 MB). |
+| Caddy pinned by digest, `cap_add: [NET_BIND_SERVICE]` only | Compose | The proxy gets just the right to bind 80 / 443. |
+
+**Upgrade note.** The image now has an `ENTRYPOINT` (`node /app/src/server.js`), so a Compose `command:` is passed to the
+server as arguments (`command: ["standby", "--from", "https://…"]`); an old override such as
+`command: node src/server.js …` must drop the `node src/server.js` part. There is no shell for `sh -c` overrides.
+The deploy tests check every setting above, statically and in running containers (`deploy/test/README.md`).
+
+### Verify the image
+
+Release images are built by `.github/workflows/container.yml` for `linux/amd64` and `linux/arm64`, scanned (Trivy; the
+build fails on fixable HIGH / CRITICAL findings, `.trivyignore` lists accepted ones with a reason and an expiry), signed
+keyless with cosign, and carry an SPDX SBOM and a build-provenance attestation. Deploy by digest and check it first:
+
+```bash
+IMAGE=ghcr.io/walshd1/trellis-sync-server
+DIGEST=$(docker buildx imagetools inspect $IMAGE:2.0.0-beta.1 --format '{{json .Manifest.Digest}}' | tr -d '"')
+cosign verify $IMAGE@$DIGEST \
+  --certificate-identity-regexp '^https://github.com/walshd1/trellis/.github/workflows/container.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify-attestation --type spdxjson $IMAGE@$DIGEST \
+  --certificate-identity-regexp '^https://github.com/walshd1/trellis/' --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify oci://$IMAGE@$DIGEST --repo walshd1/trellis
+```
+
+Then set `TRELLIS_IMAGE=$IMAGE@$DIGEST` in `.env` (Compose) or `image.digest` (Helm).
+
+### Kubernetes (Helm chart)
+
+`deploy/helm/trellis` installs one of three modes; `deploy/k8s/<mode>/trellis.yaml` are the same manifests rendered for
+`kubectl apply` without Helm. `deploy/README.md` has the details.
+
+| Mode | What runs | Clients reach |
+| --- | --- | --- |
+| `single` | one node (StatefulSet, one PVC) | the node |
+| `ha` | a primary and a warm standby (two StatefulSets, a PVC each, kept on different machines) | the pod that answers `/ready` 200 (the primary; the standby is never Ready) |
+| `cluster` | routing proxies (Deployment + HPA), a control node (leader Lease), N nodes (+ optional standbys) | the proxies |
+
+```bash
+kubectl create namespace trellis
+kubectl -n trellis create secret generic trellis-secrets \
+  --from-file=tokens=./tokens.txt \
+  --from-literal=metrics-token="$(openssl rand -hex 24)" \
+  --from-literal=replica-token="$(openssl rand -hex 32)"      # ha (and cluster standbys); cluster also needs node-token
+helm install trellis deploy/helm/trellis -n trellis --set mode=ha --set existingSecret=trellis-secrets \
+  --set ingress.enabled=true --set ingress.host=sync.example.com
+```
+
+What the chart enforces: `existingSecret` (or `secrets.create` with values you pass on the command line) — it refuses to
+render without one, refuses `image.tag=latest` and refuses secret-looking keys in `config`; secrets are mounted as files
+(`0440`), never in the ConfigMap; pods run as UID 1000 with `runAsNonRoot`, a read-only root, all capabilities dropped,
+seccomp `RuntimeDefault` and no service-account token (except the control node, whose Role can only touch its Lease); they
+pass the `restricted` Pod Security Standard. Probes: startup and liveness on `/health`, readiness on `/ready`; a `preStop`
+sleep lets endpoints drop the pod before `SIGTERM`, and `terminationGracePeriodSeconds` covers the drain. NetworkPolicies
+allow clients only to the entry point, node ↔ standby replication, proxy / control ↔ nodes, and metrics only from the
+`monitoring` namespace (`networkPolicy.metricsNamespaceSelector`). With the Prometheus Operator, `metrics.serviceMonitor`
+and `metrics.prometheusRule` add scraping and the alerts below. Do not use `helm install --wait` in `ha` mode (it waits for
+the standby to become Ready, which it never does).
+
+### systemd (bare Node.js)
+
+```bash
+sudo useradd --system --home /var/lib/trellis --shell /usr/sbin/nologin trellis
+sudo install -d -o trellis -g trellis -m 0700 /var/lib/trellis
+sudo git clone https://github.com/walshd1/trellis /opt/trellis      # or unpack a release's source archive
+cd /opt/trellis && npm ci && node scripts/build-web.js pwa          # optional: the web app at / (dist/web-pwa)
+sudo install -d -m 0750 -o root -g trellis /etc/trellis
+sudoedit /etc/trellis/sync.env    # TRELLIS_SYNC_TOKENS_FILE=/etc/trellis/tokens, TRELLIS_SYNC_PUBLIC_URL=https://sync.example.com, ...
+sudo chmod 0640 /etc/trellis/sync.env
+```
+
+`/etc/systemd/system/trellis-sync.service`:
+
+```ini
+[Unit]
+Description=Trellis Sync Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=trellis
+Group=trellis
+WorkingDirectory=/opt/trellis/server
+EnvironmentFile=/etc/trellis/sync.env
+Environment=NODE_ENV=production TRELLIS_SYNC_DATA_DIR=/var/lib/trellis TRELLIS_SYNC_HOST=127.0.0.1 PORT=8787
+ExecStart=/usr/bin/node src/server.js
+Restart=on-failure
+RestartSec=5
+UMask=0077
+# sandboxing
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/trellis
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now trellis-sync
+journalctl -u trellis-sync -f
+```
+
+`TRELLIS_SYNC_HOST=127.0.0.1` keeps the plain-HTTP port off the network; only the proxy on the same host reaches it. If
+you turn on document conversion (`TRELLIS_SYNC_LIBREOFFICE`), its sandbox needs user namespaces: drop the restrictive
+`RestrictAddressFamilies`/`CapabilityBoundingSet` lines only if conversion fails, and read "Document conversion" in the
+server README.
+
+Run one process per data directory: locks and rate limits live in memory, so two processes must never share a data
+directory (the second one is refused by `DATA_DIR/_server.lock`). For a second server that can take over, give it its own
+data directory and run it as a warm standby ([High availability](#high-availability-warm-standby)).
+
+## HTTPS through a reverse proxy
+
+The server never terminates TLS itself. Whatever proxy you use: forward `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`,
+allow request bodies of at least `TRELLIS_SYNC_MAX_BODY` (50 MB by default), disable response buffering for event streams
+(`/v1/events`, `/v1/live`), and set **`TRELLIS_SYNC_TRUST_PROXY=1`** so rate limits see the real client address. Set it
+only when the proxy is the server's sole peer (with `TRELLIS_SYNC_HOST=127.0.0.1` or a private Docker network), or clients
+can forge their address. Also set `TRELLIS_SYNC_PUBLIC_URL=https://sync.example.com` so generated links use https.
+
+**Caddy** (automatic certificates; this is `server/Caddyfile`):
+
+```caddy
+sync.example.com {
+	encode gzip
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy 127.0.0.1:8787
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
+```
+
+**nginx** (certificates from certbot or similar):
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name sync.example.com;
+    ssl_certificate     /etc/letsencrypt/live/sync.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/sync.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    client_max_body_size 60m;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    server_tokens off;
+
+    location / {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_buffering off;            # event streams
+        proxy_read_timeout 1h;          # long-lived /v1/events and /v1/live
+    }
+}
+server {
+    listen 80;
+    server_name sync.example.com;
+    return 301 https://$host$request_uri;
+}
+```
+
+Point the apps at `https://sync.example.com`; set `TRELLIS_SYNC_CORS_ORIGINS` to the exact origins of any web app served
+from another address (for example your PWA's origin), never `*` in production.
+
+## First devices and the setup key
+
+1. Start the server with a configured token (`TRELLIS_SYNC_TOKENS`, `_TOKENS_FILE` or `_TOKEN_HASHES`).
+2. Connect the first device with that token (Settings → Sync → Trellis Sync Server). Each device registers a credential of
+   its own on its next sync; add further devices by pairing from an existing one (Settings → Sync → Devices: PIN, passkey
+   or recovery words).
+3. **Once your devices are set up, retire the configured token:** run `trellis setup-key rotate` (with the `trellis` CLI
+   logged in with the configured token), or `POST /v1/setup-key`. It prints a new `tsk_…` setup key once; store it in your
+   password manager. The configured token then stops working for that library, so a token left in an `.env` file, a shell
+   history or a backup of `/etc` can no longer open it. Keep the setup key for adding devices without pairing, the CLI and
+   recovery; rotating again replaces it.
+4. Lost a device? Remove it from another one (Settings → Sync → Devices); it is cut off on its next request.
+5. **Enrol a server administrator with two-step verification:** open `https://sync.example.com/admin`, give a library's
+   setup key (the configured token or the `tsk_…` key), choose a name and a password, and scan the QR code with an
+   authenticator app; keep the 10 recovery codes with your password manager. Or on the host:
+   `trellis-sync-server admin create <name>`, then sign in at `/admin` to set up the authenticator. From then on the setup
+   key is only for adding a library's first device: rotating it, seeing every device, revoking tokens and reading the audit
+   log need an administrator sign-in ([server/README.md "Server administration"](../server/README.md#server-administration)).
+   Lost the authenticator and the recovery codes? On the host: `trellis-sync-server admin reset-mfa <name>`.
+6. **Better: use passkeys or security keys** (see [Admin passkeys and security keys](#admin-passkeys-and-security-keys)),
+   then require them.
+
+## Admin passkeys and security keys
+
+TOTP codes can be phished: a look-alike page can ask for one and use it at once. A passkey or security key (WebAuthn)
+cannot: the browser ties every signature to the real page's address.
+
+**Enrol.** At the first sign-in choose "Use a passkey or security key instead" (instead of the authenticator app), or
+later on the Account tab: name the key and press "Add a passkey or security key"; the browser asks for the key, its PIN
+or your fingerprint. Adding one from a signed-in session first asks for a current passkey (or an authenticator code).
+Register **two** per administrator (for example a security key on your key ring and one in a safe, or a passkey on your
+phone), so losing one does not lock you out. Then switch on "Require a passkey or security key for every administrator"
+on the Account tab, or set `TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT=1` (the host's setting cannot be switched off
+from the page). From then on authenticator codes are refused for anyone who has a passkey; anyone without one must add
+one right after their next password + code sign-in.
+
+**Addresses.** Passkeys belong to a host name (the RP id): open `/admin` under the name you will always use
+(`https://sync.example.com/admin`), never by IP address. If the page is reachable under several names, set
+`TRELLIS_SYNC_ADMIN_RP_ID` (a parent domain of all of them, e.g. `example.com`) and list the page addresses in
+`TRELLIS_SYNC_ADMIN_ORIGIN`. Changing the name later makes existing passkeys stop working (sign in with a recovery code
+and register new ones). Security keys without a PIN need `TRELLIS_SYNC_ADMIN_PASSKEY_UV=preferred`.
+
+**Lost a key.** Sign in with another key and remove the lost one on the Account tab. With only a recovery code left:
+under the requirement, a recovery code opens a limited session (a red banner, the Account tab only): add a new key, remove
+the lost one, then "Sign in with a passkey to open the console". Every such use is in the audit log
+(`admin.recovery-used` with `bypass`). With nothing left, on the host:
+
+```bash
+trellis-sync-server admin passkeys alice                  # id, name, kind, added, last used
+trellis-sync-server admin remove-passkey alice 3q2-7w    # by id (or a 6+ character prefix) or name; "all" for every key
+trellis-sync-server admin reset-mfa alice                 # everything: authenticator, passkeys, recovery codes
+```
+
+These sign the administrator out; with no second factor left they enrol again at the next sign-in.
+
+**Single sign-on.** With `TRELLIS_SYNC_OIDC_TRUST_MFA=1` and the requirement on, the identity provider must report a
+phishing-resistant method in the ID token's `amr` (`hwk`, `swk`, `phr` or `phrh`), or what `TRELLIS_SYNC_OIDC_REQUIRE_AMR`
+/ `TRELLIS_SYNC_OIDC_REQUIRE_ACR` say (the ACR list is also sent as `acr_values`). Many providers send no `amr` until
+configured; check one sign-in in the audit log (`admin.signin` shows `amr` and `acr`) before switching the requirement on.
+
+## Configuration
+
+All configuration is through environment variables; the generated [reference](#environment-variable-reference) at the
+end lists every one with its default, and `server/README.md` explains each in full. The ones most deployments set:
+
+| Variable | Why |
+| --- | --- |
+| `TRELLIS_SYNC_TOKENS_FILE` or `TRELLIS_SYNC_TOKEN_HASHES` | Tokens without plain text in the environment |
+| `TRELLIS_SYNC_DATA_DIR` | Where state lives (`/data` in Docker) |
+| `TRELLIS_SYNC_PUBLIC_URL` | `https://` base for calendar, MCP, broker and published-page links |
+| `TRELLIS_SYNC_TRUST_PROXY` | `1` behind exactly one reverse proxy |
+| `TRELLIS_SYNC_HOST` | `127.0.0.1` when the proxy runs on the same host |
+| `TRELLIS_SYNC_CORS_ORIGINS` | Exact origins of web apps served from another address |
+| `TRELLIS_SYNC_STORAGE_QUOTA_BYTES`, `TRELLIS_SYNC_MAX_DATA_BYTES` | Per-library budgets on shared servers |
+| `TRELLIS_SYNC_SMTP_*` | E-mail reminders and digests |
+| `TRELLIS_SYNC_SPACES` | `1` to allow shared spaces |
+
+Optional features that make outgoing requests (link previews, calendar-feed fetching, publishing, the WebDAV relay) are on
+by default and protected against server-side request forgery; turn off what you don't use (`TRELLIS_SYNC_LINK_PREVIEW=off`,
+`TRELLIS_SYNC_ICS_FETCH=off`, `TRELLIS_SYNC_PUBLISH=off`, `TRELLIS_SYNC_WEBDAV_PROXY=0`).
+
+## Data directory and permissions
+
+Everything the server knows is in `TRELLIS_SYNC_DATA_DIR`: per library (`<sha256 of the token>/`) its `data.json`,
+`integrations.json` (e-mail settings and task-source tokens, in plain text), attachments and logs of changes; and at the top
+`_secrets.json` (hashes of capture tokens and secret addresses), `_setup.json`, `_audit.log` (token and secret creation and
+revocation, ids and labels only) and the Web Push keys.
+
+- The server creates the directory with mode `0700` and writes every file with mode `0600` (atomically: temp file, fsync,
+  rename). Keep it that way: owned by the service user, not world-readable, not inside a web root, not on a shared network
+  drive without encryption.
+- In Docker the `/data` volume is owned by `node` (uid 1000). If you bind-mount a host folder, `chown 1000:1000` it and
+  `chmod 700`.
+- Encrypt the disk or volume at rest if the host is shared or in the cloud: libraries are only end-to-end encrypted when
+  the user turns on encryption in the app, and `integrations.json` holds third-party tokens.
+
+## Backups
+
+The data directory is the whole state, and writes are atomic, so a file-level copy taken while the server runs is
+consistent. How to back up, restore and verify (including the built-in commands, where available) is in
+[server/README.md, "Backups"](../server/README.md#backups) (earlier versions: ["Backup and restore"](../server/README.md#backup-and-restore)).
+In short:
+
+- Back up `TRELLIS_SYNC_DATA_DIR` daily to another machine, and keep several generations.
+- Backups contain everything the server holds (task-source tokens included): encrypt them and protect them like the server.
+- Test a restore now and then: restore into a scratch directory, start a second server on another port with that
+  directory, and check `GET /health` and a sync from a test device.
+- A device can also put its library back by pushing its own copy, which merges into the server's.
+
+## Updates and rollbacks
+
+Every release names its version (`GET /health` → `version`) and lists changes in [CHANGELOG.md](../CHANGELOG.md); read the
+"Known issues" and any upgrade notes before updating.
+
+**Update:**
+
+1. Take a backup of the data directory (above).
+2. Docker: `git pull` (or check out the release tag, e.g. `git checkout v2.0.0-beta.1`), then
+   `docker compose up -d --build`. systemd: check out the tag in `/opt/trellis`, `npm ci`, rebuild the web app
+   (`node scripts/build-web.js pwa`) if you serve it, then `sudo systemctl restart trellis-sync`.
+3. Check `curl -fsS https://sync.example.com/health` shows the new version, and sync one device.
+
+**Roll back:** check out the previous tag and rebuild or restart the same way. Data written by a newer version is normally
+read by the previous one (unknown fields are kept), but if the release notes say a format changed, stop the server and
+restore the backup from step 1 as well. Apps that already updated keep working against an older server; features the
+server lacks are reported as unavailable (`/v1/health` capabilities).
+
+**Upgrading to 2.0.0-beta.1 (server administration and the audit log).** Nothing changes for sync: library tokens,
+device credentials, API, capture and member tokens work as before, and the setup key keeps every power it had until you
+enrol an administrator. The server logs a warning at every start until then (`admin_not_enrolled`). After the upgrade:
+enrol an administrator at `/admin` (step 5 of [First devices](#first-devices-and-the-setup-key)); from then on
+`trellis setup-key rotate` and `POST /v1/setup-key` answer `403 admin_required` and the rotation is done on the admin page.
+The audit log gains a hash chain and coarse addresses (`/24`, `/48`) from the first new entry; older lines stay as they are
+and `trellis-sync-server audit verify` counts them as unchecked. Behind a plain-http LAN address (no TLS, not localhost) the
+admin sign-in is refused unless you set `TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1`. Rolling back to an earlier version ignores
+`_admin.json` and `_audit.head` (and the setup key administers again).
+
+Pin what you deploy: build from a release tag rather than `main`, and verify release downloads with `SHA256SUMS` and
+`gh attestation verify` ([RELEASING.md](RELEASING.md#verifying-a-download)).
+
+## High availability (warm standby)
+
+One server per library is still the model: a second server follows the first as a **warm standby** (active–passive) and
+is promoted by you when the first fails. Devices that know both addresses switch by themselves. Nothing changes until you
+set the variables below; a data directory from an older version starts as a primary unchanged.
+
+### Setup
+
+1. Pick a replica token: `openssl rand -base64 48` (at least 32 characters). Set it on **both** servers as
+   `TRELLIS_SYNC_REPLICA_TOKEN`; keep it out of the repository like the other secrets. On the primary it switches on the
+   replication API (`/v1/replica/*`); every use is audited (`replica.connect`, `replica.fail`), it has its own lock-out (10
+   failures in 15 minutes per address) and it needs HTTPS unless the standby connects over loopback
+   (`TRELLIS_SYNC_REPLICA_ALLOW_HTTP=1` for a private network without TLS).
+2. Start the standby on its own host and data directory with the same tokens and settings as the primary plus
+   `TRELLIS_SYNC_ROLE=standby` and `TRELLIS_SYNC_REPLICA_FROM=https://sync.example.org` (or run
+   `trellis-sync-server standby --from https://sync.example.org`). It copies the whole data directory (checking every
+   file's sha256, writing each atomically), then follows the change feed. If its data directory was not empty, the old
+   files are moved to `_before-standby-<time>/` first.
+3. Optional: `TRELLIS_SYNC_PEER` on each server naming the other, so an old primary that comes back fences itself
+   (below), and `TRELLIS_SYNC_PRIMARY_URL` on the standby so its `503 standby` answers name the primary.
+4. On each device: Settings → Sync → **Backup server address** (the same HTTPS rules as the server address). The token and
+   device credentials are the same on both servers, because they are in the replicated data.
+5. If the web page is served by the primary and should keep syncing through the standby, add the primary's origin to
+   the standby's `TRELLIS_SYNC_CORS_ORIGINS`.
+
+The standby answers clients `503 {"code": "standby"}` with `Retry-After`, runs no reminders, IMAP watchers, fetchers or
+other jobs, and refuses administrator account changes (`409 standby`). Administrators can sign in to its admin page: the
+**Availability** tab shows the role, epoch and lag and has the Promote button. Its own sign-in sessions are kept in
+`_admin-local.json`, which is never replicated.
+
+### Monitoring
+
+- `/ready` on each server: exactly one should answer `200`.
+- Lag: `/v1/health` with the replica token (`Authorization: Bearer <replica token>`) or an administrator's session shows
+  `ha.replica` on the standby: `lagChanges`, `lagSeconds`, `lastOk`, `following` and any `alert` (for example
+  `primary_epoch_lower` when it was pointed at an old primary, or `primary_unavailable`), `lastError` and `refused` (files
+  whose sha256 did not match and were not written). Alert when `lagSeconds` grows past a
+  minute or `lastOk` is old.
+- Log lines with `"level":"error"` mentioning `replica`, `fenced` or `epoch`.
+
+### Promote runbook
+
+1. Make sure the old primary is really down, or cut it off (stop the service, power it off, or move the floating IP /
+   DNS away). This is the step that prevents split brain; see below.
+2. On the standby: `trellis-sync-server promote --data /data` (it signals the running server, or promotes the data
+   directory offline), or press Promote on the admin page (a signed-in administrator with a full session). The epoch in
+   `_epoch.json` goes up by one; the server becomes the primary in place, starts its jobs and answers `/ready` 200.
+   Audited `ha.promote`.
+3. Move the traffic: point DNS or the floating IP at the new primary. Devices with the backup address already switched
+   when the old one stopped answering and the new one answered as primary.
+4. Later, rebuild the old primary as the new standby: `trellis-sync-server standby --from https://new-primary`. Its own
+   files (including any writes it took after the split) are kept in `_before-standby-<time>/` for a manual look.
+
+### Fencing and split brain
+
+There is no shared arbiter, so fencing is best effort:
+
+- Every answer carries `X-Trellis-Epoch`. A standby refuses to follow a primary with a lower epoch than its own and
+  raises an alert.
+- A primary with `TRELLIS_SYNC_PEER` asks the peer's `/v1/health` at start and every `TRELLIS_SYNC_PEER_CHECK_MS`; if the
+  peer is a primary with a higher epoch, it **fences itself**: writes and sync stop with `503 {"code": "fenced"}`, `/ready`
+  answers `503 fenced`, and the fence is logged, audited (`ha.fenced`) and kept in `_epoch.json` across restarts.
+- Devices remember the highest epoch they have seen per library and send it as `X-Trellis-Min-Epoch`; a server with a
+  lower epoch answers `409 stale_epoch` and the device won't sync with it.
+- Residual risk: if the two servers cannot see each other and devices can reach both (a network partition), both can take
+  writes for a while. Client-side merging and the restored-server flow limit the damage (devices keep their own changes and
+  re-push them), and the fenced side's files are kept aside when it is rebuilt, but a change made only on the losing side
+  needs a manual look. Prevent it with STONITH (power off or firewall the old primary before promoting), a single floating
+  IP or a DNS switch that only ever points at one server.
+
+### Consistency, RPO and RTO
+
+Files are copied whole and atomically, but an operation that writes several files (an upload and its record, an
+administrator change and the audit line) can be seen half applied on the standby for a moment. Devices re-push on failover,
+so the library converges; the encrypted-library prompt for a restored server may appear when the standby was a little
+behind (confirm it on one device).
+
+- **RPO** (data you can lose): the lag at the moment of failure, usually under a second on a healthy network (the change
+  feed long-polls); devices still hold their own unsynced changes and push them to the new primary.
+- **RTO** (time to recover): the time to notice and run `promote`, plus the DNS TTL when you move DNS. Devices with the
+  backup address switch on their next sync once the standby is promoted.
+
+## Health checks and monitoring
+
+- **`GET /health`** (and `/v1/health`) needs no token and answers `200 {"ok": true, "service": "trellis-sync", "version",
+  "time"}`; with a valid bearer token `/v1/health` also lists the server's capabilities. Use it for load balancers, uptime
+  monitors, the Docker `HEALTHCHECK` (built in) and post-deploy checks. It reveals the version, so block it at the proxy
+  if you don't want that public.
+- **`GET /ready`** needs no token: `200` only on the primary that holds the data-directory lock and can write to its disk;
+  `503 {"reason": "standby" | "lock" | "disk" | "fenced" | "draining"}` otherwise. Point the load balancer or floating-IP
+  check at `/ready`, not `/health`, when you run a standby ([High availability](#high-availability-warm-standby)).
+- **Process:** the service manager restarts the process on failure (`restart: unless-stopped` in Compose,
+  `Restart=on-failure` in systemd). It drains on `SIGTERM`/`SIGINT` ([Graceful shutdown](#graceful-shutdown)).
+- **What to watch:** the health check; disk space of the data directory (writes fail when the disk is full); log lines with
+  `"level":"error"` (5xx answers and handler errors are always logged); bursts of `429` answers in the proxy log
+  (rate limits or someone guessing tokens); certificate expiry if your proxy doesn't renew automatically; and
+  `_audit.log` for tokens or secret addresses you didn't create. With Prometheus, the [alerts](#alerts-slos-and-dashboards)
+  cover all of these.
+
+### Graceful shutdown
+
+On `SIGTERM` or `SIGINT` the server drains instead of dropping connections:
+
+1. `/ready` answers `503 {"reason": "draining"}` at once, so load balancers and Kubernetes stop sending new requests; every
+   answer from then on carries `Connection: close`.
+2. Background jobs (reminders, integrations, web-push, IMAP watchers) and replication stop; live-update streams get
+   `retry: 1000` and an `event: bye` so clients reconnect (to another server) after a second.
+3. The listener closes; open requests finish, up to `TRELLIS_SHUTDOWN_GRACE_MS` (default 20 s). Requests still open then
+   are cut. The lock on the data directory is released and the process exits **0** (a second signal exits 1 at once).
+   The log shows `shutting down: draining` and `stopped` with how long it took and how many requests were cut.
+
+Keep the supervisor's grace longer than the drain: Compose `stop_grace_period: 30s`; Kubernetes
+`terminationGracePeriodSeconds` = `preStopSleepSeconds` + `shutdownGraceSeconds` + 15 (the chart computes it); systemd
+`TimeoutStopSec=30`.
+
+### Metrics
+
+`TRELLIS_METRICS=1` starts a Prometheus listener (text format 0.0.4) on its **own** address, never on the API port:
+`TRELLIS_METRICS_ADDR` (default `127.0.0.1:9464`). Any non-loopback address needs a bearer token
+(`TRELLIS_METRICS_TOKEN_FILE`, or `TRELLIS_METRICS_TOKEN`, 16+ characters) or the server refuses to start; it answers only
+`GET /metrics`. The Compose files bind it to `0.0.0.0:9464` inside the container without publishing the port, and the Helm
+chart's NetworkPolicy lets only the monitoring namespace reach it.
+
+Labels are fixed lists (route groups, status classes, operations): no paths, tokens, library ids, IP addresses or user
+agents ever become label values, every metric has a series cap, and anything over it is counted in
+`trellis_metrics_series_dropped_total{metric}` (`server/src/metrics.js`, tested in `server/test/o-metrics.test.js`).
+
+| Metric | Type | Labels |
+| --- | --- | --- |
+| `trellis_http_requests_total` | counter | `group`, `code_class` (`2xx` …) |
+| `trellis_http_request_duration_seconds` | histogram | `group` (live-update streams excluded) |
+| `trellis_http_in_flight_requests` | gauge | |
+| `trellis_sync_requests_total` | counter | `op` (`data_get`, `data_put`, `delta`), `outcome` (`ok`, `client_error`, `error`) |
+| `trellis_sync_duration_seconds` | histogram | `op` (the latency SLO; buckets include 0.3 s) |
+| `trellis_sse_connections` | gauge | `channel` (`events`, `live`) |
+| `trellis_ratelimited_total` | counter | `reason` (`ip`, `token`) |
+| `trellis_auth_failures_total`, `trellis_auth_lockouts_total` | counter | |
+| `trellis_admin_auth_failures_total`, `trellis_admin_lockouts_total` | counter | |
+| `trellis_ready` | gauge | 1 when `/ready` answers 200 |
+| `trellis_ha_role` | gauge | `role` (`primary`, `standby`, `fenced`) |
+| `trellis_ha_epoch`, `trellis_ha_fenced`, `trellis_ha_peer_reachable` | gauge | |
+| `trellis_ha_replication_lag_seconds`, `trellis_ha_replication_lag_changes`, `trellis_ha_replication_last_ok_timestamp_seconds` | gauge | standby only |
+| `trellis_ha_alert` | gauge | `code` (`fenced`, `two_primaries`, `not_configured`, `primary_epoch_lower`, `primary_unavailable`, `other`) |
+| `trellis_data_disk_total_bytes`, `trellis_data_disk_available_bytes` | gauge | |
+| `trellis_libraries`, `trellis_quota_max_used_ratio`, `trellis_quota_libraries_near_limit` | gauge | |
+| `trellis_job_runs_total`, `trellis_job_failures_total` | counter | `task` (`integrations`, `push_webhooks`, `imap`, `audit_verify`) |
+| `trellis_job_last_success_timestamp_seconds` | gauge | `task` |
+| `trellis_audit_chain_ok`, `trellis_audit_chain_last_verify_timestamp_seconds` | gauge | checked every `TRELLIS_METRICS_AUDIT_VERIFY_MS` |
+| `trellis_backup_last_success_timestamp_seconds` | gauge | from `_backup-status.json`, written by `server.js backup` |
+| `trellis_build_info` | gauge | `component`, `version` |
+| `trellis_metrics_series_dropped_total` | counter | `metric` |
+| `process_cpu_seconds_total`, `process_resident_memory_bytes`, `process_start_time_seconds`, `nodejs_heap_used_bytes`, `nodejs_eventloop_lag_p99_seconds`, `nodejs_eventloop_lag_max_seconds` | counter / gauge | |
+| `nodejs_gc_runs_total`, `nodejs_gc_duration_seconds_total` | counter | `kind` |
+
+Cluster mode adds `trellis_proxy_*` (requests by `node` and `code_class`, upstream errors, node readiness, index size,
+library moves and their lag by an 8-character `namespace_hash_prefix`, live streams, rate limits), `trellis_control_*`
+(leadership, Lease renewal failures, nodes by `state`, admin sessions) and `trellis_node_*` (libraries owned, index publish
+failures) from the same module (`STATS_SPECS` in `server/src/metrics.js`).
+
+### Request ids and traces
+
+Every answer carries `X-Request-Id`, and the server's log lines for that request (the request line and any error) carry the
+same `rid`, so a user's report ("it failed at 14:02, request id …") finds the log line. The server makes a fresh id unless
+the request came through the trusted proxy (`TRELLIS_SYNC_TRUST_PROXY`) with an `X-Request-Id` of 8 to 128 safe characters;
+from anyone else the header is ignored, so clients cannot forge log correlation.
+
+`TRELLIS_OTLP_TRACES_URL` sends request spans over OTLP/HTTP (JSON) to an OpenTelemetry collector, sampled at
+`TRELLIS_OTLP_TRACES_SAMPLE` (default 10 %). A span carries only the method, the route group and the status: no paths,
+payloads, ids, tokens, addresses or user agents. A `traceparent` header is continued only from the trusted proxy.
+`TRELLIS_OTLP_TRACES_AUTH_FILE` holds the collector's `Authorization` header. Spans are queued in memory (2048 at most,
+dropped beyond) and sent every 5 seconds; an unreachable collector never slows requests.
+
+### Alerts, SLOs and dashboards
+
+`deploy/observability/` holds Prometheus rules, Alertmanager routes, a blackbox probe and Grafana dashboards; the Compose
+observability profile runs them next to the server:
+
+```bash
+cd server
+mkdir -p secrets && chmod 700 secrets
+openssl rand -hex 24 > secrets/metrics_token; openssl rand -hex 16 > secrets/grafana_admin_password; chmod 644 secrets/*
+printf 'TRELLIS_METRICS=1\nTRELLIS_METRICS_TOKEN=%s\n' "$(cat secrets/metrics_token)" >> .env
+docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile observability up -d
+# Grafana http://127.0.0.1:3000 (admin / secrets/grafana_admin_password), Prometheus :9090, Alertmanager :9093 (loopback only)
+```
+
+(The secret files are world-readable inside the `700` folder because the Prometheus and Grafana images run as their own
+users.) Set your receivers in `deploy/observability/alertmanager/alertmanager.yml` and the public URL to probe in
+`deploy/observability/prometheus/targets/blackbox.yml`. On Kubernetes, enable `metrics.serviceMonitor` and
+`metrics.prometheusRule` in the chart instead; the dashboards import from the JSON files.
+
+**Objectives** (30 days): 99.9 % of sync requests succeed, and 99 % finish within 300 ms (p99 < 300 ms). The alerts use
+multi-window burn rates: page at 14.4× (1 h and 5 min) or 6× (6 h and 30 min), ticket at 3× (1 day and 2 h) or 1× (3 days
+and 6 h). Every alert has a severity (`critical` pages, `warning` is a ticket, `info`) and a `runbook_url` into
+[RUNBOOKS.md](RUNBOOKS.md); `promtool test rules deploy/observability/tests/trellis-rules.test.yml` checks them.
+
+## Logs
+
+The server writes structured JSON lines to stdout (Docker: `docker compose logs`; systemd: the journal). By default it logs
+start-up, warnings, errors, 5xx answers and requests slower than 2 seconds; `TRELLIS_SYNC_LOG_REQUESTS=1` logs every request
+(method, path, status, duration) and `TRELLIS_SYNC_LOG_LEVEL` (`debug`, `info`, `warn`, `error`, `silent`) sets the level.
+
+Logs never contain tokens or library content:
+
+- request lines drop the query string and replace path secrets (calendar, MCP, broker, e-mail-in, Slack and webhook
+  addresses, unlisted published pages) with `<secret>`;
+- as a second line of defence the logger scrubs every field before writing it: `Bearer`/`Basic` credentials, credential
+  query parameters (`token=`, `key=`, `access_token=`, `password=` …), passwords in URLs, Trellis-issued secrets (`tapi_`,
+  `tcap_`, `tdv_`, `tsk_` …) and the exact configured tokens become `<redacted>`;
+- `server/test/log-hygiene.test.js` checks both with every request logged.
+
+Still treat logs as sensitive (they contain client IP addresses and task-source host names), rotate them (journald and
+Docker's `json-file` driver with `max-size` do), and avoid `debug` level in production: it adds IMAP protocol traces
+(passwords are redacted, message headers are not). `_audit.log` in the data directory rotates itself
+(`TRELLIS_SYNC_AUDIT_MAX_BYTES`, `TRELLIS_SYNC_AUDIT_KEEP`).
+
+## Rate limits
+
+All limits are in memory per process and reset on restart. A limited request gets `429` with `Retry-After`.
+
+| Limit | Default | Variable |
+| --- | --- | --- |
+| API requests per client IP (IPv6: per /64) | 600 per minute | `TRELLIS_SYNC_RATE_MAX`, `TRELLIS_SYNC_RATE_WINDOW_MS` |
+| Requests per token (all its devices together) | 1200 per window | `TRELLIS_SYNC_TOKEN_RATE_MAX` |
+| Failed authentications per IP (bad token, unknown secret address) | 30 per window, then every request from that IP is refused for the window | `TRELLIS_SYNC_AUTH_FAILURE_MAX` |
+| Device pairing requests per IP / wrong pairing codes per library | 10 / 10 per window | `TRELLIS_SYNC_PAIR_RATE_MAX`, `TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX` |
+| Failed space joins per IP / per space | 10 / 50 | `TRELLIS_SYNC_JOIN_FAILURE_MAX`, `TRELLIS_SYNC_JOIN_FAILURE_SPACE_MAX` |
+| Link previews per token | 60 per minute | `TRELLIS_SYNC_PREVIEW_RATE_MAX` |
+| Document conversions per token | 10 per minute | `TRELLIS_SYNC_CONVERT_RATE_MAX` |
+| Published pages: views per IP; form answers per IP per form | 300 per minute; 5 per 10 minutes | `TRELLIS_SYNC_PUBLISH_VIEW_MAX`, `TRELLIS_SYNC_FORM_POST_MAX` |
+| Live channel messages per member | 20 per second (co-editing 30) | `TRELLIS_SYNC_LIVE_RATE`, `TRELLIS_SYNC_LIVE_OP_RATE` |
+
+The web app's static files are not rate limited. Behind a proxy, limits only work per client with
+`TRELLIS_SYNC_TRUST_PROXY` set correctly; without it every client shares the proxy's address. Add limits at the proxy too
+if the server is exposed to the internet (for example Caddy's `rate_limit` module or nginx `limit_req`).
+
+## Hardening checklist
+
+- [ ] Served only over HTTPS through a reverse proxy; the plain port is bound to `127.0.0.1` or a private network.
+- [ ] `TRELLIS_SYNC_TRUST_PROXY` set only when the proxy is the sole peer; `TRELLIS_SYNC_PUBLIC_URL` uses `https://`.
+- [ ] HSTS sent (the Caddy and nginx examples do; or `TRELLIS_SYNC_HSTS=1`).
+- [ ] One long random token per person (32 random bytes), stored as a file (`_TOKENS_FILE`) or hashes (`_TOKEN_HASHES`),
+      never committed; `TRELLIS_SYNC_ALLOW_INSECURE_DEV` unset.
+- [ ] `trellis setup-key rotate` run after the devices are set up, so the configured token is retired.
+- [ ] A server administrator enrolled at `/admin` with an authenticator app (the start-up warning `admin_not_enrolled` is
+      gone), recovery codes stored offline; the setup key is then bootstrap-only. With an identity provider:
+      `TRELLIS_SYNC_OIDC_*` set, `TRELLIS_SYNC_OIDC_ALLOWED` listing only you, `TRELLIS_SYNC_OIDC_TRUST_MFA` only if the
+      provider enforces MFA.
+- [ ] Two passkeys or security keys per administrator, then phishing-resistant MFA required (Account tab switch or
+      `TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT=1`).
+- [ ] `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` unset (admin sign-in only over https or on localhost).
+- [ ] Runs as an unprivileged user (Docker image: UID 1000 with a read-only root and no capabilities, [Docker hardening](#docker-hardening); systemd: a dedicated `trellis` user with the sandboxing above).
+- [ ] Metrics, if on, behind a token on a private address (`TRELLIS_METRICS_TOKEN_FILE`), never published to the internet; the image deployed by digest after `cosign verify` ([Verify the image](#verify-the-image)).
+- [ ] Data directory `0700`, owned by the service user, on an encrypted disk; backups encrypted, off-site and test-restored.
+- [ ] `TRELLIS_SYNC_CORS_ORIGINS` lists exact origins only.
+- [ ] Budgets set on shared servers: `TRELLIS_SYNC_STORAGE_QUOTA_BYTES`, `TRELLIS_SYNC_MAX_DATA_BYTES`, `TRELLIS_SYNC_MAX_DEVICES`.
+- [ ] Features you don't use turned off (link previews, calendar fetching, publishing, WebDAV relay, shared spaces,
+      signalling, document conversion); outgoing allow-lists (`*_ALLOW_HOSTS`) empty unless you need a LAN host.
+- [ ] Shared spaces on only if needed, with `TRELLIS_SYNC_SPACE_CREATORS` limited to the people who may create them.
+- [ ] Logs at `info`, rotated, and watched for errors and bursts of `429`; the audit log reviewed now and then on the admin
+      page (filter `result: fail`), `trellis-sync-server audit verify` run from cron, and a copy of `_audit.head` (or the
+      whole log) kept off the server so a rewrite of the log is noticed.
+- [ ] Health check monitored; disk-space alert on the data volume.
+- [ ] Deployed from a release tag with verified checksums; updates applied promptly ([SECURITY.md](../SECURITY.md) says
+      which versions get fixes); Dependabot alerts on the base image followed.
+- [ ] The host itself patched, SSH key-only, firewall allowing only 80/443 (and SSH).
+
+## Environment variable reference
+
+Generated from the server's sources by `node scripts/env-reference.js` (CI-checked by `node scripts/build-web.test.js`);
+defaults and purposes come from the [server README table](../server/README.md#environment-variables), which explains each
+in full.
+
+<!-- env-reference:start (generated by node scripts/env-reference.js; do not edit by hand) -->
+
+### Sync server (167 variables)
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8787` | Listen address. |
+| `TRELLIS_HEALTHCHECK_PATH` | `/ready` | What the image's health check (`src/healthcheck.js`) asks on 127.0.0.1: 200 is healthy, and so is a standby's `503 standby`. |
+| `TRELLIS_HEALTHCHECK_PORT` | `PORT` | What the image's health check (`src/healthcheck.js`) asks on 127.0.0.1: 200 is healthy, and so is a standby's `503 standby`. |
+| `TRELLIS_IMAP_ALLOW_PORTS` | none | Extra IMAP ports (comma-separated) besides the standard 993 / 143. |
+| `TRELLIS_IMAP_ALLOW_PRIVATE` | off | `1` lets IMAP folder capture reach a mail server on a private network. |
+| `TRELLIS_IMAP_CA_FILE` | none | PEM file with your own CA for a private mail server (added to the system roots). |
+| `TRELLIS_METRICS` | off | `1` starts a Prometheus metrics listener (`GET /metrics`, text format 0.0.4) on its own address, never on the API port. |
+| `TRELLIS_METRICS_ADDR` | `127.0.0.1:9464` | Address of the metrics listener (`host:port`). |
+| `TRELLIS_METRICS_AUDIT_VERIFY_MS` | 900000 | How often the metrics module verifies the audit log's hash chain (`trellis_audit_chain_ok`). |
+| `TRELLIS_METRICS_TOKEN` | (none) | Bearer token Prometheus must send (at least 16 characters); compared in constant time. |
+| `TRELLIS_METRICS_TOKEN_FILE` | (none) | File holding the metrics token (a Docker / Kubernetes secret). |
+| `TRELLIS_OTLP_TRACES_AUTH_FILE` | (none) | File whose content is sent as the `Authorization` header to the trace endpoint. |
+| `TRELLIS_OTLP_TRACES_SAMPLE` | 0.1 | Share of requests traced (0 to 1). |
+| `TRELLIS_OTLP_TRACES_URL` | (none: tracing off) | OTLP/HTTP JSON endpoint for request traces (e.g. `http://otel-collector:4318/v1/traces`); http or https, no credentials in the URL. |
+| `TRELLIS_SHUTDOWN_GRACE_MS` | 20000 | How long a `SIGTERM` / `SIGINT` drain waits for open requests before cutting them (at most 600000). |
+| `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` | off | `1` allows administrator sign-in at `/admin` over plain http to a host that is not loopback (a trusted network without TLS). |
+| `TRELLIS_SYNC_ADMIN_ISSUER` | `Trellis sync` | The name authenticator apps show for this server's TOTP entry (also the WebAuthn relying-party name for passkeys). |
+| `TRELLIS_SYNC_ADMIN_ORIGIN` | the request's own origin and the public URL's | Page origins accepted for passkey ceremonies, comma-separated (e.g. `https://sync.example.org`). |
+| `TRELLIS_SYNC_ADMIN_PASSKEY_UV` | `required` | `preferred` also accepts security keys without a PIN or biometrics (user verification missing is recorded); default `required`. |
+| `TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT` | off | `1`: administrators must use a passkey or security key: TOTP is refused once they have one, and without one TOTP only opens passkey enrolment. |
+| `TRELLIS_SYNC_ADMIN_RP_ID` | the request's host name | The WebAuthn RP id of administrator passkeys: a domain name, never an IP address (open `/admin` by name, or `localhost`). |
+| `TRELLIS_SYNC_ALLOW_INSECURE_DEV` | off | Allows starting with no tokens, using a fixed dev token. |
+| `TRELLIS_SYNC_AUDIT_KEEP` | 5 | `DATA_DIR/_audit.log` is rotated past this size (`_audit.log.1` … `.N`, the oldest dropped); `KEEP` older files are kept (`0` = none). |
+| `TRELLIS_SYNC_AUDIT_MAX_BYTES` | 10 MB | `DATA_DIR/_audit.log` is rotated past this size (`_audit.log.1` … `.N`, the oldest dropped); `KEEP` older files are kept (`0` = none). |
+| `TRELLIS_SYNC_AUTH_FAILURE_MAX` | 30 | Failed authentications (bad bearer token or unknown path secret) allowed per IP per window before `429`. |
+| `TRELLIS_SYNC_BLOB_QUOTA_BYTES` | none | Older name of `TRELLIS_SYNC_STORAGE_QUOTA_BYTES`, used only when that is unset. |
+| `TRELLIS_SYNC_BROKER_PSK` | none | Same value as OmniProject's `BROKER_PSK`. |
+| `TRELLIS_SYNC_BROKER_REQUIRE_SIG` | off | Reject unsigned broker calls (OmniProject's `BROKER_REQUIRE_SIG` counterpart). |
+| `TRELLIS_SYNC_CHAT_RATE` | 30 | Chat operations / mention notices (each recipient counts) per member token per minute in a shared space (`429 collab_rate` beyond; "Collaboration in shared spaces" below). |
+| `TRELLIS_SYNC_CONVERT_CONCURRENCY` | 2 | soffice runs at once, and requests that may wait for one (`503` with `Retry-After` past that). |
+| `TRELLIS_SYNC_CONVERT_MAX_BYTES` | 20 MB | Largest ODF upload (`413` past it) and largest converted file the server returns. |
+| `TRELLIS_SYNC_CONVERT_MAX_OUTPUT_BYTES` | 100 MB | Largest ODF upload (`413` past it) and largest converted file the server returns. |
+| `TRELLIS_SYNC_CONVERT_QUEUE` | 8 | soffice runs at once, and requests that may wait for one (`503` with `Retry-After` past that). |
+| `TRELLIS_SYNC_CONVERT_RATE_MAX` | 10 | Conversions per token per window (`429`); `0` = no limit. |
+| `TRELLIS_SYNC_CONVERT_RATE_WINDOW_MS` | 60000 | Conversions per token per window (`429`); `0` = no limit. |
+| `TRELLIS_SYNC_CONVERT_SANDBOX` | `auto` | The filesystem / network sandbox soffice runs in (see [Document conversion](../server/README.md#document-conversion-libreoffice)): `auto` (bubblewrap, else `unshare`, whichever runs at start-up), `bwrap`, `unshare` or `off`. |
+| `TRELLIS_SYNC_CONVERT_SANDBOX_BIND` | (none) | Extra read-only paths soffice may see, separated by `:` (absolute only): a LibreOffice installed outside `/usr` and `/opt/…/program` is added by itself; extra fonts under `/srv/fonts`, say. |
+| `TRELLIS_SYNC_CONVERT_SANDBOX_REQUIRED` | (off) | `1`: when no sandbox works, conversion stays off (an error at start-up) instead of running soffice unsandboxed with a warning. |
+| `TRELLIS_SYNC_CONVERT_TIMEOUT_MS` | 60000 | Wall-clock limit per conversion; past it the soffice process group is killed and the request gets `504`. |
+| `TRELLIS_SYNC_CONVERT_TMP` | the OS temp directory | Where each run's private directory (`trellis-convert-*`, mode 0700) is made; removed after every run, stale ones at start-up. |
+| `TRELLIS_SYNC_CORS_ORIGINS` | none | Exact browser origins allowed by CORS, e.g. the PWA origin, `capacitor://localhost`, `tauri://localhost`. |
+| `TRELLIS_SYNC_DATA_DIR` | `./data` (`/data` in Docker) | Storage root. |
+| `TRELLIS_SYNC_DELTA` | on | `off` (or `0`) answers `POST /v1/delta` with `404`, as an older server does: devices use the snapshot exchange. |
+| `TRELLIS_SYNC_DELTA_GC` | on | `off` stops collecting item and block tombstones by version vectors (only the 90-day / 100-per-field bounds apply). |
+| `TRELLIS_SYNC_DELTA_MAX_BODY` | 8 MB | Largest `POST /v1/delta` request (`413` past it). |
+| `TRELLIS_SYNC_DELTA_MAX_BYTES` | 8 MB | The same bound in bytes of the log's entries. |
+| `TRELLIS_SYNC_DELTA_MAX_ENTRIES` | 5000 | Entries the delta log of one sync space keeps (`delta.json`); past it the oldest go, and a device whose version vector needs one of them falls back to the snapshot exchange (`fallback: "truncated"`). |
+| `TRELLIS_SYNC_DELTA_MAX_KEYS` | 1000 | Node keys one sync space's log keeps: each delta device sends a secret of its own, bound to its node id on first use, so no other token or device can push, acknowledge or claim as it (red team R6-01). |
+| `TRELLIS_SYNC_DELTA_MAX_LOG_NODES` | 1000 | Distinct nodes with entries or floors in one log. |
+| `TRELLIS_SYNC_DELTA_MAX_NODES` | 200 | Known delta nodes (devices) one sync space's log keeps. |
+| `TRELLIS_SYNC_DELTA_MAX_NODE_BYTES` | 256 KB | The same bound on the bytes the known nodes take in `delta.json` (each keeps the vector it acknowledged, trimmed to the nodes the log holds). |
+| `TRELLIS_SYNC_DELTA_MAX_RESPONSE` | 4 MB | Entries per answer; past it the answer says `more: true` and the device asks again. |
+| `TRELLIS_SYNC_DELTA_STALE_DAYS` | 90 | A delta device that has not synced for this many days is dropped from the known nodes, so it no longer holds back the collection of item and block tombstones every known device has seen; when it comes back it gets `fallback: "stale"` and takes the snapshot exchange. |
+| `TRELLIS_SYNC_FORM_POST_FORM_MAX` | 100 | Form answers per IP per form per 10 minutes / per form per hour. |
+| `TRELLIS_SYNC_FORM_POST_MAX` | 5 | Form answers per IP per form per 10 minutes / per form per hour. |
+| `TRELLIS_SYNC_GOOGLE_CLIENT_ID` | (none) | A Google OAuth *Web application* client for the web page's Google Calendar and Google Tasks two-way sync. |
+| `TRELLIS_SYNC_GOOGLE_CLIENT_SECRET` | (none) | A Google OAuth *Web application* client for the web page's Google Calendar and Google Tasks two-way sync. |
+| `TRELLIS_SYNC_GOOGLE_TOKEN_URL` | Google's token endpoint | Override of Google's OAuth token URL (tests use a local fake). |
+| `TRELLIS_SYNC_HOOK_ALLOW_HOSTS` | (none) | Host names or addresses that outgoing webhooks, the Slack digest and Web Push endpoints may use even when private or plain `http://` (a receiver on your LAN). |
+| `TRELLIS_SYNC_HOST` | `0.0.0.0` | Listen address. |
+| `TRELLIS_SYNC_HSTS` | off | Always send `Strict-Transport-Security` (it is sent anyway on TLS connections and behind a trusted proxy that reports https). |
+| `TRELLIS_SYNC_ICS_FETCH` | on | `off` turns off `GET /v1/fetch-ics` (calendar feeds fetched for the web app). |
+| `TRELLIS_SYNC_ICS_FETCH_ALLOW_HOSTS` | (none) | Comma-separated host names or addresses that `/v1/fetch-ics` may reach even though they are private (a calendar on your LAN). |
+| `TRELLIS_SYNC_ICS_FETCH_MAX_BYTES` | 5 MB | Size and time limit for one calendar fetch. |
+| `TRELLIS_SYNC_ICS_FETCH_TIMEOUT_MS` | 10000 | Size and time limit for one calendar fetch. |
+| `TRELLIS_SYNC_INTEGRATIONS_TICK_MS` | 60000 | How often the scheduler checks reminders, digests and scheduled source syncs (`0` turns the scheduler off). |
+| `TRELLIS_SYNC_INVITE_DEFAULT_TTL` | 172800 | The longest lifetime of a space invite, and the lifetime when none is asked for (seconds: 7 days / 48 hours). |
+| `TRELLIS_SYNC_INVITE_MAX_TTL` | 604800 | The longest lifetime of a space invite, and the lifetime when none is asked for (seconds: 7 days / 48 hours). |
+| `TRELLIS_SYNC_JOIN_FAILURE_MAX` | 10 | Failed `POST /v1/join` attempts per client IP / per space in each `TRELLIS_SYNC_RATE_WINDOW_MS`; past either every join from there (even with a valid secret) is `429`. |
+| `TRELLIS_SYNC_JOIN_FAILURE_SPACE_MAX` | 50 | Failed `POST /v1/join` attempts per client IP / per space in each `TRELLIS_SYNC_RATE_WINDOW_MS`; past either every join from there (even with a valid secret) is `429`. |
+| `TRELLIS_SYNC_LIBREOFFICE` | (off) | Turns on `POST /v1/convert` (see [Document conversion](../server/README.md#document-conversion-libreoffice)): the absolute path of a `soffice` binary, or `auto` to look for one on `PATH` and in the usual install places. |
+| `TRELLIS_SYNC_LINK_PREVIEW` | on | `off` turns off `GET /v1/link-preview` (title, description and image for the app's link cards; same SSRF rules and allow list as `/v1/fetch-ics`). |
+| `TRELLIS_SYNC_LIVE` | on with spaces | The [live channel](../server/README.md#live-channel-of-shared-spaces) of shared spaces (`/v1/live`: presence, cursors, "changed" nudges). |
+| `TRELLIS_SYNC_LIVE_MAX_SUBS` | 200 | Open live streams per server process (`503` beyond); live messages per second per member token (a burst of twice that; `429 live_rate` beyond). |
+| `TRELLIS_SYNC_LIVE_OP_RATE` | 30 | Live co-editing messages (`op`, `sync`; step S7) per second per member token, a budget of their own next to `TRELLIS_SYNC_LIVE_RATE` (a burst of twice that; `429 live_rate` beyond). |
+| `TRELLIS_SYNC_LIVE_RATE` | 20 | Open live streams per server process (`503` beyond); live messages per second per member token (a burst of twice that; `429 live_rate` beyond). |
+| `TRELLIS_SYNC_LOG_LEVEL` | `info` | Structured JSON logs. |
+| `TRELLIS_SYNC_LOG_REQUESTS` | off | Structured JSON logs. |
+| `TRELLIS_SYNC_MAX_ATTACHMENT_BYTES` | 50 MB | Largest attachment upload. |
+| `TRELLIS_SYNC_MAX_BODY` | 50 MB | Largest `PUT /v1/data` request. |
+| `TRELLIS_SYNC_MAX_DATA_BYTES` | 100 MB | Size budget per namespace for the synced library (`data.json`), checked on every write (snapshot uploads, encrypted envelopes and all server-side changes). |
+| `TRELLIS_SYNC_MAX_DEVICES` | 100 | Devices per library ([Devices](../server/README.md#devices); `409` beyond). |
+| `TRELLIS_SYNC_MAX_ITEMS` | 50000 | Largest number of tasks, projects or pages per uploaded snapshot, and the ceiling for the merged library: an upload whose merge would pass it, and records created on the server (REST, capture, e-mail in, webhooks, CalDAV, MCP), get `507`. |
+| `TRELLIS_SYNC_MAX_JSON_BODY` | 2 MB | Largest REST, capture or token request. |
+| `TRELLIS_SYNC_MAX_MCP_BODY` | 4 MB | Largest MCP connector or broker request. |
+| `TRELLIS_SYNC_MAX_MERGE_ITEMS` | 300000 | Per-item merge work one snapshot upload may need: the items and text lines of nested fields merged item by item (checklists, tags, notes, page bodies …), counted in the records both the stored and the uploaded copy hold. |
+| `TRELLIS_SYNC_MODELS_DIR` | `DATA_DIR/models` | Folder of speech models served at `/v1/models` to this server's own users (put whisper.cpp `ggml-tiny*.bin` / `ggml-base*.bin` files, or a `manifest.json`, there). |
+| `TRELLIS_SYNC_NOTIFY_RATE` | 60 | Chat operations / mention notices (each recipient counts) per member token per minute in a shared space (`429 collab_rate` beyond; "Collaboration in shared spaces" below). |
+| `TRELLIS_SYNC_OIDC_ALLOWED` | none | Subjects (`sub`) or verified e-mail addresses allowed to administer, comma-separated. |
+| `TRELLIS_SYNC_OIDC_CLIENT_ID` | none | The client id registered with the identity provider (required with the issuer). |
+| `TRELLIS_SYNC_OIDC_CLIENT_SECRET` | none | The client secret, sent as `client_secret_post`; leave unset for a public client (PKCE protects the code either way). |
+| `TRELLIS_SYNC_OIDC_ISSUER` | none | Single sign-on for administrators: the identity provider's issuer URL (https; discovery at `<issuer>/.well-known/openid-configuration`). |
+| `TRELLIS_SYNC_OIDC_REDIRECT_URL` | `<public URL>/admin/oidc/callback` | The redirect URL registered with the provider. |
+| `TRELLIS_SYNC_OIDC_REQUIRE_ACR` | none | Accepted `acr` values, comma-separated; also sent to the provider as `acr_values`. |
+| `TRELLIS_SYNC_OIDC_REQUIRE_AMR` | none | Authentication methods (`amr`, RFC 8176) the ID token must include one of, comma-separated (e.g. `hwk,swk,phr,phrh`). |
+| `TRELLIS_SYNC_OIDC_SCOPES` | `openid email profile` | The scopes asked for. |
+| `TRELLIS_SYNC_OIDC_TRUST_MFA` | off | `1`: a single sign-on counts as both factors (your provider enforces MFA). |
+| `TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX` | 10 | New pairing requests per client IP, and wrong pairing codes per library, in each `TRELLIS_SYNC_RATE_WINDOW_MS` (`429` beyond; reaching the wrong-code limit locks the library's pairing, see `TRELLIS_SYNC_PAIR_LOCK_STEPS`; wrong codes also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`); how long a pairing request lives (10 minutes). |
+| `TRELLIS_SYNC_PAIR_CLAIM_MAX` | 20 | Claims (right or wrong codes) per library in each rate window; claimed pairing requests in progress per library; claims per library per hour. |
+| `TRELLIS_SYNC_PAIR_LIBRARY_HOURLY` | 20 | Claims (right or wrong codes) per library in each rate window; claimed pairing requests in progress per library; claims per library per hour. |
+| `TRELLIS_SYNC_PAIR_LIMITER_KEYS` | 10000 | How long (seconds) the library's pairing stays locked after the wrong-code limit, escalating with each lock (the last step repeats; back to the first after a day without a lock; the library's devices get a "Several wrong pairing codes were entered" notice); keys kept per pairing limiter (the oldest go past it). |
+| `TRELLIS_SYNC_PAIR_LOCK_STEPS` | 60,300,900,3600 | How long (seconds) the library's pairing stays locked after the wrong-code limit, escalating with each lock (the last step repeats; back to the first after a day without a lock; the library's devices get a "Several wrong pairing codes were entered" notice); keys kept per pairing limiter (the oldest go past it). |
+| `TRELLIS_SYNC_PAIR_MAX_PENDING` | 500 | "Add me again" pairing requests (with `prev`) per client IP per hour; open pairing requests per client IP; open pairing requests on the whole server (`503` with `Retry-After` past it). |
+| `TRELLIS_SYNC_PAIR_PENDING_PER_IP` | 5 | "Add me again" pairing requests (with `prev`) per client IP per hour; open pairing requests per client IP; open pairing requests on the whole server (`503` with `Retry-After` past it). |
+| `TRELLIS_SYNC_PAIR_PENDING_PER_LIBRARY` | 3 | Claims (right or wrong codes) per library in each rate window; claimed pairing requests in progress per library; claims per library per hour. |
+| `TRELLIS_SYNC_PAIR_POLL_MAX` | 30 | Status reads (one every 2 s) and protocol steps per pairing request and side per minute; wrong `X-Pair-Secret` values that cancel a request. |
+| `TRELLIS_SYNC_PAIR_RATE_MAX` | 10 | New pairing requests per client IP, and wrong pairing codes per library, in each `TRELLIS_SYNC_RATE_WINDOW_MS` (`429` beyond; reaching the wrong-code limit locks the library's pairing, see `TRELLIS_SYNC_PAIR_LOCK_STEPS`; wrong codes also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`); how long a pairing request lives (10 minutes). |
+| `TRELLIS_SYNC_PAIR_READD_MAX` | 5 | "Add me again" pairing requests (with `prev`) per client IP per hour; open pairing requests per client IP; open pairing requests on the whole server (`503` with `Retry-After` past it). |
+| `TRELLIS_SYNC_PAIR_SECRET_FAIL_MAX` | 5 | Status reads (one every 2 s) and protocol steps per pairing request and side per minute; wrong `X-Pair-Secret` values that cancel a request. |
+| `TRELLIS_SYNC_PAIR_STEP_MAX` | 10 | Status reads (one every 2 s) and protocol steps per pairing request and side per minute; wrong `X-Pair-Secret` values that cancel a request. |
+| `TRELLIS_SYNC_PAIR_TTL_MS` | 600000 | New pairing requests per client IP, and wrong pairing codes per library, in each `TRELLIS_SYNC_RATE_WINDOW_MS` (`429` beyond; reaching the wrong-code limit locks the library's pairing, see `TRELLIS_SYNC_PAIR_LOCK_STEPS`; wrong codes also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`); how long a pairing request lives (10 minutes). |
+| `TRELLIS_SYNC_PEER` | (none) | The other server of the pair. |
+| `TRELLIS_SYNC_PEER_CHECK_MS` | 15000 | How often a primary asks its peer's `/v1/health`. |
+| `TRELLIS_SYNC_PORT` | 8787 | Alias of `PORT`. |
+| `TRELLIS_SYNC_PREVIEW_RATE_MAX` | 60 | Link previews per token per minute (`0` = no limit). |
+| `TRELLIS_SYNC_PRIMARY_URL` | (none) | On a standby: the public URL of the primary, named in its `503 standby` answers so clients and operators know where to go. |
+| `TRELLIS_SYNC_PUBLIC_URL` | derived from the request | Base for generated calendar, MCP and broker URLs, e.g. `https://sync.example.com`. |
+| `TRELLIS_SYNC_PUBLISH` | on | `off` turns off publishing to the web (`/v1/publish`, `/p/<slug>`). |
+| `TRELLIS_SYNC_PUBLISH_MAX_BYTES` | 6 MB | Largest published copy (a page with its inlined images, a view, a form). |
+| `TRELLIS_SYNC_PUBLISH_MIN_FILL_MS` | 2500 | A public form answer sent sooner than this after the form was served is refused (anti-spam time trap). |
+| `TRELLIS_SYNC_PUBLISH_VIEW_MAX` | 300 | Public page views per client IP per minute. |
+| `TRELLIS_SYNC_RATE_MAX` | 600 | Request limit per IP for the API routes (`/v1`, `/dav`, `/mcp`, `/broker`, `/calendar`, `/push`, `/hooks`; `0` disables it). |
+| `TRELLIS_SYNC_RATE_WINDOW_MS` | 60000 | Request limit per IP for the API routes (`/v1`, `/dav`, `/mcp`, `/broker`, `/calendar`, `/push`, `/hooks`; `0` disables it). |
+| `TRELLIS_SYNC_READY_TIMEOUT_MS` | 2000 | Time the `/ready` probe write may take before the answer is `503 disk`. |
+| `TRELLIS_SYNC_RELAY_MAX_BATCHES` | 2000 | Sealed batches the encrypted relay of an end-to-end encrypted sync space keeps. |
+| `TRELLIS_SYNC_RELAY_MAX_BYTES` | 32 MB | The same bound in bytes. |
+| `TRELLIS_SYNC_REPLICA_ALLOW_HTTP` | off | `1` allows the replication API and `TRELLIS_SYNC_REPLICA_FROM` / `TRELLIS_SYNC_PEER` over plain http to a host that is not loopback (a private network without TLS). |
+| `TRELLIS_SYNC_REPLICA_FROM` | (none) | On a standby: the primary's base URL (`https://…`; plain http only to loopback or with `TRELLIS_SYNC_REPLICA_ALLOW_HTTP`). |
+| `TRELLIS_SYNC_REPLICA_RECONCILE_MS` | 1800000 | How often a standby compares its whole copy with the primary's manifest (`0` = only at start). |
+| `TRELLIS_SYNC_REPLICA_RING` | 10000 | Changes the primary keeps in memory for standbys; a standby further behind does a full resync. |
+| `TRELLIS_SYNC_REPLICA_SCAN_MS` | 60000 | How often the primary scans the data directory for changes no writer reported (`0` = never). |
+| `TRELLIS_SYNC_REPLICA_TOKEN` | (none: replication off) | The shared secret of the replication API (`/v1/replica/*`), at least 32 characters, the same on the primary and the standby. |
+| `TRELLIS_SYNC_ROLE` | `primary` | `standby` runs this process as a warm standby of `TRELLIS_SYNC_REPLICA_FROM`: it copies the primary's data directory, answers clients `503 standby` and runs no background jobs ([Warm standby](../server/README.md#warm-standby)). |
+| `TRELLIS_SYNC_SIGNAL` | off | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |
+| `TRELLIS_SYNC_SIGNAL_ONLY` | off | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |
+| `TRELLIS_SYNC_SIGNAL_RATE` | 30 | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |
+| `TRELLIS_SYNC_SMTP_FROM` | the user name, else `Trellis <trellis@localhost>` | Sender, e.g. `Trellis <trellis@example.com>`. |
+| `TRELLIS_SYNC_SMTP_HOST` | none | SMTP server for e-mail reminders and digests. |
+| `TRELLIS_SYNC_SMTP_PASS` | none | AUTH PLAIN or AUTH LOGIN credentials. |
+| `TRELLIS_SYNC_SMTP_PORT` | 587 (465 with `_SECURE`) | SMTP server for e-mail reminders and digests. |
+| `TRELLIS_SYNC_SMTP_SECURE` | off | Implicit TLS (port 465). |
+| `TRELLIS_SYNC_SMTP_STARTTLS` | `auto` | `auto` upgrades when the server offers STARTTLS, `require` insists, `off` never upgrades. |
+| `TRELLIS_SYNC_SMTP_TLS_REJECT_UNAUTHORIZED` | on | `0` accepts self-signed SMTP certificates (local relays only). |
+| `TRELLIS_SYNC_SMTP_USER` | none | AUTH PLAIN or AUTH LOGIN credentials. |
+| `TRELLIS_SYNC_SOURCE_ALLOW_HOSTS` | (none) | Host names or addresses that task-source base URLs (a self-hosted Jira, GitLab, Gitea, Redmine, OpenProject …) may use even when they are on a private network. |
+| `TRELLIS_SYNC_SPACES` | off | `1` turns on [shared spaces](../server/README.md#shared-spaces): `/v1/spaces…`, `POST /v1/join` and member tokens. |
+| `TRELLIS_SYNC_SPACES_MAX` | 20 | Spaces one server token may create; members (active and pending) per space. |
+| `TRELLIS_SYNC_SPACE_CREATORS` | every server token | Comma-separated sha256 hex digests of the server tokens that may create spaces. |
+| `TRELLIS_SYNC_SPACE_MAX_MEMBERS` | 50 | Spaces one server token may create; members (active and pending) per space. |
+| `TRELLIS_SYNC_STORAGE_QUOTA_BYTES` | 2 GB | Storage budget per namespace over all attachments, capture recordings and large-attachment blobs, reserved before each upload (`507` past it). |
+| `TRELLIS_SYNC_TALK_POST_MAX` | 5 | Visitor comments on a published view per IP per view per 10 minutes. |
+| `TRELLIS_SYNC_TALK_VIEW_MAX` | 60 | Visitor comments per published view per hour. |
+| `TRELLIS_SYNC_TOKENS` | none | Comma-separated bearer tokens, each 20–512 characters of `A-Z a-z 0-9 . _ ~ + / = -`. |
+| `TRELLIS_SYNC_TOKENS_FILE` | none | File with tokens, one per line (`#` comments allowed). |
+| `TRELLIS_SYNC_TOKEN_HASHES` | none | Comma-separated sha256 hex digests of tokens, accepted like `TRELLIS_SYNC_TOKENS` without the server configuration holding the token itself. |
+| `TRELLIS_SYNC_TOKEN_RATE_MAX` | 1200 | Request limit per token (server token, API token or capture token) in the same window, from any address (`0` disables it). |
+| `TRELLIS_SYNC_TRUST_PROXY` | off | Trust `X-Forwarded-For`, `-Proto` and `-Host`. |
+| `TRELLIS_SYNC_UNSPLASH_KEY` | (none) | An Unsplash **Access Key**. |
+| `TRELLIS_SYNC_VAPID_PRIVATE_KEY` | generated | Web Push key pair (base64url P-256). |
+| `TRELLIS_SYNC_VAPID_PUBLIC_KEY` | generated | Web Push key pair (base64url P-256). |
+| `TRELLIS_SYNC_VAPID_SUBJECT` | `mailto:trellis@<public host>` | Contact sent to push services in the VAPID token. |
+| `TRELLIS_SYNC_VOTE_MAX` | 30 | Visitor votes on a published view per IP per view per 10 minutes. |
+| `TRELLIS_SYNC_VOTE_VIEW_MAX` | 300 | Visitor votes per published view per hour, from every address (security review v80) |
+| `TRELLIS_SYNC_WEBDAV_ALLOW_HOSTS` | none | WebDAV hosts the relay may reach although private or plain http (a NAS on the LAN). |
+| `TRELLIS_SYNC_WEBDAV_PROXY` | on | `0` turns off the web page's WebDAV relay (`/v1/webdav`). |
+| `TRELLIS_SYNC_WEB_CSP` | on | `off` serves the web app's pages without their Content-Security-Policy (troubleshooting only; the API's own headers stay). |
+| `TRELLIS_SYNC_WEB_DIR` | `./web` (Docker), else `../dist/web-pwa` or `../dist/web` | Static Trellis web build served at `/` (API, CalDAV, calendar, MCP and broker routes keep priority). |
+
+### `trellis` CLI and local MCP helper (10 variables)
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `TRELLISRC` | `<config dir>/trellisrc` | The CLI's settings and aliases file. |
+| `TRELLIS_CONFIG_DIR` | `$XDG_CONFIG_HOME/trellis`, else `~/.config/trellis` | Where the CLI keeps its login and settings. |
+| `TRELLIS_MCP_FILE` | none | A Trellis backup file the local MCP helper serves instead of a server. |
+| `TRELLIS_MCP_FOLDER` | none | A sync folder the local MCP helper serves instead of a server. |
+| `TRELLIS_MCP_WRITE` | off | `1` lets the local MCP helper change tasks (it is read-only by default). |
+| `TRELLIS_PASSPHRASE` | none | Passphrase of an end-to-end encrypted library, for the CLI (else it asks). |
+| `TRELLIS_SYNC_TOKEN` | none | Token for the local MCP helper. |
+| `TRELLIS_SYNC_URL` | none | Sync server address for the local MCP helper (`trellis-mcp`). |
+| `TRELLIS_TOKEN` | from `trellis login` | Token for the `trellis` CLI (not replaced by `trellis setup-key rotate`). |
+| `TRELLIS_URL` | from `trellis login` | Sync server address for the `trellis` CLI. |
+
+<!-- env-reference:end -->

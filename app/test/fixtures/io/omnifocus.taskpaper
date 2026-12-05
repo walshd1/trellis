@@ -1,0 +1,13 @@
+Inbox:
+	- Call the plumber @flagged @due(2026-11-18 17:00)
+Renovation: @parallel(false) @due(2026-12-20)
+	Budget sheet lives in the shared drive
+	Kitchen:
+		- Choose tiles @tags(Errands, Phone) @defer(2026-11-17) @estimate(45m)
+			Bring samples home
+			- Ask about grout @done(2026-11-12)
+		- Order cabinets @priority(3) @repeat-method(fixed) @repeat-rule(FREQ=WEEKLY;INTERVAL=2)
+	- Get permits @context(Office) @waiting(City hall) @someday-later
+	- Drop old fridge @dropped(2026-11-01)
+Reading:
+	- Read the manual @planned(2026-11-19)

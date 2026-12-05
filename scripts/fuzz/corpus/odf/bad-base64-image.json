@@ -1,0 +1,12 @@
+{
+ "target": "odf",
+ "sig": "InvalidCharacterError: Invalid character @ app/lib/docmodel.js",
+ "found": {
+  "seed": "6",
+  "iter": -1
+ },
+ "note": "Low-medium: a Markdown image whose data: URL is not base64 (\"a=b=c\") made lib/docmodel.js dataUrl throw InvalidCharacterError, so exporting that page (.odt / .docx, also on the server) failed. Fixed in lib/docmodel.js (no picture).",
+ "input": {
+  "md": "# T\n\n![x](data:image/png;base64,iVBOR=w0KGgo=AAAA)\n"
+ }
+}

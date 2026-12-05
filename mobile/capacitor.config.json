@@ -1,0 +1,21 @@
+{
+  "appId": "app.trellis.tasks",
+  "appName": "Trellis",
+  "webDir": "../dist/web-mobile",
+  "loggingBehavior": "debug",
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "scheme": "Trellis"
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": false },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_trellis",
+      "iconColor": "#2C6A55"
+    },
+    "SplashScreen": { "launchShowDuration": 0 }
+  }
+}

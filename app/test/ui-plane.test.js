@@ -1,5 +1,5 @@
 const assert = require("node:assert");
-const P = require("../js/ui-plane.js");
+const P = require("../js/plane/plane.js");
 let n = 0; const t = (name, fn) => { fn(); n++; };
 let k = 0; const mk = () => "s" + (++k);
 

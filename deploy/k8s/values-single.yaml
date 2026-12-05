@@ -1,0 +1,10 @@
+# Values the rendered example in deploy/k8s/single/ was made with (node scripts/k8s-render.js).
+mode: single
+existingSecret: trellis-secrets
+ingress:
+  enabled: true
+metrics:
+  serviceMonitor:
+    enabled: true
+  prometheusRule:
+    enabled: true

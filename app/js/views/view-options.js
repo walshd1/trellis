@@ -1,0 +1,587 @@
+/* Calendar URL, timeline, row play → Pomodoro, search filters, contexts browser, smaller rows (prefix mg).
+ * Loads at start-up (an index.html script).
+ * ACT handlers: ev-task, tl-status, sf-status, sf-scope, sf-loc, sf-inc, cb-pick, cb-mode, cb-filters, cb-clear,
+ *   cb-status, cb-proj, cb-save, form:cb-save, cl-add-link, mg-plink-del, mg-patt-del, mg-patt-add, form:mg-newproj,
+ *   form:mg-bulknew, sdsec-proj, hist-ptrash, set-palette, mg-datefmt, mg-schedtime, getting-started, d-to-project,
+ *   form:mg-toproj, export-tasknotes. Registers: ROUTES, AFTER ×5, SETTINGS_SECTIONS ×3, BULK_AFTER, QA_LAYERS,
+ *   Pipes: md:html, Layers: act:tc-nav, act:tc-mode, act:tc-day, act:sp-play, act:f-clear, body:search,
+ *   body:contexts, act:edit-project, interact:openMenu, act:bulk-status, act:bulk-project, body:someday, act:twist,
+ *   Layer points: act:ev-task, act:d-to-project, SETTINGS_CATEGORY_OF: tasknotes. Settings written: areas,
+ *   dateFormat, defaultScheduleTime (not in SYNC_KEYS), filters. Stored: layout expanded, layout palette. Routes:
+ *   history.
+ * Tests: extension-order.smoke.js, mindwtr-gaps.smoke.js.
+ */
+"use strict";
+(function () {
+  const $1 = (s, r = document) => r.querySelector(s);
+  const $all = $$;
+  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : (many || one + "s")}`);
+  const MGX = LXP("mg.");
+  const MG = { evs: [] };
+  const dlog = window.recoverySnapshots.log; // js/io/recovery-snapshots.js (redacted, as every debug-log entry)
+  const recoverySnapshot = window.recoverySnapshots.take; // js/io/recovery-snapshots.js (none in the sandbox)
+  /* ---------- 6. Calendar: #calendar-<mode>-<YYYY-MM-DD> in the URL; external event → task ---------- */
+  const CALH = { applied: null };
+  ROUTES.push(route => {
+    const m = /^calendar-(month|week|day|schedule)(?:-(\d{4}-\d{2}-\d{2}))?$/.exec(route || ""); if (!m) return null;
+    if (CALH.applied !== route) { CALH.applied = route; S.ui.calMode = m[1]; if (m[2]) S.ui.calDay = m[2]; }
+    return routeMeta("calendar");
+  });
+  /** Keep the address bar's hash in step with the calendar's mode and day (calendar-<mode>-<day>), without a history entry. */
+  function calSyncHash() {
+    if (typeof calMode !== "function" || !/^calendar(-|$)/.test(S.route || "")) return;
+    const r = `calendar-${calMode()}-${calDay()}`; if (S.route === r) return;
+    S.route = r; CALH.applied = r;
+    try { history.replaceState(null, "", "#" + r); } catch (e) { location.hash = r; }
+  }
+  window.calSyncHash = calSyncHash;
+  ["tc-nav", "tc-mode", "tc-day"].forEach(n => Layers.add("act:" + n, (a, inner) => { const r = inner(a); calSyncHash(); return r; }));
+  window.calDayStart = lo => { const v = S.settings.defaultScheduleTime; if (!/^\d{2}:\d{2}$/.test(v || "")) return lo; const [h, mi] = v.split(":").map(Number); return h * 60 + mi; };
+  /** The calendar events on day d, filtered by calEventsOn when it is there. */
+  function eventsFor(d) { return typeof listCalEvents === "function" ? (typeof calEventsOn === "function" ? calEventsOn(d, listCalEvents(d, d)) : listCalEvents(d, d)) : []; }
+  /** A new task from a calendar event: its title, notes and link, and its date (all day) or start and end times. */
+  function eventToTask(e) {
+    const allDay = e.allDay || String(e.start).length === 10;
+    const f = { title: String(e.title || "Event").slice(0, 300), status: "next", notes: [e.description || e.notes || "", e.url ? e.url : ""].filter(Boolean).join("\n\n"), location: e.location || "" };
+    if (allDay) f.due = String(e.start).slice(0, 10);
+    else { f.start = String(e.start).slice(0, 16); if (e.end && String(e.end).length > 10) { const mins = Math.round((Engine.toDate(String(e.end).slice(0, 16)) - Engine.toDate(f.start)) / 60000); if (mins > 0 && mins < 24 * 60) f.estimate = mins; } }
+    const t = createTask(f, { implicitStatus: false });
+    toast(MGX("evMade", "Created a task from “{title}”", { title: f.title.slice(0, 40) }), () => purgeTask(t.id));
+    return t;
+  }
+  // Hooks "event:toTask" (not for the Make task button below)
+  window.eventToTask = e => { const t = eventToTask(e); Hooks.emit("event:toTask", { event: e, task: t }); return t; };
+  ACT["ev-task"] = (el, e) => { if (e) e.stopPropagation(); const ev = MG.evs[+el.dataset.v]; if (!ev) return; const t = eventToTask(ev); if (t && typeof openDrawer === "function") openDrawer(t.id); };
+  actLayers("ev-task");
+  AFTER.push(m => {
+    if (!m || m.kind !== "calendar") return;
+    const root = $1("#viewBody .tcal"), bar = root && root.querySelector(".tc-bar"); if (!bar) return;
+    const d = calDay(); MG.evs = eventsFor(d); if (!MG.evs.length) return;
+    bar.insertAdjacentHTML("afterend", `<div class="mg-evs" role="group" aria-label="${esc(MGX("evGroup", "Calendar events on {day}", { day: fmtDate(d) }))}"><span class="lbl">${ic("cal")}${esc(MGX("evOn", "Events on {day}", { day: fmtDate(d) }))}</span>${MG.evs.map((e, i) => `<span class="mg-ev"><span class="mg-ev-t">${esc(e.allDay || String(e.start).length === 10 ? MGX("allDay", "All day") : fmtTime(String(e.start).slice(11, 16)))} · ${esc(e.title)}</span><button type="button" class="btn sm" data-act="ev-task" data-v="${i}" title="${esc(MGX("evMakeT", "Copy the title, time, location and notes into a new task"))}">${ic("plus")}${esc(MGX("evMake", "Make task"))}</button></span>`).join("")}</div>`);
+  });
+
+  /* ---------- 7. Timeline: drag / resize bars, status filter, reorder (Alt+Up/Down) ---------- */
+  const tlSel = () => { const v = S.ui.tlStatus; return Array.isArray(v) ? v : v ? [v] : []; }; // multi-select (Mindwtr: several statuses at once)
+  window.tlStatusOk = t => { const v = tlSel(); return !v.length || v.includes(t.status); };
+  window.tlExtraCtlHTML = () => `<label class="lbl tl-status">${esc(MGX("tlStatus", "Status"))}<select class="ctl sm tl-multi" multiple size="5" data-act-change="tl-status" aria-label="${esc(MGX("tlStatusAria", "Show tasks with status (Ctrl/Cmd-click to pick several)"))}" title="${esc(MGX("tlStatusTip", "Ctrl/Cmd-click to pick several statuses"))}">${[["", MGX("tlAll", "All open")], ["next", STATUS.next], ["waiting", STATUS.waiting], ["someday", STATUS.someday], ["inbox", STATUS.inbox]].map(([v, l]) => `<option value="${v}" ${(v ? tlSel().includes(v) : !tlSel().length) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><span class="muted tl-hint">${esc(MGX("tlHint", "Drag a bar to move it, drag its right edge to change the end. Alt+Up/Down reorders."))}</span>`;
+  ACT["tl-status"] = el => { const v = [...el.selectedOptions].map(o => o.value); S.ui.tlStatus = v.includes("") && v.length === 1 || !v.length ? null : v.filter(Boolean); renderBody(); };
+  /** Move a task on the timeline by days (mode move: every date; else stretch its start or end). → whether it changed. */
+  function tlApply(id, mode, days) {
+    const t = S.tasks[id]; if (!t || !days) return false; const patch = {};
+    if (mode === "move") ["start", "end", "due", "planned"].forEach(k => { if (t[k]) patch[k] = addDays(t[k], days); });
+    else {
+      const k = t.end ? "end" : t.due ? "due" : null;
+      if (k) { let v = addDays(t[k], days); const s0 = t.start || t.planned; if (s0 && dateOf(v) < dateOf(s0)) v = dateOf(s0) + (hasTime(v) ? v.slice(10) : ""); patch[k] = v; }
+      else if (t.start || t.planned) patch.end = addDays(dateOf(t.start || t.planned), Math.max(0, days));
+    }
+    if (!Object.keys(patch).length) return false;
+    const before = {}; Object.keys(patch).forEach(k => { before[k] = t[k]; });
+    updateTask(id, patch);
+    toast(mode === "move" ? MGX("tlMoved", "Moved “{title}” by {n} days", { title: (t.title || "").slice(0, 30), n: days }) : MGX("tlResized", "Changed the end of “{title}”", { title: (t.title || "").slice(0, 30) }), () => updateTask(id, before));
+    return true;
+  }
+  window.tlApply = tlApply;
+  /** Move a project or task up or down in the timeline's order (tasks only within their project). */
+  function tlReorder(kind, id, dir) {
+    const w = $1("#viewBody [data-tl]"); if (!w) return;
+    if (kind === "task") {
+      const t = S.tasks[id]; if (!t || !t.projectId) { toast(MGX("tlNoOrder", "Tasks without a project have no shared order to change.")); return; }
+      const ids = $all("[data-tlrow]", w).map(r => r.dataset.tlrow).filter(x => S.tasks[x] && S.tasks[x].projectId === t.projectId);
+      const i = ids.indexOf(id), j = i + dir; if (i < 0 || j < 0 || j >= ids.length) return;
+      ids.splice(i, 1); ids.splice(j, 0, id);
+      ids.forEach((x, k) => { const o = S.tasks[x]; if (o.order !== k) { o.order = k; saveTask(o); } });
+    } else {
+      const ids = $all("[data-tlprow]", w).map(r => r.dataset.tlprow).filter(x => S.projects[x]);
+      const i = ids.indexOf(id), j = i + dir; if (i < 0 || j < 0 || j >= ids.length) return;
+      ids.splice(i, 1); ids.splice(j, 0, id);
+      ids.forEach((x, k) => { const o = S.projects[x]; if (o.order !== k) { o.order = k; saveProject(o); } });
+    }
+    renderBody();
+    const f = $1(kind === "task" ? `#viewBody [data-tlkey="${id}"]` : `#viewBody [data-tlpkey="${id}"]`); if (f) f.focus();
+  }
+  window.tlReorder = tlReorder;
+  AFTER.push(m => {
+    if (!m || m.kind !== "timeline") return;
+    const w = $1("#viewBody [data-tl]"); if (!w || w.dataset.mgBound) return; w.dataset.mgBound = 1;
+    const DW = { day: 30, week: 9, month: 3 }[w.dataset.zoom] || 30;
+    $all("[data-tlbar]", w).forEach(bar => {
+      bar.addEventListener("pointerdown", e => {
+        if (e.button !== 0) return;
+        const resize = !!e.target.closest("[data-tlrs]"); const id = bar.dataset.tlbar;
+        const x0 = e.clientX, left0 = parseFloat(bar.style.left), w0 = parseFloat(bar.style.width); let days = 0, moved = false;
+        S.dragging = true; bar.classList.add("dragging"); try { bar.setPointerCapture(e.pointerId); } catch (err) {}
+        const mv = ev => { const dx = ev.clientX - x0; if (Math.abs(dx) > 3) moved = true; days = Math.round(dx / DW); if (resize) { days = Math.max(days, -Math.round(w0 / DW) + 1); bar.style.width = w0 + days * DW + "px"; } else bar.style.left = left0 + days * DW + "px"; };
+        // Escape cancels the drag or resize in progress: the bar goes back and nothing is saved (Mindwtr).
+        const esc0 = ev => { if (ev.key !== "Escape") return; ev.preventDefault(); ev.stopImmediatePropagation(); bar.style.left = left0 + "px"; bar.style.width = w0 + "px"; days = 0; moved = false; cancelled = true; up(); };
+        let cancelled = false;
+        window.addEventListener("keydown", esc0, true);
+        const up = () => {
+          bar.removeEventListener("pointermove", mv); bar.removeEventListener("pointerup", up); bar.removeEventListener("pointercancel", up); window.removeEventListener("keydown", esc0, true);
+          try { bar.releasePointerCapture(e.pointerId); } catch (err) {}
+          S.dragging = false; bar.classList.remove("dragging");
+          if (cancelled) return;
+          if (!moved) { if (typeof openDrawer === "function") openDrawer(id); return; }
+          if (!tlApply(id, resize ? "resize" : "move", days)) renderBody();
+        };
+        bar.addEventListener("pointermove", mv); bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
+        e.preventDefault();
+      });
+    });
+    w.addEventListener("keydown", e => {
+      if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      const tk = e.target.closest("[data-tlkey]"), pk = e.target.closest("[data-tlpkey]"); if (!tk && !pk) return;
+      e.preventDefault(); e.stopPropagation(); tlReorder(tk ? "task" : "project", tk ? tk.dataset.tlkey : pk.dataset.tlpkey, e.key === "ArrowUp" ? -1 : 1);
+    });
+  });
+
+  /* ---------- 8. Row play button → Pomodoro focus session (Mindwtr) when the timer is in Pomodoro mode ---------- */
+  // Only when Settings → Time tracking → "Row play button starts" is "Pomodoro focus session" (S.settings.rowPlay, js/tasks/play-button.js);
+  // the default is plain time tracking (Super Productivity), which keeps idle detection working.
+  const rowPlayPomodoro = () => S.settings.rowPlay === "pomodoro" && typeof POMO !== "undefined" && typeof pomoStartFor === "function" && pomoCfg().enabled !== false && POMO.kind === "pomodoro";
+  window.rowPlayPomodoro = rowPlayPomodoro;
+  /** Focus sessions per task, counted over every day's metrics. */
+  function sessionCounts() { const c = {}; Object.values(S.settings.metrics || {}).forEach(d => ((d && d.focusSessions) || []).forEach(s => { if (s && s.taskId) c[s.taskId] = (c[s.taskId] || 0) + 1; })); return c; }
+  window.focusSessionCount = id => sessionCounts()[id] || 0;
+  if (ACT["sp-play"]) Layers.add("act:sp-play", (args, inner) => {
+      const el = args[0], e = args[1], c = args[2]; if (!el.closest || !el.closest(".row") || !rowPlayPomodoro() || !c || !c.task) return inner(args);
+      if (e) e.stopPropagation();
+      if (S.ui.focusTask === c.id && (POMO.running || POMO.remaining != null || POMO.base)) ACT["pomo-toggle"](); // pause / resume this task's session
+      else {
+        if (POMO.running && POMO.mode === "work") pomoFinish(true);
+        Object.assign(POMO, { running: false, remaining: null, mode: "work", over: false, base: 0, brkLen: null });
+        pomoStartFor(c.id, "pomodoro");
+        toast(MGX("pomoStarted", "Focus session started: {title}", { title: (c.task.title || "").slice(0, 40) }));
+        dlog("info", "Pomodoro session started from a task row");
+      }
+      scheduleRender();
+  });
+  AFTER.push(() => {
+    const plays = $all("#viewBody .row .sp-play"); if (!plays.length) return;
+    const counts = sessionCounts(); const pomo = rowPlayPomodoro();
+    plays.forEach(b => {
+      const n = counts[b.dataset.id] || 0; const running = pomo && S.ui.focusTask === b.dataset.id && POMO.running;
+      if (pomo) { b.title = (running ? MGX("pomoPause", "Pause focus session") : MGX("pomoStart", "Start a focus session")) + (n ? " · " + plural(n, "session") : ""); b.setAttribute("aria-label", b.title); if (running) b.classList.add("on"); }
+      else if (n) b.title = b.title + " · " + plural(n, "focus session");
+      if (n && !b.querySelector(".sp-sess")) b.insertAdjacentHTML("beforeend", `<span class="sp-sess" aria-hidden="true">×${n}</span>`);
+    });
+  });
+
+  /* ---------- 9a. Search Filters panel (status, scope, area, due, location, context, tag; include Done / Archived) ---------- */
+  const SF_STATUS = ["inbox", "next", "waiting", "someday", "reference", "done", "archived"];
+  window.searchExtraCount = f => ((f.status || []).length ? 1 : 0) + (f.loc ? 1 : 0) + (f.incDone ? 1 : 0) + (f.incArch ? 1 : 0) + (f.scope && f.scope !== "all" ? 1 : 0);
+  window.searchHeadActions = () => filtersPopHTML("search", { top: searchExtraHTML() });
+  /** The search page's extra filters: status, scope (tasks and / or projects), location, and whether done and archived tasks count. */
+  function searchExtraHTML() {
+    const f = filterState("search");
+    return `<div class="fp-sec"><div class="fp-h">${esc(MGX("sfStatus", "Status"))}</div><div class="fp-chips">${SF_STATUS.map(s => `<button type="button" class="chip btnchip ${(f.status || []).includes(s) ? "on" : ""}" data-act="sf-status" data-v="${s}" aria-pressed="${(f.status || []).includes(s)}">${esc(STATUS[s] || s)}</button>`).join("")}</div></div>
+      <div class="fp-sec"><div class="fp-h">${esc(MGX("sfScope", "Scope"))}</div><span class="seg sm">${[["all", MGX("sfAll", "Tasks and projects")], ["tasks", MGX("sfTasks", "Tasks")], ["projects", MGX("sfProjects", "Projects")]].map(([v, l]) => `<button type="button" class="${(f.scope || "all") === v ? "on" : ""}" data-act="sf-scope" data-v="${v}" aria-pressed="${(f.scope || "all") === v}">${esc(l)}</button>`).join("")}</span></div>
+      <div class="fp-sec fp-grid"><label class="lbl">${esc(MGX("sfLoc", "Location"))}<input class="ctl sm" data-act-change="sf-loc" value="${esc(f.loc || "")}" placeholder="${esc(MGX("sfLocPh", "Any location"))}"></label></div>
+      <div class="fp-sec"><label class="switch"><input type="checkbox" data-act-change="sf-inc" data-v="incDone" ${f.incDone ? "checked" : ""}><span>${esc(MGX("sfIncDone", "Include Done tasks"))}</span></label><label class="switch"><input type="checkbox" data-act-change="sf-inc" data-v="incArch" ${f.incArch ? "checked" : ""}><span>${esc(MGX("sfIncArch", "Include Archived tasks"))}</span></label></div>`;
+  }
+  window.searchFilterList = (list, q) => {
+    const f = filterState("search");
+    // Search leaves completed items out unless the query asks for them; Include Done / Archived adds the matching ones (Mindwtr).
+    if ((f.incDone || f.incArch) && q) {
+      let test = null; try { test = (typeof compileSearchQuery === "function" ? compileSearchQuery(q) : compileFilter(q)).test; } catch (e) {}
+      const have = new Set(list.map(t => t.id)); const w = q.toLowerCase();
+      all().filter(t => !have.has(t.id) && ((f.incDone && t.status === "done") || (f.incArch && t.status === "archived"))).forEach(t => {
+        const live = Object.assign({}, t, { status: "next", completedAt: null, archivedAt: null });
+        let hit = false; try { hit = test ? !!test(live) : false; } catch (e) {}
+        if (!hit && !test) hit = (t.title + " " + (t.notes || "")).toLowerCase().includes(w);
+        if (hit) { list.push(t); have.add(t.id); }
+      });
+    }
+    let out = applyNextFilters(list, Object.assign({}, f, { q: "" }));
+    if ((f.status || []).length) out = out.filter(t => f.status.includes(t.status));
+    if (f.loc) { const l = f.loc.toLowerCase(); out = out.filter(t => (t.location || "").toLowerCase().includes(l)); }
+    if (f.scope === "projects") out = [];
+    return out;
+  };
+  const sfChanged = () => { headKey = null; renderBody(); };
+  ACT["sf-status"] = (el, e, c) => { const f = filterState("search"); f.status = (f.status || []).includes(c.v) ? f.status.filter(x => x !== c.v) : (f.status || []).concat([c.v]); sfChanged(); };
+  ACT["sf-scope"] = (el, e, c) => { filterState("search").scope = c.v; sfChanged(); };
+  ACT["sf-loc"] = el => { filterState("search").loc = el.value.trim(); sfChanged(); };
+  ACT["sf-inc"] = el => { filterState("search")[el.dataset.v] = el.checked; sfChanged(); };
+  if (ACT["f-clear"]) Layers.add("act:f-clear", (args, inner) => { const el = args[0]; const w = el && el.closest && el.closest("[data-fscope]"); if (w && w.dataset.fscope === "search") Object.assign(filterState("search"), { status: [], scope: "all", loc: "", incDone: false, incArch: false }); return inner(args); });
+  {
+    Layers.add("body:search", (a, inner) => {
+      const f = filterState("search"); let ph = "";
+      if ((f.scope || "all") !== "tasks" && S.search) {
+        const w = S.search.toLowerCase().split(/\s+/).filter(x => x && !/[:@#%+!]/.test(x));
+        const ps = w.length ? Object.values(S.projects).filter(p => !p.deletedAt && (f.incArch || p.status !== "archived") && w.every(x => (p.name + " " + (p.notes || "")).toLowerCase().includes(x)) && (!f.area || (f.area === "__none" ? !p.areaId : p.areaId === f.area))) : [];
+        if (ps.length) ph = `<div class="group mg-sproj"><div class="group-h">${ic("folder")} ${esc(MGX("sfProjects", "Projects"))}<span class="n">${ps.length}</span></div><div class="list">${ps.map(p => `<div class="row" data-act="nav" data-route="project-${esc(p.id)}"><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin-top:5px"></span><div class="row-main"><div class="row-title">${esc(p.name)}</div><div class="row-meta"><span>${esc(p.status === "archived" ? "Archived" : p.status === "waiting" ? "On hold" : p.status === "someday" ? "Someday" : "Active")}</span></div></div></div>`).join("")}</div></div>`;
+      }
+      const body = inner(a);
+      if (f.scope === "projects") return body.replace(/(<div class="filters search-sub">[\s\S]*?<\/div>)[\s\S]*$/, "$1") + (ph || emptyHTML("folder", MGX("sfNoProj", "No matching projects"), MGX("sfNoProjT", "Try another word.")));
+      return ph ? body.replace(/(<div class="filters search-sub">[\s\S]*?<\/div>)/, "$1" + ph) : body;
+    });
+  }
+
+  /* ---------- 9b. Contexts browser: Ctrl/Cmd-click multi-select, Any / All, statuses, projects; saved Context filters ---------- */
+  const CB_STATUSES = ["inbox", "next", "waiting", "someday", "reference"];
+  const cbState = () => (S.ui.cb = S.ui.cb || { sel: [], mode: "any", statuses: CB_STATUSES.slice(), proj: {}, open: false, naming: false });
+  const cbVal = x => x.startsWith("#") ? { kind: "tag", v: x.slice(1) } : { kind: "ctx", v: x.replace(/^@/, "") };
+  const cbHas = (t, x) => { const o = cbVal(x); return o.kind === "tag" ? (t.tags || []).includes(o.v) : (t.contexts || []).some(c => c === o.v || c.startsWith(o.v + "/")); };
+  /** The tasks the context and tag board shows: the chosen statuses, then all or any of the picked contexts and tags. */
+  function cbMatches(st) {
+    let ts = areaFiltered(all()).filter(t => st.statuses.includes(t.status) && !t.cancelled);
+    if (st.sel.length) ts = ts.filter(t => st.mode === "all" ? st.sel.every(x => cbHas(t, x)) : st.sel.some(x => cbHas(t, x)));
+    const pin = Object.keys(st.proj).filter(k => st.proj[k] === "in"), pout = Object.keys(st.proj).filter(k => st.proj[k] === "out");
+    if (pin.length) ts = ts.filter(t => pin.includes(t.projectId));
+    if (pout.length) ts = ts.filter(t => !pout.includes(t.projectId));
+    return ts;
+  }
+  /** Saved query for a Context filter (disjunctive normal form, since OR binds loosest in the search grammar). */
+  function cbQuery(st) {
+    const term = x => { const o = cbVal(x); return o.kind === "tag" ? "tag:" + o.v : "context:@" + o.v; };
+    const base = ["status:" + st.statuses.join(",")].concat(Object.keys(st.proj).filter(k => st.proj[k] === "out").map(k => "-project:" + k));
+    const pin = Object.keys(st.proj).filter(k => st.proj[k] === "in");
+    const ctxSets = st.mode === "all" ? [st.sel.map(term)] : st.sel.map(x => [term(x)]);
+    const projSets = pin.length ? pin.map(k => ["project:" + k]) : [[]];
+    const parts = []; ctxSets.forEach(c => projSets.forEach(p => parts.push(base.concat(p, c).join(" "))));
+    return parts.join(" OR ");
+  }
+  window.contextFilterQuery = cbQuery;
+  /** The context and tag board: chips to pick contexts and tags, all / any, statuses, and the matching tasks. */
+  function cbHTML() {
+    const st = cbState(); const ctxs = allContexts(); const tags = allTags();
+    const chip = x => `<button type="button" class="chip btnchip ${st.sel.includes(x) ? "on" : ""}" data-act="cb-pick" data-v="${esc(x)}" aria-pressed="${st.sel.includes(x)}">${esc(x)}</button>`;
+    let h = `<div class="card mg-cb"><div class="mg-cb-h"><b>${esc(MGX("cbTitle", "Browse by context or tag"))}</b><span class="muted">${esc(MGX("cbHint", "Click to show one; Ctrl-click (Cmd-click on Mac) to add more."))}</span></div>
+      <div class="fp-chips">${ctxs.map(c => chip("@" + c)).join("")}${tags.map(g => chip("#" + g)).join("")}</div>
+      <div class="filters mg-cb-tools"><span class="lbl">${esc(MGX("cbMatch", "Match"))}</span> <span class="seg sm" role="group" aria-label="${esc(MGX("cbMatch", "Match"))}">${[["any", "Any"], ["all", "All"]].map(([v, l]) => `<button type="button" class="${st.mode === v ? "on" : ""}" data-act="cb-mode" data-v="${v}" aria-pressed="${st.mode === v}" ${st.sel.length > 1 ? "" : "disabled"}>${l}</button>`).join(" ")}</span>
+      <button type="button" class="btn sm ${st.open ? "on" : ""}" data-act="cb-filters" aria-expanded="${!!st.open}">${ic("filter")}${esc(MGX("cbFilters", "Filters"))}</button>
+      <button type="button" class="btn sm" data-act="cb-save" ${st.sel.length && (st.mode === "all" || st.sel.length >= 1) ? "" : "disabled"}>${ic("star")}${esc(MGX("cbSave", "Save as Context filter"))}</button>${st.sel.length ? `<button type="button" class="btn sm" data-act="cb-clear">${esc(MGX("cbClear", "Clear"))}</button>` : ""}</div>`;
+    if (st.open) {
+      h += `<div class="fp-sec"><div class="fp-h">${esc(MGX("cbStatuses", "Statuses"))}</div><div class="fp-chips">${CB_STATUSES.map(s => `<button type="button" class="chip btnchip ${st.statuses.includes(s) ? "on" : ""}" data-act="cb-status" data-v="${s}" aria-pressed="${st.statuses.includes(s)}">${esc(STATUS[s])}</button>`).join("")}</div></div>
+        <div class="fp-sec"><div class="fp-h">${esc(MGX("cbProjects", "Projects (click: include → exclude → off)"))}</div><div class="fp-chips">${activeProjects().map(p => { const m = st.proj[p.id]; return `<button type="button" class="chip btnchip ${m === "in" ? "on" : m === "out" ? "excl" : ""}" data-act="cb-proj" data-v="${esc(p.id)}" aria-pressed="${m === "in" ? "true" : m === "out" ? "mixed" : "false"}">${esc(p.name)}</button>`; }).join("")}</div></div>`;
+    }
+    if (st.naming) h += `<form class="fl-inline mg-cb-name" data-form="cb-save" autocomplete="off"><input class="ctl sm" name="name" maxlength="40" value="${esc(st.sel.join(st.mode === "all" ? " + " : " or "))}" aria-label="${esc(MGX("cbName", "Filter name"))}"><button class="btn sm primary">${esc(MGX("save", "Save"))}</button></form>`;
+    if (st.sel.length) { const ts = cbMatches(st); h += ts.length ? listHTML(ts.sort(byDefault), { showStatus: true }) : `<p class="muted">${esc(MGX("cbEmpty", "No tasks match."))}</p>`; }
+    return h + `</div>`;
+  }
+  if (BODY.contexts) Layers.add("body:contexts", (args, inner) => cbHTML() + inner([args[0]]));
+  ACT["cb-pick"] = (el, e, c) => { const st = cbState(); const multi = e && (e.ctrlKey || e.metaKey); if (multi) st.sel = st.sel.includes(c.v) ? st.sel.filter(x => x !== c.v) : st.sel.concat([c.v]); else st.sel = st.sel.length === 1 && st.sel[0] === c.v ? [] : [c.v]; st.naming = false; renderBody(); };
+  ACT["cb-mode"] = (el, e, c) => { cbState().mode = c.v; renderBody(); };
+  ACT["cb-filters"] = () => { const st = cbState(); st.open = !st.open; renderBody(); };
+  ACT["cb-clear"] = () => { const st = cbState(); st.sel = []; st.naming = false; renderBody(); };
+  ACT["cb-status"] = (el, e, c) => { const st = cbState(); st.statuses = st.statuses.includes(c.v) ? st.statuses.filter(x => x !== c.v) : st.statuses.concat([c.v]); if (!st.statuses.length) st.statuses = [c.v]; renderBody(); };
+  ACT["cb-proj"] = (el, e, c) => { const st = cbState(); const m = st.proj[c.v]; if (!m) st.proj[c.v] = "in"; else if (m === "in") st.proj[c.v] = "out"; else delete st.proj[c.v]; renderBody(); };
+  ACT["cb-save"] = () => { const st = cbState(); if (!st.sel.length) return; st.naming = true; renderBody(); const i = $1(".mg-cb-name input"); if (i) { i.focus(); i.select(); } };
+  ACT["form:cb-save"] = f => {
+    const st = cbState(); const name = f.name.value.trim(); if (!name || !st.sel.length) return;
+    const flt = { id: newId(), name, query: cbQuery(st), kind: "context", ctx: clone({ sel: st.sel, mode: st.mode, statuses: st.statuses, proj: st.proj }), updatedAt: Date.now() };
+    S.settings.filters = (S.settings.filters || []).concat([flt]); saveSettings(); st.naming = false;
+    toast(MGX("cbSaved", "Saved “{name}” in Filters", { name }), () => { S.settings.filters = (S.settings.filters || []).filter(x => x.id !== flt.id); saveSettings(); });
+    if (document.activeElement) document.activeElement.blur(); renderBody();
+  };
+
+  /* ---------- 10. Smaller rows ---------- */
+  /* Clarify: add a link while processing (Mindwtr: saved links shown/added in the wizard). */
+  ACT["cl-add-link"] = el => {
+    const i = $1("#flClLink"); const t = S.tasks[el.dataset.id]; if (!i || !t) return;
+    let url = i.value.trim(); if (!url) return; if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url;
+    t.links = (t.links || []).concat([{ title: url.replace(/^https?:\/\//, "").slice(0, 80), url }]); saveTask(t); i.value = "";
+    const box = $1("#modalWrap .fl-linklist"); if (box) box.insertAdjacentHTML("beforeend", `<div><a ${safeUrl(url) ? `href="${esc(safeUrl(url))}"` : ""} target="_blank" rel="noopener noreferrer">${esc(url)}</a></div>`);
+  };
+  /* Right-click the complete button: Complete as of an earlier time (recurring tasks then schedule from that time). */
+  document.addEventListener("contextmenu", e => {
+    const b = e.target.closest && e.target.closest('#viewBody .row [data-act="toggle"]'); if (!b) return;
+    const row = b.closest(".row[data-id]"); const t = row && S.tasks[row.dataset.id]; if (!t || isDoneStatus(t) || typeof Interact === "undefined") return;
+    e.preventDefault(); e.stopPropagation();
+    Interact.openMenu(t.id, e.clientX, e.clientY);
+    const m = $1("#ctxMenu"); if (!m) return;
+    m.insertAdjacentHTML("afterbegin", `<button type="button" role="menuitem" data-mg="asof" data-id="${esc(t.id)}">${ic("history")}<span>${esc(MGX("asOf", "Complete as of an earlier time…"))}</span></button><hr>`);
+  }, true);
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest('#ctxMenu [data-mg="asof"]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation(); const id = b.dataset.id; if (Interact.closeMenu) Interact.closeMenu();
+    openDrawer(id); S.ui.backdate = true; S.ui.drawerMenu = false; renderDrawer(); const i = $1("#d-backdate"); if (i) i.focus();
+  }, true);
+  /* Checklist paste: several lines → one item per line (bullets, numbers and [ ] / [x] recognised). */
+  function checklistLines(text) {
+    return String(text).split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
+      l = l.replace(/^(?:[-*+•]|\d+[.)])\s+/, ""); const m = /^\[( |x|X)\]\s*(.*)$/.exec(l);
+      return m ? { text: m[2].trim(), done: m[1].toLowerCase() === "x" } : { text: l, done: false };
+    }).filter(x => x.text);
+  }
+  window.checklistLines = checklistLines;
+  window.addEventListener("paste", e => {
+    const el = e.target; if (!el || !el.id) return;
+    if (el.id === "d-newstep") {
+      const txt = e.clipboardData && e.clipboardData.getData("text/plain"); if (!txt || !/\n/.test(txt.trim())) return;
+      const t = S.tasks[S.openId]; if (!t) return; e.preventDefault(); e.stopImmediatePropagation(); // replaces js/tasks/planning.js's paste handler and keeps [x] as checked
+      const before = clone(t.steps || []);
+      const items = checklistLines(txt); t.steps = before.concat(items.map(x => ({ id: newId(), text: x.text, done: x.done }))); saveTask(t); renderDrawer();
+      const n = $1("#d-newstep"); if (n) n.focus();
+      toast(MGX("pastedSteps", "Added {count} checklist items", { count: items.length }), () => { if (S.tasks[t.id]) { S.tasks[t.id].steps = before; saveTask(S.tasks[t.id]); } });
+    } else if (el.id === "d-notes" || el.id === "d-notes-preview") {
+      const files = e.clipboardData ? [...(e.clipboardData.files || [])].filter(f => /^image\//.test(f.type)) : []; if (!files.length) return;
+      const t = S.tasks[S.openId]; if (!t) return; e.preventDefault();
+      const named = files.map((f, i) => (f.name && f.name !== "image.png") ? f : new File([f], `pasted-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}${i ? "-" + i : ""}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`, { type: f.type }));
+      uploadFiles(t, named); toast(MGX("pastedImg", "Pasted image saved as an attachment"));
+    }
+  }, true);
+  /* Local file attachments (no asset store: files are kept inside the task, up to 5 MB each). */
+  const LOCAL_MAX = 5 * 1024 * 1024;
+  // ATTACHMENT_STORES (js/tasks/drawer.js) first; each attach wraps the stores pushed before it, this inline one innermost
+  window.attSrc = a => { for (let i = ATTACHMENT_STORES.length - 1; i >= 0; i--) { const s = ATTACHMENT_STORES[i].src; const u = s && s(a); if (u !== undefined) return u; } return a.data || (/^(https?:|blob:|data:)/.test(a.url || "") ? a.url : "/_blob/" + a.id); };
+  /** Attach files through the attachment stores from index i down (each may handle them or pass them on), ending with the inline store. */
+  const attachIn = (i, owner, files, kind) => { const st = ATTACHMENT_STORES[i]; return i < 0 ? attachInline(owner, files, kind) : st.attach ? st.attach(owner, files, kind, (o, f, k) => attachIn(i - 1, o, f, k)) : attachIn(i - 1, owner, files, kind); };
+  window.localAttach = (owner, files, kind) => attachIn(ATTACHMENT_STORES.length - 1, owner, files, kind);
+  /** Attach files to a task or project as inline data (files over 5 MB are refused with a toast), then save and redraw. */
+  const attachInline = async (owner, files, kind = "task") => {
+    if (!owner || !files || !files.length) return;
+    for (const file of [...files]) {
+      if (file.size > LOCAL_MAX) { toast(MGX("attBig", "{name} is over 5 MB. Larger files need the claude.ai asset store or a sync server.", { name: file.name })); continue; }
+      const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); }).catch(() => null);
+      if (!data) { toast(MGX("attFail", "Couldn't read {name}.", { name: file.name })); continue; }
+      const coll = kind === "project" ? S.projects : S.tasks; const c = coll[owner.id]; if (!c) return;
+      c.attachments = (c.attachments || []).concat([{ id: newId(), name: file.name.slice(0, 200), size: file.size, type: file.type || "application/octet-stream", data, addedAt: Date.now() }]);
+      if (kind === "project") saveProject(c); else saveTask(c);
+    }
+    if (kind === "task" && S.openId === owner.id && typeof renderDrawer === "function") renderDrawer();
+  };
+  /* Project links and files (edit-project dialog). */
+  function projAttHTML(p) {
+    return `<div class="mg-patt"><div class="lbl">${esc(MGX("pAtt", "Links and attachments"))}</div>${(p.links || []).map((l, i) => `<div class="link-row">${ic("link")}<a ${safeUrl(l.url) ? `href="${esc(safeUrl(l.url))}"` : ""} target="_blank" rel="noopener noreferrer">${esc(l.title || l.url)}</a><button type="button" class="icon-btn sm" data-act="mg-plink-del" data-id="${esc(p.id)}" data-v="${i}" aria-label="${esc(MGX("rmLink", "Remove link"))}">${ic("x")}</button></div>`).join("")}${(p.attachments || []).map(a => `<div class="file">${ic("clip")}${attA(a, attSrc(a))}${esc(a.name)}</a><button type="button" class="icon-btn sm" data-act="mg-patt-del" data-id="${esc(p.id)}" data-v="${esc(a.id)}" aria-label="${esc(MGX("rmFile", "Remove file"))}">${ic("x")}</button></div>`).join("")}
+      <div class="hstack"><input class="ctl" id="mgPLink" placeholder="${esc(MGX("pLinkPh", "Paste a link and press Enter"))}" aria-label="${esc(MGX("pLinkAria", "Add link to project"))}" data-id="${esc(p.id)}"><label class="btn sm" style="cursor:pointer">${ic("clip")}${esc(MGX("attach", "Attach"))}<input type="file" hidden multiple data-act-change="mg-patt-add" data-id="${esc(p.id)}"></label></div></div>`;
+  }
+  /** Add the attachments box to the open project dialog. */
+  function injectProjAtt() { const p = curEditProject(); const box = $1("#modalWrap .modal"); if (!p || !box || box.querySelector(".mg-patt")) return; const anchor = box.querySelector(".row-btns"); (anchor || box.lastElementChild).insertAdjacentHTML("beforebegin", projAttHTML(p)); }
+  let editPid = null; const curEditProject = () => S.projects[editPid];
+  Layers.add("act:edit-project", (a, inner) => { const el = a[0]; const r = inner(a); editPid = (el && el.dataset && el.dataset.id) || ((curProject() || {}).id); injectProjAtt(); return r; });
+  const reAtt = () => { const b = $1("#modalWrap .mg-patt"); const p = curEditProject(); if (b && p) b.outerHTML = projAttHTML(p); };
+  ACT["mg-plink-del"] = el => { const p = S.projects[el.dataset.id]; if (!p) return; p.links = (p.links || []).filter((x, i) => i !== +el.dataset.v); saveProject(p); reAtt(); };
+  ACT["mg-patt-del"] = el => { const p = S.projects[el.dataset.id]; if (!p) return; p.attachments = (p.attachments || []).filter(a => a.id !== el.dataset.v); saveProject(p); reAtt(); };
+  ACT["mg-patt-add"] = async el => { const p = S.projects[el.dataset.id]; if (!p) return; await localAttach(p, el.files, "project"); reAtt(); };
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Enter" || !e.target || e.target.id !== "mgPLink") return; e.preventDefault();
+    const p = S.projects[e.target.dataset.id]; let url = e.target.value.trim(); if (!p || !url) return; if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url;
+    p.links = (p.links || []).concat([{ title: url.replace(/^https?:\/\//, "").slice(0, 80), url }]); saveProject(p); reAtt(); const i = $1("#mgPLink"); if (i) i.focus();
+  }, true);
+  /* Task menu → Move to project: create a project inline. */
+  const cmObs = new MutationObserver(() => {
+    const m = $1("#ctxMenu"); if (!m || m.hidden || m.querySelector(".mg-newproj") || !m.querySelector('[data-cm="project"]')) return;
+    m.insertAdjacentHTML("beforeend", `<hr><form class="mg-newproj cm-date" data-form="mg-newproj" autocomplete="off"><span>${esc(MGX("newProj", "New project"))}</span><input class="ctl sm" name="name" placeholder="${esc(MGX("newProjPh", "Create and move here…"))}" aria-label="${esc(MGX("newProjAria", "Create a project and move the task there"))}"></form>`);
+  });
+  let cmWatched = null;
+  const startObs = () => { const m = $1("#ctxMenu"); if (m && m !== cmWatched) { cmWatched = m; cmObs.observe(m, { childList: true }); } };
+  startObs();
+  ACT["form:mg-newproj"] = f => {
+    const name = f.name.value.trim(); if (!name) return;
+    const ids = typeof Interact !== "undefined" && Interact.visibleIds ? null : null; // targets come from the open menu
+    const m = $1("#ctxMenu"); const tid = (m && m.dataset.id) || S.ui.cmTarget || null;
+    const targets = S.sel.size > 1 ? [...S.sel] : [tid || (typeof CM_LAST !== "undefined" ? CM_LAST : null)].filter(Boolean);
+    if (targets.length > 1 && globalThis.TW2 && TW2.needsConfirm && TW2.needsConfirm(targets.length)) { if (globalThis.Interact && Interact.closeMenu) Interact.closeMenu(); TW2.confirmBulk(targets.length, () => ACT["form:mg-newproj"]({ name: { value: name } })); return; } // round 3 (bug 2)
+    const p = createProject({ name });
+    (targets.length ? targets : []).forEach(id => { if (S.tasks[id]) updateTask(id, { projectId: p.id }); });
+    if (typeof Interact !== "undefined" && Interact.closeMenu) Interact.closeMenu();
+    toast(targets.length ? MGX("movedNewProj", "Created {name} and moved {count} there", { name, count: targets.length }) : MGX("madeProj", "Created {name}", { name }));
+    void ids;
+  };
+  // Remember which task the menu belongs to (ui-interact keeps its targets private).
+  if (typeof Interact !== "undefined" && Interact.openMenu) Layers.add("interact:openMenu", (args, inner) => { const id = args[0]; S.ui.cmTarget = id; const r = inner(args); startObs(); const m = $1("#ctxMenu"); if (m && m.querySelector('[data-cm="project"]') && !m.querySelector(".mg-newproj")) cmObs.takeRecords(), m.appendChild(document.createComment("")); return r; });
+  /* Markdown task checkboxes in notes ([ ] / [x] lines; notes only, never the checklist). */
+  Pipes.add("md:html", html => String(html).replace(/(^|>|<br>|\n)(\s*)\[( |x|X)\]\s+/g, (m, pre, sp, x) => `${pre}${sp}<input type="checkbox" class="md-task" disabled ${x.trim() ? "checked" : ""} aria-label="${x.trim() ? "Done" : "Not done"}"> `));
+  /* Bulk bar: Done ↔ Archived moves (keep the completion time) and inline New project / New area destinations. */
+  BULK_AFTER.push(() => {
+    const st = $1('#bulkbar [data-act-change="bulk-status"]');
+    if (st && S.route === "history" && !st.querySelector('option[value="done"]')) st.insertAdjacentHTML("beforeend", `<option value="done">${esc(MGX("bulkDone", "Done (keep completion time)"))}</option>`);
+    const pj = $1('#bulkbar [data-act-change="bulk-project"]');
+    if (pj && !pj.querySelector('option[value="__newproj"]')) pj.insertAdjacentHTML("beforeend", `<option value="__newproj">${esc(MGX("bulkNewProj", "New project…"))}</option><option value="__newarea">${esc(MGX("bulkNewArea", "New area…"))}</option>`);
+  });
+  if (ACT["bulk-status"]) Layers.add("act:bulk-status", (args, inner) => {
+      const el = args[0]; const v = el.value; const ids = [...S.sel].filter(id => S.tasks[id]);
+      if (v === "archived" && ids.some(id => S.tasks[id].status === "done")) { ids.forEach(id => { const t = S.tasks[id]; const c = t.completedAt; updateTask(id, { status: "archived" }); const x = S.tasks[id]; if (c && !x.completedAt) x.completedAt = c; x.archivedAt = Date.now(); saveTask(x); }); toast(MGX("bulkArch", "Moved {count} to Archived", { count: ids.length })); S.sel.clear(); scheduleRender(); return; }
+      if (v === "done" && ids.some(id => S.tasks[id].status === "archived")) { ids.forEach(id => { const t = S.tasks[id]; const c = t.completedAt; t.status = "done"; t.archivedAt = null; t.completedAt = c || Date.now(); saveTask(t); }); toast(MGX("bulkBackDone", "Moved {count} back to Done", { count: ids.length })); S.sel.clear(); scheduleRender(); return; }
+      return inner(args);
+  });
+  if (ACT["bulk-project"]) Layers.add("act:bulk-project", (args, inner) => {
+      const el = args[0]; if (el.value !== "__newproj" && el.value !== "__newarea") return inner(args);
+      const kind = el.value === "__newproj" ? "project" : "area"; el.value = "";
+      openModal(`<form data-form="mg-bulknew" data-v="${kind}" class="stack"><h2>${esc(kind === "project" ? MGX("bnpT", "Move {count} to a new project", { count: S.sel.size }) : MGX("bnaT", "Move {count} to a new area", { count: S.sel.size }))}</h2><label class="lbl">${esc(MGX("name", "Name"))}<input class="ctl" name="name" required maxlength="120"></label><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(MGX("cancel", "Cancel"))}</button><button class="btn primary">${esc(MGX("createMove", "Create and move"))}</button></div></form>`);
+  });
+  ACT["form:mg-bulknew"] = f => {
+    const name = f.name.value.trim(); if (!name) return; const ids = [...S.sel].filter(id => S.tasks[id]);
+    if (f.dataset.v === "project") { const p = createProject({ name }); ids.forEach(id => updateTask(id, { projectId: p.id })); }
+    else { const a = { id: newId(), name, color: "#6B7A72" }; S.settings.areas = (S.settings.areas || []).concat([a]); saveSettings(); ids.forEach(id => updateTask(id, { projectId: null, areaId: a.id })); }
+    closeModal(); toast(MGX("bulkMovedNew", "Created {name} and moved {count} there", { name, count: ids.length }));
+  };
+  /* Board: focused tasks show a small star (Mindwtr). */
+  AFTER.push(m => {
+    if (!m || m.kind !== "board") return;
+    $all("#viewBody [data-board-card]").forEach(c => { const t = S.tasks[c.dataset.boardCard]; if (t && VS(t, "focused") && !c.querySelector(".mg-fstar")) c.insertAdjacentHTML("beforeend", `<span class="mg-fstar" role="img" title="${esc(MGX("inFocus", "In Today's Focus"))}" aria-label="${esc(MGX("inFocus", "In Today's Focus"))}">${ic("focus")}</span>`); });
+  });
+  /* Someday: place someday projects in Someday sections. */
+  if (BODY.someday) Layers.add("body:someday", (args, inner) => {
+      const m = args[0]; const h = inner([m]); const secs = S.settings.somedaySections || []; const ps = Object.values(S.projects).filter(p => !p.deletedAt && p.status === "someday");
+      if (!secs.length || !ps.length || /data-act-change="ltb-/.test(h) && !/sd-projects/.test(h) && false) return h;
+      const block = `<div class="group mg-sdproj"><div class="group-h">${ic("folder")} ${esc(MGX("sdProjSec", "Someday projects by section"))}<span class="n">${ps.length}</span></div><div class="list">${ps.map(p => `<div class="row"><div class="row-main"><button class="row-title linkish" data-act="nav" data-route="project-${esc(p.id)}">${esc(p.name)}</button></div><select class="ctl sm" data-act="sdsec-proj" data-act-change="sdsec-proj" data-id="${esc(p.id)}" aria-label="${esc(MGX("sdSecFor", "Someday section for {name}", { name: p.name }))}"><option value="">${esc(MGX("unsorted", "Unsorted"))}</option>${secs.map(s => `<option value="${esc(s.id)}" ${p.somedaySection === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>`).join("")}</div></div>`;
+      return h.replace(/(<form class="inline-add" data-form="sdsec">)/, block + "$1");
+  });
+  ACT["sdsec-proj"] = el => { const p = S.projects[el.dataset.id]; if (!p || (p.somedaySection || "") === (el.value || "")) return; p.somedaySection = el.value || null; saveProject(p); };
+  /* Folded groups are remembered per device (Mindwtr: each list remembers its folds). */
+  try { const ex = lpGet("expanded", null); if (ex && typeof ex === "object") Object.assign(S.ui.expanded, ex); } catch (e) {}
+  if (ACT.twist) Layers.add("act:twist", (args, inner) => { const r = inner(args); const keep = {}; Object.entries(S.ui.expanded).forEach(([k, v]) => { if (!/^p-/.test(k)) keep[k] = v; }); lpSet("expanded", keep); return r; });
+  /* Archived project → Trash (History → Completed projects). */
+  ACT["hist-ptrash"] = (el, e, c) => { if (e) e.stopPropagation(); w13b().then(W => W.delProject(c.id)); };
+  /* Estimates off: the estimate token stays in the title (Mindwtr). */
+  QA_LAYERS.push((text, inner) => { // the innermost quick-add layer
+    if (S.settings.estimates !== false) return inner(text);
+    const keep = []; const masked = String(text).replace(/(^|\s)(\/(?:estimate|duration):\S+|~\d[\d.]*\s?(?:m|min|h|hr)?\b)(?=\s|$)/gi, (m, sp, tok) => { keep.push(tok); return `${sp}zqmgest${keep.length - 1}zq`; });
+    const p = inner(masked); const un = s => typeof s === "string" ? s.replace(/zqmgest(\d+)zq/g, (m, i) => keep[+i]) : s;
+    p.title = un(p.title); if (p.notes) p.notes = un(p.notes); return p;
+  });
+  /* Palettes (Mindwtr themes beyond System / Light / Dark), per device. */
+  const PALETTES = [["", "Default"], ["eink", "E-Ink"], ["nord", "Nord"], ["dracula", "Dracula"], ["gruvbox", "Gruvbox"], ["sepia", "Sepia"], ["oled", "OLED black"]];
+  function applyPalette(v = lpGet("palette", "")) { const r = document.documentElement; if (v) r.dataset.palette = v; else delete r.dataset.palette; }
+  applyPalette();
+  window.paletteHTML = () => { const cur = lpGet("palette", ""); return `<div class="fl-field">${esc(MGX("palette", "Palette"))}<span class="seg palette-seg" role="radiogroup" aria-label="${esc(MGX("palette", "Palette"))}">${PALETTES.map(([v, l]) => `<button type="button" role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" data-act="set-palette" data-v="${v}">${esc(l)}</button>`).join("")}</span><div class="sub" style="margin-top:4px">${esc(MGX("paletteSub", "Colours for this device. Nord, Dracula, Gruvbox and OLED are dark; E-Ink and Sepia are light."))}</div></div>`; };
+  ACT["set-palette"] = el => { const v = el.dataset.v || ""; lpSet("palette", v || null); applyPalette(v); refreshSettings(); };
+  /* Date format (Settings → General). */
+  const DATE_FMTS = [["", "System"], ["iso", "2026-11-19"], ["dmy", "19/11/2026"], ["mdy", "11/19/2026"], ["dmon", "19 Nov 2026"]];
+  window.fmtDateCustom = (s, long) => {
+    const d = parseYmd(String(s).slice(0, 10)); const f = S.settings.dateFormat; const p2 = n => String(n).padStart(2, "0");
+    const Y = d.getFullYear(), M = p2(d.getMonth() + 1), D = p2(d.getDate());
+    const core = f === "iso" ? `${Y}-${M}-${D}` : f === "dmy" ? `${D}/${M}/${Y}` : f === "mdy" ? `${M}/${D}/${Y}` : f === "dmon" ? `${d.getDate()} ${d.toLocaleDateString(undefined, { month: "short" })} ${Y}` : d.toLocaleDateString();
+    return long ? d.toLocaleDateString(undefined, { weekday: "short" }) + " " + core : core;
+  };
+  SETTINGS_SECTIONS.push({ id: "datefmt", title: () => MGX("dateFmtTitle", "Date format"), html: () => `<label class="lbl">${esc(MGX("dateFmt", "Date format"))}<select class="ctl" data-act-change="mg-datefmt">${DATE_FMTS.map(([v, l]) => `<option value="${v}" ${(S.settings.dateFormat || "") === v ? "selected" : ""}>${esc(v ? l : MGX("dateSystem", "System (your browser's format)"))}</option>`).join("")}</select></label><p class="muted" style="margin:0;font-size:12px">${esc(MGX("dateFmtSub", "Used for dates beyond the coming week; Today, Tomorrow and weekday names stay as they are. Hover a relative date to see the exact date."))}</p>` });
+  ACT["mg-datefmt"] = el => { S.settings.dateFormat = el.value || null; saveSettings(); headKey = null; refreshSettings(); };
+  /* Default schedule time (Settings → Calendar): where Schedule looks for the first free slot on a day. */
+  SETTINGS_SECTIONS.push({ id: "schedtime", title: () => MGX("schedTitle", "Scheduling"), html: () => `<label class="lbl">${esc(MGX("schedTime", "Default schedule time"))}<input class="ctl" type="time" value="${esc(S.settings.defaultScheduleTime || "")}" data-act-change="mg-schedtime" style="max-width:160px"></label><p class="muted" style="margin:0;font-size:12px">${esc(MGX("schedSub", "Scheduling a task on a day (Calendar → Plan) starts looking for free time here. Leave it empty for 9:00."))}</p>` });
+  ACT["mg-schedtime"] = el => { S.settings.defaultScheduleTime = el.value || null; saveSettings(); };
+  /* Pane navigation: Arrow Right (or Vim l) from the sidebar into the list, Arrow Left (or Vim h) back. */
+  window.addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const ae = document.activeElement; if (!ae || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable) return;
+    const vim = S.settings.keyPreset === "vim";
+    const inSide = ae.closest && ae.closest("#side"), inList = ae.closest && ae.closest("#viewBody");
+    if (inSide && (e.key === "ArrowRight" || (vim && e.key === "l")) && !ae.closest("[data-proj-drag] .twisty")) {
+      const rows = $all("#viewBody .row[data-id]"); const target = rows[Math.max(0, S.kb || 0)] || rows[0] || $1("#viewBody button, #viewBody [tabindex]"); if (!target) return;
+      e.preventDefault(); e.stopImmediatePropagation(); if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+      if (rows.includes(target)) { S.kb = rows.indexOf(target); rows.forEach(r => r.classList.toggle("kb", r === target)); }
+      target.focus();
+    } else if (inList && (e.key === "ArrowLeft" || (vim && e.key === "h")) && !ae.closest(".seg, [role=radiogroup], [role=tablist], [data-gbar], [data-afd-grid], [role=grid], .ProseMirror, [data-w9u-keys], [data-keys-own]")) { // Gantt bars and database grids use ←/→ themselves (js/tasks/sp-vikunja-extras.js, js/projects/database.js; wave 9)
+      const n = $1("#side .nav.on") || $1("#side .nav"); if (!n) return; e.preventDefault(); e.stopImmediatePropagation(); n.focus();
+    }
+  }, true);
+  /* First launch: a Getting Started project with hints (Mindwtr "Start using …"). */
+  ACT["getting-started"] = () => {
+    const p = createProject({ name: "Getting Started", notes: "A short tour. Complete these as you go, then delete the project." });
+    const steps = [
+      ["Capture something into the Inbox", "Use the box at the top of Inbox, or the + button. Quick add understands @context, #tag, +Project, !Area, %Person and /due:friday."],
+      ["Process the Inbox", "Open Inbox and choose Process inbox. Decide what each item is: a next action, a project, something to wait for, or reference."],
+      ["Pick today's focus", "Tap the focus button on up to five next actions. They appear at the top of Focus."],
+      ["Give a task a date", "Start dates hide a task until it's relevant; due dates are deadlines. Open a task and set either."],
+      ["Run a weekly review", "Review walks you through your lists so nothing slips. Find it in the sidebar."],
+    ];
+    steps.forEach(([title, notes], i) => createTask({ title, notes, projectId: p.id, status: "next", order: i }, { implicitStatus: false }));
+    go("project-" + p.id); toast(MGX("gsMade", "Created your Getting Started project"));
+  };
+  /* Weekly review: the Share my reflection card button (its handler, rv-share-card, is js/review/reflection-card.js's). */
+  AFTER.push(() => { const r = $1("#viewBody #flReflect"); if (r && !$1("#viewBody .mg-share")) r.insertAdjacentHTML("afterend", `<div class="fl-inline mg-share"><button type="button" class="btn sm" data-act="rv-share-card">${ic("copy")}${esc(MGX("shareCard", "Share my reflection card"))}</button><span class="muted" style="font-size:12px">${esc(MGX("shareCardSub", "An image of your note in the style you pick. No task data goes on it."))}</span></div>`); });
+  const reflObs = new MutationObserver(() => { const r = $1("#modalWrap #flReflect"); if (r && !$1("#modalWrap .mg-share")) r.insertAdjacentHTML("afterend", `<div class="fl-inline mg-share"><button type="button" class="btn sm" data-act="rv-share-card">${ic("copy")}${esc(MGX("shareCard", "Share my reflection card"))}</button></div>`); });
+  if ($1("#modalWrap")) reflObs.observe($1("#modalWrap"), { childList: true, subtree: true });
+  /* Create project from task (Mindwtr): opt-in “Turn checklist items into project tasks”, unchecked each time. */
+  function toProject(t, expand, name) {
+    const fields = { name: name || t.title, areaId: t.areaId || null, notes: t.notes || "" };
+    ["start", "due", "reviewAt"].forEach(k => { if (t[k]) fields[k] = t[k]; }); if ((t.tags || []).length) fields.tags = t.tags.slice();
+    const p = createProject(fields); ["start", "due", "reviewAt", "tags"].forEach(k => { if (fields[k] !== undefined && p[k] === undefined) { p[k] = fields[k]; } }); if ((t.attachments || []).length) p.attachments = clone(t.attachments); if ((t.links || []).length) p.links = clone(t.links); saveProject(p);
+    const before = clone(t); let made = [];
+    if (expand) {
+      made = (t.steps || []).map((s, i) => createTask({ title: s.text, projectId: p.id, status: s.done ? "done" : "next", completedAt: s.done ? null : null, tags: (t.tags || []).slice(), contexts: (t.contexts || []).slice(), priority: t.priority || 0, energy: t.energy || null, order: i }, { implicitStatus: false }));
+      made.forEach((x, i) => { if ((t.steps[i] || {}).done) { const y = S.tasks[x.id]; y.status = "done"; y.completedAt = null; saveTask(y); } });
+      trashTask(t.id, { silent: true });
+    } else updateTask(t.id, { projectId: p.id, areaId: null });
+    toast(expand ? MGX("tpMadeX", "Created project “{name}” with {count} tasks", { name: p.name, count: made.length }) : MGX("tpMade", "Created project “{name}”", { name: p.name }), () => {
+      const changed = made.some(x => S.tasks[x.id] && S.tasks[x.id].updatedAt !== x.updatedAt);
+      if (changed) { toast(MGX("tpNoUndo", "The new project was changed, so Undo won't overwrite it.")); return; }
+      made.forEach(x => purgeTask(x.id)); Store.place("tasks", before); saveTask(before); purgeProject(p.id);
+    });
+    go("project-" + p.id); return p;
+  }
+  window.taskToProject = toProject;
+  if (ACT["d-to-project"]) {
+    ACT["d-to-project"] = () => {
+      const t = S.tasks[S.openId]; if (!t) return; S.ui.drawerMenu = false;
+      const steps = (t.steps || []).length;
+      const blocked = steps && (t.recurrence || t.relStart || t.assignee || t.location || t.estimate || t.timeSpent || (t.reminders || []).length) ? MGX("tpBlocked", "Expansion is unavailable while the task has a repeat, relative dates, reminders, an assignee, a location, an estimate or recorded time: those can't be split across tasks. Clear them first, or leave expansion off.") : "";
+      openModal(`<form data-form="mg-toproj" data-id="${esc(t.id)}" class="stack"><h2>${esc(MGX("tpTitle", "Create project from task"))}</h2><label class="lbl">${esc(MGX("tpName", "Project name"))}<input class="ctl" name="name" value="${esc(t.title)}" required maxlength="200"></label>
+        ${steps ? `<label class="switch"><input type="checkbox" name="expand" ${blocked ? "disabled" : ""}><span>${esc(MGX("tpExpand", "Turn checklist items into project tasks"))}<div class="sub">${esc(blocked || MGX("tpExpandSub", "Each of the {count} checklist items becomes a task (checked ones stay done) and the original task moves to Trash. Leave it off to keep the task and its checklist inside the project.", { count: steps }))}</div></span></label>` : `<p class="sub">${esc(MGX("tpSimple", "The task moves into the new project; its notes, dates and tags are copied to the project."))}</p>`}
+        <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(MGX("cancel", "Cancel"))}</button><button class="btn primary">${esc(MGX("tpGo", "Create project"))}</button></div></form>`);
+    };
+    actLayers("d-to-project");
+  }
+  ACT["form:mg-toproj"] = f => {
+    const t = S.tasks[f.dataset.id]; if (!t) return closeModal(); const name = f.name.value.trim() || t.title;
+    const area = t.areaId || null; if (Object.values(S.projects).some(p => !p.deletedAt && p.name.toLowerCase() === name.toLowerCase() && (p.areaId || null) === area)) { toast(MGX("tpDup", "A project named {name} already exists there. Choose another name.", { name })); return; }
+    const expand = !!(f.expand && f.expand.checked); closeModal(); if (typeof closeDrawer === "function") closeDrawer(); toProject(t, expand, name);
+  };
+
+  /* Export as TaskNotes (Mindwtr): a ZIP with one Markdown file per task and YAML frontmatter, for Obsidian TaskNotes. */
+  const yq = v => JSON.stringify(String(v)); // JSON strings are valid YAML double-quoted scalars
+  /** One task as a TaskNotes Markdown file: YAML frontmatter (status, priority, dates, contexts, tags, project) and the notes. @returns {string} */
+  function taskNoteMD(t) {
+    const p = S.projects[t.projectId]; const st = t.status === "done" || t.status === "archived" ? "done" : t.status === "waiting" ? "waiting" : t.status === "someday" ? "someday" : "open";
+    const pr = ["none", "low", "normal", "high", "high", "high"][Math.max(0, Math.min(5, t.priority || 0))];
+    const iso = ms => (ms ? new Date(ms).toISOString() : null);
+    const fm = [["title", yq(t.title || "Untitled")], ["status", st], ["priority", pr], ["due", t.due ? yq(t.due) : null], ["scheduled", t.start ? yq(t.start) : null],
+      ["contexts", (t.contexts || []).length ? "[" + t.contexts.map(yq).join(", ") + "]" : null], ["tags", "[" + ["task"].concat(t.tags || []).map(yq).join(", ") + "]"],
+      ["projects", p ? "[" + yq("[[" + p.name + "]]") + "]" : null], ["timeEstimate", t.estimate || null], ["dateCreated", t.createdAt ? yq(iso(t.createdAt)) : null],
+      ["dateModified", t.updatedAt ? yq(iso(t.updatedAt)) : null], ["completedDate", t.completedAt ? yq(iso(t.completedAt).slice(0, 10)) : null], ["mindwtrId", yq(t.id)]]
+      .filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => `${k}: ${v}`).join("\n");
+    const steps = (t.steps || []).map(x => `- [${x.done ? "x" : " "}] ${x.text}`).join("\n");
+    return `---\n${fm}\n---\n\n${t.notes || ""}${t.notes && steps ? "\n\n" : ""}${steps}\n`;
+  }
+  window.taskNotesFiles = () => {
+    const used = new Set();
+    return allWorkspacesData().tasks.filter(t => !t.deletedAt).map(t => { // every workspace
+      let base = String(t.title || "Untitled").replace(/[\\/:*?"<>|#^[\]]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled"; let name = base, i = 2;
+      while (used.has(name.toLowerCase())) name = `${base} ${i++}`; used.add(name.toLowerCase());
+      return { name: `TaskNotes/${name}.md`, data: taskNoteMD(t) };
+    });
+  };
+  ACT["export-tasknotes"] = async () => {
+    if (typeof Zip === "undefined" || !Zip.write) return;
+    recoverySnapshot("Before TaskNotes export");
+    const files = taskNotesFiles();
+    await saveDownload(`trellis-tasknotes-${today()}.zip`, new Blob([Zip.write(files)], { type: "application/zip" }), "application/zip");
+    toast(MGX("tnSaved", "Exported {count} tasks as TaskNotes", { count: files.length })); dlog("info", "TaskNotes export: " + files.length + " files");
+  };
+  if (typeof SETTINGS_CATEGORY_OF !== "undefined") SETTINGS_CATEGORY_OF.tasknotes = "data";
+  SETTINGS_SECTIONS.push({ id: "tasknotes", title: () => MGX("tnTitle", "Export as TaskNotes"), html: () => `<p class="muted" style="margin:0;font-size:12px">${esc(MGX("tnSub", "A ZIP with one Markdown file per task (YAML frontmatter: status, priority, dates, contexts, tags, project), ready for the Obsidian TaskNotes plugin."))}</p><div><button type="button" class="btn" data-act="export-tasknotes">${ic("archive")}${esc(MGX("tnBtn", "Export as TaskNotes (ZIP)"))}</button></div>` });
+
+  // This file loads after main.js, whose first render may already have run: render again with the hooks above in place.
+  headKey = null; if (typeof scheduleRender === "function") scheduleRender();
+
+  addStyle(`
+  .mg-evs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0;font-size:13px}
+  .mg-evs .lbl{display:inline-flex;align-items:center;gap:4px}
+  .mg-ev{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;background:var(--surface);max-width:100%}
+  .mg-ev-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  [data-tl] .tl-bar{cursor:grab;touch-action:none} [data-tl] .tl-bar.dragging{cursor:grabbing;opacity:.85}
+  [data-tl] .tl-rs{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:ew-resize;border-radius:0 6px 6px 0}
+  [data-tl] .tl-rs:hover{background:rgba(0,0,0,.15)}
+  .tl-status{display:inline-flex;align-items:center;gap:6px} .tl-hint{font-size:12px}
+  .sp-sess{font-size:10px;margin-left:2px;opacity:.8}
+  .mg-cb{margin-bottom:14px;display:flex;flex-direction:column;gap:8px}
+  .mg-cb-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline} .mg-cb-h .muted{font-size:12px}
+  .mg-cb-tools{margin:0}
+  .chip.excl{text-decoration:line-through;opacity:.75}
+  .mg-fstar{position:absolute;top:6px;right:6px;color:var(--accent);display:flex} .mg-fstar .i{width:14px;height:14px}
+  .kcard{position:relative}
+  .md-task{margin:0 6px 0 0;vertical-align:-2px}
+  .mg-patt{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+  .search-sub{align-items:center;justify-content:space-between}
+  .palette-seg{display:inline-flex;flex-wrap:wrap;max-width:100%;height:auto} .palette-seg button{white-space:nowrap}
+  .linkish{background:none;border:0;padding:0;text-align:left;color:var(--fg);cursor:pointer}
+  :root[data-palette="nord"]{--bg:#2E3440;--surface:#3B4252;--surface-2:#434C5E;--line:#4C566A;--fg:#ECEFF4;--muted:#AEB7C6;--accent:#88C0D0;--accent-ink:#2E3440;--accent-soft:#3F5361;--p1:#BF616A;--p2:#D08770;--p3:#81A1C1;--p4:#7B8494;--warn:#D08770;--ok:#A3BE8C;color-scheme:dark}
+  :root[data-palette="dracula"]{--bg:#21222C;--surface:#282A36;--surface-2:#343746;--line:#44475A;--fg:#F8F8F2;--muted:#B0B4CF;--accent:#BD93F9;--accent-ink:#21222C;--accent-soft:#3D3656;--p1:#FF5555;--p2:#FFB86C;--p3:#8BE9FD;--p4:#7E83A3;--warn:#FFB86C;--ok:#50FA7B;color-scheme:dark}
+  :root[data-palette="gruvbox"]{--bg:#1D2021;--surface:#282828;--surface-2:#32302F;--line:#504945;--fg:#EBDBB2;--muted:#BDAE93;--accent:#B8BB26;--accent-ink:#1D2021;--accent-soft:#3A3D1E;--p1:#FB4934;--p2:#FE8019;--p3:#83A598;--p4:#928374;--warn:#FE8019;--ok:#B8BB26;color-scheme:dark}
+  :root[data-palette="oled"]{--bg:#000000;--surface:#0A0A0A;--surface-2:#141414;--line:#262626;--fg:#EDEDED;--muted:#A0A0A0;--accent:#72C2A0;--accent-ink:#000000;--accent-soft:#12261D;--p1:#F2695E;--p2:#F0A43F;--p3:#6E9EEB;--p4:#808080;--warn:#E58A5F;--ok:#6CC08F;color-scheme:dark}
+  :root[data-palette="sepia"]{--bg:#F4ECD8;--surface:#FBF6EA;--surface-2:#EADFC6;--line:#D9CBAA;--fg:#3B2F21;--muted:#6E5D47;--accent:#8A5A2B;--accent-ink:#FFFFFF;--accent-soft:#EBDCC0;--p1:#B23A2E;--p2:#B5651D;--p3:#3F6496;--p4:#8C7F6B;--warn:#A8501F;--ok:#4D7A3A;color-scheme:light}
+  :root[data-palette="eink"]{--bg:#FFFFFF;--surface:#FFFFFF;--surface-2:#F2F2F2;--line:#000000;--fg:#000000;--muted:#333333;--accent:#000000;--accent-ink:#FFFFFF;--accent-soft:#E6E6E6;--p1:#000000;--p2:#222222;--p3:#444444;--p4:#666666;--warn:#000000;--ok:#000000;--shadow:none;color-scheme:light}
+  :root[data-palette="eink"] *{transition:none!important;animation:none!important}
+  `);
+})();

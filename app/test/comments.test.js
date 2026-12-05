@@ -1,0 +1,32 @@
+/* Comment-coverage ratchet (scripts/comment-metrics.js; baseline app/test/comment-baseline.json): per folder, the share
+ * of module-level functions of at least 160 bytes with a doc comment may not fall, and the number of files without a full
+ * header may not rise. When they improve: node scripts/comment-metrics.js --write-baseline. Run: node app/test/comments.test.js */
+"use strict";
+const assert = require("node:assert");
+const fs = require("node:fs");
+const C = require("../../scripts/comment-metrics.js");
+
+let n = 0;
+const ok = (name, fn) => { fn(); n++; console.log("  ok - " + name); };
+const base = JSON.parse(fs.readFileSync(C.BASELINE, "utf8"));
+const r = C.analyse();
+
+ok("CMT-01 no folder's documented share fell and no more files lack a full header", () => {
+  const { fell, rose } = C.compare(r, base);
+  if (rose.length) console.log("  note: coverage improved; raise the baseline with `node scripts/comment-metrics.js --write-baseline`:\n    " + rose.join("\n    "));
+  assert.deepStrictEqual(fell, [], "comment coverage fell (document new module-level functions of 160 bytes or more; give new files a full header):\n  " + fell.join("\n  "));
+});
+
+ok("CMT-02 the analysis finds doc comments and full headers", () => {
+  const big = "{ const a = 1; const b = 2; const c = 3; const d = 4; const e = 5; const f = 6; const g = 7; const h = 8; const i = 9; return a + b + c + d + e + f + g + h + i; }";
+  const srcs = {
+    "js/q/a.js": `/* A file that says what it is, what it exposes (global A), how it loads (at start-up) and its tests: test/a.test.js A-01. */\n"use strict";\n/** Documented. */\nfunction one() ${big}\nfunction two() ${big}\nconst three = () => ${big}; // trailing doc\n`,
+    "js/q/b.js": `/* Short. */\nfunction four() ${big}\n`,
+  };
+  const t = C.analyse({ srcs });
+  assert.strictEqual(t.folders.q.big, 4); assert.strictEqual(t.folders.q.bigDoc, 2); assert.strictEqual(t.folders.q.pct, 50);
+  assert.deepStrictEqual(t.thin, ["js/q/b.js"]);
+  assert.deepStrictEqual(C.compare(t, { thin: 0, folders: { q: { pct: 60 } } }).fell.length, 2);
+});
+
+console.log(`comments.test.js: ${n} checks passed (${r.total.pct}% of functions >= 160 B documented, ${r.total.thin} files without a full header)`);

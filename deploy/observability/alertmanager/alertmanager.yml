@@ -1,0 +1,55 @@
+# Alertmanager example routes for Trellis (package o-ops). Replace the example addresses before use; nothing here is a
+# real address. Critical alerts (severity: critical) page through the webhook and e-mail; warnings go by e-mail;
+# info alerts are only shown in the Alertmanager UI. Keep secrets out of this file: the SMTP password and the webhook URL
+# are read from files (smtp_auth_password_file, url_file) you mount next to it.
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: smtp.example.com:587
+  smtp_from: alerts@example.com
+  smtp_require_tls: true
+  # smtp_auth_username: alerts@example.com
+  # smtp_auth_password_file: /etc/alertmanager/secrets/smtp_password
+
+route:
+  receiver: email-ops
+  group_by: [alertname, trellis_pair, instance]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: ['severity="critical"']
+      receiver: page-ops
+      repeat_interval: 1h
+      continue: false
+    - matchers: ['severity="warning"']
+      receiver: email-ops
+    - matchers: ['severity="info"']
+      receiver: "null"
+
+# a page for the pair outage silences the per-node alerts of that pair
+inhibit_rules:
+  - source_matchers: ['alertname="TrellisNoReadyPrimary"']
+    target_matchers: ['alertname=~"TrellisNotReady|TrellisReadyFlapping|TrellisErrorRateHigh"']
+    equal: [trellis_pair]
+  - source_matchers: ['alertname="TrellisNodeDown"']
+    target_matchers: ['alertname=~"TrellisNotReady|TrellisStandbyLagHigh|TrellisBackupTooOld"']
+    equal: [instance]
+  - source_matchers: ['alertname="TrellisDiskUsageCritical"']
+    target_matchers: ['alertname="TrellisDiskUsageHigh"']
+    equal: [instance]
+
+receivers:
+  - name: "null"
+  - name: email-ops
+    email_configs:
+      - to: ops@example.com
+        send_resolved: true
+  - name: page-ops
+    email_configs:
+      - to: oncall@example.com
+        send_resolved: true
+    # a chat or paging bridge; the URL (which often carries a secret) is read from a file you mount:
+    # webhook_configs:
+    #   - url_file: /etc/alertmanager/secrets/webhook_url
+    #     send_resolved: true
+    #     max_alerts: 20

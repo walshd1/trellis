@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the macOS app's Info.plist by the Tauri bundler. Round 10 (201): pushing tasks to a calendar uses
+     Calendar through Apple Events (src/devcal.rs), which macOS asks the person to allow once. -->
+<plist version="1.0">
+<dict>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Trellis adds your dated tasks to the calendar you choose in Settings, and removes the events it made.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Trellis adds your dated tasks to the calendar you choose in Settings, and removes the events it made.</string>
+</dict>
+</plist>

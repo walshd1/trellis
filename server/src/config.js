@@ -1,0 +1,277 @@
+"use strict";
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { smtpFromEnv } = require("./smtp");
+const { findWebDir } = require("./webapp");
+
+const TOKEN_RE = /^[A-Za-z0-9._~+/=-]{20,512}$/;
+
+function int(v, def) { const n = Number(v); return v !== undefined && v !== "" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : def; }
+function bool(v) { return v === "1" || v === "true" || v === "yes"; }
+function list(v) { return String(v || "").split(/[,\n]/).map(s => s.trim()).filter(Boolean); }
+
+/**
+ * Build the runtime config from an env object (process.env by default).
+ * Throws with a readable message on a fatal misconfiguration.
+ */
+function loadConfig(env = process.env) {
+  const tokens = list(env.TRELLIS_SYNC_TOKENS);
+  if (env.TRELLIS_SYNC_TOKENS_FILE) {
+    const raw = fs.readFileSync(env.TRELLIS_SYNC_TOKENS_FILE, "utf8");
+    tokens.push(...list(raw.split("\n").filter(l => !l.trim().startsWith("#")).join("\n")));
+  }
+  const bad = tokens.filter(t => !TOKEN_RE.test(t));
+  if (bad.length) throw new Error(`${bad.length} configured token(s) are invalid: each must be 20-512 characters of letters, digits or . _ ~ + / = -`);
+  const allowInsecureDev = bool(env.TRELLIS_SYNC_ALLOW_INSECURE_DEV);
+  // wave 11: TRELLIS_SYNC_TOKEN_HASHES lists sha256 hex digests of tokens, so the server's own configuration need not hold a
+  // token in plain text (a namespace is the token's sha256 anyway). `node -e 'console.log(require("crypto").createHash("sha256").update(process.argv[1]).digest("hex"))' <token>`
+  const tokenHashes = list(env.TRELLIS_SYNC_TOKEN_HASHES).map(h => h.toLowerCase());
+  const badHash = tokenHashes.filter(h => !/^[a-f0-9]{64}$/.test(h));
+  if (badHash.length) throw new Error(`${badHash.length} entries in TRELLIS_SYNC_TOKEN_HASHES are not sha256 hex digests (64 hex characters)`);
+  if (!tokens.length && !tokenHashes.length && !allowInsecureDev) {
+    throw new Error("No tokens configured. Set TRELLIS_SYNC_TOKENS (comma-separated) or TRELLIS_SYNC_TOKENS_FILE. For local development only, TRELLIS_SYNC_ALLOW_INSECURE_DEV=1 starts with a fixed dev token.");
+  }
+  if (!tokens.length && !tokenHashes.length) tokens.push("dev-insecure-token-change-me-0000");
+  const MB = 1024 * 1024;
+  return {
+    tokens: [...new Set(tokens)],
+    // every accepted token as its sha256 hex (= its namespace): plain tokens hashed here, plus TRELLIS_SYNC_TOKEN_HASHES
+    tokenHashes: [...new Set(tokens.map(t => crypto.createHash("sha256").update(t).digest("hex")).concat(tokenHashes))],
+    allowInsecureDev,
+    port: int(env.PORT || env.TRELLIS_SYNC_PORT, 8787),
+    host: env.TRELLIS_SYNC_HOST || "0.0.0.0",
+    dataDir: path.resolve(env.TRELLIS_SYNC_DATA_DIR || "./data"),
+    publicUrl: (env.TRELLIS_SYNC_PUBLIC_URL || "").replace(/\/+$/, ""),
+    corsOrigins: list(env.TRELLIS_SYNC_CORS_ORIGINS),
+    maxBody: int(env.TRELLIS_SYNC_MAX_BODY, 50 * MB),
+    maxJsonBody: int(env.TRELLIS_SYNC_MAX_JSON_BODY, 2 * MB),
+    maxAttachment: int(env.TRELLIS_SYNC_MAX_ATTACHMENT_BYTES, 50 * MB),
+    maxItems: int(env.TRELLIS_SYNC_MAX_ITEMS, 50000),
+    // red team R5-02: per-item merge work one upload may need (src/merge.js mergeWork: items and text lines of the nested
+    // fields merged per item, in records both copies hold); past it the upload is refused with 413; 0 = no budget. The
+    // 10,000-task benchmark library (app/test/perf-data.js) holds about 94,000 per copy (188,000 for a sync in which every
+    // record changed on both sides), so real data fits; at the default the worst-case merge takes about 2.5 s.
+    maxMergeItems: int(env.TRELLIS_SYNC_MAX_MERGE_ITEMS, 300000),
+    // delta sync (src/delta.js, POST /v1/delta): off = the endpoint answers 404 (devices use the snapshot exchange); the log of
+    // changes kept per namespace (delta.json), bounded by entries and bytes (past either the oldest go: devices whose vector
+    // needs them fall back to the snapshot exchange); the largest request body and answer
+    delta: env.TRELLIS_SYNC_DELTA !== "off" && env.TRELLIS_SYNC_DELTA !== "0",
+    deltaMaxEntries: int(env.TRELLIS_SYNC_DELTA_MAX_ENTRIES, 5000),
+    deltaMaxBytes: int(env.TRELLIS_SYNC_DELTA_MAX_BYTES, 8 * MB),
+    deltaMaxBody: int(env.TRELLIS_SYNC_DELTA_MAX_BODY, 8 * MB),
+    deltaMaxResponse: int(env.TRELLIS_SYNC_DELTA_MAX_RESPONSE, 4 * MB),
+    // a delta device that has not synced for this many days is dropped from the known nodes (item and block tombstones every
+    // known node has seen are collected); when it comes back it takes the snapshot exchange. Default 90: the age at which
+    // tombstones go anyway, so a device away for less can never bring a collected item back
+    // off: item and block tombstones are not collected by vectors (only by the 90-day / 100-per-field bounds)
+    deltaGc: env.TRELLIS_SYNC_DELTA_GC !== "off" && env.TRELLIS_SYNC_DELTA_GC !== "0",
+    // red team R6-02: the known nodes one log keeps (by count and by the bytes of their entries; past either the least recently
+    // seen go and take the snapshot exchange when they come back, like a stale node), and the distinct nodes with entries or
+    // floors in it (past that the log starts a new epoch: every device takes the snapshot exchange once)
+    deltaMaxNodes: int(env.TRELLIS_SYNC_DELTA_MAX_NODES, 200),
+    deltaMaxNodeBytes: int(env.TRELLIS_SYNC_DELTA_MAX_NODE_BYTES, 256 * 1024),
+    deltaMaxLogNodes: int(env.TRELLIS_SYNC_DELTA_MAX_LOG_NODES, 1000),
+    // red team R6-01: node keys (a device's secret, bound to its node id on first use) one log keeps; past it new nodes stay
+    // unbound (an existing binding is never taken over); unused ones expire after 4 x TRELLIS_SYNC_DELTA_STALE_DAYS (at least a year)
+    deltaMaxKeys: int(env.TRELLIS_SYNC_DELTA_MAX_KEYS, 1000),
+    deltaStaleDays: env.TRELLIS_SYNC_DELTA_STALE_DAYS !== undefined && env.TRELLIS_SYNC_DELTA_STALE_DAYS !== "" && Number(env.TRELLIS_SYNC_DELTA_STALE_DAYS) >= 0 ? Number(env.TRELLIS_SYNC_DELTA_STALE_DAYS) : 90,
+    // the encrypted relay of an end-to-end encrypted sync space (sealed batches the server stores by node and seq): past half
+    // of either bound the devices are asked to compact (a fresh sealed snapshot), past it new batches are refused (507)
+    relayMaxBatches: int(env.TRELLIS_SYNC_RELAY_MAX_BATCHES, 2000),
+    relayMaxBytes: int(env.TRELLIS_SYNC_RELAY_MAX_BYTES, 32 * MB),
+    // size budget of one namespace's synced library (data.json), checked on every write (507 past it); 0 = no budget
+    maxDataBytes: int(env.TRELLIS_SYNC_MAX_DATA_BYTES, 100 * MB),
+    authFailMax: int(env.TRELLIS_SYNC_AUTH_FAILURE_MAX, 30),
+    rateWindowMs: int(env.TRELLIS_SYNC_RATE_WINDOW_MS, 60000),
+    rateMax: int(env.TRELLIS_SYNC_RATE_MAX, 600), // per client IP, API routes only (the web app's static files are exempt)
+    tokenRateMax: int(env.TRELLIS_SYNC_TOKEN_RATE_MAX, 1200), // per token (several devices share one), same window; 0 = off
+    // devices (src/devices.js, package j-devices): pairing requests per IP and wrong pairing codes per library in each rate window,
+    // how long a pairing request lasts, devices per library
+    pairRateMax: int(env.TRELLIS_SYNC_PAIR_RATE_MAX, 10), pairClaimFailMax: int(env.TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX, 10),
+    // the other pairing limits (src/devices.js pairLimits; 0 = off): "add me again" requests per IP per hour; open requests per
+    // IP and server-wide; status reads (one every 2 s) and protocol steps per request and side per minute; wrong pairing secrets
+    // that cancel a request; claims per library per rate window, claimed requests in progress per library, claims per library
+    // per hour; the escalating lock after TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX wrong codes (seconds, comma-separated); keys per
+    // limiter map (the oldest go past it)
+    pairReaddMax: int(env.TRELLIS_SYNC_PAIR_READD_MAX, 5),
+    pairPendingIpMax: int(env.TRELLIS_SYNC_PAIR_PENDING_PER_IP, 5), pairMax: int(env.TRELLIS_SYNC_PAIR_MAX_PENDING, 500) || 500,
+    pairPollMax: int(env.TRELLIS_SYNC_PAIR_POLL_MAX, 30), pairStepMax: int(env.TRELLIS_SYNC_PAIR_STEP_MAX, 10),
+    pairSecretFailMax: int(env.TRELLIS_SYNC_PAIR_SECRET_FAIL_MAX, 5),
+    pairClaimMax: int(env.TRELLIS_SYNC_PAIR_CLAIM_MAX, 20), pairLibraryPendingMax: int(env.TRELLIS_SYNC_PAIR_PENDING_PER_LIBRARY, 3),
+    pairLibraryHourlyMax: int(env.TRELLIS_SYNC_PAIR_LIBRARY_HOURLY, 20),
+    pairLockSteps: list(env.TRELLIS_SYNC_PAIR_LOCK_STEPS).map(Number).filter(n => Number.isFinite(n) && n > 0).concat(env.TRELLIS_SYNC_PAIR_LOCK_STEPS ? [] : [60, 300, 900, 3600]),
+    pairLimiterKeys: int(env.TRELLIS_SYNC_PAIR_LIMITER_KEYS, 10000) || 10000,
+    pairTtlMs: int(env.TRELLIS_SYNC_PAIR_TTL_MS, 10 * 60 * 1000), maxDevices: int(env.TRELLIS_SYNC_MAX_DEVICES, 100),
+    maxMcpBody: int(env.TRELLIS_SYNC_MAX_MCP_BODY, 4 * MB), // MCP connector and broker requests
+    hsts: bool(env.TRELLIS_SYNC_HSTS),
+    // per-namespace storage budget over all attachments, capture audio and blobs (src/quota.js); unset = 2 GB (or the older
+    // TRELLIS_SYNC_BLOB_QUOTA_BYTES when only that is set)
+    storageQuotaBytes: env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES ? int(env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES, undefined) : undefined, // force Strict-Transport-Security (it is sent anyway on TLS / a trusted https proxy)
+    // "1" / "true" / "yes": one proxy in front (its X-Forwarded-For entry, the rightmost, is the client); a number N: N proxies in a row
+    trustProxyHops: bool(env.TRELLIS_SYNC_TRUST_PROXY) ? 1 : Math.min(int(env.TRELLIS_SYNC_TRUST_PROXY, 0), 10),
+    trustProxy: bool(env.TRELLIS_SYNC_TRUST_PROXY) || int(env.TRELLIS_SYNC_TRUST_PROXY, 0) > 0,
+    brokerPsk: (env.TRELLIS_SYNC_BROKER_PSK || "").trim(),
+    brokerRequireSig: bool(env.TRELLIS_SYNC_BROKER_REQUIRE_SIG),
+    logLevel: env.TRELLIS_SYNC_LOG_LEVEL || "info",
+    logRequests: bool(env.TRELLIS_SYNC_LOG_REQUESTS),
+    smtp: smtpFromEnv(env),
+    webDir: findWebDir(env),
+    // wave H (src/models.js): speech models served at /v1/models; "off" (or 0) turns the routes off
+    modelsDir: (v => (v === "off" || v === "0" ? null : path.resolve(v || path.join(path.resolve(env.TRELLIS_SYNC_DATA_DIR || "./data"), "models"))))(String(env.TRELLIS_SYNC_MODELS_DIR || "").trim()),
+    icsFetch: env.TRELLIS_SYNC_ICS_FETCH !== "off" && env.TRELLIS_SYNC_ICS_FETCH !== "0", // GET /v1/fetch-ics (src/fetch-ics.js)
+    icsFetchAllowHosts: list(env.TRELLIS_SYNC_ICS_FETCH_ALLOW_HOSTS),
+    icsFetchMaxBytes: int(env.TRELLIS_SYNC_ICS_FETCH_MAX_BYTES, 5 * MB),
+    icsFetchTimeoutMs: int(env.TRELLIS_SYNC_ICS_FETCH_TIMEOUT_MS, 10000),
+    integrationsTickMs: int(env.TRELLIS_SYNC_INTEGRATIONS_TICK_MS, 60000),
+    linkPreview: env.TRELLIS_SYNC_LINK_PREVIEW !== "off" && env.TRELLIS_SYNC_LINK_PREVIEW !== "0", // GET /v1/link-preview (src/link-preview.js)
+    // docs wave (src/publish.js): public pages, views and intake forms at /p/<slug>
+    publish: env.TRELLIS_SYNC_PUBLISH !== "off" && env.TRELLIS_SYNC_PUBLISH !== "0",
+    publishMaxBytes: int(env.TRELLIS_SYNC_PUBLISH_MAX_BYTES, 6 * MB), // one published copy, images included
+    publishMinFillMs: int(env.TRELLIS_SYNC_PUBLISH_MIN_FILL_MS, 2500), // a form answer sent sooner after the form was served is refused
+    publishViewMax: int(env.TRELLIS_SYNC_PUBLISH_VIEW_MAX, 300), // public page views per IP per minute
+    formPostMax: int(env.TRELLIS_SYNC_FORM_POST_MAX, 5), // form answers per IP per form per 10 minutes
+    formPostFormMax: int(env.TRELLIS_SYNC_FORM_POST_FORM_MAX, 100), // form answers per form per hour
+    talkPostMax: int(env.TRELLIS_SYNC_TALK_POST_MAX, 5), // visitor comments on a published view per IP per view per 10 minutes
+    talkViewMax: int(env.TRELLIS_SYNC_TALK_VIEW_MAX, 60), // visitor comments per published view per hour
+    voteMax: int(env.TRELLIS_SYNC_VOTE_MAX, 30), // visitor votes on a published view per IP per view per 10 minutes
+    voteViewMax: int(env.TRELLIS_SYNC_VOTE_VIEW_MAX, 300), // visitor votes per published view per hour, from every address (security review v80)
+    unsplashKey: (env.TRELLIS_SYNC_UNSPLASH_KEY || "").trim(), // operator's Unsplash access key for /v1/unsplash (src/unsplash.js)
+    // document conversion with LibreOffice (src/convert.js, POST /v1/convert): off unless this names a soffice binary (an
+    // absolute path) or is "auto" (the admin opts in to finding soffice on PATH and in the usual install places)
+    libreoffice: (env.TRELLIS_SYNC_LIBREOFFICE || "").trim(),
+    convertMaxBytes: int(env.TRELLIS_SYNC_CONVERT_MAX_BYTES, 20 * MB), // the uploaded ODF file
+    convertMaxOutputBytes: int(env.TRELLIS_SYNC_CONVERT_MAX_OUTPUT_BYTES, 100 * MB),
+    convertTimeoutMs: int(env.TRELLIS_SYNC_CONVERT_TIMEOUT_MS, 60000), // wall clock per run; the process group is killed after it
+    convertConcurrency: int(env.TRELLIS_SYNC_CONVERT_CONCURRENCY, 2), // soffice runs at once; more wait in a queue
+    convertQueue: int(env.TRELLIS_SYNC_CONVERT_QUEUE, 8), // waiting requests; past it 503
+    convertRateMax: int(env.TRELLIS_SYNC_CONVERT_RATE_MAX, 10), // conversions per token per window (0 = no limit)
+    convertRateWindowMs: int(env.TRELLIS_SYNC_CONVERT_RATE_WINDOW_MS, 60000),
+    convertTmpDir: (env.TRELLIS_SYNC_CONVERT_TMP || "").trim(), // where each run's private directory is made (default: the OS temp dir)
+    // filesystem / network sandbox around soffice (src/convert.js, README "Document conversion"): auto (bwrap, else unshare,
+    // detected at start-up) | bwrap | unshare | off; required → conversion stays off when no sandbox works; extra read-only paths
+    convertSandbox: (env.TRELLIS_SYNC_CONVERT_SANDBOX || "auto").trim().toLowerCase(),
+    convertSandboxRequired: /^(1|true|yes|on)$/i.test(String(env.TRELLIS_SYNC_CONVERT_SANDBOX_REQUIRED || "").trim()),
+    convertSandboxBind: String(env.TRELLIS_SYNC_CONVERT_SANDBOX_BIND || "").split(path.delimiter).map(s => s.trim()).filter(s => s && path.isAbsolute(s)),
+    // DATA_DIR/_audit.log (src/security.js): rotated past this size, keeping this many older files (_audit.log.1 … .N)
+    auditMaxBytes: int(env.TRELLIS_SYNC_AUDIT_MAX_BYTES, 10 * MB),
+    auditKeep: int(env.TRELLIS_SYNC_AUDIT_KEEP, 5),
+    // server administration (src/admin.js, /admin; package l-auth): admin sign-in over plain http to a non-loopback host is
+    // refused unless this is set (a trusted LAN without TLS); the issuer name authenticator apps show
+    adminAllowHttp: bool(env.TRELLIS_SYNC_ADMIN_ALLOW_HTTP),
+    adminIssuer: (env.TRELLIS_SYNC_ADMIN_ISSUER || "Trellis sync").trim().slice(0, 60),
+    // admin passkeys / security keys (src/webauthn.js; package m-webauthn): the WebAuthn RP id (default: the request's host
+    // name; must be a domain name, not an IP address), the page origins accepted (comma-separated; default: this server's
+    // public URL and the request's own origin), whether user verification is required (default) or only preferred, and the
+    // server-wide "phishing-resistant MFA required" policy (TOTP refused once an administrator has a passkey)
+    adminRpId: (env.TRELLIS_SYNC_ADMIN_RP_ID || "").trim().toLowerCase(),
+    adminOrigins: list(env.TRELLIS_SYNC_ADMIN_ORIGIN).map(s => s.replace(/\/+$/, "")),
+    adminPasskeyUv: /^preferred$/i.test(String(env.TRELLIS_SYNC_ADMIN_PASSKEY_UV || "").trim()) ? "preferred" : "required",
+    adminRequirePhishingResistant: bool(env.TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT),
+    // optional single sign-on for administrators (src/oidc.js): the provider's issuer URL (https; discovery at
+    // <issuer>/.well-known/openid-configuration), the client id and secret (no secret: a public client with PKCE), the
+    // redirect URL registered with the provider (default <public URL>/admin/oidc/callback), the subjects or verified e-mail
+    // addresses allowed to administer (comma-separated; empty = nobody), the scopes, and whether the provider's own
+    // multi-factor sign-in replaces the TOTP step (1) or TOTP is still asked after it (default)
+    oidcIssuer: (env.TRELLIS_SYNC_OIDC_ISSUER || "").trim(),
+    oidcClientId: (env.TRELLIS_SYNC_OIDC_CLIENT_ID || "").trim(),
+    oidcClientSecret: (env.TRELLIS_SYNC_OIDC_CLIENT_SECRET || "").trim(),
+    oidcRedirectUrl: (env.TRELLIS_SYNC_OIDC_REDIRECT_URL || "").trim(),
+    oidcAllowed: list(env.TRELLIS_SYNC_OIDC_ALLOWED),
+    oidcScopes: (env.TRELLIS_SYNC_OIDC_SCOPES || "openid email profile").trim(),
+    oidcTrustMfa: bool(env.TRELLIS_SYNC_OIDC_TRUST_MFA),
+    // how the administrator must have signed in at the provider (RFC 8176 amr values / acr values, comma-separated; empty =
+    // no check, except that a server requiring phishing-resistant MFA with TRELLIS_SYNC_OIDC_TRUST_MFA=1 then needs amr to
+    // include hwk, swk, phr or phrh); a configured ACR list is also sent as acr_values
+    oidcRequireAmr: list(env.TRELLIS_SYNC_OIDC_REQUIRE_AMR),
+    oidcRequireAcr: list(env.TRELLIS_SYNC_OIDC_REQUIRE_ACR),
+    // wave 10 (src/w10-int.js): hosts webhooks / push endpoints may use even when private or plain http; VAPID keys (else generated)
+    hookAllowHosts: list(env.TRELLIS_SYNC_HOOK_ALLOW_HOSTS),
+    // task-source base URLs (Jira, GitLab, Gitea … on the LAN) that may be private; every other address must be public
+    sourceAllowHosts: list(env.TRELLIS_SYNC_SOURCE_ALLOW_HOSTS),
+    // the web page's WebDAV relay (src/webdav-proxy.js, /v1/webdav): on unless TRELLIS_SYNC_WEBDAV_PROXY=0; WebDAV hosts that may
+    // be private or plain http (a NAS on the LAN); every other address must be public https
+    webdavProxy: env.TRELLIS_SYNC_WEBDAV_PROXY === undefined || env.TRELLIS_SYNC_WEBDAV_PROXY === "" ? true : bool(env.TRELLIS_SYNC_WEBDAV_PROXY),
+    webdavAllowHosts: list(env.TRELLIS_SYNC_WEBDAV_ALLOW_HOSTS),
+    // Google sign-in for the web page's two-way calendar sync (src/oauth-google.js, POST /v1/oauth/google/token): this server keeps
+    // the OAuth client's secret and does the code exchange and refreshes; the token URL is overridable for local fakes in tests
+    googleClientId: (env.TRELLIS_SYNC_GOOGLE_CLIENT_ID || "").trim(),
+    googleClientSecret: (env.TRELLIS_SYNC_GOOGLE_CLIENT_SECRET || "").trim(),
+    googleTokenUrl: (env.TRELLIS_SYNC_GOOGLE_TOKEN_URL || "https://oauth2.googleapis.com/token").trim(),
+    vapidSubject: (env.TRELLIS_SYNC_VAPID_SUBJECT || "").trim(),
+    vapidPublicKey: (env.TRELLIS_SYNC_VAPID_PUBLIC_KEY || "").trim(),
+    vapidPrivateKey: (env.TRELLIS_SYNC_VAPID_PRIVATE_KEY || "").trim(),
+    // shared spaces (src/spaces.js, docs/P2P-MULTIUSER-PLAN.md Feature 2): off unless TRELLIS_SYNC_SPACES=1 (then every
+    // /v1/spaces route, POST /v1/join and member tokens answer as if they did not exist). Creators: sha256 hex of the server
+    // tokens that may create spaces (default every server token); spaces per creator; members (active + pending) per space;
+    // invite lifetime (seconds: the longest allowed, and the default); failed joins per client IP and per space per window
+    spaces: bool(env.TRELLIS_SYNC_SPACES),
+    spaceCreators: list(env.TRELLIS_SYNC_SPACE_CREATORS).map(h => h.toLowerCase()).filter(h => /^[a-f0-9]{64}$/.test(h)),
+    spacesMax: int(env.TRELLIS_SYNC_SPACES_MAX, 20),
+    spaceMaxMembers: int(env.TRELLIS_SYNC_SPACE_MAX_MEMBERS, 50),
+    inviteMaxTtl: int(env.TRELLIS_SYNC_INVITE_MAX_TTL, 7 * 86400),
+    inviteDefaultTtl: int(env.TRELLIS_SYNC_INVITE_DEFAULT_TTL, 48 * 3600),
+    joinFailMax: int(env.TRELLIS_SYNC_JOIN_FAILURE_MAX, 10),
+    joinFailSpaceMax: int(env.TRELLIS_SYNC_JOIN_FAILURE_SPACE_MAX, 50),
+    // the live channel of shared spaces (src/live.js, /v1/live: presence, cursors, "changed" nudges; memory only, one
+    // process): on with spaces unless TRELLIS_SYNC_LIVE=0; open streams per process; messages per second per member token
+    live: env.TRELLIS_SYNC_LIVE === undefined || env.TRELLIS_SYNC_LIVE === "" ? true : bool(env.TRELLIS_SYNC_LIVE),
+    liveMaxSubs: int(env.TRELLIS_SYNC_LIVE_MAX_SUBS, 200),
+    liveRate: int(env.TRELLIS_SYNC_LIVE_RATE, 20),
+    // step S7: live co-editing ("op" and "sync" messages) has its own per-member budget, so typing (one op batch per 50 ms
+    // at most) and the 50 ms cursor updates of the same person fit side by side; a burst of twice that
+    liveOpRate: int(env.TRELLIS_SYNC_LIVE_OP_RATE, 30),
+    // round "collab" (src/space-collab.js): chat operations and notices (each recipient counts) per member token per minute
+    chatRate: int(env.TRELLIS_SYNC_CHAT_RATE, 30),
+    notifyRate: int(env.TRELLIS_SYNC_NOTIFY_RATE, 60),
+    // step P6: the signalling relay of direct sync (src/signal.js, /v1/signal; memory only): off unless TRELLIS_SYNC_SIGNAL=1;
+    // TRELLIS_SYNC_SIGNAL_ONLY=1 turns it on and every other route off; posts per minute per token
+    signal: bool(env.TRELLIS_SYNC_SIGNAL) || bool(env.TRELLIS_SYNC_SIGNAL_ONLY),
+    signalOnly: bool(env.TRELLIS_SYNC_SIGNAL_ONLY),
+    signalRate: int(env.TRELLIS_SYNC_SIGNAL_RATE, 30),
+    ...haConfig(env),
+  };
+}
+
+/** Whether a URL is https, or http to a loopback host (or http is allowed). */
+function transportOk(u, allowHttp) {
+  if (u.protocol === "https:") return true;
+  return u.protocol === "http:" && (allowHttp || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(u.hostname));
+}
+/** A configured server address value of the variable name (https, or http to loopback / with allowHttp), without a trailing slash; "" when unset. */
+function haUrl(value, name, allowHttp) {
+  const v = String(value || "").trim().replace(/\/+$/, "");
+  if (!v) return "";
+  let u; try { u = new URL(v); } catch (e) { throw new Error(`${name} is not a valid address`); }
+  if (u.username || u.password || u.search || u.hash) throw new Error(`${name} must be a plain address (no user name, query or fragment)`);
+  if (!transportOk(u, allowHttp)) throw new Error(`${name} must use https:// (plain http only to a loopback address, or with TRELLIS_SYNC_REPLICA_ALLOW_HTTP=1 on a trusted network)`);
+  return v;
+}
+/**
+ * Warm standby (package n-ha; src/ha.js, docs/OPERATIONS.md "High availability (warm standby)"): this server's role
+ * (primary, the default, or standby; DATA_DIR/_epoch.json written by `promote` / `standby` overrides it), the replica token
+ * (32+ characters; turns the primary's /v1/replica API on and is what a standby presents), the primary a standby pulls
+ * from, the primary's public address a standby names in its 503 answers, plain http between the two on a trusted network,
+ * the peer a primary checks for a higher epoch (fencing) and how often, the change feed's ring size and safety-net scan,
+ * the standby's periodic manifest check, and the readiness probe's timeout.
+ */
+function haConfig(env) {
+  const role = String(env.TRELLIS_SYNC_ROLE || "primary").trim().toLowerCase();
+  if (role !== "primary" && role !== "standby") throw new Error("TRELLIS_SYNC_ROLE must be primary or standby");
+  const replicaToken = String(env.TRELLIS_SYNC_REPLICA_TOKEN || "").trim();
+  if (replicaToken && (replicaToken.length < 32 || replicaToken.length > 512 || /\s/.test(replicaToken))) throw new Error("TRELLIS_SYNC_REPLICA_TOKEN must be 32 to 512 characters without spaces");
+  const replicaAllowHttp = bool(env.TRELLIS_SYNC_REPLICA_ALLOW_HTTP);
+  const replicaFrom = haUrl(env.TRELLIS_SYNC_REPLICA_FROM, "TRELLIS_SYNC_REPLICA_FROM", replicaAllowHttp);
+  return {
+    role, replicaToken, replicaAllowHttp, replicaFrom,
+    primaryUrl: haUrl(env.TRELLIS_SYNC_PRIMARY_URL, "TRELLIS_SYNC_PRIMARY_URL", true),
+    peer: haUrl(env.TRELLIS_SYNC_PEER, "TRELLIS_SYNC_PEER", replicaAllowHttp),
+    peerCheckMs: int(env.TRELLIS_SYNC_PEER_CHECK_MS, 15000),
+    replicaRing: int(env.TRELLIS_SYNC_REPLICA_RING, 10000),
+    replicaScanMs: int(env.TRELLIS_SYNC_REPLICA_SCAN_MS, 60000),
+    replicaReconcileMs: int(env.TRELLIS_SYNC_REPLICA_RECONCILE_MS, 30 * 60 * 1000),
+    readyTimeoutMs: int(env.TRELLIS_SYNC_READY_TIMEOUT_MS, 2000),
+  };
+}
+
+module.exports = { loadConfig, TOKEN_RE };

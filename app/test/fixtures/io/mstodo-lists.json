@@ -1,0 +1,13 @@
+{"value": [
+  {"id": "AAA1", "displayName": "Tasks", "wellknownListName": "defaultList", "tasks": [
+    {"id": "T1", "title": "Call the dentist", "status": "notStarted", "importance": "high", "body": {"content": "Ask about Friday", "contentType": "text"},
+     "dueDateTime": {"dateTime": "2026-11-19T00:00:00.0000000", "timeZone": "UTC"}, "isReminderOn": true, "reminderDateTime": {"dateTime": "2026-11-19T08:30:00.0000000", "timeZone": "UTC"},
+     "createdDateTime": "2026-11-01T10:00:00Z", "categories": ["Health"]}
+  ]},
+  {"id": "AAA2", "displayName": "Groceries", "wellknownListName": "none", "tasks": [
+    {"id": "T2", "title": "Weekly shop", "status": "notStarted", "importance": "normal", "body": {"content": "<p>Milk and <b>eggs</b></p>", "contentType": "html"},
+     "recurrence": {"pattern": {"type": "weekly", "interval": 1, "daysOfWeek": ["saturday"]}, "range": {"type": "noEnd"}},
+     "checklistItems": [{"displayName": "Milk", "isChecked": false}, {"displayName": "Eggs", "isChecked": true}]},
+    {"id": "T3", "title": "Return bottles", "status": "completed", "importance": "low", "completedDateTime": {"dateTime": "2026-11-12T16:00:00.0000000", "timeZone": "UTC"}}
+  ]}
+]}

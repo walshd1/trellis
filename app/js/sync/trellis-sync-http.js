@@ -1,0 +1,225 @@
+/* Trellis Sync client providers (browser + Node 18+, no dependencies). MIT.
+ *
+ *   const p = TrellisSyncHttp.createSelfHostedProvider({ baseUrl: "https://sync.example.com", token });
+ *   const { snapshot, etag } = await p.pull();
+ *   const result = await p.push(mergedSnapshot, { ifMatch: etag });   // {ok, stats, clockSkewWarning, etag}
+ *   await p.health();                                                 // {ok:true, version, ...}
+ *
+ *   // Inside the claude.ai Artifact page, through the "Trellis Sync" custom connector:
+ *   const c = TrellisSyncHttp.createConnectorProvider(mcp);           // mcp = the artifact `mcp` capability
+ *
+ * Errors are thrown as Error objects with `.status` (HTTP status, or 0 for network
+ * failures) and `.body` (parsed JSON error body when available). A push that loses an
+ * If-Match race throws with status 412: pull again, merge locally, push again.
+ * Failover (package n-ha; docs/OPERATIONS.md "High availability (warm standby)"): createFailoverProvider({mainUrl,
+ * backupUrl, token, state}) is the same client over a main and an optional backup address. It remembers the highest server
+ * epoch it has seen (X-Trellis-Epoch), sends it as X-Trellis-Min-Epoch and refuses an answer from a lower epoch (409
+ * stale_epoch); on a network error, a time-out, a 502 / 504, or a 503 standby / fenced it asks the other address's
+ * /v1/health and switches only to a primary whose epoch is not lower, stays there at least minStayMs, and goes back to
+ * the main address only when that answers as a primary with an epoch at least the current one (checked at most every
+ * backoffMs, doubling up to 30 minutes), or when goMain() finds it so.
+ * Loads at start-up (index.html; TrellisSyncHttp; Node: module.exports). Tests: test/wave11-sec.test.js, test/n-ha-failover.test.js. */
+const TrellisSyncHttp = (() => {
+  "use strict";
+  const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
+
+  function httpError(message, status, body) {
+    const e = new Error(message);
+    e.status = status; e.body = body;
+    return e;
+  }
+
+  /* Answers larger than maxBytes are refused (declared Content-Length first, then while reading), so a hostile server can't
+     exhaust the device's memory (wave 11, red team CRY-03). Default 50 MB, like the server's own upload limit. */
+  const DEFAULT_MAX = 50 * 1024 * 1024;
+  /** Read a response body as text but at most max bytes: a larger Content-Length or a body that grows past max is
+   * cancelled and throws a too_large HTTP error (413). */
+  async function readText(res, max) {
+    const declared = Number(res.headers && typeof res.headers.get === "function" ? res.headers.get("content-length") : NaN);
+    const big = n => httpError(`The Trellis Sync server's answer is larger than ${Math.round(max / 1048576)} MB, so it was not read.`, 413, { code: "too_large", size: n, limit: max });
+    if (Number.isFinite(declared) && declared > max) { try { if (res.body && res.body.cancel) await res.body.cancel(); } catch (e) { /* closed */ } throw big(declared); }
+    if (res.body && typeof res.body.getReader === "function" && typeof TextDecoder !== "undefined") {
+      const rd = res.body.getReader(); const dec = new TextDecoder(); let n = 0, out = "";
+      for (;;) { const { value, done } = await rd.read(); if (done) break; n += value.length; if (n > max) { try { await rd.cancel(); } catch (e) { /* closed */ } throw big(n); } out += dec.decode(value, { stream: true }); }
+      return out + dec.decode();
+    }
+    const t = await res.text(); if (t.length > max) throw big(t.length); return t;
+  }
+
+  /** A client for a Trellis Sync server at baseUrl with a bearer token: {pull, push, health, capture, delta, request}.
+   * Requests time out after timeoutMs and answers are capped at maxBytes; errors carry the HTTP status. Throws without
+   * baseUrl or a fetch. */
+  function createSelfHostedProvider({ baseUrl, token, fetch: fetchImpl, timeoutMs = 30000, maxBytes = DEFAULT_MAX } = {}) {
+    if (!baseUrl) throw new Error("baseUrl is required");
+    const base = String(baseUrl).replace(/\/+$/, "").replace(/\/v1$/, "");
+    const doFetch = fetchImpl || (typeof fetch !== "undefined" ? fetch.bind(globalThis) : null);
+    if (!doFetch) throw new Error("no fetch implementation available");
+
+    async function request(method, path, { body, headers = {}, auth = true } = {}) {
+      const h = Object.assign({ Accept: "application/json" }, headers);
+      if (auth) { if (!token) throw httpError("token is required", 401); h.Authorization = `Bearer ${token}`; }
+      if (body !== undefined) h["Content-Type"] = "application/json";
+      const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
+      let res;
+      try {
+        res = await doFetch(base + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl ? ctl.signal : undefined, cache: "no-store" });
+      } catch (e) {
+        throw httpError(`Trellis Sync server unreachable: ${e && e.message ? e.message : e}`, 0);
+      } finally { if (timer) clearTimeout(timer); }
+      const text = await readText(res, maxBytes > 0 ? maxBytes : DEFAULT_MAX);
+      let json = null;
+      json = text ? SJ.or(text, null, { maxDepth: 1024 }) : null;
+      if (!res.ok && res.status !== 304) throw httpError((json && json.error) || `HTTP ${res.status}`, res.status, json);
+      return { status: res.status, json, etag: res.headers.get("ETag"), bytes: text.length };
+    }
+
+    return {
+      kind: "self-hosted", base,
+      /** @returns {Promise<{snapshot:object, etag:string|null}>} */
+      async pull() {
+        const r = await request("GET", "/v1/data");
+        return { snapshot: r.json, etag: r.etag };
+      },
+      /** Upload a snapshot; the server merges it with its copy. @returns {Promise<object>} */
+      async push(snapshot, { ifMatch, query } = {}) {
+        // query: delta sync's ?delta=<node>:<seq> / ?vector=<…> (sync-delta.js); an older server ignores it
+        const r = await request("PUT", "/v1/data" + (query ? "?" + query : ""), { body: snapshot, headers: ifMatch ? { "If-Match": ifMatch } : {} });
+        return Object.assign({}, r.json, { etag: r.etag });
+      },
+      async health() { return (await request("GET", "/health", { auth: false })).json; },
+      async capture(text) { return (await request("POST", "/v1/capture", { body: { text } })).json; },
+      /** Delta sync (POST /v1/delta; sync-delta.js): {json, bytes (answer), sent (request)}. */
+      async delta(body) { const sent = JSON.stringify(body).length; const r = await request("POST", "/v1/delta", { body }); return { json: r.json, bytes: r.bytes, sent }; },
+      request,
+    };
+  }
+
+  /**
+   * Provider over the MCP connector. `mcp` is the claude.ai artifact `mcp` capability
+   * (anything exposing callTool(serverName, toolName, args) works).
+   */
+  function createConnectorProvider(mcp, serverName = "Trellis Sync") {
+    if (!mcp || typeof mcp.callTool !== "function") throw new Error("an mcp object with callTool(serverName, tool, args) is required");
+    async function call(tool, args) {
+      let r;
+      try { r = await mcp.callTool(serverName, tool, args || {}); } catch (e) { throw httpError(`Trellis Sync connector call failed: ${e && e.message ? e.message : e}`, 0); }
+      const data = unwrap(r);
+      if ((r && r.isError) || (data && data.error)) throw httpError((data && data.error) || "Trellis Sync tool error", (data && data.status) || 500, data);
+      return data;
+    }
+    function unwrap(r) {
+      if (!r) return null;
+      if (r.structuredContent && typeof r.structuredContent === "object") return r.structuredContent;
+      const text = Array.isArray(r.content) ? r.content.filter(c => c && c.type === "text").map(c => c.text).join("") : typeof r === "string" ? r : null;
+      if (text != null) { const r = SJ.parse(text, { maxDepth: 1024 }); return r.ok ? r.value : { text }; }
+      return r;
+    }
+    return {
+      kind: "connector",
+      async pull() {
+        const d = await call("trellis_get_data", {});
+        const etag = d && d.etag ? d.etag : null;
+        const snapshot = Object.assign({}, d); delete snapshot.etag;
+        return { snapshot, etag };
+      },
+      async push(snapshot, { ifMatch } = {}) { return call("trellis_put_data", ifMatch ? { snapshot, ifMatch } : { snapshot }); },
+      async health() { await call("trellis_search", { query: "", limit: 1 }); return { ok: true, via: "connector", serverName }; },
+      async capture(text) { return call("trellis_capture", { text }); },
+      async search(query) { return call("trellis_search", { query }); },
+    };
+  }
+
+  /* ---------- failover between a main and a backup server (package n-ha; see the header) ---------- */
+  const epochOf = v => { const n = Number(v); return Number.isSafeInteger(n) && n >= 0 ? n : null; };
+  /** A fetch that sends the highest epoch seen (when above 0) and refuses an answer from a lower one (a 409 stale_epoch
+   * answer instead), learning a higher one. st: {get() → state, set(patch)}. */
+  function epochFetch(f, st) {
+    return async (u, init) => {
+      const seen = st.get().epoch || 0;
+      const i = Object.assign({}, init); if (seen > 0) i.headers = Object.assign({}, i.headers || {}, { "X-Trellis-Min-Epoch": String(seen) });
+      const res = await f(u, i);
+      const e = epochOf(res.headers.get("x-trellis-epoch"));
+      if (e !== null && e > seen) st.set({ epoch: e });
+      if (e !== null && e < seen) return new Response(JSON.stringify({ error: "This server is older than one this device has already used, so Trellis won't sync with it.", code: "stale_epoch", epoch: e, seen }), { status: 409, headers: { "Content-Type": "application/json" } });
+      return res;
+    };
+  }
+  /** In-memory failover state (tests, or no storage): {get, set}. */
+  function memoryState(init) { let s = Object.assign({ active: "main", epoch: 0 }, init || {}); return { get: () => s, set: p => { s = Object.assign({}, s, p); } }; }
+  /** Whether an error from the active server is a reason to try the other address. */
+  const failoverWorthy = e => !!e && (e.status === 0 || e.status === 502 || e.status === 504 || (e.status === 503 && !!e.body && (e.body.code === "standby" || e.body.code === "fenced")) || (e.status === 409 && !!e.body && e.body.code === "stale_epoch"));
+  /**
+   * The self-hosted client over a main and an optional backup address (see the header). opts: {mainUrl, backupUrl, token,
+   * fetch, timeoutMs, maxBytes, state ({get, set}; default in memory), minStayMs (5 min), backoffMs (1 min), now, onSwitch(to,
+   * epoch)}. Returns the provider ({pull, push, health, capture, delta, request, base}) plus failover: {active(), epoch(),
+   * goMain() → Promise<{ok, reason?}>, probe(which)}.
+   */
+  function createFailoverProvider(opts = {}) {
+    const raw = opts.fetch || globalThis.fetch.bind(globalThis);
+    const st = opts.state || memoryState();
+    const now = opts.now || (() => Date.now());
+    const minStay = opts.minStayMs == null ? 5 * 60000 : opts.minStayMs, backoff0 = opts.backoffMs == null ? 60000 : opts.backoffMs;
+    const urls = { main: String(opts.mainUrl || "").replace(/\/+$/, ""), backup: String(opts.backupUrl || "").replace(/\/+$/, "") };
+    if (!urls.main) throw new Error("baseUrl is required");
+    const ef = epochFetch(raw, st);
+    const provs = {};
+    const prov = w => provs[w] || (provs[w] = API.createSelfHostedProvider({ // through the exported factory, so wrappers (live-push.js X-Trellis-Device) apply
+      baseUrl: urls[w], token: opts.token, fetch: ef, timeoutMs: opts.timeoutMs, maxBytes: opts.maxBytes }));
+    const active = () => (urls.backup && st.get().active === "backup" ? "backup" : "main");
+    /** /v1/health of one address (no token) → {role, epoch} or null. */
+    async function probe(w) {
+      if (!urls[w]) return null;
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+      try { const r = await raw(urls[w] + "/v1/health", { headers: { Accept: "application/json" }, signal: ctl.signal, cache: "no-store" }); const j = SJ.or(await readText(r, 65536), null, { maxDepth: 8 }); return j && typeof j === "object" ? { role: typeof j.role === "string" ? j.role : (j.ok ? "primary" : null), epoch: epochOf(j.epoch) || 0, ok: r.ok } : null; }
+      catch (e) { return null; } finally { clearTimeout(t); }
+    }
+    /** Whether a health answer is a primary this device may use (not a lower epoch than it has seen). */
+    const usable = h => !!h && h.ok !== false && h.role === "primary" && h.epoch >= (st.get().epoch || 0);
+    function switchTo(w, h) {
+      st.set({ active: w, switchedAt: now(), retryAt: now() + Math.max(minStay, backoff0), backoff: backoff0, epoch: Math.max(st.get().epoch || 0, h.epoch) });
+      if (opts.onSwitch) { try { opts.onSwitch(w, h.epoch); } catch (e) { /* the switch stands */ } }
+    }
+    /** On the backup: try the main address again when the minimum stay and the back-off allow (never flapping). */
+    async function maybeReturn() {
+      const s = st.get();
+      if (active() !== "backup" || now() < (s.retryAt || 0)) return;
+      const h = await probe("main");
+      if (usable(h)) { switchTo("main", h); return; }
+      const b = Math.min((s.backoff || backoff0) * 2, 30 * 60000); st.set({ retryAt: now() + b, backoff: b });
+    }
+    /** Run op on the active server; on a failover-worthy error try the other address once (see the header). */
+    async function run(op) {
+      await maybeReturn();
+      const cur = active();
+      try { return await op(prov(cur)); }
+      catch (e) {
+        if (!urls.backup || !failoverWorthy(e)) throw e;
+        const other = cur === "main" ? "backup" : "main";
+        const h = await probe(other);
+        if (!usable(h)) throw e;
+        switchTo(other, h);
+        return op(prov(other));
+      }
+    }
+    return {
+      kind: "self-hosted",
+      get base() { return urls[active()]; },
+      pull: () => run(p => p.pull()),
+      push: (snap, o) => run(p => p.push(snap, o)),
+      health: () => run(p => p.health()),
+      capture: text => run(p => p.capture(text)),
+      delta: body => run(p => p.delta(body)),
+      request: (m, path, o) => run(p => p.request(m, path, o)),
+      failover: {
+        active, epoch: () => st.get().epoch || 0, probe,
+        /** Go back to the main address now if it answers as a primary with an epoch at least the current one. */
+        async goMain() { if (active() === "main") return { ok: true }; const h = await probe("main"); if (!usable(h)) return { ok: false, reason: !h ? "unreachable" : h.role !== "primary" ? "not_primary" : "older" }; switchTo("main", h); return { ok: true }; },
+      },
+    };
+  }
+
+  const API = { createSelfHostedProvider, createConnectorProvider, createFailoverProvider, memoryState, failoverWorthy };
+  return API;
+})();
+if (typeof module !== "undefined") module.exports = TrellisSyncHttp;

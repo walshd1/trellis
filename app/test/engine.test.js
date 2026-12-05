@@ -1,5 +1,5 @@
 const assert = require("node:assert");
-const E = require("../js/engine.js");
+const E = require("../js/core/engine.js");
 let n = 0; const t = (name, fn) => { fn(); n++; };
 const now = new Date(2026, 10, 15, 10, 0); // Sun 15 Nov 2026 10:00
 const c = E.ctxOf(now, { priorities: true });
@@ -60,8 +60,9 @@ t("edit rules", () => {
   const r2 = T({ due: "2026-11-20T15:00", relStart: { amount: -3, unit: "hour" } }); assert.strictEqual(E.applyEditRules(null, r2).start, "2026-11-20T12:00");
 });
 t("lifecycle", () => {
-  const ts = [T({ id: "a", status: "done", completedAt: now.getTime() - 8 * 864e5 }), T({ id: "b", status: "done", completedAt: now.getTime() - 2 * 864e5 }), T({ id: "c", deletedAt: now.getTime() - 31 * 864e5 })];
-  const l = E.lifecycle(ts, {}, now, {}); assert.deepStrictEqual(l.archive, ["a"]); assert.deepStrictEqual(l.purge, ["c"]);
+  const ts = [T({ id: "a", status: "done", completedAt: now.getTime() - 8 * 864e5 }), T({ id: "b", status: "done", completedAt: now.getTime() - 2 * 864e5 }), T({ id: "c", deletedAt: now.getTime() - 91 * 864e5 }), T({ id: "d", deletedAt: now.getTime() - 31 * 864e5 })];
+  const l = E.lifecycle(ts, {}, now, {}); assert.deepStrictEqual(l.archive, ["a"]); assert.deepStrictEqual(l.purge, ["c"], "Trash keeps items 90 days by default (Mindwtr)");
+  assert.deepStrictEqual(E.lifecycle(ts, {}, now, { trashDays: 30 }).purge, ["c", "d"]);
   assert.deepStrictEqual(E.lifecycle(ts, {}, now, { autoArchiveDays: null }).archive, []);
 });
 t("relations inverse", () => {

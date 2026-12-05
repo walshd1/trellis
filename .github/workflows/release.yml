@@ -1,0 +1,381 @@
+name: Release
+
+# Builds installers for Windows, macOS (universal) and Linux with Tauri, an Android APK and an iOS archive with Capacitor,
+# and attaches them to a draft GitHub Release together with SHA256SUMS, a CycloneDX SBOM and build-provenance attestations.
+# Signing is optional: every signing step runs only when its secrets are set (docs/RELEASING.md lists them).
+# Actions are pinned by commit SHA (the comment names the release); Dependabot keeps them current.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+# Read-only by default; each job asks for what it needs.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the draft release
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      release_id: ${{ steps.r.outputs.id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - id: v
+        name: Work out the tag (and check that every file carries the same version)
+        run: |
+          node scripts/version.js --check
+          VERSION="$(node scripts/version.js)"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            TAG="$GITHUB_REF_NAME"
+            if [[ "$TAG" != "v$VERSION" ]]; then echo "::error::tag $TAG does not match package.json version $VERSION (run node scripts/version.js set <version>)"; exit 1; fi
+          else TAG="v$VERSION"; fi
+          if [[ "$VERSION" == *-* ]]; then PRE=true; else PRE=false; fi
+          { echo "tag=$TAG"; echo "prerelease=$PRE"; } >> "$GITHUB_OUTPUT"
+      - id: r
+        name: Create (or reuse) the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+          PRE: ${{ steps.v.outputs.prerelease }}
+        run: |
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1)
+          if [ -z "$ID" ]; then
+            BODY="Desktop installers, the Android APK and the iOS archive for Trellis $TAG. What changed: CHANGELOG.md. Unsigned builds: see docs/native.md.
+          Verify a download: \`sha256sum -c SHA256SUMS --ignore-missing\` and \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`. The software bill of materials is trellis-$TAG-sbom.cdx.json (CycloneDX)."
+            ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" -X POST -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="Trellis $TAG" -F draft=true -F prerelease="$PRE" \
+              -f body="$BODY" --jq .id)
+          fi
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: create-release
+    timeout-minutes: 90
+    permissions:
+      contents: write # tauri-action uploads the installers to the draft release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ""
+          - platform: macos-latest
+            args: "--target universal-apple-darwin"
+          - platform: ubuntu-22.04
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    env:
+      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
+      HAS_APPLE_ID: ${{ secrets.APPLE_ID != '' }}
+      HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' && secrets.WINDOWS_CERTIFICATE_PASSWORD != '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: desktop/src-tauri -> target
+      - name: Linux build dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libssl-dev patchelf
+      - name: Install dependencies
+        shell: bash
+        run: |
+          npm ci
+          npm ci --prefix desktop
+      - name: macOS code signing (only when secrets are set)
+        if: matrix.platform == 'macos-latest' && env.HAS_APPLE_CERT == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          {
+            echo "APPLE_CERTIFICATE=$APPLE_CERTIFICATE"
+            echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD"
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY"
+          } >> "$GITHUB_ENV"
+      - name: macOS notarization (only when Apple ID secrets are set)
+        if: matrix.platform == 'macos-latest' && env.HAS_APPLE_ID == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          {
+            echo "APPLE_ID=$APPLE_ID"
+            echo "APPLE_PASSWORD=$APPLE_PASSWORD"
+            echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"
+          } >> "$GITHUB_ENV"
+      # Imports the code-signing certificate (base64 .pfx) into the runner's user store and points Tauri at it with a
+      # platform config (tauri.windows.conf.json is merged over tauri.conf.json on Windows); Tauri then signs the .exe,
+      # the NSIS setup and the MSI with signtool.
+      - name: Windows code signing (only when secrets are set)
+        if: matrix.platform == 'windows-latest' && env.HAS_WINDOWS_CERT == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL || 'http://timestamp.digicert.com' }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "cert.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $pw = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $pw
+          Remove-Item $pfx
+          $conf = @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; digestAlgorithm = "sha256"; timestampUrl = $env:WINDOWS_TIMESTAMP_URL } } } | ConvertTo-Json -Depth 5
+          Set-Content -Path desktop/src-tauri/tauri.windows.conf.json -Value $conf -Encoding utf8
+      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TRELLIS_GOOGLE_CLIENT_ID: ${{ vars.TRELLIS_GOOGLE_CLIENT_ID }}
+          TRELLIS_GOOGLE_CLIENT_ID_DESKTOP: ${{ vars.TRELLIS_GOOGLE_CLIENT_ID_DESKTOP }}
+        with:
+          projectPath: desktop
+          releaseId: ${{ needs.create-release.outputs.release_id }}
+          args: ${{ matrix.args }}
+
+  android:
+    needs: create-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # attach the APK to the draft release
+    env:
+      HAS_ANDROID_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: mobile/package-lock.json
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+      - name: Build the web bundle
+        env:
+          TRELLIS_GOOGLE_CLIENT_ID: ${{ vars.TRELLIS_GOOGLE_CLIENT_ID }}
+          TRELLIS_GOOGLE_CLIENT_ID_ANDROID: ${{ vars.TRELLIS_GOOGLE_CLIENT_ID_ANDROID }}
+        run: |
+          npm ci
+          node scripts/build-web.js mobile
+      - name: Generate and patch the Android project (version from package.json), then cap sync
+        working-directory: mobile
+        run: |
+          npm ci
+          node scripts/setup-native.js android --no-sync
+          npx cap sync android
+      - name: Release keystore
+        if: env.HAS_ANDROID_KEY == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+      - name: Build signed release APK
+        if: env.HAS_ANDROID_KEY == 'true'
+        working-directory: mobile/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Trellis-$TAG-android.apk"
+          rm -f "$RUNNER_TEMP/release.keystore"
+      - name: Build debug APK (no signing secrets)
+        if: env.HAS_ANDROID_KEY != 'true'
+        working-directory: mobile/android
+        env:
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/Trellis-$TAG-android-debug.apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-apk
+          path: ${{ runner.temp }}/Trellis-*.apk
+      - name: Attach to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP"/Trellis-*.apk --clobber --repo "$GITHUB_REPOSITORY"
+
+  ios:
+    needs: create-release
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # attach the archive / IPA to the draft release
+    env:
+      HAS_IOS_SIGNING: ${{ secrets.APPLE_CERT_P12_BASE64 != '' && secrets.APPLE_PROVISIONING_PROFILE_BASE64 != '' && secrets.APPLE_TEAM_ID != '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the web bundle
+        env:
+          TRELLIS_GOOGLE_CLIENT_ID: ${{ vars.TRELLIS_GOOGLE_CLIENT_ID }}
+          TRELLIS_GOOGLE_CLIENT_ID_IOS: ${{ vars.TRELLIS_GOOGLE_CLIENT_ID_IOS }}
+        run: |
+          npm ci
+          node scripts/build-web.js mobile
+      - name: Generate and patch the iOS project (version from package.json), then cap sync (pod install)
+        working-directory: mobile
+        env:
+          TRELLIS_GOOGLE_IOS_SCHEME: ${{ vars.TRELLIS_GOOGLE_IOS_SCHEME }}
+        run: |
+          npm ci
+          node scripts/setup-native.js ios --no-sync
+          npx cap sync ios
+      - name: Unsigned archive
+        working-directory: mobile/ios/App
+        env:
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Trellis.xcarchive" archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          cd "$RUNNER_TEMP" && ditto -c -k --keepParent Trellis.xcarchive "Trellis-$TAG-ios-unsigned.xcarchive.zip"
+      - name: Import signing certificate and provisioning profile
+        if: env.HAS_IOS_SIGNING == 'true'
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          KC="$RUNNER_TEMP/build.keychain-db"; KCPASS=$(uuidgen)
+          echo "$APPLE_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KCPASS" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KCPASS" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KCPASS" "$KC"
+          KEYCHAINS=()
+          while IFS= read -r k; do k="${k#"${k%%[![:space:]]*}"}"; k="${k#\"}"; KEYCHAINS+=("${k%\"}"); done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$KC" "${KEYCHAINS[@]}"
+          echo "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          UUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' "$RUNNER_TEMP/profile.plist")
+          NAME=$(/usr/libexec/PlistBuddy -c 'Print Name' "$RUNNER_TEMP/profile.plist")
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp "$RUNNER_TEMP/profile.mobileprovision" ~/Library/MobileDevice/Provisioning\ Profiles/"$UUID".mobileprovision
+          echo "PROFILE_NAME=$NAME" >> "$GITHUB_ENV"
+          if /usr/libexec/PlistBuddy -c 'Print ProvisionsAllDevices' "$RUNNER_TEMP/profile.plist" >/dev/null 2>&1; then echo "EXPORT_METHOD=enterprise" >> "$GITHUB_ENV";
+          elif /usr/libexec/PlistBuddy -c 'Print ProvisionedDevices' "$RUNNER_TEMP/profile.plist" >/dev/null 2>&1; then echo "EXPORT_METHOD=ad-hoc" >> "$GITHUB_ENV";
+          else echo "EXPORT_METHOD=app-store" >> "$GITHUB_ENV"; fi
+      - name: Signed IPA
+        if: env.HAS_IOS_SIGNING == 'true'
+        working-directory: mobile/ios/App
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/TrellisSigned.xcarchive" archive \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>$EXPORT_METHOD</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key><dict><key>app.trellis.tasks</key><string>$PROFILE_NAME</string></dict>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/TrellisSigned.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/ipa"
+          cp "$RUNNER_TEMP"/ipa/*.ipa "$RUNNER_TEMP/Trellis-$TAG-ios.ipa"
+      - name: Remove the signing keychain
+        if: always() && env.HAS_IOS_SIGNING == 'true'
+        run: security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios
+          path: |
+            ${{ runner.temp }}/Trellis-*.zip
+            ${{ runner.temp }}/Trellis-*.ipa
+          if-no-files-found: ignore
+      - name: Attach to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          gh release upload "$TAG" "$RUNNER_TEMP"/Trellis-*.zip "$RUNNER_TEMP"/Trellis-*.ipa --clobber --repo "$GITHUB_REPOSITORY"
+
+  # After every platform job (also when one failed, so the others still get checksums): the SBOM, SHA256SUMS over every
+  # asset on the draft release, and a build-provenance attestation per file (`gh attestation verify <file> --repo …`).
+  checksums:
+    needs: [create-release, desktop, android, ios]
+    if: ${{ !cancelled() && needs.create-release.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # download and upload release assets
+      id-token: write # sign the attestations (Sigstore)
+      attestations: write # store them on the repository
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.create-release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Software bill of materials (CycloneDX)
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" node scripts/sbom.js --out "$RUNNER_TEMP/release/trellis-$TAG-sbom.cdx.json"
+      - name: Download the draft release's assets
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release" --clobber
+          rm -f "$RUNNER_TEMP/release/SHA256SUMS"
+          ls -l "$RUNNER_TEMP/release"
+      - name: SHA256SUMS
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
+          cat SHA256SUMS
+      # Artifact attestations need a public repository (or GitHub Enterprise Cloud for private ones); elsewhere this step
+      # fails without stopping the release.
+      - name: Build-provenance attestations
+        continue-on-error: true
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: ${{ runner.temp }}/release/*
+      - name: Attach SHA256SUMS and the SBOM to the draft release
+        run: gh release upload "$TAG" "$RUNNER_TEMP/release/SHA256SUMS" "$RUNNER_TEMP/release/trellis-$TAG-sbom.cdx.json" --clobber --repo "$GITHUB_REPOSITORY"

@@ -1,0 +1,22 @@
+{
+ "target": "recur",
+ "sig": "PropertyError: next fluid due is a date: _ @ ",
+ "found": {
+  "seed": "2",
+  "iter": 1106
+ },
+ "note": "Medium: hostile recurrence rules (huge INTERVAL from ICS / CalDAV, non-numeric parts) hung forever or gave Invalid / far-future dates. Fixed in js/core/recur.js clean() and range limits.",
+ "input": {
+  "task": {
+   "recurrence": {
+    "freq": "month",
+    "interval": 1000000,
+    "nthWeekday": {
+     "n": -1,
+     "wd": 5
+    }
+   },
+   "due": "2026-11-15"
+  }
+ }
+}

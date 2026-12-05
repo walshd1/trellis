@@ -1,8 +1,8 @@
-/* Tests for the pure helpers in js/ui-sp.js — run: node test/ui-sp.test.js */
+/* Tests for the pure helpers in js/tasks/time-tracking.js — run: node test/ui-sp.test.js */
 "use strict";
 const assert = require("node:assert");
-const Recur = require("../js/recur.js");
-const SP = require("../js/ui-sp.js");
+const Recur = require("../js/core/recur.js");
+const SP = require("../js/tasks/time-tracking.js");
 
 let pass = 0; const fails = [];
 const test = (name, fn) => { try { fn(); pass++; } catch (e) { fails.push(`✗ ${name}\n    ${e.message}`); } };

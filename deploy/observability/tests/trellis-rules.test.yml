@@ -1,0 +1,172 @@
+# promtool unit tests for the Trellis alert and SLO rules (package o-ops).
+# Run: promtool test rules deploy/observability/tests/trellis-rules.test.yml
+#   (or node --test deploy/test/tools.test.js, which runs promtool from the pinned Prometheus image).
+rule_files:
+  - ../rules/trellis-alerts.rules.yml
+  - ../rules/trellis-slo.rules.yml
+evaluation_interval: 1m
+
+tests:
+  # A node that stops answering scrapes pages after 2 minutes, not before.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="trellis-node", instance="node-a:9464"}'
+        values: '1 1 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: TrellisNodeDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: TrellisNodeDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: trellis-node, instance: "node-a:9464" }
+            exp_annotations:
+              summary: A Trellis node (or standby) does not answer metrics scrapes
+              description: "node-a:9464 has been unreachable for 2 minutes."
+              runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisnodedown
+
+  # Split brain: both servers of a pair report the primary role.
+  - interval: 1m
+    input_series:
+      - series: 'trellis_ha_role{role="primary", instance="a", trellis_pair="main"}'
+        values: '1x5'
+      - series: 'trellis_ha_role{role="primary", instance="b", trellis_pair="main"}'
+        values: '0 0 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: TrellisTwoPrimaries
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: TrellisTwoPrimaries
+        exp_alerts:
+          - exp_labels: { severity: critical, trellis_pair: main }
+            exp_annotations:
+              summary: Two Trellis servers of one pair both act as primary
+              description: "Pair main has two primaries: split brain. Cut one off now."
+              runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellistwoprimaries
+
+  # A standby two minutes behind warns after 5 minutes; a primary's lag gauge never counts.
+  - interval: 1m
+    input_series:
+      - series: 'trellis_ha_replication_lag_seconds{instance="s"}'
+        values: '120x10'
+      - series: 'trellis_ha_role{role="standby", instance="s"}'
+        values: '1x10'
+      - series: 'trellis_ha_replication_lag_seconds{instance="p"}'
+        values: '120x10'
+      - series: 'trellis_ha_role{role="standby", instance="p"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: TrellisStandbyLagHigh
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: s }
+            exp_annotations:
+              summary: A Trellis standby is more than a minute behind its primary
+              description: "s last caught up 2m 0s ago; a failover now would lose that much."
+              runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisstandbylaghigh
+
+  # Disk 95 % full is critical; the audit chain breaking pages at once.
+  - interval: 1m
+    input_series:
+      - series: 'trellis_data_disk_total_bytes{instance="n"}'
+        values: '1000x10'
+      - series: 'trellis_data_disk_available_bytes{instance="n"}'
+        values: '50x10'
+      - series: 'trellis_audit_chain_ok{instance="n"}'
+        values: '1 1 0 0'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: TrellisDiskUsageCritical
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: n }
+            exp_annotations:
+              summary: The data volume of a Trellis server is more than 90 % full
+              description: "n: 95% used; writes fail when it is full."
+              runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisdiskusagecritical
+      - eval_time: 1m
+        alertname: TrellisAuditChainBroken
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: TrellisAuditChainBroken
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: n }
+            exp_annotations:
+              summary: The audit log's hash chain does not verify
+              description: "n: a line of _audit.log was edited, removed or inserted. Treat it as a possible intrusion."
+              runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisauditchainbroken
+
+  # Proxy view of a node (cluster): the series comes from the proxies, labelled by node.
+  - interval: 1m
+    input_series:
+      - series: 'trellis_proxy_node_ready{node="n1", instance="proxy-a"}'
+        values: '0x10'
+      - series: 'trellis_proxy_node_ready{node="n2", instance="proxy-a"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: TrellisProxyNodeNotReady
+        exp_alerts:
+          - exp_labels: { severity: critical, node: n1 }
+            exp_annotations:
+              summary: The routing proxies see a Trellis node that is not ready
+              description: "Node n1 answers /ready with an error: its libraries cannot sync."
+              runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisproxynodenotready
+
+  # SLO: 20 % of sync requests failing burns the 99.9 % budget at 200x: the fast burn alert pages; the recording
+  # rules give the error ratio and the p99.
+  - interval: 1m
+    input_series:
+      - series: 'trellis_sync_requests_total{op="delta", outcome="ok", instance="n"}'
+        values: '0+480x400'
+      - series: 'trellis_sync_requests_total{op="delta", outcome="error", instance="n"}'
+        values: '0+120x400'
+      - series: 'trellis_sync_duration_seconds_bucket{op="delta", le="0.3", instance="n"}'
+        values: '0+600x400'
+      - series: 'trellis_sync_duration_seconds_bucket{op="delta", le="+Inf", instance="n"}'
+        values: '0+600x400'
+      - series: 'trellis_sync_duration_seconds_count{op="delta", instance="n"}'
+        values: '0+600x400'
+    promql_expr_test:
+      - expr: trellis:sync_errors:ratio_rate5m
+        eval_time: 2h
+        exp_samples:
+          - labels: 'trellis:sync_errors:ratio_rate5m'
+            value: 0.2
+      - expr: trellis:sync_slow:ratio_rate1h
+        eval_time: 2h
+        exp_samples:
+          - labels: 'trellis:sync_slow:ratio_rate1h'
+            value: 0
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: TrellisSyncAvailabilityBurnFast
+        exp_alerts:
+          - exp_labels: { severity: critical, slo: sync-availability }
+            exp_annotations:
+              summary: Sync requests are failing fast enough to use the monthly error budget within days
+              description: "20% of sync requests answer with a server error (objective: 99.9 % succeed)."
+              runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellissyncavailabilityburnfast
+      - eval_time: 2h
+        alertname: TrellisSyncLatencyBurnFast
+        exp_alerts: []
+
+  # A healthy pair raises nothing.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="trellis-node", instance="a"}'
+        values: '1x30'
+      - series: 'trellis_ready{job="trellis-node", instance="a", trellis_pair="main"}'
+        values: '1x30'
+      - series: 'trellis_ha_role{role="primary", instance="a", trellis_pair="main"}'
+        values: '1x30'
+      - series: 'trellis_sync_requests_total{op="delta", outcome="ok", instance="a"}'
+        values: '0+100x30'
+      - series: 'trellis_sync_requests_total{op="delta", outcome="error", instance="a"}'
+        values: '0x30'
+    alert_rule_test:
+      - { eval_time: 30m, alertname: TrellisNodeDown, exp_alerts: [] }
+      - { eval_time: 30m, alertname: TrellisNotReady, exp_alerts: [] }
+      - { eval_time: 30m, alertname: TrellisNoReadyPrimary, exp_alerts: [] }
+      - { eval_time: 30m, alertname: TrellisTwoPrimaries, exp_alerts: [] }
+      - { eval_time: 30m, alertname: TrellisSyncAvailabilityBurnFast, exp_alerts: [] }

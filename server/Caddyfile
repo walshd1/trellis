@@ -1,0 +1,12 @@
+{$TRELLIS_SYNC_DOMAIN} {
+	encode gzip
+	request_body {
+		# keep >= TRELLIS_SYNC_MAX_BODY / TRELLIS_SYNC_MAX_ATTACHMENT_BYTES
+		max_size 60MB
+	}
+	reverse_proxy trellis-sync:8787
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

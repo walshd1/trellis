@@ -1,0 +1,13 @@
+{
+ "target": "plane",
+ "sig": "PropertyError: a task's assignee is a string @ ",
+ "found": {
+  "seed": "1",
+  "iter": 132
+ },
+ "note": "Low-medium: wrong types and prototype names (labels called \"constructor\") crashed the Plane-style import or leaked built-ins into tags. Fixed in js/plane/importers.js.",
+ "input": {
+  "fmt": "any",
+  "text": "{\"issues\":[{\"key\":\"AB\",\"fields\":{\"sums\":{\"namy\":{\"key\":\"new\"}},\"pr\":{\"name\":\"High\"},\"s\":[\"\"],\"assignee\":{\"displayName\":{\"v\":\"Ann\"}},\"don\":{\"ttent\":[{}]}}}]}"
+ }
+}

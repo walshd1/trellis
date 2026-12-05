@@ -1,0 +1,13 @@
+{
+ "target": "jira-omni",
+ "sig": "TypeError: Cannot set properties of undefined (setting _) @ app/js/integrations/jira-omni.js",
+ "found": {
+  "seed": "1",
+  "iter": 1653
+ },
+ "note": "Low-medium: wrong types in Jira / OmniFocus / OmniPlan data crashed the import or gave non-string fields. Fixed in js/integrations/jira-omni.js.",
+ "input": {
+  "fmt": "ofjson",
+  "text": "{\"metadata\":{\"fos\":[{\"e\":{\"c\":{\"pre\":{\"luted\":1}}},\"pare\":\"Dk\"}],\"projects\":[{\"id\":\"\\r\",\"note\":\" hold\"}]},\"tasks\":[]}"
+ }
+}

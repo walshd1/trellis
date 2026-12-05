@@ -1,0 +1,18 @@
+{
+ "target": "server",
+ "sig": "PropertyError: N on DELETE //: handler error {_:_,_:\"TypeError: Invalid URL\\n    at new URL (node:internal/url:N:N)\\n    at route (/hom @ server/src/app.js:927:20)\\n    at Server.emit (node:events:519:28)\\n    at parserOnIncoming (node:_http_server:1186:12)\\n    at HTT",
+ "found": {
+  "seed": "1",
+  "iter": 964
+ },
+ "note": "Medium: a request path starting \"//\" or \"/\\\\\" gave 500 Invalid URL and stalled the keep-alive connection. Fixed in server/src/app.js (route URL).",
+ "input": {
+  "route": 65,
+  "method": "DELETE",
+  "path": "//",
+  "auth": "basicA",
+  "ctype": null,
+  "body": true,
+  "headers": {}
+ }
+}

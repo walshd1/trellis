@@ -1,0 +1,12 @@
+{
+ "target": "device-auth",
+ "sig": "PropertyError: open() of a tampered box throws a plain Error, not OperationError: The operation failed for an operation-specific reason @ ",
+ "found": {
+  "seed": "1",
+  "iter": 2
+ },
+ "note": "Low: a tampered device-auth box leaked DOMException / TypeError (and odd base64 lengths were accepted) instead of a plain refusal. Fixed in lib/device-auth.js (openBox wrapper, unb64u length check).",
+ "input": {
+  "part": "ctx"
+ }
+}

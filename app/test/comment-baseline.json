@@ -1,0 +1,112 @@
+{
+  "note": "Ratchet for app/test/comments.test.js: per folder, the documented share of module-level functions of at least 160 bytes may not fall, and the count of files without a full header may not rise. Regenerate with `node scripts/comment-metrics.js --write-baseline` after improving them.",
+  "total": 99.6,
+  "thin": 0,
+  "folders": {
+    "ai": {
+      "pct": 100,
+      "big": 168,
+      "bigDoc": 168
+    },
+    "calendar": {
+      "pct": 100,
+      "big": 84,
+      "bigDoc": 84
+    },
+    "core": {
+      "pct": 100,
+      "big": 374,
+      "bigDoc": 374
+    },
+    "i18n": {
+      "pct": 100,
+      "big": 41,
+      "bigDoc": 41
+    },
+    "integrations": {
+      "pct": 100,
+      "big": 242,
+      "bigDoc": 242
+    },
+    "io": {
+      "pct": 100,
+      "big": 216,
+      "bigDoc": 216
+    },
+    "lib": {
+      "pct": 95,
+      "big": 341,
+      "bigDoc": 324
+    },
+    "notes": {
+      "pct": 100,
+      "big": 786,
+      "bigDoc": 786
+    },
+    "objects": {
+      "pct": 100,
+      "big": 126,
+      "bigDoc": 126
+    },
+    "plane": {
+      "pct": 100,
+      "big": 117,
+      "bigDoc": 117
+    },
+    "platform": {
+      "pct": 100,
+      "big": 161,
+      "bigDoc": 161
+    },
+    "projects": {
+      "pct": 100,
+      "big": 208,
+      "bigDoc": 208
+    },
+    "review": {
+      "pct": 100,
+      "big": 91,
+      "bigDoc": 91
+    },
+    "security": {
+      "pct": 100,
+      "big": 72,
+      "bigDoc": 72
+    },
+    "settings": {
+      "pct": 100,
+      "big": 118,
+      "bigDoc": 118
+    },
+    "spaces": {
+      "pct": 100,
+      "big": 256,
+      "bigDoc": 256
+    },
+    "sync": {
+      "pct": 100,
+      "big": 179,
+      "bigDoc": 179
+    },
+    "tasks": {
+      "pct": 100,
+      "big": 508,
+      "bigDoc": 508
+    },
+    "taskwarrior": {
+      "pct": 100,
+      "big": 96,
+      "bigDoc": 96
+    },
+    "views": {
+      "pct": 100,
+      "big": 96,
+      "bigDoc": 96
+    },
+    "whiteboard": {
+      "pct": 99.2,
+      "big": 125,
+      "bigDoc": 124
+    }
+  }
+}

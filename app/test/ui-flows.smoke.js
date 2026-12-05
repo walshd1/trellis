@@ -1,4 +1,4 @@
-/* Playwright smoke test for js/ui-flows.js. Run: node test/ui-flows.smoke.js
+/* Playwright smoke test for js/review/flows.js. Run: node test/ui-flows.smoke.js
    Loads index.html when it exists; otherwise builds a throwaway harness (test/flows-harness.html)
    from the v1 stylesheet plus minimal stubs for functions owned by other UI files. */
 const fs = require("fs");
@@ -6,12 +6,13 @@ const path = require("path");
 const { chromium } = require("playwright");
 
 const ROOT = path.join(__dirname, "..");
-const JS = ["engine", "recur", "parse", "importers", "core", "ui-base", "ui-flows"].filter(n => fs.existsSync(path.join(ROOT, "js", n + ".js")));
+const JS = ["js/core/engine.js", "js/core/recur.js", "js/core/parse.js", "js/io/importers.js", "js/core/ids.js", "js/core/store.js", "js/core/core.js", "js/core/ui-base.js", "js/review/flows.js"];
+for (const f of JS) if (!fs.existsSync(path.join(ROOT, f))) throw new Error("ui-flows harness: " + f + " is missing");
 
 function buildHarness() {
   const v1 = fs.readFileSync(path.join(ROOT, "trellis.html"), "utf8");
   const css = v1.slice(v1.indexOf("<style>"), v1.indexOf("</style>") + 8);
-  const stubQA = fs.existsSync(path.join(ROOT, "js/parse.js")) ? "" : `<script>
+  const stubQA = fs.existsSync(path.join(ROOT, "js/core/parse.js")) ? "" : `<script>
   // Minimal QuickAdd stand-in (parse.js not built yet): @context, #tag, +Project, /waiting
   const QuickAdd = { help: () => [["@ctx", "context"], ["#tag", "tag"], ["+Project", "project"]],
     parse(text, o) { let t = " " + text + " "; const r = { contexts: [], tags: [], reminders: [], links: [], chips: [], warnings: [] };
@@ -37,7 +38,7 @@ function buildHarness() {
   function go(route) { S.route = route; S.search = ""; document.getElementById("search").value = ""; render(); }
 </script>
 ${stubQA}
-${JS.map(n => `<script src="../js/${n}.js"></script>`).join("\n")}
+${JS.map(f => `<script src="../${f}"></script>`).join("\n")}
 <script>
   ACT.toggle = (el, e) => { e.stopPropagation(); toggleDone(el.dataset.id); };
   ACT.focus = (el, e) => { e.stopPropagation(); const t = S.tasks[el.dataset.id]; updateTask(t.id, { focused: !t.focused }); };
@@ -96,7 +97,8 @@ task,Buy milk,,2,1,,,every week,en,
 
   // ---------- 1. clarify ----------
   console.log("clarify");
-  await ev(() => go("inbox"));
+  // This suite types Trellis-style tokens (+tag, #Project); Mindwtr-style coverage lives in mindwtr-gaps.smoke.js.
+  await ev(() => { S.settings.quickAddMode = "trellis"; saveSettings(); go("inbox"); });
   await page.click('[data-act="process"]');
   await page.waitForSelector("#flClTitle");
   check(await page.inputValue("#flClTitle") === "Plan the summer vacation", "first inbox item is shown");
@@ -157,8 +159,14 @@ task,Buy milk,,2,1,,,every week,en,
 
   // ---------- 3. weekly review ----------
   console.log("weekly review");
-  await ev(() => go("review"));
+  await ev(() => go("review-home")); await page.waitForSelector(".rh-card");
+  check(await page.locator(".rh-card").count() === 2 && await page.locator('.rh-card [data-route="review"]').count() === 1 && await page.locator('.rh-card [data-route="daily"]').count() === 1, "review overview: daily + weekly cards");
+  await page.click('[data-do="rh-pick"][data-v="noNext"]'); await page.waitForTimeout(60);
+  check(await page.locator('#viewBody .row', { hasText: "Garden" }).count() === 1, "review overview: projects without a next action filter");
+  check(await page.locator('#side [data-route="review-home"]').count() === 1 && await page.locator('#side [data-route="review"]').count() === 0, "sidebar has one Review entry");
+  await page.click('.rh-card [data-route="review"]');
   await page.waitForSelector('[data-step="inbox"]');
+  check(/Step 1 of 7/.test(await page.textContent(".fl-stepof")) && await page.locator('.fl-bar[role="progressbar"]').count() === 1, "wizard shows Step N of M and a progress bar");
   await page.click('[data-do="rv-nav"][data-v="1"]'); await page.waitForTimeout(60);
   check(await page.locator(".fl-skip", { hasText: "Nothing stale — skipped" }).count() === 1, "empty stale step skipped with message");
   check(await page.locator('[data-step="waiting"]').count() === 1, "lands on Waiting For");
@@ -229,18 +237,24 @@ task,Buy milk,,2,1,,,every week,en,
   // ---------- 7. settings ----------
   console.log("settings");
   await page.click('[data-act="settings"]');
-  await page.waitForSelector('[data-flm="settings"]');
-  await page.click('summary:has-text("Clarify")');
+  await page.waitForSelector('#viewBody .st-page');
+  check(await ev(() => S.route === "settings" && document.querySelectorAll("#viewBody .st-cats .nav").length === 14), "settings is a routed page with 14 categories");
+  await page.click('.st-cats [data-route="settings/focus"]'); await page.waitForSelector('[data-sec="clarify"]');
   await page.click('[data-do="set-btn"][data-v="quick"]');
   check(await ev(() => S.settings.clarifyMode) === "quick", "clarify mode → quick");
   await page.locator('input[data-k="clarifySteps.twoMin"]').uncheck();
   check(await ev(() => S.settings.clarifySteps.twoMin === false), "step toggle saved");
-  await page.click('summary:has-text("Focus")');
-  await page.fill('input[data-k="focusLimit"]', "3"); await page.press('input[data-k="focusLimit"]', "Enter"); await page.locator('summary:has-text("Focus")').click();
+  await page.fill('input[data-k="focusLimit"]', "3"); await page.press('input[data-k="focusLimit"]', "Enter"); await page.locator('.st-pane h2').click();
   check(await ev(() => S.settings.focusLimit) === 3, "focus limit saved");
+  await page.click('.st-cats [data-route="settings/quickadd"]'); await page.waitForSelector('[data-sec="qa"]');
   await page.locator('input[data-k="quickAddMode"][value="mindwtr"]').check();
   check(await ev(() => S.settings.quickAddMode) === "mindwtr", "quick add mode saved");
-  await page.click('#modalWrap [data-act="close-modal"]');
+  await page.click('.st-cats [data-route="settings/appearance"]'); await page.waitForSelector('[data-sec="look"]');
+  await page.click('[data-act="set-theme"][data-v="dark"]');
+  check(await ev(() => document.documentElement.dataset.theme === "dark" && JSON.parse(localStorage.getItem("trellis-layout-v1")).theme === "dark"), "theme: dark sets data-theme and is stored per device");
+  await page.click('[data-act="set-theme"][data-v="system"]');
+  check(await ev(() => !document.documentElement.dataset.theme), "theme: system clears data-theme");
+  await ev(() => go("inbox")); await page.waitForTimeout(60);
   await page.click('[data-act="process"]'); await page.waitForSelector("#flClTitle");
   check(await page.locator('[data-do="cl-qstatus"]').count() >= 3 && await page.locator('[data-do="cl-qstatus"][data-v="done"]').count() === 0, "quick mode screen honours hidden 2-minute step");
   await page.locator('[data-do="cl-qstatus"][data-v="someday"]').click();
@@ -252,15 +266,18 @@ task,Buy milk,,2,1,,,every week,en,
 
   // ---------- 8. Todoist import ----------
   console.log("todoist import");
-  await page.click('[data-act="settings"]');
-  await page.click('summary:has-text("Import and export")');
+  await ev(() => go("settings/data")); await page.waitForSelector('[data-sec="import"]');
   await page.setInputFiles('input[data-do="imp-todoist"]', { name: "Groceries.csv", mimeType: "text/csv", buffer: Buffer.from(TODOIST) });
   await page.waitForSelector('[data-flm="import"]');
-  check(await page.locator(".fl-kpi", { hasText: "tasks" }).first().textContent().then(s => s.includes("2")), "preview counts 2 tasks");
-  check(await page.locator(".fl-warn", { hasText: "recurring" }).count() === 1, "preview shows warnings");
+  // Updated (wave G, round-11 Todoist N3): INDENT 2 is a sub-task, not a checklist step, so "Buy pears" counts as a task.
+  check(await page.locator(".fl-kpi", { hasText: "tasks" }).first().textContent().then(s => s.includes("3")), "preview counts 3 tasks");
+  // Updated (wave 5, Todoist 95 / W5D-04): "every week" now imports as a weekly repeat instead of a "kept as text" warning.
+  check(await page.locator(".fl-warn", { hasText: "recurring" }).count() === 0, "recurring Todoist dates import without a warning");
   await clickDo("imp-apply");
-  const imp = await ev(() => { const p = Object.values(S.projects).find(x => x.name === "Groceries"); const a = Object.values(S.tasks).find(t => t.title === "Buy apples"); return { p: !!p && p.sections.length === 2, a: a && a.projectId === p.id && a.sectionId === p.sections[0].id && a.priority === 4 && a.steps.length === 1 && a.tags.includes("shop") }; });
-  check(imp.p && imp.a, "apply creates project, sections, task fields, checklist");
+  const imp = await ev(() => { const p = Object.values(S.projects).find(x => x.name === "Groceries"); const a = Object.values(S.tasks).find(t => t.title === "Buy apples"); return { p: !!p && p.sections.length === 2, a: a && a.projectId === p.id && a.sectionId === p.sections[0].id && a.priority === 4 && a.tags.includes("shop"), sub: (() => { const s = Object.values(S.tasks).find(t => t.title === "Buy pears"); return !!(s && a && (a.relations || []).some(r => r.taskId === s.id && r.kind === "subtask")); })() }; });
+  check(imp.p && imp.a, "apply creates project, sections, task fields");
+  check(imp.sub, "the indented row becomes a sub-task of the row above");
+  check(await ev(() => { const m = Object.values(S.tasks).find(t => t.title === "Buy milk"); return !!(m && m.recurrence && m.recurrence.freq === "week"); }), "the recurring Todoist task keeps its weekly repeat");
   await clickDo("imp-undo");
   check(await ev(() => !Object.values(S.projects).some(x => x.name === "Groceries") && !Object.values(S.tasks).some(t => t.title === "Buy apples")), "undo import removes everything");
 
@@ -284,15 +301,19 @@ task,Buy milk,,2,1,,,every week,en,
   console.log("examples + layout");
   await ev(() => ACT.examples());
   check(await ev(() => Object.values(S.tasks).filter(t => (t.tags || []).includes("example")).length >= 15 && Object.values(S.projects).some(p => p.flow === "seq-section")), "examples loaded");
+  await ev(() => checkReminders()); await page.waitForTimeout(60);
+  check(await ev(() => !S.alerts.some(a => a.type === "task" && S.tasks[a.id] && (S.tasks[a.id].tags || []).includes("example"))), "example data raises no missed reminders");
   await page.setViewportSize({ width: 400, height: 800 });
-  for (const r of ["review", "daily", "people", "contexts"]) {
+  for (const r of ["review", "daily", "review-home", "people", "contexts"]) {
     await ev(x => go(x), r); await page.waitForTimeout(60);
     const w = await ev(() => [document.documentElement.scrollWidth, document.getElementById("viewBody").scrollWidth]);
     check(w[0] <= 400 && w[1] <= 400, `no horizontal scroll at 400px on ${r}`);
   }
-  await page.click('[data-act="settings"]'); await page.click('summary:has-text("Data")');
-  const mw = await ev(() => [document.querySelector("#modalWrap .modal").scrollWidth, document.querySelector("#modalWrap .modal").clientWidth]);
-  check(mw[0] <= mw[1] + 1, "settings modal fits at 400px");
+  await ev(() => go("settings")); await page.waitForTimeout(60);
+  check(await ev(() => getComputedStyle(document.querySelector(".st-pane")).display === "none" && getComputedStyle(document.querySelector(".st-cats")).display !== "none"), "phone settings: category list first");
+  await ev(() => go("settings/data")); await page.waitForTimeout(60);
+  const mw = await ev(() => [document.documentElement.scrollWidth, document.getElementById("viewBody").scrollWidth, getComputedStyle(document.querySelector(".st-cats")).display]);
+  check(mw[0] <= 400 && mw[1] <= 400 && mw[2] === "none", "settings page fits at 400px (category drilled in)");
   await clickDo("rm-examples"); await clickDo("rm-examples");
   check(await ev(() => !Object.values(S.tasks).some(t => (t.tags || []).includes("example"))), "remove example tasks");
   await page.emulateMedia({ colorScheme: "dark" });

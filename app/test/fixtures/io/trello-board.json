@@ -1,0 +1,14 @@
+{"id": "5f0000000000000000000001", "name": "Website relaunch", "desc": "Board for the sample relaunch", "shortUrl": "https://trello.com/b/EXAMPLE1", "prefs": {"background": "blue"},
+ "lists": [{"id": "L1", "name": "Backlog", "closed": false, "pos": 1}, {"id": "L2", "name": "In progress", "closed": false, "pos": 2}, {"id": "L3", "name": "Done", "closed": false, "pos": 3}, {"id": "L4", "name": "Old ideas", "closed": true, "pos": 4}],
+ "members": [{"id": "M1", "fullName": "Alex Sample", "username": "alexs"}],
+ "labels": [{"id": "B1", "name": "Design", "color": "green"}],
+ "cards": [
+   {"id": "64b0f0a0aaaaaaaaaaaaaaaa", "name": "Draft homepage copy", "desc": "Keep it short", "idList": "L1", "closed": false, "pos": 1, "due": "2026-11-21T17:00:00.000Z", "dueComplete": false, "start": null,
+    "labels": [{"id": "B1", "name": "Design", "color": "green"}, {"id": "B2", "name": "", "color": "red"}], "idMembers": ["M1"], "idChecklists": ["C1"], "shortUrl": "https://trello.com/c/EXAMPLEa", "attachments": [{"name": "Brief", "url": "https://example.com/brief", "isUpload": false}]},
+   {"id": "64b0f0a0bbbbbbbbbbbbbbbb", "name": "Pick fonts", "desc": "", "idList": "L2", "closed": false, "pos": 2, "due": "2026-11-18T12:00:00.000Z", "dueComplete": true, "labels": [], "idMembers": [], "idChecklists": []},
+   {"id": "64b0f0a0cccccccccccccccc", "name": "Set up hosting", "desc": "", "idList": "L3", "closed": false, "pos": 3, "labels": [], "idChecklists": []},
+   {"id": "64b0f0a0dddddddddddddddd", "name": "Archived card", "idList": "L1", "closed": true, "pos": 4, "labels": []},
+   {"id": "64b0f0a0eeeeeeeeeeeeeeee", "name": "Card in archived list", "idList": "L4", "closed": false, "pos": 5, "labels": []}
+ ],
+ "checklists": [{"id": "C1", "idCard": "64b0f0a0aaaaaaaaaaaaaaaa", "name": "Sections", "checkItems": [{"name": "Hero", "state": "complete", "pos": 1}, {"name": "Pricing", "state": "incomplete", "pos": 2}]}],
+ "actions": [{"type": "commentCard", "data": {"card": {"id": "64b0f0a0aaaaaaaaaaaaaaaa"}, "text": "Use the new tagline"}, "memberCreator": {"fullName": "Alex Sample"}}]}

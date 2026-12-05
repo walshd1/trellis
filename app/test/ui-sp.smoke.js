@@ -1,4 +1,4 @@
-/* Smoke test for js/ui-sp.js (+ focus timer in ui-views.js, capacity flow in ui-calendar.js).
+/* Smoke test for js/tasks/time-tracking.js (+ focus timer in js/views/views.js, capacity flow in js/calendar/calendar.js).
    Run: node test/ui-sp.smoke.js [--shots] */
 const { chromium } = require("playwright");
 const path = require("path");
@@ -45,7 +45,7 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
   });
 
   /* 1. time tracker */
-  await ev(() => go("myday")); await tick(300);
+  await ev(() => { POMO.kind = "flowtime"; go("myday"); }); await tick(300); // stopwatch mode: in Pomodoro mode the row play starts a focus session (mindwtr-gaps.smoke.js)
   ok("strip shown on My Day", await page.locator("#spStrip").count() === 1);
   ok("row play buttons", await page.locator('#viewBody [data-act="sp-play"]').count() >= 3);
   await page.locator(`#viewBody .row[data-id="${ids.b}"] [data-act="sp-play"]`).click();
@@ -108,6 +108,10 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
   await ev(() => { document.getElementById("alerts").querySelector('[data-act="sp-brk"][data-v="did"]').click(); });
   ok("already did resets + credits break", await ev(() => SPX.noBreak < 5 && S.settings.workDays[spDay()].bt >= 300));
   // idle: no activity for 5+ minutes
+  // Deterministic: the task must hold more tracked time today than the 12 idle minutes subtracted below. Otherwise the
+  // subtraction empties the day (tsd entry deleted → undefined) and the check depended on how much time had leaked in
+  // from the naturally ticking fake clock across the reload above.
+  await ev(id => { const t = S.tasks[id]; t.tsd[spDay()] = (t.tsd[spDay()] || 0) + 30 * 60; }, ids.b);
   const secBefore = await ev(id => S.tasks[id].tsd[spDay()], ids.b);
   await ev(() => { SPX.lastActivity = Date.now() - 12 * 60000; }); await tick(1100);
   ok("idle detected", await ev(() => !!SPX.idle));
@@ -115,7 +119,7 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
   ok("idle dialog shown", /You were away for/.test(await page.locator("#modalWrap").innerText()));
   await page.click('[data-act="sp-idle-choice"][data-v="break"]'); await page.click('[data-act="sp-idle-ok"]'); await tick(200);
   const secAfter = await ev(id => S.tasks[id].tsd[spDay()], ids.b);
-  ok("idle as break subtracts time from task", secAfter < secBefore, [secBefore, secAfter]);
+  ok("idle as break subtracts time from task", typeof secAfter === "number" && secAfter < secBefore && secBefore - secAfter >= 12 * 60 - 5, [secBefore, secAfter]);
   ok("idle break added to day's breaks", await ev(() => S.settings.workDays[spDay()].b >= 2));
 
   /* 3. Finish day */
@@ -174,6 +178,8 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
 
   /* 5. Focus modes */
   await ev(() => { document.activeElement && document.activeElement.blur(); go("focus"); }); await tick(300);
+  ok("timer panel off by default", await page.locator('[data-act="pomo-kind"]').count() === 0);
+  await page.click('[data-act="focus-timer"]'); await tick(100);
   ok("focus panel modes", await page.locator('[data-act="pomo-kind"]').count() === 3);
   await ev(id => { S.ui.focusTask = id; spStop({ silent: true }); }, ids.b); await ev(() => renderBody());
   await page.click('[data-act="pomo-toggle"]'); await tick(500);
@@ -239,7 +245,9 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
   ok("move to Eliminate removes tags", await ev(id => !S.tasks[id].tags.includes("urgent") && !S.tasks[id].tags.includes("important"), ids.b));
   // HTML5 drag & drop into Schedule
   const src = page.locator(`[data-sp-card="${ids.b}"] .row-title`); const dst = page.locator("[data-sp-panel] .col-h").nth(1);
+  await ev(() => { $("#alerts").style.visibility = "hidden"; }); // the reminder stack can cover the card (layout depends on start times, which snap to 5 min)
   await src.dragTo(dst); await tick(300);
+  await ev(() => { $("#alerts").style.visibility = ""; });
   ok("drag into Schedule adds important", await ev(id => S.tasks[id].tags.includes("important") && !S.tasks[id].tags.includes("urgent"), ids.b));
   await ev(() => go("boards")); await tick(100); await page.click('[data-act="sp-b-preset"][data-v="kanban"]'); await tick(200);
   const kb = await ev(() => S.settings.boards[1]);
@@ -280,7 +288,7 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
   await page.selectOption('#drawer [data-act-change="sp-behind"]', "all"); await tick(100);
   ok("behind setting saved", await ev(id => S.tasks[id].recurrence.behind === "all", ids.rep));
   await ev(() => closeDrawer());
-  await ev(id => { S.alerts.push({ type: "task", id, at: nowStr(), label: "Due now" }); renderAlerts(); }, ids.old); await tick(100);
+  await ev(id => { S.alerts = S.alerts.filter(a => a.id !== id); S.alerts.push({ type: "task", id, at: nowStr(), label: "Due now" }); renderAlerts(); }, ids.old); await tick(100); // one card for this task (its start reminder may already have fired)
   ok("reminder card extras", await page.locator(`#alerts .alert:has([data-act="al-done"][data-id="${ids.old}"]) [data-act="sp-al-start"]`).count() === 1 && await page.locator(`#alerts .alert:has([data-act="al-done"][data-id="${ids.old}"]) [data-act="sp-al-tomorrow"]`).count() === 1);
   await page.locator(`#alerts [data-act="sp-al-tomorrow"][data-id="${ids.old}"]`).click(); await tick(100);
   ok("tomorrow moves due", await ev(id => S.tasks[id].due === addDays(today(), 1), ids.old));

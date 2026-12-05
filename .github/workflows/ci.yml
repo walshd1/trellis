@@ -1,0 +1,236 @@
+name: CI
+
+# Fast jobs on every push (server tests, app unit tests, build-web, secrets scan, dependency audit), and the slow
+# Playwright smoke suites split over parallel shards so no single job runs the ~40-minute suite.
+# Actions are pinned by commit SHA (the comment names the release); Dependabot (.github/dependabot.yml) keeps them current.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A newer push to a pull request supersedes the old run; runs on main and tags always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  server:
+    name: Server tests (Node built-ins only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # The sync server has no runtime or dev dependencies (Node built-ins only), so there is nothing to install or audit.
+      # This step fails if a dependency is ever added, so the policy stays explicit.
+      - name: The server stays dependency-free
+        working-directory: server
+        run: |
+          node -e 'const p=require("./package.json"); const d=Object.keys(Object.assign({}, p.dependencies, p.devDependencies, p.optionalDependencies)); if (d.length) { console.error("server/ must not have dependencies: " + d.join(", ")); process.exit(1); }'
+      - name: Vendored app modules are current
+        working-directory: server
+        run: |
+          node scripts/vendor.js ../app
+          git diff --exit-code -- vendor || (echo "server/vendor is out of date: run 'node scripts/vendor.js ../app' in server/" && exit 1)
+      - name: Server tests (incl. security-*.test.js and ssrf.test.js)
+        working-directory: server
+        run: node --test test/*.test.js
+
+  deploy:
+    # Helm chart and rendered manifests (Kubernetes v1.31.4 schemas + policy), Compose / Dockerfile hardening, alert rules,
+    # runbooks and dashboards; promtool, amtool and caddy validate from their pinned images. The image itself is built,
+    # run and scanned by .github/workflows/container.yml. deploy/test/README.md.
+    name: Deploy configuration (Helm, Compose, alerts)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Generated files are current (rendered manifests, schemas, dashboards)
+        run: |
+          node scripts/k8s-render.js --check
+          node scripts/k8s-schemas.js --check
+          node scripts/grafana-dashboards.js --check
+      - name: Deploy tests
+        run: node --test deploy/test/k8s.test.js deploy/test/observability.test.js deploy/test/docker-static.test.js deploy/test/tools.test.js
+
+  app-unit:
+    name: App unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: One version everywhere (scripts/version.js --check)
+        run: node scripts/version.js --check
+      - name: Type check (files opted in with // @ts-check, app/tsconfig.check.json)
+        run: npm run typecheck
+      - name: Code map is current (docs/CODEMAP.md, scripts/codemap-areas.json)
+        run: node scripts/codemap.js --check
+      - name: Unit tests (app/test/*.test.js, including the architecture ratchet arch.test.js)
+        run: node scripts/run-tests.js --unit
+
+  build:
+    name: build-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Build script tests
+        run: node scripts/build-web.test.js
+      - name: Locale fallback scripts are current
+        run: node scripts/i18n-embed.js --check
+      - name: Build the PWA
+        run: node scripts/build-web.js pwa
+      - name: Platform smoke against the built PWA
+        run: node app/test/platform.smoke.js
+      - name: Software bill of materials (CycloneDX)
+        run: node scripts/sbom.js
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-pwa
+          path: |
+            dist/web-pwa
+            dist/sbom.cdx.json
+          retention-days: 7
+
+  smoke:
+    name: App smoke tests (shard ${{ matrix.shard }}/6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Smoke tests (Playwright), one shard
+        run: node scripts/run-tests.js --smoke --shard=${{ matrix.shard }}/6
+
+  secrets-scan:
+    name: Secrets scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
+      # A second, dependency-free check for the key shapes Trellis itself handles (AI keys, Trellis Sync tokens, webhook
+      # secrets, private keys). Test fixtures use obviously fake values; add real-looking ones only under app/test or
+      # server/test with "test" in the value.
+      - name: Trellis key shapes
+        run: |
+          if git grep -nIE '(sk-ant-api[0-9]{2}-[A-Za-z0-9_-]{40,}|sk-proj-[A-Za-z0-9_-]{40,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|xox[bp]-[0-9]{10,}-[A-Za-z0-9-]{20,}|ghp_[A-Za-z0-9]{36})' -- ':!*.md' ':!app/test/*' ':!server/test/*' ':!node_modules'; then
+            echo "Possible secret committed (see above)"; exit 1
+          fi
+
+  audit:
+    name: Dependency audit (npm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # Root devDependencies: Playwright for tests, and marked / DOMPurify / SortableJS, which build-web vendors into the
+      # PWA, desktop and mobile builds (so their advisories matter at runtime). The server has no dependencies (see the
+      # server job). Fails on high or critical advisories.
+      - name: npm audit (root, all dependencies)
+        run: npm audit --audit-level=high
+      # The desktop and mobile shells: only what ships in the app (the Capacitor runtime plugins); build tooling such as
+      # the Capacitor and Tauri CLIs runs on the build machine only and is covered by Dependabot.
+      - name: npm audit (desktop and mobile, shipped dependencies)
+        run: |
+          npm audit --prefix desktop --omit=dev --audit-level=high
+          npm audit --prefix mobile --omit=dev --audit-level=high
+
+  cargo-audit:
+    name: Dependency audit (Cargo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: cargo-audit
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      # Fails on vulnerabilities in desktop/src-tauri/Cargo.lock; "unmaintained" / "unsound" notices are warnings.
+      - name: cargo audit
+        run: cargo audit --file desktop/src-tauri/Cargo.lock
+
+  desktop-check:
+    name: Desktop (cargo check + unit tests)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: desktop/src-tauri -> target
+      - name: Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libssl-dev patchelf
+      - name: Build the desktop web bundle
+        run: npm ci && node scripts/build-web.js desktop
+      - name: cargo check + unit tests
+        working-directory: desktop/src-tauri
+        run: |
+          cargo check --locked
+          cargo test --locked --lib

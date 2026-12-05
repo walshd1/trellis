@@ -1,4 +1,4 @@
-/* Smoke test for js/ui-plane.js on the real app (local mode). Run: node test/ui-plane.smoke.js */
+/* Smoke test for js/plane/plane.js on the real app (local mode). Run: node test/ui-plane.smoke.js */
 const { chromium } = require("playwright");
 const path = require("path");
 const assert = require("node:assert");
@@ -144,7 +144,7 @@ const assert = require("node:assert");
   ok("3 burndown chart rendered", await p.$("#viewBody svg.pl-chart polyline.pl-ideal") !== null && await p.$("#viewBody svg.pl-chart polyline.pl-actual") !== null);
   await p.click('#viewBody [data-act="pl-burn"][data-v="points"]').catch(() => {}); await wait(120);
   ok("2/3 points progress text", /points done/.test(await p.$eval("#viewBody .pl-sec", e => e.textContent)));
-  ok("3 high priority + tag breakdown", (await p.$eval("#viewBody", e => e.textContent)).includes("High priority") && await p.$("#viewBody .pl-tagrow") !== null);
+  ok("3 cycle views + breakdown by assignee, label and state (Plane gap 5, replaces the fixed high-priority and tag lists)", await p.$("#viewBody .plp-an .plp-tabs") !== null && await p.$('#viewBody .pv[data-ok="cycle"]') !== null);
   // completed cycle: transfer
   await nav("cycle-c-past");
   await p.click('#viewBody [data-act="pl-transfer"]'); await wait(120);

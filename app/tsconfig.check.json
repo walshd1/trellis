@@ -1,0 +1,41 @@
+{
+  "//": "Type check only (npm run typecheck; docs/REFACTOR-PLAN.md step 0.3). Nothing is emitted: the app stays plain classic scripts. Only the files listed here that start with // @ts-check are checked; add a file to both to opt it in. Shared types: types/globals.d.ts.",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "target": "es2022",
+    "lib": ["dom", "es2022"],
+    "types": [],
+    "strict": false,
+    "skipLibCheck": true
+  },
+  "files": [
+    "types/globals.d.ts",
+    "js/core/recur.js",
+    "js/io/zip.js",
+    "js/core/storage.js",
+    "js/core/store.js",
+    "js/core/ids.js",
+    "lib/crdt-fields.js",
+    "lib/sync-merge.js",
+    "lib/sync-delta.js",
+    "lib/hlc.js",
+    "lib/bytes.js",
+    "lib/roster.js",
+    "lib/peer-proto.js",
+    "lib/gc-mark.js",
+    "lib/p2p-rdv.js",
+    "js/spaces/identity.js",
+    "js/spaces/peer-rtc.js",
+    "lib/qr.js",
+    "lib/edgeless-model.js",
+    "lib/edgeless-geom.js",
+    "lib/objmodel.js",
+    "lib/seq-text.js",
+    "lib/applock.js",
+    "lib/fileobj.js",
+    "lib/uda.js",
+    "lib/bw-sources.js"
+  ]
+}

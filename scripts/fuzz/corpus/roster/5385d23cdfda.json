@@ -1,0 +1,13 @@
+{
+ "target": "roster",
+ "sig": "PropertyError: a forged op next to the genuine one changed the roster @ ",
+ "found": {
+  "seed": "1",
+  "iter": 15
+ },
+ "note": "High: a copy of a genuine roster op with a bad signature (same batch or pooled first) suppressed the genuine op, e.g. holding back a member removal. Fixed in lib/roster.js (alternative signatures).",
+ "input": {
+  "iter": 15,
+  "k": 787402337
+ }
+}

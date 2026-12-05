@@ -1,0 +1,18 @@
+{
+ "target": "server",
+ "sig": "PropertyError: N on POST /v1/capture-tokens: handler error",
+ "found": {
+  "seed": "hand",
+  "iter": -1
+ },
+ "note": "Low-medium: a JSON body of null (or a number / string) gave 500 instead of 400. Fixed in server/src/http-util.js readJson.",
+ "input": {
+  "route": 0,
+  "method": "POST",
+  "path": "/v1/capture-tokens",
+  "auth": "A",
+  "ctype": "application/json",
+  "body": "null",
+  "headers": {}
+ }
+}

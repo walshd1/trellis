@@ -1,0 +1,38 @@
+{
+  "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
+  "totals": {
+    "overrides": 0,
+    "wrapGlobal": 0,
+    "recordWrites": 0,
+    "collReplace": 0,
+    "typeofGuards": 1460,
+    "windowAssign": 145,
+    "patches": 18
+  },
+  "files": {
+    "security/secrets-and-allowlists.js": {
+      "patches": 2
+    },
+    "io/recovery-snapshots.js": {
+      "patches": 2
+    },
+    "projects/workspace-isolation.js": {
+      "patches": 1
+    },
+    "integrations/tracker-sources.js": {
+      "patches": 3
+    },
+    "security/redaction.js": {
+      "patches": 4
+    },
+    "integrations/issue-providers.js": {
+      "patches": 4
+    },
+    "integrations/plugin-commands.js": {
+      "patches": 1
+    },
+    "platform/platform.js": {
+      "patches": 1
+    }
+  }
+}

@@ -1,0 +1,385 @@
+"use strict";
+/**
+ * Per-account integrations on the sync server:
+ *   - E-mail reminders and a daily digest of overdue / due-today tasks (Vikunja-style), sent over SMTP (src/smtp.js).
+ *   - Task sources fetched server-side: GitHub / GitLab issues and Microsoft To Do, Outlook flagged mail and Planner
+ *     (the claude.ai page can't reach those hosts; the PWA and desktop apps can call them directly).
+ * Settings live in DATA_DIR/<ns>/integrations.json (tokens are stored there and never returned by the API).
+ * The source logic (fetch, normalise, plan) is the app's own js/integrations/sources.js, vendored as vendor/integrations-extra.js.
+ */
+const fsp = require("node:fs/promises");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { atomicWrite, sha256 } = require("./store");
+const { sendMail } = require("./smtp");
+const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const { inertImages } = require("./email-in");
+const T = require("./trellis");
+const { HttpError } = T;
+let GX = null;
+try { GX = require("../vendor/integrations-extra.js"); } catch { GX = null; }
+// wave 10 (SP-D07): Jira Cloud, OpenProject, Azure DevOps, Linear, Gitea and Redmine runners (vendor/tracker-sources.js; Gitea /
+// Redmine normalizers from vendor/wave5-big.js)
+let W10I_SOURCES = [];
+try { if (GX) { const W5B = (() => { try { return require("../vendor/wave5-big.js"); } catch { return null; } })(); W10I_SOURCES = require("../vendor/tracker-sources.js").installSources(GX, W5B); } } catch { W10I_SOURCES = []; }
+// wave 12: ClickUp, Trello, Nextcloud Deck (vendor/wave12-sources.js)
+try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/wave12-sources.js").installSources(GX)); } catch { /* not vendored */ }
+// Bugwarrior's documented trackers: YouTrack, Bugzilla, Pagure, Taiga, Phabricator, Todoist, Kanboard, Shortcut, Trac (vendor/bw-sources.js)
+try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/bw-sources.js").installSources(GX)); } catch { /* not vendored */ }
+
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/;
+const SOURCE_TYPES = ["github", "gitlab", "mstodo", "outlookMail", "planner"].concat(W10I_SOURCES);
+const pad = n => String(n).padStart(2, "0");
+const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const localIso = d => `${localDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const toDate = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), s.length > 10 ? +s.slice(11, 13) : 0, s.length > 10 ? +s.slice(14, 16) : 0);
+
+const FOLLOW_EVENTS = ["state", "prop", "comment", "mention", "assign"];
+/** Which notification event an activity entry is (the app's Settings → Notifications switches). */
+const eventOf = field => (field === "state" || field === "status" ? "state" : field === "assignee" || field === "assignees" ? "assign" : field === "comment" || field === "comments" ? "comment" : field === "mention" ? "mention" : "prop");
+/** Changes to followed (subscribed) items since `since`, by item: [{t, changes: [{field, to}]}] for the chosen events. */
+/** Changes to followed items since `since`, by event. Your own edits (activity `by: "you"`, written by your devices) are left
+    out unless includeOwn (email.followMine): the mail is about what others changed (round-3 audit fix, FULL-PLANE bug 7). */
+function followChanges(snapshot, since, events, includeOwn = false) {
+  const out = [];
+  for (const t of Object.values((snapshot && snapshot.tasks) || {})) {
+    if (!t || !t.subscribed || t.deletedAt) continue;
+    const ch = (Array.isArray(t.activity) ? t.activity : []).filter(a => a && a.at > since && events.includes(eventOf(a.field)) && (includeOwn || a.by !== "you"));
+    if (ch.length) out.push({ t, changes: ch.slice(-8) });
+  }
+  return out.sort((a, b) => b.changes[b.changes.length - 1].at - a.changes[a.changes.length - 1].at);
+}
+const DEFAULT = () => ({ email: { to: "", reminders: false, digest: false, digestTime: "08:00", lastDigest: null, sent: {}, follow: false, followEvents: FOLLOW_EVENTS.slice(), followMine: false, lastFollow: 0 }, sources: [], sourcesAuto: 0, lastSourceSync: null, lastSourceResult: null });
+
+/** Reminder moments of a task: [{key, at:"YYYY-MM-DDTHH:MM"}] (absolute reminders, and relative ones on a timed anchor). */
+function reminderTimes(t) {
+  const out = [];
+  for (const r of t.reminders || []) {
+    if (!r) continue;
+    if (r.type === "abs" && typeof r.at === "string" && r.at.length > 10) out.push({ key: `${t.id}|${r.id || ""}|${r.at}`, at: r.at.slice(0, 16), label: "Reminder" });
+    else if (r.type === "rel" && typeof r.offsetMin === "number") {
+      const anchor = t[r.anchor || "due"];
+      if (typeof anchor !== "string" || anchor.length <= 10) continue;
+      const at = localIso(new Date(toDate(anchor).getTime() + r.offsetMin * 60000));
+      out.push({ key: `${t.id}|${r.id || ""}|${at}`, at, label: r.anchor === "start" ? "Starts" : "Due" });
+    }
+  }
+  // A timed planned date (the Todoist "date", e.g. "tomorrow at 7am" in the Todoist quick-add style) reminds at that time,
+  // like Todoist's automatic reminder, unless the task's reminder mode says otherwise.
+  const mode = t.remindMode || "default";
+  if (typeof t.planned === "string" && t.planned.length > 10 && !["skip", "start", "due"].includes(mode) && !(typeof t.due === "string" && t.due.slice(0, 16) === t.planned.slice(0, 16)))
+    out.push({ key: `${t.id}|planned|${t.planned.slice(0, 16)}`, at: t.planned.slice(0, 16), label: "Planned" });
+  return out;
+}
+const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived", "reference"].includes(t.status);
+
+/** The date that puts a task in the digest: its deadline (`due`), else its planned date (the Todoist/Things "date").
+ *  {at, kind: "due"|"planned"} or null. */
+function digestDate(t) {
+  if (typeof t.due === "string" && t.due.length >= 10) return { at: t.due, kind: "due" };
+  if (typeof t.planned === "string" && t.planned.length >= 10) return { at: t.planned, kind: "planned" };
+  return null;
+}
+/** Overdue and due-today tasks. Deadlines (`due`) past today are overdue. A planned date (no deadline) on or before today
+ *  lists the task under today, as the app's Today does; a past planned date counts as overdue when the user treats past
+ *  planned dates as overdue (settings.plannedOverdue, or unset in the Todoist quick-add style, like the app). */
+function digestOf(snapshot, now) {
+  const today = localDay(now);
+  const projects = snapshot.projects || {}; const st = snapshot.settings || {};
+  const plannedOver = st.plannedOverdue == null ? st.quickAddMode === "todoist" : !!st.plannedOverdue;
+  const live = Object.values(snapshot.tasks || {}).filter(openTask).filter(t => !(t.projectId && projects[t.projectId] && (projects[t.projectId].deletedAt || ["someday", "waiting", "archived"].includes(projects[t.projectId].status))));
+  const dated = live.map(t => ({ t, d: digestDate(t) })).filter(x => x.d).sort((a, b) => a.d.at.localeCompare(b.d.at) || (b.t.priority || 0) - (a.t.priority || 0));
+  const overdue = [], due = [];
+  for (const { t, d } of dated) {
+    const day = d.at.slice(0, 10);
+    if (day < today && (d.kind === "due" || plannedOver)) overdue.push(t);
+    else if (day === today || (day < today && d.kind === "planned")) due.push(t);
+  }
+  return { overdue, today: due };
+}
+function digestText(d, snapshot, publicUrl) {
+  const pn = t => (t.projectId && snapshot.projects && snapshot.projects[t.projectId] ? ` [${snapshot.projects[t.projectId].name}]` : "");
+  const line = t => { const d = digestDate(t); return `  - ${t.title}${pn(t)} (${d.kind === "due" ? "due" : "planned"} ${d.at.replace("T", " ")})`; };
+  const parts = [];
+  if (d.overdue.length) parts.push(`Overdue (${d.overdue.length}):`, ...d.overdue.slice(0, 50).map(line), d.overdue.length > 50 ? `  … and ${d.overdue.length - 50} more` : "", "");
+  if (d.today.length) parts.push(`Due today (${d.today.length}):`, ...d.today.slice(0, 50).map(line), "");
+  parts.push(publicUrl ? `Open Trellis: ${publicUrl}/` : "", "You get this e-mail because the daily digest is on for your Trellis sync account. Turn it off in Trellis (Settings → Integrations) or with PATCH /v1/integrations.");
+  return parts.filter((x, i, a) => !(x === "" && a[i - 1] === "")).join("\n");
+}
+
+function createIntegrations({ store, service, config, clock = () => new Date(), fetchImpl = null, logger = null, smtp = null, lookup = null }) {
+  // Task-source requests (the base URL is the user's: a self-hosted Jira, Gitea, GitLab …) go through the SSRF-safe
+  // fetcher (src/safe-fetch.js): every request resolves and checks the host, pins the connection to the checked address
+  // and re-checks each redirect hop. TRELLIS_SYNC_SOURCE_ALLOW_HOSTS lists trackers an operator allows on a private
+  // network. fetchImpl is a test seam only (the app passes none).
+  const safe = createSafeFetch({ allowHosts: config.sourceAllowHosts || [], allowEnv: "TRELLIS_SYNC_SOURCE_ALLOW_HOSTS", redirect: "follow", timeoutMs: 30000, maxBytes: 20 * 1024 * 1024, agent: "TrellisSync-sources", lookup: lookup || undefined });
+  fetchImpl = fetchImpl || safe.fetch;
+  /** Check the base URLs of sources about to be saved (also checked again on every request). → throws HttpError(400). */
+  async function checkSources(list) {
+    for (const s of Array.isArray(list) ? list : []) {
+      const raw = s && s.baseUrl ? String(s.baseUrl).trim() : "";
+      if (!raw) continue;
+      let u; try { u = safe.checkSyntax(raw, { what: "baseUrl" }); } catch (e) { throw new HttpError(400, e.message); }
+      try { await safe.vet(u, { what: "baseUrl" }); }
+      catch (e) { if (isBlocked(e)) throw new HttpError(400, "the source's baseUrl is on a private network (allow it with TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)"); }
+    }
+  }
+  const file = ns => path.join(store.nsDir(ns), "integrations.json");
+  async function load(ns) {
+    try { return Object.assign(DEFAULT(), JSON.parse(await fsp.readFile(file(ns), "utf8"))); }
+    catch (e) { if (e.code !== "ENOENT") throw e; return DEFAULT(); }
+  }
+  const update = (ns, fn) => store.withLock("int:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), JSON.stringify(c)); return r === undefined ? c : r; });
+
+  /** Public view: tokens are never returned. */
+  function view(c) {
+    return {
+      smtpConfigured: !!(smtp && smtp.host),
+      email: { to: c.email.to, reminders: !!c.email.reminders, digest: !!c.email.digest, digestTime: c.email.digestTime, lastDigest: c.email.lastDigest || null, follow: !!c.email.follow, followEvents: Array.isArray(c.email.followEvents) ? c.email.followEvents : FOLLOW_EVENTS.slice(), followMine: !!c.email.followMine, lastFollow: c.email.lastFollow || 0 },
+      sources: c.sources.map(s => ({ id: s.id, type: s.type, label: s.label || null, baseUrl: s.baseUrl || null, projectName: s.projectName || null, user: s.user || null, writeBack: !!s.writeBack, planId: s.planId || null, bucketId: s.bucketId || null, includeUnassigned: !!s.includeUnassigned, hasToken: !!(s.token || s.refreshToken), lastSync: s.lastSync || null, lastError: s.lastError || null })),
+      sourcesAuto: c.sourcesAuto || 0, lastSourceSync: c.lastSourceSync || null, lastSourceResult: c.lastSourceResult || null, sourceTypes: SOURCE_TYPES, sourcesAvailable: !!GX,
+    };
+  }
+  function applyPatch(c, body) {
+    if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
+    if (body.email) {
+      const e = body.email;
+      if ("to" in e) { if (e.to !== "" && (typeof e.to !== "string" || !EMAIL_RE.test(e.to.trim()) || e.to.length > 254)) throw new HttpError(400, "email.to must be an e-mail address"); c.email.to = String(e.to).trim(); }
+      if ("reminders" in e) c.email.reminders = !!e.reminders;
+      if ("digest" in e) c.email.digest = !!e.digest;
+      if ("digestTime" in e) { if (!TIME_RE.test(String(e.digestTime))) throw new HttpError(400, "email.digestTime must be HH:MM"); c.email.digestTime = e.digestTime; }
+      if ("follow" in e) { const on = !!e.follow; if (on && !c.email.follow) c.email.lastFollow = clock().getTime(); c.email.follow = on; } // news from now on, not the history
+      if ("followMine" in e) c.email.followMine = !!e.followMine;
+      if ("followEvents" in e) { if (!Array.isArray(e.followEvents) || e.followEvents.some(x => !FOLLOW_EVENTS.includes(x))) throw new HttpError(400, `followEvents must list ${FOLLOW_EVENTS.join(", ")}`); c.email.followEvents = [...new Set(e.followEvents)]; }
+      if ((c.email.reminders || c.email.digest || c.email.follow) && !c.email.to) throw new HttpError(400, "set email.to before turning on e-mail");
+    }
+    if ("sourcesAuto" in body) { const n = Number(body.sourcesAuto); if (!Number.isInteger(n) || n < 0 || n > 1440) throw new HttpError(400, "sourcesAuto is minutes between 0 and 1440"); c.sourcesAuto = n && n < 5 ? 5 : n; }
+    if (Array.isArray(body.sources)) {
+      if (body.sources.length > 20) throw new HttpError(400, "at most 20 sources");
+      const next = [];
+      for (const s of body.sources) {
+        if (!s || !SOURCE_TYPES.includes(s.type)) throw new HttpError(400, `source type must be one of ${SOURCE_TYPES.join(", ")}`);
+        const prev = c.sources.find(x => x.id && x.id === s.id) || {};
+        const base = s.baseUrl ? String(s.baseUrl).trim() : (prev.baseUrl || "");
+        if (base && !/^https?:\/\/[^\s]+$/i.test(base)) throw new HttpError(400, "baseUrl must be an http(s) URL");
+        next.push({ id: prev.id || (typeof s.id === "string" && /^[\w-]{1,40}$/.test(s.id) ? s.id : crypto.randomUUID()), type: s.type, label: s.label ? String(s.label).slice(0, 80) : prev.label || null, baseUrl: base,
+          projectName: s.projectName ? String(s.projectName).slice(0, 120) : prev.projectName || "", user: typeof s.user === "string" ? s.user.trim().slice(0, 254) : prev.user || "", writeBack: "writeBack" in s ? !!s.writeBack : !!prev.writeBack,
+          planId: typeof s.planId === "string" ? s.planId.slice(0, 200) : prev.planId || "", bucketId: typeof s.bucketId === "string" ? s.bucketId.slice(0, 200) : prev.bucketId || "", includeUnassigned: "includeUnassigned" in s ? !!s.includeUnassigned : !!prev.includeUnassigned,
+          token: typeof s.token === "string" && s.token ? s.token.trim().slice(0, 4096) : prev.token || "", refreshToken: typeof s.refreshToken === "string" && s.refreshToken ? s.refreshToken.slice(0, 8192) : prev.refreshToken || "",
+          clientId: s.clientId ? String(s.clientId).slice(0, 200) : prev.clientId || "", tenant: s.tenant ? String(s.tenant).slice(0, 200) : prev.tenant || "", expiresAt: prev.expiresAt || null,
+          lastSync: prev.lastSync || null, lastError: null });
+      }
+      c.sources = next;
+    }
+    return c;
+  }
+
+  /* ---------- e-mail ---------- */
+  const mailOn = () => !!(smtp && smtp.host);
+  async function mail(to, subject, text) {
+    if (!mailOn()) throw new HttpError(501, "e-mail isn't configured on this server: set TRELLIS_SYNC_SMTP_HOST (see README)");
+    return sendMail(Object.assign({}, smtp, { to, subject, text }));
+  }
+  async function sendDigest(ns, { force = false } = {}) {
+    const c = await load(ns);
+    if (!c.email.to) throw new HttpError(400, "set email.to first");
+    const now = clock();
+    const { snapshot } = await service.getPlain(ns);
+    const d = digestOf(snapshot, now);
+    const n = d.overdue.length + d.today.length;
+    let sent = false;
+    if (n || force) {
+      const subject = n ? `Trellis: ${d.overdue.length ? `${d.overdue.length} overdue` : ""}${d.overdue.length && d.today.length ? ", " : ""}${d.today.length ? `${d.today.length} due today` : ""}` : "Trellis: nothing overdue";
+      await mail(c.email.to, subject, n ? digestText(d, snapshot, config.publicUrl) : "Nothing is overdue or due today.");
+      sent = true;
+    }
+    await update(ns, cc => { cc.email.lastDigest = localDay(now); });
+    return { sent, overdue: d.overdue.length, today: d.today.length };
+  }
+  /** E-mail reminders that came due in the last two hours and weren't sent yet (one message per run). */
+  async function sendReminders(ns, c, now) {
+    const { snapshot } = await service.getPlain(ns);
+    const nowS = localIso(now); const floor = localIso(new Date(now.getTime() - 2 * 3600000));
+    const due = [];
+    for (const t of Object.values(snapshot.tasks || {})) if (openTask(t)) for (const r of reminderTimes(t)) if (r.at <= nowS && r.at > floor && !c.email.sent[r.key]) due.push({ t, r });
+    if (!due.length) return 0;
+    due.sort((a, b) => a.r.at.localeCompare(b.r.at));
+    const subject = due.length === 1 ? `Reminder: ${due[0].t.title}` : `Trellis: ${due.length} reminders`;
+    const text = due.map(({ t, r }) => `${r.label === "Reminder" ? "Reminder" : r.label} ${r.at.replace("T", " ")}: ${t.title}${t.due ? ` (due ${t.due.replace("T", " ")})` : ""}${t.notes ? "\n    " + t.notes.split("\n")[0].slice(0, 200) : ""}`).join("\n")
+      + "\n\nYou get these e-mails because e-mail reminders are on for your Trellis sync account.";
+    await mail(c.email.to, subject, text);
+    await update(ns, cc => { const cutoff = now.getTime() - 3 * 864e5; for (const [k, v] of Object.entries(cc.email.sent)) if (v < cutoff) delete cc.email.sent[k]; for (const { r } of due) cc.email.sent[r.key] = now.getTime(); });
+    return due.length;
+  }
+
+  /** E-mail about followed items that changed (batched: at most one message every 15 minutes). */
+  async function sendFollow(ns, c, now) {
+    const since = c.email.lastFollow || now.getTime(); const events = Array.isArray(c.email.followEvents) ? c.email.followEvents : FOLLOW_EVENTS;
+    const { snapshot } = await service.getPlain(ns);
+    const list = followChanges(snapshot, since, events, !!c.email.followMine);
+    if (list.length) {
+      const subject = list.length === 1 ? `Trellis: ${list[0].t.title} changed` : `Trellis: ${list.length} items you follow changed`;
+      const text = list.map(({ t, changes }) => `${t.title}\n` + changes.map(a => `    ${a.field}${a.to != null && typeof a.to !== "object" ? ": " + String(a.to).slice(0, 120) : ""}`).join("\n")).join("\n\n")
+        + "\n\nYou get these e-mails because you follow these items and e-mail notifications are on for your Trellis sync account.";
+      await mail(c.email.to, subject, text);
+    }
+    await update(ns, cc => { cc.email.lastFollow = now.getTime(); });
+    return list.length;
+  }
+
+  /* ---------- task sources ---------- */
+  const SOURCE_CHUNK = 400, SOURCE_ROUNDS = 100; // round 3 (bug 5): task changes per write of a pull (below the hook's 500 per request); writes per pull
+  async function syncSources(ns, { only = null } = {}) {
+    if (!GX) throw new HttpError(501, "task sources need vendor/integrations-extra.js (run npm run vendor)");
+    if (!fetchImpl) throw new HttpError(501, "this Node build has no fetch");
+    const c = await load(ns);
+    const list = c.sources.filter(s => !only || only.includes(s.id));
+    const now = clock(); const results = [];
+    for (const src of list) {
+      const def = GX.SOURCES[src.type];
+      const res = { id: src.id, type: src.type, created: 0, updated: 0, completed: 0, reopened: 0, closedRemote: 0, reopenedRemote: 0, unchanged: 0, conflicts: 0, error: null };
+      try {
+        if (!src.token && !src.refreshToken) throw { code: "needs_reauth", message: "no token saved for this source" };
+        const p = Object.assign({}, src);
+        const o = { fetch: fetchImpl, onTokens: tok => { src.token = tok.accessToken; src.refreshToken = tok.refreshToken || src.refreshToken; src.expiresAt = tok.expiresAt || null; } };
+        const items = await def.fetch(p, o);
+        const writeBacks = []; const wbSeen = new Set();
+        /* Round 3 (bug 5): a pull commits in writes of at most SOURCE_CHUNK task changes, each checked by the before-write
+           hook on its own (one request may change at most 500 tasks while a hook is set), so a first pull of thousands of
+           items completes. Each write plans again from the stored state, so what an earlier write stored is unchanged
+           for the next one; a refused write stops the pull there (what was stored before stays). */
+        let applied = SOURCE_CHUNK, rounds = 0, first = true;
+        while (applied >= SOURCE_CHUNK && rounds++ < SOURCE_ROUNDS) { applied = 0;
+        await service.mutate(ns, (s, n) => {
+          let projectId = null;
+          const projectName = src.projectName || def.label;
+          const findProject = () => {
+            if (projectId) return projectId;
+            const ex = Object.values(s.projects || {}).find(x => !x.deletedAt && x.status !== "archived" && String(x.name).toLowerCase() === projectName.toLowerCase());
+            projectId = (ex || T.createProject(s, { name: projectName }, n)).id; return projectId;
+          };
+          const dpush = typeof def.pushFor === "function" ? def.pushFor(src) : def.push; // Planner: fully two-way once a default plan is set
+          const pushOn = !!(src.writeBack && dpush); // two-way sources (Microsoft To Do, Planner)
+          const plan = GX.planSource(items, Object.values(s.tasks || {}), { system: def.system, now: n.getTime(), writeBack: src.writeBack, sourceId: src.id, push: pushOn ? dpush : false, projectId: pushOn && dpush === true ? findProject() : null });
+          if (first) { res.unchanged = plan.unchanged; res.conflicts = plan.conflicts; first = false; }
+          for (const op of plan.ops) {
+            const t = op.id && s.tasks[op.id];
+            const local = ["create", "update", "complete", "reopen"].includes(op.type);
+            if (local && applied >= SOURCE_CHUNK) continue; // the next write takes it
+            if (local) applied++;
+            if (op.type === "create") {
+              const f = Object.assign({}, op.fields); const done = f.status === "done"; delete f.status;
+              if (!pushOn && typeof f.notes === "string") f.notes = inertImages(f.notes); // imported text: remote images and embeds stay text (email-in.js)
+              const nt = T.createTask(s, Object.assign(f, { projectId: findProject(), status: "next" }), n, { explicitStatus: true, by: def.system });
+              nt.ext = op.ext; if (done) T.completeTask(s, nt.id, n); res.created++;
+            } else if (op.type === "update" && t) {
+              const patch = !pushOn && typeof op.patch.notes === "string" ? Object.assign({}, op.patch, { notes: inertImages(op.patch.notes) }) : op.patch; // a two-way source would write the change back
+              if (Object.keys(patch).length) { T.patchTask(s, t.id, patch, n); res.updated++; }
+              t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 });
+            } else if (op.type === "complete" && t) { T.completeTask(s, t.id, n); t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 }); res.completed++; }
+            else if (op.type === "reopen" && t) { T.patchTask(s, t.id, { status: "next" }, n); t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 }); res.reopened++; }
+            else if (["close-remote", "reopen-remote", "update-remote", "create-remote", "delete-remote"].includes(op.type) && t && !wbSeen.has(op.type + "|" + op.id)) { wbSeen.add(op.type + "|" + op.id); writeBacks.push(op); }
+          }
+          return {};
+        });
+        }
+        for (const op of writeBacks) {
+          let ext = op.ext;
+          if (op.type === "update-remote") { const u = await def.update(p, op.item, op.fields, o); ext = Object.assign({}, op.ext, { sig: GX.itemSig(Object.assign({}, op.item, op.fields)), updatedAt: Math.max(op.ext.updatedAt || 0, (u && u.updatedAt) || 0) }); }
+          else if (op.type === "create-remote") { const it = await def.create(p, op.fields, o, op.hint); ext = { system: def.system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: GX.itemSig(it), state: it.state, ref: it.ref || null, source: src.id }; }
+          else if (op.type === "delete-remote") await def.remove(p, op.item, o);
+          else await def[op.type === "close-remote" ? "close" : "reopen"](p, op.item, o);
+          await service.mutate(ns, (s, n) => { const t = s.tasks[op.id]; if (t) { t.ext = Object.assign({}, t.ext, ext, { syncedAt: n.getTime() + 1 }); t.updatedAt = Math.max(t.updatedAt || 0, n.getTime() + 1); } return {}; });
+          const k = { "close-remote": "closedRemote", "reopen-remote": "reopenedRemote", "update-remote": "pushed", "create-remote": "createdRemote", "delete-remote": "deletedRemote" }[op.type];
+          res[k] = (res[k] || 0) + 1;
+        }
+      } catch (e) {
+        if (e && e.status >= 500 && !e.code && !(e.extra && /before-write hook/.test(String(e.extra.error || "")))) throw e; // a hook that does not answer stops this source, not the run
+        res.error = (e && (e.code || e.message)) ? `${e.code || "error"}: ${String(e.message || "").slice(0, 200)}` : "error";
+      }
+      results.push(res);
+      src.lastSync = now.getTime(); src.lastError = res.error;
+    }
+    await update(ns, cc => {
+      for (const s of list) { const t = cc.sources.find(x => x.id === s.id); if (t) Object.assign(t, { lastSync: s.lastSync, lastError: s.lastError, token: s.token, refreshToken: s.refreshToken, expiresAt: s.expiresAt }); }
+      cc.lastSourceSync = now.getTime(); cc.lastSourceResult = results;
+    });
+    return { results };
+  }
+
+  /* ---------- worklogs (wave 12): a web page can't call Jira / OpenProject (no CORS), so it uploads tracked time here ---------- */
+  const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+  async function worklog(ns, body) {
+    if (!GX) throw new HttpError(501, "task sources need vendor/integrations-extra.js (run npm run vendor)");
+    if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
+    const c = await load(ns);
+    const src = c.sources.find(s => s.id === body.id);
+    if (!src) throw new HttpError(404, "unknown source");
+    const def = GX.SOURCES[src.type];
+    if (!def || typeof def.timeEntry !== "function") throw new HttpError(400, `${src.type} sources can't take worklogs`);
+    if (!src.token && !src.refreshToken) throw new HttpError(400, "no token saved for this source");
+    const ref = body.ref && typeof body.ref === "object" && !Array.isArray(body.ref) ? body.ref : null;
+    if (!ref || !Object.values(ref).some(v => typeof v === "string" || typeof v === "number") || JSON.stringify(ref).length > 500) throw new HttpError(400, "ref must be the issue's reference");
+    if (!DAY_RE.test(String(body.day || ""))) throw new HttpError(400, "day must be YYYY-MM-DD");
+    const seconds = Number(body.seconds);
+    if (!Number.isFinite(seconds) || seconds < 1 || seconds > 86400) throw new HttpError(400, "seconds must be between 1 and 86400");
+    const comment = typeof body.comment === "string" ? body.comment.slice(0, 255) : "";
+    const p = Object.assign({}, src);
+    const o = { fetch: fetchImpl, onTokens: tok => { src.token = tok.accessToken; src.refreshToken = tok.refreshToken || src.refreshToken; } };
+    try { await def.timeEntry(p, ref, body.day, Math.round(seconds), comment, o); }
+    catch (e) {
+      if (e instanceof HttpError) throw e;
+      // 424 Failed Dependency: the tracker said no (a 5xx here would reach the client only as "internal error")
+      const msg = (e && (e.code || e.message)) ? `${e.code || "error"}: ${String(e.message || "").slice(0, 200)}` : "error";
+      throw new HttpError(424, `the tracker refused the worklog (${msg})`);
+    }
+    return { ok: true, id: src.id, day: body.day, seconds: Math.round(seconds) };
+  }
+
+  async function testMail(ns) { const c = await load(ns); if (!c.email.to) throw new HttpError(400, "set email.to first"); await mail(c.email.to, "Trellis test e-mail", "E-mail from your Trellis sync server works."); return { ok: true, to: c.email.to }; }
+
+  /* ---------- REST: /v1/integrations ---------- */
+  async function route(req, res, { seg, M, ns, readJson, send }) {
+    if (seg.length === 1) {
+      if (M === "GET") return send(res, 200, view(await load(ns)));
+      if (M === "PATCH" || M === "PUT") { const body = await readJson(req, config.maxJsonBody); if (body && Array.isArray(body.sources)) await checkSources(body.sources); const c = await update(ns, cc => applyPatch(cc, body)); return send(res, 200, view(c)); }
+      throw new HttpError(405, "method not allowed");
+    }
+    if (seg[1] === "email" && seg[2] === "test" && M === "POST") return send(res, 200, await testMail(ns));
+    if (seg[1] === "email" && seg[2] === "digest" && M === "POST") return send(res, 200, await sendDigest(ns, { force: true }));
+    if (seg[1] === "sources" && seg[2] === "worklog" && M === "POST") return send(res, 200, await worklog(ns, await readJson(req, config.maxJsonBody)));
+    if (seg[1] === "sources" && seg[2] === "sync" && M === "POST") { const body = await readJson(req, config.maxJsonBody); return send(res, 200, await syncSources(ns, { only: Array.isArray(body.ids) ? body.ids : null })); }
+    throw new HttpError(404, "not found");
+  }
+
+  /* ---------- scheduler ---------- */
+  let running = false;
+  /** One scheduler pass over every configured namespace (the server calls this every minute; tests call it directly). */
+  async function tick(now = clock()) {
+    if (running) return { skipped: true };
+    running = true; const out = { reminders: 0, digests: 0, sources: 0 };
+    try {
+      for (const ns of (config.tokenHashes || config.tokens.map(sha256))) { // wave 11: hashed tokens too
+        let c; try { c = await load(ns); } catch { continue; }
+        try {
+          if (mailOn() && c.email.to && c.email.reminders) out.reminders += await sendReminders(ns, c, now);
+          if (mailOn() && c.email.to && c.email.follow && now.getTime() - (c.email.lastFollow || 0) >= 15 * 60000) out.follow = (out.follow || 0) + await sendFollow(ns, c, now);
+          if (mailOn() && c.email.to && c.email.digest && c.email.lastDigest !== localDay(now) && `${pad(now.getHours())}:${pad(now.getMinutes())}` >= c.email.digestTime) { const r = await sendDigest(ns); if (r.sent) out.digests++; }
+          if (c.sourcesAuto && c.sources.length && GX && (!c.lastSourceSync || now.getTime() - c.lastSourceSync >= c.sourcesAuto * 60000)) { await syncSources(ns); out.sources++; }
+        } catch (e) {
+          if (e && e.status === 409) continue; // encrypted namespace: nothing to read
+          if (logger) logger.warn("integrations tick failed", { err: String(e && e.message || e).slice(0, 300) });
+        }
+      }
+    } finally { running = false; }
+    return out;
+  }
+  let timer = null;
+  function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
+  function stop() { if (timer) clearInterval(timer); timer = null; }
+
+  return { route, tick, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, view, digestOf, reminderTimes };
+}
+
+module.exports = { createIntegrations, digestOf, reminderTimes, SOURCE_TYPES };

@@ -1,0 +1,146 @@
+# Trellis cluster on one Docker host (SCALING-PLAN step 2): Caddy → 2 routing proxies → 2 nodes, with a control node
+# (administrators, sessions, the node map). Hardened like docker-compose.yml (package o-ops).
+#   1. cp .env.example .env; fill in TRELLIS_SYNC_DOMAIN, TRELLIS_SYNC_TOKENS and TRELLIS_PROXY_NODE_TOKEN
+#      (the shared secret between proxies, nodes and control, 32+ random characters: openssl rand -hex 32)
+#   2. docker compose -f docker-compose.cluster.yml up -d
+# Commands and variables follow the wave O contract (trellis-sync-server serve | proxy | control). Every library lives on
+# exactly one node; the proxies find it and forward. One host is a test bed or a small setup; for real redundancy use the
+# Helm chart's cluster mode (deploy/helm/trellis), which adds a standby per node and spreads the pods over machines.
+# Nodes, proxies and control talk plain http on the private Compose network, authenticated by the node token; never
+# publish their ports.
+
+x-trellis-hardening: &trellis-hardening
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 256
+  mem_limit: 1g
+  init: true
+  user: "1000:1000"
+  restart: unless-stopped
+  stop_grace_period: 30s
+  healthcheck:
+    test: ["CMD", "/usr/local/bin/node", "/app/src/healthcheck.js"]
+    interval: 30s
+    timeout: 5s
+    start_period: 20s
+    retries: 3
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+x-trellis-image: &trellis-image
+  build:
+    context: ..
+    dockerfile: server/Dockerfile
+    args:
+      NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694}
+  image: ${TRELLIS_IMAGE:-trellis-sync-server:local}
+  env_file: .env
+
+x-trellis-node-env: &trellis-node-env
+  TRELLIS_SYNC_DATA_DIR: /data
+  TRELLIS_SYNC_PUBLIC_URL: https://${TRELLIS_SYNC_DOMAIN}
+  TRELLIS_NODE_CONTROL_URL: http://trellis-control:8788
+  TRELLIS_SHUTDOWN_GRACE_MS: "20000"
+  TRELLIS_METRICS_ADDR: 0.0.0.0:9464
+
+services:
+  trellis-proxy:
+    <<: [*trellis-hardening, *trellis-image]
+    command: ["proxy"]
+    deploy:
+      replicas: 2
+    environment:
+      TRELLIS_PROXY_MAP: control
+      TRELLIS_PROXY_CONTROL_URL: http://trellis-control:8788
+      # Caddy appends the client address to X-Forwarded-For: one trusted hop
+      TRELLIS_PROXY_TRUSTED_HOPS: "1"
+      TRELLIS_SHUTDOWN_GRACE_MS: "20000"
+      TRELLIS_METRICS_ADDR: 0.0.0.0:9464
+    expose:
+      - "8787"
+    depends_on:
+      - trellis-control
+
+  trellis-control:
+    <<: [*trellis-hardening, *trellis-image]
+    command: ["control"]
+    environment:
+      TRELLIS_CONTROL_DATA_DIR: /data
+      TRELLIS_CONTROL_LOCK: file
+      TRELLIS_HEALTHCHECK_PORT: "8788"
+      TRELLIS_SHUTDOWN_GRACE_MS: "20000"
+      TRELLIS_METRICS_ADDR: 0.0.0.0:9464
+    volumes:
+      - trellis-control-data:/data
+    expose:
+      - "8788"
+
+  trellis-node-1:
+    <<: [*trellis-hardening, *trellis-image]
+    command: ["serve"]
+    environment:
+      <<: *trellis-node-env
+      TRELLIS_NODE_ID: node-1
+    volumes:
+      - trellis-node-1-data:/data
+    expose:
+      - "8787"
+    depends_on:
+      - trellis-control
+
+  trellis-node-2:
+    <<: [*trellis-hardening, *trellis-image]
+    command: ["serve"]
+    environment:
+      <<: *trellis-node-env
+      TRELLIS_NODE_ID: node-2
+    volumes:
+      - trellis-node-2-data:/data
+    expose:
+      - "8787"
+    depends_on:
+      - trellis-control
+
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      - trellis-proxy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      TRELLIS_SYNC_DOMAIN: ${TRELLIS_SYNC_DOMAIN}
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,nosuid,nodev
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    volumes:
+      - ./Caddyfile.cluster:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  trellis-control-data:
+  trellis-node-1-data:
+  trellis-node-2-data:
+  caddy-data:
+  caddy-config:

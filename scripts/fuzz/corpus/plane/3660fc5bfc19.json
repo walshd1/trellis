@@ -1,0 +1,13 @@
+{
+ "target": "plane",
+ "sig": "TypeError: ((x.labels || {}).nodes || x.labels || []).map is not a function @ app/js/plane/importers.js",
+ "found": {
+  "seed": "1",
+  "iter": 133
+ },
+ "note": "Low-medium: wrong types and prototype names (labels called \"constructor\") crashed the Plane-style import or leaked built-ins into tags. Fixed in js/plane/importers.js.",
+ "input": {
+  "fmt": "any",
+  "text": "{\"data\":{\"issues\":{\"nodes\":[{\"\":\"e\",\"state\":{\"\":\"T\",\"type\":\"ud\"},\"labels\":5}]}}}"
+ }
+}

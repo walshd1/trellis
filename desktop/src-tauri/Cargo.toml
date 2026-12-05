@@ -1,0 +1,57 @@
+[package]
+name = "trellis-desktop"
+version = "2.0.0-beta.1"
+description = "Trellis Tasks desktop app"
+authors = ["Trellis contributors"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "trellis_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-notification = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-deep-link = "2"
+tauri-plugin-autostart = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+rand = "0.8"
+url = "2"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+# P7a (direct sync on the local network): mDNS service discovery (MIT OR Apache-2.0, pure Rust; no logging, no async
+# runtime). 0.21.7 or later: 0.13 panicked on a truncated HINFO record from any host on the link (red team P2P-08).
+mdns-sd = { version = "0.21.7", default-features = false }
+# LAN sync's own-subnet rule (owner decision, plan "P8 / S11 status" option b): reads this computer's IPv4 interfaces and
+# masks. MIT OR BSD-3-Clause; already in the tree through mdns-sd (same version, no new code).
+if-addrs = "0.15"
+
+# round 10 (201): Evolution Data Server calendars over the session D-Bus (already in the tree through notify-rust)
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
+
+[dev-dependencies]
+# the crate's packet parser, for the malformed-packet test (src/p2p_lan.rs); dev-only, the app does not get it
+mdns-sd = { version = "0.21.7", default-features = false, features = ["unstable-fuzz-api"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+# Red team P2P-08: unwind, not abort. Third-party code parses packets from anyone on the local network on its own
+# thread (mdns-sd); with abort a single panic there ended the whole app. Unwinding ends only that thread (discovery
+# then reports itself down); a panic on the main thread still ends the app, as before. Costs a few hundred KB.
+panic = "unwind"
+strip = true

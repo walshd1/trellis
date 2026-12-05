@@ -1,0 +1,1 @@
+{"note":"_admin.json written by the base commit 373905c5 (package l-auth) at 2026-12-04T12:00:00Z: alice has TOTP and 10 recovery codes, bob has no second factor. Test data only.","clock":1796385600000,"secret":"AMLE4ECX7AGZORV6NCPJBO567UDDIING","recovery":"4KEVQ-TQRDB","session":"tads_6FntV1qxIPTMmhJ4zkauYghseBIEe6DglrSoYC_O168","password":"correct horse battery"}
