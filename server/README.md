@@ -302,8 +302,10 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_SAAS_PASSKEY_UV` | `required` | `preferred` accepts passkeys without user verification (PIN or biometrics). |
 | `TRELLIS_SYNC_BILLING` | off | `stripe` turns on [billing](#billing) (needs `TRELLIS_SYNC_SAAS=1`): plans, Stripe Checkout and Customer Portal, signed webhooks at `/billing/stripe/webhook`. Any other value refuses to start. Operator guide: [docs/saas.md "Billing"](../docs/saas.md#billing). |
 | `TRELLIS_SYNC_BILLING_PLANS` | none (required with billing) | Path of the plans file: `{"plans": {"<id>": {name, for: account \| org, prices: {month, year}, limits: {storageQuotaBytes, maxDataBytes, maxDevices, spacesMax, spaceMaxMembers, orgsMax, seats}, description}}}`. Validated strictly at start (unknown keys, bad or repeated price ids stop the server); `free` is built in. |
-| `TRELLIS_SYNC_BILLING_STRIPE_KEY` / `_FILE` | none (required with billing) | The Stripe secret key (`sk_test_…` / `sk_live_…`, or a restricted `rk_…` key), or a file holding it. Never logged or shown. A test key makes the admin page and the app say "test mode". |
-| `TRELLIS_SYNC_BILLING_STRIPE_WEBHOOK_SECRET` / `_FILE` | none (required with billing) | The webhook endpoint's signing secret (`whsec_…`; comma-separated while rotating), or a file holding it. |
+| `TRELLIS_SYNC_BILLING_STRIPE_KEY` | none (this or the `_FILE` variant is required with billing) | The Stripe secret key (`sk_test_…` / `sk_live_…`, or a restricted `rk_…` key). Never logged or shown. A test key makes the admin page and the app say "test mode". |
+| `TRELLIS_SYNC_BILLING_STRIPE_KEY_FILE` | none | A file holding the Stripe secret key (preferred over the variable; keep it readable only by the server). |
+| `TRELLIS_SYNC_BILLING_STRIPE_WEBHOOK_SECRET` | none (this or the `_FILE` variant is required with billing) | The webhook endpoint's signing secret (`whsec_…`; comma-separated while rotating). |
+| `TRELLIS_SYNC_BILLING_STRIPE_WEBHOOK_SECRET_FILE` | none | A file holding the webhook signing secret(s). |
 | `TRELLIS_SYNC_BILLING_STRIPE_API` | `https://api.stripe.com` | Stripe API base; plain `http://` only to a loopback address (tests' fake). |
 | `TRELLIS_SYNC_BILLING_GRACE_DAYS` | 7 | Days after a failed payment before the plan falls to free (0–90). |
 | `TRELLIS_SYNC_BILLING_WEBHOOK_TOLERANCE` | 300 | Seconds a webhook's signed timestamp may differ from the server's clock (30–3600). |
