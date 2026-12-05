@@ -4,6 +4,9 @@ A GTD task manager that combines the workflow of Mindwtr with project views from
 from Plane, time tracking from Super Productivity, and the everyday conveniences of Microsoft To Do
 and Todoist.
 
+> **Status: beta (2.0.0-beta).** Trellis is under active development. Expect rough edges and back up your data; see
+> [CHANGELOG.md](CHANGELOG.md) for known issues and [SECURITY.md](SECURITY.md) to report a vulnerability privately.
+
 Trellis runs in four places from one codebase:
 
 | Where | What you get |

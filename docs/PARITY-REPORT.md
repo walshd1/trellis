@@ -19,7 +19,7 @@ I read Mindwtr's documentation and screenshots for behaviour only. I copied no M
 
 How rows were judged:
 - **Present**: I found the implementing code, and it does what the Mindwtr docs describe.
-- **Verified**: I also exercised it with Playwright against `file:///home/user/trellis/app/index.html` in local mode, with example tasks loaded. 42 scripted checks: 39 passed on the first run, and the three that failed passed when re-checked by hand (two failures were mistakes in my check script; the Plan panel shows only in Day and Week views, as the docs describe). A single check can verify several rows. The script is `scratchpad/pw/verify.js` and its results are in `scratchpad/pw/verify-results.json`.
+- **Verified**: I also exercised it with Playwright against `file:///<checkout>/app/index.html` in local mode, with example tasks loaded. 42 scripted checks: 39 passed on the first run, and the three that failed passed when re-checked by hand (two failures were mistakes in my check script; the Plan panel shows only in Day and Week views, as the docs describe). A single check can verify several rows. The script is `scratchpad/pw/verify.js` and its results are in `scratchpad/pw/verify-results.json`.
 - **Partial**: the feature exists but differs in a way a user would notice. The gap column says how.
 - **Different by design**: Trellis does the same job another way, usually through the claude.ai host (dictation, model calls, Gmail, Google Drive, Atlassian connectors).
 - **In progress (native)**: the code is in `platform.js`, `desktop/`, `mobile/` or `scripts/build-web.js`, which another agent is still editing. I did not test these.
@@ -484,7 +484,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 
 Sources on the Mindwtr side: `shared-assets/screenshots/desktop-focus.png`, `desktop-projects.png`, `desktop-calendar.png`, `mobile-focus.png`, `articles/focus-today-desktop-poster.webp`, `articles/review-workspace.webp`, `articles/weekly-review-desktop-poster.webp`, `tour-clarify.webp`, plus `use/desktop.md` and `use/mobile.md`. I compared structure only: what's on each screen and in what order. I didn't compare colours, artwork or wording.
 
-Trellis screenshots are in `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/parity-shots/`. Each screen was captured at 1280×860 and 400×860, in light and dark (`NN-screen-<width>-<scheme>.png`, 50 files):
+Trellis screenshots are in `scratchpad/parity-shots/`. Each screen was captured at 1280×860 and 400×860, in light and dark (`NN-screen-<width>-<scheme>.png`, 50 files):
 01-focus, 02-inbox, 03-process-inbox, 04-project, 05-task-editor, 06-calendar-month, 07-calendar-week, 08-board, 09-weekly-review, 10-history, 11-settings, 12-contexts, 13-mobile-nav-open (400 px only).
 They were taken in local mode with example tasks loaded. Two caveats about these captures:
 - The example data contains a reminder that has already passed, so a "Missed" alert card appears in the bottom-right of most shots.

@@ -4,7 +4,7 @@ Taskwarrior: Coverage 97.0% (incl. partial 97.4%), rows 230, Present 223, Partia
 
 - **Tool:** Taskwarrior 3.x with taskwarrior-tui, Timewarrior, the TaskChampion sync server and Bugwarrior. Behaviour only; no Taskwarrior code was read.
 - **Source basis:** docs and knowledge. The checklist, sources (T1–T11 = task(1), taskrc(5), task-color(5), task-sync(5) sections; TUI / TW / BW = taskwarrior-tui, Timewarrior, Bugwarrior docs) and round-10 statuses come from docs/benchmarks/FULL-TASKWARRIOR.md (round 10); the network is blocked this round, so nothing was fetched again.
-- **Date:** 2026-12-03. **Round 11.** **Trellis commit:** `e00e7ca3` (branch feat/sync-and-native), frozen copy `/tmp/claude-0/-home-user-trellis/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/fullbench11/a11-b/tree` (git archive + app/vendor).
+- **Date:** 2026-12-03. **Round 11.** **Trellis commit:** `e00e7ca3` (branch feat/sync-and-native), frozen copy `scratchpad/fullbench11/a11-b/tree` (git archive + app/vendor).
 - **Previous report:** round 10 (`19884b22`, 2026-12-01): 93.4% / 94.7% on 227 rows, 8 bugs. Every row was re-tested with new scripts (the round-10 scripts are not in the repository); round-10 Partial / Missing rows first.
 - **Auditor:** a11-b. Existing reports and builder notes were treated as claims.
 - **How the tests ran (single runner `./run-all.sh`, results in `results-all.json`, `out/cli-results.json`, `out/server-results.json`; `gen.py` builds the row files and stops if a Present row cites a test that did not run or failed):**
@@ -362,4 +362,4 @@ No Taskwarrior row is N/A or Native. The PWA build was exercised for the MS To D
 
 ## Files
 
-All in `/tmp/claude-0/-home-user-trellis/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/fullbench11/a11-b`: `run-all.sh` (single runner), `run.js`, `lib.js`, `srv.js`, `tests/60-tw-a.js` … `tests/65-sync.js` (Taskwarrior app, PWA and sync suites), `cli-test.js`, `tui-drive.py`, `server-test.js`, `gen.py`, `report.py`, `results-taskwarrior.json` (row → status, tests → pass/fail + message), `results-all.json`, `out/cli-results.json`, `out/server-results.json`, logs in `out/`.
+All in `scratchpad/fullbench11/a11-b`: `run-all.sh` (single runner), `run.js`, `lib.js`, `srv.js`, `tests/60-tw-a.js` … `tests/65-sync.js` (Taskwarrior app, PWA and sync suites), `cli-test.js`, `tui-drive.py`, `server-test.js`, `gen.py`, `report.py`, `results-taskwarrior.json` (row → status, tests → pass/fail + message), `results-all.json`, `out/cli-results.json`, `out/server-results.json`, logs in `out/`.
