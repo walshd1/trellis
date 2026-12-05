@@ -160,6 +160,18 @@ What only you can do:
 - **Backups:** schedule `trellis-sync-server backup` (for example nightly); otherwise the "backup too old" alert fires.
 - **Ongoing:** review `.trivyignore` entries when they expire.
 
+### 11. Optional: the OmniProject hub
+Only if you run OmniProject and want your Jira, ServiceNow, SAP … work in Trellis. Full steps:
+[integrations/omniproject.md](integrations/omniproject.md).
+- In OmniProject: add a read-only token for Trellis to `API_TOKENS` (`openssl rand -hex 32`). For notifications, set
+  `NOTIFY_INGEST_SECRET`; for instant refreshes, add an outbound webhook (premium `webhooks` entitlement) for the
+  `notification` event to the address Trellis shows.
+- On the sync server: only if OmniProject is on a private address, add its host to `TRELLIS_SYNC_SOURCE_ALLOW_HOSTS`.
+- In Trellis: Settings → Integrations → OmniProject: address, token, and your assignee name or e-mail there.
+- Try it once against your real OmniProject (it was tested only against a local stand-in). Completing items there from
+  Trellis needs a write-capable credential OmniProject does not offer yet
+  ([integrations/omniproject-connector-spec.md](integrations/omniproject-connector-spec.md)).
+
 ## Known gaps that are not blocking
 
 - **Passkey unlock of encrypted device data is not built.** With encryption at rest on, unlock with the lock passphrase;

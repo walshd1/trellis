@@ -26,6 +26,8 @@ try { if (GX) { const W5B = (() => { try { return require("../vendor/wave5-big.j
 try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/wave12-sources.js").installSources(GX)); } catch { /* not vendored */ }
 // Bugwarrior's documented trackers: YouTrack, Bugzilla, Pagure, Taiga, Phabricator, Todoist, Kanboard, Shortcut, Trac (vendor/bw-sources.js)
 try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/bw-sources.js").installSources(GX)); } catch { /* not vendored */ }
+// OmniProject, the hub over Jira, ServiceNow, SAP … (vendor/omniproject-source.js; extras in src/int-omniproject.js)
+try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/omniproject-source.js").installSources(GX)); } catch { /* not vendored */ }
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:".]+(?:\.[^\s@<>(),;:".]+)+$/; // domain labels split on dots: no overlapping runs to backtrack over

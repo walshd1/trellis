@@ -65,6 +65,10 @@
   Lazy.group("slack", { files: ["js/integrations/slack.js"], area: "integrations", kb: 6 });
   Lazy.settings("slack", { id: "w10i-slack", title: () => IT("slkTitle", "Slack: reminders, capture and sending tasks"), html: () => W.slackHTML() });
   cat("w10i-slack", "integrations");
+  // OmniProject, the hub over Jira, ServiceNow, SAP … (js/integrations/omniproject.js + lib/omniproject-source.js, loaded on first use)
+  Lazy.group("omniproject", { files: ["lib/omniproject-source.js", "js/integrations/omniproject.js"], area: "integrations", kb: 18 });
+  Lazy.settings("omniproject", { id: "omni-hub", title: () => IT("omniTitle", "OmniProject (Jira, ServiceNow, SAP …)"), html: () => W.omniHTML() });
+  cat("omni-hub", "integrations");
   TASK_MENU.push({
     html: (t, mb) => (!t.deletedAt && W._h.META().get("w10iSlack", false) ? mb("w10i-slack-send", esc(IT("slkSend", "Send to Slack")), "link") : ""),
     run: (cm, v, ids) => { if (cm !== "w10i-slack-send") return false; Lazy.load("slack").then(() => W.slackSend(ids)); return true; },

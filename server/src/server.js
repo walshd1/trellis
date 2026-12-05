@@ -82,6 +82,7 @@ function startJobs(a) {
   // the same schedule as the modules' own start(), counted (trellis_job_runs_total, _failures_total, _last_success…)
   nm.startJob("integrations", () => a.integrations.tick(), config.integrationsTickMs);
   nm.startJob("push_webhooks", () => a.w10i.tick(), config.integrationsTickMs);
+  nm.startJob("omniproject", () => a.omni.tick(), config.integrationsTickMs); // src/int-omniproject.js: reminders to the hub, webhook refreshes
   a.imap.start(config.integrationsTickMs);
 }
 /** Stop them (fenced, before the app restarts after a promotion, or draining). */
