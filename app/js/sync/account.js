@@ -41,6 +41,7 @@ const TrellisAccount = (() => {
   /** Ask the page's own server whether it runs hosted accounts (once) → info | null. */
   let probing = null;
   const probe = () => (probing = probing || probe1().catch(e => { probing = null; throw e; }));
+  /** probe() once: GET /account/api/info; in hosted mode add the Settings section, read the account, act on a link → info | null. */
   async function probe1() {
     if (!web) return null;
     const r = await api("GET", "/info");
@@ -78,9 +79,12 @@ const TrellisAccount = (() => {
     return kind;
   }
   const openSettings = () => { try { if (window.openSettingsAt) window.openSettingsAt("acct"); else go("settings/sync"); } catch (e) { /* stay */ } };
+  /** A passphrase input (name, autocomplete value, label). */
   const pwField = (name, ac, label) => `<label>${esc(label || T("pass", "Passphrase"))}<input class="ctl" type="password" name="${name}" autocomplete="${ac}" minlength="10" maxlength="1024" required></label>`;
+  /** The e-mail input, prefilled with the address typed last on this page. */
   const emailField = () => `<label>${esc(T("email", "E-mail address"))}<input class="ctl" type="email" name="email" autocomplete="email" maxlength="254" required spellcheck="false" value="${esc(st.email || "")}"></label>`;
   const modalErr = (f, msg) => { const el = f.querySelector("[data-acct-err]"); if (el) el.textContent = msg; };
+  /** A form field's value; the sign-in, sign-up and reset forms remember the address (re-renders keep it). */
   const val = (f, n) => { const v = String((f.elements[n] && f.elements[n].value) || ""); if (n === "email" && /^acct-(signin|signup|forgot)$/.test(f.dataset.form)) st.email = v.slice(0, 254); return v; };
   ACT["form:acct-verify"] = async f => {
     const r = await api("POST", "/verify", { token: val(f, "token"), passphrase: val(f, "passphrase") });
@@ -92,6 +96,7 @@ const TrellisAccount = (() => {
     if (r.status !== 200) return modalErr(f, errOf(r));
     closeModal(); st.view = "signin"; say(T("resetDone", "Your passphrase was changed. Sign in with it."));
   };
+  /** The "Join an organisation" dialog of an invitation link (signed in). */
   function acceptDialog() {
     openModal(`<div class="stack"><h2>${esc(T("inviteTitle", "Join an organisation"))}</h2><p>${esc(T("inviteHelp", "You were invited to an organisation. Join it as {email}?", { email: st.me.email }))}</p><p class="afa-err" role="alert" data-acct-err></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="acct-accept">${esc(T("join", "Join"))}</button></div></div>`);
   }
@@ -193,6 +198,7 @@ const TrellisAccount = (() => {
   ACT["acct-org"] = async el => { const r = await api("GET", "/orgs/" + encodeURIComponent(el.dataset.v)); if (r.status !== 200) return say(errOf(r), "err"); st.org = r.json; orgDialog(); };
   const reOrg = async () => { const r = await api("GET", "/orgs/" + st.org.id); if (r.status === 200) { st.org = r.json; orgDialog(); } else { closeModal(); } loadMe(); };
   const ROLES = () => ({ owner: T("rOwner", "Owner"), admin: T("rAdmin", "Admin"), member: T("rMember", "Member") });
+  /** The organisation dialog of st.org: seats, members (roles, remove, transfer), invitations, spaces; err shown under it. */
   function orgDialog(err) {
     const o = st.org, R = ROLES(), admin = o.myRole === "owner" || o.myRole === "admin", owner = o.myRole === "owner";
     const mem = o.members.map(m => `<li class="acct-row"><span>${esc(m.email)}${m.you ? ` <span class="muted">${esc(T("you", "(you)"))}</span>` : ""}</span><span class="muted">${esc(R[m.role] || m.role)}</span>${owner && m.role !== "owner" ? `<button type="button" class="btn sm" data-act="acct-role" data-v="${esc(m.id)}" data-r="${m.role === "admin" ? "member" : "admin"}">${esc(m.role === "admin" ? T("mkMember", "Make member") : T("mkAdmin", "Make admin"))}</button><button type="button" class="btn sm" data-act="acct-transfer" data-v="${esc(m.id)}">${esc(T("transfer", "Make owner"))}</button>` : ""}${(admin && m.role !== "owner" && !m.you) || (m.you && m.role !== "owner") ? `<button type="button" class="btn sm danger" data-act="acct-mrm" data-v="${esc(m.id)}">${esc(m.you ? T("leave", "Leave") : T("remove", "Remove"))}</button>` : ""}</li>`).join("");
@@ -201,6 +207,7 @@ const TrellisAccount = (() => {
     const sp = o.spaces.length ? `<h3>${esc(T("spaces", "Shared spaces"))}</h3><ul class="acct-list">${o.spaces.map(s => `<li>${esc(s.name || s.id)}</li>`).join("")}</ul>` : "";
     openModal(`<div class="stack acct-org"><h2>${esc(o.name)}</h2><p class="muted">${esc(T("seats", "{used} of {limit} seats used · plan {plan}", { used: o.seats.used, limit: o.seats.limit || "∞", plan: o.plan }))}</p><h3>${esc(T("members", "Members"))}</h3><ul class="acct-list">${mem}</ul>${inv}${sp}<p class="afa-err" role="alert" data-acct-err>${esc(err || "")}</p><div class="row-btns">${owner ? `<button type="button" class="btn danger" data-act="acct-org-del">${esc(T("orgDel", "Delete organisation"))}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div></div>`);
   }
+  /** An organisation call (method, sub-path, body); an error shows in the dialog, success reloads it → answer | null. */
   const orgCall = async (method, sub, body) => { const r = await api(method, "/orgs/" + st.org.id + sub, body); if (r.status >= 300) { orgDialog(errOf(r)); return null; } await reOrg(); return r; };
   ACT["form:acct-invite"] = async f => { if (await orgCall("POST", "/invites", { email: val(f, "email"), role: val(f, "role") })) toast(T("invited", "Invitation sent.")); };
   ACT["acct-irm"] = el => orgCall("DELETE", "/invites/" + encodeURIComponent(el.dataset.v), {});
@@ -211,6 +218,7 @@ const TrellisAccount = (() => {
 
   /* ---------- Settings → Sync → Account ---------- */
   const msgHTML = () => (st.msg ? `<p class="px-msg ${st.msg.kind}" role="status" data-acct-msg>${esc(st.msg.msg)}</p>` : "");
+  /** Settings → Account signed out: sign in (passphrase or passkey), create account, forgot passphrase. */
   function signedOutHTML() {
     const i = st.info || {}, v = st.view;
     const tabs = `<div class="row-btns">${["signin", "signup", "forgot"].filter(k => k !== "signup" || i.signup).map(k => `<button type="button" class="btn sm ${v === k ? "primary" : ""}" data-act="acct-view" data-v="${k}">${esc({ signin: T("signIn", "Sign in"), signup: T("signUp", "Create account"), forgot: T("forgot", "Forgot passphrase") }[k])}</button>`).join("")}</div>`;
@@ -220,6 +228,7 @@ const TrellisAccount = (() => {
     else form = `<form class="stack" data-form="acct-signin">${emailField()}${pwField("passphrase", "current-password")}<div class="row-btns"><button class="btn primary">${esc(T("signIn", "Sign in"))}</button>${pkOk() ? `<button type="button" class="btn" data-act="acct-pk-signin">${esc(T("pkSignIn", "Sign in with a passkey"))}</button>` : ""}</div></form>`;
     return `<p class="muted">${esc(T("intro", "{name} keeps your library on its server. Sign in to sync this device.", { name: i.name || "Trellis" }))}</p>${tabs}${msgHTML()}${form}`;
   }
+  /** Settings → Account signed in: deletion notice, this device, devices, passkeys, organisations, account actions. */
   function signedInHTML() {
     const a = st.me, lim = a.limits || {};
     const del = a.deletion ? `<div class="px-msg err" role="status"><b>${esc(T("delPending", "This account will be deleted on {date}.", { date: String(a.deletion.purgeAt).slice(0, 10) }))}</b> <button type="button" class="btn sm" data-act="acct-del-cancel">${esc(T("delCancel", "Cancel the deletion"))}</button></div>` : "";
@@ -233,6 +242,7 @@ const TrellisAccount = (() => {
       <h4>${esc(T("orgs", "Organisations"))}</h4><ul class="acct-list">${orgs}</ul><form class="row-btns" data-form="acct-org-new"><input class="ctl" name="name" maxlength="80" required placeholder="${esc(T("orgName", "New organisation name"))}" aria-label="${esc(T("orgName", "New organisation name"))}"><button class="btn sm">${esc(T("orgNew", "Create"))}</button></form>
       <div class="row-btns"><button type="button" class="btn sm" data-act="acct-step" data-v="pass">${esc(T("passChange", "Change passphrase"))}</button><button type="button" class="btn sm" data-act="acct-step" data-v="export">${esc(T("export", "Download my data"))}</button><button type="button" class="btn sm" data-act="acct-signout">${esc(T("signOut", "Sign out"))}</button>${a.deletion ? "" : `<button type="button" class="btn sm danger" data-act="acct-step" data-v="del">${esc(T("del", "Delete my account"))}</button>`}</div>`;
   }
+  /** The Settings section (Sync → Account). */
   function sectionHTML() {
     if (!st.loaded) return `<p class="muted">${esc(T("loading", "Loading…"))}</p>`;
     return `<div class="acct">${st.me ? signedInHTML() : signedOutHTML()}</div>`;
