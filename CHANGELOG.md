@@ -7,6 +7,21 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Billing for the hosted service (sync server, package p-billing; off unless `TRELLIS_SYNC_BILLING=stripe` with
+  `TRELLIS_SYNC_SAAS=1`; docs/saas.md "Billing"): plans from a strictly validated JSON file
+  (`TRELLIS_SYNC_BILLING_PLANS`, a built-in `free` plan), Stripe Checkout and Customer Portal through a built-in HTTPS
+  client (no dependency; idempotency keys; keys from the environment or `_FILE`, never logged), a signed webhook at
+  `/billing/stripe/webhook` (HMAC check with timestamp tolerance, constant-time compare, secret rotation, replay
+  protection) handling checkout, subscription and invoice events, a grace period after a failed payment, then a downgrade
+  to free with an e-mail; organisation subscriptions follow the member count; deletion cancels the subscription. Per-plan
+  storage, data size, spaces, space members, devices and organisation limits are now enforced per account library. The
+  app's Settings → Sync → Account gains a Plan part (upgrade buttons per plan and interval, "Manage billing"); the admin
+  API gains `/admin/api/billing` (subscriptions, comp a plan, audited). In a cluster the routing proxy sends each webhook
+  to the customer's node.
+- Administration consoles on the server's admin page: Accounts (search, details, comp a plan, schedule or cancel
+  deletion), Billing (mode, plans, subscriptions), Abuse (bans, reports) and Status (post, update and resolve incidents and
+  maintenance), shown only for the features the server has (`GET /admin/api/features`), under the page's strict CSP with
+  every value rendered as text.
 - Hosted service edge (sync server; all off by default; docs/OPERATIONS.md "Hosted service: status page and abuse
   controls"): a public status page (`TRELLIS_SYNC_STATUS_PAGE=1`; HTML without script in light and dark, JSON and an Atom
   feed; component states including each cluster node's readiness by id, uptime over 24 hours, 7 and 90 days from

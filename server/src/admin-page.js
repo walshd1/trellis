@@ -19,6 +19,11 @@
  * add / rename / remove, the server-wide "require phishing-resistant MFA" switch, new recovery codes, a new
  * authenticator, sign out). A session opened with a recovery code under that policy shows only the Account tab, under a
  * warning banner (package m-webauthn). Passkeys use navigator.credentials with byte fields sent as base64url.
+ * Hosted-service consoles, shown when GET /admin/api/features says the feature is on: Accounts (list and search by e-mail,
+ * open one, schedule or cancel its deletion, comp a plan; package p-accounts), Billing (test-mode banner, plans, webhook
+ * counters, every payer's subscription, comps; package p-billing), Abuse (statistics, bans: add / lift, reports: dismiss /
+ * unpublish) and Status (post an incident or maintenance, update, resolve, delete; package p-edge). They call the same
+ * admin API as scripts do and build every node with textContent.
  */
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
@@ -185,18 +190,29 @@ const JS = `"use strict";
       }), replacing ? null : el("p", {}, el("button", { type: "button", class: "ghost", "data-test": "use-passkey", onclick: () => pkEnrolView(null, false) }, "Use a passkey or security key instead")),
       el("p", {}, el("button", { type: "button", class: "ghost", onclick: replacing ? start : signOut }, "Cancel")));
   }
-  async function signOut() { try { await api("POST", "logout", {}); } catch (e) { /* signed out anyway */ } csrf = ""; tab = "audit"; start(); }
+  async function signOut() { try { await api("POST", "logout", {}); } catch (e) { /* signed out anyway */ } csrf = ""; tab = "audit"; feats = null; start(); }
 
   /* ---------- the console ---------- */
   const TABS = [["audit", "Audit log"], ["libraries", "Libraries"], ["devices", "Devices"], ["spaces", "Spaces"], ["sessions", "Sessions"], ["ha", "Availability"], ["account", "Account"]];
+  let feats = null; // GET features: which optional consoles this server has (hosted accounts, billing, abuse, status page)
+  /** The tabs this server offers: the fixed ones plus Accounts, Billing, Abuse and Status when their feature is on. */
+  function tabsOf() {
+    const f = feats || {}; const out = TABS.slice(0, -1);
+    if (f.accounts) out.push(["accounts", "Accounts"]);
+    if (f.billing) out.push(["billing", "Billing"]);
+    if (f.abuse || f.reports) out.push(["abuse", "Abuse"]);
+    if (f.status) out.push(["status", "Status"]);
+    return out.concat([TABS[TABS.length - 1]]);
+  }
   function consoleView(s) {
-    const body = el("div", { id: "tab" });
     const limited = s.session.stage === "recovery"; // break-glass: a recovery code under the phishing-resistant policy
+    if (!feats && !limited) { api("GET", "features").then(f => { feats = f; }, () => { feats = {}; }).then(() => consoleView(s)); return; }
+    const body = el("div", { id: "tab" });
     if (limited) tab = "account";
-    const nav = el("nav", { role: "tablist" }, TABS.filter(([k]) => !limited || k === "account").map(([k, label]) => el("button", { type: "button", class: "ghost", role: "tab", "aria-selected": String(k === tab), "data-tab": k, onclick: () => { tab = k; consoleView(s); } }, label)));
+    const nav = el("nav", { role: "tablist" }, tabsOf().filter(([k]) => !limited || k === "account").map(([k, label]) => el("button", { type: "button", class: "ghost", role: "tab", "aria-selected": String(k === tab), "data-tab": k, onclick: () => { tab = k; consoleView(s); } }, label)));
     const banner = limited ? el("div", { class: "banner", role: "alert", "data-test": "recovery-banner" }, "You signed in with a recovery code, bypassing the passkey this server requires. This was recorded in the audit log. Only your Account settings work now: add a new passkey or security key (or remove the lost one), then sign in with it to open the console.") : null;
     show(banner, nav, body);
-    const run = { audit: auditTab, libraries: librariesTab, devices: devicesTab, spaces: spacesTab, sessions: sessionsTab, ha: haTab, account: accountTab }[tab];
+    const run = { audit: auditTab, libraries: librariesTab, devices: devicesTab, spaces: spacesTab, sessions: sessionsTab, ha: haTab, account: accountTab, accounts: accountsTab, billing: billingTab, abuse: abuseTab, status: statusTab }[tab] || auditTab;
     run(body, s).catch(e => { if (e.status === 401 || e.code === "mfa_required" || e.code === "enrol_required") return start(); body.replaceChildren(el("p", { class: "err" }, e.message)); });
   }
   const when = t => t ? new Date(t).toLocaleString() : "";
@@ -293,6 +309,124 @@ const JS = `"use strict";
       el("button", { type: "button", class: "ghost", onclick: async () => { try { const r = await api("POST", "recovery-codes", await stepUp(s)); codesOut.replaceChildren(recoveryList(r.recoveryCodes)); } catch (e) { codesOut.replaceChildren(el("p", { class: "err" }, e.message)); } } }, "Make new recovery codes"), codesOut,
       el("h2", {}, "Authenticator"), el("button", { type: "button", class: "ghost", onclick: () => enrolView(s) }, s.session.totp ? "Set up a new authenticator app" : "Set up an authenticator app"),
       el("h2", {}, "Session"), el("button", { type: "button", onclick: signOut }, "Sign out"));
+  }
+
+  /* ---------- hosted service consoles (packages p-accounts, p-billing, p-edge): each uses the existing admin API ---------- */
+  /** A row of label / value pairs as a two-column table. */
+  const kv = pairs => table(["", ""], pairs.map(([k, v]) => el("tr", {}, el("th", {}, k), el("td", {}, v == null || v === "" ? "–" : v))));
+  /** A button that runs fn and shows its error in out (or the console's error line). */
+  const act = (label, cls, fn, out, test) => el("button", { type: "button", class: cls || null, "data-test": test || null, onclick: async () => { if (out) { out.className = ""; out.textContent = ""; } try { await fn(); } catch (e) { if (out) { out.className = "err"; out.textContent = e.message; } else alert(e.message); } } }, label);
+  const limitsText = l => Object.entries(l || {}).filter(([, v]) => v != null).map(([k, v]) => k + " " + v).join(", ");
+  /** Hosted accounts (TRELLIS_SYNC_SAAS=1): list and search by e-mail, open one, schedule or cancel its deletion, comp a plan. */
+  async function accountsTab(body, s, openId) {
+    const r = await api("GET", "accounts?limit=1000");
+    const q = el("input", { "aria-label": "Search by e-mail address", placeholder: "search by e-mail", "data-test": "acct-search", autocomplete: "off" });
+    const list = el("div"), detail = el("div");
+    const draw = () => {
+      const t = q.value.trim().toLowerCase(); const rows = r.accounts.filter(a => !t || String(a.email).toLowerCase().includes(t));
+      list.replaceChildren(el("p", { class: "mute" }, rows.length + " of " + r.accounts.length + " accounts"),
+        table(["E-mail", "Plan", "Organisations", "Created", "Deleted on", ""], rows.map(a => el("tr", { "data-test": "acct-row" }, el("td", {}, a.email), el("td", {}, a.plan), el("td", {}, a.orgs), el("td", {}, when(a.createdAt)), el("td", { class: a.deletion ? "err" : "" }, a.deletion ? when(a.deletion) : ""),
+          el("td", {}, el("button", { type: "button", class: "ghost", "data-test": "acct-open", onclick: () => acctDetail(a.id, detail, () => accountsTab(body, s, a.id)) }, "Open"))))));
+    };
+    q.addEventListener("input", draw);
+    body.replaceChildren(el("div", { class: "row" }, q), list, detail);
+    draw();
+    if (typeof openId === "string") await acctDetail(openId, detail, () => accountsTab(body, s, openId)); // after a change: the list and the account again
+  }
+  /** One account: its record, limits, deletion state, and (with billing) its plan comp. */
+  async function acctDetail(id, box, reload) {
+    const a = await api("GET", "accounts/" + encodeURIComponent(id));
+    const out = el("p", { "data-test": "acct-out" });
+    const del = a.deletion
+      ? act("Cancel the deletion", "ghost", async () => { await api("POST", "accounts/" + a.id + "/delete/cancel", {}); reload(); }, out, "acct-undelete")
+      : act("Schedule deletion", "danger", async () => { if (!confirm("Schedule the deletion of " + a.email + "? Its devices stop syncing at once; everything is deleted after the grace period unless someone cancels.")) return; await api("POST", "accounts/" + a.id + "/delete", { confirm: true }); reload(); }, out, "acct-delete");
+    let comp = null;
+    if (feats && feats.billing) {
+      const b = await api("GET", "billing");
+      const sel = el("select", { "aria-label": "Plan", "data-test": "acct-plan" }, b.plans.filter(p => p.for === "account").map(p => el("option", { value: p.id, selected: p.id === a.plan || null }, p.name + " (" + p.id + ")")));
+      const why = el("input", { "aria-label": "Note for the audit log", placeholder: "note (audit log)", maxlength: "200" });
+      comp = el("div", {}, el("h2", {}, "Plan"), el("p", { class: "mute" }, "A comp sets the plan whatever the subscription says, until you end it. Both are written to the audit log."),
+        el("div", { class: "row" }, sel, why, act("Set plan (comp)", null, async () => { await api("POST", "billing/accounts/" + a.id + "/plan", { plan: sel.value, note: why.value }); acctDetail(id, box, reload); }, out, "acct-comp"),
+          act("End comp", "ghost", async () => { await api("POST", "billing/accounts/" + a.id + "/plan", { plan: null, note: why.value }); acctDetail(id, box, reload); }, out)));
+    }
+    box.replaceChildren(el("h2", {}, a.email),
+      kv([["Account id", el("code", {}, a.id)], ["Created", when(a.createdAt)], ["Plan", a.plan], ["Devices", String(a.devices)], ["Organisations", Object.entries(a.orgs || {}).map(([k, v]) => k.slice(0, 8) + " (" + v + ")").join(", ")], ["Limits", limitsText(a.limits)], ["Deletion", a.deletion ? "on " + when(a.deletion.purgeAt) + " (asked by " + (a.deletion.by || "account") + ")" : "none"]]),
+      el("div", { class: "row" }, del), comp, out);
+  }
+  /** Billing (TRELLIS_SYNC_BILLING=stripe): the mode, plans, webhook counters and every payer's subscription; comp a plan. */
+  async function billingTab(body) {
+    const [b, l] = await Promise.all([api("GET", "billing"), api("GET", "billing/subscriptions")]);
+    const out = el("p");
+    const plans = table(["Plan", "Name", "For", "Prices", "Limits"], b.plans.map(p => el("tr", {}, el("td", {}, el("code", {}, p.id)), el("td", {}, p.name), el("td", {}, p.for), el("td", {}, Object.entries(p.prices || {}).map(([k, v]) => k + ": " + v).join(", ")), el("td", {}, limitsText(p.limits)))));
+    const c = b.webhook.counters;
+    const subs = table(["Payer", "Plan", "Billed", "Status", "Interval", "Seats", "Renews / ends", "Grace until", "Comp", "Customer", ""], l.subscriptions.map(x => el("tr", { "data-test": "sub-row" }, el("td", {}, (x.kind === "org" ? "org: " : "") + (x.name || x.id)), el("td", {}, x.plan || ""), el("td", {}, x.planBilled || ""), el("td", { class: x.graceUntil ? "err" : "" }, x.status || "none"), el("td", {}, x.interval || ""), el("td", { class: x.seatError ? "err" : "" }, x.quantity == null ? "" : String(x.quantity)),
+      el("td", {}, x.currentPeriodEnd ? when(x.currentPeriodEnd) + (x.cancelAtPeriodEnd ? " (ends)" : "") : ""), el("td", {}, x.graceUntil ? when(x.graceUntil) : ""), el("td", {}, x.comp ? x.comp.plan + " by " + x.comp.by : ""), el("td", {}, x.customer ? el("code", {}, x.customer) : ""),
+      el("td", {}, act("Comp…", "ghost", async () => { const pl = prompt("Plan id for " + (x.name || x.id) + " (empty: end the comp)", x.comp ? x.comp.plan : ""); if (pl === null) return; await api("POST", "billing/" + (x.kind === "org" ? "orgs" : "accounts") + "/" + x.id + "/plan", { plan: pl.trim() || null }); billingTab(body); }, out)))));
+    body.replaceChildren(b.liveMode ? null : el("div", { class: "banner", role: "status", "data-test": "billing-test-mode" }, "Test mode: this server uses a Stripe test key, so no real payments are taken."),
+      kv([["Provider", b.provider], ["Grace period", b.graceDays + " days"], ["Webhook", el("code", {}, b.webhook.path)], ["Webhooks", "received " + c.received + ", refused " + c.rejected + ", repeated " + c.duplicate + ", ignored " + c.ignored + ", failed " + c.failed]]),
+      el("h2", {}, "Plans"), plans, el("h2", {}, "Subscriptions"), l.subscriptions.length ? subs : el("p", { class: "mute" }, "No payer yet."), out);
+  }
+  /** Abuse controls (TRELLIS_SYNC_ABUSE=1) and reports: stats, bans (add, lift), open reports (dismiss, unpublish). */
+  async function abuseTab(body) {
+    const parts = [];
+    if (feats.abuse) {
+      const [st, bl] = await Promise.all([api("GET", "abuse/stats"), api("GET", "abuse/bans")]);
+      const flat = o => Object.entries(o || {}).map(([k, v]) => k + " " + v).join(", ");
+      const out = el("p", { "data-test": "ban-out" });
+      const key = el("input", { "aria-label": "Ban key", placeholder: "ip:192.0.2.1, net:…, domain:…", "data-test": "ban-key", autocomplete: "off" });
+      const mins = el("input", { "aria-label": "Minutes", type: "number", min: "1", max: "43200", value: "60" });
+      const why = el("input", { "aria-label": "Reason", placeholder: "reason", maxlength: "200" });
+      parts.push(el("h2", {}, "Statistics"), kv([["Checks", flat(st.checks)], ["Refused", flat(st.denied)], ["Proof of work", st.powMode + (st.pow ? " (" + flat(st.pow) + ")" : "")], ["Bans now / ever", st.bans + " / " + st.bansTotal], ["Disposable domains", String(st.disposableDomains)]]),
+        el("h2", {}, "Bans"), bl.bans.length ? table(["Key", "Until", "Since", "Reason", "By", ""], bl.bans.map(x => el("tr", { "data-test": "ban-row" }, el("td", {}, el("code", {}, x.key)), el("td", {}, when(x.until)), el("td", {}, when(x.at)), el("td", {}, x.reason || ""), el("td", {}, x.by || ""),
+          el("td", {}, act("Lift", "danger", async () => { await api("DELETE", "abuse/bans/" + encodeURIComponent(x.key), {}); abuseTab(body); }, out, "ban-lift"))))) : el("p", { class: "mute" }, "No bans."),
+        el("div", { class: "row" }, key, mins, why, act("Ban", null, async () => { await api("POST", "abuse/bans", { key: key.value.trim(), minutes: Number(mins.value) || 60, reason: why.value }); abuseTab(body); }, out, "ban-add")), out);
+    }
+    if (feats.reports) {
+      const which = el("select", { "aria-label": "Reports to show" }, el("option", { value: "open" }, "open"), el("option", { value: "" }, "all"));
+      const box = el("div"), out = el("p");
+      const load = async () => {
+        const r = await api("GET", "abuse/reports" + (which.value ? "?status=" + which.value : ""));
+        box.replaceChildren(r.reports.length ? table(["When", "Page", "Reason", "Details", "Contact", "Status", ""], r.reports.map(x => el("tr", { "data-test": "report-row" }, el("td", {}, when(x.at)), el("td", {}, el("code", {}, x.path), " ", x.title || ""), el("td", {}, x.reason), el("td", {}, x.details || ""), el("td", {}, x.contact || ""), el("td", {}, x.status),
+          el("td", {}, x.status !== "open" ? "" : el("span", {}, act("Dismiss", "ghost", async () => { await api("POST", "abuse/reports/" + x.id, { action: "dismiss" }); load(); }, out, "report-dismiss"), " ",
+            act("Unpublish", "danger", async () => { if (!confirm("Unpublish " + x.path + "? The page stops being public at once.")) return; await api("POST", "abuse/reports/" + x.id, { action: "unpublish" }); load(); }, out, "report-unpublish")))))) : el("p", { class: "mute" }, "No reports."));
+      };
+      which.addEventListener("change", () => load().catch(e => { out.className = "err"; out.textContent = e.message; }));
+      parts.push(el("h2", {}, "Reports"), el("div", { class: "row" }, which), box, out);
+      await load();
+    }
+    body.replaceChildren(...parts);
+  }
+  const INC = ["investigating", "identified", "monitoring", "resolved"], MNT = ["scheduled", "in_progress", "completed"];
+  const opts = (list, cur) => list.map(x => el("option", { value: x, selected: x === cur || null }, x.replace(/_/g, " ")));
+  const isoOf = v => (v ? new Date(v).toISOString() : undefined);
+  /** The status page (TRELLIS_SYNC_STATUS_PAGE=1): post an incident or maintenance, update, resolve or delete one. */
+  async function statusTab(body) {
+    const r = await api("GET", "status/incidents");
+    const out = el("p", { "data-test": "status-out" });
+    const kind = el("select", { "aria-label": "Kind", "data-test": "inc-kind" }, el("option", { value: "incident" }, "incident"), el("option", { value: "maintenance" }, "maintenance"));
+    const title = el("input", { "aria-label": "Title", placeholder: "title", maxlength: "120", "data-test": "inc-title" });
+    const impact = el("select", { "aria-label": "Impact" }, opts(["minor", "major", "critical"], "minor"));
+    const status = el("select", { "aria-label": "Status", "data-test": "inc-status" }, opts(INC, "investigating"));
+    const msg = el("input", { "aria-label": "Message", placeholder: "what people should know", maxlength: "2000", "data-test": "inc-message" });
+    const startsAt = el("input", { "aria-label": "Starts", type: "datetime-local" }), endsAt = el("input", { "aria-label": "Ends", type: "datetime-local" });
+    const comps = r.components.map(c => el("label", { class: "mute" }, el("input", { type: "checkbox", value: c.id }), " " + c.name));
+    kind.addEventListener("change", () => { status.replaceChildren(...opts(kind.value === "incident" ? INC : MNT)); impact.disabled = kind.value !== "incident"; });
+    const post = act("Post", null, async () => {
+      const b = { kind: kind.value, title: title.value, status: status.value, message: msg.value, components: comps.map(l => l.firstChild).filter(i => i.checked).map(i => i.value), startsAt: isoOf(startsAt.value), endsAt: isoOf(endsAt.value) };
+      if (kind.value === "incident") b.impact = impact.value;
+      await api("POST", "status/incidents", b); statusTab(body);
+    }, out, "inc-post");
+    const rows = r.incidents.map(e => {
+      const st = el("select", { "aria-label": "New status" }, opts(e.kind === "incident" ? INC : MNT, e.status)); const m = el("input", { "aria-label": "Update message", placeholder: "update", maxlength: "2000" });
+      const done = e.kind === "incident" ? "resolved" : "completed";
+      return el("tr", { "data-test": "inc-row" }, el("td", {}, e.kind), el("td", {}, e.title), el("td", {}, e.impact || ""), el("td", { class: e.open ? "err" : "ok" }, e.status.replace(/_/g, " ")), el("td", {}, (e.components || []).join(", ")), el("td", {}, when(e.createdAt)), el("td", {}, e.updates.length ? e.updates[e.updates.length - 1].message : ""),
+        el("td", {}, e.open ? el("div", { class: "row" }, st, m, act("Update", "ghost", async () => { await api("POST", "status/incidents/" + e.id + "/updates", { status: st.value, message: m.value }); statusTab(body); }, out, "inc-update"),
+          act(e.kind === "incident" ? "Resolve" : "Complete", null, async () => { await api("POST", "status/incidents/" + e.id + "/updates", { status: done, message: m.value || (e.kind === "incident" ? "Resolved." : "Completed.") }); statusTab(body); }, out, "inc-resolve")) : "",
+          act("Delete", "danger", async () => { if (!confirm("Delete “" + e.title + "” from the status page and its history?")) return; await api("DELETE", "status/incidents/" + e.id, {}); statusTab(body); }, out)));
+    });
+    body.replaceChildren(feats.statusPath ? el("p", { class: "mute" }, "Public page: ", el("a", { href: feats.statusPath, target: "_blank", rel: "noopener" }, feats.statusPath)) : null,
+      el("h2", {}, "Post an incident or maintenance"), el("div", { class: "row" }, kind, impact, status), el("div", { class: "row" }, title, msg), el("div", { class: "row" }, el("label", {}, "Starts (maintenance)", startsAt), el("label", {}, "Ends", endsAt)), el("div", { class: "row" }, comps), post, out,
+      el("h2", {}, "Incidents and maintenance"), rows.length ? table(["Kind", "Title", "Impact", "Status", "Components", "Posted", "Latest update", ""], rows) : el("p", { class: "mute" }, "Nothing posted."));
   }
   start();
 })();

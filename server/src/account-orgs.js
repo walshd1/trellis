@@ -15,7 +15,7 @@
  * own members and invites); the organisation lists its linked spaces to its members.
  *
  * API: createOrgs(ctx) → {route, ownedBy(account), dropMember(orgId, account, {purge}), seats(org), sweep(t), load(id),
- * exportFor(account)}.
+ * exportFor(account), setPlan(id, plan, meta)}. ctx.beforeDelete(kind, {id, ns}) is awaited before an organisation goes.
  */
 const fsp = require("node:fs/promises");
 const fs = require("node:fs");
@@ -35,7 +35,7 @@ const rid = (n = 16) => crypto.randomBytes(n).toString("base64url");
 const cleanName = v => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, "").trim().slice(0, 100) : "");
 const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 
-function createOrgs({ store, config, clock = () => new Date(), audit = () => {}, logger = null, spaces = null, key, loadAccount, editAccount, limitsFor, sendMail, brand, linkBase, emit = () => {}, lim, refused = () => false }) {
+function createOrgs({ store, config, clock = () => new Date(), audit = () => {}, logger = null, spaces = null, key, loadAccount, editAccount, limitsFor, sendMail, brand, linkBase, emit = () => {}, lim, refused = () => false, beforeDelete = async () => {} }) {
   const now = () => clock().getTime();
   const iso = t => new Date(t == null ? now() : t).toISOString();
   const file = ns => path.join(store.nsDir(ns), "org.json");
@@ -108,6 +108,7 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
 
   /** Delete the organisation for good: its invites and index entry, every member's link to it, its folder. */
   async function destroy(ns, org, by) {
+    await beforeDelete("org", { id: org.id, ns });
     await store.revokeWhere(e => e && e.ns === ns);
     for (const [aid, m] of Object.entries(org.members)) if (m && NS_RE.test(String(m.ns))) await editAccount(m.ns, x => { if (x.id === aid) delete x.orgs[org.id]; }).catch(() => {});
     await store.withLock("org:" + ns, async () => { await fsp.rm(store.nsDir(ns), { recursive: true, force: true }); HAF.noteDelete(store.nsDir(ns)); });
@@ -289,7 +290,15 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
     }
     return out;
   }
-  return { route, ownedBy, dropMember, seats: async org => { const o = typeof org === "string" ? ((await load(org)) || {}).org : org; return o ? seats(o) : null; }, load, sweep, exportFor, setStepUp: fn => { stepUp = fn; }, ROLES };
+  /** Set organisation id's plan (src/accounts.js setPlan; billing) → the plan. Audited org.plan, event org.plan. */
+  async function setPlan(id, plan, meta = {}) {
+    const ns = await nsOf(id); if (!ns) throw notFound();
+    let from = null;
+    await edit(ns, o => { from = o.plan || "free"; o.plan = plan; });
+    if (from !== plan) { audit("org.plan", Object.assign({ target: "org:" + id, from, plan }, meta)); emit("org.plan", { id, plan, from }); }
+    return plan;
+  }
+  return { route, ownedBy, dropMember, setPlan, nsOf, seats: async org => { const o = typeof org === "string" ? ((await load(org)) || {}).org : org; return o ? seats(o) : null; }, load, sweep, exportFor, setStepUp: fn => { stepUp = fn; }, ROLES };
 }
 
 module.exports = { createOrgs };

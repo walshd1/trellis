@@ -30,7 +30,12 @@
  *
  * Billing hook points (another package plugs billing in): limitsFor(subject) → the limits for {kind: "account" | "org",
  * id, plan} (default: the quota.js and config limits); setLimitsProvider(fn(subject, base) → partial limits | null);
- * seats(org) → {used, limit}; account.plan / org.plan default "free"; onEvent(fn) hears account and org events.
+ * seats(org) → {used, limit}; account.plan / org.plan default "free"; onEvent(fn) hears account and org events;
+ * setPlan({kind, id | ns}, plan, meta) changes a plan (audited account.plan / org.plan, event account.plan / org.plan);
+ * onBeforeDelete(async fn(kind, {id, ns})) runs before an account is purged or an organisation deleted; extend(name,
+ * {route, info}) adds /account/api/<name>/… for a signed-in account and fields to /account/api/info (src/billing.js).
+ * While a limits provider is set, the plan's storageQuotaBytes, maxDataBytes, spacesMax and spaceMaxMembers are enforced
+ * per account library (quota.setBudgetFor, store.maxDataFor, spaces.setNsLimits; a plan cache of 60 s per library).
  *
  * API: createAccounts(ctx) → {enabled, ready, route(req, res, url, io), health(), limitsFor, setLimitsProvider, seats,
  * onEvent, sweep(now), start(), stop(), findByEmail(email), exportTo(ns, out), purge(ns), scheduleDelete(ns), list(),
@@ -84,6 +89,10 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   const graceMs = (config.saasDeleteGraceDays == null ? 7 : config.saasDeleteGraceDays) * DAY;
   const listeners = new Set();
   const emit = (event, data) => { for (const fn of listeners) { try { fn(event, data); } catch (e) { /* a listener never fails a request */ } } };
+  const beforeDelete = new Set(); // async fn(kind, {id, ns}): billing cancels a subscription before the data goes
+  /** Run the before-delete hooks (awaited; a failing hook is logged and never stops the deletion). */
+  async function runBeforeDelete(kind, info) { for (const fn of beforeDelete) { try { await fn(kind, info); } catch (e) { log("warn", "before-delete hook failed", { kind, err: String(e && e.message).slice(0, 200) }); } } }
+  const ext = Object.create(null); // extend(name, {route, info}): /account/api/<name>/… (src/billing.js)
 
   /* ---------- nsSet: the libraries of accounts (see the header) ---------- */
   const joinLib = ns => { nsSet.add(ns); if (Array.isArray(config.tokenHashes) && !config.tokenHashes.includes(ns)) config.tokenHashes.push(ns); };
@@ -126,6 +135,24 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
 
   /* ---------- limits and plans (the billing hook points) ---------- */
   let limitsProvider = null;
+  const planCache = new Map(); // ns → {at, a: {id, plan} | null}: the per-library limits below read it on every write
+  const PLAN_TTL = MIN;
+  /** The account behind library ns, from the plan cache (refreshed after 60 s or a plan change) → {id, plan} | null. */
+  async function planOfNs(ns) {
+    const hit = planCache.get(ns); const t = now();
+    if (hit && t - hit.at < PLAN_TTL) return hit.a;
+    const a = NS_RE.test(String(ns)) ? await loadAccount(ns).catch(() => null) : null;
+    const v = a && !a.deletion ? { id: a.id, plan: a.plan || "free" } : null;
+    if (planCache.size > 50000) planCache.clear();
+    planCache.set(ns, { at: t, a: v });
+    return v;
+  }
+  /** Per-library limits (hosted mode with a limits provider): the account's plan's, else null (the server-wide ones). */
+  async function nsLimits(ns) {
+    if (!limitsProvider) return null;
+    const a = await planOfNs(ns); if (!a) return null;
+    return limitsFor({ kind: "account", id: a.id, plan: a.plan });
+  }
   const baseLimits = () => ({ storageQuotaBytes: quota ? quota.budget() : null, maxDataBytes: config.maxDataBytes || 0, maxDevices: config.maxDevices || 100, spacesMax: config.spacesMax == null ? 20 : config.spacesMax, spaceMaxMembers: config.spaceMaxMembers == null ? 50 : config.spaceMaxMembers, orgsMax: config.saasOrgsMax == null ? 5 : config.saasOrgsMax, seats: config.saasOrgSeats || 0 });
   /** The limits for subject {kind: "account" | "org", id, plan}: the server's defaults, then what a billing provider says. */
   function limitsFor(subject) {
@@ -134,7 +161,11 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     let r = null; try { r = limitsProvider(Object.assign({ plan: "free" }, subject || {}), Object.assign({}, base)); } catch (e) { log("warn", "limits provider failed", { err: String(e && e.message) }); }
     return r && typeof r === "object" ? Object.assign(base, r) : base;
   }
-  const setLimitsProvider = fn => { limitsProvider = typeof fn === "function" ? fn : null; };
+  const setLimitsProvider = fn => { limitsProvider = typeof fn === "function" ? fn : null; planCache.clear(); };
+  // the per-library limits are enforced where the checks live: the storage budget, data.json's size, spaces and members
+  if (quota && quota.setBudgetFor) quota.setBudgetFor(async ns => { const l = await nsLimits(ns); return l ? l.storageQuotaBytes : null; });
+  store.maxDataFor = async ns => { const l = await nsLimits(ns); return l ? l.maxDataBytes : null; };
+  if (spaces && spaces.setNsLimits) spaces.setNsLimits(nsLimits);
 
   /* ---------- transport, cookies, CSRF ---------- */
   const secureReq = req => overTls(req, config) || /^https:/i.test(config.publicUrl || "");
@@ -429,6 +460,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   /** Delete ns for good now (data, secrets, attachments and blobs, the spaces it created, index entries). */
   async function purge(ns, reason = "grace-ended") {
     const a = await loadAccount(ns);
+    if (a) await runBeforeDelete("account", { id: a.id, ns });
     if (a) for (const id of Object.keys(a.orgs)) await orgs.dropMember(id, a, { purge: true }).catch(e => log("warn", "org cleanup failed", { err: String(e.message) }));
     const r = await G.purgeLibrary({ store, config, ns, spaces, quota, service, w10d, live, leave: leaveLib });
     audit("account.purge", { target: a ? "account:" + a.id : "library:" + ns.slice(0, 12), reason, secrets: r.secrets, spaces: r.spaces, actor: "server" });
@@ -450,7 +482,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   const stop = () => { if (timer) clearInterval(timer); timer = null; };
 
   /* ---------- organisations (src/account-orgs.js) ---------- */
-  const orgs = createOrgs({ store, config, clock, audit, logger, spaces, key, loadAccount, editAccount, findByEmail, limitsFor, sendMail, brand, linkBase, emit, lim, refused });
+  const orgs = createOrgs({ store, config, clock, audit, logger, spaces, key, loadAccount, editAccount, findByEmail, limitsFor, sendMail, brand, linkBase, emit, lim, refused, beforeDelete: runBeforeDelete });
   orgs.setStepUp(stepUp);
 
   /* ---------- devices of an account (src/devices.js) ---------- */
@@ -578,11 +610,26 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
       return send(res, 200, { ok: true }), true;
     }
     if (part[0] === "orgs") return await orgs.route(req, res, { part, M, sess, body, send }), true;
+    if (part[0] !== "__proto__" && ext[part[0]] && ext[part[0]].route) return await ext[part[0]].route(req, res, { part, M, sess, body, send }), true;
     throw new HttpError(404, "not found");
   }
 
   /** What GET /health and /account/api/info say about hosted mode (the app shows its account screen from it). */
-  const health = () => ({ saas: true, signup: config.saasSignup !== false, passkeys: true, name: brand(), deleteGraceDays: config.saasDeleteGraceDays });
+  const health = () => Object.assign({ saas: true, signup: config.saasSignup !== false, passkeys: true, name: brand(), deleteGraceDays: config.saasDeleteGraceDays }, ...Object.values(ext).map(x => (x.info ? x.info() : {})));
+  /**
+   * Change the plan of an account ({kind: "account", ns} or {kind: "account", id}) or an organisation ({kind: "org", id})
+   * → the plan set. meta: {by, reason} for the audit entry (account.plan / org.plan); emits account.plan / org.plan.
+   */
+  async function setPlan(subject, plan, meta = {}) {
+    if (typeof plan !== "string" || !/^[a-z][a-z0-9_-]{0,31}$/.test(plan)) throw new HttpError(400, "bad plan id", { code: "bad_plan" });
+    if (subject.kind === "org") return orgs.setPlan(subject.id, plan, meta);
+    const ns = subject.ns || await nsOfAccount(subject.id); if (!ns) throw new HttpError(404, "no such account");
+    let from = null;
+    const a = await editAccount(ns, x => { from = x.plan || "free"; x.plan = plan; });
+    planCache.delete(ns);
+    if (from !== plan) { audit("account.plan", Object.assign({ target: "account:" + a.id, from, plan }, meta)); emit("account.plan", { id: a.id, plan, from }); }
+    return plan;
+  }
 
   /* ---------- the server administrator's view (src/admin.js /admin/api/accounts) ---------- */
   async function list({ limit = 200 } = {}) {
@@ -599,6 +646,8 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   async function nsOfAccount(id) { await ready; const all = await store.loadSecrets(); const e = Object.values(all).find(x => x && x.kind === "saas-library" && x.accountId === id); return e ? e.ns : null; }
 
   return { enabled: true, ready, route, health, limitsFor, setLimitsProvider, seats: org => orgs.seats(org), onEvent: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+    onBeforeDelete: fn => { beforeDelete.add(fn); return () => beforeDelete.delete(fn); }, extend: (name, x) => { if (/^[a-z][a-z0-9-]{0,30}$/.test(name) && !["orgs", "me", "info", "devices"].includes(name)) ext[name] = x; },
+    setPlan, nsLimits, sendMail, brand,
     sweep, start, stop, findByEmail, loadAccount, scheduleDelete, cancelDelete, purge, list, nsOfAccount, orgs, outbox, current,
     exportTo: async (ns, out) => G.exportZip({ store, config, ns, account: await loadAccount(ns), devices, orgs, out }) };
 }

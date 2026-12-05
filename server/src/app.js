@@ -101,7 +101,8 @@ function tagRecoverySecrets(store) {
 }
 
 function createApp(config, opts = {}) {
-  const { logger = createLogger(config.logLevel, undefined, { secrets: config.allowInsecureDev ? [] : config.tokens }), clock = () => new Date() } = opts;
+  // the log scrubs library tokens and, with billing on, the Stripe keys (never logged on purpose; this is the safety net)
+  const { logger = createLogger(config.logLevel, undefined, { secrets: (config.allowInsecureDev ? [] : config.tokens).concat(config.billing ? [config.billing.stripeKey].concat(config.billing.webhookSecrets) : []) }), clock = () => new Date() } = opts;
   const store = new Store(config.dataDir, { maxDataBytes: config.maxDataBytes, secretsJournalMin: config.secretsJournalMin });
   const ha = createHa({ config, logger, store, clock, clientIp: req => clientIp(req) }); // src/ha.js
   // per request: an id (X-Request-Id, kept from a trusted proxy only) and, when opts.httpObs comes from
@@ -184,6 +185,9 @@ function createApp(config, opts = {}) {
   const accountMail = opts.accountMail || ((to, subject, text, kind) => (govNotify.enabled && govNotify.emailOn() ? govNotify.sendEmail(to, subject, text, kind) : config.smtp && config.smtp.host ? require("./smtp").sendMail(Object.assign({}, config.smtp, { to, subject, text })) : Promise.reject(new Error("no mailer configured"))));
   const accounts = config.saas ? require("./accounts").createAccounts({ store, config, clock, audit, logger, nsSet, devices, spaces, quota, service, w10d, live, ha, publicBase, clientIp, authFails, abuse: edge.abuse, mail: config.smtp || govNotify.enabled || opts.accountMail ? accountMail : null }) : null;
   if (accounts) { admin.setAccounts(accounts); if (!config.publicUrl) logger.warn("hosted accounts are on but TRELLIS_SYNC_PUBLIC_URL is unset: account e-mails can't carry links (docs/saas.md)"); }
+  // package p-billing (src/billing.js; TRELLIS_SYNC_BILLING=stripe): plans, Stripe Checkout / portal / webhooks; null when off
+  const billing = accounts && config.billing ? require("./billing").createBilling({ config, accounts, store, audit, logger, clock, admin, publicBase, retryDelayMs: opts.billingRetryMs }) : null;
+  if (billing) { billing.start(); if (!config.billing.liveMode) logger.warn("billing runs with a Stripe test key: no real payments (docs/saas.md \"Billing\")"); }
   const originAllowed = o => !!o && (config.corsOrigins.includes("*") || config.corsOrigins.includes(o));
 
   function corsHeaders(req) {
@@ -889,6 +893,7 @@ function createApp(config, opts = {}) {
       applyBaseHeaders(req, res, config);
       if (requests.exceeded(ip)) return tooMany(res);
       if (edge.enabled && await edge.adminRoute(req, res, url, { readJson, send })) return; // package p-edge: /admin/api/status, /admin/api/abuse
+      if (billing && await billing.adminRoute(req, res, url, { readJson, send })) return; // package p-billing: /admin/api/billing
       if (await admin.route(req, res, url, { readJson, send })) return;
     }
     // hosted accounts (src/accounts.js): same-origin only like /admin, never CORS headers; counted in the per-IP API limit
@@ -897,6 +902,14 @@ function createApp(config, opts = {}) {
       if (requests.exceeded(ip)) return tooMany(res);
       if (ha.gate(req, res, p, send, true)) return;
       if (await accounts.route(req, res, url, { readJson, send })) return;
+    }
+    // package p-billing (src/billing.js): Stripe's webhook (no session: the Stripe-Signature HMAC authenticates it)
+    if (billing && (p === "/billing/stripe/webhook" || p === "/billing/stripe/webhook/")) {
+      applyBaseHeaders(req, res, config);
+      if (requests.exceeded(ip)) return tooMany(res);
+      if (ha.gate(req, res, p, send, true)) return;
+      if (accounts) await accounts.ready;
+      return billing.webhook(req, res, send);
     }
     if (accounts) await accounts.ready; // account libraries join nsSet once the secret index is loaded
     // wave Q: the public API (src/int-api.js) keeps its own CORS allowlist and answers problem+json
@@ -1065,7 +1078,8 @@ function createApp(config, opts = {}) {
   if (cluster) { const c4 = server.close.bind(server); server.close = function (cb) { cluster.stop(); return c4(cb); }; }
   if (edge.enabled) { const c5 = server.close.bind(server); server.close = function (cb) { edge.stop(); return c5(cb); }; } // package p-edge: samples and bans saved
   if (accounts) { const c5 = server.close.bind(server); server.close = function (cb) { accounts.stop(); return c5(cb); }; }
-  return { server, store, service, broker, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts,
+  if (billing) { const c6 = server.close.bind(server); server.close = function (cb) { billing.stop(); return c6(cb); }; }
+  return { server, store, service, broker, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };
 }

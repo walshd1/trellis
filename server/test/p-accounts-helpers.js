@@ -1,7 +1,8 @@
 "use strict";
 /* Helpers for the hosted-accounts tests (package p-accounts, src/accounts.js): a SaaS server with a local fake mailer, a
  * browser-like client with a cookie jar and the CSRF header, and the sign-up → verify flow. Never a real mail service.
- * startSaas(env, opts) → startApp's handle plus {mails, waitMail(pred), client(), signup(email, pass) → client}. */
+ * startSaas(env, opts) → startApp's handle plus {mails, waitMail(pred), client(), signup(email, pass) → client}; fakeSmtp() → a
+ * local SMTP server for the cluster tests' node processes (p-accounts-cluster, p-billing-cluster). */
 const { startApp } = require("./helpers");
 
 const PASS = "correct horse battery staple";
@@ -59,4 +60,35 @@ function newDevice() {
   return { id: crypto.randomBytes(16).toString("base64url"), credential: "tdv_" + crypto.randomBytes(32).toString("base64url") };
 }
 
-module.exports = { startSaas, client, tokenIn, newDevice, PASS };
+/** A minimal fake SMTP server (AUTH PLAIN), recording each message's recipient and decoded body. */
+function fakeSmtp() {
+  const net = require("node:net");
+  const messages = [];
+  const server = net.createServer(sock => {
+    let buf = "", data = false, body = [], rcpt = [];
+    sock.write("220 fake ESMTP\r\n");
+    sock.on("data", d => {
+      buf += d.toString("utf8"); let i;
+      while ((i = buf.indexOf("\r\n")) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (data) {
+          if (line === ".") { data = false; const raw = body.join("\r\n"); messages.push({ to: rcpt.slice(), text: Buffer.from(raw.split("\r\n\r\n").slice(1).join("").replace(/\r\n/g, ""), "base64").toString("utf8") }); body = []; sock.write("250 ok\r\n"); }
+          else body.push(line.startsWith("..") ? line.slice(1) : line);
+          continue;
+        }
+        const up = line.toUpperCase();
+        if (up.startsWith("EHLO")) sock.write("250-fake\r\n250 AUTH PLAIN\r\n");
+        else if (up.startsWith("AUTH PLAIN")) sock.write("235 ok\r\n");
+        else if (up.startsWith("MAIL FROM:")) { rcpt = []; sock.write("250 ok\r\n"); }
+        else if (up.startsWith("RCPT TO:")) { rcpt.push(line.slice(line.indexOf("<") + 1, line.lastIndexOf(">"))); sock.write("250 ok\r\n"); }
+        else if (up === "DATA") { data = true; sock.write("354 go\r\n"); }
+        else if (up === "QUIT") { sock.write("221 bye\r\n"); sock.end(); }
+        else sock.write("502 unknown\r\n");
+      }
+    });
+    sock.on("error", () => {});
+  });
+  return new Promise(r => server.listen(0, "127.0.0.1", () => r({ port: server.address().port, messages, close: () => new Promise(c => server.close(c)) })));
+}
+
+module.exports = { startSaas, client, tokenIn, newDevice, PASS, fakeSmtp };

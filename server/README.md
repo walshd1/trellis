@@ -300,6 +300,16 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_SAAS_ORGS_MAX` / `TRELLIS_SYNC_SAAS_ORG_SEATS` | 5 / 0 | Organisations an account may own; seats per organisation on the free plan (members plus open invitations; `0` = unlimited). A billing plug-in can override both per account or organisation (`accounts.setLimitsProvider`). |
 | `TRELLIS_SYNC_SAAS_RP_ID` / `TRELLIS_SYNC_SAAS_ORIGIN` | host of `TRELLIS_SYNC_PUBLIC_URL` / its origin | WebAuthn relying-party id and the allowed origins (comma-separated) of passkey sign-in. |
 | `TRELLIS_SYNC_SAAS_PASSKEY_UV` | `required` | `preferred` accepts passkeys without user verification (PIN or biometrics). |
+| `TRELLIS_SYNC_BILLING` | off | `stripe` turns on [billing](#billing) (needs `TRELLIS_SYNC_SAAS=1`): plans, Stripe Checkout and Customer Portal, signed webhooks at `/billing/stripe/webhook`. Any other value refuses to start. Operator guide: [docs/saas.md "Billing"](../docs/saas.md#billing). |
+| `TRELLIS_SYNC_BILLING_PLANS` | none (required with billing) | Path of the plans file: `{"plans": {"<id>": {name, for: account \| org, prices: {month, year}, limits: {storageQuotaBytes, maxDataBytes, maxDevices, spacesMax, spaceMaxMembers, orgsMax, seats}, description}}}`. Validated strictly at start (unknown keys, bad or repeated price ids stop the server); `free` is built in. |
+| `TRELLIS_SYNC_BILLING_STRIPE_KEY` | none (this or the `_FILE` variant is required with billing) | The Stripe secret key (`sk_test_…` / `sk_live_…`, or a restricted `rk_…` key). Never logged or shown. A test key makes the admin page and the app say "test mode". |
+| `TRELLIS_SYNC_BILLING_STRIPE_KEY_FILE` | none | A file holding the Stripe secret key (preferred over the variable; keep it readable only by the server). |
+| `TRELLIS_SYNC_BILLING_STRIPE_WEBHOOK_SECRET` | none (this or the `_FILE` variant is required with billing) | The webhook endpoint's signing secret (`whsec_…`; comma-separated while rotating). |
+| `TRELLIS_SYNC_BILLING_STRIPE_WEBHOOK_SECRET_FILE` | none | A file holding the webhook signing secret(s). |
+| `TRELLIS_SYNC_BILLING_STRIPE_API` | `https://api.stripe.com` | Stripe API base; plain `http://` only to a loopback address (tests' fake). |
+| `TRELLIS_SYNC_BILLING_GRACE_DAYS` | 7 | Days after a failed payment before the plan falls to free (0–90). |
+| `TRELLIS_SYNC_BILLING_WEBHOOK_TOLERANCE` | 300 | Seconds a webhook's signed timestamp may differ from the server's clock (30–3600). |
+| `TRELLIS_SYNC_BILLING_RETURN_URL` | `TRELLIS_SYNC_PUBLIC_URL` + `/` | Where Checkout and the portal send people back (`#trellis-billing=done` / `=cancel` is appended for Checkout). |
 
 ## API
 
@@ -642,8 +652,46 @@ and get one personal library with a random id (never derived from the address). 
 | `GET`/`POST {spaceId}`/`DELETE orgs/:id/spaces[/:spaceId]` | link a shared space the caller's library created |
 
 The server administrator sees accounts at `/admin/api/accounts` (list, one, `POST :id/delete {confirm: true}`,
-`POST :id/delete/cancel`) and on the command line: `trellis-sync-server account list | export <email> [--out FILE] |
-delete <email> [--now] [--force] | cancel-delete <email>` (server stopped; see docs/saas.md).
+`POST :id/delete/cancel`), on the admin page's Accounts tab, and on the command line: `trellis-sync-server account list |
+export <email> [--out FILE] | delete <email> [--now] [--force] | cancel-delete <email>` (server stopped; see docs/saas.md).
+
+## Billing
+
+Off unless `TRELLIS_SYNC_BILLING=stripe` with hosted accounts on (src/billing.js, billing-stripe.js, billing-plans.js,
+billing-config.js; operator guide in [docs/saas.md "Billing"](../docs/saas.md#billing); threat model in
+[docs/SECURITY-MODEL.md §5g](../docs/SECURITY-MODEL.md)). Node built-ins only: the Stripe API is called over HTTPS with
+form-encoded bodies, an `Idempotency-Key` on every POST and one retry.
+
+- **Plans** come from `TRELLIS_SYNC_BILLING_PLANS`. A plan's limits replace the server-wide ones for the payer: per account
+  library the storage budget (`storageQuotaBytes`, 507 past it), `data.json`'s size (`maxDataBytes`, 507), spaces created
+  (`spacesMax`) and their members (`spaceMaxMembers`), devices (`maxDevices`), organisations owned (`orgsMax`); per
+  organisation the seats (`seats`). A plan change applies within a minute (at once on the node that made it); a lowered
+  budget refuses growth, never deletes.
+- **Who pays.** An account buys plans with `"for": "account"`; an organisation's owner buys plans with `"for": "org"`
+  for it, and the subscription's quantity follows the members (`org.seats`; a failed update is retried hourly).
+- **The plan in force**: an administrator's comp; else the subscription's plan while it is `active` / `trialing`, or
+  `past_due` / `unpaid` within the grace period; else `free`. Changes are audited (`account.plan`, `org.plan`,
+  `billing.*`) and mailed (payment failed, moved to free, subscription ended).
+- **Webhook** `POST /billing/stripe/webhook`: Stripe-Signature HMAC-SHA256 over `<t>.<raw body>` (constant-time,
+  timestamp tolerance), each event id acted on once (7 days), the other mode (test / live) ignored, only customers this
+  server made. Handled: `checkout.session.completed`, `customer.subscription.created` / `.updated` / `.deleted`,
+  `invoice.payment_failed`, `invoice.paid` / `invoice.payment_succeeded`. Signature failures answer `400`, failures to act
+  `500` (Stripe sends again).
+- **Deletion.** A deletion request sets the subscription to end with the paid period; the purge (or deleting an
+  organisation) cancels it at once. The Stripe customer and its invoices stay in Stripe.
+
+| Route | What it does |
+|---|---|
+| `GET /account/api/billing` | `{enabled, testMode, plans: [{id, name, for, description, intervals, limits}], account: {plan, status, interval, currentPeriodEnd, cancelAtPeriodEnd, graceUntil, comp, portal}, orgs: [the organisations the caller owns, same fields]}` |
+| `POST /account/api/billing/checkout {plan, interval?, org?}` | a Checkout Session → `{url}` (`409 subscribed` while a subscription runs: change it in the portal) |
+| `POST /account/api/billing/portal {org?}` | a Customer Portal session → `{url}` (`409 no_customer` before the first checkout) |
+| `POST /billing/stripe/webhook` | Stripe's events (no session; the signature authenticates) |
+| `GET /admin/api/billing` | mode, grace days, plans with price ids, webhook counters (full admin session) |
+| `GET /admin/api/billing/subscriptions` | every payer: plan, billed plan, status, interval, seats, period end, grace, comp, customer id |
+| `POST /admin/api/billing/accounts/:id/plan {plan \| null, note?}`, `…/orgs/:id/plan` | comp a plan (or end the comp); audited `billing.comp` |
+
+The account routes take the session cookie and CSRF header of [Hosted accounts](#hosted-accounts); provider failures
+answer `502 provider_error` without Stripe's message.
 
 ## Server administration
 

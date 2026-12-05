@@ -12,13 +12,18 @@
  *    on the web page's Trellis Sync provider (META w5dServer, sync.provider "selfhosted-web"); the devices, passkeys,
  *    passphrase change, organisations (create, invite, roles, remove, transfer, delete), the export (ZIP) and the account
  *    deletion with its grace period (cancel while it waits).
+ *  - Billing (server package p-billing, when /account/api/info says {billing: true}): a Plan part with the current plan,
+ *    its renewal or grace date, upgrade buttons per plan and interval (POST /account/api/billing/checkout → the provider's
+ *    checkout page) and "Manage billing" (POST …/portal); the same for the organisations the account owns. Coming back
+ *    with #trellis-billing=done or =cancel shows a note and reloads (strings acct.bill*).
  * Registers: SETTINGS_SECTIONS acct (Sync, only in hosted mode); ACT acct-*, form:acct-*.
- * API: TrellisAccount = {info(), me(), probe(), hash(h), test}. Tests: test/p-accounts.smoke.js. */
+ * API: TrellisAccount = {info(), me(), probe(), hash(h), test}; test.go(url) leaves for the provider's page (a test replaces it).
+ * Tests: test/p-accounts.smoke.js. */
 "use strict";
 const TrellisAccount = (() => {
   const T = LXP("acct.");
   const st = { info: null, me: null, loaded: false, busy: false, msg: null, devices: null, orgs: null, csrf: "", view: "signin", org: null };
-  const test = { calls: 0 };
+  const test = { calls: 0, go: url => location.assign(url) };
   const web = /^https?:$/.test(location.protocol) && !(window.__TAURI__ || (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()));
   const M = () => TrellisStorage.meta;
   const refresh = () => { try { if (window.refreshSettings && /^settings/.test(String(S.route || ""))) window.refreshSettings(); } catch (e) { /* not on Settings */ } };
@@ -65,8 +70,9 @@ const TrellisAccount = (() => {
     const r = await api("GET", "/me");
     st.me = r.status === 200 ? r.json : null; st.loaded = true;
     if (st.me) {
-      const [d, o] = await Promise.all([api("GET", "/devices"), api("GET", "/orgs")]);
+      const [d, o, b] = await Promise.all([api("GET", "/devices"), api("GET", "/orgs"), st.info && st.info.billing ? api("GET", "/billing") : null]);
       st.devices = d.status === 200 ? d.json.devices : []; st.orgs = o.status === 200 ? o.json.orgs : [];
+      st.bill = b && b.status === 200 ? b.json : null;
     }
     refresh(); return st.me;
   }
@@ -74,6 +80,12 @@ const TrellisAccount = (() => {
   /* ---------- the links of the account e-mails ---------- */
   /** Act on #trellis-verify= / #trellis-reset= / #trellis-invite= (the address is cleaned first) → the kind or "". */
   function hash(h) {
+    const bm = /^#trellis-billing=(done|cancel)$/.exec(String(h || ""));
+    if (bm) {
+      try { const g = Lazy.list().find(x => x.id === "acct"); if (g) g.h = null; if (/trellis-/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* keep going */ }
+      say(bm[1] === "done" ? T("billDone", "Thank you. Your plan changes as soon as the payment is confirmed.") : T("billCancel", "Nothing was bought."), "ok"); openSettings();
+      setTimeout(() => { loadMe(); }, bm[1] === "done" ? 2500 : 0); return "billing";
+    }
     const m = /^#trellis-(verify|reset|invite)=([A-Za-z0-9_.-]{20,200})$/.exec(String(h || ""));
     if (!m) return "";
     try { const g = Lazy.list().find(x => x.id === "acct"); if (g) g.h = null; if (/trellis-/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* keep going */ }
@@ -222,6 +234,34 @@ const TrellisAccount = (() => {
   ACT["acct-transfer"] = el => { const pw = prompt(T("transferQ", "Make this member the owner? You become an admin. Type your passphrase to confirm.")); if (pw) orgCall("POST", "/transfer", { to: el.dataset.v, passphrase: pw }); };
   ACT["acct-org-del"] = async () => { const pw = prompt(T("orgDelQ", "Delete the organisation for everyone? Type your passphrase to confirm.")); if (!pw) return; const r = await api("DELETE", "/orgs/" + st.org.id, { passphrase: pw }); if (r.status !== 200) return orgDialog(errOf(r)); closeModal(); st.org = null; loadMe(); };
 
+  /* ---------- the plan (server package p-billing) ---------- */
+  /** Leave for the provider's checkout or portal page (an https link the server got from the provider). */
+  async function billGo(p, body) {
+    if (st.busy) return; st.busy = true;
+    const r = await api("POST", "/billing/" + p, body); st.busy = false;
+    if (r.status !== 200 || !/^https:\/\//.test(String(r.json.url || ""))) return say(errOf(r), "err");
+    say(T("billLeaving", "Opening the payment page…")); test.go(r.json.url);
+  }
+  ACT["acct-buy"] = el => billGo("checkout", Object.assign({ plan: el.dataset.v, interval: el.dataset.i }, el.dataset.org ? { org: el.dataset.org } : {}));
+  ACT["acct-portal"] = el => billGo("portal", el.dataset.org ? { org: el.dataset.org } : {});
+  /** One payer's plan line and buttons: cur = {plan, status, currentPeriodEnd, cancelAtPeriodEnd, graceUntil, portal}. */
+  function payerHTML(cur, kind, org) {
+    const b = st.bill, names = {}; b.plans.forEach(p => { names[p.id] = p.name; });
+    const date = d => String(d || "").slice(0, 10);
+    const when = cur.graceUntil ? T("billGrace", "A payment failed: update your payment method by {date}, or the plan becomes Free.", { date: date(cur.graceUntil) })
+      : cur.currentPeriodEnd ? (cur.cancelAtPeriodEnd ? T("billEnds", "Ends on {date}.", { date: date(cur.currentPeriodEnd) }) : T("billRenews", "Renews on {date}.", { date: date(cur.currentPeriodEnd) })) : "";
+    const live = cur.status === "active" || cur.status === "trialing" || cur.status === "past_due" || cur.status === "unpaid";
+    const IV = { month: T("billMonth", "monthly"), year: T("billYear", "yearly") };
+    const buy = live ? "" : b.plans.filter(p => p.for === kind && p.id !== "free" && p.id !== cur.plan).map(p => p.intervals.map(i => `<button type="button" class="btn sm primary" data-act="acct-buy" data-v="${esc(p.id)}" data-i="${esc(i)}"${org ? ` data-org="${esc(org)}"` : ""}>${esc(T("billBuy", "{plan}, {interval}", { plan: p.name, interval: IV[i] || i }))}</button>`).join("")).join("");
+    return `<p>${esc(T("billCurrent", "Plan: {plan}", { plan: names[cur.plan] || cur.plan }))}${cur.comp ? ` <span class="muted">${esc(T("billComp", "(given by the operator)"))}</span>` : ""}</p>${when ? `<p class="${cur.graceUntil ? "px-msg err" : "muted"}">${esc(when)}</p>` : ""}<div class="row-btns">${buy}${cur.portal ? `<button type="button" class="btn sm" data-act="acct-portal"${org ? ` data-org="${esc(org)}"` : ""}>${esc(T("billManage", "Manage billing"))}</button>` : ""}</div>`;
+  }
+  /** Settings → Account → Plan: the account's plan, then each organisation it owns (only when the server bills). */
+  function billHTML() {
+    const b = st.bill; if (!b) return "";
+    const orgs = (b.orgs || []).map(o => `<h5>${esc(o.name)}</h5>${payerHTML(o, "org", o.id)}`).join("");
+    return `<h4>${esc(T("billTitle", "Plan"))}</h4>${b.testMode ? `<p class="muted">${esc(T("billTest", "Test mode: no real payments."))}</p>` : ""}${payerHTML(b.account, "account", null)}${orgs}`;
+  }
+
   /* ---------- Settings → Sync → Account ---------- */
   const msgHTML = () => (st.msg ? `<p class="px-msg ${st.msg.kind}" role="status" data-acct-msg>${esc(st.msg.msg)}</p>` : "");
   /** Settings → Account signed out: sign in (passphrase or passkey), create account, forgot passphrase. */
@@ -243,6 +283,7 @@ const TrellisAccount = (() => {
     const pks = a.passkeys.map(p => `<li class="acct-row"><span>${esc(p.name)}</span><button type="button" class="btn sm" data-act="acct-pk-rm" data-v="${esc(p.id)}">${esc(T("remove", "Remove"))}</button></li>`).join("");
     const orgs = (st.orgs || []).map(o => `<li class="acct-row"><button type="button" class="linklike" data-act="acct-org" data-v="${esc(o.id)}">${esc(o.name)}</button><span class="muted">${esc(ROLES()[o.role] || o.role)}</span></li>`).join("");
     return `${del}${msgHTML()}<p>${esc(T("signedIn", "Signed in as {email}", { email: a.email }))} · <span class="muted">${esc(T("plan", "plan {plan}", { plan: a.plan }))}</span></p>${use}
+      ${billHTML()}
       <h4>${esc(T("devices", "Devices ({n} of {max})", { n: (st.devices || []).length, max: lim.maxDevices || "∞" }))}</h4><ul class="acct-list">${devs}</ul>
       <h4>${esc(T("passkeys", "Passkeys"))}</h4><ul class="acct-list">${pks}</ul>${pkOk() ? `<button type="button" class="btn sm" data-act="acct-pk-add">${esc(T("pkAdd", "Add a passkey"))}</button>` : ""}
       <h4>${esc(T("orgs", "Organisations"))}</h4><ul class="acct-list">${orgs}</ul><form class="row-btns" data-form="acct-org-new"><input class="ctl" name="name" maxlength="80" required placeholder="${esc(T("orgName", "New organisation name"))}" aria-label="${esc(T("orgName", "New organisation name"))}"><button class="btn sm">${esc(T("orgNew", "Create"))}</button></form>

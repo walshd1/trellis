@@ -4,43 +4,12 @@
  * holding it. Real node, control and proxy processes; a local fake SMTP server (node:net). Test ids PC-xx. */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const net = require("node:net");
 const crypto = require("node:crypto");
 const H = require("./o-cluster-helpers");
-const { client, newDevice, tokenIn, PASS } = require("./p-accounts-helpers");
+const { client, newDevice, tokenIn, PASS, fakeSmtp } = require("./p-accounts-helpers");
 const U = require("../src/account-util");
 
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");
-
-/** A minimal fake SMTP server (AUTH PLAIN), recording each message's recipient and decoded body. */
-function fakeSmtp() {
-  const messages = [];
-  const server = net.createServer(sock => {
-    let buf = "", data = false, body = [], rcpt = [];
-    sock.write("220 fake ESMTP\r\n");
-    sock.on("data", d => {
-      buf += d.toString("utf8"); let i;
-      while ((i = buf.indexOf("\r\n")) >= 0) {
-        const line = buf.slice(0, i); buf = buf.slice(i + 2);
-        if (data) {
-          if (line === ".") { data = false; const raw = body.join("\r\n"); messages.push({ to: rcpt.slice(), text: Buffer.from(raw.split("\r\n\r\n").slice(1).join("").replace(/\r\n/g, ""), "base64").toString("utf8") }); body = []; sock.write("250 ok\r\n"); }
-          else body.push(line.startsWith("..") ? line.slice(1) : line);
-          continue;
-        }
-        const up = line.toUpperCase();
-        if (up.startsWith("EHLO")) sock.write("250-fake\r\n250 AUTH PLAIN\r\n");
-        else if (up.startsWith("AUTH PLAIN")) sock.write("235 ok\r\n");
-        else if (up.startsWith("MAIL FROM:")) { rcpt = []; sock.write("250 ok\r\n"); }
-        else if (up.startsWith("RCPT TO:")) { rcpt.push(line.slice(line.indexOf("<") + 1, line.lastIndexOf(">"))); sock.write("250 ok\r\n"); }
-        else if (up === "DATA") { data = true; sock.write("354 go\r\n"); }
-        else if (up === "QUIT") { sock.write("221 bye\r\n"); sock.end(); }
-        else sock.write("502 unknown\r\n");
-      }
-    });
-    sock.on("error", () => {});
-  });
-  return new Promise(r => server.listen(0, "127.0.0.1", () => r({ port: server.address().port, messages, close: () => new Promise(c => server.close(c)) })));
-}
 
 test("PC-01 sign-up, verification and a device through the proxy; the cluster index knows the new library", { timeout: 90000 }, async () => {
   const smtp = await fakeSmtp();
