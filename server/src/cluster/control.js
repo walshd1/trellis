@@ -31,7 +31,8 @@
  *
  * Leadership: a lock (src/cluster/lock.js: file, or a Kubernetes Lease) renewed every ttl/3. Only the holder answers
  * /cluster/* and /admin (others: 503 not_leader, /ready 503), so proxies and nodes reach the leader through a Service
- * or a URL list. A follower mirrors the leader every few seconds (GET /cluster/mirror: map, moves, admin accounts and
+ * or a URL list. With the file lock the replicas share one data directory (the new leader reloads it); with a Lease each
+ * has its own, and a follower mirrors the leader every few seconds (GET /cluster/mirror: map, moves, admin accounts and
  * sessions), so a take-over starts from current state; its own audit log stays its own. A leader that cannot renew before
  * the lock expires steps down and stops its moves.
  *
@@ -141,7 +142,8 @@ function createControl({ cfg, logger = null, app = null }) {
   const log = (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* */ } };
   fs.mkdirSync(cfg.dataDir, { recursive: true, mode: 0o700 });
   const store = createMapStore(cfg.dataDir, logger);
-  const audit = (event, fields) => { try { if (app && app.audit) app.audit(event, fields); } catch (e) { log("warn", "audit write failed", { err: String(e.message) }); } };
+  // only the leader writes the audit log (with the file lock the replicas share one folder, and one chain)
+  const audit = (event, fields) => { try { if (app && app.audit && st.leader) app.audit(event, fields); } catch (e) { log("warn", "audit write failed", { err: String(e.message) }); } };
   const lock = cfg.lock === "k8s-lease"
     ? createLeaseLock({ name: cfg.leaseName, id: cfg.id, url: cfg.advertiseUrl, ttlMs: cfg.ttlMs })
     : createFileLock({ file: path.join(cfg.dataDir, "_control.lock"), id: cfg.id, url: cfg.advertiseUrl, ttlMs: cfg.ttlMs });
@@ -158,7 +160,9 @@ function createControl({ cfg, logger = null, app = null }) {
   /* ---------- map changes ---------- */
   /** Commit one map operation and audit it (automatic placements only in the map history). */
   function commit(op, actor) {
-    const out = store.commit(op);
+    let out;
+    try { out = store.commit(op); }
+    catch (e) { if (e.code === "EIO" || e.code === "ENOSPC" || e.syscall) throw e; throw Object.assign(new Error(e.message), { status: 409, code: "map_refused", expose: true }); }
     if (out && op.op !== "ns.place") audit("cluster.map", { op: op.op, version: out.version, node: op.node || op.to || undefined, from: op.from || undefined, ns: op.ns ? op.ns.slice(0, 12) : undefined, set: op.set ? Object.keys(op.set).join(",") : undefined, actor: actor || "control" });
     return out;
   }
@@ -442,7 +446,7 @@ function createControl({ cfg, logger = null, app = null }) {
         if (await lock.renew()) st.lastRenew = Date.now();
         else { st.renewFailures++; stepDown("the lock is held by another control node"); }
       } else if (await lock.acquire()) await becomeLeader();
-      else await mirror().catch(e => log("warn", "mirror failed", { err: String(e.message) }));
+      else if (lock.kind !== "file") await mirror().catch(e => log("warn", "mirror failed", { err: String(e.message) })); // a file lock: one shared folder, nothing to copy
     } catch (e) {
       if (st.leader) { st.renewFailures++; log("warn", "lock renew failed", { err: String(e.message) }); if (Date.now() - st.lastRenew > cfg.ttlMs * 0.8) stepDown("could not renew the lock in time"); }
       else log("warn", "lock check failed", { err: String(e.message) });

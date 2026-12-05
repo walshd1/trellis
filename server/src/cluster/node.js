@@ -579,6 +579,7 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
       }
       trusted = true;
       req.trellisProxied = true;
+      res.setHeader("X-Trellis-Node", me); // which node answered (operators, tests); only on proxied requests
       const cip = String(h["x-trellis-client-ip"] || "").trim();
       if (cip && nodeNet.isIP(cip)) req.trellisClientIp = cip;
       const rid = String(h["x-request-id"] || "");

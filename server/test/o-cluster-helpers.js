@@ -21,7 +21,7 @@ async function spawnProc(args, env, { readyPath = "/health", port = null, portVa
   const out = [];
   const proc = spawn(process.execPath, [SERVER, ...args], { env: Object.assign({ PATH: process.env.PATH }, BASE_ENV, env, { [portVar]: String(port) }), stdio: ["ignore", "pipe", "pipe"] });
   proc.stdout.on("data", d => out.push(String(d))); proc.stderr.on("data", d => out.push(String(d)));
-  let exited = null; proc.on("exit", code => { exited = code; });
+  let exited = null; proc.on("exit", (code, sig) => { exited = code === null ? sig : code; });
   const base = `http://127.0.0.1:${port}`;
   await waitUntil(async () => { if (exited !== null) throw new Error(args.join(" ") + " exited " + exited + ": " + out.join("").slice(-1500)); const r = await fetch(base + readyPath); return okStatus(r.status); }, 20000, (args[0] || "serve") + " did not start");
   return {

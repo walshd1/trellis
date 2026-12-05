@@ -482,54 +482,54 @@ in full.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `HOSTNAME` | none | Read by `server/src/cluster/control.js`. |
-| `KUBERNETES_SERVICE_HOST` | none | Read by `server/src/cluster/lock.js`. |
-| `KUBERNETES_SERVICE_PORT` | none | Read by `server/src/cluster/lock.js`. |
+| `HOSTNAME` | set by the system | The default control replica id. |
+| `KUBERNETES_SERVICE_HOST` | set by Kubernetes | The in-cluster API address the Lease lock uses. |
+| `KUBERNETES_SERVICE_PORT` | set by Kubernetes | The in-cluster API address the Lease lock uses. |
 | `PORT` | `8787` | Listen address. |
-| `TRELLIS_CLUSTER_ALLOW_HTTP` | off | Read by `server/src/cluster/control.js`. |
-| `TRELLIS_CLUSTER_CA_FILE` | none | Read by `server/src/cluster/net.js`. |
-| `TRELLIS_CLUSTER_CONTROL_URL` | none | Read by `server/src/cluster/cli.js`. |
-| `TRELLIS_CLUSTER_GRACE_MS` | 86400000 | Read by `server/src/config.js`. |
-| `TRELLIS_CLUSTER_MAP_POLL_MS` | 5000 | Read by `server/src/config.js`. |
-| `TRELLIS_CLUSTER_PAUSE_MS` | 5000 | Read by `server/src/config.js`. |
-| `TRELLIS_CLUSTER_TEST_SLOW_FINAL_MS` | none | Read by `server/src/cluster/node.js`. |
-| `TRELLIS_CONTROL_ADVERTISE_URL` | none | Read by `server/src/cluster/control.js`. |
-| `TRELLIS_CONTROL_COPY_TIMEOUT_MS` | none | Read by `server/src/cluster/control.js`. |
-| `TRELLIS_CONTROL_DATA_DIR` | none | Read by `server/src/cluster/control.js`. |
-| `TRELLIS_CONTROL_HEALTH_MS` | none | Read by `server/src/cluster/control.js`. |
-| `TRELLIS_CONTROL_HOST` | none | Read by `server/src/cluster/cli.js`. |
-| `TRELLIS_CONTROL_ID` | none | Read by `server/src/cluster/control.js`. |
-| `TRELLIS_CONTROL_LEASE_NAME` | none | Read by `server/src/cluster/control.js`. |
-| `TRELLIS_CONTROL_LOCK` | none | Read by `server/src/cluster/control.js`. |
-| `TRELLIS_CONTROL_LOCK_TTL_MS` | none | Read by `server/src/cluster/control.js`. |
-| `TRELLIS_CONTROL_MOVE_GAP_MS` | none | Read by `server/src/cluster/control.js`. |
-| `TRELLIS_CONTROL_PORT` | none | Read by `server/src/cluster/control.js`. |
-| `TRELLIS_CONTROL_REBALANCE_MIN_MS` | none | Read by `server/src/cluster/control.js`. |
+| `TRELLIS_CLUSTER_ALLOW_HTTP` | off | `1` accepts the node token over plain http from any address (default: TLS, or a loopback / private address). |
+| `TRELLIS_CLUSTER_CA_FILE` | (none) | PEM with the CA of https node, proxy and control addresses inside the cluster. |
+| `TRELLIS_CLUSTER_CONTROL_URL` | `http://127.0.0.1:8788` | The control node the `trellis-sync-server cluster …` commands talk to. |
+| `TRELLIS_CLUSTER_GRACE_MS` | 86400000 | How long a node keeps the read-only old copy of a library that moved away before deleting it. |
+| `TRELLIS_CLUSTER_MAP_POLL_MS` | 5000 | A node's retry delay for the control node's map long poll. |
+| `TRELLIS_CLUSTER_PAUSE_MS` | 5000 | A move's write pause on the source: a request waits at most this long, then gets 503 + Retry-After: 1. |
+| `TRELLIS_CLUSTER_TEST_SLOW_FINAL_MS` | (none) | Tests only: slows a move's final copy by this many ms. |
+| `TRELLIS_CONTROL_ADVERTISE_URL` | `http://127.0.0.1:<port>` | The address other control replicas reach this one at (the follower mirror). |
+| `TRELLIS_CONTROL_COPY_TIMEOUT_MS` | 3600000 | How long a move's first copy may take before the move is aborted. |
+| `TRELLIS_CONTROL_DATA_DIR` | `./control-data` | The control node's folder: map.json, map.log, moves.json, administrators, its audit log, the file lock. |
+| `TRELLIS_CONTROL_HEALTH_MS` | 2000 | How often the control node checks the nodes' /ready. |
+| `TRELLIS_CONTROL_HOST` | `0.0.0.0` | The control node's listen address. |
+| `TRELLIS_CONTROL_ID` | the host name | This replica's id in the lock (a random suffix is added). |
+| `TRELLIS_CONTROL_LEASE_NAME` | `trellis-control` | The Lease's name with `k8s-lease`. |
+| `TRELLIS_CONTROL_LOCK` | `file` | Leadership lock: `file` (one folder) or `k8s-lease` (a Kubernetes Lease through the service account). |
+| `TRELLIS_CONTROL_LOCK_TTL_MS` | 15000 | The lock's lifetime; renewed every third of it. |
+| `TRELLIS_CONTROL_MOVE_GAP_MS` | 2000 | Pause between two moves (moves run one at a time). |
+| `TRELLIS_CONTROL_PORT` | 8788 | The control node's port (`trellis-sync-server control` also takes `PORT`). |
+| `TRELLIS_CONTROL_REBALANCE_MIN_MS` | 60000 | At most one `cluster rebalance` per this period. |
 | `TRELLIS_IMAP_ALLOW_PORTS` | none | Extra IMAP ports (comma-separated) besides the standard 993 / 143. |
 | `TRELLIS_IMAP_ALLOW_PRIVATE` | off | `1` lets IMAP folder capture reach a mail server on a private network. |
 | `TRELLIS_IMAP_CA_FILE` | none | PEM file with your own CA for a private mail server (added to the system roots). |
-| `TRELLIS_K8S_API` | none | Read by `server/src/cluster/lock.js`. |
-| `TRELLIS_K8S_CA_FILE` | none | Read by `server/src/cluster/lock.js`. |
-| `TRELLIS_K8S_NAMESPACE_FILE` | none | Read by `server/src/cluster/lock.js`. |
-| `TRELLIS_K8S_TOKEN_FILE` | none | Read by `server/src/cluster/lock.js`. |
-| `TRELLIS_NODE_CONTROL_URL` | none | Read by `server/src/config.js`. |
-| `TRELLIS_NODE_ID` | none | Read by `server/src/config.js`. |
-| `TRELLIS_PROXY_AUTH_FAIL_MAX` | none | Read by `server/src/cluster/proxy.js`. |
-| `TRELLIS_PROXY_CONTROL_URL` | none | Read by `server/src/cluster/proxy.js`. |
-| `TRELLIS_PROXY_HEALTH_MS` | none | Read by `server/src/cluster/proxy.js`. |
-| `TRELLIS_PROXY_HOST` | none | Read by `server/src/cluster/proxy.js`. |
-| `TRELLIS_PROXY_INDEX` | none | Read by `server/src/cluster/proxy.js`. |
-| `TRELLIS_PROXY_LIMIT_WINDOW_MS` | none | Read by `server/src/cluster/proxy.js`. |
-| `TRELLIS_PROXY_MAP` | none | Read by `server/src/cluster/proxy.js`. |
-| `TRELLIS_PROXY_MAP_POLL_MS` | none | Read by `server/src/cluster/proxy.js`. |
-| `TRELLIS_PROXY_MAX_BODY` | none | Read by `server/src/cluster/proxy.js`. |
-| `TRELLIS_PROXY_MAX_SOCKETS` | none | Read by `server/src/cluster/proxy.js`. |
-| `TRELLIS_PROXY_NODE_TOKEN` | none | Read by `server/src/cluster/cli.js`. |
-| `TRELLIS_PROXY_TRUSTED_HOPS` | none | Read by `server/src/cluster/proxy.js`. |
-| `TRELLIS_PROXY_UNKNOWN_MAX` | none | Read by `server/src/cluster/proxy.js`. |
-| `TRELLIS_PROXY_UPSTREAM_TIMEOUT_MS` | none | Read by `server/src/cluster/proxy.js`. |
-| `TRELLIS_PROXY_WITH_CONTROL` | none | Read by `server/src/cluster/proxy.js`. |
-| `TRELLIS_SHUTDOWN_GRACE_MS` | none | Read by `server/src/cluster/control.js`. |
+| `TRELLIS_K8S_API` | the in-cluster API and service account files | Overrides of the Kubernetes API address and the mounted service account files (tests). |
+| `TRELLIS_K8S_CA_FILE` | the in-cluster API and service account files | Overrides of the Kubernetes API address and the mounted service account files (tests). |
+| `TRELLIS_K8S_NAMESPACE_FILE` | the in-cluster API and service account files | Overrides of the Kubernetes API address and the mounted service account files (tests). |
+| `TRELLIS_K8S_TOKEN_FILE` | the in-cluster API and service account files | Overrides of the Kubernetes API address and the mounted service account files (tests). |
+| `TRELLIS_NODE_CONTROL_URL` | (none) | A node's control node address (map changes, placements, the move protocol's map checks). |
+| `TRELLIS_NODE_ID` | (none: not in a cluster) | Runs this server as a node of a cluster (docs/OPERATIONS.md "Cluster"): its id in the node map (a-z, 0-9, -). |
+| `TRELLIS_PROXY_AUTH_FAIL_MAX` | 50 | Failed sign-ins per client address per window at the proxy, then 429. |
+| `TRELLIS_PROXY_CONTROL_URL` | (none) | The control node address(es) for the proxy, comma-separated (the one whose /ready answers 200 leads). |
+| `TRELLIS_PROXY_HEALTH_MS` | 2000 | How often the proxy checks each node's and standby's /ready. |
+| `TRELLIS_PROXY_HOST` | `0.0.0.0` | The proxy's listen address (port: `PORT`, default 8787). |
+| `TRELLIS_PROXY_INDEX` | `follow` | `lookup`: the proxy follows no secret index and caches what its lookups answer (less memory). |
+| `TRELLIS_PROXY_LIMIT_WINDOW_MS` | 900000 | The window of the two proxy limits above. |
+| `TRELLIS_PROXY_MAP` | (none) | The routing proxy's node map: a JSON file's path, or `control` (fetched from the control node). |
+| `TRELLIS_PROXY_MAP_POLL_MS` | 2000 | The proxy's retry delay for the control node's map long poll. |
+| `TRELLIS_PROXY_MAX_BODY` | 67108864 | Largest request body the proxy forwards (413 past it). |
+| `TRELLIS_PROXY_MAX_SOCKETS` | 1024 | Keep-alive connections per node from one proxy. |
+| `TRELLIS_PROXY_NODE_TOKEN` | (none) | The shared secret of proxies, nodes and the control node, 32 to 512 characters; sent as X-Trellis-Node-Token or Bearer, only over TLS or from a private address. |
+| `TRELLIS_PROXY_TRUSTED_HOPS` | 0 | How many proxies in front of the routing proxy append to X-Forwarded-For (0: the socket address is the client). |
+| `TRELLIS_PROXY_UNKNOWN_MAX` | 30 | Tokens no node knows, per client address per window, then 429. |
+| `TRELLIS_PROXY_UPSTREAM_TIMEOUT_MS` | 60000 | Time a node has to answer through the proxy (event streams are exempt once open). |
+| `TRELLIS_PROXY_WITH_CONTROL` | off | `1` runs the control node inside the proxy process (port `TRELLIS_CONTROL_PORT`, loopback). |
+| `TRELLIS_SHUTDOWN_GRACE_MS` | 20000 | On SIGTERM the proxy and the control node finish requests and moves in flight within this time, then exit 0. |
 | `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` | off | `1` allows administrator sign-in at `/admin` over plain http to a host that is not loopback (a trusted network without TLS). |
 | `TRELLIS_SYNC_ADMIN_ISSUER` | `Trellis sync` | The name authenticator apps show for this server's TOTP entry (also the WebAuthn relying-party name for passkeys). |
 | `TRELLIS_SYNC_ADMIN_ORIGIN` | the request's own origin and the public URL's | Page origins accepted for passkey ceremonies, comma-separated (e.g. `https://sync.example.org`). |
@@ -648,7 +648,7 @@ in full.
 | `TRELLIS_SYNC_REPLICA_SCAN_MS` | 60000 | How often the primary scans the data directory for changes no writer reported (`0` = never). |
 | `TRELLIS_SYNC_REPLICA_TOKEN` | (none: replication off) | The shared secret of the replication API (`/v1/replica/*`), at least 32 characters, the same on the primary and the standby. |
 | `TRELLIS_SYNC_ROLE` | `primary` | `standby` runs this process as a warm standby of `TRELLIS_SYNC_REPLICA_FROM`: it copies the primary's data directory, answers clients `503 standby` and runs no background jobs ([Warm standby](../server/README.md#warm-standby)). |
-| `TRELLIS_SYNC_SECRETS_JOURNAL_MIN` | 5000 | Read by `server/src/config.js`. |
+| `TRELLIS_SYNC_SECRETS_JOURNAL_MIN` | 5000 | From this many secrets on, secret changes are appended to `_secrets.journal` instead of rewriting `_secrets.json`. |
 | `TRELLIS_SYNC_SIGNAL` | off | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |
 | `TRELLIS_SYNC_SIGNAL_ONLY` | off | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |
 | `TRELLIS_SYNC_SIGNAL_RATE` | 30 | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |

@@ -55,7 +55,7 @@
  * event streams end with "retry: 2000", the rest is cut at the deadline.
  *
  * API: proxyConfig(env) → cfg; createProxy({cfg, logger}) → {server, start(), stop(), stats(), index, mapc, health}.
- * stats() (docs/OPERATIONS.md "Cluster"; two-label keys are "node,code_class"): proxy_requests_total{node,code_class},
+ * stats() (docs/OPERATIONS.md "Cluster"; proxy_requests_total is {node: {code_class: n}}): proxy_requests_total{node,code_class},
  * proxy_upstream_errors_total{node}, proxy_lookup_misses_total, proxy_index_entries, proxy_map_version,
  * proxy_moves_in_progress, proxy_move_lag_seconds{namespace_hash_prefix}, proxy_sse_connections,
  * proxy_ratelimited_total{reason}, proxy_node_ready{node}. Tests: test/o-cluster.test.js, test/o-cluster-proxy.test.js.
@@ -177,6 +177,8 @@ function createProxy({ cfg, logger = null }) {
   const intern = s => { let v = pool.get(s); if (!v) { pool.set(s, s); v = s; } return v; };
   const counters = { requests: new Map(), upstreamErrors: new Map(), misses: 0, limited: { auth_fail: 0, unknown_token: 0, body_too_large: 0 } };
   const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
+  /** "node,code_class" counters → {node: {code_class: n}} (stats()). */
+  const nested = m => { const o = {}; for (const [k, v] of m) { const [a, b] = k.split(","); (o[a] = o[a] || {})[b] = v; } return o; };
   const sse = new Map(); // ns → Set(res)
   let sseCount = 0;
   const mapc = createMapClient({ source: cfg.mapSource, controlUrls: cfg.controlUrls, token: cfg.nodeToken, pollMs: cfg.mapPollMs, logger, onChange: ops => onMapChange(ops) });
@@ -542,7 +544,7 @@ function createProxy({ cfg, logger = null }) {
       const ready = {}; for (const n of mapc.map.nodes()) ready[n.id] = health.ready(n.id) ? 1 : 0;
       const lag = {}; const t = Date.now(); for (const mv of mapc.map.moves()) { const k = mv.ns.slice(0, 8); lag[k] = Math.max(lag[k] || 0, mv.at ? Math.max(0, Math.round((t - Date.parse(mv.at)) / 1000)) : 0); }
       return {
-        proxy_requests_total: Object.fromEntries(counters.requests), proxy_upstream_errors_total: Object.fromEntries(counters.upstreamErrors),
+        proxy_requests_total: nested(counters.requests), proxy_upstream_errors_total: Object.fromEntries(counters.upstreamErrors),
         proxy_lookup_misses_total: counters.misses, proxy_index_entries: index.size(), proxy_map_version: mapc.map.version,
         proxy_moves_in_progress: mapc.map.moves().length, proxy_move_lag_seconds: lag, proxy_sse_connections: sseCount,
         proxy_ratelimited_total: Object.assign({}, counters.limited), proxy_node_ready: ready,
