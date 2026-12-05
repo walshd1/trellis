@@ -11,6 +11,7 @@
     "qws.*",
     "qnc.*",
     "w10i.omniTitle",
-    "acct.bill*"
+    "acct.*",
+    "pow.*"
   ]
 }
