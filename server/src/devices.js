@@ -424,6 +424,8 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
   }
   /** A removal by the server administrator (src/admin.js): like DELETE /v1/devices/:id from elsewhere. → secrets revoked, or -1. */
   const removeByAdmin = (ns, id, wipe) => remove(ns, id, { wipe: wipe == null ? settings(ns).wipe : !!wipe, reason: "removed", byName: "the server administrator" });
+  /** A removal by the library's hosted account (src/accounts.js), following the library's erase setting. → revoked, or -1. */
+  const removeFor = (ns, id, { byName = "your account" } = {}) => remove(ns, id, { wipe: settings(ns).wipe, reason: "removed", byName });
 
   /** /v1/devices… and /v1/setup-key for an authenticated request (ctx from app.js v1). */
   async function route(req, res, ctx) {
@@ -547,7 +549,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     pairs.set(r.id, { id: r.id, secretHash: r.secretHash, code: r.code, createdAt: Number(r.createdAt) || now(), expiresAt: Number(r.expiresAt), state: "open", pubN: r.pubN, name: clean(r.name, 80) || "New device", platform: clean(r.platform, 40), prev: clean(r.prev, 80) || null, ik: String(r.ik || "").slice(0, 64), secretFails: 0, ns: null, approver: null, pubA: null, commit: null, nonceA: null, nonceN: null, box: null });
     return true;
   }
-  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, entries, commitOf, addedByWords, removeAddedByWords, exportSetup, importSetup, dropSetup, exportPair, importPair, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
+  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, removeFor, register, entries, commitOf, addedByWords, removeAddedByWords, exportSetup, importSetup, dropSetup, exportPair, importPair, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
 }
 
 module.exports = { createDevices, pairLimits, commitOf, coarseIp, ID_RE, CRED_RE };

@@ -704,6 +704,17 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     }
     if (part[0] === "devices" && part.length === 1 && M === "GET") return send(res, 200, { devices: (await devices.listAll()).map(d => Object.assign(d, { library: d.ns.slice(0, 12) })) }), true;
     if (part[0] === "spaces" && part.length === 1 && M === "GET") return send(res, 200, { enabled: !!spaces, spaces: await spaceList() }), true;
+    // hosted accounts (src/accounts.js, TRELLIS_SYNC_SAAS=1): list, plan, schedule or cancel a deletion; 404 when off
+    if (part[0] === "accounts") {
+      if (!accounts) throw new HttpError(404, "hosted accounts are off on this server");
+      if (part.length === 1 && M === "GET") return send(res, 200, { accounts: await accounts.list({ limit: Number(q.limit) || 200 }) }), true;
+      const ans = /^[A-Za-z0-9_-]{22}$/.test(String(part[1] || "")) ? await accounts.nsOfAccount(part[1]) : null;
+      if (!ans) throw new HttpError(404, "no such account");
+      if (part.length === 2 && M === "GET") { const a = await accounts.loadAccount(ans); return send(res, 200, { id: a.id, email: a.email, createdAt: a.createdAt, plan: a.plan || "free", limits: accounts.limitsFor({ kind: "account", id: a.id, plan: a.plan || "free" }), orgs: a.orgs, deletion: a.deletion || null, devices: (await devices.entries(ans)).live.length }), true; }
+      if (part.length === 3 && part[2] === "delete" && M === "POST") { const b = await body(); if (b.confirm !== true) throw new HttpError(400, "send {confirm: true}", { code: "confirm" }); const a = await accounts.scheduleDelete(ans, { by: "admin" }); return send(res, 202, { ok: true, deletion: a.deletion }), true; }
+      if (part.length === 4 && part[2] === "delete" && part[3] === "cancel" && M === "POST") { await body(); await accounts.cancelDelete(ans); return send(res, 200, { ok: true }), true; }
+      throw new HttpError(404, "not found");
+    }
     if (part[0] === "libraries") {
       if (part.length === 1 && M === "GET") return send(res, 200, { libraries: await libraries() }), true;
       const ns = nsOf(part[1]);
@@ -808,6 +819,9 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     return true;
   }
   /** Whether the request presents a live full admin session (an administrator's /v1/health shows replication lag). */
+  let accounts = null; // src/accounts.js, handed in by src/app.js when hosted accounts are on
+  /** src/app.js: the hosted-accounts module, for /admin/api/accounts. */
+  const setAccounts = a => { accounts = a || null; };
   async function fullSession(req) { try { const c = await current(req); return !!c && c.s.stage === "full"; } catch (e) { return false; } }
   /**
    * The administrator behind a request with a full session, for routes another module answers (the control node's cluster
@@ -820,7 +834,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     if (write) checkWrite(req, c);
     return { id: c.admin.id, name: c.admin.name };
   }
-  return { enrolled, route, startupCheck, setupKeyNs, fullSession, authorize };
+  return { enrolled, route, startupCheck, setupKeyNs, fullSession, authorize, setAccounts };
 }
 
 module.exports = { createAdmin, hashPassword, checkPassword, checkNewPassword, loadDb, saveDb, enrolledIn, hasMfa, totpOn, passkeysOf, prRequired, newAdmin, byName, NAME_RE, FILE };
