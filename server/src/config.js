@@ -229,6 +229,48 @@ function loadConfig(env = process.env) {
     signal: bool(env.TRELLIS_SYNC_SIGNAL) || bool(env.TRELLIS_SYNC_SIGNAL_ONLY),
     signalOnly: bool(env.TRELLIS_SYNC_SIGNAL_ONLY),
     signalRate: int(env.TRELLIS_SYNC_SIGNAL_RATE, 30),
+    ...haConfig(env),
+  };
+}
+
+/** Whether a URL is https, or http to a loopback host (or http is allowed). */
+function transportOk(u, allowHttp) {
+  if (u.protocol === "https:") return true;
+  return u.protocol === "http:" && (allowHttp || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(u.hostname));
+}
+/** A configured server address (https, or http to loopback / with allowHttp), without a trailing slash; "" when unset. */
+function haUrl(env, name, allowHttp) {
+  const v = String(env[name] || "").trim().replace(/\/+$/, "");
+  if (!v) return "";
+  let u; try { u = new URL(v); } catch (e) { throw new Error(`${name} is not a valid address`); }
+  if (u.username || u.password || u.search || u.hash) throw new Error(`${name} must be a plain address (no user name, query or fragment)`);
+  if (!transportOk(u, allowHttp)) throw new Error(`${name} must use https:// (plain http only to a loopback address, or with TRELLIS_SYNC_REPLICA_ALLOW_HTTP=1 on a trusted network)`);
+  return v;
+}
+/**
+ * Warm standby (package n-ha; src/ha.js, docs/OPERATIONS.md "High availability (warm standby)"): this server's role
+ * (primary, the default, or standby; DATA_DIR/_epoch.json written by `promote` / `standby` overrides it), the replica token
+ * (32+ characters; turns the primary's /v1/replica API on and is what a standby presents), the primary a standby pulls
+ * from, the primary's public address a standby names in its 503 answers, plain http between the two on a trusted network,
+ * the peer a primary checks for a higher epoch (fencing) and how often, the change feed's ring size and safety-net scan,
+ * the standby's periodic manifest check, and the readiness probe's timeout.
+ */
+function haConfig(env) {
+  const role = String(env.TRELLIS_SYNC_ROLE || "primary").trim().toLowerCase();
+  if (role !== "primary" && role !== "standby") throw new Error("TRELLIS_SYNC_ROLE must be primary or standby");
+  const replicaToken = String(env.TRELLIS_SYNC_REPLICA_TOKEN || "").trim();
+  if (replicaToken && (replicaToken.length < 32 || replicaToken.length > 512 || /\s/.test(replicaToken))) throw new Error("TRELLIS_SYNC_REPLICA_TOKEN must be 32 to 512 characters without spaces");
+  const replicaAllowHttp = bool(env.TRELLIS_SYNC_REPLICA_ALLOW_HTTP);
+  const replicaFrom = haUrl(env, "TRELLIS_SYNC_REPLICA_FROM", replicaAllowHttp);
+  return {
+    role, replicaToken, replicaAllowHttp, replicaFrom,
+    primaryUrl: haUrl(env, "TRELLIS_SYNC_PRIMARY_URL", true),
+    peer: haUrl(env, "TRELLIS_SYNC_PEER", replicaAllowHttp),
+    peerCheckMs: int(env.TRELLIS_SYNC_PEER_CHECK_MS, 15000),
+    replicaRing: int(env.TRELLIS_SYNC_REPLICA_RING, 10000),
+    replicaScanMs: int(env.TRELLIS_SYNC_REPLICA_SCAN_MS, 60000),
+    replicaReconcileMs: int(env.TRELLIS_SYNC_REPLICA_RECONCILE_MS, 30 * 60 * 1000),
+    readyTimeoutMs: int(env.TRELLIS_SYNC_READY_TIMEOUT_MS, 2000),
   };
 }
 

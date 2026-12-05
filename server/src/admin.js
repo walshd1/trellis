@@ -63,6 +63,7 @@ const TOTP = require("./totp");
 const AuditLog = require("./audit-log");
 const WA = require("./webauthn");
 const { amrCheck } = require("./oidc");
+const { noteWrite } = require("./ha-feed"); // replication change feed (package n-ha)
 
 const FILE = "_admin.json";
 const MIN = 60 * 1000, HOUR = 60 * MIN;
@@ -111,6 +112,7 @@ function saveDb(dataDir, j) {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const f = path.join(dataDir, FILE), tmp = `${f}.${process.pid}.${rid(4)}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(j), { mode: 0o600 }); fs.renameSync(tmp, f);
+  noteWrite(f);
 }
 /** Whether an administrator has a confirmed TOTP authenticator. */
 const totpOn = a => !!(a && a.totp && a.totp.confirmedAt);
@@ -135,19 +137,49 @@ const byName = (j, name) => Object.values(j.admins).find(a => String(a.name).toL
  * The admin subsystem. opts: {config, store, devices, spaces, audit, logger, clock, authFails, nsSet, publicBase(req),
  * clientIp(req), oidc}. Returns {enrolled(), route(req, res, url) → whether it answered, startupCheck()}.
  */
-function createAdmin({ config, store, devices, spaces = null, audit, logger = null, clock = () => new Date(), authFails, nsSet, publicBase, clientIp, oidc = null }) {
+function createAdmin({ config, store, devices, spaces = null, audit, logger = null, clock = () => new Date(), authFails, nsSet, publicBase, clientIp, oidc = null, ha = null }) {
   const dir = config.dataDir;
   const now = () => clock().getTime();
   const ms = () => now();
   const pwFails = createLimiter(15 * MIN, 10, ms); // wrong passwords per name
   const mfaFails = createLimiter(15 * MIN, 5, ms); // wrong codes per administrator: the lock-out
   let chain = Promise.resolve();
+  /* A standby (package n-ha, src/ha.js) reads the accounts the primary replicates but keeps its own sessions, and the TOTP
+     steps and passkey counters used on it, in DATA_DIR/_admin-local.json (never replicated; moved into _admin.json at
+     promotion). Account changes are refused there (409 standby): make them on the primary. */
+  const LOCAL = path.join(dir, "_admin-local.json");
+  const localMode = () => !!ha && ha.role() === "standby";
+  /** The account file as this node uses it (see above). */
+  function load() {
+    const j = loadDb(dir);
+    if (!localMode()) return j;
+    let l = null; try { l = safeJsonParse(fs.readFileSync(LOCAL, "utf8")); } catch (e) { l = null; }
+    j.sessions = l && l.sessions && typeof l.sessions === "object" && !Array.isArray(l.sessions) ? l.sessions : {};
+    const used = l && l.used && typeof l.used === "object" ? l.used : {};
+    for (const [id, u] of Object.entries(used)) {
+      const a = j.admins[id]; if (!a || !u || typeof u !== "object") continue;
+      if (a.totp && Number(u.step) > Number(a.totp.lastStep || 0)) a.totp.lastStep = Number(u.step);
+      for (const pk of passkeysOf(a)) { const c = u.pk && Number(u.pk[pk.id]); if (c > Number(pk.signCount || 0)) pk.signCount = c; }
+    }
+    return j;
+  }
+  /** An administrator list without what using a factor changes (for the standby's "no account changes" check). */
+  const accountsOf = j => JSON.stringify(Object.values(j.admins).map(a => Object.assign({}, a, { totp: a.totp ? Object.assign({}, a.totp, { lastStep: 0 }) : a.totp, passkeys: passkeysOf(a).map(pk => Object.assign({}, pk, { signCount: 0, lastUsedAt: null, bs: null })) }))) + JSON.stringify(j.settings);
+  /** Write the account file (on a standby: only the local sessions and counters). */
+  function save(j) {
+    if (!localMode()) return saveDb(dir, j);
+    if (accountsOf(j) !== accountsOf(load())) throw new HttpError(409, "this server is a standby: change administrator accounts on the primary", { code: "standby" });
+    const used = {};
+    for (const a of Object.values(j.admins)) used[a.id] = { step: a.totp ? Number(a.totp.lastStep || 0) : 0, pk: Object.fromEntries(passkeysOf(a).map(pk => [pk.id, Number(pk.signCount || 0)])) };
+    const tmp = `${LOCAL}.${process.pid}.${rid(4)}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({ v: 1, sessions: j.sessions, used }), { mode: 0o600 }); fs.renameSync(tmp, LOCAL);
+  }
   /** Change the account file under an in-process lock (fn edits it in place; its answer is returned). */
   function edit(fn) {
-    const run = chain.then(async () => { const j = loadDb(dir); const r = await fn(j); saveDb(dir, j); return r; });
+    const run = chain.then(async () => { const j = load(); const r = await fn(j); save(j); return r; });
     chain = run.catch(() => {}); return run;
   }
-  const enrolled = () => enrolledIn(loadDb(dir));
+  const enrolled = () => enrolledIn(load());
 
   /* ---------- sessions ---------- */
   const secureReq = req => overTls(req, config) || /^https:/i.test(config.publicUrl || "");
@@ -191,10 +223,10 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   /** The session the request presents, if live → {h, s, admin, viaCookie}; refreshes its last use (written once a minute). */
   async function current(req) {
     const p = presented(req); if (!p) return null;
-    const h = sha(p.token); let j = loadDb(dir); const s = j.sessions[h]; const t = now();
+    const h = sha(p.token); let j = load(); const s = j.sessions[h]; const t = now();
     if (!s || !j.admins[s.adminId]) return null;
     if (s.expiresAt <= t || (s.stage === "full" && t - s.lastSeenAt > IDLE_MS)) { await edit(x => { delete x.sessions[h]; }); return null; }
-    if (t - s.lastSeenAt > MIN) { await edit(x => { if (x.sessions[h]) x.sessions[h].lastSeenAt = t; }); j = loadDb(dir); }
+    if (t - s.lastSeenAt > MIN) { await edit(x => { if (x.sessions[h]) x.sessions[h].lastSeenAt = t; }); j = load(); }
     const c = requestContext.getStore(); if (c) c.actor = "admin:" + s.adminId;
     return { h, s: j.sessions[h] || s, admin: j.admins[s.adminId], viaCookie: p.viaCookie };
   }
@@ -394,7 +426,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
 
     // ---- public: what the page should show ----
     if (part[0] === "state" && part.length === 1) {
-      const j = loadDb(dir); const a = sess && sess.admin; const pr = !!a && prRequired(config, j, a);
+      const j = load(); const a = sess && sess.admin; const pr = !!a && prRequired(config, j, a);
       return send(res, 200, { bootstrap: Object.keys(j.admins).length === 0, enrolled: enrolledIn(j), oidc: !!(oidc && oidc.enabled), policy: policyView(j),
         session: sess ? { stage: sess.s.stage, csrf: sess.s.csrf, name: a.name, mfa: hasMfa(a), recoveryLeft: (a.recovery || []).filter(x => !x.usedAt).length, amr: sess.s.amr || [], idp: sess.s.idp || null,
           totp: totpOn(a), passkeys: passkeysOf(a).length, phishingResistant: pr, totpAllowed: !(pr && passkeysOf(a).length), limited: sess.s.stage === "recovery" } : null }), true;
@@ -404,7 +436,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
       needTransport(req);
       if (ipThrottled(req)) return tooMany(res, send, config.rateWindowMs || 60000, "throttled"), true;
       const b = await body();
-      const j0 = loadDb(dir);
+      const j0 = load();
       if (Object.keys(j0.admins).length) { audit("admin.bootstrap", { result: "fail", reason: "admin_exists" }); throw new HttpError(409, "an administrator exists already; sign in, or use `trellis-sync-server admin create` on the host", { code: "admin_exists" }); }
       const ns = await setupKeyNs(b.setupKey);
       if (!ns) { failIp(req); audit("setup-key.use", { result: "fail", purpose: "bootstrap" }); throw new HttpError(401, "that is not a setup key of this server", { code: "bad_setup_key" }); }
@@ -425,7 +457,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
       needTransport(req);
       if (ipThrottled(req)) return tooMany(res, send, config.rateWindowMs || 60000, "throttled"), true;
       const b = await body(); const name = String(b.name || "").trim().toLowerCase().slice(0, 64);
-      const a0 = byName(loadDb(dir), name); const known = a0 ? "admin:" + a0.id : "unknown"; // a typed name is not logged (it may be a password typed in the wrong field)
+      const a0 = byName(load(), name); const known = a0 ? "admin:" + a0.id : "unknown"; // a typed name is not logged (it may be a password typed in the wrong field)
       if (pwFails.over("name:" + name)) { audit("admin.signin", { result: "fail", reason: "locked", target: known }); return tooMany(res, send, pwFails.retryAfterMs("name:" + name), "locked", "too many wrong passwords for this name; try again later"), true; }
       const ok = checkPassword(String(b.password || "").slice(0, PW_MAX), a0 && a0.pw);
       if (!a0 || !ok) { failIp(req); pwFails.hit("name:" + name); audit("admin.signin", { result: "fail", reason: "password", target: known }); throw new HttpError(401, "wrong name or password", { code: "bad_login" }); }
@@ -482,7 +514,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     if (part[0] === "webauthn" && part[1] === "auth" && part[2] === "options" && part.length === 3 && M === "POST") {
       if (!["mfa", "recovery", "full"].includes(stage)) throw new HttpError(409, "this session cannot use a passkey now", { code: "wrong_stage" });
       await body();
-      const a = loadDb(dir).admins[me.id];
+      const a = load().admins[me.id];
       if (!passkeysOf(a).length) throw new HttpError(409, "no passkey is registered for this administrator", { code: "no_passkey" });
       return send(res, 200, { publicKey: assertOptions(req, a, sess.h) }), true;
     }
@@ -607,7 +639,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
       return send(res, 200, { recoveryCodes: codes }), true;
     }
     if (part[0] === "sessions") {
-      if (part.length === 1 && M === "GET") { const j = loadDb(dir); prune(j); return send(res, 200, { sessions: Object.entries(j.sessions).map(([h, s]) => Object.assign(sessView(s, h === sess.h), { admin: (j.admins[s.adminId] || {}).name })) }), true; }
+      if (part.length === 1 && M === "GET") { const j = load(); prune(j); return send(res, 200, { sessions: Object.entries(j.sessions).map(([h, s]) => Object.assign(sessView(s, h === sess.h), { admin: (j.admins[s.adminId] || {}).name })) }), true; }
       if (part.length === 2 && M === "DELETE") {
         checkWrite(req, sess);
         const gone = await edit(j => { const e = Object.entries(j.sessions).find(([, s]) => s.id === part[1]); if (!e) return null; delete j.sessions[e[0]]; return e[1]; });
@@ -617,7 +649,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
       }
     }
     if (part[0] === "admins") {
-      if (part.length === 1 && M === "GET") { const j = loadDb(dir); return send(res, 200, { admins: Object.values(j.admins).map(a => ({ id: a.id, name: a.name, createdAt: a.createdAt, mfa: hasMfa(a), totp: totpOn(a), passkeys: passkeysOf(a).length, requirePhishingResistant: !!a.requirePr, oidc: (a.oidc || []).length > 0, password: !!a.pw, recoveryLeft: (a.recovery || []).filter(x => !x.usedAt).length, you: a.id === me.id })), policy: policyView(j) }), true; }
+      if (part.length === 1 && M === "GET") { const j = load(); return send(res, 200, { admins: Object.values(j.admins).map(a => ({ id: a.id, name: a.name, createdAt: a.createdAt, mfa: hasMfa(a), totp: totpOn(a), passkeys: passkeysOf(a).length, requirePhishingResistant: !!a.requirePr, oidc: (a.oidc || []).length > 0, password: !!a.pw, recoveryLeft: (a.recovery || []).filter(x => !x.usedAt).length, you: a.id === me.id })), policy: policyView(j) }), true; }
       if (part.length === 3 && part[2] === "policy" && M === "POST") { // one administrator's own phishing-resistant requirement
         const b = await body(); if (typeof b.requirePhishingResistant !== "boolean") throw new HttpError(400, "send {requirePhishingResistant: true | false}", { code: "bad_request" });
         const a = await edit(j => { const x = j.admins[part[1]]; if (x) { if (b.requirePhishingResistant) x.requirePr = true; else delete x.requirePr; } return x; });
@@ -643,7 +675,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
       }
     }
     if (part[0] === "settings" && part.length === 1) { // the server-wide phishing-resistant requirement (the host's variable wins)
-      if (M === "GET") return send(res, 200, policyView(loadDb(dir))), true;
+      if (M === "GET") return send(res, 200, policyView(load())), true;
       if (M === "PUT" || M === "POST") {
         const b = await body(); if (typeof b.requirePhishingResistant !== "boolean") throw new HttpError(400, "send {requirePhishingResistant: true | false}", { code: "bad_request" });
         const j = await edit(x => { x.settings.requirePhishingResistant = b.requirePhishingResistant; x.settings.changedAt = iso(); x.settings.changedBy = me.id; return x; });
@@ -654,6 +686,16 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     if (part[0] === "audit") {
       if (part.length === 1 && M === "GET") return send(res, 200, { entries: AuditLog.read(dir, q) }), true;
       if (part.length === 2 && part[1] === "verify" && M === "GET") return send(res, 200, AuditLog.verify(dir)), true;
+    }
+    // ---- warm standby (package n-ha, src/ha.js): role, epoch, lag, alerts; promote a standby or a fenced server ----
+    if (part[0] === "ha" && ha) {
+      if (part.length === 1 && M === "GET") return send(res, 200, ha.view()), true;
+      if (part.length === 2 && part[1] === "promote" && M === "POST") {
+        const b = await body(); if (b.confirm !== true) throw new HttpError(400, "send {confirm: true}: this server becomes the primary and the old primary must stay down", { code: "confirm" });
+        if (ha.role() === "primary") throw new HttpError(409, "this server is already the primary", { code: "already_primary" });
+        const r = await ha.promote("admin:" + me.id); // audited ha.promote (the session moves into _admin.json)
+        return send(res, 200, { ok: true, epoch: r.epoch, role: "primary" }), true;
+      }
     }
     if (part[0] === "devices" && part.length === 1 && M === "GET") return send(res, 200, { devices: (await devices.listAll()).map(d => Object.assign(d, { library: d.ns.slice(0, 12) })) }), true;
     if (part[0] === "spaces" && part.length === 1 && M === "GET") return send(res, 200, { enabled: !!spaces, spaces: await spaceList() }), true;
@@ -760,7 +802,9 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     logger.warn("no server administrator with two-factor sign-in is enrolled: the setup key still administers this server. Enrol one at <server>/admin (sign in with a library's setup key) or run `trellis-sync-server admin create <name>` on the host; the setup key then becomes bootstrap-only.", { code: "admin_not_enrolled" });
     return true;
   }
-  return { enrolled, route, startupCheck, setupKeyNs };
+  /** Whether the request presents a live full admin session (an administrator's /v1/health shows replication lag). */
+  async function fullSession(req) { try { const c = await current(req); return !!c && c.s.stage === "full"; } catch (e) { return false; } }
+  return { enrolled, route, startupCheck, setupKeyNs, fullSession };
 }
 
 module.exports = { createAdmin, hashPassword, checkPassword, checkNewPassword, loadDb, saveDb, enrolledIn, hasMfa, totpOn, passkeysOf, prRequired, newAdmin, byName, NAME_RE, FILE };

@@ -1,0 +1,124 @@
+"use strict";
+/**
+ * Warm standby, part 2 (package n-ha): fencing and the admin page. A standby refuses to follow an old primary with a lower
+ * epoch; a primary with TRELLIS_SYNC_PEER fences itself at start and while running when the peer is a primary with a
+ * higher epoch (writes stop, 503 fenced, /ready 503, audited, kept across restarts); a device's X-Trellis-Min-Epoch above
+ * the server's epoch is refused (409 stale_epoch); a fenced old primary re-seeded with `standby` keeps its own files aside
+ * and follows the new primary; the admin page's Availability API shows the standby and promotes it (signed-in
+ * administrator, full session, kept across the promotion), account changes are refused on a standby.
+ */
+const { test, describe, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const http = require("node:http");
+const { spawnServer, waitUntil, api, cli, snapWith, TOKEN, REPLICA } = require("./n-ha-helpers");
+const A = require("../src/admin");
+
+const NS = crypto.createHash("sha256").update(TOKEN).digest("hex");
+const cleanup = [];
+after(async () => { for (const f of cleanup.reverse()) { try { await f(); } catch (e) { /* */ } } });
+const health = async (s, token = null) => (await api(s.base, "GET", "/v1/health", { token })).json;
+
+describe("fencing", () => {
+  let oldP, newP;
+  before(async () => {
+    oldP = await spawnServer({ TRELLIS_SYNC_REPLICA_TOKEN: REPLICA }); cleanup.push(() => oldP.stop());
+    await api(oldP.base, "PUT", "/v1/data", { body: snapWith("f1", "on the old primary") });
+    // a second data directory promoted offline: the new primary at epoch 1
+    const sb = await spawnServer({ TRELLIS_SYNC_ROLE: "standby", TRELLIS_SYNC_REPLICA_FROM: oldP.base, TRELLIS_SYNC_REPLICA_TOKEN: REPLICA });
+    await waitUntil(() => fs.existsSync(path.join(sb.dataDir, NS, "data.json")), 10000);
+    await sb.stop();
+    const r = cli(["promote", "--data", sb.dataDir]); assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /epoch 1/);
+    newP = await spawnServer({ TRELLIS_SYNC_REPLICA_TOKEN: REPLICA }, { dataDir: sb.dataDir }); cleanup.push(() => newP.stop());
+    assert.equal((await health(newP)).epoch, 1);
+  });
+  test("a standby that followed the epoch-1 primary refuses the old epoch-0 primary (alert, nothing written)", async () => {
+    const c = await spawnServer({ TRELLIS_SYNC_ROLE: "standby", TRELLIS_SYNC_REPLICA_FROM: newP.base, TRELLIS_SYNC_REPLICA_TOKEN: REPLICA }); cleanup.push(() => c.stop());
+    await waitUntil(async () => (await health(c, REPLICA)).ha.epoch === 1 && fs.existsSync(path.join(c.dataDir, NS, "data.json")) && (await health(c, REPLICA)).ha.replica.following, 10000, "learnt epoch 1 and copied");
+    await c.stop();
+    const marker = path.join(c.dataDir, NS, "data.json"); const before = fs.readFileSync(marker, "utf8");
+    await api(oldP.base, "PUT", "/v1/data", { body: snapWith("f2", "split brain write") });
+    const c2 = await spawnServer({ TRELLIS_SYNC_ROLE: "standby", TRELLIS_SYNC_REPLICA_FROM: oldP.base, TRELLIS_SYNC_REPLICA_TOKEN: REPLICA }, { dataDir: c.dataDir }); cleanup.push(() => c2.stop());
+    const h = await waitUntil(async () => { const x = (await health(c2, REPLICA)).ha; return x.replica && x.replica.alert === "primary_epoch_lower" && x; }, 10000, "alert");
+    assert.ok(h.alerts.some(a => a.code === "primary_epoch_lower"));
+    assert.equal(fs.readFileSync(marker, "utf8"), before, "nothing from the old primary was written");
+    assert.match(c2.logs(), /primary_epoch_lower/);
+  });
+  test("a device that saw epoch 1 is refused by a server with a lower epoch (409 stale_epoch); equal is fine", async () => {
+    const r = await api(oldP.base, "GET", "/v1/data", { headers: { "X-Trellis-Min-Epoch": "1" } });
+    assert.equal(r.status, 409); assert.equal(r.json.code, "stale_epoch"); assert.equal(r.json.epoch, 0);
+    assert.equal((await api(newP.base, "GET", "/v1/data", { headers: { "X-Trellis-Min-Epoch": "1" } })).status, 200);
+    assert.equal((await api(newP.base, "PUT", "/v1/data", { body: snapWith("f3", "x"), headers: { "X-Trellis-Min-Epoch": "2" } })).status, 409);
+  });
+  test("the old primary restarted with TRELLIS_SYNC_PEER fences itself: 503 fenced, /ready 503, audited, kept after a restart", async () => {
+    await oldP.stop();
+    oldP = await spawnServer({ TRELLIS_SYNC_REPLICA_TOKEN: REPLICA, TRELLIS_SYNC_PEER: newP.base }, { dataDir: oldP.dataDir, port: oldP.port }); cleanup.push(() => oldP.stop());
+    const h = await health(oldP); assert.equal(h.role, "fenced"); assert.equal(h.ready, false);
+    const r = await api(oldP.base, "GET", "/ready", { token: null }); assert.equal(r.status, 503); assert.equal(r.json.reason, "fenced");
+    const d = await api(oldP.base, "PUT", "/v1/data", { body: snapWith("f4", "after the fence") }); assert.equal(d.status, 503); assert.equal(d.json.code, "fenced");
+    assert.match(fs.readFileSync(path.join(oldP.dataDir, "_audit.log"), "utf8"), /"event":"ha.fenced"/);
+    assert.ok(JSON.parse(fs.readFileSync(path.join(oldP.dataDir, "_epoch.json"), "utf8")).fenced);
+    await oldP.stop();
+    oldP = await spawnServer({ TRELLIS_SYNC_REPLICA_TOKEN: REPLICA }, { dataDir: oldP.dataDir }); cleanup.push(() => oldP.stop()); // no peer configured now
+    assert.equal((await health(oldP)).role, "fenced", "the fence is kept");
+  });
+  test("a running primary fences itself when its peer becomes a primary with a higher epoch", async () => {
+    let peer = { ok: true, service: "trellis-sync", role: "standby", epoch: 0 };
+    const fake = http.createServer((req, res) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(peer)); });
+    await new Promise(r => fake.listen(0, "127.0.0.1", r)); cleanup.push(() => new Promise(r => fake.close(r)));
+    const p = await spawnServer({ TRELLIS_SYNC_PEER: `http://127.0.0.1:${fake.address().port}`, TRELLIS_SYNC_PEER_CHECK_MS: "200", TRELLIS_SYNC_INTEGRATIONS_TICK_MS: "200" }); cleanup.push(() => p.stop());
+    assert.equal((await health(p)).role, "primary");
+    assert.equal((await api(p.base, "PUT", "/v1/data", { body: snapWith("g1", "fine") })).status, 200);
+    peer = { ok: true, role: "primary", epoch: 3 };
+    await waitUntil(async () => (await health(p)).role === "fenced", 5000, "fenced while running");
+    assert.equal((await api(p.base, "GET", "/v1/data")).status, 503);
+  });
+  test("the fenced old primary re-seeded with `standby`: its own files are kept aside and it follows the new primary", async () => {
+    await oldP.stop();
+    const s = await spawnServer({ TRELLIS_SYNC_REPLICA_TOKEN: REPLICA }, { dataDir: oldP.dataDir, args: ["standby", "--from", newP.base] }); cleanup.push(() => s.stop());
+    assert.equal((await health(s)).role, "standby");
+    await waitUntil(() => fs.readdirSync(s.dataDir).some(n => n.startsWith("_before-standby-")), 10000, "moved aside");
+    const aside = fs.readdirSync(s.dataDir).find(n => n.startsWith("_before-standby-"));
+    assert.match(fs.readFileSync(path.join(s.dataDir, aside, NS, "data.json"), "utf8"), /split brain write/, "the split-brain copy is kept for a manual look");
+    await waitUntil(() => { try { return fs.readFileSync(path.join(s.dataDir, NS, "data.json"), "utf8") === fs.readFileSync(path.join(newP.dataDir, NS, "data.json"), "utf8"); } catch (e) { return false; } }, 10000, "follows the new primary");
+    assert.equal((await health(s, REPLICA)).ha.epoch, 1);
+  });
+});
+
+describe("the admin page on a standby", () => {
+  let p, s; const tok = "tads_" + crypto.randomBytes(32).toString("base64url");
+  before(async () => {
+    p = await spawnServer({ TRELLIS_SYNC_REPLICA_TOKEN: REPLICA }); cleanup.push(() => p.stop());
+    const j = A.loadDb(p.dataDir); const a = A.newAdmin("ops", A.hashPassword("ops-password-123"), { totp: { secret: "JBSWY3DPEHPK3PXP", confirmedAt: new Date().toISOString(), lastStep: 0 } }); j.admins[a.id] = a; A.saveDb(p.dataDir, j);
+    await api(p.base, "PUT", "/v1/data", { body: snapWith("h1", "admin test") });
+    s = await spawnServer({ TRELLIS_SYNC_ROLE: "standby", TRELLIS_SYNC_REPLICA_FROM: p.base, TRELLIS_SYNC_REPLICA_TOKEN: REPLICA }); cleanup.push(() => s.stop());
+    await waitUntil(() => fs.existsSync(path.join(s.dataDir, "_admin.json")), 10000);
+    // a full session the standby keeps locally (as its own sign-in would write it)
+    const t = Date.now();
+    fs.writeFileSync(path.join(s.dataDir, "_admin-local.json"), JSON.stringify({ v: 1, sessions: { [crypto.createHash("sha256").update(tok).digest("hex")]: { id: "s1", adminId: a.id, stage: "full", via: "pwd", amr: ["pwd", "otp"], createdAt: t, lastSeenAt: t, expiresAt: t + 3600000, csrf: "c".repeat(32) } } }));
+  });
+  const admin = (method, part, body) => api(s.base, method, "/admin/api/" + part, { token: tok, body });
+  test("the Availability API shows the standby with its lag; account changes are refused there; the session file is never replicated", async () => {
+    const h = await waitUntil(async () => { const x = await admin("GET", "ha"); return x.status === 200 && x.json.replica && typeof x.json.replica.lagChanges === "number" && x; }, 10000, "lag known");
+    assert.equal(h.json.role, "standby");
+    const add = await admin("POST", "admins", { name: "other", password: "other-password-1" });
+    assert.equal(add.status, 409); assert.equal(add.json.code, "standby");
+    assert.ok(!fs.existsSync(path.join(p.dataDir, "_admin-local.json")));
+    const v = await api(s.base, "GET", "/v1/health", { token: tok }); assert.ok(v.json.ha, "an administrator's /v1/health shows the lag");
+    assert.equal((await api(s.base, "GET", "/admin/api/ha", { token: null })).status, 401);
+  });
+  test("Promote (confirmed) makes the standby the primary; the administrator stays signed in; audited", async () => {
+    assert.equal((await admin("POST", "ha/promote", {})).status, 400, "needs {confirm: true}");
+    await p.stop();
+    const r = await admin("POST", "ha/promote", { confirm: true });
+    assert.equal(r.status, 200, r.text); assert.equal(r.json.epoch, 1);
+    await waitUntil(async () => (await health(s)).role === "primary", 10000, "primary");
+    await waitUntil(async () => (await api(s.base, "GET", "/v1/data")).status === 200, 5000);
+    const h = await admin("GET", "ha"); assert.equal(h.status, 200, "the session moved into _admin.json"); assert.equal(h.json.role, "primary");
+    assert.ok(!fs.existsSync(path.join(s.dataDir, "_admin-local.json")));
+    assert.match(fs.readFileSync(path.join(s.dataDir, "_audit.log"), "utf8"), /"event":"ha.promote"/);
+  });
+});

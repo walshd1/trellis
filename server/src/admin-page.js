@@ -14,7 +14,8 @@
  * the second step (a passkey or security key, a TOTP code, or a recovery code), enrolment (TOTP: QR code, the secret as
  * text, confirm, the 10 recovery codes; or a passkey / security key), passkey enrolment required by the phishing-resistant
  * policy, and the console: Audit log (filters, chain check), Libraries (devices, tokens: revoke, remove, rotate the setup
- * key), Devices, Spaces, Sessions (how each was signed in, revoke), Account (administrators and their policy, passkeys:
+ * key), Devices, Spaces, Sessions (how each was signed in, revoke), Availability (role, epoch, replication lag, promote a
+ * standby; package n-ha), Account (administrators and their policy, passkeys:
  * add / rename / remove, the server-wide "require phishing-resistant MFA" switch, new recovery codes, a new
  * authenticator, sign out). A session opened with a recovery code under that policy shows only the Account tab, under a
  * warning banner (package m-webauthn). Passkeys use navigator.credentials with byte fields sent as base64url.
@@ -187,7 +188,7 @@ const JS = `"use strict";
   async function signOut() { try { await api("POST", "logout", {}); } catch (e) { /* signed out anyway */ } csrf = ""; tab = "audit"; start(); }
 
   /* ---------- the console ---------- */
-  const TABS = [["audit", "Audit log"], ["libraries", "Libraries"], ["devices", "Devices"], ["spaces", "Spaces"], ["sessions", "Sessions"], ["account", "Account"]];
+  const TABS = [["audit", "Audit log"], ["libraries", "Libraries"], ["devices", "Devices"], ["spaces", "Spaces"], ["sessions", "Sessions"], ["ha", "Availability"], ["account", "Account"]];
   function consoleView(s) {
     const body = el("div", { id: "tab" });
     const limited = s.session.stage === "recovery"; // break-glass: a recovery code under the phishing-resistant policy
@@ -195,7 +196,7 @@ const JS = `"use strict";
     const nav = el("nav", { role: "tablist" }, TABS.filter(([k]) => !limited || k === "account").map(([k, label]) => el("button", { type: "button", class: "ghost", role: "tab", "aria-selected": String(k === tab), "data-tab": k, onclick: () => { tab = k; consoleView(s); } }, label)));
     const banner = limited ? el("div", { class: "banner", role: "alert", "data-test": "recovery-banner" }, "You signed in with a recovery code, bypassing the passkey this server requires. This was recorded in the audit log. Only your Account settings work now: add a new passkey or security key (or remove the lost one), then sign in with it to open the console.") : null;
     show(banner, nav, body);
-    const run = { audit: auditTab, libraries: librariesTab, devices: devicesTab, spaces: spacesTab, sessions: sessionsTab, account: accountTab }[tab];
+    const run = { audit: auditTab, libraries: librariesTab, devices: devicesTab, spaces: spacesTab, sessions: sessionsTab, ha: haTab, account: accountTab }[tab];
     run(body, s).catch(e => { if (e.status === 401 || e.code === "mfa_required" || e.code === "enrol_required") return start(); body.replaceChildren(el("p", { class: "err" }, e.message)); });
   }
   const when = t => t ? new Date(t).toLocaleString() : "";
@@ -240,6 +241,25 @@ const JS = `"use strict";
     const r = await api("GET", "spaces");
     if (!r.enabled) return body.replaceChildren(el("p", { class: "mute" }, "Shared spaces are off on this server (TRELLIS_SYNC_SPACES)."));
     body.replaceChildren(el("p", { class: "mute" }, "Members are managed by each space's owner and admins in the app."), table(["Space", "Name", "Encrypted", "Members", "Pending", "Created by"], r.spaces.map(x => el("tr", {}, el("td", {}, el("code", {}, x.id.slice(0, 10))), el("td", {}, x.name), el("td", {}, x.e2e ? "yes" : "no"), el("td", {}, x.members), el("td", {}, x.pending), el("td", {}, el("code", {}, x.creator))))));
+  }
+  /** The Availability tab (package n-ha): this server's role and epoch, replication lag on a standby, the change feed on a
+   * primary, the peer check, alerts, and on a standby or a fenced server the Promote button (confirmed twice). */
+  async function haTab(body) {
+    const h = await api("GET", "ha");
+    const rows = [["Role", h.role], ["Epoch", h.epoch], ["Promoted", h.promotedAt ? when(h.promotedAt) : "never"]];
+    if (h.fenced) rows.push(["Fenced", when(h.fenced.at) + " (" + (h.fenced.reason || "") + ")"]);
+    if (h.replica) rows.push(["Replicating from", h.replica.from || ""], ["Lag (changes)", h.replica.lagChanges == null ? "unknown" : h.replica.lagChanges], ["Lag (seconds)", h.replica.lagSeconds == null ? "unknown" : h.replica.lagSeconds], ["Last good contact", h.replica.lastOk ? when(h.replica.lastOk) : "never"], ["Last error", h.replica.lastError ? h.replica.lastError.message : "none"]);
+    if (h.feed) rows.push(["Change feed position", h.feed.seq]);
+    if (h.peer) rows.push(["Peer", (h.peer.role || "unknown") + (h.peer.epoch != null ? ", epoch " + h.peer.epoch : "") + (h.peer.error ? " (" + h.peer.error + ")" : "")]);
+    const out = el("p", { "data-test": "ha-out" });
+    const promote = h.role === "primary" ? null : el("button", { type: "button", class: "danger", "data-test": "ha-promote", onclick: async () => {
+      if (!confirm("Make this server the primary? Do this only when the primary is down for good, and keep it down: point your DNS or floating address here afterwards.")) return;
+      try { const r = await api("POST", "ha/promote", { confirm: true }); out.className = "ok"; out.textContent = "This server is now the primary (epoch " + r.epoch + "). The page reloads in a moment."; setTimeout(() => start(), 1500); }
+      catch (e) { out.className = "err"; out.textContent = e.message; }
+    } }, "Promote this server to primary");
+    body.replaceChildren(el("p", { class: "mute" }, "Warm standby: a standby copies the primary's files and serves no clients until it is promoted. See docs/OPERATIONS.md, High availability."),
+      table(["", ""], rows.map(([k, v]) => el("tr", {}, el("th", {}, k), el("td", { "data-test": "ha-" + k.toLowerCase().replace(/[^a-z]+/g, "-") }, String(v))))),
+      h.alerts && h.alerts.length ? el("div", { class: "banner", role: "alert" }, "Alerts: " + h.alerts.map(a => a.code + " (" + when(a.at) + ")").join("; ")) : null, promote, out);
   }
   async function sessionsTab(body) {
     const r = await api("GET", "sessions");

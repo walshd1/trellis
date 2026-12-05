@@ -55,6 +55,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { HttpError } = require("./http-util");
 const { atomicWrite, sha256 } = require("./store");
+const HAF = require("./ha-feed"); // replication change feed (package n-ha)
 const { createLimiter } = require("./security");
 let R; try { R = require("../vendor/doc-render.js"); } catch (e) { R = require("../../app/lib/doc-render.js"); }
 
@@ -89,7 +90,7 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
     if (key) return key;
     const f = path.join(store.dataDir, "_publish.key");
     try { key = Buffer.from(fs.readFileSync(f, "utf8").trim(), "hex"); if (key.length < 32) throw new Error("short"); }
-    catch (e) { key = crypto.randomBytes(32); try { fs.writeFileSync(f, key.toString("hex"), { mode: 0o600 }); } catch (x) { /* in memory for this process */ } }
+    catch (e) { key = crypto.randomBytes(32); try { fs.writeFileSync(f, key.toString("hex"), { mode: 0o600 }); HAF.noteWrite(f); } catch (x) { /* in memory for this process */ } }
     return key;
   }
   const mac = s => crypto.createHmac("sha256", formKey()).update(s).digest("base64url").slice(0, 32);
@@ -172,6 +173,7 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
     await editIndex(ix => { delete ix[sha256(it.slug)]; for (const a of aliasesOf(it)) delete ix[sha256(a)]; });
     let talkBytes = 0; try { talkBytes = (await fsp.stat(talkFile(ns, it.id))).size; } catch (e) { /* none */ }
     await fsp.rm(file(ns, it.id), { force: true }); await fsp.rm(subsFile(ns, it.id), { force: true }); await fsp.rm(talkFile(ns, it.id), { force: true });
+    for (const f of [file(ns, it.id), subsFile(ns, it.id), talkFile(ns, it.id)]) HAF.noteDelete(f); // replication (package n-ha)
     if (quota && talkBytes) await quota.freed(ns, talkBytes);
   }
 

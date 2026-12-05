@@ -356,7 +356,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       try { audit("space.delete", { ns, space: id, by: auth.memberId }); } catch (e) { /* never fail */ }
       cache.set(ns, null); // the gate and every guard refuse from here on
       await store.revokeSecret(ns, "member");
-      await store.withLock("ns:" + ns, async () => { await fsp.rm(store.nsDir(ns), { recursive: true, force: true }); });
+      await store.withLock("ns:" + ns, async () => { await fsp.rm(store.nsDir(ns), { recursive: true, force: true }); require("./ha-feed").noteDelete(store.nsDir(ns)); });
       cache.delete(ns); wsOf.delete(ns);
       if (quota) quota.reset(ns);
       if (service && service.deltaLog && service.deltaLog.forget) service.deltaLog.forget(ns);

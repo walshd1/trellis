@@ -207,7 +207,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
     catch (e) {
       if (e.code !== "ENOENT") throw e;
       key = crypto.randomBytes(32);
-      try { fs.writeFileSync(keyFile(), key, { mode: 0o600, flag: "wx" }); } catch (x) { if (x.code !== "EEXIST") throw x; key = fs.readFileSync(keyFile()); }
+      try { fs.writeFileSync(keyFile(), key, { mode: 0o600, flag: "wx" }); require("./ha-feed").noteWrite(keyFile()); } catch (x) { if (x.code !== "EEXIST") throw x; key = fs.readFileSync(keyFile()); }
     }
     return key;
   }
@@ -427,7 +427,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
     if (seg.length === 2) {
       if (M === "GET") return send(res, 200, view(await load(ns)), { "Cache-Control": "no-store" });
       if (M === "PUT") { const body = await readJson(req, config.maxJsonBody); const c = await configure(ns, body); stopWatcher(ns); return send(res, 200, Object.assign({ verified: true }, view(c))); }
-      if (M === "DELETE") { stopWatcher(ns); await store.withLock("imap:" + ns, async () => { await fsp.rm(file(ns), { force: true }); }); return send(res, 200, { ok: true }); } // password and receipts go; the tasks stay
+      if (M === "DELETE") { stopWatcher(ns); await store.withLock("imap:" + ns, async () => { await fsp.rm(file(ns), { force: true }); require("./ha-feed").noteDelete(file(ns)); }); return send(res, 200, { ok: true }); } // password and receipts go; the tasks stay
       throw new HttpError(405, "method not allowed");
     }
     if (seg.length === 3 && seg[2] === "check" && M === "POST") { const r = await check(ns); const c = await load(ns); return send(res, r.error ? 502 : 200, Object.assign({}, r, { status: view(c).status || null })); }
