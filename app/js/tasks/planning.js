@@ -482,7 +482,8 @@ addStyle(`
   .pn-hint{font-size:12px;margin:6px 0 0}
   .pn-seq{margin:4px 0 10px}
   .group-h.evening{color:var(--accent-ink)}
-  .up-ghost{opacity:.62;cursor:grab}
+  .up-ghost{cursor:grab;font-style:italic;border-left:2px dashed var(--line)} /* a preview, shown by the dashed check, edge and italics, not opacity: faded text failed AA contrast (KA11Y-04) */
+  .up-ghost .row-title{color:var(--muted)}
   .up-ghost .ghost-check{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border:1.5px dashed var(--line);border-radius:50%;flex:0 0 20px;color:var(--muted)}
   .up-ghost .ghost-check .i{width:12px;height:12px}
   .pn-ghosts{margin-top:0}
