@@ -7,6 +7,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- OmniProject hub (docs/integrations/omniproject.md): a task source `omniproject` that brings in the items assigned to you
+  in Jira, ServiceNow, SAP and OmniProject's other connectors as linked tasks ("Jira via OmniProject", with a link back),
+  keeping only id, title, status, due date and link; the hub's connectors and projects; reminders sent through
+  OmniProject's notification routing, with the Automation Slack webhook as fallback; a signed webhook address that
+  refreshes the source when OmniProject reports a change; Settings → Integrations → OmniProject. Write-back is ready
+  but today's OmniProject refuses changes from API tokens. A spec for a Trellis connector on the OmniProject side:
+  docs/integrations/omniproject-connector-spec.md.
 - Sync server warm standby (high availability, step 1): `GET /ready` (and `ready`, `role`, `epoch` in `/v1/health`); a
   second server with `TRELLIS_SYNC_ROLE=standby` (or `trellis-sync-server standby --from URL`) copies the primary through a
   token-protected replication API (`TRELLIS_SYNC_REPLICA_TOKEN`) and reports its lag; `trellis-sync-server promote` or the

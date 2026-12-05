@@ -318,7 +318,7 @@ metrics and node tokens and the setup key, and review recent administrator actio
 
 ### TrellisJobFailing
 
-**Meaning.** A background job (`task`: `integrations`, `push_webhooks`, `imap`, `audit_verify`) failed 3 or more times in an
+**Meaning.** A background job (`task`: `integrations`, `push_webhooks`, `imap`, `audit_verify`, `omniproject`) failed 3 or more times in an
 hour.
 
 **Check.** Logs for `integrations tick failed`, `w10i tick failed`, `imap watcher stopped`; usually an outside service is

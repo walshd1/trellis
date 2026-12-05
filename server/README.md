@@ -899,6 +899,8 @@ Wave 12 added `clickup` (personal token), `trello` (API key in `user` + token) a
 | `shortcut` | API token (`Shortcut-Token`) | `GET /api/v3/search/stories?query=owner:<me>` | `PUT /api/v3/stories/{id}` with the workflow's done / unstarted state |
 | `trac` | `baseUrl`, login in `user` + password (XML-RPC plug-in's JSON-RPC at `/login/rpc`, Basic) | `ticket.query` owner = login, then `ticket.get` | `ticket.update` action resolve (fixed) / reopen |
 
+OmniProject, the hub over Jira, ServiceNow, SAP and its other connectors (`omniproject`; `vendor/omniproject-source.js` from the app's `lib/omniproject-source.js`, extras in `src/int-omniproject.js`): `baseUrl` + a read-only API token (Bearer), the assignee identities in `user`, an optional project-id filter in `planId`. Fetches `GET /api/projects`, each project's `GET /api/projects/{id}/issues` and `GET /api/tasks`, keeping only id, title, status, due date and link. Write-back sends `PATCH` with `origin: "trellis"`, which today's OmniProject refuses for API tokens (403). Connect, connectors and projects, notifications through the hub and the webhook refresh (`POST /omni/in/<secret>`): docs/integrations/omniproject.md. Tested against a local stand-in only (`test/qc-omniproject.test.js`).
+
 On a redirect to another host the source fetcher drops `Authorization`, `X-BUGZILLA-API-KEY` and `Shortcut-Token`, and refuses to resend a request body there.
 
 ## Web Push, webhooks and plug-in downloads

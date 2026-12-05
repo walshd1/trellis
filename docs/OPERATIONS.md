@@ -527,7 +527,7 @@ agents ever become label values, every metric has a series cap, and anything ove
 | `trellis_ha_alert` | gauge | `code` (`fenced`, `two_primaries`, `not_configured`, `primary_epoch_lower`, `primary_unavailable`, `other`) |
 | `trellis_data_disk_total_bytes`, `trellis_data_disk_available_bytes` | gauge | |
 | `trellis_libraries`, `trellis_quota_max_used_ratio`, `trellis_quota_libraries_near_limit` | gauge | |
-| `trellis_job_runs_total`, `trellis_job_failures_total` | counter | `task` (`integrations`, `push_webhooks`, `imap`, `audit_verify`) |
+| `trellis_job_runs_total`, `trellis_job_failures_total` | counter | `task` (`integrations`, `push_webhooks`, `imap`, `audit_verify`, `omniproject`) |
 | `trellis_job_last_success_timestamp_seconds` | gauge | `task` |
 | `trellis_audit_chain_ok`, `trellis_audit_chain_last_verify_timestamp_seconds` | gauge | checked every `TRELLIS_METRICS_AUDIT_VERIFY_MS` |
 | `trellis_backup_last_success_timestamp_seconds` | gauge | from `_backup-status.json`, written by `server.js backup` |
