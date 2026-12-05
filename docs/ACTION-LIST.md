@@ -126,10 +126,11 @@ signs automatically when they are present.
 - **Decide who hosts the sync server for testers,** and turn on backups there ([OPERATIONS.md](OPERATIONS.md#backups)).
 
 ### 7. Translation review
-The 29 non-English languages were translated without a native-speaker review. The newest strings (passphrase rules,
-encryption at rest, the server-administration link and the backup-server settings) are still English in every language;
-I will translate them with the next batch. Ask a native speaker of each language
-your testers use to spend 30 minutes in the app. Fixes go in `app/locales/<code>.json`; then run
+The 29 non-English languages were translated without a native-speaker review; every string is translated now,
+including the newest (passphrase rules, encryption at rest, the backup server, the integrations, hosted accounts, billing
+and the proof-of-work check). Ask a native speaker of each language your testers use to spend 30 minutes in the app.
+Words worth checking first: "plan" (Tarif, formule, abonnement, 套餐 / 方案…), "standby server", "passkey" (Swedish
+"nyckel", Indonesian "kunci sandi"), "organisation" and "library" (Chinese 库 / 資料), and "ingest secret". Fixes go in `app/locales/<code>.json`; then run
 `node scripts/i18n-embed.js`.
 
 ### 8. Housekeeping on your server
@@ -309,10 +310,6 @@ Everything is off unless you turn it on, and tested only against local fakes. Be
 - **One test depends on load:** the Upcoming drag test (GPL-02) can fail when the machine is very busy and passes when
   run alone. It is a timing problem in the test, not in the app. (The two replication tests that raced are fixed.)
 
-## Coming next (being built now)
+## Coming next
 
-These are in progress in this order. Each will add its own owner steps here when it lands; the ones already known are
-listed so you can plan.
-
-1. **Translations** of the strings these waves added (they show in English until then).
-
+Nothing is being built right now. The waves above are done; the remaining work is the owner steps in this list.
