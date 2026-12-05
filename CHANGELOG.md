@@ -43,6 +43,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   with this machine's measurements.
 
 ### Security
+- App regular expressions no longer backtrack super-linearly (ReDoS) on crafted imports, synced notes, Markdown, e-mail
+  addresses, colours or queries: overlapping runs split or made possessive; `npm run lint:regex` (eslint-plugin-regexp
+  no-super-linear-backtracking over app/ and server/) runs in CI.
 - Notes with raw HTML no longer keep forms, buttons, frames or embeds when the Markdown libraries are loaded (the fallback
   renderer already dropped them); found by the browser fuzzer once it ran with DOMPurify, as users have it.
 - Very deeply nested HTML is shown as text before DOMPurify parses it too (it took seconds per paste before).

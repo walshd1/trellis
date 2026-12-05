@@ -84,6 +84,8 @@ jobs:
         run: node scripts/version.js --check
       - name: Type check (files opted in with // @ts-check, app/tsconfig.check.json)
         run: npm run typecheck
+      - name: No super-linear regex backtracking (eslint-plugin-regexp, eslint.regex.config.mjs)
+        run: npm run lint:regex
       - name: Code map is current (docs/CODEMAP.md, scripts/codemap-areas.json)
         run: node scripts/codemap.js --check
       - name: Unit tests (app/test/*.test.js, including the architecture ratchet arch.test.js)
