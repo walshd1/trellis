@@ -126,6 +126,9 @@ const POLICY = [
   ["*", "fetch-ics", PERSONAL],
   ["*", "link-preview", PERSONAL],
   ["*", "unsplash/**", PERSONAL],
+  ["*", "nextcloud/**", PERSONAL], // wave Q: Nextcloud and CalDAV accounts (src/int-nextcloud.js)
+  ["*", "chat-notify/**", PERSONAL],
+  ["*", "suites/**", PERSONAL],
 ].map(([m, p, rule]) => Object.freeze({ methods: m === "*" ? null : new Set(m.split(" ")), pattern: p.split("/"), path: p, rule }));
 
 /** A guest's whole list (default deny): [methods, pattern]. */

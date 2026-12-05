@@ -4,6 +4,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { smtpFromEnv } = require("./smtp");
 const { findWebDir } = require("./webapp");
+const { applyOidcPreset } = require("./int-suites"); // wave Q: TRELLIS_SYNC_OIDC_PRESET / TRELLIS_SYNC_OIDC_CLAIMS
 
 const TOKEN_RE = /^[A-Za-z0-9._~+/=-]{20,512}$/;
 
@@ -34,7 +35,7 @@ function loadConfig(env = process.env) {
   }
   if (!tokens.length && !tokenHashes.length) tokens.push("dev-insecure-token-change-me-0000");
   const MB = 1024 * 1024;
-  return {
+  return applyOidcPreset(env, {
     tokens: [...new Set(tokens)],
     // every accepted token as its sha256 hex (= its namespace): plain tokens hashed here, plus TRELLIS_SYNC_TOKEN_HASHES
     tokenHashes: [...new Set(tokens.map(t => crypto.createHash("sha256").update(t).digest("hex")).concat(tokenHashes))],
@@ -194,6 +195,8 @@ function loadConfig(env = process.env) {
     // be private or plain http (a NAS on the LAN); every other address must be public https
     webdavProxy: env.TRELLIS_SYNC_WEBDAV_PROXY === undefined || env.TRELLIS_SYNC_WEBDAV_PROXY === "" ? true : bool(env.TRELLIS_SYNC_WEBDAV_PROXY),
     webdavAllowHosts: list(env.TRELLIS_SYNC_WEBDAV_ALLOW_HOSTS),
+    // wave Q (src/int-nextcloud.js): Nextcloud / CalDAV accounts, Talk and Matrix notices, /v1/suites; 0 turns every route off
+    nextcloud: env.TRELLIS_SYNC_NEXTCLOUD === undefined || env.TRELLIS_SYNC_NEXTCLOUD === "" ? true : bool(env.TRELLIS_SYNC_NEXTCLOUD),
     // Google sign-in for the web page's two-way calendar sync (src/oauth-google.js, POST /v1/oauth/google/token): this server keeps
     // the OAuth client's secret and does the code exchange and refreshes; the token URL is overridable for local fakes in tests
     googleClientId: (env.TRELLIS_SYNC_GOOGLE_CLIENT_ID || "").trim(),
@@ -252,7 +255,7 @@ function loadConfig(env = process.env) {
     ...clusterConfig(env),
     // _secrets.json: from this many entries, changes go to an append-only journal instead of rewriting the file (src/store.js)
     secretsJournalMin: int(env.TRELLIS_SYNC_SECRETS_JOURNAL_MIN, 5000),
-  };
+  });
 }
 
 /** Whether a URL is https, or http to a loopback host (or http is allowed). */

@@ -152,6 +152,7 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     const q = { response_type: "code", client_id: config.oidcClientId, redirect_uri: redirectUri, scope: config.oidcScopes || "openid email profile", state, nonce, code_challenge: b64u(crypto.createHash("sha256").update(verifier).digest()), code_challenge_method: "S256" };
     if ((config.oidcRequireAcr || []).length) q.acr_values = config.oidcRequireAcr.join(" ");
     if (hd) q.hd = hd; // a hint for Google's account chooser; the ID token's hd claim is what is checked
+    if (config.oidcClaims) q.claims = JSON.stringify(config.oidcClaims); // OpenID Connect Core 5.5 (TRELLIS_SYNC_OIDC_CLAIMS / a preset, src/int-suites.js)
     for (const [k, v] of Object.entries(q)) u.searchParams.set(k, v);
     return { url: u.toString(), state, bind };
   }

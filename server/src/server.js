@@ -85,9 +85,10 @@ function startJobs(a) {
   nm.startJob("omniproject", () => a.omni.tick(), config.integrationsTickMs); // src/int-omniproject.js: reminders to the hub, webhook refreshes
   nm.startJob("workspace", () => a.ws.tick(), config.integrationsTickMs); // wave Q: Outlook calendar, Gmail, push renewals, Teams / Chat (src/int-ws.js)
   a.imap.start(config.integrationsTickMs);
+  a.nextcloud.start(config.integrationsTickMs); // wave Q: CalDAV sync, Nextcloud backups, Talk / Matrix notices (src/int-nextcloud.js)
 }
 /** Stop them (fenced, before the app restarts after a promotion, or draining). */
-function stopJobs(a) { nm.stopJobs(); try { a.integrations.stop(); a.w10i.stop(); a.imap.stop(); a.ws.stop(); } catch (e) { /* */ } }
+function stopJobs(a) { nm.stopJobs(); try { a.integrations.stop(); a.w10i.stop(); a.imap.stop(); a.ws.stop(); a.nextcloud.stop(); } catch (e) { /* */ } }
 /** Build the app, start its HA part (a primary checks its peer first) and listen; jobs only on a primary. */
 async function boot() {
   const httpObs = nm.httpObserver(undefined, tracer);

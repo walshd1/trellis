@@ -1169,6 +1169,11 @@
    "to": "js/integrations/workspace.js",
    "note": "Wave Q (qb): Microsoft 365 and Google Workspace through the sync server (server/src/int-ws.js); the Lazy group \"workspace\" registered by js/integrations/automation.js."
   },
+  "js/integrations/nextcloud.js": {
+   "area": "integrations",
+   "to": "js/integrations/nextcloud.js",
+   "note": "Wave Q: Nextcloud (Login Flow v2), other CalDAV accounts, Talk and Matrix notices, the openDesk / La Suite checklist, through the sync server (server/src/int-nextcloud.js); the Lazy group \"nextcloud\" registered by js/integrations/automation.js."
+  },
   "js/integrations/automation.js": {
    "area": "integrations",
    "to": "js/integrations/automation.js",
