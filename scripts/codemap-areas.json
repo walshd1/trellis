@@ -1154,6 +1154,11 @@
    "to": "js/integrations/tracker-sources.js",
    "note": "From js/wave10-int.js (step 3), at its slot in section order. Stays at wave10-int.js's slot under its own name (js/integrations/issue-providers.js is wave12-ui's, which builds on these sources). The pure part adds its members to W10I and is module.exports in Node: server/scripts/vendor.js vendors it as vendor/tracker-sources.js for server/src/integrations.js. W10I.installSources now runs after the push settings file, which does not use it."
   },
+  "js/integrations/omniproject.js": {
+   "area": "integrations",
+   "to": "js/integrations/omniproject.js",
+   "note": "Integrations wave (q-omniproject): Settings → OmniProject (connect, connectors and projects, notifications, webhook refresh); the Lazy group \"omniproject\" registered by js/integrations/automation.js."
+  },
   "js/integrations/slack.js": {
    "area": "integrations",
    "to": "js/integrations/slack.js",
@@ -1842,6 +1847,9 @@
    "area": "security"
   },
   "lib/bw-sources.js": {
+   "area": "integrations"
+  },
+  "lib/omniproject-source.js": {
    "area": "integrations"
   },
   "lib/crdt-fields.js": {
