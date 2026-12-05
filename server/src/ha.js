@@ -253,12 +253,13 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
       const since = Number(q.get("since")); const inst = String(q.get("instance") || "");
       const wait = Math.min(MAX_WAIT_MS, Math.max(0, Number(q.get("wait")) * 1000 || 0));
       const scope = o => { if (scopeNs && o.changes) o.changes = o.changes.filter(c => c.path.startsWith(scopeNs + "/")); return o; }; // seq: the last entry looked at, kept or not
-      let out = scope(feed.since(since, inst));
+      const fd = feed; // stop() (draining) closes the feed and clears it; a long poll in progress answers from this one
+      let out = scope(fd.since(since, inst));
       if (!out.resync && !out.changes.length && wait > 0 && out.seq === since) {
         let closed = false; req.on("close", () => { closed = true; });
-        await feed.wait(since, wait);
+        await fd.wait(since, wait);
         if (closed) { res.destroy(); return true; }
-        out = scope(feed.since(since, inst));
+        out = scope(fd.since(since, inst));
       }
       if (role !== "primary") { send(res, 503, { error: "this server is fenced", code: "fenced", epoch: epochState.epoch }, hdr); return true; }
       send(res, 200, out, hdr); return true;
