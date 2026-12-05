@@ -50,6 +50,8 @@ class Store {
        move, throws once it moved away) and clusterAway(ns) (sync: the error for a namespace this node does not serve, or
        null); outside a cluster both stay null and nothing changes */
     this.clusterGuard = null; this.clusterAway = null;
+    /** @type {null | ((ns: string) => Promise<number | null>)} hosted mode: a library's own data.json budget (maxDataOf) */
+    this.maxDataFor = null;
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   }
 
@@ -93,6 +95,13 @@ class Store {
     return etagOf(text);
   }
 
+  /** The data.json budget of ns: its own (hosted mode: the account's plan, through maxDataFor = async ns → bytes | null,
+      set by src/accounts.js) when one is given (0 = none), else maxDataBytes. */
+  async maxDataOf(ns) {
+    if (this.maxDataFor) { let b = null; try { b = await this.maxDataFor(ns); } catch (e) { b = null; } if (Number.isFinite(b) && b >= 0) return b; }
+    return this.maxDataBytes;
+  }
+
   /** read -> mutate -> write under the namespace lock. mutate may return {snapshot, result, write:false}.
       A write that would make data.json larger than maxDataBytes (and larger than it already is: a namespace over the
       budget can still shrink) is refused with 507 and nothing is written. This covers every writer: snapshot uploads,
@@ -109,9 +118,10 @@ class Store {
       }
       const text = JSON.stringify(out.snapshot);
       const bytes = Buffer.byteLength(text);
-      if (this.maxDataBytes && bytes > this.maxDataBytes && bytes > (cur.bytes || 0)) {
-        const err = new Error(`the synced library would pass this server's limit of ${this.maxDataBytes} bytes per sync space`);
-        err.status = 507; err.extra = { error: err.message, maxDataBytes: this.maxDataBytes };
+      const max = await this.maxDataOf(ns);
+      if (max && bytes > max && bytes > (cur.bytes || 0)) {
+        const err = new Error(`the synced library would pass this server's limit of ${max} bytes per sync space`);
+        err.status = 507; err.extra = { error: err.message, maxDataBytes: max };
         throw err;
       }
       const etag = etagOf(text);

@@ -137,6 +137,15 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     return { v: 1, spaces: {} };
   }
   const indexLock = fn => store.withLock("spaces-index", fn);
+  /* Per-library limits (hosted mode, src/accounts.js setNsLimits → a billing plan): async fn(creatorNs) → {spacesMax,
+     spaceMaxMembers} | null; null or a missing field keeps the server-wide TRELLIS_SYNC_SPACES_MAX / _SPACE_MAX_MEMBERS. */
+  let nsLimits = null;
+  /** The space limits of the library creatorNs: its plan's when a provider says so, else the server's. */
+  async function limitsOf(creatorNs) {
+    let l = null; if (nsLimits && creatorNs) { try { l = await nsLimits(creatorNs); } catch (e) { l = null; } }
+    const pick = (k, d) => (l && Number.isInteger(l[k]) && l[k] >= 0 ? l[k] : d);
+    return { spacesMax: pick("spacesMax", config.spacesMax == null ? 20 : config.spacesMax), spaceMaxMembers: pick("spaceMaxMembers", config.spaceMaxMembers || 50) };
+  }
 
   /* ---------- members and tokens ---------- */
   const newMemberId = () => "m" + crypto.randomBytes(8).toString("hex");
@@ -160,12 +169,14 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (role === "guest" && (await load(spaceNs(spaceId)) || {}).e2e) throw new HttpError(409, "an end-to-end encrypted space has no guests", { code: "encrypted", encrypted: true });
     const ns = spaceNs(spaceId); checkNodeId(node);
     const memberId = newMemberId();
+    const idx0 = nsLimits ? await readIndex() : null; // the creator's plan may set the member limit (hosted mode)
+    const maxMembers = (await limitsOf(idx0 && own(idx0.spaces, spaceId) && idx0.spaces[spaceId] ? idx0.spaces[spaceId].creator : null)).spaceMaxMembers;
     let issued = null;
     try {
       return await update(ns, async sp => {
         if (check) check(sp); // e.g. the invite is still valid (POST /v1/join)
         if (takenNodes(sp).has(node)) throw new HttpError(409, "this node id is already used in the space; use another", { code: "node_taken" });
-        if (activeCount(sp) >= (config.spaceMaxMembers || 50)) throw new HttpError(409, `the space already has the most members it can hold (${config.spaceMaxMembers || 50})`, { code: "members_max" });
+        if (activeCount(sp) >= maxMembers) throw new HttpError(409, `the space already has the most members it can hold (${maxMembers})`, { code: "members_max" });
         issued = await issueToken(ns, spaceId, memberId, name);
         const m = Object.assign({ name, role, nodes: [node] }, signPub ? { signPub } : {}, dhPub ? { dhPub } : {}, E2E.memberKeys(sp, { signPub, dhPub }), sp.e2e && joinProof ? { joinProof } : {}, { tokenId: issued.tokenId });
         if (status === "pending") sp.pending[memberId] = Object.assign(m, { inviteId, requestedAt: now() });
@@ -320,7 +331,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     return indexLock(async () => {
       const idx = await readIndex();
       const mine = Object.values(idx.spaces).filter(s => s && s.creator === auth.ns).length;
-      const max = config.spacesMax == null ? 20 : config.spacesMax;
+      const max = (await limitsOf(auth.ns)).spacesMax;
       if (mine >= max) throw new HttpError(409, `this server token already created the most spaces it may (${max})`, { code: "spaces_max" });
       let id, ns;
       for (;;) { id = crypto.randomBytes(16).toString("base64url"); ns = spaceNs(id); if (!nsSet.has(ns) && !own(idx.spaces, id) && !(await load(ns))) break; }
@@ -684,6 +695,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   const setLive = l => { live = l || null; };
   /** src/app.js hands in the Web Push sender (src/w10-int.js: cleanSub, sendRaw, keys) for pushes to members. */
   const setPush = p => { pushSender = p || null; };
+  /** src/accounts.js (hosted mode): async fn(creatorNs) → per-library {spacesMax, spaceMaxMembers} | null (a billing plan). */
+  const setNsLimits = fn => { nsLimits = typeof fn === "function" ? fn : null; };
 
   /** Whether a shared space the server token `callerNs` created holds the live (not deleted) record `id` of coll (tasks |
       projects | pages) in its plain copy: that token's publish of it is refused (src/publish.js checkPersonal). Best-effort
@@ -734,7 +747,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   }
   /** Drop a space's cached metadata (its folder was removed by an account's deletion, src/account-gdpr.js). */
   const forget = ns => { cache.delete(ns); wsOf.delete(ns); refIds.delete(ns); };
-  return { enabled: true, forget, blindTo, hiddenOf, setLive, setPush, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
+  return { enabled: true, forget, blindTo, hiddenOf, setLive, setPush, setNsLimits, limitsOf, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
 }
 
 module.exports = { createSpaces, spaceNs, ID_RE, MID_RE, NODE_RE };
