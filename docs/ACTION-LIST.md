@@ -35,6 +35,10 @@ items block a trustworthy beta; the rest can run alongside it.
   - regular expressions over untrusted text run in linear time: the 215 super-linear patterns in the app, its libraries
     and the server are rewritten, the document parser's link and image scans are linear (they were quadratic: 12 s on
     100 KB of `[` during a server-side conversion), and CI's `npm run lint:regex` (eslint-plugin-regexp) stops new ones.
+- **Integrations and a public API** (all off until you configure them, tested against local fakes; steps 11 to 14):
+  the OmniProject hub, Microsoft 365 and Google Workspace, Nextcloud / CalDAV with openDesk and La Suite, government
+  sign-in (GOV.UK One Login, EU Login, FranceConnect, eID brokers) and GOV.UK Notify, and a versioned public API
+  (`/api/v1`, personal access tokens, OpenAPI 3.1).
 - **Availability:** an optional warm standby with replication, promotion, fencing and automatic device failover
   (step 9 below), and a `/ready` check for load balancers and monitoring.
 - **Operations:** [OPERATIONS.md](OPERATIONS.md) covers hosting, proxies, backups, updates, monitoring and hardening.
@@ -255,11 +259,8 @@ listed so you can plan.
    AWS, Google Cloud, Azure, Hetzner, OVHcloud, DigitalOcean, Scaleway, STACKIT, IONOS, Open Telekom Cloud, OpenStack /
    Sovereign Cloud Stack, Proxmox, XCP-ng, vSphere and bare metal. *You will need to:* apply at least one example against a
    real account or your own hardware.
-2. **Integrations and a public API:** Nextcloud, Microsoft 365, Google Workspace, the OmniProject hub (Slack, Jira and 40
-   more), openDesk and La Suite, EU and UK government sign-in and notifications, and a documented, versioned public API.
-   *You will need to:* register apps with Microsoft (Entra ID) and Google (OAuth consent; Google's CASA review for Gmail
-   if the app is public), and apply to GOV.UK One Login / Notify and the eID schemes through a sponsoring body.
-3. **SaaS:** accounts, organisations, plans and billing (Stripe test mode only until you add keys), account deletion and
+2. **SaaS:** accounts, organisations, plans and billing (Stripe test mode only until you add keys), account deletion and
    abuse controls. *You will need to:* add live payment keys, and write terms, a privacy policy and a data processing
-   agreement (and decide on SOC 2 / ISO 27001 and an independent penetration test).
+   agreement (and decide on SOC 2 / ISO 27001 and an independent penetration test). Also a public status page.
+3. **Translations** of the strings these waves added (they show in English until then).
 
