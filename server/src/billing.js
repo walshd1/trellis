@@ -267,6 +267,15 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
     } finally { inflight.delete(ev.id); }
   }
 
+  /**
+   * An event for a customer this node does not know: ignored (200), except in a cluster when the object carries this
+   * server's metadata (trellis_id): the proxy's index may lag behind a customer made moments ago on another node, so the
+   * webhook answers 500 and Stripe delivers it again (through the proxy, to the right node).
+   */
+  function unknownCustomer(o) {
+    if (config.cluster && o && o.metadata && typeof o.metadata === "object" && typeof o.metadata.trellis_id === "string") throw new Error("customer not on this node yet");
+    return { ignored: "customer" };
+  }
   /** Act on one verified event → {handled} | {ignored: reason}. */
   async function handle(ev) {
     const o = ev.data.object; const at = Number(ev.created) * 1000 || now();
@@ -281,7 +290,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
   }
   async function checkoutDone(o, cus) {
     if (o.mode !== "subscription") return { ignored: "mode" };
-    const s = await subjectOfCustomer(cus); if (!s) return { ignored: "customer" };
+    const s = await subjectOfCustomer(cus); if (!s) return unknownCustomer(o);
     if (o.client_reference_id && o.client_reference_id !== s.kind + ":" + s.id) { log("warn", "billing: checkout for another payer ignored", {}); return { ignored: "reference" }; }
     const sub = sid(o.subscription);
     const planId = o.metadata && typeof o.metadata.trellis_plan === "string" && own(plans.byId, o.metadata.trellis_plan) && plans.byId[o.metadata.trellis_plan].for === s.kind ? o.metadata.trellis_plan : null;
@@ -298,7 +307,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
     return { handled: true };
   }
   async function subscriptionEvent(type, o, cus, at) {
-    const s = await subjectOfCustomer(cus); if (!s) return { ignored: "customer" };
+    const s = await subjectOfCustomer(cus); if (!s) return unknownCustomer(o);
     const sub = sid(o.id); if (!sub || !sub.startsWith("sub_")) return { ignored: "subscription" };
     const item = o.items && Array.isArray(o.items.data) && o.items.data[0] ? o.items.data[0] : null;
     const price = item && item.price ? sid(item.price) : null;
@@ -335,7 +344,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
     mailTo(s, "a payment failed", `A payment for ${what(s)} failed. Please update your payment method in the billing portal by ${iso(b.graceUntil).slice(0, 10)}; after that ${s.kind === "org" ? "the organisation moves" : "you move"} to the free plan.`, "payment-failed");
   }
   async function paymentFailed(o, cus) {
-    const s = await subjectOfCustomer(cus); if (!s) return { ignored: "customer" };
+    const s = await subjectOfCustomer(cus); if (!s) return unknownCustomer(o);
     const sub = sid(o.subscription);
     let started = false;
     const b = await edit(s.ns, s, x => {
@@ -350,7 +359,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
     return { handled: true };
   }
   async function paymentOk(o, cus) {
-    const s = await subjectOfCustomer(cus); if (!s) return { ignored: "customer" };
+    const s = await subjectOfCustomer(cus); if (!s) return unknownCustomer(o);
     const sub = sid(o.subscription);
     const b = await edit(s.ns, s, x => {
       if (sub && x.subscription && sub !== x.subscription) return;

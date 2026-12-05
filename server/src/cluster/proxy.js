@@ -16,6 +16,9 @@
  * - /account/api/… (hosted accounts, src/accounts.js): the organisation id in the path ("tor_" + id), a link token in the
  *   JSON body, the account session cookie, a passkey's user handle, else the e-mail address's lookup key; an unknown
  *   address (a sign-up) goes to the ring's node for that key.
+ * - POST /billing/stripe/webhook (package p-billing, src/billing.js): the Stripe customer id in the JSON body
+ *   (data.object.customer, or data.object.id of a customer object) → "tbc_" + id in the index, the node holding the payer's
+ *   billing state; an unknown customer goes to any node (which acknowledges and ignores it). The node checks the signature.
  * - Device pairing: POST /v1/devices/pair-request goes to a node chosen by the ring over sha256(client address); the proxy
  *   records request id → node and sha256(code) → node from its answer (10 minutes). GET/POST …/pair-request/<id> follow
  *   the id. When an existing device claims a code (POST /v1/devices/pair/claim) on a library held by another node, the
@@ -440,6 +443,9 @@ function createProxy({ cfg, logger = null }) {
       const r = await accountTarget(req, p, await buffered());
       if (r && r.busy) return send(res, 503, { error: "busy; try again" }, { "Retry-After": "1" });
       if (r && r.node) target = r;
+    } else if ((p === "/billing/stripe/webhook" || p === "/billing/stripe/webhook/") && req.method === "POST") {
+      const cus = stripeCustomer(await buffered());
+      if (cus) { const a = await resolveSecret("tbc_" + cus); if (a.busy) return send(res, 503, { error: "busy; try again" }, { "Retry-After": "1" }); if (!a.unknown) target = a; }
     } else if (SECRET_PATH.some(re => (m = re.exec(p)))) {
       ctx.authRoute = ctx.secretRoute = true;
       if (authFails.over(ctx.ipk)) return limited(res, "auth_fail", authFails, ctx);
@@ -469,6 +475,13 @@ function createProxy({ cfg, logger = null }) {
     return forwardNode(req, res, ctx, node, body);
   }
   const decodeURIComponentSafe = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
+  /** The Stripe customer id a webhook's (buffered) body names → "cus_…" | null (src/billing.js routes by it). */
+  function stripeCustomer(buf) {
+    let j = null; if (buf && buf.length) { try { j = safeJsonParse(buf.toString("utf8"), { maxDepth: 40 }); } catch (e) { j = null; } }
+    const o = j && j.data && j.data.object && typeof j.data.object === "object" ? j.data.object : null; if (!o) return null;
+    const c = o.object === "customer" ? o.id : (o.customer && typeof o.customer === "object" ? o.customer.id : o.customer);
+    return typeof c === "string" && /^cus_[A-Za-z0-9]{6,120}$/.test(c) ? c : null;
+  }
   /** The node of a hosted-account request (see route) → {ns, node} | {node} | {busy} | null. */
   async function accountTarget(req, p, buf) {
     let j = null; if (buf && buf.length) { try { j = safeJsonParse(buf.toString("utf8"), { maxDepth: 8 }); } catch (e) { j = null; } }
