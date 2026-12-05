@@ -168,8 +168,11 @@ What only you can do:
   sync until then.
 - **The mobile build tool chain has one build-time advisory** (`tar`, through the Capacitor CLI). Fixing it needs
   Capacitor 8; nothing affected ships in the app.
-- **The sync server scales up, not out, for now.** One server (plus an optional warm standby) serves every library. The
-  plan for running many servers, each owning some libraries, is in [SCALING-PLAN.md](SCALING-PLAN.md).
+- **The sync server cluster is measured on one machine only.** Many nodes behind a routing proxy are built
+  ([SCALING-PLAN.md](SCALING-PLAN.md), [OPERATIONS.md](OPERATIONS.md#cluster-many-nodes-behind-a-routing-proxy)); the
+  capacity model's per-node and per-proxy numbers come from a 4-core test machine and must be checked on real
+  infrastructure with scripts/loadtest before a large deployment ([CAPACITY.md](CAPACITY.md)). The admin page has no
+  cluster tab yet (the API and CLI do).
 - **The published container image is not live yet.** The image is now built, run and tested here (Compose single and
   ha, a SIGTERM drain, k3s; `deploy/test/`), and `.github/workflows/container.yml` publishes a signed multi-arch image on
   the next `v*` tag; until that first run, `ghcr.io/walshd1/trellis-sync-server` does not exist and the Helm chart needs a
@@ -182,19 +185,15 @@ What only you can do:
 These are in progress in this order. Each will add its own owner steps here when it lands; the ones already known are
 listed so you can plan.
 
-1. **Scaling out:** a routing proxy and control node so many servers each own some libraries
-   ([SCALING-PLAN.md](SCALING-PLAN.md)), and a load-test tool and capacity model for one million users. (The Docker,
-   Kubernetes and monitoring half of this step has landed: item 10 above.) *You will need to:* deploy a cluster once, and
-   run the load test from several machines before claiming the one-million figure publicly.
-2. **A full test suite and Terraform:** one command for every test tier (unit to Kubernetes and chaos), and Terraform for
+1. **A full test suite and Terraform:** one command for every test tier (unit to Kubernetes and chaos), and Terraform for
    AWS, Google Cloud, Azure, Hetzner, OVHcloud, DigitalOcean, Scaleway, STACKIT, IONOS, Open Telekom Cloud, OpenStack /
    Sovereign Cloud Stack, Proxmox, XCP-ng, vSphere and bare metal. *You will need to:* apply at least one example against a
    real account or your own hardware.
-3. **Integrations and a public API:** Nextcloud, Microsoft 365, Google Workspace, the OmniProject hub (Slack, Jira and 40
+2. **Integrations and a public API:** Nextcloud, Microsoft 365, Google Workspace, the OmniProject hub (Slack, Jira and 40
    more), openDesk and La Suite, EU and UK government sign-in and notifications, and a documented, versioned public API.
    *You will need to:* register apps with Microsoft (Entra ID) and Google (OAuth consent; Google's CASA review for Gmail
    if the app is public), and apply to GOV.UK One Login / Notify and the eID schemes through a sponsoring body.
-4. **SaaS:** accounts, organisations, plans and billing (Stripe test mode only until you add keys), account deletion and
+3. **SaaS:** accounts, organisations, plans and billing (Stripe test mode only until you add keys), account deletion and
    abuse controls. *You will need to:* add live payment keys, and write terms, a privacy policy and a data processing
    agreement (and decide on SOC 2 / ISO 27001 and an independent penetration test).
 

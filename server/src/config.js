@@ -47,6 +47,7 @@ function loadConfig(env = process.env) {
     maxBody: int(env.TRELLIS_SYNC_MAX_BODY, 50 * MB),
     maxJsonBody: int(env.TRELLIS_SYNC_MAX_JSON_BODY, 2 * MB),
     maxAttachment: int(env.TRELLIS_SYNC_MAX_ATTACHMENT_BYTES, 50 * MB),
+    eventsMax: int(env.TRELLIS_SYNC_EVENTS_MAX, 1000) || 1000, // open event streams (GET /v1/events) per process; docs/CAPACITY.md
     maxItems: int(env.TRELLIS_SYNC_MAX_ITEMS, 50000),
     // red team R5-02: per-item merge work one upload may need (src/merge.js mergeWork: items and text lines of the nested
     // fields merged per item, in records both copies hold); past it the upload is refused with 413; 0 = no budget. The
@@ -230,6 +231,9 @@ function loadConfig(env = process.env) {
     signalOnly: bool(env.TRELLIS_SYNC_SIGNAL_ONLY),
     signalRate: int(env.TRELLIS_SYNC_SIGNAL_RATE, 30),
     ...haConfig(env),
+    ...clusterConfig(env),
+    // _secrets.json: from this many entries, changes go to an append-only journal instead of rewriting the file (src/store.js)
+    secretsJournalMin: int(env.TRELLIS_SYNC_SECRETS_JOURNAL_MIN, 5000),
   };
 }
 
@@ -274,4 +278,33 @@ function haConfig(env) {
   };
 }
 
-module.exports = { loadConfig, TOKEN_RE };
+/**
+ * A node in a cluster (package o-scale; src/cluster/node.js, docs/OPERATIONS.md "Cluster"): TRELLIS_NODE_ID (this node's
+ * name in the node map: lower-case letters, digits and "-", 1 to 32), TRELLIS_PROXY_NODE_TOKEN (the secret the proxies,
+ * nodes and the control node share, 32 to 512 characters; a request carrying it may set the client address and request
+ * id), TRELLIS_NODE_CONTROL_URL (the control node, for the node map and placements), TRELLIS_CLUSTER_PAUSE_MS (the
+ * longest a request waits during a move's write pause, default 5000; then 503 + Retry-After), TRELLIS_CLUSTER_GRACE_MS (how
+ * long a moved library's old copy stays on the source, read-only, default 24 h), TRELLIS_CLUSTER_ALLOW_HTTP=1 (accept the
+ * node token over plain http from any address; by default only over TLS or from a loopback or private address). Neither id
+ * nor token set: {cluster: null}, the server as before. One without the other is a configuration error.
+ */
+function clusterConfig(env) {
+  const nodeId = String(env.TRELLIS_NODE_ID || "").trim();
+  const nodeToken = String(env.TRELLIS_PROXY_NODE_TOKEN || "").trim();
+  if (!nodeId) return { cluster: null };
+  if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(nodeId)) throw new Error("TRELLIS_NODE_ID must be 1 to 32 lower-case letters, digits or -");
+  if (nodeToken.length < 32 || nodeToken.length > 512 || /\s/.test(nodeToken)) throw new Error("a node in a cluster needs TRELLIS_PROXY_NODE_TOKEN: 32 to 512 characters without spaces");
+  const controlUrl = String(env.TRELLIS_NODE_CONTROL_URL || "").trim().replace(/\/+$/, "");
+  if (controlUrl) { let u; try { u = new URL(controlUrl); } catch (e) { throw new Error("TRELLIS_NODE_CONTROL_URL is not a valid address"); } if (!/^https?:$/.test(u.protocol) || u.username || u.password) throw new Error("TRELLIS_NODE_CONTROL_URL must be a plain http(s) address"); }
+  return {
+    cluster: {
+      nodeId, nodeToken, controlUrl,
+      pauseMs: Math.max(100, int(env.TRELLIS_CLUSTER_PAUSE_MS, 5000)),
+      graceMs: int(env.TRELLIS_CLUSTER_GRACE_MS, 24 * 3600 * 1000),
+      allowHttp: bool(env.TRELLIS_CLUSTER_ALLOW_HTTP),
+      mapPollMs: Math.max(200, int(env.TRELLIS_CLUSTER_MAP_POLL_MS, 5000)),
+    },
+  };
+}
+
+module.exports = { loadConfig, TOKEN_RE, clusterConfig };

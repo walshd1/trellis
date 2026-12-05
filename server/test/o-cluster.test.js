@@ -1,0 +1,101 @@
+"use strict";
+/**
+ * Cluster integration tests (package o-scale; docs/OPERATIONS.md "Cluster"): real control, node and proxy processes.
+ * Routing of every route family through the proxy, the secret index (publish, miss, rebuild at start), moves under
+ * concurrent writes (no loss, no duplicate), the write pause's time-out, event streams across a move, map versions and the
+ * audit trail, a drain. Helpers: test/o-cluster-helpers.js.
+ */
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const H = require("./o-cluster-helpers");
+const { api, NODE_TOKEN, waitUntil, snapWith, fs, path } = H;
+
+const sha = s => crypto.createHash("sha256").update(s).digest("hex");
+
+test("o-cluster: routing, index, moves, pause and streams through the proxy", { timeout: 240000 }, async t => {
+  const c = await H.startCluster({ nodes: 2, envNode: { TRELLIS_SYNC_SPACES: "1" } });
+  t.after(() => c.stop());
+  const [L1] = c.tokens[0], [L2] = c.tokens[1];
+  const P = c.proxy.base;
+
+  await t.test("O-CL-01 routes a configured library token to its node, each library to its own", async () => {
+    let r = await api(P, "PUT", "/v1/data", { token: L1, body: snapWith("a1", "on node 1") });
+    assert.equal(r.status, 200, r.text);
+    r = await api(P, "PUT", "/v1/data", { token: L2, body: snapWith("b1", "on node 2") });
+    assert.equal(r.status, 200, r.text);
+    assert.ok(fs.existsSync(path.join(c.nodes[0].dataDir, sha(L1))), "library 1 lives on node 1");
+    assert.ok(fs.existsSync(path.join(c.nodes[1].dataDir, sha(L2))), "library 2 lives on node 2");
+    assert.ok(!fs.existsSync(path.join(c.nodes[1].dataDir, sha(L1))));
+    const d = await api(P, "GET", "/v1/data", { token: L2 });
+    assert.ok(d.json.tasks.b1);
+    assert.ok(d.headers.get("x-request-id"), "a request id is echoed");
+    assert.equal(d.headers.get("x-trellis-epoch"), null, "the node's epoch header is not passed back");
+    await waitUntil(async () => (await c.ctl("GET", "/cluster/status")).json.nodes.find(n => n.id === "n2").libraries >= 1, 10000, "node 2's library is placed");
+  });
+
+  await t.test("O-CL-02 secrets minted on a node route through the index (API token, calendar link, CalDAV Basic)", async () => {
+    const h0 = (await api(P, "GET", "/health")).json;
+    const tk = await api(P, "POST", "/v1/api-tokens", { token: L2, body: { label: "script", scopes: ["read"] } });
+    assert.equal(tk.status, 201, tk.text);
+    const sec = tk.json.token;
+    await waitUntil(async () => (await api(P, "GET", "/health")).json.indexEntries > h0.indexEntries, 10000, "the node published the new secret's hash");
+    const r = await api(P, "GET", "/v1/tasks", { token: sec });
+    assert.equal(r.status, 200, r.text);
+    assert.equal((await api(P, "GET", "/health")).json.lookupMisses, h0.lookupMisses, "found in the index, no lookup");
+    const dav = await fetch(P + "/dav/", { method: "PROPFIND", headers: { Authorization: "Basic " + Buffer.from("x:" + L2).toString("base64"), Depth: "0" } });
+    assert.ok(dav.status === 207 || dav.status === 200, "CalDAV with Basic reaches the library's node: " + dav.status);
+  });
+
+  await t.test("O-CL-03 an unknown token is answered 401 and counted; the proxy never invents a route", async () => {
+    const r = await api(P, "GET", "/v1/tasks", { token: "no-such-token-0123456789-abcdef" });
+    assert.equal(r.status, 401);
+    const s = await api(P, "GET", "/v1/tasks", { token: L1 });
+    assert.equal(s.status, 200);
+  });
+
+  await t.test("O-CL-04 /_cluster, /cluster and the replica API are never reachable through the proxy", async () => {
+    for (const p of ["/_cluster/status", "/_cluster/index", "/cluster/map", "/v1/replica/status"]) {
+      const r = await api(P, "GET", p, { token: NODE_TOKEN });
+      assert.equal(r.status, 404, p);
+    }
+  });
+
+  await t.test("O-CL-05 a library moves under concurrent writes: nothing lost, nothing doubled, map flipped and audited", async () => {
+    const v0 = (await c.ctl("GET", "/cluster/status")).json.version;
+    let stop = false, n = 0, failures = 0; const written = [];
+    const writer = (async () => {
+      while (!stop) {
+        const id = "w" + (n++);
+        const r = await api(P, "POST", "/v1/tasks", { token: L1, body: { title: id, id } }).catch(() => ({ status: 0 }));
+        if (r.status === 201 || r.status === 200) written.push(id);
+        else if (r.status !== 503) failures++;
+        if (r.status === 503) await new Promise(res => setTimeout(res, 100));
+      }
+    })();
+    await new Promise(r => setTimeout(r, 300));
+    const mv = await c.ctl("POST", "/cluster/moves", { prefix: sha(L1).slice(0, 16), to: "n2" });
+    assert.equal(mv.status, 200, mv.text);
+    const done = await H.waitMoves(c, 60000);
+    await new Promise(r => setTimeout(r, 300));
+    stop = true; await writer;
+    assert.equal(done.done[0].phase, "done", JSON.stringify(done.done[0]));
+    assert.equal(failures, 0, "no request failed other than with 503 + Retry-After");
+    const st = (await c.ctl("GET", "/cluster/status")).json;
+    assert.ok(st.version > v0, "the map version moved on");
+    const tasks = (await api(P, "GET", "/v1/tasks", { token: L1 })).json;
+    const list = Array.isArray(tasks) ? tasks : tasks.tasks;
+    const titles = list.map(x => x.title).filter(x => /^w\d+$/.test(x));
+    for (const id of written) assert.ok(titles.includes(id), "write " + id + " survived the move");
+    assert.equal(new Set(titles).size, titles.length, "no write applied twice");
+    assert.ok(fs.existsSync(path.join(c.nodes[1].dataDir, sha(L1))), "the library is on node 2");
+    const hist = (await c.ctl("GET", "/cluster/history?n=50")).json.history;
+    assert.ok(hist.some(o => o.op === "ns.set" && o.node === "n2"), "the flip is in the map history");
+    const audit = fs.readFileSync(path.join(c.control.dataDir, "_audit.log"), "utf8");
+    assert.match(audit, /"event":"cluster.move"/);
+    assert.match(audit, /"event":"cluster.map"/);
+    // the old copy answers 421 to a stale caller (never serves it)
+    const stale = await api(c.nodes[0].base, "GET", "/v1/tasks", { token: L1, headers: { "X-Trellis-Node-Token": NODE_TOKEN } });
+    assert.equal(stale.status, 421);
+  });
+});

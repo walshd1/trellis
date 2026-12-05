@@ -57,6 +57,8 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 6. **Server ↔ outgoing requests to user-supplied URLs** (webhooks, Slack, Web Push, task sources, calendar feeds, link previews,
    plug-in downloads): `server/src/safe-fetch.js` only.
 7. **Server process ↔ disk.** `DATA_DIR` per namespace, path checks, atomic writes, mode 0600/0700.
+8. **Routing proxy ↔ nodes ↔ control node** (cluster mode, §5e). The node token; only over TLS or private addresses; headers
+   the nodes believe are set by the proxy and stripped from clients; internal paths never forwarded.
 
 ## 4. Mitigations
 
@@ -643,6 +645,54 @@ metadata the server keeps. The erase needs the device online. Pairing codes are 
 hold the library token; their migration is deferred (docs/native.md). Tests: `server/test/devices.test.js` DV-01–DV-12,
 `app/test/j-devices.test.js` JDV-01–06, `app/test/j-devices.smoke.js` JDS-01–10.
 
+### 5e. Cluster: routing proxy, nodes and the control node (package o-scale)
+
+Step 2 of docs/SCALING-PLAN.md (operations: docs/OPERATIONS.md "Cluster"). Nothing below applies until `TRELLIS_NODE_ID`
+is set; a single server is unchanged.
+
+| Party | Holds | Trusted with | Must not be able to |
+| --- | --- | --- | --- |
+| Routing proxy | The node token; the node map; the secret index (first 32 hex digits of sha256 of each secret → namespace); pairing request ids and codes in flight | Sending each request to the node that holds its library; the client address it reports | Read library data (it stores none); be reached on internal paths from outside |
+| Node | Its libraries (as today); the node token; the shared key files | Serving its own libraries; publishing hashes of its secrets and slugs | Serve a library the map gives another node (`421`, replayed by the proxy); write a library frozen for a move |
+| Control node | The map, the move queue, administrators and their sessions, its audit log; the node token | Changing the map and running moves; admin actions across nodes (forwarded with the administrator's name) | Read library contents (it holds no library; admin views are forwarded to the node, which audits them) |
+
+**Node token.** One secret (`TRELLIS_PROXY_NODE_TOKEN`, 32–512 characters) authenticates every internal call: the proxy to
+nodes (index, lookups, forwarded requests' client address), nodes and the control node to each other (map, moves, copy,
+pairing hand-over, admin forwarding). Compared in constant time; wrong tokens are counted per address (429 after 20 per 15
+minutes); accepted only over TLS or from a loopback / private address (`TRELLIS_CLUSTER_ALLOW_HTTP=1` for a lab). It is
+masked in logs. A request without it is an ordinary client request: its `X-Trellis-Client-IP`, `X-Forwarded-*`,
+`X-Trellis-Admin-Actor` and epoch headers are ignored or stripped.
+
+**Header trust.** The proxy removes hop-by-hop headers and every client-sent header that nodes believe from the proxy
+(`X-Trellis-Node-Token`, `X-Trellis-Client-IP`, `X-Trellis-Admin-Actor`, `X-Trellis-Admin-Name`, and
+`X-Trellis-Min-Epoch`, since epochs are per node and the proxy picks the member), drops nodes' `X-Trellis-Epoch` on the
+way back, sets `X-Forwarded-For` from the socket address (or from the last `TRELLIS_PROXY_TRUSTED_HOPS`
+entries), and adds `X-Request-Id`. Tests: O-OP-08 (spoofed client address and node token from outside).
+
+**Proxy index.** The index maps secret-hash prefixes to namespaces, never secrets: a copy of it tells an attacker which
+secrets belong to the same library (and how many each library has), not the secrets or the data. Collisions on 128 bits
+are not a concern; a hash that matches is still authenticated by the node. `TRELLIS_PROXY_INDEX=lookup` keeps no index
+(the proxy asks the nodes and caches what they answer). Unknown tokens are bounded per client address
+(`TRELLIS_PROXY_UNKNOWN_MAX`) and the proxy runs at most 64 node lookups at once, so random tokens cannot turn the proxy
+into a lookup amplifier.
+
+**Paths.** `/_cluster/*`, `/cluster/*` and `/v1/replica/*` are never forwarded from outside (404 at the proxy); nodes
+and the control node also refuse them without the node token. Namespaces in move and admin calls are checked against
+`^[a-f0-9]{64}$` and node ids against `^[a-z0-9][a-z0-9-]{0,31}$` before any path is built; a move copies through the
+standby's replication API scoped to that namespace, with its path checks (no `..`, no links). Test: O-CL-04.
+
+**Moves never lose data.** The destination copies while the source stays writable, then the source freezes writes
+(`TRELLIS_CLUSTER_PAUSE_MS`), the last changes are copied and the two copies are compared file by file (sha256) before
+the map flips, and the flip is written to `map.log` (fsynced) before anyone is told. A failure before the flip undoes the
+move on both sides; after it, the move is only finished forward, also by a control node that takes over. Requests that
+reach the old node later get `421` and are replayed by the proxy only when they changed nothing there
+(`X-Trellis-Replayable`). The old copy stays read-only for a day. Tests: O-CL-05 (concurrent writes during a move, no
+lost or duplicated task), O-OP-01 (write pause time-out), O-CT-03 (control hand-over).
+
+**Administration.** Administrators, sessions, passkeys and single sign-on live on the control node (the same code as on
+one server, `src/admin.js`); the nodes' admin APIs answer only forwarded calls that carry the node token and the
+administrator's name, and each node writes them to its own audit chain under that name.
+
 ## 6. Plug-in sandbox
 
 A plug-in runs in `<iframe sandbox="allow-scripts">` without `allow-same-origin`, so it has an opaque origin: no access to the
@@ -671,6 +721,19 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 ## 7. Known residual risks
 
 - **Operations: metrics, traces, containers (package o-ops).** (1) The metrics endpoint shows operational facts to whoever holds its token: request rates per route group, the number of libraries, disk space, the HA role and lag, authentication-failure counts. That helps an attacker time an attack; keep the listener on a private network and the token secret. (2) Without a token the listener only binds to loopback, but anything that runs on the same host (or in the same pod network namespace) can read it. (3) Trace spans go to a collector the operator chooses, in the clear over `http://`; use `https://` beyond a private network. (4) The image ships the Alpine C/C++ runtime without a package manager, so a library fix needs a rebuild: watch the scan and Dependabot. (5) The Compose single-host HA pair protects against a crashed process, not a lost host. (6) The k3s test applies the manifests, not a real ingress controller, Prometheus Operator or multi-node scheduling; the cluster mode was checked by dry run only (its code is a separate package).
+- **Cluster (package o-scale, §5e).** (1) The node token is one shared secret: whoever holds it can read and move any
+  library, place namespaces and forward admin calls under any administrator's name. Keep it in a secret store, send it
+  only over TLS or a private network, and rotate it on every component together if it leaks (a restart of each). (2) The
+  proxy's secret index links secrets to libraries (which hashes belong together), and the proxy sees every request in the
+  clear when it terminates TLS; a compromised proxy is a man in the middle for every library (as a compromised single
+  server would be for its own), though sealed libraries stay sealed. (3) Publish slugs and shared-space ids are unique per
+  node only: if two nodes mint the same slug (very unlikely for generated slugs, possible for chosen aliases), the
+  proxy routes it to whichever index answered first. (4) With the file lock, only the leader writes the control audit log;
+  a follower's refused node tokens are counted but not audited. (5) A library that moved away keeps its read-only copy on
+  the old node for `TRELLIS_CLUSTER_GRACE_MS` (default one day): delete earlier by hand if a move was for legal reasons.
+  (6) An IMAP watcher of a library that moved away keeps polling on the old node until that node restarts: its writes are
+  refused there (the copy is read-only) and its receipts stay unchanged, so the new node imports the same mail. Nothing is
+  lost or doubled; the cost is wasted polling and error lines in the old node's log.
 - **Warm standby (package n-ha).** (1) Fencing has no shared arbiter: during a network partition in which the two servers
   cannot see each other but devices reach both, both can accept writes until someone fences one; client-side merging and
   the restored-server flow limit the damage, and the losing side's files are kept in `_before-standby-<time>/` when it is

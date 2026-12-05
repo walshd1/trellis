@@ -31,6 +31,16 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   - Compose files for ha (`docker-compose.ha.yml`) and cluster (`docker-compose.cluster.yml`).
   - A container release workflow: multi-arch image on GHCR, Trivy gate, cosign keyless signature, SBOM and provenance
     attestations (docs/OPERATIONS.md "Verify the image").
+- Sync server cluster (scaling step 2): `trellis-sync-server proxy` (a routing proxy that sends each request to the node
+  holding its library: tokens and secrets through a hash index the nodes publish, publish links, space joins, pairing,
+  CalDAV / WebDAV; health checks of each node and its standby), `trellis-sync-server control` (the node map, library moves
+  with a short write pause and no data loss, drain, rebalance, the admin page and single sign-on across nodes, leadership
+  by a file lock or a Kubernetes Lease) and `trellis-sync-server cluster …` (init, add-node, move, drain, rebalance,
+  status, history). A server becomes a node with `TRELLIS_NODE_ID`; nothing changes without it. See docs/OPERATIONS.md
+  "Cluster" and docs/SECURITY-MODEL.md §5e.
+- `scripts/loadtest/`: a dependency-free load tester (steady sync, burst after an outage, pairing, attachments, event
+  stream soak; open-loop arrivals; several worker machines with one aggregator) and docs/CAPACITY.md, the capacity model
+  with this machine's measurements.
 
 ### Changed
 - The server image is hardened: `FROM scratch` with only node and its C/C++ runtime (no shell), the base pinned by digest
@@ -39,6 +49,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   **Upgrade note:** a Compose `command:` override is now passed to the server as arguments (drop a leading
   `node src/server.js`); `docker exec … sh` no longer works (docs/OPERATIONS.md "Docker hardening").
 - The image's health check asks `/ready` instead of `/health`, and a stop drains for up to 20 s instead of 5.
+- Sync server: libuv's thread pool defaults to 16 threads (`UV_THREADPOOL_SIZE`; was Node's 4), which cut the p99 of a
+  delta pull under load from 1.4 s to tens of milliseconds in the benchmarks; one shared keep-alive timer for all event
+  streams instead of one per stream; `TRELLIS_SYNC_EVENTS_MAX` sets the open event streams per process (default 1000, as
+  before); `_secrets.json` changes go to an append-only journal once a server holds 5000 secrets or more
+  (`TRELLIS_SYNC_SECRETS_JOURNAL_MIN`); a data directory from an earlier version reads unchanged.
 
 ## [2.0.0-beta.1] - unreleased
 

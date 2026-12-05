@@ -707,6 +707,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     running = true; const out = { pushed: 0, delivered: 0, slack: 0 };
     try {
       for (const ns of (config.tokenHashes || config.tokens.map(sha256))) { // wave 11: hashed tokens too
+        if (config.nsActive && !config.nsActive(ns)) continue; // a cluster node: only the libraries it serves now (not moving, not moved away)
         let c; try { c = await load(ns); } catch { continue; }
         try {
           out.pushed += await pushReminders(ns, c, now);

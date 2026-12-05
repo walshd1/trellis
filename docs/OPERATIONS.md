@@ -464,6 +464,118 @@ behind (confirm it on one device).
 - **RTO** (time to recover): the time to notice and run `promote`, plus the DNS TTL when you move DNS. Devices with the
   backup address switch on their next sync once the standby is promoted.
 
+## Cluster: many nodes behind a routing proxy
+
+Step 2 of [SCALING-PLAN.md](SCALING-PLAN.md): each library lives on exactly one **node** (today's server, unchanged in
+its model, optionally with its own warm standby). A **routing proxy** in front finds the library a request belongs to and
+forwards it; a **control node** keeps the node map, runs moves and serves the admin page. Devices keep their server
+address: it now points at the proxy. Sizing, OS tuning and the measured limits: [CAPACITY.md](CAPACITY.md). Nothing
+changes for a single server until `TRELLIS_NODE_ID` is set.
+
+| Component | Start | Port | Data |
+|-----------|-------|------|------|
+| Node | `trellis-sync-server` (or `serve`) with `TRELLIS_NODE_ID`, `TRELLIS_NODE_CONTROL_URL`, `TRELLIS_PROXY_NODE_TOKEN` | `PORT` (8787) | its own data directory |
+| Control node | `trellis-sync-server control` with `TRELLIS_CONTROL_DATA_DIR`, `TRELLIS_PROXY_NODE_TOKEN` | `TRELLIS_CONTROL_PORT` (8788) | `map.json`, `map.log`, `moves.json`, administrators, its audit log |
+| Routing proxy | `trellis-sync-server proxy` with `TRELLIS_PROXY_MAP=control`, `TRELLIS_PROXY_CONTROL_URL`, `TRELLIS_PROXY_NODE_TOKEN` | `PORT` (8787) | none (state comes from the control node and the nodes) |
+
+The **node token** (`TRELLIS_PROXY_NODE_TOKEN`, 32 to 512 characters: `openssl rand -base64 48`) is shared by every
+component and is how they trust each other. It travels only over TLS or between private addresses
+(`TRELLIS_CLUSTER_ALLOW_HTTP=1` lifts that for a lab). Treat it like the replica token: it reads and moves whole
+libraries. A small installation can run the control node inside the proxy (`TRELLIS_PROXY_WITH_CONTROL=1`, control on
+loopback port 8788).
+
+What the proxy routes, and how: library and device tokens, API, capture and path secrets (calendar feeds, MCP, e-mail in,
+webhooks, push action links) through a hash index the nodes publish (`TRELLIS_PROXY_INDEX=lookup` keeps no index and asks
+the nodes instead); publish links by slug; shared-space joins by space id; device pairing by request id and code; CalDAV
+and WebDAV by their Basic credentials; `/admin` to the control node. Internal paths (`/_cluster/*`, `/cluster/*`,
+`/v1/replica/*`) are never forwarded from outside. The proxy sets `X-Forwarded-*`, `X-Trellis-Client-IP` and
+`X-Request-Id`, and believes an incoming `X-Forwarded-For` only for `TRELLIS_PROXY_TRUSTED_HOPS` proxies in front of it.
+Per-address limits on failed sign-ins and unknown tokens are kept at the proxy (`TRELLIS_PROXY_AUTH_FAIL_MAX`,
+`TRELLIS_PROXY_UNKNOWN_MAX`); the nodes keep their own per-library limits.
+
+### Setup and migration from one server
+
+1. Pick the node token and set it on every component. Keep the existing server's environment as it is.
+2. Start the control node on its own small host (or with the proxy): `trellis-sync-server control`.
+3. Restart today's server as node 1: add `TRELLIS_NODE_ID=n1`, `TRELLIS_NODE_CONTROL_URL=https://control:8788`.
+4. `trellis-sync-server cluster init --node n1 --url https://n1.internal:8787 [--standby https://n1-standby.internal]`:
+   the control node pages node 1's libraries into the map (all on n1).
+5. Start the proxy and point the public name (DNS, load balancer or Caddy) at it instead of node 1. `GET /ready` on the
+   proxy answers 200 once it has the map and a ready node. Devices notice nothing.
+6. Create the control node's administrator: `trellis-sync-server admin create --data <control data dir>` and sign in at
+   `https://<public name>/admin` (the proxy forwards it). The admin page and single sign-on settings now live on the
+   control node; the nodes' own admin pages are not used.
+
+Rollback before any move: point the public name back at node 1 and remove `TRELLIS_NODE_ID`. After moves, move the
+libraries back to n1 first (`cluster move <prefix> n1`).
+
+### Runbook: add a node
+
+1. Copy the shared key files from node 1's data directory to the new node's (same owner, mode 0600): `_w10i.key`,
+   `_imap.key`, `_publish.key`, `_vapid.json`. Moves refuse to start while they differ (push action links, IMAP
+   passwords, publish links and Web Push keys must keep working after a library moves).
+2. Start the node with its own `TRELLIS_NODE_ID`, the node token and the control URL (and its standby, if any).
+3. `trellis-sync-server cluster add-node n2 https://n2.internal:8787 [--standby URL] [--weight 1]`. New libraries hash onto
+   the active nodes by weight; existing ones stay where they are until moved.
+4. `cluster rebalance --max-moves 50` (repeat later) or move chosen libraries (below).
+
+### Runbook: move libraries
+
+`trellis-sync-server cluster move <namespace-prefix> <node> [--max N]` queues a move for every placed library whose
+namespace (the folder name, sha256 of the library token) starts with the prefix; a shared space moves with the library
+that created it. Moves run one at a time: copy while the library stays writable, then a short write pause
+(`TRELLIS_CLUSTER_PAUSE_MS`, 5 s at most: requests wait, then get `503 Retry-After: 1`), a final copy, a check that both
+copies match, the map flip, and release. Requests that reach the old node afterwards are answered `421` and the proxy
+replays them on the new one. `cluster moves` shows the queue and the last finished moves, `cluster cancel <id>` drops a
+queued one. A move that fails before the flip is undone on both nodes; after the flip it is only finished forward. The old
+node keeps a read-only copy for `TRELLIS_CLUSTER_GRACE_MS` (a day) before deleting it.
+
+### Runbook: drain a node (maintenance or removal)
+
+1. `trellis-sync-server cluster drain n2`: the node goes to `draining` (no new libraries) and every library is queued to
+   the least loaded active node.
+2. Watch `cluster status` until n2 holds nothing, then `cluster remove-node n2` (refused while it holds a library) and
+   stop it after the grace period, or `cluster set-node n2 --state active` to bring it back.
+
+### Runbook: rebalance
+
+`trellis-sync-server cluster rebalance [--max-moves N]` moves libraries from the most to the least loaded node while that
+narrows the gap (load: the sum of library weights divided by the node's weight). At most one run per
+`TRELLIS_CONTROL_REBALANCE_MIN_MS`. Give a very large library more weight with `cluster weight <namespace> 10`, or a node
+of its own: `cluster add-node big1 URL --dedicated` takes no ring placements, then move the library there.
+
+### Runbook: a node fails
+
+A node with a standby fails over as in [High availability](#high-availability-warm-standby): promote the standby; the
+proxy and the control node check both members' `/ready` every 2 s and send traffic to the ready one with the higher epoch,
+with no map change and no DNS change. A node without a standby: its libraries answer `503` until it is back, and so does any token
+the proxy has not indexed yet (it cannot tell that node did not mint it; it never answers `401` for it, which would sign
+devices out). `cluster set-node n2 --state down` stops the rebalancer from choosing it and lets the proxy call such tokens
+unknown. Do not move libraries off a dead node: a move
+needs the source.
+
+### Runbook: control node failover
+
+Run two or more control replicas. With `TRELLIS_CONTROL_LOCK=file` they share one data directory (a network file system
+with working `O_EXCL` and rename, or one host); with `TRELLIS_CONTROL_LOCK=k8s-lease` each has its own and the
+followers mirror the leader. Only the leader answers (others `503 not_leader`, `/ready` 503), so put them behind one
+Service, or list them all in `TRELLIS_PROXY_CONTROL_URL` / `TRELLIS_NODE_CONTROL_URL` (comma-separated). When the leader
+dies, a replica takes the lock after `TRELLIS_CONTROL_LOCK_TTL_MS` (15 s), reloads the map and finishes or aborts any
+move in flight. Proxies and nodes keep routing with the map they hold while there is no leader; only moves, placements of
+new libraries and the admin page wait. A replica stopped with SIGTERM hands the lock over at once.
+
+### Shutdown and monitoring
+
+SIGTERM on a proxy or control node: stop accepting, finish requests and the move in flight within
+`TRELLIS_SHUTDOWN_GRACE_MS` (20 s), end event streams with a retry hint, release the lock, exit 0. Nodes stop as before.
+`GET /health` on the proxy shows `mapVersion`, `indexEntries` and `lookupMisses`; `/ready` answers 200 when routing works.
+Each component's `stats()` uses the metric names of the shared contract: proxy `proxy_requests_total{node,code_class}`,
+`proxy_upstream_errors_total{node}`, `proxy_lookup_misses_total`, `proxy_index_entries`, `proxy_map_version`,
+`proxy_moves_in_progress`, `proxy_move_lag_seconds{ns}`, `proxy_sse_connections`, `proxy_ratelimited_total{reason}`,
+`proxy_node_ready{node}`; control `control_is_leader`, `control_lease_renew_failures_total`, `control_nodes{state}`,
+`control_admin_sessions`. `cluster history` lists every map change; the control node's audit log records who made it.
+Load-test a deployment with `scripts/loadtest/` before real traffic ([CAPACITY.md](CAPACITY.md#validate-on-your-own-infrastructure)).
+
 ## Health checks and monitoring
 
 - **`GET /health`** (and `/v1/health`) needs no token and answers `200 {"ok": true, "service": "trellis-sync", "version",
@@ -657,25 +769,68 @@ in full.
 
 <!-- env-reference:start (generated by node scripts/env-reference.js; do not edit by hand) -->
 
-### Sync server (167 variables)
+### Sync server (213 variables)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `HOSTNAME` | set by the system | The default control replica id. |
+| `KUBERNETES_SERVICE_HOST` | set by Kubernetes | The in-cluster API address the Lease lock uses. |
+| `KUBERNETES_SERVICE_PORT` | set by Kubernetes | The in-cluster API address the Lease lock uses. |
 | `PORT` | `8787` | Listen address. |
+| `TRELLIS_CLUSTER_ALLOW_HTTP` | off | `1` accepts the node token over plain http from any address (default: TLS, or a loopback / private address). |
+| `TRELLIS_CLUSTER_CA_FILE` | (none) | PEM with the CA of https node, proxy and control addresses inside the cluster. |
+| `TRELLIS_CLUSTER_CONTROL_URL` | `http://127.0.0.1:8788` | The control node the `trellis-sync-server cluster …` commands talk to. |
+| `TRELLIS_CLUSTER_GRACE_MS` | 86400000 | How long a node keeps the read-only old copy of a library that moved away before deleting it. |
+| `TRELLIS_CLUSTER_MAP_POLL_MS` | 5000 | A node's retry delay for the control node's map long poll. |
+| `TRELLIS_CLUSTER_PAUSE_MS` | 5000 | A move's write pause on the source: a request waits at most this long, then gets 503 + Retry-After: 1. |
+| `TRELLIS_CLUSTER_TEST_SLOW_FINAL_MS` | (none) | Tests only: slows a move's final copy by this many ms. |
+| `TRELLIS_CONTROL_ADVERTISE_URL` | `http://127.0.0.1:<port>` | The address other control replicas reach this one at (the follower mirror). |
+| `TRELLIS_CONTROL_COPY_TIMEOUT_MS` | 3600000 | How long a move's first copy may take before the move is aborted. |
+| `TRELLIS_CONTROL_DATA_DIR` | `./control-data` | The control node's folder: map.json, map.log, moves.json, administrators, its audit log, the file lock. |
+| `TRELLIS_CONTROL_HEALTH_MS` | 2000 | How often the control node checks the nodes' /ready. |
+| `TRELLIS_CONTROL_HOST` | `0.0.0.0` | The control node's listen address. |
+| `TRELLIS_CONTROL_ID` | the host name | This replica's id in the lock (a random suffix is added). |
+| `TRELLIS_CONTROL_LEASE_NAME` | `trellis-control` | The Lease's name with `k8s-lease`. |
+| `TRELLIS_CONTROL_LOCK` | `file` | Leadership lock: `file` (one folder) or `k8s-lease` (a Kubernetes Lease through the service account). |
+| `TRELLIS_CONTROL_LOCK_TTL_MS` | 15000 | The lock's lifetime; renewed every third of it. |
+| `TRELLIS_CONTROL_MOVE_GAP_MS` | 2000 | Pause between two moves (moves run one at a time). |
+| `TRELLIS_CONTROL_PORT` | 8788 | The control node's port (`trellis-sync-server control` also takes `PORT`). |
+| `TRELLIS_CONTROL_REBALANCE_MIN_MS` | 60000 | At most one `cluster rebalance` per this period. |
 | `TRELLIS_HEALTHCHECK_PATH` | `/ready` | What the image's health check (`src/healthcheck.js`) asks on 127.0.0.1: 200 is healthy, and so is a standby's `503 standby`. |
 | `TRELLIS_HEALTHCHECK_PORT` | `PORT` | What the image's health check (`src/healthcheck.js`) asks on 127.0.0.1: 200 is healthy, and so is a standby's `503 standby`. |
 | `TRELLIS_IMAP_ALLOW_PORTS` | none | Extra IMAP ports (comma-separated) besides the standard 993 / 143. |
 | `TRELLIS_IMAP_ALLOW_PRIVATE` | off | `1` lets IMAP folder capture reach a mail server on a private network. |
 | `TRELLIS_IMAP_CA_FILE` | none | PEM file with your own CA for a private mail server (added to the system roots). |
+| `TRELLIS_K8S_API` | the in-cluster API and service account files | Overrides of the Kubernetes API address and the mounted service account files (tests). |
+| `TRELLIS_K8S_CA_FILE` | the in-cluster API and service account files | Overrides of the Kubernetes API address and the mounted service account files (tests). |
+| `TRELLIS_K8S_NAMESPACE_FILE` | the in-cluster API and service account files | Overrides of the Kubernetes API address and the mounted service account files (tests). |
+| `TRELLIS_K8S_TOKEN_FILE` | the in-cluster API and service account files | Overrides of the Kubernetes API address and the mounted service account files (tests). |
 | `TRELLIS_METRICS` | off | `1` starts a Prometheus metrics listener (`GET /metrics`, text format 0.0.4) on its own address, never on the API port. |
 | `TRELLIS_METRICS_ADDR` | `127.0.0.1:9464` | Address of the metrics listener (`host:port`). |
 | `TRELLIS_METRICS_AUDIT_VERIFY_MS` | 900000 | How often the metrics module verifies the audit log's hash chain (`trellis_audit_chain_ok`). |
 | `TRELLIS_METRICS_TOKEN` | (none) | Bearer token Prometheus must send (at least 16 characters); compared in constant time. |
 | `TRELLIS_METRICS_TOKEN_FILE` | (none) | File holding the metrics token (a Docker / Kubernetes secret). |
+| `TRELLIS_NODE_CONTROL_URL` | (none) | A node's control node address (map changes, placements, the move protocol's map checks). |
+| `TRELLIS_NODE_ID` | (none: not in a cluster) | Runs this server as a node of a cluster (docs/OPERATIONS.md "Cluster"): its id in the node map (a-z, 0-9, -). |
 | `TRELLIS_OTLP_TRACES_AUTH_FILE` | (none) | File whose content is sent as the `Authorization` header to the trace endpoint. |
 | `TRELLIS_OTLP_TRACES_SAMPLE` | 0.1 | Share of requests traced (0 to 1). |
 | `TRELLIS_OTLP_TRACES_URL` | (none: tracing off) | OTLP/HTTP JSON endpoint for request traces (e.g. `http://otel-collector:4318/v1/traces`); http or https, no credentials in the URL. |
-| `TRELLIS_SHUTDOWN_GRACE_MS` | 20000 | How long a `SIGTERM` / `SIGINT` drain waits for open requests before cutting them (at most 600000). |
+| `TRELLIS_PROXY_AUTH_FAIL_MAX` | 50 | Failed sign-ins per client address per window at the proxy, then 429. |
+| `TRELLIS_PROXY_CONTROL_URL` | (none) | The control node address(es) for the proxy, comma-separated (the one whose /ready answers 200 leads). |
+| `TRELLIS_PROXY_HEALTH_MS` | 2000 | How often the proxy checks each node's and standby's /ready. |
+| `TRELLIS_PROXY_HOST` | `0.0.0.0` | The proxy's listen address (port: `PORT`, default 8787). |
+| `TRELLIS_PROXY_INDEX` | `follow` | `lookup`: the proxy follows no secret index and caches what its lookups answer (less memory). |
+| `TRELLIS_PROXY_LIMIT_WINDOW_MS` | 900000 | The window of the two proxy limits above. |
+| `TRELLIS_PROXY_MAP` | (none) | The routing proxy's node map: a JSON file's path, or `control` (fetched from the control node). |
+| `TRELLIS_PROXY_MAP_POLL_MS` | 2000 | The proxy's retry delay for the control node's map long poll. |
+| `TRELLIS_PROXY_MAX_BODY` | 67108864 | Largest request body the proxy forwards (413 past it). |
+| `TRELLIS_PROXY_MAX_SOCKETS` | 1024 | Keep-alive connections per node from one proxy. |
+| `TRELLIS_PROXY_NODE_TOKEN` | (none) | The shared secret of proxies, nodes and the control node, 32 to 512 characters; sent as X-Trellis-Node-Token or Bearer, only over TLS or from a private address. |
+| `TRELLIS_PROXY_TRUSTED_HOPS` | 0 | How many proxies in front of the routing proxy append to X-Forwarded-For (0: the socket address is the client). |
+| `TRELLIS_PROXY_UNKNOWN_MAX` | 30 | Tokens no node knows, per client address per window, then 429. |
+| `TRELLIS_PROXY_UPSTREAM_TIMEOUT_MS` | 60000 | Time a node has to answer through the proxy (event streams are exempt once open). |
+| `TRELLIS_PROXY_WITH_CONTROL` | off | `1` runs the control node inside the proxy process (port `TRELLIS_CONTROL_PORT`, loopback). |
+| `TRELLIS_SHUTDOWN_GRACE_MS` | 20000 | On SIGTERM the proxy and the control node finish requests and moves in flight within this time, then exit 0. |
 | `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` | off | `1` allows administrator sign-in at `/admin` over plain http to a host that is not loopback (a trusted network without TLS). |
 | `TRELLIS_SYNC_ADMIN_ISSUER` | `Trellis sync` | The name authenticator apps show for this server's TOTP entry (also the WebAuthn relying-party name for passkeys). |
 | `TRELLIS_SYNC_ADMIN_ORIGIN` | the request's own origin and the public URL's | Page origins accepted for passkey ceremonies, comma-separated (e.g. `https://sync.example.org`). |
@@ -714,6 +869,7 @@ in full.
 | `TRELLIS_SYNC_DELTA_MAX_NODE_BYTES` | 256 KB | The same bound on the bytes the known nodes take in `delta.json` (each keeps the vector it acknowledged, trimmed to the nodes the log holds). |
 | `TRELLIS_SYNC_DELTA_MAX_RESPONSE` | 4 MB | Entries per answer; past it the answer says `more: true` and the device asks again. |
 | `TRELLIS_SYNC_DELTA_STALE_DAYS` | 90 | A delta device that has not synced for this many days is dropped from the known nodes, so it no longer holds back the collection of item and block tombstones every known device has seen; when it comes back it gets `fallback: "stale"` and takes the snapshot exchange. |
+| `TRELLIS_SYNC_EVENTS_MAX` | 1000 | Open event streams (`GET /v1/events`, live updates) per server process; past it 503. |
 | `TRELLIS_SYNC_FORM_POST_FORM_MAX` | 100 | Form answers per IP per form per 10 minutes / per form per hour. |
 | `TRELLIS_SYNC_FORM_POST_MAX` | 5 | Form answers per IP per form per 10 minutes / per form per hour. |
 | `TRELLIS_SYNC_GOOGLE_CLIENT_ID` | (none) | A Google OAuth *Web application* client for the web page's Google Calendar and Google Tasks two-way sync. |
@@ -794,6 +950,7 @@ in full.
 | `TRELLIS_SYNC_REPLICA_SCAN_MS` | 60000 | How often the primary scans the data directory for changes no writer reported (`0` = never). |
 | `TRELLIS_SYNC_REPLICA_TOKEN` | (none: replication off) | The shared secret of the replication API (`/v1/replica/*`), at least 32 characters, the same on the primary and the standby. |
 | `TRELLIS_SYNC_ROLE` | `primary` | `standby` runs this process as a warm standby of `TRELLIS_SYNC_REPLICA_FROM`: it copies the primary's data directory, answers clients `503 standby` and runs no background jobs ([Warm standby](../server/README.md#warm-standby)). |
+| `TRELLIS_SYNC_SECRETS_JOURNAL_MIN` | 5000 | From this many secrets on, secret changes are appended to `_secrets.journal` instead of rewriting `_secrets.json`. |
 | `TRELLIS_SYNC_SIGNAL` | off | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |
 | `TRELLIS_SYNC_SIGNAL_ONLY` | off | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |
 | `TRELLIS_SYNC_SIGNAL_RATE` | 30 | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |
@@ -828,6 +985,7 @@ in full.
 | `TRELLIS_SYNC_WEBDAV_PROXY` | on | `0` turns off the web page's WebDAV relay (`/v1/webdav`). |
 | `TRELLIS_SYNC_WEB_CSP` | on | `off` serves the web app's pages without their Content-Security-Policy (troubleshooting only; the API's own headers stay). |
 | `TRELLIS_SYNC_WEB_DIR` | `./web` (Docker), else `../dist/web-pwa` or `../dist/web` | Static Trellis web build served at `/` (API, CalDAV, calendar, MCP and broker routes keep priority). |
+| `UV_THREADPOOL_SIZE` | 16 | Threads for file reads, fsync and crypto (Node default 4, too few for many libraries: docs/CAPACITY.md). |
 
 ### `trellis` CLI and local MCP helper (10 variables)
 

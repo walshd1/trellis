@@ -361,6 +361,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     running = true; const out = { reminders: 0, digests: 0, sources: 0 };
     try {
       for (const ns of (config.tokenHashes || config.tokens.map(sha256))) { // wave 11: hashed tokens too
+        if (config.nsActive && !config.nsActive(ns)) continue; // a cluster node: only the libraries it serves now (not moving, not moved away)
         let c; try { c = await load(ns); } catch { continue; }
         try {
           if (mailOn() && c.email.to && c.email.reminders) out.reminders += await sendReminders(ns, c, now);

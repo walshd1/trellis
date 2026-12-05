@@ -148,6 +148,49 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_PEER` | (none) | The other server of the pair. A primary checks it at start and every `TRELLIS_SYNC_PEER_CHECK_MS`; when the peer is a primary with a higher epoch, this one fences itself (`503 fenced`). |
 | `TRELLIS_SYNC_PEER_CHECK_MS` | 15000 | How often a primary asks its peer's `/v1/health`. |
 | `TRELLIS_SYNC_REPLICA_RING` | 10000 | Changes the primary keeps in memory for standbys; a standby further behind does a full resync. |
+| `TRELLIS_NODE_ID` | (none: not in a cluster) | Runs this server as a node of a cluster (docs/OPERATIONS.md "Cluster"): its id in the node map (a-z, 0-9, -). Needs `TRELLIS_PROXY_NODE_TOKEN`. |
+| `TRELLIS_NODE_CONTROL_URL` | (none) | A node's control node address (map changes, placements, the move protocol's map checks). |
+| `TRELLIS_PROXY_NODE_TOKEN` | (none) | The shared secret of proxies, nodes and the control node, 32 to 512 characters; sent as X-Trellis-Node-Token or Bearer, only over TLS or from a private address. |
+| `TRELLIS_CLUSTER_PAUSE_MS` | 5000 | A move's write pause on the source: a request waits at most this long, then gets 503 + Retry-After: 1. |
+| `TRELLIS_CLUSTER_GRACE_MS` | 86400000 | How long a node keeps the read-only old copy of a library that moved away before deleting it. |
+| `TRELLIS_CLUSTER_MAP_POLL_MS` | 5000 | A node's retry delay for the control node's map long poll. |
+| `TRELLIS_CLUSTER_ALLOW_HTTP` | off | `1` accepts the node token over plain http from any address (default: TLS, or a loopback / private address). |
+| `TRELLIS_CLUSTER_CA_FILE` | (none) | PEM with the CA of https node, proxy and control addresses inside the cluster. |
+| `TRELLIS_CLUSTER_CONTROL_URL` | `http://127.0.0.1:8788` | The control node the `trellis-sync-server cluster …` commands talk to. |
+| `TRELLIS_CLUSTER_TEST_SLOW_FINAL_MS` | (none) | Tests only: slows a move's final copy by this many ms. |
+| `TRELLIS_SYNC_SECRETS_JOURNAL_MIN` | 5000 | From this many secrets on, secret changes are appended to `_secrets.journal` instead of rewriting `_secrets.json`. |
+| `TRELLIS_SYNC_EVENTS_MAX` | 1000 | Open event streams (`GET /v1/events`, live updates) per server process; past it 503. A cluster node sized as in docs/CAPACITY.md takes 10000 or more (raise the open-file limit with it). |
+| `UV_THREADPOOL_SIZE` | 16 | Threads for file reads, fsync and crypto (Node default 4, too few for many libraries: docs/CAPACITY.md). |
+| `TRELLIS_PROXY_MAP` | (none) | The routing proxy's node map: a JSON file's path, or `control` (fetched from the control node). |
+| `TRELLIS_PROXY_CONTROL_URL` | (none) | The control node address(es) for the proxy, comma-separated (the one whose /ready answers 200 leads). |
+| `TRELLIS_PROXY_TRUSTED_HOPS` | 0 | How many proxies in front of the routing proxy append to X-Forwarded-For (0: the socket address is the client). |
+| `TRELLIS_PROXY_WITH_CONTROL` | off | `1` runs the control node inside the proxy process (port `TRELLIS_CONTROL_PORT`, loopback). |
+| `TRELLIS_PROXY_HOST` | `0.0.0.0` | The proxy's listen address (port: `PORT`, default 8787). |
+| `TRELLIS_PROXY_INDEX` | `follow` | `lookup`: the proxy follows no secret index and caches what its lookups answer (less memory). |
+| `TRELLIS_PROXY_MAX_BODY` | 67108864 | Largest request body the proxy forwards (413 past it). |
+| `TRELLIS_PROXY_UPSTREAM_TIMEOUT_MS` | 60000 | Time a node has to answer through the proxy (event streams are exempt once open). |
+| `TRELLIS_PROXY_AUTH_FAIL_MAX` | 50 | Failed sign-ins per client address per window at the proxy, then 429. |
+| `TRELLIS_PROXY_UNKNOWN_MAX` | 30 | Tokens no node knows, per client address per window, then 429. |
+| `TRELLIS_PROXY_LIMIT_WINDOW_MS` | 900000 | The window of the two proxy limits above. |
+| `TRELLIS_PROXY_HEALTH_MS` | 2000 | How often the proxy checks each node's and standby's /ready. |
+| `TRELLIS_PROXY_MAP_POLL_MS` | 2000 | The proxy's retry delay for the control node's map long poll. |
+| `TRELLIS_PROXY_MAX_SOCKETS` | 1024 | Keep-alive connections per node from one proxy. |
+| `TRELLIS_SHUTDOWN_GRACE_MS` | 20000 | On SIGTERM the proxy and the control node finish requests and moves in flight within this time, then exit 0. |
+| `TRELLIS_CONTROL_DATA_DIR` | `./control-data` | The control node's folder: map.json, map.log, moves.json, administrators, its audit log, the file lock. |
+| `TRELLIS_CONTROL_PORT` | 8788 | The control node's port (`trellis-sync-server control` also takes `PORT`). |
+| `TRELLIS_CONTROL_HOST` | `0.0.0.0` | The control node's listen address. |
+| `TRELLIS_CONTROL_LOCK` | `file` | Leadership lock: `file` (one folder) or `k8s-lease` (a Kubernetes Lease through the service account). |
+| `TRELLIS_CONTROL_LEASE_NAME` | `trellis-control` | The Lease's name with `k8s-lease`. |
+| `TRELLIS_CONTROL_LOCK_TTL_MS` | 15000 | The lock's lifetime; renewed every third of it. |
+| `TRELLIS_CONTROL_ID` | the host name | This replica's id in the lock (a random suffix is added). |
+| `TRELLIS_CONTROL_ADVERTISE_URL` | `http://127.0.0.1:<port>` | The address other control replicas reach this one at (the follower mirror). |
+| `TRELLIS_CONTROL_MOVE_GAP_MS` | 2000 | Pause between two moves (moves run one at a time). |
+| `TRELLIS_CONTROL_COPY_TIMEOUT_MS` | 3600000 | How long a move's first copy may take before the move is aborted. |
+| `TRELLIS_CONTROL_REBALANCE_MIN_MS` | 60000 | At most one `cluster rebalance` per this period. |
+| `TRELLIS_CONTROL_HEALTH_MS` | 2000 | How often the control node checks the nodes' /ready. |
+| `TRELLIS_K8S_API` / `TRELLIS_K8S_TOKEN_FILE` / `TRELLIS_K8S_CA_FILE` / `TRELLIS_K8S_NAMESPACE_FILE` | the in-cluster API and service account files | Overrides of the Kubernetes API address and the mounted service account files (tests). |
+| `KUBERNETES_SERVICE_HOST` / `KUBERNETES_SERVICE_PORT` | set by Kubernetes | The in-cluster API address the Lease lock uses. |
+| `HOSTNAME` | set by the system | The default control replica id. |
 | `TRELLIS_SYNC_REPLICA_SCAN_MS` | 60000 | How often the primary scans the data directory for changes no writer reported (`0` = never). |
 | `TRELLIS_SYNC_REPLICA_RECONCILE_MS` | 1800000 | How often a standby compares its whole copy with the primary's manifest (`0` = only at start). |
 | `TRELLIS_SYNC_READY_TIMEOUT_MS` | 2000 | Time the `/ready` probe write may take before the answer is `503 disk`. |

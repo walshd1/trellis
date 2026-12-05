@@ -53,6 +53,8 @@ const HSTS = "max-age=31536000";
 function overTls(req, config) {
   if (req.socket && req.socket.encrypted) return true;
   if (config.trustProxy && /^https$/i.test(String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim())) return true;
+  // a request from the cluster's routing proxy (node token checked by src/cluster/node.js): its X-Forwarded-Proto is trusted
+  if (req.trellisProxied && /^https$/i.test(String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim())) return true;
   return false;
 }
 /** Headers every answer carries; route-specific code may override them (writeHead wins over setHeader). */

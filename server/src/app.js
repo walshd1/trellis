@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { Store, sha256, etagOf } = require("./store");
+const { Store, sha256, etagOf, markWrote } = require("./store");
 const HAF = require("./ha-feed"); // replication change feed (package n-ha)
 const { createService, isEncrypted } = require("./service");
 const { createPublish } = require("./publish"); // docs wave: public read-only pages, views and intake forms (/p/<slug>)
@@ -95,7 +95,7 @@ function tagRecoverySecrets(store) {
 
 function createApp(config, opts = {}) {
   const { logger = createLogger(config.logLevel, undefined, { secrets: config.allowInsecureDev ? [] : config.tokens }), clock = () => new Date() } = opts;
-  const store = new Store(config.dataDir, { maxDataBytes: config.maxDataBytes });
+  const store = new Store(config.dataDir, { maxDataBytes: config.maxDataBytes, secretsJournalMin: config.secretsJournalMin });
   const ha = createHa({ config, logger, store, clock, clientIp: req => clientIp(req) }); // src/ha.js
   // per request: an id (X-Request-Id, kept from a trusted proxy only) and, when opts.httpObs comes from
   // src/node-metrics.js, RED metrics; opts.trustRequestId(req) overrides who may set the id (a cluster's node-token check)
@@ -129,8 +129,7 @@ function createApp(config, opts = {}) {
   const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
   const oauthGoogle = createOAuthGoogle({ config });
   const nsList = config.tokenHashes || config.tokens.map(sha256); // plain tokens hashed + TRELLIS_SYNC_TOKEN_HASHES
-  const tokenHashes = nsList.map(h => Buffer.from(h, "hex"));
-  const nsSet = new Set(nsList);
+  const nsSet = new Set(nsList); // a cluster node adds the libraries moved onto it (src/cluster/node.js)
   const spaces = config.spaces ? createSpaces({ store, config, clock, audit, nsSet, quota, service, logger }) : null; // off: no space code runs
   // the live channel of shared spaces (src/live.js): with spaces on unless TRELLIS_SYNC_LIVE=0; memory only, one process
   const live = spaces && config.live ? createLive({ spaces, config, clock, logger }) : null;
@@ -151,11 +150,14 @@ function createApp(config, opts = {}) {
 
   // behind trusted proxies: the entry the outermost trusted proxy appended (rightmost untrusted hop), never the leftmost, which
   // the client writes itself (security review v80); rate limits count IPv6 clients by their /64 (ipKey)
-  const clientIp = req => forwardedIp(req.headers["x-forwarded-for"], req.socket.remoteAddress || "unknown", config.trustProxy ? config.trustProxyHops || 1 : 0);
+  // in a cluster (src/cluster/node.js) the routing proxy's X-Trellis-Client-IP is the client, but only on a request that
+  // carried the node token (req.trellisClientIp); never a header a client sent itself
+  const clientIp = req => req.trellisClientIp || forwardedIp(req.headers["x-forwarded-for"], req.socket.remoteAddress || "unknown", config.trustProxy ? config.trustProxyHops || 1 : 0);
   const publicBase = req => {
     if (config.publicUrl) return config.publicUrl;
-    const proto = config.trustProxy && req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0] : req.socket.encrypted ? "https" : "http";
-    const host = (config.trustProxy && req.headers["x-forwarded-host"]) || req.headers.host || `localhost:${config.port}`;
+    const fwd = config.trustProxy || !!req.trellisProxied;
+    const proto = fwd && req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0] : req.socket.encrypted ? "https" : "http";
+    const host = (fwd && req.headers["x-forwarded-host"]) || req.headers.host || `localhost:${config.port}`;
     return `${proto}://${host}`;
   };
   // server administration (src/admin.js): admin accounts with TOTP, sessions, the audit log viewer; single sign-on when configured
@@ -183,7 +185,7 @@ function createApp(config, opts = {}) {
     const dec = Buffer.from(m[1], "base64").toString("utf8"); const i = dec.indexOf(":");
     const user = i < 0 ? dec : dec.slice(0, i), pass = i < 0 ? "" : dec.slice(i + 1);
     const presented = [pass, user].filter(Boolean);
-    for (const tok of presented) { const h = Buffer.from(sha256(tok), "hex"); let ok = false; tokenHashes.forEach(x => { if (crypto.timingSafeEqual(x, h)) ok = true; }); if (ok && !devices.retired(h.toString("hex"))) return h.toString("hex"); }
+    for (const tok of presented) { const h = sha256(tok); if (nsSet.has(h) && !devices.retired(h)) return h; } // a set lookup of the hash (see authenticate)
     return null;
   }
   /** CalDAV with HTTP Basic: a device credential or the setup key as the password also works (looked up by hash). */
@@ -204,10 +206,10 @@ function createApp(config, opts = {}) {
   async function authenticate(req) {
     const m = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || "");
     if (!m) return null;
-    const presented = Buffer.from(sha256(m[1]), "hex");
-    let match = -1;
-    tokenHashes.forEach((h, i) => { if (crypto.timingSafeEqual(h, presented) && match < 0) match = i; });
-    if (match >= 0 && !devices.retired(presented.toString("hex"))) return { ns: presented.toString("hex"), kind: "full" }; // a retired configured token (a setup-key rotation) no longer signs in
+    // a configured token: its sha256 looked up in the set of configured namespaces (package o-scale: a node with many
+    // libraries no longer compares against every one; timing can only tell about the hash, never the token itself)
+    const presented = sha256(m[1]);
+    if (nsSet.has(presented) && !devices.retired(presented)) return { ns: presented, kind: "full" }; // a retired configured token (a setup-key rotation) no longer signs in
     const e = await store.lookupSecret(m[1]);
     // per-device credentials (src/devices.js): a live device acts as the library's own token, a removed one gets device_removed
     if (e && (e.kind === "device" || e.kind === "device-removed")) return devices.auth(e, clientIpOf());
@@ -813,13 +815,17 @@ function createApp(config, opts = {}) {
           req.pipe(out);
         });
         try { await requestGuard(ns); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } // a member removed meanwhile
-        await fsp.rename(tmp, full); HAF.noteWrite(full);
+        const put = async () => { await fsp.rename(tmp, full); HAF.noteWrite(full); markWrote(); };
+        // a cluster node: the rename passes the move guard and is ordered with a freeze of this namespace (src/store.js _guarded)
+        if (store.clusterGuard) { try { await store._guarded(ns, "write", () => store.withLock("ns:" + ns, put)); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
+        else await put();
       } catch (e) { await held.release(); req.resume(); throw pathClash(e); }
       const st = await fsp.stat(full);
       await held.commit(st.size, oldSize);
       return send(res, 201, { ok: true, path: rel, size: st.size });
     }
     if (M === "DELETE") {
+      if (store.clusterGuard) await store._guarded(ns, "write", () => null); // a move's write pause (cluster mode)
       let gone = 0; try { gone = (await fsp.stat(full)).size; } catch (e) { /* missing: 404 below */ }
       try { await fsp.unlink(full); } catch (e) { if (e.code === "ENOENT" || e.code === "ENOTDIR") throw new HttpError(404, "attachment not found"); throw pathClash(e); }
       HAF.noteDelete(full);
@@ -916,6 +922,7 @@ function createApp(config, opts = {}) {
       if (liveMsg && auth.kind !== "member" && requests.exceeded(ip)) return tooMany(res);
       { const st = ha.minEpoch(req); if (st) return send(res, 409, st, { "Cache-Control": "no-store" }); } // a device saw a newer server (n-ha)
       if (!(liveMsg && auth.kind === "member") && perToken.exceeded(tokenKey(auth))) return tooMany(res, "too many requests for this token; try again later");
+      if (cluster && auth.ns) await cluster.gate(auth.ns); // a move's write pause, or a library this node no longer serves
       return v1(req, res, url, auth);
     }
 
@@ -931,6 +938,7 @@ function createApp(config, opts = {}) {
         authFailed(); return send(res, 401, { error: "sign in with your sync token as the password" }, { "WWW-Authenticate": 'Basic realm="Trellis CalDAV", charset="UTF-8"' });
       }
       if (perToken.exceeded("ns:" + ns)) return tooMany(res, "too many requests for this token; try again later");
+      if (cluster) await cluster.gate(ns);
       return caldav.handle(req, res, ns, url);
     }
 
@@ -974,6 +982,9 @@ function createApp(config, opts = {}) {
     throw new HttpError(404, "not found");
   }
 
+  // a node in a cluster (package o-scale, src/cluster/node.js): the node token on proxied requests, the internal
+  // /_cluster/ API, the move guard, the index feed the proxies follow; null outside a cluster
+  const cluster = config.cluster ? require("./cluster/node").createClusterNode({ config, store, logger, clock, nsSet, devices, w10d, live, ha, audit, spaces, admin }) : null;
   const server = http.createServer((req, res) => {
     const t0 = Date.now();
     res.req = req;
@@ -981,6 +992,7 @@ function createApp(config, opts = {}) {
     const rid = httpObs.observe(req, res);
     if (draining) res.setHeader("Connection", "close");
     open.add(res); res.on("close", () => open.delete(res));
+    if (cluster && cluster.preRoute(req, res)) return; // a bad node token (answered), or the internal API (src/cluster/node.js)
     res.on("finish", () => {
       const ms = Date.now() - t0;
       if (config.logRequests || res.statusCode >= 500 || ms > 2000) logger[res.statusCode >= 500 ? "error" : "info"]("request", { method: req.method, path: redactPath(req.url), status: res.statusCode, ms, rid });
@@ -996,7 +1008,8 @@ function createApp(config, opts = {}) {
   if (live) { const c1 = server.close.bind(server); server.close = function (cb) { live.closeAll(); return c1(cb); }; } // and live streams
   if (signal) { const c2 = server.close.bind(server); server.close = function (cb) { signal.close(); return c2(cb); }; } // and waiting signalling reads
   { const c3 = server.close.bind(server); server.close = function (cb) { imap.stop(); return c3(cb); }; } // IMAP watchers end with the server
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha,
+  if (cluster) { const c4 = server.close.bind(server); server.close = function (cb) { cluster.stop(); return c4(cb); }; }
+  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };
 }
