@@ -406,13 +406,17 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
     await p.click("#ux-rich > p:last-child"); await type("alpha beta alpha gamma");
     let md = await save(id);
     ok(/:::: columns\n::: column\nleft side\n:::\n::: column\nmiddle\n:::\n::: column\n\n:::\n::::/.test(md), "columns stored as directive fences: " + JSON.stringify(md));
-    await p.click("#ux-rich > p:last-child"); await p.keyboard.press("Control+f"); await wait(100);
+    // each step waits for its result (not 100 ms): on a busy machine the key press is handled later, and typing the query
+    // before the find field has focus would type it into the note
+    const until = (f, a) => p.waitForFunction(f, a, { timeout: 5000 }).catch(() => {});
+    await p.click("#ux-rich > p:last-child"); await p.keyboard.press("Control+f");
+    await until(() => document.activeElement && document.activeElement.classList.contains("afe-find-q"));
     ok(await ev(() => document.activeElement && document.activeElement.classList.contains("afe-find-q")), "Ctrl+F opens a find bar in the note");
-    await p.keyboard.type("alpha"); await wait(100);
+    await p.keyboard.type("alpha"); await until(() => /1 of 2/.test((document.querySelector("#drawer .afe-find-n") || {}).textContent || ""));
     ok(await ev(() => /1 of 2/.test(document.querySelector("#drawer .afe-find-n").textContent)), "match count");
-    await p.fill("#drawer .afe-find-r", "delta"); await p.click('#drawer .afe-find [data-fd="rep"]'); await wait(100);
+    await p.fill("#drawer .afe-find-r", "delta"); await p.click('#drawer .afe-find [data-fd="rep"]'); await until(() => /delta beta alpha/.test(document.querySelector("#ux-rich").innerText));
     ok(await ev(() => /delta beta alpha/.test(document.querySelector("#ux-rich").innerText)), "Replace");
-    await p.fill("#drawer .afe-find-q", "a"); await p.fill("#drawer .afe-find-r", "A"); await p.click('#drawer .afe-find [data-fd="all"]'); await wait(100);
+    await p.fill("#drawer .afe-find-q", "a"); await p.fill("#drawer .afe-find-r", "A"); await p.click('#drawer .afe-find [data-fd="all"]'); await until(() => /deltA betA AlphA gAmmA/.test(document.querySelector("#ux-rich").innerText));
     md = await save(id); ok(/deltA betA AlphA gAmmA/.test(md), "Replace all: " + JSON.stringify(md));
     await p.click("#ux-rich > p:last-child"); await p.keyboard.press("End"); await type(["Enter", "שלום עולם"]);
     ok(await ev(() => { const ps = document.querySelectorAll("#ux-rich > p"); return getComputedStyle(ps[ps.length - 1]).direction; }) === "rtl", "a Hebrew paragraph is right-to-left automatically in an English UI");
