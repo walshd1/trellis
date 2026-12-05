@@ -24,7 +24,13 @@ items block a trustworthy beta; the rest can run alongside it.
   - [SECURITY-MODEL.md](SECURITY-MODEL.md) and [SECURITY.md](../SECURITY.md) (private reporting);
   - per-device credentials with remote removal and erase;
   - rate limits on every pairing route;
-  - log scrubbing of every credential.
+  - log scrubbing of every credential;
+  - sync keys from Argon2id, 12-character passphrase rules, remembered keys in the OS keychain, optional encryption at
+    rest, and passphrase changes that complete on every device;
+  - server administration with phishing-resistant sign-in (passkeys and security keys, an optional requirement for them,
+    TOTP and recovery codes as fallbacks, single sign-on checks) and a hash-chained audit log.
+- **Availability:** an optional warm standby with replication, promotion, fencing and automatic device failover
+  (step 9 below), and a `/ready` check for load balancers and monitoring.
 - **Operations:** [OPERATIONS.md](OPERATIONS.md) covers hosting, proxies, backups, updates, monitoring and hardening.
   Running `trellis-sync-server backup | verify | restore` handles backups.
 - **Project hygiene:** [CHANGELOG.md](../CHANGELOG.md), CONTRIBUTING, Code of Conduct, issue and PR templates, and an
@@ -57,12 +63,18 @@ None of it has had an outside review.
   - `app/js/sync/sync.js`, `app/lib/kdf.js`, `app/lib/device-auth.js`, `app/js/sync/devices*.js`
   - `server/src/devices.js`, `server/src/security.js`
   - the recovery and spaces code
+- **Also include:** `server/src/admin.js`, `server/src/webauthn.js`, `server/src/oidc.js` (administrator sign-in) and the
+  replication and fencing code (the `/v1/replica/*` routes, `trellis-sync-server promote`, device failover in
+  `app/js/sync/trellis-sync-http.js`).
 - **Raise with them:**
   - the Argon2id migration (64 MiB, 3 passes) and its PBKDF2 600,000 fallback where WebAssembly is blocked;
   - the key generations that complete a passphrase change, and their remaining limits. A device that was offline during
     the change can still be shown data sealed with the old passphrase. Old keys stay on each device, read-only, until
     "Forget old keys".
-  - Both are described in SECURITY-MODEL.md section 5 and section 7.
+  - the passkey verification (a small CBOR decoder and the WebAuthn checks, written without a library) and the
+    break-glass rule that lets a recovery code replace an administrator's passkeys;
+  - split brain: with no arbiter, a network partition can let both servers of a standby pair take writes for a while;
+  - these are described in SECURITY-MODEL.md sections 4, 5 and 7.
 - **Before the Argon2id release reaches testers:** update every device. Earlier versions can't open the migrated library.
   They say so and don't overwrite it.
 
@@ -96,7 +108,9 @@ signs automatically when they are present.
 - **Decide who hosts the sync server for testers,** and turn on backups there ([OPERATIONS.md](OPERATIONS.md#backups)).
 
 ### 7. Translation review
-The 29 non-English languages were translated without a native-speaker review. Ask a native speaker of each language
+The 29 non-English languages were translated without a native-speaker review. The newest strings (passphrase rules,
+encryption at rest, the server-administration link and the backup-server settings) are still English in every language;
+I will translate them with the next batch. Ask a native speaker of each language
 your testers use to spend 30 minutes in the app. Fixes go in `app/locales/<code>.json`; then run
 `node scripts/i18n-embed.js`.
 
@@ -140,5 +154,30 @@ set it up. The full runbook is in [OPERATIONS.md](OPERATIONS.md#high-availabilit
   Capacitor 8; nothing affected ships in the app.
 - **The sync server scales up, not out, for now.** One server (plus an optional warm standby) serves every library. The
   plan for running many servers, each owning some libraries, is in [SCALING-PLAN.md](SCALING-PLAN.md).
-- **Docker image:** the Dockerfile was corrected to use the pinned library versions, but the image has not been built
-  here (there is no Docker in this container). Build it once: `docker build -f server/Dockerfile .`.
+- **Docker image:** Docker turned out to run in this container (through registry mirrors), so the image is being built,
+  hardened and tested here as part of step 2. Until that lands, build it once yourself: `docker build -f server/Dockerfile .`.
+- **Two tests depend on load:** the Upcoming drag test (GPL-02) and one replication test can fail when the machine is
+  very busy; both pass when run alone. They are timing problems in the tests, not in the app.
+
+## Coming next (being built now)
+
+These are in progress in this order. Each will add its own owner steps here when it lands; the ones already known are
+listed so you can plan.
+
+1. **Scaling out, Kubernetes, Docker, observability:** a routing proxy and control node so many servers each own some
+   libraries ([SCALING-PLAN.md](SCALING-PLAN.md)), a Helm chart, a hardened and signed multi-architecture image on GHCR,
+   Prometheus metrics, alerts with runbooks and Grafana dashboards, and a capacity model for one million users.
+   *You will need to:* deploy to a real cluster once, and run the load test from several machines before claiming the
+   one-million figure publicly.
+2. **A full test suite and Terraform:** one command for every test tier (unit to Kubernetes and chaos), and Terraform for
+   AWS, Google Cloud, Azure, Hetzner, OVHcloud, DigitalOcean, Scaleway, STACKIT, IONOS, Open Telekom Cloud, OpenStack /
+   Sovereign Cloud Stack, Proxmox, XCP-ng, vSphere and bare metal. *You will need to:* apply at least one example against a
+   real account or your own hardware.
+3. **Integrations and a public API:** Nextcloud, Microsoft 365, Google Workspace, the OmniProject hub (Slack, Jira and 40
+   more), openDesk and La Suite, EU and UK government sign-in and notifications, and a documented, versioned public API.
+   *You will need to:* register apps with Microsoft (Entra ID) and Google (OAuth consent; Google's CASA review for Gmail
+   if the app is public), and apply to GOV.UK One Login / Notify and the eID schemes through a sponsoring body.
+4. **SaaS:** accounts, organisations, plans and billing (Stripe test mode only until you add keys), account deletion and
+   abuse controls. *You will need to:* add live payment keys, and write terms, a privacy policy and a data processing
+   agreement (and decide on SOC 2 / ISO 27001 and an independent penetration test).
+
