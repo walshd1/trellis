@@ -26,6 +26,7 @@ const { createUnsplash } = require("./unsplash");
 const { createConverter } = require("./convert"); // optional LibreOffice conversion (POST /v1/convert), off by default
 const { createPrSync } = require("./prsync"); // work items: pull / merge requests through the SSRF-safe fetcher
 const { createW10Int } = require("./w10-int"); // wave 10: Web Push, webhooks, plug-in download
+const { createOmniProject } = require("./int-omniproject"); // OmniProject hub: source extras, notifications, webhook
 const { createOAuthGoogle } = require("./oauth-google"); // Google sign-in for the web page's two-way calendar sync (client secret kept here)
 const { createW10Data } = require("./w10-data"); // wave 10: SSE push channel + presence, large-attachment blob store
 const Pages = require("./pages");
@@ -127,6 +128,7 @@ function createApp(config, opts = {}) {
   const webdav = createWebdavProxy({ store, config, fetchImpl: opts.webdavFetch || null, lookup: opts.icsLookup || null });
   const prsync = createPrSync({ fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, allowHosts: config.sourceAllowHosts });
   const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
+  const omni = createOmniProject({ store, service, config, clock, logger, integrations, w10i, audit, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
   const oauthGoogle = createOAuthGoogle({ config });
   const nsList = config.tokenHashes || config.tokens.map(sha256); // plain tokens hashed + TRELLIS_SYNC_TOKEN_HASHES
   const tokenHashes = nsList.map(h => Buffer.from(h, "hex"));
@@ -716,6 +718,7 @@ function createApp(config, opts = {}) {
     if (seg[0] === "integrations") {
       // l-auth: configuration changes made through the API go to the audit log (the area and result, never the values)
       if (M !== "GET" && M !== "HEAD") res.on("finish", () => audit("config.change", { ns, area: "integrations" + (seg[1] ? "/" + String(seg[1]).slice(0, 40) : ""), method: M, result: res.statusCode < 400 ? "ok" : "fail", status: res.statusCode }));
+      if (seg[1] === "omniproject") return omni.route(req, res, { seg, M, ns, readJson, send, base: publicBase(req) }); // src/int-omniproject.js
       return integrations.route(req, res, { seg, M, ns, readJson, send });
     }
     if (seg[0] === "push" || seg[0] === "hooks" || (seg[0] === "plugins" && seg[1] === "fetch")) return w10i.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); // wave 10 (src/w10-int.js)
@@ -882,6 +885,8 @@ function createApp(config, opts = {}) {
 
     if ((p.startsWith("/push/action/") || p.startsWith("/hooks/in/") || p.startsWith("/slack/in/")) && await w10i.publicRoute(req, res, p, { throttled, authFailed })) return; // wave 10: push actions, incoming webhooks, Slack capture
 
+    if (p.startsWith("/omni/in/") && await omni.publicRoute(req, res, p, { send, readBody, secretNs, throttled, authFailed })) return; // OmniProject webhook (src/int-omniproject.js)
+
     if (p.startsWith("/p/") && await publish.publicRoute(req, res, p, { ip, throttled, authFailed })) return; // docs wave: published pages and forms
 
     // Inbound email webhook: the path secret is the credential (no bearer token; mail services can't send one).
@@ -996,7 +1001,7 @@ function createApp(config, opts = {}) {
   if (live) { const c1 = server.close.bind(server); server.close = function (cb) { live.closeAll(); return c1(cb); }; } // and live streams
   if (signal) { const c2 = server.close.bind(server); server.close = function (cb) { signal.close(); return c2(cb); }; } // and waiting signalling reads
   { const c3 = server.close.bind(server); server.close = function (cb) { imap.stop(); return c3(cb); }; } // IMAP watchers end with the server
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha,
+  return { server, store, service, broker, mcp, caldav, integrations, omni, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };
 }

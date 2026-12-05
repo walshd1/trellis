@@ -24,7 +24,7 @@ const BK = require("./backup");
 const GROUPS = ["sync_data", "sync_delta", "events", "live", "attachments", "tasks", "projects", "api_other", "devices", "admin", "replica", "dav", "calendar", "mcp", "broker", "hooks", "email_in", "publish", "health", "web", "other"];
 /** Groups whose requests are long-lived streams: counted, but kept out of the latency histograms. */
 const STREAMS = new Set(["events", "live"]);
-const JOBS = ["integrations", "push_webhooks", "imap", "audit_verify"];
+const JOBS = ["integrations", "push_webhooks", "imap", "audit_verify", "omniproject"];
 const ROLES = ["primary", "standby", "fenced"];
 const HA_ALERTS = ["fenced", "two_primaries", "not_configured", "primary_epoch_lower", "primary_unavailable", "other"];
 
@@ -122,7 +122,7 @@ function createNodeMetrics(o) {
   let obsRef = null;
 
   /* ---------- log records → counters ---------- */
-  const JOB_MSG = { "integrations tick failed": "integrations", "w10i tick failed": "push_webhooks", "imap watcher stopped": "imap" };
+  const JOB_MSG = { "integrations tick failed": "integrations", "w10i tick failed": "push_webhooks", "imap watcher stopped": "imap", "omniproject tick failed": "omniproject" };
   const pendingFail = new Set();
   /** Watch a wrapped logger (src/obs.js wrapLogger): job failures and failed administrator sign-ins. */
   function watchLogger(logger) {
