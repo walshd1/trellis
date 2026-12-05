@@ -42,8 +42,9 @@ items block a trustworthy beta; the rest can run alongside it.
 - **Deployment and testing:** Terraform / OpenTofu for 15 targets (the big clouds, European providers, OpenStack,
   Proxmox, XCP-ng, vSphere and bare metal; `deploy/terraform/`) and `npm run test:all-tiers`, one command for every
   test tier the machine can run ([testing.md](testing.md)).
-- **Hosted service (SaaS), so far:** accounts with e-mail and passkey sign-in, organisations, the GDPR export and
-  account deletion ([saas.md](saas.md)); abuse controls (limits, bans, e-mail domain lists, proof of work instead of a
+- **Hosted service (SaaS):** accounts with e-mail and passkey sign-in, organisations, the GDPR export and account
+  deletion ([saas.md](saas.md)); plans with per-plan limits and Stripe billing; admin console pages for accounts,
+  billing, abuse and the status page; abuse controls (limits, bans, e-mail domain lists, proof of work instead of a
   CAPTCHA, abuse reports on published pages) and a public status page. All off by default.
 - **Availability:** an optional warm standby with replication, promotion, fencing and automatic device failover
   (step 9 below), and a `/ready` check for load balancers and monitoring.
@@ -254,6 +255,22 @@ Everything is off unless you turn it on, and tested only against local fakes. Be
   spikes in refused requests. In a cluster the limits are per node: add a global limit at the proxy if you need a hard cap.
 - **Status page:** `TRELLIS_SYNC_STATUS_PAGE=1`, a status host name pointing at the primary, and an external uptime
   monitor as well (a status page on the same server can't report its own outage).
+- **Billing, before taking real payments** ([saas.md](saas.md), "Billing"); tested only against a local fake of Stripe:
+  1. Activate the Stripe account (business details, bank account, identity checks) and test end to end in test mode.
+  2. Create a product and recurring prices per plan and interval (per seat for organisation plans) and put the price ids
+     in the plans file (`TRELLIS_SYNC_BILLING_PLANS`).
+  3. Create a restricted live key (write: Customers, Checkout Sessions, Portal sessions, Subscriptions; read: Prices)
+     and give it through `TRELLIS_SYNC_BILLING_STRIPE_KEY_FILE`.
+  4. Add a live webhook endpoint at `https://<host>/billing/stripe/webhook` with the events listed in saas.md, and give
+     its signing secret through `TRELLIS_SYNC_BILLING_STRIPE_WEBHOOK_SECRET_FILE`.
+  5. Configure the Customer Portal: payment methods, invoices, cancellation, plan switching, links to terms and privacy.
+  6. Set up tax (Stripe Tax or tax rates, and registrations where you sell), invoice and receipt e-mails and the
+     statement descriptor.
+  7. Set payment retries to fit inside the grace period (`TRELLIS_SYNC_BILLING_GRACE_DAYS`, 7 days by default).
+  8. Publish terms covering prices, renewal, cancellation and refunds; name Stripe as a processor in the privacy policy
+     and sign its DPA; put a support address on invoices.
+  9. Set the billing variables on every node, then make one real live purchase and refund it.
+- **Certifications:** decide on SOC 2 / ISO 27001 and an independent penetration test before selling to organisations.
 
 ## Known gaps that are not blocking
 
@@ -285,7 +302,10 @@ Everything is off unless you turn it on, and tested only against local fakes. Be
   its invitations yet), passkey challenges are single-use per node and abuse limits are per node; the account screen
   works only when the app is served by the SaaS server itself (native apps keep using pairing); removing an organisation
   member does not remove their shared-space memberships; a GDPR export is limited to 4 GB (no ZIP64). Publishing and
-  webhook creation don't go through the abuse check yet.
+  webhook creation don't go through the abuse check yet. Billing: in a cluster the admin console shows the control
+  node's accounts and subscriptions only; an organisation plan raises seats but members' own libraries follow their own
+  plan; open invitations aren't billed as seats; no tax calculation beyond what you set up in Stripe; withdrawing an
+  account deletion leaves the subscription ending at the period's end until the person resumes it in the portal.
 - **One test depends on load:** the Upcoming drag test (GPL-02) can fail when the machine is very busy and passes when
   run alone. It is a timing problem in the test, not in the app. (The two replication tests that raced are fixed.)
 
@@ -294,8 +314,5 @@ Everything is off unless you turn it on, and tested only against local fakes. Be
 These are in progress in this order. Each will add its own owner steps here when it lands; the ones already known are
 listed so you can plan.
 
-1. **SaaS, the rest:** plans and billing (Stripe, tested against a local fake until you add keys) and admin console pages
-   for accounts, abuse and the status page. *You will need to:* add live payment keys, and decide on SOC 2 / ISO 27001 and
-   an independent penetration test.
-2. **Translations** of the strings these waves added (they show in English until then).
+1. **Translations** of the strings these waves added (they show in English until then).
 
