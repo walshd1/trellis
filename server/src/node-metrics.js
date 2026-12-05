@@ -101,6 +101,7 @@ function createNodeMetrics(o) {
   const auditOk = reg.gauge("trellis_audit_chain_ok", "1 when the audit log's hash chain verified at the last check, 0 when it is broken.");
   const auditAt = reg.gauge("trellis_audit_chain_last_verify_timestamp_seconds", "Time of the last audit chain check.");
   const backupAt = reg.gauge("trellis_backup_last_success_timestamp_seconds", "Time of the last successful backup (DATA_DIR/_backup-status.json; 0 when none is recorded).");
+  require("./edge").registerMetrics(reg, () => app); // package p-edge: trellis_abuse_* (read from the live app at scrape time)
 
   /* ---------- requests ---------- */
   /** The request observer for createApp (opts.httpObs): request ids, RED metrics and the sync SLO metrics. */
@@ -138,6 +139,8 @@ function createNodeMetrics(o) {
 
   /* ---------- jobs ---------- */
   const timers = new Map();
+  const jobs = {}; // name → {fails (in a row), lastOkAt, lastRunAt}: the status page's job components (package p-edge)
+  const jobState = () => structuredClone(jobs);
   /** Run tick every intervalMs (like the modules' own start(): unref'd, errors caught), counting runs and failures. */
   function startJob(name, tick, intervalMs) {
     if (timers.has(name) || !(intervalMs > 0)) return;
@@ -148,6 +151,7 @@ function createNodeMetrics(o) {
       if (pendingFail.has(name)) { ok = false; pendingFail.delete(name); }
       jobRuns.inc({ task: name });
       if (ok) jobLast.set({ task: name }, Math.round(now() / 1000)); else jobFails.inc({ task: name });
+      const js = jobs[name] || (jobs[name] = { fails: 0, lastOkAt: 0, lastRunAt: 0 }); js.lastRunAt = now(); if (ok) { js.fails = 0; js.lastOkAt = now(); } else js.fails++;
     };
     const t = setInterval(() => { run().catch(() => {}); }, intervalMs); if (t.unref) t.unref();
     timers.set(name, t);
@@ -163,6 +167,7 @@ function createNodeMetrics(o) {
   function bindApp(a, observer) {
     app = a;
     if (observer) obsRef = observer;
+    if (a.edge) a.edge.setJobSource(jobState); // package p-edge: the status page reads the job counters
     // the app's limiters (src/app.js returns them): hits → auth failures and lock-outs, exceeded → rate-limited
     const af = a.limiters && a.limiters.authFails;
     if (af && !af.__metrics) {
@@ -210,7 +215,7 @@ function createNodeMetrics(o) {
     if (v.peer) peerUp.set({}, v.peer.lastCheck ? (v.peer.error ? 0 : 1) : 0);
   });
 
-  return { registry: reg, httpObserver, watchLogger, bindApp, startJob, stopJobs, stop() { stopJobs(); proc.stop(); } };
+  return { registry: reg, httpObserver, watchLogger, bindApp, startJob, stopJobs, jobState, stop() { stopJobs(); proc.stop(); } };
 }
 
 module.exports = { createNodeMetrics, classify, syncOp, GROUPS, JOBS };

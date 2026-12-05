@@ -49,6 +49,7 @@ const { createOidc } = require("./oidc"); // optional single sign-on for adminis
 const GQ = { ...require("./int-gov-oidc"), ...require("./int-gov-notify"), ...require("./int-api") }; // wave Q: government sign-in presets, GOV.UK Notify, the public API /api/v1
 const { createHa } = require("./ha"); // warm standby: roles, readiness, the replica API, promotion, fencing (package n-ha)
 const OBS = require("./obs"); // request ids, request observer (package o-ops; metrics: src/node-metrics.js)
+const { createEdge } = require("./edge"); // package p-edge: public status page, abuse controls, abuse reports (all off by default)
 const { createLive } = require("./live"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
 
 const VERSION = require("../package.json").version;
@@ -176,6 +177,9 @@ function createApp(config, opts = {}) {
   const publicApi = GQ.createPublicApi({ store, service, config, clock, audit, authenticate, perToken, w10i }); // /api/v1 (TRELLIS_SYNC_PUBLIC_API=1)
   admin = createAdmin({ config, store, devices, spaces, audit, logger, clock, authFails, nsSet, publicBase, clientIp, oidc, ha });
   admin.startupCheck(); // a warning while the setup key still administers the server (no administrator with a second factor)
+  // package p-edge (src/edge.js): status page, abuse controls (app.edge.abuse for the accounts code), abuse reports
+  const edge = createEdge({ config, store, audit, logger, clock, admin, ha, publish, clientIp, publicBase, isDraining: () => draining, nodeMap: config.cluster ? () => (cluster ? cluster.map() : null) : null });
+  edge.start();
   const originAllowed = o => !!o && (config.corsOrigins.includes("*") || config.corsOrigins.includes(o));
 
   function corsHeaders(req) {
@@ -880,6 +884,7 @@ function createApp(config, opts = {}) {
     if (p === "/admin" || p.startsWith("/admin/")) {
       applyBaseHeaders(req, res, config);
       if (requests.exceeded(ip)) return tooMany(res);
+      if (edge.enabled && await edge.adminRoute(req, res, url, { readJson, send })) return; // package p-edge: /admin/api/status, /admin/api/abuse
       if (await admin.route(req, res, url, { readJson, send })) return;
     }
     // wave Q: the public API (src/int-api.js) keeps its own CORS allowlist and answers problem+json
@@ -916,6 +921,8 @@ function createApp(config, opts = {}) {
 
     const authFailed = () => { authFails.hit(ip); };
     const throttled = () => authFails.over(ip);
+    // package p-edge (src/edge.js): the status page, proof-of-work challenges, abuse reports on published pages
+    if (edge.enabled && await edge.publicRoute(req, res, url, { ip, send, tooMany: () => (!api && requests.exceeded(ip) ? (tooMany(res), true) : false) })) return;
 
     if ((p.startsWith("/push/action/") || p.startsWith("/hooks/in/") || p.startsWith("/slack/in/")) && await w10i.publicRoute(req, res, p, { throttled, authFailed })) return; // wave 10: push actions, incoming webhooks, Slack capture
 
@@ -1043,7 +1050,8 @@ function createApp(config, opts = {}) {
   if (signal) { const c2 = server.close.bind(server); server.close = function (cb) { signal.close(); return c2(cb); }; } // and waiting signalling reads
   { const c3 = server.close.bind(server); server.close = function (cb) { imap.stop(); return c3(cb); }; } // IMAP watchers end with the server
   if (cluster) { const c4 = server.close.bind(server); server.close = function (cb) { cluster.stop(); return c4(cb); }; }
-  return { server, store, service, broker, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit,
+  if (edge.enabled) { const c5 = server.close.bind(server); server.close = function (cb) { edge.stop(); return c5(cb); }; } // package p-edge: samples and bans saved
+  return { server, store, service, broker, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };
 }
