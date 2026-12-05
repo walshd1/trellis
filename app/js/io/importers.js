@@ -107,15 +107,17 @@ const Importers = (() => {
     return rows;
   }
 
-  /** A value as a CSV cell: quoted when it holds the delimiter, a quote or a line break. A cell a spreadsheet would read as a
-   *  formula (= + - @, tab or CR first; not a plain number) gets a leading ' so a synced or imported title can't run as one.
-   *  A plain list of @contexts (Mindwtr's own column format) is left as it is: it calls nothing (at worst a #NAME? cell). */
-  function csvCell(v, d) {
+  /** A cell a spreadsheet could run (after any leading tabs / CRs, which some programs drop): "=" first, or "+ - @" first with
+   *  a function call, a DDE pipe or a sheet reference in it ("(", "|", "!"). "- buy milk", numbers and "@home, @work" are not. */
+  const formulaLike = s => { const t = s.replace(/^[\t\r]+/, ""); return /^=/.test(t) || (/^[+\-@]/.test(t) && /[(|!]/.test(t)); };
+  /** A value as a CSV cell: quoted when it holds the delimiter, a quote or a line break; a formulaLike cell gets a leading '
+   *  so a synced or imported title can't run in Excel / LibreOffice (raw: the text exactly, for a Trellis round trip). */
+  function csvCell(v, d, raw) {
     let s = v == null ? "" : String(v);
-    if (/^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(?:\.\d+)?$/.test(s) && !/^@[\w./-]+(?:, ?@[\w./-]+)*$/.test(s)) s = "'" + s;
+    if (!raw && formulaLike(s)) s = "'" + s;
     return /["\r\n]/.test(s) || s.includes(d) || /^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
-  const toCSVText = (rows, d = ",") => rows.map((r) => r.map((c) => csvCell(c, d)).join(d)).join("\r\n") + "\r\n";
+  const toCSVText = (rows, d = ",", opts = {}) => rows.map((r) => r.map((c) => csvCell(c, d, opts.raw)).join(d)).join("\r\n") + "\r\n";
 
   // ---------------------------------------------------------------- dates
   const MONTH_NAMES = "january february march april may june july august september october november december".split(" ");
@@ -1109,7 +1111,7 @@ const Importers = (() => {
   const mergeBackup = (local, incoming) => mergeBackupWithStats(local, incoming).data;
 
   return {
-    parseCSV, detectDelimiter, detectDateFormat, toCSVText, parseDate,
+    parseCSV, detectDelimiter, detectDateFormat, toCSVText, formulaLike, parseDate,
     todoist, ticktick, mindwtrCSV, toMindwtrCSV, dgtGTD,
     csvDetect, csvBuild, backup, mergeBackup, mergeBackupWithStats, tidy,
   };
