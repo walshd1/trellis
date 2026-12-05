@@ -154,7 +154,7 @@ describe("replication to a standby, promotion", () => {
   });
   const same = rel => { try { return sha(path.join(p.dataDir, rel)) === sha(path.join(s.dataDir, rel)); } catch (e) { return false; } };
   test("initial copy: data, attachments, secrets, audit log; never the lock or temporary files", async () => {
-    await waitUntil(() => same(NS + "/data.json") && same(NS + "/attachments/gone/b.txt") && same("_audit.log"), 10000, "initial copy");
+    await waitUntil(() => same(NS + "/data.json") && same(NS + "/attachments/gone/b.txt") && same("_audit.log") && fs.existsSync(path.join(s.dataDir, "_replica.json")), 30000, "initial copy"); // generous: the full suite runs many servers at once; the position is written after the files land
     assert.ok(same("_secrets.json") || !fs.existsSync(path.join(p.dataDir, "_secrets.json")));
     assert.ok(!fs.existsSync(path.join(s.dataDir, "x.tmp")));
     assert.notEqual(fs.readFileSync(path.join(s.dataDir, "_server.lock"), "utf8"), fs.readFileSync(path.join(p.dataDir, "_server.lock"), "utf8"), "each keeps its own lock");
@@ -165,7 +165,7 @@ describe("replication to a standby, promotion", () => {
     await api(p.base, "PUT", "/v1/data", { body: snapWith("r2", "after the standby") });
     await api(p.base, "PUT", "/v1/attachments/keep/c.txt", { body: "attachment C" });
     assert.equal((await api(p.base, "DELETE", "/v1/attachments/gone/b.txt")).status, 200);
-    await waitUntil(() => same(NS + "/data.json") && same(NS + "/attachments/keep/c.txt") && !fs.existsSync(path.join(s.dataDir, NS, "attachments/gone/b.txt")), 10000, "incremental");
+    await waitUntil(() => same(NS + "/data.json") && same(NS + "/attachments/keep/c.txt") && !fs.existsSync(path.join(s.dataDir, NS, "attachments/gone/b.txt")), 30000, "incremental");
     assert.match(fs.readFileSync(path.join(s.dataDir, NS, "data.json"), "utf8"), /after the standby/);
   });
   test("a file written by another process on the primary (the host's command line) arrives through the scan", async () => {

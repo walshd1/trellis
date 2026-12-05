@@ -6,6 +6,10 @@
     "dev.adminOpen",
     "pwq.*",
     "atrest.*",
-    "ha.*"
+    "ha.*",
+    "omni.*",
+    "qws.*",
+    "qnc.*",
+    "w10i.omniTitle"
   ]
 }
