@@ -80,7 +80,7 @@ Or in Terminal: `xattr -dr com.apple.quarantine /Applications/Trellis.app`.
 ### Linux
 
 Use the `.AppImage` (make it executable, then run it), the `.deb` (`sudo apt install ./Trellis_*.deb`) or
-the `.rpm`. The tray icon needs an AppIndicator-capable desktop (GNOME needs the *AppIndicator* extension).
+the `.rpm` (from version 2.0.0 on: pre-release versions such as 2.0.0-beta.1 can't be packaged as RPM). The tray icon needs an AppIndicator-capable desktop (GNOME needs the *AppIndicator* extension).
 
 ### Android (sideloading)
 

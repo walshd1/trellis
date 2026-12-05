@@ -4718,9 +4718,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
- "signal-hook-registry",
  "socket2",
- "tracing",
  "windows-sys 0.61.2",
 ]
 
@@ -4916,7 +4914,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "url",
- "zbus 6.3.0",
+ "zbus 5.19.0",
 ]
 
 [[package]]
@@ -5914,8 +5912,6 @@ dependencies = [
  "serde",
  "serde_repr",
  "socket2",
- "tokio",
- "tracing",
  "uds_windows",
  "uuid",
  "windows-sys 0.61.2",
@@ -6126,7 +6122,6 @@ dependencies = [
  "futures-io",
  "rustix",
  "socket2",
- "tracing",
  "windows-sys 0.61.2",
 ]
 

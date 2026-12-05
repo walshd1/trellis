@@ -42,6 +42,19 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   stream soak; open-loop arrivals; several worker machines with one aggregator) and docs/CAPACITY.md, the capacity model
   with this machine's measurements.
 
+### Security
+- Notes with raw HTML no longer keep forms, buttons, frames or embeds when the Markdown libraries are loaded (the fallback
+  renderer already dropped them); found by the browser fuzzer once it ran with DOMPurify, as users have it.
+- Very deeply nested HTML is shown as text before DOMPurify parses it too (it took seconds per paste before).
+- No regular expression is built from user text any more: LIKE (`%`, `_`) and `*` filters use a linear wildcard matcher
+  (`Filter.wildcard`) instead of `.*` regexes that backtracked polynomially on crafted filters; citation-style locator
+  terms, page ids in backlinks and block ids from links are escaped or compared as text (test regex-safety).
+
+### Fixed
+- Windows desktop builds: a `.gitattributes` keeps LF line endings on checkout (the build matches markers and hashes files
+  byte for byte); Linux release builds skip `.rpm` while the version is a pre-release.
+- Desktop: ported to rand 0.10; zbus stays on 5 (6 removed the blocking API the Evolution calendar uses).
+
 ### Changed
 - The server image is hardened: `FROM scratch` with only node and its C/C++ runtime (no shell), the base pinned by digest
   (`NODE_IMAGE` build argument for mirrors), UID 1000, an `ENTRYPOINT`, a Node health check on `/ready` that counts a

@@ -928,7 +928,7 @@
   });
   // before js/tasks/checklist.js's DRAWER_BEFORE entry (pushed later, run first: this wrapper was the outer one)
   DRAWER_BEFORE.push(() => {
-    if (pendingBlock && S.openId && (pendingBlock.task === S.openId || (!pendingBlock.task && S.tasks[S.openId] && new RegExp("\\^" + pendingBlock.bid + "\\b").test(S.tasks[S.openId].notes || "")))) { pendingBlock.task = S.openId; (S.ui.notesMode = S.ui.notesMode || {})[S.openId] = "rich"; }
+    if (pendingBlock && S.openId && (pendingBlock.task === S.openId || (!pendingBlock.task && S.tasks[S.openId] && new RegExp("\\^" + String(pendingBlock.bid).replace(/[^A-Za-z0-9-]/g, "") + "\\b").test(S.tasks[S.openId].notes || "")))) { pendingBlock.task = S.openId; (S.ui.notesMode = S.ui.notesMode || {})[S.openId] = "rich"; }
   });
   /** DRAWER_AFTER: the task drawer's rich notes (#ux-rich) become a block editor (attachDrawer of js/notes/editor.js). Before the
    *  editing part has loaded, the notes are drawn at once with this renderer (in the same task as the drawer, so remote images

@@ -775,9 +775,7 @@ fn query_param(target: &str, key: &str) -> Option<String> {
 }
 
 fn random_token() -> String {
-    use rand::Rng;
-    let mut rng = rand::thread_rng();
-    (0..32).map(|_| format!("{:x}", rng.gen::<u8>() & 0xf)).collect()
+    (0..32).map(|_| format!("{:x}", rand::random::<u8>() & 0xf)).collect()
 }
 
 /* ---------------------------------------------------------------- OAuth loopback (Google desktop sign-in) */

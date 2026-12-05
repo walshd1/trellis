@@ -638,7 +638,7 @@ const PROP_TYPES = {};
     const known = allFieldsByName(name); const error = known.length ? null : IT("unknownProp", "Unknown property '{name}'.", { name });
     const wantEmpty = /^(empty|null|none)$/i.test(val);
     const toDay = s => { if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10); try { const d = Filter.dateMath(s, (ctx && ctx.now) || new Date(), (ctx && ctx.weekStart) || 1); return d ? ymd(d) : null; } catch (e) { return null; } };
-    const like = s => new RegExp("^" + s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".") + "$", "i");
+    const like = s => Filter.wildcard(s, "%", "_"); // SQL LIKE without a RegExp from user text (js/core/parse.js)
     const cmp = (a, b) => (op === "=" ? a === b : op === "!=" ? a !== b : op === ">" ? a > b : op === ">=" ? a >= b : op === "<" ? a < b : a <= b);
     const fn = t => {
       const f = fieldsOf(projOf(t)).find(x => lc(x.name) === n || lc(x.name) === n2); const v = f ? getV(t, f) : null;

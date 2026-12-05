@@ -141,6 +141,8 @@ jobs:
       - run: npm ci
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
+      - name: Install pdfinfo (the PDF export checks open the files they write)
+        run: sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Smoke tests (Playwright), one shard
         run: node scripts/run-tests.js --smoke --shard=${{ matrix.shard }}/6
 

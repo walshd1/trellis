@@ -375,7 +375,7 @@ const AppflowyPages = (() => {
   }
   /** The pages that link to a page (#heading links count too), each with the line around the link. */
   function backlinks(id) {
-    const re = new RegExp(`\\[\\[page:${id.replace(/[-]/g, "\\-")}(?:\\||\\]\\]|#)`); // #heading links count too (wave 11)
+    const re = new RegExp(`\\[\\[page:${String(id).replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")}(?:\\||\\]\\]|#)`); // #heading links count too (wave 11)
     const ps = pages().filter(p => p.id !== id && re.test(p.body || "")).map(p => ({ route: "page-" + p.id, label: titleOf(p), icon: navIcon(p) }));
     const ts = all().filter(t => re.test(t.notes || "")).map(t => ({ route: "taskpage-" + t.id, label: t.title, icon: ic("done") }));
     return ps.concat(ts);

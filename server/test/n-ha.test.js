@@ -49,6 +49,7 @@ describe("readiness and a data directory from the base commit", () => {
   test("/ready is 503 with reason disk when the probe write fails", { skip: process.getuid && process.getuid() === 0 ? "root ignores folder permissions" : false }, async () => {
     const s = await spawnServer({}); cleanup.push(() => s.stop());
     fs.chmodSync(s.dataDir, 0o500);
+    await new Promise(r => setTimeout(r, 1200)); // the start-up wait's probe answer is reused for a second (src/ha.js)
     try { const r = await api(s.base, "GET", "/ready", { token: null }); assert.equal(r.status, 503); assert.equal(r.json.reason, "disk"); }
     finally { fs.chmodSync(s.dataDir, 0o700); }
   });

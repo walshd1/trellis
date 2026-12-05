@@ -51,7 +51,7 @@ const mdLibs = () => typeof window !== "undefined" && window.marked && typeof wi
    class names only from the editor's own vocabulary (text / highlight colours, task items, code languages), so the app's
    own position:fixed classes can't be borrowed for an overlay. Media get preload="none" in the final pass (js/security/sanitizer.js).
    id / name values get a "user-content-" prefix (WEB-R3-03), so a note can't take the id of one of the app's own elements. */
-const MD_PURIFY = { USE_PROFILES: { html: true }, ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true, FORBID_TAGS: ["style", "link", "meta", "base", "picture", "track"], FORBID_ATTR: ["style", "srcset", "background", "ping", "lowsrc", "dynsrc", "poster", "autoplay", "popover", "popovertarget", "popovertargetaction"] };
+const MD_PURIFY = { USE_PROFILES: { html: true }, ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true, FORBID_TAGS: ["style", "link", "meta", "base", "picture", "track", "form", "button", "select", "textarea", "iframe", "frame", "object", "embed", "template", "noscript", "applet", "portal", "dialog"], FORBID_ATTR: ["style", "srcset", "background", "ping", "lowsrc", "dynsrc", "poster", "autoplay", "popover", "popovertarget", "popovertargetaction"] };
 const MD_CLASS = /^(afe-c-[a-z]+|afe-bg-[a-z]+|ux-task|task-list-item(-checkbox)?|contains-task-list|language-[\w+#.-]{1,40})$/;
 /** Strip author-written classes (except the renderer's own) and inputs / media from raw HTML in a note, so it gets no app styling or controls. */
 function mdAuthorClean(html) {
