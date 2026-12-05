@@ -1112,12 +1112,12 @@ in full.
 | `TRELLIS_SYNC_SAAS_ORG_SEATS` | 0 | Organisations an account may own; seats per organisation on the free plan (members plus open invitations; `0` = unlimited). |
 | `TRELLIS_SYNC_SAAS_ORIGIN` | its origin | WebAuthn relying-party id and the allowed origins (comma-separated) of passkey sign-in. |
 | `TRELLIS_SYNC_SAAS_PASSKEY_UV` | `required` | `preferred` accepts passkeys without user verification (PIN or biometrics). |
-| `TRELLIS_SYNC_SAAS_RESET_MAX` | 5 | Read by `server/src/config.js`. |
+| `TRELLIS_SYNC_SAAS_RESET_MAX` | 5 | Passphrase reset requests per client IP per hour; `0` turns the limit off. |
 | `TRELLIS_SYNC_SAAS_RP_ID` | host of `TRELLIS_SYNC_PUBLIC_URL` | WebAuthn relying-party id and the allowed origins (comma-separated) of passkey sign-in. |
 | `TRELLIS_SYNC_SAAS_SECRET` | `DATA_DIR/_saas.key` | Key (at least 32 characters) that signs account links, session CSRF values and passkey challenges. |
-| `TRELLIS_SYNC_SAAS_SIGNIN_MAX` | 20 | Read by `server/src/config.js`. |
+| `TRELLIS_SYNC_SAAS_SIGNIN_MAX` | 20 | Sign-in attempts per client IP per 15 minutes (each address also 10 per 15 minutes); `0` turns the limit off. |
 | `TRELLIS_SYNC_SAAS_SIGNUP` | on | `0` closes self sign-up (existing accounts keep working; invitations to organisations still need an account). |
-| `TRELLIS_SYNC_SAAS_SIGNUP_MAX` | 5 | Sign-ups per client IP per hour; sign-in attempts per client IP per 15 minutes (each address also 10 per 15 minutes); reset requests per client IP per hour. |
+| `TRELLIS_SYNC_SAAS_SIGNUP_MAX` | 5 | Sign-ups per client IP per hour; `0` turns the limit off. |
 | `TRELLIS_SYNC_SECRETS_JOURNAL_MIN` | 5000 | From this many secrets on, secret changes are appended to `_secrets.journal` instead of rewriting `_secrets.json`. |
 | `TRELLIS_SYNC_SIGNAL` | off | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |
 | `TRELLIS_SYNC_SIGNAL_ONLY` | off | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |

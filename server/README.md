@@ -292,7 +292,9 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_SAAS_SIGNUP` | on | `0` closes self sign-up (existing accounts keep working; invitations to organisations still need an account). |
 | `TRELLIS_SYNC_SAAS_NAME` | `Trellis` | The service name in account e-mails and the app's account screen. |
 | `TRELLIS_SYNC_SAAS_ALLOW_HTTP` | off | `1` lets the account routes answer over plain HTTP on a non-loopback address (only behind a TLS proxy that does not set `X-Forwarded-Proto`; never on the open internet). |
-| `TRELLIS_SYNC_SAAS_SIGNUP_MAX` / `_SIGNIN_MAX` / `_RESET_MAX` | 5 / 20 / 5 | Sign-ups per client IP per hour; sign-in attempts per client IP per 15 minutes (each address also 10 per 15 minutes); reset requests per client IP per hour. `0` turns one off. Failed sign-ins also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`. |
+| `TRELLIS_SYNC_SAAS_SIGNUP_MAX` | 5 | Sign-ups per client IP per hour; `0` turns the limit off. |
+| `TRELLIS_SYNC_SAAS_SIGNIN_MAX` | 20 | Sign-in attempts per client IP per 15 minutes (each address also 10 per 15 minutes); `0` turns the limit off. Failed sign-ins also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`. |
+| `TRELLIS_SYNC_SAAS_RESET_MAX` | 5 | Passphrase reset requests per client IP per hour; `0` turns the limit off. |
 | `TRELLIS_SYNC_SAAS_INVITE_MAX` | 50 | Organisation invitations per account per day. |
 | `TRELLIS_SYNC_SAAS_DELETE_GRACE_DAYS` | 7 | Days between an account deletion request and the hard delete (cancel possible until then). |
 | `TRELLIS_SYNC_SAAS_ORGS_MAX` / `TRELLIS_SYNC_SAAS_ORG_SEATS` | 5 / 0 | Organisations an account may own; seats per organisation on the free plan (members plus open invitations; `0` = unlimited). A billing plug-in can override both per account or organisation (`accounts.setLimitsProvider`). |

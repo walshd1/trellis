@@ -39,6 +39,12 @@ items block a trustworthy beta; the rest can run alongside it.
   the OmniProject hub, Microsoft 365 and Google Workspace, Nextcloud / CalDAV with openDesk and La Suite, government
   sign-in (GOV.UK One Login, EU Login, FranceConnect, eID brokers) and GOV.UK Notify, and a versioned public API
   (`/api/v1`, personal access tokens, OpenAPI 3.1).
+- **Deployment and testing:** Terraform / OpenTofu for 15 targets (the big clouds, European providers, OpenStack,
+  Proxmox, XCP-ng, vSphere and bare metal; `deploy/terraform/`) and `npm run test:all-tiers`, one command for every
+  test tier the machine can run ([testing.md](testing.md)).
+- **Hosted service (SaaS), so far:** accounts with e-mail and passkey sign-in, organisations, the GDPR export and
+  account deletion ([saas.md](saas.md)); abuse controls (limits, bans, e-mail domain lists, proof of work instead of a
+  CAPTCHA, abuse reports on published pages) and a public status page. All off by default.
 - **Availability:** an optional warm standby with replication, promotion, fencing and automatic device failover
   (step 9 below), and a `/ready` check for load balancers and monitoring.
 - **Operations:** [OPERATIONS.md](OPERATIONS.md) covers hosting, proxies, backups, updates, monitoring and hardening.
@@ -221,6 +227,34 @@ All off by default and tested only against local fakes. What only you can do:
 - **Public API** ([api/README.md](api/README.md)): decide whether to turn it on (`TRELLIS_SYNC_PUBLIC_API=1`), the rate
   limit and any browser origins; publish the API document for your users if you want third-party apps.
 
+### 15. Optional: Terraform and the all-tiers test run
+- **Validate the other examples:** the four on-prem examples and the modules pass `terraform fmt`, `validate` and `test`
+  here; run `scripts/tf-check.sh` with registry access to check the other 14 examples. Optionally add checkov.
+- **Trial-apply before real use:** apply the example you will use against a real account or your own hardware. On
+  premises, check disk and network card names and the virtual IP, and try one failover with `promote.sh`; Proxmox and
+  vSphere need a template set up by hand first (see each example's README). Commit `.terraform.lock.hcl` in your own copy.
+- **Run every tier once:** with Docker, `node scripts/test-all.js --build-image` from a checkout outside hidden folders,
+  or start the manual "All test tiers" CI job.
+
+### 16. Optional: running Trellis Sync as a hosted service
+Everything is off unless you turn it on, and tested only against local fakes. Before you open sign-up
+([saas.md](saas.md) has the full checklist):
+- **Domain and mail:** TLS on your domain, `TRELLIS_SYNC_PUBLIC_URL`, the app served from the same origin, and an SMTP
+  or GOV.UK Notify sender with SPF, DKIM and DMARC and a monitored abuse address.
+- **The SaaS key:** generate `TRELLIS_SYNC_SAAS_SECRET`, keep it in a secret manager and back it up; every cluster node
+  needs the same value.
+- **Legal:** a privacy policy, terms of service, an imprint where your law requires one and a cookie notice (one strictly
+  necessary session cookie); data processing agreements with your hosting and mail providers; a record of processing.
+  Say in the privacy policy how long backups keep deleted accounts, and after restoring a backup delete again the
+  accounts deleted since (`trellis-sync-server account delete --now`).
+- **Data-subject requests:** decide who answers them; `trellis-sync-server account export | delete` do the work.
+- **Abuse controls:** set `TRELLIS_SYNC_ABUSE=1` (optionally `TRELLIS_SYNC_ABUSE_POW=load`, and a disposable-domain list
+  your own job keeps current), and `TRELLIS_SYNC_TRUST_PROXY` correctly so limits see real addresses. Enrol an
+  administrator at `/admin`, review abuse reports regularly and decide a response time for illegal content. Alert on
+  spikes in refused requests. In a cluster the limits are per node: add a global limit at the proxy if you need a hard cap.
+- **Status page:** `TRELLIS_SYNC_STATUS_PAGE=1`, a status host name pointing at the primary, and an external uptime
+  monitor as well (a status page on the same server can't report its own outage).
+
 ## Known gaps that are not blocking
 
 - **Passkey unlock of encrypted device data is not built.** With encryption at rest on, unlock with the lock passphrase;
@@ -247,6 +281,11 @@ All off by default and tested only against local fakes. What only you can do:
   embeds plain text (so a shared list can't plant a tracking pixel), but a two-way source keeps the text exactly as it is,
   because Trellis writes its notes back and would otherwise change your To Do notes. The risk is a pixel planted by
   someone you share a To Do list with; fixing it needs the write-back to compare against the remote text.
+- **Hosted service gaps:** in a cluster, an organisation lives on its creator's node (members on other nodes can't accept
+  its invitations yet), passkey challenges are single-use per node and abuse limits are per node; the account screen
+  works only when the app is served by the SaaS server itself (native apps keep using pairing); removing an organisation
+  member does not remove their shared-space memberships; a GDPR export is limited to 4 GB (no ZIP64). Publishing and
+  webhook creation don't go through the abuse check yet.
 - **One test depends on load:** the Upcoming drag test (GPL-02) can fail when the machine is very busy and passes when
   run alone. It is a timing problem in the test, not in the app. (The two replication tests that raced are fixed.)
 
@@ -255,12 +294,8 @@ All off by default and tested only against local fakes. What only you can do:
 These are in progress in this order. Each will add its own owner steps here when it lands; the ones already known are
 listed so you can plan.
 
-1. **A full test suite and Terraform:** one command for every test tier (unit to Kubernetes and chaos), and Terraform for
-   AWS, Google Cloud, Azure, Hetzner, OVHcloud, DigitalOcean, Scaleway, STACKIT, IONOS, Open Telekom Cloud, OpenStack /
-   Sovereign Cloud Stack, Proxmox, XCP-ng, vSphere and bare metal. *You will need to:* apply at least one example against a
-   real account or your own hardware.
-2. **SaaS:** accounts, organisations, plans and billing (Stripe test mode only until you add keys), account deletion and
-   abuse controls. *You will need to:* add live payment keys, and write terms, a privacy policy and a data processing
-   agreement (and decide on SOC 2 / ISO 27001 and an independent penetration test). Also a public status page.
-3. **Translations** of the strings these waves added (they show in English until then).
+1. **SaaS, the rest:** plans and billing (Stripe, tested against a local fake until you add keys) and admin console pages
+   for accounts, abuse and the status page. *You will need to:* add live payment keys, and decide on SOC 2 / ISO 27001 and
+   an independent penetration test.
+2. **Translations** of the strings these waves added (they show in English until then).
 

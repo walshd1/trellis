@@ -1,0 +1,9 @@
+{
+  "_note": "Strings of lazily loaded screens: in locales/en.json (so every language translates them) but not in the English catalogue embedded in js/i18n/i18n.js, which loads at start-up and has no room left (app/test/startup.test.js). Code that uses them must carry the English inline, LX(\"key\", \"English\"), and test/parity.smoke.js checks it does. Entries are exact keys or a prefix ending in \"*\".",
+  "keys": [
+    "omni.*",
+    "qws.*",
+    "qnc.*",
+    "w10i.omniTitle"
+  ]
+}
