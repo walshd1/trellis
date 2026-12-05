@@ -221,7 +221,7 @@ class Store {
   }
   async listSecrets(ns, kind) {
     await this.loadSecrets();
-    return this.secretsOf(ns, kind).map(([, e]) => e).map(({ id, label, createdAt, scopes, projects, expiresAt }) => Object.assign({ id, label, createdAt }, scopes ? { scopes, projects: projects || [], expiresAt: expiresAt || null } : {}));
+    return this.secretsOf(ns, kind).map(([, e]) => e).map(({ id, label, createdAt, scopes, projects, expiresAt, lastUsedAt }) => Object.assign({ id, label, createdAt }, scopes ? { scopes, projects: projects || [], expiresAt: expiresAt || null } : {}, lastUsedAt ? { lastUsedAt } : {}));
   }
   /** Revoke every secret created through ns's recovery-phrase sign-in (entries tagged viaRecovery = ns by app.js
    * tagRecoverySecrets, whatever their kind or namespace). Returns the number removed. */

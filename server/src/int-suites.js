@@ -36,8 +36,10 @@ function applyOidcPreset(env, cfg) {
     cfg.oidcClaims = c;
   }
   if (!name) return cfg;
+  const GOV = require("./int-gov-oidc").PRESETS; // the government presets are applied by src/int-gov-oidc.js
+  if (Object.hasOwn(GOV, name)) return cfg;
   const p = Object.hasOwn(OIDC_PRESETS, name) ? OIDC_PRESETS[name] : null;
-  if (!p) throw new Error(`TRELLIS_SYNC_OIDC_PRESET must be one of ${Object.keys(OIDC_PRESETS).join(", ")}`);
+  if (!p) throw new Error(`TRELLIS_SYNC_OIDC_PRESET must be one of ${Object.keys(OIDC_PRESETS).concat(Object.keys(GOV)).join(", ")}`);
   cfg.oidcPreset = name;
   if (!env.TRELLIS_SYNC_OIDC_SCOPES && p.scopes) cfg.oidcScopes = p.scopes;
   if (!env.TRELLIS_SYNC_OIDC_REQUIRE_ACR && p.acr) cfg.oidcRequireAcr = p.acr.slice();

@@ -255,6 +255,7 @@ function loadConfig(env = process.env) {
     ...clusterConfig(env),
     // _secrets.json: from this many entries, changes go to an append-only journal instead of rewriting the file (src/store.js)
     secretsJournalMin: int(env.TRELLIS_SYNC_SECRETS_JOURNAL_MIN, 5000),
+    ...require("./int-gov-api-config").govApiConfig(env), // wave Q: government sign-in presets, GOV.UK Notify, the public API /api/v1
   });
 }
 

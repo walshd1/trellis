@@ -110,7 +110,7 @@ function digestText(d, snapshot, publicUrl) {
   return parts.filter((x, i, a) => !(x === "" && a[i - 1] === "")).join("\n");
 }
 
-function createIntegrations({ store, service, config, clock = () => new Date(), fetchImpl = null, logger = null, smtp = null, lookup = null }) {
+function createIntegrations({ store, service, config, clock = () => new Date(), fetchImpl = null, logger = null, smtp = null, lookup = null, notify = null }) { // notify: GOV.UK Notify as the mailer (src/int-gov-notify.js)
   // Task-source requests (the base URL is the user's: a self-hosted Jira, Gitea, GitLab …) go through the SSRF-safe
   // fetcher (src/safe-fetch.js): every request resolves and checks the host, pins the connection to the checked address
   // and re-checks each redirect hop. TRELLIS_SYNC_SOURCE_ALLOW_HOSTS lists trackers an operator allows on a private
@@ -138,7 +138,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   /** Public view: tokens are never returned. */
   function view(c) {
     return {
-      smtpConfigured: !!(smtp && smtp.host),
+      smtpConfigured: mailOn(),
       email: { to: c.email.to, reminders: !!c.email.reminders, digest: !!c.email.digest, digestTime: c.email.digestTime, lastDigest: c.email.lastDigest || null, follow: !!c.email.follow, followEvents: Array.isArray(c.email.followEvents) ? c.email.followEvents : FOLLOW_EVENTS.slice(), followMine: !!c.email.followMine, lastFollow: c.email.lastFollow || 0 },
       sources: c.sources.map(s => ({ id: s.id, type: s.type, label: s.label || null, baseUrl: s.baseUrl || null, projectName: s.projectName || null, user: s.user || null, writeBack: !!s.writeBack, planId: s.planId || null, bucketId: s.bucketId || null, includeUnassigned: !!s.includeUnassigned, hasToken: !!(s.token || s.refreshToken || s.auth === "workspace"), auth: s.auth || null, lastSync: s.lastSync || null, lastError: s.lastError || null })),
       sourcesAuto: c.sourcesAuto || 0, lastSourceSync: c.lastSourceSync || null, lastSourceResult: c.lastSourceResult || null, sourceTypes: SOURCE_TYPES, sourcesAvailable: !!GX,
@@ -180,8 +180,9 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   }
 
   /* ---------- e-mail ---------- */
-  const mailOn = () => !!(smtp && smtp.host);
-  async function mail(to, subject, text) {
+  const mailOn = () => !!(smtp && smtp.host) || !!(notify && notify.emailOn());
+  async function mail(to, subject, text, kind = "") {
+    if (notify && notify.emailOn()) return notify.sendEmail(to, subject, text, kind);
     if (!mailOn()) throw new HttpError(501, "e-mail isn't configured on this server: set TRELLIS_SYNC_SMTP_HOST (see README)");
     return sendMail(Object.assign({}, smtp, { to, subject, text }));
   }
@@ -195,7 +196,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     let sent = false;
     if (n || force) {
       const subject = n ? `Trellis: ${d.overdue.length ? `${d.overdue.length} overdue` : ""}${d.overdue.length && d.today.length ? ", " : ""}${d.today.length ? `${d.today.length} due today` : ""}` : "Trellis: nothing overdue";
-      await mail(c.email.to, subject, n ? digestText(d, snapshot, config.publicUrl) : "Nothing is overdue or due today.");
+      await mail(c.email.to, subject, n ? digestText(d, snapshot, config.publicUrl) : "Nothing is overdue or due today.", "digest");
       sent = true;
     }
     await update(ns, cc => { cc.email.lastDigest = localDay(now); });

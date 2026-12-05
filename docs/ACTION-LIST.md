@@ -204,6 +204,19 @@ Built and tested against local fakes only ([integrations/nextcloud.md](integrati
   environment first), set `TRELLIS_SYNC_OIDC_PRESET` and the issuer, client id and secret, and try an admin sign-in.
 - **Open-Xchange:** connect an OX account as "Other CalDAV account" and check task lists and calendars.
 
+### 14. Optional: government sign-in, GOV.UK Notify and the public API
+All off by default and tested only against local fakes. What only you can do:
+- **GOV.UK One Login** ([integrations/government-uk.md](integrations/government-uk.md)): register in the integration
+  environment, make a key pair, register the redirect, JWKS and back-channel logout addresses, then try a real sign-in
+  before asking for production onboarding.
+- **GOV.UK Notify:** create the service, the e-mail and text message templates, and a test key; send a test e-mail and
+  text message, then move to a live key.
+- **EU Login, FranceConnect, BundID / eID, SPID / CIE** ([integrations/government-eu.md](integrations/government-eu.md)):
+  register with the provider or set up a Keycloak broker; check each preset's issuer and `acr` values against the
+  provider's current documentation in its acceptance environment.
+- **Public API** ([api/README.md](api/README.md)): decide whether to turn it on (`TRELLIS_SYNC_PUBLIC_API=1`), the rate
+  limit and any browser origins; publish the API document for your users if you want third-party apps.
+
 ## Known gaps that are not blocking
 
 - **Passkey unlock of encrypted device data is not built.** With encryption at rest on, unlock with the lock passphrase;

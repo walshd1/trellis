@@ -229,7 +229,7 @@ const JS = `"use strict";
     box.replaceChildren(el("h2", {}, "Library ", el("code", {}, l.id)),
       el("h2", {}, "Devices"), table(["Name", "Platform", "Added", "Last seen", "Network", ""], l.devices.map(d => el("tr", {}, el("td", {}, d.name), el("td", {}, d.platform), el("td", {}, when(d.createdAt)), el("td", {}, when(d.lastSeenAt)), el("td", {}, d.lastIp || ""),
         el("td", {}, el("button", { type: "button", class: "danger", onclick: async () => { if (!confirm("Remove " + d.name + "? It is signed out at once.")) return; await api("DELETE", "libraries/" + ns + "/devices/" + d.id); libDetail(ns, box); } }, "Remove"))))),
-      el("h2", {}, "Tokens and secret addresses"), table(["Kind", "Label", "Created", "Expires", ""], l.tokens.map(t => el("tr", {}, el("td", {}, t.kind), el("td", {}, t.label || ""), el("td", {}, when(t.createdAt)), el("td", {}, t.expiresAt ? when(t.expiresAt) : ""),
+      el("h2", {}, "Tokens and secret addresses"), table(["Kind", "Label", "Created", "Expires", "Last used", ""], l.tokens.map(t => el("tr", {}, el("td", {}, t.kind), el("td", {}, t.label || ""), el("td", {}, when(t.createdAt)), el("td", {}, t.expiresAt ? when(t.expiresAt) : ""), el("td", {}, t.lastUsedAt ? when(t.lastUsedAt) : ""),
         el("td", {}, el("button", { type: "button", class: "danger", onclick: async () => { if (!confirm("Revoke this " + t.kind + " token?")) return; await api("DELETE", "libraries/" + ns + "/tokens/" + t.kind + "/" + t.id); libDetail(ns, box); } }, "Revoke"))))),
       el("h2", {}, "Setup key"), el("p", { class: "mute" }, "The setup key is for adding a library's first device. Rotating it retires the configured token."), rotate, keyOut);
   }
