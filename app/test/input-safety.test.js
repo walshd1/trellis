@@ -34,7 +34,8 @@ ok((h1.match(/<a /g) || []).length === 1 && !/\sstyle=/.test(h1.replace(/href="[
 const h2 = mdInline("see [docs](https://a.example/x_y_z) and https://b.example/p_q_r and *em*");
 ok(h2.includes('<a href="https://a.example/x_y_z">docs</a>') && h2.includes('<a href="https://b.example/p_q_r">https://b.example/p_q_r</a>') && h2.includes("<em>em</em>"), "ISA-01 ordinary links, bare addresses (with _ in them) and emphasis still render: " + h2);
 ok(tags(h2).every(t => t.tag === "a" || t.tag === "em"), "ISA-01 only <a> and <em> come out");
-ok(!mdInline("\u00020\u0002 [a](https://a.example/)").startsWith("<a"), "ISA-01 the placeholder mark can't be typed into the text");
+ok(!mdInline("\uE0010\uE001 [a](https://a.example/)").startsWith("<a"), "ISA-01 the placeholder mark can't be typed into the text");
+ok(mdInline("See \u00020\u0002 soon") === "See \u00020\u0002 soon", "ISA-01 a caller's own \\u0002 marks pass through (js/core/ui-base.js [[task:…]] links)");
 
 // ISA-02
 const IMP = require("../js/io/importers.js");

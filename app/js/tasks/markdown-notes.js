@@ -8,17 +8,17 @@
    2. MARKDOWN NOTES (marked + DOMPurify from cdnjs, built-in fallback)
    ====================================================================== */
 function mdInline(s) {
-  let h = esc(s).replace(/[\u0001\u0002]/g, ""); // the placeholder marks below never come from the text
+  let h = esc(s).replace(/\uE001/g, ""); // the link placeholder mark below (private use: callers keep \u0001 / \u0002 for their own) never comes from the text
   const codes = []; h = h.replace(/`([^`]+)`/g, (m, c) => { codes.push(c); return `\u0001${codes.length - 1}\u0001`; });
   // [text](url) links are held out as placeholders while bare addresses are linked: the autolink step would otherwise find
   // "(https://…" inside the href it just wrote and nest a second <a> in the attribute (an attribute break-out from a title)
-  const links = []; const hold = html => { links.push(html); return `\u0002${links.length - 1}\u0002`; };
+  const links = []; const hold = html => { links.push(html); return `\uE001${links.length - 1}\uE001`; };
   h = h.replace(/\[([^\]]+)\]\(((?:https?:|mailto:)[^)\s]+)\)/g, (m, t, u) => hold(`<a href="${u}">${t}</a>`));
-  h = h.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)\u0002]+)/g, (m, p, u) => `${p}${hold(`<a href="${u}">${u}</a>`)}`);
+  h = h.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)\uE001]+)/g, (m, p, u) => `${p}${hold(`<a href="${u}">${u}</a>`)}`);
   h = h.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+)__/g, "<strong>$1</strong>");
   h = h.replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>").replace(/(^|[^_\w])_([^_\s][^_]*)_(?!\w)/g, "$1<em>$2</em>");
   h = h.replace(/~~([^~]+)~~/g, "<del>$1</del>");
-  h = h.replace(/\u0002(\d+)\u0002/g, (m, i) => links[+i]);
+  h = h.replace(/\uE001(\d+)\uE001/g, (m, i) => links[+i]);
   return h.replace(/\u0001(\d+)\u0001/g, (m, i) => `<code>${codes[+i]}</code>`);
 }
 /* MD_LAYERS: fns(src, inner) → html around the core renderer, first pushed innermost; Pipes "md:src" / "md:html" run in

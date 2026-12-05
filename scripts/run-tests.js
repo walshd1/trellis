@@ -24,7 +24,10 @@ for (const f of files) {
   const ok = r.status === 0;
   if (!ok) failed++;
   console.log(`${ok ? "PASS" : "FAIL"}  ${f}  ${out[out.length - 1] || ""}`);
-  if (!ok) console.log(out.slice(-25).join("\n"));
+  if (!ok) { // every FAIL line (a failure early in a long suite falls outside the tail), then the last 25 lines
+    const tail = out.slice(-25), early = out.slice(0, -25).filter(l => /^\s*(FAIL|not ok)\b/.test(l));
+    console.log(early.concat(tail).join("\n"));
+  }
 }
 console.log(failed ? `\n${failed} suite(s) failed` : "\nAll suites passed");
 process.exit(failed ? 1 : 0);
