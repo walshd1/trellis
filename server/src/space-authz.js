@@ -121,6 +121,7 @@ const POLICY = [
   ["*", "push/**", PERSONAL],
   ["*", "hooks/**", PERSONAL],
   ["*", "oauth/**", PERSONAL], // Google token exchange for the web page (src/oauth-google.js)
+  ["*", "workspace/**", PERSONAL], // wave Q: Microsoft 365 / Google Workspace connections (src/int-ws.js)
   ["*", "plugins/**", PERSONAL],
   ["*", "fetch-ics", PERSONAL],
   ["*", "link-preview", PERSONAL],

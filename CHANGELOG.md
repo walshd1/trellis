@@ -7,6 +7,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Microsoft 365 and Google Workspace for organisations (optional, off until configured; docs/integrations/microsoft-365.md
+  and google-workspace.md): a connection held by the sync server (OAuth with PKCE, tokens kept and refreshed on the server,
+  never returned); Outlook calendar two-way for tasks with due dates; OneDrive, SharePoint and Google Drive file links
+  (task menu → Link a cloud file); starred or labelled Gmail to Inbox tasks; push instead of polling for Microsoft To Do
+  (Graph change notifications) and Google Calendar / Drive (watch channels), renewed before they expire; the daily digest
+  and reminders posted to Microsoft Teams or Google Chat; admin sign-in with Entra ID (single- or multitenant, with the
+  tenant checked) or Google (limited to a Workspace domain with `TRELLIS_SYNC_OIDC_HOSTED_DOMAIN`). Settings →
+  Integrations → Microsoft 365 and Google Workspace.
 - Sync server warm standby (high availability, step 1): `GET /ready` (and `ready`, `role`, `epoch` in `/v1/health`); a
   second server with `TRELLIS_SYNC_ROLE=standby` (or `trellis-sync-server standby --from URL`) copies the primary through a
   token-protected replication API (`TRELLIS_SYNC_REPLICA_TOKEN`) and reports its lag; `trellis-sync-server promote` or the

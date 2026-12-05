@@ -65,6 +65,11 @@
   Lazy.group("slack", { files: ["js/integrations/slack.js"], area: "integrations", kb: 6 });
   Lazy.settings("slack", { id: "w10i-slack", title: () => IT("slkTitle", "Slack: reminders, capture and sending tasks"), html: () => W.slackHTML() });
   cat("w10i-slack", "integrations");
+  // wave Q: Microsoft 365 / Google Workspace through the server (js/integrations/workspace.js, loaded on first use)
+  Lazy.group("workspace", { files: ["js/integrations/workspace.js"], area: "integrations", kb: 9 });
+  Lazy.settings("workspace", { id: "qws-ws", title: () => LX("qws.title", "Microsoft 365 and Google Workspace"), html: () => W.wsHTML() });
+  cat("qws-ws", "integrations");
+  TASK_MENU.push({ html: (t, mb) => (!t.deletedAt && W._h.META().get("qwsLink", false) ? mb("qws-link", esc(LX("qws.linkTitle", "Link a cloud file")), "link") : ""), run: (cm, v, ids) => { if (cm !== "qws-link") return false; Lazy.load("workspace").then(() => W.wsLink(ids[0])); return true; } });
   TASK_MENU.push({
     html: (t, mb) => (!t.deletedAt && W._h.META().get("w10iSlack", false) ? mb("w10i-slack-send", esc(IT("slkSend", "Send to Slack")), "link") : ""),
     run: (cm, v, ids) => { if (cm !== "w10i-slack-send") return false; Lazy.load("slack").then(() => W.slackSend(ids)); return true; },

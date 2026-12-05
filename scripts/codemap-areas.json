@@ -1159,6 +1159,11 @@
    "to": "js/integrations/slack.js",
    "note": "Deferred-items wave (d-integrations): Slack reminders, capture setup and Send to Slack; the Lazy group \"slack\" registered by js/integrations/automation.js."
   },
+  "js/integrations/workspace.js": {
+   "area": "integrations",
+   "to": "js/integrations/workspace.js",
+   "note": "Wave Q (qb): Microsoft 365 and Google Workspace through the sync server (server/src/int-ws.js); the Lazy group \"workspace\" registered by js/integrations/automation.js."
+  },
   "js/integrations/automation.js": {
    "area": "integrations",
    "to": "js/integrations/automation.js",

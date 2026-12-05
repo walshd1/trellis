@@ -21,8 +21,18 @@
  * set and the server requires phishing-resistant MFA, amr must include one of PR_AMR (hwk, swk, phr, phrh). A configured ACR
  * list is sent as acr_values in the authorization request.
  *
+ * Microsoft Entra ID (wave Q, docs/integrations/microsoft-365.md): a single-tenant issuer
+ * (https://login.microsoftonline.com/<tenant id>/v2.0) needs nothing special. A multi-tenant one (…/organizations/v2.0 or
+ * …/common/v2.0) publishes the issuer template https://login.microsoftonline.com/{tenantid}/v2.0 in its discovery document;
+ * the template is accepted only when it equals the configured issuer with its tenant segment replaced by "{tenantid}", and
+ * then every ID token must carry a GUID `tid` whose own issuer (the template with that tid) equals its `iss` exactly, and,
+ * when TRELLIS_SYNC_OIDC_TENANTS is set, `tid` must be on that list. The allowed list may also name Entra object ids
+ * (`oid`, stable across apps) once the tenant is checked.
+ * Google Workspace: TRELLIS_SYNC_OIDC_HOSTED_DOMAIN sends `hd` with the authorization request (a hint only) and requires
+ * the ID token's `hd` claim to equal it (the real check: personal Google accounts carry no `hd`).
+ *
  * Config (src/config.js): oidcIssuer, oidcClientId, oidcClientSecret, oidcRedirectUrl, oidcAllowed, oidcScopes,
- * oidcRequireAmr, oidcRequireAcr.
+ * oidcRequireAmr, oidcRequireAcr, oidcTenants, oidcHostedDomain.
  * API: createOidc({config, clock, fetchImpl}) → {enabled, start({redirectUri}) → {url, state, bind}, callback({state, code,
  * bind, redirectUri}) → {iss, sub, email, amr, acr}; errors are OidcError {code}}; amrCheck(who, config, phishingResistant)
  * → null or a reason. Tests: test/l-oidc.test.js (a fake provider), test/m-webauthn.test.js (amr / acr).
@@ -32,6 +42,8 @@ const { safeJsonParse } = require("./security");
 
 const STATE_TTL_MS = 10 * 60 * 1000, DISCOVERY_TTL_MS = 60 * 60 * 1000, SKEW_S = 60, MAX_PENDING = 1000;
 const ALGS = { RS256: { kty: "RSA" }, ES256: { kty: "EC", crv: "P-256" } };
+const TENANT_SLOT = "{tenantid}"; // Entra's multi-tenant issuer template (wave Q)
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PR_AMR = ["hwk", "swk", "phr", "phrh"]; // phishing-resistant method references (RFC 8176 hwk / swk; phr / phrh as IdPs emit them)
 
 class OidcError extends Error { constructor(code, msg) { super(msg || code); this.code = code; } }
@@ -49,7 +61,29 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
   const enabled = !!(issuer && config.oidcClientId);
   const doFetch = fetchImpl || ((...a) => fetch(...a));
   const pending = new Map(); // state → {nonce, verifier, bindHash, at, redirectUri}
-  let disc = null, discAt = 0, jwks = null;
+  let disc = null, discAt = 0, jwks = null, tmpl = null; // tmpl: the multi-tenant issuer template, when the provider has one
+  const tenants = (config.oidcTenants || []).map(t => String(t).trim().toLowerCase()).filter(Boolean);
+  const hd = String(config.oidcHostedDomain || "").trim().toLowerCase();
+  /** The template is the configured issuer with exactly its tenant segment (organizations, common …) swapped for {tenantid}. */
+  function templateFits(t) {
+    const a = t.split("/"), b = issuer.split("/");
+    if (a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { if (a[i] !== TENANT_SLOT) return false; diff++; }
+    return diff === 1;
+  }
+  /** The ID token's issuer check: the configured issuer, or (multi-tenant) the template filled with the token's GUID tid;
+      then the tenant list and the hosted domain. */
+  function issuerOk(c) {
+    const iss = String(c.iss || "").replace(/\/+$/, "");
+    const tid = typeof c.tid === "string" ? c.tid.toLowerCase() : "";
+    if (tmpl) {
+      if (!GUID_RE.test(tid)) throw new OidcError("bad_iss", "the ID token names no tenant");
+      if (iss !== tmpl.split(TENANT_SLOT).join(tid)) throw new OidcError("bad_iss", "the ID token's issuer does not match its tenant");
+    } else if (iss !== issuer) throw new OidcError("bad_iss", "the ID token is from another issuer");
+    if (tenants.length && !tenants.includes(tid)) throw new OidcError("bad_tenant", "this organisation's directory is not allowed to sign in (TRELLIS_SYNC_OIDC_TENANTS)");
+    if (hd && String(c.hd || "").toLowerCase() !== hd) throw new OidcError("bad_hd", "this Google account is not in the allowed Workspace domain (TRELLIS_SYNC_OIDC_HOSTED_DOMAIN)");
+  }
   /** GET a JSON document from the provider (https or loopback; 1 MB, 10 s). */
   async function getJson(url, init = {}) {
     if (!okUrl(url)) throw new OidcError("provider_url", "the identity provider's address must be https");
@@ -64,7 +98,10 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
   async function discovery() {
     if (disc && clock().getTime() - discAt < DISCOVERY_TTL_MS) return disc;
     const d = await getJson(issuer + "/.well-known/openid-configuration");
-    if (String(d.issuer || "").replace(/\/+$/, "") !== issuer) throw new OidcError("issuer_mismatch", "the discovery document names another issuer");
+    const di = String(d.issuer || "").replace(/\/+$/, "");
+    const t = di.includes(TENANT_SLOT) && templateFits(di) ? di : null; // Entra multi-tenant: …/{tenantid}/v2.0
+    if (di !== issuer && !t) throw new OidcError("issuer_mismatch", "the discovery document names another issuer");
+    tmpl = t;
     for (const k of ["authorization_endpoint", "token_endpoint", "jwks_uri"]) if (!okUrl(d[k])) throw new OidcError("provider_url", `the discovery document's ${k} is missing or not https`);
     disc = d; discAt = clock().getTime(); jwks = null;
     return d;
@@ -88,7 +125,7 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     const ok = crypto.verify("sha256", Buffer.from(parts[0] + "." + parts[1]), h.alg === "ES256" ? { key, dsaEncoding: "ieee-p1363" } : key, Buffer.from(parts[2], "base64url"));
     if (!ok) throw new OidcError("bad_signature", "the ID token's signature does not verify");
     const now = Math.floor(clock().getTime() / 1000);
-    if (String(c.iss || "").replace(/\/+$/, "") !== issuer) throw new OidcError("bad_iss", "the ID token is from another issuer");
+    issuerOk(c);
     const aud = Array.isArray(c.aud) ? c.aud : [c.aud];
     if (!aud.includes(config.oidcClientId)) throw new OidcError("bad_aud", "the ID token is for another client");
     if (aud.length > 1 && c.azp !== config.oidcClientId) throw new OidcError("bad_aud", "the ID token's authorized party is another client");
@@ -114,6 +151,7 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     const u = new URL(d.authorization_endpoint);
     const q = { response_type: "code", client_id: config.oidcClientId, redirect_uri: redirectUri, scope: config.oidcScopes || "openid email profile", state, nonce, code_challenge: b64u(crypto.createHash("sha256").update(verifier).digest()), code_challenge_method: "S256" };
     if ((config.oidcRequireAcr || []).length) q.acr_values = config.oidcRequireAcr.join(" ");
+    if (hd) q.hd = hd; // a hint for Google's account chooser; the ID token's hd claim is what is checked
     for (const [k, v] of Object.entries(q)) u.searchParams.set(k, v);
     return { url: u.toString(), state, bind };
   }
@@ -134,11 +172,12 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     const c = await verifyIdToken(tok.id_token, p.nonce);
     const allowed = (config.oidcAllowed || []).map(s => String(s).trim()).filter(Boolean);
     const email = typeof c.email === "string" ? c.email.toLowerCase() : null;
-    const okSub = allowed.includes(c.sub), okMail = !!email && c.email_verified === true && allowed.map(s => s.toLowerCase()).includes(email);
+    const okOid = typeof c.oid === "string" && GUID_RE.test(String(c.tid || "").toLowerCase()) && allowed.map(s => s.toLowerCase()).includes(c.oid.toLowerCase()); // an Entra object id, once issuerOk checked the tenant
+    const okSub = allowed.includes(c.sub) || okOid, okMail = !!email && c.email_verified === true && allowed.map(s => s.toLowerCase()).includes(email);
     if (!okSub && !okMail) throw new OidcError("not_allowed", "this account is not on the server's list of administrators (TRELLIS_SYNC_OIDC_ALLOWED)");
     const amr = Array.isArray(c.amr) ? c.amr.filter(x => typeof x === "string").slice(0, 20).map(x => x.slice(0, 40)) : [];
     const acr = typeof c.acr === "string" ? c.acr.slice(0, 200) : null;
-    return { iss: issuer, sub: c.sub, email, emailVerified: c.email_verified === true, name: typeof c.name === "string" ? c.name.slice(0, 80) : null, amr, acr };
+    return { iss: String(c.iss || issuer).replace(/\/+$/, ""), tid: typeof c.tid === "string" ? c.tid.toLowerCase() : null, hd: typeof c.hd === "string" ? c.hd.toLowerCase() : null, sub: c.sub, email, emailVerified: c.email_verified === true, name: typeof c.name === "string" ? c.name.slice(0, 80) : null, amr, acr };
   }
   return { enabled, issuer, start, callback, verifyIdToken, _pending: pending };
 }
