@@ -65,7 +65,7 @@ t("W12C-N04", "builds drop the CDN preloads (they load the vendored copies) and 
 t("W12C-N05", "the 6 security strings and the w12c strings are translated in all 29 locales", () => {
   const D = path.join(APP, "locales"); const en = JSON.parse(fs.readFileSync(path.join(D, "en.json"), "utf8"));
   const keys = ["rtc.aiRemote", "rtc.aiRemoteUnknown", "w10i.shaOfCode", "w10i.shaOfFiles", "w10i.shaOfZip", "w10i.shaPinOk"].concat(Object.keys(en).filter(k => k.startsWith("w12c.")));
-  const codes = fs.readdirSync(D).filter(f => f.endsWith(".json") && f !== "en.json" && f !== "pending.json");
+  const codes = fs.readdirSync(D).filter(f => f.endsWith(".json") && !["en.json", "pending.json", "lazy.json"].includes(f));
   assert.strictEqual(codes.length, 29);
   for (const f of codes) { const L = JSON.parse(fs.readFileSync(path.join(D, f), "utf8")); for (const k of keys) { assert.ok(typeof L[k] === "string" && L[k], f + " " + k); for (const ph of (en[k].match(/\{\w+\}/g) || [])) assert.ok(L[k].includes(ph), f + " " + k + " keeps " + ph); } }
   const pend = JSON.parse(fs.readFileSync(path.join(D, "pending.json"), "utf8")).keys;

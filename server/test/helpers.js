@@ -24,7 +24,7 @@ async function startApp(env = {}, opts = {}) {
     let json = null; try { json = text ? JSON.parse(text) : null; } catch { json = null; }
     return { status: res.status, json, text, headers: res.headers };
   };
-  const close = async () => { await new Promise(r => app.server.close(r)); fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }; // retries: a write still landing as the server closes made rmdir fail (ENOTEMPTY)
+  const close = async () => { await new Promise(r => app.server.close(r)); fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); }; // retries: a write still landing as the server closes made rmdir fail (ENOTEMPTY)
   return { app, base, api, close, dataDir, config };
 }
 

@@ -408,7 +408,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       const res = await Promise.all(parts.map((p, k) => askBatch(b, s, p, now, of > 1 ? { batch: k + 1, of } : null, deadline)));
       const rej = res.find(r => r.kind === "reject");
       if (rej) { noteBefore(ns, "rejected", now); throw new HttpError(409, "rejected by the before-write hook: " + rej.reason, { error: "rejected by the before-write hook", reason: rej.reason }); }
-      const bad = res.find(r => r.kind === "fail");
+      const bad = res.find(r => r.kind === "fail" && r.reason === "timeout") || res.find(r => r.kind === "fail"); // a missed deadline is the reason to report
       if (bad) {
         if (logger) logger.warn("before-write hook did not answer: write refused", { reason: bad.reason });
         noteBefore(ns, bad.reason, now);
@@ -445,7 +445,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       if (r.ok && status !== 204) txt = await Promise.race([r.text(), new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error("timeout"), { code: "TIMEOUT" })), Math.max(0, deadline - Date.now())); })]).finally(() => clearTimeout(timer));
       if (Date.now() > deadline) return { kind: "fail", reason: "timeout" };
     } catch (e) {
-      return { kind: "fail", reason: e && e.code === "TIMEOUT" ? "timeout" : "unreachable" };
+      return { kind: "fail", reason: (e && e.code === "TIMEOUT") || Date.now() >= deadline ? "timeout" : "unreachable" }; // an error after the deadline is the deadline's
     }
     if (status < 200 || status >= 300) return { kind: "fail", reason: `HTTP ${status}` };
     // R12 (info): fail closed. 204 or an empty body passes; a body that is not a JSON object (a captive portal's login
