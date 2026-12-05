@@ -153,6 +153,18 @@ What only you can do:
 - **Backups:** schedule `trellis-sync-server backup` (for example nightly); otherwise the "backup too old" alert fires.
 - **Ongoing:** review `.trivyignore` entries when they expire.
 
+### Optional: Nextcloud, openDesk and La Suite
+Built and tested against local fakes only ([integrations/nextcloud.md](integrations/nextcloud.md),
+[integrations/opendesk-lasuite.md](integrations/opendesk-lasuite.md)). What only you can do:
+- **Try it on a real Nextcloud:** sign in with Login Flow, sync one task list and one calendar both ways, link a file,
+  run a backup, and disconnect (check the app password is gone under Nextcloud's Security settings).
+- **Talk bot:** a Nextcloud administrator runs `occ talk:bot:install` with a 40 to 128 character secret and enables the
+  bot in a conversation; then send a test from Settings.
+- **Matrix:** make a bot account on your homeserver (or Tchap, if allowed), join it to a room, and paste its token.
+- **Single sign-on presets:** register a client in Keycloak (openDesk) or with ProConnect (La Suite: integration
+  environment first), set `TRELLIS_SYNC_OIDC_PRESET` and the issuer, client id and secret, and try an admin sign-in.
+- **Open-Xchange:** connect an OX account as "Other CalDAV account" and check task lists and calendars.
+
 ## Known gaps that are not blocking
 
 - **Passkey unlock of encrypted device data is not built.** With encryption at rest on, unlock with the lock passphrase;

@@ -21,6 +21,7 @@ const { createIcsFetcher } = require("./fetch-ics");
 const { createSafeFetch } = require("./safe-fetch"); // SSRF-safe outgoing requests (audit round 8)
 const { importTaskwarrior } = require("./tw-import"); // POST /v1/import: Taskwarrior JSON through the app's import plan
 const { createWebdavProxy } = require("./webdav-proxy"); // /v1/webdav: the web page's WebDAV folder through this server
+const { createNextcloud } = require("./int-nextcloud"); // wave Q: Nextcloud / CalDAV accounts, Talk and Matrix notices, suite presets
 const { createLinkPreview } = require("./link-preview");
 const { createUnsplash } = require("./unsplash");
 const { createConverter } = require("./convert"); // optional LibreOffice conversion (POST /v1/convert), off by default
@@ -125,6 +126,7 @@ function createApp(config, opts = {}) {
   const webapp = createWebApp(config.webDir || null);
   const broker = createBroker(service, config, clock);
   const webdav = createWebdavProxy({ store, config, fetchImpl: opts.webdavFetch || null, lookup: opts.icsLookup || null });
+  const nextcloud = createNextcloud({ store, service, config, clock, logger, audit, integrations, fetchImpl: opts.nextcloudFetch || null, lookup: opts.icsLookup || null }); // src/int-nextcloud.js
   const prsync = createPrSync({ fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, allowHosts: config.sourceAllowHosts });
   const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
   const oauthGoogle = createOAuthGoogle({ config });
@@ -448,6 +450,8 @@ function createApp(config, opts = {}) {
       if (auth.kind !== "full") throw new HttpError(403, "the WebDAV relay is for the server's own tokens");
       return webdav.route(req, res, { seg, M, ns, readJson, send });
     }
+
+    if (seg[0] === "nextcloud" || seg[0] === "chat-notify" || seg[0] === "suites") return nextcloud.route(req, res, { seg, M, ns, q, auth, readJson, send }); // wave Q (src/int-nextcloud.js)
 
     // ---- projects ----
     if ((seg[0] === "areas" || seg[0] === "sections") && await handleAreasSections({ M, seg, q, ns, req, res, service, readJson, send, config, truthy })) return;
@@ -996,7 +1000,7 @@ function createApp(config, opts = {}) {
   if (live) { const c1 = server.close.bind(server); server.close = function (cb) { live.closeAll(); return c1(cb); }; } // and live streams
   if (signal) { const c2 = server.close.bind(server); server.close = function (cb) { signal.close(); return c2(cb); }; } // and waiting signalling reads
   { const c3 = server.close.bind(server); server.close = function (cb) { imap.stop(); return c3(cb); }; } // IMAP watchers end with the server
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha,
+  return { server, store, service, broker, mcp, caldav, integrations, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };
 }

@@ -7,6 +7,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Nextcloud and CalDAV (wave Q): Login Flow v2 sign-in; task lists (VTODO) and one calendar per account sync both ways
+  with ETags and sync tokens; link Nextcloud files to tasks; daily backups to a Nextcloud folder; a Deck source from the
+  same sign-in; reminders and a daily digest in Nextcloud Talk (signed bot) or Matrix; any other CalDAV server such as
+  Open-Xchange. Sign-in presets `TRELLIS_SYNC_OIDC_PRESET` (keycloak, nextcloud, proconnect) and
+  `TRELLIS_SYNC_OIDC_CLAIMS`; `TRELLIS_SYNC_NEXTCLOUD=0` turns it all off. See docs/integrations/nextcloud.md and
+  docs/integrations/opendesk-lasuite.md.
 - Sync server warm standby (high availability, step 1): `GET /ready` (and `ready`, `role`, `epoch` in `/v1/health`); a
   second server with `TRELLIS_SYNC_ROLE=standby` (or `trellis-sync-server standby --from URL`) copies the primary through a
   token-protected replication API (`TRELLIS_SYNC_REPLICA_TOKEN`) and reports its lag; `trellis-sync-server promote` or the
