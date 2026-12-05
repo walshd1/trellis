@@ -23,7 +23,12 @@ H.run(async () => {
     ok(await ev(() => { W11X.scrub(document.querySelector(".dxe-embed")); return !!document.querySelector(".dxe-embed iframe"); }), "the safety net keeps the vouched frame");
     ok(await ev(async () => { const d = document.createElement("div"); d.innerHTML = '<iframe class="dxe-frame" src="https://evil.example/x" data-dxe-src="https://evil.example/x" sandbox="allow-scripts"></iframe><iframe src="https://www.youtube-nocookie.com/embed/x"></iframe>'; document.body.appendChild(d); await new Promise(r => setTimeout(r, 50)); const n = d.querySelectorAll("iframe").length; d.remove(); return n === 0; }), "any other iframe is still removed");
     await typeIn(p, pid, ["Enter"]);
-    await ev(() => { const ed = [...document.querySelectorAll("#viewBody .afp-seg [contenteditable=true]")].pop(); const dt = new DataTransfer(); dt.setData("text/plain", "https://vimeo.com/76979871"); ed.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }); await wait(400);
+    // paste where the caret is, once it is on the new empty line (the editor redraws after the frame loads: the last editable
+    // element is not always the one holding the caret), and wait for the page to store the embed
+    const caretLine = () => { const s = getSelection(); let n = s && s.rangeCount ? s.getRangeAt(0).startContainer : null; const ed = n && (n.nodeType === 1 ? n : n.parentElement).closest("#viewBody .afp-seg .afe-ed[contenteditable=true]"); while (n && ed && n.parentElement !== ed) n = n.parentElement; return ed && n && n.tagName === "P" && !n.textContent.trim() ? { ed, n } : null; };
+    await p.waitForFunction(`(${caretLine})()`, null, { timeout: 5000 }).catch(() => {});
+    await ev(`(() => { const c = (${caretLine})(); const ed = c ? c.n : [...document.querySelectorAll("#viewBody .afp-seg [contenteditable=true]")].pop(); const dt = new DataTransfer(); dt.setData("text/plain", "https://vimeo.com/76979871"); ed.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); })()`);
+    await p.waitForFunction(id => { if (window.W9P && W9P.flush) W9P.flush(); return /\(https:\/\/vimeo\.com\/76979871 "embed"\)/.test(AFP.get(id).body); }, pid, { timeout: 5000 }).catch(() => {});
     ok(/\(https:\/\/vimeo\.com\/76979871 "embed"\)/.test(await body(p, pid)), "pasting a Vimeo address on an empty line embeds it");
   });
 
