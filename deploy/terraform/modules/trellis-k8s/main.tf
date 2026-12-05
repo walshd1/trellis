@@ -107,27 +107,67 @@ resource "kubernetes_secret_v1" "trellis" {
   }
 }
 
-resource "kubernetes_manifest" "cluster_issuer" {
-  count = var.cluster_issuer.create ? 1 : 0
-  manifest = {
-    apiVersion = "cert-manager.io/v1"
-    kind       = "ClusterIssuer"
-    metadata   = { name = var.cluster_issuer.name }
-    # one of the two issuer kinds (a one-element list each, so the object types stay apart)
-    spec = merge(concat(
-      [for _ in(var.cluster_issuer.type == "acme" ? [1] : []) : {
-        acme = {
-          email               = var.cluster_issuer.acme_email
-          server              = var.cluster_issuer.acme_server
-          privateKeySecretRef = { name = "${var.cluster_issuer.name}-account" }
-          solvers             = [{ http01 = { ingress = { ingressClassName = var.ingress.class_name } } }]
-        }
-      }],
-      [for _ in(var.cluster_issuer.type == "ca" ? [1] : []) : {
-        ca = { secretName = var.cluster_issuer.ca_secret_name }
-      }]
-    )...)
-  }
+# ---------------------------------------------------------------- optional ingress controller and cert-manager
+# For clusters without a managed ingress (EU providers, bare metal): Traefik (MIT) behind the provider's load balancer
+# and cert-manager (Apache-2.0) for ACME or internal-CA certificates.
+resource "helm_release" "traefik" {
+  count            = var.ingress_controller.install ? 1 : 0
+  name             = "traefik"
+  namespace        = "traefik"
+  create_namespace = true
+  repository       = "https://traefik.github.io/charts"
+  chart            = "traefik"
+  version          = var.ingress_controller.chart_version
+  atomic           = true
+  wait             = true
+  values = [yamlencode({
+    ingressClass = { enabled = true, isDefaultClass = false, name = var.ingress.class_name }
+    service      = { type = var.ingress_controller.service_type, annotations = var.ingress_controller.service_annotations }
+    ports = {
+      web = merge(
+        { redirections = { entryPoint = { to = "websecure", scheme = "https", permanent = true } } },
+        var.ingress_controller.node_ports == null ? {} : { nodePort = var.ingress_controller.node_ports.web }
+      )
+      # live-update streams stay open: no read timeout on the TLS entry point
+      websecure = merge(
+        { transport = { respondingTimeouts = { readTimeout = 0, idleTimeout = 3600 } } },
+        var.ingress_controller.node_ports == null ? {} : { nodePort = var.ingress_controller.node_ports.websecure }
+      )
+    }
+    securityContext    = { readOnlyRootFilesystem = true, allowPrivilegeEscalation = false, capabilities = { drop = ["ALL"] } }
+    podSecurityContext = { runAsNonRoot = true, runAsUser = 65532, runAsGroup = 65532, seccompProfile = { type = "RuntimeDefault" } }
+    globalArguments    = ["--global.checknewversion=false", "--global.sendanonymoususage=false"]
+  })]
+}
+
+resource "helm_release" "cert_manager" {
+  count            = var.cert_manager.install ? 1 : 0
+  name             = "cert-manager"
+  namespace        = "cert-manager"
+  create_namespace = true
+  repository       = var.cert_manager.repository
+  chart            = "cert-manager"
+  version          = var.cert_manager.chart_version
+  atomic           = true
+  wait             = true
+  values           = [yamlencode({ crds = { enabled = true }, prometheus = { enabled = false } })]
+}
+
+# The ClusterIssuer comes from a one-object local chart, so it is created at apply time after the CRDs exist.
+resource "helm_release" "cluster_issuer" {
+  count     = var.cluster_issuer.create ? 1 : 0
+  name      = "${var.release_name}-issuer"
+  namespace = var.cert_manager.install ? "cert-manager" : var.namespace
+  chart     = "${path.module}/charts/cluster-issuer"
+  values = [yamlencode({
+    name             = var.cluster_issuer.name
+    type             = var.cluster_issuer.type
+    acmeEmail        = var.cluster_issuer.acme_email
+    acmeServer       = var.cluster_issuer.acme_server
+    ingressClassName = var.ingress.class_name
+    caSecretName     = var.cluster_issuer.ca_secret_name
+  })]
+  depends_on = [helm_release.cert_manager, kubernetes_namespace_v1.trellis]
 }
 
 resource "helm_release" "trellis" {
@@ -144,5 +184,5 @@ resource "helm_release" "trellis" {
   max_history      = 10
   values           = compact([yamlencode(local.values), var.extra_values])
 
-  depends_on = [kubernetes_namespace_v1.trellis, kubernetes_secret_v1.trellis, kubernetes_manifest.cluster_issuer]
+  depends_on = [kubernetes_namespace_v1.trellis, kubernetes_secret_v1.trellis, helm_release.cluster_issuer, helm_release.traefik]
 }

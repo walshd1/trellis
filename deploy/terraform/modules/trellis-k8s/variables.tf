@@ -261,3 +261,46 @@ variable "backup" {
     error_message = "backup.options must not hold credentials; use credentials_secret or workload identity."
   }
 }
+
+variable "ingress_controller" {
+  description = "Install Traefik as the ingress controller (class = ingress.class_name) behind a LoadBalancer Service; service_annotations select the provider's load balancer options (or NodePort / ClusterIP for MetalLB-less bare metal)."
+  type = object({
+    install             = optional(bool, false)
+    chart_version       = optional(string, "36.3.0")
+    service_type        = optional(string, "LoadBalancer")
+    service_annotations = optional(map(string), {})
+    # fixed node ports when service_type is NodePort (an external load balancer targets them)
+    node_ports = optional(object({ web = number, websecure = number }))
+  })
+  default = {}
+}
+
+variable "cert_manager" {
+  description = "Install cert-manager (with its CRDs) for the ClusterIssuer. repository may point at an internal mirror (air-gapped)."
+  type = object({
+    install       = optional(bool, false)
+    chart_version = optional(string, "v1.18.2")
+    repository    = optional(string, "https://charts.jetstack.io")
+  })
+  default = {}
+}
+
+variable "backup_credentials" {
+  description = "Object storage keys for the backup CronJob when the target has no workload identity, as RCLONE_CONFIG_BACKUP_* variables (e.g. { RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID = ..., RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY = ... }). Ephemeral and write-only: stored in a Secret, never in state."
+  type        = map(string)
+  default     = {}
+  sensitive   = true
+  ephemeral   = true
+}
+
+variable "backup_credentials_revision" {
+  description = "Bump to rewrite the backup credentials Secret."
+  type        = number
+  default     = 1
+}
+
+variable "use_backup_credentials" {
+  description = "Create the backup credentials Secret from backup_credentials (the map is ephemeral and cannot decide resource counts, hence this switch)."
+  type        = bool
+  default     = false
+}

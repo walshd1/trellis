@@ -45,7 +45,7 @@ run "single_mode" {
     error_message = "tokens must never appear in chart values"
   }
   assert {
-    condition     = length(kubernetes_manifest.cluster_issuer) == 0
+    condition     = length(helm_release.cluster_issuer) == 0 && length(helm_release.traefik) == 0
     error_message = "no ClusterIssuer unless asked"
   }
 }
@@ -162,4 +162,33 @@ run "backup_refuses_credentials_in_options" {
     backup = { enabled = true, bucket = "b", options = { secret_access_key = "nope" } }
   }
   expect_failures = [var.backup]
+}
+
+run "eu_cluster_with_traefik_cert_manager_and_s3_keys" {
+  command = plan
+  variables {
+    ingress            = { class_name = "traefik" }
+    ingress_controller = { install = true }
+    cert_manager       = { install = true }
+    cluster_issuer     = { create = true, acme_email = "ops@example.com" }
+    backup = {
+      enabled = true
+      bucket  = "trellis-backups"
+      options = { provider = "Other", endpoint = "https://fsn1.your-objectstorage.com" }
+    }
+    use_backup_credentials = true
+    backup_credentials     = { RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID = "fake", RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY = "fake" }
+  }
+  assert {
+    condition     = yamldecode(helm_release.cluster_issuer[0].values[0]).ingressClassName == "traefik" && yamldecode(helm_release.cluster_issuer[0].values[0]).type == "acme"
+    error_message = "ACME issuer through the Traefik class"
+  }
+  assert {
+    condition     = yamldecode(helm_release.traefik[0].values[0]).ports.web.redirections.entryPoint.to == "websecure"
+    error_message = "HTTP must redirect to HTTPS"
+  }
+  assert {
+    condition     = length(kubernetes_secret_v1.backup_credentials) == 1 && !contains([for e in kubernetes_cron_job_v1.backup["0"].spec[0].job_template[0].spec[0].template[0].spec[0].container[0].env : e.name], "RCLONE_CONFIG_BACKUP_ENV_AUTH")
+    error_message = "keys come from the write-only Secret, not workload identity"
+  }
 }

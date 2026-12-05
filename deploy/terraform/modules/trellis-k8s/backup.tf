@@ -7,15 +7,29 @@
 locals {
   backup_on = var.backup.enabled
   # the chart's fullname: release name, or <release>-trellis when the release name does not contain "trellis"
-  fullname          = substr(strcontains(var.release_name, "trellis") ? var.release_name : "${var.release_name}-trellis", 0, 50)
-  backup_node_count = var.mode == "cluster" ? var.cluster_nodes : 1
-  backup_targets    = local.backup_on ? { for i in range(local.backup_node_count) : tostring(i) => "${local.fullname}-${var.backup.component}-${i}" } : {}
+  fullname           = substr(strcontains(var.release_name, "trellis") ? var.release_name : "${var.release_name}-trellis", 0, 50)
+  backup_node_count  = var.mode == "cluster" ? var.cluster_nodes : 1
+  backup_targets     = local.backup_on ? { for i in range(local.backup_node_count) : tostring(i) => "${local.fullname}-${var.backup.component}-${i}" } : {}
+  credentials_secret = var.use_backup_credentials ? "${local.fullname}-backup-credentials" : var.backup.credentials_secret
   rclone_env = merge(
     { RCLONE_CONFIG_BACKUP_TYPE = var.backup.remote_type },
     # workload identity unless keys come from a Secret (rclone env_auth: AWS web identity, GCE metadata, Azure WI)
-    var.backup.credentials_secret == "" ? { RCLONE_CONFIG_BACKUP_ENV_AUTH = "true" } : {},
+    local.credentials_secret == "" ? { RCLONE_CONFIG_BACKUP_ENV_AUTH = "true" } : {},
     { for k, v in var.backup.options : "RCLONE_CONFIG_BACKUP_${upper(k)}" => v }
   )
+}
+
+resource "kubernetes_secret_v1" "backup_credentials" {
+  count = local.backup_on && var.use_backup_credentials ? 1 : 0
+  metadata {
+    name      = "${local.fullname}-backup-credentials"
+    namespace = var.namespace
+    labels    = { "app.kubernetes.io/part-of" = "trellis", "app.kubernetes.io/component" = "backup" }
+  }
+  type             = "Opaque"
+  data_wo          = var.backup_credentials
+  data_wo_revision = var.backup_credentials_revision
+  depends_on       = [kubernetes_namespace_v1.trellis]
 }
 
 resource "kubernetes_service_account_v1" "backup" {
@@ -124,7 +138,7 @@ resource "kubernetes_cron_job_v1" "backup" {
                 value = "/tmp"
               }
               dynamic "env_from" {
-                for_each = var.backup.credentials_secret == "" ? [] : [var.backup.credentials_secret]
+                for_each = local.credentials_secret == "" ? [] : [local.credentials_secret]
                 content {
                   secret_ref {
                     name = env_from.value
@@ -178,5 +192,5 @@ resource "kubernetes_cron_job_v1" "backup" {
       }
     }
   }
-  depends_on = [helm_release.trellis]
+  depends_on = [helm_release.trellis, kubernetes_secret_v1.backup_credentials]
 }
