@@ -260,10 +260,11 @@ let lkP = null;
 ["keydown", "keyup", "keypress", "copy", "cut", "paste", "dragover", "drop"].forEach(n => window.addEventListener(n, e => { if (!isLocked()) return; e.stopImmediatePropagation(); if (n[0] === "d") e.preventDefault(); else if (n === "keydown") try { AppLock.key(e); } catch (x) { /* not loaded yet */ } }, true));
 /** Load the encryption-at-rest code (js/core/storage.js loadAtRest), then lib/applock.js and js/security/applock.js once,
  * in order; resolves to AppLock (a failed load rejects and lets the next call try again). */
-const appLock = () => lkP || (lkP = ["lib/applock.js", "js/security/applock.js"].reduce((p, src) => p.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { lkP = null; rej(new Error(src)); }; document.head.appendChild(s); })), TrellisStorage.loadAtRest().catch(() => null)).then(() => AppLock));
+const appLock = () => lkP || (lkP = ["lib/applock.js", "js/security/applock.js"].reduce((p, src) => p.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { lkP = null; rej(Error(src)); }; document.head.appendChild(s); })), TrellisStorage.loadAtRest().catch(String)).then(() => AppLock));
 if (isLocked()) appLock();
 window.addEventListener("storage", e => { if (e.key === "trellis-lock-v1" && e.newValue && !lkP) appLock(); }); // a lock set in another tab
-SETTINGS_SECTIONS.push({ id: "lock", title: () => L("lock.title"), html: () => { let h = ""; try { h = AppLock.html(); } catch (e) { appLock().then(A => A.fill()); } return `<div id="lkSet">${h}</div>`; } });
+// (a failed load, e.g. the server that serves the page is down, leaves the section empty and the next render tries again: no unhandled rejection)
+SETTINGS_SECTIONS.push({ id: "lock", title: () => L("lock.title"), html: () => { let h = ""; try { h = AppLock.html(); } catch (e) { appLock().then(A => A.fill(), String); } return `<div id="lkSet">${h}</div>`; } });
 PALETTE_PROVIDERS.push(() => [{ group: "Commands", label: () => L("lock.now"), hint: "Ctrl+Shift+L", run: () => setTimeout(() => appLock().then(A => A.lockNow()), 0) }]);
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === "KeyL" && !e.defaultPrevented) { e.preventDefault(); appLock().then(A => A.lockNow()); } });
 /* Hooks.ask("render:guard") (false: skip the render), then "render:before" / "render:after" first and last in the render, locked

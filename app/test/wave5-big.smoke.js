@@ -362,10 +362,20 @@ const T = async (id, fn, o = {}) => {
   await T("W5B-S09", async ({ p, ev, ok, go, wait }) => {
     await go("settings/data");
     ok(/Import by signing in: Trello and Microsoft To Do/.test(await p.locator("#viewBody").innerText()), "Settings → Data offers sign-in imports");
-    await p.fill('form[data-form="w5b-tr-key"] input[name="key"]', "0123456789abcdef0123456789abcdef"); await p.click('form[data-form="w5b-tr-key"] button'); await wait(150);
-    await ev(() => { W5BUI.test.noRedirect = true; }); await p.click('[data-act="w5b-tr-signin"]'); await wait(100);
+    // type into the Trello form and Save until the value is stored: the Settings page can still redraw (its Lazy sections load
+    // and refresh it) between the fill and the click on a busy machine, which empties the field before it is saved
+    const trSave = async (name, value) => {
+      for (let i = 0; i < 5; i++) {
+        await p.fill(`form[data-form="w5b-tr-key"] input[name="${name}"]`, value); await p.click('form[data-form="w5b-tr-key"] button');
+        if (await p.waitForFunction(([k, v]) => (TrellisStorage.meta.get("w5bTrello", {}) || {})[k] === v, [name, value], { timeout: 3000 }).then(() => true, () => false)) return;
+      }
+      throw new Error("the Trello " + name + " was never saved");
+    };
+    await trSave("key", "0123456789abcdef0123456789abcdef");
+    await ev(() => { W5BUI.test.noRedirect = true; }); await p.click('[data-act="w5b-tr-signin"]');
+    await p.waitForFunction(() => !!W5BUI.imports.lastAuth, null, { timeout: 5000 }).catch(() => {});
     ok(/^https:\/\/trello\.com\/1\/authorize\?.*scope=read.*key=0123456789abcdef/.test(await ev(() => W5BUI.imports.lastAuth)), "Sign in with Trello opens Trello's authorize page (read only)");
-    await p.fill('form[data-form="w5b-tr-key"] input[name="token"]', "f".repeat(64)); await p.click('form[data-form="w5b-tr-key"] button'); await wait(150);
+    await trSave("token", "f".repeat(64));
     await p.click('[data-act="w5b-tr-boards"]'); await p.waitForSelector('#viewBody select[name="w5b-tr-board"]', { timeout: 5000 });
     await p.click('[data-act="w5b-tr-import"]'); await p.waitForFunction(() => /Import from Trello/.test((document.querySelector("#modalWrap") || {}).innerText || ""), null, { timeout: 5000 });
     ok(/2\s*new tasks/.test(await p.locator("#modalWrap").innerText()), "the usual import preview opens");

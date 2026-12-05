@@ -182,18 +182,18 @@ const count = (ev, sys) => ev(s => Object.values(S.tasks).filter(t => !t.deleted
     await p.clock.fastForward(23 * 3600e3); await wait(400);
     ok(await ev(() => IOXUI.list.length) === 1 && await ev(() => IOXUI.backups) === before, "a day later with no changes: skipped (identical data)");
     await ev(() => createTask({ title: "Second day task", status: "next" }));
-    await p.clock.fastForward(25 * 3600e3); await wait(500);
+    await p.clock.fastForward(25 * 3600e3); await p.waitForFunction(() => IOXUI.list.length >= 2, null, { timeout: 10000 }).catch(() => {}); // the backup is written to IndexedDB: async
     ok(await ev(() => IOXUI.list.length) === 2, "a day later with changes: a second backup");
     await go("settings/data");
     await p.selectOption('#viewBody select[data-act-change="io-bk-set"][data-k="every"]', "hour");
     ok(await ev(() => JSON.parse(localStorage.getItem("trellis-layout-v1")).ioBackup.every === "hour"), "frequency setting saved (per device)");
-    for (let i = 0; i < 4; i++) { await ev(i => createTask({ title: "Hourly " + i, status: "next" }), i); await p.clock.fastForward(3600e3 + 60e3); await p.clock.fastForward(10 * 60e3); await wait(400); }
+    for (let i = 0; i < 4; i++) { await ev(i => createTask({ title: "Hourly " + i, status: "next" }), i); await p.clock.fastForward(3600e3 + 60e3); await p.clock.fastForward(10 * 60e3); await p.waitForFunction(n => IOXUI.list.length >= n, 3 + i, { timeout: 10000 }).catch(() => {}); }
     ok(await ev(() => IOXUI.list.length) === 6, "hourly backups accumulate: " + await ev(() => IOXUI.list.length));
-    await p.selectOption('#viewBody select[data-act-change="io-bk-set"][data-k="keep"]', "3"); await wait(500);
+    await p.selectOption('#viewBody select[data-act-change="io-bk-set"][data-k="keep"]', "3"); await p.waitForFunction(() => IOXUI.list.length <= 3, null, { timeout: 10000 }).catch(() => {});
     ok(await ev(() => IOXUI.list.length) === 3, "keep 3 rotates out the oldest");
     await go("settings/data");
     ok(/Automatic backup/.test(await p.locator("#viewBody").innerText()) && await p.locator('#viewBody [data-act="io-bk-restore"]').count() === 3, "listed in Settings with Restore");
-    await p.click('#viewBody [data-act="io-bk-now"]'); await wait(400);
+    await p.click('#viewBody [data-act="io-bk-now"]'); await p.waitForFunction(() => IOXUI.list.length && IOXUI.list[0].label === "manual", null, { timeout: 10000 }).catch(() => {});
     ok(await ev(() => IOXUI.list.length === 3 && IOXUI.list[0].label === "manual"), "Back up now");
     await p.locator('#viewBody [data-act="io-bk-dl"]').first().click(); await wait(200);
     const dl = await ev(() => { const s = IOXUI.saved[IOXUI.saved.length - 1]; const v = Importers.backup(s.text); return { name: s.filename, ok: v.ok, n: v.summary && v.summary.tasks }; });
@@ -201,7 +201,13 @@ const count = (ev, sys) => ev(s => Object.values(S.tasks).filter(t => !t.deleted
     // restore the oldest kept backup (before "Hourly 3")
     const target = await ev(() => IOXUI.list[IOXUI.list.length - 1].id);
     await ev(() => { Object.values(S.tasks).filter(t => /Hourly|Second day/.test(t.title)).forEach(t => purgeTask(t.id)); });
-    const b = p.locator(`#viewBody [data-act="io-bk-restore"][data-v="${target}"]`); await b.click(); await b.click(); await wait(500);
+    // purging redraws Settings: a first click on the button before that redraw armed a button the redraw then replaced, and
+    // the second click only armed the new one. Click until the current button is armed, then confirm on the armed button,
+    // and wait for the restore (it reads IndexedDB and loads the importers first)
+    const sel = `#viewBody [data-act="io-bk-restore"][data-v="${target}"]`;
+    for (let i = 0; i < 5; i++) { await p.click(sel); if (await p.waitForSelector(sel + "[data-confirm]", { timeout: 2000 }).then(() => true, () => false)) break; }
+    await p.click(sel + "[data-confirm]");
+    await p.waitForFunction(() => Object.values(S.tasks).some(t => t.title === "Second day task") && Object.values(S.tasks).some(t => t.title === "Hourly 0"), null, { timeout: 10000 }).catch(() => {});
     ok(await ev(() => Object.values(S.tasks).some(t => t.title === "Second day task") && Object.values(S.tasks).some(t => t.title === "Hourly 0")), "restore brings deleted tasks back (two-click confirm)");
     ok(await ev(() => (recoverySnapshots() || []).some(s => /restoring a backup/.test(s.label))), "a recovery snapshot is taken before restoring");
     await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await p.waitForFunction(() => IOXUI.list.length >= 3, null, { timeout: 10000 }).catch(() => {});

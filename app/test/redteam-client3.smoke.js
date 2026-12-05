@@ -86,10 +86,20 @@ const FAKE_MERMAID = () => {
     const id = await ev(notes => createTask({ title: "diagrams", status: "reference", notes }).id, notes);
     // a 10 ms ticker measures the longest main-thread stall from opening the note until its diagrams are drawn
     await ev(() => { window.__gap = 0; let last = performance.now(); window.__tick = setInterval(() => { const t = performance.now(); window.__gap = Math.max(window.__gap, t - last); last = t; }, 10); });
+    // the Lazy groups that load when the browser is idle redraw the whole page when they arrive ("plugins" does), drawing the
+    // drawer's notes preview anew; on a busy machine that came seconds after the drawer opened: load them first
+    await ev(() => Promise.all(Lazy.list().filter(g => g.eager && Lazy.on(g.id)).map(g => Lazy.load(g.id).catch(() => {}))));
     await ev(id => { S.ui.notesMode = {}; openDrawer(id); }, id);
     await p.waitForSelector("#d-notes-preview .afe-mermaid");
+    await ev(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); // and the redraw openDrawer asks for
     await ev(() => { window.__gap = 0; const all = document.querySelectorAll("#d-notes-preview .afe-mermaid"); all[all.length - 1].scrollIntoView({ block: "center" }); }); // diagrams render once in view
-    await p.waitForFunction(() => document.querySelectorAll("#d-notes-preview .afe-mermaid[data-state=ok]").length === 3, null, { timeout: 15000 }); // one at a time: slow on a busy CI runner (the stall is measured separately)
+    // one at a time: slow on a busy CI runner (the stall is measured separately). The drawer can still redraw its notes
+    // preview after the scroll (new diagram elements, scrolled back to the top, below the fold): keep the last one in view
+    await p.waitForFunction(() => {
+      const all = document.querySelectorAll("#d-notes-preview .afe-mermaid"); if (document.querySelectorAll("#d-notes-preview .afe-mermaid[data-state=ok]").length === 3) return true;
+      const last = all[all.length - 1]; if (last && last !== window.__rtcLast) { window.__rtcLast = last; last.scrollIntoView({ block: "center" }); }
+      return false;
+    }, null, { timeout: 15000, polling: 100 });
     const gap = await ev(() => { clearInterval(window.__tick); return Math.round(window.__gap); });
     const M = await ev(() => window.__mmd);
     ok(!M.calls.some(s => s.length > 4000 || (s.match(/-->/g) || []).length > 100) && M.calls.length === 3, "opening the note never hands the PoC diagram to Mermaid (" + M.calls.length + " small renders)");

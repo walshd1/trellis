@@ -60,7 +60,9 @@ const read = f => { try { return fs.readFileSync(f, "utf8"); } catch (e) { retur
     await ev(o => { TrellisStorage.meta.set("w5dServer", { url: o.p, backupUrl: o.s, token: o.t }); TrellisStorage.meta.set("sync", { provider: "selfhosted-web" }); createTask({ title: "HA one", status: "next" }); }, { p: baseP, s: baseS, t: TOKEN });
     ok((await sync()) === "ok", "the device syncs to the primary");
     ok(await ev(() => !W5D.viaBackup()), "through the main address");
-    await ev(() => go("settings/sync")); await sleep(500); // loads Settings → Sync while the page's own server is up
+    // loads Settings → Sync while the page's own server is up, with its lazily loaded parts (the app lock section loads
+    // lib/applock.js and js/security/applock.js): killing the server while they were still loading failed those loads
+    await ev(() => go("settings/sync")); await p.waitForFunction(() => typeof AppLock !== "undefined", null, { timeout: 30000 }).catch(() => {}); await sleep(500);
     ok(await ev(() => !!document.querySelector('input[data-act-change="w5d-srv"][data-k="backupUrl"]')), "Settings → Sync has the backup server address field");
     ok(!!(await until(() => read(path.join(dataS, NS, "data.json")).includes("HA one"))), "the standby copied the library");
 
