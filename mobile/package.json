@@ -2,8 +2,11 @@
   "name": "trellis-mobile",
   "private": true,
   "version": "2.0.0-beta.1",
-  "description": "Trellis mobile app (Capacitor 6) for Android and iOS/iPadOS",
+  "description": "Trellis mobile app (Capacitor 9) for Android and iOS/iPadOS",
   "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "build:web": "node ../scripts/build-web.js mobile",
     "setup": "node scripts/setup-native.js",
@@ -27,5 +30,8 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^9.1.0"
+  },
+  "overrides": {
+    "tar": "^8.1.3"
   }
 }
