@@ -17,7 +17,7 @@ Without Docker the Docker-based tests skip (`OOPS_SKIP_DOCKER=1` forces it); `k3
 `OOPS_K3S=1`.
 
 ```sh
-node --test deploy/test/                        # everything that can run here
+node --test deploy/test/*.test.js               # everything that can run here
 OOPS_K3S=1 node --test deploy/test/k3s.test.js  # the k3s run (a privileged container, ~1 GB of images, ~5 minutes)
 ```
 
