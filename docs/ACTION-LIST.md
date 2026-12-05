@@ -172,6 +172,26 @@ Only if you run OmniProject and want your Jira, ServiceNow, SAP … work in Trel
   Trellis needs a write-capable credential OmniProject does not offer yet
   ([integrations/omniproject-connector-spec.md](integrations/omniproject-connector-spec.md)).
 
+### 12. Optional: Microsoft 365 and Google Workspace for organisations
+Built and tested against local fakes only. Nothing changes until you configure it. Full steps:
+[integrations/microsoft-365.md](integrations/microsoft-365.md) and [integrations/google-workspace.md](integrations/google-workspace.md).
+- **Microsoft:** register an app in Entra (Web redirect `https://<server>/oauth/ws/callback`, plus
+  `/admin/oidc/callback` for admin sign-in), make a client secret (diarise its expiry), add the delegated Graph
+  permissions, grant admin consent, and set `TRELLIS_SYNC_MS_CLIENT_ID`, `TRELLIS_SYNC_MS_CLIENT_SECRET`,
+  `TRELLIS_SYNC_MS_TENANT` (and `TRELLIS_SYNC_MS_TENANTS` for a multitenant app).
+- **Google:** a Cloud project with the Drive, Gmail and Calendar APIs, an **Internal** consent screen if you can (no
+  verification), a Web OAuth client with the same redirect URIs, `TRELLIS_SYNC_GOOGLE_CLIENT_ID` /
+  `TRELLIS_SYNC_GOOGLE_CLIENT_SECRET` and optionally `TRELLIS_SYNC_GOOGLE_HOSTED_DOMAIN`. Mark the client **Trusted** in
+  the Workspace Admin console. An **External** app that uses Gmail needs Google verification and a yearly CASA security
+  assessment before real users can connect.
+- **Push** (Graph change notifications, Calendar / Drive channels) needs `TRELLIS_SYNC_PUBLIC_URL` on a public https
+  address with a valid certificate.
+- **Teams / Google Chat:** create a Workflows webhook (Teams) or an incoming webhook (Chat space) and paste it in
+  Settings → Integrations.
+- **Try it for real once:** connect one Microsoft and one Google account, sync a dated task to Outlook and move it back,
+  link a SharePoint and a Drive file, star a mail, change a To Do task and a Google Calendar event and check the push
+  arrives, and post a digest to Teams and Chat.
+
 ## Known gaps that are not blocking
 
 - **Passkey unlock of encrypted device data is not built.** With encryption at rest on, unlock with the lock passphrase;

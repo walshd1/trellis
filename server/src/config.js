@@ -199,6 +199,24 @@ function loadConfig(env = process.env) {
     googleClientId: (env.TRELLIS_SYNC_GOOGLE_CLIENT_ID || "").trim(),
     googleClientSecret: (env.TRELLIS_SYNC_GOOGLE_CLIENT_SECRET || "").trim(),
     googleTokenUrl: (env.TRELLIS_SYNC_GOOGLE_TOKEN_URL || "https://oauth2.googleapis.com/token").trim(),
+    // wave Q (src/int-ws.js; docs/integrations/microsoft-365.md, google-workspace.md): organisation-grade Microsoft 365 and
+    // Google Workspace connections held by this server (delegated OAuth, tokens kept here). Microsoft: the Entra app's client
+    // id and secret, the tenant (a tenant id for one organisation, or "organizations"), which directories may connect, and the
+    // login / Graph addresses (overridable for local fakes in tests). Google: the client above, plus the authorization and API
+    // addresses, the Gmail scope (gmail.metadata, the smallest that can read a starred mail's subject, or gmail.readonly) and
+    // an optional Workspace domain. Admin sign-in: the Entra tenants and the Google Workspace domain allowed (src/oidc.js).
+    msClientId: (env.TRELLIS_SYNC_MS_CLIENT_ID || "").trim(),
+    msClientSecret: (env.TRELLIS_SYNC_MS_CLIENT_SECRET || "").trim(),
+    msTenant: (env.TRELLIS_SYNC_MS_TENANT || "organizations").trim(),
+    msTenants: list(env.TRELLIS_SYNC_MS_TENANTS).map(s => s.toLowerCase()),
+    msAuthority: (env.TRELLIS_SYNC_MS_AUTHORITY || "https://login.microsoftonline.com").trim().replace(/\/+$/, ""),
+    msGraphUrl: (env.TRELLIS_SYNC_MS_GRAPH_URL || "https://graph.microsoft.com/v1.0").trim().replace(/\/+$/, ""),
+    googleAuthUrl: (env.TRELLIS_SYNC_GOOGLE_AUTH_URL || "https://accounts.google.com/o/oauth2/v2/auth").trim(),
+    googleApiUrl: (env.TRELLIS_SYNC_GOOGLE_API_URL || "https://www.googleapis.com").trim().replace(/\/+$/, ""),
+    googleGmailScope: /^readonly$/i.test(String(env.TRELLIS_SYNC_GOOGLE_GMAIL_SCOPE || "").trim()) ? "https://www.googleapis.com/auth/gmail.readonly" : "https://www.googleapis.com/auth/gmail.metadata",
+    googleHostedDomain: (env.TRELLIS_SYNC_GOOGLE_HOSTED_DOMAIN || "").trim().toLowerCase(),
+    oidcTenants: list(env.TRELLIS_SYNC_OIDC_TENANTS).map(s => s.toLowerCase()),
+    oidcHostedDomain: (env.TRELLIS_SYNC_OIDC_HOSTED_DOMAIN || "").trim().toLowerCase(),
     vapidSubject: (env.TRELLIS_SYNC_VAPID_SUBJECT || "").trim(),
     vapidPublicKey: (env.TRELLIS_SYNC_VAPID_PUBLIC_KEY || "").trim(),
     vapidPrivateKey: (env.TRELLIS_SYNC_VAPID_PRIVATE_KEY || "").trim(),
