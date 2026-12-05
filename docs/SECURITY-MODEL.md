@@ -726,6 +726,36 @@ deletes the library folder, every secret index entry of it, the spaces it create
 attachments and its organisations' memberships, and writes `account.purge` to the audit log. Backups taken before still
 hold the data until they are rotated (docs/saas.md "Backups").
 
+### 5g. Billing and the administration consoles (package p-billing)
+
+Nothing below applies unless `TRELLIS_SYNC_BILLING=stripe` (with `TRELLIS_SYNC_SAAS=1`); code server/src/billing*.js,
+operator guide docs/saas.md "Billing". Card data never reaches the server: Checkout and the Customer Portal are Stripe's
+pages, and the server keeps only Stripe ids, plan, status and dates (`DATA_DIR/<library>/billing.json`).
+
+| Party | Holds | Must not be able to |
+| --- | --- | --- |
+| Visitor / forger | the webhook URL | change a plan with a made-up or replayed event (HMAC-SHA256 `Stripe-Signature` over `<t>.<raw body>` under the endpoint secret, compared in constant time against every `v1` value and every configured secret; timestamp within the tolerance, default 300 s; each event id acted on once, ids kept 7 days in `DATA_DIR/_billing-events.json`; the other mode's events ignored); learn anything from the answer (`400` with a reason code only) |
+| Account holder | a session | buy for, or open the portal of, someone else: the payer is resolved from the session (the account itself, or an organisation the caller **owns**); `client_reference_id` and metadata are written by the server; a webhook object only acts on a customer this server created (`tbc_<customer>` in the secret index), never on ids in the event's metadata |
+| Organisation admin (not owner) | members | buy, change or cancel the organisation's plan |
+| Someone with the Stripe dashboard | the Stripe account | (trusted for billing) — can change plans through real events, nothing else on the server |
+| Server operator | everything, the keys | (trusted) |
+
+**Keys.** The secret key and webhook secret come only from the environment or a `_FILE` (0600 is the operator's job),
+are checked for their shape at start, are never echoed in errors, never sent to the app or the admin page, and are
+scrubbed from logs by the logger. Requests to Stripe go over HTTPS only (plain HTTP only to a loopback test fake), with an
+idempotency key on every POST so a retry never makes a second customer or session. Stripe's error texts are not passed on
+(`502 provider_error`). A restricted key with the few permissions listed in docs/saas.md limits what a leaked key can do.
+
+**Failure modes.** A webhook that cannot be acted on answers `500` so Stripe sends it again; an unknown customer is
+acknowledged and ignored (in a cluster, an object carrying this server's metadata answers `500` instead, so Stripe retries while the index catches up). Losing the webhook secret means plans stop
+changing, not that they change wrongly. Downgrades never delete data; they refuse growth.
+
+**Administration consoles.** The admin page's Accounts, Billing, Abuse and Status tabs are served by `src/admin-page.js`
+under the page's existing CSP (`script-src 'self'`, no inline script or style, `frame-ancestors 'none'`); the script builds
+every value as a text node (no `innerHTML`; tests PAC-02 and the smoke's markup-in-a-title check). Every action uses the
+admin API with a full administrator session, the CSRF header and JSON, and is audited (`billing.comp`,
+`account.delete-requested`, `abuse.ban`, `status.incident-*`). `GET /admin/api/features` tells the page which tabs exist.
+
 ## 6. Plug-in sandbox
 
 A plug-in runs in `<iframe sandbox="allow-scripts">` without `allow-same-origin`, so it has an opaque origin: no access to the

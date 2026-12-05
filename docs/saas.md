@@ -92,22 +92,125 @@ While the server runs, the administrator API offers the same (full admin session
 `GET /admin/api/accounts/:id`, `POST /admin/api/accounts/:id/delete {"confirm": true}`,
 `POST /admin/api/accounts/:id/delete/cancel`.
 
-## Billing hook points
+## Billing
 
-Billing is a separate package; it plugs into the object `createApp` returns as `accounts` (null when hosted mode is off):
+Billing is off unless `TRELLIS_SYNC_BILLING=stripe` is set together with `TRELLIS_SYNC_SAAS=1`. It sells plans through
+Stripe Checkout, lets people manage their subscription (card, invoices, plan change, cancellation) in the Stripe
+Customer Portal, and learns what happened from signed webhooks. The server talks to Stripe's public REST API with
+Node's own `https`; there is no Stripe library to install. Every account starts on the built-in `free` plan.
+
+### Plans
+
+`TRELLIS_SYNC_BILLING_PLANS` names a JSON file; the server refuses to start when it is wrong (unknown keys, a price id
+used twice, a paid plan without a price, a limit that is not a whole number ≥ 0):
+
+```json
+{
+  "plans": {
+    "free": { "name": "Free", "limits": { "storageQuotaBytes": 104857600, "maxDataBytes": 5242880, "maxDevices": 3,
+              "spacesMax": 1, "spaceMaxMembers": 5, "orgsMax": 1, "seats": 3 } },
+    "pro":  { "name": "Pro", "for": "account", "description": "More room and devices",
+              "prices": { "month": "price_…", "year": "price_…" },
+              "limits": { "storageQuotaBytes": 10737418240, "maxDataBytes": 52428800, "maxDevices": 20, "spacesMax": 20 } },
+    "team": { "name": "Team", "for": "org", "prices": { "month": "price_…" }, "limits": { "seats": 100 } }
+  }
+}
+```
+
+- `for` is `account` (bought by a person for their own library, the default) or `org` (bought by an organisation's
+  owner; the subscription quantity is the member count and follows it).
+- `prices` maps `month` and / or `year` to Stripe **price ids** (recurring prices you create in the dashboard). The
+  app shows one button per plan and interval.
+- `limits` keys a plan leaves out keep the server-wide values. `free` may be omitted (it then uses the server-wide
+  values) and never has prices.
+- Limits enforced per account library: `storageQuotaBytes` (attachments and history; 507 past it),
+  `maxDataBytes` (size of `data.json`; 507), `maxDevices`, `spacesMax` (spaces the library creates),
+  `spaceMaxMembers` (members of those spaces), `orgsMax` (organisations the person owns). Per organisation: `seats`.
+  A lowered limit refuses growth and never deletes data. Plan changes apply at once on the node that made them and
+  within a minute on the others.
+- An organisation member's personal library follows that person's own plan; an organisation plan raises seats only.
+
+### What the owner does in the Stripe dashboard
+
+1. Create (or open) the Stripe account. Work in **test mode** first: its keys start with `sk_test_` and nothing is
+   charged.
+2. **Products**: create a product per paid plan and a recurring price for each interval you sell (monthly, yearly).
+   Copy each price id (`price_…`) into the plans file. Prices for organisation plans should be per unit (per seat).
+3. **Developers → API keys**: create a secret key, or better a *restricted key* with write access to Customers,
+   Checkout Sessions, Customer Portal sessions and Subscriptions, and read access to Prices. Put it in
+   `TRELLIS_SYNC_BILLING_STRIPE_KEY_FILE` (a file readable only by the server) or `TRELLIS_SYNC_BILLING_STRIPE_KEY`.
+4. **Developers → Webhooks → Add endpoint**: URL `https://<your host>/billing/stripe/webhook` (your
+   `TRELLIS_SYNC_PUBLIC_URL` plus `/billing/stripe/webhook`). Select the events `checkout.session.completed`,
+   `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`,
+   `invoice.payment_failed` and `invoice.paid`. Copy the endpoint's signing secret (`whsec_…`) into
+   `TRELLIS_SYNC_BILLING_STRIPE_WEBHOOK_SECRET_FILE` (or `…_SECRET`). While rotating the secret, list both, comma-separated.
+5. **Settings → Billing → Customer portal**: turn the portal on; allow updating payment methods, viewing invoices,
+   cancelling (at the end of the period is the friendliest) and, if you want, switching between your plans' prices
+   (add the same products there). Set your business name, terms and privacy links.
+6. **Settings → Payments / Checkout**: your public business details, statement descriptor, and the payment methods you
+   accept. Turn on Stripe Tax (or set tax rates) and invoice e-mails / receipts if your law asks for them; the server
+   does not compute tax.
+7. Set **retries** for failed payments (Settings → Billing → Subscriptions and e-mails) to fit within the grace period
+   (`TRELLIS_SYNC_BILLING_GRACE_DAYS`, default 7), and choose what Stripe does after the last retry (cancel the
+   subscription, or mark it unpaid). Either way the server moves the payer to free when the grace period ends.
+8. Restart the server with billing on, buy a plan in the app with a test card, and check the admin page's Billing
+   tab. Then repeat with the live mode's keys, prices and a separate live webhook endpoint (test events are ignored
+   by a server holding a live key and the other way round).
+
+`TRELLIS_SYNC_BILLING_RETURN_URL` sets where Checkout and the portal send people back (default the public URL); the app
+recognises `#trellis-billing=done` / `=cancel` there. `TRELLIS_SYNC_BILLING_STRIPE_API` exists for tests (a local fake);
+leave it unset in production.
+
+### How it behaves
+
+- **Buying.** Settings → Sync → Account shows the plan, its limits and one button per paid plan and interval; an
+  organisation's owner sees the same for each organisation they own. A Stripe customer is made on first checkout
+  (metadata `trellis_kind`, `trellis_id`), Checkout opens, and the webhooks set the plan. While a subscription runs,
+  "Manage billing" opens the portal instead of a second checkout.
+- **The plan in force** is, in order: a comp from an administrator; the subscription's plan while it is `active` or
+  `trialing`, or `past_due` / `unpaid` within the grace period; otherwise `free`.
+- **Failed payment.** `invoice.payment_failed` starts the grace period and e-mails the payer; a later paid invoice ends
+  it. When it runs out, the hourly sweep moves the payer to free and e-mails them. A cancelled subscription
+  (`customer.subscription.deleted`) moves them to free at once, with an e-mail.
+- **Seats.** An organisation subscription's quantity follows its members (each `org.seats` change); failed updates are
+  retried hourly and shown on the Billing tab.
+- **Deletion.** Requesting account deletion sets the subscription to end with the paid period; the purge, or deleting an
+  organisation, cancels it at once. If the deletion request is withdrawn, the subscription stays set to end; the
+  person resumes it in the portal. Stripe customers and their invoices are never deleted (tax records).
+- **Comps.** The admin page's Accounts tab (or `POST /admin/api/billing/accounts/:id/plan {"plan": "pro"}`, `…/orgs/:id/plan`)
+  gives a plan without payment; `{"plan": null}` ends it. Each comp is audited as `billing.comp`.
+- **Webhook safety.** Each event's `Stripe-Signature` is checked (HMAC-SHA256, constant time, timestamp within
+  `TRELLIS_SYNC_BILLING_WEBHOOK_TOLERANCE` seconds); each event id is acted on once (ids kept 7 days); objects of
+  customers this server did not make are ignored. A failure to act answers 500 so Stripe sends the event again.
+- **Audit and logs.** `billing.checkout`, `billing.portal`, `billing.subscribed`, `billing.payment-failed`,
+  `billing.seats`, `billing.cancel`, `billing.downgrade`, `billing.comp`, and `account.plan` / `org.plan` for every
+  change of plan. The keys are never logged.
+- **Cluster.** Set the billing variables on every node (not the control process). The routing proxy sends each webhook
+  to the node holding its customer (`tbc_<customer>` in the cluster index). The admin page's Billing and Accounts
+  tabs show the control node's view, like the accounts admin API.
+
+### Hook points
+
+Billing plugs into the object `createApp` returns as `accounts` (null when hosted mode is off); another provider could
+use the same hooks:
 
 | Hook | Signature | Use |
 | --- | --- | --- |
 | `accounts.limitsFor(subject)` | `({kind: "account" \| "org", id, plan}) → {storageQuotaBytes, maxDataBytes, maxDevices, spacesMax, spaceMaxMembers, orgsMax, seats}` | the limits in force (server defaults from `quota.js` and the environment, overridden by the provider) |
 | `accounts.setLimitsProvider(fn)` | `fn(subject, base) → partial limits \| null` | per plan or per customer overrides; a throwing provider is logged and ignored |
+| `accounts.nsLimits(ns)` | `async → limits \| null` (null for libraries that are not accounts) | what quota.js, store.js and spaces.js enforce per library (cached 60 s; cleared by `setPlan` and `setLimitsProvider`) |
+| `accounts.setPlan(subject, plan, meta)` | `({kind, id \| ns}, "pro", {by, reason}) → async` | writes `plan`, audits `account.plan` / `org.plan`, emits the same event |
+| `accounts.onBeforeDelete(fn)` | `async fn(kind, {id, ns})` | awaited before an account is purged or an organisation deleted |
+| `accounts.extend(name, {route, info})` | `route(req, res, {part, M, sess, body, send})` under `/account/api/<name>/…` (session and CSRF checked); `info()` merged into `GET /account/api/info` | app-facing routes of a package |
+| `accounts.sendMail(to, subject, text, kind)` | | the hosted service's mailer, with its brand |
 | `accounts.seats(orgOrId)` | `async → {used, members, limit}` (used = members + open invitations; limit 0 = none) | seat counts for invoicing |
-| `accounts.onEvent(fn)` | `fn(type, data)`, returns an unsubscribe function | `account.created`, `account.delete-requested`, `account.deleted`, `org.created`, `org.deleted`, `org.seats`, `org.transferred` |
-| `plan` | field on `account.json` and `org.json`, default `"free"` | set by billing; shown in the app and passed to `limitsFor` |
+| `accounts.onEvent(fn)` | `fn(type, data)`, returns an unsubscribe function | `account.created`, `account.delete-requested`, `account.deleted`, `account.plan`, `org.created`, `org.deleted`, `org.plan`, `org.seats`, `org.transferred` |
+| `plan` | field on `account.json` and `org.json`, default `"free"` | set through `setPlan`; shown in the app and passed to `limitsFor` |
 | `accounts.list()`, `findByEmail(email)`, `loadAccount(ns)`, `nsOfAccount(id)` | | look-ups |
 
-Enforced today from `limitsFor`: devices per account library (`maxDevices`), organisations per account (`orgsMax`) and
-seats per organisation (`seats`). Storage, data size and space limits are still the server-wide values of `quota.js`;
-per-plan storage enforcement belongs to the billing package.
+Enforced from `limitsFor`: per account library `maxDevices`, `orgsMax`, `storageQuotaBytes` (quota.js),
+`maxDataBytes` (store.js), `spacesMax` and `spaceMaxMembers` (spaces.js); per organisation `seats`. Libraries that are
+not hosted accounts (configured tokens) keep the server-wide values.
 
 ## Backups and retention
 
@@ -127,3 +230,5 @@ days") and restore a backup only together with the audit log of deletions since,
 - Data processing agreements with your hosting and mail providers; a record of processing activities.
 - A backup and retention policy (above) and a way to answer data-subject requests (the export and delete commands).
 - Rate limits and quotas fitting your hardware; monitoring of `/health` and the logs.
+- If you charge: the Stripe steps in [Billing](#billing) done in live mode, terms that state prices, renewal,
+  cancellation and refunds, tax registration where you sell, and a support address on invoices.
