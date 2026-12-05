@@ -3402,7 +3402,7 @@ Trellis i18n extras (languages.js)
 
 - 404 lines, start-up #67
 - Defines (main: `I18nX`): `tzWallNow`, `ixLangPickerHTML`, `I18nX`
-- Tests: globals.smoke.js*, i18n-extra.build.test.js, i18n-extra.smoke.js, i18n-extra.test.js, perf-w11p.smoke.js, settings-file.smoke.js*, wave10-ai.smoke.js*, wave6-ui.smoke.js*
+- Tests: globals.smoke.js*, i18n-extra.build.test.js, i18n-extra.dom.smoke.js*, i18n-extra.smoke.js, i18n-extra.test.js, perf-w11p.smoke.js, settings-file.smoke.js*, wave10-ai.smoke.js*, wave6-ui.smoke.js*
 
 <a id="f-js-i18n-leftovers-js"></a>
 ### js/i18n/leftovers.js
