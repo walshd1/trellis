@@ -204,7 +204,10 @@ async function main() {
       : await steps.reduce(async (prev, s) => { const acc = await prev; if (acc.some(r => r.code !== 0)) return acc; return [...acc, await runStep(s, log)]; }, Promise.resolve([]));
     const ok = runs.every(r => r.code === 0);
     const seconds = Math.round((Date.now() - start) / 100) / 10;
-    const summary = lastLines(runs.map(r => r.tail).join("\n"), 1)[0] || "";
+    const tails = runs.map(r => r.tail).join("\n");
+    // node --test ends with "# pass N" / "# fail N" lines; other runners with a one-line verdict
+    const counts = ["pass", "fail", "skipped"].map(k => [k, [...tails.matchAll(new RegExp(`^# ${k} (\\d+)$`, "gm"))].reduce((n, m) => n + +m[1], 0)]);
+    const summary = /^# pass \d+$/m.test(tails) ? counts.map(([k, n]) => `${n} ${k}`).join(", ") : lastLines(tails, 1)[0] || "";
     const note = t.note ? t.note() : "";
     results.push({ tier: t.name, status: ok ? "PASS" : "FAIL", seconds, reason: [note, summary].filter(Boolean).join("; "), log: t.parallel ? LOGS : log, command: steps.map(s => s.argv.join(" ")).join(" && ") });
     console.log(`   ${ok ? "PASS" : "FAIL"} in ${seconds}s`);
