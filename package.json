@@ -30,12 +30,12 @@
     "@cfworker/json-schema": "4.1.8",
     "@fugood/node-whisper-wasm": "1.1.3",
     "axe-core": "4.14.1",
-    "dompurify": "3.5.0",
-    "hash-wasm": "4.12.0",
-    "marked": "12.0.2",
-    "playwright": "1.63.0",
-    "sortablejs": "1.15.2",
-    "typescript": "6.0.3",
+    "dompurify": "3.5.1",
+    "hash-wasm": "4.13.0",
+    "marked": "18.4.0",
+    "playwright": "1.65.2",
+    "sortablejs": "1.15.7",
+    "typescript": "7.0.2",
     "yaml": "2.9.1"
   }
 }

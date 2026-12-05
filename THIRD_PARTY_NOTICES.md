@@ -13,7 +13,7 @@ toggle the Nth item) are adapted from `src/app/features/markdown-checklist/check
 
 **BIP-39 English wordlist** — the 2048-word list of BIP-0039 "Mnemonic code for generating deterministic keys"
 (M. Palatinus, P. Rusnak, A. Voisine, S. Bowe; bitcoin/bips). The BIP text carries no separate licence; the same list ships
-in the BIP's reference implementation, python-mnemonic (MIT License; Pavol Rusnak, SatoshiLabs — to be confirmed against its LICENSE file before release). Used verbatim (SHA-256
+in the BIP's reference implementation, python-mnemonic (MIT License, Copyright (c) 2013-2016 Pavol Rusnak; https://github.com/trezor/python-mnemonic/blob/master/LICENSE). Used verbatim (SHA-256
 of the newline-joined list `2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda`) in
 `app/js/security/recovery-phrase.js` for the 12-word recovery phrase; the encoding code there is Trellis's own.
 

@@ -31,4 +31,5 @@ const path = require('path');
   console.log('trash rows', await p.$$eval('#viewBody .row', r => r.length));
   console.log('ERRS', JSON.stringify(errs));
   await b.close();
-})();
+  if (errs.length) process.exit(1);
+})().catch(e => { console.error(e); process.exit(1); });

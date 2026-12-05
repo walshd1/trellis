@@ -54,9 +54,11 @@ Ratchets (numbers that may only improve; each test prints how to lower its basel
 
 *From the old contract, "":*
 
-Trellis is a single-page task manager published as a claude.ai Artifact. It reimplements, clean-room, the user-facing behaviour of Mindwtr (GTD app) and Vikunja (task manager), plus Microsoft To Do and Todoist features. **Mindwtr and Vikunja are AGPL-3.0: never copy their source code. Work from their documentation only (behaviour), in your own words and code.** Their English docs are cloned read-only at:
-- Mindwtr: `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/ref/src/mindwtr-web/docs/` (skip localized dirs like `zh-Hans/`)
-- Vikunja: `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/ref/src/website/src/content/` (`help/*.mdx`, `docs/integrations/filters.mdx`)
+Trellis is a single-page task manager published as a claude.ai Artifact. It reimplements, clean-room, the user-facing behaviour of Mindwtr (GTD app) and Vikunja (task manager), plus Microsoft To Do and Todoist features. **Mindwtr and Vikunja are AGPL-3.0: never copy their source code. Work from their documentation only (behaviour), in your own words and code.** Their public English documentation is the only reference:
+- Mindwtr: the `docs/` folder of its repository (skip localized dirs like `zh-Hans/`)
+- Vikunja: the help pages and filter documentation on its website (`help/*.mdx`, `docs/integrations/filters.mdx` in the website repository)
+
+During the build these were read from local read-only copies at `scratchpad/ref/src/mindwtr-web/docs/` and `scratchpad/ref/src/website/src/content/`; neither copy is part of this repository.
 
 ## 2. Code layout and load order
 
@@ -2181,7 +2183,7 @@ How tasks are organised: projects, areas (nested), sections and headings, tags (
 - `js/projects/project-cover.js` (start-up): Project cover banner (colour, gradient or image, like pages), set from the project's ⋯ menu. ACT: `w9u-cover`, `w9u-cover-set`, `w9u-cover-file`, `w9u-cover-pos`, `w9u-cover-pos-ok`. Registers: `AFTER`, `Layers: body:project`. Tests: wave9-ui.smoke.js.
 - `js/projects/nested-areas.js` (start-up): Nested project folders. ACT: `w9d-fold`. Registers: `AFTER`, `SIDE_AFTER`, `Pipes: areas:filter`, `Layers: act:new-area, act:edit-area, act:pj-area-del, act:form:pj-area`. Stored: `layout w9dFold`. Tests: wave9-data.smoke.js.
 - `js/projects/area-page.js` (start-up): Area page ("space": its own to-dos — open tasks with the area and no project, the quick add sets the area —, its projects and pages) with Duplicate area, and grid Wrap text per column (prefix w12u). ACT: `w12u-area-page`, `w12u-area-dup`, `w12u-wrap`. Registers: `ROUTES`, `BODY`. Settings written: `areas`. Tests: wave12-ui.smoke.js.
-- `js/projects/project-tools.js` (lazy, loaded by `js/core/ui-base.js`; `W13B`): Wave 13 B (clean-room build from scratchpad SPEC section 2) ACT: `w13b-del`, `w13b-set-del`, `w13b-set-asw`, `w13b-colsel`, `w13b-colmi`, `w13b-asw`, `w13b-asw-cyc`, `w13b-asw-x`, `w13b-est`, `form:w13b-est`, `w13b-rgrp`, `w13b-rview`. Registers: `AFTER`. Settings written: `projectDeleteTasks`. Stored: `layout areaSwitcher`, `layout pjColumns`, `layout rvRecapGroup`. Strings: `bulk.*`, `common.*`, `filters.*`, `ix.*`, `nav.*`, `projects.*`, `w13b.*`. Tests: mindwtr-gaps.smoke.js, ui-project.smoke.js, w13-org.smoke.js.
+- `js/projects/project-tools.js` (lazy, loaded by `js/core/ui-base.js`; `W13B`): Wave 13 B (clean-room build) ACT: `w13b-del`, `w13b-set-del`, `w13b-set-asw`, `w13b-colsel`, `w13b-colmi`, `w13b-asw`, `w13b-asw-cyc`, `w13b-asw-x`, `w13b-est`, `form:w13b-est`, `w13b-rgrp`, `w13b-rview`. Registers: `AFTER`. Settings written: `projectDeleteTasks`. Stored: `layout areaSwitcher`, `layout pjColumns`, `layout rvRecapGroup`. Strings: `bulk.*`, `common.*`, `filters.*`, `ix.*`, `nav.*`, `projects.*`, `w13b.*`. Tests: mindwtr-gaps.smoke.js, ui-project.smoke.js, w13-org.smoke.js.
 
 **See also:** [Project fields](#project-fields) and [Other fields](#other-fields) (section 3); [Project tools (W13B)](#project-tools-w13b) below also holds the weekly review look-back.
 

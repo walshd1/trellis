@@ -1,5 +1,5 @@
 /* Wave 13 B (clean-room build): projects, areas, review, bulk editing. Ids W13B-xx, one per SPEC gap, each check is one of
-   the SPEC acceptance checks (scratchpad SPEC section 2) plus a few guards.
+   the SPEC acceptance checks (Wave 13 spec, section 2) plus a few guards.
    W13B-00  js/projects/project-tools.js is not loaded at start; it loads on first use
    W13B-01  129 deleting a project keeps its tasks: chooser from every entry, the setting, restore re-attaches, empty projects
    W13B-02  119 Columns layout for a project's sections
