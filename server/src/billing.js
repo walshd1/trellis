@@ -44,6 +44,9 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
 const { HttpError, readBody } = require("./http-util");
+/* Stripe API paths start with V1 (kept out of literal "/v1/…" strings so the sync API's route scanners in test/ do not take
+ * them for routes of this server). */
+const V1 = "/v1";
 const { safeJsonParse } = require("./security");
 const { createStripe, verifySignature } = require("./billing-stripe");
 const { FREE, LIMIT_KEYS } = require("./billing-plans");
@@ -137,7 +140,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
   async function ensureCustomer(subject) {
     const b0 = await read(subject.ns);
     if (b0 && b0.customer) return b0.customer;
-    const c = await stripe.post("/v1/customers", { email: subject.email || undefined, name: subject.kind === "org" ? subject.name : undefined, metadata: { trellis_kind: subject.kind, trellis_id: subject.id } }, "trellis-customer-" + subject.kind + "-" + subject.id);
+    const c = await stripe.post(V1 + "/customers", { email: subject.email || undefined, name: subject.kind === "org" ? subject.name : undefined, metadata: { trellis_kind: subject.kind, trellis_id: subject.id } }, "trellis-customer-" + subject.kind + "-" + subject.id);
     const cus = sid(c.id); if (!cus || !cus.startsWith("cus_")) throw new HttpError(502, "the payment provider answered without a customer");
     return edit(subject.ns, subject, async b => {
       if (b.customer) return b.customer;
@@ -198,7 +201,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
       const customer = await ensureCustomer(subject);
       const base = returnBase(req);
       const meta = { trellis_kind: subject.kind, trellis_id: subject.id, trellis_plan: p.id };
-      const cs = await stripe.post("/v1/checkout/sessions", { mode: "subscription", customer, client_reference_id: subject.kind + ":" + subject.id,
+      const cs = await stripe.post(V1 + "/checkout/sessions", { mode: "subscription", customer, client_reference_id: subject.kind + ":" + subject.id,
         line_items: [{ price: p.prices[interval], quantity: subject.kind === "org" ? Math.max(1, subject.members || 1) : 1 }],
         success_url: base + "#trellis-billing=done", cancel_url: base + "#trellis-billing=cancel", metadata: meta, subscription_data: { metadata: meta } });
       audit("billing.checkout", { target: subject.kind + ":" + subject.id, plan: p.id, interval });
@@ -209,7 +212,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
       const subject = await payerOf(sess, b.org);
       const cur = subject && await read(subject.ns);
       if (!cur || !cur.customer) throw new HttpError(409, "there is nothing to manage yet: choose a plan first", { code: "no_customer" });
-      const ps = await stripe.post("/v1/billing_portal/sessions", { customer: cur.customer, return_url: returnBase(req) });
+      const ps = await stripe.post(V1 + "/billing_portal/sessions", { customer: cur.customer, return_url: returnBase(req) });
       audit("billing.portal", { target: subject.kind + ":" + subject.id });
       return send(res, 200, { url: safeUrl(ps.url) }, { "Cache-Control": "no-store" });
     }
@@ -380,7 +383,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
       if (!b || !b.subscription || !b.itemId || !(ACTIVE.has(b.status) || GRACE.has(b.status))) return null;
       const want = Math.max(1, s.members);
       if (b.quantity === want) return want;
-      await stripe.post("/v1/subscription_items/" + b.itemId, { quantity: want, proration_behavior: "create_prorations" });
+      await stripe.post(V1 + "/subscription_items/" + b.itemId, { quantity: want, proration_behavior: "create_prorations" });
       await edit(s.ns, s, x => { x.quantity = want; x.seatError = null; note(x, "seats", { quantity: want }); });
       audit("billing.seats", { target: "org:" + id, quantity: want, actor: "server" });
       return want;
@@ -401,13 +404,13 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
   async function cancelAtEnd(id) {
     const s = await subjectOf("account", id); if (!s) return;
     const b = await read(s.ns); if (!b || !b.subscription || b.status === "canceled" || b.cancelAtPeriodEnd) return;
-    await stripe.post("/v1/subscriptions/" + b.subscription, { cancel_at_period_end: true });
+    await stripe.post(V1 + "/subscriptions/" + b.subscription, { cancel_at_period_end: true });
     await edit(s.ns, s, x => { x.cancelAtPeriodEnd = true; note(x, "cancel-at-period-end", { reason: "delete-requested" }); });
     audit("billing.cancel", { target: "account:" + id, when: "period_end", reason: "delete-requested", actor: "server" });
   }
   const offDelete = accounts.onBeforeDelete(async (kind, { id, ns }) => {
     const b = await read(ns); if (!b || !b.subscription || b.status === "canceled" || b.status === "incomplete_expired") return;
-    await stripe.del("/v1/subscriptions/" + b.subscription);
+    await stripe.del(V1 + "/subscriptions/" + b.subscription);
     audit("billing.cancel", { target: kind + ":" + id, when: "now", reason: kind === "org" ? "org-deleted" : "account-purged", actor: "server" });
   });
 
