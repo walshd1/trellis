@@ -169,7 +169,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     if (got !== hash) { await fsp.unlink(tmp).catch(() => {}); throw new HttpError(422, "the content does not match its SHA-256 name", { sha256: got }); }
     try { await requestGuard(ns); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } // shared spaces: a member removed meanwhile
     let replaced = 0; try { replaced = (await fsp.stat(full)).size; } catch (e) { /* new */ } // a parallel upload of the same blob
-    await fsp.rename(tmp, full);
+    await fsp.rename(tmp, full); require("./ha-feed").noteWrite(full); // replication (package n-ha)
     if (held) await held.commit(size, replaced);
     return send(res, 201, { ok: true, dedup: false, path: "blobs/" + hash, size });
     } catch (e) { if (held) await held.release(); throw e; }

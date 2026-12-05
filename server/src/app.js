@@ -5,6 +5,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { Store, sha256, etagOf } = require("./store");
+const HAF = require("./ha-feed"); // replication change feed (package n-ha)
 const { createService, isEncrypted } = require("./service");
 const { createPublish } = require("./publish"); // docs wave: public read-only pages, views and intake forms (/p/<slug>)
 const { createMcpHandler } = require("./mcp");
@@ -34,12 +35,13 @@ const { createModels } = require("./models"); // wave H: speech models for the a
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
-const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, requestGuard, safeJsonParse, forwardedIp, ipKey } = require("./security");
+const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, requestGuard, safeJsonParse, forwardedIp, ipKey, safeEqual } = require("./security");
 const { createSpaces } = require("./spaces");
 const { createSignal } = require("./signal"); // direct sync's signalling relay (/v1/signal, step P6): off unless TRELLIS_SYNC_SIGNAL[_ONLY]=1
 const { createDevices } = require("./devices"); // per-device credentials, removal, pairing, the setup key (package j-devices)
 const { createAdmin } = require("./admin"); // server administration with a second factor, /admin (package l-auth)
 const { createOidc } = require("./oidc"); // optional single sign-on for administrators (TRELLIS_SYNC_OIDC_*)
+const { createHa } = require("./ha"); // warm standby: roles, readiness, the replica API, promotion, fencing (package n-ha)
 const { createLive } = require("./live"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
 
 const VERSION = require("../package.json").version;
@@ -93,7 +95,8 @@ function tagRecoverySecrets(store) {
 function createApp(config, opts = {}) {
   const { logger = createLogger(config.logLevel, undefined, { secrets: config.allowInsecureDev ? [] : config.tokens }), clock = () => new Date() } = opts;
   const store = new Store(config.dataDir, { maxDataBytes: config.maxDataBytes });
-  const audit = createAudit(config, logger);
+  const ha = createHa({ config, logger, store, clock, clientIp: req => clientIp(req) }); // src/ha.js
+  const audit = ha.wrapAudit(createAudit(config, logger)); // a standby logs its events but writes no audit line of its own
   auditSecrets(store, audit); // every token / secret address created or revoked lands in DATA_DIR/_audit.log
   tagRecoverySecrets(store); // secrets made through a phrase sign-in go when it is turned off or replaced
   const service = createService(store, config, clock);
@@ -150,7 +153,7 @@ function createApp(config, opts = {}) {
   };
   // server administration (src/admin.js): admin accounts with TOTP, sessions, the audit log viewer; single sign-on when configured
   const oidc = createOidc({ config, clock, fetchImpl: opts.oidcFetch || null });
-  admin = createAdmin({ config, store, devices, spaces, audit, logger, clock, authFails, nsSet, publicBase, clientIp, oidc });
+  admin = createAdmin({ config, store, devices, spaces, audit, logger, clock, authFails, nsSet, publicBase, clientIp, oidc, ha });
   admin.startupCheck(); // a warning while the setup key still administers the server (no administrator with a second factor)
   const originAllowed = o => !!o && (config.corsOrigins.includes("*") || config.corsOrigins.includes(o));
 
@@ -160,8 +163,8 @@ function createApp(config, opts = {}) {
     return {
       "Access-Control-Allow-Origin": o, Vary: "Origin",
       "Access-Control-Allow-Methods": "GET, HEAD, PUT, POST, PATCH, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, X-Trellis-Device",
-      "Access-Control-Expose-Headers": "ETag, Mcp-Session-Id, Retry-After",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, X-Trellis-Device, X-Trellis-Min-Epoch",
+      "Access-Control-Expose-Headers": "ETag, Mcp-Session-Id, Retry-After, X-Trellis-Epoch",
       "Access-Control-Max-Age": "600",
     };
   }
@@ -531,7 +534,7 @@ function createApp(config, opts = {}) {
         const file = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}${audio.ext}`;
         const dir = path.join(path.resolve(store.attachmentsDir(ns)), "capture");
         const held = await quota.reserve(ns, audio.data.length); // 507 past the namespace's storage budget
-        try { await fsp.mkdir(dir, { recursive: true }); await fsp.writeFile(path.join(dir, file), audio.data); } catch (e) { await held.release(); throw e; }
+        try { await fsp.mkdir(dir, { recursive: true }); await fsp.writeFile(path.join(dir, file), audio.data); HAF.noteWrite(path.join(dir, file)); } catch (e) { await held.release(); throw e; }
         await held.commit(audio.data.length);
         attachment = { id: "capture/" + file, name: audio.name, type: audio.type, size: audio.data.length, url: "/v1/attachments/capture/" + file, kind: "audio", source: "capture" };
       }
@@ -769,7 +772,7 @@ function createApp(config, opts = {}) {
         const st = await fsp.stat(f.full);
         if (t0 - st.mtimeMs < ORPHAN_GRACE_MS) { skippedRecent++; continue; }
         orphans.push(f.rel);
-        if (M === "DELETE") { await fsp.unlink(f.full); deleted.push(f.rel); await quota.freed(ns, st.size); }
+        if (M === "DELETE") { await fsp.unlink(f.full); HAF.noteDelete(f.full); deleted.push(f.rel); await quota.freed(ns, st.size); }
       }
       return send(res, 200, M === "DELETE" ? { deleted, skippedRecent } : { orphans, skippedRecent, dryRun: true });
     }
@@ -803,7 +806,7 @@ function createApp(config, opts = {}) {
           req.pipe(out);
         });
         try { await requestGuard(ns); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } // a member removed meanwhile
-        await fsp.rename(tmp, full);
+        await fsp.rename(tmp, full); HAF.noteWrite(full);
       } catch (e) { await held.release(); req.resume(); throw pathClash(e); }
       const st = await fsp.stat(full);
       await held.commit(st.size, oldSize);
@@ -812,6 +815,7 @@ function createApp(config, opts = {}) {
     if (M === "DELETE") {
       let gone = 0; try { gone = (await fsp.stat(full)).size; } catch (e) { /* missing: 404 below */ }
       try { await fsp.unlink(full); } catch (e) { if (e.code === "ENOENT" || e.code === "ENOTDIR") throw new HttpError(404, "attachment not found"); throw pathClash(e); }
+      HAF.noteDelete(full);
       await quota.freed(ns, gone);
       return send(res, 200, { ok: true });
     }
@@ -829,6 +833,7 @@ function createApp(config, opts = {}) {
     const url = new URL("http://local" + (String(req.url).startsWith("/") ? req.url : "/" + req.url));
     const p = url.pathname;
     const ip = ipKey(clientIp(req)); // the rate-limit key (IPv6: its /64); the audit trail keeps the address itself
+    res.setHeader("X-Trellis-Epoch", String(ha.epoch())); // devices remember the highest epoch they saw (package n-ha)
     // server administration (src/admin.js): same-origin only, never CORS headers; counted in the per-IP API limit
     if (p === "/admin" || p.startsWith("/admin/")) {
       applyBaseHeaders(req, res, config);
@@ -842,12 +847,21 @@ function createApp(config, opts = {}) {
 
     if (req.method === "OPTIONS" && (p === "/dav" || p.startsWith("/dav/"))) return send(res, 200, "", { DAV: "1, 2, 3, calendar-access, extended-mkcol", Allow: "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, REPORT, MKCALENDAR, MKCOL" });
     if (req.method === "OPTIONS") return send(res, 204, null);
+    if (p === "/ready") return ha.readyRoute(res, send); // readiness (package n-ha): 200 only on a ready primary
     if (p === "/health" || p === "/v1/health") {
-      const out = { ok: true, service: "trellis-sync", version: VERSION, time: clock().toISOString() };
+      // role, epoch and readiness for devices, load balancers and the peer's fencing check (package n-ha)
+      const out = Object.assign({ ok: true, service: "trellis-sync", version: VERSION, time: clock().toISOString() }, await ha.healthFields());
       // an authenticated caller also learns what this server supports (round 10, N7); a bad token just gets the public answer
-      if (p === "/v1/health" && req.headers.authorization && !authFails.over(ip)) { const a = await authenticate(req).catch(() => null); if (a && a.ns) out.capabilities = CAPABILITIES; }
+      if (p === "/v1/health" && req.headers.authorization && !authFails.over(ip)) {
+        const rt = /^Bearer\s+(\S+)\s*$/.exec(req.headers.authorization || "");
+        if (rt && config.replicaToken && safeEqual(rt[1], config.replicaToken)) out.ha = ha.view(); // monitoring with the replica token: lag
+        else if (ha.role() === "primary") { const a = await authenticate(req).catch(() => null); if (a && a.ns) out.capabilities = CAPABILITIES; }
+      }
+      if (p === "/v1/health" && !out.ha && admin && await admin.fullSession(req)) out.ha = ha.view(); // a signed-in administrator: lag
       return send(res, 200, out);
     }
+    if (await ha.replicaRoute(req, res, url, send)) return; // /v1/replica/* (the primary's replica API; own limits and token)
+    if (ha.gate(req, res, p, send, api || p.startsWith("/p/"))) return; // a standby or fenced server: 503 for client routes
     // TRELLIS_SYNC_SIGNAL_ONLY: nothing but the signalling relay (and the web app's files, if any)
     if (config.signalOnly && p.replace(/\/+$/, "") !== "/v1/signal" && (api || p.startsWith("/p/"))) { if (requests.exceeded(ip)) return tooMany(res); throw new HttpError(404, "not found"); }
     // a shared-space member's live messages (POST /v1/live) have their own per-member rate (src/live.js), counted after the
@@ -892,6 +906,7 @@ function createApp(config, opts = {}) {
       if (auth.via === "recovery") { const c = requestContext.getStore(); if (c) c.viaRecovery = auth.ns; } // tagRecoverySecrets
       if (auth.via === "device") { const c = requestContext.getStore(); if (c) { c.viaDevice = auth.ns + ":" + auth.deviceId; c.deviceId = auth.deviceId; } } // tagRecoverySecrets, push subscriptions
       if (liveMsg && auth.kind !== "member" && requests.exceeded(ip)) return tooMany(res);
+      { const st = ha.minEpoch(req); if (st) return send(res, 409, st, { "Cache-Control": "no-store" }); } // a device saw a newer server (n-ha)
       if (!(liveMsg && auth.kind === "member") && perToken.exceeded(tokenKey(auth))) return tooMany(res, "too many requests for this token; try again later");
       return v1(req, res, url, auth);
     }
@@ -969,7 +984,7 @@ function createApp(config, opts = {}) {
   if (live) { const c1 = server.close.bind(server); server.close = function (cb) { live.closeAll(); return c1(cb); }; } // and live streams
   if (signal) { const c2 = server.close.bind(server); server.close = function (cb) { signal.close(); return c2(cb); }; } // and waiting signalling reads
   { const c3 = server.close.bind(server); server.close = function (cb) { imap.stop(); return c3(cb); }; } // IMAP watchers end with the server
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc };
+  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha };
 }
 
 module.exports = { createApp, VERSION };

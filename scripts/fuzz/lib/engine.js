@@ -17,7 +17,7 @@ const M = require("./mutate.js");
 const { PropertyError, protoGuard } = require("./check.js");
 
 const TARGETS = ["csv", "importers", "importers-more", "jira-omni", "plane", "taskwarrior", "ics", "zip", "odf", "parse", "recur",
-  "safejson", "sync-merge", "crdt-fields", "sync-delta", "roster", "device-auth", "webauthn", "server", "sanitizer", "settings-file"];
+  "safejson", "sync-merge", "crdt-fields", "sync-delta", "roster", "device-auth", "webauthn", "replica", "server", "sanitizer", "settings-file"];
 
 const cache = new Map();
 /** The target module by name, its corpus computed once. */

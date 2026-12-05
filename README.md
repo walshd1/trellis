@@ -47,7 +47,8 @@ npm test
 |---|---|
 | [docs/ACTION-LIST.md](docs/ACTION-LIST.md) | What is done for beta testing, and what the owner still has to do |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each release, and known issues |
-| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Running the sync server: deployment, HTTPS, backups, updates, monitoring, hardening |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Running the sync server: deployment, HTTPS, backups, updates, monitoring, hardening, a warm standby |
+| [docs/SCALING-PLAN.md](docs/SCALING-PLAN.md) | How the sync server grows: the warm standby (built) and one library per node (planned) |
 | [docs/native.md](docs/native.md) | Installing and building the desktop and mobile apps |
 | [docs/RELEASING.md](docs/RELEASING.md) | Cutting a release, signing secrets, verifying downloads, SBOM |
 | [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md) and [SECURITY.md](SECURITY.md) | Threat model; reporting a vulnerability |

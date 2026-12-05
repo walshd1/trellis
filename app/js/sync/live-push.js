@@ -122,7 +122,7 @@
   /** Keep the event stream in step with the sync settings: reconnect when provider, server address or token changed,
    * and connect when it should be open but is not. */
   function pushTick() {
-    const k = hasServerCfg() ? JSON.stringify([syncProvider(), (META().get("w5dServer", {}) || {}).url || "", (META().get("w5dServer", {}) || {}).token || ""]) : ""; // a new token (a device's own credential, js/sync/devices.js) reopens the stream with it
+    const k = hasServerCfg() ? JSON.stringify([syncProvider(), (META().get("w5dServer", {}) || {}).url || "", (META().get("w5dServer", {}) || {}).token || "", !!(window.W5D && W5D.viaBackup && W5D.viaBackup())]) : ""; // failing over to the backup server (package n-ha) reopens the stream there // a new token (a device's own credential, js/sync/devices.js) reopens the stream with it
     if (k !== cfgKey) { cfgKey = k; srvReset(); disconnect(); }
     if (k && !ctl && !retryTimer && !connecting) connect();
   }

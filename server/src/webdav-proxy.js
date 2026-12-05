@@ -37,8 +37,9 @@ function createWebdavProxy({ store, config, fetchImpl = null, lookup = null }) {
   async function load(ns) { try { const c = safeJsonParse(await fsp.readFile(file(ns), "utf8"), { maxDepth: 4 }); return c && typeof c.url === "string" ? c : null; } catch (e) { if (e.code === "ENOENT") return null; throw e; } }
   async function save(ns, c) {
     fs.mkdirSync(store.nsDir(ns), { recursive: true });
-    if (!c) { await fsp.rm(file(ns), { force: true }); return; }
-    await fsp.writeFile(file(ns), JSON.stringify(c), { mode: 0o600 });
+    const HAF = require("./ha-feed"); // replication (package n-ha)
+    if (!c) { await fsp.rm(file(ns), { force: true }); HAF.noteDelete(file(ns)); return; }
+    await fsp.writeFile(file(ns), JSON.stringify(c), { mode: 0o600 }); HAF.noteWrite(file(ns));
   }
   /** A folder address: syntax and SSRF rules of safe-fetch (no DNS here), normalised with one trailing slash. */
   function folderUrl(raw) {

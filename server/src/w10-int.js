@@ -83,14 +83,14 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     if (config.vapidPublicKey && config.vapidPrivateKey) return (vapid = { publicKey: config.vapidPublicKey, privateKey: config.vapidPrivateKey, subject });
     const f = path.join(config.dataDir, "_vapid.json");
     let k = null; try { k = JSON.parse(fs.readFileSync(f, "utf8")); } catch { k = null; }
-    if (!k || !k.publicKey || !k.privateKey) { k = Object.assign(WP.generateVapidKeys(), { createdAt: new Date().toISOString() }); fs.writeFileSync(f, JSON.stringify(k), { mode: 0o600 }); }
+    if (!k || !k.publicKey || !k.privateKey) { k = Object.assign(WP.generateVapidKeys(), { createdAt: new Date().toISOString() }); fs.writeFileSync(f, JSON.stringify(k), { mode: 0o600 }); require("./ha-feed").noteWrite(f); }
     return (vapid = { publicKey: k.publicKey, privateKey: k.privateKey, subject });
   }
   function signKey() {
     if (actKey) return actKey;
     const f = path.join(config.dataDir, "_w10i.key");
     try { actKey = Buffer.from(fs.readFileSync(f, "utf8").trim(), "base64url"); } catch { actKey = null; }
-    if (!actKey || actKey.length < 32) { actKey = crypto.randomBytes(32); fs.writeFileSync(f, actKey.toString("base64url"), { mode: 0o600 }); }
+    if (!actKey || actKey.length < 32) { actKey = crypto.randomBytes(32); fs.writeFileSync(f, actKey.toString("base64url"), { mode: 0o600 }); require("./ha-feed").noteWrite(f); }
     return actKey;
   }
   const mac = s => crypto.createHmac("sha256", signKey()).update(s).digest().subarray(0, 18).toString("base64url");

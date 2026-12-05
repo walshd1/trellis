@@ -13,6 +13,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { emptySnapshot } = require("./merge");
 const { requestGuard } = require("./security");
+const { noteWrite } = require("./ha-feed"); // replication change feed (package n-ha)
 
 const sha256 = s => crypto.createHash("sha256").update(s).digest("hex");
 const randomSecret = (prefix, bytes = 24) => prefix + crypto.randomBytes(bytes).toString("base64url");
@@ -24,6 +25,7 @@ async function atomicWrite(file, data) {
   const fh = await fsp.open(tmp, "w", 0o600);
   try { await fh.writeFile(data); await fh.sync(); } finally { await fh.close(); }
   await fsp.rename(tmp, file);
+  noteWrite(file); // a standby pulls it (src/ha-feed.js)
 }
 
 class Store {

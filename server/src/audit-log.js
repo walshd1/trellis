@@ -28,6 +28,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { requestContext, coarseIp, safeJsonParse } = require("./security");
 const { scrub } = require("./log");
+const HAF = require("./ha-feed"); // replication change feed (package n-ha)
 
 const FILE = "_audit.log", HEAD = "_audit.head";
 const GENESIS = "0".repeat(64);
@@ -71,6 +72,8 @@ function createAudit(config, logger) {
     for (let i = keep - 1; i >= 1; i--) { try { fs.renameSync(`${file}.${i}`, `${file}.${i + 1}`); } catch (e) { /* no such file */ } }
     try { if (keep > 0) fs.renameSync(file, `${file}.1`); else fs.rmSync(file, { force: true }); } catch (e) { /* nothing to rotate */ }
     for (let i = keep + 1; i <= keep + 20; i++) { try { fs.rmSync(`${file}.${i}`, { force: true }); } catch (e) { /* none */ } } // a lowered keep
+    for (let i = 1; i <= keep + 20; i++) (fs.existsSync(`${file}.${i}`) ? HAF.noteWrite : HAF.noteDelete)(`${file}.${i}`);
+    HAF.noteDelete(file);
   }
   /** Where the chain stands: the newest chained line of the live file, else of .1, else the head file, else the start. */
   function tip() {
@@ -105,6 +108,7 @@ function createAudit(config, logger) {
       fs.appendFileSync(file, text, { mode: 0o600 });
       rec = safeJsonParse(text);
       fs.writeFileSync(headFile + ".tmp", JSON.stringify({ seq: rec.seq, h: rec.h }), { mode: 0o600 }); fs.renameSync(headFile + ".tmp", headFile);
+      HAF.noteWrite(file); HAF.noteWrite(headFile);
     } catch (e) { /* the log line below still records it */ }
     try { if (logger) logger.info("audit", rec); } catch (e) { /* never fail the request */ }
     return rec;
