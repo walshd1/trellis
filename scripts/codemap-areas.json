@@ -1473,6 +1473,11 @@
    "to": "js/sync/devices-ui.js",
    "note": "j-devices: the devices Lazy group's UI (Settings → Sync → Devices, pairing, removal notices)."
   },
+  "js/sync/account.js": {
+   "area": "sync",
+   "to": "js/sync/account.js",
+   "note": "p-accounts: hosted accounts (Lazy group acct, idle-loaded; only acts when the page's own server runs TRELLIS_SYNC_SAAS=1): sign-up, sign-in, Settings → Sync → Account, organisations, export and deletion."
+  },
   "js/tasks/email-reminders.js": {
    "area": "tasks",
    "to": "js/tasks/email-reminders.js",
