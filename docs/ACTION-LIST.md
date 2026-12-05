@@ -166,8 +166,6 @@ What only you can do:
   See [ACCESSIBILITY.md](ACCESSIBILITY.md) for the manual screen-reader checklist.
 - **The restored-server prompt shows after "Sync now".** A device that only syncs automatically just shows a failing
   sync until then.
-- **The mobile build tool chain has one build-time advisory** (`tar`, through the Capacitor CLI). Fixing it needs
-  Capacitor 8; nothing affected ships in the app.
 - **The sync server cluster is measured on one machine only.** Many nodes behind a routing proxy are built
   ([SCALING-PLAN.md](SCALING-PLAN.md), [OPERATIONS.md](OPERATIONS.md#cluster-many-nodes-behind-a-routing-proxy)); the
   capacity model's per-node and per-proxy numbers come from a 4-core test machine and must be checked on real

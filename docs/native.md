@@ -359,7 +359,7 @@ node scripts/build-web.js icons         # regenerate icons (already committed)
 # Desktop (needs Rust; on Linux: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev)
 cd desktop && npm ci && npx tauri dev   # or: npx tauri build
 
-# Android (needs JDK 17 + Android SDK) / iOS (needs macOS + Xcode + CocoaPods)
+# Android (needs JDK 21 + Android SDK) / iOS (needs macOS + Xcode + CocoaPods)
 cd mobile && npm ci
 node scripts/setup-native.js android && npx cap open android
 node scripts/setup-native.js ios && npx cap open ios

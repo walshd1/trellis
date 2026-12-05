@@ -262,7 +262,8 @@ function readAppId() { return JSON.parse(read(path.join(MOBILE, "capacitor.confi
 
 ensureWeb();
 for (const p of platforms) {
-  if (!fs.existsSync(path.join(MOBILE, p))) run("npx", ["cap", "add", p]);
+  // iOS keeps CocoaPods (Capacitor 8+ defaults to Swift Package Manager, which makes no App.xcworkspace for the release job)
+  if (!fs.existsSync(path.join(MOBILE, p))) run("npx", ["cap", "add", p].concat(p === "ios" ? ["--packagemanager", "CocoaPods"] : []));
   if (p === "android") patchAndroid(); else patchIOS();
   if (!noSync) run("npx", ["cap", "sync", p]);
 }
