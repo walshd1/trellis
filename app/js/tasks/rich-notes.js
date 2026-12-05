@@ -8,7 +8,7 @@
  */
 "use strict";
 (() => {
-  const isSep = l => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+  const isSep = l => /^\s*(?:\|\s*)?:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*(?:\|\s*)?$/.test(l);
   /** The cells of one pipe-table line (outer pipes dropped, "\|" kept as a literal pipe), trimmed. */
   function cells(l) {
     let s = String(l).trim(); if (s.startsWith("|")) s = s.slice(1); if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);

@@ -556,13 +556,13 @@
     const before = text.slice(0, caret);
     const m = /("[^"]*|[\w./-]*)$/.exec(before); const part = m ? m[1] : ""; const head = before.slice(0, before.length - part.length);
     const p = part.replace(/^"/, "").toLowerCase();
-    const val = /(labels|project|assignees)\s*(not in|in|\?=|!=|=)\s*(?:[^&|()]*,\s*)?$/i.exec(head);
+    const val = /(labels|project|assignees)\s*(not in|in|\?=|!=|=)(?:[^&|()]*,)?\s*$/i.exec(head);
     let pool = [], kind = "";
     if (val) {
       const f = val[1].toLowerCase(); kind = "value";
       pool = f === "labels" ? allTags() : f === "project" ? activeProjects().map(x => x.name) : (S.settings.people || []).map(x => x.name);
       pool = pool.map(quoteV);
-    } else if (/(^|&&|\|\||\()\s*!?\s*$/.test(head)) { kind = "field"; pool = VK_FIELDS; }
+    } else if (/(^|&&|\|\||\()\s*(?:!\s*)?$/.test(head)) { kind = "field"; pool = VK_FIELDS; }
     else if (/\b(\w+)\s+$/.test(head) && VK_FIELDS.some(f => new RegExp("\\b" + f + "\\s+$", "i").test(head))) { kind = "op"; pool = OPS; }
     else return null;
     const list = pool.filter(x => x.replace(/^"/, "").toLowerCase().startsWith(p) && x.toLowerCase() !== p).slice(0, 8);
@@ -688,7 +688,7 @@
   window.palScopedItems = q => {
     const qt = String(q || "").trim(); const mode = S.settings.quickAddMode || "mindwtr"; const sc = SCOPES[mode] || SCOPES.mindwtr;
     const ch = qt[0]; if (!ch || !sc[ch]) return null;
-    const m = /^(.)("[^"]*"?|\S*)\s*(.*)$/.exec(qt); const name = (m[2] || "").replace(/"/g, "").toLowerCase(); const rest = m[3] || "";
+    const m = /^(.)("[^"]*(?:"|$)|\S*(?!\S))\s*(?!\s)(.*)$/.exec(qt); const name = (m[2] || "").replace(/"/g, "").toLowerCase(); const rest = m[3] || "";
     const items = []; const kind = sc[ch];
     // Entities named by the scope token (go to the project, list the label …) while it is the only word.
     if (!rest) {

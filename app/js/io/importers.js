@@ -202,7 +202,7 @@ const Importers = (() => {
     }
     // numeric with separators
     if (opts.numeric !== false) {
-      m = /^(\d{1,4})[\/.\-](\d{1,2})[\/.\-](\d{1,4})\.?(?:(?:\s+|T|,\s*)(.+))?$/.exec(s);
+      m = /^(\d{1,4})[\/.\-](\d{1,2})[\/.\-](\d{1,4})\.?(?:(?:\s+(?!\s)|T|,\s*(?!\s))(.+))?$/.exec(s);
       if (m) {
         let y, mo, d;
         const a = m[1], b = +m[2], c = m[3];
@@ -369,7 +369,7 @@ const Importers = (() => {
   function todoistRecurrence(text, now) {
     const QA = typeof QuickAdd !== "undefined" ? QuickAdd : null;
     if (!QA || typeof QA.parse !== "function") return { rule: null };
-    const m = /^(.*?)\s+(?:starting(?:\s+on)?|starts?(?:\s+on)?|from)\s+(.+)$/i.exec(String(text).trim());
+    const m = /^(.*?)(?<!\s)\s+(?:starting(?:\s+on)?|starts?(?:\s+on)?|from)\s+(?!\s)(.+)$/i.exec(String(text).trim());
     const recText = m ? m[1] : String(text).trim();
     let q; try { q = QA.parse("x " + recText, { mode: "todoist", now, projects: [], settings: { detectDates: true, cleanDates: true, weekStart: 1 } }); } catch (e) { q = null; }
     if (!q || !q.recurrence || (q.title && q.title !== "x")) return { rule: null };
@@ -640,7 +640,7 @@ const Importers = (() => {
     let m = /^(daily|weekly|monthly|yearly|annually)$/.exec(body);
     let freq = null, interval = 1;
     if (m) freq = UNIT[m[1]];
-    else if ((m = /^every\s+(\d+)?\s*(day|days|week|weeks|month|months|year|years)$/.exec(body))) { freq = UNIT[m[2]]; interval = Math.max(1, Number(m[1] || 1)); }
+    else if ((m = /^every\s+(?:(\d+)\s*)?(day|days|week|weeks|month|months|year|years)$/.exec(body))) { freq = UNIT[m[2]]; interval = Math.max(1, Number(m[1] || 1)); }
     else if ((m = /^every\s+other\s+(day|week|month|year)$/.exec(body))) { freq = UNIT[m[1]]; interval = 2; }
     if (!freq) return null;
     return { freq, interval, strategy: fluid ? "fluid" : "strict", ends: { type: "never" }, occurrence: 1, resetChecklist: true };

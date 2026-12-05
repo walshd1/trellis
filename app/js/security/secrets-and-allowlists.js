@@ -51,8 +51,8 @@
   /** Script-capable URL ("javascript:", "vbscript:", "data:text/html" …): never kept in a stored url/href field. */
   const scriptUrl = u => { const s = String(u == null ? "" : u).replace(CTRL, "").toLowerCase(); return /^(javascript|vbscript|livescript|mocha):/.test(s) || /^data:(text\/html|application\/xhtml|text\/xml|application\/xml)/.test(s); };
   const NAMED = /^[a-z]{3,24}$/i;
-  const NUM = "\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)(?:%|deg|rad|turn)?\\s*";
-  const FN = new RegExp(`^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\((?:${NUM}[,/]?){2,4}${NUM}?\\)$`, "i");
+  const NUM = "-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:%|deg|rad|turn)?"; // 3-5 numbers, each after a separator (not "12" read as 1,2)
+  const FN = new RegExp(`^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\(\\s*${NUM}(?:(?:\\s+(?:[,/]\\s*)?|[,/]\\s*|(?=-))${NUM}){2,4}\\s*\\)$`, "i");
   /** A CSS colour token, or `fallback` ("" by default). */
   function safeColor(c, fallback) {
     const s = String(c == null ? "" : c).trim();

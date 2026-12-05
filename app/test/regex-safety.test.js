@@ -1,7 +1,7 @@
 /* Regular expressions and user text (CodeQL js/regex-injection, js/polynomial-redos): a user's pattern never becomes a
    RegExp. LIKE (% _) and Todoist "*" filters go through Filter.wildcard (js/core/parse.js), which matches like the old
    regexes but in O(pattern × text) time; and a static scan keeps every `new RegExp(` in the app from turning % or * into .*.
-   Ids: RXS-01 … RXS-04. Run: node test/regex-safety.test.js */
+   Ids: RXS-01 … RXS-05. Run: node test/regex-safety.test.js */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -30,4 +30,12 @@ const files = []; const walk = d => fs.readdirSync(d, { withFileTypes: true }).f
 walk(path.join(__dirname, "..", "js")); walk(path.join(__dirname, "..", "lib"));
 const bad = files.filter(f => /new RegExp\([^;\n]*\.replace\(\/[%*]\/g, "\.\*"\)|new RegExp\([^;\n]*\.join\("\.\*"\)/.test(fs.readFileSync(f, "utf8"))).map(f => path.relative(path.join(__dirname, ".."), f));
 ok(bad.length === 0, "RXS-04 no wildcard-to-.* RegExp in app code: " + JSON.stringify(bad));
+// RXS-05 crafted Markdown that made the old link / code-span / heading regexes backtrack super-linearly stays fast
+// (the static check is `npm run lint:regex`: eslint-plugin-regexp no-super-linear-backtracking)
+const DM = require("../lib/docmodel.js"), NT = require("../js/notes/note-text.js");
+const t1 = Date.now();
+DM.inline("[" + "[".repeat(5000)); DM.inline("[a](" + " ".repeat(20000) + "<<"); DM.inline("`".repeat(20000) + "a");
+NT.headingsOf("# a" + " ".repeat(20000) + "b\n# x" + " #".repeat(10000) + "y");
+ok(Date.now() - t1 < 2000, `RXS-05 crafted links, code spans and headings parse in ${Date.now() - t1} ms`);
+ok(DM.inline("[a [b] c](https://x.org)")[0].href === "https://x.org" && DM.inline("``a`b``")[0].text === "a`b" && NT.headingsOf("## T ##")[0].text === "T", "RXS-05 normal input unchanged");
 console.log(`regex-safety: ${n} checks passed`);

@@ -21,10 +21,12 @@ function openDrawer(id) { Hooks.emit("drawer:open", id); S.openId = id; $("#draw
 function openTaskEdit(id) { const nm = S.ui.notesMode || (S.ui.notesMode = {}); if (nm[id] !== "rich") nm[id] = "edit"; openDrawer(id); setTimeout(() => { const x = $("#d-title"); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 0); }
 /** Close the drawer: Hooks "drawer:close", save a pending debounced edit, clear S.openId, hide it, then Hooks "drawer:closed". */
 function closeDrawer() { Hooks.emit("drawer:close", S.openId); const t = S.tasks[S.openId]; if (t && debTimers[t.id]) saveTask(t); S.openId = null; $("#drawer").hidden = true; $("#scrim").hidden = true; scheduleRender(); Hooks.emit("drawer:closed"); }
+/** "Title | address" (val is trimmed): = /^(.+?)\s*\|\s*(\S+)$/ without its quadratic backtracking. */
+const pipeLink = v => { const w = v.search(/\s\S*$/); let i = w < 0 ? -1 : v.slice(0, w).trimEnd().length - 1; if (!(i > 0 && v[i] === "|")) { const j = v.indexOf("|", Math.max(w + 1, 1)); i = j > 0 && j < v.length - 1 ? j : -1; } return i > 0 ? [v, v.slice(0, i), v.slice(i + 1).trim()] : null; };
 /* Links: "Title | address" and [Title](address) keep that title; a bare web address is its own label and, with the page-title
    lookup on (js/tasks/link-titles.js; per device, asked once), takes the page's title while the label still reads the address. */
 function linkAdd(t, val) {
-  const m = /^\[([^\]]+)\]\((\S+)\)$/.exec(val) || /^(.+?)\s*\|\s*(\S+)$/.exec(val), url = m ? m[2] : val, bare = !m && /^https?:\/\/\S+$/i.test(val), id = newId();
+  const m = /^\[([^\]]+)\]\((\S+)\)$/.exec(val) || pipeLink(val), url = m ? m[2] : val, bare = !m && /^https?:\/\/\S+$/i.test(val), id = newId();
   t.links = (t.links || []).concat([{ id, title: m ? m[1].trim() : bare ? url : url.replace(/^https?:\/\//, "").slice(0, 80), url }]); saveTask(t); renderDrawer();
   if (bare) W13C.whenLook(() => W13C.lookupLabel(url).then(title => { const o = S.tasks[t.id], l = o && (o.links || []).find(x => x.id === id); if (title && l && l.title === url) updateTask(o.id, { links: o.links.map(x => (x === l ? Object.assign({}, l, { title }) : x)) }); }));
 }
@@ -42,7 +44,7 @@ const pdfObjs = () => document.querySelectorAll("object[data-pdf]").forEach(o =>
 const attA = (a, src) => `<a href="${esc((!/^data:/i.test(src) && attView(a.type) && W13D.safeHref(src)) || "#")}" data-act="att-open" data-v="${esc(a.id)}" target="_blank" rel="noopener">`;
 /** Open an attachment in a new tab: a data: URL becomes a blob URL (types that can't be viewed safely as a download), text shown as plain text. */
 function attOpen(src, name, type) {
-  const m = /^data:([^;,]*)([^,]*),/i.exec(src = String(src || ""));
+  const m = /^data:([^;,]*)(?![^;,])([^,]*),/i.exec(src = String(src || ""));
   if (m) { const v = src.slice(m[0].length); type = m[1]; src = URL.createObjectURL(new Blob([/;base64/i.test(m[2]) ? Uint8Array.from(atob(v), c => c.charCodeAt(0)) : decodeURIComponent(v)], { type: !attView(type) ? "application/octet-stream" : /^text/i.test(type) ? "text/plain;charset=utf-8" : attMime(type) })); setTimeout(() => URL.revokeObjectURL(src), 6e4); }
   if (!W13D.safeHref(src)) return;
   if (attView(type)) { const w = window.open(src, "_blank"); if (w) w.opener = null; return; }

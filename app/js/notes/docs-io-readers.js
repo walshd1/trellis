@@ -88,7 +88,7 @@
     for (const e of md) {
       const rel = e.name.slice(root.length); let text = utf8(e.data); let title = rel.split("/").pop().replace(/\.md$/i, ""); const tags = [];
       const fm = /^---\n([\s\S]*?)\n---\n?/.exec(text);
-      if (fm) { text = text.slice(fm[0].length); const tm = /^title:\s*["']?(.+?)["']?\s*$/m.exec(fm[1]); if (tm) title = tm[1].trim(); const tg = /^tags?:[ \t]*(?:\[(.*)\]|(\S.*))$/m.exec(fm[1]); if (tg) (tg[1] || tg[2]).split(/[,\s]+/).map(x => x.replace(/^["'#]+|["']+$/g, "")).filter(Boolean).forEach(x => tags.push(x)); const list = /^tags?:[ \t]*\n((?:[ \t]*-[ \t]*.+\n?)+)/m.exec(fm[1] + "\n"); if (list) list[1].split("\n").map(x => x.replace(/^\s*-\s*/, "").replace(/^["'#]+|["']+$/g, "").trim()).filter(Boolean).forEach(x => tags.push(x)); }
+      if (fm) { text = text.slice(fm[0].length); const tm = /^title:(?:\s*(?!\s)|\s*(?=\s$))(.+)$/m.exec(fm[1]); if (tm) { let v = tm[1]; if (v.length > 1 && /^["']/.test(v)) v = v.slice(1); v = v.trimEnd(); title = (v.length > 1 && /["']$/.test(v) ? v.slice(0, -1) : v).trim(); } const tg = /^tags?:[ \t]*(?:\[(.*)\]|(\S.*))$/m.exec(fm[1]); if (tg) (tg[1] || tg[2]).split(/[,\s]+/).map(x => x.replace(/^["'#]+|["']+$/g, "")).filter(Boolean).forEach(x => tags.push(x)); const list = /^tags?:[ \t]*\n((?:[ \t]*-.+(?:\n|$))+)/m.exec(fm[1] + "\n"); if (list) list[1].split("\n").map(x => x.replace(/^\s*-\s*/, "").replace(/^["'#]+|["']+$/g, "").trim()).filter(Boolean).forEach(x => tags.push(x)); }
       const pg = AFP.create({ title, body: "", parentId: folderPage(dirOf(rel)), soon: true }); made.push(pg);
       notes.push({ pg, text, tags, dir: dirOf(e.name), key: title.toLowerCase(), file: rel.replace(/\.md$/i, "").toLowerCase() });
     }

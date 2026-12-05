@@ -36,10 +36,10 @@ function mdFallback(src) {
     if (code !== null) { if (/^\s*```/.test(ln)) { out += `<pre><code>${esc(code.join("\n"))}</code></pre>`; code = null; } else code.push(ln); continue; }
     if (/^\s*```/.test(ln)) { flushP(); flushL(); code = []; continue; }
     let m;
-    if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { flushP(); flushL(); const n = Math.min(6, m[1].length + 2); out += `<h${n}>${mdInline(m[2])}</h${n}>`; continue; }
-    if ((m = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(ln))) { flushP(); if (list !== "ul") { flushL(); out += `<ul class="md-tasks">`; list = "ul"; } out += `<li><input type="checkbox" disabled ${m[1] !== " " ? "checked" : ""}> ${mdInline(m[2])}</li>`; continue; }
-    if ((m = /^\s*[-*+]\s+(.*)$/.exec(ln))) { flushP(); if (list !== "ul") { flushL(); out += "<ul>"; list = "ul"; } out += `<li>${mdInline(m[1])}</li>`; continue; }
-    if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(ln))) { flushP(); if (list !== "ol") { flushL(); out += "<ol>"; list = "ol"; } out += `<li>${mdInline(m[1])}</li>`; continue; }
+    if ((m = /^(#{1,6})\s+(\S.*|)$/.exec(ln))) { flushP(); flushL(); const n = Math.min(6, m[1].length + 2); out += `<h${n}>${mdInline(m[2])}</h${n}>`; continue; }
+    if ((m = /^\s*[-*+]\s+\[([ xX])\]\s+(?!\s)(.*)$/.exec(ln))) { flushP(); if (list !== "ul") { flushL(); out += `<ul class="md-tasks">`; list = "ul"; } out += `<li><input type="checkbox" disabled ${m[1] !== " " ? "checked" : ""}> ${mdInline(m[2])}</li>`; continue; }
+    if ((m = /^\s*[-*+]\s+(?!\s)(.*)$/.exec(ln))) { flushP(); if (list !== "ul") { flushL(); out += "<ul>"; list = "ul"; } out += `<li>${mdInline(m[1])}</li>`; continue; }
+    if ((m = /^\s*\d+[.)]\s+(?!\s)(.*)$/.exec(ln))) { flushP(); if (list !== "ol") { flushL(); out += "<ol>"; list = "ol"; } out += `<li>${mdInline(m[1])}</li>`; continue; }
     if ((m = /^>\s?(.*)$/.exec(ln))) { flushP(); flushL(); out += `<blockquote>${mdInline(m[1])}</blockquote>`; continue; }
     if (!ln.trim()) { flushP(); flushL(); continue; }
     flushL(); para.push(ln);
