@@ -209,7 +209,9 @@ describe("wave Q: Nextcloud", () => {
     assert.ok(saved && JSON.parse(saved.body.toString()).tasks, "the library is in the folder");
     assert.ok(!nc.files.has(root + "trellis-backup-2020-01-01.json"), "older copies beyond keep removed");
     // the scheduler runs a daily backup
-    const out = await h.app.nextcloud.tick(new Date(Date.now() + 864e5 + 4 * 3600000));
+    // tomorrow at 04:00 local time: the daily backup runs from 03:00 (now + 28 h fell before 03:00 when run after 20:00)
+    const at = new Date(); at.setDate(at.getDate() + 1); at.setHours(4, 0, 0, 0);
+    const out = await h.app.nextcloud.tick(at);
     assert.equal(out.backups, 1);
   });
 

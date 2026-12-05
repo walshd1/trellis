@@ -28,7 +28,9 @@ describe("account helpers", () => {
     assert.ok(U.checkToken(k, t, "tav_"));
     assert.ok(!U.checkToken(k, t, "tar_"));
     assert.ok(!U.checkToken(Buffer.from("x".repeat(40)), t, "tav_"));
-    assert.ok(!U.checkToken(k, t.slice(0, -1) + (t.endsWith("A") ? "B" : "A"), "tav_"));
+    // change a character in the middle: the last base64 character can carry unused bits, so changing it may not change the bytes
+    const mid = 4 + Math.floor((t.length - 4) / 2);
+    assert.ok(!U.checkToken(k, t.slice(0, mid) + (t[mid] === "A" ? "B" : "A") + t.slice(mid + 1), "tav_"));
     assert.ok(!U.checkToken(k, "tav_" + "a".repeat(200), "tav_"));
   });
   test("PA-03 passphrase hashing (scrypt) and the ZIP writer round-trip", async () => {
