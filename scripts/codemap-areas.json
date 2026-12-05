@@ -178,6 +178,11 @@
    "area": "security",
    "to": "js/security/applock.js"
   },
+  "js/security/pow-solve.js": {
+   "area": "security",
+   "to": "js/security/pow-solve.js",
+   "note": "Lazy, for the hosted service's sign-up and password reset: solves the sync server's proof-of-work challenge with SubtleCrypto (package p-edge, server/src/edge-abuse.js)."
+  },
   "js/tasks/cross-tool-extras.js": {
    "area": "tasks",
    "to": "js/tasks/cross-tool-extras.js",

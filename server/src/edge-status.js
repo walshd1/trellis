@@ -19,7 +19,8 @@
  * Uptime samples. Once a minute each component's state is sampled: 1 up (operational, degraded), 3 partial outage (half
  * up), 0 down, 2 maintenance (left out of the sums). Per component the last 1440 minute samples and 2161 hourly sums
  * [2 × up, samples, maintenance] are kept (bounded) in DATA_DIR/_status-samples.json (written every 5 minutes and on
- * shutdown). A minute without a sample after the first one (the server was not running) counts as down. uptime =
+ * shutdown). A minute without a sample after the first one (the server was not running) counts as down; the current
+ * minute counts once it is sampled. uptime =
  * up / (expected minutes − maintenance minutes); 24 hours from the minutes, 7 and 90 days from the hourly sums.
  *
  * Incidents and maintenance (operators, through the admin authentication of src/admin.js; every change audited
@@ -126,7 +127,9 @@ function uptimeOf(s, comp, windowMs, t) {
     from = fromHour * 60;
     for (const h of c.h) if (h[0] >= fromHour && h[0] <= nowHour) { u2 += h[1]; mt += h[3]; }
   }
-  const expected = nowMin - Math.max(from, s.first) + 1;
+  const lastM = c.m[c.m.length - 1];
+  const endMin = lastM && lastM[0] >= nowMin ? nowMin : nowMin - 1; // the current minute counts once it has its sample
+  const expected = endMin - Math.max(from, s.first) + 1;
   if (expected <= 0) return null;
   const denom = expected - mt;
   if (denom <= 0) return 100;
@@ -225,7 +228,6 @@ function createStatus({ config, dataDir, clock = () => new Date(), audit = () =>
   /** The components this server reports, in order. */
   const compIds = () => ["api"].concat(config.webDir ? ["web"] : [], ["push"], mailOn ? ["email"] : [], ["jobs"]);
   const known = id => compIds().includes(id) || /^node:[a-z0-9][a-z0-9-]{0,31}$/.test(id);
-  let last = null; // the measured states of the last sample {comp: state}
   let nodeCache = { at: 0, list: [] };
 
   /** A job group's state from the job counters ({fails, lastOkAt}): degraded after 3 failures in a row, partial after 10. */
@@ -240,7 +242,7 @@ function createStatus({ config, dataDir, clock = () => new Date(), audit = () =>
     if (!probes.nodes) return [];
     if (now() - nodeCache.at < 15000) return nodeCache.list;
     let list = []; try { list = (await probes.nodes()) || []; } catch (e) { list = []; }
-    nodeCache = { at: now(), list: list.filter(n => n && NODE_RE.test(String(n.id))).slice(0, 200).map(n => ({ id: String(n.id), ready: !!n.ready })) };
+    nodeCache = { at: now(), list: list.filter(n => n && NODE_RE.test(String(n.id))).slice(0, 200).map(n => ({ id: String(n.id), ready: !!n.ready })).sort((a, b) => a.id.localeCompare(b.id)) };
     return nodeCache.list;
   }
   /** The measured state of every component now. */
@@ -266,8 +268,7 @@ function createStatus({ config, dataDir, clock = () => new Date(), audit = () =>
   /** Take one sample of every component (once a minute). */
   async function sample() {
     const t = now();
-    last = await measure();
-    const eff = effective(last, t);
+    const eff = effective(await measure(), t);
     for (const [id, st] of Object.entries(eff)) samples.add(id, codeOf(st), t);
     return eff;
   }
@@ -276,8 +277,7 @@ function createStatus({ config, dataDir, clock = () => new Date(), audit = () =>
   /** The public view: overall state, components with uptime, nodes, incidents, maintenance. */
   async function view() {
     const t = now();
-    const measured = last && now() - lastAt < 2 * MIN ? last : await measure();
-    const eff = effective(measured, t);
+    const eff = effective(await measure(), t);
     const components = compIds().map(id => ({ id, name: COMP_NAMES[id], status: eff[id] || "operational", uptime: { "24h": samples.uptime(id, DAY, t), "7d": samples.uptime(id, 7 * DAY, t), "90d": samples.uptime(id, 90 * DAY, t) }, days: samples.days(id, 90, t) }));
     const nodeList = (await nodes()).map(n => ({ id: n.id, ready: eff["node:" + n.id] === "operational" || eff["node:" + n.id] === "degraded" ? n.ready : false, status: eff["node:" + n.id] }));
     const worst = Object.values(eff).reduce((a, s) => (RANK[s] > RANK[a] ? s : a), "operational");
@@ -285,8 +285,7 @@ function createStatus({ config, dataDir, clock = () => new Date(), audit = () =>
     const maintenance = db.entries.filter(e => e.kind === "maintenance" && isOpen(e) && (running(e, t) || !e.startsAt || e.startsAt - t < AHEAD_MS) && !(e.endsAt && e.endsAt <= t && e.status === "scheduled")).sort((a, b) => (a.startsAt || 0) - (b.startsAt || 0)).map(pub);
     return { title: config.statusTitle || "Service status", updatedAt: iso(t), status: { state: worst, indicator: { operational: "none", degraded: "minor", partial_outage: "major", major_outage: "critical", maintenance: "maintenance" }[worst], description: OVERALL[worst] }, components, nodes: nodeList, incidents, maintenance };
   }
-  let lastAt = 0;
-  const sampleTimed = async () => { await sample(); lastAt = now(); };
+  const sampleTimed = sample;
 
   /* ---- timers ---- */
   let tick = null, saver = null;
