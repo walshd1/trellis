@@ -45,7 +45,7 @@ const MAX_IDS = 5000;
 const MAX_NOTES = 20000;
 
 /* ---------------------------------------------------------------- mail → task fields */
-const PREFIX = /^\s*(?:re|fwd?|fw|aw|wg|tr|sv|vs|antw|rif|enc|res)\s*(?:\[\d+\])?\s*:\s*/i;
+const PREFIX = /^\s*(?:re|fwd?|fw|aw|wg|tr|sv|vs|antw|rif|enc|res)\s*(?:\[\d+\]\s*)?:\s*/i;
 /** Subject without Re:/Fwd:/FW: … prefixes; an empty subject uses the first body line (120 characters). */
 function mailToTask(raw) {
   const m = parseRaw(raw);

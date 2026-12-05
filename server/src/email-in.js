@@ -57,7 +57,7 @@ function splitHeaders(raw) {
   const i = raw.search(/\r?\n\r?\n/);
   const head = i < 0 ? raw : raw.slice(0, i), body = i < 0 ? "" : raw.slice(i).replace(/^\r?\n\r?\n/, "");
   const headers = {};
-  head.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/).forEach(l => { const m = /^([^:\s]+):\s*(.*)$/.exec(l); if (m) { const k = m[1].toLowerCase(); if (!(k in headers)) headers[k] = m[2]; } });
+  head.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/).forEach(l => { const m = /^([^:\s]+):(.*)$/.exec(l); if (m) { const k = m[1].toLowerCase(); if (!(k in headers)) headers[k] = m[2].replace(/^\s+/, ""); } });
   return { headers, body };
 }
 /** Minimal RFC 822 reader: headers plus the first text/plain part (falls back to stripped text/html). */

@@ -175,8 +175,8 @@ function requestedProps(xml) {
   return inProp >= 0 ? out : null;
 }
 const reportType = xml => { const m = /<(?:[\w.-]+:)?(calendar-query|calendar-multiget|sync-collection|principal-property-search|expand-property|free-busy-query|principal-search-property-set)\b/.exec(xml); return m ? m[1] : null; };
-const hrefs = xml => [...xml.matchAll(/<(?:[\w.-]+:)?href>\s*([^<]+?)\s*<\/(?:[\w.-]+:)?href>/g)].map(m => xmlUnesc(m[1]));
-const syncToken = xml => { const m = /<(?:[\w.-]+:)?sync-token>\s*([^<]*?)\s*<\/(?:[\w.-]+:)?sync-token>/.exec(xml); return m ? xmlUnesc(m[1]) : null; };
+const hrefs = xml => [...xml.matchAll(/<(?:[\w.-]+:)?href>([^<]*)<\/(?:[\w.-]+:)?href>/g)].map(m => m[1].trim()).filter(Boolean).map(xmlUnesc); // trimmed in code: \s*…\s* around a lazy run backtracks quadratically
+const syncToken = xml => { const m = /<(?:[\w.-]+:)?sync-token>([^<]*)<\/(?:[\w.-]+:)?sync-token>/.exec(xml); return m ? xmlUnesc(m[1].trim()) : null; };
 const wantsOnlyOpen = xml => /<(?:[\w.-]+:)?prop-filter[^>]*name=["']COMPLETED["'][^>]*>\s*<(?:[\w.-]+:)?is-not-defined\s*\/>/i.test(xml)
   || /<(?:[\w.-]+:)?prop-filter[^>]*name=["']STATUS["'][^>]*>\s*<(?:[\w.-]+:)?text-match[^>]*negate-condition=["']yes["'][^>]*>\s*COMPLETED/i.test(xml);
 const eventOnly = xml => /<(?:[\w.-]+:)?comp-filter[^>]*name=["']VEVENT["']/i.test(xml) && !/name=["']VTODO["']/i.test(xml);
