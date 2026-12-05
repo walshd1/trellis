@@ -31,7 +31,7 @@
     "@fugood/node-whisper-wasm": "1.1.3",
     "axe-core": "4.14.1",
     "dompurify": "3.5.0",
-    "hash-wasm": "4.12.0",
+    "hash-wasm": "4.13.0",
     "marked": "12.0.2",
     "playwright": "1.63.0",
     "sortablejs": "1.15.2",
