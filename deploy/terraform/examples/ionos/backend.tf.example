@@ -1,0 +1,17 @@
+# Remote state in a separate IONOS Object Storage bucket through the S3 backend (S3-compatible) with native lock
+# files. Copy to backend.tf (git-ignored); credentials from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY of a user that
+# only reaches the state bucket. The state holds secrets (README, "State"): enable versioning and SSE on it.
+terraform {
+  backend "s3" {
+    bucket                      = "example-terraform-state"
+    key                         = "trellis/ionos.tfstate"
+    region                      = "eu-central-3"
+    endpoints                   = { s3 = "https://s3.eu-central-3.ionoscloud.com" }
+    skip_credentials_validation = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+    skip_metadata_api_check     = true
+    skip_s3_checksum            = true
+    use_lockfile                = true
+  }
+}

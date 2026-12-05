@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars (git-ignored). Secrets come from the environment:
+#   export SCW_ACCESS_KEY=... SCW_SECRET_KEY=... SCW_DEFAULT_PROJECT_ID=...   # IAM application limited to the project
+#   export TF_VAR_library_tokens='["<token>"]' TF_VAR_metrics_token=... TF_VAR_replica_token="$(openssl rand -hex 32)"
+name           = "trellis"
+region         = "fr-par"
+zone           = "fr-par-2"
+layout         = "kapsule" # kapsule | single | ha
+mode           = "ha"      # kapsule: chart mode single | ha | cluster
+domain         = "sync.example.com"
+acme_email     = "ops@example.com"
+image_digest   = "sha256:<digest of the release>"
+operator_cidrs = ["203.0.113.0/24"]
+node_type      = "PRO2-XS"
+nodes          = { min = 3, max = 5 }
+# ssh_bastion  = true   # single / ha: SSH through the public gateway (port 61000) from operator_cidrs

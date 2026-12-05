@@ -74,6 +74,20 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - `scripts/loadtest/`: a dependency-free load tester (steady sync, burst after an outage, pairing, attachments, event
   stream soak; open-loop arrivals; several worker machines with one aggregator) and docs/CAPACITY.md, the capacity model
   with this machine's measurements.
+- Terraform / OpenTofu (package o-tf, `deploy/terraform/`, provider matrix in its README):
+  - Modules: `trellis-vm-cloudinit` (the hardened Compose setup as cloud-init, roles single / primary / standby,
+    nightly rclone backups, keys-only SSH; for on-prem targets ufw and a virtual IP with `trellis-vip`, which checks
+    for a duplicate address before taking it), `trellis-k8s` (the Helm chart with a write-only Secret, optional
+    Traefik, cert-manager, ClusterIssuer and backup CronJob) and `k3s-cloudinit`.
+  - Examples: AWS (EKS, EC2), Google Cloud (GKE, Compute Engine), Azure (AKS, VMs), Hetzner, OVHcloud, DigitalOcean,
+    Scaleway, STACKIT, IONOS, Open Telekom Cloud, OpenStack / Sovereign Cloud Stack, Proxmox VE, XCP-ng (Xen
+    Orchestra), VMware vSphere and bare metal (cloud-init files applied by hand, from a seed ISO or over SSH; k3s on
+    existing servers; the chart on an existing cluster). Each has single and HA layouts with a promote script, backups,
+    TLS, a state backend example and `terraform test` suites with mock providers (`scripts/tf-check.sh`).
+- `node scripts/test-all.js` (`npm run test:all-tiers`): every test tier the machine can run (unit, smoke shards in
+  parallel, server, build, fuzz, regex lint, typecheck, deploy, containers, k3s, Terraform, load-test smoke, HA chaos)
+  with a summary table, `--only`, `--skip`, `--fast` and a `--json` report; tiers that cannot run are skipped with the
+  reason. docs/testing.md lists the tiers and what CI runs; CI has a manual "All test tiers" run.
 
 ### Security
 - App regular expressions no longer backtrack super-linearly (ReDoS) on crafted imports, synced notes, Markdown, e-mail

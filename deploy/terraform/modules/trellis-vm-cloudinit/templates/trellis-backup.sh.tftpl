@@ -1,0 +1,21 @@
+#!/bin/sh
+# Nightly Trellis backup (trellis-backup.timer). Runs only where the local server is the ready primary, so a standby
+# skips it until it is promoted. Steps: built-in backup + verify, copy to object storage with rclone, keep the last
+# ${keep_local} local copies.
+set -eu
+cd /opt/trellis
+if ! docker compose exec -T trellis /usr/local/bin/node -e "fetch('http://127.0.0.1:8787/ready').then(r=>process.exit(r.status===200?0:1),()=>process.exit(1))"; then
+  echo "trellis-backup: not the ready primary, skipping"
+  exit 0
+fi
+docker compose run --rm -T trellis backup /backups --data-dir /data
+dir=$(ls -1d /var/lib/trellis/backups/trellis-backup-* | sort | tail -n 1)
+name=$(basename "$dir")
+docker compose run --rm -T trellis verify "/backups/$name"
+# only the RCLONE_* lines of the secret environment (backup credentials, crypt password) reach rclone
+while IFS= read -r line; do
+  case "$line" in RCLONE_*=*) export "$line" ;; esac
+done < /etc/trellis/secrets.env
+rclone --config /etc/trellis/rclone.conf copy "$dir" "${remote_path}/$name" --immutable
+ls -1d /var/lib/trellis/backups/trellis-backup-* | sort | head -n -${keep_local} | xargs -r rm -rf
+echo "trellis-backup: uploaded $name"

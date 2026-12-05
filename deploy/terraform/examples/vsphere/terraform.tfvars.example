@@ -1,0 +1,28 @@
+# Copy to terraform.tfvars (git-ignored). Secrets come from the environment:
+#   export TF_VAR_vsphere_user=terraform@vsphere.local TF_VAR_vsphere_password=...
+#   export TF_VAR_library_tokens='["<token>"]'                   # unless secrets_command is set
+#   export TF_VAR_replica_token="$(openssl rand -hex 32)"         # layout = "ha"
+#   export TF_VAR_backup_access_key=... TF_VAR_backup_secret_key=...
+#   export TF_VAR_backup_crypt_password="$(rclone obscure "$(openssl rand -hex 24)")"   # keep the clear value safe
+vsphere_server = "vcenter.example.internal"
+datacenter     = "dc1"
+cluster        = "cluster1"
+datastore      = "vsanDatastore"
+network        = "trellis-pg"
+template       = "ubuntu-24.04-cloudimg"
+# storage_policy = "VM Encryption Policy"
+layout = "single" # single | ha
+
+domain = "sync.example.com"
+image  = "ghcr.io/walshd1/trellis-sync-server@sha256:<digest of the release>"
+
+addresses   = { single = "192.0.2.10/24" } # ha: primary / standby
+gateway     = "192.0.2.1"
+dns_servers = ["192.0.2.1"]
+# virtual_ip  = "192.0.2.50/32"            # layout = "ha": DNS points here
+
+backup = { bucket = "trellis-backups", endpoint = "https://s3.example.internal", provider = "Minio" }
+
+# secrets_command = "cat /etc/trellis/secrets.local.env"   # preferred: copy the file in, nothing secret in state
+# admin_cidrs     = ["192.0.2.0/24"]
+# ssh_public_keys = ["ssh-ed25519 AAAA... ops@example.com"]
