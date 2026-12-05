@@ -114,7 +114,7 @@ function createFeed(dataDir, opts = {}) {
   let epoch = Number(opts.epoch) || 0;
   let seq = 0;
   const ring = []; // {seq, path, sha256?, size?, deleted?, ready}
-  const waiters = new Set();
+  const waiters = new Set(); let closed = false;
   const known = new Map(); // rel → {size, mtimeMs, ino, sha256}
   let real = dataDir; try { real = fs.realpathSync(dataDir); } catch (e) { /* made later */ }
   const wake = () => { for (const w of [...waiters]) w(); };
@@ -165,12 +165,13 @@ function createFeed(dataDir, opts = {}) {
       if (changes.length) base.seq = changes[changes.length - 1].seq;
       return Object.assign(base, { changes, more: changes.length > 0 && base.seq < head });
     },
-    /** Resolve once an entry after since is ready, or after ms (long poll). */
+    /** Resolve once an entry after since is ready, or after ms (long poll), or at once when the feed is closed (a draining
+     * server answers its long polls instead of holding its shutdown for them). */
     wait(since, ms) {
-      if (readySeq() > since) return Promise.resolve();
+      if (closed || readySeq() > since) return Promise.resolve();
       return new Promise(resolve => {
         const done = () => { clearTimeout(t); waiters.delete(check); resolve(); };
-        const check = () => { if (readySeq() > since) done(); };
+        const check = () => { if (closed || readySeq() > since) done(); };
         const t = setTimeout(done, ms); if (t.unref) t.unref();
         waiters.add(check);
       });
@@ -200,7 +201,7 @@ function createFeed(dataDir, opts = {}) {
       return n;
     },
     stats: () => ({ epoch, instance, seq: readySeq(), ring: ring.length, oldest: ring.length ? ring[0].seq : null }),
-    close() { feeds.delete(real); feeds.delete(dataDir); clearInterval(timer); wake(); },
+    close() { closed = true; feeds.delete(real); feeds.delete(dataDir); clearInterval(timer); wake(); },
   };
   let scanned = false;
   feeds.set(real, feed); if (real !== dataDir) feeds.set(dataDir, feed);

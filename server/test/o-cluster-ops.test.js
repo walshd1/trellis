@@ -169,9 +169,9 @@ test("o-cluster-ops B: index miss and rebuild, per-address limits, header spoofi
     assert.equal((await api(n1, "GET", "/_cluster/status", { token: null })).status, 404, "the internal API does not exist without the token");
     assert.equal((await api(n1, "GET", "/_cluster/status", { token: "y".repeat(40) })).status, 403);
     assert.equal((await api(n1, "GET", "/admin/api/libraries", { token: null, headers: { "X-Trellis-Admin-Actor": "root" } })).status, 401, "the admin actor header alone opens nothing");
-    await new Promise(r => setTimeout(r, 300));
-    const audits = c.nodes.map(n => { try { return fs.readFileSync(path.join(n.dataDir, "_audit.log"), "utf8"); } catch (e) { return ""; } }).join("");
-    assert.match(audits, /"event":"cluster\.token\.fail"/);
+    const auditText = () => c.nodes.map(n => { try { return fs.readFileSync(path.join(n.dataDir, "_audit.log"), "utf8"); } catch (e) { return ""; } }).join("");
+    await waitUntil(() => /"event":"cluster\.token\.fail"/.test(auditText()), 10000, "the bad node token was audited");
+    const audits = auditText();
     assert.doesNotMatch(audits, /203\.0\.113|198\.51\.100/, "no spoofed address was believed");
   });
 });
@@ -182,14 +182,16 @@ test("o-cluster-ops C: failover to a node's standby behind the proxy; SIGTERM dr
   t.after(() => c.stop());
   const P = c.proxy.base; const [L1] = c.tokens[0]; const n1 = c.nodes[0];
   assert.equal((await api(P, "PUT", "/v1/data", { token: L1, body: snapWith("f1", "before failover") })).status, 200);
-  const sb = await H.spawnProc(["standby"], { TRELLIS_SYNC_TOKENS: L1, TRELLIS_SYNC_DATA_DIR: H.tmpDir("standby"), TRELLIS_SYNC_REPLICA_FROM: n1.base, TRELLIS_SYNC_REPLICA_TOKEN: REPLICA, TRELLIS_NODE_ID: "n1", TRELLIS_PROXY_NODE_TOKEN: NODE_TOKEN, TRELLIS_NODE_CONTROL_URL: c.control.base, TRELLIS_SYNC_PEER_CHECK_MS: "0" });
+  const sbDir = H.tmpDir("standby");
+  const sb = await H.spawnProc(["standby"], { TRELLIS_SYNC_TOKENS: L1, TRELLIS_SYNC_DATA_DIR: sbDir, TRELLIS_SYNC_REPLICA_FROM: n1.base, TRELLIS_SYNC_REPLICA_TOKEN: REPLICA, TRELLIS_NODE_ID: "n1", TRELLIS_PROXY_NODE_TOKEN: NODE_TOKEN, TRELLIS_NODE_CONTROL_URL: c.control.base, TRELLIS_SYNC_PEER_CHECK_MS: "0" });
   t.after(() => sb.stop("SIGKILL"));
 
   await t.test("O-OP-09 the proxy routes to the standby once it is promoted (no address change)", async () => {
     assert.equal((await c.ctl("POST", "/cluster/nodes/n1", { standby: sb.base })).status, 200);
     await waitUntil(async () => { const r = await api(sb.base, "GET", "/health", { token: null }); return r.json && r.json.role === "standby"; }, 10000);
     await waitUntil(async () => { const s = (await c.ctl("GET", "/cluster/status")).json.nodes[0]; return s.health && s.health.ready; }, 10000);
-    await new Promise(r => setTimeout(r, 1500)); // let the standby catch up
+    // the standby has the data written before the failover (a fixed 1.5 s was not always enough on a loaded runner)
+    await waitUntil(() => { try { return fs.readFileSync(path.join(sbDir, sha(L1), "data.json"), "utf8").includes("before failover"); } catch (e) { return false; } }, 30000, "the standby caught up");
     await n1.stop("SIGKILL");
     const down = await api(P, "GET", "/v1/data", { token: L1 });
     assert.equal(down.status, 503, "no ready member: 503"); assert.ok(down.headers.get("retry-after"));

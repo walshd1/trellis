@@ -19,12 +19,15 @@ test("O-CL-ATT-01 an orphan clean-up in flight does not delete files during a mo
   const n = await H.startNode("n1", { tokens: [L], controlUrl: "" });
   t.after(() => n.stop("SIGKILL"));
   const ns = sha(L);
-  assert.equal((await api(n.base, "PUT", "/v1/data", { token: L, body: H.snapWith("a", "a") })).status, 200);
-  // many old files no record names: orphans (older than the clean-up's grace period)
+  // many old files no record names: orphans (older than the clean-up's grace period). Made before the first request:
+  // writing them blocks this process for seconds on a loaded machine, and a keep-alive connection left idle meanwhile is
+  // closed by the server (its keep-alive timeout) while fetch, whose event loop was blocked, still sends the next request
+  // on it ("fetch failed", other side closed).
   const dir = path.join(n.dataDir, ns, "attachments");
   fs.mkdirSync(dir, { recursive: true });
   const N = 6000; const old = new Date(Date.now() - 3600e3);
   for (let i = 0; i < N; i++) { const f = path.join(dir, "o" + i + ".bin"); fs.writeFileSync(f, "x"); fs.utimesSync(f, old, old); }
+  assert.equal((await api(n.base, "PUT", "/v1/data", { token: L, body: H.snapWith("a", "a") })).status, 200);
   const count = () => fs.readdirSync(dir).length;
 
   const del = api(n.base, "DELETE", "/v1/attachments/orphans", { token: L });

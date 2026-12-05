@@ -73,14 +73,17 @@ test("o-cluster: routing, index, moves, pause and streams through the proxy", { 
         if (r.status === 503) await new Promise(res => setTimeout(res, 100));
       }
     })();
-    await new Promise(r => setTimeout(r, 300));
-    // more than one default page of tasks (200) before the move: the read-back below must page (see there)
-    await waitUntil(async () => written.length > 210, 60000, "the writer got 210 writes through");
-    const mv = await c.ctl("POST", "/cluster/moves", { prefix: sha(L1).slice(0, 16), to: "n2" });
-    assert.equal(mv.status, 200, mv.text);
-    const done = await H.waitMoves(c, 60000);
-    await new Promise(r => setTimeout(r, 300));
-    stop = true; await writer;
+    let done;
+    try { // the writer stops on any failure below too: left running, it spun for good once the cluster was gone (a hung file)
+      await new Promise(r => setTimeout(r, 300));
+      // more than one default page of tasks (200) before the move: the read-back below must page (see there); generous,
+      // since on a loaded machine (the full suite in parallel) a write through the proxy can take a few hundred ms
+      await waitUntil(async () => written.length > 210, 150000, "the writer got 210 writes through (failures " + failures + ")");
+      const mv = await c.ctl("POST", "/cluster/moves", { prefix: sha(L1).slice(0, 16), to: "n2" });
+      assert.equal(mv.status, 200, mv.text);
+      done = await H.waitMoves(c, 60000);
+      await new Promise(r => setTimeout(r, 300));
+    } finally { stop = true; await writer; }
     assert.equal(done.done[0].phase, "done", JSON.stringify(done.done[0]));
     assert.equal(failures, 0, "no request failed other than with 503 + Retry-After");
     const st = (await c.ctl("GET", "/cluster/status")).json;

@@ -13,7 +13,7 @@ async function startSaas(env = {}, opts = {}) {
     Object.assign({ accountMail: async (to, subject, text, kind) => { mails.push({ to, subject, text, kind }); } }, opts));
   h.mails = mails;
   /** Wait for a mail matching pred (to, kind or a function) → it. */
-  h.waitMail = async (pred, ms = 3000) => {
+  h.waitMail = async (pred, ms = 15000) => { // generous: a loaded machine (the full suite in parallel) sends late
     const ok = typeof pred === "function" ? pred : m => m.to === pred.to && (!pred.kind || m.kind === pred.kind);
     const t0 = Date.now();
     for (;;) { const m = mails.find(ok); if (m) { mails.splice(mails.indexOf(m), 1); return m; } if (Date.now() - t0 > ms) throw new Error("no mail " + JSON.stringify(pred && pred.to)); await new Promise(r => setTimeout(r, 10)); }

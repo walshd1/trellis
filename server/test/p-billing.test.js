@@ -288,7 +288,7 @@ test("PB-07 organisations: the owner buys, seats follow the members, a failed up
     assert.equal(inv.status, 201, inv.text);
     const mail = await h.waitMail({ to: "member@example.org", kind: "account-invite" });
     assert.equal((await other.call("POST", "/account/api/orgs/accept", { token: tokenIn(mail.text, "invite") })).status, 200);
-    for (let i = 0; i < 100 && !h.stripe.last("/v1/subscription_items/"); i++) await new Promise(r => setTimeout(r, 10));
+    for (const end = Date.now() + 10000; !h.stripe.last("/v1/subscription_items/") && Date.now() < end;) await new Promise(r => setTimeout(r, 10)); // the seat update is sent after the answer
     const up = h.stripe.last("/v1/subscription_items/");
     assert.equal(up.path, "/v1/subscription_items/" + item); assert.equal(up.form.quantity, "2"); assert.equal(up.form.proration_behavior, "create_prorations");
     assert.ok(up.headers["idempotency-key"]);
@@ -344,7 +344,7 @@ test("PB-09 deletion: a request cancels at period end; the purge cancels at once
     const { c, sub } = await subscribe(h, "leaving@example.org");
     const d = await c.call("POST", "/account/api/delete", { passphrase: "correct horse battery staple" });
     assert.equal(d.status, 202, d.text);
-    for (let i = 0; i < 100 && !h.stripe.last("/v1/subscriptions/"); i++) await new Promise(r => setTimeout(r, 10));
+    for (const end = Date.now() + 10000; !h.stripe.last("/v1/subscriptions/") && Date.now() < end;) await new Promise(r => setTimeout(r, 10)); // the cancel is sent after the answer
     const cancel = h.stripe.last("/v1/subscriptions/");
     assert.equal(cancel.method, "POST"); assert.equal(cancel.path, "/v1/subscriptions/" + sub); assert.equal(cancel.form.cancel_at_period_end, "true");
     await h.app.accounts.purge(c.ns, "test");
